@@ -6,30 +6,30 @@ The handshake is one UDP packet pair on the game port. The offer and the downloa
 
 ## Handshake (UDP)
 
-The client sends the hello from the same socket that it uses for the join. The packet starts with the magic `7DFP` of the game, then a type byte. The planned types are 0x40 (hello) and 0x41 (answer). M0 checks that the original server ignores them and that no other tool uses them.
+The client sends the announcement from the same socket that it uses for the join. The packet starts with the magic `7DFP` of the game, then a type byte. The planned types are 0x40 (announcement) and 0x41 (answer). M0 checks that the original server ignores them and that no other tool uses them.
 
-| Hello field (0x40) | Size | Meaning |
+| Announcement field (0x40) | Size | Meaning |
 | --- | --- | --- |
 | `api` | 1 byte | The highest API version the client knows. |
 | `client` | 3 bytes | The client version (major, minor, patch). |
 | `flags` | 1 byte | Bit 0: the client can load maps. |
 | `nonce` | 4 bytes | A random number that the answer repeats. |
-| padding | to 64 bytes | The hello is longer than the answer, so a faked sender address cannot use the server to hit a third host. |
+| padding | to 64 bytes | The announcement is longer than the answer, so a faked sender address cannot use the server to hit a third host. |
 
 | Answer field (0x41) | Size | Meaning |
 | --- | --- | --- |
 | `api` | 1 byte | The version that the server uses: the same or lower. |
-| `nonce` | 4 bytes | The nonce of the hello. |
+| `nonce` | 4 bytes | The nonce of the announcement. |
 | `session` | 8 bytes | A random token for the HTTP calls. |
 | `http_port` | 2 bytes | The TCP port of the HTTP service. |
 
 Rules:
 
-- The client sends the hello up to 5 times, 150 ms apart, until the answer comes. After the last try with no answer, the client treats the server as a vanilla server and joins it as usual. These are start values.
+- The client sends the announcement up to 5 times, 150 ms apart, until the answer comes. After the last try with no answer, the client treats the server as a vanilla server and joins it as usual. These are start values.
 - A vanilla server ignores the packet, so this adds no change and no risk for it.
-- The server keeps the address, the port, the session token and the time of each hello. A join from an address and port with no hello is a client without OverRosa (see the plan, "Clients without OverRosa").
-- The server limits the hellos for each address (for example 10 each second). It drops the rest.
-- A hello with the wrong size or an unknown `api` gets no answer.
+- The server keeps the address, the port, the session token and the time of each announcement. A join from an address and port with no announcement is a client without OverRosa (see the plan, "Clients without OverRosa").
+- The server limits the announcements for each address (for example 10 each second). It drops the rest.
+- An announcement with the wrong size or an unknown `api` gets no answer.
 
 ## POST /overrosa/v1/offer
 
@@ -71,6 +71,9 @@ The answer to the offer request is a JSON object, at most 256 KB.
 {
   "api": 1,
   "status": "ok",
+  "plugins": [
+    { "id": "sv.bans", "name": "Bans", "version": "0.1.0", "capabilities": ["read", "write", "storage"] }
+  ],
   "mods": [
     {
       "id": "example.sharp-ak",
@@ -106,6 +109,7 @@ The answer to the offer request is a JSON object, at most 256 KB.
 
 Rules:
 
+- `plugins` is optional and is information only. The client shows it on the consent screen and never downloads or runs anything from it. The server chooses what to list. The client shows at most 32 entries and cuts each text.
 - The order of `mods` is the order of the layers. When two mods have the same `path`, the later one wins and the client warns the player.
 - `required` means the client must have the mod to join. A map mod is always `required`.
 - `sim` means the mod changes the simulation (a map, or a model with collision). The server loads the same files.

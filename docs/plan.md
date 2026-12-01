@@ -29,7 +29,7 @@ The host module does not depend on the client code. It has no dependency on the 
 SubVulpes has its own plan for mods (`docs/plugin-store.md` in the SubVulpes repository). OverRosa follows it. Where this plan differs, the next list says so. Facts taken from it:
 
 - Words: a plugin is server code, a mod is client data, a bundle is both. A mod holds data only. This plan uses "mod" for the unit that a server offers.
-- A mod is a folder with a manifest (id, version, list of files with SHA-256). The server keeps it in `mods/`, packed as `.svmod`. The manifest keys `kind=mod` and `side=client` are reserved in `plugin.ini`. The format of a mod manifest is open in SubVulpes, so OverRosa proposes it (see "Mod format").
+- A mod is a folder with a manifest (id, version, list of files with SHA-256). The server keeps it in `mods/`, packed as `.svmod`. The manifest keys `kind=mod` and `side=client` are reserved in `plugin.ini`. The format of a mod manifest is open in SubVulpes. OverRosa has its own neutral format (see "Mod format") and does not depend on the manifest of SubVulpes.
 - The server keeps a list of its mods: id, version, SHA-256, size, `required` or `optional`, and an optional address (Workshop, GitHub).
 - Limits (start values): 16 MB for a file, 64 MB for a mod, 256 MB for all mods of one server. The client checks the type by the content, not by the name. It refuses executables, libraries and archives inside archives.
 - Paths are relative, with no `..`, no drive letter, no link and no reserved Windows name. One bad path refuses the whole mod.
@@ -50,7 +50,7 @@ Changes that this plan makes to that text:
 ## Not in 0.1
 
 - Plugins, scripts or any code from the server. Plugins stay in SubVulpes.
-- Client scripts (Lua).
+- Client scripts (Lua). A server may run data on the client only as a Lua script, later. The mod format reserves a `scripts/` folder. The 0.1 client refuses it.
 - Changes to the vanilla UDP protocol. The game packets stay as they are.
 - Quality of life features of the client (window modes and so on). They come from the base through upstream merges.
 
@@ -85,8 +85,8 @@ Slot rules:
 
 The client talks to the server before the join. The client sends what it can accept, and the server picks the files.
 
-1. Handshake. The client sends a hello packet by UDP to the game port, from the same socket that it uses for the join. The hello is a new packet type that a vanilla server ignores. The packet holds the API version, the client version, the main limits and whether the client can load maps. The client sends it again a few times (for example 5 times, 150 ms apart). An OverRosa server answers at once. If no answer comes after the last try, the client treats the server as a vanilla server and joins it with no change. The option `overrosa=0` in `config.txt` turns the handshake off.
-2. Link. The server keeps the address and the port of the hello. The join comes from the same address and port, so the server knows without doubt that this join is an OverRosa client. A join with no handshake is a client without OverRosa.
+1. Handshake. The client sends an announcement packet by UDP to the game port, from the same socket that it uses for the join. The announcement is a new packet type that a vanilla server ignores. The packet holds the API version, the client version, the main limits and whether the client can load maps. The client sends it again a few times (for example 5 times, 150 ms apart). An OverRosa server answers at once. If no answer comes after the last try, the client treats the server as a vanilla server and joins it with no change. The option `overrosa=0` in `config.txt` turns the handshake off.
+2. Link. The server keeps the address and the port of the announcement. The join comes from the same address and port, so the server knows without doubt that this join is an OverRosa client. A join with no handshake is a client without OverRosa.
 3. Offer. The answer of the handshake gives a session token and the port of the HTTP service. The client asks that service for the offer (see [protocol.md](protocol.md)). The offer is the list of the mods that the server has, made for this client. Each mod is `required` or `optional`, and has the list of its files with the path, the SHA-256 and the size. A map mod is always `required`. A file above the limits of the client is not in the offer. If a required mod cannot be offered (for example the client cannot load maps and the map mod is required), the answer says `incompatible` and gives a short reason. The client then shows the reason and does not join.
 4. Download. After the consent screen the client downloads each file by hash from the side port that the offer names. A required mod that the player refuses means that the player cannot join. An optional mod can be refused.
 
@@ -98,13 +98,13 @@ The client can also send the handshake while it fills the server list, together 
 
 Most players will use a client that has no OverRosa support: the original game or OpenSubRosa. Such a client cannot receive anything, and it cannot load a custom map. The server must handle it, and the module only gives the server the facts.
 
-- The OverRosa client always completes the handshake before the join. The module keeps a short list: address, port, capabilities and time of the last hello.
+- The OverRosa client always completes the handshake before the join. The module keeps a short list: address, port, capabilities and time of the last announcement.
 - A join from an address and port with no handshake is a client without OverRosa. The module tells the server this through the policy callback, with the answer of the server: `allow`, `refuse` or `hold`.
 - `allow`: the client plays as usual. The server has no custom map for it, or the custom pack is only visual (textures, sounds, models), which a vanilla client simply does not see.
 - `refuse`: the server drops the join.
 - `hold`: the server puts the client in a holding game. The game shows the original map, accepts no input, and the client stays frozen. The only thing it shows is a chat message such as "This server needs the OverRosa client". The player can read why and leave. The holding game is a server feature (SubVulpes), because only the server core can make a game for one connection. The module gives the server the facts and the default text.
 - A pack with `sim` entries (maps) makes `hold` or `refuse` the right answer for a client without OverRosa. A visual pack allows `allow`.
-- The hello and the join use the same UDP address and port, so two players behind one address do not look the same. A server that loses the hello packets (a bad network) sees a client with OverRosa as a client without it. The client sends the hello again until it gets the answer, so this is rare. The server can ask the client to repeat it before it answers `hold`.
+- The announcement and the join use the same UDP address and port, so two players behind one address do not look the same. A server that loses the announcement packets (a bad network) sees a client with OverRosa as a client without it. The client sends the announcement again until it gets the answer, so this is rare. The server can ask the client to repeat it before it answers `hold`.
 
 ### Models
 
@@ -156,6 +156,8 @@ Security review: Claude does it. The review has two passes. The first one comes 
 
 ### Display
 
+- The screens use the style of the game (its own menu look, buttons and fonts), not a system window.
+- The consent screen shows what the server will load: the list of mods with name, version, author, size and `required` or `optional` (the player can turn an optional mod off), and the total size. When the server also sends the list of its plugins (SubVulpes), the screen shows them under "Server plugins" as information only: name, version and the capabilities they use. The client never downloads or runs a plugin. A server that does not send the list shows nothing there.
 - A progress screen while files download, with a Cancel button. Cancel joins the server with the default files if no mod is `required`, and returns to the menu if one is.
 - The server list shows nothing new in 0.1. The game cannot tell before the join if a server has files.
 
@@ -234,19 +236,21 @@ Security review: Claude does it. The review has two passes. The first one comes 
 
 ## Mod format
 
-OverRosa proposes this format to SubVulpes. Both sides agree before it freezes (M0).
+OverRosa has its own mod format. It does not depend on SubVulpes, so OverRosa works with any server and any pack source. SubVulpes and its Workshop reach it through an adapter (a pack source), not through a change in the format.
 
-- A mod is a folder. Its manifest is `plugin.ini` with `kind=mod` and `side=client`, plus the keys that every item has (`id`, `name`, `version`, `author`, `license`, `icon`). A key `min_api` gives the lowest OverRosa API that it needs.
+- A mod is a folder. Its manifest is `mod.ini`, with the keys `id`, `name`, `version`, `author`, `license`, `icon` and `min_api` (the lowest OverRosa API that the mod needs). The style is the same as `plugin.ini`, so a tool of SubVulpes can read both.
 - The files of the mod sit at their game paths, for example `weapon/ak47.csm` or `texture/desert01.png`.
-- A list `files.txt` gives the SHA-256 and the size of each file. The pack tool of the host writes it. The Workshop build writes it for a published mod.
-- A bundle is a plugin and a mod in one item. The host reads the mod part.
+- A list `files.txt` gives the SHA-256 and the size of each file. The pack tool of the host writes it, and a publisher can write it too.
+- The folder `scripts/` is reserved for Lua scripts. The 0.1 client refuses a mod that has it.
+- Use with SubVulpes: the pack source of SubVulpes reads an `.svmod` or a Workshop item, finds the mod folder inside it (or maps its manifest to `mod.ini`) and gives it to the module. The Workshop can keep its own manifest and its catalog. A bundle (plugin and mod) gives the module only its mod part.
+- Another system writes its own pack source, or builds a plain mod folder.
 
 ## Open questions
 
 1. **The handshake packet.** A new UDP packet type that a vanilla server must ignore. M0 tests it with the original server and with the group server, and picks the type byte (the base protocol document lists the unused values). The number of tries and the delay are start values.
 2. **Bones in models.** Needs the check of M0.
 3. **TCP for the offer and the downloads.** The handshake is UDP, on the game port. The offer and the downloads use HTTP over TCP on a port that the answer names (the game port by default). A host must open that port for TCP. A host that opens only UDP can offer nothing.
-6. **Mod format.** SubVulpes has not defined the manifest of a mod. The section "Mod format" is a proposal.
+6. **Mod format.** The format is neutral (`mod.ini`). The adapter for the Workshop and `.svmod` is SubVulpes work, and the section "Mod format" says how it maps. Check with the SubVulpes side before the format freezes.
 7. **Map check on the client.** SubVulpes read from the server code that the level comes from a seed plus `city.sbc`. M0 must confirm that the client reads the same files in the same order.
 8. **Saved world.** A different map needs a different saved world. This is SubVulpes work, but the host module must tell the server when a map mod is active.
 4. **Consent default.** The plan asks the player the first time. Some players want it off. Check with testers.
