@@ -20,9 +20,9 @@ Four rules decide the design:
 | Part | What it is | Where |
 | --- | --- | --- |
 | Client | The game client with the asset layer, the negotiation and the download. | `src/client/overrosa/` and the base files |
-| Host module | A C library with a plain API. A server links it, or runs it as a small service next to the server. It holds the pack, answers the client and checks what the client can accept. | `host/` |
+| Host module | A C library with a plain API. A server links it. It answers the handshake, holds the mods, serves the offer and the files, and checks what the client can accept. | `host/` |
 
-The host module does not depend on the client code. It has no dependency on the game code either, except for one small callback table that the server fills (see "Host module"). A server of any kind can use it: SubVulpes (embedded as a module), OpenSubRosa, or the original server (as a service next to it).
+The host module does not depend on the client code. It has no dependency on the game code either, except for a small callback table that the server fills (see "Host module"). The handshake is a UDP packet on the game port, so the server must pass that packet to the module: the module cannot answer from a separate program. A server with its source can use it: SubVulpes (embedded as a module) or OpenSubRosa. The original server program cannot, because nothing in it answers the handshake. A client then treats it as a vanilla server.
 
 ## What SubVulpes already decided
 
@@ -38,7 +38,7 @@ SubVulpes has its own plan for mods (`docs/plugin-store.md` in the SubVulpes rep
 - A map mod replaces `city.sbc` and the building files with the files that the server uses. It is always `required`. The level comes from a seed (sent in the state packet) and from these data files, so the client does not receive the map. The client side of this is not verified yet. M0 checks it.
 - Open in SubVulpes: how a saved world reacts to a different map. A different map needs a different saved world, so the server treats it as a new world. This is server work in SubVulpes.
 - Client scripts (Lua, in a sandbox, with capabilities) come later, after the server Lua. They are not in 0.1.
-- SubVulpes wants to mark each connection as OverRosa or original, and notes that the protocol may have no field for it. The hello and the IP address answer this (see "Clients without OverRosa").
+- SubVulpes wants to mark each connection as OverRosa or original, and notes that the protocol may have no field for it. The handshake answers this (see "Negotiation").
 - The Workshop (`SubVulpes-Workshop`) holds the mods, and the card of a mod offers Download for the player. So the client also loads mods from a local folder, not only from a server.
 
 Changes that this plan makes to that text:
@@ -85,24 +85,26 @@ Slot rules:
 
 The client talks to the server before the join. The client sends what it can accept, and the server picks the files.
 
-1. Probe. The client opens a TCP connection to the game port. A vanilla server has no TCP socket, so the connection is refused at once and the client plays without OverRosa. If a firewall drops the packets, the client waits at most 2 seconds. The option `overrosa=0` in `config.txt` turns the probe off.
-2. Hello. The client sends its capabilities (see [protocol.md](protocol.md)): the API version, the client version, the limits it accepts, the kinds and formats it can load, and whether it can load maps.
-3. Offer. The server answers with the list of its mods, made for this client. Each mod is `required` or `optional`, and has the list of its files with the path, the SHA-256 and the size. A map mod is always `required`. A file above the limits of the client is not in the offer. If a required mod cannot be offered (for example the client cannot load maps and the map mod is required), the answer says `incompatible` and gives a short reason. The client then shows the reason and does not join.
+1. Handshake. The client sends a hello packet by UDP to the game port, from the same socket that it uses for the join. The hello is a new packet type that a vanilla server ignores. The packet holds the API version, the client version, the main limits and whether the client can load maps. The client sends it again a few times (for example 5 times, 150 ms apart). An OverRosa server answers at once. If no answer comes after the last try, the client treats the server as a vanilla server and joins it with no change. The option `overrosa=0` in `config.txt` turns the handshake off.
+2. Link. The server keeps the address and the port of the hello. The join comes from the same address and port, so the server knows without doubt that this join is an OverRosa client. A join with no handshake is a client without OverRosa.
+3. Offer. The answer of the handshake gives a session token and the port of the HTTP service. The client asks that service for the offer (see [protocol.md](protocol.md)). The offer is the list of the mods that the server has, made for this client. Each mod is `required` or `optional`, and has the list of its files with the path, the SHA-256 and the size. A map mod is always `required`. A file above the limits of the client is not in the offer. If a required mod cannot be offered (for example the client cannot load maps and the map mod is required), the answer says `incompatible` and gives a short reason. The client then shows the reason and does not join.
 4. Download. After the consent screen the client downloads each file by hash from the side port that the offer names. A required mod that the player refuses means that the player cannot join. An optional mod can be refused.
 
-This design needs no change in the vanilla server or in the game packets.
+The vanilla server needs no change. It ignores a packet type that it does not know (the protocol document of the base says so). M0 proves it with a test against the real original server. The packets of the game do not change.
+
+The client can also send the handshake while it fills the server list, together with the queries that it sends already. The list can then show which servers have OverRosa. This is a later option.
 
 ### Clients without OverRosa
 
 Most players will use a client that has no OverRosa support: the original game or OpenSubRosa. Such a client cannot receive anything, and it cannot load a custom map. The server must handle it, and the module only gives the server the facts.
 
-- The OverRosa client always sends a hello before the UDP join. The module keeps a short list: IP address, capabilities and time of the last hello (for example 60 seconds).
-- A UDP join from an IP address with no recent hello is a client without OverRosa. The module tells the server this through the policy callback, with the answer of the server: `allow`, `refuse` or `hold`.
+- The OverRosa client always completes the handshake before the join. The module keeps a short list: address, port, capabilities and time of the last hello.
+- A join from an address and port with no handshake is a client without OverRosa. The module tells the server this through the policy callback, with the answer of the server: `allow`, `refuse` or `hold`.
 - `allow`: the client plays as usual. The server has no custom map for it, or the custom pack is only visual (textures, sounds, models), which a vanilla client simply does not see.
 - `refuse`: the server drops the join.
 - `hold`: the server puts the client in a holding game. The game shows the original map, accepts no input, and the client stays frozen. The only thing it shows is a chat message such as "This server needs the OverRosa client". The player can read why and leave. The holding game is a server feature (SubVulpes), because only the server core can make a game for one connection. The module gives the server the facts and the default text.
 - A pack with `sim` entries (maps) makes `hold` or `refuse` the right answer for a client without OverRosa. A visual pack allows `allow`.
-- The IP address is the only link between the hello (TCP) and the join (UDP). Two players behind one address, one with OverRosa and one without, look the same: the one without OverRosa gets treated as an OverRosa client and sees a broken map. A new field in the UDP join for OverRosa clients would give a real link. It needs a change in the join packet, so it is a later option.
+- The hello and the join use the same UDP address and port, so two players behind one address do not look the same. A server that loses the hello packets (a bad network) sees a client with OverRosa as a client without it. The client sends the hello again until it gets the answer, so this is rare. The server can ask the client to repeat it before it answers `hold`.
 
 ### Models
 
@@ -120,8 +122,9 @@ The module is a C library in `host/` and a small service program that uses it.
 - Input: a pack source and a limits file. The pack tool hashes the files, converts the models, checks the map and builds the manifest.
 - Pack sources. The module reads the files through a small interface (`list`, `open`, `version`), so a host can use any layout. Two sources come with the module: the **SubVulpes package** (a folder with a manifest of name, version and hash, and an `assets/` folder, as in the package plan of SubVulpes) and a **plain folder** (the files in the slot layout). A host with its own layout writes a source of its own, in C, or builds a plain folder from it. The SubVulpes source is the first one tested, so SubVulpes works with no glue code.
 - API of the library: start, stop, `set_pack`, `set_policy` (a callback that gets the client capabilities and the IP address and returns offer, refuse or ignore), and a log callback.
-- A callback table that the server fills: where the server loads its map files from. This is how the server and the client use the same map. In SubVulpes the module gives the pack folder to the level loader. In the original server, the service runs next to it and the host puts the same files in the server folder.
-- The module opens a TCP socket on the game port for the hello and the offer. The downloads use a side port that the host sets (the default is the game port), with its own speed limit, so a download does not slow the game. It runs on its own thread and does not touch the game state.
+- A callback table that the server fills: where the server loads its map files from. This is how the server and the client use the same map. In SubVulpes the module gives the folder of the map mod to the level loader.
+- The packet entry: the server calls `host_on_packet(bytes, address, port)` for each datagram of the new type, and the module returns the bytes of the answer. The server sends them from its own socket. A function `host_is_overrosa(address, port)` tells the server if a join comes from a client that completed the handshake.
+- The module opens a TCP port for the HTTP service (the offer and the downloads). The host sets the port (the default is the game port), with its own speed limit, so a download does not slow the game. It runs on its own thread and does not touch the game state.
 - No dependency on the client. The code is portable C: Windows and Linux.
 
 ### Cache
@@ -191,17 +194,17 @@ Security review: after M0 the owner passes the security list (threat model, pars
 ### M4. Host module and the API
 
 1. `host/`: the pack tool, the library, the service and the policy callback.
-2. The protocol: probe, hello, offer, download. Fix `protocol.md` to the code.
-3. Docs for hosts: how to use the library, how to run the service, which ports to open (the game port for UDP and TCP).
+2. The protocol: handshake, offer, download. Fix `protocol.md` to the code.
+3. Docs for hosts: how to link the library, how to call `host_on_packet`, which ports to open (the game port for UDP, and the HTTP port for TCP).
 4. Tests: policy accept, refuse and ignore. A client that is too small for the pack. A required entry that the client cannot load.
 5. Done when the service serves a folder and a test client reads the offer.
 
 ### M5. Network client
 
-1. The probe, hello, the download with the checks and the limits, the cache.
+1. The handshake with its tries, the offer, the download with the checks and the limits, the cache.
 2. The consent screen, the progress screen and the message for an incompatible server.
 3. Tests against a vanilla server (no TCP), a slow host, a host that sends too much, a bad hash, a wrong size and a host that closes in the middle.
-4. Done when the client joins a vanilla server with no delay beyond the probe time, and joins a host with a pack and shows the files.
+4. Done when the client joins a vanilla server with no delay beyond the handshake tries, and joins a host with a mod and shows the files.
 
 ### M6. Maps and models end to end
 
@@ -234,9 +237,9 @@ OverRosa proposes this format to SubVulpes. Both sides agree before it freezes (
 
 ## Open questions
 
-1. **Link between the hello and the join.** The plan uses the IP address (see "Clients without OverRosa"). A new field in the UDP join is the stronger option for later.
+1. **The handshake packet.** A new UDP packet type that a vanilla server must ignore. M0 tests it with the original server and with the group server, and picks the type byte (the base protocol document lists the unused values). The number of tries and the delay are start values.
 2. **Bones in models.** Needs the check of M0.
-3. **TCP on the game port.** The hello and the offer use TCP on the game port, so a host must open TCP on that port too. The downloads can use another port, which the offer names. A host that opens only UDP cannot use OverRosa. A UDP query would avoid this, but it needs a change in the vanilla protocol.
+3. **TCP for the offer and the downloads.** The handshake is UDP, on the game port. The offer and the downloads use HTTP over TCP on a port that the answer names (the game port by default). A host must open that port for TCP. A host that opens only UDP can offer nothing.
 6. **Mod format.** SubVulpes has not defined the manifest of a mod. The section "Mod format" is a proposal.
 7. **Map check on the client.** SubVulpes read from the server code that the level comes from a seed plus `city.sbc`. M0 must confirm that the client reads the same files in the same order.
 8. **Saved world.** A different map needs a different saved world. This is SubVulpes work, but the host module must tell the server when a map mod is active.

@@ -2,23 +2,38 @@
 
 Status: draft. The format can change until milestone M0 ends. SubVulpes agrees on the mod parts before they freeze.
 
-The API is HTTP/1.1 over TCP. The hello and the offer use the game port of the server. The downloads use the port that the offer names (the game port by default). The server answers only the paths below. Every other path gets 404.
+The handshake is one UDP packet pair on the game port. The offer and the downloads are HTTP/1.1 over TCP, on the port that the handshake answer names (the game port by default). The HTTP service answers only the paths below. Every other path gets 404.
 
-## Probe
+## Handshake (UDP)
 
-The client opens a TCP connection to the game port. Three cases:
+The client sends the hello from the same socket that it uses for the join. The packet starts with the magic `7DFP` of the game, then a type byte. The planned types are 0x40 (hello) and 0x41 (answer). M0 checks that the original server ignores them and that no other tool uses them.
 
-| Result | Meaning |
-| --- | --- |
-| Connection refused | A vanilla server. The client plays without OverRosa. |
-| No answer for 2 seconds | The same as refused. |
-| Connected | The client sends `POST /overrosa/v1/hello`. |
+| Hello field (0x40) | Size | Meaning |
+| --- | --- | --- |
+| `api` | 1 byte | The highest API version the client knows. |
+| `client` | 3 bytes | The client version (major, minor, patch). |
+| `flags` | 1 byte | Bit 0: the client can load maps. |
+| `nonce` | 4 bytes | A random number that the answer repeats. |
+| padding | to 64 bytes | The hello is longer than the answer, so a faked sender address cannot use the server to hit a third host. |
 
-The server keeps the IP address, the capabilities and the time of each hello. A UDP join from an address with no recent hello is a client without OverRosa (see "Clients without OverRosa" in the plan).
+| Answer field (0x41) | Size | Meaning |
+| --- | --- | --- |
+| `api` | 1 byte | The version that the server uses: the same or lower. |
+| `nonce` | 4 bytes | The nonce of the hello. |
+| `session` | 8 bytes | A random token for the HTTP calls. |
+| `http_port` | 2 bytes | The TCP port of the HTTP service. |
 
-## POST /overrosa/v1/hello
+Rules:
 
-The client says what it can accept. The body is JSON, at most 16 KB.
+- The client sends the hello up to 5 times, 150 ms apart, until the answer comes. After the last try with no answer, the client treats the server as a vanilla server and joins it as usual. These are start values.
+- A vanilla server ignores the packet, so this adds no change and no risk for it.
+- The server keeps the address, the port, the session token and the time of each hello. A join from an address and port with no hello is a client without OverRosa (see the plan, "Clients without OverRosa").
+- The server limits the hellos for each address (for example 10 each second). It drops the rest.
+- A hello with the wrong size or an unknown `api` gets no answer.
+
+## POST /overrosa/v1/offer
+
+The client sends this after the handshake, with the header `X-OverRosa-Session`. The client says what it can accept. The body is JSON, at most 16 KB. The answer is the offer.
 
 ```json
 {
@@ -50,14 +65,12 @@ Rules:
 
 ## The offer
 
-The answer to the hello is a JSON object, at most 256 KB.
+The answer to the offer request is a JSON object, at most 256 KB.
 
 ```json
 {
   "api": 1,
   "status": "ok",
-  "session": "<random token, hex>",
-  "download": { "port": 27590 },
   "mods": [
     {
       "id": "example.sharp-ak",
@@ -100,8 +113,8 @@ Rules:
 - `size` is the size of the file in bytes. The client checks it before and after the download.
 - The client refuses a mod that has a file above its limits. If the mod is `required`, the client does not join.
 - Text fields are UTF-8. The client shows `name` cut to 64 characters and `reason` cut to 128.
-- The server must not send a file above the limits of the hello.
-- `download.port` is optional. Without it, the downloads use the game port.
+- The server must not send a file above the limits of the offer request.
+- The downloads use the `http_port` of the handshake answer.
 
 ## GET /overrosa/v1/asset/<sha256>
 
