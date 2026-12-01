@@ -230,7 +230,7 @@ Status: **done on 2026-12-01**, with four questions for the owner (`m0-facts.md`
 
 ### M3. Asset layer without a network
 
-1. The slot table and `asset_open`.
+1. The slot table, `asset_open` and `asset_list`. The loaders call them instead of opening a path (about 9 places, see `m0-facts.md`, section 10).
 2. A local folder `overrosa/mods/<id>/` with the layout of a mod (see "Mod format"). This gives a way to test the loaders and the reload without a server, and it is how a player uses a mod from the Workshop.
 3. Reload of one slot at run time (texture, sound, model), and back to the default.
 4. Load of a map from the folder: a clean reload of the level.

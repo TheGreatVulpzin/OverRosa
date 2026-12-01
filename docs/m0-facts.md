@@ -141,9 +141,13 @@ The plan is corrected where the facts differ: the seed, the map readers, the mod
 
 ## 10. How the files reach the game
 
-The client downloads the files into the cache (`overrosa/cache/<sha256>`). The loaders of the game open fixed paths (`data/block/<name>.sbl`, `texture/<name>.png`), and the lists of blocks and of materials come from `listfiles` on a folder. So the game cannot read the cache directly. A virtual file layer sits under two calls:
+The client downloads the files into the cache (`overrosa/cache/<sha256>`). The loaders of the game open fixed paths (`data/block/<name>.sbl`, `texture/<name>.png`) after `os_chdir` into a folder, and the lists of blocks and of materials come from `listfiles` on a folder. So the game cannot read the cache directly.
 
-1. `os_fopen`: a game path becomes the cache file of the active mod that provides it, or the base file.
-2. `listfiles`: a folder list joins the base files and the files of the active mods, in the order of the offer.
+Decision of the owner (2026-12-01): change the loaders. About 9 places open a file or list a folder: the image loader (`image/load.c`), `loadwav`, `loadmodelcsm`, `loadblock`, `building_load`, `leveleditor_load`, and the two lists (`*.sbl` and the material textures). Each one calls two new functions of OverRosa instead:
 
-The layer is active for one session. When the player leaves the server, the layer is off and the lists return to the base. The numbers of the mod blocks are made in this layer, from the order of the offer, after all base numbers (section 2).
+1. `asset_open(kind, name)`: gives the file of the active mod that provides the slot, or the base file.
+2. `asset_list(kind)`: gives the names of the base files and of the active mods, in the order of the offer.
+
+Why not hook `os_fopen` and `listfiles` instead: the loaders change folder with `os_chdir` and open relative names, so a hook needs a virtual current folder, and `loadwav` opens its file through SDL, outside `os_fopen`. Why not copy the files into a session folder: it copies tens of MB at each join and needs a clean up. The loaders are small and M2 hardens them anyway, so the change costs little.
+
+The mods are active for one session. When the player leaves the server, the lists return to the base. The numbers of the mod blocks are made in `asset_list`, from the order of the offer, after all base numbers (section 2).
