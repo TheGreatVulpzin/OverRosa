@@ -65,22 +65,35 @@ The client talks to the server before the join. The client sends what it can acc
 3. Offer. The server answers with a pack made for this client. Each entry has a flag `required` and a flag `sim`. An entry above the limits of the client is not in the offer. If a required entry cannot be offered (for example the client cannot load maps and the map is required), the answer says `incompatible` and gives a short reason. The client then shows the reason and does not join.
 4. Download. The client downloads the entries after the consent screen.
 
-The server can use this to make a rule such as "only OverRosa clients with maps can join". The module gives the server a callback with the client capabilities and the IP address. A vanilla client sends no hello, so the server knows it as a vanilla client by the IP address that did not send one. The module cannot prove that a UDP join comes from the same machine as a TCP hello, so this is a convenience for the server and not a security check (see "Open questions").
-
 This design needs no change in the vanilla server or in the game packets.
+
+### Clients without OverRosa
+
+Most players will use a client that has no OverRosa support: the original game or OpenSubRosa. Such a client cannot receive anything, and it cannot load a custom map. The server must handle it, and the module only gives the server the facts.
+
+- The OverRosa client always sends a hello before the UDP join. The module keeps a short list: IP address, capabilities and time of the last hello (for example 60 seconds).
+- A UDP join from an IP address with no recent hello is a client without OverRosa. The module tells the server this through the policy callback, with the answer of the server: `allow`, `refuse` or `hold`.
+- `allow`: the client plays as usual. The server has no custom map for it, or the custom pack is only visual (textures, sounds, models), which a vanilla client simply does not see.
+- `refuse`: the server drops the join.
+- `hold`: the server puts the client in a holding game. The game shows the original map, accepts no input, and the client stays frozen. The only thing it shows is a chat message such as "This server needs the OverRosa client". The player can read why and leave. The holding game is a server feature (SubVulpes), because only the server core can make a game for one connection. The module gives the server the facts and the default text.
+- A pack with `sim` entries (maps) makes `hold` or `refuse` the right answer for a client without OverRosa. A visual pack allows `allow`.
+- The IP address is the only link between the hello (TCP) and the join (UDP). Two players behind one address, one with OverRosa and one without, look the same: the one without OverRosa gets treated as an OverRosa client and sees a broken map. A new field in the UDP join for OverRosa clients would give a real link. It needs a change in the join packet, so it is a later option.
 
 ### Models
 
 - The client format stays `.csm` (CSMo). The client reads only `.csm`. This keeps one hardened reader.
 - A host may build a pack from `.glb` (glTF 2.0) or `.obj` files. The pack tool converts them to `.csm` before it hashes them. The conversion runs on the host, never on the client.
-- Version 0.1 supports static models: items, props and objects. Models with bones (the human body) need a check of what the `.csm` format holds. This is a task of M0, and the plan assumes bones come after 0.1.
+- The client folder of the original game has one model file: `data/weapon/ak47.csm`. A model slot is the name of a model file that the client loads (`model/...` or `weapon/...`). The first use is a different weapon model. M0 lists every model the client loads by name, and which ones the code builds without a file.
+- A new model with a new slot name is not possible in 0.1: the client loads only the names in its table. The pack replaces a model of the table.
+- Version 0.1 supports static models such as weapons, items and props. Models with bones (the human body) need a check of what the `.csm` format holds. This is a task of M0, and the plan assumes bones come after 0.1.
 - Texture maps for a model go in the texture slots.
 
 ### Host module
 
 The module is a C library in `host/` and a small service program that uses it.
 
-- Input: a folder (the pack source) and a limits file. The pack tool hashes the files, converts the models, checks the map and builds the manifest.
+- Input: a pack source and a limits file. The pack tool hashes the files, converts the models, checks the map and builds the manifest.
+- Pack sources. The module reads the files through a small interface (`list`, `open`, `version`), so a host can use any layout. Two sources come with the module: the **SubVulpes package** (a folder with a manifest of name, version and hash, and an `assets/` folder, as in the package plan of SubVulpes) and a **plain folder** (the files in the slot layout). A host with its own layout writes a source of its own, in C, or builds a plain folder from it. The SubVulpes source is the first one tested, so SubVulpes works with no glue code.
 - API of the library: start, stop, `set_pack`, `set_policy` (a callback that gets the client capabilities and the IP address and returns offer, refuse or ignore), and a log callback.
 - A callback table that the server fills: where the server loads its map files from. This is how the server and the client use the same map. In SubVulpes the module gives the pack folder to the level loader. In the original server, the service runs next to it and the host puts the same files in the server folder.
 - The module opens its own TCP socket on the game port. It runs on its own thread and does not touch the game state.
@@ -168,7 +181,7 @@ Security review: after M0 the owner passes the security list (threat model, pars
 
 1. A map pack: the host serves it, the server loads the same files, the client loads them and the two stay in sync (play test, same positions, same buildings).
 2. The converter from `.glb` and `.obj` to `.csm` and a model pack.
-3. A play test with two clients, one OverRosa and one that cannot load maps.
+3. A play test with two clients, one OverRosa and one without OverRosa. The second must get the `hold` game or a refusal, as the server policy says (the holding game itself belongs to SubVulpes).
 
 ### M7. Security gate and release 0.1.0
 
@@ -185,7 +198,7 @@ Security review: after M0 the owner passes the security list (threat model, pars
 
 ## Open questions
 
-1. **Vanilla clients on a map server.** A vanilla client cannot load a custom map, so it would desync. The server must refuse it. The module cannot prove that a UDP join comes from the same machine as a TCP hello (same IP is the only link, and NAT breaks it). Choices: (a) the host decides by the IP address, (b) a small change in the UDP join for OverRosa clients (a new field that the vanilla server ignores), (c) the server simply runs the custom map and a vanilla client that joins gets a broken view. The plan starts with (a).
+1. **Link between the hello and the join.** The plan uses the IP address (see "Clients without OverRosa"). A new field in the UDP join is the stronger option for later.
 2. **Bones in models.** Needs the check of M0.
 3. **TCP on the game port.** Some hosts open only UDP. A host must open TCP on the same port too. The other choice is a separate port that the client learns from a UDP query, but that needs a change in the vanilla protocol.
 4. **Consent default.** The plan asks the player the first time. Some players want it off. Check with testers.
