@@ -1,0 +1,257 @@
+/* The badfiles scenario: give the file readers of the client files that a hostile server could send.
+ * Each bad file must be refused and must change nothing. The valid files must load. The guard build
+ * must report no write past a data object. */
+#include <direct.h>
+#include "image/load.h"
+#include "image/load_limited.h"
+#include "textures/model_files.h"
+
+enum { BAD_MODEL_SLOT = 1000, BAD_MAX_BODY = 8192 };
+
+typedef enum { BAD_PLAIN, BAD_NAN, BAD_INDEX, BAD_INFINITY } BadMode;
+
+static int bad_failed;
+
+static void bad_check(const char *name, int expected, int got)
+{
+    int ok = expected == got;
+
+    fprintf(stderr, "SMOKE ASSERT %s %s\n", name, ok ? "PASS" : "FAIL");
+    if (!ok)
+        bad_failed++;
+}
+
+static int bad_write(const char *name, const void *data, size_t size)
+{
+    char path[128];
+    FILE *file;
+
+    snprintf(path, sizeof path, "model/%s", name);
+    file = fopen(path, "wb");
+    if (!file)
+        return 0;
+    if (size)
+        fwrite(data, 1, size, file);
+    fclose(file);
+    return 1;
+}
+
+/* A model file whose header says header_verts and header_tris and whose body holds body_verts and
+ * body_tris entries. Plain values are a valid model. */
+static void bad_model(const char *name, const char *magic, uint32_t version, uint32_t header_verts,
+                      uint32_t header_tris, uint32_t body_verts, uint32_t body_tris, BadMode mode)
+{
+    static unsigned char file[20 + 36 * 2 * 8193];
+    unsigned char *at = file;
+    uint32_t i, floats = 8;
+    float value;
+
+    memcpy(at, magic, 4);
+    memcpy(at + 4, &version, 4);
+    memcpy(at + 8, &header_verts, 4);
+    memcpy(at + 12, &floats, 4);
+    memcpy(at + 16, &header_tris, 4);
+    at += 20;
+    for (i = 0; i < body_verts * 9; i++) {
+        value = (i % 9) < 3 ? (float)(i % 7) * 0.25f : ((i % 9) == 5 ? 1.0f : 0.0f);
+        if (mode == BAD_NAN && i == 4)
+            memset(&value, 0xff, sizeof value);
+        if (mode == BAD_INFINITY && i == body_verts * 6)
+            { uint32_t bits = 0x7f800000u; memcpy(&value, &bits, 4); }
+        memcpy(at + i * 4, &value, 4);
+    }
+    at += body_verts * 36;
+    for (i = 0; i < body_tris * 3; i++) {
+        uint32_t index = body_verts ? i % body_verts : 0;
+
+        if (mode == BAD_INDEX && i == 1)
+            index = body_verts;
+        memcpy(at + i * 4, &index, 4);
+    }
+    at += body_tris * 12;
+    memset(at, 0, body_tris * 12);
+    memset(at + body_tris * 12, 0xff, body_tris * 12);
+    at += body_tris * 24;
+    bad_write(name, file, (size_t)(at - file));
+}
+
+static void bad_load(const char *name, int expected)
+{
+    char label[96];
+    int before = cl_data_modeltemp.num_verts;
+    int got = loadmodelcsm(BAD_MODEL_SLOT, name);
+
+    snprintf(label, sizeof label, "csm-%s", name);
+    bad_check(label, expected, got);
+    if (!expected) {
+        snprintf(label, sizeof label, "csm-%s-unchanged", name);
+        bad_check(label, before, cl_data_modeltemp.num_verts);
+    }
+}
+
+/* Load a buffer with load_png_limited and check if it gave pixels. */
+static void bad_png(const char *name, const unsigned char *data, size_t size, int expect_pixels,
+                    uint32_t max_side, uint32_t max_bytes)
+{
+    char label[64];
+    int x = 0, y = 0, comp = 0;
+    uint8_t *pixels = load_png_limited(data, size, max_side, max_bytes, &x, &y, &comp, 4);
+
+    snprintf(label, sizeof label, "png-%s", name);
+    bad_check(label, expect_pixels, pixels != NULL);
+    if (pixels)
+        stbi_image_free(pixels);
+}
+
+static void bad_put32(unsigned char *data, size_t offset, uint32_t value)
+{
+    data[offset] = (unsigned char)(value >> 24);
+    data[offset + 1] = (unsigned char)(value >> 16);
+    data[offset + 2] = (unsigned char)(value >> 8);
+    data[offset + 3] = (unsigned char)value;
+}
+
+/* The PNG cases: a real image of the game and changed copies of it. */
+static void bad_images(void)
+{
+    enum { SIDE = 4096, BYTES = 16 << 20 };
+    static const unsigned char jpeg[64] = {0xff, 0xd8, 0xff, 0xe0};
+    FILE *file = fopen("texture/mouse01.png", "rb");
+    unsigned char *real, *work;
+    size_t size, got;
+    uint32_t width;
+
+    if (!file) {
+        fprintf(stderr, "SMOKE ASSERT png-source FAIL\n");
+        bad_failed++;
+        return;
+    }
+    fseek(file, 0, SEEK_END);
+    size = (size_t)ftell(file);
+    fseek(file, 0, SEEK_SET);
+    real = malloc(size);
+    work = malloc(size);
+    got = (real && work) ? fread(real, 1, size, file) : 0;
+    fclose(file);
+    if (got != size || size < 200) {
+        fprintf(stderr, "SMOKE ASSERT png-source FAIL\n");
+        bad_failed++;
+        free(real);
+        free(work);
+        return;
+    }
+    width = ((uint32_t)real[16] << 24) | ((uint32_t)real[17] << 16) | ((uint32_t)real[18] << 8) | real[19];
+
+    bad_png("valid", real, size, 1, SIDE, BYTES);
+    bad_png("side-limit", real, size, 0, 1, BYTES);
+    bad_png("byte-limit", real, size, 0, SIDE, 16);
+    bad_png("empty", real, 0, 0, SIDE, BYTES);
+    bad_png("null", NULL, size, 0, SIDE, BYTES);
+    bad_png("truncated-20", real, 20, 0, SIDE, BYTES);
+    bad_png("truncated-100", real, 100, 0, SIDE, BYTES);
+    bad_png("truncated-half", real, size / 2, 0, SIDE, BYTES);
+    bad_png("jpeg", jpeg, sizeof jpeg, 0, SIDE, BYTES);
+    memcpy(work, real, size);
+    work[0] ^= 0xff;
+    bad_png("signature", work, size, 0, SIDE, BYTES);
+    memcpy(work, real, size);
+    bad_put32(work, 8, 14);
+    bad_png("ihdr-length", work, size, 0, SIDE, BYTES);
+    memcpy(work, real, size);
+    work[12] = 'X';
+    bad_png("ihdr-type", work, size, 0, SIDE, BYTES);
+    memcpy(work, real, size);
+    bad_put32(work, 16, 65536);
+    bad_png("width-65536", work, size, 0, SIDE, BYTES);
+    memcpy(work, real, size);
+    bad_put32(work, 16, 0xffffffffu);
+    bad_png("width-max", work, size, 0, SIDE, BYTES);
+    memcpy(work, real, size);
+    bad_put32(work, 20, 0);
+    bad_png("height-zero", work, size, 0, SIDE, BYTES);
+    memcpy(work, real, size);
+    bad_put32(work, 16, 4096);
+    bad_put32(work, 20, 4096);
+    bad_png("bytes-too-large", work, size, 0, SIDE, BYTES);
+    memcpy(work, real, size);
+    work[24] = 16;
+    bad_png("depth-16", work, size, 0, SIDE, BYTES);
+    memcpy(work, real, size);
+    bad_put32(work, 16, width + 1);
+    bad_png("wrong-width", work, size, 0, SIDE, BYTES);
+    free(real);
+    free(work);
+}
+
+static int badfiles(void)
+{
+    static const char long_name[] = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.csm";
+    FILE *real;
+
+    _mkdir("model");
+    bad_model("ok.csm", "CSMo", 1, 4, 2, 4, 2, BAD_PLAIN);
+    bad_model("max.csm", "CSMo", 1, 8192, 8192, 8192, 8192, BAD_PLAIN);
+    bad_model("magic.csm", "CSMx", 1, 4, 2, 4, 2, BAD_PLAIN);
+    bad_model("version.csm", "CSMo", 2, 4, 2, 4, 2, BAD_PLAIN);
+    bad_model("zero_verts.csm", "CSMo", 1, 0, 2, 0, 2, BAD_PLAIN);
+    bad_model("zero_tris.csm", "CSMo", 1, 4, 0, 4, 0, BAD_PLAIN);
+    bad_model("over_verts.csm", "CSMo", 1, 8193, 2, 8193, 2, BAD_PLAIN);
+    bad_model("over_tris.csm", "CSMo", 1, 4, 8193, 4, 8193, BAD_PLAIN);
+    bad_model("huge_verts.csm", "CSMo", 1, 0x7fffffffu, 2, 4, 2, BAD_PLAIN);
+    bad_model("neg_verts.csm", "CSMo", 1, 0xffffffffu, 2, 4, 2, BAD_PLAIN);
+    bad_model("neg_tris.csm", "CSMo", 1, 4, 0xffffffffu, 4, 2, BAD_PLAIN);
+    bad_model("wrap_verts.csm", "CSMo", 1, 0x20000000u, 2, 4, 2, BAD_PLAIN);
+    bad_model("short.csm", "CSMo", 1, 5, 2, 4, 2, BAD_PLAIN);
+    bad_model("long.csm", "CSMo", 1, 4, 2, 5, 2, BAD_PLAIN);
+    bad_model("nan.csm", "CSMo", 1, 4, 2, 4, 2, BAD_NAN);
+    bad_model("infinity.csm", "CSMo", 1, 4, 2, 4, 2, BAD_INFINITY);
+    bad_model("index.csm", "CSMo", 1, 4, 2, 4, 2, BAD_INDEX);
+    bad_write("header_only.csm", "CSMo\1\0\0\0", 8);
+    bad_write("empty.csm", NULL, 0);
+
+    bad_load("ok.csm", 1);
+    bad_check("csm-ok-stored", 2, cl_data_model[BAD_MODEL_SLOT].num_tris);
+    bad_load("max.csm", 1);
+    bad_load("magic.csm", 0);
+    bad_load("version.csm", 0);
+    bad_load("zero_verts.csm", 0);
+    bad_load("zero_tris.csm", 0);
+    bad_load("over_verts.csm", 0);
+    bad_load("over_tris.csm", 0);
+    bad_load("huge_verts.csm", 0);
+    bad_load("neg_verts.csm", 0);
+    bad_load("neg_tris.csm", 0);
+    bad_load("wrap_verts.csm", 0);
+    bad_load("short.csm", 0);
+    bad_load("long.csm", 0);
+    bad_load("nan.csm", 0);
+    bad_load("infinity.csm", 0);
+    bad_load("index.csm", 0);
+    bad_load("header_only.csm", 0);
+    bad_load("empty.csm", 0);
+    bad_load("missing.csm", 0);
+    bad_load("../ok.csm", 0);
+    bad_load("a/b.csm", 0);
+    bad_load("a:b.csm", 0);
+    bad_load(long_name, 0);
+    bad_load("", 0);
+
+    real = fopen("data/weapon/ak47.csm", "rb");
+    if (real) {
+        unsigned char *copy = malloc(1 << 16);
+        size_t size = copy ? fread(copy, 1, 1 << 16, real) : 0;
+
+        fclose(real);
+        if (size) {
+            bad_write("ak47.csm", copy, size);
+            bad_load("ak47.csm", 1);
+            bad_check("csm-ak47-tris", 221, cl_data_model[BAD_MODEL_SLOT].num_tris);
+        }
+        free(copy);
+    }
+    bad_images();
+    fprintf(stderr, "SMOKE ASSERT badfiles-all %s\n", bad_failed == 0 ? "PASS" : "FAIL");
+    if (bad_failed)
+        return fail("a bad file was not refused, or a valid file did not load");
+    return shot("badfiles");
+}
