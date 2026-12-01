@@ -1,0 +1,77 @@
+"""Send unknown packet types (0x40 and 0x41) to a dedicated server and check that it keeps answering queries.
+
+Usage: python -I ring_ignore_test.py <server exe> <data folder> <port> <work folder>
+The script copies the data folder into the work folder, writes a fresh config and starts the server there.
+It never reads or copies the config of any real server."""
+import os
+import secrets
+import shutil
+import socket
+import struct
+import subprocess
+import sys
+import time
+
+MAGIC = b"7DFP"
+
+
+def query(sock, port, version=24):
+    nonce = struct.pack("<I", secrets.randbits(32))
+    sock.sendto(MAGIC + bytes([0, version]) + nonce, ("127.0.0.1", port))
+    try:
+        data, _ = sock.recvfrom(2048)
+    except socket.timeout:
+        return None
+    if data[:4] == MAGIC and data[4] == 1:
+        return data
+    return None
+
+
+def main():
+    exe, data, port, work = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
+    if os.path.exists(work):
+        raise SystemExit("work folder exists: " + work)
+    os.makedirs(work)
+    shutil.copy2(exe, work)
+    shutil.copytree(data, os.path.join(work, "data"))
+    config = ["servername=RingIgnoreTest", "serverpassword=" + secrets.token_hex(8), "port=%d" % port,
+              "servermaxbytespersecond=100000", "gametype=3", "maxnumofplayers=16", "roundtime=7",
+              "setcpuaffinity=0"]
+    with open(os.path.join(work, "config.txt"), "w") as f:
+        f.write("\n".join(config) + "\n")
+    log = open(os.path.join(work, "server.out"), "w")
+    proc = subprocess.Popen([os.path.join(work, os.path.basename(exe))], cwd=work, stdout=log, stderr=subprocess.STDOUT)
+    result = 1
+    try:
+        time.sleep(6)
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.settimeout(2.0)
+        first = query(sock, port)
+        print("query before:", "reply %d bytes" % len(first) if first else "NO REPLY")
+        if not first:
+            return 2
+        bodies = {"empty": b"", "1 byte": b"\x00", "ring 16": bytes(range(16)), "ring max": bytes(41),
+                  "big": bytes(1300), "all ff": b"\xff" * 64}
+        for kind in (0x40, 0x41):
+            for name, body in bodies.items():
+                sock.sendto(MAGIC + bytes([kind]) + body, ("127.0.0.1", port))
+        # a burst, to look for a slow leak or a crash
+        for _ in range(200):
+            sock.sendto(MAGIC + b"\x40" + secrets.token_bytes(16), ("127.0.0.1", port))
+            sock.sendto(MAGIC + b"\x41" + secrets.token_bytes(24), ("127.0.0.1", port))
+        time.sleep(1.5)
+        after = query(sock, port)
+        print("query after:", "reply %d bytes" % len(after) if after else "NO REPLY")
+        alive = proc.poll() is None
+        print("server process alive:", alive)
+        same = bool(after) and first[5:] [:1] == after[5:][:1]
+        print("same reply layout:", same)
+        result = 0 if (after and alive) else 1
+    finally:
+        proc.kill()
+        log.close()
+    return result
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,12 +1,12 @@
 # OverRosa API v1 (draft)
 
-Status: draft. The format can change until milestone M0 ends. SubVulpes agrees on the mod parts before they freeze.
+Status: draft, checked against the base client in M0 (2026-12-01, see `m0-facts.md`). The packet facts below are tested or read in the code. The format can still change until SubVulpes agrees on the mod parts and the owner answers the open questions of `m0-facts.md` (section 8). Then it freezes as version 1.
 
 The handshake is one UDP packet pair on the game port: the server sends a ring and the client sends an answer. The offer and the downloads are HTTP/1.1 over TCP, on the port that the ring names (the game port by default). The HTTP service answers only the paths below. Every other path gets 404.
 
 ## Handshake (UDP)
 
-The server rings after it gets a join from an address and port that it does not know. It holds the new game packet until the decision is made. Each packet starts with the magic `7DFP` of the game, then a type byte. The planned types are 0x40 (ring) and 0x41 (answer). M0 checks that the original client ignores the ring, that the original server ignores the answer, and that no other tool uses these types.
+The server rings after it gets a join from an address and port that it does not know. It holds the new game packet until the decision is made. Each packet starts with the magic `7DFP` of the game, then a type byte. The types are 0x40 (ring) and 0x41 (answer). The types in use by the game are 0, 1, 2, 4, 5, 6, 7 and 8, and the master server uses 0x20 and 0x21, so 0x40 and 0x41 are free. Tested: the original dedicated server (024d) and the OpenSubRosa server ignore both types and keep answering queries (`tools/ring_ignore_test.py`). Read in the code: the OpenSubRosa client ignores both types on the connect screen, in the game and in the server list. Not yet run: the original `subrosa.exe`.
 
 | Ring field (0x40) | Size | Meaning |
 | --- | --- | --- |
@@ -16,7 +16,9 @@ The server rings after it gets a join from an address and port that it does not 
 | `session` | 8 bytes | A random token for the answer and for the HTTP calls. |
 | `http_port` | 2 bytes | The TCP port of the HTTP service. |
 
-The ring is not longer than the join packet that caused it, so a faked sender address cannot use the server to hit a third host. M0 measures the join packet and fixes the size.
+The ring has 21 bytes (4 magic, 1 type, 16 fields). The join packet that causes it has 46 bytes (4 magic, 1 type, 1 version, 32 name, 8 account id). The rule is that the ring is never longer than the join that caused it, so a faked sender address cannot use the server to hit a third host with a bigger packet. A later version of the ring may grow up to 46 bytes.
+
+The client repeats the join every 100 ms, with no limit on the tries, until a type 6 arrives or the player cancels, and it ignores every other type. So a server that holds the type 6 keeps the player on the "Connecting..." screen, and the player can still cancel.
 
 | Answer field (0x41) | Size | Meaning |
 | --- | --- | --- |
@@ -30,7 +32,9 @@ Rules:
 
 - The server sends the ring again for each repeat of the join, up to 5 times. After the last ring with no valid answer, the server treats the connection as a vanilla client. These are start values.
 - The server accepts an answer only when its `number` and `session` match a ring that it sent to the same address and port.
-- A vanilla client ignores the ring, and a vanilla server never sends one.
+- A vanilla client ignores the ring, and a vanilla server never sends one. A client that gets a type 6 with no ring before it knows that the server has no OverRosa.
+- The hold must happen before the game server creates the player and the connection (it does that on the join). The host module runs the ring in the code that calls the game, not in the game.
+- The token and the number come from the secure random source of the operating system, never from the game random function.
 - The server keeps the waiting connections in a separate table with a limit. It drops the oldest entries when the table is full.
 - The server limits the rings for each address (for example 10 each second). It sends no ring above the limit.
 - An answer with the wrong size or an unknown `api` gets no reaction.
@@ -127,6 +131,14 @@ Rules:
 - The server must not send a file above the limits of the offer request.
 - The downloads from the server use the `http_port` of the ring. The downloads from `urls` use the address that the file names.
 
+## Downloads from `urls`
+
+- HTTPS only. A plain `http` address, an IP address as host, `localhost`, a name that resolves to a private or loopback address, and an address with a user name or a fragment are refused.
+- The host name must be in the trusted list of the client or the player must allow it (see the plan, "Where files come from"). The default list holds `github.com`, `release-assets.githubusercontent.com` and `objects.githubusercontent.com`. A release asset of GitHub answers 302 from `github.com` to a signed address on `release-assets.githubusercontent.com` (checked on 2026-12-01). The signed address expires, so the client asks the first address again after a 403 or 404 on the second hop.
+- The client follows redirects itself, at most 3 hops, and each hop must pass the same rules. A redirect to another host that is not trusted, or to `http`, ends the download. On Windows the client sets WinHTTP to not redirect by itself (`WINHTTP_OPTION_DISABLE_FEATURE`, `WINHTTP_DISABLE_REDIRECTS`) and reads the `Location` header. This was tested with the WinHTTP COM object.
+- The client never sends the session token, the name or the account of the player to an external address. It sends no cookie.
+- The client reads at most `size + 1` bytes and stops on a time limit for the whole download and a limit for the time without data.
+
 ## GET /overrosa/v1/asset/<sha256>
 
 The answer is the file bytes with `Content-Type: application/octet-stream` and a `Content-Length`. The client sends the `session` token in the header `X-OverRosa-Session`. The client reads at most `size` bytes and checks the SHA-256. A mismatch drops the file. The same file in two mods is downloaded once.
@@ -137,13 +149,18 @@ A path is relative. The client refuses the whole mod when a path:
 
 - has `..`, a drive letter, a leading slash or a backslash,
 - is a link or has a reserved Windows name (`con`, `nul`, `aux` and the like),
-- is not in the slot table and is not a map file name.
+- is not in the slot table and is not a map file name,
+- is under `shader/`, or has a name that ends in a dot or a space, or has a `:` (a stream name on NTFS).
 
-A map file name has only letters, digits and underscores (at most 63 characters). The `.sbc` file lists the buildings by name. Each `.sbb` lists the blocks by name. The client checks that every named file is in a mod or in the base game.
+The slot table is in `m0-facts.md` (section 3). A shader is never a slot.
+
+A map file name has only letters, digits and underscores (at most 63 characters). The base client accepts more (it refuses only `/`, `\`, `..` and a length of 64), so the whitelist is a change in the shared code. The `.sbc` file lists the buildings by name. Each `.sbb` lists the blocks by name. The client checks that every named file is in a mod or in the base game.
 
 ## File types
 
-The client checks the type of each file by its content, not by its name: a PNG signature for a texture, a RIFF header for a sound, `CSMo` for a model, and the map headers. It refuses executables, libraries, archives and every other type. The parsers also check every count against their buffers (see "Safety" in the plan).
+The client checks the type of each file by its content, not by its name: a PNG signature for a texture, a RIFF header for a sound, `CSMo` for a model, and the map headers. It refuses executables, libraries, archives and every other type. The image loader of the base also accepts JPEG, BMP, PSD, HDR and TGA, so for a file from a mod the client calls the PNG reader only, after the signature check. The parsers also check every count against their buffers (see "Safety" in the plan and `security.md`).
+
+Model files: the format `CSMo` version 1 holds positions, normals, tangents, triangles, triangle normals and neighbors. It has **no texture coordinates**. The proposal for version 1 of this API is `CSMo` version 2: positions, triangles and, for each triangle, three texture corners of two floats. The client computes the normals, tangents and neighbors. The reader for version 1 stays for old files. This waits for the answer of the owner (`m0-facts.md`, section 8).
 
 ## Limits
 

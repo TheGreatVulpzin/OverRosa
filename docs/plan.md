@@ -35,7 +35,7 @@ SubVulpes has its own plan for mods (`docs/plugin-store.md` in the SubVulpes rep
 - Paths are relative, with no `..`, no drive letter, no link and no reserved Windows name. One bad path refuses the whole mod.
 - The client never writes into the game folder. It keeps mod files in its own cache by hash and puts them in a layer above the base files while the player is on that server. When two mods replace the same file, the order of the list decides and the client warns the player.
 - The download uses its own channel and not the upload limit of the game (`servermaxbytespersecond`). SubVulpes names a side port with HTTP as the simple way.
-- A map mod replaces `city.sbc` and the building files with the files that the server uses. It is always `required`. The level comes from a seed (sent in the state packet) and from these data files, so the client does not receive the map. The client side of this is not verified yet. M0 checks it.
+- A map mod replaces `city.sbc` and the building files with the files that the server uses. It is always `required`. The level comes only from these data files (`createlevel` uses a fixed seed and the protocol carries no seed), so the client does not receive the map, and the protocol cannot detect a client with other files. The hash of each file in the offer is the only check. M0 verified this (`m0-facts.md`, section 2).
 - Open in SubVulpes: how a saved world reacts to a different map. A different map needs a different saved world, so the server treats it as a new world. This is server work in SubVulpes.
 - Client scripts (Lua, in a sandbox, with capabilities) come later, after the server Lua. They are not in 0.1.
 - SubVulpes wants to mark each connection as OverRosa or original, and notes that the protocol may have no field for it. The handshake answers this (see "Negotiation").
@@ -95,7 +95,7 @@ The server asks, the client answers. The client starts to join as usual, and an 
 
 The client side is simple. A client that gets the new game packet with no ring before it is on a vanilla server and plays as usual. This adds no wait on a vanilla server. The option `overrosa=0` in `config.txt` makes the client ignore the ring, so the server sees a vanilla client.
 
-A vanilla server needs no change. A vanilla client ignores a ring, and a vanilla server never sends one. M0 proves with a real original client that it ignores the ring. The packets of the game do not change.
+A vanilla server needs no change. A vanilla client ignores a ring, and a vanilla server never sends one. M0 tested that the original dedicated server and the OpenSubRosa server ignore the new types, and read in the code that the client ignores them. A run with the original `subrosa.exe` is still open (`m0-facts.md`, section 8). The packets of the game do not change.
 
 The server must hold the join without using a slot of the game. A separate small table (with a limit) keeps the waiting connections. The server does not create a player until the decision is made. A connection that waits for a download does not drop for idle time while the client keeps sending the join. This is work for the server core (SubVulpes).
 
@@ -117,7 +117,8 @@ Most players will use a client that has no OverRosa support: the original game o
 
 - The client format stays `.csm` (CSMo). The client reads only `.csm`. This keeps one hardened reader.
 - A host may build a pack from `.glb` (glTF 2.0) or `.obj` files. The pack tool converts them to `.csm` before it hashes them. The conversion runs on the host, never on the client.
-- The client folder of the original game has one model file: `data/weapon/ak47.csm`. A model slot is the name of a model file that the client loads (`model/...` or `weapon/...`). The first use is a different weapon model. M0 lists every model the client loads by name, and which ones the code builds without a file.
+- The client folder of the original game has one model file, `data/weapon/ak47.csm`, and **nothing loads it**: every model of the client is built by code at start, and `loadmodelcsm` has no caller. So a model slot is new work in the client: a name for each model number (a table in the client) and a loader that fills the slot after the start code. The first use is a different weapon model. The slots and the facts are in `m0-facts.md`, sections 1 and 3.
+- The format `CSMo` version 1 has no texture coordinates, so a textured model needs a new version. The proposal is in `m0-facts.md`, section 4. The owner decides.
 - A new model with a new slot name is not possible in 0.1: the client loads only the names in its table. The pack replaces a model of the table.
 - Version 0.1 supports static models such as weapons, items and props. Models with bones (the human body) need a check of what the `.csm` format holds. This is a task of M0, and the plan assumes bones come after 0.1.
 - Texture maps for a model go in the texture slots.
@@ -140,13 +141,13 @@ The preferred way is an external service, such as a GitHub release. The host ser
 
 - Each file in the offer can carry a list of addresses (`urls`). The client tries them in order. The last choice is the HTTP service of the game server (the fallback), if the server offers it.
 - The client downloads from an address only when its domain is in the list of trusted domains. The default list holds the domains of GitHub (the domain of a release and the domain that it redirects to). The player can edit the list in `config.txt`.
-- The client uses HTTPS only for an external address. A redirect counts as a new request: its domain must be in the list too, and a redirect to another domain stops the download. A redirect from GitHub goes to a temporary signed address on another domain (`objects.githubusercontent.com`, from the sources that M0 checks), so the default list must cover it. If a signed address has expired, the client asks the first address again.
+- The client uses HTTPS only for an external address. A redirect counts as a new request: its domain must be in the list too, and a redirect to another domain stops the download. A redirect from GitHub goes to a temporary signed address on another domain (checked in M0: `release-assets.githubusercontent.com` today, `objects.githubusercontent.com` before), so the default list holds both. If a signed address has expired, the client asks the first address again.
 - The SHA-256 of the offer decides, not the source. A file from any address is used only when its hash is the hash of the offer.
 - A domain that is not in the list is never used without the player. The client asks, for a `required` mod and for an optional mod: "This server wants to download from example.com. Allow this time?" with Yes, No and "add to my trusted list". The client asks once for each domain of the offer, on the consent screen, and lists the mods that use it, so the player answers all of them together. The question shows the domain, so the player knows who will see the address of the player.
 - No, for an optional mod, means that the client uses the next source of the file (the server itself, if it offers the file) and skips the mod if there is none. No, for a `required` mod, means the same, and the player cannot join if no source is left. A mod is never dropped without the player seeing it: the consent screen shows what was skipped and why.
 - The host can put a mod on any compatible place: a repository release, a file server, a CDN. A host that wants its domain trusted for everyone asks to be added to the default list (a change in the repository), and the player can add it alone.
 - The download of an external file never sends the session token, the name or the account of the player. It sends only what the address needs.
-- M0 checks which domains a GitHub release uses today and tests a real release download.
+- M0 checked which domains a GitHub release uses and tested a real release download with WinHTTP (manual redirects, certificate check by the system). See `protocol.md`, "Downloads from `urls`".
 
 ### Cache
 
@@ -156,12 +157,12 @@ The preferred way is an external service, such as a GitHub release. The host ser
 
 ### Safety
 
-The client parsers were written for files of the game, so they trust the data. A file from a server is not trusted. Example: `loadmodelcsm` reads the counts from the file and does not compare them with the size of the model in work, so a bad file writes past the buffer. The map readers (`.sbc`, `.sbb`, `.sbl`) have the same problem, and the server reads them too.
+The client parsers were written for files of the game, so they trust the data. A file from a server is not trusted. Example: `loadmodelcsm` reads the counts from the file and does not compare them with the size of the model in work, so a bad file writes past the buffer. M0 read the map readers (`.sbc`, `.sbb`, `.sbl`): they check their counts already, with open items on values, NaN and names. The list is in `security.md`. The server reads the map files too.
 
 Rules for 0.1:
 
 - Hardening comes before the first download. Each parser (`loadmodelcsm`, the PNG path, `loadwav`, and the map readers) checks every count and size against its buffer. A test with bad files must show a clean refusal. The host module and the server use the same hardened readers.
-- Limits by default (the start values of SubVulpes): 16 MB for one file, 64 MB for one mod, 256 MB for all mods of one server, 4096 by 4096 pixels for a texture, 30 seconds for a sound. A host can ask for less, never more. M0 and M6 measure them with real assets.
+- Limits by default (the start values of SubVulpes): 16 MB for one file, 64 MB for one mod, 256 MB for all mods of one server, 4096 by 4096 pixels for a texture, 30 seconds for a sound. A host can ask for less, never more. M6 measures them with real assets (the ak47 model of the base is 19,928 bytes, so 16 MB is far above a model).
 - The client checks the type of each file by its content, and refuses executables, libraries and archives. It refuses a whole mod when one path breaks the path rules.
 - A consent screen the first time a server offers files: "This server offers N files (X MB). Use them?" with Yes, No and "always for this server". The default for an unknown server is No until the player says Yes. An approval covers the exact mods that the player saw: the id, the version and the hash of each file. A new mod, a new version, a changed hash or a bigger total asks again. The address of a server is not an identity (a host can change hands), so an approval never covers new content. `overrosa_auto=1` skips the screen, is off by default and the docs warn about it. The limits and the hash checks still apply with it.
 - No path from the server touches the file system. The server sends a hash and a slot name. The client builds every path.
@@ -199,6 +200,8 @@ Security review: Claude does it. The review has two passes. The first one comes 
 ## Milestones
 
 ### M0. Facts and spec (no code)
+
+Status: **done on 2026-12-01**, with four questions for the owner (`m0-facts.md`, section 8). Results: `m0-facts.md` (items 1 to 5), `protocol.md` (item 6) and `security.md` (item 7, first review pass). A small test script, `tools/ring_ignore_test.py`, is the only code.
 
 1. List every call that loads a file in the client (textures, sounds, models, maps) and mark which ones read untrusted input.
 2. Find where the client loads the map and when (at start, or at each new game id). A map swap at join needs a clean reload of the level.
@@ -286,9 +289,9 @@ OverRosa has its own mod format. It does not depend on SubVulpes, so OverRosa wo
 2. **Bones in models.** Needs the check of M0.
 3. **TCP for the offer and the downloads.** The handshake is UDP, on the game port. The offer and the downloads use HTTP over TCP on a port that the answer names (the game port by default). A host must open that port for TCP. A host that opens only UDP can offer nothing.
 6. **Mod format.** The format is neutral (`mod.ini`). The adapter for the Workshop and `.svmod` is SubVulpes work, and the section "Mod format" says how it maps. Check with the SubVulpes side before the format freezes.
-7. **Map check on the client.** SubVulpes read from the server code that the level comes from a seed plus `city.sbc`. M0 must confirm that the client reads the same files in the same order.
+7. **Map check on the client.** (Answered in M0.) The client reads `city.sbc` once at start and the buildings at each new game, with a fixed seed and no seed on the wire. A swap of the block files is the large case (`m0-facts.md`, section 2).
 9. **HTTPS in the client.** Decided: the client uses WinHTTP, which comes with Windows. It needs no new dependency and uses the certificate store of the system. M0 tests a real download from a GitHub release with it. The Linux and macOS builds are not a goal of 0.1.
-10. **The default trusted domains.** The list starts with the domains of GitHub releases. M0 checks the real redirect targets, and the list may grow with the owner's yes.
+10. **The default trusted domains.** (Answered in M0.) `github.com`, `release-assets.githubusercontent.com` and `objects.githubusercontent.com`. The list may grow with the owner's yes.
 8. **Saved world.** A different map needs a different saved world. This is SubVulpes work, but the host module must tell the server when a map mod is active.
 4. **Consent default.** The plan asks the player the first time. Some players want it off. Check with testers.
 5. **Name of the config folder and the executable.** The plan uses `overrosa.exe` and a folder `OverRosa`.
