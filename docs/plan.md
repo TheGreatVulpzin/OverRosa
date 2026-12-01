@@ -147,7 +147,12 @@ Rules for 0.1:
 - The download is limited in time and in speed of reading. A server that is slow or that sends too much gets dropped.
 - A model or a map file that the client cannot load refuses the whole mod, so the client never plays with half a map.
 
-Security review: after M0 the owner passes the security list (threat model, parsers, network service, cache, host module) to a separate review in Codex. The list is in the milestones as the "security gate". Nothing ships before it is closed.
+Where a security fix goes:
+
+- A fix in code that OverRosa shares with OpenSubRosa (the parsers, the map readers, the packet readers) is made in OpenSubRosa24 first, as a pull request there (with the owner's yes). OverRosa then takes it through `upstream`. The fix must keep every result for a valid file, because the base keeps the vanilla behavior. It only changes what happens with an invalid file.
+- Everything that exists only in OverRosa stays here: the handshake, the asset layer, the cache, the consent screen and the host module.
+
+Security review: Claude does it. The review has two passes. The first one comes after M0 and checks the threat model and the list of parsers. The last one is the "security gate" of M7: the parsers, the network service, the cache, the paths and the host module. Nothing ships before the findings are closed or written down with a reason.
 
 ### Display
 
@@ -164,7 +169,7 @@ Security review: after M0 the owner passes the security list (threat model, pars
 4. Check what `.csm` holds (bones, normals, tangents, texture names) and decide what the converter must write.
 5. Read the PNG path, the WAV path and the map readers for the same missing checks as `loadmodelcsm`.
 6. Finish `protocol.md`.
-7. Write the security list for Codex.
+7. Write the security list (threat model, parsers, network service, cache, host module) and run the first review pass on it.
 
 ### M1. Repository and build
 
@@ -180,7 +185,8 @@ Security review: after M0 the owner passes the security list (threat model, pars
 1. Bounds checks in `loadmodelcsm`, the map readers and the other readers.
 2. A test program with bad files: counts too large, short files, bad magic, huge images, a map that names a missing file. Each case must refuse and not crash.
 3. A fuzz run on each reader (libFuzzer or a small mutation script) with no crash.
-4. Done when the test and the fuzz run pass in CI. The fixes also go to OpenSubRosa24 if they apply to its code (the owner decides).
+4. Done when the test and the fuzz run pass in CI.
+5. Make the fixes for shared code in OpenSubRosa24 first (see "Safety"). M2 can come before the import of M1, so that the tag `overrosa-base` already holds them. If the import comes first, the fixes come in through `upstream`.
 
 ### M3. Asset layer without a network
 
@@ -214,7 +220,7 @@ Security review: after M0 the owner passes the security list (threat model, pars
 
 ### M7. Security gate and release 0.1.0
 
-1. The Codex review of the security list. Close each finding or write down why it stays.
+1. The last review pass of the security list. Close each finding or write down why it stays.
 2. Full tests, a real game test with a friend, the docs.
 3. Release notes in the owner's words. The tag text is the owner's.
 4. A client zip like the base, and a host zip.
