@@ -24,9 +24,33 @@ Four rules decide the design:
 
 The host module does not depend on the client code. It has no dependency on the game code either, except for one small callback table that the server fills (see "Host module"). A server of any kind can use it: SubVulpes (embedded as a module), OpenSubRosa, or the original server (as a service next to it).
 
+## What SubVulpes already decided
+
+SubVulpes has its own plan for mods (`docs/plugin-store.md` in the SubVulpes repository). OverRosa follows it. Where this plan differs, the next list says so. Facts taken from it:
+
+- Words: a plugin is server code, a mod is client data, a bundle is both. A mod holds data only. This plan uses "mod" for the unit that a server offers.
+- A mod is a folder with a manifest (id, version, list of files with SHA-256). The server keeps it in `mods/`, packed as `.svmod`. The manifest keys `kind=mod` and `side=client` are reserved in `plugin.ini`. The format of a mod manifest is open in SubVulpes, so OverRosa proposes it (see "Mod format").
+- The server keeps a list of its mods: id, version, SHA-256, size, `required` or `optional`, and an optional address (Workshop, GitHub).
+- Limits (start values): 16 MB for a file, 64 MB for a mod, 256 MB for all mods of one server. The client checks the type by the content, not by the name. It refuses executables, libraries and archives inside archives.
+- Paths are relative, with no `..`, no drive letter, no link and no reserved Windows name. One bad path refuses the whole mod.
+- The client never writes into the game folder. It keeps mod files in its own cache by hash and puts them in a layer above the base files while the player is on that server. When two mods replace the same file, the order of the list decides and the client warns the player.
+- The download uses its own channel and not the upload limit of the game (`servermaxbytespersecond`). SubVulpes names a side port with HTTP as the simple way.
+- A map mod replaces `city.sbc` and the building files with the files that the server uses. It is always `required`. The level comes from a seed (sent in the state packet) and from these data files, so the client does not receive the map. The client side of this is not verified yet. M0 checks it.
+- Open in SubVulpes: how a saved world reacts to a different map. A different map needs a different saved world, so the server treats it as a new world. This is server work in SubVulpes.
+- Client scripts (Lua, in a sandbox, with capabilities) come later, after the server Lua. They are not in 0.1.
+- SubVulpes wants to mark each connection as OverRosa or original, and notes that the protocol may have no field for it. The hello and the IP address answer this (see "Clients without OverRosa").
+- The Workshop (`SubVulpes-Workshop`) holds the mods, and the card of a mod offers Download for the player. So the client also loads mods from a local folder, not only from a server.
+
+Changes that this plan makes to that text:
+
+- The wire carries files, by hash, one by one. A `.svmod` is the form on the host side. The client never unpacks an archive.
+- The offer says where to download: the side port of the host (the first version) or an address of the mod (later).
+- A mod file path is the path of the base file that it replaces. The client accepts only paths of its slot table and the map names.
+
 ## Not in 0.1
 
 - Plugins, scripts or any code from the server. Plugins stay in SubVulpes.
+- Client scripts (Lua).
 - Changes to the vanilla UDP protocol. The game packets stay as they are.
 - Quality of life features of the client (window modes and so on). They come from the base through upstream merges.
 
@@ -52,9 +76,10 @@ OverRosa adds one resolver in front of them: `asset_open(kind, name)`. It checks
 Slot rules:
 
 - A slot is a name in a fixed table made from the names the client loads. The table lists the kind, a size limit and, for a texture, a size limit in pixels.
-- Maps use a group slot: `map/city.sbc`, `map/building/<name>.sbb`, `map/block/<name>.sbl`. The file names in `city.sbc` and in each `.sbb` decide which files the map needs. The client checks that every file a map names is in the pack.
+- Map files use the paths of the base files: `city.sbc`, `building/<name>.sbb` and `block/<name>.sbl`. The file names in `city.sbc` and in each `.sbb` decide which files the map needs. The client checks that every file a map names is in the mod or in the base game.
 - The server cannot add a slot to the table. A name that is not in the table, or does not match the map name rules, is ignored.
-- A slot gets replaced when the player joins and goes back to the default when the player leaves.
+- A slot name is the path of the base file inside the data folder, so the table and the mod paths use one name.
+- A mod layer is for one session. It starts when the player joins and the base files come back when the player leaves. A local mod (the folder `overrosa/mods/`) is a layer that is always on, under the layer of the server.
 
 ### Negotiation
 
@@ -62,8 +87,8 @@ The client talks to the server before the join. The client sends what it can acc
 
 1. Probe. The client opens a TCP connection to the game port. A vanilla server has no TCP socket, so the connection is refused at once and the client plays without OverRosa. If a firewall drops the packets, the client waits at most 2 seconds. The option `overrosa=0` in `config.txt` turns the probe off.
 2. Hello. The client sends its capabilities (see [protocol.md](protocol.md)): the API version, the client version, the limits it accepts, the kinds and formats it can load, and whether it can load maps.
-3. Offer. The server answers with a pack made for this client. Each entry has a flag `required` and a flag `sim`. An entry above the limits of the client is not in the offer. If a required entry cannot be offered (for example the client cannot load maps and the map is required), the answer says `incompatible` and gives a short reason. The client then shows the reason and does not join.
-4. Download. The client downloads the entries after the consent screen.
+3. Offer. The server answers with the list of its mods, made for this client. Each mod is `required` or `optional`, and has the list of its files with the path, the SHA-256 and the size. A map mod is always `required`. A file above the limits of the client is not in the offer. If a required mod cannot be offered (for example the client cannot load maps and the map mod is required), the answer says `incompatible` and gives a short reason. The client then shows the reason and does not join.
+4. Download. After the consent screen the client downloads each file by hash from the side port that the offer names. A required mod that the player refuses means that the player cannot join. An optional mod can be refused.
 
 This design needs no change in the vanilla server or in the game packets.
 
@@ -96,7 +121,7 @@ The module is a C library in `host/` and a small service program that uses it.
 - Pack sources. The module reads the files through a small interface (`list`, `open`, `version`), so a host can use any layout. Two sources come with the module: the **SubVulpes package** (a folder with a manifest of name, version and hash, and an `assets/` folder, as in the package plan of SubVulpes) and a **plain folder** (the files in the slot layout). A host with its own layout writes a source of its own, in C, or builds a plain folder from it. The SubVulpes source is the first one tested, so SubVulpes works with no glue code.
 - API of the library: start, stop, `set_pack`, `set_policy` (a callback that gets the client capabilities and the IP address and returns offer, refuse or ignore), and a log callback.
 - A callback table that the server fills: where the server loads its map files from. This is how the server and the client use the same map. In SubVulpes the module gives the pack folder to the level loader. In the original server, the service runs next to it and the host puts the same files in the server folder.
-- The module opens its own TCP socket on the game port. It runs on its own thread and does not touch the game state.
+- The module opens a TCP socket on the game port for the hello and the offer. The downloads use a side port that the host sets (the default is the game port), with its own speed limit, so a download does not slow the game. It runs on its own thread and does not touch the game state.
 - No dependency on the client. The code is portable C: Windows and Linux.
 
 ### Cache
@@ -112,17 +137,18 @@ The client parsers were written for files of the game, so they trust the data. A
 Rules for 0.1:
 
 - Hardening comes before the first download. Each parser (`loadmodelcsm`, the PNG path, `loadwav`, and the map readers) checks every count and size against its buffer. A test with bad files must show a clean refusal. The host module and the server use the same hardened readers.
-- Limits by default: 32 MB for one file, 128 MB for a pack, 512 slots, 4096 by 4096 pixels for a texture, 30 seconds for a sound. A host can ask for less, never more.
+- Limits by default (the start values of SubVulpes): 16 MB for one file, 64 MB for one mod, 256 MB for all mods of one server, 4096 by 4096 pixels for a texture, 30 seconds for a sound. A host can ask for less, never more. M0 and M6 measure them with real assets.
+- The client checks the type of each file by its content, and refuses executables, libraries and archives. It refuses a whole mod when one path breaks the path rules.
 - A consent screen the first time a server offers files: "This server offers N files (X MB). Use them?" with Yes, No and "always for this server". The default for an unknown server is No until the player says Yes. `overrosa_auto=1` skips the screen.
 - No path from the server touches the file system. The server sends a hash and a slot name. The client builds every path.
 - The download is limited in time and in speed of reading. A server that is slow or that sends too much gets dropped.
-- A model or a map file that the client cannot load is refused as a whole pack, so the client never plays with half a map.
+- A model or a map file that the client cannot load refuses the whole mod, so the client never plays with half a map.
 
 Security review: after M0 the owner passes the security list (threat model, parsers, network service, cache, host module) to a separate review in Codex. The list is in the milestones as the "security gate". Nothing ships before it is closed.
 
 ### Display
 
-- A progress screen while files download, with a Cancel button. Cancel joins the server with the default files if the pack has no required entry, and returns to the menu if it has.
+- A progress screen while files download, with a Cancel button. Cancel joins the server with the default files if no mod is `required`, and returns to the menu if one is.
 - The server list shows nothing new in 0.1. The game cannot tell before the join if a server has files.
 
 ## Milestones
@@ -156,7 +182,7 @@ Security review: after M0 the owner passes the security list (threat model, pars
 ### M3. Asset layer without a network
 
 1. The slot table and `asset_open`.
-2. A local folder `overrosa/override/` that works as a fake pack. This gives a way to test the loaders and the slot reload without a server.
+2. A local folder `overrosa/mods/<id>/` with the layout of a mod (see "Mod format"). This gives a way to test the loaders and the reload without a server, and it is how a player uses a mod from the Workshop.
 3. Reload of one slot at run time (texture, sound, model), and back to the default.
 4. Load of a map from the folder: a clean reload of the level.
 5. A smoke scenario: put a changed texture in the folder, join, check the frame.
@@ -192,14 +218,27 @@ Security review: after M0 the owner passes the security list (threat model, pars
 
 ### Later
 
-- The SubVulpes module that wraps the host library and builds the pack from the `assets/` folder of its packages.
+- The SubVulpes module that wraps the host library and reads the mods from its `mods/` folder. The core parts (map load from a mod, the holding game, the saved world) are SubVulpes work.
+- Install of a Workshop mod from the OverRosa client, and mod addresses (Workshop, GitHub) in the offer.
 - Models with bones.
 - A list of servers with OverRosa support, if the master server lets it.
+
+## Mod format
+
+OverRosa proposes this format to SubVulpes. Both sides agree before it freezes (M0).
+
+- A mod is a folder. Its manifest is `plugin.ini` with `kind=mod` and `side=client`, plus the keys that every item has (`id`, `name`, `version`, `author`, `license`, `icon`). A key `min_api` gives the lowest OverRosa API that it needs.
+- The files of the mod sit at their game paths, for example `weapon/ak47.csm` or `texture/desert01.png`.
+- A list `files.txt` gives the SHA-256 and the size of each file. The pack tool of the host writes it. The Workshop build writes it for a published mod.
+- A bundle is a plugin and a mod in one item. The host reads the mod part.
 
 ## Open questions
 
 1. **Link between the hello and the join.** The plan uses the IP address (see "Clients without OverRosa"). A new field in the UDP join is the stronger option for later.
 2. **Bones in models.** Needs the check of M0.
-3. **TCP on the game port.** Some hosts open only UDP. A host must open TCP on the same port too. The other choice is a separate port that the client learns from a UDP query, but that needs a change in the vanilla protocol.
+3. **TCP on the game port.** The hello and the offer use TCP on the game port, so a host must open TCP on that port too. The downloads can use another port, which the offer names. A host that opens only UDP cannot use OverRosa. A UDP query would avoid this, but it needs a change in the vanilla protocol.
+6. **Mod format.** SubVulpes has not defined the manifest of a mod. The section "Mod format" is a proposal.
+7. **Map check on the client.** SubVulpes read from the server code that the level comes from a seed plus `city.sbc`. M0 must confirm that the client reads the same files in the same order.
+8. **Saved world.** A different map needs a different saved world. This is SubVulpes work, but the host module must tell the server when a map mod is active.
 4. **Consent default.** The plan asks the player the first time. Some players want it off. Check with testers.
 5. **Name of the config folder and the executable.** The plan uses `overrosa.exe` and a folder `OverRosa`.

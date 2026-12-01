@@ -1,8 +1,8 @@
 # OverRosa API v1 (draft)
 
-Status: draft. The format can change until milestone M0 ends.
+Status: draft. The format can change until milestone M0 ends. SubVulpes agrees on the mod parts before they freeze.
 
-The API is HTTP/1.1 over TCP. The port is the game port of the server. The server answers only the paths below. Every other path gets 404.
+The API is HTTP/1.1 over TCP. The hello and the offer use the game port of the server. The downloads use the port that the offer names (the game port by default). The server answers only the paths below. Every other path gets 404.
 
 ## Probe
 
@@ -14,6 +14,8 @@ The client opens a TCP connection to the game port. Three cases:
 | No answer for 2 seconds | The same as refused. |
 | Connected | The client sends `POST /overrosa/v1/hello`. |
 
+The server keeps the IP address, the capabilities and the time of each hello. A UDP join from an address with no recent hello is a client without OverRosa (see "Clients without OverRosa" in the plan).
+
 ## POST /overrosa/v1/hello
 
 The client says what it can accept. The body is JSON, at most 16 KB.
@@ -23,9 +25,9 @@ The client says what it can accept. The body is JSON, at most 16 KB.
   "api": 1,
   "client": "overrosa 0.1.0",
   "limits": {
-    "file": 33554432,
-    "pack": 134217728,
-    "entries": 512,
+    "file": 16777216,
+    "mod": 67108864,
+    "total": 268435456,
     "texture_pixels": 4096,
     "sound_seconds": 30
   },
@@ -54,12 +56,29 @@ The answer to the hello is a JSON object, at most 256 KB.
 {
   "api": 1,
   "status": "ok",
-  "pack": "<sha256 of the entries, hex>",
-  "name": "Short text for the consent screen",
   "session": "<random token, hex>",
-  "entries": [
-    { "slot": "texture/desert01.png", "sha256": "<hex>", "size": 123456, "required": false, "sim": false },
-    { "slot": "map/city.sbc", "sha256": "<hex>", "size": 4096, "required": true, "sim": true }
+  "download": { "port": 27590 },
+  "mods": [
+    {
+      "id": "example.sharp-ak",
+      "name": "Sharp AK",
+      "version": "1.0.0",
+      "required": false,
+      "sim": false,
+      "files": [
+        { "path": "weapon/ak47.csm", "sha256": "<hex>", "size": 40213 }
+      ]
+    },
+    {
+      "id": "example.small-city",
+      "name": "Small City",
+      "version": "0.3.0",
+      "required": true,
+      "sim": true,
+      "files": [
+        { "path": "city.sbc", "sha256": "<hex>", "size": 4096 }
+      ]
+    }
   ]
 }
 ```
@@ -68,44 +87,53 @@ The answer to the hello is a JSON object, at most 256 KB.
 
 | Status | Meaning |
 | --- | --- |
-| `ok` | The offer is in `entries`. |
+| `ok` | The offer is in `mods`. |
 | `incompatible` | The server needs something the client cannot do. The field `reason` has a short text. The client shows it and does not join. |
-| `none` | The server has no pack for this client. The client plays with the default files. |
+| `none` | The server has no mod for this client. The client plays with the default files. |
 
 Rules:
 
-- `pack` is the SHA-256 of the entries in the order of the list. The client uses it to know that a pack did not change.
-- `slot` must be one name of the slot table of the client (or a map file name that follows the map name rules). The client ignores an entry with another name.
+- The order of `mods` is the order of the layers. When two mods have the same `path`, the later one wins and the client warns the player.
+- `required` means the client must have the mod to join. A map mod is always `required`.
+- `sim` means the mod changes the simulation (a map, or a model with collision). The server loads the same files.
+- `path` is the path of the base file that the file replaces. It must be in the slot table of the client, or follow the map name rules. The client refuses a mod with another path (see "Paths").
 - `size` is the size of the file in bytes. The client checks it before and after the download.
-- `required` means the client must have the file to join. If the client cannot load a required entry, it does not join.
-- `sim` means the file changes the simulation (a map file or a model with collision). The server loads the same file.
-- The client drops an entry above its own limits. If the entry is required, the client does not join.
+- The client refuses a mod that has a file above its limits. If the mod is `required`, the client does not join.
 - Text fields are UTF-8. The client shows `name` cut to 64 characters and `reason` cut to 128.
-- The server must not send an entry above the limits of the hello.
+- The server must not send a file above the limits of the hello.
+- `download.port` is optional. Without it, the downloads use the game port.
 
 ## GET /overrosa/v1/asset/<sha256>
 
-The answer is the file bytes with `Content-Type: application/octet-stream` and a `Content-Length`. The client sends the `session` token in the header `X-OverRosa-Session`. The client reads at most `size` bytes of the entry and checks the SHA-256. A mismatch drops the file.
+The answer is the file bytes with `Content-Type: application/octet-stream` and a `Content-Length`. The client sends the `session` token in the header `X-OverRosa-Session`. The client reads at most `size` bytes and checks the SHA-256. A mismatch drops the file. The same file in two mods is downloaded once.
 
-## Slots
+## Paths
 
-The slot table lives in the client (`src/client/overrosa/slots.c`, planned). A slot has a kind (`texture`, `sound`, `model`, `map`), the name of the default file and a limit. The table comes from the names in `src/client/setup/client_setup.c` and from the map file rules. A host gets the table from the docs of the release.
+A path is relative. The client refuses the whole mod when a path:
 
-Map names: a map file name has only letters, digits and underscores (at most 63 characters). The `.sbc` file lists the buildings by name. Each `.sbb` lists the blocks by name. The client checks that every named file is in the pack.
+- has `..`, a drive letter, a leading slash or a backslash,
+- is a link or has a reserved Windows name (`con`, `nul`, `aux` and the like),
+- is not in the slot table and is not a map file name.
+
+A map file name has only letters, digits and underscores (at most 63 characters). The `.sbc` file lists the buildings by name. Each `.sbb` lists the blocks by name. The client checks that every named file is in a mod or in the base game.
+
+## File types
+
+The client checks the type of each file by its content, not by its name: a PNG signature for a texture, a RIFF header for a sound, `CSMo` for a model, and the map headers. It refuses executables, libraries, archives and every other type. The parsers also check every count against their buffers (see "Safety" in the plan).
 
 ## Limits
 
 | Limit | Default |
 | --- | --- |
-| One file | 32 MB |
-| One pack | 128 MB |
-| Entries | 512 |
+| One file | 16 MB |
+| One mod | 64 MB |
+| All mods of one server | 256 MB |
 | Texture size | 4096 by 4096 pixels |
 | Sound length | 30 seconds |
 | Time for the offer | 5 seconds |
 | Time for a whole download | 120 seconds |
 
-The client uses the lower value of its own limit and the limit that the user set in `config.txt`.
+The client uses the lower value of its own limit and the limit that the user set in `config.txt`. These are start values. M0 and M6 measure them with real assets.
 
 ## Versions
 
