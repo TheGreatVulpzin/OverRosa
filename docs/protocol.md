@@ -6,7 +6,7 @@ The handshake is one UDP packet pair on the game port: the server sends a ring a
 
 ## Handshake (UDP)
 
-The server rings after it gets a join from an address and port that it does not know. It holds the new game packet until the decision is made. Each packet starts with the magic `7DFP` of the game, then a type byte. The types are 0x40 (ring) and 0x41 (answer). The types in use by the game are 0, 1, 2, 4, 5, 6, 7 and 8, and the master server uses 0x20 and 0x21, so 0x40 and 0x41 are free. Tested: the original dedicated server (024d) and the OpenSubRosa server ignore both types and keep answering queries (`tools/ring_ignore_test.py`). Read in the code: the OpenSubRosa client ignores both types on the connect screen, in the game and in the server list. Not yet run: the original `subrosa.exe`.
+The server rings after it gets a join from an address and port that it does not know. It holds the new game packet until the decision is made. Each packet starts with the magic `7DFP` of the game, then a type byte. The types are 0x40 (ring) and 0x41 (answer). The types in use by the game are 0, 1, 2, 4, 5, 6, 7 and 8, and the master server uses 0x20 and 0x21, so 0x40 and 0x41 are free. Tested: the original dedicated server (024d) and the OpenSubRosa server ignore both types and keep answering queries (`tools/ring_ignore_test.py`). Tested: the native OpenSubRosa client joined, played and left a real server through a proxy that sent a ring and many packets of both types (`tools/ring_inject_proxy.py`, smoke scenario `rejoin`). Read in the code: it ignores both types on the connect screen, in the game and in the server list. Not run: the original `subrosa.exe`.
 
 | Ring field (0x40) | Size | Meaning |
 | --- | --- | --- |
