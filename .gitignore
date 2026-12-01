@@ -1,0 +1,9 @@
+build/
+data/
+original/
+*.exe
+*.obj
+*.pdb
+*.zip
+config.txt
+overrosa/cache/
