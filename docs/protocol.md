@@ -2,38 +2,43 @@
 
 Status: draft. The format can change until milestone M0 ends. SubVulpes agrees on the mod parts before they freeze.
 
-The handshake is one UDP packet pair on the game port. The offer and the downloads are HTTP/1.1 over TCP, on the port that the handshake answer names (the game port by default). The HTTP service answers only the paths below. Every other path gets 404.
+The handshake is one UDP packet pair on the game port: the server sends a ring and the client sends an answer. The offer and the downloads are HTTP/1.1 over TCP, on the port that the ring names (the game port by default). The HTTP service answers only the paths below. Every other path gets 404.
 
 ## Handshake (UDP)
 
-The client sends the announcement from the same socket that it uses for the join. The packet starts with the magic `7DFP` of the game, then a type byte. The planned types are 0x40 (announcement) and 0x41 (answer). M0 checks that the original server ignores them and that no other tool uses them.
+The server rings after it gets a join from an address and port that it does not know. It holds the new game packet until the decision is made. Each packet starts with the magic `7DFP` of the game, then a type byte. The planned types are 0x40 (ring) and 0x41 (answer). M0 checks that the original client ignores the ring, that the original server ignores the answer, and that no other tool uses these types.
 
-| Announcement field (0x40) | Size | Meaning |
+| Ring field (0x40) | Size | Meaning |
 | --- | --- | --- |
-| `api` | 1 byte | The highest API version the client knows. |
-| `client` | 3 bytes | The client version (major, minor, patch). |
-| `flags` | 1 byte | Bit 0: the client can load maps. |
-| `nonce` | 4 bytes | A random number that the answer repeats. |
-| padding | to 64 bytes | The announcement is longer than the answer, so a faked sender address cannot use the server to hit a third host. |
+| `api` | 1 byte | The highest API version the server knows. |
+| `flags` | 1 byte | Bit 0: the server has mods for clients. |
+| `number` | 4 bytes | A random number that the answer repeats. |
+| `session` | 8 bytes | A random token for the answer and for the HTTP calls. |
+| `http_port` | 2 bytes | The TCP port of the HTTP service. |
+
+The ring is not longer than the join packet that caused it, so a faked sender address cannot use the server to hit a third host. M0 measures the join packet and fixes the size.
 
 | Answer field (0x41) | Size | Meaning |
 | --- | --- | --- |
-| `api` | 1 byte | The version that the server uses: the same or lower. |
-| `nonce` | 4 bytes | The nonce of the announcement. |
-| `session` | 8 bytes | A random token for the HTTP calls. |
-| `http_port` | 2 bytes | The TCP port of the HTTP service. |
+| `api` | 1 byte | The version that the client uses: the same or lower than the ring. |
+| `client` | 3 bytes | The client version (major, minor, patch). |
+| `flags` | 1 byte | Bit 0: the client can load maps. |
+| `number` | 4 bytes | The number of the ring. |
+| `session` | 8 bytes | The token of the ring. |
 
 Rules:
 
-- The client sends the announcement up to 5 times, 150 ms apart, until the answer comes. After the last try with no answer, the client treats the server as a vanilla server and joins it as usual. These are start values.
-- A vanilla server ignores the packet, so this adds no change and no risk for it.
-- The server keeps the address, the port, the session token and the time of each announcement. A join from an address and port with no announcement is a client without OverRosa (see the plan, "Clients without OverRosa").
-- The server limits the announcements for each address (for example 10 each second). It drops the rest.
-- An announcement with the wrong size or an unknown `api` gets no answer.
+- The server sends the ring again for each repeat of the join, up to 5 times. After the last ring with no valid answer, the server treats the connection as a vanilla client. These are start values.
+- The server accepts an answer only when its `number` and `session` match a ring that it sent to the same address and port.
+- A vanilla client ignores the ring, and a vanilla server never sends one.
+- The server keeps the waiting connections in a separate table with a limit. It drops the oldest entries when the table is full.
+- The server limits the rings for each address (for example 10 each second). It sends no ring above the limit.
+- An answer with the wrong size or an unknown `api` gets no reaction.
+- A client with `overrosa=0` in its settings ignores the ring.
 
 ## POST /overrosa/v1/offer
 
-The client sends this after the handshake, with the header `X-OverRosa-Session`. The client says what it can accept. The body is JSON, at most 16 KB. The answer is the offer.
+The client sends this after the answer, with the header `X-OverRosa-Session`. The client says what it can accept. The body is JSON, at most 16 KB. The answer is the offer.
 
 ```json
 {
@@ -118,7 +123,7 @@ Rules:
 - The client refuses a mod that has a file above its limits. If the mod is `required`, the client does not join.
 - Text fields are UTF-8. The client shows `name` cut to 64 characters and `reason` cut to 128.
 - The server must not send a file above the limits of the offer request.
-- The downloads use the `http_port` of the handshake answer.
+- The downloads use the `http_port` of the ring.
 
 ## GET /overrosa/v1/asset/<sha256>
 

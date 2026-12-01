@@ -83,28 +83,35 @@ Slot rules:
 
 ### Negotiation
 
-The client talks to the server before the join. The client sends what it can accept, and the server picks the files.
+The server asks, the client answers. The client starts to join as usual, and an OverRosa server holds it until it knows what kind of client it is. The handshake is named ring (the server) and answer (the client).
 
-1. Handshake. The client sends an announcement packet by UDP to the game port, from the same socket that it uses for the join. The announcement is a new packet type that a vanilla server ignores. The packet holds the API version, the client version, the main limits and whether the client can load maps. The client sends it again a few times (for example 5 times, 150 ms apart). An OverRosa server answers at once. If no answer comes after the last try, the client treats the server as a vanilla server and joins it with no change. The option `overrosa=0` in `config.txt` turns the handshake off.
-2. Link. The server keeps the address and the port of the announcement. The join comes from the same address and port, so the server knows without doubt that this join is an OverRosa client. A join with no handshake is a client without OverRosa.
-3. Offer. The answer of the handshake gives a session token and the port of the HTTP service. The client asks that service for the offer (see [protocol.md](protocol.md)). The offer is the list of the mods that the server has, made for this client. Each mod is `required` or `optional`, and has the list of its files with the path, the SHA-256 and the size. A map mod is always `required`. A file above the limits of the client is not in the offer. If a required mod cannot be offered (for example the client cannot load maps and the map mod is required), the answer says `incompatible` and gives a short reason. The client then shows the reason and does not join.
-4. Download. After the consent screen the client downloads each file by hash from the side port that the offer names. A required mod that the player refuses means that the player cannot join. An optional mod can be refused.
+1. Join. The client starts to join as usual. The join packet repeats every 100 ms until the game starts (the new game packet, type 6).
+2. Ring. A server with OverRosa holds a join from an address and port that it does not know, and answers the join with a ring packet: "do you have OverRosa?". The ring is a new packet type that a vanilla client ignores. The server sends the ring again for each repeat of the join, up to 5 times. The ring holds a random number and a session token.
+3. Answer. A client with OverRosa answers with the answer packet. It repeats the number and the token, and tells the API version, the client version and whether it can load maps. A server accepts only an answer that repeats its number and token, so a faked address cannot link a stranger.
+4. Decision. A valid answer makes the connection an OverRosa client. If no answer comes after the last ring, the server treats the connection as a vanilla client and applies its policy: `allow`, `refuse` or `hold` (see below).
+5. Offer. The client asks the HTTP service of the server for the offer (see [protocol.md](protocol.md)): the list of the mods that the server has, made for this client. Each mod is `required` or `optional`, and has the list of its files with the path, the SHA-256 and the size. A map mod is always `required`. A file above the limits of the client is not in the offer. If a required mod cannot be offered (for example the client cannot load maps and the map mod is required), the answer says `incompatible` and gives a short reason. The client shows the reason and leaves.
+6. Download. After the consent screen the client downloads each file by hash. A required mod that the player refuses means that the player cannot join. An optional mod can be refused.
+7. Ready. The client loads the files, tells the server that it is ready, and the server lets the game start for it (it sends the new game packet).
 
-The vanilla server needs no change. It ignores a packet type that it does not know (the protocol document of the base says so). M0 proves it with a test against the real original server. The packets of the game do not change.
+The client side is simple. A client that gets the new game packet with no ring before it is on a vanilla server and plays as usual. This adds no wait on a vanilla server. The option `overrosa=0` in `config.txt` makes the client ignore the ring, so the server sees a vanilla client.
 
-The client can also send the handshake while it fills the server list, together with the queries that it sends already. The list can then show which servers have OverRosa. This is a later option.
+A vanilla server needs no change. A vanilla client ignores a ring, and a vanilla server never sends one. M0 proves with a real original client that it ignores the ring. The packets of the game do not change.
+
+The server must hold the join without using a slot of the game. A separate small table (with a limit) keeps the waiting connections. The server does not create a player until the decision is made. A connection that waits for a download does not drop for idle time while the client keeps sending the join. This is work for the server core (SubVulpes).
+
+The server list has no OverRosa mark in 0.1, because the client does not talk to the server before the join. A mark can come with the own master server of SubVulpes (later).
 
 ### Clients without OverRosa
 
 Most players will use a client that has no OverRosa support: the original game or OpenSubRosa. Such a client cannot receive anything, and it cannot load a custom map. The server must handle it, and the module only gives the server the facts.
 
-- The OverRosa client always completes the handshake before the join. The module keeps a short list: address, port, capabilities and time of the last announcement.
-- A join from an address and port with no handshake is a client without OverRosa. The module tells the server this through the policy callback, with the answer of the server: `allow`, `refuse` or `hold`.
+- The module keeps a short table of waiting connections: address, port, number, token, the count of rings and the time. A connection that never answers the ring is a client without OverRosa.
+- The module tells the server this through the policy callback, with the answer of the server: `allow`, `refuse` or `hold`.
 - `allow`: the client plays as usual. The server has no custom map for it, or the custom pack is only visual (textures, sounds, models), which a vanilla client simply does not see.
 - `refuse`: the server drops the join.
 - `hold`: the server puts the client in a holding game. The game shows the original map, accepts no input, and the client stays frozen. The only thing it shows is a chat message such as "This server needs the OverRosa client". The player can read why and leave. The holding game is a server feature (SubVulpes), because only the server core can make a game for one connection. The module gives the server the facts and the default text.
 - A pack with `sim` entries (maps) makes `hold` or `refuse` the right answer for a client without OverRosa. A visual pack allows `allow`.
-- The announcement and the join use the same UDP address and port, so two players behind one address do not look the same. A server that loses the announcement packets (a bad network) sees a client with OverRosa as a client without it. The client sends the announcement again until it gets the answer, so this is rare. The server can ask the client to repeat it before it answers `hold`.
+- The answer comes from the same UDP address and port as the join, so two players behind one address do not look the same. A bad network can lose the ring or the answer. The ring repeats with each join, so a client with OverRosa gets several tries before the server decides.
 
 ### Models
 
