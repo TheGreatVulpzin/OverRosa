@@ -179,8 +179,218 @@ static void bad_images(void)
     memcpy(work, real, size);
     bad_put32(work, 16, width + 1);
     bad_png("wrong-width", work, size, 0, SIDE, BYTES);
+    {
+        /* The chunk after the header starts at byte 33. A chunk length is hostile input. */
+        size_t at;
+
+        for (at = 12; at + 8 < size; at++)
+            if (memcmp(real + at, "IDAT", 4) == 0)
+                break;
+        memcpy(work, real, size);
+        bad_put32(work, 33, 0xffffffffu);
+        bad_png("chunk-length-max", work, size, 0, SIDE, BYTES);
+        memcpy(work, real, size);
+        bad_put32(work, 33, 0x80000000u);
+        bad_png("chunk-length-2gb", work, size, 0, SIDE, BYTES);
+        memcpy(work, real, size);
+        bad_put32(work, 33, (uint32_t)size);
+        bad_png("chunk-past-end", work, size, 0, SIDE, BYTES);
+        if (at + 8 < size) {
+            memcpy(work, real, size);
+            bad_put32(work, at - 4, 0xfffffff0u);
+            bad_png("idat-length-wrap", work, size, 0, SIDE, BYTES);
+            memcpy(work, real, size);
+            bad_put32(work, at - 4, (uint32_t)(size - at + 100000));
+            bad_png("idat-past-end", work, size, 0, SIDE, BYTES);
+        }
+    }
     free(real);
     free(work);
+}
+
+/* The fuzzfiles scenario: change the bytes of real files at random and give the result to the
+ * readers. The run stops after SR_SMOKE_FUZZ_SECONDS (60 if not set). A crash leaves the last case in
+* the folder: model/fz_<seed>.csm. The same seed gives the same cases. SR_SMOKE_FUZZ_SKIP replays. */
+enum { FZ_CAP = 1 << 20, FZ_CORPUS = 8, FZ_BATCH = 64 };
+
+static uint32_t fz_state = 2463534242u;
+
+static uint32_t fz_next(void)
+{
+    fz_state ^= fz_state << 13;
+    fz_state ^= fz_state >> 17;
+    fz_state ^= fz_state << 5;
+    return fz_state;
+}
+
+static uint32_t fz_below(uint32_t limit)
+{
+    return limit ? fz_next() % limit : 0;
+}
+
+static const uint32_t fz_values[] = {0, 1, 2, 3, 13, 33, 4096, 4097, 8191, 8192, 8193, 0xffff, 0x10000, 0x20000000u,
+                                     0x7fffffffu, 0x80000000u, 0xffffffffu, 0x3f800000u, 0x7f800000u,
+                                     0xff800000u, 0x7fc00000u};
+
+/* Change the bytes of data at random, one to four times. The size may change up to cap. */
+static size_t fz_mutate(unsigned char *data, size_t size, size_t cap)
+{
+    uint32_t times = 1 + fz_below(4);
+
+    while (times--) {
+        uint32_t at, length, how = fz_below(7);
+
+        switch (how) {
+        case 0:
+            if (size) data[fz_below((uint32_t)size)] ^= (unsigned char)(1u << fz_below(8));
+            break;
+        case 1:
+            if (size) data[fz_below((uint32_t)size)] = (unsigned char)fz_next();
+            break;
+        case 2:
+            if (size >= 4) {
+                uint32_t value = fz_values[fz_below(sizeof fz_values / sizeof fz_values[0])];
+
+                if (fz_below(2))
+                    value = (value >> 24) | ((value >> 8) & 0xff00u) | ((value << 8) & 0xff0000u) | (value << 24);
+                memcpy(data + fz_below((uint32_t)size - 3), &value, 4);
+            }
+            break;
+        case 3:
+            size = fz_below((uint32_t)size + 1);
+            break;
+        case 4:
+            length = 1 + fz_below(16);
+            if (size + length <= cap) {
+                while (length--) data[size++] = (unsigned char)fz_next();
+            }
+            break;
+        case 5:
+            if (size > 16) {
+                length = 1 + fz_below(16);
+                at = fz_below((uint32_t)size - length);
+                memmove(data + fz_below((uint32_t)size - length), data + at, length);
+            }
+            break;
+        default:
+            if (size > 16) {
+                length = 1 + fz_below(16);
+                memset(data + fz_below((uint32_t)size - length), (int)fz_below(256), length);
+            }
+            break;
+        }
+    }
+    return size;
+}
+
+static unsigned char *fz_read(const char *path, size_t *size)
+{
+    FILE *file = fopen(path, "rb");
+    unsigned char *data;
+
+    *size = 0;
+    if (!file)
+        return NULL;
+    data = malloc(FZ_CAP);
+    if (data)
+        *size = fread(data, 1, FZ_CAP, file);
+    fclose(file);
+    if (data && (*size == 0 || *size >= FZ_CAP)) {
+        free(data);
+        data = NULL;
+        *size = 0;
+    }
+    return data;
+}
+
+static int fuzzfiles(void)
+{
+    static const char *const model_files[] = {"data/weapon/ak47.csm", "model/ok.csm"};
+    static const char *const png_files[] = {"texture/mouse01.png", "texture/mic.png", "texture/twitter01.png",
+                                            "texture/dotmatrixfont.png"};
+    unsigned char *model_corpus[FZ_CORPUS], *png_corpus[FZ_CORPUS];
+    size_t model_size[FZ_CORPUS], png_size[FZ_CORPUS];
+    int models = 0, pngs = 0, i;
+    unsigned char *work = malloc(FZ_CAP + 64);
+    const char *seconds_text = getenv("SR_SMOKE_FUZZ_SECONDS");
+    const char *seed_text = getenv("SR_SMOKE_FUZZ_SEED");
+    unsigned seconds = seconds_text ? (unsigned)atoi(seconds_text) : 60;
+    unsigned seed = seed_text ? (unsigned)strtoul(seed_text, NULL, 10) : (unsigned)GetTickCount();
+    DWORD end, next_report;
+    unsigned long long cases = 0, accepted = 0, model_cases = 0;
+    /* SR_SMOKE_FUZZ_SKIP=n makes the cases up to number n without loading them. Then every case
+     * after it is printed before it loads, so a crash names its case. */
+    const char *skip_text = getenv("SR_SMOKE_FUZZ_SKIP");
+    unsigned long long skip = skip_text ? strtoull(skip_text, NULL, 10) : 0;
+    int replay = skip_text != NULL;
+    char model_name[64], model_path[96];
+
+    if (!work)
+        return fail("no memory for the fuzz buffer");
+    fz_state = seed ? seed : 1u;
+    _mkdir("model");
+    bad_model("ok.csm", "CSMo", 1, 4, 2, 4, 2, BAD_PLAIN);
+    for (i = 0; i < (int)(sizeof model_files / sizeof model_files[0]); i++)
+        if ((model_corpus[models] = fz_read(model_files[i], &model_size[models])) != NULL) models++;
+    for (i = 0; i < (int)(sizeof png_files / sizeof png_files[0]); i++)
+        if ((png_corpus[pngs] = fz_read(png_files[i], &png_size[pngs])) != NULL) pngs++;
+    if (models == 0 || pngs == 0)
+        return fail("the fuzz corpus has no file");
+    snprintf(model_name, sizeof model_name, "fz_%u.csm", seed);
+    snprintf(model_path, sizeof model_path, "model/%s", model_name);
+    fprintf(stderr, "SMOKE FUZZ start seed=%u seconds=%u models=%d pngs=%d\n", seed, seconds, models, pngs);
+    end = GetTickCount() + seconds * 1000u;
+    next_report = GetTickCount() + 5000u;
+    while ((int)(end - GetTickCount()) > 0) {
+        int batch;
+
+        fprintf(stderr, "SMOKE FUZZ batch %llu\n", cases + 1);
+        for (batch = 0; batch < FZ_BATCH; batch++) {
+            size_t size;
+            int run;
+
+            cases++;
+            run = cases > skip;
+            if (replay && run)
+                fprintf(stderr, "SMOKE FUZZ case %llu\n", cases);
+            if (fz_below(2)) {
+                int pick = (int)fz_below((uint32_t)models);
+                int before = cl_data_modeltemp.num_verts, got;
+
+                memcpy(work, model_corpus[pick], model_size[pick]);
+                size = fz_mutate(work, model_size[pick], FZ_CAP);
+                if (!run)
+                    continue;
+                bad_write(model_name, work, size);
+                got = loadmodelcsm(BAD_MODEL_SLOT, model_name);
+                model_cases++;
+                accepted += (unsigned)got;
+                if (!got && before != cl_data_modeltemp.num_verts) {
+                    fprintf(stderr, "SMOKE FUZZ a refused model changed the model in work (seed %u, case %llu)\n", seed, cases);
+                    return fail("a refused model file changed the model in work");
+                }
+            } else {
+                int pick = (int)fz_below((uint32_t)pngs);
+                int x = 0, y = 0, comp = 0;
+                uint8_t *pixels;
+
+                memcpy(work, png_corpus[pick], png_size[pick]);
+                size = fz_mutate(work, png_size[pick], FZ_CAP);
+                if (!run)
+                    continue;
+                pixels = load_png_limited(work, size, 4096, 16u << 20, &x, &y, &comp, 4);
+                if (pixels) { accepted++; stbi_image_free(pixels); }
+            }
+        }
+        if ((int)(GetTickCount() - next_report) >= 0) {
+            fprintf(stderr, "SMOKE FUZZ cases=%llu accepted=%llu\n", cases, accepted);
+            next_report = GetTickCount() + 5000u;
+        }
+    }
+    fprintf(stderr, "SMOKE FUZZ done seed=%u cases=%llu accepted=%llu model_cases=%llu\n", seed, cases, accepted, model_cases);
+    remove(model_path);
+    free(work);
+    return shot("fuzzfiles");
 }
 
 static int badfiles(void)

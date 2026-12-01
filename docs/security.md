@@ -38,6 +38,22 @@ Each row is a reader that a hostile server could reach once OverRosa downloads f
 | P10 | Shader loader (`render/source.c`) | It loads GLSL source from `shader/`. The driver compiles it. | **High if it is ever a slot** | Yes, as a local file | A rule, not a code change: shaders are never in the slot table and the client never loads a shader from a mod. A test checks that a path under `shader/` is refused. M3 |
 | P11 | Text from the server | The mod name, the reason, the plugin list and every JSON string are shown on the consent screen. Control characters, bidirectional marks and very long lines can fake a different text. | Medium | New code | Cut, and remove control and bidirectional characters, before the text is drawn. Show the id and the domain next to a name. M4 |
 
+### Findings of the first fuzz run (M2): the PNG and the zlib reader
+
+The fuzzer (`tools/fuzz_files.py`, scenario `fuzzfiles`) found these in less than a minute. All are fixed. The valid files of the game decode as before.
+
+| ID | Finding | Severity | Fix |
+| --- | --- | --- | --- |
+| Z1 | `compute_huffman_codes`: the repeat code 16 as the first code read `sizes[-1]` (a stack byte). The value then indexed `frequency[17]` in `zbuild_huffman`: a write outside the stack array. | **High** | The repeat code 16 at index 0 is refused, the repeat may not pass the declared total, and every code length above 15 is refused. |
+| Z2 | The checks of the decoder were `_wassert`. A hostile stream with a bad code tree killed the client. | Medium | Each one returns a failure. |
+| Z3 | The output buffer grew with no limit, and the growth loop could go on for ever. A small file could ask for gigabytes (a zip bomb), and the 16 MB limit of the header did not reach it. | **High** | `zlib_set_output_limit`: `load_png_limited` sets the most that the header allows. The growth loop is bounded. |
+| Z4 | The length symbols 286 and 287 and the distance symbols 30 and 31 were accepted. A distance of 0 copied bytes that were not written yet (heap contents into the image). | Medium | They are refused. |
+| Z5 | In memory mode `stbi_skip`, `stbi_getn` and the copy of an IDAT chunk had no bounds. A chunk length above 2 GB moved the cursor backwards (a hang or a wild read), and `used + length` could wrap, which wrote past the buffer. | **High** | The cursor stops at the end. A chunk is at most 2^31 - 1 bytes, the compressed data at most 256 MB, the sum is checked before it is added, and a chunk longer than the rest of the buffer is refused. |
+
+Tests: `badfiles` has 23 cases for the PNG reader (5 of them for the chunk lengths). The fuzz run of 2 workers for 20 minutes made about 86,000 cases with no crash, no hang and no guard. This is not a proof: the fuzzer changes bytes and does not follow the coverage. The next run starts from the real textures of the mods that the milestone M6 collects.
+
+The pixels of the game screens are the same as before the fixes (the `menus` scenario compared with the build of OpenSubRosa: 0.0 percent of different pixels, except the title of the main menu, which says OverRosa now).
+
 ## 3. Surface 2: the network
 
 | ID | Item | Finding | Severity | Fix and milestone |
@@ -89,7 +105,6 @@ Each row is a reader that a hostile server could reach once OverRosa downloads f
 ## 7. Items the first pass did not cover
 
 - The use sites of the values that the map readers load (P6, P8). M2 reads them.
-- The zlib decoder (`image/zlib.c`): growth of the output, bad distance in a copy. M2.
 - The JPEG, BMP, TGA, PSD and HDR readers. They are reachable only until P4 is closed. After P4 the client does not call them on a file from a server. They stay in the base for the files of the game.
 - `SDL_LoadWAV_RW` and OpenAL: the code is outside this repository. Keep both up to date, and limit the input (P5).
 - The build: compiler flags (`/GS`, `/DYNAMICBASE`, `/NXCOMPAT`, `/guard:cf`) of the native client. M1.

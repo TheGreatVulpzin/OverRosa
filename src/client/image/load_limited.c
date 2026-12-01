@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include "image/load.h"
+#include "image/zlib.h"
 
 enum { PNG_SIGNATURE_SIZE = 8, PNG_HEADER_END = 33, PNG_HEADER_LENGTH = 13, BYTES_PER_PIXEL = 4 };
 
@@ -38,7 +39,11 @@ uint8_t *load_png_limited(const uint8_t *buffer, size_t length, uint32_t max_sid
         return NULL;
     if ((uint64_t)width * height * BYTES_PER_PIXEL > max_bytes)
         return NULL;
+    /* The stream may not make more than the header allows: 4 bytes for each pixel and a filter byte
+     * for each row of each pass (at most 8 for each line). */
+    zlib_set_output_limit((size_t)(((uint64_t)width * BYTES_PER_PIXEL + 8) * height + 64));
     pixels = stbi_png_load_from_memory(buffer, (int)length, x, y, comp, requested);
+    zlib_set_output_limit(0);
     if (pixels != NULL && ((uint32_t)*x != width || (uint32_t)*y != height)) {
         stbi_image_free(pixels);
         return NULL;
