@@ -160,7 +160,7 @@ A map file name has only letters, digits and underscores (at most 63 characters)
 
 The client checks the type of each file by its content, not by its name: a PNG signature for a texture, a RIFF header for a sound, `CSMo` for a model, and the map headers. It refuses executables, libraries, archives and every other type. The image loader of the base also accepts JPEG, BMP, PSD, HDR and TGA, so for a file from a mod the client calls the PNG reader only, after the signature check. The parsers also check every count against their buffers (see "Safety" in the plan and `security.md`).
 
-Model files: the format `CSMo` version 1 holds positions, normals, tangents, triangles, triangle normals and neighbors. It has **no texture coordinates**. The proposal for version 1 of this API is `CSMo` version 2: positions, triangles and, for each triangle, three texture corners of two floats. The client computes the normals, tangents and neighbors. The reader for version 1 stays for old files. This waits for the answer of the owner (`m0-facts.md`, section 8).
+Model files: the format `CSMo` version 1 holds positions, normals, tangents, triangles, triangle normals and neighbors. It has **no texture coordinates**. The proposal for version 1 of this API is `CSMo` version 2, a file of chunks (positions, indices, texture coordinates for each vertex, optional normals and tangents; unknown chunks are skipped). The client computes what is missing. The pack tool converts glTF or GLB to it. The reader for version 1 stays for old files. This waits for the answer of the owner (`m0-facts.md`, section 8).
 
 ## Limits
 
