@@ -6,7 +6,7 @@ OverRosa starts from the game code of OpenSubRosa24 at the tag `v0.3.1` (commit 
 
 - The executables have the name `overrosa_client_native*` (they were `opensubrosa_client_native*`). The project is `OverRosa` in `CMakeLists.txt`. The CMake targets keep their old names.
 - The title of the window and the text of the main menu say "OverRosa".
-- `README.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `SECURITY.md` and `LICENSE` are the OverRosa versions. The base versions of three of them are `docs/base-README.md` and `docs/base-CLAUDE.md`. The rules of `docs/base-CLAUDE.md` for building, testing and writing code still apply to the code that comes from the base.
+- `README.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `SECURITY.md` and `LICENSE` are the OverRosa versions. The base versions of two of them are `docs/base-README.md` and `docs/base-CLAUDE.md`. The rules of `docs/base-CLAUDE.md` for building, testing and writing code still apply to the code that comes from the base.
 - The wire protocol document of the game is `docs/game-protocol.md` (it was `docs/protocol.md`). `docs/protocol.md` is the OverRosa API.
 - `.gitignore` is the one of the base, plus `overrosa/cache/`, `overrosa/mods/` and `config.txt`.
 - The settings file stays `config.txt`, so a player can use the same settings as with OpenSubRosa. The folders `overrosa/cache` and `overrosa/mods` hold the new files (they come with M3).
