@@ -1,62 +1,90 @@
 # OverRosa plan
 
-OverRosa is the Sub Rosa client that loads assets from the server. This file is the plan for version 0.1.
-Status: draft, written 2026-12-01. Nothing in it is built yet.
+OverRosa is the Sub Rosa client that loads assets from the server, and a host module that any server can use to offer them.
+This file is the plan for version 0.1.
+Status: draft, updated 2026-12-01. Nothing in it is built yet.
 
 ## Goal
 
-A server host can offer custom textures, sounds and models. The OverRosa client downloads them when the player joins, checks them, and uses them in place of the files of the game.
+A server host can offer custom maps, textures, sounds and 3D models. The OverRosa client asks the server what it can do, downloads the files it accepts, checks them, and uses them in place of the files of the game.
 
-Three rules decide the design:
+Four rules decide the design:
 
 1. A server without OverRosa support keeps working. The OverRosa client then plays like the OpenSubRosa client.
-2. The server never sends an arbitrary file. It sends only files for a fixed list of slots, with size limits, through the OverRosa API.
+2. The client tells the server what it can accept. The server decides what to send. It never sends an arbitrary file, only files for a fixed list of slots, with size limits, through the OverRosa API.
 3. The client never runs code from a server. The files are data only.
+4. A map is part of the simulation. The server and the client load the same files, so both stay in sync.
+
+## Two parts
+
+| Part | What it is | Where |
+| --- | --- | --- |
+| Client | The game client with the asset layer, the negotiation and the download. | `src/client/overrosa/` and the base files |
+| Host module | A C library with a plain API. A server links it, or runs it as a small service next to the server. It holds the pack, answers the client and checks what the client can accept. | `host/` |
+
+The host module does not depend on the client code. It has no dependency on the game code either, except for one small callback table that the server fills (see "Host module"). A server of any kind can use it: SubVulpes (embedded as a module), OpenSubRosa, or the original server (as a service next to it).
 
 ## Not in 0.1
 
 - Plugins, scripts or any code from the server. Plugins stay in SubVulpes.
-- Custom maps and level geometry. The server simulates the map, so a different map on the client would desync. The decision is open (see "Open questions").
 - Changes to the vanilla UDP protocol. The game packets stay as they are.
 - Quality of life features of the client (window modes and so on). They come from the base through upstream merges.
 
 ## Base and repository
 
 - GitHub: `TheGreatVulpzin/OverRosa`, public, GPL-3.0 like the base.
-- The repository starts as a copy of the client files of OpenSubRosa24 at one commit. It has its own history, like SubVulpes. The base commit goes in the first commit message.
+- The repository starts as a copy of the client files of OpenSubRosa24 at one commit. It has its own history, like SubVulpes. The base commit goes in the first import commit.
 - The remote `upstream` points to OpenSubRosa24. Security fixes and crash fixes come in by cherry-pick or merge. The base keeps the vanilla behavior. OverRosa has no gate and no bit-exact rule.
 - A GitHub fork is not possible: GitHub does not fork a repository into the same account, and a fork would keep the server, the instrumentation and the data that OverRosa does not use.
 - No game data in git, as in the base. The client data release `client-data-0.24` stays the source of the data.
 - Product name in text: OverRosa. Executable: `overrosa.exe`. It uses its own config folder so it can live beside OpenSubRosa.
 
-What the first import holds: the files that the native client target needs (`src/client`, `src/common`, `src/game`, `src/net`, `src/include`, `src/platform`, parts of `src/standalone` for the smoke driver), `third_party`, the build scripts and the smoke test. It leaves out `src/server`, `src/lifted`, `instrumentation`, `analysis`, `original` and `data`. The exact list comes from the CMake target in milestone 1.
+What the first import holds: the files that the native client target needs (`src/client`, `src/common`, `src/game`, `src/net`, `src/include`, `src/platform`, parts of `src/standalone` for the smoke driver), `third_party`, the build scripts and the smoke test. It leaves out `src/lifted`, `instrumentation`, `analysis`, `original` and `data`. It also needs the level code that the server shares (`src/game/city.c`, `level.c`). The exact list comes from the CMake target in milestone 1. Tests need a server: they use the OpenSubRosa server release.
 
 ## Design
 
 ### Where the files are used
 
-The client loads each asset through a few functions: `loadwav` (`src/client/audio/wav.c`), `loadtexture`, `loadtexture2`, `loadtexturesetalpha`, `loadtexturepartial` (`src/client/textures/loaders.c`) and `loadmodelcsm` (`src/client/textures/model_files.c`). Each one changes the working folder and opens a relative path. The startup code in `src/client/setup/client_setup.c` calls them with fixed names.
+The client loads each asset through a few functions: `loadwav` (`src/client/audio/wav.c`), `loadtexture`, `loadtexture2`, `loadtexturesetalpha`, `loadtexturepartial` (`src/client/textures/loaders.c`) and `loadmodelcsm` (`src/client/textures/model_files.c`). The map comes from `data/city.sbc` (streets, intersections and the list of buildings), the buildings (`data/building/*.sbb`) and the blocks (`data/block/*.sbl`). The formats are in `docs/formatos.md` of the base. Each loader changes the working folder and opens a relative path. The startup code in `src/client/setup/client_setup.c` calls them with fixed names.
 
-OverRosa adds one resolver in front of them: `asset_open(kind, name)`. It checks the override table first and falls back to the normal file. The override table maps a slot name (for example `texture/desert01.png`) to a file in the cache. A name that is not a known slot never resolves. This is the only change in the loaders, so a game without overrides behaves like the base.
+OverRosa adds one resolver in front of them: `asset_open(kind, name)`. It checks the override table first and falls back to the normal file. The override table maps a slot name (for example `texture/desert01.png`) to a file in the cache. A name that is not a known slot never resolves. A game without overrides behaves like the base.
 
 Slot rules:
 
-- A slot is a name in a fixed table made from the names the client loads at startup. The table lists the kind, a size limit and, for a texture, a size limit in pixels.
-- The server cannot add a slot. A name that is not in the table is ignored.
+- A slot is a name in a fixed table made from the names the client loads. The table lists the kind, a size limit and, for a texture, a size limit in pixels.
+- Maps use a group slot: `map/city.sbc`, `map/building/<name>.sbb`, `map/block/<name>.sbl`. The file names in `city.sbc` and in each `.sbb` decide which files the map needs. The client checks that every file a map names is in the pack.
+- The server cannot add a slot to the table. A name that is not in the table, or does not match the map name rules, is ignored.
 - A slot gets replaced when the player joins and goes back to the default when the player leaves.
 
-### Discovery and the API
+### Negotiation
 
-The OverRosa API is a small HTTP/1.1 service over TCP on the same port number as the game (the game uses UDP, so the two do not collide).
+The client talks to the server before the join. The client sends what it can accept, and the server picks the files.
 
-- Discovery. After the player picks a server, the client opens a TCP connection to the game port. A vanilla server has no TCP socket: the connection is refused at once, and the client plays without OverRosa. If a firewall drops the packets, the client waits at most 2 seconds. The option `overrosa=0` in `config.txt` turns the probe off.
-- `GET /overrosa/v1/manifest` returns the manifest: the API version, the pack id and a list of entries (slot, SHA-256, size).
-- `GET /overrosa/v1/asset/<sha256>` returns the bytes of one file.
-- The client checks the size and the hash of every file. A file that fails is dropped, and the slot keeps the default file.
+1. Probe. The client opens a TCP connection to the game port. A vanilla server has no TCP socket, so the connection is refused at once and the client plays without OverRosa. If a firewall drops the packets, the client waits at most 2 seconds. The option `overrosa=0` in `config.txt` turns the probe off.
+2. Hello. The client sends its capabilities (see [protocol.md](protocol.md)): the API version, the client version, the limits it accepts, the kinds and formats it can load, and whether it can load maps.
+3. Offer. The server answers with a pack made for this client. Each entry has a flag `required` and a flag `sim`. An entry above the limits of the client is not in the offer. If a required entry cannot be offered (for example the client cannot load maps and the map is required), the answer says `incompatible` and gives a short reason. The client then shows the reason and does not join.
+4. Download. The client downloads the entries after the consent screen.
 
-This design needs no change in the vanilla server or in the game packets. The host runs the OverRosa service next to any server: the original, OpenSubRosa or SubVulpes. SubVulpes can embed the same service later and build the pack from the `assets/` folder of its packages (`docs/plugins.md` of the base calls this a mod).
+The server can use this to make a rule such as "only OverRosa clients with maps can join". The module gives the server a callback with the client capabilities and the IP address. A vanilla client sends no hello, so the server knows it as a vanilla client by the IP address that did not send one. The module cannot prove that a UDP join comes from the same machine as a TCP hello, so this is a convenience for the server and not a security check (see "Open questions").
 
-The draft of the format is in [protocol.md](protocol.md).
+This design needs no change in the vanilla server or in the game packets.
+
+### Models
+
+- The client format stays `.csm` (CSMo). The client reads only `.csm`. This keeps one hardened reader.
+- A host may build a pack from `.glb` (glTF 2.0) or `.obj` files. The pack tool converts them to `.csm` before it hashes them. The conversion runs on the host, never on the client.
+- Version 0.1 supports static models: items, props and objects. Models with bones (the human body) need a check of what the `.csm` format holds. This is a task of M0, and the plan assumes bones come after 0.1.
+- Texture maps for a model go in the texture slots.
+
+### Host module
+
+The module is a C library in `host/` and a small service program that uses it.
+
+- Input: a folder (the pack source) and a limits file. The pack tool hashes the files, converts the models, checks the map and builds the manifest.
+- API of the library: start, stop, `set_pack`, `set_policy` (a callback that gets the client capabilities and the IP address and returns offer, refuse or ignore), and a log callback.
+- A callback table that the server fills: where the server loads its map files from. This is how the server and the client use the same map. In SubVulpes the module gives the pack folder to the level loader. In the original server, the service runs next to it and the host puts the same files in the server folder.
+- The module opens its own TCP socket on the game port. It runs on its own thread and does not touch the game state.
+- No dependency on the client. The code is portable C: Windows and Linux.
 
 ### Cache
 
@@ -66,87 +94,99 @@ The draft of the format is in [protocol.md](protocol.md).
 
 ### Safety
 
-The client parsers were written for files of the game, so they trust the data. A file from a server is not trusted. Example: `loadmodelcsm` reads the counts from the file and does not compare them with the size of the model in work, so a bad file writes past the buffer.
+The client parsers were written for files of the game, so they trust the data. A file from a server is not trusted. Example: `loadmodelcsm` reads the counts from the file and does not compare them with the size of the model in work, so a bad file writes past the buffer. The map readers (`.sbc`, `.sbb`, `.sbl`) have the same problem, and the server reads them too.
 
 Rules for 0.1:
 
-- Hardening comes before the first download. Each parser (`loadmodelcsm`, the PNG decode path, `loadwav`) checks every count and size against its buffer. A test with bad files must show a clean refusal.
+- Hardening comes before the first download. Each parser (`loadmodelcsm`, the PNG path, `loadwav`, and the map readers) checks every count and size against its buffer. A test with bad files must show a clean refusal. The host module and the server use the same hardened readers.
 - Limits by default: 32 MB for one file, 128 MB for a pack, 512 slots, 4096 by 4096 pixels for a texture, 30 seconds for a sound. A host can ask for less, never more.
 - A consent screen the first time a server offers files: "This server offers N files (X MB). Use them?" with Yes, No and "always for this server". The default for an unknown server is No until the player says Yes. `overrosa_auto=1` skips the screen.
 - No path from the server touches the file system. The server sends a hash and a slot name. The client builds every path.
 - The download is limited in time and in speed of reading. A server that is slow or that sends too much gets dropped.
+- A model or a map file that the client cannot load is refused as a whole pack, so the client never plays with half a map.
+
+Security review: after M0 the owner passes the security list (threat model, parsers, network service, cache, host module) to a separate review in Codex. The list is in the milestones as the "security gate". Nothing ships before it is closed.
 
 ### Display
 
-- A progress screen while files download, with a Cancel button. Cancel joins the server with the default files.
+- A progress screen while files download, with a Cancel button. Cancel joins the server with the default files if the pack has no required entry, and returns to the menu if it has.
 - The server list shows nothing new in 0.1. The game cannot tell before the join if a server has files.
 
 ## Milestones
 
 ### M0. Facts and spec (no code)
 
-1. List every call that loads a file in the client (textures, sounds, models, and the other readers) and mark which ones are untrusted-input candidates.
-2. Write the slot table from the startup code.
-3. Read the PNG decode path and the WAV path for the same checks as `loadmodelcsm`.
-4. Settle the open questions below with the owner.
-5. Finish `protocol.md`.
+1. List every call that loads a file in the client (textures, sounds, models, maps) and mark which ones read untrusted input.
+2. Find where the client loads the map and when (at start, or at each new game id). A map swap at join needs a clean reload of the level.
+3. Write the slot table from the startup code.
+4. Check what `.csm` holds (bones, normals, tangents, texture names) and decide what the converter must write.
+5. Read the PNG path, the WAV path and the map readers for the same missing checks as `loadmodelcsm`.
+6. Finish `protocol.md`.
+7. Write the security list for Codex.
 
 ### M1. Repository and build
 
 1. Make the tag `overrosa-base` in OpenSubRosa24 (with the owner's yes) and import the files at that tag.
-2. A root `CMakeLists.txt` with the client target only. Rename the executable and the config folder.
+2. A root `CMakeLists.txt` with the client target and the host module. Rename the executable and the config folder.
 3. `tools/build_client.bat`, the smoke driver and the `menus` and `level` scenarios pass.
 4. CI: the `windows` and `native` jobs of the base.
 5. `README.md`, `CONTRIBUTING.md`, `SECURITY.md`. Set the remote `upstream`.
 6. Done when a release zip of the unchanged client runs next to OpenSubRosa.
 
-### M2. Parser hardening
+### M2. Parser hardening (security gate part 1)
 
-1. Bounds checks in `loadmodelcsm` and the other readers.
-2. A test program with bad files: counts too large, short files, bad magic, huge images. Each case must refuse and not crash.
+1. Bounds checks in `loadmodelcsm`, the map readers and the other readers.
+2. A test program with bad files: counts too large, short files, bad magic, huge images, a map that names a missing file. Each case must refuse and not crash.
 3. A fuzz run on each reader (libFuzzer or a small mutation script) with no crash.
-4. Done when the test and the fuzz run pass in CI.
+4. Done when the test and the fuzz run pass in CI. The fixes also go to OpenSubRosa24 if they apply to its code (the owner decides).
 
 ### M3. Asset layer without a network
 
 1. The slot table and `asset_open`.
-2. A local folder `overrosa/override/` that works as a fake pack. This gives a way to test the loaders and the slot reload without a server, and it is useful for players who make their own textures.
+2. A local folder `overrosa/override/` that works as a fake pack. This gives a way to test the loaders and the slot reload without a server.
 3. Reload of one slot at run time (texture, sound, model), and back to the default.
-4. A smoke scenario: put a changed texture in the folder, join, check the frame.
-5. Done when every slot kind loads from the folder and returns to the default.
+4. Load of a map from the folder: a clean reload of the level.
+5. A smoke scenario: put a changed texture in the folder, join, check the frame.
+6. Done when every slot kind loads from the folder and returns to the default.
 
-### M4. Network client
+### M4. Host module and the API
 
-1. The TCP probe, the manifest, the download with the checks and the limits, the cache.
-2. The consent screen and the progress screen.
-3. A test server host for the tests (see M5). Tests: vanilla server (no TCP), slow host, host that sends too much, bad hash, wrong size, host that closes in the middle.
+1. `host/`: the pack tool, the library, the service and the policy callback.
+2. The protocol: probe, hello, offer, download. Fix `protocol.md` to the code.
+3. Docs for hosts: how to use the library, how to run the service, which ports to open (the game port for UDP and TCP).
+4. Tests: policy accept, refuse and ignore. A client that is too small for the pack. A required entry that the client cannot load.
+5. Done when the service serves a folder and a test client reads the offer.
+
+### M5. Network client
+
+1. The probe, hello, the download with the checks and the limits, the cache.
+2. The consent screen, the progress screen and the message for an incompatible server.
+3. Tests against a vanilla server (no TCP), a slow host, a host that sends too much, a bad hash, a wrong size and a host that closes in the middle.
 4. Done when the client joins a vanilla server with no delay beyond the probe time, and joins a host with a pack and shows the files.
 
-### M5. Reference host
+### M6. Maps and models end to end
 
-1. A small program that serves a folder as a pack: it builds the manifest, hashes the files and answers the two requests.
-2. It lives in this repository (`tools/host/`) and uses the same limits.
-3. Docs for hosts: how to run it beside a server and which ports to open (the game port for UDP and TCP).
-4. Done when the owner runs a server with a pack and two clients get the files.
+1. A map pack: the host serves it, the server loads the same files, the client loads them and the two stay in sync (play test, same positions, same buildings).
+2. The converter from `.glb` and `.obj` to `.csm` and a model pack.
+3. A play test with two clients, one OverRosa and one that cannot load maps.
 
-M5 can start after the format is frozen in M0. M4 and M5 test each other.
+### M7. Security gate and release 0.1.0
 
-### M6. Release 0.1.0
-
-1. Full tests, a real game test with a friend, the docs.
-2. Release notes in the owner's words. The tag text is the owner's.
-3. A client zip like the base, and a host zip.
+1. The Codex review of the security list. Close each finding or write down why it stays.
+2. Full tests, a real game test with a friend, the docs.
+3. Release notes in the owner's words. The tag text is the owner's.
+4. A client zip like the base, and a host zip.
 
 ### Later
 
-- A SubVulpes module that serves the pack of its packages.
-- Maps, if the owner wants them (see below).
+- The SubVulpes module that wraps the host library and builds the pack from the `assets/` folder of its packages.
+- Models with bones.
 - A list of servers with OverRosa support, if the master server lets it.
 
 ## Open questions
 
-1. **Maps.** A map is part of the simulation: the server and the client must load the same geometry. Two ways: (a) the server offers a map file and the client uses it for display and collision, and the server must run the same file, or (b) maps stay out of 0.1. The plan assumes (b).
-2. **Models.** Does a model change the shape that the server simulates (collision)? If so, a custom model must keep the same collision shape or the slot needs a flag. Check in M0.
-3. **TCP on the game port.** Some hosts open only UDP. A host must open TCP on the same port too. The other choice is a separate port that the client learns from a UDP query, but that needs a change in the vanilla protocol (a new packet type). The plan uses the same port.
+1. **Vanilla clients on a map server.** A vanilla client cannot load a custom map, so it would desync. The server must refuse it. The module cannot prove that a UDP join comes from the same machine as a TCP hello (same IP is the only link, and NAT breaks it). Choices: (a) the host decides by the IP address, (b) a small change in the UDP join for OverRosa clients (a new field that the vanilla server ignores), (c) the server simply runs the custom map and a vanilla client that joins gets a broken view. The plan starts with (a).
+2. **Bones in models.** Needs the check of M0.
+3. **TCP on the game port.** Some hosts open only UDP. A host must open TCP on the same port too. The other choice is a separate port that the client learns from a UDP query, but that needs a change in the vanilla protocol.
 4. **Consent default.** The plan asks the player the first time. Some players want it off. Check with testers.
 5. **Name of the config folder and the executable.** The plan uses `overrosa.exe` and a folder `OverRosa`.
