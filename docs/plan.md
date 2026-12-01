@@ -213,6 +213,8 @@ Status: **done on 2026-12-01**, with four questions for the owner (`m0-facts.md`
 
 ### M1. Repository and build
 
+Status: in progress. Steps 1, 2, 3 and 5 are done on the branch `m1-base` (see `base.md`): the base `v0.3.1` is imported, the client is renamed, the smoke scenarios `menus` and `level` pass, `upstream` is set. Open: step 4 (CI) and step 6 (a release zip next to OpenSubRosa).
+
 1. Make the tag `overrosa-base` in OpenSubRosa24 (with the owner's yes) and import the files at that tag.
 2. A root `CMakeLists.txt` with the client target and the host module. Rename the executable and the config folder.
 3. `tools/build_client.bat`, the smoke driver and the `menus` and `level` scenarios pass.

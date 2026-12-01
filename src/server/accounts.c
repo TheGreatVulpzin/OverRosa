@@ -1,0 +1,80 @@
+/* Server accounts (user/server.srk, docs/formatos.md). */
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "random.h"
+#include "sr_os.h"
+#include "sr_runtime.h"
+#include "sr_server.h"
+
+typedef size_t(__cdecl *fread_fn)(void *, size_t, size_t, void *);
+
+
+#define account_key         sr_data_accounts.key
+#define numofaccounts       sr_data_accounts.count
+#define accounts            sr_data_accounts.records
+#define account_file        sr_data_parser.file
+#define game_fread          sr_data_file_read
+
+
+/* Read account versions 1 to 3. A file with invalid counts or short reads gives no accounts.
+ * The key keeps its new random value when the file is absent or invalid.
+ * Version 1 rolls each look. Version 2 rolls a look again when all three values are zero. */
+void __cdecl sr_loadaccountsserver(void)
+{
+    int version = 0, i, count;
+    uint32_t key;
+    Account *pending = NULL;
+
+    account_key = genrand_int32();
+    numofaccounts = 0;
+    account_file = os_fopen("user/server.srk", "rb");
+    if (!account_file)
+        return;
+    if (game_fread(&version, 4, 1, account_file) != 1)
+        goto close;
+    if ((unsigned)(version - 1) < 3) {
+        if (game_fread(&key, 4, 1, account_file) != 1 ||
+            game_fread(&count, 4, 1, account_file) != 1 || (unsigned)count > 65535)
+            goto close;
+        if (count != 0) {
+            pending = malloc(count * sizeof *pending);
+            if (!pending)
+                goto close;
+            memcpy(pending, accounts, count * sizeof *pending);
+        }
+        for (i = 0; i < count; i++) {
+            Account *a = &pending[i];
+            if (game_fread(&a->id[0], 4, 1, account_file) != 1 ||
+                game_fread(&a->id[1], 4, 1, account_file) != 1 ||
+                game_fread(a->name, 1, 32, account_file) != 32 ||
+                game_fread(&a->money, 4, 1, account_file) != 1)
+                goto close;
+            a->name[31] = 0;
+            if (version >= 2 &&
+                (game_fread(&a->playtime, 4, 1, account_file) != 1 ||
+                 game_fread(&a->look_a, 4, 1, account_file) != 1 ||
+                 game_fread(&a->look_b, 4, 1, account_file) != 1 ||
+                 game_fread(&a->look_c, 4, 1, account_file) != 1))
+                goto close;
+        }
+        for (i = 0; i < count; i++) {
+            Account *a = &pending[i];
+            if (version < 2 ||
+                (version == 2 && a->look_a == 0 && a->look_b == 0 && a->look_c == 0)) {
+                a->look_a = os_rand() % 3;
+                a->look_b = os_rand() & 7;
+                a->look_c = os_rand() & 3;
+            }
+        }
+        if (count != 0)
+            memcpy(accounts, pending, count * sizeof *pending);
+        numofaccounts = count;
+        account_key = key;
+    }
+close:
+    free(pending);
+    os_fclose(account_file);
+}

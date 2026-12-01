@@ -1,0 +1,236 @@
+/* Voice icons show the direction and volume of active speakers.
+ * The voice menu shows captured samples and accepts a talk key or mouse button.
+ * Screen coordinates use a fixed 1024 by 640 canvas.
+ */
+#include "audio/voice_ui.h"
+#include "audio/voice.h"
+#include "audio/sound.h"
+#include "system_libs.h"
+#include "client.h"
+#include "input/key_events.h"
+#include "menu/draw.h"
+#include "menu/items.h"
+#include "sr_runtime.h"
+#include "vectors.h"
+#include "sr_math.h"
+#include "render/view.h"
+#include <stdlib.h>
+#include "input/keyboard.h"
+#include "input/mouse.h"
+#include "render/draw2d.h"
+#include "render/text.h"
+#include "setup/simulation.h"
+
+enum { ICON_CHANNELS = 8, ICON_FRAME_SAMPLES = 160, ICON_FRAMES = 64,
+       ICON_HEAD_BONE = 2, ICON_CENTER = 5, MENU_KEYS = 323,
+       MENU_MOUSE_FIRST = 3, MENU_MOUSE_END = 16, MENU_ESCAPE = 41,
+       MENU_WAVE_POINTS = 1024, MENU_WAVE_STRIDE = 10,
+       MENU_BUTTON = 1, MENU_SLIDER = 19, MENU_TOGGLE = 10,
+       GL_LINES_MODE = 1, GL_TEXTURE_MODE = 0xde1, GL_CLEAR_MASK = 0x4100,
+       ICON_SIZE_MAX = 32, ICON_CENTER_X = 512, ICON_CENTER_Y = 320,
+       ICON_TOP = 24, ICON_BOTTOM = 616,
+       MENU_MARGIN = 4, MENU_BACK_WIDTH = 160, MENU_BACK_HEIGHT = 20,
+       MENU_LEFT = 112, MENU_RIGHT = 512, MENU_WIDTH = 256, MENU_HEIGHT = 24,
+       MENU_CONTROLS_Y = 400, MENU_VOICE_Y = 512, MENU_WAVE_Y = 192,
+       MENU_WAVE_RIGHT = 912, MENU_FONT = 16, MENU_ACTIVE_SIZE = 32,
+       MENU_ACTIVE_TITLE_Y = 188, MENU_ACTIVE_DETAIL_Y = 196, MENU_DETAIL_FONT = 14,
+       MENU_BIND_X = 240, MENU_BIND_Y = 412, MENU_BIND_HINT_Y = 432,
+       MENU_CURSOR_SIZE = 16, MENU_DEBUG_FONT = 10, MENU_KEY_NAME_BYTES = 16,
+       MENU_THRESHOLD_MAX = 32768, MENU_THRESHOLD_QUANTUM = 256 };
+
+#define ICON_SAMPLE_SCALE 1024.0
+#define ICON_FRAME_DIVISOR 160.0
+#define ICON_LEVEL_MIN 0.25
+#define ICON_DISTANCE_SCALE 0.125
+#define ICON_HEAD_OFFSET 0.5f
+#define ICON_BEHIND -0.125f
+#define ICON_REAR_COLOR 0.75f
+#define ICON_SIZE_SCALE 0.875
+#define ICON_ALPHA_SCALE 0.75
+#define MENU_WAVE_SCALE 256.0
+#define MENU_ACTIVE_ALPHA 0.5f
+
+/* Draw one icon for each active voice. No icon is drawn for an inactive voice. */
+void frame_drawvoiceicons(void)
+{
+    int channel, sample;
+    for (channel = 0; channel < ICON_CHANNELS; channel++) {
+        AudioChannel *voice = &((AudioChannel *)sr_data_voice)[channel];
+        vec3 direction;
+        float amplitude = 0.0f, horizontal, vertical, depth, size, radius, x, y, color;
+        double angle;
+        int frame;
+        if (!voice->active) continue;
+        frame = voice->tail - 1;
+        if (frame == -1) frame = ICON_FRAMES - 1;
+        for (sample = 0; sample < ICON_FRAME_SAMPLES; sample++)
+            amplitude = (float)((double)(float)abs(voice->samples[frame * ICON_FRAME_SAMPLES + sample]) /
+                                ICON_SAMPLE_SCALE + amplitude);
+        amplitude = ICON_LEVEL_MIN <= amplitude / ICON_FRAME_DIVISOR ?
+                    (float)(amplitude / ICON_FRAME_DIVISOR) : (float)ICON_LEVEL_MIN;
+        direction = sr_humans[voice->human].bones[ICON_HEAD_BONE].pos;
+        scaleaddvectors(&direction, &direction, &cl_data_audio_camera.rot[1], ICON_HEAD_OFFSET);
+        subtractvectors(&direction, &direction, &cl_data_audio_camera.pos);
+        horizontal = dotproduct(&direction, &cl_data_audio_camera.rot[0]);
+        vertical = dotproduct(&direction, &cl_data_audio_camera.rot[1]);
+        depth = (float)-dotproduct(&direction, &cl_data_audio_camera.rot[2]);
+        size = (float)(ICON_SIZE_MAX / ((double)vectorlength(&direction) * ICON_DISTANCE_SCALE));
+        if (ICON_SIZE_MAX < size) size = ICON_SIZE_MAX;
+        angle = x87_atan2(vertical, horizontal);
+        radius = (float)(x87_sqrt((double)(vertical * vertical + horizontal * horizontal)) * ICON_CENTER_X);
+        if (depth <= 1.0f) {
+            if (depth < -1.0f) radius = (float)(radius / (-depth * cl_data_audio_camera.projection));
+        } else radius = (float)(radius / (depth * cl_data_audio_camera.projection));
+        x = (float)(x87_cos(angle) * radius + ICON_CENTER_X);
+        y = (float)(ICON_CENTER_Y - x87_sin(angle) * radius);
+        if (y < ICON_TOP) y = ICON_TOP;
+        if (ICON_BOTTOM < y) y = ICON_BOTTOM;
+        color = depth <= ICON_BEHIND ? ICON_REAR_COLOR : 1.0f;
+        drawbitmap(
+            sr_data_texturelist.mic, x, y, (float)(size * ICON_SIZE_SCALE), (float)(size * ICON_SIZE_SCALE),
+            ICON_CENTER, color, color, color, (float)(amplitude * ICON_ALPHA_SCALE));
+    }
+}
+
+#define TEXT_BACK cl_data_text_back
+#define TEXT_THRESHOLD cl_data_text_voice_minimum
+#define TEXT_PUSH_LABEL cl_data_text_push_to_talk
+#define TEXT_PUSH_KEY cl_data_text_push_key
+#define TEXT_VOICE cl_data_text_voice_chat
+#define TEXT_SPEAKING cl_data_text_speaking
+#define TEXT_LEVEL cl_data_text_level
+#define TEXT_SIZE cl_data_text_int_format
+#define TEXT_BIND cl_data_text_bind_hint
+#define TEXT_EMPTY (&cl_data_text_empty)
+
+/* Place a menu label in the fixed canvas. */
+static void voice_label(char *text, float x, float y, float width, float height)
+{
+    createmenubutton(text, x, y, width, height, MENU_FONT, 0, 1.0f, 1.0f, 1.0f, 1.0f);
+}
+
+/* Draw the waveform and the two threshold lines. */
+static void voice_waveform(void)
+{
+    int point;
+    VoiceRing *ring = &sr_data_speex.voice_ring[0];
+    glDisable(GL_TEXTURE_MODE);
+    glBegin(GL_LINES_MODE);
+    glColor3f(1.0f, 1.0f, 1.0f);
+    if (sr_data_option.voicechat) {
+        for (point = 0; point < MENU_WAVE_POINTS; point++) {
+            const int16_t *samples = &ring->samples[0][0];
+            int next = (point + 1) * MENU_WAVE_STRIDE;
+            /* The last endpoint reads the low half of the ring head. */
+            int16_t endpoint = next == ICON_FRAMES * ICON_FRAME_SAMPLES ? (int16_t)ring->head : samples[next];
+            glVertex2f((float)point,
+                (float)(samples[point * MENU_WAVE_STRIDE] / MENU_WAVE_SCALE + MENU_WAVE_Y));
+            glVertex2f((float)(point + 1),
+                (float)(endpoint / MENU_WAVE_SCALE + MENU_WAVE_Y));
+        }
+        glColor3f(1.0f, 1.0f, 1.0f);
+        if (!sr_data_option.voiceholdtotalk) {
+            float low = (float)(MENU_WAVE_Y - (float)sr_data_option.voicemin / MENU_WAVE_SCALE);
+            float high = (float)((float)sr_data_option.voicemin / MENU_WAVE_SCALE + MENU_WAVE_Y);
+            glVertex2f(MENU_LEFT, low);
+            glVertex2f(MENU_WAVE_RIGHT, low);
+            glVertex2f(MENU_LEFT, high);
+            glVertex2f(MENU_WAVE_RIGHT, high);
+        }
+    }
+    glEnd();
+    glEnable(GL_TEXTURE_MODE);
+}
+
+/* Store the last newly pressed key or mouse button. Escape ends key selection. */
+static void voice_bind_key(void)
+{
+    int key;
+    for (key = 1; key < MENU_KEYS; key++) {
+        if (cl_data_audio_key_names[key * MENU_KEY_NAME_BYTES] &&
+            cl_data_keyboard[key] && !cl_data_prevkeyboard[key]) {
+            sr_data_option.voicekey = key;
+            cl_data_menu_items[1].pressed = 0;
+        }
+    }
+    for (key = MENU_MOUSE_FIRST; key < MENU_MOUSE_END; key++) {
+        unsigned mask = 1u << key;
+        if ((cl_data_input_mouse.buttons & mask) == mask) {
+            sr_data_option.voicemb = mask;
+            cl_data_menu_items[1].pressed = 0;
+        }
+    }
+    if (cl_data_keyboard[MENU_ESCAPE] && !cl_data_prevkeyboard[MENU_ESCAPE])
+        cl_data_menu_items[1].pressed = 0;
+}
+
+/* Show voice controls until the window closes or the menu returns. */
+void voiceoptionsmenu(void)
+{
+    int binding = 0, frame;
+    resetmenuitems();
+    while (!cl_data_menu_items[0].pressed && !cl_data_audio_menu_back) {
+        cl_data_menu_item_count = 0;
+        voice_label(TEXT_BACK, MENU_MARGIN, MENU_MARGIN, MENU_BACK_WIDTH, MENU_BACK_HEIGHT);
+        if (!binding) setmenuitem(MENU_BUTTON, MENU_ESCAPE);
+        if (!sr_data_option.voicechat) {
+            createmenuitemempty();
+        } else if (!sr_data_option.voiceholdtotalk) {
+            createmenuitemempty();
+            voice_label(TEXT_THRESHOLD, MENU_LEFT, MENU_CONTROLS_Y, MENU_WIDTH, MENU_HEIGHT);
+            setmenuitem(MENU_SLIDER, &sr_data_option.voicemin, 0, MENU_THRESHOLD_MAX, MENU_THRESHOLD_QUANTUM);
+            voice_label(TEXT_PUSH_LABEL, MENU_RIGHT, MENU_CONTROLS_Y, MENU_WIDTH, MENU_HEIGHT);
+            setmenuitem(MENU_TOGGLE, &sr_data_option.voiceholdtotalk, 1);
+        } else {
+            voice_label(TEXT_EMPTY, MENU_LEFT, MENU_CONTROLS_Y, MENU_WIDTH, MENU_HEIGHT);
+            voice_label(TEXT_PUSH_KEY, MENU_RIGHT, MENU_CONTROLS_Y, MENU_WIDTH, MENU_HEIGHT);
+            setmenuitem(MENU_TOGGLE, &sr_data_option.voiceholdtotalk, 1);
+        }
+        voice_label(TEXT_VOICE, MENU_LEFT, MENU_VOICE_Y, MENU_WIDTH, MENU_HEIGHT);
+        setmenuitem(MENU_TOGGLE, &sr_data_option.voicechat, 1);
+        checksystemmessages();
+        checkkeyboard();
+        checkmouse();
+        checkmenuitems();
+        glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+        glClear(GL_CLEAR_MASK);
+        setuptextdisplay();
+        voice_waveform();
+        setuptextdisplay();
+        drawmenuitems();
+        if (sr_data_option.voicechat) {
+            if (!sr_data_speex.voice_ring[0].voice_off) {
+                drawbitmap(
+                    -1, MENU_LEFT, MENU_WAVE_Y, MENU_ACTIVE_SIZE, MENU_ACTIVE_SIZE, ICON_CENTER,
+                    MENU_ACTIVE_ALPHA, MENU_ACTIVE_ALPHA, MENU_ACTIVE_ALPHA, MENU_ACTIVE_ALPHA);
+                drawtext(
+                    TEXT_SPEAKING, MENU_LEFT, MENU_ACTIVE_TITLE_Y, MENU_FONT,
+                    ICON_CENTER, 1.0f, 1.0f, 1.0f, MENU_ACTIVE_ALPHA);
+                drawtext(
+                    TEXT_LEVEL, MENU_LEFT, MENU_ACTIVE_DETAIL_Y, MENU_DETAIL_FONT,
+                    ICON_CENTER, 1.0f, 1.0f, 1.0f, MENU_ACTIVE_ALPHA);
+            }
+            if (sr_data_option.voiceholdtotalk)
+                drawtext(
+                    cl_data_audio_key_names + sr_data_option.voicekey * MENU_KEY_NAME_BYTES,
+                    MENU_BIND_X, MENU_BIND_Y, MENU_HEIGHT, ICON_CENTER, 1.0f, 1.0f, 1.0f, 1.0f);
+        }
+        if (sr_data_debugit)
+            for (frame = 0; frame < ICON_FRAMES; frame++)
+                drawtext(
+                    TEXT_SIZE, MENU_MARGIN, (float)frame * MENU_DEBUG_FONT, MENU_DEBUG_FONT, 0,
+                    1.0f, 1.0f, 1.0f, 1.0f, sr_data_speex.voice_ring[0].size[frame]);
+        if (cl_data_menu_items[1].pressed)
+            drawtext(
+                TEXT_BIND, MENU_LEFT, MENU_BIND_HINT_Y, MENU_HEIGHT, 0, 1.0f, 1.0f, 1.0f, 1.0f);
+        drawmousecursor(
+            cl_data_input_mouse.x, cl_data_input_mouse.y, MENU_CURSOR_SIZE, 1.0f, 1.0f, 1.0f, 1.0f);
+        SDL_GL_SwapWindow(cl_data_audio_window);
+        if (sr_data_game.running) checksimulation(0);
+        binding = cl_data_menu_items[1].pressed != 0;
+        if (binding) voice_bind_key();
+        soundsimulation(&cl_data_audio_camera.pos, cl_data_audio_camera.rot, &cl_data_audio_camera.vel);
+        getaudioinput(0);
+    }
+    resetmenuitems();
+}

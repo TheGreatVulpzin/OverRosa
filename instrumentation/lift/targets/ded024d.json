@@ -1,0 +1,59 @@
+{
+  "description": "Dedicated server 0.24d (subrosadedicated024d.exe), lifted by instrumentation/lift/lift.py",
+  "harness": "build/hook/harness.exe",
+  "image": "build/hook/024d_fixed.exe",
+  "lifted_c": "src/lifted/lifted_024d.c",
+  "table": "src/lifted/lifted_table.c",
+  "hand_hooks": "instrumentation/hook/hooks_024d.c",
+  "full_run_paths": [
+    "src/lifted/lift_support.h",
+    "src/platform/x87_math.c",
+    "instrumentation/runtime",
+    "instrumentation/standalone",
+    "src/lifted/lifted_table.c",
+    "instrumentation/tests",
+    "instrumentation/platform",
+    "src/platform",
+    "src/server",
+    "src/include",
+    "instrumentation/hook/verify.c",
+    "instrumentation/hook/verify.h",
+    "instrumentation/hook/hook.c",
+    "instrumentation/hook/imports.c",
+    "CMakeLists.txt",
+    "src/common",
+    "src/net",
+    "src/game"
+  ],
+  "recordings_dir": "build/recordings",
+  "recordings": [
+    {
+      "name": "20261127-play",
+      "dir": "data/gate/ded024d"
+    },
+    {
+      "name": "20261127-worldclock",
+      "dir": "data/gate/ded024d"
+    },
+    {
+      "name": "20261128-bot-accounts",
+      "dir": "data/gate/ded024d"
+    },
+    {
+      "name": "20261128-bot-company-missions",
+      "dir": "data/gate/ded024d"
+    },
+    {
+      "name": "20261128-bot-fast-rounds",
+      "dir": "data/gate/ded024d",
+      "synth": true
+    }
+  ],
+  "scrub_fields": [
+    {"what": "player name", "rva": 249486592, "stride": 9224, "count": 256, "offset": 4, "size": 32},
+    {"what": "account name", "rva": 256080744, "stride": 76, "count": 65536, "offset": 8, "size": 32},
+    {"what": "player address", "rva": 249486592, "stride": 9224, "count": 256, "offset": 72, "size": 4, "fill": "7f000001"}
+  ],
+  "synth": "instrumentation/recording/synth_calls.txt",
+  "out_dir": "build/gate/ded024d"
+}

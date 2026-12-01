@@ -1,0 +1,10 @@
+name,type,count,client_rva,evidence
+keyboard,uint8_t,512,0x75a5140,"checksimulation: one byte for each SDL key, not zero while the key is down. The Linux client names the symbol keyboard"
+prevkeyboard,uint8_t,512,0x1bbe1a0,checksimulation: the keyboard bytes of the last tick. The Linux client names the symbol prevkeyboard
+chatmessage,ChatMessage,256,0x129660,checksimulation counts down the timer of each message. createmessage and frame_drawmessages use them. Records of 0x98 bytes
+render_aspect,float,1,0xb7330c8,main: render_height divided by render_width
+render_depth_bits,int,1,0xb7330dc,"main: the depth bits of the window, from the depthbits option"
+render_stencil_bits,int,1,0xb7330e0,"main: the stencil bits of the window, from the stencilbits option"
+gl_context,void*,1,0x103675ac,main: the OpenGL context of the window
+steam_active,int,1,0x10367380,main: the result of steam_init
+player_marks,int,256,0x75a53c0,gameloop writes -2 for each of the 256 players at the start. No code reads it
