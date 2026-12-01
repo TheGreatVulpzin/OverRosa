@@ -1,0 +1,50 @@
+{
+  "description": "Windows client 0.24b (subrosa.exe), lifted by instrumentation/lift/lift.py --target client_win",
+  "harness": "build/hook/harness_client.exe",
+  "image": "build/hook/subrosa_fixed.exe",
+  "lifted_c": "src/lifted/client/lifted_client.c",
+  "lifted_prev": "build/gate/client_win/lifted_client.prev.c",
+  "table": "src/lifted/client/lifted_table.c",
+  "full_run_paths": [
+    "src/lifted/lift_support.h",
+    "src/platform/x87_math.c",
+    "instrumentation/runtime",
+    "instrumentation/tests",
+    "instrumentation/platform",
+    "instrumentation/client/runtime",
+    "instrumentation/client/pipeline.sh",
+    "instrumentation/hook/verify.c",
+    "instrumentation/hook/verify.h",
+    "instrumentation/hook/hook.c",
+    "instrumentation/hook/imports.c",
+    "analysis/client_win/imports.csv",
+    "CMakeLists.txt"
+  ],
+  "env": {
+    "HARNESS_GAME_DIR": "build/client_test"
+  },
+  "path_prepend": [
+    "build/client_deps"
+  ],
+  "reset": true,
+  "clean_closure": true,
+  "job_memory_mb": 2300,
+  "recordings_dir": "build/recordings",
+  "recordings": [
+    {
+      "name": "client-play-20261129-141717",
+      "dir": "data/gate/client_win",
+      "quick": true
+    },
+    {
+      "name": "client-play-20261128-191941-debug",
+      "dir": "data/gate/client_win",
+      "quick": true
+    }
+  ],
+  "scrub_fields": [
+    {"what": "player name", "rva": 249041824, "stride": 9224, "count": 256, "offset": 4, "size": 32},
+    {"what": "account name", "rva": 255767048, "stride": 76, "count": 65536, "offset": 8, "size": 32}
+  ],
+  "out_dir": "build/gate/client_win"
+}
