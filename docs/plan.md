@@ -149,10 +149,24 @@ Rules for 0.1:
 - Hardening comes before the first download. Each parser (`loadmodelcsm`, the PNG path, `loadwav`, and the map readers) checks every count and size against its buffer. A test with bad files must show a clean refusal. The host module and the server use the same hardened readers.
 - Limits by default (the start values of SubVulpes): 16 MB for one file, 64 MB for one mod, 256 MB for all mods of one server, 4096 by 4096 pixels for a texture, 30 seconds for a sound. A host can ask for less, never more. M0 and M6 measure them with real assets.
 - The client checks the type of each file by its content, and refuses executables, libraries and archives. It refuses a whole mod when one path breaks the path rules.
-- A consent screen the first time a server offers files: "This server offers N files (X MB). Use them?" with Yes, No and "always for this server". The default for an unknown server is No until the player says Yes. `overrosa_auto=1` skips the screen.
+- A consent screen the first time a server offers files: "This server offers N files (X MB). Use them?" with Yes, No and "always for this server". The default for an unknown server is No until the player says Yes. An approval covers the exact mods that the player saw: the id, the version and the hash of each file. A new mod, a new version, a changed hash or a bigger total asks again. The address of a server is not an identity (a host can change hands), so an approval never covers new content. `overrosa_auto=1` skips the screen, is off by default and the docs warn about it. The limits and the hash checks still apply with it.
 - No path from the server touches the file system. The server sends a hash and a slot name. The client builds every path.
 - The download is limited in time and in speed of reading. A server that is slow or that sends too much gets dropped.
 - A model or a map file that the client cannot load refuses the whole mod, so the client never plays with half a map.
+
+### Trust rules
+
+Assume the worst about every peer, on both sides. The rules follow the usual zero trust rules: all input is hostile, a failure closes the door, and a peer gets the least it needs.
+
+1. **A claim is not a proof.** "I am an OverRosa client" is a claim. The server uses it only to choose what to offer and which policy to apply. It never gives a privilege, it never replaces a check of the server, and it is not an identity or an anti-cheat mark. A vanilla client that lies gets a broken view for itself and nothing more.
+2. **No memory across connections.** Every join starts as a vanilla client with no link. The server does not remember that an address, a name or an account used OverRosa before. The link lives only for one connection: it needs the ring and the answer again at each join, and it ends with the disconnect or the timeout. The client does not remember that a server had OverRosa before either: it reads the ring at each join.
+3. **Fail closed.** A packet that is late, short, repeated, out of order or from another address is dropped or counts as no answer. A client that does not answer correctly is treated as a vanilla client, then the server applies its policy.
+4. **Check every field.** The server reads the answer and the offer request as hostile input: exact sizes, known values, strict JSON with limits on the size, the depth and the number of fields. It keeps its own limits and clamps what the client says. It never trusts the limits or the version that the client declares.
+5. **The token is not a login.** The session token links the answer to the HTTP calls of the same connection. The server also checks that the TCP address is the address of the join, limits the calls for each token and ends the token with the connection. The token gives access to the offer and to files by hash, and to nothing else.
+6. **The HTTP service is a small hostile surface.** It answers only the paths of the API. It finds a file by hash in an index that the host built before, never by a path of the request. It limits the size of the request, the time, the connections for each address and the speed. It never lists a folder.
+7. **"Ready" is not a proof.** The server cannot know if the client really has the files. It uses "ready" only to let the game start for that client. A client that lies only breaks its own view.
+8. **The server is hostile too.** The client treats everything from a server as hostile (see "Safety"). A consent never covers content that the player has not seen.
+9. **The local disk is not safe.** Another program can change the cache. The client checks a cache file by hash before each use.
 
 Where a security fix goes:
 
