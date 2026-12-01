@@ -121,13 +121,29 @@ Checked on 2026-12-01 with a release of OpenSubRosa24 (`v0.3.1`, the checksum fi
 - WinHTTP works for this. A WinHTTP request with automatic redirects **off** shows each hop to the caller: the status, the `Location`, and the host. The system trust store checks the certificate of each host. The client can therefore apply the rule "each redirect target must be in the trusted list" by following the hops itself. The test used the COM object of WinHTTP; the C code uses `WinHttpSetOption` with `WINHTTP_OPTION_DISABLE_FEATURE` and `WINHTTP_DISABLE_REDIRECTS`.
 - The signed address expires. A download that gets 403 or 404 on the second hop asks the first address again (plan, "Where files come from").
 
-## 8. Open questions for the owner
+## 8. Decisions of the owner and open questions
 
-1. **A map mod and new textures.** Buildings name their materials, and a material is a file name in `data/texture`. A real map mod will want new materials. Allow new names in `data/texture` for a map mod (the client rebuilds the material list) or limit 0.1 to the 18 existing names?
-2. **Model texture coordinates.** Accept the proposal: CSM version 2 with texture corners, and a client that computes normals, tangents and neighbors itself?
-3. **The set of block files in 0.1.** Limit a map mod to the same block names (the content can change) and add the rebuild later?
-4. (Answered by the owner: test with the native client. Done, see section 6.) The original `subrosa.exe` stays untested. The proxy of section 6 can run it too (it needs a display and the original folder).
+Decided on 2026-12-01:
+
+1. **Scope of a mod.** A mod may bring many new things (textures, sounds, models, blocks, buildings, a map). The default scope stays small, and the mod author decides how far to go. So new material names and new block files are allowed. This needs the virtual file layer of section 10.
+2. **The model file.** Follow the industry pattern (section 4): glTF or GLB for authoring, a chunked `CSMo` version 2 for the client. The details of the chunks are fixed in M3.
+3. **Block numbers.** Option B: the files keep the block **names** (the `.sbb` files already do), and a table that the server builds from the offer gives the numbers of the mod blocks. The numbers of the base blocks never change. This lives only in OverRosa (and in the host module that the server uses), not in OpenSubRosa24: it is a new feature and it changes a function that the gate of the base checks. Fixes for security still go to OpenSubRosa24 first.
+4. **The test of the ring packets.** Done with the native client (section 6).
+
+Open:
+
+- The original `subrosa.exe` stays untested. The proxy of section 6 can run it (it needs a display and the original folder).
+- Whether the model chunks hold bones in a later version (the chunk design allows it).
 
 ## 9. What changed in the plan
 
 The plan is corrected where the facts differ: the seed, the map readers, the model files, the shader rule and the trusted domains. See the commit that adds this file.
+
+## 10. How the files reach the game
+
+The client downloads the files into the cache (`overrosa/cache/<sha256>`). The loaders of the game open fixed paths (`data/block/<name>.sbl`, `texture/<name>.png`), and the lists of blocks and of materials come from `listfiles` on a folder. So the game cannot read the cache directly. A virtual file layer sits under two calls:
+
+1. `os_fopen`: a game path becomes the cache file of the active mod that provides it, or the base file.
+2. `listfiles`: a folder list joins the base files and the files of the active mods, in the order of the offer.
+
+The layer is active for one session. When the player leaves the server, the layer is off and the lists return to the base. The numbers of the mod blocks are made in this layer, from the order of the offer, after all base numbers (section 2).
