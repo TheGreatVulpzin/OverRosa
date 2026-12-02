@@ -27,6 +27,10 @@ const AssetSlot *asset_slot_of_path(const char *path);
 /* The slot of a folder that holds any file with an extension, or NULL (a fixed slot has no list). */
 const AssetSlot *asset_slot_of_folder(const char *folder);
 
+/* The slots, in table order. */
+int asset_slot_count(void);
+const AssetSlot *asset_slot_at(int index);
+
 /* Say if a game path names a slot, and if the slot is a world slot (the city, a building or a block).
  * The second answer is by the name only: a material picture needs a look at the game files. */
 int asset_path_is_slot(const char *path);

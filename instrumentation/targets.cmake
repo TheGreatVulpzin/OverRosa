@@ -148,6 +148,13 @@ target_include_directories(test_offer PRIVATE src/common)
 target_compile_options(test_offer PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(test_offer PRIVATE _CRT_SECURE_NO_WARNINGS)
 
+# Test of the core of the asset layer on a fake disk. It needs no game file and no window.
+add_executable(test_assets instrumentation/tests/test_assets.c src/common/asset_core.c src/common/asset_slots.c
+    src/common/name_rules.c)
+target_include_directories(test_assets PRIVATE src/common)
+target_compile_options(test_assets PRIVATE /W4 /WX /utf-8)
+target_compile_definitions(test_assets PRIVATE _CRT_SECURE_NO_WARNINGS)
+
 # Test of the scenario forcer on a fake game image.
 add_executable(test_force instrumentation/tests/test_force.c instrumentation/hook/force.c)
 target_include_directories(test_force PRIVATE src/include instrumentation/hook)

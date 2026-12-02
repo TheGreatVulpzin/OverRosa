@@ -81,6 +81,16 @@ const AssetSlot *asset_slot_of_folder(const char *folder)
     return NULL;
 }
 
+int asset_slot_count(void)
+{
+    return (int)(sizeof slots / sizeof slots[0]);
+}
+
+const AssetSlot *asset_slot_at(int index)
+{
+    return index >= 0 && index < asset_slot_count() ? &slots[index] : NULL;
+}
+
 int asset_path_is_slot(const char *path)
 {
     return asset_slot_of_path(path) != NULL;
