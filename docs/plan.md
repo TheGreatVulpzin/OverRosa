@@ -241,6 +241,8 @@ Status (2026-12-02): the code is done on the branch `m2-hardening`. Readers: `.c
 5. A smoke scenario: put a changed texture in the folder, join, check the frame.
 6. Done when every slot kind loads from the folder and returns to the default.
 
+Status (2026-12-02): steps 1 and 2 are done on the branch `m3-assets`. The layer is `src/common/assets.c`. The final form of the call is `asset_open(game_path)` and `asset_path(game_path)`, not `asset_open(kind, name)`: every caller already holds the game path (`data/block/x.sbl`), and the layer finds the slot from the folder and the extension. A path that names no slot is never replaced. `asset_list(folder, list)` fills a name list: the game names first, then the names that only the mods hold. The tables that the lists fill have a limit (128 file materials), and the list stops there. The active mods come from `overrosa/mods/active.txt` at the start of the client (`asset_mods_set` is the call for the network code of M5). A mod needs `mod.ini` with `id` equal to its folder and `min_api` from 1 to the API of the build, and no `scripts` folder. Loaders that use it: image, sound, model, block, building and city, and the two lists (blocks, materials). The editors still list the buildings of the game folder only. The smoke scenario `assets` has 94 checks and the guard build reports no write past an object. Open: step 3 (reload at run time), step 4 (a clean reload of the level) and the smoke scenario of step 5 (a changed texture in the frame).
+
 ### M4. Host module and the API
 
 1. `host/`: the pack tool, the library, the service and the policy callback.

@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "area.h"
+#include "assets.h"
 #include "block_mesh.h"
 #include "files.h"
 #include "logic.h"
@@ -66,7 +67,7 @@ void building_load(const char *name, int header_only)
     length = snprintf(path, sizeof path, "data/building/%s.sbb", name);
     if (length < 0 || length >= sizeof path)
         goto missing;
-    sr_parser_file = os_fopen(path, "rb");
+    sr_parser_file = asset_open(path);
     if (sr_parser_file != NULL) {
         if (game_fread(&version, 4, 1, sr_parser_file) != 1)
             goto reject;

@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "asset_ids.h"
+#include "assets.h"
 #include "client.h"
 #include "files.h"
 #include "object_types.h"
@@ -25,9 +26,6 @@
 #define g_filelist sr_data_filelist
 
 enum { NUM_MATERIALS = 256, NUM_PRESETS = 4, FIRST_PRESET_MATERIAL = 21 };
-
-/* The text of the texture folder. */
-static const char *const texture_folder = "texture";
 
 /* Name a material and give it the next number. */
 static int add_material(const char *name)
@@ -86,17 +84,9 @@ static void assign_material_ids(void)
 /* One material for each picture of the texture folder. */
 static void add_file_materials(void)
 {
-    int in_folder;
     int i;
 
-    os_chdir("data");
-    in_folder = os_chdir(texture_folder);
-    listfiles("*.png", 0, 0);
-    removeflieextentions(0);
-    if (in_folder == 0) {
-        os_chdir("..");
-        os_chdir("..");
-    }
+    asset_list("data/texture", 0);
     for (i = 0; i < g_filelist.list[0].count; ++i) {
         int id = add_material(g_filelist.list[0].name[i]);
 

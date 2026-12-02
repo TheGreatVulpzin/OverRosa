@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "assets.h"
 #include "audio/wav.h"
 #include "client.h"
 #include "textures/head_models.h"
@@ -233,6 +234,7 @@ static void load_sounds(void)
 /* Build every model, texture and sound. */
 void __cdecl setupclient(void)
 {
+    asset_mods_load();
     setupspheremodel();
     landscape_buildsectorlods();
     setupgame();

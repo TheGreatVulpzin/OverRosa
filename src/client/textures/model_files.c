@@ -15,6 +15,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "assets.h"
 #include "client.h"
 #include "sr_os.h"
 #include "sr_runtime.h"
@@ -134,7 +135,7 @@ int __cdecl loadmodelcsm(int model, const char *name)
     if (model < 0 || model >= CSM_MODEL_COUNT || name == NULL || !csm_name_ok(name))
         return 0;
     snprintf(path, sizeof path, CSM_FOLDER "/%s", name);
-    file = os_fopen(path, "rb");
+    file = asset_open(path);
     if (file == NULL)
         return 0;
     got = os_fread(buffer, 1, sizeof buffer, file);

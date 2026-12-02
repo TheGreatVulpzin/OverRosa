@@ -532,6 +532,7 @@ static int key_press(int scan) { return key_hold(scan, 0); }
 #include "client_smoke_window.inc"
 #include "client_smoke_join.inc"
 #include "client_smoke_files.inc"
+#include "client_smoke_assets.inc"
 
 static int menus(void)
 {
@@ -641,6 +642,7 @@ static DWORD WINAPI smoke_worker(void *unused)
         else if (!strcmp(scenario, "joinflood")) ok = joinflood();
         else if (!strcmp(scenario, "lanscan")) ok = lanscan();
         else if (!strcmp(scenario, "badfiles")) ok = badfiles();
+        else if (!strcmp(scenario, "assets")) ok = assetfiles();
         else if (!strcmp(scenario, "fuzzfiles")) ok = fuzzfiles();
         else if (!strcmp(scenario, "rejoin") || !strcmp(scenario, "rejoinbuy") || !strcmp(scenario, "rejoinworld")) ok = rejoin();
         else ok = model();
@@ -662,7 +664,7 @@ int client_smoke_start(void)
 {
     scenario = getenv("SR_SMOKE");
     if (!scenario) return 1;
-    if (strcmp(scenario, "play") && strcmp(scenario, "crash") && strcmp(scenario, "menus") && strcmp(scenario, "buildings") && strcmp(scenario, "level") && strcmp(scenario, "model") && strcmp(scenario, "rejoin") && strcmp(scenario, "rejoinbuy") && strcmp(scenario, "rejoinworld") && strcmp(scenario, "windowmodes") && strcmp(scenario, "masterip") && strcmp(scenario, "joinflood") && strcmp(scenario, "lanscan") && strcmp(scenario, "badfiles") && strcmp(scenario, "fuzzfiles"))
+    if (strcmp(scenario, "play") && strcmp(scenario, "crash") && strcmp(scenario, "menus") && strcmp(scenario, "buildings") && strcmp(scenario, "level") && strcmp(scenario, "model") && strcmp(scenario, "rejoin") && strcmp(scenario, "rejoinbuy") && strcmp(scenario, "rejoinworld") && strcmp(scenario, "windowmodes") && strcmp(scenario, "masterip") && strcmp(scenario, "joinflood") && strcmp(scenario, "lanscan") && strcmp(scenario, "badfiles") && strcmp(scenario, "assets") && strcmp(scenario, "fuzzfiles"))
         return fail("unknown scenario");
     {
         const char *directory = getenv("SR_SMOKE_OUTPUT");

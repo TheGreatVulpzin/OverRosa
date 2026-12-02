@@ -4,6 +4,7 @@
  * attack. A format test reads from the start and puts the file back where it was.
  */
 #include "image/load.h"
+#include "assets.h"
 #include "client.h"
 #include "image/io.h"
 #include "image/png.h"
@@ -33,7 +34,7 @@ void stbi_image_free(void *pixels)
 /* Open a file by its name for binary reading. */
 static void *open_image_file(const char *filename)
 {
-    return os_fopen(filename, "rb");
+    return asset_open(filename);
 }
 
 /* Test a PNG file. The file goes back to its position before the test. */

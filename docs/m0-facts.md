@@ -145,8 +145,8 @@ The client downloads the files into the cache (`overrosa/cache/<sha256>`). The l
 
 Decision of the owner (2026-12-01): change the loaders. About 9 places open a file or list a folder: the image loader (`image/load.c`), `loadwav`, `loadmodelcsm`, `loadblock`, `building_load`, `leveleditor_load`, and the two lists (`*.sbl` and the material textures). Each one calls two new functions of OverRosa instead:
 
-1. `asset_open(kind, name)`: gives the file of the active mod that provides the slot, or the base file.
-2. `asset_list(kind)`: gives the names of the base files and of the active mods, in the order of the offer.
+1. `asset_open(game_path)` (and `asset_path(game_path)`, which gives only the path): gives the file of the active mod that provides the slot, or the base file. The built form takes the game path, not a kind and a name, because every caller already holds the game path. The layer finds the slot from the folder and the extension.
+2. `asset_list(folder, list)`: fills a name list with the names of the base files and then the names that only the active mods hold, in the order of the mods.
 
 Why not hook `os_fopen` and `listfiles` instead: the loaders change folder with `os_chdir` and open relative names, so a hook needs a virtual current folder, and `loadwav` opens its file through SDL, outside `os_fopen`. Why not copy the files into a session folder: it copies tens of MB at each join and needs a clean up. The loaders are small and M2 hardens them anyway, so the change costs little.
 

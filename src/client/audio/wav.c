@@ -4,6 +4,9 @@
 #include <math.h>
 #include <stdint.h>
 
+#include <stdio.h>
+
+#include "assets.h"
 #include "system_libs.h"
 #include "client.h"
 #include "sr_math.h"
@@ -52,13 +55,22 @@ int wav_format(unsigned format)
     return (format == AUDIO_U8 || format == AUDIO_S8) ? AL_FORMAT_MONO8 : AL_FORMAT_MONO16;
 }
 
+/* Give the path of a file of the sound folder, or of the mod that replaces it. Return 0 when the
+ * name does not fit. */
+int wav_file_path(const char *name, char *out, size_t size)
+{
+    char game_path[ASSET_PATH_SIZE];
+    int length = snprintf(game_path, sizeof game_path, "sound/%s", name);
+
+    return length > 0 && (size_t)length < sizeof game_path && asset_path(game_path, out, size) >= 0;
+}
+
 /* Load the file of the sound folder. The loader refuses a sound that wav_accepts refuses. The
- * record keeps the reference distance and the loaded flag becomes 1. The folder changes back
- * only when it changed. */
+ * record keeps the reference distance and the loaded flag becomes 1. */
 void __cdecl loadwav(int sound, const char *path, float reference)
 {
     SoundBuffer *record = &cl_data_sound_buffers[sound];
-    int changed;
+    char file_path[ASSET_PATH_SIZE];
     void *file;
     WavSpec spec;
     unsigned char *data = NULL;
@@ -66,8 +78,7 @@ void __cdecl loadwav(int sound, const char *path, float reference)
 
     if (cl_data_audio_enabled == 0)
         return;
-    changed = os_chdir("sound");
-    file = SDL_RWFromFile(path, "rb");
+    file = wav_file_path(path, file_path, sizeof file_path) ? SDL_RWFromFile(file_path, "rb") : NULL;
     if (file != NULL && SDL_LoadWAV_RW(file, 1, &spec, &data, &length) != NULL) {
         if (wav_accepts(spec.frequency, spec.format, spec.channels, length)) {
             /* A 16 bit sound with an odd length loses its last byte. */
@@ -79,8 +90,6 @@ void __cdecl loadwav(int sound, const char *path, float reference)
         }
         SDL_FreeWAV(data);
     }
-    if (changed == 0)
-        os_chdir("..");
 }
 
 /* The two tones of the dial pad key: the column and the row, in Hz. Key 0 is the fourth row. */
