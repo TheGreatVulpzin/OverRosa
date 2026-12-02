@@ -5,6 +5,11 @@
 #include "image/load.h"
 #include "image/load_limited.h"
 #include "textures/model_files.h"
+#include "audio/wav.h"
+/* Game functions of other files. */
+void loadblock(const char *name);
+void building_load(const char *name, int header_only);
+int sr_name_ok(const char *name);
 
 enum { BAD_MODEL_SLOT = 1000, BAD_MAX_BODY = 8192 };
 
@@ -303,14 +308,141 @@ static unsigned char *fz_read(const char *path, size_t *size)
     return data;
 }
 
+/* Game and system functions of other files. */
+void * __cdecl SDL_RWFromMem(void *memory, int size);
+void * __cdecl SDL_LoadWAV_RW(void *source, int free_source, void *spec, unsigned char **data, unsigned *length);
+void __cdecl SDL_FreeWAV(unsigned char *data);
+void building_setupbuild(void);
+void addbeziersurface(const float *points, const float *uvs, int steps_u, int degree_u, int steps_v,
+                      int degree_v, int flags);
+
+typedef struct FzWavSpec {
+    int frequency;
+    uint16_t format;
+    uint8_t channels;
+    uint8_t rest[25];
+} FzWavSpec;
+
+/* Write a mutated file and load it as a block file. A block that loads goes through the surface
+ * builder, as the level builder does. Return 1 when the block loads. */
+static int fz_block(const unsigned char *data, size_t size)
+{
+    int j;
+    FILE *file = fopen("data/block/zzfz.sbl", "wb");
+
+    if (!file)
+        return 0;
+    fwrite(data, 1, size, file);
+    fclose(file);
+    sr_data_blocktemp.num_surfaces = -1;
+    loadblock("zzfz");
+    if (sr_data_blocktemp.num_surfaces < 0)
+        return 0;
+    sr_data_tempmesh.num_verts = 0;
+    sr_data_tempmesh.num_quads = 0;
+    sr_data_tempmesh.num_tris = 0;
+    for (j = 0; j < sr_data_blocktemp.num_surfaces && j < 1024; j++) {
+        const BlockSurface *s = &sr_data_blocktemp.surfaces[j];
+
+        memcpy(&sr_data_surface.points, s->ctrl, sizeof s->ctrl);
+        memcpy(&sr_data_surface.uv, s->uv, sizeof s->uv);
+        addbeziersurface((const float *)&sr_data_surface.points, (const float *)&sr_data_surface.uv,
+                         s->nu, s->tu, s->nv, s->tv, s->slot);
+    }
+    return 1;
+}
+
+/* Write a mutated file and load it as a building. A building that loads is built as the level
+ * does. The size of the building must stay in range. Return 1 when the file loads, 0 when the
+ * default building is in place, and -1 when an invariant fails. */
+static int fz_building(const unsigned char *data, size_t size)
+{
+    int loaded;
+    FILE *file = fopen("data/building/zzfz.sbb", "wb");
+
+    if (!file)
+        return 0;
+    fwrite(data, 1, size, file);
+    fclose(file);
+    building_load("zzfz", 0);
+    if (sr_data_building.size_x < 0 || sr_data_building.size_x > 63 || sr_data_building.size_z < 0 ||
+        sr_data_building.size_z > 63 || sr_data_building.floors < 0 || sr_data_building.floors > 63 ||
+        sr_data_building.num_materials < 0 || sr_data_building.num_materials > 256 ||
+        sr_data_building.num_blocks < 0 || sr_data_building.num_blocks > 256)
+        return -1;
+    loaded = sr_data_building.size_x != 24 || sr_data_building.size_z != 24 || sr_data_building.floors != 4;
+    building_setupbuild();
+    return loaded;
+}
+
+/* Give a mutated WAV file to the loader of SDL and to the check of the client. Return 1 when both
+ * accept it. The sound is never played. */
+static int fz_wav(unsigned char *data, size_t size)
+{
+    FzWavSpec spec;
+    unsigned char *samples = NULL;
+    unsigned length = 0;
+    void *source = SDL_RWFromMem(data, (int)size);
+    int ok = 0;
+
+    memset(&spec, 0, sizeof spec);
+    if (source && SDL_LoadWAV_RW(source, 1, &spec, &samples, &length) != NULL) {
+        ok = wav_accepts(spec.frequency, spec.format, spec.channels, length);
+        SDL_FreeWAV(samples);
+    }
+    return ok;
+}
+
+/* Give random names to sr_name_ok. A name that passes must hold only the allowed bytes. Return 1
+ * when the name passes, 0 when it fails, -1 when a bad name passes. */
+static int fz_name(void)
+{
+    static const char alphabet[] = "abcnuxzCONUL0129_-. :/\\*?\"<>|\t\x7f\xc3\xa9";
+    char name[96];
+    size_t length = fz_below(80), i;
+    int accepted;
+
+    for (i = 0; i < length; i++)
+        name[i] = alphabet[fz_below(sizeof alphabet - 1)];
+    name[length] = 0;
+    accepted = sr_name_ok(name);
+    if (accepted) {
+        if (length == 0 || length >= 64 || name[0] == '.' || name[0] == ' ' || name[length - 1] == '.' ||
+            name[length - 1] == ' ' || strstr(name, "..") != NULL)
+            return -1;
+        for (i = 0; i < length; i++) {
+            unsigned char c = (unsigned char)name[i];
+
+            if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' ||
+                  c == '-' || c == '.' || c == ' '))
+                return -1;
+        }
+        if (_stricmp(name, "con") == 0 || _stricmp(name, "nul") == 0 || _stricmp(name, "aux") == 0 ||
+            _stricmp(name, "prn") == 0 || _stricmp(name, "com1") == 0 || _stricmp(name, "lpt1") == 0)
+            return -1;
+    }
+    return accepted != 0;
+}
+
 static int fuzzfiles(void)
 {
     static const char *const model_files[] = {"data/weapon/ak47.csm", "model/ok.csm"};
     static const char *const png_files[] = {"texture/mouse01.png", "texture/mic.png", "texture/twitter01.png",
                                             "texture/dotmatrixfont.png"};
+    static const char *const block_files[] = {"data/block/gunsigncorner.sbl", "data/block/hospitalcanopy.sbl",
+                                              "data/block/reception-desk.sbl", "data/block/garagedoor.sbl",
+                                              "data/block/m_stairs.sbl", "data/block/smokestack.sbl"};
+    static const char *const building_files[] = {"data/building/gunshop.sbb", "data/building/test3.sbb",
+                                                 "data/building/office1.sbb", "data/building/hospital0.sbb",
+                                                 "data/building/parkinggarage.sbb"};
+    static const char *const wav_files[] = {"sound/bullethitbody01.wav", "sound/reload01.wav",
+                                            "sound/shell_hit_cement.wav", "sound/bullethitmetal02.wav"};
     unsigned char *model_corpus[FZ_CORPUS], *png_corpus[FZ_CORPUS];
+    unsigned char *block_corpus[FZ_CORPUS], *building_corpus[FZ_CORPUS], *wav_corpus[FZ_CORPUS];
     size_t model_size[FZ_CORPUS], png_size[FZ_CORPUS];
-    int models = 0, pngs = 0, i;
+    size_t block_size[FZ_CORPUS], building_size[FZ_CORPUS], wav_size[FZ_CORPUS];
+    int models = 0, pngs = 0, blocks = 0, buildings = 0, wavs = 0, i;
+    unsigned long long other_cases[4] = {0, 0, 0, 0}, other_accepted[4] = {0, 0, 0, 0};
     unsigned char *work = malloc(FZ_CAP + 64);
     const char *seconds_text = getenv("SR_SMOKE_FUZZ_SECONDS");
     const char *seed_text = getenv("SR_SMOKE_FUZZ_SEED");
@@ -334,8 +466,16 @@ static int fuzzfiles(void)
         if ((model_corpus[models] = fz_read(model_files[i], &model_size[models])) != NULL) models++;
     for (i = 0; i < (int)(sizeof png_files / sizeof png_files[0]); i++)
         if ((png_corpus[pngs] = fz_read(png_files[i], &png_size[pngs])) != NULL) pngs++;
-    if (models == 0 || pngs == 0)
+    for (i = 0; i < (int)(sizeof block_files / sizeof block_files[0]); i++)
+        if ((block_corpus[blocks] = fz_read(block_files[i], &block_size[blocks])) != NULL) blocks++;
+    for (i = 0; i < (int)(sizeof building_files / sizeof building_files[0]); i++)
+        if ((building_corpus[buildings] = fz_read(building_files[i], &building_size[buildings])) != NULL) buildings++;
+    for (i = 0; i < (int)(sizeof wav_files / sizeof wav_files[0]); i++)
+        if ((wav_corpus[wavs] = fz_read(wav_files[i], &wav_size[wavs])) != NULL) wavs++;
+    if (models == 0 || pngs == 0 || blocks == 0 || buildings == 0 || wavs == 0)
         return fail("the fuzz corpus has no file");
+    _mkdir("data/block");
+    _mkdir("data/building");
     snprintf(model_name, sizeof model_name, "fz_%u.csm", seed);
     snprintf(model_path, sizeof model_path, "model/%s", model_name);
     fprintf(stderr, "SMOKE FUZZ start seed=%u seconds=%u models=%d pngs=%d\n", seed, seconds, models, pngs);
@@ -348,12 +488,41 @@ static int fuzzfiles(void)
         for (batch = 0; batch < FZ_BATCH; batch++) {
             size_t size;
             int run;
+            uint32_t kind;
 
             cases++;
             run = cases > skip;
             if (replay && run)
                 fprintf(stderr, "SMOKE FUZZ case %llu\n", cases);
-            if (fz_below(2)) {
+            kind = fz_below(8);
+            if (kind >= 4) {
+                /* Block, building, sound and name cases. */
+                int which = (int)kind - 4, result = 0;
+                int pick = which == 0 ? (int)fz_below((uint32_t)blocks) : which == 1 ? (int)fz_below((uint32_t)buildings)
+                                                                                      : (int)fz_below((uint32_t)wavs);
+
+                if (which == 3) {
+                    result = fz_name();
+                    if (!run)
+                        continue;
+                } else {
+                    const unsigned char *source = which == 0 ? block_corpus[pick] : which == 1 ? building_corpus[pick]
+                                                                                              : wav_corpus[pick];
+                    size_t source_size = which == 0 ? block_size[pick] : which == 1 ? building_size[pick] : wav_size[pick];
+
+                    memcpy(work, source, source_size);
+                    size = fz_mutate(work, source_size, FZ_CAP);
+                    if (!run)
+                        continue;
+                    result = which == 0 ? fz_block(work, size) : which == 1 ? fz_building(work, size) : fz_wav(work, size);
+                }
+                if (result < 0) {
+                    fprintf(stderr, "SMOKE FUZZ an invariant failed (kind %d, seed %u, case %llu)\n", which, seed, cases);
+                    return fail("a fuzz invariant failed");
+                }
+                other_cases[which]++;
+                other_accepted[which] += (unsigned)result;
+            } else if (kind < 2) {
                 int pick = (int)fz_below((uint32_t)models);
                 int before = cl_data_modeltemp.num_verts, got;
 
@@ -387,10 +556,187 @@ static int fuzzfiles(void)
             next_report = GetTickCount() + 5000u;
         }
     }
-    fprintf(stderr, "SMOKE FUZZ done seed=%u cases=%llu accepted=%llu model_cases=%llu\n", seed, cases, accepted, model_cases);
+    fprintf(stderr, "SMOKE FUZZ done seed=%u cases=%llu accepted=%llu model_cases=%llu block=%llu/%llu building=%llu/%llu wav=%llu/%llu name=%llu/%llu\n",
+            seed, cases, accepted, model_cases, other_accepted[0], other_cases[0], other_accepted[1], other_cases[1],
+            other_accepted[2], other_cases[2], other_accepted[3], other_cases[3]);
     remove(model_path);
+    remove("data/block/zzfz.sbl");
+    remove("data/building/zzfz.sbb");
     free(work);
     return shot("fuzzfiles");
+}
+
+/* Write data/block/zzbad.sbl: one surface with the given steps, degrees, slot and first point. */
+static void bad_block_file(int size, int nu, int tu, int slot, float first_point)
+{
+    int header[11] = {1, size, size, size, 1, 1, 0, 0, 0, 0, 1};
+    int surface[6];
+    float points[80];
+    FILE *file;
+    int i;
+
+    surface[0] = tu; surface[1] = nu; surface[2] = tu; surface[3] = nu; surface[4] = slot; surface[5] = 0;
+    for (i = 0; i < 80; i++)
+        points[i] = (float)(i % 3);
+    points[0] = first_point;
+    file = fopen("data/block/zzbad.sbl", "wb");
+    if (!file)
+        return;
+    fwrite(header, 4, 11, file);
+    fwrite(surface, 4, 6, file);
+    fwrite(points, 4, 80, file);
+    fclose(file);
+}
+
+/* Load the block file and return the surface count it gave, or -1 when the file was refused. */
+static int bad_block_load(void)
+{
+    sr_data_blocktemp.num_surfaces = -1;
+    loadblock("zzbad");
+    return sr_data_blocktemp.num_surfaces;
+}
+
+/* Write data/building/zzbad.sbb with one floor of 2 by 2 cells. The first cell takes the given
+ * outer word, inner word, wall row and style number. */
+static void bad_building_file(uint32_t outer, uint32_t inner, int wall_row, int style)
+{
+    int header[4] = {9, 0, 0, 0};
+    int sizes[3] = {1, 1, 1}, zero = 0, cell, i;
+    char name[64] = "zzbad";
+    FILE *file = fopen("data/building/zzbad.sbb", "wb");
+
+    if (!file)
+        return;
+    fwrite(&header[0], 4, 1, file);
+    fwrite(name, 1, 64, file);
+    fwrite(sizes, 4, 3, file);
+    fwrite(&zero, 4, 1, file);
+    fwrite(&zero, 4, 1, file);
+    for (cell = 0; cell < 4; cell++) {
+        int words[6] = {0, 0, 0, 0, 0, 0};
+        short textures[16] = {0};
+
+        if (cell == 0) {
+            words[0] = (int)outer;
+            words[1] = (int)inner;
+            words[2] = style;
+            words[3] = wall_row;
+        }
+        fwrite(words, 4, 6, file);
+        fwrite(textures, 2, 16, file);
+        fwrite(&zero, 4, 1, file);
+        fwrite(&zero, 4, 1, file);
+    }
+    for (i = 0; i < 16 * 6; i++)
+        fwrite(&zero, 4, 1, file);
+    fclose(file);
+}
+
+/* Load the building file and return its width in cells (24 means the default building). */
+static int bad_building_load(void)
+{
+    building_load("zzbad", 0);
+    return sr_data_building.size_x;
+}
+
+static void bad_names(void)
+{
+    static const char *const good[] = {"gunshop", "reception-desk", "m_stairs", "a b", "a.b", "Hospital0",
+                                       "com10", "com0", "console", "nulla", "x"};
+    static const char *const bad[] = {"", " lead", "trail ", ".lead", "trail.", "a..b", "a/b", "a\\b",
+                                      "a:b", "a*b", "a?b", "a\"b", "a<b", "a>b", "a|b", "con", "CON",
+                                      "Nul.txt", "aux", "prn.x", "com1", "COM9", "lpt3.x", "con .txt",
+                                      "caf\xc3\xa9", "tab\tname",
+                                      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"};
+    size_t i;
+    char label[64];
+
+    for (i = 0; i < sizeof good / sizeof *good; i++) {
+        snprintf(label, sizeof label, "name-ok-%u", (unsigned)i);
+        bad_check(label, 1, sr_name_ok(good[i]));
+    }
+    for (i = 0; i < sizeof bad / sizeof *bad; i++) {
+        snprintf(label, sizeof label, "name-bad-%u", (unsigned)i);
+        bad_check(label, 0, sr_name_ok(bad[i]));
+    }
+    bad_check("name-null", 0, sr_name_ok(NULL));
+}
+
+static void bad_maps(void)
+{
+    uint32_t bits = 0x7f800000u;
+    float infinity;
+
+    bad_names();
+    memcpy(&infinity, &bits, 4);
+    _mkdir("data/block");
+    _mkdir("data/building");
+    bad_block_file(2, 4, 1, 3, 0.0f);
+    bad_check("block-ok", 1, bad_block_load());
+    bad_block_file(0, 4, 1, 3, 0.0f);
+    bad_check("block-size-zero", -1, bad_block_load());
+    bad_block_file(17, 4, 1, 3, 0.0f);
+    bad_check("block-size-big", -1, bad_block_load());
+    bad_block_file(2, 0, 1, 3, 0.0f);
+    bad_check("block-steps-zero", -1, bad_block_load());
+    bad_block_file(2, 100000, 1, 3, 0.0f);
+    bad_check("block-steps-huge", -1, bad_block_load());
+    bad_block_file(2, 4, 4, 3, 0.0f);
+    bad_check("block-degree", -1, bad_block_load());
+    bad_block_file(2, 4, 1, 16, 0.0f);
+    bad_check("block-slot-big", -1, bad_block_load());
+    bad_block_file(2, 4, 1, -1, 0.0f);
+    bad_check("block-slot-negative", -1, bad_block_load());
+    bad_block_file(2, 4, 1, 3, infinity);
+    bad_check("block-infinity", -1, bad_block_load());
+    bad_block_file(2, 4, 1, 3, infinity - infinity);
+    bad_check("block-nan", -1, bad_block_load());
+    remove("data/block/zzbad.sbl");
+
+    bad_building_file(0, 0, 0, 0);
+    bad_check("building-ok", 1, bad_building_load());
+    bad_building_file(0x40000000u, 0xffffu, 5, 3);
+    bad_check("building-ok-values", 1, bad_building_load());
+    bad_building_file(0x12345678u, 0, 0, 0);
+    bad_check("building-outer-word", 24, bad_building_load());
+    bad_building_file(0, 0x00fffc00u, 0, 0);
+    bad_check("building-inner-word", 24, bad_building_load());
+    bad_building_file(0x80000005u, 0, 0, 0);
+    bad_check("building-block-past-list", 24, bad_building_load());
+    bad_building_file(0, 0, 16, 0);
+    bad_check("building-wall-big", 24, bad_building_load());
+    bad_building_file(0, 0, -1, 0);
+    bad_check("building-wall-negative", 24, bad_building_load());
+    bad_building_file(0, 0, 0, 16);
+    bad_check("building-style-big", 24, bad_building_load());
+    bad_building_file(0, 0, 0, -1);
+    bad_check("building-style-negative", 24, bad_building_load());
+    remove("data/building/zzbad.sbb");
+}
+
+/* The sound check: format 0x8010 is signed 16 bit, 0x8008 signed 8 bit, 8 unsigned 8 bit. */
+static void bad_wavs(void)
+{
+    bad_check("wav-ok-16", 1, wav_accepts(44100, 0x8010, 1, 88200));
+    bad_check("wav-ok-8", 1, wav_accepts(11025, 8, 1, 11025));
+    bad_check("wav-ok-s8", 1, wav_accepts(11025, 0x8008, 1, 11025));
+    bad_check("wav-ok-30s", 1, wav_accepts(44100, 0x8010, 1, 44100u * 2u * 30u));
+    bad_check("wav-over-30s", 0, wav_accepts(44100, 0x8010, 1, 44100u * 2u * 30u + 2u));
+    bad_check("wav-huge", 0, wav_accepts(44100, 0x8010, 1, 0xffffffffu));
+    bad_check("wav-empty", 0, wav_accepts(44100, 0x8010, 1, 0));
+    bad_check("wav-one-byte-16", 0, wav_accepts(44100, 0x8010, 1, 1));
+    bad_check("wav-stereo", 0, wav_accepts(44100, 0x8010, 2, 1000));
+    bad_check("wav-no-channels", 0, wav_accepts(44100, 0x8010, 0, 1000));
+    bad_check("wav-many-channels", 0, wav_accepts(44100, 0x8010, 255, 1000));
+    bad_check("wav-float", 0, wav_accepts(44100, 0x8120, 1, 1000));
+    bad_check("wav-s32", 0, wav_accepts(44100, 0x8020, 1, 1000));
+    bad_check("wav-big-endian", 0, wav_accepts(44100, 0x9010, 1, 1000));
+    bad_check("wav-format-zero", 0, wav_accepts(44100, 0, 1, 1000));
+    bad_check("wav-rate-zero", 0, wav_accepts(0, 0x8010, 1, 1000));
+    bad_check("wav-rate-negative", 0, wav_accepts(-1, 0x8010, 1, 1000));
+    bad_check("wav-rate-low", 0, wav_accepts(3999, 0x8010, 1, 1000));
+    bad_check("wav-rate-high", 0, wav_accepts(96001, 0x8010, 1, 1000));
+    bad_check("wav-rate-huge", 0, wav_accepts(0x7fffffff, 0x8010, 1, 1000));
 }
 
 static int badfiles(void)
@@ -460,6 +806,8 @@ static int badfiles(void)
         free(copy);
     }
     bad_images();
+    bad_wavs();
+    bad_maps();
     fprintf(stderr, "SMOKE ASSERT badfiles-all %s\n", bad_failed == 0 ? "PASS" : "FAIL");
     if (bad_failed)
         return fail("a bad file was not refused, or a valid file did not load");

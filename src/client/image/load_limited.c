@@ -1,8 +1,7 @@
 /* PNG loading for files that come from outside the game folder (a server, a mod).
  *
- * The loader of the game finds the format from the content and accepts six formats. A file from
- * outside is not trusted: it may be any of them, and it may ask for a very large image. This loader
- * takes PNG only and checks the size in the header before the decoder runs.
+ * A file from outside is not trusted: it may ask for a very large image. This loader checks the
+ * size in the header before the decoder runs, and it limits the bytes of the pixels.
  */
 #include "image/load_limited.h"
 

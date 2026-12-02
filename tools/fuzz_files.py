@@ -44,7 +44,12 @@ def main():
     if not exe.is_file() or not (ROOT / "build/client_test/SDL2.dll").is_file():
         raise SystemExit("the exe or build/client_test is missing")
     seconds = int(minutes * 60)
-    jobs = [start(exe, i, seconds, first + i) for i in range(workers)]
+    # Run a copy of the exe, so that a new build can replace the original during a long run.
+    copy = ROOT / "build/fuzz" / ("run_%d.exe" % os.getpid())
+    copy.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(exe, copy)
+    exe = copy
+    jobs =[start(exe, i, seconds, first + i) for i in range(workers)]
     deadline = time.time() + seconds + 180
     bad = 0
     for job in jobs:
@@ -71,6 +76,7 @@ def main():
                     shutil.copy2(path, crash / ("w%d_%s" % (job["index"], path.name)))
     for job in jobs:
         shutil.rmtree(job["folder"], ignore_errors=True)
+    copy.unlink(missing_ok=True)
     print("crash files in build/fuzz/crash" if bad else "no crash, no hang, no guard")
     return 1 if bad else 0
 
