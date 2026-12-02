@@ -91,7 +91,7 @@ The answer to the offer request is a JSON object, at most 256 KB.
       "required": false,
       "sim": false,
       "files": [
-        { "path": "weapon/ak47.csm", "sha256": "<hex>", "size": 40213,
+        { "path": "model/item_ak47.csm", "sha256": "<hex>", "size": 40213,
           "urls": ["https://github.com/example/mods/releases/download/v1/ak47.csm"] }
       ]
     },
@@ -102,7 +102,7 @@ The answer to the offer request is a JSON object, at most 256 KB.
       "required": true,
       "sim": true,
       "files": [
-        { "path": "city.sbc", "sha256": "<hex>", "size": 4096 }
+        { "path": "data/city.sbc", "sha256": "<hex>", "size": 4096 }
       ]
     }
   ]
@@ -160,7 +160,11 @@ A map file name has only letters, digits and underscores (at most 63 characters)
 
 The client checks the type of each file by its content, not by its name: a PNG signature for a texture, a RIFF header for a sound, `CSMo` for a model, and the map headers. It refuses executables, libraries, archives and every other type. The image loader of the base also accepts JPEG, BMP, PSD, HDR and TGA, so for a file from a mod the client calls the PNG reader only, after the signature check. The parsers also check every count against their buffers (see "Safety" in the plan and `security.md`).
 
-Model files: the format `CSMo` version 1 holds positions, normals, tangents, triangles, triangle normals and neighbors. It has **no texture coordinates**. The proposal for version 1 of this API is `CSMo` version 2, a file of chunks (positions, indices, texture coordinates for each vertex, optional normals and tangents; unknown chunks are skipped). The client computes what is missing. The pack tool converts glTF or GLB to it. The reader for version 1 stays for old files. This waits for the answer of the owner (`m0-facts.md`, section 8).
+Model files: the format `CSMo` version 1 holds positions, normals, tangents, triangles, triangle normals and neighbors. It has no texture coordinates. Version 2 is a file of chunks (`VERT`, `TRIS`, `TEXC`, `SHAD`, `NORM`; unknown chunks are skipped) and is built in the client (`m0-facts.md`, section 4). The client computes what is missing (the normals of the triangles, the neighbors and the render vertices). The reader for version 1 stays for old files. The pack tool will convert glTF or GLB to version 2.
+
+## The code that reads the offer
+
+`src/common/offer.c` reads the offer (`offer_parse`) with the limits above, and `src/common/sha256.c` makes the hashes. The reader needs no game file. `instrumentation/tests/test_offer.c` tests both, with the SHA-256 test vectors, about 80 good and bad offers and a run of 60000 changed offers. The reader refuses the whole offer for: a text above 256 KB, JSON with a mistake, a nesting deeper than 8 levels, a missing or repeated field, an `api` above what the client knows, a `status` that does not fit the mods (`ok` needs a mod, the others need none, `incompatible` needs a `reason`), more than 8 mods or 4096 files in a mod, a file or a mod or the whole offer above its limit, a path that names no slot, a hash that is not 64 lower case hex digits, an address that breaks the rules of "Downloads from `urls`", the same path or the same mod `id` twice, and a world file (`data/city.sbc`, a building or a block) in a mod that is not both `required` and `sim`.
 
 ## Limits
 

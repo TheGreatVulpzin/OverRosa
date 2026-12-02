@@ -140,6 +140,14 @@ target_include_directories(test_verify PRIVATE src/include instrumentation/hook 
 target_compile_options(test_verify PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(test_verify PRIVATE _CRT_SECURE_NO_WARNINGS SR_TEST_MEMORY)
 
+# Test of the code that checks what a server sends: SHA-256 and the reader of an offer. It needs no
+# game file and no window.
+add_executable(test_offer instrumentation/tests/test_offer.c src/common/sha256.c src/common/name_rules.c
+    src/common/asset_slots.c src/common/offer.c)
+target_include_directories(test_offer PRIVATE src/common)
+target_compile_options(test_offer PRIVATE /W4 /WX /utf-8)
+target_compile_definitions(test_offer PRIVATE _CRT_SECURE_NO_WARNINGS)
+
 # Test of the scenario forcer on a fake game image.
 add_executable(test_force instrumentation/tests/test_force.c instrumentation/hook/force.c)
 target_include_directories(test_force PRIVATE src/include instrumentation/hook)

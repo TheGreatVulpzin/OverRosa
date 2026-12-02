@@ -23,36 +23,12 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "asset_slots.h"
 #include "files.h"
 #include "sr_os.h"
 #include "sr_runtime.h"
 
-/* The material list of the game holds 128 file materials. */
-enum { NAME_SIZE = 64, MAX_NAMES = 1024, MAX_LISTS = 8, MAX_MATERIAL_FILES = 128, INI_SIZE = 2048,
-       ACTIVE_SIZE = 2048 };
-
-/* How a slot counts for the simulation. */
-enum { SLOT_COSMETIC, SLOT_WORLD, SLOT_WORLD_IF_NEW };
-
-typedef struct AssetSlot {
-    const char *folder;
-    const char *extension;
-    /* A slot with a fixed file name holds one file. The others hold any file with the extension. */
-    const char *fixed;
-    /* The most names that a list of this slot may hold. The tables that the names fill are this size. */
-    int max_names;
-    int world;
-} AssetSlot;
-
-static const AssetSlot slots[] = {
-    {"texture", ".png", NULL, MAX_NAMES - 1, SLOT_COSMETIC},
-    {"data/texture", ".png", NULL, MAX_MATERIAL_FILES, SLOT_WORLD_IF_NEW},
-    {"sound", ".wav", NULL, MAX_NAMES - 1, SLOT_COSMETIC},
-    {"model", ".csm", NULL, MAX_NAMES - 1, SLOT_COSMETIC},
-    {"data", ".sbc", "city.sbc", 1, SLOT_WORLD},
-    {"data/building", ".sbb", NULL, MAX_NAMES - 1, SLOT_WORLD},
-    {"data/block", ".sbl", NULL, MAX_NAMES - 1, SLOT_WORLD},
-};
+enum { NAME_SIZE = 64, MAX_NAMES = ASSET_MAX_NAMES, MAX_LISTS = ASSET_MAX_LISTS, INI_SIZE = 2048, ACTIVE_SIZE = 2048 };
 
 typedef struct ManifestEntry {
     char path[ASSET_PATH_SIZE];
@@ -77,39 +53,9 @@ unsigned asset_generation(void)
     return generation;
 }
 
-/* The slot of a game path, or NULL. The path is a folder, a slash and a file name. */
-static const AssetSlot *slot_of_path(const char *path)
-{
-    const char *slash, *file, *dot;
-    size_t i, folder_length;
-
-    if (path == NULL)
-        return NULL;
-    slash = strrchr(path, '/');
-    if (slash == NULL)
-        return NULL;
-    file = slash + 1;
-    folder_length = (size_t)(slash - path);
-    dot = strrchr(file, '.');
-    if (dot == NULL)
-        return NULL;
-    for (i = 0; i < sizeof slots / sizeof slots[0]; i++) {
-        const AssetSlot *slot = &slots[i];
-
-        if (strlen(slot->folder) != folder_length || strncmp(path, slot->folder, folder_length) != 0)
-            continue;
-        if (_stricmp(dot, slot->extension) != 0)
-            continue;
-        if (slot->fixed != NULL ? _stricmp(file, slot->fixed) != 0 : !sr_name_ok(file))
-            continue;
-        return slot;
-    }
-    return NULL;
-}
-
 int asset_is_world_path(const char *path)
 {
-    const AssetSlot *slot = slot_of_path(path);
+    const AssetSlot *slot = asset_slot_of_path(path);
     void *file;
 
     if (slot == NULL || slot->world == SLOT_COSMETIC)
@@ -176,7 +122,7 @@ int asset_path(const char *path, char *out, size_t size)
 
     if (!give(out, size, path != NULL ? path : ""))
         return -1;
-    if (slot_of_path(path) == NULL)
+    if (asset_slot_of_path(path) == NULL)
         return 0;
     for (i = session_total - 1; i >= 0; i--) {
         const ManifestEntry *entry = session_find(&session[i], path);
@@ -271,32 +217,28 @@ static void add_session_names(FileListSlot *list, const AssetSlot *slot, const S
 int asset_list(const char *folder, int list)
 {
     FileListSlot *names;
+    const AssetSlot *slot;
     char pattern[ASSET_PATH_SIZE];
-    size_t i;
-    int found = 0, length, m;
+    int length, m;
 
     if (folder == NULL || list < 0 || list >= MAX_LISTS)
         return -1;
-    for (i = 0; i < sizeof slots / sizeof slots[0]; i++)
-        if (slots[i].fixed == NULL && strcmp(slots[i].folder, folder) == 0) {
-            found = 1;
-            break;
-        }
-    if (!found)
+    slot = asset_slot_of_folder(folder);
+    if (slot == NULL)
         return -1;
-    length = snprintf(pattern, sizeof pattern, "%s/*%s", folder, slots[i].extension);
+    length = snprintf(pattern, sizeof pattern, "%s/*%s", folder, slot->extension);
     if (length < 0 || (size_t)length >= sizeof pattern)
         return -1;
     listfiles(pattern, list, 0);
     names = &sr_data_filelist.list[list];
-    if (names->count > slots[i].max_names)
-        names->count = slots[i].max_names;
+    if (names->count > slot->max_names)
+        names->count = slot->max_names;
     /* A world slot gets names from the local mods only while no session is on. */
-    if (!(session_on && slots[i].world != SLOT_COSMETIC))
+    if (!(session_on && slot->world != SLOT_COSMETIC))
         for (m = 0; m < mod_total; m++)
-            add_mod_names(names, &slots[i], mods[m]);
+            add_mod_names(names, slot, mods[m]);
     for (m = 0; m < session_total; m++)
-        add_session_names(names, &slots[i], &session[m]);
+        add_session_names(names, slot, &session[m]);
     ((char *)names->name)[names->count * NAME_SIZE] = 0;
     removeflieextentions(list);
     return names->count;
@@ -488,7 +430,7 @@ int asset_session_add(const char *id, const AssetEntry *entries, int count)
     if (kept == NULL)
         return 0;
     for (i = 0, k = 0; i < count; i++) {
-        if (entries[i].path == NULL || strlen(entries[i].path) >= sizeof kept[k].path || slot_of_path(entries[i].path) == NULL ||
+        if (entries[i].path == NULL || strlen(entries[i].path) >= sizeof kept[k].path || asset_slot_of_path(entries[i].path) == NULL ||
             !hash_ok(entries[i].hash))
             continue;
         strcpy(kept[k].path, entries[i].path);
