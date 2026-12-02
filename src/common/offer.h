@@ -1,0 +1,93 @@
+/* The offer of a host: the list of the mods that a server has for a client. See offer.c and
+ * docs/protocol.md. The reader refuses any offer that breaks a rule or a limit, and then the
+ * client or the host has the offer as plain C data. */
+#ifndef SR_OFFER_H
+#define SR_OFFER_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#define OFFER_MAX_BYTES (256 * 1024)
+#define OFFER_MAX_MODS 8
+#define OFFER_MAX_FILES 4096
+#define OFFER_MAX_PLUGINS 32
+#define OFFER_MAX_URLS 4
+#define OFFER_MAX_URL 512
+#define OFFER_MAX_DEPTH 8
+#define OFFER_PATH_SIZE 192
+
+typedef enum OfferStatus { OFFER_STATUS_OK, OFFER_STATUS_INCOMPATIBLE, OFFER_STATUS_NONE } OfferStatus;
+
+typedef enum OfferError {
+    OFFER_ERR_NONE,
+    OFFER_ERR_SIZE,      /* the text is too long or empty */
+    OFFER_ERR_SYNTAX,    /* not the JSON that the offer uses */
+    OFFER_ERR_DEPTH,     /* nested deeper than the limit */
+    OFFER_ERR_FIELD,     /* a missing, repeated, wrong or too long field */
+    OFFER_ERR_API,       /* a version that the client does not know */
+    OFFER_ERR_STATUS,    /* a status that does not fit the rest of the offer */
+    OFFER_ERR_LIMIT,     /* a file, a mod or the offer above a limit, or too many entries */
+    OFFER_ERR_PATH,      /* a path that names no slot */
+    OFFER_ERR_HASH,      /* a hash that is not 64 lower case hex digits */
+    OFFER_ERR_URL,       /* an address that the rules refuse */
+    OFFER_ERR_DUPLICATE, /* the same path or the same id twice */
+    OFFER_ERR_WORLD,     /* a world file in a mod that is not required and sim */
+    OFFER_ERR_MEMORY,
+    OFFER_ERR_COUNT
+} OfferError;
+
+/* What the client accepts. The offer never goes above it. */
+typedef struct OfferLimits {
+    int api;
+    uint32_t file;
+    uint32_t mod;
+    uint64_t total;
+} OfferLimits;
+
+typedef struct OfferFile {
+    char path[OFFER_PATH_SIZE];
+    char sha256[65];
+    uint32_t size;
+    int url_count;
+    char *urls[OFFER_MAX_URLS];
+} OfferFile;
+
+typedef struct OfferMod {
+    char id[64];
+    char name[65];
+    char version[32];
+    int required;
+    int sim;
+    int file_count;
+    OfferFile *files;
+} OfferMod;
+
+typedef struct OfferPlugin {
+    char id[64];
+    char name[65];
+    char version[32];
+} OfferPlugin;
+
+typedef struct Offer {
+    int api;
+    OfferStatus status;
+    char reason[129];
+    int mod_count;
+    OfferMod mods[OFFER_MAX_MODS];
+    int plugin_count;
+    OfferPlugin plugins[OFFER_MAX_PLUGINS];
+} Offer;
+
+/* The default limits of the API version 1: 16 MB for a file, 64 MB for a mod, 256 MB in all. */
+OfferLimits offer_default_limits(void);
+
+/* Read an offer (JSON text) into "out". Return OFFER_ERR_NONE or the first rule that the text breaks.
+ * "out" is empty after an error. The text needs no end byte. */
+OfferError offer_parse(const char *json, size_t length, const OfferLimits *limits, Offer *out);
+
+/* Free what offer_parse made. It is safe on an empty offer. */
+void offer_free(Offer *offer);
+
+const char *offer_error_text(OfferError error);
+
+#endif /* SR_OFFER_H */

@@ -1,25 +1,12 @@
 /* The asset layer: the files that the game reads from its data folders, and the mods that can
- * replace them. See assets.c. */
+ * replace them. The rules are in asset_core.c. This file is the game side: the real disk and the
+ * name lists of the game. */
 #ifndef SR_ASSETS_H
 #define SR_ASSETS_H
 
 #include <stddef.h>
 
-/* The mod API that this build supports. A mod needs min_api in its manifest not above this number. */
-#define ASSET_API 1
-#define ASSET_MAX_MODS 8
-#define ASSET_MAX_ENTRIES 4096
-#define ASSET_PATH_SIZE 192
-#define ASSET_MOD_ROOT "overrosa/mods"
-#define ASSET_CACHE_ROOT "overrosa/cache"
-#define ASSET_HASH_SIZE 64
-
-/* One file of a session mod: a game path and the SHA-256 of the file (64 lower case hex digits).
- * The file is in the cache under that name. */
-typedef struct AssetEntry {
-    const char *path;
-    const char *hash;
-} AssetEntry;
+#include "asset_core.h"
 
 /* The layers, from the top. The session layer holds the mods that the server of the current
  * session offers (files in the cache, by hash). The local layer holds the mods of the player
@@ -41,7 +28,7 @@ void *asset_open(const char *path);
 int asset_list(const char *folder, int list);
 
 /* The local layer: set the active mods, from the first to the last. A mod that is not valid is
- * left out (see mod_valid in assets.c). Return the number of mods that are active. */
+ * left out. Return the number of mods that are active. */
 int asset_mods_set(const char *const *ids, int count);
 
 /* Set the local mods from the list file overrosa/mods/active.txt (one id for each line). A missing

@@ -45,6 +45,12 @@ jobs:
       - name: Verifier tests
         shell: cmd
         run: build\hook\test_verify.exe
+      - name: Offer and SHA-256 tests
+        shell: cmd
+        run: build\hook\test_offer.exe
+      - name: Asset layer tests
+        shell: cmd
+        run: build\hook\test_assets.exe
       - name: Lint of the lifted C
         run: python -I instrumentation/lift/lint.py
 
