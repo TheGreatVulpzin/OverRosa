@@ -124,8 +124,9 @@ Compare the native executable with the first one on the same scenarios:
 python -I instrumentation/client/smoke.py build/hook/overrosa_client_native_smoke.exe menus level --compare <other smoke exe>
 ```
 
-`menus` and the level editor give 0.0 percent of different pixels. The 3D scene of the demo differs a little:
-the color of some cars is random.
+`menus` and the level editor give 0.0 percent of different pixels. The main menu differs by about 0.2 percent
+when the two clients have different name texts. The 3D scene of the demo differs in about 90 percent of the pixels
+by 1 or 2 levels, even between two runs of the same executable. The color of some cars is random.
 
 Find a layout bug in this order:
 
