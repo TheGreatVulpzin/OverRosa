@@ -289,6 +289,16 @@ OverRosa has its own mod format. It does not depend on SubVulpes, so OverRosa wo
 - Use with SubVulpes: the pack source of SubVulpes reads an `.svmod` or a Workshop item, finds the mod folder inside it (or maps its manifest to `mod.ini`) and gives it to the module. The Workshop can keep its own manifest and its catalog. A bundle (plugin and mod) gives the module only its mod part.
 - Another system writes its own pack source, or builds a plain mod folder.
 
+## Decisions of 2026-12-02
+
+1. **Leaving a server.** When the player leaves a server, the layer of that server goes away and every slot goes back to its default file (or to the local mods that are always on). The demo and the menu use the default game.
+2. **Client mods in the answer.** The answer packet (step 3 of "Negotiation") carries a manifest of the client side mods that the player has turned on: for each mod the id, the version and the hash of its file list. The manifest holds only the cosmetic mods (texture, sound, model). The player sees the list in the consent screen of the first join, and can turn the sending off (the server then sees no client mods).
+3. **The server decides.** The policy callback of the host module gets the manifest. The server can accept all client mods, accept only some (a list of ids or of hashes), or refuse any client mod. A refusal tells the client which mod to turn off, and the client can leave or play without that mod. The server keeps the list of the client mods of each player as long as the connection lasts, and may log it (id, version, hash). It never stores files of the client.
+4. **Two kinds of mod, by file.** A mod with a world file (`data/city.sbc`, `data/block`, `data/building`) is a world mod. It counts only when the server offers it and the hash is the same. The client ignores the world files of a local mod on any other server. The other files are cosmetic.
+5. **No limit on the servers.** The client joins any server, as the game does. No master server list is required. The protection is on the side of the files: consent for each server, hard limits on size and rate, a quota for the cache, and a local list of servers that the player blocks or trusts.
+6. **A debug executable.** The normal build ignores `SR_DEBUGIT`. A second executable has the editors and the model viewer and cannot join a server: it starts the game and the demo only.
+7. **Editors.** The editors of the game stay as they are. A map editor from outside writes the formats that the game reads (`.sbb` versions 6 to 10, `.sbl` versions 1 and 2, `.sbc` version 6) into a folder of a mod.
+
 ## Open questions
 
 1. **The handshake packet.** A new UDP packet type that a vanilla server must ignore. M0 tests it with the original server and with the group server, and picks the type byte (the base protocol document lists the unused values). The number of tries and the delay are start values.
