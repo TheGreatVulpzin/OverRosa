@@ -244,6 +244,16 @@ Status (2026-12-02): the code is done on the branch `m2-hardening`. Readers: `.c
 
 Status (2026-12-02): steps 1 and 2 are done on the branch `m3-assets`. The layer is `src/common/assets.c`. The final form of the call is `asset_open(game_path)` and `asset_path(game_path)`, not `asset_open(kind, name)`: every caller already holds the game path (`data/block/x.sbl`), and the layer finds the slot from the folder and the extension. A path that names no slot is never replaced. `asset_list(folder, list)` fills a name list: the game names first, then the names that only the mods hold. The tables that the lists fill have a limit (128 file materials), and the list stops there. The active mods come from `overrosa/mods/active.txt` at the start of the client (`asset_mods_set` is the call for the network code of M5). A mod needs `mod.ini` with `id` equal to its folder and `min_api` from 1 to the API of the build, and no `scripts` folder. Loaders that use it: image, sound, model, block, building and city, and the two lists (blocks, materials). The editors still list the buildings of the game folder only. The smoke scenario `assets` has 94 checks and the guard build reports no write past an object. Open: step 3 (reload at run time), step 4 (a clean reload of the level) and the smoke scenario of step 5 (a changed texture in the frame).
 
+### MA. Audit of limits and load (after M3)
+
+One audit gives both the real limits of the game and the places where it is slow. Run the game with growing counts (buildings, blocks, materials, textures, sounds, models, items, players, vehicles) and measure each run.
+
+1. **Limits.** Make a `city.sbc` with more and more buildings and run the level scenario on the guard build. The guard names the object that gets a write past its end. The result is a table: each limit, its number, and what happens past it. This includes the crash that testers see with many buildings (the cause is not known yet).
+2. **Load.** Profile the server (sampler, bots) and the client (frame time, draw calls, texture uploads, time to the menu). List the largest data objects that are rarely used. The result is a list of the hot places, in order.
+3. **Fixes.** Shared simulation code goes to OpenSubRosa24 first, with the gate as proof, and comes in by `upstream`. Code of the client only (render, audio, UI) stays here, with a measure before and after. A change stays only when the measure shows a gain.
+4. **Bigger limits.** After the audit, a limit that matters goes up, tables that stand alone become growable (heap, with a capacity that the offer sets), and each raised limit is a capability that the ring negotiates, so a vanilla peer never sees it. New ids on the wire use a variable length number or a name with a table that both sides build at the start of the session.
+5. Done when the table of limits and the list of hot places are in `docs/` with numbers, and each fix has its measure.
+
 ### M4. Host module and the API
 
 1. `host/`: the pack tool, the library, the service and the policy callback.
@@ -277,6 +287,8 @@ Status (2026-12-02): steps 1 and 2 are done on the branch `m3-assets`. The layer
 - The SubVulpes module that wraps the host library and reads the mods from its `mods/` folder. The core parts (map load from a mod, the holding game, the saved world) are SubVulpes work.
 - Install of a Workshop mod from the OverRosa client, and mod addresses (Workshop, GitHub) in the offer.
 - Models with bones.
+- A 64 bit build, if the audit shows that the memory of 32 bits is a limit. Work: find every pointer stored in an `int`, check each size assert of a record that holds a pointer, build SDL2, OpenAL and Speex for 64 bits, and decide about the float math (the 32 bit build uses x87, a 64 bit build uses SSE, so the last bits of some results change). The clean native client has no lifted code, so it is the first target.
+- A Vulkan renderer, only if a profile shows that the client is limited by the OpenGL driver. The first step is a small renderer interface in front of the GL calls (this also helps a 64 bit build and the tests). A run of the OpenGL client on a translation layer (for example Zink) costs no code and shows if Vulkan would help.
 - A list of servers with OverRosa support, if the master server lets it.
 
 ## Mod format
