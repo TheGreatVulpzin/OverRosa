@@ -153,6 +153,8 @@ static int assetfiles(void)
     int base_count, count, i, mic_width, mic_height, ok_pixels;
 
     int desert_width = cl_data_texture[sr_data_texturelist.desert].width;
+    int ak_model = sr_data_modellist.item[0];
+    int default_ak_tris = cl_data_model[ak_model].num_tris;
 
     _mkdir("model");
     remove("overrosa/mods/active.txt");
@@ -176,6 +178,7 @@ static int assetfiles(void)
     as_copy("data/city.sbc", "overrosa/mods/zz_a/data/city.sbc");
     bad_model("ok.csm", "CSMo", 1, 4, 2, 4, 2, BAD_PLAIN);
     as_copy("model/ok.csm", "overrosa/mods/zz_a/model/zzmod.csm");
+    as_copy("model/ok.csm", "overrosa/mods/zz_a/model/item_ak47.csm");
     as_copy("texture/twitter01.png", "overrosa/mods/zz_b/texture/desert01.png");
     /* Mods that the layer refuses. */
     as_manifest("zz_badid", "zz_other", 1);
@@ -279,6 +282,16 @@ static int assetfiles(void)
     bad_check("asset-reload-back-run", 1, run_on_main(as_reload_task));
     bad_check("asset-reload-back-size", desert_width, cl_data_texture[sr_data_texturelist.desert].width);
     bad_check("asset-reload-idle", 0, (run_on_main(as_reload_task), as_reloaded));
+
+    /* A model slot: the file of the mod replaces the default model, and the default comes back. */
+    bad_check("asset-model-default", 1, default_ak_tris > 2);
+    as_mods("zz_a", NULL);
+    bad_check("asset-model-run", 1, run_on_main(as_reload_task));
+    bad_check("asset-model-mod", 2, cl_data_model[ak_model].num_tris);
+    bad_check("asset-model-idle", 0, (run_on_main(as_reload_task), as_reloaded));
+    as_mods(NULL, NULL);
+    bad_check("asset-model-back-run", 1, run_on_main(as_reload_task));
+    bad_check("asset-model-back", default_ak_tris, cl_data_model[ak_model].num_tris);
     as_mods("zz_a", NULL);
 
     /* Back to the game: the loaders do not find the files of the mod. */
