@@ -74,3 +74,45 @@ jobs:
           }
           $bytes = [IO.File]::ReadAllBytes('build\hook\overrosa_client_native.exe')
           if ([Text.Encoding]::ASCII.GetString($bytes) -notmatch 'OpenSubRosa Server') { throw 'The client has no OpenSubRosa text.' }
+
+  badfiles:
+    # Runs the tests of the file readers (bad model, image, sound, block, building and city files)
+    # on the guard build. The test needs a window and OpenGL, and the runner has no graphics card.
+    # The job may fail for that reason, so it does not fail the run until a first run shows that it works.
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+      - name: Get the game data of the client (release client-data-0.24 of OpenSubRosa)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $download = Join-Path $env:RUNNER_TEMP 'client-data'
+          New-Item -ItemType Directory -Path $download | Out-Null
+          & gh release download client-data-0.24 --repo TheGreatVulpzin/OpenSubRosa24 --pattern client-data-0.24.zip --pattern client-data-0.24.zip.sha256 --dir $download
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot download client-data-0.24.' }
+          $zip = Join-Path $download 'client-data-0.24.zip'
+          $line = [IO.File]::ReadAllText((Join-Path $download 'client-data-0.24.zip.sha256')).Trim()
+          if ($line -cnotmatch '^([0-9a-fA-F]{64})  client-data-0\.24\.zip$') { throw 'Invalid SHA-256 file.' }
+          if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ine $Matches[1]) { throw 'SHA-256 mismatch.' }
+          New-Item -ItemType Directory -Path build\client_test -Force | Out-Null
+          Expand-Archive -LiteralPath $zip -DestinationPath build\client_test
+      - name: Build the guard build and run badfiles
+        shell: bash
+        run: bash tools/native_test.sh --guard --hidden badfiles
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: badfiles-logs
+          path: |
+            C:/svnt/guard.log
+            C:/svnt/guard/**/run.log
+          if-no-files-found: ignore
