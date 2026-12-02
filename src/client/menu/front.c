@@ -33,6 +33,7 @@
 #include "render/view.h"
 #include "setup/accounts.h"
 #include "setup/build_mode.h"
+#include "setup/world_reload.h"
 #include "sr_os.h"
 #include "sr_runtime.h"
 #include "../../common/random.h"
@@ -1144,6 +1145,7 @@ static int main_setup(void)
     buildingedit_setup();
     leveledit_setup();
     leveleditor_load();
+    world_remember();
     main_status("connecting");
     getmasterserverip();
     loadaccountsserver();

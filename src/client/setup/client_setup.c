@@ -20,6 +20,7 @@
 #include "textures/landscape.h"
 #include "textures/loaders.h"
 #include "textures/item_models.h"
+#include "textures/model_slots.h"
 #include "textures/models.h"
 #include "textures/opengl.h"
 #include "textures/sphere.h"
@@ -65,18 +66,9 @@ static void make_item_models(void)
 {
     const int *item = g_modellist.item;
 
-    creategunmodel2(item[ITEM_AK47], ITEM_AK47);
-    creategunmodel2(item[ITEM_M16], ITEM_M16);
-    creategunmodel2(item[ITEM_MP5], ITEM_MP5);
-    createboxmodel(item[ITEM_AK47_MAGAZINE], 0.03125f, 0.0625f, 0.0625f);
-    createboxmodel(item[ITEM_M16_MAGAZINE], 0.03125f, 0.0625f, 0.0625f);
-    createboxmodel(item[ITEM_MP5_MAGAZINE], 0.03125f, 0.0625f, 0.0625f);
-    createboxmodel(item[ITEM_9MM_MAGAZINE], 0.03125f, 0.0625f, 0.0625f);
-    createboxmodel(item[ITEM_UZI_MAGAZINE], 0.03125f, 0.078125f, 0.0625f);
+    /* The guns, the magazines and the cell phone are model slots that a mod can replace. */
+    models_build_defaults();
     createbulletmodel(item[ITEM_45_BULLETS], 3, 0);
-    createcashmodel(item[ITEM_MAGNUM], ITEM_MAGNUM);
-    createcashmodel(item[ITEM_UZI], ITEM_UZI);
-    createcashmodel(item[ITEM_9MM], ITEM_9MM);
     createbriefcasemodel(item[ITEM_BRIEFCASE], 0.375f, 0.125f, 0.25f);
     createbriefcasemodel(item[ITEM_OPEN_BRIEFCASE], 0.375f, 0.125f, 0.25f);
 }
@@ -98,7 +90,6 @@ static void make_other_item_models(void)
     model_createcash(item[ITEM_CASH_2], 0.068359375f, 0.01171875f, 0.1640625f);
     createboxmodel(item[ITEM_NEWSPAPER], 0.375f, 0.015625f, 0.375f);
     createrotormodel(g_modellist.rotor, 0.125f, 0.03125f, 2.5f);
-    createcellphonemodel(item[ITEM_CELL_PHONE], 0.0625f, 0.1875f, 0.0625f);
     createsunglassmodel(g_modellist.sunglasses);
 }
 
@@ -239,6 +230,8 @@ void __cdecl setupclient(void)
     landscape_buildsectorlods();
     setupgame();
     make_models();
+    /* The models of the active mods replace the default models. */
+    models_reload_changed();
     make_generated_textures();
     load_file_textures();
     make_logo_texture();

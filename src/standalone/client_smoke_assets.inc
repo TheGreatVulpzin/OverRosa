@@ -26,6 +26,24 @@ int asset_session_active(void);
 int asset_is_world_path(const char *path);
 unsigned asset_generation(void);
 int asset_reload_changed(void);
+unsigned asset_names_signature(const char *folder);
+int world_reload_changed(void);
+
+static int as_world_result;
+
+static int as_mods_off(void)
+{
+    const char *none[1] = {0};
+
+    asset_mods_set(none, 0);
+    return 0;
+}
+
+static void as_world_task(void)
+{
+    as_world_result = world_reload_changed();
+}
+
 
 static int as_reloaded;
 
@@ -92,6 +110,44 @@ static int as_text(const char *path, const char *text)
     return 1;
 }
 
+/* A small valid city: 2 intersections, some streets between them, no buildings. */
+static int as_make_city(const char *path, int streets)
+{
+    static unsigned char tiles[1024 * 1024];
+    FILE *file;
+    int version = 6, count, i;
+    int intersections[6] = {0, 5, 0, 8, 5, 0};
+    int street[5] = {0, 1, 0, 1, 1};
+    char name[32] = {0};
+    char folder[ASSET_PATH_SIZE];
+    size_t slash;
+
+    snprintf(folder, sizeof folder, "%s", path);
+    for (slash = strlen(folder); slash > 0 && folder[slash - 1] != '/'; slash--)
+        ;
+    if (slash > 0) {
+        folder[slash - 1] = 0;
+        as_mkdirs(folder);
+    }
+    file = fopen(path, "wb");
+    if (!file)
+        return 0;
+    fwrite(&version, 4, 1, file);
+    count = 2;
+    fwrite(&count, 4, 1, file);
+    fwrite(intersections, 4, 6, file);
+    fwrite(&streets, 4, 1, file);
+    for (i = 0; i < streets; i++) {
+        fwrite(street, 4, 5, file);
+        fwrite(name, 1, sizeof name, file);
+    }
+    fwrite(tiles, 1, sizeof tiles, file);
+    count = 0;
+    fwrite(&count, 4, 1, file);
+    fclose(file);
+    return 1;
+}
+
 /* A mod folder with a manifest. The id of the manifest can differ from the folder name. */
 static void as_manifest(const char *folder, const char *id, int api)
 {
@@ -153,6 +209,8 @@ static int assetfiles(void)
     int base_count, count, i, mic_width, mic_height, ok_pixels;
 
     int desert_width = cl_data_texture[sr_data_texturelist.desert].width;
+    int ak_model = sr_data_modellist.item[0];
+    int default_ak_tris = cl_data_model[ak_model].num_tris;
 
     _mkdir("model");
     remove("overrosa/mods/active.txt");
@@ -176,6 +234,7 @@ static int assetfiles(void)
     as_copy("data/city.sbc", "overrosa/mods/zz_a/data/city.sbc");
     bad_model("ok.csm", "CSMo", 1, 4, 2, 4, 2, BAD_PLAIN);
     as_copy("model/ok.csm", "overrosa/mods/zz_a/model/zzmod.csm");
+    as_copy("model/ok.csm", "overrosa/mods/zz_a/model/item_ak47.csm");
     as_copy("texture/twitter01.png", "overrosa/mods/zz_b/texture/desert01.png");
     /* Mods that the layer refuses. */
     as_manifest("zz_badid", "zz_other", 1);
@@ -279,6 +338,16 @@ static int assetfiles(void)
     bad_check("asset-reload-back-run", 1, run_on_main(as_reload_task));
     bad_check("asset-reload-back-size", desert_width, cl_data_texture[sr_data_texturelist.desert].width);
     bad_check("asset-reload-idle", 0, (run_on_main(as_reload_task), as_reloaded));
+
+    /* A model slot: the file of the mod replaces the default model, and the default comes back. */
+    bad_check("asset-model-default", 1, default_ak_tris > 2);
+    as_mods("zz_a", NULL);
+    bad_check("asset-model-run", 1, run_on_main(as_reload_task));
+    bad_check("asset-model-mod", 2, cl_data_model[ak_model].num_tris);
+    bad_check("asset-model-idle", 0, (run_on_main(as_reload_task), as_reloaded));
+    as_mods(NULL, NULL);
+    bad_check("asset-model-back-run", 1, run_on_main(as_reload_task));
+    bad_check("asset-model-back", default_ak_tris, cl_data_model[ak_model].num_tris);
     as_mods("zz_a", NULL);
 
     /* Back to the game: the loaders do not find the files of the mod. */
@@ -305,6 +374,38 @@ static int assetfiles(void)
 
         asset_mods_set(many, 12);
         bad_check("asset-many", 2, asset_mod_count());
+    }
+
+    /* The world files: the city loads again when its file changes, and a change of the block list
+     * is reported and not applied. */
+    {
+        int base_streets, mod_state = as_mods_off();
+        unsigned base_signature;
+
+        (void)mod_state;
+        base_streets = sr_data_level_editor.num_streets;
+        base_signature = asset_names_signature("data/block");
+
+        as_manifest("zz_w", "zz_w", 1);
+        bad_check("asset-city-file", 1, as_make_city("overrosa/mods/zz_w/data/city.sbc", 1));
+        bad_check("asset-signature-folder", 0, (int)asset_names_signature("data"));
+        as_mods("zz_w", NULL);
+        bad_check("asset-world-run", 1, run_on_main(as_world_task));
+        bad_check("asset-world-changed", 1, as_world_result);
+        bad_check("asset-world-city", 1, sr_data_level_editor.num_streets);
+        bad_check("asset-world-idle", 0, (run_on_main(as_world_task), as_world_result));
+        as_mods(NULL, NULL);
+        bad_check("asset-world-back-run", 1, run_on_main(as_world_task));
+        bad_check("asset-world-back", base_streets, sr_data_level_editor.num_streets);
+        as_mods("zz_a", NULL);
+        bad_check("asset-signature-mod", 1, asset_names_signature("data/block") != base_signature);
+        bad_check("asset-world-blocks-run", 1, run_on_main(as_world_task));
+        bad_check("asset-world-blocks", -1, as_world_result);
+        bad_check("asset-world-blocks-kept", base_streets, sr_data_level_editor.num_streets);
+        as_mods(NULL, NULL);
+        bad_check("asset-signature-back", 1, asset_names_signature("data/block") == base_signature);
+        bad_check("asset-world-ok-run", 1, run_on_main(as_world_task));
+        bad_check("asset-world-ok", 0, as_world_result);
     }
 
     /* The session layer: files in the cache, by hash. */

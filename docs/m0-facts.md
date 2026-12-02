@@ -87,6 +87,18 @@ Decisions for the converter and the format:
 2. Bones are out of 0.1 (the human body is built by code and uses bone numbers in the vertex data of the build, not in a file). A model of a gun or an item needs no bone.
 3. The tangents and neighbors are derived data. The pack tool can compute them from positions and triangles, and the client can compute them too. **Proposal: the client computes normals, tangents and neighbors itself** (it already does it in `setupmodel`), and the file holds positions, triangles and texture corners only. This makes the file smaller and takes three arrays out of the data that a server controls. The reader still accepts the full version 1 layout for old files. The decision is for M2 and M3, with the owner.
 
+**Built (2026-12-02): `CSMo` version 2** (`src/client/textures/model_chunks.c`). The file is the 4 letters `CSMo`, the number 2 and then chunks until the end of the file. A chunk is a tag of 4 letters, a length in bytes and the data. All numbers are 4 bytes, low byte first.
+
+| Tag | Data | Need |
+| --- | --- | --- |
+| `VERT` | 3 floats for each vertex | required |
+| `TRIS` | 3 vertex numbers for each triangle | required |
+| `TEXC` | 6 floats for each triangle: u and v of its three corners | optional, default 0 |
+| `SHAD` | 1 number for each triangle: -2 flat, -1 smooth, 0 to 2 the normal of that corner | optional, default flat |
+| `NORM` | 3 floats for each vertex | optional, made from the triangles when a triangle is not flat |
+
+A chunk with another tag is skipped by its length. A tag may come once. The reader refuses the whole file for a length past the end of the file, a count that does not match the others (`TEXC` and `SHAD` need one entry for each triangle, `NORM` one for each vertex), a float that is not finite, a vertex number past the vertices, a shading outside -2 to 2, more than 8192 vertices or triangles, or a file over one megabyte. The client computes the normals of the triangles, the neighbors and the render vertices itself (`setupmodel`). The reader of version 1 stays as it was. `badfiles` has 25 checks for version 2.
+
 ## 5. The readers: what they check
 
 | Reader | Where | Checks today | Missing |

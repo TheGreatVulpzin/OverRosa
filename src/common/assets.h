@@ -70,4 +70,9 @@ int asset_is_world_path(const char *path);
  * it to know that the files may have changed. */
 unsigned asset_generation(void);
 
+/* A number made from the names of a slot folder as asset_list gives them: the same names in the same
+ * order give the same number. It uses the last name list. Return 0 for a folder that is not a slot
+ * folder. */
+unsigned asset_names_signature(const char *folder);
+
 #endif /* SR_ASSETS_H */

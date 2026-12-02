@@ -19,6 +19,7 @@
 #include "client.h"
 #include "sr_os.h"
 #include "sr_runtime.h"
+#include "textures/model_chunks.h"
 #include "textures/models.h"
 
 #define g_temp cl_data_modeltemp
@@ -125,7 +126,7 @@ static int csm_indices_ok(const uint8_t *bytes, size_t count, uint32_t vertices)
  * coordinates. */
 int __cdecl loadmodelcsm(int model, const char *name)
 {
-    static uint8_t buffer[CSM_MAX_FILE + 1];
+    static uint8_t buffer[CSM2_MAX_FILE + 1];
     char path[CSM_PATH_SIZE];
     uint32_t verts, tris;
     size_t got, expected;
@@ -140,6 +141,9 @@ int __cdecl loadmodelcsm(int model, const char *name)
         return 0;
     got = os_fread(buffer, 1, sizeof buffer, file);
     os_fclose(file);
+    /* Version 2 has chunks and texture coordinates (model_chunks.c). */
+    if (got >= 8 && memcmp(buffer, "CSMo", CSM_MAGIC_SIZE) == 0 && csm_word(buffer + 4) == 2)
+        return csm2_load(model, buffer, got);
     if (got < CSM_HEADER_SIZE || memcmp(buffer, "CSMo", CSM_MAGIC_SIZE) != 0 || csm_word(buffer + 4) != CSM_VERSION)
         return 0;
     verts = csm_word(buffer + 8);

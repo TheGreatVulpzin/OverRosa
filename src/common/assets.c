@@ -503,3 +503,21 @@ int asset_session_add(const char *id, const AssetEntry *entries, int count)
     mod->count = k;
     return 1;
 }
+
+unsigned asset_names_signature(const char *folder)
+{
+    const FileListSlot *names = &sr_data_filelist.list[MAX_LISTS - 1];
+    unsigned hash = 2166136261u;
+    int count = asset_list(folder, MAX_LISTS - 1), i;
+
+    if (count < 0)
+        return 0;
+    for (i = 0; i < count; i++) {
+        const unsigned char *name = (const unsigned char *)names->name[i];
+
+        for (; *name; name++)
+            hash = (hash ^ *name) * 16777619u;
+        hash = (hash ^ 0xffu) * 16777619u;
+    }
+    return hash ^ (unsigned)count;
+}
