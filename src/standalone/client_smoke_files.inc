@@ -9,6 +9,7 @@
 /* Game functions of other files. */
 void loadblock(const char *name);
 void building_load(const char *name, int header_only);
+void leveleditor_load(void);
 int sr_name_ok(const char *name);
 
 enum { BAD_MODEL_SLOT = 1000, BAD_MAX_BODY = 8192 };
@@ -216,7 +217,7 @@ static void bad_images(void)
 /* The fuzzfiles scenario: change the bytes of real files at random and give the result to the
  * readers. The run stops after SR_SMOKE_FUZZ_SECONDS (60 if not set). A crash leaves the last case in
 * the folder: model/fz_<seed>.csm. The same seed gives the same cases. SR_SMOKE_FUZZ_SKIP replays. */
-enum { FZ_CAP = 1 << 20, FZ_CORPUS = 8, FZ_BATCH = 64 };
+enum { FZ_CAP = 1 << 21, FZ_CORPUS = 8, FZ_BATCH = 64 };
 
 static uint32_t fz_state = 2463534242u;
 
@@ -313,6 +314,7 @@ void * __cdecl SDL_RWFromMem(void *memory, int size);
 void * __cdecl SDL_LoadWAV_RW(void *source, int free_source, void *spec, unsigned char **data, unsigned *length);
 void __cdecl SDL_FreeWAV(unsigned char *data);
 void building_setupbuild(void);
+void leveleditor_load(void);
 void addbeziersurface(const float *points, const float *uvs, int steps_u, int degree_u, int steps_v,
                       int degree_v, int flags);
 
@@ -393,6 +395,35 @@ static int fz_wav(unsigned char *data, size_t size)
     return ok;
 }
 
+/* Write a mutated city file and load it. A city that loads must keep every count, street end and
+ * turn count in range. Return 1 when the file loads, 0 when it is refused, -1 on a bad value. */
+static int fz_city(const unsigned char *data, size_t size)
+{
+    int i;
+    FILE *file = fopen("data/city.sbc", "wb");
+
+    if (!file)
+        return 0;
+    fwrite(data, 1, size, file);
+    fclose(file);
+    sr_data_level_editor.num_buildings = -1;
+    leveleditor_load();
+    if (sr_data_level_editor.num_buildings < 0)
+        return 0;
+    if (sr_data_level_editor.num_buildings > 1024 || sr_data_level_editor.num_streets < 0 ||
+        sr_data_level_editor.num_streets > 512 || sr_data_level_editor.num_intersections < 0 ||
+        sr_data_level_editor.num_intersections > 1024)
+        return -1;
+    for (i = 0; i < sr_data_level_editor.num_streets; i++)
+        if ((unsigned)sr_data_level_editor.streets[i].a >= (unsigned)sr_data_level_editor.num_intersections ||
+            (unsigned)sr_data_level_editor.streets[i].b >= (unsigned)sr_data_level_editor.num_intersections)
+            return -1;
+    for (i = 0; i < sr_data_level_editor.num_buildings; i++)
+        if ((unsigned)sr_data_level_editor.buildings[i].turns > 3)
+            return -1;
+    return 1;
+}
+
 /* Give random names to sr_name_ok. A name that passes must hold only the allowed bytes. Return 1
  * when the name passes, 0 when it fails, -1 when a bad name passes. */
 static int fz_name(void)
@@ -442,7 +473,9 @@ static int fuzzfiles(void)
     size_t model_size[FZ_CORPUS], png_size[FZ_CORPUS];
     size_t block_size[FZ_CORPUS], building_size[FZ_CORPUS], wav_size[FZ_CORPUS];
     int models = 0, pngs = 0, blocks = 0, buildings = 0, wavs = 0, i;
-    unsigned long long other_cases[4] = {0, 0, 0, 0}, other_accepted[4] = {0, 0, 0, 0};
+    unsigned long long other_cases[5] = {0, 0, 0, 0, 0}, other_accepted[5] = {0, 0, 0, 0, 0};
+    unsigned char *city_corpus = NULL;
+    size_t city_size = 0;
     unsigned char *work = malloc(FZ_CAP + 64);
     const char *seconds_text = getenv("SR_SMOKE_FUZZ_SECONDS");
     const char *seed_text = getenv("SR_SMOKE_FUZZ_SEED");
@@ -472,7 +505,8 @@ static int fuzzfiles(void)
         if ((building_corpus[buildings] = fz_read(building_files[i], &building_size[buildings])) != NULL) buildings++;
     for (i = 0; i < (int)(sizeof wav_files / sizeof wav_files[0]); i++)
         if ((wav_corpus[wavs] = fz_read(wav_files[i], &wav_size[wavs])) != NULL) wavs++;
-    if (models == 0 || pngs == 0 || blocks == 0 || buildings == 0 || wavs == 0)
+    city_corpus = fz_read("data/city.sbc", &city_size);
+    if (models == 0 || pngs == 0 || blocks == 0 || buildings == 0 || wavs == 0 || city_corpus == NULL)
         return fail("the fuzz corpus has no file");
     _mkdir("data/block");
     _mkdir("data/building");
@@ -494,14 +528,20 @@ static int fuzzfiles(void)
             run = cases > skip;
             if (replay && run)
                 fprintf(stderr, "SMOKE FUZZ case %llu\n", cases);
-            kind = fz_below(8);
+            kind = fz_below(9);
             if (kind >= 4) {
-                /* Block, building, sound and name cases. */
+                /* Block, building, sound, name and city cases. */
                 int which = (int)kind - 4, result = 0;
                 int pick = which == 0 ? (int)fz_below((uint32_t)blocks) : which == 1 ? (int)fz_below((uint32_t)buildings)
                                                                                       : (int)fz_below((uint32_t)wavs);
 
-                if (which == 3) {
+                if (which == 4) {
+                    memcpy(work, city_corpus, city_size);
+                    size = fz_mutate(work, city_size, FZ_CAP);
+                    if (!run)
+                        continue;
+                    result = fz_city(work, size);
+                } else if (which == 3) {
                     result = fz_name();
                     if (!run)
                         continue;
@@ -556,10 +596,19 @@ static int fuzzfiles(void)
             next_report = GetTickCount() + 5000u;
         }
     }
-    fprintf(stderr, "SMOKE FUZZ done seed=%u cases=%llu accepted=%llu model_cases=%llu block=%llu/%llu building=%llu/%llu wav=%llu/%llu name=%llu/%llu\n",
+    fprintf(stderr, "SMOKE FUZZ done seed=%u cases=%llu accepted=%llu model_cases=%llu block=%llu/%llu building=%llu/%llu wav=%llu/%llu name=%llu/%llu city=%llu/%llu\n",
             seed, cases, accepted, model_cases, other_accepted[0], other_cases[0], other_accepted[1], other_cases[1],
-            other_accepted[2], other_cases[2], other_accepted[3], other_cases[3]);
+            other_accepted[2], other_cases[2], other_accepted[3], other_cases[3], other_accepted[4], other_cases[4]);
     remove(model_path);
+    /* Put the city file of the game back. */
+    {
+        FILE *city = fopen("data/city.sbc", "wb");
+
+        if (city) {
+            fwrite(city_corpus, 1, city_size, city);
+            fclose(city);
+        }
+    }
     remove("data/block/zzfz.sbl");
     remove("data/building/zzfz.sbb");
     free(work);
@@ -662,12 +711,89 @@ static void bad_names(void)
     bad_check("name-null", 0, sr_name_ok(NULL));
 }
 
+/* Write a city file and say if the loader took it. */
+static int bad_city_load(const unsigned char *data, size_t size)
+{
+    FILE *file = fopen("data/city.sbc", "wb");
+
+    if (!file)
+        return -1;
+    fwrite(data, 1, size, file);
+    fclose(file);
+    sr_data_level_editor.num_buildings = -1;
+    leveleditor_load();
+    return sr_data_level_editor.num_buildings >= 0;
+}
+
+static void bad_city(void)
+{
+    enum { STREET_SIZE = 52, BUILDING_SIZE = 80, TILES = 0x100000 };
+    FILE *file = fopen("data/city.sbc", "rb");
+    unsigned char *real, *work;
+    size_t size, streets, buildings;
+    int count, turns;
+
+    if (!file)
+        return;
+    fseek(file, 0, SEEK_END);
+    size = (size_t)ftell(file);
+    fseek(file, 0, SEEK_SET);
+    real = malloc(size + 8);
+    work = malloc(size + 8);
+    if (!real || !work || fread(real, 1, size, file) != size || size < 16) {
+        fclose(file);
+        free(real);
+        free(work);
+        return;
+    }
+    fclose(file);
+    memcpy(&count, real + 4, 4);
+    streets = 8 + (size_t)count * 12 + 4;
+    memcpy(&count, real + streets - 4, 4);
+    buildings = streets + (size_t)count * STREET_SIZE + TILES + 4;
+    bad_check("city-ok", 1, bad_city_load(real, size));
+    memcpy(work, real, size);
+    turns = 4;
+    memcpy(work + buildings + 76, &turns, 4);
+    bad_check("city-turns-4", 0, bad_city_load(work, size));
+    memcpy(work, real, size);
+    turns = -1;
+    memcpy(work + buildings + 76, &turns, 4);
+    bad_check("city-turns-negative", 0, bad_city_load(work, size));
+    memcpy(work, real, size);
+    turns = 0x7fffffff;
+    memcpy(work + buildings + 76, &turns, 4);
+    bad_check("city-turns-huge", 0, bad_city_load(work, size));
+    memcpy(work, real, size);
+    memcpy(&count, real + 4, 4);
+    memcpy(work + streets, &count, 4);
+    bad_check("city-street-end-past-list", 0, bad_city_load(work, size));
+    memcpy(work, real, size);
+    count = -1;
+    memcpy(work + streets + 4, &count, 4);
+    bad_check("city-street-end-negative", 0, bad_city_load(work, size));
+    memcpy(work, real, size);
+    memset(work + streets + 20, 0xff, 32);
+    bad_check("city-street-name-no-end", 0, bad_city_load(work, size));
+    memcpy(work, real, size);
+    memset(work + buildings, 0xff, 64);
+    bad_check("city-building-name-no-end", 0, bad_city_load(work, size));
+    bad_check("city-short", 0, bad_city_load(real, size - 1));
+    memcpy(work, real, size);
+    work[size] = 0;
+    bad_check("city-long", 0, bad_city_load(work, size + 1));
+    bad_check("city-restored", 1, bad_city_load(real, size));
+    free(real);
+    free(work);
+}
+
 static void bad_maps(void)
 {
     uint32_t bits = 0x7f800000u;
     float infinity;
 
     bad_names();
+    bad_city();
     memcpy(&infinity, &bits, 4);
     _mkdir("data/block");
     _mkdir("data/building");

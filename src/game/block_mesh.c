@@ -205,6 +205,24 @@ void leveleditor_load(void)
         buildings = position;
         if ((size_t)num_buildings * building_stride != size - position)
             goto close;
+        /* A street joins two intersections of the list, and a name ends inside its field. */
+        for (i = 0; i < num_streets; i++) {
+            LevelStreet street;
+
+            memcpy(&street, pending + streets + (size_t)i * sizeof street, sizeof street);
+            if ((unsigned)street.a >= (unsigned)num_intersections || (unsigned)street.b >= (unsigned)num_intersections ||
+                memchr(street.name, 0, sizeof street.name) == NULL)
+                goto close;
+        }
+        /* A building turns 0 to 3 times, and the turn count drives a loop of the level builder. */
+        for (i = 0; i < num_buildings; i++) {
+            LevelBuilding building;
+
+            memset(&building, 0, sizeof building);
+            memcpy(&building, pending + buildings + (size_t)i * building_stride, building_stride);
+            if ((unsigned)building.turns > 3 || memchr(building.name, 0, sizeof building.name) == NULL)
+                goto close;
+        }
         g_level_editor.num_intersections = num_intersections;
         memcpy(g_level_editor.intersections, pending + intersections,
                num_intersections * sizeof(LevelIntersection));
