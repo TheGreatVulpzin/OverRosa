@@ -143,7 +143,7 @@ target_compile_definitions(test_verify PRIVATE _CRT_SECURE_NO_WARNINGS SR_TEST_M
 # Test of the code that checks what a server sends: SHA-256 and the reader of an offer. It needs no
 # game file and no window.
 add_executable(test_offer instrumentation/tests/test_offer.c src/common/sha256.c src/common/name_rules.c
-    src/common/asset_slots.c src/common/offer.c)
+    src/common/asset_slots.c src/common/offer.c src/common/json_read.c)
 target_include_directories(test_offer PRIVATE src/common)
 target_compile_options(test_offer PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(test_offer PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -158,7 +158,7 @@ target_compile_definitions(test_assets PRIVATE _CRT_SECURE_NO_WARNINGS)
 # Test of the host catalog and the offer writer on a fake disk. The offers go through the reader of
 # the client. It needs no game file and no window.
 add_executable(test_host instrumentation/tests/test_host.c src/host/host_catalog.c src/host/host_offer.c
-    src/common/offer.c src/common/sha256.c src/common/asset_slots.c src/common/name_rules.c
+    src/common/offer.c src/common/json_read.c src/common/sha256.c src/common/asset_slots.c src/common/name_rules.c
     src/common/mod_manifest.c)
 target_include_directories(test_host PRIVATE src/common src/host)
 target_compile_options(test_host PRIVATE /W4 /WX /utf-8)
