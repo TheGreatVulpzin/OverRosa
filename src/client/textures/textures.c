@@ -9,14 +9,18 @@
 
 #include "textures/textures.h"
 
+#include <stddef.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include "assets.h"
 #include "client.h"
 #include "random.h"
 #include "sr_math.h"
 #include "sr_os.h"
 #include "sr_runtime.h"
+#include "textures/loaders.h"
 #include "textures/noise.h"
 #include "textures/opengl.h"
 #include "textures/upload.h"
@@ -359,14 +363,103 @@ static void human_pixel(Pixel *p, const int *humans, int texture, const float *t
     }
 }
 
+/* The small plain textures that a mod can replace with a picture: the file texture/gen_<name>.png
+ * of a mod. A slot remembers the path of the file that its texture came from, so a change of the
+ * active mods makes the texture again only when its file changed. */
+typedef struct GeneratedSlot {
+    const char *name;
+    size_t offset;
+    int used, mipmap, wrap_s, wrap_t, mag_filter, min_filter;
+    char resolved[ASSET_PATH_SIZE];
+} GeneratedSlot;
+
+static GeneratedSlot generated_slots[] = {
+    {"gen_half_grey", offsetof(TextureList, half_grey)},
+    {"gen_half_brown", offsetof(TextureList, half_brown)},
+    {"gen_plain_orange", offsetof(TextureList, plain_orange)},
+    {"gen_plain_green", offsetof(TextureList, plain_green)},
+    {"gen_grey_disc", offsetof(TextureList, grey_disc)},
+    {"gen_disc", offsetof(TextureList, disc)},
+    {"gen_rough_disc", offsetof(TextureList, rough_disc)},
+};
+
+enum { NUM_GENERATED_SLOTS = sizeof generated_slots / sizeof generated_slots[0] };
+
+static int generated_texture(const GeneratedSlot *slot)
+{
+    int texture;
+
+    memcpy(&texture, (const char *)&g_texturelist + slot->offset, sizeof texture);
+    return texture;
+}
+
+static int generated_path(const GeneratedSlot *slot, char *path, size_t size)
+{
+    int length = snprintf(path, size, "texture/%s.png", slot->name);
+
+    return length > 0 && (size_t)length < size;
+}
+
+/* Load the picture of a mod into the texture when its slot has one. Return 1 when the texture is
+ * made from the picture. Return 0 for a texture with no slot or no picture: the generator makes it. */
+static int generated_from_mod(int texture, int mipmap, int wrap_s, int wrap_t, int mag_filter, int min_filter)
+{
+    int i;
+
+    for (i = 0; i < NUM_GENERATED_SLOTS; i++) {
+        GeneratedSlot *slot = &generated_slots[i];
+        char path[ASSET_PATH_SIZE], now[ASSET_PATH_SIZE];
+        int source;
+
+        if (generated_texture(slot) != texture || !generated_path(slot, path, sizeof path))
+            continue;
+        slot->used = 1;
+        slot->mipmap = mipmap;
+        slot->wrap_s = wrap_s;
+        slot->wrap_t = wrap_t;
+        slot->mag_filter = mag_filter;
+        slot->min_filter = min_filter;
+        source = asset_path(path, now, sizeof now);
+        if (source == 1 && loadtexture2(texture, path, mipmap, wrap_s, wrap_t, mag_filter, min_filter)) {
+            snprintf(slot->resolved, sizeof slot->resolved, "%s", now);
+            return 1;
+        }
+        /* A picture that does not load leaves the slot unresolved, so the next reload tries again. */
+        snprintf(slot->resolved, sizeof slot->resolved, "%s", source == 1 ? "" : path);
+        return 0;
+    }
+    return 0;
+}
+
+int generated_textures_reload_changed(void)
+{
+    int changed = 0, i;
+
+    for (i = 0; i < NUM_GENERATED_SLOTS; i++) {
+        GeneratedSlot *slot = &generated_slots[i];
+        char path[ASSET_PATH_SIZE], now[ASSET_PATH_SIZE];
+
+        if (!slot->used || !generated_path(slot, path, sizeof path) || asset_path(path, now, sizeof now) < 0 ||
+            strcmp(now, slot->resolved) == 0)
+            continue;
+        generatetexture(generated_texture(slot), slot->mipmap, slot->wrap_s, slot->wrap_t, slot->mag_filter,
+                        slot->min_filter);
+        changed++;
+    }
+    return changed;
+}
+
 /* Make one of the small plain textures of 128 x 128. The texture number selects the picture.
- * A number that is in no list gives a faint magenta image. */
+ * A number that is in no list gives a faint magenta image. A texture with a slot takes the picture
+ * of a mod instead, when an active mod has one. */
 void __cdecl generatetexture(int texture, int mipmap, int wrap_s, int wrap_t, int mag_filter, int min_filter)
 {
     const TextureList *list = &g_texturelist;
     const float *tint = sr_data_teamcolor;
     int x, y, i;
 
+    if (generated_from_mod(texture, mipmap, wrap_s, wrap_t, mag_filter, min_filter))
+        return;
     for (i = 0; i < 3; i++) {
         if (texture == list->human[i]) {
             tint = &sr_data_teamcolor[i * 3];

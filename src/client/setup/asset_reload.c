@@ -10,8 +10,10 @@
 #include "audio/wav.h"
 #include "textures/loaders.h"
 #include "textures/model_slots.h"
+#include "textures/textures.h"
 
 int asset_reload_changed(void)
 {
-    return textures_reload_changed() + sounds_reload_changed() + models_reload_changed();
+    return textures_reload_changed() + generated_textures_reload_changed() + sounds_reload_changed() +
+           models_reload_changed();
 }
