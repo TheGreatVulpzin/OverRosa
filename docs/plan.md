@@ -230,6 +230,8 @@ Status: in progress. Steps 1, 2, 3 and 5 are done on the branch `m1-base` (see `
 4. Done when the test and the fuzz run pass in CI.
 5. Make the fixes for shared code in OpenSubRosa24 first (see "Safety"). M2 can come before the import of M1, so that the tag `overrosa-base` already holds them. If the import comes first, the fixes come in through `upstream`.
 
+Status (2026-12-02): the code is done on the branch `m2-hardening`. Readers: `.csm` model, PNG and zlib, WAV, `.sbl` block, `.sbb` building, `.sbc` city, the file name rule, and the size of the shared image. JPEG, BMP, PSD, HDR and TGA are removed. `badfiles` has 164 checks, the guard build reports no write past an object, and the fuzzer (`tools/fuzz_files.py`) covers the model, PNG, block, building, WAV, name and city readers. The shared fixes go to OpenSubRosa24 in one pull request first. Open: the CI job for `badfiles`, and a longer fuzz run that starts from real mod files (M6).
+
 ### M3. Asset layer without a network
 
 1. The slot table, `asset_open` and `asset_list`. The loaders call them instead of opening a path (about 9 places, see `m0-facts.md`, section 10).
