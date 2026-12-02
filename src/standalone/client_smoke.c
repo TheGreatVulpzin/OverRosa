@@ -212,12 +212,40 @@ static void sample_window(void *window)
     frame.clip_valid = GetClipCursor(&frame.clip) != 0;
 }
 
+/* A function that a scenario asks the main thread to run before the next buffer swap. */
+static void (*volatile main_task)(void);
+static volatile LONG main_task_done;
+
+/* Run a function on the main thread, which owns the GL context. Return 1 when it ran. */
+static int run_on_main(void (*function)(void))
+{
+    DWORD start = GetTickCount();
+
+    InterlockedExchange(&main_task_done, 0);
+    main_task = function;
+    while (!InterlockedCompareExchange(&main_task_done, 0, 0)) {
+        if (GetTickCount() - start > 5000) {
+            main_task = NULL;
+            return 0;
+        }
+        Sleep(5);
+    }
+    return 1;
+}
+
 /* Copy the frame state before the buffer swap. */
 void __cdecl SDL_GL_SwapWindow(void *window)
 {
     int i, count;
 
     if (!swap_window) swap_window = (void (__cdecl *)(void *))real_function("SDL2.dll", "SDL_GL_SwapWindow");
+    if (main_task) {
+        void (*function)(void) = main_task;
+
+        main_task = NULL;
+        function();
+        InterlockedExchange(&main_task_done, 1);
+    }
     if (!smoke_active()) {
         swap_window(window);
         return;

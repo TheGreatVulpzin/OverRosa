@@ -8,6 +8,7 @@
 
 #include <string.h>
 
+#include "assets.h"
 #include "client.h"
 #include "sr_os.h"
 #include "sr_runtime.h"
@@ -84,6 +85,74 @@ int __cdecl loadimage(const char *path)
     return 1;
 }
 
+/* The textures that came from a file of a slot. A texture loads again when the file of its slot
+ * changes (a mod starts or stops). */
+enum { TRACKED_MAX = 512 };
+
+typedef struct TrackedTexture {
+    int texture, mipmap, wrap_s, wrap_t, mag_filter, min_filter, any_size;
+    char path[ASSET_PATH_SIZE];
+    char resolved[ASSET_PATH_SIZE];
+} TrackedTexture;
+
+static TrackedTexture tracked[TRACKED_MAX];
+static int tracked_total;
+
+static void track_texture(int texture, const char *path, int mipmap, int wrap_s, int wrap_t, int mag_filter,
+                          int min_filter, int any_size)
+{
+    TrackedTexture *entry = NULL;
+    int i;
+
+    if (strlen(path) >= ASSET_PATH_SIZE)
+        return;
+    for (i = 0; i < tracked_total; i++)
+        if (tracked[i].texture == texture) {
+            entry = &tracked[i];
+            break;
+        }
+    if (entry == NULL) {
+        if (tracked_total >= TRACKED_MAX)
+            return;
+        entry = &tracked[tracked_total++];
+    }
+    entry->texture = texture;
+    entry->mipmap = mipmap;
+    entry->wrap_s = wrap_s;
+    entry->wrap_t = wrap_t;
+    entry->mag_filter = mag_filter;
+    entry->min_filter = min_filter;
+    entry->any_size = any_size;
+    strcpy(entry->path, path);
+    asset_path(path, entry->resolved, sizeof entry->resolved);
+}
+
+/* Load again each texture whose file is not the file that it was loaded from. A file that does not
+ * load leaves the texture as it was, and the next call tries again. Call it on the main thread.
+ * Return the number of textures that loaded again. */
+int textures_reload_changed(void)
+{
+    int count = tracked_total, reloaded = 0, i;
+
+    for (i = 0; i < count; i++) {
+        TrackedTexture copy = tracked[i];
+        char now[ASSET_PATH_SIZE];
+        int loaded;
+
+        if (asset_path(copy.path, now, sizeof now) < 0 || strcmp(now, copy.resolved) == 0)
+            continue;
+        g_image_name[0] = 0;
+        if (copy.any_size)
+            loaded = loadtexture2(copy.texture, copy.path, copy.mipmap, copy.wrap_s, copy.wrap_t, copy.mag_filter,
+                                  copy.min_filter);
+        else
+            loaded = loadtexture(copy.texture, copy.path, copy.mipmap, copy.wrap_s, copy.wrap_t, copy.mag_filter,
+                                 copy.min_filter);
+        reloaded += loaded != 0;
+    }
+    return reloaded;
+}
+
 /* Load an image into a texture and upload it. Both sizes must be powers of two. Return 1 on
  * success. */
 int __cdecl loadtexture(int texture, const char *path, int mipmap, int wrap_s, int wrap_t, int mag_filter,
@@ -98,6 +167,7 @@ int __cdecl loadtexture(int texture, const char *path, int mipmap, int wrap_s, i
     if (mipmap != 0)
         generatemipmap(texture);
     setuptexture(texture);
+    track_texture(texture, path, mipmap, wrap_s, wrap_t, mag_filter, min_filter, 0);
     return 1;
 }
 
@@ -112,6 +182,7 @@ int __cdecl loadtexture2(int texture, const char *path, int mipmap, int wrap_s, 
     if (mipmap != 0)
         generatemipmap(texture);
     setuptexture(texture);
+    track_texture(texture, path, mipmap, wrap_s, wrap_t, mag_filter, min_filter, 1);
     return 1;
 }
 

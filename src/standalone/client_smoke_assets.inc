@@ -15,6 +15,24 @@ int asset_mods_set(const char *const *ids, int count);
 int asset_mods_load(void);
 int asset_mod_count(void);
 const char *asset_mod_id(int index);
+typedef struct AssetEntry {
+    const char *path;
+    const char *hash;
+} AssetEntry;
+void asset_session_begin(void);
+int asset_session_add(const char *id, const AssetEntry *entries, int count);
+void asset_session_end(void);
+int asset_session_active(void);
+int asset_is_world_path(const char *path);
+unsigned asset_generation(void);
+int asset_reload_changed(void);
+
+static int as_reloaded;
+
+static void as_reload_task(void)
+{
+    as_reloaded = asset_reload_changed();
+}
 
 enum { AS_NAMES = 1024, AS_NAME_SIZE = 64 };
 
@@ -134,6 +152,8 @@ static int assetfiles(void)
     char path[ASSET_PATH_SIZE], source[ASSET_PATH_SIZE], first_block[AS_NAME_SIZE];
     int base_count, count, i, mic_width, mic_height, ok_pixels;
 
+    int desert_width = cl_data_texture[sr_data_texturelist.desert].width;
+
     _mkdir("model");
     remove("overrosa/mods/active.txt");
     asset_mods_set(none, 0);
@@ -251,6 +271,16 @@ static int assetfiles(void)
     loadblock("zz_newblock");
     bad_check("asset-block-mod", 1, count >= 0 && sr_data_blocktemp.num_surfaces == count);
 
+    /* A texture that came from a file loads again when the mod starts, and again when it stops. */
+    bad_check("asset-reload-run", 1, run_on_main(as_reload_task));
+    bad_check("asset-reload-count", 1, as_reloaded >= 1);
+    bad_check("asset-reload-mod-size", 1, cl_data_texture[sr_data_texturelist.desert].width == mic_width);
+    as_mods(NULL, NULL);
+    bad_check("asset-reload-back-run", 1, run_on_main(as_reload_task));
+    bad_check("asset-reload-back-size", desert_width, cl_data_texture[sr_data_texturelist.desert].width);
+    bad_check("asset-reload-idle", 0, (run_on_main(as_reload_task), as_reloaded));
+    as_mods("zz_a", NULL);
+
     /* Back to the game: the loaders do not find the files of the mod. */
     as_mods(NULL, NULL);
     bad_check("asset-clear-count", 0, asset_mod_count());
@@ -275,6 +305,67 @@ static int assetfiles(void)
 
         asset_mods_set(many, 12);
         bad_check("asset-many", 2, asset_mod_count());
+    }
+
+    /* The session layer: files in the cache, by hash. */
+    {
+        static const char hash_a[] = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        static const char hash_b[] = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+        static const char hash_c[] = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
+        static const char hash_missing[] = "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd";
+        static const char hash_upper[] = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        const AssetEntry entries[] = {
+            {"texture/desert01.png", hash_a},
+            {"data/block/zz_sess.sbl", hash_b},
+            {"data/city.sbc", hash_c},
+            {"sound/rifle01.wav", hash_missing},
+            {"config.txt", hash_a},
+            {"texture/twitter01.png", hash_upper},
+            {"texture/mic.png", "short"},
+        };
+
+        as_copy("texture/mic.png", "overrosa/cache/" "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+        as_copy(source, "overrosa/cache/" "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
+        as_copy("data/city.sbc", "overrosa/cache/" "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc");
+        as_mods("zz_a", NULL);
+        bad_check("asset-session-off", 0, asset_session_active());
+        asset_session_begin();
+        bad_check("asset-session-on", 1, asset_session_active());
+        bad_check("asset-session-add", 1, asset_session_add("zz_s", entries, (int)(sizeof entries / sizeof entries[0])));
+        bad_check("asset-session-duplicate", 0, asset_session_add("zz_s", entries, 1));
+        bad_check("asset-session-bad-id", 0, asset_session_add("a/b", entries, 1));
+        as_path_check("session-texture", "texture/desert01.png", 1, "overrosa/cache/aaaaaaaa");
+        as_path_check("session-block", "data/block/zz_sess.sbl", 1, "overrosa/cache/bbbbbbbb");
+        as_path_check("session-city", "data/city.sbc", 1, "overrosa/cache/cccccccc");
+        /* A file that is not in the cache, a path with no slot and a bad hash give the layer below. */
+        as_path_check("session-missing-file", "sound/rifle01.wav", 1, "overrosa/mods/zz_a/sound/rifle01.wav");
+        as_path_check("session-no-slot", "config.txt", 0, "config.txt");
+        as_path_check("session-bad-hash", "texture/twitter01.png", 0, "texture/twitter01.png");
+        as_path_check("session-short-hash", "texture/mic.png", 0, "texture/mic.png");
+        /* The world files of the local mod are off while the session is on. */
+        as_path_check("session-local-world", "data/block/zz_newblock.sbl", 0, "data/block/zz_newblock.sbl");
+        as_path_check("session-local-model", "model/zzmod.csm", 1, "overrosa/mods/zz_a/model/zzmod.csm");
+        count = asset_list("data/block", 0);
+        bad_check("asset-session-list-count", base_count + 1, count);
+        bad_check("asset-session-list-new", 0, strcmp(sr_data_filelist.list[0].name[base_count], "zz_sess"));
+        bad_check("asset-session-world-class", 1, asset_is_world_path("data/block/zz_newblock.sbl") &&
+                                                 asset_is_world_path("data/city.sbc") &&
+                                                 asset_is_world_path("data/texture/zzmat.png") &&
+                                                 !asset_is_world_path("texture/desert01.png") &&
+                                                 !asset_is_world_path("sound/rifle01.wav") &&
+                                                 !asset_is_world_path("data/texture/redbricks.png") &&
+                                                 !asset_is_world_path("config.txt"));
+        asset_session_end();
+        bad_check("asset-session-ended", 0, asset_session_active());
+        as_path_check("session-gone-texture", "texture/desert01.png", 1, "overrosa/mods/zz_a/texture/desert01.png");
+        as_path_check("session-gone-world", "data/block/zz_newblock.sbl", 1, "overrosa/mods/zz_a/data/block/zz_newblock.sbl");
+        bad_check("asset-session-gone-list", base_count + 1, asset_list("data/block", 0));
+        {
+            unsigned before = asset_generation();
+
+            as_mods(NULL, NULL);
+            bad_check("asset-generation", 1, asset_generation() != before);
+        }
     }
 
     /* The list file. */

@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include <stdio.h>
+#include <string.h>
 
 #include "assets.h"
 #include "system_libs.h"
@@ -65,6 +66,42 @@ int wav_file_path(const char *name, char *out, size_t size)
     return length > 0 && (size_t)length < sizeof game_path && asset_path(game_path, out, size) >= 0;
 }
 
+/* The sounds that came from a file of a slot. A sound loads again when its file changes. */
+enum { TRACKED_SOUNDS = 128 };
+
+typedef struct TrackedSound {
+    int sound;
+    float reference;
+    char name[64];
+    char resolved[ASSET_PATH_SIZE];
+} TrackedSound;
+
+static TrackedSound tracked_sounds[TRACKED_SOUNDS];
+static int tracked_sound_total;
+
+static void track_sound(int sound, const char *name, float reference, const char *resolved)
+{
+    TrackedSound *entry = NULL;
+    int i;
+
+    if (strlen(name) >= sizeof entry->name)
+        return;
+    for (i = 0; i < tracked_sound_total; i++)
+        if (tracked_sounds[i].sound == sound) {
+            entry = &tracked_sounds[i];
+            break;
+        }
+    if (entry == NULL) {
+        if (tracked_sound_total >= TRACKED_SOUNDS)
+            return;
+        entry = &tracked_sounds[tracked_sound_total++];
+    }
+    entry->sound = sound;
+    entry->reference = reference;
+    strcpy(entry->name, name);
+    snprintf(entry->resolved, sizeof entry->resolved, "%s", resolved);
+}
+
 /* Load the file of the sound folder. The loader refuses a sound that wav_accepts refuses. The
  * record keeps the reference distance and the loaded flag becomes 1. */
 void __cdecl loadwav(int sound, const char *path, float reference)
@@ -87,9 +124,28 @@ void __cdecl loadwav(int sound, const char *path, float reference)
             alBufferData(record->buffer, wav_format(spec.format), data, size, spec.frequency);
             record->reference = reference;
             record->loaded = 1;
+            track_sound(sound, path, reference, file_path);
         }
         SDL_FreeWAV(data);
     }
+}
+
+/* Load again each sound whose file is not the file that it was loaded from. Call it when no sound
+ * plays on the buffers (a buffer in use cannot take new data). Return the number of sounds loaded again. */
+int sounds_reload_changed(void)
+{
+    int count = tracked_sound_total, reloaded = 0, i;
+
+    for (i = 0; i < count; i++) {
+        TrackedSound copy = tracked_sounds[i];
+        char now[ASSET_PATH_SIZE];
+
+        if (!wav_file_path(copy.name, now, sizeof now) || strcmp(now, copy.resolved) == 0)
+            continue;
+        loadwav(copy.sound, copy.name, copy.reference);
+        reloaded += strcmp(tracked_sounds[i].resolved, now) == 0;
+    }
+    return reloaded;
 }
 
 /* The two tones of the dial pad key: the column and the row, in Hz. Key 0 is the fourth row. */
