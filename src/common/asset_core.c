@@ -13,6 +13,7 @@
 #include <string.h>
 
 #include "files.h"
+#include "mod_manifest.h"
 
 enum { INI_SIZE = 2048, ACTIVE_SIZE = 2048 };
 
@@ -182,39 +183,16 @@ static char *trim(char *text)
 static int mod_valid(const char *id)
 {
     char path[ASSET_PATH_SIZE], text[INI_SIZE];
-    int id_matches = 0, api = 0, length;
-    char *line, *next;
+    ModManifest manifest;
+    int length;
 
     if (!sr_name_ok(id))
         return 0;
     length = snprintf(path, sizeof path, "%s/%s/mod.ini", ASSET_MOD_ROOT, id);
     if (length < 0 || (size_t)length >= sizeof path || fs.read_text(fs.context, path, text, sizeof text) < 0)
         return 0;
-    for (line = text; line != NULL; line = next) {
-        char *equals, *key, *value;
-
-        next = strchr(line, '\n');
-        if (next != NULL)
-            *next++ = 0;
-        key = trim(line);
-        if (*key == 0 || *key == '#' || *key == ';')
-            continue;
-        equals = strchr(key, '=');
-        if (equals == NULL)
-            continue;
-        *equals = 0;
-        value = trim(equals + 1);
-        key = trim(key);
-        if (strcmp(key, "id") == 0)
-            id_matches = strcmp(value, id) == 0;
-        else if (strcmp(key, "min_api") == 0) {
-            char *end;
-            long number = strtol(value, &end, 10);
-
-            api = (*value != 0 && *end == 0 && number >= 1 && number <= 1000) ? (int)number : 0;
-        }
-    }
-    if (!id_matches || api < 1 || api > ASSET_API)
+    if (!mod_manifest_parse(text, &manifest) || strcmp(manifest.id, id) != 0 || manifest.min_api < 1 ||
+        manifest.min_api > ASSET_API)
         return 0;
     length = snprintf(path, sizeof path, "%s/%s/scripts", ASSET_MOD_ROOT, id);
     return length > 0 && (size_t)length < sizeof path && !fs.exists(fs.context, path);

@@ -150,10 +150,19 @@ target_compile_definitions(test_offer PRIVATE _CRT_SECURE_NO_WARNINGS)
 
 # Test of the core of the asset layer on a fake disk. It needs no game file and no window.
 add_executable(test_assets instrumentation/tests/test_assets.c src/common/asset_core.c src/common/asset_slots.c
-    src/common/name_rules.c)
+    src/common/name_rules.c src/common/mod_manifest.c)
 target_include_directories(test_assets PRIVATE src/common)
 target_compile_options(test_assets PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(test_assets PRIVATE _CRT_SECURE_NO_WARNINGS)
+
+# Test of the host catalog and the offer writer on a fake disk. The offers go through the reader of
+# the client. It needs no game file and no window.
+add_executable(test_host instrumentation/tests/test_host.c src/host/host_catalog.c src/host/host_offer.c
+    src/common/offer.c src/common/sha256.c src/common/asset_slots.c src/common/name_rules.c
+    src/common/mod_manifest.c)
+target_include_directories(test_host PRIVATE src/common src/host)
+target_compile_options(test_host PRIVATE /W4 /WX /utf-8)
+target_compile_definitions(test_host PRIVATE _CRT_SECURE_NO_WARNINGS)
 
 # Test of the scenario forcer on a fake game image.
 add_executable(test_force instrumentation/tests/test_force.c instrumentation/hook/force.c)
