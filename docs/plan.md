@@ -248,7 +248,9 @@ Update (2026-12-02, branch `m3-models`): the session layer (files by hash from `
 
 What the model files lack: the `.csm` version 1 holds no texture coordinates, so a loaded model has every triangle at (0, 0). A model with two colors (for example a gun with a wooden part) needs `CSMo` version 2 with a texture coordinate chunk (see `m0-facts.md`, section 4). The local tool `dllmodels` makes sample models from a mod DLL (see `docs/client/smoke.md`). Its output stays out of git until its author allows it.
 
-Open: step 4 (a clean reload of the level), the `CSMo` version 2 reader with texture coordinates, and the smoke scenario of step 5 with a frame check (a changed texture or model in the frame).
+`CSMo` version 2 is done (chunks for the places, the triangles, the texture coordinates and the shading; `m0-facts.md`, section 4). Step 4 is done for the city: `world_reload_changed` (`src/client/setup/world_reload.c`) loads `data/city.sbc` again when its file changes, and the buildings need nothing because each round reads them. A change in the list of the blocks or of the material pictures cannot be applied at run time, because their numbers are made at the start, so the call reports it (`-1`) and changes nothing. The caller runs it between rounds. The smoke scenario `assets` has 154 checks.
+
+Open: the smoke scenario of step 5 with a frame check (a changed texture or model in the frame), and the rebuild of the block numbers for a changed block list (a new start of the level code).
 
 ### MA. Audit of limits and load (after M3)
 
