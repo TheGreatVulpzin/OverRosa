@@ -49,7 +49,7 @@ What this means:
 
 ## 3. The slot table (from the start code)
 
-A slot is a name that the client knows. A mod replaces the file of a slot, and it never adds a slot in 0.1.
+A slot is a name that the client knows. A mod replaces the file of a slot. A mod can also add new names (a new sound, texture or model) through a registry of the client, and new item types. The decision of 2026-12-02 is in `plan.md`, section "New content".
 
 | Slot kind | Path in a mod | Names |
 | --- | --- | --- |

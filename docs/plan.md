@@ -77,7 +77,7 @@ Slot rules:
 
 - A slot is a name in a fixed table made from the names the client loads. The table lists the kind, a size limit and, for a texture, a size limit in pixels.
 - Map files use the paths of the base files: `city.sbc`, `building/<name>.sbb` and `block/<name>.sbl`. The file names in `city.sbc` and in each `.sbb` decide which files the map needs. The client checks that every file a map names is in the mod or in the base game.
-- The server cannot add a slot to the table. A name that is not in the table, or does not match the map name rules, is ignored.
+- A mod can add content (see "New content" below), but only through the registries of the client. A name that is not in the table of a registry, or does not match the name rules, is ignored.
 - A slot name is the path of the base file inside the data folder, so the table and the mod paths use one name.
 - A mod layer is for one session. It starts when the player joins and the base files come back when the player leaves. A local mod (the folder `overrosa/mods/`) is a layer that is always on, under the layer of the server.
 
@@ -298,6 +298,30 @@ OverRosa has its own mod format. It does not depend on SubVulpes, so OverRosa wo
 5. **No limit on the servers.** The client joins any server, as the game does. No master server list is required. The protection is on the side of the files: consent for each server, hard limits on size and rate, a quota for the cache, and a local list of servers that the player blocks or trusts.
 6. **A debug executable.** The normal build ignores `SR_DEBUGIT`. A second executable has the editors and the model viewer and cannot join a server: it starts the game and the demo only.
 7. **Editors.** The editors of the game stay as they are. A map editor from outside writes the formats that the game reads (`.sbb` versions 6 to 10, `.sbl` versions 1 and 2, `.sbc` version 6) into a folder of a mod.
+
+## New content
+
+A mod does not only replace files. It can add sounds, textures, models, items and effects that a plugin of the server then uses. This is part of the design from the start, because it decides the shape of the asset layer.
+
+What the client already has: the layer finds a file by its game path, so a new file name resolves like a replaced one (`sound/siren2.wav` from a mod). What it needs on top is a registry for each kind, which gives a new name a number at run time:
+
+| Kind | Table in the game | Used by the base | Free for mods | How a mod adds one |
+| --- | --- | --- | --- | --- |
+| Sound | 256 buffers | 25 files and the generated sounds (count in M3) | the rest | A file `sound/<name>.wav`. The registry gives the next free buffer. |
+| Texture | 4096 | count in M3 | the rest | A file `texture/<name>.png`. |
+| Model | 1024 | count in M3 | the rest | A file `model/<name>.csm` (a model slot table is part of M3). |
+| Item type | 64 records | 27 | 37 | A data file `items/<name>.ini` (see below). The id comes after the base ids, in the order of the offer. |
+
+Rules:
+
+1. **Names have a namespace.** A new asset is named `<mod id>:<name>` in a plugin call, so two mods never take the same name. The number is made from the order of the offer, so the server and every client get the same numbers (as for the blocks). A vanilla client never sees such a number.
+2. **An item is data and code apart.** An item type has a record of numbers and a name (price, mass, fire delay, bullet type, ammo, muzzle, grip, size, name) and the files for its look (model, texture, sounds, icon). The record is data. A gun that uses the bullet types and the behavior of the base (a new rifle, a new pistol, a new magazine, a tool with a price and a size) needs no code, only a data file in the mod. The server and the client read the same record, because the shop, the fire delay and the bullets are part of the simulation. A new behavior (an item that changes the screen, a gun with a special rule) is code, so it is a plugin of the server (SubVulpes) plus a client script (later).
+3. **A sound that a plugin calls.** The base has no packet that plays a sound by number from the server. A new packet type (from the free types, for OverRosa clients only) carries "play sound N at this place" and "play sound N for you". A vanilla client ignores it. The host module gives the plugin a call such as `play_sound("<mod id>:<name>", place)`.
+4. **UI effects.** A plugin may ask the client to show a short text, an icon or a bar, through a small fixed set of widgets (a message on the screen, a bar, an icon). A mod gives the pictures and the text. A free UI (a new layout, a new screen) is Lua on the client, later.
+5. **Vanilla clients.** New items change the wire (an item type number above the base range), so a server with such items must refuse or hold a client without OverRosa. The ring and the policy callback already do this (see "Clients without OverRosa"). A sound or a picture alone does not change the wire, and a vanilla client plays without it.
+6. **The limits stay.** The number of new assets of one kind has a limit (the table size above), and the offer is refused when it is too large.
+
+Order of work: M3 builds the registries for sounds, textures and models (a name gives a number at run time, and a reload by number). M4 adds the packets and the host calls. The data files for items come with M6, together with the model slots, because an item needs its model.
 
 ## Open questions
 
