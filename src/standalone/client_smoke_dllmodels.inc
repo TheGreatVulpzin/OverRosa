@@ -1,15 +1,17 @@
 /* The dllmodels scenario: a local tool, not a test. It maps a mod DLL that replaces the item
  * models (the path is in SR_MODEL_DLL) without running the start code of the DLL, gives its model
  * builder the mesh functions of this client, and saves every model that the builder makes as
- * model/dll_<number>.csm. Nothing in the DLL runs except the builder. The CI does not run it. */
+ * model/dll_<number>.csm (version 2, with the texture coordinates). Nothing in the DLL runs except
+ * the builder. The CI does not run it. */
 #include <direct.h>
+
+#include "textures/model_chunks.h"
 
 /* Game functions of other files. */
 void __cdecl addboxtomodel(const vec3 *center, float half_x, float half_y, float half_z);
 void __cdecl addcylindertomodel(const vec3 *center, const vec3 *rot, float radius, float length);
 void __cdecl model_settritexcoord(int tri, float u, float v);
 void __cdecl setupmodel(int model, int flat);
-void __cdecl savemodelcsm(int model, const char *name);
 
 typedef void(__cdecl *DllBuilder)(int model, int flag);
 
@@ -22,7 +24,6 @@ static int dll_hook_record[8];
 static unsigned char dll_zero[0x1000];
 static int dll_saved;
 static unsigned char *dll_image;
-static int dll_tris[8192 * 3];
 
 /* A table entry that this tool does not provide. */
 static void __cdecl dll_trap(void)
@@ -39,24 +40,11 @@ static void __cdecl dll_setup(int model, int flat)
 
     if (verts <= 0 || tris <= 0 || tris > 8192)
         return;
-    /* setupmodel numbers the corners of the stored triangles one by one. The file needs the vertex
-     * numbers that the builder made, so keep them and write them over the triangle part of the file. */
-    memcpy(dll_tris, cl_data_modeltemp.tris, (size_t)tris * 12);
+    /* Save the model in work before setupmodel: that function renumbers the corners of the triangles.
+     * The file of version 2 keeps the vertex numbers, the texture coordinates and the shading. */
+    snprintf(name, sizeof name, "model/dll_%02x.csm", model);
+    csm2_save_work(name);
     setupmodel(model, flat);
-    snprintf(name, sizeof name, "dll_%02x.csm", model);
-    savemodelcsm(model, name);
-    {
-        char path[64];
-        FILE *file;
-
-        snprintf(path, sizeof path, "model/%s", name);
-        file = fopen(path, "r+b");
-        if (file) {
-            fseek(file, 20 + 36 * verts, SEEK_SET);
-            fwrite(dll_tris, 12, (size_t)tris, file);
-            fclose(file);
-        }
-    }
     dll_saved++;
     fprintf(stderr, "SMOKE DLLMODEL %d vertices %d triangles %d\n", model, verts, tris);
 }

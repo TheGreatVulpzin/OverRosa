@@ -865,6 +865,202 @@ static void bad_wavs(void)
     bad_check("wav-rate-huge", 0, wav_accepts(0x7fffffff, 0x8010, 1, 1000));
 }
 
+/* Files of version 2 (CSMo with chunks): a builder of bytes, then the good and the bad files. */
+static unsigned char v2_bytes[(1 << 21) + 64];
+static size_t v2_length;
+static unsigned char v2_zero[(1 << 20) + 16];
+
+static void v2_begin(void)
+{
+    uint32_t version = 2;
+
+    memcpy(v2_bytes, "CSMo", 4);
+    memcpy(v2_bytes + 4, &version, 4);
+    v2_length = 8;
+}
+
+/* A chunk header with the given length, then size bytes of data (the length may lie). */
+static void v2_chunk(const char *tag, uint32_t length, const void *data, size_t size)
+{
+    memcpy(v2_bytes + v2_length, tag, 4);
+    memcpy(v2_bytes + v2_length + 4, &length, 4);
+    if (size)
+        memcpy(v2_bytes + v2_length + 8, data, size);
+    v2_length += 8 + size;
+}
+
+static void v2_write(const char *name)
+{
+    char path[96];
+    FILE *file;
+
+    snprintf(path, sizeof path, "model/%s", name);
+    file = fopen(path, "wb");
+    if (file) {
+        fwrite(v2_bytes, 1, v2_length, file);
+        fclose(file);
+    }
+}
+
+static const float v2_verts[12] = {0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0};
+static const int v2_tris[6] = {0, 1, 2, 0, 2, 3};
+static const float v2_texc[12] = {1, 0, 1, 0, 1, 0, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f};
+static const int v2_flat[2] = {-2, -2};
+
+/* A good base: positions, triangles, texture coordinates and shading. */
+static void v2_base(int with_texc, int with_shad)
+{
+    v2_begin();
+    v2_chunk("VERT", sizeof v2_verts, v2_verts, sizeof v2_verts);
+    v2_chunk("TRIS", sizeof v2_tris, v2_tris, sizeof v2_tris);
+    if (with_texc)
+        v2_chunk("TEXC", sizeof v2_texc, v2_texc, sizeof v2_texc);
+    if (with_shad)
+        v2_chunk("SHAD", sizeof v2_flat, v2_flat, sizeof v2_flat);
+}
+
+static void bad_v2(void)
+{
+    static const float nan_texc[12] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+    float bad_float[12];
+    int bad_tris[6] = {0, 1, 4, 0, 2, 3};
+    int smooth[2] = {-1, 0};
+    int outside[2] = {-2, 3};
+    int one_shad[1] = {-2};
+    uint32_t nan_bits = 0x7fc00000u;
+
+    v2_base(1, 1);
+    v2_write("v2_ok.csm");
+    bad_load("v2_ok.csm", 1);
+    bad_check("v2-ok-tris", 2, cl_data_model[BAD_MODEL_SLOT].num_tris);
+    bad_check("v2-ok-texcoord", 1, cl_data_modeltemp.tri_texcoords[0].corners[0].u == 1.0f &&
+                                   cl_data_modeltemp.tri_texcoords[1].corners[2].v == 0.5f);
+    bad_check("v2-ok-shading", 1, cl_data_modeltemp.tri_shading[0] == -2 && cl_data_modeltemp.tri_shading[1] == -2);
+
+    v2_base(0, 0);
+    v2_write("v2_min.csm");
+    bad_load("v2_min.csm", 1);
+    bad_check("v2-min-texcoord-zero", 1, cl_data_modeltemp.tri_texcoords[0].corners[0].u == 0.0f);
+    bad_check("v2-min-shading-flat", 1, cl_data_modeltemp.tri_shading[1] == -2);
+
+    v2_base(1, 0);
+    v2_chunk("SHAD", sizeof smooth, smooth, sizeof smooth);
+    v2_write("v2_smooth.csm");
+    bad_load("v2_smooth.csm", 1);
+    bad_check("v2-smooth-shading", 1, cl_data_modeltemp.tri_shading[0] == -1 && cl_data_modeltemp.tri_shading[1] == 0);
+    bad_check("v2-smooth-normals", 1, cl_data_modeltemp.vert_normals[0].z != 0.0f);
+
+    v2_base(1, 1);
+    v2_chunk("XXXX", 5, "hello", 5);
+    v2_write("v2_unknown.csm");
+    bad_load("v2_unknown.csm", 1);
+
+    v2_begin();
+    v2_write("v2_header_only.csm");
+    bad_load("v2_header_only.csm", 0);
+
+    v2_base(1, 1);
+    v2_chunk("VERT", sizeof v2_verts, v2_verts, sizeof v2_verts);
+    v2_write("v2_dup.csm");
+    bad_load("v2_dup.csm", 0);
+
+    v2_begin();
+    v2_chunk("VERT", sizeof v2_verts, v2_verts, sizeof v2_verts);
+    v2_write("v2_no_tris.csm");
+    bad_load("v2_no_tris.csm", 0);
+
+    v2_begin();
+    v2_chunk("TRIS", sizeof v2_tris, v2_tris, sizeof v2_tris);
+    v2_write("v2_no_vert.csm");
+    bad_load("v2_no_vert.csm", 0);
+
+    v2_base(1, 1);
+    v2_chunk("NORM", 0xffffffffu, NULL, 0);
+    v2_write("v2_huge_length.csm");
+    bad_load("v2_huge_length.csm", 0);
+
+    v2_base(1, 1);
+    v2_chunk("NORM", 48, v2_verts, 12);
+    v2_write("v2_short_data.csm");
+    bad_load("v2_short_data.csm", 0);
+
+    v2_base(1, 1);
+    v2_length += 5;
+    v2_write("v2_cut_header.csm");
+    bad_load("v2_cut_header.csm", 0);
+
+    v2_begin();
+    v2_chunk("VERT", 10, v2_verts, 10);
+    v2_chunk("TRIS", sizeof v2_tris, v2_tris, sizeof v2_tris);
+    v2_write("v2_vert_size.csm");
+    bad_load("v2_vert_size.csm", 0);
+
+    v2_begin();
+    v2_chunk("VERT", 0, NULL, 0);
+    v2_chunk("TRIS", sizeof v2_tris, v2_tris, sizeof v2_tris);
+    v2_write("v2_zero_vert.csm");
+    bad_load("v2_zero_vert.csm", 0);
+
+    v2_begin();
+    v2_chunk("VERT", 8193 * 12, v2_zero, 8193 * 12);
+    v2_chunk("TRIS", sizeof v2_tris, v2_tris, sizeof v2_tris);
+    v2_write("v2_many_vert.csm");
+    bad_load("v2_many_vert.csm", 0);
+
+    v2_begin();
+    v2_chunk("VERT", sizeof v2_verts, v2_verts, sizeof v2_verts);
+    v2_chunk("TRIS", sizeof bad_tris, bad_tris, sizeof bad_tris);
+    v2_write("v2_index.csm");
+    bad_load("v2_index.csm", 0);
+
+    v2_base(0, 0);
+    v2_chunk("TEXC", 12, v2_texc, 12);
+    v2_write("v2_texc_count.csm");
+    bad_load("v2_texc_count.csm", 0);
+
+    memcpy(bad_float, nan_texc, sizeof bad_float);
+    memcpy(&bad_float[3], &nan_bits, 4);
+    v2_base(0, 0);
+    v2_chunk("TEXC", sizeof bad_float, bad_float, sizeof bad_float);
+    v2_write("v2_texc_nan.csm");
+    bad_load("v2_texc_nan.csm", 0);
+
+    memcpy(bad_float, v2_verts, sizeof bad_float);
+    nan_bits = 0x7f800000u;
+    memcpy(&bad_float[4], &nan_bits, 4);
+    v2_begin();
+    v2_chunk("VERT", sizeof bad_float, bad_float, sizeof bad_float);
+    v2_chunk("TRIS", sizeof v2_tris, v2_tris, sizeof v2_tris);
+    v2_write("v2_vert_inf.csm");
+    bad_load("v2_vert_inf.csm", 0);
+
+    v2_base(1, 0);
+    v2_chunk("SHAD", sizeof outside, outside, sizeof outside);
+    v2_write("v2_shad_range.csm");
+    bad_load("v2_shad_range.csm", 0);
+
+    v2_base(1, 0);
+    v2_chunk("SHAD", sizeof one_shad, one_shad, sizeof one_shad);
+    v2_write("v2_shad_count.csm");
+    bad_load("v2_shad_count.csm", 0);
+
+    v2_base(1, 1);
+    v2_chunk("NORM", 12, v2_verts, 12);
+    v2_write("v2_norm_count.csm");
+    bad_load("v2_norm_count.csm", 0);
+
+    v2_base(1, 1);
+    v2_chunk("NORM", sizeof bad_float, bad_float, sizeof bad_float);
+    v2_write("v2_norm_inf.csm");
+    bad_load("v2_norm_inf.csm", 0);
+
+    /* A file over the limit of one megabyte, and a version 2 file that a version 1 reader meets. */
+    v2_base(1, 1);
+    v2_chunk("PAD ", (1 << 20) + 8, v2_zero, (1 << 20) + 8);
+    v2_write("v2_too_big.csm");
+    bad_load("v2_too_big.csm", 0);
+}
+
 static int badfiles(void)
 {
     static const char long_name[] = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.csm";
@@ -933,6 +1129,7 @@ static int badfiles(void)
     }
     bad_images();
     bad_wavs();
+    bad_v2();
     bad_maps();
     fprintf(stderr, "SMOKE ASSERT badfiles-all %s\n", bad_failed == 0 ? "PASS" : "FAIL");
     if (bad_failed)
