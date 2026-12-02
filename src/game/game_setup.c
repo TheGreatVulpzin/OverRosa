@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "asset_ids.h"
+#include "assets.h"
 #include "block_mesh.h"
 #include "buildings.h"
 #include "bullets.h"
@@ -309,7 +310,7 @@ void resetgame(void)
 
 void setupgame(void)
 {
-    int i, next, result;
+    int i, next;
     assign_asset_ids();
     strcpy(g_materials[0].name, "concrete");
     g_materiallist.preset_end = 21;
@@ -346,15 +347,8 @@ void setupgame(void)
     g_materiallist.sign = 43;
     strcpy(g_materials[43].name, "sign");
     g_materiallist.num_materials = 44;
-    os_chdir("data");
-    result = os_chdir("texture");
-    listfiles("*.png", 0, 0);
-    removeflieextentions(0);
-    if (result == 0) {
-        os_chdir("..");
-        os_chdir("..");
-    }
-    next = g_filelist.list[0].count;
+    asset_list("data/texture", 0);
+    next =g_filelist.list[0].count;
     for (i = 0; i < next; ++i) {
         int id = g_materiallist.num_materials;
         strcpy(g_materials[id].name, g_filelist.list[0].name[i]);

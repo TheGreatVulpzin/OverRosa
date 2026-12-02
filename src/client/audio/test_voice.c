@@ -7,8 +7,10 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "assets.h"
 #include "system_libs.h"
 #include "audio/speex.h"
+#include "audio/wav.h"
 #include "client.h"
 #include "sr_os.h"
 #include "sr_runtime.h"
@@ -35,21 +37,27 @@ void __cdecl testspeex(int sound, const char *file, int mode)
     TestSpec spec;
     unsigned char *data;
     unsigned length = 0;
-    int changed, frame, i;
+    char file_path[ASSET_PATH_SIZE];
+    int frame, i;
     void *rw;
 
     spec.frequency = 0;
     if (cl_data_audio_enabled == 0)
         return;
-    changed = os_chdir("sound");
-    rw = SDL_RWFromFile(file, "rb");
-    if (SDL_LoadWAV_RW(rw, 1, &spec, &data, &length) != NULL && spec.channels == 1) {
-        memcpy(cl_data_voice_test_samples, data, length);
-        format = AL_FORMAT_MONO16;
+    rw = wav_file_path(file, file_path, sizeof file_path) ? SDL_RWFromFile(file_path, "rb") : NULL;
+    if (rw != NULL && SDL_LoadWAV_RW(rw, 1, &spec, &data, &length) != NULL) {
+        if (wav_accepts(spec.frequency, spec.format, spec.channels, length) &&
+            wav_format(spec.format) == AL_FORMAT_MONO16) {
+            /* The buffer holds 10240 samples. A longer sound loses its end. */
+            if (length > sizeof(cl_data_voice_test_samples))
+                length = sizeof(cl_data_voice_test_samples);
+            memcpy(cl_data_voice_test_samples, data, length);
+            format = AL_FORMAT_MONO16;
+        } else {
+            length = 0;
+        }
         SDL_FreeWAV(data);
     }
-    if (changed == 0)
-        os_chdir("..");
     for (frame = 0; frame < VOICE_FRAMES; frame++) {
         for (i = 0; i < VOICE_FRAME_SAMPLES; i++)
             sr_data_speex.voice_ring[STAGE_RING].samples[frame][i] =

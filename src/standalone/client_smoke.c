@@ -212,12 +212,40 @@ static void sample_window(void *window)
     frame.clip_valid = GetClipCursor(&frame.clip) != 0;
 }
 
+/* A function that a scenario asks the main thread to run before the next buffer swap. */
+static void (*volatile main_task)(void);
+static volatile LONG main_task_done;
+
+/* Run a function on the main thread, which owns the GL context. Return 1 when it ran. */
+static int run_on_main(void (*function)(void))
+{
+    DWORD start = GetTickCount();
+
+    InterlockedExchange(&main_task_done, 0);
+    main_task = function;
+    while (!InterlockedCompareExchange(&main_task_done, 0, 0)) {
+        if (GetTickCount() - start > 5000) {
+            main_task = NULL;
+            return 0;
+        }
+        Sleep(5);
+    }
+    return 1;
+}
+
 /* Copy the frame state before the buffer swap. */
 void __cdecl SDL_GL_SwapWindow(void *window)
 {
     int i, count;
 
     if (!swap_window) swap_window = (void (__cdecl *)(void *))real_function("SDL2.dll", "SDL_GL_SwapWindow");
+    if (main_task) {
+        void (*function)(void) = main_task;
+
+        main_task = NULL;
+        function();
+        InterlockedExchange(&main_task_done, 1);
+    }
     if (!smoke_active()) {
         swap_window(window);
         return;
@@ -531,6 +559,9 @@ static int key_press(int scan) { return key_hold(scan, 0); }
 #include "client_smoke_rejoin.inc"
 #include "client_smoke_window.inc"
 #include "client_smoke_join.inc"
+#include "client_smoke_files.inc"
+#include "client_smoke_assets.inc"
+#include "client_smoke_dllmodels.inc"
 
 static int menus(void)
 {
@@ -639,6 +670,10 @@ static DWORD WINAPI smoke_worker(void *unused)
         else if (!strcmp(scenario, "masterip")) ok = masterip();
         else if (!strcmp(scenario, "joinflood")) ok = joinflood();
         else if (!strcmp(scenario, "lanscan")) ok = lanscan();
+        else if (!strcmp(scenario, "badfiles")) ok = badfiles();
+        else if (!strcmp(scenario, "assets")) ok = assetfiles();
+        else if (!strcmp(scenario, "dllmodels")) ok = dllmodels();
+        else if (!strcmp(scenario, "fuzzfiles")) ok = fuzzfiles();
         else if (!strcmp(scenario, "rejoin") || !strcmp(scenario, "rejoinbuy") || !strcmp(scenario, "rejoinworld")) ok = rejoin();
         else ok = model();
     }
@@ -659,7 +694,7 @@ int client_smoke_start(void)
 {
     scenario = getenv("SR_SMOKE");
     if (!scenario) return 1;
-    if (strcmp(scenario, "play") && strcmp(scenario, "crash") && strcmp(scenario, "menus") && strcmp(scenario, "buildings") && strcmp(scenario, "level") && strcmp(scenario, "model") && strcmp(scenario, "rejoin") && strcmp(scenario, "rejoinbuy") && strcmp(scenario, "rejoinworld") && strcmp(scenario, "windowmodes") && strcmp(scenario, "masterip") && strcmp(scenario, "joinflood") && strcmp(scenario, "lanscan"))
+    if (strcmp(scenario, "play") && strcmp(scenario, "crash") && strcmp(scenario, "menus") && strcmp(scenario, "buildings") && strcmp(scenario, "level") && strcmp(scenario, "model") && strcmp(scenario, "rejoin") && strcmp(scenario, "rejoinbuy") && strcmp(scenario, "rejoinworld") && strcmp(scenario, "windowmodes") && strcmp(scenario, "masterip") && strcmp(scenario, "joinflood") && strcmp(scenario, "lanscan") && strcmp(scenario, "badfiles") && strcmp(scenario, "assets") && strcmp(scenario, "dllmodels") && strcmp(scenario, "fuzzfiles"))
         return fail("unknown scenario");
     {
         const char *directory = getenv("SR_SMOKE_OUTPUT");

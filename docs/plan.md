@@ -77,7 +77,7 @@ Slot rules:
 
 - A slot is a name in a fixed table made from the names the client loads. The table lists the kind, a size limit and, for a texture, a size limit in pixels.
 - Map files use the paths of the base files: `city.sbc`, `building/<name>.sbb` and `block/<name>.sbl`. The file names in `city.sbc` and in each `.sbb` decide which files the map needs. The client checks that every file a map names is in the mod or in the base game.
-- The server cannot add a slot to the table. A name that is not in the table, or does not match the map name rules, is ignored.
+- A mod can add content (see "New content" below), but only through the registries of the client. A name that is not in the table of a registry, or does not match the name rules, is ignored.
 - A slot name is the path of the base file inside the data folder, so the table and the mod paths use one name.
 - A mod layer is for one session. It starts when the player joins and the base files come back when the player leaves. A local mod (the folder `overrosa/mods/`) is a layer that is always on, under the layer of the server.
 
@@ -110,6 +110,7 @@ Most players will use a client that has no OverRosa support: the original game o
 - `allow`: the client plays as usual. The server has no custom map for it, or the custom pack is only visual (textures, sounds, models), which a vanilla client simply does not see.
 - `refuse`: the server drops the join.
 - `hold`: the server puts the client in a holding game. The game shows the original map, accepts no input, and the client stays frozen. The only thing it shows is a chat message such as "This server needs the OverRosa client". The player can read why and leave. The holding game is a server feature (SubVulpes), because only the server core can make a game for one connection. The module gives the server the facts and the default text.
+- `translate`: the server keeps playing with the client, and the module changes what it sends to that connection, as the version translators of other games do. The vanilla client is not changed. The translation lives on the server, in the output path of the packets for each connection. The module keeps a profile for each connection (vanilla or OverRosa with its capabilities). What it can translate: an item type above the base range becomes the base item that the mod names as its `fallback` (a new rifle looks like the AK-47 to a vanilla client); a custom sound is dropped or becomes a base sound that the mod names; a UI widget becomes a chat line. What it cannot translate: a map (the files are on the client, so the simulation would split), a new bullet type, and a rule that the client must run. A pack with such entries still needs `hold` or `refuse`.
 - A pack with `sim` entries (maps) makes `hold` or `refuse` the right answer for a client without OverRosa. A visual pack allows `allow`.
 - The answer comes from the same UDP address and port as the join, so two players behind one address do not look the same. A bad network can lose the ring or the answer. The ring repeats with each join, so a client with OverRosa gets several tries before the server decides.
 
@@ -230,6 +231,8 @@ Status: in progress. Steps 1, 2, 3 and 5 are done on the branch `m1-base` (see `
 4. Done when the test and the fuzz run pass in CI.
 5. Make the fixes for shared code in OpenSubRosa24 first (see "Safety"). M2 can come before the import of M1, so that the tag `overrosa-base` already holds them. If the import comes first, the fixes come in through `upstream`.
 
+Status (2026-12-02): the code is done on the branch `m2-hardening`. Readers: `.csm` model, PNG and zlib, WAV, `.sbl` block, `.sbb` building, `.sbc` city, the file name rule, and the size of the shared image. JPEG, BMP, PSD, HDR and TGA are removed. `badfiles` has 164 checks, the guard build reports no write past an object, and the fuzzer (`tools/fuzz_files.py`) covers the model, PNG, block, building, WAV, name and city readers. The shared fixes go to OpenSubRosa24 in one pull request first. The `badfiles` scenario cannot run on GitHub: the client needs an OpenGL window to reach its main menu, and the runner has none (a try on 2026-12-02 built the client and the guard build, then stopped at the start menu). It stays a local test. The CI builds the smoke targets only. The menus and the level editor match the base client pixel for pixel. Open: a longer fuzz run that starts from real mod files (M6).
+
 ### M3. Asset layer without a network
 
 1. The slot table, `asset_open` and `asset_list`. The loaders call them instead of opening a path (about 9 places, see `m0-facts.md`, section 10).
@@ -238,6 +241,19 @@ Status: in progress. Steps 1, 2, 3 and 5 are done on the branch `m1-base` (see `
 4. Load of a map from the folder: a clean reload of the level.
 5. A smoke scenario: put a changed texture in the folder, join, check the frame.
 6. Done when every slot kind loads from the folder and returns to the default.
+
+Status (2026-12-02): steps 1 and 2 are done on the branch `m3-assets`. The layer is `src/common/assets.c`. The final form of the call is `asset_open(game_path)` and `asset_path(game_path)`, not `asset_open(kind, name)`: every caller already holds the game path (`data/block/x.sbl`), and the layer finds the slot from the folder and the extension. A path that names no slot is never replaced. `asset_list(folder, list)` fills a name list: the game names first, then the names that only the mods hold. The tables that the lists fill have a limit (128 file materials), and the list stops there. The active mods come from `overrosa/mods/active.txt` at the start of the client (`asset_mods_set` is the call for the network code of M5). A mod needs `mod.ini` with `id` equal to its folder and `min_api` from 1 to the API of the build, and no `scripts` folder. Loaders that use it: image, sound, model, block, building and city, and the two lists (blocks, materials). The editors still list the buildings of the game folder only. The smoke scenario `assets` has 94 checks and the guard build reports no write past an object. Open: step 3 (reload at run time), step 4 (a clean reload of the level) and the smoke scenario of step 5 (a changed texture in the frame).
+
+### MA. Audit of limits and load (after M3)
+
+One audit gives both the real limits of the game and the places where it is slow. Run the game with growing counts (buildings, blocks, materials, textures, sounds, models, items, players, vehicles) and measure each run.
+
+1. **Limits.** Make a `city.sbc` with more and more buildings and run the level scenario on the guard build. The guard names the object that gets a write past its end. The result is a table: each limit, its number, and what happens past it. This includes the crash that testers see with many buildings (the cause is not known yet).
+2. **Load.** Profile the server (sampler, bots) and the client (frame time, draw calls, texture uploads, time to the menu). List the largest data objects that are rarely used. The result is a list of the hot places, in order.
+3. **Fixes.** Shared simulation code goes to OpenSubRosa24 first, with the gate as proof, and comes in by `upstream`. Code of the client only (render, audio, UI) stays here, with a measure before and after. A change stays only when the measure shows a gain.
+4. **Bigger limits.** After the audit, a limit that matters goes up, tables that stand alone become growable (heap, with a capacity that the offer sets), and each raised limit is a capability that the ring negotiates, so a vanilla peer never sees it. New ids on the wire use a variable length number or a name with a table that both sides build at the start of the session.
+5. **Dynamic memory.** The goal is that the game has no fixed array that a mod or a server can fill. The plan has three steps. (a) Sort every data object by how the code uses it: an array that code only indexes (textures, models, sounds, item types, materials, block lists, name lists), a table inside a large record with fixed offsets (`Building`, `City`, `BuildingType`, `LevelEditor`), and a table that the network layer sizes by a fixed number of players. (b) Convert the first group with one small helper (a pointer, a capacity and a grow function, with the same index syntax at the call sites), so a table grows when a mod needs more and a hard cap from the offer stops a hostile server. (c) For the second group, split the table out of the record into its own heap block, one record at a time, with the layout test of each record updated. The guard build learns to check the heap tables too, and the audit numbers decide the order. Memory that nobody uses today (for example the 16 MB interior cache) also moves to the heap and shrinks, which helps the 32 bit limit before any 64 bit work.
+6. Done when the table of limits and the list of hot places are in `docs/` with numbers, and each fix has its measure.
 
 ### M4. Host module and the API
 
@@ -272,6 +288,8 @@ Status: in progress. Steps 1, 2, 3 and 5 are done on the branch `m1-base` (see `
 - The SubVulpes module that wraps the host library and reads the mods from its `mods/` folder. The core parts (map load from a mod, the holding game, the saved world) are SubVulpes work.
 - Install of a Workshop mod from the OverRosa client, and mod addresses (Workshop, GitHub) in the offer.
 - Models with bones.
+- A 64 bit build, if the audit shows that the memory of 32 bits is a limit. Work: find every pointer stored in an `int`, check each size assert of a record that holds a pointer, build SDL2, OpenAL and Speex for 64 bits, and decide about the float math (the 32 bit build uses x87, a 64 bit build uses SSE, so the last bits of some results change). The clean native client has no lifted code, so it is the first target.
+- A Vulkan renderer, only if a profile shows that the client is limited by the OpenGL driver. The first step is a small renderer interface in front of the GL calls (this also helps a 64 bit build and the tests). A run of the OpenGL client on a translation layer (for example Zink) costs no code and shows if Vulkan would help.
 - A list of servers with OverRosa support, if the master server lets it.
 
 ## Mod format
@@ -284,6 +302,40 @@ OverRosa has its own mod format. It does not depend on SubVulpes, so OverRosa wo
 - The folder `scripts/` is reserved for Lua scripts. The 0.1 client refuses a mod that has it.
 - Use with SubVulpes: the pack source of SubVulpes reads an `.svmod` or a Workshop item, finds the mod folder inside it (or maps its manifest to `mod.ini`) and gives it to the module. The Workshop can keep its own manifest and its catalog. A bundle (plugin and mod) gives the module only its mod part.
 - Another system writes its own pack source, or builds a plain mod folder.
+
+## Decisions of 2026-12-02
+
+1. **Leaving a server.** When the player leaves a server, the layer of that server goes away and every slot goes back to its default file (or to the local mods that are always on). The demo and the menu use the default game.
+2. **Client mods in the answer.** The answer packet (step 3 of "Negotiation") carries a manifest of the client side mods that the player has turned on: for each mod the id, the version and the hash of its file list. The manifest holds only the cosmetic mods (texture, sound, model). The player sees the list in the consent screen of the first join, and can turn the sending off (the server then sees no client mods).
+3. **The server decides.** The policy callback of the host module gets the manifest. The server can accept all client mods, accept only some (a list of ids or of hashes), or refuse any client mod. A refusal tells the client which mod to turn off, and the client can leave or play without that mod. The server keeps the list of the client mods of each player as long as the connection lasts, and may log it (id, version, hash). It never stores files of the client.
+4. **Two kinds of mod, by file.** A mod with a world file (`data/city.sbc`, `data/block`, `data/building`) is a world mod. It counts only when the server offers it and the hash is the same. The client ignores the world files of a local mod on any other server. The other files are cosmetic.
+5. **No limit on the servers.** The client joins any server, as the game does. No master server list is required. The protection is on the side of the files: consent for each server, hard limits on size and rate, a quota for the cache, and a local list of servers that the player blocks or trusts.
+6. **A debug executable.** The normal build ignores `SR_DEBUGIT`. A second executable has the editors and the model viewer and cannot join a server: it starts the game and the demo only.
+7. **Editors.** The editors of the game stay as they are. A map editor from outside writes the formats that the game reads (`.sbb` versions 6 to 10, `.sbl` versions 1 and 2, `.sbc` version 6) into a folder of a mod.
+
+## New content
+
+A mod does not only replace files. It can add sounds, textures, models, items and effects that a plugin of the server then uses. This is part of the design from the start, because it decides the shape of the asset layer.
+
+What the client already has: the layer finds a file by its game path, so a new file name resolves like a replaced one (`sound/siren2.wav` from a mod). What it needs on top is a registry for each kind, which gives a new name a number at run time:
+
+| Kind | Table in the game | Used by the base | Free for mods | How a mod adds one |
+| --- | --- | --- | --- | --- |
+| Sound | 256 buffers | 25 files and the generated sounds (count in M3) | the rest | A file `sound/<name>.wav`. The registry gives the next free buffer. |
+| Texture | 4096 | count in M3 | the rest | A file `texture/<name>.png`. |
+| Model | 1024 | count in M3 | the rest | A file `model/<name>.csm` (a model slot table is part of M3). |
+| Item type | 64 records | 27 | 37 | A data file `items/<name>.ini` (see below). The id comes after the base ids, in the order of the offer. |
+
+Rules:
+
+1. **Names have a namespace.** A new asset is named `<mod id>:<name>` in a plugin call, so two mods never take the same name. The number is made from the order of the offer, so the server and every client get the same numbers (as for the blocks). A vanilla client never sees such a number.
+2. **An item is data and code apart.** An item type has a record of numbers and a name (price, mass, fire delay, bullet type, ammo, muzzle, grip, size, name) and the files for its look (model, texture, sounds, icon). The record is data. A gun that uses the bullet types and the behavior of the base (a new rifle, a new pistol, a new magazine, a tool with a price and a size) needs no code, only a data file in the mod. The server and the client read the same record, because the shop, the fire delay and the bullets are part of the simulation. A new behavior (an item that changes the screen, a gun with a special rule) is code, so it is a plugin of the server (SubVulpes) plus a client script (later).
+3. **A sound that a plugin calls.** The base has no packet that plays a sound by number from the server. A new packet type (from the free types, for OverRosa clients only) carries "play sound N at this place" and "play sound N for you". A vanilla client ignores it. The host module gives the plugin a call such as `play_sound("<mod id>:<name>", place)`.
+4. **UI effects.** A plugin may ask the client to show a short text, an icon or a bar, through a small fixed set of widgets (a message on the screen, a bar, an icon). A mod gives the pictures and the text. A free UI (a new layout, a new screen) is Lua on the client, later.
+5. **Vanilla clients.** New items change the wire (an item type number above the base range), so a server with such items must refuse or hold a client without OverRosa. The ring and the policy callback already do this (see "Clients without OverRosa"). A sound or a picture alone does not change the wire, and a vanilla client plays without it.
+6. **The limits stay.** The number of new assets of one kind has a limit (the table size above), and the offer is refused when it is too large.
+
+Order of work: M3 builds the registries for sounds, textures and models (a name gives a number at run time, and a reload by number). M4 adds the packets and the host calls. The data files for items come with M6, together with the model slots, because an item needs its model.
 
 ## Open questions
 

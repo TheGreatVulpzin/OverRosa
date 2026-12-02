@@ -4,13 +4,18 @@
 #include <math.h>
 #include <stdint.h>
 
+#include <stdio.h>
+#include <string.h>
+
+#include "assets.h"
 #include "system_libs.h"
 #include "client.h"
 #include "sr_math.h"
 #include "sr_os.h"
 #include "sr_runtime.h"
 
-enum { AL_FORMAT_MONO8 = 0x1100, AL_FORMAT_MONO16 = 0x1101, AUDIO_S8 = 0x8008,
+enum { AL_FORMAT_MONO8 = 0x1100, AL_FORMAT_MONO16 = 0x1101, AUDIO_U8 = 0x0008, AUDIO_S8 = 0x8008,
+       AUDIO_S16LSB = 0x8010, WAV_MIN_RATE = 4000, WAV_MAX_RATE = 96000, WAV_MAX_SECONDS = 30,
        TONE_SAMPLES = 0x4000, NOISE_SAMPLES = 0x10000, SAMPLE_RATE = 44100, SAMPLE_RATE_HZ = 0xac44 };
 
 #define g_soundlist sr_data_soundlist
@@ -23,32 +28,124 @@ typedef struct WavSpec {
     uint8_t rest[25];
 } WavSpec;
 
-/* Load the file of the sound folder. Only a mono file loads. A file of 8 bit samples uses the
- * 8 bit format, and every other file uses the 16 bit format. The record keeps the reference
- * distance and the loaded flag becomes 1. The folder changes back only when it changed. */
+/* Say if a sound is safe to give to OpenAL. The sound must be mono, with 8 bit or 16 bit
+ * integer samples, a rate from 4000 to 96000 Hz, and a length from one sample to 30 seconds.
+ * The 16 bit samples must be little endian. */
+int wav_accepts(int frequency, unsigned format, unsigned channels, unsigned length)
+{
+    unsigned bytes;
+    unsigned long long limit;
+
+    if (channels != 1)
+        return 0;
+    if (format == AUDIO_U8 || format == AUDIO_S8)
+        bytes = 1;
+    else if (format == AUDIO_S16LSB)
+        bytes = 2;
+    else
+        return 0;
+    if (frequency < WAV_MIN_RATE || frequency > WAV_MAX_RATE)
+        return 0;
+    limit = (unsigned long long)frequency * bytes * WAV_MAX_SECONDS;
+    return length >= bytes && length <= limit;
+}
+
+/* The format of OpenAL for an accepted sound. */
+int wav_format(unsigned format)
+{
+    return (format == AUDIO_U8 || format == AUDIO_S8) ? AL_FORMAT_MONO8 : AL_FORMAT_MONO16;
+}
+
+/* Give the path of a file of the sound folder, or of the mod that replaces it. Return 0 when the
+ * name does not fit. */
+int wav_file_path(const char *name, char *out, size_t size)
+{
+    char game_path[ASSET_PATH_SIZE];
+    int length = snprintf(game_path, sizeof game_path, "sound/%s", name);
+
+    return length > 0 && (size_t)length < sizeof game_path && asset_path(game_path, out, size) >= 0;
+}
+
+/* The sounds that came from a file of a slot. A sound loads again when its file changes. */
+enum { TRACKED_SOUNDS = 128 };
+
+typedef struct TrackedSound {
+    int sound;
+    float reference;
+    char name[64];
+    char resolved[ASSET_PATH_SIZE];
+} TrackedSound;
+
+static TrackedSound tracked_sounds[TRACKED_SOUNDS];
+static int tracked_sound_total;
+
+static void track_sound(int sound, const char *name, float reference, const char *resolved)
+{
+    TrackedSound *entry = NULL;
+    int i;
+
+    if (strlen(name) >= sizeof entry->name)
+        return;
+    for (i = 0; i < tracked_sound_total; i++)
+        if (tracked_sounds[i].sound == sound) {
+            entry = &tracked_sounds[i];
+            break;
+        }
+    if (entry == NULL) {
+        if (tracked_sound_total >= TRACKED_SOUNDS)
+            return;
+        entry = &tracked_sounds[tracked_sound_total++];
+    }
+    entry->sound = sound;
+    entry->reference = reference;
+    strcpy(entry->name, name);
+    snprintf(entry->resolved, sizeof entry->resolved, "%s", resolved);
+}
+
+/* Load the file of the sound folder. The loader refuses a sound that wav_accepts refuses. The
+ * record keeps the reference distance and the loaded flag becomes 1. */
 void __cdecl loadwav(int sound, const char *path, float reference)
 {
     SoundBuffer *record = &cl_data_sound_buffers[sound];
-    int changed;
+    char file_path[ASSET_PATH_SIZE];
     void *file;
     WavSpec spec;
-    unsigned char *data;
-    unsigned length;
+    unsigned char *data = NULL;
+    unsigned length = 0;
 
     if (cl_data_audio_enabled == 0)
         return;
-    changed = os_chdir("sound");
-    file = SDL_RWFromFile(path, "rb");
-    if (SDL_LoadWAV_RW(file, 1, &spec, &data, &length) != NULL && spec.channels == 1) {
-        int format = (spec.format == 8 || spec.format == AUDIO_S8) ? AL_FORMAT_MONO8 : AL_FORMAT_MONO16;
+    file = wav_file_path(path, file_path, sizeof file_path) ? SDL_RWFromFile(file_path, "rb") : NULL;
+    if (file != NULL && SDL_LoadWAV_RW(file, 1, &spec, &data, &length) != NULL) {
+        if (wav_accepts(spec.frequency, spec.format, spec.channels, length)) {
+            /* A 16 bit sound with an odd length loses its last byte. */
+            int size = (int)(wav_format(spec.format) == AL_FORMAT_MONO16 ? (length & ~1u) : length);
 
-        alBufferData(record->buffer, format, data, (int)length, spec.frequency);
+            alBufferData(record->buffer, wav_format(spec.format), data, size, spec.frequency);
+            record->reference = reference;
+            record->loaded = 1;
+            track_sound(sound, path, reference, file_path);
+        }
         SDL_FreeWAV(data);
-        record->reference = reference;
-        record->loaded = 1;
     }
-    if (changed == 0)
-        os_chdir("..");
+}
+
+/* Load again each sound whose file is not the file that it was loaded from. Call it when no sound
+ * plays on the buffers (a buffer in use cannot take new data). Return the number of sounds loaded again. */
+int sounds_reload_changed(void)
+{
+    int count = tracked_sound_total, reloaded = 0, i;
+
+    for (i = 0; i < count; i++) {
+        TrackedSound copy = tracked_sounds[i];
+        char now[ASSET_PATH_SIZE];
+
+        if (!wav_file_path(copy.name, now, sizeof now) || strcmp(now, copy.resolved) == 0)
+            continue;
+        loadwav(copy.sound, copy.name, copy.reference);
+        reloaded += strcmp(tracked_sounds[i].resolved, now) == 0;
+    }
+    return reloaded;
 }
 
 /* The two tones of the dial pad key: the column and the row, in Hz. Key 0 is the fourth row. */

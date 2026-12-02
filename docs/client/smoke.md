@@ -116,7 +116,7 @@ original executable fills past its end into idle data. Give the real size, or ad
 - `tools/re/map_address.py <exe>.map <file>` turns the `SAMPLE` and `CRASH` addresses of a log into function names.
   Put each `SAMPLE` line on its own line first.
 - `SR_SMOKE_HIDDEN=1` hides the window. `SR_NATIVE_SAMPLE=1` prints the main thread once a second in a smoke run.
-- `SR_DEBUGIT=1` shows the editors in the main menu. The smoke driver sets it.
+- `SR_DEBUGIT=1` shows the editors in the main menu. Only the smoke build reads it, and the smoke driver sets it. The normal executable ignores it.
 
 Compare the native executable with the first one on the same scenarios:
 
@@ -124,8 +124,9 @@ Compare the native executable with the first one on the same scenarios:
 python -I instrumentation/client/smoke.py build/hook/overrosa_client_native_smoke.exe menus level --compare <other smoke exe>
 ```
 
-`menus` and the level editor give 0.0 percent of different pixels. The 3D scene of the demo differs a little:
-the color of some cars is random.
+`menus` and the level editor give 0.0 percent of different pixels. The main menu differs by about 0.2 percent
+when the two clients have different name texts. The 3D scene of the demo differs in about 90 percent of the pixels
+by 1 or 2 levels, even between two runs of the same executable. The color of some cars is random.
 
 Find a layout bug in this order:
 
@@ -143,6 +144,10 @@ use `SR_NATIVE_SAMPLE=1` for a smoke run.
   `SR_SMOKE_DESKTOP=1` also saves a capture of the whole primary monitor for each step (`desktop/<step>.bmp` in the output folder). The capture shows every window on the screen, so it is off by default, only this scenario uses it, and you must delete the files after you read them. In the two full screen modes the capture can show an old frame (the system does not compose the window), so trust the framebuffer shots and the `SMOKE WINDOW` lines there.
 - `joinflood` opens the server list and sends 1600 pongs to the client socket, each from another sender port (`src/standalone/client_smoke_net.c`). The list must stop at its size (1024 servers). Run it with the guard build: a write past the array prints `GUARD cl_data_join_servers`.
 - `lanscan` starts a server of this repository on the same computer and opens the server list. The list must find the server with no address typed (`docs/client/lan.md`). The log prints each server with its sender address and each network of the computer with `answered` or `no answer`. Set `SR_SMOKE_LAN_ALL=1` to fail when a network gets no answer.
+- `badfiles` writes model files that a hostile server could send into the `model` folder and calls `loadmodelcsm` on each one (`src/standalone/client_smoke_files.inc`): bad magic or version, counts of zero, above the limit or negative, a size that does not match the counts, a not-a-number or infinite float, a triangle index outside the vertices, and names with a folder part. Each bad file must be refused and must leave the model in work as it was. A valid file and the model `data/weapon/ak47.csm` of the game must load. Run it with the guard build.
+- `assets` tests the asset layer (`src/common/assets.c`, `src/standalone/client_smoke_assets.inc`). It makes mod folders in `overrosa/mods/`, turns them on and off, and checks which file each slot gives, that a path with no slot is never replaced, that the name lists keep the game names first, that a later mod wins, that a mod with a wrong id, a wrong `min_api`, a `scripts` folder or no manifest is refused, and that the list file `active.txt` works. Then the image, block and model loaders read a file of a mod. It removes `active.txt` at the end.
+- `dllmodels` is a local tool, not a test, and the CI does not run it. It maps a DLL that replaces the item models (the path is in `SR_MODEL_DLL`) with `DONT_RESOLVE_DLL_REFERENCES`, so no start code of the DLL runs. It gives the model builder of the DLL the mesh functions of this client and saves each model that the builder makes as `model/dll_<number>.csm` (the number is the model number of the game: 0x20 and up are the items). The files stay in `build/` and are not versioned. They are sample models for the model slots (milestone M3). Only run it on a DLL that you trust: the builder is code of that DLL.
+- `fuzzfiles` changes the bytes of real model and PNG files at random and gives the result to `loadmodelcsm` and `load_png_limited`. `SR_SMOKE_FUZZ_SECONDS` sets the time (60 by default) and `SR_SMOKE_FUZZ_SEED` the seed (the same seed gives the same cases). A crash leaves the last case in the folder (`model/fz_<seed>.csm`), and the log names the last batch of cases (`SR_SMOKE_FUZZ_SKIP=<n>` replays from there). Run it with the guard build, through `tools/fuzz_files.py`.
 - `rejoin`, `rejoinbuy` and `rejoinworld` start a dedicated server of this repository (`build/hook/opensubrosa_server.exe`, folder `build/smoke_server`, port 27584), join it with the Direct IP field, leave with Esc and E, and start the demo.
   `rejoinbuy` first picks a team, waits for the player, takes the debug money and buys a gun and a magazine (round game). `rejoinworld` runs the server with game type 4 (world game, no shop menu).
   The demo must show its own player with 50000 and a live body. A view that still names the player of the joined game shows the money of that game and no body. Set `SR_SMOKE_DEBUGIT=0` to run without the debug flag.
