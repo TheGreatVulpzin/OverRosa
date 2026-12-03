@@ -672,31 +672,35 @@ static void draw_download(OverRosaJoin *j)
     drawbitmap(NO_BITMAP_VALUE, 212.0f, 64.0f, 600.0f * fraction, 12.0f, 0, 0.9f, 0.9f, 0.9f, 1.0f);
 }
 
-/* A message in the middle of the screen: a title, a line, the detail, and the buttons under them. */
-static void draw_message(const char *title, const char *line, const char *detail, const char *file)
+/* A message in the middle of the screen, like the error screen of a game that cannot connect: a short
+ * title, the description of the error, and then (when there is one) a simple reason in a smaller and
+ * dimmer text. The buttons are under them. */
+static void draw_message(const char *title, const char *description, const char *reason, const char *file)
 {
-    char text[200];
+    char text[200], lines[4][96];
     float y = 232.0f;
+    int i, n;
 
     write_text(title, 512.0f, y, 20.0f, 1, 1.0f);
     y = (float)(y + 40.0);
-    if (line != NULL) {
-        write_text(line, 512.0f, y, 16.0f, 1, 1.0f);
-        y = (float)(y + 28.0);
-    }
-    if (detail != NULL) {
-        char lines[4][96];
-        int i, n;
-
-        overrosa_safe_text(detail, text, sizeof text);
-        n = overrosa_wrap(text, 70, lines, 4);
+    if (description != NULL) {
+        overrosa_safe_text(description, text, sizeof text);
+        n = overrosa_wrap(text, 64, lines, 3);
         for (i = 0; i < n; i++) {
-            write_text(lines[i], 512.0f, y, 16.0f, 1, 0.85f);
-            y = (float)(y + 22.0);
+            write_text(lines[i], 512.0f, y, 16.0f, 1, 1.0f);
+            y = (float)(y + 24.0);
+        }
+    }
+    if (reason != NULL && reason[0] != 0) {
+        overrosa_safe_text(reason, text, sizeof text);
+        n = overrosa_wrap(text, 76, lines, 3);
+        for (i = 0; i < n; i++) {
+            write_text(lines[i], 512.0f, y + 4.0f, 14.0f, 1, 0.65f);
+            y = (float)(y + 20.0);
         }
     }
     if (file != NULL)
-        write_text(file, 512.0f, y + 6.0f, 14.0f, 1, 0.65f);
+        write_text(file, 512.0f, y + 8.0f, 14.0f, 1, 0.65f);
 }
 
 void overrosa_join_draw(OverRosaJoin *j)
@@ -719,14 +723,14 @@ void overrosa_join_draw(OverRosaJoin *j)
         if (strstr(j->flow.error, "hash") != NULL)
             draw_message("Download failed", "A file from this server failed the hash check. Please try again.", NULL, name[0] != 0 ? name : NULL);
         else
-            draw_message("Download failed", NULL, j->flow.error, name[0] != 0 ? name : NULL);
+            draw_message("Download failed", j->flow.error, NULL, name[0] != 0 ? name : NULL);
         break;
     }
     case OR_PHASE_INCOMPATIBLE:
-        draw_message("You cannot join this server", "Your client is incompatible with this server:", j->flow.error, NULL);
+        draw_message("Failed to connect", "Your client is incompatible with this server.", j->flow.error, NULL);
         break;
     case OR_PHASE_FAILED:
-        draw_message("You cannot join this server", NULL, j->flow.error, NULL);
+        draw_message("Failed to connect", j->flow.error, NULL, NULL);
         break;
     default:
         break;

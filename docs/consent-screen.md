@@ -48,7 +48,7 @@ The offer gets two optional fields (`protocol.md`). A client that does not know 
 ## The screens around it
 
 - **Download:** `Downloading... 3 of 5 files (1.2 MB of 4.0 MB)` and a `[Cancel]` button. Cancel joins with the default files if no mod is `required`, and returns to the menu if one is.
-- **Incompatible server:** the title is `You cannot join this server`. The next line is `Your client is incompatible with this server:` and then the reason of the server (at most 128 characters), for example `Version is below 1.2.5 (capability id not supported)`. The client shows the reason as it is. One button: `[Back]`.
+- **Incompatible server:** the screen of a game that cannot connect. The title is `Failed to connect`, the description is `Your client is incompatible with this server.`, and under it, in a smaller and dimmer text, the simple reason of the server when it gave one (at most 128 characters), for example `Version is below 1.2.5`. The client shows the reason as it is. The text is in the middle of the screen, and the button `[Back]` is under it. Other failures of the join use the same screen: the title `Failed to connect` and the description of the error.
 - **A file fails the hash check:** `A file from this server failed the hash check. Please try again.` The client drops the file, shows the name of the file, and offers `[Try again]` and `[Cancel]`.
 
 ## What the hash check is
