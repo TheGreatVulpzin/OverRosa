@@ -485,8 +485,9 @@ static int push(SmokeEvent *event)
     return push_event(event) == 1 || fail("SDL_PushEvent");
 }
 
-/* Click the item with this number. "text" names it in the log. */
-static int click_item(int wanted, const char *text)
+/* Click the item with this number, at a place of its box (0 to 1 from the top left; the item may be hidden:
+ * an area that draws nothing). "text" names it in the log. */
+static int click_item_at(int wanted, double across, double down, int hidden_ok, const char *text)
 {
     SmokeFrame view = snapshot();
     SmokeEvent event = {0};
@@ -494,9 +495,9 @@ static int click_item(int wanted, const char *text)
     const SmokeItem *item;
     if (index < 0 || !view.window || view.width <= 0 || view.height <= 0) return fail(text);
     item = &view.items[index];
-    if (item->disabled || item->hidden || !(item->width > 0) || !(item->height > 0)) return fail(text);
-    x = (int)((item->x + item->width * 0.5) * view.width / MENU_WIDTH);
-    y = (int)((item->y + item->height * 0.5) * view.height / MENU_HEIGHT);
+    if (item->disabled || (item->hidden && !hidden_ok) || !(item->width > 0) || !(item->height > 0)) return fail(text);
+    x = (int)((item->x + item->width * across) * view.width / MENU_WIDTH);
+    y = (int)((item->y + item->height * down) * view.height / MENU_HEIGHT);
     if (x < 0 || x >= view.width || y < 0 || y >= view.height) return fail("button outside window");
 #ifdef SR_CLIENT_NATIVE
     /* The frame may be smaller than the window: the game maps the window position back. */
@@ -529,6 +530,11 @@ static int click_item(int wanted, const char *text)
     event.button.state = 0;
     if (!push(&event) || !index) return 0;
     return wait_screen(NULL, INPUT_FRAMES, 0, FRAME_MS, "mouse release");
+}
+
+static int click_item(int wanted, const char *text)
+{
+    return click_item_at(wanted, 0.5, 0.5, 0, text);
 }
 
 static int click(const char *text)
@@ -685,7 +691,7 @@ static DWORD WINAPI smoke_worker(void *unused)
         else if (!strcmp(scenario, "showcase")) ok = showcase();
         else if (!strcmp(scenario, "fuzzfiles")) ok = fuzzfiles();
         else if (!strcmp(scenario, "rejoin") || !strcmp(scenario, "rejoinbuy") || !strcmp(scenario, "rejoinworld")) ok = rejoin();
-        else if (!strcmp(scenario, "consent") || !strcmp(scenario, "consentrefuse") || !strcmp(scenario, "consentinfo") || !strcmp(scenario, "consentsources")) ok = consent();
+        else if (!strcmp(scenario, "consent") || !strcmp(scenario, "consentrefuse") || !strcmp(scenario, "consentinfo") || !strcmp(scenario, "consentsources") || !strcmp(scenario, "consentsourcesno") || !strcmp(scenario, "consentmany") || !strcmp(scenario, "consentbad")) ok = consent();
         else if (!strcmp(scenario, "modmanager")) ok = modmanager();
         else ok = model();
     }
@@ -706,7 +712,7 @@ int client_smoke_start(void)
 {
     scenario = getenv("SR_SMOKE");
     if (!scenario) return 1;
-    if (strcmp(scenario, "play") && strcmp(scenario, "crash") && strcmp(scenario, "menus") && strcmp(scenario, "buildings") && strcmp(scenario, "level") && strcmp(scenario, "model") && strcmp(scenario, "rejoin") && strcmp(scenario, "rejoinbuy") && strcmp(scenario, "rejoinworld") && strcmp(scenario, "windowmodes") && strcmp(scenario, "masterip") && strcmp(scenario, "joinflood") && strcmp(scenario, "lanscan") && strcmp(scenario, "badfiles") && strcmp(scenario, "assets") && strcmp(scenario, "dllmodels") && strcmp(scenario, "showcase") && strcmp(scenario, "fuzzfiles") && strcmp(scenario, "consent") && strcmp(scenario, "consentrefuse") && strcmp(scenario, "consentinfo") && strcmp(scenario, "consentsources") && strcmp(scenario, "modmanager"))
+    if (strcmp(scenario, "play") && strcmp(scenario, "crash") && strcmp(scenario, "menus") && strcmp(scenario, "buildings") && strcmp(scenario, "level") && strcmp(scenario, "model") && strcmp(scenario, "rejoin") && strcmp(scenario, "rejoinbuy") && strcmp(scenario, "rejoinworld") && strcmp(scenario, "windowmodes") && strcmp(scenario, "masterip") && strcmp(scenario, "joinflood") && strcmp(scenario, "lanscan") && strcmp(scenario, "badfiles") && strcmp(scenario, "assets") && strcmp(scenario, "dllmodels") && strcmp(scenario, "showcase") && strcmp(scenario, "fuzzfiles") && strcmp(scenario, "consent") && strcmp(scenario, "consentrefuse") && strcmp(scenario, "consentinfo") && strcmp(scenario, "consentsources") && strcmp(scenario, "consentsourcesno") && strcmp(scenario, "consentmany") && strcmp(scenario, "consentbad") && strcmp(scenario, "modmanager"))
         return fail("unknown scenario");
     {
         const char *directory = getenv("SR_SMOKE_OUTPUT");

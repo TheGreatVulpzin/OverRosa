@@ -6,8 +6,11 @@
  *                  Cancel (the session layer off), and a second join that skips the consent screen.
  *   consentrefuse  the host refuses the client: the screen "You cannot join this server".
  *   consentinfo    the host has no mods: the screen with the information of the server only.
- *   consentsources the host gives an address on a website that the client does not trust: the screen
- *                  that asks about it, Cancel back to the consent screen, the answer, trusted.txt.
+ *   consentbad     a file of the host changes after the offer: "Download failed", Try again, and Cancel.
+ *   consentmany    the host offers 8 mods: the scroll bar of the table, and all 8 are in use after the download.
+ *   consentsources the host gives addresses on two websites that the client does not trust: one question for
+ *                  each website. The answers are Yes and remember my choice, then No. Only the first is in trusted.txt.
+ *   consentsourcesno  the same two questions with the answers swapped: No, then Yes and remember my choice.
  *
  *   modmanager     (no host) the Mod Manager from the main menu: three local mods, toggles, the mod with scripts that
  *                  cannot be turned on, the other tab, and Back.
@@ -19,13 +22,13 @@ int asset_core_session_mod_count(void);
 int asset_core_mod_count(void);
 
 /* The tabs and the toggles of the table of mods (see overrosa_join.c). */
-enum { CONSENT_TAB_MODS = 6, CONSENT_TAB_INFO = 7, CONSENT_FIRST_TOGGLE = 10 };
+enum { CONSENT_TAB_MODS = 6, CONSENT_TAB_INFO = 7, CONSENT_SCROLL_UP = 16, CONSENT_SCROLL_DOWN = 17, CONSENT_SCROLL_TRACK = 18, CONSENT_SCROLL_THUMB = 19, CONSENT_FIRST_TOGGLE = 10 };
 
 static int consent_screen(const SmokeFrame *v) { return item_index(v, "Remember my choice") >= 0; }
 /* The screen of a server without mods: Cancel and Join, and nothing to remember. */
 static int info_screen(const SmokeFrame *v) { return item_index(v, "Join") >= 0 && item_index(v, "Cancel") >= 0 && item_index(v, "Remember my choice") < 0; }
-/* The screen about the websites of the files: it has the toggle that keeps the answers. */
-static int sources_screen(const SmokeFrame *v) { return item_index(v, "Add to my trusted list") >= 0; }
+/* The question about the websites of the files: it has the button that keeps the answer. */
+static int sources_screen(const SmokeFrame *v) { return item_index(v, "Yes and remember my choice") >= 0; }
 static int trusted_has(const char *host)
 {
     char text[512];
@@ -42,6 +45,7 @@ static int session_is_on(const SmokeFrame *v) { (void)v; return asset_core_sessi
 static int session_is_off(const SmokeFrame *v) { (void)v; return !asset_core_session_active(); }
 /* The screens with a Back button as their only item: "You cannot join this server" and its kin. */
 static int back_only_screen(const SmokeFrame *v) { return v->count == 2 && item_index(v, "Back") == 1 && v->items[0].text[0] == 0; }
+static int download_failed_screen(const SmokeFrame *v) { return item_index(v, "Try again") >= 0; }
 static int connecting_screen(const SmokeFrame *v) { return v->count == 1 && item_index(v, "Cancel") == 0; }
 
 static int consent_assert(const char *name, int ok)
@@ -109,19 +113,51 @@ static int consent(void)
             !wait_screen(connecting_screen, 3, 0, STEP_MS, "connecting after Join") || !click("Cancel")) return 0;
         return consent_back_to_main();
     }
-    if (!strcmp(scenario, "consentsources")) {
+    if (!strcmp(scenario, "consentbad")) {
+        /* A file of the host changed after the offer: the download fails the hash check, and nothing is in use. */
+        if (!wait_screen(consent_screen, 3, 0, 60000, "consent screen") || !click("Join") ||
+            !wait_screen(download_failed_screen, 3, 0, 60000, "download failed") || !shot("download-failed") ||
+            !consent_assert("bad-no-session", !asset_core_session_active()) ||
+            !click("Try again") || !wait_screen(download_failed_screen, 3, 0, 60000, "download failed again") ||
+            !consent_assert("bad-still-no-session", !asset_core_session_active()) || !click("Cancel")) return 0;
+        return consent_back_to_main();
+    }
+    if (!strcmp(scenario, "consentmany")) {
+        /* Eight mods: the table shows six rows and has a scroll bar. The arrow down scrolls one row, a click at
+         * the bottom of the track takes the thumb there, a click on the arrow up scrolls one row back, and a click
+         * at the top of the track takes the thumb back. The last mod is required. */
+        if (!wait_screen(consent_screen, 3, 0, 60000, "consent screen") || !shot("many-top") ||
+            !click_item_at(CONSENT_SCROLL_DOWN, 0.5, 0.5, 1, "arrow down") || !wait_screen(consent_screen, 3, 0, STEP_MS, "one row down") ||
+            !shot("many-one-row") ||
+            !click_item_at(CONSENT_SCROLL_TRACK, 0.5, 0.98, 1, "track bottom") || !wait_screen(consent_screen, 3, 0, STEP_MS, "scrolled down") ||
+            !shot("many-bottom") ||
+            !click_item_at(CONSENT_SCROLL_UP, 0.5, 0.5, 1, "arrow up") || !wait_screen(consent_screen, 3, 0, STEP_MS, "one row up") ||
+            !shot("many-one-row-up") ||
+            !click_item_at(CONSENT_SCROLL_TRACK, 0.5, 0.02, 1, "track top") || !wait_screen(consent_screen, 3, 0, STEP_MS, "scrolled up") ||
+            !shot("many-top-again") ||
+            !click("Join")) return 0;
+        if (!wait_screen(session_is_on, 3, 0, 60000, "files downloaded and in use") ||
+            !consent_assert("many-eight-mods", asset_core_session_mod_count() == 8) ||
+            !wait_screen(connecting_screen, 3, 0, STEP_MS, "connecting after the download") || !click("Cancel")) return 0;
+        return consent_back_to_main();
+    }
+    if (!strcmp(scenario, "consentsources") || !strcmp(scenario, "consentsourcesno")) {
+        int remember_first = !strcmp(scenario, "consentsources");
+
         if (!wait_screen(consent_screen, 3, 0, 60000, "consent screen") || !shot("consent") ||
             !click("CLIENT MODS") || !wait_screen(manager_screen, 3, 0, STEP_MS, "Mod Manager from the consent screen") || !shot("manager-from-consent") ||
             !click("Back") || !wait_screen(consent_screen, 3, 0, STEP_MS, "back to the consent screen") || !click("Join") ||
-            !wait_screen(sources_screen, 3, 0, STEP_MS, "websites screen") || !shot("sources")) return 0;
+            !wait_screen(sources_screen, 3, 0, STEP_MS, "websites question") || !shot("sources")) return 0;
         if (!consent_assert("sources-no-session", !asset_core_session_active()) || !consent_assert("sources-not-trusted-yet", !trusted_has("untrusted.example"))) return 0;
-        /* Cancel goes back to the consent screen, and Join asks again. */
-        if (!click("Cancel") || !wait_screen(consent_screen, 3, 0, STEP_MS, "back to consent") || !click("Join") ||
-            !wait_screen(sources_screen, 3, 0, STEP_MS, "websites screen again")) return 0;
-        if (!click_item(CONSENT_FIRST_TOGGLE, "toggle of the website") || !wait_screen(sources_screen, 3, 0, STEP_MS, "website on") ||
-            !click("Add to my trusted list") || !wait_screen(sources_screen, 3, 0, STEP_MS, "trusted list on") || !shot("sources-allowed") || !click("Join")) return 0;
+        /* Each website has its own question. Yes and remember my choice keeps a website in trusted.txt. No gets the
+         * files of that website from the host itself. The first answer must not answer the second question. */
+        if (!click(remember_first ? "Yes and remember my choice" : "No")) return 0;
+        if (!wait_screen(sources_screen, 3, 0, STEP_MS, "question about the second website") || !shot("sources-second") ||
+            !consent_assert("sources-second-open", !asset_core_session_active())) return 0;
+        if (!click(remember_first ? "No" : "Yes and remember my choice")) return 0;
         if (!wait_screen(session_is_on, 3, 0, 60000, "files downloaded and in use") ||
-            !consent_assert("sources-host-in-trusted-file", trusted_has("untrusted.example")) ||
+            !consent_assert("sources-first-answer", trusted_has("untrusted.example") == remember_first) ||
+            !consent_assert("sources-second-answer", trusted_has("other.example") == !remember_first) ||
             !wait_screen(connecting_screen, 3, 0, STEP_MS, "connecting after the download") || !click("Cancel")) return 0;
         return consent_back_to_main();
     }

@@ -19,7 +19,7 @@ typedef enum OverRosaPhase {
     OR_PHASE_OFFER,       /* the thread asks the host for the offer */
     OR_PHASE_CONSENT,     /* the consent screen */
     OR_PHASE_INFO,        /* the server has no mods: its information, with Cancel and Join */
-    OR_PHASE_SOURCES,     /* the files come from websites that the player does not trust yet: ask about each */
+    OR_PHASE_SOURCES,     /* the files come from websites that the player does not trust yet: one question for each website */
     OR_PHASE_DOWNLOAD,    /* the thread gets the files */
     OR_PHASE_DL_FAILED,   /* a file failed: Try again or Cancel */
     OR_PHASE_INCOMPATIBLE,
@@ -41,13 +41,18 @@ typedef struct OverRosaJoin {
     /* The tab that is on the screen (OR_TAB_MODS or OR_TAB_INFO), and the first row of the table of mods that is on it. */
     int tab;
     int scroll;
+    /* The scroll bar of the table: 1 while the player drags the thumb, and where in the thumb the mouse took it. */
+    int dragging;
+    float grab;
+    /* The arrow that the player holds down (-1 up, 1 down, 0 none), and when it scrolls again (SDL ticks). */
+    int arrow;
+    unsigned arrow_next;
     /* What the server list knows about the server (the pong): players, limit, game type, ping. */
     int list_known, list_players, list_max, list_mode, list_ping;
-    /* The websites that the player is asked about, and the answers (all 0 at first). */
+    /* The websites that the player is asked about, one question for each, and the one that is on the screen. */
     JoinSource sources[JOIN_MAX_SOURCES];
     int source_count;
-    int source_allow[JOIN_MAX_SOURCES];
-    int source_trust;
+    int source_at;
     char offer_key[65];
     SessionChoice choice;
     int canceled_by_player;

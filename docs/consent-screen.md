@@ -44,16 +44,26 @@ Below the image and the message there are two tabs: `Server Mods` and `Server In
 - `Server Info` has the table `DETAILS` (the game mode, the players and the ping from the server list, then the lines that the server sent) and the panel `PLAYERS` with the names. A table with no rows is not shown, and the other tables take its place.
 - A server that has no mods and says something about itself (a message, an image, plugins, lines or players) gets only the info screen, with `Cancel` and `Join`. The plugins are in its table `PLUGINS`. If the player has client mods, the button `Mod Manager` is in the middle of the bottom row. A server that says nothing joins at once, and so does a server that does not use OverRosa.
 
-## The websites screen
+## The question about websites
 
-Some files of an offer have addresses (`urls`) on websites that are not in the default list of the client and that the player did not trust before. When the player presses `Join` on the consent screen, the client looks at the files that it still needs (the files in the cache need no download) and lists the hosts of their addresses that it does not trust. If there is at least one, the screen of the websites shows first. It has a table with one row for each host: a toggle (off at first), the name of the host, the number of files and their size. The server can name at most 8 hosts on this screen: a host past that is not asked, so the client does not use it.
+Some files of an offer have addresses (`urls`) on websites that are not in the default list of the client and that the player did not trust before. When the player presses `Join` on the consent screen, the client looks at the files that it still needs (the files in the cache need no download) and lists the hosts of their addresses that it does not trust. If there is at least one, the questions show first: one question for each host, one after the other. A question is a short text and three buttons, with no table:
 
-- `Join` allows the hosts that are on and starts the download. A host that stays off is skipped, and the client gets those files from the server itself. A player who only presses `Join` never allows a host.
-- `Add to my trusted list` keeps the hosts that are on in `overrosa/trusted.txt` (one name for each line, at most 64). The next join does not ask about them. A line of the file that is not a plain host name is dropped when the file is read.
-- `Cancel` goes back to the consent screen.
-- A remembered offer skips the consent screen and this screen too. It uses the default list and the trusted list, and gets the other files from the server.
+```
+This server wants to download files from
+example.com
+Do you accept it?
+[ Yes ]  [ Yes and remember my choice ]  [ No ]
+```
 
-The same rules of `protocol.md` hold for every host: HTTPS only, an exact host name (no wildcard, no address of a machine), at most 3 redirects and each redirect passes the same rules, and the hash decides. A host that the player allowed is a host for this join only, unless `Add to my trusted list` was on.
+- `Yes` allows the host of the question for this join.
+- `Yes and remember my choice` does the same and keeps the host in `overrosa/trusted.txt` (one name for each line, at most 64). The next join does not ask about it. A line of the file that is not a plain host name is dropped when the file is read.
+- `No` allows nothing for this host. The client gets its files from the server itself. Escape is `No`.
+- The download starts after the answer to the last question.
+- The server can name at most 8 hosts: a host past that is not asked, so the client does not use it.
+- A remembered offer skips the consent screen and this question too. It uses the default list and the trusted list, and gets the other files from the server.
+- The question shows only for files that the client must download. A client that has the files in its cache is not asked.
+
+The same rules of `protocol.md` hold for every host: HTTPS only, an exact host name (no wildcard, no address of a machine), at most 3 redirects and each redirect passes the same rules, and the hash decides. A host that the player allowed is a host for this join only, unless `Yes and remember my choice` was the answer.
 
 ## The offer fields for this screen
 
@@ -78,4 +88,4 @@ The offer gives the SHA-256 of each file (a code of 64 characters, like a finger
 
 ## The look of the screen
 
-The screen follows the form of the server screen of Unturned: dark panels with a head band, the name of the server in a panel on top, the image and the message together in the next panel, the tables, and one row of four buttons of the same width at the bottom (`Cancel`, `Remember my choice`, `Join without optional mods`, `Join`). The mods are a table with a column for the name, the version and the size. One small button for each row turns the mod on or off. A mod that is required has a button that cannot be changed (it is dimmed, and the text of the row is not). There is no other mark. The name of the server and the image with the message are as wide as the table of mods and the panel of the client mods together. The table of mods and the table of plugins have the same width (the left column). The panel of the client mods is in the right column, as tall as the table of mods and the table of plugins together, or as tall as the table of mods when the server sent no plugin. The space of the right column above it is kept for more information about the server. A table is as tall as its rows (at least 2 and at most 6 for the mods). The arrows are in the head of the table of mods, and show for a list of more than 6 mods. The positions are fractions of the menu screen of the game (1024 by 640), which the game stretches to the size of the window, so the screen fits any resolution.
+The screen follows the form of the server screen of Unturned: dark panels with a head band, the name of the server in a panel on top, the image and the message together in the next panel, the tables, and one row of four buttons of the same width at the bottom (`Cancel`, `Remember my choice`, `Join without optional mods`, `Join`). The mods are a table with a column for the name, the version and the size. One small button for each row turns the mod on or off. A mod that is required has a button that cannot be changed (it is dimmed, and the text of the row is not). There is no other mark. The name of the server and the image with the message are as wide as the table of mods and the panel of the client mods together. The table of mods and the table of plugins have the same width (the left column). The panel of the client mods is in the right column, as tall as the table of mods and the table of plugins together, or as tall as the table of mods when the server sent no plugin. The space of the right column above it is kept for more information about the server. A table is as tall as its rows (at least 2 and at most 6 for the mods). A list of more than 6 mods has a scroll bar at the right edge of the rows, as tall as the rows: an arrow at each end (one row for each click, and again while the button is down), a track, and a thumb that is as tall as the share of the list in view. A click on the track takes the thumb to the mouse, and the thumb follows the mouse while the button is down. The wheel scrolls one row for each step. The positions are fractions of the menu screen of the game (1024 by 640), which the game stretches to the size of the window, so the screen fits any resolution.

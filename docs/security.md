@@ -140,4 +140,8 @@ New facts from this part:
 - `HostFs` is a trust boundary. `host_catalog.c` relies on `read_file` to refuse a file above the size limit that it gets (the copy of `mod.ini` into a 4096 byte buffer depends on it) and on `list` to hide links and the names `.` and `..`. A game server that writes its own `HostFs` must obey both. Say it in `host.md`.
 - The catalog refuses a mod with two paths that differ only in case, a `scripts` folder at the root of a mod, a folder deeper than 4, more than 6000 entries in a folder, and more than 8 mods. The scan of a folder is done again at each `host_reload`.
 
-Next parts of the pass: the client code of M5 (after the merge of the pull request of the tabs), the cache and the disk (L1 to L5), the JSON readers (N7), and a fuzz run of everything that changed since M2 (`tools/overfuzz.ps1`, with the fuzzers rebuilt).
+Part 3 (2026-12-03) read these files and found no defect: `fetch.c` (head rules, size check before `malloc`, hash check), `trusted_hosts.c` (a name passes the rules of the address and stays in lower case, at most `TRUSTED_HOSTS_MAX` names, atomic write), `mod_manager.c` (names pass `sr_name_ok`, the manifest is read through `read` with a size limit, links are not followed, the walk stops at depth 4 and 20000 files) and `json_read.c` (UTF-8 check, no surrogate or NUL escape, depth limit, numbers with no sign, fraction or exponent). The Windows disk (`cache_disk.c`) honors the size limit of `read` and skips links, as `mod_manager.c` needs.
+
+Notes that stay: a mod.ini that is a link to another file of the same user is read (same user, so no gain for an attacker). The values that the parser skips (not read into a field) are checked for shape only, not for range.
+
+Next parts of the pass: `url_winhttp.c` (N8 gap, the name resolves twice), the pack tool (H5 and H6, not built), and a fuzz run of everything that changed since M2 (`tools/overfuzz.ps1`, with the fuzzers rebuilt).

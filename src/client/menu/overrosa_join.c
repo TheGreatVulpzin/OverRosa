@@ -7,6 +7,7 @@
 
 #include "asset_core.h"
 #include "client.h"
+#include "menu/draw.h"
 #include "menu/items.h"
 #include "menu/mod_manager_menu.h"
 #include "overrosa/asset_cache.h"
@@ -31,6 +32,7 @@
 #define OPTION_TOGGLE 10
 #define OPTION_DISABLED 20
 #define OPTION_LABEL 21
+#define OPTION_HIDDEN 23
 
 int cl_overrosa_enabled = 1;
 
@@ -45,7 +47,8 @@ enum {
 
 /* The numbers of the items, in the order that overrosa_join_items makes them. Item 0 is empty: the
  * connect loop ends when item 0 is pressed, and these screens end it by themselves. */
-enum { ITEM_CANCEL = 1, ITEM_JOIN = 2, ITEM_NO_OPTIONAL = 3, ITEM_REMEMBER = 4, ITEM_MANAGER = 5, ITEM_TAB_MODS = 6, ITEM_TAB_INFO = 7, ITEM_SCROLL_UP = 8, ITEM_SCROLL_DOWN = 9, ITEM_FIRST_ROW = 10 };
+enum { ITEM_SRC_NO = 1, ITEM_SRC_YES = 2, ITEM_SRC_REMEMBER = 3 };
+enum { ITEM_CANCEL = 1, ITEM_JOIN = 2, ITEM_NO_OPTIONAL = 3, ITEM_REMEMBER = 4, ITEM_MANAGER = 5, ITEM_TAB_MODS = 6, ITEM_TAB_INFO = 7, ITEM_FIRST_ROW = 10, ITEM_SCROLL_UP = 16, ITEM_SCROLL_DOWN = 17, ITEM_SCROLL_TRACK = 18, ITEM_SCROLL_THUMB = 19 };
 
 /* ---- helpers ---- */
 
@@ -324,12 +327,11 @@ static void begin_consent(OverRosaJoin *j)
     j->phase = OR_PHASE_CONSENT;
 }
 
-/* The files may come from websites that the player did not allow: ask first. The answer starts as "no", so a
- * player who only presses Join never allows a website. With no such website the download starts at once. */
+/* The files may come from websites that the player did not allow: ask first. With no such website the
+ * download starts at once. */
 static void begin_sources(OverRosaJoin *j)
 {
-    memset(j->source_allow, 0, sizeof j->source_allow);
-    j->source_trust = 0;
+    j->source_at = 0;
     j->source_count = join_flow_sources(&j->flow, &j->choice, j->sources, JOIN_MAX_SOURCES);
     if (j->source_count > 0)
         j->phase = OR_PHASE_SOURCES;
@@ -394,6 +396,8 @@ static int pressed(int item)
     return result;
 }
 
+static void scroll_update(OverRosaJoin *j);
+
 int overrosa_join_update(OverRosaJoin *j)
 {
     if (!j->started)
@@ -431,10 +435,7 @@ int overrosa_join_update(OverRosaJoin *j)
             j->phase = OR_PHASE_DONE; /* JOIN_NONE: the server has nothing for this client */
         break;
     case OR_PHASE_CONSENT:
-        if (pressed(ITEM_SCROLL_UP) && j->scroll > 0)
-            j->scroll--;
-        if (pressed(ITEM_SCROLL_DOWN) && j->scroll < j->flow.offer.mod_count - TABLE_ROWS)
-            j->scroll++;
+        scroll_update(j);
         if (pressed(ITEM_MANAGER))
             modmanagermenu();
         if (pressed(ITEM_TAB_MODS))
@@ -457,18 +458,22 @@ int overrosa_join_update(OverRosaJoin *j)
         }
         break;
     case OR_PHASE_SOURCES:
-        if (pressed(ITEM_CANCEL)) {
-            j->phase = OR_PHASE_CONSENT;
-        } else if (pressed(ITEM_JOIN)) {
-            int s;
+        /* No allows nothing: the server sends the files itself. */
+        {
+            /* Each button is read once: a press counts for one call of pressed(). */
+            int no = pressed(ITEM_SRC_NO), yes = pressed(ITEM_SRC_YES), remember = pressed(ITEM_SRC_REMEMBER);
 
-            for (s = 0; s < j->source_count; s++)
-                if (j->source_allow[s]) {
-                    join_flow_allow_host(&j->flow, j->sources[s].host);
-                    if (j->source_trust)
-                        trusted_hosts_add(j->sources[s].host);
-                }
-            start_download(j);
+            if (yes || remember) {
+                join_flow_allow_host(&j->flow, j->sources[j->source_at].host);
+                if (remember)
+                    trusted_hosts_add(j->sources[j->source_at].host);
+            }
+            /* Each website has its own question. The download starts after the last one. */
+            if (no || yes || remember) {
+                j->source_at++;
+                if (j->source_at >= j->source_count)
+                    start_download(j);
+            }
         }
         break;
     case OR_PHASE_INFO:
@@ -607,6 +612,113 @@ static float body_y(const OverRosaJoin *j)
     return show_tabs(j) ? tabs_y(j) + (float)(TAB_HEIGHT + 6) : tabs_y(j);
 }
 
+/* The scroll bar of the table of mods, as in a window: an arrow at each end, a track between them and a thumb
+ * on the track. It stands at the right edge of the rows, as tall as the rows. The table has it when the list
+ * is longer than the rows. An arrow scrolls one row, and again while the button is down. A click on the track
+ * moves the thumb to the mouse, and the thumb follows the mouse while the button is down. The wheel scrolls
+ * one row for each step. The items of the bar are the last ones (ITEM_SCROLL_UP and the next three). */
+enum { BAR_WIDTH = 16, ARROW_FIRST_MS = 400, ARROW_REPEAT_MS = 60 };
+
+static int mouse_in(float x, float y, float width, float height);
+
+static int bar_wanted(const OverRosaJoin *j)
+{
+    return j->flow.offer.mod_count > TABLE_ROWS;
+}
+
+static float bar_x(void)
+{
+    return (float)(MARGIN_LEFT + LEFT_WIDTH - BAR_WIDTH);
+}
+
+static float bar_top(const OverRosaJoin *j)
+{
+    return body_y(j) + (float)TABLE_HEAD;
+}
+
+static float bar_height(void)
+{
+    return (float)(TABLE_ROWS * ROW_HEIGHT);
+}
+
+/* The track is the part between the two arrows. */
+static float track_top(const OverRosaJoin *j)
+{
+    return bar_top(j) + (float)BAR_WIDTH;
+}
+
+static float track_height(void)
+{
+    return bar_height() - (float)(2 * BAR_WIDTH);
+}
+
+static float arrow_down_y(const OverRosaJoin *j)
+{
+    return bar_top(j) + bar_height() - (float)BAR_WIDTH;
+}
+
+static float thumb_height(const OverRosaJoin *j)
+{
+    float height = track_height() * (float)TABLE_ROWS / (float)j->flow.offer.mod_count;
+
+    return height < (float)BAR_WIDTH ? (float)BAR_WIDTH : height;
+}
+
+static float thumb_y(const OverRosaJoin *j)
+{
+    int most = j->flow.offer.mod_count - TABLE_ROWS;
+
+    if (most < 1)
+        return track_top(j);
+    return track_top(j) + (track_height() - thumb_height(j)) * (float)first_row(j) / (float)most;
+}
+
+static void scroll_update(OverRosaJoin *j)
+{
+    int most = j->flow.offer.mod_count - TABLE_ROWS;
+    int up = pressed(ITEM_SCROLL_UP), down = pressed(ITEM_SCROLL_DOWN);
+    int thumb = pressed(ITEM_SCROLL_THUMB), track = pressed(ITEM_SCROLL_TRACK);
+
+    if (most < 1 || current_tab(j) != OR_TAB_MODS) {
+        j->dragging = 0;
+        j->arrow = 0;
+        return;
+    }
+    j->scroll = first_row(j) + cl_data_input_mouse.wheel_down - cl_data_input_mouse.wheel_up;
+    cl_data_input_mouse.wheel_down = 0;
+    cl_data_input_mouse.wheel_up = 0;
+    if (up || down) {
+        j->arrow = down ? 1 : -1;
+        j->arrow_next = SDL_GetTicks() + ARROW_FIRST_MS;
+        j->scroll += j->arrow;
+    } else if (j->arrow != 0) {
+        /* The arrow stays down: one more row each ARROW_REPEAT_MS, while the mouse is on that arrow. */
+        float y = j->arrow > 0 ? arrow_down_y(j) : bar_top(j);
+
+        if (cl_data_input_mouse.left == 0 || !mouse_in(bar_x(), y, (float)BAR_WIDTH, (float)BAR_WIDTH))
+            j->arrow = 0;
+        else if (SDL_GetTicks() >= j->arrow_next) {
+            j->scroll += j->arrow;
+            j->arrow_next += ARROW_REPEAT_MS;
+        }
+    }
+    if (thumb) {
+        j->dragging = 1;
+        j->grab = (float)cl_data_input_mouse.y - thumb_y(j);
+    } else if (track) {
+        j->dragging = 1;
+        j->grab = thumb_height(j) * 0.5f;
+    }
+    if (cl_data_input_mouse.left == 0)
+        j->dragging = 0;
+    if (j->dragging) {
+        float place = ((float)cl_data_input_mouse.y - j->grab - track_top(j)) / (track_height() - thumb_height(j));
+
+        j->scroll = (int)(place * (float)most + 0.5f);
+    }
+    j->scroll = first_row(j);
+}
+
 /* Where the table of plugins starts: under the total line of the table of mods. */
 static float plugins_top(const OverRosaJoin *j)
 {
@@ -675,30 +787,15 @@ static void bottom_items(OverRosaJoin *j)
     }
 }
 
-/* The screen about the websites: the table is under the title of the server. */
-static float sources_top(void)
+/* The question about the websites: three buttons side by side under the text, with the middle one at the
+ * center of the screen. The x of a centered button is its middle. They are made in the order of the items
+ * (No, Yes, Yes and remember my choice). Escape is No. */
+static void sources_items(void)
 {
-    return (float)(HEADER_Y);
-}
-
-/* The bottom row of this screen has the same slots as the consent screen: Cancel at the left, the toggle
- * that keeps the answers in the second slot, and Join at the right. Items 5 to 9 are empty, so the toggles
- * of the websites start at ITEM_FIRST_ROW. */
-static void sources_items(OverRosaJoin *j)
-{
-    float slot[4], width = (float)BUTTON_WIDTH, y = (float)BOTTOM_Y;
-    int m;
-
-    for (m = 0; m < 4; m++)
-        slot[m] = (float)(MARGIN_LEFT + m * (BUTTON_WIDTH + BUTTON_GAP));
-    createmenubutton("Cancel", slot[0], y, width, 24.0f, 14.0f, 8, 1.0f, 1.0f, 1.0f, 1.0f);
+    createmenubutton("No", 780.0f, 380.0f, 256.0f, 32.0f, 16.0f, 1, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(OPTION_KEY, KEY_ESCAPE);
-    createmenubutton("Join", slot[3], y, width, 24.0f, 14.0f, 8, 1.0f, 1.0f, 1.0f, 1.0f);
-    createmenuitemempty();
-    createmenubutton("Add to my trusted list", slot[1], y, width, 24.0f, 14.0f, 8, 1.0f, 1.0f, 1.0f, 1.0f);
-    setmenuitem(OPTION_TOGGLE, &j->source_trust, 1);
-    for (m = 0; m < 5; m++)
-        createmenuitemempty();
+    createmenubutton("Yes", 244.0f, 380.0f, 256.0f, 32.0f, 16.0f, 1, 1.0f, 1.0f, 1.0f, 1.0f);
+    createmenubutton("Yes and remember my choice", 512.0f, 380.0f, 256.0f, 32.0f, 16.0f, 1, 1.0f, 1.0f, 1.0f, 1.0f);
 }
 
 void overrosa_join_items(OverRosaJoin *j)
@@ -723,14 +820,9 @@ void overrosa_join_items(OverRosaJoin *j)
             int row;
 
             j->scroll = first_row(j);
-            /* The arrows of the table, in its head, when the list is longer than the table. */
-            if (count > TABLE_ROWS) {
-                createmenubutton("^", (float)(MARGIN_LEFT + LEFT_WIDTH - 60), body_y(j) + 2.0f, 24.0f, 24.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
-                createmenubutton("v", (float)(MARGIN_LEFT + LEFT_WIDTH - 32), body_y(j) + 2.0f, 24.0f, 24.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
-            } else {
-                createmenuitemempty();
-                createmenuitemempty();
-            }
+            /* Items 8 and 9 stay empty. The scroll bar comes after the rows. */
+            createmenuitemempty();
+            createmenuitemempty();
             /* One small button for each row of the table of mods: it turns the mod on or off. A required mod has a button that cannot change. */
             for (row = 0; row < TABLE_ROWS && j->scroll + row < count; row++) {
                 m = j->scroll + row;
@@ -739,19 +831,23 @@ void overrosa_join_items(OverRosaJoin *j)
                 if (j->flow.offer.mods[m].required)
                     setmenuitem(OPTION_DISABLED);
             }
+            if (bar_wanted(j)) {
+                /* The areas of the two arrows, the track and the thumb. They draw nothing: draw_table draws the bar. */
+                createmenubutton("", bar_x(), bar_top(j), (float)BAR_WIDTH, (float)BAR_WIDTH, 14.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
+                setmenuitem(OPTION_HIDDEN);
+                createmenubutton("", bar_x(), arrow_down_y(j), (float)BAR_WIDTH, (float)BAR_WIDTH, 14.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
+                setmenuitem(OPTION_HIDDEN);
+                createmenubutton("", bar_x(), track_top(j), (float)BAR_WIDTH, track_height(), 14.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
+                setmenuitem(OPTION_HIDDEN);
+                createmenubutton("", bar_x(), thumb_y(j), (float)BAR_WIDTH, thumb_height(j), 14.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
+                setmenuitem(OPTION_HIDDEN);
+            }
         }
         break;
     }
-    case OR_PHASE_SOURCES: {
-        int s;
-
-        sources_items(j);
-        for (s = 0; s < j->source_count; s++) {
-            createmenubutton("", (float)COLUMN_TOGGLE - 4.0f, sources_top() + (float)(TABLE_HEAD + s * ROW_HEIGHT + 2), 28.0f, 24.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
-            setmenuitem(OPTION_TOGGLE, &j->source_allow[s], 1);
-        }
+    case OR_PHASE_SOURCES:
+        sources_items();
         break;
-    }
     case OR_PHASE_DL_FAILED:
         /* Two buttons side by side, centered under the text. */
         createmenubutton("Cancel", 410.0f, 380.0f, 192.0f, 32.0f, 16.0f, 1, 1.0f, 1.0f, 1.0f, 1.0f);
@@ -866,6 +962,37 @@ static int mouse_in(float x, float y, float width, float height)
            cl_data_input_mouse.y <= y + height;
 }
 
+/* The arrow of the scroll bar: a button of the menu (the same drawing as the buttons of the rows) with a
+ * triangle. It is lit under the mouse. */
+static void draw_arrow(float x, float y, int down)
+{
+    int lit = mouse_in(x, y, (float)BAR_WIDTH, (float)BAR_WIDTH), row;
+
+    drawmenubutton2(x, y, (float)BAR_WIDTH, (float)BAR_WIDTH, lit, 0, 1.0f, 1.0f, 1.0f, 1.0f);
+    for (row = 0; row < 4; row++) {
+        int n = down ? 3 - row : row;
+
+        drawbitmap(NO_BITMAP_VALUE, x + 7.0f - (float)n, y + 6.0f + (float)row, (float)(2 * n + 2), 1.0f, 0, 0.875f, 0.875f, 0.875f, 1.0f);
+    }
+}
+
+/* The scroll bar of the table of mods (see scroll_update). The thumb is a button of the menu too. */
+static void draw_bar(const OverRosaJoin *j)
+{
+    float top = bar_top(j), thumb_top = thumb_y(j), thumb_size = thumb_height(j);
+    int lit = j->dragging || mouse_in(bar_x(), thumb_top, (float)BAR_WIDTH, thumb_size), line;
+
+    drawbitmap(NO_BITMAP_VALUE, bar_x(), top, (float)BAR_WIDTH, bar_height(), 0, 0.0f, 0.0f, 0.0f, 0.55f);
+    drawbitmap(NO_BITMAP_VALUE, bar_x(), top, 1.0f, bar_height(), 0, 1.0f, 1.0f, 1.0f, 0.2f);
+    draw_arrow(bar_x(), top, 0);
+    draw_arrow(bar_x(), arrow_down_y(j), 1);
+    drawmenubutton2(bar_x() + 1.0f, thumb_top, (float)(BAR_WIDTH - 1), thumb_size, lit, 0, 1.0f, 1.0f, 1.0f, 1.0f);
+    /* Three lines in the middle of a tall thumb. */
+    if (thumb_size >= 24.0f)
+        for (line = -1; line <= 1; line++)
+            drawbitmap(NO_BITMAP_VALUE, bar_x() + 5.0f, thumb_top + thumb_size * 0.5f + (float)(line * 3), 7.0f, 1.0f, 0, 0.875f, 0.875f, 0.875f, 0.6f);
+}
+
 /* The table of the mods of the server: a toggle, the name, the version and the size. */
 static void draw_table(OverRosaJoin *j)
 {
@@ -873,13 +1000,15 @@ static void draw_table(OverRosaJoin *j)
     float top = body_y(j);
     int rows = top_rows(j), row, shown = offer->mod_count < TABLE_ROWS ? offer->mod_count : TABLE_ROWS;
     float height = table_height(rows);
+    /* The sizes stop before the scroll bar. */
+    float size_right = (float)COLUMN_SIZE_RIGHT - (bar_wanted(j) ? (float)BAR_WIDTH : 0.0f);
     char text[160];
 
     panel((float)MARGIN_LEFT, top, (float)LEFT_WIDTH, height);
     head_band((float)MARGIN_LEFT, top, (float)LEFT_WIDTH, (float)(TABLE_HEAD - 2));
     write_text("MODS", (float)COLUMN_NAME, top + 8.0f, 14.0f, 0, 1.0f);
     write_text("VERSION", (float)COLUMN_VERSION, top + 8.0f, 14.0f, 0, 1.0f);
-    write_text("SIZE", (float)COLUMN_SIZE_RIGHT, top + 8.0f, 14.0f, 2, 1.0f);
+    write_text("SIZE", size_right, top + 8.0f, 14.0f, 2, 1.0f);
     rule((float)MARGIN_LEFT, top + (float)(TABLE_HEAD - 2), (float)LEFT_WIDTH);
     for (row = 0; row < shown; row++) {
         int m = j->scroll + row;
@@ -897,9 +1026,11 @@ static void draw_table(OverRosaJoin *j)
         write_text(text, (float)COLUMN_NAME, y + 8.0f, 14.0f, 0, 1.0f);
         write_text(version, (float)COLUMN_VERSION, y + 8.0f, 14.0f, 0, 1.0f);
         overrosa_size_text(size, text, sizeof text);
-        write_text(text, (float)COLUMN_SIZE_RIGHT, y + 8.0f, 14.0f, 2, 1.0f);
+        write_text(text, size_right, y + 8.0f, 14.0f, 2, 1.0f);
         rule((float)MARGIN_LEFT, y + (float)ROW_HEIGHT - 1.0f, (float)LEFT_WIDTH);
     }
+    if (bar_wanted(j))
+        draw_bar(j);
     if (offer->mod_count > TABLE_ROWS) {
         snprintf(text, sizeof text, "%d to %d of %d", j->scroll + 1, j->scroll + shown, offer->mod_count);
         write_text(text, (float)(MARGIN_LEFT + LEFT_WIDTH - 8), top + height + 6.0f, 12.0f, 2, 1.0f);
@@ -1086,34 +1217,15 @@ static void draw_offer(OverRosaJoin *j)
     }
 }
 
-/* The websites that the server wants to use: a toggle, the name of the website, the files and their size. The
- * websites that stay off are skipped, and the server sends those files itself. */
-static void draw_sources(OverRosaJoin *j)
+/* The question about one website: its name, then the question. */
+static void draw_sources(const OverRosaJoin *j)
 {
-    float top = sources_top(), height = table_height(j->source_count);
-    int s;
+    char host[URL_HOST_MAX + 1];
 
-    panel((float)MARGIN_LEFT, 8.0f, (float)FULL_WIDTH, (float)TITLE_HEIGHT);
-    write_text(j->server_name, (float)(MARGIN_LEFT + FULL_WIDTH / 2), 18.0f, 20.0f, 1, 1.0f);
-    panel((float)MARGIN_LEFT, top, (float)FULL_WIDTH, height);
-    head_band((float)MARGIN_LEFT, top, (float)FULL_WIDTH, (float)(TABLE_HEAD - 2));
-    write_text("WEBSITES", (float)COLUMN_NAME, top + 8.0f, 14.0f, 0, 1.0f);
-    write_text("FILES", (float)(MARGIN_LEFT + FULL_WIDTH - 160), top + 8.0f, 14.0f, 2, 1.0f);
-    write_text("SIZE", (float)(MARGIN_RIGHT - 16), top + 8.0f, 14.0f, 2, 1.0f);
-    rule((float)MARGIN_LEFT, top + (float)(TABLE_HEAD - 2), (float)FULL_WIDTH);
-    for (s = 0; s < j->source_count; s++) {
-        float y = top + (float)(TABLE_HEAD + s * ROW_HEIGHT);
-        char text[40], host[URL_HOST_MAX + 1];
-
-        overrosa_safe_text(j->sources[s].host, host, sizeof host);
-        write_text(host, (float)COLUMN_NAME, y + 8.0f, 14.0f, 0, 1.0f);
-        snprintf(text, sizeof text, "%d", j->sources[s].files);
-        write_text(text, (float)(MARGIN_LEFT + FULL_WIDTH - 160), y + 8.0f, 14.0f, 2, 1.0f);
-        overrosa_size_text(j->sources[s].bytes, text, sizeof text);
-        write_text(text, (float)(MARGIN_RIGHT - 16), y + 8.0f, 14.0f, 2, 1.0f);
-        rule((float)MARGIN_LEFT, y + (float)ROW_HEIGHT - 1.0f, (float)FULL_WIDTH);
-    }
-    write_text("This server sends some files from websites that you do not trust yet.", (float)MARGIN_LEFT + 8.0f, top + height + 8.0f, 14.0f, 0, 1.0f);
+    overrosa_safe_text(j->sources[j->source_at < j->source_count ? j->source_at : 0].host, host, sizeof host);
+    write_text("This server wants to download files from", 512.0f, 232.0f, 20.0f, 1, 1.0f);
+    write_text(host, 512.0f, 264.0f, 20.0f, 1, 1.0f);
+    write_text("Do you accept it?", 512.0f, 308.0f, 16.0f, 1, 1.0f);
 }
 
 static void draw_download(OverRosaJoin *j)
