@@ -10,6 +10,7 @@
 #include "../../src/client/overrosa/asset_cache.h"
 #include "../../src/common/asset_core.h"
 #include "../../src/client/overrosa/cache_disk.h"
+#include "../../src/client/overrosa/offer_memory.h"
 #include "../../src/client/overrosa/session_files.h"
 #include "../../src/common/sha256.h"
 
@@ -487,6 +488,129 @@ static void test_trim_session(void)
     session_leave();
 }
 
+/* ---- remember my choice ---- */
+
+static void test_memory(void)
+{
+    char key[65], other[65], text[400];
+    SessionChoice choice, found;
+    File *file;
+    int i;
+
+    session_start();
+    offer_memory_init(&fake_fs, OFFER_MEMORY_PATH);
+    offer_memory_key(&offer, key);
+    check("memory: the key is a hash", cache_hash_ok(key));
+    check("memory: nothing is remembered at first", !offer_memory_find(&offer, key, &found));
+
+    choice = session_take_all(&offer);
+    choice.take[1] = 0;
+    check("memory: store", offer_memory_store(key, &choice, offer.mod_count));
+    check("memory: find gives the same choice", offer_memory_find(&offer, key, &found) && found.take[0] == 1 && found.take[1] == 0 && found.take[2] == 1);
+    file = find(OFFER_MEMORY_PATH);
+    check("memory: the file has one line of 64 digits, a space and 2 digits", file != NULL && file->size == 68 && file->data[64] == ' ' && file->data[67] == '\n');
+    check("memory: no address and no name in the file", file != NULL && memchr(file->data, '.', file->size) == NULL);
+
+    /* the content of the offer decides the key */
+    offer_memory_key(&offer, other);
+    check("memory: the same offer, the same key", strcmp(key, other) == 0);
+    strcpy(offer.mods[0].name, "Another name");
+    strcpy(offer.motd, "A new message");
+    offer.has_icon = 1;
+    offer_memory_key(&offer, other);
+    check("memory: the name, the message and the image are not in the key", strcmp(key, other) == 0);
+    strcpy(offer.mods[0].version, "2");
+    offer_memory_key(&offer, other);
+    check("memory: a new version is another key", strcmp(key, other) != 0 && !offer_memory_find(&offer, other, &found));
+    strcpy(offer.mods[0].version, "1");
+    offer.mods[0].files[0].size++;
+    offer_memory_key(&offer, other);
+    check("memory: a changed size is another key", strcmp(key, other) != 0);
+    offer.mods[0].files[0].size--;
+    offer.mods[1].required = 1;
+    offer_memory_key(&offer, other);
+    check("memory: a changed flag is another key", strcmp(key, other) != 0);
+    offer.mods[1].required = 0;
+    hash_of("x", 1, offer.mods[2].files[0].sha256);
+    offer_memory_key(&offer, other);
+    check("memory: a changed file is another key", strcmp(key, other) != 0);
+    make_offer();
+    offer_memory_key(&offer, other);
+    check("memory: the original offer finds its record again", strcmp(key, other) == 0 && offer_memory_find(&offer, key, &found));
+
+    /* a choice that leaves out a required mod is not used */
+    snprintf(text, sizeof text, "%s 01\n", key);
+    put(OFFER_MEMORY_PATH, text, strlen(text));
+    check("memory: a record that leaves out a required mod is not used", !offer_memory_find(&offer, key, &found));
+    /* bits above the mods */
+    snprintf(text, sizeof text, "%s ff\n", key);
+    put(OFFER_MEMORY_PATH, text, strlen(text));
+    check("memory: bits above the mods are not used", !offer_memory_find(&offer, key, &found));
+
+    /* bad lines are dropped, a good line stays */
+    snprintf(text, sizeof text, "junk\n%.63s 07\n%s 07 extra\n%s 07\n\n%s0 07\n", key, key, key, key);
+    put(OFFER_MEMORY_PATH, text, strlen(text));
+    check("memory: only the exact line counts", offer_memory_find(&offer, key, &found) && found.take[0] && found.take[1] && found.take[2]);
+    snprintf(text, sizeof text, "%.64s 0G\n", key);
+    put(OFFER_MEMORY_PATH, text, strlen(text));
+    check("memory: a bad digit", !offer_memory_find(&offer, key, &found));
+    snprintf(text, sizeof text, "%.60sABCD 07\n", key);
+    put(OFFER_MEMORY_PATH, text, strlen(text));
+    check("memory: upper case in the key", !offer_memory_find(&offer, key, &found));
+
+    /* the oldest go first */
+    disk_reset();
+    for (i = 0; i < OFFER_MEMORY_MAX + 6; i++) {
+        char number[20];
+
+        snprintf(number, sizeof number, "%d", i);
+        hash_of(number, strlen(number), other);
+        offer_memory_store(other, &choice, offer.mod_count);
+    }
+    file = find(OFFER_MEMORY_PATH);
+    check("memory: at most 64 lines", file != NULL && file->size == (size_t)OFFER_MEMORY_MAX * 68);
+    hash_of("0", 1, other);
+    check("memory: the oldest record is gone", !offer_memory_find(&offer, other, &found));
+    hash_of("69", 2, other);
+    check("memory: the newest record is there", offer_memory_find(&offer, other, &found));
+
+    /* the same key twice: one line, at the end */
+    disk_reset();
+    offer_memory_store(key, &choice, offer.mod_count);
+    hash_of("other", 5, other);
+    offer_memory_store(other, &choice, offer.mod_count);
+    offer_memory_store(key, &choice, offer.mod_count);
+    file = find(OFFER_MEMORY_PATH);
+    check("memory: the same key twice makes two lines in all", file != NULL && file->size == 2 * 68);
+    check("memory: the last stored is at the end", file != NULL && memcmp(file->data + 68, key, 64) == 0);
+
+    /* forget */
+    offer_memory_forget(key);
+    check("memory: forget removes it", !offer_memory_find(&offer, key, &found));
+    file = find(OFFER_MEMORY_PATH);
+    check("memory: the others stay", file != NULL && file->size == 68);
+
+    /* the disk fails, a bad key, a bad count */
+    write_fails = 1;
+    check("memory: a disk that fails", !offer_memory_store(key, &choice, offer.mod_count));
+    write_fails = 0;
+    check("memory: a bad key is refused", !offer_memory_store("abc", &choice, offer.mod_count) && !offer_memory_find(&offer, "abc", &found));
+    check("memory: a bad number of mods", !offer_memory_store(key, &choice, 0) && !offer_memory_store(key, &choice, OFFER_MAX_MODS + 1));
+
+    /* a file that is too long is not read */
+    {
+        static unsigned char big[9000];
+
+        memset(big, 'a', sizeof big);
+        put(OFFER_MEMORY_PATH, big, sizeof big);
+        check("memory: a huge file is not read", !offer_memory_find(&offer, key, &found));
+    }
+    /* no disk */
+    offer_memory_init(NULL, NULL);
+    check("memory: no disk, nothing is remembered", !offer_memory_find(&offer, key, &found) && !offer_memory_store(key, &choice, offer.mod_count));
+    offer_memory_init(&fake_fs, OFFER_MEMORY_PATH);
+}
+
 /* ---- the real disk ---- */
 
 #ifdef _WIN32
@@ -566,6 +690,7 @@ int main(void)
     test_missing();
     test_activate();
     test_trim_session();
+    test_memory();
     test_real_disk();
     disk_reset();
     printf("%d checks, %d failed\n", checks, failures);
