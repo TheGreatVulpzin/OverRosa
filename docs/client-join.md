@@ -46,3 +46,14 @@ The calls that wait run in a thread (`src/client/overrosa/join_task.c`), so the 
 ## The message and the image of the server
 
 The offer can carry a message of the day (`motd`) and the hash of an image (`icon`). `join_flow_get_offer` also gets the image into the cache, so the consent screen can show it. A server that cannot give the image does not stop the join: the screen shows no image. `join_flow_icon_path` gives the path of the image in the cache when it passed the check.
+
+## The screens
+
+`src/client/menu/overrosa_join.c` shows the screens of `consent-screen.md` inside the connect screen (`connectmenu` in `front.c`). The connect screen gives each ring and answer to the join flow, does not send the join while an OverRosa screen is on, and ignores a reply of the game until the files are in use (a reply that comes early is sent again by the host when the client joins). The phases are: the thread asks for the offer (`Connecting...`), the consent screen, the download with a progress bar, `Try again` or `Cancel` after a failed file, and the messages for an incompatible server and a failed request.
+
+- A remembered offer (`offer_memory.c`) skips the consent screen and starts the download at once.
+- Cancel during the download joins the server with the default files when no mod is `required`, and returns to the menu when one is.
+- When the files are in use the client loads them (`asset_reload_changed`, `world_reload_changed`). A map that does not fit the lists that the client made stops the join with a message and puts the default files back.
+- When the player leaves the server (or cancels), `overrosa_join_end` ends the session layer and loads the files of the game again.
+- The image of the server is read from the cache, checked as a PNG of at most 256 by 256 pixels, and drawn from the last slot of the texture table.
+- `overrosa=0` in `config.txt` turns the whole thing off. Every ring is ignored then.
