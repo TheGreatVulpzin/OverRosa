@@ -172,6 +172,8 @@ static int file_add(Scan *scan, const char *relative, const char *full)
         scan->capacity = capacity;
     }
     file = &mod->files[mod->file_count++];
+    /* The memory from realloc is not empty: the address list must start at zero. */
+    memset(file, 0, sizeof *file);
     strcpy(file->path, relative);
     strcpy(file->sha256, hash);
     file->size = (uint32_t)size;
