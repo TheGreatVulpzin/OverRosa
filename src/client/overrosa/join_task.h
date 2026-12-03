@@ -7,42 +7,25 @@
  * join_task_wait returns. The UDP packet that the flow wants to send (the answer again) goes to a
  * queue, and join_task_pump sends it from the thread of the game: the answer must leave from the same
  * socket as the join, and the buffers of the game are not for two threads. See docs/client-join.md.
+ *
+ * The type is opaque, so the headers of the game do not meet the headers of Windows (the game declares
+ * some system functions itself). Every call accepts a NULL task.
  */
 #ifndef SR_JOIN_TASK_H
 #define SR_JOIN_TASK_H
 
 #include <stdint.h>
 
-#include <windows.h>
-
 #include "join_flow.h"
+
+typedef struct JoinTask JoinTask;
 
 typedef enum JoinTaskKind { JOIN_TASK_OFFER, JOIN_TASK_DOWNLOAD } JoinTaskKind;
 
-typedef struct JoinTask {
-    JoinFlow *flow;
-    JoinTaskKind kind;
-    SessionChoice choice;
-    HANDLE thread;
-    CRITICAL_SECTION lock;
-    /* 1 while the lock exists (from the start until the wait). */
-    int lock_valid;
-    volatile LONG running;
-    volatile LONG cancel;
-    uint64_t done;
-    uint64_t total;
-    int file;
-    /* The packets that the flow wants to send. */
-    uint8_t queue[4][WIRE_ANSWER_SIZE];
-    int queued;
-    void (*original_send)(void *context, const void *data, size_t length);
-    void *original_context;
-} JoinTask;
-
-/* Start a task. For JOIN_TASK_DOWNLOAD, "choice" is the choice of the player. Return 0 when the thread
+/* Start a task. For JOIN_TASK_DOWNLOAD, "choice" is the choice of the player. Return NULL when the thread
  * cannot start (the flow is not touched then). The flow must be in the right state (answered for an offer,
- * consent for a download). */
-int join_task_start(JoinTask *task, JoinFlow *flow, JoinTaskKind kind, const SessionChoice *choice);
+ * consent for a download). Free the task with join_task_free. */
+JoinTask *join_task_start(JoinFlow *flow, JoinTaskKind kind, const SessionChoice *choice);
 
 /* Say if the thread still runs. */
 int join_task_running(JoinTask *task);
@@ -60,7 +43,10 @@ void join_task_cancel(JoinTask *task);
 void join_task_pump(JoinTask *task);
 
 /* Wait for the thread to end (at once when it has ended) and give the flow back. Call it before any
- * other use of the flow. Safe to call twice. */
+ * other use of the flow. Safe to call twice. The task stays, so the last progress can be read. */
 void join_task_wait(JoinTask *task);
+
+/* Wait if the thread still runs, then free the task. */
+void join_task_free(JoinTask *task);
 
 #endif /* SR_JOIN_TASK_H */

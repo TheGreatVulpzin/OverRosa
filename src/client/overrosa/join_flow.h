@@ -131,6 +131,15 @@ JoinState join_flow_download_files(JoinFlow *flow, const SessionChoice *choice,
  * the game reads, so call it from the thread of the game. The state becomes JOIN_READY. */
 JoinState join_flow_activate(JoinFlow *flow);
 
+/* The player canceled in the consent state or during the download: join the server with the default files.
+ * Allowed only when no mod of the offer is required. The files that are in the cache stay there. Return 1
+ * and the state becomes JOIN_NONE, or return 0 and change nothing. */
+int join_flow_continue_without_files(JoinFlow *flow);
+
+/* Stop the join with a text, and end the session layer if it is on (the files could not be put in use).
+ * The state becomes JOIN_FAILED. */
+void join_flow_abort(JoinFlow *flow, const char *text);
+
 /* The path of the image of the server in the cache, when it came and passes the check. Return 1 and fill
  * "out", or 0. */
 int join_flow_icon_path(const JoinFlow *flow, char *out, size_t size);

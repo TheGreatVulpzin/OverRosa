@@ -330,6 +330,29 @@ JoinState join_flow_download(JoinFlow *flow, const SessionChoice *choice,
     return join_flow_activate(flow);
 }
 
+int join_flow_continue_without_files(JoinFlow *flow)
+{
+    int m;
+
+    if (flow->state != JOIN_CONSENT || !flow->have_offer)
+        return 0;
+    for (m = 0; m < flow->offer.mod_count; m++)
+        if (flow->offer.mods[m].required)
+            return 0;
+    session_leave();
+    flow->files_ready = 0;
+    flow->error[0] = 0;
+    flow->state = JOIN_NONE;
+    return 1;
+}
+
+void join_flow_abort(JoinFlow *flow, const char *text)
+{
+    session_leave();
+    flow->files_ready = 0;
+    fail(flow, JOIN_FAILED, text);
+}
+
 int join_flow_icon_path(const JoinFlow *flow, char *out, size_t size)
 {
     if (!flow->have_offer || !flow->offer.has_icon || !flow->icon_ready)

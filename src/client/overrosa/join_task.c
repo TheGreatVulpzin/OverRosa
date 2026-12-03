@@ -1,7 +1,30 @@
 /* The network work of the join in its own thread. See join_task.h. */
 #include "join_task.h"
 
+#include <stdlib.h>
 #include <string.h>
+
+#include <windows.h>
+
+struct JoinTask {
+    JoinFlow *flow;
+    JoinTaskKind kind;
+    SessionChoice choice;
+    HANDLE thread;
+    CRITICAL_SECTION lock;
+    /* 1 while the lock exists (from the start until the wait). */
+    int lock_valid;
+    volatile LONG running;
+    volatile LONG cancel;
+    uint64_t done;
+    uint64_t total;
+    int file;
+    /* The packets that the flow wants to send. */
+    uint8_t queue[4][WIRE_ANSWER_SIZE];
+    int queued;
+    void (*original_send)(void *context, const void *data, size_t length);
+    void *original_context;
+};
 
 /* The flow calls this from the thread of the task: keep the packet for the thread of the game. */
 static void queue_udp(void *context, const void *data, size_t length)
@@ -50,16 +73,19 @@ static DWORD WINAPI task_main(LPVOID parameter)
     return 0;
 }
 
-int join_task_start(JoinTask *task, JoinFlow *flow, JoinTaskKind kind, const SessionChoice *choice)
+JoinTask *join_task_start(JoinFlow *flow, JoinTaskKind kind, const SessionChoice *choice)
 {
-    memset(task, 0, sizeof *task);
+    JoinTask *task;
+
+    if (flow == NULL || (kind == JOIN_TASK_DOWNLOAD && choice == NULL))
+        return NULL;
+    task = calloc(1, sizeof *task);
+    if (task == NULL)
+        return NULL;
     task->flow = flow;
     task->kind = kind;
-    if (kind == JOIN_TASK_DOWNLOAD) {
-        if (choice == NULL)
-            return 0;
+    if (kind == JOIN_TASK_DOWNLOAD)
         task->choice = *choice;
-    }
     InitializeCriticalSection(&task->lock);
     task->lock_valid = 1;
     /* From now on the flow sends its packets to the queue, and it checks for Cancel while it waits. */
@@ -77,19 +103,28 @@ int join_task_start(JoinTask *task, JoinFlow *flow, JoinTaskKind kind, const Ses
         flow->hooks.cancel = NULL;
         flow->hooks.cancel_user = NULL;
         DeleteCriticalSection(&task->lock);
-        memset(task, 0, sizeof *task);
-        return 0;
+        free(task);
+        return NULL;
     }
-    return 1;
+    return task;
 }
 
 int join_task_running(JoinTask *task)
 {
-    return task->thread != NULL && InterlockedCompareExchange(&task->running, 0, 0) != 0;
+    return task != NULL && task->thread != NULL && InterlockedCompareExchange(&task->running, 0, 0) != 0;
 }
 
 void join_task_progress(JoinTask *task, uint64_t *done, uint64_t *total, int *file)
 {
+    if (task == NULL) {
+        if (done != NULL)
+            *done = 0;
+        if (total != NULL)
+            *total = 0;
+        if (file != NULL)
+            *file = 0;
+        return;
+    }
     if (task->lock_valid)
         EnterCriticalSection(&task->lock);
     if (done != NULL)
@@ -104,7 +139,8 @@ void join_task_progress(JoinTask *task, uint64_t *done, uint64_t *total, int *fi
 
 void join_task_cancel(JoinTask *task)
 {
-    InterlockedExchange(&task->cancel, 1);
+    if (task != NULL)
+        InterlockedExchange(&task->cancel, 1);
 }
 
 void join_task_pump(JoinTask *task)
@@ -112,7 +148,7 @@ void join_task_pump(JoinTask *task)
     uint8_t packet[4][WIRE_ANSWER_SIZE];
     int count, i;
 
-    if (task->thread == NULL && task->queued == 0)
+    if (task == NULL || !task->lock_valid)
         return;
     EnterCriticalSection(&task->lock);
     count = task->queued;
@@ -126,7 +162,7 @@ void join_task_pump(JoinTask *task)
 
 void join_task_wait(JoinTask *task)
 {
-    if (task->thread == NULL)
+    if (task == NULL || task->thread == NULL)
         return;
     WaitForSingleObject(task->thread, INFINITE);
     CloseHandle(task->thread);
@@ -139,4 +175,12 @@ void join_task_wait(JoinTask *task)
     task->flow->hooks.cancel_user = NULL;
     task->lock_valid = 0;
     DeleteCriticalSection(&task->lock);
+}
+
+void join_task_free(JoinTask *task)
+{
+    if (task == NULL)
+        return;
+    join_task_wait(task);
+    free(task);
 }
