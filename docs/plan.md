@@ -297,6 +297,7 @@ Status (2026-12-02): done. `docs/host.md` describes the module. The service `ove
 
 - The SubVulpes module that wraps the host library and reads the mods from its `mods/` folder. The core parts (map load from a mod, the holding game, the saved world) are SubVulpes work.
 - Install of a Workshop mod from the OverRosa client, and mod addresses (Workshop, GitHub) in the offer.
+- Weapon and item models of our own, to replace the local test models that come from a third party DLL (those are internal only and never go in a release or a demo mod).
 - Models with bones.
 - A 64 bit build, if the audit shows that the memory of 32 bits is a limit. Work: find every pointer stored in an `int`, check each size assert of a record that holds a pointer, build SDL2, OpenAL and Speex for 64 bits, and decide about the float math (the 32 bit build uses x87, a 64 bit build uses SSE, so the last bits of some results change). The clean native client has no lifted code, so it is the first target.
 - A Vulkan renderer, only if a profile shows that the client is limited by the OpenGL driver. The first step is a small renderer interface in front of the GL calls (this also helps a 64 bit build and the tests). A run of the OpenGL client on a translation layer (for example Zink) costs no code and shows if Vulkan would help.
