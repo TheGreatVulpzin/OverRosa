@@ -41,7 +41,7 @@ enum {
 
 /* The numbers of the items, in the order that overrosa_join_items makes them. Item 0 is empty: the
  * connect loop ends when item 0 is pressed, and these screens end it by themselves. */
-enum { ITEM_CANCEL = 1, ITEM_JOIN = 2, ITEM_NO_OPTIONAL = 3, ITEM_REMEMBER = 4, ITEM_FIRST_MOD = 5 };
+enum { ITEM_CANCEL = 1, ITEM_JOIN = 2, ITEM_NO_OPTIONAL = 3, ITEM_REMEMBER = 4, ITEM_SCROLL_UP = 5, ITEM_SCROLL_DOWN = 6, ITEM_FIRST_ROW = 7 };
 
 /* ---- helpers ---- */
 
@@ -378,6 +378,10 @@ int overrosa_join_update(OverRosaJoin *j)
             j->phase = OR_PHASE_DONE; /* JOIN_NONE: the server has nothing for this client */
         break;
     case OR_PHASE_CONSENT:
+        if (pressed(ITEM_SCROLL_UP) && j->scroll > 0)
+            j->scroll--;
+        if (pressed(ITEM_SCROLL_DOWN) && j->scroll < j->flow.offer.mod_count - 6)
+            j->scroll++;
         if (pressed(ITEM_CANCEL)) {
             j->leave = 1;
         } else if (pressed(ITEM_JOIN) || pressed(ITEM_NO_OPTIONAL)) {
@@ -416,16 +420,36 @@ int overrosa_join_update(OverRosaJoin *j)
     return j->leave;
 }
 
-/* ---- the items ---- */
+/* ---- the layout (a screen of 1024 by 640) ---- */
 
-static void mod_label(const OfferMod *mod, char *out, size_t size)
+enum {
+    TABLE_X = 24, TABLE_Y = 190, TABLE_WIDTH = 620, TABLE_ROWS = 6, ROW_HEIGHT = 28, TABLE_HEAD = 28,
+    COLUMN_TOGGLE = 32, COLUMN_NAME = 72, COLUMN_VERSION = 316, COLUMN_SIZE_RIGHT = 440, COLUMN_TYPE = 460,
+    SIDE_X = 672, SIDE_WIDTH = 328,
+    BOTTOM_Y = 636
+};
+
+static void panel(float x, float y, float width, float height)
 {
-    char name[70], version[40];
-
-    overrosa_safe_text(mod->name, name, sizeof name);
-    overrosa_safe_text(mod->version, version, sizeof version);
-    snprintf(out, size, "%.44s  %.12s", name, version);
+    drawbitmap(NO_BITMAP_VALUE, x, y, width, height, 0, 0.0f, 0.0f, 0.0f, 0.28f);
 }
+
+static void rule(float x, float y, float width)
+{
+    drawbitmap(NO_BITMAP_VALUE, x, y, width, 1.0f, 0, 1.0f, 1.0f, 1.0f, 0.12f);
+}
+
+/* The first row that the table shows, kept inside the list. */
+static int first_row(const OverRosaJoin *j)
+{
+    int most = j->flow.offer.mod_count - TABLE_ROWS;
+
+    if (most < 0)
+        most = 0;
+    return j->scroll < 0 ? 0 : (j->scroll > most ? most : j->scroll);
+}
+
+/* ---- the items ---- */
 
 void overrosa_join_items(OverRosaJoin *j)
 {
@@ -433,44 +457,53 @@ void overrosa_join_items(OverRosaJoin *j)
     createmenuitemempty();
     switch (j->phase) {
     case OR_PHASE_CONSENT: {
-        int m, optional = 0;
-        float y = 224.0f;
+        int m, count = j->flow.offer.mod_count, optional = 0, row;
 
-        for (m = 0; m < j->flow.offer.mod_count; m++)
+        j->scroll = first_row(j);
+        for (m = 0; m < count; m++)
             optional += !j->flow.offer.mods[m].required;
-        createmenubutton("Cancel", 0.0f, 636.0f, 192.0f, 24.0f, 20.0f, 8, 1.0f, 1.0f, 1.0f, 1.0f);
+        /* One row at the bottom: Cancel, Remember my choice, and the two ways to join. */
+        createmenubutton("Cancel", 0.0f, (float)BOTTOM_Y, 192.0f, 24.0f, 20.0f, 8, 1.0f, 1.0f, 1.0f, 1.0f);
         setmenuitem(OPTION_KEY, KEY_ESCAPE);
-        createmenubutton("Join", 1020.0f, 636.0f, 192.0f, 24.0f, 20.0f, 10, 1.0f, 1.0f, 1.0f, 1.0f);
+        createmenubutton("Join", 1020.0f, (float)BOTTOM_Y, 192.0f, 24.0f, 20.0f, 10, 1.0f, 1.0f, 1.0f, 1.0f);
         if (optional > 0)
-            createmenubutton("Join without optional mods", 1020.0f, 604.0f, 360.0f, 24.0f, 20.0f, 10, 1.0f, 1.0f, 1.0f, 1.0f);
+            createmenubutton("Join without optional mods", 812.0f, (float)BOTTOM_Y, 260.0f, 24.0f, 14.0f, 10, 1.0f, 1.0f, 1.0f, 1.0f);
         else
             createmenuitemempty();
-        createmenubutton("Remember my choice", 4.0f, 604.0f, 256.0f, 24.0f, 16.0f, 8, 1.0f, 1.0f, 1.0f, 1.0f);
+        createmenubutton("Remember my choice", 204.0f, (float)BOTTOM_Y, 244.0f, 24.0f, 14.0f, 8, 1.0f, 1.0f, 1.0f, 1.0f);
         setmenuitem(OPTION_TOGGLE, &j->remember, 1);
-        for (m = 0; m < j->flow.offer.mod_count; m++) {
-            char label[80];
-
-            mod_label(&j->flow.offer.mods[m], label, sizeof label);
-            createmenubutton(label, 24.0f, y, 560.0f, 24.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
+        /* The arrows of the table, when the list is longer than the table. */
+        if (count > TABLE_ROWS) {
+            createmenubutton("^", (float)(TABLE_X + TABLE_WIDTH + 6), (float)(TABLE_Y + TABLE_HEAD), 24.0f, 24.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
+            createmenubutton("v", (float)(TABLE_X + TABLE_WIDTH + 6), (float)(TABLE_Y + TABLE_HEAD + (TABLE_ROWS - 1) * ROW_HEIGHT), 24.0f, 24.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
+        } else {
+            createmenuitemempty();
+            createmenuitemempty();
+        }
+        /* One small button for each row of the table: it turns the mod on or off. */
+        for (row = 0; row < TABLE_ROWS && j->scroll + row < count; row++) {
+            m = j->scroll + row;
+            createmenubutton("", (float)COLUMN_TOGGLE - 4.0f, (float)(TABLE_Y + TABLE_HEAD + row * ROW_HEIGHT + 2), 28.0f, 24.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
             setmenuitem(OPTION_TOGGLE, &j->take[m], 1);
             if (j->flow.offer.mods[m].required)
                 setmenuitem(OPTION_DISABLED);
-            y = (float)(y + 28.0);
         }
         break;
     }
     case OR_PHASE_DL_FAILED:
-        createmenubutton("Cancel", 0.0f, 636.0f, 192.0f, 24.0f, 20.0f, 8, 1.0f, 1.0f, 1.0f, 1.0f);
+        /* Two buttons side by side, centered under the text. */
+        createmenubutton("Cancel", 410.0f, 380.0f, 192.0f, 32.0f, 16.0f, 1, 1.0f, 1.0f, 1.0f, 1.0f);
         setmenuitem(OPTION_KEY, KEY_ESCAPE);
-        createmenubutton("Try again", 1020.0f, 636.0f, 192.0f, 24.0f, 20.0f, 10, 1.0f, 1.0f, 1.0f, 1.0f);
+        createmenubutton("Try again", 614.0f, 380.0f, 192.0f, 32.0f, 16.0f, 1, 1.0f, 1.0f, 1.0f, 1.0f);
         break;
     case OR_PHASE_INCOMPATIBLE:
     case OR_PHASE_FAILED:
-        createmenubutton("Back", 0.0f, 636.0f, 192.0f, 24.0f, 20.0f, 8, 1.0f, 1.0f, 1.0f, 1.0f);
+        /* The button is under the text, in the middle. */
+        createmenubutton("Back", 512.0f, 380.0f, 192.0f, 32.0f, 16.0f, 1, 1.0f, 1.0f, 1.0f, 1.0f);
         setmenuitem(OPTION_KEY, KEY_ESCAPE);
         break;
     default:
-        createmenubutton("Cancel", 0.0f, 636.0f, 192.0f, 24.0f, 20.0f, 8, 1.0f, 1.0f, 1.0f, 1.0f);
+        createmenubutton("Cancel", 0.0f, (float)BOTTOM_Y, 192.0f, 24.0f, 20.0f, 8, 1.0f, 1.0f, 1.0f, 1.0f);
         setmenuitem(OPTION_KEY, KEY_ESCAPE);
         break;
     }
@@ -511,79 +544,111 @@ static int mouse_in(float x, float y, float width, float height)
            cl_data_input_mouse.y <= y + height;
 }
 
-static void draw_consent(OverRosaJoin *j)
+/* The table of the mods of the server: a toggle, the name, the version, the size and the kind. */
+static void draw_table(OverRosaJoin *j)
 {
     const Offer *offer = &j->flow.offer;
-    char text[160], motd_lines[4][96];
-    int m, i, lines;
-    float y = 224.0f;
-    uint64_t bytes;
+    int row, shown = offer->mod_count < TABLE_ROWS ? offer->mod_count : TABLE_ROWS;
+    float height = (float)(TABLE_HEAD + TABLE_ROWS * ROW_HEIGHT + 4);
+    char text[160];
 
-    write_text(j->server_name, 512.0f, 16.0f, 20.0f, 1, 1.0f);
-    if (j->icon_loaded)
-        drawbitmap(ICON_TEXTURE, 24.0f, 56.0f, (float)ICON_SIZE, (float)ICON_SIZE, 0, 1.0f, 1.0f, 1.0f, 1.0f);
-    else
-        drawbitmap(NO_BITMAP_VALUE, 24.0f, 56.0f, (float)ICON_SIZE, (float)ICON_SIZE, 0, 0.15f, 0.15f, 0.15f, 0.6f);
-    overrosa_safe_text(offer->motd, text, sizeof text);
-    lines = overrosa_wrap(text, 56, motd_lines, 4);
-    for (i = 0; i < lines; i++)
-        write_text(motd_lines[i], 168.0f, (float)(60 + i * 20), 14.0f, 0, 1.0f);
-
-    write_text("MODS", 24.0f, 196.0f, 14.0f, 0, 0.7f);
-    write_text("SIZE", 640.0f, 196.0f, 14.0f, 2, 0.7f);
-    for (m = 0; m < offer->mod_count; m++) {
-        uint64_t size = 0;
+    panel((float)TABLE_X, (float)TABLE_Y, (float)TABLE_WIDTH, height);
+    write_text("MODS", (float)COLUMN_NAME, (float)(TABLE_Y + 8), 12.0f, 0, 0.65f);
+    write_text("VERSION", (float)COLUMN_VERSION, (float)(TABLE_Y + 8), 12.0f, 0, 0.65f);
+    write_text("SIZE", (float)COLUMN_SIZE_RIGHT, (float)(TABLE_Y + 8), 12.0f, 2, 0.65f);
+    write_text("KIND", (float)COLUMN_TYPE, (float)(TABLE_Y + 8), 12.0f, 0, 0.65f);
+    rule((float)TABLE_X, (float)(TABLE_Y + TABLE_HEAD - 2), (float)TABLE_WIDTH);
+    for (row = 0; row < shown; row++) {
+        int m = j->scroll + row;
         const OfferMod *mod = &offer->mods[m];
+        float y = (float)(TABLE_Y + TABLE_HEAD + row * ROW_HEIGHT);
+        char name[70], version[40];
+        uint64_t size = 0;
+        int i;
+        float shade = mod->required ? 0.6f : 1.0f;
 
+        overrosa_safe_text(mod->name, name, sizeof name);
+        overrosa_safe_text(mod->version, version, sizeof version);
         for (i = 0; i < mod->file_count; i++)
             size += mod->files[i].size;
+        snprintf(text, sizeof text, "%.30s", name);
+        write_text(text, (float)COLUMN_NAME, y + 8.0f, 14.0f, 0, shade);
+        write_text(version, (float)COLUMN_VERSION, y + 8.0f, 14.0f, 0, shade);
         overrosa_size_text(size, text, sizeof text);
-        write_text(text, 640.0f, y + 4.0f, 14.0f, 2, 1.0f);
-        if (mod->required)
-            snprintf(text, sizeof text, "Required%s", mod->sim ? ": changes the map" : "");
-        else
-            snprintf(text, sizeof text, "Optional");
-        write_text(text, 660.0f, y + 4.0f, 14.0f, 0, mod->required ? 1.0f : 0.7f);
-        y = (float)(y + 28.0);
+        write_text(text, (float)COLUMN_SIZE_RIGHT, y + 8.0f, 14.0f, 2, shade);
+        snprintf(text, sizeof text, mod->required ? "Required%s" : "Optional", mod->sim ? ": changes the map" : "");
+        write_text(text, (float)COLUMN_TYPE, y + 8.0f, 12.0f, 0, mod->required ? 1.0f : 0.7f);
+        rule((float)TABLE_X, y + (float)ROW_HEIGHT - 1.0f, (float)TABLE_WIDTH);
     }
-    bytes = chosen_bytes(j);
+    if (offer->mod_count > TABLE_ROWS) {
+        snprintf(text, sizeof text, "%d to %d of %d", j->scroll + 1, j->scroll + shown, offer->mod_count);
+        write_text(text, (float)(TABLE_X + TABLE_WIDTH - 8), (float)(TABLE_Y + height + 4.0f), 12.0f, 2, 0.65f);
+    }
     {
         char size_text[24], line[80];
 
-        overrosa_size_text(bytes, size_text, sizeof size_text);
+        overrosa_size_text(chosen_bytes(j), size_text, sizeof size_text);
         snprintf(line, sizeof line, "Total download: %s", size_text);
-        write_text(line, 24.0f, (float)(y + 4.0), 14.0f, 0, 1.0f);
+        write_text(line, (float)TABLE_X + 8.0f, (float)(TABLE_Y + height + 4.0f), 14.0f, 0, 1.0f);
     }
-    /* The blocks under the list start below its last row. */
-    y = (float)(y + 36.0);
+}
+
+/* The mods of the player, with the [i] that says who sees them. */
+static void draw_side(OverRosaJoin *j)
+{
+    float height = (float)(TABLE_HEAD + TABLE_ROWS * ROW_HEIGHT + 4);
+    int count = asset_core_mod_count(), i;
+    float info_x = (float)SIDE_X + 96.0f;
+
+    (void)j;
+    panel((float)SIDE_X, (float)TABLE_Y, (float)SIDE_WIDTH, height);
+    write_text("YOUR MODS", (float)SIDE_X + 12.0f, (float)(TABLE_Y + 8), 12.0f, 0, 0.65f);
+    write_text("[i]", info_x, (float)(TABLE_Y + 6), 14.0f, 0, 1.0f);
+    rule((float)SIDE_X, (float)(TABLE_Y + TABLE_HEAD - 2), (float)SIDE_WIDTH);
+    for (i = 0; i < count && i < TABLE_ROWS; i++) {
+        char id[70];
+        float y = (float)(TABLE_Y + TABLE_HEAD + i * ROW_HEIGHT);
+
+        overrosa_safe_text(asset_core_mod_id(i), id, sizeof id);
+        write_text(id, (float)SIDE_X + 12.0f, y + 8.0f, 14.0f, 0, 1.0f);
+        rule((float)SIDE_X, y + (float)ROW_HEIGHT - 1.0f, (float)SIDE_WIDTH);
+    }
+    if (count == 0)
+        write_text("None", (float)SIDE_X + 12.0f, (float)(TABLE_Y + TABLE_HEAD + 8), 14.0f, 0, 0.5f);
+    if (mouse_in(info_x - 4.0f, (float)(TABLE_Y + 4), 32.0f, 20.0f)) {
+        drawbitmap(NO_BITMAP_VALUE, info_x - 60.0f, (float)(TABLE_Y + 30), 200.0f, 22.0f, 0, 0.0f, 0.0f, 0.0f, 0.9f);
+        write_text("The server can see this list.", info_x - 54.0f, (float)(TABLE_Y + 35), 12.0f, 0, 1.0f);
+    }
+}
+
+static void draw_consent(OverRosaJoin *j)
+{
+    const Offer *offer = &j->flow.offer;
+    char text[160], motd_lines[5][96];
+    int i, lines;
+    float y = (float)(TABLE_Y + TABLE_HEAD + TABLE_ROWS * ROW_HEIGHT + 4 + 36);
+
+    write_text(j->server_name, 512.0f, 16.0f, 20.0f, 1, 1.0f);
+    if (j->icon_loaded)
+        drawbitmap(ICON_TEXTURE, 24.0f, 48.0f, (float)ICON_SIZE, (float)ICON_SIZE, 0, 1.0f, 1.0f, 1.0f, 1.0f);
+    else
+        drawbitmap(NO_BITMAP_VALUE, 24.0f, 48.0f, (float)ICON_SIZE, (float)ICON_SIZE, 0, 0.15f, 0.15f, 0.15f, 0.6f);
+    overrosa_safe_text(offer->motd, text, sizeof text);
+    lines = overrosa_wrap(text, 80, motd_lines, 5);
+    for (i = 0; i < lines; i++)
+        write_text(motd_lines[i], 168.0f, (float)(52 + i * 22), 14.0f, 0, 1.0f);
+    draw_table(j);
+    draw_side(j);
     /* The plugins of the server, as information. */
     if (offer->plugin_count > 0) {
-        write_text("SERVER PLUGINS (information only)", 24.0f, y, 14.0f, 0, 0.7f);
-        for (i = 0; i < offer->plugin_count && i < 4; i++) {
+        write_text("SERVER PLUGINS (information only)", (float)TABLE_X, y, 12.0f, 0, 0.65f);
+        for (i = 0; i < offer->plugin_count && i < 3; i++) {
             char name[70], version[40];
 
             overrosa_safe_text(offer->plugins[i].name, name, sizeof name);
             overrosa_safe_text(offer->plugins[i].version, version, sizeof version);
             snprintf(text, sizeof text, "%.40s %.12s", name, version);
-            write_text(text, 24.0f, (float)(y + 18.0 + i * 16.0), 14.0f, 0, 1.0f);
-        }
-    }
-    /* The mods that the player has on, with the [i] that says who sees them. */
-    {
-        int count = asset_core_mod_count();
-        float info_x = 560.0f + 112.0f;
-
-        write_text("YOUR MODS", 560.0f, y, 14.0f, 0, 0.7f);
-        write_text("[i]", info_x, y, 14.0f, 0, 1.0f);
-        for (i = 0; i < count && i < 4; i++) {
-            char id[70];
-
-            overrosa_safe_text(asset_core_mod_id(i), id, sizeof id);
-            write_text(id, 560.0f, (float)(y + 18.0 + i * 16.0), 14.0f, 0, 1.0f);
-        }
-        if (mouse_in(info_x - 4.0f, y - 2.0f, 32.0f, 20.0f)) {
-            drawbitmap(NO_BITMAP_VALUE, info_x + 24.0f, y + 2.0f, 260.0f, 22.0f, 0, 0.0f, 0.0f, 0.0f, 0.85f);
-            write_text("The server can see this list.", info_x + 32.0f, y + 6.0f, 14.0f, 0, 1.0f);
+            write_text(text, (float)TABLE_X + 8.0f, (float)(y + 20.0 + i * 18.0), 14.0f, 0, 1.0f);
         }
     }
 }
@@ -607,22 +672,31 @@ static void draw_download(OverRosaJoin *j)
     drawbitmap(NO_BITMAP_VALUE, 212.0f, 64.0f, 600.0f * fraction, 12.0f, 0, 0.9f, 0.9f, 0.9f, 1.0f);
 }
 
-static void draw_message(const char *title, const char *line, const char *detail)
+/* A message in the middle of the screen: a title, a line, the detail, and the buttons under them. */
+static void draw_message(const char *title, const char *line, const char *detail, const char *file)
 {
     char text[200];
+    float y = 232.0f;
 
-    write_text(title, 512.0f, 24.0f, 20.0f, 1, 1.0f);
-    if (line != NULL)
-        write_text(line, 512.0f, 72.0f, 16.0f, 1, 1.0f);
+    write_text(title, 512.0f, y, 20.0f, 1, 1.0f);
+    y = (float)(y + 40.0);
+    if (line != NULL) {
+        write_text(line, 512.0f, y, 16.0f, 1, 1.0f);
+        y = (float)(y + 28.0);
+    }
     if (detail != NULL) {
         char lines[4][96];
         int i, n;
 
         overrosa_safe_text(detail, text, sizeof text);
         n = overrosa_wrap(text, 70, lines, 4);
-        for (i = 0; i < n; i++)
-            write_text(lines[i], 512.0f, (float)(104 + i * 22), 16.0f, 1, 0.85f);
+        for (i = 0; i < n; i++) {
+            write_text(lines[i], 512.0f, y, 16.0f, 1, 0.85f);
+            y = (float)(y + 22.0);
+        }
     }
+    if (file != NULL)
+        write_text(file, 512.0f, y + 6.0f, 14.0f, 1, 0.65f);
 }
 
 void overrosa_join_draw(OverRosaJoin *j)
@@ -638,26 +712,21 @@ void overrosa_join_draw(OverRosaJoin *j)
         draw_download(j);
         break;
     case OR_PHASE_DL_FAILED: {
-        const OfferFile *file = NULL;
-        char name[100];
+        char name[100] = "";
 
         if (j->flow.failed_mod >= 0 && j->flow.failed_file >= 0)
-            file = &j->flow.offer.mods[j->flow.failed_mod].files[j->flow.failed_file];
+            overrosa_safe_text(j->flow.offer.mods[j->flow.failed_mod].files[j->flow.failed_file].path, name, sizeof name);
         if (strstr(j->flow.error, "hash") != NULL)
-            draw_message("Download failed", "A file from this server failed the hash check. Please try again.", NULL);
+            draw_message("Download failed", "A file from this server failed the hash check. Please try again.", NULL, name[0] != 0 ? name : NULL);
         else
-            draw_message("Download failed", NULL, j->flow.error);
-        if (file != NULL) {
-            overrosa_safe_text(file->path, name, sizeof name);
-            write_text(name, 512.0f, 140.0f, 14.0f, 1, 0.7f);
-        }
+            draw_message("Download failed", NULL, j->flow.error, name[0] != 0 ? name : NULL);
         break;
     }
     case OR_PHASE_INCOMPATIBLE:
-        draw_message("You cannot join this server", "Your client is incompatible with this server:", j->flow.error);
+        draw_message("You cannot join this server", "Your client is incompatible with this server:", j->flow.error, NULL);
         break;
     case OR_PHASE_FAILED:
-        draw_message("You cannot join this server", NULL, j->flow.error);
+        draw_message("You cannot join this server", NULL, j->flow.error, NULL);
         break;
     default:
         break;

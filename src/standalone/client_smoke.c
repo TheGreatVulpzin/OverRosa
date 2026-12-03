@@ -485,11 +485,12 @@ static int push(SmokeEvent *event)
     return push_event(event) == 1 || fail("SDL_PushEvent");
 }
 
-static int click(const char *text)
+/* Click the item with this number. "text" names it in the log. */
+static int click_item(int wanted, const char *text)
 {
     SmokeFrame view = snapshot();
     SmokeEvent event = {0};
-    int index = item_index(&view, text), x, y;
+    int index = wanted, x, y;
     const SmokeItem *item;
     if (index < 0 || !view.window || view.width <= 0 || view.height <= 0) return fail(text);
     item = &view.items[index];
@@ -528,6 +529,12 @@ static int click(const char *text)
     event.button.state = 0;
     if (!push(&event) || !index) return 0;
     return wait_screen(NULL, INPUT_FRAMES, 0, FRAME_MS, "mouse release");
+}
+
+static int click(const char *text)
+{
+    SmokeFrame view = snapshot();
+    return click_item(item_index(&view, text), text);
 }
 
 static int key_hold(int scan, DWORD milliseconds)

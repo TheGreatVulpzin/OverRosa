@@ -11,6 +11,9 @@
 int asset_core_session_active(void);
 int asset_core_session_mod_count(void);
 
+/* The toggles of the table of mods start at item 7 (see overrosa_join.c). */
+enum { CONSENT_FIRST_TOGGLE = 7 };
+
 static int consent_screen(const SmokeFrame *v) { return item_index(v, "Remember my choice") >= 0; }
 static int session_is_on(const SmokeFrame *v) { (void)v; return asset_core_session_active(); }
 static int session_is_off(const SmokeFrame *v) { (void)v; return !asset_core_session_active(); }
@@ -64,8 +67,8 @@ static int consent(void)
             !consent_assert("consent-no-session-yet", !asset_core_session_active())) return 0;
     }
     /* Look at the toggle of an optional mod and at the Remember box. */
-    if (!click("Smoke Look  1.0") || !wait_screen(consent_screen, 3, 0, STEP_MS, "toggle off") || !shot("consent-optional-off") ||
-        !click("Smoke Look  1.0") || !wait_screen(consent_screen, 3, 0, STEP_MS, "toggle on") ||
+    if (!click_item(CONSENT_FIRST_TOGGLE, "toggle of the first mod") || !wait_screen(consent_screen, 3, 0, STEP_MS, "toggle off") || !shot("consent-optional-off") ||
+        !click_item(CONSENT_FIRST_TOGGLE, "toggle of the first mod") || !wait_screen(consent_screen, 3, 0, STEP_MS, "toggle on") ||
         !click("Remember my choice") || !wait_screen(consent_screen, 3, 0, STEP_MS, "remember on") || !shot("consent-remember") ||
         !click("Join")) return 0;
     if (!wait_screen(session_is_on, 3, 0, 60000, "files downloaded and in use") ||

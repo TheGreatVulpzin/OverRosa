@@ -33,6 +33,8 @@ typedef struct OverRosaJoin {
     /* The values that the toggles of the consent screen change. */
     int take[8];
     int remember;
+    /* The first row of the table of mods that is on the screen. */
+    int scroll;
     char offer_key[65];
     SessionChoice choice;
     int canceled_by_player;
