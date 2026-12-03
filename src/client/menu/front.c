@@ -1179,8 +1179,8 @@ static int main_setup(void)
 }
 
 /* Make the items of one frame: a column of buttons from Exit up to Editor, then the two links.
- * Without debugit the Editor item is empty, so the item numbers stay the same. The button Mods is the last
- * item, so the numbers of the others stay. It sits above Options, and the buttons above it move up one row. */
+ * Without debugit the Editor item is empty, so the item numbers stay the same. The button Mod Manager is
+ * the last item, so the numbers of the others stay. It sits above Voice Options, and the buttons above it move up one row. */
 static void main_items(void)
 {
     static const struct {
@@ -1196,7 +1196,7 @@ static void main_items(void)
         createmenubutton(buttons[i].text, 512.0f, y, 192.0f, 32.0f, 16.0f, 1, 1.0f, 1.0f, 1.0f, 1.0f);
         setmenuitem(OPTION_KEY, buttons[i].key);
         y = (float)(y - 32.0);
-        if (i == 1) {
+        if (i == 2) {
             mods_y = y;
             y = (float)(y - 32.0);
         }
@@ -1211,7 +1211,7 @@ static void main_items(void)
     setmenuitem(OPTION_LINK, 0, sr_data_texturelist.twitter);
     createmenubutton("CrypticSea", 4.0f, 636.0f, 192.0f, 96.0f, 16.0f, 8, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(OPTION_LINK, 0, sr_data_texturelist.logo);
-    createmenubutton("Mods", 512.0f, mods_y, 192.0f, 32.0f, 16.0f, 1, 1.0f, 1.0f, 1.0f, 1.0f);
+    createmenubutton("Mod Manager", 512.0f, mods_y, 192.0f, 32.0f, 16.0f, 1, 1.0f, 1.0f, 1.0f, 1.0f);
 }
 
 /* Pose human 0 for the menu model: bone 0 at the human place with no turn, and each other

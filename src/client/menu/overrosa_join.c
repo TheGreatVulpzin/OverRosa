@@ -669,7 +669,7 @@ static void bottom_items(OverRosaJoin *j)
         createmenubutton("CLIENT MODS", (float)SIDE_X, body_y(j), (float)(SIDE_WIDTH - 40), (float)(TABLE_HEAD - 2), 14.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
         setmenuitem(OPTION_LABEL, (double)(SIDE_X + 12), (double)(body_y(j) + 8.0f), 14.0);
     } else if (!consent && asset_core_mod_count() > 0) {
-        createmenubutton("Mods", (float)(MARGIN_LEFT + (FULL_WIDTH - BUTTON_WIDTH) / 2), y, width, 24.0f, 14.0f, 8, 1.0f, 1.0f, 1.0f, 1.0f);
+        createmenubutton("Mod Manager", (float)(MARGIN_LEFT + (FULL_WIDTH - BUTTON_WIDTH) / 2), y, width, 24.0f, 14.0f, 8, 1.0f, 1.0f, 1.0f, 1.0f);
     } else {
         createmenuitemempty();
     }

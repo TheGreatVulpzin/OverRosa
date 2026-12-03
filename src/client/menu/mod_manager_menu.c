@@ -308,7 +308,7 @@ static void draw_sites(Manager *m)
 static void draw_screen(Manager *m)
 {
     panel((float)MARGIN_LEFT, 8.0f, (float)FULL_WIDTH, (float)TITLE_HEIGHT);
-    write_text("Mods", (float)(MARGIN_LEFT + FULL_WIDTH / 2), 18.0f, 20.0f, 1, 1.0f);
+    write_text("Mod Manager", (float)(MARGIN_LEFT + FULL_WIDTH / 2), 18.0f, 20.0f, 1, 1.0f);
     {
         int t;
 

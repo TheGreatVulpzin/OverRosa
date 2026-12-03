@@ -4,9 +4,9 @@ The Mod Manager is the screen of the mods of the player and of the websites that
 
 ## Where it opens
 
-- The button `Mods` of the main menu. It is above `Options`.
+- The button `Mod Manager` of the main menu. It is above `Voice Options`.
 - The title `CLIENT MODS` of the panel of the consent screen.
-- The button `Mods` in the middle of the bottom row of the info screen, when the player has mods that are on.
+- The button `Mod Manager` in the middle of the bottom row of the info screen, when the player has mods that are on.
 
 ## The mods
 

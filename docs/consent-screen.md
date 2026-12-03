@@ -42,7 +42,7 @@ Below the image and the message there are two tabs: `Server Mods` and `Server In
 
 - `Server Mods` is the screen above: the table of mods, the table of plugins and the panel `CLIENT MODS`. The title `CLIENT MODS` is the button of the Mod Manager.
 - `Server Info` has the table `DETAILS` (the game mode, the players and the ping from the server list, then the lines that the server sent) and the panel `PLAYERS` with the names. A table with no rows is not shown, and the other tables take its place.
-- A server that has no mods and says something about itself (a message, an image, plugins, lines or players) gets only the info screen, with `Cancel` and `Join`. The plugins are in its table `PLUGINS`. If the player has client mods, the button `Mods` is in the middle of the bottom row. A server that says nothing joins at once, and so does a server that does not use OverRosa.
+- A server that has no mods and says something about itself (a message, an image, plugins, lines or players) gets only the info screen, with `Cancel` and `Join`. The plugins are in its table `PLUGINS`. If the player has client mods, the button `Mod Manager` is in the middle of the bottom row. A server that says nothing joins at once, and so does a server that does not use OverRosa.
 
 ## The websites screen
 

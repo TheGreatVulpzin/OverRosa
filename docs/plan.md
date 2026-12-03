@@ -324,6 +324,7 @@ OverRosa has its own mod format. It does not depend on SubVulpes, so OverRosa wo
 5. **No limit on the servers.** The client joins any server, as the game does. No master server list is required. The protection is on the side of the files: consent for each server, hard limits on size and rate, a quota for the cache, and a local list of servers that the player blocks or trusts.
 6. **A debug executable.** The normal build ignores `SR_DEBUGIT`. A second executable has the editors and the model viewer and cannot join a server: it starts the game and the demo only.
 7. **Editors.** The editors of the game stay as they are. A map editor from outside writes the formats that the game reads (`.sbb` versions 6 to 10, `.sbl` versions 1 and 2, `.sbc` version 6) into a folder of a mod.
+8. **Settings of a mod (decided 2026-12-03).** The mod author gives the options of the mod, not the client. The Mod Manager shows them for the selected mod and the player changes them there. A mod with many options can bring its own screen instead. That screen is a script, so it waits for the Lua system (the `scripts/` folder is refused in 0.1). The options are declared in a section of `mod.ini`. The keys of that section are not decided yet.
 
 ## New content
 
