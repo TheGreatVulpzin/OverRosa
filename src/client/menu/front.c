@@ -51,6 +51,7 @@
 #include "setup/simulation.h"
 #include "system.h"
 #include "../../game/player.h"
+#include "menu/mod_manager_menu.h"
 #include "menu/overrosa_join.h"
 #include "menu/web.h"
 #include "setup/client_setup.h"
@@ -1060,7 +1061,7 @@ void __cdecl joinmenu(void)
 
 enum {
     MAIN_EXIT, MAIN_OPTIONS, MAIN_VOICE, MAIN_JOIN, MAIN_START, MAIN_DEMO_2, MAIN_DEMO, MAIN_EDITOR,
-    MAIN_TWITTER, MAIN_WEBSITE
+    MAIN_TWITTER, MAIN_WEBSITE, MAIN_MOD_MANAGER
 };
 
 #define KEY_O 0x12
@@ -1205,6 +1206,8 @@ static void main_items(void)
     setmenuitem(OPTION_LINK, 0, sr_data_texturelist.twitter);
     createmenubutton("CrypticSea", 4.0f, 636.0f, 192.0f, 96.0f, 16.0f, 8, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(OPTION_LINK, 0, sr_data_texturelist.logo);
+    /* The button of the Mod Manager is at the top of the column. It is the last item, so the numbers of the others stay. */
+    createmenubutton("Mod Manager", 512.0f, sr_data_debugit == 0 ? y : (float)(y - 32.0), 192.0f, 32.0f, 16.0f, 1, 1.0f, 1.0f, 1.0f, 1.0f);
 }
 
 /* Pose human 0 for the menu model: bone 0 at the human place with no turn, and each other
@@ -1318,6 +1321,8 @@ static void main_actions(void)
         joinmenu();
     if (items[MAIN_VOICE].pressed != 0)
         voiceoptionsmenu();
+    if (items[MAIN_MOD_MANAGER].pressed != 0)
+        modmanagermenu();
     if (items[MAIN_OPTIONS].pressed != 0)
         optionsmenu();
     if (items[MAIN_TWITTER].pressed != 0) {

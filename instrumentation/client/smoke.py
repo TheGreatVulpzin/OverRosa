@@ -11,7 +11,7 @@ import struct
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
-SCENARIOS = {"menus": 360,"play": 600, "crash": 360, "buildings": 1800, "level": 360, "model": 300, "rejoin": 900, "rejoinbuy": 1200, "rejoinworld": 1200, "windowmodes": 600, "masterip": 360, "joinflood": 360, "lanscan": 360, "badfiles": 300, "assets": 300, "dllmodels": 300, "showcase": 300, "fuzzfiles": 7200, "consent": 600, "consentrefuse": 300, "consentinfo": 300, "consentsources": 300}
+SCENARIOS = {"menus": 360,"play": 600, "crash": 360, "buildings": 1800, "level": 360, "model": 300, "rejoin": 900, "rejoinbuy": 1200, "rejoinworld": 1200, "windowmodes": 600, "masterip": 360, "joinflood": 360, "lanscan": 360, "badfiles": 300, "assets": 300, "dllmodels": 300, "showcase": 300, "fuzzfiles": 7200, "consent": 600, "consentrefuse": 300, "consentinfo": 300, "consentsources": 300, "modmanager": 300}
 READY_SECONDS = 15
 SMOKE_PORT = 27584  # the Direct IP field takes no port: the client uses the port of its options (the default)
 SMOKE_SERVER_NAME = "SmokeServer"
@@ -103,10 +103,28 @@ def start_overrosa_host(policy, with_mods=True, with_urls=False):
     return process
 
 
+def make_local_mods(folder):
+    """Three mods of the player for the Mod Manager scenario: two good ones and one with a scripts folder."""
+    import shutil
+    mods = folder / "overrosa/mods"
+    shutil.rmtree(mods, ignore_errors=True)
+    for mod_id, name, path, data in (("smoke.blue", "Smoke Blue", "texture/desert01.png", png_file(32, 32, (40, 90, 200))),
+                                     ("smoke.red", "Smoke Red", "texture/smoke_red.png", png_file(32, 32, (200, 40, 40))),
+                                     ("smoke.scripted", "Smoke Scripted", "texture/smoke_s.png", png_file(32, 32, (40, 200, 40)))):
+        target = mods / mod_id / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+        (mods / mod_id / "mod.ini").write_text(f"id={mod_id}\nname={name}\nversion=1.0\nmin_api=1\n", encoding="ascii")
+    scripts = mods / "smoke.scripted/scripts"
+    scripts.mkdir(parents=True, exist_ok=True)
+    (scripts / "main.lua").write_text("print(1)\n", encoding="ascii")
+
+
 def clean_overrosa_files(folder):
     """The cache and the remembered choices that a consent scenario made in the game folder."""
     import shutil
     shutil.rmtree(folder / "overrosa/cache", ignore_errors=True)
+    shutil.rmtree(folder / "overrosa/mods", ignore_errors=True)
     for name in ("remember.txt", "trusted.txt"):
         try:
             (folder / "overrosa" / name).unlink()
@@ -375,13 +393,16 @@ def run_suite(exe, scenarios, output, timeout, points):
                     clean_overrosa_files(folder)
                     server = start_overrosa_host("refuse" if scenario == "consentrefuse" else "accept", scenario != "consentinfo", scenario == "consentsources")
                     env.update(SR_SMOKE_JOIN="127.0.0.1", SR_SMOKE_SERVER_NAME=SMOKE_SERVER_NAME)
+                if scenario == "modmanager":
+                    clean_overrosa_files(folder)
+                    make_local_mods(folder)
                 try:
                     result = run_process([str(exe), "--run"], scenario, folder, env, log, timeout or SCENARIOS[scenario])
                 finally:
                     if server is not None and server.poll() is None:
                         server.kill()
                         server.wait(timeout=10)
-                    if scenario in ("consent", "consentrefuse", "consentinfo", "consentsources"):
+                    if scenario in ("consent", "consentrefuse", "consentinfo", "consentsources", "modmanager"):
                         clean_overrosa_files(folder)
                 if scenario == "masterip" and result["ok"]:
                     # The options file must hold the address that the scenario typed.

@@ -8,6 +8,7 @@
 #include "asset_core.h"
 #include "client.h"
 #include "menu/items.h"
+#include "menu/mod_manager_menu.h"
 #include "overrosa/asset_cache.h"
 #include "overrosa/cache_disk.h"
 #include "overrosa/fetch_winsock.h"
@@ -434,6 +435,8 @@ int overrosa_join_update(OverRosaJoin *j)
             j->scroll--;
         if (pressed(ITEM_SCROLL_DOWN) && j->scroll < j->flow.offer.mod_count - TABLE_ROWS)
             j->scroll++;
+        if (pressed(ITEM_MANAGER))
+            modmanagermenu();
         if (pressed(ITEM_TAB_MODS))
             j->tab = OR_TAB_MODS;
         if (pressed(ITEM_TAB_INFO))
@@ -469,6 +472,8 @@ int overrosa_join_update(OverRosaJoin *j)
         }
         break;
     case OR_PHASE_INFO:
+        if (pressed(ITEM_MANAGER))
+            modmanagermenu();
         if (pressed(ITEM_CANCEL))
             j->leave = 1;
         else if (pressed(ITEM_JOIN))
@@ -660,13 +665,11 @@ static void bottom_items(OverRosaJoin *j)
         createmenuitemempty();
     }
     if (consent && current_tab(j) == OR_TAB_MODS) {
-        /* The screen of the mods of the player does not exist yet, so the title cannot be used. */
+        /* The title of the panel opens the Mod Manager. */
         createmenubutton("CLIENT MODS", (float)SIDE_X, body_y(j), (float)(SIDE_WIDTH - 40), (float)(TABLE_HEAD - 2), 14.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
         setmenuitem(OPTION_LABEL, (double)(SIDE_X + 12), (double)(body_y(j) + 8.0f), 14.0);
-        setmenuitem(OPTION_DISABLED);
     } else if (!consent && asset_core_mod_count() > 0) {
         createmenubutton("Mod Manager", (float)(MARGIN_LEFT + (FULL_WIDTH - BUTTON_WIDTH) / 2), y, width, 24.0f, 14.0f, 8, 1.0f, 1.0f, 1.0f, 1.0f);
-        setmenuitem(OPTION_DISABLED);
     } else {
         createmenuitemempty();
     }

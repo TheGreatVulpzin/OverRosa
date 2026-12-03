@@ -32,6 +32,8 @@ typedef struct CacheFs {
      * a larger number is a later time. */
     void (*list)(void *context, const char *folder,
                  void (*visit)(void *user, const char *name, uint64_t size, uint64_t last_used), void *user);
+    /* Call visit(user, name) for each sub folder of a folder (the Mod Manager reads the mod folders with it). Can be NULL. */
+    void (*folders)(void *context, const char *folder, void (*visit)(void *user, const char *name), void *user);
 } CacheFs;
 
 /* Set the disk, the folder of the cache (for example "overrosa/cache") and the total limit in bytes. */

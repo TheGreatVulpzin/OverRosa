@@ -125,10 +125,44 @@ static void fs_list(void *context, const char *folder, void (*visit)(void *, con
 
     (void)context;
     for (i = 0; i < MAX_FILES; i++)
-        if (files[i].used && strncmp(files[i].path, folder, length) == 0 && files[i].path[length] == '/')
+        if (files[i].used && strncmp(files[i].path, folder, length) == 0 && files[i].path[length] == '/' &&
+            strchr(files[i].path + length + 1, '/') == NULL)
             visit(user, files[i].path + length + 1, files[i].size, files[i].last_used);
 }
 
-static const CacheFs fake_fs = {NULL, fs_read, fs_write, fs_remove, fs_touch, fs_list};
+/* The folders are the first names after the folder in the paths of the files. Each shows once. */
+static void fs_folders(void *context, const char *folder, void (*visit)(void *, const char *), void *user)
+{
+    size_t length = strlen(folder);
+    char seen[MAX_FILES][64];
+    int count = 0, i, k;
+
+    (void)context;
+    for (i = 0; i < MAX_FILES; i++) {
+        const char *rest, *slash;
+        char name[64];
+        size_t n;
+
+        if (!files[i].used || strncmp(files[i].path, folder, length) != 0 || files[i].path[length] != '/')
+            continue;
+        rest = files[i].path + length + 1;
+        slash = strchr(rest, '/');
+        if (slash == NULL)
+            continue;
+        n = (size_t)(slash - rest);
+        if (n >= sizeof name)
+            continue;
+        memcpy(name, rest, n);
+        name[n] = 0;
+        for (k = 0; k < count && strcmp(seen[k], name) != 0; k++)
+            ;
+        if (k == count) {
+            strcpy(seen[count++], name);
+            visit(user, name);
+        }
+    }
+}
+
+static const CacheFs fake_fs = {NULL, fs_read, fs_write, fs_remove, fs_touch, fs_list, fs_folders};
 
 #endif

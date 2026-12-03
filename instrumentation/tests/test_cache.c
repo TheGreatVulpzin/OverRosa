@@ -11,6 +11,7 @@
 #include "../../src/common/asset_core.h"
 #include "../../src/client/overrosa/cache_disk.h"
 #include "../../src/client/overrosa/offer_memory.h"
+#include "../../src/client/overrosa/mod_manager.h"
 #include "../../src/client/overrosa/session_files.h"
 #include "../../src/client/overrosa/trusted_hosts.h"
 #include "../../src/common/sha256.h"
@@ -657,6 +658,105 @@ static void test_trusted(void)
     check("trusted: no disk, nothing", trusted_hosts_load(hosts, TRUSTED_HOSTS_MAX) == 0 && !trusted_hosts_add("cdn.example.org"));
 }
 
+/* ---- the Mod Manager ---- */
+
+static void put_text(const char *path, const char *text)
+{
+    put(path, text, strlen(text));
+}
+
+static void put_mod(const char *id, int min_api, const char *extra)
+{
+    char path[200], text[200];
+
+    snprintf(path, sizeof path, "overrosa/mods/%s/mod.ini", id);
+    snprintf(text, sizeof text, "id=%s\nname=Mod %s\nversion=1.%d\nmin_api=%d\n%s", id, id, min_api, min_api, extra);
+    put_text(path, text);
+}
+
+static void test_mod_manager(void)
+{
+    static ModEntry mods[MOD_MANAGER_MAX];
+    int count, i, at;
+    char path[200];
+    File *active;
+    char saved[200] = "";
+
+    disk_reset();
+    mod_manager_init(&fake_fs);
+    check("manager: no mods, no list", mod_manager_scan(mods, MOD_MANAGER_MAX) == 0);
+
+    put_mod("b_mod", 1, "");
+    put("overrosa/mods/b_mod/texture/a.png", "0123456789", 10);
+    put_mod("a_mod", 1, "");
+    put("overrosa/mods/a_mod/sound/x.wav", "01234", 5);
+    put("overrosa/mods/a_mod/sound/y.wav", "01234", 5);
+    put("overrosa/mods/nomanifest/texture/a.png", "x", 1);
+    put_text("overrosa/mods/mismatch/mod.ini", "id=other\nname=X\nversion=1\nmin_api=1\n");
+    put_mod("future", 2, "");
+    put_mod("scripted", 1, "");
+    put("overrosa/mods/scripted/scripts/main.lua", "x", 1);
+    put("overrosa/mods/bad..name/mod.ini", "id=bad..name\nmin_api=1\n", 23);
+    put_text("overrosa/mods/active.txt", "# comment\nb_mod\n\nghost\n  a_mod  \r\nfuture\nscripted\nb_mod\n");
+    count = mod_manager_scan(mods, MOD_MANAGER_MAX);
+    check("manager: 6 folders, the bad name is left out", count == 6);
+    check("manager: the mods that are on go first, in order",
+          count >= 2 && strcmp(mods[0].id, "b_mod") == 0 && mods[0].active && strcmp(mods[1].id, "a_mod") == 0 && mods[1].active);
+    check("manager: the rest is by name and off", count == 6 && strcmp(mods[2].id, "future") == 0 && strcmp(mods[3].id, "mismatch") == 0 &&
+                                                      strcmp(mods[4].id, "nomanifest") == 0 && strcmp(mods[5].id, "scripted") == 0);
+    check("manager: a mod with a problem is never on", !mods[2].active && !mods[5].active && mod_manager_active_count(mods, count) == 2);
+    check("manager: the problems", mods[2].problem == MOD_NEWER_API && mods[3].problem == MOD_BAD_MANIFEST && mods[4].problem == MOD_NO_MANIFEST &&
+                                       mods[5].problem == MOD_HAS_SCRIPTS);
+    check("manager: name and version", strcmp(mods[0].name, "Mod b_mod") == 0 && strcmp(mods[0].version, "1.1") == 0);
+    check("manager: the files and the size, with no manifest", mods[0].files == 1 && mods[0].bytes == 10 && mods[1].files == 2 && mods[1].bytes == 10);
+    check("manager: a problem has a text", mod_manager_problem_text(MOD_HAS_SCRIPTS)[0] != 0 && mod_manager_problem_text(MOD_OK)[0] == 0);
+
+    /* Turn a mod off: it leaves the mods that are on. */
+    at = mod_manager_toggle(mods, count, 0);
+    check("manager: off", at == 1 && !mods[1].active && strcmp(mods[0].id, "a_mod") == 0 && mods[0].active && mod_manager_active_count(mods, count) == 1);
+    check("manager: off goes in the sort by name", strcmp(mods[1].id, "b_mod") == 0);
+    /* Turn it on: it goes to the end of the mods that are on. */
+    at = mod_manager_toggle(mods, count, 1);
+    check("manager: on goes last of the mods that are on", at == 1 && strcmp(mods[1].id, "b_mod") == 0 && mods[1].active && strcmp(mods[0].id, "a_mod") == 0);
+    check("manager: a mod with a problem cannot be turned on", mod_manager_toggle(mods, count, 2) == -1 && mod_manager_toggle(mods, count, 5) == -1 &&
+                                                                   mod_manager_toggle(mods, count, -1) == -1 && mod_manager_toggle(mods, count, count) == -1);
+    check("manager: save", mod_manager_save(mods, count));
+    active = find("overrosa/mods/active.txt");
+    if (active != NULL && active->size < sizeof saved) {
+        memcpy(saved, active->data, active->size);
+        saved[active->size] = 0;
+    }
+    check("manager: the file lists the mods in order", active != NULL && strstr(saved, "a_mod\nb_mod\n") != NULL && strstr(saved, "future") == NULL);
+    count = mod_manager_scan(mods, MOD_MANAGER_MAX);
+    check("manager: the list comes back as it was saved", count == 6 && strcmp(mods[0].id, "a_mod") == 0 && strcmp(mods[1].id, "b_mod") == 0 && mods[1].active);
+    write_fails = 1;
+    check("manager: a write that fails is reported", !mod_manager_save(mods, count));
+    write_fails = 0;
+
+    /* At most ASSET_MAX_MODS mods are on. */
+    disk_reset();
+    for (i = 0; i < 10; i++) {
+        snprintf(path, sizeof path, "m%d", i);
+        put_mod(path, 1, "");
+        snprintf(path, sizeof path, "overrosa/mods/m%d/texture/a.png", i);
+        put(path, "x", 1);
+    }
+    count = mod_manager_scan(mods, MOD_MANAGER_MAX);
+    check("manager: 10 mods, none on", count == 10 && mod_manager_active_count(mods, count) == 0);
+    for (i = 0; i < ASSET_MAX_MODS; i++)
+        if (mod_manager_toggle(mods, count, mod_manager_active_count(mods, count)) < 0)
+            break;
+    check("manager: 8 can be on", mod_manager_active_count(mods, count) == ASSET_MAX_MODS);
+    check("manager: the ninth is refused", mod_manager_toggle(mods, count, ASSET_MAX_MODS) == -1 && mod_manager_active_count(mods, count) == ASSET_MAX_MODS);
+    mod_manager_save(mods, count);
+    put_text("overrosa/mods/active.txt", "m0\nm1\nm2\nm3\nm4\nm5\nm6\nm7\nm8\nm9\n");
+    count = mod_manager_scan(mods, MOD_MANAGER_MAX);
+    check("manager: a file with more than 8 gives 8", mod_manager_active_count(mods, count) == ASSET_MAX_MODS);
+    /* No disk. */
+    mod_manager_init(NULL);
+    check("manager: no disk, nothing", mod_manager_scan(mods, MOD_MANAGER_MAX) == 0 && !mod_manager_save(mods, 0));
+}
+
 /* ---- the real disk ---- */
 
 #ifdef _WIN32
@@ -738,6 +838,7 @@ int main(void)
     test_trim_session();
     test_memory();
     test_trusted();
+    test_mod_manager();
     test_real_disk();
     disk_reset();
     printf("%d checks, %d failed\n", checks, failures);

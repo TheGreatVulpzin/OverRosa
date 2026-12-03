@@ -279,6 +279,7 @@ Status (2026-12-02): done. `docs/host.md` describes the module. The service `ove
 2. The consent screen, the progress screen and the message for an incompatible server.
 3. Tests against a vanilla server (no TCP), a slow host, a host that sends too much, a bad hash, a wrong size and a host that closes in the middle.
 4. Done when the client joins a vanilla server with no delay beyond the handshake tries, and joins a host with a mod and shows the files.
+5. Status (2026-12-03): steps 1 and 2 are done, and so are the tabs of the consent screen, the download from the addresses of the offer (`url_fetch.c`, tested on a real GitHub release), the websites screen with `trusted.txt`, `urls.txt` in the host and the Mod Manager (`mod-manager.md`). The branch is `m5-urls` and it depends on the pull request of the tabs. Open: the full test on a real server with a friend, other window sizes, a list of more than 6 mods on the screen, and the vanilla info screen.
 
 ### M6. Maps and models end to end
 

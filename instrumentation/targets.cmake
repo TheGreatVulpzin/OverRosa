@@ -214,7 +214,7 @@ target_link_libraries(url_probe PRIVATE winhttp)
 # Test of the cache of the offered files and of the step from an offer to the session layer, on a fake
 # disk and on the real disk (in a folder of its own). It needs no game file and no window.
 add_executable(test_cache instrumentation/tests/test_cache.c src/client/overrosa/asset_cache.c src/client/overrosa/cache_disk.c
-    src/client/overrosa/offer_memory.c src/client/overrosa/trusted_hosts.c src/client/overrosa/url_fetch.c
+    src/client/overrosa/offer_memory.c src/client/overrosa/trusted_hosts.c src/client/overrosa/mod_manager.c src/client/overrosa/url_fetch.c
     src/client/overrosa/session_files.c src/common/asset_core.c src/common/asset_slots.c src/common/name_rules.c
     src/common/mod_manifest.c src/common/sha256.c)
 target_include_directories(test_cache PRIVATE src/common src/client/overrosa)
