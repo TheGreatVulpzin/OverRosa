@@ -1,0 +1,815 @@
+/* Tests of the host module: the ring and the answer, the policy, the HTTP calls and the reader of the
+ * offer request. A fake disk gives the mods, and the offers go through offer_parse, the reader of
+ * the client. It needs no game file, no socket and no window. Exit code 0 means that every check
+ * passed. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "fake_host_fs.h"
+#include "../../src/common/sha256.h"
+#include "../../src/host/host.h"
+
+/* ---- helpers ---- */
+
+static uint8_t random_counter;
+
+static void test_random(void *user, uint8_t *out, size_t count)
+{
+    size_t i;
+
+    (void)user;
+    for (i = 0; i < count; i++)
+        out[i] = (uint8_t)(++random_counter * 37u + 11u);
+}
+
+typedef struct PolicyLog {
+    HostDecision vanilla;
+    HostDecision overrosa;
+    const char *reason;
+    int calls;
+    HostClient last;
+} PolicyLog;
+
+static PolicyLog policy_log;
+
+static HostDecision test_policy(void *user, const HostClient *client, char reason[HOST_REASON_SIZE])
+{
+    PolicyLog *log = user;
+
+    log->calls++;
+    log->last = *client;
+    if (log->reason != NULL)
+        strcpy(reason, log->reason);
+    return client->overrosa ? log->overrosa : log->vanilla;
+}
+
+static HostAddress address_of(int a, int b, int c, int d, int port)
+{
+    HostAddress address;
+
+    memset(&address, 0, sizeof address);
+    address.ip[0] = (uint8_t)a;
+    address.ip[1] = (uint8_t)b;
+    address.ip[2] = (uint8_t)c;
+    address.ip[3] = (uint8_t)d;
+    address.ip_length = 4;
+    address.port = (uint16_t)port;
+    return address;
+}
+
+static void make_join(uint8_t join[WIRE_JOIN_SIZE])
+{
+    memset(join, 0, WIRE_JOIN_SIZE);
+    memcpy(join, "7DFP", 4);
+    join[4] = WIRE_TYPE_JOIN;
+}
+
+static void build_disk(void)
+{
+    disk_clear();
+    /* "cosmetic": one texture and one model, not required */
+    disk_text("mods/cosmetic/mod.ini", "id=cosmetic\nname=Cosmetic\nversion=1.0\nmin_api=1\n");
+    disk_file("mods/cosmetic/texture/desert01.png", png_header, 8, 100);
+    disk_file("mods/cosmetic/model/item_ak47.csm", "CSMo", 4, 300);
+    /* "world": a city, required */
+    disk_text("mods/world/mod.ini", "id=world\nname=World\nversion=1.0\nmin_api=1\nrequired=1\n");
+    disk_text("mods/world/data/city.sbc", "city");
+}
+
+static Host *start(HostPolicy policy)
+{
+    HostConfig config;
+
+    memset(&config, 0, sizeof config);
+    config.fs = &fake_fs;
+    config.root = "mods";
+    config.http_port = 4242;
+    config.limits = offer_default_limits();
+    config.policy = policy;
+    config.policy_user = &policy_log;
+    config.random = test_random;
+    return host_create(&config);
+}
+
+static HostVerdict join_from(Host *host, const HostAddress *from, uint64_t now, HostReply *reply)
+{
+    uint8_t join[WIRE_JOIN_SIZE];
+
+    make_join(join);
+    return host_on_packet(host, from, join, sizeof join, now, reply);
+}
+
+static void answer_for(const WireRing *ring, WireAnswer *answer, int maps)
+{
+    memset(answer, 0, sizeof *answer);
+    answer->api = 1;
+    answer->client[0] = 0;
+    answer->client[1] = 1;
+    answer->client[2] = 0;
+    answer->flags = maps ? WIRE_ANSWER_CAN_LOAD_MAPS : 0;
+    answer->number = ring->number;
+    memcpy(answer->session, ring->session, WIRE_SESSION_SIZE);
+}
+
+/* Join, read the ring, answer it. Return 1 when the host is READY for the address. */
+static int handshake(Host *host, const HostAddress *from, uint64_t now, int maps, WireRing *ring)
+{
+    HostReply reply;
+    WireAnswer answer;
+    uint8_t packet[WIRE_ANSWER_SIZE];
+
+    if (join_from(host, from, now, &reply) != HOST_PACKET_HOST || !wire_ring_read(reply.data, reply.length, ring))
+        return 0;
+    answer_for(ring, &answer, maps);
+    wire_answer_write(packet, &answer);
+    host_on_packet(host, from, packet, sizeof packet, now, &reply);
+    return host_state(host, from) == HOST_STATE_READY;
+}
+
+static void session_text(const WireRing *ring, char text[17])
+{
+    static const char digits[] = "0123456789abcdef";
+    int i;
+
+    for (i = 0; i < 8; i++) {
+        text[i * 2] = digits[ring->session[i] >> 4];
+        text[i * 2 + 1] = digits[ring->session[i] & 15];
+    }
+    text[16] = 0;
+}
+
+static const char *const request_all =
+    "{\"api\":1,\"client\":\"overrosa test\",\"limits\":{\"file\":16777216,\"mod\":67108864,\"total\":268435456,"
+    "\"texture_pixels\":4096,\"sound_seconds\":30},\"kinds\":{\"texture\":[\"png\"],\"sound\":[\"wav\"],"
+    "\"model\":[\"csm\"],\"map\":[\"sbc\",\"sbb\",\"sbl\"]},\"maps\":true}";
+
+static HostHttpReply post_offer(Host *host, const HostAddress *from, const char *session, const char *body,
+                                size_t body_length)
+{
+    HostHttpRequest request;
+    HostHttpReply reply;
+
+    memset(&request, 0, sizeof request);
+    request.method = "POST";
+    request.path = "/overrosa/v1/offer";
+    request.session = session;
+    request.body = (const unsigned char *)body;
+    request.body_length = body_length;
+    request.from = *from;
+    host_http(host, &request, 1000, &reply);
+    return reply;
+}
+
+static HostHttpReply get_asset(Host *host, const HostAddress *from, const char *session, const char *hash)
+{
+    HostHttpRequest request;
+    HostHttpReply reply;
+    char path[128];
+
+    memset(&request, 0, sizeof request);
+    snprintf(path, sizeof path, "/overrosa/v1/asset/%s", hash);
+    request.method = "GET";
+    request.path = path;
+    request.session = session;
+    request.from = *from;
+    host_http(host, &request, 1000, &reply);
+    return reply;
+}
+
+static void reply_free(HostHttpReply *reply)
+{
+    free(reply->body);
+    reply->body = NULL;
+}
+
+/* ---- wire ---- */
+
+static void test_wire(void)
+{
+    WireRing ring = {1, WIRE_RING_HAS_MODS, 0x01020304u, {1, 2, 3, 4, 5, 6, 7, 8}, 4242}, back;
+    WireAnswer answer = {1, {0, 1, 2}, 1, 0xa0b0c0d0u, {9, 8, 7, 6, 5, 4, 3, 2}}, again;
+    uint8_t data[WIRE_ANSWER_SIZE];
+
+    wire_ring_write(data, &ring);
+    check("wire: ring size and type", wire_type(data, WIRE_RING_SIZE) == WIRE_TYPE_RING);
+    check("wire: ring roundtrip", wire_ring_read(data, WIRE_RING_SIZE, &back) && back.api == 1 &&
+                                      back.flags == 1 && back.number == 0x01020304u &&
+                                      memcmp(back.session, ring.session, 8) == 0 && back.http_port == 4242);
+    check("wire: ring little endian", data[7] == 4 && data[10] == 1 && data[19] == (4242 & 255) && data[20] == (4242 >> 8));
+    check("wire: ring too short", !wire_ring_read(data, WIRE_RING_SIZE - 1, &back));
+    check("wire: ring too long", !wire_ring_read(data, WIRE_RING_SIZE + 1, &back));
+    data[5] = 0;
+    check("wire: ring api 0", !wire_ring_read(data, WIRE_RING_SIZE, &back));
+    data[5] = 1;
+    data[4] = 0x41;
+    check("wire: ring wrong type", !wire_ring_read(data, WIRE_RING_SIZE, &back));
+    data[4] = 0x40;
+    data[0] = 'X';
+    check("wire: ring wrong magic", !wire_ring_read(data, WIRE_RING_SIZE, &back) && wire_type(data, WIRE_RING_SIZE) == -1);
+
+    wire_answer_write(data, &answer);
+    check("wire: answer roundtrip", wire_answer_read(data, WIRE_ANSWER_SIZE, &again) && again.api == 1 &&
+                                        again.client[2] == 2 && again.flags == 1 && again.number == 0xa0b0c0d0u &&
+                                        memcmp(again.session, answer.session, 8) == 0);
+    check("wire: answer short", !wire_answer_read(data, WIRE_ANSWER_SIZE - 1, &again));
+    check("wire: type needs 5 bytes", wire_type(data, 4) == -1);
+}
+
+/* ---- the ring and the answer ---- */
+
+static void test_flow(void)
+{
+    Host *host;
+    HostReply reply;
+    HostAddress a = address_of(10, 0, 0, 1, 5000), b = address_of(10, 0, 0, 2, 5000);
+    WireRing ring, ring2;
+    WireAnswer answer;
+    uint8_t packet[WIRE_ANSWER_SIZE];
+    uint8_t game[8] = {'7', 'D', 'F', 'P', 5, 0, 0, 0};
+    int i;
+
+    /* a host with no mod and no policy gives everything to the game */
+    disk_clear();
+    host = start(NULL);
+    check("flow: empty host passes the join", join_from(host, &a, 0, &reply) == HOST_PACKET_GAME && reply.length == 0);
+    host_destroy(host);
+
+    build_disk();
+    host = start(NULL);
+    check("flow: two mods", host_catalog(host)->mod_count == 2);
+    check("flow: the first join is held and rung", join_from(host, &a, 0, &reply) == HOST_PACKET_HOST &&
+                                                     reply.length == WIRE_RING_SIZE);
+    check("flow: ring fields", wire_ring_read(reply.data, reply.length, &ring) && ring.api == 1 &&
+                                   (ring.flags & WIRE_RING_HAS_MODS) && ring.http_port == 4242);
+    check("flow: waiting", host_state(host, &a) == HOST_STATE_WAITING);
+    for (i = 1; i < HOST_MAX_RINGS; i++) {
+        check("flow: rings repeat", join_from(host, &a, (uint64_t)i * 100, &reply) == HOST_PACKET_HOST &&
+                                        wire_ring_read(reply.data, reply.length, &ring2) &&
+                                        ring2.number == ring.number && memcmp(ring2.session, ring.session, 8) == 0);
+    }
+    check("flow: other address, other token", join_from(host, &b, 0, &reply) == HOST_PACKET_HOST &&
+                                                  wire_ring_read(reply.data, reply.length, &ring2) &&
+                                                  memcmp(ring2.session, ring.session, 8) != 0);
+    check("flow: a game packet from a waiting peer goes to the game",
+          host_on_packet(host, &a, game, sizeof game, 600, &reply) == HOST_PACKET_GAME);
+    check("flow: vanilla after the rings", join_from(host, &a, 600, &reply) == HOST_PACKET_GAME && reply.length == 0 &&
+                                               host_state(host, &a) == HOST_STATE_PASSED);
+    check("flow: vanilla stays in", join_from(host, &a, 700, &reply) == HOST_PACKET_GAME);
+
+    /* an answer for the other peer is ignored */
+    answer_for(&ring2, &answer, 1);
+    wire_answer_write(packet, &answer);
+    host_on_packet(host, &a, packet, sizeof packet, 800, &reply);
+    check("flow: answer after the vanilla decision is ignored", host_state(host, &a) == HOST_STATE_PASSED);
+    host_on_packet(host, &b, packet, sizeof packet, 800, &reply);
+    check("flow: answer with the right token", host_state(host, &b) == HOST_STATE_READY);
+    check("flow: a ready peer joins", join_from(host, &b, 900, &reply) == HOST_PACKET_GAME);
+    check("flow: an answer is never for the game", host_on_packet(host, &b, packet, sizeof packet, 900, &reply) == HOST_PACKET_HOST);
+    host_destroy(host);
+
+    /* wrong number, wrong session, wrong size, wrong api, wrong address, no ring first */
+    host = start(NULL);
+    join_from(host, &a, 0, &reply);
+    wire_ring_read(reply.data, reply.length, &ring);
+    answer_for(&ring, &answer, 0);
+    answer.number++;
+    wire_answer_write(packet, &answer);
+    host_on_packet(host, &a, packet, sizeof packet, 10, &reply);
+    check("flow: wrong number", host_state(host, &a) == HOST_STATE_WAITING);
+    answer_for(&ring, &answer, 0);
+    answer.session[7] ^= 1;
+    wire_answer_write(packet, &answer);
+    host_on_packet(host, &a, packet, sizeof packet, 10, &reply);
+    check("flow: wrong session", host_state(host, &a) == HOST_STATE_WAITING);
+    answer_for(&ring, &answer, 0);
+    wire_answer_write(packet, &answer);
+    host_on_packet(host, &a, packet, sizeof packet - 1, 10, &reply);
+    check("flow: wrong size", host_state(host, &a) == HOST_STATE_WAITING);
+    answer.api = 0;
+    wire_answer_write(packet, &answer);
+    host_on_packet(host, &a, packet, sizeof packet, 10, &reply);
+    check("flow: api 0", host_state(host, &a) == HOST_STATE_WAITING);
+    answer_for(&ring, &answer, 0);
+    wire_answer_write(packet, &answer);
+    host_on_packet(host, &b, packet, sizeof packet, 10, &reply);
+    check("flow: answer from an address with no ring", host_state(host, &b) == HOST_STATE_NONE);
+    check("flow: a ring from a peer is dropped", host_on_packet(host, &b, ((uint8_t[WIRE_RING_SIZE]){'7', 'D', 'F', 'P', 0x40, 1}),
+                                                                 WIRE_RING_SIZE, 10, &reply) == HOST_PACKET_HOST);
+    host_on_packet(host, &a, packet, sizeof packet, 10, &reply);
+    check("flow: then the right answer", host_state(host, &a) == HOST_STATE_READY);
+    host_on_packet(host, &a, packet, sizeof packet, 10, &reply);
+    check("flow: an answer twice does nothing", host_state(host, &a) == HOST_STATE_READY);
+    check("flow: a join of the wrong size goes to the game", host_on_packet(host, &b, (uint8_t *)"7DFP\x02", 5, 10, &reply) == HOST_PACKET_GAME &&
+                                                               host_state(host, &b) == HOST_STATE_NONE);
+    check("flow: a packet with another magic goes to the game", host_on_packet(host, &b, (uint8_t *)"HELLO", 5, 10, &reply) == HOST_PACKET_GAME);
+    host_destroy(host);
+}
+
+static void test_tables(void)
+{
+    Host *host;
+    HostReply reply;
+    HostAddress a;
+    int i, rung = 0;
+
+    build_disk();
+    host = start(NULL);
+    /* one IP with many ports: only HOST_PER_IP get a ring */
+    for (i = 0; i < HOST_PER_IP + 10; i++) {
+        a = address_of(10, 1, 1, 1, 6000 + i);
+        if (join_from(host, &a, 0, &reply) == HOST_PACKET_HOST && reply.length > 0)
+            rung++;
+    }
+    check("tables: one IP is limited", rung == HOST_PER_IP);
+    a = address_of(10, 1, 1, 2, 6000);
+    check("tables: another IP is not", join_from(host, &a, 0, &reply) == HOST_PACKET_HOST && reply.length > 0);
+
+    /* a full table drops the oldest entry */
+    for (i = 0; i < HOST_MAX_ENTRIES + 20; i++) {
+        a = address_of(20, i >> 8, i & 255, 1, 7000);
+        join_from(host, &a, 100 + (uint64_t)i, &reply);
+    }
+    a = address_of(20, 0, 0, 1, 7000);
+    check("tables: the oldest is gone", host_state(host, &a) == HOST_STATE_NONE);
+    a = address_of(20, 1, 0, 1, 7000);
+    check("tables: a late one stays", host_state(host, &a) == HOST_STATE_WAITING);
+
+    /* an old entry starts again */
+    a = address_of(30, 0, 0, 1, 1);
+    join_from(host, &a, 1000, &reply);
+    check("tables: waiting", host_state(host, &a) == HOST_STATE_WAITING);
+    join_from(host, &a, 1000 + HOST_ENTRY_LIFE_MS + 1, &reply);
+    check("tables: an entry that is too old is new", reply.length == WIRE_RING_SIZE);
+    host_destroy(host);
+}
+
+/* ---- the policy ---- */
+
+static void test_policy_calls(void)
+{
+    Host *host;
+    HostReply reply;
+    HostAddress a = address_of(10, 0, 0, 1, 5000), b = address_of(10, 0, 0, 2, 5000), c = address_of(10, 0, 0, 3, 5000);
+    WireRing ring;
+    int i;
+
+    build_disk();
+
+    /* the answer of an OverRosa client: client info */
+    memset(&policy_log, 0, sizeof policy_log);
+    policy_log.overrosa = HOST_ACCEPT;
+    host = start(test_policy);
+    check("policy: handshake", handshake(host, &a, 0, 1, &ring));
+    check("policy: called once, with the client", policy_log.calls == 1 && policy_log.last.overrosa &&
+                                                      policy_log.last.api == 1 && policy_log.last.version[1] == 1 &&
+                                                      policy_log.last.can_load_maps);
+    check("policy: the address", policy_log.last.address.port == 5000 && policy_log.last.address.ip[3] == 1);
+    check("policy: accept lets the join in", join_from(host, &a, 10, &reply) == HOST_PACKET_GAME);
+    check("policy: not asked again", policy_log.calls == 1);
+    handshake(host, &b, 0, 0, &ring);
+    check("policy: no maps", policy_log.calls == 2 && !policy_log.last.can_load_maps);
+
+    /* a vanilla client */
+    policy_log.vanilla = HOST_IGNORE;
+    for (i = 0; i < HOST_MAX_RINGS; i++)
+        join_from(host, &c, (uint64_t)i, &reply);
+    check("policy: vanilla not asked during the rings", policy_log.calls == 2);
+    check("policy: vanilla ignore lets the join in", join_from(host, &c, 10, &reply) == HOST_PACKET_GAME &&
+                                                         policy_log.calls == 3 && !policy_log.last.overrosa);
+    host_destroy(host);
+
+    /* HOLD and REFUSE for a vanilla client */
+    {
+        HostDecision decisions[2] = {HOST_HOLD, HOST_REFUSE};
+        HostState states[2] = {HOST_STATE_HELD, HOST_STATE_REFUSED};
+        uint8_t game[5] = {'7', 'D', 'F', 'P', 5};
+        int k;
+
+        for (k = 0; k < 2; k++) {
+            memset(&policy_log, 0, sizeof policy_log);
+            policy_log.vanilla = decisions[k];
+            host = start(test_policy);
+            for (i = 0; i < HOST_MAX_RINGS; i++)
+                join_from(host, &a, (uint64_t)i, &reply);
+            check("policy: vanilla join dropped", join_from(host, &a, 10, &reply) == HOST_PACKET_HOST && reply.length == 0);
+            check("policy: vanilla state", host_state(host, &a) == states[k]);
+            check("policy: later joins dropped", join_from(host, &a, 20, &reply) == HOST_PACKET_HOST);
+            check("policy: other packets dropped", host_on_packet(host, &a, game, sizeof game, 30, &reply) == HOST_PACKET_HOST);
+            host_destroy(host);
+        }
+    }
+
+    /* a policy that returns a wrong value refuses */
+    memset(&policy_log, 0, sizeof policy_log);
+    policy_log.overrosa = (HostDecision)99;
+    host = start(test_policy);
+    handshake(host, &a, 0, 1, &ring);
+    check("policy: a wrong decision refuses", join_from(host, &a, 10, &reply) == HOST_PACKET_HOST);
+    host_destroy(host);
+
+    /* a policy and no mod: the host still rings */
+    disk_clear();
+    memset(&policy_log, 0, sizeof policy_log);
+    policy_log.vanilla = HOST_ACCEPT;
+    host = start(test_policy);
+    check("policy: a policy with no mod rings", join_from(host, &a, 0, &reply) == HOST_PACKET_HOST &&
+                                                    reply.length == WIRE_RING_SIZE &&
+                                                    (reply.data[6] & WIRE_RING_HAS_MODS) == 0);
+    host_destroy(host);
+}
+
+/* ---- HTTP ---- */
+
+static void test_http_offer(void)
+{
+    Host *host;
+    HostAddress a = address_of(10, 0, 0, 1, 5000), other = address_of(10, 0, 0, 9, 5000);
+    WireRing ring;
+    char session[17];
+    HostHttpReply reply;
+    Offer offer;
+    OfferLimits limits = offer_default_limits();
+    HostHttpRequest request;
+
+    build_disk();
+    memset(&policy_log, 0, sizeof policy_log);
+    policy_log.overrosa = HOST_ACCEPT;
+    host = start(test_policy);
+    check("http: handshake", handshake(host, &a, 0, 1, &ring));
+    session_text(&ring, session);
+
+    reply = post_offer(host, &a, NULL, request_all, strlen(request_all));
+    check("http: no session header is 403", reply.status == 403);
+    reply_free(&reply);
+    reply = post_offer(host, &a, "0123456789abcdef", request_all, strlen(request_all));
+    check("http: wrong session is 403", reply.status == 403);
+    reply_free(&reply);
+    reply = post_offer(host, &a, "xyz", request_all, strlen(request_all));
+    check("http: bad session text is 403", reply.status == 403);
+    reply_free(&reply);
+    reply = post_offer(host, &other, session, request_all, strlen(request_all));
+    check("http: another IP is 403", reply.status == 403);
+    reply_free(&reply);
+
+    reply = post_offer(host, &a, session, request_all, strlen(request_all));
+    check("http: offer 200", reply.status == 200 && reply.body != NULL && strcmp(reply.content_type, "application/json") == 0);
+    check("http: the offer passes the reader", offer_parse((const char *)reply.body, reply.body_length, &limits, &offer) == OFFER_ERR_NONE);
+    check("http: both mods", offer.mod_count == 2 && strcmp(offer.mods[0].id, "cosmetic") == 0 && offer.mods[1].sim);
+    offer_free(&offer);
+    reply_free(&reply);
+
+    reply = post_offer(host, &a, session, "{", 1);
+    check("http: broken JSON is 400", reply.status == 400);
+    reply_free(&reply);
+    reply = post_offer(host, &a, session, "{\"api\":1}", 9);
+    check("http: no limits is 400", reply.status == 400);
+    reply_free(&reply);
+    {
+        static unsigned char big[HOST_REQUEST_MAX_BYTES + 1];
+
+        memset(big, ' ', sizeof big);
+        request.method = "POST";
+        request.path = "/overrosa/v1/offer";
+        request.session = session;
+        request.body = big;
+        request.body_length = sizeof big;
+        request.from = a;
+        host_http(host, &request, 1000, &reply);
+        check("http: a body that is too big is 413", reply.status == 413);
+        reply_free(&reply);
+    }
+
+    request.method = "GET";
+    request.body_length = 0;
+    host_http(host, &request, 1000, &reply);
+    check("http: GET on the offer is 405", reply.status == 405);
+    reply_free(&reply);
+    request.path = "/overrosa/v1/nothing";
+    host_http(host, &request, 1000, &reply);
+    check("http: unknown path is 404", reply.status == 404);
+    reply_free(&reply);
+    request.path = "/";
+    host_http(host, &request, 1000, &reply);
+    check("http: root is 404", reply.status == 404);
+    reply_free(&reply);
+    request.method = NULL;
+    host_http(host, &request, 1000, &reply);
+    check("http: no method is 400", reply.status == 400);
+    reply_free(&reply);
+    host_destroy(host);
+}
+
+/* One offer with a request that has other limits. Return the parsed status. */
+static OfferStatus offer_for(const char *request_text, Offer *offer, char *reason_out)
+{
+    Host *host;
+    HostAddress a = address_of(10, 0, 0, 1, 5000);
+    WireRing ring;
+    char session[17];
+    HostHttpReply reply;
+    OfferLimits limits = offer_default_limits();
+    OfferStatus status = OFFER_STATUS_NONE;
+
+    memset(&policy_log, 0, sizeof policy_log);
+    policy_log.overrosa = HOST_ACCEPT;
+    host = start(test_policy);
+    handshake(host, &a, 0, 1, &ring);
+    session_text(&ring, session);
+    reply = post_offer(host, &a, session, request_text, strlen(request_text));
+    memset(offer, 0, sizeof *offer);
+    if (reply.status == 200 && offer_parse((const char *)reply.body, reply.body_length, &limits, offer) == OFFER_ERR_NONE) {
+        status = offer->status;
+        if (reason_out != NULL)
+            strcpy(reason_out, offer->reason);
+    } else {
+        status = (OfferStatus)99;
+    }
+    reply_free(&reply);
+    host_destroy(host);
+    return status;
+}
+
+static void test_client_fit(void)
+{
+    Offer offer;
+    char reason[129] = "";
+    OfferStatus status;
+
+    build_disk();
+    /* file limit under the world file does not matter (4 bytes), but the model file (300) is above 200 */
+    status = offer_for("{\"api\":1,\"limits\":{\"file\":200,\"mod\":1000000,\"total\":1000000},"
+                       "\"kinds\":{\"texture\":[\"png\"],\"model\":[\"csm\"],\"map\":[\"sbc\"]},\"maps\":true}",
+                       &offer, reason);
+    check("fit: a cosmetic mod with a big file is left out", status == OFFER_STATUS_OK && offer.mod_count == 1 &&
+                                                                strcmp(offer.mods[0].id, "world") == 0);
+    offer_free(&offer);
+
+    status = offer_for("{\"api\":1,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000},"
+                       "\"kinds\":{\"texture\":[\"png\"],\"map\":[\"sbc\"]},\"maps\":true}",
+                       &offer, reason);
+    check("fit: a kind that the client cannot load leaves the mod out", status == OFFER_STATUS_OK &&
+                                                                          offer.mod_count == 1 &&
+                                                                          strcmp(offer.mods[0].id, "world") == 0);
+    offer_free(&offer);
+
+    status = offer_for("{\"api\":1,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000},"
+                       "\"kinds\":{\"texture\":[\"png\"],\"model\":[\"csm\"]},\"maps\":true}",
+                       &offer, reason);
+    check("fit: a required map the client cannot load is incompatible", status == OFFER_STATUS_INCOMPATIBLE &&
+                                                                          strstr(reason, "world") != NULL);
+
+    status = offer_for("{\"api\":1,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000},"
+                       "\"kinds\":{\"texture\":[\"png\"],\"model\":[\"csm\"],\"map\":[\"sbc\"]},\"maps\":false}",
+                       &offer, reason);
+    check("fit: a client that loads no maps is incompatible", status == OFFER_STATUS_INCOMPATIBLE);
+
+    status = offer_for("{\"api\":1,\"limits\":{\"file\":1000000,\"mod\":3,\"total\":1000000},"
+                       "\"kinds\":{\"texture\":[\"png\"],\"model\":[\"csm\"],\"map\":[\"sbc\"]},\"maps\":true}",
+                       &offer, reason);
+    check("fit: a client too small for a required mod is incompatible", status == OFFER_STATUS_INCOMPATIBLE);
+
+    status = offer_for("{\"api\":1,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":402},"
+                       "\"kinds\":{\"texture\":[\"png\"],\"model\":[\"csm\"],\"map\":[\"sbc\"]},\"maps\":true}",
+                       &offer, reason);
+    check("fit: the total limit leaves the next mod out or refuses", status == OFFER_STATUS_INCOMPATIBLE);
+
+    status = offer_for("{\"api\":1,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000}}", &offer, reason);
+    check("fit: no kinds and no maps: incompatible (the world mod is required)", status == OFFER_STATUS_INCOMPATIBLE);
+
+    /* only a cosmetic mod: a client that loads nothing gets "none" */
+    disk_clear();
+    disk_text("mods/cosmetic/mod.ini", "id=cosmetic\nname=Cosmetic\nversion=1.0\nmin_api=1\n");
+    disk_file("mods/cosmetic/texture/desert01.png", png_header, 8, 100);
+    status = offer_for("{\"api\":1,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000}}", &offer, reason);
+    check("fit: nothing fits and nothing is required: none", status == OFFER_STATUS_NONE && offer.mod_count == 0);
+    offer_free(&offer);
+}
+
+static void test_decisions_in_offer(void)
+{
+    HostDecision decisions[3] = {HOST_IGNORE, HOST_HOLD, HOST_REFUSE};
+    OfferStatus wanted[3] = {OFFER_STATUS_NONE, OFFER_STATUS_NONE, OFFER_STATUS_INCOMPATIBLE};
+    int k;
+
+    build_disk();
+    for (k = 0; k < 3; k++) {
+        Host *host;
+        HostAddress a = address_of(10, 0, 0, 1, 5000);
+        WireRing ring;
+        char session[17];
+        HostHttpReply reply;
+        Offer offer;
+        OfferLimits limits = offer_default_limits();
+        HostReply udp;
+
+        memset(&offer, 0, sizeof offer);
+        memset(&policy_log, 0, sizeof policy_log);
+        policy_log.overrosa = decisions[k];
+        policy_log.reason = k == 2 ? "Not on the list." : NULL;
+        host = start(test_policy);
+        handshake(host, &a, 0, 1, &ring);
+        session_text(&ring, session);
+        reply = post_offer(host, &a, session, request_all, strlen(request_all));
+        check("decision: the offer reads", reply.status == 200 &&
+                                               offer_parse((const char *)reply.body, reply.body_length, &limits, &offer) == OFFER_ERR_NONE);
+        check("decision: the status", offer.status == wanted[k] && offer.mod_count == 0);
+        if (k == 2)
+            check("decision: the reason of the policy", strcmp(offer.reason, "Not on the list.") == 0);
+        offer_free(&offer);
+        reply_free(&reply);
+        check("decision: the join", (join_from(host, &a, 10, &udp) == HOST_PACKET_GAME) == (k == 0));
+        host_destroy(host);
+    }
+}
+
+static void test_http_assets(void)
+{
+    Host *host;
+    HostAddress a = address_of(10, 0, 0, 1, 5000);
+    WireRing ring;
+    char session[17], hash[65], other[65];
+    HostHttpReply reply;
+    unsigned char *data;
+    size_t size;
+    const HostFile *file;
+
+    build_disk();
+    memset(&policy_log, 0, sizeof policy_log);
+    policy_log.overrosa = HOST_ACCEPT;
+    host = start(test_policy);
+    handshake(host, &a, 0, 1, &ring);
+    session_text(&ring, session);
+    file = &host_catalog(host)->mods[0].files[0];
+    strcpy(hash, file->sha256);
+
+    reply = get_asset(host, &a, session, hash);
+    check("asset: before the offer is 404", reply.status == 404);
+    reply_free(&reply);
+
+    reply = post_offer(host, &a, session, request_all, strlen(request_all));
+    reply_free(&reply);
+    reply = get_asset(host, &a, session, hash);
+    data = disk_read(NULL, "mods/cosmetic/model/item_ak47.csm", 1000, &size);
+    check("asset: 200 with the bytes", reply.status == 200 && reply.body_length == file->size && data != NULL &&
+                                           (size_t)reply.body_length == size && memcmp(reply.body, data, size) == 0);
+    check("asset: type", reply.content_type != NULL && strcmp(reply.content_type, "application/octet-stream") == 0);
+    {
+        char again[65];
+
+        sha256_buffer(reply.body, reply.body_length, again);
+        check("asset: the hash of the bytes", strcmp(again, hash) == 0);
+    }
+    free(data);
+    reply_free(&reply);
+
+    reply = get_asset(host, &a, session, "0000000000000000000000000000000000000000000000000000000000000000");
+    check("asset: unknown hash is 404", reply.status == 404);
+    reply_free(&reply);
+    reply = get_asset(host, &a, session, "abc");
+    check("asset: short hash is 404", reply.status == 404);
+    reply_free(&reply);
+    strcpy(other, hash);
+    other[3] = 'G';
+    reply = get_asset(host, &a, session, other);
+    check("asset: not hex is 404", reply.status == 404);
+    reply_free(&reply);
+    strcpy(other, hash);
+    other[3] = (char)(other[3] >= 'a' && other[3] <= 'f' ? other[3] - 32 : other[3]);
+    if (other[3] >= 'A' && other[3] <= 'F') {
+        reply = get_asset(host, &a, session, other);
+        check("asset: upper case hex is 404", reply.status == 404);
+        reply_free(&reply);
+    }
+    reply = get_asset(host, &a, "0000000000000000", hash);
+    check("asset: wrong session is 403", reply.status == 403);
+    reply_free(&reply);
+    {
+        HostHttpRequest request;
+
+        memset(&request, 0, sizeof request);
+        request.method = "POST";
+        request.path = "/overrosa/v1/asset/0";
+        request.session = session;
+        request.from = a;
+        host_http(host, &request, 1000, &reply);
+        check("asset: POST is 405", reply.status == 405);
+        reply_free(&reply);
+    }
+
+    /* the file changes on the disk after the offer */
+    free(file_data[2]);
+    file_data[2] = calloc(1, 301);
+    memcpy(file_data[2], "CSMo", 4);
+    file_data[2][50] = 7;
+    reply = get_asset(host, &a, session, hash);
+    check("asset: a file that changed is 404", reply.status == 404);
+    reply_free(&reply);
+
+    /* a reload: the old offer is not valid any more */
+    build_disk();
+    host_reload(host);
+    reply = get_asset(host, &a, session, hash);
+    check("asset: after a reload the offer is old: 404", reply.status == 404);
+    reply_free(&reply);
+    reply = post_offer(host, &a, session, request_all, strlen(request_all));
+    reply_free(&reply);
+    reply = get_asset(host, &a, session, hash);
+    check("asset: after a new offer it is 200", reply.status == 200);
+    reply_free(&reply);
+
+    /* a mod that the client did not get in its offer is not served */
+    reply = post_offer(host, &a, session,
+                       "{\"api\":1,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000},"
+                       "\"kinds\":{\"texture\":[\"png\"],\"map\":[\"sbc\"]},\"maps\":true}",
+                       strlen("{\"api\":1,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000},"
+                              "\"kinds\":{\"texture\":[\"png\"],\"map\":[\"sbc\"]},\"maps\":true}"));
+    reply_free(&reply);
+    reply = get_asset(host, &a, session, hash);
+    check("asset: a file of a mod that was not offered is 404", reply.status == 404);
+    reply_free(&reply);
+    host_destroy(host);
+}
+
+/* ---- the offer request ---- */
+
+static void test_request(void)
+{
+    HostRequest request;
+    char text[600];
+    size_t length, i;
+    unsigned seed = 12345;
+    int accepted = 0;
+
+    check("request: good", host_request_parse(request_all, strlen(request_all), &request) == OFFER_ERR_NONE);
+    check("request: fields", request.api == 1 && strcmp(request.client, "overrosa test") == 0 &&
+                                 request.limits.file == 16777216u && request.limits.mod == 67108864u &&
+                                 request.limits.total == 268435456u && request.texture_pixels == 4096 &&
+                                 request.sound_seconds == 30 && request.maps &&
+                                 request.kinds == (HOST_KIND_PNG | HOST_KIND_WAV | HOST_KIND_CSM | HOST_KIND_SBC |
+                                                   HOST_KIND_SBB | HOST_KIND_SBL));
+    check("request: only the needed keys", host_request_parse("{\"api\":1,\"limits\":{\"file\":1,\"mod\":2,\"total\":3}}", strlen("{\"api\":1,\"limits\":{\"file\":1,\"mod\":2,\"total\":3}}"), &request) == OFFER_ERR_NONE &&
+                                               request.kinds == 0 && !request.maps);
+    check("request: a key that is not known is skipped",
+          host_request_parse("{\"x\":[1,{\"y\":null}],\"api\":1,\"limits\":{\"file\":1,\"mod\":2,\"total\":3,\"z\":\"q\"}}",
+                             strlen("{\"x\":[1,{\"y\":null}],\"api\":1,\"limits\":{\"file\":1,\"mod\":2,\"total\":3,\"z\":\"q\"}}"),
+                             &request) == OFFER_ERR_NONE);
+    check("request: a format that is not known is skipped",
+          host_request_parse("{\"api\":1,\"limits\":{\"file\":1,\"mod\":2,\"total\":3},\"kinds\":{\"model\":[\"glb\",\"csm\"]}}",
+                             strlen("{\"api\":1,\"limits\":{\"file\":1,\"mod\":2,\"total\":3},\"kinds\":{\"model\":[\"glb\",\"csm\"]}}"),
+                             &request) == OFFER_ERR_NONE && request.kinds == HOST_KIND_CSM);
+    check("request: empty", host_request_parse("", strlen(""), &request) == OFFER_ERR_SIZE);
+    check("request: too long", host_request_parse(request_all, HOST_REQUEST_MAX_BYTES + 1, &request) == OFFER_ERR_SIZE);
+    check("request: not an object", host_request_parse("[]", strlen("[]"), &request) != OFFER_ERR_NONE);
+    check("request: no api", host_request_parse("{\"limits\":{\"file\":1,\"mod\":2,\"total\":3}}", strlen("{\"limits\":{\"file\":1,\"mod\":2,\"total\":3}}"), &request) != OFFER_ERR_NONE);
+    check("request: api 0", host_request_parse("{\"api\":0,\"limits\":{\"file\":1,\"mod\":2,\"total\":3}}", strlen("{\"api\":0,\"limits\":{\"file\":1,\"mod\":2,\"total\":3}}"), &request) != OFFER_ERR_NONE);
+    check("request: api as text", host_request_parse("{\"api\":\"1\",\"limits\":{\"file\":1,\"mod\":2,\"total\":3}}", strlen("{\"api\":\"1\",\"limits\":{\"file\":1,\"mod\":2,\"total\":3}}"), &request) != OFFER_ERR_NONE);
+    check("request: negative", host_request_parse("{\"api\":1,\"limits\":{\"file\":-1,\"mod\":2,\"total\":3}}", strlen("{\"api\":1,\"limits\":{\"file\":-1,\"mod\":2,\"total\":3}}"), &request) != OFFER_ERR_NONE);
+    check("request: fraction", host_request_parse("{\"api\":1,\"limits\":{\"file\":1.5,\"mod\":2,\"total\":3}}", strlen("{\"api\":1,\"limits\":{\"file\":1.5,\"mod\":2,\"total\":3}}"), &request) != OFFER_ERR_NONE);
+    check("request: a limit is missing", host_request_parse("{\"api\":1,\"limits\":{\"file\":1,\"mod\":2}}", strlen("{\"api\":1,\"limits\":{\"file\":1,\"mod\":2}}"), &request) != OFFER_ERR_NONE);
+    check("request: a key twice", host_request_parse("{\"api\":1,\"api\":1,\"limits\":{\"file\":1,\"mod\":2,\"total\":3}}", strlen("{\"api\":1,\"api\":1,\"limits\":{\"file\":1,\"mod\":2,\"total\":3}}"), &request) != OFFER_ERR_NONE);
+    check("request: a limit twice", host_request_parse("{\"api\":1,\"limits\":{\"file\":1,\"file\":1,\"mod\":2,\"total\":3}}", strlen("{\"api\":1,\"limits\":{\"file\":1,\"file\":1,\"mod\":2,\"total\":3}}"), &request) != OFFER_ERR_NONE);
+    check("request: text after the object", host_request_parse("{\"api\":1,\"limits\":{\"file\":1,\"mod\":2,\"total\":3}} x", strlen("{\"api\":1,\"limits\":{\"file\":1,\"mod\":2,\"total\":3}} x"), &request) != OFFER_ERR_NONE);
+    check("request: maps as a number", host_request_parse("{\"api\":1,\"limits\":{\"file\":1,\"mod\":2,\"total\":3},\"maps\":1}", strlen("{\"api\":1,\"limits\":{\"file\":1,\"mod\":2,\"total\":3},\"maps\":1}"), &request) != OFFER_ERR_NONE);
+    check("request: a huge number", host_request_parse("{\"api\":1,\"limits\":{\"file\":99999999999999999999,\"mod\":2,\"total\":3}}", strlen("{\"api\":1,\"limits\":{\"file\":99999999999999999999,\"mod\":2,\"total\":3}}"), &request) != OFFER_ERR_NONE);
+    memset(text, '[', sizeof text);
+    memcpy(text, "{\"x\":", 5);
+    check("request: too deep", host_request_parse(text, 200, &request) != OFFER_ERR_NONE);
+    check("request: the result is empty after an error", request.api == 0 && request.limits.file == 0);
+    check("request: kind of path", host_kind_of_path("a/b.PNG") == HOST_KIND_PNG && host_kind_of_path("a/b.sbl") == HOST_KIND_SBL &&
+                                       host_kind_of_path("a/b.txt") == 0 && host_kind_of_path("nodot") == 0);
+
+    /* changed requests: no crash, and most are refused */
+    length = strlen(request_all);
+    for (i = 0; i < 40000; i++) {
+        size_t at, k;
+
+        memcpy(text, request_all, length);
+        for (k = 0; k < 1 + (i % 3); k++) {
+            seed = seed * 1103515245u + 12345u;
+            at = (seed >> 8) % length;
+            seed = seed * 1103515245u + 12345u;
+            text[at] = (char)(seed >> 16);
+        }
+        if (host_request_parse(text, i % 7 == 0 ? length - (seed >> 8) % 20 : length, &request) == OFFER_ERR_NONE)
+            accepted++;
+    }
+    printf("request mutations: %d accepted of 40000\n", accepted);
+    check("request: many changed requests are refused", accepted < 20000);
+}
+
+int main(void)
+{
+    test_wire();
+    test_flow();
+    test_tables();
+    test_policy_calls();
+    test_http_offer();
+    test_client_fit();
+    test_decisions_in_offer();
+    test_http_assets();
+    test_request();
+    disk_clear();
+    printf("%d checks, %d failed\n", checks, failures);
+    return failures != 0;
+}

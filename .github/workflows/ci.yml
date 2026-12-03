@@ -54,6 +54,9 @@ jobs:
       - name: Host catalog and offer writer tests
         shell: cmd
         run: build\hook\test_host.exe
+      - name: Host module tests
+        shell: cmd
+        run: build\hook\test_host_proto.exe
       - name: Lint of the lifted C
         run: python -I instrumentation/lift/lint.py
 
