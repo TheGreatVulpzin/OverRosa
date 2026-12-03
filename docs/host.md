@@ -51,7 +51,10 @@ The function gets the address, the API version, the client version and whether t
 
 ## Limits of the module
 
-- 256 peers in the table, 16 for each IP address. The oldest peer goes when the table is full. A peer that sends nothing for 10 minutes starts again.
+- 256 peers in the table, 16 for each IP address and 32 for each network block (a /24 for IPv4, a /48 for IPv6). A peer over a limit gets no ring and no entry.
+- When the table is full, the oldest peer of the block with the most peers goes. A flood from a few blocks drops its own peers, not the peers of other blocks. The count of each block uses a hash with a secret key, so a peer cannot choose a block that shares a bucket with another.
+- A flood from many blocks (for example spoofed source addresses, more than about 2,500 packets each second) can still push out a real peer, because each block then holds only a few peers. A real peer sends its join again every 100 ms, so it comes back at the next try.
+- A peer that sends nothing for 10 minutes starts again.
 - 5 rings for each peer. A ring is 21 bytes and a join is 46, so a faked address cannot use the host to hit a third machine with a bigger packet.
 - The session token and the ring number come from the random source that the server gives. It must be the secure source of the system, never the random function of the game.
 

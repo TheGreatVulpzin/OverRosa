@@ -31,8 +31,12 @@ struct Host {
     char icon_sha256[65];
     uint32_t icon_size;
     char motd[OFFER_MOTD_SIZE];
+    /* A secret number for the hash of the network blocks, so a peer cannot choose a block that shares a bucket with another. */
+    uint32_t block_key;
     Entry entries[HOST_MAX_ENTRIES];
 };
+
+#define BLOCK_BUCKETS 512
 
 /* ---- create, destroy, reload ---- */
 
@@ -90,6 +94,7 @@ Host *host_create(const HostConfig *config)
     host->config = *config;
     if (host->config.limits.file == 0)
         host->config.limits = offer_default_limits();
+    host->config.random(host->config.random_user, (uint8_t *)&host->block_key, sizeof host->block_key);
     host_reload(host);
     return host;
 }
@@ -144,13 +149,40 @@ static Entry *find_entry(Host *host, const HostAddress *address, uint64_t now_ms
     return NULL;
 }
 
-/* Make an entry for a new address. A peer with too many entries gets none. The oldest entry goes
- * when the table is full. */
+/* The length in bytes of the network block of an address: a /24 for IPv4 and a /48 for IPv6. */
+static size_t block_length(const HostAddress *a)
+{
+    size_t n = a->ip_length > 16 ? 16 : a->ip_length;
+
+    return n == 4 ? 3 : n == 16 ? 6 : n;
+}
+
+static int same_block(const HostAddress *a, const HostAddress *b)
+{
+    return a->ip_length == b->ip_length && memcmp(a->ip, b->ip, block_length(a)) == 0;
+}
+
+/* A keyed hash of the network block, for the count of entries of each block. */
+static unsigned block_bucket(const Host *host, const HostAddress *a)
+{
+    uint32_t hash = host->block_key ^ 2166136261u;
+    size_t i, n = block_length(a);
+
+    for (i = 0; i < n; i++)
+        hash = (hash ^ a->ip[i]) * 16777619u;
+    return hash % BLOCK_BUCKETS;
+}
+
+/* Make an entry for a new address. A peer gets none when its IP has HOST_PER_IP entries or its network block
+ * has HOST_PER_BLOCK. When the table is full, the oldest entry of the block with the most entries goes, so a
+ * flood from a few blocks drops its own entries and not the entries of other peers. */
 static Entry *new_entry(Host *host, const HostAddress *address, uint64_t now_ms)
 {
-    Entry *oldest = NULL, *free_slot = NULL;
-    int i, same = 0;
+    uint16_t counts[BLOCK_BUCKETS];
+    Entry *victim = NULL, *free_slot = NULL;
+    int i, same = 0, in_block = 0;
 
+    memset(counts, 0, sizeof counts);
     for (i = 0; i < HOST_MAX_ENTRIES; i++) {
         Entry *entry = &host->entries[i];
 
@@ -165,15 +197,25 @@ static Entry *new_entry(Host *host, const HostAddress *address, uint64_t now_ms)
                 free_slot = entry;
             continue;
         }
+        counts[block_bucket(host, &entry->address)]++;
         if (same_ip(&entry->address, address))
             same++;
-        if (oldest == NULL || entry->last_ms < oldest->last_ms)
-            oldest = entry;
+        if (same_block(&entry->address, address))
+            in_block++;
     }
-    if (same >= HOST_PER_IP)
+    if (same >= HOST_PER_IP || in_block >= HOST_PER_BLOCK)
         return NULL;
-    if (free_slot == NULL)
-        free_slot = oldest;
+    if (free_slot == NULL) {
+        for (i = 0; i < HOST_MAX_ENTRIES; i++) {
+            Entry *entry = &host->entries[i];
+            unsigned heavy = counts[block_bucket(host, &entry->address)];
+
+            if (victim == NULL || heavy > counts[block_bucket(host, &victim->address)] ||
+                (heavy == counts[block_bucket(host, &victim->address)] && entry->last_ms < victim->last_ms))
+                victim = entry;
+        }
+        free_slot = victim;
+    }
     memset(free_slot, 0, sizeof *free_slot);
     free_slot->used = 1;
     free_slot->address = *address;

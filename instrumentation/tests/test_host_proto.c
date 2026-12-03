@@ -353,6 +353,60 @@ static void test_tables(void)
     host_destroy(host);
 }
 
+/* A flood of joins: the table of peers keeps the entries of other peers. */
+static void test_flood(void)
+{
+    Host *host;
+    HostReply reply;
+    HostAddress a, real;
+    int i, rung = 0, attackers = 0;
+
+    build_disk();
+    host = start(NULL);
+    /* one network block gets HOST_PER_BLOCK entries and no more */
+    for (i = 0; i < 100; i++) {
+        a = address_of(40, 2, 2, 1 + i, 6000);
+        if (join_from(host, &a, 0, &reply) == HOST_PACKET_HOST && reply.length > 0)
+            rung++;
+    }
+    check("flood: one network block is limited", rung == HOST_PER_BLOCK);
+    a = address_of(40, 2, 3, 1, 6000);
+    check("flood: the next block is not limited", join_from(host, &a, 0, &reply) == HOST_PACKET_HOST && reply.length > 0);
+    host_destroy(host);
+
+    /* a full table drops the entry of the block with the most entries */
+    host = start(NULL);
+    for (i = 0; i < HOST_MAX_ENTRIES; i++) {
+        a = address_of(50, 0, i / HOST_PER_BLOCK, 1 + i % HOST_PER_BLOCK, 6000);
+        join_from(host, &a, 100 + (uint64_t)i, &reply);
+    }
+    a = address_of(60, 0, 0, 1, 6000);
+    check("flood: a new peer gets a ring in a full table", join_from(host, &a, 1000, &reply) == HOST_PACKET_HOST && reply.length > 0);
+    check("flood: the new peer is kept", host_state(host, &a) == HOST_STATE_WAITING);
+    a = address_of(50, 0, 0, 1, 6000);
+    check("flood: the oldest entry of a full block is gone", host_state(host, &a) == HOST_STATE_NONE);
+    a = address_of(50, 0, 7, HOST_PER_BLOCK, 6000);
+    check("flood: the newest entry stays", host_state(host, &a) == HOST_STATE_WAITING);
+    host_destroy(host);
+
+    /* a flood from 20 blocks does not drop a peer that joined before it */
+    host = start(NULL);
+    real = address_of(70, 0, 0, 1, 5000);
+    join_from(host, &real, 0, &reply);
+    for (i = 0; i < 3000; i++) {
+        a = address_of(60, 1, i % 20, 1 + (i / 20) % 200, 7000 + i % 9);
+        join_from(host, &a, 1 + (uint64_t)i, &reply);
+        if (host_state(host, &a) == HOST_STATE_WAITING)
+            attackers++;
+    }
+    check("flood: the flood did fill the table", attackers > HOST_MAX_ENTRIES / 2);
+    check("flood: a peer that came first is kept", host_state(host, &real) == HOST_STATE_WAITING);
+    a = address_of(80, 0, 0, 1, 5000);
+    check("flood: a peer that comes in the flood gets a ring", join_from(host, &a, 4000, &reply) == HOST_PACKET_HOST && reply.length > 0);
+    check("flood: and it is kept", host_state(host, &a) == HOST_STATE_WAITING && host_state(host, &real) == HOST_STATE_WAITING);
+    host_destroy(host);
+}
+
 /* ---- the policy ---- */
 
 static void test_policy_calls(void)
@@ -978,6 +1032,7 @@ int main(void)
     test_wire();
     test_flow();
     test_tables();
+    test_flood();
     test_policy_calls();
     test_http_offer();
     test_client_fit();

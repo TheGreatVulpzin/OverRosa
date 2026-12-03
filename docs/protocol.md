@@ -35,7 +35,7 @@ Rules:
 - A vanilla client ignores the ring, and a vanilla server never sends one. A client that gets a type 6 with no ring before it knows that the server has no OverRosa.
 - The hold must happen before the game server creates the player and the connection (it does that on the join). The host module runs the ring in the code that calls the game, not in the game.
 - The token and the number come from the secure random source of the operating system, never from the game random function.
-- The server keeps the waiting connections in a separate table with a limit. It drops the oldest entries when the table is full.
+- The server keeps the waiting connections in a separate table with a limit. It limits the entries for each IP address and each network block. When the table is full, it drops the oldest entry of the block with the most entries.
 - The server sends at most 5 rings to one address and port, and keeps at most 16 waiting peers for one IP address. A peer above that gets no ring (and its join stays held).
 - An answer with the wrong size or an unknown `api` gets no reaction.
 - A client with `overrosa=0` in its settings ignores the ring.

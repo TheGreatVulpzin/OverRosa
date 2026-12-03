@@ -22,6 +22,8 @@
 #define HOST_REASON_SIZE 129
 #define HOST_ENTRY_LIFE_MS 600000u
 #define HOST_PER_IP 16
+/* The most entries for one network block (a /24 for IPv4, a /48 for IPv6). */
+#define HOST_PER_BLOCK 32
 
 /* The address of a peer. A 4 byte or a 16 byte IP and a port. */
 typedef struct HostAddress {
