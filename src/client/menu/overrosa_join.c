@@ -669,15 +669,15 @@ static void draw_consent(OverRosaJoin *j)
     char text[160], motd_lines[5][96];
     int i, lines;
 
-    panel((float)MARGIN_LEFT, 8.0f, (float)TABLE_WIDTH, 40.0f);
-    write_text(j->server_name, (float)(MARGIN_LEFT + TABLE_WIDTH / 2), 18.0f, 20.0f, 1, 1.0f);
-    panel((float)MARGIN_LEFT, 54.0f, (float)TABLE_WIDTH, 140.0f);
+    panel((float)MARGIN_LEFT, 8.0f, (float)FULL_WIDTH, 40.0f);
+    write_text(j->server_name, (float)(MARGIN_LEFT + FULL_WIDTH / 2), 18.0f, 20.0f, 1, 1.0f);
+    panel((float)MARGIN_LEFT, 54.0f, (float)FULL_WIDTH, 140.0f);
     if (j->icon_loaded)
         drawbitmap(ICON_TEXTURE, (float)MARGIN_LEFT + 12.0f, 60.0f, (float)ICON_SIZE, (float)ICON_SIZE, 0, 1.0f, 1.0f, 1.0f, 1.0f);
     else
         drawbitmap(NO_BITMAP_VALUE, (float)MARGIN_LEFT + 12.0f, 60.0f, (float)ICON_SIZE, (float)ICON_SIZE, 0, 0.15f, 0.15f, 0.15f, 0.6f);
     overrosa_safe_text(offer->motd, text, sizeof text);
-    lines = overrosa_wrap(text, 62, motd_lines, 5);
+    lines = overrosa_wrap(text, 80, motd_lines, 5);
     for (i = 0; i < lines; i++)
         write_text(motd_lines[i], (float)MARGIN_LEFT + 156.0f, (float)(64 + i * 22), 14.0f, 0, 1.0f);
     draw_table(j);
