@@ -4,17 +4,17 @@ The Mod Manager is the screen of the mods of the player and of the websites that
 
 ## Where it opens
 
-- The button `Mod Manager` of the main menu (the first button of the column).
+- The button `Mods` of the main menu. It is above `Options`.
 - The title `CLIENT MODS` of the panel of the consent screen.
-- The button `Mod Manager` in the middle of the bottom row of the info screen, when the player has mods that are on.
+- The button `Mods` in the middle of the bottom row of the info screen, when the player has mods that are on.
 
 ## The mods
 
 A mod is a folder under `overrosa/mods` with a `mod.ini`. The file `overrosa/mods/active.txt` lists the ids of the mods that are on, one for each line (a line that starts with `#` or `;` is a comment). The order of the file is the order of the layers: when two mods have the same file, the last mod wins.
 
-- The screen lists the mods that are on first, in the order of the layers, then the other mods by name. Each row has a toggle, the name, the version and the status (`On`, `Off`, or the problem).
+- The screen lists the mods that are on first, in the order of the layers, then the other mods by name. Each row has a toggle, the name, the version and the status. The status has three words: `On`, `Off` and `Has errors`. The screen does not say what the error is.
 - A mod that is turned on goes to the end of the mods that are on, so it wins over the others.
-- At most 8 mods can be on. The ninth stays off and the screen says why.
+- At most 8 mods can be on. The ninth stays off and the screen says so.
 - A mod with a problem cannot be turned on. The problems are: no `mod.ini` (or it is too big), a manifest that is wrong (the `id` is not the name of the folder, or a field is not allowed), a `min_api` above the one of the client, and a `scripts` folder.
 - The panel `DETAILS` shows the mod that was selected last: the name, the version, the id, the number of files with their size, and the status.
 - Each toggle writes `active.txt`, loads the local mods again (`asset_core_mods_load`) and reads the changed files again (`asset_reload_changed`, `world_reload_changed`). The files of the game are never changed.

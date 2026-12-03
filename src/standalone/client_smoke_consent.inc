@@ -71,8 +71,8 @@ static int manager_screen(const SmokeFrame *v) { return item_index(v, "Trusted W
 
 static int modmanager(void)
 {
-    if (!shot("main-before") || !wait_screen(main_screen, 3, 0, STEP_MS, "main menu") || !click("Mod Manager") ||
-        !wait_screen(manager_screen, 3, 0, STEP_MS, "Mod Manager") || !shot("manager")) return 0;
+    if (!shot("main-before") || !wait_screen(main_screen, 3, 0, STEP_MS, "main menu") || !click("Mods") ||
+        !wait_screen(manager_screen, 3, 0, STEP_MS, "Mods screen") || !shot("manager")) return 0;
     if (!consent_assert("manager-no-mod-on", asset_core_mod_count() == 0)) return 0;
     /* Turn the first mod on, then off, then the second on. */
     if (!click_item(MM_FIRST_ROW, "toggle of the first mod") || !wait_screen(manager_screen, 3, 0, STEP_MS, "first mod on") || !shot("manager-on") ||
@@ -90,7 +90,7 @@ static int modmanager(void)
     if (!click_item(MM_TAB_SITES, "tab Trusted Websites") || !wait_screen(manager_screen, 3, 0, STEP_MS, "websites tab") || !shot("manager-sites") ||
         !click("Back") || !consent_back_to_main()) return 0;
     /* The list stays on the disk: a second visit shows the same mod on. */
-    if (!click("Mod Manager") || !wait_screen(manager_screen, 3, 0, STEP_MS, "Mod Manager again") ||
+    if (!click("Mods") || !wait_screen(manager_screen, 3, 0, STEP_MS, "Mods screen again") ||
         !consent_assert("manager-list-kept", asset_core_mod_count() == 1) || !shot("manager-again") || !click("Back")) return 0;
     return consent_back_to_main() && shot("main-after");
 }

@@ -109,6 +109,14 @@ static int pressed(int item)
     return result;
 }
 
+/* The status of a mod has three words. The screen does not say what the error is. */
+static const char *status_text(const ModEntry *mod)
+{
+    if (mod->problem != MOD_OK)
+        return "Has errors";
+    return mod->active ? "On" : "Off";
+}
+
 static int row_count(const Manager *m)
 {
     return m->tab == TAB_MODS ? m->mod_count : m->site_count;
@@ -239,18 +247,13 @@ static void draw_mods(Manager *m)
         snprintf(text, sizeof text, "%.34s", mod->name);
         write_text(text, (float)COLUMN_NAME, y + 8.0f, 14.0f, 0, 1.0f);
         write_text(mod->version, (float)COLUMN_VERSION, y + 8.0f, 14.0f, 0, 1.0f);
-        if (mod->problem != MOD_OK)
-            write_text(mod_manager_problem_text(mod->problem), (float)COLUMN_STATUS, y + 8.0f, 14.0f, 0, 0.65f);
-        else
-            write_text(mod->active ? "On" : "Off", (float)COLUMN_STATUS, y + 8.0f, 14.0f, 0, mod->active ? 1.0f : 0.65f);
+        write_text(status_text(mod), (float)COLUMN_STATUS, y + 8.0f, 14.0f, 0, mod->active && mod->problem == MOD_OK ? 1.0f : 0.65f);
         rule((float)MARGIN_LEFT, y + (float)ROW_HEIGHT - 1.0f, (float)LEFT_WIDTH);
     }
     if (m->mod_count == 0)
         write_text("No mods. Put a mod folder in overrosa/mods.", (float)COLUMN_NAME, top + (float)TABLE_HEAD + 8.0f, 14.0f, 0, 0.65f);
-    snprintf(text, sizeof text, "%d of %d mods are on", mod_manager_active_count(m->mods, m->mod_count), ASSET_MAX_MODS);
-    write_text(text, (float)MARGIN_LEFT + 8.0f, top + height + 8.0f, 14.0f, 0, 1.0f);
     if (m->note[0] != 0)
-        write_text(m->note, (float)MARGIN_LEFT + 8.0f, top + height + 30.0f, 14.0f, 0, 1.0f);
+        write_text(m->note, (float)MARGIN_LEFT + 8.0f, top + height + 8.0f, 14.0f, 0, 1.0f);
 
     /* The side panel: the mod that is selected. */
     panel((float)SIDE_X, top, (float)SIDE_WIDTH, height);
@@ -278,8 +281,7 @@ static void draw_mods(Manager *m)
         write_text(text, (float)(SIDE_X + 120), y, 14.0f, 0, 1.0f);
         y += 26.0f;
         write_text("Status", (float)(SIDE_X + 12), y, 14.0f, 0, 0.65f);
-        write_text(mod->problem != MOD_OK ? mod_manager_problem_text(mod->problem) : (mod->active ? "On" : "Off"), (float)(SIDE_X + 120), y, 14.0f,
-                   0, 1.0f);
+        write_text(status_text(mod), (float)(SIDE_X + 120), y, 14.0f, 0, 1.0f);
     }
 }
 
@@ -301,14 +303,12 @@ static void draw_sites(Manager *m)
         write_text(site->built_in ? "Built in" : "Added by you", (float)COLUMN_VERSION + 200.0f, y + 8.0f, 14.0f, 0, site->built_in ? 0.65f : 1.0f);
         rule((float)MARGIN_LEFT, y + (float)ROW_HEIGHT - 1.0f, (float)FULL_WIDTH);
     }
-    write_text("The client downloads files only from these websites, and from the websites that you allow on the join screen.",
-               (float)MARGIN_LEFT + 8.0f, top + height + 8.0f, 14.0f, 0, 1.0f);
 }
 
 static void draw_screen(Manager *m)
 {
     panel((float)MARGIN_LEFT, 8.0f, (float)FULL_WIDTH, (float)TITLE_HEIGHT);
-    write_text("Mod Manager", (float)(MARGIN_LEFT + FULL_WIDTH / 2), 18.0f, 20.0f, 1, 1.0f);
+    write_text("Mods", (float)(MARGIN_LEFT + FULL_WIDTH / 2), 18.0f, 20.0f, 1, 1.0f);
     {
         int t;
 
