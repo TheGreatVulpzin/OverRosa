@@ -22,7 +22,7 @@ Every file of the demo mods is made by code. No file of the game is copied into 
 | `many` | accepts, 8 mods | The scroll bar of the table (6 rows are in view): the two arrows, the track, the thumb and the wheel. |
 | `refuse` | refuses | The screen "You cannot join this server". |
 | `ignore` | gives no mod | The client joins with the game files. |
-| `urls` | accepts | A file on a website that the client does not trust: the screen that asks about it. The bricks have their own picture. The screen only shows for files that the client must download, so a client that already has the bricks of `normal` in its cache is not asked. |
+| `urls` | accepts | A file on a website that the client does not trust: the question about it. The bricks have their own picture. The question only shows for files that the client must download, so a client that already has the bricks of `normal` in its cache is not asked. |
 | `tamper` | accepts | A file changes on the disk after the offer. The host does not serve it, and the client shows "Download failed" with Try again and Cancel. |
 
 ```powershell
@@ -52,4 +52,4 @@ The host needs the port 27584 for UDP and for TCP. A friend outside the local ne
 
 ## Tests of the demo
 
-The smoke scenarios `consent`, `consentrefuse`, `consentinfo`, `consentsources`, `consentmany`, `consentbad` and `modmanager` run the same screens against `overrosa_host.exe` on this computer (`client/smoke.md`). `instrumentation/tests/test_host_service.ps1` runs the host and a probe over real sockets.
+The smoke scenarios `consent`, `consentrefuse`, `consentinfo`, `consentsources`, `consentsourcesno`, `consentmany`, `consentbad` and `modmanager` run the same screens against `overrosa_host.exe` on this computer (`client/smoke.md`). `instrumentation/tests/test_host_service.ps1` runs the host and a probe over real sockets.

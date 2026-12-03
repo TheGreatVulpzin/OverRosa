@@ -11,7 +11,7 @@ import struct
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
-SCENARIOS = {"menus": 360,"play": 600, "crash": 360, "buildings": 1800, "level": 360, "model": 300, "rejoin": 900, "rejoinbuy": 1200, "rejoinworld": 1200, "windowmodes": 600, "masterip": 360, "joinflood": 360, "lanscan": 360, "badfiles": 300, "assets": 300, "dllmodels": 300, "showcase": 300, "fuzzfiles": 7200, "consent": 600, "consentrefuse": 300, "consentinfo": 300, "consentsources": 300, "consentmany": 300, "consentbad": 300, "modmanager": 300}
+SCENARIOS = {"menus": 360,"play": 600, "crash": 360, "buildings": 1800, "level": 360, "model": 300, "rejoin": 900, "rejoinbuy": 1200, "rejoinworld": 1200, "windowmodes": 600, "masterip": 360, "joinflood": 360, "lanscan": 360, "badfiles": 300, "assets": 300, "dllmodels": 300, "showcase": 300, "fuzzfiles": 7200, "consent": 600, "consentrefuse": 300, "consentinfo": 300, "consentsources": 300, "consentsourcesno": 300, "consentmany": 300, "consentbad": 300, "modmanager": 300}
 READY_SECONDS = 15
 SMOKE_PORT = 27584  # the Direct IP field takes no port: the client uses the port of its options (the default)
 SMOKE_SERVER_NAME = "SmokeServer"
@@ -400,9 +400,9 @@ def run_suite(exe, scenarios, output, timeout, points):
                 if scenario in ("rejoin", "rejoinbuy", "rejoinworld", "lanscan"):
                     server, _ = start_smoke_server(folder, 4 if scenario == "rejoinworld" else 3)
                     env.update(SR_SMOKE_JOIN="127.0.0.1", SR_SMOKE_SERVER_NAME=SMOKE_SERVER_NAME)
-                if scenario in ("consent", "consentrefuse", "consentinfo", "consentsources", "consentmany", "consentbad"):
+                if scenario in ("consent", "consentrefuse", "consentinfo", "consentsources", "consentsourcesno", "consentmany", "consentbad"):
                     clean_overrosa_files(folder)
-                    server = start_overrosa_host("refuse" if scenario == "consentrefuse" else "accept", scenario != "consentinfo", scenario == "consentsources", scenario == "consentmany", scenario == "consentbad")
+                    server = start_overrosa_host("refuse" if scenario == "consentrefuse" else "accept", scenario != "consentinfo", scenario in ("consentsources", "consentsourcesno"), scenario == "consentmany", scenario == "consentbad")
                     env.update(SR_SMOKE_JOIN="127.0.0.1", SR_SMOKE_SERVER_NAME=SMOKE_SERVER_NAME)
                 if scenario == "modmanager":
                     clean_overrosa_files(folder)
@@ -413,7 +413,7 @@ def run_suite(exe, scenarios, output, timeout, points):
                     if server is not None and server.poll() is None:
                         server.kill()
                         server.wait(timeout=10)
-                    if scenario in ("consent", "consentrefuse", "consentinfo", "consentsources", "consentmany", "consentbad", "modmanager"):
+                    if scenario in ("consent", "consentrefuse", "consentinfo", "consentsources", "consentsourcesno", "consentmany", "consentbad", "modmanager"):
                         clean_overrosa_files(folder)
                 if scenario == "masterip" and result["ok"]:
                     # The options file must hold the address that the scenario typed.

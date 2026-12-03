@@ -47,6 +47,7 @@ enum {
 
 /* The numbers of the items, in the order that overrosa_join_items makes them. Item 0 is empty: the
  * connect loop ends when item 0 is pressed, and these screens end it by themselves. */
+enum { ITEM_SRC_NO = 1, ITEM_SRC_YES = 2, ITEM_SRC_REMEMBER = 3 };
 enum { ITEM_CANCEL = 1, ITEM_JOIN = 2, ITEM_NO_OPTIONAL = 3, ITEM_REMEMBER = 4, ITEM_MANAGER = 5, ITEM_TAB_MODS = 6, ITEM_TAB_INFO = 7, ITEM_FIRST_ROW = 10, ITEM_SCROLL_UP = 16, ITEM_SCROLL_DOWN = 17, ITEM_SCROLL_TRACK = 18, ITEM_SCROLL_THUMB = 19 };
 
 /* ---- helpers ---- */
@@ -326,12 +327,10 @@ static void begin_consent(OverRosaJoin *j)
     j->phase = OR_PHASE_CONSENT;
 }
 
-/* The files may come from websites that the player did not allow: ask first. The answer starts as "no", so a
- * player who only presses Join never allows a website. With no such website the download starts at once. */
+/* The files may come from websites that the player did not allow: ask first. With no such website the
+ * download starts at once. */
 static void begin_sources(OverRosaJoin *j)
 {
-    memset(j->source_allow, 0, sizeof j->source_allow);
-    j->source_trust = 0;
     j->source_count = join_flow_sources(&j->flow, &j->choice, j->sources, JOIN_MAX_SOURCES);
     if (j->source_count > 0)
         j->phase = OR_PHASE_SOURCES;
@@ -458,18 +457,23 @@ int overrosa_join_update(OverRosaJoin *j)
         }
         break;
     case OR_PHASE_SOURCES:
-        if (pressed(ITEM_CANCEL)) {
-            j->phase = OR_PHASE_CONSENT;
-        } else if (pressed(ITEM_JOIN)) {
-            int s;
+        /* No allows nothing: the server sends the files itself. */
+        {
+            /* Each button is read once: a press counts for one call of pressed(). */
+            int no = pressed(ITEM_SRC_NO), yes = pressed(ITEM_SRC_YES), remember = pressed(ITEM_SRC_REMEMBER);
 
-            for (s = 0; s < j->source_count; s++)
-                if (j->source_allow[s]) {
+            if (no) {
+                start_download(j);
+            } else if (yes || remember) {
+                int s;
+
+                for (s = 0; s < j->source_count; s++) {
                     join_flow_allow_host(&j->flow, j->sources[s].host);
-                    if (j->source_trust)
+                    if (remember)
                         trusted_hosts_add(j->sources[s].host);
                 }
-            start_download(j);
+                start_download(j);
+            }
         }
         break;
     case OR_PHASE_INFO:
@@ -783,30 +787,15 @@ static void bottom_items(OverRosaJoin *j)
     }
 }
 
-/* The screen about the websites: the table is under the title of the server. */
-static float sources_top(void)
+/* The question about the websites: three buttons side by side under the text, with the middle one at the
+ * center of the screen. The x of a centered button is its middle. They are made in the order of the items
+ * (No, Yes, Yes and remember my choice). Escape is No. */
+static void sources_items(void)
 {
-    return (float)(HEADER_Y);
-}
-
-/* The bottom row of this screen has the same slots as the consent screen: Cancel at the left, the toggle
- * that keeps the answers in the second slot, and Join at the right. Items 5 to 9 are empty, so the toggles
- * of the websites start at ITEM_FIRST_ROW. */
-static void sources_items(OverRosaJoin *j)
-{
-    float slot[4], width = (float)BUTTON_WIDTH, y = (float)BOTTOM_Y;
-    int m;
-
-    for (m = 0; m < 4; m++)
-        slot[m] = (float)(MARGIN_LEFT + m * (BUTTON_WIDTH + BUTTON_GAP));
-    createmenubutton("Cancel", slot[0], y, width, 24.0f, 14.0f, 8, 1.0f, 1.0f, 1.0f, 1.0f);
+    createmenubutton("No", 780.0f, 380.0f, 256.0f, 32.0f, 16.0f, 1, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(OPTION_KEY, KEY_ESCAPE);
-    createmenubutton("Join", slot[3], y, width, 24.0f, 14.0f, 8, 1.0f, 1.0f, 1.0f, 1.0f);
-    createmenuitemempty();
-    createmenubutton("Add to my trusted list", slot[1], y, width, 24.0f, 14.0f, 8, 1.0f, 1.0f, 1.0f, 1.0f);
-    setmenuitem(OPTION_TOGGLE, &j->source_trust, 1);
-    for (m = 0; m < 5; m++)
-        createmenuitemempty();
+    createmenubutton("Yes", 244.0f, 380.0f, 256.0f, 32.0f, 16.0f, 1, 1.0f, 1.0f, 1.0f, 1.0f);
+    createmenubutton("Yes and remember my choice", 512.0f, 380.0f, 256.0f, 32.0f, 16.0f, 1, 1.0f, 1.0f, 1.0f, 1.0f);
 }
 
 void overrosa_join_items(OverRosaJoin *j)
@@ -856,16 +845,9 @@ void overrosa_join_items(OverRosaJoin *j)
         }
         break;
     }
-    case OR_PHASE_SOURCES: {
-        int s;
-
-        sources_items(j);
-        for (s = 0; s < j->source_count; s++) {
-            createmenubutton("", (float)COLUMN_TOGGLE - 4.0f, sources_top() + (float)(TABLE_HEAD + s * ROW_HEIGHT + 2), 28.0f, 24.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
-            setmenuitem(OPTION_TOGGLE, &j->source_allow[s], 1);
-        }
+    case OR_PHASE_SOURCES:
+        sources_items();
         break;
-    }
     case OR_PHASE_DL_FAILED:
         /* Two buttons side by side, centered under the text. */
         createmenubutton("Cancel", 410.0f, 380.0f, 192.0f, 32.0f, 16.0f, 1, 1.0f, 1.0f, 1.0f, 1.0f);
@@ -1235,34 +1217,28 @@ static void draw_offer(OverRosaJoin *j)
     }
 }
 
-/* The websites that the server wants to use: a toggle, the name of the website, the files and their size. The
- * websites that stay off are skipped, and the server sends those files itself. */
-static void draw_sources(OverRosaJoin *j)
+/* The question about the websites: the names of the websites (at most 3, then how many more), then the
+ * question. */
+static void draw_sources(const OverRosaJoin *j)
 {
-    float top = sources_top(), height = table_height(j->source_count);
-    int s;
+    char names[3 * (URL_HOST_MAX + 3) + 24] = "", host[URL_HOST_MAX + 1], lines[3][96];
+    int s, n, i;
+    float y = 232.0f;
 
-    panel((float)MARGIN_LEFT, 8.0f, (float)FULL_WIDTH, (float)TITLE_HEIGHT);
-    write_text(j->server_name, (float)(MARGIN_LEFT + FULL_WIDTH / 2), 18.0f, 20.0f, 1, 1.0f);
-    panel((float)MARGIN_LEFT, top, (float)FULL_WIDTH, height);
-    head_band((float)MARGIN_LEFT, top, (float)FULL_WIDTH, (float)(TABLE_HEAD - 2));
-    write_text("WEBSITES", (float)COLUMN_NAME, top + 8.0f, 14.0f, 0, 1.0f);
-    write_text("FILES", (float)(MARGIN_LEFT + FULL_WIDTH - 160), top + 8.0f, 14.0f, 2, 1.0f);
-    write_text("SIZE", (float)(MARGIN_RIGHT - 16), top + 8.0f, 14.0f, 2, 1.0f);
-    rule((float)MARGIN_LEFT, top + (float)(TABLE_HEAD - 2), (float)FULL_WIDTH);
-    for (s = 0; s < j->source_count; s++) {
-        float y = top + (float)(TABLE_HEAD + s * ROW_HEIGHT);
-        char text[40], host[URL_HOST_MAX + 1];
-
+    for (s = 0; s < j->source_count && s < 3; s++) {
         overrosa_safe_text(j->sources[s].host, host, sizeof host);
-        write_text(host, (float)COLUMN_NAME, y + 8.0f, 14.0f, 0, 1.0f);
-        snprintf(text, sizeof text, "%d", j->sources[s].files);
-        write_text(text, (float)(MARGIN_LEFT + FULL_WIDTH - 160), y + 8.0f, 14.0f, 2, 1.0f);
-        overrosa_size_text(j->sources[s].bytes, text, sizeof text);
-        write_text(text, (float)(MARGIN_RIGHT - 16), y + 8.0f, 14.0f, 2, 1.0f);
-        rule((float)MARGIN_LEFT, y + (float)ROW_HEIGHT - 1.0f, (float)FULL_WIDTH);
+        snprintf(names + strlen(names), sizeof names - strlen(names), "%s%s", s > 0 ? ", " : "", host);
     }
-    write_text("This server sends some files from websites that you do not trust yet.", (float)MARGIN_LEFT + 8.0f, top + height + 8.0f, 14.0f, 0, 1.0f);
+    if (j->source_count > 3)
+        snprintf(names + strlen(names), sizeof names - strlen(names), " and %d more", j->source_count - 3);
+    write_text("This server wants to download files from", 512.0f, y, 20.0f, 1, 1.0f);
+    n = overrosa_wrap(names, 80, lines, 3);
+    y += 32.0f;
+    for (i = 0; i < n; i++) {
+        write_text(lines[i], 512.0f, y, 20.0f, 1, 1.0f);
+        y += 28.0f;
+    }
+    write_text("Do you accept it?", 512.0f, y + 16.0f, 16.0f, 1, 1.0f);
 }
 
 static void draw_download(OverRosaJoin *j)

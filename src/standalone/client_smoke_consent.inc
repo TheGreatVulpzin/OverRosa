@@ -8,8 +8,9 @@
  *   consentinfo    the host has no mods: the screen with the information of the server only.
  *   consentbad     a file of the host changes after the offer: "Download failed", Try again, and Cancel.
  *   consentmany    the host offers 8 mods: the scroll bar of the table, and all 8 are in use after the download.
- *   consentsources the host gives an address on a website that the client does not trust: the screen
- *                  that asks about it, Cancel back to the consent screen, the answer, trusted.txt.
+ *   consentsources the host gives an address on a website that the client does not trust: the question
+ *                  about it, the answer Yes and remember my choice, trusted.txt.
+ *   consentsourcesno  the same question, the answer No: no website is trusted, and the host sends the files.
  *
  *   modmanager     (no host) the Mod Manager from the main menu: three local mods, toggles, the mod with scripts that
  *                  cannot be turned on, the other tab, and Back.
@@ -26,8 +27,8 @@ enum { CONSENT_TAB_MODS = 6, CONSENT_TAB_INFO = 7, CONSENT_SCROLL_UP = 16, CONSE
 static int consent_screen(const SmokeFrame *v) { return item_index(v, "Remember my choice") >= 0; }
 /* The screen of a server without mods: Cancel and Join, and nothing to remember. */
 static int info_screen(const SmokeFrame *v) { return item_index(v, "Join") >= 0 && item_index(v, "Cancel") >= 0 && item_index(v, "Remember my choice") < 0; }
-/* The screen about the websites of the files: it has the toggle that keeps the answers. */
-static int sources_screen(const SmokeFrame *v) { return item_index(v, "Add to my trusted list") >= 0; }
+/* The question about the websites of the files: it has the button that keeps the answer. */
+static int sources_screen(const SmokeFrame *v) { return item_index(v, "Yes and remember my choice") >= 0; }
 static int trusted_has(const char *host)
 {
     char text[512];
@@ -140,19 +141,18 @@ static int consent(void)
             !wait_screen(connecting_screen, 3, 0, STEP_MS, "connecting after the download") || !click("Cancel")) return 0;
         return consent_back_to_main();
     }
-    if (!strcmp(scenario, "consentsources")) {
+    if (!strcmp(scenario, "consentsources") || !strcmp(scenario, "consentsourcesno")) {
+        int remember = !strcmp(scenario, "consentsources");
+
         if (!wait_screen(consent_screen, 3, 0, 60000, "consent screen") || !shot("consent") ||
             !click("CLIENT MODS") || !wait_screen(manager_screen, 3, 0, STEP_MS, "Mod Manager from the consent screen") || !shot("manager-from-consent") ||
             !click("Back") || !wait_screen(consent_screen, 3, 0, STEP_MS, "back to the consent screen") || !click("Join") ||
-            !wait_screen(sources_screen, 3, 0, STEP_MS, "websites screen") || !shot("sources")) return 0;
+            !wait_screen(sources_screen, 3, 0, STEP_MS, "websites question") || !shot("sources")) return 0;
         if (!consent_assert("sources-no-session", !asset_core_session_active()) || !consent_assert("sources-not-trusted-yet", !trusted_has("untrusted.example"))) return 0;
-        /* Cancel goes back to the consent screen, and Join asks again. */
-        if (!click("Cancel") || !wait_screen(consent_screen, 3, 0, STEP_MS, "back to consent") || !click("Join") ||
-            !wait_screen(sources_screen, 3, 0, STEP_MS, "websites screen again")) return 0;
-        if (!click_item(CONSENT_FIRST_TOGGLE, "toggle of the website") || !wait_screen(sources_screen, 3, 0, STEP_MS, "website on") ||
-            !click("Add to my trusted list") || !wait_screen(sources_screen, 3, 0, STEP_MS, "trusted list on") || !shot("sources-allowed") || !click("Join")) return 0;
+        /* Yes and remember my choice keeps the website in trusted.txt. No gets the files from the host itself. */
+        if (!click(remember ? "Yes and remember my choice" : "No")) return 0;
         if (!wait_screen(session_is_on, 3, 0, 60000, "files downloaded and in use") ||
-            !consent_assert("sources-host-in-trusted-file", trusted_has("untrusted.example")) ||
+            !consent_assert(remember ? "sources-host-in-trusted-file" : "sources-no-keeps-host-out", trusted_has("untrusted.example") == remember) ||
             !wait_screen(connecting_screen, 3, 0, STEP_MS, "connecting after the download") || !click("Cancel")) return 0;
         return consent_back_to_main();
     }
