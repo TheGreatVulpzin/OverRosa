@@ -93,6 +93,7 @@ static HostDecision policy(void *user, const HostClient *client, char reason[HOS
            client->address.ip[0], client->address.ip[1], client->address.ip[2], client->address.ip[3],
            client->address.port, client->api, client->version[0], client->version[1], client->version[2],
            client->can_load_maps, (int)policy_decision);
+    fflush(stdout);
     snprintf(reason, HOST_REASON_SIZE, "This server does not take this client.");
     return policy_decision;
 }
@@ -305,6 +306,7 @@ static void serve_http(Host *host, SOCKET listener)
         to_address(&from, &request.from);
         host_http(host, &request, GetTickCount64(), &reply);
         printf("http: %s %s -> %d (%u bytes)\n", in.method, in.path, reply.status, (unsigned)reply.body_length);
+        fflush(stdout);
         answer(s, reply.status, reply.content_type != NULL ? reply.content_type : "text/plain", reply.body,
                reply.body_length);
         free(reply.body);
@@ -418,6 +420,7 @@ int main(int argc, char **argv)
                 if (verdict == HOST_PACKET_GAME)
                     printf("udp: %d bytes from %u.%u.%u.%u:%u go to the game\n", got, address.ip[0], address.ip[1],
                            address.ip[2], address.ip[3], address.port);
+                fflush(stdout);
             }
         }
         if (FD_ISSET(tcp, &set))

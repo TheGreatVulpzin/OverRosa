@@ -207,6 +207,25 @@ target_include_directories(test_cache PRIVATE src/common)
 target_compile_options(test_cache PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(test_cache PRIVATE _CRT_SECURE_NO_WARNINGS)
 
+# Test of the join flow of the client on a fake server and a fake disk, and the same flow against a real host
+# over the loopback address (join_probe, run by test_host_service.ps1).
+add_executable(test_join_flow instrumentation/tests/test_join_flow.c src/common/join_flow.c src/common/fetch.c
+    src/common/wire.c src/common/offer.c src/common/json_read.c src/common/asset_cache.c src/common/session_files.c
+    src/common/asset_core.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c
+    src/common/sha256.c src/host/host_request.c)
+target_include_directories(test_join_flow PRIVATE src/common src/host)
+target_compile_options(test_join_flow PRIVATE /W4 /WX /utf-8)
+target_compile_definitions(test_join_flow PRIVATE _CRT_SECURE_NO_WARNINGS)
+
+add_executable(join_probe instrumentation/tests/join_probe.c src/common/join_flow.c src/common/fetch.c
+    src/common/fetch_winsock.c src/common/cache_disk.c src/common/wire.c src/common/offer.c src/common/json_read.c
+    src/common/asset_cache.c src/common/session_files.c src/common/asset_core.c src/common/asset_slots.c
+    src/common/name_rules.c src/common/mod_manifest.c src/common/sha256.c)
+target_include_directories(join_probe PRIVATE src/common)
+target_compile_options(join_probe PRIVATE /W4 /WX /utf-8)
+target_compile_definitions(join_probe PRIVATE _CRT_SECURE_NO_WARNINGS)
+target_link_libraries(join_probe PRIVATE ws2_32)
+
 # Test of the scenario forcer on a fake game image.
 add_executable(test_force instrumentation/tests/test_force.c instrumentation/hook/force.c)
 target_include_directories(test_force PRIVATE src/include instrumentation/hook)
