@@ -173,6 +173,23 @@ target_include_directories(test_host_proto PRIVATE src/common src/host)
 target_compile_options(test_host_proto PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(test_host_proto PRIVATE _CRT_SECURE_NO_WARNINGS)
 
+# The host service (it serves a folder of mods over real sockets) and its test client. The script
+# instrumentation/tests/test_host_service.ps1 runs them against each other on the loopback address.
+add_executable(overrosa_host src/host/host_service.c src/host/host.c src/host/host_request.c
+    src/host/host_catalog.c src/host/host_offer.c src/common/wire.c src/common/offer.c src/common/json_read.c
+    src/common/sha256.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c)
+target_include_directories(overrosa_host PRIVATE src/common src/host)
+target_compile_options(overrosa_host PRIVATE /W4 /WX /utf-8)
+target_compile_definitions(overrosa_host PRIVATE _CRT_SECURE_NO_WARNINGS)
+target_link_libraries(overrosa_host PRIVATE ws2_32 bcrypt)
+
+add_executable(host_probe instrumentation/tests/host_probe.c src/common/wire.c src/common/offer.c
+    src/common/json_read.c src/common/sha256.c src/common/asset_slots.c src/common/name_rules.c)
+target_include_directories(host_probe PRIVATE src/common)
+target_compile_options(host_probe PRIVATE /W4 /WX /utf-8)
+target_compile_definitions(host_probe PRIVATE _CRT_SECURE_NO_WARNINGS)
+target_link_libraries(host_probe PRIVATE ws2_32)
+
 # Test of the scenario forcer on a fake game image.
 add_executable(test_force instrumentation/tests/test_force.c instrumentation/hook/force.c)
 target_include_directories(test_force PRIVATE src/include instrumentation/hook)

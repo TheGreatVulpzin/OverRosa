@@ -50,6 +50,16 @@ The function gets the address, the API version, the client version and whether t
 - 5 rings for each peer. A ring is 21 bytes and a join is 46, so a faked address cannot use the host to hit a third machine with a bigger packet.
 - The session token and the ring number come from the random source that the server gives. It must be the secure source of the system, never the random function of the game.
 
+## The service program
+
+`overrosa_host.exe` (`src/host/host_service.c`) is the proof that the module works over real sockets. It serves a folder of mods on one port (UDP for the handshake, TCP for HTTP) and writes what it does to the console.
+
+    overrosa_host <mod folder> [port] [accept|ignore|hold|refuse] [seconds]
+
+It listens on 127.0.0.1 only. Set `OVERROSA_HOST_ANY=1` to listen on every address. It answers one HTTP connection at a time, with a time limit on each call, so it is a tool for tests and for a small host, not a server for many players. A game server links the module and uses its own network code.
+
+`host_probe.exe` (`instrumentation/tests/host_probe.c`) is a test client. It joins, reads the ring, answers, asks for the offer, reads it with the same reader as the client and downloads every file with a hash check. `instrumentation/tests/test_host_service.ps1` starts the service with each policy and runs the probe against it.
+
 ## Tests
 
 `instrumentation/tests/test_host.c` (the catalog and the offer writer, every offer goes through `offer_parse`), `test_host_proto.c` (the handshake, the policy, the HTTP calls and the reader of the request) and the fuzzers `fuzz_request.c` and `fuzz_host.c`, which run in `tools/overfuzz.ps1`.

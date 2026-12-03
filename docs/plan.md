@@ -271,6 +271,8 @@ One audit gives both the real limits of the game and the places where it is slow
 4. Tests: policy accept, refuse and ignore. A client that is too small for the pack. A required entry that the client cannot load.
 5. Done when the service serves a folder and a test client reads the offer.
 
+Status (2026-12-02): done. `docs/host.md` describes the module. The service `overrosa_host.exe` serves a folder and `host_probe.exe` reads the offer and downloads the files (test script `instrumentation/tests/test_host_service.ps1`). The pack tool (item 1) is not built: the host reads a mod folder as it is, and the catalog hashes the files.
+
 ### M5. Network client
 
 1. The handshake with its tries, the offer, the download with the checks and the limits, the cache.
