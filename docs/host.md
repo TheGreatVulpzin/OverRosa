@@ -70,4 +70,6 @@ It listens on 127.0.0.1 only. Set `OVERROSA_HOST_ANY=1` to listen on every addre
 
 ## Tests
 
-`instrumentation/tests/test_host.c` (the catalog and the offer writer, every offer goes through `offer_parse`), `test_host_proto.c` (the handshake, the policy, the HTTP calls and the reader of the request) and the fuzzers `fuzz_request.c` and `fuzz_host.c`, which run in `tools/overfuzz.ps1`.
+`instrumentation/tests/test_host.c` (the catalog and the offer writer, every offer goes through `offer_parse`), `test_host_proto.c` (the handshake, the policy, the HTTP calls, the reader of the request and the reader of the HTTP head) and the fuzzers `fuzz_request.c`, `fuzz_head.c` and `fuzz_host.c`, which run in `tools/overfuzz.ps1`.
+
+The reader of the HTTP head is `src/host/host_head.c`. It takes the text that a peer sent before the body and gives the method, the path, the session and the length of the body, or the status to send (400, 413). `host_service.c` reads the socket and calls it. A game server that has its own network code can call it too.

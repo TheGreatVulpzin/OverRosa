@@ -18,6 +18,7 @@
 #include <bcrypt.h>
 
 #include "host.h"
+#include "host_head.h"
 
 #define HEAD_MAX 8192
 #define PEER_TIMEOUT_MS 5000u
@@ -129,12 +130,12 @@ static int wait_readable(SOCKET s, uint64_t deadline)
 static int read_request(SOCKET s, HttpIn *in)
 {
     uint64_t deadline = GetTickCount64() + PEER_TIMEOUT_MS;
-    char *end = NULL, *line, *next, *space;
-    size_t content_length = 0, have_body;
-    int seen_length = 0;
+    HostHead head;
+    size_t have_body;
+    int status = HOST_HEAD_MORE;
 
     in->head_length = 0;
-    while (end == NULL) {
+    while (status == HOST_HEAD_MORE) {
         int got;
 
         if (in->head_length >= HEAD_MAX)
@@ -146,74 +147,22 @@ static int read_request(SOCKET s, HttpIn *in)
             return 400;
         in->head_length += (size_t)got;
         in->head[in->head_length] = 0;
-        end = strstr((char *)in->head, "\r\n\r\n");
+        status = host_head_parse((char *)in->head, in->head_length, HOST_REQUEST_MAX_BYTES, &head);
     }
-    *end = 0;
-    have_body = in->head_length - (size_t)(end + 4 - (char *)in->head);
-    memset(in->method, 0, sizeof in->method);
-    in->path[0] = 0;
-    in->session[0] = 0;
-
-    line = (char *)in->head;
-    next = strstr(line, "\r\n");
-    if (next != NULL)
-        *next = 0;
-    space = strchr(line, ' ');
-    if (space == NULL || space - line >= (int)sizeof in->method)
-        return 400;
-    memcpy(in->method, line, (size_t)(space - line));
-    line = space + 1;
-    space = strchr(line, ' ');
-    if (space == NULL || space - line >= (int)sizeof in->path || space == line)
-        return 400;
-    memcpy(in->path, line, (size_t)(space - line));
-    in->path[space - line] = 0;
-    if (strcmp(space + 1, "HTTP/1.1") != 0 && strcmp(space + 1, "HTTP/1.0") != 0)
-        return 400;
-
-    for (line = next != NULL ? next + 2 : NULL; line != NULL && *line != 0; line = next != NULL ? next + 2 : NULL) {
-        char *colon;
-
-        next = strstr(line, "\r\n");
-        if (next != NULL)
-            *next = 0;
-        colon = strchr(line, ':');
-        if (colon == NULL)
-            return 400;
-        *colon++ = 0;
-        while (*colon == ' ' || *colon == '\t')
-            colon++;
-        if (_stricmp(line, "X-OverRosa-Session") == 0) {
-            if (strlen(colon) >= sizeof in->session)
-                return 400;
-            strcpy(in->session, colon);
-        } else if (_stricmp(line, "Content-Length") == 0) {
-            char *stop;
-            unsigned long value;
-
-            if (seen_length || *colon < '0' || *colon > '9')
-                return 400;
-            value = strtoul(colon, &stop, 10);
-            if (*stop != 0)
-                return 400;
-            if (value > HOST_REQUEST_MAX_BYTES)
-                return 413;
-            content_length = value;
-            seen_length = 1;
-        } else if (_stricmp(line, "Transfer-Encoding") == 0 || _stricmp(line, "Expect") == 0) {
-            return 400;
-        }
-    }
-    if (have_body > content_length)
-        return 400;
-    memcpy(in->body, end + 4, have_body);
+    if (status != 0)
+        return status;
+    memcpy(in->method, head.method, sizeof in->method);
+    memcpy(in->path, head.path, sizeof in->path);
+    memcpy(in->session, head.session, sizeof in->session);
+    have_body = in->head_length - head.head_size;
+    memcpy(in->body, in->head + head.head_size, have_body);
     in->body_length = have_body;
-    while (in->body_length < content_length) {
+    while (in->body_length < head.content_length) {
         int got;
 
         if (!wait_readable(s, deadline))
             return 408;
-        got = recv(s, (char *)in->body + in->body_length, (int)(content_length - in->body_length), 0);
+        got = recv(s, (char *)in->body + in->body_length, (int)(head.content_length - in->body_length), 0);
         if (got <= 0)
             return 400;
         in->body_length += (size_t)got;

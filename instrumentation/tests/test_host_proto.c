@@ -9,6 +9,7 @@
 #include "fake_host_fs.h"
 #include "../../src/common/sha256.h"
 #include "../../src/host/host.h"
+#include "../../src/host/host_head.h"
 
 /* ---- helpers ---- */
 
@@ -405,6 +406,65 @@ static void test_flood(void)
     check("flood: a peer that comes in the flood gets a ring", join_from(host, &a, 4000, &reply) == HOST_PACKET_HOST && reply.length > 0);
     check("flood: and it is kept", host_state(host, &a) == HOST_STATE_WAITING && host_state(host, &real) == HOST_STATE_WAITING);
     host_destroy(host);
+}
+
+/* ---- the HTTP head ---- */
+
+/* Read a head from a text with a given body length. Return the status that the reader gives. */
+static int head_of(const char *text, size_t body, HostHead *head)
+{
+    char buffer[2048];
+    size_t length = strlen(text);
+
+    memcpy(buffer, text, length);
+    memset(buffer + length, 'x', body);
+    length += body;
+    buffer[length] = 0;
+    return host_head_parse(buffer, length, 16 * 1024, head);
+}
+
+static void test_head(void)
+{
+    HostHead head;
+    char big[600];
+
+    check("head: a good request", head_of("POST /overrosa/v1/offer HTTP/1.1\r\nHost: a\r\nX-OverRosa-Session: abc\r\nContent-Length: 5\r\n\r\n", 5, &head) == 0 &&
+                                      strcmp(head.method, "POST") == 0 && strcmp(head.path, "/overrosa/v1/offer") == 0 &&
+                                      strcmp(head.session, "abc") == 0 && head.content_length == 5);
+    check("head: the size of the head", head_of("GET /a HTTP/1.0\r\n\r\n", 0, &head) == 0 && head.head_size == 19 && head.content_length == 0);
+    check("head: no empty line yet", head_of("GET /a HTTP/1.1\r\nHost: a\r\n", 0, &head) == HOST_HEAD_MORE &&
+                                         head_of("", 0, &head) == HOST_HEAD_MORE);
+    check("head: names are not case sensitive", head_of("GET /a HTTP/1.1\r\nx-overrosa-session: s\r\ncontent-length: 2\r\n\r\n", 2, &head) == 0 &&
+                                                   strcmp(head.session, "s") == 0 && head.content_length == 2);
+    check("head: a bad request line", head_of("GET\r\n\r\n", 0, &head) == 400 && head_of("GET /a\r\n\r\n", 0, &head) == 400 &&
+                                          head_of("GET  HTTP/1.1\r\n\r\n", 0, &head) == 400);
+    check("head: a bad version", head_of("GET /a HTTP/2\r\n\r\n", 0, &head) == 400 && head_of("GET /a HTTP/1.1 x\r\n\r\n", 0, &head) == 400);
+    memset(big, 'a', sizeof big);
+    big[sizeof big - 1] = 0;
+    {
+        char text[800];
+
+        snprintf(text, sizeof text, "GET /%s HTTP/1.1\r\n\r\n", big);
+        check("head: a long path", head_of(text, 0, &head) == 400);
+        snprintf(text, sizeof text, "GET /a HTTP/1.1\r\nX-OverRosa-Session: %s\r\n\r\n", big);
+        check("head: a long session", head_of(text, 0, &head) == 400);
+        snprintf(text, sizeof text, "%s /a HTTP/1.1\r\n\r\n", "ABCDEFGH");
+        check("head: a long method", head_of(text, 0, &head) == 400);
+    }
+    check("head: a header with no colon", head_of("GET /a HTTP/1.1\r\nHost\r\n\r\n", 0, &head) == 400);
+    check("head: Content-Length twice", head_of("POST /a HTTP/1.1\r\nContent-Length: 1\r\nContent-Length: 1\r\n\r\n", 1, &head) == 400);
+    check("head: Content-Length that is not a number", head_of("POST /a HTTP/1.1\r\nContent-Length: -1\r\n\r\n", 0, &head) == 400 &&
+                                                          head_of("POST /a HTTP/1.1\r\nContent-Length: 1x\r\n\r\n", 0, &head) == 400 &&
+                                                          head_of("POST /a HTTP/1.1\r\nContent-Length:\r\n\r\n", 0, &head) == 400);
+    check("head: Content-Length too big", head_of("POST /a HTTP/1.1\r\nContent-Length: 16385\r\n\r\n", 0, &head) == 413 &&
+                                             head_of("POST /a HTTP/1.1\r\nContent-Length: 99999999999999999999\r\n\r\n", 0, &head) == 413 &&
+                                             head_of("POST /a HTTP/1.1\r\nContent-Length: 16384\r\n\r\n", 0, &head) == 0);
+    check("head: chunked and Expect are refused", head_of("POST /a HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n", 0, &head) == 400 &&
+                                                      head_of("POST /a HTTP/1.1\r\nExpect: 100-continue\r\n\r\n", 0, &head) == 400);
+    check("head: more bytes than the body says", head_of("POST /a HTTP/1.1\r\nContent-Length: 2\r\n\r\n", 3, &head) == 400 &&
+                                                     head_of("GET /a HTTP/1.1\r\n\r\n", 1, &head) == 400);
+    check("head: fewer bytes than the body says is fine", head_of("POST /a HTTP/1.1\r\nContent-Length: 9\r\n\r\n", 2, &head) == 0 &&
+                                                              head.content_length == 9);
 }
 
 /* ---- the policy ---- */
@@ -1033,6 +1093,7 @@ int main(void)
     test_flow();
     test_tables();
     test_flood();
+    test_head();
     test_policy_calls();
     test_http_offer();
     test_client_fit();

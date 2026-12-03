@@ -166,7 +166,7 @@ target_compile_definitions(test_host PRIVATE _CRT_SECURE_NO_WARNINGS)
 
 # Test of the host module: the ring and the answer, the policy, the HTTP calls and the reader of the
 # offer request, on a fake disk. It needs no game file, no socket and no window.
-add_executable(test_host_proto instrumentation/tests/test_host_proto.c src/host/host.c src/host/host_request.c
+add_executable(test_host_proto instrumentation/tests/test_host_proto.c src/host/host.c src/host/host_head.c src/host/host_request.c
     src/host/host_catalog.c src/host/host_offer.c src/common/wire.c src/common/offer.c src/common/json_read.c
     src/common/sha256.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c)
 target_include_directories(test_host_proto PRIVATE src/common src/host)
@@ -175,7 +175,7 @@ target_compile_definitions(test_host_proto PRIVATE _CRT_SECURE_NO_WARNINGS)
 
 # The host service (it serves a folder of mods over real sockets) and its test client. The script
 # instrumentation/tests/test_host_service.ps1 runs them against each other on the loopback address.
-add_executable(overrosa_host src/host/host_service.c src/host/host.c src/host/host_request.c
+add_executable(overrosa_host src/host/host_service.c src/host/host.c src/host/host_head.c src/host/host_request.c
     src/host/host_catalog.c src/host/host_offer.c src/common/wire.c src/common/offer.c src/common/json_read.c
     src/common/sha256.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c)
 target_include_directories(overrosa_host PRIVATE src/common src/host)
