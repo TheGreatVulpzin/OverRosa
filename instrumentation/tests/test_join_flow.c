@@ -732,6 +732,44 @@ static void test_urls(void)
         check("urls: no session token in an address", strstr(url_hosts[i], flow.session) == NULL);
     join_flow_end(&flow);
 
+    /* The hosts that the player was not asked about. */
+    {
+        JoinSource sources[JOIN_MAX_SOURCES];
+        SessionChoice none;
+
+        start_with_ring();
+        server.offer_mode = OFFER_URLS;
+        join_flow_get_offer(&flow);
+        choice = session_take_all(&flow.offer);
+        check("sources: one host is not trusted", join_flow_sources(&flow, &choice, sources, JOIN_MAX_SOURCES) == 1 &&
+                                                      strcmp(sources[0].host, "untrusted.example") == 0 && sources[0].files == 1 &&
+                                                      sources[0].bytes == sizeof snd);
+        memset(&none, 0, sizeof none);
+        for (i = 0; i < flow.offer.mod_count; i++)
+            none.take[i] = (unsigned char)flow.offer.mods[i].required;
+        check("sources: a mod that is not taken adds no host", join_flow_sources(&flow, &none, sources, JOIN_MAX_SOURCES) == 0);
+        check("sources: a host that is not a plain name is refused",
+              !join_flow_allow_host(&flow, "Untrusted.Example") && !join_flow_allow_host(&flow, "localhost") &&
+                  !join_flow_allow_host(&flow, "127.0.0.1") && !join_flow_allow_host(&flow, "") && !join_flow_allow_host(&flow, "a b.example") &&
+                  !join_flow_allow_host(&flow, NULL) && flow.allowed_count == 0);
+        check("sources: the player allows the host", join_flow_allow_host(&flow, "untrusted.example") && join_flow_allow_host(&flow, "untrusted.example") &&
+                                                          flow.allowed_count == 1);
+        check("sources: an allowed host is not asked again", join_flow_sources(&flow, &choice, sources, JOIN_MAX_SOURCES) == 0);
+        url_calls = 0;
+        check("sources: ready", join_flow_download(&flow, &choice, NULL, NULL) == JOIN_READY);
+        check("sources: the allowed host was used first", url_calls == 4 && strcmp(url_hosts[1], "untrusted.example/snd.wav") == 0);
+        join_flow_end(&flow);
+
+        /* A file that the cache has needs no host. */
+        start_with_ring();
+        server.offer_mode = OFFER_URLS;
+        cache_store(h_snd, snd, sizeof snd);
+        join_flow_get_offer(&flow);
+        choice = session_take_all(&flow.offer);
+        check("sources: a file in the cache adds no host", join_flow_sources(&flow, &choice, sources, JOIN_MAX_SOURCES) == 0);
+        join_flow_end(&flow);
+    }
+
     /* A cache that has the texture: the web is not asked for it. */
     url_calls = 0;
     start_with_ring();

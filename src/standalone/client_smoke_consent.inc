@@ -6,6 +6,8 @@
  *                  Cancel (the session layer off), and a second join that skips the consent screen.
  *   consentrefuse  the host refuses the client: the screen "You cannot join this server".
  *   consentinfo    the host has no mods: the screen with the information of the server only.
+ *   consentsources the host gives an address on a website that the client does not trust: the screen
+ *                  that asks about it, Cancel back to the consent screen, the answer, trusted.txt.
  *
  * The host is not a game server, so a join that the host lets in never gets a reply: the client stays on
  * "Connecting..." and the scenario leaves with Cancel. */
@@ -18,6 +20,20 @@ enum { CONSENT_TAB_MODS = 6, CONSENT_TAB_INFO = 7, CONSENT_FIRST_TOGGLE = 10 };
 static int consent_screen(const SmokeFrame *v) { return item_index(v, "Remember my choice") >= 0; }
 /* The screen of a server without mods: Cancel and Join, and nothing to remember. */
 static int info_screen(const SmokeFrame *v) { return item_index(v, "Join") >= 0 && item_index(v, "Cancel") >= 0 && item_index(v, "Remember my choice") < 0; }
+/* The screen about the websites of the files: it has the toggle that keeps the answers. */
+static int sources_screen(const SmokeFrame *v) { return item_index(v, "Add to my trusted list") >= 0; }
+static int trusted_has(const char *host)
+{
+    char text[512];
+    size_t got;
+    FILE *file = fopen("overrosa/trusted.txt", "rb");
+
+    if (!file) return 0;
+    got = fread(text, 1, sizeof text - 1, file);
+    fclose(file);
+    text[got] = 0;
+    return strstr(text, host) != NULL;
+}
 static int session_is_on(const SmokeFrame *v) { (void)v; return asset_core_session_active(); }
 static int session_is_off(const SmokeFrame *v) { (void)v; return !asset_core_session_active(); }
 /* The screens with a Back button as their only item: "You cannot join this server" and its kin. */
@@ -57,6 +73,20 @@ static int consent(void)
         if (!wait_screen(info_screen, 3, 0, 60000, "information screen") || !shot("info") ||
             !consent_assert("info-no-session", !asset_core_session_active()) || !click("Join") ||
             !wait_screen(connecting_screen, 3, 0, STEP_MS, "connecting after Join") || !click("Cancel")) return 0;
+        return consent_back_to_main();
+    }
+    if (!strcmp(scenario, "consentsources")) {
+        if (!wait_screen(consent_screen, 3, 0, 60000, "consent screen") || !shot("consent") || !click("Join") ||
+            !wait_screen(sources_screen, 3, 0, STEP_MS, "websites screen") || !shot("sources")) return 0;
+        if (!consent_assert("sources-no-session", !asset_core_session_active()) || !consent_assert("sources-not-trusted-yet", !trusted_has("untrusted.example"))) return 0;
+        /* Cancel goes back to the consent screen, and Join asks again. */
+        if (!click("Cancel") || !wait_screen(consent_screen, 3, 0, STEP_MS, "back to consent") || !click("Join") ||
+            !wait_screen(sources_screen, 3, 0, STEP_MS, "websites screen again")) return 0;
+        if (!click_item(CONSENT_FIRST_TOGGLE, "toggle of the website") || !wait_screen(sources_screen, 3, 0, STEP_MS, "website on") ||
+            !click("Add to my trusted list") || !wait_screen(sources_screen, 3, 0, STEP_MS, "trusted list on") || !shot("sources-allowed") || !click("Join")) return 0;
+        if (!wait_screen(session_is_on, 3, 0, 60000, "files downloaded and in use") ||
+            !consent_assert("sources-host-in-trusted-file", trusted_has("untrusted.example")) ||
+            !wait_screen(connecting_screen, 3, 0, STEP_MS, "connecting after the download") || !click("Cancel")) return 0;
         return consent_back_to_main();
     }
     if (refuse) {

@@ -111,6 +111,10 @@ OfferLimits offer_default_limits(void);
  * "out" is empty after an error. The text needs no end byte. */
 OfferError offer_parse(const char *json, size_t length, const OfferLimits *limits, Offer *out);
 
+/* Say if a text is an address that an offer may carry (the rules of the field "urls"). The host uses it for
+ * the file urls.txt of a mod. */
+int offer_url_ok(const char *url);
+
 /* Free what offer_parse made. It is safe on an empty offer. */
 void offer_free(Offer *offer);
 

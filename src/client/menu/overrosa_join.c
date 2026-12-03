@@ -12,6 +12,7 @@
 #include "overrosa/cache_disk.h"
 #include "overrosa/fetch_winsock.h"
 #include "overrosa/offer_memory.h"
+#include "overrosa/trusted_hosts.h"
 #include "overrosa/url_winhttp.h"
 #include "packet.h"
 #include "render/draw2d.h"
@@ -155,7 +156,15 @@ void overrosa_join_begin(OverRosaJoin *j)
     hooks.limits = offer_default_limits();
     cache_init(cache_disk_fs(), ASSET_CACHE_ROOT, CACHE_DEFAULT_LIMIT);
     offer_memory_init(cache_disk_fs(), OFFER_MEMORY_PATH);
+    trusted_hosts_init(cache_disk_fs(), TRUSTED_HOSTS_PATH);
     j->started = hooks.fetch_io != NULL && join_flow_start(&j->flow, &hooks, host, cl_overrosa_enabled != 0);
+    if (j->started) {
+        static char trusted[TRUSTED_HOSTS_MAX][URL_HOST_MAX + 1];
+        int count = trusted_hosts_load(trusted, TRUSTED_HOSTS_MAX), t;
+
+        for (t = 0; t < count; t++)
+            join_flow_allow_host(&j->flow, trusted[t]);
+    }
     snprintf(j->server_name, sizeof j->server_name, "%s", host);
     for (i = 0; i < cl_data_join_server_count; i++)
         if (cl_data_join_servers[i].address == sr_data_server.address && cl_data_join_servers[i].port == sr_data_server.port) {
@@ -314,6 +323,19 @@ static void begin_consent(OverRosaJoin *j)
     j->phase = OR_PHASE_CONSENT;
 }
 
+/* The files may come from websites that the player did not allow: ask first. The answer starts as "no", so a
+ * player who only presses Join never allows a website. With no such website the download starts at once. */
+static void begin_sources(OverRosaJoin *j)
+{
+    memset(j->source_allow, 0, sizeof j->source_allow);
+    j->source_trust = 0;
+    j->source_count = join_flow_sources(&j->flow, &j->choice, j->sources, JOIN_MAX_SOURCES);
+    if (j->source_count > 0)
+        j->phase = OR_PHASE_SOURCES;
+    else
+        start_download(j);
+}
+
 /* A server without mods that says something about itself: show it before the join. */
 static void begin_info(OverRosaJoin *j)
 {
@@ -360,9 +382,15 @@ static void finish_download(OverRosaJoin *j)
         j->phase = OR_PHASE_DL_FAILED;
 }
 
+/* Say if a button was pressed, and use the press up. The menu keeps a press until the next click, so a screen
+ * that takes the place of this one would read the same press again. */
 static int pressed(int item)
 {
-    return item < cl_data_menu_item_count && cl_data_menu_items[item].pressed != 0;
+    int result = item < cl_data_menu_item_count && cl_data_menu_items[item].pressed != 0;
+
+    if (result)
+        cl_data_menu_items[item].pressed = 0;
+    return result;
 }
 
 int overrosa_join_update(OverRosaJoin *j)
@@ -410,14 +438,33 @@ int overrosa_join_update(OverRosaJoin *j)
             j->tab = OR_TAB_MODS;
         if (pressed(ITEM_TAB_INFO))
             j->tab = OR_TAB_INFO;
-        if (pressed(ITEM_CANCEL)) {
-            j->leave = 1;
-        } else if (pressed(ITEM_JOIN) || pressed(ITEM_NO_OPTIONAL)) {
-            int m, only_required = pressed(ITEM_NO_OPTIONAL);
+        {
+            int cancel = pressed(ITEM_CANCEL), join = pressed(ITEM_JOIN), only_required = pressed(ITEM_NO_OPTIONAL);
 
-            memset(&j->choice, 0, sizeof j->choice);
-            for (m = 0; m < j->flow.offer.mod_count; m++)
-                j->choice.take[m] = j->flow.offer.mods[m].required || (!only_required && j->take[m]);
+            if (cancel) {
+                j->leave = 1;
+            } else if (join || only_required) {
+                int m;
+
+                memset(&j->choice, 0, sizeof j->choice);
+                for (m = 0; m < j->flow.offer.mod_count; m++)
+                    j->choice.take[m] = j->flow.offer.mods[m].required || (!only_required && j->take[m]);
+                begin_sources(j);
+            }
+        }
+        break;
+    case OR_PHASE_SOURCES:
+        if (pressed(ITEM_CANCEL)) {
+            j->phase = OR_PHASE_CONSENT;
+        } else if (pressed(ITEM_JOIN)) {
+            int s;
+
+            for (s = 0; s < j->source_count; s++)
+                if (j->source_allow[s]) {
+                    join_flow_allow_host(&j->flow, j->sources[s].host);
+                    if (j->source_trust)
+                        trusted_hosts_add(j->sources[s].host);
+                }
             start_download(j);
         }
         break;
@@ -625,6 +672,32 @@ static void bottom_items(OverRosaJoin *j)
     }
 }
 
+/* The screen about the websites: the table is under the title of the server. */
+static float sources_top(void)
+{
+    return (float)(HEADER_Y);
+}
+
+/* The bottom row of this screen has the same slots as the consent screen: Cancel at the left, the toggle
+ * that keeps the answers in the second slot, and Join at the right. Items 5 to 9 are empty, so the toggles
+ * of the websites start at ITEM_FIRST_ROW. */
+static void sources_items(OverRosaJoin *j)
+{
+    float slot[4], width = (float)BUTTON_WIDTH, y = (float)BOTTOM_Y;
+    int m;
+
+    for (m = 0; m < 4; m++)
+        slot[m] = (float)(MARGIN_LEFT + m * (BUTTON_WIDTH + BUTTON_GAP));
+    createmenubutton("Cancel", slot[0], y, width, 24.0f, 14.0f, 8, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(OPTION_KEY, KEY_ESCAPE);
+    createmenubutton("Join", slot[3], y, width, 24.0f, 14.0f, 8, 1.0f, 1.0f, 1.0f, 1.0f);
+    createmenuitemempty();
+    createmenubutton("Add to my trusted list", slot[1], y, width, 24.0f, 14.0f, 8, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(OPTION_TOGGLE, &j->source_trust, 1);
+    for (m = 0; m < 5; m++)
+        createmenuitemempty();
+}
+
 void overrosa_join_items(OverRosaJoin *j)
 {
     cl_data_menu_item_count = 0;
@@ -663,6 +736,16 @@ void overrosa_join_items(OverRosaJoin *j)
                 if (j->flow.offer.mods[m].required)
                     setmenuitem(OPTION_DISABLED);
             }
+        }
+        break;
+    }
+    case OR_PHASE_SOURCES: {
+        int s;
+
+        sources_items(j);
+        for (s = 0; s < j->source_count; s++) {
+            createmenubutton("", (float)COLUMN_TOGGLE - 4.0f, sources_top() + (float)(TABLE_HEAD + s * ROW_HEIGHT + 2), 28.0f, 24.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
+            setmenuitem(OPTION_TOGGLE, &j->source_allow[s], 1);
         }
         break;
     }
@@ -1000,6 +1083,36 @@ static void draw_offer(OverRosaJoin *j)
     }
 }
 
+/* The websites that the server wants to use: a toggle, the name of the website, the files and their size. The
+ * websites that stay off are skipped, and the server sends those files itself. */
+static void draw_sources(OverRosaJoin *j)
+{
+    float top = sources_top(), height = table_height(j->source_count);
+    int s;
+
+    panel((float)MARGIN_LEFT, 8.0f, (float)FULL_WIDTH, (float)TITLE_HEIGHT);
+    write_text(j->server_name, (float)(MARGIN_LEFT + FULL_WIDTH / 2), 18.0f, 20.0f, 1, 1.0f);
+    panel((float)MARGIN_LEFT, top, (float)FULL_WIDTH, height);
+    head_band((float)MARGIN_LEFT, top, (float)FULL_WIDTH, (float)(TABLE_HEAD - 2));
+    write_text("WEBSITES", (float)COLUMN_NAME, top + 8.0f, 14.0f, 0, 1.0f);
+    write_text("FILES", (float)(MARGIN_LEFT + FULL_WIDTH - 160), top + 8.0f, 14.0f, 2, 1.0f);
+    write_text("SIZE", (float)(MARGIN_RIGHT - 16), top + 8.0f, 14.0f, 2, 1.0f);
+    rule((float)MARGIN_LEFT, top + (float)(TABLE_HEAD - 2), (float)FULL_WIDTH);
+    for (s = 0; s < j->source_count; s++) {
+        float y = top + (float)(TABLE_HEAD + s * ROW_HEIGHT);
+        char text[40], host[URL_HOST_MAX + 1];
+
+        overrosa_safe_text(j->sources[s].host, host, sizeof host);
+        write_text(host, (float)COLUMN_NAME, y + 8.0f, 14.0f, 0, 1.0f);
+        snprintf(text, sizeof text, "%d", j->sources[s].files);
+        write_text(text, (float)(MARGIN_LEFT + FULL_WIDTH - 160), y + 8.0f, 14.0f, 2, 1.0f);
+        overrosa_size_text(j->sources[s].bytes, text, sizeof text);
+        write_text(text, (float)(MARGIN_RIGHT - 16), y + 8.0f, 14.0f, 2, 1.0f);
+        rule((float)MARGIN_LEFT, y + (float)ROW_HEIGHT - 1.0f, (float)FULL_WIDTH);
+    }
+    write_text("This server sends some files from websites that you do not trust yet.", (float)MARGIN_LEFT + 8.0f, top + height + 8.0f, 14.0f, 0, 1.0f);
+}
+
 static void draw_download(OverRosaJoin *j)
 {
     uint64_t done = 0, total = 0;
@@ -1061,6 +1174,9 @@ void overrosa_join_draw(OverRosaJoin *j)
     case OR_PHASE_CONSENT:
     case OR_PHASE_INFO:
         draw_offer(j);
+        break;
+    case OR_PHASE_SOURCES:
+        draw_sources(j);
         break;
     case OR_PHASE_DOWNLOAD:
         draw_download(j);

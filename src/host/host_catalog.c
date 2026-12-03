@@ -213,7 +213,8 @@ static int walk(Scan *scan, const char *relative, int depth)
             }
             ok = walk(scan, child, depth + 1);
         } else if (relative[0] == 0 &&
-                   (_stricmp(list.items[i].name, "mod.ini") == 0 || _stricmp(list.items[i].name, "files.txt") == 0)) {
+                   (_stricmp(list.items[i].name, "mod.ini") == 0 || _stricmp(list.items[i].name, "files.txt") == 0 ||
+                    _stricmp(list.items[i].name, "urls.txt") == 0)) {
             continue;
         } else {
             ok = file_add(scan, child, full);
@@ -221,6 +222,65 @@ static int walk(Scan *scan, const char *relative, int depth)
     }
     free(list.items);
     return ok;
+}
+
+#define URLS_FILE_MAX 65536
+
+/* Read urls.txt: each line is the path of a file of the mod, a space and an address. A line that does not fit
+ * a file, or breaks the rules of an address, or is the fifth address of a file, is left out with an issue. */
+static void read_urls(HostCatalog *catalog, const HostFs *fs, HostMod *mod)
+{
+    char path[OFFER_PATH_SIZE];
+    unsigned char *data;
+    size_t size = 0, at = 0;
+
+    snprintf(path, sizeof path, "%s/%s/urls.txt", catalog->root, mod->folder);
+    data = fs->read_file(fs->context, path, URLS_FILE_MAX, &size);
+    if (data == NULL)
+        return;
+    while (at < size) {
+        size_t end = at, length, split;
+        char line[OFFER_PATH_SIZE + OFFER_MAX_URL + 2];
+        HostFile *file = NULL;
+        int i;
+
+        while (end < size && data[end] != '\n')
+            end++;
+        length = end - at;
+        if (length > 0 && data[at + length - 1] == '\r')
+            length--;
+        if (length > 0 && length < sizeof line) {
+            memcpy(line, data + at, length);
+            line[length] = 0;
+            for (split = 0; line[split] != 0 && line[split] != ' '; split++)
+                ;
+            if (line[split] == ' ') {
+                line[split] = 0;
+                for (i = 0; i < mod->file_count; i++)
+                    if (strcmp(mod->files[i].path, line) == 0)
+                        file = &mod->files[i];
+                if (file == NULL) {
+                    issue(catalog, "mod %s: urls.txt names the file %s, which the mod does not have", mod->folder, line);
+                } else if (!offer_url_ok(line + split + 1)) {
+                    issue(catalog, "mod %s: urls.txt has an address that the rules refuse for %s", mod->folder, line);
+                } else if (file->url_count >= OFFER_MAX_URLS) {
+                    issue(catalog, "mod %s: urls.txt has more than 4 addresses for %s", mod->folder, line);
+                } else {
+                    size_t url_length = strlen(line + split + 1);
+
+                    file->urls[file->url_count] = malloc(url_length + 1);
+                    if (file->urls[file->url_count] != NULL) {
+                        memcpy(file->urls[file->url_count], line + split + 1, url_length + 1);
+                        file->url_count++;
+                    }
+                }
+            } else {
+                issue(catalog, "mod %s: a line of urls.txt has no address", mod->folder, "");
+            }
+        }
+        at = end + 1;
+    }
+    free(data);
 }
 
 /* Read the manifest and the files of one folder. Return 1 when the mod joins the catalog. */
@@ -314,6 +374,7 @@ static int mod_add(HostCatalog *catalog, const HostFs *fs, const OfferLimits *li
         memset(mod, 0, sizeof *mod);
         return 0;
     }
+    read_urls(catalog, fs, mod);
     catalog->bytes += mod->bytes;
     catalog->mod_count++;
     return 1;
@@ -349,8 +410,14 @@ void host_catalog_free(HostCatalog *catalog)
 {
     int i;
 
-    for (i = 0; i < catalog->mod_count; i++)
+    for (i = 0; i < catalog->mod_count; i++) {
+        int f, u;
+
+        for (f = 0; f < catalog->mods[i].file_count; f++)
+            for (u = 0; u < catalog->mods[i].files[f].url_count; u++)
+                free(catalog->mods[i].files[f].urls[u]);
         free(catalog->mods[i].files);
+    }
     memset(catalog, 0, sizeof *catalog);
 }
 

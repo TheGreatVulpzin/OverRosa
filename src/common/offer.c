@@ -55,6 +55,11 @@ static int url_ok(const char *url)
     return 1;
 }
 
+int offer_url_ok(const char *url)
+{
+    return url_ok(url);
+}
+
 static int hash_ok(const char *hash)
 {
     int i;
