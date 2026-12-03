@@ -125,6 +125,8 @@ typedef struct HostScan HostScan;
 HostScan *host_scan(const HostConfig *config);
 int host_apply(Host *host, HostScan *scan);
 void host_scan_free(HostScan *scan);
+/* The catalog of a scan that was not applied yet. */
+const HostCatalog *host_scan_catalog(const HostScan *scan);
 
 /* The catalog, for the log of the server (the issues say why a mod was left out). */
 const HostCatalog *host_catalog(const Host *host);

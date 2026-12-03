@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "host_catalog.h"
+#include "map_check.h"
 #include "media_check.h"
 
 static int checks;
@@ -47,6 +48,7 @@ static void put_float(uint8_t *at, float value)
 /* ---- models ---- */
 
 #define MODEL_MAX 4096
+#define MAP_MAX (1024 * 1024 + 4096)
 
 typedef struct Buffer {
     uint8_t bytes[MODEL_MAX];
@@ -311,6 +313,196 @@ static void test_pictures(void)
     check("png: not a png", media_check_png((const uint8_t *)"GIF89a......................................", 40) != NULL);
 }
 
+
+/* ---- map files ---- */
+
+typedef struct MapBuffer {
+    uint8_t bytes[MAP_MAX];
+    size_t size;
+} MapBuffer;
+
+static MapBuffer map;
+
+static void map_int(size_t at, uint32_t value)
+{
+    put_le(map.bytes + at, value);
+}
+
+/* A block of version 2 with one surface and one box. */
+static void make_sbl(int version)
+{
+    size_t at = 0, i;
+
+    memset(&map, 0, sizeof map);
+    map_int(at, (uint32_t)version);
+    at += 4;
+    map_int(at, 2); map_int(at + 4, 2); map_int(at + 8, 2);       /* size */
+    at += 12 + 24;                                                  /* floor, ceiling, walls */
+    map_int(at, 1);                                                 /* one surface */
+    at += 4;
+    map_int(at, 3); map_int(at + 4, 4); map_int(at + 8, 3); map_int(at + 12, 4); map_int(at + 16, 5);
+    at += 24;
+    for (i = 0; i < 80; i++)
+        put_float(map.bytes + at + i * 4, (float)i);
+    at += 320;
+    if (version > 1) {
+        map_int(at, 1);
+        at += 4;
+        for (i = 0; i < 24; i++)
+            put_float(map.bytes + at + i * 4, (float)i);
+        at += 96 + 24 + 4;
+    }
+    map.size = at;
+}
+
+/* A building of the given version with an empty 2 by 2 by 1 plan: (2+1)*(2+1) cells and one block name. */
+static void make_sbb(int version)
+{
+    size_t at = 0, cell, cells = 9;
+
+    memset(&map, 0, sizeof map);
+    map_int(at, (uint32_t)version);
+    at += 4 + 64;
+    map_int(at, 2); map_int(at + 4, 2); map_int(at + 8, 1);
+    at += 12;
+    map_int(at, 1);                                                 /* one material */
+    at += 4 + 64;
+    map_int(at, 1);                                                 /* one block */
+    at += 4 + 64;
+    for (cell = 0; cell < cells; cell++) {
+        at += 8;                                                     /* outer, inner */
+        if (version > 6)
+            at += 4;
+        at += 12 + 32 + 8;
+        if (version > 9)
+            at += 8;
+    }
+    if (version > 8)
+        at += 16 * 24;
+    map.size = at;
+}
+
+/* The offset of the first cell of the building that make_sbb makes. */
+#define SBB_FIRST_CELL (4 + 64 + 12 + 4 + 64 + 4 + 64)
+
+/* A city with 2 intersections, 1 street, 1 building. */
+static void make_sbc(void)
+{
+    size_t at = 0;
+
+    memset(&map, 0, sizeof map);
+    map_int(at, 6);
+    at += 4;
+    map_int(at, 2);
+    at += 4 + 24;
+    map_int(at, 1);
+    at += 4;
+    map_int(at + 4, 1);                                              /* a = 0, b = 1 */
+    memcpy(map.bytes + at + 20, "Main", 4);
+    at += 52;
+    at += 0x100000;
+    map_int(at, 1);
+    at += 4;
+    memcpy(map.bytes + at, "bank1", 5);
+    map_int(at + 64 + 12, 2);                                        /* turns */
+    at += 80;
+    map.size = at;
+}
+
+static void test_maps(void)
+{
+    make_sbl(2);
+    check("sbl: good", map_check_block(map.bytes, map.size) == NULL);
+    make_sbl(1);
+    check("sbl: good version 1", map_check_block(map.bytes, map.size) == NULL);
+    make_sbl(2);
+    check("sbl: cut", map_check_block(map.bytes, map.size - 1) != NULL);
+    make_sbl(2);
+    map_int(0, 3);
+    check("sbl: version 3", map_check_block(map.bytes, map.size) != NULL);
+    make_sbl(2);
+    map_int(4, 17);
+    check("sbl: size 17", map_check_block(map.bytes, map.size) != NULL);
+    make_sbl(2);
+    map_int(4, 0);
+    check("sbl: size 0", map_check_block(map.bytes, map.size) != NULL);
+    make_sbl(2);
+    map_int(4 + 36, 1025);
+    check("sbl: 1025 surfaces", map_check_block(map.bytes, map.size) != NULL);
+    make_sbl(2);
+    map_int(4 + 40 + 16, 16);
+    check("sbl: texture slot 16", map_check_block(map.bytes, map.size) != NULL);
+    make_sbl(2);
+    map_int(4 + 40, 4);
+    check("sbl: degree 4", map_check_block(map.bytes, map.size) != NULL);
+    make_sbl(2);
+    map_int(4 + 40 + 24, 0x7f800000u);
+    check("sbl: infinity", map_check_block(map.bytes, map.size) != NULL);
+    make_sbl(2);
+    map_int(map.size - 124 - 4, 1025);
+    check("sbl: 1025 boxes", map_check_block(map.bytes, map.size) != NULL);
+    make_sbl(2);
+    map_int(map.size - 8, 16);
+    check("sbl: box slot 16", map_check_block(map.bytes, map.size) != NULL);
+
+    make_sbb(10);
+    check("sbb: good version 10", map_check_building(map.bytes, map.size) == NULL);
+    make_sbb(6);
+    check("sbb: good version 6", map_check_building(map.bytes, map.size) == NULL);
+    make_sbb(10);
+    check("sbb: cut", map_check_building(map.bytes, map.size - 1) != NULL);
+    make_sbb(10);
+    map_int(0, 11);
+    check("sbb: version 11", map_check_building(map.bytes, map.size) != NULL);
+    make_sbb(10);
+    map_int(4 + 64, 64);
+    check("sbb: size 64", map_check_building(map.bytes, map.size) != NULL);
+    make_sbb(10);
+    map_int(4 + 64 + 12, 257);
+    check("sbb: 257 materials", map_check_building(map.bytes, map.size) != NULL);
+    make_sbb(10);
+    map_int(SBB_FIRST_CELL, 0x80000000u);
+    check("sbb: block word of block 0", map_check_building(map.bytes, map.size) == NULL);
+    make_sbb(10);
+    map_int(SBB_FIRST_CELL, 0x80000001u);
+    check("sbb: block word past the list", map_check_building(map.bytes, map.size) != NULL);
+    make_sbb(10);
+    map_int(SBB_FIRST_CELL, 0x20000000u);
+    check("sbb: block word with a bad bit", map_check_building(map.bytes, map.size) != NULL);
+    make_sbb(10);
+    map_int(SBB_FIRST_CELL + 4 + 4, 16);
+    check("sbb: value out of range", map_check_building(map.bytes, map.size) != NULL);
+    make_sbb(10);
+    map_int(SBB_FIRST_CELL + 64, 5);
+    check("sbb: guard direction 5", map_check_building(map.bytes, map.size) != NULL);
+
+    make_sbc();
+    check("sbc: good", map_check_city(map.bytes, map.size) == NULL);
+    make_sbc();
+    check("sbc: cut", map_check_city(map.bytes, map.size - 1) != NULL);
+    make_sbc();
+    check("sbc: long", map_check_city(map.bytes, map.size + 1) != NULL);
+    make_sbc();
+    map_int(0, 5);
+    check("sbc: version 5", map_check_city(map.bytes, map.size) != NULL);
+    make_sbc();
+    map_int(4, 1025);
+    check("sbc: 1025 intersections", map_check_city(map.bytes, map.size) != NULL);
+    make_sbc();
+    map_int(4 + 4 + 24 + 4 + 4, 2);
+    check("sbc: street to an intersection that is missing", map_check_city(map.bytes, map.size) != NULL);
+    make_sbc();
+    memset(map.bytes + 4 + 4 + 24 + 4 + 20, 'x', 32);
+    check("sbc: street name with no end", map_check_city(map.bytes, map.size) != NULL);
+    make_sbc();
+    map_int(map.size - 80 + 64 + 12, 4);
+    check("sbc: building turned 4 times", map_check_city(map.bytes, map.size) != NULL);
+    make_sbc();
+    memset(map.bytes + map.size - 80, 'x', 64);
+    check("sbc: building name with no end", map_check_city(map.bytes, map.size) != NULL);
+    check("sbc: null", map_check_city(NULL, 10) != NULL);
+}
+
 /* ---- the deep scan of the catalog ---- */
 
 #define DISK_MAX 16
@@ -428,7 +620,7 @@ static void test_catalog(void)
     check("deep: the issue names the mod and says refused", found == 1);
     host_catalog_free(&catalog);
 
-    check("problem: a map file has no check", host_content_problem("data/city.sbc", (const unsigned char *)"x", 1) == NULL);
+    check("problem: a map file is checked", host_content_problem("data/city.sbc", (const unsigned char *)"x", 1) != NULL);
     check("problem: a bad picture", host_content_problem("texture/a.png", bad_png.bytes, bad_png.size) != NULL);
 }
 
@@ -437,6 +629,7 @@ int main(void)
     test_models();
     test_sounds();
     test_pictures();
+    test_maps();
     test_catalog();
     printf("%d checks, %d failed\n", checks, failures);
     return failures != 0;

@@ -8,6 +8,7 @@
 #include "asset_core.h"
 #include "asset_slots.h"
 #include "files.h"
+#include "map_check.h"
 #include "media_check.h"
 #include "sha256.h"
 
@@ -86,6 +87,12 @@ const char *host_content_problem(const char *path, const unsigned char *data, si
         return media_check_wav(data, size);
     if (_stricmp(slot->extension, ".csm") == 0)
         return media_check_csm(data, size, NULL);
+    if (_stricmp(slot->extension, ".sbl") == 0)
+        return map_check_block(data, size);
+    if (_stricmp(slot->extension, ".sbb") == 0)
+        return map_check_building(data, size);
+    if (_stricmp(slot->extension, ".sbc") == 0)
+        return map_check_city(data, size);
     return NULL;
 }
 
@@ -442,6 +449,26 @@ int host_catalog_scan_deep(HostCatalog *catalog, const HostFs *fs, const char *r
     }
     free(list.items);
     return catalog->mod_count;
+}
+
+void host_catalog_world_hash(const HostCatalog *catalog, char out[65])
+{
+    Sha256 hash;
+    uint8_t digest[32];
+    int i, j;
+
+    sha256_start(&hash);
+    for (i = 0; i < catalog->mod_count; i++) {
+        const HostMod *mod = &catalog->mods[i];
+
+        for (j = 0; j < mod->file_count; j++)
+            if (asset_path_is_world_slot(mod->files[j].path)) {
+                sha256_add(&hash, mod->files[j].path, strlen(mod->files[j].path) + 1);
+                sha256_add(&hash, mod->files[j].sha256, 65);
+            }
+    }
+    sha256_finish(&hash, digest);
+    sha256_hex(digest, out);
 }
 
 void host_catalog_free(HostCatalog *catalog)

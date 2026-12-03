@@ -1,5 +1,5 @@
 /* The fuzzer of the shared file rules (libFuzzer with AddressSanitizer): models, sounds and pictures
- * (src/common/media_check.c). The first byte of the input picks the rule, and the rest is the file. The input goes
+ * (src/common/media_check.c) and the map files (src/common/map_check.c). The first byte of the input picks the rule, and the rest is the file. The input goes
  * to the check in a buffer of exactly its size, so a read past the end is an error. A model that passes is read
  * through its view, to prove that every pointer and size of the view stay inside the file. Build and run it with
  * tools\overfuzz.ps1. */
@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../../src/common/map_check.h"
 #include "../../src/common/media_check.h"
 
 static volatile uint32_t sink;
@@ -35,7 +36,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     if (file == NULL)
         return 0;
     memcpy(file, data + 1, length);
-    switch (data[0] % 3) {
+    switch (data[0] % 6) {
     case 0:
         if (media_check_csm(file, length, &view) == NULL) {
             touch(view.vert, view.vert_size);
@@ -51,8 +52,17 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     case 1:
         media_check_wav(file, length);
         break;
-    default:
+    case 2:
         media_check_png(file, length);
+        break;
+    case 3:
+        map_check_block(file, length);
+        break;
+    case 4:
+        map_check_building(file, length);
+        break;
+    default:
+        map_check_city(file, length);
         break;
     }
     free(file);

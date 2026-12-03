@@ -37,6 +37,16 @@ The server also checks every file of every mod with the rules that the client us
 
 A line with a wrong value, an unknown key, or no `=` is left out, and the log says so. The default stays for that key.
 
+## The map of a mod
+
+A mod may bring map files: a city (`data/city.sbc`), buildings (`data/building/<name>.sbb`) and blocks (`data/block/<name>.sbl`). Such a mod needs `required=1` in its `mod.ini`. The map decides where things are in the world, so the server and every player must load the same files.
+
+- **The server loads the files of the mods.** Before the game reads its map, the server sets the mods of `overrosa/mods` as the mod layer of the game (`overrosa_server_prepare_world`), in the order of the offer. The city, the buildings and the blocks of a later mod replace the ones of the game and the ones of an earlier mod. The log says `the mod <id> brings map files` and `Level: <n> intersections, <n> streets, <n> buildings.`.
+- **A client with OverRosa loads the same files.** It takes them from the offer, in the same order, and puts its own city back when it leaves.
+- **A client without OverRosa cannot play such a map.** It would have the city of the game, and the world would not match. The host refuses it, and `vanilla=accept` in `host.ini` does not change that. The same holds for an OverRosa client that cannot load maps. The player sees "Connecting..." (a client without OverRosa cannot be told why).
+- **The map does not change while the server runs.** The game loads it once at start. When the map files of the mods change (a new map mod, a changed file), the watcher keeps the old offer and writes `the map files of the mods changed ... Restart the server to use the new map`. Other changes (sounds, pictures, models) are read as before.
+- **A bad map file leaves its mod out.** The host checks each file with the rules of `src/common/map_check.c` (`pack.md`). A mod with a broken city is not offered and the server keeps the city of the game.
+
 ## Changes while the server runs
 
 A thread of the server looks at `overrosa/mods`, `motd.txt`, `icon.png` and `host.ini` every second. When one of them changed and the state is the same in two looks in a row (so a mod that is still being copied is not read half done), the server reads everything again. The scan of the folder runs with no lock. The game waits only for the swap of the result, which is quick. The log says `the folder changed, <n> mods now`, and why a mod was left out.
@@ -67,5 +77,7 @@ A client that asked for an offer before the change gets "not found" for the file
 - `rejoinvanilla`: the same server with the host on, and a client with `overrosa=0`. The client joins the game.
 - `instrumentation/tests/test_host_service.ps1` runs the host module over real sockets (the service program uses the same code as the server for the disk, for HTTP and for the pool of connections). It also checks three silent peers (a client is still served) and the cap of 4 connections for one address.
 - `instrumentation/tests/test_server_host.py` starts the real game server and checks the offer, a mod added while it runs, the policy file (`ignore`, `refuse`, a bad file), silent peers and the cap of connections. Build `subvulpes-server` and `host_probe` first. The game data comes from `build/client_test`.
+- `instrumentation/tests/test_server_world.py` starts the real game server with a map mod. It checks that the server loads the city of the mod, that a client without OverRosa is refused, that a map mod that appears while the server runs is held back, and that a broken city leaves its mod out.
+- `mapgame` (smoke scenario): a game server with a map mod (a city with 3 buildings) and a client with OverRosa. The client joins, loads the same city, and puts the city of the game back when it leaves.
 - `test_media_check` checks the rules for models, sounds and pictures, and the deep scan of the catalog (54 checks).
 - `test_host_proto` checks the two steps of a request (the first reads no file) and the two steps of a reload.

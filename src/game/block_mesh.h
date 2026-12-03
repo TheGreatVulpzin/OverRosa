@@ -7,6 +7,9 @@
 
 void loadblock(const char *name);
 void leveleditor_load(void);
+
+/* The counts of the city that is loaded: intersections, streets and placed buildings. */
+void leveleditor_counts(int *intersections, int *streets, int *buildings);
 void leveleditor_save(void);
 void area_setupsblock(int block);
 int area_block_rotatesurface(int turns, int side);

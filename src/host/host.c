@@ -106,6 +106,11 @@ HostScan *host_scan(const HostConfig *config)
     return scan;
 }
 
+const HostCatalog *host_scan_catalog(const HostScan *scan)
+{
+    return scan == NULL ? NULL : &scan->catalog;
+}
+
 void host_scan_free(HostScan *scan)
 {
     if (scan == NULL)

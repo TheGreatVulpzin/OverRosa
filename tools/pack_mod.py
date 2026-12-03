@@ -1,0 +1,134 @@
+"""Build the folder of a mod from a source folder, then check it.
+
+    python -I tools/pack_mod.py <source folder> <mods folder> [--scale S] [--map x,y,z] [--flip-v] [--smooth]
+                                [--check <overrosa_pack.exe>] [--force]
+
+The source folder holds a mod.ini and the files of the mod in the folders of the slots (texture, sound, model,
+data/city.sbc, data/building, data/block). The tool writes the mod to <mods folder>/<id>, where <id> is the id in
+mod.ini:
+
+  - a model that is a .glb or an .obj file becomes a .csm file (tools/model_convert.py, docs/model-convert.md),
+  - every other file of a slot is copied as it is,
+  - a file that names no slot is left out and the tool says so,
+  - files.txt lists the size and the SHA-256 of each file.
+
+Then it runs overrosa_pack on the mods folder (the rules that the host and the client use). The exit code is 0 when
+the check passes. A mod folder that exists is never replaced unless --force is given.
+"""
+import argparse
+import hashlib
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import model_convert  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+SLOT_FOLDERS = {
+    "texture": {".png"},
+    "sound": {".wav"},
+    "model": {".csm", ".glb", ".obj"},
+    "data": {".sbc"},
+    "data/building": {".sbb"},
+    "data/block": {".sbl"},
+}
+ID_RULE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$")
+
+
+def read_id(source):
+    manifest = source / "mod.ini"
+    if not manifest.is_file():
+        raise SystemExit(f"pack_mod: {manifest} is missing")
+    for line in manifest.read_text(encoding="utf-8", errors="replace").splitlines():
+        key, _, value = line.partition("=")
+        if key.strip() == "id":
+            value = value.strip()
+            if not ID_RULE.match(value) or ".." in value:
+                raise SystemExit(f"pack_mod: the id '{value}' is not a plain name")
+            return value
+    raise SystemExit("pack_mod: mod.ini has no id")
+
+
+def slot_of(relative):
+    """The folder of the slot of a path such as 'data/block/a.sbl', or None."""
+    parent = relative.parent.as_posix()
+    if parent in SLOT_FOLDERS and relative.suffix.lower() in SLOT_FOLDERS[parent]:
+        return parent
+    return None
+
+
+def build(source, mods, options):
+    mod_id = read_id(source)
+    target = mods / mod_id
+    if target.exists():
+        if not options.force:
+            raise SystemExit(f"pack_mod: {target} exists. Use --force to replace it.")
+        # Only a folder that holds a mod.ini is a mod folder that this tool may replace.
+        if not (target / "mod.ini").is_file():
+            raise SystemExit(f"pack_mod: {target} is not a mod folder, it stays")
+        shutil.rmtree(target)
+    target.mkdir(parents=True)
+    written = []
+    for path in sorted(source.rglob("*")):
+        if not path.is_file() or path.is_symlink():
+            continue
+        relative = path.relative_to(source)
+        if relative.as_posix() == "mod.ini":
+            shutil.copy2(path, target / "mod.ini")
+            continue
+        slot = slot_of(relative)
+        if slot is None:
+            print(f"pack_mod: left out {relative.as_posix()} (it names no slot)")
+            continue
+        out_relative = relative
+        data = path.read_bytes()
+        if slot == "model" and path.suffix.lower() in (".glb", ".obj"):
+            try:
+                data, verts, tris = model_convert.convert(data, path.name, options.scale, options.map, options.flip_v, options.smooth)
+            except model_convert.ConvertError as error:
+                raise SystemExit(f"pack_mod: {relative.as_posix()}: {error}")
+            out_relative = relative.with_suffix(".csm")
+            print(f"pack_mod: {relative.as_posix()} -> {out_relative.as_posix()} ({verts} vertices, {tris} triangles)")
+        destination = target / out_relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(data)
+        written.append((out_relative.as_posix(), data))
+    lines = [f"{hashlib.sha256(data).hexdigest()} {len(data)} {name}" for name, data in written]
+    (target / "files.txt").write_text("\n".join(lines) + ("\n" if lines else ""), encoding="ascii")
+    return mod_id, target, len(written)
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(description="Build the folder of a mod and check it.")
+    parser.add_argument("source")
+    parser.add_argument("mods")
+    parser.add_argument("--scale", type=float, default=1.0)
+    parser.add_argument("--map", default="x,y,z")
+    parser.add_argument("--flip-v", action="store_true")
+    parser.add_argument("--smooth", action="store_true")
+    parser.add_argument("--check", metavar="EXE", default=str(ROOT / "build/hook/overrosa_pack.exe"),
+                        help="the pack tool that checks the result (the default is build/hook/overrosa_pack.exe)")
+    parser.add_argument("--no-check", action="store_true", help="do not run the check")
+    parser.add_argument("--force", action="store_true", help="replace a mod folder that exists")
+    options = parser.parse_args(argv)
+    source, mods = Path(options.source), Path(options.mods)
+    if not source.is_dir():
+        raise SystemExit(f"pack_mod: {source} is not a folder")
+    mods.mkdir(parents=True, exist_ok=True)
+    mod_id, target, count = build(source, mods, options)
+    print(f"pack_mod: {mod_id}: {count} files in {target}")
+    if options.no_check:
+        return 0
+    checker = Path(options.check)
+    if not checker.is_file():
+        print(f"pack_mod: the check was skipped: {checker} is missing (build the target overrosa_pack)")
+        return 0
+    result = subprocess.run([str(checker), str(mods)])
+    return result.returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -31,9 +31,9 @@ $targets = @{
     head    = @{ Title = 'HTTP HEAD READER';         Harness = 'fuzz_head.c';
                  Sources = 'src\host\host_head.c' }
     media   = @{ Title = 'MODEL, SOUND, PICTURE RULES'; Harness = 'fuzz_media.c';
-                 Sources = 'src\common\media_check.c' }
+                 Sources = 'src\common\media_check.c src\common\map_check.c' }
     host    = @{ Title = 'HOST MODULE';              Harness = 'fuzz_host.c';
-                 Sources = 'src\host\host.c src\host\host_request.c src\host\host_catalog.c src\host\host_offer.c src\common\wire.c src\common\offer.c src\common\json_read.c src\common\sha256.c src\common\asset_slots.c src\common\name_rules.c src\common\mod_manifest.c' }
+                 Sources = 'src\host\host.c src\host\host_request.c src\host\host_catalog.c src\host\host_offer.c src\common\wire.c src\common\offer.c src\common\json_read.c src\common\sha256.c src\common\asset_slots.c src\common\name_rules.c src\common\mod_manifest.c src\common\media_check.c src\common\map_check.c' }
 }
 
 function Get-Order { if ($Target -eq 'all') { return @('offer', 'request', 'head', 'media', 'host') } else { return @($Target) } }

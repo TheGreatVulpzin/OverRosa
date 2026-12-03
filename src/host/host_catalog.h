@@ -80,6 +80,12 @@ int host_catalog_scan_deep(HostCatalog *catalog, const HostFs *fs, const char *r
 
 void host_catalog_free(HostCatalog *catalog);
 
+/* A hash of the world files of a catalog: the path and the hash of each city, building and block file, mod by
+ * mod in the order of the catalog. Two catalogs with the same world give the same text. A server compares it
+ * with the one of the world that it loaded, because it cannot change its world while it runs. "out" gets 64 hex
+ * digits and a final 0. */
+void host_catalog_world_hash(const HostCatalog *catalog, char out[65]);
+
 /* Say if a text is plain UTF-8 with no control character. */
 int host_text_ok(const char *text);
 
@@ -92,7 +98,7 @@ const HostFile *host_catalog_find(const HostCatalog *catalog, const char *sha256
 int host_content_ok(const char *path, const unsigned char *data, size_t size);
 
 /* The full check of the content of a file: the rules that the client uses when it loads a model, a sound or a
- * picture (media_check.h). A map file passes. Return NULL when the file is good, or a short text that says
+ * picture (media_check.h) and for a map file (map_check.h). Return NULL when the file is good, or a short text that says
  * what is wrong. "path" is a game path that names a slot. */
 const char *host_content_problem(const char *path, const unsigned char *data, size_t size);
 

@@ -7,6 +7,7 @@
 #include <ws2tcpip.h>
 #include <windows.h>
 
+#include "assets.h"
 #include "overrosa_server.h"
 #include "host.h"
 #include "host_net.h"
@@ -46,6 +47,10 @@ static HANDLE g_watcher;
 static volatile LONG g_stop;
 static HostConfig g_config;
 static Policy g_policy;
+/* The hash of the world files that the game loaded at start (host_catalog_world_hash). Empty when no mod was read. */
+static char g_world_hash[65];
+/* 1 when a mod brings map files. Only a client with OverRosa that can load maps may join such a server. */
+static int g_world_mods;
 
 /* Every call into the module goes through this lock: the game thread gives the packets, and the HTTP threads
  * give the requests. */
@@ -158,13 +163,17 @@ static void policy_read(Policy *policy)
 static HostDecision policy(void *user, const HostClient *client, char reason[HOST_REASON_SIZE])
 {
     HostDecision decision = client->overrosa ? g_policy.overrosa : g_policy.vanilla;
+    int needs_maps = g_world_mods && (!client->overrosa || !client->can_load_maps);
 
     (void)user;
+    if (needs_maps)
+        decision = HOST_REFUSE;
     sv_log("OverRosa: %s client %u.%u.%u.%u:%u -> %s", client->overrosa ? "OverRosa" : "vanilla",
            client->address.ip[0], client->address.ip[1], client->address.ip[2], client->address.ip[3],
            (unsigned)client->address.port,
            decision == HOST_ACCEPT ? "accept" : decision == HOST_IGNORE ? "ignore" : "refuse");
-    snprintf(reason, HOST_REASON_SIZE, "%s", g_policy.refusal);
+    snprintf(reason, HOST_REASON_SIZE, "%s",
+             needs_maps ? "This server has its own map. Join with the OverRosa client." : g_policy.refusal);
     return decision;
 }
 
@@ -246,6 +255,7 @@ static void reload(void)
 {
     HostConfig config;
     char motd[MOTD_MAX + 1];
+    char world_hash[65];
     Policy new_policy;
     HostScan *scan;
     const HostCatalog *catalog;
@@ -258,9 +268,19 @@ static void reload(void)
         sv_log("OverRosa: the reload ran out of memory, the host keeps the old mods.");
         return;
     }
+    host_catalog_world_hash(host_scan_catalog(scan), world_hash);
     lock_module(NULL);
     g_policy = new_policy;
     host_net_pool_limits(g_pool, g_policy.connections, g_policy.per_ip);
+    if (strcmp(world_hash, g_world_hash) != 0) {
+        /* The game loaded its map at start and cannot change it. An offer with another map would put the players
+         * in a world that is not the world of the server. */
+        host_scan_free(scan);
+        unlock_module(NULL);
+        sv_log("OverRosa: the map files of the mods changed. The server keeps the map that it loaded, so the host keeps "
+               "its old mods. Restart the server to use the new map.");
+        return;
+    }
     host_apply(g_host, scan);
     catalog = host_catalog(g_host);
     sv_log("OverRosa: the folder changed, %d mods now in " MODS_FOLDER ".", catalog->mod_count);
@@ -295,6 +315,45 @@ static DWORD WINAPI watch_thread(void *unused)
 }
 
 /* ---- start and stop ---- */
+
+void overrosa_server_prepare_world(void)
+{
+    HostConfig config;
+    HostScan *scan;
+    const HostCatalog *catalog;
+    const char *ids[OFFER_MAX_MODS];
+    int count, i;
+    DWORD attributes = GetFileAttributesA(MODS_FOLDER);
+
+    g_world_hash[0] = 0;
+    g_world_mods = 0;
+    if (attributes == INVALID_FILE_ATTRIBUTES || !(attributes & FILE_ATTRIBUTE_DIRECTORY))
+        return;
+    memset(&config, 0, sizeof config);
+    config.fs = &host_net_fs;
+    config.root = MODS_FOLDER;
+    config.limits = offer_default_limits();
+    config.deep_check = 1;
+    scan = host_scan(&config);
+    if (scan == NULL)
+        return;
+    catalog = host_scan_catalog(scan);
+    for (count = 0, i = 0; i < catalog->mod_count; i++)
+        ids[count++] = catalog->mods[i].folder;
+    /* The same mods, in the same order, as the offer: a later mod wins. The game reads its city, its buildings
+     * and its blocks through these layers, so the server and a client that took the offer load the same files. */
+    count = asset_mods_set(ids, count);
+    host_catalog_world_hash(catalog, g_world_hash);
+    for (i = 0; i < catalog->mod_count; i++)
+        if (catalog->mods[i].sim) {
+            g_world_mods = 1;
+            sv_log("OverRosa: the mod %s brings map files, and the server loads them.", catalog->mods[i].id);
+        }
+    if (g_world_mods)
+        sv_log("OverRosa: a client without OverRosa, or without map support, cannot play this map. The host refuses it.");
+    sv_log("OverRosa: %d mods are active in the game of the server.", count);
+    host_scan_free(scan);
+}
 
 int overrosa_server_start(uint16_t port)
 {

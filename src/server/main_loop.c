@@ -155,7 +155,16 @@ void __cdecl sr_dedicatedserverloop(void)
     os_printf("socketenabled:%d\n", sr_bsdsocket.enabled[0]);
     init_genrand((int)os_time64(NULL));
     sr_loadaccountsserver();
+#ifdef SR_OVERROSA_HOST
+    overrosa_server_prepare_world();
+#endif
     leveleditor_load();
+    {
+        int intersections, streets, buildings;
+
+        leveleditor_counts(&intersections, &streets, &buildings);
+        sv_log("Level: %d intersections, %d streets, %d buildings.", intersections, streets, buildings);
+    }
     setupgame();
     for (i = 0; i < 4; i++)
         sr_market.stocks[i].price = 100.0f;
