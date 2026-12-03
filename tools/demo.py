@@ -80,6 +80,21 @@ def real_mods():
     ]
 
 
+def own_bricks_mods(one, two):
+    """The real mods, but the bricks have their own picture: a file in the cache of the client needs no download, so
+    the bricks of the profile normal would never reach the screens that only a download shows."""
+    return [(mod_id, name, required, {"data/texture/redbricks.png": checker(256, 256, 32, one, two)})
+            if mod_id == "demo.bricks" else (mod_id, name, required, files) for mod_id, name, required, files in real_mods()]
+
+
+def urls_mods():
+    return own_bricks_mods((230, 120, 30), (250, 175, 80))
+
+
+def tamper_mods():
+    return own_bricks_mods((40, 150, 70), (110, 210, 130))
+
+
 def dummy_mods(count):
     return [(f"dummy.m{n}", f"Dummy Mod {n}", int(n == count), {f"texture/dummy_{n}.png": solid(16 + n, 16 + n, (30 * n % 256, 120, 255 - 30 * n % 256))})
             for n in range(1, count + 1)]
@@ -91,8 +106,8 @@ PROFILES = {
     "many": dict(mods=lambda: dummy_mods(8), policy="accept", note="8 mods: the table of the consent screen has a scroll bar."),
     "refuse": dict(mods=real_mods, policy="refuse", note="the host refuses the client: the screen 'You cannot join this server'."),
     "ignore": dict(mods=real_mods, policy="ignore", note="the host gives no mod: the client joins with the game files."),
-    "urls": dict(mods=real_mods, policy="accept", urls=True, note="a file is on a website that the client does not trust."),
-    "tamper": dict(mods=real_mods, policy="accept", tamper=True,
+    "urls": dict(mods=urls_mods, policy="accept", urls=True, note="a file is on a website that the client does not trust."),
+    "tamper": dict(mods=tamper_mods, policy="accept", tamper=True,
                    note="a file changes on the disk after the offer: the host will not serve it, and the client shows Download failed."),
 }
 
