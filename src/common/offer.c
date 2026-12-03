@@ -369,7 +369,7 @@ static int parse_plugins(JsonParser *p, Offer *offer)
     return 1;
 }
 
-enum { HAVE_API = 1, HAVE_STATUS = 2, HAVE_MODS = 4, HAVE_REASON = 8, HAVE_PLUGINS = 16, HAVE_MOTD = 32, HAVE_ICON = 64 };
+enum { HAVE_API = 1, HAVE_STATUS = 2, HAVE_MODS = 4, HAVE_REASON = 8, HAVE_PLUGINS = 16, HAVE_MOTD = 32, HAVE_ICON = 64, HAVE_DETAILS = 128, HAVE_PLAYERS = 256 };
 
 /* The image of the server: {"sha256": ..., "size": ...}. */
 static int parse_icon(JsonParser *p, Offer *offer)
@@ -413,6 +413,92 @@ static int parse_icon(JsonParser *p, Offer *offer)
     if (!hash_ok(offer->icon_sha256))
         return FAIL(p, OFFER_ERR_HASH);
     offer->has_icon = 1;
+    return 1;
+}
+
+/* The names of the players: an array of strings. */
+static int parse_players(JsonParser *p, Offer *offer)
+{
+    int first = 1;
+
+    if (!json_expect(p, '['))
+        return 0;
+    for (;;) {
+        if (json_peek(p, ']')) {
+            p->at++;
+            break;
+        }
+        if (!first && !json_expect(p, ','))
+            return 0;
+        first = 0;
+        if (offer->player_count >= OFFER_MAX_PLAYERS)
+            return FAIL(p, OFFER_ERR_LIMIT);
+        if (!json_string(p, offer->players[offer->player_count], OFFER_PLAYER_NAME))
+            return 0;
+        offer->player_count++;
+    }
+    return 1;
+}
+
+/* One line of information: {"name": ..., "value": ...}. */
+static int parse_detail(JsonParser *p, OfferDetail *detail)
+{
+    unsigned have = 0;
+    int first = 1;
+
+    if (!json_expect(p, '{'))
+        return 0;
+    for (;;) {
+        char key[32];
+
+        if (json_peek(p, '}')) {
+            p->at++;
+            break;
+        }
+        if (!first && !json_expect(p, ','))
+            return 0;
+        first = 0;
+        if (!json_string(p, key, sizeof key) || !json_expect(p, ':'))
+            return FAIL(p, OFFER_ERR_SYNTAX);
+        if (strcmp(key, "name") == 0 && !(have & 1)) {
+            have |= 1;
+            if (!json_string(p, detail->name, sizeof detail->name))
+                return 0;
+        } else if (strcmp(key, "value") == 0 && !(have & 2)) {
+            have |= 2;
+            if (!json_string(p, detail->value, sizeof detail->value))
+                return 0;
+        } else if (strcmp(key, "name") == 0 || strcmp(key, "value") == 0) {
+            return FAIL(p, OFFER_ERR_FIELD);
+        } else if (!json_skip(p)) {
+            return 0;
+        }
+    }
+    if (have != 3 || detail->name[0] == 0)
+        return FAIL(p, OFFER_ERR_FIELD);
+    return 1;
+}
+
+static int parse_details(JsonParser *p, Offer *offer)
+{
+    int first = 1;
+
+    if (!json_expect(p, '['))
+        return 0;
+    for (;;) {
+        if (json_peek(p, ']')) {
+            p->at++;
+            break;
+        }
+        if (!first && !json_expect(p, ','))
+            return 0;
+        first = 0;
+        if (offer->detail_count >= OFFER_MAX_DETAILS)
+            return FAIL(p, OFFER_ERR_LIMIT);
+        if (!parse_detail(p, &offer->details[offer->detail_count]))
+            return 0;
+        offer->detail_count++;
+    }
     return 1;
 }
 
@@ -467,9 +553,17 @@ static OfferError parse_offer(JsonParser *p, const OfferLimits *limits, Offer *o
             have |= HAVE_ICON;
             if (!parse_icon(p, offer))
                 return p->error;
+        } else if (strcmp(key, "details") == 0 && !(have & HAVE_DETAILS)) {
+            have |= HAVE_DETAILS;
+            if (!parse_details(p, offer))
+                return p->error;
+        } else if (strcmp(key, "players") == 0 && !(have & HAVE_PLAYERS)) {
+            have |= HAVE_PLAYERS;
+            if (!parse_players(p, offer))
+                return p->error;
         } else if (strcmp(key, "api") == 0 || strcmp(key, "status") == 0 || strcmp(key, "reason") == 0 ||
                    strcmp(key, "mods") == 0 || strcmp(key, "plugins") == 0 || strcmp(key, "motd") == 0 ||
-                   strcmp(key, "icon") == 0) {
+                   strcmp(key, "icon") == 0 || strcmp(key, "details") == 0 || strcmp(key, "players") == 0) {
             return OFFER_ERR_FIELD;
         } else if (!json_skip(p)) {
             return p->error;

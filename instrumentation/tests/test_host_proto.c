@@ -860,6 +860,52 @@ static void test_plugins(void)
     proto_hide = 0;
 }
 
+/* The information of the server that the client reader would refuse (too long, not plain text) is left out. */
+static void test_server_info(void)
+{
+    static const HostDetail details[4] = {{"Mode", "Round"}, {"A name that is far too long for a line", "x"},
+                                          {"Bad", "line\nbreak"}, {"Map", "City"}};
+    static const char *const players[4] = {"Ann", "", "123456789012345678901234567890123", "Bob"};
+    Host *host;
+    HostConfig config;
+    HostAddress a = address_of(10, 0, 0, 1, 5000);
+    WireRing ring;
+    char session[17];
+    HostHttpReply reply;
+    Offer offer;
+    OfferLimits limits = offer_default_limits();
+
+    build_disk();
+    memset(&policy_log, 0, sizeof policy_log);
+    policy_log.overrosa = HOST_ACCEPT;
+    memset(&config, 0, sizeof config);
+    config.fs = &fake_fs;
+    config.root = "mods";
+    config.http_port = 4242;
+    config.limits = limits;
+    config.policy = test_policy;
+    config.policy_user = &policy_log;
+    config.random = test_random;
+    config.details = details;
+    config.detail_count = 4;
+    config.players = players;
+    config.player_count = 4;
+    host = host_create(&config);
+    handshake(host, &a, 0, 1, &ring);
+    session_text(&ring, session);
+    reply = post_offer(host, &a, session, request_all, strlen(request_all));
+    memset(&offer, 0, sizeof offer);
+    check("server info: the offer reads", reply.status == 200 &&
+                                              offer_parse((const char *)reply.body, reply.body_length, &limits, &offer) == OFFER_ERR_NONE);
+    check("server info: only the lines that the client takes", offer.detail_count == 2 && strcmp(offer.details[0].name, "Mode") == 0 &&
+                                                                    strcmp(offer.details[1].name, "Map") == 0);
+    check("server info: only the names that the client takes", offer.player_count == 2 && strcmp(offer.players[0], "Ann") == 0 &&
+                                                                    strcmp(offer.players[1], "Bob") == 0);
+    offer_free(&offer);
+    reply_free(&reply);
+    host_destroy(host);
+}
+
 /* ---- the offer request ---- */
 
 static void test_request(void)
@@ -939,6 +985,7 @@ int main(void)
     test_http_assets();
     test_info();
     test_plugins();
+    test_server_info();
     test_request();
     disk_clear();
     printf("%d checks, %d failed\n", checks, failures);

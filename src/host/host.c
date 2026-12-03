@@ -440,10 +440,30 @@ static void http_offer(Host *host, const HostHttpRequest *request, Entry *entry,
     }
     {
         HostInfo info;
+        HostDetail details[OFFER_MAX_DETAILS];
+        const char *players[OFFER_MAX_PLAYERS];
+        int k;
 
+        memset(&info, 0, sizeof info);
         info.motd = host->motd;
         info.icon_sha256 = host->icon_sha256;
         info.icon_size = host->icon_size;
+        /* Only text that the client reader takes goes into the offer. */
+        for (k = 0; k < host->config.detail_count && k < OFFER_MAX_DETAILS && host->config.details != NULL; k++) {
+            const HostDetail *d = &host->config.details[k];
+
+            if (d->name != NULL && d->value != NULL && d->name[0] != 0 && strlen(d->name) < OFFER_DETAIL_NAME &&
+                strlen(d->value) < OFFER_DETAIL_VALUE && host_text_ok(d->name) && host_text_ok(d->value))
+                details[info.detail_count++] = *d;
+        }
+        info.details = details;
+        for (k = 0; k < host->config.player_count && k < OFFER_MAX_PLAYERS && host->config.players != NULL; k++) {
+            const char *name = host->config.players[k];
+
+            if (name != NULL && name[0] != 0 && strlen(name) < OFFER_PLAYER_NAME && host_text_ok(name))
+                players[info.player_count++] = name;
+        }
+        info.players = players;
         text = host_offer_write(&host->catalog, chosen, count, status, reason, host->config.plugins,
                                 host->config.hide_plugins ? 0 : host->config.plugin_count, &info, &length);
     }

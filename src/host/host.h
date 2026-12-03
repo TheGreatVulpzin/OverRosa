@@ -67,6 +67,14 @@ typedef struct HostConfig {
     int plugin_count;
     /* The list of the plugins goes into the offer, unless this is 1. The owner of the server decides. */
     int hide_plugins;
+    /* Lines of information about the server (the game mode, the map) and the names of the players that are in
+     * the game. The consent screen shows them. The module reads them at each offer, so the server can change
+     * the arrays. Text that is too long (a name above 24 bytes, a value above 48, a player above 32) or that is
+     * not plain UTF-8 is left out. */
+    const HostDetail *details;
+    int detail_count;
+    const char *const *players;
+    int player_count;
     /* The message of the day for the consent screen (UTF-8, at most 256 characters), or NULL. */
     const char *motd;
     /* The path of a PNG for the image of the server (at most 256 KB), as the fs reads it, or NULL. */

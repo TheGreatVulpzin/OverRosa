@@ -17,6 +17,11 @@
 #define OFFER_PATH_SIZE 192
 #define OFFER_MOTD_SIZE 257
 #define OFFER_ICON_MAX (256 * 1024)
+#define OFFER_MAX_DETAILS 8
+#define OFFER_DETAIL_NAME 25
+#define OFFER_DETAIL_VALUE 49
+#define OFFER_MAX_PLAYERS 32
+#define OFFER_PLAYER_NAME 33
 
 typedef enum OfferStatus { OFFER_STATUS_OK, OFFER_STATUS_INCOMPATIBLE, OFFER_STATUS_NONE } OfferStatus;
 
@@ -70,6 +75,12 @@ typedef struct OfferPlugin {
     char version[32];
 } OfferPlugin;
 
+/* A line of information about the server: a name and a value (the game mode, the map, the rules). */
+typedef struct OfferDetail {
+    char name[OFFER_DETAIL_NAME];
+    char value[OFFER_DETAIL_VALUE];
+} OfferDetail;
+
 typedef struct Offer {
     int api;
     OfferStatus status;
@@ -81,6 +92,12 @@ typedef struct Offer {
     int has_icon;
     char icon_sha256[65];
     uint32_t icon_size;
+    /* The lines of information of the server, and the names of the players that are in the game. Both are
+     * optional. */
+    int detail_count;
+    OfferDetail details[OFFER_MAX_DETAILS];
+    int player_count;
+    char players[OFFER_MAX_PLAYERS][OFFER_PLAYER_NAME];
     int mod_count;
     OfferMod mods[OFFER_MAX_MODS];
     int plugin_count;

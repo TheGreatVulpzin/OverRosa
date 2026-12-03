@@ -17,10 +17,22 @@ typedef struct HostPlugin {
 
 /* What the server says about itself in the offer: a message of the day (UTF-8, at most 256 characters) and
  * the image (the hash and the size of a PNG). Both are optional. */
+/* A line of information about the server: a name and a value. */
+typedef struct HostDetail {
+    const char *name;
+    const char *value;
+} HostDetail;
+
 typedef struct HostInfo {
     const char *motd;
     const char *icon_sha256;
     uint32_t icon_size;
+    /* The lines of information (at most OFFER_MAX_DETAILS) and the names of the players (at most
+     * OFFER_MAX_PLAYERS). Both are optional. */
+    const HostDetail *details;
+    int detail_count;
+    const char *const *players;
+    int player_count;
 } HostInfo;
 
 /* Write the offer for a catalog. "mods" gives the mods to offer, in order, as indexes of the

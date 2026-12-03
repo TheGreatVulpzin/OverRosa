@@ -432,6 +432,72 @@ static void test_motd_and_icon(void)
     }
 }
 
+/* The lines of information and the names of the players (the server tab of the consent screen). */
+static void test_players_and_details(void)
+{
+    Offer offer;
+    OfferLimits limits = offer_default_limits();
+    const char *prefix = "{\"api\":1,\"status\":\"none\",\"mods\":[],";
+    char text[3000], many[3000];
+    int i;
+    size_t at;
+
+    snprintf(text, sizeof text, "%s\"players\":[\"Ann\",\"Bob\",\"Cy\"],\"details\":[{\"name\":\"Mode\",\"value\":\"Round\"},{\"name\":\"Map\",\"value\":\"City\"}]}", prefix);
+    check_error("players and details: good", OFFER_ERR_NONE, offer_parse(text, strlen(text), &limits, &offer));
+    check("players and details: the values", offer.player_count == 3 && strcmp(offer.players[1], "Bob") == 0 && offer.detail_count == 2 &&
+                                                  strcmp(offer.details[0].name, "Mode") == 0 && strcmp(offer.details[1].value, "City") == 0);
+    offer_free(&offer);
+    check("players and details: free clears them", offer.player_count == 0 && offer.detail_count == 0);
+
+    check_error("players: an empty list", OFFER_ERR_NONE, parse_default("{\"api\":1,\"status\":\"none\",\"mods\":[],\"players\":[]}"));
+    check("players: not an array", parse_default("{\"api\":1,\"status\":\"none\",\"mods\":[],\"players\":\"Ann\"}") != OFFER_ERR_NONE);
+    check("players: a number in the list", parse_default("{\"api\":1,\"status\":\"none\",\"mods\":[],\"players\":[1]}") != OFFER_ERR_NONE);
+    check("players: twice", parse_default("{\"api\":1,\"status\":\"none\",\"mods\":[],\"players\":[],\"players\":[]}") != OFFER_ERR_NONE);
+    check("players: a name of 33 bytes", parse_default("{\"api\":1,\"status\":\"none\",\"mods\":[],\"players\":[\"123456789012345678901234567890123\"]}") != OFFER_ERR_NONE);
+    check_error("players: a name of 32 bytes", OFFER_ERR_NONE, parse_default("{\"api\":1,\"status\":\"none\",\"mods\":[],\"players\":[\"12345678901234567890123456789012\"]}"));
+    check("players: bad UTF-8", parse_default("{\"api\":1,\"status\":\"none\",\"mods\":[],\"players\":[\"a\xff\"]}") != OFFER_ERR_NONE);
+
+    /* 32 players fit, 33 do not */
+    at = (size_t)snprintf(many, sizeof many, "%s\"players\":[", prefix);
+    for (i = 0; i < 33; i++)
+        at += (size_t)snprintf(many + at, sizeof many - at, "%s\"p%d\"", i > 0 ? "," : "", i);
+    snprintf(many + at, sizeof many - at, "]}");
+    check("players: 33 are refused", parse_default(many) != OFFER_ERR_NONE);
+    at = (size_t)snprintf(many, sizeof many, "%s\"players\":[", prefix);
+    for (i = 0; i < 32; i++)
+        at += (size_t)snprintf(many + at, sizeof many - at, "%s\"p%d\"", i > 0 ? "," : "", i);
+    snprintf(many + at, sizeof many - at, "]}");
+    check_error("players: 32 fit", OFFER_ERR_NONE, parse_default(many));
+
+    check("details: not an array", parse_default("{\"api\":1,\"status\":\"none\",\"mods\":[],\"details\":{}}") != OFFER_ERR_NONE);
+    check("details: no value", parse_default("{\"api\":1,\"status\":\"none\",\"mods\":[],\"details\":[{\"name\":\"a\"}]}") != OFFER_ERR_NONE);
+    check("details: no name", parse_default("{\"api\":1,\"status\":\"none\",\"mods\":[],\"details\":[{\"value\":\"a\"}]}") != OFFER_ERR_NONE);
+    check("details: an empty name", parse_default("{\"api\":1,\"status\":\"none\",\"mods\":[],\"details\":[{\"name\":\"\",\"value\":\"a\"}]}") != OFFER_ERR_NONE);
+    check_error("details: an empty value", OFFER_ERR_NONE, parse_default("{\"api\":1,\"status\":\"none\",\"mods\":[],\"details\":[{\"name\":\"a\",\"value\":\"\"}]}"));
+    check("details: a name twice", parse_default("{\"api\":1,\"status\":\"none\",\"mods\":[],\"details\":[{\"name\":\"a\",\"name\":\"b\",\"value\":\"c\"}]}") != OFFER_ERR_NONE);
+    check("details: a name of 25 bytes", parse_default("{\"api\":1,\"status\":\"none\",\"mods\":[],\"details\":[{\"name\":\"1234567890123456789012345\",\"value\":\"c\"}]}") != OFFER_ERR_NONE);
+    check_error("details: a name of 24 bytes", OFFER_ERR_NONE, parse_default("{\"api\":1,\"status\":\"none\",\"mods\":[],\"details\":[{\"name\":\"123456789012345678901234\",\"value\":\"c\"}]}"));
+    check("details: a value of 49 bytes", parse_default("{\"api\":1,\"status\":\"none\",\"mods\":[],\"details\":[{\"name\":\"a\",\"value\":\"1234567890123456789012345678901234567890123456789\"}]}") != OFFER_ERR_NONE);
+    check_error("details: a field that is not known is skipped", OFFER_ERR_NONE, parse_default("{\"api\":1,\"status\":\"none\",\"mods\":[],\"details\":[{\"name\":\"a\",\"value\":\"b\",\"x\":[1,{\"y\":2}]}]}"));
+    at = (size_t)snprintf(many, sizeof many, "%s\"details\":[", prefix);
+    for (i = 0; i < 9; i++)
+        at += (size_t)snprintf(many + at, sizeof many - at, "%s{\"name\":\"n%d\",\"value\":\"v\"}", i > 0 ? "," : "", i);
+    snprintf(many + at, sizeof many - at, "]}");
+    check("details: 9 are refused", parse_default(many) != OFFER_ERR_NONE);
+
+    /* changed copies: no crash */
+    snprintf(text, sizeof text, "%s\"players\":[\"Ann\",\"Bob\"],\"details\":[{\"name\":\"Mode\",\"value\":\"Round\"}]}", prefix);
+    for (i = 0; i < 3000; i++) {
+        char copy[3000];
+        size_t length = strlen(text);
+
+        memcpy(copy, text, length + 1);
+        copy[(i * 11) % (int)length] = (char)(i * 29);
+        if (offer_parse(copy, length, &limits, &offer) == OFFER_ERR_NONE)
+            offer_free(&offer);
+    }
+}
+
 static uint32_t rng_state = 2463534242u;
 
 static uint32_t rng(void)
@@ -495,6 +561,7 @@ int main(void)
     test_files();
     test_urls();
     test_motd_and_icon();
+    test_players_and_details();
     test_mutations();
     printf("%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;

@@ -348,6 +348,59 @@ static int read_plugins(void)
     return count;
 }
 
+/* ---- the information of the server ---- */
+
+/* OVERROSA_HOST_DETAILS holds "Name:value" entries and OVERROSA_HOST_PLAYERS holds names, both separated
+ * by commas. They are for tests and small hosts. */
+static HostDetail detail_list[OFFER_MAX_DETAILS];
+static char detail_text[512];
+static const char *player_list[OFFER_MAX_PLAYERS];
+static char player_text[512];
+
+static int read_details(void)
+{
+    const char *text = getenv("OVERROSA_HOST_DETAILS");
+    char *at, *next;
+    int count = 0;
+
+    if (text == NULL || strlen(text) >= sizeof detail_text)
+        return 0;
+    strcpy(detail_text, text);
+    for (at = detail_text; at != NULL && *at != 0 && count < OFFER_MAX_DETAILS; at = next) {
+        char *colon;
+
+        next = strchr(at, ',');
+        if (next != NULL)
+            *next++ = 0;
+        colon = strchr(at, ':');
+        if (colon == NULL)
+            continue;
+        *colon++ = 0;
+        detail_list[count].name = at;
+        detail_list[count].value = colon;
+        count++;
+    }
+    return count;
+}
+
+static int read_players(void)
+{
+    const char *text = getenv("OVERROSA_HOST_PLAYERS");
+    char *at, *next;
+    int count = 0;
+
+    if (text == NULL || strlen(text) >= sizeof player_text)
+        return 0;
+    strcpy(player_text, text);
+    for (at = player_text; at != NULL && *at != 0 && count < OFFER_MAX_PLAYERS; at = next) {
+        next = strchr(at, ',');
+        if (next != NULL)
+            *next++ = 0;
+        player_list[count++] = at;
+    }
+    return count;
+}
+
 /* ---- the server list ---- */
 
 /* The client lists a server by its answer to a query (type 0): the version, the game type, the players, the
@@ -428,6 +481,10 @@ int main(int argc, char **argv)
     config.plugin_count = read_plugins();
     config.plugins = plugin_list;
     config.hide_plugins = getenv("OVERROSA_HOST_HIDE_PLUGINS") != NULL;
+    config.detail_count = read_details();
+    config.details = detail_list;
+    config.player_count = read_players();
+    config.players = player_list;
     config.motd = getenv("OVERROSA_HOST_MOTD");
     config.icon_path = getenv("OVERROSA_HOST_ICON");
     host = host_create(&config);

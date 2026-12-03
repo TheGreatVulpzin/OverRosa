@@ -289,6 +289,7 @@ static void test_info(void)
     build_disk();
     host_catalog_scan(&catalog, &fake_fs, "mods", &limits);
 
+    memset(&info, 0, sizeof info);
     info.motd = "Welcome to \"my\" server \\ \xc3\xa9";
     info.icon_sha256 = hash;
     info.icon_size = 4096;
@@ -307,6 +308,41 @@ static void test_info(void)
     info.icon_size = 0;
     text = host_offer_write(&catalog, NULL, 0, OFFER_STATUS_NONE, NULL, NULL, 0, &info, &length);
     check("info: empty values are left out", text != NULL && strstr(text, "motd") == NULL && strstr(text, "icon") == NULL);
+    free(text);
+    host_catalog_free(&catalog);
+}
+
+/* The lines of information and the names of the players go into the offer and the client reader takes them. */
+static void test_server_info(void)
+{
+    HostCatalog catalog;
+    OfferLimits limits = offer_default_limits();
+    Offer offer;
+    HostInfo info;
+    static const HostDetail details[2] = {{"Mode", "Round game"}, {"Map", "Quote \" and \\ slash"}};
+    static const char *const players[3] = {"Ann", "B\"ob", "Cy"};
+    size_t length;
+    char *text;
+
+    build_disk();
+    host_catalog_scan(&catalog, &fake_fs, "mods", &limits);
+    memset(&info, 0, sizeof info);
+    info.details = details;
+    info.detail_count = 2;
+    info.players = players;
+    info.player_count = 3;
+    text = host_offer_write(&catalog, NULL, 0, OFFER_STATUS_NONE, NULL, NULL, 0, &info, &length);
+    memset(&offer, 0, sizeof offer);
+    check("server info: the reader takes the offer", text != NULL && offer_parse(text, length, &limits, &offer) == OFFER_ERR_NONE);
+    check("server info: the players are the same", offer.player_count == 3 && strcmp(offer.players[1], "B\"ob") == 0);
+    check("server info: the details are the same", offer.detail_count == 2 && strcmp(offer.details[0].value, "Round game") == 0 &&
+                                                       strcmp(offer.details[1].value, "Quote \" and \\ slash") == 0);
+    offer_free(&offer);
+    free(text);
+    info.detail_count = 0;
+    info.player_count = 0;
+    text = host_offer_write(&catalog, NULL, 0, OFFER_STATUS_NONE, NULL, NULL, 0, &info, &length);
+    check("server info: nothing to say, nothing written", text != NULL && strstr(text, "players") == NULL && strstr(text, "details") == NULL);
     free(text);
     host_catalog_free(&catalog);
 }
@@ -331,6 +367,7 @@ int main(void)
     test_content();
     test_offer_roundtrip();
     test_info();
+    test_server_info();
     test_escape();
     disk_clear();
     printf("%d checks, %d failed\n", checks, failures);

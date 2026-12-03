@@ -150,6 +150,25 @@ char *host_offer_write(const HostCatalog *catalog, const int *mods, int mod_coun
     }
     if (info != NULL && info->icon_sha256 != NULL && info->icon_sha256[0] != 0 && info->icon_size > 0)
         put(&buffer, ",\"icon\":{\"sha256\":\"%s\",\"size\":%u}", info->icon_sha256, (unsigned)info->icon_size);
+    if (info != NULL && info->detail_count > 0 && info->details != NULL) {
+        put(&buffer, ",\"details\":[");
+        for (i = 0; i < info->detail_count; i++) {
+            put(&buffer, "%s{\"name\":", i > 0 ? "," : "");
+            put_string(&buffer, info->details[i].name);
+            put(&buffer, ",\"value\":");
+            put_string(&buffer, info->details[i].value);
+            put(&buffer, "}");
+        }
+        put(&buffer, "]");
+    }
+    if (info != NULL && info->player_count > 0 && info->players != NULL) {
+        put(&buffer, ",\"players\":[");
+        for (i = 0; i < info->player_count; i++) {
+            put(&buffer, "%s", i > 0 ? "," : "");
+            put_string(&buffer, info->players[i]);
+        }
+        put(&buffer, "]");
+    }
     put(&buffer, ",\"mods\":[");
     for (i = 0; i < mod_count; i++) {
         if (mods[i] < 0 || mods[i] >= catalog->mod_count) {
