@@ -1,9 +1,11 @@
 """The chaos demo: a real game server with four silly mods. Every file is made here by code.
 
-    python -I tools/demo_chaos.py [--game <folder>] [--exe <server exe>] [--port <n>] [--build-only]
+    python -I tools/demo_chaos.py [--game <folder>] [--exe <server exe>] [--port <n>] [--build-only] [--zip]
 
 It makes the folder build/demo/server-chaos (the game data of the game folder, a config.txt with a new admin
 password, and overrosa/mods with the four mods), then starts the server there. Ctrl+C stops it.
+With --zip it also writes build/demo/OverRosa-chaos-server.zip (the same folder and a LEIA-ME.txt) and does not start
+the server. Each build makes a new admin password, so the zip never holds the password of another run.
 
 The mods:
   chaos.honk   Clown Sounds     shots are boings, a crash is a sad trombone, the phone plays a tune
@@ -20,6 +22,7 @@ import struct
 import subprocess
 import sys
 import time
+import zipfile
 import zlib
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -304,6 +307,62 @@ def make_server(game, exe, port):
     return folder
 
 
+README = """OverRosa Chaos server / Servidor OverRosa Chaos
+
+ENGLISH
+
+A game server with four silly mods. Players need the OverRosa client. A player with
+the normal game can join too, and sees the normal game.
+
+1. Extract this zip. Keep the files together.
+2. Double click opensubrosa_server.exe.
+3. Open the port {port} for UDP and for TCP on your router (or use a VPN such as Radmin).
+   The players join your address with that port.
+4. The admin password of the server is in config.txt (serverpassword). It is new for this
+   package. Do not share it. Change the line to use another one.
+
+The mods (folder overrosa/mods):
+  chaos.honk   Clown Sounds     shots are boings, a crash is a sad trombone
+  chaos.cash   Meme Money       the bills say OOPS, BRRR, LOL, SUS, NO WAY, WOW
+  chaos.lava   Disco Lava       the ground is lava and the walls are a party
+  chaos.signs  Honest Signs     the gun shop sells FREE HUGS
+
+You can add or remove a mod folder while the server runs. The server reads the folder again
+after a few seconds. overrosa/host.ini sets who may join (see docs/server-host.md).
+The log is in server.log.
+
+PORTUGUES
+
+Um servidor com quatro mods malucos. Os jogadores precisam do cliente OverRosa. Quem
+tem o jogo normal tambem entra, e ve o jogo normal.
+
+1. Extraia este zip. Mantenha os arquivos juntos.
+2. De dois cliques em opensubrosa_server.exe.
+3. Abra a porta {port} em UDP e em TCP no roteador (ou use uma VPN como o Radmin).
+   Os jogadores entram no seu endereco com essa porta.
+4. A senha de admin do servidor esta em config.txt (serverpassword). Ela e nova neste
+   pacote. Nao compartilhe. Troque a linha para usar outra.
+
+Os mods (pasta overrosa/mods): chaos.honk (sons de palhaco), chaos.cash (notas com
+piadas), chaos.lava (chao de lava e paredes de festa), chaos.signs (placas honestas).
+
+Voce pode pôr ou tirar uma pasta de mod com o servidor ligado. O servidor le a pasta
+de novo depois de alguns segundos. O log fica em server.log.
+"""
+
+
+def make_zip(folder, port):
+    out = ROOT / "build/demo/OverRosa-chaos-server.zip"
+    top = "OverRosa-chaos-server"
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
+        text = README.format(port=port).replace("\n", "\r\n")
+        archive.writestr(top + "/LEIA-ME.txt", text.encode("cp1252", "replace"))
+        for path in sorted(folder.rglob("*")):
+            if path.is_file():
+                archive.write(path, top + "/" + path.relative_to(folder).as_posix())
+    return out
+
+
 def main(arguments):
     game = ROOT / "build/client_test"
     exe = ROOT / "build/native/opensubrosa_server.exe"
@@ -320,6 +379,9 @@ def main(arguments):
                 port = int(value)
     folder = make_server(game, exe, port)
     print(f"server folder: {folder}", flush=True)
+    if "--zip" in arguments:
+        print(f"zip: {make_zip(folder, port)}", flush=True)
+        return 0
     if build_only:
         return 0
     process = subprocess.Popen([str(folder / "opensubrosa_server.exe")], cwd=folder)
