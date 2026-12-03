@@ -1,6 +1,6 @@
 # The host module
 
-The host module is the server side of the OverRosa API. A game server links it. It holds new players for a short time, finds out if a player has OverRosa, asks the policy of the server what to do, and serves the offer and the files. It has no dependency on the game and no socket of its own: the server passes the packets in and sends the replies out.
+The host module is the server side of the OverRosa API. A game server links it (`server-host.md` for the game server of this repository). It holds new players for a short time, finds out if a player has OverRosa, asks the policy of the server what to do, and serves the offer and the files. It has no dependency on the game and no socket of its own: the server passes the packets in and sends the replies out.
 
 Files: `src/host/` (`host.c`, `host_catalog.c`, `host_offer.c`, `host_request.c`) and, shared with the client, `src/common/` (`wire.c`, `offer.c`, `json_read.c`, `sha256.c`, `asset_slots.c`, `mod_manifest.c`, `name_rules.c`). The protocol is in `protocol.md`.
 

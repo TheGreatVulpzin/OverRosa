@@ -11,15 +11,30 @@ import struct
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
-SCENARIOS = {"menus": 360,"play": 600, "crash": 360, "buildings": 1800, "level": 360, "model": 300, "rejoin": 900, "rejoinbuy": 1200, "rejoinworld": 1200, "windowmodes": 600, "masterip": 360, "joinflood": 360, "lanscan": 360, "badfiles": 300, "assets": 300, "dllmodels": 300, "showcase": 300, "fuzzfiles": 7200, "consent": 600, "consentrefuse": 300, "consentinfo": 300, "consentsources": 300, "consentsourcesno": 300, "consentmany": 300, "consentbad": 300, "modmanager": 300}
+SCENARIOS = {"menus": 360,"play": 600, "crash": 360, "buildings": 1800, "level": 360, "model": 300, "rejoin": 900, "rejoinbuy": 1200, "rejoinworld": 1200, "windowmodes": 600, "masterip": 360, "joinflood": 360, "lanscan": 360, "badfiles": 300, "assets": 300, "dllmodels": 300, "showcase": 300, "fuzzfiles": 7200, "consent": 600, "consentrefuse": 300, "consentinfo": 300, "consentsources": 300, "consentsourcesno": 300, "consentmany": 300, "consentbad": 300, "consentgame": 600, "rejoinvanilla": 900, "modmanager": 300}
 READY_SECONDS = 15
 SMOKE_PORT = 27584  # the Direct IP field takes no port: the client uses the port of its options (the default)
 SMOKE_SERVER_NAME = "SmokeServer"
 
 
-def start_smoke_server(game_folder, gametype=3):
+def write_game_server_mods(folder):
+    """The folder overrosa/mods of a game server: the same two mods as the host program offers (one optional, one required)."""
+    mods = folder / "overrosa/mods"
+    for mod_id, name, required, files in (
+            ("smoke.look", "Smoke Look", 0, {"texture/desert01.png": png_file(64, 64, (200, 160, 90)), "sound/shot.wav": wav_file()}),
+            ("smoke.must", "Smoke Must", 1, {"texture/smoke_extra.png": png_file(32, 32, (40, 90, 200))})):
+        for path, data in files.items():
+            target = mods / mod_id / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+        (mods / mod_id / "mod.ini").write_text(f"id={mod_id}\nname={name}\nversion=1.0\nmin_api=1\nrequired={required}\n", encoding="ascii")
+    (folder / "overrosa/motd.txt").write_text("Welcome to the game server of the smoke test.\n", encoding="ascii")
+
+
+def start_smoke_server(game_folder, gametype=3, with_mods=False):
     """A dedicated server for the rejoin scenario: a new folder with the data of the game folder and
-    a config of public defaults (a new admin password). Returns (process, folder)."""
+    a config of public defaults (a new admin password). With "with_mods" the folder overrosa/mods is there, so the
+    server offers mods to a client with OverRosa. Returns (process, folder)."""
     import shutil
     import secrets
     folder = ROOT / "build/smoke_server"
@@ -36,6 +51,8 @@ def start_smoke_server(game_folder, gametype=3):
     config = [f"servername={SMOKE_SERVER_NAME}", f"serverpassword={secrets.token_hex(8)}", f"port={SMOKE_PORT}",
               "servermaxbytespersecond=100000", f"gametype={gametype}", "maxnumofplayers=16", "roundtime=7", "setcpuaffinity=0"]
     (folder / "config.txt").write_text("\n".join(config) + "\n", encoding="ascii")
+    if with_mods:
+        write_game_server_mods(folder)
     log = (folder / "server.out").open("w")
     process = subprocess.Popen([str(folder / exe.name)], cwd=folder, stdout=log, stderr=subprocess.STDOUT)
     time.sleep(5)
@@ -400,8 +417,22 @@ def run_suite(exe, scenarios, output, timeout, points):
                     lines.extend(key + b"=" + value for key, value in values.items())
                     settings.write_bytes(b"\r\n".join(lines) + b"\r\n")
                 server = None
+                if scenario == "rejoinvanilla":
+                    # A client that ignores the rings (overrosa=0) is a client without OverRosa for the host of the server.
+                    settings = folder / "Sub Rosa/config.txt"
+                    settings.parent.mkdir(parents=True, exist_ok=True)
+                    data = settings.read_bytes() if settings.exists() else b""
+                    lines = [line for line in data.splitlines() if line.split(b"=", 1)[0] != b"overrosa"]
+                    lines.append(b"overrosa=0")
+                    settings.write_bytes(b"\r\n".join(lines) + b"\r\n")
+                    server, _ = start_smoke_server(folder, 3, with_mods=True)
+                    env.update(SR_SMOKE_JOIN="127.0.0.1", SR_SMOKE_SERVER_NAME=SMOKE_SERVER_NAME)
                 if scenario in ("rejoin", "rejoinbuy", "rejoinworld", "lanscan"):
                     server, _ = start_smoke_server(folder, 4 if scenario == "rejoinworld" else 3)
+                    env.update(SR_SMOKE_JOIN="127.0.0.1", SR_SMOKE_SERVER_NAME=SMOKE_SERVER_NAME)
+                if scenario == "consentgame":
+                    clean_overrosa_files(folder)
+                    server, _ = start_smoke_server(folder, 3, with_mods=True)
                     env.update(SR_SMOKE_JOIN="127.0.0.1", SR_SMOKE_SERVER_NAME=SMOKE_SERVER_NAME)
                 if scenario in ("consent", "consentrefuse", "consentinfo", "consentsources", "consentsourcesno", "consentmany", "consentbad"):
                     clean_overrosa_files(folder)
@@ -416,7 +447,7 @@ def run_suite(exe, scenarios, output, timeout, points):
                     if server is not None and server.poll() is None:
                         server.kill()
                         server.wait(timeout=10)
-                    if scenario in ("consent", "consentrefuse", "consentinfo", "consentsources", "consentsourcesno", "consentmany", "consentbad", "modmanager"):
+                    if scenario in ("consent", "consentrefuse", "consentinfo", "consentsources", "consentsourcesno", "consentmany", "consentbad", "consentgame", "modmanager"):
                         clean_overrosa_files(folder)
                 if scenario == "masterip" and result["ok"]:
                     # The options file must hold the address that the scenario typed.

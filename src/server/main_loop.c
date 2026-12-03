@@ -42,6 +42,10 @@
 int sv_stop_requested(void);
 #endif
 
+#ifdef SR_OVERROSA_HOST
+#include "overrosa_server.h"
+#endif
+
 /* ------------------------------------------------------------ globals */
 
 #define g_sysinfo sr_data_sysinfo
@@ -169,10 +173,17 @@ void __cdecl sr_dedicatedserverloop(void)
     status_ms = next;
     status_ticks = sr_game.ticks;
     sv_log("Server started on port %u.", (unsigned)(uint16_t)sr_bsdsocket.port);
+#ifdef SR_OVERROSA_HOST
+    overrosa_server_start((uint16_t)sr_bsdsocket.port);
+#endif
     for (;;) {
 #ifdef SR_STANDALONE
-        if (sv_stop_requested())
+        if (sv_stop_requested()) {
+#ifdef SR_OVERROSA_HOST
+            overrosa_server_stop();
+#endif
             return;
+        }
 #endif
         os_sleep(1);
         now = systemtimer();
