@@ -15,6 +15,8 @@
 #include <ws2tcpip.h>
 #include <windows.h>
 
+#include "fetch.h"
+#include "fetch_winsock.h"
 #include "offer.h"
 #include "sha256.h"
 #include "wire.h"
@@ -42,80 +44,36 @@ static void session_text(const uint8_t session[WIRE_SESSION_SIZE], char text[17]
     text[16] = 0;
 }
 
-/* One HTTP call to 127.0.0.1. Return the status (0 when the call failed). The body is allocated. */
+/* One HTTP call to 127.0.0.1 with the HTTP client of the game (src/common/fetch.c). Return the status
+ * (0 when the call failed before the head was read). The body is allocated, and only a 200 has one. */
 static int http_call(unsigned port, const char *method, const char *path, const char *session, const char *body,
                      unsigned char **out, size_t *out_length)
 {
-    SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    struct sockaddr_in address;
-    char head[512];
-    int n, status = 0;
-    size_t used = 0, capacity = 65536, length = body != NULL ? strlen(body) : 0;
-    unsigned char *buffer = malloc(capacity);
-    char *split;
-    DWORD timeout = 10000;
+    const FetchIo *io = fetch_winsock_io();
+    FetchRequest request;
+    FetchResult result;
+    FetchError error;
 
     *out = NULL;
     *out_length = 0;
-    if (s == INVALID_SOCKET || buffer == NULL)
+    if (io == NULL)
         return 0;
-    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (const char *)&timeout, sizeof timeout);
-    memset(&address, 0, sizeof address);
-    address.sin_family = AF_INET;
-    address.sin_port = htons((u_short)port);
-    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    if (connect(s, (struct sockaddr *)&address, sizeof address) != 0) {
-        closesocket(s);
-        free(buffer);
-        return 0;
+    memset(&request, 0, sizeof request);
+    request.method = method;
+    request.path = path;
+    request.session = session;
+    request.body = body;
+    request.body_length = body != NULL ? strlen(body) : 0;
+    request.max_body = FILE_LIMIT;
+    request.expected_size = -1;
+    request.total_ms = 20000;
+    error = fetch(io, "127.0.0.1", port, &request, &result);
+    if (error == FETCH_OK) {
+        *out = result.body;
+        *out_length = result.length;
+        return result.status;
     }
-    n = snprintf(head, sizeof head, "%s %s HTTP/1.1\r\nHost: 127.0.0.1\r\n%s%s%sContent-Length: %u\r\n\r\n", method, path,
-                 session != NULL ? "X-OverRosa-Session: " : "", session != NULL ? session : "",
-                 session != NULL ? "\r\n" : "", (unsigned)length);
-    send(s, head, n, 0);
-    if (length > 0)
-        send(s, body, (int)length, 0);
-    for (;;) {
-        int got;
-
-        if (used + 4096 > capacity) {
-            unsigned char *grown;
-
-            if (capacity > FILE_LIMIT) {
-                closesocket(s);
-                free(buffer);
-                return 0;
-            }
-            grown = realloc(buffer, capacity * 2);
-            if (grown == NULL) {
-                closesocket(s);
-                free(buffer);
-                return 0;
-            }
-            buffer = grown;
-            capacity *= 2;
-        }
-        got = recv(s, (char *)buffer + used, (int)(capacity - used - 1), 0);
-        if (got <= 0)
-            break;
-        used += (size_t)got;
-    }
-    closesocket(s);
-    buffer[used] = 0;
-    split = used >= 12 ? strstr((char *)buffer, "\r\n\r\n") : NULL;
-    if (split != NULL && sscanf((char *)buffer, "HTTP/1.1 %d", &status) == 1) {
-        size_t header_size = (size_t)(split + 4 - (char *)buffer);
-        const char *cl = strstr((char *)buffer, "Content-Length: ");
-
-        *out_length = used - header_size;
-        if (cl != NULL && cl < split && (size_t)atoi(cl + 16) != *out_length)
-            status = -status;
-        memmove(buffer, buffer + header_size, *out_length + 1);
-        *out = buffer;
-        return status;
-    }
-    free(buffer);
-    return 0;
+    return error == FETCH_ERR_HTTP ? result.status : 0;
 }
 
 int main(int argc, char **argv)

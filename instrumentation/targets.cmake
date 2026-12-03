@@ -183,12 +183,20 @@ target_compile_options(overrosa_host PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(overrosa_host PRIVATE _CRT_SECURE_NO_WARNINGS)
 target_link_libraries(overrosa_host PRIVATE ws2_32 bcrypt)
 
-add_executable(host_probe instrumentation/tests/host_probe.c src/common/wire.c src/common/offer.c
+add_executable(host_probe instrumentation/tests/host_probe.c src/common/fetch.c src/common/fetch_winsock.c
+    src/common/wire.c src/common/offer.c
     src/common/json_read.c src/common/sha256.c src/common/asset_slots.c src/common/name_rules.c)
 target_include_directories(host_probe PRIVATE src/common)
 target_compile_options(host_probe PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(host_probe PRIVATE _CRT_SECURE_NO_WARNINGS)
 target_link_libraries(host_probe PRIVATE ws2_32)
+
+# Test of the HTTP client of the game against fake servers (slow, too big, bad hash, closed in the
+# middle). It needs no socket, no game file and no window.
+add_executable(test_fetch instrumentation/tests/test_fetch.c src/common/fetch.c src/common/sha256.c)
+target_include_directories(test_fetch PRIVATE src/common)
+target_compile_options(test_fetch PRIVATE /W4 /WX /utf-8)
+target_compile_definitions(test_fetch PRIVATE _CRT_SECURE_NO_WARNINGS)
 
 # Test of the scenario forcer on a fake game image.
 add_executable(test_force instrumentation/tests/test_force.c instrumentation/hook/force.c)
