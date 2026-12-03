@@ -8,6 +8,7 @@
 #include "asset_core.h"
 #include "asset_slots.h"
 #include "files.h"
+#include "media_check.h"
 #include "sha256.h"
 
 #define INI_SIZE 4096
@@ -73,6 +74,21 @@ static void issue(HostCatalog *catalog, const char *format, const char *a, const
 
 /* ---- the content of a file ---- */
 
+const char *host_content_problem(const char *path, const unsigned char *data, size_t size)
+{
+    const AssetSlot *slot = asset_slot_of_path(path);
+
+    if (slot == NULL || size == 0)
+        return "the file is empty or not in a slot";
+    if (_stricmp(slot->extension, ".png") == 0)
+        return media_check_png(data, size);
+    if (_stricmp(slot->extension, ".wav") == 0)
+        return media_check_wav(data, size);
+    if (_stricmp(slot->extension, ".csm") == 0)
+        return media_check_csm(data, size, NULL);
+    return NULL;
+}
+
 int host_content_ok(const char *path, const unsigned char *data, size_t size)
 {
     static const unsigned char png[8] = {0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a};
@@ -124,6 +140,8 @@ typedef struct Scan {
     int capacity;
     int world;
     int broken;
+    /* 1: check the whole content of each file (host_content_problem), not only its first bytes. */
+    int deep;
 } Scan;
 
 static int file_add(Scan *scan, const char *relative, const char *full)
@@ -155,6 +173,18 @@ static int file_add(Scan *scan, const char *relative, const char *full)
         free(data);
         issue(scan->catalog, "mod %s: the file %s has not the type of its slot", mod->folder, relative);
         return 0;
+    }
+    if (scan->deep) {
+        const char *problem = host_content_problem(relative, data, size);
+
+        if (problem != NULL) {
+            char text[HOST_ISSUE_SIZE];
+
+            free(data);
+            snprintf(text, sizeof text, "mod %s: the file %s is refused (%s)", mod->folder, relative, problem);
+            issue(scan->catalog, "%s", text, "");
+            return 0;
+        }
     }
     sha256_buffer(data, size, hash);
     free(data);
@@ -286,7 +316,7 @@ static void read_urls(HostCatalog *catalog, const HostFs *fs, HostMod *mod)
 }
 
 /* Read the manifest and the files of one folder. Return 1 when the mod joins the catalog. */
-static int mod_add(HostCatalog *catalog, const HostFs *fs, const OfferLimits *limits, const char *folder_name)
+static int mod_add(HostCatalog *catalog, const HostFs *fs, const OfferLimits *limits, const char *folder_name, int deep)
 {
     Scan scan;
     HostMod *mod = &catalog->mods[catalog->mod_count];
@@ -339,6 +369,7 @@ static int mod_add(HostCatalog *catalog, const HostFs *fs, const OfferLimits *li
     scan.catalog = catalog;
     scan.fs = fs;
     scan.limits = limits;
+    scan.deep = deep;
     scan.mod = mod;
     snprintf(scan.folder_path, sizeof scan.folder_path, "%s/%s", catalog->root, folder_name);
     snprintf(mod->folder, sizeof mod->folder, "%s", folder_name);
@@ -384,6 +415,11 @@ static int mod_add(HostCatalog *catalog, const HostFs *fs, const OfferLimits *li
 
 int host_catalog_scan(HostCatalog *catalog, const HostFs *fs, const char *root, const OfferLimits *limits)
 {
+    return host_catalog_scan_deep(catalog, fs, root, limits, 0);
+}
+
+int host_catalog_scan_deep(HostCatalog *catalog, const HostFs *fs, const char *root, const OfferLimits *limits, int deep)
+{
     EntryList list;
     int i;
 
@@ -402,7 +438,7 @@ int host_catalog_scan(HostCatalog *catalog, const HostFs *fs, const char *root, 
             issue(catalog, "mod %s: more mods than the offer allows, left out", list.items[i].name, "");
             continue;
         }
-        mod_add(catalog, fs, limits, list.items[i].name);
+        mod_add(catalog, fs, limits, list.items[i].name, deep);
     }
     free(list.items);
     return catalog->mod_count;

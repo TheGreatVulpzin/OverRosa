@@ -22,6 +22,7 @@
 #include <string.h>
 
 #include "client.h"
+#include "media_check.h"
 #include "sr_os.h"
 #include "sr_runtime.h"
 #include "textures/models.h"
@@ -40,24 +41,12 @@
 enum { TAG_VERT = TAG('V', 'E', 'R', 'T'), TAG_TRIS = TAG('T', 'R', 'I', 'S'), TAG_TEXC = TAG('T', 'E', 'X', 'C'),
        TAG_SHAD = TAG('S', 'H', 'A', 'D'), TAG_NORM = TAG('N', 'O', 'R', 'M') };
 
-enum { HAVE_VERT = 1, HAVE_TRIS = 2, HAVE_TEXC = 4, HAVE_SHAD = 8, HAVE_NORM = 16 };
-
 static uint32_t word(const uint8_t *bytes)
 {
     uint32_t value;
 
     memcpy(&value, bytes, sizeof value);
     return value;
-}
-
-static int floats_finite(const uint8_t *bytes, size_t count)
-{
-    size_t i;
-
-    for (i = 0; i < count; i++)
-        if ((word(bytes + i * 4) & 0x7f800000u) == 0x7f800000u)
-            return 0;
-    return 1;
 }
 
 /* One normal for each vertex: the sum of the normals of its triangles, as a unit vector. */
@@ -101,91 +90,31 @@ static void make_vertex_normals(int verts, int tris)
 
 int csm2_load(int model, const uint8_t *file, size_t size)
 {
-    const uint8_t *vert = NULL, *tris = NULL, *texc = NULL, *shad = NULL, *norm = NULL;
-    size_t vert_size = 0, tris_size = 0, texc_size = 0, shad_size = 0, norm_size = 0;
-    unsigned have = 0;
-    size_t at = CSM2_HEADER_SIZE, i;
+    CsmView view;
     uint32_t verts, count, t;
-    int smooth = 0;
+    int smooth;
 
-    if (file == NULL || size < CSM2_HEADER_SIZE || size > CSM2_MAX_FILE || memcmp(file, "CSMo", 4) != 0 ||
-        word(file + 4) != CSM2_VERSION)
+    /* The same rules as the host checks before it offers a model (media_check.c). */
+    if (media_check_csm(file, size, &view) != NULL || view.version != CSM2_VERSION)
         return 0;
-    while (at < size) {
-        uint32_t tag, length;
-        unsigned bit = 0;
-        const uint8_t **data = NULL;
-        size_t *data_size = NULL;
+    verts = view.verts;
+    count = view.tris;
+    smooth = view.smooth;
 
-        if (size - at < 8)
-            return 0;
-        tag = word(file + at);
-        length = word(file + at + 4);
-        at += 8;
-        if (length > size - at)
-            return 0;
-        if (tag == TAG_VERT) { bit = HAVE_VERT; data = &vert; data_size = &vert_size; }
-        else if (tag == TAG_TRIS) { bit = HAVE_TRIS; data = &tris; data_size = &tris_size; }
-        else if (tag == TAG_TEXC) { bit = HAVE_TEXC; data = &texc; data_size = &texc_size; }
-        else if (tag == TAG_SHAD) { bit = HAVE_SHAD; data = &shad; data_size = &shad_size; }
-        else if (tag == TAG_NORM) { bit = HAVE_NORM; data = &norm; data_size = &norm_size; }
-        if (bit != 0) {
-            if (have & bit)
-                return 0;
-            have |= bit;
-            *data = file + at;
-            *data_size = length;
-        }
-        at += length;
-    }
-    if ((have & (HAVE_VERT | HAVE_TRIS)) != (HAVE_VERT | HAVE_TRIS))
-        return 0;
-    if (vert_size == 0 || vert_size % 12 != 0 || tris_size == 0 || tris_size % 12 != 0)
-        return 0;
-    verts = (uint32_t)(vert_size / 12);
-    count = (uint32_t)(tris_size / 12);
-    if (verts > CSM2_MAX_VERTS || count > CSM2_MAX_TRIS)
-        return 0;
-    if (!floats_finite(vert, (size_t)verts * 3))
-        return 0;
-    for (i = 0; i < (size_t)count * 3; i++)
-        if (word(tris + i * 4) >= verts)
-            return 0;
-    if (have & HAVE_TEXC) {
-        if (texc_size != (size_t)count * 24 || !floats_finite(texc, (size_t)count * 6))
-            return 0;
-    }
-    if (have & HAVE_SHAD) {
-        if (shad_size != (size_t)count * 4)
-            return 0;
-        for (t = 0; t < count; t++) {
-            int32_t shading = (int32_t)word(shad + (size_t)t * 4);
-
-            if (shading < CSM2_FLAT || shading > 2)
-                return 0;
-            if (shading != CSM2_FLAT)
-                smooth = 1;
-        }
-    }
-    if (have & HAVE_NORM) {
-        if (norm_size != (size_t)verts * 12 || !floats_finite(norm, (size_t)verts * 3))
-            return 0;
-    }
-
-    memcpy(g_temp.verts, vert, vert_size);
-    memcpy(g_temp.tris, tris, tris_size);
+    memcpy(g_temp.verts, view.vert, view.vert_size);
+    memcpy(g_temp.tris, view.tri, view.tri_size);
     g_temp.num_verts = (int)verts;
     g_temp.num_tris = (int)count;
     g_temp.num_quads = 0;
     g_temp.num_lines = 0;
-    if (have & HAVE_TEXC)
-        memcpy(g_temp.tri_texcoords, texc, texc_size);
+    if (view.have_texc)
+        memcpy(g_temp.tri_texcoords, view.texc, view.texc_size);
     else
         memset(g_temp.tri_texcoords, 0, (size_t)count * sizeof g_temp.tri_texcoords[0]);
     for (t = 0; t < count; t++)
-        g_temp.tri_shading[t] = (have & HAVE_SHAD) ? (int32_t)word(shad + (size_t)t * 4) : CSM2_FLAT;
-    if (have & HAVE_NORM)
-        memcpy(g_temp.vert_normals, norm, norm_size);
+        g_temp.tri_shading[t] = view.have_shad ? (int32_t)word(view.shad + (size_t)t * 4) : CSM2_FLAT;
+    if (view.have_normal)
+        memcpy(g_temp.vert_normals, view.normal, view.normal_size);
     else if (smooth)
         make_vertex_normals((int)verts, (int)count);
     memset(g_temp.tri_neighbors, 0xff, (size_t)count * sizeof g_temp.tri_neighbors[0]);

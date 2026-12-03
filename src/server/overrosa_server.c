@@ -315,6 +315,8 @@ int overrosa_server_start(uint16_t port)
     g_config.root = MODS_FOLDER;
     g_config.http_port = port;
     g_config.limits = offer_default_limits();
+    /* A file that the client would refuse is not offered. */
+    g_config.deep_check = 1;
     g_config.policy = policy;
     g_config.random = host_net_random;
     policy_read(&g_policy);

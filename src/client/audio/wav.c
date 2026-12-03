@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "assets.h"
+#include "media_check.h"
 #include "system_libs.h"
 #include "client.h"
 #include "sr_math.h"
@@ -15,8 +16,7 @@
 #include "sr_runtime.h"
 
 enum { AL_FORMAT_MONO8 = 0x1100, AL_FORMAT_MONO16 = 0x1101, AUDIO_U8 = 0x0008, AUDIO_S8 = 0x8008,
-       AUDIO_S16LSB = 0x8010, WAV_MIN_RATE = 4000, WAV_MAX_RATE = 96000, WAV_MAX_SECONDS = 30,
-       TONE_SAMPLES = 0x4000, NOISE_SAMPLES = 0x10000, SAMPLE_RATE = 44100, SAMPLE_RATE_HZ = 0xac44 };
+       AUDIO_S16LSB = 0x8010, TONE_SAMPLES = 0x4000, NOISE_SAMPLES = 0x10000, SAMPLE_RATE = 44100, SAMPLE_RATE_HZ = 0xac44 };
 
 #define g_soundlist sr_data_soundlist
 
@@ -34,20 +34,15 @@ typedef struct WavSpec {
 int wav_accepts(int frequency, unsigned format, unsigned channels, unsigned length)
 {
     unsigned bytes;
-    unsigned long long limit;
 
-    if (channels != 1)
-        return 0;
     if (format == AUDIO_U8 || format == AUDIO_S8)
         bytes = 1;
     else if (format == AUDIO_S16LSB)
         bytes = 2;
     else
         return 0;
-    if (frequency < WAV_MIN_RATE || frequency > WAV_MAX_RATE)
-        return 0;
-    limit = (unsigned long long)frequency * bytes * WAV_MAX_SECONDS;
-    return length >= bytes && length <= limit;
+    /* The limits are the ones that the host checks before it offers a sound (media_check.c). */
+    return media_wav_rules_ok(frequency, bytes, channels, length);
 }
 
 /* The format of OpenAL for an accepted sound. */

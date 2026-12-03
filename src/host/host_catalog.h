@@ -74,6 +74,10 @@ typedef struct HostCatalog {
  * Return the number of mods in the catalog. */
 int host_catalog_scan(HostCatalog *catalog, const HostFs *fs, const char *root, const OfferLimits *limits);
 
+/* The same scan. With "deep" set to 1, each file also goes through the full check of its type
+ * (host_content_problem), so a file that the client would refuse is left out with an issue. */
+int host_catalog_scan_deep(HostCatalog *catalog, const HostFs *fs, const char *root, const OfferLimits *limits, int deep);
+
 void host_catalog_free(HostCatalog *catalog);
 
 /* Say if a text is plain UTF-8 with no control character. */
@@ -86,5 +90,10 @@ const HostFile *host_catalog_find(const HostCatalog *catalog, const char *sha256
  * header for a sound, "CSMo" for a model. A map file needs only 1 byte or more. Return 1 when the
  * file passes. "path" is a game path that names a slot. */
 int host_content_ok(const char *path, const unsigned char *data, size_t size);
+
+/* The full check of the content of a file: the rules that the client uses when it loads a model, a sound or a
+ * picture (media_check.h). A map file passes. Return NULL when the file is good, or a short text that says
+ * what is wrong. "path" is a game path that names a slot. */
+const char *host_content_problem(const char *path, const unsigned char *data, size_t size);
 
 #endif /* SR_HOST_CATALOG_H */

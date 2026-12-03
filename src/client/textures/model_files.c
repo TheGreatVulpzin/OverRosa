@@ -17,6 +17,7 @@
 
 #include "assets.h"
 #include "client.h"
+#include "media_check.h"
 #include "sr_os.h"
 #include "sr_runtime.h"
 #include "textures/model_chunks.h"
@@ -97,28 +98,6 @@ static uint32_t csm_word(const uint8_t *bytes)
     return value;
 }
 
-/* True when count floats from bytes are all finite (not infinity and not a not-a-number). */
-static int csm_floats_finite(const uint8_t *bytes, size_t count)
-{
-    size_t i;
-
-    for (i = 0; i < count; i++)
-        if ((csm_word(bytes + i * 4) & 0x7f800000u) == 0x7f800000u)
-            return 0;
-    return 1;
-}
-
-/* True when every index of the triangle list is a vertex number. */
-static int csm_indices_ok(const uint8_t *bytes, size_t count, uint32_t vertices)
-{
-    size_t i;
-
-    for (i = 0; i < count; i++)
-        if (csm_word(bytes + i * 4) >= vertices)
-            return 0;
-    return 1;
-}
-
 /* Read a model file of the model folder into the model in work and store it as a game model. The
  * result is 1 when the file passes every check, and 0 for every other case. A file that fails a
  * check changes nothing. The normals, the tangents and the neighbors of the triangles are read but
@@ -129,8 +108,8 @@ int __cdecl loadmodelcsm(int model, const char *name)
     static uint8_t buffer[CSM2_MAX_FILE + 1];
     char path[CSM_PATH_SIZE];
     uint32_t verts, tris;
-    size_t got, expected;
-    const uint8_t *at;
+    size_t got;
+    CsmView view;
     void *file;
 
     if (model < 0 || model >= CSM_MODEL_COUNT || name == NULL || !csm_name_ok(name))
@@ -144,28 +123,15 @@ int __cdecl loadmodelcsm(int model, const char *name)
     /* Version 2 has chunks and texture coordinates (model_chunks.c). */
     if (got >= 8 && memcmp(buffer, "CSMo", CSM_MAGIC_SIZE) == 0 && csm_word(buffer + 4) == 2)
         return csm2_load(model, buffer, got);
-    if (got < CSM_HEADER_SIZE || memcmp(buffer, "CSMo", CSM_MAGIC_SIZE) != 0 || csm_word(buffer + 4) != CSM_VERSION)
+    /* The same rules as the host checks before it offers a model (media_check.c). */
+    if (media_check_csm(buffer, got, &view) != NULL || view.version != CSM_VERSION)
         return 0;
-    verts = csm_word(buffer + 8);
-    tris = csm_word(buffer + 16);
-    if (verts == 0 || verts > CSM_MAX_VERTS || tris == 0 || tris > CSM_MAX_TRIS)
-        return 0;
-    expected = CSM_HEADER_SIZE + (size_t)3 * CSM_VEC_SIZE * ((size_t)verts + tris);
-    if (got != expected)
-        return 0;
-    at = buffer + CSM_HEADER_SIZE;
-    if (!csm_floats_finite(at, (size_t)verts * 9))
-        return 0;
-    if (!csm_indices_ok(at + (size_t)verts * 3 * CSM_VEC_SIZE, (size_t)tris * 3, verts))
-        return 0;
-
-    memcpy(g_temp.verts, at, (size_t)verts * CSM_VEC_SIZE);
-    at += (size_t)verts * CSM_VEC_SIZE;
-    memcpy(g_temp.vert_normals, at, (size_t)verts * CSM_VEC_SIZE);
-    at += (size_t)verts * CSM_VEC_SIZE;
-    memcpy(g_temp.vert_tangents, at, (size_t)verts * CSM_VEC_SIZE);
-    at += (size_t)verts * CSM_VEC_SIZE;
-    memcpy(g_temp.tris, at, (size_t)tris * CSM_VEC_SIZE);
+    verts = view.verts;
+    tris = view.tris;
+    memcpy(g_temp.verts, view.vert, view.vert_size);
+    memcpy(g_temp.vert_normals, view.normal, view.vert_size);
+    memcpy(g_temp.vert_tangents, view.tangent, view.vert_size);
+    memcpy(g_temp.tris, view.tri, view.tri_size);
     g_temp.num_verts = (int)verts;
     g_temp.num_tris = (int)tris;
     g_temp.num_quads = 0;

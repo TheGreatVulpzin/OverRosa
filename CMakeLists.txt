@@ -164,7 +164,8 @@ set_source_files_properties(third_party/glee/GLee.c PROPERTIES COMPILE_OPTIONS "
 # The host module of OverRosa is part of it: it answers the rings and serves the mods (docs/server-host.md).
 set(SV_HOST_SOURCES src/server/overrosa_server.c src/host/host_net.c src/host/host.c src/host/host_head.c
     src/host/host_request.c src/host/host_catalog.c src/host/host_offer.c src/common/wire.c src/common/offer.c
-    src/common/json_read.c src/common/sha256.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c)
+    src/common/json_read.c src/common/sha256.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c
+    src/common/media_check.c)
 add_executable(subvulpes-server src/standalone/main.c ${SV_STORAGE_SOURCES} src/platform/x87_math.c ${SV_REWRITTEN_SOURCES}
     src/server/accounts.c src/server/events.c src/server/players.c src/server/main_loop.c ${SV_HOST_SOURCES})
 target_include_directories(subvulpes-server PRIVATE src/include src/standalone src/platform src/host src/common src/server ${SV_REWRITTEN_INCLUDES})

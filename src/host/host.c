@@ -101,7 +101,7 @@ HostScan *host_scan(const HostConfig *config)
     if (scan == NULL)
         return NULL;
     limits = config->limits.file == 0 ? offer_default_limits() : config->limits;
-    host_catalog_scan(&scan->catalog, config->fs, config->root, &limits);
+    host_catalog_scan_deep(&scan->catalog, config->fs, config->root, &limits, config->deep_check);
     load_info(config, scan);
     return scan;
 }

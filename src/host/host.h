@@ -86,6 +86,9 @@ typedef struct HostConfig {
     int player_count;
     /* The message of the day for the consent screen (UTF-8, at most 256 characters), or NULL. */
     const char *motd;
+    /* 1: the scan checks the whole content of each file, with the rules that the client uses to load it. A file
+     * that the client would refuse is left out with an issue. The game server sets it. */
+    int deep_check;
     /* The path of a PNG for the image of the server (at most 256 KB), as the fs reads it, or NULL. */
     const char *icon_path;
     /* The limits of the table of peers, or 0 for the default (HOST_PER_IP, HOST_PER_BLOCK, HOST_WAITING_PER_IP and

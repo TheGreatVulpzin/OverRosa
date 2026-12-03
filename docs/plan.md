@@ -271,7 +271,7 @@ One audit gives both the real limits of the game and the places where it is slow
 4. Tests: policy accept, refuse and ignore. A client that is too small for the pack. A required entry that the client cannot load.
 5. Done when the service serves a folder and a test client reads the offer.
 
-Status (2026-12-02): done. `docs/host.md` describes the module. The service `overrosa_host.exe` serves a folder and `host_probe.exe` reads the offer and downloads the files (test script `instrumentation/tests/test_host_service.ps1`). The pack tool (item 1) is not built: the host reads a mod folder as it is, and the catalog hashes the files.
+Status (2026-12-02): done. `docs/host.md` describes the module. The service `overrosa_host.exe` serves a folder and `host_probe.exe` reads the offer and downloads the files (test script `instrumentation/tests/test_host_service.ps1`). The pack tool (item 1) is a checker for now (2026-12-03): `overrosa_pack.exe` runs the rules of the client on each file of a mod folder (`docs/pack.md`). It does not convert glTF or write `files.txt` yet. The host reads a mod folder as it is, and the catalog hashes the files.
 
 ### M5. Network client
 

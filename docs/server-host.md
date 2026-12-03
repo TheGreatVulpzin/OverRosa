@@ -21,6 +21,8 @@ Optional files in `overrosa/`:
 
 The module checks `motd.txt` and `icon.png`. A bad file is left out, and the log says why.
 
+The server also checks every file of every mod with the rules that the client uses to load it (models, sounds and pictures, `docs/pack.md`). A mod with a file that the client would refuse is left out, and the log says which file and why. Run `overrosa_pack.exe` on the folder first to see every bad file at once.
+
 ## The policy file
 
 `overrosa/host.ini` has one `key=value` on each line. A line that starts with `#` or `;` is a comment. Without the file, the server accepts every client.
@@ -65,4 +67,5 @@ A client that asked for an offer before the change gets "not found" for the file
 - `rejoinvanilla`: the same server with the host on, and a client with `overrosa=0`. The client joins the game.
 - `instrumentation/tests/test_host_service.ps1` runs the host module over real sockets (the service program uses the same code as the server for the disk, for HTTP and for the pool of connections). It also checks three silent peers (a client is still served) and the cap of 4 connections for one address.
 - `instrumentation/tests/test_server_host.py` starts the real game server and checks the offer, a mod added while it runs, the policy file (`ignore`, `refuse`, a bad file), silent peers and the cap of connections. Build `subvulpes-server` and `host_probe` first. The game data comes from `build/client_test`.
+- `test_media_check` checks the rules for models, sounds and pictures, and the deep scan of the catalog (54 checks).
 - `test_host_proto` checks the two steps of a request (the first reads no file) and the two steps of a reload.
