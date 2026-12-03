@@ -1,0 +1,65 @@
+# The host module
+
+The host module is the server side of the OverRosa API. A game server links it. It holds new players for a short time, finds out if a player has OverRosa, asks the policy of the server what to do, and serves the offer and the files. It has no dependency on the game and no socket of its own: the server passes the packets in and sends the replies out.
+
+Files: `src/host/` (`host.c`, `host_catalog.c`, `host_offer.c`, `host_request.c`) and, shared with the client, `src/common/` (`wire.c`, `offer.c`, `json_read.c`, `sha256.c`, `asset_slots.c`, `mod_manifest.c`, `name_rules.c`). The protocol is in `protocol.md`.
+
+## Ports
+
+| Port | Protocol | Use |
+| --- | --- | --- |
+| The game port | UDP | The game, the ring and the answer. |
+| `http_port` (the game port by default) | TCP | The offer and the files. |
+
+A server that is behind a router opens both. UDP and TCP are separate, so the same number works for both. A host that cannot open TCP offers no mod: the client then plays with the default files.
+
+## How to use it
+
+1. Make a `HostFs`. It has two functions: `list` (the entries of a folder) and `read_file` (a whole file, up to a limit). The server gives the module its disk this way, so a test can give a fake disk.
+2. Fill a `HostConfig` (the folder with the mods, the HTTP port, the policy, a source of random bytes) and call `host_create`. The module scans the folder at once. `host_catalog` tells which mods are in and why others were left out (`issues`). Write these issues in the log of the server.
+3. For each UDP datagram, call `host_on_packet` **before** the game reads it. When the answer is `HOST_PACKET_HOST`, the game must not see the packet. When `reply.length` is above 0, send `reply.data` to the address of the packet. This is the only way to hold a join: the hold must happen before the game makes the player and the connection.
+4. For each HTTP request on the port of the ring, parse the text of the request (method, path, the header `X-OverRosa-Session`, the body) and call `host_http`. Send the status, the type and the body of the reply, then free the body.
+5. Call `host_reload` when the mod folder changes. A client that holds an old offer gets 404 for the files and must ask again.
+6. Call `host_destroy` at the end.
+
+All calls come from one thread. The module never calls the policy twice for one client.
+
+## The policy
+
+The server gives a function that runs once for each client, when its answer arrives (a client with OverRosa) or when the rings end with no answer (a vanilla client).
+
+| Decision | Client with OverRosa | Vanilla client |
+| --- | --- | --- |
+| `HOST_ACCEPT` | Gets the offer with the mods that fit it. Joins the game. | Joins the game. |
+| `HOST_IGNORE` | Gets an offer with no mod. Joins the game with the default files. | Joins the game. |
+| `HOST_HOLD` | Gets an offer with no mod. Its join does not reach the game (a server can send it to a holding game of its own). | The join does not reach the game. |
+| `HOST_REFUSE` | Gets "incompatible" with the reason of the policy. Its join does not reach the game. | The join does not reach the game. |
+
+The function gets the address, the API version, the client version and whether the client can load maps. A value that is not one of the four refuses the client.
+
+## What the module checks
+
+- **The catalog.** A mod folder has a `mod.ini` with an `id` that is the name of the folder and a `min_api` that this host knows. It has no `scripts` folder. The name and the version are plain UTF-8. Each file is in a slot, inside the limits, and has the content of its type (a PNG signature, a RIFF and WAVE header, `CSMo`). A mod with a world file says `required=1`. A mod that breaks a rule is left out, and `issues` says why. The module never offers a file that it did not hash.
+- **The answer to the ring.** The packet must have the exact size, a known API version, and the number and the session of a ring that the module sent to the same address and port. Anything else gets no reaction.
+- **The offer request.** The text is at most 16 KB and is read by a strict reader. The module takes the limits and the file kinds of the client, and leaves out each mod that does not fit them. A required mod that does not fit makes the offer "incompatible" with a reason. A client that cannot load maps never gets a world mod.
+- **The files.** A file is served only if the mod is in the last offer of that session. The module reads the file again and checks the hash before it sends it, so a file that changed on the disk gets 404.
+
+## Limits of the module
+
+- 256 peers in the table, 16 for each IP address. The oldest peer goes when the table is full. A peer that sends nothing for 10 minutes starts again.
+- 5 rings for each peer. A ring is 21 bytes and a join is 46, so a faked address cannot use the host to hit a third machine with a bigger packet.
+- The session token and the ring number come from the random source that the server gives. It must be the secure source of the system, never the random function of the game.
+
+## The service program
+
+`overrosa_host.exe` (`src/host/host_service.c`) is the proof that the module works over real sockets. It serves a folder of mods on one port (UDP for the handshake, TCP for HTTP) and writes what it does to the console.
+
+    overrosa_host <mod folder> [port] [accept|ignore|hold|refuse] [seconds]
+
+It listens on 127.0.0.1 only. Set `OVERROSA_HOST_ANY=1` to listen on every address. It answers one HTTP connection at a time, with a time limit on each call, so it is a tool for tests and for a small host, not a server for many players. A game server links the module and uses its own network code.
+
+`host_probe.exe` (`instrumentation/tests/host_probe.c`) is a test client. It joins, reads the ring, answers, asks for the offer, reads it with the same reader as the client and downloads every file with a hash check. `instrumentation/tests/test_host_service.ps1` starts the service with each policy and runs the probe against it.
+
+## Tests
+
+`instrumentation/tests/test_host.c` (the catalog and the offer writer, every offer goes through `offer_parse`), `test_host_proto.c` (the handshake, the policy, the HTTP calls and the reader of the request) and the fuzzers `fuzz_request.c` and `fuzz_host.c`, which run in `tools/overfuzz.ps1`.

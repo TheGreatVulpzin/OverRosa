@@ -51,6 +51,15 @@ jobs:
       - name: Asset layer tests
         shell: cmd
         run: build\hook\test_assets.exe
+      - name: Host catalog and offer writer tests
+        shell: cmd
+        run: build\hook\test_host.exe
+      - name: Host module tests
+        shell: cmd
+        run: build\hook\test_host_proto.exe
+      - name: Host service test (loopback sockets)
+        shell: pwsh
+        run: ./instrumentation/tests/test_host_service.ps1 -BinDir build\hook
       - name: Lint of the lifted C
         run: python -I instrumentation/lift/lint.py
 

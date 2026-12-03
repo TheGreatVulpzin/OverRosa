@@ -1,0 +1,143 @@
+/* The host module: the server side of the OverRosa API. A game server links it, gives it every UDP
+ * packet before the game reads it (host_on_packet), and gives it every HTTP request on the port of
+ * the ring (host_http). The module holds the new joins, rings the client, reads the answer, asks
+ * the policy of the server what to do, and serves the offer and the files. See docs/host.md and
+ * docs/protocol.md.
+ *
+ * The module needs no game file and no socket. The code that calls it sends the replies. All the
+ * calls come from one thread. */
+#ifndef SR_HOST_H
+#define SR_HOST_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "host_catalog.h"
+#include "host_offer.h"
+#include "host_request.h"
+#include "wire.h"
+
+#define HOST_MAX_ENTRIES 256
+#define HOST_MAX_RINGS 5
+#define HOST_REASON_SIZE 129
+#define HOST_ENTRY_LIFE_MS 600000u
+#define HOST_PER_IP 16
+
+/* The address of a peer. A 4 byte or a 16 byte IP and a port. */
+typedef struct HostAddress {
+    uint8_t ip[16];
+    uint8_t ip_length;
+    uint16_t port;
+} HostAddress;
+
+/* What the policy of the server can answer. For a client with OverRosa:
+ *   ACCEPT  the client gets the offer and joins the game,
+ *   IGNORE  the client gets an offer with no mod and joins the game with the default files,
+ *   HOLD    the client gets no mod, and its join does not reach the game (the server can send it to
+ *           a holding game of its own),
+ *   REFUSE  the client gets "incompatible" with the reason of the policy, and its join does not
+ *           reach the game.
+ * For a vanilla client (no answer to the rings): ACCEPT and IGNORE let the join reach the game, HOLD
+ * and REFUSE drop it. A dropped client sees only "Connecting...". */
+typedef enum HostDecision { HOST_ACCEPT, HOST_IGNORE, HOST_HOLD, HOST_REFUSE } HostDecision;
+
+typedef struct HostClient {
+    /* 1 when the client answered the ring. */
+    int overrosa;
+    int api;
+    uint8_t version[3];
+    int can_load_maps;
+    HostAddress address;
+} HostClient;
+
+/* The policy of the server. It runs once for each client, when the answer arrives or when the rings
+ * end. "reason" is a text of the server for a refusal (at most 128 characters). A NULL policy
+ * accepts every client. */
+typedef HostDecision (*HostPolicy)(void *user, const HostClient *client, char reason[HOST_REASON_SIZE]);
+
+typedef struct HostConfig {
+    const HostFs *fs;
+    /* The folder with the mod folders, relative to what the fs reads. */
+    const char *root;
+    uint16_t http_port;
+    OfferLimits limits;
+    HostPolicy policy;
+    void *policy_user;
+    const HostPlugin *plugins;
+    int plugin_count;
+    /* Fill "out" with "count" bytes from the secure random source of the system. Needed. */
+    void (*random)(void *user, uint8_t *out, size_t count);
+    void *random_user;
+} HostConfig;
+
+typedef struct Host Host;
+
+/* Make the host and scan the mod folder. Return NULL when the config is not complete or the memory
+ * fails. A folder with no good mod is not an error: the host then rings nobody (unless the policy is
+ * set) and gives every packet to the game. */
+Host *host_create(const HostConfig *config);
+void host_destroy(Host *host);
+
+/* Scan the mod folder again. The offers that were given stay valid for the files that did not
+ * change. A client that asks for a file that is gone gets 404 and must ask for a new offer. */
+int host_reload(Host *host);
+
+/* The catalog, for the log of the server (the issues say why a mod was left out). */
+const HostCatalog *host_catalog(const Host *host);
+
+typedef enum HostVerdict {
+    /* Give the packet to the game as usual. */
+    HOST_PACKET_GAME,
+    /* The host used the packet. The game must not see it. */
+    HOST_PACKET_HOST
+} HostVerdict;
+
+typedef struct HostReply {
+    uint8_t data[WIRE_JOIN_SIZE];
+    /* 0 when there is no reply. The caller sends the bytes to the address of the packet. */
+    size_t length;
+} HostReply;
+
+/* Handle one UDP packet from "from". "now_ms" is a clock in milliseconds that never goes back. A
+ * packet that is not a join, a ring or an answer from a peer that the host does not know goes to the
+ * game. The reply is never longer than the join that caused it. */
+HostVerdict host_on_packet(Host *host, const HostAddress *from, const uint8_t *packet, size_t length,
+                           uint64_t now_ms, HostReply *reply);
+
+/* One HTTP request. The caller parses the HTTP text and gives the method, the path, the value of the
+ * header X-OverRosa-Session (or NULL) and the body. */
+typedef struct HostHttpRequest {
+    const char *method;
+    const char *path;
+    const char *session;
+    const unsigned char *body;
+    size_t body_length;
+    HostAddress from;
+} HostHttpRequest;
+
+typedef struct HostHttpReply {
+    int status;
+    const char *content_type;
+    /* A buffer that the caller frees with free(), or NULL. */
+    unsigned char *body;
+    size_t body_length;
+} HostHttpReply;
+
+/* Return 1 when the request was for the module. The reply has the status and the body. A request
+ * for another path gets 404, a wrong method 405, a missing or wrong session 403, a body that is too
+ * big 413 and a body that does not read 400. */
+void host_http(Host *host, const HostHttpRequest *request, uint64_t now_ms, HostHttpReply *reply);
+
+/* The state of a peer, for tests and for the log. */
+typedef enum HostState {
+    HOST_STATE_NONE,
+    HOST_STATE_WAITING,
+    HOST_STATE_READY,
+    HOST_STATE_PASSED,
+    HOST_STATE_HELD,
+    HOST_STATE_REFUSED
+} HostState;
+
+HostState host_state(const Host *host, const HostAddress *address);
+
+#endif /* SR_HOST_H */

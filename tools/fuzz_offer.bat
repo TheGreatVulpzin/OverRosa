@@ -14,7 +14,7 @@ cd /d "%~dp0.."
 if not exist build\fuzz_offer\corpus mkdir build\fuzz_offer\corpus
 rem Some versions of MSVC name the coverage library libsancov.lib but ask for sancov.lib.
 if exist "%VCToolsInstallDir%lib\x86\libsancov.lib" copy /y "%VCToolsInstallDir%lib\x86\libsancov.lib" build\fuzz_offer\sancov.lib >nul
-cl /nologo /W4 /WX /utf-8 /MD /Zi /fsanitize=address /fsanitize=fuzzer /D_CRT_SECURE_NO_WARNINGS /Isrc/common instrumentation\tests\fuzz_offer.c src\common\name_rules.c src\common\asset_slots.c src\common\offer.c /Fobuild\fuzz_offer\ /Febuild\fuzz_offer\fuzz_offer.exe /Fdbuild\fuzz_offer\ /link /LIBPATH:build\fuzz_offer || exit /b 1
+cl /nologo /W4 /WX /utf-8 /MD /Zi /fsanitize=address /fsanitize=fuzzer /D_CRT_SECURE_NO_WARNINGS /Isrc/common instrumentation\tests\fuzz_offer.c src\common\name_rules.c src\common\asset_slots.c src\common\offer.c src\common\json_read.c /Fobuild\fuzz_offer\ /Febuild\fuzz_offer\fuzz_offer.exe /Fdbuild\fuzz_offer\ /link /LIBPATH:build\fuzz_offer || exit /b 1
 cd build\fuzz_offer
 .\fuzz_offer.exe corpus -max_len=4096 -max_total_time=%SECONDS_TO_RUN%
 exit /b %errorlevel%

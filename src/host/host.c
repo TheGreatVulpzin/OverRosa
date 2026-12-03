@@ -1,0 +1,505 @@
+/* The host module: joins, rings, answers, the policy, and the HTTP calls. */
+#include "host.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "sha256.h"
+
+#define SESSION_HEX 16
+
+typedef struct Entry {
+    int used;
+    HostAddress address;
+    HostState state;
+    uint64_t last_ms;
+    int rings;
+    uint32_t number;
+    uint8_t session[WIRE_SESSION_SIZE];
+    HostDecision decision;
+    char reason[HOST_REASON_SIZE];
+    unsigned offered_mask;
+    unsigned offered_version;
+} Entry;
+
+struct Host {
+    HostConfig config;
+    HostCatalog catalog;
+    unsigned catalog_version;
+    Entry entries[HOST_MAX_ENTRIES];
+};
+
+/* ---- create, destroy, reload ---- */
+
+int host_reload(Host *host)
+{
+    host_catalog_free(&host->catalog);
+    host_catalog_scan(&host->catalog, host->config.fs, host->config.root, &host->config.limits);
+    host->catalog_version++;
+    return host->catalog.mod_count;
+}
+
+Host *host_create(const HostConfig *config)
+{
+    Host *host;
+
+    if (config == NULL || config->fs == NULL || config->fs->list == NULL || config->fs->read_file == NULL ||
+        config->root == NULL || config->random == NULL || config->plugin_count < 0 ||
+        config->plugin_count > OFFER_MAX_PLUGINS || (config->plugin_count > 0 && config->plugins == NULL))
+        return NULL;
+    host = calloc(1, sizeof *host);
+    if (host == NULL)
+        return NULL;
+    host->config = *config;
+    if (host->config.limits.file == 0)
+        host->config.limits = offer_default_limits();
+    host_reload(host);
+    return host;
+}
+
+void host_destroy(Host *host)
+{
+    if (host == NULL)
+        return;
+    host_catalog_free(&host->catalog);
+    free(host);
+}
+
+const HostCatalog *host_catalog(const Host *host)
+{
+    return &host->catalog;
+}
+
+/* ---- the table of peers ---- */
+
+static int same_ip(const HostAddress *a, const HostAddress *b)
+{
+    return a->ip_length == b->ip_length && memcmp(a->ip, b->ip, a->ip_length) == 0;
+}
+
+static int same_address(const HostAddress *a, const HostAddress *b)
+{
+    return a->port == b->port && same_ip(a, b);
+}
+
+/* Say if an entry has had no packet for too long. A clock that goes back never makes an entry old. */
+static int too_old(const Entry *entry, uint64_t now_ms)
+{
+    return now_ms > entry->last_ms && now_ms - entry->last_ms > HOST_ENTRY_LIFE_MS;
+}
+
+/* The entry of an address, or NULL. An entry that is too old is dropped. */
+static Entry *find_entry(Host *host, const HostAddress *address, uint64_t now_ms)
+{
+    int i;
+
+    for (i = 0; i < HOST_MAX_ENTRIES; i++) {
+        Entry *entry = &host->entries[i];
+
+        if (!entry->used || !same_address(&entry->address, address))
+            continue;
+        if (too_old(entry, now_ms)) {
+            memset(entry, 0, sizeof *entry);
+            return NULL;
+        }
+        return entry;
+    }
+    return NULL;
+}
+
+/* Make an entry for a new address. A peer with too many entries gets none. The oldest entry goes
+ * when the table is full. */
+static Entry *new_entry(Host *host, const HostAddress *address, uint64_t now_ms)
+{
+    Entry *oldest = NULL, *free_slot = NULL;
+    int i, same = 0;
+
+    for (i = 0; i < HOST_MAX_ENTRIES; i++) {
+        Entry *entry = &host->entries[i];
+
+        if (!entry->used) {
+            if (free_slot == NULL)
+                free_slot = entry;
+            continue;
+        }
+        if (too_old(entry, now_ms)) {
+            memset(entry, 0, sizeof *entry);
+            if (free_slot == NULL)
+                free_slot = entry;
+            continue;
+        }
+        if (same_ip(&entry->address, address))
+            same++;
+        if (oldest == NULL || entry->last_ms < oldest->last_ms)
+            oldest = entry;
+    }
+    if (same >= HOST_PER_IP)
+        return NULL;
+    if (free_slot == NULL)
+        free_slot = oldest;
+    memset(free_slot, 0, sizeof *free_slot);
+    free_slot->used = 1;
+    free_slot->address = *address;
+    free_slot->state = HOST_STATE_WAITING;
+    free_slot->last_ms = now_ms;
+    host->config.random(host->config.random_user, (uint8_t *)&free_slot->number, sizeof free_slot->number);
+    host->config.random(host->config.random_user, free_slot->session, sizeof free_slot->session);
+    return free_slot;
+}
+
+HostState host_state(const Host *host, const HostAddress *address)
+{
+    int i;
+
+    for (i = 0; i < HOST_MAX_ENTRIES; i++)
+        if (host->entries[i].used && same_address(&host->entries[i].address, address))
+            return host->entries[i].state;
+    return HOST_STATE_NONE;
+}
+
+/* ---- the policy ---- */
+
+static int active(const Host *host)
+{
+    return host->catalog.mod_count > 0 || host->config.policy != NULL;
+}
+
+/* Ask the policy for a client and keep the answer in the entry. */
+static void decide(Host *host, Entry *entry, int overrosa, const WireAnswer *answer)
+{
+    HostClient client;
+    char reason[HOST_REASON_SIZE] = "";
+
+    memset(&client, 0, sizeof client);
+    client.overrosa = overrosa;
+    client.address = entry->address;
+    if (overrosa) {
+        client.api = answer->api < WIRE_API ? answer->api : WIRE_API;
+        memcpy(client.version, answer->client, 3);
+        client.can_load_maps = (answer->flags & WIRE_ANSWER_CAN_LOAD_MAPS) != 0;
+    }
+    entry->decision = host->config.policy != NULL
+                          ? host->config.policy(host->config.policy_user, &client, reason)
+                          : HOST_ACCEPT;
+    if (entry->decision != HOST_ACCEPT && entry->decision != HOST_IGNORE && entry->decision != HOST_HOLD &&
+        entry->decision != HOST_REFUSE)
+        entry->decision = HOST_REFUSE;
+    reason[HOST_REASON_SIZE - 1] = 0;
+    memcpy(entry->reason, reason, sizeof entry->reason);
+}
+
+static int lets_in(HostDecision decision)
+{
+    return decision == HOST_ACCEPT || decision == HOST_IGNORE;
+}
+
+/* ---- the UDP packets ---- */
+
+static void ring_make(const Host *host, const Entry *entry, HostReply *reply)
+{
+    WireRing ring;
+
+    ring.api = WIRE_API;
+    ring.flags = host->catalog.mod_count > 0 ? WIRE_RING_HAS_MODS : 0;
+    ring.number = entry->number;
+    memcpy(ring.session, entry->session, WIRE_SESSION_SIZE);
+    ring.http_port = host->config.http_port;
+    wire_ring_write(reply->data, &ring);
+    reply->length = WIRE_RING_SIZE;
+}
+
+static HostVerdict on_join(Host *host, const HostAddress *from, uint64_t now_ms, HostReply *reply)
+{
+    Entry *entry = find_entry(host, from, now_ms);
+
+    if (entry == NULL) {
+        entry = new_entry(host, from, now_ms);
+        if (entry == NULL)
+            return HOST_PACKET_HOST;
+    }
+    entry->last_ms = now_ms;
+    switch (entry->state) {
+    case HOST_STATE_WAITING:
+        if (entry->rings < HOST_MAX_RINGS) {
+            entry->rings++;
+            ring_make(host, entry, reply);
+            return HOST_PACKET_HOST;
+        }
+        /* The rings are over and no answer came: a vanilla client. */
+        decide(host, entry, 0, NULL);
+        entry->state = lets_in(entry->decision) ? HOST_STATE_PASSED
+                       : entry->decision == HOST_HOLD ? HOST_STATE_HELD
+                                                      : HOST_STATE_REFUSED;
+        return lets_in(entry->decision) ? HOST_PACKET_GAME : HOST_PACKET_HOST;
+    case HOST_STATE_READY:
+        return lets_in(entry->decision) ? HOST_PACKET_GAME : HOST_PACKET_HOST;
+    case HOST_STATE_PASSED:
+        return HOST_PACKET_GAME;
+    default:
+        return HOST_PACKET_HOST;
+    }
+}
+
+static void on_answer(Host *host, const HostAddress *from, const uint8_t *packet, size_t length, uint64_t now_ms)
+{
+    WireAnswer answer;
+    Entry *entry;
+
+    if (!wire_answer_read(packet, length, &answer))
+        return;
+    entry = find_entry(host, from, now_ms);
+    if (entry == NULL || entry->state != HOST_STATE_WAITING || entry->rings == 0 || answer.number != entry->number ||
+        memcmp(answer.session, entry->session, WIRE_SESSION_SIZE) != 0)
+        return;
+    entry->last_ms = now_ms;
+    decide(host, entry, 1, &answer);
+    entry->state = HOST_STATE_READY;
+}
+
+HostVerdict host_on_packet(Host *host, const HostAddress *from, const uint8_t *packet, size_t length,
+                           uint64_t now_ms, HostReply *reply)
+{
+    int type = wire_type(packet, length);
+    Entry *entry;
+
+    reply->length = 0;
+    if (type < 0 || !active(host))
+        return HOST_PACKET_GAME;
+    if (type == WIRE_TYPE_RING)
+        return HOST_PACKET_HOST;
+    if (type == WIRE_TYPE_ANSWER) {
+        on_answer(host, from, packet, length, now_ms);
+        return HOST_PACKET_HOST;
+    }
+    if (type == WIRE_TYPE_JOIN) {
+        if (length != WIRE_JOIN_SIZE)
+            return HOST_PACKET_GAME;
+        return on_join(host, from, now_ms, reply);
+    }
+    entry = find_entry(host, from, now_ms);
+    if (entry == NULL)
+        return HOST_PACKET_GAME;
+    entry->last_ms = now_ms;
+    return entry->state == HOST_STATE_HELD || entry->state == HOST_STATE_REFUSED ? HOST_PACKET_HOST : HOST_PACKET_GAME;
+}
+
+/* ---- HTTP ---- */
+
+static void reply_text(HostHttpReply *reply, int status, const char *text)
+{
+    size_t length = strlen(text);
+
+    reply->status = status;
+    reply->content_type = "text/plain";
+    reply->body = malloc(length + 1);
+    if (reply->body != NULL) {
+        memcpy(reply->body, text, length);
+        reply->body_length = length;
+    }
+}
+
+static int hex_digit(char c)
+{
+    if (c >= '0' && c <= '9')
+        return c - '0';
+    if (c >= 'a' && c <= 'f')
+        return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F')
+        return c - 'A' + 10;
+    return -1;
+}
+
+/* The entry of a session header from the same IP, in the state READY. */
+static Entry *session_entry(Host *host, const HostHttpRequest *request, uint64_t now_ms)
+{
+    uint8_t session[WIRE_SESSION_SIZE];
+    int i;
+
+    if (request->session == NULL || strlen(request->session) != SESSION_HEX)
+        return NULL;
+    for (i = 0; i < WIRE_SESSION_SIZE; i++) {
+        int high = hex_digit(request->session[i * 2]), low = hex_digit(request->session[i * 2 + 1]);
+
+        if (high < 0 || low < 0)
+            return NULL;
+        session[i] = (uint8_t)(high << 4 | low);
+    }
+    for (i = 0; i < HOST_MAX_ENTRIES; i++) {
+        Entry *entry = &host->entries[i];
+
+        if (entry->used && entry->state == HOST_STATE_READY && !too_old(entry, now_ms) &&
+            same_ip(&entry->address, &request->from) && memcmp(entry->session, session, WIRE_SESSION_SIZE) == 0)
+            return entry;
+    }
+    return NULL;
+}
+
+/* Choose the mods for a client. A mod that the client cannot take is left out, unless it is
+ * required: then the whole offer is "incompatible" and "reason" says why. Return the number of
+ * mods, or -1. */
+static int select_mods(const Host *host, const HostRequest *request, int *chosen, char reason[HOST_REASON_SIZE])
+{
+    uint64_t total = 0;
+    int count = 0, m, f;
+
+    for (m = 0; m < host->catalog.mod_count; m++) {
+        const HostMod *mod = &host->catalog.mods[m];
+        const char *why = NULL;
+
+        if (mod->bytes > request->limits.mod)
+            why = "is above the size limit of the client";
+        else if (total + mod->bytes > request->limits.total)
+            why = "does not fit in the total size of the client";
+        else if (mod->sim && !request->maps)
+            why = "needs a client that loads maps";
+        for (f = 0; why == NULL && f < mod->file_count; f++) {
+            if (mod->files[f].size > request->limits.file)
+                why = "has a file above the limit of the client";
+            else if (!(request->kinds & host_kind_of_path(mod->files[f].path)))
+                why = "has a file type that the client cannot load";
+        }
+        if (why != NULL) {
+            if (mod->required) {
+                snprintf(reason, HOST_REASON_SIZE, "The mod %s %s.", mod->id, why);
+                return -1;
+            }
+            continue;
+        }
+        chosen[count++] = m;
+        total += mod->bytes;
+    }
+    return count;
+}
+
+static void http_offer(Host *host, const HostHttpRequest *request, Entry *entry, HostHttpReply *reply)
+{
+    HostRequest asked;
+    int chosen[OFFER_MAX_MODS], count = 0, i;
+    OfferStatus status = OFFER_STATUS_NONE;
+    char reason[HOST_REASON_SIZE] = "";
+    char *text;
+    size_t length;
+
+    if (request->body_length > HOST_REQUEST_MAX_BYTES) {
+        reply_text(reply, 413, "request too big");
+        return;
+    }
+    if (host_request_parse((const char *)request->body, request->body_length, &asked) != OFFER_ERR_NONE ||
+        asked.api < 1) {
+        reply_text(reply, 400, "bad request");
+        return;
+    }
+    if (entry->decision == HOST_REFUSE) {
+        status = OFFER_STATUS_INCOMPATIBLE;
+        snprintf(reason, sizeof reason, "%s", entry->reason[0] != 0 ? entry->reason : "This server refuses this client.");
+    } else if (entry->decision == HOST_ACCEPT) {
+        count = select_mods(host, &asked, chosen, reason);
+        if (count < 0) {
+            count = 0;
+            status = OFFER_STATUS_INCOMPATIBLE;
+        } else if (count > 0) {
+            status = OFFER_STATUS_OK;
+        }
+    }
+    text = host_offer_write(&host->catalog, chosen, count, status, reason, host->config.plugins,
+                            host->config.plugin_count, &length);
+    if (text == NULL) {
+        reply_text(reply, 500, "the offer does not fit");
+        return;
+    }
+    entry->offered_mask = 0;
+    for (i = 0; i < count; i++)
+        entry->offered_mask |= 1u << chosen[i];
+    entry->offered_version = host->catalog_version;
+    reply->status = 200;
+    reply->content_type = "application/json";
+    reply->body = (unsigned char *)text;
+    reply->body_length = length;
+}
+
+static void http_asset(Host *host, const char *hash, const Entry *entry, HostHttpReply *reply)
+{
+    const HostMod *mod = NULL;
+    const HostFile *file;
+    char path[OFFER_PATH_SIZE * 2 + 64], check[65];
+    unsigned char *data;
+    size_t size;
+
+    file = host_catalog_find(&host->catalog, hash, &mod);
+    if (file == NULL || entry->offered_version != host->catalog_version ||
+        !(entry->offered_mask & (1u << (mod - host->catalog.mods)))) {
+        reply_text(reply, 404, "not found");
+        return;
+    }
+    snprintf(path, sizeof path, "%s/%s/%s", host->catalog.root, mod->folder, file->path);
+    data = host->config.fs->read_file(host->config.fs->context, path, host->config.limits.file, &size);
+    if (data == NULL) {
+        reply_text(reply, 404, "not found");
+        return;
+    }
+    sha256_buffer(data, size, check);
+    if (size != file->size || strcmp(check, hash) != 0) {
+        free(data);
+        reply_text(reply, 404, "the file changed");
+        return;
+    }
+    reply->status = 200;
+    reply->content_type = "application/octet-stream";
+    reply->body = data;
+    reply->body_length = size;
+}
+
+void host_http(Host *host, const HostHttpRequest *request, uint64_t now_ms, HostHttpReply *reply)
+{
+    static const char offer_path[] = "/overrosa/v1/offer";
+    static const char asset_prefix[] = "/overrosa/v1/asset/";
+    Entry *entry;
+
+    memset(reply, 0, sizeof *reply);
+    if (request->method == NULL || request->path == NULL) {
+        reply_text(reply, 400, "bad request");
+        return;
+    }
+    if (strcmp(request->path, offer_path) == 0) {
+        if (strcmp(request->method, "POST") != 0) {
+            reply_text(reply, 405, "method not allowed");
+            return;
+        }
+        entry = session_entry(host, request, now_ms);
+        if (entry == NULL) {
+            reply_text(reply, 403, "forbidden");
+            return;
+        }
+        entry->last_ms = now_ms;
+        http_offer(host, request, entry, reply);
+        return;
+    }
+    if (strncmp(request->path, asset_prefix, sizeof asset_prefix - 1) == 0) {
+        const char *hash = request->path + sizeof asset_prefix - 1;
+        size_t i;
+
+        if (strcmp(request->method, "GET") != 0) {
+            reply_text(reply, 405, "method not allowed");
+            return;
+        }
+        entry = session_entry(host, request, now_ms);
+        if (entry == NULL) {
+            reply_text(reply, 403, "forbidden");
+            return;
+        }
+        if (strlen(hash) != 64) {
+            reply_text(reply, 404, "not found");
+            return;
+        }
+        for (i = 0; i < 64; i++)
+            if (!((hash[i] >= '0' && hash[i] <= '9') || (hash[i] >= 'a' && hash[i] <= 'f'))) {
+                reply_text(reply, 404, "not found");
+                return;
+            }
+        entry->last_ms = now_ms;
+        http_asset(host, hash, entry, reply);
+        return;
+    }
+    reply_text(reply, 404, "not found");
+}

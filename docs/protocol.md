@@ -36,7 +36,7 @@ Rules:
 - The hold must happen before the game server creates the player and the connection (it does that on the join). The host module runs the ring in the code that calls the game, not in the game.
 - The token and the number come from the secure random source of the operating system, never from the game random function.
 - The server keeps the waiting connections in a separate table with a limit. It drops the oldest entries when the table is full.
-- The server limits the rings for each address (for example 10 each second). It sends no ring above the limit.
+- The server sends at most 5 rings to one address and port, and keeps at most 16 waiting peers for one IP address. A peer above that gets no ring (and its join stays held).
 - An answer with the wrong size or an unknown `api` gets no reaction.
 - A client with `overrosa=0` in its settings ignores the ring.
 
@@ -161,6 +161,10 @@ A map file name has only letters, digits and underscores (at most 63 characters)
 The client checks the type of each file by its content, not by its name: a PNG signature for a texture, a RIFF header for a sound, `CSMo` for a model, and the map headers. It refuses executables, libraries, archives and every other type. The image loader of the base also accepts JPEG, BMP, PSD, HDR and TGA, so for a file from a mod the client calls the PNG reader only, after the signature check. The parsers also check every count against their buffers (see "Safety" in the plan and `security.md`).
 
 Model files: the format `CSMo` version 1 holds positions, normals, tangents, triangles, triangle normals and neighbors. It has no texture coordinates. Version 2 is a file of chunks (`VERT`, `TRIS`, `TEXC`, `SHAD`, `NORM`; unknown chunks are skipped) and is built in the client (`m0-facts.md`, section 4). The client computes what is missing (the normals of the triangles, the neighbors and the render vertices). The reader for version 1 stays for old files. The pack tool will convert glTF or GLB to version 2.
+
+## The code of the handshake and of the host
+
+`src/common/wire.c` writes and reads the ring and the answer (21 and 22 bytes, little endian). The same code serves the client and the host. `src/host/host_request.c` reads the offer request of the client. `src/host/host.c` holds the table of peers, the policy and the HTTP calls (`docs/host.md`). `instrumentation/tests/test_host_proto.c` tests the handshake with wrong numbers, wrong sizes and a table that is full, the four decisions of the policy, a client that is too small and a required mod that the client cannot load.
 
 ## The code that reads the offer
 

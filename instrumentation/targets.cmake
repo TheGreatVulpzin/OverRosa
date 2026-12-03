@@ -143,17 +143,52 @@ target_compile_definitions(test_verify PRIVATE _CRT_SECURE_NO_WARNINGS SR_TEST_M
 # Test of the code that checks what a server sends: SHA-256 and the reader of an offer. It needs no
 # game file and no window.
 add_executable(test_offer instrumentation/tests/test_offer.c src/common/sha256.c src/common/name_rules.c
-    src/common/asset_slots.c src/common/offer.c)
+    src/common/asset_slots.c src/common/offer.c src/common/json_read.c)
 target_include_directories(test_offer PRIVATE src/common)
 target_compile_options(test_offer PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(test_offer PRIVATE _CRT_SECURE_NO_WARNINGS)
 
 # Test of the core of the asset layer on a fake disk. It needs no game file and no window.
 add_executable(test_assets instrumentation/tests/test_assets.c src/common/asset_core.c src/common/asset_slots.c
-    src/common/name_rules.c)
+    src/common/name_rules.c src/common/mod_manifest.c)
 target_include_directories(test_assets PRIVATE src/common)
 target_compile_options(test_assets PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(test_assets PRIVATE _CRT_SECURE_NO_WARNINGS)
+
+# Test of the host catalog and the offer writer on a fake disk. The offers go through the reader of
+# the client. It needs no game file and no window.
+add_executable(test_host instrumentation/tests/test_host.c src/host/host_catalog.c src/host/host_offer.c
+    src/common/offer.c src/common/json_read.c src/common/sha256.c src/common/asset_slots.c src/common/name_rules.c
+    src/common/mod_manifest.c)
+target_include_directories(test_host PRIVATE src/common src/host)
+target_compile_options(test_host PRIVATE /W4 /WX /utf-8)
+target_compile_definitions(test_host PRIVATE _CRT_SECURE_NO_WARNINGS)
+
+# Test of the host module: the ring and the answer, the policy, the HTTP calls and the reader of the
+# offer request, on a fake disk. It needs no game file, no socket and no window.
+add_executable(test_host_proto instrumentation/tests/test_host_proto.c src/host/host.c src/host/host_request.c
+    src/host/host_catalog.c src/host/host_offer.c src/common/wire.c src/common/offer.c src/common/json_read.c
+    src/common/sha256.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c)
+target_include_directories(test_host_proto PRIVATE src/common src/host)
+target_compile_options(test_host_proto PRIVATE /W4 /WX /utf-8)
+target_compile_definitions(test_host_proto PRIVATE _CRT_SECURE_NO_WARNINGS)
+
+# The host service (it serves a folder of mods over real sockets) and its test client. The script
+# instrumentation/tests/test_host_service.ps1 runs them against each other on the loopback address.
+add_executable(overrosa_host src/host/host_service.c src/host/host.c src/host/host_request.c
+    src/host/host_catalog.c src/host/host_offer.c src/common/wire.c src/common/offer.c src/common/json_read.c
+    src/common/sha256.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c)
+target_include_directories(overrosa_host PRIVATE src/common src/host)
+target_compile_options(overrosa_host PRIVATE /W4 /WX /utf-8)
+target_compile_definitions(overrosa_host PRIVATE _CRT_SECURE_NO_WARNINGS)
+target_link_libraries(overrosa_host PRIVATE ws2_32 bcrypt)
+
+add_executable(host_probe instrumentation/tests/host_probe.c src/common/wire.c src/common/offer.c
+    src/common/json_read.c src/common/sha256.c src/common/asset_slots.c src/common/name_rules.c)
+target_include_directories(host_probe PRIVATE src/common)
+target_compile_options(host_probe PRIVATE /W4 /WX /utf-8)
+target_compile_definitions(host_probe PRIVATE _CRT_SECURE_NO_WARNINGS)
+target_link_libraries(host_probe PRIVATE ws2_32)
 
 # Test of the scenario forcer on a fake game image.
 add_executable(test_force instrumentation/tests/test_force.c instrumentation/hook/force.c)
