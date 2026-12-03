@@ -203,6 +203,70 @@ static void test_parse(void)
     check("parse: host_of", url_host_of("https://Example.COM/x", host) && strcmp(host, "example.com") == 0);
 }
 
+static int ip4(unsigned a, unsigned b, unsigned c, unsigned dd)
+{
+    unsigned char bytes[4];
+
+    bytes[0] = (unsigned char)a;
+    bytes[1] = (unsigned char)b;
+    bytes[2] = (unsigned char)c;
+    bytes[3] = (unsigned char)dd;
+    return url_ip_public(URL_IPV4, bytes);
+}
+
+/* An IPv6 address from 16 bytes given as a text of hex pairs. */
+static int ip6(const char *hex)
+{
+    unsigned char bytes[16];
+    int i;
+
+    for (i = 0; i < 16; i++) {
+        unsigned value;
+
+        sscanf(hex + i * 2, "%2x", &value);
+        bytes[i] = (unsigned char)value;
+    }
+    return url_ip_public(URL_IPV6, bytes);
+}
+
+static void test_ip_public(void)
+{
+    unsigned char four[4] = {8, 8, 8, 8};
+
+    check("ip4: a public address", ip4(8, 8, 8, 8) && ip4(140, 82, 112, 3) && ip4(185, 199, 108, 133));
+    check("ip4: this network", !ip4(0, 0, 0, 0) && !ip4(0, 1, 2, 3));
+    check("ip4: private 10", !ip4(10, 0, 0, 1) && !ip4(10, 255, 255, 255));
+    check("ip4: loopback", !ip4(127, 0, 0, 1) && !ip4(127, 255, 255, 254));
+    check("ip4: shared address space", !ip4(100, 64, 0, 1) && !ip4(100, 127, 255, 255) && ip4(100, 63, 255, 255) && ip4(100, 128, 0, 1));
+    check("ip4: link local", !ip4(169, 254, 169, 254) && ip4(169, 253, 0, 1) && ip4(169, 255, 0, 1));
+    check("ip4: private 172", !ip4(172, 16, 0, 1) && !ip4(172, 31, 255, 255) && ip4(172, 15, 0, 1) && ip4(172, 32, 0, 1));
+    check("ip4: private 192.168", !ip4(192, 168, 1, 1) && ip4(192, 167, 1, 1) && ip4(192, 169, 1, 1));
+    check("ip4: protocol and documentation 192.0", !ip4(192, 0, 0, 1) && !ip4(192, 0, 2, 1) && ip4(192, 0, 1, 1));
+    check("ip4: benchmark", !ip4(198, 18, 0, 1) && !ip4(198, 19, 255, 255) && ip4(198, 17, 0, 1) && ip4(198, 20, 0, 1));
+    check("ip4: documentation 198.51.100 and 203.0.113", !ip4(198, 51, 100, 7) && !ip4(203, 0, 113, 7) && ip4(198, 51, 101, 7) && ip4(203, 0, 114, 7));
+    check("ip4: multicast and reserved", !ip4(224, 0, 0, 1) && !ip4(239, 255, 255, 255) && !ip4(240, 0, 0, 1) && !ip4(255, 255, 255, 255));
+    check("ip4: the last public block", ip4(223, 255, 255, 254));
+    check("ip: a null address and a wrong family", !url_ip_public(URL_IPV4, NULL) && !url_ip_public(URL_IPV6, NULL) && !url_ip_public(0, four) &&
+                                                      !url_ip_public(5, four));
+    check("ip6: a public address", ip6("20014860486000000000000000008888") && ip6("2606470000000000000000006810f1d0") &&
+                                      ip6("2a000000000000000000000000000001"));
+    check("ip6: unspecified and loopback", !ip6("00000000000000000000000000000000") && !ip6("00000000000000000000000000000001"));
+    check("ip6: unique local", !ip6("fc000000000000000000000000000001") && !ip6("fd123456789a00000000000000000001"));
+    check("ip6: link local and site local", !ip6("fe800000000000000000000000000001") && !ip6("febf0000000000000000000000000001") &&
+                                               !ip6("fec00000000000000000000000000001"));
+    check("ip6: multicast", !ip6("ff020000000000000000000000000001"));
+    check("ip6: documentation and Teredo", !ip6("20010db8000000000000000000000001") && !ip6("20010000000000000000000000000001"));
+    check("ip6: the IPv4 address in a mapped address", !ip6("00000000000000000000ffff7f000001") && !ip6("00000000000000000000ffffc0a80101") &&
+                                                          ip6("00000000000000000000ffff08080808"));
+    check("ip6: the IPv4 address in a NAT64 address", !ip6("0064ff9b00000000000000007f000001") && !ip6("0064ff9b00000000000000000a000001") &&
+                                                         ip6("0064ff9b000000000000000008080808"));
+    check("ip6: the IPv4 address in a 6to4 address", !ip6("20027f000001000000000000000000" "01") && !ip6("2002c0a8010100000000000000000001") &&
+                                                        ip6("20020808080800000000000000000001"));
+    check("ip6: the old IPv4 compatible form", !ip6("00000000000000000000000008080808") && !ip6("0000000000000000000000007f000001"));
+    check("ip6: the range below 2000::/3", !ip6("1fffffffffffffffffffffffffffffff") && !ip6("40000000000000000000000000000001") &&
+                                              ip6("3fffffffffffffffffffffffffffffff"));
+}
+
 static void test_policy(void)
 {
     UrlPolicy policy = default_policy();
@@ -367,6 +431,7 @@ static void test_fetch(void)
 int main(void)
 {
     test_parse();
+    test_ip_public();
     test_policy();
     test_fetch();
     printf("%d checks, %d failures\n", checks, failures);

@@ -107,6 +107,67 @@ int url_host_of(const char *url, char *host)
     return url_parse(url, host, path);
 }
 
+/* ---- the address that a name gives ---- */
+
+static int v4_public(const unsigned char *a)
+{
+    if (a[0] == 0 || a[0] == 10 || a[0] == 127)
+        return 0;
+    if (a[0] == 100 && a[1] >= 64 && a[1] <= 127)
+        return 0;
+    if (a[0] == 169 && a[1] == 254)
+        return 0;
+    if (a[0] == 172 && a[1] >= 16 && a[1] <= 31)
+        return 0;
+    if (a[0] == 192 && a[1] == 168)
+        return 0;
+    if (a[0] == 192 && a[1] == 0 && (a[2] == 0 || a[2] == 2))
+        return 0;
+    if (a[0] == 198 && (a[1] == 18 || a[1] == 19))
+        return 0;
+    if (a[0] == 198 && a[1] == 51 && a[2] == 100)
+        return 0;
+    if (a[0] == 203 && a[1] == 0 && a[2] == 113)
+        return 0;
+    /* Multicast, reserved and the broadcast address. */
+    return a[0] < 224;
+}
+
+static int v6_public(const unsigned char *a)
+{
+    static const unsigned char mapped[12] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff};
+    static const unsigned char nat64[12] = {0, 0x64, 0xff, 0x9b, 0, 0, 0, 0, 0, 0, 0, 0};
+
+    if (memcmp(a, mapped, 12) == 0 || memcmp(a, nat64, 12) == 0)
+        return v4_public(a + 12);
+    /* 6to4 holds an IPv4 address in bytes 2 to 5. */
+    if (a[0] == 0x20 && a[1] == 0x02)
+        return v4_public(a + 2);
+    /* Only the global unicast range 2000::/3 is public. This also refuses ::, ::1, the unique local range
+     * (fc00::/7), the link local range (fe80::/10) and multicast (ff00::/8). */
+    if ((a[0] & 0xe0) != 0x20)
+        return 0;
+    if (a[0] == 0x20 && a[1] == 0x01) {
+        /* Documentation (2001:db8::/32) and Teredo (2001::/32). */
+        if (a[2] == 0x0d && a[3] == 0xb8)
+            return 0;
+        if (a[2] == 0 && a[3] == 0)
+            return 0;
+    }
+    return 1;
+}
+
+int url_ip_public(int family, const unsigned char *address)
+{
+    if (address == NULL)
+        return 0;
+    if (family == URL_IPV4)
+        return v4_public(address);
+    if (family == URL_IPV6)
+        return v6_public(address);
+    return 0;
+}
+
 static int in_list(const char *const *list, int count, const char *host)
 {
     int i;

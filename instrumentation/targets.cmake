@@ -209,7 +209,7 @@ add_executable(url_probe instrumentation/tests/url_probe.c src/client/overrosa/u
 target_include_directories(url_probe PRIVATE src/common src/client/overrosa)
 target_compile_options(url_probe PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(url_probe PRIVATE _CRT_SECURE_NO_WARNINGS)
-target_link_libraries(url_probe PRIVATE winhttp)
+target_link_libraries(url_probe PRIVATE winhttp ws2_32)
 
 # Test of the cache of the offered files and of the step from an offer to the session layer, on a fake
 # disk and on the real disk (in a folder of its own). It needs no game file and no window.

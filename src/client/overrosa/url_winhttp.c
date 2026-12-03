@@ -3,6 +3,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <winsock2.h>
+#include <ws2tcpip.h>
 #include <windows.h>
 #include <winhttp.h>
 
@@ -50,6 +52,42 @@ static FetchError map_error(DWORD error)
     return error == ERROR_WINHTTP_TIMEOUT ? FETCH_ERR_TIMEOUT : FETCH_ERR_CONNECT;
 }
 
+/* Resolve the name and say what it gives: FETCH_OK when every address is public, FETCH_ERR_REQUEST when one is
+ * not (a name that points into the network of the player), FETCH_ERR_CONNECT when the name gives nothing.
+ * WinHTTP resolves the name again for the connection, so a server that answers differently the second time
+ * is not stopped here. The certificate check of the connection still has to pass for the name. */
+static FetchError check_addresses(const char *host)
+{
+    struct addrinfo hints, *list = NULL, *entry;
+    WSADATA data;
+    FetchError result = FETCH_OK;
+    int any = 0;
+
+    if (WSAStartup(MAKEWORD(2, 2), &data) != 0)
+        return FETCH_ERR_CONNECT;
+    memset(&hints, 0, sizeof hints);
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    if (getaddrinfo(host, "443", &hints, &list) != 0 || list == NULL) {
+        WSACleanup();
+        return FETCH_ERR_CONNECT;
+    }
+    for (entry = list; entry != NULL && result == FETCH_OK; entry = entry->ai_next) {
+        int public_address = 0;
+
+        if (entry->ai_family == AF_INET && entry->ai_addr != NULL)
+            public_address = url_ip_public(URL_IPV4, (const unsigned char *)&((const struct sockaddr_in *)entry->ai_addr)->sin_addr);
+        else if (entry->ai_family == AF_INET6 && entry->ai_addr != NULL)
+            public_address = url_ip_public(URL_IPV6, ((const struct sockaddr_in6 *)entry->ai_addr)->sin6_addr.s6_addr);
+        any = 1;
+        if (!public_address)
+            result = FETCH_ERR_REQUEST;
+    }
+    freeaddrinfo(list);
+    WSACleanup();
+    return any ? result : FETCH_ERR_CONNECT;
+}
+
 static FetchError winhttp_get(void *context, const char *host, const char *path, size_t max_body, int64_t expected_size,
                               unsigned total_ms, int (*progress)(void *, size_t, size_t), void *progress_user, UrlReply *reply)
 {
@@ -65,6 +103,10 @@ static FetchError winhttp_get(void *context, const char *host, const char *path,
 
     if (!widen(host, wide_host, sizeof wide_host / sizeof wide_host[0]) || !widen(path, wide_path, sizeof wide_path / sizeof wide_path[0]))
         return FETCH_ERR_REQUEST;
+    result = check_addresses(host);
+    if (result != FETCH_OK)
+        return result;
+    result = FETCH_ERR_CONNECT;
     session = WinHttpOpen(L"OverRosa", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (session == NULL)
         return FETCH_ERR_CONNECT;

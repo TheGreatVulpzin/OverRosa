@@ -60,6 +60,16 @@ const char *const *url_default_trusted(int *count);
  * has URL_MAX bytes. */
 int url_parse(const char *url, char *host, char *path);
 
+/* The families for url_ip_public. The address has 4 bytes (IPv4) or 16 bytes (IPv6), in network order. */
+#define URL_IPV4 4
+#define URL_IPV6 6
+
+/* Say if an address that a host name gives is a public one. It is not when it is a private, a loopback, a link
+ * local, a shared (carrier), a multicast, a reserved or a documentation address. An IPv4 address inside an IPv6
+ * address (mapped, NAT64 or 6to4) follows the rules of the IPv4 address. The WinHTTP backend refuses a host that
+ * has any address that is not public. */
+int url_ip_public(int family, const unsigned char *address);
+
 /* Say if the policy lets the client use this host. */
 int url_host_allowed(const UrlPolicy *policy, const char *host);
 
