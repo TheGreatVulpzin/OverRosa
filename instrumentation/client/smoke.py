@@ -11,7 +11,7 @@ import struct
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
-SCENARIOS = {"menus": 360,"play": 600, "crash": 360, "buildings": 1800, "level": 360, "model": 300, "rejoin": 900, "rejoinbuy": 1200, "rejoinworld": 1200, "windowmodes": 600, "masterip": 360, "joinflood": 360, "lanscan": 360, "badfiles": 300, "assets": 300, "dllmodels": 300, "showcase": 300, "fuzzfiles": 7200}
+SCENARIOS = {"menus": 360,"play": 600, "crash": 360, "buildings": 1800, "level": 360, "model": 300, "rejoin": 900, "rejoinbuy": 1200, "rejoinworld": 1200, "windowmodes": 600, "masterip": 360, "joinflood": 360, "lanscan": 360, "badfiles": 300, "assets": 300, "dllmodels": 300, "showcase": 300, "fuzzfiles": 7200, "consent": 600, "consentrefuse": 300}
 READY_SECONDS = 15
 SMOKE_PORT = 27584  # the Direct IP field takes no port: the client uses the port of its options (the default)
 SMOKE_SERVER_NAME = "SmokeServer"
@@ -42,6 +42,68 @@ def start_smoke_server(game_folder, gametype=3):
     if process.poll() is not None:
         raise SystemExit(f"the smoke server stopped at start (see {folder / 'server.out'})")
     return process, folder
+
+
+def png_file(width, height, color):
+    """A small valid PNG of one color."""
+    import struct
+    import zlib
+
+    def chunk(kind, data):
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xffffffff)
+
+    rows = b"".join(b"\x00" + bytes(color) * width for _ in range(height))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)) +
+            chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
+def wav_file(seconds=0.1):
+    """A small valid WAV of silence (16 bit, mono, 22050 Hz)."""
+    import struct
+    samples = int(22050 * seconds)
+    data = b"\x00\x00" * samples
+    return (b"RIFF" + struct.pack("<I", 36 + len(data)) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 1, 22050, 44100, 2, 16) +
+            b"data" + struct.pack("<I", len(data)) + data)
+
+
+def start_overrosa_host(policy):
+    """overrosa_host.exe with two mods (one optional, one required), a message and an image, on the port that
+    the client uses. Returns the process."""
+    import shutil
+    folder = ROOT / "build/smoke_host"
+    if folder.exists():
+        shutil.rmtree(folder)
+    mods = folder / "mods"
+    for mod_id, name, required, files in (
+            ("smoke.look", "Smoke Look", 0, {"texture/desert01.png": png_file(64, 64, (200, 160, 90)), "sound/shot.wav": wav_file()}),
+            ("smoke.must", "Smoke Must", 1, {"texture/smoke_extra.png": png_file(32, 32, (40, 90, 200))})):
+        for path, data in files.items():
+            target = mods / mod_id / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+        text = f"id={mod_id}\nname={name}\nversion=1.0\nmin_api=1\nrequired={required}\n"
+        (mods / mod_id / "mod.ini").write_text(text, encoding="ascii")
+    (folder / "icon.png").write_bytes(png_file(64, 64, (180, 40, 60)))
+    env = dict(os.environ, OVERROSA_HOST_NAME=SMOKE_SERVER_NAME, OVERROSA_HOST_ICON=str(folder / "icon.png"),
+               OVERROSA_HOST_MOTD="Welcome to the smoke test host. Two mods are offered: one optional and one required.")
+    exe = ROOT / "build/hook/overrosa_host.exe"
+    log = (folder / "host.out").open("w")
+    process = subprocess.Popen([str(exe), str(mods), str(SMOKE_PORT), policy], cwd=folder, env=env, stdout=log, stderr=subprocess.STDOUT)
+    time.sleep(2)
+    if process.poll() is not None:
+        raise SystemExit(f"overrosa_host stopped at start (see {folder / 'host.out'})")
+    return process
+
+
+def clean_overrosa_files(folder):
+    """The cache and the remembered choices that a consent scenario made in the game folder."""
+    import shutil
+    shutil.rmtree(folder / "overrosa/cache", ignore_errors=True)
+    try:
+        (folder / "overrosa/remember.txt").unlink()
+    except OSError:
+        pass
 
 
 def last_error(text):
@@ -301,12 +363,18 @@ def run_suite(exe, scenarios, output, timeout, points):
                 if scenario in ("rejoin", "rejoinbuy", "rejoinworld", "lanscan"):
                     server, _ = start_smoke_server(folder, 4 if scenario == "rejoinworld" else 3)
                     env.update(SR_SMOKE_JOIN="127.0.0.1", SR_SMOKE_SERVER_NAME=SMOKE_SERVER_NAME)
+                if scenario in ("consent", "consentrefuse"):
+                    clean_overrosa_files(folder)
+                    server = start_overrosa_host("refuse" if scenario == "consentrefuse" else "accept")
+                    env.update(SR_SMOKE_JOIN="127.0.0.1", SR_SMOKE_SERVER_NAME=SMOKE_SERVER_NAME)
                 try:
                     result = run_process([str(exe), "--run"], scenario, folder, env, log, timeout or SCENARIOS[scenario])
                 finally:
                     if server is not None and server.poll() is None:
                         server.kill()
                         server.wait(timeout=10)
+                    if scenario in ("consent", "consentrefuse"):
+                        clean_overrosa_files(folder)
                 if scenario == "masterip" and result["ok"]:
                     # The options file must hold the address that the scenario typed.
                     try:

@@ -557,6 +557,7 @@ static int key_hold(int scan, DWORD milliseconds)
 static int key_press(int scan) { return key_hold(scan, 0); }
 #include "client_smoke_scenarios.inc"
 #include "client_smoke_rejoin.inc"
+#include "client_smoke_consent.inc"
 #include "client_smoke_window.inc"
 #include "client_smoke_join.inc"
 #include "client_smoke_files.inc"
@@ -677,6 +678,7 @@ static DWORD WINAPI smoke_worker(void *unused)
         else if (!strcmp(scenario, "showcase")) ok = showcase();
         else if (!strcmp(scenario, "fuzzfiles")) ok = fuzzfiles();
         else if (!strcmp(scenario, "rejoin") || !strcmp(scenario, "rejoinbuy") || !strcmp(scenario, "rejoinworld")) ok = rejoin();
+        else if (!strcmp(scenario, "consent") || !strcmp(scenario, "consentrefuse")) ok = consent();
         else ok = model();
     }
     InterlockedExchange(&buttons, 0);
@@ -696,7 +698,7 @@ int client_smoke_start(void)
 {
     scenario = getenv("SR_SMOKE");
     if (!scenario) return 1;
-    if (strcmp(scenario, "play") && strcmp(scenario, "crash") && strcmp(scenario, "menus") && strcmp(scenario, "buildings") && strcmp(scenario, "level") && strcmp(scenario, "model") && strcmp(scenario, "rejoin") && strcmp(scenario, "rejoinbuy") && strcmp(scenario, "rejoinworld") && strcmp(scenario, "windowmodes") && strcmp(scenario, "masterip") && strcmp(scenario, "joinflood") && strcmp(scenario, "lanscan") && strcmp(scenario, "badfiles") && strcmp(scenario, "assets") && strcmp(scenario, "dllmodels") && strcmp(scenario, "showcase") && strcmp(scenario, "fuzzfiles"))
+    if (strcmp(scenario, "play") && strcmp(scenario, "crash") && strcmp(scenario, "menus") && strcmp(scenario, "buildings") && strcmp(scenario, "level") && strcmp(scenario, "model") && strcmp(scenario, "rejoin") && strcmp(scenario, "rejoinbuy") && strcmp(scenario, "rejoinworld") && strcmp(scenario, "windowmodes") && strcmp(scenario, "masterip") && strcmp(scenario, "joinflood") && strcmp(scenario, "lanscan") && strcmp(scenario, "badfiles") && strcmp(scenario, "assets") && strcmp(scenario, "dllmodels") && strcmp(scenario, "showcase") && strcmp(scenario, "fuzzfiles") && strcmp(scenario, "consent") && strcmp(scenario, "consentrefuse"))
         return fail("unknown scenario");
     {
         const char *directory = getenv("SR_SMOKE_OUTPUT");

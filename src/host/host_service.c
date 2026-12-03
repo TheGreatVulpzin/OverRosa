@@ -315,6 +315,38 @@ static void serve_http(Host *host, SOCKET listener)
     closesocket(s);
 }
 
+/* ---- the server list ---- */
+
+/* The client lists a server by its answer to a query (type 0): the version, the game type, the players, the
+ * name and the account key. The bits go from the low end of each byte. The service answers it so that a
+ * client can find the service in its list, as it finds a game server. */
+static void answer_query(SOCKET udp, const struct sockaddr_in *from, const uint8_t *packet, int length)
+{
+    uint8_t reply[64];
+    const char *name = getenv("OVERROSA_HOST_NAME");
+    int at = 0, game_type = 3, players = 0, max_players = 16;
+
+    if (length < 10 || packet[4] != 0)
+        return;
+    memcpy(reply, packet, 4);
+    at = 4;
+    reply[at++] = 1;
+    reply[at++] = 24;
+    memcpy(reply + at, packet + 6, 4);
+    at += 4;
+    reply[at++] = (uint8_t)(game_type | (players & 15) << 4);
+    reply[at++] = (uint8_t)((players >> 4) | (max_players & 15) << 4);
+    reply[at++] = (uint8_t)(max_players >> 4);
+    memset(reply + at, 0, 32);
+    strncpy((char *)reply + at, name != NULL ? name : "OverRosa Host", 31);
+    at += 32;
+    if (packet[5] > 6) {
+        memset(reply + at, 0x5a, 4);
+        at += 4;
+    }
+    sendto(udp, (const char *)reply, at, 0, (const struct sockaddr *)from, sizeof *from);
+}
+
 /* ---- main ---- */
 
 int main(int argc, char **argv)
@@ -423,7 +455,9 @@ int main(int argc, char **argv)
                 verdict = host_on_packet(host, &address, packet, (size_t)got, GetTickCount64(), &reply);
                 if (reply.length > 0)
                     sendto(udp, (const char *)reply.data, (int)reply.length, 0, (struct sockaddr *)&from, from_size);
-                if (verdict == HOST_PACKET_GAME)
+                if (verdict == HOST_PACKET_GAME && got >= 5 && packet[4] == 0)
+                    answer_query(udp, &from, packet, got);
+                else if (verdict == HOST_PACKET_GAME)
                     printf("udp: %d bytes from %u.%u.%u.%u:%u go to the game\n", got, address.ip[0], address.ip[1],
                            address.ip[2], address.ip[3], address.port);
                 fflush(stdout);
