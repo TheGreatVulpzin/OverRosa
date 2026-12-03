@@ -211,6 +211,7 @@ static int assetfiles(void)
     int desert_width = cl_data_texture[sr_data_texturelist.desert].width;
     int ak_model = sr_data_modellist.item[0];
     int default_ak_tris = cl_data_model[ak_model].num_tris;
+    int half_brown_width = cl_data_texture[sr_data_texturelist.half_brown].width;
 
     _mkdir("model");
     remove("overrosa/mods/active.txt");
@@ -348,6 +349,16 @@ static int assetfiles(void)
     as_mods(NULL, NULL);
     bad_check("asset-model-back-run", 1, run_on_main(as_reload_task));
     bad_check("asset-model-back", default_ak_tris, cl_data_model[ak_model].num_tris);
+
+    /* A generated texture: the picture of a mod replaces it, and the generated one comes back. */
+    bad_check("asset-generated-default", 128, half_brown_width);
+    as_copy("texture/mic.png", "overrosa/mods/zz_a/texture/gen_half_brown.png");
+    as_mods("zz_a", NULL);
+    bad_check("asset-generated-run", 1, run_on_main(as_reload_task));
+    bad_check("asset-generated-mod", mic_width, cl_data_texture[sr_data_texturelist.half_brown].width);
+    as_mods(NULL, NULL);
+    bad_check("asset-generated-back-run", 1, run_on_main(as_reload_task));
+    bad_check("asset-generated-back", half_brown_width, cl_data_texture[sr_data_texturelist.half_brown].width);
     as_mods("zz_a", NULL);
 
     /* Back to the game: the loaders do not find the files of the mod. */
