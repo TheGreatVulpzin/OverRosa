@@ -1,0 +1,56 @@
+# The consent screen and the screens around it
+
+Approved by the owner on 2026-12-03. The texts are in English, as the rest of the game. The screens use the menu look of the game. This is the text and the rules. The code comes with M5.
+
+## The consent screen
+
+The client shows it when the server offers at least one mod.
+
+```
+[server image 128x128]   <server name>
+                         <message of the day, up to 256 characters>
+
+MODS                                    SIZE
+[x] Sharp AK  1.0                       40 KB    Optional
+[x] Desert Textures  2.1                1.2 MB   Optional
+[x] Small City  0.3                     4 KB     Required: changes the map
+Total download: 1.2 MB
+
+SERVER PLUGINS (information only)
+Bans 0.1.0
+
+YOUR MODS [i]
+Red Hands 1.0
+
+[Join]   [Join without optional mods]   [Cancel]
+[ ] Remember my choice
+```
+
+The screen has no text that explains it (the games with a server screen, like Unturned and Garry's Mod, have none). The only help is the `[i]` next to `YOUR MODS`.
+
+Rules:
+
+1. A mod that is `required` shows its box checked and dimmed, and the player cannot change it. `Join without optional mods` turns off every optional mod. Cancel returns to the menu.
+2. `SERVER PLUGINS` shows only what the server sent (name and version). The client never downloads or runs a plugin. With no plugin the block is not shown.
+3. `YOUR MODS` lists the client mods that are on. The client always sends this list to the server (the id, the version and the hash of the file list of each mod), so the screen only shows it. The list holds only cosmetic mods. With no client mod the block is not shown. The `[i]` next to the title shows this text: `The server can see this list.`
+4. `Remember my choice` keeps one value: the hash of the whole list of files that the player accepted, with the choices of the optional mods. The next join to a server whose offer has the same hash skips this screen. A changed offer shows the screen again. The client does not keep the address of the server, and a server cannot read this value.
+5. The server name comes from the server list or from the address that the player typed. The message and the image come from the offer (see below). The client cuts the name to 64 characters and the message to 256, shows plain text only (no control characters), and decodes the image with the same hardened PNG reader as the textures.
+
+## The offer fields for this screen
+
+The offer gets two optional fields (`protocol.md`). A client that does not know them skips them.
+
+| Field | Meaning |
+| --- | --- |
+| `motd` | The message of the day. UTF-8 text, at most 256 characters. |
+| `icon` | The image of the server: a file entry like the files of a mod (`path`, `sha256`, `size`), a PNG of at most 256 KB and 256 by 256 pixels. The client shows it scaled to 128 by 128. |
+
+## The screens around it
+
+- **Download:** `Downloading... 3 of 5 files (1.2 MB of 4.0 MB)` and a `[Cancel]` button. Cancel joins with the default files if no mod is `required`, and returns to the menu if one is.
+- **Incompatible server:** the title is `You cannot join this server`. The next line is `Your client is incompatible with this server:` and then the reason of the server (at most 128 characters), for example `Version is below 1.2.5 (capability id not supported)`. The client shows the reason as it is. One button: `[Back]`.
+- **A file fails the hash check:** `A file from this server failed the hash check. Please try again.` The client drops the file, shows the name of the file, and offers `[Try again]` and `[Cancel]`.
+
+## What the hash check is
+
+The offer gives the SHA-256 of each file (a code of 64 characters, like a fingerprint). After the download the client computes the same code from the file it got and compares the two. A file that is different in one byte is dropped. The check catches a damaged download, a file that was swapped on the way, and a mirror that served another file. Before the hash the client also checks the size, the path and the type of the content. The hash does not say that a file is good, only that it is the file that the server announced.

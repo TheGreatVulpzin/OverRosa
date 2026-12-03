@@ -120,6 +120,7 @@ The answer to the offer request is a JSON object, at most 256 KB.
 Rules:
 
 - `urls` is optional. It is a list of at most 4 HTTPS addresses, each at most 512 characters. The client tries them in order, only for a domain that is in its trusted list, and uses the HTTP service of the server as the last choice. The hash decides: a file that does not match the hash is dropped, whatever its source. A server that has no `urls` for a file serves it itself.
+- `motd` is optional: a text of at most 256 characters for the consent screen. `icon` is optional: a file entry like the files of a mod (`path`, `sha256`, `size`) with a PNG of at most 256 KB and 256 by 256 pixels. A client that does not know these fields skips them (`consent-screen.md`). The reader of the offer will check them in M5.
 - `plugins` is optional and is information only. The client shows it on the consent screen and never downloads or runs anything from it. The server chooses what to list. The client shows at most 32 entries and cuts each text.
 - The order of `mods` is the order of the layers. When two mods have the same `path`, the later one wins and the client warns the player.
 - `required` means the client must have the mod to join. A map mod is always `required`.
