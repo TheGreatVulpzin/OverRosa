@@ -35,7 +35,7 @@ Rules:
 - A vanilla client ignores the ring, and a vanilla server never sends one. A client that gets a type 6 with no ring before it knows that the server has no OverRosa.
 - The hold must happen before the game server creates the player and the connection (it does that on the join). The host module runs the ring in the code that calls the game, not in the game.
 - The token and the number come from the secure random source of the operating system, never from the game random function.
-- The server keeps the waiting connections in a separate table with a limit. It drops the oldest entries when the table is full.
+- The server keeps the waiting connections in a separate table with a limit. It limits the entries for each IP address and each network block. When the table is full, it drops the oldest entry of the block with the most entries.
 - The server sends at most 5 rings to one address and port, and keeps at most 16 waiting peers for one IP address. A peer above that gets no ring (and its join stays held).
 - An answer with the wrong size or an unknown `api` gets no reaction.
 - A client with `overrosa=0` in its settings ignores the ring.
@@ -135,8 +135,9 @@ Rules:
 
 ## Downloads from `urls`
 
-- HTTPS only. A plain `http` address, an IP address as host, `localhost`, a name that resolves to a private or loopback address, and an address with a user name or a fragment are refused.
+- HTTPS only. A plain `http` address, an IP address as host, `localhost`, a name of the local machine (one label, `.local`, `.internal`, `.lan`, `.localhost`), a port and an address with a user name or a fragment are refused. The client does not check where a trusted name resolves: the trusted list is the protection, and a host the player allowed is the player's choice.
 - The host name must be in the trusted list of the client or the player must allow it (see the plan, "Where files come from"). The default list holds `github.com`, `release-assets.githubusercontent.com` and `objects.githubusercontent.com`. A release asset of GitHub answers 302 from `github.com` to a signed address on `release-assets.githubusercontent.com` (checked on 2026-12-01). The signed address expires, so the client asks the first address again after a 403 or 404 on the second hop.
+- A redirect location may be longer than an address of the offer (a signed address of GitHub has about 1000 characters). The client reads an address of up to 2048 characters, and the offer keeps its limit of 512.
 - The client follows redirects itself, at most 3 hops, and each hop must pass the same rules. A redirect to another host that is not trusted, or to `http`, ends the download. On Windows the client sets WinHTTP to not redirect by itself (`WINHTTP_OPTION_DISABLE_FEATURE`, `WINHTTP_DISABLE_REDIRECTS`) and reads the `Location` header. This was tested with the WinHTTP COM object.
 - The client never sends the session token, the name or the account of the player to an external address. It sends no cookie.
 - The client reads at most `size + 1` bytes and stops on a time limit for the whole download and a limit for the time without data.
@@ -189,3 +190,11 @@ The client uses the lower value of its own limit and the limit that the user set
 ## Versions
 
 A change that old clients cannot read raises `api`. A new field that old clients can skip stays in version 1.
+
+The readers are made to grow:
+
+- The offer reader skips a key that it does not know, in the offer, in a mod and in a file.
+- The ring and the answer have a flags byte. A reader keeps the bits that it does not know and ignores them.
+- The client reads a ring that is longer than 21 bytes (a later `api`) and skips the extra bytes. The ring is still never longer than the join. The answer has the exact size of the `api` that the client chose, which is never above the `api` of the host.
+- A call that is not in version 1 gets 404, so a later version can add one (for example the list of the mods that the player accepted).
+- A new kind of content (a weapon, an entity) needs a new kind of slot. That is a change of `api`, not of the format of the offer.

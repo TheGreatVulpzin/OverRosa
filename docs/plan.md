@@ -279,6 +279,7 @@ Status (2026-12-02): done. `docs/host.md` describes the module. The service `ove
 2. The consent screen, the progress screen and the message for an incompatible server.
 3. Tests against a vanilla server (no TCP), a slow host, a host that sends too much, a bad hash, a wrong size and a host that closes in the middle.
 4. Done when the client joins a vanilla server with no delay beyond the handshake tries, and joins a host with a mod and shows the files.
+5. Status (2026-12-03): steps 1 and 2 are done, and so are the tabs of the consent screen, the download from the addresses of the offer (`url_fetch.c`, tested on a real GitHub release), the websites screen with `trusted.txt`, `urls.txt` in the host and the Mod Manager (`mod-manager.md`). The branch is `m5-urls` and it depends on the pull request of the tabs. Open: the full test on a real server with a friend, other window sizes, a list of more than 6 mods on the screen, and the vanilla info screen.
 
 ### M6. Maps and models end to end
 
@@ -297,11 +298,16 @@ Status (2026-12-02): done. `docs/host.md` describes the module. The service `ove
 
 - The SubVulpes module that wraps the host library and reads the mods from its `mods/` folder. The core parts (map load from a mod, the holding game, the saved world) are SubVulpes work.
 - Install of a Workshop mod from the OverRosa client, and mod addresses (Workshop, GitHub) in the offer.
+- The packaging system of the mods (decided 2026-12-03). It comes with the pack tool of M4 (item 1, not built) and it adds three things to the Mod Manager:
+  - The options of a mod: a section of `mod.ini` that the author writes. The panel `DETAILS` shows them for the selected mod, and the value that the player picks stays on the disk. A mod with many options can bring its own screen, but that is a script, so it waits for Lua. The simple kinds come first: on or off, a number, and a choice from a list.
+  - A description and tags of the mod: two new keys of `mod.ini`. `DETAILS` shows them. The tags are for a filter in the list.
+  - A tab `Workshop` in the Mod Manager. It does not work at first, because the Workshop is SubVulpes work. It becomes a real list when the pack source of SubVulpes can give mods to the client.
 - Weapon and item models of our own, to replace the local test models that come from a third party DLL (those are internal only and never go in a release or a demo mod).
 - Models with bones.
 - A 64 bit build, if the audit shows that the memory of 32 bits is a limit. Work: find every pointer stored in an `int`, check each size assert of a record that holds a pointer, build SDL2, OpenAL and Speex for 64 bits, and decide about the float math (the 32 bit build uses x87, a 64 bit build uses SSE, so the last bits of some results change). The clean native client has no lifted code, so it is the first target.
 - A Vulkan renderer, only if a profile shows that the client is limited by the OpenGL driver. The first step is a small renderer interface in front of the GL calls (this also helps a 64 bit build and the tests). A run of the OpenGL client on a translation layer (for example Zink) costs no code and shows if Vulkan would help.
 - A list of servers with OverRosa support, if the master server lets it.
+- New content with new rules (weapons, entities, anything the base game does not have). The 0.1 API carries files for fixed slots only, so it cannot describe a rule. The server must handle a client that does not have the mod in one of two ways: it refuses the client (a `required` mod, or the policy answer REFUSE), or it gives that client a stand-in (for example a base weapon in place of the new one). The stand-in is server work. It needs one fact that the host does not have today: which optional mods the player accepted on the consent screen. The offer request is sent before the consent screen, so it cannot carry that. A second small call from the client after the choice (the list of accepted mod ids, checked against the offer) would give it, and `HostClient` would get the list. Decided 2026-12-03: leave a place for this in the API, and build it when SubVulpes needs it.
 
 ## Mod format
 
@@ -323,6 +329,7 @@ OverRosa has its own mod format. It does not depend on SubVulpes, so OverRosa wo
 5. **No limit on the servers.** The client joins any server, as the game does. No master server list is required. The protection is on the side of the files: consent for each server, hard limits on size and rate, a quota for the cache, and a local list of servers that the player blocks or trusts.
 6. **A debug executable.** The normal build ignores `SR_DEBUGIT`. A second executable has the editors and the model viewer and cannot join a server: it starts the game and the demo only.
 7. **Editors.** The editors of the game stay as they are. A map editor from outside writes the formats that the game reads (`.sbb` versions 6 to 10, `.sbl` versions 1 and 2, `.sbc` version 6) into a folder of a mod.
+8. **Settings of a mod (decided 2026-12-03).** The mod author gives the options of the mod, not the client. The Mod Manager shows them for the selected mod and the player changes them there. A mod with many options can bring its own screen instead. That screen is a script, so it waits for the Lua system (the `scripts/` folder is refused in 0.1). The options are declared in a section of `mod.ini`. The keys of that section are not decided yet.
 
 ## New content
 

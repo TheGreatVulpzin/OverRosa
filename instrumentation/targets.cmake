@@ -166,7 +166,7 @@ target_compile_definitions(test_host PRIVATE _CRT_SECURE_NO_WARNINGS)
 
 # Test of the host module: the ring and the answer, the policy, the HTTP calls and the reader of the
 # offer request, on a fake disk. It needs no game file, no socket and no window.
-add_executable(test_host_proto instrumentation/tests/test_host_proto.c src/host/host.c src/host/host_request.c
+add_executable(test_host_proto instrumentation/tests/test_host_proto.c src/host/host.c src/host/host_head.c src/host/host_request.c
     src/host/host_catalog.c src/host/host_offer.c src/common/wire.c src/common/offer.c src/common/json_read.c
     src/common/sha256.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c)
 target_include_directories(test_host_proto PRIVATE src/common src/host)
@@ -175,7 +175,7 @@ target_compile_definitions(test_host_proto PRIVATE _CRT_SECURE_NO_WARNINGS)
 
 # The host service (it serves a folder of mods over real sockets) and its test client. The script
 # instrumentation/tests/test_host_service.ps1 runs them against each other on the loopback address.
-add_executable(overrosa_host src/host/host_service.c src/host/host.c src/host/host_request.c
+add_executable(overrosa_host src/host/host_service.c src/host/host.c src/host/host_head.c src/host/host_request.c
     src/host/host_catalog.c src/host/host_offer.c src/common/wire.c src/common/offer.c src/common/json_read.c
     src/common/sha256.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c)
 target_include_directories(overrosa_host PRIVATE src/common src/host)
@@ -198,19 +198,32 @@ target_include_directories(test_fetch PRIVATE src/common)
 target_compile_options(test_fetch PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(test_fetch PRIVATE _CRT_SECURE_NO_WARNINGS)
 
+# Test of the download from external HTTPS addresses against a fake web (redirects, trusted hosts, bad hash), and a
+# probe that does the same with WinHTTP against a real web server (run by hand).
+add_executable(test_url_fetch instrumentation/tests/test_url_fetch.c src/client/overrosa/url_fetch.c src/common/sha256.c)
+target_include_directories(test_url_fetch PRIVATE src/common src/client/overrosa)
+target_compile_options(test_url_fetch PRIVATE /W4 /WX /utf-8)
+target_compile_definitions(test_url_fetch PRIVATE _CRT_SECURE_NO_WARNINGS)
+
+add_executable(url_probe instrumentation/tests/url_probe.c src/client/overrosa/url_fetch.c src/client/overrosa/url_winhttp.c src/client/overrosa/fetch.c src/common/sha256.c)
+target_include_directories(url_probe PRIVATE src/common src/client/overrosa)
+target_compile_options(url_probe PRIVATE /W4 /WX /utf-8)
+target_compile_definitions(url_probe PRIVATE _CRT_SECURE_NO_WARNINGS)
+target_link_libraries(url_probe PRIVATE winhttp ws2_32)
+
 # Test of the cache of the offered files and of the step from an offer to the session layer, on a fake
 # disk and on the real disk (in a folder of its own). It needs no game file and no window.
 add_executable(test_cache instrumentation/tests/test_cache.c src/client/overrosa/asset_cache.c src/client/overrosa/cache_disk.c
-    src/client/overrosa/offer_memory.c
+    src/client/overrosa/offer_memory.c src/client/overrosa/trusted_hosts.c src/client/overrosa/mod_manager.c src/client/overrosa/url_fetch.c
     src/client/overrosa/session_files.c src/common/asset_core.c src/common/asset_slots.c src/common/name_rules.c
     src/common/mod_manifest.c src/common/sha256.c)
-target_include_directories(test_cache PRIVATE src/common)
+target_include_directories(test_cache PRIVATE src/common src/client/overrosa)
 target_compile_options(test_cache PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(test_cache PRIVATE _CRT_SECURE_NO_WARNINGS)
 
 # Test of the join flow of the client on a fake server and a fake disk, and the same flow against a real host
 # over the loopback address (join_probe, run by test_host_service.ps1).
-add_executable(test_join_flow instrumentation/tests/test_join_flow.c src/client/overrosa/join_flow.c src/client/overrosa/join_task.c src/client/overrosa/fetch.c
+add_executable(test_join_flow instrumentation/tests/test_join_flow.c src/client/overrosa/join_flow.c src/client/overrosa/join_task.c src/client/overrosa/fetch.c src/client/overrosa/url_fetch.c
     src/common/wire.c src/common/offer.c src/common/json_read.c src/client/overrosa/asset_cache.c src/client/overrosa/session_files.c
     src/common/asset_core.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c
     src/common/sha256.c src/host/host_request.c)
@@ -218,7 +231,7 @@ target_include_directories(test_join_flow PRIVATE src/common src/host)
 target_compile_options(test_join_flow PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(test_join_flow PRIVATE _CRT_SECURE_NO_WARNINGS)
 
-add_executable(join_probe instrumentation/tests/join_probe.c src/client/overrosa/join_flow.c src/client/overrosa/fetch.c
+add_executable(join_probe instrumentation/tests/join_probe.c src/client/overrosa/join_flow.c src/client/overrosa/fetch.c src/client/overrosa/url_fetch.c
     src/client/overrosa/fetch_winsock.c src/client/overrosa/cache_disk.c src/common/wire.c src/common/offer.c src/common/json_read.c
     src/client/overrosa/asset_cache.c src/client/overrosa/session_files.c src/common/asset_core.c src/common/asset_slots.c
     src/common/name_rules.c src/common/mod_manifest.c src/common/sha256.c)

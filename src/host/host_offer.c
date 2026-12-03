@@ -108,7 +108,19 @@ static void put_mod(Buffer *buffer, const HostMod *mod)
     for (i = 0; i < mod->file_count; i++) {
         put(buffer, "%s{\"path\":", i > 0 ? "," : "");
         put_string(buffer, mod->files[i].path);
-        put(buffer, ",\"sha256\":\"%s\",\"size\":%u}", mod->files[i].sha256, (unsigned)mod->files[i].size);
+        put(buffer, ",\"sha256\":\"%s\",\"size\":%u", mod->files[i].sha256, (unsigned)mod->files[i].size);
+        if (mod->files[i].url_count > 0) {
+            int u;
+
+            put(buffer, ",\"urls\":[");
+            for (u = 0; u < mod->files[i].url_count; u++) {
+                if (u > 0)
+                    put(buffer, ",");
+                put_string(buffer, mod->files[i].urls[u]);
+            }
+            put(buffer, "]");
+        }
+        put(buffer, "}");
     }
     put(buffer, "]}");
 }

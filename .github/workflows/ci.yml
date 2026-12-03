@@ -60,6 +60,9 @@ jobs:
       - name: HTTP client tests (fake servers)
         shell: cmd
         run: build\hook\test_fetch.exe
+      - name: Download from external addresses (fake web)
+        shell: cmd
+        run: build\hook\test_url_fetch.exe
       - name: Cache and session tests
         shell: cmd
         run: build\hook\test_cache.exe

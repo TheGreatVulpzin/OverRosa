@@ -4,14 +4,14 @@
 #
 # Usage:  powershell -NoProfile -ExecutionPolicy Bypass -File tools\overfuzz.ps1
 #           With no argument the program shows the start menu. With any argument it starts at once:
-#           [-Minutes 30] [-Target all|offer|request|host] [-Priority Idle|BelowNormal|Normal]
+#           [-Minutes 30] [-Target all|offer|request|head|host] [-Priority Idle|BelowNormal|Normal]
 #           [-MemoryMB 1024] [-Rebuild] [-NoIntro]
 # Keys:   Q = stop the job and keep the corpus.
 # A crash leaves a file crash-* in build\fuzz_<target>. The corpus is in build\fuzz_<target>\corpus.
 # The text of this file is plain ASCII on purpose. The block letters are made at run time.
 param(
     [int]$Minutes = 30,
-    [ValidateSet('all', 'offer', 'request', 'host')][string]$Target = 'all',
+    [ValidateSet('all', 'offer', 'request', 'head', 'host')][string]$Target = 'all',
     [ValidateSet('Idle', 'BelowNormal', 'Normal')][string]$Priority = 'BelowNormal',
     [int]$MemoryMB = 1024,
     [switch]$Rebuild,
@@ -28,11 +28,13 @@ $targets = @{
                  Sources = 'src\common\name_rules.c src\common\asset_slots.c src\common\offer.c src\common\json_read.c' }
     request = @{ Title = 'REQUEST AND WIRE READERS'; Harness = 'fuzz_request.c';
                  Sources = 'src\host\host_request.c src\common\json_read.c src\common\wire.c' }
+    head    = @{ Title = 'HTTP HEAD READER';         Harness = 'fuzz_head.c';
+                 Sources = 'src\host\host_head.c' }
     host    = @{ Title = 'HOST MODULE';              Harness = 'fuzz_host.c';
                  Sources = 'src\host\host.c src\host\host_request.c src\host\host_catalog.c src\host\host_offer.c src\common\wire.c src\common\offer.c src\common\json_read.c src\common\sha256.c src\common\asset_slots.c src\common\name_rules.c src\common\mod_manifest.c' }
 }
 
-function Get-Order { if ($Target -eq 'all') { return @('offer', 'request', 'host') } else { return @($Target) } }
+function Get-Order { if ($Target -eq 'all') { return @('offer', 'request', 'head', 'host') } else { return @($Target) } }
 
 # ---- screen ----
 
@@ -158,7 +160,7 @@ function Show-Boot {
     }
     [Console]::WriteLine()
     $crashes = 0
-    foreach ($name in 'offer', 'request', 'host') {
+    foreach ($name in 'offer', 'request', 'head', 'host') {
         $dir = Join-Path $root ('build\fuzz_' + $name)
         $files = Count-Files (Join-Path $dir 'corpus')
         $found = (Get-ChildItem $dir -Filter 'crash-*' -ErrorAction SilentlyContinue | Measure-Object).Count
@@ -177,7 +179,7 @@ function Show-Boot {
 # ---- start menu ----
 
 function Show-Menu {
-    $targetList = @('all', 'offer', 'request', 'host')
+    $targetList = @('all', 'offer', 'request', 'head', 'host')
     $minuteList = @(10, 30, 60, 120, 480)
     $priorityList = @('Idle', 'BelowNormal', 'Normal')
     $memoryList = @(512, 1024, 2048)
@@ -292,6 +294,10 @@ function Add-Seeds([string]$name, [string]$dir) {
         [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_request'), [byte[]](, 1 + [Text.Encoding]::ASCII.GetBytes($json)))
         $ring = [byte[]](0, 0x37, 0x44, 0x46, 0x50, 0x40, 1, 1, 1, 2, 3, 4, 1, 2, 3, 4, 5, 6, 7, 8, 0x92, 0x10)
         [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_ring'), $ring)
+    } elseif ($name -eq 'head') {
+        $head = "POST /overrosa/v1/offer HTTP/1.1`r`nHost: a`r`nX-OverRosa-Session: 0123456789abcdef`r`nContent-Length: 12`r`n`r`n"
+        [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_head'), [Text.Encoding]::ASCII.GetBytes($head))
+        [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_get'), [Text.Encoding]::ASCII.GetBytes("GET /overrosa/v1/asset/abc HTTP/1.0`r`n`r`n"))
     } else {
         [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_a'), [byte[]](0, 0, 1, 1, 1, 9, 1, 0, 0x11, 3, 0x1b, 1, 2, 3))
         [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_b'), [byte[]](4, 0, 1, 1, 0, 2, 0, 3, 5, 0x1b, 1, 1, 123, 125))

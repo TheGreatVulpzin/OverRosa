@@ -39,7 +39,8 @@ void wire_ring_write(uint8_t out[WIRE_RING_SIZE], const WireRing *ring)
 
 int wire_ring_read(const uint8_t *packet, size_t length, WireRing *ring)
 {
-    if (length != WIRE_RING_SIZE || wire_type(packet, length) != WIRE_TYPE_RING || packet[5] < 1)
+    /* A ring of a later api can be longer: the reader takes the first fields and skips the rest. */
+    if (length < WIRE_RING_SIZE || wire_type(packet, length) != WIRE_TYPE_RING || packet[5] < 1)
         return 0;
     ring->api = packet[5];
     ring->flags = packet[6];

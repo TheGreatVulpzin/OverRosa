@@ -51,6 +51,7 @@
 #include "setup/simulation.h"
 #include "system.h"
 #include "../../game/player.h"
+#include "menu/mod_manager_menu.h"
 #include "menu/overrosa_join.h"
 #include "menu/web.h"
 #include "setup/client_setup.h"
@@ -1060,7 +1061,7 @@ void __cdecl joinmenu(void)
 
 enum {
     MAIN_EXIT, MAIN_OPTIONS, MAIN_VOICE, MAIN_JOIN, MAIN_START, MAIN_DEMO_2, MAIN_DEMO, MAIN_EDITOR,
-    MAIN_TWITTER, MAIN_WEBSITE
+    MAIN_TWITTER, MAIN_WEBSITE, MAIN_MOD_MANAGER
 };
 
 #define KEY_O 0x12
@@ -1178,7 +1179,8 @@ static int main_setup(void)
 }
 
 /* Make the items of one frame: a column of buttons from Exit up to Editor, then the two links.
- * Without debugit the Editor item is empty, so the item numbers stay the same. */
+ * Without debugit the Editor item is empty, so the item numbers stay the same. The button Mod Manager is
+ * the last item, so the numbers of the others stay. It sits above Voice Options, and the buttons above it move up one row. */
 static void main_items(void)
 {
     static const struct {
@@ -1186,7 +1188,7 @@ static void main_items(void)
         int key;
     } buttons[7] = {{"Exit", KEY_ESCAPE}, {"Options", KEY_O},  {"Voice Options", KEY_V}, {"Join", KEY_J},
                     {"Start", KEY_S},     {"Demo 2", KEY_R},   {"Demo", KEY_D}};
-    float y = 480.0f;
+    float y = 480.0f, mods_y = 0.0f;
     int i;
 
     cl_data_menu_item_count = 0;
@@ -1194,6 +1196,10 @@ static void main_items(void)
         createmenubutton(buttons[i].text, 512.0f, y, 192.0f, 32.0f, 16.0f, 1, 1.0f, 1.0f, 1.0f, 1.0f);
         setmenuitem(OPTION_KEY, buttons[i].key);
         y = (float)(y - 32.0);
+        if (i == 2) {
+            mods_y = y;
+            y = (float)(y - 32.0);
+        }
     }
     if (sr_data_debugit == 0) {
         createmenuitemempty();
@@ -1205,6 +1211,7 @@ static void main_items(void)
     setmenuitem(OPTION_LINK, 0, sr_data_texturelist.twitter);
     createmenubutton("CrypticSea", 4.0f, 636.0f, 192.0f, 96.0f, 16.0f, 8, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(OPTION_LINK, 0, sr_data_texturelist.logo);
+    createmenubutton("Mod Manager", 512.0f, mods_y, 192.0f, 32.0f, 16.0f, 1, 1.0f, 1.0f, 1.0f, 1.0f);
 }
 
 /* Pose human 0 for the menu model: bone 0 at the human place with no turn, and each other
@@ -1318,6 +1325,8 @@ static void main_actions(void)
         joinmenu();
     if (items[MAIN_VOICE].pressed != 0)
         voiceoptionsmenu();
+    if (items[MAIN_MOD_MANAGER].pressed != 0)
+        modmanagermenu();
     if (items[MAIN_OPTIONS].pressed != 0)
         optionsmenu();
     if (items[MAIN_TWITTER].pressed != 0) {

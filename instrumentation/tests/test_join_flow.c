@@ -32,7 +32,7 @@ static void check(const char *name, int ok)
 
 static unsigned char tex[200], snd[300], model[400], city[100];
 static char h_tex[65], h_snd[65], h_model[65], h_city[65];
-static char offer_ok[2048];
+static char offer_ok[2048], offer_urls[3072];
 static const char offer_none[] = "{\"api\":1,\"status\":\"none\",\"mods\":[]}";
 static const char offer_incompatible[] =
     "{\"api\":1,\"status\":\"incompatible\",\"reason\":\"Needs a client that loads maps.\",\"mods\":[]}";
@@ -61,11 +61,26 @@ static void make_data(void)
              "{\"path\":\"data/city.sbc\",\"sha256\":\"%s\",\"size\":%u}]}]}",
              h_tex, (unsigned)sizeof tex, h_snd, (unsigned)sizeof snd, h_model, (unsigned)sizeof model, h_tex,
              (unsigned)sizeof tex, h_city, (unsigned)sizeof city);
+    /* The same offer with addresses: the texture is on a trusted host, the sound has an address on a host that is
+     * not trusted and then one with a changed file, the model has an address that answers 404. */
+    snprintf(offer_urls, sizeof offer_urls,
+             "{\"api\":1,\"status\":\"ok\",\"mods\":["
+             "{\"id\":\"look\",\"name\":\"Look\",\"version\":\"1\",\"required\":false,\"sim\":false,\"files\":["
+             "{\"path\":\"texture/desert01.png\",\"sha256\":\"%s\",\"size\":%u,\"urls\":[\"https://github.com/a/tex.png\"]},"
+             "{\"path\":\"sound/shot.wav\",\"sha256\":\"%s\",\"size\":%u,\"urls\":[\"https://untrusted.example/snd.wav\","
+             "\"https://github.com/a/snd.wav\"]}]},"
+             "{\"id\":\"gun\",\"name\":\"Gun\",\"version\":\"1\",\"required\":false,\"sim\":false,\"files\":["
+             "{\"path\":\"model/item_ak47.csm\",\"sha256\":\"%s\",\"size\":%u,\"urls\":[\"https://github.com/a/model.csm\"]},"
+             "{\"path\":\"texture/desert01.png\",\"sha256\":\"%s\",\"size\":%u}]},"
+             "{\"id\":\"map\",\"name\":\"Map\",\"version\":\"1\",\"required\":true,\"sim\":true,\"files\":["
+             "{\"path\":\"data/city.sbc\",\"sha256\":\"%s\",\"size\":%u}]}]}",
+             h_tex, (unsigned)sizeof tex, h_snd, (unsigned)sizeof snd, h_model, (unsigned)sizeof model, h_tex,
+             (unsigned)sizeof tex, h_city, (unsigned)sizeof city);
 }
 
 /* ---- the fake server ---- */
 
-enum { OFFER_GOOD, OFFER_NONE, OFFER_INCOMPATIBLE, OFFER_BROKEN, OFFER_ERROR_500 };
+enum { OFFER_GOOD, OFFER_NONE, OFFER_INCOMPATIBLE, OFFER_BROKEN, OFFER_ERROR_500, OFFER_URLS };
 
 static struct {
     int offer_mode;
@@ -115,6 +130,7 @@ static Reply respond(const char *method, const char *path, const char *session, 
         case OFFER_INCOMPATIBLE: reply.body = offer_incompatible; reply.length = strlen(offer_incompatible); break;
         case OFFER_BROKEN: reply.body = "{\"api\":1,"; reply.length = 9; break;
         case OFFER_ERROR_500: reply.status = 500; break;
+        case OFFER_URLS: reply.body = offer_urls; reply.length = strlen(offer_urls); break;
         default: reply.body = offer_ok; reply.length = strlen(offer_ok); break;
         }
         return reply;
@@ -304,6 +320,57 @@ static void core_list(void *context, const char *folder, void (*visit)(void *, c
 
 static JoinFlow flow;
 
+/* ---- the fake web (the addresses of the offer) ---- */
+
+static int url_calls;
+static char url_hosts[8][64];
+static uint64_t url_clock;
+static unsigned char url_changed[400];
+
+static FetchError web_get(void *context, const char *host, const char *path, size_t max_body, int64_t expected_size, unsigned total_ms,
+                          int (*progress)(void *, size_t, size_t), void *progress_user, UrlReply *reply)
+{
+    const unsigned char *data = NULL;
+    size_t length = 0;
+
+    (void)context;
+    (void)max_body;
+    (void)expected_size;
+    (void)total_ms;
+    (void)progress;
+    (void)progress_user;
+    if (url_calls < 8)
+        snprintf(url_hosts[url_calls], sizeof url_hosts[0], "%s%s", host, path);
+    url_calls++;
+    reply->status = 404;
+    if (strcmp(host, "github.com") == 0 && strcmp(path, "/a/tex.png") == 0) {
+        data = tex;
+        length = sizeof tex;
+    } else if (strcmp(host, "github.com") == 0 && strcmp(path, "/a/snd.wav") == 0) {
+        memcpy(url_changed, snd, sizeof snd);
+        url_changed[10] ^= 0x33;
+        data = url_changed;
+        length = sizeof snd;
+    }
+    if (data != NULL) {
+        reply->status = 200;
+        reply->body = malloc(length + 1);
+        memcpy(reply->body, data, length);
+        reply->body[length] = 0;
+        reply->length = length;
+    }
+    return FETCH_OK;
+}
+
+static uint64_t web_now(void *context)
+{
+    (void)context;
+    return url_clock += 10;
+}
+
+static const UrlIo url_io = {NULL, web_get, web_now};
+static int use_urls;
+
 static JoinHooks hooks(void)
 {
     JoinHooks h;
@@ -318,6 +385,7 @@ static JoinHooks hooks(void)
     h.client_version[2] = 0;
     h.can_load_maps = 1;
     h.limits = offer_default_limits();
+    h.url_io = use_urls ? &url_io : NULL;
     return h;
 }
 
@@ -637,6 +705,94 @@ static void test_download(void)
     join_flow_end(&flow);
 }
 
+/* The files that have addresses: a trusted address is used, one that is not trusted is skipped, a bad or missing
+ * file falls back to the server. The server never sees the addresses and the web never sees the session. */
+static void test_urls(void)
+{
+    SessionChoice choice;
+    int i;
+
+    use_urls = 1;
+    url_calls = 0;
+    start_with_ring();
+    server.offer_mode = OFFER_URLS;
+    join_flow_get_offer(&flow);
+    check("urls: the offer reads", flow.state == JOIN_CONSENT && flow.offer.mods[0].files[0].url_count == 1 && flow.offer.mods[0].files[1].url_count == 2);
+    choice = session_take_all(&flow.offer);
+    check("urls: ready", join_flow_download(&flow, &choice, NULL, NULL) == JOIN_READY);
+    check("urls: the web was asked 3 times (texture, changed sound, missing model)", url_calls == 3);
+    check("urls: the host that is not trusted was never asked", strcmp(url_hosts[0], "github.com/a/tex.png") == 0 &&
+                                                                   strcmp(url_hosts[1], "github.com/a/snd.wav") == 0 &&
+                                                                   strcmp(url_hosts[2], "github.com/a/model.csm") == 0);
+    check("urls: the server gave the sound, the model and the map", server.asset_requests == 3);
+    check("urls: every file is in the cache", cache_verify(h_tex, sizeof tex) && cache_verify(h_snd, sizeof snd) &&
+                                                  cache_verify(h_model, sizeof model) && cache_verify(h_city, sizeof city));
+    check("urls: the sound in the cache is the good one", cache_verify(h_snd, sizeof snd));
+    for (i = 0; i < 3; i++)
+        check("urls: no session token in an address", strstr(url_hosts[i], flow.session) == NULL);
+    join_flow_end(&flow);
+
+    /* The hosts that the player was not asked about. */
+    {
+        JoinSource sources[JOIN_MAX_SOURCES];
+        SessionChoice none;
+
+        start_with_ring();
+        server.offer_mode = OFFER_URLS;
+        join_flow_get_offer(&flow);
+        choice = session_take_all(&flow.offer);
+        check("sources: one host is not trusted", join_flow_sources(&flow, &choice, sources, JOIN_MAX_SOURCES) == 1 &&
+                                                      strcmp(sources[0].host, "untrusted.example") == 0 && sources[0].files == 1 &&
+                                                      sources[0].bytes == sizeof snd);
+        memset(&none, 0, sizeof none);
+        for (i = 0; i < flow.offer.mod_count; i++)
+            none.take[i] = (unsigned char)flow.offer.mods[i].required;
+        check("sources: a mod that is not taken adds no host", join_flow_sources(&flow, &none, sources, JOIN_MAX_SOURCES) == 0);
+        check("sources: a host that is not a plain name is refused",
+              !join_flow_allow_host(&flow, "Untrusted.Example") && !join_flow_allow_host(&flow, "localhost") &&
+                  !join_flow_allow_host(&flow, "127.0.0.1") && !join_flow_allow_host(&flow, "") && !join_flow_allow_host(&flow, "a b.example") &&
+                  !join_flow_allow_host(&flow, NULL) && flow.allowed_count == 0);
+        check("sources: the player allows the host", join_flow_allow_host(&flow, "untrusted.example") && join_flow_allow_host(&flow, "untrusted.example") &&
+                                                          flow.allowed_count == 1);
+        check("sources: an allowed host is not asked again", join_flow_sources(&flow, &choice, sources, JOIN_MAX_SOURCES) == 0);
+        url_calls = 0;
+        check("sources: ready", join_flow_download(&flow, &choice, NULL, NULL) == JOIN_READY);
+        check("sources: the allowed host was used first", url_calls == 4 && strcmp(url_hosts[1], "untrusted.example/snd.wav") == 0);
+        join_flow_end(&flow);
+
+        /* A file that the cache has needs no host. */
+        start_with_ring();
+        server.offer_mode = OFFER_URLS;
+        cache_store(h_snd, snd, sizeof snd);
+        join_flow_get_offer(&flow);
+        choice = session_take_all(&flow.offer);
+        check("sources: a file in the cache adds no host", join_flow_sources(&flow, &choice, sources, JOIN_MAX_SOURCES) == 0);
+        join_flow_end(&flow);
+    }
+
+    /* A cache that has the texture: the web is not asked for it. */
+    url_calls = 0;
+    start_with_ring();
+    server.offer_mode = OFFER_URLS;
+    cache_store(h_tex, tex, sizeof tex);
+    join_flow_get_offer(&flow);
+    choice = session_take_all(&flow.offer);
+    check("urls: a file in the cache is not asked", join_flow_download(&flow, &choice, NULL, NULL) == JOIN_READY && url_calls == 2);
+    join_flow_end(&flow);
+
+    /* A client with no web I/O: the server gives everything. */
+    use_urls = 0;
+    url_calls = 0;
+    start_with_ring();
+    server.offer_mode = OFFER_URLS;
+    join_flow_get_offer(&flow);
+    choice = session_take_all(&flow.offer);
+    check("urls: with no web I/O the server gives every file", join_flow_download(&flow, &choice, NULL, NULL) == JOIN_READY && url_calls == 0 &&
+                                                                 server.asset_requests == 4);
+    join_flow_end(&flow);
+    use_urls = 0;
+}
+
 static void test_download_errors(void)
 {
     SessionChoice choice;
@@ -801,6 +957,7 @@ int main(void)
     test_vanilla();
     test_offer();
     test_download();
+    test_urls();
     test_download_errors();
     test_tasks();
     join_flow_end(&flow);

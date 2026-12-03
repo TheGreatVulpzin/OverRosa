@@ -16,3 +16,16 @@ The client asks the host for the offer (`fetch_offer`) and for each file (`fetch
 The code uses a `FetchIo` (open, send, receive, close, clock). The tests give it a fake server that is a script of chunks with delays, so a slow host, a host that sends too much, a host that closes in the middle, a wrong size and a bad hash run in a few milliseconds. The game uses `fetch_winsock_io()`. The address is a number: the client makes no name lookup.
 
 The plain HTTP port carries no secret. Each file is checked by its hash. The offer itself is not signed in version 1.
+
+## Downloads from external addresses
+
+Files: `src/client/overrosa/url_fetch.c` and `url_fetch.h` (the rules), `url_winhttp.c` (WinHTTP, the HTTPS of Windows). The tests are `instrumentation/tests/test_url_fetch.c` (a fake web, 112 checks) and `url_probe.c` (a real web server, run by hand). The rules are in `protocol.md`, "Downloads from `urls`".
+
+- The code uses a `UrlIo`, so the tests give it a fake web. The `UrlIo` has no way to send a session token, a name or a cookie: the call has only a host and a path.
+- An address must be plain HTTPS with a host name from the trusted list (or one that the player allowed). The default list is `github.com`, `release-assets.githubusercontent.com` and `objects.githubusercontent.com`. The match is exact: there is no wildcard. An address with a user name, a port, a fragment, an IP address, `localhost` or a local name is refused before any connection.
+- WinHTTP does not follow a redirect and keeps no cookie. The client reads the `Location` header and follows it by itself, at most 3 times, and each hop passes the same rules. A redirect to another host that is not trusted, to `http` or to a relative address ends the download. A 403 or 404 after a redirect (a signed address that expired) makes the client ask the first address again, once.
+- One time limit covers all hops. The size, the hash and the limit of the offer decide, as for the files of the server.
+- `join_flow` tries the addresses of a file in order. An address that the rules refuse, or that fails, is skipped, and the server itself gives the file last. Only the stop of the player ends the tries. A host that is not trusted is never used without the player. The websites screen asks the player about the hosts that are not trusted (`consent-screen.md`), and a host that stays off is skipped, so that file comes from the server.
+- The check of the real server: a small file of a GitHub release comes through the redirect of `github.com` to the host of the releases, and a wrong hash and a wrong size are refused.
+- Before each request, `url_winhttp.c` resolves the host name with `getaddrinfo`. It refuses the request when any address is not public (private, loopback, link local, shared, multicast, reserved or documentation, also inside an IPv6 mapped, NAT64 or 6to4 address). The rule is `url_ip_public` in `url_fetch.c`. WinHTTP resolves the name again for the connection, so a name that answers differently the second time is not stopped by this check. The certificate check must still pass for the name.
+- Cancel waits for the end of the call that WinHTTP runs (at most the idle limit of 10 seconds) because the call cannot be cut in slices.

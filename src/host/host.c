@@ -21,6 +21,8 @@ typedef struct Entry {
     char reason[HOST_REASON_SIZE];
     unsigned offered_mask;
     unsigned offered_version;
+    /* The bucket of the network block of the address (see block_bucket). */
+    uint16_t bucket;
 } Entry;
 
 struct Host {
@@ -31,8 +33,13 @@ struct Host {
     char icon_sha256[65];
     uint32_t icon_size;
     char motd[OFFER_MOTD_SIZE];
+    /* A secret number for the hash of the network blocks, so a peer cannot choose a block that shares a bucket with another. */
+    uint32_t block_key;
+    int limit_ip, limit_block, limit_waiting_ip, limit_waiting_block;
     Entry entries[HOST_MAX_ENTRIES];
 };
+
+#define BLOCK_BUCKETS 1024
 
 /* ---- create, destroy, reload ---- */
 
@@ -76,6 +83,16 @@ int host_reload(Host *host)
     return host->catalog.mod_count;
 }
 
+/* A limit of the config: 0 is the default, and any value stays between 1 and the size of the table. */
+static int limit_value(int wanted, int fallback)
+{
+    if (wanted == 0)
+        return fallback;
+    if (wanted < 1)
+        return 1;
+    return wanted > HOST_MAX_ENTRIES ? HOST_MAX_ENTRIES : wanted;
+}
+
 Host *host_create(const HostConfig *config)
 {
     Host *host;
@@ -90,6 +107,11 @@ Host *host_create(const HostConfig *config)
     host->config = *config;
     if (host->config.limits.file == 0)
         host->config.limits = offer_default_limits();
+    host->config.random(host->config.random_user, (uint8_t *)&host->block_key, sizeof host->block_key);
+    host->limit_ip = limit_value(config->limit_per_ip, HOST_PER_IP);
+    host->limit_block = limit_value(config->limit_per_block, HOST_PER_BLOCK);
+    host->limit_waiting_ip = limit_value(config->limit_waiting_per_ip, HOST_WAITING_PER_IP);
+    host->limit_waiting_block = limit_value(config->limit_waiting_per_block, HOST_WAITING_PER_BLOCK);
     host_reload(host);
     return host;
 }
@@ -144,13 +166,47 @@ static Entry *find_entry(Host *host, const HostAddress *address, uint64_t now_ms
     return NULL;
 }
 
-/* Make an entry for a new address. A peer with too many entries gets none. The oldest entry goes
- * when the table is full. */
+/* The length in bytes of the network block of an address: a /24 for IPv4 and a /48 for IPv6. */
+static size_t block_length(const HostAddress *a)
+{
+    size_t n = a->ip_length > 16 ? 16 : a->ip_length;
+
+    return n == 4 ? 3 : n == 16 ? 6 : n;
+}
+
+static int same_block(const HostAddress *a, const HostAddress *b)
+{
+    return a->ip_length == b->ip_length && memcmp(a->ip, b->ip, block_length(a)) == 0;
+}
+
+/* A keyed hash of the network block, for the count of entries of each block. */
+static unsigned block_bucket(const Host *host, const HostAddress *a)
+{
+    uint32_t hash = host->block_key ^ 2166136261u;
+    size_t i, n = block_length(a);
+
+    for (i = 0; i < n; i++)
+        hash = (hash ^ a->ip[i]) * 16777619u;
+    return hash % BLOCK_BUCKETS;
+}
+
+/* Say if the handshake of an entry is not over. */
+static int is_waiting(const Entry *entry)
+{
+    return entry->state == HOST_STATE_WAITING;
+}
+
+/* Make an entry for a new address. A peer gets none when its IP or its network block has too many entries, or
+ * too many that are still waiting. When the table is full, an entry of the block with the most entries goes: one
+ * that has finished its handshake first, then the oldest. A flood from a few blocks drops its own entries and not
+ * the entries of other peers. */
 static Entry *new_entry(Host *host, const HostAddress *address, uint64_t now_ms)
 {
-    Entry *oldest = NULL, *free_slot = NULL;
-    int i, same = 0;
+    uint16_t counts[BLOCK_BUCKETS];
+    Entry *victim = NULL, *free_slot = NULL;
+    int i, same = 0, in_block = 0, waiting_same = 0, waiting_block = 0;
 
+    memset(counts, 0, sizeof counts);
     for (i = 0; i < HOST_MAX_ENTRIES; i++) {
         Entry *entry = &host->entries[i];
 
@@ -165,18 +221,40 @@ static Entry *new_entry(Host *host, const HostAddress *address, uint64_t now_ms)
                 free_slot = entry;
             continue;
         }
-        if (same_ip(&entry->address, address))
+        counts[entry->bucket]++;
+        if (same_ip(&entry->address, address)) {
             same++;
-        if (oldest == NULL || entry->last_ms < oldest->last_ms)
-            oldest = entry;
+            if (is_waiting(entry))
+                waiting_same++;
+        }
+        if (same_block(&entry->address, address)) {
+            in_block++;
+            if (is_waiting(entry))
+                waiting_block++;
+        }
     }
-    if (same >= HOST_PER_IP)
+    if (same >= host->limit_ip || in_block >= host->limit_block || waiting_same >= host->limit_waiting_ip ||
+        waiting_block >= host->limit_waiting_block)
         return NULL;
-    if (free_slot == NULL)
-        free_slot = oldest;
+    if (free_slot == NULL) {
+        for (i = 0; i < HOST_MAX_ENTRIES; i++) {
+            Entry *entry = &host->entries[i];
+
+            if (victim == NULL || counts[entry->bucket] > counts[victim->bucket]) {
+                victim = entry;
+            } else if (counts[entry->bucket] == counts[victim->bucket]) {
+                if (is_waiting(victim) && !is_waiting(entry))
+                    victim = entry;
+                else if (is_waiting(victim) == is_waiting(entry) && entry->last_ms < victim->last_ms)
+                    victim = entry;
+            }
+        }
+        free_slot = victim;
+    }
     memset(free_slot, 0, sizeof *free_slot);
     free_slot->used = 1;
     free_slot->address = *address;
+    free_slot->bucket = (uint16_t)block_bucket(host, address);
     free_slot->state = HOST_STATE_WAITING;
     free_slot->last_ms = now_ms;
     host->config.random(host->config.random_user, (uint8_t *)&free_slot->number, sizeof free_slot->number);

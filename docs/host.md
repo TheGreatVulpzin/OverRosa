@@ -43,6 +43,7 @@ The function gets the address, the API version, the client version and whether t
 
 ## What the module checks
 
+- **The addresses.** A mod folder may have a file `urls.txt`: one line for each address, with the path of a file of the mod, a space and the address (`texture/desert01.png https://github.com/a/b/tex.png`). The host puts the addresses in the offer, at most 4 for a file, in the order of the lines. A line that names a file that the mod does not have, an address that breaks the rules of `protocol.md`, or a fifth address is left out, and `issues` says why. The host does not check that the address works: the client checks the hash of what it gets.
 - **The catalog.** A mod folder has a `mod.ini` with an `id` that is the name of the folder and a `min_api` that this host knows. It has no `scripts` folder. The name and the version are plain UTF-8. Each file is in a slot, inside the limits, and has the content of its type (a PNG signature, a RIFF and WAVE header, `CSMo`). A mod with a world file says `required=1`. A mod that breaks a rule is left out, and `issues` says why. The module never offers a file that it did not hash.
 - **The answer to the ring.** The packet must have the exact size, a known API version, and the number and the session of a ring that the module sent to the same address and port. Anything else gets no reaction.
 - **The offer request.** The text is at most 16 KB and is read by a strict reader. The module takes the limits and the file kinds of the client, and leaves out each mod that does not fit them. A required mod that does not fit makes the offer "incompatible" with a reason. A client that cannot load maps never gets a world mod.
@@ -50,7 +51,12 @@ The function gets the address, the API version, the client version and whether t
 
 ## Limits of the module
 
-- 256 peers in the table, 16 for each IP address. The oldest peer goes when the table is full. A peer that sends nothing for 10 minutes starts again.
+- 1024 peers in the table. An entry stays for 10 minutes, so the table counts the joins of the last 10 minutes, not the players that are online. A server with 128 players has room for all of them.
+- Two kinds of limit, for each IP address and for each network block (a /24 for IPv4, a /48 for IPv6). The total limits (128 for an IP, 128 for a block) count every entry. The waiting limits (16 for an IP, 32 for a block) count only the peers whose handshake is not over. A real peer leaves that state in about a second, and a flood stays in it, so a LAN party of 128 players behind one address gets in in small groups, and a flood from one block cannot hold more than 32 places. A peer over a limit gets no ring and no entry, and it sends its join again.
+- A server can change the four limits in `HostConfig` (`limit_per_ip`, `limit_per_block`, `limit_waiting_per_ip`, `limit_waiting_per_block`). 0 is the default, and a value stays between 1 and the size of the table. Keep the waiting limits small.
+- When the table is full, one peer of the block with the most peers goes: a peer whose handshake is over first, then the oldest. A flood from a few blocks drops its own peers, not the peers of other blocks. The count of each block uses a hash with a secret key, so a peer cannot choose a block that shares a bucket with another.
+- A flood from about 1000 different blocks or more (spoofed source addresses, one packet for each block) can still push out a real peer, because each block then holds one peer and the oldest goes. A real peer sends its join again every 100 ms, so it comes back at the next try. Only the join of that peer is delayed: the flood does not reach the game.
+- A peer that sends nothing for 10 minutes starts again.
 - 5 rings for each peer. A ring is 21 bytes and a join is 46, so a faked address cannot use the host to hit a third machine with a bigger packet.
 - The session token and the ring number come from the random source that the server gives. It must be the secure source of the system, never the random function of the game.
 
@@ -66,4 +72,6 @@ It listens on 127.0.0.1 only. Set `OVERROSA_HOST_ANY=1` to listen on every addre
 
 ## Tests
 
-`instrumentation/tests/test_host.c` (the catalog and the offer writer, every offer goes through `offer_parse`), `test_host_proto.c` (the handshake, the policy, the HTTP calls and the reader of the request) and the fuzzers `fuzz_request.c` and `fuzz_host.c`, which run in `tools/overfuzz.ps1`.
+`instrumentation/tests/test_host.c` (the catalog and the offer writer, every offer goes through `offer_parse`), `test_host_proto.c` (the handshake, the policy, the HTTP calls, the reader of the request and the reader of the HTTP head) and the fuzzers `fuzz_request.c`, `fuzz_head.c` and `fuzz_host.c`, which run in `tools/overfuzz.ps1`.
+
+The reader of the HTTP head is `src/host/host_head.c`. It takes the text that a peer sent before the body and gives the method, the path, the session and the length of the body, or the status to send (400, 413). `host_service.c` reads the socket and calls it. A game server that has its own network code can call it too.

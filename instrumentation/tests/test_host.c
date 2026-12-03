@@ -41,6 +41,19 @@ static void build_disk(void)
     disk_file("mods/good/model/item_ak47.csm", "CSMo", 4, 300);
     disk_text("mods/good/readme.txt", "hello");
     disk_text("mods/good/files.txt", "not read");
+    disk_text("mods/good/urls.txt",
+              "texture/desert01.png https://github.com/a/tex.png\r\n"
+              "texture/desert01.png https://cdn.example.org/tex.png\n"
+              "sound/shot.wav http://plain.example.org/shot.wav\n"
+              "sound/shot.wav https://127.0.0.1/shot.wav\n"
+              "model/other.csm https://github.com/a/other.csm\n"
+              "no_address_here\n"
+              "\n"
+              "model/item_ak47.csm https://github.com/a/1\n"
+              "model/item_ak47.csm https://github.com/a/2\n"
+              "model/item_ak47.csm https://github.com/a/3\n"
+              "model/item_ak47.csm https://github.com/a/4\n"
+              "model/item_ak47.csm https://github.com/a/5\n");
     /* a good world mod */
     ini("world", "required=1\n");
     disk_text("mods/world/data/city.sbc", "x");
@@ -90,6 +103,30 @@ static void test_scan(void)
     check("scan: world is sim and required", catalog.mods[1].sim == 1 && catalog.mods[1].required == 1);
     check("scan: name is read", strcmp(catalog.mods[0].name, "Mod good") == 0);
     check("scan: bytes are counted", catalog.mods[0].bytes == 600 && catalog.bytes == 601);
+    {
+        const HostMod *good = &catalog.mods[0];
+        int f, texture = -1, sound = -1, model = -1;
+
+        for (f = 0; f < good->file_count; f++) {
+            if (strcmp(good->files[f].path, "texture/desert01.png") == 0)
+                texture = f;
+            else if (strcmp(good->files[f].path, "sound/shot.wav") == 0)
+                sound = f;
+            else if (strcmp(good->files[f].path, "model/item_ak47.csm") == 0)
+                model = f;
+        }
+        check("urls: two addresses, in order, CR LF cut", texture >= 0 && good->files[texture].url_count == 2 &&
+                                                              strcmp(good->files[texture].urls[0], "https://github.com/a/tex.png") == 0 &&
+                                                              strcmp(good->files[texture].urls[1], "https://cdn.example.org/tex.png") == 0);
+        check("urls: an address that breaks the rules is left out", sound >= 0 && good->files[sound].url_count == 0);
+        check("urls: at most 4 for a file", model >= 0 && good->files[model].url_count == 4 &&
+                                                strcmp(good->files[model].urls[3], "https://github.com/a/4") == 0);
+        check("urls: a name that is not in the mod is an issue", has_issue(&catalog, "does not have"));
+        check("urls: a refused address is an issue", has_issue(&catalog, "rules refuse"));
+        check("urls: a line with no address is an issue", has_issue(&catalog, "has no address"));
+        check("urls: a fifth address is an issue", has_issue(&catalog, "more than 4"));
+        check("urls: urls.txt is not a file of the mod", good->file_count == 3);
+    }
     sha256_buffer("x", 1, hash);
     file = host_catalog_find(&catalog, hash, &mod);
     check("find: world file by hash", file != NULL && mod != NULL && strcmp(file->path, "data/city.sbc") == 0);
@@ -227,6 +264,13 @@ static void test_offer_roundtrip(void)
         check("offer: escaped plugin", strcmp(offer.plugins[1].id, "sv.\"q\"") == 0 &&
                                            strcmp(offer.plugins[1].name, "Back\\slash") == 0);
         check("offer: hash roundtrip", strcmp(offer.mods[1].files[0].sha256, catalog.mods[1].files[0].sha256) == 0);
+        {
+            int f, urls = 0;
+
+            for (f = 0; f < offer.mods[0].file_count; f++)
+                urls += offer.mods[0].files[f].url_count;
+            check("offer: the addresses go to the offer (2 + 0 + 4)", urls == 6 && offer.mods[1].files[0].url_count == 0);
+        }
         offer_free(&offer);
     }
     free(text);

@@ -17,6 +17,8 @@ int join_flow_start(JoinFlow *flow, const JoinHooks *hooks, const char *server_h
         hooks->client_name == NULL || server_host == NULL || strlen(server_host) >= JOIN_HOST_SIZE)
         return 0;
     flow->hooks = *hooks;
+    if (flow->hooks.url_io != NULL && flow->hooks.url_policy.trusted == NULL)
+        flow->hooks.url_policy.trusted = url_default_trusted(&flow->hooks.url_policy.trusted_count);
     strcpy(flow->server_host, server_host);
     flow->state = enabled ? JOIN_WAITING : JOIN_OFF;
     return 1;
@@ -230,6 +232,103 @@ static int on_progress(void *context, size_t got, size_t total)
 
 #define MAX_NEEDS (OFFER_MAX_MODS * OFFER_MAX_FILES)
 
+int join_flow_allow_host(JoinFlow *flow, const char *host)
+{
+    char url[URL_HOST_MAX + 16], plain[URL_HOST_MAX + 1];
+    int i;
+
+    if (host == NULL || strlen(host) > URL_HOST_MAX)
+        return 0;
+    snprintf(url, sizeof url, "https://%s/", host);
+    if (!url_host_of(url, plain) || strcmp(plain, host) != 0)
+        return 0;
+    for (i = 0; i < flow->allowed_count; i++)
+        if (strcmp(flow->allowed[i], host) == 0)
+            return 1;
+    if (flow->allowed_count >= JOIN_MAX_ALLOWED)
+        return 0;
+    strcpy(flow->allowed[flow->allowed_count++], host);
+    return 1;
+}
+
+/* The policy of this join: the default hosts and the hosts that the player allowed. */
+static void make_policy(const JoinFlow *flow, UrlPolicy *policy, const char **names)
+{
+    int i;
+
+    *policy = flow->hooks.url_policy;
+    for (i = 0; i < flow->allowed_count; i++)
+        names[i] = flow->allowed[i];
+    policy->allowed = names;
+    policy->allowed_count = flow->allowed_count;
+}
+
+int join_flow_sources(const JoinFlow *flow, const SessionChoice *choice, JoinSource *out, int max)
+{
+    const char *names[JOIN_MAX_ALLOWED];
+    SessionNeed *needs;
+    UrlPolicy policy;
+    int last[JOIN_MAX_SOURCES];
+    int count, found = 0, i, u, k;
+
+    if (flow->hooks.url_io == NULL || !flow->have_offer || choice == NULL || max < 1 || max > JOIN_MAX_SOURCES)
+        return 0;
+    needs = malloc(sizeof *needs * MAX_NEEDS);
+    if (needs == NULL)
+        return 0;
+    count = session_missing(&flow->offer, choice, needs, MAX_NEEDS, NULL);
+    make_policy(flow, &policy, names);
+    for (i = 0; i < count && i < MAX_NEEDS; i++) {
+        const OfferFile *file = &flow->offer.mods[needs[i].mod].files[needs[i].file];
+
+        for (u = 0; u < file->url_count; u++) {
+            char host[URL_HOST_MAX + 1];
+
+            if (!url_host_of(file->urls[u], host) || url_host_allowed(&policy, host))
+                continue;
+            for (k = 0; k < found && strcmp(out[k].host, host) != 0; k++)
+                ;
+            if (k == found) {
+                if (found == max)
+                    continue;
+                memset(&out[found], 0, sizeof out[found]);
+                strcpy(out[found].host, host);
+                last[found] = -1;
+                found++;
+            }
+            if (last[k] != i) {
+                last[k] = i;
+                out[k].files++;
+                out[k].bytes += file->size;
+            }
+        }
+    }
+    free(needs);
+    return found;
+}
+
+/* Try the addresses of a file one after the other. An address that the rules do not allow, or that fails,
+ * is skipped: the caller then asks the server itself. Only the stop of the player ends the tries. The
+ * session token never goes to these addresses (the UrlIo has no way to send it). */
+static FetchError fetch_from_urls(JoinFlow *flow, const OfferFile *file, Progress *p, FetchResult *result)
+{
+    const char *names[JOIN_MAX_ALLOWED];
+    UrlPolicy policy;
+    int u;
+
+    if (flow->hooks.url_io == NULL)
+        return FETCH_ERR_REQUEST;
+    make_policy(flow, &policy, names);
+    for (u = 0; u < file->url_count; u++) {
+        FetchError error = url_fetch_file(flow->hooks.url_io, &policy, file->urls[u], file->sha256, file->size,
+                                          flow->hooks.limits.file, FETCH_FILE_MS, on_progress, p, result);
+
+        if (error == FETCH_OK || error == FETCH_ERR_CANCELED)
+            return error;
+    }
+    return FETCH_ERR_REQUEST;
+}
+
 static JoinState download_files(JoinFlow *flow, const SessionChoice *choice, SessionNeed *needs,
                                 int (*progress)(void *user, uint64_t done, uint64_t total, int file), void *progress_user)
 {
@@ -264,8 +363,10 @@ static JoinState download_files(JoinFlow *flow, const SessionChoice *choice, Ses
 
         p.before = done;
         p.file = i;
-        error = fetch_asset(flow->hooks.fetch_io, flow->server_host, flow->ring.http_port, flow->session, file->sha256,
-                            file->size, flow->hooks.limits.file, FETCH_FILE_MS, on_progress, &p, &result);
+        error = fetch_from_urls(flow, file, &p, &result);
+        if (error != FETCH_OK && error != FETCH_ERR_CANCELED)
+            error = fetch_asset(flow->hooks.fetch_io, flow->server_host, flow->ring.http_port, flow->session, file->sha256,
+                                file->size, flow->hooks.limits.file, FETCH_FILE_MS, on_progress, &p, &result);
         if (error == FETCH_OK) {
             int stored = cache_store(file->sha256, result.body, result.length);
 

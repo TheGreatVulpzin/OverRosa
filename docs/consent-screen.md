@@ -32,7 +32,7 @@ Rules:
 
 1. A mod that is `required` shows its box checked and dimmed, and the player cannot change it. `Join without optional mods` turns off every optional mod. Cancel returns to the menu.
 2. `PLUGINS` is a table with the name and the version of each plugin that the server sent. The owner of the server decides to send the list (it is on by default, and the host module has the switch `hide_plugins`). The client has no switch for it, and it never downloads or runs a plugin. With no plugin the table is not shown.
-3. `CLIENT MODS` is a panel at the right of the table of mods. It lists the client mods that are on. The client always sends this list to the server (the id, the version and the hash of the file list of each mod), so the screen shows it. The `[i]` at the right end of the head of the panel shows this text: `The server can see this list.` A button for each mod, linked to a mod manager of the client, is planned and is not built yet.
+3. `CLIENT MODS` is a panel at the right of the table of mods. It lists the client mods that are on. The client always sends this list to the server (the id, the version and the hash of the file list of each mod), so the screen shows it. The `[i]` at the right end of the head of the panel shows this text: `The server can see this list.` The title `CLIENT MODS` opens the Mod Manager (`mod-manager.md`).
 4. `Remember my choice` keeps one value: the hash of the whole list of files that the player accepted, with the choices of the optional mods. The next join to a server whose offer has the same hash skips this screen. A changed offer shows the screen again. The client does not keep the address of the server, and a server cannot read this value.
 5. The server name comes from the server list or from the address that the player typed. The message and the image come from the offer (see below). The client cuts the name to 64 characters and the message to 256, shows plain text only (no control characters), and decodes the image with the same hardened PNG reader as the textures.
 
@@ -40,9 +40,20 @@ Rules:
 
 Below the image and the message there are two tabs: `Server Mods` and `Server Info`. They show only when both have content.
 
-- `Server Mods` is the screen above: the table of mods, the table of plugins and the panel `CLIENT MODS`. The title `CLIENT MODS` is the button of the Mod Manager (the Mod Manager is not built yet, so the button is dimmed).
+- `Server Mods` is the screen above: the table of mods, the table of plugins and the panel `CLIENT MODS`. The title `CLIENT MODS` is the button of the Mod Manager.
 - `Server Info` has the table `DETAILS` (the game mode, the players and the ping from the server list, then the lines that the server sent) and the panel `PLAYERS` with the names. A table with no rows is not shown, and the other tables take its place.
 - A server that has no mods and says something about itself (a message, an image, plugins, lines or players) gets only the info screen, with `Cancel` and `Join`. The plugins are in its table `PLUGINS`. If the player has client mods, the button `Mod Manager` is in the middle of the bottom row. A server that says nothing joins at once, and so does a server that does not use OverRosa.
+
+## The websites screen
+
+Some files of an offer have addresses (`urls`) on websites that are not in the default list of the client and that the player did not trust before. When the player presses `Join` on the consent screen, the client looks at the files that it still needs (the files in the cache need no download) and lists the hosts of their addresses that it does not trust. If there is at least one, the screen of the websites shows first. It has a table with one row for each host: a toggle (off at first), the name of the host, the number of files and their size. The server can name at most 8 hosts on this screen: a host past that is not asked, so the client does not use it.
+
+- `Join` allows the hosts that are on and starts the download. A host that stays off is skipped, and the client gets those files from the server itself. A player who only presses `Join` never allows a host.
+- `Add to my trusted list` keeps the hosts that are on in `overrosa/trusted.txt` (one name for each line, at most 64). The next join does not ask about them. A line of the file that is not a plain host name is dropped when the file is read.
+- `Cancel` goes back to the consent screen.
+- A remembered offer skips the consent screen and this screen too. It uses the default list and the trusted list, and gets the other files from the server.
+
+The same rules of `protocol.md` hold for every host: HTTPS only, an exact host name (no wildcard, no address of a machine), at most 3 redirects and each redirect passes the same rules, and the hash decides. A host that the player allowed is a host for this join only, unless `Add to my trusted list` was on.
 
 ## The offer fields for this screen
 

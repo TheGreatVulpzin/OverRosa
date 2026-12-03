@@ -6,11 +6,17 @@
  *                  Cancel (the session layer off), and a second join that skips the consent screen.
  *   consentrefuse  the host refuses the client: the screen "You cannot join this server".
  *   consentinfo    the host has no mods: the screen with the information of the server only.
+ *   consentsources the host gives an address on a website that the client does not trust: the screen
+ *                  that asks about it, Cancel back to the consent screen, the answer, trusted.txt.
+ *
+ *   modmanager     (no host) the Mod Manager from the main menu: three local mods, toggles, the mod with scripts that
+ *                  cannot be turned on, the other tab, and Back.
  *
  * The host is not a game server, so a join that the host lets in never gets a reply: the client stays on
  * "Connecting..." and the scenario leaves with Cancel. */
 int asset_core_session_active(void);
 int asset_core_session_mod_count(void);
+int asset_core_mod_count(void);
 
 /* The tabs and the toggles of the table of mods (see overrosa_join.c). */
 enum { CONSENT_TAB_MODS = 6, CONSENT_TAB_INFO = 7, CONSENT_FIRST_TOGGLE = 10 };
@@ -18,6 +24,20 @@ enum { CONSENT_TAB_MODS = 6, CONSENT_TAB_INFO = 7, CONSENT_FIRST_TOGGLE = 10 };
 static int consent_screen(const SmokeFrame *v) { return item_index(v, "Remember my choice") >= 0; }
 /* The screen of a server without mods: Cancel and Join, and nothing to remember. */
 static int info_screen(const SmokeFrame *v) { return item_index(v, "Join") >= 0 && item_index(v, "Cancel") >= 0 && item_index(v, "Remember my choice") < 0; }
+/* The screen about the websites of the files: it has the toggle that keeps the answers. */
+static int sources_screen(const SmokeFrame *v) { return item_index(v, "Add to my trusted list") >= 0; }
+static int trusted_has(const char *host)
+{
+    char text[512];
+    size_t got;
+    FILE *file = fopen("overrosa/trusted.txt", "rb");
+
+    if (!file) return 0;
+    got = fread(text, 1, sizeof text - 1, file);
+    fclose(file);
+    text[got] = 0;
+    return strstr(text, host) != NULL;
+}
 static int session_is_on(const SmokeFrame *v) { (void)v; return asset_core_session_active(); }
 static int session_is_off(const SmokeFrame *v) { (void)v; return !asset_core_session_active(); }
 /* The screens with a Back button as their only item: "You cannot join this server" and its kin. */
@@ -45,6 +65,36 @@ static int consent_back_to_main(void)
     return wait_screen(main_screen, INPUT_FRAMES, 0, STEP_MS, "back to main");
 }
 
+/* The Mod Manager: the first item of the rows is 6 (see mod_manager_menu.c). */
+enum { MM_FIRST_ROW = 6, MM_TAB_SITES = 3 };
+static int manager_screen(const SmokeFrame *v) { return item_index(v, "Trusted Websites") >= 0; }
+
+static int modmanager(void)
+{
+    if (!shot("main-before") || !wait_screen(main_screen, 3, 0, STEP_MS, "main menu") || !click("Mod Manager") ||
+        !wait_screen(manager_screen, 3, 0, STEP_MS, "Mod Manager screen") || !shot("manager")) return 0;
+    if (!consent_assert("manager-no-mod-on", asset_core_mod_count() == 0)) return 0;
+    /* Turn the first mod on, then off, then the second on. */
+    if (!click_item(MM_FIRST_ROW, "toggle of the first mod") || !wait_screen(manager_screen, 3, 0, STEP_MS, "first mod on") || !shot("manager-on") ||
+        !consent_assert("manager-one-mod-on", asset_core_mod_count() == 1) ||
+        !click_item(MM_FIRST_ROW, "toggle of the first mod again") || !wait_screen(manager_screen, 3, 0, STEP_MS, "first mod off") ||
+        !consent_assert("manager-none-on-again", asset_core_mod_count() == 0) ||
+        !click_item(MM_FIRST_ROW + 2, "toggle of the second mod") || !wait_screen(manager_screen, 3, 0, STEP_MS, "second mod on") ||
+        !consent_assert("manager-second-on", asset_core_mod_count() == 1)) return 0;
+    /* The third mod has scripts: its toggle is disabled, so a click cannot turn it on. */
+    {
+        SmokeFrame view = snapshot();
+
+        if (!consent_assert("manager-scripts-toggle-disabled", view.count > MM_FIRST_ROW + 4 && view.items[MM_FIRST_ROW + 4].disabled)) return 0;
+    }
+    if (!click_item(MM_TAB_SITES, "tab Trusted Websites") || !wait_screen(manager_screen, 3, 0, STEP_MS, "websites tab") || !shot("manager-sites") ||
+        !click("Back") || !consent_back_to_main()) return 0;
+    /* The list stays on the disk: a second visit shows the same mod on. */
+    if (!click("Mod Manager") || !wait_screen(manager_screen, 3, 0, STEP_MS, "Mod Manager screen again") ||
+        !consent_assert("manager-list-kept", asset_core_mod_count() == 1) || !shot("manager-again") || !click("Back")) return 0;
+    return consent_back_to_main() && shot("main-after");
+}
+
 static int consent(void)
 {
     const char *target = getenv("SR_SMOKE_JOIN"), *name = getenv("SR_SMOKE_SERVER_NAME");
@@ -57,6 +107,22 @@ static int consent(void)
         if (!wait_screen(info_screen, 3, 0, 60000, "information screen") || !shot("info") ||
             !consent_assert("info-no-session", !asset_core_session_active()) || !click("Join") ||
             !wait_screen(connecting_screen, 3, 0, STEP_MS, "connecting after Join") || !click("Cancel")) return 0;
+        return consent_back_to_main();
+    }
+    if (!strcmp(scenario, "consentsources")) {
+        if (!wait_screen(consent_screen, 3, 0, 60000, "consent screen") || !shot("consent") ||
+            !click("CLIENT MODS") || !wait_screen(manager_screen, 3, 0, STEP_MS, "Mod Manager from the consent screen") || !shot("manager-from-consent") ||
+            !click("Back") || !wait_screen(consent_screen, 3, 0, STEP_MS, "back to the consent screen") || !click("Join") ||
+            !wait_screen(sources_screen, 3, 0, STEP_MS, "websites screen") || !shot("sources")) return 0;
+        if (!consent_assert("sources-no-session", !asset_core_session_active()) || !consent_assert("sources-not-trusted-yet", !trusted_has("untrusted.example"))) return 0;
+        /* Cancel goes back to the consent screen, and Join asks again. */
+        if (!click("Cancel") || !wait_screen(consent_screen, 3, 0, STEP_MS, "back to consent") || !click("Join") ||
+            !wait_screen(sources_screen, 3, 0, STEP_MS, "websites screen again")) return 0;
+        if (!click_item(CONSENT_FIRST_TOGGLE, "toggle of the website") || !wait_screen(sources_screen, 3, 0, STEP_MS, "website on") ||
+            !click("Add to my trusted list") || !wait_screen(sources_screen, 3, 0, STEP_MS, "trusted list on") || !shot("sources-allowed") || !click("Join")) return 0;
+        if (!wait_screen(session_is_on, 3, 0, 60000, "files downloaded and in use") ||
+            !consent_assert("sources-host-in-trusted-file", trusted_has("untrusted.example")) ||
+            !wait_screen(connecting_screen, 3, 0, STEP_MS, "connecting after the download") || !click("Cancel")) return 0;
         return consent_back_to_main();
     }
     if (refuse) {

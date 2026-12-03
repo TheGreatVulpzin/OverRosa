@@ -121,9 +121,29 @@ static void disk_list(void *context, const char *folder, void (*visit)(void *, c
     FindClose(find);
 }
 
+static void disk_folders(void *context, const char *folder, void (*visit)(void *, const char *), void *user)
+{
+    char pattern[MAX_PATH];
+    WIN32_FIND_DATAA data;
+    HANDLE find;
+
+    (void)context;
+    if (snprintf(pattern, sizeof pattern, "%s\\*", folder) >= (int)sizeof pattern)
+        return;
+    find = FindFirstFileA(pattern, &data);
+    if (find == INVALID_HANDLE_VALUE)
+        return;
+    do {
+        if ((data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && !(data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) &&
+            strcmp(data.cFileName, ".") != 0 && strcmp(data.cFileName, "..") != 0)
+            visit(user, data.cFileName);
+    } while (FindNextFileA(find, &data));
+    FindClose(find);
+}
+
 const CacheFs *cache_disk_fs(void)
 {
-    static const CacheFs fs = {NULL, disk_read, disk_write_atomic, disk_remove, disk_touch, disk_list};
+    static const CacheFs fs = {NULL, disk_read, disk_write_atomic, disk_remove, disk_touch, disk_list, disk_folders};
 
     return &fs;
 }

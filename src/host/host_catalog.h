@@ -30,6 +30,9 @@ typedef struct HostFile {
     char path[OFFER_PATH_SIZE];
     char sha256[65];
     uint32_t size;
+    /* The addresses of the file (urls.txt of the mod), allocated with malloc. */
+    int url_count;
+    char *urls[OFFER_MAX_URLS];
 } HostFile;
 
 typedef struct HostMod {
@@ -64,6 +67,8 @@ typedef struct HostCatalog {
  *   - each file is inside the limits (the file, the mod, all the mods),
  *   - the content of each file has the type of its slot (PNG, WAV, CSMo),
  *   - a mod with a world file says required=1 in its manifest.
+ * A file urls.txt may list addresses for the files: one line for each address, the path of the file, a
+ * space and the address (at most 4 for a file). A line that breaks the rules is ignored with an issue.
  * A file that names no slot (for example a readme) is ignored with an issue. More than OFFER_MAX_MODS
  * mods, or more than OFFER_MAX_FILES files in a mod, leave the rest out with an issue.
  * Return the number of mods in the catalog. */
