@@ -145,3 +145,24 @@ Part 3 (2026-12-03) read these files and found no defect: `fetch.c` (head rules,
 Notes that stay: a mod.ini that is a link to another file of the same user is read (same user, so no gain for an attacker). The values that the parser skips (not read into a field) are checked for shape only, not for range.
 
 Fuzz of the shared rules (`fuzz_media.c`, target `media` of `tools/overfuzz.ps1`, 2026-12-03): 3 minutes from a seed corpus of real files, 2.1 million runs, no crash. The fuzzer also reads every pointer of a model that passes, so a view that points outside the file would show. A long run is still open (OverFuzz needs a real console). Next parts of the pass: a fuzz run of everything that changed since M2 (`tools/overfuzz.ps1`, with the fuzzers rebuilt).
+
+## 9. Final pass for 0.1 (M7, 2026-12-03)
+
+This pass sums up the list for the first release: what has evidence, what stays open and why.
+
+Closed with evidence in this document: P3 to P9 (M2, with the fuzz runs), Z1 to Z5, N2 (in the program), N3, N4, N5 (the program), N6, N8 (with the check of the connection), H1 to H6, L3, and the catalog defect. Read in parts 1 to 3 of the second pass with no finding: the cache (L4), the download (N10, `fetch.c`), the trusted list (N9), the manager and the JSON reader (L1, N7). The tests that hold them: `test_media_check` (87), `test_host` (79), `test_host_proto` (194), `test_url_fetch` (112), `test_pack_mod` (15), `test_server_host.py`, `test_server_world.py` and the smoke scenarios `badfiles`, `consentgame`, `mapgame`, `rejoin` and `rejoinvanilla`. The smoke scenarios ran on the guard build and no guard fired.
+
+Not re-read in this pass, because no earlier part gave them a result in this document: N1, N11, L2, L6, P1, P2, P10 and P11. They came from the plan of M0 to M5 and the tests of those milestones. The owner can ask for a last read of them before the tag.
+
+Stays open for 0.1, with the reason:
+
+| ID | Reason it stays |
+| --- | --- |
+| N5 (send side) | One slow reader holds the tool `overrosa_host.exe`. The game server takes at most 64 HTTP connections, 16 for each IP, so the open item is only for the standalone tool, which the docs call a tool. |
+| N3 (residual) | A flood from about 1000 different network blocks with faked sources can fill the table. A join needs the answer of the server, so the flood costs the attacker a faked-source network, and the table drops the oldest entry first. |
+| L5 | The setting `overrosa_auto` does not exist, so there is nothing to attack. The review must run when it is built. |
+| H6 (differential) | `map_check` was not compared with the game readers on random input. The checks are as strict as the readers or stricter, and the readers keep the old data on a bad file. Fuzz of the shared rules ran 2.1 million times with no crash. |
+| Long fuzz run | OverFuzz needs a real console. The target `media` ran for 3 minutes and the target `head` for 3.7 million runs. A long run of every target is a task for after 0.1. |
+| Real game test | A test with a second person on another PC is the owner's step before the tag. |
+
+Other notes: a game server that writes its own `HostFs` must obey the two rules in "New facts" above. The launcher of the server package checks the new version against the releases of this repository (OverRosa), not against OpenSubRosa24.

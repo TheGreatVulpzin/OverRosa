@@ -1,10 +1,18 @@
 # Server releases
 
-Download the server package from [Releases](https://github.com/TheGreatVulpzin/OpenSubRosa24/releases).
+Download the server package from [Releases](https://github.com/TheGreatVulpzin/OverRosa/releases).
 Each release contains a zip and its `.zip.sha256` file.
 Extract the zip, open `opensubrosa_launcher.exe`, select the server folder, then save the server settings.
 Click **Start** on Server. **Stop** and window close request a safe stop between server ticks.
 The package includes `data/`. The launcher creates `config.txt` on first use, with a new admin password. No separate server installation is needed.
+
+## What a release holds
+
+- `OverRosa-server-<version>.zip` with the server, the launcher and `data/`.
+- `OverRosa-client-<version>.zip` with the client, `data/`, the shaders and the DLL files.
+- `OverRosa-mod-tools-<version>.zip` with `overrosa_pack.exe`, `pack_mod.py`, `model_convert.py` and the docs of the mod tools (`make_mod_tools_package.ps1`).
+
+Each zip has a `.sha256` file. The game data is not in this repository. The workflow downloads it from the data releases `server-data-0.24` and `client-data-0.24` of `TheGreatVulpzin/OpenSubRosa24`. The launcher checks for a new server in the releases of OverRosa.
 
 ## Build a local package
 
@@ -31,9 +39,9 @@ An explicit version does not create a tag. The script normalizes `0.0.2-test` to
 Output:
 
 ```text
-build/package/OpenSubRosa-server-v0.0.2-test/
-build/package/OpenSubRosa-server-v0.0.2-test.zip
-build/package/OpenSubRosa-server-v0.0.2-test.zip.sha256
+build/package/OverRosa-server-v0.0.2-test/
+build/package/OverRosa-server-v0.0.2-test.zip
+build/package/OverRosa-server-v0.0.2-test.zip.sha256
 ```
 
 The package contains three executables, `LEIA-ME.txt`, `version.txt`, `record_focus.txt`, `recording_functions.csv`, `recording_scenarios.txt`, `readme.txt` and `data/`. It has no `config.txt`.
@@ -44,7 +52,7 @@ Use a new version or an empty package directory when the data file list changes.
 Do not commit anything under `build/`.
 
 The launcher test opens the panel and runs the real server in a new directory under `build/launcher-tests/`.
-It uses `build/package/OpenSubRosa-server-v0.0.2-test/data/` as its local data fixture.
+It uses `build/package/OverRosa-server-v0.0.2-test/data/` as its local data fixture.
 It checks default configuration, saved server keys, masked passwords, Start, Stop, window close and Debug presets.
 It creates fake packet, configuration, dump, note and recording files, then checks that Save Log exports only the log.
 Screenshots go to `build/launcher-screens/`. Test network errors and checksum failures use local fixtures.
@@ -73,12 +81,12 @@ The version text comes from CMake (`SR_VERSION_TEXT`, `src/include/sr_version.h`
 - CMake reads the version when it configures. A new tag needs a new configure (a fresh `build/` folder, as in the workflow).
 
 The launcher and the package files use the names `opensubrosa_server.exe`, `opensubrosa_server_record.exe` and `opensubrosa_launcher.exe`.
-The zip is `OpenSubRosa-server-<tag>.zip`. An older launcher looks for `OpenSubRosa24-server-<tag>.zip` and does not find the new release:
+The zip is `OverRosa-server-<tag>.zip`. An older launcher looks for `OpenSubRosa24-server-<tag>.zip` and does not find the new release:
 copy the new executables by hand once. The new launcher updates itself from then on.
 
 ## Client package
 
-One tag `vX.Y.Z` makes one GitHub release with two zips: `OpenSubRosa-server-<tag>.zip` and `OpenSubRosa-client-<tag>.zip`
+One tag `vX.Y.Z` makes one GitHub release with two zips: `OverRosa-server-<tag>.zip` and `OverRosa-client-<tag>.zip`
 (each with its `.sha256` file). The release title is `OpenSubRosa <tag>` and the notes list both downloads.
 The client zip holds `opensubrosa_client.exe` (the native client), `LEIA-ME.txt`, `version.txt`, the folders `data`, `shader`, `sound`
 and `texture`, and the DLL files that the client loads (`SDL2.dll`, `OpenAL32.dll`, `wrap_oal.dll`, `libspeex.dll`, `libspeexdsp.dll`).
@@ -193,7 +201,7 @@ An existing release causes publication to fail. The workflow does not overwrite 
 Save example GitHub notes in `build/package/changelog.md`, then run:
 
 ```powershell
-.\tools\release\make_release_notes.ps1 -Version v0.0.2-test -Checksum build/package/OpenSubRosa-server-v0.0.2-test.zip.sha256 -ChangelogFile build/package/changelog.md -Summary "Windows server package with game data and a ready-to-edit configuration."
+.\tools\release\make_release_notes.ps1 -Version v0.0.2-test -Checksum build/package/OverRosa-server-v0.0.2-test.zip.sha256 -ChangelogFile build/package/changelog.md -Summary "Windows server package with game data and a ready-to-edit configuration."
 Get-Content build/package/release-notes.md
 ```
 

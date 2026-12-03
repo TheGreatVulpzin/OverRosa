@@ -63,6 +63,9 @@ jobs:
       - name: Download from external addresses (fake web)
         shell: cmd
         run: build\hook\test_url_fetch.exe
+      - name: Rules of the media and map files (host and client)
+        shell: cmd
+        run: build\hook\test_media_check.exe
       - name: Cache and session tests
         shell: cmd
         run: build\hook\test_cache.exe
@@ -72,6 +75,8 @@ jobs:
       - name: Host service test (loopback sockets)
         shell: pwsh
         run: ./instrumentation/tests/test_host_service.ps1 -BinDir build\hook
+      - name: Build tool for mods (pack_mod.py with overrosa_pack)
+        run: python -I tools/test_pack_mod.py
       - name: Lint of the lifted C
         run: python -I instrumentation/lift/lint.py
 

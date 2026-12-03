@@ -1,6 +1,11 @@
-OpenSubRosa server / Servidor OpenSubRosa
+OverRosa server / Servidor OverRosa
 
 ENGLISH
+
+Mods: make the folder overrosa/mods next to config.txt and put one folder for each mod in it.
+Players that run OverRosa get the files from your server after they accept. Players without OverRosa join as before,
+unless a mod brings map files: then only OverRosa clients can play. overrosa/motd.txt, overrosa/icon.png and
+overrosa/host.ini are optional. Without overrosa/mods the server runs as a normal Sub Rosa 0.24 server.
 
 This package contains the Windows x86 server, its launcher and data/. The launcher
 creates config.txt on first use. readme.txt supplies neutral text for the newspaper in the game.
@@ -35,7 +40,7 @@ Update:
    backup/ and restarts itself. It keeps data/, config.txt, readme.txt and user/.
 
 For Update from a zip, download the zip and .sha256 file yourself. Check first:
-   Get-FileHash .\OpenSubRosa-server-vVERSION.zip -Algorithm SHA256
+   Get-FileHash .\OverRosa-server-vVERSION.zip -Algorithm SHA256
 Compare the hash with .sha256, then choose the zip in the launcher.
 
 For a manual update, close the launcher and server. Copy only the three
@@ -51,6 +56,11 @@ The option uses developer=1 in launcher.ini. Test archives can contain private d
 Check them before sharing.
 
 PORTUGUÊS (BR)
+
+Mods: crie a pasta overrosa/mods ao lado do config.txt e coloque nela uma pasta para cada mod.
+Jogadores com OverRosa recebem os arquivos do seu servidor depois de aceitar. Jogadores sem OverRosa entram como antes,
+a menos que um mod traga arquivos de mapa: nesse caso só clientes OverRosa podem jogar. overrosa/motd.txt, overrosa/icon.png e
+overrosa/host.ini são opcionais. Sem overrosa/mods o servidor roda como um servidor normal do Sub Rosa 0.24.
 
 Este pacote contém o servidor Windows x86, o launcher e data/. O launcher
 cria o config.txt no primeiro uso. readme.txt fornece texto neutro para o jornal dentro do jogo.
@@ -86,7 +96,7 @@ Atualização:
    em backup/ e reinicia. Ele preserva data/, config.txt, readme.txt e user/.
 
 Para Update from a zip, baixe o zip e o .sha256. Confira primeiro:
-   Get-FileHash .\OpenSubRosa-server-vVERSION.zip -Algorithm SHA256
+   Get-FileHash .\OverRosa-server-vVERSION.zip -Algorithm SHA256
 Compare o hash com o .sha256. Depois escolha o zip no launcher.
 
 Para atualizar manualmente, feche o launcher e o servidor. Copie somente os três

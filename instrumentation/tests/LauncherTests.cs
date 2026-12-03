@@ -188,7 +188,7 @@ namespace SubVulpes
             var pages = Field<Dictionary<string, TabPage>>(form, "pages");
             Check(mainTabs.TabPages.Cast<TabPage>().Select(t => t.Text).SequenceEqual(new[] { "Server", "Server settings", "Launcher settings" }), "top tabs match the requested layout with Debug hidden");
             Check(!Controls(form).OfType<StatusStrip>().Any(), "server state has no duplicate status bar");
-            string packageVersion = File.ReadLines(Path.Combine(repo, "build", "package", "OpenSubRosa-server-v0.0.2-test", "version.txt")).First();
+            string packageVersion = File.ReadLines(Path.Combine(repo, "build", "package", "OverRosa-server-v0.0.2-test", "version.txt")).First();
             Check(form.Text == "OpenSubRosa Server - " + packageVersion, "window title uses the version from the real package");
             Check(Field<Label>(form, "missingText").Text == "Missing: data/, config.txt (created)", "first run names both missing files on one line");
             string firstConfig = File.ReadAllText(Path.Combine(root, "config.txt"), Encoding.Default);
@@ -215,7 +215,7 @@ namespace SubVulpes
             Call(form, "OpenServerFolder", root);
             Click(form, "startStop");
             Check(Field<Process>(form, "server") == null, "Start refuses missing data");
-            CopyDirectory(Path.Combine(repo, "build", "package", "OpenSubRosa-server-v0.0.2-test", "data"), Path.Combine(root, "data"));
+            CopyDirectory(Path.Combine(repo, "build", "package", "OverRosa-server-v0.0.2-test", "data"), Path.Combine(root, "data"));
             File.Copy(Path.Combine(repo, "build", "hook", "opensubrosa_server.exe"), Path.Combine(root, "opensubrosa_server.exe"));
             File.Copy(Path.Combine(repo, "build", "hook", "opensubrosa_server_record.exe"), Path.Combine(root, "opensubrosa_server_record.exe"));
             Field<CheckBox>(form, "recordBox").Enabled = true;
@@ -455,7 +455,7 @@ namespace SubVulpes
                     "client_snapshot_after=20\r\n");
             } else if (!serverScreens) {
                 foreach (string screenshot in Directory.GetFiles(screens, "*.png")) File.Delete(screenshot);
-                File.Copy(Path.Combine(repo, "build", "package", "OpenSubRosa-server-v0.0.2-test", "version.txt"), Path.Combine(root, "version.txt"));
+                File.Copy(Path.Combine(repo, "build", "package", "OverRosa-server-v0.0.2-test", "version.txt"), Path.Combine(root, "version.txt"));
             }
             Console.WriteLine("FIXTURE: " + root);
             if (!serverScreens && !original) {

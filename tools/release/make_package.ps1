@@ -27,7 +27,7 @@ if ($Version -notmatch '^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$
 if (-not $Version.StartsWith('v')) { $Version = 'v' + $Version }
 $commit = Read-Git -Arguments @('rev-parse', '--short=12', 'HEAD')
 $date = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')
-$name = "OpenSubRosa-server-$Version"
+$name = "OverRosa-server-$Version"
 $output = Join-Path $repo 'build\package'
 $package = Join-Path $output $name
 $zip = Join-Path $output "$name.zip"

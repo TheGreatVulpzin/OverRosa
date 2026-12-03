@@ -15,7 +15,7 @@ if ($Version -notmatch '^v\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$'
     throw 'Use a version tag such as v0.1.0 or v0.1.0-rc1.'
 }
 $line = [IO.File]::ReadAllText((Resolve-Path -LiteralPath $Checksum)).Trim()
-if ($line -cnotmatch "^([0-9a-fA-F]{64})  OpenSubRosa-server-$([regex]::Escape($Version))\.zip$") {
+if ($line -cnotmatch "^([0-9a-fA-F]{64})  OverRosa-server-$([regex]::Escape($Version))\.zip$") {
     throw 'The package checksum does not match the version tag.'
 }
 $hash = $Matches[1].ToLowerInvariant()
@@ -39,10 +39,10 @@ $changelog = [regex]::Replace($changelog, '(?m)^#{1,6}\s+.*(?:\r?\n|$)', '').Tri
 $client = ''
 if ($ClientChecksum) {
     $clientLine = [IO.File]::ReadAllText((Resolve-Path -LiteralPath $ClientChecksum)).Trim()
-    if ($clientLine -cnotmatch "^([0-9a-fA-F]{64})  OpenSubRosa-client-$([regex]::Escape($Version))\.zip$") {
+    if ($clientLine -cnotmatch "^([0-9a-fA-F]{64})  OverRosa-client-$([regex]::Escape($Version))\.zip$") {
         throw 'The client checksum does not match the version tag.'
     }
-    $client = "**Client download:** ``OpenSubRosa-client-$Version.zip``" + "`n" + "SHA-256: ``$($Matches[1].ToLowerInvariant())``" + "`n`n" +
+    $client = "**Client download:** ``OverRosa-client-$Version.zip``" + "`n" + "SHA-256: ``$($Matches[1].ToLowerInvariant())``" + "`n`n" +
         '**Client quick start:** Extract the zip into a new folder and open `opensubrosa_client.exe`.'
 }
 $values = @{ version = $Version; summary = $Summary.Trim(); sha256 = $hash; changelog = $changelog; client = $client }

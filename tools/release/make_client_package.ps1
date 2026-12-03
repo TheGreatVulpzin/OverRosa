@@ -1,4 +1,4 @@
-# Makes OpenSubRosa-client-<version>.zip: the native client, the game data and the DLL files that it loads.
+# Makes OverRosa-client-<version>.zip: the native client, the game data and the DLL files that it loads.
 # The data comes from the zip of the "client-data-0.24" release (tools\release\make_client_data_zip.ps1).
 [CmdletBinding()]
 param([string]$Version, [Parameter(Mandatory = $true)][string]$DataZip, [Parameter(Mandatory = $true)][string]$DataChecksum)
@@ -24,7 +24,7 @@ if ($Version -notmatch '^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$
 if (-not $Version.StartsWith('v')) { $Version = 'v' + $Version }
 $commit = Read-Git -Arguments @('rev-parse', '--short=12', 'HEAD')
 $date = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')
-$name = "OpenSubRosa-client-$Version"
+$name = "OverRosa-client-$Version"
 $output = Join-Path $repo 'build\package'
 $package = Join-Path $output $name
 $zip = Join-Path $output "$name.zip"
