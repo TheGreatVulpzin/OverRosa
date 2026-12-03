@@ -331,6 +331,7 @@ static void begin_consent(OverRosaJoin *j)
  * download starts at once. */
 static void begin_sources(OverRosaJoin *j)
 {
+    j->source_at = 0;
     j->source_count = join_flow_sources(&j->flow, &j->choice, j->sources, JOIN_MAX_SOURCES);
     if (j->source_count > 0)
         j->phase = OR_PHASE_SOURCES;
@@ -462,17 +463,16 @@ int overrosa_join_update(OverRosaJoin *j)
             /* Each button is read once: a press counts for one call of pressed(). */
             int no = pressed(ITEM_SRC_NO), yes = pressed(ITEM_SRC_YES), remember = pressed(ITEM_SRC_REMEMBER);
 
-            if (no) {
-                start_download(j);
-            } else if (yes || remember) {
-                int s;
-
-                for (s = 0; s < j->source_count; s++) {
-                    join_flow_allow_host(&j->flow, j->sources[s].host);
-                    if (remember)
-                        trusted_hosts_add(j->sources[s].host);
-                }
-                start_download(j);
+            if (yes || remember) {
+                join_flow_allow_host(&j->flow, j->sources[j->source_at].host);
+                if (remember)
+                    trusted_hosts_add(j->sources[j->source_at].host);
+            }
+            /* Each website has its own question. The download starts after the last one. */
+            if (no || yes || remember) {
+                j->source_at++;
+                if (j->source_at >= j->source_count)
+                    start_download(j);
             }
         }
         break;
@@ -1217,28 +1217,15 @@ static void draw_offer(OverRosaJoin *j)
     }
 }
 
-/* The question about the websites: the names of the websites (at most 3, then how many more), then the
- * question. */
+/* The question about one website: its name, then the question. */
 static void draw_sources(const OverRosaJoin *j)
 {
-    char names[3 * (URL_HOST_MAX + 3) + 24] = "", host[URL_HOST_MAX + 1], lines[3][96];
-    int s, n, i;
-    float y = 232.0f;
+    char host[URL_HOST_MAX + 1];
 
-    for (s = 0; s < j->source_count && s < 3; s++) {
-        overrosa_safe_text(j->sources[s].host, host, sizeof host);
-        snprintf(names + strlen(names), sizeof names - strlen(names), "%s%s", s > 0 ? ", " : "", host);
-    }
-    if (j->source_count > 3)
-        snprintf(names + strlen(names), sizeof names - strlen(names), " and %d more", j->source_count - 3);
-    write_text("This server wants to download files from", 512.0f, y, 20.0f, 1, 1.0f);
-    n = overrosa_wrap(names, 80, lines, 3);
-    y += 32.0f;
-    for (i = 0; i < n; i++) {
-        write_text(lines[i], 512.0f, y, 20.0f, 1, 1.0f);
-        y += 28.0f;
-    }
-    write_text("Do you accept it?", 512.0f, y + 16.0f, 16.0f, 1, 1.0f);
+    overrosa_safe_text(j->sources[j->source_at < j->source_count ? j->source_at : 0].host, host, sizeof host);
+    write_text("This server wants to download files from", 512.0f, 232.0f, 20.0f, 1, 1.0f);
+    write_text(host, 512.0f, 264.0f, 20.0f, 1, 1.0f);
+    write_text("Do you accept it?", 512.0f, 308.0f, 16.0f, 1, 1.0f);
 }
 
 static void draw_download(OverRosaJoin *j)

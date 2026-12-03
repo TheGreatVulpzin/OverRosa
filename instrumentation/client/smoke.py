@@ -94,6 +94,9 @@ def start_overrosa_host(policy, with_mods=True, with_urls=False, many=False, tam
         (mods / mod_id / "mod.ini").write_text(text, encoding="ascii")
         if with_urls and mod_id == "smoke.look":
             (mods / mod_id / "urls.txt").write_text("sound/shot.wav https://untrusted.example/shot.wav\n", encoding="ascii")
+        if with_urls and mod_id == "smoke.must":
+            # A second website: the player gets a second question.
+            (mods / mod_id / "urls.txt").write_text("texture/smoke_extra.png https://other.example/smoke_extra.png\n", encoding="ascii")
     (folder / "icon.png").write_bytes(png_file(64, 64, (180, 40, 60)))
     env = dict(os.environ, OVERROSA_HOST_NAME=SMOKE_SERVER_NAME, OVERROSA_HOST_ICON=str(folder / "icon.png"),
                OVERROSA_HOST_MOTD="Welcome to the smoke test host. Two mods are offered: one optional and one required.",

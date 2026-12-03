@@ -8,9 +8,9 @@
  *   consentinfo    the host has no mods: the screen with the information of the server only.
  *   consentbad     a file of the host changes after the offer: "Download failed", Try again, and Cancel.
  *   consentmany    the host offers 8 mods: the scroll bar of the table, and all 8 are in use after the download.
- *   consentsources the host gives an address on a website that the client does not trust: the question
- *                  about it, the answer Yes and remember my choice, trusted.txt.
- *   consentsourcesno  the same question, the answer No: no website is trusted, and the host sends the files.
+ *   consentsources the host gives addresses on two websites that the client does not trust: one question for
+ *                  each website. The answers are Yes and remember my choice, then No. Only the first is in trusted.txt.
+ *   consentsourcesno  the same two questions with the answers swapped: No, then Yes and remember my choice.
  *
  *   modmanager     (no host) the Mod Manager from the main menu: three local mods, toggles, the mod with scripts that
  *                  cannot be turned on, the other tab, and Back.
@@ -142,17 +142,22 @@ static int consent(void)
         return consent_back_to_main();
     }
     if (!strcmp(scenario, "consentsources") || !strcmp(scenario, "consentsourcesno")) {
-        int remember = !strcmp(scenario, "consentsources");
+        int remember_first = !strcmp(scenario, "consentsources");
 
         if (!wait_screen(consent_screen, 3, 0, 60000, "consent screen") || !shot("consent") ||
             !click("CLIENT MODS") || !wait_screen(manager_screen, 3, 0, STEP_MS, "Mod Manager from the consent screen") || !shot("manager-from-consent") ||
             !click("Back") || !wait_screen(consent_screen, 3, 0, STEP_MS, "back to the consent screen") || !click("Join") ||
             !wait_screen(sources_screen, 3, 0, STEP_MS, "websites question") || !shot("sources")) return 0;
         if (!consent_assert("sources-no-session", !asset_core_session_active()) || !consent_assert("sources-not-trusted-yet", !trusted_has("untrusted.example"))) return 0;
-        /* Yes and remember my choice keeps the website in trusted.txt. No gets the files from the host itself. */
-        if (!click(remember ? "Yes and remember my choice" : "No")) return 0;
+        /* Each website has its own question. Yes and remember my choice keeps a website in trusted.txt. No gets the
+         * files of that website from the host itself. The first answer must not answer the second question. */
+        if (!click(remember_first ? "Yes and remember my choice" : "No")) return 0;
+        if (!wait_screen(sources_screen, 3, 0, STEP_MS, "question about the second website") || !shot("sources-second") ||
+            !consent_assert("sources-second-open", !asset_core_session_active())) return 0;
+        if (!click(remember_first ? "No" : "Yes and remember my choice")) return 0;
         if (!wait_screen(session_is_on, 3, 0, 60000, "files downloaded and in use") ||
-            !consent_assert(remember ? "sources-host-in-trusted-file" : "sources-no-keeps-host-out", trusted_has("untrusted.example") == remember) ||
+            !consent_assert("sources-first-answer", trusted_has("untrusted.example") == remember_first) ||
+            !consent_assert("sources-second-answer", trusted_has("other.example") == !remember_first) ||
             !wait_screen(connecting_screen, 3, 0, STEP_MS, "connecting after the download") || !click("Cancel")) return 0;
         return consent_back_to_main();
     }

@@ -46,7 +46,7 @@ Below the image and the message there are two tabs: `Server Mods` and `Server In
 
 ## The question about websites
 
-Some files of an offer have addresses (`urls`) on websites that are not in the default list of the client and that the player did not trust before. When the player presses `Join` on the consent screen, the client looks at the files that it still needs (the files in the cache need no download) and lists the hosts of their addresses that it does not trust. If there is at least one, one question shows first. It is a short text and three buttons, with no table:
+Some files of an offer have addresses (`urls`) on websites that are not in the default list of the client and that the player did not trust before. When the player presses `Join` on the consent screen, the client looks at the files that it still needs (the files in the cache need no download) and lists the hosts of their addresses that it does not trust. If there is at least one, the questions show first: one question for each host, one after the other. A question is a short text and three buttons, with no table:
 
 ```
 This server wants to download files from
@@ -55,10 +55,11 @@ Do you accept it?
 [ Yes ]  [ Yes and remember my choice ]  [ No ]
 ```
 
-- `Yes` allows all the hosts of the question for this join and starts the download.
-- `Yes and remember my choice` does the same and keeps the hosts in `overrosa/trusted.txt` (one name for each line, at most 64). The next join does not ask about them. A line of the file that is not a plain host name is dropped when the file is read.
-- `No` allows nothing. The client gets those files from the server itself. Escape is `No`.
-- The text shows at most 3 host names, then "and N more". The server can name at most 8 hosts: a host past that is not asked, so the client does not use it.
+- `Yes` allows the host of the question for this join.
+- `Yes and remember my choice` does the same and keeps the host in `overrosa/trusted.txt` (one name for each line, at most 64). The next join does not ask about it. A line of the file that is not a plain host name is dropped when the file is read.
+- `No` allows nothing for this host. The client gets its files from the server itself. Escape is `No`.
+- The download starts after the answer to the last question.
+- The server can name at most 8 hosts: a host past that is not asked, so the client does not use it.
 - A remembered offer skips the consent screen and this question too. It uses the default list and the trusted list, and gets the other files from the server.
 - The question shows only for files that the client must download. A client that has the files in its cache is not asked.
 
