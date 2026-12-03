@@ -12,6 +12,7 @@
 #include "overrosa/cache_disk.h"
 #include "overrosa/fetch_winsock.h"
 #include "overrosa/offer_memory.h"
+#include "overrosa/url_winhttp.h"
 #include "packet.h"
 #include "render/draw2d.h"
 #include "render/text.h"
@@ -147,6 +148,7 @@ void overrosa_join_begin(OverRosaJoin *j)
     hooks.send_udp = send_to_server;
     hooks.sleep_ms = nap;
     hooks.fetch_io = fetch_winsock_io();
+    hooks.url_io = url_winhttp_io();
     hooks.client_name = client_name;
     hooks.client_version[1] = 1;
     hooks.can_load_maps = 1;

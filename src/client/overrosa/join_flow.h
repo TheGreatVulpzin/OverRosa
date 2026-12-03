@@ -17,6 +17,7 @@
 #include "fetch.h"
 #include "offer.h"
 #include "session_files.h"
+#include "url_fetch.h"
 #include "wire.h"
 
 #define JOIN_ERROR_SIZE 160
@@ -52,6 +53,10 @@ typedef struct JoinHooks {
     /* Wait. */
     void (*sleep_ms)(void *context, unsigned ms);
     const FetchIo *fetch_io;
+    /* The HTTPS of the system, for the files that have "urls" in the offer. NULL: the server serves every file. */
+    const UrlIo *url_io;
+    /* The hosts that the client may use for those addresses. With "trusted" NULL the default list is used. */
+    UrlPolicy url_policy;
     /* The name of the client in the offer request, such as "overrosa 0.1.0" (at most 32 characters). */
     const char *client_name;
     uint8_t client_version[3];

@@ -135,8 +135,9 @@ Rules:
 
 ## Downloads from `urls`
 
-- HTTPS only. A plain `http` address, an IP address as host, `localhost`, a name that resolves to a private or loopback address, and an address with a user name or a fragment are refused.
+- HTTPS only. A plain `http` address, an IP address as host, `localhost`, a name of the local machine (one label, `.local`, `.internal`, `.lan`, `.localhost`), a port and an address with a user name or a fragment are refused. The client does not check where a trusted name resolves: the trusted list is the protection, and a host the player allowed is the player's choice.
 - The host name must be in the trusted list of the client or the player must allow it (see the plan, "Where files come from"). The default list holds `github.com`, `release-assets.githubusercontent.com` and `objects.githubusercontent.com`. A release asset of GitHub answers 302 from `github.com` to a signed address on `release-assets.githubusercontent.com` (checked on 2026-12-01). The signed address expires, so the client asks the first address again after a 403 or 404 on the second hop.
+- A redirect location may be longer than an address of the offer (a signed address of GitHub has about 1000 characters). The client reads an address of up to 2048 characters, and the offer keeps its limit of 512.
 - The client follows redirects itself, at most 3 hops, and each hop must pass the same rules. A redirect to another host that is not trusted, or to `http`, ends the download. On Windows the client sets WinHTTP to not redirect by itself (`WINHTTP_OPTION_DISABLE_FEATURE`, `WINHTTP_DISABLE_REDIRECTS`) and reads the `Location` header. This was tested with the WinHTTP COM object.
 - The client never sends the session token, the name or the account of the player to an external address. It sends no cookie.
 - The client reads at most `size + 1` bytes and stops on a time limit for the whole download and a limit for the time without data.

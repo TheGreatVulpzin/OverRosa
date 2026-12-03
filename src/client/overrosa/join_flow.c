@@ -17,6 +17,8 @@ int join_flow_start(JoinFlow *flow, const JoinHooks *hooks, const char *server_h
         hooks->client_name == NULL || server_host == NULL || strlen(server_host) >= JOIN_HOST_SIZE)
         return 0;
     flow->hooks = *hooks;
+    if (flow->hooks.url_io != NULL && flow->hooks.url_policy.trusted == NULL)
+        flow->hooks.url_policy.trusted = url_default_trusted(&flow->hooks.url_policy.trusted_count);
     strcpy(flow->server_host, server_host);
     flow->state = enabled ? JOIN_WAITING : JOIN_OFF;
     return 1;
@@ -230,6 +232,25 @@ static int on_progress(void *context, size_t got, size_t total)
 
 #define MAX_NEEDS (OFFER_MAX_MODS * OFFER_MAX_FILES)
 
+/* Try the addresses of a file one after the other. An address that the rules do not allow, or that fails,
+ * is skipped: the caller then asks the server itself. Only the stop of the player ends the tries. The
+ * session token never goes to these addresses (the UrlIo has no way to send it). */
+static FetchError fetch_from_urls(JoinFlow *flow, const OfferFile *file, Progress *p, FetchResult *result)
+{
+    int u;
+
+    if (flow->hooks.url_io == NULL)
+        return FETCH_ERR_REQUEST;
+    for (u = 0; u < file->url_count; u++) {
+        FetchError error = url_fetch_file(flow->hooks.url_io, &flow->hooks.url_policy, file->urls[u], file->sha256, file->size,
+                                          flow->hooks.limits.file, FETCH_FILE_MS, on_progress, p, result);
+
+        if (error == FETCH_OK || error == FETCH_ERR_CANCELED)
+            return error;
+    }
+    return FETCH_ERR_REQUEST;
+}
+
 static JoinState download_files(JoinFlow *flow, const SessionChoice *choice, SessionNeed *needs,
                                 int (*progress)(void *user, uint64_t done, uint64_t total, int file), void *progress_user)
 {
@@ -264,8 +285,10 @@ static JoinState download_files(JoinFlow *flow, const SessionChoice *choice, Ses
 
         p.before = done;
         p.file = i;
-        error = fetch_asset(flow->hooks.fetch_io, flow->server_host, flow->ring.http_port, flow->session, file->sha256,
-                            file->size, flow->hooks.limits.file, FETCH_FILE_MS, on_progress, &p, &result);
+        error = fetch_from_urls(flow, file, &p, &result);
+        if (error != FETCH_OK && error != FETCH_ERR_CANCELED)
+            error = fetch_asset(flow->hooks.fetch_io, flow->server_host, flow->ring.http_port, flow->session, file->sha256,
+                                file->size, flow->hooks.limits.file, FETCH_FILE_MS, on_progress, &p, &result);
         if (error == FETCH_OK) {
             int stored = cache_store(file->sha256, result.body, result.length);
 
