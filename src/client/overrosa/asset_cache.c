@@ -85,6 +85,18 @@ int cache_store(const char *hash, const void *data, size_t size)
     return fs.write_atomic(fs.context, path, data != NULL ? data : (const void *)"", size);
 }
 
+int cache_has_room(uint64_t bytes)
+{
+    uint64_t free_space;
+
+    if (fs.free_bytes == NULL || root[0] == 0)
+        return 1;
+    free_space = fs.free_bytes(fs.context, root);
+    if (free_space == CACHE_FREE_UNKNOWN)
+        return 1;
+    return free_space >= CACHE_DISK_RESERVE && free_space - CACHE_DISK_RESERVE >= bytes;
+}
+
 /* ---- trim ---- */
 
 typedef struct Item {
