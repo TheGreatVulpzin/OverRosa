@@ -360,6 +360,8 @@ int main(int argc, char **argv)
     config.limits = offer_default_limits();
     config.policy = policy;
     config.random = random_bytes;
+    config.motd = getenv("OVERROSA_HOST_MOTD");
+    config.icon_path = getenv("OVERROSA_HOST_ICON");
     host = host_create(&config);
     if (host == NULL) {
         fprintf(stderr, "cannot start the host module\n");
@@ -367,6 +369,10 @@ int main(int argc, char **argv)
     }
     catalog = host_catalog(host);
     printf("overrosa_host: %d mods in %s\n", catalog->mod_count, argv[1]);
+    if (config.motd != NULL)
+        printf("  message of the day: %s\n", config.motd);
+    if (config.icon_path != NULL)
+        printf("  image: %s\n", config.icon_path);
     for (i = 0; i < catalog->mod_count; i++)
         printf("  mod %s %s: %d files, %u bytes%s%s\n", catalog->mods[i].id, catalog->mods[i].version,
                catalog->mods[i].file_count, (unsigned)catalog->mods[i].bytes, catalog->mods[i].required ? ", required" : "",

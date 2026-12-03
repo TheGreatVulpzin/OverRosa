@@ -369,7 +369,52 @@ static int parse_plugins(JsonParser *p, Offer *offer)
     return 1;
 }
 
-enum { HAVE_API = 1, HAVE_STATUS = 2, HAVE_MODS = 4, HAVE_REASON = 8, HAVE_PLUGINS = 16 };
+enum { HAVE_API = 1, HAVE_STATUS = 2, HAVE_MODS = 4, HAVE_REASON = 8, HAVE_PLUGINS = 16, HAVE_MOTD = 32, HAVE_ICON = 64 };
+
+/* The image of the server: {"sha256": ..., "size": ...}. */
+static int parse_icon(JsonParser *p, Offer *offer)
+{
+    unsigned have = 0;
+    int first = 1;
+
+    if (!json_expect(p, '{'))
+        return 0;
+    for (;;) {
+        char key[64];
+
+        if (json_peek(p, '}')) {
+            p->at++;
+            break;
+        }
+        if (!first && !json_expect(p, ','))
+            return 0;
+        first = 0;
+        if (!json_string(p, key, sizeof key) || !json_expect(p, ':'))
+            return FAIL(p, OFFER_ERR_SYNTAX);
+        if (strcmp(key, "sha256") == 0 && !(have & 1)) {
+            have |= 1;
+            if (!json_string(p, offer->icon_sha256, sizeof offer->icon_sha256))
+                return p->error == OFFER_ERR_FIELD ? (p->error = OFFER_ERR_HASH, 0) : 0;
+        } else if (strcmp(key, "size") == 0 && !(have & 2)) {
+            uint64_t size;
+
+            have |= 2;
+            if (!json_uint(p, &size, OFFER_ICON_MAX))
+                return 0;
+            offer->icon_size = (uint32_t)size;
+        } else if (strcmp(key, "sha256") == 0 || strcmp(key, "size") == 0) {
+            return FAIL(p, OFFER_ERR_FIELD);
+        } else if (!json_skip(p)) {
+            return 0;
+        }
+    }
+    if (have != 3 || offer->icon_size == 0)
+        return FAIL(p, OFFER_ERR_FIELD);
+    if (!hash_ok(offer->icon_sha256))
+        return FAIL(p, OFFER_ERR_HASH);
+    offer->has_icon = 1;
+    return 1;
+}
 
 static OfferError parse_offer(JsonParser *p, const OfferLimits *limits, Offer *offer)
 {
@@ -414,8 +459,17 @@ static OfferError parse_offer(JsonParser *p, const OfferLimits *limits, Offer *o
             have |= HAVE_PLUGINS;
             if (!parse_plugins(p, offer))
                 return p->error;
+        } else if (strcmp(key, "motd") == 0 && !(have & HAVE_MOTD)) {
+            have |= HAVE_MOTD;
+            if (!json_string(p, offer->motd, sizeof offer->motd))
+                return p->error;
+        } else if (strcmp(key, "icon") == 0 && !(have & HAVE_ICON)) {
+            have |= HAVE_ICON;
+            if (!parse_icon(p, offer))
+                return p->error;
         } else if (strcmp(key, "api") == 0 || strcmp(key, "status") == 0 || strcmp(key, "reason") == 0 ||
-                   strcmp(key, "mods") == 0 || strcmp(key, "plugins") == 0) {
+                   strcmp(key, "mods") == 0 || strcmp(key, "plugins") == 0 || strcmp(key, "motd") == 0 ||
+                   strcmp(key, "icon") == 0) {
             return OFFER_ERR_FIELD;
         } else if (!json_skip(p)) {
             return p->error;

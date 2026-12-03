@@ -65,6 +65,10 @@ typedef struct HostConfig {
     void *policy_user;
     const HostPlugin *plugins;
     int plugin_count;
+    /* The message of the day for the consent screen (UTF-8, at most 256 characters), or NULL. */
+    const char *motd;
+    /* The path of a PNG for the image of the server (at most 256 KB), as the fs reads it, or NULL. */
+    const char *icon_path;
     /* Fill "out" with "count" bytes from the secure random source of the system. Needed. */
     void (*random)(void *user, uint8_t *out, size_t count);
     void *random_user;

@@ -34,6 +34,7 @@ function Pad([byte[]]$head, [int]$size) {
 }
 
 $png = Pad ([byte[]](0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)) 2000
+$icon = Pad ([byte[]](0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)) 1500
 $wav = Pad ([byte[]](0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x41, 0x56, 0x45)) 5000
 $csm = Pad ([byte[]](0x43, 0x53, 0x4D, 0x6F)) 70000
 $city = Pad ([byte[]](0x63)) 3000
@@ -46,6 +47,11 @@ try {
     Write-Mod 'test.scripted' "id=test.scripted`nname=Scripted`nversion=1`nmin_api=1`n" @{
         'texture/a.png' = $png; 'scripts/main.lua' = [Text.Encoding]::ASCII.GetBytes('print(1)') }
 
+    # The message and the image of the server (the consent screen).
+    New-Item -ItemType Directory -Force -Path $temp | Out-Null
+    [IO.File]::WriteAllBytes((Join-Path $temp 'icon.png'), $icon)
+    $env:OVERROSA_HOST_MOTD = 'Test server message'
+    $env:OVERROSA_HOST_ICON = (Join-Path $temp 'icon.png')
     # policy, expected status, maps flag
     $cases = @(
         @('accept', 'ok', 1),
@@ -77,7 +83,7 @@ try {
         New-Item -ItemType Directory -Force -Path $joinFolder | Out-Null
         $joinExpect = if ($case[1] -eq 'ok') { 'ready' } else { $case[1] }
         $joinLog = Join-Path $temp ('join_' + $index + '.log')
-        $joinProcess = Start-Process -FilePath $joinProbe -ArgumentList ($port.ToString() + ' ' + $joinExpect + ' ' + $case[2]) `
+        $joinProcess = Start-Process -FilePath $joinProbe -ArgumentList ($port.ToString() + ' ' + $joinExpect + ' ' + $case[2] + ' "Test server message"') `
             -WorkingDirectory $joinFolder -NoNewWindow -PassThru -Wait -RedirectStandardOutput $joinLog
         $assetLines = @(Select-String -Path $log -Pattern 'GET /overrosa/v1/asset/' ).Count
         if ($joinProcess.ExitCode -eq 0) { Write-Host ('PASS join flow, ' + $label) }
@@ -93,7 +99,7 @@ try {
         else { Write-Host ('FAIL the join and the game: ' + $gameLines + ' lines, ' + $label); $failed++ }
         if ($index -eq 1) {
             # A second run with the same cache downloads nothing.
-            $joinProcess = Start-Process -FilePath $joinProbe -ArgumentList ($port.ToString() + ' ready ' + $case[2]) `
+            $joinProcess = Start-Process -FilePath $joinProbe -ArgumentList ($port.ToString() + ' ready ' + $case[2] + ' "Test server message"') `
                 -WorkingDirectory $joinFolder -NoNewWindow -PassThru -Wait -RedirectStandardOutput ($joinLog + '.2')
             $assetLinesAfter = @(Select-String -Path $log -Pattern 'GET /overrosa/v1/asset/').Count
             if ($joinProcess.ExitCode -eq 0 -and $assetLinesAfter -eq $assetLines) { Write-Host 'PASS a second join with the cache downloads nothing' }

@@ -33,3 +33,16 @@ The HTTP address is the address of the join with the port of the ring. The ring 
 ## What the real test shows
 
 `test_host_service.ps1` runs `join_probe` against `overrosa_host` for each policy. With `accept` the client ends in `JOIN_READY`, uses the files of the cache (`asset_core_path` gives `overrosa/cache/<hash>`), and the join reaches the game. A second join with the same cache downloads nothing. With `ignore` and `hold` the client ends in `JOIN_NONE`, and the join reaches the game only for `ignore`. With `refuse`, or a client that cannot load maps, it ends in `JOIN_INCOMPATIBLE` with the reason, and sends no join.
+
+## The thread of the network
+
+The calls that wait run in a thread (`src/common/join_task.c`), so the screen never waits for the server. The thread of the game starts a task (`JOIN_TASK_OFFER` or `JOIN_TASK_DOWNLOAD`), reads `join_task_progress` each frame, can call `join_task_cancel`, and calls `join_task_wait` when `join_task_running` says that the thread ended.
+
+- While a task runs, only the task touches the flow. The game reads the flow again after `join_task_wait`.
+- The download has two halves. `join_flow_download_files` gets the files into the cache (it runs in the thread). `join_flow_activate` starts the session layer of the asset core. It changes what the game reads, so the thread of the game calls it after the wait. `join_flow_download` does both in one call, for the tests.
+- The answer that the flow wants to send again (a lost answer) goes to a queue. `join_task_pump` sends it from the thread of the game, because the answer must leave from the same socket as the join, and the buffers of the game are not for two threads.
+- Cancel stops the wait after the next slice (about 200 ms). The offer then ends in `JOIN_FAILED` with the text `Canceled.`, and a download ends in `JOIN_CONSENT` with the same text, so the player can choose again.
+
+## The message and the image of the server
+
+The offer can carry a message of the day (`motd`) and the hash of an image (`icon`). `join_flow_get_offer` also gets the image into the cache, so the consent screen can show it. A server that cannot give the image does not stop the join: the screen shows no image. `join_flow_icon_path` gives the path of the image in the cache when it passed the check.

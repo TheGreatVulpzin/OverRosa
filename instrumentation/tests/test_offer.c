@@ -347,6 +347,91 @@ static void test_urls(void)
 
 /* ---- a mutation run: no crash, no leak that the tools show, whatever the bytes ---- */
 
+/* The message of the day and the image of the server (the consent screen). */
+static void test_motd_and_icon(void)
+{
+    Offer offer;
+    OfferLimits limits = offer_default_limits();
+    char text[1200], motd[400], hash[65];
+    int i;
+    const char *prefix = "{\"api\":1,\"status\":\"none\",\"mods\":[],";
+
+    memset(hash, 'a', 64);
+    hash[64] = 0;
+
+    snprintf(text, sizeof text, "%s\"motd\":\"Welcome \\u00e9 to the server\",\"icon\":{\"sha256\":\"%s\",\"size\":2048}}", prefix, hash);
+    check_error("motd and icon: good", OFFER_ERR_NONE, offer_parse(text, strlen(text), &limits, &offer));
+    check("motd and icon: the values", strcmp(offer.motd, "Welcome \xc3\xa9 to the server") == 0 && offer.has_icon &&
+                                           strcmp(offer.icon_sha256, hash) == 0 && offer.icon_size == 2048);
+    offer_free(&offer);
+    check("motd and icon: free clears them", offer.motd[0] == 0 && !offer.has_icon);
+
+    check_error("motd: absent is fine", OFFER_ERR_NONE, parse_default("{\"api\":1,\"status\":\"none\",\"mods\":[]}"));
+    {
+        static const char plain[] = "{\"api\":1,\"status\":\"none\",\"mods\":[]}";
+        OfferError e = offer_parse(plain, strlen(plain), &limits, &offer);
+
+        check("motd: absent gives an empty text and no icon", e == OFFER_ERR_NONE && offer.motd[0] == 0 && !offer.has_icon);
+        offer_free(&offer);
+    }
+
+    /* 256 characters fit, 257 do not */
+    memset(motd, 'm', 256);
+    motd[256] = 0;
+    snprintf(text, sizeof text, "%s\"motd\":\"%s\"}", prefix, motd);
+    check_error("motd: 256 characters", OFFER_ERR_NONE, parse_default(text));
+    memset(motd, 'm', 257);
+    motd[257] = 0;
+    snprintf(text, sizeof text, "%s\"motd\":\"%s\"}", prefix, motd);
+    check("motd: 257 characters are refused", parse_default(text) != OFFER_ERR_NONE);
+
+    check("motd: a number", parse_default("{\"api\":1,\"status\":\"none\",\"mods\":[],\"motd\":5}") != OFFER_ERR_NONE);
+    check("motd: twice", parse_default("{\"api\":1,\"status\":\"none\",\"mods\":[],\"motd\":\"a\",\"motd\":\"b\"}") != OFFER_ERR_NONE);
+    check("motd: a raw control character", parse_default("{\"api\":1,\"status\":\"none\",\"mods\":[],\"motd\":\"a\x01z\"}") != OFFER_ERR_NONE);
+    check("motd: bad UTF-8", parse_default("{\"api\":1,\"status\":\"none\",\"mods\":[],\"motd\":\"a\xff\"}") != OFFER_ERR_NONE);
+    check("motd: a surrogate", parse_default("{\"api\":1,\"status\":\"none\",\"mods\":[],\"motd\":\"\\ud800\"}") != OFFER_ERR_NONE);
+
+    /* the icon */
+    snprintf(text, sizeof text, "%s\"icon\":{\"sha256\":\"%s\",\"size\":%d}}", prefix, hash, OFFER_ICON_MAX);
+    check_error("icon: the largest size", OFFER_ERR_NONE, parse_default(text));
+    snprintf(text, sizeof text, "%s\"icon\":{\"sha256\":\"%s\",\"size\":%d}}", prefix, hash, OFFER_ICON_MAX + 1);
+    check("icon: one byte above the limit", parse_default(text) != OFFER_ERR_NONE);
+    snprintf(text, sizeof text, "%s\"icon\":{\"sha256\":\"%s\",\"size\":0}}", prefix, hash);
+    check("icon: size 0", parse_default(text) != OFFER_ERR_NONE);
+    snprintf(text, sizeof text, "%s\"icon\":{\"size\":100}}", prefix);
+    check("icon: no hash", parse_default(text) != OFFER_ERR_NONE);
+    snprintf(text, sizeof text, "%s\"icon\":{\"sha256\":\"%s\"}}", prefix, hash);
+    check("icon: no size", parse_default(text) != OFFER_ERR_NONE);
+    snprintf(text, sizeof text, "%s\"icon\":{\"sha256\":\"%s\",\"size\":10,\"size\":10}}", prefix, hash);
+    check("icon: size twice", parse_default(text) != OFFER_ERR_NONE);
+    snprintf(text, sizeof text, "%s\"icon\":{\"sha256\":\"ABCD\",\"size\":10}}", prefix);
+    check("icon: a bad hash", parse_default(text) != OFFER_ERR_NONE);
+    snprintf(text, sizeof text, "%s\"icon\":\"%s\"}", prefix, hash);
+    check("icon: a string in place of an object", parse_default(text) != OFFER_ERR_NONE);
+    snprintf(text, sizeof text, "%s\"icon\":{\"sha256\":\"%s\",\"size\":10,\"urls\":[\"https://github.com/x\"],\"extra\":{\"a\":[1]}}}", prefix, hash);
+    check_error("icon: fields that are not known are skipped", OFFER_ERR_NONE, parse_default(text));
+    snprintf(text, sizeof text, "%s\"icon\":{\"sha256\":\"%s\",\"size\":10},\"icon\":{\"sha256\":\"%s\",\"size\":10}}", prefix, hash, hash);
+    check("icon: twice", parse_default(text) != OFFER_ERR_NONE);
+
+    /* with the mods of a good offer */
+    snprintf(text, sizeof text, "{\"api\":1,\"status\":\"ok\",\"motd\":\"Hi\",\"icon\":{\"sha256\":\"%s\",\"size\":5},"
+                                "\"mods\":[{\"id\":\"m\",\"name\":\"M\",\"version\":\"1\",\"required\":false,\"sim\":false,"
+                                "\"files\":[{\"path\":\"texture/a.png\",\"sha256\":\"%s\",\"size\":9}]}]}", hash, hash);
+    check_error("motd and icon: with a mod", OFFER_ERR_NONE, parse_default(text));
+
+    /* changed copies: no crash */
+    snprintf(text, sizeof text, "%s\"motd\":\"Hi\",\"icon\":{\"sha256\":\"%s\",\"size\":2048}}", prefix, hash);
+    for (i = 0; i < 3000; i++) {
+        char copy[1200];
+        size_t length = strlen(text);
+
+        memcpy(copy, text, length + 1);
+        copy[(i * 7) % (int)length] = (char)(i * 31);
+        if (offer_parse(copy, length, &limits, &offer) == OFFER_ERR_NONE)
+            offer_free(&offer);
+    }
+}
+
 static uint32_t rng_state = 2463534242u;
 
 static uint32_t rng(void)
@@ -409,6 +494,7 @@ int main(void)
     test_mods();
     test_files();
     test_urls();
+    test_motd_and_icon();
     test_mutations();
     printf("%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;

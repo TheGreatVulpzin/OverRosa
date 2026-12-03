@@ -27,15 +27,51 @@ struct Host {
     HostConfig config;
     HostCatalog catalog;
     unsigned catalog_version;
+    /* The image of the server, when the file is a good PNG. */
+    char icon_sha256[65];
+    uint32_t icon_size;
+    char motd[OFFER_MOTD_SIZE];
     Entry entries[HOST_MAX_ENTRIES];
 };
 
 /* ---- create, destroy, reload ---- */
 
+/* Read the image of the server and its message. A file that is not a good PNG, or a text that is not
+ * plain UTF-8, is left out and the catalog says why. */
+static void load_info(Host *host)
+{
+    unsigned char *data;
+    size_t size = 0;
+
+    host->icon_sha256[0] = 0;
+    host->icon_size = 0;
+    host->motd[0] = 0;
+    if (host->config.motd != NULL && host->config.motd[0] != 0) {
+        if (strlen(host->config.motd) < sizeof host->motd && host_text_ok(host->config.motd))
+            strcpy(host->motd, host->config.motd);
+        else if (host->catalog.issue_count < HOST_MAX_ISSUES)
+            snprintf(host->catalog.issues[host->catalog.issue_count++], HOST_ISSUE_SIZE,
+                     "the message of the day is too long or is not plain UTF-8, and is left out");
+    }
+    if (host->config.icon_path == NULL || host->config.icon_path[0] == 0)
+        return;
+    data = host->config.fs->read_file(host->config.fs->context, host->config.icon_path, OFFER_ICON_MAX, &size);
+    if (data != NULL && size > 0 && size <= OFFER_ICON_MAX && size >= 8 &&
+        memcmp(data, "\x89PNG\x0d\x0a\x1a\x0a", 8) == 0) {
+        sha256_buffer(data, size, host->icon_sha256);
+        host->icon_size = (uint32_t)size;
+    } else if (host->catalog.issue_count < HOST_MAX_ISSUES) {
+        snprintf(host->catalog.issues[host->catalog.issue_count++], HOST_ISSUE_SIZE,
+                 "the image of the server is missing, above 256 KB or not a PNG, and is left out");
+    }
+    free(data);
+}
+
 int host_reload(Host *host)
 {
     host_catalog_free(&host->catalog);
     host_catalog_scan(&host->catalog, host->config.fs, host->config.root, &host->config.limits);
+    load_info(host);
     host->catalog_version++;
     return host->catalog.mod_count;
 }
@@ -402,8 +438,15 @@ static void http_offer(Host *host, const HostHttpRequest *request, Entry *entry,
             status = OFFER_STATUS_OK;
         }
     }
-    text = host_offer_write(&host->catalog, chosen, count, status, reason, host->config.plugins,
-                            host->config.plugin_count, &length);
+    {
+        HostInfo info;
+
+        info.motd = host->motd;
+        info.icon_sha256 = host->icon_sha256;
+        info.icon_size = host->icon_size;
+        text = host_offer_write(&host->catalog, chosen, count, status, reason, host->config.plugins,
+                                host->config.plugin_count, &info, &length);
+    }
     if (text == NULL) {
         reply_text(reply, 500, "the offer does not fit");
         return;
@@ -426,6 +469,23 @@ static void http_asset(Host *host, const char *hash, const Entry *entry, HostHtt
     unsigned char *data;
     size_t size;
 
+    if (host->icon_size > 0 && strcmp(hash, host->icon_sha256) == 0) {
+        /* The image of the server: any client with a session can ask for it. */
+        data = host->config.fs->read_file(host->config.fs->context, host->config.icon_path, OFFER_ICON_MAX, &size);
+        if (data != NULL) {
+            sha256_buffer(data, size, check);
+            if (size == host->icon_size && strcmp(check, hash) == 0) {
+                reply->status = 200;
+                reply->content_type = "application/octet-stream";
+                reply->body = data;
+                reply->body_length = size;
+                return;
+            }
+            free(data);
+        }
+        reply_text(reply, 404, "not found");
+        return;
+    }
     file = host_catalog_find(&host->catalog, hash, &mod);
     if (file == NULL || entry->offered_version != host->catalog_version ||
         !(entry->offered_mask & (1u << (mod - host->catalog.mods)))) {

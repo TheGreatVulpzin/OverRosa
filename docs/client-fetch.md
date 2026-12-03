@@ -9,6 +9,7 @@ The client asks the host for the offer (`fetch_offer`) and for each file (`fetch
 - The client knows the size from the offer. A `Content-Length` that is not that size is refused before it reads the body. The offer has its own limit of 256 KB. The client never reads more bytes than `Content-Length`, and ignores any byte after the body.
 - `fetch_asset` computes the SHA-256 of the body and compares it with the hash of the offer. A file that is different in one byte is dropped.
 - Time: each wait has an idle limit (10 seconds), and the whole call has a total limit (5 seconds for the offer, 120 seconds for a file). A host that sends one byte at a time cannot keep the call open for ever.
+- A wait is cut in slices of 200 ms, and the progress function runs after each slice that had no data. A screen can stay alive and a Cancel works at once, even when the host sends nothing. The wait for a connection is at most 5 seconds.
 - The path, the method and the session of the request are checked before anything goes out, so a text with a space or a line break cannot add a header.
 - A progress function can stop the call (the Cancel button).
 

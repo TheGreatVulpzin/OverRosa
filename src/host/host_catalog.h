@@ -71,6 +71,9 @@ int host_catalog_scan(HostCatalog *catalog, const HostFs *fs, const char *root, 
 
 void host_catalog_free(HostCatalog *catalog);
 
+/* Say if a text is plain UTF-8 with no control character. */
+int host_text_ok(const char *text);
+
 /* The file of a mod that has this hash, or NULL. "mod" gets the mod of the file. */
 const HostFile *host_catalog_find(const HostCatalog *catalog, const char *sha256, const HostMod **mod);
 

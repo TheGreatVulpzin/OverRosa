@@ -7,10 +7,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <windows.h>
+
 #include "fake_cache_fs.h"
 #include "../../src/common/asset_cache.h"
 #include "../../src/common/asset_core.h"
 #include "../../src/common/join_flow.h"
+#include "../../src/common/join_task.h"
 #include "../../src/common/sha256.h"
 #include "../../src/host/host_request.h"
 
@@ -72,6 +75,7 @@ static struct {
     int asset_404;
     const char *bad_file_hash; /* serve one changed byte for this hash */
     int wrong_session;
+    int blackhole; /* the host takes the request and never answers */
     char expect_session[17];
     char last_request_body[2048];
 } server;
@@ -210,7 +214,8 @@ static int io_send(void *connection, const void *data, size_t length)
             sscanf(conn->request, "%7s %199s", method, path);
             if (s != NULL)
                 sscanf(s + 20, "%39s", session);
-            make_response(conn, respond(method, path, s != NULL ? session : NULL, blank + 4));
+            if (!server.blackhole)
+                make_response(conn, respond(method, path, s != NULL ? session : NULL, blank + 4));
         }
     }
     return (int)length;
@@ -688,6 +693,95 @@ static void test_download_errors(void)
     join_flow_end(&flow);
 }
 
+/* ---- the thread of the network ---- */
+
+/* Run a task to its end, sending what it queues, like the game does each frame. */
+static void run_task(JoinTask *task)
+{
+    while (join_task_running(task)) {
+        join_task_pump(task);
+        Sleep(1);
+    }
+    join_task_wait(task);
+}
+
+static void test_tasks(void)
+{
+    JoinTask task;
+    SessionChoice choice;
+    uint64_t done = 0, total = 0;
+    int file = 0, i;
+    char text[64];
+
+    /* the offer and the download in threads */
+    start_with_ring();
+    check("task: the offer starts", join_task_start(&task, &flow, JOIN_TASK_OFFER, NULL));
+    run_task(&task);
+    check("task: the offer is in", flow.state == JOIN_CONSENT && flow.offer.mod_count == 3);
+    check("task: the task is not running after the wait", !join_task_running(&task));
+    join_task_wait(&task);
+    check("task: a second wait is safe", flow.state == JOIN_CONSENT);
+
+    choice = session_take_all(&flow.offer);
+    check("task: the download starts", join_task_start(&task, &flow, JOIN_TASK_DOWNLOAD, &choice));
+    run_task(&task);
+    join_task_progress(&task, &done, &total, &file);
+    check("task: the progress reached the end", done == total && total == sizeof tex + sizeof snd + sizeof model + sizeof city);
+    check("task: the files are in the cache, the session is not on yet", flow.files_ready && !asset_core_session_active() && flow.state == JOIN_CONSENT);
+    check("task: the thread of the game activates", join_flow_activate(&flow) == JOIN_READY && asset_core_session_active());
+    check("task: the flow has its own hooks again", flow.hooks.send_udp == hook_send && flow.hooks.cancel == NULL);
+    join_flow_end(&flow);
+
+    /* a lost answer: the flow queues the answer again, the game sends it */
+    start_with_ring();
+    server.offer_403_first = 2;
+    join_task_start(&task, &flow, JOIN_TASK_OFFER, NULL);
+    run_task(&task);
+    check("task: the offer comes after two lost answers", flow.state == JOIN_CONSENT);
+    check("task: the queued answers went out from the thread of the game", sent_count == 3 && memcmp(sent[0], sent[2], WIRE_ANSWER_SIZE) == 0);
+    join_flow_end(&flow);
+
+    /* Cancel while the host says nothing */
+    start_with_ring();
+    server.blackhole = 1;
+    join_task_start(&task, &flow, JOIN_TASK_OFFER, NULL);
+    Sleep(50);
+    check("task: the task waits for the host", join_task_running(&task));
+    join_task_cancel(&task);
+    for (i = 0; i < 500 && join_task_running(&task); i++)
+        Sleep(10);
+    check("task: Cancel stops the wait", !join_task_running(&task));
+    join_task_wait(&task);
+    check("task: a canceled offer is a failure with the text Canceled", flow.state == JOIN_FAILED && strcmp(flow.error, "Canceled.") == 0);
+    join_flow_end(&flow);
+
+    /* Cancel during the download: the state stays in consent and the player can try again */
+    start_with_ring();
+    join_task_start(&task, &flow, JOIN_TASK_OFFER, NULL);
+    run_task(&task);
+    choice = session_take_all(&flow.offer);
+    server.blackhole = 1;
+    join_task_start(&task, &flow, JOIN_TASK_DOWNLOAD, &choice);
+    Sleep(50);
+    join_task_cancel(&task);
+    for (i = 0; i < 500 && join_task_running(&task); i++)
+        Sleep(10);
+    join_task_wait(&task);
+    check("task: a canceled download stays in consent", flow.state == JOIN_CONSENT && strcmp(flow.error, "Canceled.") == 0 && !flow.files_ready);
+    check("task: nothing is activated after a Cancel", join_flow_activate(&flow) == JOIN_CONSENT && !asset_core_session_active());
+    server.blackhole = 0;
+    join_task_start(&task, &flow, JOIN_TASK_DOWNLOAD, &choice);
+    run_task(&task);
+    check("task: the player can try again", join_flow_activate(&flow) == JOIN_READY);
+    join_flow_end(&flow);
+
+    /* a download without a choice does not start */
+    start_with_ring();
+    snprintf(text, sizeof text, "x");
+    check("task: a download needs a choice", !join_task_start(&task, &flow, JOIN_TASK_DOWNLOAD, NULL));
+    join_flow_end(&flow);
+}
+
 int main(void)
 {
     make_data();
@@ -697,6 +791,7 @@ int main(void)
     test_offer();
     test_download();
     test_download_errors();
+    test_tasks();
     join_flow_end(&flow);
     free(response_big);
     disk_reset();

@@ -3,7 +3,7 @@
  * the flow, asks for the offer, takes every mod, downloads the files into the cache of the current
  * folder, and checks the session layer. Run it in an empty folder: it makes overrosa/cache there.
  *
- * Usage: join_probe <port> [ready|none|incompatible] [maps 0|1]
+ * Usage: join_probe <port> [ready|none|incompatible] [maps 0|1] [message of the day or -]
  * Exit code 0 means that the flow ended in the expected state and every check passed.
  */
 #include <stdint.h>
@@ -186,6 +186,15 @@ int main(int argc, char **argv)
     }
     if (flow.state == JOIN_INCOMPATIBLE)
         check("the reason of the server is shown", flow.error[0] != 0);
+    if (argc > 4 && strcmp(argv[4], "-") != 0)
+        check("the message of the day is the one of the server", flow.have_offer && strcmp(flow.offer.motd, argv[4]) == 0);
+    if (flow.have_offer && flow.offer.has_icon) {
+        char icon_path[256];
+
+        printf("JOIN PROBE image of the server: %u bytes\n", (unsigned)flow.offer.icon_size);
+        check("the image of the server is in the cache and passes the check",
+              join_flow_icon_path(&flow, icon_path, sizeof icon_path) && cache_verify(flow.offer.icon_sha256, flow.offer.icon_size));
+    }
     if (join_flow_join_allowed(&flow)) {
         /* The game joins now. The host log must show whether the join went to the game. */
         send_udp(NULL, join, sizeof join);

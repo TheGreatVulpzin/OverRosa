@@ -89,8 +89,7 @@ int host_content_ok(const char *path, const unsigned char *data, size_t size)
     return 1;
 }
 
-/* Say if a text is plain UTF-8 with no control character. */
-static int text_ok(const char *text)
+int host_text_ok(const char *text)
 {
     const unsigned char *s = (const unsigned char *)text;
 
@@ -258,7 +257,7 @@ static int mod_add(HostCatalog *catalog, const HostFs *fs, const OfferLimits *li
         issue(catalog, "mod %s: needs a newer API than this host", folder_name, "");
         return 0;
     }
-    if (!text_ok(manifest.name) || !text_ok(manifest.version) || manifest.name[0] == 0 || manifest.version[0] == 0) {
+    if (!host_text_ok(manifest.name) || !host_text_ok(manifest.version) || manifest.name[0] == 0 || manifest.version[0] == 0) {
         issue(catalog, "mod %s: the name or the version is empty or not plain UTF-8", folder_name, "");
         return 0;
     }

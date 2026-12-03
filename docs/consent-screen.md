@@ -43,7 +43,7 @@ The offer gets two optional fields (`protocol.md`). A client that does not know 
 | Field | Meaning |
 | --- | --- |
 | `motd` | The message of the day. UTF-8 text, at most 256 characters. |
-| `icon` | The image of the server: a file entry like the files of a mod (`path`, `sha256`, `size`), a PNG of at most 256 KB and 256 by 256 pixels. The client shows it scaled to 128 by 128. |
+| `icon` | The image of the server: an object with `sha256` and `size` (no path), a PNG of at most 256 KB and 256 by 256 pixels. The client gets it by its hash, like a file, and shows it scaled to 128 by 128. |
 
 ## The screens around it
 

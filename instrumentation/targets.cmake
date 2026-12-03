@@ -209,7 +209,7 @@ target_compile_definitions(test_cache PRIVATE _CRT_SECURE_NO_WARNINGS)
 
 # Test of the join flow of the client on a fake server and a fake disk, and the same flow against a real host
 # over the loopback address (join_probe, run by test_host_service.ps1).
-add_executable(test_join_flow instrumentation/tests/test_join_flow.c src/common/join_flow.c src/common/fetch.c
+add_executable(test_join_flow instrumentation/tests/test_join_flow.c src/common/join_flow.c src/common/join_task.c src/common/fetch.c
     src/common/wire.c src/common/offer.c src/common/json_read.c src/common/asset_cache.c src/common/session_files.c
     src/common/asset_core.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c
     src/common/sha256.c src/host/host_request.c)

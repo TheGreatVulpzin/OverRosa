@@ -21,6 +21,10 @@
 #define FETCH_OFFER_MS 5000u
 #define FETCH_FILE_MS 120000u
 #define FETCH_IDLE_MS 10000u
+/* A wait is cut in slices of this length. The progress function runs after each slice without data. */
+#define FETCH_SLICE_MS 200u
+/* The wait for a connection is at most this long. */
+#define FETCH_CONNECT_MS 5000u
 
 /* The connection and the clock. A connection is a pointer that the I/O makes. */
 typedef struct FetchIo {
@@ -70,8 +74,9 @@ typedef struct FetchRequest {
     /* The time for the whole call, and for each wait. 0 takes the default (FETCH_FILE_MS, FETCH_IDLE_MS). */
     unsigned total_ms;
     unsigned idle_ms;
-    /* Called after each read with the bytes of the body so far and the whole size. Return nonzero to
-     * stop the call. Can be NULL. */
+    /* Called after each read, and after each slice of a wait with no data (FETCH_SLICE_MS), with the bytes of
+     * the body so far and the whole size (0 and 0 while the head is not read). Return nonzero to stop the
+     * call. It runs in the thread of the caller. Can be NULL. */
     int (*progress)(void *user, size_t got, size_t total);
     void *progress_user;
 } FetchRequest;
@@ -97,7 +102,7 @@ FetchError fetch_asset(const FetchIo *io, const char *host, unsigned port, const
 /* Ask for the offer: POST /overrosa/v1/offer with the JSON of the request. The body of the result is
  * the text of the offer, at most "max_offer" bytes. */
 FetchError fetch_offer(const FetchIo *io, const char *host, unsigned port, const char *session, const char *request_json,
-                       size_t max_offer, FetchResult *out);
+                       size_t max_offer, int (*progress)(void *, size_t, size_t), void *progress_user, FetchResult *out);
 
 void fetch_result_free(FetchResult *result);
 

@@ -129,6 +129,27 @@ static int name_ok(const char *name)
     return 1;
 }
 
+/* Get the image of the server, so the consent screen can show it. The server image is not needed to join:
+ * a failure only means that the screen shows no image. */
+static void fetch_icon(JoinFlow *flow)
+{
+    FetchResult result;
+
+    flow->icon_ready = 0;
+    if (!flow->offer.has_icon)
+        return;
+    if (cache_verify(flow->offer.icon_sha256, flow->offer.icon_size)) {
+        flow->icon_ready = 1;
+        return;
+    }
+    if (fetch_asset(flow->hooks.fetch_io, flow->server_host, flow->ring.http_port, flow->session, flow->offer.icon_sha256,
+                    flow->offer.icon_size, OFFER_ICON_MAX, FETCH_OFFER_MS, flow->hooks.cancel, flow->hooks.cancel_user,
+                    &result) != FETCH_OK)
+        return;
+    flow->icon_ready = cache_store(flow->offer.icon_sha256, result.body, result.length);
+    fetch_result_free(&result);
+}
+
 JoinState join_flow_get_offer(JoinFlow *flow)
 {
     char request[1024];
@@ -145,7 +166,7 @@ JoinState join_flow_get_offer(JoinFlow *flow)
     }
     for (attempt = 0; attempt < JOIN_OFFER_RETRIES; attempt++) {
         error = fetch_offer(flow->hooks.fetch_io, flow->server_host, flow->ring.http_port, flow->session, request,
-                            OFFER_MAX_TEXT, &result);
+                            OFFER_MAX_TEXT, flow->hooks.cancel, flow->hooks.cancel_user, &result);
         if (error == FETCH_OK)
             break;
         /* 403: the host does not know the session. The answer may be lost. Send it again and ask again. */
@@ -155,6 +176,10 @@ JoinState join_flow_get_offer(JoinFlow *flow)
             continue;
         }
         break;
+    }
+    if (error == FETCH_ERR_CANCELED) {
+        fail(flow, JOIN_FAILED, "Canceled.");
+        return flow->state;
     }
     if (error != FETCH_OK) {
         char text[JOIN_ERROR_SIZE];
@@ -173,6 +198,7 @@ JoinState join_flow_get_offer(JoinFlow *flow)
         return flow->state;
     }
     flow->have_offer = 1;
+    fetch_icon(flow);
     if (flow->offer.status == OFFER_STATUS_NONE) {
         flow->state = JOIN_NONE;
     } else if (flow->offer.status == OFFER_STATUS_INCOMPATIBLE) {
@@ -207,6 +233,7 @@ static int on_progress(void *context, size_t got, size_t total)
 static JoinState download_files(JoinFlow *flow, const SessionChoice *choice, SessionNeed *needs,
                                 int (*progress)(void *user, uint64_t done, uint64_t total, int file), void *progress_user)
 {
+    /* The work of this function ends when every file is in the cache. The session starts in join_flow_activate. */
     uint64_t total = 0, done = 0;
     int count, i;
     Progress p;
@@ -215,6 +242,7 @@ static JoinState download_files(JoinFlow *flow, const SessionChoice *choice, Ses
         return flow->state;
     flow->failed_mod = flow->failed_file = -1;
     flow->error[0] = 0;
+    flow->files_ready = 0;
     if (choice == NULL || !session_choice_ok(&flow->offer, choice)) {
         snprintf(flow->error, sizeof flow->error, "A mod that the server requires is not chosen.");
         return flow->state;
@@ -260,17 +288,13 @@ static JoinState download_files(JoinFlow *flow, const SessionChoice *choice, Ses
         }
         done += file->size;
     }
-    if (session_activate(&flow->offer, &flow->choice) < 0) {
-        snprintf(flow->error, sizeof flow->error, "The files of the server could not be put in use.");
-        return flow->state;
-    }
-    session_trim_cache(&flow->offer, &flow->choice);
-    flow->state = JOIN_READY;
+    flow->files_ready = 1;
     return flow->state;
 }
 
-JoinState join_flow_download(JoinFlow *flow, const SessionChoice *choice,
-                             int (*progress)(void *user, uint64_t done, uint64_t total, int file), void *progress_user)
+JoinState join_flow_download_files(JoinFlow *flow, const SessionChoice *choice,
+                                   int (*progress)(void *user, uint64_t done, uint64_t total, int file),
+                                   void *progress_user)
 {
     /* The list of missing files is big (the limits of the offer), so it is not on the stack. */
     SessionNeed *needs = malloc(sizeof *needs * MAX_NEEDS);
@@ -283,4 +307,32 @@ JoinState join_flow_download(JoinFlow *flow, const SessionChoice *choice,
     state = download_files(flow, choice, needs, progress, progress_user);
     free(needs);
     return state;
+}
+
+JoinState join_flow_activate(JoinFlow *flow)
+{
+    if (flow->state != JOIN_CONSENT || !flow->have_offer || !flow->files_ready)
+        return flow->state;
+    if (session_activate(&flow->offer, &flow->choice) < 0) {
+        snprintf(flow->error, sizeof flow->error, "The files of the server could not be put in use.");
+        flow->files_ready = 0;
+        return flow->state;
+    }
+    session_trim_cache(&flow->offer, &flow->choice);
+    flow->state = JOIN_READY;
+    return flow->state;
+}
+
+JoinState join_flow_download(JoinFlow *flow, const SessionChoice *choice,
+                             int (*progress)(void *user, uint64_t done, uint64_t total, int file), void *progress_user)
+{
+    join_flow_download_files(flow, choice, progress, progress_user);
+    return join_flow_activate(flow);
+}
+
+int join_flow_icon_path(const JoinFlow *flow, char *out, size_t size)
+{
+    if (!flow->have_offer || !flow->offer.has_icon || !flow->icon_ready)
+        return 0;
+    return cache_path(flow->offer.icon_sha256, out, size);
 }

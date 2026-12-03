@@ -114,7 +114,7 @@ static void put_mod(Buffer *buffer, const HostMod *mod)
 }
 
 char *host_offer_write(const HostCatalog *catalog, const int *mods, int mod_count, OfferStatus status,
-                       const char *reason, const HostPlugin *plugins, int plugin_count, size_t *length)
+                       const char *reason, const HostPlugin *plugins, int plugin_count, const HostInfo *info, size_t *length)
 {
     static const char *const status_text[] = {"ok", "incompatible", "none"};
     Buffer buffer = {0};
@@ -144,6 +144,12 @@ char *host_offer_write(const HostCatalog *catalog, const int *mods, int mod_coun
         }
         put(&buffer, "]");
     }
+    if (info != NULL && info->motd != NULL && info->motd[0] != 0) {
+        put(&buffer, ",\"motd\":");
+        put_string(&buffer, info->motd);
+    }
+    if (info != NULL && info->icon_sha256 != NULL && info->icon_sha256[0] != 0 && info->icon_size > 0)
+        put(&buffer, ",\"icon\":{\"sha256\":\"%s\",\"size\":%u}", info->icon_sha256, (unsigned)info->icon_size);
     put(&buffer, ",\"mods\":[");
     for (i = 0; i < mod_count; i++) {
         if (mods[i] < 0 || mods[i] >= catalog->mod_count) {

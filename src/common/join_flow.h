@@ -59,6 +59,10 @@ typedef struct JoinHooks {
     int can_load_maps;
     /* The limits of this client. */
     OfferLimits limits;
+    /* Called now and then while the flow waits for the server (it can run in another thread than the
+     * game). Return nonzero to stop the wait. Can be NULL. */
+    int (*cancel)(void *user, size_t got, size_t total);
+    void *cancel_user;
 } JoinHooks;
 
 typedef struct JoinFlow {
@@ -75,6 +79,10 @@ typedef struct JoinFlow {
     /* The file that a failed download stopped at (an index of the offer), or -1. */
     int failed_mod;
     int failed_file;
+    /* 1 when every file of the choice is in the cache (join_flow_download_files ended well). */
+    int files_ready;
+    /* 1 when the image of the server is in the cache. */
+    int icon_ready;
 } JoinFlow;
 
 /* Start a join. "server_host" is the address of the server as text (a number). "enabled" is 0 when the
@@ -102,7 +110,8 @@ int join_flow_join_allowed(const JoinFlow *flow);
  * JOIN_INCOMPATIBLE or JOIN_FAILED. Return the new state. */
 JoinState join_flow_get_offer(JoinFlow *flow);
 
-/* The player chose. Download what is missing and start the session layer. "progress" is called with
+/* The player chose. Download what is missing, and then start the session layer. This is
+ * join_flow_download_files and join_flow_activate in one call (the tests and the probe use it). "progress" is called with
  * the bytes done, the bytes of all, and the index of the file in the list of missing files. Return
  * nonzero from it to cancel. The state becomes JOIN_READY on success. On an error the state stays
  * JOIN_CONSENT with the text in "error" and the file in failed_mod and failed_file, so the caller can
@@ -110,6 +119,21 @@ JoinState join_flow_get_offer(JoinFlow *flow);
 JoinState join_flow_download(JoinFlow *flow, const SessionChoice *choice,
                              int (*progress)(void *user, uint64_t done, uint64_t total, int file),
                              void *progress_user);
+
+/* The first half of join_flow_download: get the files that the cache lacks. It touches only the flow and the
+ * cache, so it can run in another thread (see join_task.h). The state stays JOIN_CONSENT. When it ends well,
+ * files_ready is 1. On an error or a Cancel the text is in "error". */
+JoinState join_flow_download_files(JoinFlow *flow, const SessionChoice *choice,
+                                   int (*progress)(void *user, uint64_t done, uint64_t total, int file),
+                                   void *progress_user);
+
+/* The second half: check the files once more and start the session layer of the asset core. It changes what
+ * the game reads, so call it from the thread of the game. The state becomes JOIN_READY. */
+JoinState join_flow_activate(JoinFlow *flow);
+
+/* The path of the image of the server in the cache, when it came and passes the check. Return 1 and fill
+ * "out", or 0. */
+int join_flow_icon_path(const JoinFlow *flow, char *out, size_t size);
 
 /* The text of the offer request that the client sends. For the tests and for the log. */
 int join_flow_request_text(const JoinFlow *flow, char *out, size_t size);

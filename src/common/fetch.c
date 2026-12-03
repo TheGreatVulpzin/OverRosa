@@ -70,35 +70,42 @@ typedef struct Clock {
     unsigned idle;
 } Clock;
 
-/* The time for the next wait: the idle time, or less when the end of the call is near. 0 means that
- * the call is out of time. */
-static unsigned wait_time(const Clock *clock)
+/* The time that is left for the whole call. 0 means that the call is out of time. */
+static uint64_t time_left(const Clock *clock)
 {
     uint64_t now = clock->io->now_ms(clock->io->context);
-    uint64_t left;
 
-    if (now >= clock->end)
-        return 0;
-    left = clock->end - now;
-    return left < clock->idle ? (unsigned)left : clock->idle;
+    return now >= clock->end ? 0 : clock->end - now;
 }
 
-/* Read some bytes with the time limits. Return the number read, or a negative FetchError. */
-static int read_some(const FetchIo *io, void *connection, const Clock *clock, void *data, size_t length)
+/* Read some bytes with the time limits. The wait goes in short slices, and after each slice without data
+ * the progress function is called, so the caller can stop the call (a Cancel button) and a screen can
+ * stay alive. "got_body" and "total_body" are what the progress function gets (0 and 0 while the head
+ * is not read). Return the number read, or a negative FetchError. */
+static int read_some(const FetchIo *io, void *connection, const Clock *clock, const FetchRequest *request, size_t got_body,
+                     size_t total_body, void *data, size_t length)
 {
-    unsigned wait = wait_time(clock);
-    int got;
+    uint64_t start = io->now_ms(io->context);
 
-    if (wait == 0)
-        return -FETCH_ERR_TIMEOUT;
-    got = io->recv(connection, data, length, wait);
-    if (got > 0)
-        return got > (int)length ? -FETCH_ERR_HEADER : got;
-    if (got == 0)
-        return -FETCH_ERR_CLOSED;
-    if (got == -1)
-        return -FETCH_ERR_TIMEOUT;
-    return -FETCH_ERR_CLOSED;
+    for (;;) {
+        uint64_t now = io->now_ms(io->context), left = time_left(clock), idle_used = now - start, slice;
+        int got;
+
+        if (left == 0 || idle_used >= clock->idle)
+            return -FETCH_ERR_TIMEOUT;
+        slice = clock->idle - idle_used;
+        if (slice > left)
+            slice = left;
+        if (slice > FETCH_SLICE_MS)
+            slice = FETCH_SLICE_MS;
+        got = io->recv(connection, data, length, (unsigned)slice);
+        if (got > 0)
+            return got > (int)length ? -FETCH_ERR_HEADER : got;
+        if (got == 0 || got < -1)
+            return -FETCH_ERR_CLOSED;
+        if (request->progress != NULL && request->progress(request->progress_user, got_body, total_body) != 0)
+            return -FETCH_ERR_CANCELED;
+    }
 }
 
 static char lower(char c)
@@ -202,7 +209,13 @@ FetchError fetch(const FetchIo *io, const char *host, unsigned port, const Fetch
     clock.idle = request->idle_ms != 0 ? request->idle_ms : FETCH_IDLE_MS;
     clock.end = io->now_ms(io->context) + total;
 
-    connection = io->open(io->context, host, port, total < clock.idle ? total : clock.idle);
+    {
+        unsigned connect_ms = total < clock.idle ? total : clock.idle;
+
+        if (connect_ms > FETCH_CONNECT_MS)
+            connect_ms = FETCH_CONNECT_MS;
+        connection = io->open(io->context, host, port, connect_ms);
+    }
     if (connection == NULL)
         return FETCH_ERR_CONNECT;
 
@@ -233,7 +246,7 @@ FetchError fetch(const FetchIo *io, const char *host, unsigned port, const Fetch
             io->close(connection);
             return FETCH_ERR_HEADER;
         }
-        got = read_some(io, connection, &clock, head + head_length, FETCH_HEAD_MAX - head_length);
+        got = read_some(io, connection, &clock, request, 0, 0, head + head_length, FETCH_HEAD_MAX - head_length);
         if (got < 0) {
             io->close(connection);
             return (FetchError)-got;
@@ -285,7 +298,8 @@ FetchError fetch(const FetchIo *io, const char *host, unsigned port, const Fetch
             error = FETCH_ERR_CANCELED;
             goto fail;
         }
-        got = read_some(io, connection, &clock, out->body + got_body, (size_t)content_length - got_body);
+        got = read_some(io, connection, &clock, request, got_body, (size_t)content_length, out->body + got_body,
+                        (size_t)content_length - got_body);
         if (got < 0) {
             error = (FetchError)-got;
             goto fail;
@@ -356,7 +370,7 @@ FetchError fetch_asset(const FetchIo *io, const char *host, unsigned port, const
 }
 
 FetchError fetch_offer(const FetchIo *io, const char *host, unsigned port, const char *session, const char *request_json,
-                       size_t max_offer, FetchResult *out)
+                       size_t max_offer, int (*progress)(void *, size_t, size_t), void *progress_user, FetchResult *out)
 {
     FetchRequest request;
 
@@ -369,6 +383,8 @@ FetchError fetch_offer(const FetchIo *io, const char *host, unsigned port, const
     request.max_body = max_offer;
     request.expected_size = -1;
     request.total_ms = FETCH_OFFER_MS;
+    request.progress = progress;
+    request.progress_user = progress_user;
     return fetch(io, host, port, &request, out);
 }
 

@@ -385,7 +385,7 @@ static void test_size_errors(void)
     fake_reset();
     head_text(head, sizeof head, 200, "", 300000);
     script_response(head, "{}", 2, 4096, 0);
-    error = fetch_offer(&io, "127.0.0.1", 1, session, "{}", 256 * 1024, &result);
+    error = fetch_offer(&io, "127.0.0.1", 1, session, "{}", 256 * 1024, NULL, NULL, &result);
     check("size: an offer above 256 KB", error == FETCH_ERR_SIZE);
 }
 
@@ -592,7 +592,7 @@ static void test_request_rules(void)
     fake_reset();
     head_text(long_path, sizeof long_path, 200, "", 2);
     script_response(long_path, "{}", 2, 100, 0);
-    check("post: the offer call works", fetch_offer(&io, "127.0.0.1", 1, session, "{\"api\":1}", 1000, &result) == FETCH_OK);
+    check("post: the offer call works", fetch_offer(&io, "127.0.0.1", 1, session, "{\"api\":1}", 1000, NULL, NULL, &result) == FETCH_OK);
     check("post: the request line", strncmp(fake.sent, "POST /overrosa/v1/offer HTTP/1.1\r\n", 34) == 0);
     check("post: type and length", strstr(fake.sent, "Content-Type: application/json\r\n") != NULL &&
                                        strstr(fake.sent, "Content-Length: 9\r\n") != NULL);
@@ -643,6 +643,100 @@ static void test_mutations(void)
     check("mutations: only a few pass", ok < 15000);
 }
 
+typedef struct Slices {
+    int calls;
+    size_t last_got;
+    size_t last_total;
+    int stop_at;
+    int zero_total_calls;
+} Slices;
+
+static int on_slice(void *user, size_t got, size_t total)
+{
+    Slices *p = user;
+
+    p->calls++;
+    p->last_got = got;
+    p->last_total = total;
+    if (total == 0)
+        p->zero_total_calls++;
+    return p->stop_at > 0 && p->calls >= p->stop_at;
+}
+
+/* A wait is cut in slices, and the progress function runs after each one: a screen stays alive and Cancel
+ * works at once, even when the host sends nothing. */
+static void test_slices(void)
+{
+    FetchResult result;
+    char head[300], hash[65];
+    Slices p;
+    FetchError error;
+
+    sha256_buffer(sample, sizeof sample, hash);
+
+    /* a host that sends nothing at all: the call can be stopped after a few slices */
+    memset(&p, 0, sizeof p);
+    p.stop_at = 3;
+    fake_reset();
+    fake.silent_end = 1;
+    error = fetch_asset(&io, "127.0.0.1", 1, session, hash, sizeof sample, 100000, 60000, on_slice, &p, &result);
+    check("slices: Cancel stops a silent host", error == FETCH_ERR_CANCELED && result.body == NULL);
+    check("slices: after 3 slices, not after the idle time", p.calls == 3 && fake.clock <= 3 * FETCH_SLICE_MS + 1);
+    check("slices: the head phase reports 0 of 0", p.zero_total_calls == 3 && p.last_got == 0);
+    check("slices: the connection is closed", fake.closed == 1);
+
+    /* the progress function is called often while the host is silent */
+    memset(&p, 0, sizeof p);
+    fake_reset();
+    fake.silent_end = 1;
+    error = fetch_asset(&io, "127.0.0.1", 1, session, hash, sizeof sample, 100000, 60000, on_slice, &p, &result);
+    check("slices: a silent host still ends with a timeout", error == FETCH_ERR_TIMEOUT);
+    check("slices: the progress function ran about 50 times in 10 seconds", p.calls >= 45 && p.calls <= 55);
+
+    /* a stall in the middle of the body: the progress shows the bytes so far */
+    memset(&p, 0, sizeof p);
+    p.stop_at = 100;
+    fake_reset();
+    head_text(head, sizeof head, 200, "", sizeof sample);
+    script_response(head, sample, 1000, 4096, 0);
+    fake.silent_end = 1;
+    error = fetch_asset(&io, "127.0.0.1", 1, session, hash, sizeof sample, 100000, 5000, on_slice, &p, &result);
+    check("slices: a stalled body times out", error == FETCH_ERR_TIMEOUT || error == FETCH_ERR_CANCELED);
+    check("slices: the progress shows the bytes so far and the whole size", p.last_got == 1000 && p.last_total == sizeof sample);
+
+    /* the offer call can be canceled too */
+    memset(&p, 0, sizeof p);
+    p.stop_at = 2;
+    fake_reset();
+    fake.silent_end = 1;
+    error = fetch_offer(&io, "127.0.0.1", 1, session, "{}", 1000, on_slice, &p, &result);
+    check("slices: the offer call can be canceled", error == FETCH_ERR_CANCELED && p.calls == 2);
+
+    /* a slow drip with a progress function still ends at the total time */
+    memset(&p, 0, sizeof p);
+    fake_reset();
+    head_text(head, sizeof head, 200, "", sizeof sample);
+    script_response(head, sample, sizeof sample, 1, 900);
+    {
+        FetchRequest request;
+        char path[100];
+
+        memset(&request, 0, sizeof request);
+        snprintf(path, sizeof path, "/overrosa/v1/asset/%s", hash);
+        request.method = "GET";
+        request.path = path;
+        request.session = session;
+        request.max_body = 100000;
+        request.expected_size = sizeof sample;
+        request.total_ms = 5000;
+        request.idle_ms = 1000;
+        request.progress = on_slice;
+        request.progress_user = &p;
+        error = fetch(&io, "127.0.0.1", 1, &request, &result);
+    }
+    check("slices: a drip with progress ends at the total time", error == FETCH_ERR_TIMEOUT && fake.clock <= 5000 + 1);
+}
+
 static void test_text(void)
 {
     int i, all = 1;
@@ -666,6 +760,7 @@ int main(void)
     test_progress();
     test_request_rules();
     test_mutations();
+    test_slices();
     test_text();
     fake_reset();
     printf("%d checks, %d failed\n", checks, failures);
