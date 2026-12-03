@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -16,18 +17,38 @@
 #define MODS_FOLDER "overrosa\\mods"
 #define MOTD_FILE "overrosa\\motd.txt"
 #define ICON_FILE "overrosa\\icon.png"
+#define POLICY_FILE "overrosa\\host.ini"
 #define MOTD_MAX 256
+#define POLICY_MAX 2048
+/* The watcher looks at the folder every second. A change counts when two looks in a row see the same state,
+ * so the host never reads a mod that the owner is still copying. */
+#define WATCH_STEP_MS 250
+#define WATCH_STEPS 4
+#define STOP_WAIT_MS 5000
+
+/* What the server does with a client. The file overrosa/host.ini sets it. */
+typedef struct Policy {
+    HostDecision overrosa;
+    HostDecision vanilla;
+    char refusal[HOST_REASON_SIZE];
+    /* The limits of the HTTP connections (0 is the default of host_net.h). */
+    int connections;
+    int per_ip;
+} Policy;
 
 static Host *g_host;
 static CRITICAL_SECTION g_lock;
 static int g_lock_ready;
 static SOCKET g_tcp = INVALID_SOCKET;
+static HostNetPool *g_pool;
 static HANDLE g_thread;
+static HANDLE g_watcher;
 static volatile LONG g_stop;
-static char g_motd[MOTD_MAX + 1];
+static HostConfig g_config;
+static Policy g_policy;
 
-/* Every call into the module goes through this lock: the game thread gives the packets, and the HTTP thread
- * gives the requests. */
+/* Every call into the module goes through this lock: the game thread gives the packets, and the HTTP threads
+ * give the requests. */
 static void lock_module(void *user)
 {
     (void)user;
@@ -40,16 +61,114 @@ static void unlock_module(void *user)
     LeaveCriticalSection(&g_lock);
 }
 
-/* The server takes every client for now: a client with OverRosa gets the mods, and a client without it joins
- * with the default files. */
+/* ---- the policy ---- */
+
+static void policy_default(Policy *policy)
+{
+    policy->overrosa = HOST_ACCEPT;
+    policy->vanilla = HOST_ACCEPT;
+    policy->connections = 0;
+    policy->per_ip = 0;
+    snprintf(policy->refusal, sizeof policy->refusal, "This server does not take this client.");
+}
+
+static int word_is(const char *text, const char *word)
+{
+    return _stricmp(text, word) == 0;
+}
+
+/* Read host.ini. A line is key=value. The keys are "overrosa" (accept, ignore or refuse: what a client with
+ * OverRosa gets), "vanilla" (accept or refuse: what a client without OverRosa gets) and "refusal" (the text that a
+ * refused client sees). A line that the reader does not know is left out with a line in the log. A missing
+ * file means the default: accept every client. */
+static void policy_read(Policy *policy)
+{
+    char text[POLICY_MAX + 1], *line, *next;
+    FILE *file = fopen(POLICY_FILE, "rb");
+    size_t got;
+
+    policy_default(policy);
+    if (file == NULL)
+        return;
+    got = fread(text, 1, POLICY_MAX, file);
+    fclose(file);
+    text[got] = 0;
+    for (line = text; line != NULL && *line != 0; line = next) {
+        char *equal, *key, *value, *end;
+
+        next = strchr(line, '\n');
+        if (next != NULL)
+            *next++ = 0;
+        key = line;
+        while (*key == ' ' || *key == '\t')
+            key++;
+        if (*key == 0 || *key == '\r' || *key == '#' || *key == ';')
+            continue;
+        equal = strchr(key, '=');
+        if (equal == NULL) {
+            sv_log("OverRosa: " POLICY_FILE ": a line has no \"=\" and is left out");
+            continue;
+        }
+        *equal = 0;
+        value = equal + 1;
+        while (*value == ' ' || *value == '\t')
+            value++;
+        end = value + strlen(value);
+        while (end > value && (end[-1] == '\r' || end[-1] == ' ' || end[-1] == '\t'))
+            *--end = 0;
+        end = key + strlen(key);
+        while (end > key && (end[-1] == ' ' || end[-1] == '\t'))
+            *--end = 0;
+        if (word_is(key, "overrosa")) {
+            if (word_is(value, "accept"))
+                policy->overrosa = HOST_ACCEPT;
+            else if (word_is(value, "ignore"))
+                policy->overrosa = HOST_IGNORE;
+            else if (word_is(value, "refuse"))
+                policy->overrosa = HOST_REFUSE;
+            else
+                sv_log("OverRosa: " POLICY_FILE ": overrosa must be accept, ignore or refuse, kept the default");
+        } else if (word_is(key, "vanilla")) {
+            if (word_is(value, "accept"))
+                policy->vanilla = HOST_ACCEPT;
+            else if (word_is(value, "refuse"))
+                policy->vanilla = HOST_REFUSE;
+            else
+                sv_log("OverRosa: " POLICY_FILE ": vanilla must be accept or refuse, kept the default");
+        } else if (word_is(key, "connections") || word_is(key, "connections_per_ip")) {
+            int number = atoi(value);
+            int *field = word_is(key, "connections") ? &policy->connections : &policy->per_ip;
+
+            if (number >= 1 && number <= HOST_NET_SLOTS)
+                *field = number;
+            else
+                sv_log("OverRosa: " POLICY_FILE ": %s must be from 1 to %d, kept the default", key, HOST_NET_SLOTS);
+        } else if (word_is(key, "refusal")) {
+            if (value[0] != 0 && strlen(value) < sizeof policy->refusal && host_text_ok(value))
+                strcpy(policy->refusal, value);
+            else
+                sv_log("OverRosa: " POLICY_FILE ": refusal is empty, too long or not plain text, kept the default");
+        } else {
+            sv_log("OverRosa: " POLICY_FILE ": unknown key %s, left out", key);
+        }
+    }
+}
+
+/* The module asks this once for each client, with the lock held. */
 static HostDecision policy(void *user, const HostClient *client, char reason[HOST_REASON_SIZE])
 {
+    HostDecision decision = client->overrosa ? g_policy.overrosa : g_policy.vanilla;
+
     (void)user;
-    sv_log("OverRosa: %s client %u.%u.%u.%u:%u", client->overrosa ? "OverRosa" : "vanilla", client->address.ip[0],
-           client->address.ip[1], client->address.ip[2], client->address.ip[3], (unsigned)client->address.port);
-    reason[0] = 0;
-    return HOST_ACCEPT;
+    sv_log("OverRosa: %s client %u.%u.%u.%u:%u -> %s", client->overrosa ? "OverRosa" : "vanilla",
+           client->address.ip[0], client->address.ip[1], client->address.ip[2], client->address.ip[3],
+           (unsigned)client->address.port,
+           decision == HOST_ACCEPT ? "accept" : decision == HOST_IGNORE ? "ignore" : "refuse");
+    snprintf(reason, HOST_REASON_SIZE, "%s", g_policy.refusal);
+    return decision;
 }
+
+/* ---- the packets ---- */
 
 /* The filter of recvpacket: the module sees the datagram first. It answers the rings and holds a join until the
  * handshake is over, and the game never sees those packets. */
@@ -74,44 +193,113 @@ static int filter(uintptr_t socket, const uint8_t *packet, int length, const voi
     return verdict == HOST_PACKET_HOST;
 }
 
-/* The HTTP thread: one connection at a time, with time limits (host_net.c). */
+/* ---- the HTTP service ---- */
+
+/* This thread takes the connections. A thread of the pool serves each one (host_net.c), with time limits. */
 static DWORD WINAPI http_thread(void *unused)
 {
-    static const HostNetLock lock = {lock_module, unlock_module, NULL};
-
     (void)unused;
-    while (!g_stop) {
-        fd_set set;
-        struct timeval wait = {0, 100000};
-
-        FD_ZERO(&set);
-        FD_SET(g_tcp, &set);
-        if (select(0, &set, NULL, NULL, &wait) > 0)
-            host_net_serve(g_host, g_tcp, &lock, 0);
-    }
+    while (!g_stop)
+        host_net_pool_poll(g_pool, 100);
     return 0;
 }
 
+/* ---- the files ---- */
+
 /* The message of the day comes from a text file, when there is one. The module checks it again. */
-static const char *read_motd(void)
+static const char *read_motd(char *out)
 {
     FILE *file = fopen(MOTD_FILE, "rb");
     size_t got;
 
     if (file == NULL)
         return NULL;
-    got = fread(g_motd, 1, MOTD_MAX, file);
+    got = fread(out, 1, MOTD_MAX, file);
     fclose(file);
-    while (got > 0 && (g_motd[got - 1] == '\n' || g_motd[got - 1] == '\r'))
+    while (got > 0 && (out[got - 1] == '\n' || out[got - 1] == '\r'))
         got--;
-    g_motd[got] = 0;
-    return got > 0 ? g_motd : NULL;
+    out[got] = 0;
+    return got > 0 ? out : NULL;
 }
+
+/* One number for everything that the host reads: the mods, the message, the image and the policy. */
+static uint64_t folder_signature(void)
+{
+    uint64_t signature = host_net_signature(MODS_FOLDER, 0);
+
+    signature = host_net_signature(MOTD_FILE, signature);
+    signature = host_net_signature(ICON_FILE, signature);
+    return host_net_signature(POLICY_FILE, signature);
+}
+
+/* The config for a scan: the message and the image as they are now. */
+static void scan_config(HostConfig *config, char *motd_text)
+{
+    *config = g_config;
+    config->motd = read_motd(motd_text);
+    config->icon_path = GetFileAttributesA(ICON_FILE) != INVALID_FILE_ATTRIBUTES ? ICON_FILE : NULL;
+}
+
+/* Read everything again. The scan of the folder takes a while, so it runs with no lock. The game thread waits
+ * only for the swap. */
+static void reload(void)
+{
+    HostConfig config;
+    char motd[MOTD_MAX + 1];
+    Policy new_policy;
+    HostScan *scan;
+    const HostCatalog *catalog;
+    int i;
+
+    policy_read(&new_policy);
+    scan_config(&config, motd);
+    scan = host_scan(&config);
+    if (scan == NULL) {
+        sv_log("OverRosa: the reload ran out of memory, the host keeps the old mods.");
+        return;
+    }
+    lock_module(NULL);
+    g_policy = new_policy;
+    host_net_pool_limits(g_pool, g_policy.connections, g_policy.per_ip);
+    host_apply(g_host, scan);
+    catalog = host_catalog(g_host);
+    sv_log("OverRosa: the folder changed, %d mods now in " MODS_FOLDER ".", catalog->mod_count);
+    for (i = 0; i < catalog->issue_count; i++)
+        sv_log("OverRosa: left out: %s", catalog->issues[i]);
+    unlock_module(NULL);
+}
+
+static DWORD WINAPI watch_thread(void *unused)
+{
+    uint64_t applied = folder_signature(), pending = applied;
+
+    (void)unused;
+    for (;;) {
+        uint64_t now;
+        int i;
+
+        for (i = 0; i < WATCH_STEPS && !g_stop; i++)
+            Sleep(WATCH_STEP_MS);
+        if (g_stop)
+            return 0;
+        now = folder_signature();
+        if (now == applied) {
+            pending = applied;
+        } else if (now == pending) {
+            reload();
+            applied = now;
+        } else {
+            pending = now;
+        }
+    }
+}
+
+/* ---- start and stop ---- */
 
 int overrosa_server_start(uint16_t port)
 {
-    HostConfig config;
     struct sockaddr_in bind_address;
+    char motd[MOTD_MAX + 1];
     const HostCatalog *catalog;
     DWORD attributes = GetFileAttributesA(MODS_FOLDER);
     int i;
@@ -122,17 +310,23 @@ int overrosa_server_start(uint16_t port)
         sv_log("OverRosa: no folder " MODS_FOLDER ", the host is off.");
         return 0;
     }
-    memset(&config, 0, sizeof config);
-    config.fs = &host_net_fs;
-    config.root = MODS_FOLDER;
-    config.http_port = port;
-    config.limits = offer_default_limits();
-    config.policy = policy;
-    config.random = host_net_random;
-    config.motd = read_motd();
-    if (GetFileAttributesA(ICON_FILE) != INVALID_FILE_ATTRIBUTES)
-        config.icon_path = ICON_FILE;
-    g_host = host_create(&config);
+    memset(&g_config, 0, sizeof g_config);
+    g_config.fs = &host_net_fs;
+    g_config.root = MODS_FOLDER;
+    g_config.http_port = port;
+    g_config.limits = offer_default_limits();
+    g_config.policy = policy;
+    g_config.random = host_net_random;
+    policy_read(&g_policy);
+    scan_config(&g_config, motd);
+    /* The module copies the message, so the buffer can go. */
+    {
+        HostConfig config = g_config;
+
+        g_host = host_create(&config);
+    }
+    g_config.motd = NULL;
+    g_config.icon_path = NULL;
     if (g_host == NULL) {
         sv_log("OverRosa: cannot start the host module.");
         return 0;
@@ -149,7 +343,7 @@ int overrosa_server_start(uint16_t port)
     bind_address.sin_addr.s_addr = htonl(INADDR_ANY);
     bind_address.sin_port = htons(port);
     if (g_tcp == INVALID_SOCKET || bind(g_tcp, (struct sockaddr *)&bind_address, sizeof bind_address) != 0 ||
-        listen(g_tcp, 8) != 0) {
+        listen(g_tcp, 128) != 0) {
         sv_log("OverRosa: cannot open TCP port %u for the offer and the files, the host is off.", (unsigned)port);
         if (g_tcp != INVALID_SOCKET)
             closesocket(g_tcp);
@@ -161,15 +355,28 @@ int overrosa_server_start(uint16_t port)
     InitializeCriticalSection(&g_lock);
     g_lock_ready = 1;
     g_stop = 0;
-    g_thread = CreateThread(NULL, 0, http_thread, NULL, 0, NULL);
+    {
+        static const HostNetLock lock = {lock_module, unlock_module, NULL};
+
+        g_pool = host_net_pool_create(g_host, g_tcp, &lock, 0);
+    }
+    if (g_pool != NULL)
+        host_net_pool_limits(g_pool, g_policy.connections, g_policy.per_ip);
+    g_thread = g_pool != NULL ? CreateThread(NULL, 0, http_thread, NULL, 0, NULL) : NULL;
     if (g_thread == NULL) {
         sv_log("OverRosa: cannot start the HTTP thread, the host is off.");
+        if (g_pool != NULL)
+            host_net_pool_close(g_pool, 0);
+        g_pool = NULL;
         closesocket(g_tcp);
         g_tcp = INVALID_SOCKET;
         host_destroy(g_host);
         g_host = NULL;
         return 0;
     }
+    g_watcher = CreateThread(NULL, 0, watch_thread, NULL, 0, NULL);
+    if (g_watcher == NULL)
+        sv_log("OverRosa: cannot start the folder watcher, the mods are read at start only.");
     sr_packet_filter = filter;
     sv_log("OverRosa: the host runs on port %u (UDP and TCP).", (unsigned)port);
     return 1;
@@ -177,23 +384,37 @@ int overrosa_server_start(uint16_t port)
 
 void overrosa_server_stop(void)
 {
+    int pool_ended = 1;
+
     if (g_host == NULL)
         return;
     sr_packet_filter = NULL;
     InterlockedExchange(&g_stop, 1);
+    if (g_watcher != NULL) {
+        WaitForSingleObject(g_watcher, 10000);
+        CloseHandle(g_watcher);
+        g_watcher = NULL;
+    }
     if (g_thread != NULL) {
         WaitForSingleObject(g_thread, 5000);
         CloseHandle(g_thread);
         g_thread = NULL;
     }
+    if (g_pool != NULL) {
+        pool_ended = host_net_pool_close(g_pool, STOP_WAIT_MS);
+        g_pool = NULL;
+    }
     if (g_tcp != INVALID_SOCKET) {
         closesocket(g_tcp);
         g_tcp = INVALID_SOCKET;
     }
-    host_destroy(g_host);
-    g_host = NULL;
-    if (g_lock_ready) {
-        DeleteCriticalSection(&g_lock);
-        g_lock_ready = 0;
+    /* A thread that did not end still uses the module, so the module stays in memory. The process ends soon. */
+    if (pool_ended) {
+        host_destroy(g_host);
+        g_host = NULL;
+        if (g_lock_ready) {
+            DeleteCriticalSection(&g_lock);
+            g_lock_ready = 0;
+        }
     }
 }

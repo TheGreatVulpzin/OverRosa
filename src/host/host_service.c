@@ -2,8 +2,8 @@
  * proof that the module works over real sockets, and a tool for a test. A game server does not use
  * it: the server links the module and gives it the packets of its own socket (docs/host.md).
  *
- * The program answers one HTTP connection at a time, with a time limit on each call, so a slow
- * peer delays the others. A server that has real players needs its own network code.
+ * Each HTTP connection has its own thread, with time limits and a cap on the connections (host_net.h),
+ * so a slow peer holds only its own thread. A server that has real players needs its own network code.
  *
  * Usage: overrosa_host <folder with the mods> [port] [accept|ignore|hold|refuse] [seconds]
  */
@@ -19,6 +19,24 @@
 
 #include "host.h"
 #include "host_net.h"
+
+/* ---- the lock ---- */
+
+/* The packets come from the main thread, and each HTTP connection has its own thread (the pool of host_net.c).
+ * Every call of the module that touches its state goes through this lock. */
+static CRITICAL_SECTION module_guard;
+
+static void module_lock(void *user)
+{
+    (void)user;
+    EnterCriticalSection(&module_guard);
+}
+
+static void module_unlock(void *user)
+{
+    (void)user;
+    LeaveCriticalSection(&module_guard);
+}
 
 /* ---- the policy ---- */
 
@@ -162,6 +180,8 @@ int main(int argc, char **argv)
     HostConfig config;
     Host *host;
     SOCKET udp, tcp;
+    HostNetPool *pool;
+    static const HostNetLock lock = {module_lock, module_unlock, NULL};
     struct sockaddr_in bind_address;
     unsigned port = 27584, seconds = 0;
     uint64_t stop_at = 0;
@@ -187,6 +207,7 @@ int main(int argc, char **argv)
         return 2;
     if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0)
         return 1;
+    InitializeCriticalSection(&module_guard);
 
     memset(&config, 0, sizeof config);
     config.fs = &host_net_fs;
@@ -235,6 +256,13 @@ int main(int argc, char **argv)
         fprintf(stderr, "cannot open port %u (UDP and TCP)\n", port);
         return 1;
     }
+    pool = host_net_pool_create(host, tcp, &lock, 1);
+    if (pool != NULL && getenv("OVERROSA_HOST_PER_IP") != NULL)
+        host_net_pool_limits(pool, 0, atoi(getenv("OVERROSA_HOST_PER_IP")));
+    if (pool == NULL) {
+        fprintf(stderr, "no memory for the connections\n");
+        return 1;
+    }
     printf("listening on %s port %u (UDP and TCP). Set OVERROSA_HOST_ANY=1 to listen on every address.\n",
            getenv("OVERROSA_HOST_ANY") != NULL ? "every address," : "127.0.0.1,", port);
     fflush(stdout);
@@ -262,7 +290,9 @@ int main(int argc, char **argv)
                 HostVerdict verdict;
 
                 host_net_address(&from, &address);
+                module_lock(NULL);
                 verdict = host_on_packet(host, &address, packet, (size_t)got, GetTickCount64(), &reply);
+                module_unlock(NULL);
                 if (reply.length > 0)
                     sendto(udp, (const char *)reply.data, (int)reply.length, 0, (struct sockaddr *)&from, from_size);
                 if (verdict == HOST_PACKET_GAME && got >= 5 && packet[4] == 0)
@@ -274,11 +304,13 @@ int main(int argc, char **argv)
             }
         }
         if (FD_ISSET(tcp, &set))
-            host_net_serve(host, tcp, NULL, 1);
+            host_net_pool_poll(pool, 0);
     }
-    host_destroy(host);
+    if (host_net_pool_close(pool, 5000))
+        host_destroy(host);
     closesocket(udp);
     closesocket(tcp);
+    DeleteCriticalSection(&module_guard);
     WSACleanup();
     return 0;
 }

@@ -17,26 +17,52 @@ Optional files in `overrosa/`:
 | --- | --- |
 | `motd.txt` | The message of the day on the consent screen (plain text, at most 256 characters). |
 | `icon.png` | The image of the server on the consent screen (a PNG, at most 256 KB). |
+| `host.ini` | The policy: what the server does with each client (see "The policy file"). |
 
-The module checks both files. A bad file is left out, and the log says why.
+The module checks `motd.txt` and `icon.png`. A bad file is left out, and the log says why.
+
+## The policy file
+
+`overrosa/host.ini` has one `key=value` on each line. A line that starts with `#` or `;` is a comment. Without the file, the server accepts every client.
+
+| Key | Values | Use |
+| --- | --- | --- |
+| `overrosa` | `accept` (default), `ignore`, `refuse` | What a client with OverRosa gets. `accept`: the offer with the mods. `ignore`: an offer with no mod, and the client joins with the default files. `refuse`: the client sees "incompatible" with the `refusal` text, and its join does not reach the game. |
+| `vanilla` | `accept` (default), `refuse` | What a client without OverRosa gets. `refuse`: its join does not reach the game, and it sees only "Connecting...". |
+| `refusal` | plain text, at most 128 characters | The reason that a refused client sees. |
+| `connections` | 1 to 256 (default 64) | The most HTTP connections at the same time. |
+| `connections_per_ip` | 1 to 256 (default 16) | The most HTTP connections from one IP address. |
+
+A line with a wrong value, an unknown key, or no `=` is left out, and the log says so. The default stays for that key.
+
+## Changes while the server runs
+
+A thread of the server looks at `overrosa/mods`, `motd.txt`, `icon.png` and `host.ini` every second. When one of them changed and the state is the same in two looks in a row (so a mod that is still being copied is not read half done), the server reads everything again. The scan of the folder runs with no lock. The game waits only for the swap of the result, which is quick. The log says `the folder changed, <n> mods now`, and why a mod was left out.
+
+A client that asked for an offer before the change gets "not found" for the files, and must ask for a new offer. A client that joins after the change gets the new mods.
 
 ## What happens
 
 - **Packets.** `recvpacket` (`src/net/packet.c`) gives each datagram to a filter (`sr_packet_filter`) before the game reads it. The filter calls `host_on_packet`. The module answers the rings and holds the join of a new client until its handshake is over. The game never sees a packet that the host used. When the filter is not set, every packet goes to the game.
-- **HTTP.** A thread (`src/server/overrosa_server.c`) listens on the TCP port and serves the offer and the files, one connection at a time with time limits (`src/host/host_net.c`). A lock makes each call of the module exclusive, because the game thread and the HTTP thread both call it.
-- **Policy.** The server accepts every client. A client with OverRosa gets the offer. A client without it joins with the default files.
+- **HTTP.** A thread (`src/server/overrosa_server.c`) listens on the TCP port. Each connection gets its own thread (`src/host/host_net.c`), with time limits. A lock makes each call of the module exclusive, because the game thread and the HTTP threads all call it. The lock is held only for the decision. The thread reads the file from the disk and hashes it after the unlock, so a big file never stops the game.
+- **Policy.** The file `host.ini` sets what each client gets (see above).
 - **A vanilla client** waits for the rings to end before its join reaches the game. It sends the join again every 100 ms, so it joins after a short time.
 
 ## Limits
 
-- The HTTP thread answers one connection at a time. A slow client delays the others for at most a few seconds. A server with many players that all join at once is not the use case of this version.
-- A file is read from the disk and hashed for each request, with the lock held. A big file holds the game thread for the time of the hash.
-- The mod folder is read once, when the server starts. A change needs a restart.
-- The policy is fixed. A server cannot refuse or hold a client yet.
+- The server takes at most 64 HTTP connections at the same time, and at most 16 from one IP address. Another connection gets "503" at once. The client of this version does not ask again after a 503: the player sees that the download failed and uses the retry button. The two numbers are set in `host.ini` (`connections`, `connections_per_ip`, from 1 to 256). Players behind one address (a LAN party, a shared line) need `connections_per_ip` as high as the number of players that join at the same time. A client uses one connection at a time.
+- The server does not queue connections. It queues the big files instead: the files that the threads hold in memory at the same time have a budget of 256 MB. A thread that would pass the budget waits for the others for up to 8 seconds, and then answers 503. A crowd that downloads small files all goes at once. A crowd that downloads big files goes in turns, and the memory stays small.
+- A peer that sends nothing holds its connection for at most 5 seconds for the request. A peer that reads the answer slowly holds it for at most 2 minutes. Both hold only their own slot. A client with a very slow line can lose a big download to this limit, and it then asks again.
+- The table of peers lets 16 joins wait for their handshake from one address (`limit_waiting_per_ip`, `host.md`). More than 16 players that join in the same second from one address lose some joins, and they try again after a moment.
+- A scan of the mod folder reads every file of every mod, and a big folder takes seconds. The game does not wait for it, but the new mods appear only after it ends.
+- `vanilla=refuse` drops the join of a client without OverRosa. The client shows "Connecting..." and does not know why.
+- The table of peers has the limits of `host.md`. A flood of joins from thousands of spoofed addresses can still push out a real peer.
 
 ## Tests
 
 - `consentgame` (smoke scenario): a game server with `overrosa/mods` and a client with OverRosa. The client gets the consent screen, downloads, joins the game with both mods in use, and the session ends when it leaves.
 - `rejoin`: a game server with no `overrosa/mods` (the host is off). The join works as before.
 - `rejoinvanilla`: the same server with the host on, and a client with `overrosa=0`. The client joins the game.
-- `instrumentation/tests/test_host_service.ps1` runs the host module over real sockets (the service program uses the same code as the server for the disk and for HTTP).
+- `instrumentation/tests/test_host_service.ps1` runs the host module over real sockets (the service program uses the same code as the server for the disk, for HTTP and for the pool of connections). It also checks three silent peers (a client is still served) and the cap of 4 connections for one address.
+- `instrumentation/tests/test_server_host.py` starts the real game server and checks the offer, a mod added while it runs, the policy file (`ignore`, `refuse`, a bad file), silent peers and the cap of connections. Build `subvulpes-server` and `host_probe` first. The game data comes from `build/client_test`.
+- `test_host_proto` checks the two steps of a request (the first reads no file) and the two steps of a reload.
