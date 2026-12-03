@@ -36,14 +36,24 @@ Rules:
 4. `Remember my choice` keeps one value: the hash of the whole list of files that the player accepted, with the choices of the optional mods. The next join to a server whose offer has the same hash skips this screen. A changed offer shows the screen again. The client does not keep the address of the server, and a server cannot read this value.
 5. The server name comes from the server list or from the address that the player typed. The message and the image come from the offer (see below). The client cuts the name to 64 characters and the message to 256, shows plain text only (no control characters), and decodes the image with the same hardened PNG reader as the textures.
 
+## The tabs
+
+Below the image and the message there are two tabs: `Server Mods` and `Server Info`. They show only when both have content.
+
+- `Server Mods` is the screen above: the table of mods, the table of plugins and the panel `CLIENT MODS`. The title `CLIENT MODS` is the button of the Mod Manager (the Mod Manager is not built yet, so the button is dimmed).
+- `Server Info` has the table `DETAILS` (the game mode, the players and the ping from the server list, then the lines that the server sent) and the panel `PLAYERS` with the names. A table with no rows is not shown, and the other tables take its place.
+- A server that has no mods and says something about itself (a message, an image, plugins, lines or players) gets only the info screen, with `Cancel` and `Join`. The plugins are in its table `PLUGINS`. If the player has client mods, the button `Mod Manager` is in the middle of the bottom row. A server that says nothing joins at once, and so does a server that does not use OverRosa.
+
 ## The offer fields for this screen
 
-The offer gets two optional fields (`protocol.md`). A client that does not know them skips them.
+The offer gets optional fields (`protocol.md`). A client that does not know them skips them.
 
 | Field | Meaning |
 | --- | --- |
 | `motd` | The message of the day. UTF-8 text, at most 256 characters. |
 | `icon` | The image of the server: an object with `sha256` and `size` (no path), a PNG of at most 256 KB and 256 by 256 pixels. The client gets it by its hash, like a file, and shows it scaled to 128 by 128. |
+| `details` | At most 8 lines of information: objects with `name` (at most 24 bytes) and `value` (at most 48 bytes), for example the map or the rules. |
+| `players` | At most 32 names of the players that are in the game (at most 32 bytes each). |
 
 ## The screens around it
 
