@@ -22,7 +22,7 @@ A server that is behind a router opens both. UDP and TCP are separate, so the sa
 5. Call `host_reload` when the mod folder or the image changes. A client that holds an old offer gets 404 for the files and must ask again.
 6. Call `host_destroy` at the end.
 
-All calls come from one thread. The module never calls the policy twice for one client.
+All calls come from one thread. The module never calls the policy twice for one client. The module waits for the policy and cannot stop it, so the function must answer at once and must not block (no network, no lock that another thread holds). A value that is not one of the four decisions is read as REFUSE.
 
 ## The message and the image
 
