@@ -208,7 +208,7 @@ static void test_wire(void)
                                       memcmp(back.session, ring.session, 8) == 0 && back.http_port == 4242);
     check("wire: ring little endian", data[7] == 4 && data[10] == 1 && data[19] == (4242 & 255) && data[20] == (4242 >> 8));
     check("wire: ring too short", !wire_ring_read(data, WIRE_RING_SIZE - 1, &back));
-    check("wire: ring too long", !wire_ring_read(data, WIRE_RING_SIZE + 1, &back));
+    check("wire: a longer ring of a later api is read", wire_ring_read(data, WIRE_RING_SIZE + 1, &back) && back.api == 1);
     data[5] = 0;
     check("wire: ring api 0", !wire_ring_read(data, WIRE_RING_SIZE, &back));
     data[5] = 1;

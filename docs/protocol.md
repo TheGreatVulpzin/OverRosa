@@ -190,3 +190,11 @@ The client uses the lower value of its own limit and the limit that the user set
 ## Versions
 
 A change that old clients cannot read raises `api`. A new field that old clients can skip stays in version 1.
+
+The readers are made to grow:
+
+- The offer reader skips a key that it does not know, in the offer, in a mod and in a file.
+- The ring and the answer have a flags byte. A reader keeps the bits that it does not know and ignores them.
+- The client reads a ring that is longer than 21 bytes (a later `api`) and skips the extra bytes. The ring is still never longer than the join. The answer has the exact size of the `api` that the client chose, which is never above the `api` of the host.
+- A call that is not in version 1 gets 404, so a later version can add one (for example the list of the mods that the player accepted).
+- A new kind of content (a weapon, an entity) needs a new kind of slot. That is a change of `api`, not of the format of the offer.
