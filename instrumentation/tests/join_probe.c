@@ -1,4 +1,4 @@
-/* join_probe: the join flow of the client (src/common/join_flow.c) against a real host on the loopback
+/* join_probe: the join flow of the client (src/client/overrosa/join_flow.c) against a real host on the loopback
  * address. It plays the game side: it sends the join while the flow allows it, gives each UDP packet to
  * the flow, asks for the offer, takes every mod, downloads the files into the cache of the current
  * folder, and checks the session layer. Run it in an empty folder: it makes overrosa/cache there.

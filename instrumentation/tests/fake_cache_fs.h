@@ -10,7 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../../src/common/asset_cache.h"
+#include "../../src/client/overrosa/asset_cache.h"
 
 /* ---- the fake disk ---- */
 

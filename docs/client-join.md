@@ -1,6 +1,6 @@
 # The join flow of the client
 
-Files: `src/common/join_flow.c` and `join_flow.h`. It has no screen: the menu (step 4 of M5) reads the state and calls the functions. The tests are `instrumentation/tests/test_join_flow.c` (a fake server and a fake disk) and `join_probe.c` (a real host over the loopback address, run by `test_host_service.ps1`).
+Files: `src/client/overrosa/join_flow.c` and `join_flow.h`. It has no screen: the menu (step 4 of M5) reads the state and calls the functions. The tests are `instrumentation/tests/test_join_flow.c` (a fake server and a fake disk) and `join_probe.c` (a real host over the loopback address, run by `test_host_service.ps1`).
 
 The game keeps its own join: the packet that repeats each 100 ms until the reply (type 6) comes. The flow decides what the client does with a ring and when the game may send that join.
 
@@ -36,7 +36,7 @@ The HTTP address is the address of the join with the port of the ring. The ring 
 
 ## The thread of the network
 
-The calls that wait run in a thread (`src/common/join_task.c`), so the screen never waits for the server. The thread of the game starts a task (`JOIN_TASK_OFFER` or `JOIN_TASK_DOWNLOAD`), reads `join_task_progress` each frame, can call `join_task_cancel`, and calls `join_task_wait` when `join_task_running` says that the thread ended.
+The calls that wait run in a thread (`src/client/overrosa/join_task.c`), so the screen never waits for the server. The thread of the game starts a task (`JOIN_TASK_OFFER` or `JOIN_TASK_DOWNLOAD`), reads `join_task_progress` each frame, can call `join_task_cancel`, and calls `join_task_wait` when `join_task_running` says that the thread ended.
 
 - While a task runs, only the task touches the flow. The game reads the flow again after `join_task_wait`.
 - The download has two halves. `join_flow_download_files` gets the files into the cache (it runs in the thread). `join_flow_activate` starts the session layer of the asset core. It changes what the game reads, so the thread of the game calls it after the wait. `join_flow_download` does both in one call, for the tests.

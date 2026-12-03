@@ -1,6 +1,6 @@
 # The cache and the session files
 
-Files: `src/common/asset_cache.c` (the cache), `cache_disk.c` (the real disk, Windows), `session_files.c` (from an offer to the files that the game uses). The tests are `instrumentation/tests/test_cache.c`, on a fake disk and on the real disk (in a folder of its own under the temporary folder).
+Files: `src/client/overrosa/asset_cache.c` (the cache), `cache_disk.c` (the real disk, Windows), `session_files.c` (from an offer to the files that the game uses). The tests are `instrumentation/tests/test_cache.c`, on a fake disk and on the real disk (in a folder of its own under the temporary folder).
 
 ## The cache
 

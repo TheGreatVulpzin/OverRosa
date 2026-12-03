@@ -7,10 +7,10 @@
 #include <string.h>
 
 #include "fake_cache_fs.h"
-#include "../../src/common/asset_cache.h"
+#include "../../src/client/overrosa/asset_cache.h"
 #include "../../src/common/asset_core.h"
-#include "../../src/common/cache_disk.h"
-#include "../../src/common/session_files.h"
+#include "../../src/client/overrosa/cache_disk.h"
+#include "../../src/client/overrosa/session_files.h"
 #include "../../src/common/sha256.h"
 
 static int checks, failures;

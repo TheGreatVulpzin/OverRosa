@@ -1,4 +1,4 @@
-/* Tests of the join flow of the client (src/common/join_flow.c): the answer to the ring, the offer, the
+/* Tests of the join flow of the client (src/client/overrosa/join_flow.c): the answer to the ring, the offer, the
  * download and the start of the session layer. The server is a fake: a function that answers each HTTP
  * request, with modes for a lost answer, a bad offer, a bad file and a refusal. The UDP packets go to a
  * list. The cache is a fake disk. It needs no socket, no game file and no window. Exit code 0 means
@@ -10,10 +10,10 @@
 #include <windows.h>
 
 #include "fake_cache_fs.h"
-#include "../../src/common/asset_cache.h"
+#include "../../src/client/overrosa/asset_cache.h"
 #include "../../src/common/asset_core.h"
-#include "../../src/common/join_flow.h"
-#include "../../src/common/join_task.h"
+#include "../../src/client/overrosa/join_flow.h"
+#include "../../src/client/overrosa/join_task.h"
 #include "../../src/common/sha256.h"
 #include "../../src/host/host_request.h"
 

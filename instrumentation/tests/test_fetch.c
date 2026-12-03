@@ -1,4 +1,4 @@
-/* Tests of the HTTP client (src/common/fetch.c) against fake servers. The fake server is a script of
+/* Tests of the HTTP client (src/client/overrosa/fetch.c) against fake servers. The fake server is a script of
  * chunks with delays, so a slow host, a host that sends too much, a bad hash, a wrong size and a host
  * that closes in the middle all run in a few milliseconds and the same way each time. It links only
  * fetch.c and sha256.c. Exit code 0 means that every check passed. */
@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../../src/common/fetch.h"
+#include "../../src/client/overrosa/fetch.h"
 #include "../../src/common/sha256.h"
 
 static int checks, failures;

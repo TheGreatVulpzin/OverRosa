@@ -44,7 +44,7 @@ static void session_text(const uint8_t session[WIRE_SESSION_SIZE], char text[17]
     text[16] = 0;
 }
 
-/* One HTTP call to 127.0.0.1 with the HTTP client of the game (src/common/fetch.c). Return the status
+/* One HTTP call to 127.0.0.1 with the HTTP client of the game (src/client/overrosa/fetch.c). Return the status
  * (0 when the call failed before the head was read). The body is allocated, and only a 200 has one. */
 static int http_call(unsigned port, const char *method, const char *path, const char *session, const char *body,
                      unsigned char **out, size_t *out_length)

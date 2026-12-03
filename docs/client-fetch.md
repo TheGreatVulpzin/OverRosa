@@ -1,6 +1,6 @@
 # The HTTP client of the client
 
-Files: `src/common/fetch.c` and `fetch.h` (the client), `fetch_winsock.c` (the sockets of Windows). The tests are `instrumentation/tests/test_fetch.c` (fake servers) and `host_probe.c` (a real host on the loopback address).
+Files: `src/client/overrosa/fetch.c` and `fetch.h` (the client), `fetch_winsock.c` (the sockets of Windows). The tests are `instrumentation/tests/test_fetch.c` (fake servers) and `host_probe.c` (a real host on the loopback address).
 
 The client asks the host for the offer (`fetch_offer`) and for each file (`fetch_asset`). The server can be hostile, so the client is strict:
 
