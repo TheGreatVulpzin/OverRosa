@@ -7,6 +7,7 @@
 
 #include "asset_core.h"
 #include "client.h"
+#include "menu/draw.h"
 #include "menu/items.h"
 #include "menu/mod_manager_menu.h"
 #include "overrosa/asset_cache.h"
@@ -31,6 +32,7 @@
 #define OPTION_TOGGLE 10
 #define OPTION_DISABLED 20
 #define OPTION_LABEL 21
+#define OPTION_HIDDEN 23
 
 int cl_overrosa_enabled = 1;
 
@@ -45,7 +47,7 @@ enum {
 
 /* The numbers of the items, in the order that overrosa_join_items makes them. Item 0 is empty: the
  * connect loop ends when item 0 is pressed, and these screens end it by themselves. */
-enum { ITEM_CANCEL = 1, ITEM_JOIN = 2, ITEM_NO_OPTIONAL = 3, ITEM_REMEMBER = 4, ITEM_MANAGER = 5, ITEM_TAB_MODS = 6, ITEM_TAB_INFO = 7, ITEM_SCROLL_UP = 8, ITEM_SCROLL_DOWN = 9, ITEM_FIRST_ROW = 10 };
+enum { ITEM_CANCEL = 1, ITEM_JOIN = 2, ITEM_NO_OPTIONAL = 3, ITEM_REMEMBER = 4, ITEM_MANAGER = 5, ITEM_TAB_MODS = 6, ITEM_TAB_INFO = 7, ITEM_FIRST_ROW = 10, ITEM_SCROLL_UP = 16, ITEM_SCROLL_DOWN = 17, ITEM_SCROLL_TRACK = 18, ITEM_SCROLL_THUMB = 19 };
 
 /* ---- helpers ---- */
 
@@ -394,6 +396,8 @@ static int pressed(int item)
     return result;
 }
 
+static void scroll_update(OverRosaJoin *j);
+
 int overrosa_join_update(OverRosaJoin *j)
 {
     if (!j->started)
@@ -431,10 +435,7 @@ int overrosa_join_update(OverRosaJoin *j)
             j->phase = OR_PHASE_DONE; /* JOIN_NONE: the server has nothing for this client */
         break;
     case OR_PHASE_CONSENT:
-        if (pressed(ITEM_SCROLL_UP) && j->scroll > 0)
-            j->scroll--;
-        if (pressed(ITEM_SCROLL_DOWN) && j->scroll < j->flow.offer.mod_count - TABLE_ROWS)
-            j->scroll++;
+        scroll_update(j);
         if (pressed(ITEM_MANAGER))
             modmanagermenu();
         if (pressed(ITEM_TAB_MODS))
@@ -607,6 +608,113 @@ static float body_y(const OverRosaJoin *j)
     return show_tabs(j) ? tabs_y(j) + (float)(TAB_HEIGHT + 6) : tabs_y(j);
 }
 
+/* The scroll bar of the table of mods, as in a window: an arrow at each end, a track between them and a thumb
+ * on the track. It stands at the right edge of the rows, as tall as the rows. The table has it when the list
+ * is longer than the rows. An arrow scrolls one row, and again while the button is down. A click on the track
+ * moves the thumb to the mouse, and the thumb follows the mouse while the button is down. The wheel scrolls
+ * one row for each step. The items of the bar are the last ones (ITEM_SCROLL_UP and the next three). */
+enum { BAR_WIDTH = 16, ARROW_FIRST_MS = 400, ARROW_REPEAT_MS = 60 };
+
+static int mouse_in(float x, float y, float width, float height);
+
+static int bar_wanted(const OverRosaJoin *j)
+{
+    return j->flow.offer.mod_count > TABLE_ROWS;
+}
+
+static float bar_x(void)
+{
+    return (float)(MARGIN_LEFT + LEFT_WIDTH - BAR_WIDTH);
+}
+
+static float bar_top(const OverRosaJoin *j)
+{
+    return body_y(j) + (float)TABLE_HEAD;
+}
+
+static float bar_height(void)
+{
+    return (float)(TABLE_ROWS * ROW_HEIGHT);
+}
+
+/* The track is the part between the two arrows. */
+static float track_top(const OverRosaJoin *j)
+{
+    return bar_top(j) + (float)BAR_WIDTH;
+}
+
+static float track_height(void)
+{
+    return bar_height() - (float)(2 * BAR_WIDTH);
+}
+
+static float arrow_down_y(const OverRosaJoin *j)
+{
+    return bar_top(j) + bar_height() - (float)BAR_WIDTH;
+}
+
+static float thumb_height(const OverRosaJoin *j)
+{
+    float height = track_height() * (float)TABLE_ROWS / (float)j->flow.offer.mod_count;
+
+    return height < (float)BAR_WIDTH ? (float)BAR_WIDTH : height;
+}
+
+static float thumb_y(const OverRosaJoin *j)
+{
+    int most = j->flow.offer.mod_count - TABLE_ROWS;
+
+    if (most < 1)
+        return track_top(j);
+    return track_top(j) + (track_height() - thumb_height(j)) * (float)first_row(j) / (float)most;
+}
+
+static void scroll_update(OverRosaJoin *j)
+{
+    int most = j->flow.offer.mod_count - TABLE_ROWS;
+    int up = pressed(ITEM_SCROLL_UP), down = pressed(ITEM_SCROLL_DOWN);
+    int thumb = pressed(ITEM_SCROLL_THUMB), track = pressed(ITEM_SCROLL_TRACK);
+
+    if (most < 1 || current_tab(j) != OR_TAB_MODS) {
+        j->dragging = 0;
+        j->arrow = 0;
+        return;
+    }
+    j->scroll = first_row(j) + cl_data_input_mouse.wheel_down - cl_data_input_mouse.wheel_up;
+    cl_data_input_mouse.wheel_down = 0;
+    cl_data_input_mouse.wheel_up = 0;
+    if (up || down) {
+        j->arrow = down ? 1 : -1;
+        j->arrow_next = SDL_GetTicks() + ARROW_FIRST_MS;
+        j->scroll += j->arrow;
+    } else if (j->arrow != 0) {
+        /* The arrow stays down: one more row each ARROW_REPEAT_MS, while the mouse is on that arrow. */
+        float y = j->arrow > 0 ? arrow_down_y(j) : bar_top(j);
+
+        if (cl_data_input_mouse.left == 0 || !mouse_in(bar_x(), y, (float)BAR_WIDTH, (float)BAR_WIDTH))
+            j->arrow = 0;
+        else if (SDL_GetTicks() >= j->arrow_next) {
+            j->scroll += j->arrow;
+            j->arrow_next += ARROW_REPEAT_MS;
+        }
+    }
+    if (thumb) {
+        j->dragging = 1;
+        j->grab = (float)cl_data_input_mouse.y - thumb_y(j);
+    } else if (track) {
+        j->dragging = 1;
+        j->grab = thumb_height(j) * 0.5f;
+    }
+    if (cl_data_input_mouse.left == 0)
+        j->dragging = 0;
+    if (j->dragging) {
+        float place = ((float)cl_data_input_mouse.y - j->grab - track_top(j)) / (track_height() - thumb_height(j));
+
+        j->scroll = (int)(place * (float)most + 0.5f);
+    }
+    j->scroll = first_row(j);
+}
+
 /* Where the table of plugins starts: under the total line of the table of mods. */
 static float plugins_top(const OverRosaJoin *j)
 {
@@ -723,14 +831,9 @@ void overrosa_join_items(OverRosaJoin *j)
             int row;
 
             j->scroll = first_row(j);
-            /* The arrows of the table, in its head, when the list is longer than the table. */
-            if (count > TABLE_ROWS) {
-                createmenubutton("^", (float)(MARGIN_LEFT + LEFT_WIDTH - 60), body_y(j) + 2.0f, 24.0f, 24.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
-                createmenubutton("v", (float)(MARGIN_LEFT + LEFT_WIDTH - 32), body_y(j) + 2.0f, 24.0f, 24.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
-            } else {
-                createmenuitemempty();
-                createmenuitemempty();
-            }
+            /* Items 8 and 9 stay empty. The scroll bar comes after the rows. */
+            createmenuitemempty();
+            createmenuitemempty();
             /* One small button for each row of the table of mods: it turns the mod on or off. A required mod has a button that cannot change. */
             for (row = 0; row < TABLE_ROWS && j->scroll + row < count; row++) {
                 m = j->scroll + row;
@@ -738,6 +841,17 @@ void overrosa_join_items(OverRosaJoin *j)
                 setmenuitem(OPTION_TOGGLE, &j->take[m], 1);
                 if (j->flow.offer.mods[m].required)
                     setmenuitem(OPTION_DISABLED);
+            }
+            if (bar_wanted(j)) {
+                /* The areas of the two arrows, the track and the thumb. They draw nothing: draw_table draws the bar. */
+                createmenubutton("", bar_x(), bar_top(j), (float)BAR_WIDTH, (float)BAR_WIDTH, 14.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
+                setmenuitem(OPTION_HIDDEN);
+                createmenubutton("", bar_x(), arrow_down_y(j), (float)BAR_WIDTH, (float)BAR_WIDTH, 14.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
+                setmenuitem(OPTION_HIDDEN);
+                createmenubutton("", bar_x(), track_top(j), (float)BAR_WIDTH, track_height(), 14.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
+                setmenuitem(OPTION_HIDDEN);
+                createmenubutton("", bar_x(), thumb_y(j), (float)BAR_WIDTH, thumb_height(j), 14.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
+                setmenuitem(OPTION_HIDDEN);
             }
         }
         break;
@@ -866,6 +980,36 @@ static int mouse_in(float x, float y, float width, float height)
            cl_data_input_mouse.y <= y + height;
 }
 
+/* The arrow of the scroll bar: a light square with a dark triangle, lighter under the mouse. */
+static void draw_arrow(float x, float y, int down)
+{
+    int lit = mouse_in(x, y, (float)BAR_WIDTH, (float)BAR_WIDTH), row;
+
+    drawbitmap(NO_BITMAP_VALUE, x + 1.0f, y + 1.0f, (float)(BAR_WIDTH - 2), (float)(BAR_WIDTH - 2), 0, 0.62f, 0.72f, 0.84f, lit ? 0.95f : 0.65f);
+    for (row = 0; row < 4; row++) {
+        int n = down ? 3 - row : row;
+
+        drawbitmap(NO_BITMAP_VALUE, x + 7.0f - (float)n, y + 6.0f + (float)row, (float)(2 * n + 2), 1.0f, 0, 0.05f, 0.08f, 0.12f, 0.9f);
+    }
+}
+
+/* The scroll bar of the table of mods (see scroll_update). */
+static void draw_bar(const OverRosaJoin *j)
+{
+    float top = bar_top(j), thumb_top = thumb_y(j), thumb_size = thumb_height(j);
+    int lit = j->dragging || mouse_in(bar_x(), thumb_top, (float)BAR_WIDTH, thumb_size), line;
+
+    drawbitmap(NO_BITMAP_VALUE, bar_x(), top, (float)BAR_WIDTH, bar_height(), 0, 0.0f, 0.0f, 0.0f, 0.55f);
+    drawbitmap(NO_BITMAP_VALUE, bar_x(), top, 1.0f, bar_height(), 0, 1.0f, 1.0f, 1.0f, 0.2f);
+    draw_arrow(bar_x(), top, 0);
+    draw_arrow(bar_x(), arrow_down_y(j), 1);
+    drawbitmap(NO_BITMAP_VALUE, bar_x() + 2.0f, thumb_top, (float)(BAR_WIDTH - 3), thumb_size, 0, 0.62f, 0.72f, 0.84f, lit ? 0.95f : 0.65f);
+    /* Three lines in the middle of a tall thumb. */
+    if (thumb_size >= 24.0f)
+        for (line = -1; line <= 1; line++)
+            drawbitmap(NO_BITMAP_VALUE, bar_x() + 5.0f, thumb_top + thumb_size * 0.5f + (float)(line * 3), 7.0f, 1.0f, 0, 0.05f, 0.08f, 0.12f, 0.6f);
+}
+
 /* The table of the mods of the server: a toggle, the name, the version and the size. */
 static void draw_table(OverRosaJoin *j)
 {
@@ -873,13 +1017,15 @@ static void draw_table(OverRosaJoin *j)
     float top = body_y(j);
     int rows = top_rows(j), row, shown = offer->mod_count < TABLE_ROWS ? offer->mod_count : TABLE_ROWS;
     float height = table_height(rows);
+    /* The sizes stop before the scroll bar. */
+    float size_right = (float)COLUMN_SIZE_RIGHT - (bar_wanted(j) ? (float)BAR_WIDTH : 0.0f);
     char text[160];
 
     panel((float)MARGIN_LEFT, top, (float)LEFT_WIDTH, height);
     head_band((float)MARGIN_LEFT, top, (float)LEFT_WIDTH, (float)(TABLE_HEAD - 2));
     write_text("MODS", (float)COLUMN_NAME, top + 8.0f, 14.0f, 0, 1.0f);
     write_text("VERSION", (float)COLUMN_VERSION, top + 8.0f, 14.0f, 0, 1.0f);
-    write_text("SIZE", (float)COLUMN_SIZE_RIGHT, top + 8.0f, 14.0f, 2, 1.0f);
+    write_text("SIZE", size_right, top + 8.0f, 14.0f, 2, 1.0f);
     rule((float)MARGIN_LEFT, top + (float)(TABLE_HEAD - 2), (float)LEFT_WIDTH);
     for (row = 0; row < shown; row++) {
         int m = j->scroll + row;
@@ -897,9 +1043,11 @@ static void draw_table(OverRosaJoin *j)
         write_text(text, (float)COLUMN_NAME, y + 8.0f, 14.0f, 0, 1.0f);
         write_text(version, (float)COLUMN_VERSION, y + 8.0f, 14.0f, 0, 1.0f);
         overrosa_size_text(size, text, sizeof text);
-        write_text(text, (float)COLUMN_SIZE_RIGHT, y + 8.0f, 14.0f, 2, 1.0f);
+        write_text(text, size_right, y + 8.0f, 14.0f, 2, 1.0f);
         rule((float)MARGIN_LEFT, y + (float)ROW_HEIGHT - 1.0f, (float)LEFT_WIDTH);
     }
+    if (bar_wanted(j))
+        draw_bar(j);
     if (offer->mod_count > TABLE_ROWS) {
         snprintf(text, sizeof text, "%d to %d of %d", j->scroll + 1, j->scroll + shown, offer->mod_count);
         write_text(text, (float)(MARGIN_LEFT + LEFT_WIDTH - 8), top + height + 6.0f, 12.0f, 2, 1.0f);
