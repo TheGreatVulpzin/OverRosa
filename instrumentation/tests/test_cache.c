@@ -1,0 +1,691 @@
+/* Tests of the cache of the files that a server offered (asset_cache.c) and of the step from an offer
+ * to the session layer (session_files.c), on a fake disk. A last group of checks uses the real disk in
+ * a folder of its own under the temporary folder. It needs no game file and no window. Exit code 0
+ * means that every check passed. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "../../src/common/asset_cache.h"
+#include "../../src/common/asset_core.h"
+#include "../../src/common/cache_disk.h"
+#include "../../src/common/session_files.h"
+#include "../../src/common/sha256.h"
+
+static int checks, failures;
+
+static void check(const char *name, int ok)
+{
+    checks++;
+    if (!ok) {
+        failures++;
+        printf("FAIL %s\n", name);
+    }
+}
+
+/* ---- the fake disk ---- */
+
+enum { MAX_FILES = 64 };
+
+typedef struct File {
+    int used;
+    char path[300];
+    unsigned char *data;
+    size_t size;
+    uint64_t last_used;
+} File;
+
+static File files[MAX_FILES];
+static uint64_t clock_now;
+static int write_fails, touches, removes;
+
+static void disk_reset(void)
+{
+    int i;
+
+    for (i = 0; i < MAX_FILES; i++)
+        free(files[i].data);
+    memset(files, 0, sizeof files);
+    clock_now = 100;
+    write_fails = touches = removes = 0;
+}
+
+static File *find(const char *path)
+{
+    int i;
+
+    for (i = 0; i < MAX_FILES; i++)
+        if (files[i].used && strcmp(files[i].path, path) == 0)
+            return &files[i];
+    return NULL;
+}
+
+static File *put(const char *path, const void *data, size_t size)
+{
+    File *file = find(path);
+    int i;
+
+    if (file == NULL) {
+        for (i = 0; i < MAX_FILES && files[i].used; i++)
+            ;
+        if (i == MAX_FILES)
+            return NULL;
+        file = &files[i];
+    }
+    free(file->data);
+    file->used = 1;
+    strcpy(file->path, path);
+    file->data = malloc(size + 1);
+    memcpy(file->data, data, size);
+    file->size = size;
+    file->last_used = ++clock_now;
+    return file;
+}
+
+static unsigned char *fs_read(void *context, const char *path, size_t max, size_t *size)
+{
+    File *file = find(path);
+    unsigned char *copy;
+
+    (void)context;
+    if (file == NULL || file->size > max)
+        return NULL;
+    copy = malloc(file->size + 1);
+    memcpy(copy, file->data, file->size);
+    *size = file->size;
+    return copy;
+}
+
+static int fs_write(void *context, const char *path, const void *data, size_t size)
+{
+    (void)context;
+    if (write_fails)
+        return 0;
+    return put(path, data, size) != NULL;
+}
+
+static int fs_remove(void *context, const char *path)
+{
+    File *file = find(path);
+
+    (void)context;
+    removes++;
+    if (file != NULL) {
+        free(file->data);
+        memset(file, 0, sizeof *file);
+    }
+    return 1;
+}
+
+static int fs_touch(void *context, const char *path)
+{
+    File *file = find(path);
+
+    (void)context;
+    touches++;
+    if (file == NULL)
+        return 0;
+    file->last_used = ++clock_now;
+    return 1;
+}
+
+static void fs_list(void *context, const char *folder, void (*visit)(void *, const char *, uint64_t, uint64_t), void *user)
+{
+    size_t length = strlen(folder);
+    int i;
+
+    (void)context;
+    for (i = 0; i < MAX_FILES; i++)
+        if (files[i].used && strncmp(files[i].path, folder, length) == 0 && files[i].path[length] == '/')
+            visit(user, files[i].path + length + 1, files[i].size, files[i].last_used);
+}
+
+static const CacheFs fake_fs = {NULL, fs_read, fs_write, fs_remove, fs_touch, fs_list};
+
+/* ---- helpers ---- */
+
+static void hash_of(const void *data, size_t size, char hash[65])
+{
+    sha256_buffer(data, size, hash);
+}
+
+static void path_of(const char *hash, char *out)
+{
+    snprintf(out, 300, "overrosa/cache/%s", hash);
+}
+
+static void fake_start(uint64_t limit)
+{
+    disk_reset();
+    cache_init(&fake_fs, ASSET_CACHE_ROOT, limit);
+}
+
+/* ---- the cache ---- */
+
+static void test_store_and_verify(void)
+{
+    unsigned char data[1000];
+    char hash[65], other[65], path[300];
+    size_t i;
+    File *file;
+
+    for (i = 0; i < sizeof data; i++)
+        data[i] = (unsigned char)(i * 5 + 1);
+    hash_of(data, sizeof data, hash);
+    fake_start(CACHE_DEFAULT_LIMIT);
+
+    check("path: a hash gives a path", cache_path(hash, path, sizeof path) && strcmp(path, "overrosa/cache/") != 0 &&
+                                           strncmp(path, "overrosa/cache/", 15) == 0 && strcmp(path + 15, hash) == 0);
+    check("path: a short buffer", !cache_path(hash, path, 20));
+    check("path: not a hash", !cache_path("../../x", path, sizeof path) && !cache_path(NULL, path, sizeof path));
+    check("hash: upper case is not a hash", !cache_hash_ok("ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789"));
+    check("hash: good", cache_hash_ok(hash));
+
+    check("store: a file with its hash", cache_store(hash, data, sizeof data));
+    path_of(hash, path);
+    file = find(path);
+    check("store: the file is under the hash", file != NULL && file->size == sizeof data && memcmp(file->data, data, sizeof data) == 0);
+    check("verify: a stored file passes", cache_verify(hash, sizeof data));
+    check("verify: it gets a new time of use", touches == 1);
+
+    /* a wrong size or hash is not stored */
+    hash_of("something else", 14, other);
+    check("store: bytes with another hash are refused", !cache_store(other, data, sizeof data) && find(path) != NULL);
+    path_of(other, path);
+    check("store: nothing was written for it", find(path) == NULL);
+    check("store: a bad hash text", !cache_store("nothash", data, sizeof data));
+    check("store: no data with a size", !cache_store(hash, NULL, 5));
+
+    /* an empty file */
+    {
+        char empty[65];
+
+        hash_of("", 0, empty);
+        check("empty: store", cache_store(empty, "", 0));
+        check("empty: verify", cache_verify(empty, 0));
+    }
+
+    /* the disk fails */
+    write_fails = 1;
+    hash_of("fails", 5, other);
+    check("store: a disk that fails", !cache_store(other, "fails", 5));
+    write_fails = 0;
+}
+
+static void test_tampering(void)
+{
+    unsigned char data[500];
+    char hash[65], path[300];
+    unsigned char changed[500];
+    size_t i;
+
+    for (i = 0; i < sizeof data; i++)
+        data[i] = (unsigned char)(i + 9);
+    hash_of(data, sizeof data, hash);
+    path_of(hash, path);
+
+    /* another program changes one byte */
+    fake_start(CACHE_DEFAULT_LIMIT);
+    cache_store(hash, data, sizeof data);
+    memcpy(changed, data, sizeof data);
+    changed[250] ^= 1;
+    put(path, changed, sizeof changed);
+    check("tamper: one byte changed fails the check", !cache_verify(hash, sizeof data));
+    check("tamper: the bad file is removed", find(path) == NULL);
+
+    /* the file is longer */
+    fake_start(CACHE_DEFAULT_LIMIT);
+    {
+        unsigned char longer[600];
+
+        memcpy(longer, data, sizeof data);
+        memset(longer + sizeof data, 'z', 100);
+        put(path, longer, sizeof longer);
+        check("tamper: a longer file fails", !cache_verify(hash, sizeof data));
+        check("tamper: and is removed", find(path) == NULL);
+    }
+
+    /* the file is shorter */
+    fake_start(CACHE_DEFAULT_LIMIT);
+    put(path, data, sizeof data - 1);
+    check("tamper: a shorter file fails", !cache_verify(hash, sizeof data));
+    check("tamper: and is removed too", find(path) == NULL);
+
+    /* the offer has another size than the file */
+    fake_start(CACHE_DEFAULT_LIMIT);
+    cache_store(hash, data, sizeof data);
+    check("verify: the offer says another size", !cache_verify(hash, sizeof data + 1));
+
+    /* a missing file */
+    fake_start(CACHE_DEFAULT_LIMIT);
+    check("verify: a missing file", !cache_verify(hash, sizeof data));
+
+    /* an uninitialized cache */
+    cache_init(NULL, NULL, 0);
+    check("init: no disk means no file is ever good", !cache_verify(hash, sizeof data) && !cache_store(hash, data, sizeof data));
+}
+
+static void test_trim(void)
+{
+    char hash[4][65], path[300];
+    unsigned char block[50];
+    int i;
+    const char *protect[2];
+    uint64_t total;
+
+    fake_start(120);
+    for (i = 0; i < 4; i++) {
+        memset(block, 'a' + i, sizeof block);
+        hash_of(block, sizeof block, hash[i]);
+        cache_store(hash[i], block, sizeof block);
+    }
+    /* 4 files of 50 bytes = 200. The oldest are the first stored. File 0 is used again now. */
+    memset(block, 'a', sizeof block);
+    check("trim: the first file is used again", cache_verify(hash[0], sizeof block));
+    total = cache_trim(NULL, 0);
+    check("trim: the total is within the limit", total <= 120 && total == 100);
+    path_of(hash[0], path);
+    check("trim: the file that was used again stays", find(path) != NULL);
+    path_of(hash[1], path);
+    check("trim: the oldest is gone", find(path) == NULL);
+    path_of(hash[2], path);
+    check("trim: the second oldest is gone", find(path) == NULL);
+    path_of(hash[3], path);
+    check("trim: the newest stays", find(path) != NULL);
+
+    /* a protected file is never removed, even when the cache stays above the limit */
+    fake_start(60);
+    for (i = 0; i < 3; i++) {
+        memset(block, 'a' + i, sizeof block);
+        hash_of(block, sizeof block, hash[i]);
+        cache_store(hash[i], block, sizeof block);
+    }
+    protect[0] = hash[0];
+    protect[1] = hash[1];
+    total = cache_trim(protect, 2);
+    path_of(hash[0], path);
+    check("trim: a protected file stays", find(path) != NULL);
+    path_of(hash[1], path);
+    check("trim: another protected file stays", find(path) != NULL);
+    path_of(hash[2], path);
+    check("trim: the one that is not protected goes", find(path) == NULL);
+    check("trim: the total can stay above the limit when files are protected", total == 100);
+
+    /* temporary files and other names */
+    fake_start(1000);
+    put("overrosa/cache/abc.tmp", "half", 4);
+    put("overrosa/cache/notes.txt", "keep me", 7);
+    memset(block, 'q', sizeof block);
+    hash_of(block, sizeof block, hash[0]);
+    cache_store(hash[0], block, sizeof block);
+    total = cache_trim(NULL, 0);
+    check("trim: a temporary file is removed", find("overrosa/cache/abc.tmp") == NULL);
+    check("trim: a file with another name is left alone", find("overrosa/cache/notes.txt") != NULL);
+    check("trim: only hashes count in the total", total == 50);
+
+    /* under the limit nothing goes */
+    fake_start(1000);
+    memset(block, 'w', sizeof block);
+    hash_of(block, sizeof block, hash[0]);
+    cache_store(hash[0], block, sizeof block);
+    removes = 0;
+    cache_trim(NULL, 0);
+    check("trim: nothing to remove under the limit", removes == 0);
+}
+
+/* ---- from an offer to the session ---- */
+
+static unsigned char tex[200], snd[300], model[400], city[100];
+
+static void make_bytes(void)
+{
+    size_t i;
+
+    for (i = 0; i < sizeof tex; i++) tex[i] = (unsigned char)(i + 1);
+    for (i = 0; i < sizeof snd; i++) snd[i] = (unsigned char)(i * 3);
+    for (i = 0; i < sizeof model; i++) model[i] = (unsigned char)(i * 7 + 2);
+    for (i = 0; i < sizeof city; i++) city[i] = (unsigned char)(255 - i);
+}
+
+/* An offer with three mods: "look" (texture and sound, optional), "gun" (a model and the same texture,
+ * optional) and "map" (the city, required). */
+static Offer offer;
+static OfferFile look_files[2], gun_files[2], map_files[1];
+
+static void file_entry(OfferFile *file, const char *path, const unsigned char *bytes, size_t size)
+{
+    memset(file, 0, sizeof *file);
+    strcpy(file->path, path);
+    hash_of(bytes, size, file->sha256);
+    file->size = (uint32_t)size;
+}
+
+static void make_offer(void)
+{
+    memset(&offer, 0, sizeof offer);
+    offer.api = 1;
+    offer.status = OFFER_STATUS_OK;
+    offer.mod_count = 3;
+    file_entry(&look_files[0], "texture/desert01.png", tex, sizeof tex);
+    file_entry(&look_files[1], "sound/shot.wav", snd, sizeof snd);
+    file_entry(&gun_files[0], "model/item_ak47.csm", model, sizeof model);
+    file_entry(&gun_files[1], "texture/desert01.png", tex, sizeof tex);
+    file_entry(&map_files[0], "data/city.sbc", city, sizeof city);
+    strcpy(offer.mods[0].id, "look");
+    offer.mods[0].files = look_files;
+    offer.mods[0].file_count = 2;
+    strcpy(offer.mods[1].id, "gun");
+    offer.mods[1].files = gun_files;
+    offer.mods[1].file_count = 2;
+    strcpy(offer.mods[2].id, "map");
+    offer.mods[2].files = map_files;
+    offer.mods[2].file_count = 1;
+    offer.mods[2].required = 1;
+    offer.mods[2].sim = 1;
+}
+
+static int core_exists(void *context, const char *path)
+{
+    (void)context;
+    /* The asset core sees the same disk as the cache. */
+    return find(path) != NULL;
+}
+
+static int core_read_text(void *context, const char *path, char *text, int size)
+{
+    (void)context;
+    (void)path;
+    (void)text;
+    (void)size;
+    return -1;
+}
+
+static void core_list(void *context, const char *folder, void (*visit)(void *, const char *), void *user)
+{
+    (void)context;
+    (void)folder;
+    (void)visit;
+    (void)user;
+}
+
+static void session_start(void)
+{
+    AssetFs core;
+
+    fake_start(CACHE_DEFAULT_LIMIT);
+    core.context = NULL;
+    core.exists = core_exists;
+    core.read_text = core_read_text;
+    core.list = core_list;
+    asset_core_init(&core);
+    make_offer();
+}
+
+static void store_all(void)
+{
+    char hash[65];
+
+    hash_of(tex, sizeof tex, hash);
+    cache_store(hash, tex, sizeof tex);
+    hash_of(snd, sizeof snd, hash);
+    cache_store(hash, snd, sizeof snd);
+    hash_of(model, sizeof model, hash);
+    cache_store(hash, model, sizeof model);
+    hash_of(city, sizeof city, hash);
+    cache_store(hash, city, sizeof city);
+}
+
+static void test_choice(void)
+{
+    SessionChoice choice;
+
+    session_start();
+    choice = session_take_all(&offer);
+    check("choice: take all", choice.take[0] && choice.take[1] && choice.take[2] && !choice.take[3]);
+    check("choice: allowed", session_choice_ok(&offer, &choice));
+    choice.take[1] = 0;
+    check("choice: an optional mod can be left out", session_choice_ok(&offer, &choice));
+    choice.take[2] = 0;
+    check("choice: a required mod must be taken", !session_choice_ok(&offer, &choice));
+    offer.status = OFFER_STATUS_NONE;
+    choice = session_take_all(&offer);
+    check("choice: an offer with no mods is not a choice", !session_choice_ok(&offer, &choice));
+    check("choice: no offer", !session_choice_ok(NULL, &choice));
+}
+
+static void test_missing(void)
+{
+    SessionChoice choice;
+    SessionNeed needs[8];
+    uint64_t bytes = 0;
+    int n;
+
+    session_start();
+    choice = session_take_all(&offer);
+    n = session_missing(&offer, &choice, needs, 8, &bytes);
+    check("missing: an empty cache needs 4 files (the shared texture once)", n == 4);
+    check("missing: the bytes", bytes == sizeof tex + sizeof snd + sizeof model + sizeof city);
+    check("missing: the order is the order of the offer", needs[0].mod == 0 && needs[0].file == 0 && needs[1].mod == 0 && needs[1].file == 1 &&
+                                                                needs[2].mod == 1 && needs[2].file == 0 && needs[3].mod == 2);
+
+    /* with the texture already in the cache */
+    {
+        char hash[65];
+
+        hash_of(tex, sizeof tex, hash);
+        cache_store(hash, tex, sizeof tex);
+    }
+    n = session_missing(&offer, &choice, needs, 8, &bytes);
+    check("missing: a file in the cache is not missing", n == 3 && bytes == sizeof snd + sizeof model + sizeof city);
+
+    /* only the first max are listed, the count is the real one */
+    n = session_missing(&offer, &choice, needs, 1, &bytes);
+    check("missing: the count above max", n == 3 && needs[0].mod == 0 && needs[0].file == 1);
+
+    /* a mod that is not taken adds nothing */
+    choice.take[1] = 0;
+    n = session_missing(&offer, &choice, needs, 8, &bytes);
+    check("missing: a mod that is not taken", n == 2 && bytes == sizeof snd + sizeof city);
+
+    /* a choice that leaves out a required mod */
+    choice.take[2] = 0;
+    check("missing: a choice that is not allowed", session_missing(&offer, &choice, needs, 8, &bytes) == -1);
+
+    store_all();
+    choice = session_take_all(&offer);
+    check("missing: everything is in the cache", session_missing(&offer, &choice, needs, 8, &bytes) == 0 && bytes == 0);
+
+    /* a bad file in the cache counts as missing */
+    {
+        char hash[65], path[300];
+
+        hash_of(model, sizeof model, hash);
+        path_of(hash, path);
+        put(path, "bad", 3);
+        check("missing: a bad file in the cache is missing again", session_missing(&offer, &choice, needs, 8, &bytes) == 1 &&
+                                                                          needs[0].mod == 1 && needs[0].file == 0);
+    }
+}
+
+static void test_activate(void)
+{
+    SessionChoice choice;
+    char path[300], expect[300], hash[65];
+    int n;
+
+    session_start();
+    store_all();
+    choice = session_take_all(&offer);
+    check("activate: no session before", !asset_core_session_active());
+    n = session_activate(&offer, &choice);
+    check("activate: three mods", n == 3 && asset_core_session_active() && asset_core_session_mod_count() == 3);
+    hash_of(model, sizeof model, hash);
+    snprintf(expect, sizeof expect, "overrosa/cache/%s", hash);
+    check("activate: a game path gives the file of the cache", asset_core_path("model/item_ak47.csm", path, sizeof path) == 1 &&
+                                                                  strcmp(path, expect) == 0);
+    check("activate: a file that no mod has stays the game file", asset_core_path("model/item_other.csm", path, sizeof path) == 0);
+    check("activate: the world file is the world file of the mod", asset_core_is_world_path("data/city.sbc"));
+    session_leave();
+    check("leave: the session is gone", !asset_core_session_active());
+    check("leave: the game file again", asset_core_path("model/item_ak47.csm", path, sizeof path) == 0);
+
+    /* only some mods */
+    choice = session_take_all(&offer);
+    choice.take[1] = 0;
+    n = session_activate(&offer, &choice);
+    check("activate: two mods when one is left out", n == 2 && asset_core_session_mod_count() == 2);
+    check("activate: the model of the left out mod is not used", asset_core_path("model/item_ak47.csm", path, sizeof path) == 0);
+    session_leave();
+
+    /* a required mod that is not taken */
+    choice.take[2] = 0;
+    check("activate: a required mod that is not taken", session_activate(&offer, &choice) == -1 && !asset_core_session_active());
+
+    /* a file that is missing */
+    choice = session_take_all(&offer);
+    hash_of(snd, sizeof snd, hash);
+    path_of(hash, path);
+    fs_remove(NULL, path);
+    check("activate: a missing file stops it", session_activate(&offer, &choice) == -1 && !asset_core_session_active());
+    cache_store(hash, snd, sizeof snd);
+
+    /* a file changed after the download: it is checked again at the start */
+    hash_of(city, sizeof city, hash);
+    path_of(hash, path);
+    {
+        unsigned char changed[sizeof city];
+
+        memcpy(changed, city, sizeof city);
+        changed[3] ^= 0xff;
+        put(path, changed, sizeof changed);
+    }
+    check("activate: a changed file stops it", session_activate(&offer, &choice) == -1 && !asset_core_session_active());
+    check("activate: and the changed file is removed", find(path) == NULL);
+    cache_store(hash, city, sizeof city);
+
+    /* two mods with the same id: the asset core refuses */
+    strcpy(offer.mods[1].id, "look");
+    check("activate: a repeated id", session_activate(&offer, &choice) == -1 && !asset_core_session_active());
+    strcpy(offer.mods[1].id, "gun");
+
+    /* the generation counter moves when the session changes */
+    {
+        unsigned before = asset_core_generation();
+
+        session_activate(&offer, &choice);
+        check("activate: the generation grows", asset_core_generation() != before);
+        session_leave();
+    }
+}
+
+static void test_trim_session(void)
+{
+    SessionChoice choice;
+    char hash[65], path[300], extra[65];
+    unsigned char old_file[900];
+
+    session_start();
+    store_all();
+    memset(old_file, 'o', sizeof old_file);
+    hash_of(old_file, sizeof old_file, extra);
+    cache_store(extra, old_file, sizeof old_file);
+    /* the old file is the newest in the clock, so make the offer files newer and use a small limit */
+    cache_init(&fake_fs, ASSET_CACHE_ROOT, 1000);
+    choice = session_take_all(&offer);
+    session_activate(&offer, &choice);
+    session_trim_cache(&offer, &choice);
+    hash_of(tex, sizeof tex, hash);
+    path_of(hash, path);
+    check("session trim: the files of the session stay", find(path) != NULL);
+    hash_of(city, sizeof city, hash);
+    path_of(hash, path);
+    check("session trim: the world file stays", find(path) != NULL);
+    path_of(extra, path);
+    check("session trim: a file that no session uses goes", find(path) == NULL);
+    session_leave();
+}
+
+/* ---- the real disk ---- */
+
+#ifdef _WIN32
+#include <windows.h>
+
+static void test_real_disk(void)
+{
+    char folder[MAX_PATH + 40], temp[MAX_PATH], hash[65], path[MAX_PATH + 100];
+    unsigned char data[5000];
+    size_t i;
+    DWORD got = GetTempPathA(sizeof temp, temp);
+
+    check("disk: the temporary folder", got > 0 && got < sizeof temp);
+    snprintf(folder, sizeof folder, "%soverrosa_cache_test_%lu", temp, (unsigned long)GetCurrentProcessId());
+    cache_init(cache_disk_fs(), folder, 3000);
+    for (i = 0; i < sizeof data; i++)
+        data[i] = (unsigned char)(i * 13 + 7);
+    hash_of(data, sizeof data, hash);
+    check("disk: store makes the folders and the file", cache_store(hash, data, sizeof data));
+    check("disk: verify", cache_verify(hash, sizeof data));
+    snprintf(path, sizeof path, "%s/%s.tmp", folder, hash);
+    check("disk: no temporary file is left", GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES);
+    check("disk: store again replaces the file", cache_store(hash, data, sizeof data) && cache_verify(hash, sizeof data));
+
+    /* a hand made bad file */
+    {
+        char bad[65];
+        FILE *file;
+
+        memset(bad, 'a', 64);
+        bad[64] = 0;
+        snprintf(path, sizeof path, "%s/%s", folder, bad);
+        file = fopen(path, "wb");
+        if (file != NULL) {
+            fwrite("junk", 1, 4, file);
+            fclose(file);
+        }
+        check("disk: a bad file does not pass", !cache_verify(bad, 4));
+        check("disk: and is removed", GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES);
+    }
+    /* trim: the file is above the limit of 3000 */
+    check("disk: trim removes a file above the limit", cache_trim(NULL, 0) == 0);
+    check("disk: the file is gone", !cache_verify(hash, sizeof data));
+
+    /* clean up the folder that this test made */
+    {
+        char pattern[MAX_PATH + 40];
+        WIN32_FIND_DATAA found;
+        HANDLE find_handle;
+
+        snprintf(pattern, sizeof pattern, "%s\\*", folder);
+        find_handle = FindFirstFileA(pattern, &found);
+        if (find_handle != INVALID_HANDLE_VALUE) {
+            do {
+                if (!(found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
+                    snprintf(path, sizeof path, "%s\\%s", folder, found.cFileName);
+                    DeleteFileA(path);
+                }
+            } while (FindNextFileA(find_handle, &found));
+            FindClose(find_handle);
+        }
+        RemoveDirectoryA(folder);
+        check("disk: the test folder is removed", GetFileAttributesA(folder) == INVALID_FILE_ATTRIBUTES);
+    }
+}
+#else
+static void test_real_disk(void) {}
+#endif
+
+int main(void)
+{
+    make_bytes();
+    test_store_and_verify();
+    test_tampering();
+    test_trim();
+    test_choice();
+    test_missing();
+    test_activate();
+    test_trim_session();
+    test_real_disk();
+    disk_reset();
+    printf("%d checks, %d failed\n", checks, failures);
+    return failures != 0;
+}

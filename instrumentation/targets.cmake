@@ -198,6 +198,15 @@ target_include_directories(test_fetch PRIVATE src/common)
 target_compile_options(test_fetch PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(test_fetch PRIVATE _CRT_SECURE_NO_WARNINGS)
 
+# Test of the cache of the offered files and of the step from an offer to the session layer, on a fake
+# disk and on the real disk (in a folder of its own). It needs no game file and no window.
+add_executable(test_cache instrumentation/tests/test_cache.c src/common/asset_cache.c src/common/cache_disk.c
+    src/common/session_files.c src/common/asset_core.c src/common/asset_slots.c src/common/name_rules.c
+    src/common/mod_manifest.c src/common/sha256.c)
+target_include_directories(test_cache PRIVATE src/common)
+target_compile_options(test_cache PRIVATE /W4 /WX /utf-8)
+target_compile_definitions(test_cache PRIVATE _CRT_SECURE_NO_WARNINGS)
+
 # Test of the scenario forcer on a fake game image.
 add_executable(test_force instrumentation/tests/test_force.c instrumentation/hook/force.c)
 target_include_directories(test_force PRIVATE src/include instrumentation/hook)
