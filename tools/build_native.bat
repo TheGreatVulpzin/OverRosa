@@ -12,7 +12,8 @@ call "%VCVARS%" >nul 2>nul || (echo ERROR: vcvars32.bat not found & exit /b 1)
 :have_cl
 cd /d "%~dp0.."
 if not exist build mkdir build
-cmake -S . -B build\hook -G "NMake Makefiles" -DCMAKE_BUILD_TYPE=Release -DSV_BUILD_INSTRUMENTATION=ON > build\native_cmake.log 2>&1
+call "%~dp0cmake_generator.bat" build\hook
+cmake %CMAKE_FRESH% -S . -B build\hook -G "%CMAKE_GEN%" -DCMAKE_BUILD_TYPE=Release -DSV_BUILD_INSTRUMENTATION=ON > build\native_cmake.log 2>&1
 if errorlevel 1 (
     type build\native_cmake.log
     exit /b 1

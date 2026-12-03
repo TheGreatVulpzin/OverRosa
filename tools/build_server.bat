@@ -9,6 +9,7 @@ call "%VCVARS%" >nul 2>nul || (echo ERROR: vcvars32.bat not found & exit /b 1)
 cd /d "%~dp0.."
 if not exist build\native\.cmake\api\v1\query mkdir build\native\.cmake\api\v1\query
 type nul > build\native\.cmake\api\v1\query\codemodel-v2
-cmake -S . -B build\native -G "NMake Makefiles" -DCMAKE_BUILD_TYPE=Release -DSV_BUILD_INSTRUMENTATION=OFF || exit /b 1
+call "%~dp0cmake_generator.bat" build\native
+cmake %CMAKE_FRESH% -S . -B build\native -G "%CMAKE_GEN%" -DCMAKE_BUILD_TYPE=Release -DSV_BUILD_INSTRUMENTATION=OFF || exit /b 1
 cmake --build build\native || exit /b 1
 echo OK: build\native\opensubrosa_server.exe
