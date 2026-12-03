@@ -18,12 +18,16 @@ typedef enum OverRosaPhase {
     OR_PHASE_IDLE,        /* waiting for a ring, or a server without OverRosa, or the join goes on as usual */
     OR_PHASE_OFFER,       /* the thread asks the host for the offer */
     OR_PHASE_CONSENT,     /* the consent screen */
+    OR_PHASE_INFO,        /* the server has no mods: its information, with Cancel and Join */
     OR_PHASE_DOWNLOAD,    /* the thread gets the files */
     OR_PHASE_DL_FAILED,   /* a file failed: Try again or Cancel */
     OR_PHASE_INCOMPATIBLE,
     OR_PHASE_FAILED,
     OR_PHASE_DONE         /* the files are in use (or none are needed): the join goes on as usual */
 } OverRosaPhase;
+
+/* The tabs of the screen of the offer. */
+enum { OR_TAB_MODS = 0, OR_TAB_INFO = 1 };
 
 typedef struct OverRosaJoin {
     JoinFlow flow;
@@ -33,8 +37,11 @@ typedef struct OverRosaJoin {
     /* The values that the toggles of the consent screen change. */
     int take[8];
     int remember;
-    /* The first row of the table of mods that is on the screen. */
+    /* The tab that is on the screen (OR_TAB_MODS or OR_TAB_INFO), and the first row of the table of mods that is on it. */
+    int tab;
     int scroll;
+    /* What the server list knows about the server (the pong): players, limit, game type, ping. */
+    int list_known, list_players, list_max, list_mode, list_ping;
     char offer_key[65];
     SessionChoice choice;
     int canceled_by_player;

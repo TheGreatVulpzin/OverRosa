@@ -5,16 +5,19 @@
  *   consent        the consent screen, a toggle, Remember my choice, the download, the session layer on,
  *                  Cancel (the session layer off), and a second join that skips the consent screen.
  *   consentrefuse  the host refuses the client: the screen "You cannot join this server".
+ *   consentinfo    the host has no mods: the screen with the information of the server only.
  *
  * The host is not a game server, so a join that the host lets in never gets a reply: the client stays on
  * "Connecting..." and the scenario leaves with Cancel. */
 int asset_core_session_active(void);
 int asset_core_session_mod_count(void);
 
-/* The toggles of the table of mods start at item 7 (see overrosa_join.c). */
-enum { CONSENT_FIRST_TOGGLE = 7 };
+/* The tabs and the toggles of the table of mods (see overrosa_join.c). */
+enum { CONSENT_TAB_MODS = 6, CONSENT_TAB_INFO = 7, CONSENT_FIRST_TOGGLE = 10 };
 
 static int consent_screen(const SmokeFrame *v) { return item_index(v, "Remember my choice") >= 0; }
+/* The screen of a server without mods: Cancel and Join, and nothing to remember. */
+static int info_screen(const SmokeFrame *v) { return item_index(v, "Join") >= 0 && item_index(v, "Cancel") >= 0 && item_index(v, "Remember my choice") < 0; }
 static int session_is_on(const SmokeFrame *v) { (void)v; return asset_core_session_active(); }
 static int session_is_off(const SmokeFrame *v) { (void)v; return !asset_core_session_active(); }
 /* The screens with a Back button as their only item: "You cannot join this server" and its kin. */
@@ -50,6 +53,12 @@ static int consent(void)
     if (!target || !name) return fail("consent needs SR_SMOKE_JOIN and SR_SMOKE_SERVER_NAME");
     if (!shot("main-before") || !consent_open_host(target, name)) return 0;
 
+    if (!strcmp(scenario, "consentinfo")) {
+        if (!wait_screen(info_screen, 3, 0, 60000, "information screen") || !shot("info") ||
+            !consent_assert("info-no-session", !asset_core_session_active()) || !click("Join") ||
+            !wait_screen(connecting_screen, 3, 0, STEP_MS, "connecting after Join") || !click("Cancel")) return 0;
+        return consent_back_to_main();
+    }
     if (refuse) {
         if (!wait_screen(back_only_screen, 3, 0, 60000, "incompatible screen") || !shot("incompatible") ||
             !consent_assert("refused-no-session", !asset_core_session_active()) || !click("Back")) return 0;
@@ -66,6 +75,9 @@ static int consent(void)
             !consent_assert("consent-has-cancel", item_index(&view, "Cancel") >= 0) ||
             !consent_assert("consent-no-session-yet", !asset_core_session_active())) return 0;
     }
+    /* The other tab, and back. */
+    if (!click_item(CONSENT_TAB_INFO, "tab Server Info") || !wait_screen(consent_screen, 3, 0, STEP_MS, "info tab") || !shot("consent-info") ||
+        !click_item(CONSENT_TAB_MODS, "tab Server Mods") || !wait_screen(consent_screen, 3, 0, STEP_MS, "mods tab")) return 0;
     /* Look at the toggle of an optional mod and at the Remember box. */
     if (!click_item(CONSENT_FIRST_TOGGLE, "toggle of the first mod") || !wait_screen(consent_screen, 3, 0, STEP_MS, "toggle off") || !shot("consent-optional-off") ||
         !click_item(CONSENT_FIRST_TOGGLE, "toggle of the first mod") || !wait_screen(consent_screen, 3, 0, STEP_MS, "toggle on") ||
