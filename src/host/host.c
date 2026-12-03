@@ -445,7 +445,7 @@ static void http_offer(Host *host, const HostHttpRequest *request, Entry *entry,
         info.icon_sha256 = host->icon_sha256;
         info.icon_size = host->icon_size;
         text = host_offer_write(&host->catalog, chosen, count, status, reason, host->config.plugins,
-                                host->config.plugin_count, &info, &length);
+                                host->config.hide_plugins ? 0 : host->config.plugin_count, &info, &length);
     }
     if (text == NULL) {
         reply_text(reply, 500, "the offer does not fit");

@@ -65,6 +65,8 @@ typedef struct HostConfig {
     void *policy_user;
     const HostPlugin *plugins;
     int plugin_count;
+    /* The list of the plugins goes into the offer, unless this is 1. The owner of the server decides. */
+    int hide_plugins;
     /* The message of the day for the consent screen (UTF-8, at most 256 characters), or NULL. */
     const char *motd;
     /* The path of a PNG for the image of the server (at most 256 KB), as the fs reads it, or NULL. */

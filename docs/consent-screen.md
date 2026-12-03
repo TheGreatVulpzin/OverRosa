@@ -31,8 +31,8 @@ The screen has no text that explains it (the games with a server screen, like Un
 Rules:
 
 1. A mod that is `required` shows its box checked and dimmed, and the player cannot change it. `Join without optional mods` turns off every optional mod. Cancel returns to the menu.
-2. `SERVER PLUGINS` shows only what the server sent (name and version). The client never downloads or runs a plugin. With no plugin the block is not shown.
-3. `YOUR MODS` lists the client mods that are on. The client always sends this list to the server (the id, the version and the hash of the file list of each mod), so the screen only shows it. The list holds only cosmetic mods. With no client mod the block is not shown. The `[i]` next to the title shows this text: `The server can see this list.`
+2. `SERVER PLUGINS` is a table with the name and the version of each plugin that the server sent. The owner of the server decides to send the list (it is on by default, and the host module has the switch `hide_plugins`). The client has no switch for it, and it never downloads or runs a plugin. With no plugin the table is not shown.
+3. `YOUR MODS` is a panel at the right of the table of mods. It lists the client mods that are on. The client always sends this list to the server (the id, the version and the hash of the file list of each mod), so the screen shows it. The `[i]` at the right end of the head of the panel shows this text: `The server can see this list.` A button for each mod, linked to a mod manager of the client, is planned and is not built yet.
 4. `Remember my choice` keeps one value: the hash of the whole list of files that the player accepted, with the choices of the optional mods. The next join to a server whose offer has the same hash skips this screen. A changed offer shows the screen again. The client does not keep the address of the server, and a server cannot read this value.
 5. The server name comes from the server list or from the address that the player typed. The message and the image come from the offer (see below). The client cuts the name to 64 characters and the message to 256, shows plain text only (no control characters), and decodes the image with the same hardened PNG reader as the textures.
 
@@ -54,3 +54,7 @@ The offer gets two optional fields (`protocol.md`). A client that does not know 
 ## What the hash check is
 
 The offer gives the SHA-256 of each file (a code of 64 characters, like a fingerprint). After the download the client computes the same code from the file it got and compares the two. A file that is different in one byte is dropped. The check catches a damaged download, a file that was swapped on the way, and a mirror that served another file. Before the hash the client also checks the size, the path and the type of the content. The hash does not say that a file is good, only that it is the file that the server announced.
+
+## The look of the screen
+
+The screen follows the form of the server screen of Unturned: dark panels with a head band, the name of the server in a panel on top, the image and the message together in the next panel, the tables, and one row of four buttons of the same width at the bottom (`Cancel`, `Remember my choice`, `Join without optional mods`, `Join`). The mods are a table with a column for the name, the version and the size. One small button for each row turns the mod on or off. A mod that is required has the word `Required` (and `(map)` when it changes the map) and a button that cannot be changed. The table shows 6 rows, and arrows appear for a longer list. The positions are fractions of the menu screen of the game (1024 by 640), which the game stretches to the size of the window, so the screen fits any resolution.

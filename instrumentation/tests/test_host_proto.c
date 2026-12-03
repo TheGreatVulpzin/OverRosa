@@ -78,6 +78,8 @@ static void build_disk(void)
 }
 
 static const char *proto_motd, *proto_icon;
+static const HostPlugin proto_plugin_list[2] = {{"sv.bans", "Bans", "0.1.0"}, {"sv.shop", "Shop", "2.0.0"}};
+static int proto_plugins, proto_hide;
 
 static Host *start(HostPolicy policy)
 {
@@ -92,6 +94,9 @@ static Host *start(HostPolicy policy)
     config.policy_user = &policy_log;
     config.random = test_random;
     config.motd = proto_motd;
+    config.plugins = proto_plugin_list;
+    config.plugin_count = proto_plugins;
+    config.hide_plugins = proto_hide;
     config.icon_path = proto_icon;
     return host_create(&config);
 }
@@ -818,6 +823,43 @@ static void test_info(void)
     proto_icon = NULL;
 }
 
+/* The list of the plugins: the owner of the server decides, and it is on by default. */
+static void test_plugins(void)
+{
+    Host *host;
+    HostAddress a = address_of(10, 0, 0, 1, 5000);
+    WireRing ring;
+    char session[17];
+    HostHttpReply reply;
+    Offer offer;
+    OfferLimits limits = offer_default_limits();
+    int hide;
+
+    for (hide = 0; hide < 2; hide++) {
+        build_disk();
+        memset(&policy_log, 0, sizeof policy_log);
+        policy_log.overrosa = HOST_ACCEPT;
+        proto_plugins = 2;
+        proto_hide = hide;
+        host = start(test_policy);
+        handshake(host, &a, 0, 1, &ring);
+        session_text(&ring, session);
+        reply = post_offer(host, &a, session, request_all, strlen(request_all));
+        memset(&offer, 0, sizeof offer);
+        check("plugins: the offer reads", reply.status == 200 &&
+                                              offer_parse((const char *)reply.body, reply.body_length, &limits, &offer) == OFFER_ERR_NONE);
+        if (hide)
+            check("plugins: hidden by the owner, the offer has none", offer.plugin_count == 0);
+        else
+            check("plugins: on by default, the offer lists them", offer.plugin_count == 2 && strcmp(offer.plugins[1].name, "Shop") == 0);
+        offer_free(&offer);
+        reply_free(&reply);
+        host_destroy(host);
+    }
+    proto_plugins = 0;
+    proto_hide = 0;
+}
+
 /* ---- the offer request ---- */
 
 static void test_request(void)
@@ -896,6 +938,7 @@ int main(void)
     test_decisions_in_offer();
     test_http_assets();
     test_info();
+    test_plugins();
     test_request();
     disk_clear();
     printf("%d checks, %d failed\n", checks, failures);

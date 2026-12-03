@@ -315,6 +315,39 @@ static void serve_http(Host *host, SOCKET listener)
     closesocket(s);
 }
 
+/* ---- the plugins that the offer lists ---- */
+
+/* OVERROSA_HOST_PLUGINS holds "Name:version" entries separated by commas. They are information only. */
+static HostPlugin plugin_list[8];
+static char plugin_text[512];
+
+static int read_plugins(void)
+{
+    const char *text = getenv("OVERROSA_HOST_PLUGINS");
+    char *at, *next;
+    int count = 0;
+
+    if (text == NULL || strlen(text) >= sizeof plugin_text)
+        return 0;
+    strcpy(plugin_text, text);
+    for (at = plugin_text; at != NULL && *at != 0 && count < 8; at = next) {
+        char *colon;
+
+        next = strchr(at, ',');
+        if (next != NULL)
+            *next++ = 0;
+        colon = strchr(at, ':');
+        if (colon == NULL)
+            continue;
+        *colon++ = 0;
+        plugin_list[count].id = at;
+        plugin_list[count].name = at;
+        plugin_list[count].version = colon;
+        count++;
+    }
+    return count;
+}
+
 /* ---- the server list ---- */
 
 /* The client lists a server by its answer to a query (type 0): the version, the game type, the players, the
@@ -392,6 +425,9 @@ int main(int argc, char **argv)
     config.limits = offer_default_limits();
     config.policy = policy;
     config.random = random_bytes;
+    config.plugin_count = read_plugins();
+    config.plugins = plugin_list;
+    config.hide_plugins = getenv("OVERROSA_HOST_HIDE_PLUGINS") != NULL;
     config.motd = getenv("OVERROSA_HOST_MOTD");
     config.icon_path = getenv("OVERROSA_HOST_ICON");
     host = host_create(&config);

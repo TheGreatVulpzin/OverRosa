@@ -86,7 +86,8 @@ def start_overrosa_host(policy):
         (mods / mod_id / "mod.ini").write_text(text, encoding="ascii")
     (folder / "icon.png").write_bytes(png_file(64, 64, (180, 40, 60)))
     env = dict(os.environ, OVERROSA_HOST_NAME=SMOKE_SERVER_NAME, OVERROSA_HOST_ICON=str(folder / "icon.png"),
-               OVERROSA_HOST_MOTD="Welcome to the smoke test host. Two mods are offered: one optional and one required.")
+               OVERROSA_HOST_MOTD="Welcome to the smoke test host. Two mods are offered: one optional and one required.",
+               OVERROSA_HOST_PLUGINS="Bans:0.1.0,Chat Filter:2.3.1,Shop:1.0.0")
     exe = ROOT / "build/hook/overrosa_host.exe"
     log = (folder / "host.out").open("w")
     process = subprocess.Popen([str(exe), str(mods), str(SMOKE_PORT), policy], cwd=folder, env=env, stdout=log, stderr=subprocess.STDOUT)
