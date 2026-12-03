@@ -1,0 +1,31 @@
+name: Client bug
+description: Something breaks or crashes in the client. For a server problem, please use the respective server repository (generally SubVulpes).
+labels: [bug, client]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: OverRosa version or commit
+    validations: {required: true}
+  - type: input
+    id: server
+    attributes:
+      label: Server version you joined
+      description: For example SubVulpes v0.4.0. Write "none" if you did not join a server, or "unknown" if you do not know the version.
+    validations: {required: true}
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to repeat it
+    validations: {required: true}
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected, and what happened
+    validations: {required: true}
+  - type: textarea
+    id: log
+    attributes:
+      label: Log or crash text
+      description: "Remove passwords, account names, tokens and `config.txt` from logs and screenshots before you attach them."
+      render: text

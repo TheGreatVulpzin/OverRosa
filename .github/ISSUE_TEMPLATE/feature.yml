@@ -1,0 +1,13 @@
+name: Client feature
+description: Ask for something the client should load, show or do that it does not do now.
+labels: [enhancement, client]
+body:
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: What should be added
+    validations: {required: true}
+  - type: textarea
+    id: why
+    attributes:
+      label: Why a plugin or a map needs it

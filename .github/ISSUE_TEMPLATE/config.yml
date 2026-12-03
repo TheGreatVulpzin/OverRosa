@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Server problem
+    url: https://github.com/TheGreatVulpzin/SubVulpes/issues/new/choose
+    about: A bug in the SubVulpes server or launcher goes to the SubVulpes repository.
