@@ -298,6 +298,10 @@ Status (2026-12-02): done. `docs/host.md` describes the module. The service `ove
 
 - The SubVulpes module that wraps the host library and reads the mods from its `mods/` folder. The core parts (map load from a mod, the holding game, the saved world) are SubVulpes work.
 - Install of a Workshop mod from the OverRosa client, and mod addresses (Workshop, GitHub) in the offer.
+- The packaging system of the mods (decided 2026-12-03). It comes with the pack tool of M4 (item 1, not built) and it adds three things to the Mod Manager:
+  - The options of a mod: a section of `mod.ini` that the author writes. The panel `DETAILS` shows them for the selected mod, and the value that the player picks stays on the disk. A mod with many options can bring its own screen, but that is a script, so it waits for Lua. The simple kinds come first: on or off, a number, and a choice from a list.
+  - A description and tags of the mod: two new keys of `mod.ini`. `DETAILS` shows them. The tags are for a filter in the list.
+  - A tab `Workshop` in the Mod Manager. It does not work at first, because the Workshop is SubVulpes work. It becomes a real list when the pack source of SubVulpes can give mods to the client.
 - Weapon and item models of our own, to replace the local test models that come from a third party DLL (those are internal only and never go in a release or a demo mod).
 - Models with bones.
 - A 64 bit build, if the audit shows that the memory of 32 bits is a limit. Work: find every pointer stored in an `int`, check each size assert of a record that holds a pointer, build SDL2, OpenAL and Speex for 64 bits, and decide about the float math (the 32 bit build uses x87, a 64 bit build uses SSE, so the last bits of some results change). The clean native client has no lifted code, so it is the first target.
