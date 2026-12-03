@@ -8,6 +8,7 @@ Files: `src/client/overrosa/asset_cache.c` (the cache), `cache_disk.c` (the real
 - `cache_store` takes the bytes and the hash from the offer, computes the SHA-256 and refuses the file when they differ. The file is written to a temporary file and then renamed, so a reader never sees half a file.
 - `cache_verify` reads the file and checks the size and the hash. A file that does not pass is removed. A file that passes gets a new time of last use. The client calls it before each use, because another program can change the folder.
 - `cache_trim` keeps the total within the limit (256 MB by default) and removes the files that were used longest ago. The files of the session that is on are never removed, so the total can be above the limit while a session is on. Temporary files left by a crash are removed too. A file whose name is not a hash is left alone and does not count.
+- `cache_has_room` asks the disk for its free space (`free_bytes` of the `CacheFs`). A download starts only when the disk keeps 64 MB free after the files that are missing. A disk that cannot say its free space (a test disk) does not stop the download. The join flow checks this before it fetches the first file and shows "There is not enough free space on the disk for the files of this server."
 
 ## From an offer to the session
 

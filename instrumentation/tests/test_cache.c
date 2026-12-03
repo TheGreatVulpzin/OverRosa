@@ -826,6 +826,37 @@ static void test_real_disk(void)
 static void test_real_disk(void) {}
 #endif
 
+static uint64_t fake_free_space;
+
+static uint64_t fake_free_bytes(void *context, const char *folder)
+{
+    (void)context;
+    (void)folder;
+    return fake_free_space;
+}
+
+/* The free space of the disk: a download that leaves less than the reserve is refused. */
+static void test_room(void)
+{
+    CacheFs room_fs = fake_fs;
+    uint64_t mb = 1024u * 1024u;
+
+    disk_reset();
+    room_fs.free_bytes = fake_free_bytes;
+    cache_init(&room_fs, ASSET_CACHE_ROOT, 1000);
+    fake_free_space = 100 * mb;
+    check("room: a small file fits with the reserve", cache_has_room(30 * mb));
+    check("room: the exact limit fits", cache_has_room(100 * mb - CACHE_DISK_RESERVE));
+    check("room: one byte over does not fit", !cache_has_room(100 * mb - CACHE_DISK_RESERVE + 1));
+    fake_free_space = 10 * mb;
+    check("room: a disk below the reserve takes nothing", !cache_has_room(1));
+    fake_free_space = CACHE_FREE_UNKNOWN;
+    check("room: an unknown free space does not stop a download", cache_has_room(1000 * mb));
+    cache_init(&fake_fs, ASSET_CACHE_ROOT, 1000);
+    check("room: a disk with no free_bytes does not stop a download", cache_has_room(1000 * mb));
+    cache_init(NULL, NULL, 0);
+}
+
 int main(void)
 {
     make_bytes();
@@ -839,6 +870,7 @@ int main(void)
     test_memory();
     test_trusted();
     test_mod_manager();
+    test_room();
     test_real_disk();
     disk_reset();
     printf("%d checks, %d failed\n", checks, failures);

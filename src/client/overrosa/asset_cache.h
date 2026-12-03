@@ -15,6 +15,10 @@
 
 #define CACHE_DEFAULT_LIMIT (256u * 1024u * 1024u)
 #define CACHE_ROOT_SIZE 200
+/* The free space that must stay on the disk after a download, on top of the size of the files. */
+#define CACHE_DISK_RESERVE (64u * 1024u * 1024u)
+/* What free_bytes returns when the disk cannot say. */
+#define CACHE_FREE_UNKNOWN ((uint64_t)-1)
 
 typedef struct CacheFs {
     void *context;
@@ -34,6 +38,8 @@ typedef struct CacheFs {
                  void (*visit)(void *user, const char *name, uint64_t size, uint64_t last_used), void *user);
     /* Call visit(user, name) for each sub folder of a folder (the Mod Manager reads the mod folders with it). Can be NULL. */
     void (*folders)(void *context, const char *folder, void (*visit)(void *user, const char *name), void *user);
+    /* The free space in bytes on the disk of a folder, or CACHE_FREE_UNKNOWN. Can be NULL. */
+    uint64_t (*free_bytes)(void *context, const char *folder);
 } CacheFs;
 
 /* Set the disk, the folder of the cache (for example "overrosa/cache") and the total limit in bytes. */
@@ -52,6 +58,10 @@ int cache_verify(const char *hash, uint32_t size);
 
 /* Put a file in the cache. The bytes must have the hash. Return 1 when the file is in the cache. */
 int cache_store(const char *hash, const void *data, size_t size);
+
+/* Say if the disk has room for "bytes" more bytes in the cache and still keeps CACHE_DISK_RESERVE free. A disk
+ * that cannot say its free space gives 1. */
+int cache_has_room(uint64_t bytes);
 
 /* Remove the files that were used longest ago, until the total is within the limit. A hash in "protect"
  * (the files of the session that is on) is never removed. Temporary files from an earlier crash are

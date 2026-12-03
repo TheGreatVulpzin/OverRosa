@@ -352,6 +352,10 @@ static JoinState download_files(JoinFlow *flow, const SessionChoice *choice, Ses
         snprintf(flow->error, sizeof flow->error, "The list of files is too long.");
         return flow->state;
     }
+    if (total > 0 && !cache_has_room(total)) {
+        snprintf(flow->error, sizeof flow->error, "There is not enough free space on the disk for the files of this server.");
+        return flow->state;
+    }
     p.flow = flow;
     p.total = total;
     p.user = progress;

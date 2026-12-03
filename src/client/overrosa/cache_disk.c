@@ -141,9 +141,22 @@ static void disk_folders(void *context, const char *folder, void (*visit)(void *
     FindClose(find);
 }
 
+/* The cache folder may not exist yet: then the folder of the program is on the same disk. */
+static uint64_t disk_free_bytes(void *context, const char *folder)
+{
+    ULARGE_INTEGER free_for_user, total, free_all;
+
+    (void)context;
+    if (GetDiskFreeSpaceExA(folder, &free_for_user, &total, &free_all) ||
+        GetDiskFreeSpaceExA(NULL, &free_for_user, &total, &free_all))
+        return free_for_user.QuadPart;
+    return CACHE_FREE_UNKNOWN;
+}
+
 const CacheFs *cache_disk_fs(void)
 {
-    static const CacheFs fs = {NULL, disk_read, disk_write_atomic, disk_remove, disk_touch, disk_list, disk_folders};
+    static const CacheFs fs = {NULL, disk_read, disk_write_atomic, disk_remove, disk_touch, disk_list, disk_folders,
+                               disk_free_bytes};
 
     return &fs;
 }
