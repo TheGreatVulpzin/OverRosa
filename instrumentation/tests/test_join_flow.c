@@ -91,6 +91,8 @@ static struct {
     const char *bad_file_hash; /* serve one changed byte for this hash */
     int wrong_session;
     int blackhole; /* the host takes the request and never answers */
+    int busy_first; /* answer 503 to this many requests (the offer or a file), then serve */
+    int busy_seen;
     char expect_session[17];
     char last_request_body[2048];
 } server;
@@ -115,6 +117,12 @@ static Reply respond(const char *method, const char *path, const char *session, 
     if (session == NULL || strcmp(session, server.expect_session) != 0) {
         server.wrong_session++;
         reply.status = 403;
+        return reply;
+    }
+    if (server.busy_first > 0) {
+        server.busy_first--;
+        server.busy_seen++;
+        reply.status = 503;
         return reply;
     }
     if (strcmp(method, "POST") == 0 && strcmp(path, "/overrosa/v1/offer") == 0) {
@@ -620,6 +628,21 @@ static void test_offer(void)
     check("offer: the answer was sent for each try", sent_count == 1 + JOIN_OFFER_RETRIES);
     join_flow_end(&flow);
 
+    /* a busy host (503): the client waits and asks again, and the tries do not use the tries of the lost answer */
+    start_with_ring();
+    server.busy_first = 8;
+    sleeps = 0;
+    check("offer: a busy host is asked again until it serves",
+          join_flow_get_offer(&flow) == JOIN_CONSENT && server.busy_seen == 8 && server.offer_requests == 1 && sleeps == 8);
+    join_flow_end(&flow);
+
+    /* a host that stays busy: the client gives up after the busy tries */
+    start_with_ring();
+    server.busy_first = 1000;
+    check("offer: a host that stays busy ends in a failure",
+          join_flow_get_offer(&flow) == JOIN_FAILED && server.busy_seen == JOIN_BUSY_RETRIES + 1);
+    join_flow_end(&flow);
+
     /* get_offer outside the state ANSWERED does nothing */
     {
         JoinHooks h = hooks();
@@ -816,6 +839,15 @@ static void test_download_errors(void)
         check("bad hash: the files that were good are not downloaded again", server.asset_requests - before == 2);
         check("bad hash: the error is clear after a good try", flow.failed_mod == -1 && flow.error[0] == 0);
     }
+    join_flow_end(&flow);
+
+    /* a busy host (503) for the files: the client waits and asks again, and the files come */
+    start_with_ring();
+    join_flow_get_offer(&flow);
+    choice = session_take_all(&flow.offer);
+    server.busy_first = 5;
+    check("busy: the files come after the host stops being busy",
+          join_flow_download(&flow, &choice, NULL, NULL) == JOIN_READY && server.busy_seen == 5 && asset_core_session_active());
     join_flow_end(&flow);
 
     /* the server answers 404 for a file */

@@ -152,12 +152,23 @@ static void fetch_icon(JoinFlow *flow)
     fetch_result_free(&result);
 }
 
+static int is_busy(FetchError error, const FetchResult *result)
+{
+    return error == FETCH_ERR_HTTP && result->status == 503;
+}
+
+/* The player stopped while the client waited for a busy host. */
+static int busy_cancel(JoinFlow *flow)
+{
+    return flow->hooks.cancel != NULL && flow->hooks.cancel(flow->hooks.cancel_user, 0, 0) != 0;
+}
+
 JoinState join_flow_get_offer(JoinFlow *flow)
 {
     char request[1024];
     FetchResult result;
     FetchError error = FETCH_ERR_REQUEST;
-    int attempt;
+    int attempt, busy = 0;
     OfferError parsed;
 
     if (flow->state != JOIN_ANSWERED)
@@ -175,6 +186,13 @@ JoinState join_flow_get_offer(JoinFlow *flow)
         if (error == FETCH_ERR_HTTP && result.status == 403) {
             flow->hooks.send_udp(flow->hooks.context, flow->answer, WIRE_ANSWER_SIZE);
             flow->hooks.sleep_ms(flow->hooks.context, 150);
+            continue;
+        }
+        /* 503: the host has too many connections now. The tries for it are counted apart. */
+        if (is_busy(error, &result) && busy < JOIN_BUSY_RETRIES && !busy_cancel(flow)) {
+            busy++;
+            attempt--;
+            flow->hooks.sleep_ms(flow->hooks.context, JOIN_BUSY_WAIT_MS);
             continue;
         }
         break;
@@ -368,9 +386,23 @@ static JoinState download_files(JoinFlow *flow, const SessionChoice *choice, Ses
         p.before = done;
         p.file = i;
         error = fetch_from_urls(flow, file, &p, &result);
-        if (error != FETCH_OK && error != FETCH_ERR_CANCELED)
-            error = fetch_asset(flow->hooks.fetch_io, flow->server_host, flow->ring.http_port, flow->session, file->sha256,
-                                file->size, flow->hooks.limits.file, FETCH_FILE_MS, on_progress, &p, &result);
+        if (error != FETCH_OK && error != FETCH_ERR_CANCELED) {
+            int busy = 0;
+
+            for (;;) {
+                error = fetch_asset(flow->hooks.fetch_io, flow->server_host, flow->ring.http_port, flow->session,
+                                    file->sha256, file->size, flow->hooks.limits.file, FETCH_FILE_MS, on_progress, &p,
+                                    &result);
+                if (!is_busy(error, &result) || busy >= JOIN_BUSY_RETRIES)
+                    break;
+                if (busy_cancel(flow)) {
+                    error = FETCH_ERR_CANCELED;
+                    break;
+                }
+                busy++;
+                flow->hooks.sleep_ms(flow->hooks.context, JOIN_BUSY_WAIT_MS);
+            }
+        }
         if (error == FETCH_OK) {
             int stored = cache_store(file->sha256, result.body, result.length);
 
