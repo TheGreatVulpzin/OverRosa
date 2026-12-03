@@ -51,6 +51,7 @@
 #include "setup/simulation.h"
 #include "system.h"
 #include "../../game/player.h"
+#include "menu/overrosa_join.h"
 #include "menu/web.h"
 #include "setup/client_setup.h"
 
@@ -120,16 +121,21 @@ static void send_connect_request(void)
     sendpacket(sr_data_server.address, sr_data_server.port);
 }
 
-/* Read the packets that came. A reply of kind 6 gives the round number, the game type, the
- * round mode and the two light angles. Return 1 when a reply came. */
-static int read_connect_replies(void)
+/* Read the packets that came. A ring or an answer goes to the OverRosa join. A reply of kind 6 gives
+ * the round number, the game type, the round mode and the two light angles. A reply that comes while
+ * the OverRosa join is not ready is left out: the game starts only when the files are in use. Return 1
+ * when a reply came. */
+static int read_connect_replies(OverRosaJoin *overrosa)
 {
     int connected = 0;
     char kind;
 
     while (recvpacket() > 0) {
+        if (overrosa_join_packet(overrosa))
+            continue;
         cs_pread(&kind, 1, 1);
-        if (kind == CONNECT_REPLY) {
+        if (kind == CONNECT_REPLY && overrosa_join_allows_join(overrosa)) {
+            overrosa_join_game_reply(overrosa);
             cs_pread(&sr_data_area_sector.client_game_id, 4, 1);
             pbitread((uint32_t *)&sr_data_game.gametype, 4);
             pbitread((uint32_t *)&sr_data_game.round_mode, 4);
@@ -142,28 +148,43 @@ static int read_connect_replies(void)
 }
 
 /* Show "Connecting..." and send the request again each 100 ms, at most 5 times in a frame,
- * until the server answers or the player cancels. Then run the game. */
+ * until the server answers or the player cancels. Then run the game. A server with OverRosa rings
+ * after the first request: the OverRosa screens (consent, download) take the place of this screen, and
+ * the request is not sent while they are on. The files of the server are in use for the game, and they
+ * go away when the player leaves it. */
 void __cdecl connectmenu(void)
 {
     int connected = 0;
     uint32_t last;
+    OverRosaJoin overrosa;
 
     /* A build that cannot join a server sends nothing. */
     if (client_join_blocked())
         return;
     resetmenuitems();
+    overrosa_join_begin(&overrosa);
     last = SDL_GetTicks();
-    while (cl_data_menu_items[0].pressed == 0 && cl_data_audio_menu_back == 0 && !connected) {
+    while (cl_data_menu_items[0].pressed == 0 && cl_data_audio_menu_back == 0 && !connected && !overrosa.leave) {
         int sent;
+        int own_screen = overrosa_join_owns_screen(&overrosa);
 
         clear_menu_screen(GL_COLOR_BUFFER_BIT);
         cl_data_menu_item_count = 0;
-        createmenubutton("Cancel", 0.0f, 636.0f, 192.0f, 24.0f, 20.0f, 8, 1.0f, 1.0f, 1.0f, 1.0f);
-        setmenuitem(OPTION_KEY, KEY_ESCAPE);
+        if (own_screen) {
+            overrosa_join_items(&overrosa);
+        } else {
+            createmenubutton("Cancel", 0.0f, 636.0f, 192.0f, 24.0f, 20.0f, 8, 1.0f, 1.0f, 1.0f, 1.0f);
+            setmenuitem(OPTION_KEY, KEY_ESCAPE);
+        }
         menu_input();
         setuptextdisplay();
-        drawtext("Connecting...", 512.0f, 24.0f, 20.0f, 1, 1.0f, 1.0f, 1.0f, 1.0f);
+        if (own_screen)
+            overrosa_join_draw(&overrosa);
+        else
+            drawtext("Connecting...", 512.0f, 24.0f, 20.0f, 1, 1.0f, 1.0f, 1.0f, 1.0f);
         menu_show(16);
+        if (overrosa_join_update(&overrosa))
+            break;
         /* After three steps of 100 ms, the clock starts again from now. */
         for (sent = 0; SDL_GetTicks() - last > RESEND_MS && sent < RESEND_LIMIT;) {
             sent++;
@@ -171,9 +192,10 @@ void __cdecl connectmenu(void)
                 last += RESEND_MS;
             else
                 last = SDL_GetTicks();
-            send_connect_request();
+            if (overrosa_join_allows_join(&overrosa))
+                send_connect_request();
         }
-        connected = read_connect_replies();
+        connected = read_connect_replies(&overrosa);
     }
     if (connected) {
         clear_menu_screen(GL_COLOR_BUFFER_BIT);
@@ -181,6 +203,7 @@ void __cdecl connectmenu(void)
         SDL_GL_SwapWindow(cl_data_audio_window);
         gameloop();
     }
+    overrosa_join_end(&overrosa);
     resetmenuitems();
 }
 

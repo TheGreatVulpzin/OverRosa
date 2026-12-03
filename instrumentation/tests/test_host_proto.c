@@ -77,6 +77,10 @@ static void build_disk(void)
     disk_text("mods/world/data/city.sbc", "city");
 }
 
+static const char *proto_motd, *proto_icon;
+static const HostPlugin proto_plugin_list[2] = {{"sv.bans", "Bans", "0.1.0"}, {"sv.shop", "Shop", "2.0.0"}};
+static int proto_plugins, proto_hide;
+
 static Host *start(HostPolicy policy)
 {
     HostConfig config;
@@ -89,6 +93,11 @@ static Host *start(HostPolicy policy)
     config.policy = policy;
     config.policy_user = &policy_log;
     config.random = test_random;
+    config.motd = proto_motd;
+    config.plugins = proto_plugin_list;
+    config.plugin_count = proto_plugins;
+    config.hide_plugins = proto_hide;
+    config.icon_path = proto_icon;
     return host_create(&config);
 }
 
@@ -731,6 +740,172 @@ static void test_http_assets(void)
     host_destroy(host);
 }
 
+/* The message of the day and the image of the server. */
+static void test_info(void)
+{
+    Host *host;
+    HostAddress a = address_of(10, 0, 0, 1, 5000);
+    WireRing ring;
+    char session[17], hash[65];
+    HostHttpReply reply;
+    Offer offer;
+    OfferLimits limits = offer_default_limits();
+    unsigned char image[700];
+    size_t i;
+
+    for (i = 0; i < sizeof image; i++)
+        image[i] = (unsigned char)(i * 3 + 1);
+    memcpy(image, png_header, 8);
+    sha256_buffer(image, sizeof image, hash);
+
+    build_disk();
+    disk_add("icon.png", image, sizeof image);
+    memset(&policy_log, 0, sizeof policy_log);
+    policy_log.overrosa = HOST_ACCEPT;
+    proto_motd = "Welcome to the test server";
+    proto_icon = "icon.png";
+    host = start(test_policy);
+    handshake(host, &a, 0, 1, &ring);
+    session_text(&ring, session);
+    reply = post_offer(host, &a, session, request_all, strlen(request_all));
+    memset(&offer, 0, sizeof offer);
+    check("info: the offer reads", reply.status == 200 &&
+                                       offer_parse((const char *)reply.body, reply.body_length, &limits, &offer) == OFFER_ERR_NONE);
+    check("info: the message", strcmp(offer.motd, "Welcome to the test server") == 0);
+    check("info: the image", offer.has_icon && strcmp(offer.icon_sha256, hash) == 0 && offer.icon_size == sizeof image);
+    offer_free(&offer);
+    reply_free(&reply);
+
+    reply = get_asset(host, &a, session, hash);
+    check("info: the image can be downloaded", reply.status == 200 && reply.body_length == sizeof image &&
+                                                   memcmp(reply.body, image, sizeof image) == 0);
+    reply_free(&reply);
+    reply = get_asset(host, &a, "ffffffffffffffff", hash);
+    check("info: the image needs a session", reply.status == 403);
+    reply_free(&reply);
+    host_destroy(host);
+
+    /* a client that gets no mod still gets the message and the image */
+    memset(&policy_log, 0, sizeof policy_log);
+    policy_log.overrosa = HOST_IGNORE;
+    host = start(test_policy);
+    handshake(host, &a, 0, 1, &ring);
+    session_text(&ring, session);
+    reply = post_offer(host, &a, session, request_all, strlen(request_all));
+    check("info: with no mod the offer still has them", reply.status == 200 &&
+                                                            offer_parse((const char *)reply.body, reply.body_length, &limits, &offer) == OFFER_ERR_NONE &&
+                                                            offer.status == OFFER_STATUS_NONE && offer.has_icon && offer.motd[0] != 0);
+    offer_free(&offer);
+    reply_free(&reply);
+    host_destroy(host);
+
+    /* the file is not a PNG */
+    {
+        unsigned char junk[100];
+
+        memset(junk, 'j', sizeof junk);
+        disk_clear();
+        build_disk();
+        disk_add("icon.png", junk, sizeof junk);
+        host = start(NULL);
+        check("info: a file that is not a PNG is left out", host_catalog(host)->issue_count > 0);
+        host_destroy(host);
+    }
+    /* a missing file, a message that is not plain text */
+    disk_clear();
+    build_disk();
+    proto_motd = "bad \x01 text";
+    proto_icon = "missing.png";
+    host = start(NULL);
+    check("info: a missing image and a bad message are left out with two issues", host_catalog(host)->issue_count >= 2);
+    host_destroy(host);
+    proto_motd = NULL;
+    proto_icon = NULL;
+}
+
+/* The list of the plugins: the owner of the server decides, and it is on by default. */
+static void test_plugins(void)
+{
+    Host *host;
+    HostAddress a = address_of(10, 0, 0, 1, 5000);
+    WireRing ring;
+    char session[17];
+    HostHttpReply reply;
+    Offer offer;
+    OfferLimits limits = offer_default_limits();
+    int hide;
+
+    for (hide = 0; hide < 2; hide++) {
+        build_disk();
+        memset(&policy_log, 0, sizeof policy_log);
+        policy_log.overrosa = HOST_ACCEPT;
+        proto_plugins = 2;
+        proto_hide = hide;
+        host = start(test_policy);
+        handshake(host, &a, 0, 1, &ring);
+        session_text(&ring, session);
+        reply = post_offer(host, &a, session, request_all, strlen(request_all));
+        memset(&offer, 0, sizeof offer);
+        check("plugins: the offer reads", reply.status == 200 &&
+                                              offer_parse((const char *)reply.body, reply.body_length, &limits, &offer) == OFFER_ERR_NONE);
+        if (hide)
+            check("plugins: hidden by the owner, the offer has none", offer.plugin_count == 0);
+        else
+            check("plugins: on by default, the offer lists them", offer.plugin_count == 2 && strcmp(offer.plugins[1].name, "Shop") == 0);
+        offer_free(&offer);
+        reply_free(&reply);
+        host_destroy(host);
+    }
+    proto_plugins = 0;
+    proto_hide = 0;
+}
+
+/* The information of the server that the client reader would refuse (too long, not plain text) is left out. */
+static void test_server_info(void)
+{
+    static const HostDetail details[4] = {{"Mode", "Round"}, {"A name that is far too long for a line", "x"},
+                                          {"Bad", "line\nbreak"}, {"Map", "City"}};
+    static const char *const players[4] = {"Ann", "", "123456789012345678901234567890123", "Bob"};
+    Host *host;
+    HostConfig config;
+    HostAddress a = address_of(10, 0, 0, 1, 5000);
+    WireRing ring;
+    char session[17];
+    HostHttpReply reply;
+    Offer offer;
+    OfferLimits limits = offer_default_limits();
+
+    build_disk();
+    memset(&policy_log, 0, sizeof policy_log);
+    policy_log.overrosa = HOST_ACCEPT;
+    memset(&config, 0, sizeof config);
+    config.fs = &fake_fs;
+    config.root = "mods";
+    config.http_port = 4242;
+    config.limits = limits;
+    config.policy = test_policy;
+    config.policy_user = &policy_log;
+    config.random = test_random;
+    config.details = details;
+    config.detail_count = 4;
+    config.players = players;
+    config.player_count = 4;
+    host = host_create(&config);
+    handshake(host, &a, 0, 1, &ring);
+    session_text(&ring, session);
+    reply = post_offer(host, &a, session, request_all, strlen(request_all));
+    memset(&offer, 0, sizeof offer);
+    check("server info: the offer reads", reply.status == 200 &&
+                                              offer_parse((const char *)reply.body, reply.body_length, &limits, &offer) == OFFER_ERR_NONE);
+    check("server info: only the lines that the client takes", offer.detail_count == 2 && strcmp(offer.details[0].name, "Mode") == 0 &&
+                                                                    strcmp(offer.details[1].name, "Map") == 0);
+    check("server info: only the names that the client takes", offer.player_count == 2 && strcmp(offer.players[0], "Ann") == 0 &&
+                                                                    strcmp(offer.players[1], "Bob") == 0);
+    offer_free(&offer);
+    reply_free(&reply);
+    host_destroy(host);
+}
+
 /* ---- the offer request ---- */
 
 static void test_request(void)
@@ -808,6 +983,9 @@ int main(void)
     test_client_fit();
     test_decisions_in_offer();
     test_http_assets();
+    test_info();
+    test_plugins();
+    test_server_info();
     test_request();
     disk_clear();
     printf("%d checks, %d failed\n", checks, failures);

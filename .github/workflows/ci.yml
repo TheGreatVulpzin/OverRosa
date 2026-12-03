@@ -57,6 +57,15 @@ jobs:
       - name: Host module tests
         shell: cmd
         run: build\hook\test_host_proto.exe
+      - name: HTTP client tests (fake servers)
+        shell: cmd
+        run: build\hook\test_fetch.exe
+      - name: Cache and session tests
+        shell: cmd
+        run: build\hook\test_cache.exe
+      - name: Join flow tests (fake server)
+        shell: cmd
+        run: build\hook\test_join_flow.exe
       - name: Host service test (loopback sockets)
         shell: pwsh
         run: ./instrumentation/tests/test_host_service.ps1 -BinDir build\hook

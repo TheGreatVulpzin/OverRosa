@@ -212,7 +212,7 @@ static void test_offer_roundtrip(void)
     host_catalog_scan(&catalog, &fake_fs, "mods", &limits);
 
     memset(&offer, 0, sizeof offer);
-    text = host_offer_write(&catalog, all, 2, OFFER_STATUS_OK, NULL, plugins, 2, &length);
+    text = host_offer_write(&catalog, all, 2, OFFER_STATUS_OK, NULL, plugins, 2, NULL, &length);
     check("offer: written", text != NULL && length == strlen(text));
     error = text != NULL ? offer_parse(text, length, &limits, &offer) : OFFER_ERR_MEMORY;
     check("offer: the reader takes it", error == OFFER_ERR_NONE);
@@ -232,7 +232,7 @@ static void test_offer_roundtrip(void)
     free(text);
 
     /* the order of the list is the order of the layers */
-    text = host_offer_write(&catalog, reversed, 2, OFFER_STATUS_OK, NULL, NULL, 0, &length);
+    text = host_offer_write(&catalog, reversed, 2, OFFER_STATUS_OK, NULL, NULL, 0, NULL, &length);
     error = text != NULL ? offer_parse(text, length, &limits, &offer) : OFFER_ERR_MEMORY;
     check("offer: reversed order", error == OFFER_ERR_NONE && strcmp(offer.mods[0].id, "world") == 0);
     if (error == OFFER_ERR_NONE)
@@ -240,7 +240,7 @@ static void test_offer_roundtrip(void)
     free(text);
 
     /* a client with a lower file limit refuses the same offer: the writer does not know the client */
-    text = host_offer_write(&catalog, all, 2, OFFER_STATUS_OK, NULL, NULL, 0, &length);
+    text = host_offer_write(&catalog, all, 2, OFFER_STATUS_OK, NULL, NULL, 0, NULL, &length);
     limits.file = 250;
     error = text != NULL ? offer_parse(text, length, &limits, &offer) : OFFER_ERR_NONE;
     check("offer: client too small", error == OFFER_ERR_LIMIT);
@@ -248,13 +248,13 @@ static void test_offer_roundtrip(void)
     limits = offer_default_limits();
 
     /* none and incompatible */
-    text = host_offer_write(&catalog, NULL, 0, OFFER_STATUS_NONE, NULL, NULL, 0, &length);
+    text = host_offer_write(&catalog, NULL, 0, OFFER_STATUS_NONE, NULL, NULL, 0, NULL, &length);
     error = text != NULL ? offer_parse(text, length, &limits, &offer) : OFFER_ERR_MEMORY;
     check("offer: none", error == OFFER_ERR_NONE && offer.status == OFFER_STATUS_NONE && offer.mod_count == 0);
     if (error == OFFER_ERR_NONE)
         offer_free(&offer);
     free(text);
-    text = host_offer_write(&catalog, NULL, 0, OFFER_STATUS_INCOMPATIBLE, "Needs a \"bigger\" client", NULL, 0, &length);
+    text = host_offer_write(&catalog, NULL, 0, OFFER_STATUS_INCOMPATIBLE, "Needs a \"bigger\" client", NULL, 0, NULL, &length);
     error = text != NULL ? offer_parse(text, length, &limits, &offer) : OFFER_ERR_MEMORY;
     check("offer: incompatible", error == OFFER_ERR_NONE && offer.status == OFFER_STATUS_INCOMPATIBLE &&
                                      strcmp(offer.reason, "Needs a \"bigger\" client") == 0);
@@ -263,13 +263,87 @@ static void test_offer_roundtrip(void)
     free(text);
 
     /* combinations that the writer refuses */
-    check("offer: ok with no mod", host_offer_write(&catalog, NULL, 0, OFFER_STATUS_OK, NULL, NULL, 0, &length) == NULL);
-    check("offer: none with a mod", host_offer_write(&catalog, all, 1, OFFER_STATUS_NONE, NULL, NULL, 0, &length) == NULL);
+    check("offer: ok with no mod", host_offer_write(&catalog, NULL, 0, OFFER_STATUS_OK, NULL, NULL, 0, NULL, &length) == NULL);
+    check("offer: none with a mod", host_offer_write(&catalog, all, 1, OFFER_STATUS_NONE, NULL, NULL, 0, NULL, &length) == NULL);
     check("offer: incompatible with no reason",
-          host_offer_write(&catalog, NULL, 0, OFFER_STATUS_INCOMPATIBLE, "", NULL, 0, &length) == NULL);
+          host_offer_write(&catalog, NULL, 0, OFFER_STATUS_INCOMPATIBLE, "", NULL, 0, NULL, &length) == NULL);
     reversed[0] = 5;
-    check("offer: index out of the catalog", host_offer_write(&catalog, reversed, 1, OFFER_STATUS_OK, NULL, NULL, 0, &length) == NULL);
-    check("offer: too many mods", host_offer_write(&catalog, all, OFFER_MAX_MODS + 1, OFFER_STATUS_OK, NULL, NULL, 0, &length) == NULL);
+    check("offer: index out of the catalog", host_offer_write(&catalog, reversed, 1, OFFER_STATUS_OK, NULL, NULL, 0, NULL, &length) == NULL);
+    check("offer: too many mods", host_offer_write(&catalog, all, OFFER_MAX_MODS + 1, OFFER_STATUS_OK, NULL, NULL, 0, NULL, &length) == NULL);
+    host_catalog_free(&catalog);
+}
+
+/* The message of the day and the image of the server go into the offer and the client reader takes them. */
+static void test_info(void)
+{
+    HostCatalog catalog;
+    OfferLimits limits = offer_default_limits();
+    Offer offer;
+    HostInfo info;
+    size_t length;
+    char *text;
+    char hash[65];
+
+    memset(hash, 'b', 64);
+    hash[64] = 0;
+    build_disk();
+    host_catalog_scan(&catalog, &fake_fs, "mods", &limits);
+
+    memset(&info, 0, sizeof info);
+    info.motd = "Welcome to \"my\" server \\ \xc3\xa9";
+    info.icon_sha256 = hash;
+    info.icon_size = 4096;
+    text = host_offer_write(&catalog, NULL, 0, OFFER_STATUS_NONE, NULL, NULL, 0, &info, &length);
+    check("info: written", text != NULL);
+    memset(&offer, 0, sizeof offer);
+    check("info: the reader takes it", text != NULL && offer_parse(text, length, &limits, &offer) == OFFER_ERR_NONE);
+    check("info: the message is the same", strcmp(offer.motd, info.motd) == 0);
+    check("info: the image is the same", offer.has_icon && strcmp(offer.icon_sha256, hash) == 0 && offer.icon_size == 4096);
+    offer_free(&offer);
+    free(text);
+
+    /* no message and no image: the fields are not written */
+    info.motd = "";
+    info.icon_sha256 = NULL;
+    info.icon_size = 0;
+    text = host_offer_write(&catalog, NULL, 0, OFFER_STATUS_NONE, NULL, NULL, 0, &info, &length);
+    check("info: empty values are left out", text != NULL && strstr(text, "motd") == NULL && strstr(text, "icon") == NULL);
+    free(text);
+    host_catalog_free(&catalog);
+}
+
+/* The lines of information and the names of the players go into the offer and the client reader takes them. */
+static void test_server_info(void)
+{
+    HostCatalog catalog;
+    OfferLimits limits = offer_default_limits();
+    Offer offer;
+    HostInfo info;
+    static const HostDetail details[2] = {{"Mode", "Round game"}, {"Map", "Quote \" and \\ slash"}};
+    static const char *const players[3] = {"Ann", "B\"ob", "Cy"};
+    size_t length;
+    char *text;
+
+    build_disk();
+    host_catalog_scan(&catalog, &fake_fs, "mods", &limits);
+    memset(&info, 0, sizeof info);
+    info.details = details;
+    info.detail_count = 2;
+    info.players = players;
+    info.player_count = 3;
+    text = host_offer_write(&catalog, NULL, 0, OFFER_STATUS_NONE, NULL, NULL, 0, &info, &length);
+    memset(&offer, 0, sizeof offer);
+    check("server info: the reader takes the offer", text != NULL && offer_parse(text, length, &limits, &offer) == OFFER_ERR_NONE);
+    check("server info: the players are the same", offer.player_count == 3 && strcmp(offer.players[1], "B\"ob") == 0);
+    check("server info: the details are the same", offer.detail_count == 2 && strcmp(offer.details[0].value, "Round game") == 0 &&
+                                                       strcmp(offer.details[1].value, "Quote \" and \\ slash") == 0);
+    offer_free(&offer);
+    free(text);
+    info.detail_count = 0;
+    info.player_count = 0;
+    text = host_offer_write(&catalog, NULL, 0, OFFER_STATUS_NONE, NULL, NULL, 0, &info, &length);
+    check("server info: nothing to say, nothing written", text != NULL && strstr(text, "players") == NULL && strstr(text, "details") == NULL);
+    free(text);
     host_catalog_free(&catalog);
 }
 
@@ -292,6 +366,8 @@ int main(void)
     test_limits();
     test_content();
     test_offer_roundtrip();
+    test_info();
+    test_server_info();
     test_escape();
     disk_clear();
     printf("%d checks, %d failed\n", checks, failures);

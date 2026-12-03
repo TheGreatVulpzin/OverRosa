@@ -9,7 +9,8 @@ $root = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $MyInvocation
 $bin = Join-Path $root $BinDir
 $service = Join-Path $bin 'overrosa_host.exe'
 $probe = Join-Path $bin 'host_probe.exe'
-foreach ($exe in $service, $probe) { if (-not (Test-Path $exe)) { Write-Host "missing $exe"; exit 2 } }
+$joinProbe = Join-Path $bin 'join_probe.exe'
+foreach ($exe in $service, $probe, $joinProbe) { if (-not (Test-Path $exe)) { Write-Host "missing $exe"; exit 2 } }
 
 $temp = Join-Path $env:TEMP ('overrosa_host_test_' + [guid]::NewGuid().ToString('N').Substring(0, 8))
 $mods = Join-Path $temp 'mods'
@@ -33,6 +34,7 @@ function Pad([byte[]]$head, [int]$size) {
 }
 
 $png = Pad ([byte[]](0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)) 2000
+$icon = Pad ([byte[]](0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)) 1500
 $wav = Pad ([byte[]](0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x41, 0x56, 0x45)) 5000
 $csm = Pad ([byte[]](0x43, 0x53, 0x4D, 0x6F)) 70000
 $city = Pad ([byte[]](0x63)) 3000
@@ -45,6 +47,11 @@ try {
     Write-Mod 'test.scripted' "id=test.scripted`nname=Scripted`nversion=1`nmin_api=1`n" @{
         'texture/a.png' = $png; 'scripts/main.lua' = [Text.Encoding]::ASCII.GetBytes('print(1)') }
 
+    # The message and the image of the server (the consent screen).
+    New-Item -ItemType Directory -Force -Path $temp | Out-Null
+    [IO.File]::WriteAllBytes((Join-Path $temp 'icon.png'), $icon)
+    $env:OVERROSA_HOST_MOTD = 'Test server message'
+    $env:OVERROSA_HOST_ICON = (Join-Path $temp 'icon.png')
     # policy, expected status, maps flag
     $cases = @(
         @('accept', 'ok', 1),
@@ -70,6 +77,34 @@ try {
         $probeLog = Join-Path $temp ('probe_' + $index + '.log')
         $probeProcess = Start-Process -FilePath $probe -ArgumentList ($port.ToString() + ' ' + $case[1] + ' ' + $case[2]) `
             -NoNewWindow -PassThru -Wait -RedirectStandardOutput $probeLog
+        # The join flow of the client (join_probe) against the same host. It runs in a folder of its own,
+        # because it makes overrosa/cache there.
+        $joinFolder = Join-Path $temp ('join_' + $index)
+        New-Item -ItemType Directory -Force -Path $joinFolder | Out-Null
+        $joinExpect = if ($case[1] -eq 'ok') { 'ready' } else { $case[1] }
+        $joinLog = Join-Path $temp ('join_' + $index + '.log')
+        $joinProcess = Start-Process -FilePath $joinProbe -ArgumentList ($port.ToString() + ' ' + $joinExpect + ' ' + $case[2] + ' "Test server message"') `
+            -WorkingDirectory $joinFolder -NoNewWindow -PassThru -Wait -RedirectStandardOutput $joinLog
+        $assetLines = @(Select-String -Path $log -Pattern 'GET /overrosa/v1/asset/' ).Count
+        if ($joinProcess.ExitCode -eq 0) { Write-Host ('PASS join flow, ' + $label) }
+        else {
+            Write-Host ('FAIL join flow, ' + $label)
+            Get-Content $joinLog | ForEach-Object { Write-Host ('   ' + $_) }
+            $failed++
+        }
+        # Did the join of the client reach the game? Only when the policy lets the client in and the flow sent it.
+        $gameExpected = @(1, 0, 1, 0, 0)[$index - 1]
+        $gameLines = @(Select-String -Path $log -Pattern 'go to the game').Count
+        if (($gameLines -gt 0) -eq ($gameExpected -eq 1)) { Write-Host ('PASS the join reaches the game only when it must, ' + $label) }
+        else { Write-Host ('FAIL the join and the game: ' + $gameLines + ' lines, ' + $label); $failed++ }
+        if ($index -eq 1) {
+            # A second run with the same cache downloads nothing.
+            $joinProcess = Start-Process -FilePath $joinProbe -ArgumentList ($port.ToString() + ' ready ' + $case[2] + ' "Test server message"') `
+                -WorkingDirectory $joinFolder -NoNewWindow -PassThru -Wait -RedirectStandardOutput ($joinLog + '.2')
+            $assetLinesAfter = @(Select-String -Path $log -Pattern 'GET /overrosa/v1/asset/').Count
+            if ($joinProcess.ExitCode -eq 0 -and $assetLinesAfter -eq $assetLines) { Write-Host 'PASS a second join with the cache downloads nothing' }
+            else { Write-Host ('FAIL the second join: exit ' + $joinProcess.ExitCode + ', asset requests ' + $assetLines + ' then ' + $assetLinesAfter); $failed++ }
+        }
         try { $process.Kill() } catch { }
         if ($probeProcess.ExitCode -eq 0) { Write-Host ('PASS ' + $label) }
         else {

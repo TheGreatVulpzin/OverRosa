@@ -114,7 +114,7 @@ static void put_mod(Buffer *buffer, const HostMod *mod)
 }
 
 char *host_offer_write(const HostCatalog *catalog, const int *mods, int mod_count, OfferStatus status,
-                       const char *reason, const HostPlugin *plugins, int plugin_count, size_t *length)
+                       const char *reason, const HostPlugin *plugins, int plugin_count, const HostInfo *info, size_t *length)
 {
     static const char *const status_text[] = {"ok", "incompatible", "none"};
     Buffer buffer = {0};
@@ -141,6 +141,31 @@ char *host_offer_write(const HostCatalog *catalog, const int *mods, int mod_coun
             put(&buffer, ",\"version\":");
             put_string(&buffer, plugins[i].version);
             put(&buffer, "}");
+        }
+        put(&buffer, "]");
+    }
+    if (info != NULL && info->motd != NULL && info->motd[0] != 0) {
+        put(&buffer, ",\"motd\":");
+        put_string(&buffer, info->motd);
+    }
+    if (info != NULL && info->icon_sha256 != NULL && info->icon_sha256[0] != 0 && info->icon_size > 0)
+        put(&buffer, ",\"icon\":{\"sha256\":\"%s\",\"size\":%u}", info->icon_sha256, (unsigned)info->icon_size);
+    if (info != NULL && info->detail_count > 0 && info->details != NULL) {
+        put(&buffer, ",\"details\":[");
+        for (i = 0; i < info->detail_count; i++) {
+            put(&buffer, "%s{\"name\":", i > 0 ? "," : "");
+            put_string(&buffer, info->details[i].name);
+            put(&buffer, ",\"value\":");
+            put_string(&buffer, info->details[i].value);
+            put(&buffer, "}");
+        }
+        put(&buffer, "]");
+    }
+    if (info != NULL && info->player_count > 0 && info->players != NULL) {
+        put(&buffer, ",\"players\":[");
+        for (i = 0; i < info->player_count; i++) {
+            put(&buffer, "%s", i > 0 ? "," : "");
+            put_string(&buffer, info->players[i]);
         }
         put(&buffer, "]");
     }

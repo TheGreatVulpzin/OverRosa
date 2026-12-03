@@ -93,6 +93,7 @@ static HostDecision policy(void *user, const HostClient *client, char reason[HOS
            client->address.ip[0], client->address.ip[1], client->address.ip[2], client->address.ip[3],
            client->address.port, client->api, client->version[0], client->version[1], client->version[2],
            client->can_load_maps, (int)policy_decision);
+    fflush(stdout);
     snprintf(reason, HOST_REASON_SIZE, "This server does not take this client.");
     return policy_decision;
 }
@@ -305,12 +306,131 @@ static void serve_http(Host *host, SOCKET listener)
         to_address(&from, &request.from);
         host_http(host, &request, GetTickCount64(), &reply);
         printf("http: %s %s -> %d (%u bytes)\n", in.method, in.path, reply.status, (unsigned)reply.body_length);
+        fflush(stdout);
         answer(s, reply.status, reply.content_type != NULL ? reply.content_type : "text/plain", reply.body,
                reply.body_length);
         free(reply.body);
     }
     shutdown(s, SD_SEND);
     closesocket(s);
+}
+
+/* ---- the plugins that the offer lists ---- */
+
+/* OVERROSA_HOST_PLUGINS holds "Name:version" entries separated by commas. They are information only. */
+static HostPlugin plugin_list[8];
+static char plugin_text[512];
+
+static int read_plugins(void)
+{
+    const char *text = getenv("OVERROSA_HOST_PLUGINS");
+    char *at, *next;
+    int count = 0;
+
+    if (text == NULL || strlen(text) >= sizeof plugin_text)
+        return 0;
+    strcpy(plugin_text, text);
+    for (at = plugin_text; at != NULL && *at != 0 && count < 8; at = next) {
+        char *colon;
+
+        next = strchr(at, ',');
+        if (next != NULL)
+            *next++ = 0;
+        colon = strchr(at, ':');
+        if (colon == NULL)
+            continue;
+        *colon++ = 0;
+        plugin_list[count].id = at;
+        plugin_list[count].name = at;
+        plugin_list[count].version = colon;
+        count++;
+    }
+    return count;
+}
+
+/* ---- the information of the server ---- */
+
+/* OVERROSA_HOST_DETAILS holds "Name:value" entries and OVERROSA_HOST_PLAYERS holds names, both separated
+ * by commas. They are for tests and small hosts. */
+static HostDetail detail_list[OFFER_MAX_DETAILS];
+static char detail_text[512];
+static const char *player_list[OFFER_MAX_PLAYERS];
+static char player_text[512];
+
+static int read_details(void)
+{
+    const char *text = getenv("OVERROSA_HOST_DETAILS");
+    char *at, *next;
+    int count = 0;
+
+    if (text == NULL || strlen(text) >= sizeof detail_text)
+        return 0;
+    strcpy(detail_text, text);
+    for (at = detail_text; at != NULL && *at != 0 && count < OFFER_MAX_DETAILS; at = next) {
+        char *colon;
+
+        next = strchr(at, ',');
+        if (next != NULL)
+            *next++ = 0;
+        colon = strchr(at, ':');
+        if (colon == NULL)
+            continue;
+        *colon++ = 0;
+        detail_list[count].name = at;
+        detail_list[count].value = colon;
+        count++;
+    }
+    return count;
+}
+
+static int read_players(void)
+{
+    const char *text = getenv("OVERROSA_HOST_PLAYERS");
+    char *at, *next;
+    int count = 0;
+
+    if (text == NULL || strlen(text) >= sizeof player_text)
+        return 0;
+    strcpy(player_text, text);
+    for (at = player_text; at != NULL && *at != 0 && count < OFFER_MAX_PLAYERS; at = next) {
+        next = strchr(at, ',');
+        if (next != NULL)
+            *next++ = 0;
+        player_list[count++] = at;
+    }
+    return count;
+}
+
+/* ---- the server list ---- */
+
+/* The client lists a server by its answer to a query (type 0): the version, the game type, the players, the
+ * name and the account key. The bits go from the low end of each byte. The service answers it so that a
+ * client can find the service in its list, as it finds a game server. */
+static void answer_query(SOCKET udp, const struct sockaddr_in *from, const uint8_t *packet, int length)
+{
+    uint8_t reply[64];
+    const char *name = getenv("OVERROSA_HOST_NAME");
+    int at = 0, game_type = 3, players = 0, max_players = 16;
+
+    if (length < 10 || packet[4] != 0)
+        return;
+    memcpy(reply, packet, 4);
+    at = 4;
+    reply[at++] = 1;
+    reply[at++] = 24;
+    memcpy(reply + at, packet + 6, 4);
+    at += 4;
+    reply[at++] = (uint8_t)(game_type | (players & 15) << 4);
+    reply[at++] = (uint8_t)((players >> 4) | (max_players & 15) << 4);
+    reply[at++] = (uint8_t)(max_players >> 4);
+    memset(reply + at, 0, 32);
+    strncpy((char *)reply + at, name != NULL ? name : "OverRosa Host", 31);
+    at += 32;
+    if (packet[5] > 6) {
+        memset(reply + at, 0x5a, 4);
+        at += 4;
+    }
+    sendto(udp, (const char *)reply, at, 0, (const struct sockaddr *)from, sizeof *from);
 }
 
 /* ---- main ---- */
@@ -358,6 +478,15 @@ int main(int argc, char **argv)
     config.limits = offer_default_limits();
     config.policy = policy;
     config.random = random_bytes;
+    config.plugin_count = read_plugins();
+    config.plugins = plugin_list;
+    config.hide_plugins = getenv("OVERROSA_HOST_HIDE_PLUGINS") != NULL;
+    config.detail_count = read_details();
+    config.details = detail_list;
+    config.player_count = read_players();
+    config.players = player_list;
+    config.motd = getenv("OVERROSA_HOST_MOTD");
+    config.icon_path = getenv("OVERROSA_HOST_ICON");
     host = host_create(&config);
     if (host == NULL) {
         fprintf(stderr, "cannot start the host module\n");
@@ -365,6 +494,10 @@ int main(int argc, char **argv)
     }
     catalog = host_catalog(host);
     printf("overrosa_host: %d mods in %s\n", catalog->mod_count, argv[1]);
+    if (config.motd != NULL)
+        printf("  message of the day: %s\n", config.motd);
+    if (config.icon_path != NULL)
+        printf("  image: %s\n", config.icon_path);
     for (i = 0; i < catalog->mod_count; i++)
         printf("  mod %s %s: %d files, %u bytes%s%s\n", catalog->mods[i].id, catalog->mods[i].version,
                catalog->mods[i].file_count, (unsigned)catalog->mods[i].bytes, catalog->mods[i].required ? ", required" : "",
@@ -415,9 +548,12 @@ int main(int argc, char **argv)
                 verdict = host_on_packet(host, &address, packet, (size_t)got, GetTickCount64(), &reply);
                 if (reply.length > 0)
                     sendto(udp, (const char *)reply.data, (int)reply.length, 0, (struct sockaddr *)&from, from_size);
-                if (verdict == HOST_PACKET_GAME)
+                if (verdict == HOST_PACKET_GAME && got >= 5 && packet[4] == 0)
+                    answer_query(udp, &from, packet, got);
+                else if (verdict == HOST_PACKET_GAME)
                     printf("udp: %d bytes from %u.%u.%u.%u:%u go to the game\n", got, address.ip[0], address.ip[1],
                            address.ip[2], address.ip[3], address.port);
+                fflush(stdout);
             }
         }
         if (FD_ISSET(tcp, &set))

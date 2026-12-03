@@ -19,10 +19,14 @@ A server that is behind a router opens both. UDP and TCP are separate, so the sa
 2. Fill a `HostConfig` (the folder with the mods, the HTTP port, the policy, a source of random bytes) and call `host_create`. The module scans the folder at once. `host_catalog` tells which mods are in and why others were left out (`issues`). Write these issues in the log of the server.
 3. For each UDP datagram, call `host_on_packet` **before** the game reads it. When the answer is `HOST_PACKET_HOST`, the game must not see the packet. When `reply.length` is above 0, send `reply.data` to the address of the packet. This is the only way to hold a join: the hold must happen before the game makes the player and the connection.
 4. For each HTTP request on the port of the ring, parse the text of the request (method, path, the header `X-OverRosa-Session`, the body) and call `host_http`. Send the status, the type and the body of the reply, then free the body.
-5. Call `host_reload` when the mod folder changes. A client that holds an old offer gets 404 for the files and must ask again.
+5. Call `host_reload` when the mod folder or the image changes. A client that holds an old offer gets 404 for the files and must ask again.
 6. Call `host_destroy` at the end.
 
 All calls come from one thread. The module never calls the policy twice for one client.
+
+## The message and the image
+
+`HostConfig.motd` is the message of the day (plain UTF-8, at most 256 characters) and `icon_path` is a PNG (at most 256 KB) for the image of the server. The module checks both at `host_create` and `host_reload`: a message that is too long or not plain text, and a file that is missing or is not a PNG, are left out, and the catalog says why. They go into every offer, also for a client that gets no mod or is refused. The image is served by its hash like a file, to any client with a session. `overrosa_host.exe` takes them from the environment variables `OVERROSA_HOST_MOTD` and `OVERROSA_HOST_ICON`.
 
 ## The policy
 
