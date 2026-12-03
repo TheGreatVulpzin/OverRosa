@@ -17,13 +17,19 @@
 #include "host_request.h"
 #include "wire.h"
 
-#define HOST_MAX_ENTRIES 256
+#define HOST_MAX_ENTRIES 1024
 #define HOST_MAX_RINGS 5
 #define HOST_REASON_SIZE 129
 #define HOST_ENTRY_LIFE_MS 600000u
-#define HOST_PER_IP 16
-/* The most entries for one network block (a /24 for IPv4, a /48 for IPv6). */
-#define HOST_PER_BLOCK 32
+/* The limits of the table of peers. An entry stays for 10 minutes, so these count the joins of the last 10
+ * minutes, and a server with 128 players needs room for all of them. A network block is a /24 for IPv4 and a
+ * /48 for IPv6. "Waiting" means that the handshake is not over: a real peer leaves that state in about a
+ * second, and a flood of joins stays in it, so the waiting limits are the small ones. The values can be
+ * changed in HostConfig. */
+#define HOST_PER_IP 128
+#define HOST_PER_BLOCK 128
+#define HOST_WAITING_PER_IP 16
+#define HOST_WAITING_PER_BLOCK 32
 
 /* The address of a peer. A 4 byte or a 16 byte IP and a port. */
 typedef struct HostAddress {
@@ -81,6 +87,13 @@ typedef struct HostConfig {
     const char *motd;
     /* The path of a PNG for the image of the server (at most 256 KB), as the fs reads it, or NULL. */
     const char *icon_path;
+    /* The limits of the table of peers, or 0 for the default (HOST_PER_IP, HOST_PER_BLOCK, HOST_WAITING_PER_IP and
+     * HOST_WAITING_PER_BLOCK). A value is kept between 1 and HOST_MAX_ENTRIES. A server with many players behind
+     * one address, for example a LAN party, raises the first two. Keep the waiting limits small. */
+    int limit_per_ip;
+    int limit_per_block;
+    int limit_waiting_per_ip;
+    int limit_waiting_per_block;
     /* Fill "out" with "count" bytes from the secure random source of the system. Needed. */
     void (*random)(void *user, uint8_t *out, size_t count);
     void *random_user;

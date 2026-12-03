@@ -325,13 +325,13 @@ static void test_tables(void)
 
     build_disk();
     host = start(NULL);
-    /* one IP with many ports: only HOST_PER_IP get a ring */
-    for (i = 0; i < HOST_PER_IP + 10; i++) {
+    /* one IP with many ports that all wait: only HOST_WAITING_PER_IP get a ring */
+    for (i = 0; i < HOST_WAITING_PER_IP + 10; i++) {
         a = address_of(10, 1, 1, 1, 6000 + i);
         if (join_from(host, &a, 0, &reply) == HOST_PACKET_HOST && reply.length > 0)
             rung++;
     }
-    check("tables: one IP is limited", rung == HOST_PER_IP);
+    check("tables: one IP is limited", rung == HOST_WAITING_PER_IP);
     a = address_of(10, 1, 1, 2, 6000);
     check("tables: another IP is not", join_from(host, &a, 0, &reply) == HOST_PACKET_HOST && reply.length > 0);
 
@@ -354,6 +354,138 @@ static void test_tables(void)
     host_destroy(host);
 }
 
+/* A peer that finishes its handshake. With no answer, the fifth ring ends it and a vanilla client passes. */
+static void pass_vanilla(Host *host, const HostAddress *a, uint64_t now)
+{
+    HostReply reply;
+    int i;
+
+    for (i = 0; i <= HOST_MAX_RINGS; i++)
+        join_from(host, a, now, &reply);
+}
+
+static Host *start_limits(int per_ip, int per_block, int waiting_ip, int waiting_block)
+{
+    HostConfig config;
+
+    memset(&config, 0, sizeof config);
+    config.fs = &fake_fs;
+    config.root = "mods";
+    config.http_port = 4242;
+    config.limits = offer_default_limits();
+    config.random = test_random;
+    config.limit_per_ip = per_ip;
+    config.limit_per_block = per_block;
+    config.limit_waiting_per_ip = waiting_ip;
+    config.limit_waiting_per_block = waiting_block;
+    return host_create(&config);
+}
+
+/* A server with 128 players: a LAN party with all of them behind one address, and a block with all of them. */
+static void test_many_players(void)
+{
+    Host *host;
+    HostReply reply;
+    HostAddress a;
+    int i, in = 0;
+
+    build_disk();
+    host = start(NULL);
+    /* 128 players behind one IP, one after the other: every one gets in */
+    for (i = 0; i < HOST_PER_IP; i++) {
+        a = address_of(90, 0, 0, 1, 4000 + i);
+        pass_vanilla(host, &a, (uint64_t)i * 10);
+        if (host_state(host, &a) == HOST_STATE_PASSED)
+            in++;
+    }
+    check("players: 128 players behind one IP all get in", in == HOST_PER_IP);
+    a = address_of(90, 0, 0, 1, 9000);
+    check("players: the next one is refused", join_from(host, &a, 5000, &reply) == HOST_PACKET_HOST && reply.length == 0);
+    host_destroy(host);
+
+    /* 128 players in one /24, all of them at the same moment: the first ones wait, the others try again */
+    host = start(NULL);
+    in = 0;
+    for (i = 0; i < HOST_PER_BLOCK; i++) {
+        a = address_of(91, 0, 0, 1 + i, 4000);
+        if (join_from(host, &a, 0, &reply) == HOST_PACKET_HOST && reply.length > 0)
+            in++;
+    }
+    check("players: a burst of 128 in one block starts only the waiting limit", in == HOST_WAITING_PER_BLOCK);
+    for (i = 0; i < HOST_WAITING_PER_BLOCK; i++) {
+        a = address_of(91, 0, 0, 1 + i, 4000);
+        pass_vanilla(host, &a, 100);
+    }
+    in = 0;
+    for (i = HOST_WAITING_PER_BLOCK; i < 2 * HOST_WAITING_PER_BLOCK; i++) {
+        a = address_of(91, 0, 0, 1 + i, 4000);
+        if (join_from(host, &a, 200, &reply) == HOST_PACKET_HOST && reply.length > 0)
+            in++;
+    }
+    check("players: when the first ones are in, the next ones start", in == HOST_WAITING_PER_BLOCK);
+    host_destroy(host);
+}
+
+static void test_limit_config(void)
+{
+    Host *host;
+    HostReply reply;
+    HostAddress a;
+    int i, rung = 0;
+
+    build_disk();
+    /* a limit of the config replaces the default, and a wrong value is kept in range */
+    host = start_limits(0, 0, 3, 0);
+    for (i = 0; i < 10; i++) {
+        a = address_of(92, 0, 0, 1, 4000 + i);
+        if (join_from(host, &a, 0, &reply) == HOST_PACKET_HOST && reply.length > 0)
+            rung++;
+    }
+    check("config: the waiting limit of one IP is 3", rung == 3);
+    host_destroy(host);
+
+    host = start_limits(-5, 1000000, -1, 1000000);
+    rung = 0;
+    for (i = 0; i < 3; i++) {
+        a = address_of(92, 0, 1, 1, 4000 + i);
+        if (join_from(host, &a, 0, &reply) == HOST_PACKET_HOST && reply.length > 0)
+            rung++;
+    }
+    check("config: a negative limit becomes 1", rung == 1);
+    host_destroy(host);
+
+    host = start_limits(0, 2, 0, 0);
+    rung = 0;
+    for (i = 0; i < 5; i++) {
+        a = address_of(92, 0, 2, 1 + i, 4000);
+        pass_vanilla(host, &a, 0);
+        if (host_state(host, &a) != HOST_STATE_NONE)
+            rung++;
+    }
+    check("config: the block limit of 2 counts the entries that are over", rung == 2);
+    host_destroy(host);
+}
+
+/* A flood of finished entries from one block does not push out the entries of other blocks. */
+static void test_flood_finished(void)
+{
+    Host *host;
+    HostAddress a, real;
+    int i, b;
+
+    build_disk();
+    host = start(NULL);
+    real = address_of(93, 0, 0, 1, 5000);
+    pass_vanilla(host, &real, 0);
+    for (b = 0; b < 40; b++)
+        for (i = 0; i < 40; i++) {
+            a = address_of(94, 0, b, 1 + i, 7000);
+            pass_vanilla(host, &a, 1 + (uint64_t)(b * 40 + i));
+        }
+    check("flood: a finished peer of another block stays", host_state(host, &real) == HOST_STATE_PASSED);
+    host_destroy(host);
+}
+
 /* A flood of joins: the table of peers keeps the entries of other peers. */
 static void test_flood(void)
 {
@@ -364,13 +496,13 @@ static void test_flood(void)
 
     build_disk();
     host = start(NULL);
-    /* one network block gets HOST_PER_BLOCK entries and no more */
+    /* one network block gets HOST_WAITING_PER_BLOCK waiting entries and no more */
     for (i = 0; i < 100; i++) {
         a = address_of(40, 2, 2, 1 + i, 6000);
         if (join_from(host, &a, 0, &reply) == HOST_PACKET_HOST && reply.length > 0)
             rung++;
     }
-    check("flood: one network block is limited", rung == HOST_PER_BLOCK);
+    check("flood: one network block is limited", rung == HOST_WAITING_PER_BLOCK);
     a = address_of(40, 2, 3, 1, 6000);
     check("flood: the next block is not limited", join_from(host, &a, 0, &reply) == HOST_PACKET_HOST && reply.length > 0);
     host_destroy(host);
@@ -378,7 +510,7 @@ static void test_flood(void)
     /* a full table drops the entry of the block with the most entries */
     host = start(NULL);
     for (i = 0; i < HOST_MAX_ENTRIES; i++) {
-        a = address_of(50, 0, i / HOST_PER_BLOCK, 1 + i % HOST_PER_BLOCK, 6000);
+        a = address_of(50, 0, i / HOST_WAITING_PER_BLOCK, 1 + i % HOST_WAITING_PER_BLOCK, 6000);
         join_from(host, &a, 100 + (uint64_t)i, &reply);
     }
     a = address_of(60, 0, 0, 1, 6000);
@@ -386,16 +518,16 @@ static void test_flood(void)
     check("flood: the new peer is kept", host_state(host, &a) == HOST_STATE_WAITING);
     a = address_of(50, 0, 0, 1, 6000);
     check("flood: the oldest entry of a full block is gone", host_state(host, &a) == HOST_STATE_NONE);
-    a = address_of(50, 0, 7, HOST_PER_BLOCK, 6000);
+    a = address_of(50, 0, HOST_MAX_ENTRIES / HOST_WAITING_PER_BLOCK - 1, HOST_WAITING_PER_BLOCK, 6000);
     check("flood: the newest entry stays", host_state(host, &a) == HOST_STATE_WAITING);
     host_destroy(host);
 
-    /* a flood from 20 blocks does not drop a peer that joined before it */
+    /* a flood from 80 blocks does not drop a peer that joined before it */
     host = start(NULL);
     real = address_of(70, 0, 0, 1, 5000);
     join_from(host, &real, 0, &reply);
     for (i = 0; i < 3000; i++) {
-        a = address_of(60, 1, i % 20, 1 + (i / 20) % 200, 7000 + i % 9);
+        a = address_of(60, 1, i % 80, 1 + (i / 80) % 200, 7000 + i % 9);
         join_from(host, &a, 1 + (uint64_t)i, &reply);
         if (host_state(host, &a) == HOST_STATE_WAITING)
             attackers++;
@@ -1093,6 +1225,9 @@ int main(void)
     test_flow();
     test_tables();
     test_flood();
+    test_many_players();
+    test_limit_config();
+    test_flood_finished();
     test_head();
     test_policy_calls();
     test_http_offer();

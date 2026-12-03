@@ -51,9 +51,11 @@ The function gets the address, the API version, the client version and whether t
 
 ## Limits of the module
 
-- 256 peers in the table, 16 for each IP address and 32 for each network block (a /24 for IPv4, a /48 for IPv6). A peer over a limit gets no ring and no entry.
-- When the table is full, the oldest peer of the block with the most peers goes. A flood from a few blocks drops its own peers, not the peers of other blocks. The count of each block uses a hash with a secret key, so a peer cannot choose a block that shares a bucket with another.
-- A flood from many blocks (for example spoofed source addresses, more than about 2,500 packets each second) can still push out a real peer, because each block then holds only a few peers. A real peer sends its join again every 100 ms, so it comes back at the next try.
+- 1024 peers in the table. An entry stays for 10 minutes, so the table counts the joins of the last 10 minutes, not the players that are online. A server with 128 players has room for all of them.
+- Two kinds of limit, for each IP address and for each network block (a /24 for IPv4, a /48 for IPv6). The total limits (128 for an IP, 128 for a block) count every entry. The waiting limits (16 for an IP, 32 for a block) count only the peers whose handshake is not over. A real peer leaves that state in about a second, and a flood stays in it, so a LAN party of 128 players behind one address gets in in small groups, and a flood from one block cannot hold more than 32 places. A peer over a limit gets no ring and no entry, and it sends its join again.
+- A server can change the four limits in `HostConfig` (`limit_per_ip`, `limit_per_block`, `limit_waiting_per_ip`, `limit_waiting_per_block`). 0 is the default, and a value stays between 1 and the size of the table. Keep the waiting limits small.
+- When the table is full, one peer of the block with the most peers goes: a peer whose handshake is over first, then the oldest. A flood from a few blocks drops its own peers, not the peers of other blocks. The count of each block uses a hash with a secret key, so a peer cannot choose a block that shares a bucket with another.
+- A flood from about 1000 different blocks or more (spoofed source addresses, one packet for each block) can still push out a real peer, because each block then holds one peer and the oldest goes. A real peer sends its join again every 100 ms, so it comes back at the next try. Only the join of that peer is delayed: the flood does not reach the game.
 - A peer that sends nothing for 10 minutes starts again.
 - 5 rings for each peer. A ring is 21 bytes and a join is 46, so a faked address cannot use the host to hit a third machine with a bigger packet.
 - The session token and the ring number come from the random source that the server gives. It must be the secure source of the system, never the random function of the game.
