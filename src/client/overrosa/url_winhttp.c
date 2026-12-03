@@ -52,10 +52,41 @@ static FetchError map_error(DWORD error)
     return error == ERROR_WINHTTP_TIMEOUT ? FETCH_ERR_TIMEOUT : FETCH_ERR_CONNECT;
 }
 
+/* 1 when the address is a public IPv4 or IPv6 address. */
+static int address_public(const struct sockaddr *address)
+{
+    if (address == NULL)
+        return 0;
+    if (address->sa_family == AF_INET)
+        return url_ip_public(URL_IPV4, (const unsigned char *)&((const struct sockaddr_in *)address)->sin_addr);
+    if (address->sa_family == AF_INET6)
+        return url_ip_public(URL_IPV6, ((const struct sockaddr_in6 *)address)->sin6_addr.s6_addr);
+    return 0;
+}
+
+/* Say if the connection of a request that was sent goes to a public address. WinHTTP resolves the name by itself
+ * when it connects, so a name that gave a public address to check_addresses can give another address to the
+ * connection (DNS rebinding). The check here looks at the address that the connection really uses. A request
+ * that was sent carries only the path: no cookie, no credentials. The answer is never read when this fails.
+ * A player behind a private proxy fails this check too, and the files then come from the host of the game.
+ * Return FETCH_OK, or FETCH_ERR_REQUEST when the address is not public or cannot be read. */
+static FetchError check_connection(HINTERNET request)
+{
+    WINHTTP_CONNECTION_INFO info;
+    DWORD size = sizeof info;
+
+    memset(&info, 0, sizeof info);
+    info.cbSize = sizeof info;
+    if (!WinHttpQueryOption(request, WINHTTP_OPTION_CONNECTION_INFO, &info, &size))
+        return FETCH_ERR_REQUEST;
+    return address_public((const struct sockaddr *)&info.RemoteAddress) ? FETCH_OK : FETCH_ERR_REQUEST;
+}
+
 /* Resolve the name and say what it gives: FETCH_OK when every address is public, FETCH_ERR_REQUEST when one is
  * not (a name that points into the network of the player), FETCH_ERR_CONNECT when the name gives nothing.
- * WinHTTP resolves the name again for the connection, so a server that answers differently the second time
- * is not stopped here. The certificate check of the connection still has to pass for the name. */
+ * This is the first check and it stops a request early. WinHTTP resolves the name again for the connection, so
+ * check_connection looks at the address that the connection uses. The certificate check of the connection still
+ * has to pass for the name. */
 static FetchError check_addresses(const char *host)
 {
     struct addrinfo hints, *list = NULL, *entry;
@@ -73,14 +104,8 @@ static FetchError check_addresses(const char *host)
         return FETCH_ERR_CONNECT;
     }
     for (entry = list; entry != NULL && result == FETCH_OK; entry = entry->ai_next) {
-        int public_address = 0;
-
-        if (entry->ai_family == AF_INET && entry->ai_addr != NULL)
-            public_address = url_ip_public(URL_IPV4, (const unsigned char *)&((const struct sockaddr_in *)entry->ai_addr)->sin_addr);
-        else if (entry->ai_family == AF_INET6 && entry->ai_addr != NULL)
-            public_address = url_ip_public(URL_IPV6, ((const struct sockaddr_in6 *)entry->ai_addr)->sin6_addr.s6_addr);
         any = 1;
-        if (!public_address)
+        if (!address_public(entry->ai_addr))
             result = FETCH_ERR_REQUEST;
     }
     freeaddrinfo(list);
@@ -127,6 +152,10 @@ static FetchError winhttp_get(void *context, const char *host, const char *path,
         result = map_error(GetLastError());
         goto done;
     }
+    result = check_connection(request);
+    if (result != FETCH_OK)
+        goto done;
+    result = FETCH_ERR_CONNECT;
     if (!WinHttpReceiveResponse(request, NULL)) {
         result = map_error(GetLastError());
         goto done;

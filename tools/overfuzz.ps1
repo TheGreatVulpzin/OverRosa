@@ -4,14 +4,14 @@
 #
 # Usage:  powershell -NoProfile -ExecutionPolicy Bypass -File tools\overfuzz.ps1
 #           With no argument the program shows the start menu. With any argument it starts at once:
-#           [-Minutes 30] [-Target all|offer|request|head|host] [-Priority Idle|BelowNormal|Normal]
+#           [-Minutes 30] [-Target all|offer|request|head|host|media] [-Priority Idle|BelowNormal|Normal]
 #           [-MemoryMB 1024] [-Rebuild] [-NoIntro]
 # Keys:   Q = stop the job and keep the corpus.
 # A crash leaves a file crash-* in build\fuzz_<target>. The corpus is in build\fuzz_<target>\corpus.
 # The text of this file is plain ASCII on purpose. The block letters are made at run time.
 param(
     [int]$Minutes = 30,
-    [ValidateSet('all', 'offer', 'request', 'head', 'host')][string]$Target = 'all',
+    [ValidateSet('all', 'offer', 'request', 'head', 'host', 'media')][string]$Target = 'all',
     [ValidateSet('Idle', 'BelowNormal', 'Normal')][string]$Priority = 'BelowNormal',
     [int]$MemoryMB = 1024,
     [switch]$Rebuild,
@@ -30,11 +30,13 @@ $targets = @{
                  Sources = 'src\host\host_request.c src\common\json_read.c src\common\wire.c' }
     head    = @{ Title = 'HTTP HEAD READER';         Harness = 'fuzz_head.c';
                  Sources = 'src\host\host_head.c' }
+    media   = @{ Title = 'MODEL, SOUND, PICTURE RULES'; Harness = 'fuzz_media.c';
+                 Sources = 'src\common\media_check.c' }
     host    = @{ Title = 'HOST MODULE';              Harness = 'fuzz_host.c';
                  Sources = 'src\host\host.c src\host\host_request.c src\host\host_catalog.c src\host\host_offer.c src\common\wire.c src\common\offer.c src\common\json_read.c src\common\sha256.c src\common\asset_slots.c src\common\name_rules.c src\common\mod_manifest.c' }
 }
 
-function Get-Order { if ($Target -eq 'all') { return @('offer', 'request', 'head', 'host') } else { return @($Target) } }
+function Get-Order { if ($Target -eq 'all') { return @('offer', 'request', 'head', 'media', 'host') } else { return @($Target) } }
 
 # ---- screen ----
 
@@ -160,7 +162,7 @@ function Show-Boot {
     }
     [Console]::WriteLine()
     $crashes = 0
-    foreach ($name in 'offer', 'request', 'head', 'host') {
+    foreach ($name in 'offer', 'request', 'head', 'media', 'host') {
         $dir = Join-Path $root ('build\fuzz_' + $name)
         $files = Count-Files (Join-Path $dir 'corpus')
         $found = (Get-ChildItem $dir -Filter 'crash-*' -ErrorAction SilentlyContinue | Measure-Object).Count
@@ -179,7 +181,7 @@ function Show-Boot {
 # ---- start menu ----
 
 function Show-Menu {
-    $targetList = @('all', 'offer', 'request', 'head', 'host')
+    $targetList = @('all', 'offer', 'request', 'head', 'media', 'host')
     $minuteList = @(10, 30, 60, 120, 480)
     $priorityList = @('Idle', 'BelowNormal', 'Normal')
     $memoryList = @(512, 1024, 2048)
@@ -298,6 +300,16 @@ function Add-Seeds([string]$name, [string]$dir) {
         $head = "POST /overrosa/v1/offer HTTP/1.1`r`nHost: a`r`nX-OverRosa-Session: 0123456789abcdef`r`nContent-Length: 12`r`n`r`n"
         [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_head'), [Text.Encoding]::ASCII.GetBytes($head))
         [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_get'), [Text.Encoding]::ASCII.GetBytes("GET /overrosa/v1/asset/abc HTTP/1.0`r`n`r`n"))
+    } elseif ($name -eq 'media') {
+        # Real files from the test client folder start the search: the first byte picks the rule (0 model, 1 sound, 2 picture).
+        $kinds = @(@('model', '*.csm', 0), @('sound', '*.wav', 1), @('texture', '*.png', 2))
+        foreach ($kind in $kinds) {
+            $folder = Join-Path $root ('build\client_test\' + $kind[0])
+            Get-ChildItem $folder -Filter $kind[1] -ErrorAction SilentlyContinue | Where-Object { $_.Length -lt 60000 } | Select-Object -First 40 | ForEach-Object {
+                $bytes = [IO.File]::ReadAllBytes($_.FullName)
+                [IO.File]::WriteAllBytes((Join-Path $corpus ('seed_' + $kind[0] + '_' + $_.Name)), [byte[]](@([byte]$kind[2]) + $bytes))
+            }
+        }
     } else {
         [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_a'), [byte[]](0, 0, 1, 1, 1, 9, 1, 0, 0x11, 3, 0x1b, 1, 2, 3))
         [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_b'), [byte[]](4, 0, 1, 1, 0, 2, 0, 3, 5, 0x1b, 1, 1, 123, 125))
@@ -335,7 +347,8 @@ function Run-Job([string]$name, [int]$index, [int]$count, [int]$seconds) {
     $errFile = Join-Path $built.Dir 'run.err'
     $outFile = Join-Path $built.Dir 'run.out'
     Remove-Item $errFile, $outFile -ErrorAction SilentlyContinue
-    $arguments = 'corpus -max_len=4096 -max_total_time=' + $seconds + ' -rss_limit_mb=' + $MemoryMB + ' -print_final_stats=1 -artifact_prefix=.\'
+    $maxLength = if ($name -eq 'media') { 65536 } else { 4096 }
+    $arguments = 'corpus -max_len=' + $maxLength + ' -max_total_time=' + $seconds + ' -rss_limit_mb=' + $MemoryMB + ' -print_final_stats=1 -artifact_prefix=.\'
     $process = Start-Process -FilePath (Join-Path $built.Dir ('fuzz_' + $name + '.exe')) -ArgumentList $arguments `
         -WorkingDirectory $built.Dir -NoNewWindow -PassThru -RedirectStandardError $errFile -RedirectStandardOutput $outFile
     try { $process.PriorityClass = [Diagnostics.ProcessPriorityClass]$Priority } catch { }
