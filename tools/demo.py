@@ -189,7 +189,7 @@ def write_text_crlf(path, text):
 
 def command_package(arguments):
     game = find_game_folder(arguments[arguments.index("--game") + 1] if "--game" in arguments else None)
-    address = arguments[arguments.index("--host-address") + 1] if "--host-address" in arguments else "THE-ADDRESS-OF-THE-HOST:27584"
+    address = arguments[arguments.index("--host-address") + 1] if "--host-address" in arguments else None
     if not CLIENT_EXE.exists():
         raise SystemExit(f"build the client first: {CLIENT_EXE}")
     out = ROOT / "build/package"
@@ -214,9 +214,13 @@ def command_package(arguments):
         "OverRosa demo client\n\n"
         "1. Extract the whole zip into a new folder.\n"
         "2. Open overrosa_client.exe.\n"
-        "3. Click Join, then Direct IP, type the address below, press Enter and click the server.\n\n"
-        f"   {address}\n\n"
-        "The server shows a screen with the mods it offers. Pick, press Join, wait for the download.\n"
+        "3. Click Join. Wait a few seconds: the server OverRosa Demo appears in the list.\n"
+        "   The host and you must be on the same network (for example the same Radmin network).\n"
+        "4. Click the server.\n\n"
+        + ("If the list stays empty, click Direct IP, type this address and press Enter:\n"
+           f"   {address}\n\n" if address else
+           "If the list stays empty, click Direct IP, type the Radmin address of the host, a colon and 27584, and press Enter.\n\n")
+        + "The server shows a screen with the mods it offers. Pick, press Join, wait for the download.\n"
         "Try also: Cancel, Remember my choice, leave and join again, and the Mod Manager (main menu).\n"
         "Tell me what looks wrong. A print of the screen helps.\n")
     # The host: the program, the mods of each profile, and one .bat for each profile.

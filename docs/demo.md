@@ -36,9 +36,9 @@ python -I tools/demo.py package              # the two zips, in build/package
 
 ## The zips
 
-`python -I tools/demo.py package --host-address <ip:27584>` writes two zips in `build/package/`:
+`python -I tools/demo.py package` writes two zips in `build/package/`. The option `--host-address <ip:27584>` adds a fallback address to the client READ-ME:
 
-- `OverRosa-demo-client-<date>.zip` for the person who tests: the client, the DLL files and the game data (no settings, no accounts), and `READ-ME.txt` with the steps (Join, Direct IP, the address).
+- `OverRosa-demo-client-<date>.zip` for the person who tests: the client, the DLL files and the game data (no settings, no accounts), and `READ-ME.txt` with the steps. The client finds the host by itself on the same network (LAN scan, `client/lan.md`), so the person only clicks Join and the server. Direct IP is the fallback.
 - `OverRosa-demo-host-<date>.zip` for the person who hosts: `overrosa_host.exe`, the mods of each profile and one `.bat` for each profile.
 
 The game data comes from the folder that `--game` names. Without it, the script looks for `original/client` and then for the official 0.24b folder of the sister repository.

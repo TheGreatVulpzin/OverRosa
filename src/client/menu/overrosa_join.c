@@ -980,20 +980,21 @@ static int mouse_in(float x, float y, float width, float height)
            cl_data_input_mouse.y <= y + height;
 }
 
-/* The arrow of the scroll bar: a light square with a dark triangle, lighter under the mouse. */
+/* The arrow of the scroll bar: a button of the menu (the same drawing as the buttons of the rows) with a
+ * triangle. It is lit under the mouse. */
 static void draw_arrow(float x, float y, int down)
 {
     int lit = mouse_in(x, y, (float)BAR_WIDTH, (float)BAR_WIDTH), row;
 
-    drawbitmap(NO_BITMAP_VALUE, x + 1.0f, y + 1.0f, (float)(BAR_WIDTH - 2), (float)(BAR_WIDTH - 2), 0, 0.62f, 0.72f, 0.84f, lit ? 0.95f : 0.65f);
+    drawmenubutton2(x, y, (float)BAR_WIDTH, (float)BAR_WIDTH, lit, 0, 1.0f, 1.0f, 1.0f, 1.0f);
     for (row = 0; row < 4; row++) {
         int n = down ? 3 - row : row;
 
-        drawbitmap(NO_BITMAP_VALUE, x + 7.0f - (float)n, y + 6.0f + (float)row, (float)(2 * n + 2), 1.0f, 0, 0.05f, 0.08f, 0.12f, 0.9f);
+        drawbitmap(NO_BITMAP_VALUE, x + 7.0f - (float)n, y + 6.0f + (float)row, (float)(2 * n + 2), 1.0f, 0, 0.875f, 0.875f, 0.875f, 1.0f);
     }
 }
 
-/* The scroll bar of the table of mods (see scroll_update). */
+/* The scroll bar of the table of mods (see scroll_update). The thumb is a button of the menu too. */
 static void draw_bar(const OverRosaJoin *j)
 {
     float top = bar_top(j), thumb_top = thumb_y(j), thumb_size = thumb_height(j);
@@ -1003,11 +1004,11 @@ static void draw_bar(const OverRosaJoin *j)
     drawbitmap(NO_BITMAP_VALUE, bar_x(), top, 1.0f, bar_height(), 0, 1.0f, 1.0f, 1.0f, 0.2f);
     draw_arrow(bar_x(), top, 0);
     draw_arrow(bar_x(), arrow_down_y(j), 1);
-    drawbitmap(NO_BITMAP_VALUE, bar_x() + 2.0f, thumb_top, (float)(BAR_WIDTH - 3), thumb_size, 0, 0.62f, 0.72f, 0.84f, lit ? 0.95f : 0.65f);
+    drawmenubutton2(bar_x() + 1.0f, thumb_top, (float)(BAR_WIDTH - 1), thumb_size, lit, 0, 1.0f, 1.0f, 1.0f, 1.0f);
     /* Three lines in the middle of a tall thumb. */
     if (thumb_size >= 24.0f)
         for (line = -1; line <= 1; line++)
-            drawbitmap(NO_BITMAP_VALUE, bar_x() + 5.0f, thumb_top + thumb_size * 0.5f + (float)(line * 3), 7.0f, 1.0f, 0, 0.05f, 0.08f, 0.12f, 0.6f);
+            drawbitmap(NO_BITMAP_VALUE, bar_x() + 5.0f, thumb_top + thumb_size * 0.5f + (float)(line * 3), 7.0f, 1.0f, 0, 0.875f, 0.875f, 0.875f, 0.6f);
 }
 
 /* The table of the mods of the server: a toggle, the name, the version and the size. */
