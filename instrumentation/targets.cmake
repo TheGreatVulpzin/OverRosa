@@ -155,6 +155,12 @@ target_include_directories(test_assets PRIVATE src/common)
 target_compile_options(test_assets PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(test_assets PRIVATE _CRT_SECURE_NO_WARNINGS)
 
+# Test of the registries of new assets: the numbers from the order of the offer. It needs no game file and no window.
+add_executable(test_registry instrumentation/tests/test_registry.c src/common/asset_registry.c src/common/name_rules.c)
+target_include_directories(test_registry PRIVATE src/common)
+target_compile_options(test_registry PRIVATE /W4 /WX /utf-8)
+target_compile_definitions(test_registry PRIVATE _CRT_SECURE_NO_WARNINGS)
+
 # Test of the host catalog and the offer writer on a fake disk. The offers go through the reader of
 # the client. It needs no game file and no window.
 add_executable(test_host instrumentation/tests/test_host.c src/host/host_catalog.c src/host/host_offer.c
