@@ -387,6 +387,27 @@ static int assetfiles(void)
         as_mods("zz_a", NULL);
     }
 
+    /* A new picture of a mod gets a number of the texture registry above the textures of the base, and
+     * becomes one clear pixel when the mod stops. */
+    {
+        int number;
+
+        as_copy("texture/mic.png", "overrosa/mods/zz_a/texture/zz_flag.png");
+        as_mods("zz_a", NULL);
+        bad_check("asset-registry-texture-run", 1, run_on_main(as_reload_task));
+        number = asset_registry_find_key(asset_core_registry(ASSET_KIND_TEXTURE), "zz_a:zz_flag");
+        bad_check("asset-registry-texture-number", ASSET_TEXTURE_FIRST, number);
+        bad_check("asset-registry-texture-above-base", 1, sr_data_texturelist.count <= ASSET_TEXTURE_FIRST);
+        bad_check("asset-registry-texture-loaded", mic_width, number >= 0 ? cl_data_texture[number].width : -1);
+        bad_check("asset-registry-texture-idle", 0, (run_on_main(as_reload_task), as_reloaded));
+        as_mods(NULL, NULL);
+        bad_check("asset-registry-texture-gone-run", 1, run_on_main(as_reload_task));
+        bad_check("asset-registry-texture-gone", 1, cl_data_texture[ASSET_TEXTURE_FIRST].width);
+        bad_check("asset-registry-texture-base", desert_width, cl_data_texture[sr_data_texturelist.desert].width);
+        remove("overrosa/mods/zz_a/texture/zz_flag.png");
+        as_mods("zz_a", NULL);
+    }
+
     /* Back to the game: the loaders do not find the files of the mod. */
     as_mods(NULL, NULL);
     bad_check("asset-clear-count", 0, asset_mod_count());

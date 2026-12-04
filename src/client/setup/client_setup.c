@@ -237,6 +237,7 @@ void __cdecl setupclient(void)
     make_logo_texture();
     setupframetextures();
     load_sounds();
-    /* The new sounds of the active mods (the sound registry). */
+    /* The new sounds and pictures of the active mods (the sound and texture registries). */
     sounds_reload_changed();
+    textures_reload_changed();
 }
