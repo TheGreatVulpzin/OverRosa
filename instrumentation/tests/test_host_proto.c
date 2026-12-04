@@ -1543,6 +1543,21 @@ static void test_game_packets(void)
     widget.bar = 0;
     check("game: a message", host_show_widget(host, &a, &widget, 10, out) == WIRE_WIDGET_SIZE);
 
+    /* The budget of one second: the calls above made 3 sounds and 3 widgets at the time 10. */
+    length = 1;
+    for (m = 3; m < WIRE_SOUNDS_PER_SECOND; m++)
+        length = length && host_play_sound(host, &a, "alpha:alarm", NULL, 1.0f, 1.0f, 20, out) == WIRE_SOUND_TO_SIZE;
+    check("game: the sounds of the budget", length != 0);
+    check("game: a sound above the budget", host_play_sound(host, &a, "alpha:alarm", NULL, 1.0f, 1.0f, 20, out) == 0);
+    length = 1;
+    for (m = 3; m < WIRE_WIDGETS_PER_SECOND; m++)
+        length = length && host_show_widget(host, &a, &widget, 20, out) == WIRE_WIDGET_SIZE;
+    check("game: the widgets of the budget", length != 0);
+    check("game: a widget above the budget", host_show_widget(host, &a, &widget, 20, out) == 0);
+    check("game: a new second has a new budget",
+          host_play_sound(host, &a, "alpha:alarm", NULL, 1.0f, 1.0f, 10 + WIRE_BUDGET_MS, out) == WIRE_SOUND_TO_SIZE &&
+              host_show_widget(host, &a, &widget, 10 + WIRE_BUDGET_MS, out) == WIRE_WIDGET_SIZE);
+
     /* A client that does not set the flag, for example an older OverRosa, gets nothing. */
     offer_free(&offer);
     check("game: offer for a client with no flag", join_with_offer(host, &b, WIRE_ANSWER_CAN_LOAD_MAPS, &offer));

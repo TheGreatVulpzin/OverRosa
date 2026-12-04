@@ -209,7 +209,8 @@ HostState host_state(const Host *host, const HostAddress *address);
  * or a value is outside the limits of wire.h. A key is "<mod id>:<name>", for example "radio:alarm" for the file
  * sound/alarm.wav of the mod "radio". The number of a key is the number that the client gives to the same file,
  * because both count the offered mods in the order of the offer. A client that did not take an optional mod
- * has no file for the number and ignores the packet. */
+ * has no file for the number and ignores the packet. A client gets at most WIRE_SOUNDS_PER_SECOND sounds and
+ * WIRE_WIDGETS_PER_SECOND widgets in one second: a call above that budget returns 0. */
 
 /* A sound of the sound registry. "place" NULL: the sound plays at the listener. Else it plays at that place in the
  * world. "gain" is from 0 to 1, "pitch" above 0 and up to 2 (1 is the normal speed). */

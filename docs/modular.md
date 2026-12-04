@@ -182,7 +182,7 @@ Design only. No code is built, and the folder `scripts/` stays refused until thi
 
 All old calls work as before. A server that uses the host library adds `src/common/asset_registry.c` to its build.
 
-- New: `host_play_sound` and `host_show_widget` with `HostWidget` (`host.h`). They make the packets of S2.
+- New: `host_play_sound` and `host_show_widget` with `HostWidget` (`host.h`). They make the packets of S2, within a budget for each client and each second.
 - New: the answer flag `WIRE_ANSWER_GAME_PACKETS` and the readers and writers of the game packets (`wire.h`).
 - New: the host drops a packet of the types 0x42 to 0x44 that a peer sends, as it drops a ring. The game never sees one.
 - New in the reference server: the keys `welcome_sound`, `welcome_message` and `welcome_icon` of `host.ini` (`server-host.md`).

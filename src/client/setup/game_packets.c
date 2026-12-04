@@ -45,6 +45,30 @@ typedef struct ShownWidget {
 
 static GamePacketStats stats;
 static ShownWidget shown[WIRE_WIDGET_SLOTS];
+/* The budget second of the server (WIRE_SOUNDS_PER_SECOND, WIRE_WIDGETS_PER_SECOND). */
+static uint32_t budget_start;
+static int budget_sounds, budget_widgets;
+
+/* Take one packet of the budget. Return 0 when the second has no room left. */
+static int budget_take(int sound)
+{
+    uint32_t now = SDL_GetTicks();
+
+    if (now - budget_start >= WIRE_BUDGET_MS) {
+        budget_start = now;
+        budget_sounds = 0;
+        budget_widgets = 0;
+    }
+    if (sound ? budget_sounds >= WIRE_SOUNDS_PER_SECOND : budget_widgets >= WIRE_WIDGETS_PER_SECOND) {
+        stats.over_budget++;
+        return 0;
+    }
+    if (sound)
+        budget_sounds++;
+    else
+        budget_widgets++;
+    return 1;
+}
 
 static int from_server(const void *from, int from_length)
 {
@@ -64,7 +88,8 @@ static int play(const uint8_t *packet, int length)
     WireSound sound;
     vec3 place;
 
-    if (!wire_sound_read(packet, (size_t)length, &sound) || !registry_number_loaded(ASSET_KIND_SOUND, sound.sound))
+    if (!wire_sound_read(packet, (size_t)length, &sound) || !registry_number_loaded(ASSET_KIND_SOUND, sound.sound) ||
+        !budget_take(1))
         return 0;
     if (sound.at_place) {
         place.x = sound.place[0];
@@ -87,7 +112,7 @@ static int show(const uint8_t *packet, int length)
 
     if (!wire_widget_read(packet, (size_t)length, &widget))
         return 0;
-    if (widget.kind == WIRE_WIDGET_ICON && !registry_number_loaded(ASSET_KIND_TEXTURE, widget.value))
+    if ((widget.kind == WIRE_WIDGET_ICON && !registry_number_loaded(ASSET_KIND_TEXTURE, widget.value)) || !budget_take(0))
         return 0;
     slot = &shown[widget.slot];
     slot->used = widget.kind != WIRE_WIDGET_CLEAR;

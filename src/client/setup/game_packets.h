@@ -13,6 +13,8 @@ typedef struct GamePacketStats {
     uint32_t ignored;
     uint32_t sounds;
     uint32_t widgets;
+    /* A good packet above the budget of one second (part of "ignored"). */
+    uint32_t over_budget;
     int last_sound;
     int last_widget_kind;
     int last_widget_value;
