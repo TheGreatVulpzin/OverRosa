@@ -9,6 +9,7 @@
 
 #include "assets.h"
 #include "media_check.h"
+#include "setup/registry_reload.h"
 #include "system_libs.h"
 #include "client.h"
 #include "sr_math.h"
@@ -16,7 +17,11 @@
 #include "sr_runtime.h"
 
 enum { AL_FORMAT_MONO8 = 0x1100, AL_FORMAT_MONO16 = 0x1101, AUDIO_U8 = 0x0008, AUDIO_S8 = 0x8008,
-       AUDIO_S16LSB = 0x8010, TONE_SAMPLES = 0x4000, NOISE_SAMPLES = 0x10000, SAMPLE_RATE = 44100, SAMPLE_RATE_HZ = 0xac44 };
+       AUDIO_S16LSB = 0x8010, TONE_SAMPLES = 0x4000, NOISE_SAMPLES = 0x10000, SAMPLE_RATE = 44100, SAMPLE_RATE_HZ = 0xac44,
+       SOUND_BUFFERS = 0x100 };
+
+/* The reference distance of a new sound of a mod: the value of most base sounds. */
+#define REGISTRY_SOUND_REFERENCE 10.0f
 
 #define g_soundlist sr_data_soundlist
 
@@ -97,20 +102,18 @@ static void track_sound(int sound, const char *name, float reference, const char
     snprintf(entry->resolved, sizeof entry->resolved, "%s", resolved);
 }
 
-/* Load the file of the sound folder. The loader refuses a sound that wav_accepts refuses. The
- * record keeps the reference distance and the loaded flag becomes 1. */
-void __cdecl loadwav(int sound, const char *path, float reference)
+/* Load a WAV file into the buffer of a sound number. The loader refuses a sound that wav_accepts
+ * refuses. The record keeps the reference distance and the loaded flag becomes 1. Return 1 when the
+ * sound loads. */
+static int load_wav_file(int sound, const char *file_path, float reference)
 {
     SoundBuffer *record = &cl_data_sound_buffers[sound];
-    char file_path[ASSET_PATH_SIZE];
-    void *file;
+    void *file = SDL_RWFromFile(file_path, "rb");
     WavSpec spec;
     unsigned char *data = NULL;
     unsigned length = 0;
+    int loaded = 0;
 
-    if (cl_data_audio_enabled == 0)
-        return;
-    file = wav_file_path(path, file_path, sizeof file_path) ? SDL_RWFromFile(file_path, "rb") : NULL;
     if (file != NULL && SDL_LoadWAV_RW(file, 1, &spec, &data, &length) != NULL) {
         if (wav_accepts(spec.frequency, spec.format, spec.channels, length)) {
             /* A 16 bit sound with an odd length loses its last byte. */
@@ -119,14 +122,44 @@ void __cdecl loadwav(int sound, const char *path, float reference)
             alBufferData(record->buffer, wav_format(spec.format), data, size, spec.frequency);
             record->reference = reference;
             record->loaded = 1;
-            track_sound(sound, path, reference, file_path);
+            loaded = 1;
         }
         SDL_FreeWAV(data);
     }
+    return loaded;
 }
 
-/* Load again each sound whose file is not the file that it was loaded from. Call it when no sound
- * plays on the buffers (a buffer in use cannot take new data). Return the number of sounds loaded again. */
+/* Load the file of the sound folder. */
+void __cdecl loadwav(int sound, const char *path, float reference)
+{
+    char file_path[ASSET_PATH_SIZE];
+
+    if (cl_data_audio_enabled == 0)
+        return;
+    if (wav_file_path(path, file_path, sizeof file_path) && load_wav_file(sound, file_path, reference))
+        track_sound(sound, path, reference, file_path);
+}
+
+/* Load the file of a mod into a number of the sound registry. A number below the free range or past
+ * the buffers is refused, so a mod never takes a base sound. */
+static int load_registry_sound(int sound, const char *file)
+{
+    if (cl_data_audio_enabled == 0 || sound < g_soundlist.num_sounds || sound < ASSET_SOUND_FIRST ||
+        sound >= SOUND_BUFFERS)
+        return 0;
+    return load_wav_file(sound, file, REGISTRY_SOUND_REFERENCE);
+}
+
+/* A sound of a mod went away: the number plays nothing. */
+static void clear_registry_sound(int sound)
+{
+    if (sound >= ASSET_SOUND_FIRST && sound < SOUND_BUFFERS)
+        cl_data_sound_buffers[sound].loaded = 0;
+}
+
+/* Load again each sound whose file is not the file that it was loaded from, and the new sounds of the
+ * mods (the sound registry). Call it when no sound plays on the buffers (a buffer in use cannot take new
+ * data). Return the number of sounds that changed. */
 int sounds_reload_changed(void)
 {
     int count = tracked_sound_total, reloaded = 0, i;
@@ -140,7 +173,7 @@ int sounds_reload_changed(void)
         loadwav(copy.sound, copy.name, copy.reference);
         reloaded += strcmp(tracked_sounds[i].resolved, now) == 0;
     }
-    return reloaded;
+    return reloaded + registry_reload_changed(ASSET_KIND_SOUND, load_registry_sound, clear_registry_sound);
 }
 
 /* The two tones of the dial pad key: the column and the row, in Hz. Key 0 is the fourth row. */

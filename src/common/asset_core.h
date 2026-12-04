@@ -9,6 +9,7 @@
 
 #include <stddef.h>
 
+#include "asset_registry.h"
 #include "asset_slots.h"
 
 /* The mod API that this build supports. A mod needs min_api in its manifest not above this number. */
@@ -83,5 +84,23 @@ int asset_core_is_world_path(const char *path);
  * come before the session mods, and the list never grows past "max". While a session is on, the
  * local mods add nothing to a world slot. Return the new count. */
 int asset_core_add_names(const AssetSlot *slot, char (*names)[ASSET_NAME_SIZE], int count, int max);
+
+/* The registries of new assets (asset_registry.h). A new file of a mod in the sound, texture or model
+ * folder gets a number. Without a session the numbers come from the local mods. In a session they come
+ * from the whole offer (asset_core_session_order), and the local mods add no number. */
+
+/* Give the numbers of the session from the whole offer: every mod in the order of the offer, also a mod
+ * that the player did not take, so a choice on the consent screen never moves a number. Call it after
+ * asset_core_session_begin. Return 1, or 0 when a registry refused the offer: that kind then has no new
+ * asset. */
+int asset_core_session_order(const AssetRegistryMod *mods, int count);
+
+/* The registry of a kind (AssetKind), or NULL. */
+const AssetRegistry *asset_core_registry(int kind);
+
+/* The file to read for a number of a registry: the file of the mod that the entry names, not the file of
+ * the mod that wins the game path. Return 1 when the mod is active and has the file, 0 when it has no
+ * file (a mod that the player did not take, or a number with no entry), and -1 when "out" is too small. */
+int asset_core_registry_file(int kind, int number, char *out, size_t size);
 
 #endif /* SR_ASSET_CORE_H */

@@ -3,6 +3,7 @@
  * the layer refuses. The loaders then read a file of a mod. Included after client_smoke_files.inc
  * (it uses bad_check, bad_failed and bad_load). */
 #include <direct.h>
+#include "../common/asset_registry.h"
 #include "sr_os.h"
 #include "textures/loaders.h"
 
@@ -28,6 +29,7 @@ unsigned asset_generation(void);
 int asset_reload_changed(void);
 unsigned asset_names_signature(const char *folder);
 int world_reload_changed(void);
+const AssetRegistry *asset_core_registry(int kind);
 
 static int as_world_result;
 
@@ -360,6 +362,30 @@ static int assetfiles(void)
     bad_check("asset-generated-back-run", 1, run_on_main(as_reload_task));
     bad_check("asset-generated-back", half_brown_width, cl_data_texture[sr_data_texturelist.half_brown].width);
     as_mods("zz_a", NULL);
+
+    /* A new sound of a mod gets a number of the sound registry, loads, and goes away with the mod. The base
+     * sounds below the free range do not change. */
+    {
+        int number, base_loaded = cl_data_sound_buffers[sr_data_soundlist.shot_rifle].loaded;
+
+        bad_check("asset-registry-audio", 1, cl_data_audio_enabled != 0);
+        as_copy("sound/rifle01.wav", "overrosa/mods/zz_a/sound/zz_siren.wav");
+        as_mods("zz_a", NULL);
+        bad_check("asset-registry-sound-run", 1, run_on_main(as_reload_task));
+        number = asset_registry_find_key(asset_core_registry(ASSET_KIND_SOUND), "zz_a:zz_siren");
+        bad_check("asset-registry-sound-number", ASSET_SOUND_FIRST, number);
+        bad_check("asset-registry-sound-first-free", 1, sr_data_soundlist.num_sounds <= ASSET_SOUND_FIRST);
+        bad_check("asset-registry-sound-loaded", 1, number >= 0 && cl_data_sound_buffers[number].loaded != 0);
+        bad_check("asset-registry-base-name", -1,
+                  asset_registry_find_key(asset_core_registry(ASSET_KIND_SOUND), "zz_a:rifle01"));
+        bad_check("asset-registry-sound-idle", 0, (run_on_main(as_reload_task), as_reloaded));
+        as_mods(NULL, NULL);
+        bad_check("asset-registry-sound-gone-run", 1, run_on_main(as_reload_task));
+        bad_check("asset-registry-sound-gone", 0, cl_data_sound_buffers[ASSET_SOUND_FIRST].loaded);
+        bad_check("asset-registry-sound-base", base_loaded, cl_data_sound_buffers[sr_data_soundlist.shot_rifle].loaded);
+        remove("overrosa/mods/zz_a/sound/zz_siren.wav");
+        as_mods("zz_a", NULL);
+    }
 
     /* Back to the game: the loaders do not find the files of the mod. */
     as_mods(NULL, NULL);

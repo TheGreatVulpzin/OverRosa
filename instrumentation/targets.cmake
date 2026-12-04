@@ -149,7 +149,7 @@ target_compile_options(test_offer PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(test_offer PRIVATE _CRT_SECURE_NO_WARNINGS)
 
 # Test of the core of the asset layer on a fake disk. It needs no game file and no window.
-add_executable(test_assets instrumentation/tests/test_assets.c src/common/asset_core.c src/common/asset_slots.c
+add_executable(test_assets instrumentation/tests/test_assets.c src/common/asset_core.c src/common/asset_registry.c src/common/asset_slots.c
     src/common/name_rules.c src/common/mod_manifest.c)
 target_include_directories(test_assets PRIVATE src/common)
 target_compile_options(test_assets PRIVATE /W4 /WX /utf-8)
@@ -237,7 +237,7 @@ target_link_libraries(url_probe PRIVATE winhttp ws2_32)
 # disk and on the real disk (in a folder of its own). It needs no game file and no window.
 add_executable(test_cache instrumentation/tests/test_cache.c src/client/overrosa/asset_cache.c src/client/overrosa/cache_disk.c
     src/client/overrosa/offer_memory.c src/client/overrosa/trusted_hosts.c src/client/overrosa/mod_manager.c src/client/overrosa/url_fetch.c
-    src/client/overrosa/session_files.c src/common/asset_core.c src/common/asset_slots.c src/common/name_rules.c
+    src/client/overrosa/session_files.c src/common/asset_core.c src/common/asset_registry.c src/common/asset_slots.c src/common/name_rules.c
     src/common/mod_manifest.c src/common/sha256.c)
 target_include_directories(test_cache PRIVATE src/common src/client/overrosa)
 target_compile_options(test_cache PRIVATE /W4 /WX /utf-8)
@@ -247,7 +247,7 @@ target_compile_definitions(test_cache PRIVATE _CRT_SECURE_NO_WARNINGS)
 # over the loopback address (join_probe, run by test_host_service.ps1).
 add_executable(test_join_flow instrumentation/tests/test_join_flow.c src/client/overrosa/join_flow.c src/client/overrosa/join_task.c src/client/overrosa/fetch.c src/client/overrosa/url_fetch.c
     src/common/wire.c src/common/offer.c src/common/json_read.c src/client/overrosa/asset_cache.c src/client/overrosa/session_files.c
-    src/common/asset_core.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c
+    src/common/asset_core.c src/common/asset_registry.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c
     src/common/sha256.c src/host/host_request.c)
 target_include_directories(test_join_flow PRIVATE src/common src/host)
 target_compile_options(test_join_flow PRIVATE /W4 /WX /utf-8)
@@ -255,7 +255,7 @@ target_compile_definitions(test_join_flow PRIVATE _CRT_SECURE_NO_WARNINGS)
 
 add_executable(join_probe instrumentation/tests/join_probe.c src/client/overrosa/join_flow.c src/client/overrosa/fetch.c src/client/overrosa/url_fetch.c
     src/client/overrosa/fetch_winsock.c src/client/overrosa/cache_disk.c src/common/wire.c src/common/offer.c src/common/json_read.c
-    src/client/overrosa/asset_cache.c src/client/overrosa/session_files.c src/common/asset_core.c src/common/asset_slots.c
+    src/client/overrosa/asset_cache.c src/client/overrosa/session_files.c src/common/asset_core.c src/common/asset_registry.c src/common/asset_slots.c
     src/common/name_rules.c src/common/mod_manifest.c src/common/sha256.c)
 target_include_directories(join_probe PRIVATE src/common src/client/overrosa)
 target_compile_options(join_probe PRIVATE /W4 /WX /utf-8)
