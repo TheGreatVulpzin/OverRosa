@@ -1,6 +1,6 @@
 # The host module
 
-The host module is the server side of the OverRosa API. A game server links it. It holds new players for a short time, finds out if a player has OverRosa, asks the policy of the server what to do, and serves the offer and the files. It has no dependency on the game and no socket of its own: the server passes the packets in and sends the replies out.
+The host module is the server side of the OverRosa API. A game server links it (`server-host.md` for the game server of this repository). It holds new players for a short time, finds out if a player has OverRosa, asks the policy of the server what to do, and serves the offer and the files. It has no dependency on the game and no socket of its own: the server passes the packets in and sends the replies out.
 
 Files: `src/host/` (`host.c`, `host_catalog.c`, `host_offer.c`, `host_request.c`) and, shared with the client, `src/common/` (`wire.c`, `offer.c`, `json_read.c`, `sha256.c`, `asset_slots.c`, `mod_manifest.c`, `name_rules.c`). The protocol is in `protocol.md`.
 
@@ -44,7 +44,7 @@ The function gets the address, the API version, the client version and whether t
 ## What the module checks
 
 - **The addresses.** A mod folder may have a file `urls.txt`: one line for each address, with the path of a file of the mod, a space and the address (`texture/desert01.png https://github.com/a/b/tex.png`). The host puts the addresses in the offer, at most 4 for a file, in the order of the lines. A line that names a file that the mod does not have, an address that breaks the rules of `protocol.md`, or a fifth address is left out, and `issues` says why. The host does not check that the address works: the client checks the hash of what it gets.
-- **The catalog.** A mod folder has a `mod.ini` with an `id` that is the name of the folder and a `min_api` that this host knows. It has no `scripts` folder. The name and the version are plain UTF-8. Each file is in a slot, inside the limits, and has the content of its type (a PNG signature, a RIFF and WAVE header, `CSMo`). A mod with a world file says `required=1`. A mod that breaks a rule is left out, and `issues` says why. The module never offers a file that it did not hash.
+- **The catalog.** A mod folder has a `mod.ini` with an `id` that is the name of the folder and a `min_api` that this host knows. It has no `scripts` folder. The name and the version are plain UTF-8. Each file is in a slot, inside the limits, and has the content of its type (a PNG signature, a RIFF and WAVE header, `CSMo`). With `HostConfig.deep_check` set to 1 (the game server sets it), the scan also runs the full rules of the client on each model, sound and picture (`pack.md`). A mod with a world file says `required=1`. A mod that breaks a rule is left out, and `issues` says why. The module never offers a file that it did not hash.
 - **The answer to the ring.** The packet must have the exact size, a known API version, and the number and the session of a ring that the module sent to the same address and port. Anything else gets no reaction.
 - **The offer request.** The text is at most 16 KB and is read by a strict reader. The module takes the limits and the file kinds of the client, and leaves out each mod that does not fit them. A required mod that does not fit makes the offer "incompatible" with a reason. A client that cannot load maps never gets a world mod.
 - **The files.** A file is served only if the mod is in the last offer of that session. The module reads the file again and checks the hash before it sends it, so a file that changed on the disk gets 404.
@@ -72,6 +72,6 @@ It listens on 127.0.0.1 only. Set `OVERROSA_HOST_ANY=1` to listen on every addre
 
 ## Tests
 
-`instrumentation/tests/test_host.c` (the catalog and the offer writer, every offer goes through `offer_parse`), `test_host_proto.c` (the handshake, the policy, the HTTP calls, the reader of the request and the reader of the HTTP head) and the fuzzers `fuzz_request.c`, `fuzz_head.c` and `fuzz_host.c`, which run in `tools/overfuzz.ps1`.
+`instrumentation/tests/test_host.c` (the catalog and the offer writer, every offer goes through `offer_parse`), `test_host_proto.c` (the handshake, the policy, the HTTP calls, the reader of the request and the reader of the HTTP head) and the fuzzers `fuzz_request.c`, `fuzz_head.c`, `fuzz_media.c` (the rules for models, sounds and pictures) and `fuzz_host.c`, which run in `tools/overfuzz.ps1`.
 
 The reader of the HTTP head is `src/host/host_head.c`. It takes the text that a peer sent before the body and gives the method, the path, the session and the length of the body, or the status to send (400, 413). `host_service.c` reads the socket and calls it. A game server that has its own network code can call it too.

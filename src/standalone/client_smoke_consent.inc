@@ -99,6 +99,47 @@ static int modmanager(void)
     return consent_back_to_main() && shot("main-after");
 }
 
+/* A real game server with the folder overrosa/mods: the client gets the offer from the server, downloads the
+ * files and joins the game with the mods on. The session ends when the player leaves. */
+static int consentgame(void)
+{
+    const char *target = getenv("SR_SMOKE_JOIN"), *name = getenv("SR_SMOKE_SERVER_NAME");
+
+    if (!target || !name) return fail("consentgame needs SR_SMOKE_JOIN and SR_SMOKE_SERVER_NAME");
+    if (!shot("main-before") || !consent_open_host(target, name) ||
+        !wait_screen(consent_screen, 3, 0, 60000, "consent screen of the game server") || !shot("consent")) return 0;
+    if (!consent_assert("game-no-session-before", !asset_core_session_active()) || !click("Join")) return 0;
+    if (!wait_screen(game_screen, 10, 0, START_MS, "joined game with mods") || !shot("joined")) return 0;
+    if (!consent_assert("game-mods-in-use", asset_core_session_active() && asset_core_session_mod_count() == 2)) return 0;
+    if (!leave_game(main_screen)) return 0;
+    return consent_assert("game-session-off-after-leave", !asset_core_session_active()) && shot("main-after");
+}
+
+void leveleditor_counts(int *intersections, int *streets, int *buildings);
+
+/* A real game server with a map mod (a city with 3 buildings). The client takes the offer, loads the same city as the
+ * server, and puts the city of the game back when it leaves. */
+static int mapgame(void)
+{
+    const char *target = getenv("SR_SMOKE_JOIN"), *name = getenv("SR_SMOKE_SERVER_NAME");
+    int intersections, streets, buildings, game_buildings;
+
+    if (!target || !name) return fail("mapgame needs SR_SMOKE_JOIN and SR_SMOKE_SERVER_NAME");
+    leveleditor_counts(&intersections, &streets, &game_buildings);
+    if (!consent_assert("map-game-city-before", game_buildings > 3)) return 0;
+    if (!shot("main-before") || !consent_open_host(target, name) ||
+        !wait_screen(consent_screen, 3, 0, 60000, "consent screen of the game server") || !shot("consent") ||
+        !click("Join")) return 0;
+    if (!wait_screen(game_screen, 10, 0, START_MS, "joined game with a map mod") || !shot("joined")) return 0;
+    leveleditor_counts(&intersections, &streets, &buildings);
+    if (!consent_assert("map-game-mods-in-use", asset_core_session_active() && asset_core_session_mod_count() == 3) ||
+        !consent_assert("map-game-city-from-mod", buildings == 3)) return 0;
+    if (!leave_game(main_screen)) return 0;
+    leveleditor_counts(&intersections, &streets, &buildings);
+    return consent_assert("map-game-session-off-after-leave", !asset_core_session_active()) &&
+           consent_assert("map-game-city-back", buildings == game_buildings) && shot("main-after");
+}
+
 static int consent(void)
 {
     const char *target = getenv("SR_SMOKE_JOIN"), *name = getenv("SR_SMOKE_SERVER_NAME");

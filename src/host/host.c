@@ -25,6 +25,16 @@ typedef struct Entry {
     uint16_t bucket;
 } Entry;
 
+/* What a scan of the mod folder finds: the catalog, the image of the server and its message. A scan needs no
+ * Host, so a server can do it in a thread of its own and take the result in with host_apply. */
+struct HostScan {
+    HostCatalog catalog;
+    char icon_sha256[65];
+    uint32_t icon_size;
+    char icon_path[OFFER_PATH_SIZE];
+    char motd[OFFER_MOTD_SIZE];
+};
+
 struct Host {
     HostConfig config;
     HostCatalog catalog;
@@ -32,6 +42,7 @@ struct Host {
     /* The image of the server, when the file is a good PNG. */
     char icon_sha256[65];
     uint32_t icon_size;
+    char icon_path[OFFER_PATH_SIZE];
     char motd[OFFER_MOTD_SIZE];
     /* A secret number for the hash of the network blocks, so a peer cannot choose a block that shares a bucket with another. */
     uint32_t block_key;
@@ -45,42 +56,94 @@ struct Host {
 
 /* Read the image of the server and its message. A file that is not a good PNG, or a text that is not
  * plain UTF-8, is left out and the catalog says why. */
-static void load_info(Host *host)
+static void load_info(const HostConfig *config, HostScan *scan)
 {
     unsigned char *data;
     size_t size = 0;
 
-    host->icon_sha256[0] = 0;
-    host->icon_size = 0;
-    host->motd[0] = 0;
-    if (host->config.motd != NULL && host->config.motd[0] != 0) {
-        if (strlen(host->config.motd) < sizeof host->motd && host_text_ok(host->config.motd))
-            strcpy(host->motd, host->config.motd);
-        else if (host->catalog.issue_count < HOST_MAX_ISSUES)
-            snprintf(host->catalog.issues[host->catalog.issue_count++], HOST_ISSUE_SIZE,
+    scan->icon_sha256[0] = 0;
+    scan->icon_size = 0;
+    scan->icon_path[0] = 0;
+    scan->motd[0] = 0;
+    if (config->motd != NULL && config->motd[0] != 0) {
+        if (strlen(config->motd) < sizeof scan->motd && host_text_ok(config->motd))
+            strcpy(scan->motd, config->motd);
+        else if (scan->catalog.issue_count < HOST_MAX_ISSUES)
+            snprintf(scan->catalog.issues[scan->catalog.issue_count++], HOST_ISSUE_SIZE,
                      "the message of the day is too long or is not plain UTF-8, and is left out");
     }
-    if (host->config.icon_path == NULL || host->config.icon_path[0] == 0)
+    if (config->icon_path == NULL || config->icon_path[0] == 0)
         return;
-    data = host->config.fs->read_file(host->config.fs->context, host->config.icon_path, OFFER_ICON_MAX, &size);
+    data = strlen(config->icon_path) >= sizeof scan->icon_path
+               ? NULL
+               : config->fs->read_file(config->fs->context, config->icon_path, OFFER_ICON_MAX, &size);
     if (data != NULL && size > 0 && size <= OFFER_ICON_MAX && size >= 8 &&
         memcmp(data, "\x89PNG\x0d\x0a\x1a\x0a", 8) == 0) {
-        sha256_buffer(data, size, host->icon_sha256);
-        host->icon_size = (uint32_t)size;
-    } else if (host->catalog.issue_count < HOST_MAX_ISSUES) {
-        snprintf(host->catalog.issues[host->catalog.issue_count++], HOST_ISSUE_SIZE,
+        sha256_buffer(data, size, scan->icon_sha256);
+        scan->icon_size = (uint32_t)size;
+        strcpy(scan->icon_path, config->icon_path);
+    } else if (scan->catalog.issue_count < HOST_MAX_ISSUES) {
+        snprintf(scan->catalog.issues[scan->catalog.issue_count++], HOST_ISSUE_SIZE,
                  "the image of the server is missing, above 256 KB or not a PNG, and is left out");
     }
     free(data);
 }
 
+HostScan *host_scan(const HostConfig *config)
+{
+    HostScan *scan;
+    OfferLimits limits;
+
+    if (config == NULL || config->fs == NULL || config->fs->list == NULL || config->fs->read_file == NULL ||
+        config->root == NULL)
+        return NULL;
+    scan = calloc(1, sizeof *scan);
+    if (scan == NULL)
+        return NULL;
+    limits = config->limits.file == 0 ? offer_default_limits() : config->limits;
+    host_catalog_scan_deep(&scan->catalog, config->fs, config->root, &limits, config->deep_check);
+    load_info(config, scan);
+    return scan;
+}
+
+const HostCatalog *host_scan_catalog(const HostScan *scan)
+{
+    return scan == NULL ? NULL : &scan->catalog;
+}
+
+void host_scan_free(HostScan *scan)
+{
+    if (scan == NULL)
+        return;
+    host_catalog_free(&scan->catalog);
+    free(scan);
+}
+
+int host_apply(Host *host, HostScan *scan)
+{
+    int count;
+
+    if (scan == NULL)
+        return host->catalog.mod_count;
+    host_catalog_free(&host->catalog);
+    host->catalog = scan->catalog;
+    memcpy(host->icon_sha256, scan->icon_sha256, sizeof host->icon_sha256);
+    host->icon_size = scan->icon_size;
+    memcpy(host->icon_path, scan->icon_path, sizeof host->icon_path);
+    memcpy(host->motd, scan->motd, sizeof host->motd);
+    host->catalog_version++;
+    count = host->catalog.mod_count;
+    free(scan);
+    return count;
+}
+
 int host_reload(Host *host)
 {
-    host_catalog_free(&host->catalog);
-    host_catalog_scan(&host->catalog, host->config.fs, host->config.root, &host->config.limits);
-    load_info(host);
-    host->catalog_version++;
-    return host->catalog.mod_count;
+    HostConfig config = host->config;
+
+    /* The message that the host holds now, because the pointer of the first config can be gone. */
+    config.motd = host->motd;
+    return host_apply(host, host_scan(&config));
 }
 
 /* A limit of the config: 0 is the default, and any value stays between 1 and the size of the table. */
@@ -112,7 +175,7 @@ Host *host_create(const HostConfig *config)
     host->limit_block = limit_value(config->limit_per_block, HOST_PER_BLOCK);
     host->limit_waiting_ip = limit_value(config->limit_waiting_per_ip, HOST_WAITING_PER_IP);
     host->limit_waiting_block = limit_value(config->limit_waiting_per_block, HOST_WAITING_PER_BLOCK);
-    host_reload(host);
+    host_apply(host, host_scan(&host->config));
     return host;
 }
 
@@ -563,41 +626,50 @@ static void http_asset(Host *host, const char *hash, const Entry *entry, HostHtt
 {
     const HostMod *mod = NULL;
     const HostFile *file;
-    char path[OFFER_PATH_SIZE * 2 + 64], check[65];
-    unsigned char *data;
-    size_t size;
+    int length;
 
     if (host->icon_size > 0 && strcmp(hash, host->icon_sha256) == 0) {
         /* The image of the server: any client with a session can ask for it. */
-        data = host->config.fs->read_file(host->config.fs->context, host->config.icon_path, OFFER_ICON_MAX, &size);
-        if (data != NULL) {
-            sha256_buffer(data, size, check);
-            if (size == host->icon_size && strcmp(check, hash) == 0) {
-                reply->status = 200;
-                reply->content_type = "application/octet-stream";
-                reply->body = data;
-                reply->body_length = size;
-                return;
-            }
-            free(data);
+        length = snprintf(reply->file_path, sizeof reply->file_path, "%s", host->icon_path);
+        reply->file_max = OFFER_ICON_MAX;
+        reply->file_size = host->icon_size;
+    } else {
+        file = host_catalog_find(&host->catalog, hash, &mod);
+        if (file == NULL || entry->offered_version != host->catalog_version ||
+            !(entry->offered_mask & (1u << (mod - host->catalog.mods)))) {
+            reply_text(reply, 404, "not found");
+            return;
         }
+        length = snprintf(reply->file_path, sizeof reply->file_path, "%s/%s/%s", host->catalog.root, mod->folder,
+                          file->path);
+        reply->file_max = host->config.limits.file;
+        reply->file_size = file->size;
+    }
+    if (length < 0 || length >= (int)sizeof reply->file_path) {
         reply_text(reply, 404, "not found");
         return;
     }
-    file = host_catalog_find(&host->catalog, hash, &mod);
-    if (file == NULL || entry->offered_version != host->catalog_version ||
-        !(entry->offered_mask & (1u << (mod - host->catalog.mods)))) {
-        reply_text(reply, 404, "not found");
+    memcpy(reply->file_sha256, hash, 64);
+    reply->file_sha256[64] = 0;
+    reply->pending = 1;
+}
+
+void host_http_finish(const Host *host, HostHttpReply *reply)
+{
+    unsigned char *data;
+    char check[65];
+    size_t size = 0;
+
+    if (!reply->pending)
         return;
-    }
-    snprintf(path, sizeof path, "%s/%s/%s", host->catalog.root, mod->folder, file->path);
-    data = host->config.fs->read_file(host->config.fs->context, path, host->config.limits.file, &size);
+    reply->pending = 0;
+    data = host->config.fs->read_file(host->config.fs->context, reply->file_path, reply->file_max, &size);
     if (data == NULL) {
         reply_text(reply, 404, "not found");
         return;
     }
     sha256_buffer(data, size, check);
-    if (size != file->size || strcmp(check, hash) != 0) {
+    if (size != reply->file_size || strcmp(check, reply->file_sha256) != 0) {
         free(data);
         reply_text(reply, 404, "the file changed");
         return;
@@ -609,6 +681,12 @@ static void http_asset(Host *host, const char *hash, const Entry *entry, HostHtt
 }
 
 void host_http(Host *host, const HostHttpRequest *request, uint64_t now_ms, HostHttpReply *reply)
+{
+    host_http_prepare(host, request, now_ms, reply);
+    host_http_finish(host, reply);
+}
+
+void host_http_prepare(Host *host, const HostHttpRequest *request, uint64_t now_ms, HostHttpReply *reply)
 {
     static const char offer_path[] = "/overrosa/v1/offer";
     static const char asset_prefix[] = "/overrosa/v1/asset/";

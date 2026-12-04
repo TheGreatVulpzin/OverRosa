@@ -23,6 +23,10 @@
 #define JOIN_ERROR_SIZE 160
 #define JOIN_HOST_SIZE 64
 #define JOIN_OFFER_RETRIES 5
+/* A host with many players at once answers 503 ("busy") and the client waits and asks again. These are the most
+ * tries after a 503 for one request, with JOIN_BUSY_WAIT_MS between them (about a minute in all). */
+#define JOIN_BUSY_RETRIES 30
+#define JOIN_BUSY_WAIT_MS 2000
 /* The hosts that the client may use besides the default list (the ones of the player), and the most hosts that
  * one screen asks about. A host past the limit is not asked, so it is not used. */
 #define JOIN_MAX_ALLOWED 72

@@ -1,8 +1,10 @@
-OpenSubRosa client / Cliente OpenSubRosa
+OverRosa client / Cliente OverRosa
 
 English
 =======
-OpenSubRosa is a rewrite of the Sub Rosa 0.24 client in C. It joins the same servers as the original client.
+OverRosa is a Sub Rosa 0.24 client (a rewrite in C) that can load models, textures, sounds and maps from the server.
+It joins the same servers as the original client. When a server offers mods, a screen shows what the server wants to
+send. Nothing is downloaded until you accept.
 
 1. Extract the whole zip into a new folder. Keep the folders data, shader, sound and texture next to the exe.
 2. Open opensubrosa_client.exe.
@@ -10,7 +12,7 @@ OpenSubRosa is a rewrite of the Sub Rosa 0.24 client in C. It joins the same ser
 
 Settings and accounts go to the same folder as the original client ("Sub Rosa" in your user folder),
 so the settings of an old install stay.
-Verify the download: Get-FileHash .\OpenSubRosa-client-vVERSION.zip -Algorithm SHA256
+Verify the download: Get-FileHash .\OverRosa-client-vVERSION.zip -Algorithm SHA256
 It must be the same as the line in the .sha256 file of the release.
 
 Window modes: the options menu has Window, Fullscreen and Borderless Window. Apply changes the window at once.
@@ -21,7 +23,9 @@ The name can change with the driver and the language. Then start the game again.
 
 Portugues (BR)
 ==============
-OpenSubRosa e uma reescrita em C do client do Sub Rosa 0.24. Ele entra nos mesmos servidores do client original.
+OverRosa e um client do Sub Rosa 0.24 (uma reescrita em C) que pode carregar modelos, texturas, sons e mapas do servidor.
+Ele entra nos mesmos servidores do client original. Quando um servidor oferece mods, uma tela mostra o que o servidor
+quer enviar. Nada e baixado antes de voce aceitar.
 
 1. Extraia o zip inteiro em uma pasta nova. Mantenha as pastas data, shader, sound e texture ao lado do exe.
 2. Abra opensubrosa_client.exe.
@@ -29,7 +33,7 @@ OpenSubRosa e uma reescrita em C do client do Sub Rosa 0.24. Ele entra nos mesmo
 
 As configuracoes e contas ficam na mesma pasta do client original ("Sub Rosa" na sua pasta de usuario),
 entao as configuracoes de uma instalacao antiga continuam.
-Confira o download: Get-FileHash .\OpenSubRosa-client-vVERSION.zip -Algorithm SHA256
+Confira o download: Get-FileHash .\OverRosa-client-vVERSION.zip -Algorithm SHA256
 O resultado deve ser igual a linha do arquivo .sha256 da release.
 
 Modos de janela: o menu de opcoes tem Window, Fullscreen e Borderless Window. Apply muda a janela na hora.

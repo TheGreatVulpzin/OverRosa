@@ -43,6 +43,10 @@ python -I tools/demo.py package              # the two zips, in build/package
 
 The game data comes from the folder that `--game` names. Without it, the script looks for `original/client` and then for the official 0.24b folder of the sister repository.
 
+## The chaos server and its zip
+
+`python -I tools/demo_chaos.py` builds a real game server with four mods (`build/demo/server-chaos`) and starts it. Build the server first with `toolsuild_server.bat`. `--zip` does not start the server. It writes `build/demo/OverRosa-chaos-server.zip` (about 3 MB: the server, its data, the four mods, a `LEIA-ME.txt` in English and Portuguese). Each build makes a new admin password in `config.txt`. A friend extracts the zip and runs `opensubrosa_server.exe`. The server needs a few seconds to start before it answers. `overrosa_pack.exe build/demo/server-chaos/overrosa/mods` checks the four mods (0 bad files).
+
 ## The port
 
 The host needs the port 27584 for UDP and for TCP. A friend outside the local network needs one of these:

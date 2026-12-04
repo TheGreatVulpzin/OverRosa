@@ -43,7 +43,7 @@ namespace SubVulpes
 
     static class ReleaseUpdate
     {
-        const string Endpoint = "https://api.github.com/repos/TheGreatVulpzin/OpenSubRosa24/releases";
+        const string Endpoint = "https://api.github.com/repos/TheGreatVulpzin/OverRosa/releases";
         static readonly Regex Tag = new Regex(@"^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$");
 
         public static int CompareVersions(string left, string right)
@@ -90,7 +90,7 @@ namespace SubVulpes
                 throw new InvalidDataException("The download URL must use HTTPS.");
             ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; // TLS 1.2.
             var request = (HttpWebRequest)WebRequest.Create(url);
-            request.UserAgent = "OpenSubRosa-launcher";
+            request.UserAgent = "OverRosa-launcher";
             request.Accept = "application/vnd.github+json";
             request.Timeout = 15000;
             request.ReadWriteTimeout = 15000;
@@ -131,7 +131,7 @@ namespace SubVulpes
 
         public static string Download(ServerRelease release, string directory)
         {
-            string name = "OpenSubRosa-server-" + release.tag_name + ".zip";
+            string name = "OverRosa-server-" + release.tag_name + ".zip";
             var assets = release.assets ?? new ReleaseAsset[0];
             var zip = assets.FirstOrDefault(a => a.name == name);
             var hash = assets.FirstOrDefault(a => a.name == name + ".sha256");

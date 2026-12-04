@@ -80,7 +80,8 @@ jobs:
         id: data
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+          # The data releases are not versions of OverRosa. They live in the OpenSubRosa24 repository.
+          GH_REPO: TheGreatVulpzin/OpenSubRosa24
         run: |
           $download = Join-Path $env:RUNNER_TEMP 'server-data-download'
           New-Item -ItemType Directory -Path $download | Out-Null
@@ -105,7 +106,7 @@ jobs:
         id: client
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
+          GH_REPO: TheGreatVulpzin/OpenSubRosa24
         run: |
           # The client needs the game data and DLL files of the release "client-data-0.24"
           # (tools\release\make_client_data_zip.ps1). Without that release, only the server is published.
@@ -120,6 +121,12 @@ jobs:
           $package = & .\tools\release\make_client_package.ps1 -Version $env:RELEASE_TAG `
             -DataZip (Join-Path $download 'client-data-0.24.zip') -DataChecksum (Join-Path $download 'client-data-0.24.zip.sha256')
           "published=true" >> $env:GITHUB_OUTPUT
+          "zip=$($package.Zip)" >> $env:GITHUB_OUTPUT
+          "checksum=$($package.Checksum)" >> $env:GITHUB_OUTPUT
+      - name: Make the mod tools package
+        id: tools
+        run: |
+          $package = & .\tools\release\make_mod_tools_package.ps1 -Version $env:RELEASE_TAG
           "zip=$($package.Zip)" >> $env:GITHUB_OUTPUT
           "checksum=$($package.Checksum)" >> $env:GITHUB_OUTPUT
       - name: Make the release body
@@ -156,10 +163,12 @@ jobs:
           PACKAGE_CHECKSUM: ${{ steps.package.outputs.checksum }}
           CLIENT_ZIP: ${{ steps.client.outputs.zip }}
           CLIENT_CHECKSUM: ${{ steps.client.outputs.checksum }}
+          TOOLS_ZIP: ${{ steps.tools.outputs.zip }}
+          TOOLS_CHECKSUM: ${{ steps.tools.outputs.checksum }}
         run: |
           $arguments = @('release', 'create', $env:RELEASE_TAG, '--verify-tag',
-            '--title', "OpenSubRosa $env:RELEASE_TAG", '--notes-file', 'build/package/release-notes.md',
-            $env:PACKAGE_ZIP, $env:PACKAGE_CHECKSUM)
+            '--title', "OverRosa $env:RELEASE_TAG", '--notes-file', 'build/package/release-notes.md',
+            $env:PACKAGE_ZIP, $env:PACKAGE_CHECKSUM, $env:TOOLS_ZIP, $env:TOOLS_CHECKSUM)
           if ($env:CLIENT_ZIP) { $arguments += @($env:CLIENT_ZIP, $env:CLIENT_CHECKSUM) }
           if ($env:RELEASE_TAG.Contains('-')) { $arguments += @('--prerelease', '--latest=false') }
           & gh @arguments

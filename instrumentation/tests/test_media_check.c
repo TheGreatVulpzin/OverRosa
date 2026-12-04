@@ -1,0 +1,636 @@
+/* Test of the shared rules for models, sounds and pictures (src/common/media_check.c), and of the deep scan of the
+ * host catalog that uses them. It builds each file in memory. It needs no game file and no window. */
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "host_catalog.h"
+#include "map_check.h"
+#include "media_check.h"
+
+static int checks;
+static int failures;
+
+static void check(const char *what, int ok)
+{
+    checks++;
+    if (!ok) {
+        failures++;
+        printf("FAIL %s\n", what);
+    }
+}
+
+static void put_le(uint8_t *at, uint32_t value)
+{
+    at[0] = (uint8_t)value;
+    at[1] = (uint8_t)(value >> 8);
+    at[2] = (uint8_t)(value >> 16);
+    at[3] = (uint8_t)(value >> 24);
+}
+
+static void put_be(uint8_t *at, uint32_t value)
+{
+    at[0] = (uint8_t)(value >> 24);
+    at[1] = (uint8_t)(value >> 16);
+    at[2] = (uint8_t)(value >> 8);
+    at[3] = (uint8_t)value;
+}
+
+static void put_float(uint8_t *at, float value)
+{
+    uint32_t bits;
+
+    memcpy(&bits, &value, 4);
+    put_le(at, bits);
+}
+
+/* ---- models ---- */
+
+#define MODEL_MAX 4096
+#define MAP_MAX (1024 * 1024 + 4096)
+
+typedef struct Buffer {
+    uint8_t bytes[MODEL_MAX];
+    size_t size;
+} Buffer;
+
+/* A model of version 1 with "verts" vertices and "tris" triangles. */
+static void make_csm1(Buffer *buffer, uint32_t verts, uint32_t tris)
+{
+    size_t size = 20 + (size_t)36 * (verts + tris), i;
+
+    memset(buffer, 0, sizeof *buffer);
+    memcpy(buffer->bytes, "CSMo", 4);
+    put_le(buffer->bytes + 4, 1);
+    put_le(buffer->bytes + 8, verts);
+    put_le(buffer->bytes + 16, tris);
+    for (i = 0; i < (size_t)verts * 9; i++)
+        put_float(buffer->bytes + 20 + i * 4, (float)i);
+    for (i = 0; i < (size_t)tris * 3; i++)
+        put_le(buffer->bytes + 20 + (size_t)verts * 36 + i * 4, (uint32_t)(i % verts));
+    buffer->size = size;
+}
+
+static size_t add_chunk(Buffer *buffer, size_t at, const char *tag, uint32_t length)
+{
+    memcpy(buffer->bytes + at, tag, 4);
+    put_le(buffer->bytes + at + 4, length);
+    return at + 8;
+}
+
+/* A model of version 2: three vertices, one triangle, optional chunks. */
+static void make_csm2(Buffer *buffer, int texc, int shad, int norm)
+{
+    size_t at = 8, i;
+
+    memset(buffer, 0, sizeof *buffer);
+    memcpy(buffer->bytes, "CSMo", 4);
+    put_le(buffer->bytes + 4, 2);
+    at = add_chunk(buffer, at, "VERT", 36);
+    for (i = 0; i < 9; i++)
+        put_float(buffer->bytes + at + i * 4, (float)i);
+    at += 36;
+    at = add_chunk(buffer, at, "TRIS", 12);
+    put_le(buffer->bytes + at, 0);
+    put_le(buffer->bytes + at + 4, 1);
+    put_le(buffer->bytes + at + 8, 2);
+    at += 12;
+    if (texc) {
+        at = add_chunk(buffer, at, "TEXC", 24);
+        at += 24;
+    }
+    if (shad) {
+        at = add_chunk(buffer, at, "SHAD", 4);
+        put_le(buffer->bytes + at, (uint32_t)-2);
+        at += 4;
+    }
+    if (norm) {
+        at = add_chunk(buffer, at, "NORM", 36);
+        at += 36;
+    }
+    buffer->size = at;
+}
+
+static void test_models(void)
+{
+    Buffer m;
+    CsmView view;
+
+    make_csm1(&m, 3, 1);
+    check("csm1: good", media_check_csm(m.bytes, m.size, &view) == NULL && view.version == 1 && view.verts == 3 && view.tris == 1);
+    make_csm1(&m, 3, 1);
+    check("csm1: short by one byte", media_check_csm(m.bytes, m.size - 1, NULL) != NULL);
+    check("csm1: long by one byte", media_check_csm(m.bytes, m.size + 1, NULL) != NULL);
+    make_csm1(&m, 3, 1);
+    put_le(m.bytes + 8, 0);
+    check("csm1: no vertex", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    make_csm1(&m, 3, 1);
+    put_le(m.bytes + 8, 0xffffffffu);
+    check("csm1: huge vertex count", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    make_csm1(&m, 3, 1);
+    put_le(m.bytes + 20, 0x7f800000u);
+    check("csm1: infinity", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    make_csm1(&m, 3, 1);
+    put_le(m.bytes + 20, 0x7fc00000u);
+    check("csm1: not a number", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    make_csm1(&m, 3, 1);
+    put_le(m.bytes + 20 + 3 * 36, 3);
+    check("csm1: triangle past the vertices", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    check("csm: empty", media_check_csm(m.bytes, 0, NULL) != NULL);
+    check("csm: null", media_check_csm(NULL, 100, NULL) != NULL);
+    m.bytes[0] = 'X';
+    check("csm: wrong tag", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    make_csm1(&m, 3, 1);
+    put_le(m.bytes + 4, 3);
+    check("csm: version 3", media_check_csm(m.bytes, m.size, NULL) != NULL);
+
+    make_csm2(&m, 0, 0, 0);
+    check("csm2: good", media_check_csm(m.bytes, m.size, &view) == NULL && view.version == 2 && view.verts == 3 && !view.smooth);
+    make_csm2(&m, 1, 1, 1);
+    check("csm2: all chunks", media_check_csm(m.bytes, m.size, &view) == NULL && view.have_texc && view.have_shad && view.have_normal);
+    make_csm2(&m, 0, 1, 0);
+    put_le(m.bytes + m.size - 4, 1);
+    check("csm2: smooth shading", media_check_csm(m.bytes, m.size, &view) == NULL && view.smooth);
+    make_csm2(&m, 0, 1, 0);
+    put_le(m.bytes + m.size - 4, 7);
+    check("csm2: shading out of range", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    make_csm2(&m, 0, 0, 0);
+    check("csm2: cut chunk", media_check_csm(m.bytes, m.size - 5, NULL) != NULL);
+    make_csm2(&m, 0, 0, 0);
+    put_le(m.bytes + 12, 0x7fffffffu);
+    check("csm2: chunk longer than the file", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    make_csm2(&m, 0, 0, 0);
+    memcpy(m.bytes + 8 + 8 + 36, "VERT", 4);
+    check("csm2: chunk twice", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    make_csm2(&m, 0, 0, 0);
+    memcpy(m.bytes + 8 + 8 + 36, "XXXX", 4);
+    check("csm2: no TRIS chunk", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    make_csm2(&m, 0, 0, 0);
+    put_le(m.bytes + m.size - 4, 3);
+    check("csm2: triangle past the vertices", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    make_csm2(&m, 1, 0, 0);
+    put_le(m.bytes + m.size - 28 + 4, 0);
+    check("csm2: TEXC with a wrong size", media_check_csm(m.bytes, m.size - 4, NULL) != NULL);
+}
+
+/* ---- sounds ---- */
+
+static void make_wav(Buffer *buffer, int channels, int rate, int bits, uint32_t data_length)
+{
+    size_t at = 12;
+
+    memset(buffer, 0, sizeof *buffer);
+    memcpy(buffer->bytes, "RIFF", 4);
+    memcpy(buffer->bytes + 8, "WAVE", 4);
+    memcpy(buffer->bytes + at, "fmt ", 4);
+    put_le(buffer->bytes + at + 4, 16);
+    buffer->bytes[at + 8] = 1;
+    buffer->bytes[at + 10] = (uint8_t)channels;
+    put_le(buffer->bytes + at + 12, (uint32_t)rate);
+    buffer->bytes[at + 22] = (uint8_t)bits;
+    at += 24;
+    memcpy(buffer->bytes + at, "data", 4);
+    put_le(buffer->bytes + at + 4, data_length);
+    buffer->size = at + 8 + data_length;
+    put_le(buffer->bytes + 4, (uint32_t)buffer->size - 8);
+}
+
+static void test_sounds(void)
+{
+    Buffer w;
+
+    make_wav(&w, 1, 22050, 16, 200);
+    check("wav: good", media_check_wav(w.bytes, w.size) == NULL);
+    make_wav(&w, 1, 8000, 8, 100);
+    check("wav: good 8 bit", media_check_wav(w.bytes, w.size) == NULL);
+    make_wav(&w, 2, 22050, 16, 200);
+    check("wav: stereo", media_check_wav(w.bytes, w.size) != NULL);
+    make_wav(&w, 1, 3999, 16, 200);
+    check("wav: rate too low", media_check_wav(w.bytes, w.size) != NULL);
+    make_wav(&w, 1, 96001, 16, 200);
+    check("wav: rate too high", media_check_wav(w.bytes, w.size) != NULL);
+    make_wav(&w, 1, 22050, 24, 200);
+    check("wav: 24 bit", media_check_wav(w.bytes, w.size) != NULL);
+    make_wav(&w, 1, 22050, 16, 0);
+    check("wav: no samples", media_check_wav(w.bytes, w.size) != NULL);
+    make_wav(&w, 1, 22050, 16, 200);
+    check("wav: data cut", media_check_wav(w.bytes, w.size - 1) != NULL);
+    make_wav(&w, 1, 22050, 16, 200);
+    w.bytes[20] = 3;
+    check("wav: float format", media_check_wav(w.bytes, w.size) != NULL);
+    make_wav(&w, 1, 22050, 16, 200);
+    memcpy(w.bytes + 36, "junk", 4);
+    check("wav: no data chunk", media_check_wav(w.bytes, w.size) != NULL);
+    check("wav: too short for a header", media_check_wav(w.bytes, 8) != NULL);
+    check("wav: rule for 30 seconds", media_wav_rules_ok(8000, 1, 1, 8000 * 30) && !media_wav_rules_ok(8000, 1, 1, 8000 * 30 + 1));
+}
+
+/* ---- pictures ---- */
+
+static uint32_t crc_of(const uint8_t *bytes, size_t count)
+{
+    uint32_t c = 0xffffffffu;
+    size_t i;
+    int k;
+
+    for (i = 0; i < count; i++) {
+        c ^= bytes[i];
+        for (k = 0; k < 8; k++)
+            c = (c & 1u) ? 0xedb88320u ^ (c >> 1) : c >> 1;
+    }
+    return c ^ 0xffffffffu;
+}
+
+static size_t png_chunk(Buffer *buffer, size_t at, const char *type, const uint8_t *data, uint32_t length)
+{
+    put_be(buffer->bytes + at, length);
+    memcpy(buffer->bytes + at + 4, type, 4);
+    if (length > 0)
+        memcpy(buffer->bytes + at + 8, data, length);
+    put_be(buffer->bytes + at + 8 + length, crc_of(buffer->bytes + at + 4, 4 + (size_t)length));
+    return at + 12 + length;
+}
+
+static void make_png(Buffer *buffer, uint32_t width, uint32_t height, int depth, int color, int palette, int data)
+{
+    static const uint8_t signature[8] = {0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a};
+    uint8_t header[13];
+    uint8_t colors[6] = {1, 2, 3, 4, 5, 6};
+    uint8_t pixels[4] = {0x78, 0x01, 0, 0};
+    size_t at = 8;
+
+    memset(buffer, 0, sizeof *buffer);
+    memcpy(buffer->bytes, signature, 8);
+    put_be(header, width);
+    put_be(header + 4, height);
+    header[8] = (uint8_t)depth;
+    header[9] = (uint8_t)color;
+    header[10] = header[11] = header[12] = 0;
+    at = png_chunk(buffer, at, "IHDR", header, 13);
+    if (palette)
+        at = png_chunk(buffer, at, "PLTE", colors, 6);
+    if (data)
+        at = png_chunk(buffer, at, "IDAT", pixels, 4);
+    at = png_chunk(buffer, at, "IEND", NULL, 0);
+    buffer->size = at;
+}
+
+static void test_pictures(void)
+{
+    Buffer p;
+
+    make_png(&p, 16, 16, 8, 6, 0, 1);
+    check("png: good", media_check_png(p.bytes, p.size) == NULL);
+    make_png(&p, 16, 16, 8, 3, 1, 1);
+    check("png: good indexed", media_check_png(p.bytes, p.size) == NULL);
+    make_png(&p, 16, 16, 8, 3, 0, 1);
+    check("png: indexed without palette", media_check_png(p.bytes, p.size) != NULL);
+    make_png(&p, 4096, 4096, 8, 2, 0, 1);
+    check("png: 4096 by 4096", media_check_png(p.bytes, p.size) == NULL);
+    make_png(&p, 4097, 16, 8, 2, 0, 1);
+    check("png: too wide", media_check_png(p.bytes, p.size) != NULL);
+    make_png(&p, 16, 0, 8, 2, 0, 1);
+    check("png: no height", media_check_png(p.bytes, p.size) != NULL);
+    make_png(&p, 0xffffffffu, 0xffffffffu, 8, 2, 0, 1);
+    check("png: huge", media_check_png(p.bytes, p.size) != NULL);
+    make_png(&p, 16, 16, 16, 2, 0, 1);
+    check("png: 16 bit", media_check_png(p.bytes, p.size) != NULL);
+    make_png(&p, 16, 16, 8, 5, 0, 1);
+    check("png: color type 5", media_check_png(p.bytes, p.size) != NULL);
+    make_png(&p, 16, 16, 8, 2, 0, 0);
+    check("png: no data", media_check_png(p.bytes, p.size) != NULL);
+    make_png(&p, 16, 16, 8, 2, 0, 1);
+    p.bytes[20] ^= 1;
+    check("png: wrong checksum", media_check_png(p.bytes, p.size) != NULL);
+    make_png(&p, 16, 16, 8, 2, 0, 1);
+    check("png: cut", media_check_png(p.bytes, p.size - 3) != NULL);
+    make_png(&p, 16, 16, 8, 2, 0, 1);
+    check("png: bytes after the end", (p.bytes[p.size] = 0, media_check_png(p.bytes, p.size + 1)) != NULL);
+    make_png(&p, 16, 16, 8, 2, 0, 1);
+    p.bytes[8] = 0xff;
+    check("png: chunk longer than the file", media_check_png(p.bytes, p.size) != NULL);
+    check("png: not a png", media_check_png((const uint8_t *)"GIF89a......................................", 40) != NULL);
+}
+
+
+/* ---- map files ---- */
+
+typedef struct MapBuffer {
+    uint8_t bytes[MAP_MAX];
+    size_t size;
+} MapBuffer;
+
+static MapBuffer map;
+
+static void map_int(size_t at, uint32_t value)
+{
+    put_le(map.bytes + at, value);
+}
+
+/* A block of version 2 with one surface and one box. */
+static void make_sbl(int version)
+{
+    size_t at = 0, i;
+
+    memset(&map, 0, sizeof map);
+    map_int(at, (uint32_t)version);
+    at += 4;
+    map_int(at, 2); map_int(at + 4, 2); map_int(at + 8, 2);       /* size */
+    at += 12 + 24;                                                  /* floor, ceiling, walls */
+    map_int(at, 1);                                                 /* one surface */
+    at += 4;
+    map_int(at, 3); map_int(at + 4, 4); map_int(at + 8, 3); map_int(at + 12, 4); map_int(at + 16, 5);
+    at += 24;
+    for (i = 0; i < 80; i++)
+        put_float(map.bytes + at + i * 4, (float)i);
+    at += 320;
+    if (version > 1) {
+        map_int(at, 1);
+        at += 4;
+        for (i = 0; i < 24; i++)
+            put_float(map.bytes + at + i * 4, (float)i);
+        at += 96 + 24 + 4;
+    }
+    map.size = at;
+}
+
+/* A building of the given version with an empty 2 by 2 by 1 plan: (2+1)*(2+1) cells and one block name. */
+static void make_sbb(int version)
+{
+    size_t at = 0, cell, cells = 9;
+
+    memset(&map, 0, sizeof map);
+    map_int(at, (uint32_t)version);
+    at += 4 + 64;
+    map_int(at, 2); map_int(at + 4, 2); map_int(at + 8, 1);
+    at += 12;
+    map_int(at, 1);                                                 /* one material */
+    at += 4 + 64;
+    map_int(at, 1);                                                 /* one block */
+    at += 4 + 64;
+    for (cell = 0; cell < cells; cell++) {
+        at += 8;                                                     /* outer, inner */
+        if (version > 6)
+            at += 4;
+        at += 12 + 32 + 8;
+        if (version > 9)
+            at += 8;
+    }
+    if (version > 8)
+        at += 16 * 24;
+    map.size = at;
+}
+
+/* The offset of the first cell of the building that make_sbb makes. */
+#define SBB_FIRST_CELL (4 + 64 + 12 + 4 + 64 + 4 + 64)
+
+/* A city with 2 intersections, 1 street, 1 building. */
+static void make_sbc(void)
+{
+    size_t at = 0;
+
+    memset(&map, 0, sizeof map);
+    map_int(at, 6);
+    at += 4;
+    map_int(at, 2);
+    at += 4 + 24;
+    map_int(at, 1);
+    at += 4;
+    map_int(at + 4, 1);                                              /* a = 0, b = 1 */
+    memcpy(map.bytes + at + 20, "Main", 4);
+    at += 52;
+    at += 0x100000;
+    map_int(at, 1);
+    at += 4;
+    memcpy(map.bytes + at, "bank1", 5);
+    map_int(at + 64 + 12, 2);                                        /* turns */
+    at += 80;
+    map.size = at;
+}
+
+static void test_maps(void)
+{
+    make_sbl(2);
+    check("sbl: good", map_check_block(map.bytes, map.size) == NULL);
+    make_sbl(1);
+    check("sbl: good version 1", map_check_block(map.bytes, map.size) == NULL);
+    make_sbl(2);
+    check("sbl: cut", map_check_block(map.bytes, map.size - 1) != NULL);
+    make_sbl(2);
+    map_int(0, 3);
+    check("sbl: version 3", map_check_block(map.bytes, map.size) != NULL);
+    make_sbl(2);
+    map_int(4, 17);
+    check("sbl: size 17", map_check_block(map.bytes, map.size) != NULL);
+    make_sbl(2);
+    map_int(4, 0);
+    check("sbl: size 0", map_check_block(map.bytes, map.size) != NULL);
+    make_sbl(2);
+    map_int(4 + 36, 1025);
+    check("sbl: 1025 surfaces", map_check_block(map.bytes, map.size) != NULL);
+    make_sbl(2);
+    map_int(4 + 40 + 16, 16);
+    check("sbl: texture slot 16", map_check_block(map.bytes, map.size) != NULL);
+    make_sbl(2);
+    map_int(4 + 40, 4);
+    check("sbl: degree 4", map_check_block(map.bytes, map.size) != NULL);
+    make_sbl(2);
+    map_int(4 + 40 + 24, 0x7f800000u);
+    check("sbl: infinity", map_check_block(map.bytes, map.size) != NULL);
+    make_sbl(2);
+    map_int(map.size - 124 - 4, 1025);
+    check("sbl: 1025 boxes", map_check_block(map.bytes, map.size) != NULL);
+    make_sbl(2);
+    map_int(map.size - 8, 16);
+    check("sbl: box slot 16", map_check_block(map.bytes, map.size) != NULL);
+
+    make_sbb(10);
+    check("sbb: good version 10", map_check_building(map.bytes, map.size) == NULL);
+    make_sbb(6);
+    check("sbb: good version 6", map_check_building(map.bytes, map.size) == NULL);
+    make_sbb(10);
+    check("sbb: cut", map_check_building(map.bytes, map.size - 1) != NULL);
+    make_sbb(10);
+    map_int(0, 11);
+    check("sbb: version 11", map_check_building(map.bytes, map.size) != NULL);
+    make_sbb(10);
+    map_int(4 + 64, 64);
+    check("sbb: size 64", map_check_building(map.bytes, map.size) != NULL);
+    make_sbb(10);
+    map_int(4 + 64 + 12, 257);
+    check("sbb: 257 materials", map_check_building(map.bytes, map.size) != NULL);
+    make_sbb(10);
+    map_int(SBB_FIRST_CELL, 0x80000000u);
+    check("sbb: block word of block 0", map_check_building(map.bytes, map.size) == NULL);
+    make_sbb(10);
+    map_int(SBB_FIRST_CELL, 0x80000001u);
+    check("sbb: block word past the list", map_check_building(map.bytes, map.size) != NULL);
+    make_sbb(10);
+    map_int(SBB_FIRST_CELL, 0x20000000u);
+    check("sbb: block word with a bad bit", map_check_building(map.bytes, map.size) != NULL);
+    make_sbb(10);
+    map_int(SBB_FIRST_CELL + 4 + 4, 16);
+    check("sbb: value out of range", map_check_building(map.bytes, map.size) != NULL);
+    make_sbb(10);
+    map_int(SBB_FIRST_CELL + 64, 5);
+    check("sbb: guard direction 5", map_check_building(map.bytes, map.size) != NULL);
+
+    make_sbc();
+    check("sbc: good", map_check_city(map.bytes, map.size) == NULL);
+    make_sbc();
+    check("sbc: cut", map_check_city(map.bytes, map.size - 1) != NULL);
+    make_sbc();
+    check("sbc: long", map_check_city(map.bytes, map.size + 1) != NULL);
+    make_sbc();
+    map_int(0, 5);
+    check("sbc: version 5", map_check_city(map.bytes, map.size) != NULL);
+    make_sbc();
+    map_int(4, 1025);
+    check("sbc: 1025 intersections", map_check_city(map.bytes, map.size) != NULL);
+    make_sbc();
+    map_int(4 + 4 + 24 + 4 + 4, 2);
+    check("sbc: street to an intersection that is missing", map_check_city(map.bytes, map.size) != NULL);
+    make_sbc();
+    memset(map.bytes + 4 + 4 + 24 + 4 + 20, 'x', 32);
+    check("sbc: street name with no end", map_check_city(map.bytes, map.size) != NULL);
+    make_sbc();
+    map_int(map.size - 80 + 64 + 12, 4);
+    check("sbc: building turned 4 times", map_check_city(map.bytes, map.size) != NULL);
+    make_sbc();
+    memset(map.bytes + map.size - 80, 'x', 64);
+    check("sbc: building name with no end", map_check_city(map.bytes, map.size) != NULL);
+    check("sbc: null", map_check_city(NULL, 10) != NULL);
+}
+
+/* ---- the deep scan of the catalog ---- */
+
+#define DISK_MAX 16
+
+typedef struct DiskFile {
+    char path[96];
+    Buffer data;
+} DiskFile;
+
+static DiskFile disk[DISK_MAX];
+static int disk_count;
+
+static void disk_add(const char *path, const Buffer *data)
+{
+    snprintf(disk[disk_count].path, sizeof disk[disk_count].path, "%s", path);
+    disk[disk_count].data = *data;
+    disk_count++;
+}
+
+static void disk_text(const char *path, const char *text)
+{
+    Buffer data;
+
+    memset(&data, 0, sizeof data);
+    memcpy(data.bytes, text, strlen(text));
+    data.size = strlen(text);
+    disk_add(path, &data);
+}
+
+static void fake_list(void *context, const char *folder, void (*visit)(void *user, const char *name, int is_folder), void *user)
+{
+    size_t length = strlen(folder);
+    char seen[DISK_MAX][64];
+    int seen_count = 0, i, j;
+
+    (void)context;
+    for (i = 0; i < disk_count; i++) {
+        const char *rest;
+        char name[64];
+        size_t n;
+        int is_folder, known = 0;
+
+        if (strncmp(disk[i].path, folder, length) != 0 || disk[i].path[length] != '/')
+            continue;
+        rest = disk[i].path + length + 1;
+        n = strcspn(rest, "/");
+        if (n == 0 || n >= sizeof name)
+            continue;
+        memcpy(name, rest, n);
+        name[n] = 0;
+        is_folder = rest[n] == '/';
+        for (j = 0; j < seen_count; j++)
+            if (strcmp(seen[j], name) == 0)
+                known = 1;
+        if (!known) {
+            strcpy(seen[seen_count++], name);
+            visit(user, name, is_folder);
+        }
+    }
+}
+
+static unsigned char *fake_read(void *context, const char *path, size_t max, size_t *size)
+{
+    int i;
+
+    (void)context;
+    for (i = 0; i < disk_count; i++)
+        if (strcmp(disk[i].path, path) == 0) {
+            unsigned char *copy;
+
+            if (disk[i].data.size > max)
+                return NULL;
+            copy = malloc(disk[i].data.size + 1);
+            memcpy(copy, disk[i].data.bytes, disk[i].data.size);
+            *size = disk[i].data.size;
+            return copy;
+        }
+    return NULL;
+}
+
+static const HostFs fake_fs = {NULL, fake_list, fake_read};
+
+static void test_catalog(void)
+{
+    HostCatalog catalog;
+    OfferLimits limits = offer_default_limits();
+    Buffer good_png, bad_png, good_wav, good_csm, bad_csm;
+    int i, found = 0;
+
+    make_png(&good_png, 16, 16, 8, 6, 0, 1);
+    make_png(&bad_png, 16, 16, 16, 6, 0, 1);
+    make_wav(&good_wav, 1, 22050, 16, 200);
+    make_csm1(&good_csm, 3, 1);
+    make_csm1(&bad_csm, 3, 1);
+    put_le(bad_csm.bytes + 20, 0x7f800000u);
+    disk_count = 0;
+    disk_text("mods/good/mod.ini", "id=good\nname=Good\nversion=1\nmin_api=1\n");
+    disk_add("mods/good/texture/a.png", &good_png);
+    disk_add("mods/good/sound/a.wav", &good_wav);
+    disk_add("mods/good/model/a.csm", &good_csm);
+    disk_text("mods/bad/mod.ini", "id=bad\nname=Bad\nversion=1\nmin_api=1\n");
+    disk_add("mods/bad/texture/a.png", &bad_png);
+    disk_add("mods/bad/model/a.csm", &bad_csm);
+    disk_add("mods/bad/sound/a.wav", &good_wav);
+
+    host_catalog_scan(&catalog, &fake_fs, "mods", &limits);
+    check("shallow: the bad files pass the shallow check", catalog.mod_count == 2 && catalog.issue_count == 0);
+    host_catalog_free(&catalog);
+
+    host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 1);
+    check("deep: only the good mod stays, with 3 files",
+          catalog.mod_count == 1 && strcmp(catalog.mods[0].id, "good") == 0 && catalog.mods[0].file_count == 3);
+    for (i = 0; i < catalog.issue_count; i++)
+        found += strstr(catalog.issues[i], "bad") != NULL && strstr(catalog.issues[i], "refused") != NULL;
+    check("deep: the issue names the mod and says refused", found == 1);
+    host_catalog_free(&catalog);
+
+    check("problem: a map file is checked", host_content_problem("data/city.sbc", (const unsigned char *)"x", 1) != NULL);
+    check("problem: a bad picture", host_content_problem("texture/a.png", bad_png.bytes, bad_png.size) != NULL);
+}
+
+int main(void)
+{
+    test_models();
+    test_sounds();
+    test_pictures();
+    test_maps();
+    test_catalog();
+    printf("%d checks, %d failed\n", checks, failures);
+    return failures != 0;
+}

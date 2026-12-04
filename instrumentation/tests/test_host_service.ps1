@@ -50,6 +50,8 @@ try {
     # The message and the image of the server (the consent screen).
     New-Item -ItemType Directory -Force -Path $temp | Out-Null
     [IO.File]::WriteAllBytes((Join-Path $temp 'icon.png'), $icon)
+    # The cap of connections for one address (the default is 16): 4 makes the test short.
+    $env:OVERROSA_HOST_PER_IP = '4'
     $env:OVERROSA_HOST_MOTD = 'Test server message'
     $env:OVERROSA_HOST_ICON = (Join-Path $temp 'icon.png')
     # policy, expected status, maps flag
@@ -104,6 +106,42 @@ try {
             $assetLinesAfter = @(Select-String -Path $log -Pattern 'GET /overrosa/v1/asset/').Count
             if ($joinProcess.ExitCode -eq 0 -and $assetLinesAfter -eq $assetLines) { Write-Host 'PASS a second join with the cache downloads nothing' }
             else { Write-Host ('FAIL the second join: exit ' + $joinProcess.ExitCode + ', asset requests ' + $assetLines + ' then ' + $assetLinesAfter); $failed++ }
+        }
+        if ($index -eq 1) {
+            # Slow peers. Three connections that say nothing must not delay a real client (the old service
+            # waited 5 s for each of them), and the fifth connection of one address is turned away with 503.
+            $idle = @()
+            for ($k = 0; $k -lt 3; $k++) {
+                $c = New-Object Net.Sockets.TcpClient
+                $c.Connect('127.0.0.1', $port)
+                $idle += $c
+            }
+            $timer = [Diagnostics.Stopwatch]::StartNew()
+            $slowProbe = Start-Process -FilePath $probe -ArgumentList ($port.ToString() + ' ok 1') -NoNewWindow -PassThru -Wait `
+                -RedirectStandardOutput ($probeLog + '.slow')
+            $timer.Stop()
+            if ($slowProbe.ExitCode -eq 0 -and $timer.ElapsedMilliseconds -lt 4000) { Write-Host ('PASS a client is served while 3 peers are silent (' + $timer.ElapsedMilliseconds + ' ms)') }
+            else { Write-Host ('FAIL a client with silent peers around: exit ' + $slowProbe.ExitCode + ', ' + $timer.ElapsedMilliseconds + ' ms'); $failed++ }
+            Start-Sleep -Milliseconds 300
+            $c = New-Object Net.Sockets.TcpClient
+            $c.Connect('127.0.0.1', $port)
+            $idle += $c
+            Start-Sleep -Milliseconds 300
+            $extra = New-Object Net.Sockets.TcpClient
+            $extra.Connect('127.0.0.1', $port)
+            $extra.ReceiveTimeout = 2000
+            $buffer = New-Object byte[] 64
+            try { $got = $extra.GetStream().Read($buffer, 0, 64) } catch { $got = 0 }
+            $answerText = [Text.Encoding]::ASCII.GetString($buffer, 0, $got)
+            if ($answerText -like 'HTTP/1.1 503*') { Write-Host 'PASS the fifth connection of one address gets 503' }
+            else { Write-Host ('FAIL the fifth connection: [' + $answerText + ']'); $failed++ }
+            foreach ($c in ($idle + $extra)) { $c.Close() }
+            # The silent peers are gone, so the address can connect again.
+            Start-Sleep -Milliseconds 500
+            $again = Start-Process -FilePath $probe -ArgumentList ($port.ToString() + ' ok 1') -NoNewWindow -PassThru -Wait `
+                -RedirectStandardOutput ($probeLog + '.again')
+            if ($again.ExitCode -eq 0) { Write-Host 'PASS the slots are free again after the peers leave' }
+            else { Write-Host 'FAIL the slots did not come back'; $failed++ }
         }
         try { $process.Kill() } catch { }
         if ($probeProcess.ExitCode -eq 0) { Write-Host ('PASS ' + $label) }

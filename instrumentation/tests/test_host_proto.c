@@ -986,6 +986,112 @@ static void test_http_assets(void)
     host_destroy(host);
 }
 
+/* A disk that counts the reads, to see when the module touches it. */
+static int read_count;
+
+static unsigned char *counting_read(void *context, const char *path, size_t max, size_t *size)
+{
+    read_count++;
+    return disk_read(context, path, max, size);
+}
+
+static const HostFs counting_fs = {NULL, disk_list, counting_read};
+
+/* The two steps of a request, and the two steps of a reload: the module reads no file in the first step. */
+static void test_two_steps(void)
+{
+    Host *host;
+    HostConfig config;
+    HostAddress a = address_of(10, 0, 0, 1, 5000);
+    WireRing ring;
+    char session[17], hash[65];
+    HostHttpReply reply;
+    HostHttpRequest request;
+    HostScan *scan;
+    const HostFile *file;
+    int before, mods_before;
+
+    build_disk();
+    memset(&policy_log, 0, sizeof policy_log);
+    policy_log.overrosa = HOST_ACCEPT;
+    memset(&config, 0, sizeof config);
+    config.fs = &counting_fs;
+    config.root = "mods";
+    config.limits = offer_default_limits();
+    config.policy = test_policy;
+    config.policy_user = &policy_log;
+    config.random = test_random;
+    host = host_create(&config);
+    handshake(host, &a, 0, 1, &ring);
+    session_text(&ring, session);
+    file = &host_catalog(host)->mods[0].files[0];
+    strcpy(hash, file->sha256);
+    reply = post_offer(host, &a, session, request_all, strlen(request_all));
+    reply_free(&reply);
+
+    memset(&request, 0, sizeof request);
+    {
+        char path[128];
+
+        snprintf(path, sizeof path, "/overrosa/v1/asset/%s", hash);
+        request.method = "GET";
+        request.path = path;
+        request.session = session;
+        request.from = a;
+        before = read_count;
+        host_http_prepare(host, &request, 1000, &reply);
+        check("two steps: prepare reads no file", read_count == before);
+        check("two steps: prepare says pending, with no status or body",
+              reply.pending == 1 && reply.status == 0 && reply.body == NULL && reply.file_size == file->size);
+        host_http_finish(host, &reply);
+        check("two steps: finish reads the file once", read_count == before + 1);
+        check("two steps: finish gives 200 and the bytes", reply.status == 200 && reply.pending == 0 &&
+                                                               reply.body != NULL && reply.body_length == file->size);
+        host_http_finish(host, &reply);
+        check("two steps: a second finish changes nothing", read_count == before + 1 && reply.status == 200);
+        reply_free(&reply);
+
+        /* A reload between the steps does not touch a reply that is already prepared. */
+        host_http_prepare(host, &request, 1000, &reply);
+        host_reload(host);
+        host_http_finish(host, &reply);
+        check("two steps: a reload between the steps keeps the reply", reply.status == 200);
+        reply_free(&reply);
+
+        /* A file that changes between the steps is 404. */
+        host_http_prepare(host, &request, 1000, &reply);
+        check("two steps: the offer is old after a reload, so 404 at once", reply.pending == 0 && reply.status == 404);
+        reply_free(&reply);
+        reply = post_offer(host, &a, session, request_all, strlen(request_all));
+        reply_free(&reply);
+        host_http_prepare(host, &request, 1000, &reply);
+        free(file_data[2]);
+        file_data[2] = calloc(1, 301);
+        memcpy(file_data[2], "CSMo", 4);
+        file_data[2][50] = 7;
+        host_http_finish(host, &reply);
+        check("two steps: a file that changed between the steps is 404", reply.status == 404);
+        reply_free(&reply);
+    }
+
+    /* A scan needs no host and changes nothing until it is applied. */
+    build_disk();
+    disk_text("mods/extra/mod.ini", "id=extra\nname=Extra\nversion=1.0\nmin_api=1\n");
+    disk_file("mods/extra/texture/desert02.png", png_header, 8, 120);
+    mods_before = host_catalog(host)->mod_count;
+    scan = host_scan(&config);
+    check("scan: a scan changes nothing", scan != NULL && host_catalog(host)->mod_count == mods_before);
+    check("scan: apply takes the new mod in", host_apply(host, scan) == mods_before + 1 &&
+                                                  host_catalog(host)->mod_count == mods_before + 1);
+    check("scan: apply with no scan changes nothing", host_apply(host, NULL) == mods_before + 1);
+    scan = host_scan(&config);
+    host_scan_free(scan);
+    host_scan_free(NULL);
+    check("scan: a scan can be dropped", host_catalog(host)->mod_count == mods_before + 1);
+    check("scan: a config with no disk gives no scan", host_scan(NULL) == NULL);
+    host_destroy(host);
+}
+
 /* The message of the day and the image of the server. */
 static void test_info(void)
 {
@@ -1234,6 +1340,7 @@ int main(void)
     test_client_fit();
     test_decisions_in_offer();
     test_http_assets();
+    test_two_steps();
     test_info();
     test_plugins();
     test_server_info();

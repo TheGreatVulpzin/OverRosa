@@ -271,7 +271,7 @@ One audit gives both the real limits of the game and the places where it is slow
 4. Tests: policy accept, refuse and ignore. A client that is too small for the pack. A required entry that the client cannot load.
 5. Done when the service serves a folder and a test client reads the offer.
 
-Status (2026-12-02): done. `docs/host.md` describes the module. The service `overrosa_host.exe` serves a folder and `host_probe.exe` reads the offer and downloads the files (test script `instrumentation/tests/test_host_service.ps1`). The pack tool (item 1) is not built: the host reads a mod folder as it is, and the catalog hashes the files.
+Status (2026-12-02): done. `docs/host.md` describes the module. The service `overrosa_host.exe` serves a folder and `host_probe.exe` reads the offer and downloads the files (test script `instrumentation/tests/test_host_service.ps1`). The pack tool (item 1): a checker (2026-12-03): `overrosa_pack.exe` runs the rules of the client on each file of a mod folder (`docs/pack.md`). It does not convert glTF or write `files.txt` yet. The host reads a mod folder as it is, and the catalog hashes the files.
 
 ### M5. Network client
 
@@ -283,11 +283,15 @@ Status (2026-12-02): done. `docs/host.md` describes the module. The service `ove
 
 ### M6. Maps and models end to end
 
+Status (2026-12-03): steps 1 and 2 are done on the branch `m8-server-host`. A mod brings `data/city.sbc`, `data/building/*.sbb` and `data/block/*.sbl`. The game server loads them before it reads its map, the client takes the same files from the offer, and the checks are in `src/common/map_check.c` (`docs/server-host.md`, "The map of a mod"). The scenario `mapgame` plays on a real game server with a map mod. `tools/pack_mod.py` builds the folder of a mod from a source folder and converts models (`docs/pack.md`). Step 3 is done in the part that is a rule: a client without OverRosa is refused on a map server (`test_server_world.py`). A play test with two real clients is the owner step.
+
 1. A map pack: the host serves it, the server loads the same files, the client loads them and the two stay in sync (play test, same positions, same buildings).
 2. The converter from `.glb` and `.obj` to `.csm` and a model pack.
 3. A play test with two clients, one OverRosa and one without OverRosa. The second must get the `hold` game or a refusal, as the server policy says (the holding game itself belongs to SubVulpes).
 
 ### M7. Security gate and release 0.1.0
+
+Status (2026-12-03): step 1 is done as far as the evidence goes (`security.md`, section 9). Step 4 is done: the workflows `ci.yml` and `release.yml` build the server zip, the client zip and a zip of the mod tools (`tools/release/make_mod_tools_package.ps1`); the data comes from the data releases of OpenSubRosa24. Left for the owner: the real game test with a friend, the release notes and the tag text.
 
 1. The last review pass of the security list. Close each finding or write down why it stays.
 2. Full tests, a real game test with a friend, the docs.

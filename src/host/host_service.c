@@ -2,8 +2,8 @@
  * proof that the module works over real sockets, and a tool for a test. A game server does not use
  * it: the server links the module and gives it the packets of its own socket (docs/host.md).
  *
- * The program answers one HTTP connection at a time, with a time limit on each call, so a slow
- * peer delays the others. A server that has real players needs its own network code.
+ * Each HTTP connection has its own thread, with time limits and a cap on the connections (host_net.h),
+ * so a slow peer holds only its own thread. A server that has real players needs its own network code.
  *
  * Usage: overrosa_host <folder with the mods> [port] [accept|ignore|hold|refuse] [seconds]
  */
@@ -18,69 +18,24 @@
 #include <bcrypt.h>
 
 #include "host.h"
-#include "host_head.h"
+#include "host_net.h"
 
-#define HEAD_MAX 8192
-#define PEER_TIMEOUT_MS 5000u
-#define SEND_TIMEOUT_MS 120000u
+/* ---- the lock ---- */
 
-/* ---- the disk ---- */
+/* The packets come from the main thread, and each HTTP connection has its own thread (the pool of host_net.c).
+ * Every call of the module that touches its state goes through this lock. */
+static CRITICAL_SECTION module_guard;
 
-static void fs_list(void *context, const char *folder, void (*visit)(void *, const char *, int), void *user)
-{
-    char pattern[MAX_PATH + 4];
-    WIN32_FIND_DATAA data;
-    HANDLE find;
-
-    (void)context;
-    if (snprintf(pattern, sizeof pattern, "%s\\*", folder) >= (int)sizeof pattern)
-        return;
-    find = FindFirstFileA(pattern, &data);
-    if (find == INVALID_HANDLE_VALUE)
-        return;
-    do {
-        if (strcmp(data.cFileName, ".") == 0 || strcmp(data.cFileName, "..") == 0)
-            continue;
-        /* A link can lead out of the mod folder, so the module never sees it. */
-        if (data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)
-            continue;
-        visit(user, data.cFileName, (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0);
-    } while (FindNextFileA(find, &data));
-    FindClose(find);
-}
-
-static unsigned char *fs_read(void *context, const char *path, size_t max, size_t *size)
-{
-    FILE *file = fopen(path, "rb");
-    long length;
-    unsigned char *data;
-
-    (void)context;
-    if (file == NULL)
-        return NULL;
-    if (fseek(file, 0, SEEK_END) != 0 || (length = ftell(file)) < 0 || (size_t)length > max ||
-        fseek(file, 0, SEEK_SET) != 0) {
-        fclose(file);
-        return NULL;
-    }
-    data = malloc((size_t)length + 1);
-    if (data == NULL || fread(data, 1, (size_t)length, file) != (size_t)length) {
-        free(data);
-        fclose(file);
-        return NULL;
-    }
-    fclose(file);
-    *size = (size_t)length;
-    return data;
-}
-
-static void random_bytes(void *user, uint8_t *out, size_t count)
+static void module_lock(void *user)
 {
     (void)user;
-    if (BCryptGenRandom(NULL, out, (ULONG)count, BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0) {
-        fprintf(stderr, "no secure random source\n");
-        exit(1);
-    }
+    EnterCriticalSection(&module_guard);
+}
+
+static void module_unlock(void *user)
+{
+    (void)user;
+    LeaveCriticalSection(&module_guard);
 }
 
 /* ---- the policy ---- */
@@ -97,171 +52,6 @@ static HostDecision policy(void *user, const HostClient *client, char reason[HOS
     fflush(stdout);
     snprintf(reason, HOST_REASON_SIZE, "This server does not take this client.");
     return policy_decision;
-}
-
-/* ---- HTTP ---- */
-
-typedef struct HttpIn {
-    char method[8];
-    char path[256];
-    char session[40];
-    unsigned char head[HEAD_MAX + 1];
-    size_t head_length;
-    unsigned char body[HOST_REQUEST_MAX_BYTES + 1];
-    size_t body_length;
-} HttpIn;
-
-static int wait_readable(SOCKET s, uint64_t deadline)
-{
-    fd_set set;
-    struct timeval wait;
-    uint64_t now = GetTickCount64();
-
-    if (now >= deadline)
-        return 0;
-    FD_ZERO(&set);
-    FD_SET(s, &set);
-    wait.tv_sec = (long)((deadline - now) / 1000);
-    wait.tv_usec = (long)((deadline - now) % 1000 * 1000);
-    return select(0, &set, NULL, NULL, &wait) > 0;
-}
-
-/* Read the request. Return 0 for good, or an HTTP status to send. */
-static int read_request(SOCKET s, HttpIn *in)
-{
-    uint64_t deadline = GetTickCount64() + PEER_TIMEOUT_MS;
-    HostHead head;
-    size_t have_body;
-    int status = HOST_HEAD_MORE;
-
-    in->head_length = 0;
-    while (status == HOST_HEAD_MORE) {
-        int got;
-
-        if (in->head_length >= HEAD_MAX)
-            return 431;
-        if (!wait_readable(s, deadline))
-            return 408;
-        got = recv(s, (char *)in->head + in->head_length, (int)(HEAD_MAX - in->head_length), 0);
-        if (got <= 0)
-            return 400;
-        in->head_length += (size_t)got;
-        in->head[in->head_length] = 0;
-        status = host_head_parse((char *)in->head, in->head_length, HOST_REQUEST_MAX_BYTES, &head);
-    }
-    if (status != 0)
-        return status;
-    memcpy(in->method, head.method, sizeof in->method);
-    memcpy(in->path, head.path, sizeof in->path);
-    memcpy(in->session, head.session, sizeof in->session);
-    have_body = in->head_length - head.head_size;
-    memcpy(in->body, in->head + head.head_size, have_body);
-    in->body_length = have_body;
-    while (in->body_length < head.content_length) {
-        int got;
-
-        if (!wait_readable(s, deadline))
-            return 408;
-        got = recv(s, (char *)in->body + in->body_length, (int)(head.content_length - in->body_length), 0);
-        if (got <= 0)
-            return 400;
-        in->body_length += (size_t)got;
-    }
-    return 0;
-}
-
-static const char *status_text(int status)
-{
-    switch (status) {
-    case 200: return "OK";
-    case 400: return "Bad Request";
-    case 403: return "Forbidden";
-    case 404: return "Not Found";
-    case 405: return "Method Not Allowed";
-    case 408: return "Request Timeout";
-    case 413: return "Payload Too Large";
-    case 431: return "Request Header Fields Too Large";
-    default: return "Error";
-    }
-}
-
-static int send_all(SOCKET s, const unsigned char *data, size_t length, uint64_t deadline)
-{
-    while (length > 0) {
-        fd_set set;
-        struct timeval wait;
-        uint64_t now = GetTickCount64();
-        int sent;
-
-        if (now >= deadline)
-            return 0;
-        FD_ZERO(&set);
-        FD_SET(s, &set);
-        wait.tv_sec = (long)((deadline - now) / 1000);
-        wait.tv_usec = (long)((deadline - now) % 1000 * 1000);
-        if (select(0, NULL, &set, NULL, &wait) <= 0)
-            return 0;
-        sent = send(s, (const char *)data, length > 65536 ? 65536 : (int)length, 0);
-        if (sent <= 0)
-            return 0;
-        data += sent;
-        length -= (size_t)sent;
-    }
-    return 1;
-}
-
-static void answer(SOCKET s, int status, const char *type, const unsigned char *body, size_t length)
-{
-    char head[256];
-    int n = snprintf(head, sizeof head,
-                     "HTTP/1.1 %d %s\r\nContent-Type: %s\r\nContent-Length: %u\r\nConnection: close\r\n\r\n", status,
-                     status_text(status), type, (unsigned)length);
-    uint64_t deadline = GetTickCount64() + SEND_TIMEOUT_MS;
-
-    if (send_all(s, (const unsigned char *)head, (size_t)n, deadline))
-        send_all(s, body, length, deadline);
-}
-
-static void to_address(const struct sockaddr_in *from, HostAddress *address)
-{
-    memset(address, 0, sizeof *address);
-    memcpy(address->ip, &from->sin_addr, 4);
-    address->ip_length = 4;
-    address->port = ntohs(from->sin_port);
-}
-
-static void serve_http(Host *host, SOCKET listener)
-{
-    struct sockaddr_in from;
-    int from_size = sizeof from;
-    SOCKET s = accept(listener, (struct sockaddr *)&from, &from_size);
-    static HttpIn in;
-    HostHttpRequest request;
-    HostHttpReply reply;
-    int status;
-
-    if (s == INVALID_SOCKET)
-        return;
-    status = read_request(s, &in);
-    if (status != 0) {
-        answer(s, status, "text/plain", (const unsigned char *)"bad request", 11);
-    } else {
-        memset(&request, 0, sizeof request);
-        request.method = in.method;
-        request.path = in.path;
-        request.session = in.session[0] != 0 ? in.session : NULL;
-        request.body = in.body;
-        request.body_length = in.body_length;
-        to_address(&from, &request.from);
-        host_http(host, &request, GetTickCount64(), &reply);
-        printf("http: %s %s -> %d (%u bytes)\n", in.method, in.path, reply.status, (unsigned)reply.body_length);
-        fflush(stdout);
-        answer(s, reply.status, reply.content_type != NULL ? reply.content_type : "text/plain", reply.body,
-               reply.body_length);
-        free(reply.body);
-    }
-    shutdown(s, SD_SEND);
-    closesocket(s);
 }
 
 /* ---- the plugins that the offer lists ---- */
@@ -390,6 +180,8 @@ int main(int argc, char **argv)
     HostConfig config;
     Host *host;
     SOCKET udp, tcp;
+    HostNetPool *pool;
+    static const HostNetLock lock = {module_lock, module_unlock, NULL};
     struct sockaddr_in bind_address;
     unsigned port = 27584, seconds = 0;
     uint64_t stop_at = 0;
@@ -415,18 +207,15 @@ int main(int argc, char **argv)
         return 2;
     if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0)
         return 1;
+    InitializeCriticalSection(&module_guard);
 
     memset(&config, 0, sizeof config);
-    {
-        static const HostFs fs = {NULL, fs_list, fs_read};
-
-        config.fs = &fs;
-    }
+    config.fs = &host_net_fs;
     config.root = argv[1];
     config.http_port = (uint16_t)port;
     config.limits = offer_default_limits();
     config.policy = policy;
-    config.random = random_bytes;
+    config.random = host_net_random;
     config.plugin_count = read_plugins();
     config.plugins = plugin_list;
     config.hide_plugins = getenv("OVERROSA_HOST_HIDE_PLUGINS") != NULL;
@@ -467,6 +256,13 @@ int main(int argc, char **argv)
         fprintf(stderr, "cannot open port %u (UDP and TCP)\n", port);
         return 1;
     }
+    pool = host_net_pool_create(host, tcp, &lock, 1);
+    if (pool != NULL && getenv("OVERROSA_HOST_PER_IP") != NULL)
+        host_net_pool_limits(pool, 0, atoi(getenv("OVERROSA_HOST_PER_IP")));
+    if (pool == NULL) {
+        fprintf(stderr, "no memory for the connections\n");
+        return 1;
+    }
     printf("listening on %s port %u (UDP and TCP). Set OVERROSA_HOST_ANY=1 to listen on every address.\n",
            getenv("OVERROSA_HOST_ANY") != NULL ? "every address," : "127.0.0.1,", port);
     fflush(stdout);
@@ -493,8 +289,10 @@ int main(int argc, char **argv)
                 HostReply reply;
                 HostVerdict verdict;
 
-                to_address(&from, &address);
+                host_net_address(&from, &address);
+                module_lock(NULL);
                 verdict = host_on_packet(host, &address, packet, (size_t)got, GetTickCount64(), &reply);
+                module_unlock(NULL);
                 if (reply.length > 0)
                     sendto(udp, (const char *)reply.data, (int)reply.length, 0, (struct sockaddr *)&from, from_size);
                 if (verdict == HOST_PACKET_GAME && got >= 5 && packet[4] == 0)
@@ -506,11 +304,13 @@ int main(int argc, char **argv)
             }
         }
         if (FD_ISSET(tcp, &set))
-            serve_http(host, tcp);
+            host_net_pool_poll(pool, 0);
     }
-    host_destroy(host);
+    if (host_net_pool_close(pool, 5000))
+        host_destroy(host);
     closesocket(udp);
     closesocket(tcp);
+    DeleteCriticalSection(&module_guard);
     WSACleanup();
     return 0;
 }

@@ -15,12 +15,12 @@ function Assert([bool]$Condition, [string]$Message) {
 }
 
 foreach ($version in @('v0.0.0', 'v0.0.0-test')) {
-    [IO.File]::WriteAllText($checksum, "$hash  OpenSubRosa-server-$version.zip`n")
+    [IO.File]::WriteAllText($checksum, "$hash  OverRosa-server-$version.zip`n")
     & $script -Version $version -Checksum $checksum -ChangelogFile $changelog -Summary 'Ready for {changelog} testing.' -Output $output | Out-Null
     $body = [IO.File]::ReadAllText($output)
     Assert ($body.Contains('Ready for {changelog} testing.')) 'Summary placeholders must stay literal.'
     Assert ($body.Contains("SHA-256: ``$hash``")) 'Checksum is missing.'
-    Assert ($body.Contains("OpenSubRosa-server-$version.zip")) 'Version is missing from the download name.'
+    Assert ($body.Contains("OverRosa-server-$version.zip")) 'Version is missing from the download name.'
     Assert ($body.Contains('* Include server data. by @tester in #1')) 'Generated change is missing.'
     Assert ($body.Contains('* @tester made their first contribution.')) 'Generated contributor is missing.'
     Assert ($body.StartsWith('Ready for {changelog} testing.')) 'The release body must start with the summary.'

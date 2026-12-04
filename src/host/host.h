@@ -4,8 +4,9 @@
  * the policy of the server what to do, and serves the offer and the files. See docs/host.md and
  * docs/protocol.md.
  *
- * The module needs no game file and no socket. The code that calls it sends the replies. All the
- * calls come from one thread. */
+ * The module needs no game file and no socket. The code that calls it sends the replies. The calls
+ * must not run at the same time: a server that calls it from more than one thread takes a lock around
+ * each call, except host_scan and host_http_finish (see them). */
 #ifndef SR_HOST_H
 #define SR_HOST_H
 
@@ -85,6 +86,9 @@ typedef struct HostConfig {
     int player_count;
     /* The message of the day for the consent screen (UTF-8, at most 256 characters), or NULL. */
     const char *motd;
+    /* 1: the scan checks the whole content of each file, with the rules that the client uses to load it. A file
+     * that the client would refuse is left out with an issue. The game server sets it. */
+    int deep_check;
     /* The path of a PNG for the image of the server (at most 256 KB), as the fs reads it, or NULL. */
     const char *icon_path;
     /* The limits of the table of peers, or 0 for the default (HOST_PER_IP, HOST_PER_BLOCK, HOST_WAITING_PER_IP and
@@ -107,9 +111,22 @@ typedef struct Host Host;
 Host *host_create(const HostConfig *config);
 void host_destroy(Host *host);
 
-/* Scan the mod folder again. The offers that were given stay valid for the files that did not
- * change. A client that asks for a file that is gone gets 404 and must ask for a new offer. */
+/* Scan the mod folder again. A client that asked for an offer before the reload gets 404 for a file and must
+ * ask for a new offer. Return the number of mods. */
 int host_reload(Host *host);
+
+/* The reload in two steps, for a server that must not stop its game thread: a scan reads and hashes the
+ * whole folder, and it can take seconds. host_scan needs no lock and no Host: it reads only the config
+ * (the fs, the root, the limits, the message and the image path). Give it the config of host_create with
+ * the message and the image path that the server wants now. host_apply puts the result into the host and
+ * frees it: take the lock of the module, and it is quick. A NULL scan (the memory failed) changes nothing.
+ * Return the number of mods. host_scan_free drops a scan that the server does not apply. */
+typedef struct HostScan HostScan;
+HostScan *host_scan(const HostConfig *config);
+int host_apply(Host *host, HostScan *scan);
+void host_scan_free(HostScan *scan);
+/* The catalog of a scan that was not applied yet. */
+const HostCatalog *host_scan_catalog(const HostScan *scan);
 
 /* The catalog, for the log of the server (the issues say why a mod was left out). */
 const HostCatalog *host_catalog(const Host *host);
@@ -150,12 +167,26 @@ typedef struct HostHttpReply {
     /* A buffer that the caller frees with free(), or NULL. */
     unsigned char *body;
     size_t body_length;
+    /* Set by host_http_prepare when the body is a file that host_http_finish still has to read. */
+    int pending;
+    char file_path[OFFER_PATH_SIZE * 2 + 64];
+    size_t file_max;
+    size_t file_size;
+    char file_sha256[65];
 } HostHttpReply;
 
-/* Return 1 when the request was for the module. The reply has the status and the body. A request
- * for another path gets 404, a wrong method 405, a missing or wrong session 403, a body that is too
- * big 413 and a body that does not read 400. */
+/* One request. The reply has the status and the body. A request for another path gets 404, a wrong
+ * method 405, a missing or wrong session 403, a body that is too big 413 and a body that does not read
+ * 400. A file that changed on the disk gets 404. */
 void host_http(Host *host, const HostHttpRequest *request, uint64_t now_ms, HostHttpReply *reply);
+
+/* host_http in two steps, for a server that calls the module from more than one thread. The first step
+ * reads and writes the state of the module: take the lock of the module. For a file it sets "pending" and
+ * fills the path, the size and the hash, and it reads no file. The second step reads the file from the
+ * disk and checks it, and it never touches the state of the module: call it with no lock, so a big file
+ * does not stop the game thread. The reply stays good after a reload of the catalog. */
+void host_http_prepare(Host *host, const HostHttpRequest *request, uint64_t now_ms, HostHttpReply *reply);
+void host_http_finish(const Host *host, HostHttpReply *reply);
 
 /* The state of a peer, for tests and for the log. */
 typedef enum HostState {

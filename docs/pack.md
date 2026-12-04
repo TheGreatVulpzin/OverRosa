@@ -1,0 +1,58 @@
+# The pack tool
+
+`overrosa_pack.exe` checks a folder of mods before a server offers it. Run it after you add or change a mod. It finds a bad file when you are at the desk, not when a player joins.
+
+```
+overrosa_pack <folder with the mod folders> [--files]
+```
+
+The folder is the one that holds the mod folders (on a game server: `overrosa/mods`). `--files` also lists each file with its size and its SHA-256.
+
+## What it checks
+
+1. **The scan of the host.** It runs the same scan that the game server runs, with the full check of each file on. It reports each mod that is ready, and each mod that the host leaves out (`left out: ...`): a manifest that is wrong, a file above a limit, a file that does not match its slot, a `scripts` folder, and so on (`host.md`).
+2. **Each file by itself.** The host leaves a whole mod out when one file is bad, and it stops at the first one. The tool also checks every file of every mod on its own, so one run lists all bad files (`bad file: <path>: <reason>`).
+
+Both use the rules of the client (`src/common/media_check.c`). The client calls the same code when it loads a file, so a file that passes here is a file that the client takes.
+
+| Type | What the rules check |
+| --- | --- |
+| Model (`.csm`) | Version 1: the counts (1 to 8192 vertices and triangles), the size of the file against the counts, finite numbers, each triangle index below the vertex count. Version 2: each chunk inside the file, no chunk twice, a `VERT` and a `TRIS` chunk, the size of every chunk, finite numbers, the indices, the shading numbers, a file of at most 1 MB. |
+| Sound (`.wav`) | `RIFF` and `WAVE`, a `fmt ` chunk with integer samples (PCM), a `data` chunk inside the file, mono, 8 or 16 bit, 4000 to 96000 Hz, at least one sample, at most 30 seconds. |
+| Picture (`.png`) | The signature, a header first, a good checksum on every chunk, a size from 1 to 4096 on each side, 8 bit samples with a color type that the client reads (0, 2, 3, 4, 6), no unknown critical chunk, a palette for an indexed picture, picture data, the end chunk last with nothing after it. The tool does not decode the pixels. The decoder of the client does, with its own limits. |
+| City (`.sbc`) | Version 6, up to 1024 intersections, 512 streets and 1024 buildings, the exact size of the file, each street between two intersections of the list, names with an end, each building turned 0 to 3 times. |
+| Building (`.sbb`) | Version 6 to 10, a size up to 63 in each axis, up to 256 material names and 256 block names, every cell inside the file, and each block word of a cell a block of the list of the file. |
+| Block (`.sbl`) | Version 1 or 2, a size from 1 to 16 cells, up to 1024 surfaces and 1024 boxes, degrees, steps and texture slots in range, finite numbers. |
+
+The rules for the map files are in `src/common/map_check.c`. They are as strict as the readers of the game, or stricter (a building must hold every cell that its size says). The 30 blocks, the 29 buildings and the city of the game pass them.
+
+## The exit code
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Every mod is ready and no file is bad. |
+| 1 | The scan left something out, or a file is bad. |
+| 2 | A wrong call, or no mod in the folder. |
+
+## Build a mod from a source folder
+
+`tools/pack_mod.py` builds the folder of a mod and then runs `overrosa_pack` on it:
+
+```
+python -I tools/pack_mod.py <source folder> <mods folder> [--scale S] [--map x,y,z] [--flip-v] [--smooth] [--force]
+```
+
+The source folder holds a `mod.ini` and the files in the folders of the slots (`texture`, `sound`, `model`, `data/city.sbc`, `data/building`, `data/block`). The tool writes `<mods folder>/<id>`:
+
+- A `.glb` or `.obj` model becomes a `.csm` file (`model-convert.md`). Its options are the options of the converter, and they apply to every model of the source.
+- Every other file of a slot is copied as it is. A file that names no slot is left out, and the tool says so.
+- `files.txt` lists the SHA-256, the size and the path of each file.
+- A mod folder that exists is not replaced unless you give `--force`, and a folder with no `mod.ini` is never removed.
+
+The exit code is the one of `overrosa_pack`. `tools/test_pack_mod.py` has 15 checks.
+
+## What it does not do yet
+
+- `overrosa_pack` itself does not convert models: `tools/pack_mod.py` does it before the check.
+- It does not pack a `.svmod`. That comes with the Workshop of SubVulpes.
+- It does not unpack an archive. The folder must be a plain folder.

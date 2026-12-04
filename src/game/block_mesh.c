@@ -168,6 +168,13 @@ static int level_read_count(const uint8_t *data, size_t size, size_t *position, 
     return (unsigned)*value <= (unsigned)limit;
 }
 
+void leveleditor_counts(int *intersections, int *streets, int *buildings)
+{
+    *intersections = g_level_editor.num_intersections;
+    *streets = g_level_editor.num_streets;
+    *buildings = g_level_editor.num_buildings;
+}
+
 void leveleditor_load(void)
 {
     static uint8_t pending[3 * sizeof(int) + 1024 * sizeof(LevelIntersection) +
