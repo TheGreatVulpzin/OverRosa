@@ -63,13 +63,12 @@ Checked in the code on 2026-12-04:
 Done:
 
 - S1: the registry core, and the registries of sounds, textures and models in the client. A new human look uses the texture registry.
-- S2: the packets of a sound and of a HUD widget, the host calls, the budget for each client and each second, the welcome of the reference server, the fuzz target `wire`.
+- S2: the packets of a sound and of a HUD widget, the host calls, the budget for each client and each second, the welcome of the reference server, the fuzz target `wire`. S2 is done. Two limits stay, both safe (see the S2 section).
 - The plan of S2b, S6b, the acceptance demo, the platform and the scripting design. The audit of the item table.
 
 Missing:
 
 - S1: a way to apply a new human look to a human (it needs S2b, the entity look).
-- S2: the host sends a packet of an optional mod also to a client that did not take the mod (the client ignores it). S7 removes this. After a reload of the catalog, a client in the game gets no packet until it joins again.
 - S2b, S3 (first step: the item table of 256 records), S4, S5, S6, S6b, S7, S8, the acceptance demo, the budgets of each mod, `requires=` in `mod.ini`, the scripting design in code.
 - The owner decides the name of the dependency key (`requires=` or `depends=`) and the start values of the budgets.
 - `instrumentation/tests/test_server_host.py` is unstable: it reads the log before the host starts. The base fails in the same way.
@@ -96,7 +95,7 @@ The server sends generic primitives, and the client only draws them. The client 
 
 Every packet has an exact size, a budget for each client and each second, and a fuzz target. Start values of the budget: 20 sounds and 8 widgets in one second. The host does not make a packet above the budget, and the client ignores a packet above it. We will measure these values in real games.
 
-Status: built for the sounds and the widgets. Types 0x42 (a sound at a place), 0x43 (a sound to the player) and 0x44 (a widget: a message, a bar or an icon in one of 4 slots), see `protocol.md`. Tests: `test_host_proto` (the readers, the writers and the host calls, with the numbers of the client), `test_join_flow` (the flag of the answer), the fuzz target `wire` of `tools/overfuzz.ps1`, `tools/ring_ignore_test.py` (the original server and the OpenSubRosa server ignore the three types) and the smoke scenario `modregistry`. The host sends a packet for an optional mod also to a client that did not take the mod: the client ignores it. S7 removes this.
+Status: built for the sounds and the widgets. Types 0x42 (a sound at a place), 0x43 (a sound to the player) and 0x44 (a widget: a message, a bar or an icon in one of 4 slots), see `protocol.md`. Tests: `test_host_proto` (the readers, the writers and the host calls, with the numbers of the client), `test_join_flow` (the flag of the answer), the fuzz target `wire` of `tools/overfuzz.ps1`, `tools/ring_ignore_test.py` (the original server and the OpenSubRosa server ignore the three types) and the smoke scenario `modregistry`. Two limits stay, both safe. First, the host sends a packet for an optional mod also to a client that did not take the mod: the client ignores it, and S7 removes it. Second, after a reload of the catalog a client in the game gets no packet until it joins again: the client never gets a packet that the new catalog does not name, so this fails closed.
 
 - Two OverRosa packet types from the free ones: "play sound N at this place" and "play sound N to this player". One more for a short UI widget (a message, a bar, an icon) with a fixed set of widgets.
 - The host gives the server a call such as `host_play_sound(client, "<mod id>:<name>", place)`. The host sends the packet only to clients that have the mod.
