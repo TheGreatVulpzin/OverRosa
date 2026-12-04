@@ -50,6 +50,8 @@ Checked in the code on 2026-12-04:
 
 ### S1. Registries
 
+Status: built. Sounds use 47 to 255, pictures 1024 to 2047, models 485 to 1023 (`modular-audit.md`). A new human look is a picture of the texture registry: the table of looks has one entry for each human and no free entry. Tests: `test_registry` (the numbers), `test_assets` (the local mods and a session), the smoke scenarios `assets` (load, reload and empty for each kind) and `modregistry`.
+
 - One registry for each kind: sound, texture, model, human look. A registry maps `<mod id>:<name>` to a number and loads the file once.
 - The sound registry uses the free buffers of the 256. The texture registry uses the free entries of the 4096. The model registry needs a table, because models are code today (`model_slots.c`): add a second table for models that come from a file only.
 - A reload by number: when the active mods change, load again only the files whose path changed. The base code does this for the model slots.
@@ -57,6 +59,8 @@ Checked in the code on 2026-12-04:
 - Risk: the code may use some texture entries by a fixed index. Read every user of `cl_data_texture` before the first change.
 
 ### S2. Packets and host calls
+
+Status: built. Types 0x42 (a sound at a place), 0x43 (a sound to the player) and 0x44 (a widget: a message, a bar or an icon in one of 4 slots), see `protocol.md`. Tests: `test_host_proto` (the readers, the writers and the host calls, with the numbers of the client), `test_join_flow` (the flag of the answer), the fuzz target `wire` of `tools/overfuzz.ps1`, `tools/ring_ignore_test.py` (the original server and the OpenSubRosa server ignore the three types) and the smoke scenario `modregistry`. The host sends a packet for an optional mod also to a client that did not take the mod: the client ignores it. S7 removes this.
 
 - Two OverRosa packet types from the free ones: "play sound N at this place" and "play sound N to this player". One more for a short UI widget (a message, a bar, an icon) with a fixed set of widgets.
 - The host gives the server a call such as `host_play_sound(client, "<mod id>:<name>", place)`. The host sends the packet only to clients that have the mod.
@@ -122,7 +126,17 @@ Checked in the code on 2026-12-04:
 4. **A new entity.** Section 5 says that new behavior is code. SubVulpes plugins can give that behavior, with the data of a mod for the look. Do you accept this split for 0.2 to 0.4?
 5. **Naming of the releases.** S1 and S2 can ship as 0.2. S3 and S4 are large and can each be a version. The tag text is yours.
 
-## 7. What this plan does not do
+## 7. Host API changes
+
+All old calls work as before. A server that uses the host library adds `src/common/asset_registry.c` to its build.
+
+- New: `host_play_sound` and `host_show_widget` with `HostWidget` (`host.h`). They make the packets of S2.
+- New: the answer flag `WIRE_ANSWER_GAME_PACKETS` and the readers and writers of the game packets (`wire.h`).
+- New: the host drops a packet of the types 0x42 to 0x44 that a peer sends, as it drops a ring. The game never sees one.
+- New in the reference server: the keys `welcome_sound`, `welcome_message` and `welcome_icon` of `host.ini` (`server-host.md`).
+- `Host` holds the registries of the last set of offered mods, about 400 KB more memory.
+
+## 8. What this plan does not do
 
 - No scripts, no Lua on the client, and no code in a mod.
 - No new state of object (a new kind of helicopter or train).

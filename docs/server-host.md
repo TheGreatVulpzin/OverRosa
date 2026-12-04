@@ -34,6 +34,11 @@ The server also checks every file of every mod with the rules that the client us
 | `refusal` | plain text, at most 128 characters | The reason that a refused client sees. |
 | `connections` | 1 to 256 (default 64) | The most HTTP connections at the same time. |
 | `connections_per_ip` | 1 to 256 (default 16) | The most HTTP connections from one IP address. |
+| `welcome_sound` | a key `<mod id>:<name>` | A new sound of a mod that each client hears 2 seconds after it joins the game. |
+| `welcome_message` | printable ASCII, at most 47 characters | A message on the screen of each client for 8 seconds. |
+| `welcome_icon` | a key `<mod id>:<name>` | A new picture of a mod as an icon, for 8 seconds. |
+
+The welcome goes once to each client that reads the game packets and got the mod of the key (`protocol.md`). A vanilla client gets nothing.
 
 A line with a wrong value, an unknown key, or no `=` is left out, and the log says so. The default stays for that key.
 
@@ -73,6 +78,7 @@ A client that asked for an offer before the change gets "not found" for the file
 ## Tests
 
 - `consentgame` (smoke scenario): a game server with `overrosa/mods` and a client with OverRosa. The client gets the consent screen, downloads, joins the game with both mods in use, and the session ends when it leaves.
+- `modregistry` (smoke scenario): the same server with a third mod that brings a new sound and a new picture, and a welcome in `host.ini`. The client joins, the new files get their numbers, the server plays the sound and shows a message and the icon by game packets, and the numbers are empty again when the client leaves.
 - `rejoin`: a game server with no `overrosa/mods` (the host is off). The join works as before.
 - `rejoinvanilla`: the same server with the host on, and a client with `overrosa=0`. The client joins the game.
 - `instrumentation/tests/test_host_service.ps1` runs the host module over real sockets (the service program uses the same code as the server for the disk, for HTTP and for the pool of connections). It also checks three silent peers (a client is still served) and the cap of 4 connections for one address.

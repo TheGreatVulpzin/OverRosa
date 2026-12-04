@@ -24,7 +24,7 @@ The client repeats the join every 100 ms, with no limit on the tries, until a ty
 | --- | --- | --- |
 | `api` | 1 byte | The version that the client uses: the same or lower than the ring. |
 | `client` | 3 bytes | The client version (major, minor, patch). |
-| `flags` | 1 byte | Bit 0: the client can load maps. |
+| `flags` | 1 byte | Bit 0: the client can load maps. Bit 1: the client reads the game packets (below). |
 | `number` | 4 bytes | The number of the ring. |
 | `session` | 8 bytes | The token of the ring. |
 
@@ -39,6 +39,26 @@ Rules:
 - The server sends at most 5 rings to one address and port, and keeps at most 16 waiting peers for one IP address. A peer above that gets no ring (and its join stays held).
 - An answer with the wrong size or an unknown `api` gets no reaction.
 - A client with `overrosa=0` in its settings ignores the ring.
+
+## Game packets (UDP, slice S2)
+
+A server can ask a client to play a sound of a mod or to show a widget. The packets go from the server to the client on the game port. Each one starts with the magic `7DFP` and a type byte, and has an exact size. The fields are little endian, and a float is IEEE 754 single precision.
+
+| Type | Size | Fields after the type |
+| --- | --- | --- |
+| 0x42 sound at a place | 27 bytes | `sound` (2), `x`, `y`, `z` (4 each), `gain` (4), `pitch` (4) |
+| 0x43 sound to the player | 15 bytes | `sound` (2), `gain` (4), `pitch` (4) |
+| 0x44 widget | 59 bytes | `kind` (1), `slot` (1), `tenths` (2), `value` (2), `text` (48) |
+
+Rules:
+
+- `sound` is a number of the sound registry: 47 to 255. The client plays it only when the number holds a sound of a mod now.
+- The place is finite and inside 100000 on each axis. `gain` is 0 to 1. `pitch` is above 0 and up to 2.
+- `kind` is 0 (clear), 1 (message), 2 (bar) or 3 (icon). `slot` is 0 to 3: a new widget replaces the widget of its slot. `tenths` is the time on the screen, 1 to 600 (0 for a clear). A bar has a `value` of 0 to 1000. An icon has a `value` of the texture registry (1024 to 2047), and the client shows it only when the number holds a picture of a mod now. A clear has no value and no text.
+- `text` is printable ASCII (32 to 126), then zero bytes to the end. The last byte is always zero.
+- A packet with another size, or with a field outside the rules, gets no reaction. The client acts only on a packet from the address and port of its server, while a session of mods is active. The widgets go when the session ends.
+- The numbers come from the registries (`modular.md`, S1): the new files of the mods of the offer, in the order of the offer, and in the order of their names inside a mod. The host and the client count the same way, so a key `<mod id>:<name>` gives the same number on both sides.
+- The host sends these packets only to a client that set bit 1 of the answer flags, so a vanilla client never gets one. The game code of a client never sees them. Tested: the original dedicated server (024d) and the OpenSubRosa server ignore all three types and keep answering queries (`tools/ring_ignore_test.py`).
 
 ## POST /overrosa/v1/offer
 
@@ -167,7 +187,7 @@ Model files: the format `CSMo` version 1 holds positions, normals, tangents, tri
 
 ## The code of the handshake and of the host
 
-`src/common/wire.c` writes and reads the ring and the answer (21 and 22 bytes, little endian). The same code serves the client and the host. `src/host/host_request.c` reads the offer request of the client. `src/host/host.c` holds the table of peers, the policy and the HTTP calls (`docs/host.md`). `instrumentation/tests/test_host_proto.c` tests the handshake with wrong numbers, wrong sizes and a table that is full, the four decisions of the policy, a client that is too small and a required mod that the client cannot load.
+`src/common/wire.c` writes and reads the ring and the answer (21 and 22 bytes, little endian), and the game packets of slice S2. The same code serves the client and the host. `instrumentation/tests/fuzz_wire.c` fuzzes the readers of the game packets (`tools/overfuzz.ps1 -Target wire`). `src/host/host_request.c` reads the offer request of the client. `src/host/host.c` holds the table of peers, the policy and the HTTP calls (`docs/host.md`). `instrumentation/tests/test_host_proto.c` tests the handshake with wrong numbers, wrong sizes and a table that is full, the four decisions of the policy, a client that is too small and a required mod that the client cannot load.
 
 ## The code that reads the offer
 
