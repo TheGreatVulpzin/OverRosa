@@ -31,6 +31,7 @@
 #include "render/messages.h"
 #include "render/text.h"
 #include "render/view.h"
+#include "setup/game_packets.h"
 #include "setup/simulation.h"
 #include "sr_math.h"
 #include "sr_runtime.h"
@@ -485,6 +486,8 @@ static void frame_display(void)
         frame_drawmessages();
     if (sr_data_game.hide_hud == 0)
         drawdisplay();
+    if (sr_data_game.hide_hud == 0)
+        game_packets_draw();
     if (voice_shown) {
         drawbitmap(-1, 20.0f, 596.0f, 32.0f, 32.0f, 5, 0.5f, 0.5f, 0.5f, 0.5f);
         drawtext("O", 20.0f, 592.0f, 16.0f, 5, 1.0f, 1.0f, 1.0f, 0.5f);

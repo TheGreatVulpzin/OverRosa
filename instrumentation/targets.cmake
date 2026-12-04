@@ -174,7 +174,7 @@ target_compile_definitions(test_host PRIVATE _CRT_SECURE_NO_WARNINGS)
 # offer request, on a fake disk. It needs no game file, no socket and no window.
 add_executable(test_host_proto instrumentation/tests/test_host_proto.c src/host/host.c src/host/host_head.c src/host/host_request.c
     src/host/host_catalog.c src/host/host_offer.c src/common/wire.c src/common/offer.c src/common/json_read.c
-    src/common/sha256.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c src/common/media_check.c src/common/map_check.c)
+    src/common/sha256.c src/common/asset_registry.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c src/common/media_check.c src/common/map_check.c)
 target_include_directories(test_host_proto PRIVATE src/common src/host)
 target_compile_options(test_host_proto PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(test_host_proto PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -183,7 +183,7 @@ target_compile_definitions(test_host_proto PRIVATE _CRT_SECURE_NO_WARNINGS)
 # instrumentation/tests/test_host_service.ps1 runs them against each other on the loopback address.
 add_executable(overrosa_host src/host/host_service.c src/host/host_net.c src/host/host.c src/host/host_head.c src/host/host_request.c
     src/host/host_catalog.c src/host/host_offer.c src/common/wire.c src/common/offer.c src/common/json_read.c
-    src/common/sha256.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c src/common/media_check.c src/common/map_check.c)
+    src/common/sha256.c src/common/asset_registry.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c src/common/media_check.c src/common/map_check.c)
 target_include_directories(overrosa_host PRIVATE src/common src/host)
 target_compile_options(overrosa_host PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(overrosa_host PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -199,7 +199,7 @@ target_compile_definitions(test_media_check PRIVATE _CRT_SECURE_NO_WARNINGS)
 # The pack tool: checks a folder of mods with the rules of the client before a server offers it (docs/pack.md).
 add_executable(overrosa_pack src/tools/overrosa_pack.c src/host/host_net.c src/host/host.c src/host/host_head.c src/host/host_request.c
     src/host/host_catalog.c src/host/host_offer.c src/common/wire.c src/common/offer.c src/common/json_read.c
-    src/common/sha256.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c src/common/media_check.c src/common/map_check.c)
+    src/common/sha256.c src/common/asset_registry.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c src/common/media_check.c src/common/map_check.c)
 target_include_directories(overrosa_pack PRIVATE src/common src/host)
 target_compile_options(overrosa_pack PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(overrosa_pack PRIVATE _CRT_SECURE_NO_WARNINGS)

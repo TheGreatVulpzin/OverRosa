@@ -1,4 +1,7 @@
-"""Send unknown packet types (0x40 and 0x41) to a dedicated server and check that it keeps answering queries.
+"""Send the OverRosa packet types to a dedicated server and check that it keeps answering queries.
+
+0x40 and 0x41 are the ring and the answer. 0x42, 0x43 and 0x44 are the packets of slice S2: a sound at a place, a
+sound to the player and a screen widget. A host sends them only to a client, but a server must ignore them too.
 
 Usage: python -I ring_ignore_test.py <server exe> <data folder> <port> <work folder>
 The script copies the data folder into the work folder, writes a fresh config and starts the server there.
@@ -13,6 +16,7 @@ import sys
 import time
 
 MAGIC = b"7DFP"
+KINDS = (0x40, 0x41, 0x42, 0x43, 0x44)
 
 
 def query(sock, port, version=24):
@@ -51,14 +55,16 @@ def main():
         if not first:
             return 2
         bodies = {"empty": b"", "1 byte": b"\x00", "ring 16": bytes(range(16)), "ring max": bytes(41),
-                  "big": bytes(1300), "all ff": b"\xff" * 64}
-        for kind in (0x40, 0x41):
+                  "big": bytes(1300), "all ff": b"\xff" * 64,
+                  # The exact sizes of the S2 packets after the type byte.
+                  "sound at": bytes(22), "sound to": bytes(10), "widget": bytes(54)}
+        for kind in KINDS:
             for name, body in bodies.items():
                 sock.sendto(MAGIC + bytes([kind]) + body, ("127.0.0.1", port))
         # a burst, to look for a slow leak or a crash
         for _ in range(200):
-            sock.sendto(MAGIC + b"\x40" + secrets.token_bytes(16), ("127.0.0.1", port))
-            sock.sendto(MAGIC + b"\x41" + secrets.token_bytes(24), ("127.0.0.1", port))
+            for kind in KINDS:
+                sock.sendto(MAGIC + bytes([kind]) + secrets.token_bytes(secrets.randbelow(64)), ("127.0.0.1", port))
         time.sleep(1.5)
         after = query(sock, port)
         print("query after:", "reply %d bytes" % len(after) if after else "NO REPLY")

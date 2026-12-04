@@ -30,6 +30,7 @@
 #include "render/frame_textures.h"
 #include "textures/cash_model.h"
 #include "setup/client_setup.h"
+#include "setup/game_packets.h"
 
 #define g_modellist sr_data_modellist
 #define g_texturelist sr_data_texturelist
@@ -240,4 +241,6 @@ void __cdecl setupclient(void)
     /* The new sounds and pictures of the active mods (the sound and texture registries). */
     sounds_reload_changed();
     textures_reload_changed();
+    /* A server with mods can ask for those sounds and pictures by a game packet (slice S2). */
+    game_packets_install();
 }

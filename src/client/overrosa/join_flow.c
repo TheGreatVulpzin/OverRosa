@@ -76,7 +76,8 @@ int join_flow_packet(JoinFlow *flow, int from_server, const uint8_t *packet, siz
     memset(&answer, 0, sizeof answer);
     answer.api = ring.api < WIRE_API ? ring.api : WIRE_API;
     memcpy(answer.client, flow->hooks.client_version, 3);
-    answer.flags = flow->hooks.can_load_maps ? WIRE_ANSWER_CAN_LOAD_MAPS : 0;
+    answer.flags = (uint8_t)((flow->hooks.can_load_maps ? WIRE_ANSWER_CAN_LOAD_MAPS : 0) |
+                             (flow->hooks.reads_game_packets ? WIRE_ANSWER_GAME_PACKETS : 0));
     answer.number = ring.number;
     memcpy(answer.session, ring.session, WIRE_SESSION_SIZE);
     wire_answer_write(flow->answer, &answer);

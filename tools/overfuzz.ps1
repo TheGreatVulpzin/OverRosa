@@ -4,14 +4,14 @@
 #
 # Usage:  powershell -NoProfile -ExecutionPolicy Bypass -File tools\overfuzz.ps1
 #           With no argument the program shows the start menu. With any argument it starts at once:
-#           [-Minutes 30] [-Target all|offer|request|head|host|media] [-Priority Idle|BelowNormal|Normal]
+#           [-Minutes 30] [-Target all|offer|request|head|host|media|wire] [-Priority Idle|BelowNormal|Normal]
 #           [-MemoryMB 1024] [-Rebuild] [-NoIntro]
 # Keys:   Q = stop the job and keep the corpus.
 # A crash leaves a file crash-* in build\fuzz_<target>. The corpus is in build\fuzz_<target>\corpus.
 # The text of this file is plain ASCII on purpose. The block letters are made at run time.
 param(
     [int]$Minutes = 30,
-    [ValidateSet('all', 'offer', 'request', 'head', 'host', 'media')][string]$Target = 'all',
+    [ValidateSet('all', 'offer', 'request', 'head', 'host', 'media', 'wire')][string]$Target = 'all',
     [ValidateSet('Idle', 'BelowNormal', 'Normal')][string]$Priority = 'BelowNormal',
     [int]$MemoryMB = 1024,
     [switch]$Rebuild,
@@ -33,10 +33,12 @@ $targets = @{
     media   = @{ Title = 'MODEL, SOUND, PICTURE RULES'; Harness = 'fuzz_media.c';
                  Sources = 'src\common\media_check.c src\common\map_check.c' }
     host    = @{ Title = 'HOST MODULE';              Harness = 'fuzz_host.c';
-                 Sources = 'src\host\host.c src\host\host_request.c src\host\host_catalog.c src\host\host_offer.c src\common\wire.c src\common\offer.c src\common\json_read.c src\common\sha256.c src\common\asset_slots.c src\common\name_rules.c src\common\mod_manifest.c src\common\media_check.c src\common\map_check.c' }
+                 Sources = 'src\host\host.c src\host\host_request.c src\host\host_catalog.c src\host\host_offer.c src\common\wire.c src\common\offer.c src\common\json_read.c src\common\sha256.c src\common\asset_registry.c src\common\asset_slots.c src\common\name_rules.c src\common\mod_manifest.c src\common\media_check.c src\common\map_check.c' }
+    wire    = @{ Title = 'GAME PACKET READERS';      Harness = 'fuzz_wire.c';
+                 Sources = 'src\common\wire.c' }
 }
 
-function Get-Order { if ($Target -eq 'all') { return @('offer', 'request', 'head', 'media', 'host') } else { return @($Target) } }
+function Get-Order { if ($Target -eq 'all') { return @('offer', 'request', 'head', 'media', 'host', 'wire') } else { return @($Target) } }
 
 # ---- screen ----
 
@@ -162,7 +164,7 @@ function Show-Boot {
     }
     [Console]::WriteLine()
     $crashes = 0
-    foreach ($name in 'offer', 'request', 'head', 'media', 'host') {
+    foreach ($name in 'offer', 'request', 'head', 'media', 'host', 'wire') {
         $dir = Join-Path $root ('build\fuzz_' + $name)
         $files = Count-Files (Join-Path $dir 'corpus')
         $found = (Get-ChildItem $dir -Filter 'crash-*' -ErrorAction SilentlyContinue | Measure-Object).Count
@@ -181,7 +183,7 @@ function Show-Boot {
 # ---- start menu ----
 
 function Show-Menu {
-    $targetList = @('all', 'offer', 'request', 'head', 'media', 'host')
+    $targetList = @('all', 'offer', 'request', 'head', 'media', 'host', 'wire')
     $minuteList = @(10, 30, 60, 120, 480)
     $priorityList = @('Idle', 'BelowNormal', 'Normal')
     $memoryList = @(512, 1024, 2048)
@@ -310,6 +312,16 @@ function Add-Seeds([string]$name, [string]$dir) {
                 [IO.File]::WriteAllBytes((Join-Path $corpus ('seed_' + $kind[0] + '_' + $_.Name)), [byte[]](@([byte]$kind[2]) + $bytes))
             }
         }
+    } elseif ($name -eq 'wire') {
+        # One good packet of each type: a sound at a place, a sound to the player and a message widget.
+        $magic = [byte[]](0x37, 0x44, 0x46, 0x50)
+        $one = [byte[]](0, 0, 0x80, 0x3f)
+        $at = $magic + [byte[]](0x42, 47, 0) + [byte[]](0) * 12 + $one + $one
+        [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_sound_at'), [byte[]]$at)
+        $to = $magic + [byte[]](0x43, 48, 0) + $one + $one
+        [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_sound_to'), [byte[]]$to)
+        $widget = $magic + [byte[]](0x44, 1, 0, 50, 0, 0, 0) + [Text.Encoding]::ASCII.GetBytes('Hello') + [byte[]](0) * 43
+        [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_widget'), [byte[]]$widget)
     } else {
         [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_a'), [byte[]](0, 0, 1, 1, 1, 9, 1, 0, 0x11, 3, 0x1b, 1, 2, 3))
         [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_b'), [byte[]](4, 0, 1, 1, 0, 2, 0, 3, 5, 0x1b, 1, 1, 123, 125))

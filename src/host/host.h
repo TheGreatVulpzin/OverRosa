@@ -200,4 +200,36 @@ typedef enum HostState {
 
 HostState host_state(const Host *host, const HostAddress *address);
 
+/* ---- the game packets of slice S2 (docs/protocol.md) ----
+ *
+ * These calls make a packet for one client. The caller sends the bytes to the address of the client on the game
+ * socket. A call returns the length of the packet, or 0 when the client must get no packet: it did not answer the
+ * ring with the flag WIRE_ANSWER_GAME_PACKETS (a vanilla client or an older OverRosa), the policy did not accept
+ * it, its offer is from an older catalog (after a reload it must join again), its offer has no mod with the key,
+ * or a value is outside the limits of wire.h. A key is "<mod id>:<name>", for example "radio:alarm" for the file
+ * sound/alarm.wav of the mod "radio". The number of a key is the number that the client gives to the same file,
+ * because both count the offered mods in the order of the offer. A client that did not take an optional mod
+ * has no file for the number and ignores the packet. */
+
+/* A sound of the sound registry. "place" NULL: the sound plays at the listener. Else it plays at that place in the
+ * world. "gain" is from 0 to 1, "pitch" above 0 and up to 2 (1 is the normal speed). */
+size_t host_play_sound(Host *host, const HostAddress *to, const char *key, const float place[3], float gain, float pitch,
+                       uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX]);
+
+/* A widget on the screen of the client. "kind" is a WireWidgetKind, "slot" is below WIRE_WIDGET_SLOTS. "tenths"
+ * is the time on the screen in tenths of a second (0 only for WIRE_WIDGET_CLEAR). "bar" is the value of a bar
+ * (0 up to WIRE_WIDGET_BAR_MAX). "icon" is the key of a picture of the texture registry, for an icon. "text" is
+ * printable ASCII, at most 47 characters, or NULL. */
+typedef struct HostWidget {
+    int kind;
+    int slot;
+    int tenths;
+    int bar;
+    const char *icon;
+    const char *text;
+} HostWidget;
+
+size_t host_show_widget(Host *host, const HostAddress *to, const HostWidget *widget, uint64_t now_ms,
+                        uint8_t out[WIRE_GAME_PACKET_MAX]);
+
 #endif /* SR_HOST_H */

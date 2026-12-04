@@ -157,6 +157,7 @@ void overrosa_join_begin(OverRosaJoin *j)
     hooks.client_name = client_name;
     hooks.client_version[1] = 1;
     hooks.can_load_maps = 1;
+    hooks.reads_game_packets = 1;
     hooks.limits = offer_default_limits();
     cache_init(cache_disk_fs(), ASSET_CACHE_ROOT, CACHE_DEFAULT_LIMIT);
     offer_memory_init(cache_disk_fs(), OFFER_MEMORY_PATH);

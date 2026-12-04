@@ -71,6 +71,8 @@ typedef struct JoinHooks {
     uint8_t client_version[3];
     /* 1 when this client can load maps. */
     int can_load_maps;
+    /* 1 when this client reads the game packets of slice S2 (a sound or a widget of a mod). */
+    int reads_game_packets;
     /* The limits of this client. */
     OfferLimits limits;
     /* Called now and then while the flow waits for the server (it can run in another thread than the
