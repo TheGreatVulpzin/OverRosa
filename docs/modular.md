@@ -55,7 +55,7 @@ Checked in the code on 2026-12-04:
 | S5 | Generic objects as data: props and custom vehicles | Refused or held | Yes | Not started |
 | S6 | Options, description and tags in `mod.ini`, and a Workshop tab | Not affected | No | Not started |
 | S6b | An example mod and a preview mode | Not affected | No | Not started |
-| S7 | The list of accepted optional mods, and a stand-in | Not affected | Yes | Not started |
+| S7 | The accepted mods and the stand-in: `fallback=`, `host_stand_in`, the hook of SubVulpes | Keeps playing where each new thing has a stand-in | Yes, for the hook | Not started |
 | S8 | Scripts: Lua in a sandbox on the server and the client, new rules and new types | Refused or held | Yes | Not started |
 
 ### Done and missing (2026-12-04)
@@ -152,8 +152,14 @@ Not built. Each primitive is one more packet type of the free values, with an ex
 
 ### S7. Accepted mods and the stand-in
 
-- The client sends a second small call after the choice on the consent screen: the ids of the accepted optional mods, checked against the offer. `HostClient` gets the list.
-- With the list, the server can give a client that refused a mod a stand-in (a base gun in place of the new one, a base car in place of the new car). The server never sends a packet that uses the refused mod.
+The bridge for a vanilla client is part of the platform. The author of a bundle only names a stand-in in the data, and writes no code for it.
+
+- **The accepted mods.** The client sends a second small call after the choice on the consent screen: the ids of the accepted optional mods, checked against the offer. `HostClient` gets the list. A vanilla client accepted no mod.
+- **The stand-in in the data.** A new item, vehicle or look names a base type: `fallback=ak47` in `items/<name>.ini`, `fallback=towncar` in `vehicles/<name>.ini`, and a base look for a character model. The shared rules check that the base type exists. The pack tool reports each new thing that has no stand-in.
+- **The call of the host library.** `host_stand_in(host, client, kind, number)` gives the number that a client can see: the new number when the client has the mod, else the number of the stand-in, or -1 when there is none. Every server that links the host library can use it, not only SubVulpes.
+- **The hook of SubVulpes.** The server of SubVulpes calls `host_stand_in` when it writes the state, the events and the inventory for each client (`packevent`, the objects, the inventory slots). The simulation stays one on the server. Only what each client receives changes. The game packets of S2 for a mod go only to the clients that accepted the mod.
+- **No bridge.** A thing with no stand-in (a vehicle of a new kind, a script of the simulation, a map) cannot reach a vanilla client. The host then refuses or holds that client, and the pack tool says so to the author.
+- **Limit.** The stand-in is a picture of the new thing, not a copy. A stand-in gun shows the base model, but it fires with the rate of the new gun, because the server computes the shots. The game stays playable, not equal.
 
 ## 5. What a mod can do
 
