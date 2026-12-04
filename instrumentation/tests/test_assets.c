@@ -1,4 +1,4 @@
-/* Tests of the core of the asset layer, on a fake disk. It links only src/common/asset_core.c,
+/* Tests of the core of the asset layer, on a fake disk. It links only src/common/asset_core.c, asset_registry.c,
  * asset_slots.c and name_rules.c, so it needs no game file and no window. Exit code 0 means that
  * every check passed. */
 #include <stdio.h>
@@ -402,6 +402,78 @@ static void test_big_mod(void)
     check("a file past the limit", path_of("texture/t4999.png", out) == 0);
 }
 
+/* The registries of new assets: the local mods give the numbers without a session, the whole offer gives
+ * them in a session, and a number reads the file of its own mod. */
+static void test_registries(void)
+{
+    typedef struct OfferedFile {
+        char path[ASSET_PATH_SIZE];
+    } OfferedFile;
+    static const OfferedFile taken_files[] = {{"sound/zz_bell.wav"}, {"texture/zz_flag.png"}};
+    static const OfferedFile left_files[] = {{"sound/zz_alarm.wav"}};
+    static const AssetEntry taken_entries[] = {{"sound/zz_bell.wav", HASH_A}, {"texture/zz_flag.png", HASH_B}};
+    AssetRegistryMod order[2];
+    char out[ASSET_PATH_SIZE];
+    const AssetRegistry *sounds;
+
+    disk_clear();
+    asset_core_init(&fake_fs);
+    add_mod("zz_a");
+    add_mod_file("zz_a", "sound/zz_siren.wav");
+    add_mod_file("zz_a", "sound/rifle01.wav");
+    add_mod_file("zz_a", "model/zz_crate.csm");
+    add_mod("zz_b");
+    add_mod_file("zz_b", "sound/zz_siren.wav");
+    disk_add("overrosa/cache/" HASH_A, "x");
+    disk_add("overrosa/cache/" HASH_B, "x");
+    mods("zz_a", "zz_b");
+    sounds = asset_core_registry(ASSET_KIND_SOUND);
+    check("local: two new sounds, the base name is a slot", sounds != NULL && sounds->count == 2);
+    check("local: the first mod first", asset_registry_find_key(sounds, "zz_a:zz_siren") == ASSET_SOUND_FIRST &&
+                                            asset_registry_find_key(sounds, "zz_b:zz_siren") == ASSET_SOUND_FIRST + 1);
+    check("local: a number reads the file of its own mod",
+          asset_core_registry_file(ASSET_KIND_SOUND, ASSET_SOUND_FIRST, out, sizeof out) == 1 &&
+              strcmp(out, "overrosa/mods/zz_a/sound/zz_siren.wav") == 0);
+    check("local: the same name of the next mod",
+          asset_core_registry_file(ASSET_KIND_SOUND, ASSET_SOUND_FIRST + 1, out, sizeof out) == 1 &&
+              strcmp(out, "overrosa/mods/zz_b/sound/zz_siren.wav") == 0);
+    check("local: a model gets a number", asset_core_registry_file(ASSET_KIND_MODEL, ASSET_MODEL_FIRST, out, sizeof out) == 1);
+    check("local: a number with no entry", asset_core_registry_file(ASSET_KIND_SOUND, ASSET_SOUND_FIRST + 2, out, sizeof out) == 0 &&
+                                               out[0] == 0);
+    check("a bad kind", asset_core_registry(ASSET_KIND_COUNT) == NULL &&
+                            asset_core_registry_file(ASSET_KIND_COUNT, 0, out, sizeof out) == 0);
+    check("too small a buffer", asset_core_registry_file(ASSET_KIND_SOUND, ASSET_SOUND_FIRST, out, 8) == -1);
+    check("no order without a session", asset_core_session_order(order, 0) == 0);
+
+    asset_core_session_begin();
+    check("session: no number before the order", asset_core_registry(ASSET_KIND_SOUND)->count == 0);
+    /* The player leaves the first mod of the offer out. It still counts for the numbers. */
+    order[0].id = "zz_left";
+    order[0].paths = left_files;
+    order[0].stride = sizeof left_files[0];
+    order[0].count = 1;
+    order[1].id = "zz_taken";
+    order[1].paths = taken_files;
+    order[1].stride = sizeof taken_files[0];
+    order[1].count = 2;
+    check("session: the order", asset_core_session_order(order, 2) == 1);
+    check("session: the taken mod", asset_core_session_add("zz_taken", taken_entries, 2) == 1);
+    check("session: a mod that the player left out keeps its number",
+          asset_registry_find_key(sounds, "zz_left:zz_alarm") == ASSET_SOUND_FIRST &&
+              asset_registry_find_key(sounds, "zz_taken:zz_bell") == ASSET_SOUND_FIRST + 1);
+    check("session: the local mods add no number", asset_registry_find_key(sounds, "zz_a:zz_siren") == -1);
+    check("session: no file for a mod that the player left out",
+          asset_core_registry_file(ASSET_KIND_SOUND, ASSET_SOUND_FIRST, out, sizeof out) == 0);
+    check("session: the file of a taken mod is in the cache",
+          asset_core_registry_file(ASSET_KIND_SOUND, ASSET_SOUND_FIRST + 1, out, sizeof out) == 1 &&
+              strcmp(out, "overrosa/cache/" HASH_A) == 0);
+    check("session: a texture", asset_core_registry_file(ASSET_KIND_TEXTURE, ASSET_TEXTURE_FIRST, out, sizeof out) == 1 &&
+                                    strcmp(out, "overrosa/cache/" HASH_B) == 0);
+    asset_core_session_end();
+    check("after the session: the local numbers come back",
+          asset_registry_find_key(sounds, "zz_a:zz_siren") == ASSET_SOUND_FIRST && sounds->count == 2);
+}
+
 int main(void)
 {
     test_validation();
@@ -414,6 +486,7 @@ int main(void)
     test_session();
     test_world();
     test_big_mod();
+    test_registries();
     printf("%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }

@@ -88,6 +88,20 @@ int session_activate(const Offer *offer, const SessionChoice *choice)
                 return -1;
     }
     asset_core_session_begin();
+    {
+        AssetRegistryMod order[OFFER_MAX_MODS];
+
+        /* Every mod of the offer counts for the numbers of new assets, also a mod that the player did not
+         * take: the host counts the same way. A registry that refuses the offer leaves its kind with no new
+         * asset, and the session still starts. */
+        for (m = 0; m < offer->mod_count && m < OFFER_MAX_MODS; m++) {
+            order[m].id = offer->mods[m].id;
+            order[m].paths = offer->mods[m].files;
+            order[m].stride = sizeof *offer->mods[m].files;
+            order[m].count = offer->mods[m].file_count;
+        }
+        asset_core_session_order(order, m);
+    }
     for (m = 0; m < offer->mod_count; m++) {
         AssetEntry *entries;
         int ok;

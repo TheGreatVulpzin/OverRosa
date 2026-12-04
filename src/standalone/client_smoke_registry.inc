@@ -1,0 +1,58 @@
+/* The modregistry scenario (slices S1 and S2): a real game server with three mods. The first mod brings a new sound,
+ * the second a new picture, and the third a new sound and a new picture. The host.ini of the server has a welcome: the sound of the
+ * third mod, a message and the picture as an icon. The client joins, the new files get the numbers of the registry,
+ * and the server plays the sound and shows the widgets by game packets. When the player leaves, the numbers become
+ * empty and the widgets go. Included after client_smoke_assets.inc (it uses asset_core_registry). */
+#include "../common/wire.h"
+#include "setup/game_packets.h"
+#include "setup/registry_reload.h"
+
+/* The welcome is one sound and two widgets: a message and an icon. */
+enum { REGISTRY_WELCOME_WIDGETS = 2 };
+
+static int registry_welcomed(const SmokeFrame *v)
+{
+    const GamePacketStats *stats = game_packets_stats();
+
+    (void)v;
+    return stats->sounds >= 1 && stats->widgets >= REGISTRY_WELCOME_WIDGETS;
+}
+
+static int modregistry(void)
+{
+    const char *target = getenv("SR_SMOKE_JOIN"), *name = getenv("SR_SMOKE_SERVER_NAME");
+    const GamePacketStats *stats = game_packets_stats();
+    int first_sound, sound, first_picture, picture;
+
+    if (!target || !name) return fail("modregistry needs SR_SMOKE_JOIN and SR_SMOKE_SERVER_NAME");
+    if (!shot("main-before") || !consent_open_host(target, name) ||
+        !wait_screen(consent_screen, 3, 0, 60000, "consent screen of the game server") || !shot("consent")) return 0;
+    if (!consent_assert("registry-no-session-before", !asset_core_session_active()) || !click("Join")) return 0;
+    if (!wait_screen(game_screen, 10, 0, START_MS, "joined game with new sounds and pictures") || !shot("joined")) return 0;
+
+    first_sound = asset_registry_find_key(asset_core_registry(ASSET_KIND_SOUND), "smoke.look:shot");
+    sound = asset_registry_find_key(asset_core_registry(ASSET_KIND_SOUND), "smoke.reg:smoke_bell");
+    first_picture = asset_registry_find_key(asset_core_registry(ASSET_KIND_TEXTURE), "smoke.must:smoke_extra");
+    picture = asset_registry_find_key(asset_core_registry(ASSET_KIND_TEXTURE), "smoke.reg:smoke_flag");
+    if (!consent_assert("registry-mods-in-use", asset_core_session_active() && asset_core_session_mod_count() == 3) ||
+        !consent_assert("registry-sound-numbers", first_sound == ASSET_SOUND_FIRST && sound == ASSET_SOUND_FIRST + 1) ||
+        !consent_assert("registry-picture-numbers", first_picture == ASSET_TEXTURE_FIRST && picture == ASSET_TEXTURE_FIRST + 1) ||
+        !consent_assert("registry-sound-loaded", registry_number_loaded(ASSET_KIND_SOUND, sound) &&
+                                                     cl_data_sound_buffers[sound].loaded != 0) ||
+        !consent_assert("registry-picture-loaded", registry_number_loaded(ASSET_KIND_TEXTURE, picture))) return 0;
+
+    /* The server sends the welcome a short time after the first game packet of the client. */
+    if (!wait_screen(registry_welcomed, 1, 0, 30000, "welcome packets of the server") || !shot("welcome")) return 0;
+    if (!consent_assert("registry-packet-sound", stats->last_sound == sound) ||
+        !consent_assert("registry-packet-icon", stats->last_widget_kind == WIRE_WIDGET_ICON && stats->last_widget_value == picture) ||
+        !consent_assert("registry-widgets-shown", game_packets_widget_count() == REGISTRY_WELCOME_WIDGETS) ||
+        !consent_assert("registry-no-packet-ignored", stats->ignored == 0 && stats->received == stats->sounds + stats->widgets)) return 0;
+
+    if (!leave_game(main_screen)) return 0;
+    return consent_assert("registry-session-off-after-leave", !asset_core_session_active()) &&
+           consent_assert("registry-widgets-gone", game_packets_widget_count() == 0) &&
+           consent_assert("registry-sound-empty", !registry_number_loaded(ASSET_KIND_SOUND, sound) &&
+                                                      cl_data_sound_buffers[sound].loaded == 0) &&
+           consent_assert("registry-picture-empty", !registry_number_loaded(ASSET_KIND_TEXTURE, picture)) &&
+           shot("main-after");
+}

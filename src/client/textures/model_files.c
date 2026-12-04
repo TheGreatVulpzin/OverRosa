@@ -105,16 +105,24 @@ static uint32_t csm_word(const uint8_t *bytes)
  * coordinates. */
 int __cdecl loadmodelcsm(int model, const char *name)
 {
-    static uint8_t buffer[CSM2_MAX_FILE + 1];
     char path[CSM_PATH_SIZE];
+
+    if (model < 0 || model >= CSM_MODEL_COUNT || name == NULL || !csm_name_ok(name))
+        return 0;
+    snprintf(path, sizeof path, CSM_FOLDER "/%s", name);
+    return loadmodelcsm_file(model, path);
+}
+
+int loadmodelcsm_file(int model, const char *path)
+{
+    static uint8_t buffer[CSM2_MAX_FILE + 1];
     uint32_t verts, tris;
     size_t got;
     CsmView view;
     void *file;
 
-    if (model < 0 || model >= CSM_MODEL_COUNT || name == NULL || !csm_name_ok(name))
+    if (model < 0 || model >= CSM_MODEL_COUNT || path == NULL)
         return 0;
-    snprintf(path, sizeof path, CSM_FOLDER "/%s", name);
     file = asset_open(path);
     if (file == NULL)
         return 0;

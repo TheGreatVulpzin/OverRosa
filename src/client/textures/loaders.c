@@ -15,6 +15,7 @@
 #include "textures/textures.h"
 #include "textures/upload.h"
 #include "image/load.h"
+#include "setup/registry_reload.h"
 
 #define g_image cl_data_image
 #define g_bigendian cl_data_bigendian
@@ -127,9 +128,39 @@ static void track_texture(int texture, const char *path, int mipmap, int wrap_s,
     asset_path(path, entry->resolved, sizeof entry->resolved);
 }
 
+/* Load the picture of a mod into a number of the texture registry: any size, one level, clamped at
+ * the edges, linear filters. A number below the free range or without an OpenGL name is refused, so a
+ * mod never takes a texture of the base. */
+static int load_registry_texture(int texture, const char *file)
+{
+    if (texture < ASSET_TEXTURE_FIRST || texture < sr_data_texturelist.count || texture >= ASSET_TEXTURE_END)
+        return 0;
+    /* The shared image changes, so the next part of an image loads again. */
+    g_image_name[0] = 0;
+    if (!loadimage(file))
+        return 0;
+    texture_from_image(texture, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE, GL_LINEAR, GL_LINEAR);
+    setuptexture(texture);
+    return 1;
+}
+
+/* A picture of a mod went away: the number becomes one clear pixel, so it draws nothing. */
+static void clear_registry_texture(int texture)
+{
+    if (texture < ASSET_TEXTURE_FIRST || texture >= ASSET_TEXTURE_END)
+        return;
+    g_image_name[0] = 0;
+    g_image.width = 1;
+    g_image.height = 1;
+    g_image.pixels[0] = 0;
+    texture_from_image(texture, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE, GL_LINEAR, GL_LINEAR);
+    setuptexture(texture);
+}
+
 /* Load again each texture whose file is not the file that it was loaded from. A file that does not
- * load leaves the texture as it was, and the next call tries again. Call it on the main thread.
- * Return the number of textures that loaded again. */
+ * load leaves the texture as it was, and the next call tries again. Then load the new pictures of
+ * the mods (the texture registry). Call it on the main thread. Return the number of textures that
+ * changed. */
 int textures_reload_changed(void)
 {
     int count = tracked_total, reloaded = 0, i;
@@ -150,7 +181,7 @@ int textures_reload_changed(void)
                                  copy.min_filter);
         reloaded += loaded != 0;
     }
-    return reloaded;
+    return reloaded + registry_reload_changed(ASSET_KIND_TEXTURE, load_registry_texture, clear_registry_texture);
 }
 
 /* Load an image into a texture and upload it. Both sizes must be powers of two. Return 1 on

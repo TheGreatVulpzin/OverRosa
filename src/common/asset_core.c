@@ -46,6 +46,7 @@ static SessionMod session[ASSET_MAX_MODS];
 static int session_total;
 static int session_on;
 static unsigned generation;
+static AssetRegistry registries[ASSET_KIND_COUNT];
 
 static int lower(int c)
 {
@@ -104,12 +105,38 @@ static void free_session(void)
     session_total = 0;
 }
 
+/* Empty registries with the ranges of the kinds. */
+static void clear_registries(void)
+{
+    int kind;
+
+    for (kind = 0; kind < ASSET_KIND_COUNT; kind++)
+        asset_registry_build(&registries[kind], kind, NULL, 0);
+}
+
+/* The numbers of the local mods, in the order of the mods. */
+static void registries_from_local(void)
+{
+    AssetRegistryMod mods[ASSET_MAX_MODS];
+    int i, kind;
+
+    for (i = 0; i < local_total; i++) {
+        mods[i].id = local[i].id;
+        mods[i].paths = local[i].files;
+        mods[i].stride = sizeof *local[i].files;
+        mods[i].count = local[i].count;
+    }
+    for (kind = 0; kind < ASSET_KIND_COUNT; kind++)
+        asset_registry_build(&registries[kind], kind, mods, local_total);
+}
+
 void asset_core_init(const AssetFs *disk)
 {
     free_local();
     free_session();
     session_on = 0;
     fs = *disk;
+    clear_registries();
     generation++;
 }
 
@@ -216,6 +243,8 @@ int asset_core_mods_set(const char *const *ids, int count)
         scan_mod(&local[local_total]);
         local_total++;
     }
+    if (!session_on)
+        registries_from_local();
     return local_total;
 }
 
@@ -271,6 +300,7 @@ void asset_core_session_begin(void)
     generation++;
     free_session();
     session_on = 1;
+    clear_registries();
 }
 
 void asset_core_session_end(void)
@@ -278,6 +308,7 @@ void asset_core_session_end(void)
     generation++;
     free_session();
     session_on = 0;
+    registries_from_local();
 }
 
 int asset_core_session_active(void)
@@ -417,4 +448,74 @@ int asset_core_add_names(const AssetSlot *slot, char (*names)[ASSET_NAME_SIZE], 
         count = add_from_paths((const char *const *)session[i].entries, session[i].count, sizeof *session[i].entries, slot,
                                names, count, max);
     return count;
+}
+
+/* ---- the registries ---- */
+
+int asset_core_session_order(const AssetRegistryMod *mods, int count)
+{
+    int kind, ok = 1;
+
+    if (!session_on)
+        return 0;
+    generation++;
+    for (kind = 0; kind < ASSET_KIND_COUNT; kind++)
+        if (asset_registry_build(&registries[kind], kind, mods, count) < 0)
+            ok = 0;
+    return ok;
+}
+
+const AssetRegistry *asset_core_registry(int kind)
+{
+    return kind >= 0 && kind < ASSET_KIND_COUNT ? &registries[kind] : NULL;
+}
+
+int asset_core_registry_file(int kind, int number, char *out, size_t size)
+{
+    const AssetRegistry *registry = asset_core_registry(kind);
+    const AssetKindInfo *info = asset_kind_info(kind);
+    const AssetRegistryEntry *entry;
+    char path[ASSET_PATH_SIZE], file[ASSET_PATH_SIZE];
+    int length, i;
+
+    if (size == 0)
+        return -1;
+    out[0] = 0;
+    entry = registry != NULL ? asset_registry_entry(registry, number) : NULL;
+    if (entry == NULL)
+        return 0;
+    length = snprintf(path, sizeof path, "%s/%s%s", info->folder, entry->name, info->extension);
+    if (length < 0 || (size_t)length >= sizeof path)
+        return 0;
+    if (session_on) {
+        for (i = 0; i < session_total; i++) {
+            const SessionEntry *found;
+
+            if (compare_no_case(session[i].id, entry->mod) != 0)
+                continue;
+            found = bsearch(path, session[i].entries, (size_t)session[i].count, sizeof *session[i].entries, compare_paths);
+            if (found == NULL)
+                return 0;
+            length = snprintf(file, sizeof file, "%s/%s", ASSET_CACHE_ROOT, found->hash);
+            if (length < 0 || (size_t)length >= sizeof file || !fs.exists(fs.context, file))
+                return 0;
+            return give(out, size, file) ? 1 : -1;
+        }
+        return 0;
+    }
+    for (i = 0; i < local_total; i++) {
+        const IndexEntry *found;
+
+        if (compare_no_case(local[i].id, entry->mod) != 0)
+            continue;
+        found = bsearch(path, local[i].files, (size_t)local[i].count, sizeof *local[i].files, compare_paths);
+        if (found == NULL)
+            return 0;
+        /* The path of the table keeps the case of the disk. */
+        length = snprintf(file, sizeof file, "%s/%s/%s", ASSET_MOD_ROOT, local[i].id, found->path);
+        if (length < 0 || (size_t)length >= sizeof file)
+            return 0;
+        return give(out, size, file) ? 1 : -1;
+    }
+    return 0;
 }

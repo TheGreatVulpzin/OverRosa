@@ -41,6 +41,14 @@ The server gives a function that runs once for each client, when its answer arri
 
 The function gets the address, the API version, the client version and whether the client can load maps. A value that is not one of the four refuses the client.
 
+## Game packets (slice S2)
+
+`host_play_sound` and `host_show_widget` make a game packet for one client (`protocol.md`). The caller sends the bytes to the address of the client on the game socket. A sound or an icon is named by a key `<mod id>:<name>`, for example `radio:alarm` for the file `sound/alarm.wav` of the mod `radio`. The module gives the key the number that the client gives to the same file.
+
+A call returns 0, and the server sends nothing, when the client did not set the game packet flag in its answer (a vanilla client or an older OverRosa), when the policy did not accept it, when its offer is from an older catalog (after a reload it must join again), when the mods of its offer have no such key, when a value is outside the limits, or when the client already got its budget of the second (20 sounds and 8 widgets). A client that did not take an optional mod has no file for the number and ignores the packet.
+
+The calls take the lock of the module like the other calls. The module builds the registries of a set of offered mods once and keeps them until the catalog or the set changes.
+
 ## What the module checks
 
 - **The addresses.** A mod folder may have a file `urls.txt`: one line for each address, with the path of a file of the mod, a space and the address (`texture/desert01.png https://github.com/a/b/tex.png`). The host puts the addresses in the offer, at most 4 for a file, in the order of the lines. A line that names a file that the mod does not have, an address that breaks the rules of `protocol.md`, or a fifth address is left out, and `issues` says why. The host does not check that the address works: the client checks the hash of what it gets.
@@ -72,6 +80,6 @@ It listens on 127.0.0.1 only. Set `OVERROSA_HOST_ANY=1` to listen on every addre
 
 ## Tests
 
-`instrumentation/tests/test_host.c` (the catalog and the offer writer, every offer goes through `offer_parse`), `test_host_proto.c` (the handshake, the policy, the HTTP calls, the reader of the request and the reader of the HTTP head) and the fuzzers `fuzz_request.c`, `fuzz_head.c`, `fuzz_media.c` (the rules for models, sounds and pictures) and `fuzz_host.c`, which run in `tools/overfuzz.ps1`.
+`instrumentation/tests/test_host.c` (the catalog and the offer writer, every offer goes through `offer_parse`), `test_host_proto.c` (the handshake, the policy, the HTTP calls, the reader of the request, the reader of the HTTP head, and the game packets with the same numbers as the client) and the fuzzers `fuzz_request.c`, `fuzz_head.c`, `fuzz_media.c` (the rules for models, sounds and pictures), `fuzz_wire.c` (the readers of the game packets) and `fuzz_host.c`, which run in `tools/overfuzz.ps1`.
 
 The reader of the HTTP head is `src/host/host_head.c`. It takes the text that a peer sent before the body and gives the method, the path, the session and the length of the body, or the status to send (400, 413). `host_service.c` reads the socket and calls it. A game server that has its own network code can call it too.

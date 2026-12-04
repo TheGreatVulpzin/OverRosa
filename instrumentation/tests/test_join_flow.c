@@ -537,6 +537,17 @@ static void test_ring(void)
     join_flow_packet(&flow, 1, ring, sizeof ring);
     wire_answer_read(sent[0], sent_length[0], &answer);
     check("ring: the maps flag follows the client", (answer.flags & WIRE_ANSWER_CAN_LOAD_MAPS) == 0);
+    check("ring: no game packet flag by default", (answer.flags & WIRE_ANSWER_GAME_PACKETS) == 0);
+    join_flow_end(&flow);
+
+    /* the client that reads the game packets of slice S2 */
+    reset_all();
+    h.reads_game_packets = 1;
+    join_flow_start(&flow, &h, "10.0.0.5", 1);
+    join_flow_packet(&flow, 1, ring, sizeof ring);
+    wire_answer_read(sent[0], sent_length[0], &answer);
+    check("ring: the game packet flag follows the client", (answer.flags & WIRE_ANSWER_GAME_PACKETS) != 0);
+    h.reads_game_packets = 0;
     join_flow_end(&flow);
 }
 

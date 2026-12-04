@@ -343,10 +343,10 @@ What the client already has: the layer finds a file by its game path, so a new f
 
 | Kind | Table in the game | Used by the base | Free for mods | How a mod adds one |
 | --- | --- | --- | --- | --- |
-| Sound | 256 buffers | 25 files and the generated sounds (count in M3) | the rest | A file `sound/<name>.wav`. The registry gives the next free buffer. |
-| Texture | 4096 | count in M3 | the rest | A file `texture/<name>.png`. |
-| Model | 1024 | count in M3 | the rest | A file `model/<name>.csm` (a model slot table is part of M3). |
-| Item type | 64 records | 27 | 37 | A data file `items/<name>.ini` (see below). The id comes after the base ids, in the order of the offer. |
+| Sound | 256 buffers | 0 to 46 | 47 to 255 | A file `sound/<name>.wav`. The registry gives the next free buffer. |
+| Texture | 4096 | 0 to 847, and fixed entries from 990 to 1010 and 4095 | 1024 to 2047 | A file `texture/<name>.png`. |
+| Model | 1024 | 0 to 484 | 485 to 1023 | A file `model/<name>.csm`. |
+| Item type | 64 records (256 after the first step of S3) | 27 | 37 | A data file `items/<name>.ini` (see below). The id comes after the base ids, in the order of the offer. |
 
 Rules:
 
@@ -357,7 +357,7 @@ Rules:
 5. **Vanilla clients.** New items change the wire (an item type number above the base range), so a server with such items must refuse or hold a client without OverRosa. The ring and the policy callback already do this (see "Clients without OverRosa"). A sound or a picture alone does not change the wire, and a vanilla client plays without it.
 6. **The limits stay.** The number of new assets of one kind has a limit (the table size above), and the offer is refused when it is too large.
 
-Order of work: M3 builds the registries for sounds, textures and models (a name gives a number at run time, and a reload by number). M4 adds the packets and the host calls. The data files for items come with M6, together with the model slots, because an item needs its model.
+Status (2026-12-04): the registries of sounds, textures and models (slice S1) and the packets of a sound and of a widget with their host calls (slice S2) are built. The work after 0.1 follows `modular.md`, which lists what is done and what is missing. The numbers of the table come from `modular-audit.md`.
 
 ## Open questions
 

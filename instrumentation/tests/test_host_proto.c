@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "fake_host_fs.h"
+#include "../../src/common/asset_registry.h"
 #include "../../src/common/sha256.h"
 #include "../../src/host/host.h"
 #include "../../src/host/host_head.h"
@@ -1325,6 +1326,257 @@ static void test_request(void)
     check("request: many changed requests are refused", accepted < 20000);
 }
 
+/* ---- the game packets of slice S2 ---- */
+
+static void test_wire_game(void)
+{
+    WireSound sound, back;
+    WireWidget widget, wback;
+    uint8_t data[WIRE_GAME_PACKET_MAX + 1];
+    size_t length;
+
+    memset(&sound, 0, sizeof sound);
+    sound.sound = ASSET_SOUND_FIRST;
+    sound.at_place = 1;
+    sound.place[0] = 1024.5f;
+    sound.place[1] = -20.0f;
+    sound.place[2] = 3.0f;
+    sound.gain = 0.5f;
+    sound.pitch = 1.0f;
+    length = wire_sound_write(data, sizeof data, &sound);
+    check("game wire: sound at a place has its size", length == WIRE_SOUND_AT_SIZE && data[4] == WIRE_TYPE_SOUND_AT);
+    check("game wire: sound at a place roundtrip", wire_sound_read(data, length, &back) && back.sound == ASSET_SOUND_FIRST &&
+                                                   back.at_place == 1 && back.place[0] == 1024.5f && back.place[1] == -20.0f &&
+                                                   back.gain == 0.5f && back.pitch == 1.0f);
+    check("game wire: one byte short", !wire_sound_read(data, length - 1, &back) && back.sound == 0);
+    check("game wire: one byte more", !wire_sound_read(data, length + 1, &back));
+    check("game wire: no room", wire_sound_write(data, WIRE_SOUND_AT_SIZE - 1, &sound) == 0);
+    data[4] = WIRE_TYPE_SOUND_TO;
+    check("game wire: the size must fit the type", !wire_sound_read(data, length, &back));
+    data[4] = WIRE_TYPE_SOUND_AT;
+    data[7] = 0xff;
+    data[8] = 0xff;
+    data[9] = 0xff;
+    data[10] = 0x7f;
+    check("game wire: a place that is not a number", !wire_sound_read(data, length, &back));
+
+    sound.at_place = 0;
+    check("game wire: a sound to the player has no place", wire_sound_write(data, sizeof data, &sound) == 0);
+    memset(sound.place, 0, sizeof sound.place);
+    length = wire_sound_write(data, sizeof data, &sound);
+    check("game wire: sound to the player", length == WIRE_SOUND_TO_SIZE && data[4] == WIRE_TYPE_SOUND_TO &&
+                                                wire_sound_read(data, length, &back) && back.at_place == 0 && back.gain == 0.5f);
+    data[5] = ASSET_SOUND_FIRST - 1;
+    check("game wire: a base sound number is not read", !wire_sound_read(data, length, &back));
+    data[5] = 0;
+    data[6] = 1;
+    check("game wire: a sound number above the table", !wire_sound_read(data, length, &back));
+    sound.sound = ASSET_SOUND_FIRST - 1;
+    check("game wire: a base sound number is not written", wire_sound_write(data, sizeof data, &sound) == 0);
+    sound.sound = ASSET_SOUND_TABLE - 1;
+    sound.gain = WIRE_GAIN_MAX * 2;
+    check("game wire: gain too high", wire_sound_write(data, sizeof data, &sound) == 0);
+    sound.gain = 1.0f;
+    sound.pitch = 0.0f;
+    check("game wire: pitch 0", wire_sound_write(data, sizeof data, &sound) == 0);
+    sound.pitch = WIRE_PITCH_MAX * 2;
+    check("game wire: pitch too high", wire_sound_write(data, sizeof data, &sound) == 0);
+    sound.pitch = 1.0f;
+    sound.at_place = 1;
+    sound.place[2] = WIRE_PLACE_MAX * 2;
+    check("game wire: place too far", wire_sound_write(data, sizeof data, &sound) == 0);
+
+    memset(&widget, 0, sizeof widget);
+    widget.kind = WIRE_WIDGET_MESSAGE;
+    widget.slot = WIRE_WIDGET_SLOTS - 1;
+    widget.tenths = 50;
+    strcpy(widget.text, "Hello");
+    length = wire_widget_write(data, sizeof data, &widget);
+    check("game wire: widget roundtrip", length == WIRE_WIDGET_SIZE && wire_widget_read(data, length, &wback) &&
+                                             memcmp(&widget, &wback, sizeof widget) == 0);
+    check("game wire: widget short", !wire_widget_read(data, length - 1, &wback) && wback.kind == 0);
+    data[11 + 6] = 'x';
+    check("game wire: text after the end", !wire_widget_read(data, length, &wback));
+    data[11 + 6] = 0;
+    data[11] = 7;
+    check("game wire: a control character", !wire_widget_read(data, length, &wback));
+    memset(data + 11, 'a', WIRE_WIDGET_TEXT_SIZE);
+    check("game wire: a text with no end", !wire_widget_read(data, length, &wback));
+    widget.slot = WIRE_WIDGET_SLOTS;
+    check("game wire: slot too high", wire_widget_write(data, sizeof data, &widget) == 0);
+    widget.slot = 0;
+    widget.tenths = 0;
+    check("game wire: a message needs a time", wire_widget_write(data, sizeof data, &widget) == 0);
+    widget.tenths = WIRE_WIDGET_TENTHS_MAX + 1;
+    check("game wire: time too long", wire_widget_write(data, sizeof data, &widget) == 0);
+    widget.tenths = 10;
+    widget.kind = WIRE_WIDGET_BAR;
+    widget.value = WIRE_WIDGET_BAR_MAX + 1;
+    check("game wire: bar too full", wire_widget_write(data, sizeof data, &widget) == 0);
+    widget.kind = WIRE_WIDGET_ICON;
+    widget.value = ASSET_TEXTURE_FIRST - 1;
+    check("game wire: icon of a base texture", wire_widget_write(data, sizeof data, &widget) == 0);
+    widget.value = ASSET_TEXTURE_FIRST;
+    check("game wire: icon of the registry", wire_widget_write(data, sizeof data, &widget) == WIRE_WIDGET_SIZE);
+    widget.kind = WIRE_WIDGET_KIND_COUNT;
+    check("game wire: unknown kind", wire_widget_write(data, sizeof data, &widget) == 0);
+    widget.kind = WIRE_WIDGET_CLEAR;
+    widget.value = 0;
+    widget.tenths = 0;
+    check("game wire: a clear has no text", wire_widget_write(data, sizeof data, &widget) == 0);
+    memset(&widget, 0, sizeof widget);
+    check("game wire: clear", wire_widget_write(data, sizeof data, &widget) == WIRE_WIDGET_SIZE &&
+                                  wire_widget_read(data, WIRE_WIDGET_SIZE, &wback));
+}
+
+/* The handshake of a client with the given answer flags, then its offer as the client reads it. Return 1 for an
+ * offer with mods. */
+static int join_with_offer(Host *host, const HostAddress *from, uint8_t flags, Offer *offer)
+{
+    HostReply reply;
+    WireRing ring;
+    WireAnswer answer;
+    HostHttpReply http;
+    uint8_t packet[WIRE_ANSWER_SIZE];
+    OfferLimits limits = offer_default_limits();
+    char session[17];
+    int ok;
+
+    memset(offer, 0, sizeof *offer);
+    if (join_from(host, from, 0, &reply) != HOST_PACKET_HOST || !wire_ring_read(reply.data, reply.length, &ring))
+        return 0;
+    answer_for(&ring, &answer, 1);
+    answer.flags = flags;
+    wire_answer_write(packet, &answer);
+    host_on_packet(host, from, packet, sizeof packet, 0, &reply);
+    session_text(&ring, session);
+    http = post_offer(host, from, session, request_all, strlen(request_all));
+    ok = http.status == 200 && offer_parse((const char *)http.body, http.body_length, &limits, offer) == OFFER_ERR_NONE &&
+         offer->mod_count > 0;
+    reply_free(&http);
+    return ok;
+}
+
+static void test_game_packets(void)
+{
+    static Offer offer;
+    static AssetRegistry client_sounds, client_textures;
+    AssetRegistryMod order[OFFER_MAX_MODS];
+    HostAddress a = address_of(10, 0, 0, 1, 5000), b = address_of(10, 0, 0, 2, 5000), c = address_of(10, 0, 0, 3, 5000);
+    HostReply reply;
+    HostWidget widget;
+    WireSound sound;
+    WireWidget shown;
+    uint8_t out[WIRE_GAME_PACKET_MAX];
+    float place[3] = {10.0f, 20.0f, 30.0f};
+    size_t length;
+    Host *host;
+    int m;
+
+    disk_clear();
+    disk_text("mods/alpha/mod.ini", "id=alpha\nname=Alpha\nversion=1.0\nmin_api=1\n");
+    disk_file("mods/alpha/sound/zz_beep.wav", wav_header, sizeof wav_header, 100);
+    disk_file("mods/alpha/sound/alarm.wav", wav_header, sizeof wav_header, 100);
+    disk_file("mods/alpha/sound/44magnum.wav", wav_header, sizeof wav_header, 100);
+    disk_file("mods/alpha/texture/flag.png", png_header, sizeof png_header, 100);
+    disk_text("mods/beta/mod.ini", "id=beta\nname=Beta\nversion=1.0\nmin_api=1\n");
+    disk_file("mods/beta/sound/alarm.wav", wav_header, sizeof wav_header, 100);
+    host = start(NULL);
+    check("game: two mods", host_catalog(host)->mod_count == 2);
+    check("game: no packet before the handshake", host_play_sound(host, &a, "alpha:alarm", NULL, 1.0f, 1.0f, 0, out) == 0);
+    check("game: offer for a client that reads game packets",
+          join_with_offer(host, &a, WIRE_ANSWER_CAN_LOAD_MAPS | WIRE_ANSWER_GAME_PACKETS, &offer));
+
+    /* The client counts the mods of its offer as session_activate does. */
+    for (m = 0; m < offer.mod_count; m++) {
+        order[m].id = offer.mods[m].id;
+        order[m].paths = offer.mods[m].files;
+        order[m].stride = sizeof *offer.mods[m].files;
+        order[m].count = offer.mods[m].file_count;
+    }
+    asset_registry_build(&client_sounds, ASSET_KIND_SOUND, order, offer.mod_count);
+    asset_registry_build(&client_textures, ASSET_KIND_TEXTURE, order, offer.mod_count);
+
+    memset(&sound, 0, sizeof sound);
+    memset(&shown, 0, sizeof shown);
+    length = host_play_sound(host, &a, "alpha:alarm", place, 0.5f, 1.0f, 10, out);
+    check("game: a sound at a place", length == WIRE_SOUND_AT_SIZE && wire_sound_read(out, length, &sound) &&
+                                          sound.at_place && sound.place[1] == 20.0f && sound.gain == 0.5f);
+    check("game: the host and the client give the same number",
+          sound.sound == asset_registry_find(&client_sounds, "alpha", "alarm") && sound.sound == ASSET_SOUND_FIRST);
+    length = host_play_sound(host, &a, "alpha:zz_beep", NULL, 1.0f, 1.0f, 10, out);
+    check("game: a sound to the player", length == WIRE_SOUND_TO_SIZE && wire_sound_read(out, length, &sound) &&
+                                             !sound.at_place && sound.sound == asset_registry_find(&client_sounds, "alpha", "zz_beep"));
+    length = host_play_sound(host, &a, "beta:alarm", NULL, 1.0f, 1.0f, 10, out);
+    check("game: the same file name in another mod", length > 0 && wire_sound_read(out, length, &sound) &&
+                                                         sound.sound == asset_registry_find(&client_sounds, "beta", "alarm") &&
+                                                         sound.sound == ASSET_SOUND_FIRST + 2);
+    check("game: a base slot has no number", host_play_sound(host, &a, "alpha:44magnum", NULL, 1.0f, 1.0f, 10, out) == 0);
+    check("game: an unknown key", host_play_sound(host, &a, "gamma:alarm", NULL, 1.0f, 1.0f, 10, out) == 0);
+    check("game: a key with no mod", host_play_sound(host, &a, "alarm", NULL, 1.0f, 1.0f, 10, out) == 0);
+    check("game: gain out of the limits", host_play_sound(host, &a, "alpha:alarm", NULL, 2.0f, 1.0f, 10, out) == 0);
+    check("game: a texture key is not a sound", host_play_sound(host, &a, "alpha:flag", NULL, 1.0f, 1.0f, 10, out) == 0);
+
+    memset(&widget, 0, sizeof widget);
+    widget.kind = WIRE_WIDGET_ICON;
+    widget.slot = 1;
+    widget.tenths = 30;
+    widget.icon = "alpha:flag";
+    widget.text = "Flag";
+    length = host_show_widget(host, &a, &widget, 10, out);
+    check("game: an icon", length == WIRE_WIDGET_SIZE && wire_widget_read(out, length, &shown) &&
+                               shown.value == asset_registry_find(&client_textures, "alpha", "flag") &&
+                               shown.value == ASSET_TEXTURE_FIRST && strcmp(shown.text, "Flag") == 0);
+    widget.icon = "alpha:alarm";
+    check("game: an icon needs a picture", host_show_widget(host, &a, &widget, 10, out) == 0);
+    widget.kind = WIRE_WIDGET_BAR;
+    widget.bar = 750;
+    widget.text = "Health";
+    length = host_show_widget(host, &a, &widget, 10, out);
+    check("game: a bar", length == WIRE_WIDGET_SIZE && wire_widget_read(out, length, &shown) && shown.value == 750);
+    widget.kind = WIRE_WIDGET_MESSAGE;
+    widget.text = "A text that is longer than forty seven characters!";
+    check("game: a text too long", host_show_widget(host, &a, &widget, 10, out) == 0);
+    widget.text = "Line\nbreak";
+    check("game: a text with a control character", host_show_widget(host, &a, &widget, 10, out) == 0);
+    widget.text = "Welcome";
+    widget.bar = 0;
+    check("game: a message", host_show_widget(host, &a, &widget, 10, out) == WIRE_WIDGET_SIZE);
+
+    /* The budget of one second: the calls above made 3 sounds and 3 widgets at the time 10. */
+    length = 1;
+    for (m = 3; m < WIRE_SOUNDS_PER_SECOND; m++)
+        length = length && host_play_sound(host, &a, "alpha:alarm", NULL, 1.0f, 1.0f, 20, out) == WIRE_SOUND_TO_SIZE;
+    check("game: the sounds of the budget", length != 0);
+    check("game: a sound above the budget", host_play_sound(host, &a, "alpha:alarm", NULL, 1.0f, 1.0f, 20, out) == 0);
+    length = 1;
+    for (m = 3; m < WIRE_WIDGETS_PER_SECOND; m++)
+        length = length && host_show_widget(host, &a, &widget, 20, out) == WIRE_WIDGET_SIZE;
+    check("game: the widgets of the budget", length != 0);
+    check("game: a widget above the budget", host_show_widget(host, &a, &widget, 20, out) == 0);
+    check("game: a new second has a new budget",
+          host_play_sound(host, &a, "alpha:alarm", NULL, 1.0f, 1.0f, 10 + WIRE_BUDGET_MS, out) == WIRE_SOUND_TO_SIZE &&
+              host_show_widget(host, &a, &widget, 10 + WIRE_BUDGET_MS, out) == WIRE_WIDGET_SIZE);
+
+    /* A client that does not set the flag, for example an older OverRosa, gets nothing. */
+    offer_free(&offer);
+    check("game: offer for a client with no flag", join_with_offer(host, &b, WIRE_ANSWER_CAN_LOAD_MAPS, &offer));
+    check("game: no sound for a client with no flag", host_play_sound(host, &b, "alpha:alarm", NULL, 1.0f, 1.0f, 10, out) == 0);
+    check("game: no widget for a client with no flag", host_show_widget(host, &b, &widget, 10, out) == 0);
+    /* A vanilla client never answers. */
+    for (m = 0; m <= HOST_MAX_RINGS; m++)
+        join_from(host, &c, (uint64_t)m * 100, &reply);
+    check("game: a vanilla client", host_state(host, &c) == HOST_STATE_PASSED &&
+                                        host_play_sound(host, &c, "alpha:alarm", NULL, 1.0f, 1.0f, 600, out) == 0);
+    check("game: a game packet from a peer never reaches the game",
+          host_on_packet(host, &a, out, WIRE_WIDGET_SIZE, 20, &reply) == HOST_PACKET_HOST);
+    /* After a reload the offer of the client is old: its numbers can be wrong. */
+    host_reload(host);
+    check("game: no packet after a reload", host_play_sound(host, &a, "alpha:alarm", NULL, 1.0f, 1.0f, 30, out) == 0);
+    offer_free(&offer);
+    host_destroy(host);
+}
+
 int main(void)
 {
     test_wire();
@@ -1345,6 +1597,8 @@ int main(void)
     test_plugins();
     test_server_info();
     test_request();
+    test_wire_game();
+    test_game_packets();
     disk_clear();
     printf("%d checks, %d failed\n", checks, failures);
     return failures != 0;

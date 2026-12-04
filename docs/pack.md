@@ -26,6 +26,10 @@ Both use the rules of the client (`src/common/media_check.c`). The client calls 
 
 The rules for the map files are in `src/common/map_check.c`. They are as strict as the readers of the game, or stricter (a building must hold every cell that its size says). The 30 blocks, the 29 buildings and the city of the game pass them.
 
+## New files
+
+A file in a slot folder with a name that the base game does not use is a new file: `sound/<name>.wav`, `texture/<name>.png` and `model/<name>.csm`. The tool checks it with the same rules as a file that replaces a slot. The client gives it a number of a registry (`modular.md`, S1), and a server names it by the key `<mod id>:<name>`. A name has the rules of a mod id and no space. A file with the name of a base slot replaces that slot and gets no number.
+
 ## The exit code
 
 | Code | Meaning |

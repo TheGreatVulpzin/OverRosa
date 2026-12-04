@@ -4,6 +4,11 @@
  * replace with a file: the file model/<slot name>.csm of a mod. A slot has a name, the item whose
  * model it is, and the builder of its default model. Each slot keeps the path of the file that its
  * model came from, so a change of the active mods loads again only the models that changed.
+ *
+ * A second table holds the models that come from a file only: a file model/<name>.csm of a mod with a
+ * name that is not a slot. Such a model has no builder and no item. It gets a number of the model
+ * registry, above the models of the base (asset_registry.h), and the table of registry_reload.c keeps
+ * its file. When the mod stops, the model becomes empty. The rows of the slots above do not change.
  */
 #include "textures/model_slots.h"
 
@@ -15,7 +20,9 @@
 #include "items.h"
 #include "sr_runtime.h"
 #include "textures/item_models.h"
+#include "setup/registry_reload.h"
 #include "textures/model_files.h"
+#include "textures/models.h"
 #include "textures/small_models.h"
 
 #define g_modellist sr_data_modellist
@@ -87,6 +94,27 @@ void models_build_defaults(void)
     }
 }
 
+/* Load the file of a mod into a number of the model registry. A number below the free range or past the
+ * table of models is refused, so a mod never takes a model of the base. */
+static int load_registry_model(int model, const char *file)
+{
+    if (model < ASSET_MODEL_FIRST || model < g_modellist.count || model >= ASSET_MODEL_TABLE)
+        return 0;
+    return loadmodelcsm_file(model, file);
+}
+
+/* A model of a mod went away: the number becomes a model with no vertex and no triangle. */
+static void clear_registry_model(int model)
+{
+    if (model < ASSET_MODEL_FIRST || model >= ASSET_MODEL_TABLE)
+        return;
+    cl_data_modeltemp.num_verts = 0;
+    cl_data_modeltemp.num_tris = 0;
+    cl_data_modeltemp.num_quads = 0;
+    cl_data_modeltemp.num_lines = 0;
+    copymodel(model);
+}
+
 int models_reload_changed(void)
 {
     int changed = 0, i;
@@ -111,7 +139,7 @@ int models_reload_changed(void)
         snprintf(slot->resolved, sizeof slot->resolved, "%s", now);
         changed++;
     }
-    return changed;
+    return changed + registry_reload_changed(ASSET_KIND_MODEL, load_registry_model, clear_registry_model);
 }
 
 int model_slot_count(void)

@@ -7,6 +7,7 @@
 #include <ws2tcpip.h>
 #include <windows.h>
 
+#include "asset_registry.h"
 #include "assets.h"
 #include "overrosa_server.h"
 #include "host.h"
@@ -26,6 +27,14 @@
 #define WATCH_STEP_MS 250
 #define WATCH_STEPS 4
 #define STOP_WAIT_MS 5000
+/* The welcome of host.ini goes to a client this long after its first input packet (game type 4, docs/game-protocol.md),
+ * so the client is in the game and not on the consent screen or in the server list. */
+#define WELCOME_DELAY_MS 2000
+#define GAME_TYPE_INPUT 4
+#define WELCOME_PEERS 256
+#define WELCOME_TENTHS 80
+#define WELCOME_SLOT_MESSAGE 0
+#define WELCOME_SLOT_ICON 1
 
 /* What the server does with a client. The file overrosa/host.ini sets it. */
 typedef struct Policy {
@@ -35,7 +44,20 @@ typedef struct Policy {
     /* The limits of the HTTP connections (0 is the default of host_net.h). */
     int connections;
     int per_ip;
+    /* The welcome (slice S2): a sound, a message and an icon for each client that reads the game packets. An
+     * empty text means none. The keys are "<mod id>:<name>". */
+    char welcome_sound[ASSET_REGISTRY_KEY_SIZE];
+    char welcome_message[WIRE_WIDGET_TEXT_SIZE];
+    char welcome_icon[ASSET_REGISTRY_KEY_SIZE];
 } Policy;
+
+/* A client that sent game packets, and if it got the welcome. */
+typedef struct WelcomePeer {
+    int used;
+    HostAddress address;
+    uint64_t first_ms;
+    int done;
+} WelcomePeer;
 
 static Host *g_host;
 static CRITICAL_SECTION g_lock;
@@ -51,6 +73,8 @@ static Policy g_policy;
 static char g_world_hash[65];
 /* 1 when a mod brings map files. Only a client with OverRosa that can load maps may join such a server. */
 static int g_world_mods;
+static WelcomePeer g_welcome[WELCOME_PEERS];
+static int g_welcome_next;
 
 /* Every call into the module goes through this lock: the game thread gives the packets, and the HTTP threads
  * give the requests. */
@@ -74,6 +98,9 @@ static void policy_default(Policy *policy)
     policy->vanilla = HOST_ACCEPT;
     policy->connections = 0;
     policy->per_ip = 0;
+    policy->welcome_sound[0] = 0;
+    policy->welcome_message[0] = 0;
+    policy->welcome_icon[0] = 0;
     snprintf(policy->refusal, sizeof policy->refusal, "This server does not take this client.");
 }
 
@@ -82,9 +109,23 @@ static int word_is(const char *text, const char *word)
     return _stricmp(text, word) == 0;
 }
 
+/* A text of a welcome: printable ASCII that fits the field. */
+static int welcome_text_ok(const char *value, size_t size)
+{
+    size_t i, length = strlen(value);
+
+    if (length >= size)
+        return 0;
+    for (i = 0; i < length; i++)
+        if ((unsigned char)value[i] < ' ' || (unsigned char)value[i] > '~')
+            return 0;
+    return 1;
+}
+
 /* Read host.ini. A line is key=value. The keys are "overrosa" (accept, ignore or refuse: what a client with
  * OverRosa gets), "vanilla" (accept or refuse: what a client without OverRosa gets) and "refusal" (the text that a
- * refused client sees). A line that the reader does not know is left out with a line in the log. A missing
+ * refused client sees). The keys "welcome_sound", "welcome_message" and "welcome_icon" give the welcome of slice S2.
+ * A line that the reader does not know is left out with a line in the log. A missing
  * file means the default: accept every client. */
 static void policy_read(Policy *policy)
 {
@@ -148,6 +189,16 @@ static void policy_read(Policy *policy)
                 *field = number;
             else
                 sv_log("OverRosa: " POLICY_FILE ": %s must be from 1 to %d, kept the default", key, HOST_NET_SLOTS);
+        } else if (word_is(key, "welcome_sound") || word_is(key, "welcome_message") || word_is(key, "welcome_icon")) {
+            char *field = word_is(key, "welcome_sound")     ? policy->welcome_sound
+                          : word_is(key, "welcome_message") ? policy->welcome_message
+                                                            : policy->welcome_icon;
+            size_t size = word_is(key, "welcome_message") ? sizeof policy->welcome_message : sizeof policy->welcome_sound;
+
+            if (welcome_text_ok(value, size))
+                strcpy(field, value);
+            else
+                sv_log("OverRosa: " POLICY_FILE ": %s is too long or not printable ASCII, left out", key);
         } else if (word_is(key, "refusal")) {
             if (value[0] != 0 && strlen(value) < sizeof policy->refusal && host_text_ok(value))
                 strcpy(policy->refusal, value);
@@ -179,6 +230,66 @@ static HostDecision policy(void *user, const HostClient *client, char reason[HOS
 
 /* ---- the packets ---- */
 
+static int same_peer(const HostAddress *a, const HostAddress *b)
+{
+    return a->port == b->port && a->ip_length == b->ip_length && memcmp(a->ip, b->ip, a->ip_length) == 0;
+}
+
+/* Send the welcome of host.ini to a client in the game, once. Only a client that finished the handshake counts: a
+ * query or a join of the same address must not start the time. The host makes a packet only for a client that
+ * reads them and that got the mod of the key, so a vanilla client gets nothing. The table has a limit: a new peer
+ * takes the oldest place when it is full. Called with the lock held. */
+static void welcome(uintptr_t socket, const HostAddress *peer, const void *from, int from_length, uint64_t now_ms)
+{
+    WelcomePeer *entry = NULL;
+    uint8_t packet[WIRE_GAME_PACKET_MAX];
+    size_t length;
+    int i, sound = 0, message = 0, icon = 0;
+
+    if ((g_policy.welcome_sound[0] == 0 && g_policy.welcome_message[0] == 0 && g_policy.welcome_icon[0] == 0) ||
+        host_state(g_host, peer) != HOST_STATE_READY)
+        return;
+    for (i = 0; i < WELCOME_PEERS && entry == NULL; i++)
+        if (g_welcome[i].used && same_peer(&g_welcome[i].address, peer))
+            entry = &g_welcome[i];
+    if (entry == NULL) {
+        entry = &g_welcome[g_welcome_next];
+        g_welcome_next = (g_welcome_next + 1) % WELCOME_PEERS;
+        memset(entry, 0, sizeof *entry);
+        entry->used = 1;
+        entry->address = *peer;
+        entry->first_ms = now_ms;
+        return;
+    }
+    if (entry->done || now_ms - entry->first_ms < WELCOME_DELAY_MS)
+        return;
+    entry->done = 1;
+    if (g_policy.welcome_sound[0] != 0) {
+        length = host_play_sound(g_host, peer, g_policy.welcome_sound, NULL, 1.0f, 1.0f, now_ms, packet);
+        if (length > 0)
+            sound = os_sendto(socket, (const char *)packet, (int)length, 0, from, from_length) == (int)length;
+    }
+    if (g_policy.welcome_message[0] != 0) {
+        HostWidget widget = {WIRE_WIDGET_MESSAGE, WELCOME_SLOT_MESSAGE, WELCOME_TENTHS, 0, NULL, NULL};
+
+        widget.text = g_policy.welcome_message;
+        length = host_show_widget(g_host, peer, &widget, now_ms, packet);
+        if (length > 0)
+            message = os_sendto(socket, (const char *)packet, (int)length, 0, from, from_length) == (int)length;
+    }
+    if (g_policy.welcome_icon[0] != 0) {
+        HostWidget widget = {WIRE_WIDGET_ICON, WELCOME_SLOT_ICON, WELCOME_TENTHS, 0, NULL, NULL};
+
+        widget.icon = g_policy.welcome_icon;
+        length = host_show_widget(g_host, peer, &widget, now_ms, packet);
+        if (length > 0)
+            icon = os_sendto(socket, (const char *)packet, (int)length, 0, from, from_length) == (int)length;
+    }
+    if (sound || message || icon)
+        sv_log("OverRosa: welcome sent to %u.%u.%u.%u:%u (sound %d, message %d, icon %d)", peer->ip[0], peer->ip[1],
+               peer->ip[2], peer->ip[3], (unsigned)peer->port, sound, message, icon);
+}
+
 /* The filter of recvpacket: the module sees the datagram first. It answers the rings and holds a join until the
  * handshake is over, and the game never sees those packets. */
 static int filter(uintptr_t socket, const uint8_t *packet, int length, const void *from, int from_length)
@@ -198,6 +309,8 @@ static int filter(uintptr_t socket, const uint8_t *packet, int length, const voi
     verdict = host_on_packet(g_host, &peer, packet, (size_t)length, GetTickCount64(), &reply);
     if (reply.length > 0)
         os_sendto(socket, (const char *)reply.data, (int)reply.length, 0, from, from_length);
+    if (verdict == HOST_PACKET_GAME && wire_type(packet, (size_t)length) == GAME_TYPE_INPUT)
+        welcome(socket, &peer, from, from_length, GetTickCount64());
     unlock_module(NULL);
     return verdict == HOST_PACKET_HOST;
 }

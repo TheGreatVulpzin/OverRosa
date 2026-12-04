@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "asset_registry.h"
 #include "sha256.h"
 
 #define SESSION_HEX 16
@@ -21,6 +22,13 @@ typedef struct Entry {
     char reason[HOST_REASON_SIZE];
     unsigned offered_mask;
     unsigned offered_version;
+    /* The flags of the answer of the client (WIRE_ANSWER_...). */
+    uint8_t answer_flags;
+    /* The game packets of the budget second that started at budget_ms (WIRE_SOUNDS_PER_SECOND and
+     * WIRE_WIDGETS_PER_SECOND). */
+    uint64_t budget_ms;
+    int budget_sounds;
+    int budget_widgets;
     /* The bucket of the network block of the address (see block_bucket). */
     uint16_t bucket;
 } Entry;
@@ -48,6 +56,12 @@ struct Host {
     uint32_t block_key;
     int limit_ip, limit_block, limit_waiting_ip, limit_waiting_block;
     Entry entries[HOST_MAX_ENTRIES];
+    /* The registries of the last set of offered mods that a game packet used. Most clients get the same mods,
+     * so the host builds them again only when the catalog or the set changes. */
+    int registry_ready;
+    unsigned registry_version;
+    unsigned registry_mask;
+    AssetRegistry registries[ASSET_KIND_COUNT];
 };
 
 #define BLOCK_BUCKETS 1024
@@ -430,6 +444,7 @@ static void on_answer(Host *host, const HostAddress *from, const uint8_t *packet
         memcmp(answer.session, entry->session, WIRE_SESSION_SIZE) != 0)
         return;
     entry->last_ms = now_ms;
+    entry->answer_flags = answer.flags;
     decide(host, entry, 1, &answer);
     entry->state = HOST_STATE_READY;
 }
@@ -443,7 +458,8 @@ HostVerdict host_on_packet(Host *host, const HostAddress *from, const uint8_t *p
     reply->length = 0;
     if (type < 0 || !active(host))
         return HOST_PACKET_GAME;
-    if (type == WIRE_TYPE_RING)
+    /* These packets go only from a server to a client. The game must not see one that a peer sends. */
+    if (type == WIRE_TYPE_RING || type == WIRE_TYPE_SOUND_AT || type == WIRE_TYPE_SOUND_TO || type == WIRE_TYPE_WIDGET)
         return HOST_PACKET_HOST;
     if (type == WIRE_TYPE_ANSWER) {
         on_answer(host, from, packet, length, now_ms);
@@ -459,6 +475,132 @@ HostVerdict host_on_packet(Host *host, const HostAddress *from, const uint8_t *p
         return HOST_PACKET_GAME;
     entry->last_ms = now_ms;
     return entry->state == HOST_STATE_HELD || entry->state == HOST_STATE_REFUSED ? HOST_PACKET_HOST : HOST_PACKET_GAME;
+}
+
+/* ---- the game packets of slice S2 ---- */
+
+/* The registry of a kind for the mods that a client got in its offer, or NULL when the client cannot get a game
+ * packet: it did not tell the host that it reads them, it did not finish the handshake, the policy did not accept
+ * it, or its offer is from an older catalog. The numbers come from the offered mods in the order of the offer,
+ * as on the client (asset_core_session_order). */
+static const AssetRegistry *client_registry(Host *host, const HostAddress *to, int kind, uint64_t now_ms, Entry **found)
+{
+    Entry *entry = find_entry(host, to, now_ms);
+    AssetRegistryMod mods[OFFER_MAX_MODS];
+    int m, count = 0, k;
+
+    if (entry == NULL || entry->state != HOST_STATE_READY || entry->decision != HOST_ACCEPT ||
+        !(entry->answer_flags & WIRE_ANSWER_GAME_PACKETS) || entry->offered_version != host->catalog_version ||
+        kind < 0 || kind >= ASSET_KIND_COUNT)
+        return NULL;
+    *found = entry;
+    if (host->registry_ready && host->registry_version == host->catalog_version &&
+        host->registry_mask == entry->offered_mask)
+        return &host->registries[kind];
+    for (m = 0; m < host->catalog.mod_count && m < OFFER_MAX_MODS; m++) {
+        const HostMod *mod = &host->catalog.mods[m];
+
+        if (!(entry->offered_mask & (1u << m)))
+            continue;
+        mods[count].id = mod->id;
+        mods[count].paths = mod->files;
+        mods[count].stride = sizeof *mod->files;
+        mods[count].count = mod->file_count;
+        count++;
+    }
+    /* A registry that refuses the offer stays empty, as on the client: then no key of its kind resolves. */
+    for (k = 0; k < ASSET_KIND_COUNT; k++)
+        asset_registry_build(&host->registries[k], k, mods, count);
+    host->registry_ready = 1;
+    host->registry_version = host->catalog_version;
+    host->registry_mask = entry->offered_mask;
+    return &host->registries[kind];
+}
+
+/* Take one packet of the budget of a client. Return 0 when the second has no room left. A clock that goes back
+ * starts a new second. */
+static int budget_take(Entry *entry, int sound, uint64_t now_ms)
+{
+    if (now_ms < entry->budget_ms || now_ms - entry->budget_ms >= WIRE_BUDGET_MS) {
+        entry->budget_ms = now_ms;
+        entry->budget_sounds = 0;
+        entry->budget_widgets = 0;
+    }
+    if (sound) {
+        if (entry->budget_sounds >= WIRE_SOUNDS_PER_SECOND)
+            return 0;
+        entry->budget_sounds++;
+    } else {
+        if (entry->budget_widgets >= WIRE_WIDGETS_PER_SECOND)
+            return 0;
+        entry->budget_widgets++;
+    }
+    return 1;
+}
+
+size_t host_play_sound(Host *host, const HostAddress *to, const char *key, const float place[3], float gain, float pitch,
+                       uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX])
+{
+    const AssetRegistry *registry;
+    Entry *entry = NULL;
+    WireSound sound;
+    size_t length;
+    int number, i;
+
+    if (host == NULL || to == NULL || key == NULL || out == NULL)
+        return 0;
+    registry = client_registry(host, to, ASSET_KIND_SOUND, now_ms, &entry);
+    number = registry != NULL ? asset_registry_find_key(registry, key) : -1;
+    if (number < 0)
+        return 0;
+    memset(&sound, 0, sizeof sound);
+    sound.sound = (uint16_t)number;
+    sound.at_place = place != NULL;
+    for (i = 0; place != NULL && i < 3; i++)
+        sound.place[i] = place[i];
+    sound.gain = gain;
+    sound.pitch = pitch;
+    /* The budget counts only a packet that the writer takes. */
+    length = wire_sound_write(out, WIRE_GAME_PACKET_MAX, &sound);
+    return length > 0 && budget_take(entry, 1, now_ms) ? length : 0;
+}
+
+size_t host_show_widget(Host *host, const HostAddress *to, const HostWidget *widget, uint64_t now_ms,
+                        uint8_t out[WIRE_GAME_PACKET_MAX])
+{
+    WireWidget wire;
+    Entry *entry = NULL;
+    size_t length;
+
+    if (host == NULL || to == NULL || widget == NULL || out == NULL || widget->kind < 0 ||
+        widget->kind >= WIRE_WIDGET_KIND_COUNT || widget->slot < 0 || widget->slot >= WIRE_WIDGET_SLOTS ||
+        widget->tenths < 0 || widget->tenths > WIRE_WIDGET_TENTHS_MAX || widget->bar < 0 ||
+        widget->bar > WIRE_WIDGET_BAR_MAX)
+        return 0;
+    memset(&wire, 0, sizeof wire);
+    wire.kind = (uint8_t)widget->kind;
+    wire.slot = (uint8_t)widget->slot;
+    wire.tenths = (uint16_t)widget->tenths;
+    if (widget->text != NULL) {
+        length = strlen(widget->text);
+        if (length >= WIRE_WIDGET_TEXT_SIZE)
+            return 0;
+        memcpy(wire.text, widget->text, length);
+    }
+    if (widget->kind == WIRE_WIDGET_BAR)
+        wire.value = (uint16_t)widget->bar;
+    if (widget->kind == WIRE_WIDGET_ICON) {
+        const AssetRegistry *registry = client_registry(host, to, ASSET_KIND_TEXTURE, now_ms, &entry);
+        int number = registry != NULL && widget->icon != NULL ? asset_registry_find_key(registry, widget->icon) : -1;
+
+        if (number < 0)
+            return 0;
+        wire.value = (uint16_t)number;
+    } else if (client_registry(host, to, ASSET_KIND_TEXTURE, now_ms, &entry) == NULL) {
+        return 0;
+    }
+    length = wire_widget_write(out, WIRE_GAME_PACKET_MAX, &wire);
+    return length > 0 && budget_take(entry, 0, now_ms) ? length : 0;
 }
 
 /* ---- HTTP ---- */
