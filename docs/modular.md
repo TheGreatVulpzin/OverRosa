@@ -11,7 +11,14 @@ The game builds all of these from code. So the plan has two kinds of work:
 - **Content by data.** The game already has the rules. A mod gives numbers and files. Example: a new gun that fires the bullets of the base game, a new car with the physics of the base game.
 - **Content by code.** The thing needs a rule that the game does not have. Example: a gun with a new effect, an entity with its own behavior. A data file cannot say this. It needs a plugin of the server (SubVulpes) and, for the screen, a client script (later).
 
-This plan builds the first kind fully. For the second kind it builds the way to connect: a plugin of the server calls the data that a mod brings. Section 4 lists what each slice can and cannot do.
+This plan builds the first kind fully. For the second kind it builds the way to connect: a plugin of the server calls the data that a mod brings, and a script of the mod (section 8) adds new rules and new types.
+
+Two kinds of server use the same system:
+
+- **A compatible server.** It adds things on top: other models, textures and sounds, a welcome, a widget. A vanilla client still plays, with the base files. Where a mod changes more, a bridge can keep the vanilla client in: a stand-in (S7) gives it a base gun or a base car in place of the new one.
+- **A server of its own kind.** It changes the game as much as it wants, like a mode of Garry's Mod: police, new character models, many new weapons, new vehicles, a new UI and new rules. A vanilla client cannot play there, so the host refuses or holds it. This is allowed. Every client in the game has the same mods, so they all play the same game.
+
+Section 4 lists what each slice can and cannot do.
 
 ## 2. What the code has today
 
@@ -29,10 +36,10 @@ Checked in the code on 2026-12-04:
 
 1. **Names have a namespace.** A new asset is `<mod id>:<name>`. Two mods never take the same name.
 2. **The number comes from the offer order.** The server and every client sort the mods in the order of the offer and give numbers in that order, so both sides get the same number. A vanilla client never sees a new number.
-3. **A mod holds data only.** No code, no script. The folder `scripts/` stays refused.
+3. **A mod holds data and scripts, never native code.** A script is Lua text that runs in the sandbox of section 8, on the server and on the client. No DLL, no executable, no bytecode. The folder `scripts/` stays refused until S8 is built.
 4. **Limits.** A kind has a limit of free slots (the table size minus the base use). An offer over the limit is refused as a whole.
 5. **The shared file rules stay.** A new kind of file gets its rule in `src/common` first. The host, the pack tool and the client use it. A rule checks counts, ranges and finite numbers. For physics it also checks that the values are in the range where the solver is stable.
-6. **A vanilla client keeps playing when the change is cosmetic.** A change that alters the simulation (items, vehicles, maps) refuses or holds that client.
+6. **The mods decide if a vanilla client can play.** A cosmetic mod (files, widgets, sounds) keeps the vanilla client in. A mod that alters the simulation (items, vehicles, maps, a script of the simulation) refuses or holds it, unless the server gives a bridge (a stand-in, S7). The host knows the kind of each mod from its content, so the owner of the server does not have to say it.
 7. **A server turns it on.** In SubVulpes, one option, "OverRosa compatibility", is off by default. When it is off, the server runs the host with no mod, sends no OverRosa packet and shows nothing new in the launcher. When it is on, the server runs the host, and the launcher shows the new parts (the mod list, the host policy, the map notice). Every call and packet from S2 on sits behind this option. The host library has its own switch (`host.ini` and the mod folder), so a server that is not SubVulpes can do the same.
 8. **A hostile file must not break the simulation.** A server owner picks the mods, but a hostile server can send a file to a client. The client checks every record before it enters a table. A record that fails leaves the whole mod out.
 
@@ -49,6 +56,7 @@ Checked in the code on 2026-12-04:
 | S6 | Options, description and tags in `mod.ini`, and a Workshop tab | Not affected | No | Not started |
 | S6b | An example mod and a preview mode | Not affected | No | Not started |
 | S7 | The list of accepted optional mods, and a stand-in | Not affected | Yes | Not started |
+| S8 | Scripts: Lua in a sandbox on the server and the client, new rules and new types | Refused or held | Yes | Not started |
 
 ### Done and missing (2026-12-04)
 
@@ -62,7 +70,7 @@ Missing:
 
 - S1: a way to apply a new human look to a human (it needs S2b, the entity look).
 - S2: the host sends a packet of an optional mod also to a client that did not take the mod (the client ignores it). S7 removes this. After a reload of the catalog, a client in the game gets no packet until it joins again.
-- S2b, S3 (first step: the item table of 256 records), S4, S5, S6, S6b, S7, the acceptance demo, the budgets of each mod, `requires=` in `mod.ini`, the scripting design in code.
+- S2b, S3 (first step: the item table of 256 records), S4, S5, S6, S6b, S7, S8, the acceptance demo, the budgets of each mod, `requires=` in `mod.ini`, the scripting design in code.
 - The owner decides the name of the dependency key (`requires=` or `depends=`) and the start values of the budgets.
 - `instrumentation/tests/test_server_host.py` is unstable: it reads the log before the host starts. The base fails in the same way.
 
@@ -147,18 +155,19 @@ Not built. Each primitive is one more packet type of the free values, with an ex
 - The client sends a second small call after the choice on the consent screen: the ids of the accepted optional mods, checked against the offer. `HostClient` gets the list.
 - With the list, the server can give a client that refused a mod a stand-in (a base gun in place of the new one, a base car in place of the new car). The server never sends a packet that uses the refused mod.
 
-## 5. What a data mod can and cannot do
+## 5. What a mod can do
 
-| Wish | By data | Needs code |
+| Wish | By data | By a script (S8) |
 | --- | --- | --- |
-| A new gun that fires like a base gun | Yes (S3) | No |
-| A gun with a new effect (an explosion, a new rule) | The look and the numbers | The effect: a plugin of the server |
-| A new car with base physics | Yes (S4) | No |
-| A van, a truck or a trailer | Later (own builder) | No |
-| A new helicopter or train | No | New state and builder |
-| A prop or a ramp | Yes (S5) | No |
-| A new kind of entity with its own behavior (AI, rules) | Only the look and the objects | The behavior: a plugin of the server |
-| A new screen or menu | No | A client script (later) |
+| A new gun that fires like a base gun | Yes (S3) | Not needed |
+| A gun with a new effect (an explosion, a new rule) | The look and the numbers | The effect |
+| Two versions of a base car, one faster | Yes (S4) | Not needed |
+| A van, a truck or a trailer | Later (own builder) | Possible |
+| A new helicopter or train, a vehicle of a new kind | No | Yes, through the physics API of S8 |
+| A prop or a ramp | Yes (S5) | Not needed |
+| A new kind of entity with its own behavior (police, an animal, AI) | The look and the objects | The behavior. A plugin of SubVulpes can do it on the server too |
+| New character models | Yes (S1, S2b) | Not needed |
+| A new screen, menu or HUD | Widgets (S2) | Yes |
 
 ## 6. Acceptance demo
 
@@ -179,14 +188,18 @@ The target: one mod adds a gun with its own model, its own texture and its own s
 
 ## 8. Scripting design
 
-Design only. No code is built, and the folder `scripts/` stays refused until this design is built. It fixes the shape of `mod.ini` and `scripts/` before anyone depends on them.
+Design only, slice S8. No code is built, and the folder `scripts/` stays refused until S8 is built. It fixes the shape of `mod.ini` and `scripts/` before anyone depends on them.
 
-- **Where it runs.** Lua 5.4 in a sandbox on the client. One state for each mod. The sandbox has no `io`, `os`, `debug`, `package`, `require`, `load` of bytecode, or `ffi`. The client gives only its own small API.
-- **What `scripts/` holds.** Text files `scripts/<name>.lua`, at most 64 files and 256 KB for a mod. `mod.ini` names the entry file (`script=main`) and the capabilities (`capabilities=hud,sound`). No binary file, no bytecode.
-- **Capabilities.** A script asks for capabilities, and the player accepts them on the consent screen, with the mods. Examples: `hud` (draw on the HUD), `sound` (play a sound of the registries), `input` (read keys while a menu of the mod is open), `menu` (a screen of the mod). No capability gives files, the network, other mods or the memory of the game.
-- **Budgets.** A time budget for each frame (start value 1 ms for all scripts) and a memory budget for each mod (start value 16 MB). A script above a budget stops, the log says why, and the game goes on. We will measure the values.
-- **The plugins of SubVulpes.** A plugin runs on the server and owns the rules. A script runs on the client and owns only the look: it draws, plays and reads the input of its own menu. A plugin talks to a script through the presentation API (S2) and a small message packet with an exact size and a budget.
-- **What stays impossible.** A script cannot change the simulation, read or write files, open a socket, load native code, read another mod, or see the memory of the game. The server stays the only authority for the game.
+- **Where it runs.** Lua 5.4 in a sandbox, on the server and on the client. One state for each mod. The sandbox has no `io`, `os`, `debug`, `package`, `require`, `load` of bytecode, or `ffi`. The game gives only its own API.
+- **What it can do.** Change the simulation: new rules, new item and vehicle behavior, new kinds of entity, AI, forces on the physics, a new UI. The API grows by areas: entities, physics, items, players, HUD and menus, sounds and effects.
+- **The same script on both sides.** The simulation runs on the server and on the client, so a script of the simulation runs on both, from the same file. The API gives the time of the game tick and a random source with the seed of the round. A script has no clock and no random source of the system, so both sides compute the same result.
+- **The server is the authority.** When the client computes something else, the state of the server wins, as for the base game today. A client with a changed script gets no advantage. A script can also run only on the server (AI, rules) or only on the client (a menu, the HUD).
+- **What `scripts/` holds.** Text files `scripts/<name>.lua`, at most 64 files and 256 KB for a mod. `mod.ini` names the entry files (`server=main`, `client=ui`, `shared=rules`) and the capabilities. No binary file, no bytecode.
+- **Capabilities.** The consent screen shows what the scripts of a mod can do on the computer of the player: `hud`, `sound`, `input` (keys while a menu of the mod is open), `menu`. A script of the simulation needs no capability: it acts only inside the game.
+- **Budgets.** A time budget for each tick and each frame (start value 2 ms for all scripts) and a memory budget for each mod (start value 64 MB). A script above a budget stops, the log says why, and the server or the client goes on without it. We will measure the values.
+- **The plugins of SubVulpes.** A plugin is native code of the owner of the server, on the server only. A script comes with a mod and runs on both sides. A plugin can call the scripts of a mod and the other way round, through a small API with checked values.
+- **A vanilla client.** A mod with a script of the simulation refuses or holds a vanilla client. A mod with a client script only (a HUD) keeps it in.
+- **What stays impossible.** A script cannot read or write files, open a socket, load native code, read another mod without its API, or see the memory of the game or of the computer.
 
 ## 9. Questions for the owner
 
@@ -208,8 +221,7 @@ All old calls work as before. A server that uses the host library adds `src/comm
 
 ## 11. What this plan does not do
 
-- No scripts, no Lua on the client, and no code in a mod.
-- No new state of object (a new kind of helicopter or train).
+- No native code in a mod. A mod brings data and Lua text only.
 - No change to the vanilla UDP packets of the game.
-- No new game rules in the core. A rule is a plugin of the server (SubVulpes).
+- No new game rules in the core code of the engine. A rule comes from a script of a mod (S8) or a plugin of the server (SubVulpes).
 - No models with bones. They need a check of the `.csm` format first.
