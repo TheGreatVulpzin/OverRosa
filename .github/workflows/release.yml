@@ -123,10 +123,10 @@ jobs:
           "published=true" >> $env:GITHUB_OUTPUT
           "zip=$($package.Zip)" >> $env:GITHUB_OUTPUT
           "checksum=$($package.Checksum)" >> $env:GITHUB_OUTPUT
-      - name: Make the mod tools package
-        id: tools
+      - name: Make the SDK package
+        id: sdk
         run: |
-          $package = & .\tools\release\make_mod_tools_package.ps1 -Version $env:RELEASE_TAG
+          $package = & .\tools\release\make_sdk_package.ps1 -Version $env:RELEASE_TAG
           "zip=$($package.Zip)" >> $env:GITHUB_OUTPUT
           "checksum=$($package.Checksum)" >> $env:GITHUB_OUTPUT
       - name: Make the release body
@@ -136,6 +136,7 @@ jobs:
           RELEASE_SUMMARY: ${{ inputs.summary }}
           PACKAGE_CHECKSUM: ${{ steps.package.outputs.checksum }}
           CLIENT_CHECKSUM: ${{ steps.client.outputs.checksum }}
+          SDK_CHECKSUM: ${{ steps.sdk.outputs.checksum }}
         run: |
           $arguments = @('api', '--method', 'POST', "repos/$env:GH_REPO/releases/generate-notes",
             '-f', "tag_name=$env:RELEASE_TAG")
@@ -153,6 +154,7 @@ jobs:
           [IO.File]::WriteAllText($changelog, (($response -join "`n") | ConvertFrom-Json).body, [Text.UTF8Encoding]::new($false))
           $notes = @{ Version = $env:RELEASE_TAG; Checksum = $env:PACKAGE_CHECKSUM; ChangelogFile = $changelog; Summary = $env:RELEASE_SUMMARY }
           if ($env:CLIENT_CHECKSUM) { $notes.ClientChecksum = $env:CLIENT_CHECKSUM }
+          if ($env:SDK_CHECKSUM) { $notes.SdkChecksum = $env:SDK_CHECKSUM }
           & .\tools\release\make_release_notes.ps1 @notes
           if (-not (Test-Path -LiteralPath 'build/package/release-notes.md')) { throw 'The release body is missing.' }
       - name: Publish the release
@@ -163,12 +165,12 @@ jobs:
           PACKAGE_CHECKSUM: ${{ steps.package.outputs.checksum }}
           CLIENT_ZIP: ${{ steps.client.outputs.zip }}
           CLIENT_CHECKSUM: ${{ steps.client.outputs.checksum }}
-          TOOLS_ZIP: ${{ steps.tools.outputs.zip }}
-          TOOLS_CHECKSUM: ${{ steps.tools.outputs.checksum }}
+          SDK_ZIP: ${{ steps.sdk.outputs.zip }}
+          SDK_CHECKSUM: ${{ steps.sdk.outputs.checksum }}
         run: |
           $arguments = @('release', 'create', $env:RELEASE_TAG, '--verify-tag',
             '--title', "OverRosa $env:RELEASE_TAG", '--notes-file', 'build/package/release-notes.md',
-            $env:PACKAGE_ZIP, $env:PACKAGE_CHECKSUM, $env:TOOLS_ZIP, $env:TOOLS_CHECKSUM)
+            $env:PACKAGE_ZIP, $env:PACKAGE_CHECKSUM, $env:SDK_ZIP, $env:SDK_CHECKSUM)
           if ($env:CLIENT_ZIP) { $arguments += @($env:CLIENT_ZIP, $env:CLIENT_CHECKSUM) }
           if ($env:RELEASE_TAG.Contains('-')) { $arguments += @('--prerelease', '--latest=false') }
           & gh @arguments

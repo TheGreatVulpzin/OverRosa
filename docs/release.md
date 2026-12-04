@@ -10,7 +10,7 @@ The package includes `data/`. The launcher creates `config.txt` on first use, wi
 
 - `OverRosa-server-<version>.zip` with the server, the launcher and `data/`.
 - `OverRosa-client-<version>.zip` with the client, `data/`, the shaders and the DLL files.
-- `OverRosa-mod-tools-<version>.zip` with `overrosa_pack.exe`, `pack_mod.py`, `model_convert.py` and the docs of the mod tools (`make_mod_tools_package.ps1`).
+- `OverRosa-SDK-<version>.zip` with `overrosa_pack.exe`, `pack_mod.py`, `model_convert.py` and the docs of the SDK (`make_sdk_package.ps1`).
 
 Each zip has a `.sha256` file. The game data is not in this repository. The workflow downloads it from the data releases `server-data-0.24` and `client-data-0.24` of `TheGreatVulpzin/OpenSubRosa24`. The launcher checks for a new server in the releases of OverRosa.
 

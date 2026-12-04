@@ -291,7 +291,7 @@ Status (2026-12-03): steps 1 and 2 are done on the branch `m8-server-host`. A mo
 
 ### M7. Security gate and release 0.1.0
 
-Status (2026-12-03): step 1 is done as far as the evidence goes (`security.md`, section 9). Step 4 is done: the workflows `ci.yml` and `release.yml` build the server zip, the client zip and a zip of the mod tools (`tools/release/make_mod_tools_package.ps1`); the data comes from the data releases of OpenSubRosa24. Left for the owner: the real game test with a friend, the release notes and the tag text.
+Status (2026-12-03): step 1 is done as far as the evidence goes (`security.md`, section 9). Step 4 is done: the workflows `ci.yml` and `release.yml` build the server zip, the client zip and the SDK zip (`tools/release/make_sdk_package.ps1`); the data comes from the data releases of OpenSubRosa24. Left for the owner: the real game test with a friend, the release notes and the tag text.
 
 1. The last review pass of the security list. Close each finding or write down why it stays.
 2. Full tests, a real game test with a friend, the docs.

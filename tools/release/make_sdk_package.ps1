@@ -1,4 +1,4 @@
-# Makes OverRosa-mod-tools-<version>.zip: the tools that build and check the folder of a mod.
+# Makes OverRosa-SDK-<version>.zip: the tools that make and check a mod.
 # overrosa_pack.exe (the rules that the host and the client use), pack_mod.py, model_convert.py and the docs.
 [CmdletBinding()]
 param([string]$Version)
@@ -15,7 +15,7 @@ if ($Version -notmatch '^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$
     throw 'Use a version such as v0.1.0 or v0.1.0-rc1.'
 }
 if (-not $Version.StartsWith('v')) { $Version = 'v' + $Version }
-$name = "OverRosa-mod-tools-$Version"
+$name = "OverRosa-SDK-$Version"
 $output = Join-Path $repo 'build\package'
 $package = Join-Path $output $name
 $zip = Join-Path $output "$name.zip"
@@ -38,7 +38,7 @@ foreach ($entry in $sources.GetEnumerator()) {
     Copy-Item -LiteralPath (Join-Path $repo $entry.Value) -Destination (Join-Path $package $entry.Key)
 }
 $readme = @'
-OverRosa mod tools
+OverRosa SDK
 
 pack_mod.py <source folder> <mods folder>   builds the folder of a mod and checks it (needs Python 3).
 overrosa_pack.exe <mods folder>             checks every mod in a folder with the rules of the host and the client.
