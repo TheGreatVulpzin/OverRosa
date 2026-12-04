@@ -5,6 +5,7 @@ param(
     [Parameter(Mandatory = $true)][string]$ChangelogFile,
     [string]$Summary,
     [string]$ClientChecksum,
+    [string]$SdkChecksum,
     [string]$Output
 )
 
@@ -44,6 +45,16 @@ if ($ClientChecksum) {
     }
     $client = "**Client download:** ``OverRosa-client-$Version.zip``" + "`n" + "SHA-256: ``$($Matches[1].ToLowerInvariant())``" + "`n`n" +
         '**Client quick start:** Extract the zip into a new folder and open `opensubrosa_client.exe`.'
+}
+# The SDK package is optional in the notes too: the line is added when its checksum is given.
+if ($SdkChecksum) {
+    $sdkLine = [IO.File]::ReadAllText((Resolve-Path -LiteralPath $SdkChecksum)).Trim()
+    if ($sdkLine -cnotmatch "^([0-9a-fA-F]{64})  OverRosa-SDK-$([regex]::Escape($Version))\.zip$") {
+        throw 'The SDK checksum does not match the version tag.'
+    }
+    $sdk = "**SDK download:** ``OverRosa-SDK-$Version.zip``" + "`n" + "SHA-256: ``$($Matches[1].ToLowerInvariant())``" + "`n`n" +
+        'The SDK has the tools that make a mod and check it before a server offers it.'
+    if ($client) { $client = $client + "`n`n" + $sdk } else { $client = $sdk }
 }
 $values = @{ version = $Version; summary = $Summary.Trim(); sha256 = $hash; changelog = $changelog; client = $client }
 $template = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'release-notes.md'))

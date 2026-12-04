@@ -150,9 +150,20 @@ Fuzz of the shared rules (`fuzz_media.c`, target `media` of `tools/overfuzz.ps1`
 
 This pass sums up the list for the first release: what has evidence, what stays open and why.
 
-Closed with evidence in this document: P3 to P9 (M2, with the fuzz runs), Z1 to Z5, N2 (in the program), N3, N4, N5 (the program), N6, N8 (with the check of the connection), H1 to H6, L3, and the catalog defect. Read in parts 1 to 3 of the second pass with no finding: the cache (L4), the download (N10, `fetch.c`), the trusted list (N9), the manager and the JSON reader (L1, N7). The tests that hold them: `test_media_check` (87), `test_host` (79), `test_host_proto` (194), `test_url_fetch` (112), `test_pack_mod` (15), `test_server_host.py`, `test_server_world.py` and the smoke scenarios `badfiles`, `consentgame`, `mapgame`, `rejoin` and `rejoinvanilla`. The smoke scenarios ran on the guard build and no guard fired.
+Closed with evidence in this document: P1, P3 to P11, N1, N11, L2, L6, Z1 to Z5, N2 (in the program), N3, N4, N5 (the program), N6, N8 (with the check of the connection), H1 to H6, L3, and the catalog defect. Read in parts 1 to 3 of the second pass with no finding: the cache (L4), the download (N10, `fetch.c`), the trusted list (N9), the manager and the JSON reader (L1, N7). The tests that hold them: `test_media_check` (87), `test_host` (79), `test_host_proto` (194), `test_url_fetch` (112), `test_pack_mod` (15), `test_server_host.py`, `test_server_world.py` and the smoke scenarios `badfiles`, `consentgame`, `mapgame`, `rejoin` and `rejoinvanilla`. The smoke scenarios ran on the guard build and no guard fired.
 
-Not re-read in this pass, because no earlier part gave them a result in this document: N1, N11, L2, L6, P1, P2, P10 and P11. They came from the plan of M0 to M5 and the tests of those milestones. The owner can ask for a last read of them before the tag.
+Read in the last part of this pass (2026-12-03), each with its evidence:
+
+| ID | Result | Evidence |
+| --- | --- | --- |
+| P1 | Closed | The reader is replaced, and the shared rules (`media_check.c`) run when the client loads a model. 52 checks of `badfiles`, 87 of `test_media_check`. |
+| P2 | Stays, Low | The file still carries tangents and neighbors. They are checked as finite numbers and as indices, and nothing else reads them from a server. |
+| P10 | Closed | The slot table (`asset_slots.c`) has seven slots and no shader folder. A path under `shader/` is refused by the asset layer (`test_assets.c`), by the catalog (`test_host.c`) and by the offer reader (`test_offer.c`). |
+| P11 | Closed | `overrosa_safe_text` (`overrosa_join.c`) keeps only the characters from 0x20 to 0x7e and writes `?` for every other byte, so a control character or a bidirectional mark cannot reach the screen. |
+| N1 | Closed | An entry sends at most `HOST_MAX_RINGS` (5) rings. A ring has 21 bytes and a join has 46. The number of entries has the limits of N3. |
+| N11 | Closed | The approval is a SHA-256 over the id, the version, the flags and the path, hash and size of every file (`offer_memory.c`). A change in any of them gives another value and the client asks again. A line of the record file that is not exact is dropped. |
+| L2 | Closed | The cache path is the hash and the hash is checked before each use (part 2 of the second pass). |
+| L6 | Closed | The client has no code that unpacks an archive, and the wire sends files one by one. `.svmod` is not built. |
 
 Stays open for 0.1, with the reason:
 
