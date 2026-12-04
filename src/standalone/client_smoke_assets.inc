@@ -408,6 +408,33 @@ static int assetfiles(void)
         as_mods("zz_a", NULL);
     }
 
+    /* A model that comes from a file only gets a number of the model registry above the models of the
+     * base, and becomes empty when the mod stops. The model slots do not change. */
+    {
+        int number;
+
+        as_copy("model/ok.csm", "overrosa/mods/zz_a/model/zz_crate.csm");
+        as_mods("zz_a", NULL);
+        bad_check("asset-registry-model-run", 1, run_on_main(as_reload_task));
+        number = asset_registry_find_key(asset_core_registry(ASSET_KIND_MODEL), "zz_a:zz_crate");
+        /* zzmod.csm of the same mod comes after zz_crate.csm in the order of the names. */
+        bad_check("asset-registry-model-number", ASSET_MODEL_FIRST, number);
+        bad_check("asset-registry-model-second", ASSET_MODEL_FIRST + 1,
+                  asset_registry_find_key(asset_core_registry(ASSET_KIND_MODEL), "zz_a:zzmod"));
+        bad_check("asset-registry-model-slot", -1,
+                  asset_registry_find_key(asset_core_registry(ASSET_KIND_MODEL), "zz_a:item_ak47"));
+        bad_check("asset-registry-model-above-base", 1, sr_data_modellist.count <= ASSET_MODEL_FIRST);
+        bad_check("asset-registry-model-loaded", 2, number >= 0 ? cl_data_model[number].num_tris : -1);
+        bad_check("asset-registry-model-slot-mod", 2, cl_data_model[ak_model].num_tris);
+        bad_check("asset-registry-model-idle", 0, (run_on_main(as_reload_task), as_reloaded));
+        as_mods(NULL, NULL);
+        bad_check("asset-registry-model-gone-run", 1, run_on_main(as_reload_task));
+        bad_check("asset-registry-model-gone", 0, cl_data_model[ASSET_MODEL_FIRST].num_tris);
+        bad_check("asset-registry-model-slot-back", default_ak_tris, cl_data_model[ak_model].num_tris);
+        remove("overrosa/mods/zz_a/model/zz_crate.csm");
+        as_mods("zz_a", NULL);
+    }
+
     /* Back to the game: the loaders do not find the files of the mod. */
     as_mods(NULL, NULL);
     bad_check("asset-clear-count", 0, asset_mod_count());

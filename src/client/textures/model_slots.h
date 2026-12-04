@@ -7,8 +7,8 @@ void models_build_defaults(void);
 
 /* Load again each slot whose file is not the file that its model came from: a mod model replaces
  * the default model, and a slot with no mod file gets its default model back. A file that does not
- * load leaves the model as it was. Call it on the main thread (it uploads models). Return the
- * number of models that changed. */
+ * load leaves the model as it was. Then load the models that come from a file only (the model
+ * registry). Call it on the main thread (it uploads models). Return the number of models that changed. */
 int models_reload_changed(void);
 
 /* The number of slots, and the name and model number of one slot (-1 for a bad index). */
