@@ -63,6 +63,7 @@ Start here. Each row of the table names a system of the game, the folder with it
 | How the client was rewritten | [client_rewrite.md](client_rewrite.md), [client_final_plan.md](client_final_plan.md) |
 | The server migration to C | [server-c-migration.md](server-c-migration.md) |
 | Setup of a work station | [setup.md](setup.md) |
+| The fuzzers on a VPS | [vps.md](vps.md) |
 | Releases | [release.md](release.md) |
 | Plan and progress | [plano.md](plano.md), [progresso.md](progresso.md) |
 | Ideas and curiosities | [ideas.md](ideas.md), [curiosities.md](curiosities.md) |
