@@ -1,6 +1,6 @@
 # Modular content: the plan after 0.1
 
-Status: plan, 2026-12-04. Nothing in it is built. The owner decides the questions in section 6 before work starts.
+Status: plan, 2026-12-04. S1 and S2 (the part marked "built") are built on the branch `modular-s1`. The rest is a plan. The owner decides the questions in section 9 before the work on a slice starts.
 
 ## 1. The goal
 
@@ -20,7 +20,7 @@ Checked in the code on 2026-12-04:
 - The asset layer finds a file by its game path (`asset_core.c`). A new file name resolves like a replaced one. Name lists exist only for the world slots (blocks, buildings, materials), through `asset_core_add_names`.
 - Sounds, textures and models have fixed names (`asset_slots.c`). A model slot is a row of code (`model_slots.c`) with a name, an item and a builder. A new model name has no row.
 - Tables of the game: 256 sound buffers, 4096 textures, 64 item types (0x198 bytes each, 27 used by the base), 128 object types (0x828c bytes each), 1024 objects, 256 city object types (doors, elevators), 512 human looks.
-- **The item table shares its memory** with the packet workspace and the kick list (`SrPacketWorkspace` in `sr_storage_types.h`). More than 64 items needs a new place for the table, and every reader of `sr_data_itemtype` must follow. This is a layout change, not a data change.
+- **The item table shares its memory** with the packet workspace and the kick list on the server (`SrPacketWorkspace` in `sr_storage_types.h`). The client has its own array of 64. Each record has one `fits_in` entry for each of the 64 types, so more types also change the record. The first step of S3 moves the table to its own array of 256 records (`modular-audit.md`, "Item types").
 - **Vehicles are data in the making.** An object type is a set of particles, bonds, faces and wheels, plus a header (name, price, mass, power). The code builds each type at start with helpers (`objecttype_addparticle`, `objecttype_addbond`, `objecttype_addface`, `objecttype_addwheel`, `setupobjecttypeweight`). The cars use a shared builder with parameters (`setup_car16` and a record `Car16`). A car has at most 64 particles, 32 wheels and 16 driven wheels. The engine has three kinds of state: car (1), helicopter (2), train car (3).
 - The server and the client run the same game code (`src/game`). Both build the same tables from the same setups. A new type must give the same table on both sides, or the simulation drifts.
 - The wire carries an object type number and an item type number. It carries no definition. A new type of UDP packet is free, and a vanilla client ignores it (`protocol.md`).
@@ -58,9 +58,19 @@ Status: built. Sounds use 47 to 255, pictures 1024 to 2047, models 485 to 1023 (
 - Test: a mod with a new sound and a new texture. A test program asks the registry for the number. A smoke scenario checks that the file loads and that the number is the same on a second run.
 - Risk: the code may use some texture entries by a fixed index. Read every user of `cl_data_texture` before the first change.
 
-### S2. Packets and host calls
+### S2. Presentation API
 
-Status: built. Types 0x42 (a sound at a place), 0x43 (a sound to the player) and 0x44 (a widget: a message, a bar or an icon in one of 4 slots), see `protocol.md`. Tests: `test_host_proto` (the readers, the writers and the host calls, with the numbers of the client), `test_join_flow` (the flag of the answer), the fuzz target `wire` of `tools/overfuzz.ps1`, `tools/ring_ignore_test.py` (the original server and the OpenSubRosa server ignore the three types) and the smoke scenario `modregistry`. The host sends a packet for an optional mod also to a client that did not take the mod: the client ignores it. S7 removes this.
+The server sends generic primitives, and the client only draws them. The client never runs a rule of the game for them. The primitives:
+
+- play a sound at a place, or to a player,
+- spawn a particle or an effect by name (S2b),
+- set the model or the texture of an entity by registry name (S2b),
+- HUD widgets: a message, a bar, an icon,
+- camera effects: shake and fade (S2b).
+
+Every packet has an exact size, a budget for each client and each second, and a fuzz target. Start values of the budget: 20 sounds and 8 widgets in one second. The host does not make a packet above the budget, and the client ignores a packet above it. We will measure these values in real games.
+
+Status: built for the sounds and the widgets. Types 0x42 (a sound at a place), 0x43 (a sound to the player) and 0x44 (a widget: a message, a bar or an icon in one of 4 slots), see `protocol.md`. Tests: `test_host_proto` (the readers, the writers and the host calls, with the numbers of the client), `test_join_flow` (the flag of the answer), the fuzz target `wire` of `tools/overfuzz.ps1`, `tools/ring_ignore_test.py` (the original server and the OpenSubRosa server ignore the three types) and the smoke scenario `modregistry`. The host sends a packet for an optional mod also to a client that did not take the mod: the client ignores it. S7 removes this.
 
 - Two OverRosa packet types from the free ones: "play sound N at this place" and "play sound N to this player". One more for a short UI widget (a message, a bar, an icon) with a fixed set of widgets.
 - The host gives the server a call such as `host_play_sound(client, "<mod id>:<name>", place)`. The host sends the packet only to clients that have the mod.
@@ -68,8 +78,17 @@ Status: built. Types 0x42 (a sound at a place), 0x43 (a sound to the player) and
 - Test: a fake server sends the packet and the client plays the sound. A fuzz target for the packet reader.
 - Risk: a client that refused an optional mod must get no packet that uses it. This needs S7.
 
+### S2b. More presentation primitives
+
+Not built. Each primitive is one more packet type of the free values, with an exact size, a budget and a fuzz target, like S2.
+
+- **Effect.** `kind` (1 byte) from a fixed list (smoke, sparks, blood, dust, explosion flash), a place (3 floats), a direction (3 floats), a scale and a count with limits. The client draws it with its own particle code.
+- **Entity look.** An entity (a human, an item or an object by its number in the game), and a model or a texture number of a registry. The client draws the entity with that file until the server sends the base look again or the entity goes. It never changes the collision or the simulation.
+- **Camera.** `kind` shake or fade, a strength, a time in tenths of a second, and a color for a fade. The client adds the effect on top of its own camera.
+
 ### S3. Items and weapons
 
+- First step: move the item table to its own array of 256 records on the client and the server, with a `fits_in` entry for each of the 256 types. The wire already carries a type of 9 bits (`item_key`) or 8 bits (the inventory and the shop list). Every user of `sr_data_itemtype` follows (`modular-audit.md`).
 - A file `items/<name>.ini` gives one item type: name, price, mass, fire delay, bullet type, ammo, muzzle, grip, size, and the model, texture and sounds by name. The fields come from the record `ItemType` (`sr_types.h`).
 - The id of a new item comes after the base ids, in the order of the offer. With 64 records and 27 in use, a server has at most 37 new items. More needs the layout change of section 2.
 - A new bullet type (mass, drag, caliber, length) is a data record too (`BulletType`, 0x18 bytes). A gun can point at a base bullet or at a new one.
@@ -100,6 +119,11 @@ Status: built. Types 0x42 (a sound at a place), 0x43 (a sound to the player) and
 - Planned already in `plan.md` ("The packaging system of the mods"). Three new `mod.ini` keys: `description`, `tags`, and a section of options (on or off, a number, a choice from a list). The panel DETAILS of the Mod Manager shows them. The value that the player picks stays on the disk.
 - The tab `Workshop` stays a shell until the pack source of SubVulpes can give mods.
 
+### S6b. An example mod and the preview mode
+
+- An example mod in the repository: the folder of the acceptance demo (section 6), with a `README` that a modder can copy.
+- A preview mode of the client: it shows one model or plays one sound of a local mod with no server, so a modder sees a file before a server offers it. It uses the same loaders and the same rules as a game.
+
 ### S7. Accepted mods and the stand-in
 
 - The client sends a second small call after the choice on the consent screen: the ids of the accepted optional mods, checked against the offer. `HostClient` gets the list.
@@ -118,15 +142,43 @@ Status: built. Types 0x42 (a sound at a place), 0x43 (a sound to the player) and
 | A new kind of entity with its own behavior (AI, rules) | Only the look and the objects | The behavior: a plugin of the server |
 | A new screen or menu | No | A client script (later) |
 
-## 6. Questions for the owner
+## 6. Acceptance demo
+
+The target: one mod adds a gun with its own model, its own texture and its own sound. A player buys the gun on a game server and fires it. S1, S2 and S3 exist to make this work.
+
+- The mod is a folder in the repository: `demo/mods/demo-gun`, with `mod.ini`, `model/demo_gun.csm`, `texture/demo_gun.png`, `sound/demo_gun_fire.wav` and the item record `items/demo_gun.ini` (S3).
+- The item record names its files by key: `model=demo-gun:demo_gun`, `texture=demo-gun:demo_gun`, `sound=demo-gun:demo_gun_fire`. The registries of S1 resolve a key to a number on the server and on the client in the same way (`asset_registry_find_key`). So S3 needs no change of S1 or S2 for the files.
+- The test: a smoke scenario joins a game server with the mod, buys the gun, fires it, and checks that the sound number and the model number of the shot are the numbers of the mod.
+- The demo waits for S3. It is not built now.
+
+## 7. Platform
+
+- **Dependencies.** A key `requires=<mod id> <minimum version>` in `mod.ini`, one line for each mod. A mod whose dependency is missing or older is left out with an issue. The name is close to the key `required=` (a mod that a client must take). The owner can choose another name, for example `depends=`.
+- **Load order and conflicts.** The order of the offer decides. A later mod wins a slot or a path. The log of the host and of the client names each conflict: the path, the mod that wins and the mod that loses.
+- **An example mod and a preview mode.** Slice S6b.
+- **Budgets for each mod.** The shared rules in `src/common` check them, so the host, the pack tool and the client agree. Start values: 8192 vertices and 8192 triangles for each model (the rule of today), 32 particles and 20 sounds for each second, 8 widgets for each second. We will measure them with real mods. A mod above a budget is left out with an issue, like a full registry.
+- **Room in the registry.** A registry entry can get cost fields (vertices, triangles, seconds of sound) next to its number. The registry then refuses an offer over a budget of a kind, in the same way as it refuses an offer over its size today.
+
+## 8. Scripting design
+
+Design only. No code is built, and the folder `scripts/` stays refused until this design is built. It fixes the shape of `mod.ini` and `scripts/` before anyone depends on them.
+
+- **Where it runs.** Lua 5.4 in a sandbox on the client. One state for each mod. The sandbox has no `io`, `os`, `debug`, `package`, `require`, `load` of bytecode, or `ffi`. The client gives only its own small API.
+- **What `scripts/` holds.** Text files `scripts/<name>.lua`, at most 64 files and 256 KB for a mod. `mod.ini` names the entry file (`script=main`) and the capabilities (`capabilities=hud,sound`). No binary file, no bytecode.
+- **Capabilities.** A script asks for capabilities, and the player accepts them on the consent screen, with the mods. Examples: `hud` (draw on the HUD), `sound` (play a sound of the registries), `input` (read keys while a menu of the mod is open), `menu` (a screen of the mod). No capability gives files, the network, other mods or the memory of the game.
+- **Budgets.** A time budget for each frame (start value 1 ms for all scripts) and a memory budget for each mod (start value 16 MB). A script above a budget stops, the log says why, and the game goes on. We will measure the values.
+- **The plugins of SubVulpes.** A plugin runs on the server and owns the rules. A script runs on the client and owns only the look: it draws, plays and reads the input of its own menu. A plugin talks to a script through the presentation API (S2) and a small message packet with an exact size and a budget.
+- **What stays impossible.** A script cannot change the simulation, read or write files, open a socket, load native code, read another mod, or see the memory of the game. The server stays the only authority for the game.
+
+## 9. Questions for the owner
 
 1. **Order.** I recommend S1, S2, S3, S4, then S5. S1 and S2 keep vanilla clients in the game. From S3 on, a server with the mod refuses or holds a vanilla client. Is this the order you want?
 2. **First target.** S3 (guns and items) or S4 (cars) gives the first visible new content. Items cost less, because the record exists. Cars give a bigger effect. I recommend S3 first.
-3. **The 64 item limit.** The base uses 27, so 37 are free. Is that enough for the first version, or do you want the layout change at once? I recommend to wait until a real mod needs more.
+3. **The 64 item limit.** Decided (2026-12-04): the first step of S3 moves the table to 256 records.
 4. **A new entity.** Section 5 says that new behavior is code. SubVulpes plugins can give that behavior, with the data of a mod for the look. Do you accept this split for 0.2 to 0.4?
 5. **Naming of the releases.** S1 and S2 can ship as 0.2. S3 and S4 are large and can each be a version. The tag text is yours.
 
-## 7. Host API changes
+## 10. Host API changes
 
 All old calls work as before. A server that uses the host library adds `src/common/asset_registry.c` to its build.
 
@@ -136,7 +188,7 @@ All old calls work as before. A server that uses the host library adds `src/comm
 - New in the reference server: the keys `welcome_sound`, `welcome_message` and `welcome_icon` of `host.ini` (`server-host.md`).
 - `Host` holds the registries of the last set of offered mods, about 400 KB more memory.
 
-## 8. What this plan does not do
+## 11. What this plan does not do
 
 - No scripts, no Lua on the client, and no code in a mod.
 - No new state of object (a new kind of helicopter or train).

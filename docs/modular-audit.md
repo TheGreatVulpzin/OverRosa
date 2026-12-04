@@ -44,6 +44,15 @@ A mod file with one of these names replaces a slot. Every other name in the fold
 - `texture/`: `font01`, `dotmatrixfont`, `times`, `mouse01`, `desert01`, `twitter01`, `mic`, the 7 `cash_*` pictures, the 7 `gen_*` slots of `textures.c`.
 - `model/`: the 12 rows of `model_slots.c`.
 
+## Item types (`sr_data_itemtype`, 64 records of 0x198 bytes)
+
+- The server keeps the table in `SrPacketWorkspace` (`sr_storage_types.h`, macro in `sr_storage.h`). A union puts the kick list (`kickedip`, up to `SR_MAX_KICKEDIP` = 41368 words) over the object packet (from word 2064) and the item types (from offset 0xee60). Static asserts fix the offsets and the size (0x28664).
+- The kick list can grow over the item types: `commands.c` stops only at 41368 entries. More than 15256 kicked addresses write into the item table of the server. This is in the layout of the original game. A move of the table removes it.
+- The client has its own `ItemType sr_data_itemtype[64]` (`client/data/game.c`) and its own kick list of 1024.
+- Each record holds `fits_in[64]`, one int for each type. 256 types change the record size and the static assert of `sr_types.h`.
+- Users: `src/game` through `sr_itemtypes` (`item_types.c`, `items.c`, `item_logic.c`, `item_physics.c`, `human_arms.c`, `human_items.c`, `logic.c`, `player.c`, `player_ai.c`, `collide.c`, `economy.c`), `net/commands.c`, the client (`menu/player.c`, `render/display.c`, `render/hud.c`, `render/help.c`, `render/effects.c`, `render/frame.c`, `textures/item_models.c`) and the smoke capture (a check `type < 64`).
+- The wire: `item_key` has a type of 9 bits, the inventory and the shop list 8 bits. 256 types fit. `NUM_ITEM_TYPES` (27) counts the base types.
+
 ## What could break when a new number appears
 
 1. A number from the network that is not checked. The S2 reader must check the range and the `loaded` flag before `createsound`, because `createsound` does not.
