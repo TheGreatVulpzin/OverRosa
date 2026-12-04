@@ -38,15 +38,33 @@ Checked in the code on 2026-12-04:
 
 ## 4. The slices
 
-| Slice | What it adds | Vanilla client | Needs the server of SubVulpes |
-| --- | --- | --- | --- |
-| S1 | Registries for sounds, textures, models and human looks | Plays as before | No |
-| S2 | Packets and host calls: play a sound, show a picture or a bar | Ignores the packets | Yes, to call them |
-| S3 | Items and weapons as data (`items/<name>.ini`) | Refused or held | Yes, for the shop and rules |
-| S4 | Cars from templates (`vehicles/<name>.ini`) | Refused or held | Yes, to spawn and sell |
-| S5 | Generic objects as data: props and custom vehicles | Refused or held | Yes |
-| S6 | Options, description and tags in `mod.ini`, and a Workshop tab | Not affected | No |
-| S7 | The list of accepted optional mods, and a stand-in | Not affected | Yes |
+| Slice | What it adds | Vanilla client | Needs the server of SubVulpes | Status |
+| --- | --- | --- | --- | --- |
+| S1 | Registries for sounds, textures, models and human looks | Plays as before | No | Built |
+| S2 | Presentation API: sounds and HUD widgets | Ignores the packets | Yes, to call them | Built |
+| S2b | Presentation API: effects, entity looks, camera | Ignores the packets | Yes | Not started |
+| S3 | Items and weapons as data (`items/<name>.ini`) | Refused or held | Yes, for the shop and rules | Not started |
+| S4 | Cars from templates (`vehicles/<name>.ini`) | Refused or held | Yes, to spawn and sell | Not started |
+| S5 | Generic objects as data: props and custom vehicles | Refused or held | Yes | Not started |
+| S6 | Options, description and tags in `mod.ini`, and a Workshop tab | Not affected | No | Not started |
+| S6b | An example mod and a preview mode | Not affected | No | Not started |
+| S7 | The list of accepted optional mods, and a stand-in | Not affected | Yes | Not started |
+
+### Done and missing (2026-12-04)
+
+Done:
+
+- S1: the registry core, and the registries of sounds, textures and models in the client. A new human look uses the texture registry.
+- S2: the packets of a sound and of a HUD widget, the host calls, the budget for each client and each second, the welcome of the reference server, the fuzz target `wire`.
+- The plan of S2b, S6b, the acceptance demo, the platform and the scripting design. The audit of the item table.
+
+Missing:
+
+- S1: a way to apply a new human look to a human (it needs S2b, the entity look).
+- S2: the host sends a packet of an optional mod also to a client that did not take the mod (the client ignores it). S7 removes this. After a reload of the catalog, a client in the game gets no packet until it joins again.
+- S2b, S3 (first step: the item table of 256 records), S4, S5, S6, S6b, S7, the acceptance demo, the budgets of each mod, `requires=` in `mod.ini`, the scripting design in code.
+- The owner decides the name of the dependency key (`requires=` or `depends=`) and the start values of the budgets.
+- `instrumentation/tests/test_server_host.py` is unstable: it reads the log before the host starts. The base fails in the same way.
 
 ### S1. Registries
 
