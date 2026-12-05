@@ -7,6 +7,7 @@ if [ "$#" -gt 0 ]; then
     exec "$@"
 fi
 if ! tmux has-session -t overfuzz 2>/dev/null; then
+    tmux set-option -g status off 2>/dev/null
     tmux new-session -d -s overfuzz -c /app \
         'while true; do python3 tools/overfuzz.py; sleep 10; done'
 fi

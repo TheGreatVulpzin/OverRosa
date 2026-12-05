@@ -48,7 +48,7 @@ BUILD = REPO / 'build'
 CONFIG_NAME = 'overfuzz.ini'
 REPORT_WIDTH = 72
 MIN_COLUMNS = 72
-MIN_ROWS = 24
+MIN_ROWS = 23
 
 SETTINGS = {'minutes': 30, 'target': 'all', 'priority': 'below', 'memory': 1024}
 ENVIRONMENT = {
