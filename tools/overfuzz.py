@@ -114,12 +114,13 @@ def glyphs():
     except LookupError:
         pass
     if utf8:
-        return {'h': '\u2500', 'bar': '\u2588', 'empty': '\u2591',
-                'spark': '\u2581\u2582\u2583\u2584\u2585\u2586\u2587\u2588'}
-    return {'h': '-', 'bar': '#', 'empty': '.', 'spark': ' .:-=+*#%@'}
+        return {'h': '\u2500', 'bar': '\u2588', 'empty': '\u2591'}
+    return {'h': '-', 'bar': '#', 'empty': '.'}
 
 
 GLYPH = glyphs()
+# ASCII on purpose: the block characters of the sparkline need a font that PuTTY may not have.
+SPARK = ' .:-=+*#%@'
 
 
 class Stats:
@@ -224,12 +225,34 @@ def status_color(status):
     return DIM
 
 
+def crash_reason(text):
+    """A short name for the event that stopped a job."""
+    text = (text or '').upper()
+    if 'OUT-OF-MEMORY' in text or 'OOM' in text:
+        return 'OOM'
+    if 'TIMEOUT' in text:
+        return 'TIME'
+    if 'LEAK' in text:
+        return 'LEAK'
+    return 'CRASH'
+
+
 def status_text(job):
     if job.status in ('RUNNING', 'COMPILING'):
         return job.status + ' ' + '|/-\\'[int(time.monotonic() * 4) % 4]
     if job.status == 'CRASHED':
-        return 'ABEND'
+        return 'ABEND ' + crash_reason(job.crash)
     return job.status
+
+
+def event(text):
+    """Keep one line for each event that matters after the screen is gone."""
+    try:
+        BUILD.mkdir(parents=True, exist_ok=True)
+        with open(BUILD / 'overfuzz-events.log', 'a') as file:
+            file.write(time.strftime('%Y-%m-%d %H:%M:%S') + ' ' + text + '\n')
+    except OSError:
+        pass
 
 
 def job_line(job, current, width):
@@ -255,8 +278,7 @@ def sparkline(history, width):
     if not history:
         return ''
     top = max(1, max(history))
-    chars = GLYPH['spark']
-    return ''.join(chars[min(len(chars) - 1, int(value / top * (len(chars) - 1)))]
+    return ''.join(SPARK[min(len(SPARK) - 1, int(value / top * (len(SPARK) - 1)))]
                    for value in history)[-width:]
 
 
@@ -702,8 +724,6 @@ def parse_line(line, stats, logs, last_logged, elapsed):
                    ' CORPUS=' + str(stats.corpus)
         elif kind == 'INITED':
             text = stamp + ' CORPUS LOADED     FILES=' + str(stats.corpus)
-        elif kind == 'REDUCE':
-            text = stamp + ' PATH SHORTENED    CORPUS=' + str(stats.corpus)
         if text and last_logged.get(kind) != stamp:
             last_logged[kind] = stamp
             logs.append((elapsed, text))
@@ -721,9 +741,22 @@ def parse_line(line, stats, logs, last_logged, elapsed):
 
 
 def newest_artifact(folder, started):
-    files = [path for path in folder.glob('crash-*')
-             if path.is_file() and path.stat().st_mtime >= started - 1]
-    return max(files, key=lambda path: path.stat().st_mtime) if files else None
+    found = []
+    for pattern in ('crash-*', 'oom-*', 'timeout-*', 'leak-*'):
+        found += [path for path in folder.glob(pattern)
+                  if path.is_file() and path.stat().st_mtime >= started - 1]
+    return max(found, key=lambda path: path.stat().st_mtime) if found else None
+
+
+def end_event(job):
+    extra = ''
+    if job.status == 'CRASHED':
+        extra = ' ' + crash_reason(job.crash)
+        if job.artifact is not None:
+            extra += ' ' + str(job.artifact)
+    event('JOB ' + job.name.upper() + ' ' + job.status + extra +
+          ' EXECS=' + str(job.stats.execs) + ' FT=' + str(job.stats.features) +
+          ' CORPUS=' + str(job.stats.corpus))
 
 
 def tick(jobs, current, terminal, screen, options):
@@ -739,11 +772,13 @@ def run_job(job, jobs, options, terminal, screen):
     (folder / 'corpus').mkdir(parents=True, exist_ok=True)
     job.status = 'COMPILING'
     job.log('JOB ' + job.name.upper() + ' STARTED')
+    event('JOB ' + job.name.upper() + ' STARTED')
     if needs_build(job.name, options.rebuilt):
         started = start_build(job.name)
         if started is None:
             job.status = 'FAILED'
             job.log_lines = ['clang is not installed. Run: sudo apt install clang']
+            event('JOB ' + job.name.upper() + ' FAILED: no clang')
             return
         process, log_file = started
         begin = time.monotonic()
@@ -763,10 +798,12 @@ def run_job(job, jobs, options, terminal, screen):
         if stopped:
             job.status = 'STOPPED'
             job.log('JOB ' + job.name.upper() + ' STOPPED')
+            event('JOB ' + job.name.upper() + ' STOPPED')
             return
         if process.returncode != 0:
             job.status = 'FAILED'
             job.log_lines = tail(folder / 'build.log')
+            event('JOB ' + job.name.upper() + ' FAILED: build')
             return
 
     add_seeds(job.name, folder)
@@ -846,6 +883,7 @@ def run_job(job, jobs, options, terminal, screen):
     else:
         job.status = 'ENDED'
     job.log('JOB ' + job.name.upper() + ' ' + job.status)
+    end_event(job)
     tick(jobs, job.number - 1, terminal, screen, options)
 
 
@@ -854,9 +892,11 @@ def run_plain(job, options):
     (folder / 'corpus').mkdir(parents=True, exist_ok=True)
     job.status = 'COMPILING'
     job.log('JOB ' + job.name.upper() + ' STARTED')
+    event('JOB ' + job.name.upper() + ' STARTED')
     if not build(job.name, options.rebuilt):
         job.status = 'FAILED'
         job.log_lines = tail(folder / 'build.log')
+        event('JOB ' + job.name.upper() + ' FAILED: build')
         return
     add_seeds(job.name, folder)
     job.status = 'RUNNING'
@@ -887,6 +927,7 @@ def run_plain(job, options):
     else:
         job.status = 'ENDED'
     job.log('JOB ' + job.name.upper() + ' ' + job.status)
+    end_event(job)
 
 
 def report(jobs):
@@ -1007,7 +1048,9 @@ def main(argv):
                     break
         except KeyboardInterrupt:
             pass
-    return report(jobs)
+    code = report(jobs)
+    event('STREAM END RC=' + f'{code:04d}')
+    return code
 
 
 if __name__ == '__main__':

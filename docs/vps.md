@@ -20,11 +20,13 @@ The image has clang, the program and tmux. The entrypoint starts the fuzzer in a
 
         sudo docker build -t overfuzz .
 
-3. Start the container. The corpus and the crash files stay in `build` on the VPS:
+3. Start the container. The repository is mounted at `/app`, so the corpus stays in `build` on the VPS and a `git pull` reaches the next stream:
 
         sudo docker run -d --name overfuzz --restart unless-stopped \
             -e OVERFUZZ_MINUTES=480 -e OVERFUZZ_MEMORY=1024 \
-            -v "$PWD/build:/app/build" overfuzz
+            -v "$PWD:/app" overfuzz
+
+   The environment wins over `overfuzz.ini`. To use the file, remove the `-e` options.
 
 4. Open the screen over SSH:
 
@@ -37,7 +39,9 @@ The image has clang, the program and tmux. The entrypoint starts the fuzzer in a
         sudo docker stop overfuzz
         sudo docker rm overfuzz
 
-After `git pull` in `~/overrosa`, build the image again and start a new container. The folder `build` keeps the corpus.
+After `git pull` in `~/overrosa`, the next stream uses the new code. Restart the container to use it at once:
+
+        sudo docker restart overfuzz
 
 A bug in a fuzzer runs as root inside the container. The container opens no port.
 
@@ -87,7 +91,11 @@ The screen needs at least 72 columns and 24 rows. Use 80 columns and 30 rows for
 
 ## Results
 
-A crash is a file `build/fuzz_<target>/crash-*`. Copy it to the PC with `pscp`:
+A crash marks the job as `ABEND OOM`, `ABEND TIME` or `ABEND CRASH` in the table, and the system log shows the line of libFuzzer in red. A crash is a file `build/fuzz_<target>/crash-*`. An out-of-memory or a timeout leaves `oom-*` or `timeout-*` in the same folder.
+
+The file `build/overfuzz-events.log` gets one line for each job start, crash and end, with the artifact of a crash. The container starts a new stream after 10 seconds, but the file stays.
+
+Copy a crash file to the PC with `pscp`:
 
     pscp -r user@vps:~/overrosa/build/fuzz_*/crash-* .
 
