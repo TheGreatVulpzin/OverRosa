@@ -2,17 +2,24 @@
 """OverFuzz in a terminal: build the fuzzers of OverRosa with clang and run them.
 
 The Windows console is tools/overfuzz.ps1. This program does the same jobs on Linux, with
-the same targets, seeds and limits. It builds a fuzzer only when a source changed, runs it
-at a low priority, and shows the numbers. The corpus stays in build/fuzz_<target>/corpus.
-A crash leaves a file crash-* in build/fuzz_<target>.
+the same targets, seeds and limits. The screen shows every job of the stream, and libFuzzer
+redraws the numbers as they arrive. The corpus stays in build/fuzz_<target>/corpus. A crash
+leaves a file crash-* in build/fuzz_<target>.
 
-A run of many hours needs a terminal that stays open. Start the program in tmux or screen
-(see docs/vps.md).
+A run of many hours needs a terminal that stays open. Start the program in tmux or screen,
+or in the container of docs/vps.md. Attach to the container over SSH to watch the screen.
+
+Configuration, first value wins:
+    1. the command line
+    2. the environment: OVERFUZZ_MINUTES, OVERFUZZ_TARGET, OVERFUZZ_PRIORITY,
+       OVERFUZZ_MEMORY, OVERFUZZ_CONFIG
+    3. overfuzz.ini in the repository root, or the file of --config
+    4. the defaults: 30 minutes, all targets, priority below, 1024 MB
 
 Usage:
     python3 tools/overfuzz.py --minutes 30
     python3 tools/overfuzz.py --target wire --minutes 10
-    python3 tools/overfuzz.py --minutes 480 --memory 2048
+    python3 tools/overfuzz.py --minutes 480 --memory 512
     python3 tools/overfuzz.py --build-only
     python3 tools/overfuzz.py --plain --minutes 480
 
@@ -21,6 +28,7 @@ Keys: Q stops the job and keeps the corpus. Ctrl+C does the same.
 Requires: clang with libFuzzer and AddressSanitizer (sudo apt install clang), python3.
 """
 import argparse
+import codecs
 import os
 import queue
 import re
@@ -34,17 +42,29 @@ import time
 from collections import deque
 from pathlib import Path
 
-WIDTH = 78
-MIN_COLUMNS = 79
-MIN_ROWS = 24
+VERSION = 'V1.1'
 REPO = Path(__file__).resolve().parent.parent
 BUILD = REPO / 'build'
+CONFIG_NAME = 'overfuzz.ini'
 REPORT_WIDTH = 72
+MIN_COLUMNS = 72
+MIN_ROWS = 24
+
+SETTINGS = {'minutes': 30, 'target': 'all', 'priority': 'below', 'memory': 1024}
+ENVIRONMENT = {
+    'minutes': 'OVERFUZZ_MINUTES',
+    'target': 'OVERFUZZ_TARGET',
+    'priority': 'OVERFUZZ_PRIORITY',
+    'memory': 'OVERFUZZ_MEMORY',
+}
 
 GREEN = '\x1b[32m'
 DIM = '\x1b[2;32m'
 ALERT = '\x1b[31m'
 BRIGHT = '\x1b[97m'
+YELLOW = '\x1b[33m'
+BOLD_GREEN = '\x1b[1;32m'
+REVERSE = '\x1b[7m'
 RESET = '\x1b[0m'
 
 PRIORITY_NICE = {'idle': 19, 'below': 10, 'normal': 0}
@@ -86,6 +106,22 @@ TARGETS = {
 ORDER = ('offer', 'request', 'head', 'media', 'host', 'wire')
 
 
+def glyphs():
+    """Box and bar characters for the encoding of the terminal."""
+    utf8 = False
+    try:
+        utf8 = codecs.lookup(sys.stdout.encoding or 'ascii').name == 'utf-8'
+    except LookupError:
+        pass
+    if utf8:
+        return {'h': '\u2500', 'bar': '\u2588', 'empty': '\u2591',
+                'spark': '\u2581\u2582\u2583\u2584\u2585\u2586\u2587\u2588'}
+    return {'h': '-', 'bar': '#', 'empty': '.', 'spark': ' .:-=+*#%@'}
+
+
+GLYPH = glyphs()
+
+
 class Stats:
     """The numbers that the current fuzzer printed."""
 
@@ -95,8 +131,34 @@ class Stats:
         self.features = 0
         self.corpus = 0
         self.rate = 0
+        self.rates = deque(maxlen=6)
         self.rss = 0
         self.last_new = 0.0
+
+    def average_rate(self):
+        return int(sum(self.rates) / len(self.rates)) if self.rates else 0
+
+
+class Job:
+    """One target in the stream, with its state and its screen data."""
+
+    def __init__(self, number, name, seconds):
+        self.number = number
+        self.name = name
+        self.target = TARGETS[name]
+        self.seconds = seconds
+        self.status = 'WAITING'
+        self.stats = Stats()
+        self.elapsed = 0.0
+        self.history = deque(maxlen=60)
+        self.logs = deque(maxlen=400)
+        self.last_logged = {}
+        self.crash = None
+        self.artifact = None
+        self.log_lines = []
+
+    def log(self, text):
+        self.logs.append((self.elapsed, time.strftime('%H:%M:%S') + ' ' + text))
 
 
 def format_time(seconds):
@@ -108,48 +170,240 @@ def format_number(value):
     return f'{int(value):,}'
 
 
-def rule():
-    return f'{DIM}+{"-" * (WIDTH - 2)}+{RESET}'
+def pad(text, width):
+    return str(text)[:width].ljust(width)
 
 
-def box(text, color=GREEN):
-    text = str(text)[:WIDTH - 4]
-    return f'{DIM}| {RESET}{color}{text.ljust(WIDTH - 4)}{RESET}{DIM} |{RESET}'
+def paint(text, color):
+    return color + text + RESET
 
 
-def box2(label1, value1, label2, value2, color=GREEN):
-    left = (label1 + ' ').ljust(17, '.') + ' ' + str(value1).rjust(12)
-    right = (label2 + ' ').ljust(17, '.') + ' ' + str(value2).rjust(12)
-    text = left.ljust(36) + right.ljust(WIDTH - 4 - 36)
-    return box(text, color)
+def rule(width, title=''):
+    inner = width - 2
+    if not title:
+        return paint('+' + GLYPH['h'] * inner + '+', DIM)
+    label = ' ' + title + ' '
+    text = '+' + label + GLYPH['h'] * max(0, inner - len(label))
+    return paint(text[:width - 1] + '+', DIM)
 
 
-def executable(name):
-    return BUILD / ('fuzz_' + name) / ('fuzz_' + name)
+def box_line(text, width, color=GREEN):
+    return paint('| ' + pad(text, width - 4) + ' |', color)
 
 
-def tail(path, count=12):
-    try:
-        lines = Path(path).read_text(errors='replace').splitlines()
-    except OSError:
-        return []
-    return lines[-count:]
+def scan_rule(width, phase):
+    inner = width - 2
+    length = 8
+    at = phase % max(1, inner - length)
+    return (paint('+' + GLYPH['h'] * at, DIM) + paint('=' * length, GREEN)
+            + paint(GLYPH['h'] * (inner - at - length) + '+', DIM))
+
+
+def header_line(width):
+    left = 'O V E R F U Z Z  ' + VERSION
+    right = 'OVERROSA SECURITY TEST FACILITY   ' + time.strftime('%H:%M:%S')
+    gap = ' ' * max(1, width - 4 - len(left) - len(right))
+    return box_line(left + gap + right, width, BOLD_GREEN)
+
+
+def columns_line(width):
+    text = (' ' + f'{"#":>2} {"TARGET":<10} {"STATUS":<11} {"EXECS":>13} '
+            f'{"FT":>7} {"CORPUS":>7} {"LEFT":>9}')
+    return box_line(text, width, DIM)
+
+
+def status_color(status):
+    if status in ('CRASHED', 'FAILED'):
+        return ALERT
+    if status == 'STOPPED':
+        return YELLOW
+    if status == 'RUNNING':
+        return GREEN
+    if status == 'COMPILING':
+        return BRIGHT
+    return DIM
+
+
+def status_text(job):
+    if job.status in ('RUNNING', 'COMPILING'):
+        return job.status + ' ' + '|/-\\'[int(time.monotonic() * 4) % 4]
+    if job.status == 'CRASHED':
+        return 'ABEND'
+    return job.status
+
+
+def job_line(job, current, width):
+    execs = format_number(job.stats.execs) if job.stats.execs else '-'
+    features = format_number(job.stats.features) if job.stats.features else '-'
+    corpus = format_number(job.stats.corpus) if job.stats.corpus else '-'
+    if job.status in ('RUNNING', 'COMPILING'):
+        left = format_time(job.seconds - job.elapsed)
+    elif job.status == 'WAITING':
+        left = format_time(job.seconds)
+    else:
+        left = '--:--:--'
+    marker = '>' if current else ' '
+    text = (f'{marker}{job.number:>2} {job.name.upper():<10} {status_text(job):<11} {execs:>13} '
+            f'{features:>7} {corpus:>7} {left:>9}')
+    color = status_color(job.status)
+    if current:
+        color = REVERSE + color
+    return box_line(text, width, color)
+
+
+def sparkline(history, width):
+    if not history:
+        return ''
+    top = max(1, max(history))
+    chars = GLYPH['spark']
+    return ''.join(chars[min(len(chars) - 1, int(value / top * (len(chars) - 1)))]
+                   for value in history)[-width:]
+
+
+def detail(job, count, width, options):
+    if job is None:
+        return [box_line('', width, DIM) for _ in range(6)]
+    color = ALERT if job.status == 'CRASHED' else GREEN
+    head = ('JOB    : FUZZ-' + job.name.upper() + f'-{job.number:02d}').ljust(38)
+    lines = [box_line(head + 'STATUS : ' + job.status, width, color)]
+    target = ('TARGET : ' + job.target.title).ljust(38)
+    target += f'(JOB {job.number} OF {count})'
+    lines.append(box_line(target, width, color))
+    lines.append(box_line('CLASS  : ' + options.priority.upper() + ' (BACKGROUND)   LIMIT '
+                          + str(options.memory) + ' MB', width, color))
+    lines.append(box_line('ELAPSED ' + format_time(job.elapsed) + '   OF '
+                          + format_time(job.seconds) + '   LEFT '
+                          + format_time(job.seconds - job.elapsed), width, color))
+    bar_width = max(10, width - 4 - 8)
+    fraction = min(1.0, job.elapsed / max(1, job.seconds))
+    filled = int(fraction * bar_width)
+    bar = ('[' + GLYPH['bar'] * filled + GLYPH['empty'] * (bar_width - filled) + '] '
+           + f'{int(fraction * 100):3d}%')
+    lines.append(box_line(bar, width, color))
+    since = format_time(job.elapsed - job.stats.last_new) if job.stats.last_new else '--:--:--'
+    summary = (f'EXEC/S {format_number(job.stats.average_rate())}   RSS {job.stats.rss} MB   '
+               f'COV {format_number(job.stats.cov)}   FT {format_number(job.stats.features)}   '
+               f'NEW {since}')
+    lines.append(box_line(summary, width, color))
+    return lines
+
+
+def frame_width(columns):
+    return max(48, min(columns - 1, 79))
+
+
+def render(jobs, current, terminal_columns, height, options):
+    width = frame_width(terminal_columns)
+    out = [rule(width), header_line(width),
+           scan_rule(width, int(time.monotonic() * 6)),
+           rule(width, 'JOB STREAM'), columns_line(width)]
+    for job in jobs:
+        out.append(job_line(job, job.number - 1 == current, width))
+    out.append(rule(width))
+    job = jobs[current] if 0 <= current < len(jobs) else None
+    out.extend(detail(job, len(jobs), width, options))
+    out.append(rule(width))
+    if height >= 28:
+        history = job.history if job is not None else []
+        out.append(box_line('THROUGHPUT  ' + sparkline(history, width - 18), width))
+        out.append(rule(width))
+    out.append(rule(width, 'SYSTEM LOG'))
+    free = max(0, height - len(out) - 3)
+    window = list(job.logs)[-free:] if job is not None else []
+    for _ in range(free - len(window)):
+        out.append(box_line('', width))
+    for when, text in window:
+        if text.startswith('***'):
+            color = ALERT
+        elif job.elapsed - when < 3:
+            color = BRIGHT
+        elif job.elapsed - when < 10:
+            color = GREEN
+        else:
+            color = DIM
+        out.append(box_line(' ' + text, width, color))
+    out.append(rule(width))
+    out.append(box_line('Q = STOP JOB AND KEEP CORPUS   CTRL+C SAME   TMUX: CTRL+B THEN D', width, DIM))
+    out.append(rule(width))
+    return out[:height]
+
+
+LETTERS = {
+    'O': (' ####  ', '#    # ', '#    # ', '#    # ', ' ####  '),
+    'V': ('#    # ', '#    # ', '#    # ', ' #  #  ', '  ##   '),
+    'E': ('###### ', '#      ', '#####  ', '#      ', '###### '),
+    'R': ('#####  ', '#    # ', '#####  ', '#   #  ', '#    # '),
+    'F': ('###### ', '#      ', '#####  ', '#      ', '#      '),
+    'U': ('#    # ', '#    # ', '#    # ', '#    # ', ' ####  '),
+    'Z': ('###### ', '    #  ', '   #   ', '  #    ', '###### '),
+}
+
+
+def banner_rows(text):
+    rows = [''] * 5
+    for letter in text:
+        pattern = LETTERS.get(letter)
+        if pattern is None:
+            continue
+        for index in range(5):
+            rows[index] += pattern[index]
+    return rows
+
+
+def show_boot(screen, terminal, width, height):
+    """The green screen of a machine that starts. Any key skips it."""
+    rows = banner_rows('OVERFUZZ')
+    lines = [''] * max(0, (height - 12) // 2)
+    lines += [paint(row.center(width), GREEN) for row in rows]
+    lines += ['', paint('OVERROSA SECURITY TEST FACILITY'.center(width), DIM),
+              paint((VERSION + '   SYSTEM READY').center(width), DIM)]
+    while len(lines) < height:
+        lines.append('')
+    screen.draw(lines[:height])
+    begin = time.monotonic()
+    while time.monotonic() - begin < 1.2:
+        if terminal.key() is not None:
+            break
+        time.sleep(0.05)
+    screen.clear()
 
 
 class Screen:
-    """A fixed view in the terminal: each frame replaces the one before it."""
+    """A fixed view that rewrites only the lines that changed."""
+
+    def __init__(self, stream=None):
+        self.stream = stream or sys.stdout
+        self.previous = []
 
     def draw(self, lines):
-        sys.stdout.write('\x1b[H' + '\n'.join(lines) + '\x1b[J')
-        sys.stdout.flush()
+        out = []
+        if not self.previous:
+            out.append('\x1b[H')
+            for index, line in enumerate(lines):
+                out.append(line + '\x1b[K')
+                if index < len(lines) - 1:
+                    out.append('\n')
+            out.append('\x1b[J')
+        else:
+            for index, line in enumerate(lines):
+                if index < len(self.previous) and self.previous[index] == line:
+                    continue
+                out.append(f'\x1b[{index + 1};1H' + line + '\x1b[K')
+            if len(lines) < len(self.previous):
+                out.append(f'\x1b[{len(lines) + 1};1H\x1b[J')
+        self.previous = list(lines)
+        if out:
+            self.stream.write(''.join(out))
+            self.stream.flush()
 
     def clear(self):
-        sys.stdout.write('\x1b[2J\x1b[H')
-        sys.stdout.flush()
+        self.stream.write('\x1b[2J\x1b[H')
+        self.stream.flush()
+        self.previous = []
 
 
 class Terminal:
-    """The raw terminal: a hidden cursor and one key at a time."""
+    """The terminal: a hidden cursor and one key at a time."""
 
     def __init__(self):
         self.saved = None
@@ -163,6 +417,9 @@ class Terminal:
         except ImportError:
             self.termios = None
             self.tty = None
+
+    def size(self):
+        return shutil.get_terminal_size((80, 24))
 
     def enter(self):
         if self.termios is not None and sys.stdin.isatty():
@@ -188,53 +445,97 @@ class Terminal:
         return None
 
 
-def frame(job, target, index, count, args, stats, elapsed, seconds, state, state_color,
-          history, logs):
-    width = WIDTH
-    bar_width = width - 4 - 7
-    fraction = min(1.0, elapsed / max(1, seconds))
-    out = [rule()]
-    stamp = time.strftime('%H:%M:%S')
-    head = 'O V E R F U Z Z' + '  V1.0'.ljust(14) + 'OVERROSA SECURITY TEST FACILITY'
-    out.append(box(head[:width - 4 - 14] + stamp.rjust(14)))
-    out.append(box('JOB    : ' + job.ljust(25) + 'STATUS : ' + state, state_color))
-    out.append(box('TARGET : ' + target.title + '   (JOB ' + str(index) + ' OF ' + str(count) + ')'))
-    out.append(box('CLASS  : ' + args.priority.upper() + ' (BACKGROUND)   LIMIT ' + str(args.memory) + ' MB'))
-    out.append(box('ELAPSED ' + format_time(elapsed) + '   OF ' + format_time(seconds) +
-                   '   LEFT ' + format_time(seconds - elapsed)))
-    filled = int(fraction * bar_width)
-    out.append(box('[' + '#' * filled + '.' * (bar_width - filled) + '] ' +
-                   f'{int(fraction * 100):3d}%'))
-    out.append(rule())
-    out.append(box2('EXECUTIONS', format_number(stats.execs), 'EXEC PER SEC', format_number(stats.rate)))
-    out.append(box2('COVERAGE', format_number(stats.cov), 'FEATURES', format_number(stats.features)))
-    out.append(box2('CORPUS FILES', format_number(stats.corpus), 'MEMORY MB', format_number(stats.rss)))
-    out.append(box2('CRASHES', '1' if state.startswith('ABEND') else '0',
-                    'SINCE NEW PATH',
-                    format_time(elapsed - stats.last_new) if stats.last_new else '--:--:--',
-                    ALERT if state.startswith('ABEND') else GREEN))
-    out.append(rule())
-    peak = max(1, max(history) if history else 1)
-    spark = ''.join(' .:-=+*#%@'[int(value / peak * 9)] for value in history)
-    out.append(box('THROUGHPUT ' + spark))
-    out.append(rule())
-    window = list(logs)[-6:]
-    for _ in range(6 - len(window)):
-        out.append(box('', DIM))
-    for when, text in window:
-        if text.startswith('***'):
-            color = ALERT
-        elif elapsed - when < 2.5:
-            color = BRIGHT
-        elif elapsed - when < 8:
-            color = GREEN
-        else:
-            color = DIM
-        out.append(box(text, color))
-    out.append(rule())
-    out.append(box('Q = STOP JOB AND KEEP CORPUS', DIM))
-    out.append(rule())
-    return out
+def read_ini(path):
+    """Read key=value lines. A bad line is left out."""
+    values = {}
+    try:
+        text = Path(path).read_text(errors='replace')
+    except OSError:
+        return values
+    for number, line in enumerate(text.splitlines(), 1):
+        line = line.strip()
+        if not line or line[0] in '#;':
+            continue
+        if '=' not in line:
+            print(f'{path}:{number}: no "=". The line is left out.', file=sys.stderr)
+            continue
+        key, value = (part.strip() for part in line.split('=', 1))
+        values[key.lower()] = value
+    return values
+
+
+def parse_setting(key, value, source):
+    """Check one setting. Return the value, or None after a warning."""
+    if key == 'minutes':
+        try:
+            number = int(value)
+        except ValueError:
+            print(f'{source}: minutes needs a number. The value stays.', file=sys.stderr)
+            return None
+        if number < 1:
+            print(f'{source}: minutes must be 1 or more. The value stays.', file=sys.stderr)
+            return None
+        return number
+    if key == 'memory':
+        try:
+            number = int(value)
+        except ValueError:
+            print(f'{source}: memory needs a number. The value stays.', file=sys.stderr)
+            return None
+        if number < 64:
+            print(f'{source}: memory must be 64 or more. The value stays.', file=sys.stderr)
+            return None
+        return number
+    if key == 'target':
+        choices = ('all',) + ORDER
+        if value not in choices:
+            print(f'{source}: target must be one of {", ".join(choices)}. The value stays.',
+                  file=sys.stderr)
+            return None
+        return value
+    if key == 'priority':
+        if value not in PRIORITY_NICE:
+            print(f'{source}: priority must be idle, below or normal. The value stays.',
+                  file=sys.stderr)
+            return None
+        return value
+    print(f'{source}: unknown key {key}. The line is left out.', file=sys.stderr)
+    return None
+
+
+def configure(args):
+    values = dict(SETTINGS)
+    path = args.config or os.environ.get('OVERFUZZ_CONFIG') or str(REPO / CONFIG_NAME)
+    if args.config and not Path(path).is_file():
+        print(f'{path}: the file of --config does not exist.', file=sys.stderr)
+        raise SystemExit(2)
+    for key, value in read_ini(path).items():
+        parsed = parse_setting(key, value, path)
+        if parsed is not None:
+            values[key] = parsed
+    for key, name in ENVIRONMENT.items():
+        if name in os.environ:
+            parsed = parse_setting(key, os.environ[name], 'environment')
+            if parsed is not None:
+                values[key] = parsed
+    for key in SETTINGS:
+        given = getattr(args, key)
+        if given is not None:
+            values[key] = given
+    return argparse.Namespace(**values, rebuilt=args.rebuild, build_only=args.build_only,
+                              plain=args.plain, no_intro=args.no_intro)
+
+
+def executable(name):
+    return BUILD / ('fuzz_' + name) / ('fuzz_' + name)
+
+
+def tail(path, count=12):
+    try:
+        lines = Path(path).read_text(errors='replace').splitlines()
+    except OSError:
+        return []
+    return lines[-count:]
 
 
 def add_seeds(name, folder):
@@ -265,9 +566,9 @@ def add_seeds(name, folder):
                 continue
             files = [p for p in sorted(source.glob(pattern))
                      if p.is_file() and p.stat().st_size < 60000][:40]
-            for path in files:
-                (corpus / ('seed_' + kind + '_' + path.name)).write_bytes(
-                    bytes([first]) + path.read_bytes())
+            for file in files:
+                (corpus / ('seed_' + kind + '_' + file.name)).write_bytes(
+                    bytes([first]) + file.read_bytes())
     elif name == 'wire':
         # One good packet of each type: a sound at a place, a sound to the player, a message.
         magic = bytes([0x37, 0x44, 0x46, 0x50])
@@ -296,33 +597,49 @@ def needs_build(name, rebuild):
     return any(f.stat().st_mtime > built for f in files if f.is_file())
 
 
-def build(name, rebuild):
-    """Build one fuzzer when a source changed. Return True on success."""
-    folder = BUILD / ('fuzz_' + name)
-    corpus = folder / 'corpus'
-    corpus.mkdir(parents=True, exist_ok=True)
-    if not needs_build(name, rebuild):
-        return True
-    clang = shutil.which('clang')
-    if clang is None:
-        print('clang is not installed. Run: sudo apt install clang', file=sys.stderr)
-        return False
+def build_command(clang, name):
     command = [clang, '-g', '-O1', '-fsanitize=fuzzer,address', '-fno-omit-frame-pointer',
                '-I', 'src/common', '-I', 'src/host',
                'instrumentation/tests/' + TARGETS[name].harness]
     command += TARGETS[name].sources
     command += ['-o', str(executable(name).relative_to(REPO))]
-    with open(folder / 'build.log', 'w') as log:
-        result = subprocess.run(command, cwd=REPO, stdout=log, stderr=subprocess.STDOUT)
-    return result.returncode == 0
+    return command
 
 
-def fuzzer_command(name, seconds, args):
-    target = TARGETS[name]
-    return [str(executable(name)), 'corpus',
-            '-max_len=' + str(target.max_len),
-            '-max_total_time=' + str(seconds),
-            '-rss_limit_mb=' + str(args.memory),
+def start_build(name):
+    """Start the build of one fuzzer. Return (process, log file), or None."""
+    folder = BUILD / ('fuzz_' + name)
+    (folder / 'corpus').mkdir(parents=True, exist_ok=True)
+    clang = shutil.which('clang')
+    if clang is None:
+        print('clang is not installed. Run: sudo apt install clang', file=sys.stderr)
+        return None
+    log_file = open(folder / 'build.log', 'wb')
+    process = subprocess.Popen(build_command(clang, name), cwd=REPO, stdout=log_file,
+                               stderr=subprocess.STDOUT)
+    return process, log_file
+
+
+def build(name, rebuild):
+    """Build one fuzzer when a source changed. Return True on success."""
+    if not needs_build(name, rebuild):
+        (BUILD / ('fuzz_' + name) / 'corpus').mkdir(parents=True, exist_ok=True)
+        return True
+    started = start_build(name)
+    if started is None:
+        return False
+    process, log_file = started
+    process.wait()
+    log_file.close()
+    return process.returncode == 0
+
+
+def fuzzer_command(job, options):
+    return [str(executable(job.name)), 'corpus',
+            '-max_len=' + str(job.target.max_len),
+            '-max_total_time=' + str(int(job.seconds)),
+            '-rss_limit_mb=' + str(options.memory),
+            '-timeout=30',
             '-print_final_stats=1',
             '-artifact_prefix=./']
 
@@ -374,6 +691,7 @@ def parse_line(line, stats, logs, last_logged, elapsed):
         stats.corpus = int(match.group(5))
         if match.group(7):
             stats.rate = int(match.group(7))
+            stats.rates.append(stats.rate)
         if match.group(8):
             stats.rss = int(match.group(8))
         stamp = time.strftime('%H:%M:%S')
@@ -408,84 +726,78 @@ def newest_artifact(folder, started):
     return max(files, key=lambda path: path.stat().st_mtime) if files else None
 
 
-def result(crashed=False, stopped=False, failed=False, execs='-', cov='-', corpus='-',
-           artifact=None, log_lines=None):
-    return {'crashed': crashed, 'stopped': stopped, 'failed': failed, 'execs': execs,
-            'cov': cov, 'corpus': corpus, 'artifact': artifact,
-            'log_lines': log_lines or []}
+def tick(jobs, current, terminal, screen, options):
+    """Draw the screen and return the key that the operator pressed."""
+    size = terminal.size()
+    screen.draw(render(jobs, current, size.columns, size.lines, options))
+    return terminal.key()
 
 
-def run_plain(name, seconds, args):
-    folder = BUILD / ('fuzz_' + name)
+def run_job(job, jobs, options, terminal, screen):
+    """Run one job with the screen. Return when it ends, crashes or is stopped."""
+    folder = BUILD / ('fuzz_' + job.name)
     (folder / 'corpus').mkdir(parents=True, exist_ok=True)
-    add_seeds(name, folder)
-    started = time.time()
-    command = fuzzer_command(name, seconds, args)
-    print('START ' + ' '.join(command))
-    process = None
-    try:
-        process = subprocess.Popen(command, cwd=folder, env=fuzzer_environment(),
-                                   preexec_fn=nice_call(args.priority), start_new_session=True)
-        code = process.wait()
-    except KeyboardInterrupt:
-        if process is not None and process.poll() is None:
-            process.send_signal(signal.SIGINT)
-            try:
-                process.wait(10)
-            except subprocess.TimeoutExpired:
-                process.kill()
+    job.status = 'COMPILING'
+    job.log('JOB ' + job.name.upper() + ' STARTED')
+    if needs_build(job.name, options.rebuilt):
+        started = start_build(job.name)
+        if started is None:
+            job.status = 'FAILED'
+            job.log_lines = ['clang is not installed. Run: sudo apt install clang']
+            return
+        process, log_file = started
+        begin = time.monotonic()
+        stopped = False
+        try:
+            while process.poll() is None:
+                job.elapsed = time.monotonic() - begin
+                if tick(jobs, job.number - 1, terminal, screen, options) in ('q', 'Q'):
+                    process.terminate()
+                    stopped = True
+                    break
+                time.sleep(0.1)
+        finally:
+            if process.poll() is None:
                 process.wait()
-        return result(stopped=True)
-    artifact = newest_artifact(folder, started)
-    return result(crashed=(code == 77 or artifact is not None), artifact=artifact)
+            log_file.close()
+        if stopped:
+            job.status = 'STOPPED'
+            job.log('JOB ' + job.name.upper() + ' STOPPED')
+            return
+        if process.returncode != 0:
+            job.status = 'FAILED'
+            job.log_lines = tail(folder / 'build.log')
+            return
 
-
-def run_with_screen(name, index, count, seconds, args, terminal, screen):
-    target = TARGETS[name]
-    folder = BUILD / ('fuzz_' + name)
-    (folder / 'corpus').mkdir(parents=True, exist_ok=True)
-    job = 'FUZZ-' + name.upper() + '-' + f'{index:02d}'
-    stats = Stats()
-    logs = deque(maxlen=200)
-    history = deque(maxlen=WIDTH - 18)
-    last_logged = {}
-    crash = None
-
-    if needs_build(name, args.rebuild):
-        screen.draw([rule(), box('OVERFUZZ  JOB ' + job + '  ' + target.title),
-                     box('COMPILING (A SOURCE CHANGED OR THERE IS NO PROGRAM YET. ABOUT HALF A MINUTE) ...',
-                         DIM), rule()])
-    if not build(name, args.rebuild):
-        return result(failed=True, log_lines=tail(folder / 'build.log'))
-
-    add_seeds(name, folder)
-    started = time.time()
+    add_seeds(job.name, folder)
+    job.status = 'RUNNING'
+    job.elapsed = 0.0
+    job.stats = Stats()
+    job.history.clear()
+    wall = time.time()
     output = open(folder / 'run.out', 'wb')
-    process = subprocess.Popen(fuzzer_command(name, seconds, args), cwd=folder,
-                               stdout=output, stderr=subprocess.PIPE,
-                               env=fuzzer_environment(), preexec_fn=nice_call(args.priority),
+    process = subprocess.Popen(fuzzer_command(job, options), cwd=folder, stdout=output,
+                               stderr=subprocess.PIPE, env=fuzzer_environment(),
+                               preexec_fn=nice_call(options.priority),
                                start_new_session=True)
     messages = queue.Queue()
     reader = threading.Thread(target=read_lines, args=(process.stderr, messages), daemon=True)
     reader.start()
 
     def handle(line, elapsed):
-        nonlocal crash
-        found = parse_line(line, stats, logs, last_logged, elapsed)
+        found = parse_line(line, job.stats, job.logs, job.last_logged, elapsed)
         if found:
-            crash = found
+            job.crash = found
 
-    clock = time.monotonic()
-    start = clock
+    begin = time.monotonic()
     next_sample = 0
-    next_draw = 0
-    tick = 0
     stopped = False
     elapsed = 0.0
     try:
         while True:
             now = time.monotonic()
-            elapsed = now - start
+            elapsed = now - begin
+            job.elapsed = elapsed
             while True:
                 try:
                     line = messages.get_nowait()
@@ -493,32 +805,22 @@ def run_with_screen(name, index, count, seconds, args, terminal, screen):
                     break
                 handle(line, elapsed)
             if elapsed >= next_sample:
-                history.append(stats.rate)
+                job.history.append(job.stats.average_rate())
                 next_sample = elapsed + 2
             exited = process.poll() is not None
-            if crash:
-                state, state_color = 'ABEND', ALERT
-            elif exited:
-                state, state_color = 'ENDED', GREEN
-            else:
-                state, state_color = 'RUNNING ' + '|/-\\'[tick % 4], GREEN
-            if now >= next_draw:
-                screen.draw(frame(job, target, index, count, args, stats, elapsed, seconds,
-                                  state, state_color, history, logs))
-                next_draw = now + 0.2
-                tick += 1
+            key = tick(jobs, job.number - 1, terminal, screen, options)
             if exited:
                 break
-            if crash:
-                time.sleep(0.5)
+            if job.crash:
+                time.sleep(0.6)
                 break
-            if terminal.key() in ('q', 'Q'):
+            if key in ('q', 'Q'):
                 stopped = True
                 break
-            if elapsed > seconds + 120:
+            if elapsed > job.seconds + 120:
                 stopped = True
                 break
-            time.sleep(0.05)
+            time.sleep(0.1)
     finally:
         if process.poll() is None:
             process.send_signal(signal.SIGINT)
@@ -536,39 +838,86 @@ def run_with_screen(name, index, count, seconds, args, terminal, screen):
             handle(line, elapsed)
         output.close()
 
-    artifact = newest_artifact(folder, started)
-    crashed = crash is not None or artifact is not None
-    return result(crashed=crashed, stopped=stopped, execs=format_number(stats.execs),
-                  cov=format_number(stats.cov), corpus=format_number(stats.corpus),
-                  artifact=artifact)
+    job.artifact = newest_artifact(folder, wall)
+    if job.crash or job.artifact is not None:
+        job.status = 'CRASHED'
+    elif stopped:
+        job.status = 'STOPPED'
+    else:
+        job.status = 'ENDED'
+    job.log('JOB ' + job.name.upper() + ' ' + job.status)
+    tick(jobs, job.number - 1, terminal, screen, options)
 
 
-def report(results):
+def run_plain(job, options):
+    folder = BUILD / ('fuzz_' + job.name)
+    (folder / 'corpus').mkdir(parents=True, exist_ok=True)
+    job.status = 'COMPILING'
+    job.log('JOB ' + job.name.upper() + ' STARTED')
+    if not build(job.name, options.rebuilt):
+        job.status = 'FAILED'
+        job.log_lines = tail(folder / 'build.log')
+        return
+    add_seeds(job.name, folder)
+    job.status = 'RUNNING'
+    wall = time.time()
+    command = fuzzer_command(job, options)
+    print('START ' + ' '.join(command), flush=True)
+    process = None
+    stopped = False
+    try:
+        process = subprocess.Popen(command, cwd=folder, env=fuzzer_environment(),
+                                   preexec_fn=nice_call(options.priority), start_new_session=True)
+        code = process.wait()
+    except KeyboardInterrupt:
+        if process is not None and process.poll() is None:
+            process.send_signal(signal.SIGINT)
+            try:
+                process.wait(10)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+        stopped = True
+        code = 0
+    job.artifact = newest_artifact(folder, wall)
+    if code == 77 or job.artifact is not None:
+        job.status = 'CRASHED'
+    elif stopped:
+        job.status = 'STOPPED'
+    else:
+        job.status = 'ENDED'
+    job.log('JOB ' + job.name.upper() + ' ' + job.status)
+
+
+def report(jobs):
     print('')
     print('OVERFUZZ  JOB REPORT')
     print('-' * REPORT_WIDTH)
     code = 0
-    for name, item in results:
-        if item['failed']:
+    for job in jobs:
+        if job.status == 'WAITING':
+            continue
+        if job.status == 'FAILED':
             code = 8
-            print(name.upper().ljust(10) + ' BUILD FAILED')
-            for line in item['log_lines']:
+            print(job.name.upper().ljust(10) + ' BUILD FAILED')
+            for line in job.log_lines:
                 print('           ' + line)
             continue
-        if item['crashed']:
+        if job.status == 'CRASHED':
             code = 12
             status = 'ABEND  RC=0012'
-        elif item['stopped']:
+        elif job.status == 'STOPPED':
             if code == 0:
                 code = 4
             status = 'STOPPED BY OPERATOR  RC=0004'
         else:
             status = 'NORMAL END  RC=0000'
-        print(name.upper().ljust(10) + ' ' + status.ljust(30) +
-              ' EXECS ' + str(item['execs']) + '  FT ' + str(item['cov']) +
-              '  CORPUS ' + str(item['corpus']))
-        if item['crashed'] and item['artifact']:
-            print('           CRASH INPUT: ' + str(item['artifact']))
+        print(job.name.upper().ljust(10) + ' ' + status.ljust(30) +
+              ' EXECS ' + (format_number(job.stats.execs) if job.stats.execs else '-') +
+              '  FT ' + str(job.stats.features or '-') +
+              '  CORPUS ' + str(job.stats.corpus or '-'))
+        if job.status == 'CRASHED' and job.artifact:
+            print('           CRASH INPUT: ' + str(job.artifact))
     print('-' * REPORT_WIDTH)
     if code == 12:
         print('A FUZZER FOUND A CRASH. KEEP THE CRASH FILE AND TELL CLAUDE.')
@@ -580,31 +929,36 @@ def report(results):
 def parse_args(argv):
     parser = argparse.ArgumentParser(
         description='Build the OverRosa fuzzers with clang and run them.')
-    parser.add_argument('--minutes', type=int, default=30,
+    parser.add_argument('--minutes', type=int, default=None,
                         help='the time of the whole job stream (default: 30)')
-    parser.add_argument('--target', choices=('all',) + ORDER, default='all',
+    parser.add_argument('--target', choices=('all',) + ORDER, default=None,
                         help='the fuzzer to run (default: all)')
-    parser.add_argument('--priority', choices=('idle', 'below', 'normal'), default='below',
+    parser.add_argument('--priority', choices=('idle', 'below', 'normal'), default=None,
                         help='the CPU priority of the fuzzer (default: below)')
-    parser.add_argument('--memory', type=int, default=1024,
+    parser.add_argument('--memory', type=int, default=None,
                         help='the memory limit of the fuzzer in MB (default: 1024)')
+    parser.add_argument('--config', default=None,
+                        help='the settings file (default: overfuzz.ini in the repository root)')
     parser.add_argument('--rebuild', action='store_true',
                         help='build again although no source changed')
     parser.add_argument('--build-only', action='store_true',
                         help='build the targets and stop')
     parser.add_argument('--plain', action='store_true',
                         help='print the output of libFuzzer, with no screen')
+    parser.add_argument('--no-intro', action='store_true',
+                        help='start the jobs without the start screen')
     return parser.parse_args(argv)
 
 
 def main(argv):
     args = parse_args(argv)
-    order = list(ORDER) if args.target == 'all' else [args.target]
+    options = configure(args)
+    order = list(ORDER) if options.target == 'all' else [options.target]
 
-    if args.build_only:
+    if options.build_only:
         code = 0
         for name in order:
-            if build(name, args.rebuild):
+            if build(name, options.rebuilt):
                 print('BUILD OK   ' + name)
             else:
                 print('BUILD FAIL ' + name)
@@ -613,42 +967,47 @@ def main(argv):
                 code = 8
         return code
 
-    interactive = sys.stdout.isatty() and not args.plain
-    if not interactive and not args.plain:
+    interactive = sys.stdout.isatty() and not options.plain
+    if not interactive and not options.plain:
         print('No terminal. Use --plain, or run the program in tmux.', file=sys.stderr)
         return 2
     if interactive:
-        columns, rows = shutil.get_terminal_size((80, 24))
-        if columns < MIN_COLUMNS or rows < MIN_ROWS:
+        size = shutil.get_terminal_size((80, 24))
+        if size.columns < MIN_COLUMNS or size.lines < MIN_ROWS:
             print(f'The window is too small. OverFuzz needs at least {MIN_COLUMNS} columns '
                   f'and {MIN_ROWS} rows.', file=sys.stderr)
             return 2
 
-    seconds = max(60, int(args.minutes * 60 / len(order)))
-    terminal = Terminal()
-    screen = Screen() if interactive else None
-    results = []
+    seconds = max(60, int(options.minutes * 60 / len(order)))
+    jobs = [Job(number, name, seconds) for number, name in enumerate(order, 1)]
+    code = 0
     if interactive:
+        terminal = Terminal()
+        screen = Screen()
         terminal.enter()
-    try:
-        for index, name in enumerate(order, 1):
-            if screen is not None:
-                screen.clear()
-            try:
-                if screen is not None:
-                    item = run_with_screen(name, index, len(order), seconds, args, terminal, screen)
-                else:
-                    item = run_plain(name, seconds, args)
-            except KeyboardInterrupt:
-                item = result(stopped=True)
-            results.append((name, item))
-            if item['failed'] or item['crashed'] or item['stopped']:
-                break
-    finally:
-        if interactive:
+        try:
+            if not options.no_intro:
+                size = terminal.size()
+                show_boot(screen, terminal, frame_width(size.columns), size.lines)
+            for job in jobs:
+                try:
+                    run_job(job, jobs, options, terminal, screen)
+                except KeyboardInterrupt:
+                    job.status = 'STOPPED'
+                if job.status in ('FAILED', 'CRASHED', 'STOPPED'):
+                    break
+        finally:
             terminal.leave()
             screen.clear()
-    return report(results)
+    else:
+        try:
+            for job in jobs:
+                run_plain(job, options)
+                if job.status in ('FAILED', 'CRASHED', 'STOPPED'):
+                    break
+        except KeyboardInterrupt:
+            pass
+    return report(jobs)
 
 
 if __name__ == '__main__':

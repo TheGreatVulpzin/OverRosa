@@ -119,3 +119,15 @@ jobs:
       - name: Build the fuzzers (libFuzzer and AddressSanitizer)
         run: python3 tools/overfuzz.py --build-only
 
+  docker:
+    # The container of OverFuzz for a VPS (docs/vps.md). The entrypoint runs a command,
+    # so this job needs no terminal.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image
+        run: docker build -t overfuzz .
+      - name: Build the fuzzers inside the image
+        run: docker run --rm overfuzz python3 tools/overfuzz.py --build-only
+
+

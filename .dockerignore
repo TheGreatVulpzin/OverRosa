@@ -1,0 +1,12 @@
+# The container needs the source, not the local builds and the game data.
+.git
+.github
+build
+original
+data
+third_party
+analysis
+demo
+*.pdb
+*.log
+overfuzz.ini

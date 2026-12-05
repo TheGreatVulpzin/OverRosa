@@ -1,60 +1,102 @@
 # The fuzzers on a VPS
 
-`tools/overfuzz.py` runs the fuzzers of OverRosa in any terminal on Linux. A VPS with Ubuntu and an SSH client is enough. PuTTY works. The program builds the fuzzers with clang, AddressSanitizer and libFuzzer. It needs no game file. The console on Windows stays in `tools/overfuzz.ps1`.
+`tools/overfuzz.py` runs the fuzzers of OverRosa in a terminal on Linux. The screen follows the console of `tools/overfuzz.ps1`: green text, uppercase labels, and the state of every job of the stream. A VPS with Ubuntu and an SSH client is enough. PuTTY works. The program builds the fuzzers with clang, AddressSanitizer and libFuzzer. It needs no game file.
 
 This page is about the fuzzers. The game server is a Windows program (see [server-host.md](server-host.md)).
 
-## 1. Install the tools
+## Docker
 
-Open a session on the VPS, then run:
+The image has clang, the program and tmux. The entrypoint starts the fuzzer in a tmux session and keeps the container open, so an SSH session can attach at any time.
 
-    sudo apt update
-    sudo apt install -y clang git tmux
+1. Install Docker and get the code:
 
-The program needs libFuzzer, and the package `clang` has it. If the link reports `cannot find -lclang_rt.fuzzer-x86_64`, install the runtime of your version, for example `sudo apt install libclang-rt-18-dev`.
+        sudo apt update
+        sudo apt install -y docker.io
+        sudo systemctl enable --now docker
+        git clone https://github.com/TheGreatVulpzin/OverRosa.git ~/overrosa
+        cd ~/overrosa
 
-## 2. Get the code
+2. Build the image. The first build takes a few minutes:
 
-    git clone https://github.com/TheGreatVulpzin/OverRosa.git ~/overrosa
-    cd ~/overrosa
+        sudo docker build -t overfuzz .
 
-## 3. Build the fuzzers
+3. Start the container. The corpus and the crash files stay in `build` on the VPS:
 
-    python3 tools/overfuzz.py --build-only
+        sudo docker run -d --name overfuzz --restart unless-stopped \
+            -e OVERFUZZ_MINUTES=480 -e OVERFUZZ_MEMORY=1024 \
+            -v "$PWD/build:/app/build" overfuzz
 
-The output shows `BUILD OK` for the six targets. A build takes about 1 minute. The log of each target is in `build/fuzz_<target>/build.log`.
+4. Open the screen over SSH:
 
-## 4. Start a run that survives the SSH session
+        sudo docker exec -it overfuzz tmux attach -t overfuzz
 
-    tmux new -s fuzz
-    python3 tools/overfuzz.py --minutes 480
+   Detach with Ctrl+B, then D. The job continues. When you close PuTTY, the job also continues.
 
-The program shows the screen of OverFuzz. Detach from tmux with Ctrl+B, then D. The job continues when PuTTY closes. Come back with:
+5. Stop the container, or remove it:
 
-    tmux attach -t fuzz
+        sudo docker stop overfuzz
+        sudo docker rm overfuzz
 
-Press Q to stop the job. The corpus stays in `build/fuzz_<target>/corpus`.
+After `git pull` in `~/overrosa`, build the image again and start a new container. The folder `build` keeps the corpus.
 
-| Option | Use |
-| --- | --- |
-| `--minutes 480` | The time of the whole job stream, divided between the targets. |
-| `--target wire` | One target: `offer`, `request`, `head`, `media`, `host`, `wire`. |
-| `--priority idle` | The fuzzer gives the CPU to other work on the VPS. |
-| `--memory 512` | The memory limit of the fuzzer. Use 512 on a VPS with 1 GB. |
-| `--rebuild` | Build again although no source changed. |
-| `--plain` | No screen. libFuzzer prints its own lines. |
+A bug in a fuzzer runs as root inside the container. The container opens no port.
 
-## 5. Get the result
+## Run in tmux, without Docker
 
-A crash is a file `build/fuzz_<target>/crash-*`. Copy it to the PC with `pscp`, from the PuTTY package:
+1. Install the tools and get the code:
+
+        sudo apt update
+        sudo apt install -y clang git tmux
+        git clone https://github.com/TheGreatVulpzin/OverRosa.git ~/overrosa
+        cd ~/overrosa
+
+2. Build the fuzzers. The output shows `BUILD OK` for the six targets:
+
+        python3 tools/overfuzz.py --build-only
+
+3. Start the screen in tmux:
+
+        tmux new -s fuzz
+        python3 tools/overfuzz.py --minutes 480
+
+4. Detach with Ctrl+B, then D. Come back with `tmux attach -t fuzz`.
+
+## Settings
+
+The command line wins. Then come the environment, the file `overfuzz.ini` in the repository root, and the defaults.
+
+| Setting | Command line | Environment | INI key | Default |
+| --- | --- | --- | --- | --- |
+| Time of the stream | `--minutes 480` | `OVERFUZZ_MINUTES` | `minutes` | 30 |
+| Target | `--target wire` | `OVERFUZZ_TARGET` | `target` | all |
+| CPU priority | `--priority idle` | `OVERFUZZ_PRIORITY` | `priority` | below |
+| Memory limit (MB) | `--memory 512` | `OVERFUZZ_MEMORY` | `memory` | 1024 |
+| Settings file | `--config path` | `OVERFUZZ_CONFIG` | | `overfuzz.ini` |
+
+Copy `tools/overfuzz.ini.example` to `overfuzz.ini` to keep the settings for the next run. The targets are `offer`, `request`, `head`, `media`, `host` and `wire`.
+
+With `--plain`, there is no screen and libFuzzer prints its own lines. It suits a log file.
+
+The screen needs at least 72 columns and 24 rows. Use 80 columns and 30 rows for the full panel with the throughput line.
+
+## The screen
+
+- The table lists every job of the stream. The current job has `>`.
+- `Q` stops the job and keeps the corpus. Ctrl+C does the same.
+- A crash ends the stream at once. The container starts a new stream after 10 seconds.
+
+## Results
+
+A crash is a file `build/fuzz_<target>/crash-*`. Copy it to the PC with `pscp`:
 
     pscp -r user@vps:~/overrosa/build/fuzz_*/crash-* .
 
-The report at the end of the run gives the number of executions, the features and the corpus files of each target. A run with no crash ends with `NO CRASH FOUND`.
+The report at the end of the stream gives the number of executions, the features and the corpus files of each job. A stream with no crash ends with `NO CRASH FOUND`.
 
 ## Limits
 
 - The fuzzer uses one core. One vCPU is enough.
-- The target `media` takes its first inputs from `build/client_test`. Copy that folder from the PC to the VPS to start from real models, sounds and pictures. Without it the target starts from an empty input.
+- The target `media` takes its first inputs from `build/client_test`. Copy that folder from the PC to the VPS to start from real models, sounds and pictures.
 - The build on x86-64 tests the same readers as the x86 build on Windows. A crash can show on one of the two only.
 - Leak detection is off, as in the Windows tool. A leak is not a crash.
+- The files that the container writes to `build` belong to root on the VPS. Use `sudo` to delete them.
