@@ -14,6 +14,13 @@
 #include "files.h"
 #include "json_read.h"
 
+#ifdef _WIN32
+#define offer_stricmp _strnicmp
+#else
+#include <strings.h>
+#define offer_stricmp strncasecmp
+#endif
+
 OfferLimits offer_default_limits(void)
 {
     OfferLimits limits;
@@ -48,9 +55,9 @@ static int url_ok(const char *url)
             only_numbers = 0;
     if (stop == host || only_numbers)
         return 0;
-    if ((size_t)(stop - host) == 9 && _strnicmp(host, "localhost", 9) == 0)
+    if ((size_t)(stop - host) == 9 && offer_stricmp(host, "localhost", 9) == 0)
         return 0;
-    if ((size_t)(stop - host) > 10 && _strnicmp(stop - 10, ".localhost", 10) == 0)
+    if ((size_t)(stop - host) > 10 && offer_stricmp(stop - 10, ".localhost", 10) == 0)
         return 0;
     return 1;
 }

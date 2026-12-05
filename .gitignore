@@ -53,6 +53,7 @@ hs_err_pid*.log
 /overrosa/cache/
 /overrosa/mods/
 config.txt
+/overfuzz.ini
 
 # Weapon and item models that come from a third party DLL. For internal use only: never version them
 # and never put them in a release until the author allows it. dllmodels writes them to build/.

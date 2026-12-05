@@ -5,6 +5,13 @@
 
 #include "json_read.h"
 
+#ifdef _WIN32
+#define host_stricmp _stricmp
+#else
+#include <strings.h>
+#define host_stricmp strcasecmp
+#endif
+
 enum { SEEN_API = 1, SEEN_CLIENT = 2, SEEN_LIMITS = 4, SEEN_KINDS = 8, SEEN_MAPS = 16 };
 
 int host_kind_of_path(const char *path)
@@ -13,17 +20,17 @@ int host_kind_of_path(const char *path)
 
     if (dot == NULL)
         return 0;
-    if (_stricmp(dot, ".png") == 0)
+    if (host_stricmp(dot, ".png") == 0)
         return HOST_KIND_PNG;
-    if (_stricmp(dot, ".wav") == 0)
+    if (host_stricmp(dot, ".wav") == 0)
         return HOST_KIND_WAV;
-    if (_stricmp(dot, ".csm") == 0)
+    if (host_stricmp(dot, ".csm") == 0)
         return HOST_KIND_CSM;
-    if (_stricmp(dot, ".sbc") == 0)
+    if (host_stricmp(dot, ".sbc") == 0)
         return HOST_KIND_SBC;
-    if (_stricmp(dot, ".sbb") == 0)
+    if (host_stricmp(dot, ".sbb") == 0)
         return HOST_KIND_SBB;
-    if (_stricmp(dot, ".sbl") == 0)
+    if (host_stricmp(dot, ".sbl") == 0)
         return HOST_KIND_SBL;
     return 0;
 }

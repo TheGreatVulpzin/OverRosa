@@ -1,0 +1,6 @@
+# Settings for tools/overfuzz.py. Copy this file to overfuzz.ini and change it.
+# The command line wins over these values. The environment wins over this file.
+minutes=480
+target=all
+priority=below
+memory=1024
