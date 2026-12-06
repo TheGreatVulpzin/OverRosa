@@ -81,17 +81,18 @@ Copy `tools/overfuzz.ini.example` to `overfuzz.ini` to keep the settings for the
 
 With `--plain`, there is no screen and libFuzzer prints its own lines. It suits a log file.
 
-The screen needs at least 72 columns and 24 rows. Use 80 columns and 30 rows for the full panel with the throughput line.
+The screen needs at least 76 columns and 23 rows. Use 80 columns and 30 rows for the full panel with the throughput line.
 
 ## The screen
 
 - The table lists every job of the stream. The current job has `>`.
+- A new stream starts with the last run of each job and the events of the stream before. The `ERR` column counts the crashes of each job. The detail of a waiting job shows its last run and its last error.
 - `Q` stops the job and keeps the corpus. Ctrl+C does the same.
 - A crash ends the stream at once. The container starts a new stream after 10 seconds.
 
 ## Results
 
-A crash marks the job as `ABEND OOM`, `ABEND TIME` or `ABEND CRASH` in the table, and the system log shows the line of libFuzzer in red. A crash is a file `build/fuzz_<target>/crash-*`. An out-of-memory or a timeout leaves `oom-*` or `timeout-*` in the same folder.
+A crash marks the job as `ABEND OOM`, `ABEND TIME`, `ABEND OOB` or `ABEND CRASH` in the table, and the system log shows the line of libFuzzer in red. A crash is a file `build/fuzz_<target>/crash-*`. An out-of-memory or a timeout leaves `oom-*` or `timeout-*` in the same folder.
 
 The file `build/overfuzz-events.log` gets one line for each job start, crash and end, with the artifact of a crash. The container starts a new stream after 10 seconds, but the file stays.
 

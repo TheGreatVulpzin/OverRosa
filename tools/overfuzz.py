@@ -47,7 +47,7 @@ REPO = Path(__file__).resolve().parent.parent
 BUILD = REPO / 'build'
 CONFIG_NAME = 'overfuzz.ini'
 REPORT_WIDTH = 72
-MIN_COLUMNS = 72
+MIN_COLUMNS = 76
 MIN_ROWS = 23
 
 SETTINGS = {'minutes': 30, 'target': 'all', 'priority': 'below', 'memory': 1024}
@@ -140,6 +140,76 @@ class Stats:
         return int(sum(self.rates) / len(self.rates)) if self.rates else 0
 
 
+LOG = deque(maxlen=500)
+
+
+class History:
+    """What the previous streams left: the last run and the errors of each job."""
+
+    def __init__(self):
+        self.lines = deque(maxlen=200)
+        self.last = {}
+        self.crashes = {}
+        self.error = {}
+        self.streams = 0
+
+
+HISTORY = History()
+
+EVENT_LINE = re.compile(r'^\d{4}-\d\d-\d\d (\d\d:\d\d:\d\d) JOB (\w+) (\w+)(.*)$')
+STREAM_LINE = re.compile(r'^\d{4}-\d\d-\d\d (\d\d:\d\d:\d\d) (STREAM .*)$')
+COUNT_LINE = re.compile(r'EXECS=(\d+) FT=(\d+) CORPUS=(\d+)')
+
+
+def load_history():
+    """Read the event log, so a new stream starts with the history on the screen."""
+    history = History()
+    try:
+        text = (BUILD / 'overfuzz-events.log').read_text(errors='replace')
+    except OSError:
+        return history
+    for raw in text.splitlines()[-400:]:
+        stream = STREAM_LINE.match(raw)
+        if stream:
+            clock, message = stream.groups()
+            history.lines.append((None, clock + ' ' + message))
+            if message.startswith('STREAM END'):
+                history.streams += 1
+            continue
+        match = EVENT_LINE.match(raw)
+        if not match:
+            continue
+        clock, name, status, rest = match.groups()
+        key = name.lower()
+        history.lines.append((None, clock + ' JOB ' + name + ' ' + status + rest))
+        if status == 'STARTED':
+            continue
+        entry = {'status': status, 'execs': 0, 'ft': 0, 'corpus': 0}
+        numbers = COUNT_LINE.search(rest)
+        if numbers:
+            entry.update(execs=int(numbers.group(1)), ft=int(numbers.group(2)),
+                         corpus=int(numbers.group(3)))
+        history.last[key] = entry
+        if status == 'CRASHED':
+            history.crashes[key] = history.crashes.get(key, 0) + 1
+            parts = rest.strip().split()
+            reason = parts[0] if parts else 'CRASH'
+            artifact = next((part for part in parts if part.startswith('build/')), '')
+            history.error[key] = (reason, artifact)
+    return history
+
+
+def artifact_text(job):
+    path = job.artifact
+    if path is None:
+        return ''
+    try:
+        path = path.relative_to(REPO)
+    except ValueError:
+        pass
+    return str(path)
+
+
 class Job:
     """One target in the stream, with its state and its screen data."""
 
@@ -152,14 +222,14 @@ class Job:
         self.stats = Stats()
         self.elapsed = 0.0
         self.history = deque(maxlen=60)
-        self.logs = deque(maxlen=400)
         self.last_logged = {}
         self.crash = None
         self.artifact = None
         self.log_lines = []
 
     def log(self, text):
-        self.logs.append((self.elapsed, time.strftime('%H:%M:%S') + ' ' + text))
+        LOG.append((self.elapsed, time.strftime('%H:%M:%S') + ' JOB '
+                    + self.name.upper() + ' ' + text))
 
 
 def format_time(seconds):
@@ -209,7 +279,7 @@ def header_line(width):
 
 def columns_line(width):
     text = (' ' + f'{"#":>2} {"TARGET":<10} {"STATUS":<11} {"EXECS":>13} '
-            f'{"FT":>7} {"CORPUS":>7} {"LEFT":>9}')
+            f'{"FT":>7} {"CORPUS":>7} {"ERR":>3} {"LEFT":>9}')
     return box_line(text, width, DIM)
 
 
@@ -234,6 +304,8 @@ def crash_reason(text):
         return 'TIME'
     if 'LEAK' in text:
         return 'LEAK'
+    if 'BUFFER-OVERFLOW' in text:
+        return 'OOB'
     return 'CRASH'
 
 
@@ -256,18 +328,29 @@ def event(text):
 
 
 def job_line(job, current, width):
-    execs = format_number(job.stats.execs) if job.stats.execs else '-'
-    features = format_number(job.stats.features) if job.stats.features else '-'
-    corpus = format_number(job.stats.corpus) if job.stats.corpus else '-'
+    if job.status == 'WAITING':
+        last = HISTORY.last.get(job.name)
+        if last:
+            execs = format_number(last['execs']) if last['execs'] else '-'
+            features = format_number(last['ft']) if last['ft'] else '-'
+            corpus = format_number(last['corpus']) if last['corpus'] else '-'
+        else:
+            execs = features = corpus = '-'
+    else:
+        execs = format_number(job.stats.execs) if job.stats.execs else '-'
+        features = format_number(job.stats.features) if job.stats.features else '-'
+        corpus = format_number(job.stats.corpus) if job.stats.corpus else '-'
     if job.status in ('RUNNING', 'COMPILING'):
         left = format_time(job.seconds - job.elapsed)
     elif job.status == 'WAITING':
         left = format_time(job.seconds)
     else:
         left = '--:--:--'
+    errors = HISTORY.crashes.get(job.name, 0)
+    error_text = str(errors)
     marker = '>' if current else ' '
-    text = (f'{marker}{job.number:>2} {job.name.upper():<10} {status_text(job):<11} {execs:>13} '
-            f'{features:>7} {corpus:>7} {left:>9}')
+    text = (f'{marker}{job.number:>2} {job.name.upper():<10} {status_text(job):<11} '
+            f'{execs:>13} {features:>7} {corpus:>7} {error_text:>3} {left:>9}')
     color = status_color(job.status)
     if current:
         color = REVERSE + color
@@ -285,14 +368,35 @@ def sparkline(history, width):
 def detail(job, count, width, options):
     if job is None:
         return [box_line('', width, DIM) for _ in range(6)]
-    color = ALERT if job.status == 'CRASHED' else GREEN
     head = ('JOB    : FUZZ-' + job.name.upper() + f'-{job.number:02d}').ljust(38)
-    lines = [box_line(head + 'STATUS : ' + job.status, width, color)]
-    target = ('TARGET : ' + job.target.title).ljust(38)
-    target += f'(JOB {job.number} OF {count})'
-    lines.append(box_line(target, width, color))
-    lines.append(box_line('CLASS  : ' + options.priority.upper() + ' (BACKGROUND)   LIMIT '
-                          + str(options.memory) + ' MB', width, color))
+    target = ('TARGET : ' + job.target.title).ljust(38) + f'(JOB {job.number} OF {count})'
+    if job.status == 'WAITING':
+        last = HISTORY.last.get(job.name)
+        lines = [box_line(head + 'STATUS : WAITING', width, DIM),
+                 box_line(target, width, DIM),
+                 box_line('CLASS  : ' + options.priority.upper() + ' (BACKGROUND)   LIMIT '
+                          + str(options.memory) + ' MB', width, DIM)]
+        if last:
+            lines.append(box_line(
+                'LAST   : ' + last['status']
+                + '   EXECS ' + (format_number(last['execs']) if last['execs'] else '-')
+                + '   FT ' + (str(last['ft']) if last['ft'] else '-')
+                + '   CORPUS ' + (str(last['corpus']) if last['corpus'] else '-'), width, DIM))
+        else:
+            lines.append(box_line('LAST   : NO RUN YET', width, DIM))
+        bar_width = max(10, width - 4 - 8)
+        lines.append(box_line('[' + GLYPH['empty'] * bar_width + ']   0%', width, DIM))
+        error = HISTORY.error.get(job.name)
+        if error:
+            lines.append(box_line('LAST ERROR : ' + error[0] + '  ' + error[1], width, ALERT))
+        else:
+            lines.append(box_line('LAST ERROR : NONE', width, DIM))
+        return lines
+    color = ALERT if job.status == 'CRASHED' else GREEN
+    lines = [box_line(head + 'STATUS : ' + job.status, width, color),
+             box_line(target, width, color),
+             box_line('CLASS  : ' + options.priority.upper() + ' (BACKGROUND)   LIMIT '
+                      + str(options.memory) + ' MB', width, color)]
     lines.append(box_line('ELAPSED ' + format_time(job.elapsed) + '   OF '
                           + format_time(job.seconds) + '   LEFT '
                           + format_time(job.seconds - job.elapsed), width, color))
@@ -331,18 +435,23 @@ def render(jobs, current, terminal_columns, height, options):
         out.append(rule(width))
     out.append(rule(width, 'SYSTEM LOG'))
     free = max(0, height - len(out) - 3)
-    window = list(job.logs)[-free:] if job is not None else []
+    entries = list(HISTORY.lines) + list(LOG)
+    window = entries[-free:] if free else []
     for _ in range(free - len(window)):
         out.append(box_line('', width))
     for when, text in window:
-        if text.startswith('***'):
+        if ' *** ' in text:
             color = ALERT
-        elif job.elapsed - when < 3:
-            color = BRIGHT
-        elif job.elapsed - when < 10:
-            color = GREEN
-        else:
+        elif when is None:
             color = DIM
+        else:
+            elapsed = job.elapsed if job is not None else 0.0
+            if elapsed - when < 3:
+                color = BRIGHT
+            elif elapsed - when < 10:
+                color = GREEN
+            else:
+                color = DIM
         out.append(box_line(' ' + text, width, color))
     out.append(rule(width))
     out.append(box_line('Q = STOP JOB AND KEEP CORPUS   CTRL+C SAME   TMUX: CTRL+B THEN D', width, DIM))
@@ -702,7 +811,7 @@ def read_lines(stream, messages):
         messages.put(buffer)
 
 
-def parse_line(line, stats, logs, last_logged, elapsed):
+def parse_line(line, stats, logs, last_logged, elapsed, prefix=''):
     """Read one line of libFuzzer. Return the crash text, or None."""
     match = STATS_LINE.match(line)
     if match:
@@ -717,13 +826,14 @@ def parse_line(line, stats, logs, last_logged, elapsed):
         if match.group(8):
             stats.rss = int(match.group(8))
         stamp = time.strftime('%H:%M:%S')
+        label = ' JOB ' + prefix if prefix else ''
         text = None
         if kind == 'NEW':
             stats.last_new = elapsed
-            text = stamp + ' NEW PATH FOUND    FEATURES=' + str(stats.features) + \
+            text = stamp + label + ' NEW PATH FOUND    FEATURES=' + str(stats.features) + \
                    ' CORPUS=' + str(stats.corpus)
         elif kind == 'INITED':
-            text = stamp + ' CORPUS LOADED     FILES=' + str(stats.corpus)
+            text = stamp + label + ' CORPUS LOADED     FILES=' + str(stats.corpus)
         if text and last_logged.get(kind) != stamp:
             last_logged[kind] = stamp
             logs.append((elapsed, text))
@@ -731,11 +841,13 @@ def parse_line(line, stats, logs, last_logged, elapsed):
     if ('ERROR: AddressSanitizer' in line or 'ERROR: libFuzzer' in line
             or 'deadly signal' in line):
         crash = line.strip().upper()
-        logs.append((elapsed, time.strftime('%H:%M:%S') + ' *** ' + crash[:50]))
+        label = ' JOB ' + prefix if prefix else ''
+        logs.append((elapsed, time.strftime('%H:%M:%S') + label + ' *** ' + crash[:50]))
         return crash
     if 'Test unit written to' in line:
         crash = 'CRASH FILE ' + line.split('Test unit written to', 1)[1].strip()
-        logs.append((elapsed, time.strftime('%H:%M:%S') + ' *** CRASH INPUT SAVED'))
+        label = ' JOB ' + prefix if prefix else ''
+        logs.append((elapsed, time.strftime('%H:%M:%S') + label + ' *** CRASH INPUT SAVED'))
         return crash
     return None
 
@@ -753,7 +865,7 @@ def end_event(job):
     if job.status == 'CRASHED':
         extra = ' ' + crash_reason(job.crash)
         if job.artifact is not None:
-            extra += ' ' + str(job.artifact)
+            extra += ' ' + artifact_text(job)
     event('JOB ' + job.name.upper() + ' ' + job.status + extra +
           ' EXECS=' + str(job.stats.execs) + ' FT=' + str(job.stats.features) +
           ' CORPUS=' + str(job.stats.corpus))
@@ -771,7 +883,7 @@ def run_job(job, jobs, options, terminal, screen):
     folder = BUILD / ('fuzz_' + job.name)
     (folder / 'corpus').mkdir(parents=True, exist_ok=True)
     job.status = 'COMPILING'
-    job.log('JOB ' + job.name.upper() + ' STARTED')
+    job.log('STARTED')
     event('JOB ' + job.name.upper() + ' STARTED')
     if needs_build(job.name, options.rebuilt):
         started = start_build(job.name)
@@ -797,7 +909,7 @@ def run_job(job, jobs, options, terminal, screen):
             log_file.close()
         if stopped:
             job.status = 'STOPPED'
-            job.log('JOB ' + job.name.upper() + ' STOPPED')
+            job.log('STOPPED')
             event('JOB ' + job.name.upper() + ' STOPPED')
             return
         if process.returncode != 0:
@@ -822,7 +934,8 @@ def run_job(job, jobs, options, terminal, screen):
     reader.start()
 
     def handle(line, elapsed):
-        found = parse_line(line, job.stats, job.logs, job.last_logged, elapsed)
+        found = parse_line(line, job.stats, LOG, job.last_logged, elapsed,
+                           job.name.upper())
         if found:
             job.crash = found
 
@@ -882,7 +995,10 @@ def run_job(job, jobs, options, terminal, screen):
         job.status = 'STOPPED'
     else:
         job.status = 'ENDED'
-    job.log('JOB ' + job.name.upper() + ' ' + job.status)
+    job.log(job.status)
+    if job.status == 'CRASHED':
+        HISTORY.crashes[job.name] = HISTORY.crashes.get(job.name, 0) + 1
+        HISTORY.error[job.name] = (crash_reason(job.crash), artifact_text(job))
     end_event(job)
     tick(jobs, job.number - 1, terminal, screen, options)
 
@@ -891,7 +1007,7 @@ def run_plain(job, options):
     folder = BUILD / ('fuzz_' + job.name)
     (folder / 'corpus').mkdir(parents=True, exist_ok=True)
     job.status = 'COMPILING'
-    job.log('JOB ' + job.name.upper() + ' STARTED')
+    job.log('STARTED')
     event('JOB ' + job.name.upper() + ' STARTED')
     if not build(job.name, options.rebuilt):
         job.status = 'FAILED'
@@ -926,7 +1042,7 @@ def run_plain(job, options):
         job.status = 'STOPPED'
     else:
         job.status = 'ENDED'
-    job.log('JOB ' + job.name.upper() + ' ' + job.status)
+    job.log(job.status)
     end_event(job)
 
 
@@ -992,6 +1108,7 @@ def parse_args(argv):
 
 
 def main(argv):
+    global HISTORY
     args = parse_args(argv)
     options = configure(args)
     order = list(ORDER) if options.target == 'all' else [options.target]
@@ -1020,6 +1137,8 @@ def main(argv):
             return 2
 
     seconds = max(60, int(options.minutes * 60 / len(order)))
+    event('STREAM START')
+    HISTORY = load_history()
     jobs = [Job(number, name, seconds) for number, name in enumerate(order, 1)]
     code = 0
     if interactive:
