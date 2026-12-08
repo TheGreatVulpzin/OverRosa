@@ -608,11 +608,11 @@ static void test_catalog(void)
     disk_add("mods/bad/model/a.csm", &bad_csm);
     disk_add("mods/bad/sound/a.wav", &good_wav);
 
-    host_catalog_scan(&catalog, &fake_fs, "mods", &limits);
+    host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0);
     check("shallow: the bad files pass the shallow check", catalog.mod_count == 2 && catalog.issue_count == 0);
     host_catalog_free(&catalog);
 
-    host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 1);
+    host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 1, NULL, 0);
     check("deep: only the good mod stays, with 3 files",
           catalog.mod_count == 1 && strcmp(catalog.mods[0].id, "good") == 0 && catalog.mods[0].file_count == 3);
     for (i = 0; i < catalog.issue_count; i++)

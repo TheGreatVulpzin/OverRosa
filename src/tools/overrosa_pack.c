@@ -141,7 +141,7 @@ int main(int argc, char **argv)
         return 2;
     }
     limits = offer_default_limits();
-    host_catalog_scan_deep(catalog, &host_net_fs, root, &limits, 1);
+    host_catalog_scan_deep(catalog, &host_net_fs, root, &limits, 1, NULL, 0);
 
     host_net_fs.list(host_net_fs.context, root, collect, &mods);
     for (i = 0; i < mods.count; i++) {
