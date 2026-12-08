@@ -69,6 +69,8 @@ def add_mod(folder, mod_id, size):
 def main():
     process, folder = smoke.start_smoke_server(ROOT / "build/client_test", 3, with_mods=True)
     try:
+        # The server writes its log while it starts. Wait for the line of the host before the checks read it.
+        wait_for(folder, "the host runs on port", 30)
         text = log_text(folder)
         check("the log says that the host runs", "the host runs on port" in text, text[-400:])
         check("the log counts the 2 mods", "2 mods in overrosa" in text)
@@ -102,9 +104,12 @@ def main():
         ok, out = probe("ok")
         check("a bad host.ini gives the default policy (accept)", ok, out[-600:])
 
-        # Silent peers do not delay a client, and the fifth connection of one address is turned away.
+        # Silent peers do not delay a client, and the seventh connection of one address is turned away.
         # The limit for one address comes from host.ini, and the server reads it again while it runs.
-        (folder / "overrosa/host.ini").write_text("connections_per_ip=4\nconnections=0\n", encoding="ascii")
+        # The limit is 6 and 3 peers are silent, so the client has room for its call and for the call before it:
+        # the server frees the slot of a call a moment after it sends the answer, and the client may connect
+        # again before that moment.
+        (folder / "overrosa/host.ini").write_text("connections_per_ip=6\nconnections=0\n", encoding="ascii")
         wait_reloads(folder, 5)
         text = log_text(folder)
         check("a connections value of 0 is told and the default stays", "connections must be from 1 to" in text)
@@ -115,8 +120,9 @@ def main():
         start = time.time()
         ok, out = probe("ok")
         check("a client is served while 3 peers are silent", ok and time.time() - start < 20, out[-600:])
-        time.sleep(0.3)
-        silent.append(socket.create_connection(("127.0.0.1", PORT), timeout=5))
+        for _ in range(3):
+            time.sleep(0.3)
+            silent.append(socket.create_connection(("127.0.0.1", PORT), timeout=5))
         time.sleep(0.3)
         extra = socket.create_connection(("127.0.0.1", PORT), timeout=5)
         extra.settimeout(3)
@@ -124,7 +130,7 @@ def main():
             answer = extra.recv(64)
         except OSError:
             answer = b""
-        check("the fifth connection of one address gets 503", answer.startswith(b"HTTP/1.1 503"), repr(answer))
+        check("the seventh connection of one address gets 503", answer.startswith(b"HTTP/1.1 503"), repr(answer))
         for peer in silent + [extra]:
             peer.close()
         time.sleep(0.5)

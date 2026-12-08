@@ -24,10 +24,16 @@
 #define FILE_LIMIT (20u * 1024u * 1024u)
 
 static int failures;
+/* The result of the last HTTP call, shown with a failed check so a failure tells what the server did. */
+static int last_status = -1;
+static int last_error = -1;
 
 static void check(const char *what, int ok)
 {
-    printf("PROBE %s %s\n", ok ? "ok  " : "FAIL", what);
+    printf("PROBE %s %s", ok ? "ok  " : "FAIL", what);
+    if (!ok)
+        printf(" (last status %d, fetch error %d)", last_status, last_error);
+    printf("\n");
     if (!ok)
         failures++;
 }
@@ -67,7 +73,10 @@ static int http_call(unsigned port, const char *method, const char *path, const 
     request.max_body = FILE_LIMIT;
     request.expected_size = -1;
     request.total_ms = 20000;
+    memset(&result, 0, sizeof result);
     error = fetch(io, "127.0.0.1", port, &request, &result);
+    last_error = (int)error;
+    last_status = result.status;
     if (error == FETCH_OK) {
         *out = result.body;
         *out_length = result.length;
