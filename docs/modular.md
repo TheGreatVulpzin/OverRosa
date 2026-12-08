@@ -70,8 +70,8 @@ Missing:
 
 - S1: a way to apply a new human look to a human (it needs S2b, the entity look).
 - S2b, S3 (first step: the item table of 256 records), S4, S5, S6, S6b, S7, S8, the acceptance demo, the budgets of each mod, `requires=` in `mod.ini`, the scripting design in code.
-- The owner decides the name of the dependency key (`requires=` or `depends=`) and the start values of the budgets.
-- `instrumentation/tests/test_server_host.py` is unstable: it reads the log before the host starts. The base fails in the same way.
+- The owner decided the name of the dependency key: `requires=` (2026-12-08). The start values of the budgets are still open.
+- `instrumentation/tests/test_server_host.py` was unstable. It read the log before the host started, and the limit of one address left no room for the next call of the probe. Fixed on 2026-12-08 (branch `fix-server-host-test`): eight runs in a row passed.
 
 ### S1. Registries
 
@@ -185,7 +185,8 @@ The target: one mod adds a gun with its own model, its own texture and its own s
 
 ## 7. Platform
 
-- **Dependencies.** A key `requires=<mod id> <minimum version>` in `mod.ini`, one line for each mod. A mod whose dependency is missing or older is left out with an issue. The name is close to the key `required=` (a mod that a client must take). The owner can choose another name, for example `depends=`.
+- **Dependencies.** A key `requires=<mod id> <minimum version>` in `mod.ini`, one line for each mod. A mod whose dependency is missing or older is left out with an issue. The name is close to the key `required=` (a mod that a client must take). Decided by the owner (2026-12-08): the name stays `requires=`.
+- **Overrides from the config of the server.** The owner of a server sets the final `required` mark of a mod and adds download addresses in the config of the server, not in the files of the mod. The host takes them as `HostModOverride` (section 10). A mod that a Workshop item brings stays as the author made it. SubVulpes uses this in place of a copy of the mod with rewritten files.
 - **Load order and conflicts.** The order of the offer decides. A later mod wins a slot or a path. The log of the host and of the client names each conflict: the path, the mod that wins and the mod that loses.
 - **An example mod and a preview mode.** Slice S6b.
 - **Budgets for each mod.** The shared rules in `src/common` check them, so the host, the pack tool and the client agree. Start values: 8192 vertices and 8192 triangles for each model (the rule of today), 32 particles and 20 sounds for each second, 8 widgets for each second. We will measure them with real mods. A mod above a budget is left out with an issue, like a full registry.
@@ -208,8 +209,8 @@ Design only, slice S8. No code is built, and the folder `scripts/` stays refused
 
 ## 9. Questions for the owner
 
-1. **Order.** I recommend S1, S2, S3, S4, then S5. S1 and S2 keep vanilla clients in the game. From S3 on, a server with the mod refuses or holds a vanilla client. Is this the order you want?
-2. **First target.** S3 (guns and items) or S4 (cars) gives the first visible new content. Items cost less, because the record exists. Cars give a bigger effect. I recommend S3 first.
+1. **Order.** Decided (2026-12-08): S1, S2, S3, S4, then S5. S1 and S2 keep vanilla clients in the game. From S3 on, a server with the mod refuses or holds a vanilla client.
+2. **First target.** S3 (guns and items) first. Items cost less, because the record exists. Cars follow in S4.
 3. **The 64 item limit.** Decided (2026-12-04): the first step of S3 moves the table to 256 records.
 4. **A new entity.** Section 5 says that new behavior is code. SubVulpes plugins can give that behavior, with the data of a mod for the look. Do you accept this split for 0.2 to 0.4?
 5. **Naming of the releases.** S1 and S2 can ship as 0.2. S3 and S4 are large and can each be a version. The tag text is yours.
@@ -223,6 +224,7 @@ All old calls work as before. A server that uses the host library adds `src/comm
 - New: the host drops a packet of the types 0x42 to 0x44 that a peer sends, as it drops a ring. The game never sees one.
 - New in the reference server: the keys `welcome_sound`, `welcome_message` and `welcome_icon` of `host.ini` (`server-host.md`).
 - `Host` holds the registries of the last set of offered mods, about 400 KB more memory.
+- New (pull request 17, branch `host-overrides`): `HostConfig.overrides` and `override_count` (`HostModOverride`: id, required, urls). `host_catalog_scan` and `host_catalog_scan_deep` take two more parameters (`overrides`, `override_count`). A caller that has no overrides passes NULL and 0. This answers request 1 of SubVulpes.
 
 ## 11. What this plan does not do
 
