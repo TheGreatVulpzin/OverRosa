@@ -190,6 +190,8 @@ The target: one mod adds a gun with its own model, its own texture and its own s
 - **Load order and conflicts.** The order of the offer decides. A later mod wins a slot or a path. The log of the host and of the client names each conflict: the path, the mod that wins and the mod that loses.
 - **An example mod and a preview mode.** Slice S6b.
 - **Budgets for each mod.** The shared rules in `src/common` check them, so the host, the pack tool and the client agree. Start values: 8192 vertices and 8192 triangles for each model (the rule of today), 32 particles and 20 sounds for each second, 8 widgets for each second. We will measure them with real mods. A mod above a budget is left out with an issue, like a full registry.
+- **Files from websites.** Decided (2026-12-08, for 0.2): the client downloads from the four hosts of GitHub only. The list of the player, the question about websites and the tab `Trusted Websites` are removed, and the host leaves out any address that is not on GitHub (`protocol.md`, `consent-screen.md`).
+- **Plugins that use OverRosa without a mod.** Decided (2026-12-08): a plugin of the server (SubVulpes) may call the OverRosa API (sounds, widgets and the later calls) even when it ships no mod. Such a plugin makes the server depend on OverRosa: it needs a host with OverRosa on, and a vanilla client gets no effect from its calls. This is allowed. The docs must say it: the manifest of the plugin names the capability `overrosa`, and the page of the plugin says that OverRosa is required. Without OverRosa the calls return `SV_UNAVAILABLE`, so the plugin does not crash.
 - **Room in the registry.** A registry entry can get cost fields (vertices, triangles, seconds of sound) next to its number. The registry then refuses an offer over a budget of a kind, in the same way as it refuses an offer over its size today.
 
 ## 8. Scripting design
@@ -212,7 +214,7 @@ Design only, slice S8. No code is built, and the folder `scripts/` stays refused
 1. **Order.** Decided (2026-12-08): S1, S2, S3, S4, then S5. S1 and S2 keep vanilla clients in the game. From S3 on, a server with the mod refuses or holds a vanilla client.
 2. **First target.** S3 (guns and items) first. Items cost less, because the record exists. Cars follow in S4.
 3. **The 64 item limit.** Decided (2026-12-04): the first step of S3 moves the table to 256 records.
-4. **A new entity.** Section 5 says that new behavior is code. SubVulpes plugins can give that behavior, with the data of a mod for the look. Do you accept this split for 0.2 to 0.4?
+4. **A new entity.** Section 5 says that new behavior is code. SubVulpes plugins can give that behavior, with the data of a mod for the look. Partly decided (2026-12-08): a plugin may depend on OverRosa without a mod (section 7). The split of the look and the behavior for 0.2 to 0.4 is still open.
 5. **Naming of the releases.** S1 and S2 can ship as 0.2. S3 and S4 are large and can each be a version. The tag text is yours.
 
 ## 10. Host API changes
