@@ -28,6 +28,16 @@ All calls come from one thread. The module never calls the policy twice for one 
 
 `HostConfig.motd` is the message of the day (plain UTF-8, at most 256 characters) and `icon_path` is a PNG (at most 256 KB) for the image of the server. The module checks both at `host_create` and `host_reload`: a message that is too long or not plain text, and a file that is missing or is not a PNG, are left out, and the catalog says why. They go into every offer, also for a client that gets no mod or is refused. The image is served by its hash like a file, to any client with a session. `overrosa_host.exe` takes them from the environment variables `OVERROSA_HOST_MOTD` and `OVERROSA_HOST_ICON`.
 
+## The overrides
+
+The owner of a server can set the final `required` mark of a mod and add download addresses without a change to `mod.ini` or `urls.txt`. `HostConfig.overrides` is an array of `HostModOverride` (`id`, `required`, `urls`, `url_count`) and `override_count` is its length. An override applies to the mod with the same id (case does not matter).
+
+- `required` is 1 (required), 0 (optional) or -1 (keep the value of `mod.ini`).
+- Each entry of `urls` is a line of `urls.txt`: the path of a file, a space and the address. The same rules apply (at most 4 addresses for a file, and `offer_url_ok`).
+- A mod with a world file stays required. An override that makes it optional leaves the mod out, with an issue.
+- An override that names no mod, and an address that names no file or breaks the rules, leave an issue in the catalog.
+- The module keeps the pointers of `overrides`. The caller keeps the array and its strings alive until `host_destroy`.
+
 ## The policy
 
 The server gives a function that runs once for each client, when its answer arrives (a client with OverRosa) or when the rings end with no answer (a vanilla client).
