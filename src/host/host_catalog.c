@@ -287,6 +287,11 @@ static void append_url(HostCatalog *catalog, HostMod *mod, const char *path, con
         issue(catalog, "mod %s has an address that the rules refuse for %s", who, path);
         return;
     }
+    /* A client downloads only from GitHub, so an address on another website is left out (the host gives the file). */
+    if (!offer_url_github(address)) {
+        issue(catalog, "mod %s has an address for %s that is not on GitHub: it is left out", who, path);
+        return;
+    }
     if (file->url_count >= OFFER_MAX_URLS) {
         issue(catalog, "mod %s has more than 4 addresses for %s", who, path);
         return;

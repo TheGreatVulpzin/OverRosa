@@ -695,7 +695,7 @@ static DWORD WINAPI smoke_worker(void *unused)
         else if (!strcmp(scenario, "consentgame")) ok = consentgame();
         else if (!strcmp(scenario, "modregistry")) ok = modregistry();
         else if (!strcmp(scenario, "mapgame")) ok = mapgame();
-        else if (!strcmp(scenario, "consent") || !strcmp(scenario, "consentrefuse") || !strcmp(scenario, "consentinfo") || !strcmp(scenario, "consentsources") || !strcmp(scenario, "consentsourcesno") || !strcmp(scenario, "consentmany") || !strcmp(scenario, "consentbad")) ok = consent();
+        else if (!strcmp(scenario, "consent") || !strcmp(scenario, "consentrefuse") || !strcmp(scenario, "consentinfo") || !strcmp(scenario, "consenturls") || !strcmp(scenario, "consentmany") || !strcmp(scenario, "consentbad")) ok = consent();
         else if (!strcmp(scenario, "modmanager")) ok = modmanager();
         else ok = model();
     }
@@ -716,7 +716,7 @@ int client_smoke_start(void)
 {
     scenario = getenv("SR_SMOKE");
     if (!scenario) return 1;
-    if (strcmp(scenario, "play") && strcmp(scenario, "crash") && strcmp(scenario, "menus") && strcmp(scenario, "buildings") && strcmp(scenario, "level") && strcmp(scenario, "model") && strcmp(scenario, "rejoin") && strcmp(scenario, "rejoinbuy") && strcmp(scenario, "rejoinworld") && strcmp(scenario, "windowmodes") && strcmp(scenario, "masterip") && strcmp(scenario, "joinflood") && strcmp(scenario, "lanscan") && strcmp(scenario, "badfiles") && strcmp(scenario, "assets") && strcmp(scenario, "dllmodels") && strcmp(scenario, "showcase") && strcmp(scenario, "fuzzfiles") && strcmp(scenario, "consent") && strcmp(scenario, "consentrefuse") && strcmp(scenario, "consentinfo") && strcmp(scenario, "consentsources") && strcmp(scenario, "consentsourcesno") && strcmp(scenario, "consentgame") && strcmp(scenario, "modregistry") && strcmp(scenario, "mapgame") && strcmp(scenario, "rejoinvanilla") && strcmp(scenario, "consentmany") && strcmp(scenario, "consentbad") && strcmp(scenario, "modmanager"))
+    if (strcmp(scenario, "play") && strcmp(scenario, "crash") && strcmp(scenario, "menus") && strcmp(scenario, "buildings") && strcmp(scenario, "level") && strcmp(scenario, "model") && strcmp(scenario, "rejoin") && strcmp(scenario, "rejoinbuy") && strcmp(scenario, "rejoinworld") && strcmp(scenario, "windowmodes") && strcmp(scenario, "masterip") && strcmp(scenario, "joinflood") && strcmp(scenario, "lanscan") && strcmp(scenario, "badfiles") && strcmp(scenario, "assets") && strcmp(scenario, "dllmodels") && strcmp(scenario, "showcase") && strcmp(scenario, "fuzzfiles") && strcmp(scenario, "consent") && strcmp(scenario, "consentrefuse") && strcmp(scenario, "consentinfo") && strcmp(scenario, "consenturls") && strcmp(scenario, "consentgame") && strcmp(scenario, "modregistry") && strcmp(scenario, "mapgame") && strcmp(scenario, "rejoinvanilla") && strcmp(scenario, "consentmany") && strcmp(scenario, "consentbad") && strcmp(scenario, "modmanager"))
         return fail("unknown scenario");
     {
         const char *directory = getenv("SR_SMOKE_OUTPUT");

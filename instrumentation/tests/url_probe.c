@@ -1,6 +1,6 @@
 /* Download one file from an HTTPS address with WinHTTP and the rules of the client, for a manual test against
- * a real web server. Usage: url_probe <address> <size> <sha256> [allowed host]. It prints what happened and
- * keeps the bytes in memory only. */
+ * a real web server. Usage: url_probe <address> <size> <sha256>. It prints what happened and keeps the bytes
+ * in memory only. Only the hosts of GitHub pass the rules. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -11,22 +11,16 @@
 int main(int argc, char **argv)
 {
     UrlPolicy policy;
-    const char *allowed[1];
     FetchResult result;
     FetchError error;
     char host[URL_HOST_MAX + 1];
 
     if (argc < 4) {
-        printf("usage: url_probe <address> <size> <sha256> [allowed host]\n");
+        printf("usage: url_probe <address> <size> <sha256>\n");
         return 2;
     }
     memset(&policy, 0, sizeof policy);
     policy.trusted = url_default_trusted(&policy.trusted_count);
-    if (argc > 4) {
-        allowed[0] = argv[4];
-        policy.allowed = allowed;
-        policy.allowed_count = 1;
-    }
     if (url_host_of(argv[1], host))
         printf("host: %s, %s\n", host, url_host_allowed(&policy, host) ? "allowed" : "NOT allowed");
     else

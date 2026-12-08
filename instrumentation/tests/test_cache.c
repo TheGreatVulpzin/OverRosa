@@ -13,7 +13,6 @@
 #include "../../src/client/overrosa/offer_memory.h"
 #include "../../src/client/overrosa/mod_manager.h"
 #include "../../src/client/overrosa/session_files.h"
-#include "../../src/client/overrosa/trusted_hosts.h"
 #include "../../src/common/sha256.h"
 
 static int checks, failures;
@@ -613,51 +612,6 @@ static void test_memory(void)
     offer_memory_init(&fake_fs, OFFER_MEMORY_PATH);
 }
 
-/* ---- the hosts that the player trusts ---- */
-
-static void test_trusted(void)
-{
-    static char hosts[TRUSTED_HOSTS_MAX][URL_HOST_MAX + 1];
-    int count, i;
-    char name[40];
-
-    disk_reset();
-    trusted_hosts_init(&fake_fs, TRUSTED_HOSTS_PATH);
-    check("trusted: no file, no host", trusted_hosts_load(hosts, TRUSTED_HOSTS_MAX) == 0);
-    check("trusted: add", trusted_hosts_add("cdn.example.org") && trusted_hosts_add("files.example.net"));
-    check("trusted: add twice", trusted_hosts_add("cdn.example.org"));
-    count = trusted_hosts_load(hosts, TRUSTED_HOSTS_MAX);
-    check("trusted: two hosts, in order", count == 2 && strcmp(hosts[0], "cdn.example.org") == 0 && strcmp(hosts[1], "files.example.net") == 0);
-    check("trusted: a bad name is refused", !trusted_hosts_add("Cdn.Example.org") && !trusted_hosts_add("localhost") && !trusted_hosts_add("10.0.0.1") &&
-                                                !trusted_hosts_add("a b.example") && !trusted_hosts_add("x.example/path") && !trusted_hosts_add("") &&
-                                                !trusted_hosts_add(NULL));
-    check("trusted: remove", trusted_hosts_remove("cdn.example.org") && !trusted_hosts_remove("cdn.example.org"));
-    count = trusted_hosts_load(hosts, TRUSTED_HOSTS_MAX);
-    check("trusted: one host is left", count == 1 && strcmp(hosts[0], "files.example.net") == 0);
-    /* A file that was edited by hand: bad lines, a double line, a line with CR LF. */
-    {
-        static const char text[] = "ok.example.org\r\nBAD.example.org\n\nhttp://x.example.org\nok.example.org\n127.0.0.1\nlast.example.org";
-
-        put(TRUSTED_HOSTS_PATH, text, strlen(text));
-    }
-    count = trusted_hosts_load(hosts, TRUSTED_HOSTS_MAX);
-    check("trusted: bad lines are dropped", count == 2 && strcmp(hosts[0], "ok.example.org") == 0 && strcmp(hosts[1], "last.example.org") == 0);
-    /* The list holds 64 names: the oldest goes. */
-    disk_reset();
-    for (i = 0; i < TRUSTED_HOSTS_MAX + 3; i++) {
-        snprintf(name, sizeof name, "host%d.example.org", i);
-        trusted_hosts_add(name);
-    }
-    count = trusted_hosts_load(hosts, TRUSTED_HOSTS_MAX);
-    check("trusted: at most 64, the oldest go", count == TRUSTED_HOSTS_MAX && strcmp(hosts[0], "host3.example.org") == 0 &&
-                                                    strcmp(hosts[63], "host66.example.org") == 0);
-    write_fails = 1;
-    check("trusted: a write that fails is reported", !trusted_hosts_add("new.example.org"));
-    write_fails = 0;
-    trusted_hosts_init(NULL, NULL);
-    check("trusted: no disk, nothing", trusted_hosts_load(hosts, TRUSTED_HOSTS_MAX) == 0 && !trusted_hosts_add("cdn.example.org"));
-}
-
 /* ---- the Mod Manager ---- */
 
 static void put_text(const char *path, const char *text)
@@ -868,7 +822,6 @@ int main(void)
     test_activate();
     test_trim_session();
     test_memory();
-    test_trusted();
     test_mod_manager();
     test_room();
     test_real_disk();

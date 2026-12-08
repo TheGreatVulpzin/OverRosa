@@ -739,6 +739,28 @@ static void test_download(void)
     join_flow_end(&flow);
 }
 
+/* The host gives only GitHub addresses (offer_url_github) and the client trusts only GitHub (url_default_trusted).
+ * The two lists must be the same. */
+static void test_github_lists(void)
+{
+    int count, i;
+    const char *const *trusted = url_default_trusted(&count);
+    char url[300];
+
+    check("github: the client trusts four hosts", count == 4);
+    for (i = 0; i < count; i++) {
+        snprintf(url, sizeof url, "https://%s/a/b", trusted[i]);
+        check("github: each trusted host passes the host rule", offer_url_github(url));
+    }
+    check("github: the host name is not case sensitive", offer_url_github("https://GitHub.com/a/b"));
+    check("github: a query after the host is fine", offer_url_github("https://github.com?x=1"));
+    check("github: another website is refused", !offer_url_github("https://cdn.example.org/a") && !offer_url_github("https://githubusercontent.com/a"));
+    check("github: no suffix and no prefix match", !offer_url_github("https://evilgithub.com/a") && !offer_url_github("https://github.com.evil.org/a") &&
+                                                       !offer_url_github("https://sub.github.com/a"));
+    check("github: a port is refused", !offer_url_github("https://github.com:8443/a"));
+    check("github: http and a user name are refused", !offer_url_github("http://github.com/a") && !offer_url_github("https://user@github.com/a"));
+}
+
 /* The files that have addresses: a trusted address is used, one that is not trusted is skipped, a bad or missing
  * file falls back to the server. The server never sees the addresses and the web never sees the session. */
 static void test_urls(void)
@@ -765,44 +787,6 @@ static void test_urls(void)
     for (i = 0; i < 3; i++)
         check("urls: no session token in an address", strstr(url_hosts[i], flow.session) == NULL);
     join_flow_end(&flow);
-
-    /* The hosts that the player was not asked about. */
-    {
-        JoinSource sources[JOIN_MAX_SOURCES];
-        SessionChoice none;
-
-        start_with_ring();
-        server.offer_mode = OFFER_URLS;
-        join_flow_get_offer(&flow);
-        choice = session_take_all(&flow.offer);
-        check("sources: one host is not trusted", join_flow_sources(&flow, &choice, sources, JOIN_MAX_SOURCES) == 1 &&
-                                                      strcmp(sources[0].host, "untrusted.example") == 0 && sources[0].files == 1 &&
-                                                      sources[0].bytes == sizeof snd);
-        memset(&none, 0, sizeof none);
-        for (i = 0; i < flow.offer.mod_count; i++)
-            none.take[i] = (unsigned char)flow.offer.mods[i].required;
-        check("sources: a mod that is not taken adds no host", join_flow_sources(&flow, &none, sources, JOIN_MAX_SOURCES) == 0);
-        check("sources: a host that is not a plain name is refused",
-              !join_flow_allow_host(&flow, "Untrusted.Example") && !join_flow_allow_host(&flow, "localhost") &&
-                  !join_flow_allow_host(&flow, "127.0.0.1") && !join_flow_allow_host(&flow, "") && !join_flow_allow_host(&flow, "a b.example") &&
-                  !join_flow_allow_host(&flow, NULL) && flow.allowed_count == 0);
-        check("sources: the player allows the host", join_flow_allow_host(&flow, "untrusted.example") && join_flow_allow_host(&flow, "untrusted.example") &&
-                                                          flow.allowed_count == 1);
-        check("sources: an allowed host is not asked again", join_flow_sources(&flow, &choice, sources, JOIN_MAX_SOURCES) == 0);
-        url_calls = 0;
-        check("sources: ready", join_flow_download(&flow, &choice, NULL, NULL) == JOIN_READY);
-        check("sources: the allowed host was used first", url_calls == 4 && strcmp(url_hosts[1], "untrusted.example/snd.wav") == 0);
-        join_flow_end(&flow);
-
-        /* A file that the cache has needs no host. */
-        start_with_ring();
-        server.offer_mode = OFFER_URLS;
-        cache_store(h_snd, snd, sizeof snd);
-        join_flow_get_offer(&flow);
-        choice = session_take_all(&flow.offer);
-        check("sources: a file in the cache adds no host", join_flow_sources(&flow, &choice, sources, JOIN_MAX_SOURCES) == 0);
-        join_flow_end(&flow);
-    }
 
     /* A cache that has the texture: the web is not asked for it. */
     url_calls = 0;
@@ -1000,6 +984,7 @@ int main(void)
     test_vanilla();
     test_offer();
     test_download();
+    test_github_lists();
     test_urls();
     test_download_errors();
     test_tasks();

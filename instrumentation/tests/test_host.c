@@ -115,9 +115,9 @@ static void test_scan(void)
             else if (strcmp(good->files[f].path, "model/item_ak47.csm") == 0)
                 model = f;
         }
-        check("urls: two addresses, in order, CR LF cut", texture >= 0 && good->files[texture].url_count == 2 &&
-                                                              strcmp(good->files[texture].urls[0], "https://github.com/a/tex.png") == 0 &&
-                                                              strcmp(good->files[texture].urls[1], "https://cdn.example.org/tex.png") == 0);
+        check("urls: the GitHub address stays, CR LF cut", texture >= 0 && good->files[texture].url_count == 1 &&
+                                                               strcmp(good->files[texture].urls[0], "https://github.com/a/tex.png") == 0);
+        check("urls: an address on another website is left out with an issue", has_issue(&catalog, "not on GitHub"));
         check("urls: an address that breaks the rules is left out", sound >= 0 && good->files[sound].url_count == 0);
         check("urls: at most 4 for a file", model >= 0 && good->files[model].url_count == 4 &&
                                                 strcmp(good->files[model].urls[3], "https://github.com/a/4") == 0);
@@ -269,7 +269,7 @@ static void test_offer_roundtrip(void)
 
             for (f = 0; f < offer.mods[0].file_count; f++)
                 urls += offer.mods[0].files[f].url_count;
-            check("offer: the addresses go to the offer (2 + 0 + 4)", urls == 6 && offer.mods[1].files[0].url_count == 0);
+            check("offer: the addresses go to the offer (1 + 0 + 4)", urls == 5 && offer.mods[1].files[0].url_count == 0);
         }
         offer_free(&offer);
     }
@@ -409,8 +409,9 @@ static void test_overrides(void)
     HostCatalog catalog;
     OfferLimits limits = offer_default_limits();
     static const char *const good_urls[] = {
+        "texture/desert01.png https://raw.githubusercontent.com/a/b/main/tex.png",
         "texture/desert01.png https://mirror.example.org/tex.png",
-        "sound/other.wav https://mirror.example.org/other.wav",
+        "sound/other.wav https://github.com/a/other.wav",
     };
     HostModOverride overrides[3];
     const HostMod *good = NULL, *soft = NULL;
@@ -426,7 +427,7 @@ static void test_overrides(void)
     overrides[0].id = "good";
     overrides[0].required = 1;
     overrides[0].urls = good_urls;
-    overrides[0].url_count = 2;
+    overrides[0].url_count = 3;
     overrides[1].id = "world_soft";
     overrides[1].required = 1;
     overrides[1].urls = NULL;
@@ -448,9 +449,10 @@ static void test_overrides(void)
     for (f = 0; good != NULL && f < good->file_count; f++)
         if (strcmp(good->files[f].path, "texture/desert01.png") == 0)
             texture = f;
-    check("override: the mirror address joins the file",
+    check("override: the GitHub address joins the file",
           texture >= 0 && good->files[texture].url_count == 1 &&
-              strcmp(good->files[texture].urls[0], "https://mirror.example.org/tex.png") == 0);
+              strcmp(good->files[texture].urls[0], "https://raw.githubusercontent.com/a/b/main/tex.png") == 0);
+    check("override: an address on another website is an issue", has_issue(&catalog, "not on GitHub"));
     check("override: an address for a missing file is an issue", has_issue(&catalog, "does not have"));
     check("override: an override with no mod is an issue", has_issue(&catalog, "not in the catalog"));
     host_catalog_free(&catalog);
