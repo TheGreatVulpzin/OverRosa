@@ -1442,7 +1442,16 @@ SR_STATIC_ASSERT(offsetof(Connection, human_priority) == 0x7158, "Connection.hum
 SR_STATIC_ASSERT(offsetof(Connection, camera_pos) == 0xf158, "Connection.camera_pos");
 SR_STATIC_ASSERT(offsetof(Connection, listener_pos) == 0xf164, "Connection.listener_pos");
 
-/* itemtype[]: record of 0x198 bytes. */
+/* The number of item types that the build holds. The native build of OverRosa grows it to 256
+ * (SR_OVERROSA_ITEMS_256). Every other build keeps the original 64, so the differential
+ * verification stays exact. */
+#ifdef SR_OVERROSA_ITEMS_256
+#define SR_ITEMTYPE_CAPACITY 256
+#else
+#define SR_ITEMTYPE_CAPACITY 64
+#endif
+
+/* itemtype[]: one record for each item type. */
 typedef union ItemType { struct {
     int price;                           /* +0x0000 setupitemtypes: the price in the shop (AK-47 500, Magnum 10000, Bandage 100) */
     float mass;                          /* +0x0004 createitem copies it to item.mass */
@@ -1462,9 +1471,14 @@ typedef union ItemType { struct {
     float shape[4];                      /* +0x0070 setupitemtypes only (likely client model sizes) */
     vec3 size;                           /* +0x0080 setupitemtypes: products of 0x80/0x84/0x88 (likely: dimensions for mass) */
     vec3 inv_inertia;                    /* +0x008c setupitemtypes: 1 / ((b * b + c * c) / 3) from size: the inverse of the moment of inertia of a box, for a mass of 1 */
-    int fits_in[64];                     /* +0x0098 linkitemtoitem: a child item goes into a parent only when fits_in[parent type] != 0 (one int for each of the 64 item types) */
+    int fits_in[SR_ITEMTYPE_CAPACITY];   /* +0x0098 linkitemtoitem: a child item goes into a parent only when fits_in[parent type] != 0 (one int for each item type) */
+#ifdef SR_OVERROSA_ITEMS_256
+}; uint8_t lf_raw[0x498]; } ItemType;
+SR_STATIC_ASSERT(sizeof(ItemType) == 0x498, "ItemType");
+#else
 }; uint8_t lf_raw[0x198]; } ItemType;
 SR_STATIC_ASSERT(sizeof(ItemType) == 0x198, "ItemType");
+#endif
 SR_STATIC_ASSERT(offsetof(ItemType, price) == 0x0, "ItemType.price");
 SR_STATIC_ASSERT(offsetof(ItemType, mass) == 0x4, "ItemType.mass");
 SR_STATIC_ASSERT(offsetof(ItemType, is_gun) == 0x8, "ItemType.is_gun");

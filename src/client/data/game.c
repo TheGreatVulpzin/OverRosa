@@ -139,6 +139,6 @@ AppTicket cl_data_app_ticket;
 uint32_t sr_data_kickedip[1024];
 int sr_data_numofkicked;
 ObjectPacket sr_data_objectpacket;
-ItemType sr_data_itemtype[64];
+ItemType sr_data_itemtype[256];
 
 #endif

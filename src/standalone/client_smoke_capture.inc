@@ -53,7 +53,7 @@ static void sample_player(void)
                 const Item *item;
                 if (id < 0 || id >= ITEM_LIMIT) continue;
                 item = &sr_data_item[id];
-                if (item->type < 0 || item->type >= 64 || !sr_data_itemtype[item->type].is_gun) continue;
+                if (item->type < 0 || item->type >= SR_ITEMTYPE_CAPACITY || !sr_data_itemtype[item->type].is_gun) continue;
                 frame.weapon = id; frame.weapon_slot = slot; frame.ammo = item->ammo;
                 frame.cooldown = item->cooldown; frame.trigger = item->trigger_ticks;
                 for (child = 0; child < item->num_children && child < 8; child++) {
@@ -66,7 +66,7 @@ static void sample_player(void)
                 const InventorySlot *inventory = &human->inventory[slot];
                 if (inventory->count > 0) {
                     int id = inventory->items[0];
-                    if (id >= 0 && id < ITEM_LIMIT && sr_data_item[id].type >= 0 && sr_data_item[id].type < 64 &&
+                    if (id >= 0 && id < ITEM_LIMIT && sr_data_item[id].type >= 0 && sr_data_item[id].type < SR_ITEMTYPE_CAPACITY &&
                         sr_data_itemtype[sr_data_item[id].type].fits_in[sr_data_item[frame.weapon].type]) {
                         frame.magazine_slot = slot;
                         break;
