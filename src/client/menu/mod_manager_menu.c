@@ -12,8 +12,6 @@
 #include "overrosa/asset_cache.h"
 #include "overrosa/cache_disk.h"
 #include "overrosa/mod_manager.h"
-#include "overrosa/trusted_hosts.h"
-#include "overrosa/url_fetch.h"
 #include "render/draw2d.h"
 #include "render/text.h"
 #include "setup/asset_reload.h"
@@ -29,31 +27,21 @@
 #define NO_BITMAP_VALUE (-1)
 
 /* The numbers of the items, in the order that the screen makes them. Item 0 is empty: the loop ends when it
- * is pressed. The rows come last: two items for each row (the toggle or the Remove button, and the row). */
-enum { ITEM_BACK = 1, ITEM_TAB_MODS = 2, ITEM_TAB_SITES = 3, ITEM_SCROLL_UP = 4, ITEM_SCROLL_DOWN = 5, ITEM_FIRST_ROW = 6 };
-
-enum { TAB_MODS = 0, TAB_SITES = 1 };
+ * is pressed. The rows come last: two items for each row (the toggle and the row). */
+enum { ITEM_BACK = 1, ITEM_SCROLL_UP = 2, ITEM_SCROLL_DOWN = 3, ITEM_FIRST_ROW = 4 };
 
 enum {
     MARGIN_LEFT = 24, MARGIN_RIGHT = 1000, FULL_WIDTH = MARGIN_RIGHT - MARGIN_LEFT,
-    TITLE_HEIGHT = 40, TAB_Y = 54, TAB_WIDTH = 150, TAB_HEIGHT = 26, TAB_GAP = 6, BODY_Y = 92,
+    TITLE_HEIGHT = 40, BODY_Y = 64,
     ROW_HEIGHT = 28, TABLE_HEAD = 28, TABLE_PAD = 4, ROWS = 12,
     LEFT_WIDTH = 632, SIDE_X = 672, SIDE_WIDTH = MARGIN_RIGHT - 672,
     COLUMN_TOGGLE = 32, COLUMN_NAME = 72, COLUMN_VERSION = 340, COLUMN_STATUS = 470,
     BOTTOM_Y = 636, BUTTON_WIDTH = 237
 };
 
-typedef struct Site {
-    char host[URL_HOST_MAX + 1];
-    int built_in;
-} Site;
-
 typedef struct Manager {
     ModEntry mods[MOD_MANAGER_MAX];
     int mod_count;
-    Site sites[MOD_MANAGER_MAX + 8];
-    int site_count;
-    int tab;
     int scroll;
     int selected;
     /* The values that the toggles of the visible rows show. A toggle that differs from its mod was pressed. */
@@ -117,14 +105,9 @@ static const char *status_text(const ModEntry *mod)
     return mod->active ? "On" : "Off";
 }
 
-static int row_count(const Manager *m)
-{
-    return m->tab == TAB_MODS ? m->mod_count : m->site_count;
-}
-
 static void keep_scroll(Manager *m)
 {
-    int count = row_count(m), last = count > ROWS ? count - ROWS : 0;
+    int last = m->mod_count > ROWS ? m->mod_count - ROWS : 0;
 
     if (m->scroll > last)
         m->scroll = last;
@@ -134,32 +117,11 @@ static void keep_scroll(Manager *m)
 
 /* ---- the data ---- */
 
-static void load_sites(Manager *m)
-{
-    static char trusted[TRUSTED_HOSTS_MAX][URL_HOST_MAX + 1];
-    const char *const *built_in;
-    int built_in_count, count, i;
-
-    m->site_count = 0;
-    built_in = url_default_trusted(&built_in_count);
-    for (i = 0; i < built_in_count && m->site_count < (int)(sizeof m->sites / sizeof m->sites[0]); i++) {
-        snprintf(m->sites[m->site_count].host, sizeof m->sites[0].host, "%s", built_in[i]);
-        m->sites[m->site_count++].built_in = 1;
-    }
-    count = trusted_hosts_load(trusted, TRUSTED_HOSTS_MAX);
-    for (i = 0; i < count && m->site_count < (int)(sizeof m->sites / sizeof m->sites[0]); i++) {
-        snprintf(m->sites[m->site_count].host, sizeof m->sites[0].host, "%s", trusted[i]);
-        m->sites[m->site_count++].built_in = 0;
-    }
-}
-
 static void load_all(Manager *m)
 {
     memset(m, 0, sizeof *m);
     mod_manager_init(cache_disk_fs());
-    trusted_hosts_init(cache_disk_fs(), TRUSTED_HOSTS_PATH);
     m->mod_count = mod_manager_scan(m->mods, MOD_MANAGER_MAX);
-    load_sites(m);
     m->selected = m->mod_count > 0 ? 0 : -1;
 }
 
@@ -188,12 +150,8 @@ static void make_items(Manager *m)
     createmenuitemempty();
     createmenubutton("Back", x, (float)BOTTOM_Y, (float)BUTTON_WIDTH, 24.0f, 14.0f, 8, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(OPTION_KEY, KEY_ESCAPE);
-    createmenubutton("My Mods", (float)MARGIN_LEFT, (float)TAB_Y, (float)TAB_WIDTH, (float)TAB_HEIGHT, 14.0f, 0, 1.0f, 1.0f, 1.0f,
-                     m->tab == TAB_MODS ? 1.0f : 0.7f);
-    createmenubutton("Trusted Websites", (float)(MARGIN_LEFT + TAB_WIDTH + TAB_GAP), (float)TAB_Y, (float)TAB_WIDTH, (float)TAB_HEIGHT, 14.0f, 0,
-                     1.0f, 1.0f, 1.0f, m->tab == TAB_SITES ? 1.0f : 0.7f);
-    if (row_count(m) > ROWS) {
-        float arrows = m->tab == TAB_MODS ? (float)(MARGIN_LEFT + LEFT_WIDTH) : (float)MARGIN_RIGHT;
+    if (m->mod_count > ROWS) {
+        float arrows = (float)(MARGIN_LEFT + LEFT_WIDTH);
 
         createmenubutton("^", arrows - 60.0f, (float)BODY_Y + 2.0f, 24.0f, 24.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
         createmenubutton("v", arrows - 32.0f, (float)BODY_Y + 2.0f, 24.0f, 24.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
@@ -201,26 +159,18 @@ static void make_items(Manager *m)
         createmenuitemempty();
         createmenuitemempty();
     }
-    rows = row_count(m) - m->scroll < ROWS ? row_count(m) - m->scroll : ROWS;
+    rows = m->mod_count - m->scroll < ROWS ? m->mod_count - m->scroll : ROWS;
     for (i = 0; i < rows; i++) {
         float y = (float)BODY_Y + (float)(TABLE_HEAD + i * ROW_HEIGHT);
         int index = m->scroll + i;
 
-        if (m->tab == TAB_MODS) {
-            /* The toggle of a mod. A mod with a problem has a toggle that cannot change. */
-            m->on[i] = m->mods[index].active;
-            createmenubutton("", (float)COLUMN_TOGGLE - 4.0f, y + 2.0f, 28.0f, 24.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
-            setmenuitem(OPTION_TOGGLE, &m->on[i], 1);
-            if (m->mods[index].problem != MOD_OK)
-                setmenuitem(OPTION_DISABLED);
-            createmenubutton("", (float)COLUMN_NAME, y + 2.0f, (float)(LEFT_WIDTH - 60), 24.0f, 12.0f, 0, 1.0f, 1.0f, 1.0f, 0.0f);
-        } else if (!m->sites[index].built_in) {
-            createmenubutton("Remove", (float)(MARGIN_RIGHT - 92), y + 2.0f, 80.0f, 24.0f, 12.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
-            createmenuitemempty();
-        } else {
-            createmenuitemempty();
-            createmenuitemempty();
-        }
+        /* The toggle of a mod. A mod with a problem has a toggle that cannot change. */
+        m->on[i] = m->mods[index].active;
+        createmenubutton("", (float)COLUMN_TOGGLE - 4.0f, y + 2.0f, 28.0f, 24.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
+        setmenuitem(OPTION_TOGGLE, &m->on[i], 1);
+        if (m->mods[index].problem != MOD_OK)
+            setmenuitem(OPTION_DISABLED);
+        createmenubutton("", (float)COLUMN_NAME, y + 2.0f, (float)(LEFT_WIDTH - 60), 24.0f, 12.0f, 0, 1.0f, 1.0f, 1.0f, 0.0f);
     }
 }
 
@@ -285,47 +235,11 @@ static void draw_mods(Manager *m)
     }
 }
 
-static void draw_sites(Manager *m)
-{
-    float top = (float)BODY_Y, height = table_height();
-    int shown = m->site_count - m->scroll < ROWS ? m->site_count - m->scroll : ROWS, i;
-
-    panel((float)MARGIN_LEFT, top, (float)FULL_WIDTH, height);
-    head_band((float)MARGIN_LEFT, top, (float)FULL_WIDTH, (float)(TABLE_HEAD - 2));
-    write_text("WEBSITES", (float)COLUMN_NAME, top + 8.0f, 14.0f, 0, 1.0f);
-    write_text("SOURCE", (float)COLUMN_VERSION + 200.0f, top + 8.0f, 14.0f, 0, 1.0f);
-    rule((float)MARGIN_LEFT, top + (float)(TABLE_HEAD - 2), (float)FULL_WIDTH);
-    for (i = 0; i < shown; i++) {
-        const Site *site = &m->sites[m->scroll + i];
-        float y = top + (float)(TABLE_HEAD + i * ROW_HEIGHT);
-
-        write_text(site->host, (float)COLUMN_NAME, y + 8.0f, 14.0f, 0, 1.0f);
-        write_text(site->built_in ? "Built in" : "Added by you", (float)COLUMN_VERSION + 200.0f, y + 8.0f, 14.0f, 0, site->built_in ? 0.65f : 1.0f);
-        rule((float)MARGIN_LEFT, y + (float)ROW_HEIGHT - 1.0f, (float)FULL_WIDTH);
-    }
-}
-
 static void draw_screen(Manager *m)
 {
     panel((float)MARGIN_LEFT, 8.0f, (float)FULL_WIDTH, (float)TITLE_HEIGHT);
     write_text("Mod Manager", (float)(MARGIN_LEFT + FULL_WIDTH / 2), 18.0f, 20.0f, 1, 1.0f);
-    {
-        int t;
-
-        for (t = 0; t < 2; t++) {
-            float x = (float)(MARGIN_LEFT + t * (TAB_WIDTH + TAB_GAP));
-
-            panel(x, (float)TAB_Y, (float)TAB_WIDTH, (float)TAB_HEIGHT);
-            if (t == m->tab) {
-                drawbitmap(NO_BITMAP_VALUE, x, (float)TAB_Y, (float)TAB_WIDTH, (float)TAB_HEIGHT, 0, 1.0f, 1.0f, 1.0f, 0.12f);
-                drawbitmap(NO_BITMAP_VALUE, x, (float)(TAB_Y + TAB_HEIGHT - 2), (float)TAB_WIDTH, 2.0f, 0, 1.0f, 1.0f, 1.0f, 0.9f);
-            }
-        }
-    }
-    if (m->tab == TAB_MODS)
-        draw_mods(m);
-    else
-        draw_sites(m);
+    draw_mods(m);
 }
 
 /* ---- the input ---- */
@@ -334,43 +248,28 @@ static void read_input(Manager *m)
 {
     int i, rows;
 
-    if (pressed(ITEM_TAB_MODS) && m->tab != TAB_MODS) {
-        m->tab = TAB_MODS;
-        m->scroll = 0;
-    }
-    if (pressed(ITEM_TAB_SITES) && m->tab != TAB_SITES) {
-        m->tab = TAB_SITES;
-        m->scroll = 0;
-    }
     if (pressed(ITEM_SCROLL_UP))
         m->scroll--;
     if (pressed(ITEM_SCROLL_DOWN))
         m->scroll++;
     keep_scroll(m);
-    rows = row_count(m) - m->scroll < ROWS ? row_count(m) - m->scroll : ROWS;
+    rows = m->mod_count - m->scroll < ROWS ? m->mod_count - m->scroll : ROWS;
     for (i = 0; i < rows; i++) {
         int index = m->scroll + i;
 
-        if (m->tab == TAB_MODS) {
-            if (m->on[i] != m->mods[index].active) {
-                int at = mod_manager_toggle(m->mods, m->mod_count, index);
+        if (m->on[i] != m->mods[index].active) {
+            int at = mod_manager_toggle(m->mods, m->mod_count, index);
 
-                if (at >= 0) {
-                    m->selected = at;
-                    apply(m);
-                } else {
-                    snprintf(m->note, sizeof m->note, "At most %d mods can be on.", ASSET_MAX_MODS);
-                }
-                break;
+            if (at >= 0) {
+                m->selected = at;
+                apply(m);
+            } else {
+                snprintf(m->note, sizeof m->note, "At most %d mods can be on.", ASSET_MAX_MODS);
             }
-            if (pressed(ITEM_FIRST_ROW + i * 2 + 1))
-                m->selected = index;
-        } else if (pressed(ITEM_FIRST_ROW + i * 2)) {
-            trusted_hosts_remove(m->sites[index].host);
-            load_sites(m);
-            keep_scroll(m);
             break;
         }
+        if (pressed(ITEM_FIRST_ROW + i * 2 + 1))
+            m->selected = index;
     }
 }
 

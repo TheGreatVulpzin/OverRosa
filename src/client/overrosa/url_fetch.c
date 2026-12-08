@@ -7,7 +7,9 @@
 
 /* ---- the default trusted hosts ---- */
 
-static const char *const default_trusted[] = {"github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"};
+/* The same list as github_hosts in src/common/offer.c: a test compares the two. */
+static const char *const default_trusted[] = {"github.com", "raw.githubusercontent.com", "release-assets.githubusercontent.com",
+                                              "objects.githubusercontent.com"};
 
 const char *const *url_default_trusted(int *count)
 {
@@ -180,7 +182,7 @@ static int in_list(const char *const *list, int count, const char *host)
 
 int url_host_allowed(const UrlPolicy *policy, const char *host)
 {
-    return in_list(policy->trusted, policy->trusted_count, host) || in_list(policy->allowed, policy->allowed_count, host);
+    return in_list(policy->trusted, policy->trusted_count, host);
 }
 
 /* ---- the download ---- */

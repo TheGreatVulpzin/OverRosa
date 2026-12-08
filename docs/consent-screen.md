@@ -44,26 +44,9 @@ Below the image and the message there are two tabs: `Server Mods` and `Server In
 - `Server Info` has the table `DETAILS` (the game mode, the players and the ping from the server list, then the lines that the server sent) and the panel `PLAYERS` with the names. A table with no rows is not shown, and the other tables take its place.
 - A server that has no mods and says something about itself (a message, an image, plugins, lines or players) gets only the info screen, with `Cancel` and `Join`. The plugins are in its table `PLUGINS`. If the player has client mods, the button `Mod Manager` is in the middle of the bottom row. A server that says nothing joins at once, and so does a server that does not use OverRosa.
 
-## The question about websites
+## The websites of the files
 
-Some files of an offer have addresses (`urls`) on websites that are not in the default list of the client and that the player did not trust before. When the player presses `Join` on the consent screen, the client looks at the files that it still needs (the files in the cache need no download) and lists the hosts of their addresses that it does not trust. If there is at least one, the questions show first: one question for each host, one after the other. A question is a short text and three buttons, with no table:
-
-```
-This server wants to download files from
-example.com
-Do you accept it?
-[ Yes ]  [ Yes and remember my choice ]  [ No ]
-```
-
-- `Yes` allows the host of the question for this join.
-- `Yes and remember my choice` does the same and keeps the host in `overrosa/trusted.txt` (one name for each line, at most 64). The next join does not ask about it. A line of the file that is not a plain host name is dropped when the file is read.
-- `No` allows nothing for this host. The client gets its files from the server itself. Escape is `No`.
-- The download starts after the answer to the last question.
-- The server can name at most 8 hosts: a host past that is not asked, so the client does not use it.
-- A remembered offer skips the consent screen and this question too. It uses the default list and the trusted list, and gets the other files from the server.
-- The question shows only for files that the client must download. A client that has the files in its cache is not asked.
-
-The same rules of `protocol.md` hold for every host: HTTPS only, an exact host name (no wildcard, no address of a machine), at most 3 redirects and each redirect passes the same rules, and the hash decides. A host that the player allowed is a host for this join only, unless `Yes and remember my choice` was the answer.
+The screen has no question about websites. Some files of an offer have addresses (`urls`). The client uses an address only when its host is one of the four hosts of GitHub (`protocol.md`, "Downloads from `urls`"). It never asks the player, and the player cannot add a host. Any other address is skipped, and the server gives the file. Versions before 0.2 asked one question for each host, and kept the answers in `overrosa/trusted.txt`: the client ignores that file now.
 
 ## The offer fields for this screen
 

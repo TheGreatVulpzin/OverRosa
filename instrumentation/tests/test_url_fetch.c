@@ -270,25 +270,20 @@ static void test_ip_public(void)
 static void test_policy(void)
 {
     UrlPolicy policy = default_policy();
-    static const char *const allowed[1] = {"mods.example.org"};
 
+    check("policy: the list holds the four hosts of GitHub and nothing else", policy.trusted_count == 4);
     check("policy: github is trusted", url_host_allowed(&policy, "github.com"));
     check("policy: the host of the releases is trusted", url_host_allowed(&policy, "release-assets.githubusercontent.com"));
     check("policy: the old host of the releases is trusted", url_host_allowed(&policy, "objects.githubusercontent.com"));
     check("policy: no wildcard", !url_host_allowed(&policy, "evil.github.com"));
     check("policy: no suffix match", !url_host_allowed(&policy, "notgithub.com"));
     check("policy: another host", !url_host_allowed(&policy, "mods.example.org"));
-    policy.allowed = allowed;
-    policy.allowed_count = 1;
-    check("policy: a host that the player allowed", url_host_allowed(&policy, "mods.example.org"));
-    check("policy: an allowed host does not allow its parent", !url_host_allowed(&policy, "example.org"));
 }
 
 static void test_fetch(void)
 {
     UrlPolicy policy = default_policy();
     FetchResult result;
-    static const char *const allowed[1] = {"mods.example.org"};
     char url[URL_MAX + 1];
     int i;
 
@@ -328,12 +323,6 @@ static void test_fetch(void)
     web_reset();
     add_page("mods.example.org", "/f", 200, "", file_body, sizeof file_body - 1);
     check("fetch: a host that is not trusted is not asked", get(&policy, "https://mods.example.org/f", &result) == FETCH_ERR_REQUEST && web.calls == 0);
-    policy.allowed = allowed;
-    policy.allowed_count = 1;
-    check("fetch: a host that the player allowed", get(&policy, "https://mods.example.org/f", &result) == FETCH_OK);
-    free(result.body);
-    policy.allowed = NULL;
-    policy.allowed_count = 0;
 
     /* A redirect to a host that is not allowed, to http, to an address with a rule broken. */
     web_reset();

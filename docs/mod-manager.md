@@ -22,7 +22,7 @@ A mod is a folder under `overrosa/mods` with a `mod.ini`. The file `overrosa/mod
 
 ## The websites
 
-The tab `Trusted Websites` lists the hosts that the client may download from: the hosts of the default list (`Built in`) and the hosts that the player added (`Added by you`, from `overrosa/trusted.txt`). The button `Remove` takes an added host off the list. A host of the default list has no button. The question about websites of the join (`consent-screen.md`) adds hosts to this list, with the answer `Yes and remember my choice`.
+The screen has no list of websites. The client downloads from the four hosts of GitHub only, and the player cannot change that (`client-fetch.md`). Versions before 0.2 had a tab `Trusted Websites` and the file `overrosa/trusted.txt`: the client ignores that file now.
 
 ## Tests
 
