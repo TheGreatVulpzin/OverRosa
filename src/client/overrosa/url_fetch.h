@@ -3,7 +3,7 @@
  * gives it a fake web and the game gives it WinHTTP (url_winhttp.c).
  *
  * Every address of a server is hostile text. An address is used only when it is a plain HTTPS address
- * with a host name from the trusted list (or one that the player allowed), and every redirect passes the
+ * with a host name from the trusted list (the hosts of GitHub), and every redirect passes the
  * same rules. The call sends no session token, no name and no cookie: the UrlIo has no way to send them.
  * The SHA-256 of the offer decides, so a file from any address is used only when its hash is right. */
 #ifndef SR_URL_FETCH_H
@@ -43,16 +43,14 @@ typedef struct UrlIo {
     uint64_t (*now_ms)(void *context);
 } UrlIo;
 
-/* The names of the hosts that the client may use. The match is exact, in lower case: no wildcard. */
+/* The names of the hosts that the client may use. The match is exact, in lower case: no wildcard. The player
+ * cannot add a host, and a server cannot ask for one. */
 typedef struct UrlPolicy {
     const char *const *trusted;
     int trusted_count;
-    /* Hosts that the player allowed for this join. */
-    const char *const *allowed;
-    int allowed_count;
 } UrlPolicy;
 
-/* The default trusted hosts (GitHub and the host that its releases redirect to). */
+/* The trusted hosts of the game: GitHub and the host that its releases redirect to. */
 const char *const *url_default_trusted(int *count);
 
 /* Split an address into its host and its path (with the query). The host is turned into lower case. Return 1
@@ -73,7 +71,7 @@ int url_ip_public(int family, const unsigned char *address);
 /* Say if the policy lets the client use this host. */
 int url_host_allowed(const UrlPolicy *policy, const char *host);
 
-/* The host of an address, when the address passes url_parse, else 0. For the screen that asks the player. */
+/* The host of an address, when the address passes url_parse, else 0. */
 int url_host_of(const char *url, char *host);
 
 /* Get the file of an address. The size and the hash come from the offer. On an error the result has no body.

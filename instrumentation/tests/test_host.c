@@ -94,7 +94,7 @@ static void test_scan(void)
     char hash[65];
 
     build_disk();
-    count = host_catalog_scan(&catalog, &fake_fs, "mods", &limits);
+    count = host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0);
     check("scan: two mods are good", count == 2);
     check("scan: order is by name", count == 2 && strcmp(catalog.mods[0].id, "good") == 0 &&
                                         strcmp(catalog.mods[1].id, "world") == 0);
@@ -115,9 +115,9 @@ static void test_scan(void)
             else if (strcmp(good->files[f].path, "model/item_ak47.csm") == 0)
                 model = f;
         }
-        check("urls: two addresses, in order, CR LF cut", texture >= 0 && good->files[texture].url_count == 2 &&
-                                                              strcmp(good->files[texture].urls[0], "https://github.com/a/tex.png") == 0 &&
-                                                              strcmp(good->files[texture].urls[1], "https://cdn.example.org/tex.png") == 0);
+        check("urls: the GitHub address stays, CR LF cut", texture >= 0 && good->files[texture].url_count == 1 &&
+                                                               strcmp(good->files[texture].urls[0], "https://github.com/a/tex.png") == 0);
+        check("urls: an address on another website is left out with an issue", has_issue(&catalog, "not on GitHub"));
         check("urls: an address that breaks the rules is left out", sound >= 0 && good->files[sound].url_count == 0);
         check("urls: at most 4 for a file", model >= 0 && good->files[model].url_count == 4 &&
                                                 strcmp(good->files[model].urls[3], "https://github.com/a/4") == 0);
@@ -148,7 +148,7 @@ static void test_scan(void)
     check("free: empty", catalog.mod_count == 0);
 
     /* an empty root and a missing root */
-    check("scan: missing root", host_catalog_scan(&catalog, &fake_fs, "nothing", &limits) == 0);
+    check("scan: missing root", host_catalog_scan(&catalog, &fake_fs, "nothing", &limits, NULL, 0) == 0);
     host_catalog_free(&catalog);
 }
 
@@ -164,11 +164,11 @@ static void test_limits(void)
     ini("a", "");
     disk_file("mods/a/texture/a.png", png_header, 8, 1000);
     limits.file = 999;
-    check("limit: file", host_catalog_scan(&catalog, &fake_fs, "mods", &limits) == 0);
+    check("limit: file", host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0) == 0);
     check("limit: file issue", has_issue(&catalog, "file limit"));
     host_catalog_free(&catalog);
     limits.file = 1000;
-    check("limit: file at the limit", host_catalog_scan(&catalog, &fake_fs, "mods", &limits) == 1);
+    check("limit: file at the limit", host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0) == 1);
     host_catalog_free(&catalog);
 
     /* a mod above the mod limit, and all mods above the total */
@@ -178,7 +178,7 @@ static void test_limits(void)
     disk_file("mods/a/texture/b.png", png_header, 8, 600);
     limits = offer_default_limits();
     limits.mod = 1000;
-    check("limit: mod", host_catalog_scan(&catalog, &fake_fs, "mods", &limits) == 0);
+    check("limit: mod", host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0) == 0);
     host_catalog_free(&catalog);
     disk_clear();
     ini("a", "");
@@ -187,7 +187,7 @@ static void test_limits(void)
     disk_file("mods/b/texture/a.png", png_header, 8, 600);
     limits = offer_default_limits();
     limits.total = 1000;
-    check("limit: total keeps the first mod", host_catalog_scan(&catalog, &fake_fs, "mods", &limits) == 1 &&
+    check("limit: total keeps the first mod", host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0) == 1 &&
                                                   strcmp(catalog.mods[0].id, "a") == 0);
     host_catalog_free(&catalog);
 
@@ -202,7 +202,7 @@ static void test_limits(void)
         disk_file(path, png_header, 8, 20);
     }
     limits = offer_default_limits();
-    check("limit: 8 mods", host_catalog_scan(&catalog, &fake_fs, "mods", &limits) == 8);
+    check("limit: 8 mods", host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0) == 8);
     check("limit: 9th issue", has_issue(&catalog, "more mods"));
     host_catalog_free(&catalog);
 
@@ -214,7 +214,7 @@ static void test_limits(void)
             snprintf(path, sizeof path, "mods/a/texture/t%d.png", i);
             disk_file(path, png_header, 8, 10);
         }
-    check("limit: many files inside the offer limit", host_catalog_scan(&catalog, &fake_fs, "mods", &limits) == 1 &&
+    check("limit: many files inside the offer limit", host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0) == 1 &&
                                                        catalog.mods[0].file_count == file_total - 1);
     host_catalog_free(&catalog);
 }
@@ -246,7 +246,7 @@ static void test_offer_roundtrip(void)
     OfferError error;
 
     build_disk();
-    host_catalog_scan(&catalog, &fake_fs, "mods", &limits);
+    host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0);
 
     memset(&offer, 0, sizeof offer);
     text = host_offer_write(&catalog, all, 2, OFFER_STATUS_OK, NULL, plugins, 2, NULL, &length);
@@ -269,7 +269,7 @@ static void test_offer_roundtrip(void)
 
             for (f = 0; f < offer.mods[0].file_count; f++)
                 urls += offer.mods[0].files[f].url_count;
-            check("offer: the addresses go to the offer (2 + 0 + 4)", urls == 6 && offer.mods[1].files[0].url_count == 0);
+            check("offer: the addresses go to the offer (1 + 0 + 4)", urls == 5 && offer.mods[1].files[0].url_count == 0);
         }
         offer_free(&offer);
     }
@@ -331,7 +331,7 @@ static void test_info(void)
     memset(hash, 'b', 64);
     hash[64] = 0;
     build_disk();
-    host_catalog_scan(&catalog, &fake_fs, "mods", &limits);
+    host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0);
 
     memset(&info, 0, sizeof info);
     info.motd = "Welcome to \"my\" server \\ \xc3\xa9";
@@ -369,7 +369,7 @@ static void test_server_info(void)
     char *text;
 
     build_disk();
-    host_catalog_scan(&catalog, &fake_fs, "mods", &limits);
+    host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0);
     memset(&info, 0, sizeof info);
     info.details = details;
     info.detail_count = 2;
@@ -404,6 +404,85 @@ static void test_escape(void)
     check("escape: never half an escape", out[used] == 0 && used <= 3 && strcmp(out, "a\\\"") == 0);
 }
 
+static void test_overrides(void)
+{
+    HostCatalog catalog;
+    OfferLimits limits = offer_default_limits();
+    static const char *const good_urls[] = {
+        "texture/desert01.png https://raw.githubusercontent.com/a/b/main/tex.png",
+        "texture/desert01.png https://mirror.example.org/tex.png",
+        "sound/other.wav https://github.com/a/other.wav",
+    };
+    HostModOverride overrides[3];
+    const HostMod *good = NULL, *soft = NULL;
+    int f, texture = -1;
+
+    disk_clear();
+    ini("good", "");
+    disk_file("mods/good/texture/desert01.png", png_header, 8, 100);
+    disk_file("mods/good/sound/shot.wav", wav_header, 12, 200);
+    ini("world_soft", "");
+    disk_text("mods/world_soft/data/city.sbc", "x");
+
+    overrides[0].id = "good";
+    overrides[0].required = 1;
+    overrides[0].urls = good_urls;
+    overrides[0].url_count = 3;
+    overrides[1].id = "world_soft";
+    overrides[1].required = 1;
+    overrides[1].urls = NULL;
+    overrides[1].url_count = 0;
+    overrides[2].id = "ghost";
+    overrides[2].required = 1;
+    overrides[2].urls = NULL;
+    overrides[2].url_count = 0;
+
+    check("override: both mods join", host_catalog_scan(&catalog, &fake_fs, "mods", &limits, overrides, 3) == 2);
+    for (f = 0; f < catalog.mod_count; f++) {
+        if (strcmp(catalog.mods[f].id, "good") == 0)
+            good = &catalog.mods[f];
+        else if (strcmp(catalog.mods[f].id, "world_soft") == 0)
+            soft = &catalog.mods[f];
+    }
+    check("override: required forced on a cosmetic mod", good != NULL && good->required == 1 && good->sim == 0);
+    check("override: required forced on a world mod", soft != NULL && soft->required == 1 && soft->sim == 1);
+    for (f = 0; good != NULL && f < good->file_count; f++)
+        if (strcmp(good->files[f].path, "texture/desert01.png") == 0)
+            texture = f;
+    check("override: the GitHub address joins the file",
+          texture >= 0 && good->files[texture].url_count == 1 &&
+              strcmp(good->files[texture].urls[0], "https://raw.githubusercontent.com/a/b/main/tex.png") == 0);
+    check("override: an address on another website is an issue", has_issue(&catalog, "not on GitHub"));
+    check("override: an address for a missing file is an issue", has_issue(&catalog, "does not have"));
+    check("override: an override with no mod is an issue", has_issue(&catalog, "not in the catalog"));
+    host_catalog_free(&catalog);
+
+    /* an override that makes a world mod optional is refused: the map rule stays */
+    disk_clear();
+    ini("world", "required=1\n");
+    disk_text("mods/world/data/city.sbc", "x");
+    overrides[0].id = "world";
+    overrides[0].required = 0;
+    overrides[0].urls = NULL;
+    overrides[0].url_count = 0;
+    check("override: a world mod cannot be optional",
+          host_catalog_scan(&catalog, &fake_fs, "mods", &limits, overrides, 1) == 0);
+    check("override: the map rule issue stays", has_issue(&catalog, "required=1"));
+    host_catalog_free(&catalog);
+
+    /* an override with required=-1 keeps the value of the manifest */
+    disk_clear();
+    ini("good", "");
+    disk_file("mods/good/texture/desert01.png", png_header, 8, 100);
+    overrides[0].id = "good";
+    overrides[0].required = -1;
+    overrides[0].urls = NULL;
+    overrides[0].url_count = 0;
+    check("override: -1 keeps the value of the manifest",
+          host_catalog_scan(&catalog, &fake_fs, "mods", &limits, overrides, 1) == 1 && catalog.mods[0].required == 0);
+    host_catalog_free(&catalog);
+}
+
 int main(void)
 {
     test_scan();
@@ -413,6 +492,7 @@ int main(void)
     test_info();
     test_server_info();
     test_escape();
+    test_overrides();
     disk_clear();
     printf("%d checks, %d failed\n", checks, failures);
     return failures != 0;

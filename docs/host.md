@@ -28,6 +28,16 @@ All calls come from one thread. The module never calls the policy twice for one 
 
 `HostConfig.motd` is the message of the day (plain UTF-8, at most 256 characters) and `icon_path` is a PNG (at most 256 KB) for the image of the server. The module checks both at `host_create` and `host_reload`: a message that is too long or not plain text, and a file that is missing or is not a PNG, are left out, and the catalog says why. They go into every offer, also for a client that gets no mod or is refused. The image is served by its hash like a file, to any client with a session. `overrosa_host.exe` takes them from the environment variables `OVERROSA_HOST_MOTD` and `OVERROSA_HOST_ICON`.
 
+## The overrides
+
+The owner of a server can set the final `required` mark of a mod and add download addresses without a change to `mod.ini` or `urls.txt`. `HostConfig.overrides` is an array of `HostModOverride` (`id`, `required`, `urls`, `url_count`) and `override_count` is its length. An override applies to the mod with the same id (case does not matter).
+
+- `required` is 1 (required), 0 (optional) or -1 (keep the value of `mod.ini`).
+- Each entry of `urls` is a line of `urls.txt`: the path of a file, a space and the address. The same rules apply (at most 4 addresses for a file, `offer_url_ok` and `offer_url_github`: only GitHub addresses).
+- A mod with a world file stays required. An override that makes it optional leaves the mod out, with an issue.
+- An override that names no mod, and an address that names no file or breaks the rules, leave an issue in the catalog.
+- The module keeps the pointers of `overrides`. The caller keeps the array and its strings alive until `host_destroy`.
+
 ## The policy
 
 The server gives a function that runs once for each client, when its answer arrives (a client with OverRosa) or when the rings end with no answer (a vanilla client).
@@ -51,7 +61,7 @@ The calls take the lock of the module like the other calls. The module builds th
 
 ## What the module checks
 
-- **The addresses.** A mod folder may have a file `urls.txt`: one line for each address, with the path of a file of the mod, a space and the address (`texture/desert01.png https://github.com/a/b/tex.png`). The host puts the addresses in the offer, at most 4 for a file, in the order of the lines. A line that names a file that the mod does not have, an address that breaks the rules of `protocol.md`, or a fifth address is left out, and `issues` says why. The host does not check that the address works: the client checks the hash of what it gets.
+- **The addresses.** A mod folder may have a file `urls.txt`: one line for each address, with the path of a file of the mod, a space and the address (`texture/desert01.png https://github.com/a/b/tex.png`). The host puts the addresses in the offer, at most 4 for a file, in the order of the lines. A line that names a file that the mod does not have, an address that breaks the rules of `protocol.md`, an address on a host that is not GitHub (`github.com`, `raw.githubusercontent.com`, `release-assets.githubusercontent.com`, `objects.githubusercontent.com`), or a fifth address is left out, and `issues` says why. The host does not check that the address works: the client checks the hash of what it gets.
 - **The catalog.** A mod folder has a `mod.ini` with an `id` that is the name of the folder and a `min_api` that this host knows. It has no `scripts` folder. The name and the version are plain UTF-8. Each file is in a slot, inside the limits, and has the content of its type (a PNG signature, a RIFF and WAVE header, `CSMo`). With `HostConfig.deep_check` set to 1 (the game server sets it), the scan also runs the full rules of the client on each model, sound and picture (`pack.md`). A mod with a world file says `required=1`. A mod that breaks a rule is left out, and `issues` says why. The module never offers a file that it did not hash.
 - **The answer to the ring.** The packet must have the exact size, a known API version, and the number and the session of a ring that the module sent to the same address and port. Anything else gets no reaction.
 - **The offer request.** The text is at most 16 KB and is read by a strict reader. The module takes the limits and the file kinds of the client, and leaves out each mod that does not fit them. A required mod that does not fit makes the offer "incompatible" with a reason. A client that cannot load maps never gets a world mod.

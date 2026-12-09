@@ -14,7 +14,6 @@
 #include "overrosa/cache_disk.h"
 #include "overrosa/fetch_winsock.h"
 #include "overrosa/offer_memory.h"
-#include "overrosa/trusted_hosts.h"
 #include "overrosa/url_winhttp.h"
 #include "packet.h"
 #include "render/draw2d.h"
@@ -47,7 +46,6 @@ enum {
 
 /* The numbers of the items, in the order that overrosa_join_items makes them. Item 0 is empty: the
  * connect loop ends when item 0 is pressed, and these screens end it by themselves. */
-enum { ITEM_SRC_NO = 1, ITEM_SRC_YES = 2, ITEM_SRC_REMEMBER = 3 };
 enum { ITEM_CANCEL = 1, ITEM_JOIN = 2, ITEM_NO_OPTIONAL = 3, ITEM_REMEMBER = 4, ITEM_MANAGER = 5, ITEM_TAB_MODS = 6, ITEM_TAB_INFO = 7, ITEM_FIRST_ROW = 10, ITEM_SCROLL_UP = 16, ITEM_SCROLL_DOWN = 17, ITEM_SCROLL_TRACK = 18, ITEM_SCROLL_THUMB = 19 };
 
 /* ---- helpers ---- */
@@ -161,15 +159,7 @@ void overrosa_join_begin(OverRosaJoin *j)
     hooks.limits = offer_default_limits();
     cache_init(cache_disk_fs(), ASSET_CACHE_ROOT, CACHE_DEFAULT_LIMIT);
     offer_memory_init(cache_disk_fs(), OFFER_MEMORY_PATH);
-    trusted_hosts_init(cache_disk_fs(), TRUSTED_HOSTS_PATH);
     j->started = hooks.fetch_io != NULL && join_flow_start(&j->flow, &hooks, host, cl_overrosa_enabled != 0);
-    if (j->started) {
-        static char trusted[TRUSTED_HOSTS_MAX][URL_HOST_MAX + 1];
-        int count = trusted_hosts_load(trusted, TRUSTED_HOSTS_MAX), t;
-
-        for (t = 0; t < count; t++)
-            join_flow_allow_host(&j->flow, trusted[t]);
-    }
     snprintf(j->server_name, sizeof j->server_name, "%s", host);
     for (i = 0; i < cl_data_join_server_count; i++)
         if (cl_data_join_servers[i].address == sr_data_server.address && cl_data_join_servers[i].port == sr_data_server.port) {
@@ -328,18 +318,6 @@ static void begin_consent(OverRosaJoin *j)
     j->phase = OR_PHASE_CONSENT;
 }
 
-/* The files may come from websites that the player did not allow: ask first. With no such website the
- * download starts at once. */
-static void begin_sources(OverRosaJoin *j)
-{
-    j->source_at = 0;
-    j->source_count = join_flow_sources(&j->flow, &j->choice, j->sources, JOIN_MAX_SOURCES);
-    if (j->source_count > 0)
-        j->phase = OR_PHASE_SOURCES;
-    else
-        start_download(j);
-}
-
 /* A server without mods that says something about itself: show it before the join. */
 static void begin_info(OverRosaJoin *j)
 {
@@ -454,26 +432,7 @@ int overrosa_join_update(OverRosaJoin *j)
                 memset(&j->choice, 0, sizeof j->choice);
                 for (m = 0; m < j->flow.offer.mod_count; m++)
                     j->choice.take[m] = j->flow.offer.mods[m].required || (!only_required && j->take[m]);
-                begin_sources(j);
-            }
-        }
-        break;
-    case OR_PHASE_SOURCES:
-        /* No allows nothing: the server sends the files itself. */
-        {
-            /* Each button is read once: a press counts for one call of pressed(). */
-            int no = pressed(ITEM_SRC_NO), yes = pressed(ITEM_SRC_YES), remember = pressed(ITEM_SRC_REMEMBER);
-
-            if (yes || remember) {
-                join_flow_allow_host(&j->flow, j->sources[j->source_at].host);
-                if (remember)
-                    trusted_hosts_add(j->sources[j->source_at].host);
-            }
-            /* Each website has its own question. The download starts after the last one. */
-            if (no || yes || remember) {
-                j->source_at++;
-                if (j->source_at >= j->source_count)
-                    start_download(j);
+                start_download(j);
             }
         }
         break;
@@ -788,17 +747,6 @@ static void bottom_items(OverRosaJoin *j)
     }
 }
 
-/* The question about the websites: three buttons side by side under the text, with the middle one at the
- * center of the screen. The x of a centered button is its middle. They are made in the order of the items
- * (No, Yes, Yes and remember my choice). Escape is No. */
-static void sources_items(void)
-{
-    createmenubutton("No", 780.0f, 380.0f, 256.0f, 32.0f, 16.0f, 1, 1.0f, 1.0f, 1.0f, 1.0f);
-    setmenuitem(OPTION_KEY, KEY_ESCAPE);
-    createmenubutton("Yes", 244.0f, 380.0f, 256.0f, 32.0f, 16.0f, 1, 1.0f, 1.0f, 1.0f, 1.0f);
-    createmenubutton("Yes and remember my choice", 512.0f, 380.0f, 256.0f, 32.0f, 16.0f, 1, 1.0f, 1.0f, 1.0f, 1.0f);
-}
-
 void overrosa_join_items(OverRosaJoin *j)
 {
     cl_data_menu_item_count = 0;
@@ -846,9 +794,6 @@ void overrosa_join_items(OverRosaJoin *j)
         }
         break;
     }
-    case OR_PHASE_SOURCES:
-        sources_items();
-        break;
     case OR_PHASE_DL_FAILED:
         /* Two buttons side by side, centered under the text. */
         createmenubutton("Cancel", 410.0f, 380.0f, 192.0f, 32.0f, 16.0f, 1, 1.0f, 1.0f, 1.0f, 1.0f);
@@ -1218,17 +1163,6 @@ static void draw_offer(OverRosaJoin *j)
     }
 }
 
-/* The question about one website: its name, then the question. */
-static void draw_sources(const OverRosaJoin *j)
-{
-    char host[URL_HOST_MAX + 1];
-
-    overrosa_safe_text(j->sources[j->source_at < j->source_count ? j->source_at : 0].host, host, sizeof host);
-    write_text("This server wants to download files from", 512.0f, 232.0f, 20.0f, 1, 1.0f);
-    write_text(host, 512.0f, 264.0f, 20.0f, 1, 1.0f);
-    write_text("Do you accept it?", 512.0f, 308.0f, 16.0f, 1, 1.0f);
-}
-
 static void draw_download(OverRosaJoin *j)
 {
     uint64_t done = 0, total = 0;
@@ -1290,9 +1224,6 @@ void overrosa_join_draw(OverRosaJoin *j)
     case OR_PHASE_CONSENT:
     case OR_PHASE_INFO:
         draw_offer(j);
-        break;
-    case OR_PHASE_SOURCES:
-        draw_sources(j);
         break;
     case OR_PHASE_DOWNLOAD:
         draw_download(j);

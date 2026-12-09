@@ -11,7 +11,7 @@ import struct
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
-SCENARIOS = {"menus": 360,"play": 600, "crash": 360, "buildings": 1800, "level": 360, "model": 300, "rejoin": 900, "rejoinbuy": 1200, "rejoinworld": 1200, "windowmodes": 600, "masterip": 360, "joinflood": 360, "lanscan": 360, "badfiles": 300, "assets": 300, "dllmodels": 300, "showcase": 300, "fuzzfiles": 7200, "consent": 600, "consentrefuse": 300, "consentinfo": 300, "consentsources": 300, "consentsourcesno": 300, "consentmany": 300, "consentbad": 300, "consentgame": 600, "mapgame": 600, "modregistry": 600, "rejoinvanilla": 900, "modmanager": 300}
+SCENARIOS = {"menus": 360,"play": 600, "crash": 360, "buildings": 1800, "level": 360, "model": 300, "rejoin": 900, "rejoinbuy": 1200, "rejoinworld": 1200, "windowmodes": 600, "masterip": 360, "joinflood": 360, "lanscan": 360, "badfiles": 300, "assets": 300, "dllmodels": 300, "showcase": 300, "fuzzfiles": 7200, "consent": 600, "consentrefuse": 300, "consentinfo": 300, "consenturls": 300, "consentmany": 300, "consentbad": 300, "consentgame": 600, "mapgame": 600, "modregistry": 600, "rejoinvanilla": 900, "modmanager": 300}
 READY_SECONDS = 15
 SMOKE_PORT = 27584  # the Direct IP field takes no port: the client uses the port of its options (the default)
 SMOKE_SERVER_NAME = "SmokeServer"
@@ -149,7 +149,7 @@ def start_overrosa_host(policy, with_mods=True, with_urls=False, many=False, tam
         if with_urls and mod_id == "smoke.look":
             (mods / mod_id / "urls.txt").write_text("sound/shot.wav https://untrusted.example/shot.wav\n", encoding="ascii")
         if with_urls and mod_id == "smoke.must":
-            # A second website: the player gets a second question.
+            # A second website that is not GitHub: the host drops it too.
             (mods / mod_id / "urls.txt").write_text("texture/smoke_extra.png https://other.example/smoke_extra.png\n", encoding="ascii")
     (folder / "icon.png").write_bytes(png_file(64, 64, (180, 40, 60)))
     env = dict(os.environ, OVERROSA_HOST_NAME=SMOKE_SERVER_NAME, OVERROSA_HOST_ICON=str(folder / "icon.png"),
@@ -472,9 +472,9 @@ def run_suite(exe, scenarios, output, timeout, points):
                     server, _ = start_smoke_server(folder, 3, with_mods=True, with_world=scenario == "mapgame",
                                                    with_registry=scenario == "modregistry")
                     env.update(SR_SMOKE_JOIN="127.0.0.1", SR_SMOKE_SERVER_NAME=SMOKE_SERVER_NAME)
-                if scenario in ("consent", "consentrefuse", "consentinfo", "consentsources", "consentsourcesno", "consentmany", "consentbad"):
+                if scenario in ("consent", "consentrefuse", "consentinfo", "consenturls", "consentmany", "consentbad"):
                     clean_overrosa_files(folder)
-                    server = start_overrosa_host("refuse" if scenario == "consentrefuse" else "accept", scenario != "consentinfo", scenario in ("consentsources", "consentsourcesno"), scenario == "consentmany", scenario == "consentbad")
+                    server = start_overrosa_host("refuse" if scenario == "consentrefuse" else "accept", scenario != "consentinfo", scenario == "consenturls", scenario == "consentmany", scenario == "consentbad")
                     env.update(SR_SMOKE_JOIN="127.0.0.1", SR_SMOKE_SERVER_NAME=SMOKE_SERVER_NAME)
                 if scenario == "modmanager":
                     clean_overrosa_files(folder)
@@ -485,7 +485,7 @@ def run_suite(exe, scenarios, output, timeout, points):
                     if server is not None and server.poll() is None:
                         server.kill()
                         server.wait(timeout=10)
-                    if scenario in ("consent", "consentrefuse", "consentinfo", "consentsources", "consentsourcesno", "consentmany", "consentbad", "consentgame", "mapgame", "modregistry", "modmanager"):
+                    if scenario in ("consent", "consentrefuse", "consentinfo", "consenturls", "consentmany", "consentbad", "consentgame", "mapgame", "modregistry", "modmanager"):
                         clean_overrosa_files(folder)
                 if scenario == "masterip" and result["ok"]:
                     # The options file must hold the address that the scenario typed.

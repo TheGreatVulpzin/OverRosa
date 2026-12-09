@@ -8,12 +8,11 @@
  *   consentinfo    the host has no mods: the screen with the information of the server only.
  *   consentbad     a file of the host changes after the offer: "Download failed", Try again, and Cancel.
  *   consentmany    the host offers 8 mods: the scroll bar of the table, and all 8 are in use after the download.
- *   consentsources the host gives addresses on two websites that the client does not trust: one question for
- *                  each website. The answers are Yes and remember my choice, then No. Only the first is in trusted.txt.
- *   consentsourcesno  the same two questions with the answers swapped: No, then Yes and remember my choice.
+ *   consenturls    urls.txt of two mods names websites that are not GitHub. The host drops them, so the client asks
+ *                  nothing about them and gets the files from the host itself. No file trusted.txt exists.
  *
  *   modmanager     (no host) the Mod Manager from the main menu: three local mods, toggles, the mod with scripts that
- *                  cannot be turned on, the other tab, and Back.
+ *                  cannot be turned on, and Back.
  *
  * The host is not a game server, so a join that the host lets in never gets a reply: the client stays on
  * "Connecting..." and the scenario leaves with Cancel. */
@@ -27,19 +26,13 @@ enum { CONSENT_TAB_MODS = 6, CONSENT_TAB_INFO = 7, CONSENT_SCROLL_UP = 16, CONSE
 static int consent_screen(const SmokeFrame *v) { return item_index(v, "Remember my choice") >= 0; }
 /* The screen of a server without mods: Cancel and Join, and nothing to remember. */
 static int info_screen(const SmokeFrame *v) { return item_index(v, "Join") >= 0 && item_index(v, "Cancel") >= 0 && item_index(v, "Remember my choice") < 0; }
-/* The question about the websites of the files: it has the button that keeps the answer. */
-static int sources_screen(const SmokeFrame *v) { return item_index(v, "Yes and remember my choice") >= 0; }
-static int trusted_has(const char *host)
+/* The client has no list of websites of the player: the file of the old versions must not come back. */
+static int trusted_file_exists(void)
 {
-    char text[512];
-    size_t got;
     FILE *file = fopen("overrosa/trusted.txt", "rb");
 
-    if (!file) return 0;
-    got = fread(text, 1, sizeof text - 1, file);
-    fclose(file);
-    text[got] = 0;
-    return strstr(text, host) != NULL;
+    if (file) fclose(file);
+    return file != NULL;
 }
 static int session_is_on(const SmokeFrame *v) { (void)v; return asset_core_session_active(); }
 static int session_is_off(const SmokeFrame *v) { (void)v; return !asset_core_session_active(); }
@@ -69,9 +62,10 @@ static int consent_back_to_main(void)
     return wait_screen(main_screen, INPUT_FRAMES, 0, STEP_MS, "back to main");
 }
 
-/* The Mod Manager: the first item of the rows is 6 (see mod_manager_menu.c). */
-enum { MM_FIRST_ROW = 6, MM_TAB_SITES = 3 };
-static int manager_screen(const SmokeFrame *v) { return item_index(v, "Trusted Websites") >= 0; }
+/* The Mod Manager: the first item of the rows is 4 (see mod_manager_menu.c). The screen has the Back button as
+ * item 1 and the two scroll buttons, so it has at least 4 items. */
+enum { MM_FIRST_ROW = 4 };
+static int manager_screen(const SmokeFrame *v) { return v->count >= 4 && item_index(v, "Back") == 1; }
 
 static int modmanager(void)
 {
@@ -91,8 +85,7 @@ static int modmanager(void)
 
         if (!consent_assert("manager-scripts-toggle-disabled", view.count > MM_FIRST_ROW + 4 && view.items[MM_FIRST_ROW + 4].disabled)) return 0;
     }
-    if (!click_item(MM_TAB_SITES, "tab Trusted Websites") || !wait_screen(manager_screen, 3, 0, STEP_MS, "websites tab") || !shot("manager-sites") ||
-        !click("Back") || !consent_back_to_main()) return 0;
+    if (!click("Back") || !consent_back_to_main()) return 0;
     /* The list stays on the disk: a second visit shows the same mod on. */
     if (!click("Mod Manager") || !wait_screen(manager_screen, 3, 0, STEP_MS, "Mod Manager screen again") ||
         !consent_assert("manager-list-kept", asset_core_mod_count() == 1) || !shot("manager-again") || !click("Back")) return 0;
@@ -182,23 +175,15 @@ static int consent(void)
             !wait_screen(connecting_screen, 3, 0, STEP_MS, "connecting after the download") || !click("Cancel")) return 0;
         return consent_back_to_main();
     }
-    if (!strcmp(scenario, "consentsources") || !strcmp(scenario, "consentsourcesno")) {
-        int remember_first = !strcmp(scenario, "consentsources");
-
+    if (!strcmp(scenario, "consenturls")) {
+        /* The urls.txt files name websites that are not GitHub. The client has no question about them and the files
+         * come from the host, so the session starts after the Join. */
         if (!wait_screen(consent_screen, 3, 0, 60000, "consent screen") || !shot("consent") ||
             !click("CLIENT MODS") || !wait_screen(manager_screen, 3, 0, STEP_MS, "Mod Manager from the consent screen") || !shot("manager-from-consent") ||
-            !click("Back") || !wait_screen(consent_screen, 3, 0, STEP_MS, "back to the consent screen") || !click("Join") ||
-            !wait_screen(sources_screen, 3, 0, STEP_MS, "websites question") || !shot("sources")) return 0;
-        if (!consent_assert("sources-no-session", !asset_core_session_active()) || !consent_assert("sources-not-trusted-yet", !trusted_has("untrusted.example"))) return 0;
-        /* Each website has its own question. Yes and remember my choice keeps a website in trusted.txt. No gets the
-         * files of that website from the host itself. The first answer must not answer the second question. */
-        if (!click(remember_first ? "Yes and remember my choice" : "No")) return 0;
-        if (!wait_screen(sources_screen, 3, 0, STEP_MS, "question about the second website") || !shot("sources-second") ||
-            !consent_assert("sources-second-open", !asset_core_session_active())) return 0;
-        if (!click(remember_first ? "No" : "Yes and remember my choice")) return 0;
+            !click("Back") || !wait_screen(consent_screen, 3, 0, STEP_MS, "back to the consent screen") || !click("Join")) return 0;
         if (!wait_screen(session_is_on, 3, 0, 60000, "files downloaded and in use") ||
-            !consent_assert("sources-first-answer", trusted_has("untrusted.example") == remember_first) ||
-            !consent_assert("sources-second-answer", trusted_has("other.example") == !remember_first) ||
+            !consent_assert("urls-two-mods", asset_core_session_mod_count() == 2) ||
+            !consent_assert("urls-no-trusted-file", !trusted_file_exists()) ||
             !wait_screen(connecting_screen, 3, 0, STEP_MS, "connecting after the download") || !click("Cancel")) return 0;
         return consent_back_to_main();
     }

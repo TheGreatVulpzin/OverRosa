@@ -139,6 +139,6 @@ extern AppTicket cl_data_app_ticket;
 extern uint32_t sr_data_kickedip[1024];
 extern int sr_data_numofkicked;
 extern ObjectPacket sr_data_objectpacket;
-extern ItemType sr_data_itemtype[64];
+extern ItemType sr_data_itemtype[256];
 #endif
 #endif

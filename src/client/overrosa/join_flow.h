@@ -27,10 +27,6 @@
  * tries after a 503 for one request, with JOIN_BUSY_WAIT_MS between them (about a minute in all). */
 #define JOIN_BUSY_RETRIES 30
 #define JOIN_BUSY_WAIT_MS 2000
-/* The hosts that the client may use besides the default list (the ones of the player), and the most hosts that
- * one screen asks about. A host past the limit is not asked, so it is not used. */
-#define JOIN_MAX_ALLOWED 72
-#define JOIN_MAX_SOURCES 8
 
 typedef enum JoinState {
     /* The client does not use OverRosa (the option is off): every ring is ignored. */
@@ -63,8 +59,7 @@ typedef struct JoinHooks {
     const FetchIo *fetch_io;
     /* The HTTPS of the system, for the files that have "urls" in the offer. NULL: the server serves every file. */
     const UrlIo *url_io;
-    /* The default hosts for those addresses. With "trusted" NULL the default list is used. The hosts that the
-     * player allows go through join_flow_allow_host, never through this field. */
+    /* The hosts for those addresses. With "trusted" NULL the list of the game (GitHub) is used. */
     UrlPolicy url_policy;
     /* The name of the client in the offer request, such as "overrosa 0.1.0" (at most 32 characters). */
     const char *client_name;
@@ -99,31 +94,11 @@ typedef struct JoinFlow {
     int files_ready;
     /* 1 when the image of the server is in the cache. */
     int icon_ready;
-    /* The hosts that the player trusts (the file trusted.txt) or allowed for this join. */
-    char allowed[JOIN_MAX_ALLOWED][URL_HOST_MAX + 1];
-    int allowed_count;
 } JoinFlow;
-
-/* A host in the addresses of the files that the join must download, that the client does not trust yet. */
-typedef struct JoinSource {
-    char host[URL_HOST_MAX + 1];
-    /* The files that have an address at this host, and their size. */
-    int files;
-    uint64_t bytes;
-} JoinSource;
 
 /* Start a join. "server_host" is the address of the server as text (a number). "enabled" is 0 when the
  * option overrosa=0 is set. Return 0 when a hook is missing. */
 int join_flow_start(JoinFlow *flow, const JoinHooks *hooks, const char *server_host, int enabled);
-
-/* Let the client use a host for the addresses of the files (a host that the player trusts, or that the player
- * allowed on the screen). The name must be a plain host name. Return 1 when the host is in the list. */
-int join_flow_allow_host(JoinFlow *flow, const char *host);
-
-/* The hosts of the files that the choice still needs, that are not in the default list and that the player did not
- * allow. A file has the host of each of its addresses in the list. Return the number of hosts (at most "max"). Call
- * it in the consent state, before the download. */
-int join_flow_sources(const JoinFlow *flow, const SessionChoice *choice, JoinSource *out, int max);
 
 /* Free the offer and end the session layer. */
 void join_flow_end(JoinFlow *flow);
