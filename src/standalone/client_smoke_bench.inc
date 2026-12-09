@@ -4,7 +4,8 @@
  * Included after client_smoke_registry.inc (it uses the registry and the consent helpers). */
 #include <stdlib.h>
 
-enum { BENCH_WARM_MS = 3000, BENCH_DEFAULT_SECONDS = 10, BENCH_MAX_SECONDS = 3600 };
+/* A join with very many files takes minutes: the benchmark measures it, so it waits much longer than the other scenarios. */
+enum { BENCH_JOIN_MS = 3000000, BENCH_WARM_MS = 3000, BENCH_DEFAULT_SECONDS = 10, BENCH_MAX_SECONDS = 3600 };
 
 static int bench_compare(const void *a, const void *b)
 {
@@ -44,7 +45,7 @@ static int bench(void)
         !wait_screen(consent_screen, 3, 0, 60000, "consent screen of the game server")) return 0;
     click_time = GetTickCount();
     if (!click("Join")) return 0;
-    if (!wait_screen(game_screen, 10, 0, START_MS, "joined game for the benchmark")) return 0;
+    if (!wait_screen(game_screen, 10, 0, BENCH_JOIN_MS, "joined game for the benchmark")) return 0;
     join_ms = GetTickCount() - click_time;
     fprintf(stderr, "BENCH join_ms %lu\n", (unsigned long)join_ms);
     for (kind = 0; kind < ASSET_KIND_COUNT; kind++)

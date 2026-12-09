@@ -57,6 +57,10 @@ typedef struct JoinHooks {
     /* Wait. */
     void (*sleep_ms)(void *context, unsigned ms);
     const FetchIo *fetch_io;
+    /* Run "count" workers at the same time: call fn(argument, 0) to fn(argument, count - 1), each in its own thread, and
+     * return 1 when all have ended. Return 0 when no thread started (the flow then runs one worker). NULL: the flow
+     * downloads in the calling thread. The progress callback and "cancel" can be called from any of the threads. */
+    int (*run_workers)(void *context, int count, void (*fn)(void *argument, int index), void *argument);
     /* The HTTPS of the system, for the files that have "urls" in the offer. NULL: the server serves every file. */
     const UrlIo *url_io;
     /* The hosts for those addresses. With "trusted" NULL the list of the game (GitHub) is used. */

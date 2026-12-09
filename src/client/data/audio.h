@@ -3,7 +3,7 @@
 #define CL_DATA_AUDIO_H
 #ifndef SR_STORAGE_GUARDS
 extern int16_t cl_data_voice_test_samples[10240];
-extern SoundBuffer cl_data_sound_buffers[256];
+extern SoundBuffer cl_data_sound_buffers[SR_SOUND_BUFFERS];
 extern int cl_data_audio_source_limit;
 extern char cl_data_text_back[5];
 extern char cl_data_text_voice_minimum[14];

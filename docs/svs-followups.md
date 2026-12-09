@@ -7,7 +7,7 @@ Decisions: D1 and D2 of `modular.md` (section 9). The facts are in `modular-audi
 ## 1. One file for the limits
 
 - Copy `src/common/content_limits.h`. Every table size and every budget of the content is a name in this file. A server owner changes one line.
-- `CONTENT_ITEM_TYPES` is the size of the item table (now 1024). `CONTENT_ITEM_TYPES_BASE` (27) is the number of types that the base game sets up.
+- `CONTENT_ITEM_TYPES` is the size of the item table (now 1024). The file also holds the offer limits, the sizes of the sound, model and texture tables, the registry ranges and the download settings (`CONTENT_BATCH_FILES`, `CONTENT_DOWNLOAD_THREADS`). `CONTENT_ITEM_TYPES_BASE` (27) is the number of types that the base game sets up.
 - The capacities of the original game stay in `src/include/sr_limits.h`. The tools of the reverse engineering check that file against the original image, so it must not change.
 - `wire.h` and `asset_registry.h` read the new file. SubVulpes takes both with it.
 
@@ -45,3 +45,8 @@ Decisions: D1 and D2 of `modular.md` (section 9). The facts are in `modular-audi
 - The unit tests of this repository: `test_host_proto`, `test_join_flow`, `test_registry`, `test_assets`, `test_media_check`, `check_types`.
 - The smoke scenarios with the guard build: `modregistry` (it asserts the wide mode), `rejoinvanilla`, `rejoinbuy`, `rejoin`, `consentgame`. No guard may fire.
 - A test with an item type above 255 does not exist yet. It comes with S3 (new items). Add it to SubVulpes when S3 lands here.
+
+## 7. The tables and the download
+
+- The sound buffers, the model slots and the textures are arrays that take their size from `content_limits.h` (`CONTENT_SOUND_TABLE`, `CONTENT_MODEL_TABLE`, `CONTENT_TEXTURE_END`). The macros `SR_SOUND_BUFFERS`, `SR_MODEL_SLOTS`, `SR_GL_TEXTURES` and `SR_TEXTURE_SLOTS` in `sr_types.h` carry them. Take the users in `audio.c`, `render.c`, `wav.c`, `sound_create.c` and `main.c` of the client.
+- The host serves `POST /overrosa/v1/assets` and keeps connections open, and the client downloads with threads (`protocol.md`, "Connections"). SubVulpes takes `host.c`, `host_net.c`, `host_head.c`, `fetch.c`, `join_flow.c` and `fetch_winsock.c` with the new tests.

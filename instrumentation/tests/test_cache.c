@@ -509,7 +509,17 @@ static void test_memory(void)
     check("memory: store", offer_memory_store(key, &choice, offer.mod_count));
     check("memory: find gives the same choice", offer_memory_find(&offer, key, &found) && found.take[0] == 1 && found.take[1] == 0 && found.take[2] == 1);
     file = find(OFFER_MEMORY_PATH);
-    check("memory: the file has one line of 64 digits, a space and 2 digits", file != NULL && file->size == 68 && file->data[64] == ' ' && file->data[67] == '\n');
+    check("memory: the file has one line of 64 digits, a space and 8 digits", file != NULL && file->size == 74 && file->data[64] == ' ' && file->data[73] == '\n');
+    {
+        /* A file of an older version has 2 digits (at most 8 mods): it is still read. */
+        char old[100];
+
+        snprintf(old, sizeof old, "%s 05\n", key);
+        put(OFFER_MEMORY_PATH, old, strlen(old));
+        check("memory: a line of an older version, with 2 digits, is read",
+              offer_memory_find(&offer, key, &found) && found.take[0] == 1 && found.take[1] == 0 && found.take[2] == 1);
+        offer_memory_store(key, &choice, offer.mod_count);
+    }
     check("memory: no address and no name in the file", file != NULL && memchr(file->data, '.', file->size) == NULL);
 
     /* the content of the offer decides the key */
@@ -569,7 +579,7 @@ static void test_memory(void)
         offer_memory_store(other, &choice, offer.mod_count);
     }
     file = find(OFFER_MEMORY_PATH);
-    check("memory: at most 64 lines", file != NULL && file->size == (size_t)OFFER_MEMORY_MAX * 68);
+    check("memory: at most 64 lines", file != NULL && file->size == (size_t)OFFER_MEMORY_MAX * 74);
     hash_of("0", 1, other);
     check("memory: the oldest record is gone", !offer_memory_find(&offer, other, &found));
     hash_of("69", 2, other);
@@ -582,14 +592,14 @@ static void test_memory(void)
     offer_memory_store(other, &choice, offer.mod_count);
     offer_memory_store(key, &choice, offer.mod_count);
     file = find(OFFER_MEMORY_PATH);
-    check("memory: the same key twice makes two lines in all", file != NULL && file->size == 2 * 68);
-    check("memory: the last stored is at the end", file != NULL && memcmp(file->data + 68, key, 64) == 0);
+    check("memory: the same key twice makes two lines in all", file != NULL && file->size == 2 * 74);
+    check("memory: the last stored is at the end", file != NULL && memcmp(file->data + 74, key, 64) == 0);
 
     /* forget */
     offer_memory_forget(key);
     check("memory: forget removes it", !offer_memory_find(&offer, key, &found));
     file = find(OFFER_MEMORY_PATH);
-    check("memory: the others stay", file != NULL && file->size == 68);
+    check("memory: the others stay", file != NULL && file->size == 74);
 
     /* the disk fails, a bad key, a bad count */
     write_fails = 1;
@@ -689,23 +699,29 @@ static void test_mod_manager(void)
 
     /* At most ASSET_MAX_MODS mods are on. */
     disk_reset();
-    for (i = 0; i < 10; i++) {
+    for (i = 0; i < ASSET_MAX_MODS + 2; i++) {
         snprintf(path, sizeof path, "m%d", i);
         put_mod(path, 1, "");
         snprintf(path, sizeof path, "overrosa/mods/m%d/texture/a.png", i);
         put(path, "x", 1);
     }
     count = mod_manager_scan(mods, MOD_MANAGER_MAX);
-    check("manager: 10 mods, none on", count == 10 && mod_manager_active_count(mods, count) == 0);
+    check("manager: more mods than the limit, none on", count == ASSET_MAX_MODS + 2 && mod_manager_active_count(mods, count) == 0);
     for (i = 0; i < ASSET_MAX_MODS; i++)
         if (mod_manager_toggle(mods, count, mod_manager_active_count(mods, count)) < 0)
             break;
-    check("manager: 8 can be on", mod_manager_active_count(mods, count) == ASSET_MAX_MODS);
-    check("manager: the ninth is refused", mod_manager_toggle(mods, count, ASSET_MAX_MODS) == -1 && mod_manager_active_count(mods, count) == ASSET_MAX_MODS);
+    check("manager: the most can be on", mod_manager_active_count(mods, count) == ASSET_MAX_MODS);
+    check("manager: one more is refused", mod_manager_toggle(mods, count, ASSET_MAX_MODS) == -1 && mod_manager_active_count(mods, count) == ASSET_MAX_MODS);
     mod_manager_save(mods, count);
-    put_text("overrosa/mods/active.txt", "m0\nm1\nm2\nm3\nm4\nm5\nm6\nm7\nm8\nm9\n");
+    {
+        char list[ASSET_MAX_MODS * 8 + 64] = "";
+
+        for (i = 0; i < ASSET_MAX_MODS + 2; i++)
+            snprintf(list + strlen(list), 16, "m%d\n", i);
+        put_text("overrosa/mods/active.txt", list);
+    }
     count = mod_manager_scan(mods, MOD_MANAGER_MAX);
-    check("manager: a file with more than 8 gives 8", mod_manager_active_count(mods, count) == ASSET_MAX_MODS);
+    check("manager: a file with more than the limit gives the limit", mod_manager_active_count(mods, count) == ASSET_MAX_MODS);
     /* No disk. */
     mod_manager_init(NULL);
     check("manager: no disk, nothing", mod_manager_scan(mods, MOD_MANAGER_MAX) == 0 && !mod_manager_save(mods, 0));

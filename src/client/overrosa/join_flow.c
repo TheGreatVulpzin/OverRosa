@@ -7,7 +7,7 @@
 
 #include "asset_cache.h"
 
-#define OFFER_MAX_TEXT (256 * 1024)
+#define OFFER_MAX_TEXT CONTENT_OFFER_MAX_BYTES
 
 int join_flow_start(JoinFlow *flow, const JoinHooks *hooks, const char *server_host, int enabled)
 {
@@ -236,23 +236,44 @@ JoinState join_flow_get_offer(JoinFlow *flow)
     return flow->state;
 }
 
-typedef struct Progress {
+/* The progress of all the workers. A worker adds its finished bytes to its own slot, so no slot has two writers. */
+typedef struct Shared {
     JoinFlow *flow;
-    uint64_t before;
+    const SessionNeed *needs;
     uint64_t total;
-    int file;
     int (*user)(void *, uint64_t, uint64_t, int);
     void *user_data;
+    int job_count;
+    int worker_count;
+    /* Set by the first worker that fails. The others stop at their next job. */
+    volatile int stop;
+    unsigned long done[CONTENT_DOWNLOAD_THREADS];
+    unsigned long partial[CONTENT_DOWNLOAD_THREADS];
+    /* The first failure of each worker: the index in "needs" (-1: none), and the text. */
+    int failed[CONTENT_DOWNLOAD_THREADS];
+    char error[CONTENT_DOWNLOAD_THREADS][JOIN_ERROR_SIZE];
+} Shared;
+
+typedef struct Progress {
+    Shared *shared;
+    int worker;
+    int file;
 } Progress;
 
 static int on_progress(void *context, size_t got, size_t total)
 {
     Progress *p = context;
+    Shared *sh = p->shared;
+    uint64_t sum = 0;
+    int w;
 
     (void)total;
-    if (p->user == NULL)
+    sh->partial[p->worker] = (unsigned long)got;
+    if (sh->user == NULL)
         return 0;
-    return p->user(p->user_data, p->before + got, p->total, p->file);
+    for (w = 0; w < sh->worker_count; w++)
+        sum += (uint64_t)sh->done[w] + sh->partial[w];
+    return sh->user(sh->user_data, sum, sh->total, p->file);
 }
 
 #define MAX_NEEDS (OFFER_MAX_MODS * OFFER_MAX_FILES)
@@ -277,13 +298,198 @@ static FetchError fetch_from_urls(JoinFlow *flow, const OfferFile *file, Progres
     return FETCH_ERR_REQUEST;
 }
 
-static JoinState download_files(JoinFlow *flow, const SessionChoice *choice, SessionNeed *needs,
+/* A job is a run of files of "needs": one big file, one file with addresses, or many small files that one batch
+ * request brings. */
+typedef struct Job {
+    int first;
+    int count;
+} Job;
+
+static int batchable(const OfferFile *file)
+{
+    return file->url_count == 0 && file->size <= CONTENT_BATCH_SMALL_BYTES;
+}
+
+static int make_jobs(const Offer *offer, const SessionNeed *needs, int count, Job *jobs)
+{
+    int n = 0, i = 0;
+
+    while (i < count) {
+        const OfferFile *file = &offer->mods[needs[i].mod].files[needs[i].file];
+        Job *job = &jobs[n++];
+        uint64_t bytes = 0;
+
+        job->first = i;
+        job->count = 1;
+        if (batchable(file)) {
+            bytes = file->size + 4u;
+            for (i++; i < count && job->count < CONTENT_BATCH_FILES; i++) {
+                const OfferFile *next = &offer->mods[needs[i].mod].files[needs[i].file];
+
+                if (!batchable(next) || bytes + next->size + 4u > CONTENT_BATCH_BYTES)
+                    break;
+                bytes += next->size + 4u;
+                job->count++;
+            }
+        } else {
+            i++;
+        }
+    }
+    return n;
+}
+
+typedef struct Work {
+    Shared *shared;
+    const Job *jobs;
+} Work;
+
+static void note_failure(Shared *sh, int worker, int need, const char *text)
+{
+    if (sh->failed[worker] < 0) {
+        sh->failed[worker] = need;
+        snprintf(sh->error[worker], sizeof sh->error[worker], "%s", text);
+    }
+    sh->stop = 1;
+}
+
+static const char *store_failure(const OfferFile *file, char *text, size_t size)
+{
+    snprintf(text, size, "Cannot save %s in the cache.", file->path);
+    return text;
+}
+
+/* Get one file: the addresses of the offer first, then the host (with the busy retries). */
+static FetchError get_one(JoinFlow *flow, FetchLink *link, const OfferFile *file, Progress *p, FetchResult *result)
+{
+    FetchError error = fetch_from_urls(flow, file, p, result);
+    int busy = 0;
+
+    if (error == FETCH_OK || error == FETCH_ERR_CANCELED)
+        return error;
+    for (;;) {
+        error = fetch_asset_on(flow->hooks.fetch_io, link, flow->server_host, flow->ring.http_port, flow->session,
+                               file->sha256, file->size, flow->hooks.limits.file, FETCH_FILE_MS, on_progress, p, result);
+        if (!is_busy(error, result) || busy >= JOIN_BUSY_RETRIES)
+            return error;
+        if (busy_cancel(flow))
+            return FETCH_ERR_CANCELED;
+        busy++;
+        flow->hooks.sleep_ms(flow->hooks.context, JOIN_BUSY_WAIT_MS);
+    }
+}
+
+static void fail_file(Shared *sh, int worker, int need, FetchError error)
+{
+    const OfferFile *file = &sh->flow->offer.mods[sh->needs[need].mod].files[sh->needs[need].file];
+    char text[JOIN_ERROR_SIZE];
+
+    if (error == FETCH_ERR_CANCELED)
+        snprintf(text, sizeof text, "Canceled.");
+    else
+        snprintf(text, sizeof text, "A file from this server failed (%s): %s.", file->path, fetch_error_text(error));
+    note_failure(sh, worker, need, text);
+}
+
+/* Try one batch. Return 1 when every file of it is in the cache. On 0 the caller asks for the files one by one: an
+ * old host has no batch call, and a host that is busy or that changed a file answers the single call better. */
+static int get_batch(JoinFlow *flow, FetchLink *link, Shared *sh, int worker, const Job *job)
+{
+    const char *hashes[CONTENT_BATCH_FILES];
+    uint32_t sizes[CONTENT_BATCH_FILES];
+    FetchResult result;
+    Progress p;
+    int i;
+
+    p.shared = sh;
+    p.worker = worker;
+    p.file = job->first;
+    for (i = 0; i < job->count; i++) {
+        const OfferFile *file = &flow->offer.mods[sh->needs[job->first + i].mod].files[sh->needs[job->first + i].file];
+
+        hashes[i] = file->sha256;
+        sizes[i] = file->size;
+    }
+    if (fetch_assets(flow->hooks.fetch_io, link, flow->server_host, flow->ring.http_port, flow->session, hashes, sizes,
+                     job->count, CONTENT_BATCH_BYTES + CONTENT_BATCH_FILES * 4u, FETCH_FILE_MS, on_progress, &p,
+                     &result) != FETCH_OK)
+        return 0;
+    sh->partial[worker] = 0;
+    for (i = 0; i < job->count; i++) {
+        const OfferFile *file = &flow->offer.mods[sh->needs[job->first + i].mod].files[sh->needs[job->first + i].file];
+        const unsigned char *data;
+
+        /* cache_store checks the hash, so a host that sends other bytes is not believed. */
+        if (!split_assets(&result, sizes, job->count, i, &data) || !cache_store(file->sha256, data, file->size)) {
+            /* The files before this one are stored. The caller repeats the rest one by one. */
+            fetch_result_free(&result);
+            return -(i + 1);
+        }
+        sh->done[worker] += file->size;
+    }
+    fetch_result_free(&result);
+    return 1;
+}
+
+static void run_worker(void *argument, int worker)
+{
+    Work *work = argument;
+    Shared *sh = work->shared;
+    JoinFlow *flow = sh->flow;
+    FetchLink link;
+    int j;
+
+    memset(&link, 0, sizeof link);
+    sh->failed[worker] = -1;
+    for (j = worker; j < sh->job_count && !sh->stop; j += sh->worker_count) {
+        const Job *job = &work->jobs[j];
+        int start = 0, i, batch = 0;
+
+        if (job->count > 1) {
+            batch = get_batch(flow, &link, sh, worker, job);
+            if (batch == 1)
+                continue;
+            /* A part of the batch is stored: skip it. */
+            start = batch < 0 ? -batch - 1 : 0;
+        }
+        for (i = start; i < job->count && !sh->stop; i++) {
+            int need = job->first + i;
+            const OfferFile *file = &flow->offer.mods[sh->needs[need].mod].files[sh->needs[need].file];
+            FetchResult result;
+            FetchError error;
+            Progress p;
+
+            p.shared = sh;
+            p.worker = worker;
+            p.file = need;
+            sh->partial[worker] = 0;
+            error = get_one(flow, &link, file, &p, &result);
+            sh->partial[worker] = 0;
+            if (error != FETCH_OK) {
+                fail_file(sh, worker, need, error);
+                break;
+            }
+            if (!cache_store(file->sha256, result.body, result.length)) {
+                char text[JOIN_ERROR_SIZE];
+
+                note_failure(sh, worker, need, store_failure(file, text, sizeof text));
+                fetch_result_free(&result);
+                break;
+            }
+            fetch_result_free(&result);
+            sh->done[worker] += file->size;
+        }
+    }
+    fetch_link_close(flow->hooks.fetch_io, &link);
+}
+
+static JoinState download_files(JoinFlow *flow, const SessionChoice *choice, SessionNeed *needs, Job *jobs,
                                 int (*progress)(void *user, uint64_t done, uint64_t total, int file), void *progress_user)
 {
     /* The work of this function ends when every file is in the cache. The session starts in join_flow_activate. */
-    uint64_t total = 0, done = 0;
-    int count, i;
-    Progress p;
+    uint64_t total = 0;
+    int count, w, first_failed = -1, first_worker = -1;
+    Shared *shared;
+    Work work;
 
     if (flow->state != JOIN_CONSENT || !flow->have_offer)
         return flow->state;
@@ -304,57 +510,47 @@ static JoinState download_files(JoinFlow *flow, const SessionChoice *choice, Ses
         snprintf(flow->error, sizeof flow->error, "There is not enough free space on the disk for the files of this server.");
         return flow->state;
     }
-    p.flow = flow;
-    p.total = total;
-    p.user = progress;
-    p.user_data = progress_user;
-    for (i = 0; i < count; i++) {
-        const OfferFile *file = &flow->offer.mods[needs[i].mod].files[needs[i].file];
-        FetchResult result;
-        FetchError error;
-
-        p.before = done;
-        p.file = i;
-        error = fetch_from_urls(flow, file, &p, &result);
-        if (error != FETCH_OK && error != FETCH_ERR_CANCELED) {
-            int busy = 0;
-
-            for (;;) {
-                error = fetch_asset(flow->hooks.fetch_io, flow->server_host, flow->ring.http_port, flow->session,
-                                    file->sha256, file->size, flow->hooks.limits.file, FETCH_FILE_MS, on_progress, &p,
-                                    &result);
-                if (!is_busy(error, &result) || busy >= JOIN_BUSY_RETRIES)
-                    break;
-                if (busy_cancel(flow)) {
-                    error = FETCH_ERR_CANCELED;
-                    break;
-                }
-                busy++;
-                flow->hooks.sleep_ms(flow->hooks.context, JOIN_BUSY_WAIT_MS);
-            }
-        }
-        if (error == FETCH_OK) {
-            int stored = cache_store(file->sha256, result.body, result.length);
-
-            fetch_result_free(&result);
-            if (!stored) {
-                snprintf(flow->error, sizeof flow->error, "Cannot save %s in the cache.", file->path);
-                flow->failed_mod = needs[i].mod;
-                flow->failed_file = needs[i].file;
-                return flow->state;
-            }
-        } else {
-            if (error == FETCH_ERR_CANCELED)
-                snprintf(flow->error, sizeof flow->error, "Canceled.");
-            else
-                snprintf(flow->error, sizeof flow->error, "A file from this server failed (%s): %s.", file->path,
-                         fetch_error_text(error));
-            flow->failed_mod = needs[i].mod;
-            flow->failed_file = needs[i].file;
-            return flow->state;
-        }
-        done += file->size;
+    shared = calloc(1, sizeof *shared);
+    if (shared == NULL) {
+        snprintf(flow->error, sizeof flow->error, "No memory.");
+        return flow->state;
     }
+    shared->flow = flow;
+    shared->needs = needs;
+    shared->total = total;
+    shared->user = progress;
+    shared->user_data = progress_user;
+    shared->job_count = make_jobs(&flow->offer, needs, count, jobs);
+    shared->worker_count = shared->job_count < CONTENT_DOWNLOAD_THREADS ? shared->job_count : CONTENT_DOWNLOAD_THREADS;
+    if (shared->worker_count < 1)
+        shared->worker_count = 1;
+    for (w = 0; w < CONTENT_DOWNLOAD_THREADS; w++)
+        shared->failed[w] = -1;
+    work.shared = shared;
+    work.jobs = jobs;
+    if (shared->worker_count > 1 && flow->hooks.run_workers != NULL) {
+        if (!flow->hooks.run_workers(flow->hooks.context, shared->worker_count, run_worker, &work)) {
+            /* No thread started. One worker does all the jobs. */
+            shared->worker_count = 1;
+            run_worker(&work, 0);
+        }
+    } else {
+        shared->worker_count = 1;
+        run_worker(&work, 0);
+    }
+    for (w = 0; w < shared->worker_count; w++)
+        if (shared->failed[w] >= 0 && (first_failed < 0 || shared->failed[w] < first_failed)) {
+            first_failed = shared->failed[w];
+            first_worker = w;
+        }
+    if (first_failed >= 0) {
+        snprintf(flow->error, sizeof flow->error, "%s", shared->error[first_worker]);
+        flow->failed_mod = needs[first_failed].mod;
+        flow->failed_file = needs[first_failed].file;
+        free(shared);
+        return flow->state;
+    }
+    free(shared);
     flow->files_ready = 1;
     return flow->state;
 }
@@ -365,14 +561,18 @@ JoinState join_flow_download_files(JoinFlow *flow, const SessionChoice *choice,
 {
     /* The list of missing files is big (the limits of the offer), so it is not on the stack. */
     SessionNeed *needs = malloc(sizeof *needs * MAX_NEEDS);
+    Job *jobs = malloc(sizeof *jobs * MAX_NEEDS);
     JoinState state;
 
-    if (needs == NULL) {
+    if (needs == NULL || jobs == NULL) {
+        free(needs);
+        free(jobs);
         snprintf(flow->error, sizeof flow->error, "No memory.");
         return flow->state;
     }
-    state = download_files(flow, choice, needs, progress, progress_user);
+    state = download_files(flow, choice, needs, jobs, progress, progress_user);
     free(needs);
+    free(jobs);
     return state;
 }
 

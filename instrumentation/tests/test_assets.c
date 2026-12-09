@@ -20,7 +20,7 @@ static void check(const char *name, int ok)
 
 /* ---- the fake disk: a list of files, some with text ---- */
 
-enum { MAX_FILES = 6000 };
+enum { MAX_FILES = ASSET_MAX_ENTRIES + 1000 };
 
 static char file_path[MAX_FILES][ASSET_PATH_SIZE];
 static char file_text[MAX_FILES][400];
@@ -266,18 +266,18 @@ static void test_active_file(void)
 
 static void test_many_mods(void)
 {
-    const char *ids[12];
-    char names[12][16];
+    const char *ids[ASSET_MAX_MODS + 4];
+    char names[ASSET_MAX_MODS + 4][16];
     int i;
 
     disk_clear();
     asset_core_init(&fake_fs);
-    for (i = 0; i < 12; i++) {
+    for (i = 0; i < ASSET_MAX_MODS + 4; i++) {
         snprintf(names[i], sizeof names[i], "zz_%d", i);
         ids[i] = names[i];
         add_mod(names[i]);
     }
-    check("only 8 mods", asset_core_mods_set(ids, 12) == ASSET_MAX_MODS);
+    check("no more mods than the limit", asset_core_mods_set(ids, ASSET_MAX_MODS + 4) == ASSET_MAX_MODS);
 }
 
 static void test_names(void)
@@ -392,14 +392,14 @@ static void test_big_mod(void)
     disk_clear();
     asset_core_init(&fake_fs);
     add_mod("zz_big");
-    for (i = 0; i < 5000; i++) {
-        snprintf(path, sizeof path, "texture/t%04d.png", i);
+    for (i = 0; i < ASSET_MAX_ENTRIES + 500; i++) {
+        snprintf(path, sizeof path, "texture/t%06d.png", i);
         add_mod_file("zz_big", path);
     }
     check("big mod", mods("zz_big", NULL) == 1);
-    check("a file inside the limit", path_of("texture/t0001.png", out) == 1);
+    check("a file inside the limit", path_of("texture/t000001.png", out) == 1);
     /* The first ASSET_MAX_ENTRIES files that the disk lists are kept. */
-    check("a file past the limit", path_of("texture/t4999.png", out) == 0);
+    check("a file past the limit", path_of("texture/t065999.png", out) == 0);
 }
 
 /* The registries of new assets: the local mods give the numbers without a session, the whole offer gives

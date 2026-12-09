@@ -569,6 +569,12 @@ static void test_head(void)
                                          head_of("", 0, &head) == HOST_HEAD_MORE);
     check("head: names are not case sensitive", head_of("GET /a HTTP/1.1\r\nx-overrosa-session: s\r\ncontent-length: 2\r\n\r\n", 2, &head) == 0 &&
                                                    strcmp(head.session, "s") == 0 && head.content_length == 2);
+    check("head: HTTP/1.1 keeps the connection", head_of("GET /a HTTP/1.1\r\n\r\n", 0, &head) == 0 && head.close == 0);
+    check("head: HTTP/1.0 closes it", head_of("GET /a HTTP/1.0\r\n\r\n", 0, &head) == 0 && head.close == 1);
+    check("head: Connection: close", head_of("GET /a HTTP/1.1\r\nConnection: close\r\n\r\n", 0, &head) == 0 && head.close == 1);
+    check("head: Connection with no case and a list", head_of("GET /a HTTP/1.1\r\nconnection: TE, Close\r\n\r\n", 0, &head) == 0 && head.close == 1);
+    check("head: Connection: keep-alive", head_of("GET /a HTTP/1.1\r\nConnection: keep-alive\r\n\r\n", 0, &head) == 0 && head.close == 0);
+    check("head: a word that holds close is not close", head_of("GET /a HTTP/1.1\r\nConnection: closer\r\n\r\n", 0, &head) == 0 && head.close == 0);
     check("head: a bad request line", head_of("GET\r\n\r\n", 0, &head) == 400 && head_of("GET /a\r\n\r\n", 0, &head) == 400 &&
                                           head_of("GET  HTTP/1.1\r\n\r\n", 0, &head) == 400);
     check("head: a bad version", head_of("GET /a HTTP/2\r\n\r\n", 0, &head) == 400 && head_of("GET /a HTTP/1.1 x\r\n\r\n", 0, &head) == 400);
@@ -987,6 +993,113 @@ static void test_http_assets(void)
     host_destroy(host);
 }
 
+static HostHttpReply post_assets(Host *host, const HostAddress *from, const char *session, const char *body, size_t length)
+{
+    HostHttpRequest request;
+    HostHttpReply reply;
+
+    memset(&request, 0, sizeof request);
+    request.method = "POST";
+    request.path = "/overrosa/v1/assets";
+    request.session = session;
+    request.body = (const unsigned char *)body;
+    request.body_length = length;
+    request.from = *from;
+    host_http(host, &request, 1000, &reply);
+    return reply;
+}
+
+/* POST /overrosa/v1/assets: many files in one answer. */
+static void test_batch_assets(void)
+{
+    Host *host;
+    HostAddress a = address_of(10, 0, 0, 1, 5000);
+    WireRing ring;
+    char session[17], body[65 * 3 + 1], again[65];
+    HostHttpReply reply;
+    const HostCatalog *catalog;
+    const HostFile *first, *second;
+    size_t at = 0;
+    int i;
+
+    build_disk();
+    memset(&policy_log, 0, sizeof policy_log);
+    policy_log.overrosa = HOST_ACCEPT;
+    host = start(test_policy);
+    handshake(host, &a, 0, 1, &ring);
+    session_text(&ring, session);
+    catalog = host_catalog(host);
+    first = &catalog->mods[0].files[0];
+    second = &catalog->mods[0].files[1];
+    snprintf(body, sizeof body, "%s\n%s", first->sha256, second->sha256);
+
+    reply = post_assets(host, &a, session, body, strlen(body));
+    check("batch: before the offer is 404", reply.status == 404);
+    reply_free(&reply);
+    reply = post_offer(host, &a, session, request_all, strlen(request_all));
+    reply_free(&reply);
+
+    reply = post_assets(host, &a, session, body, strlen(body));
+    check("batch: 200 and the size of the parts", reply.status == 200 &&
+          reply.body_length == 8 + (size_t)first->size + (size_t)second->size);
+    for (i = 0; i < 2 && reply.body != NULL; i++) {
+        const HostFile *file = i == 0 ? first : second;
+        size_t size = (size_t)reply.body[at] | (size_t)reply.body[at + 1] << 8 | (size_t)reply.body[at + 2] << 16 |
+                      (size_t)reply.body[at + 3] << 24;
+
+        at += 4;
+        sha256_buffer(reply.body + at, size, again);
+        check("batch: a part has the size and the hash of its file", size == file->size && strcmp(again, file->sha256) == 0);
+        at += size;
+    }
+    check("batch: the type", reply.content_type != NULL && strcmp(reply.content_type, "application/octet-stream") == 0);
+    reply_free(&reply);
+
+    snprintf(body, sizeof body, "%s\n%s\n", first->sha256, second->sha256);
+    reply = post_assets(host, &a, session, body, strlen(body));
+    check("batch: a line break at the end is a bad request", reply.status == 400);
+    reply_free(&reply);
+    reply = post_assets(host, &a, session, "", 0);
+    check("batch: an empty body is a bad request", reply.status == 400);
+    reply_free(&reply);
+    reply = post_assets(host, &a, session, "abc", 3);
+    check("batch: a short hash is a bad request", reply.status == 400);
+    reply_free(&reply);
+    snprintf(body, sizeof body, "%s\n%s", first->sha256, "0000000000000000000000000000000000000000000000000000000000000000");
+    reply = post_assets(host, &a, session, body, strlen(body));
+    check("batch: one unknown hash fails the whole request", reply.status == 404);
+    reply_free(&reply);
+    snprintf(body, sizeof body, "%s\n%s", first->sha256, second->sha256);
+    reply = post_assets(host, &a, "0000000000000000", body, strlen(body));
+    check("batch: a wrong session is 403", reply.status == 403);
+    reply_free(&reply);
+    {
+        HostHttpRequest request;
+
+        memset(&request, 0, sizeof request);
+        request.method = "GET";
+        request.path = "/overrosa/v1/assets";
+        request.session = session;
+        request.from = a;
+        host_http(host, &request, 1000, &reply);
+        check("batch: GET is 405", reply.status == 405);
+        reply_free(&reply);
+    }
+    {
+        /* More hashes than a batch holds. */
+        char *many = malloc((CONTENT_BATCH_FILES + 1) * 65 + 1);
+        size_t used = 0;
+
+        for (i = 0; i <= CONTENT_BATCH_FILES; i++)
+            used += (size_t)sprintf(many + used, "%s%s", i > 0 ? "\n" : "", first->sha256);
+        reply = post_assets(host, &a, session, many, used);
+        check("batch: more files than the limit is a bad request", reply.status == 400 || reply.status == 413);
+        reply_free(&reply);
+        free(many);
+    }
+    host_destroy(host);
+}
+
 /* A disk that counts the reads, to see when the module touches it. */
 static int read_count;
 
@@ -1368,8 +1481,8 @@ static void test_wire_game(void)
                                                 wire_sound_read(data, length, &back) && back.at_place == 0 && back.gain == 0.5f);
     data[5] = ASSET_SOUND_FIRST - 1;
     check("game wire: a base sound number is not read", !wire_sound_read(data, length, &back));
-    data[5] = 0;
-    data[6] = 1;
+    data[5] = ASSET_SOUND_TABLE & 255;
+    data[6] = ASSET_SOUND_TABLE >> 8;
     check("game wire: a sound number above the table", !wire_sound_read(data, length, &back));
     sound.sound = ASSET_SOUND_FIRST - 1;
     check("game wire: a base sound number is not written", wire_sound_write(data, sizeof data, &sound) == 0);
@@ -1633,6 +1746,7 @@ int main(void)
     test_client_fit();
     test_decisions_in_offer();
     test_http_assets();
+    test_batch_assets();
     test_two_steps();
     test_info();
     test_plugins();

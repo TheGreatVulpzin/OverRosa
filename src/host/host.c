@@ -780,6 +780,86 @@ static void http_offer(Host *host, const HostHttpRequest *request, Entry *entry,
     reply->body_length = length;
 }
 
+/* Say if a text is a hash: 64 small hex digits. */
+static int hash_text_ok(const char *hash)
+{
+    size_t i;
+
+    for (i = 0; i < 64; i++)
+        if (!((hash[i] >= '0' && hash[i] <= '9') || (hash[i] >= 'a' && hash[i] <= 'f')))
+            return 0;
+    return 1;
+}
+
+/* POST /overrosa/v1/assets: the body holds one hash on each line. The answer joins the files: for each hash, in the
+ * order of the request, 4 bytes (little endian) with the size of the file and then the bytes. A hash that the client
+ * may not have, or too many bytes, fails the whole request. The client then asks for the files one by one. */
+static void http_assets(Host *host, const HostHttpRequest *request, const Entry *entry, HostHttpReply *reply)
+{
+    const char *text = (const char *)request->body;
+    size_t length = request->body_length, at = 0, total = 0;
+    HostBatchItem *items;
+    int count = 0;
+
+    if (length == 0 || length > HOST_REQUEST_MAX_BYTES) {
+        reply_text(reply, 400, "bad request");
+        return;
+    }
+    items = calloc(CONTENT_BATCH_FILES, sizeof *items);
+    if (items == NULL) {
+        reply_text(reply, 500, "no memory");
+        return;
+    }
+    while (at < length) {
+        const HostMod *mod = NULL;
+        const HostFile *file;
+        HostBatchItem *item;
+        char hash[65];
+        int n;
+
+        if (count >= CONTENT_BATCH_FILES || length - at < 64 || (at + 64 < length && text[at + 64] != '\n') ||
+            (memcpy(hash, text + at, 64), hash[64] = 0, !hash_text_ok(hash))) {
+            free(items);
+            reply_text(reply, 400, "bad request");
+            return;
+        }
+        file = host_catalog_find(&host->catalog, hash, &mod);
+        if (file == NULL || entry->offered_version != host->catalog_version ||
+            !(entry->offered_mask & (1u << (mod - host->catalog.mods)))) {
+            free(items);
+            reply_text(reply, 404, "not found");
+            return;
+        }
+        item = &items[count++];
+        n = snprintf(item->path, sizeof item->path, "%s/%s/%s", host->catalog.root, mod->folder, file->path);
+        if (n < 0 || n >= (int)sizeof item->path) {
+            free(items);
+            reply_text(reply, 404, "not found");
+            return;
+        }
+        item->max = host->config.limits.file;
+        item->size = file->size;
+        memcpy(item->sha256, hash, 65);
+        total += 4 + (size_t)file->size;
+        if (total > CONTENT_BATCH_BYTES) {
+            free(items);
+            reply_text(reply, 413, "the batch is too big");
+            return;
+        }
+        /* A line break must have a hash after it. */
+        if (at + 64 < length && at + 65 >= length) {
+            free(items);
+            reply_text(reply, 400, "bad request");
+            return;
+        }
+        at += at + 64 < length ? 65 : 64;
+    }
+    reply->batch = items;
+    reply->batch_count = count;
+    reply->file_size = total;
+    reply->pending = 1;
+}
+
 static void http_asset(Host *host, const char *hash, const Entry *entry, HostHttpReply *reply)
 {
     const HostMod *mod = NULL;
@@ -821,6 +901,46 @@ void host_http_finish(const Host *host, HostHttpReply *reply)
     if (!reply->pending)
         return;
     reply->pending = 0;
+    if (reply->batch != NULL) {
+        unsigned char *body = malloc(reply->file_size > 0 ? reply->file_size : 1);
+        size_t used = 0;
+        int i;
+
+        for (i = 0; body != NULL && i < reply->batch_count; i++) {
+            const HostBatchItem *item = &reply->batch[i];
+            size_t got = 0;
+            unsigned char *bytes = host->config.fs->read_file(host->config.fs->context, item->path, item->max, &got);
+
+            if (bytes != NULL) {
+                sha256_buffer(bytes, got, check);
+                if (got == item->size && strcmp(check, item->sha256) == 0 && used + 4 + got <= reply->file_size) {
+                    body[used] = (unsigned char)got;
+                    body[used + 1] = (unsigned char)(got >> 8);
+                    body[used + 2] = (unsigned char)(got >> 16);
+                    body[used + 3] = (unsigned char)(got >> 24);
+                    memcpy(body + used + 4, bytes, got);
+                    used += 4 + got;
+                    free(bytes);
+                    continue;
+                }
+                free(bytes);
+            }
+            free(body);
+            body = NULL;
+        }
+        free(reply->batch);
+        reply->batch = NULL;
+        if (body == NULL || used != reply->file_size) {
+            free(body);
+            reply_text(reply, 404, "the file changed");
+            return;
+        }
+        reply->status = 200;
+        reply->content_type = "application/octet-stream";
+        reply->body = body;
+        reply->body_length = used;
+        return;
+    }
     data = host->config.fs->read_file(host->config.fs->context, reply->file_path, reply->file_max, &size);
     if (data == NULL) {
         reply_text(reply, 404, "not found");
@@ -848,6 +968,7 @@ void host_http_prepare(Host *host, const HostHttpRequest *request, uint64_t now_
 {
     static const char offer_path[] = "/overrosa/v1/offer";
     static const char asset_prefix[] = "/overrosa/v1/asset/";
+    static const char assets_path[] = "/overrosa/v1/assets";
     Entry *entry;
 
     memset(reply, 0, sizeof *reply);
@@ -867,6 +988,20 @@ void host_http_prepare(Host *host, const HostHttpRequest *request, uint64_t now_
         }
         entry->last_ms = now_ms;
         http_offer(host, request, entry, reply);
+        return;
+    }
+    if (strcmp(request->path, assets_path) == 0) {
+        if (strcmp(request->method, "POST") != 0) {
+            reply_text(reply, 405, "method not allowed");
+            return;
+        }
+        entry = session_entry(host, request, now_ms);
+        if (entry == NULL) {
+            reply_text(reply, 403, "forbidden");
+            return;
+        }
+        entry->last_ms = now_ms;
+        http_assets(host, request, entry, reply);
         return;
     }
     if (strncmp(request->path, asset_prefix, sizeof asset_prefix - 1) == 0) {

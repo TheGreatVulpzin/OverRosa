@@ -78,7 +78,7 @@ Missing:
 
 ### S1. Registries
 
-Status: built. Sounds use 47 to 255, pictures 1024 to 2047, models 485 to 1023 (`modular-audit.md`). A new human look is a picture of the texture registry: the table of looks has one entry for each human and no free entry. Tests: `test_registry` (the numbers), `test_assets` (the local mods and a session), the smoke scenarios `assets` (load, reload and empty for each kind) and `modregistry`.
+Status: built. Sounds use 47 to `CONTENT_SOUND_TABLE`, pictures `CONTENT_TEXTURE_FIRST` to `CONTENT_TEXTURE_END`, models 485 to `CONTENT_MODEL_TABLE` (`modular-audit.md`; every table size is in `content_limits.h`). A new human look is a picture of the texture registry: the table of looks has one entry for each human and no free entry. Tests: `test_registry` (the numbers), `test_assets` (the local mods and a session), the smoke scenarios `assets` (load, reload and empty for each kind) and `modregistry`.
 
 - One registry for each kind: sound, texture, model, human look. A registry maps `<mod id>:<name>` to a number and loads the file once.
 - The sound registry uses the free buffers of the 256. The texture registry uses the free entries of the 4096. The model registry needs a table, because models are code today (`model_slots.c`): add a second table for models that come from a file only.

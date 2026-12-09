@@ -166,6 +166,14 @@ typedef struct HostHttpRequest {
     HostAddress from;
 } HostHttpRequest;
 
+/* One file of a batch that host_http_finish still has to read. */
+typedef struct HostBatchItem {
+    char path[OFFER_PATH_SIZE * 2 + 64];
+    size_t max;
+    size_t size;
+    char sha256[65];
+} HostBatchItem;
+
 typedef struct HostHttpReply {
     int status;
     const char *content_type;
@@ -178,6 +186,10 @@ typedef struct HostHttpReply {
     size_t file_max;
     size_t file_size;
     char file_sha256[65];
+    /* Set by host_http_prepare for POST /overrosa/v1/assets: the files, in the order of the request. "pending" is
+     * set too, and "file_size" holds the size of the whole body. host_http_finish frees the list. */
+    HostBatchItem *batch;
+    int batch_count;
 } HostHttpReply;
 
 /* One request. The reply has the status and the body. A request for another path gets 404, a wrong

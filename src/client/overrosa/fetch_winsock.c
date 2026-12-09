@@ -130,3 +130,53 @@ const FetchIo *fetch_winsock_io(void)
     }
     return &io;
 }
+
+typedef struct WorkerStart {
+    void (*fn)(void *argument, int index);
+    void *argument;
+    int index;
+} WorkerStart;
+
+static DWORD WINAPI worker_main(LPVOID parameter)
+{
+    WorkerStart *start = parameter;
+
+    start->fn(start->argument, start->index);
+    return 0;
+}
+
+int fetch_winsock_run_workers(void *context, int count, void (*fn)(void *argument, int index), void *argument)
+{
+    WorkerStart starts[CONTENT_DOWNLOAD_THREADS];
+    HANDLE threads[CONTENT_DOWNLOAD_THREADS];
+    int i, started = 0;
+
+    (void)context;
+    if (count < 2 || count > CONTENT_DOWNLOAD_THREADS)
+        return 0;
+    /* Worker 0 runs in this thread. If a thread does not start, its jobs would stay undone, so the call fails
+     * before any worker runs. */
+    for (i = 1; i < count; i++) {
+        starts[i].fn = fn;
+        starts[i].argument = argument;
+        starts[i].index = i;
+        threads[i] = CreateThread(NULL, 0, worker_main, &starts[i], CREATE_SUSPENDED, NULL);
+        if (threads[i] == NULL)
+            break;
+        started++;
+    }
+    if (started != count - 1) {
+        for (i = 1; i <= started; i++) {
+            TerminateThread(threads[i], 0);
+            CloseHandle(threads[i]);
+        }
+        return 0;
+    }
+    for (i = 1; i < count; i++)
+        ResumeThread(threads[i]);
+    fn(argument, 0);
+    WaitForMultipleObjects((DWORD)(count - 1), threads + 1, TRUE, INFINITE);
+    for (i = 1; i < count; i++)
+        CloseHandle(threads[i]);
+    return 1;
+}

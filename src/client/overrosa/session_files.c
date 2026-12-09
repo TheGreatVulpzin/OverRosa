@@ -30,35 +30,77 @@ int session_choice_ok(const Offer *offer, const SessionChoice *choice)
     return 1;
 }
 
-/* Say if an earlier taken mod already has a file with this hash. */
-static int listed_before(const Offer *offer, const SessionChoice *choice, int mod, int file)
+/* A taken file, in the order of the offer. */
+typedef struct Taken {
+    const char *sha256;
+    unsigned index;
+} Taken;
+
+static int taken_compare(const void *a, const void *b)
 {
+    const Taken *x = a, *y = b;
+    int order = strcmp(x->sha256, y->sha256);
+
+    return order != 0 ? order : (x->index > y->index) - (x->index < y->index);
+}
+
+/* Mark each taken file that an earlier taken file repeats (same hash). A pair loop costs the square of the file count,
+ * so the files are sorted by hash. "repeat" has one byte for each taken file, in the order of the offer. Return 0 when
+ * the memory fails. */
+static int mark_repeats(const Offer *offer, const SessionChoice *choice, unsigned char *repeat, unsigned count)
+{
+    Taken *taken = malloc((count > 0 ? count : 1) * sizeof *taken);
+    unsigned n = 0, i;
     int m, f;
 
-    for (m = 0; m <= mod; m++) {
-        if (!choice->take[m])
-            continue;
-        for (f = 0; f < offer->mods[m].file_count && (m < mod || f < file); f++)
-            if (strcmp(offer->mods[m].files[f].sha256, offer->mods[mod].files[file].sha256) == 0)
-                return 1;
-    }
-    return 0;
+    if (taken == NULL)
+        return 0;
+    for (m = 0; m < offer->mod_count; m++)
+        if (choice->take[m])
+            for (f = 0; f < offer->mods[m].file_count; f++, n++) {
+                taken[n].sha256 = offer->mods[m].files[f].sha256;
+                taken[n].index = n;
+            }
+    qsort(taken, n, sizeof *taken, taken_compare);
+    for (i = 0; i < n; i++)
+        repeat[taken[i].index] = i > 0 && strcmp(taken[i - 1].sha256, taken[i].sha256) == 0;
+    free(taken);
+    return 1;
+}
+
+static unsigned taken_count(const Offer *offer, const SessionChoice *choice)
+{
+    unsigned count = 0;
+    int m;
+
+    for (m = 0; m < offer->mod_count; m++)
+        if (choice->take[m])
+            count += (unsigned)offer->mods[m].file_count;
+    return count;
 }
 
 int session_missing(const Offer *offer, const SessionChoice *choice, SessionNeed *needs, int max, uint64_t *total_bytes)
 {
     int m, f, count = 0;
     uint64_t total = 0;
+    unsigned all, at = 0;
+    unsigned char *repeat;
 
     if (!session_choice_ok(offer, choice))
         return -1;
+    all = taken_count(offer, choice);
+    repeat = malloc(all > 0 ? all : 1);
+    if (repeat == NULL || !mark_repeats(offer, choice, repeat, all)) {
+        free(repeat);
+        return -1;
+    }
     for (m = 0; m < offer->mod_count; m++) {
         if (!choice->take[m])
             continue;
-        for (f = 0; f < offer->mods[m].file_count; f++) {
+        for (f = 0; f < offer->mods[m].file_count; f++, at++) {
             const OfferFile *file = &offer->mods[m].files[f];
 
-            if (listed_before(offer, choice, m, f) || cache_verify(file->sha256, file->size))
+            if (repeat[at] || cache_verify(file->sha256, file->size))
                 continue;
             if (count < max && needs != NULL) {
                 needs[count].mod = m;
@@ -68,6 +110,7 @@ int session_missing(const Offer *offer, const SessionChoice *choice, SessionNeed
             total += file->size;
         }
     }
+    free(repeat);
     if (total_bytes != NULL)
         *total_bytes = total;
     return count;

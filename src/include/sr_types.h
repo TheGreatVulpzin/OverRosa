@@ -1454,8 +1454,18 @@ SR_STATIC_ASSERT(SR_ITEMTYPE_CAPACITY <= (1 << CONTENT_WIRE_WIDE_TYPE_BITS), "it
 SR_STATIC_ASSERT(CONTENT_ITEM_TYPES_BASE <= (1 << CONTENT_WIRE_SHOP_TYPE_BITS), "base types over the shop bits");
 SR_STATIC_ASSERT(CONTENT_ITEM_TYPES_BASE <= (1 << CONTENT_WIRE_ITEM_TYPE_BITS), "base types over the event bits");
 SR_STATIC_ASSERT(SR_ITEMTYPE_CAPACITY >= CONTENT_ITEM_TYPES_BASE, "item types under the base");
+/* The tables of the sounds, the models and the textures. The same rule: the original sizes for the verification builds. */
+#define SR_SOUND_BUFFERS CONTENT_SOUND_TABLE
+#define SR_MODEL_SLOTS CONTENT_MODEL_TABLE
+#define SR_GL_TEXTURES CONTENT_TEXTURE_END
+#define SR_TEXTURE_SLOTS (CONTENT_TEXTURE_END > 4096 ? CONTENT_TEXTURE_END : 4096)
+SR_STATIC_ASSERT(SR_SOUND_BUFFERS >= 256 && SR_MODEL_SLOTS >= 1024 && SR_GL_TEXTURES >= 0x800, "tables under the original size");
 #else
 #define SR_ITEMTYPE_CAPACITY 64
+#define SR_SOUND_BUFFERS 256
+#define SR_MODEL_SLOTS 1024
+#define SR_GL_TEXTURES 0x800
+#define SR_TEXTURE_SLOTS 4096
 #endif
 /* The fixed fields of an item type come before fits_in. */
 #define SR_ITEMTYPE_HEAD_SIZE 0x98

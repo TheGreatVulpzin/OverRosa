@@ -22,14 +22,38 @@
 #define CONTENT_WIRE_ITEM_TYPE_BITS 9  /* event 5: bits 11 to 19 of the item key */
 #define CONTENT_WIRE_WIDE_TYPE_BITS 16 /* the same two fields, between two peers of version 2 */
 
+/* The offer and the session. The offer is the text that the host sends to a client (docs/protocol.md). A file that
+ * the host or the client finds over a limit is left out or refused. A limit that a hostile server could use to make the
+ * client allocate is checked before the allocation. */
+#define CONTENT_OFFER_MAX_BYTES (16 * 1024 * 1024) /* the text of the offer */
+#define CONTENT_MAX_MODS 16                        /* mods in one offer and in one session (at most 32: a choice is 32 bits) */
+#define CONTENT_MOD_FILES 65536                    /* files in one mod */
+#define CONTENT_SESSION_FILES 65536                /* files in one mod of a session */
+#define CONTENT_FOLDER_ENTRIES 65536                /* entries in one folder of a mod (the host lists it in memory) */
+#define CONTENT_FILE_BYTES (16u * 1024u * 1024u)   /* one file */
+#define CONTENT_MOD_BYTES (256u * 1024u * 1024u)   /* the files of one mod */
+#define CONTENT_TOTAL_BYTES (1024ull * 1024ull * 1024ull) /* the files of one offer */
+/* The choice of mods is one bit for each mod in 32 bits (offer_memory.c). */
+typedef char content_max_mods_check[CONTENT_MAX_MODS >= 1 && CONTENT_MAX_MODS <= 32 ? 1 : -1];
+
+/* The download. A client asks for many small files in one request (POST /overrosa/v1/assets, docs/protocol.md): a batch holds
+ * at most this many files and bytes, and a client downloads with this many connections at the same time. The text of the
+ * request holds 65 bytes for each file, so the count must fit in the request limit of the host (16 KB). */
+#define CONTENT_BATCH_FILES 240
+#define CONTENT_BATCH_BYTES (8 * 1024 * 1024)
+#define CONTENT_DOWNLOAD_THREADS 6
+/* A file up to this size goes in a batch. A bigger file has its own request, so a thread can show its progress. */
+#define CONTENT_BATCH_SMALL_BYTES (256 * 1024)
+typedef char content_batch_files_check[CONTENT_BATCH_FILES * 65 <= 16 * 1024 ? 1 : -1];
+
 /* The registries of S1: the free ranges of the tables of the game (docs/modular-audit.md). */
-#define CONTENT_REGISTRY_MAX 1024
+#define CONTENT_REGISTRY_MAX 16384
 #define CONTENT_SOUND_FIRST 47
-#define CONTENT_SOUND_TABLE 256
+#define CONTENT_SOUND_TABLE 8192
 #define CONTENT_TEXTURE_FIRST 1024
-#define CONTENT_TEXTURE_END 2048
+#define CONTENT_TEXTURE_END 16384
 #define CONTENT_MODEL_FIRST 485
-#define CONTENT_MODEL_TABLE 1024
+#define CONTENT_MODEL_TABLE 8192
 
 /* Models: the arrays of the model in work hold this many vertices and triangles. */
 #define CONTENT_MODEL_MAX_VERTS 8192

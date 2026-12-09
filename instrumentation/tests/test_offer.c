@@ -218,18 +218,19 @@ static void test_depth_and_length(void)
 static void test_mods(void)
 {
     OfferLimits small = offer_default_limits();
-    char text[4096], one[256];
+    static char text[OFFER_MAX_MODS * 256 + 256];
+    char one[256];
     int i;
 
-    /* Nine mods. */
+    /* One mod more than the limit. */
     strcpy(text, "{\"api\":1,\"status\":\"ok\",\"mods\":[");
-    for (i = 0; i < 9; i++) {
+    for (i = 0; i < OFFER_MAX_MODS + 1; i++) {
         snprintf(one, sizeof one, "%s{\"id\":\"m%d\",\"name\":\"M\",\"version\":\"1\",\"required\":false,\"sim\":false,\"files\":[]}",
                  i ? "," : "", i);
         strcat(text, one);
     }
     strcat(text, "]}");
-    check_error("nine mods", OFFER_ERR_LIMIT, parse_default(text));
+    check_error("one mod over the limit", OFFER_ERR_LIMIT, parse_default(text));
     check_error("same mod id twice", OFFER_ERR_DUPLICATE,
                 parse_default("{\"api\":1,\"status\":\"ok\",\"mods\":["
                               "{\"id\":\"m\",\"name\":\"M\",\"version\":\"1\",\"required\":false,\"sim\":false,\"files\":[]},"

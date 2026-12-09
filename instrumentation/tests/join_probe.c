@@ -132,6 +132,7 @@ int main(int argc, char **argv)
     hooks.send_udp = send_udp;
     hooks.sleep_ms = sleep_ms;
     hooks.fetch_io = fetch_winsock_io();
+    hooks.run_workers = fetch_winsock_run_workers;
     hooks.client_name = "overrosa join_probe";
     hooks.client_version[1] = 1;
     hooks.can_load_maps = maps;

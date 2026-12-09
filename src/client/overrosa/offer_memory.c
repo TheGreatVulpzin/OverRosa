@@ -8,7 +8,9 @@
 #include "sha256.h"
 
 #define MEMORY_FILE_MAX 8192
-#define LINE_SIZE 68
+/* A line is the key, a space, 8 hex digits of the choice (one bit for each mod) and a new line. Files of versions with
+ * 2 digits (at most 8 mods) are still read. */
+#define LINE_SIZE 74
 
 static CacheFs fs;
 static char path[200];
@@ -68,7 +70,7 @@ static int hex_digit(char c)
 
 typedef struct Record {
     char key[65];
-    unsigned char bits;
+    uint32_t bits;
 } Record;
 
 /* Read the file. A line that is not exactly a record is dropped. Return the number of records. */
@@ -84,21 +86,29 @@ static int read_records(Record *records)
     if (data == NULL)
         return 0;
     while (at < size && count < OFFER_MEMORY_MAX) {
-        size_t end = at, i;
-        int high, low, good = 1;
+        size_t end = at, i, digits;
+        uint32_t bits = 0;
+        int good = 1;
 
         while (end < size && data[end] != '\n')
             end++;
-        if (end - at == 67 && data[at + 64] == ' ') {
+        digits = end - at > 65 ? end - at - 65 : 0;
+        if ((digits == 2 || digits == 8) && data[at + 64] == ' ') {
             for (i = 0; i < 64; i++)
                 if (hex_digit((char)data[at + i]) < 0)
                     good = 0;
-            high = hex_digit((char)data[at + 65]);
-            low = hex_digit((char)data[at + 66]);
-            if (good && high >= 0 && low >= 0) {
+            for (i = 0; i < digits; i++) {
+                int digit = hex_digit((char)data[at + 65 + i]);
+
+                if (digit < 0)
+                    good = 0;
+                else
+                    bits = bits * 16 + (uint32_t)digit;
+            }
+            if (good) {
                 memcpy(records[count].key, data + at, 64);
                 records[count].key[64] = 0;
-                records[count].bits = (unsigned char)(high * 16 + low);
+                records[count].bits = bits;
                 count++;
             }
         }
@@ -117,7 +127,7 @@ static int write_records(const Record *records, int count)
     if (text == NULL)
         return 0;
     for (i = 0; i < count; i++)
-        used += (size_t)snprintf(text + used, LINE_SIZE + 1, "%s %02x\n", records[i].key, records[i].bits);
+        used += (size_t)snprintf(text + used, LINE_SIZE + 1, "%s %08x\n", records[i].key, (unsigned)records[i].bits);
     ok = fs.write_atomic(fs.context, path, text, used);
     free(text);
     return ok;
@@ -152,7 +162,7 @@ int offer_memory_find(const Offer *offer, const char key[65], SessionChoice *cho
             found.take[m] = (records[i].bits >> m) & 1;
         /* A mod that is not in the offer cannot be in the choice. A record from a file that was edited by
          * hand may hold bits above the mods: it is not used. */
-        if (offer->mod_count < 8 && (records[i].bits >> offer->mod_count) != 0)
+        if (offer->mod_count < 32 && (records[i].bits >> offer->mod_count) != 0)
             return 0;
         if (!session_choice_ok(offer, &found))
             return 0;
@@ -166,13 +176,13 @@ int offer_memory_store(const char key[65], const SessionChoice *choice, int mod_
 {
     Record records[OFFER_MEMORY_MAX];
     int count, i, kept = 0, m;
-    unsigned bits = 0;
+    uint32_t bits = 0;
 
     if (!key_ok(key) || choice == NULL || mod_count < 1 || mod_count > OFFER_MAX_MODS || fs.write_atomic == NULL)
         return 0;
     for (m = 0; m < mod_count; m++)
         if (choice->take[m])
-            bits |= 1u << m;
+            bits |= (uint32_t)1 << m;
     count = read_records(records);
     /* The same key moves to the end. */
     for (i = 0; i < count; i++)
@@ -183,7 +193,7 @@ int offer_memory_store(const char key[65], const SessionChoice *choice, int mod_
         kept--;
     }
     strcpy(records[kept].key, key);
-    records[kept].bits = (unsigned char)bits;
+    records[kept].bits = bits;
     kept++;
     return write_records(records, kept);
 }

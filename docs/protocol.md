@@ -167,6 +167,14 @@ Rules:
 
 The answer is the file bytes with `Content-Type: application/octet-stream` and a `Content-Length`. The client sends the `session` token in the header `X-OverRosa-Session`. The client reads at most `size` bytes and checks the SHA-256. A mismatch drops the file. The same file in two mods is downloaded once.
 
+## POST /overrosa/v1/assets
+
+Many small files in one request. The body is a list of hashes, one on each line, with no line break at the end (at most `CONTENT_BATCH_FILES`, 240). The headers are the same as for one file. The answer is `application/octet-stream`: for each hash, in the order of the request, 4 bytes (little endian) with the size of the file, then the bytes. The body is at most `CONTENT_BATCH_BYTES` (8 MB). The host answers 404 when one hash is not a file that the offer gave to this session, 400 for a bad list, and 413 for a batch that is too big. The host reads and hashes each file again, and a file that changed makes the whole request 404. The client checks every size against the offer and every hash when it stores the file (`cache_store`). A host that has no such call answers 404 and the client asks for the files one by one, so a new client works with an older host.
+
+## Connections
+
+The host keeps a connection open when the client does not send `Connection: close` and the answer is 200 (`Connection: keep-alive` in the answer). One connection serves up to `KEEPALIVE_REQUESTS` (1000) requests and waits `KEEPALIVE_IDLE_MS` (5 seconds) for the next one. An error answer ends the connection. The client keeps one connection for each download thread, and opens a new one when the host closed the old one. The client downloads with `CONTENT_DOWNLOAD_THREADS` (6) threads at the same time, each with its own jobs: one big file, one file with addresses, or a batch of small files (at most `CONTENT_BATCH_SMALL_BYTES`, 256 KB each). The limit of 16 connections for each address stays.
+
 ## Paths
 
 A path is relative. The client refuses the whole mod when a path:
@@ -192,15 +200,15 @@ Model files: the format `CSMo` version 1 holds positions, normals, tangents, tri
 
 ## The code that reads the offer
 
-`src/common/offer.c` reads the offer (`offer_parse`) with the limits above, and `src/common/sha256.c` makes the hashes. The reader needs no game file. `instrumentation/tests/test_offer.c` tests both, with the SHA-256 test vectors, about 80 good and bad offers and a run of 60000 changed offers. The reader refuses the whole offer for: a text above 256 KB, JSON with a mistake, a nesting deeper than 8 levels, a missing or repeated field, an `api` above what the client knows, a `status` that does not fit the mods (`ok` needs a mod, the others need none, `incompatible` needs a `reason`), more than 8 mods or 4096 files in a mod, a file or a mod or the whole offer above its limit, a path that names no slot, a hash that is not 64 lower case hex digits, an address that breaks the rules of "Downloads from `urls`", the same path or the same mod `id` twice, and a world file (`data/city.sbc`, a building or a block) in a mod that is not both `required` and `sim`.
+`src/common/offer.c` reads the offer (`offer_parse`) with the limits above, and `src/common/sha256.c` makes the hashes. The reader needs no game file. `instrumentation/tests/test_offer.c` tests both, with the SHA-256 test vectors, about 80 good and bad offers and a run of 60000 changed offers. The reader refuses the whole offer for: a text above `CONTENT_OFFER_MAX_BYTES` (16 MB), JSON with a mistake, a nesting deeper than 8 levels, a missing or repeated field, an `api` above what the client knows, a `status` that does not fit the mods (`ok` needs a mod, the others need none, `incompatible` needs a `reason`), more than `CONTENT_MAX_MODS` mods or `CONTENT_MOD_FILES` files in a mod, a file or a mod or the whole offer above its limit, a path that names no slot, a hash that is not 64 lower case hex digits, an address that breaks the rules of "Downloads from `urls`", the same path or the same mod `id` twice, and a world file (`data/city.sbc`, a building or a block) in a mod that is not both `required` and `sim`.
 
 ## Limits
 
 | Limit | Default |
 | --- | --- |
 | One file | 16 MB |
-| One mod | 64 MB |
-| All mods of one server | 256 MB |
+| One mod | 256 MB |
+| All mods of one server | 1 GB |
 | Texture size | 4096 by 4096 pixels |
 | Sound length | 30 seconds |
 | Time for the offer | 5 seconds |

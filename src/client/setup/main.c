@@ -25,7 +25,7 @@
 #include "system.h"
 #include "textures/loaders.h"
 
-#define NUM_GL_TEXTURES 0x800
+#define NUM_GL_TEXTURES SR_GL_TEXTURES
 /* The pictures of the mods need an OpenGL name. */
 SR_STATIC_ASSERT(ASSET_TEXTURE_END <= NUM_GL_TEXTURES, "the texture registry passes the OpenGL names");
 #define FONT_WIDTH 0x400

@@ -86,7 +86,7 @@ static void full_table(void)
         names[i].name = texts[i];
     }
     asset_registry_init(&first_run, sound->first, sound->capacity);
-    check("the free range of the sounds holds 209 sounds", sound->capacity == 209);
+    check("the free range of the sounds is the table minus the base", sound->capacity == ASSET_SOUND_TABLE - ASSET_SOUND_FIRST);
     check("a registry that is just full takes the offer",
           asset_registry_offer(&first_run, names, sound->capacity) == sound->capacity);
     check("the last number is the last buffer", asset_registry_find(&first_run, "mod.a", texts[sound->capacity - 1]) ==

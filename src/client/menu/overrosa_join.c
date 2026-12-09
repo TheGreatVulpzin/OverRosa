@@ -151,6 +151,7 @@ void overrosa_join_begin(OverRosaJoin *j)
     hooks.send_udp = send_to_server;
     hooks.sleep_ms = nap;
     hooks.fetch_io = fetch_winsock_io();
+    hooks.run_workers = fetch_winsock_run_workers;
     hooks.url_io = url_winhttp_io();
     hooks.client_name = client_name;
     hooks.client_version[1] = 1;
@@ -314,7 +315,7 @@ static void begin_consent(OverRosaJoin *j)
         start_download(j);
         return;
     }
-    for (m = 0; m < 8; m++)
+    for (m = 0; m < OFFER_MAX_MODS; m++)
         j->take[m] = m < j->flow.offer.mod_count;
     j->remember = 0;
     j->scroll = 0;

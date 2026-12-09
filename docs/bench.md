@@ -56,7 +56,7 @@ A test passes when: the client ends, the client does not crash, the client joins
 
 - Items. No mod can add an item before slice S3. The option `--items` is accepted and the log says it is not tested. The memory numbers include the item table of the size of `CONTENT_ITEM_TYPES`.
 - The client is the build with the smoke driver. It is the same game code plus the driver.
-- The size of the offer. The offer has a limit of 256 KB (`OFFER_MAX_BYTES` in `offer.h`), and the test "limits" uses most of it. This limit is not in `content_limits.h`.
+- The time of the join is mostly the game, not the network. With batches, open connections and 6 threads, the files of the test "limits" (5612 files) come in a few seconds, and the rest of the join is the work of the game for each file.
 
 ## The log
 
