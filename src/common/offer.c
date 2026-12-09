@@ -83,7 +83,7 @@ int offer_url_github(const char *url)
     for (length = 0; host[length] && host[length] != '/' && host[length] != '?'; length++)
         ;
     for (i = 0; i < sizeof github_hosts / sizeof github_hosts[0]; i++)
-        if (strlen(github_hosts[i]) == length && _strnicmp(host, github_hosts[i], length) == 0)
+        if (strlen(github_hosts[i]) == length && offer_stricmp(host, github_hosts[i], length) == 0)
             return 1;
     return 0;
 }
