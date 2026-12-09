@@ -1,6 +1,6 @@
 # Modular content: the plan after 0.1
 
-Status: plan, 2026-12-04. S1 and S2 (the part marked "built") are built on the branch `modular-s1`. The rest is a plan. The owner decides the questions in section 9 before the work on a slice starts.
+Status: plan, 2026-12-09. S1 and S2 (the part marked "built") are built and merged. The rest is a plan. The owner decisions of 2026-12-09 (D1 to D7) are in section 9. The owner decides the open questions of section 9 before the work on a slice starts.
 
 ## 1. The goal
 
@@ -39,9 +39,11 @@ Checked in the code on 2026-12-04:
 3. **A mod holds data and scripts, never native code.** A script is Lua text that runs in the sandbox of section 8, on the server and on the client. No DLL, no executable, no bytecode. The folder `scripts/` stays refused until S8 is built.
 4. **Limits.** A kind has a limit of free slots (the table size minus the base use). An offer over the limit is refused as a whole.
 5. **The shared file rules stay.** A new kind of file gets its rule in `src/common` first. The host, the pack tool and the client use it. A rule checks counts, ranges and finite numbers. For physics it also checks that the values are in the range where the solver is stable.
-6. **The mods decide if a vanilla client can play.** A cosmetic mod (files, widgets, sounds) keeps the vanilla client in. A mod that alters the simulation (items, vehicles, maps, a script of the simulation) refuses or holds it, unless the server gives a bridge (a stand-in, S7). The host knows the kind of each mod from its content, so the owner of the server does not have to say it.
+6. **The mods decide if a vanilla client can play.** A cosmetic mod (files, widgets, sounds) keeps the vanilla client in. A mod that alters the simulation (items, vehicles, maps, a script of the simulation) refuses or holds it, unless the server gives a bridge (a stand-in, S7). The host knows the kind of each mod from its content, so the owner of the server does not have to say it. A held vanilla client gets the hold screen that tells the player where to download the client (D3). This behavior stays. The text of that screen is not decided.
 7. **A server turns it on.** In SubVulpes, one option, "OverRosa compatibility", is off by default. When it is off, the server runs the host with no mod, sends no OverRosa packet and shows nothing new in the launcher. When it is on, the server runs the host, and the launcher shows the new parts (the mod list, the host policy, the map notice). Every call and packet from S2 on sits behind this option. The host library has its own switch (`host.ini` and the mod folder), so a server that is not SubVulpes can do the same.
 8. **A hostile file must not break the simulation.** A server owner picks the mods, but a hostile server can send a file to a client. The client checks every record before it enters a table. A record that fails leaves the whole mod out.
+9. **The client can resync.** The server is the authority for items and inventories (S3) and for what each client sees (S7). When a client asks, or when the server or the client finds a mismatch, the server sends the full state again: the item types in use and the inventory of the player. A mod or a plugin can also send the full state itself through the same call. A resync never changes the state of the server. It only replaces the copy of the client.
+10. **Every limit has a name in one file.** Every table size, budget and count limit is a named constant in `src/common/limits.h` (D4). The host, the pack tool, the client, the server and the benchmark tool read the same constants. No limit is a bare number in the code. A change of a limit is a change of one line, then a build and the tests.
 
 ## 4. The slices
 
@@ -52,7 +54,7 @@ Checked in the code on 2026-12-04:
 | S2b | Presentation API: effects, entity looks, camera | Ignores the packets | Yes | Not started |
 | S3 | Items and weapons as data (`items/<name>.ini`) | Refused or held | Yes, for the shop and rules | Not started |
 | S4 | Cars from templates (`vehicles/<name>.ini`) | Refused or held | Yes, to spawn and sell | Not started |
-| S5 | Generic objects as data: props and custom vehicles | Refused or held | Yes | Not started |
+| S5 | Generic objects as data: props and custom vehicles | Refused or held | Yes | Last slice (D5) |
 | S6 | Options, description and tags in `mod.ini`, and a Workshop tab | Not affected | No | Not started |
 | S6b | An example mod and a preview mode | Not affected | No | Not started |
 | S7 | The accepted mods and the stand-in: `fallback=`, `host_stand_in`, the hook of SubVulpes | Keeps playing where each new thing has a stand-in | Yes, for the hook | Not started |
@@ -113,9 +115,10 @@ Not built. Each primitive is one more packet type of the free values, with an ex
 
 ### S3. Items and weapons
 
-- First step: move the item table to its own array of 256 records on the client and the server, with a `fits_in` entry for each of the 256 types. The wire already carries a type of 9 bits (`item_key`) or 8 bits (the inventory and the shop list). Every user of `sr_data_itemtype` follows (`modular-audit.md`).
+- First step: move the item table to its own array on the client and on the server (D2). The size is `SR_MAX_ITEM_TYPES` in `src/common/limits.h`, with a `fits_in` entry for each type. The move also ends the overlap of the item table with the packet workspace and the kick list of the server. Every user of `sr_data_itemtype` follows (`modular-audit.md`). The owner wants a very high size. The wire limits the number that a vanilla packet can carry (`modular-audit.md`, "Where the item number travels"). A number above that limit needs a new OverRosa packet, never a change of a vanilla packet, and the owner decides it first.
+- SubVulpes follows the move later. `svs-followups.md` lists what it must change.
 - A file `items/<name>.ini` gives one item type: name, price, mass, fire delay, bullet type, ammo, muzzle, grip, size, and the model, texture and sounds by name. The fields come from the record `ItemType` (`sr_types.h`).
-- The id of a new item comes after the base ids, in the order of the offer. With 64 records and 27 in use, a server has at most 37 new items. More needs the layout change of section 2.
+- The id of a new item comes after the base ids, in the order of the offer. The free ids are the table size minus the base use (27).
 - A new bullet type (mass, drag, caliber, length) is a data record too (`BulletType`, 0x18 bytes). A gun can point at a base bullet or at a new one.
 - The server and the client read the same file, because the shop, the fire delay and the bullets are part of the simulation. The clean game code must read the records from the table and must not use fixed ids for the new range.
 - A gun that uses the bullet types and the behavior of the base needs no code. A new behavior is by code (section 1).
@@ -137,7 +140,8 @@ Not built. Each primitive is one more packet type of the free values, with an ex
 - A file `objects/<name>.ini` or a small binary gives a full object type: the particles, the bonds, the faces and the wheels. It is the most general form. A prop (a crate, a ramp, a barrel), a new kind of vehicle or a ragdoll-like thing can be written in it.
 - This is a large format with a large attack surface. The limits come from the records: 64 particles, 32 wheels and the bond and face counts of the base builders. The rules check every index, every finite number and the mass ranges. A fuzz target is part of the slice.
 - The state of the object (car, helicopter, train) stays one of the three. A new state is code.
-- Do S5 only after S4 works. S4 shows which parts of the object type the data must cover.
+- S5 is the last slice (D5). Reason: it has the largest attack surface of the plan. A full object type from a file reaches the solver with many indexes and numbers. No work starts on S5 before the other slices are done.
+- S4 shows which parts of the object type the data must cover.
 
 ### S6. Mod options, description and tags
 
@@ -174,6 +178,15 @@ The bridge for a vanilla client is part of the platform. The author of a bundle 
 | New character models | Yes (S1, S2b) | Not needed |
 | A new screen, menu or HUD | Widgets (S2) | Yes |
 
+### Data and scripts: one contract (D6)
+
+Data comes first. A script is for the advanced work. Both use one shared contract: the same records, the same names and the same registries.
+
+- **What data does well.** A record has a fixed shape, so the shared rules check every field and every limit before it enters a table. The host, the pack tool and the client check it in the same way. It is fast, it has no state, and a hostile file can only fail a check. Most content is data: a gun like a base gun, a car from a template, a sound, a look.
+- **What needs a script.** A rule that the game does not have: a new effect, a new behavior, AI, a new UI, a new kind of entity. A record cannot say "when". A script costs more: a sandbox, a time budget, a memory budget and an API to keep stable.
+- **The shared contract.** A script never makes its own kind of item or asset. It reads and changes the records of the data (an item type, a vehicle template) and uses the keys `<mod id>:<name>` of the registries. So a mod can start as data and add a script later with no change of its records. The limits of `limits.h` apply to both.
+- No Lua code is built now. Section 8 is the design.
+
 ## 6. Acceptance demo
 
 The target: one mod adds a gun with its own model, its own texture and its own sound. A player buys the gun on a game server and fires it. S1, S2 and S3 exist to make this work.
@@ -189,7 +202,8 @@ The target: one mod adds a gun with its own model, its own texture and its own s
 - **Overrides from the config of the server.** The owner of a server sets the final `required` mark of a mod and adds download addresses in the config of the server, not in the files of the mod. The host takes them as `HostModOverride` (section 10). A mod that a Workshop item brings stays as the author made it. SubVulpes uses this in place of a copy of the mod with rewritten files.
 - **Load order and conflicts.** The order of the offer decides. A later mod wins a slot or a path. The log of the host and of the client names each conflict: the path, the mod that wins and the mod that loses.
 - **An example mod and a preview mode.** Slice S6b.
-- **Budgets for each mod.** The shared rules in `src/common` check them, so the host, the pack tool and the client agree. Start values: 8192 vertices and 8192 triangles for each model (the rule of today), 32 particles and 20 sounds for each second, 8 widgets for each second. We will measure them with real mods. A mod above a budget is left out with an issue, like a full registry.
+- **Budgets for each mod.** The shared rules in `src/common` check them, so the host, the pack tool and the client agree. No budget has a fixed value yet (D4). Each budget is a named constant in `src/common/limits.h`. The values of today (8192 vertices and 8192 triangles for each model, 20 sounds and 8 widgets for each second) are only the first values of those constants. A mod above a budget is left out with an issue, like a full registry.
+- **Benchmark.** A tool makes mods with N items, N sounds, N textures and N models (N from the command line). A script runs them on a server and a client at the limits of `limits.h` and measures the tick time, the frame time and the memory. The owner picks the budgets from these numbers.
 - **Files from websites.** Decided (2026-12-08, for 0.2): the client downloads from the four hosts of GitHub only. The list of the player, the question about websites and the tab `Trusted Websites` are removed, and the host leaves out any address that is not on GitHub (`protocol.md`, `consent-screen.md`).
 - **Plugins that use OverRosa without a mod.** Decided (2026-12-08): a plugin of the server (SubVulpes) may call the OverRosa API (sounds, widgets and the later calls) even when it ships no mod. Such a plugin makes the server depend on OverRosa: it needs a host with OverRosa on, and a vanilla client gets no effect from its calls. This is allowed. The docs must say it: the manifest of the plugin names the capability `overrosa`, and the page of the plugin says that OverRosa is required. Without OverRosa the calls return `SV_UNAVAILABLE`, so the plugin does not crash.
 - **A bridge that removes the dependency (idea, 2026-12-08).** Like ViaVersion in Minecraft, the host can translate a call for a client that cannot use it. The plugin makes one call. The bridge sends the OverRosa effect to a client with OverRosa, and the vanilla equivalent to any other client. A sound maps to a base sound, a widget to a chat line or a base HUD text, and a new item or look to its stand-in (S7). A call with no vanilla equivalent is dropped, and the call returns `SV_UNAVAILABLE`. The manifest of the plugin then names the capability as `overrosa=optional`, not required, and the server needs no OverRosa to run the plugin. The limit is the one of the stand-in: the vanilla client sees a picture of the effect, not the effect. The bridge needs a table of the vanilla equivalents for each call. Build it with S7, after S3.
@@ -214,13 +228,23 @@ Design only, slice S8. No code is built, and the folder `scripts/` stays refused
 
 1. **Order.** Decided (2026-12-08): S1, S2, S3, S4, then S5. S1 and S2 keep vanilla clients in the game. From S3 on, a server with the mod refuses or holds a vanilla client.
 2. **First target.** S3 (guns and items) first. Items cost less, because the record exists. Cars follow in S4.
-3. **The 64 item limit.** Decided (2026-12-04): the first step of S3 moves the table to 256 records.
+3. **The 64 item limit.** Decided (2026-12-04), changed by D2 and D4 (2026-12-09): the first step of S3 moves the table to its own array with the size of `limits.h`.
 4. **A new entity.** Section 5 says that new behavior is code. SubVulpes plugins can give that behavior, with the data of a mod for the look. Partly decided (2026-12-08): a plugin may depend on OverRosa without a mod (section 7). The split of the look and the behavior for 0.2 to 0.4 is still open.
 5. **Naming of the releases.** S1 and S2 can ship as 0.2. S3 and S4 are large and can each be a version. The tag text is yours.
 
+### Decisions of 2026-12-09
+
+- **D1. The plugin API.** The existing calls of the plugin API of SubVulpes get wider number limits when OverRosa is on. When OverRosa is off, a call over the old limit returns the same error as today. A new table `SvOverRosa` holds only what is really new (register an item, a model, a sound of a mod). The plugin API lives in SubVulpes. This plan only records the decision.
+- **D2. The item table.** The move of the item table to its own array is done here first, in the `opensubrosa_server` and the client of this repository, so it can be tested. SubVulpes follows later (`svs-followups.md`).
+- **D3. The hold of a vanilla client.** A held vanilla client keeps the screen that lets it download the client. The text of that screen is not decided.
+- **D4. Budgets and limits.** No fixed values now. Every limit and every table size is a named constant in `src/common/limits.h`. The item table gets a very high size by default, within the limit of the wire. The benchmark tool (section 7) measures the cost.
+- **D5. S5.** It stays in the plan as the last slice, because of its attack surface.
+- **D6. Data and scripts.** Data first, scripts for the advanced work, one shared contract (section 5).
+- **D7. Versions.** Only the owner and the team use these versions. The plan does not depend on a version number.
+
 ## 10. Host API changes
 
-All old calls work as before. A server that uses the host library adds `src/common/asset_registry.c` to its build.
+All old calls work as before. A server that uses the host library adds `src/common/asset_registry.c` to its build. The plugin API of SubVulpes is not part of the host library: D1 (section 9) applies to it.
 
 - New: `host_play_sound` and `host_show_widget` with `HostWidget` (`host.h`). They make the packets of S2, within a budget for each client and each second.
 - New: the answer flag `WIRE_ANSWER_GAME_PACKETS` and the readers and writers of the game packets (`wire.h`).
