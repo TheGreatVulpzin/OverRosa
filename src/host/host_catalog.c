@@ -12,6 +12,13 @@
 #include "media_check.h"
 #include "sha256.h"
 
+#ifdef _WIN32
+#define host_stricmp _stricmp
+#else
+#include <strings.h>
+#define host_stricmp strcasecmp
+#endif
+
 #define INI_SIZE 4096
 #define MAX_ENTRIES 6000
 
@@ -47,7 +54,7 @@ static void entry_visit(void *user, const char *name, int is_folder)
 
 static int entry_compare(const void *a, const void *b)
 {
-    return _stricmp(((const Entry *)a)->name, ((const Entry *)b)->name);
+    return host_stricmp(((const Entry *)a)->name, ((const Entry *)b)->name);
 }
 
 /* Fill a list with the sorted entries of a folder. Return 0 when the memory fails. */
@@ -81,17 +88,17 @@ const char *host_content_problem(const char *path, const unsigned char *data, si
 
     if (slot == NULL || size == 0)
         return "the file is empty or not in a slot";
-    if (_stricmp(slot->extension, ".png") == 0)
+    if (host_stricmp(slot->extension, ".png") == 0)
         return media_check_png(data, size);
-    if (_stricmp(slot->extension, ".wav") == 0)
+    if (host_stricmp(slot->extension, ".wav") == 0)
         return media_check_wav(data, size);
-    if (_stricmp(slot->extension, ".csm") == 0)
+    if (host_stricmp(slot->extension, ".csm") == 0)
         return media_check_csm(data, size, NULL);
-    if (_stricmp(slot->extension, ".sbl") == 0)
+    if (host_stricmp(slot->extension, ".sbl") == 0)
         return map_check_block(data, size);
-    if (_stricmp(slot->extension, ".sbb") == 0)
+    if (host_stricmp(slot->extension, ".sbb") == 0)
         return map_check_building(data, size);
-    if (_stricmp(slot->extension, ".sbc") == 0)
+    if (host_stricmp(slot->extension, ".sbc") == 0)
         return map_check_city(data, size);
     return NULL;
 }
@@ -103,11 +110,11 @@ int host_content_ok(const char *path, const unsigned char *data, size_t size)
 
     if (slot == NULL || size == 0)
         return 0;
-    if (_stricmp(slot->extension, ".png") == 0)
+    if (host_stricmp(slot->extension, ".png") == 0)
         return size >= sizeof png && memcmp(data, png, sizeof png) == 0;
-    if (_stricmp(slot->extension, ".wav") == 0)
+    if (host_stricmp(slot->extension, ".wav") == 0)
         return size >= 12 && memcmp(data, "RIFF", 4) == 0 && memcmp(data + 8, "WAVE", 4) == 0;
-    if (_stricmp(slot->extension, ".csm") == 0)
+    if (host_stricmp(slot->extension, ".csm") == 0)
         return size >= 4 && memcmp(data, "CSMo", 4) == 0;
     return 1;
 }
@@ -252,8 +259,8 @@ static int walk(Scan *scan, const char *relative, int depth)
             }
             ok = walk(scan, child, depth + 1);
         } else if (relative[0] == 0 &&
-                   (_stricmp(list.items[i].name, "mod.ini") == 0 || _stricmp(list.items[i].name, "files.txt") == 0 ||
-                    _stricmp(list.items[i].name, "urls.txt") == 0)) {
+                   (host_stricmp(list.items[i].name, "mod.ini") == 0 || host_stricmp(list.items[i].name, "files.txt") == 0 ||
+                    host_stricmp(list.items[i].name, "urls.txt") == 0)) {
             continue;
         } else {
             ok = file_add(scan, child, full);
@@ -350,7 +357,7 @@ static const HostModOverride *find_override(const HostModOverride *overrides, in
     if (overrides == NULL || count <= 0)
         return NULL;
     for (i = 0; i < count; i++)
-        if (overrides[i].id != NULL && _stricmp(overrides[i].id, id) == 0)
+        if (overrides[i].id != NULL && host_stricmp(overrides[i].id, id) == 0)
             return &overrides[i];
     return NULL;
 }
@@ -423,7 +430,7 @@ static int mod_add(HostCatalog *catalog, const HostFs *fs, const OfferLimits *li
     if (!entry_list(&root, fs, path))
         return 0;
     for (i = 0; i < root.count; i++)
-        if (root.items[i].is_folder && _stricmp(root.items[i].name, "scripts") == 0)
+        if (root.items[i].is_folder && host_stricmp(root.items[i].name, "scripts") == 0)
             has_scripts = 1;
     free(root.items);
     if (has_scripts) {
@@ -452,7 +459,7 @@ static int mod_add(HostCatalog *catalog, const HostFs *fs, const OfferLimits *li
         int k;
 
         for (k = i + 1; k < mod->file_count; k++)
-            if (_stricmp(mod->files[i].path, mod->files[k].path) == 0) {
+            if (host_stricmp(mod->files[i].path, mod->files[k].path) == 0) {
                 issue(catalog, "mod %s: the path %s is twice (the names differ only in case)", folder_name,
                       mod->files[i].path);
                 free(mod->files);
@@ -525,7 +532,7 @@ int host_catalog_scan_deep(HostCatalog *catalog, const HostFs *fs, const char *r
             if (overrides[i].id == NULL)
                 continue;
             for (m = 0; m < catalog->mod_count; m++)
-                if (_stricmp(catalog->mods[m].id, overrides[i].id) == 0)
+                if (host_stricmp(catalog->mods[m].id, overrides[i].id) == 0)
                     found = 1;
             if (!found)
                 issue(catalog, "an override names the mod %s, which is not in the catalog", overrides[i].id, "");
