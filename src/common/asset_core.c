@@ -66,6 +66,17 @@ static int compare_no_case(const char *a, const char *b)
     }
 }
 
+/* Say if a text starts with a prefix, with no case. */
+static int starts_with_no_case(const char *text, const char *prefix, size_t length)
+{
+    size_t i;
+
+    for (i = 0; i < length; i++)
+        if (lower((unsigned char)text[i]) != lower((unsigned char)prefix[i]) || text[i] == 0)
+            return 0;
+    return 1;
+}
+
 /* The first member of IndexEntry and of SessionEntry is the path. */
 static int compare_paths(const void *a, const void *b)
 {
@@ -417,7 +428,7 @@ static int add_from_paths(const char *const *paths, int total, size_t stride, co
         const char *path = (const char *)((const char *)paths + (size_t)i * stride);
         const char *name;
 
-        if (_strnicmp(path, slot->folder, folder_length) != 0 || path[folder_length] != '/' ||
+        if (!starts_with_no_case(path, slot->folder, folder_length) || path[folder_length] != '/' ||
             strchr(path + folder_length + 1, '/') != NULL)
             continue;
         name = path + folder_length + 1;
