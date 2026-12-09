@@ -235,6 +235,28 @@ static int same_peer(const HostAddress *a, const HostAddress *b)
     return a->port == b->port && a->ip_length == b->ip_length && memcmp(a->ip, b->ip, a->ip_length) == 0;
 }
 
+/* The version of the protocol of the peer of a connection of the game (net/packet.h, sr_peer_api). */
+static int peer_api(uint32_t ip, int port)
+{
+    HostAddress peer;
+    int api;
+
+    if (g_host == NULL)
+        return 0;
+    memset(&peer, 0, sizeof peer);
+    /* The game keeps the address as a number in the order of the host, the host library as the bytes of the network. */
+    peer.ip[0] = (uint8_t)(ip >> 24);
+    peer.ip[1] = (uint8_t)(ip >> 16);
+    peer.ip[2] = (uint8_t)(ip >> 8);
+    peer.ip[3] = (uint8_t)ip;
+    peer.ip_length = 4;
+    peer.port = (uint16_t)port;
+    lock_module(NULL);
+    api = host_peer_api(g_host, &peer);
+    unlock_module(NULL);
+    return api;
+}
+
 /* Send the welcome of host.ini to a client in the game, once. Only a client that finished the handshake counts: a
  * query or a join of the same address must not start the time. The host makes a packet only for a client that
  * reads them and that got the mod of the key, so a vanilla client gets nothing. The table has a limit: a new peer
@@ -552,6 +574,7 @@ int overrosa_server_start(uint16_t port)
     if (g_watcher == NULL)
         sv_log("OverRosa: cannot start the folder watcher, the mods are read at start only.");
     sr_packet_filter = filter;
+    sr_peer_api = peer_api;
     sv_log("OverRosa: the host runs on port %u (UDP and TCP).", (unsigned)port);
     return 1;
 }
@@ -563,6 +586,7 @@ void overrosa_server_stop(void)
     if (g_host == NULL)
         return;
     sr_packet_filter = NULL;
+    sr_peer_api = NULL;
     InterlockedExchange(&g_stop, 1);
     if (g_watcher != NULL) {
         WaitForSingleObject(g_watcher, 10000);

@@ -11,14 +11,16 @@
 /* Item types. The native client and the native server hold this many item types. Each type
  * holds one fits_in entry for each type, so the table grows with the square of this number
  * (docs/modular-audit.md, "Where the item number travels"). */
-#define CONTENT_ITEM_TYPES 256
+#define CONTENT_ITEM_TYPES 1024
 /* The base game sets up the item types below this number. */
 #define CONTENT_ITEM_TYPES_BASE 27
 
-/* The widths of the item type in the vanilla packets. A table above a width needs a new
- * OverRosa packet. A vanilla packet never changes. */
+/* The widths of the item type in the packets. The narrow widths are the ones of the original game: a vanilla
+ * client and a vanilla server use only these. The wide width is for two OverRosa peers that agree on the protocol
+ * version WIRE_API_WIDE_ITEMS (docs/protocol.md). A table above the wide width needs a wider field. */
 #define CONTENT_WIRE_SHOP_TYPE_BITS 8  /* the rows of a shop (type 5 packet, menu 10) */
 #define CONTENT_WIRE_ITEM_TYPE_BITS 9  /* event 5: bits 11 to 19 of the item key */
+#define CONTENT_WIRE_WIDE_TYPE_BITS 16 /* the same two fields, between two peers of version 2 */
 
 /* The registries of S1: the free ranges of the tables of the game (docs/modular-audit.md). */
 #define CONTENT_REGISTRY_MAX 1024

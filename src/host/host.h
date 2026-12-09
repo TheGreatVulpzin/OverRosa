@@ -205,6 +205,12 @@ typedef enum HostState {
 
 HostState host_state(const Host *host, const HostAddress *address);
 
+/* The version of the protocol (wire.h, WIRE_API) that the server and the client at this address talk: the lower of
+ * the two versions. It is 0 for an address that is not an accepted client of OverRosa (a vanilla client, an unknown
+ * address, a client that is held or refused). The server writes the packets of the game with the fields of this
+ * version (docs/protocol.md). */
+int host_peer_api(const Host *host, const HostAddress *address);
+
 /* ---- the game packets of slice S2 (docs/protocol.md) ----
  *
  * These calls make a packet for one client. The caller sends the bytes to the address of the client on the game

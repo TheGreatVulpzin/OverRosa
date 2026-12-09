@@ -67,7 +67,7 @@ Done:
 - S1: the registry core, and the registries of sounds, textures and models in the client. A new human look uses the texture registry.
 - S2: the packets of a sound and of a HUD widget, the host calls, the budget for each client and each second, the welcome of the reference server, the fuzz target `wire`. S2 is done. Two limits stay, both safe (see the S2 section).
 - The plan of S2b, S6b, the acceptance demo, the platform and the scripting design. The audit of the item table.
-- S3, first step: the item table and the kick list in their own arrays, every content limit in `src/common/content_limits.h`, and the client reads all 9 bits of the item type of event 5.
+- S3, first step: the item table and the kick list in their own arrays, every content limit in `src/common/content_limits.h`, the client reads all bits of the item type of event 5, and protocol version 2 (negotiated in the ring and the answer) makes the item type 16 bits wide in the shop rows and in event 5.
 
 Missing:
 
@@ -116,7 +116,7 @@ Not built. Each primitive is one more packet type of the free values, with an ex
 
 ### S3. Items and weapons
 
-- First step, built (2026-12-09): move the item table to its own array on the client and on the server (D2). The size is `CONTENT_ITEM_TYPES` in `src/common/content_limits.h`, with a `fits_in` entry for each type. The move also ends the overlap of the item table with the packet workspace and the kick list of the server. Every user of `sr_data_itemtype` follows (`modular-audit.md`). The owner wants a very high size. The wire limits the number that a vanilla packet can carry (`modular-audit.md`, "Where the item number travels"). A number above that limit needs a new OverRosa packet, never a change of a vanilla packet, and the owner decides it first.
+- First step, built (2026-12-09): move the item table to its own array on the client and on the server (D2). The size is `CONTENT_ITEM_TYPES` in `src/common/content_limits.h`, with a `fits_in` entry for each type. The move also ends the overlap of the item table with the packet workspace and the kick list of the server. Every user of `sr_data_itemtype` follows (`modular-audit.md`). The owner wants a very high size. The wire is wide between two OverRosa peers of protocol version 2 (`protocol.md`, "Versions"), so the size depends on the memory only: 1024 types cost 4.3 MB in each table, 4096 types cost 67 MB. A vanilla peer gets the original narrow fields.
 - SubVulpes follows the move later. `svs-followups.md` lists what it must change.
 - A file `items/<name>.ini` gives one item type: name, price, mass, fire delay, bullet type, ammo, muzzle, grip, size, and the model, texture and sounds by name. The fields come from the record `ItemType` (`sr_types.h`).
 - The id of a new item comes after the base ids, in the order of the offer. The free ids are the table size minus the base use (27).
@@ -238,7 +238,7 @@ Design only, slice S8. No code is built, and the folder `scripts/` stays refused
 - **D1. The plugin API.** The existing calls of the plugin API of SubVulpes get wider number limits when OverRosa is on. When OverRosa is off, a call over the old limit returns the same error as today. A new table `SvOverRosa` holds only what is really new (register an item, a model, a sound of a mod). The plugin API lives in SubVulpes. This plan only records the decision.
 - **D2. The item table.** The move of the item table to its own array is done here first, in the `opensubrosa_server` and the client of this repository, so it can be tested. SubVulpes follows later (`svs-followups.md`).
 - **D3. The hold of a vanilla client.** A held vanilla client keeps the screen that lets it download the client. The text of that screen is not decided.
-- **D4. Budgets and limits.** No fixed values now. Every limit and every table size is a named constant in `src/common/content_limits.h`. The item table gets a very high size by default, within the limit of the wire (256 today, see `modular-audit.md`). The benchmark tool (section 7) measures the cost.
+- **D4. Budgets and limits.** No fixed values now. Every limit and every table size is a named constant in `src/common/content_limits.h`. The item table gets a very high size by default, within the limit of the wire (1024 today, see `modular-audit.md`). The benchmark tool (section 7) measures the cost.
 - **D5. S5.** It stays in the plan as the last slice, because of its attack surface.
 - **D6. Data and scripts.** Data first, scripts for the advanced work, one shared contract (section 5).
 - **D7. Versions.** Only the owner and the team use these versions. The plan does not depend on a version number.

@@ -4,7 +4,13 @@
 
 #include <stdint.h>
 
+#include "content_limits.h"
 #include "sr_types.h"
+
+/* The key of an item in event 5: the item index, the active flag and the item type. */
+#define ITEM_KEY_INDEX_MASK 0x3ffu
+#define ITEM_KEY_ACTIVE_SHIFT 10
+#define ITEM_KEY_TYPE_SHIFT 11
 
 int pbitwrite(const uint32_t *value, uint32_t bits);
 int pbitread(uint32_t *value, uint32_t bits);
@@ -24,6 +30,14 @@ int recvpacket(void);
  * default) gives every packet to the game. */
 typedef int (*PacketFilter)(uintptr_t socket, const uint8_t *packet, int length, const void *from, int from_length);
 extern PacketFilter sr_packet_filter;
+
+/* The width of the item type in the packets. The server asks for the version of the peer of a connection (the host
+ * of OverRosa knows it) and sets sr_wide_items for each connection that it writes. The client sets sr_wide_items for
+ * its whole connection after the join flow agreed on version 2. With sr_wide_items at 0 the packets are the ones of
+ * the original game, and an item type above the base types is written as type 0 (the stand-in of S7 replaces it). */
+typedef int (*PeerApi)(uint32_t ip, int port);
+extern PeerApi sr_peer_api;
+extern int sr_wide_items;
 
 void sendpacket(uint32_t ip, uint16_t port);
 void packangle(const float *angle, uint32_t bits);

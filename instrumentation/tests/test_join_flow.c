@@ -420,12 +420,15 @@ static void reset_all(void)
         memset(&conns[i], 0, sizeof conns[i]);
 }
 
+/* The version of the protocol that the fake host puts in its rings. */
+static int ring_api = 1;
+
 static void make_ring(uint8_t out[WIRE_RING_SIZE], uint32_t number, int port, int flags)
 {
     WireRing ring;
     int i;
 
-    ring.api = 1;
+    ring.api = (uint8_t)ring_api;
     ring.flags = (uint8_t)flags;
     ring.number = number;
     for (i = 0; i < WIRE_SESSION_SIZE; i++)
@@ -976,12 +979,49 @@ static void test_tasks(void)
     join_flow_end(&flow);
 }
 
+/* The version of the protocol that the game connection talks (docs/protocol.md). */
+static void test_api(void)
+{
+    static const struct { int ring; int answered; } cases[] = {{1, 1}, {2, 2}, {7, WIRE_API}};
+    uint8_t ring[WIRE_RING_SIZE];
+    JoinHooks h = hooks();
+    WireAnswer answer;
+    size_t i;
+
+    for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        char label[64];
+
+        reset_all();
+        ring_api = cases[i].ring;
+        join_flow_start(&flow, &h, "10.0.0.5", 1);
+        make_ring(ring, 5, 4242, 1);
+        join_flow_packet(&flow, 1, ring, sizeof ring);
+        snprintf(label, sizeof label, "api: the answer names the lower version (ring %d)", cases[i].ring);
+        check(label, wire_answer_read(sent[0], sent_length[0], &answer) && answer.api == cases[i].answered &&
+                         flow.api == cases[i].answered);
+        check("api: no version for the game before the files are in use", join_flow_api(&flow) == 0);
+        flow.state = JOIN_READY;
+        check("api: the game talks the version of the answer once it may join", join_flow_api(&flow) == cases[i].answered);
+        flow.state = JOIN_NONE;
+        check("api: also when the player joins with no files", join_flow_api(&flow) == cases[i].answered);
+        join_flow_end(&flow);
+    }
+    ring_api = 1;
+    reset_all();
+    join_flow_start(&flow, &h, "10.0.0.5", 1);
+    join_flow_game_reply(&flow);
+    check("api: a server with no ring has no version", flow.state == JOIN_VANILLA && join_flow_api(&flow) == 0);
+    join_flow_end(&flow);
+    check("api: the wide item types need version 2", WIRE_API >= WIRE_API_WIDE_ITEMS);
+}
+
 int main(void)
 {
     make_data();
     test_start();
     test_ring();
     test_vanilla();
+    test_api();
     test_offer();
     test_download();
     test_github_lists();

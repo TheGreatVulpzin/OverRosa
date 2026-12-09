@@ -5,6 +5,8 @@
  * empty and the widgets go. Included after client_smoke_assets.inc (it uses asset_core_registry). */
 #include "../common/wire.h"
 #include "setup/game_packets.h"
+/* The width of the item type in the packets (net/packet.h). */
+extern int sr_wide_items;
 #include "setup/registry_reload.h"
 
 /* The welcome is one sound and two widgets: a message and an icon. */
@@ -39,7 +41,8 @@ static int modregistry(void)
         !consent_assert("registry-picture-numbers", first_picture == ASSET_TEXTURE_FIRST && picture == ASSET_TEXTURE_FIRST + 1) ||
         !consent_assert("registry-sound-loaded", registry_number_loaded(ASSET_KIND_SOUND, sound) &&
                                                      cl_data_sound_buffers[sound].loaded != 0) ||
-        !consent_assert("registry-picture-loaded", registry_number_loaded(ASSET_KIND_TEXTURE, picture))) return 0;
+        !consent_assert("registry-picture-loaded", registry_number_loaded(ASSET_KIND_TEXTURE, picture)) ||
+        !consent_assert("registry-wide-items", sr_wide_items == 1)) return 0;
 
     /* The server sends the welcome a short time after the first game packet of the client. */
     if (!wait_screen(registry_welcomed, 1, 0, 30000, "welcome packets of the server") || !shot("welcome")) return 0;

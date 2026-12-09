@@ -61,7 +61,7 @@ A mod file with one of these names replaces a slot. Every other name in the fold
 | Object packet, inventory, voice | the item number (10 or 16 bits), not the type | No type limit. |
 | Accounts on the disk (`account_db.c`) | no item | No limit. The world is not saved. |
 
-So 256 is the most that the vanilla packets carry for an item that a shop sells. A larger table needs a new OverRosa packet for the shop and for event 5. A vanilla packet never changes.
+The vanilla packets carry 256 types in a shop and 512 in event 5, and the base client masks the type of event 5 to 6 bits. Between two peers of protocol version 2 (`protocol.md`, "Versions") both fields are 16 bits wide, so the table can hold up to 65536 types. A vanilla packet never changes. A narrow peer gets a type above the base types as type 0.
 
 ## What could break when a new number appears
 

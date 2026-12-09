@@ -97,6 +97,26 @@ static void put_text(const char *text, int n)
     }
 }
 
+/* Event 5: the bits of an item key are the item index (10 bits), the active flag and the item type. A narrow peer gets
+ * the 9 bits of the original game, and a type above the base types as type 0. A wide peer gets the whole type. */
+static void write_item_param(int param)
+{
+    uint32_t index = (uint32_t)param & ITEM_KEY_INDEX_MASK;
+    uint32_t active = ((uint32_t)param >> ITEM_KEY_ACTIVE_SHIFT) & 1;
+    uint32_t type = (uint32_t)param >> ITEM_KEY_TYPE_SHIFT;
+    uint32_t key;
+    uint32_t bits = CONTENT_WIRE_ITEM_TYPE_BITS;
+
+    if (sr_wide_items) {
+        bits = CONTENT_WIRE_WIDE_TYPE_BITS;
+    } else if (type >= CONTENT_ITEM_TYPES_BASE) {
+        type = 0;
+    }
+    key = index | active << ITEM_KEY_ACTIVE_SHIFT | type << ITEM_KEY_TYPE_SHIFT;
+    bits += ITEM_KEY_TYPE_SHIFT;
+    pbitwrite(&key, bits);
+}
+
 /* Write the fields of an event after its type and tick. */
 static void write_event_body(const Event *ev)
 {
@@ -133,7 +153,7 @@ static void write_event_body(const Event *ev)
         cs_pwrite(&ev->vec, 4, 3);
         break;
     case 5:
-        put_bits(&ev->param, 20);
+        write_item_param(ev->param);
         put_bits(&ev->attach_type, 10);
         put_bits(&ev->attach_id, 10);
         put_bits(&ev->range_mode, 4);

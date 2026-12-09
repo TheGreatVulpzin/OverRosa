@@ -1448,9 +1448,11 @@ SR_STATIC_ASSERT(offsetof(Connection, listener_pos) == 0xf164, "Connection.liste
 #ifdef SR_OVERROSA_TABLES
 #include "../common/content_limits.h"
 #define SR_ITEMTYPE_CAPACITY CONTENT_ITEM_TYPES
-/* An item type of the shop and of event 5 must fit in the bits of the vanilla packets. */
-SR_STATIC_ASSERT(SR_ITEMTYPE_CAPACITY <= (1 << CONTENT_WIRE_SHOP_TYPE_BITS), "item types over the shop bits");
-SR_STATIC_ASSERT(SR_ITEMTYPE_CAPACITY <= (1 << CONTENT_WIRE_ITEM_TYPE_BITS), "item types over the event bits");
+/* An item type must fit in the wide bits of the packets. A vanilla packet carries only the base types
+ * (CONTENT_ITEM_TYPES_BASE), see net/packet.h. */
+SR_STATIC_ASSERT(SR_ITEMTYPE_CAPACITY <= (1 << CONTENT_WIRE_WIDE_TYPE_BITS), "item types over the wide bits");
+SR_STATIC_ASSERT(CONTENT_ITEM_TYPES_BASE <= (1 << CONTENT_WIRE_SHOP_TYPE_BITS), "base types over the shop bits");
+SR_STATIC_ASSERT(CONTENT_ITEM_TYPES_BASE <= (1 << CONTENT_WIRE_ITEM_TYPE_BITS), "base types over the event bits");
 SR_STATIC_ASSERT(SR_ITEMTYPE_CAPACITY >= CONTENT_ITEM_TYPES_BASE, "item types under the base");
 #else
 #define SR_ITEMTYPE_CAPACITY 64

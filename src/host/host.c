@@ -22,8 +22,10 @@ typedef struct Entry {
     char reason[HOST_REASON_SIZE];
     unsigned offered_mask;
     unsigned offered_version;
-    /* The flags of the answer of the client (WIRE_ANSWER_...). */
+    /* The flags of the answer of the client (WIRE_ANSWER_...), and the version of the protocol that both sides talk:
+     * the lower of the version of the host and of the client. */
     uint8_t answer_flags;
+    uint8_t api;
     /* The game packets of the budget second that started at budget_ms (WIRE_SOUNDS_PER_SECOND and
      * WIRE_WIDGETS_PER_SECOND). */
     uint64_t budget_ms;
@@ -386,6 +388,18 @@ static int lets_in(HostDecision decision)
     return decision == HOST_ACCEPT || decision == HOST_IGNORE;
 }
 
+int host_peer_api(const Host *host, const HostAddress *address)
+{
+    int i;
+
+    for (i = 0; i < HOST_MAX_ENTRIES; i++)
+        if (host->entries[i].used && same_address(&host->entries[i].address, address))
+            return host->entries[i].state == HOST_STATE_READY && lets_in(host->entries[i].decision)
+                       ? host->entries[i].api
+                       : 0;
+    return 0;
+}
+
 /* ---- the UDP packets ---- */
 
 static void ring_make(const Host *host, const Entry *entry, HostReply *reply)
@@ -446,6 +460,7 @@ static void on_answer(Host *host, const HostAddress *from, const uint8_t *packet
         return;
     entry->last_ms = now_ms;
     entry->answer_flags = answer.flags;
+    entry->api = answer.api < WIRE_API ? answer.api : WIRE_API;
     decide(host, entry, 1, &answer);
     entry->state = HOST_STATE_READY;
 }

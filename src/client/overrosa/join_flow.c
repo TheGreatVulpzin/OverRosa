@@ -75,6 +75,7 @@ int join_flow_packet(JoinFlow *flow, int from_server, const uint8_t *packet, siz
     flow->ring = ring;
     memset(&answer, 0, sizeof answer);
     answer.api = ring.api < WIRE_API ? ring.api : WIRE_API;
+    flow->api = answer.api;
     memcpy(answer.client, flow->hooks.client_version, 3);
     answer.flags = (uint8_t)((flow->hooks.can_load_maps ? WIRE_ANSWER_CAN_LOAD_MAPS : 0) |
                              (flow->hooks.reads_game_packets ? WIRE_ANSWER_GAME_PACKETS : 0));
@@ -91,6 +92,11 @@ void join_flow_game_reply(JoinFlow *flow)
 {
     if (flow->state == JOIN_WAITING)
         flow->state = JOIN_VANILLA;
+}
+
+int join_flow_api(const JoinFlow *flow)
+{
+    return (flow->state == JOIN_READY || flow->state == JOIN_NONE) ? flow->api : 0;
 }
 
 int join_flow_join_allowed(const JoinFlow *flow)

@@ -16,6 +16,7 @@
 #include "events.h"
 #include "packet.h"
 #include "player.h"
+#include "wire.h"
 #include "profiler.h"
 #include "sr_math.h"
 #include "sr_os.h"
@@ -599,6 +600,13 @@ static void send_new_game(Connection *c)
     sendpacket(c->ip, (uint16_t)c->port);
 }
 
+#define BUILDING_KIND_GUN_STORE 7 /* the building type of logic_gunstore_buy */
+
+static int shop_is_gun_store(int building)
+{
+    return *(const int *)((const uint8_t *)&sr_city.building_type + building * 0x9dc) == BUILDING_KIND_GUN_STORE;
+}
+
 /* The rows of the shop of the building that a player looks at (menu 10). */
 static void write_shop(int building)
 {
@@ -606,7 +614,16 @@ static void write_shop(int building)
     int count = shop[0], k;
     pbitwrite((const uint32_t *)&shop[0], 8);
     for (k = 0; k < count; k++) {
-        pbitwrite((const uint32_t *)&shop[1 + 3 * k], 8);
+        uint32_t type = (uint32_t)shop[1 + 3 * k];
+        if (sr_wide_items) {
+            pbitwrite(&type, CONTENT_WIRE_WIDE_TYPE_BITS);
+        } else {
+            /* A narrow peer sees only the base types (net/packet.h). */
+            if ((type >= CONTENT_ITEM_TYPES_BASE && shop_is_gun_store(building)) ||
+                type >= (1u << CONTENT_WIRE_SHOP_TYPE_BITS))
+                type = 0;
+            pbitwrite(&type, CONTENT_WIRE_SHOP_TYPE_BITS);
+        }
         pbitwrite((const uint32_t *)&shop[2 + 3 * k], 24);
         pbitwrite((const uint32_t *)&shop[3 + 3 * k], 4);
     }
@@ -632,6 +649,8 @@ static void send_state(Connection *c, int conn)
     int p = c->player_id, k, hid, ack, count, size, bit, end_size, end_bit;
     Player *pl = &sr_players[p];
     vec3 vel = { 0.0f, 0.0f, 0.0f };
+    /* Every field of this packet that depends on the protocol version follows the version of this peer. */
+    sr_wide_items = sr_peer_api != NULL && sr_peer_api(c->ip, c->port) >= WIRE_API_WIDE_ITEMS;
     if (p == -1 || (hid = pl->human_id) == -1 || sr_humans[hid].health < -4)
         c->listener_pos = c->camera_pos;
     else

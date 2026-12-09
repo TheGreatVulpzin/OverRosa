@@ -14,6 +14,7 @@
 #include "building_actions.h"
 #include "bullets.h"
 #include "logic.h"
+#include "packet.h"
 #include "random.h"
 #include "sr_os.h"
 #include "vectors.h"
@@ -146,11 +147,12 @@ static void event_item(const Event *event)
     if (item->active && !was_active)
         item->pos.x = item->pos.y = item->pos.z = 0.0f;
 #ifdef SR_OVERROSA_TABLES
-    /* Event 5 carries the type in 9 bits. The base masks it to 6 bits, which fits its table of 64.
-     * The native client reads every bit. A type out of its table becomes type 0, so no read of the
-     * item type table leaves the table. */
+    /* Event 5 carries the type in 9 bits, or in 16 bits between two peers of version 2. The base masks it to
+     * 6 bits, which fits its table of 64. The native client reads every bit. A type out of its table becomes
+     * type 0, so no read of the item type table leaves the table. */
     {
-        int type = (event->param >> ITEM_EVENT_TYPE_SHIFT) & ((1 << CONTENT_WIRE_ITEM_TYPE_BITS) - 1);
+        int type = (event->param >> ITEM_EVENT_TYPE_SHIFT) &
+                   ((1 << (sr_wide_items ? CONTENT_WIRE_WIDE_TYPE_BITS : CONTENT_WIRE_ITEM_TYPE_BITS)) - 1);
         item->type = type < SR_ITEMTYPE_CAPACITY ? type : 0;
     }
 #else

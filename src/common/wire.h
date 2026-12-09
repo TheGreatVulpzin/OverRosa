@@ -16,7 +16,10 @@
 #define WIRE_RING_SIZE 21
 #define WIRE_ANSWER_SIZE 22
 #define WIRE_JOIN_SIZE 46
-#define WIRE_API 1
+/* The version of the protocol. A peer talks the lower of its own version and the version of the other peer.
+ * Version 1: the first one. Version 2: the item type is wide in the shop rows and in event 5 (CONTENT_WIRE_WIDE_TYPE_BITS). */
+#define WIRE_API 2
+#define WIRE_API_WIDE_ITEMS 2
 #define WIRE_SESSION_SIZE 8
 
 /* Ring flags and answer flags. */

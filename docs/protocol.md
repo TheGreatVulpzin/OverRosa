@@ -10,7 +10,7 @@ The server rings after it gets a join from an address and port that it does not 
 
 | Ring field (0x40) | Size | Meaning |
 | --- | --- | --- |
-| `api` | 1 byte | The highest API version the server knows. |
+| `api` | 1 byte | The highest version of the game protocol that the server knows (see "Versions"). |
 | `flags` | 1 byte | Bit 0: the server has mods for clients. |
 | `number` | 4 bytes | A random number that the answer repeats. |
 | `session` | 8 bytes | A random token for the answer and for the HTTP calls. |
@@ -211,6 +211,15 @@ The client uses the lower value of its own limit and the limit that the user set
 ## Versions
 
 A change that old clients cannot read raises `api`. A new field that old clients can skip stays in version 1.
+
+Two numbers carry the name `api`. The `api` of the HTTP offer is the version of the offer format (still 1). The `api` of the ring and of the answer is the version of the game protocol (`WIRE_API`, now 2). A peer talks the lower of the two versions: the client puts it in the answer, and the host keeps it for the address (`host_peer_api`). It is 0 for a vanilla client, for a client that is held or refused, and before the answer.
+
+| Version | What changes |
+| --- | --- |
+| 1 | The first version. |
+| 2 | The item type is 16 bits wide (`CONTENT_WIRE_WIDE_TYPE_BITS`) in two fields of the state packet: the rows of a shop and event 5 (the item key: 11 bits of index and flag, then the type). |
+
+A peer of version 1 and a vanilla peer get the original fields: 8 bits in a shop row and 9 bits in event 5. A type above the base types (27) goes to such a peer as type 0, until the stand-in of S7 replaces it. The server writes each state packet with the version of its peer (`sr_peer_api`). The client reads the packets of the game with the version that the join flow agreed on, from the game reply on. Both sides decide from the same two numbers, the version of the host and the version of the client, so they cannot disagree after the answer. A later change of the game packets raises `WIRE_API` and names its version in this table.
 
 The readers are made to grow:
 

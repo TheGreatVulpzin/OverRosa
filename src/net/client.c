@@ -82,7 +82,8 @@ static void read_event_body(Event *ev, uint32_t *tmp, uint32_t *tmp2)
         read_vec(&ev->vec);
         break;
     case 5:
-        pbitread((uint32_t *)&ev->param, 20);
+        pbitread((uint32_t *)&ev->param, ITEM_KEY_TYPE_SHIFT +
+                 (sr_wide_items ? CONTENT_WIRE_WIDE_TYPE_BITS : CONTENT_WIRE_ITEM_TYPE_BITS));
         read_or_none(&ev->attach_type, tmp2, 10);
         read_or_none(&ev->attach_id, tmp2, 10);
         pbitread((uint32_t *)&ev->range_mode, 4);
@@ -392,7 +393,7 @@ static void read_shop(int building)
     int k;
     pbitread((uint32_t *)&shop[0], 8);
     for (k = 0; k < shop[0]; k++) {
-        pbitread((uint32_t *)&shop[1 + 3 * k], 8);
+        pbitread((uint32_t *)&shop[1 + 3 * k], sr_wide_items ? CONTENT_WIRE_WIDE_TYPE_BITS : CONTENT_WIRE_SHOP_TYPE_BITS);
         pbitread((uint32_t *)&shop[2 + 3 * k], 24);
         pbitread((uint32_t *)&shop[3 + 3 * k], 4);
     }

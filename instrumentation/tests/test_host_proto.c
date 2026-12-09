@@ -251,7 +251,7 @@ static void test_flow(void)
     check("flow: two mods", host_catalog(host)->mod_count == 2);
     check("flow: the first join is held and rung", join_from(host, &a, 0, &reply) == HOST_PACKET_HOST &&
                                                      reply.length == WIRE_RING_SIZE);
-    check("flow: ring fields", wire_ring_read(reply.data, reply.length, &ring) && ring.api == 1 &&
+    check("flow: ring fields", wire_ring_read(reply.data, reply.length, &ring) && ring.api == WIRE_API &&
                                    (ring.flags & WIRE_RING_HAS_MODS) && ring.http_port == 4242);
     check("flow: waiting", host_state(host, &a) == HOST_STATE_WAITING);
     for (i = 1; i < HOST_MAX_RINGS; i++) {
@@ -1457,6 +1457,47 @@ static int join_with_offer(Host *host, const HostAddress *from, uint8_t flags, O
     return ok;
 }
 
+/* The version of the protocol that a client and the host talk: the lower of the two (docs/protocol.md). */
+static void test_peer_api(void)
+{
+    static const HostAddress older = {{10, 0, 0, 1}, 4, 3001}, same = {{10, 0, 0, 2}, 4, 3002},
+                             newer = {{10, 0, 0, 3}, 4, 3003}, vanilla = {{10, 0, 0, 4}, 4, 3004};
+    const struct { const HostAddress *address; int answer_api; int expected; } peers[] = {
+        {&older, 1, 1}, {&same, WIRE_API, WIRE_API}, {&newer, WIRE_API + 5, WIRE_API}};
+    Host *host;
+    HostReply reply;
+    WireRing ring;
+    WireAnswer answer;
+    uint8_t packet[WIRE_ANSWER_SIZE];
+    size_t i;
+
+    disk_clear();
+    disk_text("mods/alpha/mod.ini", "id=alpha\nname=Alpha\nversion=1.0\nmin_api=1\n");
+    disk_file("mods/alpha/sound/alarm.wav", wav_header, sizeof wav_header, 100);
+    host = start(NULL);
+    check("api: an unknown address has no version", host_peer_api(host, &older) == 0);
+    check("api: the host rings with its own version", join_from(host, &older, 0, &reply) == HOST_PACKET_HOST &&
+                                                       wire_ring_read(reply.data, reply.length, &ring) && ring.api == WIRE_API);
+    check("api: no version before the answer", host_peer_api(host, &older) == 0);
+    for (i = 0; i < sizeof peers / sizeof peers[0]; i++) {
+        char label[64];
+
+        join_from(host, peers[i].address, 0, &reply);
+        wire_ring_read(reply.data, reply.length, &ring);
+        answer_for(&ring, &answer, 1);
+        answer.api = (uint8_t)peers[i].answer_api;
+        wire_answer_write(packet, &answer);
+        host_on_packet(host, peers[i].address, packet, sizeof packet, 0, &reply);
+        snprintf(label, sizeof label, "api: the lower version is used (answer %d)", peers[i].answer_api);
+        check(label, host_state(host, peers[i].address) == HOST_STATE_READY &&
+                         host_peer_api(host, peers[i].address) == peers[i].expected);
+    }
+    check("api: the wide item types need version 2", WIRE_API >= WIRE_API_WIDE_ITEMS && host_peer_api(host, &older) < WIRE_API_WIDE_ITEMS);
+    check("api: a vanilla client sent no answer and has no version", join_from(host, &vanilla, 0, &reply) == HOST_PACKET_HOST &&
+                                                                       host_peer_api(host, &vanilla) == 0);
+    host_destroy(host);
+}
+
 static void test_game_packets(void)
 {
     static Offer offer;
@@ -1599,6 +1640,7 @@ int main(void)
     test_request();
     test_wire_game();
     test_game_packets();
+    test_peer_api();
     disk_clear();
     printf("%d checks, %d failed\n", checks, failures);
     return failures != 0;
