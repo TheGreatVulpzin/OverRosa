@@ -532,7 +532,7 @@ int host_catalog_scan_deep(HostCatalog *catalog, const HostFs *fs, const char *r
             if (overrides[i].id == NULL)
                 continue;
             for (m = 0; m < catalog->mod_count; m++)
-                if (_stricmp(catalog->mods[m].id, overrides[i].id) == 0)
+                if (host_stricmp(catalog->mods[m].id, overrides[i].id) == 0)
                     found = 1;
             if (!found)
                 issue(catalog, "an override names the mod %s, which is not in the catalog", overrides[i].id, "");
