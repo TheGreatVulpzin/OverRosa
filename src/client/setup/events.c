@@ -27,7 +27,7 @@ enum {
     EVENT_MISSION = 12, EVENT_STOCKS = 13, EVENT_BLOCK = 15,
     EVENT_BLOCK_DAMAGE = 16, EVENT_HUMAN = 17,
     EVENT_RING_MASK = 0xffff, SOUND_AGE_LIMIT = 100,
-    ITEM_INDEX_MASK = 0x3ff, PLAYER_INDEX_MASK = 0xff,
+    ITEM_INDEX_MASK = 0x3ff, ITEM_EVENT_TYPE_SHIFT = 11, PLAYER_INDEX_MASK = 0xff,
     WORD_MASK = 0xffff, BYTE_MASK = 0xff, NIBBLE_MASK = 15,
     ITEM_MAGNUM = 10, ITEM_SMG = 6, MUZZLE_TICKS = 4,
     OBJECT_HEALTH = 100, FACE_HEALTH = 100, FACE_REPAIR_HEALTH = 8,
@@ -145,7 +145,17 @@ static void event_item(const Event *event)
     item->active = (event->param >> 10) & 1;
     if (item->active && !was_active)
         item->pos.x = item->pos.y = item->pos.z = 0.0f;
-    item->type = (event->param >> 11) & 63;
+#ifdef SR_OVERROSA_TABLES
+    /* Event 5 carries the type in 9 bits. The base masks it to 6 bits, which fits its table of 64.
+     * The native client reads every bit. A type out of its table becomes type 0, so no read of the
+     * item type table leaves the table. */
+    {
+        int type = (event->param >> ITEM_EVENT_TYPE_SHIFT) & ((1 << CONTENT_WIRE_ITEM_TYPE_BITS) - 1);
+        item->type = type < SR_ITEMTYPE_CAPACITY ? type : 0;
+    }
+#else
+    item->type = (event->param >> ITEM_EVENT_TYPE_SHIFT) & 63;
+#endif
     item->parent_human = event->attach_type;
     item->parent_item = event->attach_id;
     item->parent_slot = event->range_mode;

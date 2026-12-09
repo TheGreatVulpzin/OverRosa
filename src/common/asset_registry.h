@@ -6,22 +6,24 @@
 
 #include <stddef.h>
 
+#include "content_limits.h"
+
 /* The size of a mod id or of a name, with the final 0. */
 #define ASSET_REGISTRY_NAME_SIZE 64
 /* A key is "<mod id>:<name>". */
 #define ASSET_REGISTRY_KEY_SIZE (ASSET_REGISTRY_NAME_SIZE * 2)
 #define ASSET_REGISTRY_SEPARATOR ':'
 /* The most entries of one registry. The largest free range (the textures) has this size. */
-#define ASSET_REGISTRY_MAX 1024
+#define ASSET_REGISTRY_MAX CONTENT_REGISTRY_MAX
 
 /* The free ranges of the tables of the game (docs/modular-audit.md). The base uses the numbers below
- * the first number of each range. */
-#define ASSET_SOUND_FIRST 47
-#define ASSET_SOUND_TABLE 256
-#define ASSET_TEXTURE_FIRST 1024
-#define ASSET_TEXTURE_END 2048
-#define ASSET_MODEL_FIRST 485
-#define ASSET_MODEL_TABLE 1024
+ * the first number of each range. The values are in content_limits.h. */
+#define ASSET_SOUND_FIRST CONTENT_SOUND_FIRST
+#define ASSET_SOUND_TABLE CONTENT_SOUND_TABLE
+#define ASSET_TEXTURE_FIRST CONTENT_TEXTURE_FIRST
+#define ASSET_TEXTURE_END CONTENT_TEXTURE_END
+#define ASSET_MODEL_FIRST CONTENT_MODEL_FIRST
+#define ASSET_MODEL_TABLE CONTENT_MODEL_TABLE
 
 typedef struct AssetRegistryEntry {
     char mod[ASSET_REGISTRY_NAME_SIZE];

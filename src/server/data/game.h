@@ -193,9 +193,10 @@ extern Intersect sr_data_intersect;
 SR_STATIC_ASSERT(sizeof(sr_data_intersect) == 132, "storage intersect");
 extern SrPacketWorkspace sr_data_packet_workspace;
 SR_STATIC_ASSERT(sizeof(sr_data_packet_workspace) == 165476, "storage packet_workspace");
-#ifdef SR_OVERROSA_ITEMS_256
-extern ItemType sr_data_itemtype[256];
-SR_STATIC_ASSERT(sizeof(sr_data_itemtype) == 301056, "storage itemtype");
+#ifdef SR_OVERROSA_TABLES
+extern ItemType sr_data_itemtype[SR_ITEMTYPE_CAPACITY];
+extern uint32_t sr_data_kickedip[SR_MAX_KICKEDIP];
+extern int sr_data_numofkicked;
 #endif
 extern uint8_t sr_data_level_marks[4096];
 SR_STATIC_ASSERT(sizeof(sr_data_level_marks) == 4096, "storage level_marks");

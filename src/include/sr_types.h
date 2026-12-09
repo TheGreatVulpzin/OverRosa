@@ -1442,14 +1442,21 @@ SR_STATIC_ASSERT(offsetof(Connection, human_priority) == 0x7158, "Connection.hum
 SR_STATIC_ASSERT(offsetof(Connection, camera_pos) == 0xf158, "Connection.camera_pos");
 SR_STATIC_ASSERT(offsetof(Connection, listener_pos) == 0xf164, "Connection.listener_pos");
 
-/* The number of item types that the build holds. The native build of OverRosa grows it to 256
- * (SR_OVERROSA_ITEMS_256). Every other build keeps the original 64, so the differential
- * verification stays exact. */
-#ifdef SR_OVERROSA_ITEMS_256
-#define SR_ITEMTYPE_CAPACITY 256
+/* The number of item types that the build holds. The native build of OverRosa takes it from
+ * src/common/content_limits.h (SR_OVERROSA_TABLES). Every other build keeps the original 64, so the
+ * differential verification stays exact. */
+#ifdef SR_OVERROSA_TABLES
+#include "../common/content_limits.h"
+#define SR_ITEMTYPE_CAPACITY CONTENT_ITEM_TYPES
+/* An item type of the shop and of event 5 must fit in the bits of the vanilla packets. */
+SR_STATIC_ASSERT(SR_ITEMTYPE_CAPACITY <= (1 << CONTENT_WIRE_SHOP_TYPE_BITS), "item types over the shop bits");
+SR_STATIC_ASSERT(SR_ITEMTYPE_CAPACITY <= (1 << CONTENT_WIRE_ITEM_TYPE_BITS), "item types over the event bits");
+SR_STATIC_ASSERT(SR_ITEMTYPE_CAPACITY >= CONTENT_ITEM_TYPES_BASE, "item types under the base");
 #else
 #define SR_ITEMTYPE_CAPACITY 64
 #endif
+/* The fixed fields of an item type come before fits_in. */
+#define SR_ITEMTYPE_HEAD_SIZE 0x98
 
 /* itemtype[]: one record for each item type. */
 typedef union ItemType { struct {
@@ -1472,9 +1479,9 @@ typedef union ItemType { struct {
     vec3 size;                           /* +0x0080 setupitemtypes: products of 0x80/0x84/0x88 (likely: dimensions for mass) */
     vec3 inv_inertia;                    /* +0x008c setupitemtypes: 1 / ((b * b + c * c) / 3) from size: the inverse of the moment of inertia of a box, for a mass of 1 */
     int fits_in[SR_ITEMTYPE_CAPACITY];   /* +0x0098 linkitemtoitem: a child item goes into a parent only when fits_in[parent type] != 0 (one int for each item type) */
-#ifdef SR_OVERROSA_ITEMS_256
-}; uint8_t lf_raw[0x498]; } ItemType;
-SR_STATIC_ASSERT(sizeof(ItemType) == 0x498, "ItemType");
+#ifdef SR_OVERROSA_TABLES
+}; uint8_t lf_raw[SR_ITEMTYPE_HEAD_SIZE + 4 * SR_ITEMTYPE_CAPACITY]; } ItemType;
+SR_STATIC_ASSERT(sizeof(ItemType) == SR_ITEMTYPE_HEAD_SIZE + 4 * SR_ITEMTYPE_CAPACITY, "ItemType");
 #else
 }; uint8_t lf_raw[0x198]; } ItemType;
 SR_STATIC_ASSERT(sizeof(ItemType) == 0x198, "ItemType");

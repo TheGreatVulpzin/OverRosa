@@ -44,14 +44,24 @@ A mod file with one of these names replaces a slot. Every other name in the fold
 - `texture/`: `font01`, `dotmatrixfont`, `times`, `mouse01`, `desert01`, `twitter01`, `mic`, the 7 `cash_*` pictures, the 7 `gen_*` slots of `textures.c`.
 - `model/`: the 12 rows of `model_slots.c`.
 
-## Item types (`sr_data_itemtype`, 64 records of 0x198 bytes)
+## Item types (`sr_data_itemtype`)
 
-- The server keeps the table in `SrPacketWorkspace` (`sr_storage_types.h`, macro in `sr_storage.h`). A union puts the kick list (`kickedip`, up to `SR_MAX_KICKEDIP` = 41368 words) over the object packet (from word 2064) and the item types (from offset 0xee60). Static asserts fix the offsets and the size (0x28664).
-- The kick list can grow over the item types: `commands.c` stops only at 41368 entries. More than 15256 kicked addresses write into the item table of the server. This is in the layout of the original game. A move of the table removes it.
-- The client has its own `ItemType sr_data_itemtype[64]` (`client/data/game.c`) and its own kick list of 1024.
-- Each record holds `fits_in[64]`, one int for each type. 256 types change the record size and the static assert of `sr_types.h`.
-- Users: `src/game` through `sr_itemtypes` (`item_types.c`, `items.c`, `item_logic.c`, `item_physics.c`, `human_arms.c`, `human_items.c`, `logic.c`, `player.c`, `player_ai.c`, `collide.c`, `economy.c`), `net/commands.c`, the client (`menu/player.c`, `render/display.c`, `render/hud.c`, `render/help.c`, `render/effects.c`, `render/frame.c`, `textures/item_models.c`) and the smoke capture (a check `type < 64`).
-- The wire: `item_key` has a type of 9 bits, the inventory and the shop list 8 bits. 256 types fit. `NUM_ITEM_TYPES` (27) counts the base types.
+- The original game holds 64 records of 0x198 bytes in `SrPacketWorkspace`. There the kick list (`kickedip`, up to 41368 words) overlaps the object packet (from word 2064) and the item types (from offset 0xee60). More than 2064 kicked addresses meet the object packet, and more than 15256 meet the item table. The verification builds keep this layout.
+- The native client and the native server (`SR_OVERROSA_TABLES`) hold `CONTENT_ITEM_TYPES` records (`src/common/content_limits.h`) in their own array, and the server holds its kick list in its own array. So no table overlaps another.
+- Each record holds `fits_in[N]`, one int for each type, so the table costs (0x98 + 4 N) N bytes: 0.3 MB for 256, 1.1 MB for 512, 4.3 MB for 1024, 67 MB for 4096, on the client and on the server.
+- Users: `src/game` through `sr_itemtypes`, `net/commands.c`, the client menus, the HUD, the render and the item models, and the smoke capture.
+
+### Where the item number travels
+
+| Place | Field | Limit |
+| --- | --- | --- |
+| Event 5 (`createevent_updateitem`, `event_item`) | bits 11 to 19 of a field of 20 bits | 512 types. The base client masks it to 6 bits (64). The native client reads 9 bits and checks the table. |
+| Shop rows (`write_shop`, `read_shop`, menu 10) | 8 bits for each row | 256 types for a shop. |
+| Event 0 (a bullet) | bullet type, 4 bits | 16 bullet types (the base has 4). |
+| Object packet, inventory, voice | the item number (10 or 16 bits), not the type | No type limit. |
+| Accounts on the disk (`account_db.c`) | no item | No limit. The world is not saved. |
+
+So 256 is the most that the vanilla packets carry for an item that a shop sells. A larger table needs a new OverRosa packet for the shop and for event 5. A vanilla packet never changes.
 
 ## What could break when a new number appears
 

@@ -415,8 +415,10 @@ BondOpt sr_data_bondopt[16384];
 Radix sr_data_radix;
 Intersect sr_data_intersect;
 SrPacketWorkspace sr_data_packet_workspace;
-#ifdef SR_OVERROSA_ITEMS_256
-ItemType sr_data_itemtype[256];
+#ifdef SR_OVERROSA_TABLES
+ItemType sr_data_itemtype[SR_ITEMTYPE_CAPACITY];
+uint32_t sr_data_kickedip[SR_MAX_KICKEDIP];
+int sr_data_numofkicked;
 #endif
 uint8_t sr_data_level_marks[4096];
 int sr_data_numofsprite_models;
