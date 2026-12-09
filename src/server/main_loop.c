@@ -9,6 +9,7 @@
 
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #ifndef SR_STANDALONE
@@ -124,10 +125,33 @@ static void tick(void)
         bullettimetolive();
 }
 
+/* The time of the ticks since the last status line, in microseconds. The benchmark tool reads it
+ * (docs/bench.md), so it can measure the cost of a table size or a count of files. */
+static double g_tick_sum_us, g_tick_max_us;
+static int g_tick_count;
+
+static double clock_us(void)
+{
+    LARGE_INTEGER count, frequency;
+
+    QueryPerformanceCounter(&count);
+    QueryPerformanceFrequency(&frequency);
+    return count.QuadPart * 1e6 / frequency.QuadPart;
+}
+
+/* The period of the status line. SV_STATUS_MS shortens it for a short test run. */
+static uint32_t status_period_ms(void)
+{
+    const char *text = getenv("SV_STATUS_MS");
+    long value = text ? atol(text) : 0;
+
+    return value >= 1000 && value <= 600000 ? (uint32_t)value : 60000;
+}
+
 /* Sets the server up from the settings, then runs the ticks. */
 void __cdecl sr_dedicatedserverloop(void)
 {
-    uint32_t next, now, status_ms;
+    uint32_t next, now, status_ms, period_ms = status_period_ms();
     int i, hours, catchup, status_ticks;
 
     os_printf(getmasterserverip() ? "connection successful\n" : "connection failed\n");
@@ -197,15 +221,18 @@ void __cdecl sr_dedicatedserverloop(void)
         os_sleep(1);
         now = systemtimer();
         /* A status line every minute, so a log shows that this loop runs and how fast. */
-        if (now - status_ms >= 60000) {
+        if (now - status_ms >= period_ms) {
             uint32_t ms = now - status_ms;
             int p, players = 0, bots = 0;
             for (p = 0; p < 256; p++) {
                 if (sr_players[p].active)
                     sr_players[p].is_bot ? bots++ : players++;
             }
-            sv_log("Server status: %.1f ticks/s, %d players, %d bots",
-                   (sr_game.ticks - status_ticks) * 1000.0 / ms, players, bots);
+            sv_log("Server status: %.1f ticks/s, %d players, %d bots, tick %.0f us on average, %.0f us at most",
+                   (sr_game.ticks - status_ticks) * 1000.0 / ms, players, bots,
+                   g_tick_count ? g_tick_sum_us / g_tick_count : 0.0, g_tick_max_us);
+            g_tick_sum_us = g_tick_max_us = 0.0;
+            g_tick_count = 0;
             sv_profile_report();
             status_ms += ms;
             status_ticks = sr_game.ticks;
@@ -219,7 +246,16 @@ void __cdecl sr_dedicatedserverloop(void)
                 next += 16;
             else
                 next = systemtimer();
-            tick();
+            {
+                double started = clock_us(), spent;
+
+                tick();
+                spent = clock_us() - started;
+                g_tick_sum_us += spent;
+                g_tick_count++;
+                if (spent > g_tick_max_us)
+                    g_tick_max_us = spent;
+            }
             now = systemtimer();
         }
     }
