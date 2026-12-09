@@ -357,7 +357,7 @@ static const HostModOverride *find_override(const HostModOverride *overrides, in
     if (overrides == NULL || count <= 0)
         return NULL;
     for (i = 0; i < count; i++)
-        if (overrides[i].id != NULL && _stricmp(overrides[i].id, id) == 0)
+        if (overrides[i].id != NULL && host_stricmp(overrides[i].id, id) == 0)
             return &overrides[i];
     return NULL;
 }
