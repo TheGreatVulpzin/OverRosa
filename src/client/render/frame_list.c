@@ -7,10 +7,12 @@
 #include "asset_ids.h"
 #include "client.h"
 #include "debug/debug.h"
+#include "item_mods.h"
 #include "items.h"
 #include "math/rotate.h"
 #include "math/small_vectors.h"
 #include "render/lists.h"
+#include "setup/scene_packets.h"
 #include "setup/timers.h"
 #include "sr_runtime.h"
 #include "util.h"
@@ -22,7 +24,7 @@
 #define g_client_game (*(const ClientGameView *)&sr_data_game)
 
 enum {
-    HUMANS = SR_HUMAN_DRAWN, OBJECTS = 1024, ITEMS = 1024, CITY_OBJECTS = 1024,
+    HUMANS = SR_HUMAN_DRAWN, OBJECTS = SR_OBJECT_CAPACITY, ITEMS = SR_ITEM_CAPACITY, CITY_OBJECTS = 1024,
     FLAG_SHADOW = 1, FLAG_HIDDEN = 2,
     OBJECT_BROKEN = 3, OBJECT_HELICOPTER = 11,
     CITY_ELEVATOR = 2, FIXTURE_LAMP = 4, FIXTURE_LIGHT = 5,
@@ -76,9 +78,13 @@ static void add_humans(void)
         int skin = human_texture_id(i);
         vec3 rot[3], pos;
         uint32_t flags;
+        int look_model, look_texture;
 
         if (human->active == 0)
             continue;
+        /* A look of the server (slice S2b) gives the human a skin. */
+        if (scene_look_find(WIRE_LOOK_HUMAN, i, &look_model, &look_texture) && look_texture != 0)
+            skin = look_texture;
         resetorientation(rot);
         add_model(human_model_id(i), skin, skin, FLAG_SHADOW, &origin, rot);
         flags = head_flags(i);
@@ -184,8 +190,17 @@ static void add_objects(void)
         if (object->active == 0 || object->state == OBJECT_BROKEN)
             continue;
         distance = vectordistance(&cl_data_audio_camera.pos, &object->pos);
-        add_model(g_modellist.vehicle[object->type], g_textures.paint[object->color], g_textures.paint[0],
-                  FLAG_SHADOW, &object->pos, object->rot);
+        int look_model, look_texture;
+        int body = g_modellist.vehicle[object->type], paint = g_textures.paint[object->color];
+
+        /* A look of the server (slice S2b): a model and a texture from the registries. */
+        if (scene_look_find(WIRE_LOOK_OBJECT, i, &look_model, &look_texture)) {
+            if (look_model != 0)
+                body = look_model;
+            if (look_texture != 0)
+                paint = look_texture;
+        }
+        add_model(body, paint, g_textures.paint[0], FLAG_SHADOW, &object->pos, object->rot);
         if (object->health < 1) {
             /* The last entry of the list, also when the list was full. */
             FrameEntry *last = &cl_data_frame_models[cl_data_frame_model_count - 1];
@@ -207,7 +222,10 @@ static void add_bullets(void)
 
     for (i = 0; i < sr_data_numofbullets; ++i) {
         const Bullet *bullet = &sr_data_bullet[i];
-        add_model(g_modellist.bullet[bullet->type], g_textures.plain_orange, g_textures.plain_orange, 0,
+        /* The models are made for the 4 base types. A bullet of a mod uses the model of the first type. */
+        int model_type = (unsigned)bullet->type < 4u ? bullet->type : 0;
+
+        add_model(g_modellist.bullet[model_type], g_textures.plain_orange, g_textures.plain_orange, 0,
                   &bullet->pos, &bullet->side);
     }
 }
@@ -228,6 +246,17 @@ static int item_shows(const Item *item)
     return item->parent_human == -1 || item->parent_slot < 3;
 }
 
+/* A type with no model of its own (a mod item without a model) shows the briefcase, so the item is not invisible. */
+int frame_item_model(int type)
+{
+    int model;
+
+    if (type < NUM_ITEM_TYPES)
+        return g_modellist.item[type];
+    model = item_mods_model(type);
+    return model >= 0 ? model : g_modellist.item[ITEM_BRIEFCASE];
+}
+
 /* A stack of bills: one thin model for each bill, from the top down, in the color of its value.
  * In a hand the stack fans out, and the last bill turns more. */
 static void add_bills(const Item *item)
@@ -245,7 +274,7 @@ static void add_bills(const Item *item)
         int value = (int)(item->bills_mask >> ((b * 3) & 0x1f) & 7);
         int cash = g_textures.cash[value];
 
-        add_model(g_modellist.item[item->type], cash, cash, FLAG_SHADOW, &pos, rot);
+        add_model(frame_item_model(item->type), cash, cash, FLAG_SHADOW, &pos, rot);
         scaleaddvectors(&pos, &pos, &rot[1], -0.015625f);
         if (item->parent_human == -1)
             continue;
@@ -268,6 +297,9 @@ static void add_bills(const Item *item)
 static int item_texture(const Item *item)
 {
     int texture = item->type == ITEM_45_BULLETS ? g_textures.plain_orange : g_textures.half_brown;
+
+    if (item->type >= NUM_ITEM_TYPES)
+        return item_mods_texture(item->type) >= 0 ? item_mods_texture(item->type) : texture;
 
     if (item->type == ITEM_CASH)
         texture = g_textures.cash[1];
@@ -299,8 +331,16 @@ static void add_items(void)
             add_bills(item);
             continue;
         }
+        int look_model, look_texture, model = frame_item_model(item->type);
+
         texture = item_texture(item);
-        add_model(g_modellist.item[item->type], texture, texture, FLAG_SHADOW, &item->pos, item->rot);
+        if (scene_look_find(WIRE_LOOK_ITEM, i, &look_model, &look_texture)) {
+            if (look_model != 0)
+                model = look_model;
+            if (look_texture != 0)
+                texture = look_texture;
+        }
+        add_model(model, texture, texture, FLAG_SHADOW, &item->pos, item->rot);
     }
 }
 

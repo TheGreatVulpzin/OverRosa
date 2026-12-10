@@ -1,0 +1,683 @@
+/* The scene packets of OverRosa slice S2b on the client. The state here is only for the draw. The game code never
+ * reads it, and a server cannot change the collision, the physics or any rule with it. Each state goes away when its
+ * time is over, when the session of mods ends, or when the server clears it. */
+#include "setup/scene_packets.h"
+
+#include <math.h>
+#include <string.h>
+
+#include "asset_core.h"
+#include "audio/sound_create.h"
+#include "client.h"
+#include "input/keyboard.h"
+#include "random.h"
+#include "sr_os.h"
+#include "render/draw2d.h"
+#include "render/sprite_models.h"
+#include "render/sprite_pool.h"
+#include "render/sprites.h"
+#include "render/text.h"
+#include "render/view.h"
+#include "textures/opengl.h"
+#include "setup/registry_reload.h"
+#include "sr_math.h"
+#include "sr_runtime.h"
+#include "system_libs.h"
+#include "vectors.h"
+
+#define TENTH_MS 100u
+#define LOOK_TABLE 64
+/* The speed of a particle, in the units of the game for one tick (the values of a hit of a bullet). */
+#define EFFECT_SPEED 0.03333333507180214f
+#define EFFECT_MIN_SPEED 0.008333333767950535f
+#define EFFECT_SIZE_BASE 0.0625f
+#define SPRITE_MODEL_DEBRIS 1
+#define FLASH_SIZE_SCALE 4.0f
+#define SHAKE_UNITS 0.15f
+#define SCREEN_WIDTH 1024.0f
+#define SCREEN_HEIGHT 640.0f
+#define MARKER_TEXT_SIZE 16.0f
+#define MARKER_SQUARE 12.0f
+#define MARKER_EDGE 24.0f
+#define NO_TEXTURE (-1)
+#define DRAW_CENTER_X 1
+#define DRAW_CENTER_Y 4
+#define DRAW_CENTER_BOTH (DRAW_CENTER_X | DRAW_CENTER_Y)
+#define COLOR_SCALE (1.0f / 255.0f)
+#define HOUR_RADIANS 0.2617993877991494f
+#define NEAR_Z 0.0625f
+#define HOURS_NOON 12.0f
+
+typedef struct Timed {
+    int used;
+    uint32_t start_ms;
+    uint32_t until_ms;
+} Timed;
+
+typedef struct LookEntry {
+    int used;
+    WireLook look;
+} LookEntry;
+
+typedef struct TagEntry {
+    Timed time;
+    WireTag tag;
+} TagEntry;
+
+/* A particle of an effect with a texture of a mod. Its time is in milliseconds. */
+typedef struct SceneParticle {
+    int used;
+    int texture;
+    int kind;
+    vec3 pos, vel;
+    float size;
+    uint32_t start_ms, life_ms, last_ms;
+} SceneParticle;
+
+#define PARTICLE_TABLE 128
+#define PARTICLE_LIFE_MIN_MS 600u
+#define PARTICLE_LIFE_RANGE_MS 600u
+#define TICK_MS 16.6666f
+#define SMOKE_RISE 0.0004f
+#define PARTICLE_GRAVITY 0.0027222223579883575f
+#define PARTICLE_GROWTH 1.5f
+#define PARTICLE_SIZE 0.25f
+#define TAG_DISTANCE 48.0f
+#define TAG_TEXT_SIZE 0.5f
+#define TAG_FLAGS 0xc1
+#define TAG_HEIGHT_HUMAN 1.5f
+#define TAG_HEIGHT_ITEM 0.4f
+#define TAG_HEIGHT_OBJECT 1.5f
+#define BILLBOARD_FLAGS 5
+
+typedef struct MarkerEntry {
+    Timed time;
+    WireMarker marker;
+} MarkerEntry;
+
+static SceneStats stats;
+static LookEntry looks[LOOK_TABLE];
+static MarkerEntry markers[WIRE_MARKER_SLOTS];
+static TagEntry tags[WIRE_TAG_SLOTS];
+static SceneParticle particles[PARTICLE_TABLE];
+static Timed shake_time, fade_time, hold_time, tint_time, fog_time, hour_time, color_time;
+static WireCamera shake, fade, hold;
+static WireTint tint;
+static WireSky fog, hour, sky_color;
+/* The audio camera before scene_camera_begin changed it. */
+static vec3 saved_pos, saved_rot[3];
+static int camera_changed;
+
+static uint32_t now_ms(void)
+{
+    return SDL_GetTicks();
+}
+
+static void start(Timed *time, int tenths)
+{
+    time->used = 1;
+    time->start_ms = now_ms();
+    time->until_ms = time->start_ms + (uint32_t)tenths * TENTH_MS;
+}
+
+/* The part of the time that is left, from 1 at the start to 0 at the end. */
+static float left(const Timed *time)
+{
+    uint32_t now = now_ms(), length = time->until_ms - time->start_ms;
+
+    if (!time->used || length == 0 || (int32_t)(now - time->until_ms) >= 0)
+        return 0.0f;
+    return (float)(time->until_ms - now) / (float)length;
+}
+
+static void drop_if_over(Timed *time)
+{
+    if (time->used && (int32_t)(now_ms() - time->until_ms) >= 0)
+        time->used = 0;
+}
+
+/* Take the states away that are over. The session of mods ends them all: a server that left cannot leave a camera or a
+ * color on the screen. */
+static void expire(void)
+{
+    int i;
+
+    if (!asset_core_session_active())
+        scene_clear_all();
+    drop_if_over(&shake_time);
+    drop_if_over(&fade_time);
+    drop_if_over(&hold_time);
+    drop_if_over(&tint_time);
+    drop_if_over(&fog_time);
+    drop_if_over(&hour_time);
+    drop_if_over(&color_time);
+    for (i = 0; i < WIRE_MARKER_SLOTS; i++)
+        drop_if_over(&markers[i].time);
+    stats.markers_active = 0;
+    for (i = 0; i < WIRE_MARKER_SLOTS; i++)
+        stats.markers_active += markers[i].time.used;
+    for (i = 0; i < WIRE_TAG_SLOTS; i++)
+        drop_if_over(&tags[i].time);
+    stats.tags_active = 0;
+    for (i = 0; i < WIRE_TAG_SLOTS; i++)
+        stats.tags_active += tags[i].time.used;
+    stats.shake_active = shake_time.used;
+    stats.fade_active = fade_time.used;
+    stats.hold_active = hold_time.used;
+    stats.tint_active = tint_time.used;
+    stats.fog_active = fog_time.used;
+    stats.hour_active = hour_time.used;
+    stats.sky_color_active = color_time.used;
+}
+
+void scene_clear_all(void)
+{
+    memset(looks, 0, sizeof looks);
+    memset(markers, 0, sizeof markers);
+    memset(tags, 0, sizeof tags);
+    memset(particles, 0, sizeof particles);
+    memset(&shake_time, 0, sizeof shake_time);
+    memset(&fade_time, 0, sizeof fade_time);
+    memset(&hold_time, 0, sizeof hold_time);
+    memset(&tint_time, 0, sizeof tint_time);
+    memset(&fog_time, 0, sizeof fog_time);
+    memset(&hour_time, 0, sizeof hour_time);
+    memset(&color_time, 0, sizeof color_time);
+    stats.looks_active = 0;
+}
+
+/* ---- the effect ---- */
+
+/* The particles of an effect that has a texture of a mod. A full table drops the new particles. */
+static void spawn_particles(const WireEffect *effect)
+{
+    int i, p = 0;
+
+    for (i = 0; i < effect->count; i++) {
+        SceneParticle *particle = NULL;
+        vec3 velocity;
+
+        for (; p < PARTICLE_TABLE; p++)
+            if (!particles[p].used) {
+                particle = &particles[p++];
+                break;
+            }
+        if (particle == NULL)
+            return;
+        getrandomvector3d((float *)&velocity, EFFECT_SPEED * effect->scale, EFFECT_MIN_SPEED);
+        velocity.x += effect->dir[0] * EFFECT_SPEED * effect->scale;
+        velocity.y += effect->dir[1] * EFFECT_SPEED * effect->scale;
+        velocity.z += effect->dir[2] * EFFECT_SPEED * effect->scale;
+        particle->used = 1;
+        particle->texture = effect->texture;
+        particle->kind = effect->kind;
+        particle->pos = (vec3){effect->place[0], effect->place[1], effect->place[2]};
+        particle->vel = velocity;
+        particle->size = PARTICLE_SIZE * effect->scale;
+        particle->start_ms = particle->last_ms = now_ms();
+        particle->life_ms = PARTICLE_LIFE_MIN_MS + (unsigned)os_rand() % PARTICLE_LIFE_RANGE_MS;
+        stats.textured_particles++;
+    }
+}
+
+void scene_effect(const WireEffect *effect)
+{
+    vec3 place = {effect->place[0], effect->place[1], effect->place[2]};
+    int i;
+
+    stats.effects++;
+    if (effect->texture != 0) {
+        spawn_particles(effect);
+        return;
+    }
+    for (i = 0; i < effect->count; i++) {
+        vec3 velocity;
+        float size = (float)(((unsigned)os_rand() & 31u) / 4096.0 + EFFECT_SIZE_BASE * 0.25) * effect->scale;
+        int made = -1;
+
+        getrandomvector3d((float *)&velocity, EFFECT_SPEED * effect->scale, EFFECT_MIN_SPEED);
+        /* The direction of the effect pushes the particles. */
+        velocity.x += effect->dir[0] * EFFECT_SPEED * effect->scale;
+        velocity.y += effect->dir[1] * EFFECT_SPEED * effect->scale;
+        velocity.z += effect->dir[2] * EFFECT_SPEED * effect->scale;
+        switch (effect->kind) {
+        case WIRE_EFFECT_SPARKS:
+            made = createsprite(SPRITE_SPARK, &place, &velocity, size);
+            break;
+        case WIRE_EFFECT_FLASH:
+            made = createsprite(SPRITE_SPARK, &place, &velocity, size * FLASH_SIZE_SCALE);
+            break;
+        case WIRE_EFFECT_BLOOD:
+            made = createsprite(SPRITE_STAIN, &place, &velocity, size * 4.0f);
+            break;
+        default: {
+            /* Smoke and dust are pieces of debris that fly less far. */
+            vec3 rot[3];
+
+            resetorientation(rot);
+            velocity.x *= 0.5f;
+            velocity.y *= 0.5f;
+            velocity.z *= 0.5f;
+            made = createsprite_model(SPRITE_MODEL_DEBRIS, &place, &velocity, rot);
+            break;
+        }
+        }
+        if (made >= 0)
+            stats.effect_sprites++;
+    }
+}
+
+/* ---- the look ---- */
+
+void scene_look(const WireLook *look)
+{
+    int i, free_slot = -1;
+
+    stats.looks++;
+    for (i = 0; i < LOOK_TABLE; i++) {
+        if (looks[i].used && looks[i].look.entity == look->entity && looks[i].look.index == look->index) {
+            if (look->model == 0 && look->texture == 0)
+                looks[i].used = 0;
+            else
+                looks[i].look = *look;
+            goto count;
+        }
+        if (!looks[i].used && free_slot < 0)
+            free_slot = i;
+    }
+    /* A look that takes the look away, for an entity with no look, has nothing to do. A full table ignores the packet. */
+    if (look->model != 0 || look->texture != 0) {
+        if (free_slot < 0)
+            return;
+        looks[free_slot].used = 1;
+        looks[free_slot].look = *look;
+    }
+count:
+    stats.looks_active = 0;
+    for (i = 0; i < LOOK_TABLE; i++)
+        stats.looks_active += looks[i].used;
+}
+
+int scene_look_find(int entity, int index, int *model, int *texture)
+{
+    int i;
+
+    *model = 0;
+    *texture = 0;
+    if (!asset_core_session_active())
+        return 0;
+    for (i = 0; i < LOOK_TABLE; i++) {
+        const WireLook *look = &looks[i].look;
+
+        if (!looks[i].used || look->entity != entity || look->index != index)
+            continue;
+        /* The file can go with its mod while the look is on: then the base file stays. */
+        if (look->model != 0 && registry_number_loaded(ASSET_KIND_MODEL, look->model))
+            *model = look->model;
+        if (look->texture != 0 && registry_number_loaded(ASSET_KIND_TEXTURE, look->texture))
+            *texture = look->texture;
+        return *model != 0 || *texture != 0;
+    }
+    return 0;
+}
+
+/* ---- the camera ---- */
+
+void scene_camera(const WireCamera *camera)
+{
+    stats.cameras++;
+    switch (camera->kind) {
+    case WIRE_CAMERA_CLEAR:
+        memset(&shake_time, 0, sizeof shake_time);
+        memset(&fade_time, 0, sizeof fade_time);
+        memset(&hold_time, 0, sizeof hold_time);
+        break;
+    case WIRE_CAMERA_SHAKE:
+        shake = *camera;
+        start(&shake_time, camera->tenths);
+        break;
+    case WIRE_CAMERA_FADE:
+        fade = *camera;
+        start(&fade_time, camera->tenths);
+        break;
+    default:
+        hold = *camera;
+        start(&hold_time, camera->tenths);
+        break;
+    }
+}
+
+/* The turn of a camera that looks from "pos" at "target": the rows are the right, the up and the back of the view. The
+ * view looks along the minus z axis when the turn is the identity. Return 0 when the two places are the same. */
+static int look_at(vec3 rot[3], const float pos[3], const float target[3])
+{
+    vec3 forward = {target[0] - pos[0], target[1] - pos[1], target[2] - pos[2]};
+    vec3 up = {0.0f, 1.0f, 0.0f};
+    vec3 right;
+
+    if (vectorlength(&forward) < NEAR_Z)
+        return 0;
+    normalizevector(&forward, &forward);
+    /* A view straight up or down has no right: the x axis is used. */
+    if (fabsf(forward.y) > 0.999f)
+        up = (vec3){0.0f, 0.0f, -1.0f};
+    crossproduct(&right, &forward, &up);
+    normalizevector(&right, &right);
+    rot[0] = right;
+    crossproduct(&rot[1], &right, &forward);
+    normalizevector(&rot[1], &rot[1]);
+    rot[2].x = -forward.x;
+    rot[2].y = -forward.y;
+    rot[2].z = -forward.z;
+    return 1;
+}
+
+void scene_camera_begin(void)
+{
+    vec3 rot[3];
+
+    camera_changed = 0;
+    expire();
+    /* The menu key ends a hold: a server can never keep the player in a view. */
+    if (hold_time.used && cl_data_keyboard[KEY_ESCAPE])
+        hold_time.used = 0;
+    if (!hold_time.used && !shake_time.used)
+        return;
+    saved_pos = cl_data_audio_camera.pos;
+    memcpy(saved_rot, cl_data_audio_camera.rot, sizeof saved_rot);
+    camera_changed = 1;
+    if (hold_time.used && look_at(rot, hold.pos, hold.target)) {
+        cl_data_audio_camera.pos = (vec3){hold.pos[0], hold.pos[1], hold.pos[2]};
+        memcpy(cl_data_audio_camera.rot, rot, sizeof rot);
+    }
+    if (shake_time.used) {
+        float amount = shake.strength * SHAKE_UNITS * left(&shake_time);
+        vec3 offset;
+
+        getrandomvector3d((float *)&offset, amount, 0.0f);
+        addvectors(&cl_data_audio_camera.pos, &cl_data_audio_camera.pos, &offset);
+    }
+}
+
+void scene_camera_end(void)
+{
+    if (!camera_changed)
+        return;
+    cl_data_audio_camera.pos = saved_pos;
+    memcpy(cl_data_audio_camera.rot, saved_rot, sizeof saved_rot);
+    camera_changed = 0;
+}
+
+/* ---- the tint ---- */
+
+void scene_tint(const WireTint *packet)
+{
+    stats.tints++;
+    if (packet->tenths == 0) {
+        memset(&tint_time, 0, sizeof tint_time);
+        return;
+    }
+    tint = *packet;
+    start(&tint_time, packet->tenths);
+}
+
+/* ---- the sky ---- */
+
+void scene_sky(const WireSky *sky)
+{
+    stats.skies++;
+    switch (sky->kind) {
+    case WIRE_SKY_CLEAR:
+        memset(&fog_time, 0, sizeof fog_time);
+        memset(&hour_time, 0, sizeof hour_time);
+        memset(&color_time, 0, sizeof color_time);
+        break;
+    case WIRE_SKY_FOG:
+        fog = *sky;
+        start(&fog_time, sky->tenths);
+        break;
+    case WIRE_SKY_COLOR:
+        sky_color = *sky;
+        start(&color_time, sky->tenths);
+        break;
+    default:
+        hour = *sky;
+        start(&hour_time, sky->tenths);
+        break;
+    }
+}
+
+int scene_sky_tilt(float *tilt)
+{
+    drop_if_over(&hour_time);
+    if (!hour_time.used || !asset_core_session_active())
+        return 0;
+    /* The sun is straight up at noon and under the ground at midnight. */
+    *tilt = fabsf(hour.value - HOURS_NOON) * HOUR_RADIANS;
+    return 1;
+}
+
+int scene_sky_ambient(float color[3])
+{
+    int i;
+
+    drop_if_over(&color_time);
+    if (!color_time.used || !asset_core_session_active())
+        return 0;
+    for (i = 0; i < 3; i++)
+        color[i] = (float)sky_color.color[i] * COLOR_SCALE;
+    return 1;
+}
+
+int scene_sky_far(float *distance)
+{
+    drop_if_over(&fog_time);
+    if (!fog_time.used || !asset_core_session_active())
+        return 0;
+    *distance = fog.value;
+    return 1;
+}
+
+/* ---- the marker ---- */
+
+void scene_marker(const WireMarker *marker)
+{
+    MarkerEntry *entry = &markers[marker->slot];
+
+    stats.markers++;
+    if (marker->kind == WIRE_MARKER_CLEAR) {
+        memset(entry, 0, sizeof *entry);
+        return;
+    }
+    entry->marker = *marker;
+    start(&entry->time, marker->tenths);
+}
+
+/* The place of a point of the world on the 2D layer. Return 1 when the point is in front of the camera. "x" and "y" can
+ * be outside the screen. */
+static int project(const float world[3], float *x, float *y)
+{
+    const vec3 *right = &cl_data_audio_camera.rot[0], *up = &cl_data_audio_camera.rot[1], *back = &cl_data_audio_camera.rot[2];
+    vec3 d = {world[0] - cl_data_audio_camera.pos.x, world[1] - cl_data_audio_camera.pos.y,
+              world[2] - cl_data_audio_camera.pos.z};
+    float scale = cl_data_audio_camera.projection, depth = -dotproduct(&d, back);
+
+    if (!(scale > 0.0f))
+        return 0;
+    /* A point behind the camera still gets a place: the arrow uses it to find the side. */
+    if (depth < NEAR_Z) {
+        float flip = depth < 0.0f ? -1.0f : 1.0f;
+
+        *x = SCREEN_WIDTH * 0.5f - flip * dotproduct(&d, right) * SCREEN_WIDTH;
+        *y = SCREEN_HEIGHT * 0.5f + flip * dotproduct(&d, up) * SCREEN_WIDTH;
+        return 0;
+    }
+    *x = SCREEN_WIDTH * 0.5f + SCREEN_WIDTH * 0.5f * (dotproduct(&d, right) / depth) / scale;
+    *y = SCREEN_HEIGHT * 0.5f - SCREEN_WIDTH * 0.5f * (dotproduct(&d, up) / depth) / scale;
+    return 1;
+}
+
+static float clampf(float value, float low, float high)
+{
+    return value < low ? low : value > high ? high : value;
+}
+
+static void draw_marker(const MarkerEntry *entry)
+{
+    const WireMarker *marker = &entry->marker;
+    float x, y, red = marker->color[0] * COLOR_SCALE, green = marker->color[1] * COLOR_SCALE,
+                blue = marker->color[2] * COLOR_SCALE;
+    int in_front = project(marker->place, &x, &y);
+
+    if (marker->kind == WIRE_MARKER_PLACE) {
+        if (!in_front || x < 0.0f || x > SCREEN_WIDTH || y < 0.0f || y > SCREEN_HEIGHT)
+            return;
+        drawbitmap(NO_TEXTURE, x, y, MARKER_SQUARE, MARKER_SQUARE, DRAW_CENTER_BOTH, red, green, blue, 0.9f);
+        if (marker->text[0] != 0)
+            drawtext("/s", x, y - MARKER_SQUARE - MARKER_TEXT_SIZE * 0.5f, MARKER_TEXT_SIZE, DRAW_CENTER_X, red, green, blue,
+                     1.0f, marker->text);
+        return;
+    }
+    /* An arrow on the edge of the screen points to the place. A place on the screen gets an arrow above it. */
+    {
+        const char *glyph = "v";
+        float edge_x = clampf(x, MARKER_EDGE, SCREEN_WIDTH - MARKER_EDGE), edge_y = clampf(y, MARKER_EDGE, SCREEN_HEIGHT - MARKER_EDGE);
+
+        if (!in_front || edge_x != x || edge_y != y) {
+            float dx = x - SCREEN_WIDTH * 0.5f, dy = y - SCREEN_HEIGHT * 0.5f;
+
+            if (fabsf(dx) * SCREEN_HEIGHT > fabsf(dy) * SCREEN_WIDTH)
+                glyph = dx < 0.0f ? "<" : ">";
+            else
+                glyph = dy < 0.0f ? "^" : "v";
+            x = edge_x;
+            y = edge_y;
+        } else {
+            y -= MARKER_SQUARE * 2.0f;
+        }
+        drawtext("/s", x, y, MARKER_TEXT_SIZE * 2.0f, DRAW_CENTER_BOTH, red, green, blue, 1.0f, glyph);
+        if (marker->text[0] != 0)
+            drawtext("/s", x, y + MARKER_TEXT_SIZE * 1.5f, MARKER_TEXT_SIZE, DRAW_CENTER_X, red, green, blue, 1.0f, marker->text);
+    }
+}
+
+void scene_draw(void)
+{
+    int i;
+
+    expire();
+    if (tint_time.used)
+        drawbitmap(NO_TEXTURE, 0.0f, 0.0f, SCREEN_WIDTH, SCREEN_HEIGHT, 0, tint.rgba[0] * COLOR_SCALE, tint.rgba[1] * COLOR_SCALE,
+                   tint.rgba[2] * COLOR_SCALE, tint.rgba[3] * COLOR_SCALE);
+    if (fade_time.used)
+        drawbitmap(NO_TEXTURE, 0.0f, 0.0f, SCREEN_WIDTH, SCREEN_HEIGHT, 0, fade.color[0] * COLOR_SCALE,
+                   fade.color[1] * COLOR_SCALE, fade.color[2] * COLOR_SCALE, fade.strength * left(&fade_time));
+    for (i = 0; i < WIRE_MARKER_SLOTS; i++)
+        if (markers[i].time.used)
+            draw_marker(&markers[i]);
+}
+
+/* ---- the tag ---- */
+
+void scene_tag(const WireTag *tag)
+{
+    TagEntry *entry = &tags[tag->slot];
+
+    stats.tags++;
+    if (tag->kind == WIRE_TAG_CLEAR) {
+        memset(entry, 0, sizeof *entry);
+        return;
+    }
+    entry->tag = *tag;
+    start(&entry->time, tag->tenths);
+}
+
+/* The place of the text of a tag in the world. Return 0 when the entity is gone: the tag goes with it. */
+static int tag_point(const WireTag *tag, vec3 *point)
+{
+    switch (tag->kind) {
+    case WIRE_TAG_HUMAN:
+        if (tag->index >= SR_HUMAN_CAPACITY || !sr_data_human[tag->index].active)
+            return 0;
+        *point = sr_data_human[tag->index].pos;
+        point->y += TAG_HEIGHT_HUMAN;
+        return 1;
+    case WIRE_TAG_ITEM:
+        if (tag->index >= SR_ITEM_CAPACITY || !sr_data_item[tag->index].active)
+            return 0;
+        *point = sr_data_item[tag->index].pos;
+        point->y += TAG_HEIGHT_ITEM;
+        return 1;
+    case WIRE_TAG_OBJECT:
+        if (tag->index >= SR_OBJECT_CAPACITY || !sr_data_object[tag->index].active)
+            return 0;
+        *point = sr_data_object[tag->index].pos;
+        point->y += TAG_HEIGHT_OBJECT;
+        return 1;
+    default:
+        *point = (vec3){tag->place[0], tag->place[1], tag->place[2]};
+        return 1;
+    }
+}
+
+static void draw_particles(void)
+{
+    uint32_t now = now_ms();
+    int i;
+
+    for (i = 0; i < PARTICLE_TABLE; i++) {
+        SceneParticle *particle = &particles[i];
+        float age, ticks, size;
+
+        if (!particle->used)
+            continue;
+        if (now - particle->start_ms >= particle->life_ms || !registry_number_loaded(ASSET_KIND_TEXTURE, particle->texture)) {
+            particle->used = 0;
+            continue;
+        }
+        ticks = (float)(now - particle->last_ms) / TICK_MS;
+        particle->last_ms = now;
+        particle->vel.y += (particle->kind == WIRE_EFFECT_SMOKE ? SMOKE_RISE : -PARTICLE_GRAVITY) * ticks;
+        particle->pos.x += particle->vel.x * ticks;
+        particle->pos.y += particle->vel.y * ticks;
+        particle->pos.z += particle->vel.z * ticks;
+        age = (float)(now - particle->start_ms) / (float)particle->life_ms;
+        size = particle->size * (particle->kind == WIRE_EFFECT_SMOKE || particle->kind == WIRE_EFFECT_DUST ? 1.0f + age * PARTICLE_GROWTH : 1.0f);
+        glPushMatrix();
+        setupobjectrender(&particle->pos, cl_data_audio_camera.rot);
+        drawbitmap(particle->texture, 0.0f, 0.0f, size, size, BILLBOARD_FLAGS, 1.0f, 1.0f, 1.0f, 1.0f - age);
+        glPopMatrix();
+    }
+}
+
+void scene_draw_world(void)
+{
+    int i;
+
+    expire();
+    for (i = 0; i < WIRE_TAG_SLOTS; i++) {
+        TagEntry *entry = &tags[i];
+        vec3 point;
+
+        if (!entry->time.used)
+            continue;
+        if (!tag_point(&entry->tag, &point)) {
+            entry->time.used = 0;
+            continue;
+        }
+        if (!(vectordistance(&cl_data_audio_camera.pos, &point) < TAG_DISTANCE))
+            continue;
+        glPushMatrix();
+        setupobjectrender(&point, cl_data_audio_camera.rot);
+        drawtext("/s", 0.0f, 0.0f, TAG_TEXT_SIZE, TAG_FLAGS, entry->tag.color[0] * COLOR_SCALE, entry->tag.color[1] * COLOR_SCALE,
+                 entry->tag.color[2] * COLOR_SCALE, 1.0f, entry->tag.text);
+        glPopMatrix();
+    }
+    draw_particles();
+}
+
+const SceneStats *scene_stats(void)
+{
+    expire();
+    return &stats;
+}

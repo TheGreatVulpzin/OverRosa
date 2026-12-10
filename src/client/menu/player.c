@@ -259,7 +259,8 @@ void __cdecl playermenu_building_buy(int index)
         }
         if (type == BUILDING_GUNS) {
             text[0] = '\0';
-            strcat(text, sr_data_itemtype[row[0]].name);
+            /* The type comes from the server: a type that the table does not hold has no name. */
+            strcat(text, (unsigned)row[0] < SR_ITEMTYPE_CAPACITY ? sr_data_itemtype[row[0]].name : "?");
             buy_button(text, y, &player->menu_action, i + 1, row[1]);
             if (player->money < row[1])
                 setmenuitem(OPTION_DISABLED);

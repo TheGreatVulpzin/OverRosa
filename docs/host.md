@@ -51,11 +51,17 @@ The server gives a function that runs once for each client, when its answer arri
 
 The function gets the address, the API version, the client version and whether the client can load maps. A value that is not one of the four refuses the client.
 
+## Files of item records (slice S3)
+
+A file `items/<file>.ini` is a world file. The host checks it with the reader of the game (`src/common/item_records.c`). The offer lists the file as a client gets it: without the keys of the server group (`price`). The size and the hash in the offer are the size and the hash of these bytes, and the downloads send the same bytes. The game of the server reads the whole file from its own disk. The key `shop=1` is in the server group too: it puts the type in the gun stores.
+
 ## Game packets (slice S2)
 
 `host_play_sound` and `host_show_widget` make a game packet for one client (`protocol.md`). The caller sends the bytes to the address of the client on the game socket. A sound or an icon is named by a key `<mod id>:<name>`, for example `radio:alarm` for the file `sound/alarm.wav` of the mod `radio`. The module gives the key the number that the client gives to the same file.
 
 A call returns 0, and the server sends nothing, when the client did not set the game packet flag in its answer (a vanilla client or an older OverRosa), when the policy did not accept it, when its offer is from an older catalog (after a reload it must join again), when the mods of its offer have no such key, when a value is outside the limits, or when the client already got its budget of the second (20 sounds and 8 widgets). A client that did not take an optional mod has no file for the number and ignores the packet.
+
+`host_show_effect`, `host_set_look`, `host_set_camera`, `host_set_tint`, `host_set_sky`, `host_set_marker` and `host_set_tag` (slice S2b) work the same way for the scene packets 0x45 to 0x4B. A look names its files by key. The color, the kind and the time of each call are checked against the limits of `wire.h`: a number outside a byte is refused, not cut. The effects have a budget of 20 and the five other types share a budget of 8 in one second.
 
 The calls take the lock of the module like the other calls. The module builds the registries of a set of offered mods once and keeps them until the catalog or the set changes.
 

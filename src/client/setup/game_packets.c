@@ -19,6 +19,7 @@
 #include "render/draw2d.h"
 #include "render/text.h"
 #include "setup/registry_reload.h"
+#include "setup/scene_packets.h"
 #include "sr_runtime.h"
 #include "wire.h"
 
@@ -47,26 +48,38 @@ static GamePacketStats stats;
 static ShownWidget shown[WIRE_WIDGET_SLOTS];
 /* The budget second of the server (WIRE_SOUNDS_PER_SECOND, WIRE_WIDGETS_PER_SECOND). */
 static uint32_t budget_start;
-static int budget_sounds, budget_widgets;
+static int budget_sounds, budget_widgets, budget_effects, budget_scene;
+
+typedef enum BudgetClass { BUDGET_SOUND, BUDGET_WIDGET, BUDGET_EFFECT, BUDGET_SCENE } BudgetClass;
 
 /* Take one packet of the budget. Return 0 when the second has no room left. */
-static int budget_take(int sound)
+static int budget_take(BudgetClass class)
 {
     uint32_t now = SDL_GetTicks();
+    int *used = &budget_scene, limit = WIRE_SCENE_PER_SECOND;
 
     if (now - budget_start >= WIRE_BUDGET_MS) {
         budget_start = now;
         budget_sounds = 0;
         budget_widgets = 0;
+        budget_effects = 0;
+        budget_scene = 0;
     }
-    if (sound ? budget_sounds >= WIRE_SOUNDS_PER_SECOND : budget_widgets >= WIRE_WIDGETS_PER_SECOND) {
+    if (class == BUDGET_SOUND) {
+        used = &budget_sounds;
+        limit = WIRE_SOUNDS_PER_SECOND;
+    } else if (class == BUDGET_WIDGET) {
+        used = &budget_widgets;
+        limit = WIRE_WIDGETS_PER_SECOND;
+    } else if (class == BUDGET_EFFECT) {
+        used = &budget_effects;
+        limit = WIRE_EFFECTS_PER_SECOND;
+    }
+    if (*used >= limit) {
         stats.over_budget++;
         return 0;
     }
-    if (sound)
-        budget_sounds++;
-    else
-        budget_widgets++;
+    (*used)++;
     return 1;
 }
 
@@ -89,7 +102,7 @@ static int play(const uint8_t *packet, int length)
     vec3 place;
 
     if (!wire_sound_read(packet, (size_t)length, &sound) || !registry_number_loaded(ASSET_KIND_SOUND, sound.sound) ||
-        !budget_take(1))
+        !budget_take(BUDGET_SOUND))
         return 0;
     if (sound.at_place) {
         place.x = sound.place[0];
@@ -112,7 +125,7 @@ static int show(const uint8_t *packet, int length)
 
     if (!wire_widget_read(packet, (size_t)length, &widget))
         return 0;
-    if ((widget.kind == WIRE_WIDGET_ICON && !registry_number_loaded(ASSET_KIND_TEXTURE, widget.value)) || !budget_take(0))
+    if ((widget.kind == WIRE_WIDGET_ICON && !registry_number_loaded(ASSET_KIND_TEXTURE, widget.value)) || !budget_take(BUDGET_WIDGET))
         return 0;
     slot = &shown[widget.slot];
     slot->used = widget.kind != WIRE_WIDGET_CLEAR;
@@ -124,16 +137,75 @@ static int show(const uint8_t *packet, int length)
     return 1;
 }
 
+/* The scene packets (slice S2b). A look or a color of a file that is not loaded is ignored, as an icon is. */
+static int scene(int type, const uint8_t *packet, int length)
+{
+    WireEffect effect;
+    WireLook look;
+    WireCamera camera;
+    WireTint tint;
+    WireSky sky;
+    WireMarker marker;
+    WireTag tag;
+    size_t size = (size_t)length;
+
+    switch (type) {
+    case WIRE_TYPE_EFFECT:
+        if (!wire_effect_read(packet, size, &effect) ||
+            (effect.texture != 0 && !registry_number_loaded(ASSET_KIND_TEXTURE, effect.texture)) || !budget_take(BUDGET_EFFECT))
+            return 0;
+        scene_effect(&effect);
+        return 1;
+    case WIRE_TYPE_LOOK:
+        if (!wire_look_read(packet, size, &look) ||
+            (look.model != 0 && !registry_number_loaded(ASSET_KIND_MODEL, look.model)) ||
+            (look.texture != 0 && !registry_number_loaded(ASSET_KIND_TEXTURE, look.texture)) || !budget_take(BUDGET_SCENE))
+            return 0;
+        scene_look(&look);
+        return 1;
+    case WIRE_TYPE_CAMERA:
+        if (!wire_camera_read(packet, size, &camera) || !budget_take(BUDGET_SCENE))
+            return 0;
+        scene_camera(&camera);
+        return 1;
+    case WIRE_TYPE_TINT:
+        if (!wire_tint_read(packet, size, &tint) || !budget_take(BUDGET_SCENE))
+            return 0;
+        scene_tint(&tint);
+        return 1;
+    case WIRE_TYPE_SKY:
+        if (!wire_sky_read(packet, size, &sky) || !budget_take(BUDGET_SCENE))
+            return 0;
+        scene_sky(&sky);
+        return 1;
+    case WIRE_TYPE_TAG:
+        if (!wire_tag_read(packet, size, &tag) || !budget_take(BUDGET_SCENE))
+            return 0;
+        scene_tag(&tag);
+        return 1;
+    default:
+        if (!wire_marker_read(packet, size, &marker) || !budget_take(BUDGET_SCENE))
+            return 0;
+        scene_marker(&marker);
+        return 1;
+    }
+}
+
 static int filter(uintptr_t socket, const uint8_t *packet, int length, const void *from, int from_length)
 {
     int type = length > 0 ? wire_type(packet, (size_t)length) : -1, used = 0;
 
     (void)socket;
-    if (type != WIRE_TYPE_SOUND_AT && type != WIRE_TYPE_SOUND_TO && type != WIRE_TYPE_WIDGET)
+    if (type != WIRE_TYPE_SOUND_AT && type != WIRE_TYPE_SOUND_TO && type != WIRE_TYPE_WIDGET &&
+        !(type >= WIRE_TYPE_EFFECT && type <= WIRE_TYPE_SCENE_LAST))
         return 0;
     stats.received++;
-    if (from_server(from, from_length) && asset_core_session_active())
-        used = type == WIRE_TYPE_WIDGET ? show(packet, length) : play(packet, length);
+    if (from_server(from, from_length) && asset_core_session_active()) {
+        if (type >= WIRE_TYPE_EFFECT)
+            used = scene(type, packet, length);
+        else
+            used = type == WIRE_TYPE_WIDGET ? show(packet, length) : play(packet, length);
+    }
     if (!used)
         stats.ignored++;
     /* The game ignores these types too, so it never needs to see one. */
@@ -170,6 +242,7 @@ void game_packets_draw(void)
 {
     int i;
 
+    scene_draw();
     expire();
     for (i = 0; i < WIRE_WIDGET_SLOTS; i++) {
         const WireWidget *widget = &shown[i].widget;

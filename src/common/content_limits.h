@@ -14,6 +14,9 @@
 #define CONTENT_ITEM_TYPES 1024
 /* The base game sets up the item types below this number. */
 #define CONTENT_ITEM_TYPES_BASE 27
+/* The shop rows and the HUD hold an item type in 8 bits, so the new item types of the records (S3) end at 256. */
+#define CONTENT_ITEM_TYPES_WIRE 256
+#define CONTENT_NEW_ITEM_TYPES (CONTENT_ITEM_TYPES_WIRE - CONTENT_ITEM_TYPES_BASE)
 
 /* The widths of the item type in the packets. The narrow widths are the ones of the original game: a vanilla
  * client and a vanilla server use only these. The wide width is for two OverRosa peers that agree on the protocol
@@ -110,5 +113,8 @@ typedef char content_batch_files_check[CONTENT_BATCH_FILES * 65 <= 16 * 1024 ? 1
 #define CONTENT_BUDGET_MS 1000
 #define CONTENT_SOUNDS_PER_SECOND 20
 #define CONTENT_WIDGETS_PER_SECOND 8
+/* Slice S2b: effects have the budget of sounds. The other scene packets (look, camera, tint, sky, marker) share one budget. */
+#define CONTENT_EFFECTS_PER_SECOND 20
+#define CONTENT_SCENE_PER_SECOND 8
 
 #endif

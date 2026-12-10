@@ -8,6 +8,7 @@
 #include "fake_host_fs.h"
 #include "../../src/host/host_catalog.h"
 #include "../../src/host/host_offer.h"
+#include "../../src/common/item_records.h"
 #include "../../src/common/sha256.h"
 
 static int has_issue(const HostCatalog *catalog, const char *part)
@@ -230,6 +231,58 @@ static void test_content(void)
     check("content: map file", host_content_ok("data/city.sbc", (const unsigned char *)"x", 1));
     check("content: empty", !host_content_ok("data/city.sbc", (const unsigned char *)"x", 0));
     check("content: no slot", !host_content_ok("shader/a.png", png_header, 8));
+}
+
+/* A mod with item records (slice S3): a good file is a world mod, and a bad file is refused with the reason. */
+static void test_items(void)
+{
+    HostCatalog catalog;
+    OfferLimits limits = offer_default_limits();
+    const char *good = "[gun_a]\nmass=2\nsize=0.1,0.1,0.5\nprice=100\n[gun_b]\nmass=3\nsize=0.1,0.1,0.6\n";
+    const char *bad = "[gun_a]\nmass=0\nsize=0.1,0.1,0.5\n";
+    int count, i, found_good = 0, found_bad = 0;
+
+    disk_clear();
+    ini("itemsgood", "required=1\n");
+    disk_text("mods/itemsgood/items/guns.ini", good);
+    ini("itemsbad", "required=1\n");
+    disk_text("mods/itemsbad/items/guns.ini", bad);
+    check("items: the content check accepts the good file", host_content_problem("items/guns.ini", (const unsigned char *)good,
+                                                                                    strlen(good)) == NULL);
+    check("items: the content check refuses the bad file", host_content_problem("items/guns.ini", (const unsigned char *)bad,
+                                                                                    strlen(bad)) != NULL);
+    count = host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 1, NULL, 0);
+    for (i = 0; i < count; i++) {
+        if (strcmp(catalog.mods[i].id, "itemsgood") == 0)
+            found_good = catalog.mods[i].sim;
+        if (strcmp(catalog.mods[i].id, "itemsbad") == 0)
+            found_bad = 1;
+    }
+    check("items: a mod with records is a world mod", count >= 1 && found_good == 1);
+    check("items: a mod with a bad record is left out", found_bad == 0);
+    {
+        char shared[512];
+        int shared_length = item_records_shared_text(good, strlen(good), shared, sizeof shared);
+        size_t got = 0;
+        unsigned char *bytes = host_read_for_client(&fake_fs, "mods/itemsgood/items/guns.ini", 4096, &got);
+        unsigned char *plain = host_read_for_client(&fake_fs, "mods/itemsgood/mod.ini", 4096, &got);
+        const HostFile *file = NULL;
+        int m, f;
+
+        for (m = 0; m < count; m++)
+            if (strcmp(catalog.mods[m].id, "itemsgood") == 0)
+                for (f = 0; f < catalog.mods[m].file_count; f++)
+                    if (strcmp(catalog.mods[m].files[f].path, "items/guns.ini") == 0)
+                        file = &catalog.mods[m].files[f];
+        check("items: the offer lists the shared size", file != NULL && shared_length > 0 && file->size == (uint32_t)shared_length &&
+                                                          file->size < strlen(good));
+        check("items: a client gets no price", bytes != NULL && strstr((const char *)bytes, "price") == NULL);
+        check("items: the other keys stay", bytes != NULL && strstr((const char *)bytes, "mass=3") != NULL);
+        check("items: another file is read as it is", plain != NULL && strstr((const char *)plain, "id=itemsgood") != NULL);
+        free(bytes);
+        free(plain);
+    }
+    check("items: the issue says why", catalog.issue_count >= 1 && strstr(catalog.issues[0], "items/guns.ini") != NULL);
 }
 
 /* ---- the offer ---- */
@@ -488,6 +541,7 @@ int main(void)
     test_scan();
     test_limits();
     test_content();
+    test_items();
     test_offer_roundtrip();
     test_info();
     test_server_info();

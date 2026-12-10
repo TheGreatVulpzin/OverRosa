@@ -418,12 +418,29 @@ static void read_new_game(void)
 }
 
 /* The rows of the shop that the player looks at (menu 10). */
+#define SHOP_MAX_ROWS 16
+
 static void read_shop(int building)
 {
     int *shop = (int *)((uint8_t *)&sr_city.shop_count + building * 0x9dc);
+    uint32_t count = 0;
     int k;
-    pbitread((uint32_t *)&shop[0], 8);
-    for (k = 0; k < shop[0]; k++) {
+
+    /* The count and the building come from the server. A building that the city does not have, or a count that the record
+     * of a building cannot hold, is read and dropped so the rest of the packet stays in step. */
+    pbitread(&count, 8);
+    if ((unsigned)building >= (unsigned)sr_city.num_buildings || count > SHOP_MAX_ROWS) {
+        for (k = 0; k < (int)count; k++) {
+            uint32_t drop = 0;
+
+            pbitread(&drop, sr_wide_items ? CONTENT_WIRE_WIDE_TYPE_BITS : CONTENT_WIRE_SHOP_TYPE_BITS);
+            pbitread(&drop, 24);
+            pbitread(&drop, 4);
+        }
+        return;
+    }
+    shop[0] = (int)count;
+    for (k = 0; k < (int)count; k++) {
         pbitread((uint32_t *)&shop[1 + 3 * k], sr_wide_items ? CONTENT_WIRE_WIDE_TYPE_BITS : CONTENT_WIRE_SHOP_TYPE_BITS);
         pbitread((uint32_t *)&shop[2 + 3 * k], 24);
         pbitread((uint32_t *)&shop[3 + 3 * k], 4);

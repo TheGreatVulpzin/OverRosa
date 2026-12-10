@@ -31,6 +31,8 @@ typedef struct Entry {
     uint64_t budget_ms;
     int budget_sounds;
     int budget_widgets;
+    int budget_effects;
+    int budget_scene;
     /* The bucket of the network block of the address (see block_bucket). */
     uint16_t bucket;
 } Entry;
@@ -475,7 +477,8 @@ HostVerdict host_on_packet(Host *host, const HostAddress *from, const uint8_t *p
     if (type < 0 || !active(host))
         return HOST_PACKET_GAME;
     /* These packets go only from a server to a client. The game must not see one that a peer sends. */
-    if (type == WIRE_TYPE_RING || type == WIRE_TYPE_SOUND_AT || type == WIRE_TYPE_SOUND_TO || type == WIRE_TYPE_WIDGET)
+    if (type == WIRE_TYPE_RING || type == WIRE_TYPE_SOUND_AT || type == WIRE_TYPE_SOUND_TO || type == WIRE_TYPE_WIDGET ||
+        (type >= WIRE_TYPE_EFFECT && type <= WIRE_TYPE_SCENE_LAST))
         return HOST_PACKET_HOST;
     if (type == WIRE_TYPE_ANSWER) {
         on_answer(host, from, packet, length, now_ms);
@@ -535,22 +538,40 @@ static const AssetRegistry *client_registry(Host *host, const HostAddress *to, i
 
 /* Take one packet of the budget of a client. Return 0 when the second has no room left. A clock that goes back
  * starts a new second. */
-static int budget_take(Entry *entry, int sound, uint64_t now_ms)
+typedef enum BudgetClass { BUDGET_SOUND, BUDGET_WIDGET, BUDGET_EFFECT, BUDGET_SCENE } BudgetClass;
+
+static int budget_take(Entry *entry, BudgetClass class, uint64_t now_ms)
 {
+    int *used, limit;
+
     if (now_ms < entry->budget_ms || now_ms - entry->budget_ms >= WIRE_BUDGET_MS) {
         entry->budget_ms = now_ms;
         entry->budget_sounds = 0;
         entry->budget_widgets = 0;
+        entry->budget_effects = 0;
+        entry->budget_scene = 0;
     }
-    if (sound) {
-        if (entry->budget_sounds >= WIRE_SOUNDS_PER_SECOND)
-            return 0;
-        entry->budget_sounds++;
-    } else {
-        if (entry->budget_widgets >= WIRE_WIDGETS_PER_SECOND)
-            return 0;
-        entry->budget_widgets++;
+    switch (class) {
+    case BUDGET_SOUND:
+        used = &entry->budget_sounds;
+        limit = WIRE_SOUNDS_PER_SECOND;
+        break;
+    case BUDGET_WIDGET:
+        used = &entry->budget_widgets;
+        limit = WIRE_WIDGETS_PER_SECOND;
+        break;
+    case BUDGET_EFFECT:
+        used = &entry->budget_effects;
+        limit = WIRE_EFFECTS_PER_SECOND;
+        break;
+    default:
+        used = &entry->budget_scene;
+        limit = WIRE_SCENE_PER_SECOND;
+        break;
     }
+    if (*used >= limit)
+        return 0;
+    (*used)++;
     return 1;
 }
 
@@ -578,7 +599,7 @@ size_t host_play_sound(Host *host, const HostAddress *to, const char *key, const
     sound.pitch = pitch;
     /* The budget counts only a packet that the writer takes. */
     length = wire_sound_write(out, WIRE_GAME_PACKET_MAX, &sound);
-    return length > 0 && budget_take(entry, 1, now_ms) ? length : 0;
+    return length > 0 && budget_take(entry, BUDGET_SOUND, now_ms) ? length : 0;
 }
 
 size_t host_show_widget(Host *host, const HostAddress *to, const HostWidget *widget, uint64_t now_ms,
@@ -616,7 +637,237 @@ size_t host_show_widget(Host *host, const HostAddress *to, const HostWidget *wid
         return 0;
     }
     length = wire_widget_write(out, WIRE_GAME_PACKET_MAX, &wire);
-    return length > 0 && budget_take(entry, 0, now_ms) ? length : 0;
+    return length > 0 && budget_take(entry, BUDGET_WIDGET, now_ms) ? length : 0;
+}
+
+/* ---- the scene packets of slice S2b ---- */
+
+/* Say if each number is a byte value. A number outside 0 to 255 must not be cut to a byte by a cast. */
+static int bytes_ok(const int *values, int count)
+{
+    int i;
+
+    for (i = 0; i < count; i++)
+        if (values[i] < 0 || values[i] > 255)
+            return 0;
+    return 1;
+}
+
+/* The client must read the game packets and have an offer from the current catalog. The scene packets with no file
+ * only need that. Return the entry, or NULL. */
+static Entry *scene_entry(Host *host, const HostAddress *to, uint64_t now_ms)
+{
+    Entry *entry = NULL;
+
+    return client_registry(host, to, ASSET_KIND_SOUND, now_ms, &entry) != NULL ? entry : NULL;
+}
+
+size_t host_show_effect(Host *host, const HostAddress *to, const HostEffect *effect, uint64_t now_ms,
+                        uint8_t out[WIRE_GAME_PACKET_MAX])
+{
+    WireEffect wire;
+    Entry *entry = NULL;
+    size_t length;
+    int i;
+
+    if (host == NULL || to == NULL || effect == NULL || out == NULL || effect->kind < 0 || effect->kind > 255 ||
+        effect->count < 0 || effect->count > 255)
+        return 0;
+    memset(&wire, 0, sizeof wire);
+    /* A key that is NULL or empty keeps the particles of the game. */
+    if (effect->texture != NULL && effect->texture[0] != 0) {
+        const AssetRegistry *registry = client_registry(host, to, ASSET_KIND_TEXTURE, now_ms, &entry);
+        int number = registry != NULL ? asset_registry_find_key(registry, effect->texture) : -1;
+
+        if (number < 0)
+            return 0;
+        wire.texture = (uint16_t)number;
+    }
+    if (entry == NULL && (entry = scene_entry(host, to, now_ms)) == NULL)
+        return 0;
+    wire.kind = (uint8_t)effect->kind;
+    wire.count = (uint8_t)effect->count;
+    wire.scale = effect->scale;
+    for (i = 0; i < 3; i++) {
+        wire.place[i] = effect->place[i];
+        wire.dir[i] = effect->dir[i];
+    }
+    length = wire_effect_write(out, WIRE_GAME_PACKET_MAX, &wire);
+    return length > 0 && budget_take(entry, BUDGET_EFFECT, now_ms) ? length : 0;
+}
+
+size_t host_set_look(Host *host, const HostAddress *to, const HostLook *look, uint64_t now_ms,
+                     uint8_t out[WIRE_GAME_PACKET_MAX])
+{
+    WireLook wire;
+    Entry *entry = NULL;
+    const AssetRegistry *registry;
+    size_t length;
+    int number;
+
+    if (host == NULL || to == NULL || look == NULL || out == NULL || look->entity < 0 || look->entity > 255 ||
+        look->index < 0 || look->index > 65535)
+        return 0;
+    memset(&wire, 0, sizeof wire);
+    wire.entity = (uint8_t)look->entity;
+    wire.index = (uint16_t)look->index;
+    /* A key that is NULL or empty keeps the base file. */
+    if (look->model != NULL && look->model[0] != 0) {
+        registry = client_registry(host, to, ASSET_KIND_MODEL, now_ms, &entry);
+        number = registry != NULL ? asset_registry_find_key(registry, look->model) : -1;
+        if (number < 0)
+            return 0;
+        wire.model = (uint16_t)number;
+    }
+    if (look->texture != NULL && look->texture[0] != 0) {
+        registry = client_registry(host, to, ASSET_KIND_TEXTURE, now_ms, &entry);
+        number = registry != NULL ? asset_registry_find_key(registry, look->texture) : -1;
+        if (number < 0)
+            return 0;
+        wire.texture = (uint16_t)number;
+    }
+    if (entry == NULL && (entry = scene_entry(host, to, now_ms)) == NULL)
+        return 0;
+    length = wire_look_write(out, WIRE_GAME_PACKET_MAX, &wire);
+    return length > 0 && budget_take(entry, BUDGET_SCENE, now_ms) ? length : 0;
+}
+
+size_t host_set_camera(Host *host, const HostAddress *to, const HostCamera *camera, uint64_t now_ms,
+                       uint8_t out[WIRE_GAME_PACKET_MAX])
+{
+    WireCamera wire;
+    Entry *entry;
+    size_t length;
+    int i;
+
+    if (host == NULL || to == NULL || camera == NULL || out == NULL || camera->kind < 0 || camera->kind > 255 ||
+        camera->tenths < 0 || camera->tenths > 65535 || !bytes_ok(camera->color, 3))
+        return 0;
+    entry = scene_entry(host, to, now_ms);
+    if (entry == NULL)
+        return 0;
+    memset(&wire, 0, sizeof wire);
+    wire.kind = (uint8_t)camera->kind;
+    wire.strength = camera->strength;
+    wire.tenths = (uint16_t)camera->tenths;
+    for (i = 0; i < 3; i++) {
+        wire.color[i] = (uint8_t)camera->color[i];
+        wire.pos[i] = camera->pos[i];
+        wire.target[i] = camera->target[i];
+    }
+    length = wire_camera_write(out, WIRE_GAME_PACKET_MAX, &wire);
+    return length > 0 && budget_take(entry, BUDGET_SCENE, now_ms) ? length : 0;
+}
+
+size_t host_set_tint(Host *host, const HostAddress *to, const HostTint *tint, uint64_t now_ms,
+                     uint8_t out[WIRE_GAME_PACKET_MAX])
+{
+    WireTint wire;
+    Entry *entry;
+    size_t length;
+    int i;
+
+    if (host == NULL || to == NULL || tint == NULL || out == NULL || tint->tenths < 0 || tint->tenths > 65535 || !bytes_ok(tint->rgba, 4))
+        return 0;
+    entry = scene_entry(host, to, now_ms);
+    if (entry == NULL)
+        return 0;
+    memset(&wire, 0, sizeof wire);
+    for (i = 0; i < 4; i++)
+        wire.rgba[i] = (uint8_t)tint->rgba[i];
+    wire.tenths = (uint16_t)tint->tenths;
+    length = wire_tint_write(out, WIRE_GAME_PACKET_MAX, &wire);
+    return length > 0 && budget_take(entry, BUDGET_SCENE, now_ms) ? length : 0;
+}
+
+size_t host_set_sky(Host *host, const HostAddress *to, const HostSky *sky, uint64_t now_ms,
+                    uint8_t out[WIRE_GAME_PACKET_MAX])
+{
+    WireSky wire;
+    Entry *entry;
+    size_t length;
+    int i;
+
+    if (host == NULL || to == NULL || sky == NULL || out == NULL || sky->kind < 0 || sky->kind > 255 ||
+        sky->tenths < 0 || sky->tenths > 65535 || !bytes_ok(sky->color, 3))
+        return 0;
+    entry = scene_entry(host, to, now_ms);
+    if (entry == NULL)
+        return 0;
+    memset(&wire, 0, sizeof wire);
+    wire.kind = (uint8_t)sky->kind;
+    wire.value = sky->value;
+    for (i = 0; i < 3; i++)
+        wire.color[i] = (uint8_t)sky->color[i];
+    wire.tenths = (uint16_t)sky->tenths;
+    length = wire_sky_write(out, WIRE_GAME_PACKET_MAX, &wire);
+    return length > 0 && budget_take(entry, BUDGET_SCENE, now_ms) ? length : 0;
+}
+
+size_t host_set_marker(Host *host, const HostAddress *to, const HostMarker *marker, uint64_t now_ms,
+                       uint8_t out[WIRE_GAME_PACKET_MAX])
+{
+    WireMarker wire;
+    Entry *entry;
+    size_t length;
+    int i;
+
+    if (host == NULL || to == NULL || marker == NULL || out == NULL || marker->kind < 0 || marker->kind > 255 ||
+        marker->slot < 0 || marker->slot > 255 || marker->tenths < 0 || marker->tenths > 65535 || !bytes_ok(marker->color, 3))
+        return 0;
+    entry = scene_entry(host, to, now_ms);
+    if (entry == NULL)
+        return 0;
+    memset(&wire, 0, sizeof wire);
+    wire.kind = (uint8_t)marker->kind;
+    wire.slot = (uint8_t)marker->slot;
+    wire.tenths = (uint16_t)marker->tenths;
+    for (i = 0; i < 3; i++) {
+        wire.place[i] = marker->place[i];
+        wire.color[i] = (uint8_t)marker->color[i];
+    }
+    if (marker->text != NULL) {
+        length = strlen(marker->text);
+        if (length >= WIRE_MARKER_TEXT_SIZE)
+            return 0;
+        memcpy(wire.text, marker->text, length);
+    }
+    length = wire_marker_write(out, WIRE_GAME_PACKET_MAX, &wire);
+    return length > 0 && budget_take(entry, BUDGET_SCENE, now_ms) ? length : 0;
+}
+
+size_t host_set_tag(Host *host, const HostAddress *to, const HostTag *tag, uint64_t now_ms,
+                    uint8_t out[WIRE_GAME_PACKET_MAX])
+{
+    WireTag wire;
+    Entry *entry;
+    size_t length;
+    int i;
+
+    if (host == NULL || to == NULL || tag == NULL || out == NULL || tag->kind < 0 || tag->kind > 255 || tag->slot < 0 ||
+        tag->slot > 255 || tag->index < 0 || tag->index > 65535 || tag->tenths < 0 || tag->tenths > 65535 ||
+        !bytes_ok(tag->color, 3))
+        return 0;
+    entry = scene_entry(host, to, now_ms);
+    if (entry == NULL)
+        return 0;
+    memset(&wire, 0, sizeof wire);
+    wire.kind = (uint8_t)tag->kind;
+    wire.slot = (uint8_t)tag->slot;
+    wire.index = (uint16_t)tag->index;
+    wire.tenths = (uint16_t)tag->tenths;
+    for (i = 0; i < 3; i++) {
+        wire.place[i] = tag->place[i];
+        wire.color[i] = (uint8_t)tag->color[i];
+    }
+    if (tag->text != NULL) {
+        length = strlen(tag->text);
+        if (length >= WIRE_TAG_TEXT_SIZE)
+            return 0;
+        memcpy(wire.text, tag->text, length);
+    }
+    length = wire_tag_write(out, WIRE_GAME_PACKET_MAX, &wire);
+    return length > 0 && budget_take(entry, BUDGET_SCENE, now_ms) ? length : 0;
 }
 
 /* ---- HTTP ---- */
@@ -909,7 +1160,7 @@ void host_http_finish(const Host *host, HostHttpReply *reply)
         for (i = 0; body != NULL && i < reply->batch_count; i++) {
             const HostBatchItem *item = &reply->batch[i];
             size_t got = 0;
-            unsigned char *bytes = host->config.fs->read_file(host->config.fs->context, item->path, item->max, &got);
+            unsigned char *bytes = host_read_for_client(host->config.fs, item->path, item->max, &got);
 
             if (bytes != NULL) {
                 sha256_buffer(bytes, got, check);
@@ -941,7 +1192,7 @@ void host_http_finish(const Host *host, HostHttpReply *reply)
         reply->body_length = used;
         return;
     }
-    data = host->config.fs->read_file(host->config.fs->context, reply->file_path, reply->file_max, &size);
+    data = host_read_for_client(host->config.fs, reply->file_path, reply->file_max, &size);
     if (data == NULL) {
         reply_text(reply, 404, "not found");
         return;

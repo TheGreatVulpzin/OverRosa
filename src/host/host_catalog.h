@@ -116,6 +116,11 @@ int host_content_ok(const char *path, const unsigned char *data, size_t size);
 /* The full check of the content of a file: the rules that the client uses when it loads a model, a sound or a
  * picture (media_check.h) and for a map file (map_check.h). Return NULL when the file is good, or a short text that says
  * what is wrong. "path" is a game path that names a slot. */
+/* Read a file as a client gets it. A file of item records (items/<file>.ini) has the keys of the server group cut out
+ * (D9 of docs/modular.md): the offer, the hash and the download all use these bytes, and the game of the server reads
+ * the whole file from its own disk. Every other file is read as it is. "path" is the path on the disk. */
+unsigned char *host_read_for_client(const HostFs *fs, const char *path, size_t max, size_t *size);
+
 const char *host_content_problem(const char *path, const unsigned char *data, size_t size);
 
 #endif /* SR_HOST_CATALOG_H */

@@ -53,7 +53,7 @@ Checked in the code on 2026-12-04:
 | S1 | Registries for sounds, textures, models and human looks | Plays as before | No | Built |
 | S2 | Presentation API: sounds and HUD widgets | Ignores the packets | Yes, to call them | Built |
 | S2b | Presentation API: effects, entity looks, camera | Ignores the packets | Yes | Not started |
-| S3 | Items and weapons as data (`items/<name>.ini`) | Refused or held | Yes, for the shop and rules | Not started |
+| S3 | Items and weapons as data (`items/<file>.ini`) | Refused or held | Yes, for the shop and rules | Part built: records, catalog, table, draw (see S3) |
 | S4 | Cars from templates (`vehicles/<name>.ini`) | Refused or held | Yes, to spawn and sell | Not started |
 | S5 | Generic objects as data: props and custom vehicles | Refused or held | Yes | Last slice (D5) |
 | S6 | Options, description and tags in `mod.ini`, and a Workshop tab | Not affected | No | Not started |
@@ -109,7 +109,24 @@ Status: built for the sounds and the widgets. Types 0x42 (a sound at a place), 0
 
 ### S2b. More presentation primitives
 
-Not built. Each primitive is one more packet type of the free values, with an exact size, a budget and a fuzz target, like S2.
+Built (2026-12-10), with three more primitives that the owner asked for: a camera that holds a place (with the menu key as the way out), a tint, a sky (fog, ambient color, hour) and a marker or an arrow. The packets are 0x45 to 0x4A (`protocol.md`, "Scene packets"), each with an exact size, a budget and a fuzz target. The host calls are in `host.h` (`host_show_effect`, `host_set_look`, `host_set_camera`, `host_set_tint`, `host_set_sky`, `host_set_marker`, `host_set_tag`) and the client is `src/client/setup/scene_packets.c`. Tests: `test_host_proto`, the fuzz target `wire`, `tools/ring_ignore_test.py`, and the scenario `modregistry` (`welcome_scene=1`). What the client does in this first version:
+
+- The effects use the particles of the game: sparks, stains (blood) and debris. Smoke and dust are debris that fly less far, and a flash is large sparks. An effect with a texture of a mod draws flat pictures that turn to the camera instead.
+- A tag is a line of text over a human, an item, an object or a place. It extends the name tags of the game and goes with its entity.
+- A look changes the model and the texture of an item and an object, and the texture of a human (the model of a human comes from its skeleton).
+- A fog is a nearer far plane. A sky color is the color of the ambient light. An hour moves the sun. All three are for the draw only.
+- The plan of the primitives follows. It stays as the design.
+- **Ideas for later** (owner, 2026-12-10; the S2b closes with the tag and the textured effect):
+  - A real fog and a real sky color (they need the shaders).
+  - A model for a human (it comes from the skeleton).
+  - A glow or an outline for an entity.
+  - Music in a stream by registry, with a fade between areas.
+  - A field of view and a zoom (a scope, a cutscene, a speed effect).
+  - A visual-only animation of an entity (a spin, a float, a swinging door).
+  - A trail, or a line between two points (a laser, a rope, a line of aim).
+  - Richer widgets: a counter, a simple minimap, a score list.
+  - Weather as visual particles (rain, snow).
+  Each one follows the same mold: a packet type with an exact size, limits, a budget, a fuzz target, and a client that only draws.
 
 - **Effect.** `kind` (1 byte) from a fixed list (smoke, sparks, blood, dust, explosion flash), a place (3 floats), a direction (3 floats), a scale and a count with limits. The client draws it with its own particle code.
 - **Entity look.** An entity (a human, an item or an object by its number in the game), and a model or a texture number of a registry. The client draws the entity with that file until the server sends the base look again or the entity goes. It never changes the collision or the simulation.
@@ -125,6 +142,10 @@ Not built. Each primitive is one more packet type of the free values, with an ex
 - A new bullet type (mass, drag, caliber, length) is a data record too (`BulletType`, 0x18 bytes). A gun can point at a base bullet or at a new one.
 - The server and the client read the same file, because the shop, the fire delay and the bullets are part of the simulation. The clean game code must read the records from the table and must not use fixed ids for the new range.
 - A gun that uses the bullet types and the behavior of the base needs no code. A new behavior is by code (section 1).
+- Built (2026-12-10), first part: `src/common/item_records.c` reads the sections and checks every field (tests: `test_item_records`). `src/common/item_catalog.c` gives the numbers, from `CONTENT_ITEM_TYPES_BASE`, in the order of the mods and of the files (tests: `test_item_catalog`). `src/game/item_mods.c` puts the records in the item type table on the server (at the start, with the map rule) and on the client (at the start, at the start and the end of a session, and when the local mods change) (test: `test_item_mods`). The slot `items/*.ini` is a world slot, so the host checks each file (`test_host`) and a mod with records is a world mod. The new types end at `CONTENT_ITEM_TYPES_WIRE` (256), because the shop rows and the HUD hold a type in 8 bits. The draw code takes the model and the texture of a new type from the registries (`frame_item_model`), and a type with no model shows the briefcase.
+- Built, second part (2026-12-10): the host serves a file of item records without the keys of the server group (`host_read_for_client`): the size and the hash in the offer, the batch and the single download all use these bytes, and the game of the server reads the whole file from its own disk (test: `test_host`). The key `fits_in=` gives the row of a new type: names of base types (by their names in the game) or of other records of the same mod. The sound of the shot comes from `sound_fire=` when the file is loaded. The scenario `modregistry` has a mod with two records and checks the numbers, the fields, that the client has no price, the files, the `fits_in` rows, and that the types go when the player leaves.
+- Built, third part (2026-12-10): the key `shop=1` (server group) puts the type in every gun store, after the 10 rows of the base game, up to 16 rows (`economy_gunmarket`). The client reads a shop of at most 16 rows and drops a shop of a building that the city does not have. The keys `bullet_mass`, `bullet_drag`, `bullet_caliber` and `bullet_length` (shared group, all four or none) give the item its own bullet type, numbered from `BULLET_TYPES_BASE` (4). A bullet number that no table holds gives type 0, also for a number that a server sends in event 1 (tests: `test_item_mods`, `test_item_records`).
+- Not built yet: rules that put a new item in a building of another kind (they need the server of SubVulpes) and a smoke scenario that buys and fires the gun.
 - Test: a mod with one gun. A test compares the record that the server reads with the record that the client reads. A smoke scenario buys the gun and fires it. A synthetic test in the game checks with a new item.
 - Risk: this slice touches the simulation of the game. Run the checks of the shared game code.
 
@@ -253,8 +274,9 @@ All old calls work as before. A server that uses the host library adds `src/comm
 
 - New: `host_play_sound` and `host_show_widget` with `HostWidget` (`host.h`). They make the packets of S2, within a budget for each client and each second.
 - New: the answer flag `WIRE_ANSWER_GAME_PACKETS` and the readers and writers of the game packets (`wire.h`).
-- New: the host drops a packet of the types 0x42 to 0x44 that a peer sends, as it drops a ring. The game never sees one.
-- New in the reference server: the keys `welcome_sound`, `welcome_message` and `welcome_icon` of `host.ini` (`server-host.md`).
+- New: the host drops a packet of the types 0x42 to 0x4A that a peer sends, as it drops a ring. The game never sees one.
+- New (S2b): `host_show_effect`, `host_set_look`, `host_set_camera`, `host_set_tint`, `host_set_sky` and `host_set_marker` with the structs `HostEffect`, `HostLook`, `HostCamera`, `HostTint`, `HostSky` and `HostMarker` (`host.h`). They make the packets 0x45 to 0x4A. The plugin API of SubVulpes can wrap them one to one.
+- New in the reference server: the keys `welcome_sound`, `welcome_message`, `welcome_icon` and `welcome_scene` of `host.ini` (`server-host.md`).
 - `Host` holds the registries of the last set of offered mods, about 400 KB more memory.
 - New: `sr_wide_allowed` (`net/packet.h`, default 1). A server that sets it to 0 never uses an item, object or human index above the tables of the original game, so a client of the original game can always join. The reference server sets it to 1 only when `vanilla=refuse` (`host.ini`). A server that uses the host library sets it from its own policy (for example SubVulpes-SVS from `vanilla` of `host.ini`).
 - New (pull request 17, branch `host-overrides`): `HostConfig.overrides` and `override_count` (`HostModOverride`: id, required, urls). `host_catalog_scan` and `host_catalog_scan_deep` take two more parameters (`overrides`, `override_count`). A caller that has no overrides passes NULL and 0. This answers request 1 of SubVulpes.

@@ -223,7 +223,7 @@ void bulletsimulation(void)
         b->pos_prev = b->pos;
         b->vel.y = (float)(b->vel.y - b->gravity);
         s = bullet_speed(b);
-        f = (float)(-s * s * g_bullettypes[b->type].drag);
+        f = (float)(-s * s * bullettype_get(b->type)->drag);
         normalizevector(&n, &b->vel);
         hit.human = -1;
         hit.object = -1;

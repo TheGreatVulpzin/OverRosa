@@ -22,6 +22,7 @@ Both use the rules of the client (`src/common/media_check.c`). The client calls 
 | Picture (`.png`) | The signature, a header first, a good checksum on every chunk, a size from 1 to 4096 on each side, 8 bit samples with a color type that the client reads (0, 2, 3, 4, 6), no unknown critical chunk, a palette for an indexed picture, picture data, the end chunk last with nothing after it. The tool does not decode the pixels. The decoder of the client does, with its own limits. |
 | City (`.sbc`) | Version 6, up to 1024 intersections, 512 streets and 1024 buildings, the exact size of the file, each street between two intersections of the list, names with an end, each building turned 0 to 3 times. |
 | Building (`.sbb`) | Version 6 to 10, a size up to 63 in each axis, up to 256 material names and 256 block names, every cell inside the file, and each block word of a cell a block of the list of the file. |
+| Item records (`items/<file>.ini`) | A file of at most 256 KB, with 1 to 1024 sections `[<name>]`. Each section needs `mass` and `size`, takes only the known keys once each, and keeps every number inside its limit (`src/common/item_records.c`). A bad section refuses the file, and the tool says which line. A mod with such a file is a world mod and needs `required=1`. |
 | Block (`.sbl`) | Version 1 or 2, a size from 1 to 16 cells, up to 1024 surfaces and 1024 boxes, degrees, steps and texture slots in range, finite numbers. |
 
 The rules for the map files are in `src/common/map_check.c`. They are as strict as the readers of the game, or stricter (a building must hold every cell that its size says). The 30 blocks, the 29 buildings and the city of the game pass them.
@@ -46,7 +47,7 @@ A file in a slot folder with a name that the base game does not use is a new fil
 python -I tools/pack_mod.py <source folder> <mods folder> [--scale S] [--map x,y,z] [--flip-v] [--smooth] [--force]
 ```
 
-The source folder holds a `mod.ini` and the files in the folders of the slots (`texture`, `sound`, `model`, `data/city.sbc`, `data/building`, `data/block`). The tool writes `<mods folder>/<id>`:
+The source folder holds a `mod.ini` and the files in the folders of the slots (`texture`, `sound`, `model`, `items`, `data/city.sbc`, `data/building`, `data/block`). The tool writes `<mods folder>/<id>`:
 
 - A `.glb` or `.obj` model becomes a `.csm` file (`model-convert.md`). Its options are the options of the converter, and they apply to every model of the source.
 - Every other file of a slot is copied as it is. A file that names no slot is left out, and the tool says so.

@@ -18,6 +18,8 @@ static const AssetSlot slots[] = {
     {"data/texture", ".png", NULL, MAX_MATERIAL_FILES, SLOT_WORLD_IF_NEW},
     {"sound", ".wav", NULL, ASSET_MAX_NAMES - 1, SLOT_COSMETIC},
     {"model", ".csm", NULL, ASSET_MAX_NAMES - 1, SLOT_COSMETIC},
+    /* The records of new item types change the simulation, so the slot is a world slot (docs/modular.md, S3). */
+    {"items", ".ini", NULL, ASSET_MAX_NAMES - 1, SLOT_WORLD},
     {"data", ".sbc", "city.sbc", 1, SLOT_WORLD},
     {"data/building", ".sbb", NULL, ASSET_MAX_NAMES - 1, SLOT_WORLD},
     {"data/block", ".sbl", NULL, ASSET_MAX_NAMES - 1, SLOT_WORLD},

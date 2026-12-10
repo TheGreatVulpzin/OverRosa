@@ -161,11 +161,25 @@ target_include_directories(test_registry PRIVATE src/common)
 target_compile_options(test_registry PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(test_registry PRIVATE _CRT_SECURE_NO_WARNINGS)
 
+# The reader of the item records (slice S3).
+add_executable(test_item_records instrumentation/tests/test_item_records.c src/common/item_records.c
+    src/common/asset_registry.c src/common/name_rules.c)
+target_include_directories(test_item_records PRIVATE src/common)
+target_compile_options(test_item_records PRIVATE /W4 /WX /utf-8)
+target_compile_definitions(test_item_records PRIVATE _CRT_SECURE_NO_WARNINGS)
+
+# The catalog of the new item types (slice S3).
+add_executable(test_item_catalog instrumentation/tests/test_item_catalog.c src/common/item_catalog.c src/common/item_records.c
+    src/common/name_rules.c)
+target_include_directories(test_item_catalog PRIVATE src/common)
+target_compile_options(test_item_catalog PRIVATE /W4 /WX /utf-8)
+target_compile_definitions(test_item_catalog PRIVATE _CRT_SECURE_NO_WARNINGS)
+
 # Test of the host catalog and the offer writer on a fake disk. The offers go through the reader of
 # the client. It needs no game file and no window.
 add_executable(test_host instrumentation/tests/test_host.c src/host/host_catalog.c src/host/host_offer.c
     src/common/offer.c src/common/json_read.c src/common/sha256.c src/common/asset_slots.c src/common/name_rules.c
-    src/common/mod_manifest.c src/common/media_check.c src/common/map_check.c)
+    src/common/mod_manifest.c src/common/media_check.c src/common/item_records.c src/common/map_check.c)
 target_include_directories(test_host PRIVATE src/common src/host)
 target_compile_options(test_host PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(test_host PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -174,7 +188,7 @@ target_compile_definitions(test_host PRIVATE _CRT_SECURE_NO_WARNINGS)
 # offer request, on a fake disk. It needs no game file, no socket and no window.
 add_executable(test_host_proto instrumentation/tests/test_host_proto.c src/host/host.c src/host/host_head.c src/host/host_request.c
     src/host/host_catalog.c src/host/host_offer.c src/common/wire.c src/common/offer.c src/common/json_read.c
-    src/common/sha256.c src/common/asset_registry.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c src/common/media_check.c src/common/map_check.c)
+    src/common/sha256.c src/common/asset_registry.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c src/common/media_check.c src/common/item_records.c src/common/map_check.c)
 target_include_directories(test_host_proto PRIVATE src/common src/host)
 target_compile_options(test_host_proto PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(test_host_proto PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -183,14 +197,14 @@ target_compile_definitions(test_host_proto PRIVATE _CRT_SECURE_NO_WARNINGS)
 # instrumentation/tests/test_host_service.ps1 runs them against each other on the loopback address.
 add_executable(overrosa_host src/host/host_service.c src/host/host_net.c src/host/host.c src/host/host_head.c src/host/host_request.c
     src/host/host_catalog.c src/host/host_offer.c src/common/wire.c src/common/offer.c src/common/json_read.c
-    src/common/sha256.c src/common/asset_registry.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c src/common/media_check.c src/common/map_check.c)
+    src/common/sha256.c src/common/asset_registry.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c src/common/media_check.c src/common/item_records.c src/common/map_check.c)
 target_include_directories(overrosa_host PRIVATE src/common src/host)
 target_compile_options(overrosa_host PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(overrosa_host PRIVATE _CRT_SECURE_NO_WARNINGS)
 target_link_libraries(overrosa_host PRIVATE ws2_32 bcrypt)
 
 # Test of the shared rules for models, sounds and pictures, and of the deep scan of the host catalog.
-add_executable(test_media_check instrumentation/tests/test_media_check.c src/common/media_check.c src/common/map_check.c src/host/host_catalog.c
+add_executable(test_media_check instrumentation/tests/test_media_check.c src/common/media_check.c src/common/item_records.c src/common/map_check.c src/host/host_catalog.c
     src/common/offer.c src/common/json_read.c src/common/sha256.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c)
 target_include_directories(test_media_check PRIVATE src/common src/host)
 target_compile_options(test_media_check PRIVATE /W4 /WX /utf-8)
@@ -199,7 +213,7 @@ target_compile_definitions(test_media_check PRIVATE _CRT_SECURE_NO_WARNINGS)
 # The pack tool: checks a folder of mods with the rules of the client before a server offers it (docs/pack.md).
 add_executable(overrosa_pack src/tools/overrosa_pack.c src/host/host_net.c src/host/host.c src/host/host_head.c src/host/host_request.c
     src/host/host_catalog.c src/host/host_offer.c src/common/wire.c src/common/offer.c src/common/json_read.c
-    src/common/sha256.c src/common/asset_registry.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c src/common/media_check.c src/common/map_check.c)
+    src/common/sha256.c src/common/asset_registry.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c src/common/media_check.c src/common/item_records.c src/common/map_check.c)
 target_include_directories(overrosa_pack PRIVATE src/common src/host)
 target_compile_options(overrosa_pack PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(overrosa_pack PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -340,6 +354,18 @@ target_compile_definitions(test_entity_wire PRIVATE _CRT_SECURE_NO_WARNINGS SR_S
 target_compile_options(test_entity_wire PRIVATE /W4 /WX /utf-8 /arch:IA32)
 target_link_options(test_entity_wire PRIVATE /LARGEADDRESSAWARE)
 set_property(TARGET test_entity_wire PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
+# The item types of the mods in the game table (slice S3), with real files.
+add_executable(test_item_mods instrumentation/tests/test_item_mods.c
+    instrumentation/standalone/memory.c instrumentation/standalone/image_024d.c
+    src/platform/x87_math.c src/platform/plat_imports.c
+    src/server/accounts.c src/server/events.c src/server/players.c ${SV_REWRITTEN_SOURCES} ${SV_STORAGE_SOURCES})
+target_include_directories(test_item_mods PRIVATE src/include src/standalone src/platform
+    instrumentation/runtime instrumentation/standalone ${SV_REWRITTEN_INCLUDES})
+target_compile_definitions(test_item_mods PRIVATE _CRT_SECURE_NO_WARNINGS SR_STANDALONE SR_OVERROSA_TABLES)
+target_compile_options(test_item_mods PRIVATE /W4 /WX /utf-8 /arch:IA32)
+target_link_options(test_item_mods PRIVATE /LARGEADDRESSAWARE)
+set_property(TARGET test_item_mods PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 # The cost of the wide tables of items and objects: prints numbers, not in CI.
 add_executable(bench_entities instrumentation/tests/bench_entities.c

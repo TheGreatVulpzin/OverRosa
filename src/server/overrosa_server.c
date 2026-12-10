@@ -12,6 +12,7 @@
 #include "overrosa_server.h"
 #include "host.h"
 #include "host_net.h"
+#include "item_mods.h"
 #include "packet.h"
 #include "sr_os.h"
 #include "sr_runtime.h"
@@ -49,6 +50,8 @@ typedef struct Policy {
     char welcome_sound[ASSET_REGISTRY_KEY_SIZE];
     char welcome_message[WIRE_WIDGET_TEXT_SIZE];
     char welcome_icon[ASSET_REGISTRY_KEY_SIZE];
+    /* 1: the welcome also shows the scene packets of slice S2b once (a demo of the calls for a mod author). */
+    int welcome_scene;
 } Policy;
 
 /* A client that sent game packets, and if it got the welcome. */
@@ -101,6 +104,7 @@ static void policy_default(Policy *policy)
     policy->welcome_sound[0] = 0;
     policy->welcome_message[0] = 0;
     policy->welcome_icon[0] = 0;
+    policy->welcome_scene = 0;
     snprintf(policy->refusal, sizeof policy->refusal, "This server does not take this client.");
 }
 
@@ -199,6 +203,8 @@ static void policy_read(Policy *policy)
                 strcpy(field, value);
             else
                 sv_log("OverRosa: " POLICY_FILE ": %s is too long or not printable ASCII, left out", key);
+        } else if (word_is(key, "welcome_scene")) {
+            policy->welcome_scene = atoi(value) != 0;
         } else if (word_is(key, "refusal")) {
             if (value[0] != 0 && strlen(value) < sizeof policy->refusal && host_text_ok(value))
                 strcpy(policy->refusal, value);
@@ -257,6 +263,52 @@ static int peer_api(uint32_t ip, int port)
     return api;
 }
 
+/* The scene packets of slice S2b for the welcome: each call makes a packet, and the module sends it. The demo uses only
+ * values that cannot hurt: a short tint, a short shake, an hour, a few sparks, two markers and a look. Return the number
+ * of packets sent. */
+static int welcome_scene(uintptr_t socket, const HostAddress *peer, const void *from, int from_length, uint64_t now_ms)
+{
+    uint8_t packet[WIRE_GAME_PACKET_MAX];
+    size_t length[9];
+    HostEffect effect = {WIRE_EFFECT_SPARKS, 8, 1.0f, {0.0f, 3.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, NULL};
+    HostEffect picture = {WIRE_EFFECT_SMOKE, 6, 1.0f, {0.0f, 3.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, NULL};
+    HostTag tag = {WIRE_TAG_PLACE, 0, 0, 100, {0.0f, 4.0f, 0.0f}, {255, 255, 255}, "Welcome tag"};
+    HostTint tint = {{40, 80, 255, 60}, 60};
+    HostSky sky = {WIRE_SKY_HOUR, 6.0f, {0, 0, 0}, 600};
+    HostCamera camera = {WIRE_CAMERA_SHAKE, 0.3f, 10, {0, 0, 0}, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}};
+    HostMarker mark = {WIRE_MARKER_PLACE, 0, 100, {0.0f, 3.0f, 0.0f}, {255, 255, 0}, "Welcome"};
+    HostMarker arrow = {WIRE_MARKER_ARROW, 1, 100, {0.0f, 3.0f, 0.0f}, {255, 128, 0}, "Go here"};
+    HostLook look = {WIRE_LOOK_ITEM, 0, NULL, NULL};
+    int sent = 0, i;
+
+    memset(length, 0, sizeof length);
+    for (i = 0; i < 9; i++) {
+        switch (i) {
+        case 0: length[i] = host_show_effect(g_host, peer, &effect, now_ms, packet); break;
+        case 1: length[i] = host_set_tint(g_host, peer, &tint, now_ms, packet); break;
+        case 2: length[i] = host_set_sky(g_host, peer, &sky, now_ms, packet); break;
+        case 3: length[i] = host_set_camera(g_host, peer, &camera, now_ms, packet); break;
+        case 4: length[i] = host_set_marker(g_host, peer, &mark, now_ms, packet); break;
+        case 5: length[i] = host_set_marker(g_host, peer, &arrow, now_ms, packet); break;
+        case 6:
+            look.texture = g_policy.welcome_icon[0] != 0 ? g_policy.welcome_icon : NULL;
+            length[i] = look.texture != NULL ? host_set_look(g_host, peer, &look, now_ms, packet) : 0;
+            break;
+        case 7:
+            /* The same picture as a textured effect. */
+            picture.texture = g_policy.welcome_icon[0] != 0 ? g_policy.welcome_icon : NULL;
+            length[i] = picture.texture != NULL ? host_show_effect(g_host, peer, &picture, now_ms, packet) : 0;
+            break;
+        default:
+            length[i] = host_set_tag(g_host, peer, &tag, now_ms, packet);
+            break;
+        }
+        if (length[i] > 0 && os_sendto(socket, (const char *)packet, (int)length[i], 0, from, from_length) == (int)length[i])
+            sent++;
+    }
+    return sent;
+}
+
 /* Send the welcome of host.ini to a client in the game, once. Only a client that finished the handshake counts: a
  * query or a join of the same address must not start the time. The host makes a packet only for a client that
  * reads them and that got the mod of the key, so a vanilla client gets nothing. The table has a limit: a new peer
@@ -266,9 +318,10 @@ static void welcome(uintptr_t socket, const HostAddress *peer, const void *from,
     WelcomePeer *entry = NULL;
     uint8_t packet[WIRE_GAME_PACKET_MAX];
     size_t length;
-    int i, sound = 0, message = 0, icon = 0;
+    int i, sound = 0, message = 0, icon = 0, scene = 0;
 
-    if ((g_policy.welcome_sound[0] == 0 && g_policy.welcome_message[0] == 0 && g_policy.welcome_icon[0] == 0) ||
+    if ((g_policy.welcome_sound[0] == 0 && g_policy.welcome_message[0] == 0 && g_policy.welcome_icon[0] == 0 &&
+         !g_policy.welcome_scene) ||
         host_state(g_host, peer) != HOST_STATE_READY)
         return;
     for (i = 0; i < WELCOME_PEERS && entry == NULL; i++)
@@ -307,9 +360,11 @@ static void welcome(uintptr_t socket, const HostAddress *peer, const void *from,
         if (length > 0)
             icon = os_sendto(socket, (const char *)packet, (int)length, 0, from, from_length) == (int)length;
     }
-    if (sound || message || icon)
-        sv_log("OverRosa: welcome sent to %u.%u.%u.%u:%u (sound %d, message %d, icon %d)", peer->ip[0], peer->ip[1],
-               peer->ip[2], peer->ip[3], (unsigned)peer->port, sound, message, icon);
+    if (g_policy.welcome_scene)
+        scene = welcome_scene(socket, peer, from, from_length, now_ms);
+    if (sound || message || icon || scene)
+        sv_log("OverRosa: welcome sent to %u.%u.%u.%u:%u (sound %d, message %d, icon %d, scene packets %d)", peer->ip[0],
+               peer->ip[1], peer->ip[2], peer->ip[3], (unsigned)peer->port, sound, message, icon, scene);
 }
 
 /* The filter of recvpacket: the module sees the datagram first. It answers the rings and holds a join until the
@@ -479,6 +534,13 @@ void overrosa_server_prepare_world(void)
     /* The same mods, in the same order, as the offer: a later mod wins. The game reads its city, its buildings
      * and its blocks through these layers, so the server and a client that took the offer load the same files. */
     count = asset_mods_set(ids, count);
+    /* The records of the new item types are world files: they are part of the world hash, so the types of the server do
+     * not change until a restart (the same rule as the map). */
+    i = item_mods_reload(0);
+    if (i > 0)
+        sv_log("OverRosa: the mods add %d item types.", i);
+    for (i = 0; i < item_mods_catalog()->issue_count && i < ITEM_CATALOG_ISSUES; i++)
+        sv_log("OverRosa: item records: %s", item_mods_catalog()->issues[i]);
     host_catalog_world_hash(catalog, g_world_hash);
     for (i = 0; i < catalog->mod_count; i++)
         if (catalog->mods[i].sim) {
