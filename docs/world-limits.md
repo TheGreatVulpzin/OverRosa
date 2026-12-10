@@ -21,10 +21,30 @@ Notes for a later slice. No limit of this file is changed yet. Every number here
 | Blocks of area | 65536 | `sr_data_area_block` | Each building uses several. |
 | Bullets, particles, bonds | 16384 each | `sr_data_bullet`, `sr_data_particle`, `sr_data_bond` | Memory only, if the loops use the constant. |
 | Players, connections | 256 | `SR_MAX_PLAYER` | The player number is in the game packets. Not audited. |
-| Humans, human looks | 512 | `SR_MAX_HUMAN`, `cl_data_texture_human` | Tables of the network and of the textures. |
+| Humans, human looks | 512 | `SR_MAX_HUMAN`, `cl_data_texture_human` | The table is not the real limit: see "What really limits a human". |
 | Items in the world | 1024 | `SR_MAX_ITEM` | The item key of the packet has 11 bits. |
 | Objects, object types | 1024, 128 | `SR_MAX_OBJECT`, `SR_MAX_OBJECTTYPE` | A record of an object type has 0x828c bytes. |
 | Events | 65536 | `sr_data_event` | A queue of the network. |
+
+## What really limits a human
+
+The table of 512 humans is the loosest of three limits. The other two are in the code of the original game, and they come first.
+
+| Layer | Limit | Where |
+| --- | --- | --- |
+| Network | 128 humans are scored and sent | `NUM_NET_HUMANS` in `netpack.c` (objects and city objects have the same 128). Each packet carries the 8 best (`BEST_HUMANS`). |
+| Drawing | 256 humans are drawn | `HUMANS` in `frame_list.c`, `ModelList.human[256]`. |
+| Table | 512 humans exist | `sr_data_human`, `BondHuman`, `BondHumanClient`, and about 30 loops with the literal 512. |
+
+A human with an index of 128 or more exists on the server but no client gets it. A human with an index of 256 or more is never drawn. So a table of 1023 humans changes nothing that a player sees, unless the network and the drawing change too.
+
+Facts for a change of this limit:
+
+- The wire already holds 1023. The id of a human has 10 bits in the object packet and in the events, and `Connection.human_priority` has 1024 entries. The value 1023 means "none" in the 10 bit fields (`read_or_none`), so the highest usable id is 1022.
+- The client does not check the id of a human in the object packet (`unpack_objects.c`, `read_humans`). A hostile server can write outside `sr_data_human` today. This needs a check on its own.
+- A vanilla peer has 512 humans. A server must use an index of 512 or more only when every connected peer talks protocol version 3, and must refuse a vanilla join while such a human exists. The version 3 does not exist yet.
+- The drawing needs a model and a texture for each human. Both sit in fixed records (`ModelList.human[256]`, `TextureList.human_textures[512]`), and `asset_ids.c` numbers the next ids after them. More humans need their own tables and a reserved range of ids, outside the range of the registries.
+- The looks table (`cl_data_texture_human`) has one entry for each human texture.
 
 ## Why it is not a number to change
 
