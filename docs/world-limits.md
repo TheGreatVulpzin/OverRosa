@@ -48,6 +48,26 @@ Facts for a change of this limit:
 - The drawing needs a model and a texture for each human. Both sit in fixed records (`ModelList.human[256]`, `TextureList.human_textures[512]`), and `asset_ids.c` numbers the next ids after them. The humans above them use `human_model_id` and `human_texture_id`, with the slots above the registries (`CONTENT_MODEL_HUMAN_FIRST`, `CONTENT_TEXTURE_HUMAN_FIRST`).
 - The looks table (`cl_data_texture_human`) has one entry for each human texture.
 
+## Audit: items, objects, object types, players, voice
+
+Read only. No code changed for this section. The sizes of the records come from `sr_types.h`.
+
+| Thing | Table | Record | Width on the wire | What else limits it |
+| --- | --- | --- | --- | --- |
+| Item in the world | 1024 | 0x1ac | 10 bits: item key of event 5 (`ITEM_KEY_INDEX_MASK`), the item list of the object packet, the parent item of event 5. 16 bits in the HUD inventory and event 6. | 1023 means "none" in `read_or_none` fields, so the last usable index is 1022. A packet sends at most 256 items (`ObjectPacket.items`). About 30 places use `MAX_ITEMS`, `SR_MAX_ITEM` or the literal 1024. |
+| Object (vehicle) | 1024 | 0x8230 | 10 bits: the object list of the object packet, events 3 and 4. 8 bits: `vehicle_id` of a human in the object packet (`netpack.c`, `client.c`). | A human can sit only in an object with an index below 255, even now. The network scores 128 objects (`NUM_NET_OBJECTS`) and sends the 8 best of humans and objects together. About 28 places use the literal 1024 or 0x400. |
+| Object type | 128 | 0x828c | 8 bits: `attach_type` of event 3 (the type of a new object). | The client takes that number as an index of `sr_data_objecttype[128]` without a check (`event_object` in `events.c`). A server can send 128 to 255 and the client reads and writes outside the table. This needs a check on its own, with no change of limit. |
+| City object type | 256 | 0x2418 | n/a | A separate table from the object types. Not audited further. |
+| Player | 256 | 0x2408 | 8 bits in about 10 fields: event 7 (the player is the low 8 bits of `param`, the flags are the bits above it), events 8, 14 and 17, `sr_view` and `p` of the state packet, `spectate` of the input packet, the voice slot, the action argument. | `Connection` is about 62 KB, so 1024 players cost about 64 MB for the connections and 9 MB for the players. 43 loops use the literal 256 or 0x100 and 15 places use `SR_MAX_PLAYER` or `SR_MAX_CONNECTION`. The client keeps its own voice in `sr_data_connection[255]`. `maxnumofplayers` is one byte in the information packet, and the server list of the original client reads 8 bits. |
+| Voice slot | n/a | n/a | 8 bits for the human and for the item (`send_voice` in `server.c`, `client.c`). | The voice of a human or an item above 255 goes to the wrong one. This is one field in each direction and can be 10 bits for a wide peer. |
+
+What follows from it:
+
+1. Items, objects and players all need the same work as the item type of version 2: a wider field for a wide peer, the table moved to a constant, the loops moved to the constant, and a test with a guard build. They share the fields and the tests, so one slice is cheaper than three.
+2. Raising a table without the network does nothing a player sees, as for humans. For objects the network limit (128) comes first.
+3. Memory is not the problem: 4096 objects cost about 136 MB and 4096 items about 2 MB. The 8 bit `vehicle_id` and the 128 scored objects are the limits to move first.
+4. The check of the object type in `event_object` is a defect of today, and it is small. It goes first, with the check of the voice width.
+
 ## Why it is not a number to change
 
 The buildings, intersections and streets are arrays inside `LevelEditor` (0x1c6898 bytes) and `City` (0xa0b99c bytes). Both have fixed offsets that a `static_assert` checks. A higher limit needs the same work as the move of the item table:
