@@ -231,7 +231,7 @@ void soundsimulation(const vec3 *position, const vec3 rotation[3], const vec3 *v
     gain = (float)((double)((float)sr_data_option.soundvolume * gain) / AUDIO_VOLUME_MAX);
     gain = (float)(gain * gain);
     alListenerf(AL_GAIN, gain);
-    for (index = 0; index < SR_MAX_OBJECT; index++) {
+    for (index = 0; index < SR_OBJECT_CAPACITY; index++) {
         Object *object = &sr_objects[index];
         if (object->active && object->type != VEHICLE_SILENT && object->rpm_net > 0) {
             int slot = vehicle_slot(index, position);

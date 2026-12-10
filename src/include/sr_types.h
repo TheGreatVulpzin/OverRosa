@@ -1401,6 +1401,25 @@ SR_STATIC_ASSERT(offsetof(Object, net_tick_prev) == 0x8220, "Object.net_tick_pre
 SR_STATIC_ASSERT(offsetof(Object, net_pos_prev) == 0x8224, "Object.net_pos_prev");
 
 /* connection[]: record of 0xf170 bytes. */
+/* The items and the objects that the build holds. The native build of OverRosa takes them from
+ * src/common/content_limits.h. Every other build keeps the original 1024, so the differential verification stays exact. */
+#ifdef SR_OVERROSA_TABLES
+#include "../common/content_limits.h"
+#define SR_ITEM_CAPACITY CONTENT_ITEMS
+#define SR_OBJECT_CAPACITY CONTENT_OBJECTS
+/* The items and the objects that a server uses while a peer of the original protocol is connected. */
+#define SR_ITEM_NARROW CONTENT_ITEMS_BASE
+#define SR_OBJECT_NARROW CONTENT_OBJECTS_BASE
+/* The bits of the item index inside the key of event 5, in memory. The wire has 10 or 12 bits (net/packet.h). */
+#define SR_ITEM_KEY_BITS CONTENT_WIRE_WIDE_INDEX_BITS
+#else
+#define SR_ITEM_CAPACITY 1024
+#define SR_OBJECT_CAPACITY 1024
+#define SR_ITEM_NARROW 1024
+#define SR_OBJECT_NARROW 1024
+#define SR_ITEM_KEY_BITS 10
+#endif
+
 typedef union Connection { struct {
     uint32_t ip;                         /* +0x0000 manager (ANALISE-NPCS.md) */
     int port;                            /* +0x0004 manager (ANALISE-NPCS.md) */
@@ -1417,13 +1436,15 @@ typedef union Connection { struct {
     float voice_key;                     /* +0x0050 addvoice compares it with 65536: the slot before voice[0] */
     VoiceSlot voice[8];                  /* +0x0054 calculateplayervoice, addvoice, serversend type 8 */
     int spectate;                        /* +0x0154 serverrecv type 4: 8 bits, 0xff is -1 */
-    NetPriority obj_priority[1024];      /* +0x0158 packobjectpacket: score of each object */
+    NetPriority obj_priority[SR_OBJECT_CAPACITY]; /* +0x0158 packobjectpacket: score of each object */
     NetPriority human_priority[1024];    /* +0x7158 packobjectpacket: score of each human */
     uint8_t pad_e158[0x1000];
     vec3 camera_pos;                     /* +0xf158 packobjectpacket: copyvector for distance */
     vec3 listener_pos;                   /* +0xf164 packevent: vectordistance for sound range */
 }; uint8_t lf_raw[0xf170]; } Connection;
+#ifndef SR_OVERROSA_TABLES
 SR_STATIC_ASSERT(sizeof(Connection) == 0xf170, "Connection");
+#endif
 SR_STATIC_ASSERT(offsetof(Connection, ip) == 0x0, "Connection.ip");
 SR_STATIC_ASSERT(offsetof(Connection, port) == 0x4, "Connection.port");
 SR_STATIC_ASSERT(offsetof(Connection, game_id) == 0x8, "Connection.game_id");
@@ -1438,9 +1459,11 @@ SR_STATIC_ASSERT(offsetof(Connection, voice_key) == 0x50, "Connection.voice_key"
 SR_STATIC_ASSERT(offsetof(Connection, voice) == 0x54, "Connection.voice");
 SR_STATIC_ASSERT(offsetof(Connection, spectate) == 0x154, "Connection.spectate");
 SR_STATIC_ASSERT(offsetof(Connection, obj_priority) == 0x158, "Connection.obj_priority");
+#ifndef SR_OVERROSA_TABLES
 SR_STATIC_ASSERT(offsetof(Connection, human_priority) == 0x7158, "Connection.human_priority");
 SR_STATIC_ASSERT(offsetof(Connection, camera_pos) == 0xf158, "Connection.camera_pos");
 SR_STATIC_ASSERT(offsetof(Connection, listener_pos) == 0xf164, "Connection.listener_pos");
+#endif
 
 /* The number of item types that the build holds. The native build of OverRosa takes it from
  * src/common/content_limits.h (SR_OVERROSA_TABLES). Every other build keeps the original 64, so the
@@ -1459,6 +1482,9 @@ SR_STATIC_ASSERT(offsetof(Connection, listener_pos) == 0xf164, "Connection.liste
 /* The humans that the frame draws: the original game draws the first 256. */
 #define SR_HUMAN_DRAWN CONTENT_HUMANS
 SR_STATIC_ASSERT(SR_HUMAN_CAPACITY <= 1023, "human index over the 10 bit fields");
+SR_STATIC_ASSERT(SR_ITEM_CAPACITY <= (1 << CONTENT_WIRE_WIDE_INDEX_BITS) - 1, "item index over the wide fields");
+SR_STATIC_ASSERT(SR_OBJECT_CAPACITY <= (1 << CONTENT_WIRE_WIDE_INDEX_BITS) - 1, "object index over the wide fields");
+SR_STATIC_ASSERT(SR_ITEM_NARROW <= SR_ITEM_CAPACITY && SR_OBJECT_NARROW <= SR_OBJECT_CAPACITY, "narrow over the table");
 /* An item type must fit in the wide bits of the packets. A vanilla packet carries only the base types
  * (CONTENT_ITEM_TYPES_BASE), see net/packet.h. */
 SR_STATIC_ASSERT(SR_ITEMTYPE_CAPACITY <= (1 << CONTENT_WIRE_WIDE_TYPE_BITS), "item types over the wide bits");

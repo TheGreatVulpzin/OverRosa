@@ -7,6 +7,8 @@
 #include "sr_server.h"
 #include "platform.h"
 #include "humans.h"
+#include "items.h"
+#include "objects.h"
 #include "player.h"
 #include "sr_os.h"
 
@@ -35,6 +37,29 @@ static int fill(void)
     int made = 0;
 
     while (createhuman(pos, rot, -1) != -1)
+        made++;
+    return made;
+}
+
+/* Make items or objects until the table refuses one. Returns the number made. */
+static int fill_items(void)
+{
+    vec3 pos = {10.0f, 10.0f, 10.0f};
+    vec3 rot[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+    int made = 0;
+
+    while (createitem(0, &pos, NULL, rot) != 0xffffffffu)
+        made++;
+    return made;
+}
+
+static int fill_objects(void)
+{
+    vec3 pos = {10.0f, 10.0f, 10.0f};
+    vec3 rot[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+    int made = 0;
+
+    while (createobject(0, &pos, NULL, rot, 0) != -1)
         made++;
     return made;
 }
@@ -81,6 +106,25 @@ int main(void)
     h = createhuman(pos, rot, -1);
     check("narrow again: the first free place is below the limit", h == 5);
     check("narrow again: no place above the limit", createhuman(pos, rot, -1) == -1);
+
+    /* Items. */
+    check("items: the limit starts at the original size", sr_item_limit == SR_ITEM_NARROW);
+    made = fill_items();
+    check("items narrow: the original number", made == SR_ITEM_NARROW);
+    sr_item_limit = SR_ITEM_CAPACITY;
+    made = fill_items();
+    check("items wide: the rest of the table", made == SR_ITEM_CAPACITY - SR_ITEM_NARROW);
+    check("items wide: the last place is in use", sr_items[SR_ITEM_CAPACITY - 1].active != 0);
+    check("items: an index is never the value of none (12 bits)", SR_ITEM_CAPACITY <= (1 << 12) - 1);
+
+    /* Objects. */
+    check("objects: the limit starts at the original size", sr_object_limit == SR_OBJECT_NARROW);
+    made = fill_objects();
+    check("objects narrow: the original number", made == SR_OBJECT_NARROW);
+    sr_object_limit = SR_OBJECT_CAPACITY;
+    made = fill_objects();
+    check("objects wide: the rest of the table", made == SR_OBJECT_CAPACITY - SR_OBJECT_NARROW);
+    check("objects wide: the last place is in use", sr_objects[SR_OBJECT_CAPACITY - 1].active != 0);
 
     if (failures == 0)
         puts("human table tests passed");

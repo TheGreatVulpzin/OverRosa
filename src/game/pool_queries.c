@@ -33,7 +33,7 @@ int getnexthuman(void)
 int getnextitem(void)
 {
     int index;
-    for (index = 0; index < SR_MAX_ITEM; ++index)
+    for (index = 0; index < SR_ITEM_CAPACITY; ++index)
         if (sr_items[index].active == 0)
             return index;
     return -1;
@@ -43,7 +43,7 @@ int getnextitem(void)
 int getnextobject(void)
 {
     int index;
-    for (index = 0; index < SR_MAX_OBJECT; ++index)
+    for (index = 0; index < SR_OBJECT_CAPACITY; ++index)
         if (sr_objects[index].active == 0)
             return index;
     return -1;
@@ -81,7 +81,7 @@ void deleteobject(int object)
 {
     Object *body;
     int index;
-    if ((unsigned)object >= SR_MAX_OBJECT)
+    if ((unsigned)object >= SR_OBJECT_CAPACITY)
         return;
     body = &sr_objects[object];
     for (index = 0; index < body->num_particles; ++index)

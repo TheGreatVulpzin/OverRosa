@@ -13,7 +13,7 @@
 #include "area.h"
 #include "sr_runtime.h"
 
-#define MAX_ITEMS 0x400
+#define MAX_ITEMS SR_ITEM_CAPACITY
 #define sr_market sr_data_market
 /* The first event that eventsimulation did not handle yet (it lives in BlockTemp). */
 #define lastevent (*((uint32_t *)&sr_data_blocktemp.last_event))
@@ -79,7 +79,7 @@ void createevent_updateitem(uint32_t item)
     int param;
     if (sr_server == 0 || item >= MAX_ITEMS)
         return;
-    param = (it->active + it->type * 2) * 0x400 + (int)item;
+    param = (it->active + it->type * 2) * (1 << SR_ITEM_KEY_BITS) + (int)item;
     index = *count;
     ev = &events[index];
     ev->type = 5;

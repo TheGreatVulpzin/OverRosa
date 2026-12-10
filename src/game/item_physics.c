@@ -18,7 +18,7 @@
 #include "sr_runtime.h"
 #include "vectors.h"
 
-#define MAX_ITEMS 0x400
+#define MAX_ITEMS SR_ITEM_CAPACITY
 #define MAX_HUMANS SR_HUMAN_CAPACITY
 #define NUM_BONES 15
 #define BONE_LEFT_HAND 5

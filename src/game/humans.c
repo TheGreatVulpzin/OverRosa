@@ -82,7 +82,7 @@ static void human_dropitems(Human *hu)
   uint32_t item;
 
   for (k = 0; k < 7; k++) {
-    if (hu->inventory[k].count <= 0 || (uint32_t)hu->inventory[k].items[0] >= 0x400)
+    if (hu->inventory[k].count <= 0 || (uint32_t)hu->inventory[k].items[0] >= SR_ITEM_CAPACITY)
       continue;
     item = (uint32_t)hu->inventory[k].items[0];
     if (sr_items[item].parent_item == -1) {

@@ -23,7 +23,7 @@
 enum {
     NUM_RING = 256,
     NUM_HUMANS = SR_HUMAN_CAPACITY,
-    NUM_ITEMS = 1024,
+    NUM_ITEMS = SR_ITEM_CAPACITY,
     KIND_HUMAN = 1,
     KIND_ITEM = 2,
     NO_TARGET = -1,

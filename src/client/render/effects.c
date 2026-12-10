@@ -13,7 +13,7 @@
 /* Game functions of other files. */
 typedef int(__cdecl *LevelIntersectFn)(const vec3 *, const vec3 *, int);
 
-enum { MAX_OBJECTS = 1024, MAX_ITEMS = 1024, TIREMARK_MASK = 0x3fff,
+enum { MAX_OBJECTS = SR_OBJECT_CAPACITY, MAX_ITEMS = SR_ITEM_CAPACITY, TIREMARK_MASK = 0x3fff,
        DEPTH_LEQUAL = 0x203, CHECKPOINTS_OFFSET = 0x25978, FLASH_MESH = 0 };
 
 /* Test x and z against the inclusive low edges and exclusive high edges. */

@@ -38,7 +38,7 @@ The table of 512 humans is the loosest of three limits. The other two are in the
 
 A human with an index of 128 or more exists on the server but no client gets it. A human with an index of 256 or more is never drawn. So a table of 1023 humans changes nothing that a player sees, unless the network and the drawing change too.
 
-Status: built for the native build (`CONTENT_HUMANS`, 1023). The server scores and sends all humans to a wide peer, the client draws all of them, and a server uses an index of 512 or more only while every peer is wide (`update_human_limit`). Tests: `test_humans` (the table, its limit and its end) and the check `human-*` of the smoke scenario `assets` (the slots of the model and of the texture). What stays: a player index has 8 bits in the packets, so a server holds at most 256 players, and every human belongs to a player. The extra places are for bodies and for bots that stay after a player leaves. A voice slot carries the human with 8 bits (`server.c`, `send_voice`), so the voice of a human above 255 goes to the wrong human. That is a limit of the original packet.
+Status: built for the native build (`CONTENT_HUMANS`, 1023). The server scores and sends all humans to a wide peer, the client draws all of them, and a server uses an index of 512 or more only while every peer is wide (`update_entity_limits`). Tests: `test_humans` (the table, its limit and its end) and the check `human-*` of the smoke scenario `assets` (the slots of the model and of the texture). What stays: a player index has 8 bits in the packets, so a server holds at most 256 players, and every human belongs to a player. The extra places are for bodies and for bots that stay after a player leaves. A voice slot carries the human with 8 bits (`server.c`, `send_voice`), so the voice of a human above 255 goes to the wrong human. That is a limit of the original packet.
 
 Facts for a change of this limit:
 
@@ -47,6 +47,12 @@ Facts for a change of this limit:
 - A vanilla peer has 512 humans. A server must use an index of 512 or more only when every connected peer talks protocol version 3, and must refuse a vanilla join while such a human exists. The version 3 does not exist yet.
 - The drawing needs a model and a texture for each human. Both sit in fixed records (`ModelList.human[256]`, `TextureList.human_textures[512]`), and `asset_ids.c` numbers the next ids after them. The humans above them use `human_model_id` and `human_texture_id`, with the slots above the registries (`CONTENT_MODEL_HUMAN_FIRST`, `CONTENT_TEXTURE_HUMAN_FIRST`).
 - The looks table (`cl_data_texture_human`) has one entry for each human texture.
+
+## Status: items and objects (vehicles)
+
+Built for the native build: `CONTENT_ITEMS` 4095 and `CONTENT_OBJECTS` 2048. A wide peer (protocol version 2) gets 12 bits for the index in every field (docs/protocol.md), including the `vehicle_id` of a human, and the voice slot has 10 bits for the human and the item. The network scores every object of the table for such a peer (the original game scores the first 128). The tables, the loops of the game and of the client, the `obj_priority` of each connection, and the key of event 5 in memory (`SR_ITEM_KEY_BITS`) follow `SR_ITEM_CAPACITY` and `SR_OBJECT_CAPACITY`. A server uses an index of 1024 or more only while every peer is wide (`update_entity_limits`). The client now checks every index that a server sends (events 0, 3, 4, 5 and 6, the object packet and the `vehicle_id`), and the type of a new object, and the face and the wheel of event 4. A packet holds at most 255 items: the count has 8 bits and the old list could pass its 256 places. Tests: `test_humans` (the three tables, their limits and their ends), the smoke scenarios with the guard build. What stays: the object types (128), the players (256), at most 8 humans and objects in a packet, and 255 items in a packet.
+
+The audit below is the reading that came before this work.
 
 ## Audit: items, objects, object types, players, voice
 

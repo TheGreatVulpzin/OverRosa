@@ -7,10 +7,11 @@
 #include "content_limits.h"
 #include "sr_types.h"
 
-/* The key of an item in event 5: the item index, the active flag and the item type. */
-#define ITEM_KEY_INDEX_MASK 0x3ffu
-#define ITEM_KEY_ACTIVE_SHIFT 10
-#define ITEM_KEY_TYPE_SHIFT 11
+/* The key of an item in event 5, in memory: the item index, the active flag and the item type. The index has
+ * SR_ITEM_KEY_BITS bits (sr_types.h). On the wire it has wire_index_bits() bits, so the reader and the writer move it. */
+#define ITEM_KEY_INDEX_MASK ((1u << SR_ITEM_KEY_BITS) - 1)
+#define ITEM_KEY_ACTIVE_SHIFT SR_ITEM_KEY_BITS
+#define ITEM_KEY_TYPE_SHIFT (SR_ITEM_KEY_BITS + 1)
 
 int pbitwrite(const uint32_t *value, uint32_t bits);
 int pbitread(uint32_t *value, uint32_t bits);
@@ -38,6 +39,11 @@ extern PacketFilter sr_packet_filter;
 typedef int (*PeerApi)(uint32_t ip, int port);
 extern PeerApi sr_peer_api;
 extern int sr_wide_items;
+/* The bits of the index of an item or an object in the packets: 10 for the original game, 12 for two peers of version 2. */
+static __inline uint32_t wire_index_bits(void)
+{
+    return sr_wide_items ? CONTENT_WIRE_WIDE_INDEX_BITS : CONTENT_WIRE_INDEX_BITS;
+}
 
 void sendpacket(uint32_t ip, uint16_t port);
 void packangle(const float *angle, uint32_t bits);

@@ -15,6 +15,8 @@
 
 #include "events.h"
 #include "humans.h"
+#include "items.h"
+#include "objects.h"
 #include "packet.h"
 #include "player.h"
 #include "wire.h"
@@ -164,7 +166,7 @@ void calculateplayervoice(int conn, int player)
             set_voice(&slots[k], d, q, h, -1);
     }
 
-    for (i = 0; i < SR_MAX_ITEM; i++) {
+    for (i = 0; i < SR_ITEM_CAPACITY; i++) {
         const Item *it = &sr_items[i];
         int linked, ph, k, found = 0;
         float d;
@@ -334,23 +336,33 @@ static int peer_is_wide(uint32_t ip, int port)
     return sr_peer_api != NULL && sr_peer_api(ip, port) >= WIRE_API_WIDE_ITEMS;
 }
 
-/* The humans of the original game have an index below SR_HUMAN_NARROW. A human above it exists only while every
- * connected peer is wide, because a peer of the original game has no place for it. */
-static void update_human_limit(void)
+/* The humans, the items and the objects of the original game have an index below SR_HUMAN_NARROW, SR_ITEM_NARROW and
+ * SR_OBJECT_NARROW. One above it exists only while every connected peer is wide, because a peer of the original game has
+ * no place for it. */
+static void update_entity_limits(void)
 {
-    int i, wide = SR_HUMAN_CAPACITY > SR_HUMAN_NARROW && sr_peer_api != NULL;
+    int i, wide = sr_peer_api != NULL;
 
     for (i = 0; i < sr_numofconnections && wide; i++)
         wide = peer_is_wide(sr_connections[i].ip, sr_connections[i].port);
     sr_human_limit = wide ? SR_HUMAN_CAPACITY : SR_HUMAN_NARROW;
+    sr_item_limit = wide ? SR_ITEM_CAPACITY : SR_ITEM_NARROW;
+    sr_object_limit = wide ? SR_OBJECT_CAPACITY : SR_OBJECT_NARROW;
 }
 
-static int has_wide_human(void)
+/* True when an entity lives where only a wide peer has room for it. */
+static int has_wide_entity(void)
 {
-    int h;
+    int i;
 
-    for (h = SR_HUMAN_NARROW; h < SR_HUMAN_CAPACITY; h++)
-        if (sr_humans[h].active != 0)
+    for (i = SR_HUMAN_NARROW; i < SR_HUMAN_CAPACITY; i++)
+        if (sr_humans[i].active != 0)
+            return 1;
+    for (i = SR_ITEM_NARROW; i < SR_ITEM_CAPACITY; i++)
+        if (sr_items[i].active != 0)
+            return 1;
+    for (i = SR_OBJECT_NARROW; i < SR_OBJECT_CAPACITY; i++)
+        if (sr_objects[i].active != 0)
             return 1;
     return 0;
 }
@@ -390,7 +402,7 @@ static void handle_join(uint32_t *ver)
     if (sr_serverinfo.num_players >= sr_serverinfo.max_players)
         return;
     /* A peer of the original game cannot see a human above its table. It waits until those humans are gone. */
-    if (!peer_is_wide(sender_ip(), sender_port()) && has_wide_human())
+    if (!peer_is_wide(sender_ip(), sender_port()) && has_wide_entity())
         return;
     if ((unsigned)sr_numofconnections >= SR_MAX_CONNECTION) {
         uint8_t join[40];
@@ -610,7 +622,7 @@ void serverrecv(void)
         }
     }
     /* After the joins and the drops of this tick, before the game makes a human. */
-    update_human_limit();
+    update_entity_limits();
 }
 
 /* The packet that tells a client the game changed: the round number, the game type and the

@@ -66,6 +66,18 @@ typedef char content_batch_files_check[CONTENT_BATCH_FILES * 65 <= 16 * 1024 ? 1
 #define CONTENT_MODEL_FIRST 485
 #define CONTENT_MODEL_REGISTRY_END 8192
 
+/* Items and objects (vehicles). The original game holds 1024 of each. The native build holds CONTENT_ITEMS and
+ * CONTENT_OBJECTS. The index of an item or an object is a 10 bit field in the packets, and 12 bits between two peers of
+ * version 2. The value with all bits set means "none" there, so the last usable index is 4094. A server uses an index
+ * of CONTENT_ITEMS_BASE or CONTENT_OBJECTS_BASE or more only when every connected peer talks the wide protocol
+ * (WIRE_API_WIDE_ITEMS): the original client holds 1024 of each (docs/world-limits.md). */
+#define CONTENT_ITEMS 4095
+#define CONTENT_ITEMS_BASE 1024
+#define CONTENT_OBJECTS 2048
+#define CONTENT_OBJECTS_BASE 1024
+#define CONTENT_WIRE_INDEX_BITS 10      /* an item or an object in the packets of the original game */
+#define CONTENT_WIRE_WIDE_INDEX_BITS 12 /* the same fields, between two peers of version 2 */
+
 /* Humans. The original game holds 512 humans, draws 256 and sends 128 (docs/world-limits.md). The native build holds
  * CONTENT_HUMANS. A human index is a 10 bit field in the packets and the value 1023 means "none" there, so the last
  * usable index is 1022. A server uses an index of CONTENT_HUMANS_BASE or more only when every connected peer talks

@@ -29,6 +29,21 @@ static void read_or_none(int *dst, uint32_t *tmp, uint32_t bits)
     *dst = *tmp == (1u << (bits & 31)) - 1 ? -1 : (int)*tmp;
 }
 
+/* Event 5: read the key of an item as the writer sent it, and put it in the layout of this build. The wire has the
+ * index with wire_index_bits() bits, the active flag and the type. The layout in memory has SR_ITEM_KEY_BITS bits for the
+ * index (net/packet.h). The index of a peer of the original game always fits. */
+static void read_item_key(int *param)
+{
+    const uint32_t ib = wire_index_bits();
+    uint32_t key = 0, index, active, type;
+
+    pbitread(&key, ib + 1 + (sr_wide_items ? CONTENT_WIRE_WIDE_TYPE_BITS : CONTENT_WIRE_ITEM_TYPE_BITS));
+    index = key & ((1u << ib) - 1);
+    active = (key >> ib) & 1;
+    type = key >> (ib + 1);
+    *param = (int)(index | active << ITEM_KEY_ACTIVE_SHIFT | type << ITEM_KEY_TYPE_SHIFT);
+}
+
 /* Read the 4-byte fields of an event one by one: each read moves to the next byte. */
 static void read_raw(int *field)
 {
@@ -44,11 +59,12 @@ static void read_vec(vec3 *v)
  * read fails: tmp starts as the event number. */
 static void read_event_body(Event *ev, uint32_t *tmp, uint32_t *tmp2)
 {
+    const uint32_t ib = wire_index_bits();
     int i;
     switch (ev->type) {
     case 0:
         pbitread((uint32_t *)&ev->param, 4);
-        pbitread((uint32_t *)&ev->attach_type, 10);
+        pbitread((uint32_t *)&ev->attach_type, ib);
         read_vec(&ev->pos);
         read_vec(&ev->vec);
         break;
@@ -61,7 +77,7 @@ static void read_event_body(Event *ev, uint32_t *tmp, uint32_t *tmp2)
     case 2:
         pbitread((uint32_t *)&ev->param, 6);
         pbitread((uint32_t *)&ev->attach_type, 4);
-        pbitreadnego((uint32_t *)&ev->attach_id, 10);
+        pbitreadnego((uint32_t *)&ev->attach_id, ib);
         pbitread((uint32_t *)&ev->range_mode, 4);
         for (i = 0; i < ev->param; i++) {
             pbitread(tmp, 7);
@@ -70,26 +86,25 @@ static void read_event_body(Event *ev, uint32_t *tmp, uint32_t *tmp2)
         ev->message[ev->param] = '\0';
         break;
     case 3:
-        pbitread((uint32_t *)&ev->param, 10);
+        pbitread((uint32_t *)&ev->param, ib);
         pbitread((uint32_t *)&ev->attach_type, 8);
         read_or_none(&ev->attach_id, tmp2, 4);
         break;
     case 4:
-        pbitread((uint32_t *)&ev->param, 10);
+        pbitread((uint32_t *)&ev->param, ib);
         pbitread((uint32_t *)&ev->attach_type, 4);
         pbitread((uint32_t *)&ev->attach_id, 10);
         read_vec(&ev->pos);
         read_vec(&ev->vec);
         break;
     case 5:
-        pbitread((uint32_t *)&ev->param, ITEM_KEY_TYPE_SHIFT +
-                 (sr_wide_items ? CONTENT_WIRE_WIDE_TYPE_BITS : CONTENT_WIRE_ITEM_TYPE_BITS));
+        read_item_key(&ev->param);
         read_or_none(&ev->attach_type, tmp2, 10);
-        read_or_none(&ev->attach_id, tmp2, 10);
+        read_or_none(&ev->attach_id, tmp2, ib);
         pbitread((uint32_t *)&ev->range_mode, 4);
         break;
     case 6:
-        pbitread((uint32_t *)&ev->param, 10);
+        pbitread((uint32_t *)&ev->param, ib);
         pbitread((uint32_t *)&ev->attach_type, 3);
         pbitread((uint32_t *)&ev->attach_id, 16);
         pbitread((uint32_t *)&ev->range_mode, 2);
@@ -232,10 +247,18 @@ static void read_humans(ObjectPacket *op, uint32_t *id, uint32_t *kind)
         Human *hm;
         pbitread(id, 10);
         pbitread(kind, 1);
+        /* A server sends the index, so it can be any number of the field. The rest of the packet has no sure place after a
+         * bad index, so the reader stops (the same in the readers of the objects and of the items). */
+        if (*id >= SR_HUMAN_CAPACITY) {
+            op->num_humans = i;
+            return;
+        }
         if (*kind != 0)
             continue;
         hm = &sr_humans[*id];
-        read_or_none(&hm->vehicle_id, &tmp, 8);
+        read_or_none(&hm->vehicle_id, &tmp, wire_index_bits());
+        if ((uint32_t)hm->vehicle_id >= SR_OBJECT_CAPACITY && hm->vehicle_id != -1)
+            hm->vehicle_id = -1;
         pbitread((uint32_t *)&hm->vehicle_seat, 4);
         pbitread((uint32_t *)&hm->health, 7);
         hm->health -= 10;
@@ -267,8 +290,12 @@ static void read_objects(ObjectPacket *op, uint32_t *id, uint32_t *mode)
     pbitread((uint32_t *)&op->num_objects, 8);
     for (i = 0; i < op->num_objects; i++) {
         Object *ob;
-        pbitread(id, 10);
+        pbitread(id, wire_index_bits());
         pbitread(mode, 2);
+        if (*id >= SR_OBJECT_CAPACITY) {
+            op->num_objects = i;
+            return;
+        }
         ob = &sr_objects[*id];
         ob->net_tick_prev = ob->net_tick;
         ob->net_pos_prev = ob->net_pos;
@@ -311,7 +338,11 @@ static void read_items(ObjectPacket *op)
     pbitread((uint32_t *)&op->num_items, 8);
     for (i = 0; i < op->num_items; i++) {
         Item *it;
-        pbitread(&id, 10);
+        pbitread(&id, wire_index_bits());
+        if (id >= SR_ITEM_CAPACITY) {
+            op->num_items = i;
+            return;
+        }
         it = &sr_items[id];
         read_pose(&it->pos, it->rot, 31);
         pbitread(&cash, 1);
@@ -365,7 +396,7 @@ static void rebuild_inventories(void)
                 sr_humans[h].inventory[s].count = 0;
         }
     }
-    for (i = 0; i < SR_MAX_ITEM; i++) {
+    for (i = 0; i < SR_ITEM_CAPACITY; i++) {
         const Item *it = &sr_items[i];
         if (it->active != 0 && it->parent_human != -1) {
             InventorySlot *slot = &sr_humans[it->parent_human].inventory[it->parent_slot];

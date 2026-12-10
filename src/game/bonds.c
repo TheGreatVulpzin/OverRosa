@@ -336,7 +336,7 @@ static void loop_clear(int pass)
     sr_bondparticles[i].dv.y = 0.0f;
     sr_bondparticles[i].dv.z = 0.0f;
   }
-  for (i = 0; i < 1024; i++) {
+  for (i = 0; i < SR_ITEM_CAPACITY; i++) {
     Item *it = &sr_items[i];
     if (it->active == 0 || it->has_physics == 0)
       continue;
@@ -347,7 +347,7 @@ static void loop_clear(int pass)
     it->dw.y = 0.0f;
     it->dw.z = 0.0f;
   }
-  for (i = 0; i < 1024; i++) {
+  for (i = 0; i < SR_OBJECT_CAPACITY; i++) {
     Object *o = &sr_objects[i];
     if (o->active == 0)
       continue;
@@ -980,7 +980,7 @@ static void apply_items(void)
   const vec3 *r;
   float f;
 
-  for (it = &sr_items[0]; it < &sr_items[1024]; it++) {
+  for (it = &sr_items[0]; it < &sr_items[SR_ITEM_CAPACITY]; it++) {
     if (it->active == 0 || it->has_physics == 0)
       continue;
     r = it->rot;
@@ -1020,7 +1020,7 @@ static void apply_wheelbodies(void)
   float f;
   int i;
 
-  for (o = &sr_objects[0]; o < &sr_objects[1024]; o++) {
+  for (o = &sr_objects[0]; o < &sr_objects[SR_OBJECT_CAPACITY]; o++) {
     if (o->active == 0)
       continue;
     for (i = 0; i < o->num_wheel_bodies; i++) {

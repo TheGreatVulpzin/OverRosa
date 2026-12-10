@@ -13,7 +13,7 @@
 #include "sr_runtime.h"
 #include "vectors.h"
 
-#define MAX_ITEMS 0x400
+#define MAX_ITEMS SR_ITEM_CAPACITY
 #define MAX_HUMANS SR_HUMAN_CAPACITY
 #define NO_LIMIT 0xffff       /* time_to_live of an item that stays */
 #define LOOSE_LIFE 18000      /* the longest life of a loose item, in ticks */
@@ -157,7 +157,7 @@ static void key_logic(const Item *it)
     uint32_t vehicle = (uint32_t)it->vehicle_id;
     int human;
 
-    if (vehicle >= MAX_ITEMS)
+    if (vehicle >= SR_OBJECT_CAPACITY)
         return;
     human = it->parent_human;
     g_object[vehicle].key_away = 1;

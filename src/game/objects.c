@@ -67,7 +67,7 @@ void objecttimetolive(void)
 {
   int i, k, h;
 
-  for (i = 0; i < 1024; i++) {
+  for (i = 0; i < SR_OBJECT_CAPACITY; i++) {
     Object *o = &sr_objects[i];
 
     if (!o->active)
@@ -569,7 +569,7 @@ static void object_contacts(Object *a, int ia)
 {
   int j, k;
 
-  for (j = 0; j < 1024; j++) {
+  for (j = 0; j < SR_OBJECT_CAPACITY; j++) {
     Object *b = &sr_objects[j];
 
     if (j == ia || !b->active || b->state == 3 || a->linked_object == j || b->linked_object == ia)
@@ -622,15 +622,15 @@ void objectsimulation(void)
   sr_timer_name(objectsim, "objectsim");
   sr_timer_start(objectsim);
   g_train_near = 0;
-  for (i = 0; i < 1024; i++) {
+  for (i = 0; i < SR_OBJECT_CAPACITY; i++) {
     if (sr_objects[i].active)
       object_update(&sr_objects[i], i);
   }
-  for (i = 0; i < 1024; i++) {
+  for (i = 0; i < SR_OBJECT_CAPACITY; i++) {
     if (sr_objects[i].active)
       object_move(&sr_objects[i], i);
   }
-  for (i = 0; i < 1024; i++) {
+  for (i = 0; i < SR_OBJECT_CAPACITY; i++) {
     if (sr_objects[i].active && sr_objects[i].state != 3)
       object_contacts(&sr_objects[i], i);
   }

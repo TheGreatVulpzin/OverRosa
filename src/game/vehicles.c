@@ -191,7 +191,7 @@ void objectenginesimulation2(void)
 {
   int i;
 
-  for (i = 0; i < 1024; i++) {
+  for (i = 0; i < SR_OBJECT_CAPACITY; i++) {
     Object *o = &sr_objects[i];
 
     if (!o->active)

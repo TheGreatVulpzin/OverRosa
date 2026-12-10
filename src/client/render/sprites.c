@@ -25,7 +25,7 @@ typedef void(__cdecl *RandomVectorFn)(vec3 *, float, float);
 typedef float(__cdecl *PointDistanceFn)(const vec3 *, const vec3 *, const vec3 *);
 
 enum { SPRITE_LIMIT = 16384, DECAL_LIMIT = 16000, WINDOW_GRID = 8,
-       MAX_ITEMS = 1024, HEAD_BONE = 2, LEFT_HAND_BUTTON = 0x10,
+       MAX_ITEMS = SR_ITEM_CAPACITY, HEAD_BONE = 2, LEFT_HAND_BUTTON = 0x10,
        LIFE_FOREVER = 0xffff, TRIANGLE_MOVING_LIFE = 0xe808 };
 #define SLIDE_KEEP 0.699999988079071
 #define NORMAL_AXIS_LIMIT 0.7070000171661377

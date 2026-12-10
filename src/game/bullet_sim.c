@@ -193,7 +193,7 @@ static float bullet_find_hit(Bullet *b, Hit *hit)
             hit->human = h;
         }
     }
-    for (o = 0; o < 0x400; o++) {
+    for (o = 0; o < SR_OBJECT_CAPACITY; o++) {
         if (g_object[o].active != 0 && lineintersectobject(o, &b->pos_prev.x, &b->pos.x, 1) &&
             g_intersect.fraction < best) {
             memcpy(&hit->pos, g_intersect.pos, sizeof hit->pos);
