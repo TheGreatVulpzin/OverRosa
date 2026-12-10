@@ -453,7 +453,7 @@ static void draw_alpha(void)
     if (cl_data_selected_item != -1) {
         const Item *item = &sr_data_item[cl_data_selected_item];
         glDisable(GL_TEXTURE_2D);
-        rendermodelwire(sr_data_modellist.item[item->type], &item->pos, item->rot, (const unsigned *)white, 1.125f);
+        rendermodelwire(frame_item_model(item->type), &item->pos, item->rot, (const unsigned *)white, 1.125f);
         glEnable(GL_TEXTURE_2D);
     }
     stoptimer(sr_data_timerlist.renderalpha);

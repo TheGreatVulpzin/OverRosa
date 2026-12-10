@@ -461,6 +461,57 @@ int asset_core_add_names(const AssetSlot *slot, char (*names)[ASSET_NAME_SIZE], 
     return count;
 }
 
+/* ---- the files of a folder ---- */
+
+static int in_folder(const char *path, const char *folder, size_t folder_length)
+{
+    return starts_with_no_case(path, folder, folder_length) && path[folder_length] == '/' &&
+           strchr(path + folder_length + 1, '/') == NULL;
+}
+
+int asset_core_files(const char *folder, AssetFileRef *out, int max)
+{
+    size_t folder_length = folder != NULL ? strlen(folder) : 0;
+    int count = 0, i, k;
+
+    if (folder == NULL || out == NULL || max <= 0)
+        return 0;
+    if (session_on) {
+        for (i = 0; i < session_total; i++)
+            for (k = 0; k < session[i].count && count < max; k++) {
+                const SessionEntry *entry = &session[i].entries[k];
+                AssetFileRef *ref = &out[count];
+                int length;
+
+                if (!in_folder(entry->path, folder, folder_length))
+                    continue;
+                length = snprintf(ref->file, sizeof ref->file, "%s/%s", ASSET_CACHE_ROOT, entry->hash);
+                if (length < 0 || (size_t)length >= sizeof ref->file || !fs.exists(fs.context, ref->file))
+                    continue;
+                snprintf(ref->mod, sizeof ref->mod, "%s", session[i].id);
+                snprintf(ref->path, sizeof ref->path, "%s", entry->path);
+                count++;
+            }
+        return count;
+    }
+    for (i = 0; i < local_total; i++)
+        for (k = 0; k < local[i].count && count < max; k++) {
+            const IndexEntry *entry = &local[i].files[k];
+            AssetFileRef *ref = &out[count];
+            int length;
+
+            if (!in_folder(entry->path, folder, folder_length))
+                continue;
+            length = snprintf(ref->file, sizeof ref->file, "%s/%s/%s", ASSET_MOD_ROOT, local[i].id, entry->path);
+            if (length < 0 || (size_t)length >= sizeof ref->file)
+                continue;
+            snprintf(ref->mod, sizeof ref->mod, "%s", local[i].id);
+            snprintf(ref->path, sizeof ref->path, "%s", entry->path);
+            count++;
+        }
+    return count;
+}
+
 /* ---- the registries ---- */
 
 int asset_core_session_order(const AssetRegistryMod *mods, int count)

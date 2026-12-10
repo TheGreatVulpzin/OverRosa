@@ -168,6 +168,13 @@ target_include_directories(test_item_records PRIVATE src/common)
 target_compile_options(test_item_records PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(test_item_records PRIVATE _CRT_SECURE_NO_WARNINGS)
 
+# The catalog of the new item types (slice S3).
+add_executable(test_item_catalog instrumentation/tests/test_item_catalog.c src/common/item_catalog.c src/common/item_records.c
+    src/common/name_rules.c)
+target_include_directories(test_item_catalog PRIVATE src/common)
+target_compile_options(test_item_catalog PRIVATE /W4 /WX /utf-8)
+target_compile_definitions(test_item_catalog PRIVATE _CRT_SECURE_NO_WARNINGS)
+
 # Test of the host catalog and the offer writer on a fake disk. The offers go through the reader of
 # the client. It needs no game file and no window.
 add_executable(test_host instrumentation/tests/test_host.c src/host/host_catalog.c src/host/host_offer.c
@@ -347,6 +354,18 @@ target_compile_definitions(test_entity_wire PRIVATE _CRT_SECURE_NO_WARNINGS SR_S
 target_compile_options(test_entity_wire PRIVATE /W4 /WX /utf-8 /arch:IA32)
 target_link_options(test_entity_wire PRIVATE /LARGEADDRESSAWARE)
 set_property(TARGET test_entity_wire PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
+# The item types of the mods in the game table (slice S3), with real files.
+add_executable(test_item_mods instrumentation/tests/test_item_mods.c
+    instrumentation/standalone/memory.c instrumentation/standalone/image_024d.c
+    src/platform/x87_math.c src/platform/plat_imports.c
+    src/server/accounts.c src/server/events.c src/server/players.c ${SV_REWRITTEN_SOURCES} ${SV_STORAGE_SOURCES})
+target_include_directories(test_item_mods PRIVATE src/include src/standalone src/platform
+    instrumentation/runtime instrumentation/standalone ${SV_REWRITTEN_INCLUDES})
+target_compile_definitions(test_item_mods PRIVATE _CRT_SECURE_NO_WARNINGS SR_STANDALONE SR_OVERROSA_TABLES)
+target_compile_options(test_item_mods PRIVATE /W4 /WX /utf-8 /arch:IA32)
+target_link_options(test_item_mods PRIVATE /LARGEADDRESSAWARE)
+set_property(TARGET test_item_mods PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 # The cost of the wide tables of items and objects: prints numbers, not in CI.
 add_executable(bench_entities instrumentation/tests/bench_entities.c

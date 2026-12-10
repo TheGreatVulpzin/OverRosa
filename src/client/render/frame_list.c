@@ -7,6 +7,7 @@
 #include "asset_ids.h"
 #include "client.h"
 #include "debug/debug.h"
+#include "item_mods.h"
 #include "items.h"
 #include "math/rotate.h"
 #include "math/small_vectors.h"
@@ -22,7 +23,7 @@
 #define g_client_game (*(const ClientGameView *)&sr_data_game)
 
 enum {
-    HUMANS = SR_HUMAN_DRAWN, OBJECTS = 1024, ITEMS = 1024, CITY_OBJECTS = 1024,
+    HUMANS = SR_HUMAN_DRAWN, OBJECTS = SR_OBJECT_CAPACITY, ITEMS = SR_ITEM_CAPACITY, CITY_OBJECTS = 1024,
     FLAG_SHADOW = 1, FLAG_HIDDEN = 2,
     OBJECT_BROKEN = 3, OBJECT_HELICOPTER = 11,
     CITY_ELEVATOR = 2, FIXTURE_LAMP = 4, FIXTURE_LIGHT = 5,
@@ -228,6 +229,17 @@ static int item_shows(const Item *item)
     return item->parent_human == -1 || item->parent_slot < 3;
 }
 
+/* A type with no model of its own (a mod item without a model) shows the briefcase, so the item is not invisible. */
+int frame_item_model(int type)
+{
+    int model;
+
+    if (type < NUM_ITEM_TYPES)
+        return g_modellist.item[type];
+    model = item_mods_model(type);
+    return model >= 0 ? model : g_modellist.item[ITEM_BRIEFCASE];
+}
+
 /* A stack of bills: one thin model for each bill, from the top down, in the color of its value.
  * In a hand the stack fans out, and the last bill turns more. */
 static void add_bills(const Item *item)
@@ -245,7 +257,7 @@ static void add_bills(const Item *item)
         int value = (int)(item->bills_mask >> ((b * 3) & 0x1f) & 7);
         int cash = g_textures.cash[value];
 
-        add_model(g_modellist.item[item->type], cash, cash, FLAG_SHADOW, &pos, rot);
+        add_model(frame_item_model(item->type), cash, cash, FLAG_SHADOW, &pos, rot);
         scaleaddvectors(&pos, &pos, &rot[1], -0.015625f);
         if (item->parent_human == -1)
             continue;
@@ -268,6 +280,9 @@ static void add_bills(const Item *item)
 static int item_texture(const Item *item)
 {
     int texture = item->type == ITEM_45_BULLETS ? g_textures.plain_orange : g_textures.half_brown;
+
+    if (item->type >= NUM_ITEM_TYPES)
+        return item_mods_texture(item->type) >= 0 ? item_mods_texture(item->type) : texture;
 
     if (item->type == ITEM_CASH)
         texture = g_textures.cash[1];
@@ -300,7 +315,7 @@ static void add_items(void)
             continue;
         }
         texture = item_texture(item);
-        add_model(g_modellist.item[item->type], texture, texture, FLAG_SHADOW, &item->pos, item->rot);
+        add_model(frame_item_model(item->type), texture, texture, FLAG_SHADOW, &item->pos, item->rot);
     }
 }
 

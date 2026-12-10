@@ -1,0 +1,151 @@
+/* The catalog of the new item types (src/common/item_catalog.c): the numbers, the order, and that a server and a client that read
+ * the same files get the same shared record for each number. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "item_catalog.h"
+
+static int failures;
+
+static void check(const char *name, int ok)
+{
+    if (!ok) {
+        printf("FAIL: %s\n", name);
+        failures++;
+    }
+}
+
+typedef struct FakeFile {
+    const char *file;
+    const char *text;
+} FakeFile;
+
+static const FakeFile *files;
+static int file_total;
+static char *generated;
+
+static int fake_read(void *context, const char *file, char *buffer, size_t size)
+{
+    int i;
+
+    (void)context;
+    for (i = 0; i < file_total; i++)
+        if (strcmp(files[i].file, file) == 0) {
+            size_t n = strlen(files[i].text);
+
+            if (n > size)
+                return -1;
+            memcpy(buffer, files[i].text, n);
+            return (int)n;
+        }
+    return -1;
+}
+
+static void source(ItemSource *s, const char *mod, const char *file)
+{
+    memset(s, 0, sizeof *s);
+    snprintf(s->mod, sizeof s->mod, "%s", mod);
+    snprintf(s->file, sizeof s->file, "%s", file);
+}
+
+static const FakeFile two_mods[] = {
+    {"a/items/guns.ini", "[ak]\nmass=3\nsize=1,1,1\nprice=500\n[pistol]\nmass=1\nsize=1,1,1\nprice=300\n"},
+    {"a/items/more.ini", "[ak]\nmass=3\nsize=1,1,1\n[knife]\nmass=0.5\nsize=1,1,1\n"},
+    {"b/items/guns.ini", "[ak]\nmass=4\nsize=1,1,1\nprice=900\n"},
+    {"b/items/bad.ini", "[broken]\nmass=0\nsize=1,1,1\n"},
+};
+
+static ItemCatalog server, client;
+
+static void test_numbers(void)
+{
+    ItemSource src[5];
+    int count;
+
+    files = two_mods;
+    file_total = 4;
+    source(&src[0], "a", "a/items/guns.ini");
+    source(&src[1], "a", "a/items/more.ini");
+    source(&src[2], "b", "b/items/guns.ini");
+    source(&src[3], "b", "b/items/bad.ini");
+    source(&src[4], "b", "b/items/missing.ini");
+    count = item_catalog_build(&server, src, 5, fake_read, NULL, 0);
+    check("the good records get a place", count == 4);
+    check("the numbers come after the base types", item_catalog_find(&server, "a", "ak") == CONTENT_ITEM_TYPES_BASE &&
+                                                       item_catalog_find(&server, "a", "pistol") == CONTENT_ITEM_TYPES_BASE + 1);
+    check("the order of the files gives the order", item_catalog_find(&server, "a", "knife") == CONTENT_ITEM_TYPES_BASE + 2 &&
+                                                        item_catalog_find(&server, "b", "ak") == CONTENT_ITEM_TYPES_BASE + 3);
+    check("the same name in two mods is two types", item_catalog_find(&server, "a", "ak") != item_catalog_find(&server, "b", "ak"));
+    check("a name twice in a mod keeps the first", server.entries[0].record.mass == 3.0f && server.entries[0].record.price == 500);
+    check("the find has no case", item_catalog_find(&server, "A", "AK") == CONTENT_ITEM_TYPES_BASE);
+    check("a bad section has no place", item_catalog_find(&server, "b", "broken") == -1);
+    check("an unknown name is not found", item_catalog_find(&server, "a", "none") == -1 && item_catalog_find(&server, "c", "ak") == -1);
+    check("the issues are kept: the bad section, the name twice, the missing file", server.issue_count == 3);
+}
+
+static void test_client_equals_server(void)
+{
+    ItemSource src[4];
+    int i, same = 1;
+
+    files = two_mods;
+    file_total = 4;
+    source(&src[0], "a", "a/items/guns.ini");
+    source(&src[1], "a", "a/items/more.ini");
+    source(&src[2], "b", "b/items/guns.ini");
+    source(&src[3], "b", "b/items/bad.ini");
+    item_catalog_build(&server, src, 4, fake_read, NULL, 0);
+    item_catalog_build(&client, src, 4, fake_read, NULL, 1);
+    check("a client has the same count", client.count == server.count && client.count == 4);
+    for (i = 0; i < server.count; i++) {
+        const ItemRecord *s = &server.entries[i].record, *c = &client.entries[i].record;
+
+        if (strcmp(server.entries[i].mod, client.entries[i].mod) != 0 || strcmp(s->name, c->name) != 0 || s->mass != c->mass ||
+            s->fire_delay != c->fire_delay || s->ammo != c->ammo || s->gun != c->gun || s->size[0] != c->size[0])
+            same = 0;
+    }
+    check("a client reads the same shared record as the server", same);
+    check("a client has no price, the server has it", client.entries[0].record.price == 0 && server.entries[0].record.price == 500);
+}
+
+static void test_full(void)
+{
+    ItemSource src[1];
+    size_t used = 0, size = (size_t)(CONTENT_NEW_ITEM_TYPES + 5) * 48 + 16;
+    FakeFile one;
+    int i;
+
+    generated = (char *)malloc(size);
+    for (i = 0; i < CONTENT_NEW_ITEM_TYPES; i++)
+        used += (size_t)snprintf(generated + used, size - used, "[t%d]\nmass=1\nsize=1,1,1\n", i);
+    one.file = "g/items/all.ini";
+    one.text = generated;
+    files = &one;
+    file_total = 1;
+    source(&src[0], "g", "g/items/all.ini");
+    check("a catalog that is exactly full is kept", item_catalog_build(&server, src, 1, fake_read, NULL, 0) == CONTENT_NEW_ITEM_TYPES &&
+                                                        server.full == 0);
+    check("the last number is below the wire limit", item_catalog_find(&server, "g", "t0") == CONTENT_ITEM_TYPES_BASE &&
+                                                         CONTENT_ITEM_TYPES_BASE + CONTENT_NEW_ITEM_TYPES == CONTENT_ITEM_TYPES_WIRE);
+    used += (size_t)snprintf(generated + used, size - used, "[extra]\nmass=1\nsize=1,1,1\n");
+    check("one more refuses all", item_catalog_build(&server, src, 1, fake_read, NULL, 0) == 0 && server.full == 1);
+    check("a refused catalog finds nothing", item_catalog_find(&server, "g", "t0") == -1);
+    free(generated);
+}
+
+static void test_empty(void)
+{
+    check("no source gives an empty catalog", item_catalog_build(&server, NULL, 0, fake_read, NULL, 0) == 0 && server.count == 0);
+}
+
+int main(void)
+{
+    test_numbers();
+    test_client_equals_server();
+    test_full();
+    test_empty();
+    if (failures == 0)
+        puts("item catalog tests passed");
+    return failures == 0 ? 0 : 1;
+}

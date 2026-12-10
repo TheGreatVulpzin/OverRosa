@@ -9,6 +9,7 @@
 
 #include "assets.h"
 #include "audio/wav.h"
+#include "item_mods.h"
 #include "client.h"
 #include "textures/head_models.h"
 #include "textures/small_models.h"
@@ -227,6 +228,7 @@ static void load_sounds(void)
 void __cdecl setupclient(void)
 {
     asset_mods_load();
+    item_mods_reload(1);
     setupspheremodel();
     landscape_buildsectorlods();
     setupgame();

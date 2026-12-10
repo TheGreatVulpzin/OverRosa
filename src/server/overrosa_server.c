@@ -12,6 +12,7 @@
 #include "overrosa_server.h"
 #include "host.h"
 #include "host_net.h"
+#include "item_mods.h"
 #include "packet.h"
 #include "sr_os.h"
 #include "sr_runtime.h"
@@ -479,6 +480,13 @@ void overrosa_server_prepare_world(void)
     /* The same mods, in the same order, as the offer: a later mod wins. The game reads its city, its buildings
      * and its blocks through these layers, so the server and a client that took the offer load the same files. */
     count = asset_mods_set(ids, count);
+    /* The records of the new item types are world files: they are part of the world hash, so the types of the server do
+     * not change until a restart (the same rule as the map). */
+    i = item_mods_reload(0);
+    if (i > 0)
+        sv_log("OverRosa: the mods add %d item types.", i);
+    for (i = 0; i < item_mods_catalog()->issue_count && i < ITEM_CATALOG_ISSUES; i++)
+        sv_log("OverRosa: item records: %s", item_mods_catalog()->issues[i]);
     host_catalog_world_hash(catalog, g_world_hash);
     for (i = 0; i < catalog->mod_count; i++)
         if (catalog->mods[i].sim) {

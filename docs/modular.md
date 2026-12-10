@@ -53,7 +53,7 @@ Checked in the code on 2026-12-04:
 | S1 | Registries for sounds, textures, models and human looks | Plays as before | No | Built |
 | S2 | Presentation API: sounds and HUD widgets | Ignores the packets | Yes, to call them | Built |
 | S2b | Presentation API: effects, entity looks, camera | Ignores the packets | Yes | Not started |
-| S3 | Items and weapons as data (`items/<name>.ini`) | Refused or held | Yes, for the shop and rules | Not started |
+| S3 | Items and weapons as data (`items/<file>.ini`) | Refused or held | Yes, for the shop and rules | Part built: records, catalog, table, draw (see S3) |
 | S4 | Cars from templates (`vehicles/<name>.ini`) | Refused or held | Yes, to spawn and sell | Not started |
 | S5 | Generic objects as data: props and custom vehicles | Refused or held | Yes | Last slice (D5) |
 | S6 | Options, description and tags in `mod.ini`, and a Workshop tab | Not affected | No | Not started |
@@ -125,6 +125,8 @@ Not built. Each primitive is one more packet type of the free values, with an ex
 - A new bullet type (mass, drag, caliber, length) is a data record too (`BulletType`, 0x18 bytes). A gun can point at a base bullet or at a new one.
 - The server and the client read the same file, because the shop, the fire delay and the bullets are part of the simulation. The clean game code must read the records from the table and must not use fixed ids for the new range.
 - A gun that uses the bullet types and the behavior of the base needs no code. A new behavior is by code (section 1).
+- Built (2026-12-10), first part: `src/common/item_records.c` reads the sections and checks every field (tests: `test_item_records`). `src/common/item_catalog.c` gives the numbers, from `CONTENT_ITEM_TYPES_BASE`, in the order of the mods and of the files (tests: `test_item_catalog`). `src/game/item_mods.c` puts the records in the item type table on the server (at the start, with the map rule) and on the client (at the start, at the start and the end of a session, and when the local mods change) (test: `test_item_mods`). The slot `items/*.ini` is a world slot, so the host checks each file (`test_host`) and a mod with records is a world mod. The new types end at `CONTENT_ITEM_TYPES_WIRE` (256), because the shop rows and the HUD hold a type in 8 bits. The draw code takes the model and the texture of a new type from the registries (`frame_item_model`), and a type with no model shows the briefcase.
+- Not built yet: the stripped file for a client (D9: `item_records_shared_text` exists, the host does not serve it yet, so a client still downloads the price), the sound of the shot by type, the shop rows and the rules that put a new item in a building, a smoke scenario that buys and fires the gun, and the fits_in rows of a new type.
 - Test: a mod with one gun. A test compares the record that the server reads with the record that the client reads. A smoke scenario buys the gun and fires it. A synthetic test in the game checks with a new item.
 - Risk: this slice touches the simulation of the game. Run the checks of the shared game code.
 
