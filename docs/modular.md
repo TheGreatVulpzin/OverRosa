@@ -253,6 +253,7 @@ All old calls work as before. A server that uses the host library adds `src/comm
 - New: the host drops a packet of the types 0x42 to 0x44 that a peer sends, as it drops a ring. The game never sees one.
 - New in the reference server: the keys `welcome_sound`, `welcome_message` and `welcome_icon` of `host.ini` (`server-host.md`).
 - `Host` holds the registries of the last set of offered mods, about 400 KB more memory.
+- New: `sr_wide_allowed` (`net/packet.h`, default 1). A server that sets it to 0 never uses an item, object or human index above the tables of the original game, so a client of the original game can always join. The reference server sets it to 1 only when `vanilla=refuse` (`host.ini`). A server that uses the host library sets it from its own policy (for example SubVulpes-SVS from `vanilla` of `host.ini`).
 - New (pull request 17, branch `host-overrides`): `HostConfig.overrides` and `override_count` (`HostModOverride`: id, required, urls). `host_catalog_scan` and `host_catalog_scan_deep` take two more parameters (`overrides`, `override_count`). A caller that has no overrides passes NULL and 0. This answers request 1 of SubVulpes.
 
 ## 11. What this plan does not do

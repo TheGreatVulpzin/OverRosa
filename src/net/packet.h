@@ -38,6 +38,9 @@ extern PacketFilter sr_packet_filter;
  * the original game, and an item type above the base types is written as type 0 (the stand-in of S7 replaces it). */
 typedef int (*PeerApi)(uint32_t ip, int port);
 extern PeerApi sr_peer_api;
+/* 0: the server never uses an index above the tables of the original game, so a client of the original game can always
+ * join. The host sets it when the server accepts such clients (net/server.c, update_entity_limits). */
+extern int sr_wide_allowed;
 extern int sr_wide_items;
 /* The bits of the index of an item or an object in the packets: 10 for the original game, 12 for two peers of version 2. */
 static __inline uint32_t wire_index_bits(void)

@@ -341,7 +341,7 @@ static int peer_is_wide(uint32_t ip, int port)
  * no place for it. */
 static void update_entity_limits(void)
 {
-    int i, wide = sr_peer_api != NULL;
+    int i, wide = sr_peer_api != NULL && sr_wide_allowed;
 
     for (i = 0; i < sr_numofconnections && wide; i++)
         wide = peer_is_wide(sr_connections[i].ip, sr_connections[i].port);

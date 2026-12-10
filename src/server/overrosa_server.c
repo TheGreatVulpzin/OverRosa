@@ -406,6 +406,7 @@ static void reload(void)
     host_catalog_world_hash(host_scan_catalog(scan), world_hash);
     lock_module(NULL);
     g_policy = new_policy;
+    sr_wide_allowed = g_policy.vanilla == HOST_REFUSE;
     host_net_pool_limits(g_pool, g_policy.connections, g_policy.per_ip);
     if (strcmp(world_hash, g_world_hash) != 0) {
         /* The game loaded its map at start and cannot change it. An offer with another map would put the players
@@ -514,6 +515,9 @@ int overrosa_server_start(uint16_t port)
     g_config.policy = policy;
     g_config.random = host_net_random;
     policy_read(&g_policy);
+    /* A server that accepts a client of the original game keeps the tables of the original game: a wide index would
+     * keep that client out (docs/world-limits.md). */
+    sr_wide_allowed = g_policy.vanilla == HOST_REFUSE;
     scan_config(&g_config, motd);
     /* The module copies the message, so the buffer can go. */
     {
