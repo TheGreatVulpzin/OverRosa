@@ -23,6 +23,7 @@
 #define NUM_NET_HUMANS 128
 #define NUM_NET_OBJECTS 128
 #define MAX_ITEMS_PER_PACKET 255
+#define WIDE_ITEMS_PER_PACKET 80
 #define NUM_NET_CITYOBJECTS 128
 #define BEST_HUMANS 8
 
@@ -439,10 +440,16 @@ static void pick_items(const Connection *c, const vec3 *ref)
     int *list = op->items;
     /* A peer of the original game has no item above its table. The count has 8 bits and the list 256 places. */
     const int limit = sr_wide_items ? SR_ITEM_CAPACITY : SR_ITEM_NARROW;
-    int i;
+    /* A wide peer gets a packet that fits in one frame of the network (docs/world-limits.md). The scan starts at another
+     * place in each packet, so the items that do not fit now go out in the next packets. */
+    const int cap = sr_wide_items ? WIDE_ITEMS_PER_PACKET : MAX_ITEMS_PER_PACKET;
+    const int start = sr_wide_items ? (int)((c->sequence * (uint32_t)cap) % (uint32_t)limit) : 0;
+    int n, i;
     op->num_items = 0;
-    for (i = 0; i < limit && op->num_items < MAX_ITEMS_PER_PACKET; i++) {
-        const Item *it = &sr_items[i];
+    for (n = 0; n < limit && op->num_items < cap; n++) {
+        const Item *it;
+        i = (start + n) % limit;
+        it = &sr_items[i];
         if (!it->active || it->parent_item != -1 || (it->parent_human != -1 && it->parent_slot >= 2))
             continue;
         list[op->num_items] = i;

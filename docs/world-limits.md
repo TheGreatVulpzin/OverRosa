@@ -59,9 +59,9 @@ Cost, measured with `bench_entities` (`instrumentation/tests/`, not in CI): the 
 | 100 items, 40 objects | original | 0.08 ms | 473 bytes |
 | 1023 items, 1024 objects | original | 0.22 to 0.38 ms | 1111 bytes |
 | 1023 items, 1024 objects | wide | 0.45 to 0.81 ms | 1113 bytes |
-| 4094 items, 2048 objects | wide | 1.3 to 2.0 ms | 3225 bytes |
+| 4094 items, 2048 objects | wide | 0.9 to 2.0 ms | 2169 bytes (3225 before the limit of items below) |
 
-Two things follow. The wide peer scores every object (1024 against 128), so the same load costs about twice as much. The full tables cost 1.3 to 2.0 ms for each connection and each tick, so a server with 8 to 12 clients and the tables full would pass the 16.6 ms of a tick. Such a load is not a normal game. The sum of the time is the square root and the power of the score of each item and object, so a cache of the score or of the cells would be the way to lower it. A state packet of 3225 bytes passes the size of an Ethernet frame (about 1400 bytes of data) and the network splits it. The game sends at most 255 items, so this is the top. A smaller limit of items for each packet, with a start that turns from tick to tick, would keep the packet in one frame. Neither change is made.
+Two things follow. The wide peer scores every object (1024 against 128), so the same load costs about twice as much. The full tables cost 1.3 to 2.0 ms for each connection and each tick, so a server with 8 to 12 clients and the tables full would pass the 16.6 ms of a tick. Such a load is not a normal game. The sum of the time is the square root and the power of the score of each item and object, so a cache of the score or of the cells would be the way to lower it. A state packet of 3225 bytes passes the size of an Ethernet frame (about 1400 bytes of data) and the network splits it. So a wide peer now gets at most 80 items in a packet (`WIDE_ITEMS_PER_PACKET`), and the scan of the items starts at another place in each packet, so every item goes out in a few packets. The test `test_entity_wire` checks both. The packet of the bench is still 2169 bytes, because the 16 objects in it are about 1000 bytes: the objects are the next place to cut. The cost of the score of the objects (the power and the root of each one) is not lowered yet.
 
 The audit below is the reading that came before this work.
 
