@@ -25,9 +25,12 @@
 #include "system.h"
 #include "textures/loaders.h"
 
-#define NUM_GL_TEXTURES 0x800
-/* The pictures of the mods need an OpenGL name. */
+#define NUM_GL_TEXTURES SR_GL_TEXTURES
+/* The pictures of the mods need an OpenGL name. The build that keeps the memory of the original game has 0x800
+ * names: it refuses a registry number past them (textures/loaders.c). */
+#ifdef SR_OVERROSA_TABLES
 SR_STATIC_ASSERT(ASSET_TEXTURE_END <= NUM_GL_TEXTURES, "the texture registry passes the OpenGL names");
+#endif
 #define FONT_WIDTH 0x400
 #define FONT_HEIGHT 0x280
 #define FONT_TEXTURE 1000

@@ -133,7 +133,8 @@ static void track_texture(int texture, const char *path, int mipmap, int wrap_s,
  * mod never takes a texture of the base. */
 static int load_registry_texture(int texture, const char *file)
 {
-    if (texture < ASSET_TEXTURE_FIRST || texture < sr_data_texturelist.count || texture >= ASSET_TEXTURE_END)
+    if (texture < ASSET_TEXTURE_FIRST || texture < sr_data_texturelist.count || texture >= ASSET_TEXTURE_END ||
+        texture >= SR_GL_TEXTURES)
         return 0;
     /* The shared image changes, so the next part of an image loads again. */
     g_image_name[0] = 0;
@@ -147,7 +148,7 @@ static int load_registry_texture(int texture, const char *file)
 /* A picture of a mod went away: the number becomes one clear pixel, so it draws nothing. */
 static void clear_registry_texture(int texture)
 {
-    if (texture < ASSET_TEXTURE_FIRST || texture >= ASSET_TEXTURE_END)
+    if (texture < ASSET_TEXTURE_FIRST || texture >= ASSET_TEXTURE_END || texture >= SR_GL_TEXTURES)
         return;
     g_image_name[0] = 0;
     g_image.width = 1;

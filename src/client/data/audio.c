@@ -3,7 +3,7 @@
 #include "sr_client_storage.h"
 
 int16_t cl_data_voice_test_samples[10240];
-SoundBuffer cl_data_sound_buffers[256];
+SoundBuffer cl_data_sound_buffers[SR_SOUND_BUFFERS];
 int cl_data_audio_source_limit;
 char cl_data_text_back[5] = "Back";
 char cl_data_text_voice_minimum[14] = "Voice Minimum";

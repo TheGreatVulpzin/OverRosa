@@ -65,6 +65,24 @@ static void assign_model_ids(void)
     g_modellist.count = next;
 }
 
+int human_model_id(int human)
+{
+#ifdef SR_OVERROSA_TABLES
+    if (human >= NUM_HUMAN_MODELS)
+        return CONTENT_MODEL_HUMAN_FIRST + human - NUM_HUMAN_MODELS;
+#endif
+    return g_modellist.human[human];
+}
+
+int human_texture_id(int human)
+{
+#ifdef SR_OVERROSA_TABLES
+    if (human >= NUM_HUMAN_LOOK_TEXTURES)
+        return CONTENT_TEXTURE_HUMAN_FIRST + human - NUM_HUMAN_LOOK_TEXTURES;
+#endif
+    return g_texturelist.human_textures[human];
+}
+
 static void assign_texture_ids(void)
 {
     static const int first_slots[] = {0x404, 0x410, 0x414};

@@ -23,9 +23,9 @@
 #define g_player sr_data_player
 #define g_body sr_data_body
 
-#define NUM_HUMANS 0x200
-#define NUM_OBJECTS 0x400
-#define NUM_ITEMS 0x400
+#define NUM_HUMANS SR_HUMAN_CAPACITY
+#define NUM_OBJECTS SR_OBJECT_CAPACITY
+#define NUM_ITEMS SR_ITEM_CAPACITY
 #define NUM_BONES 15
 
 /* The bones 1 to 8 are the body. The bones 9 to 14 hang from them: the arms and the legs. */

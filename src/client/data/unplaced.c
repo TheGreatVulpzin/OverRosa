@@ -6,7 +6,7 @@ char sr_unplaced_gamedir[9];
 float sr_unplaced_lightwavelength[3];
 float sr_unplaced_xaxis2d[2];
 float sr_unplaced_yaxis2d[2];
-BondHuman sr_unplaced_bondhuman[512];
+BondHuman sr_unplaced_bondhuman[SR_HUMAN_CAPACITY];
 int sr_unplaced_startup_counter;
 SrPacketWorkspace sr_unplaced_packet_workspace;
 int sr_client_end_time;

@@ -149,13 +149,14 @@ static int length_number(const char *text, uint64_t *out)
 
 /* Read the head: the status line and the headers. "head" holds the bytes and its end is at "end"
  * (the first byte after the blank line is "body_start"). Return FETCH_OK and the numbers, or an error. */
-static FetchError parse_head(char *head, int *status, uint64_t *content_length, int *have_length)
+static FetchError parse_head(char *head, int *status, uint64_t *content_length, int *have_length, int *server_close)
 {
     char *line = head, *next;
     int first = 1;
 
     *status = 0;
     *have_length = 0;
+    *server_close = 0;
     for (; line != NULL && (first || *line != 0); line = next != NULL ? next + 2 : NULL) {
         next = strstr(line, "\r\n");
         if (next != NULL)
@@ -178,6 +179,14 @@ static FetchError parse_head(char *head, int *status, uint64_t *content_length, 
                     return FETCH_ERR_HEADER;
                 *content_length = value;
                 *have_length = 1;
+            } else if (name_is(line, (size_t)(colon - line), "connection")) {
+                /* Any value but keep-alive means that the connection ends after this answer. */
+                const char *value = colon + 1;
+
+                while (*value == ' ' || *value == '\t')
+                    value++;
+                if (!(lower(value[0]) == 'k' && lower(value[1]) == 'e' && lower(value[2]) == 'e' && lower(value[3]) == 'p'))
+                    *server_close = 1;
             } else if (name_is(line, (size_t)(colon - line), "transfer-encoding") ||
                        name_is(line, (size_t)(colon - line), "content-encoding")) {
                 /* A chunked or a compressed body is not the plain size that the protocol uses. */
@@ -190,7 +199,18 @@ static FetchError parse_head(char *head, int *status, uint64_t *content_length, 
     return FETCH_OK;
 }
 
-FetchError fetch(const FetchIo *io, const char *host, unsigned port, const FetchRequest *request, FetchResult *out)
+/* End a call. With a link and a good answer the connection stays open for the next call (HTTP keep-alive). */
+static void release(const FetchIo *io, FetchLink *link, void *connection, int keep)
+{
+    if (link != NULL && keep) {
+        link->connection = connection;
+        return;
+    }
+    io->close(connection);
+}
+
+static FetchError fetch_once(const FetchIo *io, FetchLink *link, const char *host, unsigned port, const FetchRequest *request,
+                             FetchResult *out)
 {
     char head[FETCH_HEAD_MAX + 1], line[512];
     size_t head_length = 0, got_body = 0, leftover;
@@ -198,7 +218,7 @@ FetchError fetch(const FetchIo *io, const char *host, unsigned port, const Fetch
     void *connection;
     Clock clock;
     uint64_t content_length = 0;
-    int have_length = 0, status = 0, n;
+    int have_length = 0, status = 0, n, server_close = 0, reused = link != NULL && link->connection != NULL;
     FetchError error;
     unsigned total = request != NULL && request->total_ms != 0 ? request->total_ms : FETCH_FILE_MS;
 
@@ -214,14 +234,16 @@ FetchError fetch(const FetchIo *io, const char *host, unsigned port, const Fetch
 
         if (connect_ms > FETCH_CONNECT_MS)
             connect_ms = FETCH_CONNECT_MS;
-        connection = io->open(io->context, host, port, connect_ms);
+        connection = reused ? link->connection : io->open(io->context, host, port, connect_ms);
+        if (reused)
+            link->connection = NULL;
     }
     if (connection == NULL)
         return FETCH_ERR_CONNECT;
 
     /* The host text is the only part with no fixed size, so each step checks that the line still fits. */
-    n = snprintf(line, sizeof line, "%s %s HTTP/1.1\r\nHost: %s:%u\r\nConnection: close\r\n", request->method, request->path,
-                 host, port);
+    n = snprintf(line, sizeof line, "%s %s HTTP/1.1\r\nHost: %s:%u\r\nConnection: %s\r\n", request->method, request->path,
+                 host, port, link != NULL ? "keep-alive" : "close");
     if (n > 0 && (size_t)n < sizeof line && request->session != NULL)
         n += snprintf(line + n, sizeof line - (size_t)n, "X-OverRosa-Session: %s\r\n", request->session);
     if (n > 0 && (size_t)n < sizeof line && strcmp(request->method, "POST") == 0)
@@ -229,12 +251,12 @@ FetchError fetch(const FetchIo *io, const char *host, unsigned port, const Fetch
     if (n > 0 && (size_t)n < sizeof line)
         n += snprintf(line + n, sizeof line - (size_t)n, "Content-Length: %u\r\n\r\n", (unsigned)request->body_length);
     if (n <= 0 || (size_t)n >= sizeof line) {
-        io->close(connection);
+        release(io, link, connection, 0);
         return FETCH_ERR_REQUEST;
     }
     if (!send_all(io, connection, (const unsigned char *)line, (size_t)n) ||
         (request->body_length > 0 && !send_all(io, connection, request->body, request->body_length))) {
-        io->close(connection);
+        release(io, link, connection, 0);
         return FETCH_ERR_SEND;
     }
 
@@ -243,12 +265,12 @@ FetchError fetch(const FetchIo *io, const char *host, unsigned port, const Fetch
         int got;
 
         if (head_length >= FETCH_HEAD_MAX) {
-            io->close(connection);
+            release(io, link, connection, 0);
             return FETCH_ERR_HEADER;
         }
         got = read_some(io, connection, &clock, request, 0, 0, head + head_length, FETCH_HEAD_MAX - head_length);
         if (got < 0) {
-            io->close(connection);
+            release(io, link, connection, 0);
             return (FetchError)-got;
         }
         head_length += (size_t)got;
@@ -261,33 +283,36 @@ FetchError fetch(const FetchIo *io, const char *host, unsigned port, const Fetch
         char *body_start = blank + 4;
 
         *blank = 0;
-        error = parse_head(head, &status, &content_length, &have_length);
+        error = parse_head(head, &status, &content_length, &have_length, &server_close);
         out->status = status;
         if (error != FETCH_OK) {
-            io->close(connection);
+            release(io, link, connection, 0);
             return error;
         }
         if (status != 200) {
-            io->close(connection);
+            release(io, link, connection, 0);
             return FETCH_ERR_HTTP;
         }
         if (!have_length) {
-            io->close(connection);
+            release(io, link, connection, 0);
             return FETCH_ERR_HEADER;
         }
         if (content_length > request->max_body || content_length >= (uint64_t)(SIZE_MAX - 1) ||
             (request->expected_size >= 0 && content_length != (uint64_t)request->expected_size)) {
-            io->close(connection);
+            release(io, link, connection, 0);
             return FETCH_ERR_SIZE;
         }
         out->body = malloc((size_t)content_length + 1);
         if (out->body == NULL) {
-            io->close(connection);
+            release(io, link, connection, 0);
             return FETCH_ERR_MEMORY;
         }
-        /* The host must not send more than it said. Extra bytes after the body are left unread. */
-        if (leftover > content_length)
+        /* The host must not send more than it said. Extra bytes after the body are left unread, and the connection
+         * ends: a later answer would start in the middle of them. */
+        if (leftover > content_length) {
             leftover = (size_t)content_length;
+            server_close = 1;
+        }
         memcpy(out->body, body_start, leftover);
         got_body = leftover;
     }
@@ -310,17 +335,43 @@ FetchError fetch(const FetchIo *io, const char *host, unsigned port, const Fetch
         error = FETCH_ERR_CANCELED;
         goto fail;
     }
-    io->close(connection);
+    release(io, link, connection, !server_close);
     out->body[got_body] = 0;
     out->length = got_body;
     return FETCH_OK;
 
 fail:
-    io->close(connection);
+    release(io, link, connection, 0);
     free(out->body);
     out->body = NULL;
     out->length = 0;
     return error;
+}
+
+FetchError fetch_on(const FetchIo *io, FetchLink *link, const char *host, unsigned port, const FetchRequest *request,
+                    FetchResult *out)
+{
+    int reused = io != NULL && link != NULL && link->connection != NULL;
+    FetchError error = fetch_once(io, link, host, port, request, out);
+
+    /* A host closes a connection that waited too long. The first call on such a connection fails, and the same call
+     * on a new connection is safe: every call of the protocol can be done again. */
+    if (reused && (error == FETCH_ERR_SEND || error == FETCH_ERR_CLOSED))
+        error = fetch_once(io, link, host, port, request, out);
+    return error;
+}
+
+FetchError fetch(const FetchIo *io, const char *host, unsigned port, const FetchRequest *request, FetchResult *out)
+{
+    return fetch_once(io, NULL, host, port, request, out);
+}
+
+void fetch_link_close(const FetchIo *io, FetchLink *link)
+{
+    if (io != NULL && link != NULL && link->connection != NULL)
+        io->close(link->connection);
+    if (link != NULL)
+        link->connection = NULL;
 }
 
 /* ---- the calls of the protocol ---- */
@@ -337,9 +388,9 @@ static int hash_ok(const char *hash)
     return 1;
 }
 
-FetchError fetch_asset(const FetchIo *io, const char *host, unsigned port, const char *session, const char *sha256,
-                       uint32_t size, uint32_t max_file, unsigned total_ms, int (*progress)(void *, size_t, size_t),
-                       void *progress_user, FetchResult *out)
+FetchError fetch_asset_on(const FetchIo *io, FetchLink *link, const char *host, unsigned port, const char *session,
+                          const char *sha256, uint32_t size, uint32_t max_file, unsigned total_ms,
+                          int (*progress)(void *, size_t, size_t), void *progress_user, FetchResult *out)
 {
     FetchRequest request;
     char path[FETCH_PATH_MAX + 1], digest[65];
@@ -358,7 +409,7 @@ FetchError fetch_asset(const FetchIo *io, const char *host, unsigned port, const
     request.total_ms = total_ms != 0 ? total_ms : FETCH_FILE_MS;
     request.progress = progress;
     request.progress_user = progress_user;
-    error = fetch(io, host, port, &request, out);
+    error = fetch_on(io, link, host, port, &request, out);
     if (error != FETCH_OK)
         return error;
     sha256_buffer(out->body, out->length, digest);
@@ -367,6 +418,84 @@ FetchError fetch_asset(const FetchIo *io, const char *host, unsigned port, const
         return FETCH_ERR_HASH;
     }
     return FETCH_OK;
+}
+
+FetchError fetch_asset(const FetchIo *io, const char *host, unsigned port, const char *session, const char *sha256,
+                       uint32_t size, uint32_t max_file, unsigned total_ms, int (*progress)(void *, size_t, size_t),
+                       void *progress_user, FetchResult *out)
+{
+    return fetch_asset_on(io, NULL, host, port, session, sha256, size, max_file, total_ms, progress, progress_user, out);
+}
+
+FetchError fetch_assets(const FetchIo *io, FetchLink *link, const char *host, unsigned port, const char *session,
+                        const char *const *sha256, const uint32_t *sizes, int count, size_t max_body, unsigned total_ms,
+                        int (*progress)(void *, size_t, size_t), void *progress_user, FetchResult *out)
+{
+    FetchRequest request;
+    char *text;
+    uint64_t expected = 0;
+    FetchError error;
+    int i;
+
+    memset(out, 0, sizeof *out);
+    if (count < 1 || count > FETCH_BATCH_MAX || sha256 == NULL || sizes == NULL)
+        return FETCH_ERR_REQUEST;
+    text = malloc((size_t)count * 65 + 1);
+    if (text == NULL)
+        return FETCH_ERR_MEMORY;
+    for (i = 0; i < count; i++) {
+        if (!hash_ok(sha256[i])) {
+            free(text);
+            return FETCH_ERR_REQUEST;
+        }
+        memcpy(text + (size_t)i * 65, sha256[i], 64);
+        text[(size_t)i * 65 + 64] = i + 1 < count ? '\n' : 0;
+        expected += 4 + (uint64_t)sizes[i];
+    }
+    if (expected > max_body) {
+        free(text);
+        return FETCH_ERR_SIZE;
+    }
+    memset(&request, 0, sizeof request);
+    request.method = "POST";
+    request.path = "/overrosa/v1/assets";
+    request.session = session;
+    request.body = text;
+    request.body_length = (size_t)count * 65 - 1;
+    request.max_body = max_body;
+    request.expected_size = (int64_t)expected;
+    request.total_ms = total_ms != 0 ? total_ms : FETCH_FILE_MS;
+    request.progress = progress;
+    request.progress_user = progress_user;
+    error = fetch_on(io, link, host, port, &request, out);
+    free(text);
+    return error;
+}
+
+int split_assets(const FetchResult *result, const uint32_t *sizes, int count, int index, const unsigned char **data)
+{
+    size_t at = 0;
+    int i;
+
+    if (result == NULL || result->body == NULL || sizes == NULL || data == NULL || index < 0 || index >= count)
+        return 0;
+    for (i = 0; i <= index; i++) {
+        uint32_t size;
+
+        if (result->length - at < 4 || at > result->length)
+            return 0;
+        size = (uint32_t)result->body[at] | (uint32_t)result->body[at + 1] << 8 | (uint32_t)result->body[at + 2] << 16 |
+               (uint32_t)result->body[at + 3] << 24;
+        at += 4;
+        if (size != sizes[i] || result->length - at < size)
+            return 0;
+        if (i == index) {
+            *data = result->body + at;
+            return 1;
+        }
+        at += size;
+    }
+    return 0;
 }
 
 FetchError fetch_offer(const FetchIo *io, const char *host, unsigned port, const char *session, const char *request_json,

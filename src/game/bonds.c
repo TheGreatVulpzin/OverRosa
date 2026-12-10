@@ -291,7 +291,7 @@ static void setup_copy(void)
   int h, k, i, n;
 
   sr_timer_start(bondsetupcopy);
-  for (h = 0; h < 512; h++) {
+  for (h = 0; h < SR_HUMAN_CAPACITY; h++) {
     const Human *hu = &sr_humans[h];
     BOND_HUMAN_RESET(h);
     if (hu->active == 0 || hu->has_physics == 0)
@@ -336,7 +336,7 @@ static void loop_clear(int pass)
     sr_bondparticles[i].dv.y = 0.0f;
     sr_bondparticles[i].dv.z = 0.0f;
   }
-  for (i = 0; i < 1024; i++) {
+  for (i = 0; i < SR_ITEM_CAPACITY; i++) {
     Item *it = &sr_items[i];
     if (it->active == 0 || it->has_physics == 0)
       continue;
@@ -347,7 +347,7 @@ static void loop_clear(int pass)
     it->dw.y = 0.0f;
     it->dw.z = 0.0f;
   }
-  for (i = 0; i < 1024; i++) {
+  for (i = 0; i < SR_OBJECT_CAPACITY; i++) {
     Object *o = &sr_objects[i];
     if (o->active == 0)
       continue;
@@ -361,7 +361,7 @@ static void loop_clear(int pass)
       w->dw.z = 0.0f;
     }
   }
-  for (i = 0; i < 512; i++) {
+  for (i = 0; i < SR_HUMAN_CAPACITY; i++) {
     if (!BOND_HUMAN_ACTIVE(i))
       continue;
     for (k = 0; k < 15; k++) {
@@ -408,7 +408,7 @@ static void loop_balance(void)
   int h;
 
   sr_timer_start(bondhuman);
-  for (h = 0; h < 512; h++) {
+  for (h = 0; h < SR_HUMAN_CAPACITY; h++) {
     const Human *hu = &sr_humans[h];
     const vec3 *r1 = &hu->bones[0].rot[1], *r2 = &hu->bones[0].rot[2];
     vec3 a, face, t;
@@ -941,7 +941,7 @@ static void apply_bones(void)
   float f;
   int h, i;
 
-  for (h = 0; h < 512; h++) {
+  for (h = 0; h < SR_HUMAN_CAPACITY; h++) {
     if (!BOND_HUMAN_ACTIVE(h))
       continue;
     for (i = 0; i < 15; i++) {
@@ -980,7 +980,7 @@ static void apply_items(void)
   const vec3 *r;
   float f;
 
-  for (it = &sr_items[0]; it < &sr_items[1024]; it++) {
+  for (it = &sr_items[0]; it < &sr_items[SR_ITEM_CAPACITY]; it++) {
     if (it->active == 0 || it->has_physics == 0)
       continue;
     r = it->rot;
@@ -1020,7 +1020,7 @@ static void apply_wheelbodies(void)
   float f;
   int i;
 
-  for (o = &sr_objects[0]; o < &sr_objects[1024]; o++) {
+  for (o = &sr_objects[0]; o < &sr_objects[SR_OBJECT_CAPACITY]; o++) {
     if (o->active == 0)
       continue;
     for (i = 0; i < o->num_wheel_bodies; i++) {
@@ -1063,7 +1063,7 @@ static void copy_back(void)
 
   for (i = 0; i < n; i++)
     sr_particles[i].vel = sr_bondparticles[i].vel;
-  for (i = 0, h = &sr_humans[0]; i < 512; i++, h++) {
+  for (i = 0, h = &sr_humans[0]; i < SR_HUMAN_CAPACITY; i++, h++) {
     if (h->active == 0 || h->has_physics == 0)
       continue;
     for (j = 0; j < 15; j++) {

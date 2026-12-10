@@ -35,7 +35,7 @@ typedef struct OverRosaJoin {
     int started;
     OverRosaPhase phase;
     /* The values that the toggles of the consent screen change. */
-    int take[8];
+    int take[OFFER_MAX_MODS];
     int remember;
     /* The tab that is on the screen (OR_TAB_MODS or OR_TAB_INFO), and the first row of the table of mods that is on it. */
     int tab;

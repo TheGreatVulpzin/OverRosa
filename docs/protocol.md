@@ -10,7 +10,7 @@ The server rings after it gets a join from an address and port that it does not 
 
 | Ring field (0x40) | Size | Meaning |
 | --- | --- | --- |
-| `api` | 1 byte | The highest API version the server knows. |
+| `api` | 1 byte | The highest version of the game protocol that the server knows (see "Versions"). |
 | `flags` | 1 byte | Bit 0: the server has mods for clients. |
 | `number` | 4 bytes | A random number that the answer repeats. |
 | `session` | 8 bytes | A random token for the answer and for the HTTP calls. |
@@ -167,6 +167,14 @@ Rules:
 
 The answer is the file bytes with `Content-Type: application/octet-stream` and a `Content-Length`. The client sends the `session` token in the header `X-OverRosa-Session`. The client reads at most `size` bytes and checks the SHA-256. A mismatch drops the file. The same file in two mods is downloaded once.
 
+## POST /overrosa/v1/assets
+
+Many small files in one request. The body is a list of hashes, one on each line, with no line break at the end (at most `CONTENT_BATCH_FILES`, 240). The headers are the same as for one file. The answer is `application/octet-stream`: for each hash, in the order of the request, 4 bytes (little endian) with the size of the file, then the bytes. The body is at most `CONTENT_BATCH_BYTES` (8 MB). The host answers 404 when one hash is not a file that the offer gave to this session, 400 for a bad list, and 413 for a batch that is too big. The host reads and hashes each file again, and a file that changed makes the whole request 404. The client checks every size against the offer and every hash when it stores the file (`cache_store`). A host that has no such call answers 404 and the client asks for the files one by one, so a new client works with an older host.
+
+## Connections
+
+The host keeps a connection open when the client does not send `Connection: close` and the answer is 200 (`Connection: keep-alive` in the answer). One connection serves up to `KEEPALIVE_REQUESTS` (1000) requests and waits `KEEPALIVE_IDLE_MS` (5 seconds) for the next one. An error answer ends the connection. The client keeps one connection for each download thread, and opens a new one when the host closed the old one. The client downloads with `CONTENT_DOWNLOAD_THREADS` (6) threads at the same time, each with its own jobs: one big file, one file with addresses, or a batch of small files (at most `CONTENT_BATCH_SMALL_BYTES`, 256 KB each). The limit of 16 connections for each address stays.
+
 ## Paths
 
 A path is relative. The client refuses the whole mod when a path:
@@ -192,15 +200,15 @@ Model files: the format `CSMo` version 1 holds positions, normals, tangents, tri
 
 ## The code that reads the offer
 
-`src/common/offer.c` reads the offer (`offer_parse`) with the limits above, and `src/common/sha256.c` makes the hashes. The reader needs no game file. `instrumentation/tests/test_offer.c` tests both, with the SHA-256 test vectors, about 80 good and bad offers and a run of 60000 changed offers. The reader refuses the whole offer for: a text above 256 KB, JSON with a mistake, a nesting deeper than 8 levels, a missing or repeated field, an `api` above what the client knows, a `status` that does not fit the mods (`ok` needs a mod, the others need none, `incompatible` needs a `reason`), more than 8 mods or 4096 files in a mod, a file or a mod or the whole offer above its limit, a path that names no slot, a hash that is not 64 lower case hex digits, an address that breaks the rules of "Downloads from `urls`", the same path or the same mod `id` twice, and a world file (`data/city.sbc`, a building or a block) in a mod that is not both `required` and `sim`.
+`src/common/offer.c` reads the offer (`offer_parse`) with the limits above, and `src/common/sha256.c` makes the hashes. The reader needs no game file. `instrumentation/tests/test_offer.c` tests both, with the SHA-256 test vectors, about 80 good and bad offers and a run of 60000 changed offers. The reader refuses the whole offer for: a text above `CONTENT_OFFER_MAX_BYTES` (16 MB), JSON with a mistake, a nesting deeper than 8 levels, a missing or repeated field, an `api` above what the client knows, a `status` that does not fit the mods (`ok` needs a mod, the others need none, `incompatible` needs a `reason`), more than `CONTENT_MAX_MODS` mods or `CONTENT_MOD_FILES` files in a mod, a file or a mod or the whole offer above its limit, a path that names no slot, a hash that is not 64 lower case hex digits, an address that breaks the rules of "Downloads from `urls`", the same path or the same mod `id` twice, and a world file (`data/city.sbc`, a building or a block) in a mod that is not both `required` and `sim`.
 
 ## Limits
 
 | Limit | Default |
 | --- | --- |
 | One file | 16 MB |
-| One mod | 64 MB |
-| All mods of one server | 256 MB |
+| One mod | 256 MB |
+| All mods of one server | 1 GB |
 | Texture size | 4096 by 4096 pixels |
 | Sound length | 30 seconds |
 | Time for the offer | 5 seconds |
@@ -211,6 +219,19 @@ The client uses the lower value of its own limit and the limit that the user set
 ## Versions
 
 A change that old clients cannot read raises `api`. A new field that old clients can skip stays in version 1.
+
+Two numbers carry the name `api`. The `api` of the HTTP offer is the version of the offer format (still 1). The `api` of the ring and of the answer is the version of the game protocol (`WIRE_API`, now 2). A peer talks the lower of the two versions: the client puts it in the answer, and the host keeps it for the address (`host_peer_api`). It is 0 for a vanilla client, for a client that is held or refused, and before the answer.
+
+| Version | What changes |
+| --- | --- |
+| 1 | The first version. |
+| 2 | The item type is 16 bits wide (`CONTENT_WIRE_WIDE_TYPE_BITS`) in two fields of the state packet: the rows of a shop and event 5 (the item key: 11 bits of index and flag, then the type). The server scores and sends every human of its table (up to 1023) to such a peer. A peer of version 1 gets the first 128 humans, as the original game does. |
+
+The server uses a human index of 512 or more (`SR_HUMAN_NARROW`) only while every connected peer is of version 2, and it ignores the join of any other peer until those humans are gone. The index has 10 bits in the packets and the value 1023 means "none", so the last index is 1022. The fields have the same width in both versions.
+
+In version 2 the index of an item or of an object has 12 bits (`CONTENT_WIRE_WIDE_INDEX_BITS`) and not 10. The value with all bits set means "none". The fields are: the item of event 0 (shot), the source of event 2 (message), the object of events 3 and 4, the key and the parent item of event 5, the item of event 6, the type of a new object in event 3 (8 bits in version 1), the `vehicle_id` of a human (it had 8 bits in version 1), the objects and the items of the state packet, and the human and the item of a voice slot (10 bits, as a human has 10). In event 5 the item key becomes 12 bits of index, the active flag, then the type. The server scores every object of its table (up to 2047) for such a peer, and sends at most 255 items in a packet. It uses an item or an object index of 1024 or more (`SR_ITEM_NARROW`, `SR_OBJECT_NARROW`) only while every connected peer is of version 2, and it ignores the join of any other peer until those items and objects are gone.
+
+A peer of version 1 and a vanilla peer get the original fields: 8 bits in a shop row and 9 bits in event 5. A type above the base types (27) goes to such a peer as type 0, until the stand-in of S7 replaces it. The server writes each state packet with the version of its peer (`sr_peer_api`). The client reads the packets of the game with the version that the join flow agreed on, from the game reply on. Both sides decide from the same two numbers, the version of the host and the version of the client, so they cannot disagree after the answer. A later change of the game packets raises `WIRE_API` and names its version in this table.
 
 The readers are made to grow:
 

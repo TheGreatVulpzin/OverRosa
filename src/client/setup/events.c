@@ -14,6 +14,7 @@
 #include "building_actions.h"
 #include "bullets.h"
 #include "logic.h"
+#include "packet.h"
 #include "random.h"
 #include "sr_os.h"
 #include "vectors.h"
@@ -27,7 +28,7 @@ enum {
     EVENT_MISSION = 12, EVENT_STOCKS = 13, EVENT_BLOCK = 15,
     EVENT_BLOCK_DAMAGE = 16, EVENT_HUMAN = 17,
     EVENT_RING_MASK = 0xffff, SOUND_AGE_LIMIT = 100,
-    ITEM_INDEX_MASK = 0x3ff, PLAYER_INDEX_MASK = 0xff,
+    ITEM_INDEX_MASK = (1 << SR_ITEM_KEY_BITS) - 1, ITEM_EVENT_TYPE_SHIFT = SR_ITEM_KEY_BITS + 1, PLAYER_INDEX_MASK = 0xff,
     WORD_MASK = 0xffff, BYTE_MASK = 0xff, NIBBLE_MASK = 15,
     ITEM_MAGNUM = 10, ITEM_SMG = 6, MUZZLE_TICKS = 4,
     OBJECT_HEALTH = 100, FACE_HEALTH = 100, FACE_REPAIR_HEALTH = 8,
@@ -69,9 +70,13 @@ static void glass_sound(const Event *event)
 /* Spawn the bullet and its casing, then mark the muzzle flash. */
 static void event_shot(const Event *event)
 {
-    Item *item = &sr_items[event->attach_type];
+    Item *item;
     vec3 velocity;
     int sound;
+    /* The index of the item comes from the server and has more bits than the table needs. */
+    if ((unsigned)event->attach_type >= SR_ITEM_CAPACITY)
+        return;
+    item = &sr_items[event->attach_type];
     if (!sr_server)
         createbullet(event->param, &event->pos, &event->vec, 0);
     getrandomvector3d((float *)&velocity, CASING_SPEED, 0.0f);
@@ -90,7 +95,16 @@ static void event_shot(const Event *event)
 /* Apply damage to an object and emit glass pieces for a window hit. */
 static void event_object_damage(const Event *event)
 {
-    Object *object = &sr_objects[event->param];
+    Object *object;
+    if ((unsigned)event->param >= SR_OBJECT_CAPACITY)
+        return;
+    object = &sr_objects[event->param];
+    /* The face or the wheel comes from the server too: the field has 10 bits and the arrays are shorter. */
+    if ((event->attach_type == DAMAGE_TIRE && (unsigned)event->attach_id >= sizeof object->wheels / sizeof object->wheels[0]) ||
+        ((event->attach_type == DAMAGE_WINDOW || event->attach_type == DAMAGE_FACE_REMOVE ||
+          event->attach_type == DAMAGE_FACE_REPAIR) &&
+         (unsigned)event->attach_id >= sizeof object->faces / sizeof object->faces[0]))
+        return;
     switch (event->attach_type) {
     case DAMAGE_FACE_REMOVE:
         if (!sr_server) object->faces[event->attach_id].health = 0;
@@ -121,9 +135,15 @@ static void event_object_damage(const Event *event)
 /* Set object flags and restore face and wheel state from its type. */
 static void event_object(const Event *event)
 {
-    Object *object = &sr_objects[event->param];
+    Object *object;
     const ObjectType *type;
     int index;
+    if ((unsigned)event->param >= SR_OBJECT_CAPACITY)
+        return;
+    object = &sr_objects[event->param];
+    /* The type has 8 bits on the wire and the table holds 128: a server must not choose an index outside it. */
+    if ((unsigned)event->attach_type >= SR_OBJECTTYPE_CAPACITY)
+        return;
     object->active = 1;
     object->health = OBJECT_HEALTH;
     object->type = event->attach_type;
@@ -140,12 +160,27 @@ static void event_object(const Event *event)
 /* Decode item ownership. A new item starts at the world origin. */
 static void event_item(const Event *event)
 {
-    Item *item = &sr_items[(unsigned)event->param & ITEM_INDEX_MASK];
-    int was_active = item->active;
-    item->active = (event->param >> 10) & 1;
+    Item *item;
+    int was_active;
+    if (((unsigned)event->param & ITEM_INDEX_MASK) >= SR_ITEM_CAPACITY)
+        return;
+    item = &sr_items[(unsigned)event->param & ITEM_INDEX_MASK];
+    was_active = item->active;
+    item->active = (event->param >> SR_ITEM_KEY_BITS) & 1;
     if (item->active && !was_active)
         item->pos.x = item->pos.y = item->pos.z = 0.0f;
-    item->type = (event->param >> 11) & 63;
+#ifdef SR_OVERROSA_TABLES
+    /* Event 5 carries the type in 9 bits, or in 16 bits between two peers of version 2. The base masks it to
+     * 6 bits, which fits its table of 64. The native client reads every bit. A type out of its table becomes
+     * type 0, so no read of the item type table leaves the table. */
+    {
+        int type = (event->param >> ITEM_EVENT_TYPE_SHIFT) &
+                   ((1 << (sr_wide_items ? CONTENT_WIRE_WIDE_TYPE_BITS : CONTENT_WIRE_ITEM_TYPE_BITS)) - 1);
+        item->type = type < SR_ITEMTYPE_CAPACITY ? type : 0;
+    }
+#else
+    item->type = (event->param >> ITEM_EVENT_TYPE_SHIFT) & 63;
+#endif
     item->parent_human = event->attach_type;
     item->parent_item = event->attach_id;
     item->parent_slot = event->range_mode;
@@ -182,8 +217,12 @@ static void event_player(const Event *event)
 /* Link or remove a human. Removal does not clear its player field. */
 static void event_human(const Event *event)
 {
-    Human *human = &sr_humans[event->param];
+    Human *human;
     int owner = event->attach_id;
+    /* The index has 10 bits, so a server can send one that is out of the table. */
+    if ((unsigned)event->param >= SR_HUMAN_CAPACITY)
+        return;
+    human = &sr_humans[event->param];
     human->active = event->attach_type;
     if (!human->active) {
         if (owner != -1) sr_players[owner].human_id = -1;
@@ -311,7 +350,7 @@ void client_eventsimulation(void)
         case EVENT_OBJECT: if (!sr_server) event_object(event); break;
         case EVENT_ITEM: if (!sr_server) event_item(event); break;
         case EVENT_ITEM_INFO:
-            if (!sr_server) {
+            if (!sr_server && ((unsigned)event->param & ITEM_INDEX_MASK) < SR_ITEM_CAPACITY) {
                 Item *item = &sr_items[(unsigned)event->param & ITEM_INDEX_MASK];
                 item->call_state = event->attach_type;
                 item->info = event->attach_id;

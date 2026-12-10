@@ -13,7 +13,9 @@
 /* Game globals. */
 #define g_body sr_data_body /* the bone tree: the parent and the offset of each bone */
 
-#define NUM_HUMANS 0x200
+#define NUM_HUMANS SR_HUMAN_CAPACITY
+
+int sr_human_limit = SR_HUMAN_NARROW;
 #define NUM_SLOTS 8
 #define NUM_BONES 15
 #define EVENT_HUMAN 0x11 /* attach_type 1: a new human, 0: the end of a human */
@@ -218,7 +220,7 @@ void setupbody(void)
 }
 
 /* Makes a human at pos, turned by rot (3 rows of 3 floats), for player `player` (-1: a human with
- * no player, with random colors). It returns the human, or -1 when all 512 are in use. */
+ * no player, with random colors). It returns the human, or -1 when all sr_human_limit are in use. */
 int createhuman(float *posp, float *rot, int player)
 {
     Human *humans = sr_data_human;
@@ -232,10 +234,10 @@ int createhuman(float *posp, float *rot, int player)
     float lx, ly, lz, wx, wy, wz, f;
     int h, k, p, s;
 
-    for (h = 0; h < NUM_HUMANS; h++)
+    for (h = 0; h < sr_human_limit; h++)
         if (humans[h].active == 0)
             break;
-    if (h == NUM_HUMANS)
+    if (h == sr_human_limit)
         return -1;
     hu = &humans[h];
     memset(hu, 0, sizeof *hu);

@@ -341,7 +341,7 @@ void logic_teammissioncomplete(int team, int m)
             Mission *mission = &team_missions(t)[j];
             if (!mission->active || mission->scenario != id)
                 continue;
-            if ((uint32_t)mission->item < 1024)
+            if ((uint32_t)mission->item < SR_ITEM_CAPACITY)
                 sr_items[mission->item].time_to_live = 0;
             if (t == team) {
                 stock->price = (float)((double)mission->own_growth * stock->price + stock->price);
@@ -392,7 +392,7 @@ void scenario_setmissioninactive(int id)
             Mission *mission = &team_missions(t)[j];
             if (!mission->active || mission->scenario != id)
                 continue;
-            if ((uint32_t)mission->item < 1024)
+            if ((uint32_t)mission->item < SR_ITEM_CAPACITY)
                 sr_items[mission->item].time_to_live = 0;
             if (mission->stake > 0) {
                 int difference = stock->stake;

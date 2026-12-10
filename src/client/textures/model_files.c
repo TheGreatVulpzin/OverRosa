@@ -32,8 +32,8 @@
 #define CSM_PARENT ".."
 
 /* The arrays of the model in work have 8192 entries each. */
-#define CSM_MAX_VERTS 8192
-#define CSM_MAX_TRIS 8192
+#define CSM_MAX_VERTS CONTENT_MODEL_MAX_VERTS
+#define CSM_MAX_TRIS CONTENT_MODEL_MAX_TRIS
 #define CSM_MODEL_COUNT 1024
 #define CSM_HEADER_SIZE 20
 #define CSM_VEC_SIZE 12

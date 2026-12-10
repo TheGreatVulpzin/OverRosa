@@ -7,6 +7,8 @@
 #define SR_MEDIA_CHECK_H
 
 #include <stddef.h>
+
+#include "content_limits.h"
 #include <stdint.h>
 
 /* Pictures: the shared image of the client holds 4096 by 4096 points. */
@@ -18,8 +20,8 @@
 #define MEDIA_WAV_MAX_SECONDS 30
 
 /* Models: the arrays of the model in work have 8192 entries each. */
-#define MEDIA_CSM_MAX_VERTS 8192u
-#define MEDIA_CSM_MAX_TRIS 8192u
+#define MEDIA_CSM_MAX_VERTS ((unsigned)CONTENT_MODEL_MAX_VERTS)
+#define MEDIA_CSM_MAX_TRIS ((unsigned)CONTENT_MODEL_MAX_TRIS)
 #define MEDIA_CSM1_HEADER_SIZE 20u
 #define MEDIA_CSM2_HEADER_SIZE 8u
 #define MEDIA_CSM_VEC_SIZE 12u

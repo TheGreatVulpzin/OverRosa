@@ -151,6 +151,7 @@ void overrosa_join_begin(OverRosaJoin *j)
     hooks.send_udp = send_to_server;
     hooks.sleep_ms = nap;
     hooks.fetch_io = fetch_winsock_io();
+    hooks.run_workers = fetch_winsock_run_workers;
     hooks.url_io = url_winhttp_io();
     hooks.client_name = client_name;
     hooks.client_version[1] = 1;
@@ -201,6 +202,7 @@ void overrosa_join_end(OverRosaJoin *j)
         reload_files();
     j->started = 0;
     j->session_started = 0;
+    sr_wide_items = 0;
 }
 
 int overrosa_join_packet(OverRosaJoin *j)
@@ -208,6 +210,8 @@ int overrosa_join_packet(OverRosaJoin *j)
     BsdSocket *bs = &sr_bsdsocket;
     int type;
 
+    /* Every packet of the game is read with the fields of the version that the flow agreed on (net/packet.h). */
+    sr_wide_items = j->started && join_flow_api(&j->flow) >= WIRE_API_WIDE_ITEMS;
     if (!j->started)
         return 0;
     type = wire_type(bs->recv_buf, (size_t)bs->recv_size);
@@ -223,6 +227,8 @@ void overrosa_join_game_reply(OverRosaJoin *j)
 {
     if (j->started && !join_task_running(j->task))
         join_flow_game_reply(&j->flow);
+    /* The game starts after this reply, and no later call of this module sees its packets. */
+    sr_wide_items = j->started && join_flow_api(&j->flow) >= WIRE_API_WIDE_ITEMS;
 }
 
 int overrosa_join_owns_screen(const OverRosaJoin *j)
@@ -309,7 +315,7 @@ static void begin_consent(OverRosaJoin *j)
         start_download(j);
         return;
     }
-    for (m = 0; m < 8; m++)
+    for (m = 0; m < OFFER_MAX_MODS; m++)
         j->take[m] = m < j->flow.offer.mod_count;
     j->remember = 0;
     j->scroll = 0;

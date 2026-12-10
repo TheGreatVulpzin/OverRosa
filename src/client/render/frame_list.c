@@ -4,6 +4,7 @@
  * fills the list of vehicle windows. */
 #include "render/frame_list.h"
 
+#include "asset_ids.h"
 #include "client.h"
 #include "debug/debug.h"
 #include "items.h"
@@ -21,7 +22,7 @@
 #define g_client_game (*(const ClientGameView *)&sr_data_game)
 
 enum {
-    HUMANS = 256, OBJECTS = 1024, ITEMS = 1024, CITY_OBJECTS = 1024,
+    HUMANS = SR_HUMAN_DRAWN, OBJECTS = 1024, ITEMS = 1024, CITY_OBJECTS = 1024,
     FLAG_SHADOW = 1, FLAG_HIDDEN = 2,
     OBJECT_BROKEN = 3, OBJECT_HELICOPTER = 11,
     CITY_ELEVATOR = 2, FIXTURE_LAMP = 4, FIXTURE_LIGHT = 5,
@@ -68,18 +69,18 @@ static void add_humans(void)
 
     for (i = 0; i < HUMANS; ++i)
         if (sr_data_human[i].active != 0)
-            buildhumanmodel(i, g_modellist.human[i]);
+            buildhumanmodel(i, human_model_id(i));
     for (i = 0; i < HUMANS; ++i) {
         const Human *human = &sr_data_human[i];
         const Bone *head = &human->bones[HEAD_BONE];
-        int skin = g_textures.human_textures[i];
+        int skin = human_texture_id(i);
         vec3 rot[3], pos;
         uint32_t flags;
 
         if (human->active == 0)
             continue;
         resetorientation(rot);
-        add_model(g_modellist.human[i], skin, skin, FLAG_SHADOW, &origin, rot);
+        add_model(human_model_id(i), skin, skin, FLAG_SHADOW, &origin, rot);
         flags = head_flags(i);
         scaleaddvectors(&pos, &head->pos, &head->rot[1], 0.0625f);
         add_model(g_modellist.head, skin, skin, flags, &pos, head->rot);
@@ -138,7 +139,7 @@ static void add_rotor(const Object *object)
 
 /* Each window of a vehicle that is not broken goes into the window list: its corners in the
  * world, the distance of its middle to the camera, its normal, and 1 when the camera is on the
- * side of the normal. The list has no size limit. */
+ * side of the normal. The list holds SR_WINDOW_QUADS windows: a window that does not fit is not drawn. */
 static void add_windows(const Object *object)
 {
     const Model *model = &cl_data_model[g_modellist.vehicle[object->type]];
@@ -148,6 +149,8 @@ static void add_windows(const Object *object)
         WindowQuad *quad;
         vec3 middle, corner, to_camera;
 
+        if (cl_data_window_quad_count >= SR_WINDOW_QUADS)
+            return;
         if (object->faces[model->windows[w].face].health <= 0)
             continue;
         quad = &cl_data_window_quads[cl_data_window_quad_count];

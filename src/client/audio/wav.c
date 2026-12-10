@@ -18,7 +18,7 @@
 
 enum { AL_FORMAT_MONO8 = 0x1100, AL_FORMAT_MONO16 = 0x1101, AUDIO_U8 = 0x0008, AUDIO_S8 = 0x8008,
        AUDIO_S16LSB = 0x8010, TONE_SAMPLES = 0x4000, NOISE_SAMPLES = 0x10000, SAMPLE_RATE = 44100, SAMPLE_RATE_HZ = 0xac44,
-       SOUND_BUFFERS = 0x100 };
+       SOUND_BUFFERS = SR_SOUND_BUFFERS };
 
 /* The reference distance of a new sound of a mod: the value of most base sounds. */
 #define REGISTRY_SOUND_REFERENCE 10.0f

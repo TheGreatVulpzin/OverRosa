@@ -69,7 +69,9 @@ static int disk_write_atomic(void *context, const char *path, const void *data, 
     ok = (size == 0 || fwrite(data, 1, size, file) == size) && fflush(file) == 0;
     ok = fclose(file) == 0 && ok;
     if (ok)
-        ok = MoveFileExA(temporary, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+        /* No write through: a flush for each file made a join with 1800 small files slow. cache_verify hashes the file
+         * again before each use and removes a file that a crash left bad, so the flush adds no safety. */
+        ok = MoveFileExA(temporary, path, MOVEFILE_REPLACE_EXISTING) != 0;
     if (!ok)
         DeleteFileA(temporary);
     return ok;

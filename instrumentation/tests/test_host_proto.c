@@ -251,7 +251,7 @@ static void test_flow(void)
     check("flow: two mods", host_catalog(host)->mod_count == 2);
     check("flow: the first join is held and rung", join_from(host, &a, 0, &reply) == HOST_PACKET_HOST &&
                                                      reply.length == WIRE_RING_SIZE);
-    check("flow: ring fields", wire_ring_read(reply.data, reply.length, &ring) && ring.api == 1 &&
+    check("flow: ring fields", wire_ring_read(reply.data, reply.length, &ring) && ring.api == WIRE_API &&
                                    (ring.flags & WIRE_RING_HAS_MODS) && ring.http_port == 4242);
     check("flow: waiting", host_state(host, &a) == HOST_STATE_WAITING);
     for (i = 1; i < HOST_MAX_RINGS; i++) {
@@ -569,6 +569,12 @@ static void test_head(void)
                                          head_of("", 0, &head) == HOST_HEAD_MORE);
     check("head: names are not case sensitive", head_of("GET /a HTTP/1.1\r\nx-overrosa-session: s\r\ncontent-length: 2\r\n\r\n", 2, &head) == 0 &&
                                                    strcmp(head.session, "s") == 0 && head.content_length == 2);
+    check("head: HTTP/1.1 keeps the connection", head_of("GET /a HTTP/1.1\r\n\r\n", 0, &head) == 0 && head.close == 0);
+    check("head: HTTP/1.0 closes it", head_of("GET /a HTTP/1.0\r\n\r\n", 0, &head) == 0 && head.close == 1);
+    check("head: Connection: close", head_of("GET /a HTTP/1.1\r\nConnection: close\r\n\r\n", 0, &head) == 0 && head.close == 1);
+    check("head: Connection with no case and a list", head_of("GET /a HTTP/1.1\r\nconnection: TE, Close\r\n\r\n", 0, &head) == 0 && head.close == 1);
+    check("head: Connection: keep-alive", head_of("GET /a HTTP/1.1\r\nConnection: keep-alive\r\n\r\n", 0, &head) == 0 && head.close == 0);
+    check("head: a word that holds close is not close", head_of("GET /a HTTP/1.1\r\nConnection: closer\r\n\r\n", 0, &head) == 0 && head.close == 0);
     check("head: a bad request line", head_of("GET\r\n\r\n", 0, &head) == 400 && head_of("GET /a\r\n\r\n", 0, &head) == 400 &&
                                           head_of("GET  HTTP/1.1\r\n\r\n", 0, &head) == 400);
     check("head: a bad version", head_of("GET /a HTTP/2\r\n\r\n", 0, &head) == 400 && head_of("GET /a HTTP/1.1 x\r\n\r\n", 0, &head) == 400);
@@ -987,6 +993,113 @@ static void test_http_assets(void)
     host_destroy(host);
 }
 
+static HostHttpReply post_assets(Host *host, const HostAddress *from, const char *session, const char *body, size_t length)
+{
+    HostHttpRequest request;
+    HostHttpReply reply;
+
+    memset(&request, 0, sizeof request);
+    request.method = "POST";
+    request.path = "/overrosa/v1/assets";
+    request.session = session;
+    request.body = (const unsigned char *)body;
+    request.body_length = length;
+    request.from = *from;
+    host_http(host, &request, 1000, &reply);
+    return reply;
+}
+
+/* POST /overrosa/v1/assets: many files in one answer. */
+static void test_batch_assets(void)
+{
+    Host *host;
+    HostAddress a = address_of(10, 0, 0, 1, 5000);
+    WireRing ring;
+    char session[17], body[65 * 3 + 1], again[65];
+    HostHttpReply reply;
+    const HostCatalog *catalog;
+    const HostFile *first, *second;
+    size_t at = 0;
+    int i;
+
+    build_disk();
+    memset(&policy_log, 0, sizeof policy_log);
+    policy_log.overrosa = HOST_ACCEPT;
+    host = start(test_policy);
+    handshake(host, &a, 0, 1, &ring);
+    session_text(&ring, session);
+    catalog = host_catalog(host);
+    first = &catalog->mods[0].files[0];
+    second = &catalog->mods[0].files[1];
+    snprintf(body, sizeof body, "%s\n%s", first->sha256, second->sha256);
+
+    reply = post_assets(host, &a, session, body, strlen(body));
+    check("batch: before the offer is 404", reply.status == 404);
+    reply_free(&reply);
+    reply = post_offer(host, &a, session, request_all, strlen(request_all));
+    reply_free(&reply);
+
+    reply = post_assets(host, &a, session, body, strlen(body));
+    check("batch: 200 and the size of the parts", reply.status == 200 &&
+          reply.body_length == 8 + (size_t)first->size + (size_t)second->size);
+    for (i = 0; i < 2 && reply.body != NULL; i++) {
+        const HostFile *file = i == 0 ? first : second;
+        size_t size = (size_t)reply.body[at] | (size_t)reply.body[at + 1] << 8 | (size_t)reply.body[at + 2] << 16 |
+                      (size_t)reply.body[at + 3] << 24;
+
+        at += 4;
+        sha256_buffer(reply.body + at, size, again);
+        check("batch: a part has the size and the hash of its file", size == file->size && strcmp(again, file->sha256) == 0);
+        at += size;
+    }
+    check("batch: the type", reply.content_type != NULL && strcmp(reply.content_type, "application/octet-stream") == 0);
+    reply_free(&reply);
+
+    snprintf(body, sizeof body, "%s\n%s\n", first->sha256, second->sha256);
+    reply = post_assets(host, &a, session, body, strlen(body));
+    check("batch: a line break at the end is a bad request", reply.status == 400);
+    reply_free(&reply);
+    reply = post_assets(host, &a, session, "", 0);
+    check("batch: an empty body is a bad request", reply.status == 400);
+    reply_free(&reply);
+    reply = post_assets(host, &a, session, "abc", 3);
+    check("batch: a short hash is a bad request", reply.status == 400);
+    reply_free(&reply);
+    snprintf(body, sizeof body, "%s\n%s", first->sha256, "0000000000000000000000000000000000000000000000000000000000000000");
+    reply = post_assets(host, &a, session, body, strlen(body));
+    check("batch: one unknown hash fails the whole request", reply.status == 404);
+    reply_free(&reply);
+    snprintf(body, sizeof body, "%s\n%s", first->sha256, second->sha256);
+    reply = post_assets(host, &a, "0000000000000000", body, strlen(body));
+    check("batch: a wrong session is 403", reply.status == 403);
+    reply_free(&reply);
+    {
+        HostHttpRequest request;
+
+        memset(&request, 0, sizeof request);
+        request.method = "GET";
+        request.path = "/overrosa/v1/assets";
+        request.session = session;
+        request.from = a;
+        host_http(host, &request, 1000, &reply);
+        check("batch: GET is 405", reply.status == 405);
+        reply_free(&reply);
+    }
+    {
+        /* More hashes than a batch holds. */
+        char *many = malloc((CONTENT_BATCH_FILES + 1) * 65 + 1);
+        size_t used = 0;
+
+        for (i = 0; i <= CONTENT_BATCH_FILES; i++)
+            used += (size_t)sprintf(many + used, "%s%s", i > 0 ? "\n" : "", first->sha256);
+        reply = post_assets(host, &a, session, many, used);
+        check("batch: more files than the limit is a bad request", reply.status == 400 || reply.status == 413);
+        reply_free(&reply);
+        free(many);
+    }
+    host_destroy(host);
+}
+
 /* A disk that counts the reads, to see when the module touches it. */
 static int read_count;
 
@@ -1368,8 +1481,8 @@ static void test_wire_game(void)
                                                 wire_sound_read(data, length, &back) && back.at_place == 0 && back.gain == 0.5f);
     data[5] = ASSET_SOUND_FIRST - 1;
     check("game wire: a base sound number is not read", !wire_sound_read(data, length, &back));
-    data[5] = 0;
-    data[6] = 1;
+    data[5] = ASSET_SOUND_TABLE & 255;
+    data[6] = ASSET_SOUND_TABLE >> 8;
     check("game wire: a sound number above the table", !wire_sound_read(data, length, &back));
     sound.sound = ASSET_SOUND_FIRST - 1;
     check("game wire: a base sound number is not written", wire_sound_write(data, sizeof data, &sound) == 0);
@@ -1455,6 +1568,47 @@ static int join_with_offer(Host *host, const HostAddress *from, uint8_t flags, O
          offer->mod_count > 0;
     reply_free(&http);
     return ok;
+}
+
+/* The version of the protocol that a client and the host talk: the lower of the two (docs/protocol.md). */
+static void test_peer_api(void)
+{
+    static const HostAddress older = {{10, 0, 0, 1}, 4, 3001}, same = {{10, 0, 0, 2}, 4, 3002},
+                             newer = {{10, 0, 0, 3}, 4, 3003}, vanilla = {{10, 0, 0, 4}, 4, 3004};
+    const struct { const HostAddress *address; int answer_api; int expected; } peers[] = {
+        {&older, 1, 1}, {&same, WIRE_API, WIRE_API}, {&newer, WIRE_API + 5, WIRE_API}};
+    Host *host;
+    HostReply reply;
+    WireRing ring;
+    WireAnswer answer;
+    uint8_t packet[WIRE_ANSWER_SIZE];
+    size_t i;
+
+    disk_clear();
+    disk_text("mods/alpha/mod.ini", "id=alpha\nname=Alpha\nversion=1.0\nmin_api=1\n");
+    disk_file("mods/alpha/sound/alarm.wav", wav_header, sizeof wav_header, 100);
+    host = start(NULL);
+    check("api: an unknown address has no version", host_peer_api(host, &older) == 0);
+    check("api: the host rings with its own version", join_from(host, &older, 0, &reply) == HOST_PACKET_HOST &&
+                                                       wire_ring_read(reply.data, reply.length, &ring) && ring.api == WIRE_API);
+    check("api: no version before the answer", host_peer_api(host, &older) == 0);
+    for (i = 0; i < sizeof peers / sizeof peers[0]; i++) {
+        char label[64];
+
+        join_from(host, peers[i].address, 0, &reply);
+        wire_ring_read(reply.data, reply.length, &ring);
+        answer_for(&ring, &answer, 1);
+        answer.api = (uint8_t)peers[i].answer_api;
+        wire_answer_write(packet, &answer);
+        host_on_packet(host, peers[i].address, packet, sizeof packet, 0, &reply);
+        snprintf(label, sizeof label, "api: the lower version is used (answer %d)", peers[i].answer_api);
+        check(label, host_state(host, peers[i].address) == HOST_STATE_READY &&
+                         host_peer_api(host, peers[i].address) == peers[i].expected);
+    }
+    check("api: the wide item types need version 2", WIRE_API >= WIRE_API_WIDE_ITEMS && host_peer_api(host, &older) < WIRE_API_WIDE_ITEMS);
+    check("api: a vanilla client sent no answer and has no version", join_from(host, &vanilla, 0, &reply) == HOST_PACKET_HOST &&
+                                                                       host_peer_api(host, &vanilla) == 0);
+    host_destroy(host);
 }
 
 static void test_game_packets(void)
@@ -1592,6 +1746,7 @@ int main(void)
     test_client_fit();
     test_decisions_in_offer();
     test_http_assets();
+    test_batch_assets();
     test_two_steps();
     test_info();
     test_plugins();
@@ -1599,6 +1754,7 @@ int main(void)
     test_request();
     test_wire_game();
     test_game_packets();
+    test_peer_api();
     disk_clear();
     printf("%d checks, %d failed\n", checks, failures);
     return failures != 0;

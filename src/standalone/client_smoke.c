@@ -30,7 +30,7 @@ enum {
     KEY_RETURN = 40, KEY_ESCAPE = 41, KEY_TAB = 43, KEY_SPACE = 44, KEY_0 = 39, KEY_SEMICOLON = 51, KEY_PERIOD = 55,
     KEY_F1 = 58, KEY_INSERT = 73, KEY_HOME = 74, KEY_END = 77, KEY_SHIFT = 225, KEY_F = 9,
     MAX_DIMENSION = 8192,
-    COLOR_BYTES = 1 << 21, PLAYER_LIMIT = SR_MAX_PLAYER, HUMAN_LIMIT = SR_MAX_HUMAN, ITEM_LIMIT = SR_MAX_ITEM,
+    COLOR_BYTES = 1 << 21, PLAYER_LIMIT = SR_MAX_PLAYER, HUMAN_LIMIT = SR_HUMAN_CAPACITY, ITEM_LIMIT = SR_ITEM_CAPACITY,
     LOOP_NONE = 0, LOOP_GAME, LOOP_BUILDING, LOOP_LEVEL, LOOP_MODEL
 };
 
@@ -233,12 +233,47 @@ static int run_on_main(void (*function)(void))
     return 1;
 }
 
+/* The frame times of the benchmark scenario (client_smoke_bench.inc). "work" is the time from the end of one swap
+ * to the start of the next one: the cost of the frame without the wait of the swap. "interval" is the time between
+ * two swaps. Both are in microseconds. */
+enum { BENCH_FRAME_MAX = 200000 };
+static volatile LONG bench_recording;
+static float bench_work[BENCH_FRAME_MAX], bench_interval[BENCH_FRAME_MAX];
+static unsigned bench_frames;
+static LONGLONG bench_swap_start, bench_swap_end;
+
+static LONGLONG bench_now(void)
+{
+    LARGE_INTEGER count;
+
+    QueryPerformanceCounter(&count);
+    return count.QuadPart;
+}
+
+static double bench_us(LONGLONG ticks)
+{
+    LARGE_INTEGER frequency;
+
+    QueryPerformanceFrequency(&frequency);
+    return ticks * 1e6 / frequency.QuadPart;
+}
+
 /* Copy the frame state before the buffer swap. */
 void __cdecl SDL_GL_SwapWindow(void *window)
 {
     int i, count;
 
     if (!swap_window) swap_window = (void (__cdecl *)(void *))real_function("SDL2.dll", "SDL_GL_SwapWindow");
+    if (InterlockedCompareExchange(&bench_recording, 0, 0)) {
+        LONGLONG now = bench_now();
+
+        if (bench_swap_start && bench_frames < BENCH_FRAME_MAX) {
+            bench_work[bench_frames] = (float)bench_us(now - bench_swap_end);
+            bench_interval[bench_frames] = (float)bench_us(now - bench_swap_start);
+            bench_frames++;
+        }
+        bench_swap_start = now;
+    }
     if (main_task) {
         void (*function)(void) = main_task;
 
@@ -293,6 +328,7 @@ void __cdecl SDL_GL_SwapWindow(void *window)
     }
     LeaveCriticalSection(&lock);
     swap_window(window);
+    bench_swap_end = bench_now();
     SetEvent(changed);
 }
 
@@ -576,6 +612,7 @@ static int key_press(int scan) { return key_hold(scan, 0); }
 #include "client_smoke_files.inc"
 #include "client_smoke_assets.inc"
 #include "client_smoke_registry.inc"
+#include "client_smoke_bench.inc"
 #include "client_smoke_dllmodels.inc"
 #include "client_smoke_showcase.inc"
 
@@ -694,6 +731,7 @@ static DWORD WINAPI smoke_worker(void *unused)
         else if (!strcmp(scenario, "rejoin") || !strcmp(scenario, "rejoinbuy") || !strcmp(scenario, "rejoinworld") || !strcmp(scenario, "rejoinvanilla")) ok = rejoin();
         else if (!strcmp(scenario, "consentgame")) ok = consentgame();
         else if (!strcmp(scenario, "modregistry")) ok = modregistry();
+        else if (!strcmp(scenario, "bench")) ok = bench();
         else if (!strcmp(scenario, "mapgame")) ok = mapgame();
         else if (!strcmp(scenario, "consent") || !strcmp(scenario, "consentrefuse") || !strcmp(scenario, "consentinfo") || !strcmp(scenario, "consenturls") || !strcmp(scenario, "consentmany") || !strcmp(scenario, "consentbad")) ok = consent();
         else if (!strcmp(scenario, "modmanager")) ok = modmanager();
@@ -716,7 +754,7 @@ int client_smoke_start(void)
 {
     scenario = getenv("SR_SMOKE");
     if (!scenario) return 1;
-    if (strcmp(scenario, "play") && strcmp(scenario, "crash") && strcmp(scenario, "menus") && strcmp(scenario, "buildings") && strcmp(scenario, "level") && strcmp(scenario, "model") && strcmp(scenario, "rejoin") && strcmp(scenario, "rejoinbuy") && strcmp(scenario, "rejoinworld") && strcmp(scenario, "windowmodes") && strcmp(scenario, "masterip") && strcmp(scenario, "joinflood") && strcmp(scenario, "lanscan") && strcmp(scenario, "badfiles") && strcmp(scenario, "assets") && strcmp(scenario, "dllmodels") && strcmp(scenario, "showcase") && strcmp(scenario, "fuzzfiles") && strcmp(scenario, "consent") && strcmp(scenario, "consentrefuse") && strcmp(scenario, "consentinfo") && strcmp(scenario, "consenturls") && strcmp(scenario, "consentgame") && strcmp(scenario, "modregistry") && strcmp(scenario, "mapgame") && strcmp(scenario, "rejoinvanilla") && strcmp(scenario, "consentmany") && strcmp(scenario, "consentbad") && strcmp(scenario, "modmanager"))
+    if (strcmp(scenario, "play") && strcmp(scenario, "crash") && strcmp(scenario, "menus") && strcmp(scenario, "buildings") && strcmp(scenario, "level") && strcmp(scenario, "model") && strcmp(scenario, "rejoin") && strcmp(scenario, "rejoinbuy") && strcmp(scenario, "rejoinworld") && strcmp(scenario, "windowmodes") && strcmp(scenario, "masterip") && strcmp(scenario, "joinflood") && strcmp(scenario, "lanscan") && strcmp(scenario, "badfiles") && strcmp(scenario, "assets") && strcmp(scenario, "dllmodels") && strcmp(scenario, "showcase") && strcmp(scenario, "fuzzfiles") && strcmp(scenario, "consent") && strcmp(scenario, "consentrefuse") && strcmp(scenario, "consentinfo") && strcmp(scenario, "consenturls") && strcmp(scenario, "consentgame") && strcmp(scenario, "modregistry") && strcmp(scenario, "bench") && strcmp(scenario, "mapgame") && strcmp(scenario, "rejoinvanilla") && strcmp(scenario, "consentmany") && strcmp(scenario, "consentbad") && strcmp(scenario, "modmanager"))
         return fail("unknown scenario");
     {
         const char *directory = getenv("SR_SMOKE_OUTPUT");

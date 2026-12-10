@@ -218,11 +218,11 @@ void resetgame(void)
         sr_speex.voice_ring[i].voice_off = 1;
         p->menu = sr_game.gametype == 3 ? 2 : 0;
     }
-    for (i = 0; i < 512; ++i)
+    for (i = 0; i < SR_HUMAN_CAPACITY; ++i)
         sr_humans[i].active = 0;
-    for (i = 0; i < 1024; ++i)
+    for (i = 0; i < SR_OBJECT_CAPACITY; ++i)
         sr_objects[i].active = 0;
-    for (i = 0; i < 1024; ++i)
+    for (i = 0; i < SR_ITEM_CAPACITY; ++i)
         sr_items[i].active = 0;
     for (i = 0; i < 1024; ++i)
         g_cityobjects[i].active = 0;

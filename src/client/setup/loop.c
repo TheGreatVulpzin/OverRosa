@@ -57,9 +57,9 @@
 #define g_keys cl_data_keyboard
 
 #define NUM_PLAYERS 256
-#define NUM_HUMANS 512
+#define NUM_HUMANS SR_HUMAN_CAPACITY
 #define NUM_SECTORS 0x2000
-#define NUM_OBJECTS 1024
+#define NUM_OBJECTS SR_OBJECT_CAPACITY
 #define NUM_CHANNELS 8
 #define NUM_FRAMES 64
 #define FRAME_RING 32

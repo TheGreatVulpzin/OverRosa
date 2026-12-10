@@ -30,7 +30,7 @@ The server also checks every file of every mod with the rules that the client us
 | Key | Values | Use |
 | --- | --- | --- |
 | `overrosa` | `accept` (default), `ignore`, `refuse` | What a client with OverRosa gets. `accept`: the offer with the mods. `ignore`: an offer with no mod, and the client joins with the default files. `refuse`: the client sees "incompatible" with the `refusal` text, and its join does not reach the game. |
-| `vanilla` | `accept` (default), `refuse` | What a client without OverRosa gets. `refuse`: its join does not reach the game, and it sees only "Connecting...". |
+| `vanilla` | `accept` (default), `refuse` | What a client without OverRosa gets. `refuse`: its join does not reach the game, and it sees only "Connecting...". With `accept` the server keeps the tables of the original game (512 humans, 1024 items, 1024 objects), so such a client can always join. With `refuse` the server uses the wide tables (`docs/world-limits.md`). |
 | `refusal` | plain text, at most 128 characters | The reason that a refused client sees. |
 | `connections` | 1 to 256 (default 64) | The most HTTP connections at the same time. |
 | `connections_per_ip` | 1 to 256 (default 16) | The most HTTP connections from one IP address. |

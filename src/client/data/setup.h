@@ -9,7 +9,7 @@ extern int cl_data_play_ticket[4];
 extern int cl_data_play_ticket_on;
 extern int cl_data_fontlist[2];
 extern WindowAtlas cl_data_texture_windowatlas;
-extern HumanLook cl_data_texture_human[512];
+extern HumanLook cl_data_texture_human[SR_HUMAN_CAPACITY];
 extern int cl_data_screen_bits;
 extern ChatMessage cl_data_chatmessage[256];
 extern float cl_data_render_aspect;

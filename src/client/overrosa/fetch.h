@@ -14,9 +14,13 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "content_limits.h"
+
 #define FETCH_HEAD_MAX 8192
 #define FETCH_PATH_MAX 255
 #define FETCH_BODY_MAX_SEND 65536
+/* The most files in one batch request. The text of the request holds 65 bytes for each. */
+#define FETCH_BATCH_MAX CONTENT_BATCH_FILES
 /* Start values from docs/protocol.md: 5 seconds for the offer, 120 seconds for a file. */
 #define FETCH_OFFER_MS 5000u
 #define FETCH_FILE_MS 120000u
@@ -93,11 +97,39 @@ typedef struct FetchResult {
  * has no body. */
 FetchError fetch(const FetchIo *io, const char *host, unsigned port, const FetchRequest *request, FetchResult *out);
 
+/* A connection that stays open between calls (HTTP keep-alive). Start it zeroed. A call on a link keeps the connection
+ * for the next call when the answer is good and the host does not ask to close it. A link belongs to one thread. */
+typedef struct FetchLink {
+    void *connection;
+} FetchLink;
+
+/* Do one request on a link. The same rules as fetch(). When the host has closed the connection of the link, the
+ * call opens a new one. Close the link with fetch_link_close when the calls end. */
+FetchError fetch_on(const FetchIo *io, FetchLink *link, const char *host, unsigned port, const FetchRequest *request,
+                    FetchResult *out);
+void fetch_link_close(const FetchIo *io, FetchLink *link);
+
+/* Get many files in one request: POST /overrosa/v1/assets. "sha256" holds "count" hashes and "sizes" the sizes of the
+ * offer. On FETCH_OK the body of "out" holds, for each file in the order of the request, 4 bytes (little endian)
+ * with the size and then the bytes. The caller checks each size and hash (split_assets does the first). */
+FetchError fetch_assets(const FetchIo *io, FetchLink *link, const char *host, unsigned port, const char *session,
+                        const char *const *sha256, const uint32_t *sizes, int count, size_t max_body, unsigned total_ms,
+                        int (*progress)(void *, size_t, size_t), void *progress_user, FetchResult *out);
+
+/* Find the file number "index" in the body that fetch_assets gave: the pointer to its bytes and its size. Return 0 when
+ * the body is too short or a size is not the size of the offer. The files must be asked for in order, from 0. */
+int split_assets(const FetchResult *result, const uint32_t *sizes, int count, int index, const unsigned char **data);
+
 /* Get a file of the host by its hash: GET /overrosa/v1/asset/<sha256>. The size and the hash come from
  * the offer. The call fails with FETCH_ERR_SIZE or FETCH_ERR_HASH when the bytes are not those. */
 FetchError fetch_asset(const FetchIo *io, const char *host, unsigned port, const char *session,
                        const char *sha256, uint32_t size, uint32_t max_file, unsigned total_ms,
                        int (*progress)(void *, size_t, size_t), void *progress_user, FetchResult *out);
+
+/* The same on a link (see fetch_on). */
+FetchError fetch_asset_on(const FetchIo *io, FetchLink *link, const char *host, unsigned port, const char *session,
+                          const char *sha256, uint32_t size, uint32_t max_file, unsigned total_ms,
+                          int (*progress)(void *, size_t, size_t), void *progress_user, FetchResult *out);
 
 /* Ask for the offer: POST /overrosa/v1/offer with the JSON of the request. The body of the result is
  * the text of the offer, at most "max_offer" bytes. */

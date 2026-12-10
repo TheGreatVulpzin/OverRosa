@@ -20,7 +20,7 @@
 #endif
 
 #define INI_SIZE 4096
-#define MAX_ENTRIES 6000
+#define MAX_ENTRIES CONTENT_FOLDER_ENTRIES
 
 /* ---- a list of names that a folder gives ---- */
 
@@ -225,6 +225,11 @@ static int file_add(Scan *scan, const char *relative, const char *full)
     if (asset_path_is_world_slot(relative))
         scan->world = 1;
     return 1;
+}
+
+static int file_path_compare(const void *a, const void *b)
+{
+    return host_stricmp((*(const HostFile *const *)a)->path, (*(const HostFile *const *)b)->path);
 }
 
 /* Walk a folder of the mod. "relative" is the path inside the mod ("" for the mod folder). */
@@ -455,17 +460,28 @@ static int mod_add(HostCatalog *catalog, const HostFs *fs, const OfferLimits *li
         memset(mod, 0, sizeof *mod);
         return 0;
     }
-    for (i = 0; i < mod->file_count; i++) {
-        int k;
+    {
+        /* Sorted, a twin of a path is next to it. A pair loop costs the square of the file count. */
+        const HostFile **sorted = malloc((size_t)(mod->file_count > 0 ? mod->file_count : 1) * sizeof *sorted);
 
-        for (k = i + 1; k < mod->file_count; k++)
-            if (host_stricmp(mod->files[i].path, mod->files[k].path) == 0) {
+        if (sorted == NULL) {
+            free(mod->files);
+            memset(mod, 0, sizeof *mod);
+            return 0;
+        }
+        for (i = 0; i < mod->file_count; i++)
+            sorted[i] = &mod->files[i];
+        qsort(sorted, (size_t)mod->file_count, sizeof *sorted, file_path_compare);
+        for (i = 1; i < mod->file_count; i++)
+            if (host_stricmp(sorted[i - 1]->path, sorted[i]->path) == 0) {
                 issue(catalog, "mod %s: the path %s is twice (the names differ only in case)", folder_name,
-                      mod->files[i].path);
+                      sorted[i]->path);
+                free(sorted);
                 free(mod->files);
                 memset(mod, 0, sizeof *mod);
                 return 0;
             }
+        free(sorted);
     }
     mod->sim = scan.world;
     if (mod->file_count == 0) {

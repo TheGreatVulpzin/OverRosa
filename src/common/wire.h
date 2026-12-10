@@ -8,13 +8,18 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "content_limits.h"
+
 #define WIRE_TYPE_JOIN 2
 #define WIRE_TYPE_RING 0x40
 #define WIRE_TYPE_ANSWER 0x41
 #define WIRE_RING_SIZE 21
 #define WIRE_ANSWER_SIZE 22
 #define WIRE_JOIN_SIZE 46
-#define WIRE_API 1
+/* The version of the protocol. A peer talks the lower of its own version and the version of the other peer.
+ * Version 1: the first one. Version 2: the item type is wide in the shop rows and in event 5 (CONTENT_WIRE_WIDE_TYPE_BITS). */
+#define WIRE_API 2
+#define WIRE_API_WIDE_ITEMS 2
 #define WIRE_SESSION_SIZE 8
 
 /* Ring flags and answer flags. */
@@ -42,9 +47,9 @@
 #define WIRE_WIDGET_TEXT_SIZE 48
 /* The budget of one client in one second. The host makes no packet above it, and the client ignores a packet above
  * it, so a server cannot flood the sound sources or the screen. These are start values. */
-#define WIRE_BUDGET_MS 1000u
-#define WIRE_SOUNDS_PER_SECOND 20
-#define WIRE_WIDGETS_PER_SECOND 8
+#define WIRE_BUDGET_MS ((unsigned)CONTENT_BUDGET_MS)
+#define WIRE_SOUNDS_PER_SECOND CONTENT_SOUNDS_PER_SECOND
+#define WIRE_WIDGETS_PER_SECOND CONTENT_WIDGETS_PER_SECOND
 
 typedef struct WireRing {
     uint8_t api;

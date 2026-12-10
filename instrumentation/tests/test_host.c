@@ -191,9 +191,9 @@ static void test_limits(void)
                                                   strcmp(catalog.mods[0].id, "a") == 0);
     host_catalog_free(&catalog);
 
-    /* nine mods: the ninth is left out */
+    /* one mod over the limit is left out */
     disk_clear();
-    for (i = 0; i < 9; i++) {
+    for (i = 0; i < OFFER_MAX_MODS + 1; i++) {
         char id[8];
 
         snprintf(id, sizeof id, "m%d", i);
@@ -202,8 +202,8 @@ static void test_limits(void)
         disk_file(path, png_header, 8, 20);
     }
     limits = offer_default_limits();
-    check("limit: 8 mods", host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0) == 8);
-    check("limit: 9th issue", has_issue(&catalog, "more mods"));
+    check("limit: the most mods", host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0) == OFFER_MAX_MODS);
+    check("limit: issue for the mod over the limit", has_issue(&catalog, "more mods"));
     host_catalog_free(&catalog);
 
     /* more files than the offer allows in one mod */

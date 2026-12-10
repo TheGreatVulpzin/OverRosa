@@ -62,7 +62,9 @@ def start_server(mods):
         write_mod(folder, mod_id, city)
     log = (folder / "server.out").open("w")
     process = subprocess.Popen([str(folder / exe.name)], cwd=folder, stdout=log, stderr=subprocess.STDOUT)
-    time.sleep(6)
+    # The start takes 5 to 7 seconds on a busy machine: wait for the line of the host, not for a fixed time.
+    wait_for(folder, "the host runs on port", 40)
+    time.sleep(1)
     if process.poll() is not None:
         raise SystemExit(f"the server stopped at start (see {folder / 'server.out'})")
     return process, folder

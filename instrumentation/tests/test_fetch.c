@@ -748,6 +748,111 @@ static void test_text(void)
     check("error texts: unknown", strcmp(fetch_error_text((FetchError)99), "unknown error") == 0);
 }
 
+/* ---- the batch and the open connection ---- */
+
+static void put_u32(unsigned char *out, uint32_t value)
+{
+    out[0] = (unsigned char)value;
+    out[1] = (unsigned char)(value >> 8);
+    out[2] = (unsigned char)(value >> 16);
+    out[3] = (unsigned char)(value >> 24);
+}
+
+static void keep_head(char *out, size_t size, size_t length)
+{
+    snprintf(out, size, "HTTP/1.1 200 OK\r\nContent-Length: %u\r\nConnection: keep-alive\r\n\r\n", (unsigned)length);
+}
+
+static void test_batch(void)
+{
+    unsigned char body[4 + 100 + 4 + 50];
+    uint32_t sizes[2] = {100, 50};
+    char hash_a[65], hash_b[65], head[160];
+    const char *hashes[2];
+    FetchResult result;
+    FetchLink link;
+    const unsigned char *data = NULL;
+    FetchError error;
+
+    sha256_buffer(sample, 100, hash_a);
+    sha256_buffer(sample + 100, 50, hash_b);
+    hashes[0] = hash_a;
+    hashes[1] = hash_b;
+    put_u32(body, 100);
+    memcpy(body + 4, sample, 100);
+    put_u32(body + 104, 50);
+    memcpy(body + 108, sample + 100, 50);
+
+    fake_reset();
+    memset(&link, 0, sizeof link);
+    keep_head(head, sizeof head, sizeof body);
+    script_response(head, body, sizeof body, 4096, 0);
+    error = fetch_assets(&io, &link, "127.0.0.1", 4242, session, hashes, sizes, 2, 100000, 0, NULL, NULL, &result);
+    check("batch: good answer", error == FETCH_OK && result.length == sizeof body);
+    check("batch: the request is a POST of the hashes", strstr(fake.sent, "POST /overrosa/v1/assets HTTP/1.1") != NULL &&
+          strstr(fake.sent, hash_a) != NULL && strstr(fake.sent, hash_b) != NULL && strstr(fake.sent, "Connection: keep-alive") != NULL);
+    check("batch: the connection stays open", fake.opened == 1 && fake.closed == 0 && link.connection != NULL);
+    check("batch: first file", split_assets(&result, sizes, 2, 0, &data) && memcmp(data, sample, 100) == 0);
+    check("batch: second file", split_assets(&result, sizes, 2, 1, &data) && memcmp(data, sample + 100, 50) == 0);
+    check("batch: an index out of the list", !split_assets(&result, sizes, 2, 2, &data) && !split_assets(&result, sizes, 2, -1, &data));
+    sizes[1] = 51;
+    check("batch: a size that is not the size of the offer", !split_assets(&result, sizes, 2, 1, &data));
+    sizes[1] = 50;
+    result.length -= 1;
+    check("batch: a body that is too short", !split_assets(&result, sizes, 2, 1, &data));
+    fetch_result_free(&result);
+
+    /* A second call uses the same connection. */
+    keep_head(head, sizeof head, sizeof body);
+    script_response(head, body, sizeof body, 4096, 0);
+    error = fetch_assets(&io, &link, "127.0.0.1", 4242, session, hashes, sizes, 2, 100000, 0, NULL, NULL, &result);
+    check("batch: second call on the same connection", error == FETCH_OK && fake.opened == 1);
+    fetch_result_free(&result);
+    fetch_link_close(&io, &link);
+    check("batch: the link closes the connection", fake.closed == 1 && link.connection == NULL);
+
+    /* A host that says close ends the connection. */
+    fake_reset();
+    memset(&link, 0, sizeof link);
+    head_text(head, sizeof head, 200, "", sizeof body);
+    script_response(head, body, sizeof body, 4096, 0);
+    error = fetch_assets(&io, &link, "127.0.0.1", 4242, session, hashes, sizes, 2, 100000, 0, NULL, NULL, &result);
+    check("batch: Connection: close ends the connection", error == FETCH_OK && link.connection == NULL && fake.closed == 1);
+    fetch_result_free(&result);
+
+    /* The size of the answer must be the sum of the offer. */
+    fake_reset();
+    memset(&link, 0, sizeof link);
+    keep_head(head, sizeof head, sizeof body - 1);
+    script_response(head, body, sizeof body - 1, 4096, 0);
+    error = fetch_assets(&io, &link, "127.0.0.1", 4242, session, hashes, sizes, 2, 100000, 0, NULL, NULL, &result);
+    check("batch: a wrong total is refused", error == FETCH_ERR_SIZE && link.connection == NULL);
+
+    /* A call that is bigger than the limit never goes out. */
+    fake_reset();
+    memset(&link, 0, sizeof link);
+    error = fetch_assets(&io, &link, "127.0.0.1", 4242, session, hashes, sizes, 2, 100, 0, NULL, NULL, &result);
+    check("batch: more than the limit is not asked", error == FETCH_ERR_SIZE && fake.opened == 0);
+    error = fetch_assets(&io, &link, "127.0.0.1", 4242, session, hashes, sizes, 0, 100000, 0, NULL, NULL, &result);
+    check("batch: an empty list is refused", error == FETCH_ERR_REQUEST);
+    hashes[1] = "not a hash";
+    error = fetch_assets(&io, &link, "127.0.0.1", 4242, session, hashes, sizes, 2, 100000, 0, NULL, NULL, &result);
+    check("batch: a bad hash is refused", error == FETCH_ERR_REQUEST && fake.opened == 0);
+    hashes[1] = hash_b;
+
+    /* A connection that the host closed while it was idle: the call opens a new one. */
+    fake_reset();
+    memset(&link, 0, sizeof link);
+    keep_head(head, sizeof head, sizeof body);
+    script_response(head, body, sizeof body, 4096, 0);
+    error = fetch_assets(&io, &link, "127.0.0.1", 4242, session, hashes, sizes, 2, 100000, 0, NULL, NULL, &result);
+    fetch_result_free(&result);
+    fake.send_fails = 1;
+    error = fetch_assets(&io, &link, "127.0.0.1", 4242, session, hashes, sizes, 2, 100000, 0, NULL, NULL, &result);
+    check("batch: a dead connection is tried again once", error == FETCH_ERR_SEND && fake.opened == 2);
+    fetch_link_close(&io, &link);
+}
+
 int main(void)
 {
     make_sample();
@@ -762,6 +867,7 @@ int main(void)
     test_mutations();
     test_slices();
     test_text();
+    test_batch();
     fake_reset();
     printf("%d checks, %d failed\n", checks, failures);
     return failures != 0;

@@ -98,7 +98,8 @@ void models_build_defaults(void)
  * table of models is refused, so a mod never takes a model of the base. */
 static int load_registry_model(int model, const char *file)
 {
-    if (model < ASSET_MODEL_FIRST || model < g_modellist.count || model >= ASSET_MODEL_TABLE)
+    if (model < ASSET_MODEL_FIRST || model < g_modellist.count || model >= ASSET_MODEL_TABLE ||
+        model >= SR_MODEL_SLOTS)
         return 0;
     return loadmodelcsm_file(model, file);
 }
@@ -106,7 +107,7 @@ static int load_registry_model(int model, const char *file)
 /* A model of a mod went away: the number becomes a model with no vertex and no triangle. */
 static void clear_registry_model(int model)
 {
-    if (model < ASSET_MODEL_FIRST || model >= ASSET_MODEL_TABLE)
+    if (model < ASSET_MODEL_FIRST || model >= ASSET_MODEL_TABLE || model >= SR_MODEL_SLOTS)
         return;
     cl_data_modeltemp.num_verts = 0;
     cl_data_modeltemp.num_tris = 0;

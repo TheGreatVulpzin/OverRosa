@@ -1401,6 +1401,25 @@ SR_STATIC_ASSERT(offsetof(Object, net_tick_prev) == 0x8220, "Object.net_tick_pre
 SR_STATIC_ASSERT(offsetof(Object, net_pos_prev) == 0x8224, "Object.net_pos_prev");
 
 /* connection[]: record of 0xf170 bytes. */
+/* The items and the objects that the build holds. The native build of OverRosa takes them from
+ * src/common/content_limits.h. Every other build keeps the original 1024, so the differential verification stays exact. */
+#ifdef SR_OVERROSA_TABLES
+#include "../common/content_limits.h"
+#define SR_ITEM_CAPACITY CONTENT_ITEMS
+#define SR_OBJECT_CAPACITY CONTENT_OBJECTS
+/* The items and the objects that a server uses while a peer of the original protocol is connected. */
+#define SR_ITEM_NARROW CONTENT_ITEMS_BASE
+#define SR_OBJECT_NARROW CONTENT_OBJECTS_BASE
+/* The bits of the item index inside the key of event 5, in memory. The wire has 10 or 12 bits (net/packet.h). */
+#define SR_ITEM_KEY_BITS CONTENT_WIRE_WIDE_INDEX_BITS
+#else
+#define SR_ITEM_CAPACITY 1024
+#define SR_OBJECT_CAPACITY 1024
+#define SR_ITEM_NARROW 1024
+#define SR_OBJECT_NARROW 1024
+#define SR_ITEM_KEY_BITS 10
+#endif
+
 typedef union Connection { struct {
     uint32_t ip;                         /* +0x0000 manager (ANALISE-NPCS.md) */
     int port;                            /* +0x0004 manager (ANALISE-NPCS.md) */
@@ -1417,13 +1436,15 @@ typedef union Connection { struct {
     float voice_key;                     /* +0x0050 addvoice compares it with 65536: the slot before voice[0] */
     VoiceSlot voice[8];                  /* +0x0054 calculateplayervoice, addvoice, serversend type 8 */
     int spectate;                        /* +0x0154 serverrecv type 4: 8 bits, 0xff is -1 */
-    NetPriority obj_priority[1024];      /* +0x0158 packobjectpacket: score of each object */
+    NetPriority obj_priority[SR_OBJECT_CAPACITY]; /* +0x0158 packobjectpacket: score of each object */
     NetPriority human_priority[1024];    /* +0x7158 packobjectpacket: score of each human */
     uint8_t pad_e158[0x1000];
     vec3 camera_pos;                     /* +0xf158 packobjectpacket: copyvector for distance */
     vec3 listener_pos;                   /* +0xf164 packevent: vectordistance for sound range */
 }; uint8_t lf_raw[0xf170]; } Connection;
+#ifndef SR_OVERROSA_TABLES
 SR_STATIC_ASSERT(sizeof(Connection) == 0xf170, "Connection");
+#endif
 SR_STATIC_ASSERT(offsetof(Connection, ip) == 0x0, "Connection.ip");
 SR_STATIC_ASSERT(offsetof(Connection, port) == 0x4, "Connection.port");
 SR_STATIC_ASSERT(offsetof(Connection, game_id) == 0x8, "Connection.game_id");
@@ -1438,18 +1459,63 @@ SR_STATIC_ASSERT(offsetof(Connection, voice_key) == 0x50, "Connection.voice_key"
 SR_STATIC_ASSERT(offsetof(Connection, voice) == 0x54, "Connection.voice");
 SR_STATIC_ASSERT(offsetof(Connection, spectate) == 0x154, "Connection.spectate");
 SR_STATIC_ASSERT(offsetof(Connection, obj_priority) == 0x158, "Connection.obj_priority");
+#ifndef SR_OVERROSA_TABLES
 SR_STATIC_ASSERT(offsetof(Connection, human_priority) == 0x7158, "Connection.human_priority");
 SR_STATIC_ASSERT(offsetof(Connection, camera_pos) == 0xf158, "Connection.camera_pos");
 SR_STATIC_ASSERT(offsetof(Connection, listener_pos) == 0xf164, "Connection.listener_pos");
+#endif
 
-/* The number of item types that the build holds. The native build of OverRosa grows it to 256
- * (SR_OVERROSA_ITEMS_256). Every other build keeps the original 64, so the differential
- * verification stays exact. */
-#ifdef SR_OVERROSA_ITEMS_256
-#define SR_ITEMTYPE_CAPACITY 256
+/* The number of item types that the build holds. The native build of OverRosa takes it from
+ * src/common/content_limits.h (SR_OVERROSA_TABLES). Every other build keeps the original 64, so the
+ * differential verification stays exact. */
+#ifdef SR_OVERROSA_TABLES
+#include "../common/content_limits.h"
+#define SR_ITEMTYPE_CAPACITY CONTENT_ITEM_TYPES
+#define SR_OBJECTTYPE_CAPACITY CONTENT_OBJECT_TYPES
+#define SR_OBJECTTYPE_NARROW CONTENT_OBJECT_TYPES_BASE
+/* The humans, the human models and the human textures that the build holds (docs/world-limits.md). */
+#define SR_SHADOW_VERTICES CONTENT_SHADOW_VERTICES
+#define SR_WINDOW_QUADS CONTENT_WINDOW_QUADS
+#define SR_HUMAN_CAPACITY CONTENT_HUMANS
+/* The humans that a server uses while a peer of the original protocol is connected. */
+#define SR_HUMAN_NARROW CONTENT_HUMANS_BASE
+/* The humans that the frame draws: the original game draws the first 256. */
+#define SR_HUMAN_DRAWN CONTENT_HUMANS
+SR_STATIC_ASSERT(SR_HUMAN_CAPACITY <= 1023, "human index over the 10 bit fields");
+SR_STATIC_ASSERT(SR_OBJECTTYPE_CAPACITY <= (1 << CONTENT_WIRE_WIDE_INDEX_BITS), "object types over the wide field");
+SR_STATIC_ASSERT(SR_OBJECTTYPE_NARROW <= 256, "narrow object types over the 8 bit field");
+SR_STATIC_ASSERT(SR_ITEM_CAPACITY <= (1 << CONTENT_WIRE_WIDE_INDEX_BITS) - 1, "item index over the wide fields");
+SR_STATIC_ASSERT(SR_OBJECT_CAPACITY <= (1 << CONTENT_WIRE_WIDE_INDEX_BITS) - 1, "object index over the wide fields");
+SR_STATIC_ASSERT(SR_ITEM_NARROW <= SR_ITEM_CAPACITY && SR_OBJECT_NARROW <= SR_OBJECT_CAPACITY, "narrow over the table");
+/* An item type must fit in the wide bits of the packets. A vanilla packet carries only the base types
+ * (CONTENT_ITEM_TYPES_BASE), see net/packet.h. */
+SR_STATIC_ASSERT(SR_ITEMTYPE_CAPACITY <= (1 << CONTENT_WIRE_WIDE_TYPE_BITS), "item types over the wide bits");
+SR_STATIC_ASSERT(CONTENT_ITEM_TYPES_BASE <= (1 << CONTENT_WIRE_SHOP_TYPE_BITS), "base types over the shop bits");
+SR_STATIC_ASSERT(CONTENT_ITEM_TYPES_BASE <= (1 << CONTENT_WIRE_ITEM_TYPE_BITS), "base types over the event bits");
+SR_STATIC_ASSERT(SR_ITEMTYPE_CAPACITY >= CONTENT_ITEM_TYPES_BASE, "item types under the base");
+/* The tables of the sounds, the models and the textures. The same rule: the original sizes for the verification builds. */
+#define SR_SOUND_BUFFERS CONTENT_SOUND_TABLE
+#define SR_MODEL_SLOTS CONTENT_MODEL_TABLE
+#define SR_GL_TEXTURES CONTENT_TEXTURE_END
+#define SR_TEXTURE_SLOTS (CONTENT_TEXTURE_END > 4096 ? CONTENT_TEXTURE_END : 4096)
+SR_STATIC_ASSERT(SR_SOUND_BUFFERS >= 256 && SR_MODEL_SLOTS >= 1024 && SR_GL_TEXTURES >= 0x800, "tables under the original size");
 #else
 #define SR_ITEMTYPE_CAPACITY 64
+#define SR_OBJECTTYPE_CAPACITY 128
+#define SR_OBJECTTYPE_NARROW 128
+/* The lists of the shadows and of the windows of the original game (the build that uses its memory has no more room). */
+#define SR_SHADOW_VERTICES 262144
+#define SR_WINDOW_QUADS 16384
+#define SR_HUMAN_CAPACITY 512
+#define SR_HUMAN_NARROW 512
+#define SR_HUMAN_DRAWN 256
+#define SR_SOUND_BUFFERS 256
+#define SR_MODEL_SLOTS 1024
+#define SR_GL_TEXTURES 0x800
+#define SR_TEXTURE_SLOTS 4096
 #endif
+/* The fixed fields of an item type come before fits_in. */
+#define SR_ITEMTYPE_HEAD_SIZE 0x98
 
 /* itemtype[]: one record for each item type. */
 typedef union ItemType { struct {
@@ -1472,9 +1538,9 @@ typedef union ItemType { struct {
     vec3 size;                           /* +0x0080 setupitemtypes: products of 0x80/0x84/0x88 (likely: dimensions for mass) */
     vec3 inv_inertia;                    /* +0x008c setupitemtypes: 1 / ((b * b + c * c) / 3) from size: the inverse of the moment of inertia of a box, for a mass of 1 */
     int fits_in[SR_ITEMTYPE_CAPACITY];   /* +0x0098 linkitemtoitem: a child item goes into a parent only when fits_in[parent type] != 0 (one int for each item type) */
-#ifdef SR_OVERROSA_ITEMS_256
-}; uint8_t lf_raw[0x498]; } ItemType;
-SR_STATIC_ASSERT(sizeof(ItemType) == 0x498, "ItemType");
+#ifdef SR_OVERROSA_TABLES
+}; uint8_t lf_raw[SR_ITEMTYPE_HEAD_SIZE + 4 * SR_ITEMTYPE_CAPACITY]; } ItemType;
+SR_STATIC_ASSERT(sizeof(ItemType) == SR_ITEMTYPE_HEAD_SIZE + 4 * SR_ITEMTYPE_CAPACITY, "ItemType");
 #else
 }; uint8_t lf_raw[0x198]; } ItemType;
 SR_STATIC_ASSERT(sizeof(ItemType) == 0x198, "ItemType");

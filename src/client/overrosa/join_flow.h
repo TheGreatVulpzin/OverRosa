@@ -57,6 +57,10 @@ typedef struct JoinHooks {
     /* Wait. */
     void (*sleep_ms)(void *context, unsigned ms);
     const FetchIo *fetch_io;
+    /* Run "count" workers at the same time: call fn(argument, 0) to fn(argument, count - 1), each in its own thread, and
+     * return 1 when all have ended. Return 0 when no thread started (the flow then runs one worker). NULL: the flow
+     * downloads in the calling thread. The progress callback and "cancel" can be called from any of the threads. */
+    int (*run_workers)(void *context, int count, void (*fn)(void *argument, int index), void *argument);
     /* The HTTPS of the system, for the files that have "urls" in the offer. NULL: the server serves every file. */
     const UrlIo *url_io;
     /* The hosts for those addresses. With "trusted" NULL the list of the game (GitHub) is used. */
@@ -81,6 +85,9 @@ typedef struct JoinFlow {
     JoinState state;
     char server_host[JOIN_HOST_SIZE];
     WireRing ring;
+    /* The version of the protocol that the answer named (the lower of the host and of this client), or 0 before the
+     * answer. */
+    int api;
     char session[17];
     uint8_t answer[WIRE_ANSWER_SIZE];
     Offer offer;
@@ -115,6 +122,11 @@ void join_flow_game_reply(JoinFlow *flow);
 
 /* Say if the game may send its join now. */
 int join_flow_join_allowed(const JoinFlow *flow);
+
+/* The version of the protocol that the game connection talks (wire.h, WIRE_API): the version of the answer when the
+ * host accepted this client and the game may join, else 0 (a vanilla server, no join yet). The server of the game
+ * writes its packets with the same version for this client (host_peer_api). */
+int join_flow_api(const JoinFlow *flow);
 
 /* After the answer: ask the host for the offer. It resends the answer when the host says that it does
  * not know the session (a lost packet). The state becomes JOIN_CONSENT (the offer is in), JOIN_NONE,

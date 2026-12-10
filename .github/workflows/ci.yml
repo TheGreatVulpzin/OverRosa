@@ -54,6 +54,9 @@ jobs:
       - name: Registry tests (new assets)
         shell: cmd
         run: build\hook\test_registry.exe
+      - name: Table of humans (native build)
+        shell: cmd
+        run: build\hook\test_humans.exe
       - name: Host catalog and offer writer tests
         shell: cmd
         run: build\hook\test_host.exe

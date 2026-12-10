@@ -23,7 +23,6 @@
 #define COUNT_BITS 8
 #define ID_BITS 10
 #define HUMAN_KIND_BITS 1
-#define VEHICLE_BITS 8
 #define SEAT_BITS 4
 #define HEALTH_BITS 7
 #define BLEEDING_BITS 1
@@ -91,10 +90,19 @@ static void read_humans(ObjectPacket *op)
 
         pbitread(&id, ID_BITS);
         pbitread(&kind, HUMAN_KIND_BITS);
+        /* A server sends the id, so it can be any 10 bit number. The rest of the packet has no sure place after a
+         * bad id, so the reader stops. */
+        if (id >= SR_HUMAN_CAPACITY) {
+            op->num_humans = i;
+            return;
+        }
         if (kind != 0)
             continue;
         hm = &sr_data_human[id];
-        pbitreadnego((uint32_t *)&hm->vehicle_id, VEHICLE_BITS);
+        pbitreadnego((uint32_t *)&hm->vehicle_id, wire_index_bits());
+        /* The field is wider than the table, so a server could name a vehicle that does not exist. */
+        if ((uint32_t)hm->vehicle_id >= SR_OBJECT_CAPACITY && hm->vehicle_id != -1)
+            hm->vehicle_id = -1;
         pbitread((uint32_t *)&hm->vehicle_seat, SEAT_BITS);
         pbitread((uint32_t *)&hm->health, HEALTH_BITS);
         hm->health -= HEALTH_BIAS;
@@ -132,8 +140,12 @@ static void read_objects(ObjectPacket *op)
         uint32_t id = 0, mode = 0;
         Object *ob;
 
-        pbitread(&id, ID_BITS);
+        pbitread(&id, wire_index_bits());
         pbitread(&mode, OBJECT_MODE_BITS);
+        if (id >= SR_OBJECT_CAPACITY) {
+            op->num_objects = i;
+            return;
+        }
         ob = &sr_data_object[id];
         ob->net_tick_prev = ob->net_tick;
         ob->net_pos_prev = ob->net_pos;
@@ -168,7 +180,11 @@ static void read_items(ObjectPacket *op)
         uint32_t id = 0, cash = 0;
         Item *it;
 
-        pbitread(&id, ID_BITS);
+        pbitread(&id, wire_index_bits());
+        if (id >= SR_ITEM_CAPACITY) {
+            op->num_items = i;
+            return;
+        }
         it = &sr_data_item[id];
         unpackposition(&it->pos);
         read_orientation(it->rot, ROT_BITS);

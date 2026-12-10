@@ -26,9 +26,9 @@ OfferLimits offer_default_limits(void)
     OfferLimits limits;
 
     limits.api = 1;
-    limits.file = 16u * 1024u * 1024u;
-    limits.mod = 64u * 1024u * 1024u;
-    limits.total = 256ull * 1024ull * 1024ull;
+    limits.file = CONTENT_FILE_BYTES;
+    limits.mod = CONTENT_MOD_BYTES;
+    limits.total = CONTENT_TOTAL_BYTES;
     return limits;
 }
 

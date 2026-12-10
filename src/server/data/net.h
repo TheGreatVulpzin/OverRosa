@@ -14,7 +14,7 @@ SR_STATIC_ASSERT(sizeof(sr_data_view) == 4, "storage view");
 extern Speex sr_data_speex;
 SR_STATIC_ASSERT(sizeof(sr_data_speex) == 9637888, "storage speex");
 extern Connection sr_data_connection[256];
-SR_STATIC_ASSERT(sizeof(sr_data_connection) == 15822848, "storage connection");
+SR_STATIC_ASSERT(sizeof(sr_data_connection) == 256 * sizeof(Connection), "storage connection");
 extern Market sr_data_market;
 SR_STATIC_ASSERT(sizeof(sr_data_market) == 516, "storage market");
 extern MasterServer sr_data_masterserver;

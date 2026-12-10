@@ -35,7 +35,7 @@ void ai_assessthreats(int player, int human)
         return;
     p = &sr_players[player];
     me = &sr_humans[human];
-    for (k = 0; k < 512; ++k) {
+    for (k = 0; k < SR_HUMAN_CAPACITY; ++k) {
         Human *enemy = &sr_humans[k];
         int index = -1, bone;
         vec3 *target;
@@ -115,7 +115,7 @@ void ai_assessthreats(int player, int human)
 static int friend_in_line(int player, int human, vec3 *start, vec3 *end, float range)
 {
     int n;
-    for (n = 0; n < 512; ++n) {
+    for (n = 0; n < SR_HUMAN_CAPACITY; ++n) {
         Human *other = &sr_humans[n];
         if (n != human && other->active && other->player_id != -1 &&
             sr_players[other->player_id].team == sr_players[player].team &&
