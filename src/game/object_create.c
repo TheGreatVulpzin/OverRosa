@@ -110,6 +110,8 @@ int createobject(int type, const vec3 *pos, const vec3 *vel, const vec3 rot[3], 
   Object *o;
   int object, k;
 
+  if ((unsigned)type >= SR_OBJECTTYPE_CAPACITY)
+    return -1;
   for (object = 0; object < sr_object_limit; object++)
     if (sr_objects[object].active == 0)
       break;

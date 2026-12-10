@@ -78,7 +78,7 @@ Newspaper sr_data_newspaper;
 SrLandscape sr_data_landscape;
 uint8_t sr_data_wsadata[400];
 Scenario sr_data_scenario;
-ObjectType sr_data_objecttype[128];
+ObjectType sr_data_objecttype[SR_OBJECTTYPE_CAPACITY];
 float sr_data_bezier_curve_dv[12];
 Particle sr_data_particle[16384];
 BuildBlockTypeRec sr_data_buildblocktype[16];

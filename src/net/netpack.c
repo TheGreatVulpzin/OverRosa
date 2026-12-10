@@ -133,6 +133,17 @@ static void write_item_param(int param)
     pbitwrite(&key, bits);
 }
 
+/* The type of a new object: 8 bits, or the wide index bits between two peers of version 2. A peer of the original game
+ * has no table above SR_OBJECTTYPE_NARROW, so it gets type 0 for such a type. */
+static void put_object_type(int type)
+{
+    uint32_t value = (uint32_t)type;
+
+    if (!sr_wide_items && value >= SR_OBJECTTYPE_NARROW)
+        value = 0;
+    pbitwrite(&value, sr_wide_items ? CONTENT_WIRE_WIDE_INDEX_BITS : 8);
+}
+
 /* Write the fields of an event after its type and tick. */
 static void write_event_body(const Event *ev)
 {
@@ -159,7 +170,7 @@ static void write_event_body(const Event *ev)
         break;
     case 3:
         put_bits(&ev->param, ib);
-        put_bits(&ev->attach_type, 8);
+        put_object_type(ev->attach_type);
         put_bits(&ev->attach_id, 4);
         break;
     case 4:

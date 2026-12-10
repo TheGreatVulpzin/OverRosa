@@ -78,6 +78,12 @@ typedef char content_batch_files_check[CONTENT_BATCH_FILES * 65 <= 16 * 1024 ? 1
 #define CONTENT_WIRE_INDEX_BITS 10      /* an item or an object in the packets of the original game */
 #define CONTENT_WIRE_WIDE_INDEX_BITS 12 /* the same fields, between two peers of version 2 */
 
+/* Object types. The original game holds 128 and defines 14. A record is 0x828c bytes, so the table of the native build
+ * costs about 17 MB for 512 types. The type of a new object has 8 bits in event 3, and CONTENT_WIRE_WIDE_INDEX_BITS between
+ * two peers of version 2. A peer of the original game gets a type of CONTENT_OBJECT_TYPES_BASE or more as type 0. */
+#define CONTENT_OBJECT_TYPES 512
+#define CONTENT_OBJECT_TYPES_BASE 128
+
 /* Humans. The original game holds 512 humans, draws 256 and sends 128 (docs/world-limits.md). The native build holds
  * CONTENT_HUMANS. A human index is a 10 bit field in the packets and the value 1023 means "none" there, so the last
  * usable index is 1022. A server uses an index of CONTENT_HUMANS_BASE or more only when every connected peer talks

@@ -78,7 +78,7 @@ extern Newspaper sr_data_newspaper;
 extern SrLandscape sr_data_landscape;
 extern uint8_t sr_data_wsadata[400];
 extern Scenario sr_data_scenario;
-extern ObjectType sr_data_objecttype[128];
+extern ObjectType sr_data_objecttype[SR_OBJECTTYPE_CAPACITY];
 extern float sr_data_bezier_curve_dv[12];
 extern Particle sr_data_particle[16384];
 extern BuildBlockTypeRec sr_data_buildblocktype[16];

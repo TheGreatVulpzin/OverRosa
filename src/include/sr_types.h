@@ -1471,8 +1471,8 @@ SR_STATIC_ASSERT(offsetof(Connection, listener_pos) == 0xf164, "Connection.liste
 #ifdef SR_OVERROSA_TABLES
 #include "../common/content_limits.h"
 #define SR_ITEMTYPE_CAPACITY CONTENT_ITEM_TYPES
-/* The object types: 8 bits on the wire, so the table must not pass 256. */
-#define SR_OBJECTTYPE_CAPACITY 128
+#define SR_OBJECTTYPE_CAPACITY CONTENT_OBJECT_TYPES
+#define SR_OBJECTTYPE_NARROW CONTENT_OBJECT_TYPES_BASE
 /* The humans, the human models and the human textures that the build holds (docs/world-limits.md). */
 #define SR_SHADOW_VERTICES CONTENT_SHADOW_VERTICES
 #define SR_WINDOW_QUADS CONTENT_WINDOW_QUADS
@@ -1482,6 +1482,8 @@ SR_STATIC_ASSERT(offsetof(Connection, listener_pos) == 0xf164, "Connection.liste
 /* The humans that the frame draws: the original game draws the first 256. */
 #define SR_HUMAN_DRAWN CONTENT_HUMANS
 SR_STATIC_ASSERT(SR_HUMAN_CAPACITY <= 1023, "human index over the 10 bit fields");
+SR_STATIC_ASSERT(SR_OBJECTTYPE_CAPACITY <= (1 << CONTENT_WIRE_WIDE_INDEX_BITS), "object types over the wide field");
+SR_STATIC_ASSERT(SR_OBJECTTYPE_NARROW <= 256, "narrow object types over the 8 bit field");
 SR_STATIC_ASSERT(SR_ITEM_CAPACITY <= (1 << CONTENT_WIRE_WIDE_INDEX_BITS) - 1, "item index over the wide fields");
 SR_STATIC_ASSERT(SR_OBJECT_CAPACITY <= (1 << CONTENT_WIRE_WIDE_INDEX_BITS) - 1, "object index over the wide fields");
 SR_STATIC_ASSERT(SR_ITEM_NARROW <= SR_ITEM_CAPACITY && SR_OBJECT_NARROW <= SR_OBJECT_CAPACITY, "narrow over the table");
@@ -1500,6 +1502,7 @@ SR_STATIC_ASSERT(SR_SOUND_BUFFERS >= 256 && SR_MODEL_SLOTS >= 1024 && SR_GL_TEXT
 #else
 #define SR_ITEMTYPE_CAPACITY 64
 #define SR_OBJECTTYPE_CAPACITY 128
+#define SR_OBJECTTYPE_NARROW 128
 /* The lists of the shadows and of the windows of the original game (the build that uses its memory has no more room). */
 #define SR_SHADOW_VERTICES 262144
 #define SR_WINDOW_QUADS 16384

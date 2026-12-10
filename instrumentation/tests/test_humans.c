@@ -29,6 +29,15 @@ static void check(const char *name, int ok)
     }
 }
 
+/* The objects of the earlier checks are in use: free them. */
+static void deleteobject_all_for_test(void)
+{
+    int i;
+
+    for (i = 0; i < SR_OBJECT_CAPACITY; i++)
+        sr_objects[i].active = 0;
+}
+
 /* Make humans until the table refuses one. Returns the number made. */
 static int fill(void)
 {
@@ -125,6 +134,20 @@ int main(void)
     made = fill_objects();
     check("objects wide: the rest of the table", made == SR_OBJECT_CAPACITY - SR_OBJECT_NARROW);
     check("objects wide: the last place is in use", sr_objects[SR_OBJECT_CAPACITY - 1].active != 0);
+
+    /* Object types: a type outside the table makes no object. */
+    check("object types: the table is wider than the original", SR_OBJECTTYPE_CAPACITY > SR_OBJECTTYPE_NARROW);
+    {
+        vec3 vpos = {10.0f, 10.0f, 10.0f};
+        vec3 vrot[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+
+        deleteobject_all_for_test();
+        check("object types: a type over the table is refused",
+              createobject(SR_OBJECTTYPE_CAPACITY, &vpos, NULL, vrot, 0) == -1);
+        check("object types: a negative type is refused", createobject(-1, &vpos, NULL, vrot, 0) == -1);
+        check("object types: the last type of the table is accepted",
+              createobject(SR_OBJECTTYPE_CAPACITY - 1, &vpos, NULL, vrot, 0) != -1);
+    }
 
     if (failures == 0)
         puts("human table tests passed");

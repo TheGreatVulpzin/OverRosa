@@ -87,7 +87,7 @@ static void read_event_body(Event *ev, uint32_t *tmp, uint32_t *tmp2)
         break;
     case 3:
         pbitread((uint32_t *)&ev->param, ib);
-        pbitread((uint32_t *)&ev->attach_type, 8);
+        pbitread((uint32_t *)&ev->attach_type, sr_wide_items ? ib : 8);
         read_or_none(&ev->attach_id, tmp2, 4);
         break;
     case 4:
