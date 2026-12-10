@@ -329,6 +329,18 @@ add_executable(test_humans instrumentation/tests/test_humans.c
     src/server/accounts.c src/server/events.c src/server/players.c ${SV_REWRITTEN_SOURCES} ${SV_STORAGE_SOURCES})
 target_include_directories(test_humans PRIVATE src/include src/standalone src/platform
     instrumentation/runtime instrumentation/standalone ${SV_REWRITTEN_INCLUDES})
+# The state packet of the server and the reader of the client at the top of the wide tables.
+add_executable(test_entity_wire instrumentation/tests/test_entity_wire.c
+    instrumentation/standalone/memory.c instrumentation/standalone/image_024d.c
+    src/platform/x87_math.c src/platform/plat_imports.c
+    src/server/accounts.c src/server/events.c src/server/players.c ${SV_REWRITTEN_SOURCES} ${SV_STORAGE_SOURCES})
+target_include_directories(test_entity_wire PRIVATE src/include src/standalone src/platform
+    instrumentation/runtime instrumentation/standalone ${SV_REWRITTEN_INCLUDES})
+target_compile_definitions(test_entity_wire PRIVATE _CRT_SECURE_NO_WARNINGS SR_STANDALONE SR_OVERROSA_TABLES)
+target_compile_options(test_entity_wire PRIVATE /W4 /WX /utf-8 /arch:IA32)
+target_link_options(test_entity_wire PRIVATE /LARGEADDRESSAWARE)
+set_property(TARGET test_entity_wire PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
 # The cost of the wide tables of items and objects: prints numbers, not in CI.
 add_executable(bench_entities instrumentation/tests/bench_entities.c
     instrumentation/standalone/memory.c instrumentation/standalone/image_024d.c
