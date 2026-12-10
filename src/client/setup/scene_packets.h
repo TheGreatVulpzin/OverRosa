@@ -15,6 +15,7 @@ void scene_tint(const WireTint *tint);
 void scene_sky(const WireSky *sky);
 void scene_marker(const WireMarker *marker);
 void scene_tag(const WireTag *tag);
+void scene_tag_show(const WireTagShow *show);
 
 /* Take every scene state away. */
 void scene_clear_all(void);
@@ -51,6 +52,7 @@ typedef struct SceneStats {
     uint32_t skies;
     uint32_t markers;
     uint32_t tags;
+    uint32_t tag_shows;
     uint32_t textured_particles;
     int looks_active;
     int markers_active;

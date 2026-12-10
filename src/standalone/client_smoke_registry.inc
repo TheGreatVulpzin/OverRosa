@@ -6,6 +6,7 @@
 #include "../common/wire.h"
 #include "setup/game_packets.h"
 #include "setup/scene_packets.h"
+#include "setup/scene_text.h"
 /* The width of the item type in the packets (net/packet.h). */
 extern int sr_wide_items;
 #include "setup/registry_reload.h"
@@ -69,7 +70,8 @@ static int modregistry(void)
         !consent_assert("registry-no-packet-ignored", stats->ignored == 0 &&
                             stats->received == stats->sounds + stats->widgets + scene_stats()->effects + scene_stats()->looks +
                                                    scene_stats()->cameras + scene_stats()->tints + scene_stats()->skies +
-                                                   scene_stats()->markers + scene_stats()->tags)) return 0;
+                                                   scene_stats()->markers + scene_stats()->tags + scene_stats()->tag_shows +
+                                                   scene_text_stats()->messages)) return 0;
     /* Slice S2b: the welcome shows the scene packets: sparks, a tint, an hour, a shake, two markers and a look. */
     {
         const SceneStats *scene = scene_stats();
@@ -80,6 +82,9 @@ static int modregistry(void)
             !consent_assert("scene-camera", scene->cameras == 1) ||
             !consent_assert("scene-markers", scene->markers == 2 && scene->markers_active == 2) ||
             !consent_assert("scene-tag", scene->tags == 1 && scene->tags_active == 1) ||
+            !consent_assert("scene-tag-show", scene->tag_shows == 1) ||
+            !consent_assert("scene-text", scene_text_stats()->messages == 2 && scene_text_stats()->title_active == 1 &&
+                                              scene_text_stats()->toasts_active == 1) ||
             !consent_assert("scene-look", scene->looks == 1 && scene->looks_active == 1)) return 0;
     }
 
@@ -87,7 +92,8 @@ static int modregistry(void)
     return consent_assert("registry-session-off-after-leave", !asset_core_session_active()) &&
            consent_assert("items-gone", item_mods_find("smoke.reg", "smoke_gun") == -1 && sr_data_itemtype[gun].name[0] == 0) &&
            consent_assert("registry-widgets-gone", game_packets_widget_count() == 0) &&
-           consent_assert("scene-gone", scene_stats()->looks_active == 0 && scene_stats()->markers_active == 0 && scene_stats()->tags_active == 0 &&
+           consent_assert("scene-gone", scene_stats()->looks_active == 0 && scene_stats()->markers_active == 0 && scene_stats()->tags_active == 0 && scene_text_stats()->title_active == 0 &&
+                                            scene_text_stats()->toasts_active == 0 &&
                                             scene_stats()->tint_active == 0 && scene_stats()->hour_active == 0) &&
            consent_assert("registry-sound-empty", !registry_number_loaded(ASSET_KIND_SOUND, sound) &&
                                                       cl_data_sound_buffers[sound].loaded == 0) &&

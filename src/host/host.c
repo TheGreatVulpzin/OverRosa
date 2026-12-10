@@ -33,6 +33,8 @@ typedef struct Entry {
     int budget_widgets;
     int budget_effects;
     int budget_scene;
+    int budget_tags;
+    int budget_texts;
     /* The bucket of the network block of the address (see block_bucket). */
     uint16_t bucket;
 } Entry;
@@ -538,7 +540,7 @@ static const AssetRegistry *client_registry(Host *host, const HostAddress *to, i
 
 /* Take one packet of the budget of a client. Return 0 when the second has no room left. A clock that goes back
  * starts a new second. */
-typedef enum BudgetClass { BUDGET_SOUND, BUDGET_WIDGET, BUDGET_EFFECT, BUDGET_SCENE } BudgetClass;
+typedef enum BudgetClass { BUDGET_SOUND, BUDGET_WIDGET, BUDGET_EFFECT, BUDGET_SCENE, BUDGET_TAG, BUDGET_TEXT } BudgetClass;
 
 static int budget_take(Entry *entry, BudgetClass class, uint64_t now_ms)
 {
@@ -550,6 +552,8 @@ static int budget_take(Entry *entry, BudgetClass class, uint64_t now_ms)
         entry->budget_widgets = 0;
         entry->budget_effects = 0;
         entry->budget_scene = 0;
+        entry->budget_tags = 0;
+        entry->budget_texts = 0;
     }
     switch (class) {
     case BUDGET_SOUND:
@@ -563,6 +567,14 @@ static int budget_take(Entry *entry, BudgetClass class, uint64_t now_ms)
     case BUDGET_EFFECT:
         used = &entry->budget_effects;
         limit = WIRE_EFFECTS_PER_SECOND;
+        break;
+    case BUDGET_TAG:
+        used = &entry->budget_tags;
+        limit = WIRE_TAGS_PER_SECOND;
+        break;
+    case BUDGET_TEXT:
+        used = &entry->budget_texts;
+        limit = WIRE_TEXTS_PER_SECOND;
         break;
     default:
         used = &entry->budget_scene;
@@ -836,6 +848,27 @@ size_t host_set_marker(Host *host, const HostAddress *to, const HostMarker *mark
     return length > 0 && budget_take(entry, BUDGET_SCENE, now_ms) ? length : 0;
 }
 
+static int style_fill(WireStyle *wire, const HostStyle *style)
+{
+    if (style == NULL) {
+        wire->font = 0;
+        wire->size = 16;
+        wire->flags = 0;
+        wire->alpha = 255;
+        wire->box_alpha = 0;
+        return 1;
+    }
+    if (style->font < 0 || style->font > 255 || style->size < 0 || style->size > 255 || style->flags < 0 ||
+        style->flags > 65535 || style->alpha < 0 || style->alpha > 255 || style->box_alpha < 0 || style->box_alpha > 255)
+        return 0;
+    wire->font = (uint8_t)style->font;
+    wire->size = (uint8_t)(style->size == 0 ? 16 : style->size);
+    wire->flags = (uint16_t)style->flags;
+    wire->alpha = (uint8_t)(style->alpha == 0 ? 255 : style->alpha);
+    wire->box_alpha = (uint8_t)style->box_alpha;
+    return 1;
+}
+
 size_t host_set_tag(Host *host, const HostAddress *to, const HostTag *tag, uint64_t now_ms,
                     uint8_t out[WIRE_GAME_PACKET_MAX])
 {
@@ -845,21 +878,30 @@ size_t host_set_tag(Host *host, const HostAddress *to, const HostTag *tag, uint6
     int i;
 
     if (host == NULL || to == NULL || tag == NULL || out == NULL || tag->kind < 0 || tag->kind > 255 || tag->slot < 0 ||
-        tag->slot > 255 || tag->index < 0 || tag->index > 65535 || tag->tenths < 0 || tag->tenths > 65535 ||
-        !bytes_ok(tag->color, 3))
+        tag->slot > 65535 || tag->index < 0 || tag->index > 65535 || tag->tenths < 0 || tag->tenths > 65535 ||
+        tag->near_units < 0 || tag->near_units > 255 || tag->far_units < 0 || tag->far_units > 255 || tag->cone < 0 ||
+        tag->cone > 255 || tag->fade < 0 || tag->fade > 255 || tag->hidden < 0 || tag->hidden > 255 || !bytes_ok(tag->color, 3))
         return 0;
     entry = scene_entry(host, to, now_ms);
     if (entry == NULL)
         return 0;
     memset(&wire, 0, sizeof wire);
     wire.kind = (uint8_t)tag->kind;
-    wire.slot = (uint8_t)tag->slot;
+    wire.slot = (uint16_t)tag->slot;
     wire.index = (uint16_t)tag->index;
     wire.tenths = (uint16_t)tag->tenths;
+    wire.near_units = (uint8_t)tag->near_units;
+    wire.far_units = (uint8_t)tag->far_units;
+    wire.cone = (uint8_t)tag->cone;
+    wire.fade = (uint8_t)tag->fade;
+    wire.hidden = (uint8_t)tag->hidden;
     for (i = 0; i < 3; i++) {
         wire.place[i] = tag->place[i];
         wire.color[i] = (uint8_t)tag->color[i];
     }
+    /* A clear (kind 0) has no style: the style of a tag that is set starts from the defaults. */
+    if (tag->kind != WIRE_TAG_CLEAR && !style_fill(&wire.style, tag->style))
+        return 0;
     if (tag->text != NULL) {
         length = strlen(tag->text);
         if (length >= WIRE_TAG_TEXT_SIZE)
@@ -867,7 +909,59 @@ size_t host_set_tag(Host *host, const HostAddress *to, const HostTag *tag, uint6
         memcpy(wire.text, tag->text, length);
     }
     length = wire_tag_write(out, WIRE_GAME_PACKET_MAX, &wire);
-    return length > 0 && budget_take(entry, BUDGET_SCENE, now_ms) ? length : 0;
+    return length > 0 && budget_take(entry, BUDGET_TAG, now_ms) ? length : 0;
+}
+
+size_t host_show_tags(Host *host, const HostAddress *to, int first, int count, int hidden, uint64_t now_ms,
+                      uint8_t out[WIRE_GAME_PACKET_MAX])
+{
+    WireTagShow wire;
+    Entry *entry;
+    size_t length;
+
+    if (host == NULL || to == NULL || out == NULL || first < 0 || first > 65535 || count < 0 || count > 65535 ||
+        hidden < 0 || hidden > 255)
+        return 0;
+    entry = scene_entry(host, to, now_ms);
+    if (entry == NULL)
+        return 0;
+    memset(&wire, 0, sizeof wire);
+    wire.first = (uint16_t)first;
+    wire.count = (uint16_t)count;
+    wire.hidden = (uint8_t)hidden;
+    length = wire_tag_show_write(out, WIRE_GAME_PACKET_MAX, &wire);
+    return length > 0 && budget_take(entry, BUDGET_TAG, now_ms) ? length : 0;
+}
+
+size_t host_set_text(Host *host, const HostAddress *to, const HostText *text, uint64_t now_ms,
+                     uint8_t out[WIRE_GAME_PACKET_MAX])
+{
+    WireText wire;
+    Entry *entry;
+    size_t length;
+    int i;
+
+    if (host == NULL || to == NULL || text == NULL || out == NULL || text->kind < 0 || text->kind > 255 || text->tenths < 0 ||
+        text->tenths > 65535 || !bytes_ok(text->color, 3))
+        return 0;
+    entry = scene_entry(host, to, now_ms);
+    if (entry == NULL)
+        return 0;
+    memset(&wire, 0, sizeof wire);
+    wire.kind = (uint8_t)text->kind;
+    wire.tenths = (uint16_t)text->tenths;
+    for (i = 0; i < 3; i++)
+        wire.color[i] = (uint8_t)text->color[i];
+    if (text->kind != WIRE_TEXT_CLEAR && !style_fill(&wire.style, text->style))
+        return 0;
+    if (text->text != NULL) {
+        length = strlen(text->text);
+        if (length >= WIRE_TEXT_TEXT_SIZE)
+            return 0;
+        memcpy(wire.text, text->text, length);
+    }
+    length = wire_text_write(out, WIRE_GAME_PACKET_MAX, &wire);
+    return length > 0 && budget_take(entry, BUDGET_TEXT, now_ms) ? length : 0;
 }
 
 /* ---- HTTP ---- */

@@ -109,14 +109,18 @@ Status: built for the sounds and the widgets. Types 0x42 (a sound at a place), 0
 
 ### S2b. More presentation primitives
 
-Built (2026-12-10), with three more primitives that the owner asked for: a camera that holds a place (with the menu key as the way out), a tint, a sky (fog, ambient color, hour) and a marker or an arrow. The packets are 0x45 to 0x4A (`protocol.md`, "Scene packets"), each with an exact size, a budget and a fuzz target. The host calls are in `host.h` (`host_show_effect`, `host_set_look`, `host_set_camera`, `host_set_tint`, `host_set_sky`, `host_set_marker`, `host_set_tag`) and the client is `src/client/setup/scene_packets.c`. Tests: `test_host_proto`, the fuzz target `wire`, `tools/ring_ignore_test.py`, and the scenario `modregistry` (`welcome_scene=1`). What the client does in this first version:
+Built (2026-12-10), with three more primitives that the owner asked for: a camera that holds a place (with the menu key as the way out), a tint, a sky (fog, ambient color, hour) and a marker or an arrow. The packets are 0x45 to 0x4A (`protocol.md`, "Scene packets"), each with an exact size, a budget and a fuzz target. The host calls are in `host.h` (`host_show_effect`, `host_set_look`, `host_set_camera`, `host_set_tint`, `host_set_sky`, `host_set_marker`, `host_set_tag`, `host_show_tags`, `host_set_text`) and the client is `src/client/setup/scene_packets.c`. Tests: `test_host_proto`, the fuzz target `wire`, `tools/ring_ignore_test.py`, and the scenario `modregistry` (`welcome_scene=1`). What the client does in this first version:
 
 - The effects use the particles of the game: sparks, stains (blood) and debris. Smoke and dust are debris that fly less far, and a flash is large sparks. An effect with a texture of a mod draws flat pictures that turn to the camera instead.
-- A tag is a line of text over a human, an item, an object or a place. It extends the name tags of the game and goes with its entity.
+- A tag is a line of text over a human, an item, an object or a place. It extends the name tags of the game and goes with its entity. It has a style (font, size, shadow, outline, box, blink, bob, pulse), 4096 slots, and rules that the client applies by itself: a distance range, a view cone and a fade. A tag show packet hides or shows a range of slots.
+- A text message is a title, a subtitle, an action bar line, a toast or a feed line, with the same style. The code that draws a style is one module (`scene_text.c`): a new look for a tag or a message is a new flag there, with no new packet.
 - A look changes the model and the texture of an item and an object, and the texture of a human (the model of a human comes from its skeleton).
 - A fog is a nearer far plane. A sky color is the color of the ambient light. An hour moves the sun. All three are for the draw only.
 - The plan of the primitives follows. It stays as the design.
 - **Ideas for later** (owner, 2026-12-10; the S2b closes with the tag and the textured effect):
+  - More fonts, and a font that comes from a mod file (a new entry of the font table and a bitmap check).
+  - Color runs inside one text, and a small picture before a text (a registry texture).
+  - A tag over a building or a city object, and a label by item type from the record (`tag=1` in `items/*.ini`), which needs no packet for each item.
   - A real fog and a real sky color (they need the shaders).
   - A model for a human (it comes from the skeleton).
   - A glow or an outline for an entity.

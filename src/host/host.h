@@ -328,8 +328,21 @@ typedef struct HostMarker {
 size_t host_set_marker(Host *host, const HostAddress *to, const HostMarker *marker, uint64_t now_ms,
                        uint8_t out[WIRE_GAME_PACKET_MAX]);
 
+/* How a text is drawn (WireStyle). NULL means the plain style. "size" is in sixteenths of the normal size (0 is 16),
+ * "alpha" is 1 to 255 (0 is 255), "flags" is a mix of WireStyleFlag and "box_alpha" must be set with WIRE_STYLE_BOX. */
+typedef struct HostStyle {
+    int font; /* 0 the large font, 1 the small font */
+    int size;
+    int flags;
+    int alpha;
+    int box_alpha;
+} HostStyle;
+
 /* A line of text in the world: over a human, an item or an object (WireTagKind, "index" is its number in the game), or
- * at a place. "text" is printable ASCII, at most 23 characters. A kind 0 with every other field 0 clears the slot. */
+ * at a place. "text" is printable ASCII, at most 31 characters. A kind 0 with every other field 0 clears the slot.
+ * "slot" is 0 to 4095. The client shows and hides the tag by itself: "near_units" and "far_units" (the unit is 2 units
+ * of the world, 0 is 48 units) set the distance range, "cone" (degrees, 0 is none) shows the tag only when the camera
+ * looks at it, "fade" (tenths of a second) fades it in and out, and "hidden" 1 keeps it with no draw. */
 typedef struct HostTag {
     int kind;
     int slot;
@@ -337,10 +350,34 @@ typedef struct HostTag {
     int tenths;
     float place[3];
     int color[3];
+    const HostStyle *style;
+    int near_units;
+    int far_units;
+    int cone;
+    int fade;
+    int hidden;
     const char *text;
 } HostTag;
 
 size_t host_set_tag(Host *host, const HostAddress *to, const HostTag *tag, uint64_t now_ms,
                     uint8_t out[WIRE_GAME_PACKET_MAX]);
+
+/* Hide (1) or show (0) the tags of "count" slots from "first" with one packet. A slot with no tag is skipped. */
+size_t host_show_tags(Host *host, const HostAddress *to, int first, int count, int hidden, uint64_t now_ms,
+                      uint8_t out[WIRE_GAME_PACKET_MAX]);
+
+/* A message on the screen of a player (WireTextKind): a title, a subtitle, an action bar line, a toast or a feed line.
+ * "text" is printable ASCII, at most 95 characters. "tenths" is 1 to 600. A kind 0 with every other field 0 takes every
+ * text message away. */
+typedef struct HostText {
+    int kind;
+    int tenths;
+    int color[3];
+    const HostStyle *style;
+    const char *text;
+} HostText;
+
+size_t host_set_text(Host *host, const HostAddress *to, const HostText *text, uint64_t now_ms,
+                     uint8_t out[WIRE_GAME_PACKET_MAX]);
 
 #endif /* SR_HOST_H */

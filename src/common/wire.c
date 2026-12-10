@@ -576,7 +576,39 @@ int wire_marker_read(const uint8_t *packet, size_t length, WireMarker *marker)
     return 1;
 }
 
-/* tag: kind (1), slot (1), index (2), tenths (2), place (12), color (3), text (24) */
+/* style: font (1), size (1), flags (2), alpha (1), box_alpha (1) */
+#define WIRE_STYLE_BYTES 6
+
+static int style_ok(const WireStyle *style)
+{
+    int has_box = (style->flags & WIRE_STYLE_BOX) != 0;
+    int align = (style->flags >> WIRE_STYLE_ALIGN_SHIFT) & 3;
+
+    return style->font < WIRE_STYLE_FONTS && style->size >= WIRE_STYLE_SIZE_MIN && style->size <= WIRE_STYLE_SIZE_MAX &&
+           (style->flags & ~WIRE_STYLE_ALL) == 0 && align < 3 && style->alpha >= 1 &&
+           (has_box ? style->box_alpha >= 1 : style->box_alpha == 0);
+}
+
+static void put_style(uint8_t *out, const WireStyle *style)
+{
+    out[0] = style->font;
+    out[1] = style->size;
+    put16(out + 2, style->flags);
+    out[4] = style->alpha;
+    out[5] = style->box_alpha;
+}
+
+static void get_style(const uint8_t *in, WireStyle *style)
+{
+    style->font = in[0];
+    style->size = in[1];
+    style->flags = get16(in + 2);
+    style->alpha = in[4];
+    style->box_alpha = in[5];
+}
+
+/* tag: kind (1), slot (2), index (2), tenths (2), place (12), color (3), style (6), near, far, cone, fade, hidden (5),
+ * text (32) */
 
 static int tag_ok(const WireTag *tag)
 {
@@ -584,10 +616,20 @@ static int tag_ok(const WireTag *tag)
 
     if (tag->kind >= WIRE_TAG_KIND_COUNT || tag->slot >= WIRE_TAG_SLOTS || !text_ok(tag->text, WIRE_TAG_TEXT_SIZE))
         return 0;
-    if (tag->kind == WIRE_TAG_CLEAR)
+    if (tag->kind == WIRE_TAG_CLEAR) {
+        WireStyle none;
+
+        memset(&none, 0, sizeof none);
         return tag->index == 0 && tag->tenths == 0 && floats_zero(tag->place, 3) && bytes_zero(tag->color, 3) &&
-               tag->text[0] == 0;
-    if (tag->tenths < 1 || tag->tenths > WIRE_SCENE_TENTHS_MAX || tag->text[0] == 0)
+               memcmp(&tag->style, &none, sizeof none) == 0 && tag->near_units == 0 && tag->far_units == 0 &&
+               tag->cone == 0 && tag->fade == 0 && tag->hidden == 0 && tag->text[0] == 0;
+    }
+    if (tag->tenths < 1 || tag->tenths > WIRE_SCENE_TENTHS_MAX || tag->text[0] == 0 || !style_ok(&tag->style) ||
+        tag->cone > WIRE_TAG_CONE_MAX || tag->fade > WIRE_TAG_FADE_MAX || tag->hidden > 1)
+        return 0;
+    /* A tag has no screen place, so no align bits. The distance range must have room. */
+    if ((tag->style.flags >> WIRE_STYLE_ALIGN_SHIFT) != 0 ||
+        (tag->far_units != 0 && (unsigned)tag->near_units >= (unsigned)tag->far_units * 2u))
         return 0;
     /* An entity tag has no place, and a place tag has no entity. */
     if (by_entity)
@@ -601,12 +643,18 @@ size_t wire_tag_write(uint8_t *out, size_t room, const WireTag *tag)
         return 0;
     put_header(out, WIRE_TYPE_TAG);
     out[5] = tag->kind;
-    out[6] = tag->slot;
-    put16(out + 7, tag->index);
-    put16(out + 9, tag->tenths);
-    put_floats(out + 11, tag->place, 3);
-    memcpy(out + 23, tag->color, 3);
-    memcpy(out + 26, tag->text, WIRE_TAG_TEXT_SIZE);
+    put16(out + 6, tag->slot);
+    put16(out + 8, tag->index);
+    put16(out + 10, tag->tenths);
+    put_floats(out + 12, tag->place, 3);
+    memcpy(out + 24, tag->color, 3);
+    put_style(out + 27, &tag->style);
+    out[33] = tag->near_units;
+    out[34] = tag->far_units;
+    out[35] = tag->cone;
+    out[36] = tag->fade;
+    out[37] = tag->hidden;
+    memcpy(out + 38, tag->text, WIRE_TAG_TEXT_SIZE);
     return WIRE_TAG_SIZE;
 }
 
@@ -619,13 +667,104 @@ int wire_tag_read(const uint8_t *packet, size_t length, WireTag *tag)
         return 0;
     memset(&read, 0, sizeof read);
     read.kind = packet[5];
-    read.slot = packet[6];
-    read.index = get16(packet + 7);
-    read.tenths = get16(packet + 9);
-    memcpy(read.color, packet + 23, 3);
-    memcpy(read.text, packet + 26, WIRE_TAG_TEXT_SIZE);
-    if (!get_floats(packet + 11, read.place, 3) || !tag_ok(&read))
+    read.slot = get16(packet + 6);
+    read.index = get16(packet + 8);
+    read.tenths = get16(packet + 10);
+    memcpy(read.color, packet + 24, 3);
+    get_style(packet + 27, &read.style);
+    read.near_units = packet[33];
+    read.far_units = packet[34];
+    read.cone = packet[35];
+    read.fade = packet[36];
+    read.hidden = packet[37];
+    memcpy(read.text, packet + 38, WIRE_TAG_TEXT_SIZE);
+    if (!get_floats(packet + 12, read.place, 3) || !tag_ok(&read))
         return 0;
     *tag = read;
+    return 1;
+}
+
+/* tag show: first (2), count (2), hidden (1) */
+
+static int tag_show_ok(const WireTagShow *show)
+{
+    return show->count >= 1 && show->count <= WIRE_TAG_SLOTS && show->first < WIRE_TAG_SLOTS &&
+           (unsigned)show->first + show->count <= WIRE_TAG_SLOTS && show->hidden <= 1;
+}
+
+size_t wire_tag_show_write(uint8_t *out, size_t room, const WireTagShow *show)
+{
+    if (room < WIRE_TAG_SHOW_SIZE || !tag_show_ok(show))
+        return 0;
+    put_header(out, WIRE_TYPE_TAG_SHOW);
+    put16(out + 5, show->first);
+    put16(out + 7, show->count);
+    out[9] = show->hidden;
+    return WIRE_TAG_SHOW_SIZE;
+}
+
+int wire_tag_show_read(const uint8_t *packet, size_t length, WireTagShow *show)
+{
+    WireTagShow read;
+
+    memset(show, 0, sizeof *show);
+    if (!packet_is(packet, length, WIRE_TYPE_TAG_SHOW, WIRE_TAG_SHOW_SIZE))
+        return 0;
+    memset(&read, 0, sizeof read);
+    read.first = get16(packet + 5);
+    read.count = get16(packet + 7);
+    read.hidden = packet[9];
+    if (!tag_show_ok(&read))
+        return 0;
+    *show = read;
+    return 1;
+}
+
+/* text: kind (1), tenths (2), color (3), style (6), text (96) */
+
+static int text_message_ok(const WireText *message)
+{
+    WireStyle none;
+
+    if (message->kind >= WIRE_TEXT_KIND_COUNT || !text_ok(message->text, WIRE_TEXT_TEXT_SIZE))
+        return 0;
+    if (message->kind == WIRE_TEXT_CLEAR) {
+        memset(&none, 0, sizeof none);
+        return message->tenths == 0 && bytes_zero(message->color, 3) && memcmp(&message->style, &none, sizeof none) == 0 &&
+               message->text[0] == 0;
+    }
+    return message->tenths >= 1 && message->tenths <= WIRE_TEXT_TENTHS_MAX && message->text[0] != 0 &&
+           style_ok(&message->style);
+}
+
+size_t wire_text_write(uint8_t *out, size_t room, const WireText *message)
+{
+    if (room < WIRE_TEXT_SIZE || !text_message_ok(message))
+        return 0;
+    put_header(out, WIRE_TYPE_TEXT);
+    out[5] = message->kind;
+    put16(out + 6, message->tenths);
+    memcpy(out + 8, message->color, 3);
+    put_style(out + 11, &message->style);
+    memcpy(out + 17, message->text, WIRE_TEXT_TEXT_SIZE);
+    return WIRE_TEXT_SIZE;
+}
+
+int wire_text_read(const uint8_t *packet, size_t length, WireText *message)
+{
+    WireText read;
+
+    memset(message, 0, sizeof *message);
+    if (!packet_is(packet, length, WIRE_TYPE_TEXT, WIRE_TEXT_SIZE))
+        return 0;
+    memset(&read, 0, sizeof read);
+    read.kind = packet[5];
+    read.tenths = get16(packet + 6);
+    memcpy(read.color, packet + 8, 3);
+    get_style(packet + 11, &read.style);
+    memcpy(read.text, packet + 17, WIRE_TEXT_TEXT_SIZE);
+    if (!text_message_ok(&read))
+        return 0;
+    *message = read;
     return 1;
 }

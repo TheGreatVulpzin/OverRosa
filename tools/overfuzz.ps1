@@ -335,8 +335,12 @@ function Add-Seeds([string]$name, [string]$dir) {
         [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_sky'), [byte[]]$sky)
         $marker = $magic + [byte[]](0x4a, 1, 0, 10, 0) + [byte[]](0) * 12 + [byte[]](255, 255, 0) + [Text.Encoding]::ASCII.GetBytes('Here') + [byte[]](0) * 12
         [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_marker'), [byte[]]$marker)
-        $tag = $magic + [byte[]](0x4b, 4, 0, 0, 0, 10, 0) + [byte[]](0) * 12 + [byte[]](255, 255, 255) + [Text.Encoding]::ASCII.GetBytes('Shop') + [byte[]](0) * 20
+        $tag = $magic + [byte[]](0x4b, 4, 0, 0, 0, 0, 10, 0) + [byte[]](0) * 12 + [byte[]](255, 255, 255) + [byte[]](0, 16, 0, 0, 255, 0) + [byte[]](0, 0, 0, 0, 0) + [Text.Encoding]::ASCII.GetBytes('Shop') + [byte[]](0) * 28
         [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_tag'), [byte[]]$tag)
+        $show = $magic + [byte[]](0x4d, 0, 0, 4, 0, 1)
+        [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_tag_show'), [byte[]]$show)
+        $text = $magic + [byte[]](0x4c, 1, 30, 0, 255, 255, 255, 0, 16, 0, 0, 255, 0) + [Text.Encoding]::ASCII.GetBytes('Hello') + [byte[]](0) * 91
+        [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_text'), [byte[]]$text)
     } else {
         [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_a'), [byte[]](0, 0, 1, 1, 1, 9, 1, 0, 0x11, 3, 0x1b, 1, 2, 3))
         [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_b'), [byte[]](4, 0, 1, 1, 0, 2, 0, 3, 5, 0x1b, 1, 1, 123, 125))
