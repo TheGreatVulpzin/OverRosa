@@ -52,6 +52,17 @@ Facts for a change of this limit:
 
 Built for the native build: `CONTENT_ITEMS` 4095 and `CONTENT_OBJECTS` 2048. A wide peer (protocol version 2) gets 12 bits for the index in every field (docs/protocol.md), including the `vehicle_id` of a human, and the voice slot has 10 bits for the human and the item. The network scores every object of the table for such a peer (the original game scores the first 128). The tables, the loops of the game and of the client, the `obj_priority` of each connection, and the key of event 5 in memory (`SR_ITEM_KEY_BITS`) follow `SR_ITEM_CAPACITY` and `SR_OBJECT_CAPACITY`. A server uses an index of 1024 or more only while every peer is wide (`update_entity_limits`). The client now checks every index that a server sends (events 0, 3, 4, 5 and 6, the object packet and the `vehicle_id`), and the type of a new object, and the face and the wheel of event 4. A packet holds at most 255 items: the count has 8 bits and the old list could pass its 256 places. Tests: `test_humans` (the three tables, their limits and their ends), the smoke scenarios with the guard build. Object types: `CONTENT_OBJECT_TYPES` 512 (17 MB), 12 bits in event 3 for a wide peer. A peer of the original game gets a type of 128 or more as type 0, and the client ignores a type outside its table. Nothing makes a type above 13 yet: the base game builds 14 types in code, and a loader of object types from a mod is not written. What stays: the players (256), at most 8 humans and objects in a packet, and 255 items in a packet.
 
+Cost, measured with `bench_entities` (`instrumentation/tests/`, not in CI): the time of `packobjectpacket` for one connection, on the development machine, with the items in a block of 20 by 20 units around the camera (the worst place for the packet). The median of 400 runs, in 3 runs of the program (the machine was busy, so the values move from run to run):
+
+| Load | Peer | Time | Packet |
+| --- | --- | --- | --- |
+| 100 items, 40 objects | original | 0.08 ms | 473 bytes |
+| 1023 items, 1024 objects | original | 0.22 to 0.38 ms | 1111 bytes |
+| 1023 items, 1024 objects | wide | 0.45 to 0.81 ms | 1113 bytes |
+| 4094 items, 2048 objects | wide | 1.3 to 2.0 ms | 3225 bytes |
+
+Two things follow. The wide peer scores every object (1024 against 128), so the same load costs about twice as much. The full tables cost 1.3 to 2.0 ms for each connection and each tick, so a server with 8 to 12 clients and the tables full would pass the 16.6 ms of a tick. Such a load is not a normal game. The sum of the time is the square root and the power of the score of each item and object, so a cache of the score or of the cells would be the way to lower it. A state packet of 3225 bytes passes the size of an Ethernet frame (about 1400 bytes of data) and the network splits it. The game sends at most 255 items, so this is the top. A smaller limit of items for each packet, with a start that turns from tick to tick, would keep the packet in one frame. Neither change is made.
+
 The audit below is the reading that came before this work.
 
 ## Audit: items, objects, object types, players, voice
