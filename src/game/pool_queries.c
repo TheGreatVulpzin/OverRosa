@@ -23,7 +23,7 @@ int getnextcityobject(void)
 int getnexthuman(void)
 {
     int index;
-    for (index = 0; index < SR_MAX_HUMAN; ++index)
+    for (index = 0; index < SR_HUMAN_CAPACITY; ++index)
         if (sr_humans[index].active == 0)
             return index;
     return -1;
@@ -86,7 +86,7 @@ void deleteobject(int object)
     body = &sr_objects[object];
     for (index = 0; index < body->num_particles; ++index)
         sr_particles[body->particles[index]].time_to_live = 0;
-    for (index = 0; index < SR_MAX_HUMAN; ++index)
+    for (index = 0; index < SR_HUMAN_CAPACITY; ++index)
         if (sr_humans[index].active && sr_humans[index].vehicle_id == object)
             sr_humans[index].vehicle_id = -1;
     body->active = 0;

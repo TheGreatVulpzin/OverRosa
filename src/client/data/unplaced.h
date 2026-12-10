@@ -5,7 +5,7 @@ extern char sr_unplaced_gamedir[9];
 extern float sr_unplaced_lightwavelength[3];
 extern float sr_unplaced_xaxis2d[2];
 extern float sr_unplaced_yaxis2d[2];
-extern BondHuman sr_unplaced_bondhuman[512];
+extern BondHuman sr_unplaced_bondhuman[SR_HUMAN_CAPACITY];
 extern int sr_unplaced_startup_counter;
 extern SrPacketWorkspace sr_unplaced_packet_workspace;
 extern int sr_client_end_time;

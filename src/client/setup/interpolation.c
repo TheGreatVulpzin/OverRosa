@@ -23,7 +23,7 @@
 #define g_player sr_data_player
 #define g_body sr_data_body
 
-#define NUM_HUMANS 0x200
+#define NUM_HUMANS SR_HUMAN_CAPACITY
 #define NUM_OBJECTS 0x400
 #define NUM_ITEMS 0x400
 #define NUM_BONES 15

@@ -358,7 +358,7 @@ void unpackobjectpacket(void)
 static void rebuild_inventories(void)
 {
     int h, i;
-    for (h = 0; h < SR_MAX_HUMAN; h++) {
+    for (h = 0; h < SR_HUMAN_CAPACITY; h++) {
         if (sr_humans[h].active != 0) {
             int s;
             for (s = 0; s < 7; s++)

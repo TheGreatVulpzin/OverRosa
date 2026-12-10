@@ -25,6 +25,13 @@
 #define NUM_NET_CITYOBJECTS 128
 #define BEST_HUMANS 8
 
+/* The humans that a packet scores. The original game scores the first 128. A wide peer (net/packet.h, sr_wide_items) has
+ * the whole table, and the server uses the places above 128 only for such peers. */
+static int net_humans(void)
+{
+    return sr_wide_items ? SR_HUMAN_CAPACITY : NUM_NET_HUMANS;
+}
+
 static void filler(void)
 {
     uint32_t f = EVENT_FILLER;
@@ -313,7 +320,7 @@ static void pick_humans(Connection *c, const vec3 *ref, int own)
     ObjectPacket *op = &sr_objectpacket;
     Radix *radix = &sr_radix;
     int h, n, i;
-    for (h = 0; h < NUM_NET_HUMANS; h++) {
+    for (h = 0; h < net_humans(); h++) {
         const Human *hm = &sr_humans[h];
         float s;
         int v;
@@ -328,7 +335,7 @@ static void pick_humans(Connection *c, const vec3 *ref, int own)
         c->human_priority[h].score += v;
     }
     radix->count = 0;
-    for (h = 0; h < NUM_NET_HUMANS; h++) {
+    for (h = 0; h < net_humans(); h++) {
         if (sr_humans[h].active) {
             radix->keys[radix->count] = c->human_priority[h].score;
             radix->values[radix->count] = h;
@@ -594,7 +601,7 @@ void packobjectpacket2(int conn, int player)
             own_vehicle = sr_humans[own].vehicle_id;
     }
     op->num_candidates = 0;
-    for (h = 0; h < NUM_NET_HUMANS; h++) {
+    for (h = 0; h < net_humans(); h++) {
         const Human *hm = &sr_humans[h];
         float s, q;
         int v;

@@ -218,7 +218,7 @@ void resetgame(void)
         sr_speex.voice_ring[i].voice_off = 1;
         p->menu = sr_game.gametype == 3 ? 2 : 0;
     }
-    for (i = 0; i < 512; ++i)
+    for (i = 0; i < SR_HUMAN_CAPACITY; ++i)
         sr_humans[i].active = 0;
     for (i = 0; i < 1024; ++i)
         sr_objects[i].active = 0;

@@ -760,7 +760,7 @@ static void human_entervehicle(Human *hu)
       if (!(dist < best))
         continue;
       taken = 0;
-      for (other = 0; other < 512; other++)
+      for (other = 0; other < SR_HUMAN_CAPACITY; other++)
         if (sr_humans[other].active != 0 && sr_humans[other].vehicle_id == o && sr_humans[other].vehicle_seat == s) {
           taken = 1;
           break;
@@ -976,7 +976,7 @@ void humansimulation(void)
   sr_timer_start(humansim);
   for (o = 0; o < 1024; o++)
     sr_objects[o].drive_buttons = 4;
-  for (h = 0; h < 512; h++) {
+  for (h = 0; h < SR_HUMAN_CAPACITY; h++) {
     hu = &sr_humans[h];
     if (hu->active == 0)
       continue;

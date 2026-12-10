@@ -13,7 +13,7 @@
 
 
 enum { MAX_SECTORS = 8192, ARRAY_POSITION = 0x8074,
-       EXT_BUFFERS = 6, SHADOW_BUFFER_BYTES = CONTENT_SHADOW_VERTICES * 12, BUFFER_DYNAMIC = 0x88e8 };
+       EXT_BUFFERS = 6, SHADOW_BUFFER_BYTES = SR_SHADOW_VERTICES * 12, BUFFER_DYNAMIC = 0x88e8 };
 
 /* Bind the sector vertex buffer on the array target. */
 static void bind_shadow_buffer(uint32_t buffer)
@@ -26,7 +26,7 @@ static void emit_shadow_face(const uint8_t order[6])
 {
     int i;
     /* A full list drops the face: a shadow with a hole is better than a write over the next variables. */
-    if (cl_data_sector_shadow_count + 6 > CONTENT_SHADOW_VERTICES)
+    if (cl_data_sector_shadow_count + 6 > SR_SHADOW_VERTICES)
         return;
     for (i = 0; i < 6; ++i)
         cl_data_sector_shadow_vertices[cl_data_sector_shadow_count++] = cl_data_sector_shadow_corners[order[i]];

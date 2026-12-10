@@ -9,7 +9,7 @@ int cl_data_play_ticket[4];
 int cl_data_play_ticket_on;
 int cl_data_fontlist[2];
 WindowAtlas cl_data_texture_windowatlas;
-HumanLook cl_data_texture_human[512];
+HumanLook cl_data_texture_human[SR_HUMAN_CAPACITY];
 int cl_data_screen_bits;
 ChatMessage cl_data_chatmessage[256];
 float cl_data_render_aspect;

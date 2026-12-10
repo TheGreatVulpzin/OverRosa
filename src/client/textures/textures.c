@@ -5,6 +5,7 @@
  * then green, blue and alpha. The billboard and the newspaper are drawn with the text and
  * bitmap functions and then copied from the screen into the texture.
  */
+#include "asset_ids.h"
 #include <math.h>
 
 #include "textures/textures.h"
@@ -815,7 +816,7 @@ void __cdecl generatehumantexture(int human)
     static const uint8_t NONE[3] = {0, 0, 0};
     const Human *h = &sr_data_human[human];
     HumanLook *last = &g_humanlook[human];
-    Texture *t = &g_textures[g_texturelist.human_textures[human]];
+    Texture *t = &g_textures[human_texture_id(human)];
     const float *tint = h->team == -1 ? WHITE : &sr_data_teamcolor[h->team * 3];
     const uint8_t *skin = h->look_b >= 0 && h->look_b < 8 ? SKIN[h->look_b] : NONE;
     const uint8_t *hair = h->look_c >= 0 && h->look_c < 4 ? HAIR[h->look_c] : NONE;
@@ -856,7 +857,7 @@ void __cdecl generatehumantexture(int human)
     if (t->levels[0] == 0)
         t->levels[0] = os_malloc(bytes);
     memcpy(t->levels[0], g_image.pixels, bytes);
-    setuptexture(g_texturelist.human_textures[human]);
+    setuptexture(human_texture_id(human));
 }
 
 /* Four layers of smooth noise at the point (x, y), each layer finer than the one before. Each

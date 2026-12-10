@@ -38,12 +38,14 @@ The table of 512 humans is the loosest of three limits. The other two are in the
 
 A human with an index of 128 or more exists on the server but no client gets it. A human with an index of 256 or more is never drawn. So a table of 1023 humans changes nothing that a player sees, unless the network and the drawing change too.
 
+Status: built for the native build (`CONTENT_HUMANS`, 1023). The server scores and sends all humans to a wide peer, the client draws all of them, and a server uses an index of 512 or more only while every peer is wide (`update_human_limit`). Tests: `test_humans` (the table, its limit and its end) and the check `human-*` of the smoke scenario `assets` (the slots of the model and of the texture). What stays: a player index has 8 bits in the packets, so a server holds at most 256 players, and every human belongs to a player. The extra places are for bodies and for bots that stay after a player leaves. A voice slot carries the human with 8 bits (`server.c`, `send_voice`), so the voice of a human above 255 goes to the wrong human. That is a limit of the original packet.
+
 Facts for a change of this limit:
 
 - The wire already holds 1023. The id of a human has 10 bits in the object packet and in the events, and `Connection.human_priority` has 1024 entries. The value 1023 means "none" in the 10 bit fields (`read_or_none`), so the highest usable id is 1022.
 - The client does not check the id of a human in the object packet (`unpack_objects.c`, `read_humans`). A hostile server can write outside `sr_data_human` today. This needs a check on its own.
 - A vanilla peer has 512 humans. A server must use an index of 512 or more only when every connected peer talks protocol version 3, and must refuse a vanilla join while such a human exists. The version 3 does not exist yet.
-- The drawing needs a model and a texture for each human. Both sit in fixed records (`ModelList.human[256]`, `TextureList.human_textures[512]`), and `asset_ids.c` numbers the next ids after them. More humans need their own tables and a reserved range of ids, outside the range of the registries.
+- The drawing needs a model and a texture for each human. Both sit in fixed records (`ModelList.human[256]`, `TextureList.human_textures[512]`), and `asset_ids.c` numbers the next ids after them. The humans above them use `human_model_id` and `human_texture_id`, with the slots above the registries (`CONTENT_MODEL_HUMAN_FIRST`, `CONTENT_TEXTURE_HUMAN_FIRST`).
 - The looks table (`cl_data_texture_human`) has one entry for each human texture.
 
 ## Why it is not a number to change

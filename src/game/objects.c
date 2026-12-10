@@ -78,7 +78,7 @@ void objecttimetolive(void)
       continue;
     for (k = 0; k < o->num_particles; k++)
       sr_particles[o->particles[k]].time_to_live = 0;
-    for (h = 0; h < 512; h++) {
+    for (h = 0; h < SR_HUMAN_CAPACITY; h++) {
       if (sr_humans[h].active && sr_humans[h].vehicle_id == i)
         sr_humans[h].vehicle_id = -1;
     }

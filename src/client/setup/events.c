@@ -194,8 +194,12 @@ static void event_player(const Event *event)
 /* Link or remove a human. Removal does not clear its player field. */
 static void event_human(const Event *event)
 {
-    Human *human = &sr_humans[event->param];
+    Human *human;
     int owner = event->attach_id;
+    /* The index has 10 bits, so a server can send one that is out of the table. */
+    if ((unsigned)event->param >= SR_HUMAN_CAPACITY)
+        return;
+    human = &sr_humans[event->param];
     human->active = event->attach_type;
     if (!human->active) {
         if (owner != -1) sr_players[owner].human_id = -1;

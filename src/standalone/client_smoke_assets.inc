@@ -6,6 +6,10 @@
 #include "../common/asset_registry.h"
 #include "sr_os.h"
 #include "textures/loaders.h"
+#include "textures/textures.h"
+/* game/asset_ids.h: the slot of the model and of the texture of a human. */
+int human_model_id(int human);
+int human_texture_id(int human);
 
 /* Game functions of other files (src/common/assets.h). */
 #define ASSET_PATH_SIZE 192
@@ -46,6 +50,25 @@ static void as_world_task(void)
     as_world_result = world_reload_changed();
 }
 
+
+/* The texture of the last human: it must come out of the slots above the registries, not out of the list of the base. */
+static int hs_texture, hs_width;
+
+static void hs_task(void)
+{
+    int top = SR_HUMAN_CAPACITY - 1;
+    Human *human = &sr_data_human[top];
+    int was_active = human->active, was_team = human->team;
+
+    human->active = 1;
+    human->team = -1;
+    cl_data_texture_human[top].team = 12345;
+    generatehumantexture(top);
+    hs_texture = human_texture_id(top);
+    hs_width = cl_data_texture[hs_texture].width;
+    human->active = was_active;
+    human->team = was_team;
+}
 
 static int as_reloaded;
 
@@ -433,6 +456,27 @@ static int assetfiles(void)
         bad_check("asset-registry-model-slot-back", default_ak_tris, cl_data_model[ak_model].num_tris);
         remove("overrosa/mods/zz_a/model/zz_crate.csm");
         as_mods("zz_a", NULL);
+    }
+
+    /* The humans above the slots of the base (256 models, 512 textures) have a model and a texture of their own in the
+     * part of the tables above the registries. The ids do not meet the registries or each other. */
+    {
+        int top = SR_HUMAN_CAPACITY - 1;
+
+        bad_check("human-model-base", sr_data_modellist.human[5], human_model_id(5));
+        bad_check("human-texture-base", sr_data_texturelist.human_textures[5], human_texture_id(5));
+        bad_check("human-model-first-extra", CONTENT_MODEL_HUMAN_FIRST, human_model_id(CONTENT_HUMAN_MODELS_BASE));
+        bad_check("human-model-last", CONTENT_MODEL_HUMAN_FIRST + CONTENT_HUMAN_MODELS_EXTRA - 1, human_model_id(top));
+        bad_check("human-model-inside-table", 1, human_model_id(top) < SR_MODEL_SLOTS);
+        bad_check("human-model-above-registry", 1, human_model_id(CONTENT_HUMAN_MODELS_BASE) >= ASSET_MODEL_TABLE);
+        bad_check("human-texture-first-extra", CONTENT_TEXTURE_HUMAN_FIRST,
+                  human_texture_id(CONTENT_HUMAN_TEXTURES_BASE));
+        bad_check("human-texture-inside-table", 1, human_texture_id(top) < SR_GL_TEXTURES);
+        bad_check("human-texture-above-registry", 1, human_texture_id(top) >= ASSET_TEXTURE_END);
+        bad_check("human-model-made", 1, cl_data_model[human_model_id(0)].num_tris > 0);
+        bad_check("human-model-copy", cl_data_model[human_model_id(0)].num_tris, cl_data_model[human_model_id(top)].num_tris);
+        bad_check("human-texture-run", 1, run_on_main(hs_task));
+        bad_check("human-texture-made", 1, hs_texture == CONTENT_TEXTURE_END - 1 && hs_width > 0);
     }
 
     /* Back to the game: the loaders do not find the files of the mod. */

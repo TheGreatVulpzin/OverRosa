@@ -321,4 +321,16 @@ foreach(mode native image)
     set_property(TARGET test_storage_${mode} PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endforeach()
 target_sources(test_storage_native PRIVATE ${SV_STORAGE_SOURCES})
+
+# The table of humans of the native build (SR_OVERROSA_TABLES): its limit, its end and a freed place.
+add_executable(test_humans instrumentation/tests/test_humans.c
+    instrumentation/standalone/memory.c instrumentation/standalone/image_024d.c
+    src/platform/x87_math.c src/platform/plat_imports.c
+    src/server/accounts.c src/server/events.c src/server/players.c ${SV_REWRITTEN_SOURCES} ${SV_STORAGE_SOURCES})
+target_include_directories(test_humans PRIVATE src/include src/standalone src/platform
+    instrumentation/runtime instrumentation/standalone ${SV_REWRITTEN_INCLUDES})
+target_compile_definitions(test_humans PRIVATE _CRT_SECURE_NO_WARNINGS SR_STANDALONE SR_OVERROSA_TABLES)
+target_compile_options(test_humans PRIVATE /W4 /WX /utf-8 /arch:IA32)
+target_link_options(test_humans PRIVATE /LARGEADDRESSAWARE)
+set_property(TARGET test_humans PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 target_compile_definitions(test_storage_image PRIVATE SR_TEST_MEMORY)

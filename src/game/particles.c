@@ -114,15 +114,10 @@ void deleteparticle(int particle)
         Object *object = &sr_objects[p->objects[k]];
         rename_index(object->particles, &object->num_particles, last, particle);
     }
-    for (h = sr_humans, human_end = h + SR_MAX_HUMAN; h < human_end; h += 4) {
-        if (h[0].active && h[0].particle_id == last)
-            h[0].particle_id = particle;
-        if (h[1].active && h[1].particle_id == last)
-            h[1].particle_id = particle;
-        if (h[2].active && h[2].particle_id == last)
-            h[2].particle_id = particle;
-        if (h[3].active && h[3].particle_id == last)
-            h[3].particle_id = particle;
+    /* One human at a time: the table size is not a multiple of 4. */
+    for (h = sr_humans, human_end = h + SR_HUMAN_CAPACITY; h < human_end; h++) {
+        if (h->active && h->particle_id == last)
+            h->particle_id = particle;
     }
 }
 

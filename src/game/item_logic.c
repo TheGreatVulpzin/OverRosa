@@ -14,7 +14,7 @@
 #include "vectors.h"
 
 #define MAX_ITEMS 0x400
-#define MAX_HUMANS 0x200
+#define MAX_HUMANS SR_HUMAN_CAPACITY
 #define NO_LIMIT 0xffff       /* time_to_live of an item that stays */
 #define LOOSE_LIFE 18000      /* the longest life of a loose item, in ticks */
 #define PHONE_RING_LIFE 0x2ff /* the ticks that a phone rings before the call ends */

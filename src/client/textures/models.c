@@ -746,6 +746,11 @@ void __cdecl createhumanmodel(int model)
     setupmodel(model, 0);
     for (i = 1; i < HUMAN_MODEL_COPIES; i++)
         copymodel(model + i);
+#ifdef SR_OVERROSA_TABLES
+    /* The humans above the first 256 have their models in the table above the registries (asset_ids.h). */
+    for (i = 0; i < CONTENT_HUMAN_MODELS_EXTRA; i++)
+        copymodel(CONTENT_MODEL_HUMAN_FIRST + i);
+#endif
 }
 
 /* The desk: a top and two legs, each a box. All triangles use texture coordinate 0, 0. */

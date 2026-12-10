@@ -19,7 +19,7 @@
 #include "vectors.h"
 
 #define MAX_ITEMS 0x400
-#define MAX_HUMANS 0x200
+#define MAX_HUMANS SR_HUMAN_CAPACITY
 #define NUM_BONES 15
 #define BONE_LEFT_HAND 5
 #define BONE_RIGHT_HAND 8

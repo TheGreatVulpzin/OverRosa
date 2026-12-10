@@ -91,6 +91,12 @@ static void read_humans(ObjectPacket *op)
 
         pbitread(&id, ID_BITS);
         pbitread(&kind, HUMAN_KIND_BITS);
+        /* A server sends the id, so it can be any 10 bit number. The rest of the packet has no sure place after a
+         * bad id, so the reader stops. */
+        if (id >= SR_HUMAN_CAPACITY) {
+            op->num_humans = i;
+            return;
+        }
         if (kind != 0)
             continue;
         hm = &sr_data_human[id];

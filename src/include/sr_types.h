@@ -1448,6 +1448,15 @@ SR_STATIC_ASSERT(offsetof(Connection, listener_pos) == 0xf164, "Connection.liste
 #ifdef SR_OVERROSA_TABLES
 #include "../common/content_limits.h"
 #define SR_ITEMTYPE_CAPACITY CONTENT_ITEM_TYPES
+/* The humans, the human models and the human textures that the build holds (docs/world-limits.md). */
+#define SR_SHADOW_VERTICES CONTENT_SHADOW_VERTICES
+#define SR_WINDOW_QUADS CONTENT_WINDOW_QUADS
+#define SR_HUMAN_CAPACITY CONTENT_HUMANS
+/* The humans that a server uses while a peer of the original protocol is connected. */
+#define SR_HUMAN_NARROW CONTENT_HUMANS_BASE
+/* The humans that the frame draws: the original game draws the first 256. */
+#define SR_HUMAN_DRAWN CONTENT_HUMANS
+SR_STATIC_ASSERT(SR_HUMAN_CAPACITY <= 1023, "human index over the 10 bit fields");
 /* An item type must fit in the wide bits of the packets. A vanilla packet carries only the base types
  * (CONTENT_ITEM_TYPES_BASE), see net/packet.h. */
 SR_STATIC_ASSERT(SR_ITEMTYPE_CAPACITY <= (1 << CONTENT_WIRE_WIDE_TYPE_BITS), "item types over the wide bits");
@@ -1462,6 +1471,12 @@ SR_STATIC_ASSERT(SR_ITEMTYPE_CAPACITY >= CONTENT_ITEM_TYPES_BASE, "item types un
 SR_STATIC_ASSERT(SR_SOUND_BUFFERS >= 256 && SR_MODEL_SLOTS >= 1024 && SR_GL_TEXTURES >= 0x800, "tables under the original size");
 #else
 #define SR_ITEMTYPE_CAPACITY 64
+/* The lists of the shadows and of the windows of the original game (the build that uses its memory has no more room). */
+#define SR_SHADOW_VERTICES 262144
+#define SR_WINDOW_QUADS 16384
+#define SR_HUMAN_CAPACITY 512
+#define SR_HUMAN_NARROW 512
+#define SR_HUMAN_DRAWN 256
 #define SR_SOUND_BUFFERS 256
 #define SR_MODEL_SLOTS 1024
 #define SR_GL_TEXTURES 0x800

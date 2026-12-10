@@ -225,7 +225,9 @@ Two numbers carry the name `api`. The `api` of the HTTP offer is the version of 
 | Version | What changes |
 | --- | --- |
 | 1 | The first version. |
-| 2 | The item type is 16 bits wide (`CONTENT_WIRE_WIDE_TYPE_BITS`) in two fields of the state packet: the rows of a shop and event 5 (the item key: 11 bits of index and flag, then the type). |
+| 2 | The item type is 16 bits wide (`CONTENT_WIRE_WIDE_TYPE_BITS`) in two fields of the state packet: the rows of a shop and event 5 (the item key: 11 bits of index and flag, then the type). The server scores and sends every human of its table (up to 1023) to such a peer. A peer of version 1 gets the first 128 humans, as the original game does. |
+
+The server uses a human index of 512 or more (`SR_HUMAN_NARROW`) only while every connected peer is of version 2, and it ignores the join of any other peer until those humans are gone. The index has 10 bits in the packets and the value 1023 means "none", so the last index is 1022. The fields have the same width in both versions.
 
 A peer of version 1 and a vanilla peer get the original fields: 8 bits in a shop row and 9 bits in event 5. A type above the base types (27) goes to such a peer as type 0, until the stand-in of S7 replaces it. The server writes each state packet with the version of its peer (`sr_peer_api`). The client reads the packets of the game with the version that the join flow agreed on, from the game reply on. Both sides decide from the same two numbers, the version of the host and the version of the client, so they cannot disagree after the answer. A later change of the game packets raises `WIRE_API` and names its version in this table.
 

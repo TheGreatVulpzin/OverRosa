@@ -60,9 +60,27 @@ typedef char content_batch_files_check[CONTENT_BATCH_FILES * 65 <= 16 * 1024 ? 1
 #define CONTENT_SOUND_FIRST 47
 #define CONTENT_SOUND_TABLE 8192
 #define CONTENT_TEXTURE_FIRST 1024
-#define CONTENT_TEXTURE_END 16384
+#define CONTENT_TEXTURE_REGISTRY_END 16384
 #define CONTENT_MODEL_FIRST 485
-#define CONTENT_MODEL_TABLE 8192
+#define CONTENT_MODEL_REGISTRY_END 8192
+
+/* Humans. The original game holds 512 humans, draws 256 and sends 128 (docs/world-limits.md). The native build holds
+ * CONTENT_HUMANS. A human index is a 10 bit field in the packets and the value 1023 means "none" there, so the last
+ * usable index is 1022. A server uses an index of CONTENT_HUMANS_BASE or more only when every connected peer talks
+ * the wide protocol (WIRE_API_WIDE_ITEMS): the original client holds CONTENT_HUMANS_BASE humans. */
+#define CONTENT_HUMANS 1023
+#define CONTENT_HUMANS_BASE 512
+/* The original game draws the first CONTENT_HUMAN_MODELS_BASE humans (one model each) and has a texture for the first
+ * CONTENT_HUMAN_TEXTURES_BASE. A human above them gets a slot of the table above the registries. */
+#define CONTENT_HUMAN_MODELS_BASE 256
+#define CONTENT_HUMAN_TEXTURES_BASE 512
+#define CONTENT_HUMAN_MODELS_EXTRA (CONTENT_HUMANS - CONTENT_HUMAN_MODELS_BASE)
+#define CONTENT_HUMAN_TEXTURES_EXTRA (CONTENT_HUMANS - CONTENT_HUMAN_TEXTURES_BASE)
+/* The tables hold the registry range and then the slots of the extra humans. */
+#define CONTENT_MODEL_TABLE (CONTENT_MODEL_REGISTRY_END + CONTENT_HUMAN_MODELS_EXTRA)
+#define CONTENT_TEXTURE_END (CONTENT_TEXTURE_REGISTRY_END + CONTENT_HUMAN_TEXTURES_EXTRA)
+#define CONTENT_MODEL_HUMAN_FIRST CONTENT_MODEL_REGISTRY_END
+#define CONTENT_TEXTURE_HUMAN_FIRST CONTENT_TEXTURE_REGISTRY_END
 
 /* Models: the arrays of the model in work hold this many vertices and triangles. */
 #define CONTENT_MODEL_MAX_VERTS 8192

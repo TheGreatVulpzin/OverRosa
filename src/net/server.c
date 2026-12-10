@@ -14,6 +14,7 @@
 #include <string.h>
 
 #include "events.h"
+#include "humans.h"
 #include "packet.h"
 #include "player.h"
 #include "wire.h"
@@ -310,7 +311,7 @@ static void adopt_humans(int player, int account)
 {
     Player *pl = &sr_players[player];
     int h;
-    for (h = 0; h < SR_MAX_HUMAN; h++) {
+    for (h = 0; h < SR_HUMAN_CAPACITY; h++) {
         Human *hm = &sr_humans[h];
         if (hm->active != 0 && hm->account == account) {
             hm->player_id = player;
@@ -325,6 +326,33 @@ static void adopt_humans(int player, int account)
             sr_emit_updatehuman(h, player);
         }
     }
+}
+
+/* True when the peer at this address talks the wide protocol (net/packet.h). A peer that the host does not know is not. */
+static int peer_is_wide(uint32_t ip, int port)
+{
+    return sr_peer_api != NULL && sr_peer_api(ip, port) >= WIRE_API_WIDE_ITEMS;
+}
+
+/* The humans of the original game have an index below SR_HUMAN_NARROW. A human above it exists only while every
+ * connected peer is wide, because a peer of the original game has no place for it. */
+static void update_human_limit(void)
+{
+    int i, wide = SR_HUMAN_CAPACITY > SR_HUMAN_NARROW && sr_peer_api != NULL;
+
+    for (i = 0; i < sr_numofconnections && wide; i++)
+        wide = peer_is_wide(sr_connections[i].ip, sr_connections[i].port);
+    sr_human_limit = wide ? SR_HUMAN_CAPACITY : SR_HUMAN_NARROW;
+}
+
+static int has_wide_human(void)
+{
+    int h;
+
+    for (h = SR_HUMAN_NARROW; h < SR_HUMAN_CAPACITY; h++)
+        if (sr_humans[h].active != 0)
+            return 1;
+    return 0;
 }
 
 /* Add the connection of the sender for a player. */
@@ -360,6 +388,9 @@ static void handle_join(uint32_t *ver)
         return;
     }
     if (sr_serverinfo.num_players >= sr_serverinfo.max_players)
+        return;
+    /* A peer of the original game cannot see a human above its table. It waits until those humans are gone. */
+    if (!peer_is_wide(sender_ip(), sender_port()) && has_wide_human())
         return;
     if ((unsigned)sr_numofconnections >= SR_MAX_CONNECTION) {
         uint8_t join[40];
@@ -578,6 +609,8 @@ void serverrecv(void)
                 sr_connections[i].idle_ticks = 3000;
         }
     }
+    /* After the joins and the drops of this tick, before the game makes a human. */
+    update_human_limit();
 }
 
 /* The packet that tells a client the game changed: the round number, the game type and the
@@ -650,7 +683,7 @@ static void send_state(Connection *c, int conn)
     Player *pl = &sr_players[p];
     vec3 vel = { 0.0f, 0.0f, 0.0f };
     /* Every field of this packet that depends on the protocol version follows the version of this peer. */
-    sr_wide_items = sr_peer_api != NULL && sr_peer_api(c->ip, c->port) >= WIRE_API_WIDE_ITEMS;
+    sr_wide_items = peer_is_wide(c->ip, c->port);
     if (p == -1 || (hid = pl->human_id) == -1 || sr_humans[hid].health < -4)
         c->listener_pos = c->camera_pos;
     else
