@@ -119,7 +119,7 @@ Not built. Each primitive is one more packet type of the free values, with an ex
 
 - First step, built (2026-12-09): move the item table to its own array on the client and on the server (D2). The size is `CONTENT_ITEM_TYPES` in `src/common/content_limits.h`, with a `fits_in` entry for each type. The move also ends the overlap of the item table with the packet workspace and the kick list of the server. Every user of `sr_data_itemtype` follows (`modular-audit.md`). The owner wants a very high size. The wire is wide between two OverRosa peers of protocol version 2 (`protocol.md`, "Versions"), so the size depends on the memory only: 1024 types cost 4.3 MB in each table, 4096 types cost 67 MB. A vanilla peer gets the original narrow fields.
 - SubVulpes follows the move later. `svs-followups.md` lists what it must change.
-- A file `items/<name>.ini` gives one item type: name, price, mass, fire delay, bullet type, ammo, muzzle, grip, size, and the model, texture and sounds by name. The fields come from the record `ItemType` (`sr_types.h`).
+- A file `items/<file>.ini` holds one or more item types, each in a section `[<name>]` (D8): name, price, mass, fire delay, bullet type, ammo, muzzle, grip, size, and the model, texture and sounds by name. The fields come from the record `ItemType` (`sr_types.h`).
 - The id of a new item comes after the base ids, in the order of the offer. The free ids are the table size minus the base use (27).
 - A new bullet type (mass, drag, caliber, length) is a data record too (`BulletType`, 0x18 bytes). A gun can point at a base bullet or at a new one.
 - The server and the client read the same file, because the shop, the fire delay and the bullets are part of the simulation. The clean game code must read the records from the table and must not use fixed ids for the new range.
@@ -129,7 +129,7 @@ Not built. Each primitive is one more packet type of the free values, with an ex
 
 ### S4. Cars from templates
 
-- A file `vehicles/<name>.ini` gives the parameters of the `Car16` builder: name, price, mass, power, the size of the body, the roof points, the wheel size and mass, the number of seat rows, and the model and textures by name.
+- A file `vehicles/<file>.ini` holds one or more sections `[<name>]` (D8). Each section gives the parameters of the `Car16` builder: name, price, mass, power, the size of the body, the roof points, the wheel size and mass, the number of seat rows, and the model and textures by name.
 - The builder is the code that exists. The file only fills its parameters. So the physics, the bonds and the wheels are the ones that the base game already tests.
 - A new object type gets the next free number after the base types, in the order of the offer. The server and the client run the same builder with the same parameters.
 - A limit on each parameter keeps the car in the range where the solver is stable (rule 5). The pack tool tests this with a drop test: the check builds the car and runs a few hundred ticks of the solver on flat ground, and refuses a car that gives a non-finite value.
@@ -243,6 +243,7 @@ Design only, slice S8. No code is built, and the folder `scripts/` stays refused
 - **D5. S5.** It stays in the plan as the last slice, because of its attack surface.
 - **D6. Data and scripts.** Data first, scripts for the advanced work, one shared contract (section 5).
 - **D7. Versions.** Only the owner and the team use these versions. The plan does not depend on a version number.
+- **D8. Records in sections (2026-12-10).** A data file holds many records, each in a section `[<name>]`, so a mod with thousands of items needs few files. A file with one section is the same case. The record is named `<mod id>:<name>`, and the order of the sections in the offer gives the numbers. A bad section is refused with its reason and the other sections stay. The limits of size, count and name rules apply to each section and to the file. This holds for `items/`, `vehicles/` and the objects of S5.
 
 ## 10. Host API changes
 
