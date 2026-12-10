@@ -62,7 +62,14 @@ def write_game_server_mods(folder, game_folder=None, world=False, registry=False
             target = mods / "smoke.reg" / path
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
-        (mods / "smoke.reg/mod.ini").write_text("id=smoke.reg\nname=Smoke Registry\nversion=1.0\nmin_api=1\nrequired=0\n", encoding="ascii")
+        # A record of an item type is a world file, so the mod is required (slice S3). The price is a field of the server: the
+        # client must not get it.
+        target = mods / "smoke.reg/items/smoke_guns.ini"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("[smoke_gun]\ntitle=Smoke Gun\nmass=2.5\nsize=0.0625,0.09375,0.625\ngun=1\nfire_delay=9\n"
+                          "bullet_speed=10\nammo=25\nprice=777\nsound_fire=smoke_bell\ntexture=smoke_flag\n"
+                          "[smoke_gun_mag]\nmass=0.5\nsize=0.0625,0.125,0.25\nammo=25\nfits_in=smoke_gun, AK-47\n", encoding="ascii")
+        (mods / "smoke.reg/mod.ini").write_text("id=smoke.reg\nname=Smoke Registry\nversion=1.0\nmin_api=1\nrequired=1\n", encoding="ascii")
         (folder / "overrosa/host.ini").write_text("welcome_sound=smoke.reg:smoke_bell\nwelcome_message=Welcome to the smoke test\n"
                                                   "welcome_icon=smoke.reg:smoke_flag\n", encoding="ascii")
     (folder / "overrosa/motd.txt").write_text("Welcome to the game server of the smoke test.\n", encoding="ascii")

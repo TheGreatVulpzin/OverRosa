@@ -72,6 +72,16 @@ static void test_two_sections(void)
     check("the order of the sections is the order of the records", strcmp(records[1].name, "pistol_x") == 0);
 }
 
+static void test_fits_in(void)
+{
+    ItemParse parse;
+
+    check("fits_in is read", parse_as("[a]\nmass=1\nsize=1,1,1\nfits_in=AK-47, b\n", 0, &parse) == 1 &&
+                                 strcmp(records[0].fits_in, "AK-47, b") == 0);
+    check("fits_in with a control byte is refused", parse_as("[a]\nmass=1\nsize=1,1,1\nfits_in=a\tb\n", 0, &parse) == 0);
+    check("fits_in that is empty is refused", parse_as("[a]\nmass=1\nsize=1,1,1\nfits_in=\n", 0, &parse) == 0);
+}
+
 static void test_client_group(void)
 {
     ItemParse parse;
@@ -182,6 +192,7 @@ static void test_check(void)
 int main(void)
 {
     test_two_sections();
+    test_fits_in();
     test_client_group();
     test_shared_text();
     test_bad_sections();

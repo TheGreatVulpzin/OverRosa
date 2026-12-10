@@ -51,6 +51,10 @@ The server gives a function that runs once for each client, when its answer arri
 
 The function gets the address, the API version, the client version and whether the client can load maps. A value that is not one of the four refuses the client.
 
+## Files of item records (slice S3)
+
+A file `items/<file>.ini` is a world file. The host checks it with the reader of the game (`src/common/item_records.c`). The offer lists the file as a client gets it: without the keys of the server group (`price`). The size and the hash in the offer are the size and the hash of these bytes, and the downloads send the same bytes. The game of the server reads the whole file from its own disk.
+
 ## Game packets (slice S2)
 
 `host_play_sound` and `host_show_widget` make a game packet for one client (`protocol.md`). The caller sends the bytes to the address of the client on the game socket. A sound or an icon is named by a key `<mod id>:<name>`, for example `radio:alarm` for the file `sound/alarm.wav` of the mod `radio`. The module gives the key the number that the client gives to the same file.

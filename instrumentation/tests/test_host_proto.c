@@ -1389,6 +1389,12 @@ static void test_request(void)
                                  request.sound_seconds == 30 && request.maps &&
                                  request.kinds == (HOST_KIND_PNG | HOST_KIND_WAV | HOST_KIND_CSM | HOST_KIND_SBC |
                                                    HOST_KIND_SBB | HOST_KIND_SBL));
+    {
+        const char *with_items = "{\"api\":1,\"limits\":{\"file\":1,\"mod\":2,\"total\":3},\"kinds\":{\"items\":[\"ini\"]}}";
+
+        check("request: the items kind", host_request_parse(with_items, strlen(with_items), &request) == OFFER_ERR_NONE &&
+                                              request.kinds == HOST_KIND_INI && host_kind_of_path("items/a.INI") == HOST_KIND_INI);
+    }
     check("request: only the needed keys", host_request_parse("{\"api\":1,\"limits\":{\"file\":1,\"mod\":2,\"total\":3}}", strlen("{\"api\":1,\"limits\":{\"file\":1,\"mod\":2,\"total\":3}}"), &request) == OFFER_ERR_NONE &&
                                                request.kinds == 0 && !request.maps);
     check("request: a key that is not known is skipped",

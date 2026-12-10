@@ -8,6 +8,7 @@
 #include "fake_host_fs.h"
 #include "../../src/host/host_catalog.h"
 #include "../../src/host/host_offer.h"
+#include "../../src/common/item_records.h"
 #include "../../src/common/sha256.h"
 
 static int has_issue(const HostCatalog *catalog, const char *part)
@@ -259,6 +260,28 @@ static void test_items(void)
     }
     check("items: a mod with records is a world mod", count >= 1 && found_good == 1);
     check("items: a mod with a bad record is left out", found_bad == 0);
+    {
+        char shared[512];
+        int shared_length = item_records_shared_text(good, strlen(good), shared, sizeof shared);
+        size_t got = 0;
+        unsigned char *bytes = host_read_for_client(&fake_fs, "mods/itemsgood/items/guns.ini", 4096, &got);
+        unsigned char *plain = host_read_for_client(&fake_fs, "mods/itemsgood/mod.ini", 4096, &got);
+        const HostFile *file = NULL;
+        int m, f;
+
+        for (m = 0; m < count; m++)
+            if (strcmp(catalog.mods[m].id, "itemsgood") == 0)
+                for (f = 0; f < catalog.mods[m].file_count; f++)
+                    if (strcmp(catalog.mods[m].files[f].path, "items/guns.ini") == 0)
+                        file = &catalog.mods[m].files[f];
+        check("items: the offer lists the shared size", file != NULL && shared_length > 0 && file->size == (uint32_t)shared_length &&
+                                                          file->size < strlen(good));
+        check("items: a client gets no price", bytes != NULL && strstr((const char *)bytes, "price") == NULL);
+        check("items: the other keys stay", bytes != NULL && strstr((const char *)bytes, "mass=3") != NULL);
+        check("items: another file is read as it is", plain != NULL && strstr((const char *)plain, "id=itemsgood") != NULL);
+        free(bytes);
+        free(plain);
+    }
     check("items: the issue says why", catalog.issue_count >= 1 && strstr(catalog.issues[0], "items/guns.ini") != NULL);
 }
 

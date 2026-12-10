@@ -24,6 +24,22 @@ static ItemCatalog catalog;
 static Visual visual[CONTENT_NEW_ITEM_TYPES];
 static int applied;
 
+static int equal_no_case(const char *a, const char *b)
+{
+    for (;; a++, b++) {
+        unsigned char x = (unsigned char)*a, y = (unsigned char)*b;
+
+        if (x >= 'A' && x <= 'Z')
+            x = (unsigned char)(x + 32);
+        if (y >= 'A' && y <= 'Z')
+            y = (unsigned char)(y + 32);
+        if (x != y)
+            return 0;
+        if (x == 0)
+            return 1;
+    }
+}
+
 static int read_file(void *context, const char *file, char *buffer, size_t size)
 {
     FILE *f = fopen(file, "rb");
@@ -84,6 +100,44 @@ static int registry_number(int kind, const char *mod, const char *name)
     return name[0] != 0 && registry != NULL ? asset_registry_find(registry, mod, name) : -1;
 }
 
+/* The type number that a name of a fits_in list gives: a base type by its name, or a record of the same mod. */
+static int fits_in_type(const char *mod, const char *token)
+{
+    int k;
+
+    for (k = 0; k < NUM_ITEM_TYPES; k++)
+        if (equal_no_case(sr_itemtypes[k].name, token))
+            return k;
+    return item_catalog_find(&catalog, mod, token);
+}
+
+/* Fill the fits_in row of a new type from the list of its record. A name that gives no type is left out. */
+static void resolve_fits_in(int index)
+{
+    const ItemCatalogEntry *entry = &catalog.entries[index];
+    ItemType *t = &sr_itemtypes[CONTENT_ITEM_TYPES_BASE + index];
+    char list[ITEM_RECORD_LIST_SIZE];
+    char *token, *next;
+
+    snprintf(list, sizeof list, "%s", entry->record.fits_in);
+    for (token = list; token != NULL && *token != 0; token = next) {
+        char *end;
+        int parent;
+
+        next = strchr(token, ',');
+        if (next != NULL)
+            *next++ = 0;
+        while (*token == ' ')
+            token++;
+        end = token + strlen(token);
+        while (end > token && end[-1] == ' ')
+            *--end = 0;
+        parent = fits_in_type(entry->mod, token);
+        if (parent >= 0 && parent < SR_ITEMTYPE_CAPACITY)
+            t->fits_in[parent] = 1;
+    }
+}
+
 int item_mods_reload(int client)
 {
     static AssetFileRef refs[ASSET_MAX_MODS * 64];
@@ -112,6 +166,8 @@ int item_mods_reload(int client)
         visual[i].texture = registry_number(ASSET_KIND_TEXTURE, entry->mod, entry->record.texture);
         visual[i].sound = registry_number(ASSET_KIND_SOUND, entry->mod, entry->record.sound_fire);
     }
+    for (i = 0; i < catalog.count; i++)
+        resolve_fits_in(i);
     applied = catalog.count;
     return applied;
 }

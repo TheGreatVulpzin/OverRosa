@@ -80,7 +80,8 @@ The client sends this after the answer, with the header `X-OverRosa-Session`. Th
     "texture": ["png"],
     "sound": ["wav"],
     "model": ["csm"],
-    "map": ["sbc", "sbb", "sbl"]
+    "map": ["sbc", "sbb", "sbl"],
+    "items": ["ini"]
   },
   "maps": true
 }
@@ -90,7 +91,7 @@ Rules:
 
 - `api` is the highest version the client knows. The server answers with the same version or a lower one.
 - `limits` are the limits the client accepts after it applies its own and the user's settings. The server never offers more.
-- `kinds` lists the formats the client can load for each kind. A kind that is missing is a kind the client cannot load.
+- `kinds` lists the formats the client can load for each kind. A kind that is missing is a kind the client cannot load. The kind `items` (records of item types, slice S3) is new: an older client does not send it, and a server leaves out, or refuses for a required mod, a mod that holds such a file.
 - `maps` is true when the client can load a map.
 
 ## The offer

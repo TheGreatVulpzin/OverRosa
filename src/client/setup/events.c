@@ -6,6 +6,7 @@
 #include "setup/events.h"
 #include "setup/messages.h"
 #include "setup/newspaper_line.h"
+#include "setup/asset_reload.h"
 #include "audio/sound_create.h"
 #include "render/sprites.h"
 #include "render/sprite_pool.h"
@@ -87,6 +88,9 @@ static void event_shot(const Event *event)
         int type = sr_items[event->attach_type].type;
         sound = type == ITEM_MAGNUM ? sr_data_soundlist.shot_magnum :
                 type == ITEM_SMG ? sr_data_soundlist.shot_smg : sr_data_soundlist.shot_rifle;
+        /* A type of a mod plays its own sound when the file is loaded, and the rifle sound when it is not. */
+        if (item_shot_sound(type) >= 0)
+            sound = item_shot_sound(type);
         event_sound(event, sound, 1.0f);
     }
     sr_items[event->attach_type].countdown = MUZZLE_TICKS;

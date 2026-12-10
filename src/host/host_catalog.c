@@ -161,6 +161,54 @@ typedef struct Scan {
     int deep;
 } Scan;
 
+/* The path of a file of item records: a file with the extension .ini in a folder that is called items. */
+static int is_item_file(const char *path)
+{
+    const size_t length = strlen(path);
+    char folder[OFFER_PATH_SIZE];
+    const char *slash, *before;
+
+    if (length < 6 || length >= sizeof folder || host_stricmp(path + length - 4, ".ini") != 0)
+        return 0;
+    slash = strrchr(path, '/');
+    if (slash == NULL)
+        return 0;
+    memcpy(folder, path, (size_t)(slash - path));
+    folder[slash - path] = 0;
+    before = strrchr(folder, '/');
+    return host_stricmp(before != NULL ? before + 1 : folder, "items") == 0;
+}
+
+/* Cut the server group out of the bytes of a file of item records. The memory of "data" is freed and the new bytes are
+ * returned, or NULL when the memory fails. */
+static unsigned char *shared_item_bytes(unsigned char *data, size_t *size)
+{
+    unsigned char *out = (unsigned char *)malloc(*size + 1);
+    int length;
+
+    if (out == NULL) {
+        free(data);
+        return NULL;
+    }
+    length = item_records_shared_text((const char *)data, *size, (char *)out, *size + 1);
+    free(data);
+    if (length < 0) {
+        free(out);
+        return NULL;
+    }
+    *size = (size_t)length;
+    return out;
+}
+
+unsigned char *host_read_for_client(const HostFs *fs, const char *path, size_t max, size_t *size)
+{
+    unsigned char *data = fs->read_file(fs->context, path, max, size);
+
+    if (data != NULL && is_item_file(path))
+        data = shared_item_bytes(data, size);
+    return data;
+}
+
 static int file_add(Scan *scan, const char *relative, const char *full)
 {
     HostMod *mod = scan->mod;
@@ -200,6 +248,13 @@ static int file_add(Scan *scan, const char *relative, const char *full)
             free(data);
             snprintf(text, sizeof text, "mod %s: the file %s is refused (%s)", mod->folder, relative, problem);
             issue(scan->catalog, "%s", text, "");
+            return 0;
+        }
+    }
+    if (is_item_file(relative)) {
+        data = shared_item_bytes(data, &size);
+        if (data == NULL) {
+            issue(scan->catalog, "mod %s: the file %s ran out of memory", mod->folder, relative);
             return 0;
         }
     }

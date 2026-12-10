@@ -909,7 +909,7 @@ void host_http_finish(const Host *host, HostHttpReply *reply)
         for (i = 0; body != NULL && i < reply->batch_count; i++) {
             const HostBatchItem *item = &reply->batch[i];
             size_t got = 0;
-            unsigned char *bytes = host->config.fs->read_file(host->config.fs->context, item->path, item->max, &got);
+            unsigned char *bytes = host_read_for_client(host->config.fs, item->path, item->max, &got);
 
             if (bytes != NULL) {
                 sha256_buffer(bytes, got, check);
@@ -941,7 +941,7 @@ void host_http_finish(const Host *host, HostHttpReply *reply)
         reply->body_length = used;
         return;
     }
-    data = host->config.fs->read_file(host->config.fs->context, reply->file_path, reply->file_max, &size);
+    data = host_read_for_client(host->config.fs, reply->file_path, reply->file_max, &size);
     if (data == NULL) {
         reply_text(reply, 404, "not found");
         return;

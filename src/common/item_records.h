@@ -17,6 +17,7 @@
 
 #define ITEM_RECORD_NAME_SIZE 64
 #define ITEM_RECORD_TITLE_SIZE 32
+#define ITEM_RECORD_LIST_SIZE 200
 /* The longest file, the most sections of one file, the longest line, the most issues that a parse reports. */
 #define ITEM_FILE_MAX_BYTES (256u * 1024u)
 #define ITEM_FILE_MAX_SECTIONS 1024
@@ -41,6 +42,9 @@ typedef struct ItemRecord {
     float bullet_speed;
     float spread;
     int client_param;
+    /* The item types that this item goes into (a magazine in a gun): names of base types or of other records of the mod,
+     * with commas between them. The game resolves the names. */
+    char fits_in[ITEM_RECORD_LIST_SIZE];
     /* The names of the files in the registries. An empty text means that the record has none. */
     char model[ITEM_RECORD_NAME_SIZE];
     char texture[ITEM_RECORD_NAME_SIZE];

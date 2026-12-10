@@ -8,10 +8,19 @@
 #include "setup/asset_reload.h"
 
 #include "audio/wav.h"
+#include "assets.h"
 #include "item_mods.h"
+#include "setup/registry_reload.h"
 #include "textures/loaders.h"
 #include "textures/model_slots.h"
 #include "textures/textures.h"
+
+int item_shot_sound(int type)
+{
+    const int sound = type >= NUM_ITEM_TYPES ? item_mods_sound_fire(type) : -1;
+
+    return sound >= 0 && registry_number_loaded(ASSET_KIND_SOUND, sound) ? sound : -1;
+}
 
 int asset_reload_changed(void)
 {

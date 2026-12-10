@@ -8,7 +8,7 @@
 
 #include "files.h"
 
-typedef enum KeyType { KEY_FLOAT, KEY_INT, KEY_BOOL, KEY_VEC3, KEY_NAME, KEY_TITLE } KeyType;
+typedef enum KeyType { KEY_FLOAT, KEY_INT, KEY_BOOL, KEY_VEC3, KEY_NAME, KEY_TITLE, KEY_LIST } KeyType;
 
 typedef struct Key {
     const char *name;
@@ -36,6 +36,7 @@ static const Key keys[] = {
     {"bullet_speed", KEY_FLOAT, FIELD(bullet_speed), 0.0, 100.0, 0, 0},
     {"spread", KEY_FLOAT, FIELD(spread), 0.0, 1.0, 0, 0},
     {"client_param", KEY_INT, FIELD(client_param), 0, 1000, 0, 0},
+    {"fits_in", KEY_LIST, FIELD(fits_in), 0, 0, 0, 0},
     {"model", KEY_NAME, FIELD(model), 0, 0, 0, 0},
     {"texture", KEY_NAME, FIELD(texture), 0, 0, 0, 0},
     {"sound_fire", KEY_NAME, FIELD(sound_fire), 0, 0, 0, 0},
@@ -174,6 +175,19 @@ static int title_ok(const char *text)
     return 1;
 }
 
+/* A list of names: printable ASCII, no longer than the field. */
+static int list_ok(const char *text)
+{
+    size_t i, n = strlen(text);
+
+    if (n == 0 || n >= ITEM_RECORD_LIST_SIZE)
+        return 0;
+    for (i = 0; i < n; i++)
+        if ((unsigned char)text[i] < 32 || (unsigned char)text[i] > 126)
+            return 0;
+    return 1;
+}
+
 static void set_value(Reader *r, const Key *key, int index, char *value)
 {
     char *base = (char *)&r->cur + key->offset;
@@ -211,6 +225,11 @@ static void set_value(Reader *r, const Key *key, int index, char *value)
     }
     case KEY_NAME:
         if (!name_ok(value) || strlen(value) >= ITEM_RECORD_NAME_SIZE)
+            goto bad_value;
+        strcpy(base, value);
+        break;
+    case KEY_LIST:
+        if (!list_ok(value))
             goto bad_value;
         strcpy(base, value);
         break;
