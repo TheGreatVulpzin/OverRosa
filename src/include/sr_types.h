@@ -1438,7 +1438,8 @@ typedef union Connection { struct {
     int spectate;                        /* +0x0154 serverrecv type 4: 8 bits, 0xff is -1 */
     NetPriority obj_priority[SR_OBJECT_CAPACITY]; /* +0x0158 packobjectpacket: score of each object */
     NetPriority human_priority[1024];    /* +0x7158 packobjectpacket: score of each human */
-    uint8_t pad_e158[0x1000];
+    uint32_t item_cursor;                /* +0xe158 OverRosa only: where the scan of the items goes on in the next packet (the original game leaves it unused) */
+    uint8_t pad_e15c[0xffc];
     vec3 camera_pos;                     /* +0xf158 packobjectpacket: copyvector for distance */
     vec3 listener_pos;                   /* +0xf164 packevent: vectordistance for sound range */
 }; uint8_t lf_raw[0xf170]; } Connection;

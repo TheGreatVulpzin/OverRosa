@@ -24,6 +24,9 @@
 #define NUM_NET_OBJECTS 128
 #define MAX_ITEMS_PER_PACKET 255
 #define WIDE_ITEMS_PER_PACKET 80
+#define WIDE_ITEMS_MIN 8
+#define WIDE_ITEM_BYTES 28   /* an item takes up to 27 bytes with 12 bits of index, rounded up */
+#define WIDE_PACKET_BYTES 1200 /* the data of one frame of the network is about 1400 bytes; the rest is for the events and the voice */
 #define NUM_NET_CITYOBJECTS 128
 #define BEST_HUMANS 8
 
@@ -378,6 +381,14 @@ static void pick_humans(Connection *c, const vec3 *ref, int own)
     }
 }
 
+/* An object that nobody drives and that does not move. */
+static int object_is_parked(const Object *ob)
+{
+    const float speed = (float)x87_sqrt((float)(ob->vel.z * ob->vel.z + (ob->vel.x * ob->vel.x + ob->vel.y * ob->vel.y)));
+
+    return ob->driver == -1 && speed <= 0.008333333767950535;
+}
+
 /* The same for the objects. An object that is not in the world (state 3) is left out. The
  * 2 best get mode 0 (full), the next 6 mode 1 (a coarser turn), the next 8 mode 2 (only the
  * place). */
@@ -398,6 +409,9 @@ static void pick_objects(Connection *c, const vec3 *ref)
             v = 0x400;
         if (ob->type == 12 && s < 12.0f)
             v = 0x400;
+        /* A wide peer keeps the place of a parked object, so it is sent in 1 packet of 32. */
+        if (sr_wide_items && s >= 4.0f && object_is_parked(ob) && ((c->sequence ^ (uint32_t)o) & 0x1f) != 0)
+            continue;
         c->obj_priority[o].score += v;
     }
     radix->count = 0;
@@ -434,17 +448,15 @@ static void pick_objects(Connection *c, const vec3 *ref)
 
 /* The items to send. The list has 256 places but the count can pass 255: the extra entries
  * go into the next fields of the record, and the count of city objects is set after them. */
-static void pick_items(const Connection *c, const vec3 *ref)
+static void pick_items(Connection *c, const vec3 *ref, int cap)
 {
     ObjectPacket *op = &sr_objectpacket;
     int *list = op->items;
     /* A peer of the original game has no item above its table. The count has 8 bits and the list 256 places. */
     const int limit = sr_wide_items ? SR_ITEM_CAPACITY : SR_ITEM_NARROW;
-    /* A wide peer gets a packet that fits in one frame of the network (docs/world-limits.md). The scan starts at another
-     * place in each packet, so the items that do not fit now go out in the next packets. */
-    const int cap = sr_wide_items ? WIDE_ITEMS_PER_PACKET : MAX_ITEMS_PER_PACKET;
-    const int start = sr_wide_items ? (int)((c->sequence * (uint32_t)cap) % (uint32_t)limit) : 0;
-    int n, i;
+    /* The scan of a wide peer goes on where the last packet stopped, so the items that did not fit go out in the next packets. */
+    const int start = sr_wide_items ? (int)(c->item_cursor % (uint32_t)limit) : 0;
+    int n, i = 0;
     op->num_items = 0;
     for (n = 0; n < limit && op->num_items < cap; n++) {
         const Item *it;
@@ -456,6 +468,26 @@ static void pick_items(const Connection *c, const vec3 *ref)
         if (item_is_sent(it, i, c->sequence, ref))
             op->num_items++;
     }
+    if (sr_wide_items)
+        c->item_cursor = (uint32_t)((start + n) % limit);
+}
+
+/* How many items to pick for this packet. A peer of the original game gets the most that the count allows. A wide peer
+ * gets what fits in one frame of the network after the humans and objects, and at least a few, so a full packet still
+ * moves the items on. */
+static int item_room(void)
+{
+    int room, n;
+
+    if (!sr_wide_items)
+        return MAX_ITEMS_PER_PACKET;
+    room = WIDE_PACKET_BYTES - sr_bsdsocket.send_size;
+    n = room / WIDE_ITEM_BYTES;
+    if (n < WIDE_ITEMS_MIN)
+        n = WIDE_ITEMS_MIN;
+    if (n > WIDE_ITEMS_PER_PACKET)
+        n = WIDE_ITEMS_PER_PACKET;
+    return n;
 }
 
 static void pick_cityobjects(void)
@@ -594,7 +626,6 @@ void packobjectpacket(int conn, int player)
         own = sr_players[player].human_id;
     pick_humans(c, &ref, own);
     pick_objects(c, &ref);
-    pick_items(c, &ref);
     pick_cityobjects();
     behind = (int)sr_numofevents - c->event_ack;
     if ((int)sr_numofevents < c->event_ack)
@@ -606,6 +637,10 @@ void packobjectpacket(int conn, int player)
     }
     write_humans(op);
     write_objects(op);
+    /* The humans and objects are in the packet, so the room that is left shows how many items fit (docs/world-limits.md). */
+    pick_items(c, &ref, item_room());
+    if (behind > MAX_SENT_BEHIND)
+        op->num_items = 0;
     write_items(op);
     write_cityobjects(op);
     c->sequence++;
@@ -699,7 +734,7 @@ void packobjectpacket2(int conn, int player)
             op->num_objects++;
         }
     }
-    pick_items(c, &ref);
+    pick_items(c, &ref, MAX_ITEMS_PER_PACKET);
     pick_cityobjects();
     behind = (int)sr_numofevents - c->event_ack;
     if ((int)sr_numofevents < c->event_ack)

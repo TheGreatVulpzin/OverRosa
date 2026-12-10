@@ -217,6 +217,50 @@ static void many_items(void)
     check("many items: every item goes out", covered == count);
 }
 
+/* A parked object that competes with moving objects at the same distance. The original peer gets it as often as the others.
+ * A wide peer gets it less often, because its score grows 1 packet in 32, so the moving objects use the places. */
+static void parked_object(void)
+{
+    Connection *c = &sr_connections[0];
+    int wide, seq, i, sent[2] = {0, 0};
+
+    for (wide = 0; wide < 2; wide++) {
+        clear_world();
+        memset(c, 0, sizeof *c);
+        c->player_id = -1;
+        c->camera_pos.x = 100.0f;
+        c->camera_pos.y = 10.0f;
+        c->camera_pos.z = 20.0f;
+        for (i = 0; i < 31; i++) {
+            Object *ob = &sr_objects[i];
+
+            ob->active = 1;
+            ob->state = 0;
+            ob->driver = -1;
+            ob->pos.x = 130.0f;
+            ob->pos.y = 10.0f;
+            ob->pos.z = 20.0f;
+            ob->vel.x = i == 0 ? 0.0f : 0.5f;
+            ob->vel.y = 0.0f;
+            ob->vel.z = 0.0f;
+            identity(ob->rot);
+        }
+        sr_wide_items = wide;
+        for (seq = 0; seq < 96; seq++) {
+            int k;
+
+            c->event_ack = (int)sr_numofevents;
+            start_packet();
+            packobjectpacket(0, -1);
+            for (k = 0; k < sr_objectpacket.num_objects; k++)
+                if (sr_objectpacket.objects[k].id == 0)
+                    sent[wide]++;
+        }
+    }
+    check("parked object: an original peer gets it like the others", sent[0] > 30);
+    check("parked object: a wide peer gets it less often", sent[1] >= 1 && sent[1] < sent[0]);
+}
+
 int main(void)
 {
     if (!sv_record_memory_init())
@@ -235,6 +279,7 @@ int main(void)
     round_trip("wide peer, every index high", 1, SR_ITEM_CAPACITY - 1, SR_OBJECT_CAPACITY - 1, SR_HUMAN_CAPACITY - 1);
 
     many_items();
+    parked_object();
     hostile("wide reader stops at an item over the table", 1, (1u << 12) - 1, 12);
 
     if (failures == 0)
