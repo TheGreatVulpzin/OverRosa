@@ -57,6 +57,9 @@ jobs:
       - name: Table of humans (native build)
         shell: cmd
         run: build\hook\test_humans.exe
+      - name: Item records
+        shell: cmd
+        run: build\hook\test_item_records.exe
       - name: State packet at the top of the wide tables (native build)
         shell: cmd
         run: build\hook\test_entity_wire.exe
