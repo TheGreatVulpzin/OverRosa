@@ -46,6 +46,15 @@ typedef char content_max_mods_check[CONTENT_MAX_MODS >= 1 && CONTENT_MAX_MODS <=
 #define CONTENT_BATCH_SMALL_BYTES (256 * 1024)
 typedef char content_batch_files_check[CONTENT_BATCH_FILES * 65 <= 16 * 1024 ? 1 : -1];
 
+/* The client draws the shadows of the buildings as volumes. A scene with very many buildings needs more vertices than the
+ * original list of 262144 held, and the extra vertices went over the variables that follow the list (a crash in the
+ * draw of the selected item). When the list is full, the frame drops the rest of the shadow faces. */
+#define CONTENT_SHADOW_VERTICES 1048576
+
+/* The windows of the vehicles that one frame draws. A vehicle has up to 64 windows, so the list can be full: the frame
+ * draws no more windows then. */
+#define CONTENT_WINDOW_QUADS 16384
+
 /* The registries of S1: the free ranges of the tables of the game (docs/modular-audit.md). */
 #define CONTENT_REGISTRY_MAX 16384
 #define CONTENT_SOUND_FIRST 47

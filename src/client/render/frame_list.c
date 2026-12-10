@@ -138,7 +138,7 @@ static void add_rotor(const Object *object)
 
 /* Each window of a vehicle that is not broken goes into the window list: its corners in the
  * world, the distance of its middle to the camera, its normal, and 1 when the camera is on the
- * side of the normal. The list has no size limit. */
+ * side of the normal. The list holds CONTENT_WINDOW_QUADS windows: a window that does not fit is not drawn. */
 static void add_windows(const Object *object)
 {
     const Model *model = &cl_data_model[g_modellist.vehicle[object->type]];
@@ -148,6 +148,8 @@ static void add_windows(const Object *object)
         WindowQuad *quad;
         vec3 middle, corner, to_camera;
 
+        if (cl_data_window_quad_count >= CONTENT_WINDOW_QUADS)
+            return;
         if (object->faces[model->windows[w].face].health <= 0)
             continue;
         quad = &cl_data_window_quads[cl_data_window_quad_count];

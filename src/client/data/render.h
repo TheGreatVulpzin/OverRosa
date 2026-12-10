@@ -1,6 +1,7 @@
 /* Declarations of the data of the 3D view: frustum, light, shadow lists, cube tables, graphics state. Include sr_client_storage.h, not this file. */
 #ifndef CL_DATA_RENDER_H
 #define CL_DATA_RENDER_H
+#include "../../common/content_limits.h"
 #ifndef SR_STORAGE_GUARDS
 extern int cl_data_fontnum;
 extern char cl_data_source_buffer[131072];
@@ -60,7 +61,7 @@ extern Tiremark cl_data_tiremarks[16384];
 extern int cl_data_selected_item;
 extern vec3 cl_data_sector_shadow_corners[6];
 extern int cl_data_sector_shadow_count;
-extern vec3 cl_data_sector_shadow_vertices[262144];
+extern vec3 cl_data_sector_shadow_vertices[CONTENT_SHADOW_VERTICES];
 extern int cl_data_sector_shadow_buffer_ready;
 extern int cl_data_frame_model_count;
 extern int cl_data_frame_model_order[4096];
@@ -77,7 +78,7 @@ extern float cl_data_view_fov;
 extern vec3 cl_data_view_side_right;
 extern vec3 cl_data_view_side_left;
 extern int cl_data_window_quad_count;
-extern WindowQuad cl_data_window_quads[16384];
+extern WindowQuad cl_data_window_quads[CONTENT_WINDOW_QUADS];
 extern ClientFramebuffer cl_data_framebuffers[2];
 extern int cl_data_framebuffer_index;
 extern uint32_t cl_data_input_debug_toggle;
