@@ -232,6 +232,36 @@ static void test_content(void)
     check("content: no slot", !host_content_ok("shader/a.png", png_header, 8));
 }
 
+/* A mod with item records (slice S3): a good file is a world mod, and a bad file is refused with the reason. */
+static void test_items(void)
+{
+    HostCatalog catalog;
+    OfferLimits limits = offer_default_limits();
+    const char *good = "[gun_a]\nmass=2\nsize=0.1,0.1,0.5\nprice=100\n[gun_b]\nmass=3\nsize=0.1,0.1,0.6\n";
+    const char *bad = "[gun_a]\nmass=0\nsize=0.1,0.1,0.5\n";
+    int count, i, found_good = 0, found_bad = 0;
+
+    disk_clear();
+    ini("itemsgood", "required=1\n");
+    disk_text("mods/itemsgood/items/guns.ini", good);
+    ini("itemsbad", "required=1\n");
+    disk_text("mods/itemsbad/items/guns.ini", bad);
+    check("items: the content check accepts the good file", host_content_problem("items/guns.ini", (const unsigned char *)good,
+                                                                                    strlen(good)) == NULL);
+    check("items: the content check refuses the bad file", host_content_problem("items/guns.ini", (const unsigned char *)bad,
+                                                                                    strlen(bad)) != NULL);
+    count = host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 1, NULL, 0);
+    for (i = 0; i < count; i++) {
+        if (strcmp(catalog.mods[i].id, "itemsgood") == 0)
+            found_good = catalog.mods[i].sim;
+        if (strcmp(catalog.mods[i].id, "itemsbad") == 0)
+            found_bad = 1;
+    }
+    check("items: a mod with records is a world mod", count >= 1 && found_good == 1);
+    check("items: a mod with a bad record is left out", found_bad == 0);
+    check("items: the issue says why", catalog.issue_count >= 1 && strstr(catalog.issues[0], "items/guns.ini") != NULL);
+}
+
 /* ---- the offer ---- */
 
 static void test_offer_roundtrip(void)
@@ -488,6 +518,7 @@ int main(void)
     test_scan();
     test_limits();
     test_content();
+    test_items();
     test_offer_roundtrip();
     test_info();
     test_server_info();

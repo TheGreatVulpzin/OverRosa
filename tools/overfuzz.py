@@ -93,13 +93,13 @@ TARGETS = {
         'src/host/host_request.c', 'src/common/json_read.c', 'src/common/wire.c')),
     'head': Target('HTTP HEAD READER', 'fuzz_head.c', ('src/host/host_head.c',)),
     'media': Target('MODEL, SOUND, PICTURE RULES', 'fuzz_media.c', (
-        'src/common/media_check.c', 'src/common/map_check.c'), max_len=65536),
+        'src/common/media_check.c', 'src/common/item_records.c', 'src/common/map_check.c'), max_len=65536),
     'host': Target('HOST MODULE', 'fuzz_host.c', (
         'src/host/host.c', 'src/host/host_request.c', 'src/host/host_catalog.c',
         'src/host/host_offer.c', 'src/common/wire.c', 'src/common/offer.c',
         'src/common/json_read.c', 'src/common/sha256.c', 'src/common/asset_registry.c',
         'src/common/asset_slots.c', 'src/common/name_rules.c', 'src/common/mod_manifest.c',
-        'src/common/media_check.c', 'src/common/map_check.c')),
+        'src/common/media_check.c', 'src/common/item_records.c', 'src/common/map_check.c')),
     'wire': Target('GAME PACKET READERS', 'fuzz_wire.c', ('src/common/wire.c',)),
 }
 

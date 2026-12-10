@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "asset_registry.h"
+#include "files.h"
 
 typedef enum KeyType { KEY_FLOAT, KEY_INT, KEY_BOOL, KEY_VEC3, KEY_NAME, KEY_TITLE } KeyType;
 
@@ -82,6 +82,13 @@ static int equal_no_case(const char *a, const char *b)
         if (x == 0)
             return 1;
     }
+}
+
+/* A name of a section or of a file: it passes the file name rule of the game and has no space or colon. A colon would
+ * break the key "<mod id>:<name>". */
+static int name_ok(const char *name)
+{
+    return sr_name_ok(name) && strchr(name, ' ') == NULL && strchr(name, ':') == NULL;
 }
 
 static void reset_record(Reader *r)
@@ -203,7 +210,7 @@ static void set_value(Reader *r, const Key *key, int index, char *value)
         break;
     }
     case KEY_NAME:
-        if (!asset_registry_name_ok(value) || strlen(value) >= ITEM_RECORD_NAME_SIZE)
+        if (!name_ok(value) || strlen(value) >= ITEM_RECORD_NAME_SIZE)
             goto bad_value;
         strcpy(base, value);
         break;
@@ -247,7 +254,7 @@ static void read_line(Reader *r, char *line, int number)
         }
         s[n - 1] = 0;
         s++;
-        if (!asset_registry_name_ok(s)) {
+        if (!name_ok(s)) {
             r->bad = 1;
             issue(parse, number, "", "the name of a section is wrong");
             return;
@@ -349,17 +356,20 @@ int item_records_parse(ItemParse *parse, const char *text, size_t length)
 
 const char *item_records_check(const char *text, size_t length, char *why, size_t why_size)
 {
-    static ItemRecord records[ITEM_FILE_MAX_SECTIONS];
+    ItemRecord *records = (ItemRecord *)calloc(ITEM_FILE_MAX_SECTIONS, sizeof *records);
     ItemIssue issues[4];
     ItemParse parse;
     int added;
 
+    if (records == NULL)
+        return "no memory";
     memset(&parse, 0, sizeof parse);
     parse.records = records;
     parse.max = ITEM_FILE_MAX_SECTIONS;
     parse.issues = issues;
     parse.max_issues = 4;
     added = item_records_parse(&parse, text, length);
+    free(records);
     if (added < 0)
         return "the file is too long";
     if (parse.issue_count > 0) {

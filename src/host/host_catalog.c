@@ -9,6 +9,7 @@
 #include "asset_slots.h"
 #include "files.h"
 #include "map_check.h"
+#include "item_records.h"
 #include "media_check.h"
 #include "sha256.h"
 
@@ -94,6 +95,8 @@ const char *host_content_problem(const char *path, const unsigned char *data, si
         return media_check_wav(data, size);
     if (host_stricmp(slot->extension, ".csm") == 0)
         return media_check_csm(data, size, NULL);
+    if (host_stricmp(slot->extension, ".ini") == 0)
+        return item_records_check((const char *)data, size, NULL, 0);
     if (host_stricmp(slot->extension, ".sbl") == 0)
         return map_check_block(data, size);
     if (host_stricmp(slot->extension, ".sbb") == 0)
