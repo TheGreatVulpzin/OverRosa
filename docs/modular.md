@@ -244,8 +244,8 @@ Design only, slice S8. No code is built, and the folder `scripts/` stays refused
 - **D5. S5.** It stays in the plan as the last slice, because of its attack surface.
 - **D6. Data and scripts.** Data first, scripts for the advanced work, one shared contract (section 5).
 - **D7. Versions.** Only the owner and the team use these versions. The plan does not depend on a version number.
-- **D9. Two groups of fields (2026-12-10).** A data record has shared fields and server fields (S3, S4, S5). The offer and the download carry the shared fields only. The server group never reaches a client, so a client cannot read the balance of a server. The reader checks each field against its limit on both sides.
 - **D8. Records in sections (2026-12-10).** A data file holds many records, each in a section `[<name>]`, so a mod with thousands of items needs few files. A file with one section is the same case. The record is named `<mod id>:<name>`, and the order of the sections in the offer gives the numbers. A bad section is refused with its reason and the other sections stay. The limits of size, count and name rules apply to each section and to the file. This holds for `items/`, `vehicles/` and the objects of S5.
+- **D9. Two groups of fields (2026-12-10).** A data record has shared fields and server fields (S3, S4, S5). The offer and the download carry the shared fields only. The server group never reaches a client, so a client cannot read the balance of a server. The reader checks each field against its limit on both sides.
 
 ## 10. Host API changes
 
