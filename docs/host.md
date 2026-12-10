@@ -53,7 +53,7 @@ The function gets the address, the API version, the client version and whether t
 
 ## Files of item records (slice S3)
 
-A file `items/<file>.ini` is a world file. The host checks it with the reader of the game (`src/common/item_records.c`). The offer lists the file as a client gets it: without the keys of the server group (`price`). The size and the hash in the offer are the size and the hash of these bytes, and the downloads send the same bytes. The game of the server reads the whole file from its own disk.
+A file `items/<file>.ini` is a world file. The host checks it with the reader of the game (`src/common/item_records.c`). The offer lists the file as a client gets it: without the keys of the server group (`price`). The size and the hash in the offer are the size and the hash of these bytes, and the downloads send the same bytes. The game of the server reads the whole file from its own disk. The key `shop=1` is in the server group too: it puts the type in the gun stores.
 
 ## Game packets (slice S2)
 

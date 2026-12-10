@@ -208,7 +208,10 @@ static void add_bullets(void)
 
     for (i = 0; i < sr_data_numofbullets; ++i) {
         const Bullet *bullet = &sr_data_bullet[i];
-        add_model(g_modellist.bullet[bullet->type], g_textures.plain_orange, g_textures.plain_orange, 0,
+        /* The models are made for the 4 base types. A bullet of a mod uses the model of the first type. */
+        int model_type = (unsigned)bullet->type < 4u ? bullet->type : 0;
+
+        add_model(g_modellist.bullet[model_type], g_textures.plain_orange, g_textures.plain_orange, 0,
                   &bullet->pos, &bullet->side);
     }
 }

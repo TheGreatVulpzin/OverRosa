@@ -59,7 +59,7 @@ static void gun_shot(Item *it, int item, const ItemType *type, Human *hu)
     vec3 v, rnd, muzzle;
     float rnd2[2];
     float speed = -type->bullet_speed;
-    float bm = g_bullettypes[type->bullet_type].mass;
+    float bm = bullettype_get(type->bullet_type)->mass;
     float k;
     int owner = hu->player_id;
 

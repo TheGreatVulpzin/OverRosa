@@ -78,6 +78,7 @@ static void event_shot(const Event *event)
     if ((unsigned)event->attach_type >= SR_ITEM_CAPACITY)
         return;
     item = &sr_items[event->attach_type];
+    /* The type comes from the server. createbullet takes the first type for a number that the tables do not hold. */
     if (!sr_server)
         createbullet(event->param, &event->pos, &event->vec, 0);
     getrandomvector3d((float *)&velocity, CASING_SPEED, 0.0f);

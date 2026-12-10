@@ -5,6 +5,12 @@
 #include "logic.h"
 #include "sr_os.h"
 #include "sr_server.h"
+#ifdef SR_OVERROSA_TABLES
+#include "item_mods.h"
+#endif
+
+/* The rows of the shop of one building: 10 of the base game and at most 6 more (docs/modular.md, S3). */
+#define GUN_STORE_MAX_ROWS 16
 
 static void split_stock(int team, int shares)
 {
@@ -147,6 +153,25 @@ void economy_carmarket(void)
     }
 }
 
+#ifdef SR_OVERROSA_TABLES
+/* The item types of the mods that ask for a place in the gun stores (the key shop of the record). A store has room for 16 rows
+ * in its record of the city, so a mod gets the places that the 10 rows of the base leave. */
+static void add_mod_rows(int (*rows)[3], int *count)
+{
+    const ItemCatalog *catalog = item_mods_catalog();
+    int i;
+
+    for (i = 0; i < catalog->count && *count < GUN_STORE_MAX_ROWS; ++i) {
+        if (!catalog->entries[i].record.shop)
+            continue;
+        rows[*count][0] = CONTENT_ITEM_TYPES_BASE + i;
+        rows[*count][1] = sr_itemtypes[CONTENT_ITEM_TYPES_BASE + i].price;
+        rows[*count][2] = 0;
+        ++*count;
+    }
+}
+#endif
+
 void economy_gunmarket(void)
 {
     static const int kinds[] = {6, 7, 0, 1, 2, 3, 8, 9, 4, 5};
@@ -164,6 +189,9 @@ void economy_gunmarket(void)
             rows[*count][2] = 0;
             ++*count;
         }
+#ifdef SR_OVERROSA_TABLES
+        add_mod_rows(rows, count);
+#endif
     }
 }
 

@@ -82,6 +82,22 @@ static void test_fits_in(void)
     check("fits_in that is empty is refused", parse_as("[a]\nmass=1\nsize=1,1,1\nfits_in=\n", 0, &parse) == 0);
 }
 
+static void test_own_bullet(void)
+{
+    ItemParse parse;
+    const char *head = "[a]\nmass=1\nsize=1,1,1\n";
+    char text[400];
+
+    snprintf(text, sizeof text, "%sbullet_mass=0.01\nbullet_drag=0.004\nbullet_caliber=0.008\nbullet_length=0.03\n", head);
+    check("an own bullet is read", parse_as(text, 0, &parse) == 1 && records[0].own_bullet && records[0].bullet_caliber > 0.0079f);
+    check("a client reads the own bullet", parse_as(text, 1, &parse) == 1 && records[0].own_bullet);
+    snprintf(text, sizeof text, "%sbullet_mass=0.01\nbullet_drag=0.004\n", head);
+    check("a part of the bullet group is refused", parse_as(text, 0, &parse) == 0 && parse.issue_count == 1);
+    snprintf(text, sizeof text, "%sbullet_mass=0.01\nbullet_drag=0.004\nbullet_caliber=5\nbullet_length=0.03\n", head);
+    check("a caliber over the limit is refused", parse_as(text, 0, &parse) == 0);
+    check("a record with no bullet keys has no own bullet", parse_as(head, 0, &parse) == 1 && !records[0].own_bullet);
+}
+
 static void test_client_group(void)
 {
     ItemParse parse;
@@ -193,6 +209,7 @@ int main(void)
 {
     test_two_sections();
     test_fits_in();
+    test_own_bullet();
     test_client_group();
     test_shared_text();
     test_bad_sections();

@@ -32,6 +32,10 @@ static const Key keys[] = {
     {"one_handed", KEY_BOOL, FIELD(one_handed), 0, 1, 0, 0},
     {"fire_delay", KEY_INT, FIELD(fire_delay), 0, 600, 0, 0},
     {"bullet_type", KEY_INT, FIELD(bullet_type), 0, ITEM_RECORD_BULLET_TYPES - 1, 0, 0},
+    {"bullet_mass", KEY_FLOAT, FIELD(bullet_mass), 0.0005, 0.1, 0, 0},
+    {"bullet_drag", KEY_FLOAT, FIELD(bullet_drag), 0.0, 0.1, 0, 0},
+    {"bullet_caliber", KEY_FLOAT, FIELD(bullet_caliber), 0.001, 0.05, 0, 0},
+    {"bullet_length", KEY_FLOAT, FIELD(bullet_length), 0.005, 0.2, 0, 0},
     {"ammo", KEY_INT, FIELD(ammo), 0, 1000, 0, 0},
     {"bullet_speed", KEY_FLOAT, FIELD(bullet_speed), 0.0, 100.0, 0, 0},
     {"spread", KEY_FLOAT, FIELD(spread), 0.0, 1.0, 0, 0},
@@ -41,6 +45,7 @@ static const Key keys[] = {
     {"texture", KEY_NAME, FIELD(texture), 0, 0, 0, 0},
     {"sound_fire", KEY_NAME, FIELD(sound_fire), 0, 0, 0, 0},
     {"price", KEY_INT, FIELD(price), 0, 1000000, 1, 0},
+    {"shop", KEY_BOOL, FIELD(shop), 0, 1, 1, 0},
 };
 
 enum { KEY_COUNT = (int)(sizeof keys / sizeof keys[0]) };
@@ -99,6 +104,21 @@ static void reset_record(Reader *r)
     r->bad = 0;
 }
 
+/* The keys of the own bullet: all four or none. Returns the number of keys that came, or -1 when the group is not whole. */
+static int bullet_group(const Reader *r)
+{
+    int k, seen = 0, total = 0;
+
+    for (k = 0; k < KEY_COUNT; k++)
+        if (strncmp(keys[k].name, "bullet_", 7) == 0 && strcmp(keys[k].name, "bullet_type") != 0 &&
+            strcmp(keys[k].name, "bullet_speed") != 0) {
+            total++;
+            if (r->seen & (1ul << k))
+                seen++;
+        }
+    return seen == 0 || seen == total ? seen : -1;
+}
+
 /* Close the section that is open: a good one becomes a record. */
 static void finish(Reader *r)
 {
@@ -118,6 +138,16 @@ static void finish(Reader *r)
             issue(parse, r->line, r->section, text);
             return;
         }
+    switch (bullet_group(r)) {
+    case -1:
+        issue(parse, r->line, r->section, "the keys bullet_mass, bullet_drag, bullet_caliber and bullet_length come together");
+        return;
+    case 0:
+        break;
+    default:
+        r->cur.own_bullet = 1;
+        break;
+    }
     for (i = 0; i < parse->count; i++)
         if (equal_no_case(parse->records[i].name, r->section)) {
             issue(parse, r->line, r->section, "the name is in the file twice");

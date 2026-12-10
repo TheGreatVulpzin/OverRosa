@@ -59,7 +59,7 @@ static float box_inverse(float a, float b)
     return (float)(1.0 / (((double)a * a + (double)b * b) / 3.0));
 }
 
-static void fill(ItemType *t, const ItemRecord *r)
+static void fill(ItemType *t, const ItemRecord *r, int index)
 {
     int k;
 
@@ -70,6 +70,16 @@ static void fill(ItemType *t, const ItemRecord *r)
     t->one_handed = r->one_handed;
     t->fire_delay = r->fire_delay;
     t->bullet_type = r->bullet_type;
+    if (r->own_bullet) {
+        BulletType bullet = {0};
+
+        bullet.mass = r->bullet_mass;
+        bullet.drag = r->bullet_drag;
+        bullet.caliber = r->bullet_caliber;
+        bullet.length = r->bullet_length;
+        bullet.unk_14 = 1.5f; /* the value of the base types */
+        t->bullet_type = bullettype_set_mod(index, &bullet);
+    }
     t->client_param = r->client_param;
     t->ammo = r->ammo;
     t->bullet_speed = r->bullet_speed;
@@ -86,7 +96,7 @@ static void fill(ItemType *t, const ItemRecord *r)
     for (k = 0; k < 4; k++)
         t->shape[k] = 0.0f;
     /* The product stays in a double register. Only the last store rounds. */
-    t->recoil = (float)((double)g_bullettypes[r->bullet_type].mass * r->bullet_speed * RECOIL_SCALE);
+    t->recoil = (float)((double)bullettype_get(t->bullet_type)->mass * r->bullet_speed * RECOIL_SCALE);
     t->inv_inertia.x = box_inverse(t->size.y, t->size.z);
     t->inv_inertia.y = box_inverse(t->size.x, t->size.z);
     t->inv_inertia.z = box_inverse(t->size.x, t->size.y);
@@ -149,7 +159,10 @@ int item_mods_reload(int client)
         return 0;
     /* Take the old types away first: a mod that stops must not leave its types in the table. */
     for (i = 0; i < previous; i++)
+    {
         memset(&sr_itemtypes[CONTENT_ITEM_TYPES_BASE + i], 0, sizeof sr_itemtypes[0]);
+        bullettype_set_mod(i, NULL);
+    }
     memset(visual, 0, sizeof visual);
     applied = 0;
     count = asset_core_files(ITEMS_FOLDER, refs, (int)(sizeof refs / sizeof refs[0]));
@@ -161,7 +174,7 @@ int item_mods_reload(int client)
     for (i = 0; i < catalog.count; i++) {
         const ItemCatalogEntry *entry = &catalog.entries[i];
 
-        fill(&sr_itemtypes[CONTENT_ITEM_TYPES_BASE + i], &entry->record);
+        fill(&sr_itemtypes[CONTENT_ITEM_TYPES_BASE + i], &entry->record, i);
         visual[i].model = registry_number(ASSET_KIND_MODEL, entry->mod, entry->record.model);
         visual[i].texture = registry_number(ASSET_KIND_TEXTURE, entry->mod, entry->record.texture);
         visual[i].sound = registry_number(ASSET_KIND_SOUND, entry->mod, entry->record.sound_fire);

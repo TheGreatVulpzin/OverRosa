@@ -16,6 +16,7 @@
 #include "textures/models.h"
 #include "vectors.h"
 #include "items.h"
+#include "bullets.h"
 
 #define g_temp cl_data_modeltemp
 
@@ -39,7 +40,7 @@ static void quads_texcoord(int first, float u, float v)
  * small gap. */
 static float barrel_radius(int item_type)
 {
-    return (float)(sr_data_bullettypes[sr_data_itemtype[item_type].bullet_type].caliber + BARREL_GAP);
+    return (float)(bullettype_get(sr_data_itemtype[item_type].bullet_type)->caliber + BARREL_GAP);
 }
 
 /* Make the model of a gun: a body box with a grip pulled down and the front pulled forward in

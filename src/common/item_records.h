@@ -40,6 +40,13 @@ typedef struct ItemRecord {
     int bullet_type;
     int ammo;
     float bullet_speed;
+    /* A bullet of its own. The four keys come together or not at all: bullet_mass in kg, bullet_drag, bullet_caliber and
+     * bullet_length in meters. With them the item has its own bullet type and bullet_type is not read. */
+    int own_bullet;
+    float bullet_mass;
+    float bullet_drag;
+    float bullet_caliber;
+    float bullet_length;
     float spread;
     int client_param;
     /* The item types that this item goes into (a magazine in a gun): names of base types or of other records of the mod,
@@ -51,6 +58,7 @@ typedef struct ItemRecord {
     char sound_fire[ITEM_RECORD_NAME_SIZE];
     /* Server group. */
     int price;
+    int shop; /* 1: the gun stores sell the item */
 } ItemRecord;
 
 typedef struct ItemIssue {
