@@ -146,11 +146,13 @@ static int scene(int type, const uint8_t *packet, int length)
     WireTint tint;
     WireSky sky;
     WireMarker marker;
+    WireTag tag;
     size_t size = (size_t)length;
 
     switch (type) {
     case WIRE_TYPE_EFFECT:
-        if (!wire_effect_read(packet, size, &effect) || !budget_take(BUDGET_EFFECT))
+        if (!wire_effect_read(packet, size, &effect) ||
+            (effect.texture != 0 && !registry_number_loaded(ASSET_KIND_TEXTURE, effect.texture)) || !budget_take(BUDGET_EFFECT))
             return 0;
         scene_effect(&effect);
         return 1;
@@ -176,6 +178,11 @@ static int scene(int type, const uint8_t *packet, int length)
             return 0;
         scene_sky(&sky);
         return 1;
+    case WIRE_TYPE_TAG:
+        if (!wire_tag_read(packet, size, &tag) || !budget_take(BUDGET_SCENE))
+            return 0;
+        scene_tag(&tag);
+        return 1;
     default:
         if (!wire_marker_read(packet, size, &marker) || !budget_take(BUDGET_SCENE))
             return 0;
@@ -190,7 +197,7 @@ static int filter(uintptr_t socket, const uint8_t *packet, int length, const voi
 
     (void)socket;
     if (type != WIRE_TYPE_SOUND_AT && type != WIRE_TYPE_SOUND_TO && type != WIRE_TYPE_WIDGET &&
-        !(type >= WIRE_TYPE_EFFECT && type <= WIRE_TYPE_MARKER))
+        !(type >= WIRE_TYPE_EFFECT && type <= WIRE_TYPE_SCENE_LAST))
         return 0;
     stats.received++;
     if (from_server(from, from_length) && asset_core_session_active()) {

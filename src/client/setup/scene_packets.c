@@ -17,6 +17,8 @@
 #include "render/sprite_pool.h"
 #include "render/sprites.h"
 #include "render/text.h"
+#include "render/view.h"
+#include "textures/opengl.h"
 #include "setup/registry_reload.h"
 #include "sr_math.h"
 #include "sr_runtime.h"
@@ -57,6 +59,37 @@ typedef struct LookEntry {
     WireLook look;
 } LookEntry;
 
+typedef struct TagEntry {
+    Timed time;
+    WireTag tag;
+} TagEntry;
+
+/* A particle of an effect with a texture of a mod. Its time is in milliseconds. */
+typedef struct SceneParticle {
+    int used;
+    int texture;
+    int kind;
+    vec3 pos, vel;
+    float size;
+    uint32_t start_ms, life_ms, last_ms;
+} SceneParticle;
+
+#define PARTICLE_TABLE 128
+#define PARTICLE_LIFE_MIN_MS 600u
+#define PARTICLE_LIFE_RANGE_MS 600u
+#define TICK_MS 16.6666f
+#define SMOKE_RISE 0.0004f
+#define PARTICLE_GRAVITY 0.0027222223579883575f
+#define PARTICLE_GROWTH 1.5f
+#define PARTICLE_SIZE 0.25f
+#define TAG_DISTANCE 48.0f
+#define TAG_TEXT_SIZE 0.5f
+#define TAG_FLAGS 0xc1
+#define TAG_HEIGHT_HUMAN 1.5f
+#define TAG_HEIGHT_ITEM 0.4f
+#define TAG_HEIGHT_OBJECT 1.5f
+#define BILLBOARD_FLAGS 5
+
 typedef struct MarkerEntry {
     Timed time;
     WireMarker marker;
@@ -65,6 +98,8 @@ typedef struct MarkerEntry {
 static SceneStats stats;
 static LookEntry looks[LOOK_TABLE];
 static MarkerEntry markers[WIRE_MARKER_SLOTS];
+static TagEntry tags[WIRE_TAG_SLOTS];
+static SceneParticle particles[PARTICLE_TABLE];
 static Timed shake_time, fade_time, hold_time, tint_time, fog_time, hour_time, color_time;
 static WireCamera shake, fade, hold;
 static WireTint tint;
@@ -121,6 +156,11 @@ static void expire(void)
     stats.markers_active = 0;
     for (i = 0; i < WIRE_MARKER_SLOTS; i++)
         stats.markers_active += markers[i].time.used;
+    for (i = 0; i < WIRE_TAG_SLOTS; i++)
+        drop_if_over(&tags[i].time);
+    stats.tags_active = 0;
+    for (i = 0; i < WIRE_TAG_SLOTS; i++)
+        stats.tags_active += tags[i].time.used;
     stats.shake_active = shake_time.used;
     stats.fade_active = fade_time.used;
     stats.hold_active = hold_time.used;
@@ -134,6 +174,8 @@ void scene_clear_all(void)
 {
     memset(looks, 0, sizeof looks);
     memset(markers, 0, sizeof markers);
+    memset(tags, 0, sizeof tags);
+    memset(particles, 0, sizeof particles);
     memset(&shake_time, 0, sizeof shake_time);
     memset(&fade_time, 0, sizeof fade_time);
     memset(&hold_time, 0, sizeof hold_time);
@@ -146,12 +188,48 @@ void scene_clear_all(void)
 
 /* ---- the effect ---- */
 
+/* The particles of an effect that has a texture of a mod. A full table drops the new particles. */
+static void spawn_particles(const WireEffect *effect)
+{
+    int i, p = 0;
+
+    for (i = 0; i < effect->count; i++) {
+        SceneParticle *particle = NULL;
+        vec3 velocity;
+
+        for (; p < PARTICLE_TABLE; p++)
+            if (!particles[p].used) {
+                particle = &particles[p++];
+                break;
+            }
+        if (particle == NULL)
+            return;
+        getrandomvector3d((float *)&velocity, EFFECT_SPEED * effect->scale, EFFECT_MIN_SPEED);
+        velocity.x += effect->dir[0] * EFFECT_SPEED * effect->scale;
+        velocity.y += effect->dir[1] * EFFECT_SPEED * effect->scale;
+        velocity.z += effect->dir[2] * EFFECT_SPEED * effect->scale;
+        particle->used = 1;
+        particle->texture = effect->texture;
+        particle->kind = effect->kind;
+        particle->pos = (vec3){effect->place[0], effect->place[1], effect->place[2]};
+        particle->vel = velocity;
+        particle->size = PARTICLE_SIZE * effect->scale;
+        particle->start_ms = particle->last_ms = now_ms();
+        particle->life_ms = PARTICLE_LIFE_MIN_MS + (unsigned)os_rand() % PARTICLE_LIFE_RANGE_MS;
+        stats.textured_particles++;
+    }
+}
+
 void scene_effect(const WireEffect *effect)
 {
     vec3 place = {effect->place[0], effect->place[1], effect->place[2]};
     int i;
 
     stats.effects++;
+    if (effect->texture != 0) {
+        spawn_particles(effect);
+        return;
+    }
     for (i = 0; i < effect->count; i++) {
         vec3 velocity;
         float size = (float)(((unsigned)os_rand() & 31u) / 4096.0 + EFFECT_SIZE_BASE * 0.25) * effect->scale;
@@ -497,6 +575,105 @@ void scene_draw(void)
     for (i = 0; i < WIRE_MARKER_SLOTS; i++)
         if (markers[i].time.used)
             draw_marker(&markers[i]);
+}
+
+/* ---- the tag ---- */
+
+void scene_tag(const WireTag *tag)
+{
+    TagEntry *entry = &tags[tag->slot];
+
+    stats.tags++;
+    if (tag->kind == WIRE_TAG_CLEAR) {
+        memset(entry, 0, sizeof *entry);
+        return;
+    }
+    entry->tag = *tag;
+    start(&entry->time, tag->tenths);
+}
+
+/* The place of the text of a tag in the world. Return 0 when the entity is gone: the tag goes with it. */
+static int tag_point(const WireTag *tag, vec3 *point)
+{
+    switch (tag->kind) {
+    case WIRE_TAG_HUMAN:
+        if (tag->index >= SR_HUMAN_CAPACITY || !sr_data_human[tag->index].active)
+            return 0;
+        *point = sr_data_human[tag->index].pos;
+        point->y += TAG_HEIGHT_HUMAN;
+        return 1;
+    case WIRE_TAG_ITEM:
+        if (tag->index >= SR_ITEM_CAPACITY || !sr_data_item[tag->index].active)
+            return 0;
+        *point = sr_data_item[tag->index].pos;
+        point->y += TAG_HEIGHT_ITEM;
+        return 1;
+    case WIRE_TAG_OBJECT:
+        if (tag->index >= SR_OBJECT_CAPACITY || !sr_data_object[tag->index].active)
+            return 0;
+        *point = sr_data_object[tag->index].pos;
+        point->y += TAG_HEIGHT_OBJECT;
+        return 1;
+    default:
+        *point = (vec3){tag->place[0], tag->place[1], tag->place[2]};
+        return 1;
+    }
+}
+
+static void draw_particles(void)
+{
+    uint32_t now = now_ms();
+    int i;
+
+    for (i = 0; i < PARTICLE_TABLE; i++) {
+        SceneParticle *particle = &particles[i];
+        float age, ticks, size;
+
+        if (!particle->used)
+            continue;
+        if (now - particle->start_ms >= particle->life_ms || !registry_number_loaded(ASSET_KIND_TEXTURE, particle->texture)) {
+            particle->used = 0;
+            continue;
+        }
+        ticks = (float)(now - particle->last_ms) / TICK_MS;
+        particle->last_ms = now;
+        particle->vel.y += (particle->kind == WIRE_EFFECT_SMOKE ? SMOKE_RISE : -PARTICLE_GRAVITY) * ticks;
+        particle->pos.x += particle->vel.x * ticks;
+        particle->pos.y += particle->vel.y * ticks;
+        particle->pos.z += particle->vel.z * ticks;
+        age = (float)(now - particle->start_ms) / (float)particle->life_ms;
+        size = particle->size * (particle->kind == WIRE_EFFECT_SMOKE || particle->kind == WIRE_EFFECT_DUST ? 1.0f + age * PARTICLE_GROWTH : 1.0f);
+        glPushMatrix();
+        setupobjectrender(&particle->pos, cl_data_audio_camera.rot);
+        drawbitmap(particle->texture, 0.0f, 0.0f, size, size, BILLBOARD_FLAGS, 1.0f, 1.0f, 1.0f, 1.0f - age);
+        glPopMatrix();
+    }
+}
+
+void scene_draw_world(void)
+{
+    int i;
+
+    expire();
+    for (i = 0; i < WIRE_TAG_SLOTS; i++) {
+        TagEntry *entry = &tags[i];
+        vec3 point;
+
+        if (!entry->time.used)
+            continue;
+        if (!tag_point(&entry->tag, &point)) {
+            entry->time.used = 0;
+            continue;
+        }
+        if (!(vectordistance(&cl_data_audio_camera.pos, &point) < TAG_DISTANCE))
+            continue;
+        glPushMatrix();
+        setupobjectrender(&point, cl_data_audio_camera.rot);
+        drawtext("/s", 0.0f, 0.0f, TAG_TEXT_SIZE, TAG_FLAGS, entry->tag.color[0] * COLOR_SCALE, entry->tag.color[1] * COLOR_SCALE,
+                 entry->tag.color[2] * COLOR_SCALE, 1.0f, entry->tag.text);
+        glPopMatrix();
+    }
+    draw_particles();
 }
 
 const SceneStats *scene_stats(void)

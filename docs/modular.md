@@ -109,12 +109,24 @@ Status: built for the sounds and the widgets. Types 0x42 (a sound at a place), 0
 
 ### S2b. More presentation primitives
 
-Built (2026-12-10), with three more primitives that the owner asked for: a camera that holds a place (with the menu key as the way out), a tint, a sky (fog, ambient color, hour) and a marker or an arrow. The packets are 0x45 to 0x4A (`protocol.md`, "Scene packets"), each with an exact size, a budget and a fuzz target. The host calls are in `host.h` (`host_show_effect`, `host_set_look`, `host_set_camera`, `host_set_tint`, `host_set_sky`, `host_set_marker`) and the client is `src/client/setup/scene_packets.c`. Tests: `test_host_proto`, the fuzz target `wire`, `tools/ring_ignore_test.py`, and the scenario `modregistry` (`welcome_scene=1`). What the client does in this first version:
+Built (2026-12-10), with three more primitives that the owner asked for: a camera that holds a place (with the menu key as the way out), a tint, a sky (fog, ambient color, hour) and a marker or an arrow. The packets are 0x45 to 0x4A (`protocol.md`, "Scene packets"), each with an exact size, a budget and a fuzz target. The host calls are in `host.h` (`host_show_effect`, `host_set_look`, `host_set_camera`, `host_set_tint`, `host_set_sky`, `host_set_marker`, `host_set_tag`) and the client is `src/client/setup/scene_packets.c`. Tests: `test_host_proto`, the fuzz target `wire`, `tools/ring_ignore_test.py`, and the scenario `modregistry` (`welcome_scene=1`). What the client does in this first version:
 
-- The effects use the particles of the game: sparks, stains (blood) and debris. Smoke and dust are debris that fly less far, and a flash is large sparks. Each kind has no texture of its own yet.
+- The effects use the particles of the game: sparks, stains (blood) and debris. Smoke and dust are debris that fly less far, and a flash is large sparks. An effect with a texture of a mod draws flat pictures that turn to the camera instead.
+- A tag is a line of text over a human, an item, an object or a place. It extends the name tags of the game and goes with its entity.
 - A look changes the model and the texture of an item and an object, and the texture of a human (the model of a human comes from its skeleton).
 - A fog is a nearer far plane. A sky color is the color of the ambient light. An hour moves the sun. All three are for the draw only.
 - The plan of the primitives follows. It stays as the design.
+- **Ideas for later** (owner, 2026-12-10; the S2b closes with the tag and the textured effect):
+  - A real fog and a real sky color (they need the shaders).
+  - A model for a human (it comes from the skeleton).
+  - A glow or an outline for an entity.
+  - Music in a stream by registry, with a fade between areas.
+  - A field of view and a zoom (a scope, a cutscene, a speed effect).
+  - A visual-only animation of an entity (a spin, a float, a swinging door).
+  - A trail, or a line between two points (a laser, a rope, a line of aim).
+  - Richer widgets: a counter, a simple minimap, a score list.
+  - Weather as visual particles (rain, snow).
+  Each one follows the same mold: a packet type with an exact size, limits, a budget, a fuzz target, and a client that only draws.
 
 - **Effect.** `kind` (1 byte) from a fixed list (smoke, sparks, blood, dust, explosion flash), a place (3 floats), a direction (3 floats), a scale and a count with limits. The client draws it with its own particle code.
 - **Entity look.** An entity (a human, an item or an object by its number in the game), and a model or a texture number of a registry. The client draws the entity with that file until the server sends the base look again or the entity goes. It never changes the collision or the simulation.

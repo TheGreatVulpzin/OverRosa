@@ -42,12 +42,15 @@
 #define WIRE_TYPE_TINT 0x48
 #define WIRE_TYPE_SKY 0x49
 #define WIRE_TYPE_MARKER 0x4a
-#define WIRE_EFFECT_SIZE 35
+#define WIRE_TYPE_TAG 0x4b
+#define WIRE_TYPE_SCENE_LAST WIRE_TYPE_TAG
+#define WIRE_EFFECT_SIZE 37
 #define WIRE_LOOK_SIZE 12
 #define WIRE_CAMERA_SIZE 39
 #define WIRE_TINT_SIZE 11
 #define WIRE_SKY_SIZE 15
 #define WIRE_MARKER_SIZE 40
+#define WIRE_TAG_SIZE 50
 #define WIRE_GAME_PACKET_MAX WIRE_WIDGET_SIZE
 /* The limits of the fields. A value outside them makes the whole packet bad. */
 #define WIRE_PLACE_MAX 100000.0f
@@ -80,6 +83,8 @@
 #define WIRE_HOURS_PER_DAY 24.0f
 #define WIRE_MARKER_SLOTS 8
 #define WIRE_MARKER_TEXT_SIZE 16
+#define WIRE_TAG_SLOTS 16
+#define WIRE_TAG_TEXT_SIZE 24
 
 typedef struct WireRing {
     uint8_t api;
@@ -138,10 +143,12 @@ typedef enum WireEffectKind {
     WIRE_EFFECT_KIND_COUNT
 } WireEffectKind;
 
-/* A short effect that the client draws with its own particle code. "dir" has each part from -1 to 1. */
+/* A short effect. "dir" has each part from -1 to 1. "texture" 0: the client draws it with its own particle code. Else it is
+ * a number of the texture registry, and the client draws each particle as a flat picture that turns to the camera. */
 typedef struct WireEffect {
     uint8_t kind;
     uint8_t count;
+    uint16_t texture;
     float scale;
     float place[3];
     float dir[3];
@@ -228,6 +235,29 @@ typedef struct WireMarker {
     char text[WIRE_MARKER_TEXT_SIZE];
 } WireMarker;
 
+typedef enum WireTagKind {
+    WIRE_TAG_CLEAR,
+    /* A text over the head of a human, over an item or over an object, by its number in the game. */
+    WIRE_TAG_HUMAN,
+    WIRE_TAG_ITEM,
+    WIRE_TAG_OBJECT,
+    /* A text at a place of the world. */
+    WIRE_TAG_PLACE,
+    WIRE_TAG_KIND_COUNT
+} WireTagKind;
+
+/* A line of text that the client draws in the world, next to the name tags of the game. An entity tag follows the
+ * entity and goes away when the entity is gone. "index" is the entity number (0 for a place). */
+typedef struct WireTag {
+    uint8_t kind;
+    uint8_t slot;
+    uint16_t index;
+    uint16_t tenths;
+    float place[3];
+    uint8_t color[3];
+    char text[WIRE_TAG_TEXT_SIZE];
+} WireTag;
+
 /* Say if a packet starts with the magic of the game and has a type byte. Return the type, or -1. */
 int wire_type(const uint8_t *packet, size_t length);
 
@@ -279,5 +309,7 @@ size_t wire_sky_write(uint8_t *out, size_t room, const WireSky *sky);
 int wire_sky_read(const uint8_t *packet, size_t length, WireSky *sky);
 size_t wire_marker_write(uint8_t *out, size_t room, const WireMarker *marker);
 int wire_marker_read(const uint8_t *packet, size_t length, WireMarker *marker);
+size_t wire_tag_write(uint8_t *out, size_t room, const WireTag *tag);
+int wire_tag_read(const uint8_t *packet, size_t length, WireTag *tag);
 
 #endif /* SR_WIRE_H */

@@ -549,6 +549,8 @@ static void draw_color(const ClientRenderOptions *options)
     glDepthMask(0);
     if (!cl_data_audio_input_blocked && cl_data_keyboard[KEY_NAMES])
         draw_name_tags();
+    /* The tags and the textured effects of a server (slice S2b). */
+    scene_draw_world();
     glDepthMask(1);
     if (options->framebuffer)
         bind_framebuffer(0);

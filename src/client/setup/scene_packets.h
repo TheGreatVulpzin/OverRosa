@@ -14,6 +14,7 @@ void scene_camera(const WireCamera *camera);
 void scene_tint(const WireTint *tint);
 void scene_sky(const WireSky *sky);
 void scene_marker(const WireMarker *marker);
+void scene_tag(const WireTag *tag);
 
 /* Take every scene state away. */
 void scene_clear_all(void);
@@ -36,6 +37,10 @@ int scene_sky_far(float *distance);
 /* Draw the tint, the fade and the markers on the 2D layer. */
 void scene_draw(void);
 
+/* Draw the tags and the textured particles in the world. Call it in the color pass, after the name tags of the game, with
+ * the depth test on and the depth write off. */
+void scene_draw_world(void);
+
 /* What a smoke test can ask. */
 typedef struct SceneStats {
     uint32_t effects;
@@ -45,8 +50,11 @@ typedef struct SceneStats {
     uint32_t tints;
     uint32_t skies;
     uint32_t markers;
+    uint32_t tags;
+    uint32_t textured_particles;
     int looks_active;
     int markers_active;
+    int tags_active;
     int hold_active;
     int shake_active;
     int fade_active;

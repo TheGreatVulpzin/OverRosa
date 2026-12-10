@@ -478,7 +478,7 @@ HostVerdict host_on_packet(Host *host, const HostAddress *from, const uint8_t *p
         return HOST_PACKET_GAME;
     /* These packets go only from a server to a client. The game must not see one that a peer sends. */
     if (type == WIRE_TYPE_RING || type == WIRE_TYPE_SOUND_AT || type == WIRE_TYPE_SOUND_TO || type == WIRE_TYPE_WIDGET ||
-        (type >= WIRE_TYPE_EFFECT && type <= WIRE_TYPE_MARKER))
+        (type >= WIRE_TYPE_EFFECT && type <= WIRE_TYPE_SCENE_LAST))
         return HOST_PACKET_HOST;
     if (type == WIRE_TYPE_ANSWER) {
         on_answer(host, from, packet, length, now_ms);
@@ -666,17 +666,25 @@ size_t host_show_effect(Host *host, const HostAddress *to, const HostEffect *eff
                         uint8_t out[WIRE_GAME_PACKET_MAX])
 {
     WireEffect wire;
-    Entry *entry;
+    Entry *entry = NULL;
     size_t length;
     int i;
 
     if (host == NULL || to == NULL || effect == NULL || out == NULL || effect->kind < 0 || effect->kind > 255 ||
         effect->count < 0 || effect->count > 255)
         return 0;
-    entry = scene_entry(host, to, now_ms);
-    if (entry == NULL)
-        return 0;
     memset(&wire, 0, sizeof wire);
+    /* A key that is NULL or empty keeps the particles of the game. */
+    if (effect->texture != NULL && effect->texture[0] != 0) {
+        const AssetRegistry *registry = client_registry(host, to, ASSET_KIND_TEXTURE, now_ms, &entry);
+        int number = registry != NULL ? asset_registry_find_key(registry, effect->texture) : -1;
+
+        if (number < 0)
+            return 0;
+        wire.texture = (uint16_t)number;
+    }
+    if (entry == NULL && (entry = scene_entry(host, to, now_ms)) == NULL)
+        return 0;
     wire.kind = (uint8_t)effect->kind;
     wire.count = (uint8_t)effect->count;
     wire.scale = effect->scale;
@@ -825,6 +833,40 @@ size_t host_set_marker(Host *host, const HostAddress *to, const HostMarker *mark
         memcpy(wire.text, marker->text, length);
     }
     length = wire_marker_write(out, WIRE_GAME_PACKET_MAX, &wire);
+    return length > 0 && budget_take(entry, BUDGET_SCENE, now_ms) ? length : 0;
+}
+
+size_t host_set_tag(Host *host, const HostAddress *to, const HostTag *tag, uint64_t now_ms,
+                    uint8_t out[WIRE_GAME_PACKET_MAX])
+{
+    WireTag wire;
+    Entry *entry;
+    size_t length;
+    int i;
+
+    if (host == NULL || to == NULL || tag == NULL || out == NULL || tag->kind < 0 || tag->kind > 255 || tag->slot < 0 ||
+        tag->slot > 255 || tag->index < 0 || tag->index > 65535 || tag->tenths < 0 || tag->tenths > 65535 ||
+        !bytes_ok(tag->color, 3))
+        return 0;
+    entry = scene_entry(host, to, now_ms);
+    if (entry == NULL)
+        return 0;
+    memset(&wire, 0, sizeof wire);
+    wire.kind = (uint8_t)tag->kind;
+    wire.slot = (uint8_t)tag->slot;
+    wire.index = (uint16_t)tag->index;
+    wire.tenths = (uint16_t)tag->tenths;
+    for (i = 0; i < 3; i++) {
+        wire.place[i] = tag->place[i];
+        wire.color[i] = (uint8_t)tag->color[i];
+    }
+    if (tag->text != NULL) {
+        length = strlen(tag->text);
+        if (length >= WIRE_TAG_TEXT_SIZE)
+            return 0;
+        memcpy(wire.text, tag->text, length);
+    }
+    length = wire_tag_write(out, WIRE_GAME_PACKET_MAX, &wire);
     return length > 0 && budget_take(entry, BUDGET_SCENE, now_ms) ? length : 0;
 }
 

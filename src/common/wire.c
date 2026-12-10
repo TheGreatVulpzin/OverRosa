@@ -305,11 +305,13 @@ static int packet_is(const uint8_t *packet, size_t length, uint8_t type, size_t 
     return length == size && wire_type(packet, length) == type;
 }
 
-/* effect: kind (1), count (1), scale (4), place (12), dir (12) */
+/* effect: kind (1), count (1), texture (2), scale (4), place (12), dir (12) */
 
 static int effect_ok(const WireEffect *effect)
 {
-    return effect->kind < WIRE_EFFECT_KIND_COUNT && effect->count >= 1 && effect->count <= WIRE_EFFECT_COUNT_MAX &&
+    int texture_ok = effect->texture == 0 || (effect->texture >= ASSET_TEXTURE_FIRST && effect->texture < ASSET_TEXTURE_END);
+
+    return texture_ok && effect->kind < WIRE_EFFECT_KIND_COUNT && effect->count >= 1 && effect->count <= WIRE_EFFECT_COUNT_MAX &&
            effect->scale >= WIRE_EFFECT_SCALE_MIN && effect->scale <= WIRE_EFFECT_SCALE_MAX &&
            floats_within(effect->place, 3, WIRE_PLACE_MAX) && floats_within(effect->dir, 3, 1.0f);
 }
@@ -321,9 +323,10 @@ size_t wire_effect_write(uint8_t *out, size_t room, const WireEffect *effect)
     put_header(out, WIRE_TYPE_EFFECT);
     out[5] = effect->kind;
     out[6] = effect->count;
-    put_float(out + 7, effect->scale);
-    put_floats(out + 11, effect->place, 3);
-    put_floats(out + 23, effect->dir, 3);
+    put16(out + 7, effect->texture);
+    put_float(out + 9, effect->scale);
+    put_floats(out + 13, effect->place, 3);
+    put_floats(out + 25, effect->dir, 3);
     return WIRE_EFFECT_SIZE;
 }
 
@@ -337,8 +340,9 @@ int wire_effect_read(const uint8_t *packet, size_t length, WireEffect *effect)
     memset(&read, 0, sizeof read);
     read.kind = packet[5];
     read.count = packet[6];
-    if (!get_float(packet + 7, &read.scale) || !get_floats(packet + 11, read.place, 3) ||
-        !get_floats(packet + 23, read.dir, 3) || !effect_ok(&read))
+    read.texture = get16(packet + 7);
+    if (!get_float(packet + 9, &read.scale) || !get_floats(packet + 13, read.place, 3) ||
+        !get_floats(packet + 25, read.dir, 3) || !effect_ok(&read))
         return 0;
     *effect = read;
     return 1;
@@ -569,5 +573,59 @@ int wire_marker_read(const uint8_t *packet, size_t length, WireMarker *marker)
     if (!get_floats(packet + 9, read.place, 3) || !marker_ok(&read))
         return 0;
     *marker = read;
+    return 1;
+}
+
+/* tag: kind (1), slot (1), index (2), tenths (2), place (12), color (3), text (24) */
+
+static int tag_ok(const WireTag *tag)
+{
+    int by_entity = tag->kind >= WIRE_TAG_HUMAN && tag->kind <= WIRE_TAG_OBJECT;
+
+    if (tag->kind >= WIRE_TAG_KIND_COUNT || tag->slot >= WIRE_TAG_SLOTS || !text_ok(tag->text, WIRE_TAG_TEXT_SIZE))
+        return 0;
+    if (tag->kind == WIRE_TAG_CLEAR)
+        return tag->index == 0 && tag->tenths == 0 && floats_zero(tag->place, 3) && bytes_zero(tag->color, 3) &&
+               tag->text[0] == 0;
+    if (tag->tenths < 1 || tag->tenths > WIRE_SCENE_TENTHS_MAX || tag->text[0] == 0)
+        return 0;
+    /* An entity tag has no place, and a place tag has no entity. */
+    if (by_entity)
+        return tag->index < WIRE_LOOK_INDEX_MAX && floats_zero(tag->place, 3);
+    return tag->index == 0 && floats_within(tag->place, 3, WIRE_PLACE_MAX);
+}
+
+size_t wire_tag_write(uint8_t *out, size_t room, const WireTag *tag)
+{
+    if (room < WIRE_TAG_SIZE || !tag_ok(tag))
+        return 0;
+    put_header(out, WIRE_TYPE_TAG);
+    out[5] = tag->kind;
+    out[6] = tag->slot;
+    put16(out + 7, tag->index);
+    put16(out + 9, tag->tenths);
+    put_floats(out + 11, tag->place, 3);
+    memcpy(out + 23, tag->color, 3);
+    memcpy(out + 26, tag->text, WIRE_TAG_TEXT_SIZE);
+    return WIRE_TAG_SIZE;
+}
+
+int wire_tag_read(const uint8_t *packet, size_t length, WireTag *tag)
+{
+    WireTag read;
+
+    memset(tag, 0, sizeof *tag);
+    if (!packet_is(packet, length, WIRE_TYPE_TAG, WIRE_TAG_SIZE))
+        return 0;
+    memset(&read, 0, sizeof read);
+    read.kind = packet[5];
+    read.slot = packet[6];
+    read.index = get16(packet + 7);
+    read.tenths = get16(packet + 9);
+    memcpy(read.color, packet + 23, 3);
+    memcpy(read.text, packet + 26, WIRE_TAG_TEXT_SIZE);
+    if (!get_floats(packet + 11, read.place, 3) || !tag_ok(&read))
+        return 0;
+    *tag = read;
     return 1;
 }

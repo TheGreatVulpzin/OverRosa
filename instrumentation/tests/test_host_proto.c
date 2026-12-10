@@ -1603,6 +1603,7 @@ static int read_camera_any(const uint8_t *p, size_t n, void *out) { return wire_
 static int read_tint_any(const uint8_t *p, size_t n, void *out) { return wire_tint_read(p, n, out); }
 static int read_sky_any(const uint8_t *p, size_t n, void *out) { return wire_sky_read(p, n, out); }
 static int read_marker_any(const uint8_t *p, size_t n, void *out) { return wire_marker_read(p, n, out); }
+static int read_tag_any(const uint8_t *p, size_t n, void *out) { return wire_tag_read(p, n, out); }
 
 static void test_scene_wire(void)
 {
@@ -1630,6 +1631,13 @@ static void test_scene_wire(void)
     check("scene wire: effect roundtrip", wire_effect_read(data, length, &effect_back) && effect_back.kind == WIRE_EFFECT_SPARKS &&
                                               effect_back.count == 8 && effect_back.scale == 2.0f && effect_back.dir[1] == 1.0f);
     check_scene_sizes("effect", data, length, read_effect_any);
+    effect.texture = ASSET_TEXTURE_FIRST;
+    length = wire_effect_write(data, sizeof data, &effect);
+    check("scene wire: effect with a texture", length == WIRE_EFFECT_SIZE && wire_effect_read(data, length, &effect_back) &&
+                                                   effect_back.texture == ASSET_TEXTURE_FIRST);
+    effect.texture = 5;
+    check("scene wire: effect with a base texture number", wire_effect_write(data, sizeof data, &effect) == 0);
+    effect.texture = 0;
     effect.count = 0;
     check("scene wire: effect with no count", wire_effect_write(data, sizeof data, &effect) == 0);
     effect.count = WIRE_EFFECT_COUNT_MAX + 1;
@@ -1790,6 +1798,49 @@ static void test_scene_wire(void)
     memset(&marker, 0, sizeof marker);
     marker.slot = 3;
     check("scene wire: marker clear", wire_marker_write(data, sizeof data, &marker) == WIRE_MARKER_SIZE);
+
+    {
+        WireTag tag, tag_back;
+
+        memset(&tag, 0, sizeof tag);
+        tag.kind = WIRE_TAG_HUMAN;
+        tag.slot = 15;
+        tag.index = 12;
+        tag.tenths = 100;
+        tag.color[1] = 200;
+        strcpy(tag.text, "Sheriff");
+        length = wire_tag_write(data, sizeof data, &tag);
+        check("scene wire: tag has its size", length == WIRE_TAG_SIZE && data[4] == WIRE_TYPE_TAG);
+        check("scene wire: tag roundtrip", wire_tag_read(data, length, &tag_back) && tag_back.index == 12 && tag_back.slot == 15 &&
+                                               strcmp(tag_back.text, "Sheriff") == 0);
+        check_scene_sizes("tag", data, length, read_tag_any);
+        tag.place[0] = 1.0f;
+        check("scene wire: a tag of an entity with a place", wire_tag_write(data, sizeof data, &tag) == 0);
+        tag.place[0] = 0.0f;
+        tag.index = WIRE_LOOK_INDEX_MAX;
+        check("scene wire: a tag of an entity over the limit", wire_tag_write(data, sizeof data, &tag) == 0);
+        tag.index = 3;
+        tag.slot = WIRE_TAG_SLOTS;
+        check("scene wire: a tag in a slot over the limit", wire_tag_write(data, sizeof data, &tag) == 0);
+        tag.slot = 0;
+        memset(tag.text, 0, sizeof tag.text);
+        check("scene wire: a tag with no text", wire_tag_write(data, sizeof data, &tag) == 0);
+        strcpy(tag.text, "Bank");
+        tag.kind = WIRE_TAG_PLACE;
+        check("scene wire: a tag of a place with an entity", wire_tag_write(data, sizeof data, &tag) == 0);
+        tag.index = 0;
+        tag.place[1] = 50.0f;
+        check("scene wire: a tag of a place", wire_tag_write(data, sizeof data, &tag) == WIRE_TAG_SIZE);
+        tag.place[2] = nan;
+        check("scene wire: a tag at a place that is not a number", wire_tag_write(data, sizeof data, &tag) == 0);
+        tag.place[2] = 0.0f;
+        memset(tag.text, 'a', WIRE_TAG_TEXT_SIZE);
+        check("scene wire: a tag text with no end", wire_tag_write(data, sizeof data, &tag) == 0);
+        memset(&tag, 0, sizeof tag);
+        check("scene wire: tag clear", wire_tag_write(data, sizeof data, &tag) == WIRE_TAG_SIZE);
+        tag.tenths = 1;
+        check("scene wire: tag clear with a time", wire_tag_write(data, sizeof data, &tag) == 0);
+    }
 }
 
 static void test_peer_api(void)
@@ -1952,6 +2003,13 @@ static void test_game_packets(void)
         effect.scale = 1.0f;
         length = host_show_effect(host, &a, &effect, at, out);
         check("scene: an effect", length == WIRE_EFFECT_SIZE && wire_effect_read(out, length, &effect_read) && effect_read.count == 4);
+        effect.texture = "alpha:flag";
+        length = host_show_effect(host, &a, &effect, at, out);
+        check("scene: an effect with a texture key", length == WIRE_EFFECT_SIZE && wire_effect_read(out, length, &effect_read) &&
+                                                         effect_read.texture == asset_registry_find(&client_textures, "alpha", "flag"));
+        effect.texture = "alpha:alarm";
+        check("scene: an effect with a sound key", host_show_effect(host, &a, &effect, at, out) == 0);
+        effect.texture = NULL;
         effect.count = 0;
         check("scene: an effect with no count", host_show_effect(host, &a, &effect, at, out) == 0);
         effect.count = 256;
@@ -2007,10 +2065,23 @@ static void test_game_packets(void)
         check("scene: a marker text too long", host_set_marker(host, &a, &marker, at, out) == 0);
         marker.text = "Goal";
         check("scene: a marker", host_set_marker(host, &a, &marker, at, out) == WIRE_MARKER_SIZE);
+        {
+            HostTag tag = {WIRE_TAG_ITEM, 2, 40, 50, {0.0f, 0.0f, 0.0f}, {255, 255, 255}, "Sword"};
+            WireTag tag_read;
 
-        /* The scene budget is WIRE_SCENE_PER_SECOND: 6 calls above made 6 (look x2, fade, tint, hour, marker). */
+            length = host_set_tag(host, &a, &tag, at, out);
+            check("scene: a tag", length == WIRE_TAG_SIZE && wire_tag_read(out, length, &tag_read) && tag_read.index == 40 &&
+                                      strcmp(tag_read.text, "Sword") == 0);
+            tag.color[0] = 300;
+            check("scene: a tag color over a byte", host_set_tag(host, &a, &tag, at, out) == 0);
+            tag.color[0] = 255;
+            tag.text = "A text that is longer than twenty three";
+            check("scene: a tag text too long", host_set_tag(host, &a, &tag, at, out) == 0);
+        }
+
+        /* The scene budget is WIRE_SCENE_PER_SECOND: 7 calls above made 7 (look x2, fade, tint, hour, marker, tag). */
         length = 1;
-        for (m = 6; m < WIRE_SCENE_PER_SECOND; m++)
+        for (m = 7; m < WIRE_SCENE_PER_SECOND; m++)
             length = length && host_set_marker(host, &a, &marker, at, out) == WIRE_MARKER_SIZE;
         check("scene: the packets of the budget", length != 0);
         check("scene: a packet above the budget", host_set_marker(host, &a, &marker, at, out) == 0);

@@ -269,8 +269,10 @@ static int peer_api(uint32_t ip, int port)
 static int welcome_scene(uintptr_t socket, const HostAddress *peer, const void *from, int from_length, uint64_t now_ms)
 {
     uint8_t packet[WIRE_GAME_PACKET_MAX];
-    size_t length[7];
-    HostEffect effect = {WIRE_EFFECT_SPARKS, 8, 1.0f, {0.0f, 3.0f, 0.0f}, {0.0f, 1.0f, 0.0f}};
+    size_t length[9];
+    HostEffect effect = {WIRE_EFFECT_SPARKS, 8, 1.0f, {0.0f, 3.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, NULL};
+    HostEffect picture = {WIRE_EFFECT_SMOKE, 6, 1.0f, {0.0f, 3.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, NULL};
+    HostTag tag = {WIRE_TAG_PLACE, 0, 0, 100, {0.0f, 4.0f, 0.0f}, {255, 255, 255}, "Welcome tag"};
     HostTint tint = {{40, 80, 255, 60}, 60};
     HostSky sky = {WIRE_SKY_HOUR, 6.0f, {0, 0, 0}, 600};
     HostCamera camera = {WIRE_CAMERA_SHAKE, 0.3f, 10, {0, 0, 0}, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}};
@@ -280,7 +282,7 @@ static int welcome_scene(uintptr_t socket, const HostAddress *peer, const void *
     int sent = 0, i;
 
     memset(length, 0, sizeof length);
-    for (i = 0; i < 7; i++) {
+    for (i = 0; i < 9; i++) {
         switch (i) {
         case 0: length[i] = host_show_effect(g_host, peer, &effect, now_ms, packet); break;
         case 1: length[i] = host_set_tint(g_host, peer, &tint, now_ms, packet); break;
@@ -288,9 +290,17 @@ static int welcome_scene(uintptr_t socket, const HostAddress *peer, const void *
         case 3: length[i] = host_set_camera(g_host, peer, &camera, now_ms, packet); break;
         case 4: length[i] = host_set_marker(g_host, peer, &mark, now_ms, packet); break;
         case 5: length[i] = host_set_marker(g_host, peer, &arrow, now_ms, packet); break;
-        default:
+        case 6:
             look.texture = g_policy.welcome_icon[0] != 0 ? g_policy.welcome_icon : NULL;
             length[i] = look.texture != NULL ? host_set_look(g_host, peer, &look, now_ms, packet) : 0;
+            break;
+        case 7:
+            /* The same picture as a textured effect. */
+            picture.texture = g_policy.welcome_icon[0] != 0 ? g_policy.welcome_icon : NULL;
+            length[i] = picture.texture != NULL ? host_show_effect(g_host, peer, &picture, now_ms, packet) : 0;
+            break;
+        default:
+            length[i] = host_set_tag(g_host, peer, &tag, now_ms, packet);
             break;
         }
         if (length[i] > 0 && os_sendto(socket, (const char *)packet, (int)length[i], 0, from, from_length) == (int)length[i])

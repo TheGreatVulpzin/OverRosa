@@ -268,6 +268,7 @@ typedef struct HostEffect {
     float scale;
     float place[3];
     float dir[3];
+    const char *texture; /* a key of a picture of a mod, or NULL for the particles of the game */
 } HostEffect;
 
 size_t host_show_effect(Host *host, const HostAddress *to, const HostEffect *effect, uint64_t now_ms,
@@ -326,5 +327,20 @@ typedef struct HostMarker {
 
 size_t host_set_marker(Host *host, const HostAddress *to, const HostMarker *marker, uint64_t now_ms,
                        uint8_t out[WIRE_GAME_PACKET_MAX]);
+
+/* A line of text in the world: over a human, an item or an object (WireTagKind, "index" is its number in the game), or
+ * at a place. "text" is printable ASCII, at most 23 characters. A kind 0 with every other field 0 clears the slot. */
+typedef struct HostTag {
+    int kind;
+    int slot;
+    int index;
+    int tenths;
+    float place[3];
+    int color[3];
+    const char *text;
+} HostTag;
+
+size_t host_set_tag(Host *host, const HostAddress *to, const HostTag *tag, uint64_t now_ms,
+                    uint8_t out[WIRE_GAME_PACKET_MAX]);
 
 #endif /* SR_HOST_H */
