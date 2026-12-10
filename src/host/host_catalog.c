@@ -229,7 +229,7 @@ static int file_add(Scan *scan, const char *relative, const char *full)
 
 static int file_path_compare(const void *a, const void *b)
 {
-    return _stricmp((*(const HostFile *const *)a)->path, (*(const HostFile *const *)b)->path);
+    return host_stricmp((*(const HostFile *const *)a)->path, (*(const HostFile *const *)b)->path);
 }
 
 /* Walk a folder of the mod. "relative" is the path inside the mod ("" for the mod folder). */
