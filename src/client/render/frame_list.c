@@ -12,6 +12,7 @@
 #include "math/rotate.h"
 #include "math/small_vectors.h"
 #include "render/lists.h"
+#include "setup/scene_packets.h"
 #include "setup/timers.h"
 #include "sr_runtime.h"
 #include "util.h"
@@ -77,9 +78,13 @@ static void add_humans(void)
         int skin = human_texture_id(i);
         vec3 rot[3], pos;
         uint32_t flags;
+        int look_model, look_texture;
 
         if (human->active == 0)
             continue;
+        /* A look of the server (slice S2b) gives the human a skin. */
+        if (scene_look_find(WIRE_LOOK_HUMAN, i, &look_model, &look_texture) && look_texture != 0)
+            skin = look_texture;
         resetorientation(rot);
         add_model(human_model_id(i), skin, skin, FLAG_SHADOW, &origin, rot);
         flags = head_flags(i);
@@ -185,8 +190,17 @@ static void add_objects(void)
         if (object->active == 0 || object->state == OBJECT_BROKEN)
             continue;
         distance = vectordistance(&cl_data_audio_camera.pos, &object->pos);
-        add_model(g_modellist.vehicle[object->type], g_textures.paint[object->color], g_textures.paint[0],
-                  FLAG_SHADOW, &object->pos, object->rot);
+        int look_model, look_texture;
+        int body = g_modellist.vehicle[object->type], paint = g_textures.paint[object->color];
+
+        /* A look of the server (slice S2b): a model and a texture from the registries. */
+        if (scene_look_find(WIRE_LOOK_OBJECT, i, &look_model, &look_texture)) {
+            if (look_model != 0)
+                body = look_model;
+            if (look_texture != 0)
+                paint = look_texture;
+        }
+        add_model(body, paint, g_textures.paint[0], FLAG_SHADOW, &object->pos, object->rot);
         if (object->health < 1) {
             /* The last entry of the list, also when the list was full. */
             FrameEntry *last = &cl_data_frame_models[cl_data_frame_model_count - 1];
@@ -317,8 +331,16 @@ static void add_items(void)
             add_bills(item);
             continue;
         }
+        int look_model, look_texture, model = frame_item_model(item->type);
+
         texture = item_texture(item);
-        add_model(frame_item_model(item->type), texture, texture, FLAG_SHADOW, &item->pos, item->rot);
+        if (scene_look_find(WIRE_LOOK_ITEM, i, &look_model, &look_texture)) {
+            if (look_model != 0)
+                model = look_model;
+            if (look_texture != 0)
+                texture = look_texture;
+        }
+        add_model(model, texture, texture, FLAG_SHADOW, &item->pos, item->rot);
     }
 }
 

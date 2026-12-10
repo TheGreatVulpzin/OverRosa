@@ -71,7 +71,7 @@ def write_game_server_mods(folder, game_folder=None, world=False, registry=False
                           "[smoke_gun_mag]\nmass=0.5\nsize=0.0625,0.125,0.25\nammo=25\nfits_in=smoke_gun, AK-47\n", encoding="ascii")
         (mods / "smoke.reg/mod.ini").write_text("id=smoke.reg\nname=Smoke Registry\nversion=1.0\nmin_api=1\nrequired=1\n", encoding="ascii")
         (folder / "overrosa/host.ini").write_text("welcome_sound=smoke.reg:smoke_bell\nwelcome_message=Welcome to the smoke test\n"
-                                                  "welcome_icon=smoke.reg:smoke_flag\n", encoding="ascii")
+                                                  "welcome_icon=smoke.reg:smoke_flag\nwelcome_scene=1\n", encoding="ascii")
     (folder / "overrosa/motd.txt").write_text("Welcome to the game server of the smoke test.\n", encoding="ascii")
 
 

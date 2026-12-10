@@ -256,4 +256,75 @@ typedef struct HostWidget {
 size_t host_show_widget(Host *host, const HostAddress *to, const HostWidget *widget, uint64_t now_ms,
                         uint8_t out[WIRE_GAME_PACKET_MAX]);
 
+/* ---- the scene packets of slice S2b (docs/protocol.md) ----
+ *
+ * The same rules as the calls above: the call returns the length of the packet, or 0 when the client must get no
+ * packet or a value breaks the limits of wire.h. A file is a key "<mod id>:<name>". A client gets at most
+ * WIRE_EFFECTS_PER_SECOND effects and WIRE_SCENE_PER_SECOND of the other packets in one second. The kinds are the
+ * enums of wire.h. A kind 0 with every other field 0 clears (a camera, a tint, a sky, a marker, a look). */
+typedef struct HostEffect {
+    int kind; /* WireEffectKind */
+    int count;
+    float scale;
+    float place[3];
+    float dir[3];
+} HostEffect;
+
+size_t host_show_effect(Host *host, const HostAddress *to, const HostEffect *effect, uint64_t now_ms,
+                        uint8_t out[WIRE_GAME_PACKET_MAX]);
+
+/* The look of an entity (WireLookEntity) by its number in the game. "model" and "texture" are keys, or NULL for the
+ * base file. Both NULL take the look away. */
+typedef struct HostLook {
+    int entity;
+    int index;
+    const char *model;
+    const char *texture;
+} HostLook;
+
+size_t host_set_look(Host *host, const HostAddress *to, const HostLook *look, uint64_t now_ms,
+                     uint8_t out[WIRE_GAME_PACKET_MAX]);
+
+typedef struct HostCamera {
+    int kind; /* WireCameraKind */
+    float strength;
+    int tenths;
+    int color[3];
+    float pos[3];
+    float target[3];
+} HostCamera;
+
+size_t host_set_camera(Host *host, const HostAddress *to, const HostCamera *camera, uint64_t now_ms,
+                       uint8_t out[WIRE_GAME_PACKET_MAX]);
+
+typedef struct HostTint {
+    int rgba[4];
+    int tenths;
+} HostTint;
+
+size_t host_set_tint(Host *host, const HostAddress *to, const HostTint *tint, uint64_t now_ms,
+                     uint8_t out[WIRE_GAME_PACKET_MAX]);
+
+typedef struct HostSky {
+    int kind; /* WireSkyKind */
+    float value;
+    int color[3];
+    int tenths;
+} HostSky;
+
+size_t host_set_sky(Host *host, const HostAddress *to, const HostSky *sky, uint64_t now_ms,
+                    uint8_t out[WIRE_GAME_PACKET_MAX]);
+
+typedef struct HostMarker {
+    int kind; /* WireMarkerKind */
+    int slot;
+    int tenths;
+    float place[3];
+    int color[3];
+    const char *text; /* printable ASCII, at most 15 characters, or NULL */
+} HostMarker;
+
+size_t host_set_marker(Host *host, const HostAddress *to, const HostMarker *marker, uint64_t now_ms,
+                       uint8_t out[WIRE_GAME_PACKET_MAX]);
+
 #endif /* SR_HOST_H */

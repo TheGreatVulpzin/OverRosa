@@ -1,5 +1,5 @@
-/* The fuzzer of the readers of the OverRosa game packets (slice S2): the sound at a place, the sound to
- * the player and the screen widget (libFuzzer with AddressSanitizer). The input goes to each reader in a
+/* The fuzzer of the readers of the OverRosa game packets (slice S2 and S2b): the sound at a place, the sound to
+ * the player, the screen widget, the effect, the look, the camera, the tint, the sky and the marker (libFuzzer with AddressSanitizer). The input goes to each reader in a
  * buffer of exactly its size, so a read past the end is an error. A packet that a reader takes is written
  * again and read again: the second read must give the same fields. Build and run it with
  * tools\overfuzz.ps1. */
@@ -9,6 +9,18 @@
 #include <string.h>
 
 #include "../../src/common/wire.h"
+
+/* A packet that a reader takes is written again: the length and the second read must match. */
+#define ROUND_TRIP(type, read, write)                                                        \
+    do {                                                                                     \
+        type first, second;                                                                  \
+                                                                                             \
+        if (read(packet, size, &first)) {                                                    \
+            length = write(again, sizeof again, &first);                                     \
+            if (length != size || !read(again, length, &second) || memcmp(&first, &second, sizeof first) != 0) \
+                abort();                                                                     \
+        }                                                                                    \
+    } while (0)
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
@@ -33,6 +45,12 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
             memcmp(&widget, &widget_again, sizeof widget) != 0)
             abort();
     }
+    ROUND_TRIP(WireEffect, wire_effect_read, wire_effect_write);
+    ROUND_TRIP(WireLook, wire_look_read, wire_look_write);
+    ROUND_TRIP(WireCamera, wire_camera_read, wire_camera_write);
+    ROUND_TRIP(WireTint, wire_tint_read, wire_tint_write);
+    ROUND_TRIP(WireSky, wire_sky_read, wire_sky_write);
+    ROUND_TRIP(WireMarker, wire_marker_read, wire_marker_write);
     free(packet);
     return 0;
 }

@@ -109,7 +109,12 @@ Status: built for the sounds and the widgets. Types 0x42 (a sound at a place), 0
 
 ### S2b. More presentation primitives
 
-Not built. Each primitive is one more packet type of the free values, with an exact size, a budget and a fuzz target, like S2.
+Built (2026-12-10), with three more primitives that the owner asked for: a camera that holds a place (with the menu key as the way out), a tint, a sky (fog, ambient color, hour) and a marker or an arrow. The packets are 0x45 to 0x4A (`protocol.md`, "Scene packets"), each with an exact size, a budget and a fuzz target. The host calls are in `host.h` (`host_show_effect`, `host_set_look`, `host_set_camera`, `host_set_tint`, `host_set_sky`, `host_set_marker`) and the client is `src/client/setup/scene_packets.c`. Tests: `test_host_proto`, the fuzz target `wire`, `tools/ring_ignore_test.py`, and the scenario `modregistry` (`welcome_scene=1`). What the client does in this first version:
+
+- The effects use the particles of the game: sparks, stains (blood) and debris. Smoke and dust are debris that fly less far, and a flash is large sparks. Each kind has no texture of its own yet.
+- A look changes the model and the texture of an item and an object, and the texture of a human (the model of a human comes from its skeleton).
+- A fog is a nearer far plane. A sky color is the color of the ambient light. An hour moves the sun. All three are for the draw only.
+- The plan of the primitives follows. It stays as the design.
 
 - **Effect.** `kind` (1 byte) from a fixed list (smoke, sparks, blood, dust, explosion flash), a place (3 floats), a direction (3 floats), a scale and a count with limits. The client draws it with its own particle code.
 - **Entity look.** An entity (a human, an item or an object by its number in the game), and a model or a texture number of a registry. The client draws the entity with that file until the server sends the base look again or the entity goes. It never changes the collision or the simulation.
@@ -257,8 +262,9 @@ All old calls work as before. A server that uses the host library adds `src/comm
 
 - New: `host_play_sound` and `host_show_widget` with `HostWidget` (`host.h`). They make the packets of S2, within a budget for each client and each second.
 - New: the answer flag `WIRE_ANSWER_GAME_PACKETS` and the readers and writers of the game packets (`wire.h`).
-- New: the host drops a packet of the types 0x42 to 0x44 that a peer sends, as it drops a ring. The game never sees one.
-- New in the reference server: the keys `welcome_sound`, `welcome_message` and `welcome_icon` of `host.ini` (`server-host.md`).
+- New: the host drops a packet of the types 0x42 to 0x4A that a peer sends, as it drops a ring. The game never sees one.
+- New (S2b): `host_show_effect`, `host_set_look`, `host_set_camera`, `host_set_tint`, `host_set_sky` and `host_set_marker` with the structs `HostEffect`, `HostLook`, `HostCamera`, `HostTint`, `HostSky` and `HostMarker` (`host.h`). They make the packets 0x45 to 0x4A. The plugin API of SubVulpes can wrap them one to one.
+- New in the reference server: the keys `welcome_sound`, `welcome_message`, `welcome_icon` and `welcome_scene` of `host.ini` (`server-host.md`).
 - `Host` holds the registries of the last set of offered mods, about 400 KB more memory.
 - New: `sr_wide_allowed` (`net/packet.h`, default 1). A server that sets it to 0 never uses an item, object or human index above the tables of the original game, so a client of the original game can always join. The reference server sets it to 1 only when `vanilla=refuse` (`host.ini`). A server that uses the host library sets it from its own policy (for example SubVulpes-SVS from `vanilla` of `host.ini`).
 - New (pull request 17, branch `host-overrides`): `HostConfig.overrides` and `override_count` (`HostModOverride`: id, required, urls). `host_catalog_scan` and `host_catalog_scan_deep` take two more parameters (`overrides`, `override_count`). A caller that has no overrides passes NULL and 0. This answers request 1 of SubVulpes.

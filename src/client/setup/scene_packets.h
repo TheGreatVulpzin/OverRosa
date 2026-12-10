@@ -1,0 +1,61 @@
+/* The scene packets of OverRosa slice S2b on the client: an effect, the look of an entity, a camera effect, a tint of
+ * the screen, the sky and a marker. The reader of game_packets.c checks each packet with wire.c and calls these
+ * functions. Everything here is only for the draw: the simulation never reads it. See docs/protocol.md. */
+#ifndef CL_SETUP_SCENE_PACKETS_H
+#define CL_SETUP_SCENE_PACKETS_H
+
+#include <stdint.h>
+
+#include "../../common/wire.h"
+
+void scene_effect(const WireEffect *effect);
+void scene_look(const WireLook *look);
+void scene_camera(const WireCamera *camera);
+void scene_tint(const WireTint *tint);
+void scene_sky(const WireSky *sky);
+void scene_marker(const WireMarker *marker);
+
+/* Take every scene state away. */
+void scene_clear_all(void);
+
+/* The model and the texture that a look gives to an entity (WireLookEntity) now. Each is 0 when the base file stays.
+ * A number is returned only when its file is loaded. Return 1 when the entity has a look. */
+int scene_look_find(int entity, int index, int *model, int *texture);
+
+/* The camera of the frame: shake and hold change the audio camera before the frame, and the end puts it back, so
+ * the game never sees the change. Call begin and end around the draw of one frame. */
+void scene_camera_begin(void);
+void scene_camera_end(void);
+
+/* The values of the sky for the frame. "tilt" is the angle of the sun from straight up (0 at noon). The functions return
+ * 1 when a packet changes the value. */
+int scene_sky_tilt(float *tilt);
+int scene_sky_ambient(float color[3]);
+int scene_sky_far(float *distance);
+
+/* Draw the tint, the fade and the markers on the 2D layer. */
+void scene_draw(void);
+
+/* What a smoke test can ask. */
+typedef struct SceneStats {
+    uint32_t effects;
+    uint32_t effect_sprites;
+    uint32_t looks;
+    uint32_t cameras;
+    uint32_t tints;
+    uint32_t skies;
+    uint32_t markers;
+    int looks_active;
+    int markers_active;
+    int hold_active;
+    int shake_active;
+    int fade_active;
+    int tint_active;
+    int fog_active;
+    int hour_active;
+    int sky_color_active;
+} SceneStats;
+
+const SceneStats *scene_stats(void);
+
+#endif /* CL_SETUP_SCENE_PACKETS_H */

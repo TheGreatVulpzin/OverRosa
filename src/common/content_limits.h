@@ -113,5 +113,8 @@ typedef char content_batch_files_check[CONTENT_BATCH_FILES * 65 <= 16 * 1024 ? 1
 #define CONTENT_BUDGET_MS 1000
 #define CONTENT_SOUNDS_PER_SECOND 20
 #define CONTENT_WIDGETS_PER_SECOND 8
+/* Slice S2b: effects have the budget of sounds. The other scene packets (look, camera, tint, sky, marker) share one budget. */
+#define CONTENT_EFFECTS_PER_SECOND 20
+#define CONTENT_SCENE_PER_SECOND 8
 
 #endif

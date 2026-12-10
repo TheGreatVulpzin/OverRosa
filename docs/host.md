@@ -61,6 +61,8 @@ A file `items/<file>.ini` is a world file. The host checks it with the reader of
 
 A call returns 0, and the server sends nothing, when the client did not set the game packet flag in its answer (a vanilla client or an older OverRosa), when the policy did not accept it, when its offer is from an older catalog (after a reload it must join again), when the mods of its offer have no such key, when a value is outside the limits, or when the client already got its budget of the second (20 sounds and 8 widgets). A client that did not take an optional mod has no file for the number and ignores the packet.
 
+`host_show_effect`, `host_set_look`, `host_set_camera`, `host_set_tint`, `host_set_sky` and `host_set_marker` (slice S2b) work the same way for the scene packets 0x45 to 0x4A. A look names its files by key. The color, the kind and the time of each call are checked against the limits of `wire.h`: a number outside a byte is refused, not cut. The effects have a budget of 20 and the five other types share a budget of 8 in one second.
+
 The calls take the lock of the module like the other calls. The module builds the registries of a set of offered mods once and keeps them until the catalog or the set changes.
 
 ## What the module checks

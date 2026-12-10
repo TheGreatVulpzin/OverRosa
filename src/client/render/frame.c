@@ -3,6 +3,7 @@
  * The world debug view adds wire boxes, contact points, bonds and wheel shapes.
  */
 #include "render/frame.h"
+#include <string.h>
 #include "client.h"
 #include "gl_slots.h"
 #include "render/atmosphere.h"
@@ -17,6 +18,7 @@
 #include "render/sprite_models.h"
 #include "render/sprites.h"
 #include "render/text.h"
+#include "setup/scene_packets.h"
 #include "setup/timers.h"
 #include "sr_math.h"
 #include "sr_runtime.h"
@@ -103,6 +105,8 @@ static void setup_view(void)
     cl_data_viewport_height = (float)cl_data_render_height;
     cl_data_view_near = 0.0625f;
     cl_data_view_far = 16384.0f;
+    /* A fog of the server (slice S2b) is a nearer far plane. */
+    scene_sky_far(&cl_data_view_far);
     cl_data_view_fov = cl_data_audio_camera.projection;
     cl_data_view_side_right = (vec3){0.7071f, 0.0f, 0.7071f};
     projectvector(&cl_data_view_side_right, &cl_data_view_side_right, cl_data_audio_camera.rot);
@@ -117,13 +121,19 @@ static void setup_light(void)
 {
     const ClientGameView *game = (const ClientGameView *)&sr_data_game;
     float *light = cl_data_light_position;
-    light[0] = (float)(x87_sin(game->sun_tilt) * -x87_cos(game->sun_heading));
-    light[1] = (float)x87_cos(game->sun_tilt);
-    light[2] = (float)(x87_sin(game->sun_tilt) * -x87_sin(game->sun_heading));
+    float tilt = game->sun_tilt, ambient[3];
+    /* An hour of the server (slice S2b) moves the sun for the draw only. */
+    scene_sky_tilt(&tilt);
+    light[0] = (float)(x87_sin(tilt) * -x87_cos(game->sun_heading));
+    light[1] = (float)x87_cos(tilt);
+    light[2] = (float)(x87_sin(tilt) * -x87_sin(game->sun_heading));
     light[3] = 0.0f;
     glLightfv(LIGHT0, LIGHT_POSITION, light);
     getsuncolors();
     getskycolor(cl_data_sky_color);
+    /* A sky color of the server is the color of the ambient light. */
+    if (scene_sky_ambient(ambient))
+        memcpy(cl_data_light_ambient, ambient, sizeof ambient);
     glLightfv(LIGHT0, LIGHT_AMBIENT, cl_data_light_ambient);
     glLightfv(LIGHT0, LIGHT_DIFFUSE, cl_data_light_diffuse);
 }
@@ -544,8 +554,18 @@ static void draw_color(const ClientRenderOptions *options)
         bind_framebuffer(0);
 }
 
-/* Draw one frame: depth and shadows first, then the color pass. The shadow debug key shows only the shadow volumes. */
+static void render_frame_body(void);
+
+/* Draw one frame. A camera effect of the server (slice S2b) changes the camera for the draw only. */
 void __cdecl renderframe(void)
+{
+    scene_camera_begin();
+    render_frame_body();
+    scene_camera_end();
+}
+
+/* Depth and shadows first, then the color pass. The shadow debug key shows only the shadow volumes. */
+static void render_frame_body(void)
 {
     const ClientRenderOptions *options = (const ClientRenderOptions *)&sr_data_option;
     reset_timers();

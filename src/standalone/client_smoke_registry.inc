@@ -5,6 +5,7 @@
  * empty and the widgets go. Included after client_smoke_assets.inc (it uses asset_core_registry). */
 #include "../common/wire.h"
 #include "setup/game_packets.h"
+#include "setup/scene_packets.h"
 /* The width of the item type in the packets (net/packet.h). */
 extern int sr_wide_items;
 #include "setup/registry_reload.h"
@@ -22,7 +23,7 @@ static int registry_welcomed(const SmokeFrame *v)
     const GamePacketStats *stats = game_packets_stats();
 
     (void)v;
-    return stats->sounds >= 1 && stats->widgets >= REGISTRY_WELCOME_WIDGETS;
+    return stats->sounds >= 1 && stats->widgets >= REGISTRY_WELCOME_WIDGETS && scene_stats()->markers >= 2 && scene_stats()->looks >= 1;
 }
 
 static int modregistry(void)
@@ -65,12 +66,28 @@ static int modregistry(void)
     if (!consent_assert("registry-packet-sound", stats->last_sound == sound) ||
         !consent_assert("registry-packet-icon", stats->last_widget_kind == WIRE_WIDGET_ICON && stats->last_widget_value == picture) ||
         !consent_assert("registry-widgets-shown", game_packets_widget_count() == REGISTRY_WELCOME_WIDGETS) ||
-        !consent_assert("registry-no-packet-ignored", stats->ignored == 0 && stats->received == stats->sounds + stats->widgets)) return 0;
+        !consent_assert("registry-no-packet-ignored", stats->ignored == 0 &&
+                            stats->received == stats->sounds + stats->widgets + scene_stats()->effects + scene_stats()->looks +
+                                                   scene_stats()->cameras + scene_stats()->tints + scene_stats()->skies +
+                                                   scene_stats()->markers)) return 0;
+    /* Slice S2b: the welcome shows the scene packets: sparks, a tint, an hour, a shake, two markers and a look. */
+    {
+        const SceneStats *scene = scene_stats();
+
+        if (!consent_assert("scene-effect", scene->effects == 1 && scene->effect_sprites >= 1) ||
+            !consent_assert("scene-tint", scene->tints == 1 && scene->tint_active == 1) ||
+            !consent_assert("scene-sky", scene->skies == 1 && scene->hour_active == 1 && scene->fog_active == 0) ||
+            !consent_assert("scene-camera", scene->cameras == 1) ||
+            !consent_assert("scene-markers", scene->markers == 2 && scene->markers_active == 2) ||
+            !consent_assert("scene-look", scene->looks == 1 && scene->looks_active == 1)) return 0;
+    }
 
     if (!leave_game(main_screen)) return 0;
     return consent_assert("registry-session-off-after-leave", !asset_core_session_active()) &&
            consent_assert("items-gone", item_mods_find("smoke.reg", "smoke_gun") == -1 && sr_data_itemtype[gun].name[0] == 0) &&
            consent_assert("registry-widgets-gone", game_packets_widget_count() == 0) &&
+           consent_assert("scene-gone", scene_stats()->looks_active == 0 && scene_stats()->markers_active == 0 &&
+                                            scene_stats()->tint_active == 0 && scene_stats()->hour_active == 0) &&
            consent_assert("registry-sound-empty", !registry_number_loaded(ASSET_KIND_SOUND, sound) &&
                                                       cl_data_sound_buffers[sound].loaded == 0) &&
            consent_assert("registry-picture-empty", !registry_number_loaded(ASSET_KIND_TEXTURE, picture)) &&

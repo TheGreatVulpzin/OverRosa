@@ -61,6 +61,27 @@ Rules:
 - The numbers come from the registries (`modular.md`, S1): the new files of the mods of the offer, in the order of the offer, and in the order of their names inside a mod. The host and the client count the same way, so a key `<mod id>:<name>` gives the same number on both sides.
 - The host sends these packets only to a client that set bit 1 of the answer flags, so a vanilla client never gets one. The game code of a client never sees them. Tested: the original dedicated server (024d) and the OpenSubRosa server ignore all three types and keep answering queries (`tools/ring_ignore_test.py`).
 
+## Scene packets (UDP, slice S2b)
+
+Six more game packets. They follow the rules of the S2 packets: the host sends them only to a client that set bit 1 of the answer flags, the client acts only on a packet from its server while a session of mods is active, each packet has an exact size, and the fields are little endian. A client gets at most 20 effects (`WIRE_EFFECTS_PER_SECOND`) and 8 scene packets (`WIRE_SCENE_PER_SECOND`, shared by the five other types) in one second. The packets only change what the client draws. The collision, the physics, the damage and the money never read them. A field that a kind does not use is 0, and a packet that breaks this rule gets no reaction.
+
+| Type | Size | Fields after the type |
+| --- | --- | --- |
+| 0x45 effect | 35 bytes | `kind` (1), `count` (1), `scale` (4), `place` (3 floats), `dir` (3 floats) |
+| 0x46 look | 12 bytes | `entity` (1), `index` (2), `model` (2), `texture` (2) |
+| 0x47 camera | 39 bytes | `kind` (1), `strength` (4), `tenths` (2), `color` (3), `pos` (3 floats), `target` (3 floats) |
+| 0x48 tint | 11 bytes | `rgba` (4), `tenths` (2) |
+| 0x49 sky | 15 bytes | `kind` (1), `value` (4), `color` (3), `tenths` (2) |
+| 0x4A marker | 40 bytes | `kind` (1), `slot` (1), `tenths` (2), `place` (3 floats), `color` (3), `text` (16) |
+
+- **Effect.** `kind` is 0 smoke, 1 sparks, 2 blood, 3 dust or 4 flash. `count` is 1 to 32 and `scale` is 0.1 to 10. `dir` has each part from -1 to 1. The client makes the particles with its own code (sparks, stains and debris of the game).
+- **Look.** `entity` is 1 (human), 2 (item) or 3 (object). `index` is below 4096. `model` is 0 or a number of the model registry, and `texture` is 0 or a number of the texture registry. Both 0 take the look away. A human takes a texture only. The client uses a number only while its file is loaded, and it keeps up to 64 looks. A look ends when the server takes it away or when the session ends.
+- **Camera.** `kind` is 0 (clear), 1 (shake), 2 (fade) or 3 (hold). `tenths` is 1 to 600. A shake and a fade have a `strength` above 0 and up to 1, and a fade has a `color`. A hold has `pos` and `target` inside 100000, looks from `pos` at `target`, and has a strength of 0. The player ends a hold with the menu key (Escape). The client changes the camera for the draw only and puts it back after each frame.
+- **Tint.** A color over the screen. A clear has all fields 0. Else the alpha is 1 to 200 (so the player always sees through it) and `tenths` is 1 to 36000.
+- **Sky.** `kind` is 0 (clear), 1 (fog), 2 (color) or 3 (hour). A fog has a `value` from 16 to 4000: the client uses it as the far plane (the view distance). A color sets the color of the ambient light. An hour has a `value` from 0 up to 24 and moves the sun for the draw. `tenths` is 1 to 36000.
+- **Marker.** `kind` is 0 (clear), 1 (a mark over a place) or 2 (an arrow on the screen that points to the place). `slot` is 0 to 7. `text` is printable ASCII, at most 15 characters. `tenths` is 1 to 36000.
+- Tested: `test_host_proto` (the writers, the readers, the host calls and the budgets), the fuzz target `wire` (`tools/overfuzz.ps1`, the six readers), `tools/ring_ignore_test.py` (a server without OverRosa ignores the six types) and the smoke scenario `modregistry` (the server sends all of them as a welcome with `welcome_scene=1`).
+
 ## POST /overrosa/v1/offer
 
 The client sends this after the answer, with the header `X-OverRosa-Session`. The client says what it can accept. The body is JSON, at most 16 KB. The answer is the offer.

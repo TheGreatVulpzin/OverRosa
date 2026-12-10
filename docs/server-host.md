@@ -37,6 +37,7 @@ The server also checks every file of every mod with the rules that the client us
 | `welcome_sound` | a key `<mod id>:<name>` | A new sound of a mod that each client hears 2 seconds after it joins the game. |
 | `welcome_message` | printable ASCII, at most 47 characters | A message on the screen of each client for 8 seconds. |
 | `welcome_icon` | a key `<mod id>:<name>` | A new picture of a mod as an icon, for 8 seconds. |
+| `welcome_scene` | `1` | A demo of the scene packets of slice S2b, once: sparks, a blue tint, an hour of 6, a short shake, two markers, and (with `welcome_icon`) a look of item 0. |
 
 The welcome goes once to each client that reads the game packets and got the mod of the key (`protocol.md`). A vanilla client gets nothing.
 

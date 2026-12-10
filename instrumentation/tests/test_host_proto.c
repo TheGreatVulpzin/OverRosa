@@ -1577,6 +1577,221 @@ static int join_with_offer(Host *host, const HostAddress *from, uint8_t flags, O
 }
 
 /* The version of the protocol that a client and the host talk: the lower of the two (docs/protocol.md). */
+/* One reader of the scene packets: a good packet, a packet one byte short or long, and a packet of another type. */
+static void check_scene_sizes(const char *name, const uint8_t *data, size_t length, int (*read)(const uint8_t *, size_t, void *))
+{
+    uint8_t bigger[WIRE_GAME_PACKET_MAX + 2];
+    uint8_t any[64];
+    char text[96];
+
+    memset(any, 0, sizeof any);
+    snprintf(text, sizeof text, "scene wire: %s one byte short", name);
+    check(text, !read(data, length - 1, any));
+    memcpy(bigger, data, length);
+    bigger[length] = 0;
+    snprintf(text, sizeof text, "scene wire: %s one byte long", name);
+    check(text, !read(bigger, length + 1, any));
+    memcpy(bigger, data, length);
+    bigger[4] = WIRE_TYPE_JOIN;
+    snprintf(text, sizeof text, "scene wire: %s another type", name);
+    check(text, !read(bigger, length, any));
+}
+
+static int read_effect_any(const uint8_t *p, size_t n, void *out) { return wire_effect_read(p, n, out); }
+static int read_look_any(const uint8_t *p, size_t n, void *out) { return wire_look_read(p, n, out); }
+static int read_camera_any(const uint8_t *p, size_t n, void *out) { return wire_camera_read(p, n, out); }
+static int read_tint_any(const uint8_t *p, size_t n, void *out) { return wire_tint_read(p, n, out); }
+static int read_sky_any(const uint8_t *p, size_t n, void *out) { return wire_sky_read(p, n, out); }
+static int read_marker_any(const uint8_t *p, size_t n, void *out) { return wire_marker_read(p, n, out); }
+
+static void test_scene_wire(void)
+{
+    uint8_t data[WIRE_GAME_PACKET_MAX + 1];
+    WireEffect effect, effect_back;
+    WireLook look, look_back;
+    WireCamera camera, camera_back;
+    WireTint tint, tint_back;
+    WireSky sky, sky_back;
+    WireMarker marker, marker_back;
+    size_t length;
+    uint32_t nan_bits = 0x7fc00000u;
+    float nan;
+
+    memcpy(&nan, &nan_bits, sizeof nan);
+
+    memset(&effect, 0, sizeof effect);
+    effect.kind = WIRE_EFFECT_SPARKS;
+    effect.count = 8;
+    effect.scale = 2.0f;
+    effect.place[0] = 100.0f;
+    effect.dir[1] = 1.0f;
+    length = wire_effect_write(data, sizeof data, &effect);
+    check("scene wire: effect has its size", length == WIRE_EFFECT_SIZE && data[4] == WIRE_TYPE_EFFECT);
+    check("scene wire: effect roundtrip", wire_effect_read(data, length, &effect_back) && effect_back.kind == WIRE_EFFECT_SPARKS &&
+                                              effect_back.count == 8 && effect_back.scale == 2.0f && effect_back.dir[1] == 1.0f);
+    check_scene_sizes("effect", data, length, read_effect_any);
+    effect.count = 0;
+    check("scene wire: effect with no count", wire_effect_write(data, sizeof data, &effect) == 0);
+    effect.count = WIRE_EFFECT_COUNT_MAX + 1;
+    check("scene wire: effect with too many", wire_effect_write(data, sizeof data, &effect) == 0);
+    effect.count = 1;
+    effect.kind = WIRE_EFFECT_KIND_COUNT;
+    check("scene wire: effect of a kind that is not known", wire_effect_write(data, sizeof data, &effect) == 0);
+    effect.kind = 0;
+    effect.scale = nan;
+    check("scene wire: effect with a scale that is not a number", wire_effect_write(data, sizeof data, &effect) == 0);
+    effect.scale = 1.0f;
+    effect.dir[0] = 1.5f;
+    check("scene wire: effect with a direction out of the limit", wire_effect_write(data, sizeof data, &effect) == 0);
+    effect.dir[0] = 0.0f;
+    effect.place[2] = WIRE_PLACE_MAX * 2.0f;
+    check("scene wire: effect far away", wire_effect_write(data, sizeof data, &effect) == 0);
+    effect.place[2] = 0.0f;
+    length = wire_effect_write(data, sizeof data, &effect);
+    memset(data + 7, 0xff, 4);
+    check("scene wire: effect with a scale of infinity in the packet", !wire_effect_read(data, length, &effect_back) && effect_back.count == 0);
+
+    memset(&look, 0, sizeof look);
+    look.entity = WIRE_LOOK_ITEM;
+    look.index = 700;
+    look.model = ASSET_MODEL_FIRST;
+    look.texture = ASSET_TEXTURE_FIRST;
+    length = wire_look_write(data, sizeof data, &look);
+    check("scene wire: look has its size", length == WIRE_LOOK_SIZE && data[4] == WIRE_TYPE_LOOK);
+    check("scene wire: look roundtrip", wire_look_read(data, length, &look_back) && look_back.index == 700 &&
+                                            look_back.model == ASSET_MODEL_FIRST && look_back.texture == ASSET_TEXTURE_FIRST);
+    check_scene_sizes("look", data, length, read_look_any);
+    look.model = 3;
+    check("scene wire: look with a base model number", wire_look_write(data, sizeof data, &look) == 0);
+    look.model = 0;
+    look.texture = ASSET_TEXTURE_END;
+    check("scene wire: look with a texture over the registry", wire_look_write(data, sizeof data, &look) == 0);
+    look.texture = 0;
+    check("scene wire: look that takes the look away", wire_look_write(data, sizeof data, &look) == WIRE_LOOK_SIZE);
+    look.entity = 0;
+    check("scene wire: look of an entity that is not known", wire_look_write(data, sizeof data, &look) == 0);
+    look.entity = WIRE_LOOK_HUMAN;
+    look.index = WIRE_LOOK_INDEX_MAX;
+    check("scene wire: look of an index over the limit", wire_look_write(data, sizeof data, &look) == 0);
+
+    memset(&camera, 0, sizeof camera);
+    camera.kind = WIRE_CAMERA_SHAKE;
+    camera.strength = 0.5f;
+    camera.tenths = 20;
+    length = wire_camera_write(data, sizeof data, &camera);
+    check("scene wire: camera has its size", length == WIRE_CAMERA_SIZE && data[4] == WIRE_TYPE_CAMERA);
+    check("scene wire: shake roundtrip", wire_camera_read(data, length, &camera_back) && camera_back.kind == WIRE_CAMERA_SHAKE &&
+                                             camera_back.strength == 0.5f && camera_back.tenths == 20);
+    check_scene_sizes("camera", data, length, read_camera_any);
+    camera.tenths = WIRE_CAMERA_TENTHS_MAX + 1;
+    check("scene wire: camera for too long", wire_camera_write(data, sizeof data, &camera) == 0);
+    camera.tenths = 20;
+    camera.strength = 0.0f;
+    check("scene wire: shake with no strength", wire_camera_write(data, sizeof data, &camera) == 0);
+    camera.strength = 0.5f;
+    camera.color[0] = 1;
+    check("scene wire: shake with a color", wire_camera_write(data, sizeof data, &camera) == 0);
+    camera.kind = WIRE_CAMERA_FADE;
+    check("scene wire: fade with a color", wire_camera_write(data, sizeof data, &camera) == WIRE_CAMERA_SIZE);
+    camera.pos[0] = 1.0f;
+    check("scene wire: fade with a place", wire_camera_write(data, sizeof data, &camera) == 0);
+    memset(&camera, 0, sizeof camera);
+    camera.kind = WIRE_CAMERA_HOLD;
+    camera.tenths = 100;
+    camera.pos[1] = 50.0f;
+    camera.target[2] = -5.0f;
+    length = wire_camera_write(data, sizeof data, &camera);
+    check("scene wire: hold roundtrip", length == WIRE_CAMERA_SIZE && wire_camera_read(data, length, &camera_back) &&
+                                            camera_back.pos[1] == 50.0f && camera_back.target[2] == -5.0f);
+    camera.strength = 0.5f;
+    check("scene wire: hold with a strength", wire_camera_write(data, sizeof data, &camera) == 0);
+    camera.strength = 0.0f;
+    camera.target[0] = nan;
+    check("scene wire: hold at a target that is not a number", wire_camera_write(data, sizeof data, &camera) == 0);
+    memset(&camera, 0, sizeof camera);
+    check("scene wire: camera clear", wire_camera_write(data, sizeof data, &camera) == WIRE_CAMERA_SIZE);
+    camera.tenths = 1;
+    check("scene wire: camera clear with a time", wire_camera_write(data, sizeof data, &camera) == 0);
+
+    memset(&tint, 0, sizeof tint);
+    tint.rgba[0] = 255;
+    tint.rgba[3] = 100;
+    tint.tenths = 50;
+    length = wire_tint_write(data, sizeof data, &tint);
+    check("scene wire: tint has its size", length == WIRE_TINT_SIZE && data[4] == WIRE_TYPE_TINT);
+    check("scene wire: tint roundtrip", wire_tint_read(data, length, &tint_back) && tint_back.rgba[0] == 255 &&
+                                            tint_back.rgba[3] == 100 && tint_back.tenths == 50);
+    check_scene_sizes("tint", data, length, read_tint_any);
+    tint.rgba[3] = WIRE_TINT_ALPHA_MAX + 1;
+    check("scene wire: tint that hides the screen", wire_tint_write(data, sizeof data, &tint) == 0);
+    tint.rgba[3] = 0;
+    check("scene wire: tint with a color and no alpha", wire_tint_write(data, sizeof data, &tint) == 0);
+    memset(&tint, 0, sizeof tint);
+    check("scene wire: tint clear", wire_tint_write(data, sizeof data, &tint) == WIRE_TINT_SIZE);
+    tint.tenths = 5;
+    check("scene wire: tint clear with a time", wire_tint_write(data, sizeof data, &tint) == 0);
+
+    memset(&sky, 0, sizeof sky);
+    sky.kind = WIRE_SKY_FOG;
+    sky.value = 300.0f;
+    sky.color[2] = 200;
+    sky.tenths = 600;
+    length = wire_sky_write(data, sizeof data, &sky);
+    check("scene wire: sky has its size", length == WIRE_SKY_SIZE && data[4] == WIRE_TYPE_SKY);
+    check("scene wire: fog roundtrip", wire_sky_read(data, length, &sky_back) && sky_back.value == 300.0f && sky_back.color[2] == 200);
+    check_scene_sizes("sky", data, length, read_sky_any);
+    sky.value = WIRE_FOG_MIN - 1.0f;
+    check("scene wire: fog too close", wire_sky_write(data, sizeof data, &sky) == 0);
+    sky.value = WIRE_FOG_MAX + 1.0f;
+    check("scene wire: fog too far", wire_sky_write(data, sizeof data, &sky) == 0);
+    sky.kind = WIRE_SKY_HOUR;
+    sky.value = 24.0f;
+    sky.color[2] = 0;
+    check("scene wire: hour 24", wire_sky_write(data, sizeof data, &sky) == 0);
+    sky.value = 13.5f;
+    check("scene wire: hour", wire_sky_write(data, sizeof data, &sky) == WIRE_SKY_SIZE);
+    sky.color[0] = 1;
+    check("scene wire: hour with a color", wire_sky_write(data, sizeof data, &sky) == 0);
+    sky.color[0] = 0;
+    sky.kind = WIRE_SKY_COLOR;
+    sky.color[1] = 10;
+    check("scene wire: sky color with a value", wire_sky_write(data, sizeof data, &sky) == 0);
+    sky.value = 0.0f;
+    check("scene wire: sky color", wire_sky_write(data, sizeof data, &sky) == WIRE_SKY_SIZE);
+    sky.tenths = WIRE_SCENE_TENTHS_MAX + 1;
+    check("scene wire: sky for too long", wire_sky_write(data, sizeof data, &sky) == 0);
+
+    memset(&marker, 0, sizeof marker);
+    marker.kind = WIRE_MARKER_ARROW;
+    marker.slot = 7;
+    marker.tenths = 300;
+    marker.place[0] = 12.0f;
+    marker.color[0] = 255;
+    strcpy(marker.text, "Bank");
+    length = wire_marker_write(data, sizeof data, &marker);
+    check("scene wire: marker has its size", length == WIRE_MARKER_SIZE && data[4] == WIRE_TYPE_MARKER);
+    check("scene wire: marker roundtrip", wire_marker_read(data, length, &marker_back) && marker_back.slot == 7 &&
+                                              marker_back.place[0] == 12.0f && strcmp(marker_back.text, "Bank") == 0);
+    check_scene_sizes("marker", data, length, read_marker_any);
+    marker.slot = WIRE_MARKER_SLOTS;
+    check("scene wire: marker in a slot over the limit", wire_marker_write(data, sizeof data, &marker) == 0);
+    marker.slot = 0;
+    marker.text[5] = 'x';
+    check("scene wire: marker text with a byte after the end", wire_marker_write(data, sizeof data, &marker) == 0);
+    marker.text[5] = 0;
+    memset(marker.text, 'a', WIRE_MARKER_TEXT_SIZE);
+    check("scene wire: marker text with no end", wire_marker_write(data, sizeof data, &marker) == 0);
+    memset(marker.text, 0, sizeof marker.text);
+    marker.place[1] = nan;
+    check("scene wire: marker at a place that is not a number", wire_marker_write(data, sizeof data, &marker) == 0);
+    marker.place[1] = 0.0f;
+    marker.kind = WIRE_MARKER_CLEAR;
+    check("scene wire: marker clear with a time", wire_marker_write(data, sizeof data, &marker) == 0);
+    memset(&marker, 0, sizeof marker);
+    marker.slot = 3;
+    check("scene wire: marker clear", wire_marker_write(data, sizeof data, &marker) == WIRE_MARKER_SIZE);
+}
+
 static void test_peer_api(void)
 {
     static const HostAddress older = {{10, 0, 0, 1}, 4, 3001}, same = {{10, 0, 0, 2}, 4, 3002},
@@ -1718,16 +1933,114 @@ static void test_game_packets(void)
           host_play_sound(host, &a, "alpha:alarm", NULL, 1.0f, 1.0f, 10 + WIRE_BUDGET_MS, out) == WIRE_SOUND_TO_SIZE &&
               host_show_widget(host, &a, &widget, 10 + WIRE_BUDGET_MS, out) == WIRE_WIDGET_SIZE);
 
+    /* The scene packets (S2b). The budget second of the sounds and the widgets does not count for them. */
+    {
+        HostEffect effect;
+        HostLook look;
+        HostCamera camera;
+        HostTint tint;
+        HostSky sky;
+        HostMarker marker;
+        WireEffect effect_read;
+        WireLook look_read;
+        WireTint tint_read;
+        const uint64_t at = 5000;
+
+        memset(&effect, 0, sizeof effect);
+        effect.kind = WIRE_EFFECT_DUST;
+        effect.count = 4;
+        effect.scale = 1.0f;
+        length = host_show_effect(host, &a, &effect, at, out);
+        check("scene: an effect", length == WIRE_EFFECT_SIZE && wire_effect_read(out, length, &effect_read) && effect_read.count == 4);
+        effect.count = 0;
+        check("scene: an effect with no count", host_show_effect(host, &a, &effect, at, out) == 0);
+        effect.count = 256;
+        check("scene: an effect with a count over a byte", host_show_effect(host, &a, &effect, at, out) == 0);
+
+        memset(&look, 0, sizeof look);
+        look.entity = WIRE_LOOK_ITEM;
+        look.index = 3;
+        look.texture = "alpha:flag";
+        length = host_set_look(host, &a, &look, at, out);
+        check("scene: a look by a texture key", length == WIRE_LOOK_SIZE && wire_look_read(out, length, &look_read) &&
+                                                     look_read.texture == asset_registry_find(&client_textures, "alpha", "flag") &&
+                                                     look_read.model == 0);
+        look.texture = "alpha:alarm";
+        check("scene: a look by a sound key", host_set_look(host, &a, &look, at, out) == 0);
+        look.texture = "gamma:flag";
+        check("scene: a look by a key of no mod", host_set_look(host, &a, &look, at, out) == 0);
+        look.texture = NULL;
+        length = host_set_look(host, &a, &look, at, out);
+        check("scene: a look taken away", length == WIRE_LOOK_SIZE && wire_look_read(out, length, &look_read) &&
+                                              look_read.model == 0 && look_read.texture == 0);
+
+        memset(&camera, 0, sizeof camera);
+        camera.kind = WIRE_CAMERA_FADE;
+        camera.strength = 1.0f;
+        camera.tenths = 10;
+        camera.color[1] = 255;
+        check("scene: a fade", host_set_camera(host, &a, &camera, at, out) == WIRE_CAMERA_SIZE);
+        camera.color[1] = 256;
+        check("scene: a color over a byte", host_set_camera(host, &a, &camera, at, out) == 0);
+        camera.color[1] = -1;
+        check("scene: a color under zero", host_set_camera(host, &a, &camera, at, out) == 0);
+
+        memset(&tint, 0, sizeof tint);
+        tint.rgba[2] = 255;
+        tint.rgba[3] = 80;
+        tint.tenths = 100;
+        length = host_set_tint(host, &a, &tint, at, out);
+        check("scene: a tint", length == WIRE_TINT_SIZE && wire_tint_read(out, length, &tint_read) && tint_read.rgba[3] == 80);
+        tint.rgba[3] = 255;
+        check("scene: a tint that hides the screen", host_set_tint(host, &a, &tint, at, out) == 0);
+
+        memset(&sky, 0, sizeof sky);
+        sky.kind = WIRE_SKY_HOUR;
+        sky.value = 6.0f;
+        sky.tenths = 600;
+        check("scene: an hour", host_set_sky(host, &a, &sky, at, out) == WIRE_SKY_SIZE);
+
+        memset(&marker, 0, sizeof marker);
+        marker.kind = WIRE_MARKER_PLACE;
+        marker.tenths = 100;
+        marker.text = "A very long text for a marker";
+        check("scene: a marker text too long", host_set_marker(host, &a, &marker, at, out) == 0);
+        marker.text = "Goal";
+        check("scene: a marker", host_set_marker(host, &a, &marker, at, out) == WIRE_MARKER_SIZE);
+
+        /* The scene budget is WIRE_SCENE_PER_SECOND: 6 calls above made 6 (look x2, fade, tint, hour, marker). */
+        length = 1;
+        for (m = 6; m < WIRE_SCENE_PER_SECOND; m++)
+            length = length && host_set_marker(host, &a, &marker, at, out) == WIRE_MARKER_SIZE;
+        check("scene: the packets of the budget", length != 0);
+        check("scene: a packet above the budget", host_set_marker(host, &a, &marker, at, out) == 0);
+        check("scene: a new second has a new budget", host_set_marker(host, &a, &marker, at + WIRE_BUDGET_MS, out) == WIRE_MARKER_SIZE);
+        effect.count = 1;
+        length = 1;
+        for (m = 0; m < WIRE_EFFECTS_PER_SECOND; m++)
+            length = length && host_show_effect(host, &a, &effect, at + WIRE_BUDGET_MS, out) == WIRE_EFFECT_SIZE;
+        check("scene: the effects of the budget", length != 0);
+        check("scene: an effect above the budget", host_show_effect(host, &a, &effect, at + WIRE_BUDGET_MS, out) == 0);
+    }
+
     /* A client that does not set the flag, for example an older OverRosa, gets nothing. */
     offer_free(&offer);
     check("game: offer for a client with no flag", join_with_offer(host, &b, WIRE_ANSWER_CAN_LOAD_MAPS, &offer));
     check("game: no sound for a client with no flag", host_play_sound(host, &b, "alpha:alarm", NULL, 1.0f, 1.0f, 10, out) == 0);
     check("game: no widget for a client with no flag", host_show_widget(host, &b, &widget, 10, out) == 0);
+    {
+        HostEffect effect = {WIRE_EFFECT_SMOKE, 1, 1.0f, {0}, {0}};
+        HostTint tint = {{0, 0, 0, 0}, 0};
+
+        check("game: no effect for a client with no flag", host_show_effect(host, &b, &effect, 10, out) == 0);
+        check("game: no tint for a client with no flag", host_set_tint(host, &b, &tint, 10, out) == 0);
+    }
     /* A vanilla client never answers. */
     for (m = 0; m <= HOST_MAX_RINGS; m++)
         join_from(host, &c, (uint64_t)m * 100, &reply);
     check("game: a vanilla client", host_state(host, &c) == HOST_STATE_PASSED &&
                                         host_play_sound(host, &c, "alpha:alarm", NULL, 1.0f, 1.0f, 600, out) == 0);
+    check("game: a widget packet for the test", host_show_widget(host, &a, &widget, 20, out) == WIRE_WIDGET_SIZE);
     check("game: a game packet from a peer never reaches the game",
           host_on_packet(host, &a, out, WIRE_WIDGET_SIZE, 20, &reply) == HOST_PACKET_HOST);
     /* After a reload the offer of the client is old: its numbers can be wrong. */
@@ -1759,6 +2072,7 @@ int main(void)
     test_server_info();
     test_request();
     test_wire_game();
+    test_scene_wire();
     test_game_packets();
     test_peer_api();
     disk_clear();

@@ -322,6 +322,19 @@ function Add-Seeds([string]$name, [string]$dir) {
         [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_sound_to'), [byte[]]$to)
         $widget = $magic + [byte[]](0x44, 1, 0, 50, 0, 0, 0) + [Text.Encoding]::ASCII.GetBytes('Hello') + [byte[]](0) * 43
         [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_widget'), [byte[]]$widget)
+        # The scene packets of S2b: an effect, a look, a camera hold, a tint, a fog and a marker.
+        $effect = $magic + [byte[]](0x45, 0, 1) + $one + [byte[]](0) * 24
+        [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_effect'), [byte[]]$effect)
+        $look = $magic + [byte[]](0x46, 1, 5, 0, 0, 0, 0, 0)
+        [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_look'), [byte[]]$look)
+        $camera = $magic + [byte[]](0x47, 3, 0, 0, 0, 0, 10, 0, 0, 0, 0) + [byte[]](0) * 24
+        [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_camera'), [byte[]]$camera)
+        $tint = $magic + [byte[]](0x48, 255, 0, 0, 100, 10, 0)
+        [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_tint'), [byte[]]$tint)
+        $sky = $magic + [byte[]](0x49, 1, 0, 0, 0x80, 0x43, 128, 128, 128, 10, 0)
+        [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_sky'), [byte[]]$sky)
+        $marker = $magic + [byte[]](0x4a, 1, 0, 10, 0) + [byte[]](0) * 12 + [byte[]](255, 255, 0) + [Text.Encoding]::ASCII.GetBytes('Here') + [byte[]](0) * 12
+        [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_marker'), [byte[]]$marker)
     } else {
         [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_a'), [byte[]](0, 0, 1, 1, 1, 9, 1, 0, 0x11, 3, 0x1b, 1, 2, 3))
         [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_b'), [byte[]](4, 0, 1, 1, 0, 2, 0, 3, 5, 0x1b, 1, 1, 123, 125))
