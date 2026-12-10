@@ -763,6 +763,8 @@ static void send_voice(Connection *c, int conn)
     bs->send_buf[4] = 8;
     bs->send_bit = 0;
     bs->send_size = 5;
+    /* The human and the item of a slot have 10 bits between two peers of version 2, else 8 bits. */
+    const uint32_t id_bits = peer_is_wide(c->ip, c->port) ? CONTENT_WIRE_WIDE_ID_BITS : CONTENT_WIRE_ID_BITS;
     calculateplayervoice(conn, c->player_id);
     for (s = 0; s < VOICE_SLOTS; s++) {
         const VoiceSlot *slot = &c->voice[s];
@@ -770,8 +772,8 @@ static void send_voice(Connection *c, int conn)
         if (slot->active != 0) {
             const VoiceRing *ring = &sr_speex.voice_ring[slot->player];
             uint32_t k = (uint32_t)(ring->head - 4) & 0x3f;
-            pbitwrite((const uint32_t *)&slot->human, 8);
-            pbitwrite((const uint32_t *)&slot->item, 8);
+            pbitwrite((const uint32_t *)&slot->human, id_bits);
+            pbitwrite((const uint32_t *)&slot->item, id_bits);
             while ((int)k != ring->head) {
                 pbitwrite(&k, 6);
                 pbitwrite((const uint32_t *)&ring->size[k], 8);

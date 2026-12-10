@@ -1448,6 +1448,8 @@ SR_STATIC_ASSERT(offsetof(Connection, listener_pos) == 0xf164, "Connection.liste
 #ifdef SR_OVERROSA_TABLES
 #include "../common/content_limits.h"
 #define SR_ITEMTYPE_CAPACITY CONTENT_ITEM_TYPES
+/* The object types: 8 bits on the wire, so the table must not pass 256. */
+#define SR_OBJECTTYPE_CAPACITY 128
 /* The humans, the human models and the human textures that the build holds (docs/world-limits.md). */
 #define SR_SHADOW_VERTICES CONTENT_SHADOW_VERTICES
 #define SR_WINDOW_QUADS CONTENT_WINDOW_QUADS
@@ -1471,6 +1473,7 @@ SR_STATIC_ASSERT(SR_ITEMTYPE_CAPACITY >= CONTENT_ITEM_TYPES_BASE, "item types un
 SR_STATIC_ASSERT(SR_SOUND_BUFFERS >= 256 && SR_MODEL_SLOTS >= 1024 && SR_GL_TEXTURES >= 0x800, "tables under the original size");
 #else
 #define SR_ITEMTYPE_CAPACITY 64
+#define SR_OBJECTTYPE_CAPACITY 128
 /* The lists of the shadows and of the windows of the original game (the build that uses its memory has no more room). */
 #define SR_SHADOW_VERTICES 262144
 #define SR_WINDOW_QUADS 16384

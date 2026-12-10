@@ -125,6 +125,9 @@ static void event_object(const Event *event)
     Object *object = &sr_objects[event->param];
     const ObjectType *type;
     int index;
+    /* The type has 8 bits on the wire and the table holds 128: a server must not choose an index outside it. */
+    if ((unsigned)event->attach_type >= SR_OBJECTTYPE_CAPACITY)
+        return;
     object->active = 1;
     object->health = OBJECT_HEALTH;
     object->type = event->attach_type;

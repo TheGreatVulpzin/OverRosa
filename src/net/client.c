@@ -468,14 +468,15 @@ static void read_state(int bytes)
 static void read_voice(void)
 {
     uint32_t tmp = 0, frame = 0;
+    const uint32_t id_bits = sr_wide_items ? CONTENT_WIRE_WIDE_ID_BITS : CONTENT_WIRE_ID_BITS;
     int c, k;
     for (c = 0; c < NUM_CHANNELS; c++) {
         sr_voice_channel_type *ch = &sr_voice_channels[c];
         pbitread((uint32_t *)&ch->active, 1);
         if (ch->active == 0)
             continue;
-        read_or_none(&ch->human, &tmp, 8);
-        read_or_none(&ch->item, &tmp, 8);
+        read_or_none(&ch->human, &tmp, id_bits);
+        read_or_none(&ch->item, &tmp, id_bits);
         for (k = 0; k < 4; k++) {
             pbitread(&frame, 6);
             pbitread((uint32_t *)&ch->size[frame], 8);

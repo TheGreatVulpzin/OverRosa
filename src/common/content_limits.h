@@ -20,6 +20,8 @@
  * version WIRE_API_WIDE_ITEMS (docs/protocol.md). A table above the wide width needs a wider field. */
 #define CONTENT_WIRE_SHOP_TYPE_BITS 8  /* the rows of a shop (type 5 packet, menu 10) */
 #define CONTENT_WIRE_ITEM_TYPE_BITS 9  /* event 5: bits 11 to 19 of the item key */
+#define CONTENT_WIRE_ID_BITS 8         /* the human and the item of a voice slot */
+#define CONTENT_WIRE_WIDE_ID_BITS 10   /* the same two fields, between two peers of version 2 */
 #define CONTENT_WIRE_WIDE_TYPE_BITS 16 /* the same two fields, between two peers of version 2 */
 
 /* The offer and the session. The offer is the text that the host sends to a client (docs/protocol.md). A file that
