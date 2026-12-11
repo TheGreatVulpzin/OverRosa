@@ -66,6 +66,9 @@ jobs:
       - name: Catalog of item types
         shell: cmd
         run: build\hook\test_item_catalog.exe
+      - name: Type numbers of the records for a host
+        shell: cmd
+        run: build\hook\test_host_content.exe
       - name: Item types of the mods in the game table
         shell: cmd
         run: build\hook\test_item_mods.exe
