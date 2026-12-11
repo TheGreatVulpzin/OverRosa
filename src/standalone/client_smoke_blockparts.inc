@@ -1,6 +1,7 @@
-/* The blockparts scenario (slice S5b, step 3): a local game with a mod that replaces the block "rooftop" by a block of version 3.
- * The block has one part, a pyramid from the model registry, so every roof cell of the city gets a pyramid. The scenario checks that
- * the triangles of the part are in the mesh of the block, takes a capture, and leaves. The files of the mod come from smoke.py. */
+/* The blockparts scenario (slice S5b, step 3): the building editor opens a building with one block, "rooftop", in the middle. A mod
+ * replaces the block files by files of version 3 with one part, a pyramid from the model registry. The scenario checks that the
+ * triangles of the part are in the mesh of the block, puts the free camera next to the block, and takes four captures. The files of
+ * the mod and the building come from smoke.py. */
 #include "data/game.h"
 
 enum { BLOCKPARTS_TRIS_MIN = 8, BLOCKPARTS_SETTLE_FRAMES = 70 };
@@ -42,9 +43,6 @@ static void blockparts_view(void)
                 camera->pos.x = area->origin.x + ((float)block->pos[0] * 8.0f + (float)(i % 8) - 1.5f) * area->block_size;
                 camera->pos.y = area->origin.y + ((float)block->pos[1] * 8.0f + (float)(i / 64) + 0.8f) * area->block_size;
                 camera->pos.z = area->origin.z + ((float)block->pos[2] * 8.0f + (float)((i / 8) % 8) + 0.5f) * area->block_size;
-                fprintf(stderr, "SMOKE SPECIAL word=%08x index=%d sector=%d area=%d pos=%d %d %d size=%.2f origin=%.1f %.1f %.1f camera=%.1f %.1f %.1f\n",
-                        block->interior[i], i, sector, block->area, block->pos[0], block->pos[1], block->pos[2], area->block_size,
-                        area->origin.x, area->origin.y, area->origin.z, camera->pos.x, camera->pos.y, camera->pos.z);
                 blockparts_found = 1;
                 break;
             }
@@ -57,7 +55,7 @@ static int blockparts(void)
 
     /* The building editor opens a world with this one building alone, so the part is easy to find. */
     if (!click("Editor") || !wait_screen(list_screen, INPUT_FRAMES, 0, STEP_MS, "building list") ||
-        !click("parkinggarage") || !wait_screen(game_screen, INPUT_FRAMES, 0, STEP_MS, "building game")) return 0;
+        !click("blockpart") || !wait_screen(game_screen, INPUT_FRAMES, 0, STEP_MS, "building game")) return 0;
     block = blockparts_find("rooftop");
     if (!consent_assert("blockparts-block-found", block >= 0) ||
         !consent_assert("blockparts-triangles", sr_data_area_block[block].num_tris >= BLOCKPARTS_TRIS_MIN) ||

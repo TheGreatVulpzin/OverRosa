@@ -244,6 +244,36 @@ def make_blockparts_mod(folder):
     (mods / "active.txt").write_text("smoke.blk\n", encoding="ascii")
 
 
+def make_blockparts_building(folder):
+    """A building for the blockparts scenario: 8 by 8 cells, 2 floors, and one special block in the middle of the ground floor. The block is the inner block of the cell (second word), which the game draws as part of the interior.
+    The cells have the layout of version 9, like the garage that comes with the game, which gives the texture names and a cell to copy."""
+    import struct
+    import sys
+    sys.path.insert(0, str(ROOT / "tools/formats"))
+    import subrosa_formats
+    garage = subrosa_formats.read_sbb((folder / "data/building/parkinggarage.sbb").read_bytes())
+    template = next(cell for cell in garage.cells.values() if cell.a == -2147483647)
+    size, floors, middle = 8, 2, (0, 4, 4)
+
+    def name(text):
+        return text.encode("ascii").ljust(64, b"\0")
+
+    data = struct.pack("<i", 9) + name("blockpart") + struct.pack("<3i", size, size, floors)
+    data += struct.pack("<i", len(garage.list_a)) + b"".join(name(text) for text in garage.list_a)
+    data += struct.pack("<i", 1) + name("rooftop")
+    for floor in range(floors):
+        for row in range(size + 1):
+            for column in range(size + 1):
+                if (floor, row, column) == middle:
+                    cell = template
+                    data += struct.pack("<iI", 0, 0x80000000) + struct.pack("<i", cell.c) + struct.pack("<3i", cell.d, cell.e, cell.f)
+                    data += struct.pack("<16h", *cell.shorts) + struct.pack("<2i", cell.g, cell.h)
+                else:
+                    data += bytes(0x40)
+    data += bytes(16 * 6 * 4)
+    (folder / "data/building/blockpart.sbb").write_bytes(data)
+
+
 def clean_overrosa_files(folder):
     """The cache and the remembered choices that a consent scenario made in the game folder."""
     import shutil
@@ -538,6 +568,7 @@ def run_suite(exe, scenarios, output, timeout, points):
                 if scenario == "blockparts":
                     clean_overrosa_files(folder)
                     make_blockparts_mod(folder)
+                    make_blockparts_building(folder)
                 try:
                     result = run_process([str(exe), "--run"], scenario, folder, env, log, timeout or SCENARIOS[scenario])
                 finally:
