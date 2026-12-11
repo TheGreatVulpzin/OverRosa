@@ -229,6 +229,13 @@ Built (2026-12-10), with three more primitives that the owner asked for: a camer
 2. A prop or an item with clips. A clip plays by time or by a state number. The state number comes from the S2 packets or from a script of the client (S8). The simulation of the server does not change.
 3. A clip as a pose for the muscles of a human (a new walk, a dance). This changes the simulation and the packet, so it needs a decision of the owner and a protocol version.
 
+**Spring bones (a visual step, after step 1)**
+
+- Spring bones are possible in the game. They are a secondary motion that only the draw code runs, so the simulation, the hits and the packets do not change.
+- A chunk `SPRG` lists chains of joints. Each chain has the stiffness, the drag, the gravity and a hit radius. Each frame the client moves the tip of the chain toward where the parent holds it, with a fixed step and a clamp so that a jump or a teleport cannot throw the chain away. The pack tool reads the spring data of VRM (`VRMC_springBone`) and writes the chunk.
+- Limits (proposal): 16 chains, 8 joints in a chain, 8 sphere colliders on the body. The reader checks the joint numbers, that each chain follows the parent order, and that every number is finite and in range.
+- The client runs it only for the models near the camera, so the cost stays small.
+
 **Open questions for the owner**
 
 - Is step 1 enough for the first release of this slice?
