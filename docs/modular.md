@@ -182,15 +182,53 @@ Built (2026-12-10), with three more primitives that the owner asked for: a camer
 - The parts that decide whether a body is stable are the bonds and the masses. The reader checks the numbers and the indexes, not the physics: a body with too few bonds folds. The drop test of the pack tool is not built, so the author must test the body in the game.
 - To put such an object in the world the server calls `createobject(type, ...)` with the number from `vehicle_mods_find("<mod>", "<name>")`. A prop has no shop row. The type number for a server with no game code comes from `host_content_vehicle` (`docs/host.md`). A call that spawns the object belongs to the simulation of that server.
 
-### S5b. Shops in the map
+### S5b. Map formats with chunks: roles, shops, anchors, props and meta
 
-- Today the map file lists buildings by name, and `createlevel` turns five names into a shop kind with a fixed table (`dealership2`, `gunshop`, `hospital0`, `aoffice1`, `conveniencestore1`). `finish_building` then sets the rows of the shop by kind: 10 rows for a gun store and a car market, 2 fixed rows for the convenience store. A mod cannot name a new building or a new kind of shop.
-- The plan: the building file declares that it is a shop and of which kind. The game reads the declaration when it builds the level and puts the shop there. A mod does not give geometry and does not need to exist for this: it is a feature of the building and map format, a support that plugins and other content use. The kinds of the base game get fixed names (`gun`, `cars`, `hospital`, `office`, `store`), and the table of five names in `createlevel` becomes the fallback for files with no declaration.
-- The declaration is a new version of the `.sbb` format (version 11, decision of the owner, 2026-12-11). The old versions 6 to 10 still load, and they have no declaration. The partner map editor writes the new version, so this repository must publish the exact layout of the new fields in `docs/protocol.md` or a format doc before the editor changes. The reader checks the kind name, the row count and every size, and a file with a bad declaration stays a building with no shop.
-- A kind name that no base shop has is a new kind. It has no rows until a record sells there.
-- The key `shop=<kind>` of an item or a car record replaces `shop=1`. The value `1` stays and means the old kind (`gun` for an item, `cars` for a car). A record with `shop=restaurant` sells only in the places of that kind. Here a mod is useful, but only for the items.
-- Same rules as the other records: the server sends no code and no file, a map with no declaration and a server of the original game keep working, and no vanilla UDP packet changes. The client gets the shop rows as today.
-- Open before code: the exact fields of version 11 (kind name, optional row limit). They go to the owner and to the editor project for review.
+- Status: planned. No code. The layout below is for review by the owner and by the partner map editor.
+- Check of 2026-12-11. The list of shadow vertices has its end check and a named size (`CONTENT_SHADOW_VERTICES`), so the old crash with 1024 small buildings is closed. The limits of `world-limits.md` stay: 1024 buildings, 1024 intersections, 512 streets.
+
+**What exists and stays**
+
+- `src/common/map_check.c` is the one validator of the three formats for the host and the pack tool. Each new version goes in it. No second validator.
+- A shop of the base game is a building with a fixed `building_type`: car market (2), clothes (4), gun store (7) and the bank (5) and others. `createlevel` takes the type from the file name with a table of five names. The menu 9 and 10 and the buy code (`logic.c`, `client/menu/player.c`) work by that type. `economy_gunmarket` already gives up to 16 rows of mod items to the gun stores.
+- A new shop does not need a new building type. It uses one of the existing behaviors (`items`, `cars`, `clothes`) with a label and a title.
+
+**One rule for the three formats: a version with chunks**
+
+- The new version keeps the old body byte for byte and adds a trailer of chunks. A chunk is a tag of 4 letters, a length in bytes and the data. The reader skips a chunk with an unknown tag by its length, so a later change adds a tag and not a version. A tag may come once. The first number of the data of each chunk is its own version, so a chunk can grow with new fields at its end.
+- A text is a length and plain UTF-8 bytes. A name that a registry resolves (a model, a texture, an object type) is the key `<mod id>:<name>` or a name of the base game. A name that does not resolve skips that entry with an issue, and does not refuse the file.
+- One reader for all of them in `src/common/chunk_file.c` (tag, length, unknown tag skipped, duplicate refused, every length checked against the file). `map_check.c`, the game loaders and later the `.csm` reader use it. The reader of `model_chunks.c` moves to it in a later step.
+- The rule of the editors: an editor that rewrites a file keeps the chunks that it does not know, byte for byte. The partner editor must do this, or it will drop data of a newer file.
+- The old versions still load, and a file with no chunk behaves as today. A server of the original game and its clients are not touched.
+
+**`.sbb` version 11 (building)**
+
+- `ROLE`: the behavior (`items`, `cars`, `clothes`, or `none`), a label (`restaurant`), the title that the menu shows and the most rows (0 to 16). The label is the name that a record uses in `shop=<label>`. The value `shop=1` stays and means the label `gun` for an item and `cars` for a car. The table of five names in `createlevel` stays as the fallback for a file with no `ROLE`.
+- `ANCH`: named points inside the building (at most 64): a name, a position in building cells, a turn and an optional kind (`counter`, `seat`, `spawn`). The server and the scripts find a place by its name.
+- `META`: a list of key and value texts (title, author, tags, description), with a limit on the count and the size. Unknown keys are kept.
+
+**`.sbl` version 3 (block)**
+
+- `MESH`: the parts of a block that are a model of the registry: for each part a model key, a texture key, a place, a turn, a scale and a flag for collision. The draw code and the shadow list take the parts like any model. The slots and the Bézier surfaces of version 2 stay.
+- `META`: as above.
+
+**`.sbc` version 7 (city)**
+
+- `ROLE`: a role for one placed building (by its index in the list). It replaces the role of its file, so the same building file can be a restaurant in one place and a house in another.
+- `PLCE`: objects of the registry that stand in the map: a key (a prop or a car of a mod), a place, a turn and a state. At most 256, so the objects of the game keep their room. The server creates them when it makes the level.
+- `SPWN`: named spawn points (a kind such as `human`, `vehicle` or `item`, a place, a turn and a name). At most 256.
+- `META`: the name, the author, the tags, the description and the default sky and hour.
+
+**Rules and cost**
+
+- Same rules as the other records: the server sends no code and no file. The reader checks every count, size, name and number, and a bad chunk is dropped with an issue. The vanilla UDP packets do not change. A prop of a mod that a vanilla client cannot see is type 0 for it, as for every new type.
+- The SVS has its own buy code. It reads `ROLE` to accept the label and the rows. This goes to the S8 work with the other session.
+- Tests: the chunk reader (a cut at every byte, every changed length, an unknown tag, a repeated tag), each chunk in `map_check`, a building with a restaurant label that sells a mod item in the smoke scenario, and the old files that still load.
+
+**Open before code**
+
+- The exact fields of each chunk. They go to the owner and to the editor project for review.
+- The partner editor must keep unknown chunks. Check it before the first file with chunks goes out.
 
 ### S5c. Models with bones and animation
 
