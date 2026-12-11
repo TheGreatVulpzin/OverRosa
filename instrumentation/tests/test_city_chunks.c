@@ -129,7 +129,8 @@ static void test_key(void)
         int ok;
     } cases[] = {
         {"crate", 1},         {"mymod:crate", 1}, {"my_mod2:crate_3", 1}, {":crate", 0},     {"mod:", 0},
-        {"a:b:c", 0},         {"Crate", 0},       {"my-mod:crate", 0},    {"mod crate", 0},  {"mod::x", 0},
+        {"a:b:c", 0},         {"Crate", 1},       {"my-mod:crate", 1},    {"mod crate", 0},  {"mod::x", 0},
+        {"smoke.reg:bell", 1}, {".a:b", 0},       {"a.:b", 0},            {"a..b:c", 0},     {"a:b.", 0},
         {"", 0},
     };
     size_t i;

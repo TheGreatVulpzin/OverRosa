@@ -143,10 +143,30 @@ void chunk_name(ChunkCursor *cursor, char *out, int allow_empty)
     cursor->at += length;
 }
 
+/* A part of a key: the characters of a name of the game (letters, digits, underscore, minus and dot), a dot not at an end, and no
+ * two dots. The registry compares keys with no case, so a capital letter is fine. The key is looked up and is never a path. */
+static int key_part_ok(const char *part, size_t length)
+{
+    size_t i;
+
+    if (length == 0 || part[0] == '.' || part[length - 1] == '.')
+        return 0;
+    for (i = 0; i < length; i++) {
+        char c = part[i];
+
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.'))
+            return 0;
+        if (c == '.' && i + 1 < length && part[i + 1] == '.')
+            return 0;
+    }
+    return 1;
+}
+
 void chunk_key(ChunkCursor *cursor, char *out)
 {
-    uint32_t length = chunk_u8(cursor), i;
-    int colons = 0;
+    uint32_t length = chunk_u8(cursor);
+    const char *colon;
+    size_t first;
 
     out[0] = 0;
     if (cursor->bad)
@@ -155,22 +175,16 @@ void chunk_key(ChunkCursor *cursor, char *out)
         cursor->bad = 1;
         return;
     }
-    for (i = 0; i < length; i++) {
-        char c = (char)cursor->at[i];
-
-        if (c == ':') {
-            colons++;
-            if (colons > 1 || i == 0 || i == length - 1) {
-                cursor->bad = 1;
-                return;
-            }
-        } else if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_')) {
-            cursor->bad = 1;
-            return;
-        }
-        out[i] = c;
-    }
+    memcpy(out, cursor->at, length);
     out[length] = 0;
+    colon = memchr(out, ':', length);
+    first = colon != NULL ? (size_t)(colon - out) : length;
+    if (!key_part_ok(out, first) || (colon != NULL && (memchr(colon + 1, ':', length - first - 1) != NULL ||
+                                                        !key_part_ok(colon + 1, length - first - 1)))) {
+        out[0] = 0;
+        cursor->bad = 1;
+        return;
+    }
     cursor->at += length;
 }
 

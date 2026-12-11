@@ -11,7 +11,7 @@ import struct
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
-SCENARIOS = {"menus": 360,"play": 600, "crash": 360, "buildings": 1800, "level": 360, "model": 300, "rejoin": 900, "rejoinbuy": 1200, "rejoinworld": 1200, "windowmodes": 600, "masterip": 360, "joinflood": 360, "lanscan": 360, "badfiles": 300, "assets": 300, "dllmodels": 300, "showcase": 300, "fuzzfiles": 7200, "consent": 600, "consentrefuse": 300, "consentinfo": 300, "consenturls": 300, "consentmany": 300, "consentbad": 300, "consentgame": 600, "mapgame": 600, "modregistry": 600, "rejoinvanilla": 900, "modmanager": 300}
+SCENARIOS = {"menus": 360,"play": 600, "crash": 360, "buildings": 1800, "level": 360, "model": 300, "rejoin": 900, "rejoinbuy": 1200, "rejoinworld": 1200, "windowmodes": 600, "masterip": 360, "joinflood": 360, "lanscan": 360, "badfiles": 300, "assets": 300, "dllmodels": 300, "showcase": 300, "fuzzfiles": 7200, "consent": 600, "consentrefuse": 300, "consentinfo": 300, "consenturls": 300, "consentmany": 300, "consentbad": 300, "consentgame": 600, "mapgame": 600, "modregistry": 600, "rejoinvanilla": 900, "modmanager": 300, "blockparts": 300}
 READY_SECONDS = 15
 SMOKE_PORT = 27584  # the Direct IP field takes no port: the client uses the port of its options (the default)
 SMOKE_SERVER_NAME = "SmokeServer"
@@ -200,6 +200,48 @@ def make_local_mods(folder):
     scripts = mods / "smoke.scripted/scripts"
     scripts.mkdir(parents=True, exist_ok=True)
     (scripts / "main.lua").write_text("print(1)\n", encoding="ascii")
+
+
+def pyramid_model():
+    """A model file (version 1) of a pyramid with both windings, 8 triangles: the base is 1 by 1 and the apex is 1 above."""
+    import struct
+    corners = [(-0.5, 0, -0.5), (0.5, 0, -0.5), (0.5, 0, 0.5), (-0.5, 0, 0.5), (0, 1, 0)]
+    sides = [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)]
+    tris = sides + [(c, b, a) for a, b, c in sides]
+    data = b"CSMo" + struct.pack("<IIII", 1, len(corners), 8, len(tris))
+    for corner in corners:
+        data += struct.pack("<3f", *corner)
+    data += struct.pack("<3f", 1, 0, 0) * len(corners) + struct.pack("<3f", 0, 1, 0) * len(corners)
+    for tri in tris:
+        data += struct.pack("<3I", *tri)
+    data += struct.pack("<3f", 0, 1, 0) * len(tris)
+    for tri in tris:
+        data += struct.pack("<3I", *tri)
+    return data
+
+
+def make_blockparts_mod(folder):
+    """A mod of the player for the blockparts scenario: a pyramid model and a rooftop block of version 3 with one part, the
+    pyramid, in the middle of the cell. The block is the one of the game with the version changed and the chunk added."""
+    import shutil
+    import struct
+    mods = folder / "overrosa/mods"
+    shutil.rmtree(mods, ignore_errors=True)
+    mod = mods / "smoke.blk"
+    (mod / "model").mkdir(parents=True)
+    (mod / "data/block").mkdir(parents=True)
+    (mod / "model/pyramid.csm").write_bytes(pyramid_model())
+    key = b"smoke.blk:pyramid"
+    part = bytes([len(key)]) + key + bytes([0]) + struct.pack("<3f", 0.5, 0, 0.5) + bytes([0]) + struct.pack("<f", 0.9)
+    chunk = struct.pack("<II", 1, 1) + part
+    for source in (folder / "data/block").glob("*.sbl"):
+        block = bytearray(source.read_bytes())
+        if struct.unpack_from("<I", block, 0)[0] != 2:
+            continue
+        struct.pack_into("<I", block, 0, 3)
+        (mod / "data/block" / source.name).write_bytes(bytes(block) + b"MESH" + struct.pack("<I", len(chunk)) + chunk)
+    (mod / "mod.ini").write_text("id=smoke.blk\nname=Smoke Block\nversion=1.0\nmin_api=2\n", encoding="ascii")
+    (mods / "active.txt").write_text("smoke.blk\n", encoding="ascii")
 
 
 def clean_overrosa_files(folder):
@@ -493,13 +535,16 @@ def run_suite(exe, scenarios, output, timeout, points):
                 if scenario == "modmanager":
                     clean_overrosa_files(folder)
                     make_local_mods(folder)
+                if scenario == "blockparts":
+                    clean_overrosa_files(folder)
+                    make_blockparts_mod(folder)
                 try:
                     result = run_process([str(exe), "--run"], scenario, folder, env, log, timeout or SCENARIOS[scenario])
                 finally:
                     if server is not None and server.poll() is None:
                         server.kill()
                         server.wait(timeout=10)
-                    if scenario in ("consent", "consentrefuse", "consentinfo", "consenturls", "consentmany", "consentbad", "consentgame", "mapgame", "modregistry", "modmanager"):
+                    if scenario in ("consent", "consentrefuse", "consentinfo", "consenturls", "consentmany", "consentbad", "consentgame", "mapgame", "modregistry", "modmanager", "blockparts"):
                         clean_overrosa_files(folder)
                 if scenario == "masterip" and result["ok"]:
                     # The options file must hold the address that the scenario typed.
