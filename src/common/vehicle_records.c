@@ -9,9 +9,18 @@
 #include "files.h"
 #include "item_records.h"
 
-const char *const vehicle_base_names[VEHICLE_BASES] = {"town", "town2", "metro", "limo", "turbo", "turbo_s", "beamer"};
+const char *const vehicle_base_names[VEHICLE_BASES] = {"town", "town2", "metro", "limo", "turbo", "turbo_s", "beamer", "van", "minivan"};
 
-typedef enum KeyType { KEY_FLOAT, KEY_INT, KEY_BOOL, KEY_VEC3, KEY_TITLE, KEY_BASE } KeyType;
+/* The size of the body of each base: width, height and length in meters. The key "size" gives a scale from them. A test compares
+ * these numbers with the particles of the game. */
+const float vehicle_base_size[VEHICLE_BASES][3] = {
+    {2.0f, 0.875f, 5.6875f}, {2.0f, 0.875f, 5.6875f}, {2.0f, 0.875f, 4.59375f}, {2.0f, 0.875f, 7.4375f}, {2.0f, 0.765625f, 4.59375f},
+    {2.0f, 0.765625f, 4.59375f}, {2.0f, 0.7875f, 4.5f}, {2.25f, 1.25f, 5.25f}, {2.0f, 0.9f, 4.75f}};
+
+#define SCALE_MIN 0.5
+#define SCALE_MAX 2.0
+
+typedef enum KeyType { KEY_FLOAT, KEY_INT, KEY_BOOL, KEY_VEC3, KEY_TITLE, KEY_BASE, KEY_NAME } KeyType;
 
 typedef struct Key {
     const char *name;
@@ -30,7 +39,14 @@ static const Key keys[] = {
     {"title", KEY_TITLE, FIELD(title), 0, 0, 0, 0},
     {"mass", KEY_FLOAT, FIELD(mass), 100.0, 20000.0, 0, 0},
     {"power", KEY_FLOAT, FIELD(power), 0.1, 4.0, 0, 0},
-    {"scale", KEY_VEC3, FIELD(scale), 0.5, 2.0, 0, 0},
+    {"scale", KEY_VEC3, FIELD(scale), SCALE_MIN, SCALE_MAX, 0, 0},
+    {"size", KEY_VEC3, FIELD(size), 0.25, 16.0, 0, 0},
+    {"wheel_mass", KEY_FLOAT, FIELD(wheel_mass), 4.0, 200.0, 0, 0},
+    {"wheel_radius", KEY_FLOAT, FIELD(wheel_radius), 0.2, 1.0, 0, 0},
+    {"cabin", KEY_INT, FIELD(cabin), 1, VEHICLE_CABINS, 0, 0},
+    {"body", KEY_INT, FIELD(body), 1, VEHICLE_BODIES, 0, 0},
+    {"model", KEY_NAME, FIELD(model), 0, 0, 0, 0},
+    {"texture", KEY_NAME, FIELD(texture), 0, 0, 0, 0},
     {"price", KEY_INT, FIELD(price), 1, 10000000, 1, 0},
     {"shop", KEY_BOOL, FIELD(shop), 0, 1, 1, 0},
 };
@@ -91,6 +107,45 @@ static void reset_record(Reader *r)
     r->bad = 0;
 }
 
+int vehicle_record_scale(const VehicleRecord *record, float scale[3])
+{
+    int axis;
+
+    for (axis = 0; axis < 3; axis++) {
+        float v = record->size[axis] > 0.0f ? record->size[axis] / vehicle_base_size[record->base][axis] : record->scale[axis];
+
+        if (!(v >= SCALE_MIN && v <= SCALE_MAX))
+            return 0;
+        scale[axis] = v;
+    }
+    return 1;
+}
+
+/* A rule between keys: the text of the problem, or NULL. The keys "key_bit" are the bits of r->seen in the order of the table. */
+static const char *record_problem(const Reader *r)
+{
+    float scale[3];
+    int k, size_bit = -1, scale_bit = -1, cabin_bit = -1, body_bit = -1;
+
+    for (k = 0; k < KEY_COUNT; k++) {
+        if (strcmp(keys[k].name, "size") == 0)
+            size_bit = k;
+        else if (strcmp(keys[k].name, "scale") == 0)
+            scale_bit = k;
+        else if (strcmp(keys[k].name, "cabin") == 0)
+            cabin_bit = k;
+        else if (strcmp(keys[k].name, "body") == 0)
+            body_bit = k;
+    }
+    if ((r->seen & (1ul << size_bit)) && (r->seen & (1ul << scale_bit)))
+        return "the keys size and scale are both there";
+    if (r->cur.base >= VEHICLE_BASE_CARS && ((r->seen & (1ul << cabin_bit)) || (r->seen & (1ul << body_bit))))
+        return "cabin and body need a base car, not a van";
+    if (!vehicle_record_scale(&r->cur, scale))
+        return "the size is out of the range of the base car";
+    return NULL;
+}
+
 static void finish(Reader *r)
 {
     VehicleParse *parse = r->parse;
@@ -109,6 +164,14 @@ static void finish(Reader *r)
             issue(parse, r->line, r->section, text);
             return;
         }
+    {
+        const char *why = record_problem(r);
+
+        if (why != NULL) {
+            issue(parse, r->line, r->section, why);
+            return;
+        }
+    }
     for (i = 0; i < parse->count; i++)
         if (equal_no_case(parse->records[i].name, r->section)) {
             issue(parse, r->line, r->section, "the name is in the file twice");
@@ -200,6 +263,11 @@ static void set_value(Reader *r, const Key *key, int index, char *value)
         }
         break;
     }
+    case KEY_NAME:
+        if (strlen(value) >= VEHICLE_RECORD_NAME_SIZE || !name_ok(value))
+            goto bad_value;
+        strcpy(base, value);
+        break;
     case KEY_TITLE:
         if (!title_ok(value))
             goto bad_value;

@@ -17,6 +17,7 @@
 #include "textures/vehicle_models.h"
 #include "sr_runtime.h"
 #include "util.h"
+#include "vehicle_mods.h"
 #include "vectors.h"
 
 #define g_modellist sr_data_modellist
@@ -193,6 +194,12 @@ static void add_objects(void)
         distance = vectordistance(&cl_data_audio_camera.pos, &object->pos);
         int look_model, look_texture;
         int body = vehicle_model_of(object->type), paint = g_textures.paint[object->color];
+
+        /* A model or a texture that the record of the car names (slice S4). */
+        if (vehicle_mods_model(object->type) >= 0)
+            body = vehicle_mods_model(object->type);
+        if (vehicle_mods_texture(object->type) >= 0)
+            paint = vehicle_mods_texture(object->type);
 
         /* A look of the server (slice S2b): a model and a texture from the registries. */
         if (scene_look_find(WIRE_LOOK_OBJECT, i, &look_model, &look_texture)) {

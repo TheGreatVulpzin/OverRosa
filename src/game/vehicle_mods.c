@@ -17,6 +17,17 @@
 
 static VehicleCatalog catalog;
 static int applied;
+/* The model and the texture of a record by registry number, or -1. */
+static struct {
+    int model, texture;
+} visual[CONTENT_NEW_VEHICLE_TYPES];
+
+static int registry_number(int kind, const char *mod, const char *name)
+{
+    const AssetRegistry *registry = asset_core_registry(kind);
+
+    return name[0] != 0 && registry != NULL ? asset_registry_find(registry, mod, name) : -1;
+}
 
 static int read_file(void *context, const char *file, char *buffer, size_t size)
 {
@@ -63,10 +74,14 @@ int vehicle_mods_reload(int client)
     for (i = 0; i < previous; i++)
         memset(&sr_objecttypes[CONTENT_OBJECT_TYPES_BASE + i], 0, sizeof sr_objecttypes[0]);
     applied = 0;
+    memset(visual, 0xff, sizeof visual);
     count = vehicle_mods_sources(sources, (int)(sizeof sources / sizeof sources[0]));
     vehicle_catalog_build(&catalog, sources, count, read_file, NULL, client);
-    for (i = 0; i < catalog.count; i++)
+    for (i = 0; i < catalog.count; i++) {
         vehicletype_setup_mod(CONTENT_OBJECT_TYPES_BASE + i, &catalog.entries[i].record);
+        visual[i].model = registry_number(ASSET_KIND_MODEL, catalog.entries[i].mod, catalog.entries[i].record.model);
+        visual[i].texture = registry_number(ASSET_KIND_TEXTURE, catalog.entries[i].mod, catalog.entries[i].record.texture);
+    }
     applied = catalog.count;
     return applied;
 }
@@ -74,6 +89,20 @@ int vehicle_mods_reload(int client)
 const VehicleCatalog *vehicle_mods_catalog(void)
 {
     return &catalog;
+}
+
+int vehicle_mods_model(int type)
+{
+    const int index = type - CONTENT_OBJECT_TYPES_BASE;
+
+    return index >= 0 && index < applied ? visual[index].model : -1;
+}
+
+int vehicle_mods_texture(int type)
+{
+    const int index = type - CONTENT_OBJECT_TYPES_BASE;
+
+    return index >= 0 && index < applied ? visual[index].texture : -1;
 }
 
 int vehicle_mods_find(const char *mod, const char *name)

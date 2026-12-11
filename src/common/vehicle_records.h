@@ -19,10 +19,15 @@
 #define VEHICLE_RECORD_TITLE_SIZE 32
 #define VEHICLE_ISSUE_TEXT_SIZE 96
 #define VEHICLE_FILE_MAX_SECTIONS 256
-#define VEHICLE_BASES 7
+/* The first 7 bases are cars of the 16 point builder, then the van and the minivan. */
+#define VEHICLE_BASE_CARS 7
+#define VEHICLE_BASES 9
+#define VEHICLE_CABINS 5
+#define VEHICLE_BODIES 4
 
 /* The names of the base cars, in the order of the table of the game (vehicle_types.c). */
 extern const char *const vehicle_base_names[VEHICLE_BASES];
+extern const float vehicle_base_size[VEHICLE_BASES][3];
 
 typedef struct VehicleRecord {
     char name[VEHICLE_RECORD_NAME_SIZE];
@@ -34,6 +39,17 @@ typedef struct VehicleRecord {
     float power;
     /* A scale of the body: width, height and length. 1 keeps the base car. */
     float scale[3];
+    /* The size of the body in meters (width, height, length) in place of the scale. 0 keeps the scale. */
+    float size[3];
+    /* 0 keeps the value of the base car. */
+    float wheel_mass;
+    float wheel_radius;
+    /* The cabin shape (1 to VEHICLE_CABINS) and the body shape (1 to VEHICLE_BODIES) of a car of the 16 point builder. 0 keeps the base. */
+    int cabin;
+    int body;
+    /* A model and a texture of the same mod by name, for the draw. Empty keeps the model that the game makes. */
+    char model[VEHICLE_RECORD_NAME_SIZE];
+    char texture[VEHICLE_RECORD_NAME_SIZE];
     /* Server group. */
     int price; /* 0 keeps the price of the base car */
     int shop;  /* 1: the car market sells the car */
@@ -55,6 +71,10 @@ typedef struct VehicleParse {
     /* 1 for a client: the server group stays zero. */
     int client;
 } VehicleParse;
+
+/* The scale of a record: the key "scale", or the key "size" divided by the size of the base body. Return 0 when the base has no such
+ * size or the result is out of the range of the limits (the parser refuses such a record). */
+int vehicle_record_scale(const VehicleRecord *record, float scale[3]);
 
 /* Read the text of one file (the text that content_filter makes for the type "vehicle"). Each good section adds a record.
  * A bad section adds an issue and no record, and the other sections stay. Return the number of records that the call

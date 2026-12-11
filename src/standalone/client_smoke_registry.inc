@@ -16,6 +16,8 @@ extern int sr_wide_items;
 int item_mods_find(const char *mod, const char *name);
 /* The vehicle types of the mods (src/game/vehicle_mods.h). */
 int vehicle_mods_find(const char *mod, const char *name);
+int vehicle_mods_texture(int type);
+int vehicle_mods_model(int type);
 int item_mods_texture(int type);
 int item_mods_sound_fire(int type);
 
@@ -75,6 +77,9 @@ static int modregistry(void)
                                                       sr_data_objecttype[car].mass > 649.0f && sr_data_objecttype[car].mass < 651.0f &&
                                                       sr_data_objecttype[car].num_wheels == 4) ||
             !consent_assert("content-car-no-price-on-client", sr_data_objecttype[car].price == sr_data_objecttype[2].price) ||
+            !consent_assert("content-car-texture", vehicle_mods_texture(car) == picture && vehicle_mods_model(car) == -1) ||
+            !consent_assert("content-car-wheels", sr_data_objecttype[car].wheels[0].radius > 0.449f &&
+                                                      sr_data_objecttype[car].wheels[0].radius < 0.451f) ||
             !consent_assert("content-car-model", vehicle_model_of(car) == CONTENT_MODEL_VEHICLE_FIRST &&
                                                      cl_data_model[vehicle_model_of(car)].num_windows > 0) ||
             !consent_assert("content-item", strcmp(sr_data_itemtype[knife].name, "smoke_knife") == 0 && sr_data_itemtype[knife].price == 0)) return 0;
