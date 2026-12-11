@@ -3132,31 +3132,40 @@ SR_STATIC_ASSERT(offsetof(BondHuman, active) == 0x0, "BondHuman.active");
 SR_STATIC_ASSERT(offsetof(BondHuman, mask) == 0x4, "BondHuman.mask");
 SR_STATIC_ASSERT(offsetof(BondHuman, bones) == 0x10, "BondHuman.bones");
 
-/* tempmesh[]: record of 0x2d1850 bytes. */
+/* tempmesh[]: record of 0x2d1850 bytes. The original program holds 16384 vertices, quads and triangles. The native client takes a larger
+ * number with SR_MESH_CAPACITY, because a building block of a mod may have many triangles. The offsets below are those of the original. */
+#ifndef SR_MESH_CAPACITY
+#ifdef SR_CLIENT_NATIVE
+#define SR_MESH_CAPACITY 65536
+#else
+#define SR_MESH_CAPACITY 16384
+#endif
+#endif
 typedef union TempMesh { struct {
     int num_verts;                       /* +0x0000 addbeziersurface adds 1 for each vertex */
-    vec3 verts[16384];                   /* +0x0004 0x4 + 16384 * 12 = 0x30004 */
-    vec3 normals[16384];                 /* +0x30004 addbeziersurface: unit cross of the two derivatives */
-    vec3 tangents[16384];                /* +0x60004 addbeziersurface: the unit u derivative */
-    vec3 uvs[16384];                     /* +0x90004 x and y only (stride 12); area_setupsblock (0x1e50) copies 2 floats */
-    vec3 colors[16384];                  /* +0xc0004 area_buildsectormodel: the color of each vertex */
-    int keys[16384];                     /* +0xf0004 area_buildsectormodel: x, y and z of the vertex in the sector, without the fraction, in bits 0, 10 and 20 */
-    uint8_t pad_100004[0x10000];
+    vec3 verts[SR_MESH_CAPACITY];                   /* +0x0004 0x4 + 16384 * 12 = 0x30004 */
+    vec3 normals[SR_MESH_CAPACITY];                 /* +0x30004 addbeziersurface: unit cross of the two derivatives */
+    vec3 tangents[SR_MESH_CAPACITY];                /* +0x60004 addbeziersurface: the unit u derivative */
+    vec3 uvs[SR_MESH_CAPACITY];                     /* +0x90004 x and y only (stride 12); area_setupsblock (0x1e50) copies 2 floats */
+    vec3 colors[SR_MESH_CAPACITY];                  /* +0xc0004 area_buildsectormodel: the color of each vertex */
+    int keys[SR_MESH_CAPACITY];                     /* +0xf0004 area_buildsectormodel: x, y and z of the vertex in the sector, without the fraction, in bits 0, 10 and 20 */
+    uint8_t pad_100004[4 * SR_MESH_CAPACITY];
     int num_quads;                       /* +0x110004 addbeziersurface adds steps_u * steps_v quads */
-    MeshQuad quads[16384];               /* +0x110008 0x110008 + 16384 * 16 = 0x150008 */
-    int quad_slots[16384];               /* +0x150008 low 16 bits: the texture slot; bits 16 to 19: the UV axis 1..6 (area_setupsblock) */
-    vec3 quad_normals[16384];            /* +0x160008 area_buildsectormodel: the normal of each quad */
-    int quad_done[16384];                /* +0x190008 tempmesh_optimize2: 1 when the quad starts no more joins (a window material, or no partner in a scan) */
+    MeshQuad quads[SR_MESH_CAPACITY];               /* +0x110008 0x110008 + 16384 * 16 = 0x150008 */
+    int quad_slots[SR_MESH_CAPACITY];               /* +0x150008 low 16 bits: the texture slot; bits 16 to 19: the UV axis 1..6 (area_setupsblock) */
+    vec3 quad_normals[SR_MESH_CAPACITY];            /* +0x160008 area_buildsectormodel: the normal of each quad */
+    int quad_done[SR_MESH_CAPACITY];                /* +0x190008 tempmesh_optimize2: 1 when the quad starts no more joins (a window material, or no partner in a scan) */
     int num_tris;                        /* +0x1a0008 area_setupsblock (0x1e50) copies num_tris * 12 bytes */
-    MeshTri tris[16384];                 /* +0x1a000c 0x1a000c + 16384 * 12 = 0x1d000c */
-    int tri_slots[16384];                /* +0x1d000c area_setupsblock (0x1e50) copies them to AreaBlock.tri_slots */
-    vec3 tri_normals[16384];             /* +0x1e000c area_buildsectormodel: the normal of each triangle */
-    MeshTri neighbors[16384];            /* +0x21000c area_interior_buildsectormodel: the triangle on the other side of each edge or -1 */
-    vec3 edge_normals[49152];            /* +0x24000c area_interior_buildsectormodel: the normal of that triangle for each edge or zero */
+    MeshTri tris[SR_MESH_CAPACITY];                 /* +0x1a000c 0x1a000c + 16384 * 12 = 0x1d000c */
+    int tri_slots[SR_MESH_CAPACITY];                /* +0x1d000c area_setupsblock (0x1e50) copies them to AreaBlock.tri_slots */
+    vec3 tri_normals[SR_MESH_CAPACITY];             /* +0x1e000c area_buildsectormodel: the normal of each triangle */
+    MeshTri neighbors[SR_MESH_CAPACITY];            /* +0x21000c area_interior_buildsectormodel: the triangle on the other side of each edge or -1 */
+    vec3 edge_normals[3 * SR_MESH_CAPACITY];            /* +0x24000c area_interior_buildsectormodel: the normal of that triangle for each edge or zero */
     int block_verts[16];                 /* +0x2d000c area_submitsectormodel: the mesh vertex of each vertex of the block in work */
     int num_specials;                    /* +0x2d004c area_buildsectormodel: the special blocks of the sector in work */
     int specials[1536];                  /* +0x2d0050 area_buildsectormodel: x, y and z of each special block in the area */
 }; uint8_t lf_raw[0x2d1850]; } TempMesh;
+#if SR_MESH_CAPACITY == 16384
 SR_STATIC_ASSERT(sizeof(TempMesh) == 0x2d1850, "TempMesh");
 SR_STATIC_ASSERT(offsetof(TempMesh, num_verts) == 0x0, "TempMesh.num_verts");
 SR_STATIC_ASSERT(offsetof(TempMesh, verts) == 0x4, "TempMesh.verts");
@@ -3179,6 +3188,7 @@ SR_STATIC_ASSERT(offsetof(TempMesh, edge_normals) == 0x24000c, "TempMesh.edge_no
 SR_STATIC_ASSERT(offsetof(TempMesh, block_verts) == 0x2d000c, "TempMesh.block_verts");
 SR_STATIC_ASSERT(offsetof(TempMesh, num_specials) == 0x2d004c, "TempMesh.num_specials");
 SR_STATIC_ASSERT(offsetof(TempMesh, specials) == 0x2d0050, "TempMesh.specials");
+#endif
 
 /* track[]: record of 0x578000 bytes. */
 typedef union Track { struct {
