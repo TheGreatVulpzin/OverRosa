@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "area.h"
+#include "building_roles.h"
 #include "buildings.h"
 #include "city.h"
 #include "logic.h"
@@ -460,10 +461,13 @@ void createlevel(void)
             level_fix_ground(x, z);
         }
     }
+    building_roles_clear();
     for (i = 0; i < g_level_editor.num_buildings; i++) {
         const LevelBuilding *entry = &g_level_editor.buildings[i];
-        int kind = 9;
+        const BuildingChunks *chunks;
+        int kind = 9, number;
         building_load(entry->name, 0);
+        chunks = building_loaded_chunks();
         building_setupbuild();
         for (k = entry->turns; k > 0; k--)
             building_rotatefloorplan();
@@ -482,8 +486,15 @@ void createlevel(void)
                 break;
             }
         }
+        /* The role of a building file of version 11 decides the kind of a building that is not a base of a team. */
+        if (chunks->role.present && kind >= 9)
+            kind = chunks->role.kind;
+        number = g_city.num_buildings;
         building_buildfloorplan(0, entry->x, 6, entry->z, g_building.build_size_x,
                                g_building.build_size_z, g_building.build_floors, kind);
+        /* Only a building of kind 10 to 15 takes a place in the city list. */
+        if (g_city.num_buildings == number + 1)
+            building_roles_set(number, chunks);
     }
     sr_level_after_buildings();
 }

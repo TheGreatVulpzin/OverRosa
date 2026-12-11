@@ -34,6 +34,7 @@
 #define CONTENT_MAX_MODS 16                        /* mods in one offer and in one session (at most 32: a choice is 32 bits) */
 #define CONTENT_MOD_FILES 65536                    /* files in one mod */
 #define CONTENT_SESSION_FILES 65536                /* files in one mod of a session */
+#define CONTENT_SHOP_LABEL_SIZE 32                 /* bytes of the label of a shop, with the end (docs/modular.md, S5b) */
 #define CONTENT_FOLDER_ENTRIES 65536                /* entries in one folder of a mod (the host lists it in memory) */
 #define CONTENT_FILE_BYTES (16u * 1024u * 1024u)   /* one file */
 #define CONTENT_MOD_BYTES (256u * 1024u * 1024u)   /* the files of one mod */

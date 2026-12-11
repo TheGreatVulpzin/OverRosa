@@ -10,6 +10,8 @@
 #include "sr_server.h"
 #include "platform.h"
 #include "assets.h"
+#include "building_roles.h"
+#include "buildings.h"
 #include "bullets.h"
 #include "economy.h"
 #include "humans.h"
@@ -137,6 +139,137 @@ static void test_reload(void)
     check("no mod, no new type", item_mods_reload(0) == 0 && sr_itemtypes[ak].name[0] == 0);
 }
 
+/* A building file of 0 by 0 cells with no name: the header, the two counts, no cell and the 16 areas, then a trailer. */
+static void write_building(const char *id, const char *name, unsigned version, const unsigned char *trailer, size_t trailer_size)
+{
+    unsigned char file[600];
+    size_t size = 0;
+    char path[256];
+    FILE *f;
+
+    memset(file, 0, sizeof file);
+    file[0] = (unsigned char)version;
+    size = 4 + 64 + 12 + 8 + 384;
+    memcpy(file + size, trailer, trailer_size);
+    size += trailer_size;
+    snprintf(path, sizeof path, "overrosa/mods/%s/data", id);
+    _mkdir(path);
+    snprintf(path, sizeof path, "overrosa/mods/%s/data/building", id);
+    _mkdir(path);
+    snprintf(path, sizeof path, "overrosa/mods/%s/data/building/%s.sbb", id, name);
+    f = fopen(path, "wb");
+    if (f != NULL) {
+        fwrite(file, 1, size, f);
+        fclose(f);
+    }
+}
+
+/* The label of a shop (docs/modular.md, S5b): an item with shop=<label> sells only in a shop with that label. */
+static int *shop_row(int building, int row)
+{
+    return (int *)((uint8_t *)sr_data_city.shop_rows + building * 0x9dc) + row * 3;
+}
+
+static int shop_rows_count(int building)
+{
+    return *(int *)((uint8_t *)&sr_data_city.shop_count + building * 0x9dc);
+}
+
+static void set_building_type(int building, int type)
+{
+    *(int *)((uint8_t *)&sr_data_city.building_type + building * 0x9dc) = type;
+}
+
+static void test_labels(void)
+{
+    const char *ids[1] = {"diner"};
+    BuildingChunks chunks;
+    int burger, gunny, row, found_burger, found_gunny;
+
+    setupbullettypes();
+    setupitemtypes();
+    /* The loader reads files through this pointer, which the game sets at start. */
+    sr_data_file_read = (SrFileTransfer)fread;
+    make_mod("diner", "food.ini",
+             "[burger]\nmass=0.3\nsize=0.1,0.05,0.1\nprice=8\nshop=restaurant\n"
+             "[gunny]\nmass=1\nsize=0.1,0.1,0.5\nprice=50\nshop=1\n"
+             "[free]\nmass=0.1\nsize=0.1,0.1,0.1\nprice=1\n"
+             "[badlabel]\nmass=0.1\nsize=0.1,0.1,0.1\nprice=1\nshop=Big Label\n");
+    {
+        /* ROLE: version 1, kind 14, 4 rows, the label "restaurant" and an empty title. */
+        static const unsigned char good[] = {'R', 'O', 'L', 'E', 25, 0, 0, 0, 1, 0, 0, 0, 14, 0, 0, 0, 4, 0, 0, 0, 10,
+                                              'r', 'e', 's', 't', 'a', 'u', 'r', 'a', 'n', 't', 0, 0};
+        static unsigned char bad[sizeof good];
+
+        memcpy(bad, good, sizeof good);
+        bad[12] = 99;
+        write_building("diner", "bld_good", 11, good, sizeof good);
+        write_building("diner", "bld_bad", 11, bad, sizeof bad);
+        write_building("diner", "bld_old", 10, good, sizeof good);
+        write_building("diner", "bld_none", 11, good, 0);
+    }
+    check("the diner mod is set", asset_mods_set(ids, 1) == 1);
+    check("the server reads three items and refuses the bad label", item_mods_reload(0) == 3);
+    burger = item_mods_find("diner", "burger");
+    gunny = item_mods_find("diner", "gunny");
+    check("a label gives the item a record with shop 1", item_mods_catalog()->entries[burger - CONTENT_ITEM_TYPES_BASE].record.shop == 1 &&
+                                                              strcmp(item_mods_catalog()->entries[burger - CONTENT_ITEM_TYPES_BASE].record.shop_label,
+                                                                     "restaurant") == 0);
+    check("shop=1 has no label", item_mods_catalog()->entries[gunny - CONTENT_ITEM_TYPES_BASE].record.shop_label[0] == 0);
+
+    /* The loader of the game reads the chunks of a building of version 11, and drops a bad chunk. */
+    {
+        building_load("bld_good", 0);
+        check("a building of version 11 gives its role", building_loaded_chunks()->role.present &&
+                                                             building_loaded_chunks()->role.kind == 14 &&
+                                                             strcmp(building_loaded_chunks()->role.label, "restaurant") == 0);
+        building_load("bld_bad", 0);
+        check("a bad chunk is dropped", !building_loaded_chunks()->role.present && building_loaded_chunks()->issue_count == 1);
+        building_load("bld_old", 0);
+        check("a building of version 10 has no chunks, as before", !building_loaded_chunks()->role.present &&
+                                                                       building_loaded_chunks()->issue_count == 0);
+        building_load("bld_none", 0);
+        check("a building of version 11 with no chunk has no role", !building_loaded_chunks()->role.present);
+        building_load("bld_good", 1);
+        check("a header only read leaves the old chunks empty", !building_loaded_chunks()->role.present);
+    }
+
+    /* Building 0 is a plain gun store. Building 1 is a gun store with the role restaurant and 4 rows at most. */
+    memset(&sr_data_city.shop_count, 0, 4);
+    sr_data_city.num_buildings = 2;
+    set_building_type(0, 7);
+    set_building_type(1, 7);
+    building_roles_clear();
+    memset(&chunks, 0, sizeof chunks);
+    chunks.role.present = 1;
+    chunks.role.kind = 14;
+    chunks.role.max_rows = 4;
+    strcpy(chunks.role.label, "restaurant");
+    strcpy(chunks.role.title, "Burger Joint");
+    building_roles_set(1, &chunks);
+    economy_gunmarket();
+    found_burger = found_gunny = 0;
+    for (row = 0; row < shop_rows_count(0); row++) {
+        found_burger += shop_row(0, row)[0] == burger;
+        found_gunny += shop_row(0, row)[0] == gunny;
+    }
+    check("the default gun store has the base rows and the gun label, not the restaurant", shop_rows_count(0) == 11 &&
+                                                                                          found_gunny == 1 && found_burger == 0);
+    check("the restaurant sells only its label", shop_rows_count(1) == 1 && shop_row(1, 0)[0] == burger && shop_row(1, 0)[1] == 8);
+    check("the role gives the label and the rows", strcmp(building_shop_label(1, 7), "restaurant") == 0 &&
+                                                     strcmp(building_shop_label(0, 7), "gun") == 0 && building_shop_rows(1, 16) == 4 &&
+                                                     building_shop_rows(0, 16) == 16);
+
+    /* A building of the car market with a label sells no base car. */
+    sr_data_city.num_buildings = 3;
+    set_building_type(2, 2);
+    economy_carmarket();
+    check("a car market with no role keeps the base cars", shop_rows_count(2) >= 8);
+    building_roles_clear();
+    asset_mods_set(ids, 0);
+    item_mods_reload(0);
+}
+
 int main(void)
 {
     if (!sv_record_memory_init())
@@ -152,6 +285,7 @@ int main(void)
     _mkdir("overrosa");
     _mkdir("overrosa/mods");
     test_reload();
+    test_labels();
     if (failures == 0)
         puts("item mods tests passed");
     return failures == 0 ? 0 : 1;

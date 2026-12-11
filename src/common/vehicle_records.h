@@ -104,7 +104,8 @@ typedef struct VehicleRecord {
     char wheel_texture[VEHICLE_RECORD_NAME_SIZE];
     /* Server group. */
     int price; /* 0 keeps the price of the base car */
-    int shop;  /* 1: the car market sells the car */
+    int shop;  /* 1: a car market sells the car (the market of the label, or the default one) */
+    char shop_label[CONTENT_SHOP_LABEL_SIZE]; /* from shop=<label>, as for an item. Empty: the default market */
     int traffic; /* 1: the bots of the traffic drive the car too */
 } VehicleRecord;
 

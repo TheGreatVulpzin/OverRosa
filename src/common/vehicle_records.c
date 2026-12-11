@@ -21,7 +21,7 @@ const float vehicle_base_size[VEHICLE_BASES][3] = {
 #define SCALE_MIN 0.5
 #define SCALE_MAX 2.0
 
-typedef enum KeyType { KEY_FLOAT, KEY_INT, KEY_BOOL, KEY_VEC3, KEY_TITLE, KEY_BASE, KEY_NAME } KeyType;
+typedef enum KeyType { KEY_FLOAT, KEY_INT, KEY_BOOL, KEY_VEC3, KEY_TITLE, KEY_BASE, KEY_NAME, KEY_SHOP } KeyType;
 
 typedef struct Key {
     const char *name;
@@ -60,7 +60,7 @@ static const Key keys[] = {
     {"axle_width", KEY_FLOAT, FIELD(axle_width), 0.5, 4.0, 0, 0},
     {"wheelbase", KEY_FLOAT, FIELD(wheelbase), 1.0, 16.0, 0, 0},
     {"price", KEY_INT, FIELD(price), 1, 10000000, 1, 0},
-    {"shop", KEY_BOOL, FIELD(shop), 0, 1, 1, 0},
+    {"shop", KEY_SHOP, FIELD(shop), 0, 1, 1, 0},
     {"traffic", KEY_BOOL, FIELD(traffic), 0, 1, 1, 0},
 };
 
@@ -332,6 +332,24 @@ static void set_value(Reader *r, const Key *key, int index, char *value)
             goto bad_value;
         *(int *)base = (int)v;
         break;
+    case KEY_SHOP: {
+        /* 0 or 1, or a label of a shop: a to z, digits and the underscore. A label means 1. */
+        size_t i, n = strlen(value);
+
+        r->cur.shop_label[0] = 0;
+        if (n == 1 && (value[0] == '0' || value[0] == '1')) {
+            r->cur.shop = value[0] - '0';
+            break;
+        }
+        if (n == 0 || n >= CONTENT_SHOP_LABEL_SIZE)
+            goto bad_value;
+        for (i = 0; i < n; i++)
+            if (!((value[i] >= 'a' && value[i] <= 'z') || (value[i] >= '0' && value[i] <= '9') || value[i] == '_'))
+                goto bad_value;
+        strcpy(r->cur.shop_label, value);
+        r->cur.shop = 1;
+        break;
+    }
     case KEY_VEC3: {
         char *part = value;
         int axis;

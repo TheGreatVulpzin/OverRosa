@@ -6,6 +6,9 @@
 #include "sr_os.h"
 #include "sr_server.h"
 #ifdef SR_OVERROSA_TABLES
+#include <string.h>
+
+#include "building_roles.h"
 #include "item_mods.h"
 #include "vehicle_mods.h"
 #endif
@@ -107,16 +110,21 @@ void economysimulation(void)
 #ifdef SR_OVERROSA_TABLES
 /* The cars of the mods that ask for a place in the car market (the key shop of the record). A market holds 16 rows in its record of
  * the city. A car that has a row already keeps it, so the refill does not fill the market with the same car. */
-static void add_mod_car_rows(int (*rows)[3], int *count)
+static int same_label(const char *record_label, const char *default_label, const char *label)
+{
+    return strcmp(record_label[0] != 0 ? record_label : default_label, label) == 0;
+}
+
+static void add_mod_car_rows(int (*rows)[3], int *count, const char *label, int limit)
 {
     const VehicleCatalog *catalog = vehicle_mods_catalog();
     int i, row;
 
-    for (i = 0; i < catalog->count && *count < GUN_STORE_MAX_ROWS; ++i) {
+    for (i = 0; i < catalog->count && *count < limit; ++i) {
         const int type = CONTENT_OBJECT_TYPES_BASE + i;
         int present = 0;
 
-        if (!catalog->entries[i].record.shop)
+        if (!catalog->entries[i].record.shop || !same_label(catalog->entries[i].record.shop_label, "cars", label))
             continue;
         for (row = 0; row < *count; ++row)
             present |= rows[row][0] == type;
@@ -139,8 +147,20 @@ void economy_carmarket(void)
         int (*rows)[3] = (int (*)[3])((uint8_t *)g_city.shop_rows + b * 0x9dc);
         int i = 0;
         int has_turbo = 0;
+#ifdef SR_OVERROSA_TABLES
+        const char *label = building_shop_label(b, *kind);
+        const int limit = building_shop_rows(b, GUN_STORE_MAX_ROWS);
+#endif
         if (*kind != 2)
             continue;
+#ifdef SR_OVERROSA_TABLES
+        /* A market with a label of a mod sells only the cars of that label (docs/modular.md, S5b). */
+        if (strcmp(label, "cars") != 0) {
+            *count = 0;
+            add_mod_car_rows(rows, count, label, limit);
+            continue;
+        }
+#endif
         while (i < *count) {
             if ((os_rand() & 7) == 0) {
                 --*count;
@@ -178,7 +198,7 @@ void economy_carmarket(void)
             ++*count;
         }
 #ifdef SR_OVERROSA_TABLES
-        add_mod_car_rows(rows, count);
+        add_mod_car_rows(rows, count, label, limit);
 #endif
     }
 }
@@ -186,13 +206,13 @@ void economy_carmarket(void)
 #ifdef SR_OVERROSA_TABLES
 /* The item types of the mods that ask for a place in the gun stores (the key shop of the record). A store has room for 16 rows
  * in its record of the city, so a mod gets the places that the 10 rows of the base leave. */
-static void add_mod_rows(int (*rows)[3], int *count)
+static void add_mod_rows(int (*rows)[3], int *count, const char *label, int limit)
 {
     const ItemCatalog *catalog = item_mods_catalog();
     int i;
 
-    for (i = 0; i < catalog->count && *count < GUN_STORE_MAX_ROWS; ++i) {
-        if (!catalog->entries[i].record.shop)
+    for (i = 0; i < catalog->count && *count < limit; ++i) {
+        if (!catalog->entries[i].record.shop || !same_label(catalog->entries[i].record.shop_label, "gun", label))
             continue;
         rows[*count][0] = CONTENT_ITEM_TYPES_BASE + i;
         rows[*count][1] = sr_itemtypes[CONTENT_ITEM_TYPES_BASE + i].price;
@@ -213,14 +233,28 @@ void economy_gunmarket(void)
         if (*kind != 7)
             continue;
         *count = 0;
+#ifdef SR_OVERROSA_TABLES
+        {
+            const char *label = building_shop_label(b, *kind);
+            const int limit = building_shop_rows(b, GUN_STORE_MAX_ROWS);
+
+            /* The base rows belong to the default gun store. A shop with another label sells the items of its label only. */
+            if (strcmp(label, "gun") == 0)
+                for (i = 0; i < 10; ++i) {
+                    rows[*count][0] = kinds[i];
+                    rows[*count][1] = sr_itemtypes[kinds[i]].price;
+                    rows[*count][2] = 0;
+                    ++*count;
+                }
+            add_mod_rows(rows, count, label, limit);
+        }
+#else
         for (i = 0; i < 10; ++i) {
             rows[*count][0] = kinds[i];
             rows[*count][1] = sr_itemtypes[kinds[i]].price;
             rows[*count][2] = 0;
             ++*count;
         }
-#ifdef SR_OVERROSA_TABLES
-        add_mod_rows(rows, count);
 #endif
     }
 }
