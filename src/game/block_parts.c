@@ -117,9 +117,20 @@ static int add_part(const BlockMeshPart *part)
             int v = base + (int)c;
 
             g_tempmesh.verts[v] = p[c];
-            /* The meaning of the per vertex vectors of the model files is not settled, so a part gets the normal of its face and
-             * a fixed tangent. */
+            /* The meaning of the per vertex vectors of a version 1 file is not settled, so such a part gets the normal of its face.
+             * A version 2 file has a NORM chunk: a triangle that is not flat takes the normal of the vertex, which smooths the
+             * surface. The tangent is fixed. */
             n = face;
+            if (view.have_normal && (!view.have_shad || read_int(view.shad + (size_t)t * 4) != MEDIA_CSM2_FLAT)) {
+                vec3 smooth = turn(read_vec(view.normal + (size_t)corner[c] * 12), part->turn);
+                float length = sqrtf(smooth.x * smooth.x + smooth.y * smooth.y + smooth.z * smooth.z);
+
+                if (length > 0.0f) {
+                    n.x = smooth.x / length;
+                    n.y = smooth.y / length;
+                    n.z = smooth.z / length;
+                }
+            }
             g_tempmesh.tangents[v] = turn(along_x, part->turn);
             g_tempmesh.normals[v] = n;
             g_tempmesh.uvs[v].x = view.have_texc ? read_float(view.texc + (size_t)t * 24 + c * 8) : 0.0f;

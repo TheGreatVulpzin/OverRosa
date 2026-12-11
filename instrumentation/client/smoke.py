@@ -203,28 +203,30 @@ def make_local_mods(folder):
 
 
 def gyro_model():
-    """A model file (version 1) with about 1300 triangles inside a cube of side 1: a sphere, a ring around it and a spire on top.
-    Every triangle has its own three vertices, with a normal from its own face, so the file has no shared vertex to get wrong."""
+    """A model file (version 2) with about 1300 triangles inside a cube of side 1: a sphere, a ring around it and a spire on top.
+    The file has a UV pair for each corner (TEXC) and a smooth normal for each vertex (NORM). Every triangle has its own three
+    vertices, so the normals come from the shape, not from the triangles."""
     import math
     import struct
 
-    def sphere(cx, cy, cz, radius, rings, sectors):
-        grid = [[(cx + radius * math.sin(math.pi * r / rings) * math.cos(2 * math.pi * s / sectors),
-                  cy + radius * math.cos(math.pi * r / rings),
-                  cz + radius * math.sin(math.pi * r / rings) * math.sin(2 * math.pi * s / sectors))
-                 for s in range(sectors)] for r in range(rings + 1)]
+    def sphere(cy, radius, rings, sectors):
+        def point(r, s):
+            lat, lon = math.pi * r / rings, 2 * math.pi * s / sectors
+            return ((radius * math.sin(lat) * math.cos(lon), cy + radius * math.cos(lat), radius * math.sin(lat) * math.sin(lon)),
+                    (math.sin(lat) * math.cos(lon), math.cos(lat), math.sin(lat) * math.sin(lon)), (4.0 * s / sectors, 2.0 * r / rings))
         out = []
         for r in range(rings):
             for s in range(sectors):
-                a, b, c, d = grid[r][s], grid[r][(s + 1) % sectors], grid[r + 1][(s + 1) % sectors], grid[r + 1][s]
+                a, b, c, d = point(r, s), point(r, s + 1), point(r + 1, s + 1), point(r + 1, s)
                 out += [(a, d, b), (b, d, c)]
         return out
 
-    def torus(cx, cy, cz, major, minor, around, tube):
+    def torus(cy, major, minor, around, tube):
         def point(i, j):
             u, v = 2 * math.pi * i / around, 2 * math.pi * j / tube
-            return (cx + (major + minor * math.cos(v)) * math.cos(u), cy + minor * math.sin(v),
-                    cz + (major + minor * math.cos(v)) * math.sin(u))
+            ring = major + minor * math.cos(v)
+            return ((ring * math.cos(u), cy + minor * math.sin(v), ring * math.sin(u)),
+                    (math.cos(v) * math.cos(u), math.sin(v), math.cos(v) * math.sin(u)), (8.0 * i / around, 1.0 * j / tube))
         out = []
         for i in range(around):
             for j in range(tube):
@@ -232,24 +234,33 @@ def gyro_model():
                 out += [(a, b, d), (b, c, d)]
         return out
 
-    def cone(cx, base, top, radius, sectors):
-        ring = [(cx + radius * math.cos(2 * math.pi * s / sectors), base, radius * math.sin(2 * math.pi * s / sectors))
-                for s in range(sectors + 1)]
-        return [(ring[s], ring[s + 1], (cx, top, 0.0)) for s in range(sectors)]
+    def cone(base, top, radius, sectors):
+        slope = radius / (top - base)
+        out = []
+        for s in range(sectors):
+            ends = []
+            for k in (s, s + 1):
+                angle = 2 * math.pi * k / sectors
+                ends.append(((radius * math.cos(angle), base, radius * math.sin(angle)), (math.cos(angle), slope, math.sin(angle)),
+                             (4.0 * k / sectors, 0.0)))
+            middle = 2 * math.pi * (s + 0.5) / sectors
+            out.append((ends[0], ends[1], ((0.0, top, 0.0), (math.cos(middle), slope, math.sin(middle)), (4.0 * (s + 0.5) / sectors, 1.0))))
+        return out
 
-    triangles = sphere(0, 0.5, 0, 0.28, 12, 20) + torus(0, 0.5, 0, 0.42, 0.07, 32, 12) + cone(0, 0.78, 1.0, 0.1, 24)
-    data = b"CSMo" + struct.pack("<IIII", 1, 3 * len(triangles), 8, len(triangles))
-    normals = []
-    for a, b, c in triangles:
-        u, v = [b[k] - a[k] for k in range(3)], [c[k] - a[k] for k in range(3)]
-        n = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
-        length = math.sqrt(sum(x * x for x in n)) or 1.0
-        normals.append(tuple(x / length for x in n))
-    data += b"".join(struct.pack("<3f", *corner) for tri in triangles for corner in tri)
-    data += b"".join(struct.pack("<3f", *normals[i // 3]) for i in range(3 * len(triangles)))
-    data += struct.pack("<3f", 1, 0, 0) * (3 * len(triangles))
-    indices = [struct.pack("<3I", 3 * i, 3 * i + 1, 3 * i + 2) for i in range(len(triangles))]
-    data += b"".join(indices) + b"".join(struct.pack("<3f", *n) for n in normals) + b"".join(indices)
+    triangles = sphere(0.5, 0.28, 12, 20) + torus(0.5, 0.42, 0.07, 32, 12) + cone(0.78, 1.0, 0.1, 24)
+    count = len(triangles)
+    vert = tris = texc = norm = b""
+    for index, triangle in enumerate(triangles):
+        for corner, (position, normal, uv) in enumerate(triangle):
+            length = math.sqrt(sum(x * x for x in normal)) or 1.0
+            vert += struct.pack("<3f", *position)
+            norm += struct.pack("<3f", *(x / length for x in normal))
+            texc += struct.pack("<2f", *uv)
+        tris += struct.pack("<3I", 3 * index, 3 * index + 1, 3 * index + 2)
+    data = b"CSMo" + struct.pack("<I", 2)
+    for tag, body in ((b"VERT", vert), (b"TRIS", tris), (b"TEXC", texc), (b"NORM", norm)):
+        data += tag + struct.pack("<I", len(body)) + body
+    assert len(texc) == count * 24
     return data
 
 
@@ -292,7 +303,8 @@ def make_blockparts_building(folder):
         return text.encode("ascii").ljust(64, b"\0")
 
     data = struct.pack("<i", 9) + name("blockpart") + struct.pack("<3i", size, size, floors)
-    data += struct.pack("<i", len(garage.list_a)) + b"".join(name(text) for text in garage.list_a)
+    # The first material of the building is the one of the slot 0 of the part: a brick wall, so the UV pairs show.
+    data += struct.pack("<i", 1) + name("redbricks")
     data += struct.pack("<i", 1) + name("rooftop")
     for floor in range(floors):
         for row in range(size + 1):

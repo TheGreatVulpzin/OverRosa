@@ -191,6 +191,48 @@ static void write_part_files(void)
         fclose(f);
     }
 
+    /* A model of version 2 with one triangle, a UV pair for each corner and one normal for each vertex. */
+    {
+        static const float corners[3][3] = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}};
+        static const float uvs[3][2] = {{0.25f, 0.5f}, {0.75f, 0.5f}, {0.25f, 1.5f}};
+
+        n = 0;
+        memcpy(file, "CSMo", 4);
+        n = 4;
+        put_word(file, &n, 2);
+        memcpy(file + n, "VERT", 4);
+        n += 4;
+        put_word(file, &n, 36);
+        for (i = 0; i < 3; i++)
+            for (size_t k = 0; k < 3; k++)
+                put_float(file, &n, corners[i][k]);
+        memcpy(file + n, "TRIS", 4);
+        n += 4;
+        put_word(file, &n, 12);
+        for (i = 0; i < 3; i++)
+            put_word(file, &n, (uint32_t)i);
+        memcpy(file + n, "TEXC", 4);
+        n += 4;
+        put_word(file, &n, 24);
+        for (i = 0; i < 3; i++) {
+            put_float(file, &n, uvs[i][0]);
+            put_float(file, &n, uvs[i][1]);
+        }
+        memcpy(file + n, "NORM", 4);
+        n += 4;
+        put_word(file, &n, 36);
+        for (i = 0; i < 3; i++) {
+            put_float(file, &n, 0.0f);
+            put_float(file, &n, 2.0f);
+            put_float(file, &n, 0.0f);
+        }
+        f = fopen("overrosa/mods/diner/model/smooth.csm", "wb");
+        if (f != NULL) {
+            fwrite(file, 1, n, f);
+            fclose(f);
+        }
+    }
+
     n = 0;
     memset(file, 0, sizeof file);
     put_word(file, &n, 3);
@@ -393,6 +435,22 @@ static void test_labels(void)
         /* The corner (1, 0, 0) turns once to (0, 0, 1), is scaled by 2 and moves by (3, 0, 4). */
         check("the part is turned, scaled and moved", sr_data_tempmesh.verts[1].x == 3.0f && sr_data_tempmesh.verts[1].y == 0.0f &&
                                                           sr_data_tempmesh.verts[1].z == 6.0f);
+        sr_data_tempmesh.num_verts = 0;
+        sr_data_tempmesh.num_tris = 0;
+        {
+            BlockChunks smooth;
+
+            memset(&smooth, 0, sizeof smooth);
+            smooth.part_count = 1;
+            strcpy(smooth.parts[0].model, "diner:smooth");
+            smooth.parts[0].scale = 1.0f;
+            check("a model of version 2 is added", block_parts_add(&smooth) == 1 && sr_data_tempmesh.num_tris == 1);
+            check("the part takes the UV pairs of the file", sr_data_tempmesh.uvs[0].x == 0.25f && sr_data_tempmesh.uvs[0].y == 0.5f &&
+                                                                 sr_data_tempmesh.uvs[2].x == 0.25f && sr_data_tempmesh.uvs[2].y == 1.5f);
+            check("the part takes the normals of the vertices, as unit vectors", sr_data_tempmesh.normals[0].y == 1.0f &&
+                                                                                 sr_data_tempmesh.normals[1].y == 1.0f &&
+                                                                                 sr_data_tempmesh.normals[0].z == 0.0f);
+        }
         sr_data_tempmesh.num_verts = 0;
         sr_data_tempmesh.num_tris = 0;
         {
