@@ -13,6 +13,7 @@
 #include <string.h>
 
 #include "object_types.h"
+#include "vehicle_records.h"
 #include "sr_math.h"
 #include "sr_runtime.h"
 #include "vectors.h"
@@ -339,6 +340,41 @@ static void setup_car16(int type, const Car16 *c)
   add_wheels(type, c->wheels, 4, c->wheel_mass, c->wheel_inertia, c->wheel_ride);
   add_seats(type, c->wheelbase, 1.0f, c->seat_y, c->seat_z, c->seat_rows);
   setupobjecttypeweight(type);
+}
+
+/* The base cars that a record of a mod can start from, in the order of vehicle_base_names. */
+static const Car16 *const car16_bases[VEHICLE_BASES] = { &car16_town, &car16_town2, &car16_metro, &car16_limo,
+                                                          &car16_turbo, &car16_turbo_s, &car16_beamer };
+
+/* Make the type of a car of a mod: a base car of the table above, with the changes of the record. The record has checked every
+ * number. The scale moves the particles, the roof, the wheelbase and the seats together, so the car keeps its shape. */
+void vehicletype_setup_mod(int type, const VehicleRecord *record)
+{
+  Car16 c = *car16_bases[record->base];
+  int i;
+
+  memset(&sr_objecttypes[type], 0, sizeof sr_objecttypes[type]);
+  c.name = record->title;
+  if (record->price > 0)
+    c.price = record->price;
+  if (record->mass > 0.0f)
+    c.mass = record->mass;
+  if (record->power > 0.0f)
+    c.power = record->power;
+  c.x *= record->scale[0];
+  c.y *= record->scale[1];
+  for (i = 0; i < 4; i++)
+    c.zs[i] *= record->scale[2];
+  c.roof[0] *= record->scale[0];
+  c.roof[1] *= record->scale[1];
+  c.roof[2] *= record->scale[2];
+  c.roof[3] *= record->scale[2];
+  c.wheelbase *= record->scale[2];
+  c.seat_y *= record->scale[1];
+  c.wheel_ride *= record->scale[1];
+  for (i = 0; i < 2; i++)
+    c.seat_z[i] *= record->scale[2];
+  setup_car16(type, &c);
 }
 
 /* The particles of a van: 12 grid points, then the roof. */

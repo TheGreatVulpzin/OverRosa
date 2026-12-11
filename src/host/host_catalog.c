@@ -7,6 +7,7 @@
 
 #include "asset_core.h"
 #include "asset_slots.h"
+#include "content_file.h"
 #include "files.h"
 #include "map_check.h"
 #include "item_records.h"
@@ -95,8 +96,11 @@ const char *host_content_problem(const char *path, const unsigned char *data, si
         return media_check_wav(data, size);
     if (host_stricmp(slot->extension, ".csm") == 0)
         return media_check_csm(data, size, NULL);
-    if (host_stricmp(slot->extension, ".ini") == 0)
+    if (host_stricmp(slot->extension, ".ini") == 0) {
+        if (host_stricmp(slot->folder, CONTENT_FOLDER) == 0)
+            return content_check((const char *)data, size, NULL, 0);
         return item_records_check((const char *)data, size, NULL, 0);
+    }
     if (host_stricmp(slot->extension, ".sbl") == 0)
         return map_check_block(data, size);
     if (host_stricmp(slot->extension, ".sbb") == 0)
@@ -176,7 +180,8 @@ static int is_item_file(const char *path)
     memcpy(folder, path, (size_t)(slash - path));
     folder[slash - path] = 0;
     before = strrchr(folder, '/');
-    return host_stricmp(before != NULL ? before + 1 : folder, "items") == 0;
+    return host_stricmp(before != NULL ? before + 1 : folder, "items") == 0 ||
+           host_stricmp(before != NULL ? before + 1 : folder, CONTENT_FOLDER) == 0;
 }
 
 /* Cut the server group out of the bytes of a file of item records. The memory of "data" is freed and the new bytes are

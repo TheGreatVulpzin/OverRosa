@@ -86,6 +86,7 @@ typedef char content_batch_files_check[CONTENT_BATCH_FILES * 65 <= 16 * 1024 ? 1
  * two peers of version 2. A peer of the original game gets a type of CONTENT_OBJECT_TYPES_BASE or more as type 0. */
 #define CONTENT_OBJECT_TYPES 512
 #define CONTENT_OBJECT_TYPES_BASE 128
+/* The types of the vehicles of the mods are CONTENT_OBJECT_TYPES_BASE plus the place in the catalog. */
 
 /* Humans. The original game holds 512 humans, draws 256 and sends 128 (docs/world-limits.md). The native build holds
  * CONTENT_HUMANS. A human index is a 10 bit field in the packets and the value 1023 means "none" there, so the last
@@ -100,7 +101,11 @@ typedef char content_batch_files_check[CONTENT_BATCH_FILES * 65 <= 16 * 1024 ? 1
 #define CONTENT_HUMAN_MODELS_EXTRA (CONTENT_HUMANS - CONTENT_HUMAN_MODELS_BASE)
 #define CONTENT_HUMAN_TEXTURES_EXTRA (CONTENT_HUMANS - CONTENT_HUMAN_TEXTURES_BASE)
 /* The tables hold the registry range and then the slots of the extra humans. */
-#define CONTENT_MODEL_TABLE (CONTENT_MODEL_REGISTRY_END + CONTENT_HUMAN_MODELS_EXTRA)
+/* The models of the vehicle types that the mods add. Each type makes its mesh from its particles, so the models are not in the
+ * registry: they have the last slots of the table. */
+#define CONTENT_NEW_VEHICLE_TYPES 64
+#define CONTENT_MODEL_VEHICLE_FIRST (CONTENT_MODEL_REGISTRY_END + CONTENT_HUMAN_MODELS_EXTRA)
+#define CONTENT_MODEL_TABLE (CONTENT_MODEL_VEHICLE_FIRST + CONTENT_NEW_VEHICLE_TYPES)
 #define CONTENT_TEXTURE_END (CONTENT_TEXTURE_REGISTRY_END + CONTENT_HUMAN_TEXTURES_EXTRA)
 #define CONTENT_MODEL_HUMAN_FIRST CONTENT_MODEL_REGISTRY_END
 #define CONTENT_TEXTURE_HUMAN_FIRST CONTENT_TEXTURE_REGISTRY_END

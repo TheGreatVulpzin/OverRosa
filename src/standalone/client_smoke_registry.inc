@@ -6,6 +6,7 @@
 #include "../common/wire.h"
 #include "setup/game_packets.h"
 #include "setup/scene_packets.h"
+#include "textures/vehicle_models.h"
 #include "setup/scene_text.h"
 /* The width of the item type in the packets (net/packet.h). */
 extern int sr_wide_items;
@@ -13,6 +14,8 @@ extern int sr_wide_items;
 #include "../common/content_limits.h"
 /* The item types of the mods (src/game/item_mods.h). */
 int item_mods_find(const char *mod, const char *name);
+/* The vehicle types of the mods (src/game/vehicle_mods.h). */
+int vehicle_mods_find(const char *mod, const char *name);
 int item_mods_texture(int type);
 int item_mods_sound_fire(int type);
 
@@ -62,6 +65,21 @@ static int modregistry(void)
         !consent_assert("items-files", item_mods_sound_fire(gun) == sound && item_mods_texture(gun) == picture) ||
         !consent_assert("items-fits-in", sr_data_itemtype[magazine].fits_in[gun] == 1 && sr_data_itemtype[magazine].fits_in[0] == 1)) return 0;
 
+    /* Slice S4: a file of content/ has a car and an item. The client got the shared fields only, and the model of the car is made. */
+    {
+        const int car = vehicle_mods_find("smoke.reg", "smoke_car");
+        const int knife = item_mods_find("smoke.reg", "smoke_knife");
+
+        if (!consent_assert("content-numbers", car == CONTENT_OBJECT_TYPES_BASE && knife == CONTENT_ITEM_TYPES_BASE + 2) ||
+            !consent_assert("content-car-fields", strcmp(sr_data_objecttype[car].name, "Smoke Car") == 0 && sr_data_objecttype[car].state == 1 &&
+                                                      sr_data_objecttype[car].mass > 649.0f && sr_data_objecttype[car].mass < 651.0f &&
+                                                      sr_data_objecttype[car].num_wheels == 4) ||
+            !consent_assert("content-car-no-price-on-client", sr_data_objecttype[car].price == sr_data_objecttype[2].price) ||
+            !consent_assert("content-car-model", vehicle_model_of(car) == CONTENT_MODEL_VEHICLE_FIRST &&
+                                                     cl_data_model[vehicle_model_of(car)].num_windows > 0) ||
+            !consent_assert("content-item", strcmp(sr_data_itemtype[knife].name, "smoke_knife") == 0 && sr_data_itemtype[knife].price == 0)) return 0;
+    }
+
     /* The server sends the welcome a short time after the first game packet of the client. */
     if (!wait_screen(registry_welcomed, 1, 0, 30000, "welcome packets of the server") || !shot("welcome")) return 0;
     if (!consent_assert("registry-packet-sound", stats->last_sound == sound) ||
@@ -91,6 +109,8 @@ static int modregistry(void)
     if (!leave_game(main_screen)) return 0;
     return consent_assert("registry-session-off-after-leave", !asset_core_session_active()) &&
            consent_assert("items-gone", item_mods_find("smoke.reg", "smoke_gun") == -1 && sr_data_itemtype[gun].name[0] == 0) &&
+           consent_assert("content-gone", vehicle_mods_find("smoke.reg", "smoke_car") == -1 &&
+                                              sr_data_objecttype[CONTENT_OBJECT_TYPES_BASE].name[0] == 0) &&
            consent_assert("registry-widgets-gone", game_packets_widget_count() == 0) &&
            consent_assert("scene-gone", scene_stats()->looks_active == 0 && scene_stats()->markers_active == 0 && scene_stats()->tags_active == 0 && scene_text_stats()->title_active == 0 &&
                                             scene_text_stats()->toasts_active == 0 &&

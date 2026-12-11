@@ -60,12 +60,18 @@ jobs:
       - name: Item records
         shell: cmd
         run: build\hook\test_item_records.exe
+      - name: Files of content, vehicle records and catalog
+        shell: cmd
+        run: build\hook\test_content.exe
       - name: Catalog of item types
         shell: cmd
         run: build\hook\test_item_catalog.exe
       - name: Item types of the mods in the game table
         shell: cmd
         run: build\hook\test_item_mods.exe
+      - name: Vehicle types of the mods in the game table
+        shell: cmd
+        run: build\hook\test_vehicle_mods.exe
       - name: State packet at the top of the wide tables (native build)
         shell: cmd
         run: build\hook\test_entity_wire.exe

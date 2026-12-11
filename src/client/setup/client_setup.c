@@ -11,6 +11,8 @@
 #include "audio/wav.h"
 #include "item_mods.h"
 #include "client.h"
+#include "textures/vehicle_models.h"
+#include "vehicle_mods.h"
 #include "textures/head_models.h"
 #include "textures/small_models.h"
 #include "render/sprites.h"
@@ -229,10 +231,12 @@ void __cdecl setupclient(void)
 {
     asset_mods_load();
     item_mods_reload(1);
+    vehicle_mods_reload(1);
     setupspheremodel();
     landscape_buildsectorlods();
     setupgame();
     make_models();
+    vehicle_models_build();
     /* The models of the active mods replace the default models. */
     models_reload_changed();
     make_generated_textures();

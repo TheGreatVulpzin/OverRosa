@@ -12,6 +12,7 @@
 #include "overrosa_server.h"
 #include "host.h"
 #include "host_net.h"
+#include "vehicle_mods.h"
 #include "item_mods.h"
 #include "packet.h"
 #include "sr_os.h"
@@ -546,6 +547,11 @@ void overrosa_server_prepare_world(void)
         sv_log("OverRosa: the mods add %d item types.", i);
     for (i = 0; i < item_mods_catalog()->issue_count && i < ITEM_CATALOG_ISSUES; i++)
         sv_log("OverRosa: item records: %s", item_mods_catalog()->issues[i]);
+    i = vehicle_mods_reload(0);
+    if (i > 0)
+        sv_log("OverRosa: the mods add %d vehicle types.", i);
+    for (i = 0; i < vehicle_mods_catalog()->issue_count && i < VEHICLE_CATALOG_ISSUES; i++)
+        sv_log("OverRosa: vehicle records: %s", vehicle_mods_catalog()->issues[i]);
     host_catalog_world_hash(catalog, g_world_hash);
     for (i = 0; i < catalog->mod_count; i++)
         if (catalog->mods[i].sim) {

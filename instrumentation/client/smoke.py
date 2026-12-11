@@ -69,6 +69,11 @@ def write_game_server_mods(folder, game_folder=None, world=False, registry=False
         target.write_text("[smoke_gun]\ntitle=Smoke Gun\nmass=2.5\nsize=0.0625,0.09375,0.625\ngun=1\nfire_delay=9\n"
                           "bullet_speed=10\nammo=25\nprice=777\nsound_fire=smoke_bell\ntexture=smoke_flag\n"
                           "[smoke_gun_mag]\nmass=0.5\nsize=0.0625,0.125,0.25\nammo=25\nfits_in=smoke_gun, AK-47\n", encoding="ascii")
+        # The files of content/ hold sections of more than one type (slice S4): a car and an item.
+        target = mods / "smoke.reg/content/smoke_cars.ini"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("[smoke_car]\ntype=vehicle\nbase=metro\ntitle=Smoke Car\nmass=650\nscale=1,1,1.25\nprice=555\nshop=1\n"
+                          "[smoke_knife]\ntype=item\nmass=0.4\nsize=0.05,0.02,0.2\nprice=15\n", encoding="ascii")
         (mods / "smoke.reg/mod.ini").write_text("id=smoke.reg\nname=Smoke Registry\nversion=1.0\nmin_api=1\nrequired=1\n", encoding="ascii")
         (folder / "overrosa/host.ini").write_text("welcome_sound=smoke.reg:smoke_bell\nwelcome_message=Welcome to the smoke test\n"
                                                   "welcome_icon=smoke.reg:smoke_flag\nwelcome_scene=1\n", encoding="ascii")

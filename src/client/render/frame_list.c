@@ -14,6 +14,7 @@
 #include "render/lists.h"
 #include "setup/scene_packets.h"
 #include "setup/timers.h"
+#include "textures/vehicle_models.h"
 #include "sr_runtime.h"
 #include "util.h"
 #include "vectors.h"
@@ -148,7 +149,7 @@ static void add_rotor(const Object *object)
  * side of the normal. The list holds SR_WINDOW_QUADS windows: a window that does not fit is not drawn. */
 static void add_windows(const Object *object)
 {
-    const Model *model = &cl_data_model[g_modellist.vehicle[object->type]];
+    const Model *model = &cl_data_model[vehicle_model_of(object->type)];
     int w, c;
 
     for (w = 0; w < model->num_windows; ++w) {
@@ -191,7 +192,7 @@ static void add_objects(void)
             continue;
         distance = vectordistance(&cl_data_audio_camera.pos, &object->pos);
         int look_model, look_texture;
-        int body = g_modellist.vehicle[object->type], paint = g_textures.paint[object->color];
+        int body = vehicle_model_of(object->type), paint = g_textures.paint[object->color];
 
         /* A look of the server (slice S2b): a model and a texture from the registries. */
         if (scene_look_find(WIRE_LOOK_OBJECT, i, &look_model, &look_texture)) {

@@ -11,9 +11,9 @@
 
 #include "asset_core.h"
 #include "bullets.h"
+#include "vehicle_mods.h"
 #include "sr_runtime.h"
 
-#define ITEMS_FOLDER "items"
 #define RECOIL_SCALE 0.25
 
 typedef struct Visual {
@@ -150,8 +150,7 @@ static void resolve_fits_in(int index)
 
 int item_mods_reload(int client)
 {
-    static AssetFileRef refs[ASSET_MAX_MODS * 64];
-    static ItemSource sources[ASSET_MAX_MODS * 64];
+    static ItemSource sources[ASSET_MAX_MODS * 64 * 2];
     int count, i, previous = applied;
 
     /* A build with the original tables has no room for new types. */
@@ -165,11 +164,8 @@ int item_mods_reload(int client)
     }
     memset(visual, 0, sizeof visual);
     applied = 0;
-    count = asset_core_files(ITEMS_FOLDER, refs, (int)(sizeof refs / sizeof refs[0]));
-    for (i = 0; i < count; i++) {
-        snprintf(sources[i].mod, sizeof sources[i].mod, "%s", refs[i].mod);
-        snprintf(sources[i].file, sizeof sources[i].file, "%s", refs[i].file);
-    }
+    /* The files of items/ and of content/: the catalog takes the sections of its own type. */
+    count = vehicle_mods_sources(sources, (int)(sizeof sources / sizeof sources[0]));
     item_catalog_build(&catalog, sources, count, read_file, NULL, client);
     for (i = 0; i < catalog.count; i++) {
         const ItemCatalogEntry *entry = &catalog.entries[i];

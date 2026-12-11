@@ -54,7 +54,7 @@ Checked in the code on 2026-12-04:
 | S2 | Presentation API: sounds and HUD widgets | Ignores the packets | Yes, to call them | Built |
 | S2b | Presentation API: effects, entity looks, camera | Ignores the packets | Yes | Not started |
 | S3 | Items and weapons as data (`items/<file>.ini`) | Refused or held | Yes, for the shop and rules | Part built: records, catalog, table, draw (see S3) |
-| S4 | Cars from templates (`vehicles/<name>.ini`) | Refused or held | Yes, to spawn and sell | Not started |
+| S4 | Cars from templates (`content/<file>.ini`, `type=vehicle`) | Refused or held | Yes, to spawn and sell | Part built: records, catalog, table, model, car market (see S4) |
 | S5 | Generic objects as data: props and custom vehicles | Refused or held | Yes | Last slice (D5) |
 | S6 | Options, description and tags in `mod.ini`, and a Workshop tab | Not affected | No | Not started |
 | S6b | An example mod and a preview mode | Not affected | No | Not started |
@@ -155,7 +155,11 @@ Built (2026-12-10), with three more primitives that the owner asked for: a camer
 
 ### S4. Cars from templates
 
-- A file `vehicles/<file>.ini` holds one or more sections `[<name>]` (D8). Each section gives the parameters of the `Car16` builder: name, price, mass, power, the size of the body, the roof points, the wheel size and mass, the number of seat rows, and the model and textures by name.
+- Built (2026-12-10), first part. The files of one folder, `content/<file>.ini` (owner, 2026-12-10), hold sections of more than one type. Each section has the key `type=`: `item` or `vehicle`. `src/common/content_file.c` gives each reader its own sections and keeps the line numbers (tests: `test_content`). A section with no type, with an unknown type or with two type lines refuses the file. The folder `items/` still works: its sections are items with no `type=`. A new type of record is a new reader and a new name for `type=`, with no new folder.
+- A car section: `base` (one of `town`, `town2`, `metro`, `limo`, `turbo`, `turbo_s`, `beamer`: the cars of the table of `Car16`), `title`, `mass` (100 to 20000), `power` (0.1 to 4), `scale` (width, height and length, each 0.5 to 2), and the server group `price` and `shop` (`src/common/vehicle_records.c`). A key that is not there keeps the value of the base car. The scale moves the particles, the roof, the wheelbase and the seats together. The bonds, the faces and the wheels are the ones of the base car, so the physics are the ones that the game tests. `vehicletype_setup_mod` makes the type.
+- The type of a new car is `CONTENT_OBJECT_TYPES_BASE` (128) plus its place in the catalog (`vehicle_catalog.c`), up to `CONTENT_NEW_VEHICLE_TYPES` (64). A peer of the original game gets such a type as type 0. The client makes a model for each type from its particles, in the slots after the models of the humans (`CONTENT_MODEL_VEHICLE_FIRST`), and the draw code asks `vehicle_model_of(type)` and not the fixed list of 32 models. A car with `shop=1` gets a row in every car market, up to 16 rows (tests: `test_vehicle_mods`, with a drop of the new car, and the scenario `modregistry`).
+- Not built yet: a model or a texture of its own for a car by name (the look packet of S2b covers a texture and a model of an object), vans and trucks, a bot that drives the new car.
+- Planned before the first part (kept for the later steps): a file `vehicles/<file>.ini` holds one or more sections `[<name>]` (D8). Each section gives the parameters of the `Car16` builder: name, price, mass, power, the size of the body, the roof points, the wheel size and mass, the number of seat rows, and the model and textures by name.
 - The builder is the code that exists. The file only fills its parameters. So the physics, the bonds and the wheels are the ones that the base game already tests.
 - A new object type gets the next free number after the base types, in the order of the offer. The server and the client run the same builder with the same parameters.
 - A limit on each parameter keeps the car in the range where the solver is stable (rule 5). The pack tool tests this with a drop test: the check builds the car and runs a few hundred ticks of the solver on flat ground, and refuses a car that gives a non-finite value.
