@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "assets.h"
+#include "block_chunks.h"
 #include "city_chunks.h"
 #include "files.h"
 #include "mesh.h"
@@ -39,9 +40,18 @@ typedef size_t(__cdecl *block_io_fn)(void *, size_t, size_t, void *);
 static const int cube_sides[6] = {0x30000, 0x60000, 0x10000, 0x50000, 0x20000, 0x40000};
 static const int surface_corners[4] = {0, 3, 15, 12};
 
+static BlockChunks loaded_block;
+
+const struct BlockChunks *block_loaded_chunks(void)
+{
+    return &loaded_block;
+}
+
 void loadblock(const char *name)
 {
     static BlockTemp pending;
+    static BlockChunks pending_chunks;
+    static uint8_t trailer[BLOCK_TRAILER_MAX + 1];
     char path[64];
     BlockTemp *block = &pending;
     int version, i, k, length;
@@ -53,7 +63,7 @@ void loadblock(const char *name)
     sr_parser_file = asset_open(path);
     if (!sr_parser_file)
         return;
-    if (game_fread(&version, 4, 1, sr_parser_file) != 1 || (uint32_t)version - 1u >= 2) {
+    if (game_fread(&version, 4, 1, sr_parser_file) != 1 || (uint32_t)version - 1u >= 3) {
         os_fclose(sr_parser_file);
         return;
     }
@@ -117,6 +127,16 @@ void loadblock(const char *name)
                     goto reject;
         }
     }
+    /* Version 3 holds chunks after the boxes, up to the end of the file. A bad chunk is dropped and the block loads without it. */
+    memset(&pending_chunks, 0, sizeof pending_chunks);
+    if (version == BLOCK_FILE_VERSION_CHUNKS) {
+        size_t got = game_fread(trailer, 1, sizeof trailer, sr_parser_file);
+
+        if (got > BLOCK_TRAILER_MAX)
+            goto reject;
+        block_chunks_read(trailer, got, &pending_chunks);
+    }
+    loaded_block = pending_chunks;
     /* Keep fields that the file does not contain. */
     memcpy(&g_blocktemp, block, offsetof(BlockTemp, surfaces));
     for (i = 0; i < block->num_surfaces; i++)

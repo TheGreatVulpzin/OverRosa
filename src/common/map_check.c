@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "block_chunks.h"
 #include "building_chunks.h"
 #include "city_chunks.h"
 
@@ -72,8 +73,8 @@ const char *map_check_block(const uint8_t *file, size_t size)
     if (file == NULL)
         return "the block file is empty";
     version = take(&cursor);
-    if (cursor.bad || version - 1u >= 2u)
-        return "the block file has a version that is not 1 or 2";
+    if (cursor.bad || version - 1u >= 3u)
+        return "the block file has a version that is not 1, 2 or 3";
     /* The size, then floor, ceiling and four wall values, then the number of surfaces. */
     for (i = 0; i < 3; i++)
         if (take(&cursor) - 1u >= BLOCK_MAX_SIZE)
@@ -116,6 +117,22 @@ const char *map_check_block(const uint8_t *file, size_t size)
             if (cursor.bad)
                 return "the block file is cut";
         }
+    }
+    /* Versions 1 and 2 end with the boxes, and the reader of the game ignores what follows. Version 3 holds chunks there (slice
+     * S5b). A bad chunk is a problem here, and the reader drops that chunk. */
+    if (version == BLOCK_FILE_VERSION_CHUNKS) {
+        BlockChunks *chunks;
+        int issues;
+
+        if (cursor.size - cursor.at > BLOCK_TRAILER_MAX)
+            return "the chunks of the block are larger than 32 KB";
+        chunks = malloc(sizeof *chunks);
+        if (chunks == NULL)
+            return "no memory to check the chunks of the block";
+        issues = block_chunks_read(cursor.data + cursor.at, cursor.size - cursor.at, chunks);
+        free(chunks);
+        if (issues > 0)
+            return "the block file has a bad chunk: the framing, or a value of MESH or META";
     }
     return NULL;
 }

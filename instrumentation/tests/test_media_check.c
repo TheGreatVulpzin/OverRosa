@@ -418,8 +418,8 @@ static void test_maps(void)
     make_sbl(2);
     check("sbl: cut", map_check_block(map.bytes, map.size - 1) != NULL);
     make_sbl(2);
-    map_int(0, 3);
-    check("sbl: version 3", map_check_block(map.bytes, map.size) != NULL);
+    map_int(0, 4);
+    check("sbl: version 4", map_check_block(map.bytes, map.size) != NULL);
     make_sbl(2);
     map_int(4, 17);
     check("sbl: size 17", map_check_block(map.bytes, map.size) != NULL);
