@@ -242,6 +242,40 @@ Built (2026-12-10), with three more primitives that the owner asked for: a camer
 - Which VRM bones to ask for in the pack tool: only the 15 required, or also the optional ones (neck, shoulders) to keep for a later body?
 - The scale of a human of the game against a human of VRM (about 1.6 m in VRM): the converter applies one factor, and a check with the model viewer sets it.
 
+### S5d. Body size and hitbox of humans
+
+- Status: planned. No code. The numbers below are a proposal for review.
+
+**What the code does today**
+
+- A bullet tests a human with `lineintersecthuman` (`src/game/collide.c`): one sphere around the position of each of the 15 bones. The radii are a fixed table inside that function (hip 0.375, chest 0.25, head 0.1875, the arms 0.125 and 0.0625 at the hands, the legs 0.125). The bone positions come from the simulation. The nearest sphere gives the hit, and the head takes more damage (`bullet_human_hit`, `src/game/bullet_sim.c`).
+- The hit radii are not the physics size of a bone. The physics size is `half_size` in `body_table` (`src/game/human_body.c`), a box with a radius of 0.0625, and it serves the floor, the vehicles and the other humans.
+- The mesh does not take part. A model of another shape with the same 15 bones draws a different look and keeps the same hitbox, so the hitbox can sit away from the model.
+
+**What this means for other proportions**
+
+- A human of another size needs the bone tree, the box sizes, the masses and the hit radii to change together. Today they are constants, so a bigger model is a bigger picture on the same small body.
+- A creature with another skeleton (a wolf) does not fit the tree of 15 bones. The code of the walk, the arms and the muscles assumes a biped. A creature is a new kind of human, which is a large change and is not in this slice.
+- A thing with a free shape can be a custom body of S5 (`base=custom`). A bullet tests the faces of an object, so the hitbox follows the faces of the record.
+
+**Proposal**
+
+- A record `type=body` in `content/<file>.ini` with a name and these keys: `scale` (one factor from 0.5 to 2 for the whole body) and, for any bone `n` from 0 to 14, `size<n>=x,y,z` (the half size, 0.03 to 0.5 each), `mass<n>` (0.5 to 100), `hit<n>` (the radius of the hit sphere, 0.05 to 0.75). A missing key keeps the value of the base body times `scale`. The bone tree and the joints stay the ones of the game, scaled.
+- The pack tool can write the record from a model. With the skin weights of S5c it takes, for each bone, the vertices that the bone moves most, and it sets `hit<n>` to the sphere that holds them, inside the limits. It reports each bone where the model is far from the sphere. The author can then change the numbers by hand.
+- The client uses the same record for the skin, the physics and the hit effects. The server decides the damage, so a client that does not know the record cannot change a hit.
+- The reader checks every number and every index, and refuses the whole record on one bad key. The same limits apply to the server rules, so a body cannot be so small that a bullet never hits it.
+
+**Rules and cost**
+
+- A body record is a world rule, like the item records: the server and the client read the same file. A mod with a `type=body` record is a world mod.
+- Choosing the body of a human needs a host call and a number in the state packet, so each client knows which body a human has. That is a change of the packet, and it needs the OK of the owner before code. The first version can use one body for every human of a server, with no change of the packet.
+- The check that remains open: the base client, in the guard build, with a changed body (the physics tests of the humans and the smoke scenarios).
+
+**Open questions for the owner**
+
+- Is one body for the whole server enough for the first version?
+- Does a creature with another skeleton (a wolf as a human-like player) belong to a later slice, or is a custom body (S5) enough for it?
+
 ### S6. Mod options, description and tags
 
 - Planned already in `plan.md` ("The packaging system of the mods"). Three new `mod.ini` keys: `description`, `tags`, and a section of options (on or off, a number, a choice from a list). The panel DETAILS of the Mod Manager shows them. The value that the player picks stays on the disk.
