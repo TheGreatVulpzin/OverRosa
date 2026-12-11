@@ -184,7 +184,7 @@ Built (2026-12-10), with three more primitives that the owner asked for: a camer
 
 ### S5b. Map formats with chunks: roles, shops, anchors, props and meta
 
-- Status: step 1 built (2026-12-11): the chunk reader, the building file of version 11 with `ROLE`, `ANCH` and `META`, API 2, and the shop labels. Step 2 (the city, version 7) is built for the file, the check and the roles. `PLCE` and `SPWN` are read and kept, but the server does not use them yet. Step 3 (the block) is planned. The layouts are below.
+- Status: step 1 built (2026-12-11): the chunk reader, the building file of version 11 with `ROLE`, `ANCH` and `META`, API 2, and the shop labels. Step 2 (the city, version 7) is built: the file, the check, the roles and the objects of `PLCE`. Step 3 (the block, version 3) is built for the file and the check. The layouts are below.
 - Check of 2026-12-11. The list of shadow vertices has its end check and a named size (`CONTENT_SHADOW_VERTICES`), so the old crash with 1024 small buildings is closed. The limits of `world-limits.md` stay: 1024 buildings, 1024 intersections, 512 streets.
 
 **What exists and stays**
@@ -269,8 +269,23 @@ The body of the file is the one of version 6. After the last building comes a li
 - `src/common/city_chunks.c` (the reader), `chunk_key` in `chunk_file.c`, and `map_check_city` (version 6 or 7; a bad chunk is a problem for the host). The host catalog treats a city of version 7 as API 2, like a building of version 11, so the mod needs `min_api=2`.
 - The loader of the city (`leveleditor_load`) reads version 7 and keeps the chunks (`city_loaded_chunks`). A bad chunk is dropped with an issue.
 - `createlevel` lets the `ROLE` of the city replace the role of the building file, for a building that is not a base of a team. The label, the title and the rows go to the table of `building_roles.c`. The points of the file stay.
-- Tests: `test_city_chunks` (the key, each chunk, the framing, the check of the city).
-- Not done: the server does not create the objects of `PLCE` and does not use the points of `SPWN`. The editor of the city (`leveleditor_save`) writes version 6 and drops the chunks of a file that it loads, as the editor of buildings does. `META` of the city is kept in the reader only.
+- Tests: `test_city_chunks` (the key, each chunk, the framing, the check of the city), and the loader of the city in `test_item_mods`.
+- `PLCE`: after the level is made, the server creates each object with a key `<mod id>:<name>`: a car or a prop of a mod (`createobject`), else an item of a mod (`createitem`). A key with no colon names the base game and a key that does not resolve is skipped. `state` is kept for later and is not used. `SPWN`: `city_chunks_spawn` gives the points by name, for the server and the scripts (S8).
+- Not done: the game does not use the points of `SPWN` for its own spawns. The editor of the city (`leveleditor_save`) writes version 6 and drops the chunks of a file that it loads, as the editor of buildings does. `META` of the city is kept in the reader only.
+
+**Layout of step 3 (`.sbl` version 3)**
+
+The body of the file is the one of version 2 (surfaces and boxes). After the last box comes a list of chunks up to the end of the file, as in step 1. The trailer has at most 32 KB. A place is in cells of the block, from 0 to 16.
+
+| Chunk | Data after the chunk version | Limits |
+| --- | --- | --- |
+| `MESH` | `count` (4 bytes), then for each part: `model` (a key), `texture` (a key, or one byte of 0 to keep the texture of the model), `x`, `y`, `z` (floats), `turn` (1 byte, 0 to 3), `scale` (a float above 0 and up to 16), `flags` (1 byte, bit 0 is collision) | 64 parts, a place from 0 to 16, the other flag bits are refused |
+| `META` | as in the building | 32 pairs, a key once |
+
+**Built in step 3**
+
+- `src/common/block_chunks.c` (the reader), `map_check_block` (version 1 to 3; a bad chunk is a problem for the host), and `loadblock` (reads version 3 and keeps the chunks in `block_loaded_chunks`; a bad chunk is dropped). The host catalog treats a block of version 3 as API 2. Tests: `test_block_chunks`.
+- Not done: the draw code and the shadow list do not use the parts of `MESH` yet, and `loadblock` keeps the chunks of the last block only. The part with a model key needs the registry of models, so the next step links each part to its model and draws it with the block.
 
 ### S5c. Models with bones and animation
 

@@ -54,11 +54,12 @@ Likely: each record holds a server key and the player `id` on that server. Needs
 
 | Field | Type | Description |
 | --- | --- | --- |
-| version | int | 1 or 2. |
+| version | int | 1, 2 or 3. Version 3 is the OverRosa extension: the body is the one of version 2, followed by chunks (`modular.md`, S5b). |
 | header | 10 int | `blocktemp+0x40..+0x64`. The 10th is the number of surfaces. |
 | surfaces | see below | |
 | n_boxes | int | Version 2 only. |
 | boxes | n × (8 vec3 + 6 int + 1 int) | Version 2 only. Record of `0x7c` bytes. 8 corners, 6 values per face, 1 flag. Likely: collision. |
+| chunks | tag, length, data | Version 3 only, up to the end of the file, 32 KB at most: `MESH`, `META`. |
 
 Surface (record of `0x15c` bytes in memory):
 

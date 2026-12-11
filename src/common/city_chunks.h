@@ -69,4 +69,8 @@ int city_chunks_read(const uint8_t *trailer, size_t size, uint32_t num_buildings
 /* The role of the placed building with this index, or NULL. */
 const CityRole *city_chunks_role(const CityChunks *chunks, uint32_t building);
 
+/* The spawn points with a name, in file order: the number of them, and the one at "index" (NULL past the last). */
+int city_chunks_spawn_count(const CityChunks *chunks, const char *name);
+const CitySpawn *city_chunks_spawn(const CityChunks *chunks, const char *name, int index);
+
 #endif /* SR_CITY_CHUNKS_H */

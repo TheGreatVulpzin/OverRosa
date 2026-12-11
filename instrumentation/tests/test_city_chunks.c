@@ -259,6 +259,9 @@ static void test_places_and_spawns(void)
     check("good places and spawns", city_chunks_read(o.bytes, o.size, 0, chunks) == 0 && chunks->place_count == 2 &&
                                         strcmp(chunks->places[1].key, "mymod:barrel") == 0 && chunks->places[1].state == 7 &&
                                         chunks->spawn_count == 3 && chunks->spawns[2].kind == 1);
+    check("spawn points by name", city_chunks_spawn_count(chunks, "start") == 2 && city_chunks_spawn_count(chunks, "none") == 0 &&
+                                      city_chunks_spawn(chunks, "start", 1)->pos[0] == 11.0f &&
+                                      city_chunks_spawn(chunks, "start", 2) == NULL && city_chunks_spawn(chunks, "taxi", 0)->kind == 1);
 
     out_init(&o);
     at = begin(&o, "PLCE");

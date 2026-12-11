@@ -10,7 +10,9 @@
 #include "sr_server.h"
 #include "platform.h"
 #include "assets.h"
+#include "block_mesh.h"
 #include "building_roles.h"
+#include "city_chunks.h"
 #include "buildings.h"
 #include "bullets.h"
 #include "economy.h"
@@ -140,6 +142,29 @@ static void test_reload(void)
 }
 
 /* A building file of 0 by 0 cells with no name: the header, the two counts, no cell and the 16 areas, then a trailer. */
+/* A city of version 7 in the diner mod: no intersection, no street, one building and the chunks that follow. */
+static void write_city(const unsigned char *trailer, size_t trailer_size)
+{
+    static unsigned char file[12 + 0x100000 + 4 + 80 + 512];
+    size_t size = 0;
+    FILE *f;
+
+    memset(file, 0, sizeof file);
+    file[0] = 7;
+    size = 12 + 0x100000;
+    file[size] = 1;
+    size += 4;
+    memcpy(file + size, "bld_good", 8);
+    size += 80;
+    memcpy(file + size, trailer, trailer_size);
+    size += trailer_size;
+    f = fopen("overrosa/mods/diner/data/city.sbc", "wb");
+    if (f != NULL) {
+        fwrite(file, 1, size, f);
+        fclose(f);
+    }
+}
+
 static void write_building(const char *id, const char *name, unsigned version, const unsigned char *trailer, size_t trailer_size)
 {
     unsigned char file[600];
@@ -232,6 +257,45 @@ static void test_labels(void)
         check("a building of version 11 with no chunk has no role", !building_loaded_chunks()->role.present);
         building_load("bld_good", 1);
         check("a header only read leaves the old chunks empty", !building_loaded_chunks()->role.present);
+    }
+
+    /* The loader of the city reads the chunks of a city of version 7 and drops a bad chunk. */
+    {
+        unsigned char trailer[200];
+        size_t n = 0;
+        static const unsigned char role[] = {'R', 'O', 'L', 'E', 24, 0, 0, 0,
+                                             1, 0, 0, 0,   /* chunk version */
+                                             1, 0, 0, 0,   /* one role */
+                                             0, 0, 0, 0,   /* building 0 */
+                                             14, 0, 0, 0,  /* kind: gun store */
+                                             4, 0, 0, 0,   /* rows */
+                                             1, 'a',       /* label */
+                                             0, 0};        /* title */
+        static const unsigned char place[] = {'P', 'L', 'C', 'E', 41, 0, 0, 0,
+                                              1, 0, 0, 0,  /* chunk version */
+                                              1, 0, 0, 0,  /* one object */
+                                              12, 'd', 'i', 'n', 'e', 'r', ':', 'b', 'u', 'r', 'g', 'e', 'r',
+                                              0, 0, 0xc8, 0x42, /* x: 100 */
+                                              0, 0, 0, 0,       /* y */
+                                              0, 0, 0x16, 0x43, /* z: 150 */
+                                              0, 0, 0, 0,       /* turn */
+                                              0, 0, 0, 0};      /* state */
+
+        memcpy(trailer + n, role, sizeof role);
+        n += sizeof role;
+        memcpy(trailer + n, place, sizeof place);
+        n += sizeof place;
+        write_city(trailer, n);
+        asset_mods_set(ids, 1);
+        leveleditor_load();
+        check("a city of version 7 gives its role and its object", city_loaded_chunks()->role_count == 1 &&
+                                                                          city_loaded_chunks()->roles[0].kind == 14 &&
+                                                                          city_loaded_chunks()->place_count == 1 &&
+                                                                          strcmp(city_loaded_chunks()->places[0].key, "diner:burger") == 0);
+        write_city(role, sizeof role - 1);
+        asset_mods_set(ids, 1);
+        leveleditor_load();
+        check("a cut chunk is dropped and the city loads", city_loaded_chunks()->role_count == 0 && city_loaded_chunks()->issue_count == 1);
     }
 
     /* Building 0 is a plain gun store. Building 1 is a gun store with the role restaurant and 4 rows at most. */

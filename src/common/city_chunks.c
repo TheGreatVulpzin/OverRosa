@@ -205,3 +205,23 @@ const CityRole *city_chunks_role(const CityChunks *chunks, uint32_t building)
             return &chunks->roles[i];
     return NULL;
 }
+
+int city_chunks_spawn_count(const CityChunks *chunks, const char *name)
+{
+    int i, count = 0;
+
+    for (i = 0; i < chunks->spawn_count; i++)
+        if (strcmp(chunks->spawns[i].name, name) == 0)
+            count++;
+    return count;
+}
+
+const CitySpawn *city_chunks_spawn(const CityChunks *chunks, const char *name, int index)
+{
+    int i;
+
+    for (i = 0; i < chunks->spawn_count; i++)
+        if (strcmp(chunks->spawns[i].name, name) == 0 && index-- == 0)
+            return &chunks->spawns[i];
+    return NULL;
+}
