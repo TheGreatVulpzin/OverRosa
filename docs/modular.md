@@ -192,6 +192,49 @@ Built (2026-12-10), with three more primitives that the owner asked for: a camer
 - Same rules as the other records: the server sends no code and no file, a map with no declaration and a server of the original game keep working, and no vanilla UDP packet changes. The client gets the shop rows as today.
 - Open before code: the exact fields of version 11 (kind name, optional row limit). They go to the owner and to the editor project for review.
 
+### S5c. Models with bones and animation
+
+- Goal: an author makes the model, the bones and the animation in another program (Blender and others) and exports a standard file. The pack tool converts it to the client format. This is an expansion of what the game already has: the human of the game is a body of 15 bones. The same path also gives a way to import VRM models.
+- Status: planned. No code. The format and the limits below are a proposal for review.
+
+**What the standards say** (sources: the Khronos glTF 2.0 specification and tutorials, the VRM 1.0 specification of the VRM Consortium, `vrm.dev`)
+
+- glTF 2.0 skin: a `skin` has a list of joint nodes and one inverse bind matrix for each joint. A mesh vertex has `JOINTS_0` (4 joint numbers) and `WEIGHTS_0` (4 weights). An animation has samplers (times and values) and channels that point to the translation, rotation or scale of a node. The interpolation is `STEP`, `LINEAR` or `CUBICSPLINE`.
+- VRM 1.0 is a glTF file with the extension `VRMC_vrm`. Its `humanoid` part gives each node a fixed bone name (`hips`, `spine`, `head`, `leftUpperArm` and so on, 55 names in all). The required bones are the hips, the spine, the head, and for each side the upper and lower leg, the foot, the upper and lower arm and the hand. The chest, the neck, the shoulders, the toes, the eyes, the jaw and the fingers are optional. A model for other uses of VRM adds expressions, look at, spring bones and a material type (MToon). VRM Animation (`.vrma`) uses the same bone names for the clips.
+
+**What the game has**
+
+- A human has 15 bones (`docs/game/humans.md`): the hip, the chest, the head, for each side 3 bones of the arm and 3 bones of the leg. The tree is in `body_table` (`human_body.c`). The bones are rigid bodies. The muscles hold each one at a target angle, so the pose comes from the simulation and not from a clip. The packet of the human sends the position and two orientations of bone 0 and 3 angles for each other bone (`game-protocol.md`).
+- The 15 bones of the game are the same set as the required bones of VRM: hips, spine (the chest of the game), head, and for each side the upper arm, the lower arm, the hand, the upper leg, the lower leg and the foot. The game has no neck, shoulder, finger or toe bone. These are the optional bones of VRM, so a VRM model maps to the game with no loss of the required part.
+
+**Differences that decide the design**
+
+| Point | glTF and VRM | The game |
+| --- | --- | --- |
+| Pose | A clip sets the transform of each joint by time. | The muscles move bones to target angles. The physics gives the real pose. |
+| Joints | Any tree, any number. | 15 fixed bones, 3 angles each. |
+| Skin | 4 influences for each vertex. | The human mesh is built by code with a bone number in the vertex data (`bonevert`). |
+| Units | Meters, Y up, right handed. | To check with the model viewer (as in `model-convert.md`). |
+
+**Proposal**
+
+- The runtime file stays `CSMo` version 2 and gets optional chunks (a reader that does not know a chunk skips it, so old clients keep working): `SKEL` (for each joint: the parent number, which must be lower than the number of the joint, and the rest transform), `SKIN` (for each vertex up to 4 joint numbers and 4 weights) and `CLIP` (a name, a length in time and, for each joint, keys of time and rotation, and optional keys of position for the root). The client uses linear interpolation only. The pack tool resamples the `CUBICSPLINE` and `STEP` clips of glTF to the keys that it keeps.
+- Limits (proposal): 64 joints, 4 influences, 16 clips, 256 keys for each track, and the 1 MB of the file. The reader checks every count, every joint number against the joints, the parent order, that each time rises, that each number is finite, and that the weights of a vertex are not negative and sum to 1 within a small error. A bad file is refused whole.
+- The pack tool reads GLB and VRM. For VRM it reads only the humanoid bone names (to build the joint list and the mapping to the 15 bones). It ignores expressions, spring bones, MToon and the metadata. It reports each ignored part to the author.
+- The client never reads glTF or VRM. This keeps the rule of `model-convert.md`.
+
+**Where the data is used (three steps, each can ship alone)**
+
+1. A body model for the human (the look). A mod gives a mesh with the bones of the 15 bone map, and the draw code skins it with the pose that the game already has. No new packet. The rules of the humans stay: the physics, the hits and the packet are the same. This is the step that serves VRM models.
+2. A prop or an item with clips. A clip plays by time or by a state number. The state number comes from the S2 packets or from a script of the client (S8). The simulation of the server does not change.
+3. A clip as a pose for the muscles of a human (a new walk, a dance). This changes the simulation and the packet, so it needs a decision of the owner and a protocol version.
+
+**Open questions for the owner**
+
+- Is step 1 enough for the first release of this slice?
+- Which VRM bones to ask for in the pack tool: only the 15 required, or also the optional ones (neck, shoulders) to keep for a later body?
+- The scale of a human of the game against a human of VRM (about 1.6 m in VRM): the converter applies one factor, and a check with the model viewer sets it.
+
 ### S6. Mod options, description and tags
 
 - Planned already in `plan.md` ("The packaging system of the mods"). Three new `mod.ini` keys: `description`, `tags`, and a section of options (on or off, a number, a choice from a list). The panel DETAILS of the Mod Manager shows them. The value that the player picks stays on the disk.
