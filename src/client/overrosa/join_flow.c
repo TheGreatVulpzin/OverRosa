@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "asset_cache.h"
+#include "asset_core.h"
 
 #define OFFER_MAX_TEXT CONTENT_OFFER_MAX_BYTES
 
@@ -116,10 +117,10 @@ int join_flow_join_allowed(const JoinFlow *flow)
 int join_flow_request_text(const JoinFlow *flow, char *out, size_t size)
 {
     int n = snprintf(out, size,
-                     "{\"api\":1,\"client\":\"%s\",\"limits\":{\"file\":%u,\"mod\":%u,\"total\":%llu,"
+                     "{\"api\":%d,\"client\":\"%s\",\"limits\":{\"file\":%u,\"mod\":%u,\"total\":%llu,"
                      "\"texture_pixels\":4096,\"sound_seconds\":30},\"kinds\":{\"texture\":[\"png\"],"
                      "\"sound\":[\"wav\"],\"model\":[\"csm\"],\"map\":[\"sbc\",\"sbb\",\"sbl\"],\"items\":[\"ini\"]},\"maps\":%s}",
-                     flow->hooks.client_name, (unsigned)flow->hooks.limits.file, (unsigned)flow->hooks.limits.mod,
+                     ASSET_API, flow->hooks.client_name, (unsigned)flow->hooks.limits.file, (unsigned)flow->hooks.limits.mod,
                      (unsigned long long)flow->hooks.limits.total, flow->hooks.can_load_maps ? "true" : "false");
 
     return n > 0 && (size_t)n < size ? n : 0;

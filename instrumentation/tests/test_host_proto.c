@@ -792,6 +792,29 @@ static OfferStatus offer_for(const char *request_text, Offer *offer, char *reaso
     return status;
 }
 
+/* A mod that needs API 2 (a building of version 11). An older client gets a clear reason, a newer one gets the offer. */
+static void test_api_gate(void)
+{
+    static const unsigned char version_11[4] = {11, 0, 0, 0};
+    Offer offer;
+    char reason[129] = "";
+    OfferStatus status;
+
+    disk_clear();
+    disk_text("mods/chunky/mod.ini", "id=chunky\nname=Chunky\nversion=1.0\nmin_api=2\nrequired=1\n");
+    disk_file("mods/chunky/data/building/shop.sbb", version_11, 4, 472);
+    status = offer_for("{\"api\":1,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000},"
+                       "\"kinds\":{\"map\":[\"sbb\"]},\"maps\":true}",
+                       &offer, reason);
+    check("api gate: a client of API 1 is told to update", status == OFFER_STATUS_INCOMPATIBLE && strstr(reason, "API 2") != NULL);
+    offer_free(&offer);
+    status = offer_for("{\"api\":2,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000},"
+                       "\"kinds\":{\"map\":[\"sbb\"]},\"maps\":true}",
+                       &offer, reason);
+    check("api gate: a client of API 2 gets the offer, with api 2", status == OFFER_STATUS_OK && offer.api == 2 && offer.mod_count == 1);
+    offer_free(&offer);
+}
+
 static void test_client_fit(void)
 {
     Offer offer;
@@ -2271,6 +2294,7 @@ int main(void)
     test_head();
     test_policy_calls();
     test_http_offer();
+    test_api_gate();
     test_client_fit();
     test_decisions_in_offer();
     test_http_assets();

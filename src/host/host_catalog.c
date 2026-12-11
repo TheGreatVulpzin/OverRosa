@@ -84,6 +84,15 @@ static void issue(HostCatalog *catalog, const char *format, const char *a, const
 
 /* ---- the content of a file ---- */
 
+/* 1 when the file is a building of version 11, the format of API 2 (docs/modular.md, S5b). */
+static int uses_api_two(const char *path, const unsigned char *data, size_t size)
+{
+    const AssetSlot *slot = asset_slot_of_path(path);
+
+    return slot != NULL && host_stricmp(slot->extension, ".sbb") == 0 && size >= 4 &&
+           ((uint32_t)data[0] | (uint32_t)data[1] << 8 | (uint32_t)data[2] << 16 | (uint32_t)data[3] << 24) == 11u;
+}
+
 const char *host_content_problem(const char *path, const unsigned char *data, size_t size)
 {
     const AssetSlot *slot = asset_slot_of_path(path);
@@ -242,6 +251,12 @@ static int file_add(Scan *scan, const char *relative, const char *full)
     if (!host_content_ok(relative, data, size)) {
         free(data);
         issue(scan->catalog, "mod %s: the file %s has not the type of its slot", mod->folder, relative);
+        return 0;
+    }
+    /* A file with chunks is read only by API 2. The mod must say so, or an older client would take the file for a broken one. */
+    if (uses_api_two(relative, data, size) && mod->min_api < 2) {
+        free(data);
+        issue(scan->catalog, "mod %s: the file %s has chunks (version 11), so mod.ini needs min_api=2", mod->folder, relative);
         return 0;
     }
     if (scan->deep) {
@@ -518,6 +533,7 @@ static int mod_add(HostCatalog *catalog, const HostFs *fs, const OfferLimits *li
     snprintf(mod->name, sizeof mod->name, "%s", manifest.name);
     snprintf(mod->version, sizeof mod->version, "%s", manifest.version);
     mod->required = manifest.has_required ? manifest.required : 0;
+    mod->min_api = manifest.min_api;
     if (!walk(&scan, "", 0)) {
         free(mod->files);
         memset(mod, 0, sizeof *mod);

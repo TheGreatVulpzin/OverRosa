@@ -53,6 +53,8 @@ typedef struct HostMod {
     char name[65];
     char version[32];
     int required;
+    /* The lowest API that the mod needs (mod.ini). The offer says the highest of its mods. */
+    int min_api;
     /* 1 when the mod holds a world file: the server must load the same files. */
     int sim;
     int file_count;
