@@ -1581,7 +1581,7 @@ static int join_with_offer(Host *host, const HostAddress *from, uint8_t flags, O
 static void check_scene_sizes(const char *name, const uint8_t *data, size_t length, int (*read)(const uint8_t *, size_t, void *))
 {
     uint8_t bigger[WIRE_GAME_PACKET_MAX + 2];
-    uint8_t any[64];
+    uint8_t any[256];
     char text[96];
 
     memset(any, 0, sizeof any);
@@ -1604,6 +1604,8 @@ static int read_tint_any(const uint8_t *p, size_t n, void *out) { return wire_ti
 static int read_sky_any(const uint8_t *p, size_t n, void *out) { return wire_sky_read(p, n, out); }
 static int read_marker_any(const uint8_t *p, size_t n, void *out) { return wire_marker_read(p, n, out); }
 static int read_tag_any(const uint8_t *p, size_t n, void *out) { return wire_tag_read(p, n, out); }
+static int read_text_any(const uint8_t *p, size_t n, void *out) { return wire_text_read(p, n, out); }
+static int read_tag_show_any(const uint8_t *p, size_t n, void *out) { return wire_tag_show_read(p, n, out); }
 
 static void test_scene_wire(void)
 {
@@ -1803,6 +1805,8 @@ static void test_scene_wire(void)
         WireTag tag, tag_back;
 
         memset(&tag, 0, sizeof tag);
+        tag.style.size = 16;
+        tag.style.alpha = 255;
         tag.kind = WIRE_TAG_HUMAN;
         tag.slot = 15;
         tag.index = 12;
@@ -1840,6 +1844,118 @@ static void test_scene_wire(void)
         check("scene wire: tag clear", wire_tag_write(data, sizeof data, &tag) == WIRE_TAG_SIZE);
         tag.tenths = 1;
         check("scene wire: tag clear with a time", wire_tag_write(data, sizeof data, &tag) == 0);
+
+        /* The style, the rules of show and hide, the last slot. */
+        memset(&tag, 0, sizeof tag);
+        tag.kind = WIRE_TAG_ITEM;
+        tag.slot = WIRE_TAG_SLOTS - 1;
+        tag.index = WIRE_LOOK_INDEX_MAX - 1;
+        tag.tenths = 600;
+        tag.style.font = 1;
+        tag.style.size = WIRE_STYLE_SIZE_MAX;
+        tag.style.flags = WIRE_STYLE_SHADOW | WIRE_STYLE_OUTLINE | WIRE_STYLE_BOX | WIRE_STYLE_BLINK | WIRE_STYLE_BOB | WIRE_STYLE_PULSE;
+        tag.style.alpha = 1;
+        tag.style.box_alpha = 128;
+        tag.near_units = 2;
+        tag.far_units = 100;
+        tag.cone = WIRE_TAG_CONE_MAX;
+        tag.fade = WIRE_TAG_FADE_MAX;
+        tag.hidden = 1;
+        strcpy(tag.text, "Last slot, every style");
+        length = wire_tag_write(data, sizeof data, &tag);
+        check("scene wire: a tag with every style", length == WIRE_TAG_SIZE && wire_tag_read(data, length, &tag_back) &&
+                                                        tag_back.slot == WIRE_TAG_SLOTS - 1 && tag_back.style.box_alpha == 128 &&
+                                                        tag_back.far_units == 100 && tag_back.hidden == 1);
+        tag.style.box_alpha = 0;
+        check("scene wire: a box with no alpha", wire_tag_write(data, sizeof data, &tag) == 0);
+        tag.style.box_alpha = 128;
+        tag.style.flags = WIRE_STYLE_SHADOW;
+        check("scene wire: a box alpha with no box", wire_tag_write(data, sizeof data, &tag) == 0);
+        tag.style.flags = 1 << WIRE_STYLE_ALIGN_SHIFT;
+        tag.style.box_alpha = 0;
+        check("scene wire: a tag with a screen align", wire_tag_write(data, sizeof data, &tag) == 0);
+        tag.style.flags = 0x1000;
+        check("scene wire: an unknown style flag", wire_tag_write(data, sizeof data, &tag) == 0);
+        tag.style.flags = 0;
+        tag.style.font = WIRE_STYLE_FONTS;
+        check("scene wire: an unknown font", wire_tag_write(data, sizeof data, &tag) == 0);
+        tag.style.font = 0;
+        tag.style.size = WIRE_STYLE_SIZE_MAX + 1;
+        check("scene wire: a size over the limit", wire_tag_write(data, sizeof data, &tag) == 0);
+        tag.style.size = WIRE_STYLE_SIZE_MIN - 1;
+        check("scene wire: a size under the limit", wire_tag_write(data, sizeof data, &tag) == 0);
+        tag.style.size = 16;
+        tag.style.alpha = 0;
+        check("scene wire: a style with no alpha", wire_tag_write(data, sizeof data, &tag) == 0);
+        tag.style.alpha = 255;
+        tag.near_units = 200;
+        check("scene wire: a near distance past the far distance", wire_tag_write(data, sizeof data, &tag) == 0);
+        tag.near_units = 2;
+        tag.cone = WIRE_TAG_CONE_MAX + 1;
+        check("scene wire: a cone over the limit", wire_tag_write(data, sizeof data, &tag) == 0);
+        tag.cone = 0;
+        tag.fade = WIRE_TAG_FADE_MAX + 1;
+        check("scene wire: a fade over the limit", wire_tag_write(data, sizeof data, &tag) == 0);
+        tag.fade = 0;
+        tag.hidden = 2;
+        check("scene wire: a hidden flag over one", wire_tag_write(data, sizeof data, &tag) == 0);
+    }
+
+    {
+        WireTagShow show, show_back;
+
+        memset(&show, 0, sizeof show);
+        show.first = WIRE_TAG_SLOTS - 4;
+        show.count = 4;
+        show.hidden = 1;
+        length = wire_tag_show_write(data, sizeof data, &show);
+        check("scene wire: tag show", length == WIRE_TAG_SHOW_SIZE && wire_tag_show_read(data, length, &show_back) &&
+                                          show_back.first == WIRE_TAG_SLOTS - 4 && show_back.hidden == 1);
+        check_scene_sizes("tag show", data, length, read_tag_show_any);
+        show.count = 5;
+        check("scene wire: tag show past the last slot", wire_tag_show_write(data, sizeof data, &show) == 0);
+        show.count = 0;
+        check("scene wire: tag show of no slot", wire_tag_show_write(data, sizeof data, &show) == 0);
+        show.count = 1;
+        show.hidden = 2;
+        check("scene wire: tag show with a flag over one", wire_tag_show_write(data, sizeof data, &show) == 0);
+    }
+
+    {
+        WireText message, message_back;
+
+        memset(&message, 0, sizeof message);
+        message.kind = WIRE_TEXT_TITLE;
+        message.tenths = 30;
+        message.color[0] = 255;
+        message.style.size = 16;
+        message.style.alpha = 255;
+        message.style.flags = (2 << WIRE_STYLE_ALIGN_SHIFT) | WIRE_STYLE_SHADOW;
+        strcpy(message.text, "A line for the screen");
+        length = wire_text_write(data, sizeof data, &message);
+        check("scene wire: text", length == WIRE_TEXT_SIZE && data[4] == WIRE_TYPE_TEXT &&
+                                      wire_text_read(data, length, &message_back) && strcmp(message_back.text, message.text) == 0);
+        check_scene_sizes("text", data, length, read_text_any);
+        message.style.flags = 3 << WIRE_STYLE_ALIGN_SHIFT;
+        check("scene wire: text with an unknown align", wire_text_write(data, sizeof data, &message) == 0);
+        message.style.flags = 0;
+        message.tenths = WIRE_TEXT_TENTHS_MAX + 1;
+        check("scene wire: text over the time limit", wire_text_write(data, sizeof data, &message) == 0);
+        message.tenths = 30;
+        message.kind = WIRE_TEXT_KIND_COUNT;
+        check("scene wire: text of an unknown kind", wire_text_write(data, sizeof data, &message) == 0);
+        message.kind = WIRE_TEXT_FEED;
+        message.text[0] = 0;
+        check("scene wire: text with no characters", wire_text_write(data, sizeof data, &message) == 0);
+        memset(message.text, 'a', WIRE_TEXT_TEXT_SIZE);
+        check("scene wire: text with no end", wire_text_write(data, sizeof data, &message) == 0);
+        strcpy(message.text, "tab\there");
+        message.text[3] = 9;
+        check("scene wire: text with a control character", wire_text_write(data, sizeof data, &message) == 0);
+        memset(&message, 0, sizeof message);
+        check("scene wire: text clear", wire_text_write(data, sizeof data, &message) == WIRE_TEXT_SIZE);
+        message.tenths = 1;
+        check("scene wire: text clear with a time", wire_text_write(data, sizeof data, &message) == 0);
     }
 }
 
@@ -2066,12 +2182,34 @@ static void test_game_packets(void)
         marker.text = "Goal";
         check("scene: a marker", host_set_marker(host, &a, &marker, at, out) == WIRE_MARKER_SIZE);
         {
-            HostTag tag = {WIRE_TAG_ITEM, 2, 40, 50, {0.0f, 0.0f, 0.0f}, {255, 255, 255}, "Sword"};
-            WireTag tag_read;
+            HostStyle style = {1, 24, WIRE_STYLE_SHADOW, 200, 0};
+            HostTag tag = {WIRE_TAG_ITEM, 2, 40, 50, {0.0f, 0.0f, 0.0f}, {255, 255, 255}, &style, 0, 0, 0, 0, 0, "Sword"};
+            HostText text = {WIRE_TEXT_TOAST, 30, {255, 255, 255}, NULL, "A toast"};
+            WireText text_read = {0};
+            WireTag tag_read = {0};
 
             length = host_set_tag(host, &a, &tag, at, out);
             check("scene: a tag", length == WIRE_TAG_SIZE && wire_tag_read(out, length, &tag_read) && tag_read.index == 40 &&
                                       strcmp(tag_read.text, "Sword") == 0);
+            check("scene: a tag keeps its style", tag_read.style.font == 1 && tag_read.style.size == 24 && tag_read.style.alpha == 200);
+            tag.style = NULL;
+            length = host_set_tag(host, &a, &tag, at, out);
+            check("scene: a tag with no style gets the plain one", wire_tag_read(out, length, &tag_read) && tag_read.style.size == 16 &&
+                                                                       tag_read.style.alpha == 255);
+            tag.slot = WIRE_TAG_SLOTS;
+            check("scene: a tag slot over the limit", host_set_tag(host, &a, &tag, at, out) == 0);
+            tag.slot = 4095;
+            check("scene: the last tag slot", host_set_tag(host, &a, &tag, at, out) == WIRE_TAG_SIZE);
+            check("scene: hide tags", host_show_tags(host, &a, 4000, 96, 1, at, out) == WIRE_TAG_SHOW_SIZE);
+            check("scene: hide tags past the last slot", host_show_tags(host, &a, 4000, 97, 1, at, out) == 0);
+            length = host_set_text(host, &a, &text, at, out);
+            check("scene: a text message", length == WIRE_TEXT_SIZE && wire_text_read(out, length, &text_read) &&
+                                               text_read.kind == WIRE_TEXT_TOAST && text_read.style.size == 16);
+            text.text = "";
+            check("scene: a text message with no text", host_set_text(host, &a, &text, at, out) == 0);
+            text.text = "A toast";
+            text.color[2] = 256;
+            check("scene: a text color over a byte", host_set_text(host, &a, &text, at, out) == 0);
             tag.color[0] = 300;
             check("scene: a tag color over a byte", host_set_tag(host, &a, &tag, at, out) == 0);
             tag.color[0] = 255;
@@ -2079,9 +2217,9 @@ static void test_game_packets(void)
             check("scene: a tag text too long", host_set_tag(host, &a, &tag, at, out) == 0);
         }
 
-        /* The scene budget is WIRE_SCENE_PER_SECOND: 7 calls above made 7 (look x2, fade, tint, hour, marker, tag). */
+        /* The scene budget is WIRE_SCENE_PER_SECOND: 6 calls above made 6 (look x2, fade, tint, hour, marker). Tags and texts have budgets of their own. */
         length = 1;
-        for (m = 7; m < WIRE_SCENE_PER_SECOND; m++)
+        for (m = 6; m < WIRE_SCENE_PER_SECOND; m++)
             length = length && host_set_marker(host, &a, &marker, at, out) == WIRE_MARKER_SIZE;
         check("scene: the packets of the budget", length != 0);
         check("scene: a packet above the budget", host_set_marker(host, &a, &marker, at, out) == 0);

@@ -1,0 +1,294 @@
+/* The vehicle types of the mods in the game table (src/game/vehicle_mods.c): files on a real disk in content/, read through the
+ * layers of the asset core, for a server and for a client. The new cars are made from the base cars of the game. */
+#include <direct.h>
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "sr_runtime.h"
+#include "sr_server.h"
+#include "platform.h"
+#include "assets.h"
+#include "bonds.h"
+#include "bullets.h"
+#include "economy.h"
+#include "humans.h"
+#include "item_mods.h"
+#include "items.h"
+#include "object_types.h"
+#include "objects.h"
+#include "particles.h"
+#include "sr_os.h"
+#include "vehicle_mods.h"
+
+void x87_init(void);
+int sv_record_memory_init(void);
+
+void *sr_import(const char *dll, const char *name) { return plat_lookup(dll, name, 0); }
+void *sr_import_ordinal(const char *dll, unsigned ordinal) { return plat_lookup(dll, NULL, ordinal); }
+void sv_log(const char *fmt, ...) { (void)fmt; }
+
+static int failures;
+
+static void check(const char *name, int ok)
+{
+    if (!ok) {
+        printf("FAIL: %s\n", name);
+        failures++;
+    }
+}
+
+static void write_file(const char *path, const char *text)
+{
+    FILE *f = fopen(path, "wb");
+
+    if (f != NULL) {
+        fputs(text, f);
+        fclose(f);
+    }
+}
+
+static void make_mod(const char *id, const char *file, const char *text)
+{
+    char path[256];
+
+    snprintf(path, sizeof path, "overrosa/mods/%s", id);
+    _mkdir(path);
+    snprintf(path, sizeof path, "overrosa/mods/%s/content", id);
+    _mkdir(path);
+    snprintf(path, sizeof path, "overrosa/mods/%s/mod.ini", id);
+    {
+        char ini[200];
+
+        snprintf(ini, sizeof ini, "id=%s\nname=%s\nversion=1.0.0\nmin_api=1\nrequired=1\n", id, id);
+        write_file(path, ini);
+    }
+    snprintf(path, sizeof path, "overrosa/mods/%s/content/%s", id, file);
+    write_file(path, text);
+}
+
+static float extent(const ObjectType *t)
+{
+    float low = 1e9f, high = -1e9f;
+    int i;
+
+    for (i = 0; i < t->num_frame_particles; i++) {
+        if (t->particles[i].pos.z < low)
+            low = t->particles[i].pos.z;
+        if (t->particles[i].pos.z > high)
+            high = t->particles[i].pos.z;
+    }
+    return high - low;
+}
+
+static void test_reload(void)
+{
+    const char *ids[1] = {"garage"};
+    const ObjectType *racer, *clone, *base_turbo, *base_town;
+    int count, a, b, row, found, i;
+
+    setupobjecttypes();
+    setupbullettypes();
+    setupitemtypes();
+    make_mod("garage", "all.ini",
+             "[racer]\ntype=vehicle\nbase=turbo\ntitle=Racer\nmass=700\npower=1.5\nscale=1,1,1.25\nprice=30000\nshop=1\n"
+             "[clone]\ntype=vehicle\nbase=town\n"
+             "[knife]\ntype=item\nmass=0.4\nsize=0.05,0.02,0.2\nprice=15\n"
+             "[broken]\ntype=vehicle\nbase=plane\n");
+    check("a mod is set", asset_mods_set(ids, 1) == 1);
+
+    count = vehicle_mods_reload(0);
+    check("the server reads two cars and skips the bad one", count == 2 && vehicle_mods_catalog()->issue_count == 1);
+    a = vehicle_mods_find("garage", "racer");
+    b = vehicle_mods_find("garage", "clone");
+    check("the numbers follow the order of the file", a == CONTENT_OBJECT_TYPES_BASE && b == CONTENT_OBJECT_TYPES_BASE + 1);
+    check("the item of the same file goes to the item table", item_mods_reload(0) == 1 && item_mods_find("garage", "knife") >= 0);
+
+    racer = &sr_objecttypes[a];
+    clone = &sr_objecttypes[b];
+    base_turbo = &sr_objecttypes[4];
+    base_town = &sr_objecttypes[0];
+    check("the name is the title", strcmp(racer->name, "Racer") == 0 && strcmp(clone->name, "clone") == 0);
+    check("a car state is 1", racer->state == 1 && clone->state == 1);
+    check("the record changes the mass and the price", fabsf(racer->mass - 700.0f) < 0.01f && racer->price == 30000);
+    check("the power is the power of the record", fabsf(racer->engine_power / base_turbo->engine_power - 1.5f / 1.25f) < 0.001f);
+    check("the shape counts are the counts of the base", racer->num_particles == base_turbo->num_particles &&
+                                                             racer->num_bonds == base_turbo->num_bonds &&
+                                                             racer->num_faces == base_turbo->num_faces &&
+                                                             racer->num_wheels == base_turbo->num_wheels &&
+                                                             racer->num_seats == base_turbo->num_seats);
+    check("the length scale makes the car longer", fabsf(extent(racer) / extent(base_turbo) - 1.25f) < 0.001f);
+    check("the wheelbase follows the length", fabsf(racer->wheelbase / base_turbo->wheelbase - 1.25f) < 0.001f);
+    check("a car with no change is the base car", clone->num_particles == base_town->num_particles &&
+                                                      memcmp(clone->particles, base_town->particles,
+                                                             (size_t)base_town->num_particles * sizeof base_town->particles[0]) == 0 &&
+                                                      memcmp(clone->bonds, base_town->bonds,
+                                                             (size_t)base_town->num_bonds * sizeof base_town->bonds[0]) == 0 &&
+                                                      clone->price == base_town->price && clone->mass == base_town->mass);
+    check("the base types do not change", base_turbo->price == 20000 && base_town->price == 1000);
+
+    /* The car market has a row for a car with shop=1 and no row for the others. */
+    sr_data_city.num_buildings = 1;
+    sr_data_city.building_type = 2;
+    sr_data_city.shop_count = 0;
+    economy_carmarket();
+    found = 0;
+    for (row = 0; row < sr_data_city.shop_count; row++) {
+        found += sr_data_city.shop_rows[row * 3] == a && sr_data_city.shop_rows[row * 3 + 1] == 30000;
+        check("no row for a car with no shop key", sr_data_city.shop_rows[row * 3] != b);
+    }
+    check("the car market has one row for the car with shop=1", found == 1);
+    for (i = 0; i < 20; i++)
+        economy_carmarket();
+    found = 0;
+    for (row = 0; row < sr_data_city.shop_count; row++)
+        found += sr_data_city.shop_rows[row * 3] == a;
+    check("the refill does not add the car twice", found == 1 && sr_data_city.shop_count <= 16);
+
+    /* A drop: the new car is a body that holds together while it falls. */
+    {
+        vec3 pos = {0.0f, 50.0f, 0.0f}, vel = {0.0f, 0.0f, 0.0f}, rot[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+        int object = createobject(a, &pos, &vel, rot, 0), step, p, ok = 1;
+        const Object *o = &sr_objects[object];
+        float before = sr_particles[o->particles[0]].pos.y;
+
+        check("an object of the new type is made", object >= 0 && o->type == a && o->num_frame_particles == racer->num_frame_particles);
+        sr_data_numofstaticbonds = sr_numofbonds;
+        for (step = 0; step < 60; step++) {
+            particlesimulation();
+            objectsimulation();
+            bondsimulation2();
+        }
+        for (p = 0; p < o->num_particles; p++)
+            ok &= isfinite(sr_particles[o->particles[p]].pos.x) && isfinite(sr_particles[o->particles[p]].pos.y) &&
+                  isfinite(sr_particles[o->particles[p]].pos.z);
+        check("the particles stay finite in a fall", ok);
+        check("the car falls", sr_particles[o->particles[0]].pos.y < before);
+        check("the car keeps its length in a fall", fabsf((sr_particles[o->particles[0]].pos.z - sr_particles[o->particles[11]].pos.z) -
+                                                           (racer->particles[0].pos.z - racer->particles[11].pos.z)) < 0.5f);
+    }
+
+    count = vehicle_mods_reload(1);
+    check("the client reads the same count", count == 2 && vehicle_mods_find("garage", "racer") == a);
+    check("the client has the shared fields and not the price", fabsf(sr_objecttypes[a].mass - 700.0f) < 0.01f &&
+                                                                   sr_objecttypes[a].price == 20000);
+
+    asset_mods_set(ids, 0);
+    check("no mod, no new type", vehicle_mods_reload(0) == 0 && sr_objecttypes[a].name[0] == 0 && sr_objecttypes[a].num_particles == 0 &&
+                                     sr_objecttypes[b].name[0] == 0);
+}
+
+/* The keys of the second step: the van bases, the size in meters, the wheel numbers, the cabin and the body, and the names of the
+ * model and the texture. */
+static void test_keys(void)
+{
+    const char *ids[1] = {"yard"};
+    const ObjectType *van, *mini, *tall, *odd, *look;
+    int count, i, ok = 1;
+
+    /* The builders add to a type, so a second setup needs an empty table. */
+    memset(sr_objecttypes, 0, sizeof sr_objecttypes);
+    setupobjecttypes();
+    make_mod("yard", "all.ini",
+             "[van1]\ntype=vehicle\nbase=van\nsize=2.25,1.25,5.25\n"
+             "[mini]\ntype=vehicle\nbase=minivan\nscale=1,1,1.5\nwheel_mass=30\nwheel_radius=0.5\n"
+             "[tall]\ntype=vehicle\nbase=limo\nsize=2,0.875,5.9\n"
+             "[odd]\ntype=vehicle\nbase=beamer\ncabin=3\nbody=2\nwheel_mass=50\n"
+             "[look]\ntype=vehicle\nbase=town\nmodel=big_car\ntexture=big_paint\n"
+             "[badvan]\ntype=vehicle\nbase=van\ncabin=2\n"
+             "[badsize]\ntype=vehicle\nbase=town\nsize=16,1,1\n"
+             "[both]\ntype=vehicle\nbase=town\nsize=2,1,5\nscale=1,1,1\n"
+             "[badradius]\ntype=vehicle\nbase=town\nwheel_radius=3\n"
+             "[lorry]\ntype=vehicle\nbase=truck\nscale=1,1,1.2\nwheel_mass=90\nwheel_model=rim\nwheel_texture=rim_paint\ntraffic=1\n"
+             "[plain]\ntype=vehicle\nbase=truck\ntraffic=1\n"
+             "[trucked]\ntype=vehicle\nbase=truck\ncabin=2\n");
+    check("the yard mod is set", asset_mods_set(ids, 1) == 1);
+    count = vehicle_mods_reload(0);
+    check("seven good cars and five issues", count == 7 && vehicle_mods_catalog()->issue_count == 5);
+    van = &sr_objecttypes[CONTENT_OBJECT_TYPES_BASE];
+    mini = &sr_objecttypes[CONTENT_OBJECT_TYPES_BASE + 1];
+    tall = &sr_objecttypes[CONTENT_OBJECT_TYPES_BASE + 2];
+    odd = &sr_objecttypes[CONTENT_OBJECT_TYPES_BASE + 3];
+    look = &sr_objecttypes[CONTENT_OBJECT_TYPES_BASE + 4];
+
+    check("the size of the base van gives the base van", van->num_particles == sr_objecttypes[7].num_particles &&
+                                                             memcmp(van->particles, sr_objecttypes[7].particles,
+                                                                    (size_t)van->num_particles * sizeof van->particles[0]) == 0 &&
+                                                             memcmp(van->wheels, sr_objecttypes[7].wheels,
+                                                                    (size_t)van->num_wheels * sizeof van->wheels[0]) == 0 &&
+                                                             van->price == sr_objecttypes[7].price && van->num_seats == 6);
+    check("the minivan is longer by the scale", fabsf(extent(mini) / extent(&sr_objecttypes[8]) - 1.5f) < 0.001f);
+    check("the wheel numbers of the record", fabsf(mini->wheels[0].radius - 0.5f) < 0.0001f && fabsf(mini->wheels[0].mass - 30.0f) < 0.0001f);
+    check("the size in meters sets the length", fabsf(extent(tall) - 5.9f) < 0.01f);
+    check("another cabin has other faces", odd->num_faces > sr_objecttypes[6].num_faces);
+    check("another body changes the points", memcmp(odd->particles, sr_objecttypes[6].particles, sizeof odd->particles[0] * 16) != 0);
+    check("the wheel mass of a car", fabsf(odd->wheels[0].mass - 50.0f) < 0.0001f && fabsf(sr_objecttypes[6].wheels[0].mass - 12.0f) < 0.0001f);
+    {
+        const ObjectType *lorry = &sr_objecttypes[CONTENT_OBJECT_TYPES_BASE + 5], *plain = &sr_objecttypes[CONTENT_OBJECT_TYPES_BASE + 6];
+
+        check("the truck with no change is the base truck", plain->num_particles == sr_objecttypes[9].num_particles &&
+                                                                memcmp(plain->particles, sr_objecttypes[9].particles,
+                                                                       (size_t)plain->num_particles * sizeof plain->particles[0]) == 0 &&
+                                                                memcmp(plain->bonds, sr_objecttypes[9].bonds,
+                                                                       (size_t)plain->num_bonds * sizeof plain->bonds[0]) == 0 &&
+                                                                plain->num_wheels == 6 && plain->price == sr_objecttypes[9].price);
+        check("the truck scale makes it longer", fabsf(extent(lorry) / extent(&sr_objecttypes[9]) - 1.2f) < 0.001f);
+        check("the truck wheel mass", fabsf(lorry->wheels[0].mass - 90.0f) < 0.0001f);
+        check("the traffic list has the two trucks", vehicle_mods_traffic_count() == 2 &&
+                                                         vehicle_mods_traffic_type(0) == CONTENT_OBJECT_TYPES_BASE + 5 &&
+                                                         vehicle_mods_traffic_type(3) == CONTENT_OBJECT_TYPES_BASE + 6);
+        check("a wheel name with no registry gives -1", vehicle_mods_wheel_model(CONTENT_OBJECT_TYPES_BASE + 5) == -1 &&
+                                                            strcmp(vehicle_mods_catalog()->entries[5].record.wheel_model, "rim") == 0);
+    }
+    check("the model and the texture names stay as names", look->num_particles == sr_objecttypes[0].num_particles &&
+                                                                 vehicle_mods_model(CONTENT_OBJECT_TYPES_BASE + 4) == -1 &&
+                                                                 vehicle_mods_texture(CONTENT_OBJECT_TYPES_BASE + 4) == -1);
+    check("a type that is not new has no model", vehicle_mods_model(3) == -1 && vehicle_mods_model(CONTENT_OBJECT_TYPES_BASE + 40) == -1);
+    check("the record keeps the names", strcmp(vehicle_mods_catalog()->entries[4].record.model, "big_car") == 0 &&
+                                              strcmp(vehicle_mods_catalog()->entries[4].record.texture, "big_paint") == 0);
+
+    /* The sizes of the bases are the sizes of the particles of the game. */
+    for (i = 0; i < VEHICLE_BASES; i++) {
+        const ObjectType *t = &sr_objecttypes[i];
+        float low = 1e9f, high = -1e9f, left = 1e9f, right = -1e9f, bottom = 1e9f, top = -1e9f;
+        int p;
+
+        for (p = 0; p < t->num_frame_particles; p++) {
+            const vec3 *v = &t->particles[p].pos;
+
+            low = fminf(low, v->z);
+            high = fmaxf(high, v->z);
+            left = fminf(left, v->x);
+            right = fmaxf(right, v->x);
+            bottom = fminf(bottom, v->y);
+            top = fmaxf(top, v->y);
+        }
+        ok &= fabsf((right - left) - vehicle_base_size[i][0]) < 0.001f && fabsf((high - low) - vehicle_base_size[i][2]) < 0.001f &&
+              fabsf((top - bottom) - vehicle_base_size[i][1]) < 0.3f;
+    }
+    check("the table of the base sizes matches the particles", ok);
+    asset_mods_set(ids, 0);
+    vehicle_mods_reload(0);
+}
+
+int main(void)
+{
+    if (!sv_record_memory_init())
+        return 1;
+    x87_init();
+    setupbody();
+    sr_server = 1;
+    os_srand(1);
+    _mkdir("build");
+    _mkdir("build/vehicle_mods_test");
+    if (_chdir("build/vehicle_mods_test") != 0)
+        return 1;
+    _mkdir("overrosa");
+    _mkdir("overrosa/mods");
+    test_reload();
+    test_keys();
+    if (failures == 0)
+        puts("vehicle mods tests passed");
+    return failures == 0 ? 0 : 1;
+}

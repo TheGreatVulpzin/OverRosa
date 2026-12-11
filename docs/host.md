@@ -53,7 +53,7 @@ The function gets the address, the API version, the client version and whether t
 
 ## Files of item records (slice S3)
 
-A file `items/<file>.ini` is a world file. The host checks it with the reader of the game (`src/common/item_records.c`). The offer lists the file as a client gets it: without the keys of the server group (`price`). The size and the hash in the offer are the size and the hash of these bytes, and the downloads send the same bytes. The game of the server reads the whole file from its own disk. The key `shop=1` is in the server group too: it puts the type in the gun stores.
+A file `items/<file>.ini` or `content/<file>.ini` is a world file. The host checks an `items/` file with the reader of the game (`src/common/item_records.c`) and a `content/` file with the filter of its types and the reader of each type (`src/common/content_file.c`, slice S4). The offer lists the file as a client gets it: without the keys of the server group (`price`). The size and the hash in the offer are the size and the hash of these bytes, and the downloads send the same bytes. The game of the server reads the whole file from its own disk. The key `shop=1` is in the server group too: it puts the type in the gun stores, or the car in the car markets.
 
 ## Game packets (slice S2)
 
@@ -61,7 +61,7 @@ A file `items/<file>.ini` is a world file. The host checks it with the reader of
 
 A call returns 0, and the server sends nothing, when the client did not set the game packet flag in its answer (a vanilla client or an older OverRosa), when the policy did not accept it, when its offer is from an older catalog (after a reload it must join again), when the mods of its offer have no such key, when a value is outside the limits, or when the client already got its budget of the second (20 sounds and 8 widgets). A client that did not take an optional mod has no file for the number and ignores the packet.
 
-`host_show_effect`, `host_set_look`, `host_set_camera`, `host_set_tint`, `host_set_sky`, `host_set_marker` and `host_set_tag` (slice S2b) work the same way for the scene packets 0x45 to 0x4B. A look names its files by key. The color, the kind and the time of each call are checked against the limits of `wire.h`: a number outside a byte is refused, not cut. The effects have a budget of 20 and the five other types share a budget of 8 in one second.
+`host_show_effect`, `host_set_look`, `host_set_camera`, `host_set_tint`, `host_set_sky`, `host_set_marker`, `host_set_tag`, `host_show_tags` and `host_set_text` (slice S2b) work the same way for the scene packets 0x45 to 0x4D. A `HostStyle` (font, size, flags, alpha, box alpha) styles a tag or a text message, and NULL means the plain style. A look names its files by key. The color, the kind and the time of each call are checked against the limits of `wire.h`: a number outside a byte is refused, not cut. The effects have a budget of 20, the tags (and the tag show) 240, the text messages 20, and look, camera, tint, sky and marker share a budget of 8 in one second.
 
 The calls take the lock of the module like the other calls. The module builds the registries of a set of offered mods once and keeps them until the catalog or the set changes.
 

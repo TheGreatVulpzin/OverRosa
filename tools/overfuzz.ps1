@@ -31,7 +31,7 @@ $targets = @{
     head    = @{ Title = 'HTTP HEAD READER';         Harness = 'fuzz_head.c';
                  Sources = 'src\host\host_head.c' }
     media   = @{ Title = 'MODEL, SOUND, PICTURE RULES'; Harness = 'fuzz_media.c';
-                 Sources = 'src\common\media_check.c src\common\item_records.c src\common\name_rules.c src\common\map_check.c' }
+                 Sources = 'src\common\media_check.c src\common\item_records.c src\common\vehicle_records.c src\common\vehicle_catalog.c src\common\content_file.c src\common\name_rules.c src\common\map_check.c' }
     host    = @{ Title = 'HOST MODULE';              Harness = 'fuzz_host.c';
                  Sources = 'src\host\host.c src\host\host_request.c src\host\host_catalog.c src\host\host_offer.c src\common\wire.c src\common\offer.c src\common\json_read.c src\common\sha256.c src\common\asset_registry.c src\common\asset_slots.c src\common\name_rules.c src\common\mod_manifest.c src\common\media_check.c src\common\map_check.c' }
     wire    = @{ Title = 'GAME PACKET READERS';      Harness = 'fuzz_wire.c';
@@ -335,8 +335,12 @@ function Add-Seeds([string]$name, [string]$dir) {
         [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_sky'), [byte[]]$sky)
         $marker = $magic + [byte[]](0x4a, 1, 0, 10, 0) + [byte[]](0) * 12 + [byte[]](255, 255, 0) + [Text.Encoding]::ASCII.GetBytes('Here') + [byte[]](0) * 12
         [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_marker'), [byte[]]$marker)
-        $tag = $magic + [byte[]](0x4b, 4, 0, 0, 0, 10, 0) + [byte[]](0) * 12 + [byte[]](255, 255, 255) + [Text.Encoding]::ASCII.GetBytes('Shop') + [byte[]](0) * 20
+        $tag = $magic + [byte[]](0x4b, 4, 0, 0, 0, 0, 10, 0) + [byte[]](0) * 12 + [byte[]](255, 255, 255) + [byte[]](0, 16, 0, 0, 255, 0) + [byte[]](0, 0, 0, 0, 0) + [Text.Encoding]::ASCII.GetBytes('Shop') + [byte[]](0) * 28
         [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_tag'), [byte[]]$tag)
+        $show = $magic + [byte[]](0x4d, 0, 0, 4, 0, 1)
+        [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_tag_show'), [byte[]]$show)
+        $text = $magic + [byte[]](0x4c, 1, 30, 0, 255, 255, 255, 0, 16, 0, 0, 255, 0) + [Text.Encoding]::ASCII.GetBytes('Hello') + [byte[]](0) * 91
+        [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_text'), [byte[]]$text)
     } else {
         [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_a'), [byte[]](0, 0, 1, 1, 1, 9, 1, 0, 0x11, 3, 0x1b, 1, 2, 3))
         [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_b'), [byte[]](4, 0, 1, 1, 0, 2, 0, 3, 5, 0x1b, 1, 1, 123, 125))

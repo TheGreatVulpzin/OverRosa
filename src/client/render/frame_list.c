@@ -14,8 +14,10 @@
 #include "render/lists.h"
 #include "setup/scene_packets.h"
 #include "setup/timers.h"
+#include "textures/vehicle_models.h"
 #include "sr_runtime.h"
 #include "util.h"
+#include "vehicle_mods.h"
 #include "vectors.h"
 
 #define g_modellist sr_data_modellist
@@ -123,8 +125,14 @@ static void add_wheels(const Object *object, float distance)
         /* The axis is a row of the matrix that turns. */
         rotateorientationfast(rot, &rot[1], wheel->steer);
         rotateorientationfast(rot, &rot[0], wheel->angle);
-        add_model(g_modellist.wheel[wheel->deflated], g_textures.grey_disc, g_textures.grey_disc,
-                  128.0f <= distance ? 0 : FLAG_SHADOW, &pos, rot);
+        int model = g_modellist.wheel[wheel->deflated], skin = g_textures.grey_disc;
+
+        /* A wheel model and a wheel texture that the record of the car names (slice S4). A flat tire keeps the game model. */
+        if (wheel->deflated == 0 && vehicle_mods_wheel_model(object->type) >= 0)
+            model = vehicle_mods_wheel_model(object->type);
+        if (vehicle_mods_wheel_texture(object->type) >= 0)
+            skin = vehicle_mods_wheel_texture(object->type);
+        add_model(model, skin, skin, 128.0f <= distance ? 0 : FLAG_SHADOW, &pos, rot);
     }
 }
 
@@ -148,7 +156,7 @@ static void add_rotor(const Object *object)
  * side of the normal. The list holds SR_WINDOW_QUADS windows: a window that does not fit is not drawn. */
 static void add_windows(const Object *object)
 {
-    const Model *model = &cl_data_model[g_modellist.vehicle[object->type]];
+    const Model *model = &cl_data_model[vehicle_model_of(object->type)];
     int w, c;
 
     for (w = 0; w < model->num_windows; ++w) {
@@ -191,7 +199,13 @@ static void add_objects(void)
             continue;
         distance = vectordistance(&cl_data_audio_camera.pos, &object->pos);
         int look_model, look_texture;
-        int body = g_modellist.vehicle[object->type], paint = g_textures.paint[object->color];
+        int body = vehicle_model_of(object->type), paint = g_textures.paint[object->color];
+
+        /* A model or a texture that the record of the car names (slice S4). */
+        if (vehicle_mods_model(object->type) >= 0)
+            body = vehicle_mods_model(object->type);
+        if (vehicle_mods_texture(object->type) >= 0)
+            paint = vehicle_mods_texture(object->type);
 
         /* A look of the server (slice S2b): a model and a texture from the registries. */
         if (scene_look_find(WIRE_LOOK_OBJECT, i, &look_model, &look_texture)) {

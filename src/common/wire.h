@@ -43,15 +43,19 @@
 #define WIRE_TYPE_SKY 0x49
 #define WIRE_TYPE_MARKER 0x4a
 #define WIRE_TYPE_TAG 0x4b
-#define WIRE_TYPE_SCENE_LAST WIRE_TYPE_TAG
+#define WIRE_TYPE_TEXT 0x4c
+#define WIRE_TYPE_TAG_SHOW 0x4d
+#define WIRE_TYPE_SCENE_LAST WIRE_TYPE_TAG_SHOW
 #define WIRE_EFFECT_SIZE 37
 #define WIRE_LOOK_SIZE 12
 #define WIRE_CAMERA_SIZE 39
 #define WIRE_TINT_SIZE 11
 #define WIRE_SKY_SIZE 15
 #define WIRE_MARKER_SIZE 40
-#define WIRE_TAG_SIZE 50
-#define WIRE_GAME_PACKET_MAX WIRE_WIDGET_SIZE
+#define WIRE_TAG_SIZE 70
+#define WIRE_TEXT_SIZE 113
+#define WIRE_TAG_SHOW_SIZE 10
+#define WIRE_GAME_PACKET_MAX WIRE_TEXT_SIZE
 /* The limits of the fields. A value outside them makes the whole packet bad. */
 #define WIRE_PLACE_MAX 100000.0f
 #define WIRE_GAIN_MAX 1.0f
@@ -67,6 +71,8 @@
 #define WIRE_SOUNDS_PER_SECOND CONTENT_SOUNDS_PER_SECOND
 #define WIRE_WIDGETS_PER_SECOND CONTENT_WIDGETS_PER_SECOND
 #define WIRE_EFFECTS_PER_SECOND CONTENT_EFFECTS_PER_SECOND
+#define WIRE_TAGS_PER_SECOND CONTENT_TAGS_PER_SECOND
+#define WIRE_TEXTS_PER_SECOND CONTENT_TEXT_PER_SECOND
 #define WIRE_SCENE_PER_SECOND CONTENT_SCENE_PER_SECOND
 
 /* The limits of the scene packets. */
@@ -83,8 +89,18 @@
 #define WIRE_HOURS_PER_DAY 24.0f
 #define WIRE_MARKER_SLOTS 8
 #define WIRE_MARKER_TEXT_SIZE 16
-#define WIRE_TAG_SLOTS 16
-#define WIRE_TAG_TEXT_SIZE 24
+/* A tag slot for each entity of the tables (WIRE_LOOK_INDEX_MAX), so a server can label every human, item and object. */
+#define WIRE_TAG_SLOTS 4096
+#define WIRE_TAG_TEXT_SIZE 32
+#define WIRE_TEXT_TEXT_SIZE 96
+#define WIRE_TEXT_TENTHS_MAX 600
+/* The style of a text. The size is a number of sixteenths of the normal size: 16 is the normal size. */
+#define WIRE_STYLE_SIZE_MIN 4
+#define WIRE_STYLE_SIZE_MAX 64
+#define WIRE_STYLE_FONTS 2
+#define WIRE_TAG_FAR_DEFAULT 48.0f
+#define WIRE_TAG_FADE_MAX 50
+#define WIRE_TAG_CONE_MAX 180
 
 typedef struct WireRing {
     uint8_t api;
@@ -235,6 +251,31 @@ typedef struct WireMarker {
     char text[WIRE_MARKER_TEXT_SIZE];
 } WireMarker;
 
+/* How a text is drawn. The same style is in a tag and in a text message. A field that a flag does not use is 0. */
+typedef enum WireStyleFlag {
+    WIRE_STYLE_SHADOW = 1,
+    WIRE_STYLE_OUTLINE = 2,
+    /* A dark box behind the text, with "box_alpha". */
+    WIRE_STYLE_BOX = 4,
+    /* The text goes on and off twice in a second. */
+    WIRE_STYLE_BLINK = 8,
+    /* The text moves up and down a little. */
+    WIRE_STYLE_BOB = 16,
+    /* The text grows and shrinks a little. */
+    WIRE_STYLE_PULSE = 32,
+    /* The place of a text on the screen (bits 6 and 7): 0 left, 1 center, 2 right. A tag ignores it. */
+    WIRE_STYLE_ALIGN_SHIFT = 6,
+    WIRE_STYLE_ALL = 63 | (3 << WIRE_STYLE_ALIGN_SHIFT)
+} WireStyleFlag;
+
+typedef struct WireStyle {
+    uint8_t font; /* 0 the large font of the game, 1 the small font */
+    uint8_t size; /* WIRE_STYLE_SIZE_MIN up to WIRE_STYLE_SIZE_MAX, 16 is normal */
+    uint16_t flags; /* WireStyleFlag */
+    uint8_t alpha; /* 1 up to 255 */
+    uint8_t box_alpha; /* 1 up to 255 with WIRE_STYLE_BOX, else 0 */
+} WireStyle;
+
 typedef enum WireTagKind {
     WIRE_TAG_CLEAR,
     /* A text over the head of a human, over an item or over an object, by its number in the game. */
@@ -247,16 +288,57 @@ typedef enum WireTagKind {
 } WireTagKind;
 
 /* A line of text that the client draws in the world, next to the name tags of the game. An entity tag follows the
- * entity and goes away when the entity is gone. "index" is the entity number (0 for a place). */
+ * entity and goes away when the entity is gone. "index" is the entity number (0 for a place). The client shows and hides
+ * a tag by the rules, with no packet: "near" (units, 0 for none) hides it when the camera is closer, "far" (units divided
+ * by 2, 0 for WIRE_TAG_FAR_DEFAULT) hides it when the camera is farther, "cone" (degrees, 0 for none) shows it only when
+ * the camera looks within that angle of it, and "fade" (tenths of a second) fades it in and out. "hidden" 1 keeps the tag
+ * in its slot with no draw (see WireTagShow). */
 typedef struct WireTag {
     uint8_t kind;
-    uint8_t slot;
+    uint16_t slot;
     uint16_t index;
     uint16_t tenths;
     float place[3];
     uint8_t color[3];
+    WireStyle style;
+    uint8_t near_units;
+    uint8_t far_units;
+    uint8_t cone;
+    uint8_t fade;
+    uint8_t hidden;
     char text[WIRE_TAG_TEXT_SIZE];
 } WireTag;
+
+/* Hide or show "count" tags that start at the slot "first", with no new text. A slot with no tag is skipped. */
+typedef struct WireTagShow {
+    uint16_t first;
+    uint16_t count;
+    uint8_t hidden;
+} WireTagShow;
+
+typedef enum WireTextKind {
+    /* Take every text message away. */
+    WIRE_TEXT_CLEAR,
+    /* A big line in the middle of the screen. */
+    WIRE_TEXT_TITLE,
+    /* A line under the title. */
+    WIRE_TEXT_SUBTITLE,
+    /* A line near the bottom of the screen. */
+    WIRE_TEXT_ACTIONBAR,
+    /* A short note at the top that stays for its time. Up to 4 are on the screen: a new one pushes the oldest out. */
+    WIRE_TEXT_TOAST,
+    /* A line of a list on the side of the screen. Up to 8 are on the screen. */
+    WIRE_TEXT_FEED,
+    WIRE_TEXT_KIND_COUNT
+} WireTextKind;
+
+typedef struct WireText {
+    uint8_t kind;
+    uint16_t tenths;
+    uint8_t color[3];
+    WireStyle style;
+    char text[WIRE_TEXT_TEXT_SIZE];
+} WireText;
 
 /* Say if a packet starts with the magic of the game and has a type byte. Return the type, or -1. */
 int wire_type(const uint8_t *packet, size_t length);
@@ -311,5 +393,9 @@ size_t wire_marker_write(uint8_t *out, size_t room, const WireMarker *marker);
 int wire_marker_read(const uint8_t *packet, size_t length, WireMarker *marker);
 size_t wire_tag_write(uint8_t *out, size_t room, const WireTag *tag);
 int wire_tag_read(const uint8_t *packet, size_t length, WireTag *tag);
+size_t wire_text_write(uint8_t *out, size_t room, const WireText *text);
+int wire_text_read(const uint8_t *packet, size_t length, WireText *text);
+size_t wire_tag_show_write(uint8_t *out, size_t room, const WireTagShow *show);
+int wire_tag_show_read(const uint8_t *packet, size_t length, WireTagShow *show);
 
 #endif /* SR_WIRE_H */

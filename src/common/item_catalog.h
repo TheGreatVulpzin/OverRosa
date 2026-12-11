@@ -9,6 +9,7 @@
 
 #include <stddef.h>
 
+#include "content_file.h"
 #include "item_records.h"
 
 #define ITEM_SOURCE_PATH_SIZE 192
@@ -16,6 +17,8 @@
 typedef struct ItemSource {
     char mod[ITEM_RECORD_NAME_SIZE];
     char file[ITEM_SOURCE_PATH_SIZE]; /* where the bytes are: a path for the reader function */
+    /* 1 for a file of content/: the sections have a type, and the catalog takes the ones of its own type. */
+    int content;
 } ItemSource;
 
 /* Read a file into "buffer" (at most "size" bytes). Return the length, or -1 when it cannot be read. */

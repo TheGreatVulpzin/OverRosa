@@ -285,6 +285,45 @@ static void test_items(void)
     check("items: the issue says why", catalog.issue_count >= 1 && strstr(catalog.issues[0], "items/guns.ini") != NULL);
 }
 
+/* A file of content/ (slice S4): items and cars in one file. A section with no type refuses the file, and a client gets no price. */
+static void test_content_files(void)
+{
+    HostCatalog catalog;
+    OfferLimits limits = offer_default_limits();
+    const char *good = "[a_gun]\ntype=item\nmass=2\nsize=0.1,0.1,0.5\nprice=100\n[a_car]\ntype=vehicle\nbase=town\nprice=900\nshop=1\n";
+    const char *no_type = "[a_gun]\nmass=2\nsize=0.1,0.1,0.5\n";
+    const char *bad_car = "[a_car]\ntype=vehicle\nbase=plane\n";
+    int count, i, found_good = 0, found_bad = 0;
+
+    disk_clear();
+    ini("contentgood", "required=1\n");
+    disk_text("mods/contentgood/content/all.ini", good);
+    ini("contentbad", "required=1\n");
+    disk_text("mods/contentbad/content/all.ini", no_type);
+    check("content files: the check accepts the good file", host_content_problem("content/all.ini", (const unsigned char *)good, strlen(good)) == NULL);
+    check("content files: a section with no type is refused", host_content_problem("content/all.ini", (const unsigned char *)no_type, strlen(no_type)) != NULL);
+    check("content files: a bad car is refused", host_content_problem("content/all.ini", (const unsigned char *)bad_car, strlen(bad_car)) != NULL);
+    count = host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 1, NULL, 0);
+    for (i = 0; i < count; i++) {
+        if (strcmp(catalog.mods[i].id, "contentgood") == 0)
+            found_good = catalog.mods[i].sim;
+        if (strcmp(catalog.mods[i].id, "contentbad") == 0)
+            found_bad = 1;
+    }
+    check("content files: a mod with content is a world mod", count >= 1 && found_good == 1);
+    check("content files: a mod with a bad section is left out", found_bad == 0);
+    {
+        size_t got = 0;
+        unsigned char *bytes = host_read_for_client(&fake_fs, "mods/contentgood/content/all.ini", 4096, &got);
+
+        check("content files: a client gets no price and no shop", bytes != NULL && strstr((const char *)bytes, "price") == NULL &&
+                                                                       strstr((const char *)bytes, "shop") == NULL);
+        check("content files: the types stay", bytes != NULL && strstr((const char *)bytes, "type=vehicle") != NULL &&
+                                                   strstr((const char *)bytes, "base=town") != NULL);
+        free(bytes);
+    }
+}
+
 /* ---- the offer ---- */
 
 static void test_offer_roundtrip(void)
@@ -542,6 +581,7 @@ int main(void)
     test_limits();
     test_content();
     test_items();
+    test_content_files();
     test_offer_roundtrip();
     test_info();
     test_server_info();

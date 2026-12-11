@@ -7,6 +7,7 @@
 #include "sr_server.h"
 #ifdef SR_OVERROSA_TABLES
 #include "item_mods.h"
+#include "vehicle_mods.h"
 #endif
 
 /* The rows of the shop of one building: 10 of the base game and at most 6 more (docs/modular.md, S3). */
@@ -103,6 +104,32 @@ void economysimulation(void)
     }
 }
 
+#ifdef SR_OVERROSA_TABLES
+/* The cars of the mods that ask for a place in the car market (the key shop of the record). A market holds 16 rows in its record of
+ * the city. A car that has a row already keeps it, so the refill does not fill the market with the same car. */
+static void add_mod_car_rows(int (*rows)[3], int *count)
+{
+    const VehicleCatalog *catalog = vehicle_mods_catalog();
+    int i, row;
+
+    for (i = 0; i < catalog->count && *count < GUN_STORE_MAX_ROWS; ++i) {
+        const int type = CONTENT_OBJECT_TYPES_BASE + i;
+        int present = 0;
+
+        if (!catalog->entries[i].record.shop)
+            continue;
+        for (row = 0; row < *count; ++row)
+            present |= rows[row][0] == type;
+        if (present)
+            continue;
+        rows[*count][0] = type;
+        rows[*count][1] = sr_data_objecttype[type].price;
+        rows[*count][2] = os_rand() % 6;
+        ++*count;
+    }
+}
+#endif
+
 void economy_carmarket(void)
 {
     int b;
@@ -150,6 +177,9 @@ void economy_carmarket(void)
             /* New turbo rows do not change the flag during this refill. */
             ++*count;
         }
+#ifdef SR_OVERROSA_TABLES
+        add_mod_car_rows(rows, count);
+#endif
     }
 }
 

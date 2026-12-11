@@ -20,6 +20,7 @@
 #include "render/view.h"
 #include "textures/opengl.h"
 #include "setup/registry_reload.h"
+#include "setup/scene_text.h"
 #include "sr_math.h"
 #include "sr_runtime.h"
 #include "system_libs.h"
@@ -82,9 +83,11 @@ typedef struct SceneParticle {
 #define PARTICLE_GRAVITY 0.0027222223579883575f
 #define PARTICLE_GROWTH 1.5f
 #define PARTICLE_SIZE 0.25f
-#define TAG_DISTANCE 48.0f
 #define TAG_TEXT_SIZE 0.5f
-#define TAG_FLAGS 0xc1
+#define TAG_NEAR_STEP 1.0f
+#define TAG_FAR_STEP 2.0f
+#define TAG_EDGE_FADE 4.0f
+#define DEGREES_RADIANS 0.017453292519943295f
 #define TAG_HEIGHT_HUMAN 1.5f
 #define TAG_HEIGHT_ITEM 0.4f
 #define TAG_HEIGHT_OBJECT 1.5f
@@ -175,6 +178,7 @@ void scene_clear_all(void)
     memset(looks, 0, sizeof looks);
     memset(markers, 0, sizeof markers);
     memset(tags, 0, sizeof tags);
+    scene_text_clear();
     memset(particles, 0, sizeof particles);
     memset(&shake_time, 0, sizeof shake_time);
     memset(&fade_time, 0, sizeof fade_time);
@@ -566,6 +570,7 @@ void scene_draw(void)
     int i;
 
     expire();
+    scene_text_draw();
     if (tint_time.used)
         drawbitmap(NO_TEXTURE, 0.0f, 0.0f, SCREEN_WIDTH, SCREEN_HEIGHT, 0, tint.rgba[0] * COLOR_SCALE, tint.rgba[1] * COLOR_SCALE,
                    tint.rgba[2] * COLOR_SCALE, tint.rgba[3] * COLOR_SCALE);
@@ -590,6 +595,42 @@ void scene_tag(const WireTag *tag)
     }
     entry->tag = *tag;
     start(&entry->time, tag->tenths);
+}
+
+void scene_tag_show(const WireTagShow *show)
+{
+    int i;
+
+    stats.tag_shows++;
+    for (i = show->first; i < show->first + show->count && i < WIRE_TAG_SLOTS; i++)
+        if (tags[i].time.used)
+            tags[i].tag.hidden = show->hidden;
+}
+
+/* The part of a tag to draw, from 0 to 1. A tag hides and shows by itself with the distance, the angle of the camera and
+ * the time, so a server needs no packet for it. */
+static float tag_alpha(const TagEntry *entry, const vec3 *point)
+{
+    const WireTag *tag = &entry->tag;
+    vec3 d = {point->x - cl_data_audio_camera.pos.x, point->y - cl_data_audio_camera.pos.y,
+              point->z - cl_data_audio_camera.pos.z};
+    float distance = sqrtf(dotproduct(&d, &d)), far_limit = tag->far_units != 0 ? tag->far_units * TAG_FAR_STEP : WIRE_TAG_FAR_DEFAULT;
+    float alpha = 1.0f, fade_ms = (float)tag->fade * (float)TENTH_MS;
+    uint32_t now = now_ms();
+
+    if (tag->hidden || distance >= far_limit || distance < tag->near_units * TAG_NEAR_STEP)
+        return 0.0f;
+    if (tag->cone != 0 && distance > 0.0f &&
+        -dotproduct(&d, &cl_data_audio_camera.rot[2]) / distance < cosf((float)tag->cone * DEGREES_RADIANS))
+        return 0.0f;
+    if (far_limit - distance < TAG_EDGE_FADE)
+        alpha = (far_limit - distance) / TAG_EDGE_FADE;
+    if (fade_ms > 0.0f) {
+        float since = (float)(now - entry->time.start_ms), until = (float)(entry->time.until_ms - now);
+
+        alpha = fminf(alpha, fminf(since / fade_ms, until / fade_ms));
+    }
+    return clampf(alpha, 0.0f, 1.0f);
 }
 
 /* The place of the text of a tag in the world. Return 0 when the entity is gone: the tag goes with it. */
@@ -658,6 +699,7 @@ void scene_draw_world(void)
     for (i = 0; i < WIRE_TAG_SLOTS; i++) {
         TagEntry *entry = &tags[i];
         vec3 point;
+        float alpha;
 
         if (!entry->time.used)
             continue;
@@ -665,12 +707,12 @@ void scene_draw_world(void)
             entry->time.used = 0;
             continue;
         }
-        if (!(vectordistance(&cl_data_audio_camera.pos, &point) < TAG_DISTANCE))
+        alpha = tag_alpha(entry, &point);
+        if (!(alpha > 0.0f))
             continue;
         glPushMatrix();
         setupobjectrender(&point, cl_data_audio_camera.rot);
-        drawtext("/s", 0.0f, 0.0f, TAG_TEXT_SIZE, TAG_FLAGS, entry->tag.color[0] * COLOR_SCALE, entry->tag.color[1] * COLOR_SCALE,
-                 entry->tag.color[2] * COLOR_SCALE, 1.0f, entry->tag.text);
+        scene_text_world(entry->tag.text, TAG_TEXT_SIZE, &entry->tag.style, entry->tag.color, alpha);
         glPopMatrix();
     }
     draw_particles();

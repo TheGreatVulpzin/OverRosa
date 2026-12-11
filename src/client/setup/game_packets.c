@@ -48,9 +48,9 @@ static GamePacketStats stats;
 static ShownWidget shown[WIRE_WIDGET_SLOTS];
 /* The budget second of the server (WIRE_SOUNDS_PER_SECOND, WIRE_WIDGETS_PER_SECOND). */
 static uint32_t budget_start;
-static int budget_sounds, budget_widgets, budget_effects, budget_scene;
+static int budget_sounds, budget_widgets, budget_effects, budget_scene, budget_tags, budget_texts;
 
-typedef enum BudgetClass { BUDGET_SOUND, BUDGET_WIDGET, BUDGET_EFFECT, BUDGET_SCENE } BudgetClass;
+typedef enum BudgetClass { BUDGET_SOUND, BUDGET_WIDGET, BUDGET_EFFECT, BUDGET_SCENE, BUDGET_TAG, BUDGET_TEXT } BudgetClass;
 
 /* Take one packet of the budget. Return 0 when the second has no room left. */
 static int budget_take(BudgetClass class)
@@ -64,6 +64,8 @@ static int budget_take(BudgetClass class)
         budget_widgets = 0;
         budget_effects = 0;
         budget_scene = 0;
+        budget_tags = 0;
+        budget_texts = 0;
     }
     if (class == BUDGET_SOUND) {
         used = &budget_sounds;
@@ -74,6 +76,12 @@ static int budget_take(BudgetClass class)
     } else if (class == BUDGET_EFFECT) {
         used = &budget_effects;
         limit = WIRE_EFFECTS_PER_SECOND;
+    } else if (class == BUDGET_TAG) {
+        used = &budget_tags;
+        limit = WIRE_TAGS_PER_SECOND;
+    } else if (class == BUDGET_TEXT) {
+        used = &budget_texts;
+        limit = WIRE_TEXTS_PER_SECOND;
     }
     if (*used >= limit) {
         stats.over_budget++;
@@ -147,6 +155,8 @@ static int scene(int type, const uint8_t *packet, int length)
     WireSky sky;
     WireMarker marker;
     WireTag tag;
+    WireTagShow tag_show;
+    WireText text;
     size_t size = (size_t)length;
 
     switch (type) {
@@ -179,9 +189,19 @@ static int scene(int type, const uint8_t *packet, int length)
         scene_sky(&sky);
         return 1;
     case WIRE_TYPE_TAG:
-        if (!wire_tag_read(packet, size, &tag) || !budget_take(BUDGET_SCENE))
+        if (!wire_tag_read(packet, size, &tag) || !budget_take(BUDGET_TAG))
             return 0;
         scene_tag(&tag);
+        return 1;
+    case WIRE_TYPE_TAG_SHOW:
+        if (!wire_tag_show_read(packet, size, &tag_show) || !budget_take(BUDGET_TAG))
+            return 0;
+        scene_tag_show(&tag_show);
+        return 1;
+    case WIRE_TYPE_TEXT:
+        if (!wire_text_read(packet, size, &text) || !budget_take(BUDGET_TEXT))
+            return 0;
+        scene_text(&text);
         return 1;
     default:
         if (!wire_marker_read(packet, size, &marker) || !budget_take(BUDGET_SCENE))

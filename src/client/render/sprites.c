@@ -11,6 +11,7 @@
 #include "debug/debug.h"
 #include "sr_os.h"
 #include "sr_runtime.h"
+#include "textures/vehicle_models.h"
 #include "textures/models.h"
 #include "vectors.h"
 #include "../math/rotate.h"
@@ -192,7 +193,7 @@ void __cdecl spritesimulation(void)
 void __cdecl createwindowsprites(int object, int face, const vec3 *hit, const vec3 *impulse)
 {
     const Object *body = &sr_data_object[object];
-    const Model *model = &cl_data_model[sr_data_modellist.vehicle[body->type]];
+    const Model *model = &cl_data_model[vehicle_model_of(body->type)];
     int window = 0;
     int index;
     int row;
