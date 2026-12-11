@@ -185,10 +185,12 @@ Built (2026-12-10), with three more primitives that the owner asked for: a camer
 ### S5b. Shops in the map
 
 - Today the map file lists buildings by name, and `createlevel` turns five names into a shop kind with a fixed table (`dealership2`, `gunshop`, `hospital0`, `aoffice1`, `conveniencestore1`). `finish_building` then sets the rows of the shop by kind: 10 rows for a gun store and a car market, 2 fixed rows for the convenience store. A mod cannot name a new building or a new kind of shop.
-- The plan: the map names a place and a kind of shop, and a mod record names the kinds where it sells. The kinds of the base game get fixed names (`gun`, `cars`, `hospital`, `office`, `store`). A mod adds a kind in a file `content/<file>.ini` with `type=shop` (title, the building file to use, the base kind that gives the interior rules).
-- The key `shop=<kind>` of an item or a car record replaces `shop=1`. The value `1` stays and means the old kind (`gun` for an item, `cars` for a car). A record with `shop=restaurant` sells only in the places of that kind.
-- Same rules as the other records: the server sends no code and no file, a map without marks and a server of the original game keep working, and the reader checks every count, name and size. No change in the vanilla UDP packets: the client gets the shop rows as today, and the kind of a place is a number from the registry.
-- Questions for the owner before code: how a mod names the building geometry of a new kind (an existing building file or a new one), and whether the map file gets a new section or the names stay the only key.
+- The plan: the building file declares that it is a shop and of which kind. The game reads the declaration when it builds the level and puts the shop there. A mod does not give geometry and does not need to exist for this: it is a feature of the building and map format, a support that plugins and other content use. The kinds of the base game get fixed names (`gun`, `cars`, `hospital`, `office`, `store`), and the table of five names in `createlevel` becomes the fallback for files with no declaration.
+- The declaration is data in `data/building/<name>`: a small text next to the `.sbb` file, or a new `.sbb` version. The choice is open (see the question below). The reader checks the kind name, the row count and every size, and a file with a bad declaration stays a building with no shop.
+- A kind name that no base shop has is a new kind. It has no rows until a record sells there.
+- The key `shop=<kind>` of an item or a car record replaces `shop=1`. The value `1` stays and means the old kind (`gun` for an item, `cars` for a car). A record with `shop=restaurant` sells only in the places of that kind. Here a mod is useful, but only for the items.
+- Same rules as the other records: the server sends no code and no file, a map with no declaration and a server of the original game keep working, and no vanilla UDP packet changes. The client gets the shop rows as today.
+- Question for the owner before code: the declaration as a sidecar text file, or as a new version of the `.sbb` format.
 
 ### S6. Mod options, description and tags
 
