@@ -11,6 +11,8 @@
 #include "platform.h"
 #include "assets.h"
 #include "block_mesh.h"
+#include "block_chunks.h"
+#include "block_parts.h"
 #include "building_roles.h"
 #include "city_chunks.h"
 #include "buildings.h"
@@ -142,6 +144,83 @@ static void test_reload(void)
 }
 
 /* A building file of 0 by 0 cells with no name: the header, the two counts, no cell and the 16 areas, then a trailer. */
+/* A block of version 3 with one part, and the model that the part names: a triangle, in the diner mod. */
+static void put_word(unsigned char *file, size_t *n, uint32_t value)
+{
+    memcpy(file + *n, &value, 4);
+    *n += 4;
+}
+
+static void put_float(unsigned char *file, size_t *n, float value)
+{
+    memcpy(file + *n, &value, 4);
+    *n += 4;
+}
+
+static void write_part_files(void)
+{
+    static unsigned char file[1024];
+    size_t n = 0, i;
+    FILE *f;
+    /* The corners of the triangle. */
+    static const float corner[3][3] = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}};
+
+    memcpy(file, "CSMo", 4);
+    n = 4;
+    put_word(file, &n, 1);
+    put_word(file, &n, 3);
+    put_word(file, &n, 8);
+    put_word(file, &n, 1);
+    for (i = 0; i < 3; i++)
+        for (size_t k = 0; k < 3; k++)
+            put_float(file, &n, corner[i][k]);
+    for (i = 0; i < 6; i++)
+        for (size_t k = 0; k < 3; k++)
+            put_float(file, &n, k == i % 3 ? 1.0f : 0.0f);
+    for (i = 0; i < 3; i++)
+        put_word(file, &n, (uint32_t)i);
+    put_float(file, &n, 0.0f);
+    put_float(file, &n, 0.0f);
+    put_float(file, &n, 1.0f);
+    for (i = 0; i < 3; i++)
+        put_word(file, &n, 0);
+    _mkdir("overrosa/mods/diner/model");
+    f = fopen("overrosa/mods/diner/model/crate.csm", "wb");
+    if (f != NULL) {
+        fwrite(file, 1, n, f);
+        fclose(f);
+    }
+
+    n = 0;
+    memset(file, 0, sizeof file);
+    put_word(file, &n, 3);
+    for (i = 0; i < 3; i++)
+        put_word(file, &n, 1);
+    n += 6 * 4;
+    put_word(file, &n, 0);
+    put_word(file, &n, 0);
+    memcpy(file + n, "MESH", 4);
+    n += 4;
+    put_word(file, &n, 4 + 4 + 1 + 11 + 1 + 12 + 1 + 4);
+    put_word(file, &n, 1);
+    put_word(file, &n, 1);
+    file[n++] = 11;
+    memcpy(file + n, "diner:crate", 11);
+    n += 11;
+    file[n++] = 5;
+    put_float(file, &n, 3.0f);
+    put_float(file, &n, 0.0f);
+    put_float(file, &n, 4.0f);
+    file[n++] = 1;
+    put_float(file, &n, 2.0f);
+    _mkdir("overrosa/mods/diner/data/block");
+    f = fopen("overrosa/mods/diner/data/block/pblock.sbl", "wb");
+    if (f != NULL) {
+        fwrite(file, 1, n, f);
+        fclose(f);
+    }
+}
+
 /* A city of version 7 in the diner mod: no intersection, no street, one building and the chunks that follow. */
 static void write_city(const unsigned char *trailer, size_t trailer_size)
 {
@@ -296,6 +375,35 @@ static void test_labels(void)
         asset_mods_set(ids, 1);
         leveleditor_load();
         check("a cut chunk is dropped and the city loads", city_loaded_chunks()->role_count == 0 && city_loaded_chunks()->issue_count == 1);
+    }
+
+    /* A block of version 3: the part is a model of the registry, and its triangle joins the mesh of the block. */
+    {
+        extern TempMesh sr_data_tempmesh;
+
+        write_part_files();
+        check("the diner mod is set again", asset_mods_set(ids, 1) == 1);
+        loadblock("pblock");
+        check("a block of version 3 gives its part", block_loaded_chunks()->part_count == 1 &&
+                                                           block_loaded_chunks()->parts[0].slot == 5);
+        sr_data_tempmesh.num_verts = 0;
+        sr_data_tempmesh.num_tris = 0;
+        check("the part is added to the mesh", block_parts_add(block_loaded_chunks()) == 1 && sr_data_tempmesh.num_verts == 3 &&
+                                                   sr_data_tempmesh.num_tris == 1 && sr_data_tempmesh.tri_slots[0] == 5);
+        /* The corner (1, 0, 0) turns once to (0, 0, 1), is scaled by 2 and moves by (3, 0, 4). */
+        check("the part is turned, scaled and moved", sr_data_tempmesh.verts[1].x == 3.0f && sr_data_tempmesh.verts[1].y == 0.0f &&
+                                                          sr_data_tempmesh.verts[1].z == 6.0f);
+        sr_data_tempmesh.num_verts = 0;
+        sr_data_tempmesh.num_tris = 0;
+        {
+            BlockChunks none;
+
+            memset(&none, 0, sizeof none);
+            none.part_count = 1;
+            strcpy(none.parts[0].model, "diner:nothing");
+            none.parts[0].scale = 1.0f;
+            check("a model that is not in the registry is skipped", block_parts_add(&none) == 0 && sr_data_tempmesh.num_tris == 0);
+        }
     }
 
     /* Building 0 is a plain gun store. Building 1 is a gun store with the role restaurant and 4 rows at most. */

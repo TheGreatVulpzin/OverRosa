@@ -184,7 +184,7 @@ Built (2026-12-10), with three more primitives that the owner asked for: a camer
 
 ### S5b. Map formats with chunks: roles, shops, anchors, props and meta
 
-- Status: step 1 built (2026-12-11): the chunk reader, the building file of version 11 with `ROLE`, `ANCH` and `META`, API 2, and the shop labels. Step 2 (the city, version 7) is built: the file, the check, the roles and the objects of `PLCE`. Step 3 (the block, version 3) is built for the file and the check. The layouts are below.
+- Status: step 1 built (2026-12-11): the chunk reader, the building file of version 11 with `ROLE`, `ANCH` and `META`, API 2, and the shop labels. Step 2 (the city, version 7) is built: the file, the check, the roles and the objects of `PLCE`. Step 3 (the block, version 3) is built: the file, the check and the parts, which join the mesh of the block with collision. The layouts are below.
 - Check of 2026-12-11. The list of shadow vertices has its end check and a named size (`CONTENT_SHADOW_VERTICES`), so the old crash with 1024 small buildings is closed. The limits of `world-limits.md` stay: 1024 buildings, 1024 intersections, 512 streets.
 
 **What exists and stays**
@@ -209,7 +209,7 @@ Built (2026-12-10), with three more primitives that the owner asked for: a camer
 
 **`.sbl` version 3 (block)**
 
-- `MESH`: the parts of a block that are a model of the registry: for each part a model key, a texture key, a place, a turn, a scale and a flag for collision. The draw code and the shadow list take the parts like any model. The slots and the Bézier surfaces of version 2 stay.
+- `MESH`: the parts of a block that are a model of the registry: for each part a model key, a texture slot, a place, a turn and a scale. The triangles of the model join the mesh of the block, so the draw code, the shadow list and the collision take them like the other loose triangles. The slots and the Bézier surfaces of version 2 stay.
 - `META`: as above.
 
 **`.sbc` version 7 (city)**
@@ -277,15 +277,19 @@ The body of the file is the one of version 6. After the last building comes a li
 
 The body of the file is the one of version 2 (surfaces and boxes). After the last box comes a list of chunks up to the end of the file, as in step 1. The trailer has at most 32 KB. A place is in cells of the block, from 0 to 16.
 
+The mesh of a block is shared by the server and the client, and it knows texture slots only. So a part names a slot (0 to 15) and not a texture. The building gives a material to each slot, and a mod can add a material, so a texture of a mod comes in that way. A turn is a number of quarter turns about the Y axis, as for the blocks, and the model is turned about its own origin, then scaled, then moved.
+
 | Chunk | Data after the chunk version | Limits |
 | --- | --- | --- |
-| `MESH` | `count` (4 bytes), then for each part: `model` (a key), `texture` (a key, or one byte of 0 to keep the texture of the model), `x`, `y`, `z` (floats), `turn` (1 byte, 0 to 3), `scale` (a float above 0 and up to 16), `flags` (1 byte, bit 0 is collision) | 64 parts, a place from 0 to 16, the other flag bits are refused |
+| `MESH` | `count` (4 bytes), then for each part: `model` (a key), `slot` (1 byte, 0 to 15), `x`, `y`, `z` (floats), `turn` (1 byte, 0 to 3), `scale` (a float above 0 and up to 16) | 64 parts, a place from 0 to 16 |
 | `META` | as in the building | 32 pairs, a key once |
 
 **Built in step 3**
 
-- `src/common/block_chunks.c` (the reader), `map_check_block` (version 1 to 3; a bad chunk is a problem for the host), and `loadblock` (reads version 3 and keeps the chunks in `block_loaded_chunks`; a bad chunk is dropped). The host catalog treats a block of version 3 as API 2. Tests: `test_block_chunks`.
-- Not done: the draw code and the shadow list do not use the parts of `MESH` yet, and `loadblock` keeps the chunks of the last block only. The part with a model key needs the registry of models, so the next step links each part to its model and draws it with the block.
+- `src/common/block_chunks.c` (the reader), `map_check_block` (version 1 to 3; a bad chunk is a problem for the host), and `loadblock` (reads version 3 and keeps the chunks in `block_loaded_chunks`; a bad chunk is dropped). The host catalog treats a block of version 3 as API 2.
+- `src/game/block_parts.c`: `area_createsblocks` calls `block_parts_add` for each block. It finds the file of the model with `asset_core_registry_file`, checks it as the host does (`media_check_csm`, version 1 or 2), and adds the triangles to the mesh in work with the slot of the part. The server and the client run the same code, so the collision and the drawing agree. A part is skipped (with no error) when its model is not in the registry, when the file is bad, or when it does not fit in the mesh (16384 vertices or triangles). Each triangle has its own 3 vertices, because the texture coordinates are for each corner. The normal is the normal of the face.
+- Tests: `test_block_chunks`, and in `test_item_mods` a real block of version 3 with a model of a mod (the triangle is turned, scaled and moved, and takes the slot).
+- Not done: nobody has seen the result in a running client. The model vectors of the file of version 1 (the meaning of "vector B" and "vector C") are not used, so the shading is flat. `loadblock` keeps the chunks of the last block only, and the editors do not keep the chunks.
 
 ### S5c. Models with bones and animation
 

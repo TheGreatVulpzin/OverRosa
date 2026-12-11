@@ -13,8 +13,7 @@ static void issue(BlockChunks *out, const char *text)
     out->issue_count++;
 }
 
-/* A part: the model key, the texture key (a byte of length 0 keeps the texture of the model), the place, the turn, the scale and
- * the flags. */
+/* A part: the model key, the texture slot, the place, the turn and the scale. */
 static void read_mesh(const Chunk *chunk, BlockChunks *out)
 {
     ChunkCursor cursor;
@@ -36,25 +35,14 @@ static void read_mesh(const Chunk *chunk, BlockChunks *out)
         BlockMeshPart *p = &list[i];
 
         chunk_key(&cursor, p->model);
-        /* A texture of length 0 keeps the texture of the model. */
-        {
-            ChunkCursor probe = cursor;
-
-            if (chunk_ok(&probe) && probe.at < probe.end && *probe.at == 0) {
-                cursor.at++;
-                p->texture[0] = 0;
-            } else {
-                chunk_key(&cursor, p->texture);
-            }
-        }
+        p->slot = (int)chunk_u8(&cursor);
         for (k = 0; k < 3; k++)
             p->pos[k] = chunk_f32(&cursor);
         p->turn = (int)chunk_u8(&cursor);
         p->scale = chunk_f32(&cursor);
-        p->flags = chunk_u8(&cursor);
-        if (!chunk_ok(&cursor) || p->turn > 3 || !(p->scale > 0.0f && p->scale <= BLOCK_MESH_SCALE_MAX) ||
-            (p->flags & ~BLOCK_MESH_COLLISION) != 0) {
-            issue(out, "MESH: a part has a bad key, place, turn, scale or flag, or the chunk is cut");
+        if (!chunk_ok(&cursor) || p->slot >= BLOCK_MESH_SLOTS || p->turn > 3 ||
+            !(p->scale > 0.0f && p->scale <= BLOCK_MESH_SCALE_MAX)) {
+            issue(out, "MESH: a part has a bad key, slot, place, turn or scale, or the chunk is cut");
             return;
         }
         for (k = 0; k < 3; k++)

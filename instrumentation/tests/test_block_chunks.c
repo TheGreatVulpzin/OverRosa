@@ -78,21 +78,16 @@ static void end(Out *o, size_t length_at)
     memcpy(o->bytes + length_at, &length, 4);
 }
 
-/* One part. An empty texture is a byte of length 0. */
-static void part(Out *o, const char *model, const char *texture, float x, float y, float z, unsigned turn, float scale,
-                 unsigned flags)
+/* One part. */
+static void part(Out *o, const char *model, unsigned slot, float x, float y, float z, unsigned turn, float scale)
 {
     name(o, model);
-    if (texture[0] == 0)
-        u8(o, 0);
-    else
-        name(o, texture);
+    u8(o, slot);
     f32(o, x);
     f32(o, y);
     f32(o, z);
     u8(o, turn);
     f32(o, scale);
-    u8(o, flags);
 }
 
 static BlockChunks *chunks;
@@ -106,48 +101,47 @@ static void test_mesh(void)
     memset(&o, 0, sizeof o);
     at = begin(&o, "MESH");
     u32(&o, 2);
-    part(&o, "mymod:lamp", "mymod:lamp_tex", 1.0f, 0.0f, 2.5f, 3, 1.5f, 1);
-    part(&o, "lamp", "", 16.0f, 16.0f, 16.0f, 0, 16.0f, 0);
+    part(&o, "mymod:lamp", 5, 1.0f, 0.0f, 2.5f, 3, 1.5f);
+    part(&o, "lamp", 15, 16.0f, 16.0f, 16.0f, 0, 16.0f);
     end(&o, at);
     check("good parts", block_chunks_read(o.bytes, o.size, chunks) == 0 && chunks->part_count == 2 &&
-                            strcmp(chunks->parts[0].model, "mymod:lamp") == 0 && strcmp(chunks->parts[0].texture, "mymod:lamp_tex") == 0 &&
-                            chunks->parts[0].turn == 3 && chunks->parts[0].flags == 1 && chunks->parts[1].texture[0] == 0 &&
-                            chunks->parts[1].scale == 16.0f);
+                            strcmp(chunks->parts[0].model, "mymod:lamp") == 0 && chunks->parts[0].slot == 5 &&
+                            chunks->parts[0].turn == 3 && chunks->parts[1].slot == 15 && chunks->parts[1].scale == 16.0f);
 
     memset(&o, 0, sizeof o);
     at = begin(&o, "MESH");
     u32(&o, 1);
-    part(&o, "lamp", "", 16.5f, 0.0f, 0.0f, 0, 1.0f, 0);
+    part(&o, "lamp", 0, 16.5f, 0.0f, 0.0f, 0, 1.0f);
     end(&o, at);
     check("a part outside the block is refused", block_chunks_read(o.bytes, o.size, chunks) == 1 && chunks->part_count == 0);
     memset(&o, 0, sizeof o);
     at = begin(&o, "MESH");
     u32(&o, 1);
-    part(&o, "lamp", "", 1.0f, 0.0f, 0.0f, 4, 1.0f, 0);
+    part(&o, "lamp", 0, 1.0f, 0.0f, 0.0f, 4, 1.0f);
     end(&o, at);
     check("a turn of 4 is refused", block_chunks_read(o.bytes, o.size, chunks) == 1);
     memset(&o, 0, sizeof o);
     at = begin(&o, "MESH");
     u32(&o, 1);
-    part(&o, "lamp", "", 1.0f, 0.0f, 0.0f, 0, 0.0f, 0);
+    part(&o, "lamp", 0, 1.0f, 0.0f, 0.0f, 0, 0.0f);
     end(&o, at);
     check("a scale of 0 is refused", block_chunks_read(o.bytes, o.size, chunks) == 1);
     memset(&o, 0, sizeof o);
     at = begin(&o, "MESH");
     u32(&o, 1);
-    part(&o, "lamp", "", 1.0f, 0.0f, 0.0f, 0, 16.5f, 0);
+    part(&o, "lamp", 0, 1.0f, 0.0f, 0.0f, 0, 16.5f);
     end(&o, at);
     check("a scale above 16 is refused", block_chunks_read(o.bytes, o.size, chunks) == 1);
     memset(&o, 0, sizeof o);
     at = begin(&o, "MESH");
     u32(&o, 1);
-    part(&o, "lamp", "", 1.0f, 0.0f, 0.0f, 0, 1.0f, 2);
+    part(&o, "lamp", 16, 1.0f, 0.0f, 0.0f, 0, 1.0f);
     end(&o, at);
-    check("an unknown flag is refused", block_chunks_read(o.bytes, o.size, chunks) == 1);
+    check("a slot of 16 is refused", block_chunks_read(o.bytes, o.size, chunks) == 1);
     memset(&o, 0, sizeof o);
     at = begin(&o, "MESH");
     u32(&o, 1);
-    part(&o, "Bad Model", "", 1.0f, 0.0f, 0.0f, 0, 1.0f, 0);
+    part(&o, "Bad Model", 0, 1.0f, 0.0f, 0.0f, 0, 1.0f);
     end(&o, at);
     check("a bad model key is refused", block_chunks_read(o.bytes, o.size, chunks) == 1);
     memset(&o, 0, sizeof o);
@@ -160,7 +154,6 @@ static void test_mesh(void)
     f32(&o, 0.0f);
     u8(&o, 0);
     f32(&o, 1.0f);
-    u8(&o, 0);
     end(&o, at);
     check("a part that is not a number is refused", block_chunks_read(o.bytes, o.size, chunks) == 1);
     memset(&o, 0, sizeof o);
@@ -172,13 +165,13 @@ static void test_mesh(void)
     at = begin(&o, "MESH");
     u32(&o, BLOCK_MESH_PARTS_MAX);
     for (i = 0; i < BLOCK_MESH_PARTS_MAX; i++)
-        part(&o, "lamp", "", 1.0f, 0.0f, 0.0f, 0, 1.0f, 0);
+        part(&o, "lamp", 0, 1.0f, 0.0f, 0.0f, 0, 1.0f);
     end(&o, at);
     check("64 parts pass", block_chunks_read(o.bytes, o.size, chunks) == 0 && chunks->part_count == BLOCK_MESH_PARTS_MAX);
     memset(&o, 0, sizeof o);
     at = begin(&o, "MESH");
     u32(&o, 1);
-    part(&o, "lamp", "", 1.0f, 0.0f, 0.0f, 0, 1.0f, 0);
+    part(&o, "lamp", 0, 1.0f, 0.0f, 0.0f, 0, 1.0f);
     end(&o, at);
     o.size -= 3;
     check("a cut part is refused", block_chunks_read(o.bytes, o.size, chunks) == 1);
@@ -257,13 +250,13 @@ static void test_map_check(void)
     check("a block of version 3 with no chunk passes", map_check_block(o.bytes, o.size) == NULL);
     at = begin(&o, "MESH");
     u32(&o, 1);
-    part(&o, "mymod:lamp", "", 1.0f, 0.0f, 1.0f, 0, 1.0f, 0);
+    part(&o, "mymod:lamp", 0, 1.0f, 0.0f, 1.0f, 0, 1.0f);
     end(&o, at);
     check("a block of version 3 with a good part passes", map_check_block(o.bytes, o.size) == NULL);
     make_block(&o, 3);
     at = begin(&o, "MESH");
     u32(&o, 1);
-    part(&o, "mymod:lamp", "", 99.0f, 0.0f, 1.0f, 0, 1.0f, 0);
+    part(&o, "mymod:lamp", 0, 99.0f, 0.0f, 1.0f, 0, 1.0f);
     end(&o, at);
     check("a block of version 3 with a bad part is a problem", map_check_block(o.bytes, o.size) != NULL);
     make_block(&o, 3);

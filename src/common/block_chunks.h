@@ -13,19 +13,21 @@
 #define BLOCK_MESH_PARTS_MAX 64
 #define BLOCK_MESH_POSITION_RANGE 16.0f
 #define BLOCK_MESH_SCALE_MAX 16.0f
-#define BLOCK_MESH_COLLISION 1u
+#define BLOCK_MESH_SLOTS 16
 #define BLOCK_CHUNK_ISSUES 4
 /* The most bytes of the trailer after the boxes. The game reads the file in one buffer of a fixed size. */
 #define BLOCK_TRAILER_MAX (32 * 1024)
 
-/* A part of a block: a model of the registry with its texture. The place is in cells of the block. */
+/* A part of a block: a model of the registry, drawn with one texture slot of the block. The mesh of a block is shared by the
+ * server and the client and knows texture slots only, so a part cannot name a texture. A texture of a mod comes in through the
+ * material that the building gives to the slot. The triangles of a part take part in the collision, like the other loose
+ * triangles of the mesh. The place is in cells of the block. A turn is a number of quarter turns, as for the blocks. */
 typedef struct BlockMeshPart {
     char model[CHUNK_KEY_MAX + 1];
-    char texture[CHUNK_KEY_MAX + 1]; /* empty: the model keeps its own texture */
+    int slot; /* 0 to 15 */
     float pos[3];
     int turn; /* 0 to 3 */
     float scale;
-    uint32_t flags; /* BLOCK_MESH_COLLISION */
 } BlockMeshPart;
 
 typedef struct BlockChunks {

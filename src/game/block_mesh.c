@@ -7,6 +7,7 @@
 
 #include "assets.h"
 #include "block_chunks.h"
+#include "block_parts.h"
 #include "city_chunks.h"
 #include "files.h"
 #include "mesh.h"
@@ -55,6 +56,8 @@ void loadblock(const char *name)
     char path[64];
     BlockTemp *block = &pending;
     int version, i, k, length;
+    /* A block that fails to load must not leave the chunks of the one before. */
+    memset(&loaded_block, 0, sizeof loaded_block);
     if (!sr_name_ok(name))
         return;
     length = snprintf(path, sizeof path, "data/block/%s.sbl", name);
@@ -817,6 +820,8 @@ void area_createinteriorblocks(void)
                     vec3 p = {(float)(g_blocktemp.size_x - 1), (float)j, (float)k};
                     area_block_addbasicsurface(2, &p);
                 }
+        /* The models of a block of version 3. They join the mesh before the copies that turn it. */
+        block_parts_add(&loaded_block);
         g_area_block[block].size_x = g_blocktemp.size_x;
         g_area_block[block].size_y = g_blocktemp.size_y;
         g_area_block[block].size_z = g_blocktemp.size_z;
