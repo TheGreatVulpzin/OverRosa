@@ -88,6 +88,12 @@ static void add_block_mesh(const BlockSector *s, uint32_t word, const FloorBlock
     float size = area->block_size;
     int first = tm->num_verts, i, k;
 
+    /* The mesh in work has room for a fixed number of vertices, quads and triangles. A sector holds up to 128 interior blocks, so a block
+     * file with many triangles must not write past the arrays: the block that does not fit is left out. */
+    if (first + block->num_verts > (int)(sizeof tm->verts / sizeof tm->verts[0]) ||
+        tm->num_quads + block->num_faces > (int)(sizeof tm->quads / sizeof tm->quads[0]) ||
+        tm->num_tris + block->num_tris > (int)(sizeof tm->tris / sizeof tm->tris[0]))
+        return;
     for (i = 0; i < FACE_TEXTURES; i++)
         textures[i] = s->interior_textures[b->index][i];
     for (i = 0; i < block->num_verts; i++) {

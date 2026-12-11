@@ -74,7 +74,7 @@ Checked on the one file of the original client (`data/weapon/ak47.csm`, 19,928 b
 - Header: `CSMo`, version 1 (4 bytes), vertex count, render vertex width, triangle count. For the ak47 file: 332 vertices, width 8, 221 triangles. The size of the file is exactly the header plus the six arrays: `20 + 4 * (3 * 332 * 3 + 3 * 221 * 3)` = 19,928.
 - Six arrays of 4 byte words: vertex positions, vertex normals, vertex tangents, triangles (3 vertex numbers each), triangle normals, triangle neighbors.
 - **No texture coordinates, no bones, no texture or material name.** The texture coordinates of a model live in the model in work (`vert_texcoords`, `tri_texcoords`) and `loadmodelcsm` never reads or writes them, so they keep the values that the model in work held before the load.
-- Limits of the model in work (`ModelTemp`): 8192 vertices and 8192 triangles in the arrays, but the render vertices hold 3072 triangles, so that is the limit of a model. The loader reads the counts from the file without a check.
+- Limits of the model in work (`ModelTemp`): 8192 vertices and 8192 triangles in the arrays. The render vertices of the original program hold only 8192 triangles, so `setupmodel` uses an array of its own for a model above that. The loader reads the counts from the file without a check.
 
 Decisions for the converter and the format:
 
@@ -97,7 +97,7 @@ Decisions for the converter and the format:
 | `SHAD` | 1 number for each triangle: -2 flat, -1 smooth, 0 to 2 the normal of that corner | optional, default flat |
 | `NORM` | 3 floats for each vertex | optional, made from the triangles when a triangle is not flat |
 
-A chunk with another tag is skipped by its length. A tag may come once. The reader refuses the whole file for a length past the end of the file, a count that does not match the others (`TEXC` and `SHAD` need one entry for each triangle, `NORM` one for each vertex), a float that is not finite, a vertex number past the vertices, a shading outside -2 to 2, more than 8192 vertices or 3072 triangles, or a file over one megabyte. The client computes the normals of the triangles, the neighbors and the render vertices itself (`setupmodel`). The reader of version 1 stays as it was. `badfiles` has 25 checks for version 2.
+A chunk with another tag is skipped by its length. A tag may come once. The reader refuses the whole file for a length past the end of the file, a count that does not match the others (`TEXC` and `SHAD` need one entry for each triangle, `NORM` one for each vertex), a float that is not finite, a vertex number past the vertices, a shading outside -2 to 2, more than 8192 vertices or 8192 triangles, or a file over one megabyte. The client computes the normals of the triangles, the neighbors and the render vertices itself (`setupmodel`). The reader of version 1 stays as it was. `badfiles` has 25 checks for version 2.
 
 ## 5. The readers: what they check
 

@@ -144,6 +144,17 @@ static void *replace_copy(void *old, const void *source, int size)
 }
 
 /* Store the model in work as a game model. The game model gets its own copy of each array. */
+/* The staging array of the render vertices in ModelTemp has room for 3072 triangles, the room of the original program. A model with more
+ * triangles, up to the 8192 that the other tables of ModelTemp hold, uses this array. */
+enum { STAGE_TRIS = (int)(sizeof ((ModelTemp *)0)->render_verts / sizeof ((ModelTemp *)0)->render_verts[0] / 3), MODEL_TRIS = 8192 };
+
+static ModelVertex g_big_render_verts[MODEL_TRIS * 3];
+
+static ModelVertex *render_vertices(int tris)
+{
+    return tris > STAGE_TRIS ? g_big_render_verts : g_temp.render_verts;
+}
+
 void __cdecl copymodel(int model)
 {
     Model *m = &g_models[model];
@@ -157,7 +168,7 @@ void __cdecl copymodel(int model)
     m->vert_texcoords = replace_copy(m->vert_texcoords, g_temp.vert_texcoords, verts * (int)sizeof(TexCoord));
     m->vert_normals = replace_copy(m->vert_normals, g_temp.vert_normals, verts * (int)sizeof(vec3));
     m->vert_tangents = replace_copy(m->vert_tangents, g_temp.vert_tangents, verts * (int)sizeof(vec3));
-    m->render_verts = replace_copy(m->render_verts, g_temp.render_verts,
+    m->render_verts = replace_copy(m->render_verts, render_vertices(tris),
                                    tris * 3 * g_temp.vertex_floats * (int)sizeof(float));
     m->num_tris = tris;
     m->tris = replace_copy(m->tris, g_temp.tris, tris * (int)sizeof(MeshTri));
@@ -268,7 +279,7 @@ void __cdecl setupmodel(int model, int flat)
     g_temp.vertex_floats = (int)(sizeof(ModelVertex) / sizeof(float));
     for (t = 0; t < g_temp.num_tris; t++)
         for (k = 0; k < 3; k++) {
-            ModelVertex *out = &g_temp.render_verts[t * 3 + k];
+            ModelVertex *out = &render_vertices(g_temp.num_tris)[t * 3 + k];
 
             out->pos = g_temp.verts[g_temp.tris[t].verts[k]];
             out->texcoord = g_temp.tri_texcoords[t].corners[k];

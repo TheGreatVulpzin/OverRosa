@@ -47,7 +47,7 @@ static void put_float(uint8_t *at, float value)
 
 /* ---- models ---- */
 
-#define MODEL_MAX 131072
+#define MODEL_MAX 300000
 #define MAP_MAX (1024 * 1024 + 4096)
 
 typedef struct Buffer {
@@ -114,7 +114,7 @@ static void make_csm2(Buffer *buffer, int texc, int shad, int norm)
 
 static void test_models(void)
 {
-    Buffer m;
+    static Buffer m;
     CsmView view;
 
     make_csm1(&m, 3, 1);
@@ -137,10 +137,10 @@ static void test_models(void)
     make_csm1(&m, 3, 1);
     put_le(m.bytes + 20 + 3 * 36, 3);
     check("csm1: triangle past the vertices", media_check_csm(m.bytes, m.size, NULL) != NULL);
-    make_csm1(&m, 3, 3072);
-    check("csm1: 3072 triangles are the most", media_check_csm(m.bytes, m.size, NULL) == NULL);
-    make_csm1(&m, 3, 3073);
-    check("csm1: 3073 triangles are too many for the render vertices", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    make_csm1(&m, 3, 8192);
+    check("csm1: 8192 triangles are the most", media_check_csm(m.bytes, m.size, NULL) == NULL);
+    make_csm1(&m, 3, 8193);
+    check("csm1: 8193 triangles are too many", media_check_csm(m.bytes, m.size, NULL) != NULL);
     check("csm: empty", media_check_csm(m.bytes, 0, NULL) != NULL);
     check("csm: null", media_check_csm(NULL, 100, NULL) != NULL);
     m.bytes[0] = 'X';
@@ -202,7 +202,7 @@ static void make_wav(Buffer *buffer, int channels, int rate, int bits, uint32_t 
 
 static void test_sounds(void)
 {
-    Buffer w;
+    static Buffer w;
 
     make_wav(&w, 1, 22050, 16, 200);
     check("wav: good", media_check_wav(w.bytes, w.size) == NULL);
@@ -282,7 +282,7 @@ static void make_png(Buffer *buffer, uint32_t width, uint32_t height, int depth,
 
 static void test_pictures(void)
 {
-    Buffer p;
+    static Buffer p;
 
     make_png(&p, 16, 16, 8, 6, 0, 1);
     check("png: good", media_check_png(p.bytes, p.size) == NULL);
@@ -528,7 +528,7 @@ static void disk_add(const char *path, const Buffer *data)
 
 static void disk_text(const char *path, const char *text)
 {
-    Buffer data;
+    static Buffer data;
 
     memset(&data, 0, sizeof data);
     memcpy(data.bytes, text, strlen(text));
@@ -593,7 +593,7 @@ static void test_catalog(void)
 {
     HostCatalog catalog;
     OfferLimits limits = offer_default_limits();
-    Buffer good_png, bad_png, good_wav, good_csm, bad_csm;
+    static Buffer good_png, bad_png, good_wav, good_csm, bad_csm;
     int i, found = 0;
 
     make_png(&good_png, 16, 16, 8, 6, 0, 1);

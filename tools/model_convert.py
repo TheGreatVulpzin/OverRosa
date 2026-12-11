@@ -11,7 +11,7 @@ also has SHAD, and the client makes the vertex normals itself.
 
 The tool refuses what it cannot convert with no loss: other triangle modes, sparse data, files that
 need an extension, buffers in other files, and nodes that move or turn a mesh. It refuses a model with
-more than 8192 vertices or 3072 triangles, and a number that is not finite. It reads its own output
+more than 8192 vertices or 8192 triangles, and a number that is not finite. It reads its own output
 again with the same rules as the client before it writes the file.
 """
 import argparse
@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 
 MAX_VERTS = 8192
-MAX_TRIS = 3072
+MAX_TRIS = 8192
 MAX_FILE = 1 << 20
 MAX_INPUT = 16 << 20
 FLAT = -2
