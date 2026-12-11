@@ -19,9 +19,10 @@
 #define VEHICLE_RECORD_TITLE_SIZE 32
 #define VEHICLE_ISSUE_TEXT_SIZE 96
 #define VEHICLE_FILE_MAX_SECTIONS 256
-/* The first 7 bases are cars of the 16 point builder, then the van and the minivan. */
+/* The first 7 bases are cars of the 16 point builder, then the van, the minivan and the truck. */
 #define VEHICLE_BASE_CARS 7
-#define VEHICLE_BASES 9
+#define VEHICLE_BASE_TRUCK 9
+#define VEHICLE_BASES 10
 #define VEHICLE_CABINS 5
 #define VEHICLE_BODIES 4
 
@@ -50,9 +51,13 @@ typedef struct VehicleRecord {
     /* A model and a texture of the same mod by name, for the draw. Empty keeps the model that the game makes. */
     char model[VEHICLE_RECORD_NAME_SIZE];
     char texture[VEHICLE_RECORD_NAME_SIZE];
+    /* A model and a texture for each wheel of the car, by name. Empty keeps the wheel of the game. */
+    char wheel_model[VEHICLE_RECORD_NAME_SIZE];
+    char wheel_texture[VEHICLE_RECORD_NAME_SIZE];
     /* Server group. */
     int price; /* 0 keeps the price of the base car */
     int shop;  /* 1: the car market sells the car */
+    int traffic; /* 1: the bots of the traffic drive the car too */
 } VehicleRecord;
 
 typedef struct VehicleIssue {

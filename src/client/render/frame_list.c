@@ -125,8 +125,14 @@ static void add_wheels(const Object *object, float distance)
         /* The axis is a row of the matrix that turns. */
         rotateorientationfast(rot, &rot[1], wheel->steer);
         rotateorientationfast(rot, &rot[0], wheel->angle);
-        add_model(g_modellist.wheel[wheel->deflated], g_textures.grey_disc, g_textures.grey_disc,
-                  128.0f <= distance ? 0 : FLAG_SHADOW, &pos, rot);
+        int model = g_modellist.wheel[wheel->deflated], skin = g_textures.grey_disc;
+
+        /* A wheel model and a wheel texture that the record of the car names (slice S4). A flat tire keeps the game model. */
+        if (wheel->deflated == 0 && vehicle_mods_wheel_model(object->type) >= 0)
+            model = vehicle_mods_wheel_model(object->type);
+        if (vehicle_mods_wheel_texture(object->type) >= 0)
+            skin = vehicle_mods_wheel_texture(object->type);
+        add_model(model, skin, skin, 128.0f <= distance ? 0 : FLAG_SHADOW, &pos, rot);
     }
 }
 

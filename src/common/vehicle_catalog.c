@@ -32,7 +32,7 @@ int vehicle_catalog_build(VehicleCatalog *catalog, const ItemSource *sources, in
                           int client)
 {
     VehicleRecord *records;
-    VehicleIssue issues[4];
+    VehicleIssue issues[VEHICLE_CATALOG_ISSUES];
     char *text, *filtered;
     int total = 0, s;
 
@@ -68,14 +68,14 @@ int vehicle_catalog_build(VehicleCatalog *catalog, const ItemSource *sources, in
         parse.records = records;
         parse.max = VEHICLE_FILE_MAX_SECTIONS;
         parse.issues = issues;
-        parse.max_issues = 4;
+        parse.max_issues = VEHICLE_CATALOG_ISSUES;
         parse.client = client;
         added = vehicle_records_parse(&parse, filtered, (size_t)length);
         if (added < 0) {
             note(catalog, sources[s].mod, sources[s].file, "the file is too long");
             continue;
         }
-        for (k = 0; k < parse.issue_count && k < 4; k++) {
+        for (k = 0; k < parse.issue_count && k < VEHICLE_CATALOG_ISSUES; k++) {
             char why[VEHICLE_ISSUE_TEXT_SIZE + VEHICLE_RECORD_NAME_SIZE + 24];
 
             snprintf(why, sizeof why, "line %d, section %s: %s", issues[k].line, issues[k].section, issues[k].text);

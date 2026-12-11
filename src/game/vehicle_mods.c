@@ -19,8 +19,10 @@ static VehicleCatalog catalog;
 static int applied;
 /* The model and the texture of a record by registry number, or -1. */
 static struct {
-    int model, texture;
+    int model, texture, wheel_model, wheel_texture;
 } visual[CONTENT_NEW_VEHICLE_TYPES];
+/* The types that the bots of the traffic may drive. */
+static int traffic[CONTENT_NEW_VEHICLE_TYPES], traffic_count;
 
 static int registry_number(int kind, const char *mod, const char *name)
 {
@@ -74,6 +76,7 @@ int vehicle_mods_reload(int client)
     for (i = 0; i < previous; i++)
         memset(&sr_objecttypes[CONTENT_OBJECT_TYPES_BASE + i], 0, sizeof sr_objecttypes[0]);
     applied = 0;
+    traffic_count = 0;
     memset(visual, 0xff, sizeof visual);
     count = vehicle_mods_sources(sources, (int)(sizeof sources / sizeof sources[0]));
     vehicle_catalog_build(&catalog, sources, count, read_file, NULL, client);
@@ -81,6 +84,11 @@ int vehicle_mods_reload(int client)
         vehicletype_setup_mod(CONTENT_OBJECT_TYPES_BASE + i, &catalog.entries[i].record);
         visual[i].model = registry_number(ASSET_KIND_MODEL, catalog.entries[i].mod, catalog.entries[i].record.model);
         visual[i].texture = registry_number(ASSET_KIND_TEXTURE, catalog.entries[i].mod, catalog.entries[i].record.texture);
+        visual[i].wheel_model = registry_number(ASSET_KIND_MODEL, catalog.entries[i].mod, catalog.entries[i].record.wheel_model);
+        visual[i].wheel_texture =
+            registry_number(ASSET_KIND_TEXTURE, catalog.entries[i].mod, catalog.entries[i].record.wheel_texture);
+        if (catalog.entries[i].record.traffic)
+            traffic[traffic_count++] = CONTENT_OBJECT_TYPES_BASE + i;
     }
     applied = catalog.count;
     return applied;
@@ -103,6 +111,30 @@ int vehicle_mods_texture(int type)
     const int index = type - CONTENT_OBJECT_TYPES_BASE;
 
     return index >= 0 && index < applied ? visual[index].texture : -1;
+}
+
+int vehicle_mods_wheel_model(int type)
+{
+    const int index = type - CONTENT_OBJECT_TYPES_BASE;
+
+    return index >= 0 && index < applied ? visual[index].wheel_model : -1;
+}
+
+int vehicle_mods_wheel_texture(int type)
+{
+    const int index = type - CONTENT_OBJECT_TYPES_BASE;
+
+    return index >= 0 && index < applied ? visual[index].wheel_texture : -1;
+}
+
+int vehicle_mods_traffic_count(void)
+{
+    return traffic_count;
+}
+
+int vehicle_mods_traffic_type(int pick)
+{
+    return traffic_count > 0 && pick >= 0 ? traffic[pick % traffic_count] : -1;
 }
 
 int vehicle_mods_find(const char *mod, const char *name)

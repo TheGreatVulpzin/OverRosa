@@ -199,10 +199,13 @@ static void test_keys(void)
              "[badvan]\ntype=vehicle\nbase=van\ncabin=2\n"
              "[badsize]\ntype=vehicle\nbase=town\nsize=16,1,1\n"
              "[both]\ntype=vehicle\nbase=town\nsize=2,1,5\nscale=1,1,1\n"
-             "[badradius]\ntype=vehicle\nbase=town\nwheel_radius=3\n");
+             "[badradius]\ntype=vehicle\nbase=town\nwheel_radius=3\n"
+             "[lorry]\ntype=vehicle\nbase=truck\nscale=1,1,1.2\nwheel_mass=90\nwheel_model=rim\nwheel_texture=rim_paint\ntraffic=1\n"
+             "[plain]\ntype=vehicle\nbase=truck\ntraffic=1\n"
+             "[trucked]\ntype=vehicle\nbase=truck\ncabin=2\n");
     check("the yard mod is set", asset_mods_set(ids, 1) == 1);
     count = vehicle_mods_reload(0);
-    check("five good cars and four issues", count == 5 && vehicle_mods_catalog()->issue_count == 4);
+    check("seven good cars and five issues", count == 7 && vehicle_mods_catalog()->issue_count == 5);
     van = &sr_objecttypes[CONTENT_OBJECT_TYPES_BASE];
     mini = &sr_objecttypes[CONTENT_OBJECT_TYPES_BASE + 1];
     tall = &sr_objecttypes[CONTENT_OBJECT_TYPES_BASE + 2];
@@ -221,6 +224,23 @@ static void test_keys(void)
     check("another cabin has other faces", odd->num_faces > sr_objecttypes[6].num_faces);
     check("another body changes the points", memcmp(odd->particles, sr_objecttypes[6].particles, sizeof odd->particles[0] * 16) != 0);
     check("the wheel mass of a car", fabsf(odd->wheels[0].mass - 50.0f) < 0.0001f && fabsf(sr_objecttypes[6].wheels[0].mass - 12.0f) < 0.0001f);
+    {
+        const ObjectType *lorry = &sr_objecttypes[CONTENT_OBJECT_TYPES_BASE + 5], *plain = &sr_objecttypes[CONTENT_OBJECT_TYPES_BASE + 6];
+
+        check("the truck with no change is the base truck", plain->num_particles == sr_objecttypes[9].num_particles &&
+                                                                memcmp(plain->particles, sr_objecttypes[9].particles,
+                                                                       (size_t)plain->num_particles * sizeof plain->particles[0]) == 0 &&
+                                                                memcmp(plain->bonds, sr_objecttypes[9].bonds,
+                                                                       (size_t)plain->num_bonds * sizeof plain->bonds[0]) == 0 &&
+                                                                plain->num_wheels == 6 && plain->price == sr_objecttypes[9].price);
+        check("the truck scale makes it longer", fabsf(extent(lorry) / extent(&sr_objecttypes[9]) - 1.2f) < 0.001f);
+        check("the truck wheel mass", fabsf(lorry->wheels[0].mass - 90.0f) < 0.0001f);
+        check("the traffic list has the two trucks", vehicle_mods_traffic_count() == 2 &&
+                                                         vehicle_mods_traffic_type(0) == CONTENT_OBJECT_TYPES_BASE + 5 &&
+                                                         vehicle_mods_traffic_type(3) == CONTENT_OBJECT_TYPES_BASE + 6);
+        check("a wheel name with no registry gives -1", vehicle_mods_wheel_model(CONTENT_OBJECT_TYPES_BASE + 5) == -1 &&
+                                                            strcmp(vehicle_mods_catalog()->entries[5].record.wheel_model, "rim") == 0);
+    }
     check("the model and the texture names stay as names", look->num_particles == sr_objecttypes[0].num_particles &&
                                                                  vehicle_mods_model(CONTENT_OBJECT_TYPES_BASE + 4) == -1 &&
                                                                  vehicle_mods_texture(CONTENT_OBJECT_TYPES_BASE + 4) == -1);
@@ -230,7 +250,7 @@ static void test_keys(void)
 
     /* The sizes of the bases are the sizes of the particles of the game. */
     for (i = 0; i < VEHICLE_BASES; i++) {
-        const ObjectType *t = &sr_objecttypes[i < 7 ? i : i == 7 ? 7 : 8];
+        const ObjectType *t = &sr_objecttypes[i];
         float low = 1e9f, high = -1e9f, left = 1e9f, right = -1e9f, bottom = 1e9f, top = -1e9f;
         int p;
 

@@ -9,13 +9,13 @@
 #include "files.h"
 #include "item_records.h"
 
-const char *const vehicle_base_names[VEHICLE_BASES] = {"town", "town2", "metro", "limo", "turbo", "turbo_s", "beamer", "van", "minivan"};
+const char *const vehicle_base_names[VEHICLE_BASES] = {"town", "town2", "metro", "limo", "turbo", "turbo_s", "beamer", "van", "minivan", "truck"};
 
 /* The size of the body of each base: width, height and length in meters. The key "size" gives a scale from them. A test compares
  * these numbers with the particles of the game. */
 const float vehicle_base_size[VEHICLE_BASES][3] = {
     {2.0f, 0.875f, 5.6875f}, {2.0f, 0.875f, 5.6875f}, {2.0f, 0.875f, 4.59375f}, {2.0f, 0.875f, 7.4375f}, {2.0f, 0.765625f, 4.59375f},
-    {2.0f, 0.765625f, 4.59375f}, {2.0f, 0.7875f, 4.5f}, {2.25f, 1.25f, 5.25f}, {2.0f, 0.9f, 4.75f}};
+    {2.0f, 0.765625f, 4.59375f}, {2.0f, 0.7875f, 4.5f}, {2.25f, 1.25f, 5.25f}, {2.0f, 0.9f, 4.75f}, {2.25f, 2.375f, 4.5f}};
 
 #define SCALE_MIN 0.5
 #define SCALE_MAX 2.0
@@ -47,8 +47,11 @@ static const Key keys[] = {
     {"body", KEY_INT, FIELD(body), 1, VEHICLE_BODIES, 0, 0},
     {"model", KEY_NAME, FIELD(model), 0, 0, 0, 0},
     {"texture", KEY_NAME, FIELD(texture), 0, 0, 0, 0},
+    {"wheel_model", KEY_NAME, FIELD(wheel_model), 0, 0, 0, 0},
+    {"wheel_texture", KEY_NAME, FIELD(wheel_texture), 0, 0, 0, 0},
     {"price", KEY_INT, FIELD(price), 1, 10000000, 1, 0},
     {"shop", KEY_BOOL, FIELD(shop), 0, 1, 1, 0},
+    {"traffic", KEY_BOOL, FIELD(traffic), 0, 1, 1, 0},
 };
 
 enum { KEY_COUNT = (int)(sizeof keys / sizeof keys[0]) };

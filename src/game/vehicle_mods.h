@@ -17,6 +17,15 @@ const VehicleCatalog *vehicle_mods_catalog(void);
 int vehicle_mods_model(int type);
 int vehicle_mods_texture(int type);
 
+/* The registry numbers of the wheel model and the wheel texture of a vehicle type, or -1. */
+int vehicle_mods_wheel_model(int type);
+int vehicle_mods_wheel_texture(int type);
+
+/* The types with traffic=1 (server only: a client has no server keys). "pick" is any number the caller chose, for example a
+ * random number: the answer is the type at pick modulo the count, or -1 when there is no such type. */
+int vehicle_mods_traffic_count(void);
+int vehicle_mods_traffic_type(int pick);
+
 /* The object type of "<mod id>:<name>", or -1. */
 int vehicle_mods_find(const char *mod, const char *name);
 
