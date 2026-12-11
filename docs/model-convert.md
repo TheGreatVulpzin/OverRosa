@@ -65,3 +65,18 @@ A face has thin layers (lashes, mouth, eyelids) that the reduction destroys when
 The tool is slow for large models (about 85 seconds for 144000 triangles). It runs when a pack is built, not in the game.
 
 Tests: `tools/test_mesh_simplify.py` and `tools/test_model_split.py`.
+
+## What a model costs in a building
+
+A block part goes into the mesh of its sector interior, when the sector is built (once, when the player comes near). Measured in the native client with the `blockparts` scenario (`SR_SMOKE_PARTS`), on one machine:
+
+| Model | Triangles in the interior mesh | Build of the mesh |
+| --- | --- | --- |
+| The small test model | 1274 | 3.4 ms |
+| A character of 6 parts (DS.vrm, 26000 triangles asked) | 32486 | 72 ms |
+
+For the character: the neighbors of the triangles take 55 ms, the store of the mesh 13 ms and the first step 3 ms. The neighbors are the part that grows most. Before `tri_adjacency_find` (a grid of corners) it was a loop over all pairs of triangles, about 9 seconds for 22000 triangles.
+
+The mesh of one sector interior holds at most 65536 vertices, quads and triangles in the native client. A block that does not fit is left out.
+
+The `BENCH interior_*_ms` lines of the `blockparts` scenario print the timers of the game. The timers of the native client count the ticks of `QueryPerformanceCounter`. Before, they counted processor cycles and showed about 300 times too much.

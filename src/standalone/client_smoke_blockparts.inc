@@ -90,5 +90,10 @@ static int blockparts(void)
                 !consent_assert("blockparts-camera-placed", blockparts_found) || !shot(names[turn])) return 0;
         }
     }
+    /* The game timers add up the build of every interior mesh since the start. The numbers go to the log for the notes about limits. */
+    fprintf(stderr, "BENCH interior_build_ms %d\nBENCH interior_setup_ms %d\nBENCH interior_optimize_ms %d\nBENCH interior_neighbors_ms %d\nBENCH interior_alloc_ms %d\nBENCH interior_models %d\n",
+            sr_data_timer[sr_data_timerlist.buildinterior].ms, sr_data_timer[sr_data_timerlist.setupinterior].ms,
+            sr_data_timer[sr_data_timerlist.optimizeinterior].ms, sr_data_timer[sr_data_timerlist.shadowinterior].ms,
+            sr_data_timer[sr_data_timerlist.allocinterior].ms, (int)cl_data_interior_model_count);
     return leave_game(list_screen) && click("Exit") && wait_screen(main_screen, INPUT_FRAMES, 0, STEP_MS, "back to main");
 }
