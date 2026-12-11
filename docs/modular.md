@@ -260,15 +260,18 @@ Built (2026-12-10), with three more primitives that the owner asked for: a camer
 
 **Proposal**
 
-- A record `type=body` in `content/<file>.ini` with a name and these keys: `scale` (one factor from 0.5 to 2 for the whole body) and, for any bone `n` from 0 to 14, `size<n>=x,y,z` (the half size, 0.03 to 0.5 each), `mass<n>` (0.5 to 100), `hit<n>` (the radius of the hit sphere, 0.05 to 0.75). A missing key keeps the value of the base body times `scale`. The bone tree and the joints stay the ones of the game, scaled.
-- The pack tool can write the record from a model. With the skin weights of S5c it takes, for each bone, the vertices that the bone moves most, and it sets `hit<n>` to the sphere that holds them, inside the limits. It reports each bone where the model is far from the sphere. The author can then change the numbers by hand.
-- The client uses the same record for the skin, the physics and the hit effects. The server decides the damage, so a client that does not know the record cannot change a hit.
-- The reader checks every number and every index, and refuses the whole record on one bad key. The same limits apply to the server rules, so a body cannot be so small that a bullet never hits it.
+- Other engines keep the hit shapes with the model: a Source model file lists a hit box for each bone, and an Unreal skeletal mesh has a Physics Asset with a shape for each bone. A shape that is far from the model (a single box in Minecraft Bedrock) is the known cause of a hitbox that does not match. So the shapes go in the model file.
+- A chunk `HITS` of the `.csm` (version 2, optional, skipped by a reader that does not know it) gives for each bone `n` from 0 to 14 the radius of its hit sphere (0.05 to 0.75). A model with no `HITS` chunk keeps the radii of the game, scaled by the model scale of the body.
+- The pack tool writes `HITS` from the model. With the skin weights of S5c it takes, for each bone, the vertices that the bone moves most, and it sets the radius of the sphere that holds them, inside the limits. It reports each bone where the model is far from the sphere. The author can change the numbers by hand.
+- An optional record `type=body` in `content/<file>.ini` sets the rules of the server for a body: `scale` (one factor from 0.5 to 2 for the whole body), `size<n>=x,y,z` (the physics half size, 0.03 to 0.5 each), `mass<n>` (0.5 to 100) and `hit<n>` (a radius that replaces the one of the model, same limits). A missing key keeps the value of the model or of the base body times `scale`. The record also has `bones=15`. The value is fixed at 15 in the first version. A later slice for creatures can open it with no new format.
+- The bone tree and the joints stay the ones of the game, scaled. The client uses the same data for the skin, the physics and the hit effects. The server decides the damage, so a client that does not know the data cannot change a hit.
+- The reader checks every number and every index, and refuses the whole file or record on one bad value. The limits keep a body from being so small that a bullet never hits it.
+- The OverRosa client keeps working on a server of the original game. The reverse is not a goal for this slice: a server can write a body number in the state packet and require a protocol version that the client of the original game does not have (as S3 did for the item type). The owner accepted this on 2026-12-11.
 
 **Rules and cost**
 
 - A body record is a world rule, like the item records: the server and the client read the same file. A mod with a `type=body` record is a world mod.
-- Choosing the body of a human needs a host call and a number in the state packet, so each client knows which body a human has. That is a change of the packet, and it needs the OK of the owner before code. The first version can use one body for every human of a server, with no change of the packet.
+- Choosing the body of a human needs a host call and a number in the state packet, so each client knows which body a human has. The owner accepts the change of the packet, with a negotiated protocol version. The exact layout goes to the owner for review before code. A server of the original game and its clients are not touched. The first version may use one body for every human of a server.
 - The check that remains open: the base client, in the guard build, with a changed body (the physics tests of the humans and the smoke scenarios).
 
 **Open questions for the owner**
