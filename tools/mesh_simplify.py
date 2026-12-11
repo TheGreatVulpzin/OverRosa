@@ -12,6 +12,8 @@ Rules:
     extra planes in the quadrics, so the outline resists.
   * A place on a seam is removed only when no other collapse is left (second pass), at a higher cost.
   * A collapse that turns a triangle over is refused.
+  * The reduction stops when the surface has lost more than MAX_AREA_LOSS of its area, even if the target is not reached. A thin sheet
+    (hair, cloth) loses area when the collapses eat it from the border, and that is a hole. A smooth bend loses much less.
 
 The tool is slow for a mesh of 100000 triangles (Python), but it runs when a pack is built and not in the game.
 """
@@ -22,6 +24,7 @@ BORDER_WEIGHT = 10.0
 SEAM_COST = 8.0
 FLIP_LIMIT = 0.2
 UV_SAME = 1.0e-6
+MAX_AREA_LOSS = 0.01
 
 
 def sub(a, b):
@@ -78,6 +81,10 @@ class Simplifier:
                 self.faces.append(list(t))
                 self.uvs.append([tuple(c) for c in uv])
         self.alive_faces = len(self.faces)
+        self.area = 0.0
+        for f in range(len(self.faces)):
+            self.area += self.face_area(f)
+        self.first_area = self.area
         count = len(self.pos)
         self.vfaces = [set() for _ in range(count)]
         for f, t in enumerate(self.faces):
@@ -90,6 +97,9 @@ class Simplifier:
         self.seam = [False] * count
         self.build_quadrics()
         self.find_flags()
+
+    def face_area(self, f):
+        return length(self.face_normal(f)) * 0.5
 
     def face_normal(self, f, replace=None, to=None):
         t = self.faces[f]
@@ -206,6 +216,7 @@ class Simplifier:
         wedges = self.wedges(k)
         for f in list(self.vfaces[r]):
             t = self.faces[f]
+            self.area -= self.face_area(f)
             if k in t:
                 for v in t:
                     self.vfaces[v].discard(f)
@@ -219,6 +230,7 @@ class Simplifier:
                 self.uvs[f][slot] = best
             t[slot] = k
             self.vfaces[k].add(f)
+            self.area += self.face_area(f)
         self.vfaces[r] = set()
         self.alive[r] = False
         for i in range(10):
@@ -237,7 +249,7 @@ class Simplifier:
                     for w in self.neighbors(v):
                         if v < w:
                             self.push_edge(heap, v, w, seams_free)
-            while heap and self.alive_faces > target:
+            while heap and self.alive_faces > target and self.area >= self.first_area * (1.0 - MAX_AREA_LOSS):
                 cost, r, k, sr, sk = heapq.heappop(heap)
                 if not self.alive[r] or not self.alive[k] or self.stamp[r] != sr or self.stamp[k] != sk:
                     continue
@@ -246,7 +258,7 @@ class Simplifier:
                 self.collapse(r, k)
                 for w in self.neighbors(k):
                     self.push_edge(heap, k, w, seams_free)
-            if self.alive_faces <= target:
+            if self.alive_faces <= target or self.area < self.first_area * (1.0 - MAX_AREA_LOSS):
                 break
 
     def result(self):

@@ -58,6 +58,8 @@ python -I tools/model_split.py <in.glb|in.vrm> <out folder> [--prefix NAME] [--t
 - The corners of each triangle are written in the opposite order to glTF, because the game draws the front of a triangle that way. Without this the face of a character is culled and the inside of the head shows. `--keep-winding` turns it off. `model_convert.py` does not do this yet and the order it needs is not checked in the game.
 - Each file holds at most 8192 vertices and 8192 triangles.
 
+The reduction also stops when a material has lost more than 1 percent of its surface area, even if the triangle target is not reached. This keeps a thin sheet (hair) from getting holes. The result can have more triangles than `--tris`.
+
 A face has thin layers (lashes, mouth, eyelids) that the reduction destroys when the budget is low. Give the head material a high budget, for example `--budget 2=8192`, and take the triangles from the body and the clothes.
 
 The tool is slow for large models (about 85 seconds for 144000 triangles). It runs when a pack is built, not in the game.

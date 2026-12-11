@@ -91,7 +91,7 @@ class SimplifyTests(unittest.TestCase):
     def test_a_curved_grid_keeps_the_shape(self):
         places, tris, uvs = grid(30, wave=0.05)
         out_places, out_tris, _ = ms.simplify(places, tris, uvs, 400)
-        self.assertLessEqual(len(out_tris), 460)
+        self.assertLessEqual(len(out_tris), 520)  # may stop above the target: the area guard
         ys = [p[1] for p in out_places]
         self.assertGreater(max(ys) - min(ys), 0.05)
 
@@ -100,7 +100,7 @@ class SimplifyTests(unittest.TestCase):
         before = volume(places, tris)
         out_places, out_tris, _ = ms.simplify(places, tris, uvs, 300)
         after = volume(out_places, out_tris)
-        self.assertLessEqual(len(out_tris), 340)
+        self.assertLessEqual(len(out_tris), 600)  # a sphere loses area when it gets coarser, so it stops above the target
         self.assertGreater(after / before, 0.85)
         self.assertLess(after / before, 1.05)
 
@@ -138,6 +138,18 @@ class SimplifyTests(unittest.TestCase):
         welded, tris = ms.weld(places, [(0, 1, 3), (2, 3, 1)])
         self.assertEqual(len(welded), 3)
         self.assertEqual(tris[0][0], tris[1][0])
+
+    def test_the_reduction_stops_when_the_surface_loses_area(self):
+        places, tris, uvs = sphere(24, 32)
+        before = sum(ms.length(ms.cross(ms.sub(places[b], places[a]), ms.sub(places[c], places[a]))) / 2 for a, b, c in tris)
+        out_places, out_tris, _ = ms.simplify(places, tris, uvs, 10)
+        area = sum(ms.length(ms.cross(ms.sub(out_places[b], out_places[a]), ms.sub(out_places[c], out_places[a]))) / 2 for a, b, c in out_tris)
+        self.assertGreater(len(out_tris), 10)
+        self.assertGreaterEqual(area, before * (1.0 - 1.1 * ms.MAX_AREA_LOSS))  # the last collapse may cross the limit by a little
+
+    def test_a_flat_square_goes_to_two_triangles(self):
+        places, tris, uvs = grid(20)
+        self.assertEqual(len(ms.simplify(places, tris, uvs, 2)[1]), 2)
 
     def test_a_small_mesh_is_not_changed(self):
         places, tris, uvs = grid(2)
