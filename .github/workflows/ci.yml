@@ -66,6 +66,9 @@ jobs:
       - name: Catalog of item types
         shell: cmd
         run: build\hook\test_item_catalog.exe
+      - name: Chunks of a map file
+        shell: cmd
+        run: build\hook\test_chunk_file.exe
       - name: Type numbers of the records for a host
         shell: cmd
         run: build\hook\test_host_content.exe
