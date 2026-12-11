@@ -182,6 +182,14 @@ Built (2026-12-10), with three more primitives that the owner asked for: a camer
 - The parts that decide whether a body is stable are the bonds and the masses. The reader checks the numbers and the indexes, not the physics: a body with too few bonds folds. The drop test of the pack tool is not built, so the author must test the body in the game.
 - To put such an object in the world the server calls `createobject(type, ...)` with the number from `vehicle_mods_find("<mod>", "<name>")`. A prop has no shop row. A host call for it is a later step (S8 gives the scripts the call).
 
+### S5b. Shops in the map
+
+- Today the map file lists buildings by name, and `createlevel` turns five names into a shop kind with a fixed table (`dealership2`, `gunshop`, `hospital0`, `aoffice1`, `conveniencestore1`). `finish_building` then sets the rows of the shop by kind: 10 rows for a gun store and a car market, 2 fixed rows for the convenience store. A mod cannot name a new building or a new kind of shop.
+- The plan: the map names a place and a kind of shop, and a mod record names the kinds where it sells. The kinds of the base game get fixed names (`gun`, `cars`, `hospital`, `office`, `store`). A mod adds a kind in a file `content/<file>.ini` with `type=shop` (title, the building file to use, the base kind that gives the interior rules).
+- The key `shop=<kind>` of an item or a car record replaces `shop=1`. The value `1` stays and means the old kind (`gun` for an item, `cars` for a car). A record with `shop=restaurant` sells only in the places of that kind.
+- Same rules as the other records: the server sends no code and no file, a map without marks and a server of the original game keep working, and the reader checks every count, name and size. No change in the vanilla UDP packets: the client gets the shop rows as today, and the kind of a place is a number from the registry.
+- Questions for the owner before code: how a mod names the building geometry of a new kind (an existing building file or a new one), and whether the map file gets a new section or the names stay the only key.
+
 ### S6. Mod options, description and tags
 
 - Planned already in `plan.md` ("The packaging system of the mods"). Three new `mod.ini` keys: `description`, `tags`, and a section of options (on or off, a number, a choice from a list). The panel DETAILS of the Mod Manager shows them. The value that the player picks stays on the disk.
