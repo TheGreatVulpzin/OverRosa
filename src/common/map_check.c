@@ -2,6 +2,8 @@
 
 #include <string.h>
 
+#include "building_chunks.h"
+
 /* A cursor over the bytes of a file. A read past the end sets "bad" and gives 0. */
 typedef struct Cursor {
     const uint8_t *data;
@@ -137,8 +139,8 @@ const char *map_check_building(const uint8_t *file, size_t size)
     if (file == NULL)
         return "the building file is empty";
     version = take(&cursor);
-    if (cursor.bad || version - 6u > 4u)
-        return "the building file has a version that is not 6 to 10";
+    if (cursor.bad || version - 6u > 5u)
+        return "the building file has a version that is not 6 to 11";
     take_bytes(&cursor, BUILDING_NAME_SIZE);
     size_x = take(&cursor);
     size_z = take(&cursor);
@@ -185,6 +187,14 @@ const char *map_check_building(const uint8_t *file, size_t size)
         take_bytes(&cursor, (size_t)BUILDING_AREAS * AREA_INTS * 4);
     if (cursor.bad)
         return "the building file is cut: the areas are missing";
+    /* The old versions end with the areas, and the readers of the game ignore what follows. Version 11 holds chunks there
+     * (slice S5b). This check is stricter than the reader: a bad chunk is a problem here, and the reader drops that chunk. */
+    if (version == BUILDING_FILE_VERSION_CHUNKS) {
+        BuildingChunks chunks;
+
+        if (building_chunks_read(cursor.data + cursor.at, cursor.size - cursor.at, &chunks) > 0)
+            return "the building file has a bad chunk: the framing, or a value of ROLE, ANCH or META";
+    }
     return NULL;
 }
 

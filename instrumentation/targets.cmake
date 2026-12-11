@@ -186,7 +186,7 @@ target_compile_definitions(test_item_catalog PRIVATE _CRT_SECURE_NO_WARNINGS)
 # the client. It needs no game file and no window.
 add_executable(test_host instrumentation/tests/test_host.c src/host/host_catalog.c src/host/host_offer.c
     src/common/offer.c src/common/json_read.c src/common/sha256.c src/common/asset_slots.c src/common/name_rules.c
-    src/common/mod_manifest.c src/common/media_check.c src/common/item_records.c src/common/vehicle_records.c src/common/vehicle_catalog.c src/common/content_file.c src/common/map_check.c)
+    src/common/mod_manifest.c src/common/media_check.c src/common/item_records.c src/common/vehicle_records.c src/common/vehicle_catalog.c src/common/content_file.c src/common/map_check.c src/common/building_chunks.c src/common/chunk_file.c)
 target_include_directories(test_host PRIVATE src/common src/host)
 target_compile_options(test_host PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(test_host PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -196,6 +196,13 @@ add_executable(test_chunk_file instrumentation/tests/test_chunk_file.c src/commo
 target_include_directories(test_chunk_file PRIVATE src/common)
 target_compile_options(test_chunk_file PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(test_chunk_file PRIVATE _CRT_SECURE_NO_WARNINGS)
+
+# The chunks of a building file of version 11 and the building check (slice S5b).
+add_executable(test_building_chunks instrumentation/tests/test_building_chunks.c src/common/building_chunks.c src/common/chunk_file.c
+    src/common/map_check.c)
+target_include_directories(test_building_chunks PRIVATE src/common)
+target_compile_options(test_building_chunks PRIVATE /W4 /WX /utf-8)
+target_compile_definitions(test_building_chunks PRIVATE _CRT_SECURE_NO_WARNINGS)
 
 # The type numbers of the records of the mods for a server that does not use the game code (slices S3 to S5).
 add_executable(test_host_content instrumentation/tests/test_host_content.c src/host/host_content.c src/common/item_catalog.c
@@ -209,7 +216,7 @@ target_compile_definitions(test_host_content PRIVATE _CRT_SECURE_NO_WARNINGS)
 # offer request, on a fake disk. It needs no game file, no socket and no window.
 add_executable(test_host_proto instrumentation/tests/test_host_proto.c src/host/host.c src/host/host_head.c src/host/host_request.c
     src/host/host_catalog.c src/host/host_offer.c src/common/wire.c src/common/offer.c src/common/json_read.c
-    src/common/sha256.c src/common/asset_registry.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c src/common/media_check.c src/common/item_records.c src/common/vehicle_records.c src/common/vehicle_catalog.c src/common/content_file.c src/common/map_check.c)
+    src/common/sha256.c src/common/asset_registry.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c src/common/media_check.c src/common/item_records.c src/common/vehicle_records.c src/common/vehicle_catalog.c src/common/content_file.c src/common/map_check.c src/common/building_chunks.c src/common/chunk_file.c)
 target_include_directories(test_host_proto PRIVATE src/common src/host)
 target_compile_options(test_host_proto PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(test_host_proto PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -218,14 +225,14 @@ target_compile_definitions(test_host_proto PRIVATE _CRT_SECURE_NO_WARNINGS)
 # instrumentation/tests/test_host_service.ps1 runs them against each other on the loopback address.
 add_executable(overrosa_host src/host/host_service.c src/host/host_net.c src/host/host.c src/host/host_head.c src/host/host_request.c
     src/host/host_catalog.c src/host/host_offer.c src/common/wire.c src/common/offer.c src/common/json_read.c
-    src/common/sha256.c src/common/asset_registry.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c src/common/media_check.c src/common/item_records.c src/common/vehicle_records.c src/common/vehicle_catalog.c src/common/content_file.c src/common/map_check.c)
+    src/common/sha256.c src/common/asset_registry.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c src/common/media_check.c src/common/item_records.c src/common/vehicle_records.c src/common/vehicle_catalog.c src/common/content_file.c src/common/map_check.c src/common/building_chunks.c src/common/chunk_file.c)
 target_include_directories(overrosa_host PRIVATE src/common src/host)
 target_compile_options(overrosa_host PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(overrosa_host PRIVATE _CRT_SECURE_NO_WARNINGS)
 target_link_libraries(overrosa_host PRIVATE ws2_32 bcrypt)
 
 # Test of the shared rules for models, sounds and pictures, and of the deep scan of the host catalog.
-add_executable(test_media_check instrumentation/tests/test_media_check.c src/common/media_check.c src/common/item_records.c src/common/vehicle_records.c src/common/vehicle_catalog.c src/common/content_file.c src/common/map_check.c src/host/host_catalog.c
+add_executable(test_media_check instrumentation/tests/test_media_check.c src/common/media_check.c src/common/item_records.c src/common/vehicle_records.c src/common/vehicle_catalog.c src/common/content_file.c src/common/map_check.c src/common/building_chunks.c src/common/chunk_file.c src/host/host_catalog.c
     src/common/offer.c src/common/json_read.c src/common/sha256.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c)
 target_include_directories(test_media_check PRIVATE src/common src/host)
 target_compile_options(test_media_check PRIVATE /W4 /WX /utf-8)
@@ -234,7 +241,7 @@ target_compile_definitions(test_media_check PRIVATE _CRT_SECURE_NO_WARNINGS)
 # The pack tool: checks a folder of mods with the rules of the client before a server offers it (docs/pack.md).
 add_executable(overrosa_pack src/tools/overrosa_pack.c src/host/host_net.c src/host/host.c src/host/host_head.c src/host/host_request.c
     src/host/host_catalog.c src/host/host_offer.c src/common/wire.c src/common/offer.c src/common/json_read.c
-    src/common/sha256.c src/common/asset_registry.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c src/common/media_check.c src/common/item_records.c src/common/vehicle_records.c src/common/vehicle_catalog.c src/common/content_file.c src/common/map_check.c)
+    src/common/sha256.c src/common/asset_registry.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c src/common/media_check.c src/common/item_records.c src/common/vehicle_records.c src/common/vehicle_catalog.c src/common/content_file.c src/common/map_check.c src/common/building_chunks.c src/common/chunk_file.c)
 target_include_directories(overrosa_pack PRIVATE src/common src/host)
 target_compile_options(overrosa_pack PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(overrosa_pack PRIVATE _CRT_SECURE_NO_WARNINGS)

@@ -69,6 +69,9 @@ jobs:
       - name: Chunks of a map file
         shell: cmd
         run: build\hook\test_chunk_file.exe
+      - name: Chunks of a building file
+        shell: cmd
+        run: build\hook\test_building_chunks.exe
       - name: Type numbers of the records for a host
         shell: cmd
         run: build\hook\test_host_content.exe
