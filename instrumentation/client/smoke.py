@@ -202,27 +202,60 @@ def make_local_mods(folder):
     (scripts / "main.lua").write_text("print(1)\n", encoding="ascii")
 
 
-def pyramid_model():
-    """A model file (version 1) of a pyramid with both windings, 8 triangles: the base is 1 by 1 and the apex is 1 above."""
+def gyro_model():
+    """A model file (version 1) with about 1300 triangles inside a cube of side 1: a sphere, a ring around it and a spire on top.
+    Every triangle has its own three vertices, with a normal from its own face, so the file has no shared vertex to get wrong."""
+    import math
     import struct
-    corners = [(-0.5, 0, -0.5), (0.5, 0, -0.5), (0.5, 0, 0.5), (-0.5, 0, 0.5), (0, 1, 0)]
-    sides = [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)]
-    tris = sides + [(c, b, a) for a, b, c in sides]
-    data = b"CSMo" + struct.pack("<IIII", 1, len(corners), 8, len(tris))
-    for corner in corners:
-        data += struct.pack("<3f", *corner)
-    data += struct.pack("<3f", 1, 0, 0) * len(corners) + struct.pack("<3f", 0, 1, 0) * len(corners)
-    for tri in tris:
-        data += struct.pack("<3I", *tri)
-    data += struct.pack("<3f", 0, 1, 0) * len(tris)
-    for tri in tris:
-        data += struct.pack("<3I", *tri)
+
+    def sphere(cx, cy, cz, radius, rings, sectors):
+        grid = [[(cx + radius * math.sin(math.pi * r / rings) * math.cos(2 * math.pi * s / sectors),
+                  cy + radius * math.cos(math.pi * r / rings),
+                  cz + radius * math.sin(math.pi * r / rings) * math.sin(2 * math.pi * s / sectors))
+                 for s in range(sectors)] for r in range(rings + 1)]
+        out = []
+        for r in range(rings):
+            for s in range(sectors):
+                a, b, c, d = grid[r][s], grid[r][(s + 1) % sectors], grid[r + 1][(s + 1) % sectors], grid[r + 1][s]
+                out += [(a, d, b), (b, d, c)]
+        return out
+
+    def torus(cx, cy, cz, major, minor, around, tube):
+        def point(i, j):
+            u, v = 2 * math.pi * i / around, 2 * math.pi * j / tube
+            return (cx + (major + minor * math.cos(v)) * math.cos(u), cy + minor * math.sin(v),
+                    cz + (major + minor * math.cos(v)) * math.sin(u))
+        out = []
+        for i in range(around):
+            for j in range(tube):
+                a, b, c, d = point(i, j), point(i + 1, j), point(i + 1, j + 1), point(i, j + 1)
+                out += [(a, b, d), (b, c, d)]
+        return out
+
+    def cone(cx, base, top, radius, sectors):
+        ring = [(cx + radius * math.cos(2 * math.pi * s / sectors), base, radius * math.sin(2 * math.pi * s / sectors))
+                for s in range(sectors + 1)]
+        return [(ring[s], ring[s + 1], (cx, top, 0.0)) for s in range(sectors)]
+
+    triangles = sphere(0, 0.5, 0, 0.28, 12, 20) + torus(0, 0.5, 0, 0.42, 0.07, 32, 12) + cone(0, 0.78, 1.0, 0.1, 24)
+    data = b"CSMo" + struct.pack("<IIII", 1, 3 * len(triangles), 8, len(triangles))
+    normals = []
+    for a, b, c in triangles:
+        u, v = [b[k] - a[k] for k in range(3)], [c[k] - a[k] for k in range(3)]
+        n = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+        length = math.sqrt(sum(x * x for x in n)) or 1.0
+        normals.append(tuple(x / length for x in n))
+    data += b"".join(struct.pack("<3f", *corner) for tri in triangles for corner in tri)
+    data += b"".join(struct.pack("<3f", *normals[i // 3]) for i in range(3 * len(triangles)))
+    data += struct.pack("<3f", 1, 0, 0) * (3 * len(triangles))
+    indices = [struct.pack("<3I", 3 * i, 3 * i + 1, 3 * i + 2) for i in range(len(triangles))]
+    data += b"".join(indices) + b"".join(struct.pack("<3f", *n) for n in normals) + b"".join(indices)
     return data
 
 
 def make_blockparts_mod(folder):
-    """A mod of the player for the blockparts scenario: a pyramid model and a rooftop block of version 3 with one part, the
-    pyramid, in the middle of the cell. The block is the one of the game with the version changed and the chunk added."""
+    """A mod of the player for the blockparts scenario: a complex model and a rooftop block of version 3 with one part, the
+    model, in the middle of the cell. The block is the one of the game with the version changed and the chunk added."""
     import shutil
     import struct
     mods = folder / "overrosa/mods"
@@ -230,8 +263,8 @@ def make_blockparts_mod(folder):
     mod = mods / "smoke.blk"
     (mod / "model").mkdir(parents=True)
     (mod / "data/block").mkdir(parents=True)
-    (mod / "model/pyramid.csm").write_bytes(pyramid_model())
-    key = b"smoke.blk:pyramid"
+    (mod / "model/gyro.csm").write_bytes(gyro_model())
+    key = b"smoke.blk:gyro"
     part = bytes([len(key)]) + key + bytes([0]) + struct.pack("<3f", 0.5, 0.1, 0.5) + bytes([0]) + struct.pack("<f", 0.7)
     chunk = struct.pack("<II", 1, 1) + part
     for source in (folder / "data/block").glob("*.sbl"):

@@ -1,10 +1,10 @@
 /* The blockparts scenario (slice S5b, step 3): the building editor opens a building with one block, "rooftop", in the middle. A mod
- * replaces the block files by files of version 3 with one part, a pyramid from the model registry. The scenario checks that the
+ * replaces the block files by files of version 3 with one part, a model of about 1300 triangles from the model registry. The scenario checks that the
  * triangles of the part are in the mesh of the block, puts the free camera next to the block, and takes four captures. The files of
  * the mod and the building come from smoke.py. */
 #include "data/game.h"
 
-enum { BLOCKPARTS_TRIS_MIN = 8, BLOCKPARTS_SETTLE_FRAMES = 70 };
+enum { BLOCKPARTS_TRIS_MIN = 1000, BLOCKPARTS_SETTLE_FRAMES = 70 };
 
 static int blockparts_find(const char *name)
 {
