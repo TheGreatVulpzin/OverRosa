@@ -585,7 +585,7 @@ static void test_offer(void)
     check("offer: the game may not join before the choice", !join_flow_join_allowed(&flow));
     check("offer: the request is what the host reads",
           host_request_parse(server.last_request_body, strlen(server.last_request_body), &request) == OFFER_ERR_NONE &&
-              request.api == 1 && request.maps && request.limits.file == 16u * 1024u * 1024u &&
+              request.api == ASSET_API && request.maps && request.limits.file == 16u * 1024u * 1024u &&
               (request.kinds & (HOST_KIND_PNG | HOST_KIND_WAV | HOST_KIND_CSM | HOST_KIND_SBC)) ==
                   (HOST_KIND_PNG | HOST_KIND_WAV | HOST_KIND_CSM | HOST_KIND_SBC));
     check("offer: asking again does nothing", join_flow_get_offer(&flow) == JOIN_CONSENT && server.offer_requests == 1);

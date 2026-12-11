@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "assets.h"
+#include "city_chunks.h"
 #include "files.h"
 #include "mesh.h"
 #include "vectors.h"
@@ -175,17 +176,25 @@ void leveleditor_counts(int *intersections, int *streets, int *buildings)
     *buildings = g_level_editor.num_buildings;
 }
 
+static CityChunks loaded_city;
+
+const struct CityChunks *city_loaded_chunks(void)
+{
+    return &loaded_city;
+}
+
 void leveleditor_load(void)
 {
     static uint8_t pending[3 * sizeof(int) + 1024 * sizeof(LevelIntersection) +
-        512 * sizeof(LevelStreet) + 0x100000 + 1024 * offsetof(LevelBuilding, unsaved)];
+        512 * sizeof(LevelStreet) + 0x100000 + 1024 * offsetof(LevelBuilding, unsaved) + CITY_TRAILER_MAX];
     int version, i, num_intersections, num_streets, num_buildings;
     size_t size, position = 0, bytes, intersections, streets, tiles, buildings;
     const size_t building_stride = offsetof(LevelBuilding, unsaved);
+    memset(&loaded_city, 0, sizeof loaded_city);
     sr_parser_file = asset_open("data/city.sbc");
     if (!sr_parser_file)
         return;
-    if (game_fread(&version, 4, 1, sr_parser_file) == 1 && version == 6) {
+    if (game_fread(&version, 4, 1, sr_parser_file) == 1 && (version == 6 || version == CITY_FILE_VERSION_CHUNKS)) {
         /* Read once. Check all byte ranges before the editor receives data. */
         size = game_fread(pending, 1, sizeof pending, sr_parser_file);
         if (os_fgetc(sr_parser_file) != EOF)
@@ -211,7 +220,9 @@ void leveleditor_load(void)
         if (!level_read_count(pending, size, &position, 1024, &num_buildings))
             goto close;
         buildings = position;
-        if ((size_t)num_buildings * building_stride != size - position)
+        /* Version 6 ends with the buildings. Version 7 holds chunks after them. */
+        if (version == 6 ? (size_t)num_buildings * building_stride != size - position
+                         : (size_t)num_buildings * building_stride > size - position)
             goto close;
         /* A street joins two intersections of the list, and a name ends inside its field. */
         for (i = 0; i < num_streets; i++) {
@@ -240,6 +251,12 @@ void leveleditor_load(void)
         g_level_editor.num_buildings = num_buildings;
         for (i = 0; i < num_buildings; i++)
             memcpy(&g_level_editor.buildings[i], pending + buildings + i * building_stride, building_stride);
+        /* A bad chunk is dropped and the city loads without it. */
+        if (version == CITY_FILE_VERSION_CHUNKS) {
+            size_t trailer = buildings + (size_t)num_buildings * building_stride;
+
+            city_chunks_read(pending + trailer, size - trailer, (uint32_t)num_buildings, &loaded_city);
+        }
     }
 close:
     os_fclose(sr_parser_file);

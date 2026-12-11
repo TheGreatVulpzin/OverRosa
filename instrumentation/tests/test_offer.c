@@ -165,7 +165,7 @@ static void test_bad_shape(void)
     check_error("trailing text", OFFER_ERR_SYNTAX, parse_default("{\"api\":1,\"status\":\"none\"} x"));
     check_error("missing status", OFFER_ERR_FIELD, parse_default("{\"api\":1}"));
     check_error("missing api", OFFER_ERR_FIELD, parse_default("{\"status\":\"none\"}"));
-    check_error("api two", OFFER_ERR_API, parse_default("{\"api\":2,\"status\":\"none\"}"));
+    check_error("api three", OFFER_ERR_API, parse_default("{\"api\":3,\"status\":\"none\"}"));
     check_error("api zero", OFFER_ERR_API, parse_default("{\"api\":0,\"status\":\"none\"}"));
     check_error("api text", OFFER_ERR_FIELD, parse_default("{\"api\":\"1\",\"status\":\"none\"}"));
     check_error("api repeated", OFFER_ERR_FIELD, parse_default("{\"api\":1,\"api\":1,\"status\":\"none\"}"));

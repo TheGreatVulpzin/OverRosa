@@ -72,6 +72,9 @@ jobs:
       - name: Chunks of a building file
         shell: cmd
         run: build\hook\test_building_chunks.exe
+      - name: Chunks of a city file
+        shell: cmd
+        run: build\hook\test_city_chunks.exe
       - name: Type numbers of the records for a host
         shell: cmd
         run: build\hook\test_host_content.exe

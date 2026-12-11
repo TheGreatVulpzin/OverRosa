@@ -184,7 +184,7 @@ Built (2026-12-10), with three more primitives that the owner asked for: a camer
 
 ### S5b. Map formats with chunks: roles, shops, anchors, props and meta
 
-- Status: step 1 built (2026-12-11): the chunk reader, the building file of version 11 with `ROLE`, `ANCH` and `META`, API 2, and the shop labels. Steps 2 (the city) and 3 (the block) are planned. The layout of step 1 is below.
+- Status: step 1 built (2026-12-11): the chunk reader, the building file of version 11 with `ROLE`, `ANCH` and `META`, API 2, and the shop labels. Step 2 (the city, version 7) is built for the file, the check and the roles. `PLCE` and `SPWN` are read and kept, but the server does not use them yet. Step 3 (the block) is planned. The layouts are below.
 - Check of 2026-12-11. The list of shadow vertices has its end check and a named size (`CONTENT_SHADOW_VERTICES`), so the old crash with 1024 small buildings is closed. The limits of `world-limits.md` stay: 1024 buildings, 1024 intersections, 512 streets.
 
 **What exists and stays**
@@ -252,6 +252,25 @@ All numbers are little endian. The body of the file is the one of version 10. Af
 - Not done: the debug editor of buildings writes version 10 and drops the chunks of a file that it loads. The partner editor must keep them (see the rule above). The SVS must read the label to sell in a shop of a mod.
 
 A chunk with another tag is skipped by its length. A tag that comes twice, a length past the end of the file, or a bad value refuses that chunk with an issue, and the building loads with no role. The plan for the other formats fills in the same way, one step at a time.
+
+**Layout of step 2 (`.sbc` version 7)**
+
+The body of the file is the one of version 6. After the last building comes a list of chunks up to the end of the file, as in step 1. The trailer has at most 128 KB, because the game reads the file in one buffer. A name is as in step 1. A key is a name of the base game, or `<mod id>:<name>`: a byte of length (1 to 63), letters `a` to `z`, digits and `_`, and at most one colon with a letter on each side. A place is three finite floats from 0 to 2048. A turn is a finite float in radians, from -100 to 100.
+
+| Chunk | Data after the chunk version | Limits |
+| --- | --- | --- |
+| `ROLE` | `count` (4 bytes), then for each role: `building` (4 bytes, the index in the list of buildings of the city), `kind`, `max_rows`, `label` and `title` as in the `ROLE` of a building | 256 roles, a building once, the same ranges as the building `ROLE` |
+| `PLCE` | `count` (4 bytes), then for each object: `key`, `x`, `y`, `z`, `turn` (floats), `state` (4 bytes) | 256 objects |
+| `SPWN` | `count` (4 bytes), then for each point: `name`, `kind` (1 byte: 0 human, 1 vehicle, 2 item), `x`, `y`, `z`, `turn` | 256 points, a name may come more than once |
+| `META` | as in the building | 32 pairs, a key once |
+
+**Built in step 2**
+
+- `src/common/city_chunks.c` (the reader), `chunk_key` in `chunk_file.c`, and `map_check_city` (version 6 or 7; a bad chunk is a problem for the host). The host catalog treats a city of version 7 as API 2, like a building of version 11, so the mod needs `min_api=2`.
+- The loader of the city (`leveleditor_load`) reads version 7 and keeps the chunks (`city_loaded_chunks`). A bad chunk is dropped with an issue.
+- `createlevel` lets the `ROLE` of the city replace the role of the building file, for a building that is not a base of a team. The label, the title and the rows go to the table of `building_roles.c`. The points of the file stay.
+- Tests: `test_city_chunks` (the key, each chunk, the framing, the check of the city).
+- Not done: the server does not create the objects of `PLCE` and does not use the points of `SPWN`. The editor of the city (`leveleditor_save`) writes version 6 and drops the chunks of a file that it loads, as the editor of buildings does. `META` of the city is kept in the reader only.
 
 ### S5c. Models with bones and animation
 

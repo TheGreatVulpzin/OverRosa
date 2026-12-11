@@ -84,13 +84,17 @@ static void issue(HostCatalog *catalog, const char *format, const char *a, const
 
 /* ---- the content of a file ---- */
 
-/* 1 when the file is a building of version 11, the format of API 2 (docs/modular.md, S5b). */
+/* 1 when the file is a building of version 11 or a city of version 7, the formats of API 2 (docs/modular.md, S5b). */
 static int uses_api_two(const char *path, const unsigned char *data, size_t size)
 {
     const AssetSlot *slot = asset_slot_of_path(path);
+    uint32_t version;
 
-    return slot != NULL && host_stricmp(slot->extension, ".sbb") == 0 && size >= 4 &&
-           ((uint32_t)data[0] | (uint32_t)data[1] << 8 | (uint32_t)data[2] << 16 | (uint32_t)data[3] << 24) == 11u;
+    if (slot == NULL || size < 4)
+        return 0;
+    version = (uint32_t)data[0] | (uint32_t)data[1] << 8 | (uint32_t)data[2] << 16 | (uint32_t)data[3] << 24;
+    return (host_stricmp(slot->extension, ".sbb") == 0 && version == 11u) ||
+           (host_stricmp(slot->extension, ".sbc") == 0 && version == 7u);
 }
 
 const char *host_content_problem(const char *path, const unsigned char *data, size_t size)
@@ -256,7 +260,7 @@ static int file_add(Scan *scan, const char *relative, const char *full)
     /* A file with chunks is read only by API 2. The mod must say so, or an older client would take the file for a broken one. */
     if (uses_api_two(relative, data, size) && mod->min_api < 2) {
         free(data);
-        issue(scan->catalog, "mod %s: the file %s has chunks (version 11), so mod.ini needs min_api=2", mod->folder, relative);
+        issue(scan->catalog, "mod %s: the file %s has chunks (building version 11 or city version 7), so mod.ini needs min_api=2", mod->folder, relative);
         return 0;
     }
     if (scan->deep) {

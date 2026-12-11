@@ -96,11 +96,11 @@ Cell in the file (read order):
 
 ## `data/city.sbc`: city
 
-Single file, ~1 MB. The game only accepts version 6. Data goes to the global `level_editor`.
+Single file, ~1 MB. The game writes version 6. Version 7 is the OverRosa extension: the body is the one of version 6, followed by chunks (`modular.md`, S5b). Data goes to the global `level_editor`.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| version | int | 6. |
+| version | int | 6 or 7. |
 | n_intersections | int | |
 | intersections | n × 3 int | `(x, y, z)` in tile units. E.g. `(160, 0, 288)`. |
 | n_streets | int | |
@@ -108,6 +108,7 @@ Single file, ~1 MB. The game only accepts version 6. Data goes to the global `le
 | tiles | 1024 × 1024 bytes | Tile map. Values seen: 0, 16, 17, 18 and multiples of 16 up to 176. |
 | n_buildings | int | |
 | buildings | n × (char[64] + 4 int) | Name of the `.sbb` + `(x, y, z, rotation 0-3)`. E.g. `gunshop` at `(147, 6, 261, 2)`. |
+| chunks | tag, length, data | Version 7 only, up to the end of the file, 128 KB at most: `ROLE`, `PLCE`, `SPWN`, `META`. |
 
 The `city.sbc` of 0.24b has 54 intersections, 84 streets and 39 buildings.
 

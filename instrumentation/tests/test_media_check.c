@@ -452,8 +452,8 @@ static void test_maps(void)
     make_sbb(10);
     check("sbb: cut", map_check_building(map.bytes, map.size - 1) != NULL);
     make_sbb(10);
-    map_int(0, 11);
-    check("sbb: version 11", map_check_building(map.bytes, map.size) != NULL);
+    map_int(0, 12);
+    check("sbb: version 12", map_check_building(map.bytes, map.size) != NULL);
     make_sbb(10);
     map_int(4 + 64, 64);
     check("sbb: size 64", map_check_building(map.bytes, map.size) != NULL);

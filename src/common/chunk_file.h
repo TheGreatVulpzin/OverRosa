@@ -14,6 +14,7 @@
 #define CHUNK_MAX 32
 #define CHUNK_NAME_MAX 31
 #define CHUNK_TEXT_MAX 256
+#define CHUNK_KEY_MAX 63
 
 typedef struct Chunk {
     uint32_t tag;
@@ -44,6 +45,10 @@ float chunk_f32(ChunkCursor *cursor);
 /* A name: a byte of length (1 to CHUNK_NAME_MAX, or 0 when "allow_empty") and the letters a to z, the digits and the
  * underscore. "out" holds CHUNK_NAME_MAX + 1 bytes. */
 void chunk_name(ChunkCursor *cursor, char *out, int allow_empty);
+/* A key of the registry: a name of the base game, or `<mod id>:<name>`. A byte of length (1 to CHUNK_KEY_MAX), then the
+ * letters a to z, the digits and the underscore, with at most one colon that has a letter on each side. "out" holds
+ * CHUNK_KEY_MAX + 1 bytes. */
+void chunk_key(ChunkCursor *cursor, char *out);
 /* A text: 2 bytes of length (at most "max", at most CHUNK_TEXT_MAX) and plain UTF-8 with no control character. "out" holds
  * "max" + 1 bytes. */
 void chunk_text(ChunkCursor *cursor, char *out, size_t max);

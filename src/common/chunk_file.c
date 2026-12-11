@@ -143,6 +143,37 @@ void chunk_name(ChunkCursor *cursor, char *out, int allow_empty)
     cursor->at += length;
 }
 
+void chunk_key(ChunkCursor *cursor, char *out)
+{
+    uint32_t length = chunk_u8(cursor), i;
+    int colons = 0;
+
+    out[0] = 0;
+    if (cursor->bad)
+        return;
+    if (length == 0 || length > CHUNK_KEY_MAX || !room(cursor, length)) {
+        cursor->bad = 1;
+        return;
+    }
+    for (i = 0; i < length; i++) {
+        char c = (char)cursor->at[i];
+
+        if (c == ':') {
+            colons++;
+            if (colons > 1 || i == 0 || i == length - 1) {
+                cursor->bad = 1;
+                return;
+            }
+        } else if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_')) {
+            cursor->bad = 1;
+            return;
+        }
+        out[i] = c;
+    }
+    out[length] = 0;
+    cursor->at += length;
+}
+
 /* Plain UTF-8: well formed sequences of the shortest form, no surrogate, no control character. */
 static int plain_utf8(const uint8_t *s, size_t n)
 {
