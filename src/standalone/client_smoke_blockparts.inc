@@ -15,17 +15,36 @@ static int blockparts_find(const char *name)
     return -1;
 }
 
-/* On the main thread: put the free camera above the roofs and look down. The pitch of the second capture has the other sign. */
+/* On the main thread: put the free camera inside the first special interior block of the city. The parts of the mod show only
+ * there, because the game draws the special blocks of an interior and nothing else of a block file. The pitch is the shot number. */
 static float blockparts_pitch;
+static int blockparts_found;
 
 static void blockparts_view(void)
 {
     InputCamera *camera = &((InputCamera *)sr_data_camera)[0];
+    const Area *area = sr_data_area;
+    int sector, i;
 
     sr_data_game.death_camera_ticks = 0;
     sr_data_view = -1;
-    camera->pos.y = 110.0f;
-    camera->pitch = blockparts_pitch;
+    camera->pitch = 0.25f;
+    camera->yaw = blockparts_pitch;
+    for (sector = 0; sector < 0x2000 && !blockparts_found; sector++) {
+        const BlockSector *block = &sr_data_area_sector.records[sector];
+
+        if (!block->used)
+            continue;
+        for (i = 0; i < 512; i++)
+            if ((block->interior[i] & 0xe0000000u) == 0x80000000u && (block->interior[i] & 0xffff) < SR_MAX_AREA_BLOCK &&
+                sr_data_area_block[block->interior[i] & 0xffff].num_tris >= BLOCKPARTS_TRIS_MIN) {
+                camera->pos.x = area->origin.x + ((float)block->pos[0] * 8.0f + (float)(i % 8) - 1.5f) * area->block_size;
+                camera->pos.y = area->origin.y + ((float)block->pos[1] * 8.0f + (float)(i / 64) + 0.8f) * area->block_size;
+                camera->pos.z = area->origin.z + ((float)block->pos[2] * 8.0f + (float)((i / 8) % 8) + 0.5f) * area->block_size;
+                blockparts_found = 1;
+                break;
+            }
+    }
 }
 
 static int blockparts(void)
@@ -37,9 +56,15 @@ static int blockparts(void)
     if (!consent_assert("blockparts-block-found", block >= 0) ||
         !consent_assert("blockparts-triangles", sr_data_area_block[block].num_tris >= BLOCKPARTS_TRIS_MIN) ||
         !consent_assert("blockparts-vertices", sr_data_area_block[block].num_verts >= 3 * BLOCKPARTS_TRIS_MIN)) return 0;
-    blockparts_pitch = 1.0f;
-    if (!run_on_main(blockparts_view) || !wait_screen(game_screen, BLOCKPARTS_SETTLE_FRAMES, 0, STEP_MS, "view down") || !shot("blockparts")) return 0;
-    blockparts_pitch = -1.0f;
-    return run_on_main(blockparts_view) && wait_screen(game_screen, BLOCKPARTS_SETTLE_FRAMES, 0, STEP_MS, "view down, other sign") &&
-           shot("blockparts-up") && leave_game(main_screen);
+    {
+        static const char *const names[4] = {"blockparts-a", "blockparts-b", "blockparts-c", "blockparts-d"};
+        int turn;
+
+        for (turn = 0; turn < 4; turn++) {
+            blockparts_pitch = (float)turn * 1.5707964f;
+            if (!run_on_main(blockparts_view) || !wait_screen(game_screen, BLOCKPARTS_SETTLE_FRAMES, 0, STEP_MS, "view of the part") ||
+                !consent_assert("blockparts-camera-placed", blockparts_found) || !shot(names[turn])) return 0;
+        }
+    }
+    return leave_game(main_screen);
 }

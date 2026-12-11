@@ -232,7 +232,7 @@ def make_blockparts_mod(folder):
     (mod / "data/block").mkdir(parents=True)
     (mod / "model/pyramid.csm").write_bytes(pyramid_model())
     key = b"smoke.blk:pyramid"
-    part = bytes([len(key)]) + key + bytes([0]) + struct.pack("<3f", 0.5, 0, 0.5) + bytes([0]) + struct.pack("<f", 0.9)
+    part = bytes([len(key)]) + key + bytes([0]) + struct.pack("<3f", 0.5, 0.5, 0.5) + bytes([0]) + struct.pack("<f", 0.6)
     chunk = struct.pack("<II", 1, 1) + part
     for source in (folder / "data/block").glob("*.sbl"):
         block = bytearray(source.read_bytes())
