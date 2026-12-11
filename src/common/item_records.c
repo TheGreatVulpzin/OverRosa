@@ -459,6 +459,9 @@ int item_records_shared_text(const char *text, size_t length, char *out, size_t 
                 for (k = 0; k < KEY_COUNT; k++)
                     if (keys[k].server && equal_no_case(keys[k].name, name))
                         drop = 1;
+                /* The server key of a vehicle record (src/common/vehicle_records.c) is not an item key. */
+                if (equal_no_case("traffic", name))
+                    drop = 1;
             }
         }
         if (drop)

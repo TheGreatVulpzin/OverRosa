@@ -171,15 +171,34 @@ typedef struct {
   float s2;
 } WheelRow;
 
+/* The tuning of the wheels of the car that is built now (the keys axle_front, axle_rear and wheel_ride of a record). It is zero for
+ * a base car, so the base cars do not change. */
+static struct {
+  int flags;
+  float front, rear, ride;
+} g_tune;
+
 static void add_wheels(int type, const WheelRow *rows, int n, float mass, float inv_inertia, float ride_height, float radius)
 {
   int k;
 
+  if (g_tune.flags & VEHICLE_TUNE_WHEEL_RIDE)
+    ride_height = g_tune.ride;
   for (k = 0; k < n; k++) {
     float w[2];
 
     w[0] = rows[k].w0;
     w[1] = rows[k].w1;
+    /* The first two rows are the front axle, the next two the rear axle. The weight is the part of the line from the first
+     * particle to the second where the wheel sits. */
+    if ((g_tune.flags & VEHICLE_TUNE_AXLE_FRONT) && k < 2) {
+      w[1] = g_tune.front;
+      w[0] = 1.0f - g_tune.front;
+    }
+    if ((g_tune.flags & VEHICLE_TUNE_AXLE_REAR) && k >= 2 && k < 4) {
+      w[1] = g_tune.rear;
+      w[0] = 1.0f - g_tune.rear;
+    }
     objecttype_addwheel(type, 0, rows[k].a, rows[k].b, w, radius, mass, inv_inertia, ride_height, 0.25f, 0.5f,
                         rows[k].s2);
   }
@@ -423,9 +442,50 @@ static const struct {
   int count;
 } cabin_tables[5] = { { cabin_a, 7 }, { cabin_b, 5 }, { cabin_c, 9 }, { cabin_d, 5 }, { cabin_e, 9 } };
 
+/* The body of the base "custom" (slice S5): the particles, bonds, faces, wheels and seats of the record. The record has checked every
+ * index and number. */
+static void setup_custom(int type, const VehicleRecord *record, const float *scale)
+{
+  const VehicleShape *sh = &record->shape;
+  ObjectType *t = &sr_objecttypes[type];
+  int i, k;
+
+  set_header(type, record->title, record->state, record->price > 0 ? record->price : 1000, record->mass,
+             record->power > 0.0f ? record->power : 1.0f);
+  for (i = 0; i < sh->particle_count; i++)
+    objecttype_addparticle(type, sh->particle[i][0] * scale[0], sh->particle[i][1] * scale[1], sh->particle[i][2] * scale[2],
+                           sh->particle[i][3]);
+  t->num_frame_particles = record->frame > 0 ? record->frame : sh->particle_count;
+  for (i = 0; i < sh->bond_count; i++)
+    objecttype_addbond(type, 0, sh->bond[i][0], sh->bond[i][1]);
+  for (i = 0; i < sh->face_count; i++) {
+    const VehicleFace *f = &sh->face[i];
+
+    objecttype_addface(type, f->corners, f->v[0], f->v[1], f->v[2], f->corners == 4 ? f->v[3] : 0, 1.0f, f->armor);
+    t->faces[t->num_faces - 1].is_window = f->window;
+  }
+  for (i = 0; i < sh->wheel_count; i++) {
+    const VehicleWheel *w = &sh->wheel[i];
+    float weights[2];
+
+    weights[0] = 1.0f - w->weight_b;
+    weights[1] = w->weight_b;
+    objecttype_addwheel(type, 0, w->a, w->b, weights, w->radius, w->mass, INERTIA_VAN, w->ride, 0.25f, 0.5f, 0.5f);
+  }
+  t->num_seats = sh->seat_count;
+  for (i = 0; i < sh->seat_count; i++)
+    for (k = 0; k < 3; k++)
+      (&t->seats[i].x)[k] = sh->seat[i][k] * scale[k];
+  t->axle_width = record->axle_width > 0.0f ? record->axle_width : 1.0f;
+  t->wheelbase = record->wheelbase > 0.0f ? record->wheelbase : 3.0f;
+  setupobjecttypeweight(type);
+}
+
+static void setup_mod_body(int type, const VehicleRecord *record);
+
 /* Make the type of a car of a mod: a base car of the tables above, with the changes of the record. The record has checked every
  * number. The scale moves the particles, the roof, the wheelbase and the seats together, so the car keeps its shape. */
-void vehicletype_setup_mod(int type, const VehicleRecord *record)
+static void setup_mod_body(int type, const VehicleRecord *record)
 {
   float scale[3];
   int i;
@@ -434,6 +494,10 @@ void vehicletype_setup_mod(int type, const VehicleRecord *record)
   /* The record is good, so the scale is good. A bad record keeps the base size. */
   if (!vehicle_record_scale(record, scale))
     scale[0] = scale[1] = scale[2] = 1.0f;
+  if (record->base == VEHICLE_BASE_CUSTOM) {
+    setup_custom(type, record, scale);
+    return;
+  }
   if (record->base == VEHICLE_BASE_TRUCK) {
     setup_truck(type, record->title, record->price > 0 ? record->price : 1000, record->mass > 0.0f ? record->mass : 9000.0f,
                 record->power > 0.0f ? record->power : 1.0f, scale, record->wheel_mass, record->wheel_radius);
@@ -486,6 +550,17 @@ void vehicletype_setup_mod(int type, const VehicleRecord *record)
 
 /* The truck. The scale (width, height, length) moves the points together. "wheel_mass" and "wheel_radius" are 0 to keep the
  * value of the base truck. */
+/* The public entry: set the wheel tuning of the record, build the body, clear the tuning. */
+void vehicletype_setup_mod(int type, const VehicleRecord *record)
+{
+  g_tune.flags = record->tune;
+  g_tune.front = record->axle_front;
+  g_tune.rear = record->axle_rear;
+  g_tune.ride = record->wheel_ride;
+  setup_mod_body(type, record);
+  memset(&g_tune, 0, sizeof g_tune);
+}
+
 static void setup_truck(int type, const char *name, int price, float mass, float power, const float *scale, float wheel_mass,
                         float wheel_radius)
 {

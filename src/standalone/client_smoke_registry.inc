@@ -71,6 +71,7 @@ static int modregistry(void)
     {
         const int car = vehicle_mods_find("smoke.reg", "smoke_car");
         const int knife = item_mods_find("smoke.reg", "smoke_knife");
+        const int wedge = vehicle_mods_find("smoke.reg", "smoke_wedge");
 
         if (!consent_assert("content-numbers", car == CONTENT_OBJECT_TYPES_BASE && knife == CONTENT_ITEM_TYPES_BASE + 2) ||
             !consent_assert("content-car-fields", strcmp(sr_data_objecttype[car].name, "Smoke Car") == 0 && sr_data_objecttype[car].state == 1 &&
@@ -82,6 +83,10 @@ static int modregistry(void)
                                                       sr_data_objecttype[car].wheels[0].radius < 0.451f) ||
             !consent_assert("content-car-model", vehicle_model_of(car) == CONTENT_MODEL_VEHICLE_FIRST &&
                                                      cl_data_model[vehicle_model_of(car)].num_windows > 0) ||
+            !consent_assert("content-custom", wedge == CONTENT_OBJECT_TYPES_BASE + 1 && sr_data_objecttype[wedge].num_particles == 4 &&
+                                                  sr_data_objecttype[wedge].num_bonds == 6 && sr_data_objecttype[wedge].num_faces == 4 &&
+                                                  sr_data_objecttype[wedge].state == 0 &&
+                                                  vehicle_model_of(wedge) == CONTENT_MODEL_VEHICLE_FIRST + 1) ||
             !consent_assert("content-item", strcmp(sr_data_itemtype[knife].name, "smoke_knife") == 0 && sr_data_itemtype[knife].price == 0)) return 0;
     }
 

@@ -243,6 +243,37 @@ static void test_full(void)
     free(text);
 }
 
+/* A body of the base custom read after many changes of one good text: the reader must answer for each change and must not read out of
+ * the text. A good text stays good. */
+static void test_custom_mutations(void)
+{
+    static const char good[] =
+        "[wedge]\n\nbase=custom\nmass=20\nframe=4\np0=0,0,0,1\np1=1,0,0,1\np2=0,1,0,1\np3=0,0,1,1\n"
+        "b0=0,1\nb1=0,2\nb2=0,3\nb3=1,2\nb4=1,3\nb5=2,3\nt0=0,1,2,1,0\nt1=0,1,3,1,0\nw0=0,1,0.5,0.3,10,0\ns0=0,0,0\n";
+    char text[sizeof good], why[160];
+    unsigned seed = 12345u;
+    int i, accepted = 0;
+
+    why[0] = 0;
+    check("the wedge is good", vehicle_records_check(good, sizeof good - 1, why, sizeof why) == NULL);
+    if (why[0] != 0)
+        printf("why: %s\n", why);
+    for (i = 0; i < 20000; i++) {
+        size_t length = sizeof good - 1, edits = 1u + (seed >> 28) % 3u, k;
+
+        memcpy(text, good, sizeof good);
+        for (k = 0; k < edits; k++) {
+            seed = seed * 1664525u + 1013904223u;
+            text[(seed >> 8) % length] = (char)(seed >> 24);
+        }
+        seed = seed * 1664525u + 1013904223u;
+        if ((seed >> 16) % 4u == 0)
+            length = (seed >> 8) % length;
+        accepted += vehicle_records_check(text, length, why, sizeof why) == NULL;
+    }
+    check("some changes stay good and some do not", accepted > 0 && accepted < 20000);
+}
+
 int main(void)
 {
     test_filter();
@@ -251,6 +282,7 @@ int main(void)
     test_vehicle_records();
     test_catalogs();
     test_full();
+    test_custom_mutations();
     if (failures == 0)
         puts("content tests passed");
     return failures == 0 ? 0 : 1;
