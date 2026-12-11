@@ -225,10 +225,24 @@ Built (2026-12-10), with three more primitives that the owner asked for: a camer
 - The SVS has its own buy code. It reads `ROLE` to accept the label and the rows. This goes to the S8 work with the other session.
 - Tests: the chunk reader (a cut at every byte, every changed length, an unknown tag, a repeated tag), each chunk in `map_check`, a building with a restaurant label that sells a mod item in the smoke scenario, and the old files that still load.
 
-**Open before code**
+**Compatibility, as for the limits (2026-12-11)**
 
-- The exact fields of each chunk. They go to the owner and to the editor project for review.
-- The partner editor must keep unknown chunks. Check it before the first file with chunks goes out.
+- A new version is used only where it is needed. The base game files stay version 6 to 10. A tool or editor writes the new version only when the file has a chunk, and writes the old version when it has none, so such a file still loads in an old build.
+- A file with chunks lives in a mod. The mod says `min_api=2` in `mod.ini`, and `ASSET_API` becomes 2 with the first reader. A client or a host with API 1 cannot turn that mod on and leaves it out with a reason, as it does for any `min_api` it does not know. The host check (`map_check.c`) refuses a file with chunks in a mod that says `min_api=1`.
+- The world hash and the rule 6 hold as before: a mod with a map file is a world mod and a vanilla client is refused or held.
+- The new readers never write into the old record layouts (`City`, `Building` of the original game). The roles and the anchors live in tables of their own, so the packets and the layouts of the original game do not change.
+
+**Layout of step 1 (`.sbb` version 11)**
+
+All numbers are little endian. The body of the file is the one of version 10. After the last byte of the body comes a list of chunks up to the end of the file. A chunk is a tag of 4 letters, a 4 byte length of its data and the data. The data starts with a 4 byte chunk version (1 for all chunks here). A name is a byte of length (1 to 31) and the letters `a` to `z`, digits and `_`. A text is a 2 byte length (at most 256) and plain UTF-8.
+
+| Chunk | Data after the chunk version | Limits |
+| --- | --- | --- |
+| `ROLE` | `kind` (4 bytes: 9 plain, 10 office, 11 car market, 12 bank, 13 clothes, 14 gun store, 15 hospital: the numbers that `createlevel` and `finish_building` use), `max_rows` (4 bytes), `label` (a name, length 0 for none), `title` (a text of at most 47 bytes) | `kind` 9 to 15, `max_rows` 0 to 16, a `label` or a `title` with a bad byte refuses the chunk |
+| `ANCH` | `count` (4 bytes), then for each point: `name`, `kind` (1 byte: 0 generic, 1 counter, 2 seat, 3 spawn), `x`, `y`, `z` (4 byte floats, in cells of the building, finite and from 0 to 64), `turn` (1 byte, 0 to 3) | 64 points, a name once |
+| `META` | `count` (4 bytes), then for each pair: a name (the key) and a text (the value) | 32 pairs, a key once |
+
+A chunk with another tag is skipped by its length. A tag that comes twice, a length past the end of the file, or a bad value refuses that chunk with an issue, and the building loads with no role. The plan for the other formats fills in the same way, one step at a time.
 
 ### S5c. Models with bones and animation
 
