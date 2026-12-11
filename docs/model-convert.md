@@ -57,6 +57,8 @@ python -I tools/model_split.py <in.glb|in.vrm> <out folder> [--prefix NAME] [--t
 - A picture that is not a power of two is resized to the nearest power of two. The client does not load other sizes.
 - Each file holds at most 8192 vertices and 8192 triangles.
 
+A face has thin layers (lashes, mouth, eyelids) that the reduction destroys when the budget is low. Give the head material a high budget, for example `--budget 2=8192`, and take the triangles from the body and the clothes.
+
 The tool is slow for large models (about 85 seconds for 144000 triangles). It runs when a pack is built, not in the game.
 
 Tests: `tools/test_mesh_simplify.py` and `tools/test_model_split.py`.
