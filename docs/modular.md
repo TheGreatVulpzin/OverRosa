@@ -184,7 +184,7 @@ Built (2026-12-10), with three more primitives that the owner asked for: a camer
 
 ### S5b. Map formats with chunks: roles, shops, anchors, props and meta
 
-- Status: planned. No code. The layout below is for review by the owner and by the partner map editor.
+- Status: step 1 built (2026-12-11): the chunk reader, the building file of version 11 with `ROLE`, `ANCH` and `META`, API 2, and the shop labels. Steps 2 (the city) and 3 (the block) are planned. The layout of step 1 is below.
 - Check of 2026-12-11. The list of shadow vertices has its end check and a named size (`CONTENT_SHADOW_VERTICES`), so the old crash with 1024 small buildings is closed. The limits of `world-limits.md` stay: 1024 buildings, 1024 intersections, 512 streets.
 
 **What exists and stays**
@@ -241,6 +241,15 @@ All numbers are little endian. The body of the file is the one of version 10. Af
 | `ROLE` | `kind` (4 bytes: 9 plain, 10 office, 11 car market, 12 bank, 13 clothes, 14 gun store, 15 hospital: the numbers that `createlevel` and `finish_building` use), `max_rows` (4 bytes), `label` (a name, length 0 for none), `title` (a text of at most 47 bytes) | `kind` 9 to 15, `max_rows` 0 to 16, a `label` or a `title` with a bad byte refuses the chunk |
 | `ANCH` | `count` (4 bytes), then for each point: `name`, `kind` (1 byte: 0 generic, 1 counter, 2 seat, 3 spawn), `x`, `y`, `z` (4 byte floats, in cells of the building, finite and from 0 to 64), `turn` (1 byte, 0 to 3) | 64 points, a name once |
 | `META` | `count` (4 bytes), then for each pair: a name (the key) and a text (the value) | 32 pairs, a key once |
+
+**Built in step 1**
+
+- `src/common/chunk_file.c` (the reader of the chunks), `src/common/building_chunks.c` (`ROLE`, `ANCH`, `META`), and `map_check_building` (version 6 to 11; a bad chunk is a problem for the host, and the loader of the game drops that chunk). Tests: `test_chunk_file`, `test_building_chunks`, and the loader in `test_item_mods`.
+- API 2: `ASSET_API` is 2, `HostMod.min_api`, the check of the catalog, and the offer that says the API that its mods need. An older client gets a clear reason. Tests: `test_host`, `test_host_proto`.
+- The roles: `building_load` reads the chunks of a version 11 file (`building_loaded_chunks`), `createlevel` lets the role pick the kind of a building that is not a base of a team, and `src/game/building_roles.c` keeps the label, the title and the points in a table of its own. The record of the city is not changed.
+- The labels: `shop=<label>` in an item or a car record (`shop=1` keeps its meaning: the label `gun` for an item and `cars` for a car, and `shop=0` means no shop). A shop sells the items and the cars of its label. The base rows belong to the default store only. The most rows of the role (0 to 16) limits the shop. Tests: `test_item_mods` (a restaurant and a plain gun store in one city), `test_item_records`, `test_vehicle_mods`.
+- The menu of the shop needs no change: a shop with the behavior of a gun store shows the names of the item types that the server sends. The title of the role is kept for the scripts and is not drawn yet.
+- Not done: the debug editor of buildings writes version 10 and drops the chunks of a file that it loads. The partner editor must keep them (see the rule above). The SVS must read the label to sell in a shop of a mod.
 
 A chunk with another tag is skipped by its length. A tag that comes twice, a length past the end of the file, or a bad value refuses that chunk with an issue, and the building loads with no role. The plan for the other formats fills in the same way, one step at a time.
 

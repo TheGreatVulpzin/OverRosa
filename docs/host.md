@@ -59,6 +59,10 @@ A file `items/<file>.ini` or `content/<file>.ini` is a world file. The host chec
 
 `src/host/host_content.c` gives a server the type number of an item or a vehicle of a mod, so a server that does not use the game code of OverRosa can create one. `host_content_build(catalog, fs, root)` reads the files `items/*` and `content/*` of every mod in the order of the catalog and builds the item and vehicle catalogs of `src/common`. `host_content_item(content, "<mod id>:<name>")` and `host_content_vehicle(content, key)` return the number that the game and the clients use, or -1. A vehicle number goes to `createobject`, and a prop is a custom body with `state=0`. The records are world rules, so the numbers are the same for every client. Build the module again after `host_reload`. A server that uses it adds `item_catalog.c`, `item_records.c`, `vehicle_catalog.c`, `vehicle_records.c` and `content_file.c` of `src/common` to its build. Test: `test_host_content`.
 
+## API 2 (slice S5b)
+
+`ASSET_API` is 2. A building of version 11 (the chunks of `modular.md`, S5b) is read only by API 2, so the mod must say `min_api=2` in `mod.ini`. The catalog leaves out a version 11 file of a mod with a lower `min_api`, with an issue. `HostMod.min_api` holds the value. The offer says the highest `min_api` of its mods in the field `api`. A client that asks with an older `api` gets an incompatible answer with the reason "This server needs OverRosa API 2. Update OverRosa to join." instead of an offer that it cannot read. The request of the client now says its own API. Tests: `test_host` (the rule of the catalog) and `test_host_proto` (the gate of the offer).
+
 ## Game packets (slice S2)
 
 `host_play_sound` and `host_show_widget` make a game packet for one client (`protocol.md`). The caller sends the bytes to the address of the client on the game socket. A sound or an icon is named by a key `<mod id>:<name>`, for example `radio:alarm` for the file `sound/alarm.wav` of the mod `radio`. The module gives the key the number that the client gives to the same file.

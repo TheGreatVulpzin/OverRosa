@@ -69,7 +69,7 @@ Surface (record of `0x15c` bytes in memory):
 
 | Field | Type | Description |
 | --- | --- | --- |
-| version | int | 6 to 10. The game writes 10. |
+| version | int | 6 to 11. The game writes 10. Version 11 is the OverRosa extension: the body is the one of version 10, followed by chunks (`modular.md`, S5b). The debug editor writes version 10 and drops the chunks. |
 | name | char[64] | |
 | size_x | int | Columns. Default 24. |
 | size_z | int | Rows. Default 24. |
