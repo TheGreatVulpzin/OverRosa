@@ -16,6 +16,7 @@
 #include "vectors.h"
 #include "textures/head_models.h"
 #include "textures/mesh_edit.h"
+#include "tri_adjacency.h"
 #include "textures/model_parts.h"
 
 
@@ -225,15 +226,16 @@ void modeltemp_smoothnormals(void)
 /* The triangle across each edge of each triangle: edge e of triangle a (corners e and e + 1)
  * meets edge f of triangle b when the corners are the same points in the other order. An edge
  * takes only the first match. -1 is no neighbor. */
-static void find_tri_neighbors(void)
+static int neighbor_same(void *context, int a, int b)
 {
-    int n = g_temp.num_tris, a, b, e, f;
+    (void)context;
+    return modeltempvertsequal(a, b);
+}
 
-    for (a = 0; a < n; a++) {
-        g_temp.tri_neighbors[a].verts[0] = -1;
-        g_temp.tri_neighbors[a].verts[1] = -1;
-        g_temp.tri_neighbors[a].verts[2] = -1;
-    }
+static void find_tri_neighbors_slow(int n)
+{
+    int a, b, e, f;
+
     for (a = 0; a < n; a++)
         for (b = a + 1; b < n; b++)
             for (e = 0; e < 3; e++)
@@ -248,6 +250,22 @@ static void find_tri_neighbors(void)
                         *side_b = a;
                     }
                 }
+}
+
+/* The triangle across each edge, -1 for none. The grid finds the same triangles as the loops above in time linear in the number of
+ * triangles (a model has up to 8192). The loops stay for a mesh that the grid cannot hold. */
+static void find_tri_neighbors(void)
+{
+    static const TriAdjacencyOps ops = {NULL, neighbor_same, NULL, 1};
+    int n = g_temp.num_tris, a;
+
+    for (a = 0; a < n; a++) {
+        g_temp.tri_neighbors[a].verts[0] = -1;
+        g_temp.tri_neighbors[a].verts[1] = -1;
+        g_temp.tri_neighbors[a].verts[2] = -1;
+    }
+    if (tri_adjacency_find(n, &g_temp.tris[0].verts[0], &g_temp.verts[0].x, SAME_POINT, &g_temp.tri_neighbors[0].verts[0], &ops, NULL) != 0)
+        find_tri_neighbors_slow(n);
 }
 
 /* The normal of corner k of triangle t: the triangle normal for a flat model or a flat

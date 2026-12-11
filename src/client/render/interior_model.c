@@ -19,6 +19,7 @@
 #include "textures/tempmesh.h"
 #include "vectors.h"
 #include "textures/mesh_edit.h"
+#include "tri_adjacency.h"
 
 #define g_tempmesh sr_data_tempmesh
 #define g_area sr_data_area
@@ -268,7 +269,7 @@ static void remove_unused_verts(void)
 /* For each edge of each solid triangle, find a later solid triangle that has the same edge in
  * the other direction. A material with flags is not solid. When an edge of the first triangle
  * matches more than one edge of the second triangle, each match writes the result again. */
-static void find_neighbors(void)
+static void find_neighbors_slow(void)
 {
     TempMesh *tm = &g_tempmesh;
     int i, j, a, b;
@@ -298,6 +299,38 @@ static void find_neighbors(void)
             }
         }
     }
+}
+
+static int neighbor_solid(void *context, int tri)
+{
+    (void)context;
+    return g_materials[g_tempmesh.tri_slots[tri]].flags == 0;
+}
+
+static int neighbor_same(void *context, int a, int b)
+{
+    (void)context;
+    return tempmesh_vertnormalequal(a, b);
+}
+
+static void neighbor_paired(void *context, int tri_i, int edge_i, int tri_j, int edge_j)
+{
+    TempMesh *tm = &g_tempmesh;
+
+    (void)context;
+    tm->edge_normals[tri_i * 3 + edge_i] = tm->tri_normals[tri_j];
+    tm->edge_normals[tri_j * 3 + edge_j] = tm->tri_normals[tri_i];
+}
+
+/* The same result as find_neighbors_slow, in time linear in the number of triangles: the corners go into a grid and an edge looks only
+ * at the corners near its end. The slow loops stay for a mesh that the grid cannot hold. */
+static void find_neighbors(void)
+{
+    static const TriAdjacencyOps ops = {neighbor_solid, neighbor_same, neighbor_paired, 0};
+    TempMesh *tm = &g_tempmesh;
+
+    if (tri_adjacency_find(tm->num_tris, &tm->tris[0].verts[0], &tm->verts[0].x, 1.0e-4f, &tm->neighbors[0].verts[0], &ops, NULL) != 0)
+        find_neighbors_slow();
 }
 
 /* Add the vertex count of a new interior mesh to the debug values. */

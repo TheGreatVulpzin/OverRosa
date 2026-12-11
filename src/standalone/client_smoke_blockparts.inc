@@ -56,9 +56,11 @@ static void blockparts_view(void)
     if (!blockparts_found)
         return;
     middle[0] = blockparts_corner[0] + (corner + 0.5f * scale) * blockparts_cell;
-    middle[1] = blockparts_corner[1] + (0.1f + 0.5f * scale) * blockparts_cell;
+    /* SR_SMOKE_HEIGHT is the height to look at, as a part of the height of the parts (0.5 by default), and SR_SMOKE_ZOOM scales the
+     * distance of the camera (1 by default): the two make a close look at a part of a model, such as its head. */
+    middle[1] = blockparts_corner[1] + (0.1f + (getenv("SR_SMOKE_HEIGHT") != NULL ? (float)atof(getenv("SR_SMOKE_HEIGHT")) : 0.5f) * scale) * blockparts_cell;
     middle[2] = blockparts_corner[2] + (corner + 0.5f * scale) * blockparts_cell;
-    distance = (1.6f * scale + 0.8f) * blockparts_cell;
+    distance = (1.6f * scale + 0.8f) * blockparts_cell * (getenv("SR_SMOKE_ZOOM") != NULL ? (float)atof(getenv("SR_SMOKE_ZOOM")) : 1.0f);
     /* The camera looks along (sin yaw, -cos yaw) in x and z. */
     camera->pos.x = middle[0] - sinf(yaw) * distance;
     camera->pos.y = middle[1];

@@ -218,6 +218,12 @@ target_include_directories(test_block_chunks PRIVATE src/common)
 target_compile_options(test_block_chunks PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(test_block_chunks PRIVATE _CRT_SECURE_NO_WARNINGS)
 
+# The grid that finds the triangle across each edge, against the loops of the game that it replaces.
+add_executable(test_tri_adjacency instrumentation/tests/test_tri_adjacency.c src/common/tri_adjacency.c)
+target_include_directories(test_tri_adjacency PRIVATE src/common)
+target_compile_options(test_tri_adjacency PRIVATE /W4 /WX /utf-8)
+target_compile_definitions(test_tri_adjacency PRIVATE _CRT_SECURE_NO_WARNINGS)
+
 # The type numbers of the records of the mods for a server that does not use the game code (slices S3 to S5).
 add_executable(test_host_content instrumentation/tests/test_host_content.c src/host/host_content.c src/common/item_catalog.c
     src/common/item_records.c src/common/vehicle_records.c src/common/vehicle_catalog.c src/common/content_file.c
