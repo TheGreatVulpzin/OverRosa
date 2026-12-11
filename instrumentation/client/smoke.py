@@ -264,9 +264,39 @@ def gyro_model():
     return data
 
 
+def blockparts_parts():
+    """The parts of the blockparts scenario: a list of (name, model bytes, picture bytes or None). SR_SMOKE_PARTS names a folder
+    of the owner with files <name>.csm, each with an optional <name>.png: the picture becomes a material of the game with the same
+    name, and the part uses it. Without the variable there is one built in part with the brick material."""
+    folder = os.environ.get("SR_SMOKE_PARTS")
+    if not folder:
+        return [("gyro", gyro_model(), None)]
+    return [(path.stem, path.read_bytes(), path.with_suffix(".png").read_bytes() if path.with_suffix(".png").exists() else None)
+            for path in sorted(Path(folder).glob("*.csm"))]
+
+
+def blockparts_scale():
+    """The scale of the parts (SR_SMOKE_SCALE, in cells of the block, 0.7 when it is not set) and the place of their corner.
+    A model fills a cube of side 1. The part is centred over the middle of the cell when it is small, and starts at the corner
+    of the cell when it is larger, because a place cannot be below 0. The scenario in client_smoke_blockparts.inc has the same rule."""
+    scale = float(os.environ.get("SR_SMOKE_SCALE", "0.7"))
+    corner = max(0.0, 0.5 - 0.5 * scale)
+    return scale, corner
+
+
+def blockparts_materials(parts):
+    """The material names of the building: the name of the picture of a part, or the brick material for a part with no picture."""
+    names = []
+    for name, _, picture in parts:
+        material = name if picture is not None else "redbricks"
+        if material not in names:
+            names.append(material)
+    return names
+
+
 def make_blockparts_mod(folder):
-    """A mod of the player for the blockparts scenario: a complex model and a rooftop block of version 3 with one part, the
-    model, in the middle of the cell. The block is the one of the game with the version changed and the chunk added."""
+    """A mod of the player for the blockparts scenario: the models of blockparts_parts and the block files of the game with version 3
+    and one part for each model. The part of a model with a picture takes the slot of its material in the building."""
     import shutil
     import struct
     mods = folder / "overrosa/mods"
@@ -274,12 +304,18 @@ def make_blockparts_mod(folder):
     mod = mods / "smoke.blk"
     (mod / "model").mkdir(parents=True)
     (mod / "data/block").mkdir(parents=True)
-    # SR_SMOKE_MODEL names a model file (CSM) of the owner to use in place of the built in one, for a look at a model of another origin.
-    custom = os.environ.get("SR_SMOKE_MODEL")
-    (mod / "model/gyro.csm").write_bytes(Path(custom).read_bytes() if custom else gyro_model())
-    key = b"smoke.blk:gyro"
-    part = bytes([len(key)]) + key + bytes([0]) + struct.pack("<3f", 0.5, 0.1, 0.5) + bytes([0]) + struct.pack("<f", 0.7)
-    chunk = struct.pack("<II", 1, 1) + part
+    parts = blockparts_parts()
+    materials = blockparts_materials(parts)
+    scale, corner = blockparts_scale()
+    chunk = struct.pack("<II", 1, len(parts))
+    for name, model, picture in parts:
+        (mod / f"model/{name}.csm").write_bytes(model)
+        if picture is not None:
+            (mod / "data/texture").mkdir(parents=True, exist_ok=True)
+            (mod / f"data/texture/{name}.png").write_bytes(picture)
+        key = f"smoke.blk:{name}".encode("ascii")
+        slot = materials.index(name if picture is not None else "redbricks")
+        chunk += bytes([len(key)]) + key + bytes([slot]) + struct.pack("<3f", corner, 0.1, corner) + bytes([0]) + struct.pack("<f", scale)
     for source in (folder / "data/block").glob("*.sbl"):
         block = bytearray(source.read_bytes())
         if struct.unpack_from("<I", block, 0)[0] != 2:
@@ -305,8 +341,9 @@ def make_blockparts_building(folder):
         return text.encode("ascii").ljust(64, b"\0")
 
     data = struct.pack("<i", 9) + name("blockpart") + struct.pack("<3i", size, size, floors)
-    # The first material of the building is the one of the slot 0 of the part: a brick wall, so the UV pairs show.
-    data += struct.pack("<i", 1) + name("redbricks")
+    # The materials of the building are the slots of the parts, in order: a picture of a part, or a brick wall so the UV pairs show.
+    materials = blockparts_materials(blockparts_parts())
+    data += struct.pack("<i", len(materials)) + b"".join(name(text) for text in materials)
     data += struct.pack("<i", 1) + name("rooftop")
     for floor in range(floors):
         for row in range(size + 1):
@@ -314,7 +351,9 @@ def make_blockparts_building(folder):
                 if (floor, row, column) == middle:
                     cell = template
                     data += struct.pack("<iI", 0, 0x80000000) + struct.pack("<i", cell.c) + struct.pack("<3i", cell.d, cell.e, cell.f)
-                    data += struct.pack("<16h", *cell.shorts) + struct.pack("<2i", cell.g, cell.h)
+                    # The first 8 numbers are for the outside of the cell and the next 8 for the inside: slot k is material k.
+                    shorts = [0] * 8 + list(range(len(materials))) + [0] * (8 - len(materials))
+                    data += struct.pack("<16h", *shorts) + struct.pack("<2i", cell.g, cell.h)
                 else:
                     data += bytes(0x40)
     data += bytes(16 * 6 * 4)

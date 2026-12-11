@@ -1,7 +1,8 @@
 /* The blockparts scenario (slice S5b, step 3): the building editor opens a building with one block, "rooftop", in the middle. A mod
- * replaces the block files by files of version 3 with one part, a model of about 1300 triangles from the model registry. The scenario checks that the
+ * replaces the block files by files of version 3 with parts, models from the model registry. The scenario checks that the
  * triangles of the part are in the mesh of the block, puts the free camera next to the block, and takes four captures. The files of
  * the mod and the building come from smoke.py. */
+#include <math.h>
 #include "data/game.h"
 
 enum { BLOCKPARTS_TRIS_MIN = 1000, BLOCKPARTS_SETTLE_FRAMES = 70 };
@@ -16,23 +17,27 @@ static int blockparts_find(const char *name)
     return -1;
 }
 
-/* On the main thread: put the free camera inside the first special interior block of the city. The parts of the mod show only
- * there, because the game draws the special blocks of an interior and nothing else of a block file. The pitch is the shot number. */
-static float blockparts_pitch;
+/* On the main thread: find the first special interior block of the world and put the free camera round the parts. The game
+ * draws the special blocks of an interior and nothing else of a block file, so the parts show only there. The corner of the
+ * block is kept in the world, in the units of the world. The shot number turns the camera round the middle of the parts. */
+static int blockparts_turn;
 static int blockparts_found;
+static float blockparts_corner[3], blockparts_cell;
 
 static void blockparts_view(void)
 {
     InputCamera *camera = &((InputCamera *)sr_data_camera)[0];
+    const char *text = getenv("SR_SMOKE_SCALE");
+    /* The same scale and corner as blockparts_scale of smoke.py: the parts start at the middle of the cell, or at its corner. */
+    const float scale = text != NULL ? (float)atof(text) : 0.7f, corner = 0.5f - 0.5f * scale > 0.0f ? 0.5f - 0.5f * scale : 0.0f;
+    const float yaw = (float)blockparts_turn * 1.5707964f;
+    float middle[3], distance;
     int sector, i;
 
     sr_data_game.death_camera_ticks = 0;
     sr_data_view = -1;
-    camera->pitch = 0.25f;
-    camera->yaw = blockparts_pitch;
     for (sector = 0; sector < 0x2000 && !blockparts_found; sector++) {
         const BlockSector *block = &sr_data_area_sector.records[sector];
-
         const Area *area = &sr_data_area[block->area];
 
         if (!block->used)
@@ -40,13 +45,26 @@ static void blockparts_view(void)
         for (i = 0; i < 512; i++)
             if ((block->interior[i] & 0xe0000000u) == 0x80000000u && (block->interior[i] & 0xffff) < SR_MAX_AREA_BLOCK &&
                 sr_data_area_block[block->interior[i] & 0xffff].num_tris >= BLOCKPARTS_TRIS_MIN) {
-                camera->pos.x = area->origin.x + ((float)block->pos[0] * 8.0f + (float)(i % 8) - 1.5f) * area->block_size;
-                camera->pos.y = area->origin.y + ((float)block->pos[1] * 8.0f + (float)(i / 64) + 0.8f) * area->block_size;
-                camera->pos.z = area->origin.z + ((float)block->pos[2] * 8.0f + (float)((i / 8) % 8) + 0.5f) * area->block_size;
+                blockparts_cell = area->block_size;
+                blockparts_corner[0] = area->origin.x + ((float)block->pos[0] * 8.0f + (float)(i % 8)) * area->block_size;
+                blockparts_corner[1] = area->origin.y + ((float)block->pos[1] * 8.0f + (float)(i / 64)) * area->block_size;
+                blockparts_corner[2] = area->origin.z + ((float)block->pos[2] * 8.0f + (float)((i / 8) % 8)) * area->block_size;
                 blockparts_found = 1;
                 break;
             }
     }
+    if (!blockparts_found)
+        return;
+    middle[0] = blockparts_corner[0] + (corner + 0.5f * scale) * blockparts_cell;
+    middle[1] = blockparts_corner[1] + (0.1f + 0.5f * scale) * blockparts_cell;
+    middle[2] = blockparts_corner[2] + (corner + 0.5f * scale) * blockparts_cell;
+    distance = (1.6f * scale + 0.8f) * blockparts_cell;
+    /* The camera looks along (sin yaw, -cos yaw) in x and z. */
+    camera->pos.x = middle[0] - sinf(yaw) * distance;
+    camera->pos.y = middle[1];
+    camera->pos.z = middle[2] + cosf(yaw) * distance;
+    camera->yaw = yaw;
+    camera->pitch = 0.1f;
 }
 
 static int blockparts(void)
@@ -65,7 +83,7 @@ static int blockparts(void)
         int turn;
 
         for (turn = 0; turn < 4; turn++) {
-            blockparts_pitch = (float)turn * 1.5707964f;
+            blockparts_turn = turn;
             if (!run_on_main(blockparts_view) || !wait_screen(game_screen, BLOCKPARTS_SETTLE_FRAMES, 0, STEP_MS, "view of the part") ||
                 !consent_assert("blockparts-camera-placed", blockparts_found) || !shot(names[turn])) return 0;
         }
