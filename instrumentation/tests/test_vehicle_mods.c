@@ -249,7 +249,7 @@ static void test_keys(void)
                                               strcmp(vehicle_mods_catalog()->entries[4].record.texture, "big_paint") == 0);
 
     /* The sizes of the bases are the sizes of the particles of the game. */
-    for (i = 0; i < VEHICLE_BASES; i++) {
+    for (i = 0; i < VEHICLE_BASES_FIXED; i++) {
         const ObjectType *t = &sr_objecttypes[i];
         float low = 1e9f, high = -1e9f, left = 1e9f, right = -1e9f, bottom = 1e9f, top = -1e9f;
         int p;
@@ -272,6 +272,87 @@ static void test_keys(void)
     vehicle_mods_reload(0);
 }
 
+/* The body of the base custom (slice S5): a crate of 8 particles with all 28 bonds, a refusal for each rule, and the wheel keys. */
+static void test_custom(void)
+{
+    static char text[16384];
+    const char *ids[1] = {"props"};
+    const ObjectType *crate, *tuned, *base;
+    const int faces[6][4] = {{0, 1, 3, 2}, {4, 6, 7, 5}, {0, 4, 5, 1}, {2, 3, 7, 6}, {0, 2, 6, 4}, {1, 5, 7, 3}};
+    int count, i, j, n = 0, ok = 1;
+
+    memset(sr_objecttypes, 0, sizeof sr_objecttypes);
+    setupobjecttypes();
+    n += snprintf(text + n, sizeof text - (size_t)n, "[crate]\ntype=vehicle\nbase=custom\ntitle=Crate\nmass=50\nframe=8\n");
+    for (i = 0; i < 8; i++)
+        n += snprintf(text + n, sizeof text - (size_t)n, "p%d=%g,%g,%g,1\n", i, (i & 1) ? 0.5 : -0.5, (i & 2) ? 0.5 : -0.5, (i & 4) ? 0.5 : -0.5);
+    for (i = 0, count = 0; i < 8; i++)
+        for (j = i + 1; j < 8; j++)
+            n += snprintf(text + n, sizeof text - (size_t)n, "b%d=%d,%d\n", count++, i, j);
+    for (i = 0; i < 6; i++)
+        n += snprintf(text + n, sizeof text - (size_t)n, "f%d=%d,%d,%d,%d,1,0\n", i, faces[i][0], faces[i][1], faces[i][2], faces[i][3]);
+    /* A custom car with two wheels, and the refused bodies. */
+    n += snprintf(text + n, sizeof text - (size_t)n,
+                  "[cart]\ntype=vehicle\nbase=custom\nstate=1\nmass=300\nshop=1\nprice=400\naxle_width=1\nwheelbase=1.5\n"
+                  "p0=-0.5,-0.5,-1,1\np1=0.5,-0.5,-1,1\np2=-0.5,-0.5,1,1\np3=0.5,-0.5,1,1\np4=0,0.5,0,1\n"
+                  "b0=0,1\nb1=0,2\nb2=1,3\nb3=2,3\nb4=0,4\nb5=1,4\nb6=2,4\nb7=3,4\n"
+                  "f0=0,1,3,2,1,0\nt1=0,1,4,1,0\nw0=0,2,0.5,0.4,12,0\nw1=1,3,0.5,0.4,12,0\ns0=0,0,0\n"
+                  "[gap]\ntype=vehicle\nbase=custom\nmass=5\np1=0,0,0,1\n"
+                  "[short]\ntype=vehicle\nbase=custom\nmass=5\np0=0,0,0,1\np1=0,0,0.05,1\np2=1,0,0,1\np3=0,1,0,1\nb0=0,1\nb1=0,2\nb2=0,3\nt0=0,2,3,1,0\n"
+                  "[missing]\ntype=vehicle\nbase=custom\nmass=5\np0=0,0,0,1\np1=1,0,0,1\np2=0,1,0,1\np3=0,0,1,1\nb0=0,1\nb1=0,2\nb2=0,9\nt0=0,1,2,1,0\n"
+                  "[mixed]\ntype=vehicle\nbase=town\np0=0,0,0,1\n"
+                  "[nomass]\ntype=vehicle\nbase=custom\np0=0,0,0,1\np1=1,0,0,1\np2=0,1,0,1\np3=0,0,1,1\nb0=0,1\nb1=0,2\nb2=0,3\nt0=0,1,2,1,0\n"
+                  "[prop_shop]\ntype=vehicle\nbase=custom\nmass=5\nshop=1\np0=0,0,0,1\np1=1,0,0,1\np2=0,1,0,1\np3=0,0,1,1\nb0=0,1\nb1=0,2\nb2=0,3\nt0=0,1,2,1,0\n"
+                  "[tuned]\ntype=vehicle\nbase=town\naxle_front=0.5\nwheel_ride=0.25\n");
+    make_mod("props", "all.ini", text);
+    check("the props mod is set", asset_mods_set(ids, 1) == 1);
+    count = vehicle_mods_reload(0);
+    check("a crate, a cart and a tuned car are good and six bodies are refused", count == 3 && vehicle_mods_catalog()->issue_count == 6);
+    crate = &sr_objecttypes[CONTENT_OBJECT_TYPES_BASE];
+    tuned = &sr_objecttypes[CONTENT_OBJECT_TYPES_BASE + 2];
+    base = &sr_objecttypes[0];
+    check("the crate has the shape of its keys", crate->num_particles == 8 && crate->num_bonds == 28 && crate->num_faces == 6 &&
+                                                     crate->num_frame_particles == 8 && crate->state == 0 && crate->num_wheels == 0 &&
+                                                     strcmp(crate->name, "Crate") == 0);
+    check("the cart has wheels and a seat", sr_objecttypes[CONTENT_OBJECT_TYPES_BASE + 1].num_wheels == 2 &&
+                                                sr_objecttypes[CONTENT_OBJECT_TYPES_BASE + 1].num_seats == 1 &&
+                                                sr_objecttypes[CONTENT_OBJECT_TYPES_BASE + 1].state == 1 &&
+                                                sr_objecttypes[CONTENT_OBJECT_TYPES_BASE + 1].num_faces == 2);
+    check("the axle key moves the front wheels", fabsf(tuned->wheels[0].pos.z - base->wheels[0].pos.z) > 0.1f &&
+                                                     fabsf(tuned->wheels[2].pos.z - base->wheels[2].pos.z) < 0.0001f);
+    check("the wheel ride key sets the height", fabsf(tuned->wheels[0].ride_height - 0.25f) < 0.0001f &&
+                                                    fabsf(base->wheels[0].ride_height + 0.125f) < 0.0001f);
+    check("a base car after the tuned one is not tuned", fabsf(sr_objecttypes[2].wheels[0].ride_height + 0.125f) < 0.0001f);
+
+    /* A drop: the crate is a rigid body that falls and keeps its shape. */
+    {
+        vec3 pos = {0.0f, 50.0f, 0.0f}, vel = {0.0f, 0.0f, 0.0f}, rot[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+        int object = createobject(CONTENT_OBJECT_TYPES_BASE, &pos, &vel, rot, 0), step, p;
+        const Object *o = &sr_objects[object];
+        float before = sr_particles[o->particles[0]].pos.y, d;
+        const vec3 *a, *b;
+
+        check("an object of the crate type is made", object >= 0 && o->num_particles == 8);
+        sr_data_numofstaticbonds = sr_numofbonds;
+        for (step = 0; step < 120; step++) {
+            particlesimulation();
+            objectsimulation();
+            bondsimulation2();
+        }
+        for (p = 0; p < o->num_particles; p++)
+            ok &= isfinite(sr_particles[o->particles[p]].pos.x) && isfinite(sr_particles[o->particles[p]].pos.y) &&
+                  isfinite(sr_particles[o->particles[p]].pos.z);
+        check("the crate stays finite", ok);
+        check("the crate falls", sr_particles[o->particles[0]].pos.y < before);
+        a = &sr_particles[o->particles[0]].pos;
+        b = &sr_particles[o->particles[1]].pos;
+        d = sqrtf((a->x - b->x) * (a->x - b->x) + (a->y - b->y) * (a->y - b->y) + (a->z - b->z) * (a->z - b->z));
+        check("the crate keeps the length of an edge", fabsf(d - 1.0f) < 0.1f);
+    }
+    asset_mods_set(ids, 0);
+    vehicle_mods_reload(0);
+}
+
 int main(void)
 {
     if (!sv_record_memory_init())
@@ -288,6 +369,7 @@ int main(void)
     _mkdir("overrosa/mods");
     test_reload();
     test_keys();
+    test_custom();
     if (failures == 0)
         puts("vehicle mods tests passed");
     return failures == 0 ? 0 : 1;

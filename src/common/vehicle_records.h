@@ -22,13 +22,52 @@
 /* The first 7 bases are cars of the 16 point builder, then the van, the minivan and the truck. */
 #define VEHICLE_BASE_CARS 7
 #define VEHICLE_BASE_TRUCK 9
-#define VEHICLE_BASES 10
+/* The bases that name a body of the game. */
+#define VEHICLE_BASES_FIXED 10
+/* The base "custom": the body is a list of particles, bonds, faces and wheels in the keys of the section (slice S5). */
+#define VEHICLE_BASE_CUSTOM 10
+#define VEHICLE_BASES 11
 #define VEHICLE_CABINS 5
 #define VEHICLE_BODIES 4
 
 /* The names of the base cars, in the order of the table of the game (vehicle_types.c). */
 extern const char *const vehicle_base_names[VEHICLE_BASES];
 extern const float vehicle_base_size[VEHICLE_BASES][3];
+
+/* The limits of a custom body. The object type of the game holds 64 particles, 256 bonds, 256 faces, 32 wheels and 7 seats. */
+#define VEHICLE_SHAPE_PARTICLES 64
+#define VEHICLE_SHAPE_BONDS 256
+#define VEHICLE_SHAPE_FACES 256
+#define VEHICLE_SHAPE_WHEELS 8
+#define VEHICLE_SHAPE_SEATS 7
+
+typedef struct VehicleFace {
+    unsigned char corners; /* 3 or 4 */
+    unsigned char window;
+    unsigned char v[4];
+    float armor;
+} VehicleFace;
+
+typedef struct VehicleWheel {
+    unsigned char a, b;
+    float weight_b; /* the wheel sits at this part of the line from particle a to particle b */
+    float radius, mass, ride;
+} VehicleWheel;
+
+/* The body of the base "custom". Each list is dense: the key of the entry n comes after the entry n-1. */
+typedef struct VehicleShape {
+    int particle_count, bond_count, face_count, wheel_count, seat_count;
+    float particle[VEHICLE_SHAPE_PARTICLES][4]; /* x, y, z and the mass */
+    unsigned char bond[VEHICLE_SHAPE_BONDS][2];
+    VehicleFace face[VEHICLE_SHAPE_FACES];
+    VehicleWheel wheel[VEHICLE_SHAPE_WHEELS];
+    float seat[VEHICLE_SHAPE_SEATS][3];
+} VehicleShape;
+
+/* Which tuning keys a record has: a bit for each, because 0 is a good value for all of them. */
+#define VEHICLE_TUNE_AXLE_FRONT 1
+#define VEHICLE_TUNE_AXLE_REAR 2
+#define VEHICLE_TUNE_WHEEL_RIDE 4
 
 typedef struct VehicleRecord {
     char name[VEHICLE_RECORD_NAME_SIZE];
@@ -52,6 +91,15 @@ typedef struct VehicleRecord {
     char model[VEHICLE_RECORD_NAME_SIZE];
     char texture[VEHICLE_RECORD_NAME_SIZE];
     /* A model and a texture for each wheel of the car, by name. Empty keeps the wheel of the game. */
+    /* The place of the axles on the line between the two body particles that the base uses (0 to 1), and the height of the wheels. */
+    float axle_front, axle_rear, wheel_ride;
+    int tune;
+    /* The body of the base "custom": the number of the first particles that are the frame (0 is all), the state of the object (0
+     * a prop that the physics moves, 1 a car) and the shape. */
+    int frame;
+    int state;
+    float axle_width, wheelbase;
+    VehicleShape shape;
     char wheel_model[VEHICLE_RECORD_NAME_SIZE];
     char wheel_texture[VEHICLE_RECORD_NAME_SIZE];
     /* Server group. */

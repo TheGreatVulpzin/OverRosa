@@ -160,6 +160,7 @@ Built (2026-12-10), with three more primitives that the owner asked for: a camer
 - The type of a new car is `CONTENT_OBJECT_TYPES_BASE` (128) plus its place in the catalog (`vehicle_catalog.c`), up to `CONTENT_NEW_VEHICLE_TYPES` (64). A peer of the original game gets such a type as type 0. The client makes a model for each type from its particles, in the slots after the models of the humans (`CONTENT_MODEL_VEHICLE_FIRST`), and the draw code asks `vehicle_model_of(type)` and not the fixed list of 32 models. A car with `shop=1` gets a row in every car market, up to 16 rows (tests: `test_vehicle_mods`, with a drop of the new car, and the scenario `modregistry`).
 - Built (2026-12-10), second part. More bases: `van` and `minivan` (the 7 cars use the 16 point builder, the vans their own builder; both take the same scale). The key `size=width,height,length` gives the body in meters in place of `scale` (the base sizes are in `vehicle_base_size`, and a test compares them with the particles; the result must stay between 0.5 and 2 times the base). More keys: `wheel_mass` (4 to 200), `wheel_radius` (0.2 to 1), `cabin` (1 to 5, one of the cabin shapes of the base game) and `body` (1 to 4, the body shapes of the base cars), both for the 16 point cars only. The keys `model=` and `texture=` name a file of the same mod: the draw code uses the registry model in place of the model that it makes from the particles, and the texture in place of the paint (`vehicle_mods_model`, `vehicle_mods_texture`).
 - How to port a car: convert the model with `tools/model_convert.py` (a `.glb` or `.obj`, at most 8192 vertices and triangles), put it in `model/<name>.csm` of the mod, measure the body of the model and write it in `size=`, then name the model and the texture in the section. The physics and the hits use the body of particles (the size and the base), not the mesh. The windows follow the generated body, so the glass of a ported mesh does not break by itself. The mesh does not bend in a crash.
+- Built (2026-12-11), fourth part. The keys `axle_front` and `axle_rear` (0 to 1) set where the front and the rear wheels sit on the line between the two body particles of the base (the part of the way from the first particle to the second), and `wheel_ride` (-1 to 1) sets the height of the wheels. A mesh with the axles in other places needs these three keys with `size`. The model of a type of a mod now takes the cabin and the closed back face of its base (`createtypemodel_as`).
 - Built (2026-12-11), third part. The base `truck` (the builder of the truck takes the same scale, `wheel_mass` and `wheel_radius`; the trailer stays as it is). The keys `wheel_model` and `wheel_texture` name a model and a texture of the mod for every wheel of the car: the draw code uses them in place of the wheel of the game (a flat tire keeps the game model, and the model must fit `wheel_radius`). The key `traffic=1` (server group) lets the bots of the city traffic drive the car: one car of eight that the traffic makes is a car of this list. With no such car, the traffic makes the same random numbers as before (`vehicle_mods_traffic_type`, `scenario_createtraffic2`). The bot driver (`ai_car.c`) works with any type, because it writes only the input axes.
 - Not built yet: a car from loose particles, bonds and faces (the drop test is the gate for it, planned with S8), and the trailer as a base.
 - Planned before the first part (kept for the later steps): a file `vehicles/<file>.ini` holds one or more sections `[<name>]` (D8). Each section gives the parameters of the `Car16` builder: name, price, mass, power, the size of the body, the roof points, the wheel size and mass, the number of seat rows, and the model and textures by name.
@@ -177,6 +178,106 @@ Built (2026-12-10), with three more primitives that the owner asked for: a camer
 - The state of the object (car, helicopter, train) stays one of the three. A new state is code.
 - S5 is the last slice (D5). Reason: it has the largest attack surface of the plan. A full object type from a file reaches the solver with many indexes and numbers. No work starts on S5 before the other slices are done.
 - S4 shows which parts of the object type the data must cover.
+- Built (2026-12-11), first part. The format is `base=custom` in a section of `content/<file>.ini` with `type=vehicle`: a custom body uses the same catalog, numbers (128 and up, 64 in all), shop row, traffic list, model and texture keys as a car. The body is in indexed keys. Each list is dense and in order (the first key is 0): `p<n>=x,y,z,mass` (a particle, 64 at most, each number in -16 to 16, the mass 0.1 to 1000), `b<n>=a,b` (a bond, 256), `f<n>=a,b,c,d,armor,window` (a quad face) and `t<n>=a,b,c,armor,window` (a triangle face), at most 256 faces together, `w<n>=a,b,at,radius,mass,ride` (a wheel on the line from particle a to particle b, `at` is 0 to 1, 8 at most) and `s<n>=x,y,z` (a seat, 7 at most). More keys: `frame` (how many first particles make the frame, 4 to 64, default all), `state` (0 a prop, 1 a car), `axle_width`, `wheelbase`, `mass` (1 or more), `power`, and `scale` for the whole body. The record needs 4 particles, 3 bonds and a face. Every index must be inside its list, a bond and the particles of a wheel need a length of 0.1 or more, and a face uses each particle once. `shop` and `traffic` need `state=1`. The keys of a base car (`size`, `cabin`, `body`, `wheel_*`, `axle_*`) are refused, and the keys of a body are refused with another base. Tests: `test_vehicle_mods` (a crate of 8 particles and 28 bonds falls and keeps its edges, a cart with wheels and a seat, six refused bodies), `test_content` (20000 changes of one good text), the scenario `modregistry`.
+- The parts that decide whether a body is stable are the bonds and the masses. The reader checks the numbers and the indexes, not the physics: a body with too few bonds folds. The drop test of the pack tool is not built, so the author must test the body in the game.
+- To put such an object in the world the server calls `createobject(type, ...)` with the number from `vehicle_mods_find("<mod>", "<name>")`. A prop has no shop row. A host call for it is a later step (S8 gives the scripts the call).
+
+### S5b. Shops in the map
+
+- Today the map file lists buildings by name, and `createlevel` turns five names into a shop kind with a fixed table (`dealership2`, `gunshop`, `hospital0`, `aoffice1`, `conveniencestore1`). `finish_building` then sets the rows of the shop by kind: 10 rows for a gun store and a car market, 2 fixed rows for the convenience store. A mod cannot name a new building or a new kind of shop.
+- The plan: the building file declares that it is a shop and of which kind. The game reads the declaration when it builds the level and puts the shop there. A mod does not give geometry and does not need to exist for this: it is a feature of the building and map format, a support that plugins and other content use. The kinds of the base game get fixed names (`gun`, `cars`, `hospital`, `office`, `store`), and the table of five names in `createlevel` becomes the fallback for files with no declaration.
+- The declaration is a new version of the `.sbb` format (version 11, decision of the owner, 2026-12-11). The old versions 6 to 10 still load, and they have no declaration. The partner map editor writes the new version, so this repository must publish the exact layout of the new fields in `docs/protocol.md` or a format doc before the editor changes. The reader checks the kind name, the row count and every size, and a file with a bad declaration stays a building with no shop.
+- A kind name that no base shop has is a new kind. It has no rows until a record sells there.
+- The key `shop=<kind>` of an item or a car record replaces `shop=1`. The value `1` stays and means the old kind (`gun` for an item, `cars` for a car). A record with `shop=restaurant` sells only in the places of that kind. Here a mod is useful, but only for the items.
+- Same rules as the other records: the server sends no code and no file, a map with no declaration and a server of the original game keep working, and no vanilla UDP packet changes. The client gets the shop rows as today.
+- Open before code: the exact fields of version 11 (kind name, optional row limit). They go to the owner and to the editor project for review.
+
+### S5c. Models with bones and animation
+
+- Goal: an author makes the model, the bones and the animation in another program (Blender and others) and exports a standard file. The pack tool converts it to the client format. This is an expansion of what the game already has: the human of the game is a body of 15 bones. The same path also gives a way to import VRM models.
+- Status: planned. No code. The format and the limits below are a proposal for review.
+
+**What the standards say** (sources: the Khronos glTF 2.0 specification and tutorials, the VRM 1.0 specification of the VRM Consortium, `vrm.dev`)
+
+- glTF 2.0 skin: a `skin` has a list of joint nodes and one inverse bind matrix for each joint. A mesh vertex has `JOINTS_0` (4 joint numbers) and `WEIGHTS_0` (4 weights). An animation has samplers (times and values) and channels that point to the translation, rotation or scale of a node. The interpolation is `STEP`, `LINEAR` or `CUBICSPLINE`.
+- VRM 1.0 is a glTF file with the extension `VRMC_vrm`. Its `humanoid` part gives each node a fixed bone name (`hips`, `spine`, `head`, `leftUpperArm` and so on, 55 names in all). The required bones are the hips, the spine, the head, and for each side the upper and lower leg, the foot, the upper and lower arm and the hand. The chest, the neck, the shoulders, the toes, the eyes, the jaw and the fingers are optional. A model for other uses of VRM adds expressions, look at, spring bones and a material type (MToon). VRM Animation (`.vrma`) uses the same bone names for the clips.
+
+**What the game has**
+
+- A human has 15 bones (`docs/game/humans.md`): the hip, the chest, the head, for each side 3 bones of the arm and 3 bones of the leg. The tree is in `body_table` (`human_body.c`). The bones are rigid bodies. The muscles hold each one at a target angle, so the pose comes from the simulation and not from a clip. The packet of the human sends the position and two orientations of bone 0 and 3 angles for each other bone (`game-protocol.md`).
+- The 15 bones of the game are the same set as the required bones of VRM: hips, spine (the chest of the game), head, and for each side the upper arm, the lower arm, the hand, the upper leg, the lower leg and the foot. The game has no neck, shoulder, finger or toe bone. These are the optional bones of VRM, so a VRM model maps to the game with no loss of the required part.
+
+**Differences that decide the design**
+
+| Point | glTF and VRM | The game |
+| --- | --- | --- |
+| Pose | A clip sets the transform of each joint by time. | The muscles move bones to target angles. The physics gives the real pose. |
+| Joints | Any tree, any number. | 15 fixed bones, 3 angles each. |
+| Skin | 4 influences for each vertex. | The human mesh is built by code with a bone number in the vertex data (`bonevert`). |
+| Units | Meters, Y up, right handed. | To check with the model viewer (as in `model-convert.md`). |
+
+**Proposal**
+
+- The runtime file stays `CSMo` version 2 and gets optional chunks (a reader that does not know a chunk skips it, so old clients keep working): `SKEL` (for each joint: the parent number, which must be lower than the number of the joint, and the rest transform), `SKIN` (for each vertex up to 4 joint numbers and 4 weights) and `CLIP` (a name, a length in time and, for each joint, keys of time and rotation, and optional keys of position for the root). The client uses linear interpolation only. The pack tool resamples the `CUBICSPLINE` and `STEP` clips of glTF to the keys that it keeps.
+- Limits (proposal): 64 joints, 4 influences, 16 clips, 256 keys for each track, and the 1 MB of the file. The reader checks every count, every joint number against the joints, the parent order, that each time rises, that each number is finite, and that the weights of a vertex are not negative and sum to 1 within a small error. A bad file is refused whole.
+- The pack tool reads GLB and VRM. For VRM it reads only the humanoid bone names (to build the joint list and the mapping to the 15 bones). It ignores expressions, spring bones, MToon and the metadata. It reports each ignored part to the author.
+- The client never reads glTF or VRM. This keeps the rule of `model-convert.md`.
+
+**Where the data is used (three steps, each can ship alone)**
+
+1. A body model for the human (the look). A mod gives a mesh with the bones of the 15 bone map, and the draw code skins it with the pose that the game already has. No new packet. The rules of the humans stay: the physics, the hits and the packet are the same. This is the step that serves VRM models.
+2. A prop or an item with clips. A clip plays by time or by a state number. The state number comes from the S2 packets or from a script of the client (S8). The simulation of the server does not change.
+3. A clip as a pose for the muscles of a human (a new walk, a dance). This changes the simulation and the packet, so it needs a decision of the owner and a protocol version.
+
+**Spring bones (a visual step, after step 1)**
+
+- Spring bones are possible in the game. They are a secondary motion that only the draw code runs, so the simulation, the hits and the packets do not change.
+- A chunk `SPRG` lists chains of joints. Each chain has the stiffness, the drag, the gravity and a hit radius. Each frame the client moves the tip of the chain toward where the parent holds it, with a fixed step and a clamp so that a jump or a teleport cannot throw the chain away. The pack tool reads the spring data of VRM (`VRMC_springBone`) and writes the chunk.
+- Limits (proposal): 16 chains, 8 joints in a chain, 8 sphere colliders on the body. The reader checks the joint numbers, that each chain follows the parent order, and that every number is finite and in range.
+- The client runs it only for the models near the camera, so the cost stays small.
+
+**Open questions for the owner**
+
+- Is step 1 enough for the first release of this slice?
+- Which VRM bones to ask for in the pack tool: only the 15 required, or also the optional ones (neck, shoulders) to keep for a later body?
+- The scale of a human of the game against a human of VRM (about 1.6 m in VRM): the converter applies one factor, and a check with the model viewer sets it.
+
+### S5d. Body size and hitbox of humans
+
+- Status: planned. No code. The numbers below are a proposal for review.
+
+**What the code does today**
+
+- A bullet tests a human with `lineintersecthuman` (`src/game/collide.c`): one sphere around the position of each of the 15 bones. The radii are a fixed table inside that function (hip 0.375, chest 0.25, head 0.1875, the arms 0.125 and 0.0625 at the hands, the legs 0.125). The bone positions come from the simulation. The nearest sphere gives the hit, and the head takes more damage (`bullet_human_hit`, `src/game/bullet_sim.c`).
+- The hit radii are not the physics size of a bone. The physics size is `half_size` in `body_table` (`src/game/human_body.c`), a box with a radius of 0.0625, and it serves the floor, the vehicles and the other humans.
+- The mesh does not take part. A model of another shape with the same 15 bones draws a different look and keeps the same hitbox, so the hitbox can sit away from the model.
+
+**What this means for other proportions**
+
+- A human of another size needs the bone tree, the box sizes, the masses and the hit radii to change together. Today they are constants, so a bigger model is a bigger picture on the same small body.
+- A creature with another skeleton (a wolf) does not fit the tree of 15 bones. The code of the walk, the arms and the muscles assumes a biped. A creature is a new kind of human, which is a large change and is not in this slice.
+- A thing with a free shape can be a custom body of S5 (`base=custom`). A bullet tests the faces of an object, so the hitbox follows the faces of the record.
+
+**Proposal**
+
+- Other engines keep the hit shapes with the model: a Source model file lists a hit box for each bone, and an Unreal skeletal mesh has a Physics Asset with a shape for each bone. A shape that is far from the model (a single box in Minecraft Bedrock) is the known cause of a hitbox that does not match. So the shapes go in the model file.
+- A chunk `HITS` of the `.csm` (version 2, optional, skipped by a reader that does not know it) gives for each bone `n` from 0 to 14 the radius of its hit sphere (0.05 to 0.75). A model with no `HITS` chunk keeps the radii of the game, scaled by the model scale of the body.
+- The pack tool writes `HITS` from the model. With the skin weights of S5c it takes, for each bone, the vertices that the bone moves most, and it sets the radius of the sphere that holds them, inside the limits. It reports each bone where the model is far from the sphere. The author can change the numbers by hand.
+- An optional record `type=body` in `content/<file>.ini` sets the rules of the server for a body: `scale` (one factor from 0.5 to 2 for the whole body), `size<n>=x,y,z` (the physics half size, 0.03 to 0.5 each), `mass<n>` (0.5 to 100) and `hit<n>` (a radius that replaces the one of the model, same limits). A missing key keeps the value of the model or of the base body times `scale`. The record also has `bones=15`. The value is fixed at 15 in the first version. A later slice for creatures can open it with no new format.
+- The bone tree and the joints stay the ones of the game, scaled. The client uses the same data for the skin, the physics and the hit effects. The server decides the damage, so a client that does not know the data cannot change a hit.
+- The reader checks every number and every index, and refuses the whole file or record on one bad value. The limits keep a body from being so small that a bullet never hits it.
+- The OverRosa client keeps working on a server of the original game. The reverse is not a goal for this slice: a server can write a body number in the state packet and require a protocol version that the client of the original game does not have (as S3 did for the item type). The owner accepted this on 2026-12-11.
+
+**Rules and cost**
+
+- A body record is a world rule, like the item records: the server and the client read the same file. A mod with a `type=body` record is a world mod.
+- Choosing the body of a human needs a host call and a number in the state packet, so each client knows which body a human has. The owner accepts the change of the packet, with a negotiated protocol version. The exact layout goes to the owner for review before code. A server of the original game and its clients are not touched. The first version may use one body for every human of a server.
+- The check that remains open: the base client, in the guard build, with a changed body (the physics tests of the humans and the smoke scenarios).
+
+**Open questions for the owner**
+
+- Is one body for the whole server enough for the first version?
+- Does a creature with another skeleton (a wolf as a human-like player) belong to a later slice, or is a custom body (S5) enough for it?
 
 ### S6. Mod options, description and tags
 

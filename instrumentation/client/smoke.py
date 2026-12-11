@@ -73,7 +73,9 @@ def write_game_server_mods(folder, game_folder=None, world=False, registry=False
         target = mods / "smoke.reg/content/smoke_cars.ini"
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text("[smoke_car]\ntype=vehicle\nbase=metro\ntitle=Smoke Car\nmass=650\nscale=1,1,1.25\nwheel_radius=0.45\ntexture=smoke_flag\nprice=555\nshop=1\n"
-                          "[smoke_knife]\ntype=item\nmass=0.4\nsize=0.05,0.02,0.2\nprice=15\n", encoding="ascii")
+                          "[smoke_knife]\ntype=item\nmass=0.4\nsize=0.05,0.02,0.2\nprice=15\n"
+                          "[smoke_wedge]\ntype=vehicle\nbase=custom\ntitle=Smoke Wedge\nmass=20\nframe=4\np0=0,0,0,1\np1=1,0,0,1\np2=0,1,0,1\np3=0,0,1,1\n"
+                          "b0=0,1\nb1=0,2\nb2=0,3\nb3=1,2\nb4=1,3\nb5=2,3\nt0=0,1,2,1,0\nt1=0,1,3,1,0\nt2=0,2,3,1,0\nt3=1,2,3,1,0\n", encoding="ascii")
         (mods / "smoke.reg/mod.ini").write_text("id=smoke.reg\nname=Smoke Registry\nversion=1.0\nmin_api=1\nrequired=1\n", encoding="ascii")
         (folder / "overrosa/host.ini").write_text("welcome_sound=smoke.reg:smoke_bell\nwelcome_message=Welcome to the smoke test\n"
                                                   "welcome_icon=smoke.reg:smoke_flag\nwelcome_scene=1\n", encoding="ascii")

@@ -65,7 +65,7 @@ static void type_verts(const ObjectType *type, const vec3 *center)
 
 /* The triangles: first the triangle faces, then two triangles for each quad face that is not
  * a window. The cars, the vans and the helicopter also close the last face from the back. */
-static void type_tris(const ObjectType *type, int type_index)
+static void type_tris(const ObjectType *type, int kind)
 {
     int i;
 
@@ -82,7 +82,7 @@ static void type_tris(const ObjectType *type, int type_index)
             continue;
         modeltemp_addtri(face->verts[0], face->verts[1], face->verts[2], SHADE_SMOOTH);
         modeltemp_addtri(face->verts[0], face->verts[2], face->verts[3], SHADE_SMOOTH);
-        if (((type_index >= 0 && type_index <= TYPE_MINIVAN) || type_index == TYPE_HELICOPTER) &&
+        if (((kind >= 0 && kind <= TYPE_MINIVAN) || kind == TYPE_HELICOPTER) &&
             i == type->num_faces - 1) {
             modeltemp_addtri(face->verts[0], face->verts[2], face->verts[1], SHADE_SMOOTH);
             modeltemp_addtri(face->verts[0], face->verts[3], face->verts[2], SHADE_SMOOTH);
@@ -198,7 +198,7 @@ static void type_windows(Model *model, const ObjectType *type, int type_index)
 }
 
 /* Make the model of an object type. A type with no particles makes nothing. */
-void __cdecl createtypemodel(int model, int type_index)
+void createtypemodel_as(int model, int type_index, int kind)
 {
     const ObjectType *type = &sr_data_objecttype[type_index];
     Model *m = &g_models[model];
@@ -216,17 +216,22 @@ void __cdecl createtypemodel(int model, int type_index)
     g_temp.num_tris = 0;
     g_temp.num_lines = 0;
     type_verts(type, &center);
-    type_tris(type, type_index);
-    type_cockpit(type_index);
+    type_tris(type, kind);
+    type_cockpit(kind);
     g_temp.num_lines = 0;
     for (i = 0; i < type->num_lines; i++)
         g_temp.lines[g_temp.num_lines++] = type->lines[i];
     modeltemp_smoothnormals();
     type_corner_normals();
     type_tangents();
-    type_texcoords(type_index);
-    type_windows(m, type, type_index);
+    type_texcoords(kind);
+    type_windows(m, type, kind);
     setupmodel(model, 1);
+}
+
+void __cdecl createtypemodel(int model, int type_index)
+{
+    createtypemodel_as(model, type_index, type_index);
 }
 
 /* One ring of the bullet at the height z: 8 vertices around the axis with the caliber as the
