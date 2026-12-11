@@ -16,7 +16,8 @@ What the tool does:
     material is proportional to the square root of its triangles, so a small material (a face) keeps more of its detail than a large one
     (a sock). --budget MATERIAL=N sets one material by hand. The MATERIAL is the number or the name of the material in the file.
   * A model file holds at most 8192 vertices and 8192 triangles (src/common/content_limits.h). A material above that is reduced more.
-  * The vertex normals are in the NORM chunk, from the triangles that are left.
+  * The vertex normals are in the NORM chunk, from the triangles that are left. The corners of each triangle are written in the
+    opposite order to glTF, because the game draws the front of a triangle that way (--keep-winding turns this off).
   * A picture that is not a power of two is resized (nearest pixel) to the nearest power of two, and one above --max-texture is made
     smaller, because the client may not load other sizes. Only 8 bit PNG pictures that are not interlaced are read.
 
@@ -363,8 +364,14 @@ def vertex_normals(places, tris):
     return out
 
 
-def part_file(places, tris, corners, normals):
-    """The bytes of a CSMo version 2 file: VERT, TRIS, TEXC and NORM."""
+def part_file(places, tris, corners, normals, reverse=True):
+    """The bytes of a CSMo version 2 file: VERT, TRIS, TEXC and NORM.
+
+    The game draws the front of a triangle when its corners turn the other way than they do in glTF. With reverse the corners of each
+    triangle (and its texture corners) are written in the opposite order. The normals are not changed, so they still point out."""
+    if reverse:
+        tris = [(t[0], t[2], t[1]) for t in tris]
+        corners = [(c[0], c[2], c[1]) for c in corners]
     body = b"CSMo" + struct.pack("<I", 2)
     body += mc.chunk(b"VERT", b"".join(struct.pack("<3f", *(mc.f32(c) for c in p)) for p in places))
     body += mc.chunk(b"TRIS", b"".join(struct.pack("<3I", *t) for t in tris))
@@ -547,7 +554,7 @@ def material_key(doc, text):
     raise SplitError(f"the file has no material named {text}")
 
 
-def convert(data, prefix, total=DEFAULT_TRIS, fixed_text=(), scale=None, axes="x,y,z", flip_v=True, max_texture=2048, log=print):
+def convert(data, prefix, total=DEFAULT_TRIS, fixed_text=(), scale=None, axes="x,y,z", flip_v=True, max_texture=2048, log=print, reverse=True):
     """Return {path inside the output folder: bytes}."""
     doc, binary = read_document(data)
     try:
@@ -571,7 +578,7 @@ def convert(data, prefix, total=DEFAULT_TRIS, fixed_text=(), scale=None, axes="x
     for number, material in enumerate(sorted(groups)):
         name = f"{prefix}_{number}"
         places, tris, corners = make_part(groups[material], budget[material], flip_v)
-        files[f"model/{name}.csm"] = part_file(places, tris, corners, vertex_normals(places, tris))
+        files[f"model/{name}.csm"] = part_file(places, tris, corners, vertex_normals(places, tris), reverse)
         picture = material_picture(doc, binary, material)
         note = "no picture"
         if picture is not None:
@@ -596,6 +603,7 @@ def main(argv):
     parser.add_argument("--scale", type=float, default=None, help="multiply each place by this number, in place of the fit into a cube")
     parser.add_argument("--map", default="x,y,z", help="the axes of the output, for example x,z,-y")
     parser.add_argument("--no-flip-v", action="store_true", help="keep the texture v as it is (glTF counts from the top)")
+    parser.add_argument("--keep-winding", action="store_true", help="do not reverse the corners of the triangles (the game needs them reversed)")
     parser.add_argument("--max-texture", type=int, default=2048, help="the largest side of a picture, a power of two")
     args = parser.parse_args(argv)
     try:
@@ -605,7 +613,7 @@ def main(argv):
         prefix = safe_name(args.prefix if args.prefix else path.stem)
         if args.tris < MIN_PART_TRIS or args.max_texture < 1 or args.max_texture & (args.max_texture - 1):
             raise SplitError("--tris is too small, or --max-texture is not a power of two")
-        files = convert(path.read_bytes(), prefix, args.tris, args.budget, args.scale, args.map, not args.no_flip_v, args.max_texture)
+        files = convert(path.read_bytes(), prefix, args.tris, args.budget, args.scale, args.map, not args.no_flip_v, args.max_texture, reverse=not args.keep_winding)
         out = Path(args.output)
         for relative, body in files.items():
             target = out / relative

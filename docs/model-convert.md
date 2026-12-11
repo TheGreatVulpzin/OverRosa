@@ -55,6 +55,7 @@ python -I tools/model_split.py <in.glb|in.vrm> <out folder> [--prefix NAME] [--t
 - `mesh_simplify.py` reduces the triangles by edge collapse with the quadric error metric. The outline of the mesh stays closed, a seam of the texture is not crossed until no other collapse is left, and a collapse that turns a triangle over is refused. The budget `--tris` (30000 by default) is shared by the materials in proportion to the square root of their triangles. `--budget MATERIAL=N` sets one material by number or name.
 - The texture `v` is flipped (glTF counts from the top). `--no-flip-v` keeps it.
 - A picture that is not a power of two is resized to the nearest power of two. The client does not load other sizes.
+- The corners of each triangle are written in the opposite order to glTF, because the game draws the front of a triangle that way. Without this the face of a character is culled and the inside of the head shows. `--keep-winding` turns it off. `model_convert.py` does not do this yet and the order it needs is not checked in the game.
 - Each file holds at most 8192 vertices and 8192 triangles.
 
 A face has thin layers (lashes, mouth, eyelids) that the reduction destroys when the budget is low. Give the head material a high budget, for example `--budget 2=8192`, and take the triangles from the body and the clothes.
