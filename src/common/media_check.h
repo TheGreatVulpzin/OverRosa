@@ -19,7 +19,7 @@
 #define MEDIA_WAV_MAX_RATE 96000
 #define MEDIA_WAV_MAX_SECONDS 30
 
-/* Models: the arrays of the model in work have 8192 entries each. */
+/* Models: the model in work has room for 8192 vertices and 3072 triangles (content_limits.h). */
 #define MEDIA_CSM_MAX_VERTS ((unsigned)CONTENT_MODEL_MAX_VERTS)
 #define MEDIA_CSM_MAX_TRIS ((unsigned)CONTENT_MODEL_MAX_TRIS)
 #define MEDIA_CSM1_HEADER_SIZE 20u

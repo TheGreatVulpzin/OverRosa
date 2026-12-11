@@ -47,7 +47,7 @@ static void put_float(uint8_t *at, float value)
 
 /* ---- models ---- */
 
-#define MODEL_MAX 4096
+#define MODEL_MAX 131072
 #define MAP_MAX (1024 * 1024 + 4096)
 
 typedef struct Buffer {
@@ -137,6 +137,10 @@ static void test_models(void)
     make_csm1(&m, 3, 1);
     put_le(m.bytes + 20 + 3 * 36, 3);
     check("csm1: triangle past the vertices", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    make_csm1(&m, 3, 3072);
+    check("csm1: 3072 triangles are the most", media_check_csm(m.bytes, m.size, NULL) == NULL);
+    make_csm1(&m, 3, 3073);
+    check("csm1: 3073 triangles are too many for the render vertices", media_check_csm(m.bytes, m.size, NULL) != NULL);
     check("csm: empty", media_check_csm(m.bytes, 0, NULL) != NULL);
     check("csm: null", media_check_csm(NULL, 100, NULL) != NULL);
     m.bytes[0] = 'X';

@@ -53,7 +53,7 @@ static const char *check_csm1(const uint8_t *file, size_t size, CsmView *view)
     verts = word_le(file + 8);
     tris = word_le(file + 16);
     if (verts == 0 || verts > MEDIA_CSM_MAX_VERTS || tris == 0 || tris > MEDIA_CSM_MAX_TRIS)
-        return "the model has no vertex or no triangle, or more than 8192 of them";
+        return "the model has no vertex or no triangle, or more than 8192 vertices or 3072 triangles";
     expected = MEDIA_CSM1_HEADER_SIZE + (size_t)3 * MEDIA_CSM_VEC_SIZE * ((size_t)verts + tris);
     if (size != expected)
         return "the size of the model file does not fit its counts";
@@ -122,7 +122,7 @@ static const char *check_csm2(const uint8_t *file, size_t size, CsmView *view)
     verts = (uint32_t)(vert_size / 12);
     count = (uint32_t)(tris_size / 12);
     if (verts > MEDIA_CSM_MAX_VERTS || count > MEDIA_CSM_MAX_TRIS)
-        return "the model has more than 8192 vertices or triangles";
+        return "the model has more than 8192 vertices or 3072 triangles";
     if (!floats_finite(vert, (size_t)verts * 3))
         return "a number of the model is not finite";
     for (i = 0; i < (size_t)count * 3; i++)

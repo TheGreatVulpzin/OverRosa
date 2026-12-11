@@ -22,7 +22,7 @@ The tool reads its own output again with the rules of the client before it write
 
 ## What it refuses
 
-- More than 8192 vertices or 8192 triangles, an output above 1 MB, an input above 16 MB.
+- More than 8192 vertices or 3072 triangles, an output above 1 MB, an input above 16 MB.
 - A number that is not finite, or too large for a 32 bit float.
 - In a GLB: an extension that the file requires, a buffer in another file or in a data address, sparse or normalized accessors, a triangle mode other than a list, an accessor or an index outside its data, and any JSON field of a wrong type.
 - A node that moves, turns or scales its mesh. Apply the transform in the modeling tool before the export.

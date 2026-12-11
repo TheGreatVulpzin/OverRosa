@@ -274,7 +274,9 @@ def make_blockparts_mod(folder):
     mod = mods / "smoke.blk"
     (mod / "model").mkdir(parents=True)
     (mod / "data/block").mkdir(parents=True)
-    (mod / "model/gyro.csm").write_bytes(gyro_model())
+    # SR_SMOKE_MODEL names a model file (CSM) of the owner to use in place of the built in one, for a look at a model of another origin.
+    custom = os.environ.get("SR_SMOKE_MODEL")
+    (mod / "model/gyro.csm").write_bytes(Path(custom).read_bytes() if custom else gyro_model())
     key = b"smoke.blk:gyro"
     part = bytes([len(key)]) + key + bytes([0]) + struct.pack("<3f", 0.5, 0.1, 0.5) + bytes([0]) + struct.pack("<f", 0.7)
     chunk = struct.pack("<II", 1, 1) + part

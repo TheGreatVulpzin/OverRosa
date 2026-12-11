@@ -111,9 +111,10 @@ typedef char content_batch_files_check[CONTENT_BATCH_FILES * 65 <= 16 * 1024 ? 1
 #define CONTENT_MODEL_HUMAN_FIRST CONTENT_MODEL_REGISTRY_END
 #define CONTENT_TEXTURE_HUMAN_FIRST CONTENT_TEXTURE_REGISTRY_END
 
-/* Models: the arrays of the model in work hold this many vertices and triangles. */
+/* Models: the arrays of the model in work hold this many vertices. The render vertices of setupmodel (3 for each triangle)
+ * have room for 9216 entries, so the triangles are 3072 at most, and not the 8192 that the other arrays could hold. */
 #define CONTENT_MODEL_MAX_VERTS 8192
-#define CONTENT_MODEL_MAX_TRIS 8192
+#define CONTENT_MODEL_MAX_TRIS 3072
 
 /* The game packets of S2: the budget of one client in one window. */
 #define CONTENT_BUDGET_MS 1000
