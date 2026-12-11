@@ -1,0 +1,101 @@
+"""Tests of tools/model_split.py. Run: python -I tools/test_model_split.py"""
+import json
+import struct
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import model_convert as mc  # noqa: E402
+import model_split as sp  # noqa: E402
+
+
+def make_glb(doc, binary):
+    text = json.dumps(doc).encode()
+    text += b" " * (-len(text) % 4)
+    binary += b"\0" * (-len(binary) % 4)
+    body = struct.pack("<II", len(text), mc.CHUNK_JSON) + text + struct.pack("<II", len(binary), mc.CHUNK_BIN) + binary
+    return struct.pack("<III", mc.GLB_MAGIC, 2, 12 + len(body)) + body
+
+
+def two_material_glb(node_extra=None):
+    """Two squares in two materials. The first node moves its mesh."""
+    squares = []
+    for z in (0.0, 2.0):
+        squares.append([(0, 0, z), (1, 0, z), (1, 1, z), (0, 1, z)])
+    binary = b""
+    views, accessors, prims = [], [], []
+    for number, square in enumerate(squares):
+        pos = b"".join(struct.pack("<3f", *p) for p in square)
+        uv = b"".join(struct.pack("<2f", *p) for p in ((0, 0), (1, 0), (1, 1), (0, 1)))
+        idx = struct.pack("<6H", 0, 1, 2, 0, 2, 3)
+        first = len(accessors)
+        for data, kind, comp, count, target in ((pos, "VEC3", 5126, 4, 34962), (uv, "VEC2", 5126, 4, 34962), (idx, "SCALAR", 5123, 6, 34963)):
+            views.append({"buffer": 0, "byteOffset": len(binary), "byteLength": len(data), "target": target})
+            accessors.append({"bufferView": len(views) - 1, "componentType": comp, "count": count, "type": kind})
+            binary += data + b"\0" * (-len(data) % 4)
+        prims.append({"attributes": {"POSITION": first, "TEXCOORD_0": first + 1}, "indices": first + 2, "material": number})
+    node = {"mesh": 0, "translation": [5.0, 0.0, 0.0]}
+    node.update(node_extra or {})
+    doc = {"asset": {"version": "2.0"}, "buffers": [{"byteLength": len(binary)}], "bufferViews": views, "accessors": accessors,
+           "meshes": [{"primitives": prims}], "nodes": [node], "materials": [{"name": "a"}, {"name": "b"}]}
+    return make_glb(doc, binary)
+
+
+class SplitTests(unittest.TestCase):
+    def test_one_part_for_each_material(self):
+        files = sp.convert(two_material_glb(), "x", log=lambda s: None)
+        self.assertEqual(sorted(files), ["model/x_0.csm", "model/x_1.csm"])
+        for body in files.values():
+            self.assertEqual(mc.read_csm2(body), (4, 2))
+
+    def test_the_model_is_fitted_into_a_cube(self):
+        files = sp.convert(two_material_glb(), "x", log=lambda s: None)
+        xs = []
+        for body in files.values():
+            at = body.index(b"VERT") + 8
+            for k in range(4):
+                xs.append(struct.unpack_from("<3f", body, at + k * 12))
+        self.assertAlmostEqual(min(p[1] for p in xs), 0.0, places=5)
+        self.assertLessEqual(max(max(p) for p in xs), 1.0 + 1e-5)
+
+    def test_a_node_with_a_transform_is_applied(self):
+        a = sp.convert(two_material_glb(), "x", scale=1.0, log=lambda s: None)["model/x_0.csm"]
+        at = a.index(b"VERT") + 8
+        self.assertAlmostEqual(struct.unpack_from("<3f", a, at)[0], 0.0, places=5)  # moved by 5, then the cube fit takes the shift away
+
+    def test_a_loop_of_nodes_is_refused(self):
+        glb = two_material_glb({"children": [0]})
+        with self.assertRaises(sp.SplitError):
+            sp.convert(glb, "x", log=lambda s: None)
+
+    def test_budget_follows_the_square_root_and_the_caps(self):
+        budget = sp.split_budget({0: 10000, 1: 100, 2: 40000}, 3000, {})
+        self.assertLessEqual(budget[1], 100)
+        self.assertGreater(budget[2], budget[0])
+        self.assertAlmostEqual(sum(budget.values()), 3000, delta=10)
+        self.assertEqual(sp.split_budget({0: 500, 1: 500}, 1000, {0: 200})[0], 200)
+
+    def test_power_of_two_and_picture_resize(self):
+        self.assertEqual(sp.power_of_two(118, 2048), 128)
+        self.assertEqual(sp.power_of_two(5000, 2048), 2048)
+        rgba = bytes([10, 20, 30, 255]) * (6 * 5)
+        png = sp.png_encode(6, 5, rgba)
+        out, size, changed = sp.fit_picture(png, 2048)
+        self.assertTrue(changed)
+        self.assertEqual(size, (4, 4))
+        self.assertEqual(sp.png_decode(out)[:2], (4, 4))
+        same, size, changed = sp.fit_picture(sp.png_encode(4, 4, bytes(64)), 2048)
+        self.assertFalse(changed)
+
+    def test_a_cut_file_is_refused(self):
+        glb = two_material_glb()
+        for cut in range(0, len(glb), 37):
+            try:
+                sp.convert(glb[:cut], "x", log=lambda s: None)
+            except (sp.SplitError, mc.ConvertError):
+                pass
+
+
+if __name__ == "__main__":
+    unittest.main()

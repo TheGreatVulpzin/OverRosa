@@ -1,0 +1,622 @@
+"""Convert a rigged glTF or VRM model, at its rest pose, to the parts of a mod: one model file (.csm) and one picture (.png) for each material.
+
+Usage:
+  python -I tools/model_split.py <in.glb|in.vrm> <out folder> [--prefix NAME] [--tris N] [--budget MATERIAL=N ...]
+        [--scale S] [--map x,y,z] [--no-flip-v] [--max-texture N]
+
+A block part (the parts chunk of a block file) names one model and one material slot. A character model has several materials (skin,
+hair, clothes), each with its own picture, so each material becomes one part: model/<prefix>_<n>.csm and data/texture/<prefix>_<n>.png.
+Put both folders in a mod. The picture name is the material name that the building must use for the slot of that part.
+
+What the tool does:
+  * The skin of the model is applied at the rest pose (each place is the sum of its joints, weighted), so the parts stand as in the
+    modeling tool. The animation and the skeleton are not kept.
+  * The model is fitted into a cube of side 1 (the base on y = 0, the middle on x = 0.5 and z = 0.5), unless --scale is given.
+  * The triangles are reduced to --tris in all (30000 if not given) by edge collapse (tools/mesh_simplify.py). The budget of each
+    material is proportional to the square root of its triangles, so a small material (a face) keeps more of its detail than a large one
+    (a sock). --budget MATERIAL=N sets one material by hand. The MATERIAL is the number or the name of the material in the file.
+  * A model file holds at most 8192 vertices and 8192 triangles (src/common/content_limits.h). A material above that is reduced more.
+  * The vertex normals are in the NORM chunk, from the triangles that are left.
+  * A picture that is not a power of two is resized (nearest pixel) to the nearest power of two, and one above --max-texture is made
+    smaller, because the client may not load other sizes. Only 8 bit PNG pictures that are not interlaced are read.
+
+The tool reads the file as data. It never runs anything in it. It refuses a file with a buffer in another file, an accessor that goes
+past its buffer, and a number that is not finite.
+"""
+import argparse
+import json
+import math
+import re
+import struct
+import sys
+import zlib
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import mesh_simplify  # noqa: E402
+import model_convert as mc  # noqa: E402
+
+MAX_ACCESSOR = 4_000_000
+MAX_NODES = 100_000
+MAX_PART_VERTS = mc.MAX_VERTS
+MAX_PART_TRIS = mc.MAX_TRIS
+DEFAULT_TRIS = 30000
+MIN_PART_TRIS = 12
+COMPONENT = {5120: ("b", 1), 5121: ("B", 1), 5122: ("h", 2), 5123: ("H", 2), 5125: ("I", 4), 5126: ("f", 4)}
+WIDTH = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
+IDENTITY = (1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0)
+
+
+class SplitError(ValueError):
+    pass
+
+
+# ---- reading the file ----
+
+def read_document(data):
+    try:
+        chunks = mc.glb_chunks(data)
+    except mc.ConvertError as error:
+        raise SplitError(str(error))
+    if not chunks or chunks[0][0] != mc.CHUNK_JSON:
+        raise SplitError("the first chunk is not JSON")
+    binary = b""
+    for kind, body in chunks[1:]:
+        if kind == mc.CHUNK_BIN and not binary:
+            binary = body
+    try:
+        doc = json.loads(chunks[0][1].decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError):
+        raise SplitError("the JSON chunk is not valid")
+    if not isinstance(doc, dict):
+        raise SplitError("the JSON chunk is not an object")
+    if doc.get("extensionsRequired"):
+        raise SplitError("the file needs an extension: " + ", ".join(str(x) for x in doc["extensionsRequired"])[:60])
+    for buffer in doc.get("buffers", []):
+        if not isinstance(buffer, dict) or "uri" in buffer:
+            raise SplitError("a buffer is in another file or in a data address. Use a GLB or VRM with the buffer inside")
+    return doc, binary
+
+
+def need_list(doc, key):
+    items = doc.get(key, [])
+    if not isinstance(items, list) or any(not isinstance(item, dict) for item in items):
+        raise SplitError(f"'{key}' must be a list of objects")
+    return items
+
+
+def read_accessor(doc, binary, index, kinds, components, expect_count=None):
+    """The values of an accessor as a list of tuples (floats, or integers for an integer type). A normalized integer gives a float."""
+    accessors = need_list(doc, "accessors")
+    views = need_list(doc, "bufferViews")
+    if not isinstance(index, int) or isinstance(index, bool) or not 0 <= index < len(accessors):
+        raise SplitError("an accessor number is outside the list")
+    accessor = accessors[index]
+    if "sparse" in accessor:
+        raise SplitError("sparse accessors are not supported")
+    kind = accessor.get("type")
+    component = accessor.get("componentType")
+    if kind not in kinds or component not in components or component not in COMPONENT:
+        raise SplitError(f"an accessor has the type {kind} and the component {component}, which are not supported here")
+    count = accessor.get("count")
+    if not isinstance(count, int) or isinstance(count, bool) or count < 1 or count > MAX_ACCESSOR:
+        raise SplitError("an accessor count is outside the limits")
+    if expect_count is not None and count != expect_count:
+        raise SplitError("two accessors of one primitive have different counts")
+    fmt, size = COMPONENT[component]
+    items = WIDTH[kind]
+    width = size * items
+    view_number = accessor.get("bufferView")
+    if not isinstance(view_number, int) or isinstance(view_number, bool) or not 0 <= view_number < len(views):
+        raise SplitError("an accessor has no buffer view")
+    view = views[view_number]
+    if view.get("buffer", 0) != 0:
+        raise SplitError("only the buffer of the file is supported")
+    view_start = view.get("byteOffset", 0)
+    start = view_start + accessor.get("byteOffset", 0)
+    stride = view.get("byteStride", width)
+    if not all(isinstance(x, int) and not isinstance(x, bool) for x in (view_start, start, stride)) or start < view_start or stride < width:
+        raise SplitError("bad offset or stride in an accessor")
+    last = start + stride * (count - 1) + width
+    if last > len(binary) or last > view_start + view.get("byteLength", 0):
+        raise SplitError("an accessor goes past its buffer")
+    unpack = struct.Struct("<" + fmt * items).unpack_from
+    scale = 1.0
+    if accessor.get("normalized") and component != 5126:
+        scale = 1.0 / {5120: 127.0, 5121: 255.0, 5122: 32767.0, 5123: 65535.0}[component]
+    out = []
+    for n in range(count):
+        values = unpack(binary, start + n * stride)
+        if component == 5126:
+            if not all(math.isfinite(v) for v in values):
+                raise SplitError("an accessor holds a number that is not finite")
+        elif scale != 1.0:
+            values = tuple(v * scale for v in values)
+        out.append(values)
+    return out
+
+
+# ---- matrices: 16 numbers, column by column, as in glTF ----
+
+def mat_mul(a, b):
+    out = [0.0] * 16
+    for col in range(4):
+        for row in range(4):
+            out[col * 4 + row] = sum(a[k * 4 + row] * b[col * 4 + k] for k in range(4))
+    return tuple(out)
+
+
+def mat_trs(translation, rotation, scale):
+    x, y, z, w = rotation
+    norm = math.sqrt(x * x + y * y + z * z + w * w) or 1.0
+    x, y, z, w = x / norm, y / norm, z / norm, w / norm
+    r = (1 - 2 * (y * y + z * z), 2 * (x * y + z * w), 2 * (x * z - y * w),
+         2 * (x * y - z * w), 1 - 2 * (x * x + z * z), 2 * (y * z + x * w),
+         2 * (x * z + y * w), 2 * (y * z - x * w), 1 - 2 * (x * x + y * y))
+    out = [0.0] * 16
+    for col in range(3):
+        for row in range(3):
+            out[col * 4 + row] = r[col * 3 + row] * scale[col]
+    out[12], out[13], out[14], out[15] = translation[0], translation[1], translation[2], 1.0
+    return tuple(out)
+
+
+def apply_point(m, p):
+    return (m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12], m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13],
+            m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14])
+
+
+def number_list(value, size, default):
+    if value is None:
+        return default
+    if not isinstance(value, list) or len(value) != size or not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in value):
+        raise SplitError("a node has a transform of a wrong form")
+    if not all(math.isfinite(v) for v in value):
+        raise SplitError("a node has a transform that is not finite")
+    return tuple(float(v) for v in value)
+
+
+def node_worlds(doc):
+    nodes = need_list(doc, "nodes")
+    if len(nodes) > MAX_NODES:
+        raise SplitError("the file has too many nodes")
+    parent = [None] * len(nodes)
+    for index, node in enumerate(nodes):
+        for child in node.get("children", []):
+            if not isinstance(child, int) or isinstance(child, bool) or not 0 <= child < len(nodes):
+                raise SplitError("a node names a child that does not exist")
+            parent[child] = index
+    local = []
+    for node in nodes:
+        if "matrix" in node:
+            local.append(number_list(node["matrix"], 16, IDENTITY))
+        else:
+            local.append(mat_trs(number_list(node.get("translation"), 3, (0.0, 0.0, 0.0)),
+                                 number_list(node.get("rotation"), 4, (0.0, 0.0, 0.0, 1.0)),
+                                 number_list(node.get("scale"), 3, (1.0, 1.0, 1.0))))
+    worlds = [None] * len(nodes)
+    for start in range(len(nodes)):
+        chain = []
+        at = start
+        while at is not None and worlds[at] is None:
+            if at in chain:
+                raise SplitError("the nodes form a loop")
+            chain.append(at)
+            at = parent[at]
+        base = worlds[at] if at is not None else IDENTITY
+        for node_index in reversed(chain):
+            base = mat_mul(base, local[node_index])
+            worlds[node_index] = base
+    return worlds
+
+
+# ---- the meshes at the rest pose ----
+
+class Group:
+    """The triangles of one material: a place for each vertex of the file, and the texture corners of each triangle."""
+
+    def __init__(self):
+        self.positions = []
+        self.uvs = []
+        self.tris = []
+
+
+def collect(doc, binary):
+    """Return {material number: Group}. The places are in the space of the world, with the skins applied at the rest pose."""
+    meshes = need_list(doc, "meshes")
+    nodes = need_list(doc, "nodes")
+    skins = need_list(doc, "skins")
+    worlds = node_worlds(doc)
+    groups = {}
+    for node_index, node in enumerate(nodes):
+        if "mesh" not in node:
+            continue
+        mesh_number = node["mesh"]
+        if not isinstance(mesh_number, int) or isinstance(mesh_number, bool) or not 0 <= mesh_number < len(meshes):
+            raise SplitError("a node names a mesh that does not exist")
+        skin = None
+        if "skin" in node:
+            if not isinstance(node["skin"], int) or isinstance(node["skin"], bool) or not 0 <= node["skin"] < len(skins):
+                raise SplitError("a node names a skin that does not exist")
+            skin = skins[node["skin"]]
+        joint_matrices = None
+        if skin is not None:
+            joints = skin.get("joints")
+            if not isinstance(joints, list) or not joints or any(not isinstance(j, int) or isinstance(j, bool) or not 0 <= j < len(nodes) for j in joints):
+                raise SplitError("a skin has bad joints")
+            if "inverseBindMatrices" in skin:
+                inverse = read_accessor(doc, binary, skin["inverseBindMatrices"], ("MAT4",), (5126,), len(joints))
+            else:
+                inverse = [IDENTITY] * len(joints)
+            joint_matrices = [mat_mul(worlds[j], inverse[n]) for n, j in enumerate(joints)]
+        for primitive in need_list(meshes[mesh_number], "primitives"):
+            if primitive.get("mode", mc.TRIANGLES) != mc.TRIANGLES:
+                raise SplitError("only triangle lists are supported")
+            attributes = primitive.get("attributes", {})
+            if "POSITION" not in attributes:
+                raise SplitError("a primitive has no POSITION")
+            positions = read_accessor(doc, binary, attributes["POSITION"], ("VEC3",), (5126,))
+            count = len(positions)
+            if "TEXCOORD_0" in attributes:
+                uvs = read_accessor(doc, binary, attributes["TEXCOORD_0"], ("VEC2",), (5126, 5121, 5123), count)
+            else:
+                uvs = [(0.0, 0.0)] * count
+            if joint_matrices is not None and "JOINTS_0" in attributes and "WEIGHTS_0" in attributes:
+                joint_ids = read_accessor(doc, binary, attributes["JOINTS_0"], ("VEC4",), (5121, 5123), count)
+                weights = read_accessor(doc, binary, attributes["WEIGHTS_0"], ("VEC4",), (5126, 5121, 5123), count)
+                placed = []
+                for p, ids, ws in zip(positions, joint_ids, weights):
+                    total = sum(ws)
+                    if total <= 0.0 or any(j >= len(joint_matrices) for j, w in zip(ids, ws) if w > 0.0):
+                        placed.append(apply_point(worlds[node_index], p))
+                        continue
+                    x = y = z = 0.0
+                    for j, w in zip(ids, ws):
+                        if w > 0.0:
+                            q = apply_point(joint_matrices[j], p)
+                            x += q[0] * w / total
+                            y += q[1] * w / total
+                            z += q[2] * w / total
+                    placed.append((x, y, z))
+            else:
+                placed = [apply_point(worlds[node_index], p) for p in positions]
+            if "indices" in primitive:
+                flat = [i[0] for i in read_accessor(doc, binary, primitive["indices"], ("SCALAR",), (5121, 5123, 5125))]
+            else:
+                flat = list(range(count))
+            if len(flat) % 3:
+                raise SplitError("the index count is not a multiple of 3")
+            if any(i >= count for i in flat):
+                raise SplitError("an index is past the last vertex")
+            material = primitive.get("material", -1)
+            if not isinstance(material, int) or isinstance(material, bool):
+                raise SplitError("a primitive has a bad material number")
+            group = groups.setdefault(material, Group())
+            base = len(group.positions)
+            group.positions.extend(placed)
+            group.uvs.extend((float(u), float(v)) for u, v in uvs)
+            for k in range(0, len(flat), 3):
+                group.tris.append((base + flat[k], base + flat[k + 1], base + flat[k + 2]))
+    if not groups:
+        raise SplitError("the file has no mesh")
+    return groups
+
+
+# ---- fit, budget and simplification ----
+
+def fit(groups, scale, rows):
+    """Turn the axes (--map), then fit into the cube of side 1 or multiply by scale."""
+    for group in groups.values():
+        group.positions = [tuple(rows[i][0] * p[rows[i][1]] for i in range(3)) for p in group.positions]
+        if mc.determinant(rows) < 0:
+            group.tris = [(t[0], t[2], t[1]) for t in group.tris]
+    low = [min(p[k] for g in groups.values() for p in g.positions) for k in range(3)]
+    high = [max(p[k] for g in groups.values() for p in g.positions) for k in range(3)]
+    size = max(high[k] - low[k] for k in range(3))
+    if not size > 0.0 or not math.isfinite(size):
+        raise SplitError("the model has no size")
+    factor = scale if scale is not None else 1.0 / size
+    shift = (0.5 - (high[0] - low[0]) * factor / 2, 0.0, 0.5 - (high[2] - low[2]) * factor / 2) if scale is None else (0.0, 0.0, 0.0)
+    for group in groups.values():
+        group.positions = [tuple((p[k] - low[k]) * factor + shift[k] for k in range(3)) for p in group.positions]
+
+
+def split_budget(counts, total, fixed):
+    """The number of triangles for each material: proportional to the square root of its triangles, never above its own count, at most
+    8192, at least a few. The materials in fixed keep their number. What a capped material does not use goes to the others."""
+    budget = dict(fixed)
+    free = [m for m in counts if m not in fixed]
+    left = total - sum(fixed.values())
+    while free:
+        weights = {m: math.sqrt(counts[m]) for m in free}
+        weight_sum = sum(weights.values())
+        capped = []
+        for m in free:
+            share = left * weights[m] / weight_sum
+            limit = min(counts[m], MAX_PART_TRIS)
+            if share >= limit:
+                capped.append(m)
+        if not capped:
+            for m in free:
+                budget[m] = max(MIN_PART_TRIS, int(left * weights[m] / weight_sum))
+            break
+        for m in capped:
+            budget[m] = min(counts[m], MAX_PART_TRIS)
+            left -= budget[m]
+            free.remove(m)
+        left = max(left, 0)
+    return budget
+
+
+def vertex_normals(places, tris):
+    sums = [[0.0, 0.0, 0.0] for _ in places]
+    for t in tris:
+        a, b, c = (places[i] for i in t)
+        n = mesh_simplify.cross(mesh_simplify.sub(b, a), mesh_simplify.sub(c, a))
+        for i in t:
+            for k in range(3):
+                sums[i][k] += n[k]
+    out = []
+    for s in sums:
+        length = math.sqrt(s[0] ** 2 + s[1] ** 2 + s[2] ** 2)
+        out.append((s[0] / length, s[1] / length, s[2] / length) if length > 0.0 else (0.0, 1.0, 0.0))
+    return out
+
+
+def part_file(places, tris, corners, normals):
+    """The bytes of a CSMo version 2 file: VERT, TRIS, TEXC and NORM."""
+    body = b"CSMo" + struct.pack("<I", 2)
+    body += mc.chunk(b"VERT", b"".join(struct.pack("<3f", *(mc.f32(c) for c in p)) for p in places))
+    body += mc.chunk(b"TRIS", b"".join(struct.pack("<3I", *t) for t in tris))
+    body += mc.chunk(b"TEXC", b"".join(struct.pack("<6f", *(mc.f32(c) for uv in t for c in uv)) for t in corners))
+    body += mc.chunk(b"NORM", b"".join(struct.pack("<3f", *n) for n in normals))
+    if len(body) > mc.MAX_FILE:
+        raise SplitError("a part is larger than 1 MB")
+    mc.read_csm2(body)
+    return body
+
+
+def make_part(group, target, flip_v):
+    places, tris = mesh_simplify.weld(group.positions, group.tris)
+    corners = [tuple((group.uvs[i][0], 1.0 - group.uvs[i][1] if flip_v else group.uvs[i][1]) for i in t) for t in group.tris]
+    # a triangle that has a place twice goes away with its corners
+    keep = [n for n, t in enumerate(tris) if t[0] != t[1] and t[1] != t[2] and t[0] != t[2]]
+    tris = [tris[n] for n in keep]
+    corners = [corners[n] for n in keep]
+    if not tris:
+        raise SplitError("a material has no triangle with a size")
+    goal = max(1, min(target, MAX_PART_TRIS))
+    while True:
+        out_places, out_tris, out_corners = mesh_simplify.simplify(places, tris, corners, goal)
+        if (len(out_tris) <= MAX_PART_TRIS and len(out_places) <= MAX_PART_VERTS) or goal <= MIN_PART_TRIS:
+            break
+        goal = int(goal * 0.9)
+    if len(out_tris) > MAX_PART_TRIS or len(out_places) > MAX_PART_VERTS:
+        raise SplitError("a part keeps too many triangles or vertices after the reduction")
+    return out_places, out_tris, out_corners
+
+
+# ---- the pictures ----
+
+def png_info(data):
+    if len(data) < 33 or data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise SplitError("a picture is not a PNG file")
+    width, height, depth, color, _, _, interlace = struct.unpack(">IIBBBBB", data[16:29])
+    return width, height, depth, color, interlace
+
+
+def png_decode(data):
+    """Return (width, height, RGBA bytes) of an 8 bit PNG that is not interlaced."""
+    width, height, depth, color, interlace = png_info(data)
+    if depth != 8 or interlace != 0 or color not in (0, 2, 3, 4, 6):
+        raise SplitError("only 8 bit PNG pictures that are not interlaced can be resized")
+    if width * height > 64_000_000:
+        raise SplitError("a picture is too large")
+    chunks = {}
+    at = 8
+    while at + 8 <= len(data):
+        size, tag = struct.unpack(">I4s", data[at:at + 8])
+        chunks.setdefault(tag, b"")
+        chunks[tag] += data[at + 8:at + 8 + size]
+        at += 12 + size
+    raw = zlib.decompress(chunks[b"IDAT"])
+    bpp = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[color]
+    stride = width * bpp
+    palette = chunks.get(b"PLTE", b"")
+    alpha = chunks.get(b"tRNS", b"")
+    out = bytearray(width * height * 4)
+    previous = bytearray(stride)
+    at = 0
+    for y in range(height):
+        kind = raw[at]
+        line = bytearray(raw[at + 1:at + 1 + stride])
+        at += 1 + stride
+        if kind == 1:
+            for i in range(bpp, stride):
+                line[i] = (line[i] + line[i - bpp]) & 255
+        elif kind == 2:
+            for i in range(stride):
+                line[i] = (line[i] + previous[i]) & 255
+        elif kind == 3:
+            for i in range(stride):
+                left = line[i - bpp] if i >= bpp else 0
+                line[i] = (line[i] + (left + previous[i]) // 2) & 255
+        elif kind == 4:
+            for i in range(stride):
+                a = line[i - bpp] if i >= bpp else 0
+                b = previous[i]
+                c = previous[i - bpp] if i >= bpp else 0
+                pa, pb, pc = abs(b - c), abs(a - c), abs(a + b - 2 * c)
+                line[i] = (line[i] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
+        elif kind != 0:
+            raise SplitError("a PNG has a bad filter")
+        for x in range(width):
+            o = (y * width + x) * 4
+            if color == 6:
+                out[o:o + 4] = line[x * 4:x * 4 + 4]
+            elif color == 2:
+                out[o:o + 3] = line[x * 3:x * 3 + 3]
+                out[o + 3] = 255
+            elif color == 0:
+                out[o] = out[o + 1] = out[o + 2] = line[x]
+                out[o + 3] = 255
+            elif color == 4:
+                out[o] = out[o + 1] = out[o + 2] = line[x * 2]
+                out[o + 3] = line[x * 2 + 1]
+            else:
+                index = line[x]
+                out[o:o + 3] = palette[index * 3:index * 3 + 3]
+                out[o + 3] = alpha[index] if index < len(alpha) else 255
+        previous = line
+    return width, height, bytes(out)
+
+
+def png_encode(width, height, rgba):
+    def piece(tag, body):
+        return struct.pack(">I", len(body)) + tag + body + struct.pack(">I", zlib.crc32(tag + body))
+
+    rows = b"".join(b"\0" + rgba[y * width * 4:(y + 1) * width * 4] for y in range(height))
+    return (b"\x89PNG\r\n\x1a\n" + piece(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)) +
+            piece(b"IDAT", zlib.compress(rows, 6)) + piece(b"IEND", b""))
+
+
+def power_of_two(n, limit):
+    best = 1
+    while best * 2 <= n:
+        best *= 2
+    if n - best > best * 2 - n and best * 2 <= limit:
+        best *= 2
+    return min(best, limit)
+
+
+def fit_picture(data, max_side):
+    """The picture as it must be in the mod: the same bytes when both sides are a power of two and not above max_side."""
+    width, height, depth, color, interlace = png_info(data)
+    new_w, new_h = power_of_two(width, max_side), power_of_two(height, max_side)
+    if (new_w, new_h) == (width, height):
+        return data, (width, height), False
+    width, height, rgba = png_decode(data)
+    out = bytearray(new_w * new_h * 4)
+    for y in range(new_h):
+        sy = y * height // new_h
+        for x in range(new_w):
+            sx = x * width // new_w
+            out[(y * new_w + x) * 4:(y * new_w + x) * 4 + 4] = rgba[(sy * width + sx) * 4:(sy * width + sx) * 4 + 4]
+    return png_encode(new_w, new_h, bytes(out)), (new_w, new_h), True
+
+
+def material_picture(doc, binary, material):
+    """The bytes of the base color picture of a material, or None."""
+    materials = need_list(doc, "materials")
+    if not 0 <= material < len(materials):
+        return None
+    info = materials[material].get("pbrMetallicRoughness", {}).get("baseColorTexture")
+    if not isinstance(info, dict):
+        return None
+    textures, images, views = need_list(doc, "textures"), need_list(doc, "images"), need_list(doc, "bufferViews")
+    index = info.get("index")
+    if not isinstance(index, int) or not 0 <= index < len(textures):
+        return None
+    source = textures[index].get("source")
+    if not isinstance(source, int) or not 0 <= source < len(images):
+        return None
+    view = images[source].get("bufferView")
+    if not isinstance(view, int) or not 0 <= view < len(views):
+        return None
+    start, size = views[view].get("byteOffset", 0), views[view].get("byteLength", 0)
+    if not isinstance(start, int) or not isinstance(size, int) or start < 0 or size <= 0 or start + size > len(binary):
+        return None
+    return binary[start:start + size]
+
+
+# ---- the command line ----
+
+def safe_name(text):
+    name = re.sub(r"[^a-z0-9_]+", "_", text.lower()).strip("_")
+    return name or "model"
+
+
+def material_key(doc, text):
+    """The number of a material from its number or its name."""
+    materials = need_list(doc, "materials")
+    if re.fullmatch(r"-?\d+", text):
+        return int(text)
+    for number, material in enumerate(materials):
+        if material.get("name") == text:
+            return number
+    raise SplitError(f"the file has no material named {text}")
+
+
+def convert(data, prefix, total=DEFAULT_TRIS, fixed_text=(), scale=None, axes="x,y,z", flip_v=True, max_texture=2048, log=print):
+    """Return {path inside the output folder: bytes}."""
+    doc, binary = read_document(data)
+    try:
+        rows = mc.parse_map(axes)
+    except mc.ConvertError as error:
+        raise SplitError(str(error))
+    groups = collect(doc, binary)
+    fit(groups, scale, rows)
+    counts = {m: len(g.tris) for m, g in groups.items()}
+    fixed = {}
+    for text in fixed_text:
+        name, _, number = text.rpartition("=")
+        if not name or not number.isdigit():
+            raise SplitError("--budget needs MATERIAL=NUMBER")
+        key = material_key(doc, name)
+        if key not in groups:
+            raise SplitError(f"the material {name} has no triangle")
+        fixed[key] = min(int(number), MAX_PART_TRIS)
+    budget = split_budget(counts, total, fixed)
+    files = {}
+    for number, material in enumerate(sorted(groups)):
+        name = f"{prefix}_{number}"
+        places, tris, corners = make_part(groups[material], budget[material], flip_v)
+        files[f"model/{name}.csm"] = part_file(places, tris, corners, vertex_normals(places, tris))
+        picture = material_picture(doc, binary, material)
+        note = "no picture"
+        if picture is not None:
+            try:
+                picture, size, changed = fit_picture(picture, max_texture)
+                files[f"data/texture/{name}.png"] = picture
+                note = f"picture {size[0]}x{size[1]}" + (" (resized)" if changed else "")
+            except (SplitError, zlib.error, KeyError, IndexError, struct.error) as error:
+                note = f"no picture: {error}"
+        label = need_list(doc, "materials")[material].get("name", "") if 0 <= material < len(doc.get("materials", [])) else ""
+        log(f"{name}: material {material} {ascii(label)}: {counts[material]} -> {len(tris)} triangles, {len(places)} vertices, {note}")
+    return files
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(description="Convert a rigged glTF or VRM model to the parts of a mod, one for each material.")
+    parser.add_argument("input")
+    parser.add_argument("output", help="the folder for model/ and data/texture/")
+    parser.add_argument("--prefix", default=None, help="the name of the parts (the file name of the input by default)")
+    parser.add_argument("--tris", type=int, default=DEFAULT_TRIS, help="the triangles of all the parts together")
+    parser.add_argument("--budget", action="append", default=[], metavar="MATERIAL=N", help="the triangles of one material")
+    parser.add_argument("--scale", type=float, default=None, help="multiply each place by this number, in place of the fit into a cube")
+    parser.add_argument("--map", default="x,y,z", help="the axes of the output, for example x,z,-y")
+    parser.add_argument("--no-flip-v", action="store_true", help="keep the texture v as it is (glTF counts from the top)")
+    parser.add_argument("--max-texture", type=int, default=2048, help="the largest side of a picture, a power of two")
+    args = parser.parse_args(argv)
+    try:
+        path = Path(args.input)
+        if path.stat().st_size > mc.MAX_INPUT * 8:
+            raise SplitError("the input file is too large")
+        prefix = safe_name(args.prefix if args.prefix else path.stem)
+        if args.tris < MIN_PART_TRIS or args.max_texture < 1 or args.max_texture & (args.max_texture - 1):
+            raise SplitError("--tris is too small, or --max-texture is not a power of two")
+        files = convert(path.read_bytes(), prefix, args.tris, args.budget, args.scale, args.map, not args.no_flip_v, args.max_texture)
+        out = Path(args.output)
+        for relative, body in files.items():
+            target = out / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(body)
+    except (SplitError, mc.ConvertError, OSError) as error:
+        print(f"model_split: {error}", file=sys.stderr)
+        return 1
+    print(f"{len(files)} files in {args.output}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

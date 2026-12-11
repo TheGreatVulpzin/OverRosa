@@ -40,3 +40,23 @@ The axes and the direction of `v` that the game expects are not checked in the g
 ## Tests
 
 `tools/test_model_convert.py` has 33 tests: the OBJ and GLB cases, the refusals, every cut and every changed byte of a GLB, and JSON fields of a wrong type. One test holds the exact bytes of the output for a square. The same bytes are in the `badfiles` scenario of the client (`src/standalone/client_smoke_files.inc`), where the real reader loads them.
+
+## Models with many materials: `model_split.py`
+
+`tools/model_split.py` turns a rigged `.glb` or `.vrm` model (a character, for example) into the parts of a mod. It needs `mesh_simplify.py` and `model_convert.py` in the same folder. All three are in the SDK.
+
+```
+python -I tools/model_split.py <in.glb|in.vrm> <out folder> [--prefix NAME] [--tris N] [--budget MATERIAL=N] [--scale S] [--map x,y,z] [--no-flip-v] [--max-texture N]
+```
+
+- One part for each material: `model/<prefix>_<n>.csm` and `data/texture/<prefix>_<n>.png`. A block part names one model and one material slot, so each part gets its own picture.
+- The nodes and the skins are applied at the rest pose. The skeleton and the animations are not kept.
+- The model fits into a cube of side 1, unless `--scale` is given.
+- `mesh_simplify.py` reduces the triangles by edge collapse with the quadric error metric. The outline of the mesh stays closed, a seam of the texture is not crossed until no other collapse is left, and a collapse that turns a triangle over is refused. The budget `--tris` (30000 by default) is shared by the materials in proportion to the square root of their triangles. `--budget MATERIAL=N` sets one material by number or name.
+- The texture `v` is flipped (glTF counts from the top). `--no-flip-v` keeps it.
+- A picture that is not a power of two is resized to the nearest power of two. The client does not load other sizes.
+- Each file holds at most 8192 vertices and 8192 triangles.
+
+The tool is slow for large models (about 85 seconds for 144000 triangles). It runs when a pack is built, not in the game.
+
+Tests: `tools/test_mesh_simplify.py` and `tools/test_model_split.py`.
