@@ -7,6 +7,13 @@
 
 enum { BLOCKPARTS_TRIS_MIN = 1000, BLOCKPARTS_SETTLE_FRAMES = 70 };
 
+/* The built in part has more than 1000 triangles, and that tells its block from the other special blocks of the building. A model of
+ * the owner (SR_SMOKE_PARTS) can have any size, down to one triangle, and the building has only this one block. */
+static int blockparts_tris_min(void)
+{
+    return getenv("SR_SMOKE_PARTS") != NULL ? 1 : BLOCKPARTS_TRIS_MIN;
+}
+
 static int blockparts_find(const char *name)
 {
     int i;
@@ -44,7 +51,7 @@ static void blockparts_view(void)
             continue;
         for (i = 0; i < 512; i++)
             if ((block->interior[i] & 0xe0000000u) == 0x80000000u && (block->interior[i] & 0xffff) < SR_MAX_AREA_BLOCK &&
-                sr_data_area_block[block->interior[i] & 0xffff].num_tris >= BLOCKPARTS_TRIS_MIN) {
+                sr_data_area_block[block->interior[i] & 0xffff].num_tris >= blockparts_tris_min()) {
                 blockparts_cell = area->block_size;
                 blockparts_corner[0] = area->origin.x + ((float)block->pos[0] * 8.0f + (float)(i % 8)) * area->block_size;
                 blockparts_corner[1] = area->origin.y + ((float)block->pos[1] * 8.0f + (float)(i / 64)) * area->block_size;
@@ -78,8 +85,8 @@ static int blockparts(void)
         !click("blockpart") || !wait_screen(game_screen, INPUT_FRAMES, 0, STEP_MS, "building game")) return 0;
     block = blockparts_find("rooftop");
     if (!consent_assert("blockparts-block-found", block >= 0) ||
-        !consent_assert("blockparts-triangles", sr_data_area_block[block].num_tris >= BLOCKPARTS_TRIS_MIN) ||
-        !consent_assert("blockparts-vertices", sr_data_area_block[block].num_verts >= 3 * BLOCKPARTS_TRIS_MIN)) return 0;
+        !consent_assert("blockparts-triangles", sr_data_area_block[block].num_tris >= blockparts_tris_min()) ||
+        !consent_assert("blockparts-vertices", sr_data_area_block[block].num_verts >= 3 * blockparts_tris_min())) return 0;
     {
         static const char *const names[4] = {"blockparts-a", "blockparts-b", "blockparts-c", "blockparts-d"};
         int turn;

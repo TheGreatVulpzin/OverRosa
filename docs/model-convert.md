@@ -32,10 +32,10 @@ A refusal prints one line and the tool exits with code 1. It writes no file.
 ## The options
 
 - `--scale S` multiplies each position by `S`.
-- `--map x,z,-y` sets the axes of the output. Each term is an axis, with an optional minus. The default is `x,y,z`. A map that mirrors the model (for example `x,y,-z` or `x,z,y`) reverses the winding of each triangle, so the faces keep their front side. A map that only turns the model (for example `x,z,-y`) keeps the winding.
+- `--map x,z,-y` sets the axes of the output. Each term is an axis, with an optional minus. The default is `x,y,z`. A map that mirrors the model (for example `x,y,-z` or `x,z,y`) reverses the winding of each triangle, so the faces keep their front side. A map that only turns the model (for example `x,z,-y`) keeps the winding. After the map, the tool writes the second and the third corner of each triangle in the other order (with their texture corners), because the game draws the front of a triangle that way. Checked in the game with a cube of six colors: without this the player sees the inside of the model.
 - `--flip-v` uses `1 - v` for the texture coordinates.
 
-The axes and the direction of `v` that the game expects are not checked in the game yet. Check them with the model viewer of the debug executable and a test texture, then fix the defaults here.
+The axes and the direction of `v` that the game expects are not checked in the game yet (the order of the corners is, see above). Check them with the model viewer of the debug executable and a test texture, then fix the defaults here.
 
 ## Tests
 
@@ -55,7 +55,7 @@ python -I tools/model_split.py <in.glb|in.vrm> <out folder> [--prefix NAME] [--t
 - `mesh_simplify.py` reduces the triangles by edge collapse with the quadric error metric. The outline of the mesh stays closed, a seam of the texture is not crossed until no other collapse is left, and a collapse that turns a triangle over is refused. The budget `--tris` (30000 by default) is shared by the materials in proportion to the square root of their triangles. `--budget MATERIAL=N` sets one material by number or name.
 - The texture `v` is flipped (glTF counts from the top). `--no-flip-v` keeps it.
 - A picture that is not a power of two is resized to the nearest power of two. The client does not load other sizes.
-- The corners of each triangle are written in the opposite order to glTF, because the game draws the front of a triangle that way. Without this the face of a character is culled and the inside of the head shows. `--keep-winding` turns it off. `model_convert.py` does not do this yet and the order it needs is not checked in the game.
+- The corners of each triangle are written in the opposite order to glTF, because the game draws the front of a triangle that way. Without this the face of a character is culled and the inside of the head shows. `--keep-winding` turns it off. `model_convert.py` does the same.
 - Each file holds at most 8192 vertices and 8192 triangles.
 
 The reduction also stops when a material has lost more than 1 percent of its surface area, even if the triangle target is not reached. This keeps a thin sheet (hair) from getting holes. The result can have more triangles than `--tris`.

@@ -90,14 +90,14 @@ class ObjTests(unittest.TestCase):
         out, verts, tris = mc.convert(QUAD_OBJ, "a.obj")
         self.assertEqual((verts, tris), (4, 2))
         v, t, uv, shad = parse(out)
-        self.assertEqual(t, [(0, 1, 2), (0, 2, 3)])
-        self.assertEqual(uv[1], (0.0, 0.0, 1.0, 1.0, 0.0, 1.0))
+        self.assertEqual(t, [(0, 2, 1), (0, 3, 2)])
+        self.assertEqual(uv[1], (0.0, 0.0, 0.0, 1.0, 1.0, 1.0))
         self.assertIsNone(shad)
 
     def test_negative_indices(self):
         data = b"v 0 0 0\nv 1 0 0\nv 0 1 0\nf -3 -2 -1\n"
         out, verts, tris = mc.convert(data, "a.obj")
-        self.assertEqual(parse(out)[1], [(0, 1, 2)])
+        self.assertEqual(parse(out)[1], [(0, 2, 1)])
 
     def test_missing_texture_coordinates_are_zero(self):
         out, _, _ = mc.convert(b"v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n", "a.obj")
@@ -140,8 +140,8 @@ class GlbTests(unittest.TestCase):
         out, verts, tris = mc.convert(make_glb(TRIANGLE, TRIANGLE_UV, [0, 1, 2]), "a.glb")
         v, t, uv, _ = parse(out)
         self.assertEqual((verts, tris), (3, 1))
-        self.assertEqual(t, [(0, 1, 2)])
-        self.assertEqual(uv[0], (0.0, 0.0, 1.0, 0.0, 0.0, 1.0))
+        self.assertEqual(t, [(0, 2, 1)])
+        self.assertEqual(uv[0], (0.0, 0.0, 0.0, 1.0, 1.0, 0.0))
 
     def test_index_types(self):
         for index_type in (5121, 5123, 5125):
@@ -150,7 +150,7 @@ class GlbTests(unittest.TestCase):
 
     def test_no_indices(self):
         out, _, tris = mc.convert(make_glb(TRIANGLE + TRIANGLE), "a.glb")
-        self.assertEqual(parse(out)[1], [(0, 1, 2), (3, 4, 5)])
+        self.assertEqual(parse(out)[1], [(0, 2, 1), (3, 5, 4)])
 
     def test_refusals(self):
         def node_move(doc):
@@ -284,13 +284,13 @@ class TransformTests(unittest.TestCase):
 
     def test_axes_swap_keeps_the_winding(self):
         out, _, _ = mc.convert(QUAD_OBJ, "a.obj", axes="x,z,-y")
-        self.assertEqual(parse(out)[1][0], (0, 1, 2))
+        self.assertEqual(parse(out)[1][0], (0, 2, 1))
 
     def test_mirror_reverses_the_winding(self):
         out, _, _ = mc.convert(QUAD_OBJ, "a.obj", axes="x,y,-z")
         v, t, uv, _ = parse(out)
-        self.assertEqual(t[0], (0, 2, 1))
-        self.assertEqual(uv[0][2:4], (1.0, 1.0))
+        self.assertEqual(t[0], (0, 1, 2))
+        self.assertEqual(uv[0][2:4], (1.0, 0.0))
 
     def test_bad_axes(self):
         for axes in ("x,y", "x,x,y", "a,b,c", "x,y,z,w"):
@@ -311,7 +311,7 @@ class TransformTests(unittest.TestCase):
 
 
 GOLDEN = bytes.fromhex(
-    "43534d6f0200000056455254300000000000000000000000000000000000803f00000000000000000000803f0000803f00000000000000000000803f000000005452495318000000000000000100000002000000000000000200000003000000544558433000000000000000000000000000803f000000000000803f0000803f00000000000000000000803f0000803f000000000000803f"
+    "43534d6f0200000056455254300000000000000000000000000000000000803f00000000000000000000803f0000803f00000000000000000000803f000000005452495318000000000000000200000001000000000000000300000002000000544558433000000000000000000000000000803f0000803f0000803f000000000000000000000000000000000000803f0000803f0000803f"
 )
 
 

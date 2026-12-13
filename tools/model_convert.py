@@ -345,6 +345,13 @@ def chunk(tag, body):
 def write_csm2(mesh, smooth):
     verts = len(mesh.verts)
     tris = len(mesh.tris)
+    # The game draws the front of a triangle when its corners turn the other way than they do in OBJ and glTF. Written as they are, the
+    # faces of a model look inward and the player sees the inside. So the second and the third corner trade places, with their texture corners.
+    turned = Mesh()
+    turned.verts = mesh.verts
+    turned.tris = [(t[0], t[2], t[1]) for t in mesh.tris]
+    turned.uvs = [(c[0], c[2], c[1]) for c in mesh.uvs]
+    mesh = turned
     if verts < 1 or verts > MAX_VERTS or tris < 1 or tris > MAX_TRIS:
         raise ConvertError(f"the model has {verts} vertices and {tris} triangles. The limits are {MAX_VERTS} each")
     body = b"CSMo" + struct.pack("<I", 2)
