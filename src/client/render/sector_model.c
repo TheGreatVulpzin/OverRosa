@@ -195,6 +195,12 @@ static void add_special_block(const BlockSector *s, int index, uint32_t word, co
     float size = area->block_size;
     int first = tm->num_verts, i, k;
 
+    /* The mesh in work has room for a fixed number of vertices, quads and triangles. A block file of a mod can have many triangles (its
+     * parts join the mesh of the block), and a sector can hold many such blocks, so the block that does not fit is left out. */
+    if (first + block->num_verts > (int)(sizeof tm->verts / sizeof tm->verts[0]) ||
+        tm->num_quads + block->num_faces > (int)(sizeof tm->quads / sizeof tm->quads[0]) ||
+        tm->num_tris + block->num_tris > (int)(sizeof tm->tris / sizeof tm->tris[0]))
+        return;
     for (i = 0; i < FACE_TEXTURES; i++)
         textures[i] = s->textures[index][i];
     for (i = 0; i < block->num_verts; i++) {
