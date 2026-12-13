@@ -1,6 +1,6 @@
 # Modular content: the plan after 0.1
 
-Status: plan, 2026-12-09. S1 and S2 (the part marked "built") are built and merged. The rest is a plan. The owner decisions of 2026-12-09 (D1 to D7) are in section 9. The owner decides the open questions of section 9 before the work on a slice starts.
+Status: 2026-12-13. S1, S2, S2b, the first parts of S3 and S4, the first part of S5 (custom bodies) and steps 1 to 3 of S5b are built. The table in section 4 has the state of each slice. The rest is a plan. The owner decisions of 2026-12-09 (D1 to D7) are in section 9. The owner decides the open questions of section 9 before the work on a slice starts.
 
 ## 1. The goal
 
@@ -52,16 +52,17 @@ Checked in the code on 2026-12-04:
 | --- | --- | --- | --- | --- |
 | S1 | Registries for sounds, textures, models and human looks | Plays as before | No | Built |
 | S2 | Presentation API: sounds and HUD widgets | Ignores the packets | Yes, to call them | Built |
-| S2b | Presentation API: effects, entity looks, camera | Ignores the packets | Yes | Not started |
+| S2b | Presentation API: effects, entity looks, camera, tint, sky, marker, tags and text | Ignores the packets | Yes | Built (2026-12-10) |
 | S3 | Items and weapons as data (`items/<file>.ini`) | Refused or held | Yes, for the shop and rules | Part built: records, catalog, table, draw (see S3) |
 | S4 | Cars from templates (`content/<file>.ini`, `type=vehicle`) | Refused or held | Yes, to spawn and sell | Part built: records, catalog, table, model, car market (see S4) |
-| S5 | Generic objects as data: props and custom vehicles | Refused or held | Yes | Last slice (D5) |
+| S5 | Generic objects as data: props and custom vehicles | Refused or held | Yes | Part built: custom bodies in `content/` (2026-12-11). The rest is the last work (D5) |
+| S5b | Map formats with chunks: roles, shops, anchors, props and meta | Refused or held | Yes | Steps 1 to 3 built (see S5b for what is not done) |
 | S6 | Options, description and tags in `mod.ini`, and a Workshop tab | Not affected | No | Not started |
 | S6b | An example mod and a preview mode | Not affected | No | Not started |
 | S7 | The accepted mods and the stand-in: `fallback=`, `host_stand_in`, the hook of SubVulpes | Keeps playing where each new thing has a stand-in | Yes, for the hook | Not started |
 | S8 | Scripts: Lua in a sandbox on the server and the client, new rules and new types | Refused or held | Yes | Not started |
 
-### Done and missing (2026-12-04)
+### Done and missing (2026-12-04, updated 2026-12-13)
 
 Done:
 
@@ -72,8 +73,8 @@ Done:
 
 Missing:
 
-- S1: a way to apply a new human look to a human (it needs S2b, the entity look).
-- S2b, S3 (the records `items/<name>.ini`), S4, S5, S6, S6b, S7, S8, the acceptance demo, the budgets of each mod, `requires=` in `mod.ini`, the scripting design in code.
+- Written on 2026-12-04, and S1, S2 and S2b are built since. The slices that are not done are in the table of section 4.
+- S6, S6b, S7, S8, the acceptance demo, the budgets of each mod, `requires=` in `mod.ini`, the scripting design in code.
 - The owner decided the name of the dependency key: `requires=` (2026-12-08). The start values of the budgets are still open.
 - `instrumentation/tests/test_server_host.py` was unstable. It read the log before the host started, and the limit of one address left no room for the next call of the probe. Fixed on 2026-12-08 (branch `fix-server-host-test`): eight runs in a row passed.
 
