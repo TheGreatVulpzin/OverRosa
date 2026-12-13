@@ -670,6 +670,57 @@ def is_face(label):
     return any(w in label for w in FACE_WORDS) and not any(w in label for w in HAIR_WORDS)
 
 
+def list_materials(data):
+    """Describe each material that has triangles, for a tool that lets a person choose parts: a list of dicts in the order of the parts."""
+    doc, binary = read_document(data)
+    groups = collect(doc, binary)
+    materials = doc.get("materials", [])
+    result = []
+    for number, m in enumerate(sorted(groups)):
+        label = materials[m].get("name", "") if 0 <= m < len(materials) and isinstance(materials[m], dict) else ""
+        size = None
+        try:
+            picture = material_picture(doc, binary, m)
+            if picture is not None:
+                size = list(png_info(picture)[:2])
+        except (SplitError, zlib.error, KeyError, IndexError, struct.error):
+            size = None
+        result.append({"part": number, "material": m, "name": str(label), "triangles": len(groups[m].tris), "face": is_face(str(label).lower()),
+                       "picture": size})
+    return result
+
+
+SETTINGS_MAX = 1 << 20
+SETTINGS_KEYS = {"prefix": str, "tris": int, "budget": dict, "skip": list, "scale": (int, float), "map": str, "texture_mb": (int, float),
+                 "face_boost": (int, float), "max_texture": int, "dds": bool}
+
+
+def read_settings(path):
+    """The choices of a person, from a JSON file: one object with the keys of SETTINGS_KEYS. The file is data, so each value is checked."""
+    path = Path(path)
+    if path.stat().st_size > SETTINGS_MAX:
+        raise SplitError("the settings file is too large")
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        raise SplitError("the settings file is not JSON")
+    if not isinstance(value, dict):
+        raise SplitError("the settings file must hold one object")
+    for key, item in value.items():
+        wanted = SETTINGS_KEYS.get(key)
+        if wanted is None:
+            raise SplitError(f"the settings file has an unknown key: {ascii(key)}")
+        if not isinstance(item, wanted) or (isinstance(item, bool) and wanted is not bool):
+            raise SplitError(f"the settings key {key} has the wrong type")
+    for name, number in value.get("budget", {}).items():
+        if not isinstance(number, int) or isinstance(number, bool) or number < 0:
+            raise SplitError("a budget in the settings must be a whole number")
+    for item in value.get("skip", []):
+        if not isinstance(item, (str, int)) or isinstance(item, bool):
+            raise SplitError("a skip in the settings must be a material number or name")
+    return value
+
+
 def build_part(job):
     """The work for one material, in a process of its own: the mesh and the picture. Returns what convert needs."""
     group, target, flip_v, reverse, picture, sides, dds = job
@@ -692,8 +743,10 @@ def build_part(job):
 
 
 def convert(data, prefix, total=DEFAULT_TRIS, fixed_text=(), scale=None, axes="x,y,z", flip_v=True, max_texture=2048, log=print, reverse=True,
-            texture_mb=DEFAULT_TEXTURE_MB, workers=1, face_boost=FACE_BOOST, dds=False):
-    """Return {path inside the output folder: bytes}. workers above 1 builds the materials in that many processes."""
+            texture_mb=DEFAULT_TEXTURE_MB, workers=1, face_boost=FACE_BOOST, dds=False, skip=()):
+    """Return {path inside the output folder: bytes}. workers above 1 builds the materials in that many processes.
+    skip lists materials (a number or a name) to leave out. The fit into the cube uses all the materials, so the parts that stay keep their place,
+    and a part keeps the number it has with no skip, so a name does not change when another part is left out."""
     doc, binary = read_document(data)
     try:
         rows = mc.parse_map(axes)
@@ -701,6 +754,14 @@ def convert(data, prefix, total=DEFAULT_TRIS, fixed_text=(), scale=None, axes="x
         raise SplitError(str(error))
     groups = collect(doc, binary)
     fit(groups, scale, rows)
+    all_order = sorted(groups)
+    for item in skip:
+        key = material_key(doc, str(item))
+        if key not in groups:
+            raise SplitError(f"the material {item} has no triangle, so it cannot be skipped")
+        del groups[key]
+    if not groups:
+        raise SplitError("every material is skipped")
     counts = {m: len(g.tris) for m, g in groups.items()}
     fixed = {}
     for text in fixed_text:
@@ -735,8 +796,8 @@ def convert(data, prefix, total=DEFAULT_TRIS, fixed_text=(), scale=None, axes="x
     else:
         results = [build_part(job) for job in jobs]
     files = {}
-    for number, (material, result) in enumerate(zip(order, results)):
-        name = f"{prefix}_{number}"
+    for material, result in zip(order, results):
+        name = f"{prefix}_{all_order.index(material)}"
         model, png, note, tri_count, vert_count = result
         files[f"model/{name}.csm"] = model
         if png is not None:
@@ -748,29 +809,50 @@ def convert(data, prefix, total=DEFAULT_TRIS, fixed_text=(), scale=None, axes="x
 def main(argv):
     parser = argparse.ArgumentParser(description="Convert a rigged glTF or VRM model to the parts of a mod, one for each material.")
     parser.add_argument("input")
-    parser.add_argument("output", help="the folder for model/ and data/texture/")
+    parser.add_argument("output", nargs="?", default=None, help="the folder for model/ and data/texture/ (not needed with --list)")
+    parser.add_argument("--list", action="store_true", help="print the materials as JSON (part, material, name, triangles, face, picture size) and stop")
+    parser.add_argument("--skip", action="append", default=[], metavar="MATERIAL", help="leave out the part of this material (a number or a name)")
+    parser.add_argument("--settings", default=None, metavar="FILE", help="a JSON file with the choices of a person; an option of the command line wins")
     parser.add_argument("--prefix", default=None, help="the name of the parts (the file name of the input by default)")
-    parser.add_argument("--tris", type=int, default=DEFAULT_TRIS, help="the triangles of all the parts together")
+    parser.add_argument("--tris", type=int, default=None, help="the triangles of all the parts together")
     parser.add_argument("--budget", action="append", default=[], metavar="MATERIAL=N", help="the triangles of one material")
     parser.add_argument("--scale", type=float, default=None, help="multiply each place by this number, in place of the fit into a cube")
-    parser.add_argument("--map", default="x,y,z", help="the axes of the output, for example x,z,-y")
+    parser.add_argument("--map", default=None, help="the axes of the output, for example x,z,-y")
     parser.add_argument("--no-flip-v", action="store_true", help="keep the texture v as it is (glTF counts from the top)")
     parser.add_argument("--keep-winding", action="store_true", help="do not reverse the corners of the triangles (the game needs them reversed)")
-    parser.add_argument("--texture-mb", type=float, default=DEFAULT_TEXTURE_MB, help="the pictures together take at most this many megabytes in the video memory (RGBA, no mip levels)")
-    parser.add_argument("--face-boost", type=float, default=FACE_BOOST, help="the weight of a face material in the share of the triangles (1 turns it off)")
+    parser.add_argument("--texture-mb", type=float, default=None, help="the pictures together take at most this many megabytes in the video memory (RGBA, no mip levels)")
+    parser.add_argument("--face-boost", type=float, default=None, help="the weight of a face material in the share of the triangles (1 turns it off)")
     parser.add_argument("--jobs", type=int, default=0, help="the number of processes (0 takes the number of processors)")
     parser.add_argument("--dds", action="store_true", help="write the pictures as DXT1 files with a chain of levels (needs numpy); the client keeps them compressed, a quarter of the memory of a PNG")
-    parser.add_argument("--max-texture", type=int, default=2048, help="the largest side of a picture, a power of two")
+    parser.add_argument("--max-texture", type=int, default=None, help="the largest side of a picture, a power of two")
     args = parser.parse_args(argv)
     try:
         path = Path(args.input)
         if path.stat().st_size > mc.MAX_INPUT * 8:
             raise SplitError("the input file is too large")
-        prefix = safe_name(args.prefix if args.prefix else path.stem)
-        if args.tris < MIN_PART_TRIS or args.max_texture < 1 or args.max_texture & (args.max_texture - 1):
+        if args.list:
+            print(json.dumps(list_materials(path.read_bytes()), indent=2))
+            return 0
+        if args.output is None:
+            raise SplitError("the output folder is missing")
+        chosen = read_settings(args.settings) if args.settings else {}
+        prefix = safe_name(args.prefix or chosen.get("prefix") or path.stem)
+        tris = args.tris if args.tris is not None else chosen.get("tris", DEFAULT_TRIS)
+        max_texture = args.max_texture if args.max_texture is not None else chosen.get("max_texture", 2048)
+        if tris < MIN_PART_TRIS or max_texture < 1 or max_texture & (max_texture - 1):
             raise SplitError("--tris is too small, or --max-texture is not a power of two")
-        files = convert(path.read_bytes(), prefix, args.tris, args.budget, args.scale, args.map, not args.no_flip_v, args.max_texture, reverse=not args.keep_winding,
-                       texture_mb=args.texture_mb, dds=args.dds, workers=args.jobs if args.jobs > 0 else (os.cpu_count() or 1), face_boost=args.face_boost)
+        # A budget of the command line replaces the budget of the same material in the file.
+        budgets = {str(name): number for name, number in chosen.get("budget", {}).items()}
+        for text in args.budget:
+            name, _, number = text.rpartition("=")
+            budgets[name] = number
+        budget_text = [f"{name}={number}" for name, number in budgets.items()]
+        files = convert(path.read_bytes(), prefix, tris, budget_text, args.scale if args.scale is not None else chosen.get("scale"),
+                       args.map or chosen.get("map", "x,y,z"), not args.no_flip_v, max_texture, reverse=not args.keep_winding,
+                       texture_mb=args.texture_mb if args.texture_mb is not None else chosen.get("texture_mb", DEFAULT_TEXTURE_MB),
+                       dds=args.dds or chosen.get("dds", False), workers=args.jobs if args.jobs > 0 else (os.cpu_count() or 1),
+                       face_boost=args.face_boost if args.face_boost is not None else chosen.get("face_boost", FACE_BOOST),
+                       skip=list(chosen.get("skip", [])) + args.skip)
         out = Path(args.output)
         for relative, body in files.items():
             target = out / relative

@@ -156,6 +156,43 @@ class SplitTests(unittest.TestCase):
         finally:
             sp.np = saved
 
+    def test_the_list_describes_each_material(self):
+        listing = sp.list_materials(two_material_glb())
+        self.assertEqual([(m["part"], m["material"], m["name"], m["triangles"], m["picture"]) for m in listing],
+                         [(0, 0, "a", 2, None), (1, 1, "b", 2, None)])
+        json.dumps(listing)
+
+    def test_a_skipped_material_is_left_out_and_the_others_keep_name_and_place(self):
+        full = sp.convert(two_material_glb(), "x", log=lambda s: None)
+        for skip in (["a"], [0], ["0"]):
+            part = sp.convert(two_material_glb(), "x", log=lambda s: None, skip=skip)
+            self.assertEqual(sorted(part), ["model/x_1.csm"])
+            self.assertEqual(part["model/x_1.csm"], full["model/x_1.csm"])
+        with self.assertRaises(sp.SplitError):
+            sp.convert(two_material_glb(), "x", log=lambda s: None, skip=["a", "b"])
+        with self.assertRaises(sp.SplitError):
+            sp.convert(two_material_glb(), "x", log=lambda s: None, skip=["nothing"])
+
+    def test_settings_file_is_checked_and_the_command_line_wins(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            glb = Path(folder) / "m.glb"
+            glb.write_bytes(two_material_glb())
+            good = Path(folder) / "s.json"
+            good.write_text(json.dumps({"prefix": "from_file", "skip": ["a"], "budget": {"b": 1}}))
+            out = Path(folder) / "o1"
+            self.assertEqual(sp.main([str(glb), str(out), "--settings", str(good), "--prefix", "cmd"]), 0)
+            self.assertEqual(sorted(p.name for p in (out / "model").iterdir()), ["cmd_1.csm"])
+            bad = [{"tris": "many"}, {"tris": True}, {"unknown": 1}, {"skip": [[1]]}, {"budget": {"a": -1}}, [1], {"dds": 1}]
+            for value in bad:
+                file = Path(folder) / "bad.json"
+                file.write_text(json.dumps(value))
+                with self.assertRaises(sp.SplitError, msg=str(value)):
+                    sp.read_settings(file)
+            file.write_text("not json")
+            with self.assertRaises(sp.SplitError):
+                sp.read_settings(file)
+
     def test_a_cut_file_is_refused(self):
         glb = two_material_glb()
         for cut in range(0, len(glb), 37):
