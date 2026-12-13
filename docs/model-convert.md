@@ -46,7 +46,7 @@ The axes and the direction of `v` that the game expects are not checked in the g
 `tools/model_split.py` turns a rigged `.glb` or `.vrm` model (a character, for example) into the parts of a mod. It needs `mesh_simplify.py` and `model_convert.py` in the same folder. All three are in the SDK.
 
 ```
-python -I tools/model_split.py <in.glb|in.vrm> <out folder> [--prefix NAME] [--tris N] [--budget MATERIAL=N] [--scale S] [--map x,y,z] [--no-flip-v] [--max-texture N]
+python -I tools/model_split.py <in.glb|in.vrm> <out folder> [--prefix NAME] [--tris N] [--budget MATERIAL=N] [--scale S] [--map x,y,z] [--no-flip-v] [--max-texture N] [--texture-mb MB] [--face-boost F] [--jobs N]
 ```
 
 - One part for each material: `model/<prefix>_<n>.csm` and `data/texture/<prefix>_<n>.png`. A block part names one model and one material slot, so each part gets its own picture.
@@ -61,6 +61,9 @@ python -I tools/model_split.py <in.glb|in.vrm> <out folder> [--prefix NAME] [--t
 The reduction also stops when a material has lost more than 1 percent of its surface area, even if the triangle target is not reached. This keeps a thin sheet (hair) from getting holes. The result can have more triangles than `--tris`.
 
 A face has thin layers (lashes, mouth, eyelids) that the reduction destroys when the budget is low. Give the head material a high budget, for example `--budget 2=8192`, and take the triangles from the body and the clothes.
+The tool does this by itself for a material with `face`, `head`, `eye`, `mouth`, `brow`, `lash`, `teeth` or a matching Chinese or Japanese character in its name: the weight of its share is 3 times larger (`--face-boost`, 1 turns it off). `--budget` still sets a number by hand. The materials build in separate processes (`--jobs`, one for each processor by default), so the time is the time of the largest material. The tool reads and resizes the PNG pictures with the Python standard library only, and this is the slow part: about 25 seconds for a picture of 2048 by 2048 (the filter of PNG that predicts each byte from its neighbors). A picture that is already a power of two within the limits goes through with its own bytes and costs nothing. The model of the example (144 thousand triangles, six pictures of 2048) takes about 3 minutes.
+
+The pictures of all the parts together stay within `--texture-mb` (32 by default) as RGBA. While they take more, the largest one loses half of each side. Six pictures of 2048 by 2048 take 96 MB in the video memory, and with this limit they take about 32 MB.
 
 The tool is slow for large models (about 85 seconds for 144000 triangles). It runs when a pack is built, not in the game.
 

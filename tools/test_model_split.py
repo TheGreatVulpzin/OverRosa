@@ -88,6 +88,60 @@ class SplitTests(unittest.TestCase):
         same, size, changed = sp.fit_picture(sp.png_encode(4, 4, bytes(64)), 2048)
         self.assertFalse(changed)
 
+    def test_a_face_material_gets_a_larger_share(self):
+        counts = {0: 10000, 1: 10000}
+        plain = sp.split_budget(counts, 4000, {})
+        boosted = sp.split_budget(counts, 4000, {}, {1: 3.0})
+        self.assertEqual(plain[0], plain[1])
+        self.assertGreater(boosted[1], 2 * boosted[0])
+        self.assertTrue(sp.is_face("n00_face_00_skin"))
+        self.assertTrue(sp.is_face("头部"))
+        self.assertFalse(sp.is_face("头发"))
+        self.assertFalse(sp.is_face("hair_front"))
+
+    def test_the_texture_budget_halves_the_largest_picture(self):
+        sides = sp.texture_sides({0: (2048, 2048), 1: (512, 512)}, 2048, 8 * 1024 * 1024)
+        self.assertEqual(sides[1], (512, 512))
+        self.assertEqual(sides[0], (1024, 1024))
+        self.assertLessEqual(sum(w * h * 4 for w, h in sides.values()), 8 * 1024 * 1024)
+        same = sp.texture_sides({0: (300, 100)}, 2048, 1 << 30)
+        self.assertEqual(same[0], (256, 128))
+
+    def test_processes_give_the_same_files(self):
+        data = two_material_glb()
+        self.assertEqual(sp.convert(data, "p", log=lambda text: None, workers=1), sp.convert(data, "p", log=lambda text: None, workers=2))
+
+    def test_every_png_filter_decodes(self):
+        import random
+        import zlib
+        random.seed(3)
+        width, height, bpp = 9, 10, 4
+        pixels = [bytes(random.randrange(256) for _ in range(width * bpp)) for _ in range(height)]
+
+        def paeth(a, b, c):
+            p = a + b - c
+            pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+            return a if pa <= pb and pa <= pc else b if pb <= pc else c
+
+        raw = b""
+        for y, row in enumerate(pixels):
+            kind = y % 5
+            above = pixels[y - 1] if y else bytes(len(row))
+            out = bytearray()
+            for i, v in enumerate(row):
+                left = row[i - bpp] if i >= bpp else 0
+                corner = above[i - bpp] if i >= bpp else 0
+                guess = (0, left, above[i], (left + above[i]) // 2, paeth(left, above[i], corner))[kind]
+                out.append((v - guess) & 255)
+            raw += bytes([kind]) + bytes(out)
+
+        def piece(tag, body):
+            return struct.pack(">I", len(body)) + tag + body + struct.pack(">I", zlib.crc32(tag + body))
+
+        png = (b"\x89PNG\r\n\x1a\n" + piece(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)) +
+               piece(b"IDAT", zlib.compress(raw)) + piece(b"IEND", b""))
+        self.assertEqual(sp.png_decode(png), (width, height, b"".join(pixels)))
+
     def test_a_cut_file_is_refused(self):
         glb = two_material_glb()
         for cut in range(0, len(glb), 37):

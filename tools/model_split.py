@@ -25,8 +25,12 @@ The tool reads the file as data. It never runs anything in it. It refuses a file
 past its buffer, and a number that is not finite.
 """
 import argparse
+import concurrent.futures
+import itertools
 import json
 import math
+import operator
+import os
 import re
 import struct
 import sys
@@ -42,6 +46,12 @@ MAX_NODES = 100_000
 MAX_PART_VERTS = mc.MAX_VERTS
 MAX_PART_TRIS = mc.MAX_TRIS
 DEFAULT_TRIS = 30000
+DEFAULT_TEXTURE_MB = 32
+# A face has thin layers (lashes, mouth, eyelids) that break when the budget is low, so a material with one of these words in its name
+# gets a larger share of the triangles.
+FACE_WORDS = ("face", "head", "eye", "iris", "mouth", "brow", "lash", "teeth", "tongue", "头", "脸", "顔", "眼", "目", "口", "嘴", "眉", "睫")
+HAIR_WORDS = ("hair", "发", "髪")
+FACE_BOOST = 3.0
 MIN_PART_TRIS = 12
 COMPONENT = {5120: ("b", 1), 5121: ("B", 1), 5122: ("h", 2), 5123: ("H", 2), 5125: ("I", 4), 5126: ("f", 4)}
 WIDTH = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
@@ -322,14 +332,16 @@ def fit(groups, scale, rows):
         group.positions = [tuple((p[k] - low[k]) * factor + shift[k] for k in range(3)) for p in group.positions]
 
 
-def split_budget(counts, total, fixed):
+def split_budget(counts, total, fixed, boost=None):
     """The number of triangles for each material: proportional to the square root of its triangles, never above its own count, at most
-    8192, at least a few. The materials in fixed keep their number. What a capped material does not use goes to the others."""
+    8192, at least a few. The materials in fixed keep their number. What a capped material does not use goes to the others. A material in
+    boost has its weight multiplied."""
+    boost = boost or {}
     budget = dict(fixed)
     free = [m for m in counts if m not in fixed]
     left = total - sum(fixed.values())
     while free:
-        weights = {m: math.sqrt(counts[m]) for m in free}
+        weights = {m: math.sqrt(counts[m]) * boost.get(m, 1.0) for m in free}
         weight_sum = sum(weights.values())
         capped = []
         for m in free:
@@ -412,6 +424,51 @@ def png_info(data):
     return width, height, depth, color, interlace
 
 
+def at_row(y, stride):
+    return y * (stride + 1)
+
+
+def unfilter(kind, line, previous, bpp):
+    """Undo the PNG filter of one row. The work goes by channel, so most of it runs in C (add, accumulate) and the loops stay short."""
+    stride = len(line)
+    if kind == 0:
+        return line
+    if kind == 2:
+        return bytearray(map(255 .__and__, map(operator.add, line, previous)))
+    if kind not in (1, 3, 4):
+        raise SplitError("a PNG has a bad filter")
+    for c in range(bpp):
+        cur = list(line[c::bpp])
+        up = previous[c::bpp]
+        if kind == 1:
+            done = bytes(map(255 .__and__, itertools.accumulate(cur)))
+        elif kind == 3:
+            left = 0
+            done = bytearray(len(cur))
+            for i, v in enumerate(cur):
+                left = (v + (left + up[i]) // 2) & 255
+                done[i] = left
+        else:
+            a = c_ = 0
+            done = bytearray(len(cur))
+            for i, v in enumerate(cur):
+                b = up[i]
+                pa = b - c_
+                pb = a - c_
+                pc = a + b - c_ - c_
+                if pa < 0:
+                    pa = -pa
+                if pb < 0:
+                    pb = -pb
+                if pc < 0:
+                    pc = -pc
+                a = (v + (a if pa <= pb and pa <= pc else b if pb <= pc else c_)) & 255
+                done[i] = a
+                c_ = b
+        line[c::bpp] = bytes(done)
+    return line
+
+
 def png_decode(data):
     """Return (width, height, RGBA bytes) of an 8 bit PNG that is not interlaced."""
     width, height, depth, color, interlace = png_info(data)
@@ -433,47 +490,24 @@ def png_decode(data):
     alpha = chunks.get(b"tRNS", b"")
     out = bytearray(width * height * 4)
     previous = bytearray(stride)
-    at = 0
     for y in range(height):
-        kind = raw[at]
-        line = bytearray(raw[at + 1:at + 1 + stride])
-        at += 1 + stride
-        if kind == 1:
-            for i in range(bpp, stride):
-                line[i] = (line[i] + line[i - bpp]) & 255
-        elif kind == 2:
-            for i in range(stride):
-                line[i] = (line[i] + previous[i]) & 255
-        elif kind == 3:
-            for i in range(stride):
-                left = line[i - bpp] if i >= bpp else 0
-                line[i] = (line[i] + (left + previous[i]) // 2) & 255
-        elif kind == 4:
-            for i in range(stride):
-                a = line[i - bpp] if i >= bpp else 0
-                b = previous[i]
-                c = previous[i - bpp] if i >= bpp else 0
-                pa, pb, pc = abs(b - c), abs(a - c), abs(a + b - 2 * c)
-                line[i] = (line[i] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
-        elif kind != 0:
-            raise SplitError("a PNG has a bad filter")
-        for x in range(width):
-            o = (y * width + x) * 4
-            if color == 6:
-                out[o:o + 4] = line[x * 4:x * 4 + 4]
-            elif color == 2:
-                out[o:o + 3] = line[x * 3:x * 3 + 3]
-                out[o + 3] = 255
-            elif color == 0:
-                out[o] = out[o + 1] = out[o + 2] = line[x]
-                out[o + 3] = 255
-            elif color == 4:
-                out[o] = out[o + 1] = out[o + 2] = line[x * 2]
-                out[o + 3] = line[x * 2 + 1]
-            else:
-                index = line[x]
-                out[o:o + 3] = palette[index * 3:index * 3 + 3]
-                out[o + 3] = alpha[index] if index < len(alpha) else 255
+        kind = raw[at_row(y, stride)]
+        line = unfilter(kind, bytearray(raw[at_row(y, stride) + 1:at_row(y, stride) + 1 + stride]), previous, bpp)
+        row = bytearray(width * 4)
+        if color == 6:
+            row = line
+        elif color == 2:
+            row[0::4], row[1::4], row[2::4], row[3::4] = line[0::3], line[1::3], line[2::3], b"\xff" * width
+        elif color == 0:
+            row[0::4] = row[1::4] = row[2::4] = line
+            row[3::4] = b"\xff" * width
+        elif color == 4:
+            row[0::4] = row[1::4] = row[2::4] = line[0::2]
+            row[3::4] = line[1::2]
+        else:
+            table = [palette[i * 3:i * 3 + 3] + bytes([alpha[i] if i < len(alpha) else 255]) for i in range(256)]
+            row = bytearray(b"".join(table[i] for i in line))
+        out[y * width * 4:(y + 1) * width * 4] = row
         previous = line
     return width, height, bytes(out)
 
@@ -496,10 +530,10 @@ def power_of_two(n, limit):
     return min(best, limit)
 
 
-def fit_picture(data, max_side):
+def fit_picture(data, max_side, sides=None):
     """The picture as it must be in the mod: the same bytes when both sides are a power of two and not above max_side."""
     width, height, depth, color, interlace = png_info(data)
-    new_w, new_h = power_of_two(width, max_side), power_of_two(height, max_side)
+    new_w, new_h = sides if sides is not None else (power_of_two(width, max_side), power_of_two(height, max_side))
     if (new_w, new_h) == (width, height):
         return data, (width, height), False
     width, height, rgba = png_decode(data)
@@ -510,6 +544,19 @@ def fit_picture(data, max_side):
             sx = x * width // new_w
             out[(y * new_w + x) * 4:(y * new_w + x) * 4 + 4] = rgba[(sy * width + sx) * 4:(sy * width + sx) * 4 + 4]
     return png_encode(new_w, new_h, bytes(out)), (new_w, new_h), True
+
+
+def texture_sides(sizes, max_side, budget_bytes):
+    """The side of each picture (width, height): a power of two, at most max_side, and the pictures together take at most budget_bytes as
+    RGBA. While they take more, the largest picture loses half of each side."""
+    sides = {k: (power_of_two(w, max_side), power_of_two(h, max_side)) for k, (w, h) in sizes.items()}
+    while sum(w * h * 4 for w, h in sides.values()) > budget_bytes:
+        key = max(sides, key=lambda k: sides[k][0] * sides[k][1])
+        w, h = sides[key]
+        if w * h <= 4:
+            break
+        sides[key] = (max(1, w // 2), max(1, h // 2))
+    return sides
 
 
 def material_picture(doc, binary, material):
@@ -554,8 +601,29 @@ def material_key(doc, text):
     raise SplitError(f"the file has no material named {text}")
 
 
-def convert(data, prefix, total=DEFAULT_TRIS, fixed_text=(), scale=None, axes="x,y,z", flip_v=True, max_texture=2048, log=print, reverse=True):
-    """Return {path inside the output folder: bytes}."""
+def is_face(label):
+    return any(w in label for w in FACE_WORDS) and not any(w in label for w in HAIR_WORDS)
+
+
+def build_part(job):
+    """The work for one material, in a process of its own: the mesh and the picture. Returns what convert needs."""
+    group, target, flip_v, reverse, picture, sides = job
+    places, tris, corners = make_part(group, target, flip_v)
+    model = part_file(places, tris, corners, vertex_normals(places, tris), reverse)
+    note = "no picture"
+    png = None
+    if picture is not None:
+        try:
+            png, size, changed = fit_picture(picture, 1, sides)
+            note = f"picture {size[0]}x{size[1]}" + (" (resized)" if changed else "")
+        except (SplitError, zlib.error, KeyError, IndexError, struct.error) as error:
+            note = f"no picture: {error}"
+    return model, png, note, len(tris), len(places)
+
+
+def convert(data, prefix, total=DEFAULT_TRIS, fixed_text=(), scale=None, axes="x,y,z", flip_v=True, max_texture=2048, log=print, reverse=True,
+            texture_mb=DEFAULT_TEXTURE_MB, workers=1, face_boost=FACE_BOOST):
+    """Return {path inside the output folder: bytes}. workers above 1 builds the materials in that many processes."""
     doc, binary = read_document(data)
     try:
         rows = mc.parse_map(axes)
@@ -573,23 +641,35 @@ def convert(data, prefix, total=DEFAULT_TRIS, fixed_text=(), scale=None, axes="x
         if key not in groups:
             raise SplitError(f"the material {name} has no triangle")
         fixed[key] = min(int(number), MAX_PART_TRIS)
-    budget = split_budget(counts, total, fixed)
+    materials = doc.get("materials", [])
+    labels = {m: (materials[m].get("name", "") if 0 <= m < len(materials) and isinstance(materials[m], dict) else "") for m in groups}
+    boost = {m: face_boost for m in groups if is_face(str(labels[m]).lower())}
+    budget = split_budget(counts, total, fixed, boost)
+    order = sorted(groups)
+    pictures = {m: material_picture(doc, binary, m) for m in order}
+    sizes = {}
+    for m, picture in pictures.items():
+        try:
+            if picture is not None:
+                width, height = png_info(picture)[:2]
+                sizes[m] = (width, height)
+        except (SplitError, zlib.error, KeyError, IndexError, struct.error):
+            pictures[m] = None
+    sides = texture_sides(sizes, max_texture, int(texture_mb * 1024 * 1024))
+    jobs = [(groups[m], budget[m], flip_v, reverse, pictures[m], sides.get(m)) for m in order]
+    if workers > 1 and len(jobs) > 1:
+        with concurrent.futures.ProcessPoolExecutor(max_workers=min(workers, len(jobs))) as pool:
+            results = list(pool.map(build_part, jobs))
+    else:
+        results = [build_part(job) for job in jobs]
     files = {}
-    for number, material in enumerate(sorted(groups)):
+    for number, (material, result) in enumerate(zip(order, results)):
         name = f"{prefix}_{number}"
-        places, tris, corners = make_part(groups[material], budget[material], flip_v)
-        files[f"model/{name}.csm"] = part_file(places, tris, corners, vertex_normals(places, tris), reverse)
-        picture = material_picture(doc, binary, material)
-        note = "no picture"
-        if picture is not None:
-            try:
-                picture, size, changed = fit_picture(picture, max_texture)
-                files[f"data/texture/{name}.png"] = picture
-                note = f"picture {size[0]}x{size[1]}" + (" (resized)" if changed else "")
-            except (SplitError, zlib.error, KeyError, IndexError, struct.error) as error:
-                note = f"no picture: {error}"
-        label = need_list(doc, "materials")[material].get("name", "") if 0 <= material < len(doc.get("materials", [])) else ""
-        log(f"{name}: material {material} {ascii(label)}: {counts[material]} -> {len(tris)} triangles, {len(places)} vertices, {note}")
+        model, png, note, tri_count, vert_count = result
+        files[f"model/{name}.csm"] = model
+        if png is not None:
+            files[f"data/texture/{name}.png"] = png
+        log(f"{name}: material {material} {ascii(labels[material])}: {counts[material]} -> {tri_count} triangles, {vert_count} vertices, {note}")
     return files
 
 
@@ -604,6 +684,9 @@ def main(argv):
     parser.add_argument("--map", default="x,y,z", help="the axes of the output, for example x,z,-y")
     parser.add_argument("--no-flip-v", action="store_true", help="keep the texture v as it is (glTF counts from the top)")
     parser.add_argument("--keep-winding", action="store_true", help="do not reverse the corners of the triangles (the game needs them reversed)")
+    parser.add_argument("--texture-mb", type=float, default=DEFAULT_TEXTURE_MB, help="the pictures together take at most this many megabytes in the video memory (RGBA, no mip levels)")
+    parser.add_argument("--face-boost", type=float, default=FACE_BOOST, help="the weight of a face material in the share of the triangles (1 turns it off)")
+    parser.add_argument("--jobs", type=int, default=0, help="the number of processes (0 takes the number of processors)")
     parser.add_argument("--max-texture", type=int, default=2048, help="the largest side of a picture, a power of two")
     args = parser.parse_args(argv)
     try:
@@ -613,7 +696,8 @@ def main(argv):
         prefix = safe_name(args.prefix if args.prefix else path.stem)
         if args.tris < MIN_PART_TRIS or args.max_texture < 1 or args.max_texture & (args.max_texture - 1):
             raise SplitError("--tris is too small, or --max-texture is not a power of two")
-        files = convert(path.read_bytes(), prefix, args.tris, args.budget, args.scale, args.map, not args.no_flip_v, args.max_texture, reverse=not args.keep_winding)
+        files = convert(path.read_bytes(), prefix, args.tris, args.budget, args.scale, args.map, not args.no_flip_v, args.max_texture, reverse=not args.keep_winding,
+                       texture_mb=args.texture_mb, workers=args.jobs if args.jobs > 0 else (os.cpu_count() or 1), face_boost=args.face_boost)
         out = Path(args.output)
         for relative, body in files.items():
             target = out / relative
