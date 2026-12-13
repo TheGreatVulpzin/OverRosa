@@ -137,6 +137,23 @@ static void bad_names(void)
                                                          first_run.count == 0 && asset_kind_info(ASSET_KIND_COUNT) == NULL);
 }
 
+/* A texture can be a PNG or a compressed picture (.dds). The same name in both files is one entry. */
+static void compressed_pictures(void)
+{
+    static const File files[] = {{"texture/flag.png", 1}, {"texture/flag.dds", 1}, {"texture/sky.dds", 1}, {"texture/Sky.png", 1},
+                                 {"texture/font01.dds", 1}, {"sound/horn.dds", 1}};
+    AssetRegistryMod mod = {"mod.a", files, sizeof files[0], 6};
+    char name[ASSET_REGISTRY_NAME_SIZE];
+
+    check("a name in two extensions is one entry, and a base name has no number",
+          asset_registry_build(&first_run, ASSET_KIND_TEXTURE, &mod, 1) >= 2 && asset_registry_find_key(&first_run, "mod.a:flag") >= 0 &&
+              asset_registry_find_key(&first_run, "mod.a:sky") >= 0 && asset_registry_find_key(&first_run, "mod.a:font01") == -1);
+    check("the two names count as two entries", first_run.count == 2);
+    check("only the texture folder has the second extension", !asset_kind_new_file(ASSET_KIND_SOUND, "sound/horn.dds", name));
+    check("a dds name is a new file of the texture kind", asset_kind_new_file(ASSET_KIND_TEXTURE, "texture/flag.dds", name) && strcmp(name, "flag") == 0);
+    check("a base name in dds is not new", !asset_kind_new_file(ASSET_KIND_TEXTURE, "texture/mic.dds", name));
+}
+
 static void name_twice(void)
 {
     static const AssetRegistryName names[] = {{"mod.a", "siren"}, {"mod.a", "SIREN"}, {"mod.a", "siren"}, {"mod.a", "bell"}};
@@ -171,6 +188,7 @@ int main(void)
     full_table();
     bad_names();
     name_twice();
+    compressed_pictures();
     same_file_name_in_two_mods();
     printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

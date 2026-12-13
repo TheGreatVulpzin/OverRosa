@@ -252,7 +252,7 @@ target_compile_definitions(overrosa_host PRIVATE _CRT_SECURE_NO_WARNINGS)
 target_link_libraries(overrosa_host PRIVATE ws2_32 bcrypt)
 
 # Test of the shared rules for models, sounds and pictures, and of the deep scan of the host catalog.
-add_executable(test_media_check instrumentation/tests/test_media_check.c src/common/media_check.c src/common/item_records.c src/common/vehicle_records.c src/common/vehicle_catalog.c src/common/content_file.c src/common/map_check.c src/common/building_chunks.c src/common/city_chunks.c src/common/block_chunks.c src/common/chunk_file.c src/host/host_catalog.c
+add_executable(test_media_check instrumentation/tests/test_media_check.c src/common/media_check.c src/common/dds_decode.c src/common/item_records.c src/common/vehicle_records.c src/common/vehicle_catalog.c src/common/content_file.c src/common/map_check.c src/common/building_chunks.c src/common/city_chunks.c src/common/block_chunks.c src/common/chunk_file.c src/host/host_catalog.c
     src/common/offer.c src/common/json_read.c src/common/sha256.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c)
 target_include_directories(test_media_check PRIVATE src/common src/host)
 target_compile_options(test_media_check PRIVATE /W4 /WX /utf-8)

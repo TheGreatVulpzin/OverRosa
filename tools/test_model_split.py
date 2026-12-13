@@ -107,6 +107,13 @@ class SplitTests(unittest.TestCase):
         same = sp.texture_sides({0: (300, 100)}, 2048, 1 << 30)
         self.assertEqual(same[0], (256, 128))
 
+    def test_a_compressed_picture_takes_less_of_the_budget(self):
+        sizes = {number: (2048, 2048) for number in range(6)}
+        plain = sp.texture_sides(sizes, 2048, 32 * 1024 * 1024)
+        packed = sp.texture_sides(sizes, 2048, 32 * 1024 * 1024, 0.5 * 4.0 / 3.0)
+        self.assertLess(plain[0][0], 2048)
+        self.assertEqual(packed[0], (2048, 2048))
+
     def test_processes_give_the_same_files(self):
         data = two_material_glb()
         self.assertEqual(sp.convert(data, "p", log=lambda text: None, workers=1), sp.convert(data, "p", log=lambda text: None, workers=2))
@@ -140,7 +147,14 @@ class SplitTests(unittest.TestCase):
 
         png = (b"\x89PNG\r\n\x1a\n" + piece(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)) +
                piece(b"IDAT", zlib.compress(raw)) + piece(b"IEND", b""))
-        self.assertEqual(sp.png_decode(png), (width, height, b"".join(pixels)))
+        # with and without numpy the result is the same
+        saved = sp.np
+        try:
+            for module in {saved, None}:
+                sp.np = module
+                self.assertEqual(sp.png_decode(png), (width, height, b"".join(pixels)))
+        finally:
+            sp.np = saved
 
     def test_a_cut_file_is_refused(self):
         glb = two_material_glb()

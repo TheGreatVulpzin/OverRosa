@@ -266,13 +266,19 @@ def gyro_model():
 
 def blockparts_parts():
     """The parts of the blockparts scenario: a list of (name, model bytes, picture bytes or None). SR_SMOKE_PARTS names a folder
-    of the owner with files <name>.csm, each with an optional <name>.png: the picture becomes a material of the game with the same
+    of the owner with files <name>.csm, each with an optional <name>.png or <name>.dds: the picture becomes a material of the game with the same
     name, and the part uses it. Without the variable there is one built in part with the brick material."""
     folder = os.environ.get("SR_SMOKE_PARTS")
     if not folder:
         return [("gyro", gyro_model(), None)]
-    return [(path.stem, path.read_bytes(), path.with_suffix(".png").read_bytes() if path.with_suffix(".png").exists() else None)
-            for path in sorted(Path(folder).glob("*.csm"))]
+    def picture(path):
+        # A compressed picture (.dds) is used in place of a PNG when the folder has both.
+        for suffix in (".dds", ".png"):
+            if path.with_suffix(suffix).exists():
+                return path.with_suffix(suffix).read_bytes()
+        return None
+
+    return [(path.stem, path.read_bytes(), picture(path)) for path in sorted(Path(folder).glob("*.csm"))]
 
 
 def blockparts_scale():
@@ -312,7 +318,7 @@ def make_blockparts_mod(folder):
         (mod / f"model/{name}.csm").write_bytes(model)
         if picture is not None:
             (mod / "data/texture").mkdir(parents=True, exist_ok=True)
-            (mod / f"data/texture/{name}.png").write_bytes(picture)
+            (mod / f"data/texture/{name}.{'dds' if picture[:4] == b'DDS ' else 'png'}").write_bytes(picture)
         key = f"smoke.blk:{name}".encode("ascii")
         slot = materials.index(name if picture is not None else "redbricks")
         chunk += bytes([len(key)]) + key + bytes([slot]) + struct.pack("<3f", corner, 0.1, corner) + bytes([0]) + struct.pack("<f", scale)

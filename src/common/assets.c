@@ -135,6 +135,34 @@ int asset_list(const char *folder, int list)
     for (i = 0; i < count; i++)
         memcpy(names[i], slots->name[i], ASSET_NAME_SIZE);
     count = asset_core_add_names(slot, names, count, slot->max_names);
+    /* A folder can have a second slot (a compressed picture next to a PNG). Its names join the list with the extension of the first
+     * slot, so a name that both have is in the list once, and removeflieextentions cuts the extension of all of them. */
+    {
+        int index;
+
+        for (index = 0; index < asset_slot_count(); index++) {
+            const AssetSlot *other = asset_slot_at(index);
+            static char extra[ASSET_MAX_NAMES][ASSET_NAME_SIZE];
+            int extra_count, n;
+
+            if (other == slot || other->fixed != NULL || strcmp(other->folder, slot->folder) != 0)
+                continue;
+            extra_count = asset_core_add_names(other, extra, 0, other->max_names);
+            for (n = 0; n < extra_count && count < slot->max_names; n++) {
+                char *dot = strrchr(extra[n], '.');
+                int k;
+
+                if (dot == NULL || strlen(extra[n]) - strlen(dot) + strlen(slot->extension) >= ASSET_NAME_SIZE)
+                    continue;
+                strcpy(dot, slot->extension);
+                for (k = 0; k < count; k++)
+                    if (strcmp(names[k], extra[n]) == 0)
+                        break;
+                if (k == count)
+                    memcpy(names[count++], extra[n], ASSET_NAME_SIZE);
+            }
+        }
+    }
     for (i = 0; i < count; i++)
         memcpy(slots->name[i], names[i], ASSET_NAME_SIZE);
     slots->count = count;

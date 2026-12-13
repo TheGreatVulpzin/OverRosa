@@ -27,6 +27,7 @@ $sources = [ordered]@{
     'model_convert.py' = 'tools\model_convert.py'
     'model_split.py' = 'tools\model_split.py'
     'mesh_simplify.py' = 'tools\mesh_simplify.py'
+    'dds_encode.py' = 'tools\dds_encode.py'
     'pack.md' = 'docs\pack.md'
     'model-convert.md' = 'docs\model-convert.md'
     'mod-manager.md' = 'docs\mod-manager.md'
@@ -45,7 +46,7 @@ OverRosa SDK
 pack_mod.py <source folder> <mods folder>   builds the folder of a mod and checks it (needs Python 3).
 overrosa_pack.exe <mods folder>             checks every mod in a folder with the rules of the host and the client.
 model_convert.py                            turns a .glb or .obj model into a .csm file.
-model_split.py                              turns a rigged .glb or .vrm model into one part for each material (needs mesh_simplify.py and model_convert.py).
+model_split.py                              turns a rigged .glb or .vrm model into one part for each material (needs mesh_simplify.py and model_convert.py; --dds needs dds_encode.py and numpy).
 
 Read pack.md first. The mod folder goes into overrosa/mods of a server.
 '@

@@ -19,7 +19,8 @@ enum {
     HOST_KIND_SBC = 8,
     HOST_KIND_SBB = 16,
     HOST_KIND_SBL = 32,
-    HOST_KIND_INI = 64 /* the records of item types (slice S3) */
+    HOST_KIND_INI = 64, /* the records of item types (slice S3) */
+    HOST_KIND_DDS = 128 /* a compressed picture: DXT1 or DXT5 */
 };
 
 typedef struct HostRequest {

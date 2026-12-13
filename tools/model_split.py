@@ -37,7 +37,13 @@ import sys
 import zlib
 from pathlib import Path
 
+try:
+    import numpy as np
+except ImportError:  # the tool works with the standard library alone, only slower
+    np = None
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import dds_encode  # noqa: E402
 import mesh_simplify  # noqa: E402
 import model_convert as mc  # noqa: E402
 
@@ -469,6 +475,56 @@ def unfilter(kind, line, previous, bpp):
     return line
 
 
+def paeth_wave(raw, width, height, bpp):
+    """The same result as the loop over the rows, with numpy: a pixel needs the pixel to its left, above it and above left, so all the
+    pixels of one diagonal (x + y the same) are done together. It takes about 4000 steps for a picture of 2048 by 2048."""
+    stride = width * bpp
+    table = np.frombuffer(raw, dtype=np.uint8).reshape(height, stride + 1)
+    kinds = table[:, 0]
+    if int(kinds.max()) > 4:
+        raise SplitError("a PNG has a bad filter")
+    cur = table[:, 1:].reshape(height, width, bpp).astype(np.int16)
+    out = np.zeros((height + 1, width + 1, bpp), dtype=np.int16)
+    for d in range(height + width - 1):
+        ys = np.arange(max(0, d - width + 1), min(height - 1, d) + 1)
+        xs = d - ys
+        a = out[ys + 1, xs]
+        b = out[ys, xs + 1]
+        c = out[ys, xs]
+        pa = np.abs(b - c)
+        pb = np.abs(a - c)
+        pc = np.abs(a + b - c - c)
+        paeth = np.where((pa <= pb) & (pa <= pc), a, np.where(pb <= pc, b, c))
+        kind = kinds[ys][:, None]
+        guess = np.where(kind == 0, 0, np.where(kind == 1, a, np.where(kind == 2, b, np.where(kind == 3, (a + b) // 2, paeth))))
+        out[ys + 1, xs + 1] = (cur[ys, xs] + guess) & 255
+    return out[1:, 1:].astype(np.uint8)
+
+
+def png_to_rgba_numpy(pixels, color, palette, alpha):
+    height, width, _ = pixels.shape
+    if color == 6:
+        return pixels
+    rgba = np.empty((height, width, 4), dtype=np.uint8)
+    rgba[..., 3] = 255
+    if color == 2:
+        rgba[..., :3] = pixels
+    elif color == 0:
+        rgba[..., :3] = pixels
+    elif color == 4:
+        rgba[..., :3] = pixels[..., :1]
+        rgba[..., 3] = pixels[..., 1]
+    else:
+        table = np.zeros((256, 4), dtype=np.uint8)
+        table[:, 3] = 255
+        colors = np.frombuffer(palette, dtype=np.uint8)[: len(palette) // 3 * 3].reshape(-1, 3)
+        table[: len(colors), :3] = colors
+        if len(alpha):
+            table[: len(alpha), 3] = np.frombuffer(alpha, dtype=np.uint8)[:256]
+        rgba = table[pixels[..., 0]]
+    return rgba
+
+
 def png_decode(data):
     """Return (width, height, RGBA bytes) of an 8 bit PNG that is not interlaced."""
     width, height, depth, color, interlace = png_info(data)
@@ -488,6 +544,9 @@ def png_decode(data):
     stride = width * bpp
     palette = chunks.get(b"PLTE", b"")
     alpha = chunks.get(b"tRNS", b"")
+    if np is not None:
+        pixels = paeth_wave(raw, width, height, bpp)
+        return width, height, np.ascontiguousarray(png_to_rgba_numpy(pixels, color, palette, alpha)).tobytes()
     out = bytearray(width * height * 4)
     previous = bytearray(stride)
     for y in range(height):
@@ -537,6 +596,11 @@ def fit_picture(data, max_side, sides=None):
     if (new_w, new_h) == (width, height):
         return data, (width, height), False
     width, height, rgba = png_decode(data)
+    if np is not None:
+        picture = np.frombuffer(rgba, dtype=np.uint8).reshape(height, width, 4)
+        rows = np.arange(new_h) * height // new_h
+        columns = np.arange(new_w) * width // new_w
+        return png_encode(new_w, new_h, np.ascontiguousarray(picture[rows][:, columns]).tobytes()), (new_w, new_h), True
     out = bytearray(new_w * new_h * 4)
     for y in range(new_h):
         sy = y * height // new_h
@@ -546,11 +610,12 @@ def fit_picture(data, max_side, sides=None):
     return png_encode(new_w, new_h, bytes(out)), (new_w, new_h), True
 
 
-def texture_sides(sizes, max_side, budget_bytes):
+def texture_sides(sizes, max_side, budget_bytes, bytes_per_point=4.0):
     """The side of each picture (width, height): a power of two, at most max_side, and the pictures together take at most budget_bytes as
-    RGBA. While they take more, the largest picture loses half of each side."""
+    RGBA (bytes_per_point says otherwise: DXT1 with all levels takes 2/3 of a byte). While they take more, the largest picture loses half of
+    each side."""
     sides = {k: (power_of_two(w, max_side), power_of_two(h, max_side)) for k, (w, h) in sizes.items()}
-    while sum(w * h * 4 for w, h in sides.values()) > budget_bytes:
+    while sum(w * h * bytes_per_point for w, h in sides.values()) > budget_bytes:
         key = max(sides, key=lambda k: sides[k][0] * sides[k][1])
         w, h = sides[key]
         if w * h <= 4:
@@ -607,7 +672,7 @@ def is_face(label):
 
 def build_part(job):
     """The work for one material, in a process of its own: the mesh and the picture. Returns what convert needs."""
-    group, target, flip_v, reverse, picture, sides = job
+    group, target, flip_v, reverse, picture, sides, dds = job
     places, tris, corners = make_part(group, target, flip_v)
     model = part_file(places, tris, corners, vertex_normals(places, tris), reverse)
     note = "no picture"
@@ -616,13 +681,18 @@ def build_part(job):
         try:
             png, size, changed = fit_picture(picture, 1, sides)
             note = f"picture {size[0]}x{size[1]}" + (" (resized)" if changed else "")
+            if dds:
+                width, height, rgba = png_decode(png)
+                # A material of the game has no alpha (the client sets it to 0 for a PNG), so DXT1 is enough: half the size of DXT5.
+                png = dds_encode.encode_dds(rgba, width, height, levels=True, alpha=False)
+                note = f"picture {width}x{height} as DXT1 with {dds_encode.level_count(width, height)} levels, {len(png) // 1024} KB"
         except (SplitError, zlib.error, KeyError, IndexError, struct.error) as error:
             note = f"no picture: {error}"
     return model, png, note, len(tris), len(places)
 
 
 def convert(data, prefix, total=DEFAULT_TRIS, fixed_text=(), scale=None, axes="x,y,z", flip_v=True, max_texture=2048, log=print, reverse=True,
-            texture_mb=DEFAULT_TEXTURE_MB, workers=1, face_boost=FACE_BOOST):
+            texture_mb=DEFAULT_TEXTURE_MB, workers=1, face_boost=FACE_BOOST, dds=False):
     """Return {path inside the output folder: bytes}. workers above 1 builds the materials in that many processes."""
     doc, binary = read_document(data)
     try:
@@ -655,8 +725,10 @@ def convert(data, prefix, total=DEFAULT_TRIS, fixed_text=(), scale=None, axes="x
                 sizes[m] = (width, height)
         except (SplitError, zlib.error, KeyError, IndexError, struct.error):
             pictures[m] = None
-    sides = texture_sides(sizes, max_texture, int(texture_mb * 1024 * 1024))
-    jobs = [(groups[m], budget[m], flip_v, reverse, pictures[m], sides.get(m)) for m in order]
+    sides = texture_sides(sizes, max_texture, int(texture_mb * 1024 * 1024), 0.5 * 4.0 / 3.0 if dds else 4.0)
+    if dds and not dds_encode.available():
+        raise SplitError("--dds needs numpy")
+    jobs = [(groups[m], budget[m], flip_v, reverse, pictures[m], sides.get(m), dds) for m in order]
     if workers > 1 and len(jobs) > 1:
         with concurrent.futures.ProcessPoolExecutor(max_workers=min(workers, len(jobs))) as pool:
             results = list(pool.map(build_part, jobs))
@@ -668,7 +740,7 @@ def convert(data, prefix, total=DEFAULT_TRIS, fixed_text=(), scale=None, axes="x
         model, png, note, tri_count, vert_count = result
         files[f"model/{name}.csm"] = model
         if png is not None:
-            files[f"data/texture/{name}.png"] = png
+            files[f"data/texture/{name}.{'dds' if dds else 'png'}"] = png
         log(f"{name}: material {material} {ascii(labels[material])}: {counts[material]} -> {tri_count} triangles, {vert_count} vertices, {note}")
     return files
 
@@ -687,6 +759,7 @@ def main(argv):
     parser.add_argument("--texture-mb", type=float, default=DEFAULT_TEXTURE_MB, help="the pictures together take at most this many megabytes in the video memory (RGBA, no mip levels)")
     parser.add_argument("--face-boost", type=float, default=FACE_BOOST, help="the weight of a face material in the share of the triangles (1 turns it off)")
     parser.add_argument("--jobs", type=int, default=0, help="the number of processes (0 takes the number of processors)")
+    parser.add_argument("--dds", action="store_true", help="write the pictures as DXT1 files with a chain of levels (needs numpy); the client keeps them compressed, a quarter of the memory of a PNG")
     parser.add_argument("--max-texture", type=int, default=2048, help="the largest side of a picture, a power of two")
     args = parser.parse_args(argv)
     try:
@@ -697,7 +770,7 @@ def main(argv):
         if args.tris < MIN_PART_TRIS or args.max_texture < 1 or args.max_texture & (args.max_texture - 1):
             raise SplitError("--tris is too small, or --max-texture is not a power of two")
         files = convert(path.read_bytes(), prefix, args.tris, args.budget, args.scale, args.map, not args.no_flip_v, args.max_texture, reverse=not args.keep_winding,
-                       texture_mb=args.texture_mb, workers=args.jobs if args.jobs > 0 else (os.cpu_count() or 1), face_boost=args.face_boost)
+                       texture_mb=args.texture_mb, dds=args.dds, workers=args.jobs if args.jobs > 0 else (os.cpu_count() or 1), face_boost=args.face_boost)
         out = Path(args.output)
         for relative, body in files.items():
             target = out / relative
