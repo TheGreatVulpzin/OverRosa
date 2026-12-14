@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "dds_decode.h"
 #include "host_catalog.h"
 #include "map_check.h"
 #include "media_check.h"
@@ -47,7 +48,7 @@ static void put_float(uint8_t *at, float value)
 
 /* ---- models ---- */
 
-#define MODEL_MAX 4096
+#define MODEL_MAX 300000
 #define MAP_MAX (1024 * 1024 + 4096)
 
 typedef struct Buffer {
@@ -114,7 +115,7 @@ static void make_csm2(Buffer *buffer, int texc, int shad, int norm)
 
 static void test_models(void)
 {
-    Buffer m;
+    static Buffer m;
     CsmView view;
 
     make_csm1(&m, 3, 1);
@@ -137,6 +138,10 @@ static void test_models(void)
     make_csm1(&m, 3, 1);
     put_le(m.bytes + 20 + 3 * 36, 3);
     check("csm1: triangle past the vertices", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    make_csm1(&m, 3, 8192);
+    check("csm1: 8192 triangles are the most", media_check_csm(m.bytes, m.size, NULL) == NULL);
+    make_csm1(&m, 3, 8193);
+    check("csm1: 8193 triangles are too many", media_check_csm(m.bytes, m.size, NULL) != NULL);
     check("csm: empty", media_check_csm(m.bytes, 0, NULL) != NULL);
     check("csm: null", media_check_csm(NULL, 100, NULL) != NULL);
     m.bytes[0] = 'X';
@@ -198,7 +203,7 @@ static void make_wav(Buffer *buffer, int channels, int rate, int bits, uint32_t 
 
 static void test_sounds(void)
 {
-    Buffer w;
+    static Buffer w;
 
     make_wav(&w, 1, 22050, 16, 200);
     check("wav: good", media_check_wav(w.bytes, w.size) == NULL);
@@ -278,7 +283,7 @@ static void make_png(Buffer *buffer, uint32_t width, uint32_t height, int depth,
 
 static void test_pictures(void)
 {
-    Buffer p;
+    static Buffer p;
 
     make_png(&p, 16, 16, 8, 6, 0, 1);
     check("png: good", media_check_png(p.bytes, p.size) == NULL);
@@ -311,6 +316,181 @@ static void test_pictures(void)
     p.bytes[8] = 0xff;
     check("png: chunk longer than the file", media_check_png(p.bytes, p.size) != NULL);
     check("png: not a png", media_check_png((const uint8_t *)"GIF89a......................................", 40) != NULL);
+}
+
+/* ---- compressed pictures ---- */
+
+/* A DDS file in memory: the header, and zero bytes for the blocks of "levels" levels. */
+static uint8_t *make_dds(size_t *size, uint32_t width, uint32_t height, uint32_t levels, const char *fourcc)
+{
+    uint32_t w = width, h = height, level;
+    int format = fourcc[3] == '1' ? MEDIA_DDS_DXT1 : MEDIA_DDS_DXT5;
+    size_t total = MEDIA_DDS_HEADER_SIZE;
+    uint8_t *file;
+
+    for (level = 0; level < levels; level++) {
+        total += media_dds_level_size(w, h, format);
+        w = w > 1 ? w / 2 : 1;
+        h = h > 1 ? h / 2 : 1;
+    }
+    file = calloc(total + 1, 1);
+    if (file == NULL)
+        exit(2);
+    memcpy(file, "DDS ", 4);
+    put_le(file + 4, 124);
+    put_le(file + 8, 0x1007u | (levels > 1 ? 0x20000u : 0u) | 0x80000u);
+    put_le(file + 12, height);
+    put_le(file + 16, width);
+    put_le(file + 28, levels);
+    put_le(file + 76, 32);
+    put_le(file + 80, 4);
+    memcpy(file + 84, fourcc, 4);
+    put_le(file + 108, 0x1000u | (levels > 1 ? 0x400008u : 0u));
+    *size = total;
+    return file;
+}
+
+static void test_dds(void)
+{
+    size_t size;
+    uint8_t *file;
+    DdsView view;
+
+    file = make_dds(&size, 64, 32, 1, "DXT5");
+    check("dds: good", media_check_dds(file, size, &view) == NULL && view.width == 64 && view.height == 32 && view.levels == 1 &&
+                           view.format == MEDIA_DDS_DXT5 && view.level_size[0] == 16 * 8 * 16 && view.level[0] == file + 128);
+    check("dds: cut", media_check_dds(file, size - 1, NULL) != NULL);
+    check("dds: bytes after the last level", media_check_dds(file, size + 1, NULL) != NULL);
+    check("dds: shorter than the header", media_check_dds(file, 127, NULL) != NULL);
+    check("dds: empty", media_check_dds(file, 0, NULL) != NULL);
+    file[0] = 'X';
+    check("dds: wrong signature", media_check_dds(file, size, NULL) != NULL);
+    free(file);
+
+    file = make_dds(&size, 64, 64, 7, "DXT1");
+    check("dds: good chain", media_check_dds(file, size, &view) == NULL && view.levels == 7 && view.format == MEDIA_DDS_DXT1 &&
+                                 view.level_size[0] == 16 * 16 * 8 && view.level_size[6] == 8);
+    put_le(file + 28, 8);
+    check("dds: more levels than the sides allow", media_check_dds(file, size, NULL) != NULL);
+    put_le(file + 28, 0);
+    check("dds: zero levels", media_check_dds(file, size, NULL) != NULL);
+    put_le(file + 28, 6);
+    check("dds: a level count that leaves bytes", media_check_dds(file, size, NULL) != NULL);
+    put_le(file + 28, 0xffffffffu);
+    check("dds: huge level count", media_check_dds(file, size, NULL) != NULL);
+    free(file);
+
+    file = make_dds(&size, 5, 3, 3, "DXT5");
+    check("dds: sides that are not a power of two", media_check_dds(file, size, NULL) != NULL);
+    free(file);
+    file = make_dds(&size, 2, 1, 2, "DXT5");
+    check("dds: sides below 4", media_check_dds(file, size, &view) == NULL && view.level_size[0] == 16 && view.level_size[1] == 16);
+    free(file);
+
+    file = make_dds(&size, 1, 1, 1, "DXT1");
+    check("dds: 1 by 1", media_check_dds(file, size, NULL) == NULL);
+    free(file);
+
+    file = make_dds(&size, 4096, 4096, 1, "DXT1");
+    check("dds: 4096 by 4096", media_check_dds(file, size, NULL) == NULL);
+    free(file);
+    file = make_dds(&size, 4096, 4096, 13, "DXT1");
+    check("dds: 4096 by 4096 with all levels", media_check_dds(file, size, &view) == NULL && view.levels == 13);
+    free(file);
+
+    file = make_dds(&size, 16, 16, 1, "DXT5");
+    put_le(file + 16, 4097);
+    check("dds: too wide", media_check_dds(file, size, NULL) != NULL);
+    put_le(file + 16, 0);
+    check("dds: no width", media_check_dds(file, size, NULL) != NULL);
+    put_le(file + 16, 16);
+    put_le(file + 12, 0xffffffffu);
+    check("dds: huge height", media_check_dds(file, size, NULL) != NULL);
+    put_le(file + 12, 16);
+    memcpy(file + 84, "DXT3", 4);
+    check("dds: DXT3", media_check_dds(file, size, NULL) != NULL);
+    memcpy(file + 84, "DX10", 4);
+    check("dds: extra header", media_check_dds(file, size, NULL) != NULL);
+    memcpy(file + 84, "DXT5", 4);
+    put_le(file + 80, 0x40);
+    check("dds: not a four character format", media_check_dds(file, size, NULL) != NULL);
+    put_le(file + 80, 4);
+    put_le(file + 112, 0xfe00u);
+    check("dds: cube map", media_check_dds(file, size, NULL) != NULL);
+    put_le(file + 112, 0);
+    put_le(file + 8, 0x1007u | 0x800000u);
+    check("dds: volume flag", media_check_dds(file, size, NULL) != NULL);
+    put_le(file + 8, 0x7u);
+    check("dds: no pixel format flag", media_check_dds(file, size, NULL) != NULL);
+    put_le(file + 8, 0x1007u | 0x80000u);
+    put_le(file + 4, 100);
+    check("dds: wrong header size", media_check_dds(file, size, NULL) != NULL);
+    put_le(file + 4, 124);
+    put_le(file + 76, 24);
+    check("dds: wrong pixel format size", media_check_dds(file, size, NULL) != NULL);
+    put_le(file + 76, 32);
+    check("dds: good again", media_check_dds(file, size, NULL) == NULL);
+    free(file);
+}
+
+/* The picture of a small made file: the points that decode_level gives for blocks of a pattern, turned over by rows. */
+static void test_dds_flip(void)
+{
+    static const uint32_t sizes[][2] = {{4, 4}, {8, 8}, {16, 4}, {4, 16}, {2, 2}, {1, 1}, {2, 1}, {1, 2}, {8, 2}, {32, 32}};
+    int format, i;
+
+    for (format = 0; format < 2; format++)
+        for (i = 0; i < (int)(sizeof sizes / sizeof sizes[0]); i++) {
+            uint32_t w = sizes[i][0], h = sizes[i][1], x, y;
+            int fmt = format == 0 ? MEDIA_DDS_DXT1 : MEDIA_DDS_DXT5;
+            size_t length = media_dds_level_size(w, h, fmt), k;
+            uint8_t *blocks = malloc(length), *turned = malloc(length), *plain = malloc((size_t)w * h * 4), *after = malloc((size_t)w * h * 4);
+            int same = 1;
+
+            if (blocks == NULL || turned == NULL || plain == NULL || after == NULL)
+                exit(2);
+            for (k = 0; k < length; k++)
+                blocks[k] = (uint8_t)(k * 37u + 11u + (uint32_t)i * 5u);
+            memcpy(turned, blocks, length);
+            dds_flip_level(turned, w, h, fmt);
+            dds_decode_level(blocks, w, h, fmt, plain);
+            dds_decode_level(turned, w, h, fmt, after);
+            for (y = 0; y < h; y++)
+                for (x = 0; x < w; x++)
+                    if (memcmp(plain + ((size_t)y * w + x) * 4, after + ((size_t)(h - 1 - y) * w + x) * 4, 4) != 0)
+                        same = 0;
+            check("dds flip: the points are turned over by rows", same);
+            dds_flip_level(turned, w, h, fmt);
+            check("dds flip: twice gives the file back", memcmp(turned, blocks, length) == 0 || h < 4);
+            free(blocks);
+            free(turned);
+            free(plain);
+            free(after);
+        }
+}
+
+static void test_dds_decode(void)
+{
+    /* One DXT1 block: red (0xf800) and blue (0x001f), then 2 bits for each point: 0, 1, 2, 3, ... */
+    static const uint8_t dxt1[8] = {0x00, 0xf8, 0x1f, 0x00, 0xe4, 0xe4, 0xe4, 0xe4};
+    /* One DXT5 block: alpha 255 and 0, indices 0 for all points, then red and red with indices 0. */
+    static const uint8_t dxt5[16] = {255, 0, 0, 0, 0, 0, 0, 0, 0x00, 0xf8, 0x00, 0xf8, 0, 0, 0, 0};
+    /* The three color mode with a transparent point: the first end point is not above the second. */
+    static const uint8_t dxt1_clear[8] = {0x1f, 0x00, 0x00, 0xf8, 0xff, 0xff, 0xff, 0xff};
+    uint8_t out[4 * 4 * 4];
+
+    dds_decode_level(dxt1, 4, 4, MEDIA_DDS_DXT1, out);
+    check("dds decode: first end point", out[0] == 255 && out[1] == 0 && out[2] == 0 && out[3] == 255);
+    check("dds decode: second end point", out[4] == 0 && out[5] == 0 && out[6] == 255 && out[7] == 255);
+    check("dds decode: two thirds", out[8] == 170 && out[10] == 85);
+    check("dds decode: one third", out[12] == 85 && out[14] == 170);
+    dds_decode_level(dxt5, 4, 4, MEDIA_DDS_DXT5, out);
+    check("dds decode: alpha end point", out[3] == 255 && out[0] == 255 && out[1] == 0);
+    dds_decode_level(dxt1_clear, 4, 4, MEDIA_DDS_DXT1, out);
+    check("dds decode: transparent point", out[3] == 0 && out[0] == 0 && out[1] == 0 && out[2] == 0);
+    memset(out, 0xab, sizeof out);
+    dds_decode_level(dxt1, 2, 3, MEDIA_DDS_DXT1, out);
+    check("dds decode: a side that is not a multiple of 4 writes nothing past it", out[2 * 3 * 4] == 0xab && out[2 * 3 * 4 + 7] == 0xab);
 }
 
 
@@ -418,8 +598,8 @@ static void test_maps(void)
     make_sbl(2);
     check("sbl: cut", map_check_block(map.bytes, map.size - 1) != NULL);
     make_sbl(2);
-    map_int(0, 3);
-    check("sbl: version 3", map_check_block(map.bytes, map.size) != NULL);
+    map_int(0, 4);
+    check("sbl: version 4", map_check_block(map.bytes, map.size) != NULL);
     make_sbl(2);
     map_int(4, 17);
     check("sbl: size 17", map_check_block(map.bytes, map.size) != NULL);
@@ -452,8 +632,8 @@ static void test_maps(void)
     make_sbb(10);
     check("sbb: cut", map_check_building(map.bytes, map.size - 1) != NULL);
     make_sbb(10);
-    map_int(0, 11);
-    check("sbb: version 11", map_check_building(map.bytes, map.size) != NULL);
+    map_int(0, 12);
+    check("sbb: version 12", map_check_building(map.bytes, map.size) != NULL);
     make_sbb(10);
     map_int(4 + 64, 64);
     check("sbb: size 64", map_check_building(map.bytes, map.size) != NULL);
@@ -524,7 +704,7 @@ static void disk_add(const char *path, const Buffer *data)
 
 static void disk_text(const char *path, const char *text)
 {
-    Buffer data;
+    static Buffer data;
 
     memset(&data, 0, sizeof data);
     memcpy(data.bytes, text, strlen(text));
@@ -589,7 +769,7 @@ static void test_catalog(void)
 {
     HostCatalog catalog;
     OfferLimits limits = offer_default_limits();
-    Buffer good_png, bad_png, good_wav, good_csm, bad_csm;
+    static Buffer good_png, bad_png, good_wav, good_csm, bad_csm;
     int i, found = 0;
 
     make_png(&good_png, 16, 16, 8, 6, 0, 1);
@@ -629,6 +809,9 @@ int main(void)
     test_models();
     test_sounds();
     test_pictures();
+    test_dds();
+    test_dds_decode();
+    test_dds_flip();
     test_maps();
     test_catalog();
     printf("%d checks, %d failed\n", checks, failures);

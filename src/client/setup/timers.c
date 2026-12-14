@@ -7,6 +7,7 @@
 #include "client.h"
 #include "sr_runtime.h"
 #include "setup/timers.h"
+#include "profiler_ticks.h"
 
 #define g_timer sr_data_timer
 
@@ -31,7 +32,7 @@ void __cdecl resettimer(int timer, const char *name)
 /* Store the processor cycle count as the start of a timer. */
 void __cdecl starttimer(int timer)
 {
-    unsigned __int64 now = __rdtsc();
+    unsigned __int64 now = profiler_ticks();
 
     g_timer[timer].start_lo = (int)now;
     g_timer[timer].start_hi = (int)(now >> 32);

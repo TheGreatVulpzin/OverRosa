@@ -21,10 +21,12 @@ The code, the data files, the tools and the tests of the base are not changed, e
 
 ## Take a fix from the base
 
+The import had no history of the base, so a merge had no common ancestor. Since 2026-12-14 the history records the tag `v0.3.1` of OpenSubRosa24 as a parent (a merge with the strategy `ours`, which changed no file). The merge base of OverRosa and `upstream/main` is now a real commit, and a merge is a normal three way merge:
+
 ```bat
 git fetch upstream
-git log upstream/main --oneline
-git cherry-pick <commit>
+git log HEAD..upstream/main --oneline
+git merge upstream/main
 ```
 
-A fix of a shared parser goes to OpenSubRosa24 first. Check that the files that the fix changes did not move in OverRosa before the cherry-pick.
+Do the merge on a branch of its own, and build and test before the merge commit. Where a file conflicts, check first if OverRosa already has the same fix in a wider form: the shared rules of `media_check.c` and `name_rules.c` replace the checks that the base has in the readers (the first merge, with the hardening of the file readers, took the side of OverRosa in 12 files for this reason). A function that the base adds and OverRosa already has in a shared file gives a duplicate symbol at link time. Keep one, in the shared file. A fix of a shared parser still goes to OpenSubRosa24 first. Do not use a cherry-pick for a fix that the merge can take, because a cherry-pick makes a second copy of the commit and the next merge conflicts with it.

@@ -11,6 +11,7 @@
 #include "audio/wav.h"
 #include "item_mods.h"
 #include "client.h"
+#include "textures/registry_dds.h"
 #include "textures/vehicle_models.h"
 #include "vehicle_mods.h"
 #include "textures/head_models.h"
@@ -164,6 +165,10 @@ static void load_file_textures(void)
     for (i = 0; i < NUM_FILE_MATERIALS && g_materiallist.file_materials[i] > 0; ++i) {
         int material = g_materiallist.file_materials[i];
 
+        /* A compressed picture of a mod comes first: it holds its own levels, so no level is made here. */
+        sprintf(path, "data/texture/%s.dds", g_materials[material].name);
+        if (registry_dds_load_file(g_texturelist.material[material], path, GL_REPEAT))
+            continue;
         sprintf(path, "data/texture/%s.png", g_materials[material].name);
         loadtexturesetalpha(g_texturelist.material[material], path, 1, GL_REPEAT, GL_REPEAT, GL_LINEAR, GL_LINEAR_MIPMAP_LINEAR, 0);
     }

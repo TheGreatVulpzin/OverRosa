@@ -54,11 +54,12 @@ Likely: each record holds a server key and the player `id` on that server. Needs
 
 | Field | Type | Description |
 | --- | --- | --- |
-| version | int | 1 or 2. |
+| version | int | 1, 2 or 3. Version 3 is the OverRosa extension: the body is the one of version 2, followed by chunks (`modular.md`, S5b). |
 | header | 10 int | `blocktemp+0x40..+0x64`. The 10th is the number of surfaces. |
 | surfaces | see below | |
 | n_boxes | int | Version 2 only. |
 | boxes | n × (8 vec3 + 6 int + 1 int) | Version 2 only. Record of `0x7c` bytes. 8 corners, 6 values per face, 1 flag. Likely: collision. |
+| chunks | tag, length, data | Version 3 only, up to the end of the file, 32 KB at most: `MESH`, `META`. |
 
 Surface (record of `0x15c` bytes in memory):
 
@@ -69,7 +70,7 @@ Surface (record of `0x15c` bytes in memory):
 
 | Field | Type | Description |
 | --- | --- | --- |
-| version | int | 6 to 10. The game writes 10. |
+| version | int | 6 to 11. The game writes 10. Version 11 is the OverRosa extension: the body is the one of version 10, followed by chunks (`modular.md`, S5b). The debug editor writes version 10 and drops the chunks. |
 | name | char[64] | |
 | size_x | int | Columns. Default 24. |
 | size_z | int | Rows. Default 24. |
@@ -96,11 +97,11 @@ Cell in the file (read order):
 
 ## `data/city.sbc`: city
 
-Single file, ~1 MB. The game only accepts version 6. Data goes to the global `level_editor`.
+Single file, ~1 MB. The game writes version 6. Version 7 is the OverRosa extension: the body is the one of version 6, followed by chunks (`modular.md`, S5b). Data goes to the global `level_editor`.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| version | int | 6. |
+| version | int | 6 or 7. |
 | n_intersections | int | |
 | intersections | n × 3 int | `(x, y, z)` in tile units. E.g. `(160, 0, 288)`. |
 | n_streets | int | |
@@ -108,6 +109,7 @@ Single file, ~1 MB. The game only accepts version 6. Data goes to the global `le
 | tiles | 1024 × 1024 bytes | Tile map. Values seen: 0, 16, 17, 18 and multiples of 16 up to 176. |
 | n_buildings | int | |
 | buildings | n × (char[64] + 4 int) | Name of the `.sbb` + `(x, y, z, rotation 0-3)`. E.g. `gunshop` at `(147, 6, 261, 2)`. |
+| chunks | tag, length, data | Version 7 only, up to the end of the file, 128 KB at most: `ROLE`, `PLCE`, `SPWN`, `META`. |
 
 The `city.sbc` of 0.24b has 54 intersections, 84 streets and 39 buildings.
 

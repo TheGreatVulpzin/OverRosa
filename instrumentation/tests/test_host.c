@@ -74,7 +74,7 @@ static void build_disk(void)
     /* no manifest */
     disk_file("mods/nomanifest/texture/a.png", png_header, 8, 50);
     /* too new */
-    disk_text("mods/future/mod.ini", "id=future\nname=F\nversion=1\nmin_api=2\n");
+    disk_text("mods/future/mod.ini", "id=future\nname=F\nversion=1\nmin_api=3\n");
     disk_file("mods/future/texture/a.png", png_header, 8, 50);
     /* nothing in a slot */
     ini("empty", "");
@@ -575,8 +575,35 @@ static void test_overrides(void)
     host_catalog_free(&catalog);
 }
 
+/* A building of version 11 needs min_api=2 in mod.ini (docs/modular.md, S5b). The file is a building of 0 by 0 cells, so it is
+ * the header, the counts and the 16 areas, and it has no chunk. */
+static void test_api_two(void)
+{
+    static const unsigned char version_11[4] = {11, 0, 0, 0};
+    static const unsigned char version_10[4] = {10, 0, 0, 0};
+    HostCatalog catalog;
+    OfferLimits limits = offer_default_limits();
+    int count;
+
+    disk_clear();
+    ini("old", "required=1\n");
+    disk_file("mods/old/data/building/shop.sbb", version_11, 4, 472);
+    disk_text("mods/new/mod.ini", "id=new\nname=New\nversion=1\nmin_api=2\nrequired=1\n");
+    disk_file("mods/new/data/building/shop.sbb", version_11, 4, 472);
+    ini("plain", "required=1\n");
+    disk_file("mods/plain/data/building/shop.sbb", version_10, 4, 472);
+    count = host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 1, NULL, 0);
+    check("api two: a version 11 file in a mod with min_api 1 is left out", has_issue(&catalog, "needs min_api=2"));
+    check("api two: the mods that remain are new and plain", count == 2 && strcmp(catalog.mods[0].id, "new") == 0 &&
+                                                                 strcmp(catalog.mods[1].id, "plain") == 0);
+    check("api two: min_api is kept", count == 2 && catalog.mods[0].min_api == 2 && catalog.mods[1].min_api == 1);
+    check("api two: the file of the mod with min_api 2 is kept", count == 2 && catalog.mods[0].file_count == 1);
+    host_catalog_free(&catalog);
+}
+
 int main(void)
 {
+    test_api_two();
     test_scan();
     test_limits();
     test_content();

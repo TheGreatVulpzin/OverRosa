@@ -32,11 +32,66 @@ A refusal prints one line and the tool exits with code 1. It writes no file.
 ## The options
 
 - `--scale S` multiplies each position by `S`.
-- `--map x,z,-y` sets the axes of the output. Each term is an axis, with an optional minus. The default is `x,y,z`. A map that mirrors the model (for example `x,y,-z` or `x,z,y`) reverses the winding of each triangle, so the faces keep their front side. A map that only turns the model (for example `x,z,-y`) keeps the winding.
+- `--map x,z,-y` sets the axes of the output. Each term is an axis, with an optional minus. The default is `x,y,z`. A map that mirrors the model (for example `x,y,-z` or `x,z,y`) reverses the winding of each triangle, so the faces keep their front side. A map that only turns the model (for example `x,z,-y`) keeps the winding. After the map, the tool writes the second and the third corner of each triangle in the other order (with their texture corners), because the game draws the front of a triangle that way. Checked in the game with a cube of six colors: without this the player sees the inside of the model.
 - `--flip-v` uses `1 - v` for the texture coordinates.
 
-The axes and the direction of `v` that the game expects are not checked in the game yet. Check them with the model viewer of the debug executable and a test texture, then fix the defaults here.
+The axes and the direction of `v` that the game expects are not checked in the game yet (the order of the corners is, see above). Check them with the model viewer of the debug executable and a test texture, then fix the defaults here.
 
 ## Tests
 
 `tools/test_model_convert.py` has 33 tests: the OBJ and GLB cases, the refusals, every cut and every changed byte of a GLB, and JSON fields of a wrong type. One test holds the exact bytes of the output for a square. The same bytes are in the `badfiles` scenario of the client (`src/standalone/client_smoke_files.inc`), where the real reader loads them.
+
+## Models with many materials: `model_split.py`
+
+`tools/model_split.py` turns a rigged `.glb` or `.vrm` model (a character, for example) into the parts of a mod. It needs `mesh_simplify.py` and `model_convert.py` in the same folder. All three are in the SDK.
+
+```
+python -I tools/model_split.py <in.glb|in.vrm> <out folder> [--prefix NAME] [--tris N] [--budget MATERIAL=N] [--scale S] [--map x,y,z] [--no-flip-v] [--max-texture N] [--texture-mb MB] [--face-boost F] [--jobs N]
+```
+
+- One part for each material: `model/<prefix>_<n>.csm` and `data/texture/<prefix>_<n>.png`. A block part names one model and one material slot, so each part gets its own picture.
+- The nodes and the skins are applied at the rest pose. The skeleton and the animations are not kept.
+- The model fits into a cube of side 1, unless `--scale` is given.
+- `mesh_simplify.py` reduces the triangles by edge collapse with the quadric error metric. The outline of the mesh stays closed, a seam of the texture is not crossed until no other collapse is left, and a collapse that turns a triangle over is refused. The budget `--tris` (30000 by default) is shared by the materials in proportion to the square root of their triangles. `--budget MATERIAL=N` sets one material by number or name.
+- The texture `v` is flipped (glTF counts from the top). `--no-flip-v` keeps it.
+- A picture that is not a power of two is resized to the nearest power of two. The client does not load other sizes.
+- The corners of each triangle are written in the opposite order to glTF, because the game draws the front of a triangle that way. Without this the face of a character is culled and the inside of the head shows. `--keep-winding` turns it off. `model_convert.py` does the same.
+- Each file holds at most 8192 vertices and 8192 triangles.
+
+The reduction also stops when a material has lost more than 1 percent of its surface area, even if the triangle target is not reached. This keeps a thin sheet (hair) from getting holes. The result can have more triangles than `--tris`.
+
+A face has thin layers (lashes, mouth, eyelids) that the reduction destroys when the budget is low. Give the head material a high budget, for example `--budget 2=8192`, and take the triangles from the body and the clothes.
+The tool does this by itself for a material with `face`, `head`, `eye`, `mouth`, `brow`, `lash`, `teeth` or a matching Chinese or Japanese character in its name: the weight of its share is 3 times larger (`--face-boost`, 1 turns it off). `--budget` still sets a number by hand. The materials build in separate processes (`--jobs`, one for each processor by default), so the time is the time of the largest material. The tool reads and resizes the PNG pictures with the Python standard library only, and this is the slow part: about 25 seconds for a picture of 2048 by 2048 (the filter of PNG that predicts each byte from its neighbors). A picture that is already a power of two within the limits goes through with its own bytes and costs nothing. The model of the example (144 thousand triangles, six pictures of 2048) takes about 3 minutes.
+
+**Choosing the parts.** A tool with a screen can drive `model_split.py` with three options.
+
+- `--list` prints the materials as JSON and stops (no output folder is needed). Each entry has `part`, `material`, `name`, `triangles`, `face` (true when the name looks like a face) and `picture` (the sides, or null).
+- `--skip MATERIAL` leaves out the part of a material (a number or a name, and the option can repeat). The fit into the cube uses all the materials, so the parts that stay keep their place and their file names (`<prefix>_<part>`), and the part of a skipped material is simply missing.
+- `--settings FILE` reads the choices from a JSON file with the keys `prefix`, `tris`, `budget` (an object, material name to triangles), `skip` (a list), `scale`, `map`, `texture_mb`, `face_boost`, `max_texture` and `dds`. The file is checked as data: a size limit, only these keys, and a check of each type. An option of the command line wins over the same key in the file.
+
+A screen reads `--list`, lets the person pick the parts and the budgets, writes the settings file and runs the tool again.
+
+**Compressed pictures: `--dds`.** With numpy, `--dds` writes each picture as `data/texture/<prefix>_<n>.dds` in place of a PNG (`tools/dds_encode.py`). The file is DXT1 with a chain of levels down to 1 by 1. The client keeps the blocks as they are and the video card decodes them, so a picture of 2048 by 2048 takes 2.7 MB in place of 16 MB (a quarter with DXT5, an eighth with DXT1, and the chain adds a third). The avatar of the example went from about 96 MB of pictures to 13.7 MB, with all six pictures at 2048. The sides must be powers of two (the fit step makes them so). The encoder fits two end points along the main axis of the colors of each block and refines them once; it gave 40 dB against the PNG on the example. A game material has no alpha (the client sets it to 0 for a PNG), so DXT1 is used. A PNG and a DDS of the same name in one mod give one entry, and the DDS wins. A client that does not list `dds` in its request (an older one) gets a mod that has such a file left out, or refused when the mod is required.
+
+The client rules for the file are in `src/common/media_check.c` (`media_check_dds`), the same code that the host and the pack tool run. A file with a header flag, a format, a side or a number of levels that the rules do not list is refused, and so is a file with a byte too few or too many. The file starts with the top row, as every DDS file does, and the texture memory of the game starts with the bottom row, so the client turns each level once when it loads it (`dds_flip_level`). When the video card has no S3TC, the client decodes the first level into plain points (`dds_decode_level`).
+
+The pictures of all the parts together stay within `--texture-mb` (32 by default) as RGBA. While they take more, the largest one loses half of each side. Six pictures of 2048 by 2048 take 96 MB in the video memory, and with this limit they take about 32 MB.
+
+The tool is slow for large models (about 85 seconds for 144000 triangles). It runs when a pack is built, not in the game.
+
+Tests: `tools/test_mesh_simplify.py` and `tools/test_model_split.py`.
+
+## What a model costs in a building
+
+A block part goes into the mesh of its sector interior, when the sector is built (once, when the player comes near). Measured in the native client with the `blockparts` scenario (`SR_SMOKE_PARTS`), on one machine:
+
+| Model | Triangles in the interior mesh | Build of the mesh |
+| --- | --- | --- |
+| The small test model | 1274 | 3.4 ms |
+| A character of 6 parts (DS.vrm, 26000 triangles asked) | 32486 | 72 ms |
+
+For the character: the neighbors of the triangles take 55 ms, the store of the mesh 13 ms and the first step 3 ms. The neighbors are the part that grows most. Before `tri_adjacency_find` (a grid of corners) it was a loop over all pairs of triangles, about 9 seconds for 22000 triangles.
+
+The mesh of one sector interior holds at most 65536 vertices, quads and triangles in the native client. A block that does not fit is left out.
+
+The `BENCH interior_*_ms` lines of the `blockparts` scenario print the timers of the game. The timers of the native client count the ticks of `QueryPerformanceCounter`. Before, they counted processor cycles and showed about 300 times too much.

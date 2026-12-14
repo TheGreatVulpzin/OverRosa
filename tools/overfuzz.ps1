@@ -30,10 +30,10 @@ $targets = @{
                  Sources = 'src\host\host_request.c src\common\json_read.c src\common\wire.c' }
     head    = @{ Title = 'HTTP HEAD READER';         Harness = 'fuzz_head.c';
                  Sources = 'src\host\host_head.c' }
-    media   = @{ Title = 'MODEL, SOUND, PICTURE RULES'; Harness = 'fuzz_media.c';
-                 Sources = 'src\common\media_check.c src\common\item_records.c src\common\vehicle_records.c src\common\vehicle_catalog.c src\common\content_file.c src\common\name_rules.c src\common\map_check.c' }
+    media   = @{ Title = 'MODEL, SOUND, PICTURE, COMPRESSED PICTURE RULES'; Harness = 'fuzz_media.c';
+                 Sources = 'src\common\media_check.c src\common\dds_decode.c src\common\item_records.c src\common\vehicle_records.c src\common\vehicle_catalog.c src\common\content_file.c src\common\name_rules.c src\common\map_check.c src\common\building_chunks.c src\common\city_chunks.c src\common\block_chunks.c src\common\chunk_file.c' }
     host    = @{ Title = 'HOST MODULE';              Harness = 'fuzz_host.c';
-                 Sources = 'src\host\host.c src\host\host_request.c src\host\host_catalog.c src\host\host_offer.c src\common\wire.c src\common\offer.c src\common\json_read.c src\common\sha256.c src\common\asset_registry.c src\common\asset_slots.c src\common\name_rules.c src\common\mod_manifest.c src\common\media_check.c src\common\map_check.c' }
+                 Sources = 'src\host\host.c src\host\host_request.c src\host\host_catalog.c src\host\host_offer.c src\common\wire.c src\common\offer.c src\common\json_read.c src\common\sha256.c src\common\asset_registry.c src\common\asset_slots.c src\common\name_rules.c src\common\mod_manifest.c src\common\media_check.c src\common\map_check.c src\common\building_chunks.c src\common\city_chunks.c src\common\block_chunks.c src\common\chunk_file.c' }
     wire    = @{ Title = 'GAME PACKET READERS';      Harness = 'fuzz_wire.c';
                  Sources = 'src\common\wire.c' }
 }
@@ -304,13 +304,37 @@ function Add-Seeds([string]$name, [string]$dir) {
         [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_get'), [Text.Encoding]::ASCII.GetBytes("GET /overrosa/v1/asset/abc HTTP/1.0`r`n`r`n"))
     } elseif ($name -eq 'media') {
         # Real files from the test client folder start the search: the first byte picks the rule (0 model, 1 sound, 2 picture).
-        $kinds = @(@('model', '*.csm', 0), @('sound', '*.wav', 1), @('texture', '*.png', 2))
+        $kinds = @(@('model', '*.csm', 0), @('sound', '*.wav', 1), @('texture', '*.png', 2), @('texture', '*.dds', 6))
         foreach ($kind in $kinds) {
             $folder = Join-Path $root ('build\client_test\' + $kind[0])
             Get-ChildItem $folder -Filter $kind[1] -ErrorAction SilentlyContinue | Where-Object { $_.Length -lt 60000 } | Select-Object -First 40 | ForEach-Object {
                 $bytes = [IO.File]::ReadAllBytes($_.FullName)
                 [IO.File]::WriteAllBytes((Join-Path $corpus ('seed_' + $kind[0] + '_' + $_.Name)), [byte[]](@([byte]$kind[2]) + $bytes))
             }
+        }
+        # Small made files of compressed pictures (rule 6): the header of the tool and bytes for the blocks of every level.
+        $seed = 0
+        foreach ($spec in @(@(8, 8, 1, 'DXT1'), @(16, 16, 5, 'DXT5'), @(64, 32, 7, 'DXT5'), @(1, 1, 1, 'DXT5'), @(4, 4, 1, 'DXT1'), @(2, 1, 2, 'DXT1'))) {
+            $w = $spec[0]; $h = $spec[1]; $levels = $spec[2]; $four = $spec[3]
+            $head = New-Object byte[] 128
+            [Array]::Copy([Text.Encoding]::ASCII.GetBytes('DDS '), 0, $head, 0, 4)
+            $flags = 0x1007 -bor 0x80000
+            $caps = 0x1000
+            if ($levels -gt 1) { $flags = $flags -bor 0x20000; $caps = $caps -bor 0x400008 }
+            foreach ($pair in @(@(4, 124), @(8, $flags), @(12, $h), @(16, $w), @(28, $levels), @(76, 32), @(80, 4), @(108, $caps))) {
+                [Array]::Copy([BitConverter]::GetBytes([int]$pair[1]), 0, $head, $pair[0], 4)
+            }
+            [Array]::Copy([Text.Encoding]::ASCII.GetBytes($four), 0, $head, 84, 4)
+            $blockSize = if ($four -eq 'DXT1') { 8 } else { 16 }
+            $total = 0; $lw = $w; $lh = $h
+            for ($i = 0; $i -lt $levels; $i++) {
+                $total += [Math]::Floor(($lw + 3) / 4) * [Math]::Floor(($lh + 3) / 4) * $blockSize
+                $lw = [Math]::Max(1, [Math]::Floor($lw / 2)); $lh = [Math]::Max(1, [Math]::Floor($lh / 2))
+            }
+            $body = New-Object byte[] $total
+            for ($i = 0; $i -lt $total; $i++) { $body[$i] = (($i * 73) + 19) -band 255 }
+            [IO.File]::WriteAllBytes((Join-Path $corpus ('seed_dds_made_' + $seed)), [byte[]](@([byte]6) + $head + $body))
+            $seed++
         }
     } elseif ($name -eq 'wire') {
         # One good packet of each type: a sound at a place, a sound to the player and a message widget.

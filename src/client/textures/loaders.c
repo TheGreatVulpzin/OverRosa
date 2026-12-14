@@ -12,6 +12,7 @@
 #include "client.h"
 #include "sr_os.h"
 #include "sr_runtime.h"
+#include "textures/registry_dds.h"
 #include "textures/textures.h"
 #include "textures/upload.h"
 #include "image/load.h"
@@ -136,10 +137,14 @@ static int load_registry_texture(int texture, const char *file)
     if (texture < ASSET_TEXTURE_FIRST || texture < sr_data_texturelist.count || texture >= ASSET_TEXTURE_END ||
         texture >= SR_GL_TEXTURES)
         return 0;
+    /* A file with the signature of DDS is a compressed picture. Any other file is read as a PNG, as before. */
+    if (registry_dds_load_file(texture, file, GL_CLAMP_TO_EDGE))
+        return 1;
     /* The shared image changes, so the next part of an image loads again. */
     g_image_name[0] = 0;
     if (!loadimage(file))
         return 0;
+    registry_dds_release(texture);
     texture_from_image(texture, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE, GL_LINEAR, GL_LINEAR);
     setuptexture(texture);
     return 1;
@@ -154,6 +159,7 @@ static void clear_registry_texture(int texture)
     g_image.width = 1;
     g_image.height = 1;
     g_image.pixels[0] = 0;
+    registry_dds_release(texture);
     texture_from_image(texture, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE, GL_LINEAR, GL_LINEAR);
     setuptexture(texture);
 }

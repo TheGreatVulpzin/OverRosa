@@ -8,7 +8,7 @@
 
 #include "files.h"
 
-typedef enum KeyType { KEY_FLOAT, KEY_INT, KEY_BOOL, KEY_VEC3, KEY_NAME, KEY_TITLE, KEY_LIST } KeyType;
+typedef enum KeyType { KEY_FLOAT, KEY_INT, KEY_BOOL, KEY_VEC3, KEY_NAME, KEY_TITLE, KEY_LIST, KEY_SHOP } KeyType;
 
 typedef struct Key {
     const char *name;
@@ -45,7 +45,7 @@ static const Key keys[] = {
     {"texture", KEY_NAME, FIELD(texture), 0, 0, 0, 0},
     {"sound_fire", KEY_NAME, FIELD(sound_fire), 0, 0, 0, 0},
     {"price", KEY_INT, FIELD(price), 0, 1000000, 1, 0},
-    {"shop", KEY_BOOL, FIELD(shop), 0, 1, 1, 0},
+    {"shop", KEY_SHOP, FIELD(shop), 0, 1, 1, 0},
 };
 
 enum { KEY_COUNT = (int)(sizeof keys / sizeof keys[0]) };
@@ -251,6 +251,25 @@ static void set_value(Reader *r, const Key *key, int index, char *value)
             ((float *)base)[axis] = (float)v;
             part = comma + 1;
         }
+        break;
+    }
+    case KEY_SHOP: {
+        /* 0 or 1, or a label of a shop: a to z, digits and the underscore. A label means 1. */
+        ItemRecord *record = &r->cur;
+        size_t i, n = strlen(value);
+
+        record->shop_label[0] = 0;
+        if (n == 1 && (value[0] == '0' || value[0] == '1')) {
+            record->shop = value[0] - '0';
+            break;
+        }
+        if (n == 0 || n >= CONTENT_SHOP_LABEL_SIZE)
+            goto bad_value;
+        for (i = 0; i < n; i++)
+            if (!((value[i] >= 'a' && value[i] <= 'z') || (value[i] >= '0' && value[i] <= '9') || value[i] == '_'))
+                goto bad_value;
+        strcpy(record->shop_label, value);
+        record->shop = 1;
         break;
     }
     case KEY_NAME:

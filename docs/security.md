@@ -177,3 +177,18 @@ Stays open for 0.1, with the reason:
 | Real game test | A test with a second person on another PC is the owner's step before the tag. |
 
 Other notes: a game server that writes its own `HostFs` must obey the two rules in "New facts" above. The launcher of the server package checks the new version against the releases of this repository (OverRosa), not against OpenSubRosa24.
+
+## 10. Meshes and pictures of a mod (2026-12-13)
+
+A mod can bring a model with up to 8192 triangles, block files that join such models to a block, and pictures up to 4096 by 4096. The check of these limits found one defect and gives the sizes that the tools keep.
+
+| ID | Result | Evidence |
+| --- | --- | --- |
+| P12 | Closed | `add_special_block` (`sector_model.c`) wrote the vertices, the quads and the triangles of a special block with no check of the room in the mesh in work. A building with several special blocks of a mod, each with a model of thousands of triangles, wrote past the arrays and the client crashed (`access violation` in `generatetrinormal`). The function now leaves out a block that does not fit, as `add_block_mesh` of the interior does. The smoke scenario `blockparts` runs with a model of 32486 triangles and the debug client opens a second building of the editor with it. |
+| P13 | Stays, Low | A block that is left out is silent for the player. The cost is a hole in a building, not memory or a crash. A log line for it is a later step. |
+| P14 | Stays, Medium | A picture of 4096 by 4096 takes 64 MB of video memory as RGBA, and a mod can have many pictures. `media_check` limits the side only. The converter `model_split.py` keeps all the pictures of a model within 32 MB (`--texture-mb`), but a hand made mod is not limited. A budget of the whole mod is part of the budgets in `modular.md` (D4) and is not built. |
+
+| P15 | Closed, with the checks below | A compressed picture (`.dds`) is a new file format that a server can send. `media_check_dds` reads only the header words that it needs and checks all of them: the signature, the sizes of the header and of the pixel format, the flags (no volume, no pitch), the format (DXT1 or DXT5 only: a header of version 10 is refused), the caps and caps2 (no cube map), sides that are powers of two from 1 to 4096, a count of levels from 1 to 13 that the sides allow, and the sum of the sizes of the levels against the file size, with no byte left. The arithmetic uses `size_t` after the sides are limited, so it cannot overflow. The client copies each level into memory of its own, turns it (`dds_flip_level`) and gives the card the blocks with a size that it computes from the sides, never a size from the file. 164 checks in `test_media_check` (the rules, the decoder and the flip), a rule 6 in the fuzz target `media` (the check, then the decoder and the flip on a buffer of exactly the size of the level), 300000 mutations of 9 files with a guard page after each block and no stop. The fuzzer with AddressSanitizer needs clang and runs on the server of the owner (`tools/overfuzz.py`, target `media`). |
+| P16 | Stays, Low | The driver of the video card decodes the blocks. A block can hold any bits, and every bit pattern is a valid block, so the card has no malformed input to choke on. The decoder of the card is outside the rules of this repository. |
+
+The cost of a model in a building is in `model-convert.md` ("What a model costs in a building"). The interior of a building with 32486 triangles builds in 72 ms, and most of it is the search for the neighbors of the triangles.

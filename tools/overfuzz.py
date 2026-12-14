@@ -92,15 +92,15 @@ TARGETS = {
     'request': Target('REQUEST AND WIRE READERS', 'fuzz_request.c', (
         'src/host/host_request.c', 'src/common/json_read.c', 'src/common/wire.c')),
     'head': Target('HTTP HEAD READER', 'fuzz_head.c', ('src/host/host_head.c',)),
-    'media': Target('MODEL, SOUND, PICTURE RULES', 'fuzz_media.c', (
-        'src/common/media_check.c', 'src/common/item_records.c', 'src/common/vehicle_records.c', 'src/common/vehicle_catalog.c', 'src/common/content_file.c', 'src/common/name_rules.c', 'src/common/map_check.c'),
+    'media': Target('MODEL, SOUND, PICTURE, COMPRESSED PICTURE RULES', 'fuzz_media.c', (
+        'src/common/media_check.c', 'src/common/dds_decode.c', 'src/common/item_records.c', 'src/common/vehicle_records.c', 'src/common/vehicle_catalog.c', 'src/common/content_file.c', 'src/common/name_rules.c', 'src/common/map_check.c', 'src/common/building_chunks.c', 'src/common/city_chunks.c', 'src/common/block_chunks.c', 'src/common/chunk_file.c'),
         max_len=65536),
     'host': Target('HOST MODULE', 'fuzz_host.c', (
         'src/host/host.c', 'src/host/host_request.c', 'src/host/host_catalog.c',
         'src/host/host_offer.c', 'src/common/wire.c', 'src/common/offer.c',
         'src/common/json_read.c', 'src/common/sha256.c', 'src/common/asset_registry.c',
         'src/common/asset_slots.c', 'src/common/name_rules.c', 'src/common/mod_manifest.c',
-        'src/common/media_check.c', 'src/common/item_records.c', 'src/common/vehicle_records.c', 'src/common/vehicle_catalog.c', 'src/common/content_file.c', 'src/common/map_check.c')),
+        'src/common/media_check.c', 'src/common/item_records.c', 'src/common/vehicle_records.c', 'src/common/vehicle_catalog.c', 'src/common/content_file.c', 'src/common/map_check.c', 'src/common/building_chunks.c', 'src/common/city_chunks.c', 'src/common/block_chunks.c', 'src/common/chunk_file.c')),
     'wire': Target('GAME PACKET READERS', 'fuzz_wire.c', ('src/common/wire.c',)),
 }
 
@@ -701,6 +701,26 @@ def add_seeds(name, folder):
             for file in files:
                 (corpus / ('seed_' + kind + '_' + file.name)).write_bytes(
                     bytes([first]) + file.read_bytes())
+        # Compressed pictures: files of the test client folder when there are some, and small made ones.
+        # The first byte 6 picks the rule. A made file has the header of the tool and random blocks.
+        import random
+        sys.path.insert(0, str(REPO / 'tools'))
+        import dds_encode
+        source = BUILD / 'client_test' / 'texture'
+        for file in (sorted(source.glob('*.dds')) if source.is_dir() else [])[:40]:
+            if file.stat().st_size < 60000:
+                (corpus / ('seed_dds_' + file.name)).write_bytes(bytes([6]) + file.read_bytes())
+        rng = random.Random(1)
+        for number, (width, height, levels, fourcc) in enumerate(
+                ((8, 8, 1, b'DXT1'), (16, 16, 5, b'DXT5'), (5, 3, 3, b'DXT1'), (64, 32, 7, b'DXT5'), (1, 1, 1, b'DXT5'), (4, 4, 1, b'DXT1'))):
+            sizes = []
+            w, h = width, height
+            for _ in range(levels):
+                sizes.append(dds_encode.level_size(w, h, fourcc))
+                w, h = max(1, w // 2), max(1, h // 2)
+            body = bytes(rng.randrange(256) for _ in range(sum(sizes)))
+            (corpus / ('seed_dds_made_%d' % number)).write_bytes(
+                bytes([6]) + dds_encode.header(width, height, levels, fourcc, sizes[0]) + body)
     elif name == 'wire':
         # One good packet of each type: a sound at a place, a sound to the player, a message.
         magic = bytes([0x37, 0x44, 0x46, 0x50])

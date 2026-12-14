@@ -9,10 +9,12 @@
 #include "block_mesh.h"
 #include "buildings.h"
 #include "bullets.h"
+#include "city_chunks.h"
 #include "economy.h"
 #include "events.h"
 #include "files.h"
 #include "humans.h"
+#include "item_mods.h"
 #include "items.h"
 #include "object_types.h"
 #include "objects.h"
@@ -22,6 +24,7 @@
 #include "sr_os.h"
 #include "sr_server.h"
 #include "vectors.h"
+#include "vehicle_mods.h"
 
 #define g_materiallist sr_data_materiallist
 #define g_soundlist sr_data_soundlist
@@ -130,6 +133,41 @@ static void test_players(void)
     }
     i = os_rand() % 6;
     scenario_createcar(11, i, 0, 1, 1, 80.0f);
+}
+
+/* The objects of the PLCE chunk of the city (slice S5b step 2): a car or a prop of a mod, or an item of a mod. A key with no colon
+ * names the base game and has no registry entry, and a key that does not resolve is skipped. The server only. */
+static void place_city_objects(void)
+{
+    const CityChunks *city = city_loaded_chunks();
+    int i;
+
+    for (i = 0; i < city->place_count; i++) {
+        const CityPlace *place = &city->places[i];
+        char mod[CHUNK_KEY_MAX + 1];
+        const char *name = strchr(place->key, ':');
+        vec3 pos, rot[3];
+        int type;
+
+        if (name == NULL)
+            continue;
+        memcpy(mod, place->key, (size_t)(name - place->key));
+        mod[name - place->key] = 0;
+        name++;
+        pos.x = place->pos[0];
+        pos.y = place->pos[1];
+        pos.z = place->pos[2];
+        resetorientation(rot);
+        rotateorientation(rot, g_yaxis, place->heading);
+        type = vehicle_mods_find(mod, name);
+        if (type >= 0) {
+            createobject(type, &pos, NULL, rot, 0);
+            continue;
+        }
+        type = item_mods_find(mod, name);
+        if (type >= 0)
+            createitem(type, &pos, NULL, rot);
+    }
 }
 
 void resetgame(void)
@@ -287,6 +325,7 @@ void resetgame(void)
     pos.y = (float)((double)pos.y + 1.625);
     i = createvehicle(0, &pos, rot);
     sr_objects[i].track_target = 74;
+    place_city_objects();
     if (!sr_server)
         return;
     if (sr_game.gametype == 0 || sr_game.gametype == 2)

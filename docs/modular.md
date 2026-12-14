@@ -1,6 +1,6 @@
 # Modular content: the plan after 0.1
 
-Status: plan, 2026-12-09. S1 and S2 (the part marked "built") are built and merged. The rest is a plan. The owner decisions of 2026-12-09 (D1 to D7) are in section 9. The owner decides the open questions of section 9 before the work on a slice starts.
+Status: 2026-12-13. S1, S2, S2b, the first parts of S3 and S4, the first part of S5 (custom bodies) and steps 1 to 3 of S5b are built. The table in section 4 has the state of each slice. The rest is a plan. The owner decisions of 2026-12-09 (D1 to D7) are in section 9. The owner decides the open questions of section 9 before the work on a slice starts.
 
 ## 1. The goal
 
@@ -52,16 +52,20 @@ Checked in the code on 2026-12-04:
 | --- | --- | --- | --- | --- |
 | S1 | Registries for sounds, textures, models and human looks | Plays as before | No | Built |
 | S2 | Presentation API: sounds and HUD widgets | Ignores the packets | Yes, to call them | Built |
-| S2b | Presentation API: effects, entity looks, camera | Ignores the packets | Yes | Not started |
+| S2b | Presentation API: effects, entity looks, camera, tint, sky, marker, tags and text | Ignores the packets | Yes | Built (2026-12-10) |
 | S3 | Items and weapons as data (`items/<file>.ini`) | Refused or held | Yes, for the shop and rules | Part built: records, catalog, table, draw (see S3) |
 | S4 | Cars from templates (`content/<file>.ini`, `type=vehicle`) | Refused or held | Yes, to spawn and sell | Part built: records, catalog, table, model, car market (see S4) |
-| S5 | Generic objects as data: props and custom vehicles | Refused or held | Yes | Last slice (D5) |
+| S5 | Generic objects as data: props and custom vehicles | Refused or held | Yes | Part built: custom bodies in `content/` (2026-12-11). The rest is the last work (D5) |
+| S5b | Map formats with chunks: roles, shops, anchors, props and meta | Refused or held | Yes | Steps 1 to 3 built (see S5b for what is not done) |
 | S6 | Options, description and tags in `mod.ini`, and a Workshop tab | Not affected | No | Not started |
 | S6b | An example mod and a preview mode | Not affected | No | Not started |
 | S7 | The accepted mods and the stand-in: `fallback=`, `host_stand_in`, the hook of SubVulpes | Keeps playing where each new thing has a stand-in | Yes, for the hook | Not started |
 | S8 | Scripts: Lua in a sandbox on the server and the client, new rules and new types | Refused or held | Yes | Not started |
+| S9 | The SDK for a person and for an AI: one command, JSON output, a check with the rules of the client, schemas, examples | Not affected | No | Not started (parts exist: `model_split --list`, `--skip`, `--settings`) |
+| S10 | A tool for modders (a screen over the SDK of S9) | Not affected | No | Idea, after S9 |
+| S11 | The compatibility pipeline: OpenSubRosa, OverRosa and SubVulpes move together and nothing breaks | Not affected | Yes, for the conformance run | Not started |
 
-### Done and missing (2026-12-04)
+### Done and missing (2026-12-04, updated 2026-12-13)
 
 Done:
 
@@ -72,8 +76,8 @@ Done:
 
 Missing:
 
-- S1: a way to apply a new human look to a human (it needs S2b, the entity look).
-- S2b, S3 (the records `items/<name>.ini`), S4, S5, S6, S6b, S7, S8, the acceptance demo, the budgets of each mod, `requires=` in `mod.ini`, the scripting design in code.
+- Written on 2026-12-04, and S1, S2 and S2b are built since. The slices that are not done are in the table of section 4.
+- S6, S6b, S7, S8, the acceptance demo, the budgets of each mod, `requires=` in `mod.ini`, the scripting design in code.
 - The owner decided the name of the dependency key: `requires=` (2026-12-08). The start values of the budgets are still open.
 - `instrumentation/tests/test_server_host.py` was unstable. It read the log before the host started, and the limit of one address left no room for the next call of the probe. Fixed on 2026-12-08 (branch `fix-server-host-test`): eight runs in a row passed.
 
@@ -159,7 +163,7 @@ Built (2026-12-10), with three more primitives that the owner asked for: a camer
 - A car section: `base` (one of `town`, `town2`, `metro`, `limo`, `turbo`, `turbo_s`, `beamer`: the cars of the table of `Car16`), `title`, `mass` (100 to 20000), `power` (0.1 to 4), `scale` (width, height and length, each 0.5 to 2), and the server group `price` and `shop` (`src/common/vehicle_records.c`). A key that is not there keeps the value of the base car. The scale moves the particles, the roof, the wheelbase and the seats together. The bonds, the faces and the wheels are the ones of the base car, so the physics are the ones that the game tests. `vehicletype_setup_mod` makes the type.
 - The type of a new car is `CONTENT_OBJECT_TYPES_BASE` (128) plus its place in the catalog (`vehicle_catalog.c`), up to `CONTENT_NEW_VEHICLE_TYPES` (64). A peer of the original game gets such a type as type 0. The client makes a model for each type from its particles, in the slots after the models of the humans (`CONTENT_MODEL_VEHICLE_FIRST`), and the draw code asks `vehicle_model_of(type)` and not the fixed list of 32 models. A car with `shop=1` gets a row in every car market, up to 16 rows (tests: `test_vehicle_mods`, with a drop of the new car, and the scenario `modregistry`).
 - Built (2026-12-10), second part. More bases: `van` and `minivan` (the 7 cars use the 16 point builder, the vans their own builder; both take the same scale). The key `size=width,height,length` gives the body in meters in place of `scale` (the base sizes are in `vehicle_base_size`, and a test compares them with the particles; the result must stay between 0.5 and 2 times the base). More keys: `wheel_mass` (4 to 200), `wheel_radius` (0.2 to 1), `cabin` (1 to 5, one of the cabin shapes of the base game) and `body` (1 to 4, the body shapes of the base cars), both for the 16 point cars only. The keys `model=` and `texture=` name a file of the same mod: the draw code uses the registry model in place of the model that it makes from the particles, and the texture in place of the paint (`vehicle_mods_model`, `vehicle_mods_texture`).
-- How to port a car: convert the model with `tools/model_convert.py` (a `.glb` or `.obj`, at most 8192 vertices and triangles), put it in `model/<name>.csm` of the mod, measure the body of the model and write it in `size=`, then name the model and the texture in the section. The physics and the hits use the body of particles (the size and the base), not the mesh. The windows follow the generated body, so the glass of a ported mesh does not break by itself. The mesh does not bend in a crash.
+- How to port a car: convert the model with `tools/model_convert.py` (a `.glb` or `.obj`, at most 8192 vertices and 8192 triangles), put it in `model/<name>.csm` of the mod, measure the body of the model and write it in `size=`, then name the model and the texture in the section. The physics and the hits use the body of particles (the size and the base), not the mesh. The windows follow the generated body, so the glass of a ported mesh does not break by itself. The mesh does not bend in a crash.
 - Built (2026-12-11), fourth part. The keys `axle_front` and `axle_rear` (0 to 1) set where the front and the rear wheels sit on the line between the two body particles of the base (the part of the way from the first particle to the second), and `wheel_ride` (-1 to 1) sets the height of the wheels. A mesh with the axles in other places needs these three keys with `size`. The model of a type of a mod now takes the cabin and the closed back face of its base (`createtypemodel_as`).
 - Built (2026-12-11), third part. The base `truck` (the builder of the truck takes the same scale, `wheel_mass` and `wheel_radius`; the trailer stays as it is). The keys `wheel_model` and `wheel_texture` name a model and a texture of the mod for every wheel of the car: the draw code uses them in place of the wheel of the game (a flat tire keeps the game model, and the model must fit `wheel_radius`). The key `traffic=1` (server group) lets the bots of the city traffic drive the car: one car of eight that the traffic makes is a car of this list. With no such car, the traffic makes the same random numbers as before (`vehicle_mods_traffic_type`, `scenario_createtraffic2`). The bot driver (`ai_car.c`) works with any type, because it writes only the input axes.
 - Not built yet: a car from loose particles, bonds and faces (the drop test is the gate for it, planned with S8), and the trailer as a base.
@@ -180,17 +184,116 @@ Built (2026-12-10), with three more primitives that the owner asked for: a camer
 - S4 shows which parts of the object type the data must cover.
 - Built (2026-12-11), first part. The format is `base=custom` in a section of `content/<file>.ini` with `type=vehicle`: a custom body uses the same catalog, numbers (128 and up, 64 in all), shop row, traffic list, model and texture keys as a car. The body is in indexed keys. Each list is dense and in order (the first key is 0): `p<n>=x,y,z,mass` (a particle, 64 at most, each number in -16 to 16, the mass 0.1 to 1000), `b<n>=a,b` (a bond, 256), `f<n>=a,b,c,d,armor,window` (a quad face) and `t<n>=a,b,c,armor,window` (a triangle face), at most 256 faces together, `w<n>=a,b,at,radius,mass,ride` (a wheel on the line from particle a to particle b, `at` is 0 to 1, 8 at most) and `s<n>=x,y,z` (a seat, 7 at most). More keys: `frame` (how many first particles make the frame, 4 to 64, default all), `state` (0 a prop, 1 a car), `axle_width`, `wheelbase`, `mass` (1 or more), `power`, and `scale` for the whole body. The record needs 4 particles, 3 bonds and a face. Every index must be inside its list, a bond and the particles of a wheel need a length of 0.1 or more, and a face uses each particle once. `shop` and `traffic` need `state=1`. The keys of a base car (`size`, `cabin`, `body`, `wheel_*`, `axle_*`) are refused, and the keys of a body are refused with another base. Tests: `test_vehicle_mods` (a crate of 8 particles and 28 bonds falls and keeps its edges, a cart with wheels and a seat, six refused bodies), `test_content` (20000 changes of one good text), the scenario `modregistry`.
 - The parts that decide whether a body is stable are the bonds and the masses. The reader checks the numbers and the indexes, not the physics: a body with too few bonds folds. The drop test of the pack tool is not built, so the author must test the body in the game.
-- To put such an object in the world the server calls `createobject(type, ...)` with the number from `vehicle_mods_find("<mod>", "<name>")`. A prop has no shop row. A host call for it is a later step (S8 gives the scripts the call).
+- To put such an object in the world the server calls `createobject(type, ...)` with the number from `vehicle_mods_find("<mod>", "<name>")`. A prop has no shop row. The type number for a server with no game code comes from `host_content_vehicle` (`docs/host.md`). A call that spawns the object belongs to the simulation of that server.
 
-### S5b. Shops in the map
+### S5b. Map formats with chunks: roles, shops, anchors, props and meta
 
-- Today the map file lists buildings by name, and `createlevel` turns five names into a shop kind with a fixed table (`dealership2`, `gunshop`, `hospital0`, `aoffice1`, `conveniencestore1`). `finish_building` then sets the rows of the shop by kind: 10 rows for a gun store and a car market, 2 fixed rows for the convenience store. A mod cannot name a new building or a new kind of shop.
-- The plan: the building file declares that it is a shop and of which kind. The game reads the declaration when it builds the level and puts the shop there. A mod does not give geometry and does not need to exist for this: it is a feature of the building and map format, a support that plugins and other content use. The kinds of the base game get fixed names (`gun`, `cars`, `hospital`, `office`, `store`), and the table of five names in `createlevel` becomes the fallback for files with no declaration.
-- The declaration is a new version of the `.sbb` format (version 11, decision of the owner, 2026-12-11). The old versions 6 to 10 still load, and they have no declaration. The partner map editor writes the new version, so this repository must publish the exact layout of the new fields in `docs/protocol.md` or a format doc before the editor changes. The reader checks the kind name, the row count and every size, and a file with a bad declaration stays a building with no shop.
-- A kind name that no base shop has is a new kind. It has no rows until a record sells there.
-- The key `shop=<kind>` of an item or a car record replaces `shop=1`. The value `1` stays and means the old kind (`gun` for an item, `cars` for a car). A record with `shop=restaurant` sells only in the places of that kind. Here a mod is useful, but only for the items.
-- Same rules as the other records: the server sends no code and no file, a map with no declaration and a server of the original game keep working, and no vanilla UDP packet changes. The client gets the shop rows as today.
-- Open before code: the exact fields of version 11 (kind name, optional row limit). They go to the owner and to the editor project for review.
+- Status: step 1 built (2026-12-11): the chunk reader, the building file of version 11 with `ROLE`, `ANCH` and `META`, API 2, and the shop labels. Step 2 (the city, version 7) is built: the file, the check, the roles and the objects of `PLCE`. Step 3 (the block, version 3) is built: the file, the check and the parts, which join the mesh of the block with collision. The layouts are below.
+- Check of 2026-12-11. The list of shadow vertices has its end check and a named size (`CONTENT_SHADOW_VERTICES`), so the old crash with 1024 small buildings is closed. The limits of `world-limits.md` stay: 1024 buildings, 1024 intersections, 512 streets.
+
+**What exists and stays**
+
+- `src/common/map_check.c` is the one validator of the three formats for the host and the pack tool. Each new version goes in it. No second validator.
+- A shop of the base game is a building with a fixed `building_type`: car market (2), clothes (4), gun store (7) and the bank (5) and others. `createlevel` takes the type from the file name with a table of five names. The menu 9 and 10 and the buy code (`logic.c`, `client/menu/player.c`) work by that type. `economy_gunmarket` already gives up to 16 rows of mod items to the gun stores.
+- A new shop does not need a new building type. It uses one of the existing behaviors (`items`, `cars`, `clothes`) with a label and a title.
+
+**One rule for the three formats: a version with chunks**
+
+- The new version keeps the old body byte for byte and adds a trailer of chunks. A chunk is a tag of 4 letters, a length in bytes and the data. The reader skips a chunk with an unknown tag by its length, so a later change adds a tag and not a version. A tag may come once. The first number of the data of each chunk is its own version, so a chunk can grow with new fields at its end.
+- A text is a length and plain UTF-8 bytes. A name that a registry resolves (a model, a texture, an object type) is the key `<mod id>:<name>` or a name of the base game. A name that does not resolve skips that entry with an issue, and does not refuse the file.
+- One reader for all of them in `src/common/chunk_file.c` (tag, length, unknown tag skipped, duplicate refused, every length checked against the file). `map_check.c`, the game loaders and later the `.csm` reader use it. The reader of `model_chunks.c` moves to it in a later step.
+- The rule of the editors: an editor that rewrites a file keeps the chunks that it does not know, byte for byte. The partner editor must do this, or it will drop data of a newer file.
+- The old versions still load, and a file with no chunk behaves as today. A server of the original game and its clients are not touched.
+
+**`.sbb` version 11 (building)**
+
+- `ROLE`: the behavior (`items`, `cars`, `clothes`, or `none`), a label (`restaurant`), the title that the menu shows and the most rows (0 to 16). The label is the name that a record uses in `shop=<label>`. The value `shop=1` stays and means the label `gun` for an item and `cars` for a car. The table of five names in `createlevel` stays as the fallback for a file with no `ROLE`.
+- `ANCH`: named points inside the building (at most 64): a name, a position in building cells, a turn and an optional kind (`counter`, `seat`, `spawn`). The server and the scripts find a place by its name.
+- `META`: a list of key and value texts (title, author, tags, description), with a limit on the count and the size. Unknown keys are kept.
+
+**`.sbl` version 3 (block)**
+
+- `MESH`: the parts of a block that are a model of the registry: for each part a model key, a texture slot, a place, a turn and a scale. The triangles of the model join the mesh of the block, so the draw code, the shadow list and the collision take them like the other loose triangles. The slots and the Bézier surfaces of version 2 stay.
+- `META`: as above.
+
+**`.sbc` version 7 (city)**
+
+- `ROLE`: a role for one placed building (by its index in the list). It replaces the role of its file, so the same building file can be a restaurant in one place and a house in another.
+- `PLCE`: objects of the registry that stand in the map: a key (a prop or a car of a mod), a place, a turn and a state. At most 256, so the objects of the game keep their room. The server creates them when it makes the level.
+- `SPWN`: named spawn points (a kind such as `human`, `vehicle` or `item`, a place, a turn and a name). At most 256.
+- `META`: the name, the author, the tags, the description and the default sky and hour.
+
+**Rules and cost**
+
+- Same rules as the other records: the server sends no code and no file. The reader checks every count, size, name and number, and a bad chunk is dropped with an issue. The vanilla UDP packets do not change. A prop of a mod that a vanilla client cannot see is type 0 for it, as for every new type.
+- The SVS has its own buy code. It reads `ROLE` to accept the label and the rows. This goes to the S8 work with the other session.
+- Tests: the chunk reader (a cut at every byte, every changed length, an unknown tag, a repeated tag), each chunk in `map_check`, a building with a restaurant label that sells a mod item in the smoke scenario, and the old files that still load.
+
+**Compatibility, as for the limits (2026-12-11)**
+
+- A new version is used only where it is needed. The base game files stay version 6 to 10. A tool or editor writes the new version only when the file has a chunk, and writes the old version when it has none, so such a file still loads in an old build.
+- A file with chunks lives in a mod. The mod says `min_api=2` in `mod.ini`, and `ASSET_API` becomes 2 with the first reader. A client or a host with API 1 cannot turn that mod on and leaves it out with a reason, as it does for any `min_api` it does not know. The host check (`map_check.c`) refuses a file with chunks in a mod that says `min_api=1`.
+- The world hash and the rule 6 hold as before: a mod with a map file is a world mod and a vanilla client is refused or held.
+- The new readers never write into the old record layouts (`City`, `Building` of the original game). The roles and the anchors live in tables of their own, so the packets and the layouts of the original game do not change.
+
+**Layout of step 1 (`.sbb` version 11)**
+
+All numbers are little endian. The body of the file is the one of version 10. After the last byte of the body comes a list of chunks up to the end of the file. A chunk is a tag of 4 letters, a 4 byte length of its data and the data. The data starts with a 4 byte chunk version (1 for all chunks here). A name is a byte of length (1 to 31) and the letters `a` to `z`, digits and `_`. A text is a 2 byte length (at most 256) and plain UTF-8.
+
+| Chunk | Data after the chunk version | Limits |
+| --- | --- | --- |
+| `ROLE` | `kind` (4 bytes: 9 plain, 10 office, 11 car market, 12 bank, 13 clothes, 14 gun store, 15 hospital: the numbers that `createlevel` and `finish_building` use), `max_rows` (4 bytes), `label` (a name, length 0 for none), `title` (a text of at most 47 bytes) | `kind` 9 to 15, `max_rows` 0 to 16, a `label` or a `title` with a bad byte refuses the chunk |
+| `ANCH` | `count` (4 bytes), then for each point: `name`, `kind` (1 byte: 0 generic, 1 counter, 2 seat, 3 spawn), `x`, `y`, `z` (4 byte floats, in cells of the building, finite and from 0 to 64), `turn` (1 byte, 0 to 3) | 64 points, a name once |
+| `META` | `count` (4 bytes), then for each pair: a name (the key) and a text (the value) | 32 pairs, a key once |
+
+**Built in step 1**
+
+- `src/common/chunk_file.c` (the reader of the chunks), `src/common/building_chunks.c` (`ROLE`, `ANCH`, `META`), and `map_check_building` (version 6 to 11; a bad chunk is a problem for the host, and the loader of the game drops that chunk). Tests: `test_chunk_file`, `test_building_chunks`, and the loader in `test_item_mods`.
+- API 2: `ASSET_API` is 2, `HostMod.min_api`, the check of the catalog, and the offer that says the API that its mods need. An older client gets a clear reason. Tests: `test_host`, `test_host_proto`.
+- The roles: `building_load` reads the chunks of a version 11 file (`building_loaded_chunks`), `createlevel` lets the role pick the kind of a building that is not a base of a team, and `src/game/building_roles.c` keeps the label, the title and the points in a table of its own. The record of the city is not changed.
+- The labels: `shop=<label>` in an item or a car record (`shop=1` keeps its meaning: the label `gun` for an item and `cars` for a car, and `shop=0` means no shop). A shop sells the items and the cars of its label. The base rows belong to the default store only. The most rows of the role (0 to 16) limits the shop. Tests: `test_item_mods` (a restaurant and a plain gun store in one city), `test_item_records`, `test_vehicle_mods`.
+- The menu of the shop needs no change: a shop with the behavior of a gun store shows the names of the item types that the server sends. The title of the role is kept for the scripts and is not drawn yet.
+- Not done: the debug editor of buildings writes version 10 and drops the chunks of a file that it loads. The partner editor must keep them (see the rule above). The SVS must read the label to sell in a shop of a mod.
+
+A chunk with another tag is skipped by its length. A tag that comes twice, a length past the end of the file, or a bad value refuses that chunk with an issue, and the building loads with no role. The plan for the other formats fills in the same way, one step at a time.
+
+**Layout of step 2 (`.sbc` version 7)**
+
+The body of the file is the one of version 6. After the last building comes a list of chunks up to the end of the file, as in step 1. The trailer has at most 128 KB, because the game reads the file in one buffer. A name is as in step 1. A key is a name of the base game, or `<mod id>:<name>`: a byte of length (1 to 63), letters `a` to `z`, digits and `_`, and at most one colon with a letter on each side. A place is three finite floats from 0 to 2048. A turn is a finite float in radians, from -100 to 100.
+
+| Chunk | Data after the chunk version | Limits |
+| --- | --- | --- |
+| `ROLE` | `count` (4 bytes), then for each role: `building` (4 bytes, the index in the list of buildings of the city), `kind`, `max_rows`, `label` and `title` as in the `ROLE` of a building | 256 roles, a building once, the same ranges as the building `ROLE` |
+| `PLCE` | `count` (4 bytes), then for each object: `key`, `x`, `y`, `z`, `turn` (floats), `state` (4 bytes) | 256 objects |
+| `SPWN` | `count` (4 bytes), then for each point: `name`, `kind` (1 byte: 0 human, 1 vehicle, 2 item), `x`, `y`, `z`, `turn` | 256 points, a name may come more than once |
+| `META` | as in the building | 32 pairs, a key once |
+
+**Built in step 2**
+
+- `src/common/city_chunks.c` (the reader), `chunk_key` in `chunk_file.c`, and `map_check_city` (version 6 or 7; a bad chunk is a problem for the host). The host catalog treats a city of version 7 as API 2, like a building of version 11, so the mod needs `min_api=2`.
+- The loader of the city (`leveleditor_load`) reads version 7 and keeps the chunks (`city_loaded_chunks`). A bad chunk is dropped with an issue.
+- `createlevel` lets the `ROLE` of the city replace the role of the building file, for a building that is not a base of a team. The label, the title and the rows go to the table of `building_roles.c`. The points of the file stay.
+- Tests: `test_city_chunks` (the key, each chunk, the framing, the check of the city), and the loader of the city in `test_item_mods`.
+- `PLCE`: after the level is made, the server creates each object with a key `<mod id>:<name>`: a car or a prop of a mod (`createobject`), else an item of a mod (`createitem`). A key with no colon names the base game and a key that does not resolve is skipped. `state` is kept for later and is not used. `SPWN`: `city_chunks_spawn` gives the points by name, for the server and the scripts (S8).
+- Not done: the game does not use the points of `SPWN` for its own spawns. The editor of the city (`leveleditor_save`) writes version 6 and drops the chunks of a file that it loads, as the editor of buildings does. `META` of the city is kept in the reader only.
+
+**Layout of step 3 (`.sbl` version 3)**
+
+The body of the file is the one of version 2 (surfaces and boxes). After the last box comes a list of chunks up to the end of the file, as in step 1. The trailer has at most 32 KB. A place is in cells of the block, from 0 to 16.
+
+The mesh of a block is shared by the server and the client, and it knows texture slots only. So a part names a slot (0 to 15) and not a texture. The building gives a material to each slot, and a mod can add a material, so a texture of a mod comes in that way. A turn is a number of quarter turns about the Y axis, as for the blocks, and the model is turned about its own origin, then scaled, then moved.
+
+| Chunk | Data after the chunk version | Limits |
+| --- | --- | --- |
+| `MESH` | `count` (4 bytes), then for each part: `model` (a key), `slot` (1 byte, 0 to 15), `x`, `y`, `z` (floats), `turn` (1 byte, 0 to 3), `scale` (a float above 0 and up to 16) | 64 parts, a place from 0 to 16 |
+| `META` | as in the building | 32 pairs, a key once |
+
+**Built in step 3**
+
+- `src/common/block_chunks.c` (the reader), `map_check_block` (version 1 to 3; a bad chunk is a problem for the host), and `loadblock` (reads version 3 and keeps the chunks in `block_loaded_chunks`; a bad chunk is dropped). The host catalog treats a block of version 3 as API 2.
+- `src/game/block_parts.c`: `area_createsblocks` calls `block_parts_add` for each block. It finds the file of the model with `asset_core_registry_file`, checks it as the host does (`media_check_csm`, version 1 or 2), and adds the triangles to the mesh in work with the slot of the part. The server and the client run the same code, so the collision and the drawing agree. A part is skipped (with no error) when its model is not in the registry, when the file is bad, or when it does not fit in the mesh (16384 vertices or triangles). Each triangle has its own 3 vertices, because the texture coordinates are for each corner. The normal is the normal of the face.
+- Tests: `test_block_chunks`, and in `test_item_mods` a real block of version 3 with a model of a mod (the triangle is turned, scaled and moved, and takes the slot).
+- Not done: nobody has seen the result in a running client. The model vectors of the file of version 1 (the meaning of "vector B" and "vector C") are not used, so the shading is flat. `loadblock` keeps the chunks of the last block only, and the editors do not keep the chunks.
 
 ### S5c. Models with bones and animation
 
@@ -286,7 +389,7 @@ Built (2026-12-10), with three more primitives that the owner asked for: a camer
 
 ### S6b. An example mod and the preview mode
 
-- An example mod in the repository: the folder of the acceptance demo (section 6), with a `README` that a modder can copy.
+- An example mod in the repository: the folder of the acceptance demo (section 6), with a `README` that a modder can copy. The examples folder of S9 holds it.
 - A preview mode of the client: it shows one model or plays one sound of a local mod with no server, so a modder sees a file before a server offers it. It uses the same loaders and the same rules as a game.
 
 ### S7. Accepted mods and the stand-in
@@ -299,6 +402,94 @@ The bridge for a vanilla client is part of the platform. The author of a bundle 
 - **The hook of SubVulpes.** The server of SubVulpes calls `host_stand_in` when it writes the state, the events and the inventory for each client (`packevent`, the objects, the inventory slots). The simulation stays one on the server. Only what each client receives changes. The game packets of S2 for a mod go only to the clients that accepted the mod.
 - **No bridge.** A thing with no stand-in (a vehicle of a new kind, a script of the simulation, a map) cannot reach a vanilla client. The host then refuses or holds that client, and the pack tool says so to the author.
 - **Limit.** The stand-in is a picture of the new thing, not a copy. A stand-in gun shows the base model, but it fires with the rate of the new gun, because the server computes the shots. The game stays playable, not equal.
+
+### S9. The SDK for a person and for an AI
+
+Goal: a modder, or an AI that helps a modder, makes a mod without reading the source of each tool. The SDK is the folder that `tools/release/make_sdk_package.ps1` builds. This slice changes tools and docs only. It changes no packet, no file format and no rule of the client.
+
+Built already: `model_split.py` has `--list` (the materials as JSON), `--skip` (leave a part out) and `--settings` (the choices of a person in a JSON file that the tool checks as data).
+
+Steps, in this order:
+
+1. **One command.** A program `overrosa` with the subcommands `split`, `convert`, `pack`, `check` and `encode`. Each subcommand calls the code of the tool that exists, so a rule lives in one place. The old programs stay and give the same results.
+2. **JSON output and stable errors.** Every subcommand takes `--json`. The result is one JSON object with `ok`, the files that it wrote, the warnings and the errors. An error has a stable `code` (a short word, for example `texture_not_power_of_two`), the file, and one sentence that says what to change. The exit code is 0 for ok and 1 for an error. A tool with a screen and an AI read this and do not parse text.
+3. **A check with the rules of the client.** `overrosa check <mod folder>` runs the rules of `media_check`, `pack_mod` and the record parsers on every file, and the limits of `content_limits.h`. It reports what a server would refuse, and it says which client kind the mod needs (the kinds of the request, `dds` included). The C rules are the single source: the command calls a small program that is built from `src/common`, so the Python side does not copy a rule.
+4. **Schemas.** A JSON Schema for the settings file of `model_split`, and a description of the keys of `mod.ini`, `items/<file>.ini` and `content/<file>.ini` (the key, the type, the range, the default). A schema is generated or checked against the code in a test, so it cannot drift.
+5. **Examples that run.** A folder `examples/` in the SDK: the smallest mod (one sound), a mod with a texture and a model, an avatar split with `--dds`, an item and a vehicle. A test builds each example with `overrosa pack` and checks it with `overrosa check`. This is the example mod of S6b.
+6. **A start page and a page for an AI.** `START.md` shows the whole flow in about 10 lines and lists the limits in one table (triangles, sides of a picture, power of two, sizes of files, number of slots). A short file for agents (`AGENTS.md`) tells an AI which command to run for each job, to read the JSON result, and which limits never move. It names the rules of this file that a mod can never break (no code from a server, no arbitrary file).
+7. **A setup check.** `overrosa doctor` checks Python, numpy (needed for `--dds` and for fast PNG), and the folders, and says what is missing in one line for each item. It downloads nothing.
+
+8. **An MCP server (after steps 1 to 3).** A small program that gives the commands of step 1 as MCP tools, so an AI client calls `check`, `split` and `pack` directly and reads the JSON of step 2. It has no logic of its own. Rules for it: it works only inside the folder that the person names, it never runs a file of a mod, it never opens the network, and a tool that writes (`split`, `pack`) says in its description which folder it writes. The tools `list` and `check` only read. The server is a second front for the same commands, so a person and an AI get the same answer.
+9. **One launcher for SubVulpes and OverRosa (decision first).** The idea of the owner: one launcher in the SDK for both projects. Plan it so that `overrosa` is a launcher with subcommands that other projects can add (a subcommand is a program that follows the JSON rules of step 2). SubVulpes then adds its own subcommands, for example for its server and plugins, and nothing in OverRosa depends on SubVulpes. The shared part is only the launcher, the JSON format and the MCP server. This needs a talk about the layout of the SubVulpes tools before any code, because this repository does not hold them.
+
+Gate: the tests of the tools pass, `overrosa check` and the host agree on every file of the examples (a test feeds the same files to both), and a person who has only the SDK folder and `START.md` builds the example mod without help.
+
+Risk: the JSON output becomes an API that a screen and scripts depend on. Give it a `version` field from the start, and change it only by adding keys.
+
+### S10. A tool for modders (idea, after S9)
+
+A program with a screen for OverRosa and SubVulpes, to make mods and plugins. The model is the launcher of the Source SDK: one window that holds projects, shows every tool, opens the editors, starts the game and builds the package. It has no logic of its own. It calls the commands of S9 and shows the JSON results, so the screen, an AI and a script do the same work.
+
+Parts, in the order that gives value early:
+
+1. **Projects.** A project is a folder with a small file (`project.json`: the id of the mod, the version, the paths, the settings of each tool, the server and the client to test with). The tool opens a project, lists the recent ones and makes a new one from a template (the examples of S9). A project is data only. The tool never runs a file of a project.
+2. **The file view.** A tree of the folder of the mod with the slots as folders (`texture`, `sound`, `model`, `items`, `content`, `data`). Each file shows the result of `overrosa check` and its size against the limits. A file that no slot takes is marked. A button adds a file to the right slot, and refuses a wrong name or kind.
+3. **The launcher of tools.** A list of the programs, as in the launcher of the Source SDK: the model splitter, the model converter, the encoder of pictures, the checker, the packer, the map editor of the game, and later the tools of SubVulpes (the shared launcher of S9). Each entry has a name, a short text, a command and the settings that it needs from the project. A tool of a person can be added to the list. The list is a data file, so an AI or a script can read it.
+4. **Settings by tool.** A form for each tool from the schemas of S9 (for the model splitter: the parts, the budgets, `--dds`, the texture budget). The values go to the settings file of the project, and the command line shows what will run, so a person learns the tool.
+5. **Editors.** Open a file in the editor of the person: a picture in the picture editor, a sound in the sound editor, a model in the program that made it, an `.ini` in a text editor. The map and the building editors of the game start with the local mod loaded. The setting for each editor stays in the project, with a default for each file type.
+6. **Test in the game.** One button starts the client (and, if wanted, a local server with the host) with the mod loaded, with the folder of the project as a mod folder, and shows the log. The preview of S6b shows one model or one sound with no server. A watch mode repacks and reloads when a file changes. The tool never copies the original game data, and it never writes to the folder of the game outside the mod folder.
+7. **The package builder.** One button runs `overrosa pack`: it checks the project, writes the package with the manifest and the hashes, and shows the size of each part and the limits. It can write the package for the Workshop tab (S6) and for a server folder. The build is repeatable: the same project gives the same bytes.
+8. **Plugins and scripts, with S8.** A script editor with the API that the sandbox gives, and a test against a local host.
+
+Safety rules for the tool: it works only inside the project folder and the folders that the person names; it does not execute a file of a mod, a downloaded file or a script of a project; a tool in the launcher list starts only when the person clicks it; and nothing goes to the network.
+
+Open questions for the owner: the language and the toolkit of the screen (a desktop program, or a page that runs on the machine of the modder), whether it ships inside the SDK package, whether it also manages the plugins of SubVulpes, and the name. These stay open. Nothing of S10 is built before S9 is done. The first useful step is parts 1 to 3 on top of `overrosa check`.
+
+### S11. The compatibility pipeline
+
+Goal: three projects move together. OpenSubRosa24 (OSR) is the base game code. OverRosa (OR) adds the mod layer on top of it. SubVulpes (SVS) is a server that takes the shared code from both. A change in one must not break the others, and a change in OR must not break a vanilla client. This slice adds checks and a routine. It adds no feature.
+
+The fear that this slice answers: an update that takes a week, because each project has its own copy and a person moves every change by hand. The answer has two halves. The concept makes the work small, and the tools make the small work automatic.
+
+The concept (how a change travels):
+
+1. **One direction.** A change moves OSR, then OR, then SVS. A fix that SVS needs in a shared file is made in OR (or in OSR, if the file is a base file) and flows down. SVS never edits a shared file by hand, so its copy never drifts, and a new version replaces the copy as a whole.
+2. **One owner for each file.** A file list (`docs/ownership.md`, made by a script) names for each shared file the owner (OSR, OR or SVS) and the projects that take it. The owner is the only place where it changes. A file with no owner is a review item.
+3. **A small shared core.** What SVS must take is a fixed list (the manifest of the export, part 9), and it stays small. New OR logic goes in OR files, and a base file gets only a one-line hook behind a define. A small hook merges by itself when OSR changes the file around it.
+4. **Often and small.** A sync from OSR is a routine each week, not an event. A nightly job runs the sync check (part 2), so a conflict shows on the day it appears. An update of SVS is the export (part 9) plus a run of the conformance kit (part 6).
+5. **A version for each handshake.** OR names the version of OSR that it is based on, and SVS names the version of OR that it took. A person reads two numbers and knows if the three fit.
+
+The tools of the parts below make each step of the concept one command. The target: a normal update of OSR into OR, or of OR into SVS, is two commands and a review of the conflicts that the tools listed, not a hunt through files.
+
+Layers and owners:
+
+- **OSR.** The game, the original packets and the base data. OR takes fixes from it (`git fetch upstream`, then a merge or a cherry-pick).
+- **OR.** `src/common`, `src/host`, the files of `src/client/overrosa` and the tools. In files that OSR also has, every OR change stays small and sits behind a define (as `SR_OVERROSA_TABLES`) or a clear block.
+- **SVS.** Takes the files that `svs-followups.md` lists, and gives plugins an API.
+
+Parts:
+
+1. **The delta list.** A script (`tools/base_delta.py`) lists every file of the base that OR changed since the import (`docs/base.md`: tag `v0.3.1` of OSR, commit `999b24b`), with the size of the change. It writes `docs/base-delta.md`. A change in a base file that is not in the list is a review item. The list is the map of where an update from OSR can conflict.
+2. **The sync check.** `tools/sync_check.py` fetches `upstream`, lists the new commits of OSR since the last sync (the commit is in a marker file), and tries each one in a scratch worktree: it reports a clean pick, a conflict (and the files), or a commit that touches a file of the delta list. After a sync, the marker moves. A person decides on each conflict, and the check shows where to look first.
+3. **The contract.** What SVS and other hosts rely on is frozen and checked:
+   - **The API snapshot.** A script reads the public declarations of `host.h` and of the headers that SVS takes (`wire.h`, `content_limits.h` names) and compares them to a saved snapshot. A new name is fine. A removed or changed name fails, unless the version of the API went up and the change is in the changes file. The snapshot lives in the repository.
+   - **The packet vectors.** Golden bytes for the packets of a vanilla client and server (the join, the state, the shop, event 5) and for each OR packet. A test fails when a golden byte changes. The vanilla goldens prove that a server without OverRosa support keeps working.
+   - **The negotiated bits.** A new feature gets a capability bit. A peer that does not know the bit never gets the feature. The bits are a table in `protocol.md`, with the version that added each one.
+4. **The base mode.** The build with the OR defines off (the verification build that keeps the 64 item union) must still pass the base tests. This proves that OR does not change the game when it is off.
+5. **The gate.** One command (`tools/gate.py`) runs what must pass before a merge: the unit tests, the smoke scenarios (never while the game is open), the replay of the fuzz corpus, the API snapshot, the packet vectors, the base mode build, the check that no original data or `config.txt` is in the commit, and the check of the style of the docs. CI runs the same command, so the local result and the CI result match. A new feature adds its own tests to the gate in the same change.
+6. **The conformance kit for SVS.** A small program and a list that SVS runs in its own tree: it loads the host library with a test mod, joins a test client, and checks the offer, the download, the registry numbers, the presentation packets and the vanilla join. When it passes, the port is right. The first version works against the files of `svs-followups.md`. SVS adds a CI job that runs it.
+7. **The release train and the changes file.** One changes file for integrators (`docs/changes-for-hosts.md`): for each OR version, what was added, what is deprecated and what SVS must do. A name stays for at least one version after it is marked deprecated. A new tag of OR names the version of OSR that it is based on, and `svs-followups.md` is updated in the same change.
+9. **The host module for SVS (exists in SVS, to be fed here).** SVS already vendors the host module of OR in `src/overrosa/`, with a pin (`PIN.txt`: the OR commit and the SHA-256 of each file), an update script (`tools/overrosa/update.ps1`) and a CI check that fails on a hand edit (`tools/ci/check_overrosa_pin.py`). This slice keeps that system and does not build a second one. What OR adds: the list of files is a manifest that OR owns (`docs/svs-manifest.txt`, the include closure of the host, checked by a test here so a new include cannot leave the list), and the update script of SVS reads it. A new `common/*.c` that the host needs reaches SVS with no edit of the script. `files.c` of OR is never vendored (SVS has its own `files.h` and `files.c`; the clash is solved by the include order of its CMake).
+10. **The base files that OR changed (patches). Built: `tools/export_base_patches.py` (tests in `tools/test_export_base_patches.py`).** SVS has its own copy of the game server code and edits the same files as OR (the item table, the protocol width, the packet code). A merge cannot serve here, because SVS must not take the client. OR exports the changes to the server files as patches (`tools/export_base_patches.py`: `git diff` from the base commit of OSR, for the files of a list, one patch for each topic, for example the item table, the wide protocol and the packet filter). SVS applies them with a three way apply (`git apply --3way`), which finds a conflict only where SVS changed the same lines, and `rerere` remembers a resolution. The list of the files and the topics is `svs-followups.md`, which becomes the index of the patches.
+11. **The plugin API stays manual, by design.** SVS has its own plugin API (the tables `Sv*`, the ABI rules, a Lua runtime). A change of the host or of the limits reaches the plugin API only through a person, who reads the changes file (part 7). The tools make everything around it mechanical, and the ABI snapshot test of SVS (`tests/abi_snapshot`) tells that person what moved.
+12. **The OSR side of SVS.** SVS imported the base as a snapshot (`svs-base`), so it has no common history with OSR, as OR had. The same anchor is made once (a merge with the strategy `ours` of the last commit of OSR that SVS took), then `git merge upstream` brings new commits. SVS removed the verification folders of the base, so each merge reports "deleted by us" for files in them. A small script resolves those files by keeping them deleted.
+8. **The two-way rule.** A fix to a shared parser goes to OSR first (`docs/base.md`). A change that SVS needs goes through the changes file, never through a private edit of a shared file in SVS.
+
+Gate for the slice: a change that removes a host call, or changes a vanilla packet, fails the gate, and a clean update from OSR with no conflict passes it with no manual work.
+
+Risk: the SVS tree is not in this repository. The conformance kit and the snapshot are written here, and SVS must adopt them. Until SVS runs the kit, the promise holds only for OSR and OR.
+
+Order for the work before OR rests (decided with the owner, 2026-12-14): S11 first, in small steps (the gate, the API snapshot and the packet vectors, then the delta list and the sync check), so that every later change is checked. Then the rest of S3 (items of any kind), the rest of S4 (cars), the models of players (S5c and S5d, the looks of humans), and last S8 (scripts), the largest. S6, S6b, S9 and S10 come after, as the owner decides.
 
 ## 5. What a mod can do
 
@@ -384,6 +575,7 @@ Design only, slice S8. No code is built, and the folder `scripts/` stays refused
 
 All old calls work as before. A server that uses the host library adds `src/common/asset_registry.c` to its build. The plugin API of SubVulpes is not part of the host library: D1 (section 9) applies to it.
 
+- New (S5): `host_content_build`, `host_content_item`, `host_content_vehicle` and `host_content_free` (`src/host/host_content.h`): the type number of an item, a car or a prop of a mod, for a server that has no game code. It is a module of its own, so a server that does not call it adds no file to its build.
 - New: `host_play_sound` and `host_show_widget` with `HostWidget` (`host.h`). They make the packets of S2, within a budget for each client and each second.
 - New: the answer flag `WIRE_ANSWER_GAME_PACKETS` and the readers and writers of the game packets (`wire.h`).
 - New: the host drops a packet of the types 0x42 to 0x4A that a peer sends, as it drops a ring. The game never sees one.

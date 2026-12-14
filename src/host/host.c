@@ -1079,7 +1079,19 @@ static void http_offer(Host *host, const HostHttpRequest *request, Entry *entry,
             count = 0;
             status = OFFER_STATUS_INCOMPATIBLE;
         } else if (count > 0) {
-            status = OFFER_STATUS_OK;
+            int needed = 1;
+
+            for (i = 0; i < count; i++)
+                if (host->catalog.mods[chosen[i]].min_api > needed)
+                    needed = host->catalog.mods[chosen[i]].min_api;
+            /* A client with an older API cannot read the files of a newer one. It gets a clear reason, not a broken offer. */
+            if (needed > asked.api) {
+                count = 0;
+                status = OFFER_STATUS_INCOMPATIBLE;
+                snprintf(reason, sizeof reason, "This server needs OverRosa API %d. Update OverRosa to join.", needed);
+            } else {
+                status = OFFER_STATUS_OK;
+            }
         }
     }
     {

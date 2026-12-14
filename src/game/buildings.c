@@ -7,6 +7,7 @@
 #include "area.h"
 #include "assets.h"
 #include "block_mesh.h"
+#include "building_chunks.h"
 #include "files.h"
 #include "logic.h"
 #include "sr_math.h"
@@ -22,6 +23,16 @@
 #define g_blocklist sr_data_blocklist
 #define g_buildblocktype sr_data_buildblocktype
 
+
+/* The chunks of the last file that building_load read. A building of version 10 or less leaves it empty. */
+static BuildingChunks loaded_chunks;
+/* The room for the trailer of a file of version 11: 64 points and 32 pairs fit with a wide margin. */
+#define BUILDING_TRAILER_MAX 32768
+
+const struct BuildingChunks *building_loaded_chunks(void)
+{
+    return &loaded_chunks;
+}
 
 typedef size_t(__cdecl *building_io_fn)(void *, size_t, size_t, void *);
 #define game_fread (*((building_io_fn *)&sr_data_file_read))
@@ -62,6 +73,7 @@ void building_load(const char *name, int header_only)
     b->size_z = 24;
     b->floors = 4;
     memset(b->cells, 0, sizeof b->cells);
+    memset(&loaded_chunks, 0, sizeof loaded_chunks);
     if (!sr_name_ok(name))
         goto missing;
     length = snprintf(path, sizeof path, "data/building/%s.sbb", name);
@@ -71,7 +83,7 @@ void building_load(const char *name, int header_only)
     if (sr_parser_file != NULL) {
         if (game_fread(&version, 4, 1, sr_parser_file) != 1)
             goto reject;
-        if ((uint32_t)version - 6u > 4u) {
+        if ((uint32_t)version - 6u > 5u) {
             os_fclose(sr_parser_file);
             return;
         }
@@ -156,6 +168,14 @@ void building_load(const char *name, int header_only)
                 for (k = 0; k < 6; k++)
                     game_fread(&area[k], 4, 1, sr_parser_file);
             }
+        }
+        /* Version 11 ends with chunks (docs/modular.md, S5b). A bad chunk is dropped and the building stays as before. */
+        if (version == BUILDING_FILE_VERSION_CHUNKS) {
+            static uint8_t trailer[BUILDING_TRAILER_MAX];
+            size_t got = game_fread(trailer, 1, sizeof trailer, sr_parser_file);
+
+            if (got < sizeof trailer)
+                building_chunks_read(trailer, got, &loaded_chunks);
         }
         os_fclose(sr_parser_file);
     }

@@ -10,6 +10,12 @@
 #include "sr_server.h"
 #include "platform.h"
 #include "assets.h"
+#include "block_mesh.h"
+#include "block_chunks.h"
+#include "block_parts.h"
+#include "building_roles.h"
+#include "city_chunks.h"
+#include "buildings.h"
 #include "bullets.h"
 #include "economy.h"
 #include "humans.h"
@@ -137,6 +143,363 @@ static void test_reload(void)
     check("no mod, no new type", item_mods_reload(0) == 0 && sr_itemtypes[ak].name[0] == 0);
 }
 
+/* A building file of 0 by 0 cells with no name: the header, the two counts, no cell and the 16 areas, then a trailer. */
+/* A block of version 3 with one part, and the model that the part names: a triangle, in the diner mod. */
+static void put_word(unsigned char *file, size_t *n, uint32_t value)
+{
+    memcpy(file + *n, &value, 4);
+    *n += 4;
+}
+
+static void put_float(unsigned char *file, size_t *n, float value)
+{
+    memcpy(file + *n, &value, 4);
+    *n += 4;
+}
+
+static void write_part_files(void)
+{
+    static unsigned char file[1024];
+    size_t n = 0, i;
+    FILE *f;
+    /* The corners of the triangle. */
+    static const float corner[3][3] = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}};
+
+    memcpy(file, "CSMo", 4);
+    n = 4;
+    put_word(file, &n, 1);
+    put_word(file, &n, 3);
+    put_word(file, &n, 8);
+    put_word(file, &n, 1);
+    for (i = 0; i < 3; i++)
+        for (size_t k = 0; k < 3; k++)
+            put_float(file, &n, corner[i][k]);
+    for (i = 0; i < 6; i++)
+        for (size_t k = 0; k < 3; k++)
+            put_float(file, &n, k == i % 3 ? 1.0f : 0.0f);
+    for (i = 0; i < 3; i++)
+        put_word(file, &n, (uint32_t)i);
+    put_float(file, &n, 0.0f);
+    put_float(file, &n, 0.0f);
+    put_float(file, &n, 1.0f);
+    for (i = 0; i < 3; i++)
+        put_word(file, &n, 0);
+    _mkdir("overrosa/mods/diner/model");
+    f = fopen("overrosa/mods/diner/model/crate.csm", "wb");
+    if (f != NULL) {
+        fwrite(file, 1, n, f);
+        fclose(f);
+    }
+
+    /* A model of version 2 with one triangle, a UV pair for each corner and one normal for each vertex. */
+    {
+        static const float corners[3][3] = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}};
+        static const float uvs[3][2] = {{0.25f, 0.5f}, {0.75f, 0.5f}, {0.25f, 1.5f}};
+
+        n = 0;
+        memcpy(file, "CSMo", 4);
+        n = 4;
+        put_word(file, &n, 2);
+        memcpy(file + n, "VERT", 4);
+        n += 4;
+        put_word(file, &n, 36);
+        for (i = 0; i < 3; i++)
+            for (size_t k = 0; k < 3; k++)
+                put_float(file, &n, corners[i][k]);
+        memcpy(file + n, "TRIS", 4);
+        n += 4;
+        put_word(file, &n, 12);
+        for (i = 0; i < 3; i++)
+            put_word(file, &n, (uint32_t)i);
+        memcpy(file + n, "TEXC", 4);
+        n += 4;
+        put_word(file, &n, 24);
+        for (i = 0; i < 3; i++) {
+            put_float(file, &n, uvs[i][0]);
+            put_float(file, &n, uvs[i][1]);
+        }
+        memcpy(file + n, "NORM", 4);
+        n += 4;
+        put_word(file, &n, 36);
+        for (i = 0; i < 3; i++) {
+            put_float(file, &n, 0.0f);
+            put_float(file, &n, 2.0f);
+            put_float(file, &n, 0.0f);
+        }
+        f = fopen("overrosa/mods/diner/model/smooth.csm", "wb");
+        if (f != NULL) {
+            fwrite(file, 1, n, f);
+            fclose(f);
+        }
+    }
+
+    n = 0;
+    memset(file, 0, sizeof file);
+    put_word(file, &n, 3);
+    for (i = 0; i < 3; i++)
+        put_word(file, &n, 1);
+    n += 6 * 4;
+    put_word(file, &n, 0);
+    put_word(file, &n, 0);
+    memcpy(file + n, "MESH", 4);
+    n += 4;
+    put_word(file, &n, 4 + 4 + 1 + 11 + 1 + 12 + 1 + 4);
+    put_word(file, &n, 1);
+    put_word(file, &n, 1);
+    file[n++] = 11;
+    memcpy(file + n, "diner:crate", 11);
+    n += 11;
+    file[n++] = 5;
+    put_float(file, &n, 3.0f);
+    put_float(file, &n, 0.0f);
+    put_float(file, &n, 4.0f);
+    file[n++] = 1;
+    put_float(file, &n, 2.0f);
+    _mkdir("overrosa/mods/diner/data/block");
+    f = fopen("overrosa/mods/diner/data/block/pblock.sbl", "wb");
+    if (f != NULL) {
+        fwrite(file, 1, n, f);
+        fclose(f);
+    }
+}
+
+/* A city of version 7 in the diner mod: no intersection, no street, one building and the chunks that follow. */
+static void write_city(const unsigned char *trailer, size_t trailer_size)
+{
+    static unsigned char file[12 + 0x100000 + 4 + 80 + 512];
+    size_t size = 0;
+    FILE *f;
+
+    memset(file, 0, sizeof file);
+    file[0] = 7;
+    size = 12 + 0x100000;
+    file[size] = 1;
+    size += 4;
+    memcpy(file + size, "bld_good", 8);
+    size += 80;
+    memcpy(file + size, trailer, trailer_size);
+    size += trailer_size;
+    f = fopen("overrosa/mods/diner/data/city.sbc", "wb");
+    if (f != NULL) {
+        fwrite(file, 1, size, f);
+        fclose(f);
+    }
+}
+
+static void write_building(const char *id, const char *name, unsigned version, const unsigned char *trailer, size_t trailer_size)
+{
+    unsigned char file[600];
+    size_t size = 0;
+    char path[256];
+    FILE *f;
+
+    memset(file, 0, sizeof file);
+    file[0] = (unsigned char)version;
+    size = 4 + 64 + 12 + 8 + 384;
+    memcpy(file + size, trailer, trailer_size);
+    size += trailer_size;
+    snprintf(path, sizeof path, "overrosa/mods/%s/data", id);
+    _mkdir(path);
+    snprintf(path, sizeof path, "overrosa/mods/%s/data/building", id);
+    _mkdir(path);
+    snprintf(path, sizeof path, "overrosa/mods/%s/data/building/%s.sbb", id, name);
+    f = fopen(path, "wb");
+    if (f != NULL) {
+        fwrite(file, 1, size, f);
+        fclose(f);
+    }
+}
+
+/* The label of a shop (docs/modular.md, S5b): an item with shop=<label> sells only in a shop with that label. */
+static int *shop_row(int building, int row)
+{
+    return (int *)((uint8_t *)sr_data_city.shop_rows + building * 0x9dc) + row * 3;
+}
+
+static int shop_rows_count(int building)
+{
+    return *(int *)((uint8_t *)&sr_data_city.shop_count + building * 0x9dc);
+}
+
+static void set_building_type(int building, int type)
+{
+    *(int *)((uint8_t *)&sr_data_city.building_type + building * 0x9dc) = type;
+}
+
+static void test_labels(void)
+{
+    const char *ids[1] = {"diner"};
+    BuildingChunks chunks;
+    int burger, gunny, row, found_burger, found_gunny;
+
+    setupbullettypes();
+    setupitemtypes();
+    /* The loader reads files through this pointer, which the game sets at start. */
+    sr_data_file_read = (SrFileTransfer)fread;
+    make_mod("diner", "food.ini",
+             "[burger]\nmass=0.3\nsize=0.1,0.05,0.1\nprice=8\nshop=restaurant\n"
+             "[gunny]\nmass=1\nsize=0.1,0.1,0.5\nprice=50\nshop=1\n"
+             "[free]\nmass=0.1\nsize=0.1,0.1,0.1\nprice=1\n"
+             "[badlabel]\nmass=0.1\nsize=0.1,0.1,0.1\nprice=1\nshop=Big Label\n");
+    {
+        /* ROLE: version 1, kind 14, 4 rows, the label "restaurant" and an empty title. */
+        static const unsigned char good[] = {'R', 'O', 'L', 'E', 25, 0, 0, 0, 1, 0, 0, 0, 14, 0, 0, 0, 4, 0, 0, 0, 10,
+                                              'r', 'e', 's', 't', 'a', 'u', 'r', 'a', 'n', 't', 0, 0};
+        static unsigned char bad[sizeof good];
+
+        memcpy(bad, good, sizeof good);
+        bad[12] = 99;
+        write_building("diner", "bld_good", 11, good, sizeof good);
+        write_building("diner", "bld_bad", 11, bad, sizeof bad);
+        write_building("diner", "bld_old", 10, good, sizeof good);
+        write_building("diner", "bld_none", 11, good, 0);
+    }
+    check("the diner mod is set", asset_mods_set(ids, 1) == 1);
+    check("the server reads three items and refuses the bad label", item_mods_reload(0) == 3);
+    burger = item_mods_find("diner", "burger");
+    gunny = item_mods_find("diner", "gunny");
+    check("a label gives the item a record with shop 1", item_mods_catalog()->entries[burger - CONTENT_ITEM_TYPES_BASE].record.shop == 1 &&
+                                                              strcmp(item_mods_catalog()->entries[burger - CONTENT_ITEM_TYPES_BASE].record.shop_label,
+                                                                     "restaurant") == 0);
+    check("shop=1 has no label", item_mods_catalog()->entries[gunny - CONTENT_ITEM_TYPES_BASE].record.shop_label[0] == 0);
+
+    /* The loader of the game reads the chunks of a building of version 11, and drops a bad chunk. */
+    {
+        building_load("bld_good", 0);
+        check("a building of version 11 gives its role", building_loaded_chunks()->role.present &&
+                                                             building_loaded_chunks()->role.kind == 14 &&
+                                                             strcmp(building_loaded_chunks()->role.label, "restaurant") == 0);
+        building_load("bld_bad", 0);
+        check("a bad chunk is dropped", !building_loaded_chunks()->role.present && building_loaded_chunks()->issue_count == 1);
+        building_load("bld_old", 0);
+        check("a building of version 10 has no chunks, as before", !building_loaded_chunks()->role.present &&
+                                                                       building_loaded_chunks()->issue_count == 0);
+        building_load("bld_none", 0);
+        check("a building of version 11 with no chunk has no role", !building_loaded_chunks()->role.present);
+        building_load("bld_good", 1);
+        check("a header only read leaves the old chunks empty", !building_loaded_chunks()->role.present);
+    }
+
+    /* The loader of the city reads the chunks of a city of version 7 and drops a bad chunk. */
+    {
+        unsigned char trailer[200];
+        size_t n = 0;
+        static const unsigned char role[] = {'R', 'O', 'L', 'E', 24, 0, 0, 0,
+                                             1, 0, 0, 0,   /* chunk version */
+                                             1, 0, 0, 0,   /* one role */
+                                             0, 0, 0, 0,   /* building 0 */
+                                             14, 0, 0, 0,  /* kind: gun store */
+                                             4, 0, 0, 0,   /* rows */
+                                             1, 'a',       /* label */
+                                             0, 0};        /* title */
+        static const unsigned char place[] = {'P', 'L', 'C', 'E', 41, 0, 0, 0,
+                                              1, 0, 0, 0,  /* chunk version */
+                                              1, 0, 0, 0,  /* one object */
+                                              12, 'd', 'i', 'n', 'e', 'r', ':', 'b', 'u', 'r', 'g', 'e', 'r',
+                                              0, 0, 0xc8, 0x42, /* x: 100 */
+                                              0, 0, 0, 0,       /* y */
+                                              0, 0, 0x16, 0x43, /* z: 150 */
+                                              0, 0, 0, 0,       /* turn */
+                                              0, 0, 0, 0};      /* state */
+
+        memcpy(trailer + n, role, sizeof role);
+        n += sizeof role;
+        memcpy(trailer + n, place, sizeof place);
+        n += sizeof place;
+        write_city(trailer, n);
+        asset_mods_set(ids, 1);
+        leveleditor_load();
+        check("a city of version 7 gives its role and its object", city_loaded_chunks()->role_count == 1 &&
+                                                                          city_loaded_chunks()->roles[0].kind == 14 &&
+                                                                          city_loaded_chunks()->place_count == 1 &&
+                                                                          strcmp(city_loaded_chunks()->places[0].key, "diner:burger") == 0);
+        write_city(role, sizeof role - 1);
+        asset_mods_set(ids, 1);
+        leveleditor_load();
+        check("a cut chunk is dropped and the city loads", city_loaded_chunks()->role_count == 0 && city_loaded_chunks()->issue_count == 1);
+    }
+
+    /* A block of version 3: the part is a model of the registry, and its triangle joins the mesh of the block. */
+    {
+        extern TempMesh sr_data_tempmesh;
+
+        write_part_files();
+        check("the diner mod is set again", asset_mods_set(ids, 1) == 1);
+        loadblock("pblock");
+        check("a block of version 3 gives its part", block_loaded_chunks()->part_count == 1 &&
+                                                           block_loaded_chunks()->parts[0].slot == 5);
+        sr_data_tempmesh.num_verts = 0;
+        sr_data_tempmesh.num_tris = 0;
+        check("the part is added to the mesh", block_parts_add(block_loaded_chunks()) == 1 && sr_data_tempmesh.num_verts == 3 &&
+                                                   sr_data_tempmesh.num_tris == 1 && sr_data_tempmesh.tri_slots[0] == 5);
+        /* The corner (1, 0, 0) turns once to (0, 0, 1), is scaled by 2 and moves by (3, 0, 4). */
+        check("the part is turned, scaled and moved", sr_data_tempmesh.verts[1].x == 3.0f && sr_data_tempmesh.verts[1].y == 0.0f &&
+                                                          sr_data_tempmesh.verts[1].z == 6.0f);
+        sr_data_tempmesh.num_verts = 0;
+        sr_data_tempmesh.num_tris = 0;
+        {
+            BlockChunks smooth;
+
+            memset(&smooth, 0, sizeof smooth);
+            smooth.part_count = 1;
+            strcpy(smooth.parts[0].model, "diner:smooth");
+            smooth.parts[0].scale = 1.0f;
+            check("a model of version 2 is added", block_parts_add(&smooth) == 1 && sr_data_tempmesh.num_tris == 1);
+            check("the part takes the UV pairs of the file", sr_data_tempmesh.uvs[0].x == 0.25f && sr_data_tempmesh.uvs[0].y == 0.5f &&
+                                                                 sr_data_tempmesh.uvs[2].x == 0.25f && sr_data_tempmesh.uvs[2].y == 1.5f);
+            check("the part takes the normals of the vertices, as unit vectors", sr_data_tempmesh.normals[0].y == 1.0f &&
+                                                                                 sr_data_tempmesh.normals[1].y == 1.0f &&
+                                                                                 sr_data_tempmesh.normals[0].z == 0.0f);
+        }
+        sr_data_tempmesh.num_verts = 0;
+        sr_data_tempmesh.num_tris = 0;
+        {
+            BlockChunks none;
+
+            memset(&none, 0, sizeof none);
+            none.part_count = 1;
+            strcpy(none.parts[0].model, "diner:nothing");
+            none.parts[0].scale = 1.0f;
+            check("a model that is not in the registry is skipped", block_parts_add(&none) == 0 && sr_data_tempmesh.num_tris == 0);
+        }
+    }
+
+    /* Building 0 is a plain gun store. Building 1 is a gun store with the role restaurant and 4 rows at most. */
+    memset(&sr_data_city.shop_count, 0, 4);
+    sr_data_city.num_buildings = 2;
+    set_building_type(0, 7);
+    set_building_type(1, 7);
+    building_roles_clear();
+    memset(&chunks, 0, sizeof chunks);
+    chunks.role.present = 1;
+    chunks.role.kind = 14;
+    chunks.role.max_rows = 4;
+    strcpy(chunks.role.label, "restaurant");
+    strcpy(chunks.role.title, "Burger Joint");
+    building_roles_set(1, &chunks);
+    economy_gunmarket();
+    found_burger = found_gunny = 0;
+    for (row = 0; row < shop_rows_count(0); row++) {
+        found_burger += shop_row(0, row)[0] == burger;
+        found_gunny += shop_row(0, row)[0] == gunny;
+    }
+    check("the default gun store has the base rows and the gun label, not the restaurant", shop_rows_count(0) == 11 &&
+                                                                                          found_gunny == 1 && found_burger == 0);
+    check("the restaurant sells only its label", shop_rows_count(1) == 1 && shop_row(1, 0)[0] == burger && shop_row(1, 0)[1] == 8);
+    check("the role gives the label and the rows", strcmp(building_shop_label(1, 7), "restaurant") == 0 &&
+                                                     strcmp(building_shop_label(0, 7), "gun") == 0 && building_shop_rows(1, 16) == 4 &&
+                                                     building_shop_rows(0, 16) == 16);
+
+    /* A building of the car market with a label sells no base car. */
+    sr_data_city.num_buildings = 3;
+    set_building_type(2, 2);
+    economy_carmarket();
+    check("a car market with no role keeps the base cars", shop_rows_count(2) >= 8);
+    building_roles_clear();
+    asset_mods_set(ids, 0);
+    item_mods_reload(0);
+}
+
 int main(void)
 {
     if (!sv_record_memory_init())
@@ -152,6 +515,7 @@ int main(void)
     _mkdir("overrosa");
     _mkdir("overrosa/mods");
     test_reload();
+    test_labels();
     if (failures == 0)
         puts("item mods tests passed");
     return failures == 0 ? 0 : 1;

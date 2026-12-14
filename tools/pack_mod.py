@@ -28,7 +28,8 @@ import model_convert  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 SLOT_FOLDERS = {
-    "texture": {".png"},
+    "texture": {".png", ".dds"},
+    "data/texture": {".png", ".dds"},
     "sound": {".wav"},
     "model": {".csm", ".glb", ".obj"},
     "data": {".sbc"},

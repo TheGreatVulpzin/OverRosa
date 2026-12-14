@@ -13,7 +13,7 @@
 #include "asset_slots.h"
 
 /* The mod API that this build supports. A mod needs min_api in its manifest not above this number. */
-#define ASSET_API 1
+#define ASSET_API 2
 #define ASSET_MAX_MODS CONTENT_MAX_MODS
 #define ASSET_MAX_ENTRIES CONTENT_SESSION_FILES
 #define ASSET_PATH_SIZE 192

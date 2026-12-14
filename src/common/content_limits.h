@@ -34,6 +34,7 @@
 #define CONTENT_MAX_MODS 16                        /* mods in one offer and in one session (at most 32: a choice is 32 bits) */
 #define CONTENT_MOD_FILES 65536                    /* files in one mod */
 #define CONTENT_SESSION_FILES 65536                /* files in one mod of a session */
+#define CONTENT_SHOP_LABEL_SIZE 32                 /* bytes of the label of a shop, with the end (docs/modular.md, S5b) */
 #define CONTENT_FOLDER_ENTRIES 65536                /* entries in one folder of a mod (the host lists it in memory) */
 #define CONTENT_FILE_BYTES (16u * 1024u * 1024u)   /* one file */
 #define CONTENT_MOD_BYTES (256u * 1024u * 1024u)   /* the files of one mod */
@@ -110,7 +111,8 @@ typedef char content_batch_files_check[CONTENT_BATCH_FILES * 65 <= 16 * 1024 ? 1
 #define CONTENT_MODEL_HUMAN_FIRST CONTENT_MODEL_REGISTRY_END
 #define CONTENT_TEXTURE_HUMAN_FIRST CONTENT_TEXTURE_REGISTRY_END
 
-/* Models: the arrays of the model in work hold this many vertices and triangles. */
+/* Models: the arrays of the model in work hold this many vertices and triangles. setupmodel keeps the render vertices of a model
+ * above 8192 triangles in an array of its own. */
 #define CONTENT_MODEL_MAX_VERTS 8192
 #define CONTENT_MODEL_MAX_TRIS 8192
 

@@ -66,6 +66,21 @@ jobs:
       - name: Catalog of item types
         shell: cmd
         run: build\hook\test_item_catalog.exe
+      - name: Chunks of a map file
+        shell: cmd
+        run: build\hook\test_chunk_file.exe
+      - name: Chunks of a building file
+        shell: cmd
+        run: build\hook\test_building_chunks.exe
+      - name: Chunks of a city file
+        shell: cmd
+        run: build\hook\test_city_chunks.exe
+      - name: Chunks of a block file
+        shell: cmd
+        run: build\hook\test_block_chunks.exe
+      - name: Type numbers of the records for a host
+        shell: cmd
+        run: build\hook\test_host_content.exe
       - name: Item types of the mods in the game table
         shell: cmd
         run: build\hook\test_item_mods.exe

@@ -11,7 +11,7 @@ import struct
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
-SCENARIOS = {"menus": 360,"play": 600, "crash": 360, "buildings": 1800, "level": 360, "model": 300, "rejoin": 900, "rejoinbuy": 1200, "rejoinworld": 1200, "windowmodes": 600, "masterip": 360, "joinflood": 360, "lanscan": 360, "badfiles": 300, "assets": 300, "dllmodels": 300, "showcase": 300, "fuzzfiles": 7200, "consent": 600, "consentrefuse": 300, "consentinfo": 300, "consenturls": 300, "consentmany": 300, "consentbad": 300, "consentgame": 600, "mapgame": 600, "modregistry": 600, "rejoinvanilla": 900, "modmanager": 300}
+SCENARIOS = {"menus": 360,"play": 600, "crash": 360, "buildings": 1800, "level": 360, "model": 300, "rejoin": 900, "rejoinbuy": 1200, "rejoinworld": 1200, "windowmodes": 600, "masterip": 360, "joinflood": 360, "lanscan": 360, "badfiles": 300, "assets": 300, "dllmodels": 300, "showcase": 300, "fuzzfiles": 7200, "consent": 600, "consentrefuse": 300, "consentinfo": 300, "consenturls": 300, "consentmany": 300, "consentbad": 300, "consentgame": 600, "mapgame": 600, "modregistry": 600, "rejoinvanilla": 900, "modmanager": 300, "blockparts": 300}
 READY_SECONDS = 15
 SMOKE_PORT = 27584  # the Direct IP field takes no port: the client uses the port of its options (the default)
 SMOKE_SERVER_NAME = "SmokeServer"
@@ -200,6 +200,170 @@ def make_local_mods(folder):
     scripts = mods / "smoke.scripted/scripts"
     scripts.mkdir(parents=True, exist_ok=True)
     (scripts / "main.lua").write_text("print(1)\n", encoding="ascii")
+
+
+def gyro_model():
+    """A model file (version 2) with about 1300 triangles inside a cube of side 1: a sphere, a ring around it and a spire on top.
+    The file has a UV pair for each corner (TEXC) and a smooth normal for each vertex (NORM). Every triangle has its own three
+    vertices, so the normals come from the shape, not from the triangles."""
+    import math
+    import struct
+
+    def sphere(cy, radius, rings, sectors):
+        def point(r, s):
+            lat, lon = math.pi * r / rings, 2 * math.pi * s / sectors
+            return ((radius * math.sin(lat) * math.cos(lon), cy + radius * math.cos(lat), radius * math.sin(lat) * math.sin(lon)),
+                    (math.sin(lat) * math.cos(lon), math.cos(lat), math.sin(lat) * math.sin(lon)), (4.0 * s / sectors, 2.0 * r / rings))
+        out = []
+        for r in range(rings):
+            for s in range(sectors):
+                a, b, c, d = point(r, s), point(r, s + 1), point(r + 1, s + 1), point(r + 1, s)
+                out += [(a, d, b), (b, d, c)]
+        return out
+
+    def torus(cy, major, minor, around, tube):
+        def point(i, j):
+            u, v = 2 * math.pi * i / around, 2 * math.pi * j / tube
+            ring = major + minor * math.cos(v)
+            return ((ring * math.cos(u), cy + minor * math.sin(v), ring * math.sin(u)),
+                    (math.cos(v) * math.cos(u), math.sin(v), math.cos(v) * math.sin(u)), (8.0 * i / around, 1.0 * j / tube))
+        out = []
+        for i in range(around):
+            for j in range(tube):
+                a, b, c, d = point(i, j), point(i + 1, j), point(i + 1, j + 1), point(i, j + 1)
+                out += [(a, b, d), (b, c, d)]
+        return out
+
+    def cone(base, top, radius, sectors):
+        slope = radius / (top - base)
+        out = []
+        for s in range(sectors):
+            ends = []
+            for k in (s, s + 1):
+                angle = 2 * math.pi * k / sectors
+                ends.append(((radius * math.cos(angle), base, radius * math.sin(angle)), (math.cos(angle), slope, math.sin(angle)),
+                             (4.0 * k / sectors, 0.0)))
+            middle = 2 * math.pi * (s + 0.5) / sectors
+            out.append((ends[0], ends[1], ((0.0, top, 0.0), (math.cos(middle), slope, math.sin(middle)), (4.0 * (s + 0.5) / sectors, 1.0))))
+        return out
+
+    triangles = sphere(0.5, 0.28, 12, 20) + torus(0.5, 0.42, 0.07, 32, 12) + cone(0.78, 1.0, 0.1, 24)
+    count = len(triangles)
+    vert = tris = texc = norm = b""
+    for index, triangle in enumerate(triangles):
+        for corner, (position, normal, uv) in enumerate(triangle):
+            length = math.sqrt(sum(x * x for x in normal)) or 1.0
+            vert += struct.pack("<3f", *position)
+            norm += struct.pack("<3f", *(x / length for x in normal))
+            texc += struct.pack("<2f", *uv)
+        tris += struct.pack("<3I", 3 * index, 3 * index + 1, 3 * index + 2)
+    data = b"CSMo" + struct.pack("<I", 2)
+    for tag, body in ((b"VERT", vert), (b"TRIS", tris), (b"TEXC", texc), (b"NORM", norm)):
+        data += tag + struct.pack("<I", len(body)) + body
+    assert len(texc) == count * 24
+    return data
+
+
+def blockparts_parts():
+    """The parts of the blockparts scenario: a list of (name, model bytes, picture bytes or None). SR_SMOKE_PARTS names a folder
+    of the owner with files <name>.csm, each with an optional <name>.png or <name>.dds: the picture becomes a material of the game with the same
+    name, and the part uses it. Without the variable there is one built in part with the brick material."""
+    folder = os.environ.get("SR_SMOKE_PARTS")
+    if not folder:
+        return [("gyro", gyro_model(), None)]
+    def picture(path):
+        # A compressed picture (.dds) is used in place of a PNG when the folder has both.
+        for suffix in (".dds", ".png"):
+            if path.with_suffix(suffix).exists():
+                return path.with_suffix(suffix).read_bytes()
+        return None
+
+    return [(path.stem, path.read_bytes(), picture(path)) for path in sorted(Path(folder).glob("*.csm"))]
+
+
+def blockparts_scale():
+    """The scale of the parts (SR_SMOKE_SCALE, in cells of the block, 0.7 when it is not set) and the place of their corner.
+    A model fills a cube of side 1. The part is centred over the middle of the cell when it is small, and starts at the corner
+    of the cell when it is larger, because a place cannot be below 0. The scenario in client_smoke_blockparts.inc has the same rule."""
+    scale = float(os.environ.get("SR_SMOKE_SCALE", "0.7"))
+    corner = max(0.0, 0.5 - 0.5 * scale)
+    return scale, corner
+
+
+def blockparts_materials(parts):
+    """The material names of the building: the name of the picture of a part, or the brick material for a part with no picture."""
+    names = []
+    for name, _, picture in parts:
+        material = name if picture is not None else "redbricks"
+        if material not in names:
+            names.append(material)
+    return names
+
+
+def make_blockparts_mod(folder):
+    """A mod of the player for the blockparts scenario: the models of blockparts_parts and the block files of the game with version 3
+    and one part for each model. The part of a model with a picture takes the slot of its material in the building."""
+    import shutil
+    import struct
+    mods = folder / "overrosa/mods"
+    shutil.rmtree(mods, ignore_errors=True)
+    mod = mods / "smoke.blk"
+    (mod / "model").mkdir(parents=True)
+    (mod / "data/block").mkdir(parents=True)
+    parts = blockparts_parts()
+    materials = blockparts_materials(parts)
+    scale, corner = blockparts_scale()
+    chunk = struct.pack("<II", 1, len(parts))
+    for name, model, picture in parts:
+        (mod / f"model/{name}.csm").write_bytes(model)
+        if picture is not None:
+            (mod / "data/texture").mkdir(parents=True, exist_ok=True)
+            (mod / f"data/texture/{name}.{'dds' if picture[:4] == b'DDS ' else 'png'}").write_bytes(picture)
+        key = f"smoke.blk:{name}".encode("ascii")
+        slot = materials.index(name if picture is not None else "redbricks")
+        chunk += bytes([len(key)]) + key + bytes([slot]) + struct.pack("<3f", corner, 0.1, corner) + bytes([0]) + struct.pack("<f", scale)
+    for source in (folder / "data/block").glob("*.sbl"):
+        block = bytearray(source.read_bytes())
+        if struct.unpack_from("<I", block, 0)[0] != 2:
+            continue
+        struct.pack_into("<I", block, 0, 3)
+        (mod / "data/block" / source.name).write_bytes(bytes(block) + b"MESH" + struct.pack("<I", len(chunk)) + chunk)
+    (mod / "mod.ini").write_text("id=smoke.blk\nname=Smoke Block\nversion=1.0\nmin_api=2\n", encoding="ascii")
+    (mods / "active.txt").write_text("smoke.blk\n", encoding="ascii")
+
+
+def make_blockparts_building(folder):
+    """A building for the blockparts scenario: 8 by 8 cells, 2 floors, and one special block in the middle of the ground floor. The block is the inner block of the cell (second word), which the game draws as part of the interior.
+    The cells have the layout of version 9, like the garage that comes with the game, which gives the texture names and a cell to copy."""
+    import struct
+    import sys
+    sys.path.insert(0, str(ROOT / "tools/formats"))
+    import subrosa_formats
+    garage = subrosa_formats.read_sbb((folder / "data/building/parkinggarage.sbb").read_bytes())
+    template = next(cell for cell in garage.cells.values() if cell.a == -2147483647)
+    size, floors, middle = 8, 2, (0, 4, 4)
+
+    def name(text):
+        return text.encode("ascii").ljust(64, b"\0")
+
+    data = struct.pack("<i", 9) + name("blockpart") + struct.pack("<3i", size, size, floors)
+    # The materials of the building are the slots of the parts, in order: a picture of a part, or a brick wall so the UV pairs show.
+    materials = blockparts_materials(blockparts_parts())
+    data += struct.pack("<i", len(materials)) + b"".join(name(text) for text in materials)
+    data += struct.pack("<i", 1) + name("rooftop")
+    for floor in range(floors):
+        for row in range(size + 1):
+            for column in range(size + 1):
+                if (floor, row, column) == middle:
+                    cell = template
+                    data += struct.pack("<iI", 0, 0x80000000) + struct.pack("<i", cell.c) + struct.pack("<3i", cell.d, cell.e, cell.f)
+                    # The first 8 numbers are for the outside of the cell and the next 8 for the inside: slot k is material k.
+                    shorts = [0] * 8 + list(range(len(materials))) + [0] * (8 - len(materials))
+                    data += struct.pack("<16h", *shorts) + struct.pack("<2i", cell.g, cell.h)
+                else:
+                    data += bytes(0x40)
+    data += bytes(16 * 6 * 4)
+    (folder / "data/building/blockpart.sbb").write_bytes(data)
 
 
 def clean_overrosa_files(folder):
@@ -493,13 +657,17 @@ def run_suite(exe, scenarios, output, timeout, points):
                 if scenario == "modmanager":
                     clean_overrosa_files(folder)
                     make_local_mods(folder)
+                if scenario == "blockparts":
+                    clean_overrosa_files(folder)
+                    make_blockparts_mod(folder)
+                    make_blockparts_building(folder)
                 try:
                     result = run_process([str(exe), "--run"], scenario, folder, env, log, timeout or SCENARIOS[scenario])
                 finally:
                     if server is not None and server.poll() is None:
                         server.kill()
                         server.wait(timeout=10)
-                    if scenario in ("consent", "consentrefuse", "consentinfo", "consenturls", "consentmany", "consentbad", "consentgame", "mapgame", "modregistry", "modmanager"):
+                    if scenario in ("consent", "consentrefuse", "consentinfo", "consenturls", "consentmany", "consentbad", "consentgame", "mapgame", "modregistry", "modmanager", "blockparts"):
                         clean_overrosa_files(folder)
                 if scenario == "masterip" and result["ok"]:
                     # The options file must hold the address that the scenario typed.

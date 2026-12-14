@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "asset_core.h"
 #include "asset_slots.h"
 #include "files.h"
 #include "json_read.h"
@@ -25,7 +26,7 @@ OfferLimits offer_default_limits(void)
 {
     OfferLimits limits;
 
-    limits.api = 1;
+    limits.api = ASSET_API;
     limits.file = CONTENT_FILE_BYTES;
     limits.mod = CONTENT_MOD_BYTES;
     limits.total = CONTENT_TOTAL_BYTES;

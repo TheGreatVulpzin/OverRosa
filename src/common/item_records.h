@@ -58,7 +58,9 @@ typedef struct ItemRecord {
     char sound_fire[ITEM_RECORD_NAME_SIZE];
     /* Server group. */
     int price;
-    int shop; /* 1: the gun stores sell the item */
+    int shop; /* 1: a shop sells the item (the gun stores, or the shop of the label) */
+    /* The label of the shops that sell it, from shop=<label> (docs/modular.md, S5b). Empty: the default shop of the kind. */
+    char shop_label[CONTENT_SHOP_LABEL_SIZE];
 } ItemRecord;
 
 typedef struct ItemIssue {

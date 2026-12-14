@@ -657,7 +657,7 @@ static void test_mod_manager(void)
     put("overrosa/mods/a_mod/sound/y.wav", "01234", 5);
     put("overrosa/mods/nomanifest/texture/a.png", "x", 1);
     put_text("overrosa/mods/mismatch/mod.ini", "id=other\nname=X\nversion=1\nmin_api=1\n");
-    put_mod("future", 2, "");
+    put_mod("future", ASSET_API + 1, "");
     put_mod("scripted", 1, "");
     put("overrosa/mods/scripted/scripts/main.lua", "x", 1);
     put("overrosa/mods/bad..name/mod.ini", "id=bad..name\nmin_api=1\n", 23);

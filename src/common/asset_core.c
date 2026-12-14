@@ -191,8 +191,14 @@ static void scan_mod(LocalMod *mod)
     for (i = 0; i < asset_slot_count(); i++) {
         Scan scan;
         char folder[ASSET_PATH_SIZE];
-        int length;
+        int length, j;
 
+        /* A folder with two slots (two extensions) is listed once: the visit takes every file that any slot of the folder names. */
+        for (j = 0; j < i; j++)
+            if (strcmp(asset_slot_at(j)->folder, asset_slot_at(i)->folder) == 0)
+                break;
+        if (j < i)
+            continue;
         scan.mod = mod;
         scan.slot = asset_slot_at(i);
         length = snprintf(folder, sizeof folder, "%s/%s/%s", ASSET_MOD_ROOT, mod->id, scan.slot->folder);
@@ -532,28 +538,17 @@ const AssetRegistry *asset_core_registry(int kind)
     return kind >= 0 && kind < ASSET_KIND_COUNT ? &registries[kind] : NULL;
 }
 
-int asset_core_registry_file(int kind, int number, char *out, size_t size)
+/* The file of a game path in one mod: 1 with the path to read, 0 when the mod has no such file, -1 when "out" is too small. */
+static int mod_file_path(const char *mod_id, const char *path, char *out, size_t size)
 {
-    const AssetRegistry *registry = asset_core_registry(kind);
-    const AssetKindInfo *info = asset_kind_info(kind);
-    const AssetRegistryEntry *entry;
-    char path[ASSET_PATH_SIZE], file[ASSET_PATH_SIZE];
+    char file[ASSET_PATH_SIZE];
     int length, i;
 
-    if (size == 0)
-        return -1;
-    out[0] = 0;
-    entry = registry != NULL ? asset_registry_entry(registry, number) : NULL;
-    if (entry == NULL)
-        return 0;
-    length = snprintf(path, sizeof path, "%s/%s%s", info->folder, entry->name, info->extension);
-    if (length < 0 || (size_t)length >= sizeof path)
-        return 0;
     if (session_on) {
         for (i = 0; i < session_total; i++) {
             const SessionEntry *found;
 
-            if (compare_no_case(session[i].id, entry->mod) != 0)
+            if (compare_no_case(session[i].id, mod_id) != 0)
                 continue;
             found = bsearch(path, session[i].entries, (size_t)session[i].count, sizeof *session[i].entries, compare_paths);
             if (found == NULL)
@@ -568,7 +563,7 @@ int asset_core_registry_file(int kind, int number, char *out, size_t size)
     for (i = 0; i < local_total; i++) {
         const IndexEntry *found;
 
-        if (compare_no_case(local[i].id, entry->mod) != 0)
+        if (compare_no_case(local[i].id, mod_id) != 0)
             continue;
         found = bsearch(path, local[i].files, (size_t)local[i].count, sizeof *local[i].files, compare_paths);
         if (found == NULL)
@@ -578,6 +573,37 @@ int asset_core_registry_file(int kind, int number, char *out, size_t size)
         if (length < 0 || (size_t)length >= sizeof file)
             return 0;
         return give(out, size, file) ? 1 : -1;
+    }
+    return 0;
+}
+
+int asset_core_registry_file(int kind, int number, char *out, size_t size)
+{
+    const AssetRegistry *registry = asset_core_registry(kind);
+    const AssetKindInfo *info = asset_kind_info(kind);
+    const AssetRegistryEntry *entry;
+    const char *extensions[2];
+    char path[ASSET_PATH_SIZE];
+    int length, i;
+
+    if (size == 0)
+        return -1;
+    out[0] = 0;
+    entry = registry != NULL ? asset_registry_entry(registry, number) : NULL;
+    if (entry == NULL)
+        return 0;
+    /* The alternative extension (a compressed picture) comes first: when a mod has both files, it is the one to use. */
+    extensions[0] = info->alt_extension != NULL ? info->alt_extension : info->extension;
+    extensions[1] = info->alt_extension != NULL ? info->extension : NULL;
+    for (i = 0; i < 2 && extensions[i] != NULL; i++) {
+        int result;
+
+        length = snprintf(path, sizeof path, "%s/%s%s", info->folder, entry->name, extensions[i]);
+        if (length < 0 || (size_t)length >= sizeof path)
+            return 0;
+        result = mod_file_path(entry->mod, path, out, size);
+        if (result != 0)
+            return result;
     }
     return 0;
 }

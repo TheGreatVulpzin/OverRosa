@@ -14,6 +14,8 @@ void setupcityobjecttypes(void);
 void setupbuildingtypes(void);
 void newspaper_load(void);
 void building_load(const char *name, int header_only);
+/* The chunks of the building that building_load read last (a file of version 11), or an empty record. */
+const struct BuildingChunks *building_loaded_chunks(void);
 void building_save(const char *name);
 void building_setupbuild(void);
 void building_setupfloorplannewer(void);
