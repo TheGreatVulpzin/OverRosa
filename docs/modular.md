@@ -449,6 +449,18 @@ Open questions for the owner: the language and the toolkit of the screen (a desk
 
 Goal: three projects move together. OpenSubRosa24 (OSR) is the base game code. OverRosa (OR) adds the mod layer on top of it. SubVulpes (SVS) is a server that takes the shared code from both. A change in one must not break the others, and a change in OR must not break a vanilla client. This slice adds checks and a routine. It adds no feature.
 
+The fear that this slice answers: an update that takes a week, because each project has its own copy and a person moves every change by hand. The answer has two halves. The concept makes the work small, and the tools make the small work automatic.
+
+The concept (how a change travels):
+
+1. **One direction.** A change moves OSR, then OR, then SVS. A fix that SVS needs in a shared file is made in OR (or in OSR, if the file is a base file) and flows down. SVS never edits a shared file by hand, so its copy never drifts, and a new version replaces the copy as a whole.
+2. **One owner for each file.** A file list (`docs/ownership.md`, made by a script) names for each shared file the owner (OSR, OR or SVS) and the projects that take it. The owner is the only place where it changes. A file with no owner is a review item.
+3. **A small shared core.** What SVS must take is a fixed list (the manifest of the export, part 9), and it stays small. New OR logic goes in OR files, and a base file gets only a one-line hook behind a define. A small hook merges by itself when OSR changes the file around it.
+4. **Often and small.** A sync from OSR is a routine each week, not an event. A nightly job runs the sync check (part 2), so a conflict shows on the day it appears. An update of SVS is the export (part 9) plus a run of the conformance kit (part 6).
+5. **A version for each handshake.** OR names the version of OSR that it is based on, and SVS names the version of OR that it took. A person reads two numbers and knows if the three fit.
+
+The tools of the parts below make each step of the concept one command. The target: a normal update of OSR into OR, or of OR into SVS, is two commands and a review of the conflicts that the tools listed, not a hunt through files.
+
 Layers and owners:
 
 - **OSR.** The game, the original packets and the base data. OR takes fixes from it (`git fetch upstream`, then a merge or a cherry-pick).
@@ -467,6 +479,7 @@ Parts:
 5. **The gate.** One command (`tools/gate.py`) runs what must pass before a merge: the unit tests, the smoke scenarios (never while the game is open), the replay of the fuzz corpus, the API snapshot, the packet vectors, the base mode build, the check that no original data or `config.txt` is in the commit, and the check of the style of the docs. CI runs the same command, so the local result and the CI result match. A new feature adds its own tests to the gate in the same change.
 6. **The conformance kit for SVS.** A small program and a list that SVS runs in its own tree: it loads the host library with a test mod, joins a test client, and checks the offer, the download, the registry numbers, the presentation packets and the vanilla join. When it passes, the port is right. The first version works against the files of `svs-followups.md`. SVS adds a CI job that runs it.
 7. **The release train and the changes file.** One changes file for integrators (`docs/changes-for-hosts.md`): for each OR version, what was added, what is deprecated and what SVS must do. A name stays for at least one version after it is marked deprecated. A new tag of OR names the version of OSR that it is based on, and `svs-followups.md` is updated in the same change.
+9. **The export for SVS.** `tools/export_for_svs.py` writes a drop from the manifest of the shared files (`docs/svs-manifest.txt`, one path for each line, with the define or the block that SVS needs): the files, a hash of each file, the version of OR and the version of OSR, and the part of the changes file for this version. SVS copies the drop over its own tree. A second command (`tools/check_drift.py`, run in the SVS tree) compares each shared file with the hash of the drop and lists every file that was edited by hand. The conformance kit (part 6) runs after the copy. The part that stays manual is the plugin API of SVS, and the changes file says what to do there.
 8. **The two-way rule.** A fix to a shared parser goes to OSR first (`docs/base.md`). A change that SVS needs goes through the changes file, never through a private edit of a shared file in SVS.
 
 Gate for the slice: a change that removes a host call, or changes a vanilla packet, fails the gate, and a clean update from OSR with no conflict passes it with no manual work.
