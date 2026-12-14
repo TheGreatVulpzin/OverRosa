@@ -4,6 +4,10 @@ The server of this repository (`opensubrosa_server`) now holds the item table an
 
 Decisions: D1 and D2 of `modular.md` (section 9). The facts are in `modular-audit.md` ("Where the item number travels") and `protocol.md` ("Versions").
 
+## 0. The patches
+
+`python -I tools/export_base_patches.py <folder> --check` writes the changes of OverRosa to the server files of the base as three patches: `tables` (`src/include`, `src/server/data`), `protocol` (`src/net`) and `simulation` (`src/game`), and an `INDEX.txt` with the two commits and the list of files. `--check` applies each patch to a clean checkout of the base, so a patch that does not fit is found here. SubVulpes applies a patch with `git apply --3way` and resolves the conflicts at the lines that it also changed. The host module is not in the patches: SubVulpes vendors it with its pin (`src/overrosa/PIN.txt`). The sections below say what each patch holds and what to check by hand.
+
 ## 1. One file for the limits
 
 - Copy `src/common/content_limits.h`. Every table size and every budget of the content is a name in this file. A server owner changes one line.
