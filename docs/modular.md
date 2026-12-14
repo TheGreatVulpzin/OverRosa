@@ -427,16 +427,22 @@ Risk: the JSON output becomes an API that a screen and scripts depend on. Give i
 
 ### S10. A tool for modders (idea, after S9)
 
-A program with a screen for OverRosa and SubVulpes, to make mods and plugins. It has no logic of its own: it calls the commands of S9 and shows the JSON results. Possible parts, to decide when S9 is done:
+A program with a screen for OverRosa and SubVulpes, to make mods and plugins. The model is the launcher of the Source SDK: one window that holds projects, shows every tool, opens the editors, starts the game and builds the package. It has no logic of its own. It calls the commands of S9 and shows the JSON results, so the screen, an AI and a script do the same work.
 
-- Open a model, pick the parts and the budgets (the screen for `--list` and `--settings`), and see the result with the preview of S6b.
-- Make a mod: a `mod.ini` form from the schema, a file list with the check of each file, a button to pack.
-- Make an item or a vehicle: a form that writes `items/<file>.ini` and `content/<file>.ini` from the schemas, with the limits shown.
-- Later, with S8: edit a script of a plugin, with the API that the sandbox gives, and test it against a local host.
+Parts, in the order that gives value early:
 
-The MCP server and the shared launcher of S9 (steps 8 and 9) are the base: the screen, an AI and a script all use the same commands.
+1. **Projects.** A project is a folder with a small file (`project.json`: the id of the mod, the version, the paths, the settings of each tool, the server and the client to test with). The tool opens a project, lists the recent ones and makes a new one from a template (the examples of S9). A project is data only. The tool never runs a file of a project.
+2. **The file view.** A tree of the folder of the mod with the slots as folders (`texture`, `sound`, `model`, `items`, `content`, `data`). Each file shows the result of `overrosa check` and its size against the limits. A file that no slot takes is marked. A button adds a file to the right slot, and refuses a wrong name or kind.
+3. **The launcher of tools.** A list of the programs, as in the launcher of the Source SDK: the model splitter, the model converter, the encoder of pictures, the checker, the packer, the map editor of the game, and later the tools of SubVulpes (the shared launcher of S9). Each entry has a name, a short text, a command and the settings that it needs from the project. A tool of a person can be added to the list. The list is a data file, so an AI or a script can read it.
+4. **Settings by tool.** A form for each tool from the schemas of S9 (for the model splitter: the parts, the budgets, `--dds`, the texture budget). The values go to the settings file of the project, and the command line shows what will run, so a person learns the tool.
+5. **Editors.** Open a file in the editor of the person: a picture in the picture editor, a sound in the sound editor, a model in the program that made it, an `.ini` in a text editor. The map and the building editors of the game start with the local mod loaded. The setting for each editor stays in the project, with a default for each file type.
+6. **Test in the game.** One button starts the client (and, if wanted, a local server with the host) with the mod loaded, with the folder of the project as a mod folder, and shows the log. The preview of S6b shows one model or one sound with no server. A watch mode repacks and reloads when a file changes. The tool never copies the original game data, and it never writes to the folder of the game outside the mod folder.
+7. **The package builder.** One button runs `overrosa pack`: it checks the project, writes the package with the manifest and the hashes, and shows the size of each part and the limits. It can write the package for the Workshop tab (S6) and for a server folder. The build is repeatable: the same project gives the same bytes.
+8. **Plugins and scripts, with S8.** A script editor with the API that the sandbox gives, and a test against a local host.
 
-Open questions for the owner: the language and the toolkit of the screen (a desktop program, or a page that runs on the machine of the modder), whether it ships inside the SDK package, and whether it also manages the plugins of SubVulpes. These stay open. Nothing of S10 is built before S9 is done.
+Safety rules for the tool: it works only inside the project folder and the folders that the person names; it does not execute a file of a mod, a downloaded file or a script of a project; a tool in the launcher list starts only when the person clicks it; and nothing goes to the network.
+
+Open questions for the owner: the language and the toolkit of the screen (a desktop program, or a page that runs on the machine of the modder), whether it ships inside the SDK package, whether it also manages the plugins of SubVulpes, and the name. These stay open. Nothing of S10 is built before S9 is done. The first useful step is parts 1 to 3 on top of `overrosa check`.
 
 ## 5. What a mod can do
 
