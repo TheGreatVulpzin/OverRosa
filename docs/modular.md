@@ -418,6 +418,9 @@ Steps, in this order:
 6. **A start page and a page for an AI.** `START.md` shows the whole flow in about 10 lines and lists the limits in one table (triangles, sides of a picture, power of two, sizes of files, number of slots). A short file for agents (`AGENTS.md`) tells an AI which command to run for each job, to read the JSON result, and which limits never move. It names the rules of this file that a mod can never break (no code from a server, no arbitrary file).
 7. **A setup check.** `overrosa doctor` checks Python, numpy (needed for `--dds` and for fast PNG), and the folders, and says what is missing in one line for each item. It downloads nothing.
 
+8. **An MCP server (after steps 1 to 3).** A small program that gives the commands of step 1 as MCP tools, so an AI client calls `check`, `split` and `pack` directly and reads the JSON of step 2. It has no logic of its own. Rules for it: it works only inside the folder that the person names, it never runs a file of a mod, it never opens the network, and a tool that writes (`split`, `pack`) says in its description which folder it writes. The tools `list` and `check` only read. The server is a second front for the same commands, so a person and an AI get the same answer.
+9. **One launcher for SubVulpes and OverRosa (decision first).** The idea of the owner: one launcher in the SDK for both projects. Plan it so that `overrosa` is a launcher with subcommands that other projects can add (a subcommand is a program that follows the JSON rules of step 2). SubVulpes then adds its own subcommands, for example for its server and plugins, and nothing in OverRosa depends on SubVulpes. The shared part is only the launcher, the JSON format and the MCP server. This needs a talk about the layout of the SubVulpes tools before any code, because this repository does not hold them.
+
 Gate: the tests of the tools pass, `overrosa check` and the host agree on every file of the examples (a test feeds the same files to both), and a person who has only the SDK folder and `START.md` builds the example mod without help.
 
 Risk: the JSON output becomes an API that a screen and scripts depend on. Give it a `version` field from the start, and change it only by adding keys.
@@ -430,6 +433,8 @@ A program with a screen for OverRosa and SubVulpes, to make mods and plugins. It
 - Make a mod: a `mod.ini` form from the schema, a file list with the check of each file, a button to pack.
 - Make an item or a vehicle: a form that writes `items/<file>.ini` and `content/<file>.ini` from the schemas, with the limits shown.
 - Later, with S8: edit a script of a plugin, with the API that the sandbox gives, and test it against a local host.
+
+The MCP server and the shared launcher of S9 (steps 8 and 9) are the base: the screen, an AI and a script all use the same commands.
 
 Open questions for the owner: the language and the toolkit of the screen (a desktop program, or a page that runs on the machine of the modder), whether it ships inside the SDK package, and whether it also manages the plugins of SubVulpes. These stay open. Nothing of S10 is built before S9 is done.
 
