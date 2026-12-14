@@ -61,6 +61,8 @@ Checked in the code on 2026-12-04:
 | S6b | An example mod and a preview mode | Not affected | No | Not started |
 | S7 | The accepted mods and the stand-in: `fallback=`, `host_stand_in`, the hook of SubVulpes | Keeps playing where each new thing has a stand-in | Yes, for the hook | Not started |
 | S8 | Scripts: Lua in a sandbox on the server and the client, new rules and new types | Refused or held | Yes | Not started |
+| S9 | The SDK for a person and for an AI: one command, JSON output, a check with the rules of the client, schemas, examples | Not affected | No | Not started (parts exist: `model_split --list`, `--skip`, `--settings`) |
+| S10 | A tool for modders (a screen over the SDK of S9) | Not affected | No | Idea, after S9 |
 
 ### Done and missing (2026-12-04, updated 2026-12-13)
 
@@ -386,7 +388,7 @@ The mesh of a block is shared by the server and the client, and it knows texture
 
 ### S6b. An example mod and the preview mode
 
-- An example mod in the repository: the folder of the acceptance demo (section 6), with a `README` that a modder can copy.
+- An example mod in the repository: the folder of the acceptance demo (section 6), with a `README` that a modder can copy. The examples folder of S9 holds it.
 - A preview mode of the client: it shows one model or plays one sound of a local mod with no server, so a modder sees a file before a server offers it. It uses the same loaders and the same rules as a game.
 
 ### S7. Accepted mods and the stand-in
@@ -399,6 +401,37 @@ The bridge for a vanilla client is part of the platform. The author of a bundle 
 - **The hook of SubVulpes.** The server of SubVulpes calls `host_stand_in` when it writes the state, the events and the inventory for each client (`packevent`, the objects, the inventory slots). The simulation stays one on the server. Only what each client receives changes. The game packets of S2 for a mod go only to the clients that accepted the mod.
 - **No bridge.** A thing with no stand-in (a vehicle of a new kind, a script of the simulation, a map) cannot reach a vanilla client. The host then refuses or holds that client, and the pack tool says so to the author.
 - **Limit.** The stand-in is a picture of the new thing, not a copy. A stand-in gun shows the base model, but it fires with the rate of the new gun, because the server computes the shots. The game stays playable, not equal.
+
+### S9. The SDK for a person and for an AI
+
+Goal: a modder, or an AI that helps a modder, makes a mod without reading the source of each tool. The SDK is the folder that `tools/release/make_sdk_package.ps1` builds. This slice changes tools and docs only. It changes no packet, no file format and no rule of the client.
+
+Built already: `model_split.py` has `--list` (the materials as JSON), `--skip` (leave a part out) and `--settings` (the choices of a person in a JSON file that the tool checks as data).
+
+Steps, in this order:
+
+1. **One command.** A program `overrosa` with the subcommands `split`, `convert`, `pack`, `check` and `encode`. Each subcommand calls the code of the tool that exists, so a rule lives in one place. The old programs stay and give the same results.
+2. **JSON output and stable errors.** Every subcommand takes `--json`. The result is one JSON object with `ok`, the files that it wrote, the warnings and the errors. An error has a stable `code` (a short word, for example `texture_not_power_of_two`), the file, and one sentence that says what to change. The exit code is 0 for ok and 1 for an error. A tool with a screen and an AI read this and do not parse text.
+3. **A check with the rules of the client.** `overrosa check <mod folder>` runs the rules of `media_check`, `pack_mod` and the record parsers on every file, and the limits of `content_limits.h`. It reports what a server would refuse, and it says which client kind the mod needs (the kinds of the request, `dds` included). The C rules are the single source: the command calls a small program that is built from `src/common`, so the Python side does not copy a rule.
+4. **Schemas.** A JSON Schema for the settings file of `model_split`, and a description of the keys of `mod.ini`, `items/<file>.ini` and `content/<file>.ini` (the key, the type, the range, the default). A schema is generated or checked against the code in a test, so it cannot drift.
+5. **Examples that run.** A folder `examples/` in the SDK: the smallest mod (one sound), a mod with a texture and a model, an avatar split with `--dds`, an item and a vehicle. A test builds each example with `overrosa pack` and checks it with `overrosa check`. This is the example mod of S6b.
+6. **A start page and a page for an AI.** `START.md` shows the whole flow in about 10 lines and lists the limits in one table (triangles, sides of a picture, power of two, sizes of files, number of slots). A short file for agents (`AGENTS.md`) tells an AI which command to run for each job, to read the JSON result, and which limits never move. It names the rules of this file that a mod can never break (no code from a server, no arbitrary file).
+7. **A setup check.** `overrosa doctor` checks Python, numpy (needed for `--dds` and for fast PNG), and the folders, and says what is missing in one line for each item. It downloads nothing.
+
+Gate: the tests of the tools pass, `overrosa check` and the host agree on every file of the examples (a test feeds the same files to both), and a person who has only the SDK folder and `START.md` builds the example mod without help.
+
+Risk: the JSON output becomes an API that a screen and scripts depend on. Give it a `version` field from the start, and change it only by adding keys.
+
+### S10. A tool for modders (idea, after S9)
+
+A program with a screen for OverRosa and SubVulpes, to make mods and plugins. It has no logic of its own: it calls the commands of S9 and shows the JSON results. Possible parts, to decide when S9 is done:
+
+- Open a model, pick the parts and the budgets (the screen for `--list` and `--settings`), and see the result with the preview of S6b.
+- Make a mod: a `mod.ini` form from the schema, a file list with the check of each file, a button to pack.
+- Make an item or a vehicle: a form that writes `items/<file>.ini` and `content/<file>.ini` from the schemas, with the limits shown.
+- Later, with S8: edit a script of a plugin, with the API that the sandbox gives, and test it against a local host.
+
+Open questions for the owner: the language and the toolkit of the screen (a desktop program, or a page that runs on the machine of the modder), whether it ships inside the SDK package, and whether it also manages the plugins of SubVulpes. These stay open. Nothing of S10 is built before S9 is done.
 
 ## 5. What a mod can do
 
