@@ -63,6 +63,7 @@ Checked in the code on 2026-12-04:
 | S8 | Scripts: Lua in a sandbox on the server and the client, new rules and new types | Refused or held | Yes | Not started |
 | S9 | The SDK for a person and for an AI: one command, JSON output, a check with the rules of the client, schemas, examples | Not affected | No | Not started (parts exist: `model_split --list`, `--skip`, `--settings`) |
 | S10 | A tool for modders (a screen over the SDK of S9) | Not affected | No | Idea, after S9 |
+| S11 | The compatibility pipeline: OpenSubRosa, OverRosa and SubVulpes move together and nothing breaks | Not affected | Yes, for the conformance run | Not started |
 
 ### Done and missing (2026-12-04, updated 2026-12-13)
 
@@ -443,6 +444,36 @@ Parts, in the order that gives value early:
 Safety rules for the tool: it works only inside the project folder and the folders that the person names; it does not execute a file of a mod, a downloaded file or a script of a project; a tool in the launcher list starts only when the person clicks it; and nothing goes to the network.
 
 Open questions for the owner: the language and the toolkit of the screen (a desktop program, or a page that runs on the machine of the modder), whether it ships inside the SDK package, whether it also manages the plugins of SubVulpes, and the name. These stay open. Nothing of S10 is built before S9 is done. The first useful step is parts 1 to 3 on top of `overrosa check`.
+
+### S11. The compatibility pipeline
+
+Goal: three projects move together. OpenSubRosa24 (OSR) is the base game code. OverRosa (OR) adds the mod layer on top of it. SubVulpes (SVS) is a server that takes the shared code from both. A change in one must not break the others, and a change in OR must not break a vanilla client. This slice adds checks and a routine. It adds no feature.
+
+Layers and owners:
+
+- **OSR.** The game, the original packets and the base data. OR takes fixes from it (`git fetch upstream`, then a merge or a cherry-pick).
+- **OR.** `src/common`, `src/host`, the files of `src/client/overrosa` and the tools. In files that OSR also has, every OR change stays small and sits behind a define (as `SR_OVERROSA_TABLES`) or a clear block.
+- **SVS.** Takes the files that `svs-followups.md` lists, and gives plugins an API.
+
+Parts:
+
+1. **The delta list.** A script (`tools/base_delta.py`) lists every file of the base that OR changed since the import (`docs/base.md`: tag `v0.3.1` of OSR, commit `999b24b`), with the size of the change. It writes `docs/base-delta.md`. A change in a base file that is not in the list is a review item. The list is the map of where an update from OSR can conflict.
+2. **The sync check.** `tools/sync_check.py` fetches `upstream`, lists the new commits of OSR since the last sync (the commit is in a marker file), and tries each one in a scratch worktree: it reports a clean pick, a conflict (and the files), or a commit that touches a file of the delta list. After a sync, the marker moves. A person decides on each conflict, and the check shows where to look first.
+3. **The contract.** What SVS and other hosts rely on is frozen and checked:
+   - **The API snapshot.** A script reads the public declarations of `host.h` and of the headers that SVS takes (`wire.h`, `content_limits.h` names) and compares them to a saved snapshot. A new name is fine. A removed or changed name fails, unless the version of the API went up and the change is in the changes file. The snapshot lives in the repository.
+   - **The packet vectors.** Golden bytes for the packets of a vanilla client and server (the join, the state, the shop, event 5) and for each OR packet. A test fails when a golden byte changes. The vanilla goldens prove that a server without OverRosa support keeps working.
+   - **The negotiated bits.** A new feature gets a capability bit. A peer that does not know the bit never gets the feature. The bits are a table in `protocol.md`, with the version that added each one.
+4. **The base mode.** The build with the OR defines off (the verification build that keeps the 64 item union) must still pass the base tests. This proves that OR does not change the game when it is off.
+5. **The gate.** One command (`tools/gate.py`) runs what must pass before a merge: the unit tests, the smoke scenarios (never while the game is open), the replay of the fuzz corpus, the API snapshot, the packet vectors, the base mode build, the check that no original data or `config.txt` is in the commit, and the check of the style of the docs. CI runs the same command, so the local result and the CI result match. A new feature adds its own tests to the gate in the same change.
+6. **The conformance kit for SVS.** A small program and a list that SVS runs in its own tree: it loads the host library with a test mod, joins a test client, and checks the offer, the download, the registry numbers, the presentation packets and the vanilla join. When it passes, the port is right. The first version works against the files of `svs-followups.md`. SVS adds a CI job that runs it.
+7. **The release train and the changes file.** One changes file for integrators (`docs/changes-for-hosts.md`): for each OR version, what was added, what is deprecated and what SVS must do. A name stays for at least one version after it is marked deprecated. A new tag of OR names the version of OSR that it is based on, and `svs-followups.md` is updated in the same change.
+8. **The two-way rule.** A fix to a shared parser goes to OSR first (`docs/base.md`). A change that SVS needs goes through the changes file, never through a private edit of a shared file in SVS.
+
+Gate for the slice: a change that removes a host call, or changes a vanilla packet, fails the gate, and a clean update from OSR with no conflict passes it with no manual work.
+
+Risk: the SVS tree is not in this repository. The conformance kit and the snapshot are written here, and SVS must adopt them. Until SVS runs the kit, the promise holds only for OSR and OR.
+
+Order for the work before OR rests (decided with the owner, 2026-12-14): S11 first, in small steps (the gate, the API snapshot and the packet vectors, then the delta list and the sync check), so that every later change is checked. Then the rest of S3 (items of any kind), the rest of S4 (cars), the models of players (S5c and S5d, the looks of humans), and last S8 (scripts), the largest. S6, S6b, S9 and S10 come after, as the owner decides.
 
 ## 5. What a mod can do
 
