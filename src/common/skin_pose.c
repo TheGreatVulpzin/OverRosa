@@ -73,9 +73,21 @@ static void mat_transpose(float out[9], const float m[9])
     memcpy(out, r, sizeof r);
 }
 
-/* The matrix of the quaternion (x, y, z, w). The file holds unit quaternions (media_check). */
+/* The matrix of the quaternion (x, y, z, w). A file may hold a quaternion that is a little off from the unit length (media_check allows
+ * 2 percent), so the length is taken out first: a chain of 128 joints must not grow. */
 static void mat_from_quat(float m[9], float x, float y, float z, float w)
 {
+    const float length = sqrtf(x * x + y * y + z * z + w * w);
+
+    if (length > 0.0f) {
+        x /= length;
+        y /= length;
+        z /= length;
+        w /= length;
+    } else {
+        x = y = z = 0.0f;
+        w = 1.0f;
+    }
     m[0] = 1 - 2 * (y * y + z * z);
     m[1] = 2 * (x * y - z * w);
     m[2] = 2 * (x * z + y * w);

@@ -765,7 +765,18 @@ def build_part(job):
     return model, png, note, len(tris), len(places)
 
 
-def convert(data, prefix, total=DEFAULT_TRIS, fixed_text=(), scale=None, axes="x,y,z", flip_v=True, max_texture=2048, log=print, reverse=True,
+def convert(*args, **kwargs):
+    """Return {path inside the output folder: bytes}. See convert_file. A field of the file with a wrong type or a wrong value is a
+    SplitError, never a trace."""
+    try:
+        return convert_file(*args, **kwargs)
+    except (KeyError, TypeError, ValueError, AttributeError, IndexError, OverflowError, RecursionError, struct.error) as error:
+        if isinstance(error, SplitError):
+            raise
+        raise SplitError("the file has a field of a wrong type or a wrong value")
+
+
+def convert_file(data, prefix, total=DEFAULT_TRIS, fixed_text=(), scale=None, axes="x,y,z", flip_v=True, max_texture=2048, log=print, reverse=True,
             texture_mb=DEFAULT_TEXTURE_MB, workers=1, face_boost=FACE_BOOST, dds=False, skip=(), skin=None):
     """Return {path inside the output folder: bytes}. workers above 1 builds the materials in that many processes.
     skip lists materials (a number or a name) to leave out. The fit into the cube uses all the materials, so the parts that stay keep their place,

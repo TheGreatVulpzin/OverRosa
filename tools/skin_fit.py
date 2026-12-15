@@ -27,6 +27,10 @@ import model_convert as mc  # noqa: E402
 import skin_retarget as rt  # noqa: E402
 
 
+MAX_JOINTS = 128
+MAX_COORD = 1024.0
+
+
 class FitError(ValueError):
     pass
 
@@ -48,10 +52,27 @@ def read_chunks(data):
 
 
 def read_skeleton(body):
+    """The joints of a SKEL chunk, with the rules of src/common/media_check.c: every count, parent and number is checked."""
+    if len(body) < 4:
+        raise FitError("the SKEL chunk is too short")
     count = struct.unpack_from("<I", body)[0]
+    if count < 1 or count > MAX_JOINTS or len(body) != 4 + 36 * count:
+        raise FitError("the SKEL chunk has a wrong number of joints or a wrong size")
     joints = []
+    seen = set()
     for i in range(count):
         parent, bone, *rest = struct.unpack_from("<iI3f4f", body, 4 + 36 * i)
+        if parent < -1 or parent >= i or (i == 0 and parent != -1):
+            raise FitError("a joint has a parent that does not come before it")
+        if bone != rt.NO_BONE:
+            if bone >= 15 or bone in seen:
+                raise FitError("a joint has a bone that does not exist or comes twice")
+            seen.add(bone)
+        if not all(math.isfinite(v) and abs(v) <= MAX_COORD for v in rest[:3]) or not all(math.isfinite(v) for v in rest[3:]):
+            raise FitError("a joint has a number that is not finite or too far")
+        length = math.sqrt(sum(v * v for v in rest[3:]))
+        if not 0.98 <= length * length <= 1.02:
+            raise FitError("a joint has a rotation that is not a unit quaternion")
         joints.append((parent, bone, tuple(rest[:3]), tuple(rest[3:])))
     return joints
 
@@ -156,17 +177,31 @@ def fit(data, scale=None, bake=False):
 
 
 def scale_clip(body, number):
-    """The position keys of the clips are lengths: they take the same scale as the model."""
+    """The position keys of the clips are lengths: they take the same scale as the model. Every count is checked against the chunk."""
     out = bytearray(body)
+
+    def need(at, size):
+        if at < 0 or size < 0 or at + size > len(body):
+            raise FitError("the CLIP chunk is cut or has a wrong count")
+
+    need(0, 4)
     count = struct.unpack_from("<I", body, 0)[0]
+    if count > 16:
+        raise FitError("the CLIP chunk has too many clips")
     at = 4
     for _ in range(count):
+        need(at, 16 + 4 + 4)
         at += 16 + 4
         tracks = struct.unpack_from("<I", body, at)[0]
         at += 4
         for _ in range(tracks):
+            need(at, 12)
             _, rot_keys, pos_keys = struct.unpack_from("<III", body, at)
-            at += 12 + rot_keys * 20
+            if rot_keys > 256 or pos_keys > 256:
+                raise FitError("a track of the CLIP chunk has too many keys")
+            at += 12
+            need(at, rot_keys * 20 + pos_keys * 16)
+            at += rot_keys * 20
             for _ in range(pos_keys):
                 p = struct.unpack_from("<3f", body, at + 4)
                 struct.pack_into("<3f", out, at + 4, *(c * number for c in p))

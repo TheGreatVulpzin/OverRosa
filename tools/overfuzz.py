@@ -93,7 +93,7 @@ TARGETS = {
         'src/host/host_request.c', 'src/common/json_read.c', 'src/common/wire.c')),
     'head': Target('HTTP HEAD READER', 'fuzz_head.c', ('src/host/host_head.c',)),
     'media': Target('MODEL, SOUND, PICTURE, COMPRESSED PICTURE RULES', 'fuzz_media.c', (
-        'src/common/media_check.c', 'src/common/dds_decode.c', 'src/common/item_records.c', 'src/common/vehicle_records.c', 'src/common/vehicle_catalog.c', 'src/common/content_file.c', 'src/common/name_rules.c', 'src/common/map_check.c', 'src/common/building_chunks.c', 'src/common/city_chunks.c', 'src/common/block_chunks.c', 'src/common/chunk_file.c'),
+        'src/common/media_check.c', 'src/common/skin_pose.c', 'src/common/dds_decode.c', 'src/common/item_records.c', 'src/common/vehicle_records.c', 'src/common/vehicle_catalog.c', 'src/common/content_file.c', 'src/common/name_rules.c', 'src/common/map_check.c', 'src/common/building_chunks.c', 'src/common/city_chunks.c', 'src/common/block_chunks.c', 'src/common/chunk_file.c'),
         max_len=65536),
     'host': Target('HOST MODULE', 'fuzz_host.c', (
         'src/host/host.c', 'src/host/host_request.c', 'src/host/host_catalog.c',
@@ -701,6 +701,15 @@ def add_seeds(name, folder):
             for file in files:
                 (corpus / ('seed_' + kind + '_' + file.name)).write_bytes(
                     bytes([first]) + file.read_bytes())
+        # Skinned models (S5c): a model with a skeleton, a skin and a clip, one with the 15 bones of the game, and the converter output of a
+        # small rigged file. The pose rule of the client runs on each of them.
+        sys.path.insert(0, str(REPO / 'tools'))
+        import skin_convert
+        import test_skin_convert
+        import test_skin_retarget
+        (corpus / 'seed_skin_convert').write_bytes(bytes([0]) + skin_convert.convert(test_skin_convert.make_glb()))
+        (corpus / 'seed_skin_bones').write_bytes(bytes([0]) + test_skin_retarget.model_file(test_skin_retarget.t_pose()))
+        (corpus / 'seed_skin_bones_clip').write_bytes(bytes([0]) + test_skin_retarget.model_file(test_skin_retarget.t_pose(), with_clip=True))
         # Compressed pictures: files of the test client folder when there are some, and small made ones.
         # The first byte 6 picks the rule. A made file has the header of the tool and random blocks.
         import random

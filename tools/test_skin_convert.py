@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import model_convert as mc  # noqa: E402
 import skin_convert as sc  # noqa: E402
 
 
@@ -13,7 +14,7 @@ def pad4(data, fill=b"\0"):
     return data + fill * (-len(data) % 4)
 
 
-def make_glb(names=("hips", "spine"), vrm=False, animate=True):
+def make_glb(names=("hips", "spine"), vrm=False, animate=True, mutate=None):
     """A strip of 4 vertices on two joints. Joint 1 is a child of joint 0 and sits one unit above it."""
     binary = b""
     views, accessors = [], []
@@ -50,6 +51,8 @@ def make_glb(names=("hips", "spine"), vrm=False, animate=True):
     if vrm:
         doc["extensions"] = {"VRMC_vrm": {"humanoid": {"humanBones": {"hips": {"node": 0}, "spine": {"node": 1}}}}}
     doc["buffers"][0]["byteLength"] = len(binary)
+    if mutate is not None:
+        mutate(doc)
     js = pad4(json.dumps(doc).encode(), b" ")
     body = struct.pack("<II", len(js), 0x4E4F534A) + js + struct.pack("<II", len(binary), 0x004E4942) + binary
     return struct.pack("<III", 0x46546C67, 2, 12 + len(body)) + body
@@ -139,6 +142,43 @@ class Tests(unittest.TestCase):
             data[at:at + 4] = struct.pack("<f", 5.0)
             model.write_bytes(bytes(data))
             self.assertFalse(skin_verify.verify(glb, folder, log=lambda *a: None))
+
+    def test_a_wrong_field_is_refused_and_never_crashes(self):
+        """Every field of the JSON takes odd values in turn: the tool gives a file or a SkinError, and nothing else."""
+        import model_split as ms
+        odd = [None, "x", -1, 1e30, [], {}, [1, 2], True, 2 ** 40]
+
+        def paths(node, prefix=()):
+            yield prefix
+            if isinstance(node, dict):
+                for key, value in node.items():
+                    yield from paths(value, prefix + (key,))
+            elif isinstance(node, list):
+                for index, value in enumerate(node):
+                    yield from paths(value, prefix + (index,))
+
+        base = {}
+        make_glb(mutate=lambda doc: base.update(doc))
+        count = 0
+        for path in paths(base):
+            if not path:
+                continue
+            for value in odd:
+                def change(doc, path=path, value=value):
+                    at = doc
+                    for key in path[:-1]:
+                        at = at[key]
+                    at[path[-1]] = value
+                count += 1
+                try:
+                    sc.convert(make_glb(mutate=change))
+                except sc.SkinError:
+                    pass
+                try:
+                    ms.convert(make_glb(mutate=change), "p", total=50, log=lambda *a: None, skin=sc.split_plan_factory())
+                except (sc.SkinError, ms.SplitError, mc.ConvertError):
+                    pass
+        self.assertGreater(count, 200)
 
     def test_refusals(self):
         with self.assertRaises(sc.SkinError):

@@ -178,6 +178,22 @@ class FitTests(unittest.TestCase):
         clip = dict(sf.read_chunks(out))[b"CLIP"]
         self.assertAlmostEqual(struct.unpack_from("<f", clip, 4 + 16 + 8 + 12 + 8)[0], 2.0, places=5)
 
+    def test_damaged_files_are_refused_and_never_crash(self):
+        """Random bytes of a good file change: skin_fit gives a file or a FitError, and nothing else."""
+        good = model_file(t_pose(), with_clip=True)
+        rng = random.Random(11)
+        for _ in range(400):
+            data = bytearray(good)
+            for _ in range(rng.randint(1, 6)):
+                data[rng.randrange(len(data))] = rng.randrange(256)
+            if rng.random() < 0.2:
+                data = data[:rng.randrange(len(data))]
+            for bake in (False, True):
+                try:
+                    sf.fit(bytes(data), bake=bake)
+                except (sf.FitError, mc.ConvertError):
+                    pass
+
     def test_refusals(self):
         with self.assertRaises(sf.FitError):
             sf.fit(b"nope")

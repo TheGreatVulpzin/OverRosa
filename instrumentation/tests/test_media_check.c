@@ -974,6 +974,18 @@ static void test_skin(void)
     m.size++;
     check("skin: bytes after the last clip", media_check_csm(m.bytes, m.size, NULL) != NULL);
     at = make_skinned(&m, 1);
+    put_float(m.bytes + at.skel + 4 + 8, 2000.0f);
+    check("skin: a joint 2000 units from the origin", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    at = make_skinned(&m, 1);
+    put_float(m.bytes + 8 + 8, 5000.0f);
+    check("skin: a vertex 5000 units from the origin", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    make_csm2(&m, 0, 0, 0);
+    put_float(m.bytes + 8 + 8, 5000.0f);
+    check("skin: a model with no skeleton keeps its old rule", media_check_csm(m.bytes, m.size, NULL) == NULL);
+    at = make_skinned(&m, 1);
+    put_float(m.bytes + at.clip + 84, 3000.0f);
+    check("skin: a position key 3000 units from the origin", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    at = make_skinned(&m, 1);
     check("skin: a cut file", media_check_csm(m.bytes, m.size - 3, NULL) != NULL);
 }
 

@@ -70,6 +70,8 @@ const char *media_check_dds(const uint8_t *file, size_t size, DdsView *view);
  *         position keys (f32 time, f32 position[3]). The times of a track rise and stay from 0 to the length.
  * SKIN and CLIP need SKEL. A file with a bad number in these chunks is refused whole. */
 #define MEDIA_SKIN_MAX_JOINTS 128u
+/* The largest place of a vertex, a joint or a position key of a skinned model, in the units of the model (the human of the game is about 2 high). */
+#define MEDIA_SKIN_MAX_COORD 1024.0f
 #define MEDIA_SKIN_BONES 15u
 #define MEDIA_SKIN_NO_BONE 0xffffffffu
 #define MEDIA_SKIN_JOINT_SIZE 36u

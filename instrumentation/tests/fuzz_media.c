@@ -11,8 +11,42 @@
 #include "../../src/common/dds_decode.h"
 #include "../../src/common/map_check.h"
 #include "../../src/common/media_check.h"
+#include "../../src/common/skin_pose.h"
 
 static volatile uint32_t sink;
+
+/* A model with a skeleton and a skin that passes the check goes through the pose rule of the client: the rig is built, the pose of the
+ * game is put on it with turns taken from the input, and the vertices are moved. Every number that comes out must be finite, because the
+ * client puts them into a vertex array. The turns are made from the bytes of the model, so the fuzzer reaches odd matrices too. */
+static void pose_model(const CsmView *view, const uint8_t *seed, size_t seed_size)
+{
+    static SkinRig rig;
+    static SkinJoint joints[MEDIA_SKIN_MAX_JOINTS];
+    static float turn[MEDIA_SKIN_BONES][9];
+    static float rest[MEDIA_CSM_MAX_VERTS * 3], out[MEDIA_CSM_MAX_VERTS * 3], normals[MEDIA_CSM_MAX_VERTS * 3], posed_normals[MEDIA_CSM_MAX_VERTS * 3];
+    float hips[3] = {1.0f, 2.0f, 3.0f};
+    uint32_t i;
+
+    if (skin_rig_build(&rig, view) != NULL)
+        return;
+    for (i = 0; i < MEDIA_SKIN_BONES * 9; i++) {
+        const int value = seed_size > 0 ? (int)seed[i % seed_size] - 128 : 0;
+
+        ((float *)turn)[i] = (float)value / 64.0f;
+    }
+    for (i = 0; i < view->verts * 3; i++) {
+        uint32_t word = (uint32_t)view->vert[i * 4] | (uint32_t)view->vert[i * 4 + 1] << 8 | (uint32_t)view->vert[i * 4 + 2] << 16 |
+                        (uint32_t)view->vert[i * 4 + 3] << 24;
+
+        memcpy(&rest[i], &word, sizeof word);
+        normals[i] = i % 3 == 2 ? 1.0f : 0.0f;
+    }
+    skin_rig_pose(&rig, turn, hips, joints);
+    skin_apply(joints, view->skin, view->verts, rest, normals, out, posed_normals);
+    for (i = 0; i < view->verts * 3; i++)
+        if (out[i] != out[i] || posed_normals[i] != posed_normals[i])
+            abort();
+}
 
 static void touch(const uint8_t *at, size_t size)
 {
@@ -49,6 +83,11 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
             touch(view.shad, view.shad_size);
             if (view.verts == 0 || view.tris == 0 || view.verts > MEDIA_CSM_MAX_VERTS || view.tris > MEDIA_CSM_MAX_TRIS)
                 abort();
+            touch(view.skel, view.skel_size);
+            touch(view.skin, view.skin_size);
+            touch(view.clip, view.clip_size);
+            if (view.have_skel && view.have_skin)
+                pose_model(&view, data + 1, length);
         }
         break;
     case 1:

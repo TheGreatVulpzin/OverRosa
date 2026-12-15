@@ -542,10 +542,9 @@ def convert(data, scale=1.0, axes="x,y,z", flip_v=False, bones_text="", use_bone
         fail("the input file is larger than 16 MB")
     try:
         doc, binary = ms.read_document(data)
-    except ms.SplitError as error:
-        raise SkinError(str(error))
-    try:
         return convert_document(doc, binary, scale, axes, flip_v, bones_text, use_bones, skin_index, fps, clips)
+    except SkinError:
+        raise
     except ms.SplitError as error:
         raise SkinError(str(error))
     except mc.ConvertError as error:

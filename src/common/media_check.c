@@ -25,6 +25,25 @@ static int floats_finite(const uint8_t *bytes, size_t count)
     return 1;
 }
 
+static float float_le(const uint8_t *bytes);
+
+/* True when "count" floats are finite and none is further from zero than "limit". A skinned model moves its vertices with up to 128 joints
+ * on a chain, so a bound on the places keeps the sums of the client finite. */
+static int floats_bounded(const uint8_t *bytes, size_t count, float limit)
+{
+    size_t i;
+
+    if (!floats_finite(bytes, count))
+        return 0;
+    for (i = 0; i < count; i++) {
+        const float value = float_le(bytes + i * 4);
+
+        if (value > limit || value < -limit)
+            return 0;
+    }
+    return 1;
+}
+
 /* True when every number of a list is a vertex number. */
 static int indices_ok(const uint8_t *bytes, size_t count, uint32_t vertices)
 {
@@ -75,7 +94,7 @@ static const char *check_skeleton(const uint8_t *skel, size_t size, uint32_t *jo
         return "the SKEL chunk is too short";
     count = word_le(skel);
     if (count == 0 || count > MEDIA_SKIN_MAX_JOINTS)
-        return "the SKEL chunk has no joint or more than 64";
+        return "the SKEL chunk has no joint or more than 128";
     if (size != 4 + (size_t)count * MEDIA_SKIN_JOINT_SIZE)
         return "the SKEL chunk has a wrong size";
     *bone_mask = 0;
@@ -93,8 +112,8 @@ static const char *check_skeleton(const uint8_t *skel, size_t size, uint32_t *jo
                 return "two joints map to the same bone";
             *bone_mask |= 1u << bone;
         }
-        if (!floats_finite(joint + 8, 3) || !quaternion_ok(joint + 20))
-            return "a joint has a number that is not finite or a rotation that is not a unit quaternion";
+        if (!floats_bounded(joint + 8, 3, MEDIA_SKIN_MAX_COORD) || !quaternion_ok(joint + 20))
+            return "a joint has a place that is too far or not finite, or a rotation that is not a unit quaternion";
     }
     *joints = count;
     return NULL;
@@ -132,8 +151,8 @@ static const char *check_keys(const uint8_t *keys, uint32_t count, unsigned widt
         const uint8_t *key = keys + (size_t)k * width * 4;
         const float time = float_le(key);
 
-        if (!floats_finite(key, width))
-            return "a key of a clip is not finite";
+        if (!floats_finite(key, width) || (width == 4 && !floats_bounded(key + 4, 3, MEDIA_SKIN_MAX_COORD)))
+            return "a key of a clip is not finite or too far";
         if (time < 0.0f || time > length || time <= last)
             return "the times of a track do not rise inside the length of the clip";
         last = time;
@@ -335,6 +354,8 @@ static const char *check_csm2(const uint8_t *file, size_t size, CsmView *view)
     if (have & HAVE_SKEL) {
         const char *why = check_skeleton(skel, skel_size, &joints, &bone_mask);
 
+        if (why == NULL && !floats_bounded(vert, (size_t)verts * 3, MEDIA_SKIN_MAX_COORD))
+            why = "a vertex of a skinned model is too far from the origin";
         if (why == NULL && (have & HAVE_SKIN))
             why = check_skin(skin, skin_size, verts, joints);
         if (why == NULL && (have & HAVE_CLIP))
