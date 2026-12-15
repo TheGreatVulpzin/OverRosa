@@ -446,6 +446,21 @@ int skin_body_pose(int human, const Human *state, int first_person)
             turn[b][2 * 3 + c] = axis->z;
         }
     (void)r;
+    if (getenv("SR_SKIN_DEBUG") != NULL) {
+        static unsigned calls;
+        static const int look[6] = {3, 4, 5, 6, 7, 8};
+
+        /* The turn of each arm bone from its rest, and where the bone points (the bone hangs along -y at rest). */
+        if (++calls % 60 == 0 && human == 0) {
+            for (c = 0; c < 6; c++) {
+                const float *m = turn[look[c]];
+                const float trace = m[0] + m[4] + m[8];
+                const float angle = acosf(fminf(1.0f, fmaxf(-1.0f, (trace - 1.0f) * 0.5f))) * 57.29578f;
+
+                fprintf(stderr, "SKINDEBUG bone=%d turn=%.1f points=%.2f %.2f %.2f\n", look[c], angle, -m[1], -m[4], -m[7]);
+            }
+        }
+    }
     hips[0] = state->bones[0].pos.x;
     hips[1] = state->bones[0].pos.y;
     hips[2] = state->bones[0].pos.z;

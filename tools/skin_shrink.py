@@ -49,39 +49,43 @@ def head_vertices(skin, joints, count):
     return out
 
 
-def shrink(verts, normals, frozen, cloth, amount, radius):
-    """The new vertices. verts and normals: the body. frozen: the numbers of the vertices that stay. cloth: the points of the cloth."""
+def covered_vertices(verts, normals, frozen, cloth, radius):
+    """The numbers of the vertices that have a cloth vertex within radius on the side that their normal points to."""
     grid = {}
     for c in cloth:
         grid.setdefault((int(math.floor(c[0] / radius)), int(math.floor(c[1] / radius)), int(math.floor(c[2] / radius))), []).append(c)
-    out = []
-    moved = 0
+    found = set()
     for n, v in enumerate(verts):
+        if n in frozen:
+            continue
         nv = normals[n]
-        covered = False
-        if n not in frozen:
-            cell = (int(math.floor(v[0] / radius)), int(math.floor(v[1] / radius)), int(math.floor(v[2] / radius)))
-            for dx in (-1, 0, 1):
-                for dy in (-1, 0, 1):
-                    for dz in (-1, 0, 1):
-                        for c in grid.get((cell[0] + dx, cell[1] + dy, cell[2] + dz), ()):
-                            d = math.dist(v, c)
-                            # A point at the same place (the vertex itself) does not cover it.
-                            if 1e-9 < d <= radius and rt.dot(rt.sub(c, v), nv) > 0.5 * d:
-                                covered = True
-                                break
-                        if covered:
+        cell = (int(math.floor(v[0] / radius)), int(math.floor(v[1] / radius)), int(math.floor(v[2] / radius)))
+        hit = False
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                for dz in (-1, 0, 1):
+                    for c in grid.get((cell[0] + dx, cell[1] + dy, cell[2] + dz), ()):
+                        d = math.dist(v, c)
+                        # A point at the same place (the vertex itself) does not cover it.
+                        if 1e-9 < d <= radius and rt.dot(rt.sub(c, v), nv) > 0.5 * d:
+                            hit = True
                             break
-                    if covered:
+                    if hit:
                         break
-                if covered:
+                if hit:
                     break
-        if covered:
-            out.append(tuple(a - b * amount for a, b in zip(v, nv)))
-            moved += 1
-        else:
-            out.append(v)
-    return out, moved
+            if hit:
+                break
+        if hit:
+            found.add(n)
+    return found
+
+
+def shrink(verts, normals, frozen, cloth, amount, radius):
+    """The new vertices. verts and normals: the body. frozen: the numbers of the vertices that stay. cloth: the points of the cloth."""
+    covered = covered_vertices(verts, normals, frozen, cloth, radius)
+    out = [tuple(a - b * amount for a, b in zip(v, normals[n])) if n in covered else v for n, v in enumerate(verts)]
+    return out, len(covered)
 
 
 def run(body_path, cloth_paths, out_dir, amount=0.03, radius=0.08, log=print):
