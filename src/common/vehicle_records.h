@@ -22,11 +22,13 @@
 /* The first 7 bases are cars of the 16 point builder, then the van, the minivan and the truck. */
 #define VEHICLE_BASE_CARS 7
 #define VEHICLE_BASE_TRUCK 9
+/* The trailer has no engine (state 0): no power, no shop and no traffic. */
+#define VEHICLE_BASE_TRAILER 10
 /* The bases that name a body of the game. */
-#define VEHICLE_BASES_FIXED 10
+#define VEHICLE_BASES_FIXED 11
 /* The base "custom": the body is a list of particles, bonds, faces and wheels in the keys of the section (slice S5). */
-#define VEHICLE_BASE_CUSTOM 10
-#define VEHICLE_BASES 11
+#define VEHICLE_BASE_CUSTOM 11
+#define VEHICLE_BASES 12
 #define VEHICLE_CABINS 5
 #define VEHICLE_BODIES 4
 

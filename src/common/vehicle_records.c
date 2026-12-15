@@ -9,14 +9,14 @@
 #include "files.h"
 #include "item_records.h"
 
-const char *const vehicle_base_names[VEHICLE_BASES] = {"town", "town2", "metro", "limo", "turbo", "turbo_s", "beamer", "van", "minivan", "truck", "custom"};
+const char *const vehicle_base_names[VEHICLE_BASES] = {"town", "town2", "metro", "limo", "turbo", "turbo_s", "beamer", "van", "minivan", "truck", "trailer", "custom"};
 
 /* The size of the body of each base: width, height and length in meters. The key "size" gives a scale from them. A test compares
  * these numbers with the particles of the game. */
 const float vehicle_base_size[VEHICLE_BASES][3] = {
     {2.0f, 0.875f, 5.6875f}, {2.0f, 0.875f, 5.6875f}, {2.0f, 0.875f, 4.59375f}, {2.0f, 0.875f, 7.4375f}, {2.0f, 0.765625f, 4.59375f},
     {2.0f, 0.765625f, 4.59375f}, {2.0f, 0.7875f, 4.5f}, {2.25f, 1.25f, 5.25f}, {2.0f, 0.9f, 4.75f}, {2.25f, 2.375f, 4.5f},
-    {1.0f, 1.0f, 1.0f}};
+    {2.25f, 3.5f, 15.25f}, {1.0f, 1.0f, 1.0f}};
 
 #define SCALE_MIN 0.5
 #define SCALE_MAX 2.0
@@ -224,6 +224,8 @@ static const char *record_problem(const Reader *r)
     for (k = 0; k < sizeof custom_only / sizeof custom_only[0]; k++)
         if (has_key(r, custom_only[k]))
             return "the key is for the base custom";
+    if (r->cur.base == VEHICLE_BASE_TRAILER && (has_key(r, "power") || has_key(r, "shop") || has_key(r, "traffic")))
+        return "a trailer has no engine: no power, shop or traffic";
     if (sh->particle_count + sh->bond_count + sh->face_count + sh->wheel_count + sh->seat_count > 0)
         return "the keys of a body are for the base custom";
     if (r->cur.mass > 0.0f && r->cur.mass < 100.0f)

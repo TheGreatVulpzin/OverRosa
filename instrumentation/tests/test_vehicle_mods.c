@@ -353,6 +353,60 @@ static void test_custom(void)
     vehicle_mods_reload(0);
 }
 
+/* The base "trailer": the trailer of the game with a scale, no engine, and no shop or traffic. */
+static void test_trailer(void)
+{
+    const char *ids[1] = {"hauler"};
+    const ObjectType *plain, *wide, *base = &sr_objecttypes[10];
+    int count, first;
+
+    memset(sr_objecttypes, 0, sizeof sr_objecttypes);
+    setupobjecttypes();
+    make_mod("hauler", "all.ini",
+             "[plain]\ntype=vehicle\nbase=trailer\n"
+             "[wide]\ntype=vehicle\nbase=trailer\ntitle=Wide trailer\nscale=1.2,1,0.8\nmass=6000\nwheel_mass=60\n"
+             "[powered]\ntype=vehicle\nbase=trailer\npower=2\n"
+             "[sold]\ntype=vehicle\nbase=trailer\nshop=1\n"
+             "[cabin]\ntype=vehicle\nbase=trailer\ncabin=2\n");
+    check("the hauler mod is set", asset_mods_set(ids, 1) == 1);
+    count = vehicle_mods_reload(0);
+    check("the server reads two trailers and refuses three", count == 2 && vehicle_mods_catalog()->issue_count == 3);
+    first = vehicle_mods_find("hauler", "plain");
+    check("the numbers follow the order of the file", first == CONTENT_OBJECT_TYPES_BASE && vehicle_mods_find("hauler", "wide") == first + 1);
+    plain = &sr_objecttypes[first];
+    wide = &sr_objecttypes[first + 1];
+    check("a trailer with no change is the base trailer", plain->num_particles == base->num_particles && plain->num_bonds == base->num_bonds &&
+                                                              plain->num_faces == base->num_faces && plain->num_wheels == base->num_wheels &&
+                                                              memcmp(plain->particles, base->particles,
+                                                                     (size_t)base->num_particles * sizeof base->particles[0]) == 0 &&
+                                                              plain->mass == base->mass && plain->price == base->price);
+    check("a trailer has no engine and no seat", plain->state == 0 && plain->num_seats == 0 && wide->state == 0);
+    check("the scale and the mass of the record", fabsf(extent(wide) / extent(base) - 0.8f) < 0.001f && fabsf(wide->mass - 6000.0f) < 0.01f &&
+                                                      strcmp(wide->name, "Wide trailer") == 0);
+    check("the wheel mass of the record", fabsf(wide->wheels[0].mass - 60.0f) < 0.0001f);
+    check("the base trailer is not changed", base->state == 0 && strcmp(base->name, "Trailer") == 0 && base->price == 1000);
+
+    {
+        vec3 pos = {0.0f, 50.0f, 0.0f}, vel = {0.0f, 0.0f, 0.0f}, rot[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+        int object = createobject(first + 1, &pos, &vel, rot, 0), step, p, ok = 1;
+        const Object *o = &sr_objects[object];
+
+        check("an object of the trailer type is made", object >= 0 && o->type == first + 1);
+        sr_data_numofstaticbonds = sr_numofbonds;
+        for (step = 0; step < 60; step++) {
+            particlesimulation();
+            objectsimulation();
+            bondsimulation2();
+        }
+        for (p = 0; p < o->num_particles; p++)
+            ok &= isfinite(sr_particles[o->particles[p]].pos.x) && isfinite(sr_particles[o->particles[p]].pos.y) &&
+                  isfinite(sr_particles[o->particles[p]].pos.z);
+        check("the trailer stays finite in a fall", ok);
+    }
+    asset_mods_set(ids, 0);
+    vehicle_mods_reload(0);
+}
+
 int main(void)
 {
     if (!sv_record_memory_init())
@@ -370,6 +424,7 @@ int main(void)
     test_reload();
     test_keys();
     test_custom();
+    test_trailer();
     if (failures == 0)
         puts("vehicle mods tests passed");
     return failures == 0 ? 0 : 1;
