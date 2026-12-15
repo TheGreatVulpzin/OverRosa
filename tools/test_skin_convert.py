@@ -118,6 +118,28 @@ class Tests(unittest.TestCase):
             self.assertEqual(sum(c[b"SKIN"][v * 8 + 4:v * 8 + 8]), 255)
         self.assertIn(b"CLIP", c)
 
+    def test_verify_reads_back_the_files(self):
+        import tempfile
+        import model_split as ms
+        import skin_verify
+        glb = make_glb()
+        files = ms.convert(glb, "p", total=100, log=lambda *a: None, skin=sc.split_plan_factory())
+        with tempfile.TemporaryDirectory() as folder:
+            for name, data in files.items():
+                path = Path(folder) / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(data)
+            lines = []
+            self.assertTrue(skin_verify.verify(glb, folder, log=lines.append, image_folder=str(Path(folder) / "img")))
+            self.assertTrue((Path(folder) / "img" / "skeleton_pose_front.png").exists())
+            # A skeleton that was changed after the conversion must fail the rest pose check.
+            model = Path(folder) / "model" / "p_0.csm"
+            data = bytearray(model.read_bytes())
+            at = data.find(b"SKEL") + 8 + 4 + 36 + 8
+            data[at:at + 4] = struct.pack("<f", 5.0)
+            model.write_bytes(bytes(data))
+            self.assertFalse(skin_verify.verify(glb, folder, log=lambda *a: None))
+
     def test_refusals(self):
         with self.assertRaises(sc.SkinError):
             sc.convert(b"not a glb")
