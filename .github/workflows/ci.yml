@@ -118,6 +118,9 @@ jobs:
       - name: Rules of the media and map files (host and client)
         shell: cmd
         run: build\hook\test_media_check.exe
+      - name: Golden bytes of the OverRosa packets
+        shell: cmd
+        run: build\hook\test_wire_golden.exe
       - name: Cache and session tests
         shell: cmd
         run: build\hook\test_cache.exe
