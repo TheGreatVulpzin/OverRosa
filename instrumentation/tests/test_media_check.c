@@ -914,6 +914,104 @@ static void test_hits(void)
     check("hits: a model with no HITS chunk", media_check_csm(m.bytes, m.size, &view) == NULL && !view.have_hits && media_csm_hits(m.bytes, m.size, radii) == 0);
 }
 
+/* The chunk SPRG: chains of joints. make_skinned has 2 joints: joint 1 is a child of joint 0 and has bone 1, so the test sets the bone to none and adds
+ * a third joint. */
+static size_t make_spring_model(Buffer *m, uint32_t chains_count)
+{
+    /* Four joints: 0 root (bone 0), 1 child of 0 (no bone), 2 child of 1 (no bone), 3 child of 0 (no bone). */
+    size_t p, i, at;
+
+    make_csm2(m, 0, 0, 0);
+    p = m->size;
+    p = add_chunk(m, p, "SKEL", 4 + 4 * 36);
+    put_le(m->bytes + p, 4);
+    put_joint(m->bytes + p + 4, -1, 0, 0.0f, 0.0f, 0.0f, 1.0f);
+    put_joint(m->bytes + p + 40, 0, 0xffffffffu, 0.0f, 0.0f, 0.0f, 1.0f);
+    put_joint(m->bytes + p + 76, 1, 0xffffffffu, 0.0f, 0.0f, 0.0f, 1.0f);
+    put_joint(m->bytes + p + 112, 0, 0xffffffffu, 0.0f, 0.0f, 0.0f, 1.0f);
+    p += 4 + 144;
+    p = add_chunk(m, p, "SKIN", 24);
+    for (i = 0; i < 3; i++) {
+        m->bytes[p + i * 8] = 0;
+        m->bytes[p + i * 8 + 1] = 1;
+        m->bytes[p + i * 8 + 4] = 200;
+        m->bytes[p + i * 8 + 5] = 55;
+    }
+    p += 24;
+    at = add_chunk(m, p, "SPRG", 4 + 16 + 12);
+    put_le(m->bytes + at, chains_count);
+    put_le(m->bytes + at + 4, 3);
+    put_f32(m->bytes + at + 8, 1.0f);
+    put_f32(m->bytes + at + 12, 0.2f);
+    put_f32(m->bytes + at + 16, 9.8f);
+    put_le(m->bytes + at + 20, 0);
+    put_le(m->bytes + at + 24, 1);
+    put_le(m->bytes + at + 28, 2);
+    m->size = at + 4 + 16 + 12;
+    return at;
+}
+
+static void test_spring(void)
+{
+    static Buffer m;
+    CsmView view;
+    size_t at = make_spring_model(&m, 1);
+
+    check("spring: good", media_check_csm(m.bytes, m.size, &view) == NULL && view.have_spring && view.springs == 1 && view.spring == m.bytes + at);
+    make_spring_model(&m, 0);
+    check("spring: no chain", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    make_spring_model(&m, 17);
+    check("spring: 17 chains", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    at = make_spring_model(&m, 1);
+    put_le(m.bytes + at + 4, 1);
+    check("spring: a chain of 1 joint", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    put_le(m.bytes + at + 4, 17);
+    check("spring: a chain of 17 joints", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    put_le(m.bytes + at + 4, 3);
+    put_f32(m.bytes + at + 8, 4.5f);
+    check("spring: stiffness over 4", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    put_f32(m.bytes + at + 8, 1.0f);
+    put_f32(m.bytes + at + 12, 1.5f);
+    check("spring: drag over 1", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    put_f32(m.bytes + at + 12, 0.2f);
+    put_f32(m.bytes + at + 16, -1.0f);
+    check("spring: a negative gravity", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    put_le(m.bytes + at + 16, 0x7fc00000u);
+    check("spring: gravity that is not a number", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    put_f32(m.bytes + at + 16, 9.8f);
+    put_le(m.bytes + at + 28, 3);
+    check("spring: a joint that is not a child of the one before", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    put_le(m.bytes + at + 28, 9);
+    check("spring: a joint that does not exist", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    put_le(m.bytes + at + 28, 2);
+    put_le(m.bytes + at + 20, 1);
+    check("spring: the pivot is also a joint that moves", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    put_le(m.bytes + at + 20, 0);
+    check("spring: restored", media_check_csm(m.bytes, m.size, NULL) == NULL);
+    /* A bone on a joint that moves: joint 1 gets bone 3. */
+    {
+        size_t skel = 8, found = 0;
+
+        while (memcmp(m.bytes + skel, "SKEL", 4) != 0)
+            skel++;
+        found = skel + 8 + 4 + 36 + 4;
+        put_le(m.bytes + found, 3);
+        check("spring: a joint that moves has a bone", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    }
+    at = make_spring_model(&m, 1);
+    m.size -= 4;
+    put_le(m.bytes + at - 4, 4 + 16 + 8);
+    check("spring: the joints are cut", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    make_spring_model(&m, 2);
+    check("spring: a second chain that is not there", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    at = make_spring_model(&m, 1);
+    put_le(m.bytes + at - 4, 4 + 16 + 12 + 4);
+    m.size += 4;
+    check("spring: bytes after the last chain", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    make_skinned(&m, 0);
+    check("spring: a model with no SPRG chunk", media_check_csm(m.bytes, m.size, &view) == NULL && !view.have_spring && view.spring == NULL);
+}
+
 /* The chunk HIDE: one byte for each triangle. make_csm2 has one triangle. */
 static void test_hide(void)
 {
@@ -1084,6 +1182,7 @@ int main(void)
     test_skin();
     test_hide();
     test_hits();
+    test_spring();
     test_sounds();
     test_pictures();
     test_dds();

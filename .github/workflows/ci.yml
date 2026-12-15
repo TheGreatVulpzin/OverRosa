@@ -92,6 +92,9 @@ jobs:
       - name: Clip sampler
         shell: cmd
         run: build\hook\test_skin_clip.exe
+      - name: Spring bones
+        shell: cmd
+        run: build\hook\test_skin_spring.exe
       - name: Body records and catalog
         shell: cmd
         run: build\hook\test_body.exe
