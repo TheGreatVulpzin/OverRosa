@@ -99,7 +99,7 @@ static void read_humans(ObjectPacket *op)
         if (kind != 0)
             continue;
         hm = &sr_data_human[id];
-        pbitreadnego((uint32_t *)&hm->vehicle_id, wire_index_bits());
+        pbitreadnego((uint32_t *)&hm->vehicle_id, wire_vehicle_bits());
         /* The field is wider than the table, so a server could name a vehicle that does not exist. */
         if ((uint32_t)hm->vehicle_id >= SR_OBJECT_CAPACITY && hm->vehicle_id != -1)
             hm->vehicle_id = -1;

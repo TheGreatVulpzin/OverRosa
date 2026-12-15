@@ -81,6 +81,7 @@ typedef char content_batch_files_check[CONTENT_BATCH_FILES * 65 <= 16 * 1024 ? 1
 #define CONTENT_OBJECTS_BASE 1024
 #define CONTENT_WIRE_INDEX_BITS 10      /* an item or an object in the packets of the original game */
 #define CONTENT_WIRE_WIDE_INDEX_BITS 12 /* the same fields, between two peers of version 2 */
+#define CONTENT_WIRE_VEHICLE_BITS 8     /* the vehicle of a human in the packets of the original game (not 10 like an index) */
 
 /* Object types. The original game holds 128 and defines 14. A record is 0x828c bytes, so the table of the native build
  * costs about 17 MB for 512 types. The type of a new object has 8 bits in event 3, and CONTENT_WIRE_WIDE_INDEX_BITS between
