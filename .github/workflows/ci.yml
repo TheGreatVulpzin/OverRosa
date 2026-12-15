@@ -30,6 +30,7 @@ jobs:
           python -I tools/test_model_convert.py
           python -I tools/test_skin_convert.py
           python -I tools/test_skin_retarget.py
+          python -I tools/test_skin_shrink.py
           python -I tools/test_smoke_script.py
           python -I tools/smoke_script.py --check tools/smoke/skinbody.txt
           python -I tools/make_skin_golden.py --check
