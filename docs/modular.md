@@ -469,7 +469,7 @@ Layers and owners:
 
 Parts:
 
-1. **The delta list.** A script (`tools/base_delta.py`) lists every file of the base that OR changed since the import (`docs/base.md`: tag `v0.3.1` of OSR, commit `999b24b`), with the size of the change. It writes `docs/base-delta.md`. A change in a base file that is not in the list is a review item. The list is the map of where an update from OSR can conflict.
+1. **The delta list. Built: `tools/base_delta.py` and `docs/base-delta.md`; the sync check (part 2) is `tools/sync_check.py`. Both have tests in `tools/test_sync_check.py`.** A script (`tools/base_delta.py`) lists every file of the base that OR changed since the import (`docs/base.md`: tag `v0.3.1` of OSR, commit `999b24b`), with the size of the change. It writes `docs/base-delta.md`. A change in a base file that is not in the list is a review item. The list is the map of where an update from OSR can conflict.
 2. **The sync check.** `tools/sync_check.py` fetches `upstream`, lists the new commits of OSR since the last sync (the commit is in a marker file), and tries each one in a scratch worktree: it reports a clean pick, a conflict (and the files), or a commit that touches a file of the delta list. After a sync, the marker moves. A person decides on each conflict, and the check shows where to look first.
 3. **The contract.** What SVS and other hosts rely on is frozen and checked:
    - **The API snapshot.** A script reads the public declarations of `host.h` and of the headers that SVS takes (`wire.h`, `content_limits.h` names) and compares them to a saved snapshot. A new name is fine. A removed or changed name fails, unless the version of the API went up and the change is in the changes file. The snapshot lives in the repository.
