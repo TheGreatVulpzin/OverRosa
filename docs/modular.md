@@ -48,39 +48,27 @@ Checked in the code on 2026-12-04:
 
 ## 4. The slices
 
-| Slice | What it adds | Vanilla client | Needs the server of SubVulpes | Status |
-| --- | --- | --- | --- | --- |
-| S1 | Registries for sounds, textures, models and human looks | Plays as before | No | Built |
-| S2 | Presentation API: sounds and HUD widgets | Ignores the packets | Yes, to call them | Built |
-| S2b | Presentation API: effects, entity looks, camera, tint, sky, marker, tags and text | Ignores the packets | Yes | Built (2026-12-10) |
-| S3 | Items and weapons as data (`items/<file>.ini`) | Refused or held | Yes, for the shop and rules | Built for data: records, catalog, table, draw, shop labels. New behaviors are S8 (see S3) |
-| S4 | Cars from templates (`content/<file>.ini`, `type=vehicle`) | Refused or held | Yes, to spawn and sell | Part built: records, catalog, table, model, car market (see S4) |
-| S5 | Generic objects as data: props and custom vehicles | Refused or held | Yes | Part built: custom bodies in `content/` (2026-12-11). The rest is the last work (D5) |
-| S5b | Map formats with chunks: roles, shops, anchors, props and meta | Refused or held | Yes | Steps 1 to 3 built (see S5b for what is not done) |
-| S6 | Options, description and tags in `mod.ini`, and a Workshop tab | Not affected | No | Not started |
-| S6b | An example mod and a preview mode | Not affected | No | Not started |
-| S7 | The accepted mods and the stand-in: `fallback=`, `host_stand_in`, the hook of SubVulpes | Keeps playing where each new thing has a stand-in | Yes, for the hook | Not started |
-| S8 | Scripts: all the code of a mod that runs outside the server is Lua in a sandbox (UI, and the simulation of weapons, items and cars on the client). The server runs the same Lua or a plugin of its owner | Refused or held, except a mod with a UI script only | Yes | Not started |
-| S9 | The SDK for a person and for an AI: one command, JSON output, a check with the rules of the client, schemas, examples | Not affected | No | Not started (parts exist: `model_split --list`, `--skip`, `--settings`) |
-| S10 | A tool for modders (a screen over the SDK of S9) | Not affected | No | Idea, after S9 |
-| S11 | The compatibility pipeline: OpenSubRosa, OverRosa and SubVulpes move together and nothing breaks | Not affected | Yes, for the conformance run | Not started |
-| S12 | Texts of the game as data: names of weapons, items and other things, and companies (add, rename, remove, tied to the map) | Refused or held | Yes | Idea, written 2026-12-14 |
+| Slice | What it adds | Vanilla client | Needs SubVulpes | Built | Missing |
+| --- | --- | --- | --- | --- | --- |
+| S1 | Registries for sounds, textures, models and human looks | Plays as before | No | All | Nothing |
+| S2 | Presentation API: sounds and HUD widgets | Ignores the packets | Yes, to call them | All | Nothing |
+| S2b | Presentation API: effects, entity looks, camera, tint, sky, marker, tags and text | Ignores the packets | Yes | All (2026-12-10) | Nothing |
+| S3 | Items and weapons as data (`items/<file>.ini`, or `content/` with `type=item`) | Refused or held | Yes, for the shop and rules | Records, catalog, table, draw, bullets, shop labels, `fits_in`, tests of the simulation | A smoke scenario that buys and fires (optional). A new behavior is a script (S8) |
+| S4 | Cars from templates (`content/<file>.ini`, `type=vehicle`) | Refused or held | Yes, to spawn and sell | Records, catalog, table, models, car market, traffic; bases: 7 cars, van, minivan, truck, trailer; custom bodies | The drop test as a tool of the pack (see S4) |
+| S5 | Generic objects as data: props and custom vehicles | Refused or held | Yes | Custom bodies in `content/` (`base=custom`, 2026-12-11) | The drop test (shared with S4) |
+| S5b | Map formats with chunks: roles, shops, anchors, props and meta | Refused or held | Yes | Steps 1 to 3 | See S5b |
+| S5c | Models with bones and animation | Refused or held | Yes | Plan only | Everything |
+| S5d | Body size and hitbox of humans | Refused or held | Yes | Plan only | Everything |
+| S6 | Options, description and tags in `mod.ini`, and a Workshop tab | Not affected | No | Nothing | Everything |
+| S6b | An example mod, the preview mode and the test room of OverRosa | Not affected | No | Nothing | Everything |
+| S7 | The accepted mods and the stand-in: `fallback=`, `host_stand_in`, the hook of SubVulpes | Keeps playing where each new thing has a stand-in | Yes, for the hook | Nothing | Everything. It lets a vanilla client play with a mod that changes the simulation |
+| S8 | Scripts: all the code of a mod that runs outside the server is Lua in a sandbox. It reuses the Lua runtime of SubVulpes (section 8) | Refused or held, except a mod with a UI script only | Yes | Design only | Everything |
+| S9 | The SDK for a person and for an AI | Not affected | No | `model_split --list/--skip/--settings`, `dds_encode`, `pack_mod` | The one command, the JSON output, the schemas, the MCP server |
+| S10 | A tool for modders (a window of its own, over the SDK of S9) | Not affected | No | Look and structure decided | Everything. After S9 |
+| S11 | The compatibility pipeline: OpenSubRosa, OverRosa and SubVulpes move together and nothing breaks | Not affected | Yes, for the conformance run | Gate, API snapshot, packet golden bytes, delta list, sync check, base patches, anchor | The build in base mode, the conformance kit for SubVulpes |
+| S12 | Texts of the game as data: names of weapons, items and other things, and companies | Refused or held | Yes | Idea only (2026-12-14) | Everything |
 
-### Done and missing (2026-12-04, updated 2026-12-13)
-
-Done:
-
-- S1: the registry core, and the registries of sounds, textures and models in the client. A new human look uses the texture registry.
-- S2: the packets of a sound and of a HUD widget, the host calls, the budget for each client and each second, the welcome of the reference server, the fuzz target `wire`. S2 is done. Two limits stay, both safe (see the S2 section).
-- The plan of S2b, S6b, the acceptance demo, the platform and the scripting design. The audit of the item table.
-- S3, first step: the item table and the kick list in their own arrays, every content limit in `src/common/content_limits.h`, the client reads all bits of the item type of event 5, and protocol version 2 (negotiated in the ring and the answer) makes the item type 16 bits wide in the shop rows and in event 5.
-
-Missing:
-
-- Written on 2026-12-04, and S1, S2 and S2b are built since. The slices that are not done are in the table of section 4.
-- S6, S6b, S7, S8, the acceptance demo, the budgets of each mod, `requires=` in `mod.ini`, the scripting design in code.
-- The owner decided the name of the dependency key: `requires=` (2026-12-08). The start values of the budgets are still open.
-- `instrumentation/tests/test_server_host.py` was unstable. It read the log before the host started, and the limit of one address left no room for the next call of the probe. Fixed on 2026-12-08 (branch `fix-server-host-test`): eight runs in a row passed.
+The status table is the one place that says what is built. Update it in the same commit as the work. Details of a slice go in its section below, and a note that is no longer true goes to `docs/modular-history.md` or is deleted.
 
 ### S1. Registries
 
@@ -159,25 +147,6 @@ Built (2026-12-10), with three more primitives that the owner asked for: a camer
 - Test: a mod with one gun. A test compares the record that the server reads with the record that the client reads. A smoke scenario buys the gun and fires it. A synthetic test in the game checks with a new item.
 - Risk: this slice touches the simulation of the game. Run the checks of the shared game code.
 
-### S12. Texts of the game as data (idea, written 2026-12-14)
-
-The owner wants a better way to change the texts of the game. A mod must be able to:
-
-- change and show the name of a weapon, an item, and other things that have a name in the game (a car, a place, a menu line);
-- add companies, rename them, or remove them. The companies are part of the map (S5b): the map says which buildings belong to a company, so a mod that removes a company must also say what its buildings become;
-- other texts of the game, such as the lines of the mission screen that now say "Megacorp" and "corporation".
-
-Draft of the design, to settle before any code:
-
-- One file kind, `text/<file>.ini` (a new slot of the fixed table, with limits), with a section for each group of texts: `[names]`, `[companies]`, `[lines]`. The key is a stable id (for an item, its record name from S3), the value is the text.
-- Every text has a size limit and a character set (the font of the game), and the client checks each one. A text is data only, never code.
-- A name from a record (`name=` in `items/*.ini`) stays the first choice. S12 covers the base things that have no record: the 27 base items, the base cars, and the fixed lines.
-- A language is a mod. Two mods that change the same text follow the order of the offer (the later wins).
-- Companies need a company table with a limit, like the item table. The map (S5b meta chunk) points at a company by number, and a map with a removed company needs a stand-in rule (S7).
-- A vanilla client keeps the base texts, so a server with this mod holds or refuses it, like S3.
-
-Open questions: where the game keeps each text today (the hook list in `docs/hooks.md`), how many companies the code allows, and whether a name change must reach the plugin API of SubVulpes.
-
 ### S4. Cars from templates
 
 - Built (2026-12-10), first part. The files of one folder, `content/<file>.ini` (owner, 2026-12-10), hold sections of more than one type. Each section has the key `type=`: `item` or `vehicle`. `src/common/content_file.c` gives each reader its own sections and keeps the line numbers (tests: `test_content`). A section with no type, with an unknown type or with two type lines refuses the file. The folder `items/` still works: its sections are items with no `type=`. A new type of record is a new reader and a new name for `type=`, with no new folder.
@@ -187,7 +156,8 @@ Open questions: where the game keeps each text today (the hook list in `docs/hoo
 - How to port a car: convert the model with `tools/model_convert.py` (a `.glb` or `.obj`, at most 8192 vertices and 8192 triangles), put it in `model/<name>.csm` of the mod, measure the body of the model and write it in `size=`, then name the model and the texture in the section. The physics and the hits use the body of particles (the size and the base), not the mesh. The windows follow the generated body, so the glass of a ported mesh does not break by itself. The mesh does not bend in a crash.
 - Built (2026-12-11), fourth part. The keys `axle_front` and `axle_rear` (0 to 1) set where the front and the rear wheels sit on the line between the two body particles of the base (the part of the way from the first particle to the second), and `wheel_ride` (-1 to 1) sets the height of the wheels. A mesh with the axles in other places needs these three keys with `size`. The model of a type of a mod now takes the cabin and the closed back face of its base (`createtypemodel_as`).
 - Built (2026-12-11), third part. The base `truck` (the builder of the truck takes the same scale, `wheel_mass` and `wheel_radius`; the trailer stays as it is). The keys `wheel_model` and `wheel_texture` name a model and a texture of the mod for every wheel of the car: the draw code uses them in place of the wheel of the game (a flat tire keeps the game model, and the model must fit `wheel_radius`). The key `traffic=1` (server group) lets the bots of the city traffic drive the car: one car of eight that the traffic makes is a car of this list. With no such car, the traffic makes the same random numbers as before (`vehicle_mods_traffic_type`, `scenario_createtraffic2`). The bot driver (`ai_car.c`) works with any type, because it writes only the input axes.
-- Not built yet: a car from loose particles, bonds and faces (the drop test is the gate for it, planned with S8), and the trailer as a base.
+- Built (2026-12-15), fifth part: the base `trailer` (the trailer of the game with a scale, `mass`, `wheel_mass` and `wheel_radius`; state 0, so a record with `power`, `shop` or `traffic` is refused). A car from loose particles, bonds and faces is `base=custom` (S5), built.
+- Not built yet: the drop test as a tool of the pack (`overrosa_drop`): it builds each vehicle of a mod, drops it, and refuses a body with a non-finite value or a bond that stretches. The unit tests do this for the test mods only.
 - Planned before the first part (kept for the later steps): a file `vehicles/<file>.ini` holds one or more sections `[<name>]` (D8). Each section gives the parameters of the `Car16` builder: name, price, mass, power, the size of the body, the roof points, the wheel size and mass, the number of seat rows, and the model and textures by name.
 - The builder is the code that exists. The file only fills its parameters. So the physics, the bonds and the wheels are the ones that the base game already tests.
 - A new object type gets the next free number after the base types, in the order of the offer. The server and the client run the same builder with the same parameters.
@@ -526,6 +496,25 @@ Risk: the SVS tree is not in this repository. The conformance kit and the snapsh
 
 Order for the work before OR rests (decided with the owner, 2026-12-14): S11 first, in small steps (the gate, the API snapshot and the packet vectors, then the delta list and the sync check), so that every later change is checked. Then the rest of S3 (items of any kind), the rest of S4 (cars), the models of players (S5c and S5d, the looks of humans), and last S8 (scripts), the largest. S6, S6b, S9 and S10 come after, as the owner decides.
 
+### S12. Texts of the game as data (idea, written 2026-12-14)
+
+The owner wants a better way to change the texts of the game. A mod must be able to:
+
+- change and show the name of a weapon, an item, and other things that have a name in the game (a car, a place, a menu line);
+- add companies, rename them, or remove them. The companies are part of the map (S5b): the map says which buildings belong to a company, so a mod that removes a company must also say what its buildings become;
+- other texts of the game, such as the lines of the mission screen that now say "Megacorp" and "corporation".
+
+Draft of the design, to settle before any code:
+
+- One file kind, `text/<file>.ini` (a new slot of the fixed table, with limits), with a section for each group of texts: `[names]`, `[companies]`, `[lines]`. The key is a stable id (for an item, its record name from S3), the value is the text.
+- Every text has a size limit and a character set (the font of the game), and the client checks each one. A text is data only, never code.
+- A name from a record (`name=` in `items/*.ini`) stays the first choice. S12 covers the base things that have no record: the 27 base items, the base cars, and the fixed lines.
+- A language is a mod. Two mods that change the same text follow the order of the offer (the later wins).
+- Companies need a company table with a limit, like the item table. The map (S5b meta chunk) points at a company by number, and a map with a removed company needs a stand-in rule (S7).
+- A vanilla client keeps the base texts, so a server with this mod holds or refuses it, like S3.
+
+Open questions: where the game keeps each text today (the hook list in `docs/hooks.md`), how many companies the code allows, and whether a name change must reach the plugin API of SubVulpes.
+
 ## 5. What a mod can do
 
 | Wish | By data | By a script (S8) |
@@ -576,6 +565,7 @@ The target: one mod adds a gun with its own model, its own texture and its own s
 Design only, slice S8. No code is built, and the folder `scripts/` stays refused until S8 is built. It fixes the shape of `mod.ini` and `scripts/` before anyone depends on them.
 
 - **Where it runs (owner, 2026-12-15).** Every piece of code that a mod brings and that runs outside the server is Lua 5.4 in a sandbox: the UI, and also the simulation that the client computes (the behavior of a weapon, of an item, of a car). One state for each mod. The client never runs native code from a mod. The server may run the same Lua files, or a native plugin of the owner of the server (SubVulpes), because the owner trusts his own server. The server stays the authority.
+- **One Lua runtime, shared with SubVulpes (owner, 2026-12-15).** SubVulpes already runs Lua 5.4 for its plugins (`src/plugins/runtime_lua.c`, `docs/sdk-lua.md` of SubVulpes): the source is fetched with a fixed SHA-256 (`tools/sdk/fetch_runtimes.py`), the pattern matcher of the string library is changed to spend from the work budget, and the limits are counted four ways (instructions, patterns, allocations, a clock check). It removes `io`, `os`, `package`, `debug`, `require`, `print`, `string.dump`, `math.random` and `math.randomseed`. OverRosa does not write a second sandbox. S8 starts with this step: move the core of that runtime (the state, the limits, the hooks, the fetch tool with its hash) to `src/common` of OverRosa as one shared file set, and SubVulpes takes it back through its pin (`src/overrosa/`), like the host module. The direction stays OSR to OR to SVS. The API of each side (the plugin API on the server, the API of the mod on the client) stays on top of the core. This needs the session of SubVulpes to agree, because the file moves. The limits of a mod (memory, work for each tick and each frame) are a decision for the owner and start from the values of `docs/sdk-lua.md`, then we measure.
 - **What it can do.** Change the simulation: new rules, new item and vehicle behavior, new kinds of entity, AI, forces on the physics, a new UI. The API grows by areas: entities, physics, items, players, HUD and menus, sounds and effects.
 - **The same script on both sides.** The simulation runs on the server and on the client, so a script of the simulation runs on both, from the same file. The API gives the time of the game tick and a random source with the seed of the round. A script has no clock and no random source of the system, so both sides compute the same result.
 - **The server is the authority.** When the client computes something else, the state of the server wins, as for the base game today. A client with a changed script gets no advantage. A script can also run only on the server (AI, rules) or only on the client (a menu, the HUD).
