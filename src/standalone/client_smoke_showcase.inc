@@ -59,38 +59,3 @@ static int showcase(void)
            wait_screen(game_screen, SHOWCASE_SETTLE_FRAMES, 0, STEP_MS, "items settle") && shot("showcase") &&
            leave_game(main_screen);
 }
-
-int createhuman(float *pos, float *rot, int player);
-
-/* On the main thread: make one more human three steps in front of the camera, so that the capture shows a body from outside. */
-static void skinbody_task(void)
-{
-    const vec3 *turn = cl_data_audio_camera.rot;
-    vec3 forward, at, rot[3];
-
-    showcase_flat(-turn[2].x, -turn[2].z, &forward);
-    at.x = cl_data_audio_camera.pos.x + forward.x * 3.0f;
-    at.y = cl_data_audio_camera.pos.y - 0.5f;
-    at.z = cl_data_audio_camera.pos.z + forward.z * 3.0f;
-    /* The human looks at the camera: its z axis points along the view. */
-    rot[2].x = forward.x;
-    rot[2].y = 0.0f;
-    rot[2].z = forward.z;
-    rot[1].x = 0.0f;
-    rot[1].y = 1.0f;
-    rot[1].z = 0.0f;
-    rot[0].x = rot[1].y * rot[2].z - rot[1].z * rot[2].y;
-    rot[0].y = rot[1].z * rot[2].x - rot[1].x * rot[2].z;
-    rot[0].z = rot[1].x * rot[2].y - rot[1].y * rot[2].x;
-    createhuman(&at.x, &rot[0].x, 1);
-}
-
-/* The skinned body (S5c): start the demo, put a human in front of the camera and take captures. Put the name of the body in SR_SKIN_BODY
- * first. Every human draws the body of that name in place of its own. */
-static int skinbody(void)
-{
-    return click("Demo") && wait_screen(game_screen, INPUT_FRAMES, 0, STEP_MS, "level game") && run_on_main(skinbody_task) &&
-           wait_screen(game_screen, SHOWCASE_SETTLE_FRAMES, 0, STEP_MS, "human settles") && shot("skinbody_1") &&
-           wait_screen(game_screen, SHOWCASE_SETTLE_FRAMES, 0, STEP_MS, "human moves") && shot("skinbody_2") &&
-           leave_game(main_screen);
-}

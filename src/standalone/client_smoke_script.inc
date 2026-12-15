@@ -1,0 +1,153 @@
+/* The scenario "script": the steps come from a text file (SR_SMOKE_SCRIPT), so a new capture needs no new build of the client. The grammar is
+ * checked before the first step runs, and tools/smoke_script.py checks the same grammar for the files of tools/smoke.
+ *
+ *   # comment                   a line that starts with # or is empty does nothing
+ *   env NAME=VALUE              set an environment variable of the process (for example SR_SKIN_BODY=ds)
+ *   click TEXT                  click the menu item with this text
+ *   wait FRAMES                 wait until the game screen shows, then for this many frames (use it after "click Demo")
+ *   spawn_human DISTANCE DOWN   one more human, DISTANCE units in front of the camera and DOWN units under it, facing the camera
+ *   shot NAME                   take a capture
+ *   leave                       leave the game for the main menu
+ */
+int createhuman(float *pos, float *rot, int player);
+
+enum { SCRIPT_MAX_LINES = 256, SCRIPT_LINE_SIZE = 160 };
+
+typedef struct ScriptStep {
+    char word[16];
+    char text[SCRIPT_LINE_SIZE];
+    float a, b;
+    int count;
+} ScriptStep;
+
+static ScriptStep script_steps[SCRIPT_MAX_LINES];
+static int script_count;
+static float script_human_distance, script_human_down;
+
+/* On the main thread: put one more human in front of the camera, so that a capture shows a body from outside. */
+static void script_spawn_task(void)
+{
+    const vec3 *turn = cl_data_audio_camera.rot;
+    vec3 forward, at, rot[3];
+
+    showcase_flat(-turn[2].x, -turn[2].z, &forward);
+    at.x = cl_data_audio_camera.pos.x + forward.x * script_human_distance;
+    at.y = cl_data_audio_camera.pos.y - script_human_down;
+    at.z = cl_data_audio_camera.pos.z + forward.z * script_human_distance;
+    rot[2].x = forward.x;
+    rot[2].y = 0.0f;
+    rot[2].z = forward.z;
+    rot[1].x = 0.0f;
+    rot[1].y = 1.0f;
+    rot[1].z = 0.0f;
+    rot[0].x = rot[1].y * rot[2].z - rot[1].z * rot[2].y;
+    rot[0].y = rot[1].z * rot[2].x - rot[1].x * rot[2].z;
+    rot[0].z = rot[1].x * rot[2].y - rot[1].y * rot[2].x;
+    createhuman(&at.x, &rot[0].x, 1);
+}
+
+/* Read and check the file. Return 1, or 0 with a message on stderr that names the line. */
+static int script_read(const char *path)
+{
+    char line[SCRIPT_LINE_SIZE + 16];
+    FILE *file = fopen(path, "rb");
+    int number = 0;
+
+    if (file == NULL) {
+        fprintf(stderr, "SMOKE script: cannot open %s\n", path);
+        return 0;
+    }
+    script_count = 0;
+    while (fgets(line, sizeof line, file) != NULL) {
+        char *text = line, *end;
+        ScriptStep *step;
+        int got;
+
+        number++;
+        if (strlen(line) >= SCRIPT_LINE_SIZE && line[strlen(line) - 1] != '\n') {
+            fprintf(stderr, "SMOKE script: line %d is too long\n", number);
+            fclose(file);
+            return 0;
+        }
+        while (*text == ' ' || *text == '\t')
+            text++;
+        end = text + strlen(text);
+        while (end > text && (end[-1] == '\n' || end[-1] == '\r' || end[-1] == ' ' || end[-1] == '\t'))
+            *--end = 0;
+        if (*text == 0 || *text == '#')
+            continue;
+        if (script_count >= SCRIPT_MAX_LINES) {
+            fprintf(stderr, "SMOKE script: more than %d steps\n", SCRIPT_MAX_LINES);
+            fclose(file);
+            return 0;
+        }
+        step = &script_steps[script_count];
+        memset(step, 0, sizeof *step);
+        got = sscanf(text, "%15s", step->word);
+        if (got != 1) {
+            fclose(file);
+            return 0;
+        }
+        text += strlen(step->word);
+        while (*text == ' ' || *text == '\t')
+            text++;
+        if (!strcmp(step->word, "env") && strchr(text, '=') != NULL && strchr(text, '=') != text) {
+            strcpy(step->text, text);
+        } else if (!strcmp(step->word, "click") && *text != 0) {
+            strcpy(step->text, text);
+        } else if (!strcmp(step->word, "shot") && *text != 0 && strlen(text) < 40 && strpbrk(text, "/\\: ") == NULL) {
+            strcpy(step->text, text);
+        } else if (!strcmp(step->word, "wait") && sscanf(text, "%d", &step->count) == 1 && step->count > 0 && step->count <= 100000) {
+        } else if (!strcmp(step->word, "spawn_human") && sscanf(text, "%f %f", &step->a, &step->b) == 2 && step->a > 0.5f &&
+                   step->a < 100.0f && step->b > -10.0f && step->b < 10.0f) {
+        } else if (!strcmp(step->word, "leave") && *text == 0) {
+        } else {
+            fprintf(stderr, "SMOKE script: line %d is not a step of the grammar\n", number);
+            fclose(file);
+            return 0;
+        }
+        script_count++;
+    }
+    fclose(file);
+    if (script_count == 0) {
+        fprintf(stderr, "SMOKE script: no step in %s\n", path);
+        return 0;
+    }
+    return 1;
+}
+
+static int script(void)
+{
+    const char *path = getenv("SR_SMOKE_SCRIPT");
+    int i;
+
+    if (path == NULL || !script_read(path))
+        return 0;
+    for (i = 0; i < script_count; i++) {
+        const ScriptStep *step = &script_steps[i];
+
+        fprintf(stderr, "SMOKE STAGE script %s %s\n", step->word, step->text);
+        if (!strcmp(step->word, "env")) {
+            if (_putenv(step->text) != 0)
+                return 0;
+        } else if (!strcmp(step->word, "click")) {
+            if (!click(step->text))
+                return 0;
+        } else if (!strcmp(step->word, "wait")) {
+            if (!wait_screen(game_screen, (unsigned)step->count, 0, STEP_MS, "script wait"))
+                return 0;
+        } else if (!strcmp(step->word, "spawn_human")) {
+            script_human_distance = step->a;
+            script_human_down = step->b;
+            if (!run_on_main(script_spawn_task))
+                return 0;
+        } else if (!strcmp(step->word, "shot")) {
+            if (!shot(step->text))
+                return 0;
+        } else if (!strcmp(step->word, "leave")) {
+            if (!leave_game(main_screen))
+                return 0;
+        }
+    }
+    return 1;
+}

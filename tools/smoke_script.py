@@ -1,0 +1,115 @@
+"""Run a smoke script with the native client, or check its grammar.
+
+Usage:
+  python -I tools/smoke_script.py <script.txt> [--game FOLDER] [--exe FILE] [--files FOLDER]
+  python -I tools/smoke_script.py --check <script.txt> [...]
+
+The scenario "script" of the smoke client (src/standalone/client_smoke_script.inc) reads the steps from a text file, so a new capture needs no
+new build of the client. The grammar is in the header of that file. --check reads the same grammar here without a run, and is part of the CI.
+
+A run copies the game folder (default build/client_test) to work/smoke_run, adds the files of --files (a folder with model/ and data/ inside,
+for example the output of skin_convert --split) and runs the exe (default build/hook/overrosa_client_native_smoke.exe). The captures go to
+work/smoke_run/out/shots, as BMP and PNG. Do not run it while the game is open.
+"""
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+
+MAX_STEPS = 256
+MAX_LINE = 160
+
+
+def check_text(text):
+    """Return the list of problems (empty when the script is good). The same rules as script_read in client_smoke_script.inc."""
+    problems = []
+    steps = 0
+    for number, raw in enumerate(text.splitlines(), 1):
+        if len(raw) >= MAX_LINE:
+            problems.append(f"line {number} is too long")
+            continue
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        steps += 1
+        word, _, rest = line.partition(" ")
+        rest = rest.strip()
+        ok = False
+        if word == "env":
+            ok = "=" in rest and not rest.startswith("=")
+        elif word == "click":
+            ok = bool(rest)
+        elif word == "shot":
+            ok = bool(rest) and len(rest) < 40 and not re.search(r"[/\\: ]", rest)
+        elif word == "wait":
+            ok = bool(re.fullmatch(r"\d+", rest)) and 0 < int(rest) <= 100000
+        elif word == "spawn_human":
+            parts = rest.split()
+            try:
+                a, b = float(parts[0]), float(parts[1])
+                ok = len(parts) == 2 and 0.5 < a < 100 and -10 < b < 10
+            except (ValueError, IndexError):
+                ok = False
+        elif word == "leave":
+            ok = rest == ""
+        if not ok:
+            problems.append(f"line {number} is not a step of the grammar")
+    if steps == 0:
+        problems.append("no step")
+    if steps > MAX_STEPS:
+        problems.append(f"more than {MAX_STEPS} steps")
+    return problems
+
+
+def run(script, game, exe, files):
+    import bmp_to_png
+    work = ROOT / "work" / "smoke_run"
+    if work.exists():
+        shutil.rmtree(work)
+    shutil.copytree(game, work)
+    if files:
+        shutil.copytree(files, work, dirs_exist_ok=True)
+    out = work / "out"
+    (out / "shots").mkdir(parents=True)
+    env = os.environ.copy()
+    env.update(SR_SMOKE="script", SR_SMOKE_SCRIPT=str(Path(script).resolve()), SR_SMOKE_OUTPUT=str(out), SR_SMOKE_SHOTS="*", SR_TRACE="3")
+    log = open(work / "run.log", "w")
+    result = subprocess.run([str(exe)], cwd=work, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=600)
+    log.close()
+    text = (work / "run.log").read_text(errors="replace")
+    passed = "SMOKE PASS script" in text
+    for shot in sorted((out / "shots").glob("*.bmp")):
+        bmp_to_png.convert(shot)
+    print("PASS" if passed else f"FAIL (exit {result.returncode}, see {work / 'run.log'})")
+    return 0 if passed else 1
+
+
+def main(argv):
+    if argv and argv[0] == "--check":
+        bad = 0
+        for name in argv[1:]:
+            for problem in check_text(Path(name).read_text(encoding="utf-8")):
+                print(f"{name}: {problem}")
+                bad += 1
+        return 1 if bad else 0
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("script")
+    parser.add_argument("--game", default=str(ROOT / "build" / "client_test"))
+    parser.add_argument("--exe", default=str(ROOT / "build" / "hook" / "overrosa_client_native_smoke.exe"))
+    parser.add_argument("--files", default=None)
+    args = parser.parse_args(argv)
+    problems = check_text(Path(args.script).read_text(encoding="utf-8"))
+    if problems:
+        print("\n".join(problems))
+        return 1
+    return run(args.script, args.game, args.exe, args.files)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
