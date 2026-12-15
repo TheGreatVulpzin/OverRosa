@@ -67,4 +67,9 @@ void skin_rig_pose(const SkinRig *rig, const float turn[MEDIA_SKIN_BONES][9], co
 void skin_apply(const SkinJoint *joints, const uint8_t *skin, uint32_t count, const float *rest_pos, const float *rest_normal,
                 float *out_pos, float *out_normal);
 
+/* The same with dual quaternion skinning: a twist keeps the volume. joint_count is the number of matrices in "joints" (a vertex with a joint
+ * number past it gets no weight from that joint). The matrices must be turns and shifts with no scale. */
+void skin_apply_dual(const SkinJoint *joints, uint32_t joint_count, const uint8_t *skin, uint32_t count, const float *rest_pos,
+                     const float *rest_normal, float *out_pos, float *out_normal);
+
 #endif /* SR_COMMON_SKIN_POSE_H */

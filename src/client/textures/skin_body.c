@@ -68,6 +68,7 @@ static struct {
     unsigned first_person;  /* the groups that the player sees of its own body */
     int hands;
     float shoulder;
+    int dual;               /* 1: dual quaternion skinning */
     float wrist[CONTENT_SKIN_HUMANS][2][3];       /* the wrists of the model, in the last pose */
     float game_wrist[CONTENT_SKIN_HUMANS][2][3];  /* the wrist bones of the game, in the last pose */
     uint8_t posed[CONTENT_SKIN_HUMANS];
@@ -195,6 +196,7 @@ static void read_settings(const char *name)
     g.first_person = 0;
     g.hands = HANDS_FOLLOW;
     g.shoulder = 0.3f;
+    g.dual = 0;
     g.unworn = 0;
     snprintf(path, sizeof path, "model/%s.ini", name);
     handle = asset_open(path);
@@ -237,6 +239,8 @@ static void read_settings(const char *name)
             for (at = value; *at != 0; at++)
                 if (*at >= '0' && *at < '0' + CONTENT_SKIN_PARTS)
                     g.unworn |= 1u << (*at - '0');
+        } else if (!strcmp(line, "skinning")) {
+            g.dual = !strcmp(value, "dual");
         } else if (!strcmp(line, "hands"))
             g.hands = !strcmp(value, "fit") ? HANDS_FIT : (!strcmp(value, "none") ? HANDS_NONE : HANDS_FOLLOW);
     }
@@ -257,6 +261,8 @@ static void apply_record(void)
         g.shoulder = r->shoulder;
     if (r->has & BODY_HAS_UNWORN)
         g.unworn = r->unworn;
+    if (r->has & BODY_HAS_SKINNING)
+        g.dual = r->dual;
 }
 
 static int load_part(Part *part, const char *model_path)
@@ -556,7 +562,10 @@ int skin_body_pose(int human, const Human *state, int first_person)
         /* A part that is off draws nothing, and casts no shadow. */
         const int off = (g.unworn >> p) & 1u;
 
-        skin_apply(joints, g.part[p].skin, g.part[p].verts, g.part[p].rest_pos, g.part[p].rest_normal, g_out_pos, g_out_normal);
+        if (g.dual)
+            skin_apply_dual(joints, g.rig.joints, g.part[p].skin, g.part[p].verts, g.part[p].rest_pos, g.part[p].rest_normal, g_out_pos, g_out_normal);
+        else
+            skin_apply(joints, g.part[p].skin, g.part[p].verts, g.part[p].rest_pos, g.part[p].rest_normal, g_out_pos, g_out_normal);
         write_part(&cl_data_model[skin_body_model(human, p)], &g.part[p], off ? 0u : mask, first_person && g.hands == HANDS_FOLLOW ? move : NULL, 1);
         /* The shadow comes from a whole body that is hidden. The body that the camera sees has holes (the head in first person, the skin under
          * cloth), and a hole makes a stretched point in the shadow. */

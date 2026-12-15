@@ -78,6 +78,9 @@ const char *media_check_dds(const uint8_t *file, size_t size, DdsView *view);
 #define MEDIA_SKIN_MAX_JOINTS 128u
 /* The largest place of a vertex, a joint or a position key of a skinned model, in the units of the model (the human of the game is about 2 high). */
 #define MEDIA_SKIN_MAX_COORD 1024.0f
+/* The largest distance between two vertices of a skinned model along one axis. A human of the game is about 1.8 high, so a body cannot be a
+ * giant or cover the view of the player. Slice S5c, the rule of the size of a model. */
+#define MEDIA_SKIN_MAX_EXTENT 8.0f
 #define MEDIA_SKIN_BONES 15u
 #define MEDIA_SKIN_NO_BONE 0xffffffffu
 #define MEDIA_SKIN_JOINT_SIZE 36u

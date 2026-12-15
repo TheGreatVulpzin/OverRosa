@@ -328,11 +328,74 @@ static void test_clavicle(void)
     check("clavicle: a half turn gives a turn of a quarter", near(shared[3].r[0], 0.0f) && near(fabsf(shared[3].r[1]), 1.0f) && shared[3].r[2] == shared[3].r[2]);
 }
 
+/* Dual quaternion skinning: the same result as the linear blend for one joint, and a twist that keeps the volume. */
+static void turn_z(SkinJoint *joint, float angle, float tx, float ty, float tz)
+{
+    const float c = cosf(angle), si = sinf(angle);
+
+    memset(joint, 0, sizeof *joint);
+    joint->r[0] = c;
+    joint->r[1] = -si;
+    joint->r[3] = si;
+    joint->r[4] = c;
+    joint->r[8] = 1.0f;
+    joint->t[0] = tx;
+    joint->t[1] = ty;
+    joint->t[2] = tz;
+}
+
+static void test_dual(void)
+{
+    SkinJoint joints[2];
+    const uint8_t one[8] = {1, 0, 0, 0, 255, 0, 0, 0};
+    const uint8_t half[8] = {0, 1, 0, 0, 128, 127, 0, 0};
+    const float rest[3] = {0.3f, 0.2f, 0.1f};
+    float a[3], b[3], na[3], nb[3];
+    const float normal[3] = {0.0f, 1.0f, 0.0f};
+    float distance;
+    int k, close = 1;
+
+    turn_z(&joints[0], 0.0f, 0.0f, 0.0f, 0.0f);
+    turn_z(&joints[1], 1.2f, 0.5f, -0.25f, 2.0f);
+    skin_apply(joints, one, 1, rest, normal, a, na);
+    skin_apply_dual(joints, 2, one, 1, rest, normal, b, nb);
+    for (k = 0; k < 3; k++)
+        close = close && fabsf(a[k] - b[k]) < 1e-4f && fabsf(na[k] - nb[k]) < 1e-4f;
+    check("dual: one joint gives the linear result", close);
+    /* A twist of 180 degrees about z between two joints, a point on a circle of radius 1 around the axis. The linear blend of the two halves
+     * puts the point on the axis (radius 0). The dual quaternion blend keeps a radius that is near 1. */
+    turn_z(&joints[0], 0.0f, 0.0f, 0.0f, 0.0f);
+    turn_z(&joints[1], 3.14159265f, 0.0f, 0.0f, 0.0f);
+    {
+        const float on_circle[3] = {1.0f, 0.0f, 0.0f};
+
+        skin_apply(joints, half, 1, on_circle, NULL, a, NULL);
+        skin_apply_dual(joints, 2, half, 1, on_circle, NULL, b, NULL);
+        distance = sqrtf(a[0] * a[0] + a[1] * a[1]);
+        check("dual: the linear blend collapses at 180 degrees", distance < 0.05f);
+        distance = sqrtf(b[0] * b[0] + b[1] * b[1]);
+        check("dual: the dual quaternion blend keeps the volume", distance > 0.9f && distance < 1.1f);
+    }
+    /* Two joints that only shift: the middle. */
+    turn_z(&joints[0], 0.0f, 1.0f, 0.0f, 0.0f);
+    turn_z(&joints[1], 0.0f, -1.0f, 0.0f, 0.0f);
+    skin_apply_dual(joints, 2, half, 1, rest, NULL, b, NULL);
+    check("dual: two shifts blend to the middle", fabsf(b[0] - rest[0]) < 0.02f && fabsf(b[1] - rest[1]) < 1e-4f && fabsf(b[2] - rest[2]) < 1e-4f);
+    /* A joint number past the count gets no weight: the vertex stays. */
+    {
+        const uint8_t bad[8] = {9, 0, 0, 0, 255, 0, 0, 0};
+
+        skin_apply_dual(joints, 2, bad, 1, rest, NULL, b, NULL);
+        check("dual: a joint past the count leaves the vertex", fabsf(b[0] - rest[0]) < 1e-6f && fabsf(b[1] - rest[1]) < 1e-6f);
+    }
+}
+
 int main(void)
 {
     test_rule();
     test_arms();
     test_clavicle();
+    test_dual();
     test_refusals();
     test_normals();
     printf("%d checks, %d failed\n", checks, failures);

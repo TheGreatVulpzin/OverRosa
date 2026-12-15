@@ -29,6 +29,32 @@ static float float_le(const uint8_t *bytes);
 
 /* True when "count" floats are finite and none is further from zero than "limit". A skinned model moves its vertices with up to 128 joints
  * on a chain, so a bound on the places keeps the sums of the client finite. */
+/* 1 when no axis of the vertices is longer than the limit. The numbers are finite already. */
+static int extent_within(const uint8_t *bytes, size_t vertices, float limit)
+{
+    float low[3], high[3];
+    size_t i;
+    int k;
+
+    if (vertices == 0)
+        return 1;
+    for (k = 0; k < 3; k++)
+        low[k] = high[k] = float_le(bytes + k * 4);
+    for (i = 1; i < vertices; i++)
+        for (k = 0; k < 3; k++) {
+            const float value = float_le(bytes + (i * 3 + (size_t)k) * 4);
+
+            if (value < low[k])
+                low[k] = value;
+            if (value > high[k])
+                high[k] = value;
+        }
+    for (k = 0; k < 3; k++)
+        if (high[k] - low[k] > limit)
+            return 0;
+    return 1;
+}
+
 static int floats_bounded(const uint8_t *bytes, size_t count, float limit)
 {
     size_t i;
@@ -379,6 +405,8 @@ static const char *check_csm2(const uint8_t *file, size_t size, CsmView *view)
 
         if (why == NULL && !floats_bounded(vert, (size_t)verts * 3, MEDIA_SKIN_MAX_COORD))
             why = "a vertex of a skinned model is too far from the origin";
+        if (why == NULL && !extent_within(vert, verts, MEDIA_SKIN_MAX_EXTENT))
+            why = "a skinned model is larger than the limit of its size";
         if (why == NULL && (have & HAVE_SKIN))
             why = check_skin(skin, skin_size, verts, joints);
         if (why == NULL && (have & HAVE_CLIP))

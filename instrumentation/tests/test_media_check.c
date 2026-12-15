@@ -980,6 +980,19 @@ static void test_skin(void)
     put_le(m.bytes + at.skel, 129);
     check("skin: 129 joints", media_check_csm(m.bytes, m.size, NULL) != NULL);
 
+    /* The size: the vertices of the test model are 6 apart on each axis. The limit is 8. */
+    at = make_skinned(&m, 1);
+    {
+        size_t vert_at = 0;
+
+        while (memcmp(m.bytes + vert_at, "VERT", 4) != 0)
+            vert_at++;
+        vert_at += 8;
+        put_f32(m.bytes + vert_at, -2.0f);
+        check("skin: an extent of 8 is good", media_check_csm(m.bytes, m.size, NULL) == NULL);
+        put_f32(m.bytes + vert_at, -2.5f);
+        check("skin: an extent over 8 is refused", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    }
     at = make_skinned(&m, 1);
     put_le(m.bytes + at.skel + 40, 1);
     check("skin: a joint is its own parent", media_check_csm(m.bytes, m.size, NULL) != NULL);

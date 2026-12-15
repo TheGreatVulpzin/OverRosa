@@ -57,6 +57,11 @@ static void test_records(void)
     added = parse(manual, r, 4, issues, &n);
     check("a manual record", added == 1 && r[0].hit_mode == BODY_HIT_MANUAL && r[0].hit[0] == 0.4f && r[0].hit[14] == 0.05f && r[0].hit[3] == 0.0f);
     (void)good;
+    added = parse("[x]\nmodel=a\nskinning=dual\n", r, 4, issues, &n);
+    check("skinning dual", added == 1 && r[0].dual == 1 && (r[0].has & BODY_HAS_SKINNING));
+    added = parse("[x]\nmodel=a\nskinning=linear\n", r, 4, issues, &n);
+    check("skinning linear", added == 1 && r[0].dual == 0 && (r[0].has & BODY_HAS_SKINNING));
+    check("skinning with another word", bad("[x]\nmodel=a\nskinning=cubic\n"));
     check("model is needed", bad("[x]\nhit_mode=base\n"));
     check("a path in the model", bad("[x]\nmodel=../evil\n"));
     check("a dot in the model", bad("[x]\nmodel=a.b\n"));
