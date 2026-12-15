@@ -327,6 +327,16 @@ The mesh of a block is shared by the server and the client, and it knows texture
 | Skin | 4 influences for each vertex. | The human mesh is built by code with a bone number in the vertex data (`bonevert`). |
 | Units | Meters, Y up, right handed. | To check with the model viewer (as in `model-convert.md`). |
 
+**Other models, other physics and other animation (owner, 2026-12-15: plan all of it and add it step by step)**
+
+- The chunks do not know VRM. Any glTF or GLB with a skin works. VRM only helps the converter, because it names the humanoid bones. For another model the converter takes a bone map: a small file `bones.ini` with lines `<name of the joint>=<bone of the game>` (the bones are `hips`, `chest`, `head`, and for each side `upper_arm`, `lower_arm`, `hand`, `upper_leg`, `lower_leg`, `foot`), and it knows the usual names of Mixamo, Rigify, Unity humanoid and VRM without a file. The side of a bone (the game has bones 3 to 5 and 9 to 11 on one side, 6 to 8 and 12 to 14 on the other) comes from the place of the joints after the axes are mapped, so no one has to guess left and right. A format that has no skin or that is not glTF (FBX, BVH, Collada) goes through Blender or another tool to glTF first. A direct reader for one of them is a later step if many authors ask.
+- Props and items need no map: a joint with no bone is a free joint. A clip plays by time or by a state number.
+- Four levels of animation and physics, from what is planned to what is large:
+  1. The look of the human (step 1): the pose comes from the physics of the game.
+  2. Clips on props and items (step 2).
+  3. A clip as the pose of the muscles of a human (a new walk, a dance): it changes the simulation and the packet, so it needs a protocol version and a decision of the owner.
+  4. Another physics or another skeleton (a creature, a ragdoll, a human of other proportions): the walk, the arms and the muscles of the game assume a biped of 15 bones. Until S8 exists the way is a custom body of S5. With S8 the mod can drive the clips, the speed and the blend from Lua, and a body of S5 gives the physics. A new human skeleton in the code stays outside S5c and S5d.
+
 **Built so far (2026-12-15):** the layouts and the rules of the chunks `SKEL`, `SKIN` and `CLIP` are in `src/common/media_check.h` and `media_check.c`, and the host and the client reader already refuse a bad file with them (`test_media_check`). The layouts differ a little from the proposal below: a vertex has 4 joints of 8 bits and 4 weights of 8 bits that sum to 255 (8 bytes), and a joint carries the number of its bone of the game (0 to 14) so that no name table is needed in the file. Next: the converter, the client loader, the skinned draw of a human, then the clips of props.
 
 **Proposal**
