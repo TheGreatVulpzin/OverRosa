@@ -271,6 +271,13 @@ int main(void)
     os_srand(1);
     sr_numofconnections = 1;
 
+    /* The vehicle of a human has 8 bits in the original game, not the 10 of an index (docs/protocol.md). A peer of the original
+     * game would lose the sync on the first packet with a human otherwise. */
+    sr_wide_items = 0;
+    check("vehicle of a human: 8 bits for the original game", wire_vehicle_bits() == 8);
+    sr_wide_items = 1;
+    check("vehicle of a human: 12 bits between two peers of version 2", wire_vehicle_bits() == 12);
+    sr_wide_items = 0;
     round_trip("original peer, low indexes", 0, 500, 100, 60);
     round_trip("wide peer, low indexes", 1, 500, 700, 300);
     round_trip("wide peer, high item", 1, SR_ITEM_CAPACITY - 1, 700, 300);
