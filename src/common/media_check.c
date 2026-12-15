@@ -25,6 +25,25 @@ static int floats_finite(const uint8_t *bytes, size_t count)
     return 1;
 }
 
+static float float_le(const uint8_t *bytes);
+
+/* True when "count" floats are finite and none is further from zero than "limit". A skinned model moves its vertices with up to 128 joints
+ * on a chain, so a bound on the places keeps the sums of the client finite. */
+static int floats_bounded(const uint8_t *bytes, size_t count, float limit)
+{
+    size_t i;
+
+    if (!floats_finite(bytes, count))
+        return 0;
+    for (i = 0; i < count; i++) {
+        const float value = float_le(bytes + i * 4);
+
+        if (value > limit || value < -limit)
+            return 0;
+    }
+    return 1;
+}
+
 /* True when every number of a list is a vertex number. */
 static int indices_ok(const uint8_t *bytes, size_t count, uint32_t vertices)
 {
@@ -40,8 +59,8 @@ static int indices_ok(const uint8_t *bytes, size_t count, uint32_t vertices)
 
 enum { TAG_VERT = TAG('V', 'E', 'R', 'T'), TAG_TRIS = TAG('T', 'R', 'I', 'S'), TAG_TEXC = TAG('T', 'E', 'X', 'C'),
        TAG_SHAD = TAG('S', 'H', 'A', 'D'), TAG_NORM = TAG('N', 'O', 'R', 'M'), TAG_SKEL = TAG('S', 'K', 'E', 'L'),
-       TAG_SKIN = TAG('S', 'K', 'I', 'N'), TAG_CLIP = TAG('C', 'L', 'I', 'P') };
-enum { HAVE_VERT = 1, HAVE_TRIS = 2, HAVE_TEXC = 4, HAVE_SHAD = 8, HAVE_NORM = 16, HAVE_SKEL = 32, HAVE_SKIN = 64, HAVE_CLIP = 128 };
+       TAG_SKIN = TAG('S', 'K', 'I', 'N'), TAG_CLIP = TAG('C', 'L', 'I', 'P'), TAG_HIDE = TAG('H', 'I', 'D', 'E') };
+enum { HAVE_VERT = 1, HAVE_TRIS = 2, HAVE_TEXC = 4, HAVE_SHAD = 8, HAVE_NORM = 16, HAVE_SKEL = 32, HAVE_SKIN = 64, HAVE_CLIP = 128, HAVE_HIDE = 256 };
 
 /* ---- skin and clips (slice S5c, layouts in media_check.h) ---- */
 
@@ -75,7 +94,7 @@ static const char *check_skeleton(const uint8_t *skel, size_t size, uint32_t *jo
         return "the SKEL chunk is too short";
     count = word_le(skel);
     if (count == 0 || count > MEDIA_SKIN_MAX_JOINTS)
-        return "the SKEL chunk has no joint or more than 64";
+        return "the SKEL chunk has no joint or more than 128";
     if (size != 4 + (size_t)count * MEDIA_SKIN_JOINT_SIZE)
         return "the SKEL chunk has a wrong size";
     *bone_mask = 0;
@@ -93,8 +112,8 @@ static const char *check_skeleton(const uint8_t *skel, size_t size, uint32_t *jo
                 return "two joints map to the same bone";
             *bone_mask |= 1u << bone;
         }
-        if (!floats_finite(joint + 8, 3) || !quaternion_ok(joint + 20))
-            return "a joint has a number that is not finite or a rotation that is not a unit quaternion";
+        if (!floats_bounded(joint + 8, 3, MEDIA_SKIN_MAX_COORD) || !quaternion_ok(joint + 20))
+            return "a joint has a place that is too far or not finite, or a rotation that is not a unit quaternion";
     }
     *joints = count;
     return NULL;
@@ -132,8 +151,8 @@ static const char *check_keys(const uint8_t *keys, uint32_t count, unsigned widt
         const uint8_t *key = keys + (size_t)k * width * 4;
         const float time = float_le(key);
 
-        if (!floats_finite(key, width))
-            return "a key of a clip is not finite";
+        if (!floats_finite(key, width) || (width == 4 && !floats_bounded(key + 4, 3, MEDIA_SKIN_MAX_COORD)))
+            return "a key of a clip is not finite or too far";
         if (time < 0.0f || time > length || time <= last)
             return "the times of a track do not rise inside the length of the clip";
         last = time;
@@ -255,8 +274,8 @@ static const char *check_csm1(const uint8_t *file, size_t size, CsmView *view)
 
 static const char *check_csm2(const uint8_t *file, size_t size, CsmView *view)
 {
-    const uint8_t *vert = NULL, *tris = NULL, *texc = NULL, *shad = NULL, *norm = NULL, *skel = NULL, *skin = NULL, *clip = NULL;
-    size_t vert_size = 0, tris_size = 0, texc_size = 0, shad_size = 0, norm_size = 0, skel_size = 0, skin_size = 0, clip_size = 0;
+    const uint8_t *vert = NULL, *tris = NULL, *texc = NULL, *shad = NULL, *norm = NULL, *skel = NULL, *skin = NULL, *clip = NULL, *hide = NULL;
+    size_t vert_size = 0, tris_size = 0, texc_size = 0, shad_size = 0, norm_size = 0, skel_size = 0, skin_size = 0, clip_size = 0, hide_size = 0;
     uint32_t joints = 0, clips = 0, bone_mask = 0;
     unsigned have = 0;
     size_t at = MEDIA_CSM2_HEADER_SIZE, i;
@@ -286,6 +305,7 @@ static const char *check_csm2(const uint8_t *file, size_t size, CsmView *view)
         else if (tag == TAG_SKEL) { bit = HAVE_SKEL; data = &skel; data_size = &skel_size; }
         else if (tag == TAG_SKIN) { bit = HAVE_SKIN; data = &skin; data_size = &skin_size; }
         else if (tag == TAG_CLIP) { bit = HAVE_CLIP; data = &clip; data_size = &clip_size; }
+        else if (tag == TAG_HIDE) { bit = HAVE_HIDE; data = &hide; data_size = &hide_size; }
         if (bit != 0) {
             if (have & bit)
                 return "the model has the same chunk twice";
@@ -328,6 +348,13 @@ static const char *check_csm2(const uint8_t *file, size_t size, CsmView *view)
         if (norm_size != (size_t)verts * 12 || !floats_finite(norm, (size_t)verts * 3))
             return "the NORM chunk has a wrong size or a number that is not finite";
     }
+    if (have & HAVE_HIDE) {
+        if (hide_size != count)
+            return "the HIDE chunk has a wrong size";
+        for (t = 0; t < count; t++)
+            if (hide[t] > MEDIA_HIDE_MAX_COVER)
+                return "a cloth number of the HIDE chunk is out of range";
+    }
     if (have & (HAVE_SKIN | HAVE_CLIP)) {
         if (!(have & HAVE_SKEL))
             return "the model has a SKIN or CLIP chunk and no SKEL chunk";
@@ -335,6 +362,8 @@ static const char *check_csm2(const uint8_t *file, size_t size, CsmView *view)
     if (have & HAVE_SKEL) {
         const char *why = check_skeleton(skel, skel_size, &joints, &bone_mask);
 
+        if (why == NULL && !floats_bounded(vert, (size_t)verts * 3, MEDIA_SKIN_MAX_COORD))
+            why = "a vertex of a skinned model is too far from the origin";
         if (why == NULL && (have & HAVE_SKIN))
             why = check_skin(skin, skin_size, verts, joints);
         if (why == NULL && (have & HAVE_CLIP))
@@ -373,6 +402,9 @@ static const char *check_csm2(const uint8_t *file, size_t size, CsmView *view)
         view->normal_size = norm_size;
         view->have_normal = (have & HAVE_NORM) != 0;
         view->smooth = smooth;
+        view->hide = hide;
+        view->hide_size = hide_size;
+        view->have_hide = (have & HAVE_HIDE) != 0;
     }
     return NULL;
 }

@@ -1,0 +1,295 @@
+/* The scenario "script": the steps come from a text file (SR_SMOKE_SCRIPT), so a new capture needs no new build of the client. The grammar is
+ * checked before the first step runs, and tools/smoke_script.py checks the same grammar for the files of tools/smoke.
+ *
+ *   # comment                   a line that starts with # or is empty does nothing
+ *   env NAME=VALUE              set an environment variable of the process (for example SR_SKIN_BODY=ds)
+ *   click TEXT                  click the menu item with this text
+ *   wait FRAMES                 wait until the game screen shows, then for this many frames (use it after "click Demo")
+ *   spawn_human DISTANCE DOWN   one more human, DISTANCE units in front of the camera and DOWN units under it, facing the camera
+ *   shot NAME                   take a capture
+ *   look YAW PITCH              turn the view of the local player, in degrees (yaw -180 to 180, pitch -90 to 90, a negative pitch looks up)
+ *   aim                         raise the held weapon, as the mouse wheel does twice
+ *   view first|third            third is the debug view of the key X: the camera is 4 units behind the head and does not turn, so a turn
+ *                               of the player (look, sweep) shows the body from other sides
+ *   freecam ANGLE DIST UP       switch to the free camera and put it DIST units from the shoulder of the local player, UP units above it, at
+ *                               ANGLE degrees around the player (0 is behind the player, 90 is its left side), looking at the shoulder.
+ *                               "view first" or "view third" gives the view of the player back.
+ *   sweep NAME STEP COUNT       COUNT captures named NAME_0, NAME_1, and so on. Before each one after the first, turn the player STEP degrees
+ *   leave                       leave the game for the main menu
+ */
+int createhuman(float *pos, float *rot, int player);
+
+enum { SCRIPT_MAX_LINES = 256, SCRIPT_LINE_SIZE = 160 };
+
+typedef struct ScriptStep {
+    char word[16];
+    char text[SCRIPT_LINE_SIZE];
+    float a, b;
+    int count;
+} ScriptStep;
+
+static ScriptStep script_steps[SCRIPT_MAX_LINES];
+static int script_count;
+static float script_human_distance, script_human_down;
+static float script_yaw, script_pitch, script_turn;
+static int script_third, script_view_player;
+static float script_cam_angle, script_cam_dist, script_cam_up;
+
+enum { SCRIPT_KEY_X = 27 };
+
+static Player *script_player(void)
+{
+    return &sr_players[cl_data_audio_camera.player];
+}
+
+/* On the main thread: set the view angles of the local player. */
+static void script_look_task(void)
+{
+    Player *player = script_player();
+
+    player->yaw = script_yaw;
+    player->input_pitch = script_pitch;
+}
+
+/* On the main thread: turn the local player by script_turn radians. */
+static void script_turn_task(void)
+{
+    Player *player = script_player();
+
+    player->yaw += script_turn;
+    if (player->yaw < -3.14159265f)
+        player->yaw += 6.28318531f;
+    if (player->yaw > 3.14159265f)
+        player->yaw -= 6.28318531f;
+}
+
+/* On the main thread: the free camera looks at the shoulder of the local human from a place on a circle around it. */
+static void script_freecam_task(void)
+{
+    const int human_id = sr_players[cl_data_audio_camera.player >= 0 ? cl_data_audio_camera.player : 0].human_id;
+    InputCamera *camera = &((InputCamera *)sr_data_camera)[0];
+    const Human *human;
+    float target[3], yaw_of_human, dx, dz, flat;
+
+    if (human_id < 0)
+        return;
+    if (cl_data_audio_camera.player >= 0)
+        script_view_player = cl_data_audio_camera.player;
+    human = &sr_humans[human_id];
+    target[0] = human->bones[2].pos.x;
+    target[1] = human->bones[2].pos.y - 0.3f;
+    target[2] = human->bones[2].pos.z;
+    /* "Behind" is the side opposite to where the human looks, from its yaw. */
+    yaw_of_human = sr_players[cl_data_audio_camera.player >= 0 ? cl_data_audio_camera.player : 0].yaw;
+    camera->pos.x = target[0] - sinf(yaw_of_human + script_cam_angle) * script_cam_dist;
+    camera->pos.z = target[2] + cosf(yaw_of_human + script_cam_angle) * script_cam_dist;
+    camera->pos.y = target[1] + script_cam_up;
+    dx = target[0] - camera->pos.x;
+    dz = target[2] - camera->pos.z;
+    flat = sqrtf(dx * dx + dz * dz);
+    camera->yaw = atan2f(dx, -dz);
+    camera->pitch = atan2f(camera->pos.y - target[1], flat);
+    camera->zoom = camera->zoom_target = 0.0f;
+    cl_data_audio_camera.player = -1;
+    /* The free camera waits for this count to end before it follows its own place. */
+    sr_data_game.death_camera_ticks = 0;
+    fprintf(stderr, "SMOKE script freecam target=%f %f %f camera=%f %f %f yaw=%f pitch=%f\n", target[0], target[1], target[2], camera->pos.x,
+            camera->pos.y, camera->pos.z, camera->yaw, camera->pitch);
+}
+
+static void script_aim_task(void)
+{
+    script_player()->move_mode = 2;
+}
+
+/* The key X works only with the debug flag, and the smoke build sets that flag with SR_DEBUGIT. The step sets it, and it holds the key X
+ * through extra_key, because the keyboard of the smoke client is rebuilt every frame. */
+static void script_view_task(void)
+{
+    if (cl_data_audio_camera.player < 0)
+        cl_data_audio_camera.player = script_view_player;
+    if (script_third)
+        sr_data_debugit = 1;
+    InterlockedExchange(&extra_key, script_third ? SCRIPT_KEY_X : 0);
+}
+
+/* On the main thread: put one more human in front of the camera, so that a capture shows a body from outside. */
+static void script_spawn_task(void)
+{
+    const vec3 *turn = cl_data_audio_camera.rot;
+    vec3 forward, at, rot[3];
+
+    showcase_flat(-turn[2].x, -turn[2].z, &forward);
+    at.x = cl_data_audio_camera.pos.x + forward.x * script_human_distance;
+    at.y = cl_data_audio_camera.pos.y - script_human_down;
+    at.z = cl_data_audio_camera.pos.z + forward.z * script_human_distance;
+    rot[2].x = forward.x;
+    rot[2].y = 0.0f;
+    rot[2].z = forward.z;
+    rot[1].x = 0.0f;
+    rot[1].y = 1.0f;
+    rot[1].z = 0.0f;
+    rot[0].x = rot[1].y * rot[2].z - rot[1].z * rot[2].y;
+    rot[0].y = rot[1].z * rot[2].x - rot[1].x * rot[2].z;
+    rot[0].z = rot[1].x * rot[2].y - rot[1].y * rot[2].x;
+    createhuman(&at.x, &rot[0].x, 1);
+}
+
+/* Read and check the file. Return 1, or 0 with a message on stderr that names the line. */
+static int script_read(const char *path)
+{
+    char line[SCRIPT_LINE_SIZE + 16];
+    FILE *file = fopen(path, "rb");
+    int number = 0;
+
+    if (file == NULL) {
+        fprintf(stderr, "SMOKE script: cannot open %s\n", path);
+        return 0;
+    }
+    script_count = 0;
+    while (fgets(line, sizeof line, file) != NULL) {
+        char *text = line, *end;
+        ScriptStep *step;
+        int got;
+
+        number++;
+        if (strlen(line) >= SCRIPT_LINE_SIZE && line[strlen(line) - 1] != '\n') {
+            fprintf(stderr, "SMOKE script: line %d is too long\n", number);
+            fclose(file);
+            return 0;
+        }
+        while (*text == ' ' || *text == '\t')
+            text++;
+        end = text + strlen(text);
+        while (end > text && (end[-1] == '\n' || end[-1] == '\r' || end[-1] == ' ' || end[-1] == '\t'))
+            *--end = 0;
+        if (*text == 0 || *text == '#')
+            continue;
+        if (script_count >= SCRIPT_MAX_LINES) {
+            fprintf(stderr, "SMOKE script: more than %d steps\n", SCRIPT_MAX_LINES);
+            fclose(file);
+            return 0;
+        }
+        step = &script_steps[script_count];
+        memset(step, 0, sizeof *step);
+        got = sscanf(text, "%15s", step->word);
+        if (got != 1) {
+            fclose(file);
+            return 0;
+        }
+        text += strlen(step->word);
+        while (*text == ' ' || *text == '\t')
+            text++;
+        if (!strcmp(step->word, "env") && strchr(text, '=') != NULL && strchr(text, '=') != text) {
+            strcpy(step->text, text);
+        } else if (!strcmp(step->word, "click") && *text != 0) {
+            strcpy(step->text, text);
+        } else if (!strcmp(step->word, "shot") && *text != 0 && strlen(text) < 40 && strpbrk(text, "/\\: ") == NULL) {
+            strcpy(step->text, text);
+        } else if (!strcmp(step->word, "wait") && sscanf(text, "%d", &step->count) == 1 && step->count > 0 && step->count <= 100000) {
+        } else if (!strcmp(step->word, "spawn_human") && sscanf(text, "%f %f", &step->a, &step->b) == 2 && step->a > 0.5f &&
+                   step->a < 100.0f && step->b > -10.0f && step->b < 10.0f) {
+        } else if (!strcmp(step->word, "look") && sscanf(text, "%f %f", &step->a, &step->b) == 2 && step->a >= -180.0f &&
+                   step->a <= 180.0f && step->b >= -90.0f && step->b <= 90.0f) {
+        } else if (!strcmp(step->word, "freecam") && sscanf(text, "%f %f %f", &step->a, &step->b, &script_cam_up) == 3 &&
+                   step->a >= -180.0f && step->a <= 180.0f && step->b >= 0.2f && step->b <= 20.0f && script_cam_up >= -5.0f && script_cam_up <= 5.0f) {
+            step->count = (int)(script_cam_up * 1000.0f);
+        } else if (!strcmp(step->word, "aim") && *text == 0) {
+        } else if (!strcmp(step->word, "view") && (!strcmp(text, "first") || !strcmp(text, "third"))) {
+            strcpy(step->text, text);
+        } else if (!strcmp(step->word, "sweep")) {
+            char name[SCRIPT_LINE_SIZE];
+
+            if (sscanf(text, "%39s %f %d", name, &step->a, &step->count) != 3 || strpbrk(name, "/\\:") != NULL || step->a < -180.0f ||
+                step->a > 180.0f || step->count < 1 || step->count > 72) {
+                fprintf(stderr, "SMOKE script: line %d is not a step of the grammar\n", number);
+                fclose(file);
+                return 0;
+            }
+            strcpy(step->text, name);
+        } else if (!strcmp(step->word, "leave") && *text == 0) {
+        } else {
+            fprintf(stderr, "SMOKE script: line %d is not a step of the grammar\n", number);
+            fclose(file);
+            return 0;
+        }
+        script_count++;
+    }
+    fclose(file);
+    if (script_count == 0) {
+        fprintf(stderr, "SMOKE script: no step in %s\n", path);
+        return 0;
+    }
+    return 1;
+}
+
+static int script(void)
+{
+    const char *path = getenv("SR_SMOKE_SCRIPT");
+    int i;
+
+    if (path == NULL || !script_read(path))
+        return 0;
+    for (i = 0; i < script_count; i++) {
+        const ScriptStep *step = &script_steps[i];
+
+        fprintf(stderr, "SMOKE STAGE script %s %s\n", step->word, step->text);
+        if (!strcmp(step->word, "env")) {
+            if (_putenv(step->text) != 0)
+                return 0;
+        } else if (!strcmp(step->word, "click")) {
+            if (!click(step->text))
+                return 0;
+        } else if (!strcmp(step->word, "wait")) {
+            if (!wait_screen(game_screen, (unsigned)step->count, 0, STEP_MS, "script wait"))
+                return 0;
+        } else if (!strcmp(step->word, "spawn_human")) {
+            script_human_distance = step->a;
+            script_human_down = step->b;
+            if (!run_on_main(script_spawn_task))
+                return 0;
+        } else if (!strcmp(step->word, "look")) {
+            script_yaw = step->a * 3.14159265f / 180.0f;
+            script_pitch = step->b * 3.14159265f / 180.0f;
+            if (!run_on_main(script_look_task))
+                return 0;
+        } else if (!strcmp(step->word, "freecam")) {
+            script_cam_angle = step->a * 3.14159265f / 180.0f;
+            script_cam_dist = step->b;
+            script_cam_up = (float)step->count / 1000.0f;
+            if (!run_on_main(script_freecam_task))
+                return 0;
+        } else if (!strcmp(step->word, "aim")) {
+            if (!run_on_main(script_aim_task))
+                return 0;
+        } else if (!strcmp(step->word, "view")) {
+            script_third = !strcmp(step->text, "third");
+            if (!run_on_main(script_view_task))
+                return 0;
+        } else if (!strcmp(step->word, "sweep")) {
+            int n;
+
+            for (n = 0; n < step->count; n++) {
+                char name[SCRIPT_LINE_SIZE + 8];
+
+                if (n > 0) {
+                    script_turn = step->a * 3.14159265f / 180.0f;
+                    if (!run_on_main(script_turn_task))
+                        return 0;
+                }
+                if (!wait_screen(game_screen, 30, 0, STEP_MS, "script sweep"))
+                    return 0;
+                snprintf(name, sizeof name, "%s_%d", step->text, n);
+                if (!shot(name))
+                    return 0;
+            }
+        } else if (!strcmp(step->word, "shot")) {
+            if (!shot(step->text))
+                return 0;
+        } else if (!strcmp(step->word, "leave")) {
+            if (!leave_game(main_screen))
+                return 0;
+        }
+    }
+    return 1;
+}

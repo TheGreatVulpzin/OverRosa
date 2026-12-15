@@ -33,6 +33,21 @@ def t_pose():
     return joints
 
 
+def t_pose_clavicle():
+    """The T pose with a clavicle joint (no bone) between the chest and each upper arm. The order is: 0 to 2 hips, chest and head, 3 and 4 the
+    clavicles, 5 to 7 the arm a, 8 to 10 the arm b, 11 to 16 the legs. The bone of the joint k is BONES[k]."""
+    bones = [0, 1, 2, None, None, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
+    parents = [-1, 0, 1, 1, 1, 3, 5, 6, 4, 8, 9, 0, 11, 12, 0, 14, 15]
+    world = [(0, 1.0, 0), (0, 1.3, 0), (0, 1.55, 0), (-0.1, 1.5, 0), (0.1, 1.5, 0), (-0.2, 1.5, 0), (-0.5, 1.5, 0), (-0.8, 1.5, 0),
+             (0.2, 1.5, 0), (0.5, 1.5, 0), (0.8, 1.5, 0), (-0.1, 0.95, 0), (-0.1, 0.5, 0), (-0.1, 0.1, 0), (0.1, 0.95, 0), (0.1, 0.5, 0),
+             (0.1, 0.1, 0)]
+    joints = []
+    for k, p in enumerate(parents):
+        t = world[k] if p < 0 else tuple(a - c for a, c in zip(world[k], world[p]))
+        joints.append((p, rt.NO_BONE if bones[k] is None else bones[k], t, Q0))
+    return joints
+
+
 def random_turn(rng, limit):
     axis = rt.norm((rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-1, 1)))
     angle = rng.uniform(-limit, limit)
@@ -41,6 +56,67 @@ def random_turn(rng, limit):
 
 
 class RuleTests(unittest.TestCase):
+    def test_the_clavicle_follows_a_part_of_the_turn_of_the_arm(self):
+        joints = t_pose_clavicle()
+        self.assertEqual(rt.clavicles(joints), {3: 3, 4: 6})
+        half = math.radians(80) / 2
+        turns = {3: (0.0, 0.0, math.sin(half), math.cos(half))}
+        plain = rt.pose(joints, turns, (0.0, 0.0, 0.0))
+        shared = rt.pose(joints, turns, (0.0, 0.0, 0.0), shoulder_share=0.5)
+        # Without a share nothing changes, and the clavicle joint stays at rest.
+        self.assertEqual(rt.pose(joints, turns, (0.0, 0.0, 0.0), shoulder_share=0.0), plain)
+        self.assertLess(math.dist(plain[3][0], Q0), 1e-9)
+        # With half the share the clavicle does half of 80 degrees about z, and the other clavicle does nothing (no turn for bone 6).
+        quarter = math.radians(40) / 2
+        want = (0.0, 0.0, math.sin(quarter), math.cos(quarter))
+        self.assertLess(math.dist(shared[3][0], want), 1e-9)
+        self.assertLess(math.dist(shared[4][0], Q0), 1e-9)
+        # The joint of the upper arm keeps its own turn (it is the turn of the bone), the arm pivot moves with the clavicle, the legs stay.
+        self.assertLess(math.dist(shared[5][0], plain[5][0]), 1e-9)
+        self.assertGreater(math.dist(shared[5][1], plain[5][1]), 1e-4)
+        for k in range(11, 17):
+            self.assertLess(math.dist(shared[k][1], plain[k][1]), 1e-9)
+
+    def test_repair_arms_moves_weight_to_the_arm(self):
+        joints = fixture_clavicle = t_pose_clavicle()
+        rest = rt.world_rest(joints)
+        verts = [(-0.35, 1.5, 0.0),   # on the upper arm axis, bound to the chest
+                 (-0.2, 1.5, 0.0),    # at the shoulder
+                 (0.0, 1.3, 0.0),     # the middle of the chest
+                 (-0.35, 1.7, 0.0),   # too far from the arm
+                 (-0.65, 1.5, 0.0),   # on the lower arm, bound to the chest and the hips
+                 (-0.35, 1.5, 0.0)]   # on the axis, already bound to the arm
+        chest = [(1, 255)]
+        entries = [chest, chest, chest, chest, [(1, 128), (0, 127)], [(5, 255)]]
+        skin = b"".join(bytes([e[k][0] if k < len(e) else 0 for k in range(4)] + [e[k][1] if k < len(e) else 0 for k in range(4)]) for e in entries)
+        out = sf.repair_arms(verts, skin, joints, rest)
+
+        def weights(n):
+            return {out[n * 8 + k]: out[n * 8 + 4 + k] for k in range(4) if out[n * 8 + 4 + k]}
+
+        for n in range(len(verts)):
+            self.assertEqual(sum(weights(n).values()), 255, n)
+        self.assertGreater(weights(0).get(5, 0), 200)          # nearly all on the upper arm joint
+        self.assertEqual(weights(1), {1: 255})                  # the shoulder stays on the chest
+        self.assertEqual(weights(2), {1: 255})
+        self.assertEqual(weights(3), {1: 255})
+        self.assertGreater(weights(4).get(6, 0), 200)          # the lower arm joint
+        self.assertEqual(weights(5), {5: 255})                  # it already has the arm
+
+    def test_repair_arms_through_fit(self):
+        joints = t_pose()
+        data = model_file(joints)
+        out = sf.fit(data, 1.0, False, 0.5)
+        self.assertEqual(len(out), len(data))
+
+    def test_qpow(self):
+        half = math.radians(100) / 2
+        q = (0.0, math.sin(half), 0.0, math.cos(half))
+        self.assertLess(math.dist(rt.qpow(q, 0.0), Q0), 1e-9)
+        self.assertLess(math.dist(rt.qpow(q, 1.0), q), 1e-9)
+        # The shortest way: the negative of a quaternion is the same turn.
+        self.assertLess(math.dist(rt.qpow(tuple(-c for c in q), 1.0), q), 1e-9)
+
     def test_the_table_is_the_table_of_the_game(self):
         self.assertEqual(rt.source_table(ROOT / "src" / "game" / "human_body.c"), rt.GAME_BONES)
 
@@ -177,6 +253,22 @@ class FitTests(unittest.TestCase):
         out = sf.fit(model_file(t_pose(), with_clip=True), scale=2.0)
         clip = dict(sf.read_chunks(out))[b"CLIP"]
         self.assertAlmostEqual(struct.unpack_from("<f", clip, 4 + 16 + 8 + 12 + 8)[0], 2.0, places=5)
+
+    def test_damaged_files_are_refused_and_never_crash(self):
+        """Random bytes of a good file change: skin_fit gives a file or a FitError, and nothing else."""
+        good = model_file(t_pose(), with_clip=True)
+        rng = random.Random(11)
+        for _ in range(400):
+            data = bytearray(good)
+            for _ in range(rng.randint(1, 6)):
+                data[rng.randrange(len(data))] = rng.randrange(256)
+            if rng.random() < 0.2:
+                data = data[:rng.randrange(len(data))]
+            for bake in (False, True):
+                try:
+                    sf.fit(bytes(data), bake=bake)
+                except (sf.FitError, mc.ConvertError):
+                    pass
 
     def test_refusals(self):
         with self.assertRaises(sf.FitError):

@@ -107,10 +107,21 @@ typedef char content_batch_files_check[CONTENT_BATCH_FILES * 65 <= 16 * 1024 ? 1
  * registry: they have the last slots of the table. */
 #define CONTENT_NEW_VEHICLE_TYPES 64
 #define CONTENT_MODEL_VEHICLE_FIRST (CONTENT_MODEL_REGISTRY_END + CONTENT_HUMAN_MODELS_EXTRA)
+/* The skinned body of the humans (S5c). A body has up to CONTENT_SKIN_PARTS parts, each with a model and a texture. Each of the first
+ * CONTENT_SKIN_HUMANS humans has its own copy of the models, because the vertices of a human differ from frame to frame. The slots follow the
+ * models of the vehicle types. The textures are shared and follow the textures of the extra humans. */
+#define CONTENT_SKIN_PARTS 8
+#define CONTENT_SKIN_HUMANS 16
 #define CONTENT_MODEL_TABLE (CONTENT_MODEL_VEHICLE_FIRST + CONTENT_NEW_VEHICLE_TYPES)
+#define CONTENT_MODEL_SKIN_FIRST CONTENT_MODEL_TABLE
+/* A second set of models for each human, after the first sets: the whole body that casts the shadow while the visible body has holes
+ * (the head in first person, or the skin under cloth). See skin_body.c. */
+#define CONTENT_MODEL_TABLE_SKIN (CONTENT_MODEL_SKIN_FIRST + CONTENT_SKIN_PARTS * (2 * CONTENT_SKIN_HUMANS))
 #define CONTENT_TEXTURE_END (CONTENT_TEXTURE_REGISTRY_END + CONTENT_HUMAN_TEXTURES_EXTRA)
 #define CONTENT_MODEL_HUMAN_FIRST CONTENT_MODEL_REGISTRY_END
 #define CONTENT_TEXTURE_HUMAN_FIRST CONTENT_TEXTURE_REGISTRY_END
+#define CONTENT_TEXTURE_SKIN_FIRST CONTENT_TEXTURE_END
+#define CONTENT_TEXTURE_TABLE_SKIN (CONTENT_TEXTURE_SKIN_FIRST + CONTENT_SKIN_PARTS)
 
 /* Models: the arrays of the model in work hold this many vertices and triangles. setupmodel keeps the render vertices of a model
  * above 8192 triangles in an array of its own. */
