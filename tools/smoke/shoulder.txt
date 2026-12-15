@@ -1,0 +1,28 @@
+# A close look at the shoulder with the free camera (S5c). The player aims up. Run:
+#   python -I tools/smoke_script.py tools/smoke/shoulder.txt --files work/avatar/fit5
+env SR_SKIN_BODY=ds
+click Demo
+wait 40
+aim
+look 0 -60
+wait 60
+freecam 90 0.9 0.15
+wait 20
+shot left_up
+freecam -90 0.9 0.15
+wait 20
+shot right_up
+freecam 0 0.9 0.15
+wait 20
+shot back_up
+# The free camera stops the control of the player, so give the view back before the next pose.
+view first
+look 0 0
+wait 60
+freecam 90 0.9 0.15
+wait 20
+shot left_level
+freecam 60 0.9 0.3
+wait 20
+shot front_level
+leave

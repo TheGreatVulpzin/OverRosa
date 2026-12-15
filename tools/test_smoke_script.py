@@ -6,7 +6,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import smoke_script as ss  # noqa: E402
 
-GOOD = "# a comment\nenv SR_SKIN_BODY=ds\nclick Demo\nwait 2\nspawn_human 3 0.5\nshot one\nlook 0 -60\naim\nview third\nsweep turn 45 8\nleave\n"
+GOOD = "# a comment\nenv SR_SKIN_BODY=ds\nclick Demo\nwait 2\nspawn_human 3 0.5\nshot one\nlook 0 -60\naim\nview third\nsweep turn 45 8\nfreecam 90 0.8 0.1\nleave\n"
 
 
 class Tests(unittest.TestCase):
@@ -19,7 +19,7 @@ class Tests(unittest.TestCase):
 
     def test_bad_lines_are_found(self):
         for bad in ("dance\n", "wait\n", "wait 0\n", "wait -3\n", "wait x\n", "shot\n", "shot a/b\n", "shot a b\n", "env X\n", "env =1\n",
-                    "spawn_human 3\n", "spawn_human 0 0\n", "spawn_human 3 99\n", "leave now\n", "look 0\n", "look 0 120\n", "view second\n", "aim now\n", "sweep a 45\n", "sweep a 45 0\n", "sweep a 45 99\n", "sweep a/b 45 3\n", "click\n", "# only a comment\n", "\n"):
+                    "spawn_human 3\n", "spawn_human 0 0\n", "spawn_human 3 99\n", "leave now\n", "freecam 90 0.8\n", "freecam 200 1 0\n", "freecam 0 0.1 0\n", "look 0\n", "look 0 120\n", "view second\n", "aim now\n", "sweep a 45\n", "sweep a 45 0\n", "sweep a 45 99\n", "sweep a/b 45 3\n", "click\n", "# only a comment\n", "\n"):
             self.assertTrue(ss.check_text(bad), repr(bad))
 
     def test_long_line_and_many_steps(self):

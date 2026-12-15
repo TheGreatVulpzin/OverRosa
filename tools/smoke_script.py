@@ -61,6 +61,13 @@ def check_text(text):
                 ok = len(parts) == 2 and -180 <= float(parts[0]) <= 180 and -90 <= float(parts[1]) <= 90
             except ValueError:
                 ok = False
+        elif word == "freecam":
+            parts = rest.split()
+            try:
+                ok = (len(parts) == 3 and -180 <= float(parts[0]) <= 180 and 0.2 <= float(parts[1]) <= 20
+                      and -5 <= float(parts[2]) <= 5)
+            except ValueError:
+                ok = False
         elif word == "aim":
             ok = rest == ""
         elif word == "view":

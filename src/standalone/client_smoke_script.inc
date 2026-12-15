@@ -11,6 +11,9 @@
  *   aim                         raise the held weapon, as the mouse wheel does twice
  *   view first|third            third is the debug view of the key X: the camera is 4 units behind the head and does not turn, so a turn
  *                               of the player (look, sweep) shows the body from other sides
+ *   freecam ANGLE DIST UP       switch to the free camera and put it DIST units from the shoulder of the local player, UP units above it, at
+ *                               ANGLE degrees around the player (0 is behind the player, 90 is its left side), looking at the shoulder.
+ *                               "view first" or "view third" gives the view of the player back.
  *   sweep NAME STEP COUNT       COUNT captures named NAME_0, NAME_1, and so on. Before each one after the first, turn the player STEP degrees
  *   leave                       leave the game for the main menu
  */
@@ -29,7 +32,8 @@ static ScriptStep script_steps[SCRIPT_MAX_LINES];
 static int script_count;
 static float script_human_distance, script_human_down;
 static float script_yaw, script_pitch, script_turn;
-static int script_third;
+static int script_third, script_view_player;
+static float script_cam_angle, script_cam_dist, script_cam_up;
 
 enum { SCRIPT_KEY_X = 27 };
 
@@ -59,6 +63,40 @@ static void script_turn_task(void)
         player->yaw -= 6.28318531f;
 }
 
+/* On the main thread: the free camera looks at the shoulder of the local human from a place on a circle around it. */
+static void script_freecam_task(void)
+{
+    const int human_id = sr_players[cl_data_audio_camera.player >= 0 ? cl_data_audio_camera.player : 0].human_id;
+    InputCamera *camera = &((InputCamera *)sr_data_camera)[0];
+    const Human *human;
+    float target[3], yaw_of_human, dx, dz, flat;
+
+    if (human_id < 0)
+        return;
+    if (cl_data_audio_camera.player >= 0)
+        script_view_player = cl_data_audio_camera.player;
+    human = &sr_humans[human_id];
+    target[0] = human->bones[2].pos.x;
+    target[1] = human->bones[2].pos.y - 0.3f;
+    target[2] = human->bones[2].pos.z;
+    /* "Behind" is the side opposite to where the human looks, from its yaw. */
+    yaw_of_human = sr_players[cl_data_audio_camera.player >= 0 ? cl_data_audio_camera.player : 0].yaw;
+    camera->pos.x = target[0] - sinf(yaw_of_human + script_cam_angle) * script_cam_dist;
+    camera->pos.z = target[2] + cosf(yaw_of_human + script_cam_angle) * script_cam_dist;
+    camera->pos.y = target[1] + script_cam_up;
+    dx = target[0] - camera->pos.x;
+    dz = target[2] - camera->pos.z;
+    flat = sqrtf(dx * dx + dz * dz);
+    camera->yaw = atan2f(dx, -dz);
+    camera->pitch = atan2f(camera->pos.y - target[1], flat);
+    camera->zoom = camera->zoom_target = 0.0f;
+    cl_data_audio_camera.player = -1;
+    /* The free camera waits for this count to end before it follows its own place. */
+    sr_data_game.death_camera_ticks = 0;
+    fprintf(stderr, "SMOKE script freecam target=%f %f %f camera=%f %f %f yaw=%f pitch=%f\n", target[0], target[1], target[2], camera->pos.x,
+            camera->pos.y, camera->pos.z, camera->yaw, camera->pitch);
+}
+
 static void script_aim_task(void)
 {
     script_player()->move_mode = 2;
@@ -68,6 +106,8 @@ static void script_aim_task(void)
  * through extra_key, because the keyboard of the smoke client is rebuilt every frame. */
 static void script_view_task(void)
 {
+    if (cl_data_audio_camera.player < 0)
+        cl_data_audio_camera.player = script_view_player;
     if (script_third)
         sr_data_debugit = 1;
     InterlockedExchange(&extra_key, script_third ? SCRIPT_KEY_X : 0);
@@ -151,6 +191,9 @@ static int script_read(const char *path)
                    step->a < 100.0f && step->b > -10.0f && step->b < 10.0f) {
         } else if (!strcmp(step->word, "look") && sscanf(text, "%f %f", &step->a, &step->b) == 2 && step->a >= -180.0f &&
                    step->a <= 180.0f && step->b >= -90.0f && step->b <= 90.0f) {
+        } else if (!strcmp(step->word, "freecam") && sscanf(text, "%f %f %f", &step->a, &step->b, &script_cam_up) == 3 &&
+                   step->a >= -180.0f && step->a <= 180.0f && step->b >= 0.2f && step->b <= 20.0f && script_cam_up >= -5.0f && script_cam_up <= 5.0f) {
+            step->count = (int)(script_cam_up * 1000.0f);
         } else if (!strcmp(step->word, "aim") && *text == 0) {
         } else if (!strcmp(step->word, "view") && (!strcmp(text, "first") || !strcmp(text, "third"))) {
             strcpy(step->text, text);
@@ -209,6 +252,12 @@ static int script(void)
             script_yaw = step->a * 3.14159265f / 180.0f;
             script_pitch = step->b * 3.14159265f / 180.0f;
             if (!run_on_main(script_look_task))
+                return 0;
+        } else if (!strcmp(step->word, "freecam")) {
+            script_cam_angle = step->a * 3.14159265f / 180.0f;
+            script_cam_dist = step->b;
+            script_cam_up = (float)step->count / 1000.0f;
+            if (!run_on_main(script_freecam_task))
                 return 0;
         } else if (!strcmp(step->word, "aim")) {
             if (!run_on_main(script_aim_task))
