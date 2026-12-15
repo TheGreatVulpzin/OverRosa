@@ -48,6 +48,12 @@ static __inline uint32_t wire_index_bits(void)
     return sr_wide_items ? CONTENT_WIRE_WIDE_INDEX_BITS : CONTENT_WIRE_INDEX_BITS;
 }
 
+/* The bits of the vehicle of a human: 8 for the original game (the same field has 10 bits for an item), 12 for two peers of version 2. */
+static __inline uint32_t wire_vehicle_bits(void)
+{
+    return sr_wide_items ? CONTENT_WIRE_WIDE_INDEX_BITS : CONTENT_WIRE_VEHICLE_BITS;
+}
+
 void sendpacket(uint32_t ip, uint16_t port);
 void packangle(const float *angle, uint32_t bits);
 void packposition(const vec3 *pos);

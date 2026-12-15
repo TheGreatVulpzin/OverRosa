@@ -529,7 +529,7 @@ static void write_humans(const ObjectPacket *op)
         pbitwrite((const uint32_t *)&mode, 1);
         if (mode != 0)
             continue;
-        pbitwrite((const uint32_t *)&hm->vehicle_id, wire_index_bits());
+        pbitwrite((const uint32_t *)&hm->vehicle_id, wire_vehicle_bits());
         pbitwrite((const uint32_t *)&hm->vehicle_seat, 4);
         hp = (uint32_t)(hm->health + 10);
         if ((int)hp < 0)
