@@ -3,7 +3,7 @@
 It is also a viewer of the model files that the client reads (needs numpy, so run it with python -P):
 
   python -P tools/skin_draw.py <file.csm or folder> [--pose file|rest|aim] [--angle DEGREES] [--color groups|weights|plain]
-                              [--skinning linear|dual] [--shoulder SHARE] [--view front,side,back] [--out PREFIX]
+                              [--skinning linear|dual] [--shoulder SHARE] [--near BONE RADIUS] [--view front,side,back] [--out PREFIX]
 
   --pose file   the rest pose that the file has (a T pose, for example).
   --pose rest   the pose that the client gives at rest: every bone at the rest of the game, the arms down.
@@ -13,6 +13,8 @@ It is also a viewer of the model files that the client reads (needs numpy, so ru
                    but has the color of the torso is bound to the wrong joint.
   --color weights  the share of the weight that arm joints hold: dark for none, bright for all.
   --shoulder       the part of the turn of an arm that its clavicle joint follows (0 to 1, the client default is 0.3). See skin_retarget.pose.
+  --near BONE R    draw only the triangles within R (model units) of the posed joint of this bone of the game: a close view, for example --near 3 0.5 for the
+                   shoulder of the arm a.
   --skinning       linear blend skinning (what the client does today) or dual quaternion skinning (Kavan 2007).
   A folder gives all the .csm files in it, drawn together. The pictures are written as PREFIX_<view>.png (default: next to the input).
 """
@@ -163,7 +165,7 @@ def joint_owners(joints):
     return owner
 
 
-def skin_matrices(joints, pose, angle, shoulder=0.0):
+def skin_matrices(joints, pose, angle, shoulder=0.0):  # returns (R, t) per joint
     """(R Jx3x3, t Jx3) that take a point of the rest pose of the file to the pose, one for each joint."""
     np = need_numpy()
     import math
@@ -330,7 +332,7 @@ def save_image(image, path):
     Path(path).write_bytes(ms.png_encode(width, height, bytes(rgba)))
 
 
-def view_files(paths, pose="rest", angle=-150.0, color="groups", skinning="linear", views=("front", "side"), prefix=None, size=800, shoulder=0.0):
+def view_files(paths, pose="rest", angle=-150.0, color="groups", skinning="linear", views=("front", "side"), prefix=None, size=800, shoulder=0.0, near=None):
     """Draw the model files together. Return the paths of the pictures. The legend of the colors goes to the standard output."""
     np = need_numpy()
     all_points, all_tris, all_colors = [], [], []
@@ -341,7 +343,14 @@ def view_files(paths, pose="rest", angle=-150.0, color="groups", skinning="linea
             first = joints
         rot, move = skin_matrices(joints, pose, angle, shoulder)
         points = pose_points(verts, index, weight, rot, move, skinning)
-        all_colors.append(triangle_colors(tris, index, weight, joints, color))
+        colors_here = triangle_colors(tris, index, weight, joints, color)
+        if near is not None:
+            import skin_retarget as rt
+            joint = rt.bone_joints(joints)[near[0]]
+            center = rot[joint] @ np.array(rt.world_rest(joints)[joint][1]) + move[joint]
+            keep = (np.linalg.norm(points[tris] - center, axis=2) < near[1]).all(axis=1)
+            tris, colors_here = tris[keep], colors_here[keep]
+        all_colors.append(colors_here)
         all_tris.append(tris + sum(len(p) for p in all_points))
         all_points.append(points)
     points = np.concatenate(all_points)
@@ -364,6 +373,7 @@ def main(argv):
     parser.add_argument("--color", choices=("groups", "weights", "plain"), default="groups")
     parser.add_argument("--skinning", choices=("linear", "dual"), default="linear")
     parser.add_argument("--shoulder", type=float, default=0.0)
+    parser.add_argument("--near", nargs=2, type=float, metavar=("BONE", "RADIUS"))
     parser.add_argument("--view", default="front,side")
     parser.add_argument("--out", help="prefix of the pictures")
     args = parser.parse_args(argv)
@@ -373,7 +383,8 @@ def main(argv):
         raise SystemExit("no .csm file")
     prefix = args.out or str((source if source.is_dir() else source.with_suffix("")) / "view" if source.is_dir() else source.with_suffix(""))
     views = tuple(v for v in args.view.split(",") if v in ("front", "side", "back"))
-    for path in view_files(paths, args.pose, args.angle, args.color, args.skinning, views, prefix, shoulder=args.shoulder):
+    for path in view_files(paths, args.pose, args.angle, args.color, args.skinning, views, prefix, shoulder=args.shoulder,
+                              near=(int(args.near[0]), args.near[1]) if args.near else None):
         print(path)
     if args.color == "groups":
         print("colors: " + ", ".join(f"{g} {GROUP_COLORS[g]}" for g in GROUPS))

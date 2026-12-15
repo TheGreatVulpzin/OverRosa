@@ -1,7 +1,7 @@
 """Fit a skinned model file (CSMo version 2 with SKEL and SKIN) to the human of the game (slice S5c).
 
 Usage:
-  python -I tools/skin_fit.py <in.csm> <out.csm> [--scale auto|NUMBER] [--bake-pose]
+  python -I tools/skin_fit.py <in.csm> <out.csm> [--scale auto|NUMBER] [--bake-pose] [--repair-arms [RADIUS]]
   python -I tools/skin_fit.py <in.csm> --check
 
 What it does (the rule is in tools/skin_retarget.py):
@@ -12,6 +12,11 @@ What it does (the rule is in tools/skin_retarget.py):
     reader that is not the client needs the model already in the pose of the game. Without it the file keeps the rest pose that its author
     made, and the client turns each bone by a fixed offset (this is the default way, and the clips of the model stay true).
     A model that has a CLIP chunk cannot be baked, because its clips were made for the old rest pose.
+  * --repair-arms moves weight to the arm joints for the vertices near an arm. A model that was made for a pose with the arms away from the
+    body often leaves the cloth of the shoulder and the sleeve on the chest, so it tears when the arm goes up. For each vertex of the torso (the hips or the chest hold at least half of its weight) near the axis
+    of an arm (shoulder, elbow, wrist) the arm joint gets the share a * r, where r falls from 1 on the axis to 0 at RADIUS (a part of the
+    length of the upper arm, default 0.5) and a rises from 0 at the shoulder to 1 at 60 percent of the upper arm. Weight that the vertex
+    already has on the joints of the arm counts first. Nothing changes at the shoulder, so the chest stays on the chest.
   * --check prints the offsets of the 15 bones, the scale, and whether the rest pose already has the limbs along the directions of the game.
 
 It reads the file as data. It never runs anything in it.
@@ -100,8 +105,80 @@ def check(data, log=print):
     return worst
 
 
-def fit(data, scale=None, bake=False):
-    """The bytes of the fitted file."""
+def smooth(x):
+    x = min(max(x, 0.0), 1.0)
+    return x * x * (3.0 - 2.0 * x)
+
+
+def closest_on_chain(point, chain):
+    """(u, distance) of the nearest point of a chain of points. u counts the segments: 0 at the first point, 1 at the second, and so on."""
+    best = (0.0, float("inf"))
+    for k in range(len(chain) - 1):
+        a, b = chain[k], chain[k + 1]
+        ab = rt.sub(b, a)
+        length2 = rt.dot(ab, ab)
+        t = 0.0 if length2 < 1e-12 else min(max(rt.dot(rt.sub(point, a), ab) / length2, 0.0), 1.0)
+        d = math.dist(point, rt.add(a, tuple(c * t for c in ab)))
+        if d < best[1]:
+            best = (k + t, d)
+    return best
+
+
+def repair_arms(verts, skin, joints, rest, radius=0.5):
+    """The skin bytes with weight moved to the arm joints near each arm (see the text at the top). joints and rest: the skeleton and its world rest."""
+    where = rt.bone_joints(joints)
+    owner = []
+    for parent, bone, _, _ in joints:
+        owner.append(bone if bone != rt.NO_BONE else (owner[parent] if parent >= 0 else None))
+    arms = []
+    for first in (3, 6):
+        if all(b in where for b in (first, first + 1, first + 2)):
+            chain = [rest[where[b]][1] for b in (first, first + 1, first + 2)]
+            upper = math.dist(chain[0], chain[1])
+            if upper > 1e-6:
+                arms.append((chain, [where[first], where[first + 1], where[first + 2]],
+                             {k for k, o in enumerate(owner) if o in (first, first + 1, first + 2)}, upper))
+    out = bytearray(skin)
+    for n, v in enumerate(verts):
+        weights = {}
+        for slot in range(4):
+            w = skin[n * 8 + 4 + slot]
+            if w:
+                weights[skin[n * 8 + slot]] = weights.get(skin[n * 8 + slot], 0.0) + w / 255.0
+        changed = False
+        # Only cloth of the torso: the hair and the head must not follow an arm.
+        if sum(w for j, w in weights.items() if owner[j] in (0, 1)) < 0.5:
+            continue
+        for chain, targets, subtree, upper in arms:
+            u, d = closest_on_chain(v, chain)
+            share = min(1.0, d / (radius * upper))
+            along = 1.0 if u >= 0.6 else smooth(u / 0.6)
+            want = (1.0 - smooth(share)) * along
+            have = sum(w for j, w in weights.items() if j in subtree)
+            if want <= have + 1e-6:
+                continue
+            target = targets[min(int(u), 2)]
+            other = 1.0 - have
+            scale = (1.0 - want) / other if other > 1e-9 else 0.0
+            for j in list(weights):
+                if j not in subtree:
+                    weights[j] *= scale
+            weights[target] = weights.get(target, 0.0) + (want - have)
+            changed = True
+        if not changed:
+            continue
+        top = sorted(weights.items(), key=lambda item: -item[1])[:4]
+        total = sum(w for _, w in top)
+        values = [int(w / total * 255.0 + 0.5) for _, w in top]
+        values[0] += 255 - sum(values)
+        for slot in range(4):
+            out[n * 8 + slot] = top[slot][0] if slot < len(top) else 0
+            out[n * 8 + 4 + slot] = values[slot] if slot < len(top) else 0
+    return bytes(out)
+
+
+def fit(data, scale=None, bake=False, repair=None):
+    """The bytes of the fitted file. repair: the radius for repair_arms, or None."""
     chunks = read_chunks(data)
     tags = [t for t, _ in chunks]
     if b"SKEL" not in tags or b"SKIN" not in tags or b"VERT" not in tags:
@@ -125,14 +202,18 @@ def fit(data, scale=None, bake=False):
     if b"NORM" in body:
         normals = [struct.unpack_from("<3f", body[b"NORM"], 12 * k) for k in range(len(body[b"NORM"]) // 12)]
     new_joints = fitted
+    skin = body[b"SKIN"]
+    if len(skin) != len(verts) * 8:
+        raise FitError("the SKIN chunk does not match the VERT chunk")
+    if any(skin[n * 8 + slot] >= len(joints) for n in range(len(verts)) for slot in range(4) if skin[n * 8 + 4 + slot]):
+        raise FitError("a vertex uses a joint that does not exist")
+    if repair is not None:
+        skin = repair_arms(verts, skin, fitted, old_rest, repair)
     if bake:
         try:
             worlds = rt.pose(fitted, {}, (0.0, 0.0, 0.0))
         except ValueError as error:
             raise FitError(str(error))
-        skin = body[b"SKIN"]
-        if len(skin) != len(verts) * 8:
-            raise FitError("the SKIN chunk does not match the VERT chunk")
         moved, turned = [], []
         for n, v in enumerate(verts):
             x = [0.0, 0.0, 0.0]
@@ -166,6 +247,8 @@ def fit(data, scale=None, bake=False):
             content = b"".join(struct.pack("<3f", *(mc.f32(c) for c in v)) for v in verts)
         elif tag == b"NORM" and normals is not None:
             content = b"".join(struct.pack("<3f", *(mc.f32(c) for c in n)) for n in normals)
+        elif tag == b"SKIN":
+            content = skin
         elif tag == b"SKEL":
             content = write_skeleton(new_joints)
         elif tag == b"CLIP":
@@ -215,6 +298,7 @@ def main(argv):
     parser.add_argument("output", nargs="?")
     parser.add_argument("--scale", default="auto", help="auto (the legs of the game) or a number")
     parser.add_argument("--bake-pose", action="store_true", help="move the model to the rest pose of the game")
+    parser.add_argument("--repair-arms", nargs="?", const=0.5, type=float, metavar="RADIUS", help="move weight to the arm joints near each arm")
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args(argv)
     try:
@@ -225,7 +309,7 @@ def main(argv):
         if not args.output:
             parser.error("give an output file")
         number = None if args.scale == "auto" else float(args.scale)
-        out = fit(data, number, args.bake_pose)
+        out = fit(data, number, args.bake_pose, args.repair_arms)
     except (FitError, mc.ConvertError, OSError, ValueError, struct.error) as error:
         print(f"skin_fit: {error}", file=sys.stderr)
         return 1

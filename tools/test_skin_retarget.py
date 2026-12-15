@@ -77,6 +77,38 @@ class RuleTests(unittest.TestCase):
         for k in range(11, 17):
             self.assertLess(math.dist(shared[k][1], plain[k][1]), 1e-9)
 
+    def test_repair_arms_moves_weight_to_the_arm(self):
+        joints = fixture_clavicle = t_pose_clavicle()
+        rest = rt.world_rest(joints)
+        verts = [(-0.35, 1.5, 0.0),   # on the upper arm axis, bound to the chest
+                 (-0.2, 1.5, 0.0),    # at the shoulder
+                 (0.0, 1.3, 0.0),     # the middle of the chest
+                 (-0.35, 1.7, 0.0),   # too far from the arm
+                 (-0.65, 1.5, 0.0),   # on the lower arm, bound to the chest and the hips
+                 (-0.35, 1.5, 0.0)]   # on the axis, already bound to the arm
+        chest = [(1, 255)]
+        entries = [chest, chest, chest, chest, [(1, 128), (0, 127)], [(5, 255)]]
+        skin = b"".join(bytes([e[k][0] if k < len(e) else 0 for k in range(4)] + [e[k][1] if k < len(e) else 0 for k in range(4)]) for e in entries)
+        out = sf.repair_arms(verts, skin, joints, rest)
+
+        def weights(n):
+            return {out[n * 8 + k]: out[n * 8 + 4 + k] for k in range(4) if out[n * 8 + 4 + k]}
+
+        for n in range(len(verts)):
+            self.assertEqual(sum(weights(n).values()), 255, n)
+        self.assertGreater(weights(0).get(5, 0), 200)          # nearly all on the upper arm joint
+        self.assertEqual(weights(1), {1: 255})                  # the shoulder stays on the chest
+        self.assertEqual(weights(2), {1: 255})
+        self.assertEqual(weights(3), {1: 255})
+        self.assertGreater(weights(4).get(6, 0), 200)          # the lower arm joint
+        self.assertEqual(weights(5), {5: 255})                  # it already has the arm
+
+    def test_repair_arms_through_fit(self):
+        joints = t_pose()
+        data = model_file(joints)
+        out = sf.fit(data, 1.0, False, 0.5)
+        self.assertEqual(len(out), len(data))
+
     def test_qpow(self):
         half = math.radians(100) / 2
         q = (0.0, math.sin(half), 0.0, math.cos(half))
