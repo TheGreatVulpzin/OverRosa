@@ -25,6 +25,16 @@ jobs:
         run: python tools/net/test_srpacket.py
       - name: Python syntax of the tools
         run: python -m compileall -q tools instrumentation
+      - name: Tests of the tools for models and pictures
+        run: |
+          python -I tools/test_model_convert.py
+          python -I tools/test_model_split.py
+          python -I tools/test_mesh_simplify.py
+          python -I tools/test_dds_encode.py
+      - name: Tests of the tools for the base, the gate and the packs
+        run: |
+          python -I tools/test_export_base_patches.py
+          python -I tools/test_gate.py
 
   windows:
     runs-on: windows-latest
