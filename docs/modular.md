@@ -53,7 +53,7 @@ Checked in the code on 2026-12-04:
 | S1 | Registries for sounds, textures, models and human looks | Plays as before | No | Built |
 | S2 | Presentation API: sounds and HUD widgets | Ignores the packets | Yes, to call them | Built |
 | S2b | Presentation API: effects, entity looks, camera, tint, sky, marker, tags and text | Ignores the packets | Yes | Built (2026-12-10) |
-| S3 | Items and weapons as data (`items/<file>.ini`) | Refused or held | Yes, for the shop and rules | Part built: records, catalog, table, draw (see S3) |
+| S3 | Items and weapons as data (`items/<file>.ini`) | Refused or held | Yes, for the shop and rules | Built for data: records, catalog, table, draw, shop labels. New behaviors are S8 (see S3) |
 | S4 | Cars from templates (`content/<file>.ini`, `type=vehicle`) | Refused or held | Yes, to spawn and sell | Part built: records, catalog, table, model, car market (see S4) |
 | S5 | Generic objects as data: props and custom vehicles | Refused or held | Yes | Part built: custom bodies in `content/` (2026-12-11). The rest is the last work (D5) |
 | S5b | Map formats with chunks: roles, shops, anchors, props and meta | Refused or held | Yes | Steps 1 to 3 built (see S5b for what is not done) |
@@ -64,6 +64,7 @@ Checked in the code on 2026-12-04:
 | S9 | The SDK for a person and for an AI: one command, JSON output, a check with the rules of the client, schemas, examples | Not affected | No | Not started (parts exist: `model_split --list`, `--skip`, `--settings`) |
 | S10 | A tool for modders (a screen over the SDK of S9) | Not affected | No | Idea, after S9 |
 | S11 | The compatibility pipeline: OpenSubRosa, OverRosa and SubVulpes move together and nothing breaks | Not affected | Yes, for the conformance run | Not started |
+| S12 | Texts of the game as data: names of weapons, items and other things, and companies (add, rename, remove, tied to the map) | Refused or held | Yes | Idea, written 2026-12-14 |
 
 ### Done and missing (2026-12-04, updated 2026-12-13)
 
@@ -153,9 +154,29 @@ Built (2026-12-10), with three more primitives that the owner asked for: a camer
 - Built (2026-12-10), first part: `src/common/item_records.c` reads the sections and checks every field (tests: `test_item_records`). `src/common/item_catalog.c` gives the numbers, from `CONTENT_ITEM_TYPES_BASE`, in the order of the mods and of the files (tests: `test_item_catalog`). `src/game/item_mods.c` puts the records in the item type table on the server (at the start, with the map rule) and on the client (at the start, at the start and the end of a session, and when the local mods change) (test: `test_item_mods`). The slot `items/*.ini` is a world slot, so the host checks each file (`test_host`) and a mod with records is a world mod. The new types end at `CONTENT_ITEM_TYPES_WIRE` (256), because the shop rows and the HUD hold a type in 8 bits. The draw code takes the model and the texture of a new type from the registries (`frame_item_model`), and a type with no model shows the briefcase.
 - Built, second part (2026-12-10): the host serves a file of item records without the keys of the server group (`host_read_for_client`): the size and the hash in the offer, the batch and the single download all use these bytes, and the game of the server reads the whole file from its own disk (test: `test_host`). The key `fits_in=` gives the row of a new type: names of base types (by their names in the game) or of other records of the same mod. The sound of the shot comes from `sound_fire=` when the file is loaded. The scenario `modregistry` has a mod with two records and checks the numbers, the fields, that the client has no price, the files, the `fits_in` rows, and that the types go when the player leaves.
 - Built, third part (2026-12-10): the key `shop=1` (server group) puts the type in every gun store, after the 10 rows of the base game, up to 16 rows (`economy_gunmarket`). The client reads a shop of at most 16 rows and drops a shop of a building that the city does not have. The keys `bullet_mass`, `bullet_drag`, `bullet_caliber` and `bullet_length` (shared group, all four or none) give the item its own bullet type, numbered from `BULLET_TYPES_BASE` (4). A bullet number that no table holds gives type 0, also for a number that a server sends in event 1 (tests: `test_item_mods`, `test_item_records`).
-- Not built yet: rules that put a new item in a building of another kind (they need the server of SubVulpes) and a smoke scenario that buys and fires the gun.
+- Built (2026-12-15), fourth part: a shop label already puts an item in a shop of another kind (`shop=<label>`, and the label of the building comes from the map, S5b), so the rule that was missing here exists. `test_item_mods` now also runs the simulation of the server with new types: `createitem` takes the mass, the ammo, the inertia and `client_param` of the record, and `linkitemtoitem` follows `fits_in` for new types and for base types (a gun holds one magazine, a type that the record does not name is refused).
+- What stays outside S3: an item with a new behavior (a heal, a tool, a container with its own rules) is by code, so it belongs to S8 (scripts). The data record gives a new gun, a new magazine, a new prop and a new item with an own model, texture, sounds, price and shop. The smoke scenario that buys and fires a gun with a real server is still open, and it is optional: the unit tests cover each step.
 - Test: a mod with one gun. A test compares the record that the server reads with the record that the client reads. A smoke scenario buys the gun and fires it. A synthetic test in the game checks with a new item.
 - Risk: this slice touches the simulation of the game. Run the checks of the shared game code.
+
+### S12. Texts of the game as data (idea, written 2026-12-14)
+
+The owner wants a better way to change the texts of the game. A mod must be able to:
+
+- change and show the name of a weapon, an item, and other things that have a name in the game (a car, a place, a menu line);
+- add companies, rename them, or remove them. The companies are part of the map (S5b): the map says which buildings belong to a company, so a mod that removes a company must also say what its buildings become;
+- other texts of the game, such as the lines of the mission screen that now say "Megacorp" and "corporation".
+
+Draft of the design, to settle before any code:
+
+- One file kind, `text/<file>.ini` (a new slot of the fixed table, with limits), with a section for each group of texts: `[names]`, `[companies]`, `[lines]`. The key is a stable id (for an item, its record name from S3), the value is the text.
+- Every text has a size limit and a character set (the font of the game), and the client checks each one. A text is data only, never code.
+- A name from a record (`name=` in `items/*.ini`) stays the first choice. S12 covers the base things that have no record: the 27 base items, the base cars, and the fixed lines.
+- A language is a mod. Two mods that change the same text follow the order of the offer (the later wins).
+- Companies need a company table with a limit, like the item table. The map (S5b meta chunk) points at a company by number, and a map with a removed company needs a stand-in rule (S7).
+- A vanilla client keeps the base texts, so a server with this mod holds or refuses it, like S3.
+
+Open questions: where the game keeps each text today (the hook list in `docs/hooks.md`), how many companies the code allows, and whether a name change must reach the plugin API of SubVulpes.
 
 ### S4. Cars from templates
 
