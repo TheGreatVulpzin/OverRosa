@@ -133,6 +133,20 @@ class SimplifyTests(unittest.TestCase):
         self.assertGreater(left, 0)
         self.assertGreater(right, 0)
 
+    def test_each_place_of_the_result_is_a_place_of_the_input(self):
+        places, tris, uvs = sphere(12, 16)
+        out_places, out_tris, out_uvs, origin = ms.simplify_origin(places, tris, uvs, 80)
+        self.assertEqual(len(origin), len(out_places))
+        for place, source in zip(out_places, origin):
+            self.assertEqual(place, places[source])
+        self.assertEqual(len(set(origin)), len(origin))
+
+    def test_weld_origin_names_the_first_place(self):
+        places, tris, first = ms.weld_origin([(0, 0, 0), (1, 0, 0), (0, 0, 0), (0, 1, 0)], [(0, 1, 3), (2, 1, 3)])
+        self.assertEqual(len(places), 3)
+        self.assertEqual(first, [0, 1, 3])
+        self.assertEqual(tris, [(0, 1, 2), (0, 1, 2)])
+
     def test_weld_merges_places_at_one_point(self):
         places = [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, 0.0), (0.0, 1.0, 0.0)]
         welded, tris = ms.weld(places, [(0, 1, 3), (2, 3, 1)])

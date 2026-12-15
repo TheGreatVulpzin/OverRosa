@@ -3,6 +3,7 @@
 Usage:
   python -I tools/skin_convert.py <in.glb|in.vrm> <out.csm> [--scale S] [--map x,y,z] [--flip-v] [--bones bones.ini]
         [--no-bones] [--skin N] [--clip-fps N] [--no-clips]
+  python -I tools/skin_convert.py <in.glb|in.vrm> <out folder> --split [--prefix NAME] [--tris N] [--dds] [...]
 
 The file has the same VERT, TRIS and TEXC chunks as tools/model_convert.py, with the model at its rest pose, and the chunks SKEL,
 SKIN and CLIP (layouts in src/common/media_check.h). The client never reads glTF or VRM.
@@ -11,12 +12,16 @@ What the tool does:
   * The rest pose is the one of the nodes: each place is the sum of its joints, weighted, as in the modeling tool.
   * The joints that map to a bone of the human of the game keep their bone number. They are found by the names of the humanoid of VRM,
     Mixamo, Rigify and Unity, or by a file --bones (lines "<name of the joint>=<bone>"). With --no-bones the joints are free (a prop).
-  * The skeleton has at most 64 joints. The joints that map to a bone stay. The others stay in the order of their total weight. The weight
+  * The skeleton has at most 128 joints. The joints that map to a bone stay. The others stay in the order of their total weight. The weight
     of a joint that goes passes to its nearest ancestor that stays.
   * A vertex keeps its 4 largest joints. The 8 bit weights sum to 255.
   * A clip is an animation of the file. Its keys come from the times of the channels of all the nodes, and the pose of each joint is
     worked out from the whole tree, so a joint whose parent in the file is not a joint still moves right. More than 256 times need
     --clip-fps (the keys are sampled at that rate). Only translation and rotation are kept.
+
+With --split the output is a folder, as in tools/model_split.py: one part for each material with its picture, the triangles reduced to
+--tris in all. Every part has the same SKEL and CLIP chunks and its own SKIN chunk. The reduction keeps a vertex of the model (it never
+makes a new one), so each vertex that stays keeps its own weights. Run tools/skin_report.py to see the weights and the error of a pose.
 
 The tool reads the file as data. It never runs anything in it.
 """
@@ -31,7 +36,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import model_convert as mc  # noqa: E402
 import model_split as ms  # noqa: E402
 
-MAX_JOINTS = 64
+MAX_JOINTS = 128
 MAX_CLIPS = 16
 MAX_KEYS = 256
 MIN_SECONDS = 0.05
@@ -549,96 +554,129 @@ def convert(data, scale=1.0, axes="x,y,z", flip_v=False, bones_text="", use_bone
         raise SkinError("the file has a field of a wrong type or a wrong value")
 
 
+class SkinPlan:
+    """The skeleton, the choice of joints and the clips of one model. A part of a model (one material) gets its own SKIN chunk from it, and
+    all parts get the same SKEL and CLIP chunks. It holds plain data, so a process of a pool can take it."""
+
+    def __init__(self, doc, binary, joint_nodes, worlds, weight_lists, m, to_new, bones_text="", use_bones=True, fps=0, clips=True):
+        nodes = ms.need_list(doc, "nodes")
+        self.names = [str(nodes[n].get("name", f"joint{i}")) for i, n in enumerate(joint_nodes)]
+        parents_all = find_parents(doc, joint_nodes)
+        world_pos = [to_new((worlds[n][12], worlds[n][13], worlds[n][14])) for n in joint_nodes]
+        bones_map = parse_bones_file(bones_text) if bones_text else {}
+        self.bones_all = assign_bones(doc, joint_nodes, self.names, bones_map, use_bones, [p[0] for p in world_pos])
+        influence = [e for e in weight_lists if e]
+        keep = choose_joints(len(joint_nodes), parents_all, self.bones_all, influence, MAX_JOINTS)
+        kept = set(keep)
+        self.new_parent = {}
+        for i in keep:
+            at = parents_all[i]
+            while at != -1 and at not in kept:
+                at = parents_all[at]
+            self.new_parent[i] = at
+        # A joint that goes passes its weight to its nearest ancestor that stays (the first joint when none does).
+        self.heir = {}
+        for i in range(len(joint_nodes)):
+            at = i
+            while at != -1 and at not in kept:
+                at = parents_all[at]
+            self.heir[i] = at if at != -1 else keep[0]
+        self.order = sorted(keep, key=lambda i: (depth(self.new_parent, i), i))
+        self.index_of = {i: n for n, i in enumerate(self.order)}
+        self.root = self.index_of[keep[0]]
+        self.hips = next((self.index_of[i] for i in self.order if self.bones_all[i] == 0), self.root)
+        self.joint_count = len(joint_nodes)
+        self.parents_all = parents_all
+        self.joint_nodes = joint_nodes
+
+        def local_pose(i, worlds_now):
+            w = worlds_now[joint_nodes[i]]
+            q = rotate_by_map(m, rotation_of(w))
+            t = to_new((w[12], w[13], w[14]))
+            p = self.new_parent[i]
+            if p == -1:
+                return q, t
+            wp = worlds_now[joint_nodes[p]]
+            qp = rotate_by_map(m, rotation_of(wp))
+            tp = to_new((wp[12], wp[13], wp[14]))
+            d = (t[0] - tp[0], t[1] - tp[1], t[2] - tp[2])
+            return quat_mul(quat_conj(qp), q), quat_rotate(quat_conj(qp), d)
+
+        skel = bytearray(struct.pack("<I", len(self.order)))
+        for i in self.order:
+            q, t = local_pose(i, worlds)
+            bone = self.bones_all[i]
+            parent = -1 if self.new_parent[i] == -1 else self.index_of[self.new_parent[i]]
+            skel += struct.pack("<iI3f4f", parent, NO_BONE if bone is None else bone, *t, *q)
+        self.skel = bytes(skel)
+        self.clip = None
+        if clips:
+            made = build_clips(doc, binary, joint_nodes, self.order, self.new_parent, fps, local_pose)
+            if made:
+                self.clip = clip_chunk(made, self.order, self.index_of)
+
+    def reduce(self, entries):
+        """The weights of a place after the joints are cut: [(index in the skeleton, weight)], at most 4, largest first, as 8 bit numbers
+        that sum to 255."""
+        merged = {}
+        for j, w in entries or []:
+            merged[self.heir[j]] = merged.get(self.heir[j], 0.0) + w
+        if not merged:
+            # A place with no skin follows the hips.
+            return [(self.hips, 255)]
+        top = sorted(merged.items(), key=lambda kv: -kv[1])[:4]
+        total = sum(w for _, w in top)
+        shares = [w / total * 255 for _, w in top]
+        weights = [int(x) for x in shares]
+        for k in sorted(range(len(top)), key=lambda k: -(shares[k] - weights[k]))[:255 - sum(weights)]:
+            weights[k] += 1
+        return [(self.index_of[j], w) for (j, _), w in zip(top, weights)]
+
+    def skin_chunk(self, weight_lists):
+        out = bytearray()
+        for entries in weight_lists:
+            red = self.reduce(entries)
+            slots = [j for j, _ in red]
+            weights = [w for _, w in red]
+            while len(slots) < 4:
+                slots.append(slots[0])
+                weights.append(0)
+            out += bytes(slots) + bytes(weights)
+        return bytes(out)
+
+    def add_to_part(self, model, weight_lists):
+        body = model + mc.chunk(b"SKEL", self.skel) + mc.chunk(b"SKIN", self.skin_chunk(weight_lists))
+        if self.clip is not None:
+            body += mc.chunk(b"CLIP", self.clip)
+        if len(body) > mc.MAX_FILE:
+            fail("a part is larger than 1 MB with the skin and the clips. Use --clip-fps with a lower number, or fewer clips")
+        return body
+
+
 def convert_document(doc, binary, scale, axes, flip_v, bones_text, use_bones, skin_index, fps, clips):
     rows = mc.parse_map(axes)
     if not mc.finite(scale) or scale == 0.0:
         fail("--scale must be a finite number that is not 0")
     m = axes_matrix(rows, scale)
     positions, uvs, tris, influence, joint_nodes, worlds = read_skinned(doc, binary, skin_index)
-    nodes = ms.need_list(doc, "nodes")
-    names = [str(nodes[n].get("name", f"joint{i}")) for i, n in enumerate(joint_nodes)]
-    parents_all = find_parents(doc, joint_nodes)
-    world_pos = [map_point(m, scale, (worlds[n][12], worlds[n][13], worlds[n][14])) for n in joint_nodes]
-    bones_map = parse_bones_file(bones_text) if bones_text else {}
-    bones_all = assign_bones(doc, joint_nodes, names, bones_map, use_bones, [p[0] for p in world_pos])
-    keep = choose_joints(len(joint_nodes), parents_all, bones_all, influence, MAX_JOINTS)
-    kept = set(keep)
-    # Parent of a kept joint: its nearest kept ancestor. A dropped joint passes its weight to that ancestor.
-    new_parent = {}
-    for i in keep:
-        at = parents_all[i]
-        while at != -1 and at not in kept:
-            at = parents_all[at]
-        new_parent[i] = at
-    heir = {}
-    for i in range(len(joint_nodes)):
-        at = i
-        while at != -1 and at not in kept:
-            at = parents_all[at]
-        heir[i] = at if at != -1 else keep[0]
-    order = sorted(keep, key=lambda i: (depth(new_parent, i), i))
-    index_of = {i: n for n, i in enumerate(order)}
-    # The rest pose of each joint: rotation and position of the world matrix, in the axes of --map.
-    world_rot = {}
-    for i in order:
-        w = worlds[joint_nodes[i]]
-        q = rotate_by_map(m, rotation_of(w))
-        world_rot[i] = q
-
-    def local_pose(i, worlds_now):
-        w = worlds_now[joint_nodes[i]]
-        q = rotate_by_map(m, rotation_of(w))
-        t = map_point(m, scale, (w[12], w[13], w[14]))
-        p = new_parent[i]
-        if p == -1:
-            return q, t
-        wp = worlds_now[joint_nodes[p]]
-        qp = rotate_by_map(m, rotation_of(wp))
-        tp = map_point(m, scale, (wp[12], wp[13], wp[14]))
-        d = (t[0] - tp[0], t[1] - tp[1], t[2] - tp[2])
-        return quat_mul(quat_conj(qp), q), quat_rotate(quat_conj(qp), d)
-
-    # The mesh in the new axes, and the skin.
+    plan = SkinPlan(doc, binary, joint_nodes, worlds, influence, m, lambda p: map_point(m, scale, p), bones_text, use_bones, fps, clips)
     mesh = mc.Mesh()
     mesh.verts = positions
     mesh.tris = tris
     mesh.uvs = [tuple((u, v) for (u, v) in (uvs[t[0]], uvs[t[1]], uvs[t[2]])) for t in tris]
     mesh = mc.transform(mesh, scale, rows, flip_v)
-    skin_bytes = bytearray()
-    for entries in influence:
-        merged = {}
-        for j, w in entries:
-            merged[heir[j]] = merged.get(heir[j], 0.0) + w
-        if not merged:
-            merged = {keep[0]: 1.0}
-        top = sorted(merged.items(), key=lambda kv: -kv[1])[:4]
-        total = sum(w for _, w in top)
-        shares = [w / total * 255 for _, w in top]
-        weights = [int(s) for s in shares]
-        order_rest = sorted(range(len(top)), key=lambda k: -(shares[k] - weights[k]))
-        for k in order_rest[:255 - sum(weights)]:
-            weights[k] += 1
-        slots = [index_of[j] for j, _ in top]
-        while len(slots) < 4:
-            slots.append(slots[0])
-            weights.append(0)
-        skin_bytes += bytes(slots) + bytes(weights)
-    # The skeleton.
-    skel = bytearray(struct.pack("<I", len(order)))
-    for i in order:
-        q, t = local_pose(i, worlds)
-        bone = bones_all[i]
-        parent = -1 if new_parent[i] == -1 else index_of[new_parent[i]]
-        skel += struct.pack("<iI3f4f", parent, NO_BONE if bone is None else bone, *t, *q)
-    body = mc.write_csm2(mesh, False)
-    body += mc.chunk(b"SKEL", bytes(skel)) + mc.chunk(b"SKIN", bytes(skin_bytes))
-    if clips:
-        made = build_clips(doc, binary, joint_nodes, order, new_parent, fps, lambda i, w: local_pose(i, w))
-        if made:
-            body += mc.chunk(b"CLIP", clip_chunk(made, order, index_of))
-    if len(body) > mc.MAX_FILE:
-        fail("the file is larger than 1 MB. Use --clip-fps with a lower number, or fewer clips")
-    return body
+    return plan.add_to_part(mc.write_csm2(mesh, False), influence)
+
+
+def split_plan_factory(bones_text="", use_bones=True, fps=0, clips=True):
+    """For model_split.convert(skin=...): builds the plan from the groups of the file, after the fit into the cube."""
+    def make(doc, binary, groups, info, to_new, factor, rows):
+        if "joints" not in info:
+            fail("the file has no skin. Use tools/model_split.py without --skin")
+        m = axes_matrix(rows, 1.0)
+        lists = [e for g in groups.values() for e in g.weights]
+        return SkinPlan(doc, binary, info["joints"], info["worlds"], lists, m, to_new, bones_text, use_bones, fps, clips)
+    return make
 
 
 def depth(parents, i):
@@ -703,9 +741,23 @@ def main(argv):
     parser.add_argument("--skin", type=int, default=0, help="the number of the skin of the file")
     parser.add_argument("--clip-fps", type=float, default=0.0, help="sample the clips at this rate")
     parser.add_argument("--no-clips", action="store_true")
+    parser.add_argument("--split", action="store_true",
+                        help="the output is a folder: one part for each material with its picture, as tools/model_split.py, all with one skeleton")
+    parser.add_argument("--prefix", default="part", help="with --split, the name of the parts")
+    parser.add_argument("--tris", type=int, default=ms.DEFAULT_TRIS, help="with --split, the triangles of all the parts")
+    parser.add_argument("--dds", action="store_true", help="with --split, write the pictures as DXT1 (needs numpy)")
     args = parser.parse_args(argv)
     try:
         text = Path(args.bones).read_text(encoding="utf-8") if args.bones else ""
+        if args.split:
+            files = ms.convert(Path(args.input).read_bytes(), args.prefix, total=args.tris, axes=args.map, flip_v=not args.flip_v, dds=args.dds,
+                               skin=split_plan_factory(text, not args.no_bones, args.clip_fps, not args.no_clips))
+            for name, data in files.items():
+                target = Path(args.output) / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(data)
+            print(f"{len(files)} files in {args.output}")
+            return 0
         out = convert(Path(args.input).read_bytes(), args.scale, args.map, args.flip_v, text, not args.no_bones, args.skin,
                       args.clip_fps, not args.no_clips)
     except (SkinError, OSError, UnicodeDecodeError) as error:

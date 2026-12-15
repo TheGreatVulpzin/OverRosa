@@ -58,18 +58,18 @@ const char *media_check_dds(const uint8_t *file, size_t size, DdsView *view);
 #define MEDIA_CSM2_SMOOTH (-1)
 
 /* Skin and clips of a model of version 2 (slice S5c). The chunks SKEL, SKIN and CLIP are all little endian:
- *   SKEL  u32 count (1 to 64), then for each joint 36 bytes: i32 parent (-1 for a root, else a lower joint number), u32 bone
+ *   SKEL  u32 count (1 to 128), then for each joint 36 bytes: i32 parent (-1 for a root, else a lower joint number), u32 bone
  *         (0 to 14, the bone of the human of the game, or 0xffffffff for none; a bone at most once), f32 position[3] and a unit
  *         quaternion f32 rotation[4] (x, y, z, w) of the rest pose, in the space of the parent. The vertices of the model are in the
  *         rest pose.
  *   SKIN  for each vertex of the model 8 bytes: u8 joint[4] and u8 weight[4]. The 4 weights sum to 255. A joint with weight 0
  *         has any joint number that exists.
  *   CLIP  u32 count (1 to 16), then for each clip: char name[16] (a to z, 0 to 9 and "_", padded with zero bytes, a name once),
- *         f32 length in seconds (0.05 to 60), u32 track count (up to 64), then for each track: u32 joint (a joint once in a clip),
+ *         f32 length in seconds (0.05 to 60), u32 track count (up to the joint count), then for each track: u32 joint (a joint once in a clip),
  *         u32 rotation keys (0 to 256), u32 position keys (0 to 256), the rotation keys (f32 time, f32 quaternion[4]) and the
  *         position keys (f32 time, f32 position[3]). The times of a track rise and stay from 0 to the length.
  * SKIN and CLIP need SKEL. A file with a bad number in these chunks is refused whole. */
-#define MEDIA_SKIN_MAX_JOINTS 64u
+#define MEDIA_SKIN_MAX_JOINTS 128u
 #define MEDIA_SKIN_BONES 15u
 #define MEDIA_SKIN_NO_BONE 0xffffffffu
 #define MEDIA_SKIN_JOINT_SIZE 36u

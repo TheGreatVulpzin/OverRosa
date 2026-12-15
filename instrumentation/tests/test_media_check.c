@@ -901,8 +901,8 @@ static void test_skin(void)
     at = make_skinned(&m, 1);
     put_le(m.bytes + at.skel, 0);
     check("skin: no joint", media_check_csm(m.bytes, m.size, NULL) != NULL);
-    put_le(m.bytes + at.skel, 65);
-    check("skin: 65 joints", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    put_le(m.bytes + at.skel, 129);
+    check("skin: 129 joints", media_check_csm(m.bytes, m.size, NULL) != NULL);
 
     at = make_skinned(&m, 1);
     put_le(m.bytes + at.skel + 40, 1);

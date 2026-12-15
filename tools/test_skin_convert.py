@@ -108,6 +108,16 @@ class Tests(unittest.TestCase):
         skel = chunks(sc.convert(make_glb(), axes="x,z,-y"))[b"SKEL"]
         self.assertAlmostEqual(struct.unpack_from("<3f", skel, 48)[2], -1.0, 5)
 
+    def test_split_parts_share_the_skeleton(self):
+        import model_split as ms
+        files = ms.convert(make_glb(), "p", total=100, log=lambda *a: None, skin=sc.split_plan_factory())
+        c = chunks(files["model/p_0.csm"])
+        self.assertEqual(struct.unpack_from("<I", c[b"SKEL"])[0], 2)
+        self.assertEqual(len(c[b"SKIN"]), len(c[b"VERT"]) // 12 * 8)
+        for v in range(len(c[b"SKIN"]) // 8):
+            self.assertEqual(sum(c[b"SKIN"][v * 8 + 4:v * 8 + 8]), 255)
+        self.assertIn(b"CLIP", c)
+
     def test_refusals(self):
         with self.assertRaises(sc.SkinError):
             sc.convert(b"not a glb")
