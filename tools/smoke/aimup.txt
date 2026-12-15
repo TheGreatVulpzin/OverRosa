@@ -1,0 +1,15 @@
+# The shoulder of the skinned body when the player aims up (S5c). Run:
+#   python -I tools/smoke_script.py tools/smoke/aimup.txt --files work/avatar/fit
+# The view "third" is the debug view of the key X: a fixed camera behind the head. The sweep turns the player and takes a capture at each step.
+env SR_SKIN_BODY=ds
+click Demo
+wait 40
+aim
+view third
+look 0 -60
+wait 60
+sweep aimup 45 8
+look 0 0
+wait 40
+sweep level 90 4
+leave

@@ -55,6 +55,23 @@ def check_text(text):
                 ok = len(parts) == 2 and 0.5 < a < 100 and -10 < b < 10
             except (ValueError, IndexError):
                 ok = False
+        elif word == "look":
+            parts = rest.split()
+            try:
+                ok = len(parts) == 2 and -180 <= float(parts[0]) <= 180 and -90 <= float(parts[1]) <= 90
+            except ValueError:
+                ok = False
+        elif word == "aim":
+            ok = rest == ""
+        elif word == "view":
+            ok = rest in ("first", "third")
+        elif word == "sweep":
+            parts = rest.split()
+            try:
+                ok = (len(parts) == 3 and 0 < len(parts[0]) < 40 and not any(c in parts[0] for c in "/\\:")
+                      and -180 <= float(parts[1]) <= 180 and 1 <= int(parts[2]) <= 72)
+            except ValueError:
+                ok = False
         elif word == "leave":
             ok = rest == ""
         if not ok:

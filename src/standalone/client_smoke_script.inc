@@ -7,6 +7,11 @@
  *   wait FRAMES                 wait until the game screen shows, then for this many frames (use it after "click Demo")
  *   spawn_human DISTANCE DOWN   one more human, DISTANCE units in front of the camera and DOWN units under it, facing the camera
  *   shot NAME                   take a capture
+ *   look YAW PITCH              turn the view of the local player, in degrees (yaw -180 to 180, pitch -90 to 90, a negative pitch looks up)
+ *   aim                         raise the held weapon, as the mouse wheel does twice
+ *   view first|third            third is the debug view of the key X: the camera is 4 units behind the head and does not turn, so a turn
+ *                               of the player (look, sweep) shows the body from other sides
+ *   sweep NAME STEP COUNT       COUNT captures named NAME_0, NAME_1, and so on. Before each one after the first, turn the player STEP degrees
  *   leave                       leave the game for the main menu
  */
 int createhuman(float *pos, float *rot, int player);
@@ -23,6 +28,50 @@ typedef struct ScriptStep {
 static ScriptStep script_steps[SCRIPT_MAX_LINES];
 static int script_count;
 static float script_human_distance, script_human_down;
+static float script_yaw, script_pitch, script_turn;
+static int script_third;
+
+enum { SCRIPT_KEY_X = 27 };
+
+static Player *script_player(void)
+{
+    return &sr_players[cl_data_audio_camera.player];
+}
+
+/* On the main thread: set the view angles of the local player. */
+static void script_look_task(void)
+{
+    Player *player = script_player();
+
+    player->yaw = script_yaw;
+    player->input_pitch = script_pitch;
+}
+
+/* On the main thread: turn the local player by script_turn radians. */
+static void script_turn_task(void)
+{
+    Player *player = script_player();
+
+    player->yaw += script_turn;
+    if (player->yaw < -3.14159265f)
+        player->yaw += 6.28318531f;
+    if (player->yaw > 3.14159265f)
+        player->yaw -= 6.28318531f;
+}
+
+static void script_aim_task(void)
+{
+    script_player()->move_mode = 2;
+}
+
+/* The key X works only with the debug flag, and the smoke build sets that flag with SR_DEBUGIT. The step sets it, and it holds the key X
+ * through extra_key, because the keyboard of the smoke client is rebuilt every frame. */
+static void script_view_task(void)
+{
+    if (script_third)
+        sr_data_debugit = 1;
+    InterlockedExchange(&extra_key, script_third ? SCRIPT_KEY_X : 0);
+}
 
 /* On the main thread: put one more human in front of the camera, so that a capture shows a body from outside. */
 static void script_spawn_task(void)
@@ -100,6 +149,21 @@ static int script_read(const char *path)
         } else if (!strcmp(step->word, "wait") && sscanf(text, "%d", &step->count) == 1 && step->count > 0 && step->count <= 100000) {
         } else if (!strcmp(step->word, "spawn_human") && sscanf(text, "%f %f", &step->a, &step->b) == 2 && step->a > 0.5f &&
                    step->a < 100.0f && step->b > -10.0f && step->b < 10.0f) {
+        } else if (!strcmp(step->word, "look") && sscanf(text, "%f %f", &step->a, &step->b) == 2 && step->a >= -180.0f &&
+                   step->a <= 180.0f && step->b >= -90.0f && step->b <= 90.0f) {
+        } else if (!strcmp(step->word, "aim") && *text == 0) {
+        } else if (!strcmp(step->word, "view") && (!strcmp(text, "first") || !strcmp(text, "third"))) {
+            strcpy(step->text, text);
+        } else if (!strcmp(step->word, "sweep")) {
+            char name[SCRIPT_LINE_SIZE];
+
+            if (sscanf(text, "%39s %f %d", name, &step->a, &step->count) != 3 || strpbrk(name, "/\\:") != NULL || step->a < -180.0f ||
+                step->a > 180.0f || step->count < 1 || step->count > 72) {
+                fprintf(stderr, "SMOKE script: line %d is not a step of the grammar\n", number);
+                fclose(file);
+                return 0;
+            }
+            strcpy(step->text, name);
         } else if (!strcmp(step->word, "leave") && *text == 0) {
         } else {
             fprintf(stderr, "SMOKE script: line %d is not a step of the grammar\n", number);
@@ -141,6 +205,35 @@ static int script(void)
             script_human_down = step->b;
             if (!run_on_main(script_spawn_task))
                 return 0;
+        } else if (!strcmp(step->word, "look")) {
+            script_yaw = step->a * 3.14159265f / 180.0f;
+            script_pitch = step->b * 3.14159265f / 180.0f;
+            if (!run_on_main(script_look_task))
+                return 0;
+        } else if (!strcmp(step->word, "aim")) {
+            if (!run_on_main(script_aim_task))
+                return 0;
+        } else if (!strcmp(step->word, "view")) {
+            script_third = !strcmp(step->text, "third");
+            if (!run_on_main(script_view_task))
+                return 0;
+        } else if (!strcmp(step->word, "sweep")) {
+            int n;
+
+            for (n = 0; n < step->count; n++) {
+                char name[SCRIPT_LINE_SIZE + 8];
+
+                if (n > 0) {
+                    script_turn = step->a * 3.14159265f / 180.0f;
+                    if (!run_on_main(script_turn_task))
+                        return 0;
+                }
+                if (!wait_screen(game_screen, 30, 0, STEP_MS, "script sweep"))
+                    return 0;
+                snprintf(name, sizeof name, "%s_%d", step->text, n);
+                if (!shot(name))
+                    return 0;
+            }
         } else if (!strcmp(step->word, "shot")) {
             if (!shot(step->text))
                 return 0;
