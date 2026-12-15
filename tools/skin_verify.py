@@ -25,6 +25,7 @@ import model_split as ms  # noqa: E402
 import skin_convert as sc  # noqa: E402
 import skin_draw  # noqa: E402
 import skin_report as sr  # noqa: E402
+import skin_retarget as rt  # noqa: E402
 
 
 def read_chunks(data):
@@ -170,6 +171,26 @@ def verify(data, folder, axes="x,y,z", bones_text="", use_bones=True, log=print,
     errors.sort()
     check(errors[-1] < 1e-3, f"pose: the file and the model agree on {len(errors)} vertices (mean {sum(errors) / len(errors):.2e}, "
                              f"max {errors[-1]:.2e} of the size of the model)")
+    if use_bones and len(where) == 15:
+        # The rule of the client (tools/skin_retarget.py): a turn of a bone of the game turns the limb of the model as it turns the limb of the game.
+        import random
+        rng = random.Random(1)
+        turns = {}
+        for b in range(15):
+            axis = rt.norm((rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-1, 1)))
+            half = rng.uniform(-0.6, 0.6)
+            turns[b] = (axis[0] * math.sin(half), axis[1] * math.sin(half), axis[2] * math.sin(half), math.cos(half))
+        worlds = rt.pose(joints, turns, (0.0, 0.0, 0.0))
+        gap = 0.0
+        for bone, nxt in rt.NEXT_BONE.items():
+            want = rt.qrot(turns[bone], rt.game_direction(bone))
+            got = rt.norm(rt.sub(worlds[where[nxt]][1], worlds[where[bone]][1]))
+            gap = max(gap, math.dist(want, got))
+        check(gap < 1e-4, f"game rule: a turn of a bone turns its limb as in the game (largest gap {gap:.1e})")
+        offsets = rt.offsets(joints)
+        biggest = max(2.0 * math.degrees(math.acos(min(1.0, abs(t[3])))) for t in offsets.values())
+        log(f"info the largest offset between the rest pose of the model and the rest pose of the game is {biggest:.1f} degrees"
+            f" and the scale to the legs of the game is {rt.leg_scale(joints):.3f}")
     if image_folder:
         folder = Path(image_folder)
         folder.mkdir(parents=True, exist_ok=True)

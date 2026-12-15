@@ -1,0 +1,190 @@
+"""Tests for tools/skin_retarget.py and tools/skin_fit.py. Run: python -I tools/test_skin_retarget.py"""
+import math
+import random
+import struct
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import model_convert as mc  # noqa: E402
+import skin_fit as sf  # noqa: E402
+import skin_retarget as rt  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+Q0 = (0.0, 0.0, 0.0, 1.0)
+
+
+def t_pose():
+    """A model in a T pose, 1.8 high, with the 15 bones and two free joints (a hair joint under the head, a sleeve under the upper arm).
+    Rotations are the identity, so the positions are in the space of the parent."""
+    world = {0: (0, 1.0, 0), 1: (0, 1.3, 0), 2: (0, 1.55, 0), 3: (-0.2, 1.5, 0), 4: (-0.5, 1.5, 0), 5: (-0.8, 1.5, 0),
+             6: (0.2, 1.5, 0), 7: (0.5, 1.5, 0), 8: (0.8, 1.5, 0), 9: (-0.1, 0.95, 0), 10: (-0.1, 0.5, 0), 11: (-0.1, 0.1, 0),
+             12: (0.1, 0.95, 0), 13: (0.1, 0.5, 0), 14: (0.1, 0.1, 0)}
+    parent = {0: -1, 1: 0, 2: 1, 3: 1, 4: 3, 5: 4, 6: 1, 7: 6, 8: 7, 9: 0, 10: 9, 11: 10, 12: 0, 13: 12, 14: 13}
+    order = list(range(15))
+    joints = []
+    for b in order:
+        p = parent[b]
+        t = world[b] if p < 0 else tuple(a - c for a, c in zip(world[b], world[p]))
+        joints.append((p, b, t, Q0))
+    joints.append((2, rt.NO_BONE, (0.0, 0.2, -0.1), Q0))  # hair under the head
+    joints.append((3, rt.NO_BONE, (0.0, -0.1, 0.0), Q0))  # sleeve under the upper arm a
+    return joints
+
+
+def random_turn(rng, limit):
+    axis = rt.norm((rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-1, 1)))
+    angle = rng.uniform(-limit, limit)
+    s = math.sin(angle / 2)
+    return (axis[0] * s, axis[1] * s, axis[2] * s, math.cos(angle / 2))
+
+
+class RuleTests(unittest.TestCase):
+    def test_the_table_is_the_table_of_the_game(self):
+        self.assertEqual(rt.source_table(ROOT / "src" / "game" / "human_body.c"), rt.GAME_BONES)
+
+    def test_directions_of_the_game(self):
+        for bone in (3, 4, 6, 7, 9, 10, 12, 13):
+            self.assertEqual(rt.game_direction(bone), (0.0, -1.0, 0.0))
+        for bone in (0, 1):
+            self.assertEqual(rt.game_direction(bone), (0.0, 1.0, 0.0))
+
+    def test_at_rest_the_limbs_follow_the_game(self):
+        joints = t_pose()
+        worlds = rt.pose(joints, {}, (0.0, 0.0, 0.0))
+        for bone, nxt in rt.NEXT_BONE.items():
+            want = rt.game_direction(bone)
+            got = rt.norm(rt.sub(worlds[nxt][1], worlds[bone][1]))
+            self.assertLess(math.dist(want, got), 1e-6, f"bone {bone}")
+
+    def test_a_turn_of_a_bone_turns_the_limb_as_the_game_does(self):
+        joints = t_pose()
+        rng = random.Random(7)
+        for _ in range(20):
+            turns = {b: random_turn(rng, 1.2) for b in range(15)}
+            worlds = rt.pose(joints, turns, (0.0, 0.0, 0.0))
+            for bone, nxt in rt.NEXT_BONE.items():
+                # The next joint follows the position of its parent, so the direction is the turn of this bone on the direction of the game.
+                want = rt.qrot(turns[bone], rt.game_direction(bone))
+                got = rt.norm(rt.sub(worlds[nxt][1], worlds[bone][1]))
+                self.assertLess(math.dist(want, got), 1e-5, f"bone {bone}")
+
+    def test_a_free_joint_follows_its_parent(self):
+        joints = t_pose()
+        turns = {2: random_turn(random.Random(3), 1.0)}
+        worlds = rt.pose(joints, turns, (0.0, 0.0, 0.0))
+        rest = rt.world_rest(joints)
+        # The hair joint is a child of the head joint: its place is the place of the head plus its local move in the world turn of the head.
+        hair = 15
+        local = joints[hair][2]
+        want = rt.add(worlds[2][1], rt.qrot(worlds[2][0], local))
+        self.assertLess(math.dist(want, worlds[hair][1]), 1e-6)
+        self.assertGreater(math.dist(rest[hair][1], worlds[hair][1]), 0.0 if turns[2] != Q0 else 1.0)
+
+    def test_the_hips_take_the_position_of_the_game(self):
+        worlds = rt.pose(t_pose(), {}, (1.0, 2.0, 3.0))
+        self.assertLess(math.dist(worlds[0][1], (1.0, 2.0, 3.0)), 1e-6)
+
+    def test_scale_fits_the_legs(self):
+        joints = t_pose()
+        fitted, number, _ = rt.fit(joints)
+        rest = rt.world_rest(fitted)
+        _, pivots = rt.game_rest()
+        height = rest[0][1][1] - rest[11][1][1]
+        self.assertAlmostEqual(height, -pivots[11][1], places=5)
+        self.assertLess(math.dist(rest[0][1], (0, 0, 0)), 1e-6)
+        self.assertAlmostEqual(number, 0.9375 / 0.9, places=5)
+
+    def test_refusals(self):
+        with self.assertRaises(ValueError):
+            rt.offsets(t_pose()[:10])
+
+
+def chunk(tag, body):
+    return tag + struct.pack("<I", len(body)) + body
+
+
+def model_file(joints, with_clip=False):
+    """A model that has a vertex on each joint, with the whole weight on that joint (the vertex stands on its joint at rest)."""
+    rest = rt.world_rest(joints)
+    verts = [tuple(p) for _, p in rest]
+    skin = b"".join(bytes((k, k, k, k, 255, 0, 0, 0)) for k in range(len(joints)))
+    body = b"CSMo" + struct.pack("<I", 2)
+    body += chunk(b"VERT", b"".join(struct.pack("<3f", *v) for v in verts))
+    body += chunk(b"TRIS", struct.pack("<3I", 0, 1, 2))
+    body += chunk(b"TEXC", struct.pack("<6f", 0, 0, 1, 0, 0, 1))
+    body += chunk(b"NORM", b"".join(struct.pack("<3f", 0, 0, 1) for _ in verts))
+    skel = struct.pack("<I", len(joints)) + b"".join(struct.pack("<iI3f4f", p, b, *t, *q) for p, b, t, q in joints)
+    body += chunk(b"SKEL", skel) + chunk(b"SKIN", skin)
+    if with_clip:
+        clip = struct.pack("<I", 1) + b"walk".ljust(16, b"\0") + struct.pack("<fI", 1.0, 1) + struct.pack("<III", 3, 0, 1)
+        clip += struct.pack("<f3f", 0.0, 0.0, 1.0, 0.0)
+        body += chunk(b"CLIP", clip)
+    return body
+
+
+class FitTests(unittest.TestCase):
+    def test_scale_only_keeps_the_rest_pose(self):
+        joints = t_pose()
+        out = sf.fit(model_file(joints))
+        c = dict(sf.read_chunks(out))
+        new = sf.read_skeleton(c[b"SKEL"])
+        rest = rt.world_rest(new)
+        verts = [struct.unpack_from("<3f", c[b"VERT"], 12 * k) for k in range(len(c[b"VERT"]) // 12)]
+        for v, (_, p) in zip(verts, rest):
+            self.assertLess(math.dist(v, p), 1e-5)
+        self.assertLess(math.dist(rest[0][1], (0, 0, 0)), 1e-6)
+        # The arms are still out: only the scale changed.
+        self.assertGreater(abs(rest[4][1][0] - rest[3][1][0]), 0.2)
+
+    def test_bake_moves_the_model_to_the_pose_of_the_game(self):
+        joints = t_pose()
+        out = sf.fit(model_file(joints), bake=True)
+        c = dict(sf.read_chunks(out))
+        new = sf.read_skeleton(c[b"SKEL"])
+        rest = rt.world_rest(new)
+        verts = [struct.unpack_from("<3f", c[b"VERT"], 12 * k) for k in range(len(c[b"VERT"]) // 12)]
+        for v, (_, p) in zip(verts, rest):
+            self.assertLess(math.dist(v, p), 1e-5)
+        for bone, nxt in rt.NEXT_BONE.items():
+            got = rt.norm(rt.sub(rest[nxt][1], rest[bone][1]))
+            self.assertLess(math.dist(got, rt.game_direction(bone)), 1e-5)
+        # With the rest pose of the game the offsets are the identity.
+        for turn in rt.offsets(new).values():
+            self.assertLess(abs(abs(turn[3]) - 1.0), 1e-6)
+        self.assertEqual(sf.check(out, log=lambda *a: None), sf.check(out, log=lambda *a: None))
+        for k in range(len(c[b"NORM"]) // 12):
+            n = struct.unpack_from("<3f", c[b"NORM"], 12 * k)
+            self.assertAlmostEqual(sum(x * x for x in n), 1.0, places=4)
+
+    def test_a_baked_model_gives_the_same_pose_as_the_rule(self):
+        joints = t_pose()
+        baked = sf.read_skeleton(dict(sf.read_chunks(sf.fit(model_file(joints), bake=True)))[b"SKEL"])
+        fitted, _, _ = rt.fit(joints)
+        turns = {b: random_turn(random.Random(b), 1.0) for b in range(15)}
+        a = rt.pose(fitted, turns, (0.0, 0.0, 0.0))
+        b = rt.pose(baked, turns, (0.0, 0.0, 0.0))
+        # The joints of bones are at the same place (the bake changes the rest pose, the rule makes up for it).
+        for k in range(15):
+            self.assertLess(math.dist(a[k][1], b[k][1]), 1e-5, f"joint {k}")
+
+    def test_a_model_with_clips_is_not_baked(self):
+        with self.assertRaises(sf.FitError):
+            sf.fit(model_file(t_pose(), with_clip=True), bake=True)
+
+    def test_the_clip_positions_take_the_scale(self):
+        out = sf.fit(model_file(t_pose(), with_clip=True), scale=2.0)
+        clip = dict(sf.read_chunks(out))[b"CLIP"]
+        self.assertAlmostEqual(struct.unpack_from("<f", clip, 4 + 16 + 8 + 12 + 8)[0], 2.0, places=5)
+
+    def test_refusals(self):
+        with self.assertRaises(sf.FitError):
+            sf.fit(b"nope")
+        bad = b"CSMo" + struct.pack("<I", 2) + chunk(b"VERT", struct.pack("<3f", 0, 0, 0))
+        with self.assertRaises(sf.FitError):
+            sf.fit(bad)
+
+
+if __name__ == "__main__":
+    unittest.main()

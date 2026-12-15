@@ -29,6 +29,7 @@ jobs:
         run: |
           python -I tools/test_model_convert.py
           python -I tools/test_skin_convert.py
+          python -I tools/test_skin_retarget.py
           python -I tools/test_model_split.py
           python -I tools/test_mesh_simplify.py
           python -I tools/test_dds_encode.py
