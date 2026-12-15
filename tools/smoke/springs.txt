@@ -1,7 +1,8 @@
 # Spring bones of the avatar (S5c): hair and tail swing when the player turns. The debug view of the key X keeps the camera behind the head, so
 # the turn of the player shows the body from another side. The turn is 100 degrees in 30 frames with a smooth ramp, as a player turns with the
 # mouse. Change DEGREES, FRAMES and the ramp (snap, linear, smooth) to test other turns. Build the folder and run:
-#   python -I tools/skin_spring.py work/avatar/DS.vrm work/avatar/fit13 --words 'tail=0.08,0.05,8;hairback=0.4,0.1,4;hairbang=2,0.3,0.3;hairside=1.5,0.3,0.5;cowlick=2,0.3,0.3'
+#   python -I tools/skin_spring.py work/avatar/DS.vrm work/avatar/fit13 --words
+#     'tail=0.08,0.05,8;hairback=0.4,0.1,4;hairbang=2,0.3,0.3;hairside=1.5,0.3,0.5;cowlick=2,0.3,0.3'
 #   python -I tools/smoke_script.py tools/smoke/springs.txt --files work/avatar/fit13
 # With SR_SKIN_NOSPRING=1 in the shell the same run has no swing, to compare (tools/make_storyboard.py puts the two runs in one picture).
 env SR_SKIN_BODY=ds
