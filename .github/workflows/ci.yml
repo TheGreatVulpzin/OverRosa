@@ -25,6 +25,20 @@ jobs:
         run: python tools/net/test_srpacket.py
       - name: Python syntax of the tools
         run: python -m compileall -q tools instrumentation
+      - name: Tests of the tools for models and pictures
+        run: |
+          python -I tools/test_model_convert.py
+          python -I tools/test_model_split.py
+          python -I tools/test_mesh_simplify.py
+          python -I tools/test_dds_encode.py
+      - name: Tests of the tools for the base, the gate and the packs
+        run: |
+          python -I tools/test_export_base_patches.py
+          python -I tools/test_gate.py
+          python -I tools/test_api_snapshot.py
+          python -I tools/test_sync_check.py
+      - name: The API of the host module did not break (docs/api-snapshot.txt)
+        run: python -I tools/api_snapshot.py
 
   windows:
     runs-on: windows-latest
@@ -105,6 +119,9 @@ jobs:
       - name: Rules of the media and map files (host and client)
         shell: cmd
         run: build\hook\test_media_check.exe
+      - name: Golden bytes of the OverRosa packets
+        shell: cmd
+        run: build\hook\test_wire_golden.exe
       - name: Cache and session tests
         shell: cmd
         run: build\hook\test_cache.exe

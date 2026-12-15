@@ -258,6 +258,12 @@ target_include_directories(test_media_check PRIVATE src/common src/host)
 target_compile_options(test_media_check PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(test_media_check PRIVATE _CRT_SECURE_NO_WARNINGS)
 
+# Golden bytes of the OverRosa packets: a change of a byte is a decision (docs/api-snapshot.txt, docs/changes-for-hosts.md).
+add_executable(test_wire_golden instrumentation/tests/test_wire_golden.c src/common/wire.c)
+target_include_directories(test_wire_golden PRIVATE src/common instrumentation/tests)
+target_compile_options(test_wire_golden PRIVATE /W4 /WX /utf-8)
+target_compile_definitions(test_wire_golden PRIVATE _CRT_SECURE_NO_WARNINGS)
+
 # The pack tool: checks a folder of mods with the rules of the client before a server offers it (docs/pack.md).
 add_executable(overrosa_pack src/tools/overrosa_pack.c src/host/host_net.c src/host/host.c src/host/host_head.c src/host/host_request.c
     src/host/host_catalog.c src/host/host_offer.c src/common/wire.c src/common/offer.c src/common/json_read.c
