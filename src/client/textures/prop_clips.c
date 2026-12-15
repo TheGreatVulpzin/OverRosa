@@ -13,6 +13,7 @@
 #include "client.h"
 #include "media_check.h"
 #include "skin_clip.h"
+#include "sr_runtime.h"
 #include "textures/models.h"
 
 #ifdef _WIN32

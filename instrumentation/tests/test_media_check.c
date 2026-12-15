@@ -960,8 +960,8 @@ static void test_spring(void)
     check("spring: good", media_check_csm(m.bytes, m.size, &view) == NULL && view.have_spring && view.springs == 1 && view.spring == m.bytes + at);
     make_spring_model(&m, 0);
     check("spring: no chain", media_check_csm(m.bytes, m.size, NULL) != NULL);
-    make_spring_model(&m, 17);
-    check("spring: 17 chains", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    make_spring_model(&m, 65);
+    check("spring: 65 chains", media_check_csm(m.bytes, m.size, NULL) != NULL);
     at = make_spring_model(&m, 1);
     put_le(m.bytes + at + 4, 1);
     check("spring: a chain of 1 joint", media_check_csm(m.bytes, m.size, NULL) != NULL);

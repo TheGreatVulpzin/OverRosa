@@ -121,6 +121,40 @@ class Tests(unittest.TestCase):
             self.assertEqual(sum(c[b"SKIN"][v * 8 + 4:v * 8 + 8]), 255)
         self.assertIn(b"CLIP", c)
 
+    def test_spring_chunk_from_vrm(self):
+        import model_split as ms
+
+        def groups(doc):
+            doc["extensions"] = {"VRM": {"secondaryAnimation": {"boneGroups": [{"bones": [1], "stiffiness": 9.0, "dragForce": 0.25, "gravityPower": 2.0}]}}}
+
+        data = make_glb(names=("a", "b"), mutate=groups)
+        c = chunks(ms.convert(data, "p", total=100, log=lambda *a: None, skin=sc.split_plan_factory(spring=[]))["model/p_0.csm"])
+        count, n, stiffness, drag, gravity, first, second = struct.unpack_from("<IIfffII", c[b"SPRG"])
+        self.assertEqual((count, n, first, second), (1, 2, 0, 1))
+        self.assertEqual((stiffness, drag, gravity), (4.0, 0.25, 2.0))
+        # A word that no root name has leaves the chain out, and no word writes no chunk.
+        other = chunks(ms.convert(data, "p", total=100, log=lambda *a: None, skin=sc.split_plan_factory(spring=["tail"]))["model/p_0.csm"])
+        self.assertNotIn(b"SPRG", other)
+        plain = chunks(ms.convert(data, "p", total=100, log=lambda *a: None, skin=sc.split_plan_factory())["model/p_0.csm"])
+        self.assertNotIn(b"SPRG", plain)
+
+    def test_a_joint_with_a_bone_does_not_move(self):
+        import model_split as ms
+
+        def groups(doc):
+            doc["extensions"] = {"VRMC_vrm": {"humanoid": {"humanBones": {"hips": {"node": 0}, "spine": {"node": 1}}}},
+                                 "VRMC_springBone": {"springs": [{"joints": [{"node": 1, "stiffness": 1, "dragForce": 0.5, "gravityPower": 0}]}]}}
+
+        data = make_glb(names=("a", "b"), mutate=groups)
+        c = chunks(ms.convert(data, "p", total=100, log=lambda *a: None, skin=sc.split_plan_factory(spring=[]))["model/p_0.csm"])
+        self.assertNotIn(b"SPRG", c)
+
+    def test_clamp(self):
+        self.assertEqual(sc.clamp(9, 0, 4), 4)
+        self.assertEqual(sc.clamp(-1, 0, 4), 0)
+        self.assertEqual(sc.clamp("x", 0, 4), 0)
+        self.assertEqual(sc.clamp(float("nan"), 0, 4), 0)
+
     def test_verify_reads_back_the_files(self):
         import tempfile
         import model_split as ms

@@ -35,6 +35,7 @@ jobs:
           python -I tools/test_skin_hits.py
           python -I tools/test_add_source.py
           python -I tools/test_make_clip_prop.py
+          python -I tools/smoke_script.py --check tools/smoke/springs.txt
           python -I tools/test_smoke_script.py
           python -I tools/smoke_script.py --check tools/smoke/skinbody.txt
           python -I tools/smoke_script.py --check tools/smoke/bodyrecord.txt

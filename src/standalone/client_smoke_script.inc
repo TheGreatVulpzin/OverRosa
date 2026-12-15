@@ -14,6 +14,11 @@
  *   freecam ANGLE DIST UP       switch to the free camera and put it DIST units from the shoulder of the local player, UP units above it, at
  *                               ANGLE degrees around the player (0 is behind the player, 90 is its left side), looking at the shoulder.
  *                               "view first" or "view third" gives the view of the player back.
+ *   turn DEGREES FRAMES RAMP [NAME EVERY]
+ *                               turn the player by DEGREES in FRAMES frames, one small turn for each frame. RAMP is snap (all at the first
+ *                               frame), linear (the same turn every frame) or smooth (slow, fast, slow). With NAME and EVERY, take a capture
+ *                               named NAME_0, NAME_1, and so on, at the start and then after every EVERY frames. This is the turn that a player
+ *                               makes with the mouse, so use it to test things that follow the body (hair, a tail).
  *   sweep NAME STEP COUNT       COUNT captures named NAME_0, NAME_1, and so on. Before each one after the first, turn the player STEP degrees
  *   leave                       leave the game for the main menu
  */
@@ -26,6 +31,7 @@ typedef struct ScriptStep {
     char text[SCRIPT_LINE_SIZE];
     float a, b;
     int count;
+    int every;
 } ScriptStep;
 
 static ScriptStep script_steps[SCRIPT_MAX_LINES];
@@ -207,6 +213,21 @@ static int script_read(const char *path)
                 return 0;
             }
             strcpy(step->text, name);
+        } else if (!strcmp(step->word, "turn")) {
+            char ramp[16], name[SCRIPT_LINE_SIZE];
+            const int got = sscanf(text, "%f %d %15s %39s %d", &step->a, &step->count, ramp, name, &step->every);
+
+            if ((got != 3 && got != 5) || step->a < -360.0f || step->a > 360.0f || step->count < 1 || step->count > 2000 ||
+                (strcmp(ramp, "snap") && strcmp(ramp, "linear") && strcmp(ramp, "smooth")) ||
+                (got == 5 && (strpbrk(name, "/\\:") != NULL || step->every < 1 || step->every > step->count))) {
+                fprintf(stderr, "SMOKE script: line %d is not a step of the grammar\n", number);
+                fclose(file);
+                return 0;
+            }
+            step->b = !strcmp(ramp, "snap") ? 0.0f : !strcmp(ramp, "linear") ? 1.0f : 2.0f;
+            strcpy(step->text, got == 5 ? name : "");
+            if (got != 5)
+                step->every = 0;
         } else if (!strcmp(step->word, "leave") && *text == 0) {
         } else {
             fprintf(stderr, "SMOKE script: line %d is not a step of the grammar\n", number);
@@ -282,6 +303,30 @@ static int script(void)
                 snprintf(name, sizeof name, "%s_%d", step->text, n);
                 if (!shot(name))
                     return 0;
+            }
+        } else if (!strcmp(step->word, "turn")) {
+            float done = 0.0f;
+            int n, taken = 0;
+            char name[SCRIPT_LINE_SIZE + 8];
+
+            if (step->every > 0) {
+                snprintf(name, sizeof name, "%s_%d", step->text, taken++);
+                if (!shot(name))
+                    return 0;
+            }
+            for (n = 1; n <= step->count; n++) {
+                const float t = (float)n / (float)step->count;
+                const float eased = step->b == 0.0f ? 1.0f : step->b == 1.0f ? t : t * t * (3.0f - 2.0f * t);
+
+                script_turn = (eased - done) * step->a * 3.14159265f / 180.0f;
+                done = eased;
+                if (!run_on_main(script_turn_task) || !wait_screen(game_screen, 1, 0, STEP_MS, "script turn"))
+                    return 0;
+                if (step->every > 0 && n % step->every == 0) {
+                    snprintf(name, sizeof name, "%s_%d", step->text, taken++);
+                    if (!shot(name))
+                        return 0;
+                }
             }
         } else if (!strcmp(step->word, "shot")) {
             if (!shot(step->text))

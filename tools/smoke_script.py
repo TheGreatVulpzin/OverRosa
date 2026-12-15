@@ -79,6 +79,15 @@ def check_text(text):
                       and -180 <= float(parts[1]) <= 180 and 1 <= int(parts[2]) <= 72)
             except ValueError:
                 ok = False
+        elif word == "turn":
+            parts = rest.split()
+            try:
+                ok = (len(parts) in (3, 5) and -360 <= float(parts[0]) <= 360 and 1 <= int(parts[1]) <= 2000
+                      and parts[2] in ("snap", "linear", "smooth"))
+                if ok and len(parts) == 5:
+                    ok = (0 < len(parts[3]) < 40 and not any(c in parts[3] for c in "/\\:") and 1 <= int(parts[4]) <= int(parts[1]))
+            except ValueError:
+                ok = False
         elif word == "leave":
             ok = rest == ""
         if not ok:

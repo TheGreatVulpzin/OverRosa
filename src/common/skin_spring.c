@@ -136,6 +136,7 @@ int skin_spring_step(SpringState *state, const SkinSkeleton *skeleton, const Csm
     const uint8_t *at;
     uint32_t chains, c;
     int run = 1;
+    /* A step of no time keeps the places (the same frame can ask twice). */
 
     if (out != pose)
         memcpy(out, pose, (size_t)skeleton->joints * sizeof *out);
@@ -202,7 +203,7 @@ int skin_spring_step(SpringState *state, const SkinSkeleton *skeleton, const Csm
                 mat_vec(dir, hold, segment);
                 drop = gravity * dt * dt;
                 for (k = 0; k < 3; k++)
-                    next[k] = state->cur[c][i][k] + (state->cur[c][i][k] - state->prev[c][i][k]) * (1.0f - drag) +
+                    next[k] = state->cur[c][i][k] + (state->cur[c][i][k] - state->prev[c][i][k]) * (dt > 0.0f ? 1.0f - drag : 0.0f) +
                               dir[k] / length * stiffness * dt + down[k] * drop;
                 for (k = 0; k < 3; k++)
                     to[k] = next[k] - state->cur[c][i - 1][k];

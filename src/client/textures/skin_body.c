@@ -27,7 +27,9 @@
 #include "content_limits.h"
 #include "media_check.h"
 #include "skin_pose.h"
+#include "skin_spring.h"
 #include "sr_os.h"
+#include "textures/prop_clips.h"
 #include "sr_runtime.h"
 #include "textures/loaders.h"
 #include "textures/model_chunks.h"
@@ -74,6 +76,11 @@ static struct {
     uint8_t posed[CONTENT_SKIN_HUMANS];
     BodyRecord record;      /* the record of the server (S5d): its keys win over model/<name>.ini */
     int has_record;
+    CsmView spring_view;    /* the chunk SPRG of the first part: hair, a tail, a skirt */
+    SkinSkeleton spring_skeleton;
+    int has_spring;
+    SpringState spring[CONTENT_SKIN_HUMANS];
+    double spring_time[CONTENT_SKIN_HUMANS];
     float hits[15];         /* the chunk HITS of the first part */
     int has_hits;
 } g;
@@ -373,6 +380,10 @@ int skin_body_load(const char *name)
                 return 0;
             }
             g.has_hits = media_csm_hits(part->file, part->file_size, g.hits);
+            if (view.have_spring) {
+                g.spring_view = view;
+                g.has_spring = 1;
+            }
             if (g.hands == HANDS_FIT)
                 skin_rig_arm_scale(&g.rig);
         }
@@ -388,6 +399,13 @@ int skin_body_load(const char *name)
     if (g.parts > 0 && g.hands == HANDS_FIT)
         skin_rig_arm_apply(&g.rig);
     g.rig.shoulder_share = g.shoulder;
+    if (g.has_spring) {
+        /* The chains read the places at rest of the rig, which is the one that the fit of the arms left. */
+        g.spring_skeleton.joints = g.rig.joints;
+        memcpy(g.spring_skeleton.rest_t, g.rig.rest_t, sizeof g.spring_skeleton.rest_t);
+        if (getenv("SR_SKIN_NOSPRING") != NULL)
+            g.has_spring = 0;
+    }
     for (p = 0; p < g.parts; p++)
         classify_part(&g.part[p]);
     return g.parts;
@@ -546,6 +564,16 @@ int skin_body_pose(int human, const Human *state, int first_person)
     hips[1] = state->bones[0].pos.y;
     hips[2] = state->bones[0].pos.z;
     skin_rig_pose(&g.rig, turn, hips, joints);
+    if (g.has_spring) {
+        /* The pose is in the space of the world, so a human that moves leaves its hair behind with no shift. A time of 0 (a second call in the same
+         * frame) leaves the hair where it is. */
+        static const float down[3] = {0.0f, -1.0f, 0.0f};
+        const double now = prop_clips_clock();
+        const float dt = g.spring[human].ready ? (float)(now - g.spring_time[human]) : 0.0f;
+
+        g.spring_time[human] = now;
+        skin_spring_step(&g.spring[human], &g.spring_skeleton, &g.spring_view, joints, dt, NULL, down, joints);
+    }
     for (c = 0; c < 2; c++) {
         const int bone = c == 0 ? 5 : 8;
         const vec3 *game = &state->bones[bone].pos;

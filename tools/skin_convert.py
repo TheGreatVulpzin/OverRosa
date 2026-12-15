@@ -553,11 +553,64 @@ def convert(data, scale=1.0, axes="x,y,z", flip_v=False, bones_text="", use_bone
         raise SkinError("the file has a field of a wrong type or a wrong value")
 
 
+SPRING_MAX_CHAINS = 64
+SPRING_MAX_JOINTS = 16
+
+
+def spring_roots(doc):
+    """The spring chains of a VRM file: [(list of nodes, stiffness, drag, gravity)]. A chain starts at its root and goes down the child
+    that has the most joints below it. VRM 0.x has bone groups and VRM 1.0 has springs with a list of joints."""
+    nodes = doc.get("nodes", [])
+    size = {}
+
+    def count(n, depth=0):
+        if n in size:
+            return size[n]
+        if depth > len(nodes):
+            return 1
+        size[n] = 1 + sum(count(c, depth + 1) for c in nodes[n].get("children", []) if isinstance(c, int) and 0 <= c < len(nodes))
+        return size[n]
+
+    def first_child_path(root):
+        path, at = [root], root
+        while len(path) < SPRING_MAX_JOINTS:
+            kids = [c for c in nodes[at].get("children", []) if isinstance(c, int) and 0 <= c < len(nodes)]
+            if not kids:
+                break
+            at = max(kids, key=count)
+            path.append(at)
+        return path
+
+    chains = []
+    extensions = doc.get("extensions", {}) if isinstance(doc.get("extensions"), dict) else {}
+    old = extensions.get("VRM", {}).get("secondaryAnimation", {}) if isinstance(extensions.get("VRM"), dict) else {}
+    for group in old.get("boneGroups", []) or []:
+        for root in group.get("bones", []) or []:
+            if isinstance(root, int) and not isinstance(root, bool) and 0 <= root < len(nodes):
+                chains.append((first_child_path(root), group.get("stiffiness", 1.0), group.get("dragForce", 0.4), group.get("gravityPower", 0.0)))
+    new = extensions.get("VRMC_springBone", {}) if isinstance(extensions.get("VRMC_springBone"), dict) else {}
+    for spring in new.get("springs", []) or []:
+        listed = [j for j in spring.get("joints", []) or [] if isinstance(j, dict) and isinstance(j.get("node"), int) and 0 <= j["node"] < len(nodes)]
+        if len(listed) >= 1:
+            first = listed[0]
+            chains.append(([j["node"] for j in listed][:SPRING_MAX_JOINTS], first.get("stiffness", 1.0), first.get("dragForce", 0.5),
+                           first.get("gravityPower", 0.0)))
+    return chains
+
+
+def clamp(value, low, high):
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return low
+    return low if not value == value else min(max(value, low), high)
+
+
 class SkinPlan:
     """The skeleton, the choice of joints and the clips of one model. A part of a model (one material) gets its own SKIN chunk from it, and
     all parts get the same SKEL and CLIP chunks. It holds plain data, so a process of a pool can take it."""
 
-    def __init__(self, doc, binary, joint_nodes, worlds, weight_lists, m, to_new, bones_text="", use_bones=True, fps=0, clips=True):
+    def __init__(self, doc, binary, joint_nodes, worlds, weight_lists, m, to_new, bones_text="", use_bones=True, fps=0, clips=True, spring=None):
         nodes = ms.need_list(doc, "nodes")
         self.names = [str(nodes[n].get("name", f"joint{i}")) for i, n in enumerate(joint_nodes)]
         parents_all = find_parents(doc, joint_nodes)
@@ -613,6 +666,49 @@ class SkinPlan:
             made = build_clips(doc, binary, joint_nodes, self.order, self.new_parent, fps, local_pose)
             if made:
                 self.clip = clip_chunk(made, self.order, self.index_of)
+        self.spring = self.spring_chunk(doc, spring) if spring is not None else None
+
+    def spring_chunk(self, doc, match):
+        """The chunk SPRG for the chains of the file whose root has a name with one of the words in match (an empty list takes all of them).
+        A chain stops where a joint is not a child of the one before it in the skeleton, or has a bone of the game. A chain with a pivot that
+        moves in another chain, or with a joint that another chain moves, is left out. Return None when no chain is left."""
+        nodes = doc.get("nodes", [])
+        where = {node: i for i, node in enumerate(self.joint_nodes)}
+        words = [w.lower() for w in match]
+        chains = []
+        for path, stiffness, drag, gravity in spring_roots(doc):
+            name = str(nodes[path[0]].get("name", "")).lower()
+            if words and not any(w in name for w in words):
+                continue
+            if path[0] not in where or where[path[0]] not in self.index_of:
+                continue
+            root = where[path[0]]
+            pivot = self.new_parent[root]
+            if pivot == -1:
+                continue
+            ids, last = [self.index_of[pivot]], pivot
+            for node in path:
+                i = where.get(node)
+                if i is None or i not in self.index_of or self.new_parent[i] != last or self.bones_all[i] is not None:
+                    break
+                ids.append(self.index_of[i])
+                last = i
+            if len(ids) >= 2:
+                chains.append((ids, clamp(stiffness, 0.0, 4.0), clamp(drag, 0.0, 1.0), clamp(gravity, 0.0, 20.0)))
+        moving = set()
+        kept = []
+        for ids, *numbers in chains:
+            if any(j in moving for j in ids[1:]) or len(kept) >= SPRING_MAX_CHAINS:
+                continue
+            moving.update(ids[1:])
+            kept.append((ids, *numbers))
+        kept = [c for c in kept if c[0][0] not in moving]
+        if not kept:
+            return None
+        out = bytearray(struct.pack("<I", len(kept)))
+        for ids, stiffness, drag, gravity in kept:
+            out += struct.pack("<Ifff", len(ids), stiffness, drag, gravity) + b"".join(struct.pack("<I", j) for j in ids)
+        return bytes(out)
 
     def reduce(self, entries):
         """The weights of a place after the joints are cut: [(index in the skeleton, weight)], at most 4, largest first, as 8 bit numbers
@@ -647,6 +743,8 @@ class SkinPlan:
         body = model + mc.chunk(b"SKEL", self.skel) + mc.chunk(b"SKIN", self.skin_chunk(weight_lists))
         if self.clip is not None:
             body += mc.chunk(b"CLIP", self.clip)
+        if self.spring is not None:
+            body += mc.chunk(b"SPRG", self.spring)
         if len(body) > mc.MAX_FILE:
             fail("a part is larger than 1 MB with the skin and the clips. Use --clip-fps with a lower number, or fewer clips")
         return body
@@ -667,14 +765,14 @@ def convert_document(doc, binary, scale, axes, flip_v, bones_text, use_bones, sk
     return plan.add_to_part(mc.write_csm2(mesh, False), influence)
 
 
-def split_plan_factory(bones_text="", use_bones=True, fps=0, clips=True):
+def split_plan_factory(bones_text="", use_bones=True, fps=0, clips=True, spring=None):
     """For model_split.convert(skin=...): builds the plan from the groups of the file, after the fit into the cube."""
     def make(doc, binary, groups, info, to_new, factor, rows):
         if "joints" not in info:
             fail("the file has no skin. Use tools/model_split.py without --skin")
         m = axes_matrix(rows, 1.0)
         lists = [e for g in groups.values() for e in g.weights]
-        return SkinPlan(doc, binary, info["joints"], info["worlds"], lists, m, to_new, bones_text, use_bones, fps, clips)
+        return SkinPlan(doc, binary, info["joints"], info["worlds"], lists, m, to_new, bones_text, use_bones, fps, clips, spring)
     return make
 
 
@@ -728,6 +826,12 @@ def clip_chunk(clips, order, index_of):
     return bytes(out)
 
 
+def spring_words(text):
+    if text is None:
+        return None
+    return [] if text.strip().lower() == "all" else [w.strip() for w in text.split(",") if w.strip()]
+
+
 def main(argv):
     parser = argparse.ArgumentParser(description="Convert a rigged .glb or .vrm model to a CSMo version 2 file with skin and clips.")
     parser.add_argument("input")
@@ -740,6 +844,7 @@ def main(argv):
     parser.add_argument("--skin", type=int, default=0, help="the number of the skin of the file")
     parser.add_argument("--clip-fps", type=float, default=0.0, help="sample the clips at this rate")
     parser.add_argument("--no-clips", action="store_true")
+    parser.add_argument("--spring", metavar="WORDS", help="write spring bones for the VRM chains whose root name has one of these words (comma list, or all)")
     parser.add_argument("--split", action="store_true",
                         help="the output is a folder: one part for each material with its picture, as tools/model_split.py, all with one skeleton")
     parser.add_argument("--prefix", default="part", help="with --split, the name of the parts")
@@ -750,7 +855,7 @@ def main(argv):
         text = Path(args.bones).read_text(encoding="utf-8") if args.bones else ""
         if args.split:
             files = ms.convert(Path(args.input).read_bytes(), args.prefix, total=args.tris, axes=args.map, flip_v=not args.flip_v, dds=args.dds,
-                               skin=split_plan_factory(text, not args.no_bones, args.clip_fps, not args.no_clips))
+                               skin=split_plan_factory(text, not args.no_bones, args.clip_fps, not args.no_clips, spring_words(args.spring)))
             for name, data in files.items():
                 target = Path(args.output) / name
                 target.parent.mkdir(parents=True, exist_ok=True)

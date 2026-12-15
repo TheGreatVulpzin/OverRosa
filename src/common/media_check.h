@@ -124,12 +124,12 @@ typedef struct CsmView {
 } CsmView;
 
 /* SPRG (slice S5c, optional, needs SKEL): spring bones, the secondary motion of hair, a skirt or a tail. The client runs them, no server does.
- *   u32 chain count (1 to MEDIA_SPRG_MAX_CHAINS), then for each chain: u32 joint count (2 to MEDIA_SPRG_MAX_JOINTS), f32 stiffness (0 to 4),
+ *   u32 chain count (1 to MEDIA_SPRG_MAX_CHAINS, 64), then for each chain: u32 joint count (2 to MEDIA_SPRG_MAX_JOINTS), f32 stiffness (0 to 4),
  *   f32 drag (0 to 1), f32 gravity (0 to 20, in units per second squared, along the world -y), then u32 joint[count].
  * The first joint of a chain is the pivot: the body moves it, and the chain does not. Each next joint has the one before it as its parent and
  * has no bone of the game (0xffffffff). A joint that moves is in one chain only, and it is never the pivot of a chain. The pivot may be the
  * pivot of other chains. A file with a bad number is refused whole. */
-#define MEDIA_SPRG_MAX_CHAINS 16u
+#define MEDIA_SPRG_MAX_CHAINS 64u
 #define MEDIA_SPRG_MAX_JOINTS 16u
 
 /* The chunk HITS (slice S5d): the hit radius of each of the 15 bones of the game, 15 little endian floats of 4 bytes, each from

@@ -199,7 +199,7 @@ static const char *check_springs(const uint8_t *sprg, size_t size, const uint8_t
         return "the SPRG chunk is too short";
     count = word_le(sprg);
     if (count == 0 || count > MEDIA_SPRG_MAX_CHAINS)
-        return "the SPRG chunk has no chain or more than 16";
+        return "the SPRG chunk has no chain or more than 64";
     for (c = 0; c < count; c++) {
         uint32_t n, previous = 0;
         float stiffness, drag, gravity;
