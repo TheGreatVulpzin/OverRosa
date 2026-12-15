@@ -63,3 +63,15 @@ The exit code is the one of `overrosa_pack`. `tools/test_pack_mod.py` has 15 che
 - `overrosa_pack` itself does not convert models: `tools/pack_mod.py` does it before the check.
 - It does not pack a `.svmod`. That comes with the Workshop of SubVulpes.
 - It does not unpack an archive. The folder must be a plain folder.
+
+## The drop test
+
+The pack tool reads the numbers and the indexes of a vehicle, not its physics. A body with too few bonds can fold or give a number that is not finite. `overrosa_drop.exe` builds each vehicle of the mods with the physics of the game and finds that before a server offers the mod:
+
+```
+overrosa_drop [folder]
+```
+
+The folder holds `overrosa/mods/<id>/` (the layout of a game folder). The default is the current folder. The tool moves each frame point of a vehicle a little from its place, drops the body for 120 ticks, and then checks that every particle is finite, that the body fell, and that the distances between the frame points are back near their rest values (at most 10 percent off). A body that is made from a base of the game may change as much as that base does, plus 10 percent: the cabin of the base truck is soft. A record that the reader refuses is also listed. The exit code is 0 when every vehicle is stable, 1 when a vehicle fails or a record is refused, and 2 when the folder has no vehicle.
+
+The tool does not drive the vehicle or hit a wall. A body that passes can still be hard to drive, so test it in the game.

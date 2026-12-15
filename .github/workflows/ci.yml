@@ -122,6 +122,9 @@ jobs:
       - name: Golden bytes of the OverRosa packets
         shell: cmd
         run: build\hook\test_wire_golden.exe
+      - name: Drop test of the pack tool (a stable body passes, a loose body fails)
+        shell: cmd
+        run: build\hook\overrosa_drop.exe instrumentation\tests\drop_good && (build\hook\overrosa_drop.exe instrumentation\tests\drop_bad && exit /b 1 || exit /b 0)
       - name: Cache and session tests
         shell: cmd
         run: build\hook\test_cache.exe
