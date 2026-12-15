@@ -11,12 +11,23 @@ int skin_body_load(const char *name);
 /* The number of parts of the body that is loaded, or 0. */
 int skin_body_parts(void);
 
-/* Pose the body of one human from its 15 bones. Return 0 when the human has no body of its own (index past
+/* Pose the body of one human from its 15 bones. first_person is 1 when the player looks out of the eyes of this human: only the groups that
+ * the file of settings names are drawn then (see skin_body.c). Return 0 when the human has no body of its own (index past
  * CONTENT_SKIN_HUMANS, or no body loaded). */
-int skin_body_pose(int human, const Human *state);
+int skin_body_pose(int human, const Human *state, int first_person);
+
+/* 1 when a human that is seen in first person still shows some part of its body. */
+int skin_body_first_person_shows(void);
+
+/* The shift of a held item. With the setting hands=follow, an item that the game holds at its hand bone is moved to the hand of the model:
+ * the shift is the place of the wrist of the model minus the place of the wrist bone of the game, for the wrist nearest to the item. Return 0
+ * when there is no shift (another setting, no pose, or no wrist near the item). */
+int skin_body_grip(int human, const vec3 *item, vec3 *shift);
 
 /* The model number and the texture number of a part. */
 int skin_body_model(int human, int part);
+/* The whole body of the human that the player is, drawn hidden for its shadow only (first person). Written by skin_body_pose when first_person is 1. */
+int skin_body_shadow_model(int part);
 int skin_body_texture(int part);
 
 #endif /* CL_TEXTURES_SKIN_BODY_H */

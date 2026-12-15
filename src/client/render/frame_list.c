@@ -98,13 +98,26 @@ static void add_humans(void)
             skin = look_texture;
         resetorientation(rot);
         /* A human with a skinned body draws its parts in place of the body, the head, the hair and the feet of the game. */
-        if (skin_body_pose(i, human)) {
-            int part;
+        {
+            /* The player looks out of its own eyes when the head of the game is hidden. */
+            const int first_person = (head_flags(i) & FLAG_HIDDEN) != 0;
 
-            /* The player that looks out of its own eyes sees no body parts: the camera is inside them (the rule of the head of the game). */
-            for (part = 0; part < skin_body_parts(); part++)
-                add_model(skin_body_model(i, part), skin_body_texture(part), skin_body_texture(part), head_flags(i), &origin, rot);
-            continue;
+            if (skin_body_pose(i, human, first_person)) {
+                int part;
+
+                for (part = 0; part < skin_body_parts(); part++) {
+                    if (first_person) {
+                        /* What the camera sees casts no shadow. The shadow comes from a whole body that is hidden. */
+                        if (skin_body_first_person_shows())
+                            add_model(skin_body_model(i, part), skin_body_texture(part), skin_body_texture(part), 0, &origin, rot);
+                        add_model(skin_body_shadow_model(part), skin_body_texture(part), skin_body_texture(part), FLAG_SHADOW | FLAG_HIDDEN,
+                                  &origin, rot);
+                    } else {
+                        add_model(skin_body_model(i, part), skin_body_texture(part), skin_body_texture(part), FLAG_SHADOW, &origin, rot);
+                    }
+                }
+                continue;
+            }
         }
         add_model(human_model_id(i), skin, skin, FLAG_SHADOW, &origin, rot);
         flags = head_flags(i);
@@ -349,8 +362,30 @@ static int item_texture(const Item *item)
     return texture;
 }
 
+/* The place to draw an item. An item that a human holds in a hand (slot 0 or 1, or a child of such an item, as a magazine in a gun) is moved to
+ * the hand of the skinned body of that human when the settings of the body ask for it (skin_body_grip). */
+static const vec3 *item_place(const Item *item, vec3 *shifted)
+{
+    const Item *root = item;
+    vec3 shift;
+    int depth;
+
+    for (depth = 0; depth < 4 && root->parent_item >= 0 && root->parent_item < ITEMS; depth++)
+        root = &sr_data_item[root->parent_item];
+    if (root->parent_human < 0 || root->parent_human >= SR_HUMAN_DRAWN || root->parent_slot > 1)
+        return &item->pos;
+    /* The player that looks out of its own eyes sees the item where the game holds it, and the arms of the body go to that place. */
+    if ((head_flags(root->parent_human) & FLAG_HIDDEN) != 0 || !skin_body_grip(root->parent_human, &root->pos, &shift))
+        return &item->pos;
+    shifted->x = item->pos.x + shift.x;
+    shifted->y = item->pos.y + shift.y;
+    shifted->z = item->pos.z + shift.z;
+    return shifted;
+}
+
 static void add_items(void)
 {
+    vec3 shifted;
     int i;
 
     for (i = 0; i < ITEMS; ++i) {
@@ -372,7 +407,7 @@ static void add_items(void)
             if (look_texture != 0)
                 texture = look_texture;
         }
-        add_model(model, texture, texture, FLAG_SHADOW, &item->pos, item->rot);
+        add_model(model, texture, texture, FLAG_SHADOW, item_place(item, &shifted), item->rot);
     }
 }
 

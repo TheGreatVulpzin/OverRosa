@@ -151,6 +151,52 @@ static void mat_arc(float m[9], const float a_in[3], const float b_in[3])
         m[i] = (i % 4 == 0 ? 1.0f : 0.0f) + k[i] + k2[i] / (1.0f + c);
 }
 
+/* The turn "m" done for the part "share" of the way, by the shortest way. */
+static void mat_partial(float out[9], const float m[9], float share)
+{
+    float w = sqrtf(fmaxf(0.0f, 1.0f + m[0] + m[4] + m[8])) / 2.0f;
+    float x = 0.0f, y = 0.0f, z = 0.0f;
+    float length, half, scale;
+
+    if (w >= 0.1f) {
+        x = (m[7] - m[5]) / (4.0f * w);
+        y = (m[2] - m[6]) / (4.0f * w);
+        z = (m[3] - m[1]) / (4.0f * w);
+    }
+    /* Near a half turn the trace form loses the axis: take it from the largest diagonal term instead. */
+    if (w < 0.1f) {
+        const float xx = (m[0] + 1.0f) / 2.0f, yy = (m[4] + 1.0f) / 2.0f, zz = (m[8] + 1.0f) / 2.0f;
+
+        if (xx >= yy && xx >= zz) {
+            x = sqrtf(fmaxf(0.0f, xx) / 2.0f);
+            y = (m[1] + m[3]) / (4.0f * (x > 1e-6f ? x : 1e-6f));
+            z = (m[2] + m[6]) / (4.0f * (x > 1e-6f ? x : 1e-6f));
+        } else if (yy >= zz) {
+            y = sqrtf(fmaxf(0.0f, yy) / 2.0f);
+            x = (m[1] + m[3]) / (4.0f * (y > 1e-6f ? y : 1e-6f));
+            z = (m[5] + m[7]) / (4.0f * (y > 1e-6f ? y : 1e-6f));
+        } else {
+            z = sqrtf(fmaxf(0.0f, zz) / 2.0f);
+            x = (m[2] + m[6]) / (4.0f * (z > 1e-6f ? z : 1e-6f));
+            y = (m[5] + m[7]) / (4.0f * (z > 1e-6f ? z : 1e-6f));
+        }
+    }
+    if (w < 0.0f) {
+        w = -w;
+        x = -x;
+        y = -y;
+        z = -z;
+    }
+    length = sqrtf(x * x + y * y + z * z);
+    if (length < 1e-6f) {
+        mat_identity(out);
+        return;
+    }
+    half = atan2f(length, w) * share;
+    scale = sinf(half) / length;
+    mat_from_quat(out, x * scale, y * scale, z * scale, cosf(half));
+}
+
 const char *skin_rig_build(SkinRig *rig, const CsmView *view)
 {
     uint32_t j, b;
@@ -162,6 +208,8 @@ const char *skin_rig_build(SkinRig *rig, const CsmView *view)
     if ((view->bone_mask & ((1u << MEDIA_SKIN_BONES) - 1u)) != (1u << MEDIA_SKIN_BONES) - 1u)
         return "the model does not have the 15 bones of the game";
     memset(rig, 0, sizeof *rig);
+    rig->arm_scale[0] = rig->arm_scale[1] = 1.0f;
+    rig->clavicle[0] = rig->clavicle[1] = -1;
     rig->joints = view->joints;
     for (b = 0; b < MEDIA_SKIN_BONES; b++)
         rig->joint_of_bone[b] = -1;
@@ -177,6 +225,7 @@ const char *skin_rig_build(SkinRig *rig, const CsmView *view)
             rig->joint_of_bone[bone] = (int32_t)j;
             seen++;
         }
+        rig->owner[j] = rig->bone[j] >= 0 ? rig->bone[j] : (rig->parent[j] >= 0 ? rig->owner[rig->parent[j]] : -1);
         rig->local_t[j][0] = float_le(at + 8);
         rig->local_t[j][1] = float_le(at + 12);
         rig->local_t[j][2] = float_le(at + 16);
@@ -197,6 +246,13 @@ const char *skin_rig_build(SkinRig *rig, const CsmView *view)
     }
     if (seen != MEDIA_SKIN_BONES)
         return "the model does not have the 15 bones of the game";
+    for (b = 0; b < 2; b++) {
+        const int32_t arm = rig->joint_of_bone[b == 0 ? 3 : 6];
+        const int32_t up = arm >= 0 ? rig->parent[arm] : -1;
+
+        if (up >= 0 && rig->bone[up] < 0)
+            rig->clavicle[b] = up;
+    }
     for (b = 0; b < MEDIA_SKIN_BONES; b++) {
         if (next_bone[b] >= 0) {
             const float *here = rig->rest_t[rig->joint_of_bone[b]];
@@ -235,6 +291,13 @@ void skin_rig_pose(const SkinRig *rig, const float turn[MEDIA_SKIN_BONES][9], co
             memcpy(world_r[j], rig->rest_r[j], sizeof world_r[j]);
         } else {
             mat_mul(world_r[j], world_r[p], rig->local_r[j]);
+            if (rig->shoulder_share > 0.0f && (j == (uint32_t)rig->clavicle[0] || j == (uint32_t)rig->clavicle[1])) {
+                float part[9], joined[9];
+
+                mat_partial(part, turn[j == (uint32_t)rig->clavicle[0] ? 3 : 6], rig->shoulder_share);
+                mat_mul(joined, part, world_r[j]);
+                memcpy(world_r[j], joined, sizeof joined);
+            }
         }
         if (p < 0) {
             memcpy(world_t[j], rig->rest_t[j], sizeof world_t[j]);
@@ -297,4 +360,112 @@ void skin_apply(const SkinJoint *joints, const uint8_t *skin, uint32_t count, co
             memcpy(out_normal + v * 3, n, sizeof n);
         }
     }
+}
+
+/* The bones of the two arms of the game: shoulder, elbow and wrist (the hand bone). */
+static const int arm_bones[2][3] = {{3, 4, 5}, {6, 7, 8}};
+
+static float distance3(const float a[3], const float b[3])
+{
+    const float x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2];
+
+    return sqrtf(x * x + y * y + z * z);
+}
+
+/* The arm that owns a bone (0 or 1), or -1. */
+static int arm_of_bone(int32_t bone)
+{
+    if (bone >= 3 && bone <= 5)
+        return 0;
+    if (bone >= 6 && bone <= 8)
+        return 1;
+    return -1;
+}
+
+void skin_rig_arm_scale(SkinRig *rig)
+{
+    int side;
+
+    for (side = 0; side < 2; side++) {
+        const float *shoulder = rig->rest_t[rig->joint_of_bone[arm_bones[side][0]]];
+        const float *elbow = rig->rest_t[rig->joint_of_bone[arm_bones[side][1]]];
+        const float *wrist = rig->rest_t[rig->joint_of_bone[arm_bones[side][2]]];
+        const float length = distance3(shoulder, elbow) + distance3(elbow, wrist);
+        float scale = length > 1e-6f ? SKIN_GAME_ARM_LENGTH / length : 1.0f;
+
+        rig->arm_scale[side] = scale < 0.5f ? 0.5f : (scale > 2.0f ? 2.0f : scale);
+        memcpy(rig->arm_pivot[side], shoulder, sizeof rig->arm_pivot[side]);
+    }
+}
+
+void skin_fit_arm_vertices(const SkinRig *rig, const uint8_t *skin, uint32_t count, float *pos)
+{
+    uint32_t v;
+
+    for (v = 0; v < count; v++) {
+        const uint8_t *entry = skin + (size_t)v * MEDIA_SKIN_VERTEX_SIZE;
+        float move[3] = {0.0f, 0.0f, 0.0f};
+        int k;
+
+        for (k = 0; k < 4; k++) {
+            const unsigned weight = entry[4 + k];
+            const uint32_t joint = entry[k];
+            int side;
+
+            if (weight == 0 || joint >= rig->joints)
+                continue;
+            side = arm_of_bone(rig->owner[joint]);
+            if (side < 0)
+                continue;
+            {
+                const float share = (float)weight / 255.0f * (rig->arm_scale[side] - 1.0f);
+                int c;
+
+                for (c = 0; c < 3; c++)
+                    move[c] += share * (pos[(size_t)v * 3 + c] - rig->arm_pivot[side][c]);
+            }
+        }
+        pos[(size_t)v * 3] += move[0];
+        pos[(size_t)v * 3 + 1] += move[1];
+        pos[(size_t)v * 3 + 2] += move[2];
+    }
+}
+
+void skin_rig_arm_apply(SkinRig *rig)
+{
+    uint32_t j;
+
+    for (j = 0; j < rig->joints; j++) {
+        const int side = arm_of_bone(rig->owner[j]);
+
+        if (side >= 0) {
+            int c;
+
+            for (c = 0; c < 3; c++)
+                rig->rest_t[j][c] = rig->arm_pivot[side][c] + rig->arm_scale[side] * (rig->rest_t[j][c] - rig->arm_pivot[side][c]);
+        }
+    }
+    for (j = 0; j < rig->joints; j++) {
+        const int32_t p = rig->parent[j];
+
+        if (p >= 0) {
+            float back[9], diff[3];
+
+            mat_transpose(back, rig->rest_r[p]);
+            diff[0] = rig->rest_t[j][0] - rig->rest_t[p][0];
+            diff[1] = rig->rest_t[j][1] - rig->rest_t[p][1];
+            diff[2] = rig->rest_t[j][2] - rig->rest_t[p][2];
+            mat_vec(rig->local_t[j], back, diff);
+        } else {
+            memcpy(rig->local_t[j], rig->rest_t[j], sizeof rig->local_t[j]);
+        }
+    }
+}
+
+void skin_joint_place(const SkinRig *rig, const SkinJoint *joints, uint32_t joint, float out[3])
+{
+    mat_vec(out, joints[joint].r, rig->rest_t[joint]);
+    out[0] += joints[joint].t[0];
+    out[1] += joints[joint].t[1];
+    out[2] += joints[joint].t[2];
 }

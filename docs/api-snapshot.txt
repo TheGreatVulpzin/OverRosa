@@ -28,7 +28,7 @@ src/common/content_limits.h :: define CONTENT_MODEL_MAX_VERTS :: #define CONTENT
 src/common/content_limits.h :: define CONTENT_MODEL_REGISTRY_END :: #define CONTENT_MODEL_REGISTRY_END 8192
 src/common/content_limits.h :: define CONTENT_MODEL_SKIN_FIRST :: #define CONTENT_MODEL_SKIN_FIRST CONTENT_MODEL_TABLE
 src/common/content_limits.h :: define CONTENT_MODEL_TABLE :: #define CONTENT_MODEL_TABLE (CONTENT_MODEL_VEHICLE_FIRST + CONTENT_NEW_VEHICLE_TYPES)
-src/common/content_limits.h :: define CONTENT_MODEL_TABLE_SKIN :: #define CONTENT_MODEL_TABLE_SKIN (CONTENT_MODEL_SKIN_FIRST + CONTENT_SKIN_PARTS * CONTENT_SKIN_HUMANS)
+src/common/content_limits.h :: define CONTENT_MODEL_TABLE_SKIN :: #define CONTENT_MODEL_TABLE_SKIN (CONTENT_MODEL_SKIN_FIRST + CONTENT_SKIN_PARTS * (CONTENT_SKIN_HUMANS + 1))
 src/common/content_limits.h :: define CONTENT_MODEL_VEHICLE_FIRST :: #define CONTENT_MODEL_VEHICLE_FIRST (CONTENT_MODEL_REGISTRY_END + CONTENT_HUMAN_MODELS_EXTRA)
 src/common/content_limits.h :: define CONTENT_MOD_BYTES :: #define CONTENT_MOD_BYTES (256u * 1024u * 1024u)
 src/common/content_limits.h :: define CONTENT_MOD_FILES :: #define CONTENT_MOD_FILES 65536

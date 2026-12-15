@@ -164,11 +164,38 @@ def leg_scale(joints):
     return game / model
 
 
-def pose(joints, bone_turns, hips_position):
-    """The world (rotation, position) of each joint for a pose of the game. bone_turns: {bone: world turn from the rest}."""
+def qpow(q, share):
+    """The turn q done for the part "share" of the way (0 gives no turn, 1 gives q), by the shortest way."""
+    x, y, z, w = q
+    if w < 0:
+        x, y, z, w = -x, -y, -z, -w
+    length = math.sqrt(x * x + y * y + z * z)
+    if length < 1e-9:
+        return IDENTITY_Q
+    half = math.atan2(length, w) * share
+    scale = math.sin(half) / length
+    return (x * scale, y * scale, z * scale, math.cos(half))
+
+
+def clavicles(joints):
+    """{joint: arm bone} for each joint that has no bone and is the parent of the joint of the upper arm (bone 3 or 6): the shoulder girdle."""
+    where = bone_joints(joints)
+    out = {}
+    for bone in (3, 6):
+        k = where.get(bone)
+        if k is not None and joints[k][0] >= 0 and joints[joints[k][0]][1] == NO_BONE:
+            out[joints[k][0]] = bone
+    return out
+
+
+def pose(joints, bone_turns, hips_position, shoulder_share=0.0):
+    """The world (rotation, position) of each joint for a pose of the game. bone_turns: {bone: world turn from the rest}.
+    shoulder_share: the part of the turn of an upper arm that its clavicle joint follows (0 to 1). A real shoulder lifts when the arm goes up,
+    and the cloth that is bound to it goes with the arm. The game has no clavicle, so without this the cloth stays with the chest."""
     where = bone_joints(joints)
     rest = world_rest(joints)
     d = offsets(joints)
+    girdle = clavicles(joints) if shoulder_share > 0 else {}
     out = []
     for k, (parent, bone, t, q) in enumerate(joints):
         if bone != NO_BONE and where.get(bone) == k:
@@ -177,6 +204,8 @@ def pose(joints, bone_turns, hips_position):
             rot = rest[k][0]
         else:
             rot = qnorm(qmul(out[parent][0], q))
+            if k in girdle:
+                rot = qnorm(qmul(qpow(bone_turns.get(girdle[k], IDENTITY_Q), shoulder_share), rot))
         if parent < 0:
             position = rest[k][1]
         else:
