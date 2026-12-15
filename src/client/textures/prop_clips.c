@@ -204,7 +204,18 @@ void prop_clips_update(double seconds)
 double prop_clips_clock(void)
 {
 #ifdef _WIN32
-    return (double)GetTickCount64() * 0.001;
+    /* The counter of the system: GetTickCount64 changes only every 15 ms, and a frame can be faster than that. */
+    static LARGE_INTEGER frequency;
+    static LONGLONG start;
+    LARGE_INTEGER now;
+
+    if (frequency.QuadPart == 0)
+        QueryPerformanceFrequency(&frequency);
+    QueryPerformanceCounter(&now);
+    /* The time counts from the first call, so a float keeps its small steps for hours (a clip takes the time as a float). */
+    if (start == 0)
+        start = now.QuadPart;
+    return (double)(now.QuadPart - start) / (double)frequency.QuadPart;
 #else
     return 0.0;
 #endif

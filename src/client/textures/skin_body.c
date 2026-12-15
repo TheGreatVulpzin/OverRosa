@@ -24,6 +24,7 @@
 #include "asset_ids.h"
 #include "body_records.h"
 #include "client.h"
+#include "collide.h"
 #include "content_limits.h"
 #include "media_check.h"
 #include "skin_pose.h"
@@ -79,6 +80,8 @@ static struct {
     CsmView spring_view;    /* the chunk SPRG of the first part: hair, a tail, a skirt */
     SkinSkeleton spring_skeleton;
     int has_spring;
+    unsigned spring_mask;   /* the keys spring_stiffness, spring_drag, spring_gravity of model/<name>.ini that are set */
+    float spring_tune[3];
     SpringState spring[CONTENT_SKIN_HUMANS];
     double spring_time[CONTENT_SKIN_HUMANS];
     float hits[15];         /* the chunk HITS of the first part */
@@ -205,6 +208,7 @@ static void read_settings(const char *name)
     g.shoulder = 0.3f;
     g.dual = 0;
     g.unworn = 0;
+    g.spring_mask = 0;
     snprintf(path, sizeof path, "model/%s.ini", name);
     handle = asset_open(path);
     if (handle == NULL)
@@ -246,6 +250,12 @@ static void read_settings(const char *name)
             for (at = value; *at != 0; at++)
                 if (*at >= '0' && *at < '0' + CONTENT_SKIN_PARTS)
                     g.unworn |= 1u << (*at - '0');
+        } else if (!strcmp(line, "spring_stiffness") || !strcmp(line, "spring_drag") || !strcmp(line, "spring_gravity")) {
+            /* A value that replaces the number of every chain of the model. The range is cut in skin_spring_tune. */
+            const int k = !strcmp(line, "spring_stiffness") ? 0 : (!strcmp(line, "spring_drag") ? 1 : 2);
+
+            g.spring_tune[k] = (float)atof(value);
+            g.spring_mask |= 1u << k;
         } else if (!strcmp(line, "skinning")) {
             g.dual = !strcmp(value, "dual");
         } else if (!strcmp(line, "hands"))
@@ -572,6 +582,13 @@ int skin_body_pose(int human, const Human *state, int first_person)
         const float dt = g.spring[human].ready ? (float)(now - g.spring_time[human]) : 0.0f;
 
         g.spring_time[human] = now;
+        /* The floor is under the feet: the lowest sole of the two feet. A tail or a skirt that hangs low lies on it. */
+        {
+            const float left = state->bones[11].pos.y - human_hit_radius(11), right = state->bones[14].pos.y - human_hit_radius(14);
+
+            skin_spring_floor(&g.spring[human], 1, left < right ? left : right);
+        }
+        skin_spring_tune(&g.spring[human], g.spring_mask, g.spring_tune[0], g.spring_tune[1], g.spring_tune[2]);
         skin_spring_step(&g.spring[human], &g.spring_skeleton, &g.spring_view, joints, dt, NULL, down, joints);
     }
     for (c = 0; c < 2; c++) {

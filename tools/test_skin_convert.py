@@ -129,14 +129,63 @@ class Tests(unittest.TestCase):
 
         data = make_glb(names=("a", "b"), mutate=groups)
         c = chunks(ms.convert(data, "p", total=100, log=lambda *a: None, skin=sc.split_plan_factory(spring=[]))["model/p_0.csm"])
-        count, n, stiffness, drag, gravity, first, second = struct.unpack_from("<IIfffII", c[b"SPRG"])
-        self.assertEqual((count, n, first, second), (1, 2, 0, 1))
+        count, n, stiffness, drag, gravity, mask, first, second, colliders = struct.unpack_from("<IIfffIIII", c[b"SPRG"])
+        self.assertEqual((count, n, first, second, mask, colliders), (1, 2, 0, 1, 0, 0))
         self.assertEqual((stiffness, drag, gravity), (4.0, 0.25, 2.0))
         # A word that no root name has leaves the chain out, and no word writes no chunk.
         other = chunks(ms.convert(data, "p", total=100, log=lambda *a: None, skin=sc.split_plan_factory(spring=["tail"]))["model/p_0.csm"])
         self.assertNotIn(b"SPRG", other)
         plain = chunks(ms.convert(data, "p", total=100, log=lambda *a: None, skin=sc.split_plan_factory())["model/p_0.csm"])
         self.assertNotIn(b"SPRG", plain)
+
+    def test_colliders_from_vrm(self):
+        import model_split as ms
+
+        def groups(doc):
+            doc["extensions"] = {"VRM": {"secondaryAnimation": {
+                "colliderGroups": [{"node": 0, "colliders": [{"offset": {"x": 0, "y": 0.5, "z": 0}, "radius": 0.2}]}],
+                "boneGroups": [{"bones": [1], "stiffiness": 1.0, "dragForce": 0.4, "gravityPower": 0.0, "colliderGroups": [0]}]}}}
+
+        c = chunks(ms.convert(make_glb(names=("a", "b"), mutate=groups), "p", total=100, log=lambda *a: None,
+                              skin=sc.split_plan_factory(spring=[]))["model/p_0.csm"])
+        body = c[b"SPRG"]
+        count, n, _, _, _, mask, first, second, colliders = struct.unpack_from("<IIfffIIII", body)
+        joint, ox, oy, oz, radius = struct.unpack_from("<I4f", body, 36)
+        self.assertEqual((count, n, mask, colliders, joint), (1, 2, 1, 1, 0))
+        self.assertGreater(oy, 0.0)
+        self.assertGreater(radius, 0.0)
+        self.assertEqual(len(body), 36 + 20)
+
+    def test_vrm1_capsule_is_some_spheres(self):
+        import model_split as ms
+
+        def groups(doc):
+            doc["extensions"] = {"VRMC_springBone": {
+                "colliders": [{"node": 0, "shape": {"capsule": {"offset": {"x": 0, "y": 0, "z": 0}, "radius": 0.1, "tail": {"x": 0, "y": 1, "z": 0}}}}],
+                "colliderGroups": [{"colliders": [0]}],
+                "springs": [{"joints": [{"node": 1, "stiffness": 1, "dragForce": 0.5, "gravityPower": 0}], "colliderGroups": [0]}]}}
+
+        c = chunks(ms.convert(make_glb(names=("a", "b"), mutate=groups), "p", total=100, log=lambda *a: None,
+                              skin=sc.split_plan_factory(spring=[]))["model/p_0.csm"])
+        body = c[b"SPRG"]
+        mask, colliders = struct.unpack_from("<II", body, 20)[0], struct.unpack_from("<I", body, 32)[0]
+        self.assertGreaterEqual(colliders, 2)
+        self.assertEqual(mask, (1 << colliders) - 1)
+
+    def test_spring_file_for_a_model_that_is_not_vrm(self):
+        import model_split as ms
+        text = "# a comment\n[collider body]\nnode = a\noffset = 0, 0.5, 0\nradius = 0.2\n[chain c]\njoints = b\nstiffness = 2\ncolliders = body\n"
+        data = make_glb(names=("a", "b"))
+        c = chunks(ms.convert(data, "p", total=100, log=lambda *a: None, skin=sc.split_plan_factory(spring=[], spring_text=text))["model/p_0.csm"])
+        count, n, stiffness, _, _, mask, first, second, colliders = struct.unpack_from("<IIfffIIII", c[b"SPRG"])
+        self.assertEqual((count, n, stiffness, mask, colliders), (1, 2, 2.0, 1, 1))
+        by_root = "[chain c]\nroot = b\n"
+        c2 = chunks(ms.convert(data, "p", total=100, log=lambda *a: None, skin=sc.split_plan_factory(spring=[], spring_text=by_root))["model/p_0.csm"])
+        self.assertEqual(struct.unpack_from("<II", c2[b"SPRG"])[0], 1)
+        for bad in ("[chain]\n", "[wheel x]\n", "stiffness = 1\n", "[chain c]\njoints = nothing\n", "[chain c]\nstiffness = 1\n",
+                    "[chain c]\njoints = b\ncolliders = none\n", "[collider x]\nnode = a\nradius = big\n", "[collider x]\nnode = a\nradius = 1\noffset = 1, 2\n"):
+            with self.assertRaises(sc.SkinError):
+                sc.spring_file_roots(ms.read_document(data)[0], bad)
 
     def test_a_joint_with_a_bone_does_not_move(self):
         import model_split as ms

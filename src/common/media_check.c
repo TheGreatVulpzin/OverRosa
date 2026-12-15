@@ -192,8 +192,9 @@ static const char *check_keys(const uint8_t *keys, uint32_t count, unsigned widt
 static const char *check_springs(const uint8_t *sprg, size_t size, const uint8_t *skel, uint32_t joints, uint32_t *springs)
 {
     uint8_t moves[MEDIA_SKIN_MAX_JOINTS] = {0}, pivot[MEDIA_SKIN_MAX_JOINTS] = {0};
+    uint32_t chain_masks[MEDIA_SPRG_MAX_CHAINS];
     size_t at = 4;
-    uint32_t count, c, k;
+    uint32_t count, c, k, colliders, used = 0;
 
     if (size < 4)
         return "the SPRG chunk is too short";
@@ -201,16 +202,18 @@ static const char *check_springs(const uint8_t *sprg, size_t size, const uint8_t
     if (count == 0 || count > MEDIA_SPRG_MAX_CHAINS)
         return "the SPRG chunk has no chain or more than 64";
     for (c = 0; c < count; c++) {
-        uint32_t n, previous = 0;
+        uint32_t n, previous = 0, mask;
         float stiffness, drag, gravity;
 
-        if (size - at < 16)
+        if (size - at < 20)
             return "a chain of the SPRG chunk is cut";
         n = word_le(sprg + at);
         stiffness = float_le(sprg + at + 4);
         drag = float_le(sprg + at + 8);
         gravity = float_le(sprg + at + 12);
-        at += 16;
+        mask = word_le(sprg + at + 16);
+        at += 20;
+        chain_masks[c] = mask;
         if (n < 2 || n > MEDIA_SPRG_MAX_JOINTS)
             return "a chain has fewer than 2 joints or more than 16";
         if (!(stiffness >= 0.0f && stiffness <= 4.0f) || !(drag >= 0.0f && drag <= 1.0f) || !(gravity >= 0.0f && gravity <= 20.0f))
@@ -239,8 +242,36 @@ static const char *check_springs(const uint8_t *sprg, size_t size, const uint8_t
         }
         at += (size_t)n * 4;
     }
+    if (size - at < 4)
+        return "the SPRG chunk has no collider count";
+    colliders = word_le(sprg + at);
+    at += 4;
+    if (colliders > MEDIA_SPRG_MAX_COLLIDERS)
+        return "the SPRG chunk has more than 32 colliders";
+    if ((size - at) / 20 < colliders)
+        return "the colliders of the SPRG chunk are cut";
+    for (k = 0; k < colliders; k++) {
+        const uint8_t *entry = sprg + at + (size_t)k * 20;
+        int j;
+
+        if (word_le(entry) >= joints)
+            return "a collider is on a joint that does not exist";
+        for (j = 0; j < 3; j++) {
+            const float offset = float_le(entry + 4 + j * 4);
+
+            if (!(offset >= -4.0f && offset <= 4.0f))
+                return "the offset of a collider is out of range";
+        }
+        if (!(float_le(entry + 16) >= 0.005f && float_le(entry + 16) <= 1.0f))
+            return "the radius of a collider is out of range";
+    }
+    at += (size_t)colliders * 20;
+    for (c = 0; c < count; c++)
+        used |= chain_masks[c];
+    if (colliders < 32 && (used >> colliders) != 0)
+        return "a chain uses a collider that does not exist";
     if (at != size)
-        return "the SPRG chunk has bytes after its last chain";
+        return "the SPRG chunk has bytes after its last collider";
     for (k = 0; k < joints; k++)
         if (moves[k] && pivot[k])
             return "a joint that moves is the pivot of a chain";

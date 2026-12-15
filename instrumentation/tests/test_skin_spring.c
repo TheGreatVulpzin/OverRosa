@@ -57,6 +57,9 @@ static void put_joint(uint8_t *at, int parent, uint32_t bone, float x, float y, 
 
 static uint8_t file[4096];
 static size_t file_size;
+/* A sphere on the root joint for the next model: its place (x, y) and radius (0: none), and the mask of the chain. */
+static float collider[2], collider_radius;
+static uint32_t collider_mask = 1;
 
 /* Joint 0 is the root, joint 1 the pivot (at y = 1), joints 2 and 3 hang from it by (dx, dy). The chain has the given numbers. */
 static void make_model(float dx, float dy, float stiffness, float drag, float gravity, int with_chain)
@@ -89,16 +92,27 @@ static void make_model(float dx, float dy, float stiffness, float drag, float gr
     }
     p += 24;
     if (with_chain) {
-        p = chunk(file, p, "SPRG", 4 + 16 + 12);
+        p = chunk(file, p, "SPRG", 4 + 20 + 12 + 4 + (collider_radius > 0.0f ? 20 : 0));
         put_le(file + p, 1);
         put_le(file + p + 4, 3);
         put_f32(file + p + 8, stiffness);
         put_f32(file + p + 12, drag);
         put_f32(file + p + 16, gravity);
-        put_le(file + p + 20, 1);
-        put_le(file + p + 24, 2);
-        put_le(file + p + 28, 3);
-        p += 32;
+        put_le(file + p + 20, collider_radius > 0.0f ? collider_mask : 0u);
+        put_le(file + p + 24, 1);
+        put_le(file + p + 28, 2);
+        put_le(file + p + 32, 3);
+        put_le(file + p + 36, collider_radius > 0.0f ? 1 : 0);
+        p += 40;
+        if (collider_radius > 0.0f) {
+            /* One sphere on the root joint. */
+            put_le(file + p, 0);
+            put_f32(file + p + 4, collider[0]);
+            put_f32(file + p + 8, collider[1]);
+            put_f32(file + p + 12, 0.0f);
+            put_f32(file + p + 16, collider_radius);
+            p += 20;
+        }
     }
     file_size = p;
 }
@@ -148,6 +162,73 @@ static int is_finite_pose(const SkinJoint *pose, uint32_t count)
                 return 0;
     }
     return 1;
+}
+
+static float dist_to(const float a[3], float x, float y)
+{
+    return sqrtf((a[0] - x) * (a[0] - x) + (a[1] - y) * (a[1] - y) + a[2] * a[2]);
+}
+
+static void test_colliders(void)
+{
+    CsmView view;
+    SkinSkeleton skeleton;
+    SkinJoint base[MEDIA_SKIN_MAX_JOINTS], out[MEDIA_SKIN_MAX_JOINTS];
+    SpringState state;
+    float a[3], low = 9.0f;
+    int step, pass;
+
+    /* A chain that sticks out to the side falls in a half circle around the pivot (0, 1). A sphere on the way stops it. */
+    collider[0] = 0.7f;
+    collider[1] = 0.45f;
+    collider_radius = 0.25f;
+    for (pass = 0; pass < 2; pass++) {
+        float nearest = 9.0f;
+
+        collider_mask = pass == 0 ? 1u : 0u;
+        make_model(0.5f, 0.0f, 0.0f, 0.1f, 9.8f, 1);
+        check(pass == 0 ? "collider: the file is good" : "collider: the file with mask 0 is good", media_check_csm(file, file_size, &view) == NULL);
+        skin_skeleton_build(&skeleton, &view);
+        identity(base, 4);
+        skin_spring_reset(&state);
+        for (step = 0; step < 150; step++) {
+            float d2, d3;
+
+            skin_spring_step(&state, &skeleton, &view, base, 0.016f, NULL, DOWN, out);
+            place(&skeleton, out, 2, a);
+            d2 = dist_to(a, 0.7f, 0.45f);
+            place(&skeleton, out, 3, a);
+            d3 = dist_to(a, 0.7f, 0.45f);
+            nearest = fminf(nearest, fminf(d2, d3));
+        }
+        if (pass == 0)
+            check("collider: no joint goes into the sphere", nearest >= 0.25f - 0.01f);
+        else
+            check("collider: with mask 0 the chain goes through the sphere", nearest < 0.2f);
+    }
+    collider_radius = 0.0f;
+    collider_mask = 1;
+
+    /* The floor: a chain that hangs down stops at the height of the floor. */
+    make_model(0.0f, -0.5f, 0.0f, 0.1f, 9.8f, 1);
+    media_check_csm(file, file_size, &view);
+    skin_skeleton_build(&skeleton, &view);
+    identity(base, 4);
+    skin_spring_reset(&state);
+    skin_spring_floor(&state, 1, 0.3f);
+    for (step = 0; step < 120; step++) {
+        skin_spring_step(&state, &skeleton, &view, base, 0.016f, NULL, DOWN, out);
+        place(&skeleton, out, 3, a);
+        low = fminf(low, a[1]);
+    }
+    check("floor: the tip stays above the floor", low >= 0.3f - 1e-3f);
+    check("floor: the tip rests on the floor", near(a[1], 0.3f + SPRING_THICKNESS));
+    skin_spring_reset(&state);
+    skin_spring_floor(&state, 0, 0.3f);
+    for (step = 0; step < 5; step++)
+        skin_spring_step(&state, &skeleton, &view, base, 0.016f, NULL, DOWN, out);
+    place(&skeleton, out, 3, a);
+    check("floor: no floor, the tip is where it was", near(a[1], 0.0f));
 }
 
 static void test_springs(void)
@@ -218,6 +299,26 @@ static void test_springs(void)
         free_tip = c[1];
         check("stiffness: a stiff chain stays higher", stiff_tip > free_tip + 0.1f);
     }
+
+    /* The tune replaces the numbers of the model: a chain with no gravity falls when the tune gives it gravity. */
+    make_model(0.5f, 0.0f, 0.0f, 0.1f, 0.0f, 1);
+    media_check_csm(file, file_size, &view);
+    skin_skeleton_build(&skeleton, &view);
+    identity(base, 4);
+    skin_spring_reset(&state);
+    for (step = 0; step < 90; step++)
+        skin_spring_step(&state, &skeleton, &view, base, 0.016f, NULL, DOWN, out);
+    place(&skeleton, out, 3, c);
+    check("tune: no gravity, the chain stays level", near(c[1], 1.0f));
+    skin_spring_reset(&state);
+    skin_spring_tune(&state, 4u, 0.0f, 0.0f, 99.0f);
+    check("tune: the values are cut to the range", state.tune[2] == 20.0f && state.tune_mask == 4u);
+    for (step = 0; step < 90; step++)
+        skin_spring_step(&state, &skeleton, &view, base, 0.016f, NULL, DOWN, out);
+    place(&skeleton, out, 3, c);
+    check("tune: the gravity of the tune makes the chain fall", c[1] < 0.8f);
+    skin_spring_tune(&state, 0u, 0.0f, 0.0f, 0.0f);
+    check("tune: mask 0 gives the model back", state.tune_mask == 0u);
 
     /* A pivot that moves: the chain lags behind it, and the lengths stay. */
     make_model(0.0f, -0.5f, 0.0f, 0.0f, 0.0f, 1);
@@ -316,6 +417,7 @@ static void test_springs(void)
 int main(void)
 {
     test_springs();
+    test_colliders();
     printf("%d checks, %d failed\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

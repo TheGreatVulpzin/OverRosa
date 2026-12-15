@@ -7,26 +7,47 @@
  * behind and swings. A step with a jump of the pivot, a time that is not finite or a place that is not finite puts the chain back at rest, so
  * a teleport does not throw the hair away. A joint turns by the segment that comes into it, so a mesh that is skinned to it follows the chain.
  *
+ * The chains hit the colliders of the model (spheres that are fixed to joints, from the VRM colliders) and, when the caller gives one, a floor.
+ *
  * It reads a model that media_check_csm checked. It takes no memory. */
 #ifndef SR_COMMON_SKIN_SPRING_H
 #define SR_COMMON_SKIN_SPRING_H
 
 #include "skin_clip.h"
 
+/* How far a joint stays from the surface that it hit, in units of the model (the thickness of the hair). */
+#define SPRING_THICKNESS 0.015f
+
 /* The state of the chains of one model: where each joint is, and where it was in the step before. One state for each person that wears the model. */
 typedef struct SpringState {
     float cur[MEDIA_SPRG_MAX_CHAINS][MEDIA_SPRG_MAX_JOINTS][3];
     float prev[MEDIA_SPRG_MAX_CHAINS][MEDIA_SPRG_MAX_JOINTS][3];
     int ready;
+    float accum;            /* the time that is not spent in a step yet */
+    int has_floor;
+    float floor;            /* the height of the floor */
+    unsigned tune_mask;     /* bit 0: stiffness, bit 1: drag, bit 2: gravity of every chain come from "tune" and not from the model */
+    float tune[3];
 } SpringState;
 
-/* The longest time of one step, in seconds. A longer time (a pause of the game) is cut to it. */
-#define SPRING_MAX_STEP 0.05f
+/* The time of one step of the chains, in seconds (60 steps for each second). */
+#define SPRING_STEP (1.0f / 60.0f)
+/* The longest time of one call, in seconds. A longer time (a pause of the game) is cut to it. */
+#define SPRING_MAX_STEP 0.1f
+/* The most steps that one call runs. */
+#define SPRING_MAX_PASSES 6
 /* A pivot that is farther than this from its place in the step before is a jump: the chains go back to rest. */
 #define SPRING_MAX_JUMP 2.0f
 
-/* Put the chains back at rest at the next step. */
+/* Put the chains back at rest at the next step, and clear the tune. */
 void skin_spring_reset(SpringState *state);
+
+/* Replace a number of every chain with a value of the person who runs the game (a body that swings more or less than its author made it). The values
+ * are cut to the range of the chunk. mask has the bits of skin_spring_step: 1 stiffness, 2 drag, 4 gravity. */
+void skin_spring_tune(SpringState *state, unsigned mask, float stiffness, float drag, float gravity);
+
+/* Give the height of the floor (has_floor 0: no floor) in the space of the model. Call it before skin_spring_step. The chains stay above it. */
+void skin_spring_floor(SpringState *state, int has_floor, float floor_height);
 
 /* Move the chains by one step of dt seconds. pose is the skin matrices of the joints that the body or a clip moves (a joint of a chain that is not
  * the pivot is not read). shift is added to every stored place first (the move of the frame of the model, in the space of the model), or NULL.

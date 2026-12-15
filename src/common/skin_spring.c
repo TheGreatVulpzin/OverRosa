@@ -104,7 +104,62 @@ static void turn_between(float m[9], const float a[3], const float b[3])
 
 void skin_spring_reset(SpringState *state)
 {
-    state->ready = 0;
+    memset(state, 0, sizeof *state);
+}
+
+static float cut(float value, float high)
+{
+    return value >= 0.0f && value <= high ? value : (value > high ? high : 0.0f);
+}
+
+void skin_spring_tune(SpringState *state, unsigned mask, float stiffness, float drag, float gravity)
+{
+    state->tune_mask = mask & 7u;
+    state->tune[0] = cut(stiffness, 4.0f);
+    state->tune[1] = cut(drag, 1.0f);
+    state->tune[2] = cut(gravity, 20.0f);
+}
+
+void skin_spring_floor(SpringState *state, int has_floor, float floor_height)
+{
+    state->has_floor = has_floor && isfinite(floor_height);
+    state->floor = state->has_floor ? floor_height : 0.0f;
+}
+
+/* Push a place out of the spheres of the chain (the bits of mask) and above the floor. Return 1 when it moved. */
+static int collide(const SpringState *state, const float (*spheres)[4], uint32_t mask, uint32_t count, float p[3])
+{
+    uint32_t s;
+    int moved = 0;
+
+    for (s = 0; s < count; s++) {
+        float d[3], dist, radius;
+
+        if (!((mask >> s) & 1u))
+            continue;
+        radius = spheres[s][3] + SPRING_THICKNESS;
+        d[0] = p[0] - spheres[s][0];
+        d[1] = p[1] - spheres[s][1];
+        d[2] = p[2] - spheres[s][2];
+        dist = length3(d);
+        if (dist < radius) {
+            if (dist < 1.0e-6f) {
+                d[0] = 0.0f;
+                d[1] = 1.0f;
+                d[2] = 0.0f;
+                dist = 1.0f;
+            }
+            p[0] = spheres[s][0] + d[0] / dist * radius;
+            p[1] = spheres[s][1] + d[1] / dist * radius;
+            p[2] = spheres[s][2] + d[2] / dist * radius;
+            moved = 1;
+        }
+    }
+    if (state->has_floor && p[1] < state->floor + SPRING_THICKNESS) {
+        p[1] = state->floor + SPRING_THICKNESS;
+        moved = 1;
+    }
+    return moved;
 }
 
 /* The chain is at rest: each joint is where the pivot turn puts it. */
@@ -135,8 +190,10 @@ int skin_spring_step(SpringState *state, const SkinSkeleton *skeleton, const Csm
 {
     const uint8_t *at;
     uint32_t chains, c;
-    int run = 1;
-    /* A step of no time keeps the places (the same frame can ask twice). */
+    int run = 1, passes = 0, frozen;
+    float h, spheres[MEDIA_SPRG_MAX_COLLIDERS][4];
+    uint32_t sphere_count = 0, scan;
+    const uint8_t *tail;
 
     if (out != pose)
         memcpy(out, pose, (size_t)skeleton->joints * sizeof *out);
@@ -146,18 +203,56 @@ int skin_spring_step(SpringState *state, const SkinSkeleton *skeleton, const Csm
         dt = 0.0f;
     if (dt > SPRING_MAX_STEP)
         dt = SPRING_MAX_STEP;
+    /* The chains move in steps of a fixed time, as VRM does, so the result does not depend on the speed of the frames, and two calls in one frame
+     * do not move them twice. A frame that holds less time than a step moves no chain: the chain keeps its places and only follows the pivot. */
+    if (!state->ready)
+        state->accum = 0.0f;
+    state->accum += dt;
+    while (state->accum >= SPRING_STEP && passes < SPRING_MAX_PASSES) {
+        state->accum -= SPRING_STEP;
+        passes++;
+    }
+    if (state->accum >= SPRING_STEP)
+        state->accum = 0.0f;
+    frozen = passes == 0;
+    if (frozen)
+        passes = 1;
+    h = frozen ? 0.0f : SPRING_STEP;
     at = view->spring + 4;
     chains = word_le(view->spring);
+    /* The colliders come after the chains. Each is a sphere that is fixed to a joint: the place of the joint in the pose, and the offset at rest. */
+    tail = at;
+    for (scan = 0; scan < chains; scan++)
+        tail += 20 + (size_t)word_le(tail) * 4;
+    sphere_count = word_le(tail);
+    if (sphere_count > MEDIA_SPRG_MAX_COLLIDERS)
+        sphere_count = 0;
+    for (scan = 0; scan < sphere_count; scan++) {
+        const uint8_t *entry = tail + 4 + (size_t)scan * 20;
+        const uint32_t joint = word_le(entry);
+        float rest[3], placed[3];
+        int k;
+
+        for (k = 0; k < 3; k++)
+            rest[k] = skeleton->rest_t[joint][k] + float_le(entry + 4 + k * 4);
+        mat_vec(placed, pose[joint].r, rest);
+        for (k = 0; k < 3; k++)
+            spheres[scan][k] = placed[k] + pose[joint].t[k];
+        spheres[scan][3] = float_le(entry + 16);
+    }
     for (c = 0; c < chains; c++) {
         const uint32_t n = word_le(at);
-        const float stiffness = float_le(at + 4), drag = float_le(at + 8), gravity = float_le(at + 12);
+        const float stiffness = (state->tune_mask & 1u) ? state->tune[0] : float_le(at + 4);
+        const float drag = (state->tune_mask & 2u) ? state->tune[1] : float_le(at + 8);
+        const float gravity = (state->tune_mask & 4u) ? state->tune[2] : float_le(at + 12);
+        const uint32_t mask = word_le(at + 16);
         uint32_t ids[MEDIA_SPRG_MAX_JOINTS], i;
         float pivot[3], hold[9];
-        int k, reset = !state->ready;
+        int k, pass, reset = !state->ready;
 
         for (i = 0; i < n; i++)
-            ids[i] = word_le(at + 16 + i * 4);
-        at += 16 + (size_t)n * 4;
+            ids[i] = word_le(at + 20 + i * 4);
+        at += 20 + (size_t)n * 4;
         /* A model that was checked keeps n at 16 or fewer, but a caller can pass a view that was not. */
         if (n > MEDIA_SPRG_MAX_JOINTS || c >= MEDIA_SPRG_MAX_CHAINS)
             return run;
@@ -185,53 +280,103 @@ int skin_spring_step(SpringState *state, const SkinSkeleton *skeleton, const Csm
         }
         if (reset)
             place_at_rest(state, (int)c, skeleton, ids, n, pose);
-        memcpy(hold, pose[ids[0]].r, sizeof hold);
-        for (k = 0; k < 3; k++) {
-            state->cur[c][0][k] = pivot[k];
-            state->prev[c][0][k] = pivot[k];
-        }
-        for (i = 1; i < n; i++) {
-            float segment[3], dir[3], next[3], to[3], align[9], frame[9], length, drop;
-
-            for (k = 0; k < 3; k++)
-                segment[k] = skeleton->rest_t[ids[i]][k] - skeleton->rest_t[ids[i - 1]][k];
-            length = length3(segment);
-            if (length < 1.0e-6f) {
-                memcpy(next, state->cur[c][i], sizeof next);
-                memcpy(frame, hold, sizeof frame);
-            } else {
-                mat_vec(dir, hold, segment);
-                drop = gravity * dt * dt;
-                for (k = 0; k < 3; k++)
-                    next[k] = state->cur[c][i][k] + (state->cur[c][i][k] - state->prev[c][i][k]) * (dt > 0.0f ? 1.0f - drag : 0.0f) +
-                              dir[k] / length * stiffness * dt + down[k] * drop;
-                for (k = 0; k < 3; k++)
-                    to[k] = next[k] - state->cur[c][i - 1][k];
-                {
-                    const float reach = length3(to);
-
-                    if (!(reach > 1.0e-6f)) {
-                        for (k = 0; k < 3; k++)
-                            to[k] = dir[k] / length;
-                    } else {
-                        for (k = 0; k < 3; k++)
-                            to[k] /= reach;
-                    }
-                }
-                for (k = 0; k < 3; k++) {
-                    next[k] = state->cur[c][i - 1][k] + to[k] * length;
-                    dir[k] /= length;
-                }
-                turn_between(align, dir, to);
-                mat_mul(frame, align, hold);
+        for (pass = 0; pass < passes; pass++) {
+            memcpy(hold, pose[ids[0]].r, sizeof hold);
+            for (k = 0; k < 3; k++) {
+                state->cur[c][0][k] = pivot[k];
+                state->prev[c][0][k] = pivot[k];
             }
-            memcpy(state->prev[c][i], state->cur[c][i], sizeof next);
-            memcpy(state->cur[c][i], next, sizeof next);
-            memcpy(out[ids[i]].r, frame, sizeof frame);
-            mat_vec(to, frame, skeleton->rest_t[ids[i]]);
-            for (k = 0; k < 3; k++)
-                out[ids[i]].t[k] = next[k] - to[k];
-            memcpy(hold, frame, sizeof hold);
+            for (i = 1; i < n; i++) {
+                float segment[3], dir[3], next[3], to[3], align[9], frame[9], length, drop;
+
+                for (k = 0; k < 3; k++)
+                    segment[k] = skeleton->rest_t[ids[i]][k] - skeleton->rest_t[ids[i - 1]][k];
+                length = length3(segment);
+                if (length < 1.0e-6f) {
+                    memcpy(next, state->cur[c][i], sizeof next);
+                    memcpy(frame, hold, sizeof frame);
+                } else {
+                    mat_vec(dir, hold, segment);
+                    drop = gravity * h * h;
+                    for (k = 0; k < 3; k++)
+                        next[k] = state->cur[c][i][k] + (state->cur[c][i][k] - state->prev[c][i][k]) * (h > 0.0f ? 1.0f - drag : 0.0f) +
+                                  dir[k] / length * stiffness * h + down[k] * drop;
+                    for (k = 0; k < 3; k++)
+                        to[k] = next[k] - state->cur[c][i - 1][k];
+                    {
+                        const float reach = length3(to);
+
+                        if (!(reach > 1.0e-6f)) {
+                            for (k = 0; k < 3; k++)
+                                to[k] = dir[k] / length;
+                        } else {
+                            for (k = 0; k < 3; k++)
+                                to[k] /= reach;
+                        }
+                    }
+                    for (k = 0; k < 3; k++) {
+                        next[k] = state->cur[c][i - 1][k] + to[k] * length;
+                        dir[k] /= length;
+                    }
+                    if (collide(state, spheres, mask, sphere_count, next)) {
+                        /* The place moved, so the length to the joint before it is made again. The floor wins over the length. */
+                        float back[3], reach;
+
+                        for (k = 0; k < 3; k++)
+                            back[k] = next[k] - state->cur[c][i - 1][k];
+                        reach = length3(back);
+                        if (reach > 1.0e-6f)
+                            for (k = 0; k < 3; k++) {
+                                to[k] = back[k] / reach;
+                                next[k] = state->cur[c][i - 1][k] + to[k] * length;
+                            }
+                        if (state->has_floor && next[1] < state->floor + SPRING_THICKNESS) {
+                            /* The joint is on the floor and at the length from the joint before it: it slides along the floor. The point is on the circle
+                             * of the length at the height of the floor, on the side where the joint was. */
+                            const float level = state->floor + SPRING_THICKNESS;
+                            const float up = level - state->cur[c][i - 1][1];
+
+                            if (fabsf(up) < length) {
+                                const float run_len = sqrtf(length * length - up * up);
+                                float hx = next[0] - state->cur[c][i - 1][0], hz = next[2] - state->cur[c][i - 1][2];
+                                float hl = sqrtf(hx * hx + hz * hz);
+
+                                if (hl < 1.0e-6f) {
+                                    hx = dir[0];
+                                    hz = dir[2];
+                                    hl = sqrtf(hx * hx + hz * hz);
+                                }
+                                if (hl < 1.0e-6f) {
+                                    hx = 1.0f;
+                                    hz = 0.0f;
+                                    hl = 1.0f;
+                                }
+                                next[0] = state->cur[c][i - 1][0] + hx / hl * run_len;
+                                next[1] = level;
+                                next[2] = state->cur[c][i - 1][2] + hz / hl * run_len;
+                            } else {
+                                next[1] = level;
+                            }
+                            for (k = 0; k < 3; k++)
+                                back[k] = next[k] - state->cur[c][i - 1][k];
+                            reach = length3(back);
+                            if (reach > 1.0e-6f)
+                                for (k = 0; k < 3; k++)
+                                    to[k] = back[k] / reach;
+                        }
+                    }
+                    turn_between(align, dir, to);
+                    mat_mul(frame, align, hold);
+                }
+                if (!frozen)
+                    memcpy(state->prev[c][i], state->cur[c][i], sizeof next);
+                memcpy(state->cur[c][i], next, sizeof next);
+                memcpy(out[ids[i]].r, frame, sizeof frame);
+                mat_vec(to, frame, skeleton->rest_t[ids[i]]);
+                for (k = 0; k < 3; k++)
+                    out[ids[i]].t[k] = next[k] - to[k];
+                memcpy(hold, frame, sizeof hold);
+            }
         }
     }
     state->ready = 1;
