@@ -57,7 +57,7 @@ Checked in the code on 2026-12-04:
 | S4 | Cars from templates (`content/<file>.ini`, `type=vehicle`) | Refused or held | Yes, to spawn and sell | Records, catalog, table, models, car market, traffic; bases: 7 cars, van, minivan, truck, trailer; custom bodies; the drop test (`overrosa_drop`) | Nothing planned. Behavior of a car is a script (S8) |
 | S5 | Generic objects as data: props and custom vehicles | Refused or held | Yes | Custom bodies in `content/` (`base=custom`, 2026-12-11), the drop test | Nothing planned. The generic file format of the first idea is not needed |
 | S5b | Map formats with chunks: roles, shops, anchors, props and meta | Refused or held | Yes | Steps 1 to 3 | See S5b |
-| S5c | Models with bones and animation (first release: steps 1 and 2, owner 2026-12-15) | Refused or held | Yes | Plan and prior art | Everything |
+| S5c | Models with bones and animation (first release: steps 1 and 2, owner 2026-12-15) | Refused or held | Yes | Plan, prior art, and the rules of the chunks SKEL, SKIN and CLIP in `media_check` (layouts in `media_check.h`, 30 tests) | The converter (glTF and VRM to the chunks), the client loader and the skinned draw, props with clips, the spring bones (later) |
 | S5d | Body size and hitbox of humans (three hit modes: base, model, manual; owner 2026-12-15) | Refused or held | Yes | Plan and prior art | Everything |
 | S6 | Options, description and tags in `mod.ini`, and a Workshop tab | Not affected | No | Nothing | Everything |
 | S6b | An example mod, the preview mode and the test room of OverRosa | Not affected | No | Nothing | Everything |
@@ -326,6 +326,8 @@ The mesh of a block is shared by the server and the client, and it knows texture
 | Joints | Any tree, any number. | 15 fixed bones, 3 angles each. |
 | Skin | 4 influences for each vertex. | The human mesh is built by code with a bone number in the vertex data (`bonevert`). |
 | Units | Meters, Y up, right handed. | To check with the model viewer (as in `model-convert.md`). |
+
+**Built so far (2026-12-15):** the layouts and the rules of the chunks `SKEL`, `SKIN` and `CLIP` are in `src/common/media_check.h` and `media_check.c`, and the host and the client reader already refuse a bad file with them (`test_media_check`). The layouts differ a little from the proposal below: a vertex has 4 joints of 8 bits and 4 weights of 8 bits that sum to 255 (8 bytes), and a joint carries the number of its bone of the game (0 to 14) so that no name table is needed in the file. Next: the converter, the client loader, the skinned draw of a human, then the clips of props.
 
 **Proposal**
 
