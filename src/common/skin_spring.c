@@ -127,7 +127,7 @@ void skin_spring_floor(SpringState *state, int has_floor, float floor_height)
 }
 
 /* Push a place out of the spheres of the chain (the bits of mask) and above the floor. Return 1 when it moved. */
-static int collide(const SpringState *state, const float (*spheres)[4], uint32_t mask, uint32_t count, float p[3])
+static int collide(const SpringState *state, const float (*spheres)[4], uint32_t mask, uint32_t count, float p[3], const float before[3])
 {
     uint32_t s;
     int moved = 0;
@@ -143,11 +143,18 @@ static int collide(const SpringState *state, const float (*spheres)[4], uint32_t
         d[2] = p[2] - spheres[s][2];
         dist = length3(d);
         if (dist < radius) {
-            if (dist < 1.0e-6f) {
-                d[0] = 0.0f;
-                d[1] = 1.0f;
-                d[2] = 0.0f;
-                dist = 1.0f;
+            if (dist < radius * 0.25f) {
+                /* Near the center the direction out is not stable. The side where the joint was before the step is the side that it came from. */
+                d[0] = before[0] - spheres[s][0];
+                d[1] = before[1] - spheres[s][1];
+                d[2] = before[2] - spheres[s][2];
+                dist = length3(d);
+                if (dist < 1.0e-6f) {
+                    d[0] = 0.0f;
+                    d[1] = 1.0f;
+                    d[2] = 0.0f;
+                    dist = 1.0f;
+                }
             }
             p[0] = spheres[s][0] + d[0] / dist * radius;
             p[1] = spheres[s][1] + d[1] / dist * radius;
@@ -278,8 +285,22 @@ int skin_spring_step(SpringState *state, const SkinSkeleton *skeleton, const Csm
                 if (!finite3(state->cur[c][i]) || !finite3(state->prev[c][i]))
                     reset = 1;
         }
-        if (reset)
+        if (reset) {
             place_at_rest(state, (int)c, skeleton, ids, n, pose);
+            for (i = 0; i < n; i++) {
+                uint32_t s;
+
+                state->skip[c][i] = 0;
+                for (s = 0; s < sphere_count; s++) {
+                    float d[3];
+
+                    for (k = 0; k < 3; k++)
+                        d[k] = state->cur[c][i][k] - spheres[s][k];
+                    if (length3(d) < spheres[s][3] + SPRING_THICKNESS)
+                        state->skip[c][i] |= 1u << s;
+                }
+            }
+        }
         for (pass = 0; pass < passes; pass++) {
             memcpy(hold, pose[ids[0]].r, sizeof hold);
             for (k = 0; k < 3; k++) {
@@ -288,6 +309,7 @@ int skin_spring_step(SpringState *state, const SkinSkeleton *skeleton, const Csm
             }
             for (i = 1; i < n; i++) {
                 float segment[3], dir[3], next[3], to[3], align[9], frame[9], length, drop;
+                int hit, round;
 
                 for (k = 0; k < 3; k++)
                     segment[k] = skeleton->rest_t[ids[i]][k] - skeleton->rest_t[ids[i - 1]][k];
@@ -314,14 +336,42 @@ int skin_spring_step(SpringState *state, const SkinSkeleton *skeleton, const Csm
                                 to[k] /= reach;
                         }
                     }
-                    for (k = 0; k < 3; k++) {
-                        next[k] = state->cur[c][i - 1][k] + to[k] * length;
+                    for (k = 0; k < 3; k++)
                         dir[k] /= length;
+                    {
+                        /* The limit of the turn: the direction of the segment keeps within SPRING_MAX_TURN_COS of its rest direction in the frame of the
+                         * pivot. If it is beyond, it is put on the edge of that cone, on the plane of the two directions. */
+                        float rest_dir[3], along, side[3], side_len;
+
+                        mat_vec(rest_dir, pose[ids[0]].r, segment);
+                        for (k = 0; k < 3; k++)
+                            rest_dir[k] /= length;
+                        along = rest_dir[0] * to[0] + rest_dir[1] * to[1] + rest_dir[2] * to[2];
+                        if (along < SPRING_MAX_TURN_COS) {
+                            for (k = 0; k < 3; k++)
+                                side[k] = to[k] - rest_dir[k] * along;
+                            side_len = length3(side);
+                            if (side_len > 1.0e-6f) {
+                                const float sine = sqrtf(1.0f - SPRING_MAX_TURN_COS * SPRING_MAX_TURN_COS);
+
+                                for (k = 0; k < 3; k++)
+                                    to[k] = rest_dir[k] * SPRING_MAX_TURN_COS + side[k] / side_len * sine;
+                            } else {
+                                for (k = 0; k < 3; k++)
+                                    to[k] = rest_dir[k];
+                            }
+                        }
                     }
-                    if (collide(state, spheres, mask, sphere_count, next)) {
-                        /* The place moved, so the length to the joint before it is made again. The floor wins over the length. */
+                    for (k = 0; k < 3; k++)
+                        next[k] = state->cur[c][i - 1][k] + to[k] * length;
+                    /* A push out of one sphere can push into the next, and the length can pull the joint in again, so the two steps repeat a few times. */
+                    hit = 0;
+                    for (round = 0; round < SPRING_ROUNDS; round++) {
                         float back[3], reach;
 
+                        if (!collide(state, spheres, mask & ~state->skip[c][i], sphere_count, next, state->cur[c][i]))
+                            break;
+                        hit = 1;
                         for (k = 0; k < 3; k++)
                             back[k] = next[k] - state->cur[c][i - 1][k];
                         reach = length3(back);
@@ -330,6 +380,10 @@ int skin_spring_step(SpringState *state, const SkinSkeleton *skeleton, const Csm
                                 to[k] = back[k] / reach;
                                 next[k] = state->cur[c][i - 1][k] + to[k] * length;
                             }
+                    }
+                    if (hit) {
+                        float back[3], reach;
+
                         if (state->has_floor && next[1] < state->floor + SPRING_THICKNESS) {
                             /* The joint is on the floor and at the length from the joint before it: it slides along the floor. The point is on the circle
                              * of the length at the height of the floor, on the side where the joint was. */

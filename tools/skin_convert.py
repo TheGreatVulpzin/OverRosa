@@ -643,7 +643,33 @@ def spring_roots(doc):
     return chains
 
 
-def spring_file_roots(doc, text):
+def spring_file_rules(text):
+    """The [rule WORD] sections of a spring file as entries for spring_chunk: WORD=stiffness,drag,gravity, with - for a number that is not set."""
+    entries, current = [], None
+    for raw in text.splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if line.startswith("[") and line.endswith("]"):
+            kind, _, name = line[1:-1].strip().partition(" ")
+            current = {} if kind == "rule" and name.strip() else None
+            if current is not None:
+                entries.append((name.strip(), current))
+        elif current is not None and "=" in line:
+            key, _, value = line.partition("=")
+            current[key.strip().lower()] = value.strip()
+    out = []
+    for word, keys in entries:
+        unknown = set(keys) - {"stiffness", "drag", "gravity", "colliders"}
+        if unknown:
+            fail(f"spring file: rule {word} has a key that is not known: {sorted(unknown)[0]}")
+        out.append(word + "=" + ",".join(keys.get(k, "-") for k in ("stiffness", "drag", "gravity")))
+    return out
+
+
+def spring_file_has_chains(text):
+    return any(line.split("#", 1)[0].strip().startswith("[chain ") for line in text.splitlines())
+
+
+def spring_file_roots(doc, text, rules_only=False):
     """The spring chains of a small text file, for a model that has no VRM data (a glb from Blender, Mixamo and others). The same result as spring_roots.
 
         [collider head]          a sphere that is fixed to a node (the name of the node)
@@ -660,6 +686,13 @@ def spring_file_roots(doc, text):
         gravity = 4
         colliders = head, body   names of [collider NAME] sections that the chain hits
 
+        [rule hair]              changes the numbers of the chains of the model (the VRM chains, or the [chain] sections of this file) whose root
+        stiffness = 0.3          has the word "hair" in its name. Each key is optional, and the first rule that matches a chain wins. A rule
+        drag = 0.1               is how a person tunes one model. The tool never has a rule of its own.
+        gravity = 4
+        colliders = skirt        adds [collider] sections of this file to every chain that the rule matches (the collider of a piece of clothing)
+
+    A file with [chain] sections gives all the chains: the VRM data is not read. A file with only [rule] and [collider] sections changes the VRM chains.
     A line that starts with # is a comment. A node is found by its name (the first node with that name)."""
     nodes = doc.get("nodes", [])
     by_name = {}
@@ -672,8 +705,8 @@ def spring_file_roots(doc, text):
             continue
         if line.startswith("[") and line.endswith("]"):
             kind, _, name = line[1:-1].strip().partition(" ")
-            if kind not in ("chain", "collider") or not name.strip():
-                fail(f"spring file, line {number}: a section is [chain NAME] or [collider NAME]")
+            if kind not in ("chain", "collider", "rule") or not name.strip():
+                fail(f"spring file, line {number}: a section is [chain NAME], [collider NAME] or [rule WORD]")
             current = (kind, name.strip(), {})
             sections.append(current)
         elif "=" in line and current is not None:
@@ -717,6 +750,17 @@ def spring_file_roots(doc, text):
                 fail(f"spring file: collider {name} needs a radius")
             tail = numbers(keys["tail"], 3, f"tail of collider {name}") if "tail" in keys else None
             colliders[name] = (node, offset, radius, tail)
+    if rules_only:
+        # The colliders that the [rule] sections add (the colliders of the clothes, for example), as (word, specs).
+        out = []
+        for kind, name, keys in sections:
+            if kind == "rule" and keys.get("colliders"):
+                refs = [c.strip() for c in keys["colliders"].split(",") if c.strip()]
+                for ref in refs:
+                    if ref not in colliders:
+                        fail(f"spring file: rule {name} names a collider that is not defined: {ref}")
+                out.append((name.lower(), [colliders[ref] for ref in refs]))
+        return out
     chains = []
     for kind, name, keys in sections:
         if kind != "chain":
@@ -818,27 +862,40 @@ class SkinPlan:
         self.spring = self.spring_chunk(doc, spring, spring_text) if spring is not None else None
 
     def spring_chunk(self, doc, match, text=None):
-        """The chunk SPRG for the chains of the file whose root has a name with one of the words in match (an empty list takes all of them).
+        """The chunk SPRG for the chains of the file. Every chain is taken, with the numbers of the file. An entry of match is a rule: WORD or
+        WORD=stiffness,drag,gravity. A rule whose word is in the name of the root of a chain gives the numbers of that chain. With the entry "only" a
+        chain that no rule matches is left out.
         A chain stops where a joint is not a child of the one before it in the skeleton, or has a bone of the game. A chain with a pivot that
         moves in another chain, or with a joint that another chain moves, is left out. Return None when no chain is left."""
         nodes = doc.get("nodes", [])
         where = {node: i for i, node in enumerate(self.joint_nodes)}
-        rules = []
+        rules, only = [], False
+        if text is not None:
+            match = list(match) + spring_file_rules(text)
         for entry in match:
+            if entry.strip().lower() == "only":
+                only = True
+                continue
             word, _, numbers = entry.partition("=")
-            values = [float(v) for v in numbers.split(",")] if numbers else []
+            try:
+                values = [None if v.strip() == "-" else float(v) for v in numbers.split(",")] if numbers else []
+            except ValueError:
+                fail("a spring rule has a number that is wrong")
             if len(values) not in (0, 3):
                 fail("a spring rule is WORD or WORD=stiffness,drag,gravity")
             rules.append((word.strip().lower(), values))
         chains = []
-        for path, stiffness, drag, gravity, specs in (spring_file_roots(doc, text) if text is not None else spring_roots(doc)):
+        from_file = text is not None and spring_file_has_chains(text)
+        extras = spring_file_roots(doc, text, rules_only=True) if text is not None else []
+        for path, stiffness, drag, gravity, specs in (spring_file_roots(doc, text) if from_file else spring_roots(doc)):
             name = str(nodes[path[0]].get("name", "")).lower()
             # The first rule whose word is in the name of the root decides. A rule with three numbers replaces the numbers of the file.
             found = next((values for word, values in rules if word in name), None)
-            if rules and found is None:
+            specs = list(specs) + [spec for word, more in extras if word in name for spec in more]
+            if only and found is None:
                 continue
             if found:
-                stiffness, drag, gravity = found
+                stiffness, drag, gravity = (old if new is None else new for old, new in zip((stiffness, drag, gravity), found))
             # A joint at the start that the skeleton dropped (no weight) is skipped: the chain starts at the first joint that stays.
             path = list(path)
             while path and (path[0] not in where or where[path[0]] not in self.index_of):
@@ -1069,7 +1126,8 @@ def main(argv):
     parser.add_argument("--skin", type=int, default=0, help="the number of the skin of the file")
     parser.add_argument("--clip-fps", type=float, default=0.0, help="sample the clips at this rate")
     parser.add_argument("--no-clips", action="store_true")
-    parser.add_argument("--spring", metavar="WORDS", help="write spring bones for the VRM chains whose root name has one of these words: WORD or WORD=stiffness,drag,gravity, split by ; (or all)")
+    parser.add_argument("--spring", action="store_true", help="write spring bones, from the VRM data of the file")
+    parser.add_argument("--spring-file", metavar="FILE", help="write spring bones, with a small file of rules, chains and colliders (see spring_file_roots)")
     parser.add_argument("--split", action="store_true",
                         help="the output is a folder: one part for each material with its picture, as tools/model_split.py, all with one skeleton")
     parser.add_argument("--prefix", default="part", help="with --split, the name of the parts")
@@ -1080,7 +1138,8 @@ def main(argv):
         text = Path(args.bones).read_text(encoding="utf-8") if args.bones else ""
         if args.split:
             files = ms.convert(Path(args.input).read_bytes(), args.prefix, total=args.tris, axes=args.map, flip_v=not args.flip_v, dds=args.dds,
-                               skin=split_plan_factory(text, not args.no_bones, args.clip_fps, not args.no_clips, spring_words(args.spring)))
+                               skin=split_plan_factory(text, not args.no_bones, args.clip_fps, not args.no_clips, [] if (args.spring or args.spring_file) else None,
+                                                  Path(args.spring_file).read_text(encoding="utf-8") if args.spring_file else None))
             for name, data in files.items():
                 target = Path(args.output) / name
                 target.parent.mkdir(parents=True, exist_ok=True)

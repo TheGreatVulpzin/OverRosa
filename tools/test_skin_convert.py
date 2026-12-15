@@ -133,8 +133,11 @@ class Tests(unittest.TestCase):
         self.assertEqual((count, n, first, second, mask, colliders), (1, 2, 0, 1, 0, 0))
         self.assertEqual((stiffness, drag, gravity), (4.0, 0.25, 2.0))
         # A word that no root name has leaves the chain out, and no word writes no chunk.
-        other = chunks(ms.convert(data, "p", total=100, log=lambda *a: None, skin=sc.split_plan_factory(spring=["tail"]))["model/p_0.csm"])
+        other = chunks(ms.convert(data, "p", total=100, log=lambda *a: None, skin=sc.split_plan_factory(spring=["tail", "only"]))["model/p_0.csm"])
         self.assertNotIn(b"SPRG", other)
+        # Without "only" a rule that matches nothing leaves the chain in, with the numbers of the file.
+        kept = chunks(ms.convert(data, "p", total=100, log=lambda *a: None, skin=sc.split_plan_factory(spring=["tail"]))["model/p_0.csm"])
+        self.assertEqual(struct.unpack_from("<IIf", kept[b"SPRG"])[2], 4.0)
         plain = chunks(ms.convert(data, "p", total=100, log=lambda *a: None, skin=sc.split_plan_factory())["model/p_0.csm"])
         self.assertNotIn(b"SPRG", plain)
 
@@ -186,6 +189,35 @@ class Tests(unittest.TestCase):
                     "[chain c]\njoints = b\ncolliders = none\n", "[collider x]\nnode = a\nradius = big\n", "[collider x]\nnode = a\nradius = 1\noffset = 1, 2\n"):
             with self.assertRaises(sc.SkinError):
                 sc.spring_file_roots(ms.read_document(data)[0], bad)
+
+    def test_rules_of_a_file_change_the_vrm_numbers(self):
+        import model_split as ms
+
+        def groups(doc):
+            doc["extensions"] = {"VRM": {"secondaryAnimation": {"boneGroups": [{"bones": [1], "stiffiness": 1.0, "dragForce": 0.4, "gravityPower": 0.0}]}}}
+
+        data = make_glb(names=("a", "b"), mutate=groups)
+        rule = "[rule b]\ngravity = 5\nstiffness = 0.5\n"
+        c = chunks(ms.convert(data, "p", total=100, log=lambda *a: None, skin=sc.split_plan_factory(spring=[], spring_text=rule))["model/p_0.csm"])
+        _, _, stiffness, drag, gravity = struct.unpack_from("<IIfff", c[b"SPRG"])
+        self.assertEqual((stiffness, round(drag, 3), gravity), (0.5, 0.4, 5.0))
+        self.assertEqual(sc.spring_file_rules("[rule x]\ndrag = 0.1\n"), ["x=-,0.1,-"])
+        with self.assertRaises(sc.SkinError):
+            sc.spring_file_rules("[rule x]\nspeed = 3\n")
+
+    def test_a_rule_adds_a_collider(self):
+        import model_split as ms
+
+        def groups(doc):
+            doc["extensions"] = {"VRM": {"secondaryAnimation": {"boneGroups": [{"bones": [1], "stiffiness": 1.0, "dragForce": 0.4, "gravityPower": 0.0}]}}}
+
+        data = make_glb(names=("a", "b"), mutate=groups)
+        text = "[collider skirt]\nnode = a\nradius = 0.2\n[rule b]\ncolliders = skirt\n"
+        c = chunks(ms.convert(data, "p", total=100, log=lambda *a: None, skin=sc.split_plan_factory(spring=[], spring_text=text))["model/p_0.csm"])
+        _, _, stiffness, drag, gravity, mask, first, second, colliders = struct.unpack_from("<IIfffIIII", c[b"SPRG"])
+        self.assertEqual((stiffness, mask, colliders), (1.0, 1, 1))
+        with self.assertRaises(sc.SkinError):
+            sc.spring_file_roots(ms.read_document(data)[0], "[rule b]\ncolliders = nothing\n", rules_only=True)
 
     def test_a_joint_with_a_bone_does_not_move(self):
         import model_split as ms

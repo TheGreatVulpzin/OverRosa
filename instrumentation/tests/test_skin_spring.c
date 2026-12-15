@@ -209,6 +209,33 @@ static void test_colliders(void)
     collider_radius = 0.0f;
     collider_mask = 1;
 
+    /* A joint that is inside a sphere at rest (a tail inside the hips) is not pushed out of it: it keeps its place. */
+    {
+        float rest[3], far = 0.0f;
+
+        make_model(0.5f, 0.0f, 0.5f, 0.1f, 0.0f, 1);
+        media_check_csm(file, file_size, &view);
+        skin_skeleton_build(&skeleton, &view);
+        identity(base, 4);
+        skin_spring_reset(&state);
+        skin_spring_step(&state, &skeleton, &view, base, 0.016f, NULL, DOWN, out);
+        place(&skeleton, out, 2, rest);
+        collider[0] = rest[0];
+        collider[1] = rest[1];
+        collider_radius = 0.3f;
+        make_model(0.5f, 0.0f, 0.5f, 0.1f, 0.0f, 1);
+        check("rest inside: the file is good", media_check_csm(file, file_size, &view) == NULL);
+        skin_skeleton_build(&skeleton, &view);
+        skin_spring_reset(&state);
+        for (step = 0; step < 60; step++) {
+            skin_spring_step(&state, &skeleton, &view, base, 0.016f, NULL, DOWN, out);
+            place(&skeleton, out, 2, a);
+            far = fmaxf(far, dist_to(a, rest[0], rest[1]));
+        }
+        check("rest inside: the joint stays where it was", far < 0.05f);
+        collider_radius = 0.0f;
+    }
+
     /* The floor: a chain that hangs down stops at the height of the floor. */
     make_model(0.0f, -0.5f, 0.0f, 0.1f, 9.8f, 1);
     media_check_csm(file, file_size, &view);
@@ -229,6 +256,37 @@ static void test_colliders(void)
         skin_spring_step(&state, &skeleton, &view, base, 0.016f, NULL, DOWN, out);
     place(&skeleton, out, 3, a);
     check("floor: no floor, the tip is where it was", near(a[1], 0.0f));
+}
+
+/* A body that moves toward the way that its chain points (a tail in front of a body that walks back) does not fold the chain through the pivot. */
+static void test_leading(void)
+{
+    CsmView view;
+    SkinSkeleton skeleton;
+    SkinJoint base[MEDIA_SKIN_MAX_JOINTS], out[MEDIA_SKIN_MAX_JOINTS];
+    SpringState state;
+    float a[3], lowest = 9.0f, most = -9.0f;
+    int step, g;
+
+    for (g = 0; g < 2; g++) {
+        collider_radius = 0.0f;
+        make_model(0.3f, 0.0f, g == 0 ? 1.5f : 0.1f, g == 0 ? 0.55f : 0.25f, g == 0 ? 3.0f : 9.8f, 1);
+        media_check_csm(file, file_size, &view);
+        skin_skeleton_build(&skeleton, &view);
+        identity(base, 4);
+        skin_spring_reset(&state);
+        lowest = 9.0f;
+        for (step = 0; step < 90; step++) {
+            float pivot_x = step < 60 ? 0.067f * (float)step : 0.067f * 60.0f;
+
+            base[1].t[0] = pivot_x;
+            skin_spring_step(&state, &skeleton, &view, base, 0.016f, NULL, DOWN, out);
+            place(&skeleton, out, 3, a);
+            lowest = fminf(lowest, a[0] - pivot_x);
+            most = fmaxf(most, a[0] - pivot_x);
+        }
+        check(g == 0 ? "leading: the tip stays in front of the pivot (firm)" : "leading: the tip stays in front of the pivot (loose)", lowest > 0.0f);
+    }
 }
 
 static void test_springs(void)
@@ -418,6 +476,7 @@ int main(void)
 {
     test_springs();
     test_colliders();
+    test_leading();
     printf("%d checks, %d failed\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

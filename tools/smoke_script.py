@@ -88,6 +88,15 @@ def check_text(text):
                     ok = (0 < len(parts[3]) < 40 and not any(c in parts[3] for c in "/\\:") and 1 <= int(parts[4]) <= int(parts[1]))
             except ValueError:
                 ok = False
+        elif word == "keys":
+            parts = rest.split()
+            try:
+                ok = (len(parts) in (2, 4) and (parts[0] == "none" or all(k in ("w", "a", "s", "d", "space", "1", "r") for k in parts[0].split("+")))
+                      and 1 <= int(parts[1]) <= 2000)
+                if ok and len(parts) == 4:
+                    ok = (0 < len(parts[2]) < 40 and not any(c in parts[2] for c in "/\\:") and 1 <= int(parts[3]) <= int(parts[1]))
+            except ValueError:
+                ok = False
         elif word == "leave":
             ok = rest == ""
         if not ok:

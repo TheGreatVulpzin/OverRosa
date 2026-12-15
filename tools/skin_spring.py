@@ -1,13 +1,16 @@
 """Add spring bones (the chunk SPRG) to the parts of a body that is already converted (slice S5c).
 
 Usage:
-  python -I tools/skin_spring.py in.vrm FOLDER [--file springs.ini]  (with --file the chains come from the file, not from VRM)
-  python -I tools/skin_spring.py in.vrm FOLDER [--words 'tail=0.1,0.05,8;hairback=0.4,0.1,4;hair'] [--map x,y,z] [--bones FILE] [--no-bones]
+  python -I tools/skin_spring.py in.vrm FOLDER [--file springs.ini] [--map x,y,z] [--bones FILE] [--no-bones]
 
 FOLDER holds model/<prefix>_<n>.csm, as tools/skin_convert.py --split wrote them (steps after it, such as skin_fit.py and skin_hide.py, keep the
-chunks). The tool reads the chains of VRM (VRM 0.x bone groups or VRMC_springBone), finds the joints in the skeleton of the parts by the same plan
-as skin_convert.py, and writes the same chunk SPRG into every part. A chain that does not fit the rules of the format is left out, and the tool
-says how many chains it kept. A chunk SPRG that was there is replaced. Without --words every chain is taken.
+chunks). The tool reads the chains and the colliders of VRM (VRM 0.x bone groups or VRMC_springBone), finds the joints in the skeleton of the
+parts by the same plan as skin_convert.py, and writes the same chunk SPRG into every part. Every chain of the file is taken, with its numbers. A
+chain that does not fit the rules of the format is left out. A chunk SPRG that was there is replaced.
+
+The tool has no rule of its own for one model. The person who makes a model writes a small file (--file): [rule WORD] sections change the numbers of
+the chains whose root name has the word, and [chain] and [collider] sections give the chains and the colliders for a model that has no VRM data
+(the format is in skin_convert.spring_file_roots).
 """
 import argparse
 import struct
@@ -66,15 +69,14 @@ def main(argv):
     parser = argparse.ArgumentParser(description="Add spring bones to the parts of a converted body.")
     parser.add_argument("input")
     parser.add_argument("folder")
-    parser.add_argument("--words", default="", help="words split by ;: take the chains whose root name has one of them (default: all). A word can have its own numbers: tail=0.1,0.05,8 means stiffness, drag, gravity")
-    parser.add_argument("--file", metavar="FILE", help="a small text file with the chains and the colliders, for a model that is not VRM (see skin_convert.spring_file_roots)")
+    parser.add_argument("--file", metavar="FILE", help="a small text file of the person who makes the model: [rule WORD] sections change the numbers of the chains, [chain] and [collider] sections give them (see skin_convert.spring_file_roots)")
     parser.add_argument("--map", default="x,y,z")
     parser.add_argument("--bones", metavar="FILE")
     parser.add_argument("--no-bones", action="store_true")
     args = parser.parse_args(argv)
     try:
         text = Path(args.bones).read_text(encoding="utf-8") if args.bones else ""
-        add(Path(args.input).read_bytes(), args.folder, sc.spring_words(args.words or "all"), args.map, text, not args.no_bones,
+        add(Path(args.input).read_bytes(), args.folder, [], args.map, text, not args.no_bones,
             spring_text=Path(args.file).read_text(encoding="utf-8") if args.file else None)
     except (sc.SkinError, ms.SplitError, mc.ConvertError, OSError) as error:
         print(f"skin_spring: {error}", file=sys.stderr)

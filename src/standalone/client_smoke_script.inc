@@ -19,6 +19,10 @@
  *                               frame), linear (the same turn every frame) or smooth (slow, fast, slow). With NAME and EVERY, take a capture
  *                               named NAME_0, NAME_1, and so on, at the start and then after every EVERY frames. This is the turn that a player
  *                               makes with the mouse, so use it to test things that follow the body (hair, a tail).
+ *   keys KEYS FRAMES [NAME EVERY]
+ *                               hold keys for FRAMES frames. KEYS is w, a, s, d, space, 1 (first team) and r (spawn) joined with +, or none. With NAME and EVERY, take a
+ *                               capture named NAME_0, NAME_1, and so on, at the start and after every EVERY frames. If a freecam step came
+ *                               before, the free camera follows the player in each frame, so a walk and a jump stay in the picture.
  *   sweep NAME STEP COUNT       COUNT captures named NAME_0, NAME_1, and so on. Before each one after the first, turn the player STEP degrees
  *   leave                       leave the game for the main menu
  */
@@ -40,6 +44,7 @@ static float script_human_distance, script_human_down;
 static float script_yaw, script_pitch, script_turn;
 static int script_third, script_view_player;
 static float script_cam_angle, script_cam_dist, script_cam_up;
+static int script_cam_follow;
 
 enum { SCRIPT_KEY_X = 27 };
 
@@ -141,6 +146,37 @@ static void script_spawn_task(void)
     createhuman(&at.x, &rot[0].x, 1);
 }
 
+/* The bit mask of a list of keys such as w+space, or -1 when a name is not known. */
+static int script_key_mask(const char *list)
+{
+    char copy[SCRIPT_LINE_SIZE], *word, *rest = NULL;
+    int mask = 0;
+
+    if (!strcmp(list, "none"))
+        return 0;
+    strncpy(copy, list, sizeof copy - 1);
+    copy[sizeof copy - 1] = 0;
+    for (word = strtok_s(copy, "+", &rest); word != NULL; word = strtok_s(NULL, "+", &rest)) {
+        if (!strcmp(word, "w"))
+            mask |= 1;
+        else if (!strcmp(word, "a"))
+            mask |= 2;
+        else if (!strcmp(word, "s"))
+            mask |= 4;
+        else if (!strcmp(word, "d"))
+            mask |= 8;
+        else if (!strcmp(word, "space"))
+            mask |= 16;
+        else if (!strcmp(word, "1"))
+            mask |= 32;
+        else if (!strcmp(word, "r"))
+            mask |= 64;
+        else
+            return -1;
+    }
+    return mask;
+}
+
 /* Read and check the file. Return 1, or 0 with a message on stderr that names the line. */
 static int script_read(const char *path)
 {
@@ -228,6 +264,20 @@ static int script_read(const char *path)
             strcpy(step->text, got == 5 ? name : "");
             if (got != 5)
                 step->every = 0;
+        } else if (!strcmp(step->word, "keys")) {
+            char names[SCRIPT_LINE_SIZE], name[SCRIPT_LINE_SIZE];
+            const int got = sscanf(text, "%159s %d %39s %d", names, &step->count, name, &step->every);
+
+            step->b = (float)script_key_mask(names);
+            if ((got != 2 && got != 4) || step->b < 0.0f || step->count < 1 || step->count > 2000 ||
+                (got == 4 && (strpbrk(name, "/\\:") != NULL || step->every < 1 || step->every > step->count))) {
+                fprintf(stderr, "SMOKE script: line %d is not a step of the grammar\n", number);
+                fclose(file);
+                return 0;
+            }
+            strcpy(step->text, got == 4 ? name : "");
+            if (got != 4)
+                step->every = 0;
         } else if (!strcmp(step->word, "leave") && *text == 0) {
         } else {
             fprintf(stderr, "SMOKE script: line %d is not a step of the grammar\n", number);
@@ -278,6 +328,7 @@ static int script(void)
             script_cam_angle = step->a * 3.14159265f / 180.0f;
             script_cam_dist = step->b;
             script_cam_up = (float)step->count / 1000.0f;
+            script_cam_follow = 1;
             if (!run_on_main(script_freecam_task))
                 return 0;
         } else if (!strcmp(step->word, "aim")) {
@@ -285,6 +336,7 @@ static int script(void)
                 return 0;
         } else if (!strcmp(step->word, "view")) {
             script_third = !strcmp(step->text, "third");
+            script_cam_follow = 0;
             if (!run_on_main(script_view_task))
                 return 0;
         } else if (!strcmp(step->word, "sweep")) {
@@ -328,6 +380,27 @@ static int script(void)
                         return 0;
                 }
             }
+        } else if (!strcmp(step->word, "keys")) {
+            int n, taken = 0;
+            char name[SCRIPT_LINE_SIZE + 8];
+
+            InterlockedExchange(&script_held, (LONG)step->b);
+            for (n = 0; n <= step->count; n++) {
+                if (n > 0 && (script_cam_follow ? !run_on_main(script_freecam_task) : 0))
+                    return 0;
+                if (step->every > 0 && n % step->every == 0) {
+                    snprintf(name, sizeof name, "%s_%d", step->text, taken++);
+                    if (!shot(name)) {
+                        InterlockedExchange(&script_held, 0);
+                        return 0;
+                    }
+                }
+                if (n < step->count && !wait_screen(game_screen, 1, 0, STEP_MS, "script keys")) {
+                    InterlockedExchange(&script_held, 0);
+                    return 0;
+                }
+            }
+            InterlockedExchange(&script_held, 0);
         } else if (!strcmp(step->word, "shot")) {
             if (!shot(step->text))
                 return 0;

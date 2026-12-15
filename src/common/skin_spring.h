@@ -17,11 +17,19 @@
 
 /* How far a joint stays from the surface that it hit, in units of the model (the thickness of the hair). */
 #define SPRING_THICKNESS 0.015f
+/* The most that a segment can turn from its rest direction, as the pivot holds it: the cosine of 70 degrees. A tail in front of a body that walks
+ * back, or hair in a jump, swings as far as the side and does not fold through the body. */
+#define SPRING_MAX_TURN_COS 0.3420f
+/* How many times a joint is pushed out of the colliders and pulled back to its length in one step. */
+#define SPRING_ROUNDS 3
 
 /* The state of the chains of one model: where each joint is, and where it was in the step before. One state for each person that wears the model. */
 typedef struct SpringState {
     float cur[MEDIA_SPRG_MAX_CHAINS][MEDIA_SPRG_MAX_JOINTS][3];
     float prev[MEDIA_SPRG_MAX_CHAINS][MEDIA_SPRG_MAX_JOINTS][3];
+    /* The colliders that a joint was inside of when the chain was put at rest. A tail starts inside the hips of its body, and the author means it
+     * to pass there, so the joint does not collide with those spheres. */
+    uint32_t skip[MEDIA_SPRG_MAX_CHAINS][MEDIA_SPRG_MAX_JOINTS];
     int ready;
     float accum;            /* the time that is not spent in a step yet */
     int has_floor;
