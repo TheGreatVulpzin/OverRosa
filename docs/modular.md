@@ -296,6 +296,12 @@ The mesh of a block is shared by the server and the client, and it knows texture
 - glTF 2.0 skin: a `skin` has a list of joint nodes and one inverse bind matrix for each joint. A mesh vertex has `JOINTS_0` (4 joint numbers) and `WEIGHTS_0` (4 weights). An animation has samplers (times and values) and channels that point to the translation, rotation or scale of a node. The interpolation is `STEP`, `LINEAR` or `CUBICSPLINE`.
 - VRM 1.0 is a glTF file with the extension `VRMC_vrm`. Its `humanoid` part gives each node a fixed bone name (`hips`, `spine`, `head`, `leftUpperArm` and so on, 55 names in all). The required bones are the hips, the spine, the head, and for each side the upper and lower leg, the foot, the upper and lower arm and the hand. The chest, the neck, the shoulders, the toes, the eyes, the jaw and the fingers are optional. A model for other uses of VRM adds expressions, look at, spring bones and a material type (MToon). VRM Animation (`.vrma`) uses the same bone names for the clips.
 
+**Prior art (checked 2026-12-15)**
+
+- Limits on bones and cost. Source models cap the bones at `MAXSTUDIOBONES` (128 in Source 2013, 256 in Garry's Mod), and Garry's Mod says the bones are the main cost on a server with many players, so it uses LODs that cut bones at a distance ([Valve: Skeleton](https://developer.valvesoftware.com/wiki/Skeleton), [Garry's Mod: player model LOD](https://wiki.facepunch.com/gmod/Player_model_LOD_settings)). VRChat ranks an avatar by counts (skinned meshes, material slots, bones, particle systems) and a count over the limit of a rank moves the avatar to the next rank ([VRChat: performance ranks](https://creators.vrchat.com/avatars/avatar-performance-ranking-system/)). Our proposal of 64 joints, one budget for each count and a refusal over the limit follows this. We add the rule that the client skins only the models near the camera.
+- Skinning method. Linear blend skinning (LBS) is the method of glTF and VRM, so the file needs no other data. It has the "candy wrapper" collapse at large twists. Dual quaternion skinning (Kavan and others, I3D 2007) removes the collapse, but it flips on some poses and needs extra work for scale ([Kavan: skinning with dual quaternions](https://users.cs.utah.edu/~ladislav/kavan07skinning/kavan07skinning.html)). Decision: LBS first, because it is the standard of the files. Dual quaternions can be an option of the client later with no change of the file.
+- Standard bone names. VRM fixes the names of the humanoid bones, so a model maps to the 15 bones of the game by name, as in the Source and Unity humanoid mapping.
+
 **What the game has**
 
 - A human has 15 bones (`docs/game/humans.md`): the hip, the chest, the head, for each side 3 bones of the arm and 3 bones of the leg. The tree is in `body_table` (`human_body.c`). The bones are rigid bodies. The muscles hold each one at a target angle, so the pose comes from the simulation and not from a clip. The packet of the human sends the position and two orientations of bone 0 and 3 angles for each other bone (`game-protocol.md`).
@@ -339,6 +345,12 @@ The mesh of a block is shared by the server and the client, and it knows texture
 ### S5d. Body size and hitbox of humans
 
 - Status: planned. No code. The numbers below are a proposal for review.
+
+**Prior art (checked 2026-12-15)**
+
+- Where the hit shapes live. A Source model file lists the hit boxes, one set of boxes bound to bones, in the model source (`$hboxset`, [Valve: $hbox](https://developer.valvesoftware.com/wiki/$hbox)), and a server that wants other boxes has to patch them in memory, which is a known fragile hack. This confirms that the shapes go in the model file and that the server must read the same data, as proposed.
+- Scale and fairness. Roblox keeps the hit shape of an avatar tied to its body parts, so a scaled body changes the hit shape, and its answer for fair games is the setting "Consistent Gameplay": all avatars get the same height and the same box collider ([Roblox: avatar settings](https://create.roblox.com/docs/studio/avatar-settings)). Developers also report that a static hitbox is the way to get equal hits ([Roblox DevForum](https://devforum.roblox.com/t/is-there-any-way-to-achieve-consistent-playerhitbox-sizes-with-r15/1459943)).
+- Decision for OverRosa: a server setting `consistent_hits` (the default). With it, every human has the hit shapes of the base game whatever the model looks like, and the model scale is a look only. A server that turns it off accepts the `type=body` record. This also means a mod model with a big body cannot give its player a bigger target or a smaller one in a server that did not choose this.
 
 **What the code does today**
 
