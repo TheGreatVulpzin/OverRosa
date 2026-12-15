@@ -68,7 +68,13 @@ const char *media_check_dds(const uint8_t *file, size_t size, DdsView *view);
  *         f32 length in seconds (0.05 to 60), u32 track count (up to the joint count), then for each track: u32 joint (a joint once in a clip),
  *         u32 rotation keys (0 to 256), u32 position keys (0 to 256), the rotation keys (f32 time, f32 quaternion[4]) and the
  *         position keys (f32 time, f32 position[3]). The times of a track rise and stay from 0 to the length.
- * SKIN and CLIP need SKEL. A file with a bad number in these chunks is refused whole. */
+ * SKIN and CLIP need SKEL. A file with a bad number in these chunks is refused whole.
+ *
+ * HIDE (optional, for a body that sits under clothes): for each triangle one byte. 0 means the triangle is always drawn. A number n from 1
+ * to MEDIA_HIDE_MAX_COVER means that cloth number n covers the triangle: the client does not draw it while that cloth is worn, and draws it
+ * when the cloth is off. The triangle stays in the file, so a body can show its arms again when the sleeves are taken off. A client
+ * that does not know the chunk skips it and draws the whole body. */
+#define MEDIA_HIDE_MAX_COVER 8u
 #define MEDIA_SKIN_MAX_JOINTS 128u
 /* The largest place of a vertex, a joint or a position key of a skinned model, in the units of the model (the human of the game is about 2 high). */
 #define MEDIA_SKIN_MAX_COORD 1024.0f
@@ -100,6 +106,10 @@ typedef struct CsmView {
     size_t skel_size, skin_size, clip_size;
     uint32_t joints, clips, bone_mask;
     int have_skel, have_skin, have_clip;
+    /* The chunk HIDE (checked): one byte for each triangle, or NULL. */
+    const uint8_t *hide;
+    size_t hide_size;
+    int have_hide;
 } CsmView;
 
 /* Check a whole model file, version 1 or 2. Fill "view" when it is not NULL. */

@@ -106,11 +106,11 @@ static void add_humans(void)
                 int part;
 
                 for (part = 0; part < skin_body_parts(); part++) {
-                    if (first_person) {
+                    if (first_person || skin_body_separate_shadow()) {
                         /* What the camera sees casts no shadow. The shadow comes from a whole body that is hidden. */
-                        if (skin_body_first_person_shows())
+                        if (!first_person || skin_body_first_person_shows())
                             add_model(skin_body_model(i, part), skin_body_texture(part), skin_body_texture(part), 0, &origin, rot);
-                        add_model(skin_body_shadow_model(part), skin_body_texture(part), skin_body_texture(part), FLAG_SHADOW | FLAG_HIDDEN,
+                        add_model(skin_body_shadow_model(i, part), skin_body_texture(part), skin_body_texture(part), FLAG_SHADOW | FLAG_HIDDEN,
                                   &origin, rot);
                     } else {
                         add_model(skin_body_model(i, part), skin_body_texture(part), skin_body_texture(part), FLAG_SHADOW, &origin, rot);

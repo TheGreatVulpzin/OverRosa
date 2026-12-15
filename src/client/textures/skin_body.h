@@ -26,8 +26,11 @@ int skin_body_grip(int human, const vec3 *item, vec3 *shift);
 
 /* The model number and the texture number of a part. */
 int skin_body_model(int human, int part);
-/* The whole body of the human that the player is, drawn hidden for its shadow only (first person). Written by skin_body_pose when first_person is 1. */
-int skin_body_shadow_model(int part);
+/* The whole body of a human, drawn hidden for its shadow only. Written by skin_body_pose when first_person is 1, or when a part has a HIDE
+ * chunk (see skin_body_separate_shadow). */
+int skin_body_shadow_model(int human, int part);
+/* 1 when the body that is seen has holes in every view (the skin under cloth), so its shadow comes from the whole hidden body. */
+int skin_body_separate_shadow(void);
 int skin_body_texture(int part);
 
 #endif /* CL_TEXTURES_SKIN_BODY_H */

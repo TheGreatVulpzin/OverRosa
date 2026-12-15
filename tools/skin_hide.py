@@ -1,20 +1,23 @@
-"""Delete the triangles of a body that the cloth hides (slice S5c).
+"""Mark the triangles of a body that the cloth hides (slice S5c).
 
 Usage:
   python -I tools/skin_hide.py --body ds_5.csm --cloth ds_0.csm ds_3.csm ... --out DIR [--radius 0.05]
 
-The skin under a dress or a sleeve is never seen, and it still costs drawing time. It also shows through the cloth when the two follow
-slightly different weights (see tools/skin_shrink.py). Avatar tools call the cure "delete the body under the clothes". This tool does that
-with the same test as skin_shrink: a skin vertex is covered when a cloth vertex lies within RADIUS of it, on the side that its normal points
-to. A triangle goes when all three of its vertices are covered. The vertices that no triangle uses go too. Vertices of the head never count
-as covered.
+The skin under a dress or a sleeve is never seen, and it costs drawing time. It also shows through the cloth when the two follow slightly
+different weights (see tools/skin_shrink.py). This tool writes the chunk HIDE into a copy of the body file (layout in src/common/media_check.h):
+one byte for each triangle, 0 when nothing covers it, or the number of the cloth that covers it. The number is the part number of the cloth
+file plus 1: the file name must end with _N.csm, as ds_3.csm. The client does not draw a triangle while the part of its cloth is worn. When
+the part is off (the setting "unworn" in model/<name>.ini) the triangle shows again. Nothing is deleted from the file.
 
-The input file stays as it is. The result goes into DIR under the same name, so to get the full body back, load the original file. Use the
-files after tools/skin_fit.py: all the files must be in the same space.
+A skin vertex is covered when a cloth vertex lies within RADIUS of it, on the side that its normal points to. A triangle is covered when all
+three of its vertices are. Vertices of the head never count as covered. Use the files after tools/skin_fit.py: all the files must be in the
+same space.
 
-It reads the files as data. Chunks per vertex: VERT, NORM, SKIN. Chunks per triangle: TRIS, TEXC, SHAD. All other chunks are copied.
+It reads the files as data, and writes the body file with the new chunk into DIR under the same name. A body that has a HIDE chunk already
+gets a new one.
 """
 import argparse
+import re
 import struct
 import sys
 from pathlib import Path
@@ -24,39 +27,31 @@ import model_convert as mc  # noqa: E402
 import skin_fit as sf  # noqa: E402
 import skin_shrink as ss  # noqa: E402
 
-PER_VERTEX = {b"VERT": 12, b"NORM": 12, b"SKIN": 8}
-PER_TRIANGLE = {b"TRIS": 12, b"TEXC": 24, b"SHAD": 4}
+MAX_COVER = 8   # MEDIA_HIDE_MAX_COVER in src/common/media_check.h
 
 
-def remove_triangles(chunks, covered):
-    """The chunks without the triangles whose three vertices are all in covered, and without the vertices that nothing uses.
-    Return (chunks, triangles deleted, vertices deleted)."""
-    body = dict(chunks)
-    verts = len(body[b"VERT"]) // 12
-    tri_data = body[b"TRIS"]
-    count = len(tri_data) // 12
-    if len(tri_data) % 12 or any(len(body[t]) != size * count for t, size in PER_TRIANGLE.items() if t in body):
-        raise ss.ShrinkError("the triangle chunks do not agree")
-    if any(len(body[t]) != size * verts for t, size in PER_VERTEX.items() if t in body):
-        raise ss.ShrinkError("the vertex chunks do not agree")
-    corners = [struct.unpack_from("<3I", tri_data, 12 * t) for t in range(count)]
-    if any(c >= verts for tri in corners for c in tri):
-        raise ss.ShrinkError("a triangle uses a vertex that does not exist")
-    keep = [t for t, tri in enumerate(corners) if not all(c in covered for c in tri)]
-    used = sorted({c for t in keep for c in corners[t]})
-    remap = {old: new for new, old in enumerate(used)}
-    out = []
-    for tag, content in chunks:
-        if tag in PER_VERTEX:
-            size = PER_VERTEX[tag]
-            content = b"".join(content[v * size:(v + 1) * size] for v in used)
-        elif tag == b"TRIS":
-            content = b"".join(struct.pack("<3I", *(remap[c] for c in corners[t])) for t in keep)
-        elif tag in PER_TRIANGLE:
-            size = PER_TRIANGLE[tag]
-            content = b"".join(content[t * size:(t + 1) * size] for t in keep)
-        out.append((tag, content))
-    return out, count - len(keep), verts - len(used)
+def part_number(path):
+    match = re.search(r"_(\d+)\.csm$", Path(path).name)
+    if not match or int(match.group(1)) >= MAX_COVER:
+        raise ss.ShrinkError(f"{Path(path).name}: the name must end with _N.csm, with N from 0 to {MAX_COVER - 1}")
+    return int(match.group(1))
+
+
+def hide_bytes(corners, labels_of_vertex):
+    """One byte for each triangle: the cover number (label + 1) shared by most corners when all three corners are covered, else 0."""
+    out = bytearray()
+    for tri in corners:
+        labels = [labels_of_vertex.get(c) for c in tri]
+        if any(label is None for label in labels):
+            out.append(0)
+        else:
+            out.append(max(set(labels), key=labels.count) + 1)
+    return bytes(out)
+
+
+def with_hide(chunks, hide):
+    """The chunks with a HIDE chunk after the last one that is there. An old HIDE chunk goes."""
+    return [(t, c) for t, c in chunks if t != b"HIDE"] + [(b"HIDE", hide)]
 
 
 def run(body_path, cloth_paths, out_dir, radius=0.05, log=print):
@@ -69,28 +64,38 @@ def run(body_path, cloth_paths, out_dir, radius=0.05, log=print):
             raise ss.ShrinkError(f"the body has no {tag.decode()} chunk")
     verts = ss.read_points(body, b"VERT")
     normals = ss.read_points(body, b"NORM")
-    if len(normals) != len(verts):
-        raise ss.ShrinkError("the NORM chunk does not match the VERT chunk")
+    if len(normals) != len(verts) or len(body[b"TRIS"]) % 12:
+        raise ss.ShrinkError("the chunks of the body do not agree")
+    count = len(body[b"TRIS"]) // 12
+    corners = [struct.unpack_from("<3I", body[b"TRIS"], 12 * t) for t in range(count)]
+    if any(c >= len(verts) for tri in corners for c in tri):
+        raise ss.ShrinkError("a triangle uses a vertex that does not exist")
     skin = body.get(b"SKIN", b"")
     joints = sf.read_skeleton(body[b"SKEL"]) if b"SKEL" in body else []
     frozen = ss.head_vertices(skin, joints, len(verts)) if skin and len(skin) == len(verts) * 8 else set()
-    cloth = []
+    cloth, labels = [], []
     for path in cloth_paths:
-        cloth += ss.read_points(dict(sf.read_chunks(Path(path).read_bytes())), b"VERT")
-    covered = ss.covered_vertices(verts, normals, frozen, cloth, radius)
-    kept, tris, gone = remove_triangles(chunks, covered)
+        number = part_number(path)
+        points = ss.read_points(dict(sf.read_chunks(Path(path).read_bytes())), b"VERT")
+        cloth += points
+        labels += [number] * len(points)
+    found = ss.covering(verts, normals, frozen, cloth, labels, radius)
+    hide = hide_bytes(corners, found)
     out = bytearray(b"CSMo" + struct.pack("<I", 2))
-    for tag, content in kept:
+    for tag, content in with_hide(chunks, hide):
         out += mc.chunk(tag, content)
+    if len(out) > mc.MAX_FILE:
+        raise ss.ShrinkError("the file is larger than 1 MB")
     target = Path(out_dir) / Path(body_path).name
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(bytes(out))
-    log(f"{target}: {tris} triangles and {gone} vertices deleted ({len(covered)} of {len(verts)} vertices were covered)")
-    return tris
+    marked = sum(1 for b in hide if b)
+    log(f"{target}: {marked} of {count} triangles marked as covered")
+    return marked
 
 
 def main(argv):
-    parser = argparse.ArgumentParser(description="Delete the triangles of a body that the cloth hides.")
+    parser = argparse.ArgumentParser(description="Mark the triangles of a body that the cloth hides.")
     parser.add_argument("--body", required=True)
     parser.add_argument("--cloth", nargs="+", required=True)
     parser.add_argument("--out", required=True)

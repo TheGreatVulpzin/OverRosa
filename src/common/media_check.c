@@ -59,8 +59,8 @@ static int indices_ok(const uint8_t *bytes, size_t count, uint32_t vertices)
 
 enum { TAG_VERT = TAG('V', 'E', 'R', 'T'), TAG_TRIS = TAG('T', 'R', 'I', 'S'), TAG_TEXC = TAG('T', 'E', 'X', 'C'),
        TAG_SHAD = TAG('S', 'H', 'A', 'D'), TAG_NORM = TAG('N', 'O', 'R', 'M'), TAG_SKEL = TAG('S', 'K', 'E', 'L'),
-       TAG_SKIN = TAG('S', 'K', 'I', 'N'), TAG_CLIP = TAG('C', 'L', 'I', 'P') };
-enum { HAVE_VERT = 1, HAVE_TRIS = 2, HAVE_TEXC = 4, HAVE_SHAD = 8, HAVE_NORM = 16, HAVE_SKEL = 32, HAVE_SKIN = 64, HAVE_CLIP = 128 };
+       TAG_SKIN = TAG('S', 'K', 'I', 'N'), TAG_CLIP = TAG('C', 'L', 'I', 'P'), TAG_HIDE = TAG('H', 'I', 'D', 'E') };
+enum { HAVE_VERT = 1, HAVE_TRIS = 2, HAVE_TEXC = 4, HAVE_SHAD = 8, HAVE_NORM = 16, HAVE_SKEL = 32, HAVE_SKIN = 64, HAVE_CLIP = 128, HAVE_HIDE = 256 };
 
 /* ---- skin and clips (slice S5c, layouts in media_check.h) ---- */
 
@@ -274,8 +274,8 @@ static const char *check_csm1(const uint8_t *file, size_t size, CsmView *view)
 
 static const char *check_csm2(const uint8_t *file, size_t size, CsmView *view)
 {
-    const uint8_t *vert = NULL, *tris = NULL, *texc = NULL, *shad = NULL, *norm = NULL, *skel = NULL, *skin = NULL, *clip = NULL;
-    size_t vert_size = 0, tris_size = 0, texc_size = 0, shad_size = 0, norm_size = 0, skel_size = 0, skin_size = 0, clip_size = 0;
+    const uint8_t *vert = NULL, *tris = NULL, *texc = NULL, *shad = NULL, *norm = NULL, *skel = NULL, *skin = NULL, *clip = NULL, *hide = NULL;
+    size_t vert_size = 0, tris_size = 0, texc_size = 0, shad_size = 0, norm_size = 0, skel_size = 0, skin_size = 0, clip_size = 0, hide_size = 0;
     uint32_t joints = 0, clips = 0, bone_mask = 0;
     unsigned have = 0;
     size_t at = MEDIA_CSM2_HEADER_SIZE, i;
@@ -305,6 +305,7 @@ static const char *check_csm2(const uint8_t *file, size_t size, CsmView *view)
         else if (tag == TAG_SKEL) { bit = HAVE_SKEL; data = &skel; data_size = &skel_size; }
         else if (tag == TAG_SKIN) { bit = HAVE_SKIN; data = &skin; data_size = &skin_size; }
         else if (tag == TAG_CLIP) { bit = HAVE_CLIP; data = &clip; data_size = &clip_size; }
+        else if (tag == TAG_HIDE) { bit = HAVE_HIDE; data = &hide; data_size = &hide_size; }
         if (bit != 0) {
             if (have & bit)
                 return "the model has the same chunk twice";
@@ -346,6 +347,13 @@ static const char *check_csm2(const uint8_t *file, size_t size, CsmView *view)
     if (have & HAVE_NORM) {
         if (norm_size != (size_t)verts * 12 || !floats_finite(norm, (size_t)verts * 3))
             return "the NORM chunk has a wrong size or a number that is not finite";
+    }
+    if (have & HAVE_HIDE) {
+        if (hide_size != count)
+            return "the HIDE chunk has a wrong size";
+        for (t = 0; t < count; t++)
+            if (hide[t] > MEDIA_HIDE_MAX_COVER)
+                return "a cloth number of the HIDE chunk is out of range";
     }
     if (have & (HAVE_SKIN | HAVE_CLIP)) {
         if (!(have & HAVE_SKEL))
@@ -394,6 +402,9 @@ static const char *check_csm2(const uint8_t *file, size_t size, CsmView *view)
         view->normal_size = norm_size;
         view->have_normal = (have & HAVE_NORM) != 0;
         view->smooth = smooth;
+        view->hide = hide;
+        view->hide_size = hide_size;
+        view->have_hide = (have & HAVE_HIDE) != 0;
     }
     return NULL;
 }

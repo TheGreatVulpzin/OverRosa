@@ -51,6 +51,7 @@ typedef struct Part {
     uint8_t *side;      /* for a vertex of an arm: 0 or 1, the arm. Else 2. */
     float *texc;        /* u and v of the three corners of each triangle */
     float *arm_t;       /* for a vertex of an arm: 0 at the shoulder to 1 at the wrist, along the arm at rest */
+    uint8_t *hide;      /* the cloth number of each triangle (HIDE chunk), or NULL */
     uint8_t *file;
     size_t file_size;
 } Part;
@@ -60,7 +61,9 @@ static struct {
     int parts;
     SkinRig rig;
     Part part[CONTENT_SKIN_PARTS];
-    uint8_t ready[CONTENT_SKIN_HUMANS + 1];
+    uint8_t ready[2 * CONTENT_SKIN_HUMANS];  /* the sets of the humans, then the sets of their shadow bodies */
+    unsigned unworn;        /* bit n is set when the part n is off: it is not drawn, and the body under it shows */
+    int has_hide;           /* 1 when a part has a HIDE chunk with a cloth number */
     unsigned first_person;  /* the groups that the player sees of its own body */
     int hands;
     float shoulder;
@@ -187,6 +190,7 @@ static void read_settings(const char *name)
     g.first_person = 0;
     g.hands = HANDS_FOLLOW;
     g.shoulder = 0.3f;
+    g.unworn = 0;
     snprintf(path, sizeof path, "model/%s.ini", name);
     handle = asset_open(path);
     if (handle == NULL)
@@ -221,6 +225,13 @@ static void read_settings(const char *name)
             const double number = atof(value);
 
             g.shoulder = number < 0.0 ? 0.0f : (number > 1.0 ? 1.0f : (float)number);
+        } else if (!strcmp(line, "unworn")) {
+            /* A list of part numbers, for example 3,4. */
+            const char *at;
+
+            for (at = value; *at != 0; at++)
+                if (*at >= '0' && *at < '0' + CONTENT_SKIN_PARTS)
+                    g.unworn |= 1u << (*at - '0');
         } else if (!strcmp(line, "hands"))
             g.hands = !strcmp(value, "fit") ? HANDS_FIT : (!strcmp(value, "none") ? HANDS_NONE : HANDS_FOLLOW);
     }
@@ -247,6 +258,15 @@ static int load_part(Part *part, const char *model_path)
     part->side = malloc(view.verts);
     part->arm_t = malloc((size_t)view.verts * sizeof(float));
     part->texc = malloc((size_t)view.tris * 24);
+    if (view.have_hide) {
+        part->hide = malloc(view.tris);
+        if (part->hide == NULL)
+            return 0;
+        memcpy(part->hide, view.hide, view.tris);
+        for (t = 0; t < view.tris; t++)
+            if (part->hide[t] != 0)
+                g.has_hide = 1;
+    }
     if (part->side == NULL || part->texc == NULL || part->arm_t == NULL)
         return 0;
     if (view.have_texc)
@@ -353,9 +373,14 @@ int skin_body_model(int human, int part)
     return CONTENT_MODEL_SKIN_FIRST + human * CONTENT_SKIN_PARTS + part;
 }
 
-int skin_body_shadow_model(int part)
+int skin_body_shadow_model(int human, int part)
 {
-    return skin_body_model(CONTENT_SKIN_HUMANS, part);
+    return skin_body_model(CONTENT_SKIN_HUMANS + human, part);
+}
+
+int skin_body_separate_shadow(void)
+{
+    return g.has_hide;
 }
 
 int skin_body_texture(int part)
@@ -379,7 +404,13 @@ static int prepare_human(int human)
 /* Write the render vertices of a part. A triangle that the view does not show is left out: the model gets fewer triangles, so the shadow of
  * the human has no stretched point either. In first person "move" is the shift that puts each arm on the wrist bone of the game, so the hands
  * stay where the game holds the item (the game draws its items for the camera at that place). */
-static void write_part(Model *model, const Part *part, unsigned mask, const float move[2][3])
+/* 1 when the cloth with this number is worn: its part exists and is not in the list of the unworn parts. */
+static int cloth_worn(unsigned number)
+{
+    return number >= 1 && number <= (unsigned)g.parts && !(g.unworn & (1u << (number - 1)));
+}
+
+static void write_part(Model *model, const Part *part, unsigned mask, const float move[2][3], int use_hide)
 {
     const int stride = model->vertex_floats * 4;
     uint8_t *vertices = (uint8_t *)model->render_verts;
@@ -394,6 +425,9 @@ static void write_part(Model *model, const Part *part, unsigned mask, const floa
         vec3 normal;
 
         if (!(mask & part->group[corner[0]]) || !(mask & part->group[corner[1]]) || !(mask & part->group[corner[2]]))
+            continue;
+        /* The skin that a worn cloth covers is not drawn. The triangle stays in the file, so it shows again when the cloth is off. */
+        if (use_hide && part->hide != NULL && part->hide[t] != 0 && cloth_worn(part->hide[t]))
             continue;
         for (k = 0; k < 3; k++) {
             memcpy(place[k], g_out_pos + (size_t)corner[k] * 3, 12);
@@ -435,7 +469,7 @@ int skin_body_pose(int human, const Human *state, int first_person)
         return 0;
     if (!g.ready[human] && !prepare_human(human))
         return 0;
-    if (first_person && !g.ready[CONTENT_SKIN_HUMANS] && !prepare_human(CONTENT_SKIN_HUMANS))
+    if ((first_person || g.has_hide) && !g.ready[CONTENT_SKIN_HUMANS + human] && !prepare_human(CONTENT_SKIN_HUMANS + human))
         return 0;
     for (b = 0; b < MEDIA_SKIN_BONES; b++)
         for (c = 0; c < 3; c++) {
@@ -451,13 +485,13 @@ int skin_body_pose(int human, const Human *state, int first_person)
         static const int look[6] = {3, 4, 5, 6, 7, 8};
 
         /* The turn of each arm bone from its rest, and where the bone points (the bone hangs along -y at rest). */
-        if (++calls % 60 == 0 && human == 0) {
+        if (++calls % 30 == 0) {
             for (c = 0; c < 6; c++) {
                 const float *m = turn[look[c]];
                 const float trace = m[0] + m[4] + m[8];
                 const float angle = acosf(fminf(1.0f, fmaxf(-1.0f, (trace - 1.0f) * 0.5f))) * 57.29578f;
 
-                fprintf(stderr, "SKINDEBUG bone=%d turn=%.1f points=%.2f %.2f %.2f\n", look[c], angle, -m[1], -m[4], -m[7]);
+                fprintf(stderr, "SKINDEBUG human=%d bone=%d turn=%.1f points=%.2f %.2f %.2f\n", human, look[c], angle, -m[1], -m[4], -m[7]);
             }
         }
     }
@@ -478,12 +512,15 @@ int skin_body_pose(int human, const Human *state, int first_person)
         move[c][2] = game->z - g.wrist[human][c][2];
     }
     for (p = 0; p < g.parts; p++) {
+        /* A part that is off draws nothing, and casts no shadow. */
+        const int off = (g.unworn >> p) & 1u;
+
         skin_apply(joints, g.part[p].skin, g.part[p].verts, g.part[p].rest_pos, g.part[p].rest_normal, g_out_pos, g_out_normal);
-        write_part(&cl_data_model[skin_body_model(human, p)], &g.part[p], mask, first_person && g.hands == HANDS_FOLLOW ? move : NULL);
-        /* The shadow of the human that the player is comes from a whole body, as the others see it: the body that the camera sees has holes
-         * (the head is gone), and a hole makes a stretched point in the shadow. */
-        if (first_person)
-            write_part(&cl_data_model[skin_body_model(CONTENT_SKIN_HUMANS, p)], &g.part[p], GROUP_ALL, NULL);
+        write_part(&cl_data_model[skin_body_model(human, p)], &g.part[p], off ? 0u : mask, first_person && g.hands == HANDS_FOLLOW ? move : NULL, 1);
+        /* The shadow comes from a whole body that is hidden. The body that the camera sees has holes (the head in first person, the skin under
+         * cloth), and a hole makes a stretched point in the shadow. */
+        if (first_person || g.has_hide)
+            write_part(&cl_data_model[skin_body_model(CONTENT_SKIN_HUMANS + human, p)], &g.part[p], off ? 0u : GROUP_ALL, NULL, 0);
     }
     g.posed[human] = 1;
     return 1;

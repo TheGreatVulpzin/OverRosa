@@ -878,6 +878,46 @@ static SkinModel make_skinned(Buffer *m, int with_clip)
     return at;
 }
 
+/* The chunk HIDE: one byte for each triangle. make_csm2 has one triangle. */
+static void test_hide(void)
+{
+    static Buffer m;
+    CsmView view;
+    size_t at;
+
+    make_csm2(&m, 0, 0, 0);
+    at = add_chunk(&m, m.size, "HIDE", 1);
+    m.bytes[at] = 3;
+    m.size = at + 1;
+    check("hide: good", media_check_csm(m.bytes, m.size, &view) == NULL && view.have_hide && view.hide != NULL && view.hide[0] == 3 &&
+                            view.hide_size == 1);
+    m.bytes[at] = 0;
+    check("hide: 0 is always drawn", media_check_csm(m.bytes, m.size, &view) == NULL && view.hide[0] == 0);
+    m.bytes[at] = MEDIA_HIDE_MAX_COVER;
+    check("hide: the highest cloth number", media_check_csm(m.bytes, m.size, NULL) == NULL);
+    m.bytes[at] = MEDIA_HIDE_MAX_COVER + 1;
+    check("hide: a cloth number above the limit", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    m.bytes[at] = 255;
+    check("hide: 255", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    make_csm2(&m, 0, 0, 0);
+    at = add_chunk(&m, m.size, "HIDE", 2);
+    m.size = at + 2;
+    check("hide: a byte too many", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    make_csm2(&m, 0, 0, 0);
+    at = add_chunk(&m, m.size, "HIDE", 0);
+    m.size = at;
+    check("hide: a byte too few", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    make_csm2(&m, 0, 0, 0);
+    at = add_chunk(&m, m.size, "HIDE", 1);
+    m.bytes[at] = 1;
+    at = add_chunk(&m, at + 1, "HIDE", 1);
+    m.bytes[at] = 1;
+    m.size = at + 1;
+    check("hide: the same chunk twice", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    make_csm2(&m, 0, 0, 0);
+    check("hide: a model with no HIDE chunk", media_check_csm(m.bytes, m.size, &view) == NULL && !view.have_hide && view.hide == NULL);
+}
+
 static void test_skin(void)
 {
     static Buffer m;
@@ -993,6 +1033,7 @@ int main(void)
 {
     test_models();
     test_skin();
+    test_hide();
     test_sounds();
     test_pictures();
     test_dds();

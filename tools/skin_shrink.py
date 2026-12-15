@@ -49,36 +49,36 @@ def head_vertices(skin, joints, count):
     return out
 
 
-def covered_vertices(verts, normals, frozen, cloth, radius):
-    """The numbers of the vertices that have a cloth vertex within radius on the side that their normal points to."""
+def covering(verts, normals, frozen, cloth, labels, radius):
+    """{vertex number: label} for the vertices that have a cloth vertex within radius on the side that their normal points to. The label is the
+    one of the nearest such cloth vertex. cloth: points. labels: one label for each point."""
     grid = {}
-    for c in cloth:
-        grid.setdefault((int(math.floor(c[0] / radius)), int(math.floor(c[1] / radius)), int(math.floor(c[2] / radius))), []).append(c)
-    found = set()
+    for k, c in enumerate(cloth):
+        grid.setdefault((int(math.floor(c[0] / radius)), int(math.floor(c[1] / radius)), int(math.floor(c[2] / radius))), []).append(k)
+    found = {}
     for n, v in enumerate(verts):
         if n in frozen:
             continue
         nv = normals[n]
         cell = (int(math.floor(v[0] / radius)), int(math.floor(v[1] / radius)), int(math.floor(v[2] / radius)))
-        hit = False
+        best = None
         for dx in (-1, 0, 1):
             for dy in (-1, 0, 1):
                 for dz in (-1, 0, 1):
-                    for c in grid.get((cell[0] + dx, cell[1] + dy, cell[2] + dz), ()):
+                    for k in grid.get((cell[0] + dx, cell[1] + dy, cell[2] + dz), ()):
+                        c = cloth[k]
                         d = math.dist(v, c)
                         # A point at the same place (the vertex itself) does not cover it.
-                        if 1e-9 < d <= radius and rt.dot(rt.sub(c, v), nv) > 0.5 * d:
-                            hit = True
-                            break
-                    if hit:
-                        break
-                if hit:
-                    break
-            if hit:
-                break
-        if hit:
-            found.add(n)
+                        if 1e-9 < d <= radius and rt.dot(rt.sub(c, v), nv) > 0.5 * d and (best is None or d < best[0]):
+                            best = (d, labels[k])
+        if best is not None:
+            found[n] = best[1]
     return found
+
+
+def covered_vertices(verts, normals, frozen, cloth, radius):
+    """The numbers of the vertices that have a cloth vertex within radius on the side that their normal points to."""
+    return set(covering(verts, normals, frozen, cloth, [0] * len(cloth), radius))
 
 
 def shrink(verts, normals, frozen, cloth, amount, radius):
