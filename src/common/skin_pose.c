@@ -362,6 +362,139 @@ void skin_apply(const SkinJoint *joints, const uint8_t *skin, uint32_t count, co
     }
 }
 
+/* Dual quaternion skinning (Kavan and others, I3D 2007). A joint is a unit quaternion q (w, x, y, z) and a dual part d = 0.5 * (0, t) * q. The
+ * vertex blends the dual quaternions with its weights, so a twist keeps the volume where the linear blend collapses ("candy wrapper"). It
+ * needs matrices without scale. */
+static void quat_from_matrix(const float m[9], float q[4])
+{
+    const float trace = m[0] + m[4] + m[8];
+
+    if (trace > 0.0f) {
+        const float s = sqrtf(trace + 1.0f) * 2.0f;
+
+        q[0] = 0.25f * s;
+        q[1] = (m[7] - m[5]) / s;
+        q[2] = (m[2] - m[6]) / s;
+        q[3] = (m[3] - m[1]) / s;
+    } else if (m[0] > m[4] && m[0] > m[8]) {
+        const float s = sqrtf(1.0f + m[0] - m[4] - m[8]) * 2.0f;
+
+        q[0] = (m[7] - m[5]) / s;
+        q[1] = 0.25f * s;
+        q[2] = (m[1] + m[3]) / s;
+        q[3] = (m[2] + m[6]) / s;
+    } else if (m[4] > m[8]) {
+        const float s = sqrtf(1.0f + m[4] - m[0] - m[8]) * 2.0f;
+
+        q[0] = (m[2] - m[6]) / s;
+        q[1] = (m[1] + m[3]) / s;
+        q[2] = 0.25f * s;
+        q[3] = (m[5] + m[7]) / s;
+    } else {
+        const float s = sqrtf(1.0f + m[8] - m[0] - m[4]) * 2.0f;
+
+        q[0] = (m[3] - m[1]) / s;
+        q[1] = (m[2] + m[6]) / s;
+        q[2] = (m[5] + m[7]) / s;
+        q[3] = 0.25f * s;
+    }
+}
+
+static void quat_mul(const float a[4], const float b[4], float out[4])
+{
+    out[0] = a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3];
+    out[1] = a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2];
+    out[2] = a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1];
+    out[3] = a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0];
+}
+
+/* Turn the vector v by the unit quaternion q: v + 2 w (u x v) + 2 u x (u x v), with u the vector part of q. */
+static void quat_turn(const float q[4], const float v[3], float out[3])
+{
+    const float cx = q[2] * v[2] - q[3] * v[1], cy = q[3] * v[0] - q[1] * v[2], cz = q[1] * v[1] - q[2] * v[0];
+
+    out[0] = v[0] + 2.0f * (q[0] * cx + q[2] * cz - q[3] * cy);
+    out[1] = v[1] + 2.0f * (q[0] * cy + q[3] * cx - q[1] * cz);
+    out[2] = v[2] + 2.0f * (q[0] * cz + q[1] * cy - q[2] * cx);
+}
+
+void skin_apply_dual(const SkinJoint *joints, uint32_t joint_count, const uint8_t *skin, uint32_t count, const float *rest_pos,
+                     const float *rest_normal, float *out_pos, float *out_normal)
+{
+    float real[MEDIA_SKIN_MAX_JOINTS][4], dual[MEDIA_SKIN_MAX_JOINTS][4];
+    uint32_t j, v;
+    int k;
+
+    if (joint_count > MEDIA_SKIN_MAX_JOINTS)
+        joint_count = MEDIA_SKIN_MAX_JOINTS;
+    for (j = 0; j < joint_count; j++) {
+        const float shift[4] = {0.0f, joints[j].t[0], joints[j].t[1], joints[j].t[2]};
+        float half[4];
+        int i;
+
+        quat_from_matrix(joints[j].r, real[j]);
+        quat_mul(shift, real[j], half);
+        for (i = 0; i < 4; i++)
+            dual[j][i] = 0.5f * half[i];
+    }
+    for (v = 0; v < count; v++) {
+        const uint8_t *entry = skin + (size_t)v * MEDIA_SKIN_VERTEX_SIZE;
+        float q[4] = {0.0f, 0.0f, 0.0f, 0.0f}, d[4] = {0.0f, 0.0f, 0.0f, 0.0f}, length, conj[4], t4[4], moved[3], first[4];
+        int have_first = 0, i;
+
+        for (k = 0; k < 4; k++) {
+            const float w = (float)entry[4 + k] * (1.0f / 255.0f);
+            float sign = 1.0f;
+
+            if (entry[4 + k] == 0 || entry[k] >= joint_count)
+                continue;
+            if (!have_first) {
+                memcpy(first, real[entry[k]], sizeof first);
+                have_first = 1;
+            }
+            /* q and -q are the same turn: the blend must take the shorter way. */
+            if (first[0] * real[entry[k]][0] + first[1] * real[entry[k]][1] + first[2] * real[entry[k]][2] + first[3] * real[entry[k]][3] < 0.0f)
+                sign = -1.0f;
+            for (i = 0; i < 4; i++) {
+                q[i] += sign * w * real[entry[k]][i];
+                d[i] += sign * w * dual[entry[k]][i];
+            }
+        }
+        length = sqrtf(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+        if (length < 1e-6f) {
+            memcpy(out_pos + v * 3, rest_pos + v * 3, 12);
+            if (rest_normal != NULL && out_normal != NULL)
+                memcpy(out_normal + v * 3, rest_normal + v * 3, 12);
+            continue;
+        }
+        for (i = 0; i < 4; i++) {
+            q[i] /= length;
+            d[i] /= length;
+        }
+        /* The blend of the dual parts is not exactly perpendicular to q, so take the part that is: d - q (q . d). */
+        {
+            const float dot = q[0] * d[0] + q[1] * d[1] + q[2] * d[2] + q[3] * d[3];
+
+            for (i = 0; i < 4; i++)
+                d[i] -= q[i] * dot;
+        }
+        conj[0] = q[0];
+        conj[1] = -q[1];
+        conj[2] = -q[2];
+        conj[3] = -q[3];
+        quat_mul(d, conj, t4);
+        quat_turn(q, rest_pos + v * 3, moved);
+        out_pos[v * 3] = moved[0] + 2.0f * t4[1];
+        out_pos[v * 3 + 1] = moved[1] + 2.0f * t4[2];
+        out_pos[v * 3 + 2] = moved[2] + 2.0f * t4[3];
+        if (rest_normal != NULL && out_normal != NULL) {
+            quat_turn(q, rest_normal + v * 3, moved);
+            memcpy(out_normal + v * 3, moved, sizeof moved);
+            unit(out_normal + v * 3);
+        }
+    }
+}
+
 /* The bones of the two arms of the game: shoulder, elbow and wrist (the hand bone). */
 static const int arm_bones[2][3] = {{3, 4, 5}, {6, 7, 8}};
 

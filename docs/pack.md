@@ -49,7 +49,7 @@ A file in a slot folder with a name that the base game does not use is a new fil
 python -I tools/pack_mod.py <source folder> <mods folder> [--scale S] [--map x,y,z] [--flip-v] [--smooth] [--force]
 ```
 
-The source folder holds a `mod.ini` and the files in the folders of the slots (`texture`, `sound`, `model`, `items`, `data/city.sbc`, `data/building`, `data/block`). The tool writes `<mods folder>/<id>`:
+The source folder holds a `mod.ini` and the files in the folders of the slots (`texture`, `sound`, `model`, `items`, `content`, `data/city.sbc`, `data/building`, `data/block`). The tool writes `<mods folder>/<id>`:
 
 - A `.glb` or `.obj` model becomes a `.csm` file (`model-convert.md`). Its options are the options of the converter, and they apply to every model of the source.
 - Every other file of a slot is copied as it is. A file that names no slot is left out, and the tool says so.

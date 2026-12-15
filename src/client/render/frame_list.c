@@ -7,6 +7,7 @@
 #include <stdlib.h>
 
 #include "asset_ids.h"
+#include "body_mods.h"
 #include "client.h"
 #include "debug/debug.h"
 #include "item_mods.h"
@@ -75,10 +76,18 @@ static void add_humans(void)
     static int body_tried;
     int i;
 
-    /* Until S5d lets a server choose the body, the name of the files comes from the environment of a test. */
+    /* The body comes from the record type=body of a mod. The environment of a test is the way when no mod has a record. */
     if (!body_tried) {
+        const BodyRecord *record = body_mods_record();
+        float hits[15];
+
         body_tried = 1;
-        skin_body_load(getenv("SR_SKIN_BODY"));
+        if (record != NULL) {
+            if (skin_body_load_record(record) > 0 && skin_body_model_hits(hits))
+                body_mods_set_model_hits(hits);
+        } else {
+            skin_body_load(getenv("SR_SKIN_BODY"));
+        }
     }
     for (i = 0; i < HUMANS; ++i)
         if (sr_data_human[i].active != 0)

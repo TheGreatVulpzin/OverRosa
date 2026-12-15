@@ -43,7 +43,15 @@ def make_source(folder, mod_id="test.pack", obj=SQUARE):
     (folder / "readme.txt").write_text("not a slot", encoding="ascii")
 
 
+def test_record_slots():
+    """The folders items/ and content/ are slots: a record file is packed, a file of another kind there is left out."""
+    check("items is a slot", pack_mod.slot_of(Path("items/gun.ini")) == "items")
+    check("content is a slot", pack_mod.slot_of(Path("content/body.ini")) == "content")
+    check("a png in content is not a slot", pack_mod.slot_of(Path("content/a.png")) is None)
+
+
 def main():
+    test_record_slots()
     work = Path(tempfile.mkdtemp(prefix="packtest_"))
     try:
         source, mods = work / "source", work / "mods"

@@ -799,10 +799,30 @@ int pointinsidebuilding(int building, float *pos, float margin)
 /* The line from -> to against the bones of human `human`: a sphere around each of the 15 bones,
  * made larger by r. The nearest hit goes into the Intersect record, with the bone in
  * tri_particles[0]. */
+/* The radius of the hit sphere of each bone. A body record (S5d) can change them, see body_mods.c. */
+static const float base_bone_radius[15] = {0.375f, 0.25f, 0.1875f, 0.125f, 0.125f, 0.0625f, 0.125f, 0.125f,
+                                           0.0625f, 0.125f, 0.125f, 0.125f, 0.125f, 0.125f, 0.125f};
+static float bone_radius[15] = {0.375f, 0.25f, 0.1875f, 0.125f, 0.125f, 0.0625f, 0.125f, 0.125f,
+                                0.0625f, 0.125f, 0.125f, 0.125f, 0.125f, 0.125f, 0.125f};
+
+void human_hit_radii_reset(void)
+{
+    memcpy(bone_radius, base_bone_radius, sizeof bone_radius);
+}
+
+void human_hit_radius_set(int bone, float radius)
+{
+    if (bone >= 0 && bone < 15 && radius >= 0.05f && radius <= 0.75f)
+        bone_radius[bone] = radius;
+}
+
+float human_hit_radius(int bone)
+{
+    return bone >= 0 && bone < 15 ? bone_radius[bone] : 0.0f;
+}
+
 int lineintersecthuman(int human, float *fromp, float *top, float r)
 {
-    static const float bone_radius[15] = {0.375f, 0.25f, 0.1875f, 0.125f, 0.125f, 0.0625f, 0.125f, 0.125f,
-                                          0.0625f, 0.125f, 0.125f, 0.125f, 0.125f, 0.125f, 0.125f};
     const vec3 *s = (const vec3 *)fromp, *e = (const vec3 *)top;
     vec3 dir, q, hit, n;
     float dx, sq_y, sq_z, along, q2, perp2, rr, t, br;

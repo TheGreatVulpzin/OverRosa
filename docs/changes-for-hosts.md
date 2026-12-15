@@ -28,3 +28,18 @@ Additions to the host module:
 - The presentation packets of S2b (effects, looks, camera, tint, sky, markers, tags and text) and the registry of the host for items and vehicles (S3, S4, S5).
 
 What the server must do: copy the new files, build with `SR_OVERROSA_TABLES` if it takes the wide tables, and keep the plugin API as it is. A change in the limits reaches the plugin API only by a person.
+
+## S5d: the body record (type=body)
+
+- New section type `body` in `content/<file>.ini` (`CONTENT_TYPE_BODY` in `content_file.h`). Reader: `src/common/body_records.c` and `body_catalog.c` (they need `item_catalog.h` and `content_file.c`). A host that checks `content/` files must add these two files to its build, the same as `vehicle_records.c`. `content_check` now refuses a wrong body record.
+- Keys: `model` (the name of the body files, required), `hit_mode` (`base` default, `model`, `manual`), `hit0` to `hit14` (0.05 to 0.75, only with `manual`), `unworn`, `first_person`, `hands`, `shoulder`. The first version has one body for the whole server: the first record of the first mod. No packet changes. A server without the record is not touched.
+- New model chunk `HITS` (15 floats, 0.05 to 0.75): `media_check_csm` checks it, `CsmView` has `hits` and `have_hits`, and `media_csm_hits` reads the radii for a server that uses `hit_mode=model`. A reader that does not know the chunk skips it.
+- Base file `src/game/collide.c` (a file of the game server): the hit radii of the 15 bones are a table now, with `human_hit_radii_reset`, `human_hit_radius_set` and `human_hit_radius` in `collide.h`. With no record the radii are the ones of the base game. A server applies a record with `body_mods_reload(1)` (`src/game/body_mods.c`). The patch for SubVulpes comes from `tools/export_base_patches.py` (the group `simulation`), and `tools/svs_handoff.py` makes it and checks it.
+- `tools/pack_mod.py` accepts the folders `items/` and `content/` (it left them out before).
+
+## S5c: size limit and dual quaternion skinning
+
+- `media_check_csm` refuses a skinned model (a model with a SKEL chunk) that is longer than `MEDIA_SKIN_MAX_EXTENT` (8 units) along one axis. A human of the game is about 1.8 high. A host that checks model files gets the rule with the new `media_check.c`.
+- `skin_apply_dual` in `skin_pose.c`: dual quaternion skinning (Kavan 2007). The client uses it with `skinning=dual` in `model/<name>.ini` or in the body record. The default is the linear blend. No change of a file or of a packet.
+- The body record has a new key `skinning` (`linear` or `dual`).
+

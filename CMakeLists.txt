@@ -89,10 +89,11 @@ add_executable(subvulpes-client-native EXCLUDE_FROM_ALL src/standalone/client_na
     src/platform/x87_math_client.c third_party/glee/GLee.c $<TARGET_OBJECTS:client_native>)
 target_include_directories(subvulpes-client-native PRIVATE src/include src/platform src/client src/client/native third_party/glee)
 target_compile_options(subvulpes-client-native PRIVATE /arch:IA32 /W3 /utf-8)
-target_compile_definitions(subvulpes-client-native PRIVATE _CRT_SECURE_NO_WARNINGS SR_CLIENT_NATIVE SR_OVERROSA_TABLES)
+target_compile_definitions(subvulpes-client-native PRIVATE _CRT_SECURE_NO_WARNINGS SR_CLIENT_NATIVE SR_OVERROSA_TABLES SR_GUI_SUBSYSTEM)
 set_source_files_properties(third_party/glee/GLee.c PROPERTIES COMPILE_OPTIONS "/W0")
 target_link_libraries(subvulpes-client-native PRIVATE opengl32 user32 gdi32 ws2_32 iphlpapi shell32 winhttp ${CL_SYSLIBS})
-target_link_options(subvulpes-client-native PRIVATE /LARGEADDRESSAWARE /MAP /DEBUG)
+# The game for a player has no console window. The debug and smoke executables keep theirs: a developer reads their output.
+target_link_options(subvulpes-client-native PRIVATE /LARGEADDRESSAWARE /MAP /DEBUG /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup)
 set_target_properties(subvulpes-client-native PROPERTIES OUTPUT_NAME overrosa_client_native)
 set_property(TARGET subvulpes-client-native PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
@@ -165,7 +166,7 @@ set_source_files_properties(third_party/glee/GLee.c PROPERTIES COMPILE_OPTIONS "
 set(SV_HOST_SOURCES src/server/overrosa_server.c src/host/host_net.c src/host/host.c src/host/host_head.c
     src/host/host_request.c src/host/host_catalog.c src/host/host_offer.c src/common/wire.c src/common/offer.c
     src/common/json_read.c src/common/sha256.c src/common/asset_registry.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c
-    src/common/media_check.c src/common/item_records.c src/common/vehicle_records.c src/common/vehicle_catalog.c src/common/content_file.c src/common/map_check.c src/common/building_chunks.c src/common/city_chunks.c src/common/block_chunks.c src/common/chunk_file.c)
+    src/common/media_check.c src/common/item_records.c src/common/vehicle_records.c src/common/vehicle_catalog.c src/common/body_records.c src/common/body_catalog.c src/common/content_file.c src/common/map_check.c src/common/building_chunks.c src/common/city_chunks.c src/common/block_chunks.c src/common/chunk_file.c)
 add_executable(subvulpes-server src/standalone/main.c ${SV_STORAGE_SOURCES} src/platform/x87_math.c ${SV_REWRITTEN_SOURCES}
     src/server/accounts.c src/server/events.c src/server/players.c src/server/main_loop.c ${SV_HOST_SOURCES})
 target_include_directories(subvulpes-server PRIVATE src/include src/standalone src/platform src/host src/common src/server ${SV_REWRITTEN_INCLUDES})

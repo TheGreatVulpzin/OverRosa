@@ -34,6 +34,7 @@ import skin_retarget as rt  # noqa: E402
 
 MAX_JOINTS = 128
 MAX_COORD = 1024.0
+MAX_EXTENT = 8.0   # MEDIA_SKIN_MAX_EXTENT in src/common/media_check.h
 
 
 class FitError(ValueError):
@@ -89,10 +90,21 @@ def write_skeleton(joints):
     return bytes(out)
 
 
+def extent(vert):
+    """The longest distance between two vertices along one axis, from the bytes of a VERT chunk."""
+    count = len(vert) // 12
+    if count == 0:
+        return 0.0
+    points = [struct.unpack_from("<3f", vert, 12 * k) for k in range(count)]
+    return max(max(p[a] for p in points) - min(p[a] for p in points) for a in range(3))
+
+
 def check(data, log=print):
     chunks = dict(read_chunks(data))
     if b"SKEL" not in chunks:
         raise FitError("the file has no SKEL chunk")
+    if b"VERT" in chunks and extent(chunks[b"VERT"]) > MAX_EXTENT:
+        log(f"warning: the model is larger than the limit of its size ({MAX_EXTENT} along one axis): the client refuses it, scale it down")
     joints = read_skeleton(chunks[b"SKEL"])
     turns = rt.offsets(joints)
     log(f"scale to the legs of the game: {rt.leg_scale(joints):.4f}")

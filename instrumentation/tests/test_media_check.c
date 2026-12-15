@@ -38,7 +38,7 @@ static void put_be(uint8_t *at, uint32_t value)
     at[3] = (uint8_t)value;
 }
 
-static void put_float(uint8_t *at, float value)
+static void put_f32(uint8_t *at, float value)
 {
     uint32_t bits;
 
@@ -67,7 +67,7 @@ static void make_csm1(Buffer *buffer, uint32_t verts, uint32_t tris)
     put_le(buffer->bytes + 8, verts);
     put_le(buffer->bytes + 16, tris);
     for (i = 0; i < (size_t)verts * 9; i++)
-        put_float(buffer->bytes + 20 + i * 4, (float)i);
+        put_f32(buffer->bytes + 20 + i * 4, (float)i);
     for (i = 0; i < (size_t)tris * 3; i++)
         put_le(buffer->bytes + 20 + (size_t)verts * 36 + i * 4, (uint32_t)(i % verts));
     buffer->size = size;
@@ -90,7 +90,7 @@ static void make_csm2(Buffer *buffer, int texc, int shad, int norm)
     put_le(buffer->bytes + 4, 2);
     at = add_chunk(buffer, at, "VERT", 36);
     for (i = 0; i < 9; i++)
-        put_float(buffer->bytes + at + i * 4, (float)i);
+        put_f32(buffer->bytes + at + i * 4, (float)i);
     at += 36;
     at = add_chunk(buffer, at, "TRIS", 12);
     put_le(buffer->bytes + at, 0);
@@ -523,13 +523,13 @@ static void make_sbl(int version)
     map_int(at, 3); map_int(at + 4, 4); map_int(at + 8, 3); map_int(at + 12, 4); map_int(at + 16, 5);
     at += 24;
     for (i = 0; i < 80; i++)
-        put_float(map.bytes + at + i * 4, (float)i);
+        put_f32(map.bytes + at + i * 4, (float)i);
     at += 320;
     if (version > 1) {
         map_int(at, 1);
         at += 4;
         for (i = 0; i < 24; i++)
-            put_float(map.bytes + at + i * 4, (float)i);
+            put_f32(map.bytes + at + i * 4, (float)i);
         at += 96 + 24 + 4;
     }
     map.size = at;
@@ -811,13 +811,13 @@ static void put_joint(uint8_t *at, int32_t parent, uint32_t bone, float qx, floa
 {
     put_le(at, (uint32_t)parent);
     put_le(at + 4, bone);
-    put_float(at + 8, 0.0f);
-    put_float(at + 12, 1.0f);
-    put_float(at + 16, 0.0f);
-    put_float(at + 20, qx);
-    put_float(at + 24, qy);
-    put_float(at + 28, qz);
-    put_float(at + 32, qw);
+    put_f32(at + 8, 0.0f);
+    put_f32(at + 12, 1.0f);
+    put_f32(at + 16, 0.0f);
+    put_f32(at + 20, qx);
+    put_f32(at + 24, qy);
+    put_f32(at + 28, qz);
+    put_f32(at + 32, qw);
 }
 
 /* A model of version 2 with 3 vertices and 2 joints (a root for bone 0 and a child for bone 1), a SKIN chunk, and a CLIP chunk with
@@ -859,23 +859,59 @@ static SkinModel make_skinned(Buffer *m, int with_clip)
         clip = m->bytes + p;
         put_le(clip, 1);
         memcpy(clip + 4, "walk", 4);
-        put_float(clip + 20, 1.0f);
+        put_f32(clip + 20, 1.0f);
         put_le(clip + 24, 1);
         put_le(clip + 28, 1);
         put_le(clip + 32, 2);
         put_le(clip + 36, 1);
-        put_float(clip + 40, 0.0f);
-        put_float(clip + 56, 1.0f);
-        put_float(clip + 60, 0.5f);
-        put_float(clip + 76, 1.0f);
-        put_float(clip + 80, 0.5f);
-        put_float(clip + 84, 0.5f);
-        put_float(clip + 88, 0.0f);
-        put_float(clip + 92, 0.0f);
+        put_f32(clip + 40, 0.0f);
+        put_f32(clip + 56, 1.0f);
+        put_f32(clip + 60, 0.5f);
+        put_f32(clip + 76, 1.0f);
+        put_f32(clip + 80, 0.5f);
+        put_f32(clip + 84, 0.5f);
+        put_f32(clip + 88, 0.0f);
+        put_f32(clip + 92, 0.0f);
         p += size;
     }
     m->size = p;
     return at;
+}
+
+/* The chunk HITS: 15 floats, each from 0.05 to 0.75. */
+static void test_hits(void)
+{
+    static Buffer m;
+    CsmView view;
+    float radii[15];
+    size_t at;
+    int k;
+
+    make_csm2(&m, 0, 0, 0);
+    at = add_chunk(&m, m.size, "HITS", 60);
+    for (k = 0; k < 15; k++)
+        put_f32(m.bytes + at + 4 * k, 0.1f + 0.01f * (float)k);
+    m.size = at + 60;
+    check("hits: good", media_check_csm(m.bytes, m.size, &view) == NULL && view.have_hits && view.hits == m.bytes + at);
+    check("hits: the reader", media_csm_hits(m.bytes, m.size, radii) == 1 && radii[0] == 0.1f && radii[14] == 0.1f + 0.01f * 14.0f);
+    put_f32(m.bytes + at + 8, MEDIA_HITS_MIN);
+    put_f32(m.bytes + at + 12, MEDIA_HITS_MAX);
+    check("hits: the limits are good", media_check_csm(m.bytes, m.size, NULL) == NULL);
+    put_f32(m.bytes + at + 8, 0.049f);
+    check("hits: under the limit", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    put_f32(m.bytes + at + 8, 0.76f);
+    check("hits: over the limit", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    put_le(m.bytes + at + 8, 0x7fc00000u);
+    check("hits: not a number", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    put_le(m.bytes + at + 8, 0x7f800000u);
+    check("hits: infinity", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    check("hits: the reader refuses a bad file", media_csm_hits(m.bytes, m.size, radii) == 0);
+    make_csm2(&m, 0, 0, 0);
+    at = add_chunk(&m, m.size, "HITS", 56);
+    m.size = at + 56;
+    check("hits: a wrong size", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    make_csm2(&m, 0, 0, 0);
+    check("hits: a model with no HITS chunk", media_check_csm(m.bytes, m.size, &view) == NULL && !view.have_hits && media_csm_hits(m.bytes, m.size, radii) == 0);
 }
 
 /* The chunk HIDE: one byte for each triangle. make_csm2 has one triangle. */
@@ -944,6 +980,19 @@ static void test_skin(void)
     put_le(m.bytes + at.skel, 129);
     check("skin: 129 joints", media_check_csm(m.bytes, m.size, NULL) != NULL);
 
+    /* The size: the vertices of the test model are 6 apart on each axis. The limit is 8. */
+    at = make_skinned(&m, 1);
+    {
+        size_t vert_at = 0;
+
+        while (memcmp(m.bytes + vert_at, "VERT", 4) != 0)
+            vert_at++;
+        vert_at += 8;
+        put_f32(m.bytes + vert_at, -2.0f);
+        check("skin: an extent of 8 is good", media_check_csm(m.bytes, m.size, NULL) == NULL);
+        put_f32(m.bytes + vert_at, -2.5f);
+        check("skin: an extent over 8 is refused", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    }
     at = make_skinned(&m, 1);
     put_le(m.bytes + at.skel + 40, 1);
     check("skin: a joint is its own parent", media_check_csm(m.bytes, m.size, NULL) != NULL);
@@ -958,8 +1007,8 @@ static void test_skin(void)
     put_le(m.bytes + at.skel + 44, 0xffffffffu);
     check("skin: a joint with no bone", media_check_csm(m.bytes, m.size, &view) == NULL && view.bone_mask == 1u);
     at = make_skinned(&m, 1);
-    put_float(m.bytes + at.skel + 4 + 20, 0.5f);
-    put_float(m.bytes + at.skel + 4 + 32, 0.5f);
+    put_f32(m.bytes + at.skel + 4 + 20, 0.5f);
+    put_f32(m.bytes + at.skel + 4 + 32, 0.5f);
     check("skin: a rotation that is not a unit quaternion", media_check_csm(m.bytes, m.size, NULL) != NULL);
     at = make_skinned(&m, 1);
     put_le(m.bytes + at.skel + 4 + 12, 0x7fc00000u);
@@ -985,14 +1034,14 @@ static void test_skin(void)
     m.bytes[at.clip + 4 + 6] = 'x';
     check("skin: bytes after the end of a name", media_check_csm(m.bytes, m.size, NULL) != NULL);
     at = make_skinned(&m, 1);
-    put_float(m.bytes + at.clip + 20, 0.0f);
+    put_f32(m.bytes + at.clip + 20, 0.0f);
     check("skin: a clip of zero length", media_check_csm(m.bytes, m.size, NULL) != NULL);
-    put_float(m.bytes + at.clip + 20, 61.0f);
+    put_f32(m.bytes + at.clip + 20, 61.0f);
     check("skin: a clip over 60 seconds", media_check_csm(m.bytes, m.size, NULL) != NULL);
-    put_float(m.bytes + at.clip + 20, 0.4f);
+    put_f32(m.bytes + at.clip + 20, 0.4f);
     check("skin: a key after the end of the clip", media_check_csm(m.bytes, m.size, NULL) != NULL);
     at = make_skinned(&m, 1);
-    put_float(m.bytes + at.clip + 60, 0.0f);
+    put_f32(m.bytes + at.clip + 60, 0.0f);
     check("skin: times that do not rise", media_check_csm(m.bytes, m.size, NULL) != NULL);
     at = make_skinned(&m, 1);
     put_le(m.bytes + at.clip + 28, 2);
@@ -1001,7 +1050,7 @@ static void test_skin(void)
     put_le(m.bytes + at.clip + 32, 257);
     check("skin: 257 keys", media_check_csm(m.bytes, m.size, NULL) != NULL);
     at = make_skinned(&m, 1);
-    put_float(m.bytes + at.clip + 76, 2.0f);
+    put_f32(m.bytes + at.clip + 76, 2.0f);
     check("skin: a key that is not a unit quaternion", media_check_csm(m.bytes, m.size, NULL) != NULL);
     at = make_skinned(&m, 1);
     put_le(m.bytes + at.clip, 2);
@@ -1014,16 +1063,16 @@ static void test_skin(void)
     m.size++;
     check("skin: bytes after the last clip", media_check_csm(m.bytes, m.size, NULL) != NULL);
     at = make_skinned(&m, 1);
-    put_float(m.bytes + at.skel + 4 + 8, 2000.0f);
+    put_f32(m.bytes + at.skel + 4 + 8, 2000.0f);
     check("skin: a joint 2000 units from the origin", media_check_csm(m.bytes, m.size, NULL) != NULL);
     at = make_skinned(&m, 1);
-    put_float(m.bytes + 8 + 8, 5000.0f);
+    put_f32(m.bytes + 8 + 8, 5000.0f);
     check("skin: a vertex 5000 units from the origin", media_check_csm(m.bytes, m.size, NULL) != NULL);
     make_csm2(&m, 0, 0, 0);
-    put_float(m.bytes + 8 + 8, 5000.0f);
+    put_f32(m.bytes + 8 + 8, 5000.0f);
     check("skin: a model with no skeleton keeps its old rule", media_check_csm(m.bytes, m.size, NULL) == NULL);
     at = make_skinned(&m, 1);
-    put_float(m.bytes + at.clip + 84, 3000.0f);
+    put_f32(m.bytes + at.clip + 84, 3000.0f);
     check("skin: a position key 3000 units from the origin", media_check_csm(m.bytes, m.size, NULL) != NULL);
     at = make_skinned(&m, 1);
     check("skin: a cut file", media_check_csm(m.bytes, m.size - 3, NULL) != NULL);
@@ -1034,6 +1083,7 @@ int main(void)
     test_models();
     test_skin();
     test_hide();
+    test_hits();
     test_sounds();
     test_pictures();
     test_dds();

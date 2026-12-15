@@ -32,8 +32,11 @@ jobs:
           python -I tools/test_skin_retarget.py
           python -I tools/test_skin_shrink.py
           python -I tools/test_skin_hide.py
+          python -I tools/test_skin_hits.py
+          python -I tools/test_add_source.py
           python -I tools/test_smoke_script.py
           python -I tools/smoke_script.py --check tools/smoke/skinbody.txt
+          python -I tools/smoke_script.py --check tools/smoke/bodyrecord.txt
           python -I tools/make_skin_golden.py --check
           python -I tools/test_model_split.py
           python -I tools/test_mesh_simplify.py
@@ -84,6 +87,9 @@ jobs:
       - name: Files of content, vehicle records and catalog
         shell: cmd
         run: build\hook\test_content.exe
+      - name: Body records and catalog
+        shell: cmd
+        run: build\hook\test_body.exe
       - name: Catalog of item types
         shell: cmd
         run: build\hook\test_item_catalog.exe
