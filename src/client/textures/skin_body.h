@@ -2,11 +2,18 @@
 #ifndef CL_TEXTURES_SKIN_BODY_H
 #define CL_TEXTURES_SKIN_BODY_H
 
+#include "body_records.h"
 #include "sr_types.h"
 
 /* Read the files of the body once: the parts model/<name>_0.csm, model/<name>_1.csm and so on, with the pictures
  * data/texture/<name>_N.png. Return the number of parts, or 0 when there is no body or a file fails a check. A later call does nothing. */
 int skin_body_load(const char *name);
+
+/* The same for the record of a server (S5d): the name of the files is the model of the record, and its keys win over model/<name>.ini. */
+int skin_body_load_record(const BodyRecord *record);
+
+/* The chunk HITS of the first part of the body: copy the 15 radii and return 1, or return 0 when there is none. */
+int skin_body_model_hits(float radii[15]);
 
 /* The number of parts of the body that is loaded, or 0. */
 int skin_body_parts(void);

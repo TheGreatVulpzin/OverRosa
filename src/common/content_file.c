@@ -5,12 +5,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "body_records.h"
 #include "item_records.h"
 #include "vehicle_records.h"
 
 #define LINE_MAX_SCAN 255
 
-static const char *const type_names[CONTENT_TYPE_COUNT] = {"item", "vehicle"};
+static const char *const type_names[CONTENT_TYPE_COUNT] = {"item", "vehicle", "body"};
 
 static int lower(int c)
 {
@@ -199,8 +200,9 @@ const char *content_check(const char *text, size_t length, char *why, size_t why
             problem = "a section is wrong";
         } else if (sections > 0) {
             total += sections;
-            problem = t == CONTENT_TYPE_ITEM ? item_records_check(part, (size_t)n, why, why_size)
-                                             : vehicle_records_check(part, (size_t)n, why, why_size);
+            problem = t == CONTENT_TYPE_ITEM      ? item_records_check(part, (size_t)n, why, why_size)
+                      : t == CONTENT_TYPE_VEHICLE ? vehicle_records_check(part, (size_t)n, why, why_size)
+                                                  : body_records_check(part, (size_t)n, why, why_size);
         }
     }
     free(part);

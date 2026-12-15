@@ -13,6 +13,7 @@
 #include "client.h"
 #include "textures/registry_dds.h"
 #include "textures/vehicle_models.h"
+#include "body_mods.h"
 #include "vehicle_mods.h"
 #include "textures/head_models.h"
 #include "textures/small_models.h"
@@ -237,6 +238,7 @@ void __cdecl setupclient(void)
     asset_mods_load();
     item_mods_reload(1);
     vehicle_mods_reload(1);
+    body_mods_reload(0);
     setupspheremodel();
     landscape_buildsectorlods();
     setupgame();

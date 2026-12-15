@@ -18,6 +18,10 @@ int lineintersectobject(int obj, float *from, float *to, int with_wheels);
 int lineintersecttrackrail(float *from, float *to, int k);
 int lineintersecttrack(float *from, float *to, int k);
 int lineintersecthuman(int human, float *from, float *to, float r);
+/* The hit radius of each of the 15 bones (slice S5d). The reset gives the radii of the base game back. A radius outside 0.05 to 0.75 is ignored. */
+void human_hit_radii_reset(void);
+void human_hit_radius_set(int bone, float radius);
+float human_hit_radius(int bone);
 int item_sphereintersect(int item, float *pos, float r);
 
 int sphereintersectcityobjecttype(vec3 *hit, vec3 *normal, float *dist, int type, const vec3 *pos, const vec3 rot[3],

@@ -110,10 +110,23 @@ typedef struct CsmView {
     const uint8_t *hide;
     size_t hide_size;
     int have_hide;
+    /* The chunk HITS (checked): MEDIA_HITS_SIZE bytes, 15 little endian floats, or NULL. */
+    const uint8_t *hits;
+    int have_hits;
 } CsmView;
+
+/* The chunk HITS (slice S5d): the hit radius of each of the 15 bones of the game, 15 little endian floats of 4 bytes, each from
+ * MEDIA_HITS_MIN to MEDIA_HITS_MAX. The pack tool writes it from the skin weights. The body record can choose it with hit_mode=model. */
+#define MEDIA_HITS_SIZE 60u
+#define MEDIA_HITS_MIN 0.05f
+#define MEDIA_HITS_MAX 0.75f
 
 /* Check a whole model file, version 1 or 2. Fill "view" when it is not NULL. */
 const char *media_check_csm(const uint8_t *file, size_t size, CsmView *view);
+
+/* Read the chunk HITS of a model file that is checked: copy the 15 radii to "out" and return 1, or return 0 when the file is not good or has no
+ * HITS chunk. The server and the client call this for hit_mode=model. */
+int media_csm_hits(const uint8_t *file, size_t size, float out[15]);
 
 /* The rule for a sound after its header is read: the bytes of a sample (1 or 2), the channels, the rate and the
  * length of the data in bytes. Return 1 when the client takes it. */

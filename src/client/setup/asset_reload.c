@@ -15,6 +15,7 @@
 #include "textures/model_slots.h"
 #include "textures/textures.h"
 #include "textures/vehicle_models.h"
+#include "body_mods.h"
 #include "vehicle_mods.h"
 
 int item_shot_sound(int type)
@@ -29,6 +30,7 @@ int asset_reload_changed(void)
     /* The item types come first: the files of a new item are found through the registries that the session just built. */
     item_mods_reload(1);
     vehicle_mods_reload(1);
+    body_mods_reload(0);
     vehicle_models_build();
     return textures_reload_changed() + generated_textures_reload_changed() + sounds_reload_changed() +
            models_reload_changed();

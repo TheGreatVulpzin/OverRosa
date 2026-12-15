@@ -22,6 +22,7 @@
 #include <string.h>
 
 #include "asset_ids.h"
+#include "body_records.h"
 #include "client.h"
 #include "content_limits.h"
 #include "media_check.h"
@@ -70,6 +71,10 @@ static struct {
     float wrist[CONTENT_SKIN_HUMANS][2][3];       /* the wrists of the model, in the last pose */
     float game_wrist[CONTENT_SKIN_HUMANS][2][3];  /* the wrist bones of the game, in the last pose */
     uint8_t posed[CONTENT_SKIN_HUMANS];
+    BodyRecord record;      /* the record of the server (S5d): its keys win over model/<name>.ini */
+    int has_record;
+    float hits[15];         /* the chunk HITS of the first part */
+    int has_hits;
 } g;
 
 static float g_out_pos[MEDIA_CSM_MAX_VERTS * 3], g_out_normal[MEDIA_CSM_MAX_VERTS * 3];
@@ -237,6 +242,23 @@ static void read_settings(const char *name)
     }
 }
 
+/* The keys of the record of the server win over the file of settings. The record is checked when it is read, so the values are in range. */
+static void apply_record(void)
+{
+    const BodyRecord *r = &g.record;
+
+    if (!g.has_record)
+        return;
+    if (r->has & BODY_HAS_FIRST_PERSON)
+        g.first_person = parse_groups(r->first_person);
+    if (r->has & BODY_HAS_HANDS)
+        g.hands = !strcmp(r->hands, "fit") ? HANDS_FIT : (!strcmp(r->hands, "none") ? HANDS_NONE : HANDS_FOLLOW);
+    if (r->has & BODY_HAS_SHOULDER)
+        g.shoulder = r->shoulder;
+    if (r->has & BODY_HAS_UNWORN)
+        g.unworn = r->unworn;
+}
+
 static int load_part(Part *part, const char *model_path)
 {
     CsmView view;
@@ -326,6 +348,7 @@ int skin_body_load(const char *name)
         return g.parts;
     g.tried = 1;
     read_settings(name);
+    apply_record();
     for (p = 0; p < CONTENT_SKIN_PARTS; p++) {
         CsmView view;
         Part *part = &g.part[p];
@@ -343,6 +366,7 @@ int skin_body_load(const char *name)
                 g.parts = 0;
                 return 0;
             }
+            g.has_hits = media_csm_hits(part->file, part->file_size, g.hits);
             if (g.hands == HANDS_FIT)
                 skin_rig_arm_scale(&g.rig);
         }
@@ -361,6 +385,23 @@ int skin_body_load(const char *name)
     for (p = 0; p < g.parts; p++)
         classify_part(&g.part[p]);
     return g.parts;
+}
+
+int skin_body_load_record(const BodyRecord *record)
+{
+    if (record == NULL || g.tried)
+        return g.parts;
+    g.record = *record;
+    g.has_record = 1;
+    return skin_body_load(record->model);
+}
+
+int skin_body_model_hits(float radii[15])
+{
+    if (g.parts == 0 || !g.has_hits)
+        return 0;
+    memcpy(radii, g.hits, sizeof g.hits);
+    return 1;
 }
 
 int skin_body_parts(void)

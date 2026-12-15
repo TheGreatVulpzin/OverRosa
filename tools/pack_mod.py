@@ -3,7 +3,7 @@
     python -I tools/pack_mod.py <source folder> <mods folder> [--scale S] [--map x,y,z] [--flip-v] [--smooth]
                                 [--check <overrosa_pack.exe>] [--force]
 
-The source folder holds a mod.ini and the files of the mod in the folders of the slots (texture, sound, model,
+The source folder holds a mod.ini and the files of the mod in the folders of the slots (texture, sound, model, items, content,
 data/city.sbc, data/building, data/block). The tool writes the mod to <mods folder>/<id>, where <id> is the id in
 mod.ini:
 
@@ -35,6 +35,9 @@ SLOT_FOLDERS = {
     "data": {".sbc"},
     "data/building": {".sbb"},
     "data/block": {".sbl"},
+    # The records of items, vehicles and bodies (slices S3, S4 and S5d). The client and the host check them with their readers.
+    "items": {".ini"},
+    "content": {".ini"},
 }
 ID_RULE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$")
 

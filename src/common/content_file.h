@@ -1,7 +1,7 @@
 /* The files of the folder content/ (slice S3 and S4 of docs/modular.md).
  *
  * A file content/<file>.ini holds one or more sections [<name>]. Each section has the key type=, and the type says
- * which reader gets the section: "item" (item_records.h) or "vehicle" (vehicle_records.h). The filter here cuts a file
+ * which reader gets the section: "item" (item_records.h), "vehicle" (vehicle_records.h) or "body" (body_records.h). The filter here cuts a file
  * into one text for each type. It keeps the line numbers: a line that goes away becomes an empty line, so an issue of a
  * reader points at the right line of the original file. It has no dependency on the game.
  */
@@ -13,7 +13,7 @@
 #define CONTENT_FOLDER "content"
 #define CONTENT_ISSUE_TEXT_SIZE 96
 
-typedef enum ContentType { CONTENT_TYPE_ITEM, CONTENT_TYPE_VEHICLE, CONTENT_TYPE_COUNT } ContentType;
+typedef enum ContentType { CONTENT_TYPE_ITEM, CONTENT_TYPE_VEHICLE, CONTENT_TYPE_BODY, CONTENT_TYPE_COUNT } ContentType;
 
 typedef struct ContentIssue {
     int line;
