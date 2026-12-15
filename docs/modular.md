@@ -356,6 +356,13 @@ The mesh of a block is shared by the server and the client, and it knows texture
   3. A clip as the pose of the muscles of a human (a new walk, a dance): it changes the simulation and the packet, so it needs a protocol version and a decision of the owner.
   4. Another physics or another skeleton (a creature, a ragdoll, a human of other proportions): the walk, the arms and the muscles of the game assume a biped of 15 bones. Until S8 exists the way is a custom body of S5. With S8 the mod can drive the clips, the speed and the blend from Lua, and a body of S5 gives the physics. A new human skeleton in the code stays outside S5c and S5d.
 
+**First play test (owner, 2026-12-15, the avatar `DS.vrm` in the debug client)**
+
+- The body works: size, texture, pose and the walk are right. Problems that the test showed, to do:
+  1. The held item floats away from the hand. The game fixes an item to the hand bone with an offset made for the arm of the game, and the arms of a model have another length and another hand place after the fit (the fit matches the legs only). Planned: a fit of the arm length (a second number, or a scale for each limb), and an offset of the grip that the model or the `type=body` record can give for each hand. The magazine has the same cause.
+  2. The first person view shows no body. Planned: the modes in S5d (arms, legs, full).
+  3. The walk looks stiff. This is the animation of the game (the same 15 bones, the same muscles), so it is not a fault of the skin. A model with its own clips (the step before S8) can change it.
+
 **Built so far (2026-12-15):** the layouts and the rules of the chunks `SKEL`, `SKIN` and `CLIP` are in `src/common/media_check.h` and `media_check.c`, and the host and the client reader already refuse a bad file with them (`test_media_check`). The layouts differ a little from the proposal below: a vertex has 4 joints of 8 bits and 4 weights of 8 bits that sum to 255 (8 bytes), and a joint carries the number of its bone of the game (0 to 14) so that no name table is needed in the file. Next: the client loader, the skinned draw of a human, then the clips of props.
 
 **Proposal**
