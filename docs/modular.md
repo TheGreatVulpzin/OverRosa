@@ -441,6 +441,20 @@ Parts, in the order that gives value early:
 7. **The package builder.** One button runs `overrosa pack`: it checks the project, writes the package with the manifest and the hashes, and shows the size of each part and the limits. It can write the package for the Workshop tab (S6) and for a server folder. The build is repeatable: the same project gives the same bytes.
 8. **Plugins and scripts, with S8.** A script editor with the API that the sandbox gives, and a test against a local host.
 
+Look and structure (decided with the owner, 2026-12-14):
+
+- **A window of its own, not a terminal.** The look is a handheld computer: phosphor green on dark glass, a monospace font, a frame with a slight curve, scan lines that can be turned off, and the tabs along the top. It is a style for the whole ecosystem (the launcher of tools, the site and the logo take the same look). The window can show a picture or a model beside the text, which a real terminal cannot. The names and the pictures are our own: the look is an inspiration, and no name, logo or art of another game is used.
+- **The structure follows the work of game design.** The tabs are the parts of a design document that a team really keeps, and each tab is data that a tool and an AI can read:
+  - `OVERVIEW`: the goal and the pillars of the mod (a short text), the version, the versions of the tools that the project pins, the health of the project (the result of `overrosa check`) and the milestones with their tasks.
+  - `ASSETS`: the files of the slots, with the check, the size and the budget of each one.
+  - `CONTENT`: the tables of the data files (items, weapons, vehicles, looks), as rows and columns with the limits, and a column for the balance numbers that the designer wants to compare (price, damage, speed). A change shows the old value and the new one.
+  - `WORLD`: maps, buildings, roles, shops, spawn points and anchors, with the list of what each map needs.
+  - `TOOLS`: the launcher of programs (part 3).
+  - `TEST`: start the client and the server, show the log, and keep the notes of a playtest (what was tried, what broke, a link to the capture).
+  - `BUILD`: the package builder (part 7) and the changelog of the version, written for the player and for the host.
+- **Everything is a file in the project.** The text of the overview, the milestones, the balance notes and the playtest notes are plain text or JSON files in the project folder, so a person, a version control tool and an AI all read and write the same thing, and the window is only a view.
+- **The toolkit is not decided.** The choice follows the owner decision on the name and on where the tool ships. A first version needs the tabs, the file list with the checks, the table view and the buttons that run the commands of S9.
+
 Safety rules for the tool: it works only inside the project folder and the folders that the person names; it does not execute a file of a mod, a downloaded file or a script of a project; a tool in the launcher list starts only when the person clicks it; and nothing goes to the network.
 
 Open questions for the owner: the language and the toolkit of the screen (a desktop program, or a page that runs on the machine of the modder), whether it ships inside the SDK package, whether it also manages the plugins of SubVulpes, and the name. These stay open. Nothing of S10 is built before S9 is done. The first useful step is parts 1 to 3 on top of `overrosa check`.
