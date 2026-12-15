@@ -35,6 +35,9 @@ jobs:
         run: |
           python -I tools/test_export_base_patches.py
           python -I tools/test_gate.py
+          python -I tools/test_api_snapshot.py
+      - name: The API of the host module did not break (docs/api-snapshot.txt)
+        run: python -I tools/api_snapshot.py
 
   windows:
     runs-on: windows-latest
