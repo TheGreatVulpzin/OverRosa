@@ -15,7 +15,7 @@ What it does (the rule is in tools/skin_retarget.py):
   * --repair-arms moves weight to the arm joints for the vertices near an arm. A model that was made for a pose with the arms away from the
     body often leaves the cloth of the shoulder and the sleeve on the chest, so it tears when the arm goes up. For each vertex of the torso (the hips or the chest hold at least half of its weight) near the axis
     of an arm (shoulder, elbow, wrist) the arm joint gets the share a * r, where r falls from 1 on the axis to 0 at RADIUS (a part of the
-    length of the upper arm, default 0.5) and a rises from 0 at the shoulder to 1 at 60 percent of the upper arm. Weight that the vertex
+    length of the upper arm, default 0.5) and a rises from 0 at the shoulder to 1 at 30 percent of the upper arm. Weight that the vertex
     already has on the joints of the arm counts first. Nothing changes at the shoulder, so the chest stays on the chest.
   * --check prints the offsets of the 15 bones, the scale, and whether the rest pose already has the limbs along the directions of the game.
 
@@ -152,7 +152,7 @@ def repair_arms(verts, skin, joints, rest, radius=0.5):
         for chain, targets, subtree, upper in arms:
             u, d = closest_on_chain(v, chain)
             share = min(1.0, d / (radius * upper))
-            along = 1.0 if u >= 0.6 else smooth(u / 0.6)
+            along = 1.0 if u >= 0.3 else smooth(u / 0.3)
             want = (1.0 - smooth(share)) * along
             have = sum(w for j, w in weights.items() if j in subtree)
             if want <= have + 1e-6:
