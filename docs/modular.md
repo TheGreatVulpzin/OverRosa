@@ -57,8 +57,8 @@ Checked in the code on 2026-12-04:
 | S4 | Cars from templates (`content/<file>.ini`, `type=vehicle`) | Refused or held | Yes, to spawn and sell | Records, catalog, table, models, car market, traffic; bases: 7 cars, van, minivan, truck, trailer; custom bodies; the drop test (`overrosa_drop`) | Nothing planned. Behavior of a car is a script (S8) |
 | S5 | Generic objects as data: props and custom vehicles | Refused or held | Yes | Custom bodies in `content/` (`base=custom`, 2026-12-11), the drop test | Nothing planned. The generic file format of the first idea is not needed |
 | S5b | Map formats with chunks: roles, shops, anchors, props and meta | Refused or held | Yes | Steps 1 to 3 | See S5b |
-| S5c | Models with bones and animation | Refused or held | Yes | Plan only | Everything |
-| S5d | Body size and hitbox of humans | Refused or held | Yes | Plan only | Everything |
+| S5c | Models with bones and animation (first release: steps 1 and 2, owner 2026-12-15) | Refused or held | Yes | Plan and prior art | Everything |
+| S5d | Body size and hitbox of humans (three hit modes: base, model, manual; owner 2026-12-15) | Refused or held | Yes | Plan and prior art | Everything |
 | S6 | Options, description and tags in `mod.ini`, and a Workshop tab | Not affected | No | Nothing | Everything |
 | S6b | An example mod, the preview mode and the test room of OverRosa | Not affected | No | Nothing | Everything |
 | S7 | The accepted mods and the stand-in: `fallback=`, `host_stand_in`, the hook of SubVulpes | Keeps playing where each new thing has a stand-in | Yes, for the hook | Nothing | Everything. It lets a vanilla client play with a mod that changes the simulation |
@@ -296,6 +296,17 @@ The mesh of a block is shared by the server and the client, and it knows texture
 - glTF 2.0 skin: a `skin` has a list of joint nodes and one inverse bind matrix for each joint. A mesh vertex has `JOINTS_0` (4 joint numbers) and `WEIGHTS_0` (4 weights). An animation has samplers (times and values) and channels that point to the translation, rotation or scale of a node. The interpolation is `STEP`, `LINEAR` or `CUBICSPLINE`.
 - VRM 1.0 is a glTF file with the extension `VRMC_vrm`. Its `humanoid` part gives each node a fixed bone name (`hips`, `spine`, `head`, `leftUpperArm` and so on, 55 names in all). The required bones are the hips, the spine, the head, and for each side the upper and lower leg, the foot, the upper and lower arm and the hand. The chest, the neck, the shoulders, the toes, the eyes, the jaw and the fingers are optional. A model for other uses of VRM adds expressions, look at, spring bones and a material type (MToon). VRM Animation (`.vrma`) uses the same bone names for the clips.
 
+**Decisions of the owner (2026-12-15)**
+
+- The first release of this slice has steps 1 and 2: a body model with the 15 bones and a skin (VRM models included), and props and items with clips. Step 3 (a clip as a pose for the muscles) and the spring bones come later, and step 3 needs a new decision.
+- Two uses to serve from the start: a variant of the human of the base game (for example a female body, or more customization of the same body), and a full conversion (a complete avatar that replaces the look of the humans).
+
+**Decisions of the owner (2026-12-15)**
+
+- The hit shape has three modes, chosen by the server: `base` (the default: the hit shapes of the base game, whatever the model looks like), `model` (the shapes of the `HITS` chunk of the model) and `manual` (the numbers of a `type=body` record). The default is `base`.
+- The body model is chosen by the server: it can set one body for everybody, or leave the choice to the players. The first version has one body for the whole server, so that we can test. The design must not block a body for each player later.
+- Use cases: expand what the game has (a human like the original with another look, for example a female body), or replace the look with a full conversion (an avatar such as the DS model of the owner).
+
 **Prior art (checked 2026-12-15)**
 
 - Limits on bones and cost. Source models cap the bones at `MAXSTUDIOBONES` (128 in Source 2013, 256 in Garry's Mod), and Garry's Mod says the bones are the main cost on a server with many players, so it uses LODs that cut bones at a distance ([Valve: Skeleton](https://developer.valvesoftware.com/wiki/Skeleton), [Garry's Mod: player model LOD](https://wiki.facepunch.com/gmod/Player_model_LOD_settings)). VRChat ranks an avatar by counts (skinned meshes, material slots, bones, particle systems) and a count over the limit of a rank moves the avatar to the next rank ([VRChat: performance ranks](https://creators.vrchat.com/avatars/avatar-performance-ranking-system/)). Our proposal of 64 joints, one budget for each count and a refusal over the limit follows this. We add the rule that the client skins only the models near the camera.
@@ -350,7 +361,7 @@ The mesh of a block is shared by the server and the client, and it knows texture
 
 - Where the hit shapes live. A Source model file lists the hit boxes, one set of boxes bound to bones, in the model source (`$hboxset`, [Valve: $hbox](https://developer.valvesoftware.com/wiki/$hbox)), and a server that wants other boxes has to patch them in memory, which is a known fragile hack. This confirms that the shapes go in the model file and that the server must read the same data, as proposed.
 - Scale and fairness. Roblox keeps the hit shape of an avatar tied to its body parts, so a scaled body changes the hit shape, and its answer for fair games is the setting "Consistent Gameplay": all avatars get the same height and the same box collider ([Roblox: avatar settings](https://create.roblox.com/docs/studio/avatar-settings)). Developers also report that a static hitbox is the way to get equal hits ([Roblox DevForum](https://devforum.roblox.com/t/is-there-any-way-to-achieve-consistent-playerhitbox-sizes-with-r15/1459943)).
-- Decision for OverRosa: a server setting `consistent_hits` (the default). With it, every human has the hit shapes of the base game whatever the model looks like, and the model scale is a look only. A server that turns it off accepts the `type=body` record. This also means a mod model with a big body cannot give its player a bigger target or a smaller one in a server that did not choose this.
+- Decision for OverRosa: the mode `base` is the default (the owner chose three modes, see above). With it, every human has the hit shapes of the base game whatever the model looks like, and the model scale is a look only. A mod model with a big body cannot give its player a bigger or smaller target on a server that did not choose `model` or `manual`.
 
 **What the code does today**
 
