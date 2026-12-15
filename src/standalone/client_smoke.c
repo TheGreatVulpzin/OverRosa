@@ -728,6 +728,7 @@ static DWORD WINAPI smoke_worker(void *unused)
         else if (!strcmp(scenario, "assets")) ok = assetfiles();
         else if (!strcmp(scenario, "dllmodels")) ok = dllmodels();
         else if (!strcmp(scenario, "showcase")) ok = showcase();
+        else if (!strcmp(scenario, "skinbody")) ok = skinbody();
         else if (!strcmp(scenario, "blockparts")) ok = blockparts();
         else if (!strcmp(scenario, "fuzzfiles")) ok = fuzzfiles();
         else if (!strcmp(scenario, "rejoin") || !strcmp(scenario, "rejoinbuy") || !strcmp(scenario, "rejoinworld") || !strcmp(scenario, "rejoinvanilla")) ok = rejoin();
@@ -756,7 +757,7 @@ int client_smoke_start(void)
 {
     scenario = getenv("SR_SMOKE");
     if (!scenario) return 1;
-    if (strcmp(scenario, "play") && strcmp(scenario, "crash") && strcmp(scenario, "menus") && strcmp(scenario, "buildings") && strcmp(scenario, "level") && strcmp(scenario, "model") && strcmp(scenario, "rejoin") && strcmp(scenario, "rejoinbuy") && strcmp(scenario, "rejoinworld") && strcmp(scenario, "windowmodes") && strcmp(scenario, "masterip") && strcmp(scenario, "joinflood") && strcmp(scenario, "lanscan") && strcmp(scenario, "badfiles") && strcmp(scenario, "assets") && strcmp(scenario, "dllmodels") && strcmp(scenario, "showcase") && strcmp(scenario, "blockparts") && strcmp(scenario, "fuzzfiles") && strcmp(scenario, "consent") && strcmp(scenario, "consentrefuse") && strcmp(scenario, "consentinfo") && strcmp(scenario, "consenturls") && strcmp(scenario, "consentgame") && strcmp(scenario, "modregistry") && strcmp(scenario, "bench") && strcmp(scenario, "mapgame") && strcmp(scenario, "rejoinvanilla") && strcmp(scenario, "consentmany") && strcmp(scenario, "consentbad") && strcmp(scenario, "modmanager"))
+    if (strcmp(scenario, "play") && strcmp(scenario, "crash") && strcmp(scenario, "menus") && strcmp(scenario, "buildings") && strcmp(scenario, "level") && strcmp(scenario, "model") && strcmp(scenario, "rejoin") && strcmp(scenario, "rejoinbuy") && strcmp(scenario, "rejoinworld") && strcmp(scenario, "windowmodes") && strcmp(scenario, "masterip") && strcmp(scenario, "joinflood") && strcmp(scenario, "lanscan") && strcmp(scenario, "badfiles") && strcmp(scenario, "assets") && strcmp(scenario, "dllmodels") && strcmp(scenario, "showcase") && strcmp(scenario, "skinbody") && strcmp(scenario, "blockparts") && strcmp(scenario, "fuzzfiles") && strcmp(scenario, "consent") && strcmp(scenario, "consentrefuse") && strcmp(scenario, "consentinfo") && strcmp(scenario, "consenturls") && strcmp(scenario, "consentgame") && strcmp(scenario, "modregistry") && strcmp(scenario, "bench") && strcmp(scenario, "mapgame") && strcmp(scenario, "rejoinvanilla") && strcmp(scenario, "consentmany") && strcmp(scenario, "consentbad") && strcmp(scenario, "modmanager"))
         return fail("unknown scenario");
     {
         const char *directory = getenv("SR_SMOKE_OUTPUT");

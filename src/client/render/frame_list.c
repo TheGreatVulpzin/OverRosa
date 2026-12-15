@@ -4,6 +4,8 @@
  * fills the list of vehicle windows. */
 #include "render/frame_list.h"
 
+#include <stdlib.h>
+
 #include "asset_ids.h"
 #include "client.h"
 #include "debug/debug.h"
@@ -14,6 +16,7 @@
 #include "render/lists.h"
 #include "setup/scene_packets.h"
 #include "setup/timers.h"
+#include "textures/skin_body.h"
 #include "textures/vehicle_models.h"
 #include "sr_runtime.h"
 #include "util.h"
@@ -69,8 +72,14 @@ static uint32_t head_flags(int human)
 static void add_humans(void)
 {
     static const vec3 origin = {0.0f, 0.0f, 0.0f};
+    static int body_tried;
     int i;
 
+    /* Until S5d lets a server choose the body, the name of the files comes from the environment of a test. */
+    if (!body_tried) {
+        body_tried = 1;
+        skin_body_load(getenv("SR_SKIN_BODY"));
+    }
     for (i = 0; i < HUMANS; ++i)
         if (sr_data_human[i].active != 0)
             buildhumanmodel(i, human_model_id(i));
@@ -88,6 +97,15 @@ static void add_humans(void)
         if (scene_look_find(WIRE_LOOK_HUMAN, i, &look_model, &look_texture) && look_texture != 0)
             skin = look_texture;
         resetorientation(rot);
+        /* A human with a skinned body draws its parts in place of the body, the head, the hair and the feet of the game. */
+        if (skin_body_pose(i, human)) {
+            int part;
+
+            /* The player that looks out of its own eyes sees no body parts: the camera is inside them (the rule of the head of the game). */
+            for (part = 0; part < skin_body_parts(); part++)
+                add_model(skin_body_model(i, part), skin_body_texture(part), skin_body_texture(part), head_flags(i), &origin, rot);
+            continue;
+        }
         add_model(human_model_id(i), skin, skin, FLAG_SHADOW, &origin, rot);
         flags = head_flags(i);
         scaleaddvectors(&pos, &head->pos, &head->rot[1], 0.0625f);

@@ -24,6 +24,7 @@ Additions to the host module:
 - New files in the include closure of the host: `content_limits.h`, `chunk_file`, `block_chunks`, `building_chunks`, `city_chunks`, `content_file`, `item_records` and `vehicle_records`. The update script must copy them (SubVulpes did this in `8cbf6b3`).
 - The kinds that a client lists in its request now include `dds` (compressed pictures, DXT1 or DXT5). A mod that holds a `.dds` file is left out for a client that did not list the kind, or refused when the mod is required (`HOST_KIND_DDS`).
 - New media rules in `media_check` (`media_check_dds`): sides that are powers of two, 1 to 13 levels, exact file size.
+- S5c, models with a skeleton and a skin: `media_check` reads the chunks SKEL, SKIN and CLIP of a model (version 2) and refuses a model with a wrong count, a joint out of order, a weight that does not sum to 255 or a place farther than `MEDIA_SKIN_MAX_COORD`. New file in the include closure: `skin_pose` (the client only; a server does not need it). New names in `content_limits.h`: `CONTENT_SKIN_PARTS`, `CONTENT_SKIN_HUMANS`, `CONTENT_MODEL_SKIN_FIRST`, `CONTENT_TEXTURE_SKIN_FIRST`. No name changed.
 - The presentation packets of S2b (effects, looks, camera, tint, sky, markers, tags and text) and the registry of the host for items and vehicles (S3, S4, S5).
 
 What the server must do: copy the new files, build with `SR_OVERROSA_TABLES` if it takes the wide tables, and keep the plugin API as it is. A change in the limits reaches the plugin API only by a person.
