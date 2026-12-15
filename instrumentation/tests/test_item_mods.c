@@ -500,6 +500,57 @@ static void test_labels(void)
     item_mods_reload(0);
 }
 
+/* The simulation of the server with types of a mod: a new type makes an item with the fields of its record, and the rule of
+ * fits_in decides what goes into what, for new types and for base types. */
+static void test_play(void)
+{
+    const char *ids[1] = {"play"};
+    const vec3 where = {1.0f, 2.0f, 3.0f};
+    const vec3 rot[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+    int gun, mag, rock, item_gun, item_mag, item_mag2, item_rock, item_ak;
+    uint32_t id;
+
+    setupbullettypes();
+    setupitemtypes();
+    memset(sr_items, 0, sizeof sr_items[0] * 16);
+    make_mod("play", "all.ini",
+             "[laser]\nmass=2.0\nsize=0.06,0.1,0.5\ngun=1\nfire_delay=4\nbullet_type=1\nbullet_speed=12\nammo=40\nmuzzle=0,0,-0.5\n"
+             "[laser_cell]\nmass=0.3\nsize=0.05,0.05,0.1\nammo=40\nfits_in=laser, M-16\n"
+             "[rock]\nmass=1.5\nsize=0.2,0.2,0.2\nclient_param=7\n");
+    check("the play mod is set", asset_mods_set(ids, 1) == 1);
+    check("the server reads three types", item_mods_reload(0) == 3);
+    gun = item_mods_find("play", "laser");
+    mag = item_mods_find("play", "laser_cell");
+    rock = item_mods_find("play", "rock");
+
+    id = createitem(gun, &where, NULL, rot);
+    check("createitem makes an item of a new type", id != 0xffffffffu && sr_items[id].type == gun && sr_items[id].active == 1);
+    item_gun = (int)id;
+    check("the item has the mass, the ammo and the inertia of its record",
+          fabsf(sr_items[item_gun].mass - 2.0f) < 0.001f && sr_items[item_gun].ammo == 40 && sr_items[item_gun].inertia.x > 0.0f &&
+              sr_items[item_gun].parent_human == -1 && sr_items[item_gun].parent_item == -1);
+    id = createitem(rock, &where, NULL, rot);
+    item_rock = (int)id;
+    check("an item that is not a gun has its own values", id != 0xffffffffu && sr_items[item_rock].client_param == 7 &&
+                                                              sr_items[item_rock].ammo == 0 && sr_itemtypes[rock].is_gun == 0);
+    item_mag = (int)createitem(mag, &where, NULL, rot);
+    item_mag2 = (int)createitem(mag, &where, NULL, rot);
+    item_ak = (int)createitem(ITEM_AK47, &where, NULL, rot);
+
+    check("a cell goes into the gun that its record names", linkitemtoitem(item_gun, item_mag) == 1 &&
+                                                                sr_items[item_mag].parent_item == item_gun &&
+                                                                sr_items[item_gun].num_children == 1);
+    check("a gun holds one magazine only", linkitemtoitem(item_gun, item_mag2) == 0 && sr_items[item_gun].num_children == 1);
+    check("a rock does not go into the gun", linkitemtoitem(item_gun, item_rock) == 0 && sr_items[item_rock].parent_item == -1);
+    check("a cell does not go into a base gun that its record does not name", linkitemtoitem(item_ak, item_mag2) == 0);
+    check("a base magazine does not go into the new gun", linkitemtoitem(item_gun, (int)createitem(ITEM_AK47_MAGAZINE, &where, NULL, rot)) == 0);
+
+    deleteitem(item_gun);
+    check("a deleted item is not active", sr_items[item_gun].active == 0);
+    asset_mods_set(ids, 0);
+    item_mods_reload(0);
+}
+
 int main(void)
 {
     if (!sv_record_memory_init())
@@ -516,6 +567,7 @@ int main(void)
     _mkdir("overrosa/mods");
     test_reload();
     test_labels();
+    test_play();
     if (failures == 0)
         puts("item mods tests passed");
     return failures == 0 ? 0 : 1;
