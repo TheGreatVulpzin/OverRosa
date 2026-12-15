@@ -17,3 +17,26 @@ OverRosa: the Sub Rosa client that loads assets from the server. Plan: `docs/pla
 - Run commands over 1 minute in the background.
 - Delete a folder or branch only after you list it and check it.
 - The base is OpenSubRosa24 (remote `upstream`). Take fixes from it by cherry-pick or merge.
+
+## The three projects
+
+Changes travel in one direction: OpenSubRosa24 (OSR) to OverRosa (OR) to SubVulpes (SVS). Details: `docs/modular.md` (S11), `docs/base.md`, `docs/changes-for-hosts.md`.
+
+- **OSR** is the base game code (remote `upstream`). Its tags, such as `v0.3.x`, are tags of OSR, not of OR. OR has a real merge base with OSR (anchor merge), so `git merge upstream/main` is a normal merge. Run `python -I tools/sync_check.py` before it.
+- **OR** is this repository. The host module (`src/host`, and the shared files it needs from `src/common`) is the API that servers take.
+- **SVS** is the SubVulpes server (sibling folder `SubVulpes-SVS`, its own repository). It keeps a copy of the host module in `src/overrosa/` with `PIN.txt` (the OR commit and a SHA-256 for each file). It updates the copy with `tools/overrosa/update.ps1`. The plugin API of SVS (Lua) stays manual on purpose.
+- One owner for each file. A change of the public API of the host needs a note in `docs/changes-for-hosts.md`. The base patches for the files of the game server come from `tools/export_base_patches.py`.
+- Never push or merge in SVS from an OR session. SVS has its own session and its own rules.
+
+## Tools
+
+Run them with `python -I` (use `python -P` for tools that need numpy).
+
+- `tools/gate.py`: runs the steps of the CI on this PC (`--list`, `--job`, `--keep-going`). Do not run it while the game is open.
+- `tools/api_snapshot.py`: checks the public API of the host against `docs/api-snapshot.txt`. A break needs a new API version and `--update --allow-break`.
+- `test_wire_golden`: exact bytes of the OverRosa packets. A changed byte is a decision.
+- `tools/sync_check.py`: tries an update from OSR in a scratch checkout. `tools/base_delta.py --write` makes `docs/base-delta.md`.
+- `tools/export_base_patches.py`: patches of the changes of OR in the base files, for SVS.
+- `tools/pack_mod.py`, `tools/model_split.py`, `tools/dds_encode.py`: the tools for mods (`docs/pack.md`, `docs/model-convert.md`).
+- `tools/ci/check_repo.py`: rules of the repository. Run it before each commit.
+
