@@ -95,3 +95,18 @@ For the character: the neighbors of the triangles take 55 ms, the store of the m
 The mesh of one sector interior holds at most 65536 vertices, quads and triangles in the native client. A block that does not fit is left out.
 
 The `BENCH interior_*_ms` lines of the `blockparts` scenario print the timers of the game. The timers of the native client count the ticks of `QueryPerformanceCounter`. Before, they counted processor cycles and showed about 300 times too much.
+
+## A model with a skeleton, a skin and clips (S5c)
+
+`tools/skin_convert.py` reads a rigged `.glb` or `.vrm` and writes a model file with the chunks `SKEL`, `SKIN` and `CLIP`. The layouts are in `src/common/media_check.h`. The client never reads glTF or VRM.
+
+```
+python -I tools/skin_convert.py avatar.vrm avatar.csm --scale 1 --map x,y,z [--bones bones.ini] [--no-bones] [--skin N] [--clip-fps N]
+```
+
+- The mesh stands at the rest pose of the nodes, as in the modeling tool. Use `tools/model_split.py` first when the model has more than 8192 vertices or triangles. The converter refuses it and does not reduce it.
+- A joint that maps to a bone of the human keeps the number of that bone (0 to 14). The names of the VRM humanoid are used when the file has them. Without them the usual names of Mixamo, Rigify and Unity are used. A file `--bones` has lines `<name of the joint>=<bone>` and wins over both. The bones are `hips`, `chest`, `head`, and `upper_arm_a`, `lower_arm_a`, `hand_a`, `upper_leg_a`, `lower_leg_a`, `foot_a` with the same names for side `b`. Side `a` is the side with the smaller x after `--map`. `none` frees a joint.
+- `--no-bones` makes all joints free. Use it for a prop or an item.
+- A skeleton has at most 64 joints. Joints with a bone stay, then the joints with the most weight. The weight of a joint that goes passes to its nearest ancestor that stays. A vertex keeps its 4 largest weights, and the 8 bit weights sum to 255.
+- Each animation of the file becomes a clip (16 at most, 60 seconds at most). The clip keeps rotation and position of each joint that moves. A track holds 256 keys at most. For a longer animation use `--clip-fps` to sample it. The name of a clip is the name of the animation in lower case with `_` for other characters.
+- A joint with a scale that is not the same on three axes, a shear or a negative scale is refused.

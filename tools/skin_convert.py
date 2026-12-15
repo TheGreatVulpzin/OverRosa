@@ -1,0 +1,720 @@
+"""Convert a rigged GLB or VRM model to a CSMo version 2 file with a skeleton, a skin and clips (slice S5c).
+
+Usage:
+  python -I tools/skin_convert.py <in.glb|in.vrm> <out.csm> [--scale S] [--map x,y,z] [--flip-v] [--bones bones.ini]
+        [--no-bones] [--skin N] [--clip-fps N] [--no-clips]
+
+The file has the same VERT, TRIS and TEXC chunks as tools/model_convert.py, with the model at its rest pose, and the chunks SKEL,
+SKIN and CLIP (layouts in src/common/media_check.h). The client never reads glTF or VRM.
+
+What the tool does:
+  * The rest pose is the one of the nodes: each place is the sum of its joints, weighted, as in the modeling tool.
+  * The joints that map to a bone of the human of the game keep their bone number. They are found by the names of the humanoid of VRM,
+    Mixamo, Rigify and Unity, or by a file --bones (lines "<name of the joint>=<bone>"). With --no-bones the joints are free (a prop).
+  * The skeleton has at most 64 joints. The joints that map to a bone stay. The others stay in the order of their total weight. The weight
+    of a joint that goes passes to its nearest ancestor that stays.
+  * A vertex keeps its 4 largest joints. The 8 bit weights sum to 255.
+  * A clip is an animation of the file. Its keys come from the times of the channels of all the nodes, and the pose of each joint is
+    worked out from the whole tree, so a joint whose parent in the file is not a joint still moves right. More than 256 times need
+    --clip-fps (the keys are sampled at that rate). Only translation and rotation are kept.
+
+The tool reads the file as data. It never runs anything in it.
+"""
+import argparse
+import math
+import re
+import struct
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import model_convert as mc  # noqa: E402
+import model_split as ms  # noqa: E402
+
+MAX_JOINTS = 64
+MAX_CLIPS = 16
+MAX_KEYS = 256
+MIN_SECONDS = 0.05
+MAX_SECONDS = 60.0
+NO_BONE = 0xFFFFFFFF
+EPSILON = 1e-4
+
+# The bones of the game, in the order of the table of the game (src/game/human_body.c). "a" is the side with the smaller x in the game.
+BONE_NAMES = ["hips", "chest", "head", "upper_arm_a", "lower_arm_a", "hand_a", "upper_arm_b", "lower_arm_b", "hand_b",
+              "upper_leg_a", "lower_leg_a", "foot_a", "upper_leg_b", "lower_leg_b", "foot_b"]
+# The generic limb names: (part, side) with the side "l" or "r" of the model (not of the game).
+PARTS = ["upper_arm", "lower_arm", "hand", "upper_leg", "lower_leg", "foot"]
+
+# VRM humanoid names, and the other usual names, after the name is made lower case and has no prefix, no space and no punctuation.
+CENTER_NAMES = {
+    "hips": "hips", "hip": "hips", "pelvis": "hips", "spine": "chest", "head": "head",
+}
+LIMB_NAMES = {
+    "upperarm": "upper_arm", "arm": "upper_arm", "lowerarm": "lower_arm", "forearm": "lower_arm", "hand": "hand",
+    "upperleg": "upper_leg", "upleg": "upper_leg", "thigh": "upper_leg", "lowerleg": "lower_leg", "leg": "lower_leg",
+    "calf": "lower_leg", "shin": "lower_leg", "foot": "foot",
+}
+PREFIXES = ("mixamorig", "def", "j_bip_c_", "j_bip_l_", "j_bip_r_", "bip01", "bip", "cc_base_", "armature")
+
+
+class SkinError(ValueError):
+    pass
+
+
+def fail(text):
+    raise SkinError(text)
+
+
+# ---- the names of the bones ----
+
+def squash(name):
+    return re.sub(r"[^a-z0-9]", "", name.lower())
+
+
+def side_of(name):
+    """"l", "r" or None from the usual marks of a side: a prefix or suffix of the name."""
+    low = name.lower()
+    padded = "_" + re.sub(r"[^a-z0-9]", "_", low) + "_"
+    if re.search(r"_(l|left)_", padded) or low.startswith("left") or "mixamorig:left" in low or low.endswith(".l"):
+        return "l"
+    if re.search(r"_(r|right)_", padded) or low.startswith("right") or "mixamorig:right" in low or low.endswith(".r"):
+        return "r"
+    return None
+
+
+def generic_bone(name):
+    """The bone of the game that a joint name means, as ("hips"|"chest"|"head") or (part, side), or None."""
+    side = side_of(name)
+    text = name.lower()
+    for prefix in PREFIXES:
+        text = text.replace(prefix, "")
+    key = squash(text)
+    for word in ("left", "right"):
+        key = key.replace(word, "")
+    key = re.sub(r"(?<![a-z])(l|r)$", "", key) if False else key
+    key = key.strip("0123456789")
+    if side is None and key in CENTER_NAMES:
+        return CENTER_NAMES[key]
+    if side is not None and key in LIMB_NAMES:
+        return (LIMB_NAMES[key], side)
+    # Names such as "upperarm_l" and "thigh.r": drop a lone side mark that is left at the end of the name.
+    cleaned = re.sub(r"(l|r)$", "", key)
+    if side is not None and cleaned in LIMB_NAMES:
+        return (LIMB_NAMES[cleaned], side)
+    return None
+
+
+def parse_bones_file(text):
+    """{joint name: bone name} from lines "<name>=<bone>", where the bone is one of BONE_NAMES or "none"."""
+    result = {}
+    for number, line in enumerate(text.splitlines(), 1):
+        line = line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        if "=" not in line:
+            fail(f"bones file, line {number}: a line is name=bone")
+        name, _, bone = (part.strip() for part in line.partition("="))
+        if bone != "none" and bone not in BONE_NAMES:
+            fail(f"bones file, line {number}: '{bone}' is not a bone of the game ({', '.join(BONE_NAMES)})")
+        if name in result:
+            fail(f"bones file, line {number}: '{name}' comes twice")
+        result[name] = bone
+    return result
+
+
+def vrm_humanoid(doc):
+    """{node number: VRM bone name} from the humanoid part of a VRM file (versions 0 and 1), or {}."""
+    extensions = doc.get("extensions", {})
+    found = {}
+    if not isinstance(extensions, dict):
+        return found
+    one = extensions.get("VRMC_vrm")
+    if isinstance(one, dict) and isinstance(one.get("humanoid"), dict):
+        human = one["humanoid"].get("humanBones")
+        if isinstance(human, dict):
+            for name, entry in human.items():
+                if isinstance(entry, dict) and isinstance(entry.get("node"), int) and not isinstance(entry["node"], bool):
+                    found[entry["node"]] = str(name)
+    zero = extensions.get("VRM")
+    if isinstance(zero, dict) and isinstance(zero.get("humanoid"), dict):
+        human = zero["humanoid"].get("humanBones")
+        if isinstance(human, list):
+            for entry in human:
+                if isinstance(entry, dict) and isinstance(entry.get("node"), int) and not isinstance(entry["node"], bool) and \
+                        isinstance(entry.get("bone"), str):
+                    found[entry["node"]] = entry["bone"]
+    return found
+
+
+# ---- small math ----
+
+def rotation_of(m):
+    """The unit quaternion (x, y, z, w) of the 4x4 matrix m (column by column), with a uniform scale taken out. Refuses shear and a
+    scale that is not uniform."""
+    cols = [(m[0], m[1], m[2]), (m[4], m[5], m[6]), (m[8], m[9], m[10])]
+    lengths = [math.sqrt(sum(v * v for v in c)) for c in cols]
+    if min(lengths) < 1e-9 or max(lengths) / min(lengths) > 1.001:
+        fail("a joint has a scale that is not the same on the three axes")
+    r = [[cols[c][row] / lengths[c] for c in range(3)] for row in range(3)]
+    for a in range(3):
+        for b in range(a + 1, 3):
+            if abs(sum(r[k][a] * r[k][b] for k in range(3))) > 1e-3:
+                fail("a joint has a shear")
+    if (r[0][0] * (r[1][1] * r[2][2] - r[1][2] * r[2][1]) - r[0][1] * (r[1][0] * r[2][2] - r[1][2] * r[2][0]) +
+            r[0][2] * (r[1][0] * r[2][1] - r[1][1] * r[2][0])) < 0:
+        fail("a joint has a negative scale")
+    return matrix_to_quat(r)
+
+
+def matrix_to_quat(r):
+    trace = r[0][0] + r[1][1] + r[2][2]
+    if trace > 0:
+        s = math.sqrt(trace + 1.0) * 2
+        q = ((r[2][1] - r[1][2]) / s, (r[0][2] - r[2][0]) / s, (r[1][0] - r[0][1]) / s, 0.25 * s)
+    elif r[0][0] > r[1][1] and r[0][0] > r[2][2]:
+        s = math.sqrt(1.0 + r[0][0] - r[1][1] - r[2][2]) * 2
+        q = (0.25 * s, (r[0][1] + r[1][0]) / s, (r[0][2] + r[2][0]) / s, (r[2][1] - r[1][2]) / s)
+    elif r[1][1] > r[2][2]:
+        s = math.sqrt(1.0 + r[1][1] - r[0][0] - r[2][2]) * 2
+        q = ((r[0][1] + r[1][0]) / s, 0.25 * s, (r[1][2] + r[2][1]) / s, (r[0][2] - r[2][0]) / s)
+    else:
+        s = math.sqrt(1.0 + r[2][2] - r[0][0] - r[1][1]) * 2
+        q = ((r[0][2] + r[2][0]) / s, (r[1][2] + r[2][1]) / s, 0.25 * s, (r[1][0] - r[0][1]) / s)
+    n = math.sqrt(sum(v * v for v in q)) or 1.0
+    return tuple(v / n for v in q)
+
+
+def quat_mul(a, b):
+    ax, ay, az, aw = a
+    bx, by, bz, bw = b
+    return (aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx,
+            aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz)
+
+
+def quat_conj(q):
+    return (-q[0], -q[1], -q[2], q[3])
+
+
+def quat_rotate(q, v):
+    p = quat_mul(quat_mul(q, (v[0], v[1], v[2], 0.0)), quat_conj(q))
+    return (p[0], p[1], p[2])
+
+
+def slerp(a, b, t):
+    dot = sum(x * y for x, y in zip(a, b))
+    if dot < 0:
+        b = tuple(-v for v in b)
+        dot = -dot
+    if dot > 0.9995:
+        out = tuple(x + (y - x) * t for x, y in zip(a, b))
+    else:
+        theta = math.acos(min(1.0, dot))
+        s = math.sin(theta)
+        wa, wb = math.sin((1 - t) * theta) / s, math.sin(t * theta) / s
+        out = tuple(wa * x + wb * y for x, y in zip(a, b))
+    n = math.sqrt(sum(v * v for v in out)) or 1.0
+    return tuple(v / n for v in out)
+
+
+def axes_matrix(rows, scale):
+    """The 3x3 matrix of --map as rows of (sign * scale) at the column of the axis."""
+    m = [[0.0] * 3 for _ in range(3)]
+    for i, (sign, axis) in enumerate(rows):
+        m[i][axis] = sign
+    return m
+
+
+def rotate_by_map(m, q):
+    """The quaternion q, seen in the axes of --map (a rotation q' = M q M^T; M may be a reflection)."""
+    x, y, z, w = q
+    r = [[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+         [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+         [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]]
+    mr = [[sum(m[i][k] * r[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
+    out = [[sum(mr[i][k] * m[j][k] for k in range(3)) for j in range(3)] for i in range(3)]
+    return matrix_to_quat(out)
+
+
+def map_point(m, scale, p):
+    return tuple(scale * sum(m[i][k] * p[k] for k in range(3)) for i in range(3))
+
+
+# ---- the model ----
+
+class Joint:
+    def __init__(self, node):
+        self.node = node
+        self.parent = -1
+        self.bone = None
+
+
+def node_trs(doc, node):
+    """The local (translation, rotation, scale) of a node from its fields. A node with a matrix is refused for a joint."""
+    t = ms.number_list(node.get("translation"), 3, (0.0, 0.0, 0.0))
+    r = ms.number_list(node.get("rotation"), 4, (0.0, 0.0, 0.0, 1.0))
+    s = ms.number_list(node.get("scale"), 3, (1.0, 1.0, 1.0))
+    return t, r, s
+
+
+def read_skinned(doc, binary, skin_index):
+    """Return (positions at rest, uvs, tris, per vertex [(joint list index, weight)], joint node numbers, worlds)."""
+    nodes = ms.need_list(doc, "nodes")
+    skins = ms.need_list(doc, "skins")
+    meshes = ms.need_list(doc, "meshes")
+    if not skins:
+        fail("the file has no skin. Use tools/model_convert.py for a model with no skeleton")
+    if not 0 <= skin_index < len(skins):
+        fail(f"--skin {skin_index}: the file has {len(skins)} skins")
+    skin = skins[skin_index]
+    joints = skin.get("joints")
+    if not isinstance(joints, list) or not joints or any(not isinstance(j, int) or isinstance(j, bool) or not 0 <= j < len(nodes) for j in joints):
+        fail("the skin has bad joints")
+    if len(set(joints)) != len(joints):
+        fail("the skin names a joint twice")
+    worlds = ms.node_worlds(doc)
+    if "inverseBindMatrices" in skin:
+        inverse = ms.read_accessor(doc, binary, skin["inverseBindMatrices"], ("MAT4",), (5126,), len(joints))
+    else:
+        inverse = [ms.IDENTITY] * len(joints)
+    matrices = [ms.mat_mul(worlds[j], inverse[n]) for n, j in enumerate(joints)]
+    positions, uvs, tris, influence = [], [], [], []
+    for node_number, node in enumerate(nodes):
+        if "mesh" not in node or node.get("skin") != skin_index:
+            continue
+        mesh_number = node["mesh"]
+        if not isinstance(mesh_number, int) or isinstance(mesh_number, bool) or not 0 <= mesh_number < len(meshes):
+            fail("a node names a mesh that does not exist")
+        for primitive in ms.need_list(meshes[mesh_number], "primitives"):
+            if primitive.get("mode", mc.TRIANGLES) != mc.TRIANGLES:
+                fail("only triangle lists are supported")
+            attributes = primitive.get("attributes", {})
+            if not all(key in attributes for key in ("POSITION", "JOINTS_0", "WEIGHTS_0")):
+                fail("a primitive of the skinned mesh needs POSITION, JOINTS_0 and WEIGHTS_0")
+            pos = ms.read_accessor(doc, binary, attributes["POSITION"], ("VEC3",), (5126,))
+            count = len(pos)
+            uv = ms.read_accessor(doc, binary, attributes["TEXCOORD_0"], ("VEC2",), (5126, 5121, 5123), count) \
+                if "TEXCOORD_0" in attributes else [(0.0, 0.0)] * count
+            ids = ms.read_accessor(doc, binary, attributes["JOINTS_0"], ("VEC4",), (5121, 5123), count)
+            weights = ms.read_accessor(doc, binary, attributes["WEIGHTS_0"], ("VEC4",), (5126, 5121, 5123), count)
+            if "indices" in primitive:
+                flat = [i[0] for i in ms.read_accessor(doc, binary, primitive["indices"], ("SCALAR",), (5121, 5123, 5125))]
+            else:
+                flat = list(range(count))
+            if len(flat) % 3 or any(i >= count for i in flat):
+                fail("a primitive has bad indices")
+            base = len(positions)
+            if base + count > mc.MAX_VERTS or len(tris) + len(flat) // 3 > mc.MAX_TRIS:
+                fail(f"the model has more than {mc.MAX_VERTS} vertices or {mc.MAX_TRIS} triangles. Reduce it first (tools/model_split.py)")
+            for p, ji, wi in zip(pos, ids, weights):
+                entries = [(j, w) for j, w in zip(ji, wi) if w > 0.0]
+                if any(j >= len(joints) for j, _ in entries):
+                    fail("a vertex uses a joint that the skin does not have")
+                total = sum(w for _, w in entries)
+                if total <= 0.0:
+                    positions.append(ms.apply_point(worlds[node_number], p))
+                    influence.append([])
+                    continue
+                x = y = z = 0.0
+                for j, w in entries:
+                    q = ms.apply_point(matrices[j], p)
+                    x += q[0] * w / total
+                    y += q[1] * w / total
+                    z += q[2] * w / total
+                positions.append((x, y, z))
+                influence.append([(j, w / total) for j, w in entries])
+            uvs.extend(uv)
+            for k in range(0, len(flat), 3):
+                tris.append((base + flat[k], base + flat[k + 1], base + flat[k + 2]))
+    if not tris:
+        fail("no mesh uses this skin")
+    return positions, uvs, tris, influence, joints, worlds
+
+
+def find_parents(doc, joints):
+    """For each joint (by list index) the list index of its nearest ancestor that is a joint, or -1."""
+    nodes = ms.need_list(doc, "nodes")
+    parent_node = {}
+    for index, node in enumerate(nodes):
+        for child in node.get("children", []):
+            if isinstance(child, int) and not isinstance(child, bool) and 0 <= child < len(nodes):
+                parent_node[child] = index
+    where = {node: i for i, node in enumerate(joints)}
+    result = []
+    for node in joints:
+        at, seen = parent_node.get(node), 0
+        while at is not None and at not in where:
+            at = parent_node.get(at)
+            seen += 1
+            if seen > len(nodes):
+                fail("the nodes form a loop")
+        result.append(where[at] if at is not None else -1)
+    return result
+
+
+def assign_bones(doc, joints, names, bones_map, use_bones, world_x):
+    """The bone number (0 to 14) or None for each joint. world_x is the x of each joint after --map, to find the side a."""
+    if not use_bones:
+        return [None] * len(joints)
+    humanoid = vrm_humanoid(doc)
+    vrm_names = {
+        "hips": "hips", "spine": "chest", "head": "head",
+        "leftUpperArm": ("upper_arm", "l"), "leftLowerArm": ("lower_arm", "l"), "leftHand": ("hand", "l"),
+        "rightUpperArm": ("upper_arm", "r"), "rightLowerArm": ("lower_arm", "r"), "rightHand": ("hand", "r"),
+        "leftUpperLeg": ("upper_leg", "l"), "leftLowerLeg": ("lower_leg", "l"), "leftFoot": ("foot", "l"),
+        "rightUpperLeg": ("upper_leg", "r"), "rightLowerLeg": ("lower_leg", "r"), "rightFoot": ("foot", "r"),
+    }
+    chosen = {}
+    for index, node in enumerate(joints):
+        name = names[index]
+        if name in bones_map:
+            mapped = bones_map[name]
+            if mapped != "none":
+                chosen[index] = BONE_NAMES.index(mapped)
+            continue
+        wanted = vrm_names.get(humanoid.get(node)) if node in humanoid else generic_bone(name)
+        if wanted is not None:
+            chosen[index] = wanted
+    # Resolve the model sides to the sides of the game: the side with the smaller x is "a".
+    sides = {}
+    for part in PARTS:
+        pair = {s: [i for i, w in chosen.items() if w == (part, s)] for s in ("l", "r")}
+        if pair["l"] and pair["r"]:
+            sides[part] = "l" if world_x[pair["l"][0]] < world_x[pair["r"][0]] else "r"
+    result = [None] * len(joints)
+    used = set()
+    for index, wanted in chosen.items():
+        if isinstance(wanted, int):
+            bone = wanted
+        elif isinstance(wanted, tuple):
+            part, side = wanted
+            if part not in sides:
+                continue
+            bone = BONE_NAMES.index(f"{part}_{'a' if sides[part] == side else 'b'}")
+        else:
+            bone = BONE_NAMES.index(wanted)
+        if bone in used:
+            continue  # the first joint of a bone keeps it
+        used.add(bone)
+        result[index] = bone
+    return result
+
+
+def choose_joints(count, parents, bones, influence, limit):
+    """The list indices that stay: every joint with a bone, then the joints with the most weight, up to limit."""
+    weight = [0.0] * count
+    for entries in influence:
+        for j, w in entries:
+            weight[j] += w
+    keep = [i for i in range(count) if bones[i] is not None]
+    rest = sorted((i for i in range(count) if bones[i] is None), key=lambda i: -weight[i])
+    for i in rest:
+        if len(keep) >= limit:
+            break
+        if weight[i] > 0.0:
+            keep.append(i)
+    if not keep:
+        keep = [0]
+    return sorted(keep)
+
+
+def read_animation_values(doc, binary, sampler, path):
+    inputs = ms.read_accessor(doc, binary, sampler.get("input"), ("SCALAR",), (5126,))
+    width = "VEC4" if path == "rotation" else "VEC3"
+    outputs = ms.read_accessor(doc, binary, sampler.get("output"), (width,), (5126,))
+    mode = sampler.get("interpolation", "LINEAR")
+    if mode not in ("LINEAR", "STEP", "CUBICSPLINE"):
+        fail(f"the interpolation {mode} is not known")
+    if mode == "CUBICSPLINE":
+        if len(outputs) != 3 * len(inputs):
+            fail("a cubic spline sampler has a wrong number of values")
+        outputs = outputs[1::3]
+    elif len(outputs) != len(inputs):
+        fail("a sampler has a different number of times and values")
+    times = [t[0] for t in inputs]
+    if any(b <= a for a, b in zip(times, times[1:])):
+        fail("the times of a sampler do not rise")
+    return times, outputs, mode
+
+
+def sample(times, values, mode, t, rotation):
+    if t <= times[0]:
+        return values[0]
+    if t >= times[-1]:
+        return values[-1]
+    i = max(k for k in range(len(times)) if times[k] <= t)
+    if mode == "STEP":
+        return values[i]
+    u = (t - times[i]) / (times[i + 1] - times[i])
+    if rotation:
+        return slerp(values[i], values[i + 1], u)
+    return tuple(a + (b - a) * u for a, b in zip(values[i], values[i + 1]))
+
+
+def build_clips(doc, binary, joints, keep, parents, fps, mapper):
+    """The CLIP chunk body, or None when the file has no animation. mapper(joint index, world matrix) gives the local pose."""
+    nodes = ms.need_list(doc, "nodes")
+    animations = ms.need_list(doc, "animations")
+    if not animations:
+        return None
+    clips = []
+    for number, animation in enumerate(animations[:MAX_CLIPS]):
+        channels = []
+        for channel in animation.get("channels", []):
+            target = channel.get("target", {})
+            path = target.get("path")
+            if path not in ("translation", "rotation") or not isinstance(target.get("node"), int):
+                continue
+            samplers = animation.get("samplers", [])
+            if not isinstance(channel.get("sampler"), int) or not 0 <= channel["sampler"] < len(samplers):
+                fail("a channel names a sampler that does not exist")
+            times, values, mode = read_animation_values(doc, binary, samplers[channel["sampler"]], path)
+            channels.append((target["node"], path, times, values, mode))
+        if not channels:
+            continue
+        end = max(c[2][-1] for c in channels)
+        start = min(c[2][0] for c in channels)
+        if end - start < MIN_SECONDS:
+            continue
+        if end - start > MAX_SECONDS:
+            fail(f"animation {number} is longer than {MAX_SECONDS:g} seconds")
+        stamps = sorted({round(t - start, 6) for c in channels for t in c[2]})
+        if fps:
+            count = int(math.floor((end - start) * fps)) + 1
+            stamps = [i / fps for i in range(count)]
+            if stamps[-1] < end - start - 1e-6:
+                stamps.append(end - start)
+        if len(stamps) > MAX_KEYS:
+            fail(f"animation {number} has {len(stamps)} times, and a track holds {MAX_KEYS}. Use --clip-fps with a lower number")
+        by_node = {}
+        for node, path, times, values, mode in channels:
+            by_node.setdefault(node, {})[path] = (times, values, mode)
+        tracks = {i: {"rot": [], "pos": []} for i in keep}
+        for stamp in stamps:
+            local = []
+            for node in nodes:
+                local.append([node_trs(doc, node)[0], node_trs(doc, node)[1]])
+            for node, paths in by_node.items():
+                if node >= len(local):
+                    continue
+                for path, (times, values, mode) in paths.items():
+                    value = sample(times, values, mode, stamp + start, path == "rotation")
+                    local[node][0 if path == "translation" else 1] = value
+            worlds = animated_worlds(doc, local)
+            for i in keep:
+                tracks[i]["rot"].append((stamp, mapper(i, worlds)))
+        clips.append((f"anim{number}" if not animation.get("name") else clean_name(animation["name"], number), end - start, tracks, stamps))
+    return clips
+
+
+def clean_name(name, number):
+    text = re.sub(r"[^a-z0-9_]", "_", str(name).lower())[:15].strip("_")
+    return text or f"anim{number}"
+
+
+def animated_worlds(doc, local):
+    nodes = ms.need_list(doc, "nodes")
+    parent = [None] * len(nodes)
+    for index, node in enumerate(nodes):
+        for child in node.get("children", []):
+            if isinstance(child, int) and not isinstance(child, bool) and 0 <= child < len(nodes):
+                parent[child] = index
+    mats = [ms.mat_trs(t, r, node_trs(doc, nodes[i])[2]) for i, (t, r) in enumerate(local)]
+    worlds = [None] * len(nodes)
+    for start in range(len(nodes)):
+        chain, at = [], start
+        while at is not None and worlds[at] is None:
+            chain.append(at)
+            at = parent[at]
+        base = worlds[at] if at is not None else ms.IDENTITY
+        for n in reversed(chain):
+            base = ms.mat_mul(base, mats[n])
+            worlds[n] = base
+    return worlds
+
+
+def convert(data, scale=1.0, axes="x,y,z", flip_v=False, bones_text="", use_bones=True, skin_index=0, fps=0, clips=True):
+    if len(data) > mc.MAX_INPUT:
+        fail("the input file is larger than 16 MB")
+    try:
+        doc, binary = ms.read_document(data)
+    except ms.SplitError as error:
+        raise SkinError(str(error))
+    try:
+        return convert_document(doc, binary, scale, axes, flip_v, bones_text, use_bones, skin_index, fps, clips)
+    except ms.SplitError as error:
+        raise SkinError(str(error))
+    except mc.ConvertError as error:
+        raise SkinError(str(error))
+    except (KeyError, TypeError, ValueError, AttributeError, IndexError, OverflowError, RecursionError, struct.error):
+        raise SkinError("the file has a field of a wrong type or a wrong value")
+
+
+def convert_document(doc, binary, scale, axes, flip_v, bones_text, use_bones, skin_index, fps, clips):
+    rows = mc.parse_map(axes)
+    if not mc.finite(scale) or scale == 0.0:
+        fail("--scale must be a finite number that is not 0")
+    m = axes_matrix(rows, scale)
+    positions, uvs, tris, influence, joint_nodes, worlds = read_skinned(doc, binary, skin_index)
+    nodes = ms.need_list(doc, "nodes")
+    names = [str(nodes[n].get("name", f"joint{i}")) for i, n in enumerate(joint_nodes)]
+    parents_all = find_parents(doc, joint_nodes)
+    world_pos = [map_point(m, scale, (worlds[n][12], worlds[n][13], worlds[n][14])) for n in joint_nodes]
+    bones_map = parse_bones_file(bones_text) if bones_text else {}
+    bones_all = assign_bones(doc, joint_nodes, names, bones_map, use_bones, [p[0] for p in world_pos])
+    keep = choose_joints(len(joint_nodes), parents_all, bones_all, influence, MAX_JOINTS)
+    kept = set(keep)
+    # Parent of a kept joint: its nearest kept ancestor. A dropped joint passes its weight to that ancestor.
+    new_parent = {}
+    for i in keep:
+        at = parents_all[i]
+        while at != -1 and at not in kept:
+            at = parents_all[at]
+        new_parent[i] = at
+    heir = {}
+    for i in range(len(joint_nodes)):
+        at = i
+        while at != -1 and at not in kept:
+            at = parents_all[at]
+        heir[i] = at if at != -1 else keep[0]
+    order = sorted(keep, key=lambda i: (depth(new_parent, i), i))
+    index_of = {i: n for n, i in enumerate(order)}
+    # The rest pose of each joint: rotation and position of the world matrix, in the axes of --map.
+    world_rot = {}
+    for i in order:
+        w = worlds[joint_nodes[i]]
+        q = rotate_by_map(m, rotation_of(w))
+        world_rot[i] = q
+
+    def local_pose(i, worlds_now):
+        w = worlds_now[joint_nodes[i]]
+        q = rotate_by_map(m, rotation_of(w))
+        t = map_point(m, scale, (w[12], w[13], w[14]))
+        p = new_parent[i]
+        if p == -1:
+            return q, t
+        wp = worlds_now[joint_nodes[p]]
+        qp = rotate_by_map(m, rotation_of(wp))
+        tp = map_point(m, scale, (wp[12], wp[13], wp[14]))
+        d = (t[0] - tp[0], t[1] - tp[1], t[2] - tp[2])
+        return quat_mul(quat_conj(qp), q), quat_rotate(quat_conj(qp), d)
+
+    # The mesh in the new axes, and the skin.
+    mesh = mc.Mesh()
+    mesh.verts = positions
+    mesh.tris = tris
+    mesh.uvs = [tuple((u, v) for (u, v) in (uvs[t[0]], uvs[t[1]], uvs[t[2]])) for t in tris]
+    mesh = mc.transform(mesh, scale, rows, flip_v)
+    skin_bytes = bytearray()
+    for entries in influence:
+        merged = {}
+        for j, w in entries:
+            merged[heir[j]] = merged.get(heir[j], 0.0) + w
+        if not merged:
+            merged = {keep[0]: 1.0}
+        top = sorted(merged.items(), key=lambda kv: -kv[1])[:4]
+        total = sum(w for _, w in top)
+        shares = [w / total * 255 for _, w in top]
+        weights = [int(s) for s in shares]
+        order_rest = sorted(range(len(top)), key=lambda k: -(shares[k] - weights[k]))
+        for k in order_rest[:255 - sum(weights)]:
+            weights[k] += 1
+        slots = [index_of[j] for j, _ in top]
+        while len(slots) < 4:
+            slots.append(slots[0])
+            weights.append(0)
+        skin_bytes += bytes(slots) + bytes(weights)
+    # The skeleton.
+    skel = bytearray(struct.pack("<I", len(order)))
+    for i in order:
+        q, t = local_pose(i, worlds)
+        bone = bones_all[i]
+        parent = -1 if new_parent[i] == -1 else index_of[new_parent[i]]
+        skel += struct.pack("<iI3f4f", parent, NO_BONE if bone is None else bone, *t, *q)
+    body = mc.write_csm2(mesh, False)
+    body += mc.chunk(b"SKEL", bytes(skel)) + mc.chunk(b"SKIN", bytes(skin_bytes))
+    if clips:
+        made = build_clips(doc, binary, joint_nodes, order, new_parent, fps, lambda i, w: local_pose(i, w))
+        if made:
+            body += mc.chunk(b"CLIP", clip_chunk(made, order, index_of))
+    if len(body) > mc.MAX_FILE:
+        fail("the file is larger than 1 MB. Use --clip-fps with a lower number, or fewer clips")
+    return body
+
+
+def depth(parents, i):
+    d = 0
+    while parents[i] != -1:
+        i = parents[i]
+        d += 1
+    return d
+
+
+def clip_chunk(clips, order, index_of):
+    out = bytearray(struct.pack("<I", len(clips)))
+    names = set()
+    for name, length, tracks, stamps in clips:
+        base, n = name, 2
+        while name in names:
+            name = f"{base[:13]}_{n}"
+            n += 1
+        names.add(name)
+        out += name.encode("ascii").ljust(16, b"\0") + struct.pack("<f", max(length, MIN_SECONDS))
+        body = bytearray()
+        count = 0
+        rest = {}
+        for i in order:
+            rot = tracks[i]["rot"]
+            if not rot:
+                continue
+            first_q, first_t = rot[0][1]
+            quats, poses = [], []
+            last = None
+            for stamp, (q, t) in rot:
+                if last is not None and sum(a * b for a, b in zip(q, last)) < 0:
+                    q = tuple(-v for v in q)
+                last = q
+                quats.append((stamp, q))
+                poses.append((stamp, t))
+            moves_rot = any(max(abs(a - b) for a, b in zip(q, quats[0][1])) > EPSILON for _, q in quats)
+            moves_pos = any(max(abs(a - b) for a, b in zip(t, poses[0][1])) > EPSILON for _, t in poses)
+            if not moves_rot and not moves_pos:
+                continue
+            count += 1
+            body += struct.pack("<III", index_of[i], len(quats) if moves_rot else 0, len(poses) if moves_pos else 0)
+            if moves_rot:
+                for stamp, q in quats:
+                    body += struct.pack("<f4f", stamp, *q)
+            if moves_pos:
+                for stamp, t in poses:
+                    body += struct.pack("<f3f", stamp, *t)
+        out += struct.pack("<I", count) + body
+    return bytes(out)
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(description="Convert a rigged .glb or .vrm model to a CSMo version 2 file with skin and clips.")
+    parser.add_argument("input")
+    parser.add_argument("output")
+    parser.add_argument("--scale", type=float, default=1.0)
+    parser.add_argument("--map", default="x,y,z")
+    parser.add_argument("--flip-v", action="store_true")
+    parser.add_argument("--bones", metavar="FILE", help="a file of lines <name of the joint>=<bone of the game>")
+    parser.add_argument("--no-bones", action="store_true", help="the joints map to no bone (a prop or an item)")
+    parser.add_argument("--skin", type=int, default=0, help="the number of the skin of the file")
+    parser.add_argument("--clip-fps", type=float, default=0.0, help="sample the clips at this rate")
+    parser.add_argument("--no-clips", action="store_true")
+    args = parser.parse_args(argv)
+    try:
+        text = Path(args.bones).read_text(encoding="utf-8") if args.bones else ""
+        out = convert(Path(args.input).read_bytes(), args.scale, args.map, args.flip_v, text, not args.no_bones, args.skin,
+                      args.clip_fps, not args.no_clips)
+    except (SkinError, OSError, UnicodeDecodeError) as error:
+        print(f"skin_convert: {error}", file=sys.stderr)
+        return 1
+    Path(args.output).write_bytes(out)
+    print(f"{args.output}: {len(out)} bytes")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
