@@ -43,3 +43,8 @@ What the server must do: copy the new files, build with `SR_OVERROSA_TABLES` if 
 - `skin_apply_dual` in `skin_pose.c`: dual quaternion skinning (Kavan 2007). The client uses it with `skinning=dual` in `model/<name>.ini` or in the body record. The default is the linear blend. No change of a file or of a packet.
 - The body record has a new key `skinning` (`linear` or `dual`).
 
+## S5c: clips on props
+
+- New file pair `src/common/skin_clip.c` and `skin_clip.h`: the sampler of the CLIP chunk (`skin_skeleton_build`, `skin_clip_find`, `skin_clip_length`, `skin_clip_pose`). It reads a model that `media_check_csm` checked. It takes no memory. A host does not need it (a server never draws).
+- A model with a clip named `idle` moves in the client. No change of a file format or of a packet.
+

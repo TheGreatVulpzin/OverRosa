@@ -1,0 +1,14 @@
+# A model that moves by a clip (S5c). The held gun is replaced by the moving bar of tools/make_clip_prop.py. Three captures a little apart
+# must differ. Run:
+#   python -I tools/make_clip_prop.py work/clipdemo/model/item_ak47.csm   (and the same file as item_m16, item_mp5, item_uzi, item_9mm, item_magnum)
+#   python -I tools/smoke_script.py tools/smoke/clipprop.txt --files work/clipdemo
+click Demo
+wait 60
+aim
+wait 20
+shot a
+wait 25
+shot b
+wait 25
+shot c
+leave

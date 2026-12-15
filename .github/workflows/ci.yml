@@ -34,9 +34,11 @@ jobs:
           python -I tools/test_skin_hide.py
           python -I tools/test_skin_hits.py
           python -I tools/test_add_source.py
+          python -I tools/test_make_clip_prop.py
           python -I tools/test_smoke_script.py
           python -I tools/smoke_script.py --check tools/smoke/skinbody.txt
           python -I tools/smoke_script.py --check tools/smoke/bodyrecord.txt
+          python -I tools/smoke_script.py --check tools/smoke/clipprop.txt
           python -I tools/make_skin_golden.py --check
           python -I tools/test_model_split.py
           python -I tools/test_mesh_simplify.py
@@ -87,6 +89,9 @@ jobs:
       - name: Files of content, vehicle records and catalog
         shell: cmd
         run: build\hook\test_content.exe
+      - name: Clip sampler
+        shell: cmd
+        run: build\hook\test_skin_clip.exe
       - name: Body records and catalog
         shell: cmd
         run: build\hook\test_body.exe

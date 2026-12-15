@@ -23,6 +23,7 @@
 #include "setup/registry_reload.h"
 #include "textures/model_files.h"
 #include "textures/models.h"
+#include "textures/prop_clips.h"
 #include "textures/small_models.h"
 
 #define g_modellist sr_data_modellist
@@ -67,6 +68,7 @@ static void build_default(const ModelSlot *slot)
 {
     int model = g_modellist.item[slot->item];
 
+    prop_clips_unregister(model);
     switch (slot->kind) {
     case BUILD_GUN:
         creategunmodel2(model, slot->item);
@@ -109,6 +111,7 @@ static void clear_registry_model(int model)
 {
     if (model < ASSET_MODEL_FIRST || model >= ASSET_MODEL_TABLE || model >= SR_MODEL_SLOTS)
         return;
+    prop_clips_unregister(model);
     cl_data_modeltemp.num_verts = 0;
     cl_data_modeltemp.num_tris = 0;
     cl_data_modeltemp.num_quads = 0;

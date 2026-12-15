@@ -21,6 +21,7 @@
 #include "sr_os.h"
 #include "sr_runtime.h"
 #include "textures/model_chunks.h"
+#include "textures/prop_clips.h"
 #include "textures/models.h"
 
 #define g_temp cl_data_modeltemp
@@ -123,6 +124,8 @@ int loadmodelcsm_file(int model, const char *path)
 
     if (model < 0 || model >= CSM_MODEL_COUNT || path == NULL)
         return 0;
+    /* The slot gets a new model, so a clip of the old one does not apply. */
+    prop_clips_unregister(model);
     file = asset_open(path);
     if (file == NULL)
         return 0;
@@ -130,7 +133,13 @@ int loadmodelcsm_file(int model, const char *path)
     os_fclose(file);
     /* Version 2 has chunks and texture coordinates (model_chunks.c). */
     if (got >= 8 && memcmp(buffer, "CSMo", CSM_MAGIC_SIZE) == 0 && csm_word(buffer + 4) == 2)
-        return csm2_load(model, buffer, got);
+    {
+            const int loaded = csm2_load(model, buffer, got);
+
+            if (loaded)
+                prop_clips_register(model, buffer, got);
+            return loaded;
+        }
     /* The same rules as the host checks before it offers a model (media_check.c). */
     if (media_check_csm(buffer, got, &view) != NULL || view.version != CSM_VERSION)
         return 0;

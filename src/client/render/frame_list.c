@@ -17,6 +17,7 @@
 #include "render/lists.h"
 #include "setup/scene_packets.h"
 #include "setup/timers.h"
+#include "textures/prop_clips.h"
 #include "textures/skin_body.h"
 #include "textures/vehicle_models.h"
 #include "sr_runtime.h"
@@ -89,6 +90,7 @@ static void add_humans(void)
             skin_body_load(getenv("SR_SKIN_BODY"));
         }
     }
+    prop_clips_update(prop_clips_clock());
     for (i = 0; i < HUMANS; ++i)
         if (sr_data_human[i].active != 0)
             buildhumanmodel(i, human_model_id(i));
