@@ -85,8 +85,8 @@ static int indices_ok(const uint8_t *bytes, size_t count, uint32_t vertices)
 
 enum { TAG_VERT = TAG('V', 'E', 'R', 'T'), TAG_TRIS = TAG('T', 'R', 'I', 'S'), TAG_TEXC = TAG('T', 'E', 'X', 'C'),
        TAG_SHAD = TAG('S', 'H', 'A', 'D'), TAG_NORM = TAG('N', 'O', 'R', 'M'), TAG_SKEL = TAG('S', 'K', 'E', 'L'),
-       TAG_SKIN = TAG('S', 'K', 'I', 'N'), TAG_CLIP = TAG('C', 'L', 'I', 'P'), TAG_HIDE = TAG('H', 'I', 'D', 'E'), TAG_HITS = TAG('H', 'I', 'T', 'S') };
-enum { HAVE_VERT = 1, HAVE_TRIS = 2, HAVE_TEXC = 4, HAVE_SHAD = 8, HAVE_NORM = 16, HAVE_SKEL = 32, HAVE_SKIN = 64, HAVE_CLIP = 128, HAVE_HIDE = 256, HAVE_HITS = 512 };
+       TAG_SKIN = TAG('S', 'K', 'I', 'N'), TAG_CLIP = TAG('C', 'L', 'I', 'P'), TAG_HIDE = TAG('H', 'I', 'D', 'E'), TAG_HITS = TAG('H', 'I', 'T', 'S'), TAG_SPRG = TAG('S', 'P', 'R', 'G') };
+enum { HAVE_VERT = 1, HAVE_TRIS = 2, HAVE_TEXC = 4, HAVE_SHAD = 8, HAVE_NORM = 16, HAVE_SKEL = 32, HAVE_SKIN = 64, HAVE_CLIP = 128, HAVE_HIDE = 256, HAVE_HITS = 512, HAVE_SPRG = 1024 };
 
 /* ---- skin and clips (slice S5c, layouts in media_check.h) ---- */
 
@@ -185,6 +185,97 @@ static const char *check_keys(const uint8_t *keys, uint32_t count, unsigned widt
         if (width == 5 && !quaternion_ok(key + 4))
             return "a rotation key of a clip is not a unit quaternion";
     }
+    return NULL;
+}
+
+/* The chunk SPRG. skel is the SKEL chunk, which is checked already: joint j starts at skel + 4 + 36 * j (parent, then bone). */
+static const char *check_springs(const uint8_t *sprg, size_t size, const uint8_t *skel, uint32_t joints, uint32_t *springs)
+{
+    uint8_t moves[MEDIA_SKIN_MAX_JOINTS] = {0}, pivot[MEDIA_SKIN_MAX_JOINTS] = {0};
+    uint32_t chain_masks[MEDIA_SPRG_MAX_CHAINS];
+    size_t at = 4;
+    uint32_t count, c, k, colliders, used = 0;
+
+    if (size < 4)
+        return "the SPRG chunk is too short";
+    count = word_le(sprg);
+    if (count == 0 || count > MEDIA_SPRG_MAX_CHAINS)
+        return "the SPRG chunk has no chain or more than 64";
+    for (c = 0; c < count; c++) {
+        uint32_t n, previous = 0, mask;
+        float stiffness, drag, gravity;
+
+        if (size - at < 20)
+            return "a chain of the SPRG chunk is cut";
+        n = word_le(sprg + at);
+        stiffness = float_le(sprg + at + 4);
+        drag = float_le(sprg + at + 8);
+        gravity = float_le(sprg + at + 12);
+        mask = word_le(sprg + at + 16);
+        at += 20;
+        chain_masks[c] = mask;
+        if (n < 2 || n > MEDIA_SPRG_MAX_JOINTS)
+            return "a chain has fewer than 2 joints or more than 16";
+        if (!(stiffness >= 0.0f && stiffness <= 4.0f) || !(drag >= 0.0f && drag <= 1.0f) || !(gravity >= 0.0f && gravity <= 20.0f))
+            return "a number of a chain is out of range";
+        if (size - at < (size_t)n * 4)
+            return "the joints of a chain are cut";
+        for (k = 0; k < n; k++) {
+            const uint32_t joint = word_le(sprg + at + k * 4);
+
+            if (joint >= joints)
+                return "a chain uses a joint that does not exist";
+            if (k == 0) {
+                pivot[joint] = 1;
+            } else {
+                const uint8_t *entry = skel + 4 + (size_t)joint * MEDIA_SKIN_JOINT_SIZE;
+
+                if (word_le(entry) != previous)
+                    return "a joint of a chain is not a child of the joint before it";
+                if (word_le(entry + 4) != 0xffffffffu)
+                    return "a joint that moves in a chain has a bone of the game";
+                if (moves[joint])
+                    return "a joint is in two chains";
+                moves[joint] = 1;
+            }
+            previous = joint;
+        }
+        at += (size_t)n * 4;
+    }
+    if (size - at < 4)
+        return "the SPRG chunk has no collider count";
+    colliders = word_le(sprg + at);
+    at += 4;
+    if (colliders > MEDIA_SPRG_MAX_COLLIDERS)
+        return "the SPRG chunk has more than 32 colliders";
+    if ((size - at) / 20 < colliders)
+        return "the colliders of the SPRG chunk are cut";
+    for (k = 0; k < colliders; k++) {
+        const uint8_t *entry = sprg + at + (size_t)k * 20;
+        int j;
+
+        if (word_le(entry) >= joints)
+            return "a collider is on a joint that does not exist";
+        for (j = 0; j < 3; j++) {
+            const float offset = float_le(entry + 4 + j * 4);
+
+            if (!(offset >= -4.0f && offset <= 4.0f))
+                return "the offset of a collider is out of range";
+        }
+        if (!(float_le(entry + 16) >= 0.005f && float_le(entry + 16) <= 1.0f))
+            return "the radius of a collider is out of range";
+    }
+    at += (size_t)colliders * 20;
+    for (c = 0; c < count; c++)
+        used |= chain_masks[c];
+    if (colliders < 32 && (used >> colliders) != 0)
+        return "a chain uses a collider that does not exist";
+    if (at != size)
+        return "the SPRG chunk has bytes after its last collider";
+    for (k = 0; k < joints; k++)
+        if (moves[k] && pivot[k])
+            return "a joint that moves is the pivot of a chain";
+    *springs = count;
     return NULL;
 }
 
@@ -300,9 +391,9 @@ static const char *check_csm1(const uint8_t *file, size_t size, CsmView *view)
 
 static const char *check_csm2(const uint8_t *file, size_t size, CsmView *view)
 {
-    const uint8_t *vert = NULL, *tris = NULL, *texc = NULL, *shad = NULL, *norm = NULL, *skel = NULL, *skin = NULL, *clip = NULL, *hide = NULL, *hits = NULL;
-    size_t vert_size = 0, tris_size = 0, texc_size = 0, shad_size = 0, norm_size = 0, skel_size = 0, skin_size = 0, clip_size = 0, hide_size = 0, hits_size = 0;
-    uint32_t joints = 0, clips = 0, bone_mask = 0;
+    const uint8_t *vert = NULL, *tris = NULL, *texc = NULL, *shad = NULL, *norm = NULL, *skel = NULL, *skin = NULL, *clip = NULL, *hide = NULL, *hits = NULL, *sprg = NULL;
+    size_t vert_size = 0, tris_size = 0, texc_size = 0, shad_size = 0, norm_size = 0, skel_size = 0, skin_size = 0, clip_size = 0, hide_size = 0, hits_size = 0, sprg_size = 0;
+    uint32_t joints = 0, clips = 0, springs = 0, bone_mask = 0;
     unsigned have = 0;
     size_t at = MEDIA_CSM2_HEADER_SIZE, i;
     uint32_t verts, count, t;
@@ -332,6 +423,7 @@ static const char *check_csm2(const uint8_t *file, size_t size, CsmView *view)
         else if (tag == TAG_SKIN) { bit = HAVE_SKIN; data = &skin; data_size = &skin_size; }
         else if (tag == TAG_CLIP) { bit = HAVE_CLIP; data = &clip; data_size = &clip_size; }
         else if (tag == TAG_HIDE) { bit = HAVE_HIDE; data = &hide; data_size = &hide_size; }
+        else if (tag == TAG_SPRG) { bit = HAVE_SPRG; data = &sprg; data_size = &sprg_size; }
         else if (tag == TAG_HITS) { bit = HAVE_HITS; data = &hits; data_size = &hits_size; }
         if (bit != 0) {
             if (have & bit)
@@ -396,9 +488,9 @@ static const char *check_csm2(const uint8_t *file, size_t size, CsmView *view)
                 return "a hit radius of the HITS chunk is out of range";
         }
     }
-    if (have & (HAVE_SKIN | HAVE_CLIP)) {
+    if (have & (HAVE_SKIN | HAVE_CLIP | HAVE_SPRG)) {
         if (!(have & HAVE_SKEL))
-            return "the model has a SKIN or CLIP chunk and no SKEL chunk";
+            return "the model has a SKIN, CLIP or SPRG chunk and no SKEL chunk";
     }
     if (have & HAVE_SKEL) {
         const char *why = check_skeleton(skel, skel_size, &joints, &bone_mask);
@@ -411,6 +503,8 @@ static const char *check_csm2(const uint8_t *file, size_t size, CsmView *view)
             why = check_skin(skin, skin_size, verts, joints);
         if (why == NULL && (have & HAVE_CLIP))
             why = check_clips(clip, clip_size, joints, &clips);
+        if (why == NULL && (have & HAVE_SPRG))
+            why = check_springs(sprg, sprg_size, skel, joints, &springs);
         if (why != NULL)
             return why;
     }
@@ -449,6 +543,10 @@ static const char *check_csm2(const uint8_t *file, size_t size, CsmView *view)
         view->hide_size = hide_size;
         view->have_hide = (have & HAVE_HIDE) != 0;
         view->hits = hits;
+        view->spring = sprg;
+        view->spring_size = sprg_size;
+        view->springs = springs;
+        view->have_spring = (have & HAVE_SPRG) != 0;
         view->have_hits = (have & HAVE_HITS) != 0;
     }
     return NULL;

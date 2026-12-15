@@ -26,7 +26,7 @@ enum {
     START_MS = 180000, STEP_MS = 120000, FRAME_MS = 180000,
     EVENT_QUIT = 0x100, EVENT_KEY_DOWN = 0x300, EVENT_KEY_UP = 0x301,
     EVENT_MOTION = 0x400, EVENT_BUTTON_DOWN = 0x401, EVENT_BUTTON_UP = 0x402,
-    KEY_A = 4, KEY_E = 8, KEY_K = 14, KEY_M = 16, KEY_S = 22, KEY_W = 26, KEY_R = 21, KEY_1 = 30, KEY_7 = 36,
+    KEY_A = 4, KEY_D = 7, KEY_E = 8, KEY_K = 14, KEY_M = 16, KEY_S = 22, KEY_W = 26, KEY_R = 21, KEY_1 = 30, KEY_7 = 36,
     KEY_RETURN = 40, KEY_ESCAPE = 41, KEY_TAB = 43, KEY_SPACE = 44, KEY_0 = 39, KEY_SEMICOLON = 51, KEY_PERIOD = 55,
     KEY_F1 = 58, KEY_INSERT = 73, KEY_HOME = 74, KEY_END = 77, KEY_SHIFT = 225, KEY_F = 9,
     MAX_DIMENSION = 8192,
@@ -77,6 +77,8 @@ static void (__cdecl *swap_window)(void *);
 static unsigned (__cdecl *mouse_state)(int *, int *);
 static const uint8_t *(__cdecl *keyboard_state)(int *);
 static int (__cdecl *push_event)(SmokeEvent *);
+/* Keys that a script holds: bit 0 W, 1 A, 2 S, 3 D, 4 space, 5 key 1 (first team), 6 R (spawn). */
+static volatile LONG script_held;
 static volatile LONG extra_key, relative_x, relative_y, sound_calls, observe_fire, peak_sounds;
 static char output_dir[MAX_PATH], shot_name[96];
 static unsigned shot_request, shot_done, shot_count;
@@ -353,6 +355,14 @@ const uint8_t *__cdecl SDL_GetKeyboardState(int *count)
     if (key > 0 && key < KEY_COUNT) keys[key] = 1;
     key = InterlockedCompareExchange(&extra_key, 0, 0);
     if (key > 0 && key < KEY_COUNT) keys[key] = 1;
+    key = InterlockedCompareExchange(&script_held, 0, 0);
+    if (key & 1) keys[KEY_W] = 1;
+    if (key & 2) keys[KEY_A] = 1;
+    if (key & 4) keys[KEY_S] = 1;
+    if (key & 8) keys[KEY_D] = 1;
+    if (key & 16) keys[KEY_SPACE] = 1;
+    if (key & 32) keys[KEY_1] = 1;
+    if (key & 64) keys[KEY_R] = 1;
     if (count) *count = KEY_COUNT;
     return keys;
 }

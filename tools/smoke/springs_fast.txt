@@ -1,0 +1,13 @@
+# Spring bones, a fast turn (S5c): a rest time first (the chains hang still), then 150 degrees in 4 frames, then 48 frames with no move of the
+# player, so the swing that the inertia makes shows and then dies. Run it with fit14 (loose settings) and with the variable SR_SKIN_NOSPRING=1
+# to compare:
+#   python -I tools/smoke_script.py tools/smoke/springs_fast.txt --files work/avatar/fit14
+env SR_SKIN_BODY=ds
+click Demo
+wait 40
+view third
+wait 30
+turn 0 12 snap rest 4
+turn 150 4 linear fast 1
+turn 0 48 snap after 3
+leave

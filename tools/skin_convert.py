@@ -553,11 +553,254 @@ def convert(data, scale=1.0, axes="x,y,z", flip_v=False, bones_text="", use_bone
         raise SkinError("the file has a field of a wrong type or a wrong value")
 
 
+SPRING_MAX_CHAINS = 64
+SPRING_MAX_JOINTS = 16
+SPRING_MAX_COLLIDERS = 32
+
+
+def spring_roots(doc):
+    """The spring chains of a VRM file: [(list of nodes, stiffness, drag, gravity)]. A chain starts at its root and goes down the child
+    that has the most joints below it. VRM 0.x has bone groups and VRM 1.0 has springs with a list of joints."""
+    nodes = doc.get("nodes", [])
+    size = {}
+
+    def count(n, depth=0):
+        if n in size:
+            return size[n]
+        if depth > len(nodes):
+            return 1
+        size[n] = 1 + sum(count(c, depth + 1) for c in nodes[n].get("children", []) if isinstance(c, int) and 0 <= c < len(nodes))
+        return size[n]
+
+    def first_child_path(root):
+        path, at = [root], root
+        while len(path) < SPRING_MAX_JOINTS:
+            kids = [c for c in nodes[at].get("children", []) if isinstance(c, int) and 0 <= c < len(nodes)]
+            if not kids:
+                break
+            at = max(kids, key=count)
+            path.append(at)
+        return path
+
+    def vec(value):
+        try:
+            return (float(value.get("x", 0.0)), float(value.get("y", 0.0)), float(value.get("z", 0.0)))
+        except (AttributeError, TypeError, ValueError):
+            return (0.0, 0.0, 0.0)
+
+    def valid_node(n):
+        return isinstance(n, int) and not isinstance(n, bool) and 0 <= n < len(nodes)
+
+    chains = []
+    extensions = doc.get("extensions", {}) if isinstance(doc.get("extensions"), dict) else {}
+    old = extensions.get("VRM", {}).get("secondaryAnimation", {}) if isinstance(extensions.get("VRM"), dict) else {}
+    # A collider is (node, offset in the space of the node, radius, tail or None). VRM 0.x has spheres only.
+    old_groups = []
+    for group in old.get("colliderGroups", []) or []:
+        specs = []
+        if isinstance(group, dict) and valid_node(group.get("node")):
+            for c in group.get("colliders", []) or []:
+                if isinstance(c, dict):
+                    specs.append((group["node"], vec(c.get("offset", {})), c.get("radius", 0.0), None))
+        old_groups.append(specs)
+    for group in old.get("boneGroups", []) or []:
+        specs = []
+        for index in group.get("colliderGroups", []) or []:
+            if isinstance(index, int) and not isinstance(index, bool) and 0 <= index < len(old_groups):
+                specs += old_groups[index]
+        for root in group.get("bones", []) or []:
+            if valid_node(root):
+                chains.append((first_child_path(root), group.get("stiffiness", 1.0), group.get("dragForce", 0.4), group.get("gravityPower", 0.0), specs))
+    new = extensions.get("VRMC_springBone", {}) if isinstance(extensions.get("VRMC_springBone"), dict) else {}
+    shapes = []
+    for c in new.get("colliders", []) or []:
+        spec = None
+        if isinstance(c, dict) and valid_node(c.get("node")) and isinstance(c.get("shape"), dict):
+            shape = c["shape"]
+            if isinstance(shape.get("sphere"), dict):
+                spec = (c["node"], vec(shape["sphere"].get("offset", {})), shape["sphere"].get("radius", 0.0), None)
+            elif isinstance(shape.get("capsule"), dict):
+                cap = shape["capsule"]
+                spec = (c["node"], vec(cap.get("offset", {})), cap.get("radius", 0.0), vec(cap.get("tail", {})))
+        shapes.append(spec)
+    new_groups = []
+    for group in new.get("colliderGroups", []) or []:
+        specs = []
+        for index in (group.get("colliders", []) if isinstance(group, dict) else []) or []:
+            if isinstance(index, int) and not isinstance(index, bool) and 0 <= index < len(shapes) and shapes[index] is not None:
+                specs.append(shapes[index])
+        new_groups.append(specs)
+    for spring in new.get("springs", []) or []:
+        listed = [j for j in spring.get("joints", []) or [] if isinstance(j, dict) and valid_node(j.get("node"))]
+        specs = []
+        for index in spring.get("colliderGroups", []) or []:
+            if isinstance(index, int) and not isinstance(index, bool) and 0 <= index < len(new_groups):
+                specs += new_groups[index]
+        if len(listed) >= 1:
+            first = listed[0]
+            chains.append(([j["node"] for j in listed][:SPRING_MAX_JOINTS], first.get("stiffness", 1.0), first.get("dragForce", 0.5),
+                           first.get("gravityPower", 0.0), specs))
+    return chains
+
+
+def spring_file_rules(text):
+    """The [rule WORD] sections of a spring file as entries for spring_chunk: WORD=stiffness,drag,gravity, with - for a number that is not set."""
+    entries, current = [], None
+    for raw in text.splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if line.startswith("[") and line.endswith("]"):
+            kind, _, name = line[1:-1].strip().partition(" ")
+            current = {} if kind == "rule" and name.strip() else None
+            if current is not None:
+                entries.append((name.strip(), current))
+        elif current is not None and "=" in line:
+            key, _, value = line.partition("=")
+            current[key.strip().lower()] = value.strip()
+    out = []
+    for word, keys in entries:
+        unknown = set(keys) - {"stiffness", "drag", "gravity", "colliders"}
+        if unknown:
+            fail(f"spring file: rule {word} has a key that is not known: {sorted(unknown)[0]}")
+        out.append(word + "=" + ",".join(keys.get(k, "-") for k in ("stiffness", "drag", "gravity")))
+    return out
+
+
+def spring_file_has_chains(text):
+    return any(line.split("#", 1)[0].strip().startswith("[chain ") for line in text.splitlines())
+
+
+def spring_file_roots(doc, text, rules_only=False):
+    """The spring chains of a small text file, for a model that has no VRM data (a glb from Blender, Mixamo and others). The same result as spring_roots.
+
+        [collider head]          a sphere that is fixed to a node (the name of the node)
+        node = Head
+        offset = 0, 0.05, 0      the center, in the space of the node (default 0, 0, 0)
+        radius = 0.1
+        tail = 0, 0.2, 0         optional: a capsule from offset to tail, in the same space
+
+        [chain hair]             a chain of nodes
+        root = Hair.001          the chain goes down from this node, by the child with most joints below it
+        joints = a, b, c         or a list of nodes, each a child of the one before
+        stiffness = 0.4          each of these is optional (1, 0.4, 0)
+        drag = 0.1
+        gravity = 4
+        colliders = head, body   names of [collider NAME] sections that the chain hits
+
+        [rule hair]              changes the numbers of the chains of the model (the VRM chains, or the [chain] sections of this file) whose root
+        stiffness = 0.3          has the word "hair" in its name. Each key is optional, and the first rule that matches a chain wins. A rule
+        drag = 0.1               is how a person tunes one model. The tool never has a rule of its own.
+        gravity = 4
+        colliders = skirt        adds [collider] sections of this file to every chain that the rule matches (the collider of a piece of clothing)
+
+    A file with [chain] sections gives all the chains: the VRM data is not read. A file with only [rule] and [collider] sections changes the VRM chains.
+    A line that starts with # is a comment. A node is found by its name (the first node with that name)."""
+    nodes = doc.get("nodes", [])
+    by_name = {}
+    for index, node in enumerate(nodes):
+        by_name.setdefault(str(node.get("name", "")), index)
+    sections, current = [], None
+    for number, raw in enumerate(text.splitlines(), 1):
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            kind, _, name = line[1:-1].strip().partition(" ")
+            if kind not in ("chain", "collider", "rule") or not name.strip():
+                fail(f"spring file, line {number}: a section is [chain NAME], [collider NAME] or [rule WORD]")
+            current = (kind, name.strip(), {})
+            sections.append(current)
+        elif "=" in line and current is not None:
+            key, _, value = line.partition("=")
+            current[2][key.strip().lower()] = value.strip()
+        else:
+            fail(f"spring file, line {number}: a line is KEY = VALUE inside a section")
+
+    def numbers(value, count, what):
+        try:
+            found = [float(v) for v in value.split(",")]
+        except ValueError:
+            fail(f"spring file: {what} is not a list of numbers")
+        if len(found) != count:
+            fail(f"spring file: {what} needs {count} numbers")
+        return tuple(found)
+
+    def node_of(name, what):
+        if name not in by_name:
+            fail(f"spring file: {what} names a node that is not in the model: {name}")
+        return by_name[name]
+
+    children = {}
+
+    def count(n, depth=0):
+        if n in children:
+            return children[n]
+        if depth > len(nodes):
+            return 1
+        children[n] = 1 + sum(count(c, depth + 1) for c in nodes[n].get("children", []) if isinstance(c, int) and 0 <= c < len(nodes))
+        return children[n]
+
+    colliders = {}
+    for kind, name, keys in sections:
+        if kind == "collider":
+            node = node_of(keys.get("node", ""), f"collider {name}")
+            offset = numbers(keys.get("offset", "0, 0, 0"), 3, f"offset of collider {name}")
+            try:
+                radius = float(keys.get("radius", ""))
+            except ValueError:
+                fail(f"spring file: collider {name} needs a radius")
+            tail = numbers(keys["tail"], 3, f"tail of collider {name}") if "tail" in keys else None
+            colliders[name] = (node, offset, radius, tail)
+    if rules_only:
+        # The colliders that the [rule] sections add (the colliders of the clothes, for example), as (word, specs).
+        out = []
+        for kind, name, keys in sections:
+            if kind == "rule" and keys.get("colliders"):
+                refs = [c.strip() for c in keys["colliders"].split(",") if c.strip()]
+                for ref in refs:
+                    if ref not in colliders:
+                        fail(f"spring file: rule {name} names a collider that is not defined: {ref}")
+                out.append((name.lower(), [colliders[ref] for ref in refs]))
+        return out
+    chains = []
+    for kind, name, keys in sections:
+        if kind != "chain":
+            continue
+        if "joints" in keys:
+            path = [node_of(j.strip(), f"chain {name}") for j in keys["joints"].split(",") if j.strip()]
+        elif "root" in keys:
+            path = [node_of(keys["root"], f"chain {name}")]
+            while len(path) < SPRING_MAX_JOINTS:
+                kids = [c for c in nodes[path[-1]].get("children", []) if isinstance(c, int) and 0 <= c < len(nodes)]
+                if not kids:
+                    break
+                path.append(max(kids, key=count))
+        else:
+            fail(f"spring file: chain {name} needs root or joints")
+        specs = []
+        for ref in [c.strip() for c in keys.get("colliders", "").split(",") if c.strip()]:
+            if ref not in colliders:
+                fail(f"spring file: chain {name} names a collider that is not defined: {ref}")
+            specs.append(colliders[ref])
+        try:
+            chains.append((path[:SPRING_MAX_JOINTS], float(keys.get("stiffness", 1.0)), float(keys.get("drag", 0.4)), float(keys.get("gravity", 0.0)), specs))
+        except ValueError:
+            fail(f"spring file: chain {name} has a number that is wrong")
+    return chains
+
+
+def clamp(value, low, high):
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return low
+    return low if not value == value else min(max(value, low), high)
+
+
 class SkinPlan:
     """The skeleton, the choice of joints and the clips of one model. A part of a model (one material) gets its own SKIN chunk from it, and
     all parts get the same SKEL and CLIP chunks. It holds plain data, so a process of a pool can take it."""
 
-    def __init__(self, doc, binary, joint_nodes, worlds, weight_lists, m, to_new, bones_text="", use_bones=True, fps=0, clips=True):
+    def __init__(self, doc, binary, joint_nodes, worlds, weight_lists, m, to_new, bones_text="", use_bones=True, fps=0, clips=True, spring=None, spring_text=None):
         nodes = ms.need_list(doc, "nodes")
         self.names = [str(nodes[n].get("name", f"joint{i}")) for i, n in enumerate(joint_nodes)]
         parents_all = find_parents(doc, joint_nodes)
@@ -585,6 +828,9 @@ class SkinPlan:
         self.root = self.index_of[keep[0]]
         self.hips = next((self.index_of[i] for i in self.order if self.bones_all[i] == 0), self.root)
         self.joint_count = len(joint_nodes)
+        self.rest_pos = world_pos
+        self.worlds = worlds
+        self.to_new = to_new
         self.parents_all = parents_all
         self.joint_nodes = joint_nodes
 
@@ -613,6 +859,137 @@ class SkinPlan:
             made = build_clips(doc, binary, joint_nodes, self.order, self.new_parent, fps, local_pose)
             if made:
                 self.clip = clip_chunk(made, self.order, self.index_of)
+        self.spring = self.spring_chunk(doc, spring, spring_text) if spring is not None else None
+
+    def spring_chunk(self, doc, match, text=None):
+        """The chunk SPRG for the chains of the file. Every chain is taken, with the numbers of the file. An entry of match is a rule: WORD or
+        WORD=stiffness,drag,gravity. A rule whose word is in the name of the root of a chain gives the numbers of that chain. With the entry "only" a
+        chain that no rule matches is left out.
+        A chain stops where a joint is not a child of the one before it in the skeleton, or has a bone of the game. A chain with a pivot that
+        moves in another chain, or with a joint that another chain moves, is left out. Return None when no chain is left."""
+        nodes = doc.get("nodes", [])
+        where = {node: i for i, node in enumerate(self.joint_nodes)}
+        rules, only = [], False
+        if text is not None:
+            match = list(match) + spring_file_rules(text)
+        for entry in match:
+            if entry.strip().lower() == "only":
+                only = True
+                continue
+            word, _, numbers = entry.partition("=")
+            try:
+                values = [None if v.strip() == "-" else float(v) for v in numbers.split(",")] if numbers else []
+            except ValueError:
+                fail("a spring rule has a number that is wrong")
+            if len(values) not in (0, 3):
+                fail("a spring rule is WORD or WORD=stiffness,drag,gravity")
+            rules.append((word.strip().lower(), values))
+        chains = []
+        from_file = text is not None and spring_file_has_chains(text)
+        extras = spring_file_roots(doc, text, rules_only=True) if text is not None else []
+        for path, stiffness, drag, gravity, specs in (spring_file_roots(doc, text) if from_file else spring_roots(doc)):
+            name = str(nodes[path[0]].get("name", "")).lower()
+            # The first rule whose word is in the name of the root decides. A rule with three numbers replaces the numbers of the file.
+            found = next((values for word, values in rules if word in name), None)
+            specs = list(specs) + [spec for word, more in extras if word in name for spec in more]
+            if only and found is None:
+                continue
+            if found:
+                stiffness, drag, gravity = (old if new is None else new for old, new in zip((stiffness, drag, gravity), found))
+            # A joint at the start that the skeleton dropped (no weight) is skipped: the chain starts at the first joint that stays.
+            path = list(path)
+            while path and (path[0] not in where or where[path[0]] not in self.index_of):
+                path.pop(0)
+            if not path:
+                continue
+            root = where[path[0]]
+            pivot = self.new_parent[root]
+            if pivot == -1:
+                continue
+            ids, last = [self.index_of[pivot]], pivot
+            for node in path:
+                i = where.get(node)
+                if i is None or i not in self.index_of or self.new_parent[i] != last or self.bones_all[i] is not None:
+                    break
+                ids.append(self.index_of[i])
+                last = i
+            if len(ids) >= 2:
+                chains.append((ids, clamp(stiffness, 0.0, 4.0), clamp(drag, 0.0, 1.0), clamp(gravity, 0.0, 20.0), specs))
+        moving = set()
+        kept = []
+        for ids, *numbers in chains:
+            if any(j in moving for j in ids[1:]) or len(kept) >= SPRING_MAX_CHAINS:
+                continue
+            moving.update(ids[1:])
+            kept.append((ids, *numbers))
+        kept = [c for c in kept if c[0][0] not in moving]
+        if not kept:
+            return None
+        table, masks = [], []
+        for ids, stiffness, drag, gravity, specs in kept:
+            mask = 0
+            for sphere in self.collider_spheres(doc, specs):
+                key = (sphere[0], round(sphere[1][0], 4), round(sphere[1][1], 4), round(sphere[1][2], 4), round(sphere[2], 4))
+                if key not in table:
+                    if len(table) >= SPRING_MAX_COLLIDERS:
+                        continue
+                    table.append(key)
+                mask |= 1 << table.index(key)
+            masks.append(mask)
+        out = bytearray(struct.pack("<I", len(kept)))
+        for (ids, stiffness, drag, gravity, _), mask in zip(kept, masks):
+            out += struct.pack("<IfffI", len(ids), stiffness, drag, gravity, mask) + b"".join(struct.pack("<I", j) for j in ids)
+        out += struct.pack("<I", len(table))
+        for joint, ox, oy, oz, radius in table:
+            out += struct.pack("<I4f", joint, ox, oy, oz, radius)
+        return bytes(out)
+
+    def collider_spheres(self, doc, specs):
+        """The colliders of a chain as spheres: [(joint index in the skeleton, offset from the joint at rest, radius)]. A collider is fixed to the
+        nearest joint that stays, at or above its node. A capsule becomes a few spheres on its line. A sphere that does not fit the limits of the
+        chunk is left out."""
+        nodes = doc.get("nodes", [])
+        parent_node = {}
+        for index, node in enumerate(nodes):
+            for child in node.get("children", []):
+                if isinstance(child, int) and not isinstance(child, bool) and 0 <= child < len(nodes):
+                    parent_node[child] = index
+        where = {node: i for i, node in enumerate(self.joint_nodes)}
+        zero, one = self.to_new((0.0, 0.0, 0.0)), self.to_new((1.0, 0.0, 0.0))
+        unit = math.dist(zero, one)
+        found = []
+        for node, offset, radius, tail in specs:
+            at, target, hops = node, None, 0
+            while at is not None and hops <= len(nodes):
+                if at in where:
+                    i = where[at]
+                    target = i if i in self.index_of else self.heir.get(i)
+                    break
+                at, hops = parent_node.get(at), hops + 1
+            if target is None or target not in self.index_of:
+                continue
+            m = self.worlds[node]
+
+            def place(o):
+                w = (m[0] * o[0] + m[4] * o[1] + m[8] * o[2] + m[12], m[1] * o[0] + m[5] * o[1] + m[9] * o[2] + m[13],
+                     m[2] * o[0] + m[6] * o[1] + m[10] * o[2] + m[14])
+                return self.to_new(w)
+
+            centers = [place(offset)]
+            try:
+                size = float(radius) * unit
+            except (TypeError, ValueError):
+                continue
+            if tail is not None:
+                end = place(tail)
+                count = min(6, max(2, math.ceil(math.dist(centers[0], end) / max(size, 1e-6)) + 1))
+                centers = [tuple(a + (b - a) * k / (count - 1) for a, b in zip(centers[0], end)) for k in range(count)]
+            for c in centers:
+                rest = self.rest_pos[target]
+                off = tuple(c[k] - rest[k] for k in range(3))
+                if size >= 0.005 and all(abs(v) <= 4.0 for v in off) and size == size:
+                    found.append((self.index_of[target], off, min(size, 1.0)))
+        return found
 
     def reduce(self, entries):
         """The weights of a place after the joints are cut: [(index in the skeleton, weight)], at most 4, largest first, as 8 bit numbers
@@ -647,6 +1024,8 @@ class SkinPlan:
         body = model + mc.chunk(b"SKEL", self.skel) + mc.chunk(b"SKIN", self.skin_chunk(weight_lists))
         if self.clip is not None:
             body += mc.chunk(b"CLIP", self.clip)
+        if self.spring is not None:
+            body += mc.chunk(b"SPRG", self.spring)
         if len(body) > mc.MAX_FILE:
             fail("a part is larger than 1 MB with the skin and the clips. Use --clip-fps with a lower number, or fewer clips")
         return body
@@ -667,14 +1046,14 @@ def convert_document(doc, binary, scale, axes, flip_v, bones_text, use_bones, sk
     return plan.add_to_part(mc.write_csm2(mesh, False), influence)
 
 
-def split_plan_factory(bones_text="", use_bones=True, fps=0, clips=True):
+def split_plan_factory(bones_text="", use_bones=True, fps=0, clips=True, spring=None, spring_text=None):
     """For model_split.convert(skin=...): builds the plan from the groups of the file, after the fit into the cube."""
     def make(doc, binary, groups, info, to_new, factor, rows):
         if "joints" not in info:
             fail("the file has no skin. Use tools/model_split.py without --skin")
         m = axes_matrix(rows, 1.0)
         lists = [e for g in groups.values() for e in g.weights]
-        return SkinPlan(doc, binary, info["joints"], info["worlds"], lists, m, to_new, bones_text, use_bones, fps, clips)
+        return SkinPlan(doc, binary, info["joints"], info["worlds"], lists, m, to_new, bones_text, use_bones, fps, clips, spring, spring_text)
     return make
 
 
@@ -728,6 +1107,13 @@ def clip_chunk(clips, order, index_of):
     return bytes(out)
 
 
+def spring_words(text):
+    if text is None:
+        return None
+    """The words of --spring: "all", or items split by ";" (a comma is inside a rule): WORD or WORD=stiffness,drag,gravity."""
+    return [] if text.strip().lower() == "all" else [w.strip() for w in text.replace("|", ";").split(";") if w.strip()]
+
+
 def main(argv):
     parser = argparse.ArgumentParser(description="Convert a rigged .glb or .vrm model to a CSMo version 2 file with skin and clips.")
     parser.add_argument("input")
@@ -740,6 +1126,8 @@ def main(argv):
     parser.add_argument("--skin", type=int, default=0, help="the number of the skin of the file")
     parser.add_argument("--clip-fps", type=float, default=0.0, help="sample the clips at this rate")
     parser.add_argument("--no-clips", action="store_true")
+    parser.add_argument("--spring", action="store_true", help="write spring bones, from the VRM data of the file")
+    parser.add_argument("--spring-file", metavar="FILE", help="write spring bones, with a small file of rules, chains and colliders (see spring_file_roots)")
     parser.add_argument("--split", action="store_true",
                         help="the output is a folder: one part for each material with its picture, as tools/model_split.py, all with one skeleton")
     parser.add_argument("--prefix", default="part", help="with --split, the name of the parts")
@@ -750,7 +1138,8 @@ def main(argv):
         text = Path(args.bones).read_text(encoding="utf-8") if args.bones else ""
         if args.split:
             files = ms.convert(Path(args.input).read_bytes(), args.prefix, total=args.tris, axes=args.map, flip_v=not args.flip_v, dds=args.dds,
-                               skin=split_plan_factory(text, not args.no_bones, args.clip_fps, not args.no_clips))
+                               skin=split_plan_factory(text, not args.no_bones, args.clip_fps, not args.no_clips, [] if (args.spring or args.spring_file) else None,
+                                                  Path(args.spring_file).read_text(encoding="utf-8") if args.spring_file else None))
             for name, data in files.items():
                 target = Path(args.output) / name
                 target.parent.mkdir(parents=True, exist_ok=True)

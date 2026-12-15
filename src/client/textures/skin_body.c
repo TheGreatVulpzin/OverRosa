@@ -24,10 +24,13 @@
 #include "asset_ids.h"
 #include "body_records.h"
 #include "client.h"
+#include "collide.h"
 #include "content_limits.h"
 #include "media_check.h"
 #include "skin_pose.h"
+#include "skin_spring.h"
 #include "sr_os.h"
+#include "textures/prop_clips.h"
 #include "sr_runtime.h"
 #include "textures/loaders.h"
 #include "textures/model_chunks.h"
@@ -74,6 +77,13 @@ static struct {
     uint8_t posed[CONTENT_SKIN_HUMANS];
     BodyRecord record;      /* the record of the server (S5d): its keys win over model/<name>.ini */
     int has_record;
+    CsmView spring_view;    /* the chunk SPRG of the first part: hair, a tail, a skirt */
+    SkinSkeleton spring_skeleton;
+    int has_spring;
+    unsigned spring_mask;   /* the keys spring_stiffness, spring_drag, spring_gravity of model/<name>.ini that are set */
+    float spring_tune[3];
+    SpringState spring[CONTENT_SKIN_HUMANS];
+    double spring_time[CONTENT_SKIN_HUMANS];
     float hits[15];         /* the chunk HITS of the first part */
     int has_hits;
 } g;
@@ -198,6 +208,7 @@ static void read_settings(const char *name)
     g.shoulder = 0.3f;
     g.dual = 0;
     g.unworn = 0;
+    g.spring_mask = 0;
     snprintf(path, sizeof path, "model/%s.ini", name);
     handle = asset_open(path);
     if (handle == NULL)
@@ -239,6 +250,12 @@ static void read_settings(const char *name)
             for (at = value; *at != 0; at++)
                 if (*at >= '0' && *at < '0' + CONTENT_SKIN_PARTS)
                     g.unworn |= 1u << (*at - '0');
+        } else if (!strcmp(line, "spring_stiffness") || !strcmp(line, "spring_drag") || !strcmp(line, "spring_gravity")) {
+            /* A value that replaces the number of every chain of the model. The range is cut in skin_spring_tune. */
+            const int k = !strcmp(line, "spring_stiffness") ? 0 : (!strcmp(line, "spring_drag") ? 1 : 2);
+
+            g.spring_tune[k] = (float)atof(value);
+            g.spring_mask |= 1u << k;
         } else if (!strcmp(line, "skinning")) {
             g.dual = !strcmp(value, "dual");
         } else if (!strcmp(line, "hands"))
@@ -373,6 +390,10 @@ int skin_body_load(const char *name)
                 return 0;
             }
             g.has_hits = media_csm_hits(part->file, part->file_size, g.hits);
+            if (view.have_spring) {
+                g.spring_view = view;
+                g.has_spring = 1;
+            }
             if (g.hands == HANDS_FIT)
                 skin_rig_arm_scale(&g.rig);
         }
@@ -388,6 +409,13 @@ int skin_body_load(const char *name)
     if (g.parts > 0 && g.hands == HANDS_FIT)
         skin_rig_arm_apply(&g.rig);
     g.rig.shoulder_share = g.shoulder;
+    if (g.has_spring) {
+        /* The chains read the places at rest of the rig, which is the one that the fit of the arms left. */
+        g.spring_skeleton.joints = g.rig.joints;
+        memcpy(g.spring_skeleton.rest_t, g.rig.rest_t, sizeof g.spring_skeleton.rest_t);
+        if (getenv("SR_SKIN_NOSPRING") != NULL)
+            g.has_spring = 0;
+    }
     for (p = 0; p < g.parts; p++)
         classify_part(&g.part[p]);
     return g.parts;
@@ -546,6 +574,23 @@ int skin_body_pose(int human, const Human *state, int first_person)
     hips[1] = state->bones[0].pos.y;
     hips[2] = state->bones[0].pos.z;
     skin_rig_pose(&g.rig, turn, hips, joints);
+    if (g.has_spring) {
+        /* The pose is in the space of the world, so a human that moves leaves its hair behind with no shift. A time of 0 (a second call in the same
+         * frame) leaves the hair where it is. */
+        static const float down[3] = {0.0f, -1.0f, 0.0f};
+        const double now = prop_clips_clock();
+        const float dt = g.spring[human].ready ? (float)(now - g.spring_time[human]) : 0.0f;
+
+        g.spring_time[human] = now;
+        /* The floor is under the feet: the lowest sole of the two feet. A tail or a skirt that hangs low lies on it. */
+        {
+            const float left = state->bones[11].pos.y - human_hit_radius(11), right = state->bones[14].pos.y - human_hit_radius(14);
+
+            skin_spring_floor(&g.spring[human], 1, left < right ? left : right);
+        }
+        skin_spring_tune(&g.spring[human], g.spring_mask, g.spring_tune[0], g.spring_tune[1], g.spring_tune[2]);
+        skin_spring_step(&g.spring[human], &g.spring_skeleton, &g.spring_view, joints, dt, NULL, down, joints);
+    }
     for (c = 0; c < 2; c++) {
         const int bone = c == 0 ? 5 : 8;
         const vec3 *game = &state->bones[bone].pos;

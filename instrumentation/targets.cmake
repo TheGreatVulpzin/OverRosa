@@ -266,6 +266,18 @@ target_compile_options(test_media_check PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(test_media_check PRIVATE _CRT_SECURE_NO_WARNINGS)
 
 # Test of the pose rule of a skinned model (src/common/skin_pose.c) against the numbers of tools/skin_retarget.py.
+# The spring bones (slice S5c).
+add_executable(test_skin_spring instrumentation/tests/test_skin_spring.c src/common/skin_spring.c src/common/skin_clip.c src/common/skin_pose.c src/common/media_check.c src/common/dds_decode.c)
+target_include_directories(test_skin_spring PRIVATE src/common)
+target_compile_options(test_skin_spring PRIVATE /W4 /WX /utf-8)
+target_compile_definitions(test_skin_spring PRIVATE _CRT_SECURE_NO_WARNINGS)
+
+# The clip sampler (slice S5c).
+add_executable(test_skin_clip instrumentation/tests/test_skin_clip.c src/common/skin_clip.c src/common/skin_spring.c src/common/skin_pose.c src/common/media_check.c src/common/dds_decode.c)
+target_include_directories(test_skin_clip PRIVATE src/common)
+target_compile_options(test_skin_clip PRIVATE /W4 /WX /utf-8)
+target_compile_definitions(test_skin_clip PRIVATE _CRT_SECURE_NO_WARNINGS)
+
 add_executable(test_skin_pose instrumentation/tests/test_skin_pose.c src/common/skin_pose.c src/common/media_check.c src/common/dds_decode.c)
 target_include_directories(test_skin_pose PRIVATE src/common instrumentation/tests)
 target_compile_options(test_skin_pose PRIVATE /W4 /WX /utf-8)

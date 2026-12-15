@@ -914,6 +914,133 @@ static void test_hits(void)
     check("hits: a model with no HITS chunk", media_check_csm(m.bytes, m.size, &view) == NULL && !view.have_hits && media_csm_hits(m.bytes, m.size, radii) == 0);
 }
 
+/* The chunk SPRG: chains of joints and colliders. Four joints: 0 root (bone 0), 1 child of 0 (no bone), 2 child of 1 (no bone), 3 child of 0 (no bone).
+ * The chain is 0, 1, 2. After it: "colliders" spheres on joint 0 (the first one is good). Return the offset of the chunk body. */
+static size_t make_spring_model(Buffer *m, uint32_t chains_count, uint32_t colliders)
+{
+    size_t p, i, at, size = 4 + 20 + 12 + 4 + (size_t)colliders * 20;
+
+    make_csm2(m, 0, 0, 0);
+    p = m->size;
+    p = add_chunk(m, p, "SKEL", 4 + 4 * 36);
+    put_le(m->bytes + p, 4);
+    put_joint(m->bytes + p + 4, -1, 0, 0.0f, 0.0f, 0.0f, 1.0f);
+    put_joint(m->bytes + p + 40, 0, 0xffffffffu, 0.0f, 0.0f, 0.0f, 1.0f);
+    put_joint(m->bytes + p + 76, 1, 0xffffffffu, 0.0f, 0.0f, 0.0f, 1.0f);
+    put_joint(m->bytes + p + 112, 0, 0xffffffffu, 0.0f, 0.0f, 0.0f, 1.0f);
+    p += 4 + 144;
+    p = add_chunk(m, p, "SKIN", 24);
+    for (i = 0; i < 3; i++) {
+        m->bytes[p + i * 8] = 0;
+        m->bytes[p + i * 8 + 1] = 1;
+        m->bytes[p + i * 8 + 4] = 200;
+        m->bytes[p + i * 8 + 5] = 55;
+    }
+    p += 24;
+    at = add_chunk(m, p, "SPRG", (uint32_t)size);
+    memset(m->bytes + at, 0, size);
+    put_le(m->bytes + at, chains_count);
+    put_le(m->bytes + at + 4, 3);
+    put_f32(m->bytes + at + 8, 1.0f);
+    put_f32(m->bytes + at + 12, 0.2f);
+    put_f32(m->bytes + at + 16, 9.8f);
+    put_le(m->bytes + at + 20, colliders > 0 ? 1u : 0u);
+    put_le(m->bytes + at + 24, 0);
+    put_le(m->bytes + at + 28, 1);
+    put_le(m->bytes + at + 32, 2);
+    put_le(m->bytes + at + 36, colliders);
+    for (i = 0; i < colliders; i++) {
+        put_le(m->bytes + at + 40 + i * 20, 0);
+        put_f32(m->bytes + at + 44 + i * 20, 0.1f);
+        put_f32(m->bytes + at + 48 + i * 20, 0.0f);
+        put_f32(m->bytes + at + 52 + i * 20, 0.0f);
+        put_f32(m->bytes + at + 56 + i * 20, 0.2f);
+    }
+    m->size = at + size;
+    return at;
+}
+
+static void test_spring(void)
+{
+    static Buffer m;
+    CsmView view;
+    size_t at = make_spring_model(&m, 1, 1);
+
+    check("spring: good", media_check_csm(m.bytes, m.size, &view) == NULL && view.have_spring && view.springs == 1 && view.spring == m.bytes + at);
+    make_spring_model(&m, 1, 0);
+    check("spring: good with no collider", media_check_csm(m.bytes, m.size, NULL) == NULL);
+    make_spring_model(&m, 0, 1);
+    check("spring: no chain", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    make_spring_model(&m, 65, 1);
+    check("spring: 65 chains", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    at = make_spring_model(&m, 1, 1);
+    put_le(m.bytes + at + 4, 1);
+    check("spring: a chain of 1 joint", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    put_le(m.bytes + at + 4, 17);
+    check("spring: a chain of 17 joints", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    put_le(m.bytes + at + 4, 3);
+    put_f32(m.bytes + at + 8, 4.5f);
+    check("spring: stiffness over 4", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    put_f32(m.bytes + at + 8, 1.0f);
+    put_f32(m.bytes + at + 12, 1.5f);
+    check("spring: drag over 1", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    put_f32(m.bytes + at + 12, 0.2f);
+    put_f32(m.bytes + at + 16, -1.0f);
+    check("spring: a negative gravity", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    put_le(m.bytes + at + 16, 0x7fc00000u);
+    check("spring: gravity that is not a number", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    put_f32(m.bytes + at + 16, 9.8f);
+    put_le(m.bytes + at + 32, 3);
+    check("spring: a joint that is not a child of the one before", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    put_le(m.bytes + at + 32, 9);
+    check("spring: a joint that does not exist", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    put_le(m.bytes + at + 32, 2);
+    put_le(m.bytes + at + 24, 1);
+    check("spring: the pivot is also a joint that moves", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    put_le(m.bytes + at + 24, 0);
+    check("spring: restored", media_check_csm(m.bytes, m.size, NULL) == NULL);
+    put_le(m.bytes + at + 20, 2);
+    check("spring: a chain uses a collider that does not exist", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    put_le(m.bytes + at + 20, 1);
+    put_le(m.bytes + at + 40, 9);
+    check("spring: a collider on a joint that does not exist", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    put_le(m.bytes + at + 40, 0);
+    put_f32(m.bytes + at + 44, 9.0f);
+    check("spring: an offset that is out of range", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    put_f32(m.bytes + at + 44, 0.1f);
+    put_f32(m.bytes + at + 56, 0.0f);
+    check("spring: a radius of 0", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    put_f32(m.bytes + at + 56, 2.0f);
+    check("spring: a radius over 1", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    put_le(m.bytes + at + 56, 0x7fc00000u);
+    check("spring: a radius that is not a number", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    put_f32(m.bytes + at + 56, 0.2f);
+    put_le(m.bytes + at + 36, 33);
+    check("spring: 33 colliders", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    put_le(m.bytes + at + 36, 2);
+    check("spring: the colliders are cut", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    put_le(m.bytes + at + 36, 0);
+    check("spring: bytes after the last collider", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    /* A bone on a joint that moves: joint 1 gets bone 3. */
+    at = make_spring_model(&m, 1, 1);
+    {
+        size_t skel = 8;
+
+        while (memcmp(m.bytes + skel, "SKEL", 4) != 0)
+            skel++;
+        put_le(m.bytes + skel + 8 + 4 + 36 + 4, 3);
+        check("spring: a joint that moves has a bone", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    }
+    at = make_spring_model(&m, 1, 1);
+    m.size -= 4;
+    put_le(m.bytes + at - 4, 4 + 20 + 12 + 4 + 16);
+    check("spring: the last collider is cut", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    make_spring_model(&m, 2, 1);
+    check("spring: a second chain that is not there", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    make_skinned(&m, 0);
+    check("spring: a model with no SPRG chunk", media_check_csm(m.bytes, m.size, &view) == NULL && !view.have_spring && view.spring == NULL);
+}
+
 /* The chunk HIDE: one byte for each triangle. make_csm2 has one triangle. */
 static void test_hide(void)
 {
@@ -1084,6 +1211,7 @@ int main(void)
     test_skin();
     test_hide();
     test_hits();
+    test_spring();
     test_sounds();
     test_pictures();
     test_dds();

@@ -1,0 +1,17 @@
+# Spring bones while the avatar walks, jumps and lands (S5c), in the Demo. The view is the third person debug view (the key X): the camera
+# stays 4 units behind the head and does not turn, so the look of 90 degrees shows the player from the side. The player walks back (the
+# key S), because a car stands in front of it. Run it with the folder of the avatar after tools/skin_spring.py, and again with
+# SR_SKIN_NOSPRING=1:
+#   python -I tools/smoke_script.py tools/smoke/springs_walk.txt --files work/avatar/fit20
+env SR_SKIN_BODY=ds
+click Demo
+wait 40
+view third
+look 90 0
+wait 40
+keys none 30 rest 6
+keys s 60 walk 4
+keys s+space 30 jump 3
+keys none 60 land 4
+keys none 30 still 10
+leave
