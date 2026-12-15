@@ -64,6 +64,7 @@ Checked in the code on 2026-12-04:
 | S9 | The SDK for a person and for an AI: one command, JSON output, a check with the rules of the client, schemas, examples | Not affected | No | Not started (parts exist: `model_split --list`, `--skip`, `--settings`) |
 | S10 | A tool for modders (a screen over the SDK of S9) | Not affected | No | Idea, after S9 |
 | S11 | The compatibility pipeline: OpenSubRosa, OverRosa and SubVulpes move together and nothing breaks | Not affected | Yes, for the conformance run | Not started |
+| S12 | Texts of the game as data: names of weapons, items and other things, and companies (add, rename, remove, tied to the map) | Refused or held | Yes | Idea, written 2026-12-14 |
 
 ### Done and missing (2026-12-04, updated 2026-12-13)
 
@@ -156,6 +157,25 @@ Built (2026-12-10), with three more primitives that the owner asked for: a camer
 - Not built yet: rules that put a new item in a building of another kind (they need the server of SubVulpes) and a smoke scenario that buys and fires the gun.
 - Test: a mod with one gun. A test compares the record that the server reads with the record that the client reads. A smoke scenario buys the gun and fires it. A synthetic test in the game checks with a new item.
 - Risk: this slice touches the simulation of the game. Run the checks of the shared game code.
+
+### S12. Texts of the game as data (idea, written 2026-12-14)
+
+The owner wants a better way to change the texts of the game. A mod must be able to:
+
+- change and show the name of a weapon, an item, and other things that have a name in the game (a car, a place, a menu line);
+- add companies, rename them, or remove them. The companies are part of the map (S5b): the map says which buildings belong to a company, so a mod that removes a company must also say what its buildings become;
+- other texts of the game, such as the lines of the mission screen that now say "Megacorp" and "corporation".
+
+Draft of the design, to settle before any code:
+
+- One file kind, `text/<file>.ini` (a new slot of the fixed table, with limits), with a section for each group of texts: `[names]`, `[companies]`, `[lines]`. The key is a stable id (for an item, its record name from S3), the value is the text.
+- Every text has a size limit and a character set (the font of the game), and the client checks each one. A text is data only, never code.
+- A name from a record (`name=` in `items/*.ini`) stays the first choice. S12 covers the base things that have no record: the 27 base items, the base cars, and the fixed lines.
+- A language is a mod. Two mods that change the same text follow the order of the offer (the later wins).
+- Companies need a company table with a limit, like the item table. The map (S5b meta chunk) points at a company by number, and a map with a removed company needs a stand-in rule (S7).
+- A vanilla client keeps the base texts, so a server with this mod holds or refuses it, like S3.
+
+Open questions: where the game keeps each text today (the hook list in `docs/hooks.md`), how many companies the code allows, and whether a name change must reach the plugin API of SubVulpes.
 
 ### S4. Cars from templates
 
