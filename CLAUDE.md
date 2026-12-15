@@ -8,6 +8,7 @@ OverRosa: the Sub Rosa client that loads assets from the server. Plan: `docs/pla
 
 ## Rules
 
+- **Study the prior art before you design.** Before a slice gets its design or a new format, look at how other projects solved it: modding systems and file formats of other games, GDC talks and postmortems, open source engines, and scientific papers (for example on skinning, animation, mesh simplification, sandboxing and networking). Write what you found and why you chose it (a short list with the links) in the section of the slice in `docs/modular.md`. Prefer a pattern that is already proven and standard over a new one, and say so when OverRosa differs.
 - **Keep the plan current.** `docs/modular.md` is the plan. Its status table (section 4) is the one place that says what is built and what is missing. In the same commit as the work, update that row, fix a line of a slice that is no longer true, and move a note that went stale to `docs/modular-history.md` or delete it. A change of the API of the host also needs a line in `docs/changes-for-hosts.md`. Before you start a slice, check its section against the code: the plan has been wrong before.
 
 - A server never sends code or an arbitrary file. Only data for slots of the fixed table, with limits.
