@@ -23,6 +23,7 @@ $checksum = "$zip.sha256"
 
 $sources = [ordered]@{
     'overrosa_pack.exe' = 'build\hook\overrosa_pack.exe'
+    'overrosa_drop.exe' = 'build\hook\overrosa_drop.exe'
     'pack_mod.py' = 'tools\pack_mod.py'
     'model_convert.py' = 'tools\model_convert.py'
     'model_split.py' = 'tools\model_split.py'
@@ -45,6 +46,7 @@ OverRosa SDK
 
 pack_mod.py <source folder> <mods folder>   builds the folder of a mod and checks it (needs Python 3).
 overrosa_pack.exe <mods folder>             checks every mod in a folder with the rules of the host and the client.
+overrosa_drop.exe <folder>                  drops each vehicle of the mods with the physics of the game and refuses a body that folds (the folder holds overrosa\mods\<id>).
 model_convert.py                            turns a .glb or .obj model into a .csm file.
 model_split.py                              turns a rigged .glb or .vrm model into one part for each material (needs mesh_simplify.py and model_convert.py; --dds needs dds_encode.py and numpy).
 

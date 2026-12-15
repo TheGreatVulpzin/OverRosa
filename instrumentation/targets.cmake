@@ -432,6 +432,18 @@ target_compile_options(test_vehicle_mods PRIVATE /W4 /WX /utf-8 /arch:IA32)
 target_link_options(test_vehicle_mods PRIVATE /LARGEADDRESSAWARE)
 set_property(TARGET test_vehicle_mods PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
+# The drop test of the pack tool: builds each vehicle of the mods of a folder with the physics of the game and drops it (docs/pack.md).
+add_executable(overrosa_drop src/tools/overrosa_drop.c
+    instrumentation/standalone/memory.c instrumentation/standalone/image_024d.c
+    src/platform/x87_math.c src/platform/plat_imports.c
+    src/server/accounts.c src/server/events.c src/server/players.c ${SV_REWRITTEN_SOURCES} ${SV_STORAGE_SOURCES})
+target_include_directories(overrosa_drop PRIVATE src/include src/standalone src/platform
+    instrumentation/runtime instrumentation/standalone ${SV_REWRITTEN_INCLUDES})
+target_compile_definitions(overrosa_drop PRIVATE _CRT_SECURE_NO_WARNINGS SR_STANDALONE SR_OVERROSA_TABLES)
+target_compile_options(overrosa_drop PRIVATE /W4 /WX /utf-8 /arch:IA32)
+target_link_options(overrosa_drop PRIVATE /LARGEADDRESSAWARE)
+set_property(TARGET overrosa_drop PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
 # The cost of the wide tables of items and objects: prints numbers, not in CI.
 add_executable(bench_entities instrumentation/tests/bench_entities.c
     instrumentation/standalone/memory.c instrumentation/standalone/image_024d.c
