@@ -39,8 +39,184 @@ static int indices_ok(const uint8_t *bytes, size_t count, uint32_t vertices)
 #define TAG(a, b, c, d) ((uint32_t)(a) | (uint32_t)(b) << 8 | (uint32_t)(c) << 16 | (uint32_t)(d) << 24)
 
 enum { TAG_VERT = TAG('V', 'E', 'R', 'T'), TAG_TRIS = TAG('T', 'R', 'I', 'S'), TAG_TEXC = TAG('T', 'E', 'X', 'C'),
-       TAG_SHAD = TAG('S', 'H', 'A', 'D'), TAG_NORM = TAG('N', 'O', 'R', 'M') };
-enum { HAVE_VERT = 1, HAVE_TRIS = 2, HAVE_TEXC = 4, HAVE_SHAD = 8, HAVE_NORM = 16 };
+       TAG_SHAD = TAG('S', 'H', 'A', 'D'), TAG_NORM = TAG('N', 'O', 'R', 'M'), TAG_SKEL = TAG('S', 'K', 'E', 'L'),
+       TAG_SKIN = TAG('S', 'K', 'I', 'N'), TAG_CLIP = TAG('C', 'L', 'I', 'P') };
+enum { HAVE_VERT = 1, HAVE_TRIS = 2, HAVE_TEXC = 4, HAVE_SHAD = 8, HAVE_NORM = 16, HAVE_SKEL = 32, HAVE_SKIN = 64, HAVE_CLIP = 128 };
+
+/* ---- skin and clips (slice S5c, layouts in media_check.h) ---- */
+
+static float float_le(const uint8_t *bytes)
+{
+    const uint32_t word = word_le(bytes);
+    float value;
+
+    memcpy(&value, &word, sizeof value);
+    return value;
+}
+
+/* True when the 4 floats are a unit quaternion within 1 percent. */
+static int quaternion_ok(const uint8_t *bytes)
+{
+    float length = 0.0f;
+    int i;
+
+    if (!floats_finite(bytes, 4))
+        return 0;
+    for (i = 0; i < 4; i++)
+        length += float_le(bytes + (size_t)i * 4) * float_le(bytes + (size_t)i * 4);
+    return length > 0.98f && length < 1.02f;
+}
+
+static const char *check_skeleton(const uint8_t *skel, size_t size, uint32_t *joints, uint32_t *bone_mask)
+{
+    uint32_t count, i;
+
+    if (size < 4)
+        return "the SKEL chunk is too short";
+    count = word_le(skel);
+    if (count == 0 || count > MEDIA_SKIN_MAX_JOINTS)
+        return "the SKEL chunk has no joint or more than 64";
+    if (size != 4 + (size_t)count * MEDIA_SKIN_JOINT_SIZE)
+        return "the SKEL chunk has a wrong size";
+    *bone_mask = 0;
+    for (i = 0; i < count; i++) {
+        const uint8_t *joint = skel + 4 + (size_t)i * MEDIA_SKIN_JOINT_SIZE;
+        const int32_t parent = (int32_t)word_le(joint);
+        const uint32_t bone = word_le(joint + 4);
+
+        if (parent < -1 || (parent >= 0 && (uint32_t)parent >= i) || (i == 0 && parent != -1))
+            return "a joint has a parent that does not come before it";
+        if (bone != MEDIA_SKIN_NO_BONE) {
+            if (bone >= MEDIA_SKIN_BONES)
+                return "a joint maps to a bone that does not exist";
+            if (*bone_mask & (1u << bone))
+                return "two joints map to the same bone";
+            *bone_mask |= 1u << bone;
+        }
+        if (!floats_finite(joint + 8, 3) || !quaternion_ok(joint + 20))
+            return "a joint has a number that is not finite or a rotation that is not a unit quaternion";
+    }
+    *joints = count;
+    return NULL;
+}
+
+static const char *check_skin(const uint8_t *skin, size_t size, uint32_t verts, uint32_t joints)
+{
+    uint32_t v;
+
+    if (size != (size_t)verts * MEDIA_SKIN_VERTEX_SIZE)
+        return "the SKIN chunk has a wrong size";
+    for (v = 0; v < verts; v++) {
+        const uint8_t *entry = skin + (size_t)v * MEDIA_SKIN_VERTEX_SIZE;
+        unsigned sum = 0;
+        int k;
+
+        for (k = 0; k < 4; k++) {
+            if (entry[k] >= joints)
+                return "a vertex uses a joint that does not exist";
+            sum += entry[4 + k];
+        }
+        if (sum != 255)
+            return "the weights of a vertex do not sum to 255";
+    }
+    return NULL;
+}
+
+/* Read "keys" keys of "width" floats each. The first float is the time: it rises and stays from 0 to "length". */
+static const char *check_keys(const uint8_t *keys, uint32_t count, unsigned width, float length)
+{
+    float last = -1.0f;
+    uint32_t k;
+
+    for (k = 0; k < count; k++) {
+        const uint8_t *key = keys + (size_t)k * width * 4;
+        const float time = float_le(key);
+
+        if (!floats_finite(key, width))
+            return "a key of a clip is not finite";
+        if (time < 0.0f || time > length || time <= last)
+            return "the times of a track do not rise inside the length of the clip";
+        last = time;
+        if (width == 5 && !quaternion_ok(key + 4))
+            return "a rotation key of a clip is not a unit quaternion";
+    }
+    return NULL;
+}
+
+static const char *check_clips(const uint8_t *clip, size_t size, uint32_t joints, uint32_t *clips)
+{
+    size_t at = 4;
+    uint32_t count, c, t, k;
+    char names[MEDIA_CLIP_MAX_CLIPS][MEDIA_CLIP_NAME_SIZE];
+
+    if (size < 4)
+        return "the CLIP chunk is too short";
+    count = word_le(clip);
+    if (count == 0 || count > MEDIA_CLIP_MAX_CLIPS)
+        return "the CLIP chunk has no clip or more than 16";
+    for (c = 0; c < count; c++) {
+        uint32_t tracks;
+        uint32_t used_low = 0, used_high = 0;
+        float length;
+
+        if (size - at < MEDIA_CLIP_NAME_SIZE + 8)
+            return "a clip is cut";
+        memcpy(names[c], clip + at, MEDIA_CLIP_NAME_SIZE);
+        for (k = 0; k < MEDIA_CLIP_NAME_SIZE && names[c][k] != 0; k++)
+            if (!((names[c][k] >= 'a' && names[c][k] <= 'z') || (names[c][k] >= '0' && names[c][k] <= '9') || names[c][k] == '_'))
+                return "the name of a clip has a character that is not allowed";
+        if (names[c][0] == 0)
+            return "a clip has no name";
+        for (; k < MEDIA_CLIP_NAME_SIZE; k++)
+            if (names[c][k] != 0)
+                return "the name of a clip has bytes after its end";
+        for (k = 0; k < c; k++)
+            if (memcmp(names[k], names[c], MEDIA_CLIP_NAME_SIZE) == 0)
+                return "two clips have the same name";
+        length = float_le(clip + at + MEDIA_CLIP_NAME_SIZE);
+        tracks = word_le(clip + at + MEDIA_CLIP_NAME_SIZE + 4);
+        if (!floats_finite(clip + at + MEDIA_CLIP_NAME_SIZE, 1) || length < MEDIA_CLIP_MIN_SECONDS || length > MEDIA_CLIP_MAX_SECONDS)
+            return "the length of a clip is out of range";
+        if (tracks > joints)
+            return "a clip has more tracks than joints";
+        at += MEDIA_CLIP_NAME_SIZE + 8;
+        for (t = 0; t < tracks; t++) {
+            uint32_t joint, rot_keys, pos_keys;
+            size_t need;
+            const char *why;
+
+            if (size - at < 12)
+                return "a track is cut";
+            joint = word_le(clip + at);
+            rot_keys = word_le(clip + at + 4);
+            pos_keys = word_le(clip + at + 8);
+            at += 12;
+            if (joint >= joints)
+                return "a track uses a joint that does not exist";
+            if (joint < 32 ? (used_low >> joint) & 1u : (used_high >> (joint - 32)) & 1u)
+                return "a clip has two tracks for one joint";
+            if (joint < 32)
+                used_low |= 1u << joint;
+            else
+                used_high |= 1u << (joint - 32);
+            if (rot_keys > MEDIA_CLIP_MAX_KEYS || pos_keys > MEDIA_CLIP_MAX_KEYS)
+                return "a track has more than 256 keys";
+            need = (size_t)rot_keys * 20 + (size_t)pos_keys * 16;
+            if (size - at < need)
+                return "the keys of a track are cut";
+            why = check_keys(clip + at, rot_keys, 5, length);
+            if (why == NULL)
+                why = check_keys(clip + at + (size_t)rot_keys * 20, pos_keys, 4, length);
+            if (why != NULL)
+                return why;
+            at += need;
+        }
+    }
+    if (at != size)
+        return "the CLIP chunk has bytes after its last clip";
+    *clips = count;
+    return NULL;
+}
 
 static const char *check_csm1(const uint8_t *file, size_t size, CsmView *view)
 {
@@ -79,8 +255,9 @@ static const char *check_csm1(const uint8_t *file, size_t size, CsmView *view)
 
 static const char *check_csm2(const uint8_t *file, size_t size, CsmView *view)
 {
-    const uint8_t *vert = NULL, *tris = NULL, *texc = NULL, *shad = NULL, *norm = NULL;
-    size_t vert_size = 0, tris_size = 0, texc_size = 0, shad_size = 0, norm_size = 0;
+    const uint8_t *vert = NULL, *tris = NULL, *texc = NULL, *shad = NULL, *norm = NULL, *skel = NULL, *skin = NULL, *clip = NULL;
+    size_t vert_size = 0, tris_size = 0, texc_size = 0, shad_size = 0, norm_size = 0, skel_size = 0, skin_size = 0, clip_size = 0;
+    uint32_t joints = 0, clips = 0, bone_mask = 0;
     unsigned have = 0;
     size_t at = MEDIA_CSM2_HEADER_SIZE, i;
     uint32_t verts, count, t;
@@ -106,6 +283,9 @@ static const char *check_csm2(const uint8_t *file, size_t size, CsmView *view)
         else if (tag == TAG_TEXC) { bit = HAVE_TEXC; data = &texc; data_size = &texc_size; }
         else if (tag == TAG_SHAD) { bit = HAVE_SHAD; data = &shad; data_size = &shad_size; }
         else if (tag == TAG_NORM) { bit = HAVE_NORM; data = &norm; data_size = &norm_size; }
+        else if (tag == TAG_SKEL) { bit = HAVE_SKEL; data = &skel; data_size = &skel_size; }
+        else if (tag == TAG_SKIN) { bit = HAVE_SKIN; data = &skin; data_size = &skin_size; }
+        else if (tag == TAG_CLIP) { bit = HAVE_CLIP; data = &clip; data_size = &clip_size; }
         if (bit != 0) {
             if (have & bit)
                 return "the model has the same chunk twice";
@@ -148,9 +328,35 @@ static const char *check_csm2(const uint8_t *file, size_t size, CsmView *view)
         if (norm_size != (size_t)verts * 12 || !floats_finite(norm, (size_t)verts * 3))
             return "the NORM chunk has a wrong size or a number that is not finite";
     }
+    if (have & (HAVE_SKIN | HAVE_CLIP)) {
+        if (!(have & HAVE_SKEL))
+            return "the model has a SKIN or CLIP chunk and no SKEL chunk";
+    }
+    if (have & HAVE_SKEL) {
+        const char *why = check_skeleton(skel, skel_size, &joints, &bone_mask);
+
+        if (why == NULL && (have & HAVE_SKIN))
+            why = check_skin(skin, skin_size, verts, joints);
+        if (why == NULL && (have & HAVE_CLIP))
+            why = check_clips(clip, clip_size, joints, &clips);
+        if (why != NULL)
+            return why;
+    }
     if (view != NULL) {
         memset(view, 0, sizeof *view);
         view->version = 2;
+        view->skel = skel;
+        view->skel_size = skel_size;
+        view->skin = skin;
+        view->skin_size = skin_size;
+        view->clip = clip;
+        view->clip_size = clip_size;
+        view->joints = joints;
+        view->clips = clips;
+        view->bone_mask = bone_mask;
+        view->have_skel = (have & HAVE_SKEL) != 0;
+        view->have_skin = (have & HAVE_SKIN) != 0;
+        view->have_clip = (have & HAVE_CLIP) != 0;
         view->verts = verts;
         view->tris = count;
         view->vert = vert;

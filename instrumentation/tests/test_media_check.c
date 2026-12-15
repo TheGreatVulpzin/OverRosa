@@ -804,9 +804,183 @@ static void test_catalog(void)
     check("problem: a bad picture", host_content_problem("texture/a.png", bad_png.bytes, bad_png.size) != NULL);
 }
 
+/* ---- skin and clips (S5c) ---- */
+
+/* One joint of a SKEL chunk: parent, bone, position, and a quaternion (x, y, z, w). */
+static void put_joint(uint8_t *at, int32_t parent, uint32_t bone, float qx, float qy, float qz, float qw)
+{
+    put_le(at, (uint32_t)parent);
+    put_le(at + 4, bone);
+    put_float(at + 8, 0.0f);
+    put_float(at + 12, 1.0f);
+    put_float(at + 16, 0.0f);
+    put_float(at + 20, qx);
+    put_float(at + 24, qy);
+    put_float(at + 28, qz);
+    put_float(at + 32, qw);
+}
+
+/* A model of version 2 with 3 vertices and 2 joints (a root for bone 0 and a child for bone 1), a SKIN chunk, and a CLIP chunk with
+ * one clip "walk" of 1 second that has one track (the joint 1) with 2 rotation keys and 1 position key. Offsets are kept in the
+ * variables so that a test changes one number. */
+typedef struct SkinModel {
+    size_t skel, skin, clip;
+} SkinModel;
+
+static SkinModel make_skinned(Buffer *m, int with_clip)
+{
+    SkinModel at;
+    size_t p, i;
+    uint8_t *clip;
+
+    make_csm2(m, 0, 0, 0);
+    p = m->size;
+    p = add_chunk(m, p, "SKEL", 4 + 2 * 36);
+    at.skel = p;
+    put_le(m->bytes + p, 2);
+    put_joint(m->bytes + p + 4, -1, 0, 0.0f, 0.0f, 0.0f, 1.0f);
+    put_joint(m->bytes + p + 40, 0, 1, 0.0f, 0.0f, 0.0f, 1.0f);
+    p += 4 + 72;
+    p = add_chunk(m, p, "SKIN", 24);
+    at.skin = p;
+    for (i = 0; i < 3; i++) {
+        m->bytes[p + i * 8] = 0;
+        m->bytes[p + i * 8 + 1] = 1;
+        m->bytes[p + i * 8 + 4] = 200;
+        m->bytes[p + i * 8 + 5] = 55;
+    }
+    p += 24;
+    at.clip = 0;
+    if (with_clip) {
+        const size_t size = 4 + 16 + 8 + 12 + 2 * 20 + 16;
+
+        p = add_chunk(m, p, "CLIP", (uint32_t)size);
+        at.clip = p;
+        clip = m->bytes + p;
+        put_le(clip, 1);
+        memcpy(clip + 4, "walk", 4);
+        put_float(clip + 20, 1.0f);
+        put_le(clip + 24, 1);
+        put_le(clip + 28, 1);
+        put_le(clip + 32, 2);
+        put_le(clip + 36, 1);
+        put_float(clip + 40, 0.0f);
+        put_float(clip + 56, 1.0f);
+        put_float(clip + 60, 0.5f);
+        put_float(clip + 76, 1.0f);
+        put_float(clip + 80, 0.5f);
+        put_float(clip + 84, 0.5f);
+        put_float(clip + 88, 0.0f);
+        put_float(clip + 92, 0.0f);
+        p += size;
+    }
+    m->size = p;
+    return at;
+}
+
+static void test_skin(void)
+{
+    static Buffer m;
+    CsmView view;
+    SkinModel at;
+    uint8_t keep[4];
+
+    at = make_skinned(&m, 1);
+    check("skin: good", media_check_csm(m.bytes, m.size, &view) == NULL && view.have_skel && view.have_skin && view.have_clip &&
+                            view.joints == 2 && view.clips == 1 && view.bone_mask == 3u);
+    make_skinned(&m, 0);
+    check("skin: no clip is fine", media_check_csm(m.bytes, m.size, &view) == NULL && !view.have_clip && view.clips == 0);
+    make_csm2(&m, 0, 0, 0);
+    check("skin: a model with no skin has no skeleton", media_check_csm(m.bytes, m.size, &view) == NULL && !view.have_skel && view.bone_mask == 0);
+
+    /* A SKIN or CLIP chunk with no SKEL chunk: the tag of SKEL is turned into an unknown tag, which a reader skips. */
+    make_skinned(&m, 1);
+    memcpy(m.bytes + at.skel - 8, "XKEL", 4);
+    check("skin: SKIN with no SKEL", media_check_csm(m.bytes, m.size, NULL) != NULL);
+
+    at = make_skinned(&m, 1);
+    put_le(m.bytes + at.skel, 0);
+    check("skin: no joint", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    put_le(m.bytes + at.skel, 65);
+    check("skin: 65 joints", media_check_csm(m.bytes, m.size, NULL) != NULL);
+
+    at = make_skinned(&m, 1);
+    put_le(m.bytes + at.skel + 40, 1);
+    check("skin: a joint is its own parent", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    at = make_skinned(&m, 1);
+    put_le(m.bytes + at.skel + 4, 0);
+    check("skin: the first joint has a parent", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    at = make_skinned(&m, 1);
+    put_le(m.bytes + at.skel + 44, 0);
+    check("skin: two joints on one bone", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    put_le(m.bytes + at.skel + 44, 15);
+    check("skin: bone 15", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    put_le(m.bytes + at.skel + 44, 0xffffffffu);
+    check("skin: a joint with no bone", media_check_csm(m.bytes, m.size, &view) == NULL && view.bone_mask == 1u);
+    at = make_skinned(&m, 1);
+    put_float(m.bytes + at.skel + 4 + 20, 0.5f);
+    put_float(m.bytes + at.skel + 4 + 32, 0.5f);
+    check("skin: a rotation that is not a unit quaternion", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    at = make_skinned(&m, 1);
+    put_le(m.bytes + at.skel + 4 + 12, 0x7fc00000u);
+    check("skin: a position that is not a number", media_check_csm(m.bytes, m.size, NULL) != NULL);
+
+    at = make_skinned(&m, 1);
+    m.bytes[at.skin + 4] = 199;
+    check("skin: weights sum to 254", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    at = make_skinned(&m, 1);
+    m.bytes[at.skin + 9] = 2;
+    check("skin: a joint that does not exist", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    at = make_skinned(&m, 1);
+    put_le(m.bytes + at.skin - 4, 16);
+    check("skin: the SKIN chunk has a wrong size", media_check_csm(m.bytes, m.size, NULL) != NULL);
+
+    at = make_skinned(&m, 1);
+    memcpy(keep, m.bytes + at.clip + 4, 4);
+    memcpy(m.bytes + at.clip + 4, "Walk", 4);
+    check("skin: a capital letter in a name", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    memset(m.bytes + at.clip + 4, 0, 4);
+    check("skin: a clip with no name", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    memcpy(m.bytes + at.clip + 4, keep, 4);
+    m.bytes[at.clip + 4 + 6] = 'x';
+    check("skin: bytes after the end of a name", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    at = make_skinned(&m, 1);
+    put_float(m.bytes + at.clip + 20, 0.0f);
+    check("skin: a clip of zero length", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    put_float(m.bytes + at.clip + 20, 61.0f);
+    check("skin: a clip over 60 seconds", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    put_float(m.bytes + at.clip + 20, 0.4f);
+    check("skin: a key after the end of the clip", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    at = make_skinned(&m, 1);
+    put_float(m.bytes + at.clip + 60, 0.0f);
+    check("skin: times that do not rise", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    at = make_skinned(&m, 1);
+    put_le(m.bytes + at.clip + 28, 2);
+    check("skin: a track for a joint that does not exist", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    at = make_skinned(&m, 1);
+    put_le(m.bytes + at.clip + 32, 257);
+    check("skin: 257 keys", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    at = make_skinned(&m, 1);
+    put_float(m.bytes + at.clip + 76, 2.0f);
+    check("skin: a key that is not a unit quaternion", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    at = make_skinned(&m, 1);
+    put_le(m.bytes + at.clip, 2);
+    check("skin: a clip count that is too big for the chunk", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    put_le(m.bytes + at.clip, 17);
+    check("skin: 17 clips", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    at = make_skinned(&m, 1);
+    m.bytes[m.size] = 0;
+    put_le(m.bytes + at.clip - 4, (uint32_t)(m.size + 1 - at.clip));
+    m.size++;
+    check("skin: bytes after the last clip", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    at = make_skinned(&m, 1);
+    check("skin: a cut file", media_check_csm(m.bytes, m.size - 3, NULL) != NULL);
+}
+
 int main(void)
 {
     test_models();
+    test_skin();
     test_sounds();
     test_pictures();
     test_dds();
