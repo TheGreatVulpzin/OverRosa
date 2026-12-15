@@ -236,10 +236,14 @@ class Group:
         self.positions = []
         self.uvs = []
         self.tris = []
+        # For each place, its skin: a list of (joint number, weight), or None when the place has no skin. The joint numbers are those of
+        # the joint list that collect puts in info["joints"].
+        self.weights = []
 
 
-def collect(doc, binary):
-    """Return {material number: Group}. The places are in the space of the world, with the skins applied at the rest pose."""
+def collect(doc, binary, info=None):
+    """Return {material number: Group}. The places are in the space of the world, with the skins applied at the rest pose.
+    When info is a dict it gets "joints" (the node numbers of the joints, all skins of the file need the same list) and "worlds"."""
     meshes = need_list(doc, "meshes")
     nodes = need_list(doc, "nodes")
     skins = need_list(doc, "skins")
@@ -266,6 +270,10 @@ def collect(doc, binary):
             else:
                 inverse = [IDENTITY] * len(joints)
             joint_matrices = [mat_mul(worlds[j], inverse[n]) for n, j in enumerate(joints)]
+            if info is not None:
+                if info.setdefault("joints", list(joints)) != list(joints):
+                    raise SplitError("the skins of the file have different joints. Only one list of joints is supported")
+                info["worlds"] = worlds
         for primitive in need_list(meshes[mesh_number], "primitives"):
             if primitive.get("mode", mc.TRIANGLES) != mc.TRIANGLES:
                 raise SplitError("only triangle lists are supported")
@@ -282,11 +290,14 @@ def collect(doc, binary):
                 joint_ids = read_accessor(doc, binary, attributes["JOINTS_0"], ("VEC4",), (5121, 5123), count)
                 weights = read_accessor(doc, binary, attributes["WEIGHTS_0"], ("VEC4",), (5126, 5121, 5123), count)
                 placed = []
+                skinned = []
                 for p, ids, ws in zip(positions, joint_ids, weights):
                     total = sum(ws)
                     if total <= 0.0 or any(j >= len(joint_matrices) for j, w in zip(ids, ws) if w > 0.0):
                         placed.append(apply_point(worlds[node_index], p))
+                        skinned.append(None)
                         continue
+                    skinned.append([(j, w / total) for j, w in zip(ids, ws) if w > 0.0])
                     x = y = z = 0.0
                     for j, w in zip(ids, ws):
                         if w > 0.0:
@@ -297,6 +308,7 @@ def collect(doc, binary):
                     placed.append((x, y, z))
             else:
                 placed = [apply_point(worlds[node_index], p) for p in positions]
+                skinned = [None] * count
             if "indices" in primitive:
                 flat = [i[0] for i in read_accessor(doc, binary, primitive["indices"], ("SCALAR",), (5121, 5123, 5125))]
             else:
@@ -311,6 +323,7 @@ def collect(doc, binary):
             group = groups.setdefault(material, Group())
             base = len(group.positions)
             group.positions.extend(placed)
+            group.weights.extend(skinned)
             group.uvs.extend((float(u), float(v)) for u, v in uvs)
             for k in range(0, len(flat), 3):
                 group.tris.append((base + flat[k], base + flat[k + 1], base + flat[k + 2]))
@@ -336,6 +349,13 @@ def fit(groups, scale, rows):
     shift = (0.5 - (high[0] - low[0]) * factor / 2, 0.0, 0.5 - (high[2] - low[2]) * factor / 2) if scale is None else (0.0, 0.0, 0.0)
     for group in groups.values():
         group.positions = [tuple((p[k] - low[k]) * factor + shift[k] for k in range(3)) for p in group.positions]
+
+    def to_new(point):
+        """The same move for another point of the file (a joint)."""
+        turned = [rows[i][0] * point[rows[i][1]] for i in range(3)]
+        return tuple((turned[k] - low[k]) * factor + shift[k] for k in range(3))
+
+    return to_new, factor
 
 
 def split_budget(counts, total, fixed, boost=None):
@@ -402,7 +422,7 @@ def part_file(places, tris, corners, normals, reverse=True):
 
 
 def make_part(group, target, flip_v):
-    places, tris = mesh_simplify.weld(group.positions, group.tris)
+    places, tris, first = mesh_simplify.weld_origin(group.positions, group.tris)
     corners = [tuple((group.uvs[i][0], 1.0 - group.uvs[i][1] if flip_v else group.uvs[i][1]) for i in t) for t in group.tris]
     # a triangle that has a place twice goes away with its corners
     keep = [n for n, t in enumerate(tris) if t[0] != t[1] and t[1] != t[2] and t[0] != t[2]]
@@ -412,13 +432,14 @@ def make_part(group, target, flip_v):
         raise SplitError("a material has no triangle with a size")
     goal = max(1, min(target, MAX_PART_TRIS))
     while True:
-        out_places, out_tris, out_corners = mesh_simplify.simplify(places, tris, corners, goal)
+        out_places, out_tris, out_corners, origin = mesh_simplify.simplify_origin(places, tris, corners, goal)
         if (len(out_tris) <= MAX_PART_TRIS and len(out_places) <= MAX_PART_VERTS) or goal <= MIN_PART_TRIS:
             break
         goal = int(goal * 0.9)
     if len(out_tris) > MAX_PART_TRIS or len(out_places) > MAX_PART_VERTS:
         raise SplitError("a part keeps too many triangles or vertices after the reduction")
-    return out_places, out_tris, out_corners
+    # The place of the file that each place of the result comes from, for the skin.
+    return out_places, out_tris, out_corners, [first[o] for o in origin]
 
 
 # ---- the pictures ----
@@ -723,9 +744,11 @@ def read_settings(path):
 
 def build_part(job):
     """The work for one material, in a process of its own: the mesh and the picture. Returns what convert needs."""
-    group, target, flip_v, reverse, picture, sides, dds = job
-    places, tris, corners = make_part(group, target, flip_v)
+    group, target, flip_v, reverse, picture, sides, dds, skin = job
+    places, tris, corners, origin = make_part(group, target, flip_v)
     model = part_file(places, tris, corners, vertex_normals(places, tris), reverse)
+    if skin is not None:
+        model = skin.add_to_part(model, [group.weights[o] for o in origin])
     note = "no picture"
     png = None
     if picture is not None:
@@ -743,7 +766,7 @@ def build_part(job):
 
 
 def convert(data, prefix, total=DEFAULT_TRIS, fixed_text=(), scale=None, axes="x,y,z", flip_v=True, max_texture=2048, log=print, reverse=True,
-            texture_mb=DEFAULT_TEXTURE_MB, workers=1, face_boost=FACE_BOOST, dds=False, skip=()):
+            texture_mb=DEFAULT_TEXTURE_MB, workers=1, face_boost=FACE_BOOST, dds=False, skip=(), skin=None):
     """Return {path inside the output folder: bytes}. workers above 1 builds the materials in that many processes.
     skip lists materials (a number or a name) to leave out. The fit into the cube uses all the materials, so the parts that stay keep their place,
     and a part keeps the number it has with no skip, so a name does not change when another part is left out."""
@@ -752,8 +775,13 @@ def convert(data, prefix, total=DEFAULT_TRIS, fixed_text=(), scale=None, axes="x
         rows = mc.parse_map(axes)
     except mc.ConvertError as error:
         raise SplitError(str(error))
-    groups = collect(doc, binary)
-    fit(groups, scale, rows)
+    info = {}
+    groups = collect(doc, binary, info)
+    to_new, factor = fit(groups, scale, rows)
+    plan = None
+    if skin is not None:
+        # skin(doc, binary, groups, info, to_new, factor, rows) gives an object with add_to_part(model bytes, weights of the places).
+        plan = skin(doc, binary, groups, info, to_new, factor, rows)
     all_order = sorted(groups)
     for item in skip:
         key = material_key(doc, str(item))
@@ -789,7 +817,7 @@ def convert(data, prefix, total=DEFAULT_TRIS, fixed_text=(), scale=None, axes="x
     sides = texture_sides(sizes, max_texture, int(texture_mb * 1024 * 1024), 0.5 * 4.0 / 3.0 if dds else 4.0)
     if dds and not dds_encode.available():
         raise SplitError("--dds needs numpy")
-    jobs = [(groups[m], budget[m], flip_v, reverse, pictures[m], sides.get(m), dds) for m in order]
+    jobs = [(groups[m], budget[m], flip_v, reverse, pictures[m], sides.get(m), dds, plan) for m in order]
     if workers > 1 and len(jobs) > 1:
         with concurrent.futures.ProcessPoolExecutor(max_workers=min(workers, len(jobs))) as pool:
             results = list(pool.map(build_part, jobs))

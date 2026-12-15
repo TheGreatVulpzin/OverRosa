@@ -1,0 +1,203 @@
+"""Fit a skinned model file (CSMo version 2 with SKEL and SKIN) to the human of the game (slice S5c).
+
+Usage:
+  python -I tools/skin_fit.py <in.csm> <out.csm> [--scale auto|NUMBER] [--bake-pose]
+  python -I tools/skin_fit.py <in.csm> --check
+
+What it does (the rule is in tools/skin_retarget.py):
+  * It scales the model so that its legs have the length of the legs of the game, and puts the hips joint at the origin. --scale NUMBER
+    gives the number by hand, and --scale 1 keeps the size.
+  * With --bake-pose it also moves the model to the rest pose of the game (the arms down, as the game has them) with the weights of the
+    skin, and writes that pose as the rest pose of the skeleton. Use it when the model is only for this body, or when a tool or a
+    reader that is not the client needs the model already in the pose of the game. Without it the file keeps the rest pose that its author
+    made, and the client turns each bone by a fixed offset (this is the default way, and the clips of the model stay true).
+    A model that has a CLIP chunk cannot be baked, because its clips were made for the old rest pose.
+  * --check prints the offsets of the 15 bones, the scale, and whether the rest pose already has the limbs along the directions of the game.
+
+It reads the file as data. It never runs anything in it.
+"""
+import argparse
+import math
+import struct
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import model_convert as mc  # noqa: E402
+import skin_retarget as rt  # noqa: E402
+
+
+class FitError(ValueError):
+    pass
+
+
+def read_chunks(data):
+    """[(tag, body)] of a CSMo version 2 file, in order."""
+    if len(data) < 8 or data[:4] != b"CSMo" or struct.unpack_from("<I", data, 4)[0] != 2:
+        raise FitError("the file is not a CSMo file of version 2")
+    at, out = 8, []
+    while at < len(data):
+        if len(data) - at < 8:
+            raise FitError("a chunk header goes past the end of the file")
+        size = struct.unpack_from("<I", data, at + 4)[0]
+        if size > len(data) - at - 8:
+            raise FitError("a chunk goes past the end of the file")
+        out.append((data[at:at + 4], data[at + 8:at + 8 + size]))
+        at += 8 + size
+    return out
+
+
+def read_skeleton(body):
+    count = struct.unpack_from("<I", body)[0]
+    joints = []
+    for i in range(count):
+        parent, bone, *rest = struct.unpack_from("<iI3f4f", body, 4 + 36 * i)
+        joints.append((parent, bone, tuple(rest[:3]), tuple(rest[3:])))
+    return joints
+
+
+def write_skeleton(joints):
+    out = bytearray(struct.pack("<I", len(joints)))
+    for parent, bone, t, q in joints:
+        out += struct.pack("<iI3f4f", parent, bone, *t, *q)
+    return bytes(out)
+
+
+def check(data, log=print):
+    chunks = dict(read_chunks(data))
+    if b"SKEL" not in chunks:
+        raise FitError("the file has no SKEL chunk")
+    joints = read_skeleton(chunks[b"SKEL"])
+    turns = rt.offsets(joints)
+    log(f"scale to the legs of the game: {rt.leg_scale(joints):.4f}")
+    worst = 0.0
+    for bone in sorted(turns):
+        angle = 2.0 * math.degrees(math.acos(min(1.0, abs(turns[bone][3]))))
+        log(f"  bone {bone}: offset of {angle:.1f} degrees")
+        worst = max(worst, angle)
+    log("the rest pose already has the pose of the game" if worst < 0.01 else f"the rest pose differs from the game by up to {worst:.1f} degrees")
+    return worst
+
+
+def fit(data, scale=None, bake=False):
+    """The bytes of the fitted file."""
+    chunks = read_chunks(data)
+    tags = [t for t, _ in chunks]
+    if b"SKEL" not in tags or b"SKIN" not in tags or b"VERT" not in tags:
+        raise FitError("the file needs the chunks VERT, SKEL and SKIN")
+    body = dict(chunks)
+    joints = read_skeleton(body[b"SKEL"])
+    if bake and b"CLIP" in tags:
+        raise FitError("a model with clips cannot be baked: its clips were made for the rest pose that the bake changes")
+    try:
+        fitted, number, _ = rt.fit(joints, scale)
+    except ValueError as error:
+        raise FitError(str(error))
+    old_rest = rt.world_rest(joints)
+    verts = [struct.unpack_from("<3f", body[b"VERT"], 12 * k) for k in range(len(body[b"VERT"]) // 12)]
+    # The vertices follow the same move as the skeleton: the scale, then the shift of the hips to the origin.
+    where = rt.bone_joints(joints)
+    shift = tuple(-c * number for c in old_rest[where[0]][1])
+    verts = [tuple(c * number + s for c, s in zip(v, shift)) for v in verts]
+    old_rest = rt.world_rest(fitted)
+    normals = None
+    if b"NORM" in body:
+        normals = [struct.unpack_from("<3f", body[b"NORM"], 12 * k) for k in range(len(body[b"NORM"]) // 12)]
+    new_joints = fitted
+    if bake:
+        try:
+            worlds = rt.pose(fitted, {}, (0.0, 0.0, 0.0))
+        except ValueError as error:
+            raise FitError(str(error))
+        skin = body[b"SKIN"]
+        if len(skin) != len(verts) * 8:
+            raise FitError("the SKIN chunk does not match the VERT chunk")
+        moved, turned = [], []
+        for n, v in enumerate(verts):
+            x = [0.0, 0.0, 0.0]
+            nx = [0.0, 0.0, 0.0]
+            for slot in range(4):
+                w = skin[n * 8 + 4 + slot]
+                if w == 0:
+                    continue
+                j = skin[n * 8 + slot]
+                if j >= len(joints):
+                    raise FitError("a vertex uses a joint that does not exist")
+                q = worlds[j][0]
+                qd = rt.qmul(q, rt.qconj(old_rest[j][0]))
+                p = rt.skin_move(worlds[j], old_rest[j], v)
+                for a in range(3):
+                    x[a] += p[a] * w / 255.0
+                if normals is not None:
+                    r = rt.qrot(qd, normals[n])
+                    for a in range(3):
+                        nx[a] += r[a] * w / 255.0
+            moved.append(tuple(x))
+            if normals is not None:
+                turned.append(rt.norm(tuple(nx)))
+        verts = moved
+        if normals is not None:
+            normals = turned
+        new_joints = rt.local_joints(fitted, worlds)
+    out = bytearray(b"CSMo" + struct.pack("<I", 2))
+    for tag, content in chunks:
+        if tag == b"VERT":
+            content = b"".join(struct.pack("<3f", *(mc.f32(c) for c in v)) for v in verts)
+        elif tag == b"NORM" and normals is not None:
+            content = b"".join(struct.pack("<3f", *(mc.f32(c) for c in n)) for n in normals)
+        elif tag == b"SKEL":
+            content = write_skeleton(new_joints)
+        elif tag == b"CLIP":
+            content = scale_clip(content, number)
+        out += mc.chunk(tag, content)
+    if len(out) > mc.MAX_FILE:
+        raise FitError("the file is larger than 1 MB")
+    return bytes(out)
+
+
+def scale_clip(body, number):
+    """The position keys of the clips are lengths: they take the same scale as the model."""
+    out = bytearray(body)
+    count = struct.unpack_from("<I", body, 0)[0]
+    at = 4
+    for _ in range(count):
+        at += 16 + 4
+        tracks = struct.unpack_from("<I", body, at)[0]
+        at += 4
+        for _ in range(tracks):
+            _, rot_keys, pos_keys = struct.unpack_from("<III", body, at)
+            at += 12 + rot_keys * 20
+            for _ in range(pos_keys):
+                p = struct.unpack_from("<3f", body, at + 4)
+                struct.pack_into("<3f", out, at + 4, *(c * number for c in p))
+                at += 16
+    return bytes(out)
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(description="Fit a skinned model file to the human of the game.")
+    parser.add_argument("input")
+    parser.add_argument("output", nargs="?")
+    parser.add_argument("--scale", default="auto", help="auto (the legs of the game) or a number")
+    parser.add_argument("--bake-pose", action="store_true", help="move the model to the rest pose of the game")
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args(argv)
+    try:
+        data = Path(args.input).read_bytes()
+        if args.check:
+            check(data)
+            return 0
+        if not args.output:
+            parser.error("give an output file")
+        number = None if args.scale == "auto" else float(args.scale)
+        out = fit(data, number, args.bake_pose)
+    except (FitError, mc.ConvertError, OSError, ValueError, struct.error) as error:
+        print(f"skin_fit: {error}", file=sys.stderr)
+        return 1
+    Path(args.output).write_bytes(out)
+    print(f"{args.output}: {len(out)} bytes")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

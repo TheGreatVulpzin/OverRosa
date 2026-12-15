@@ -95,3 +95,26 @@ For the character: the neighbors of the triangles take 55 ms, the store of the m
 The mesh of one sector interior holds at most 65536 vertices, quads and triangles in the native client. A block that does not fit is left out.
 
 The `BENCH interior_*_ms` lines of the `blockparts` scenario print the timers of the game. The timers of the native client count the ticks of `QueryPerformanceCounter`. Before, they counted processor cycles and showed about 300 times too much.
+
+## A model with a skeleton, a skin and clips (S5c)
+
+`tools/skin_convert.py` reads a rigged `.glb` or `.vrm` and writes a model file with the chunks `SKEL`, `SKIN` and `CLIP`. The layouts are in `src/common/media_check.h`. The client never reads glTF or VRM.
+
+```
+python -I tools/skin_convert.py avatar.vrm avatar.csm --scale 1 --map x,y,z [--bones bones.ini] [--no-bones] [--skin N] [--clip-fps N]
+```
+
+- The mesh stands at the rest pose of the nodes, as in the modeling tool. Use `tools/model_split.py` first when the model has more than 8192 vertices or triangles. The converter refuses it and does not reduce it.
+- A joint that maps to a bone of the human keeps the number of that bone (0 to 14). The names of the VRM humanoid are used when the file has them. Without them the usual names of Mixamo, Rigify and Unity are used. A file `--bones` has lines `<name of the joint>=<bone>` and wins over both. The bones are `hips`, `chest`, `head`, and `upper_arm_a`, `lower_arm_a`, `hand_a`, `upper_leg_a`, `lower_leg_a`, `foot_a` with the same names for side `b`. Side `a` is the side with the smaller x after `--map`. `none` frees a joint.
+- `--no-bones` makes all joints free. Use it for a prop or an item.
+- A skeleton has at most 128 joints. Joints with a bone stay, then the joints with the most weight. The weight of a joint that goes passes to its nearest ancestor that stays. A vertex keeps its 4 largest weights, and the 8 bit weights sum to 255.
+- Each animation of the file becomes a clip (16 at most, 60 seconds at most). The clip keeps rotation and position of each joint that moves. A track holds 256 keys at most. For a longer animation use `--clip-fps` to sample it. The name of a clip is the name of the animation in lower case with `_` for other characters.
+- A joint with a scale that is not the same on three axes, a shear or a negative scale is refused.
+- `--split` writes a folder, as `tools/model_split.py` does: one part for each material with its picture, the triangles reduced to `--tris` in all. All parts have the same `SKEL` and `CLIP` chunks and each has its own `SKIN` chunk. The reduction removes a vertex and keeps the others where they are, so a vertex that stays keeps its own weights.
+- `tools/skin_report.py` shows the bones and the weights before and after, and the error of two poses in percent of the size of the model: the pose of the game (only the joints with a bone move) and a pose where every joint turns. With `--image-folder` it writes front views with the error of each vertex in color.
+
+- `tools/skin_verify.py` reads the files of a `--split` folder back, as a client would, and checks the skeleton (parents, rest pose against the model, each bone once, sides, chains, the head above the hips) and a pose: the file and the glTF model must put every vertex at the same place. With `--image-folder` it draws the skeleton over the model at rest and in the pose, front and side. Run it with the same `--map` and `--bones` as the conversion.
+- `tools/skin_fit.py` fits a skinned model file to the human of the game, for a model that is made for the human body (not a prop). It scales the model so that its legs have the length of the legs of the game, and puts the hips at the origin. `--check` shows how far the rest pose of the model is from the rest pose of the game and how big the offset of each bone is. Without more options the file keeps the rest pose that its author made. The client turns each bone by a fixed offset that it works out from the skeleton (`tools/skin_retarget.py` is the reference of this rule), so the clips of the model stay true. `--bake-pose` moves the model to the rest pose of the game (the arms down) with the weights of the skin, and writes that pose as the rest pose. Use it when the model is only for this body, or for a tool that does not apply the offsets. A model with clips cannot be baked.
+- The rule is tested by `tools/test_skin_retarget.py`: the table of the game in the tool is the table of `src/game/human_body.c`, at rest the limbs of the model follow the directions of the game, a turn of a bone turns its limb as it turns the limb of the game, and a baked model gives the same pose as the rule. `tools/skin_verify.py` runs the same check on the real files.
+
+A measure of `DS.vrm` (183 joints, 94585 vertices, 6 materials, 30000 triangles asked): the skeleton keeps 128 joints, 15 with a bone of the game. The cut moves 3.2% of the weight on average. The error is at most 0.024% of the size of the model in the pose of the game, and 2.8% at the 99th percentile when every joint turns. The cut joints are hair, tail and toes. They follow their parent until clips or spring bones move them. The skeleton, the 15 bones, the sides and a test pose pass `skin_verify` (the file and the model agree to 3e-8 of the size of the model), and `overrosa_pack` accepts the 6 parts.

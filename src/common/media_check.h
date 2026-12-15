@@ -57,6 +57,29 @@ const char *media_check_dds(const uint8_t *file, size_t size, DdsView *view);
 #define MEDIA_CSM2_FLAT (-2)
 #define MEDIA_CSM2_SMOOTH (-1)
 
+/* Skin and clips of a model of version 2 (slice S5c). The chunks SKEL, SKIN and CLIP are all little endian:
+ *   SKEL  u32 count (1 to 128), then for each joint 36 bytes: i32 parent (-1 for a root, else a lower joint number), u32 bone
+ *         (0 to 14, the bone of the human of the game, or 0xffffffff for none; a bone at most once), f32 position[3] and a unit
+ *         quaternion f32 rotation[4] (x, y, z, w) of the rest pose, in the space of the parent. The vertices of the model are in the
+ *         rest pose.
+ *   SKIN  for each vertex of the model 8 bytes: u8 joint[4] and u8 weight[4]. The 4 weights sum to 255. A joint with weight 0
+ *         has any joint number that exists.
+ *   CLIP  u32 count (1 to 16), then for each clip: char name[16] (a to z, 0 to 9 and "_", padded with zero bytes, a name once),
+ *         f32 length in seconds (0.05 to 60), u32 track count (up to the joint count), then for each track: u32 joint (a joint once in a clip),
+ *         u32 rotation keys (0 to 256), u32 position keys (0 to 256), the rotation keys (f32 time, f32 quaternion[4]) and the
+ *         position keys (f32 time, f32 position[3]). The times of a track rise and stay from 0 to the length.
+ * SKIN and CLIP need SKEL. A file with a bad number in these chunks is refused whole. */
+#define MEDIA_SKIN_MAX_JOINTS 128u
+#define MEDIA_SKIN_BONES 15u
+#define MEDIA_SKIN_NO_BONE 0xffffffffu
+#define MEDIA_SKIN_JOINT_SIZE 36u
+#define MEDIA_SKIN_VERTEX_SIZE 8u
+#define MEDIA_CLIP_MAX_CLIPS 16u
+#define MEDIA_CLIP_MAX_KEYS 256u
+#define MEDIA_CLIP_NAME_SIZE 16u
+#define MEDIA_CLIP_MIN_SECONDS 0.05f
+#define MEDIA_CLIP_MAX_SECONDS 60.0f
+
 /* What a good model file holds. The pointers go into the bytes that were checked, and they are valid while those
  * bytes are. Version 1 has "vert", "normal", "tangent" (verts * 12 bytes each) and "tri" (tris * 12 bytes). Version 2
  * has "vert" and "tri" always, and the other chunks when the "have" flag is set. */
@@ -69,6 +92,12 @@ typedef struct CsmView {
     int have_texc, have_shad, have_normal;
     /* Version 2: 1 when one shading number is not flat. */
     int smooth;
+    /* Version 2 with a skeleton: the chunks (checked) and the joints. "bone_mask" has bit n set when a joint maps to bone n of the
+     * human of the game, so the 15 bones are all there when it is 0x7fff. */
+    const uint8_t *skel, *skin, *clip;
+    size_t skel_size, skin_size, clip_size;
+    uint32_t joints, clips, bone_mask;
+    int have_skel, have_skin, have_clip;
 } CsmView;
 
 /* Check a whole model file, version 1 or 2. Fill "view" when it is not NULL. */

@@ -57,18 +57,27 @@ def quadric_error(q, p):
             + q[7] * z * z + 2 * q[8] * z + q[9])
 
 
-def weld(positions, tris, step=1.0e-6):
-    """Merge the places that are at the same point. Returns (places, triangles) with the new numbers."""
+def weld_origin(positions, tris, step=1.0e-6):
+    """Merge the places that are at the same point. Returns (places, triangles, first) with the new numbers. first[k] is the number, in
+    positions, of the first place that became place k, so that a value tied to a place (a skin weight) can follow it."""
     ids = {}
     places = []
     remap = []
-    for p in positions:
+    first = []
+    for n, p in enumerate(positions):
         key = (round(p[0] / step), round(p[1] / step), round(p[2] / step))
         if key not in ids:
             ids[key] = len(places)
             places.append(tuple(p))
+            first.append(n)
         remap.append(ids[key])
-    return places, [tuple(remap[i] for i in t) for t in tris]
+    return places, [tuple(remap[i] for i in t) for t in tris], first
+
+
+def weld(positions, tris, step=1.0e-6):
+    """Merge the places that are at the same point. Returns (places, triangles) with the new numbers."""
+    places, new_tris, _ = weld_origin(positions, tris, step)
+    return places, new_tris
 
 
 class Simplifier:
@@ -261,7 +270,7 @@ class Simplifier:
             if self.alive_faces <= target or self.area < self.first_area * (1.0 - MAX_AREA_LOSS):
                 break
 
-    def result(self):
+    def result(self, with_origin=False):
         used = {}
         places = []
         tris = []
@@ -279,6 +288,12 @@ class Simplifier:
                 continue
             tris.append(tuple(ids))
             uvs.append(tuple(self.uvs[f]))
+        if with_origin:
+            # A collapse moves a corner onto a place that stays, so each place of the result is a place of the input.
+            origin = [0] * len(places)
+            for old, new in used.items():
+                origin[new] = old
+            return places, tris, uvs, origin
         return places, tris, uvs
 
 
@@ -288,3 +303,11 @@ def simplify(places, tris, uvs, target):
     if work.alive_faces > target:
         work.run(target)
     return work.result()
+
+
+def simplify_origin(places, tris, uvs, target):
+    """Like simplify, and a fourth result: for each place of the result, its number in places."""
+    work = Simplifier(places, tris, uvs)
+    if work.alive_faces > target:
+        work.run(target)
+    return work.result(with_origin=True)
