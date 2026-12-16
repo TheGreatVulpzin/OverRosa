@@ -32,6 +32,8 @@
 #include "render/text.h"
 #include "render/view.h"
 #include "setup/frame_log.h"
+#include "setup/frame_log_gpu.h"
+#include "setup/process_priority.h"
 #include "setup/game_packets.h"
 #include "setup/simulation.h"
 #include "sr_math.h"
@@ -639,9 +641,11 @@ static void game_end(void)
 /* Run a game until the link is lost or the window closes. */
 void __cdecl gameloop(void)
 {
+    process_priority_apply();
     game_start();
     while (g_game.link_state < LINK_LOST && cl_data_audio_menu_back == 0) {
         sr_data_debug.frame_start = SDL_GetTicks();
+        frame_log_gpu_begin();
         frame_textures();
         render_buildareasectorshadow();
         frame_camera();
@@ -658,6 +662,7 @@ void __cdecl gameloop(void)
         frame_ticks();
         frame_log_mark(1);
         glFinish();
+        frame_log_gpu_end();
         frame_log_mark(2);
         SDL_GL_SwapWindow(cl_data_audio_window);
         frame_log_end_of_frame();

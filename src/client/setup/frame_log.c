@@ -5,7 +5,16 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include <string.h>
+
 #include "client.h"
+#include "setup/frame_log_gpu.h"
+#include "setup/frame_log_win.h"
+
+/* The state of the screen. The headers of these variables need other types, and the log reads only the numbers. */
+extern int cl_data_render_width;
+extern int cl_data_render_height;
+extern int cl_data_screen_fullscreen;
 #include "sr_os.h"
 #include "sr_runtime.h"
 
@@ -56,11 +65,12 @@ static uint32_t physics_hash(void)
 static int log_enabled(void);
 static uint32_t ray_hash;
 
-static int ray_steps;
+static int ray_steps, ray_different;
 
-void frame_log_note_rays(int steps)
+void frame_log_note_rays(int steps, int different)
 {
     ray_steps = steps;
+    ray_different = different;
     uint32_t h = 2166136261u;
     int i, n = sr_data_area[0].num_sectors;
 
@@ -77,6 +87,11 @@ void frame_log_note_rays(int steps)
 #define ZONES 28
 static int64_t zone_start[ZONES], zone_total[ZONES];
 static int enabled = -1;
+
+int frame_log_enabled(void)
+{
+    return log_enabled();
+}
 
 static int log_enabled(void)
 {
@@ -115,6 +130,37 @@ void frame_log_mark(int point)
     }
 }
 
+/* The names of the sub types of SDL_WINDOWEVENT, in the order of SDL 2. */
+static const char *const k_window_event_names[] = {"none", "shown", "hidden", "exposed", "moved", "resized", "size_changed", "minimized", "maximized",
+                                                    "restored", "enter", "leave", "focus_gained", "focus_lost", "close", "take_focus", "hit_test"};
+static char g_events[256];
+static int64_t g_start_qpc;
+
+void frame_log_window_event(int kind, int data1, int data2)
+{
+    char piece[64];
+    int64_t now = 0;
+    size_t used = strlen(g_events);
+
+    if (!log_enabled())
+        return;
+    os_qpc(&now);
+    if (g_start_qpc == 0)
+        g_start_qpc = now;
+    if (kind < 0 || kind >= (int)(sizeof k_window_event_names / sizeof k_window_event_names[0]))
+        sprintf(piece, "event%d", kind);
+    else if (kind == 4 || kind == 5 || kind == 6)
+        sprintf(piece, "%s_%dx%d", k_window_event_names[kind], data1, data2);
+    else
+        strcpy(piece, k_window_event_names[kind]);
+    /* An event of the same frame that does not fit is dropped: the log is for a person who reads the big steps. */
+    if (used + strlen(piece) + 2 < sizeof g_events) {
+        if (used != 0)
+            g_events[used++] = '|';
+        strcpy(g_events + used, piece);
+    }
+}
+
 void frame_log_end_of_frame(void)
 {
     static FILE *file;
@@ -126,14 +172,20 @@ void frame_log_end_of_frame(void)
     if (!log_enabled())
         return;
     os_qpc(&now);
+    if (g_start_qpc == 0)
+        g_start_qpc = now;
     frames++;
     if (frames == HEADER_FRAME) {
-        file = fopen("frame_log.csv", "w");
+        {
+            const char *name = getenv("SR_FRAME_LOG_FILE");
+
+            file = fopen(name != NULL && name[0] != 0 ? name : "frame_log.csv", "w");
+        }
         if (file == NULL) {
             enabled = 0;
             return;
         }
-        fputs("period_ms,work_ms,ticks_ms,ticks_run,tick_ms,finish_ms,swap_ms,z_client,z_host,z_bullets_events,z_sprites,z_effects,z_other,z_ai,z_cycle_recv,z_players,z_physics,z_logic,z_send,z_particles,z_objects,z_cityobjects,z_humans,z_items,z_bonds,z_expire,z_spare,z_bsim,z_bsetup,z_bsetupcopy,z_bsetuphuman,z_bloopcopy,z_bhuman,z_bwheel,z_btest,n_bonds,n_dynamic_bonds,n_particles,phys_hash,ray_hash,ray_steps", file);
+        fputs("period_ms,work_ms,ticks_ms,ticks_run,tick_ms,finish_ms,swap_ms,t_ms,gpu_ms,cpu_proc_ms,cpu_system_pct,ws_mb,page_faults,win_w,win_h,fullscreen,swap_interval,affinity,priority,events,z_client,z_host,z_bullets_events,z_sprites,z_effects,z_other,z_ai,z_cycle_recv,z_players,z_physics,z_logic,z_send,z_particles,z_objects,z_cityobjects,z_humans,z_items,z_bonds,z_expire,z_spare,z_bsim,z_bsetup,z_bsetupcopy,z_bsetuphuman,z_bloopcopy,z_bhuman,z_bwheel,z_btest,n_bonds,n_dynamic_bonds,n_particles,phys_hash,ray_hash,ray_steps,ray_diff", file);
         for (i = FIRST_TIMER; i < sr_data_timerlist.numoftimers; i++)
             if (sr_data_timer[i].name[0] != 0)
                 fprintf(file, ",%s", sr_data_timer[i].name);
@@ -149,12 +201,35 @@ void frame_log_end_of_frame(void)
         fprintf(file, "%.2f,%d,%.2f,%d,%.2f,%.2f,%.2f", (double)(now - last) * to_ms,
                 sr_data_debug.frame_ms[(sr_data_debug.frame_ms_index + 31) & 31], ticks_ms, ticks_run, ticks_run > 0 ? ticks_ms / ticks_run : 0.0,
                 (double)(marks[2] - marks[1]) * to_ms, (double)(now - marks[2]) * to_ms);
+        {
+            /* The use of the CPU, the memory and the GPU, the state of the window, and the window events of this frame. */
+            static FrameLogWinStats before;
+            static int have_before;
+            FrameLogWinStats after;
+            double cpu_process_ms = 0.0, cpu_system_percent = 0.0;
+
+            frame_log_win_sample(&after);
+            if (have_before) {
+                const double total = (double)(after.system_total_100ns - before.system_total_100ns);
+                const double idle = (double)(after.system_idle_100ns - before.system_idle_100ns);
+
+                cpu_process_ms = (double)(after.process_cpu_100ns - before.process_cpu_100ns) / 10000.0;
+                if (total > 0.0)
+                    cpu_system_percent = 100.0 * (1.0 - idle / total);
+            }
+            fprintf(file, ",%.1f,%.2f,%.2f,%.1f,%.1f,%d,%d,%d,%d,%d,%llx,%x,%s", (double)(now - g_start_qpc) * to_ms, frame_log_gpu_ms(), cpu_process_ms,
+                    cpu_system_percent, (double)after.working_set_bytes / 1048576.0, have_before ? (int)(after.page_faults - before.page_faults) : 0,
+                    cl_data_render_width, cl_data_render_height, cl_data_screen_fullscreen, sr_data_option.swap_interval, (unsigned long long)after.affinity_mask, (unsigned)after.priority_class, g_events);
+            before = after;
+            have_before = 1;
+            g_events[0] = 0;
+        }
         for (i = 0; i < ZONES; i++) {
             fprintf(file, ",%.2f", (double)zone_total[i] * to_ms);
             zone_total[i] = 0;
         }
-        fprintf(file, ",%d,%d,%d,%u,%u,%d", (int)sr_data_numofstaticbonds, (int)sr_data_numofdynamicbonds, (int)sr_numofparticles, (unsigned)physics_hash(),
-                (unsigned)ray_hash, ray_steps);
+        fprintf(file, ",%d,%d,%d,%u,%u,%d,%d", (int)sr_data_numofstaticbonds, (int)sr_data_numofdynamicbonds, (int)sr_numofparticles, (unsigned)physics_hash(),
+                (unsigned)ray_hash, ray_steps, ray_different);
         for (i = FIRST_TIMER; i < sr_data_timerlist.numoftimers; i++)
             if (sr_data_timer[i].name[0] != 0)
                 fprintf(file, ",%.2f", timer_ms(&sr_data_timer[i]));
