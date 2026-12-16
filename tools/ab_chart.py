@@ -369,8 +369,16 @@ def main(argv):
     min_bonds = int(argv[argv.index("--min-bonds") + 1]) if "--min-bonds" in argv else 0
     column = argv[argv.index("--column") + 1] if "--column" in argv else "period_ms"
     pt = "--pt" in argv
+    state = int(argv[argv.index("--state") + 1]) if "--state" in argv else None
+
+    def read_state(path):
+        # With --state only the frames of that state of SR_AB_ALT count (1 is vanilla), without the first frames of each block.
+        rows = read(path, min_bonds)
+        if state is None:
+            return rows
+        return [r for block_state, part in ab_stats.blocks_of(rows, 8) if block_state == state for r in part]
     if len(argv) >= 4 and argv[0] == "both":
-        both(read(argv[1], min_bonds), argv[2], pt, argv[argv.index("--title") + 1] if "--title" in argv else "TEMPO DE QUADROS DO SUBROSA")
+        both(read_state(argv[1]), argv[2], pt, argv[argv.index("--title") + 1] if "--title" in argv else "TEMPO DE QUADROS DO SUBROSA")
     elif argv and argv[0] == "modes" and len(argv) >= 2 and "--run" in argv:
         runs = []
         for i, token in enumerate(argv):
