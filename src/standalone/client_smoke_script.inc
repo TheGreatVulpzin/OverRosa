@@ -7,12 +7,25 @@
  *   wait FRAMES                 wait until the game screen shows, then for this many frames (use it after "click Demo")
  *   spawn_human DISTANCE DOWN   one more human, DISTANCE units in front of the camera and DOWN units under it, facing the camera
  *   shot NAME                   take a capture
+ *   spawn_car N                 N cars (the first six kinds in turn) in rows in front of the camera, for a scene with more load
+ *   spawn_crowd N               N humans with no player in rows in front of the camera, for a scene with more load
  *   teleport DX DY DZ           move the local human by DX DY DZ (world axes, in units) from where it is now. Every bone moves by the same
  *                               amount and keeps its speed, so the body is whole at the new place. Use a wait after it so the body settles.
+ *   gametype N                  set the game mode (0 and 2 are the demos, 3 the round, 4 the world) before the host screen starts the game. Use it
+ *                               between "click Host" and the last "click Start"
  *   look YAW PITCH              turn the view of the local player, in degrees (yaw -180 to 180, pitch -90 to 90, a negative pitch looks up)
  *   aim                         raise the held weapon, as the mouse wheel does twice
  *   view first|third            third is the debug view of the key X: the camera is 4 units behind the head and does not turn, so a turn
  *                               of the player (look, sweep) shows the body from other sides
+ *   freecam sky YAW PITCH UP    put the free camera still UP units above the local human (0 to 2000), turned to YAW and PITCH degrees (a positive
+ *                               pitch looks down), to see much of the city at once
+ *   freecam fly DX DY DZ FRAMES [YAW]
+ *                               move the free camera by DX DY DZ (world units) in FRAMES frames, one small step for each frame, and turn it by
+ *                               YAW degrees in the same time. It flies over the city, so the view changes in every frame
+ *   freecam orbit FRAMES FRACTION UP PITCH PHASE TURN
+ *                               circle the free camera around the centre of the city, looking at it, in FRAMES frames. The circle has FRACTION of
+ *                               the half size of the city as radius. UP is the height above the human, PITCH the angle down in degrees, PHASE
+ *                               where on the circle the camera starts (0 to 1 of a full turn) and TURN how much of the circle it goes (1 is all)
  *   freecam ANGLE DIST UP       switch to the free camera and put it DIST units from the shoulder of the local player, UP units above it, at
  *                               ANGLE degrees around the player (0 is behind the player, 90 is its left side), looking at the shoulder.
  *                               "view first" or "view third" gives the view of the player back.
@@ -37,13 +50,14 @@
  *   leave editor                leave a building of the editor (click Editor, click a building) for the list and then for the main menu
  */
 int createhuman(float *pos, float *rot, int player);
+int createobject(int type, const vec3 *pos, const vec3 *vel, const vec3 rot[3], int color);
 
 enum { SCRIPT_MAX_LINES = 256, SCRIPT_LINE_SIZE = 160 };
 
 typedef struct ScriptStep {
     char word[16];
     char text[SCRIPT_LINE_SIZE];
-    float a, b;
+    float a, b, c, d, e;
     int count;
     int every;
 } ScriptStep;
@@ -52,10 +66,15 @@ static ScriptStep script_steps[SCRIPT_MAX_LINES];
 static int script_count;
 static float script_human_distance, script_human_down;
 static float script_teleport[3];
+static int script_spawn_count, script_gametype;
 static float script_yaw, script_pitch, script_turn;
 static int script_third, script_view_player;
 static float script_cam_angle, script_cam_dist, script_cam_up;
 static int script_cam_follow;
+static float script_fly[3], script_fly_yaw;
+static float script_orbit[6];
+static int script_orbit_frame, script_orbit_frames;
+static float script_orbit_ground;
 static int script_record_every, script_record_since, script_record_count;
 static char script_mark_name[40] = "rec";
 
@@ -131,6 +150,144 @@ static void script_freecam_task(void)
     sr_data_game.death_camera_ticks = 0;
     fprintf(stderr, "SMOKE script freecam target=%f %f %f camera=%f %f %f yaw=%f pitch=%f\n", target[0], target[1], target[2], camera->pos.x,
             camera->pos.y, camera->pos.z, camera->yaw, camera->pitch);
+}
+
+static void script_gametype_task(void)
+{
+    sr_data_game.gametype = script_gametype;
+}
+
+/* On the main thread: put the free camera high above the local human and turn it. */
+static void script_skyview_task(void)
+{
+    const int human_id = sr_players[cl_data_audio_camera.player >= 0 ? cl_data_audio_camera.player : 0].human_id;
+    InputCamera *camera = &((InputCamera *)sr_data_camera)[0];
+    const Human *human;
+
+    if (human_id < 0)
+        return;
+    if (cl_data_audio_camera.player >= 0)
+        script_view_player = cl_data_audio_camera.player;
+    human = &sr_humans[human_id];
+    camera->pos.x = human->bones[2].pos.x;
+    camera->pos.y = human->bones[2].pos.y + script_cam_up;
+    camera->pos.z = human->bones[2].pos.z;
+    camera->yaw = script_yaw;
+    camera->pitch = script_pitch;
+    camera->zoom = camera->zoom_target = 0.0f;
+    cl_data_audio_camera.player = -1;
+    sr_data_game.death_camera_ticks = 0;
+    fprintf(stderr, "SMOKE script skyview camera=%f %f %f yaw=%f pitch=%f\n", camera->pos.x, camera->pos.y, camera->pos.z, camera->yaw, camera->pitch);
+}
+
+/* On the main thread: move the free camera by one step of a fly and turn it. */
+static void script_fly_task(void)
+{
+    InputCamera *camera = &((InputCamera *)sr_data_camera)[0];
+
+    cl_data_audio_camera.player = -1;
+    sr_data_game.death_camera_ticks = 0;
+    camera->pos.x += script_fly[0];
+    camera->pos.y += script_fly[1];
+    camera->pos.z += script_fly[2];
+    camera->yaw += script_fly_yaw;
+}
+
+/* On the main thread: one step of the orbit of the free camera around the centre of the city (the box of area 0). */
+static void script_orbit_task(void)
+{
+    InputCamera *camera = &((InputCamera *)sr_data_camera)[0];
+    float centre_x = 0.0f, centre_z = 0.0f, half_x = 1.0f, half_z = 1.0f, radius;
+    float min_x = 1e30f, max_x = -1e30f, min_z = 1e30f, max_z = -1e30f;
+    int b;
+
+    /* The area box is the whole world, so the size of the city comes from the positions of its buildings. */
+    for (b = 0; b < sr_data_city.num_buildings; b++) {
+        const vec3 *at = (const vec3 *)((const uint8_t *)&sr_data_city.building_pos + (size_t)b * 0x9dc);
+
+        if (at->x < min_x)
+            min_x = at->x;
+        if (at->x > max_x)
+            max_x = at->x;
+        if (at->z < min_z)
+            min_z = at->z;
+        if (at->z > max_z)
+            max_z = at->z;
+    }
+    if (sr_data_city.num_buildings > 0) {
+        centre_x = (min_x + max_x) * 0.5f;
+        centre_z = (min_z + max_z) * 0.5f;
+        half_x = (max_x - min_x) * 0.5f + 1.0f;
+        half_z = (max_z - min_z) * 0.5f + 1.0f;
+    }
+    radius = script_orbit[0] * (half_x > half_z ? half_x : half_z);
+    const float angle = 6.28318531f * (script_orbit[3] + script_orbit[4] * (float)script_orbit_frame / (float)script_orbit_frames);
+    float dx, dz;
+
+    if (script_orbit_frame == 0) {
+        const int human_id = sr_players[cl_data_audio_camera.player >= 0 ? cl_data_audio_camera.player : 0].human_id;
+
+        if (human_id >= 0)
+            script_orbit_ground = sr_humans[human_id].bones[2].pos.y;
+        fprintf(stderr, "SMOKE script orbit buildings=%d centre=%f %f half=%f %f radius=%f ground=%f\n", sr_data_city.num_buildings, centre_x, centre_z, half_x, half_z, radius, script_orbit_ground);
+    }
+    cl_data_audio_camera.player = -1;
+    sr_data_game.death_camera_ticks = 0;
+    camera->pos.x = centre_x + sinf(angle) * radius;
+    camera->pos.z = centre_z + cosf(angle) * radius;
+    camera->pos.y = script_orbit_ground + script_orbit[1];
+    dx = centre_x - camera->pos.x;
+    dz = centre_z - camera->pos.z;
+    camera->yaw = atan2f(dx, -dz);
+    camera->pitch = script_orbit[2] * 3.14159265f / 180.0f;
+    camera->zoom = camera->zoom_target = 0.0f;
+}
+
+/* The place of the k-th thing of a load: rows of 8, in front of the camera, 5 units apart, and above the ground so that it falls. */
+static void script_load_place(int k, vec3 *at, vec3 rot[3])
+{
+    const vec3 *turn = cl_data_audio_camera.rot;
+    vec3 forward, side;
+
+    showcase_flat(-turn[2].x, -turn[2].z, &forward);
+    side.x = -forward.z;
+    side.z = forward.x;
+    at->x = cl_data_audio_camera.pos.x + forward.x * (15.0f + (float)(k / 8) * 6.0f) + side.x * ((float)(k % 8) - 3.5f) * 5.0f;
+    at->y = cl_data_audio_camera.pos.y;
+    at->z = cl_data_audio_camera.pos.z + forward.z * (15.0f + (float)(k / 8) * 6.0f) + side.z * ((float)(k % 8) - 3.5f) * 5.0f;
+    rot[2].x = forward.x;
+    rot[2].y = 0.0f;
+    rot[2].z = forward.z;
+    rot[1].x = 0.0f;
+    rot[1].y = 1.0f;
+    rot[1].z = 0.0f;
+    rot[0].x = rot[1].y * rot[2].z - rot[1].z * rot[2].y;
+    rot[0].y = rot[1].z * rot[2].x - rot[1].x * rot[2].z;
+    rot[0].z = rot[1].x * rot[2].y - rot[1].y * rot[2].x;
+}
+
+static void script_cars_task(void)
+{
+    int k;
+
+    for (k = 0; k < script_spawn_count; k++) {
+        vec3 at, rot[3];
+
+        script_load_place(k, &at, rot);
+        createobject(k % 6, &at, NULL, rot, 0);
+    }
+}
+
+static void script_crowd_task(void)
+{
+    int k;
+
+    for (k = 0; k < script_spawn_count; k++) {
+        vec3 at, rot[3];
+
+        script_load_place(k, &at, rot);
+        createhuman(&at.x, &rot[0].x, -1);
+    }
 }
 
 /* On the main thread: move all the bones of the local human by script_teleport. */
@@ -280,11 +437,26 @@ static int script_read(const char *path)
                    fabsf(step->a) <= 2000.0f && fabsf(step->b) <= 2000.0f && fabsf(script_cam_up) <= 2000.0f) {
             /* The third number goes in the integer field, in thousandths, as the freecam step does. */
             step->count = (int)(script_cam_up * 1000.0f);
+        } else if ((!strcmp(step->word, "spawn_car") || !strcmp(step->word, "spawn_crowd")) && sscanf(text, "%d", &step->count) == 1 &&
+                   step->count > 0 && step->count <= 200) {
+        } else if (!strcmp(step->word, "gametype") && sscanf(text, "%d", &step->count) == 1 && step->count >= 0 && step->count <= 4) {
         } else if (!strcmp(step->word, "wait") && sscanf(text, "%d", &step->count) == 1 && step->count > 0 && step->count <= 100000) {
         } else if (!strcmp(step->word, "spawn_human") && sscanf(text, "%f %f", &step->a, &step->b) == 2 && step->a > 0.5f &&
                    step->a < 100.0f && step->b > -10.0f && step->b < 10.0f) {
         } else if (!strcmp(step->word, "look") && sscanf(text, "%f %f", &step->a, &step->b) == 2 && step->a >= -180.0f &&
                    step->a <= 180.0f && step->b >= -90.0f && step->b <= 90.0f) {
+        } else if (!strcmp(step->word, "freecam") && !strncmp(text, "sky ", 4) && sscanf(text + 4, "%f %f %f", &step->a, &step->b, &step->c) == 3 &&
+                   step->a >= -180.0f && step->a <= 180.0f && step->b >= -90.0f && step->b <= 90.0f && step->c >= 0.0f && step->c <= 2000.0f) {
+            step->every = 1;
+        } else if (!strcmp(step->word, "freecam") && !strncmp(text, "orbit ", 6) &&
+                   sscanf(text + 6, "%d %f %f %f %f %f", &step->count, &step->a, &step->b, &step->c, &step->d, &step->e) == 6 && step->count > 0 &&
+                   step->count <= 20000 && step->a >= 0.0f && step->a <= 1.0f && fabsf(step->b) <= 2000.0f && fabsf(step->c) <= 90.0f &&
+                   step->d >= 0.0f && step->d <= 1.0f && fabsf(step->e) <= 4.0f) {
+            step->every = 3;
+        } else if (!strcmp(step->word, "freecam") && !strncmp(text, "fly ", 4) &&
+                   sscanf(text + 4, "%f %f %f %d %f", &step->a, &step->b, &step->c, &step->count, &step->d) >= 4 && step->count > 0 && step->count <= 20000 &&
+                   fabsf(step->a) <= 4000.0f && fabsf(step->b) <= 4000.0f && fabsf(step->c) <= 4000.0f && fabsf(step->d) <= 3600.0f) {
+            step->every = 2;
         } else if (!strcmp(step->word, "freecam") && sscanf(text, "%f %f %f", &step->a, &step->b, &script_cam_up) == 3 &&
                    step->a >= -180.0f && step->a <= 180.0f && step->b >= 0.2f && step->b <= 20.0f && script_cam_up >= -5.0f && script_cam_up <= 5.0f) {
             step->count = (int)(script_cam_up * 1000.0f);
@@ -408,12 +580,53 @@ static int script(void)
             script_pitch = step->b * 3.14159265f / 180.0f;
             if (!run_on_main(script_look_task))
                 return 0;
+        } else if (!strcmp(step->word, "spawn_car") || !strcmp(step->word, "spawn_crowd")) {
+            script_spawn_count = step->count;
+            if (!run_on_main(!strcmp(step->word, "spawn_car") ? script_cars_task : script_crowd_task))
+                return 0;
+        } else if (!strcmp(step->word, "gametype")) {
+            script_gametype = step->count;
+            if (!run_on_main(script_gametype_task))
+                return 0;
         } else if (!strcmp(step->word, "teleport")) {
             script_teleport[0] = step->a;
             script_teleport[1] = step->b;
             script_teleport[2] = (float)step->count / 1000.0f;
             if (!run_on_main(script_teleport_task))
                 return 0;
+        } else if (!strcmp(step->word, "freecam") && step->every == 1) {
+            script_yaw = step->a * 3.14159265f / 180.0f;
+            script_pitch = step->b * 3.14159265f / 180.0f;
+            script_cam_up = step->c;
+            script_cam_follow = 0;
+            if (!run_on_main(script_skyview_task))
+                return 0;
+        } else if (!strcmp(step->word, "freecam") && step->every == 3) {
+            int n;
+
+            script_cam_follow = 0;
+            script_orbit[0] = step->a;
+            script_orbit[1] = step->b;
+            script_orbit[2] = step->c;
+            script_orbit[3] = step->d;
+            script_orbit[4] = step->e;
+            script_orbit_frames = step->count;
+            for (n = 0; n < step->count; n++) {
+                script_orbit_frame = n;
+                if (!run_on_main(script_orbit_task) || !wait_screen(game_screen, 1, 0, STEP_MS, "script orbit") || !script_tick())
+                    return 0;
+            }
+        } else if (!strcmp(step->word, "freecam") && step->every == 2) {
+            int n;
+
+            script_cam_follow = 0;
+            script_fly[0] = step->a / (float)step->count;
+            script_fly[1] = step->b / (float)step->count;
+            script_fly[2] = step->c / (float)step->count;
+            script_fly_yaw = step->d * 3.14159265f / 180.0f / (float)step->count;
+            for (n = 0; n < step->count; n++)
+                if (!run_on_main(script_fly_task) || !wait_screen(game_screen, 1, 0, STEP_MS, "script fly") || !script_tick())
+                    return 0;
         } else if (!strcmp(step->word, "freecam")) {
             script_cam_angle = step->a * 3.14159265f / 180.0f;
             script_cam_dist = step->b;

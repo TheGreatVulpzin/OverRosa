@@ -212,7 +212,7 @@ void __cdecl render_sector_interior_shadow2(int sector)
     int hit = 0;
 
     starttimer(g_timerlist.renderinteriorshadow);
-    if (cache != NULL && cache->valid && cache->epoch == g_epoch && cache->generation == g_sector_generation[sector] && !memcmp(cache->light, light, sizeof cache->light) &&
+    if (cache != NULL && cache->valid && cache->epoch == g_epoch && cache->generation == g_sector_generation[sector] && shadow_light_same(cache->light, light) &&
         !ab_skip(AB_NOCACHEIS) && !ab_skip(AB_ISBUILD)) {
         hit = 1;
         for (slot = 0; slot < SLOTS_PER_SECTOR; ++slot)

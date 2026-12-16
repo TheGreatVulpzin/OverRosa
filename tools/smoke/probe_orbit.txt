@@ -1,0 +1,17 @@
+# The orbit of the free camera around the city, in the Round mode and the World mode: a few captures, to see that the view holds the city.
+click Start
+click Host
+click Start
+wait 400
+keys 1 10
+keys r 10
+wait 300
+freecam orbit 40 0.8 110 30 0 0.25
+shot orbit_a
+freecam orbit 40 0.8 110 30 0.25 0.25
+shot orbit_b
+freecam orbit 40 0.8 110 30 0.5 0.25
+shot orbit_c
+freecam orbit 40 0.8 110 30 0.75 0.25
+shot orbit_d
+leave

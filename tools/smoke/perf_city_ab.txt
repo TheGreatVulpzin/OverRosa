@@ -1,0 +1,21 @@
+# The round of perf_round_ab.txt, with a free camera that circles the centre of the city and looks at it, so the view holds many buildings and
+# changes in every frame, not the spawn room or one wall. Four legs of a quarter circle, 600 frames each. About 3 minutes. Run it with the switches
+# of the caches and of the old solver in one run:
+#   SR_AB_ALT=nocache+nocacheis+oldsolver SR_AB_BLOCK=30 SR_DEBUGIT=1 SR_FIXED_FRAME_MS=0 SR_FRAME_LOG=1 python -I tools/smoke_script.py
+#     tools/smoke/perf_city_ab.txt
+click Start
+click Host
+click Start
+wait 400
+keys 1 10
+keys r 10
+wait 300
+freecam orbit 600 0.8 110 30 0 0.25
+shot city_a
+freecam orbit 600 0.8 110 30 0.25 0.25
+shot city_b
+freecam orbit 600 0.8 110 30 0.5 0.25
+shot city_c
+freecam orbit 600 0.8 110 30 0.75 0.25
+shot city_d
+leave

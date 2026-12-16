@@ -31,6 +31,7 @@ enum {
     AB_DISPLAY,
     AB_NOCACHE,
     AB_NOCACHEIS,
+    AB_OLDSOLVER,
     AB_PASSES
 };
 

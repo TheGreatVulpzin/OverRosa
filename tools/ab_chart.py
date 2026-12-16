@@ -4,6 +4,9 @@ Usage: python -I tools/ab_chart.py stages frame_log.csv out.png [--min-bonds N] 
        python -I tools/ab_chart.py cpu frame_log.csv out.png [--min-bonds N]
        python -I tools/ab_chart.py both frame_log.csv out.png [--min-bonds N]
        python -I tools/ab_chart.py ab frame_log.csv name,name,... out.png [--min-bonds N] [--column period_ms] [--pt]
+       python -I tools/ab_chart.py modes out.png [--title T] --run LABEL:frame_log.csv:MIN_BONDS ...
+The "modes" chart has one pair of bars for each run: state 0 of the log (everything on) and state 1 (the switches of SR_AB_ALT that turn the
+optimizations off, the vanilla cost). The bar is the mean of the period over all the frames of the state, and the P95 is written under it.
 The "stages" chart shows the GPU time of the stages (columns g_*) as one bar that adds up to gpu_ms.
 The "ab" chart shows, for each pass skipped with SR_AB_ALT, the change of a column and two standard errors (see ab_stats.py).
 The colors are the Okabe-Ito set, which stays clear for color blind readers, on a dark paper.
@@ -277,6 +280,53 @@ def both(rows, out, pt, title="TEMPO DE QUADROS DO SUBROSA"):
     canvas.save(out)
 
 
+def state_periods(path, min_bonds, state):
+    """The period of every frame of a state, without the first frames of each block (the change of state makes a jump)."""
+    values = []
+    for block_state, part in ab_stats.blocks_of(read(path, min_bonds), 8):
+        if block_state == state:
+            values.extend(float(r["period_ms"]) for r in part)
+    return values
+
+
+def centered(canvas, middle, y, value, color, scale):
+    canvas.text(middle - len(value) * 6 * scale // 2, y, value, color, scale)
+
+
+def modes(runs, out, title):
+    """runs: list of (label, csv path, min bonds). Two bars for each: vanilla (state 1) and OverRosa (state 0)."""
+    data = []
+    for label, path, min_bonds in runs:
+        data.append((label, state_periods(path, min_bonds, 1), state_periods(path, min_bonds, 0)))
+    # The last pair is the mean over the runs, each run with the same weight. It has no P95, as it is not one set of frames.
+    pooled = ("MEDIA GERAL", [statistics.mean(a) for _, a, _ in data], [statistics.mean(b) for _, _, b in data])
+    data.append(pooled)
+    top = max(statistics.mean(v) for _, a, b in data for v in (a, b) if v)
+    width, height, base, tall = 1960, 560, 470, 300
+    canvas = Canvas(width, height, PAPER)
+    canvas.text(24, 20, title, INK, 3)
+    canvas.text(24, 56, HARDWARE, INK, 2)
+    bar_w, gap, group_gap = 110, 16, 60
+    x = 70
+    for label, vanilla, ours in data:
+        group_x = x
+        for values, color, name in ((vanilla, STRONG_GRAY, "SUBROSA VANILLA"), (ours, STRONG_GREEN, "OVERROSA")):
+            mean = statistics.mean(values)
+            p95 = sorted(values)[int(len(values) * 0.95)] if label != "MEDIA GERAL" else None
+            h = tall * mean / top
+            canvas.rect(x, base - h, bar_w, h, color)
+            centered(canvas, x + bar_w // 2, base - h - 50, "%.1f MS" % mean, INK, 2)
+            centered(canvas, x + bar_w // 2, base - h - 26, "(%d FPS)" % round(1000.0 / mean), INK, 2)
+            centered(canvas, x + bar_w // 2, base + 10, name, INK, 1)
+            if p95 is not None:
+                centered(canvas, x + bar_w // 2, base + 24, "P95 %.0f MS" % p95, DIM, 1)
+            x += bar_w + gap
+        canvas.text(group_x + (2 * bar_w + gap) // 2 - len(label) * 6, base + 52, label, INK, 2, "start")
+        x += group_gap
+    canvas.rect(40, base, width - 80, 2, GRID)
+    canvas.save(out)
+
+
 def ablation(rows, names, out, column, pt):
     blocks = ab_stats.blocks_of(rows, 5)
     table = []
@@ -314,6 +364,13 @@ def main(argv):
     pt = "--pt" in argv
     if len(argv) >= 4 and argv[0] == "both":
         both(read(argv[1], min_bonds), argv[2], pt, argv[argv.index("--title") + 1] if "--title" in argv else "TEMPO DE QUADROS DO SUBROSA")
+    elif argv and argv[0] == "modes" and len(argv) >= 2 and "--run" in argv:
+        runs = []
+        for i, token in enumerate(argv):
+            if token == "--run":
+                label, path, bonds = argv[i + 1].rsplit(":", 2)
+                runs.append((label, path, int(bonds)))
+        modes(runs, argv[1], argv[argv.index("--title") + 1] if "--title" in argv else "TEMPO DE QUADROS DO SUBROSA")
     elif len(argv) >= 4 and argv[0] == "cpu":
         cpu(read(argv[1], min_bonds), argv[2], pt)
     elif len(argv) >= 4 and argv[0] == "stages":
