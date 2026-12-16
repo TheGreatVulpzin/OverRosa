@@ -47,10 +47,10 @@ void __cdecl loadsaveoptions(int save)
         option->musicvolume = SOUND_VOLUME;
         option->roundtime = ROUND_MINUTES;
         option->maxnumofplayers = SERVER_PLAYERS;
-        os_srand((uint32_t)os_time64(NULL));
+        os_srand(os_seed());
         sprintf(option->name, "Agent %d", os_rand() & AGENT_MASK);
         strcpy(option->servername, "OpenSubRosa Server");
-        os_srand((uint32_t)os_time64(NULL));
+        os_srand(os_seed());
         sprintf(option->password, "%d", os_rand());
         option->unused_d0 = NETWORK_MODE;
         option->unused_d4 = NETWORK_MODE;

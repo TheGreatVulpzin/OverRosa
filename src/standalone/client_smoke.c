@@ -77,7 +77,7 @@ static void (__cdecl *swap_window)(void *);
 static unsigned (__cdecl *mouse_state)(int *, int *);
 static const uint8_t *(__cdecl *keyboard_state)(int *);
 static int (__cdecl *push_event)(SmokeEvent *);
-/* Keys that a script holds: bit 0 W, 1 A, 2 S, 3 D, 4 space, 5 key 1 (first team), 6 R (spawn). */
+/* Keys that a script holds: bit 0 W, 1 A, 2 S, 3 D, 4 space, 5 key 1 (first team), 6 R (spawn), 7 shift (run). */
 static volatile LONG script_held;
 static volatile LONG extra_key, relative_x, relative_y, sound_calls, observe_fire, peak_sounds;
 static char output_dir[MAX_PATH], shot_name[96];
@@ -363,6 +363,7 @@ const uint8_t *__cdecl SDL_GetKeyboardState(int *count)
     if (key & 16) keys[KEY_SPACE] = 1;
     if (key & 32) keys[KEY_1] = 1;
     if (key & 64) keys[KEY_R] = 1;
+    if (key & 128) keys[KEY_SHIFT] = 1;
     if (count) *count = KEY_COUNT;
     return keys;
 }

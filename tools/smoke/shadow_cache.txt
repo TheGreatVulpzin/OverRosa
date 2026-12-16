@@ -1,0 +1,53 @@
+# The picture of a round with the cache of the sector shadow on and off must be the same (S13). The world of the round exists from the start, so the
+# test puts the local human at several places outside the lobby (teleport moves the whole body, the same way every run), waits for it to settle,
+# and looks around. Run it twice, once with SR_AB_SKIP=nocache, and compare the captures with tools/png_diff.py:
+#   SR_DEBUGIT=1 SR_FIXED_FRAME_MS=16 python -I tools/smoke_script.py tools/smoke/shadow_cache.txt
+click Start
+click Host
+click Start
+wait 400
+keys 1 10
+keys r 10
+wait 300
+shot spawn
+teleport 40 3 0
+wait 300
+shot p1_a
+look 90 0
+wait 30
+shot p1_b
+look 180 0
+wait 30
+shot p1_c
+look -90 0
+wait 30
+shot p1_d
+teleport 0 0 60
+wait 300
+look 0 0
+wait 30
+shot p2_a
+look 90 0
+wait 30
+shot p2_b
+look 180 0
+wait 30
+shot p2_c
+look -90 0
+wait 30
+shot p2_d
+teleport -80 0 0
+wait 300
+look 0 0
+wait 30
+shot p3_a
+look 90 0
+wait 30
+shot p3_b
+look 180 0
+wait 30
+shot p3_c
+look -90 0
+wait 30
+shot p3_d
+leave

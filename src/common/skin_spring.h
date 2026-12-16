@@ -22,13 +22,17 @@
 #define SPRING_MAX_TURN_COS 0.3420f
 /* How many times a joint is pushed out of the colliders and pulled back to its length in one step. */
 #define SPRING_ROUNDS 3
+/* A joint that starts inside a collider (hair on a head) stays no closer to its center than this part of its distance at rest, and not at all
+ * when that distance is shorter than SPRING_DEPTH_MIN. */
+#define SPRING_DEPTH_KEEP 0.9f
+#define SPRING_DEPTH_MIN 0.02f
 
 /* The state of the chains of one model: where each joint is, and where it was in the step before. One state for each person that wears the model. */
 typedef struct SpringState {
     float cur[MEDIA_SPRG_MAX_CHAINS][MEDIA_SPRG_MAX_JOINTS][3];
     float prev[MEDIA_SPRG_MAX_CHAINS][MEDIA_SPRG_MAX_JOINTS][3];
-    /* The colliders that a joint was inside of when the chain was put at rest. A tail starts inside the hips of its body, and the author means it
-     * to pass there, so the joint does not collide with those spheres. */
+    /* The colliders that a joint was inside of when the chain was put at rest. A tail starts inside the hips of its body, and hair lies in the head,
+     * so those spheres do not push the joint out to the surface. They only keep it from going deeper than it was. */
     uint32_t skip[MEDIA_SPRG_MAX_CHAINS][MEDIA_SPRG_MAX_JOINTS];
     int ready;
     float accum;            /* the time that is not spent in a step yet */
@@ -36,10 +40,15 @@ typedef struct SpringState {
     float floor;            /* the height of the floor */
     unsigned tune_mask;     /* bit 0: stiffness, bit 1: drag, bit 2: gravity of every chain come from "tune" and not from the model */
     float tune[3];
+    /* For a log: what the last call did. The steps that ran, and how many joints ended inside a collider that should push them out. */
+    int last_passes;
+    int last_inside;
 } SpringState;
 
 /* The time of one step of the chains, in seconds (60 steps for each second). */
 #define SPRING_STEP (1.0f / 60.0f)
+/* A frame that is this much shorter than a step still runs the step (the clock does not give exact numbers). */
+#define SPRING_STEP_TOLERANCE 0.0002f
 /* The longest time of one call, in seconds. A longer time (a pause of the game) is cut to it. */
 #define SPRING_MAX_STEP 0.1f
 /* The most steps that one call runs. */

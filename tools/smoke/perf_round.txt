@@ -1,0 +1,14 @@
+# The time of a frame in a game of rounds (game type 3, the Start button), the scene that the owner plays (S13).
+# The game waits 3600 ticks (one minute) in the lobby, then it builds the world of the round
+# (about 3500 bonds). The second click turns Host off, so the server has no socket and sends
+# nothing to the master server. Run it with the real clock and the log of the frames, then
+# read frame_log.csv in work/smoke_run (the columns are in milliseconds):
+#   SR_DEBUGIT=1 SR_FIXED_FRAME_MS=0 SR_FRAME_LOG=1 python -I tools/smoke_script.py tools/smoke/perf_round.txt
+click Start
+click Host
+click Start
+wait 400
+keys 1 10
+keys r 10
+wait 1200
+leave

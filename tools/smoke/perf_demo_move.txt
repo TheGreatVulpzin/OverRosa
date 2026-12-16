@@ -1,0 +1,11 @@
+# The time of a frame in the Demo while the camera moves: a walk and a full turn, then a slow turn (S13). The rays of the view change in each frame,
+# so the hash of the marked sectors (SR_PHYS_HASH=1) has many different values. Use it to compare two builds or two settings.
+#   SR_FIXED_FRAME_MS=0 SR_FRAME_LOG=1 python -I tools/smoke_script.py tools/smoke/perf_demo_move.txt
+click Demo
+wait 40
+hold w
+turn 360 240 linear
+hold none
+turn 180 120 smooth
+wait 20
+leave

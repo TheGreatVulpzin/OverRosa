@@ -1,0 +1,6 @@
+# The time of a frame in the Demo, the city with its cars (S13). It waits with no capture. Run it with the real clock and the log of the frames,
+# then read frame_log.csv in work/smoke_run (the columns are in milliseconds):
+#   SR_FIXED_FRAME_MS=0 SR_FRAME_LOG=1 python -I tools/smoke_script.py tools/smoke/perf_demo.txt
+click Demo
+wait 400
+leave

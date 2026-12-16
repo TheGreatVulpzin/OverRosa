@@ -1,0 +1,270 @@
+/* An optional log of the time of each frame and of the profiler timers (slice S13). See frame_log.h. */
+#include "setup/frame_log.h"
+
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+#include <string.h>
+
+#include "client.h"
+#include "render/lists.h"
+#include "setup/ab_switch.h"
+#include "setup/frame_log_gpu.h"
+#include "setup/frame_log_win.h"
+
+/* The state of the screen. The headers of these variables need other types, and the log reads only the numbers. */
+extern int cl_data_render_width;
+extern int cl_data_render_height;
+extern int cl_data_screen_fullscreen;
+#include "sr_os.h"
+#include "sr_runtime.h"
+
+/* The names of the timers are set by the first frames, so the first line of the file comes after this many frames. */
+#define HEADER_FRAME 30
+
+/* The first timer to log: all of them (the lower ones are for the physics, the higher ones for the passes of the frame). */
+#define FIRST_TIMER 0
+
+static double timer_ms(const Timer *t)
+{
+    const uint64_t total = (uint64_t)(uint32_t)t->total_hi << 32 | (uint32_t)t->total_lo;
+
+    return (double)total * sr_data_sysinfo.ms_per_tick;
+}
+
+/* With SR_PHYS_HASH=1 the log has a hash of the physical state (particles, humans, items, objects) after each frame. Two builds that run the same
+ * script with a fixed seed and a fixed tick clock must give the same column when their physics is the same. */
+static uint32_t hash_words(uint32_t h, const void *data, size_t bytes)
+{
+    const uint32_t *w = (const uint32_t *)data;
+    size_t i;
+
+    for (i = 0; i < bytes / 4; i++)
+        h = (h ^ w[i]) * 16777619u;
+    return h;
+}
+
+static uint32_t physics_hash(void)
+{
+    static int on = -1;
+    uint32_t h = 2166136261u;
+
+    if (on < 0) {
+        const char *text = getenv("SR_PHYS_HASH");
+
+        on = text != NULL && atoi(text) != 0;
+    }
+    if (!on)
+        return 0;
+    h = hash_words(h, &sr_particles[0], sizeof(sr_particles[0]) * (size_t)sr_numofparticles);
+    h = hash_words(h, &sr_humans[0], sizeof(sr_humans[0]) * SR_HUMAN_CAPACITY);
+    h = hash_words(h, &sr_items[0], sizeof(sr_items[0]) * SR_ITEM_CAPACITY);
+    h = hash_words(h, &sr_objects[0], sizeof(sr_objects[0]) * SR_OBJECT_CAPACITY);
+    return h;
+}
+
+static int log_enabled(void);
+static uint32_t ray_hash;
+
+static int ray_steps, ray_different;
+
+void frame_log_note_rays(int steps, int different)
+{
+    ray_steps = steps;
+    ray_different = different;
+    uint32_t h = 2166136261u;
+    int i, n = sr_data_area[0].num_sectors;
+
+    if (!log_enabled() || getenv("SR_PHYS_HASH") == NULL)
+        return;
+    for (i = 0; i < n; i++) {
+        h = (h ^ (uint32_t)sr_data_area_sector.records[i].near_camera) * 16777619u;
+        h = hash_words(h, sr_data_area_sector.records[i].interior_used, sizeof(sr_data_area_sector.records[i].interior_used));
+    }
+    ray_hash = h;
+}
+
+#define MARKS 3
+#define ZONES 34
+static int64_t zone_start[ZONES], zone_total[ZONES];
+static int enabled = -1;
+
+int frame_log_enabled(void)
+{
+    return log_enabled();
+}
+
+static int log_enabled(void)
+{
+    if (enabled < 0) {
+        const char *text = getenv("SR_FRAME_LOG");
+
+        enabled = text != NULL && atoi(text) != 0;
+    }
+    return enabled;
+}
+
+void frame_log_zone_begin(int zone)
+{
+    if (log_enabled() && zone >= 0 && zone < ZONES)
+        os_qpc(&zone_start[zone]);
+}
+
+void frame_log_zone_end(int zone)
+{
+    int64_t now = 0;
+
+    if (log_enabled() && zone >= 0 && zone < ZONES) {
+        os_qpc(&now);
+        zone_total[zone] += now - zone_start[zone];
+    }
+}
+static int64_t marks[MARKS];
+static unsigned tick_clock[MARKS];
+
+void frame_log_mark(int point)
+{
+    if (point >= 0 && point < MARKS)
+    {
+        os_qpc(&marks[point]);
+        tick_clock[point] = sr_data_game.last_tick_ms;
+    }
+}
+
+/* The names of the sub types of SDL_WINDOWEVENT, in the order of SDL 2. */
+static const char *const k_window_event_names[] = {"none", "shown", "hidden", "exposed", "moved", "resized", "size_changed", "minimized", "maximized",
+                                                    "restored", "enter", "leave", "focus_gained", "focus_lost", "close", "take_focus", "hit_test"};
+static char g_events[256];
+static int64_t g_start_qpc;
+
+static int64_t cpu_total[CPU_STAGES];
+static int64_t cpu_started;
+static int cpu_current = -1;
+
+void frame_log_cpu_stage(int stage)
+{
+    int64_t now = 0;
+
+    if (!log_enabled() || stage < 0 || stage >= CPU_STAGES)
+        return;
+    os_qpc(&now);
+    if (cpu_current >= 0)
+        cpu_total[cpu_current] += now - cpu_started;
+    cpu_current = stage;
+    cpu_started = now;
+}
+
+void frame_log_window_event(int kind, int data1, int data2)
+{
+    char piece[64];
+    int64_t now = 0;
+    size_t used = strlen(g_events);
+
+    if (!log_enabled())
+        return;
+    os_qpc(&now);
+    if (g_start_qpc == 0)
+        g_start_qpc = now;
+    if (kind < 0 || kind >= (int)(sizeof k_window_event_names / sizeof k_window_event_names[0]))
+        sprintf(piece, "event%d", kind);
+    else if (kind == 4 || kind == 5 || kind == 6)
+        sprintf(piece, "%s_%dx%d", k_window_event_names[kind], data1, data2);
+    else
+        strcpy(piece, k_window_event_names[kind]);
+    /* An event of the same frame that does not fit is dropped: the log is for a person who reads the big steps. */
+    if (used + strlen(piece) + 2 < sizeof g_events) {
+        if (used != 0)
+            g_events[used++] = '|';
+        strcpy(g_events + used, piece);
+    }
+}
+
+void frame_log_end_of_frame(void)
+{
+    static FILE *file;
+    static int64_t last;
+    static int frames;
+    int64_t now = 0;
+    int i;
+
+    if (!log_enabled())
+        return;
+    os_qpc(&now);
+    if (g_start_qpc == 0)
+        g_start_qpc = now;
+    if (cpu_current >= 0)
+        cpu_total[cpu_current] += now - cpu_started;
+    cpu_current = -1;
+    frames++;
+    if (frames == HEADER_FRAME) {
+        {
+            const char *name = getenv("SR_FRAME_LOG_FILE");
+
+            file = fopen(name != NULL && name[0] != 0 ? name : "frame_log.csv", "w");
+        }
+        if (file == NULL) {
+            enabled = 0;
+            return;
+        }
+        fputs("period_ms,work_ms,ticks_ms,ticks_run,tick_ms,finish_ms,swap_ms,t_ms,gpu_ms,cpu_proc_ms,cpu_system_pct,ws_mb,page_faults,win_w,win_h,fullscreen,swap_interval,affinity,priority,events,z_client,z_host,z_bullets_events,z_sprites,z_effects,z_other,z_ai,z_cycle_recv,z_players,z_physics,z_logic,z_send,z_particles,z_objects,z_cityobjects,z_humans,z_items,z_bonds,z_expire,z_spare,z_bsim,z_bsetup,z_bsetupcopy,z_bsetuphuman,z_bloopcopy,z_bhuman,z_bwheel,z_btest,z_objupdate,z_objmove,z_objcontacts,z_objlevel,z_objwheels,z_objcar,n_bonds,n_dynamic_bonds,n_particles,phys_hash,ray_hash,ray_steps,ray_diff,ab_state,g_prep,g_depth,g_sectorshadow,g_interiorshadow,g_modelshadow,g_shadowmask,g_opaque,g_alpha,g_colorrest,g_display,ss_rebuilt,c_menus,c_textures,c_shadowbuild,c_camera,c_framelist,c_depth,c_color,c_sound,c_display,c_flush,c_ticks,c_finish,c_swap", file);
+        for (i = FIRST_TIMER; i < sr_data_timerlist.numoftimers; i++)
+            if (sr_data_timer[i].name[0] != 0)
+                fprintf(file, ",%s", sr_data_timer[i].name);
+        fputc('\n', file);
+    }
+    if (file != NULL && frames > HEADER_FRAME) {
+        const double to_ms = sr_data_sysinfo.ms_per_tick;
+
+        const double ticks_ms = (double)(marks[1] - marks[0]) * to_ms;
+        /* The ticks that ran in the frame (the clock of the ticks moves 16 ms for each), and the mean time of a tick. */
+        const int ticks_run = (int)((tick_clock[1] - tick_clock[0]) / 16u);
+
+        fprintf(file, "%.2f,%d,%.2f,%d,%.2f,%.2f,%.2f", (double)(now - last) * to_ms,
+                sr_data_debug.frame_ms[(sr_data_debug.frame_ms_index + 31) & 31], ticks_ms, ticks_run, ticks_run > 0 ? ticks_ms / ticks_run : 0.0,
+                (double)(marks[2] - marks[1]) * to_ms, (double)(now - marks[2]) * to_ms);
+        {
+            /* The use of the CPU, the memory and the GPU, the state of the window, and the window events of this frame. */
+            static FrameLogWinStats before;
+            static int have_before;
+            FrameLogWinStats after;
+            double cpu_process_ms = 0.0, cpu_system_percent = 0.0;
+
+            frame_log_win_sample(&after);
+            if (have_before) {
+                const double total = (double)(after.system_total_100ns - before.system_total_100ns);
+                const double idle = (double)(after.system_idle_100ns - before.system_idle_100ns);
+
+                cpu_process_ms = (double)(after.process_cpu_100ns - before.process_cpu_100ns) / 10000.0;
+                if (total > 0.0)
+                    cpu_system_percent = 100.0 * (1.0 - idle / total);
+            }
+            fprintf(file, ",%.1f,%.2f,%.2f,%.1f,%.1f,%d,%d,%d,%d,%d,%llx,%x,%s", (double)(now - g_start_qpc) * to_ms, frame_log_gpu_ms(), cpu_process_ms,
+                    cpu_system_percent, (double)after.working_set_bytes / 1048576.0, have_before ? (int)(after.page_faults - before.page_faults) : 0,
+                    cl_data_render_width, cl_data_render_height, cl_data_screen_fullscreen, sr_data_option.swap_interval, (unsigned long long)after.affinity_mask, (unsigned)after.priority_class, g_events);
+            before = after;
+            have_before = 1;
+            g_events[0] = 0;
+        }
+        for (i = 0; i < ZONES; i++) {
+            fprintf(file, ",%.2f", (double)zone_total[i] * to_ms);
+            zone_total[i] = 0;
+        }
+        fprintf(file, ",%d,%d,%d,%u,%u,%d,%d,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%d", (int)sr_data_numofstaticbonds, (int)sr_data_numofdynamicbonds, (int)sr_numofparticles, (unsigned)physics_hash(),
+                (unsigned)ray_hash, ray_steps, ray_different, ab_state(), frame_log_gpu_stage_ms(GPU_STAGE_PREP),
+                frame_log_gpu_stage_ms(GPU_STAGE_DEPTH), frame_log_gpu_stage_ms(GPU_STAGE_SECTORSHADOW), frame_log_gpu_stage_ms(GPU_STAGE_INTERIORSHADOW),
+                frame_log_gpu_stage_ms(GPU_STAGE_MODELSHADOW), frame_log_gpu_stage_ms(GPU_STAGE_SHADOWMASK), frame_log_gpu_stage_ms(GPU_STAGE_OPAQUE),
+                frame_log_gpu_stage_ms(GPU_STAGE_ALPHA), frame_log_gpu_stage_ms(GPU_STAGE_COLORREST), frame_log_gpu_stage_ms(GPU_STAGE_DISPLAY), sector_shadow_rebuilt());
+        for (i = 0; i < CPU_STAGES; i++) {
+            fprintf(file, ",%.2f", (double)cpu_total[i] * to_ms);
+            cpu_total[i] = 0;
+        }
+        for (i = FIRST_TIMER; i < sr_data_timerlist.numoftimers; i++)
+            if (sr_data_timer[i].name[0] != 0)
+                fprintf(file, ",%.2f", timer_ms(&sr_data_timer[i]));
+        fputc('\n', file);
+        if (frames % 60 == 0)
+            fflush(file);
+    }
+    last = now;
+}

@@ -800,7 +800,7 @@ class SkinPlan:
     """The skeleton, the choice of joints and the clips of one model. A part of a model (one material) gets its own SKIN chunk from it, and
     all parts get the same SKEL and CLIP chunks. It holds plain data, so a process of a pool can take it."""
 
-    def __init__(self, doc, binary, joint_nodes, worlds, weight_lists, m, to_new, bones_text="", use_bones=True, fps=0, clips=True, spring=None, spring_text=None):
+    def __init__(self, doc, binary, joint_nodes, worlds, weight_lists, m, to_new, bones_text="", use_bones=True, fps=0, clips=True, spring=None, spring_text=None, spring_scale=1.0):
         nodes = ms.need_list(doc, "nodes")
         self.names = [str(nodes[n].get("name", f"joint{i}")) for i, n in enumerate(joint_nodes)]
         parents_all = find_parents(doc, joint_nodes)
@@ -859,6 +859,8 @@ class SkinPlan:
             made = build_clips(doc, binary, joint_nodes, self.order, self.new_parent, fps, local_pose)
             if made:
                 self.clip = clip_chunk(made, self.order, self.index_of)
+        # The size of the model in the file, as a number of times the size here: the colliders are lengths, so they take it too (skin_spring.py).
+        self.spring_scale = spring_scale
         self.spring = self.spring_chunk(doc, spring, spring_text) if spring is not None else None
 
     def spring_chunk(self, doc, match, text=None):
@@ -977,7 +979,7 @@ class SkinPlan:
 
             centers = [place(offset)]
             try:
-                size = float(radius) * unit
+                size = float(radius) * unit * self.spring_scale
             except (TypeError, ValueError):
                 continue
             if tail is not None:
@@ -986,7 +988,7 @@ class SkinPlan:
                 centers = [tuple(a + (b - a) * k / (count - 1) for a, b in zip(centers[0], end)) for k in range(count)]
             for c in centers:
                 rest = self.rest_pos[target]
-                off = tuple(c[k] - rest[k] for k in range(3))
+                off = tuple((c[k] - rest[k]) * self.spring_scale for k in range(3))
                 if size >= 0.005 and all(abs(v) <= 4.0 for v in off) and size == size:
                     found.append((self.index_of[target], off, min(size, 1.0)))
         return found
@@ -1046,14 +1048,14 @@ def convert_document(doc, binary, scale, axes, flip_v, bones_text, use_bones, sk
     return plan.add_to_part(mc.write_csm2(mesh, False), influence)
 
 
-def split_plan_factory(bones_text="", use_bones=True, fps=0, clips=True, spring=None, spring_text=None):
+def split_plan_factory(bones_text="", use_bones=True, fps=0, clips=True, spring=None, spring_text=None, spring_scale=1.0):
     """For model_split.convert(skin=...): builds the plan from the groups of the file, after the fit into the cube."""
     def make(doc, binary, groups, info, to_new, factor, rows):
         if "joints" not in info:
             fail("the file has no skin. Use tools/model_split.py without --skin")
         m = axes_matrix(rows, 1.0)
         lists = [e for g in groups.values() for e in g.weights]
-        return SkinPlan(doc, binary, info["joints"], info["worlds"], lists, m, to_new, bones_text, use_bones, fps, clips, spring, spring_text)
+        return SkinPlan(doc, binary, info["joints"], info["worlds"], lists, m, to_new, bones_text, use_bones, fps, clips, spring, spring_text, spring_scale)
     return make
 
 

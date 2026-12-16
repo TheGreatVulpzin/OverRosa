@@ -435,3 +435,5 @@ int os_setprocessaffinitymask(void *process, uintptr_t mask)
 }
 
 #endif /* SR_CLIENT_NATIVE */
+
+#include "os_seed.inc"

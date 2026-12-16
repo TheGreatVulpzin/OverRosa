@@ -126,8 +126,8 @@ void skin_spring_floor(SpringState *state, int has_floor, float floor_height)
     state->floor = state->has_floor ? floor_height : 0.0f;
 }
 
-/* Push a place out of the spheres of the chain (the bits of mask) and above the floor. Return 1 when it moved. */
-static int collide(const SpringState *state, const float (*spheres)[4], uint32_t mask, uint32_t count, float p[3], const float before[3])
+/* Push a place out of the spheres of the chain (the bits of mask, each with its radius in radii) and above the floor. Return 1 when it moved. */
+static int collide(const SpringState *state, const float (*spheres)[4], const float *radii, uint32_t mask, uint32_t count, float p[3], const float before[3])
 {
     uint32_t s;
     int moved = 0;
@@ -137,7 +137,7 @@ static int collide(const SpringState *state, const float (*spheres)[4], uint32_t
 
         if (!((mask >> s) & 1u))
             continue;
-        radius = spheres[s][3] + SPRING_THICKNESS;
+        radius = radii[s];
         d[0] = p[0] - spheres[s][0];
         d[1] = p[1] - spheres[s][1];
         d[2] = p[2] - spheres[s][2];
@@ -198,7 +198,7 @@ int skin_spring_step(SpringState *state, const SkinSkeleton *skeleton, const Csm
     const uint8_t *at;
     uint32_t chains, c;
     int run = 1, passes = 0, frozen;
-    float h, spheres[MEDIA_SPRG_MAX_COLLIDERS][4];
+    float h, spheres[MEDIA_SPRG_MAX_COLLIDERS][4], sphere_rest[MEDIA_SPRG_MAX_COLLIDERS][3];
     uint32_t sphere_count = 0, scan;
     const uint8_t *tail;
 
@@ -215,12 +215,18 @@ int skin_spring_step(SpringState *state, const SkinSkeleton *skeleton, const Csm
     if (!state->ready)
         state->accum = 0.0f;
     state->accum += dt;
-    while (state->accum >= SPRING_STEP && passes < SPRING_MAX_PASSES) {
+    /* A frame of exactly one step must run one step. The small tolerance keeps the rounding of the clock from making a frame with no step and then a
+     * frame with two, which shakes the chain. */
+    while (state->accum >= SPRING_STEP - SPRING_STEP_TOLERANCE && passes < SPRING_MAX_PASSES) {
         state->accum -= SPRING_STEP;
         passes++;
     }
+    if (state->accum < 0.0f)
+        state->accum = 0.0f;
     if (state->accum >= SPRING_STEP)
         state->accum = 0.0f;
+    state->last_passes = passes;
+    state->last_inside = 0;
     frozen = passes == 0;
     if (frozen)
         passes = 1;
@@ -242,6 +248,7 @@ int skin_spring_step(SpringState *state, const SkinSkeleton *skeleton, const Csm
 
         for (k = 0; k < 3; k++)
             rest[k] = skeleton->rest_t[joint][k] + float_le(entry + 4 + k * 4);
+        memcpy(sphere_rest[scan], rest, sizeof rest);
         mat_vec(placed, pose[joint].r, rest);
         for (k = 0; k < 3; k++)
             spheres[scan][k] = placed[k] + pose[joint].t[k];
@@ -254,7 +261,7 @@ int skin_spring_step(SpringState *state, const SkinSkeleton *skeleton, const Csm
         const float gravity = (state->tune_mask & 4u) ? state->tune[2] : float_le(at + 12);
         const uint32_t mask = word_le(at + 16);
         uint32_t ids[MEDIA_SPRG_MAX_JOINTS], i;
-        float pivot[3], hold[9];
+        float pivot[3], pivot_from[3], hold[9], saved[MEDIA_SPRG_MAX_JOINTS][3];
         int k, pass, reset = !state->ready;
 
         for (i = 0; i < n; i++)
@@ -268,6 +275,7 @@ int skin_spring_step(SpringState *state, const SkinSkeleton *skeleton, const Csm
             pivot[k] += pose[ids[0]].t[k];
         if (!finite3(pivot))
             continue;
+        memcpy(pivot_from, pivot, sizeof pivot_from);
         if (!reset) {
             float d[3];
 
@@ -281,11 +289,14 @@ int skin_spring_step(SpringState *state, const SkinSkeleton *skeleton, const Csm
                 d[k] = pivot[k] - state->cur[c][0][k];
             if (!finite3(d) || length3(d) > SPRING_MAX_JUMP)
                 reset = 1;
+            else
+                memcpy(pivot_from, state->cur[c][0], sizeof pivot_from);
             for (i = 1; i < n && !reset; i++)
                 if (!finite3(state->cur[c][i]) || !finite3(state->prev[c][i]))
                     reset = 1;
         }
         if (reset) {
+            memcpy(pivot_from, pivot, sizeof pivot_from);
             place_at_rest(state, (int)c, skeleton, ids, n, pose);
             for (i = 0; i < n; i++) {
                 uint32_t s;
@@ -301,15 +312,26 @@ int skin_spring_step(SpringState *state, const SkinSkeleton *skeleton, const Csm
                 }
             }
         }
+        /* A frame with no step poses the chain on the pivot that moved, but does not move the chain: its places and speeds stay, so the next step
+         * does not see a jump. */
+        if (frozen)
+            memcpy(saved, state->cur[c], (size_t)n * sizeof saved[0]);
         for (pass = 0; pass < passes; pass++) {
+            float place[3];
+
             memcpy(hold, pose[ids[0]].r, sizeof hold);
+            /* A frame that holds several steps moves the pivot a part of its way in each step. If the pivot moved all the way in the first step, the
+             * chain would get the speed of the whole move and keep it in the steps after, and it would swing past its place and back (a slow frame
+             * looks like a strong wind). */
             for (k = 0; k < 3; k++) {
-                state->cur[c][0][k] = pivot[k];
-                state->prev[c][0][k] = pivot[k];
+                place[k] = frozen ? pivot[k] : pivot_from[k] + (pivot[k] - pivot_from[k]) * (float)(pass + 1) / (float)passes;
+                state->cur[c][0][k] = place[k];
+                state->prev[c][0][k] = place[k];
             }
             for (i = 1; i < n; i++) {
                 float segment[3], dir[3], next[3], to[3], align[9], frame[9], length, drop;
                 int hit, round;
+                float radii[MEDIA_SPRG_MAX_COLLIDERS];
 
                 for (k = 0; k < 3; k++)
                     segment[k] = skeleton->rest_t[ids[i]][k] - skeleton->rest_t[ids[i - 1]][k];
@@ -364,12 +386,26 @@ int skin_spring_step(SpringState *state, const SkinSkeleton *skeleton, const Csm
                     }
                     for (k = 0; k < 3; k++)
                         next[k] = state->cur[c][i - 1][k] + to[k] * length;
+                    /* A sphere that the joint started inside (hair on the head) keeps it no closer than at rest, with a small margin. The other
+                     * spheres keep it out of their surface. */
+                    for (scan = 0; scan < sphere_count; scan++) {
+                        radii[scan] = spheres[scan][3] + SPRING_THICKNESS;
+                        if ((state->skip[c][i] >> scan) & 1u) {
+                            float away[3];
+
+                            for (k = 0; k < 3; k++)
+                                away[k] = skeleton->rest_t[ids[i]][k] - sphere_rest[scan][k];
+                            radii[scan] = length3(away) * SPRING_DEPTH_KEEP;
+                            if (radii[scan] < SPRING_DEPTH_MIN)
+                                radii[scan] = 0.0f;
+                        }
+                    }
                     /* A push out of one sphere can push into the next, and the length can pull the joint in again, so the two steps repeat a few times. */
                     hit = 0;
                     for (round = 0; round < SPRING_ROUNDS; round++) {
                         float back[3], reach;
 
-                        if (!collide(state, spheres, mask & ~state->skip[c][i], sphere_count, next, state->cur[c][i]))
+                        if (!collide(state, spheres, radii, mask, sphere_count, next, state->cur[c][i]))
                             break;
                         hit = 1;
                         for (k = 0; k < 3; k++)
@@ -432,6 +468,22 @@ int skin_spring_step(SpringState *state, const SkinSkeleton *skeleton, const Csm
                 memcpy(hold, frame, sizeof hold);
             }
         }
+        for (i = 1; i < n; i++) {
+            uint32_t s;
+
+            for (s = 0; s < sphere_count; s++) {
+                float d[3];
+
+                if (!((mask >> s) & 1u) || ((state->skip[c][i] >> s) & 1u))
+                    continue;
+                for (k = 0; k < 3; k++)
+                    d[k] = state->cur[c][i][k] - spheres[s][k];
+                if (length3(d) < spheres[s][3] * 0.98f)
+                    state->last_inside++;
+            }
+        }
+        if (frozen)
+            memcpy(state->cur[c], saved, (size_t)n * sizeof saved[0]);
     }
     state->ready = 1;
     return run;

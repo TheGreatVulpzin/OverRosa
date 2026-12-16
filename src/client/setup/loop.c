@@ -31,6 +31,10 @@
 #include "render/messages.h"
 #include "render/text.h"
 #include "render/view.h"
+#include "setup/frame_log.h"
+#include "setup/frame_log_gpu.h"
+#include "setup/ab_switch.h"
+#include "setup/process_priority.h"
 #include "setup/game_packets.h"
 #include "setup/simulation.h"
 #include "sr_math.h"
@@ -476,7 +480,7 @@ static void frame_display(void)
     int voice_shown = g_view != -1 && sr_data_speex.voice_ring[g_view].voice_off == 0;
 
     setuptextdisplay();
-    if (sr_data_option.frame_overlay != 0)
+    if (sr_data_option.frame_overlay != 0 && !ab_skip(AB_OVERLAY))
         frame_overlay();
     if (sr_data_game.hide_hud == 0 && g_game.state != 0 && g_view != -1)
         drawhud(g_view);
@@ -638,24 +642,46 @@ static void game_end(void)
 /* Run a game until the link is lost or the window closes. */
 void __cdecl gameloop(void)
 {
+    process_priority_apply();
     game_start();
     while (g_game.link_state < LINK_LOST && cl_data_audio_menu_back == 0) {
         sr_data_debug.frame_start = SDL_GetTicks();
+        frame_log_gpu_begin();
+        frame_log_cpu_stage(CPU_STAGE_TEXTURES);
         frame_textures();
+        frame_log_cpu_stage(CPU_STAGE_SHADOWBUILD);
         render_buildareasectorshadow();
+        frame_log_cpu_stage(CPU_STAGE_CAMERA);
         frame_camera();
+        frame_log_cpu_stage(CPU_STAGE_FRAMELIST);
         renderframe();
+        frame_log_cpu_stage(CPU_STAGE_SOUND);
         if (sr_data_server.active != 0)
             frame_voice();
         soundsimulation(&cl_data_audio_camera.pos, cl_data_audio_camera.rot, &cl_data_audio_camera.vel);
         getaudioinput(g_view == -1 ? 0 : g_view);
         sr_data_area_sector.client_connected = 0;
-        frame_display();
+        frame_log_cpu_stage(CPU_STAGE_DISPLAY);
+        frame_log_gpu_stage(GPU_STAGE_DISPLAY);
+        if (!ab_skip(AB_DISPLAY))
+            frame_display();
+        /* The last stage ends here, before the ticks: the GPU is idle while the CPU runs them, and the idle time must not count. */
+        frame_log_gpu_end();
+        frame_log_cpu_stage(CPU_STAGE_FLUSH);
         glFlush();
         frame_timing();
+        frame_log_mark(0);
+        frame_log_cpu_stage(CPU_STAGE_TICKS);
         frame_ticks();
+        frame_log_mark(1);
+        frame_log_cpu_stage(CPU_STAGE_FINISH);
         glFinish();
+        frame_log_mark(2);
+        frame_log_cpu_stage(CPU_STAGE_SWAP);
         SDL_GL_SwapWindow(cl_data_audio_window);
+        frame_log_end_of_frame();
+        frame_log_cpu_stage(CPU_STAGE_MENUS);
+        ab_frame();
         frame_menus();
     }
     game_end();

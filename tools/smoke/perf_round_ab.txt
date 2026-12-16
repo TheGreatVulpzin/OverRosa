@@ -1,0 +1,12 @@
+# The same scene as perf_round.txt, but about 3 minutes long, for tests with the switch SR_AB_ALT (see tools/ab_stats.py).
+click Start
+click Host
+click Start
+wait 400
+keys 1 10
+keys r 10
+wait 1200
+wait 1200
+wait 1200
+wait 1200
+leave

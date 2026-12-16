@@ -12,10 +12,12 @@
 
 #include "system_libs.h"
 #include "client.h"
+#include "setup/frame_log.h"
 #include "setup/game.h"
 #include "sr_runtime.h"
 
 #define EVENT_QUIT 0x100
+#define EVENT_WINDOW 0x200
 #define EVENT_KEY_DOWN 0x300
 #define EVENT_WHEEL 0x403
 #define MAX_KEY_EVENTS 0x400
@@ -193,6 +195,8 @@ void __cdecl checksystemmessages(void)
     cl_data_key_event_count = 0;
     cl_data_key_event_next = 0;
     while (poll_event(&event) != 0) {
+        if (event.type == EVENT_WINDOW)
+            frame_log_window_event(event.pad_04[8], event.scancode, event.key);
         if (event.type == EVENT_WHEEL) {
             if (event.key < 0)
                 cl_data_input_mouse.wheel_down -= event.key;

@@ -37,6 +37,12 @@ What the server must do: copy the new files, build with `SR_OVERROSA_TABLES` if 
 - Base file `src/game/collide.c` (a file of the game server): the hit radii of the 15 bones are a table now, with `human_hit_radii_reset`, `human_hit_radius_set` and `human_hit_radius` in `collide.h`. With no record the radii are the ones of the base game. A server applies a record with `body_mods_reload(1)` (`src/game/body_mods.c`). The patch for SubVulpes comes from `tools/export_base_patches.py` (the group `simulation`), and `tools/svs_handoff.py` makes it and checks it.
 - `tools/pack_mod.py` accepts the folders `items/` and `content/` (it left them out before).
 
+## The seed of the random numbers
+
+- `src/include/sr_os.h` has two new functions: `os_seed()` and `os_seed_set(int forced, unsigned seed)`. `os_seed()` gives the value that the game uses to seed its random numbers: the forced value, or the variable `SR_SEED`, or the time of the system as before. The code is in `src/platform/os_seed.inc`, which `src/platform/os_calls.c` includes at its end.
+- Every place that seeded the random numbers with the time now calls `os_seed()` (`game_setup.c`, `options.c` of the game and of the client, `front.c`, `main_loop.c` of the server). With no variable and no forced value the numbers are the same as before. No packet changes.
+- A host that takes these base files needs the new `os_seed.inc`. The use: a smoke run or a replay system that needs the same random numbers in every run.
+
 ## S5c: size limit and dual quaternion skinning
 
 - `media_check_csm` refuses a skinned model (a model with a SKEL chunk) that is longer than `MEDIA_SKIN_MAX_EXTENT` (8 units) along one axis. A human of the game is about 1.8 high. A host that checks model files gets the rule with the new `media_check.c`.

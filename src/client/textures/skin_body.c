@@ -532,6 +532,40 @@ static void write_part(Model *model, const Part *part, unsigned mask, const floa
     model->num_tris = shown;
 }
 
+/* An optional log for the owner: SR_SPRING_LOG=1 writes one line for each call of the spring of a human to spring_log.csv (the time of the call,
+ * the time since the call before, the steps that ran, the joints that ended inside a collider, and how far the hips moved). It shows what a
+ * capture of the screen does not: the rhythm of the frames and the speed of the body while a person plays. */
+static void spring_log(int human, double now, float dt, const float hips[3])
+{
+    static int enabled = -1;
+    static FILE *file;
+    static float last_hips[CONTENT_SKIN_HUMANS][3];
+    static int have_last[CONTENT_SKIN_HUMANS];
+    float moved = 0.0f;
+
+    if (enabled < 0) {
+        const char *text = getenv("SR_SPRING_LOG");
+
+        enabled = text != NULL && atoi(text) != 0;
+        if (enabled && (file = fopen("spring_log.csv", "w")) != NULL)
+            fputs("time,human,dt,passes,inside,hips_moved,hips_speed\n", file);
+        else
+            enabled = 0;
+    }
+    if (!enabled || human < 0 || human >= CONTENT_SKIN_HUMANS)
+        return;
+    if (have_last[human]) {
+        const float dx = hips[0] - last_hips[human][0], dy = hips[1] - last_hips[human][1], dz = hips[2] - last_hips[human][2];
+
+        moved = sqrtf(dx * dx + dy * dy + dz * dz);
+    }
+    memcpy(last_hips[human], hips, sizeof last_hips[human]);
+    have_last[human] = 1;
+    fprintf(file, "%.4f,%d,%.5f,%d,%d,%.4f,%.3f\n", now, human, dt, g.spring[human].last_passes, g.spring[human].last_inside, moved,
+            dt > 0.0f ? moved / dt : 0.0f);
+    fflush(file);
+}
+
 int skin_body_pose(int human, const Human *state, int first_person)
 {
     float turn[MEDIA_SKIN_BONES][9];
@@ -590,6 +624,7 @@ int skin_body_pose(int human, const Human *state, int first_person)
         }
         skin_spring_tune(&g.spring[human], g.spring_mask, g.spring_tune[0], g.spring_tune[1], g.spring_tune[2]);
         skin_spring_step(&g.spring[human], &g.spring_skeleton, &g.spring_view, joints, dt, NULL, down, joints);
+        spring_log(human, now, dt, hips);
     }
     for (c = 0; c < 2; c++) {
         const int bone = c == 0 ? 5 : 8;

@@ -39,6 +39,11 @@ int os_rand(void);
 void os_srand(unsigned seed);
 int64_t os_time64(int64_t *out);
 
+/* The seed for a generator of random numbers: the clock, unless os_seed_set forced a value (a smoke script or a replay). Call this and not os_time64
+ * to seed a generator. */
+unsigned os_seed(void);
+void os_seed_set(int forced, unsigned seed);
+
 /* Files of the CRT of the game. FILE * is a void *. */
 void *os_fopen(const char *path, const char *mode);
 int os_fclose(void *file);

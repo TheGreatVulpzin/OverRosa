@@ -201,9 +201,42 @@ void prop_clips_update(double seconds)
     }
 }
 
+static double fixed_step;
+static unsigned long frame_number;
+
+void prop_clips_fixed_step(double seconds)
+{
+    fixed_step = seconds > 0.0 ? seconds : 0.0;
+}
+
+void prop_clips_new_frame(void)
+{
+    frame_number++;
+}
+
+unsigned prop_clips_tick_ms(unsigned real_ms)
+{
+    /* With a fixed frame time (the smoke client) the game clock is the frame number times the length of a tick, so each frame runs one tick. Else
+     * a slow frame holds several ticks, and a capture of every frame shows the game faster than it runs. */
+    (void)prop_clips_clock();
+    return fixed_step > 0.0 ? (unsigned)(frame_number * PROP_CLIPS_TICK_MS) : real_ms;
+}
+
 double prop_clips_clock(void)
 {
 #ifdef _WIN32
+    /* The first call looks at the variable of the smoke client. */
+    static int looked;
+
+    if (!looked) {
+        const char *text = getenv("SR_FIXED_FRAME_MS");
+
+        looked = 1;
+        if (text != NULL)
+            prop_clips_fixed_step(atof(text) / 1000.0);
+    }
+    if (fixed_step > 0.0)
+        return (double)frame_number * fixed_step;
     /* The counter of the system: GetTickCount64 changes only every 15 ms, and a frame can be faster than that. */
     static LARGE_INTEGER frequency;
     static LONGLONG start;

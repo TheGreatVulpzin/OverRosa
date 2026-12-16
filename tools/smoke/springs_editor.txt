@@ -1,0 +1,27 @@
+# The same walk and turn as springs_spin.txt, but in a light world: the building editor opens a world with one small building alone (no city, no
+# cars), so the run takes less time and the frames are steadier. Click Editor needs the debug flag. Set SR_DEBUGIT=1 in the shell before the run,
+# because the client reads it when it starts:
+#   SR_DEBUGIT=1 python -I tools/smoke_script.py tools/smoke/springs_editor.txt --files work/avatar/fit23
+env SR_SKIN_BODY=ds
+click Editor
+click bar1
+wait 40
+view third
+wait 30
+record start 2
+mark rest
+turn 0 30 snap
+mark walk
+hold w
+turn 0 60 snap
+hold none
+mark stop
+turn 0 45 snap
+mark spin_slow
+turn 360 240 linear
+mark spin_fast
+turn 360 70 smooth
+mark end
+turn 0 50 snap
+record stop
+leave editor

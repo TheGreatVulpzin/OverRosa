@@ -289,6 +289,77 @@ static void test_leading(void)
     }
 }
 
+/* A frame a little shorter than a step (the rounding of a clock) still runs the step, so the chain does not stop for a frame and then move twice. */
+static void test_clock(void)
+{
+    CsmView view;
+    SkinSkeleton skeleton;
+    SkinJoint base[MEDIA_SKIN_MAX_JOINTS], out[MEDIA_SKIN_MAX_JOINTS];
+    SpringState exact, shorter;
+    float a[3], b[3], worst = 0.0f;
+    int step;
+
+    make_model(0.3f, 0.0f, 1.0f, 0.2f, 3.0f, 1);
+    media_check_csm(file, file_size, &view);
+    skin_skeleton_build(&skeleton, &view);
+    identity(base, 4);
+    skin_spring_reset(&exact);
+    skin_spring_reset(&shorter);
+    for (step = 0; step < 120; step++) {
+        base[1].t[0] = 0.02f * (float)step;
+        skin_spring_step(&exact, &skeleton, &view, base, SPRING_STEP, NULL, DOWN, out);
+        place(&skeleton, out, 3, a);
+        skin_spring_step(&shorter, &skeleton, &view, base, SPRING_STEP - 0.00005f, NULL, DOWN, out);
+        place(&skeleton, out, 3, b);
+        worst = fmaxf(worst, fabsf(a[0] - b[0]) + fabsf(a[1] - b[1]));
+    }
+    check("clock: a frame a little short of a step moves the chain as a full step does", worst < 0.01f);
+
+    /* One slow frame of six steps, with the pivot moved by 0.3, gives about what six fast frames of 0.05 give. */
+    skin_spring_reset(&exact);
+    skin_spring_reset(&shorter);
+    identity(base, 4);
+    skin_spring_step(&exact, &skeleton, &view, base, SPRING_STEP, NULL, DOWN, out);
+    skin_spring_step(&shorter, &skeleton, &view, base, SPRING_STEP, NULL, DOWN, out);
+    for (step = 1; step <= 6; step++) {
+        base[1].t[0] = 0.05f * (float)step;
+        skin_spring_step(&exact, &skeleton, &view, base, SPRING_STEP, NULL, DOWN, out);
+    }
+    place(&skeleton, out, 3, a);
+    base[1].t[0] = 0.3f;
+    skin_spring_step(&shorter, &skeleton, &view, base, 6.0f * SPRING_STEP, NULL, DOWN, out);
+    place(&skeleton, out, 3, b);
+    check("clock: one slow frame does not swing the chain past what fast frames give", fabsf(a[0] - b[0]) < 0.05f && fabsf(a[1] - b[1]) < 0.05f);
+}
+
+/* Hair that lies in a sphere (a head) goes no deeper into it than it was, when the head moves toward it. */
+static void test_hair_on_head(void)
+{
+    CsmView view;
+    SkinSkeleton skeleton;
+    SkinJoint base[MEDIA_SKIN_MAX_JOINTS], out[MEDIA_SKIN_MAX_JOINTS];
+    SpringState state;
+    float a[3], nearest = 9.0f;
+    int step;
+
+    collider[0] = 0.1f;
+    collider[1] = 1.0f;
+    collider_radius = 0.3f;
+    make_model(0.2f, 0.0f, 1.0f, 0.2f, 9.8f, 1);
+    check("hair: the file is good", media_check_csm(file, file_size, &view) == NULL);
+    skin_skeleton_build(&skeleton, &view);
+    identity(base, 4);
+    skin_spring_reset(&state);
+    for (step = 0; step < 90; step++) {
+        base[1].t[1] = -0.3f * (float)(step < 30 ? step : 30) / 30.0f;
+        skin_spring_step(&state, &skeleton, &view, base, SPRING_STEP, NULL, DOWN, out);
+        place(&skeleton, out, 2, a);
+        nearest = fminf(nearest, dist_to(a, 0.1f, 1.0f));
+    }
+    check("hair: the joint stays out of the depth that it had at rest", nearest > 0.1f * SPRING_DEPTH_KEEP - 0.01f);
+    collider_radius = 0.0f;
+}
+
 static void test_springs(void)
 {
     CsmView view;
@@ -477,6 +548,8 @@ int main(void)
     test_springs();
     test_colliders();
     test_leading();
+    test_clock();
+    test_hair_on_head();
     printf("%d checks, %d failed\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }
