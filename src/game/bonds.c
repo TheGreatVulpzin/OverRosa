@@ -42,6 +42,25 @@ static void build_active_lists(void)
       active_humans[num_active_humans++] = i;
 }
 
+/* The bonds of each pass, in bond order. A pass then visits only its own bonds, not all of
+ * them. The bond count is at most 16384, so an index fits in 16 bits. */
+static uint16_t pass_bonds[32][16384];
+static int pass_count[32];
+
+static void build_pass_lists(void)
+{
+  int i, pass;
+
+  for (pass = 0; pass < 32; pass++)
+    pass_count[pass] = 0;
+  for (i = 0; i < sr_numofbonds; i++) {
+    unsigned mode = BOND_MODE(&sr_bonds[i], &sr_bondopt[i]);
+    for (pass = 0; pass < 32; pass++)
+      if (((unsigned)pass & mode) == mode)
+        pass_bonds[pass][pass_count[pass]++] = (uint16_t)i;
+  }
+}
+
 /* Game globals. */
 #define g_yaxis sr_data_yaxis /* (0 1 0) */
 #define g_zaxis sr_data_zaxis /* (0 0 1) */
@@ -1104,8 +1123,7 @@ static void copy_back(void)
 
 void bondsimulation2(void)
 {
-  int i, pass, type;
-  unsigned mode;
+  int i, k, pass, type;
 
   sr_timer_name(bondsim, "bondsim");
   sr_timer_name(bondtest, "bondtest");
@@ -1140,19 +1158,19 @@ void bondsimulation2(void)
   sr_timer_stop(bondsetup);
   setup_copy();
   build_active_lists();
+  build_pass_lists();
   for (pass = 0; pass < 32; pass++) {
     loop_clear(pass);
     loop_balance();
     sr_timer_start(bondwheelsim);
     objectwheelsimulation2();
     sr_timer_stop(bondwheelsim);
-    for (i = 0; i < sr_numofbonds; i++) {
-      Bond *b = &sr_bonds[i];
-      BondOpt *o = &sr_bondopt[i];
-      /* A bond takes part in the passes whose number has all the bits of its mode. */
-      mode = BOND_MODE(b, o);
-      if (((unsigned)pass & mode) != mode)
-        continue;
+    for (k = 0; k < pass_count[pass]; k++) {
+      Bond *b;
+      BondOpt *o;
+      i = pass_bonds[pass][k];
+      b = &sr_bonds[i];
+      o = &sr_bondopt[i];
       type = b->type;
       if (type == 0) {
         sr_timer_start(bondpartpart);
