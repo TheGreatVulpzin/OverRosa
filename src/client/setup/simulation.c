@@ -7,6 +7,7 @@
  * receives the state of the server. A host runs the server tick itself.
  */
 #include "setup/simulation.h"
+#include "textures/prop_clips.h"
 #include "setup/physics.h"
 #include "setup/events.h"
 
@@ -104,7 +105,7 @@ static void copy_bits(float *to, const float *from)
 
 static unsigned ticks_now(void)
 {
-    return SDL_GetTicks();
+    return prop_clips_tick_ms(SDL_GetTicks());
 }
 
 /* The display keys: voice on and off, hide the display, the gain of the microphone, restart

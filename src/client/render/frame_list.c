@@ -90,6 +90,7 @@ static void add_humans(void)
             skin_body_load(getenv("SR_SKIN_BODY"));
         }
     }
+    prop_clips_new_frame();
     prop_clips_update(prop_clips_clock());
     for (i = 0; i < HUMANS; ++i)
         if (sr_data_human[i].active != 0)

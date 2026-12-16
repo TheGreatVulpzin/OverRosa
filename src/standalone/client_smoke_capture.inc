@@ -103,6 +103,28 @@ static int write_bitmap(const char *path, unsigned char *rgb, int width, int hei
     return ok;
 }
 
+/* The variable SR_SMOKE_CROP (x0,y0,x1,y1 from the top left of the picture) keeps only that part in the file, so a run with many captures of one
+ * character needs little disk. The checks of the capture look at the whole picture. Return the cut buffer (free it) or NULL when there is no
+ * crop or it does not fit. */
+static unsigned char *crop_picture(const unsigned char *rgb, int width, int height, int *cut_width, int *cut_height)
+{
+    const char *text = getenv("SR_SMOKE_CROP");
+    int x0, y0, x1, y1, row;
+    unsigned char *cut;
+
+    if (text == NULL || sscanf(text, "%d,%d,%d,%d", &x0, &y0, &x1, &y1) != 4 || x0 < 0 || y0 < 0 || x1 > width || y1 > height || x1 <= x0 || y1 <= y0)
+        return NULL;
+    *cut_width = x1 - x0;
+    *cut_height = y1 - y0;
+    cut = (unsigned char *)malloc((size_t)*cut_width * *cut_height * 3);
+    if (cut == NULL)
+        return NULL;
+    /* The rows of the buffer start at the bottom of the picture. */
+    for (row = 0; row < *cut_height; row++)
+        memcpy(cut + (size_t)row * *cut_width * 3, rgb + ((size_t)(height - y1 + row) * width + x0) * 3, (size_t)*cut_width * 3);
+    return cut;
+}
+
 static int capture_buffer(void *window)
 {
     int width = 0, height = 0, read_buffer, alignment, valid, ok;
@@ -136,7 +158,13 @@ static int capture_buffer(void *window)
     if (previous_pixels) { memcpy(previous_pixels, rgb, bytes); previous_size = bytes; }
     snprintf(relative, sizeof relative, "shots/%02u-%s.bmp", ++shot_count, shot_name);
     snprintf(path, sizeof path, "%s/%s", output_dir, relative);
-    ok = write_bitmap(path, rgb, width, height);
+    {
+        int cut_width = 0, cut_height = 0;
+        unsigned char *cut = crop_picture(rgb, width, height, &cut_width, &cut_height);
+
+        ok = cut != NULL ? write_bitmap(path, cut, cut_width, cut_height) : write_bitmap(path, rgb, width, height);
+        free(cut);
+    }
     free(rgb);
     valid = black < pixels && distinct > 1;
     snprintf(path, sizeof path, "%s/shots.jsonl", output_dir);

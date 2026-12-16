@@ -1,0 +1,40 @@
+# Spring bones: walk, stop, turn to the side, spin slow and fast, stand, and walk while turning (S5c), in the Demo. One record for the whole run:
+# the clock of the smoke client is 60 frames a second, so "record start 2" is 30 captures a second. A mark names each part.
+#   python -I tools/smoke_script.py tools/smoke/springs_spin.txt --files work/avatar/fit22
+#   python -P tools/make_storyboard.py OUT ROW... --parts 8 --fps 30
+env SR_SKIN_BODY=ds
+click Demo
+wait 40
+view third
+wait 30
+record start 2
+mark rest
+turn 0 30 snap
+mark walk
+hold w
+turn 0 60 snap
+hold none
+mark stop
+turn 0 45 snap
+mark to_side
+turn 90 24 smooth
+mark spin_slow
+turn 360 240 linear
+mark pause1
+turn 0 40 snap
+mark spin_fast
+turn 360 70 smooth
+mark pause2
+turn 0 50 snap
+mark spin_wiggle
+turn 120 40 smooth
+turn -120 40 smooth
+turn 240 50 smooth
+mark walk_and_turn
+hold w
+turn 180 60 smooth
+hold none
+mark end
+turn 0 50 snap
+record stop
+leave

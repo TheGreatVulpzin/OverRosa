@@ -80,11 +80,11 @@ void loadsaveoptions(int save)
     o->musicvolume = 0x50;
     o->roundtime = 7;
     o->maxnumofplayers = 0x10;
-    os_srand((uint32_t)os_time64(NULL));
+    os_srand(os_seed());
     sprintf(o->name, "Agent %d", os_rand() & 0x1ff);
     memcpy(o->servername, "OpenSubRosa Server", 19);
     sr_option_gametype(o) = 3;
-    os_srand((uint32_t)os_time64(NULL));
+    os_srand(os_seed());
     sprintf(o->password, "%d", os_rand());
     o->unused_d0 = 2;
     o->unused_d4 = 2;

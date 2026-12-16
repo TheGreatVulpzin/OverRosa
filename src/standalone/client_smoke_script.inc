@@ -20,11 +20,19 @@
  *                               named NAME_0, NAME_1, and so on, at the start and then after every EVERY frames. This is the turn that a player
  *                               makes with the mouse, so use it to test things that follow the body (hair, a tail).
  *   keys KEYS FRAMES [NAME EVERY]
- *                               hold keys for FRAMES frames. KEYS is w, a, s, d, space, 1 (first team) and r (spawn) joined with +, or none. With NAME and EVERY, take a
+ *                               hold keys for FRAMES frames. KEYS is w, a, s, d, space, 1 (first team), r (spawn) and shift (run) joined with +, or none. With NAME and EVERY, take a
  *                               capture named NAME_0, NAME_1, and so on, at the start and after every EVERY frames. If a freecam step came
  *                               before, the free camera follows the player in each frame, so a walk and a jump stay in the picture.
+ *   hold KEYS                   hold the keys from now on, until the next hold. It does not wait, so a turn or a wait that follows runs with the
+ *                               keys down (walk and turn together). hold none lets go of them.
+ *   mark NAME                   start a part of the script with this name, as a marker on a timeline. The captures of record are named NAME_0,
+ *                               NAME_1, and so on, so tools/make_storyboard.py --parts finds each part by its name and writes it on the picture
+ *   record start EVERY          from now on, take a capture every EVERY frames, in every step that waits (wait, turn, keys), with a capture at
+ *                               this point. record stop ends it. A script can have several starts and stops, and the frames between a stop and
+ *                               the next start are not captured. A mark while the record is on also takes a capture, at the start of the part.
  *   sweep NAME STEP COUNT       COUNT captures named NAME_0, NAME_1, and so on. Before each one after the first, turn the player STEP degrees
  *   leave                       leave the game for the main menu
+ *   leave editor                leave a building of the editor (click Editor, click a building) for the list and then for the main menu
  */
 int createhuman(float *pos, float *rot, int player);
 
@@ -45,6 +53,20 @@ static float script_yaw, script_pitch, script_turn;
 static int script_third, script_view_player;
 static float script_cam_angle, script_cam_dist, script_cam_up;
 static int script_cam_follow;
+static int script_record_every, script_record_since, script_record_count;
+static char script_mark_name[40] = "rec";
+
+/* The captures of record: called after each frame of a step. */
+static int script_tick(void)
+{
+    char name[SCRIPT_LINE_SIZE + 8];
+
+    if (script_record_every <= 0 || ++script_record_since < script_record_every)
+        return 1;
+    script_record_since = 0;
+    snprintf(name, sizeof name, "%s_%d", script_mark_name, script_record_count++);
+    return shot(name);
+}
 
 enum { SCRIPT_KEY_X = 27 };
 
@@ -171,6 +193,8 @@ static int script_key_mask(const char *list)
             mask |= 32;
         else if (!strcmp(word, "r"))
             mask |= 64;
+        else if (!strcmp(word, "shift"))
+            mask |= 128;
         else
             return -1;
     }
@@ -278,7 +302,16 @@ static int script_read(const char *path)
             strcpy(step->text, got == 4 ? name : "");
             if (got != 4)
                 step->every = 0;
-        } else if (!strcmp(step->word, "leave") && *text == 0) {
+        } else if (!strcmp(step->word, "hold") && *text != 0 && script_key_mask(text) >= 0) {
+            step->b = (float)script_key_mask(text);
+        } else if (!strcmp(step->word, "mark") && *text != 0 && strlen(text) < 40 && strpbrk(text, "/\\: ") == NULL) {
+            strcpy(step->text, text);
+        } else if (!strcmp(step->word, "record") && (!strcmp(text, "stop") || (sscanf(text, "start %d", &step->count) == 1 && step->count >= 1 &&
+                                                                               step->count <= 2000))) {
+            if (!strcmp(text, "stop"))
+                step->count = 0;
+        } else if (!strcmp(step->word, "leave") && (*text == 0 || !strcmp(text, "editor"))) {
+            strcpy(step->text, text);
         } else {
             fprintf(stderr, "SMOKE script: line %d is not a step of the grammar\n", number);
             fclose(file);
@@ -311,9 +344,32 @@ static int script(void)
         } else if (!strcmp(step->word, "click")) {
             if (!click(step->text))
                 return 0;
-        } else if (!strcmp(step->word, "wait")) {
-            if (!wait_screen(game_screen, (unsigned)step->count, 0, STEP_MS, "script wait"))
+        } else if (!strcmp(step->word, "hold")) {
+            InterlockedExchange(&script_held, (LONG)step->b);
+        } else if (!strcmp(step->word, "mark")) {
+            strcpy(script_mark_name, step->text);
+            script_record_count = 0;
+            /* A part that starts while the record is on gets a capture at its start. */
+            script_record_since = script_record_every > 0 ? script_record_every : 0;
+            if (script_record_every > 0 && !script_tick())
                 return 0;
+        } else if (!strcmp(step->word, "record")) {
+            script_record_every = step->count;
+            /* The start point takes a capture at once. */
+            script_record_since = script_record_every;
+            if (script_record_every > 0 && !script_tick())
+                return 0;
+        } else if (!strcmp(step->word, "wait")) {
+            if (script_record_every > 0) {
+                int n;
+
+                /* One frame at a time, so the record can take its captures in the wait. */
+                for (n = 0; n < step->count; n++)
+                    if (!wait_screen(game_screen, 1, 0, STEP_MS, "script wait") || !script_tick())
+                        return 0;
+            } else if (!wait_screen(game_screen, (unsigned)step->count, 0, STEP_MS, "script wait")) {
+                return 0;
+            }
         } else if (!strcmp(step->word, "spawn_human")) {
             script_human_distance = step->a;
             script_human_down = step->b;
@@ -372,7 +428,7 @@ static int script(void)
 
                 script_turn = (eased - done) * step->a * 3.14159265f / 180.0f;
                 done = eased;
-                if (!run_on_main(script_turn_task) || !wait_screen(game_screen, 1, 0, STEP_MS, "script turn"))
+                if (!run_on_main(script_turn_task) || !wait_screen(game_screen, 1, 0, STEP_MS, "script turn") || !script_tick())
                     return 0;
                 if (step->every > 0 && n % step->every == 0) {
                     snprintf(name, sizeof name, "%s_%d", step->text, taken++);
@@ -395,7 +451,7 @@ static int script(void)
                         return 0;
                     }
                 }
-                if (n < step->count && !wait_screen(game_screen, 1, 0, STEP_MS, "script keys")) {
+                if (n < step->count && (!wait_screen(game_screen, 1, 0, STEP_MS, "script keys") || !script_tick())) {
                     InterlockedExchange(&script_held, 0);
                     return 0;
                 }
@@ -405,8 +461,12 @@ static int script(void)
             if (!shot(step->text))
                 return 0;
         } else if (!strcmp(step->word, "leave")) {
-            if (!leave_game(main_screen))
+            if (!strcmp(step->text, "editor")) {
+                if (!leave_game(list_screen) || !click("Exit") || !wait_screen(main_screen, INPUT_FRAMES, 0, STEP_MS, "back to main"))
+                    return 0;
+            } else if (!leave_game(main_screen)) {
                 return 0;
+            }
         }
     }
     return 1;

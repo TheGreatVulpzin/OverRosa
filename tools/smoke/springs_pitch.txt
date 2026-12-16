@@ -1,0 +1,20 @@
+# The body when the player looks far down and far up (S5c), seen from the side in the third person debug view. Run it with the folder of the avatar,
+# and again with SR_SKIN_NOSPRING=1, to see if a fault of the skirt or the hair comes from the spring bones or from the pose of the body:
+#   python -I tools/smoke_script.py tools/smoke/springs_pitch.txt --files work/avatar/fit23
+env SR_SKIN_BODY=ds
+click Demo
+wait 40
+view third
+look 90 0
+wait 40
+shot level
+look 90 -45
+wait 40
+shot down45
+look 90 -85
+wait 60
+shot down85
+look 90 60
+wait 60
+shot up60
+leave

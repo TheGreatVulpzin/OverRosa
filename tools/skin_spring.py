@@ -21,6 +21,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import model_convert as mc  # noqa: E402
 import model_split as ms  # noqa: E402
 import skin_convert as sc  # noqa: E402
+import skin_fit as sf  # noqa: E402
+import skin_retarget as rt  # noqa: E402
 
 
 def without_chunk(data, tag):
@@ -36,13 +38,38 @@ def without_chunk(data, tag):
     return data[:8], found
 
 
+def size_ratio(plan, folder):
+    """How many times larger the skeleton in the part files is than the skeleton of the plan (1.0 when they are the same size or the files do not say)."""
+    files = sorted(Path(folder).glob("model/*.csm"))
+    if not files:
+        return 1.0
+    body = dict(sf.read_chunks(files[0].read_bytes()))
+    if b"SKEL" not in body:
+        return 1.0
+    part = rt.world_rest(sf.read_skeleton(body[b"SKEL"]))
+    pairs = [(part[n][1], plan.rest_pos[i]) for n, i in enumerate(plan.order) if n < len(part)]
+    if len(pairs) < 2:
+        return 1.0
+    mean_part = [sum(p[k] for p, _ in pairs) / len(pairs) for k in range(3)]
+    mean_plan = [sum(q[k] for _, q in pairs) / len(pairs) for k in range(3)]
+    spread_part = sum(sum((p[k] - mean_part[k]) ** 2 for k in range(3)) for p, _ in pairs)
+    spread_plan = sum(sum((q[k] - mean_plan[k]) ** 2 for k in range(3)) for _, q in pairs)
+    return (spread_part / spread_plan) ** 0.5 if spread_plan > 1e-12 else 1.0
+
+
 def make_chunk(doc_bytes, folder, words, axes="x,y,z", bones_text="", use_bones=True, log=print, spring_text=None):
     doc, binary = ms.read_document(doc_bytes)
     rows = mc.parse_map(axes)
     info = {}
     groups = ms.collect(doc, binary, info)
     to_new, factor = ms.fit(groups, None, rows)
-    plan = sc.split_plan_factory(bones_text, use_bones, 0, False, words, spring_text)(doc, binary, groups, info, to_new, factor, rows)
+    factory = sc.split_plan_factory
+    plan = factory(bones_text, use_bones, 0, False, words, spring_text)(doc, binary, groups, info, to_new, factor, rows)
+    # skin_fit.py scaled the parts after the conversion, and it does not know the chunk SPRG. The colliders are lengths, so they take the same scale.
+    scale = size_ratio(plan, folder)
+    if abs(scale - 1.0) > 0.01:
+        log(f"the parts are {scale:.3f} times the size of the conversion: the colliders take that scale")
+        plan = factory(bones_text, use_bones, 0, False, words, spring_text, scale)(doc, binary, groups, info, to_new, factor, rows)
     return plan.spring
 
 

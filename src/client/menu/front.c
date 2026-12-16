@@ -1149,7 +1149,7 @@ static void main_vbo_numbers(void)
  * Return 0 when the machine has no OpenGL 2.0: then the not supported screen ran. */
 static int main_setup(void)
 {
-    os_srand((unsigned)os_time64(0));
+    os_srand(os_seed());
     sr_data_option.frame_overlay = 0;
     setupglextentions();
     if (cl_data_glext[0] == 0 || cl_data_glext[6] == 0 || cl_data_glext[3] == 0) {
@@ -1159,7 +1159,7 @@ static int main_setup(void)
     main_gl_objects();
     setupsounds();
     enablespeex();
-    init_genrand((uint32_t)os_time64(0));
+    init_genrand(os_seed());
     main_status("generating");
     setupprogramobjects();
     main_vbo_numbers();

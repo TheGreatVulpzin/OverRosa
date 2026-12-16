@@ -1,7 +1,7 @@
 """Run a smoke script with the native client, or check its grammar.
 
 Usage:
-  python -I tools/smoke_script.py <script.txt> [--game FOLDER] [--exe FILE] [--files FOLDER]
+  python -I tools/smoke_script.py <script.txt> [--game FOLDER] [--exe FILE] [--files FOLDER] [--crop X0,Y0,X1,Y1] [--keep-bmp]
   python -I tools/smoke_script.py --check <script.txt> [...]
 
 The scenario "script" of the smoke client (src/standalone/client_smoke_script.inc) reads the steps from a text file, so a new capture needs no
@@ -88,17 +88,23 @@ def check_text(text):
                     ok = (0 < len(parts[3]) < 40 and not any(c in parts[3] for c in "/\\:") and 1 <= int(parts[4]) <= int(parts[1]))
             except ValueError:
                 ok = False
+        elif word == "hold":
+            ok = rest == "none" or (bool(rest) and all(k in ("w", "a", "s", "d", "space", "1", "r", "shift") for k in rest.split("+")))
+        elif word == "mark":
+            ok = bool(rest) and len(rest) < 40 and not re.search(r"[/\\: ]", rest)
+        elif word == "record":
+            ok = rest == "stop" or bool(re.fullmatch(r"start \d+", rest) and 1 <= int(rest.split()[1]) <= 2000)
         elif word == "keys":
             parts = rest.split()
             try:
-                ok = (len(parts) in (2, 4) and (parts[0] == "none" or all(k in ("w", "a", "s", "d", "space", "1", "r") for k in parts[0].split("+")))
+                ok = (len(parts) in (2, 4) and (parts[0] == "none" or all(k in ("w", "a", "s", "d", "space", "1", "r", "shift") for k in parts[0].split("+")))
                       and 1 <= int(parts[1]) <= 2000)
                 if ok and len(parts) == 4:
                     ok = (0 < len(parts[2]) < 40 and not any(c in parts[2] for c in "/\\:") and 1 <= int(parts[3]) <= int(parts[1]))
             except ValueError:
                 ok = False
         elif word == "leave":
-            ok = rest == ""
+            ok = rest in ("", "editor")
         if not ok:
             problems.append(f"line {number} is not a step of the grammar")
     if steps == 0:
@@ -108,7 +114,7 @@ def check_text(text):
     return problems
 
 
-def run(script, game, exe, files):
+def run(script, game, exe, files, crop=None, keep_bmp=False):
     import bmp_to_png
     work = ROOT / "work" / "smoke_run"
     if work.exists():
@@ -119,6 +125,12 @@ def run(script, game, exe, files):
     out = work / "out"
     (out / "shots").mkdir(parents=True)
     env = os.environ.copy()
+    # The seed of the random numbers and the time of a frame are fixed, so two runs of a script are the same, frame by frame (see os_seed_set and
+    # prop_clips_fixed_step). A value that is already in the environment wins.
+    if crop:
+        env["SR_SMOKE_CROP"] = crop
+    env.setdefault("SR_SEED", "1")
+    env.setdefault("SR_FIXED_FRAME_MS", "16.6667")
     env.update(SR_SMOKE="script", SR_SMOKE_SCRIPT=str(Path(script).resolve()), SR_SMOKE_OUTPUT=str(out), SR_SMOKE_SHOTS="*", SR_TRACE="3")
     log = open(work / "run.log", "w")
     result = subprocess.run([str(exe)], cwd=work, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=600)
@@ -127,6 +139,9 @@ def run(script, game, exe, files):
     passed = "SMOKE PASS script" in text
     for shot in sorted((out / "shots").glob("*.bmp")):
         bmp_to_png.convert(shot)
+        # By default only the PNG stays: a run with many captures would fill the disk with BMP files.
+        if not keep_bmp:
+            shot.unlink()
     print("PASS" if passed else f"FAIL (exit {result.returncode}, see {work / 'run.log'})")
     return 0 if passed else 1
 
@@ -145,12 +160,14 @@ def main(argv):
     parser.add_argument("--game", default=str(ROOT / "build" / "client_test"))
     parser.add_argument("--exe", default=str(ROOT / "build" / "hook" / "overrosa_client_native_smoke.exe"))
     parser.add_argument("--files", default=None)
+    parser.add_argument("--keep-bmp", action="store_true", help="keep the BMP file of each capture (it is deleted after the PNG is made)")
+    parser.add_argument("--crop", default=None, help="x0,y0,x1,y1 from the top left: keep only this part of each capture (less disk for a run with many captures)")
     args = parser.parse_args(argv)
     problems = check_text(Path(args.script).read_text(encoding="utf-8"))
     if problems:
         print("\n".join(problems))
         return 1
-    return run(args.script, args.game, args.exe, args.files)
+    return run(args.script, args.game, args.exe, args.files, args.crop, args.keep_bmp)
 
 
 if __name__ == "__main__":

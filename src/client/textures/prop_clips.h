@@ -25,6 +25,15 @@ void prop_clips_update(double seconds);
 /* The time of the draw, in seconds. */
 double prop_clips_clock(void);
 
+/* A fixed time for each frame, in seconds (0: the clock of the system). With it the clock is the number of frames times this time, so a run does
+ * not depend on the speed of the machine. The smoke client sets it from the variable SR_FIXED_FRAME_MS. Call prop_clips_new_frame once for each frame. */
+void prop_clips_fixed_step(double seconds);
+void prop_clips_new_frame(void);
+/* The length of a tick of the game, in milliseconds (the same number as in setup/simulation.c). */
+#define PROP_CLIPS_TICK_MS 16
+/* The clock of the ticks of the game: real_ms (the time of the system) or, with a fixed frame time, PROP_CLIPS_TICK_MS for each frame. */
+unsigned prop_clips_tick_ms(unsigned real_ms);
+
 /* The number of entries. */
 int prop_clips_count(void);
 

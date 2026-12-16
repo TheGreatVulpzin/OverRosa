@@ -286,7 +286,7 @@ void resetgame(void)
     sr_resetgame_light();
     createlevel();
     sr_resetgame_level_built();
-    os_srand((unsigned)os_time64(NULL));
+    os_srand(os_seed());
     start = &g_city.intersections[g_city.roads[0].ends[0]].pos;
     g_camera[0] = start->x;
     g_camera[2] = start->z;

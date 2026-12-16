@@ -177,7 +177,7 @@ void __cdecl sr_dedicatedserverloop(void)
     sr_serverinfo.unused_08 = 1;
     os_printf("port:%d\n", (unsigned)(uint16_t)sr_bsdsocket.port);
     os_printf("socketenabled:%d\n", sr_bsdsocket.enabled[0]);
-    init_genrand((int)os_time64(NULL));
+    init_genrand((int)os_seed());
     sr_loadaccountsserver();
 #ifdef SR_OVERROSA_HOST
     overrosa_server_prepare_world();
