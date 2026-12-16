@@ -14,6 +14,7 @@
 #include "packet.h"
 #include "render/sector_models.h"
 #include "account_actions.h"
+#include "input/input_frame.h"
 #include "input/key_events.h"
 #include "debug/debug.h"
 #include "editor/building_loop.h"
@@ -555,6 +556,7 @@ static void frame_ticks(void)
     int i;
 
     sr_data_area_sector.client_connected = 0;
+    input_frame_sample();
     for (i = 0; checksimulation(1) == 0 && i < FIRST_WAIT_STEPS; i++)
         SDL_Delay(1);
     for (i = 0; i < EXTRA_TICKS; i++)

@@ -214,12 +214,26 @@ void prop_clips_new_frame(void)
     frame_number++;
 }
 
+/* A test only: SR_TICKS_PER_FRAME=3 makes each frame of the fixed clock run 3 ticks in a burst, as a slow frame of a real run does. */
+static unsigned ticks_per_frame(void)
+{
+    static unsigned count;
+
+    if (count == 0) {
+        const char *text = getenv("SR_TICKS_PER_FRAME");
+        int value = text != NULL ? atoi(text) : 1;
+
+        count = value >= 1 && value <= 16 ? (unsigned)value : 1u;
+    }
+    return count;
+}
+
 unsigned prop_clips_tick_ms(unsigned real_ms)
 {
     /* With a fixed frame time (the smoke client) the game clock is the frame number times the length of a tick, so each frame runs one tick. Else
      * a slow frame holds several ticks, and a capture of every frame shows the game faster than it runs. */
     (void)prop_clips_clock();
-    return fixed_step > 0.0 ? (unsigned)(frame_number * PROP_CLIPS_TICK_MS) : real_ms;
+    return fixed_step > 0.0 ? (unsigned)(frame_number * PROP_CLIPS_TICK_MS * ticks_per_frame()) : real_ms;
 }
 
 double prop_clips_clock(void)

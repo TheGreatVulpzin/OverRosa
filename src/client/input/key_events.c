@@ -216,6 +216,14 @@ void __cdecl checksystemmessages(void)
     updateplayticket();
 }
 
+/* A poll with no new event: the key list is empty. A tick after the first of a frame uses this, so it calls no SDL. */
+void __cdecl checksystemmessages_held(void)
+{
+    cl_data_key_event_count = 0;
+    cl_data_key_event_next = 0;
+    updateplayticket();
+}
+
 /* The letter of a key with shift on a US keyboard. */
 static int shifted(int letter)
 {

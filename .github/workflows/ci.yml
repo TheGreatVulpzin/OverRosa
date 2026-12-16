@@ -48,6 +48,7 @@ jobs:
           python -I tools/smoke_script.py --check tools/smoke/perf_round_ab.txt
           python -I tools/smoke_script.py --check tools/smoke/shadow_cache.txt
           python -I tools/smoke_script.py --check tools/smoke/perf_load.txt
+          python -I tools/smoke_script.py --check tools/smoke/input_frame.txt
           python -I tools/smoke_script.py --check tools/smoke/perf_city_ab.txt
           python -I tools/smoke_script.py --check tools/smoke/perf_world_ab.txt
           python -I tools/smoke_script.py --check tools/smoke/perf_demo_ab.txt

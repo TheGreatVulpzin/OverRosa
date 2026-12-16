@@ -57,3 +57,19 @@ void checkmouserelative(void)
     mouse->y = INPUT_HEIGHT / 2;
     mouse_buttons(buttons);
 }
+
+/* A poll with no new motion and the same buttons. A tick after the first of a frame uses this, so it calls no SDL. The first poll of the
+ * frame took all the relative motion, as a second poll in the same burst of ticks finds none. */
+void checkmouse_held(int relative)
+{
+    InputMouse *mouse = &cl_data_input_mouse;
+
+    cl_data_input_mouse_previous = *mouse;
+    if (relative) {
+        mouse->dx = 0;
+        mouse->dy = 0;
+        mouse->x = INPUT_WIDTH / 2;
+        mouse->y = INPUT_HEIGHT / 2;
+    }
+    mouse_buttons(mouse->buttons);
+}
