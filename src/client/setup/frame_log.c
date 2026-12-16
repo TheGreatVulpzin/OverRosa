@@ -84,7 +84,7 @@ void frame_log_note_rays(int steps, int different)
 }
 
 #define MARKS 3
-#define ZONES 28
+#define ZONES 34
 static int64_t zone_start[ZONES], zone_total[ZONES];
 static int enabled = -1;
 
@@ -185,7 +185,7 @@ void frame_log_end_of_frame(void)
             enabled = 0;
             return;
         }
-        fputs("period_ms,work_ms,ticks_ms,ticks_run,tick_ms,finish_ms,swap_ms,t_ms,gpu_ms,cpu_proc_ms,cpu_system_pct,ws_mb,page_faults,win_w,win_h,fullscreen,swap_interval,affinity,priority,events,z_client,z_host,z_bullets_events,z_sprites,z_effects,z_other,z_ai,z_cycle_recv,z_players,z_physics,z_logic,z_send,z_particles,z_objects,z_cityobjects,z_humans,z_items,z_bonds,z_expire,z_spare,z_bsim,z_bsetup,z_bsetupcopy,z_bsetuphuman,z_bloopcopy,z_bhuman,z_bwheel,z_btest,n_bonds,n_dynamic_bonds,n_particles,phys_hash,ray_hash,ray_steps,ray_diff", file);
+        fputs("period_ms,work_ms,ticks_ms,ticks_run,tick_ms,finish_ms,swap_ms,t_ms,gpu_ms,cpu_proc_ms,cpu_system_pct,ws_mb,page_faults,win_w,win_h,fullscreen,swap_interval,affinity,priority,events,z_client,z_host,z_bullets_events,z_sprites,z_effects,z_other,z_ai,z_cycle_recv,z_players,z_physics,z_logic,z_send,z_particles,z_objects,z_cityobjects,z_humans,z_items,z_bonds,z_expire,z_spare,z_bsim,z_bsetup,z_bsetupcopy,z_bsetuphuman,z_bloopcopy,z_bhuman,z_bwheel,z_btest,z_objupdate,z_objmove,z_objcontacts,z_objlevel,z_objwheels,z_objcar,n_bonds,n_dynamic_bonds,n_particles,phys_hash,ray_hash,ray_steps,ray_diff", file);
         for (i = FIRST_TIMER; i < sr_data_timerlist.numoftimers; i++)
             if (sr_data_timer[i].name[0] != 0)
                 fprintf(file, ",%s", sr_data_timer[i].name);

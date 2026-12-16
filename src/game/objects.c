@@ -548,18 +548,26 @@ static void object_move(Object *o, int obj)
 {
   int hit = 0;
 
-  if (o->state == 1)
+  if (o->state == 1) {
+    sr_zone_begin(objcar);
     objectsimulation_car(obj);
+    sr_zone_end(objcar);
+  }
   if (o->state == 2)
     objectsimulation_heli(obj);
   if (o->type == 12)
     locomotive(o, obj);
+  sr_zone_begin(objwheels);
   wheel_bodies_move(o, obj);
   wheels_move(o, obj);
+  sr_zone_end(objwheels);
   if (o->state == 3)
     objecttrainsimulation(obj);
-  if (o->state != 3)
+  if (o->state != 3) {
+    sr_zone_begin(objlevel);
     hit = level_contacts(o, obj);
+    sr_zone_end(objlevel);
+  }
   if (!hit)
     o->pos_prev = o->pos;
 }
@@ -622,17 +630,23 @@ void objectsimulation(void)
   sr_timer_name(objectsim, "objectsim");
   sr_timer_start(objectsim);
   g_train_near = 0;
+  sr_zone_begin(objupdate);
   for (i = 0; i < SR_OBJECT_CAPACITY; i++) {
     if (sr_objects[i].active)
       object_update(&sr_objects[i], i);
   }
+  sr_zone_end(objupdate);
+  sr_zone_begin(objmove);
   for (i = 0; i < SR_OBJECT_CAPACITY; i++) {
     if (sr_objects[i].active)
       object_move(&sr_objects[i], i);
   }
+  sr_zone_end(objmove);
+  sr_zone_begin(objcontacts);
   for (i = 0; i < SR_OBJECT_CAPACITY; i++) {
     if (sr_objects[i].active && sr_objects[i].state != 3)
       object_contacts(&sr_objects[i], i);
   }
+  sr_zone_end(objcontacts);
   sr_timer_stop(objectsim);
 }

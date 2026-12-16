@@ -51,6 +51,9 @@
 #define sr_physics_timers 1
 #define sr_timer_name(field, name) nametimer(g_timerlist.field, (name))
 #define sr_timer_start(field) starttimer(g_timerlist.field)
+/* A numbered zone of the frame log (slice S13). The server has none. */
+#define sr_zone_begin(zone) ((void)0)
+#define sr_zone_end(zone) ((void)0)
 #define sr_timer_stop(field) stoptimer(g_timerlist.field)
 
 /* The reader of the objects of a state packet, and the update of a human. */
@@ -171,6 +174,14 @@ void frame_log_zone_end(int zone);
 #define SR_ZONE_bondbodylevel (-1)
 #define sr_timer_name(field, name) ((void)0)
 #define sr_timer_start(field) frame_log_zone_begin(SR_ZONE_##field)
+#define SR_ZONE_objupdate 28
+#define SR_ZONE_objmove 29
+#define SR_ZONE_objcontacts 30
+#define SR_ZONE_objlevel 31
+#define SR_ZONE_objwheels 32
+#define SR_ZONE_objcar 33
+#define sr_zone_begin(zone) frame_log_zone_begin(SR_ZONE_##zone)
+#define sr_zone_end(zone) frame_log_zone_end(SR_ZONE_##zone)
 #define sr_timer_stop(field) frame_log_zone_end(SR_ZONE_##field)
 
 /* The reader of the objects of a state packet, and the update of a human. */
