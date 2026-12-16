@@ -28,6 +28,7 @@
 #include "server.h"
 #include "setup/interpolation.h"
 #include "setup/send.h"
+#include "setup/tick_thread.h"
 
 #include "system_libs.h"
 
@@ -273,7 +274,8 @@ static void update_light_angles(void)
         if (g_keyboard[KEY_RIGHT_BRACKET] != 0)
             sr_data_game.start_angle_b = (float)(sr_data_game.start_angle_b + 0.024543692606171875);
     }
-    if (g_keyboard[KEY_LEFT_BRACKET] != 0 || g_keyboard[KEY_RIGHT_BRACKET] != 0)
+    /* The thread of the ticks has no OpenGL context: the loop builds the volumes at the start of the next frame (the cache sees the light change). */
+    if ((g_keyboard[KEY_LEFT_BRACKET] != 0 || g_keyboard[KEY_RIGHT_BRACKET] != 0) && !tick_thread_active())
         render_buildareasectorshadow();
 }
 

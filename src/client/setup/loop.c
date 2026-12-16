@@ -38,6 +38,7 @@
 #include "setup/process_priority.h"
 #include "setup/game_packets.h"
 #include "setup/simulation.h"
+#include "setup/tick_thread.h"
 #include "sr_math.h"
 #include "sr_runtime.h"
 #include "textures/opengl.h"
@@ -551,12 +552,10 @@ static void frame_timing(void)
 
 /* Run the ticks of the frame: wait up to 20 ms for the first tick, then 4 more. A joined game
  * then runs up to 50 more ticks until the server sent its state. */
-static void frame_ticks(void)
+static void frame_ticks_run(void)
 {
     int i;
 
-    sr_data_area_sector.client_connected = 0;
-    input_frame_sample();
     for (i = 0; checksimulation(1) == 0 && i < FIRST_WAIT_STEPS; i++)
         SDL_Delay(1);
     for (i = 0; i < EXTRA_TICKS; i++)
@@ -567,6 +566,15 @@ static void frame_ticks(void)
         checksimulation(1);
         SDL_Delay(1);
     }
+}
+
+/* The input of the frame is polled here, on the main thread. The ticks then run on their own thread with SR_TICK_THREAD=1, and the main
+ * thread waits for them. */
+static void frame_ticks(void)
+{
+    sr_data_area_sector.client_connected = 0;
+    input_frame_sample();
+    tick_thread_run(frame_ticks_run);
 }
 
 /* Run a menu or an editor from the game, with the relative mouse off. */

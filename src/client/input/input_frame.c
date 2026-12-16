@@ -9,6 +9,7 @@
 #include "input/key_events.h"
 #include "input/keyboard.h"
 #include "input/mouse.h"
+#include "setup/tick_thread.h"
 #include "sr_runtime.h"
 
 static int enabled = -1;
@@ -16,7 +17,7 @@ static int fresh;             /* the sample of this frame was not taken by a tic
 static int sampled_relative;  /* the mouse mode of the sample */
 static int flush_pending;     /* the cursor went away in a tick: drop the motion at the next sample */
 
-static int in_use(void)
+int input_frame_enabled(void)
 {
     if (enabled < 0) {
         const char *value = getenv("SR_INPUT_FRAME");
@@ -36,7 +37,7 @@ static void poll_mouse(int relative)
 
 void input_frame_sample(void)
 {
-    if (!in_use())
+    if (!input_frame_enabled())
         return;
     if (flush_pending) {
         checkmouserelative();
@@ -54,7 +55,7 @@ void input_frame_poll(void)
 {
     int relative = cl_data_input_cursor == 0;
 
-    if (!in_use()) {
+    if (!input_frame_enabled()) {
         checksystemmessages();
         checkkeyboard();
         poll_mouse(relative);
@@ -63,8 +64,13 @@ void input_frame_poll(void)
     if (fresh) {
         fresh = 0;
         /* The first tick changed the mouse mode after the sample. Only the mouse needs a new poll. */
-        if (relative != sampled_relative)
-            poll_mouse(relative);
+        if (relative != sampled_relative) {
+            /* The thread of the ticks must not call SDL: it keeps the sample until the next frame. */
+            if (tick_thread_active())
+                checkmouse_held(relative);
+            else
+                poll_mouse(relative);
+        }
         return;
     }
     checksystemmessages_held();
@@ -74,7 +80,7 @@ void input_frame_poll(void)
 
 void input_frame_flush_mouse(void)
 {
-    if (!in_use()) {
+    if (!input_frame_enabled()) {
         checkmouserelative();
         checkmouserelative();
         return;

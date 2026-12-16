@@ -2,6 +2,8 @@
 #ifndef CL_INPUT_INPUT_FRAME_H
 #define CL_INPUT_INPUT_FRAME_H
 
+/* 1 when SR_INPUT_FRAME=1. */
+int input_frame_enabled(void);
 /* The main thread calls this once for each frame, before the ticks. */
 void input_frame_sample(void);
 /* A tick calls this where it polled the keys, the mouse and the system events. */

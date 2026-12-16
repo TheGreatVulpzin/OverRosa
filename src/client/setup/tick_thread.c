@@ -1,0 +1,82 @@
+/* The thread of the ticks.
+ *
+ * The ticks of a frame run on a thread of their own. This first step keeps the main thread waiting until the ticks end, so the order of
+ * the work does not change and the physics gives the same hash. It proves that a tick needs nothing of the main thread: no SDL call
+ * (the input of the frame is polled before, see input_frame.c) and no OpenGL call. A later step lets the draw run during the ticks.
+ *
+ * The x87 control word is per thread. The main thread sets the precision to 53 bits at start, so the new thread takes the same word.
+ * Without it the float math of the physics would differ. */
+#include "setup/tick_thread.h"
+
+#include <float.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+#include <windows.h>
+
+#include "input/input_frame.h"
+
+#define STACK_BYTES (16u * 1024u * 1024u)
+#define CONTROL_MASK (_MCW_PC | _MCW_RC | _MCW_EM)
+
+static int enabled = -1;
+static HANDLE thread;
+static HANDLE start_event;
+static HANDLE done_event;
+static void (*job)(void);
+static unsigned control_word;
+static volatile DWORD thread_id;
+
+int tick_thread_enabled(void)
+{
+    if (enabled < 0) {
+        const char *value = getenv("SR_TICK_THREAD");
+
+        enabled = value != NULL && value[0] == '1' && input_frame_enabled();
+    }
+    return enabled;
+}
+
+int tick_thread_active(void)
+{
+    return thread_id != 0 && GetCurrentThreadId() == thread_id;
+}
+
+static DWORD WINAPI tick_main(void *unused)
+{
+    unsigned now;
+
+    (void)unused;
+    _controlfp_s(&now, control_word, CONTROL_MASK);
+    thread_id = GetCurrentThreadId();
+    for (;;) {
+        WaitForSingleObject(start_event, INFINITE);
+        job();
+        SetEvent(done_event);
+    }
+    return 0;
+}
+
+static int thread_start(void)
+{
+    start_event = CreateEventA(NULL, FALSE, FALSE, NULL);
+    done_event = CreateEventA(NULL, FALSE, FALSE, NULL);
+    if (start_event == NULL || done_event == NULL)
+        return 0;
+    _controlfp_s(&control_word, 0, 0);
+    thread = CreateThread(NULL, STACK_BYTES, tick_main, NULL, 0, NULL);
+    if (thread != NULL)
+        fprintf(stderr, "tick_thread: the ticks run on their own thread\n");
+    return thread != NULL;
+}
+
+void tick_thread_run(void (*fn)(void))
+{
+    if (!tick_thread_enabled() || (thread == NULL && !thread_start())) {
+        fn();
+        return;
+    }
+    job = fn;
+    SetEvent(start_event);
+    WaitForSingleObject(done_event, INFINITE);
+}
