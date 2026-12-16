@@ -293,7 +293,7 @@ def centered(canvas, middle, y, value, color, scale):
     canvas.text(middle - len(value) * 6 * scale // 2, y, value, color, scale)
 
 
-def modes(runs, out, title):
+def modes(runs, out, title, as_fps=False):
     """runs: list of (label, csv path, min bonds). Two bars for each: vanilla (state 1) and OverRosa (state 0)."""
     data = []
     for label, path, min_bonds in runs:
@@ -301,7 +301,10 @@ def modes(runs, out, title):
     # The last pair is the mean over the runs, each run with the same weight. It has no P95, as it is not one set of frames.
     pooled = ("MEDIA GERAL", [statistics.mean(a) for _, a, _ in data], [statistics.mean(b) for _, _, b in data])
     data.append(pooled)
-    top = max(statistics.mean(v) for _, a, b in data for v in (a, b) if v)
+    # With as_fps the bar is the FPS of the mean frame time (1000 / mean ms), so a taller bar is better.
+    def height_value(mean):
+        return 1000.0 / mean if as_fps else mean
+    top = max(height_value(statistics.mean(v)) for _, a, b in data for v in (a, b) if v)
     width, height, base, tall = 1960, 560, 470, 300
     canvas = Canvas(width, height, PAPER)
     canvas.text(24, 20, title, INK, 3)
@@ -313,10 +316,14 @@ def modes(runs, out, title):
         for values, color, name in ((vanilla, STRONG_GRAY, "SUBROSA VANILLA"), (ours, STRONG_GREEN, "OVERROSA")):
             mean = statistics.mean(values)
             p95 = sorted(values)[int(len(values) * 0.95)] if label != "MEDIA GERAL" else None
-            h = tall * mean / top
+            h = tall * height_value(mean) / top
             canvas.rect(x, base - h, bar_w, h, color)
-            centered(canvas, x + bar_w // 2, base - h - 50, "%.1f MS" % mean, INK, 2)
-            centered(canvas, x + bar_w // 2, base - h - 26, "(%d FPS)" % round(1000.0 / mean), INK, 2)
+            if as_fps:
+                centered(canvas, x + bar_w // 2, base - h - 50, "%.1f FPS" % (1000.0 / mean), INK, 2)
+                centered(canvas, x + bar_w // 2, base - h - 26, "(%.1f MS)" % mean, INK, 2)
+            else:
+                centered(canvas, x + bar_w // 2, base - h - 50, "%.1f MS" % mean, INK, 2)
+                centered(canvas, x + bar_w // 2, base - h - 26, "(%d FPS)" % round(1000.0 / mean), INK, 2)
             centered(canvas, x + bar_w // 2, base + 10, name, INK, 1)
             if p95 is not None:
                 centered(canvas, x + bar_w // 2, base + 24, "P95 %.0f MS" % p95, DIM, 1)
@@ -370,7 +377,7 @@ def main(argv):
             if token == "--run":
                 label, path, bonds = argv[i + 1].rsplit(":", 2)
                 runs.append((label, path, int(bonds)))
-        modes(runs, argv[1], argv[argv.index("--title") + 1] if "--title" in argv else "TEMPO DE QUADROS DO SUBROSA")
+        modes(runs, argv[1], argv[argv.index("--title") + 1] if "--title" in argv else "TEMPO DE QUADROS DO SUBROSA", "--fps" in argv)
     elif len(argv) >= 4 and argv[0] == "cpu":
         cpu(read(argv[1], min_bonds), argv[2], pt)
     elif len(argv) >= 4 and argv[0] == "stages":
