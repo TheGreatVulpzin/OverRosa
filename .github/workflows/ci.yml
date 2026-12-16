@@ -41,6 +41,8 @@ jobs:
           python -I tools/smoke_script.py --check tools/smoke/springs_spin.txt
           python -I tools/smoke_script.py --check tools/smoke/springs_pitch.txt
           python -I tools/smoke_script.py --check tools/smoke/springs_editor.txt
+          python -I tools/smoke_script.py --check tools/smoke/perf_editor.txt
+          python -I tools/smoke_script.py --check tools/smoke/perf_demo.txt
           python -I tools/test_smoke_script.py
           python -I tools/smoke_script.py --check tools/smoke/skinbody.txt
           python -I tools/smoke_script.py --check tools/smoke/bodyrecord.txt

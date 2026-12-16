@@ -18,6 +18,30 @@
 #include "sr_runtime.h"
 #include "vectors.h"
 
+/* The slots in use for the passes of one tick (see bonds.h). Items and humans have a list of their own. */
+int bond_active_objects[SR_OBJECT_CAPACITY];
+int bond_num_active_objects;
+static int active_items[SR_ITEM_CAPACITY];
+static int num_active_items;
+static int active_humans[SR_HUMAN_CAPACITY];
+static int num_active_humans;
+
+static void build_active_lists(void)
+{
+  int i;
+
+  bond_num_active_objects = num_active_items = num_active_humans = 0;
+  for (i = 0; i < SR_OBJECT_CAPACITY; i++)
+    if (sr_objects[i].active)
+      bond_active_objects[bond_num_active_objects++] = i;
+  for (i = 0; i < SR_ITEM_CAPACITY; i++)
+    if (sr_items[i].active != 0)
+      active_items[num_active_items++] = i;
+  for (i = 0; i < SR_HUMAN_CAPACITY; i++)
+    if (sr_humans[i].active != 0)
+      active_humans[num_active_humans++] = i;
+}
+
 /* Game globals. */
 #define g_yaxis sr_data_yaxis /* (0 1 0) */
 #define g_zaxis sr_data_zaxis /* (0 0 1) */
@@ -326,7 +350,7 @@ static void setup_copy(void)
  * wheel bodies of the objects, and the bones of the humans in the solver. */
 static void loop_clear(int pass)
 {
-  int i, k, n;
+  int i, k, n, m;
 
   sr_timer_start(bondloopcopy);
   g_bondpass = pass;
@@ -336,9 +360,9 @@ static void loop_clear(int pass)
     sr_bondparticles[i].dv.y = 0.0f;
     sr_bondparticles[i].dv.z = 0.0f;
   }
-  for (i = 0; i < SR_ITEM_CAPACITY; i++) {
-    Item *it = &sr_items[i];
-    if (it->active == 0 || it->has_physics == 0)
+  for (m = 0; m < num_active_items; m++) {
+    Item *it = &sr_items[active_items[m]];
+    if (it->has_physics == 0)
       continue;
     it->dv.x = 0.0f;
     it->dv.y = 0.0f;
@@ -347,10 +371,8 @@ static void loop_clear(int pass)
     it->dw.y = 0.0f;
     it->dw.z = 0.0f;
   }
-  for (i = 0; i < SR_OBJECT_CAPACITY; i++) {
-    Object *o = &sr_objects[i];
-    if (o->active == 0)
-      continue;
+  for (m = 0; m < bond_num_active_objects; m++) {
+    Object *o = &sr_objects[bond_active_objects[m]];
     for (k = 0; k < o->num_wheel_bodies; k++) {
       WheelBody *w = &o->wheel_bodies[k];
       w->dv.x = 0.0f;
@@ -361,7 +383,8 @@ static void loop_clear(int pass)
       w->dw.z = 0.0f;
     }
   }
-  for (i = 0; i < SR_HUMAN_CAPACITY; i++) {
+  for (m = 0; m < num_active_humans; m++) {
+    i = active_humans[m];
     if (!BOND_HUMAN_ACTIVE(i))
       continue;
     for (k = 0; k < 15; k++) {
@@ -405,11 +428,14 @@ static void clamp_length(vec3 *v, float len, float limit)
 static void loop_balance(void)
 {
   const vec3 up = g_yaxis;
-  int h;
+  int h, m;
 
   sr_timer_start(bondhuman);
-  for (h = 0; h < SR_HUMAN_CAPACITY; h++) {
-    const Human *hu = &sr_humans[h];
+  for (m = 0; m < num_active_humans; m++) {
+    const Human *hu;
+
+    h = active_humans[m];
+    hu = &sr_humans[h];
     const vec3 *r1 = &hu->bones[0].rot[1], *r2 = &hu->bones[0].rot[2];
     vec3 a, face, t;
     float limit, len, s;
@@ -939,9 +965,10 @@ static void apply_particles(void)
 static void apply_bones(void)
 {
   float f;
-  int h, i;
+  int h, i, m;
 
-  for (h = 0; h < SR_HUMAN_CAPACITY; h++) {
+  for (m = 0; m < num_active_humans; m++) {
+    h = active_humans[m];
     if (!BOND_HUMAN_ACTIVE(h))
       continue;
     for (i = 0; i < 15; i++) {
@@ -979,9 +1006,11 @@ static void apply_items(void)
   Item *it;
   const vec3 *r;
   float f;
+  int m;
 
-  for (it = &sr_items[0]; it < &sr_items[SR_ITEM_CAPACITY]; it++) {
-    if (it->active == 0 || it->has_physics == 0)
+  for (m = 0; m < num_active_items; m++) {
+    it = &sr_items[active_items[m]];
+    if (it->has_physics == 0)
       continue;
     r = it->rot;
     it->vel.x = (float)(it->dv.x + it->vel.x);
@@ -1018,11 +1047,10 @@ static void apply_wheelbodies(void)
   WheelBody *wb;
   const vec3 *r;
   float f;
-  int i;
+  int i, m;
 
-  for (o = &sr_objects[0]; o < &sr_objects[SR_OBJECT_CAPACITY]; o++) {
-    if (o->active == 0)
-      continue;
+  for (m = 0; m < bond_num_active_objects; m++) {
+    o = &sr_objects[bond_active_objects[m]];
     for (i = 0; i < o->num_wheel_bodies; i++) {
       wb = &o->wheel_bodies[i];
       r = wb->rot;
@@ -1111,6 +1139,7 @@ void bondsimulation2(void)
   }
   sr_timer_stop(bondsetup);
   setup_copy();
+  build_active_lists();
   for (pass = 0; pass < 32; pass++) {
     loop_clear(pass);
     loop_balance();

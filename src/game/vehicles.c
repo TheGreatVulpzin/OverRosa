@@ -12,6 +12,7 @@
 #include <math.h>
 #include <stdint.h>
 
+#include "bonds.h"
 #include "events.h"
 #include "objects.h"
 #include "sr_math.h"
@@ -189,13 +190,13 @@ static void engine_wheels(int obj, Object *o)
 /* The engine of every vehicle, once for each solver pass. */
 void objectenginesimulation2(void)
 {
-  int i;
+  int n, i;
 
-  for (i = 0; i < SR_OBJECT_CAPACITY; i++) {
-    Object *o = &sr_objects[i];
+  for (n = 0; n < bond_num_active_objects; n++) {
+    Object *o;
 
-    if (!o->active)
-      continue;
+    i = bond_active_objects[n];
+    o = &sr_objects[i];
     if (o->type == 1)
       engine_bodies(i, o);
     else

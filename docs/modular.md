@@ -67,6 +67,7 @@ Checked in the code on 2026-12-04:
 | S10 | A tool for modders (a window of its own, over the SDK of S9) | Not affected | No | Look and structure decided | Everything. After S9 |
 | S11 | The compatibility pipeline: OpenSubRosa, OverRosa and SubVulpes move together and nothing breaks | Not affected | Yes, for the conformance run | Gate, API snapshot, packet golden bytes, delta list, sync check, base patches, anchor | The build in base mode, the conformance kit for SubVulpes |
 | S12 | Texts of the game as data: names of weapons, items and other things, and companies | Refused or held | Yes | Idea only (2026-12-14) | Everything |
+| S13 | Speed: the game is slow on a good PC too (owner, 2026-12-15) | Not affected | No | Frame log (`SR_FRAME_LOG=1`, `frame_log.c`, `tools/frame_stats.py`), zones for the tick, the physics and the bond solver, hash of the physical state (`SR_PHYS_HASH=1`), `tools/cpu_load.py`, scripts `perf_editor.txt` and `perf_demo.txt`. The bond solver reads only the slots in use (35 ms to 2.4 ms for 5 ticks, same physics: 379 of 379 frames with the same hash). | The draw (`raycast` is half of it), a bigger scene (cars, humans, bots), the GPU with a screen share on, the options for a weak device |
 
 The status table is the one place that says what is built. Update it in the same commit as the work. Details of a slice go in its section below, and a note that is no longer true goes to `docs/modular-history.md` or is deleted.
 
@@ -598,7 +599,22 @@ The owner wants the game to run on a weak device in the end. The test target is 
 - Cheap wins first: skip the skinning and the spring bones of humans that are far or off screen, fewer triangles and joints for a far human, no work for a model that does not change.
 - Memory: the 2 GB limit of a 32 bit process, and the real limit of a small phone (much lower). Check the size of the tables and of the skin models.
 - Bigger steps only if the numbers ask for them: a 64 bit build of the native client, a new renderer (Vulkan or GLES), and a port to Android. The hook path cannot go 64 bit, because the original game is 32 bit.
+Measured on 2026-12-15 (light editor world, real clock, no avatar; the PC has 4 cores):
+
+- A tick cost 7.5 ms and the game ran about 5 ticks in each frame of 73 ms. Of a tick, 85 percent was the bond solver. The world had only 252 bonds and 48 particles, so the cost was not the bonds: each of the 32 passes of a tick read all the slots of the pools (1024 items, 1024 objects, 512 humans), most of them empty. The solver now builds a list of the slots in use once for each tick (`bond_active_objects` and two lists in `bonds.c`), in the same order. Result: 35 ms to 2.4 ms for a frame of 5 ticks, a tick of 2 ms, a frame of 50 ms. The hash of the physical state of 379 frames of the Demo is the same before and after, and the same in two runs (`SR_PHYS_HASH=1`, seed and tick clock fixed).
+- A slow frame makes more ticks in the next frame, and each tick costs time: a small loss of time can grow. The tick clock of the game is the reason for the feel of a fast game at a low frame rate.
+- Other load on the CPU does little: 4 busy processes on 4 cores add 16 percent to the median frame (`tools/cpu_load.py`). The spikes that the owner saw with a screen share come from the GPU and the compositor (the swap of the buffers took 100 to 500 ms), not from the CPU. Not yet measured with a share on, in a clean run.
+- What is left (light world, per frame): `raycast` 18 to 22 ms (80 rows of 128 rays, up to 48 steps each, one sector search for each step), `renderlandscape` 5 ms, `renderdepth` 4 ms, `rendersectors` 2.5 ms. In the Demo: `renderinterior` 14 ms, `renderdepth` 13 ms, `rendersectors` 11 ms, `buildsectorshadow` 5 ms.
+
 - Keep a quality setting (for example: spring bones, shadow bodies and dual quaternion skinning off) so that a weak device can turn off the costly parts.
+
+Prior art for the measuring (2026-12-15), and what OverRosa does with it:
+
+- A frame time in milliseconds, with the median and the percentiles (p95, p99), not the mean and not the FPS: [Unity](https://unity.com/how-to/best-practices-for-profiling-game-performance), [Intel](https://www.intel.com/content/www/us/en/developer/articles/technical/unreal-engine-optimization-profiling-fundamentals.html), [Android](https://developer.android.com/games/optimize/framerate). The log `frame_log.csv` (`SR_FRAME_LOG=1`, `src/client/setup/frame_log.c`) keeps each frame, and the numbers are read as median, p95 and worst.
+- A scripted scene and the same run every time, with a gate on p99 only after a baseline exists: [a guide for CI](https://bugnet.io/blog/how-to-test-game-performance-regression-in-ci). The smoke scripts `perf_editor.txt` (light world) are the first scenes. More scenes are needed, because one scene does not say which part got slower.
+- Marked zones for the cost of each step of a frame, and a sampling profiler for the inside of a step: [Tracy](https://github.com/wolfpld/tracy) has both (instrumented zones and sampled ghost zones, and GPU zones for OpenGL). The game already has timers by step (`starttimer` and `stoptimer`), so the log uses them first.
+- The GPU time: the loop ends each frame with `glFinish`, so the time of the GPU hides in the wait. A timer query of OpenGL is the usual cure, and it is added only if the CPU does not explain the time.
+- For a weak mobile GPU: few draw calls, bind once and draw many, opaque before transparent, and a test with a small window to see if the game is limited by the fill rate: [Arm](https://developer.arm.com/community/arm-community-blogs/b/mobile-graphics-and-gaming-blog/posts/it-s-just-criminal-examples-of-performance-thrown-away-in-real-apps-part-1), [Godot](https://docs.godotengine.org/en/stable/tutorials/performance/gpu_optimization.html).
 
 ## 5. What a mod can do
 

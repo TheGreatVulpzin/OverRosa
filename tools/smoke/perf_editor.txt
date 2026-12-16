@@ -1,0 +1,8 @@
+# The time of a frame in a light world: the building editor with one small building alone (S13). It waits with no capture. Run it with the real
+# clock and the log of the frames, then read frame_log.csv in work/smoke_run (the columns are in milliseconds):
+#   SR_DEBUGIT=1 SR_FIXED_FRAME_MS=0 SR_FRAME_LOG=1 python -I tools/smoke_script.py tools/smoke/perf_editor.txt
+# For a skinned body add SR_SKIN_BODY=ds and --files FOLDER.
+click Editor
+click bar1
+wait 400
+leave editor

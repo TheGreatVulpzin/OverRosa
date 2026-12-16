@@ -31,6 +31,7 @@
 #include "render/messages.h"
 #include "render/text.h"
 #include "render/view.h"
+#include "setup/frame_log.h"
 #include "setup/game_packets.h"
 #include "setup/simulation.h"
 #include "sr_math.h"
@@ -653,9 +654,13 @@ void __cdecl gameloop(void)
         frame_display();
         glFlush();
         frame_timing();
+        frame_log_mark(0);
         frame_ticks();
+        frame_log_mark(1);
         glFinish();
+        frame_log_mark(2);
         SDL_GL_SwapWindow(cl_data_audio_window);
+        frame_log_end_of_frame();
         frame_menus();
     }
     game_end();
