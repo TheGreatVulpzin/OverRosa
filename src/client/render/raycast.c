@@ -6,6 +6,7 @@
 #include "area.h"
 #include "client.h"
 #include "render/raycast_sector.h"
+#include "setup/frame_log.h"
 #include "setup/timers.h"
 #include "sr_runtime.h"
 #include "vectors.h"
@@ -71,7 +72,7 @@ static int mark_block(int step, int x, int y, int z)
  * steps of 1/256 of a block, and it goes on for 48 steps. */
 void __cdecl render_raycast2(void)
 {
-    int row, column;
+    int row, column, steps = 0;
 
     starttimer(sr_data_timerlist.raycast);
     for (row = 0; row < RAY_ROWS; row++) {
@@ -99,6 +100,7 @@ void __cdecl render_raycast2(void)
             step_z = step.z * scale;
             for (i = 0; i < RAY_STEPS; i++) {
                 i = mark_block(i, px >> 8, py >> 8, pz >> 8);
+                steps++;
                 px += (int)(long long)step_x;
                 py += (int)(long long)step_y;
                 pz += (int)(long long)step_z;
@@ -106,4 +108,5 @@ void __cdecl render_raycast2(void)
         }
     }
     stoptimer(sr_data_timerlist.raycast);
+    frame_log_note_rays(steps);
 }

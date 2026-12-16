@@ -53,6 +53,26 @@ static uint32_t physics_hash(void)
     return h;
 }
 
+static int log_enabled(void);
+static uint32_t ray_hash;
+
+static int ray_steps;
+
+void frame_log_note_rays(int steps)
+{
+    ray_steps = steps;
+    uint32_t h = 2166136261u;
+    int i, n = sr_data_area[0].num_sectors;
+
+    if (!log_enabled() || getenv("SR_PHYS_HASH") == NULL)
+        return;
+    for (i = 0; i < n; i++) {
+        h = (h ^ (uint32_t)sr_data_area_sector.records[i].near_camera) * 16777619u;
+        h = hash_words(h, sr_data_area_sector.records[i].interior_used, sizeof(sr_data_area_sector.records[i].interior_used));
+    }
+    ray_hash = h;
+}
+
 #define MARKS 3
 #define ZONES 28
 static int64_t zone_start[ZONES], zone_total[ZONES];
@@ -113,7 +133,7 @@ void frame_log_end_of_frame(void)
             enabled = 0;
             return;
         }
-        fputs("period_ms,work_ms,ticks_ms,ticks_run,tick_ms,finish_ms,swap_ms,z_client,z_host,z_bullets_events,z_sprites,z_effects,z_other,z_ai,z_cycle_recv,z_players,z_physics,z_logic,z_send,z_particles,z_objects,z_cityobjects,z_humans,z_items,z_bonds,z_expire,z_spare,z_bsim,z_bsetup,z_bsetupcopy,z_bsetuphuman,z_bloopcopy,z_bhuman,z_bwheel,z_btest,n_bonds,n_dynamic_bonds,n_particles,phys_hash", file);
+        fputs("period_ms,work_ms,ticks_ms,ticks_run,tick_ms,finish_ms,swap_ms,z_client,z_host,z_bullets_events,z_sprites,z_effects,z_other,z_ai,z_cycle_recv,z_players,z_physics,z_logic,z_send,z_particles,z_objects,z_cityobjects,z_humans,z_items,z_bonds,z_expire,z_spare,z_bsim,z_bsetup,z_bsetupcopy,z_bsetuphuman,z_bloopcopy,z_bhuman,z_bwheel,z_btest,n_bonds,n_dynamic_bonds,n_particles,phys_hash,ray_hash,ray_steps", file);
         for (i = FIRST_TIMER; i < sr_data_timerlist.numoftimers; i++)
             if (sr_data_timer[i].name[0] != 0)
                 fprintf(file, ",%s", sr_data_timer[i].name);
@@ -133,7 +153,8 @@ void frame_log_end_of_frame(void)
             fprintf(file, ",%.2f", (double)zone_total[i] * to_ms);
             zone_total[i] = 0;
         }
-        fprintf(file, ",%d,%d,%d,%u", (int)sr_data_numofstaticbonds, (int)sr_data_numofdynamicbonds, (int)sr_numofparticles, (unsigned)physics_hash());
+        fprintf(file, ",%d,%d,%d,%u,%u,%d", (int)sr_data_numofstaticbonds, (int)sr_data_numofdynamicbonds, (int)sr_numofparticles, (unsigned)physics_hash(),
+                (unsigned)ray_hash, ray_steps);
         for (i = FIRST_TIMER; i < sr_data_timerlist.numoftimers; i++)
             if (sr_data_timer[i].name[0] != 0)
                 fprintf(file, ",%.2f", timer_ms(&sr_data_timer[i]));
