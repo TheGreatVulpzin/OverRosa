@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "client.h"
+#include "setup/ab_switch.h"
 #include "setup/frame_log_gpu.h"
 #include "setup/frame_log_win.h"
 
@@ -185,7 +186,7 @@ void frame_log_end_of_frame(void)
             enabled = 0;
             return;
         }
-        fputs("period_ms,work_ms,ticks_ms,ticks_run,tick_ms,finish_ms,swap_ms,t_ms,gpu_ms,cpu_proc_ms,cpu_system_pct,ws_mb,page_faults,win_w,win_h,fullscreen,swap_interval,affinity,priority,events,z_client,z_host,z_bullets_events,z_sprites,z_effects,z_other,z_ai,z_cycle_recv,z_players,z_physics,z_logic,z_send,z_particles,z_objects,z_cityobjects,z_humans,z_items,z_bonds,z_expire,z_spare,z_bsim,z_bsetup,z_bsetupcopy,z_bsetuphuman,z_bloopcopy,z_bhuman,z_bwheel,z_btest,z_objupdate,z_objmove,z_objcontacts,z_objlevel,z_objwheels,z_objcar,n_bonds,n_dynamic_bonds,n_particles,phys_hash,ray_hash,ray_steps,ray_diff", file);
+        fputs("period_ms,work_ms,ticks_ms,ticks_run,tick_ms,finish_ms,swap_ms,t_ms,gpu_ms,cpu_proc_ms,cpu_system_pct,ws_mb,page_faults,win_w,win_h,fullscreen,swap_interval,affinity,priority,events,z_client,z_host,z_bullets_events,z_sprites,z_effects,z_other,z_ai,z_cycle_recv,z_players,z_physics,z_logic,z_send,z_particles,z_objects,z_cityobjects,z_humans,z_items,z_bonds,z_expire,z_spare,z_bsim,z_bsetup,z_bsetupcopy,z_bsetuphuman,z_bloopcopy,z_bhuman,z_bwheel,z_btest,z_objupdate,z_objmove,z_objcontacts,z_objlevel,z_objwheels,z_objcar,n_bonds,n_dynamic_bonds,n_particles,phys_hash,ray_hash,ray_steps,ray_diff,ab_state", file);
         for (i = FIRST_TIMER; i < sr_data_timerlist.numoftimers; i++)
             if (sr_data_timer[i].name[0] != 0)
                 fprintf(file, ",%s", sr_data_timer[i].name);
@@ -228,8 +229,8 @@ void frame_log_end_of_frame(void)
             fprintf(file, ",%.2f", (double)zone_total[i] * to_ms);
             zone_total[i] = 0;
         }
-        fprintf(file, ",%d,%d,%d,%u,%u,%d,%d", (int)sr_data_numofstaticbonds, (int)sr_data_numofdynamicbonds, (int)sr_numofparticles, (unsigned)physics_hash(),
-                (unsigned)ray_hash, ray_steps, ray_different);
+        fprintf(file, ",%d,%d,%d,%u,%u,%d,%d,%d", (int)sr_data_numofstaticbonds, (int)sr_data_numofdynamicbonds, (int)sr_numofparticles, (unsigned)physics_hash(),
+                (unsigned)ray_hash, ray_steps, ray_different, ab_state());
         for (i = FIRST_TIMER; i < sr_data_timerlist.numoftimers; i++)
             if (sr_data_timer[i].name[0] != 0)
                 fprintf(file, ",%.2f", timer_ms(&sr_data_timer[i]));

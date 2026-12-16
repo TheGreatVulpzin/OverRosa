@@ -33,6 +33,7 @@
 #include "render/view.h"
 #include "setup/frame_log.h"
 #include "setup/frame_log_gpu.h"
+#include "setup/ab_switch.h"
 #include "setup/process_priority.h"
 #include "setup/game_packets.h"
 #include "setup/simulation.h"
@@ -666,6 +667,7 @@ void __cdecl gameloop(void)
         frame_log_mark(2);
         SDL_GL_SwapWindow(cl_data_audio_window);
         frame_log_end_of_frame();
+        ab_frame();
         frame_menus();
     }
     game_end();

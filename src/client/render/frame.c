@@ -18,6 +18,7 @@
 #include "render/sprite_models.h"
 #include "render/sprites.h"
 #include "render/text.h"
+#include "setup/ab_switch.h"
 #include "setup/scene_packets.h"
 #include "setup/timers.h"
 #include "sr_math.h"
@@ -144,8 +145,10 @@ static void draw_opaque(void)
     static const float white[3] = {1.0f, 1.0f, 1.0f};
     int textures[2];
     int i;
-    render_sectorlist(0);
-    renderlandscape(0);
+    if (!ab_skip(AB_SECTORS))
+        render_sectorlist(0);
+    if (!ab_skip(AB_LANDSCAPE))
+        renderlandscape(0);
     use_program(cl_data_programs[PROGRAM_SECTOR].program);
     glEnableClientState(ARRAY_POSITION);
     glEnableClientState(ARRAY_NORMAL);
@@ -156,7 +159,8 @@ static void draw_opaque(void)
     bind_image(sr_data_texturelist.shadow_map);
     active_texture(TEXTURE0);
     for (i = 0; i < cl_data_sector_count; ++i)
-        render_sector_interior(cl_data_sector_list[i], 0);
+        if (!ab_skip(AB_INTERIOR))
+            render_sector_interior(cl_data_sector_list[i], 0);
     active_texture(TEXTURE1);
     glDisable(GL_TEXTURE_2D);
     active_texture(TEXTURE0);
@@ -166,7 +170,8 @@ static void draw_opaque(void)
     glDisableClientState(ARRAY_POSITION);
     use_program(0);
     use_program(cl_data_programs[PROGRAM_MODEL].program);
-    rendermodellist(0);
+    if (!ab_skip(AB_MODELS))
+        rendermodellist(0);
     for (i = 0; i < sr_data_numofsprite_models; ++i) {
         const SpriteModel *piece = &cl_data_sprite_models[i];
         if (!piece->active)
@@ -446,7 +451,8 @@ static void draw_alpha(void)
     draw_sector_alpha();
     glBlendFunc(SRC_ALPHA, ONE_MINUS_SRC_ALPHA);
     rendercheckpoints();
-    rendersprites();
+    if (!ab_skip(AB_SPRITES))
+        rendersprites();
     glDisable(CULL_FACE);
     glDepthMask(0);
     glEnable(GL_BLEND);
@@ -581,8 +587,10 @@ static void render_frame_body(void)
     if (options->framebuffer)
         bind_framebuffer(cl_data_framebuffers[cl_data_framebuffer_index].framebuffer);
     frame_view();
-    if (!sr_data_debug.display)
-        renderframedepth();
+    if (!sr_data_debug.display) {
+        if (!ab_skip(AB_WHOLEDEPTH))
+            renderframedepth();
+    }
     else {
         glClearColor(1.0f, 1.0f, 1.0f, 0.0f);
         glStencilMask(UINT32_MAX);

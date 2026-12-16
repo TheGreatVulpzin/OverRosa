@@ -3,6 +3,7 @@
 #include "render/sectors.h"
 
 #include "client.h"
+#include "setup/ab_switch.h"
 #include "setup/timers.h"
 #include "sr_runtime.h"
 #include "textures/opengl.h"
@@ -87,6 +88,8 @@ void __cdecl render_sector_alpha(int sector, int mode)
 {
     int slot;
 
+    if (ab_skip(AB_WINDOWS))
+        return;
     starttimer(g_timerlist.renderinteriorwindows);
     glColor3f(1.0f, 1.0f, 1.0f);
     for (slot = 0; slot < SLOTS_PER_SECTOR; ++slot) {
