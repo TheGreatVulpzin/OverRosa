@@ -32,6 +32,8 @@
 #include "render/messages.h"
 #include "render/text.h"
 #include "render/view.h"
+#define WORLD_VIEW_KEEP_NAMES
+#include "render/world_view.h"
 #include "setup/frame_log.h"
 #include "setup/frame_log_gpu.h"
 #include "setup/ab_switch.h"
@@ -56,8 +58,8 @@
 #include "sr_server.h"
 
 #define g_game sr_data_game
-#define g_human sr_data_human
-#define g_player sr_data_player
+#define g_human sr_view_human
+#define g_player sr_view_player
 #define g_debugit sr_data_debugit
 #define g_view cl_data_audio_camera.player
 #define g_keys cl_data_keyboard
@@ -304,7 +306,7 @@ static void frame_camera_look(const Human *human, int index)
         angle = angulardistance((float)(human->pitch + human->arm_pitch), angle);
         rotateorientation(rot, rot, (float)(angle * 0.75 * weight));
     } else {
-        const vec3 *vehicle = sr_data_object[human->vehicle_id].rot;
+        const vec3 *vehicle = sr_view_object[human->vehicle_id].rot;
         float side = dotproduct(&rot[2], &vehicle[0]);
         float up = dotproduct(&rot[2], &vehicle[1]);
         float ahead = dotproduct(&rot[2], &vehicle[2]);
@@ -656,6 +658,7 @@ void __cdecl gameloop(void)
     game_start();
     while (g_game.link_state < LINK_LOST && cl_data_audio_menu_back == 0) {
         sr_data_debug.frame_start = SDL_GetTicks();
+        world_view_take();
         frame_log_gpu_begin();
         frame_log_cpu_stage(CPU_STAGE_TEXTURES);
         frame_textures();
@@ -682,6 +685,7 @@ void __cdecl gameloop(void)
         frame_timing();
         frame_log_mark(0);
         frame_log_cpu_stage(CPU_STAGE_TICKS);
+        world_view_release();
         frame_ticks();
         frame_log_mark(1);
         frame_log_cpu_stage(CPU_STAGE_FINISH);

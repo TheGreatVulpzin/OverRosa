@@ -7,6 +7,8 @@ Usage:
 The scenario "script" of the smoke client (src/standalone/client_smoke_script.inc) reads the steps from a text file, so a new capture needs no
 new build of the client. The grammar is in the header of that file. --check reads the same grammar here without a run, and is part of the CI.
 
+A run stops with an error when the exe is older than a file of src/ (the build was not done, or it failed). --allow-stale turns the check off.
+
 A run copies the game folder (default build/client_test) to work/smoke_run, adds the files of --files (a folder with model/ and data/ inside,
 for example the output of skin_convert --split) and runs the exe (default build/hook/overrosa_client_native_smoke.exe). The captures go to
 work/smoke_run/out/shots, as BMP and PNG. Do not run it while the game is open.
@@ -144,6 +146,19 @@ def check_text(text):
     return problems
 
 
+def stale_source(exe):
+    """Return the newest source file that is newer than the exe, or None. A run of an old exe proves nothing about the new code."""
+    built = Path(exe).stat().st_mtime
+    newest, newest_time = None, built
+    paths = [ROOT / "CMakeLists.txt"]
+    for pattern in ("*.c", "*.h", "*.inc"):
+        paths.extend((ROOT / "src").rglob(pattern))
+    for path in paths:
+        if path.stat().st_mtime > newest_time:
+            newest, newest_time = path, path.stat().st_mtime
+    return newest
+
+
 def run(script, game, exe, files, crop=None, keep_bmp=False):
     import bmp_to_png
     work = ROOT / "work" / "smoke_run"
@@ -192,7 +207,15 @@ def main(argv):
     parser.add_argument("--files", default=None)
     parser.add_argument("--keep-bmp", action="store_true", help="keep the BMP file of each capture (it is deleted after the PNG is made)")
     parser.add_argument("--crop", default=None, help="x0,y0,x1,y1 from the top left: keep only this part of each capture (less disk for a run with many captures)")
+    parser.add_argument("--allow-stale", action="store_true", help="run an exe that is older than the sources")
     args = parser.parse_args(argv)
+    if not Path(args.exe).exists():
+        print(f"FAIL: {args.exe} does not exist. Build it first.")
+        return 2
+    newer = None if args.allow_stale else stale_source(args.exe)
+    if newer is not None:
+        print(f"FAIL: {args.exe} is older than {newer.relative_to(ROOT)}. Build it again, or pass --allow-stale.")
+        return 2
     problems = check_text(Path(args.script).read_text(encoding="utf-8"))
     if problems:
         print("\n".join(problems))

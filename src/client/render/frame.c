@@ -32,6 +32,7 @@
 #include "vectors.h"
 #include "render/view.h"
 #include "render/debug_cylinder.h"
+#include "render/world_view.h"
 
 enum { CULL_FACE = 0xb44, DEPTH_LEQUAL = 0x203, FRONT_CW = 0x900, LIGHT0 = 0x4000,
        LIGHT_AMBIENT = 0x1200, LIGHT_DIFFUSE = 0x1201, LIGHT_POSITION = 0x1203,

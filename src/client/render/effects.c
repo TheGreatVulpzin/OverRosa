@@ -9,6 +9,8 @@
 #include "textures/opengl.h"
 #include "vectors.h"
 #include "../../game/collide.h"
+#define WORLD_VIEW_KEEP_NAMES
+#include "render/world_view.h"
 
 /* Game functions of other files. */
 typedef int(__cdecl *LevelIntersectFn)(const vec3 *, const vec3 *, int);
@@ -110,7 +112,7 @@ void __cdecl rendermuzzleflashes(void)
     glBegin(GL_TRIANGLES);
     glColor4f(1, 0.75f, 0.125f, 0.5f);
     for (item = 0; item < MAX_ITEMS; ++item) {
-        const Item *gun = &sr_data_item[item];
+        const Item *gun = &sr_view_item[item];
         float size;
         int triangle;
         int corner;
@@ -158,7 +160,7 @@ void __cdecl rendercheckpoints(void)
             continue;
         if (sr_data_game.round_ticks < 1)
             glColor3f(0.5f, 0, 0);
-        else if (index < sr_data_player[player].round_points)
+        else if (index < sr_view_player[player].round_points)
             glColor3f(0, 0.5f, 0);
         else
             glColor3f(0.75f, 0.75f, 0.75f);

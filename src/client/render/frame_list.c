@@ -24,6 +24,7 @@
 #include "util.h"
 #include "vehicle_mods.h"
 #include "vectors.h"
+#include "render/world_view.h"
 
 #define g_modellist sr_data_modellist
 #define g_textures sr_data_texturelist
