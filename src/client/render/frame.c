@@ -19,6 +19,8 @@
 #include "render/sprites.h"
 #include "render/text.h"
 #include "setup/ab_switch.h"
+#include "setup/frame_log.h"
+#include "setup/frame_log_gpu.h"
 #include "setup/scene_packets.h"
 #include "setup/timers.h"
 #include "sr_math.h"
@@ -537,11 +539,13 @@ static void draw_color(const ClientRenderOptions *options)
     if (!sr_data_debug.display)
         glDepthMask(0);
     draw_opaque();
+    frame_log_gpu_stage(GPU_STAGE_ALPHA);
     if (sr_data_debug.display) {
         polygon_mode(MODE_FILL);
         return;
     }
     draw_alpha();
+    frame_log_gpu_stage(GPU_STAGE_COLORREST);
     glDisable(GL_TEXTURE_2D);
     glDepthMask(0);
     glBegin(QUADS);
@@ -568,7 +572,14 @@ static void render_frame_body(void);
 void __cdecl renderframe(void)
 {
     scene_camera_begin();
+    /* A test only (see ab_switch.h): a scissor of one pixel removes the cost of the pixels, so what is left is the cost of the vertices and the calls. */
+    if (ab_skip(AB_SCISSOR)) {
+        glEnable(0x0C11); /* GL_SCISSOR_TEST */
+        glScissor(0, 0, 1, 1);
+    }
     render_frame_body();
+    if (ab_skip(AB_SCISSOR))
+        glDisable(0x0C11);
     scene_camera_end();
 }
 
@@ -587,6 +598,7 @@ static void render_frame_body(void)
     if (options->framebuffer)
         bind_framebuffer(cl_data_framebuffers[cl_data_framebuffer_index].framebuffer);
     frame_view();
+    frame_log_cpu_stage(CPU_STAGE_DEPTH);
     if (!sr_data_debug.display) {
         if (!ab_skip(AB_WHOLEDEPTH))
             renderframedepth();
@@ -603,5 +615,7 @@ static void render_frame_body(void)
             bind_framebuffer(0);
         return;
     }
+    frame_log_gpu_stage(GPU_STAGE_OPAQUE);
+    frame_log_cpu_stage(CPU_STAGE_COLOR);
     draw_color(options);
 }

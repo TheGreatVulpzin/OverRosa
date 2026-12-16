@@ -3,6 +3,10 @@
 #define CL_RENDER_LISTS_H
 #include "sr_types.h"
 void __cdecl render_buildareasectorshadow(void);
+/* Tell the shadow volumes of the sectors that a sector changed, so the next frame builds them again. */
+void sector_shadow_invalidate(void);
+/* 1 when the last call of render_buildareasectorshadow built the volumes again, 0 when it kept the ones of the frame before. */
+int sector_shadow_rebuilt(void);
 void __cdecl render_areasectorshadow(void);
 void __cdecl buildhumanmodel(int human, int model);
 void __cdecl frame_addmodel(int model, const int textures[4], uint32_t flags, const vec3 *pos, const vec3 rot[3]);

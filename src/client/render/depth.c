@@ -14,6 +14,7 @@
 #include "render/shadow.h"
 #include "render/sprite_models.h"
 #include "setup/ab_switch.h"
+#include "setup/frame_log_gpu.h"
 #include "setup/timers.h"
 #include "sr_runtime.h"
 #include "textures/opengl.h"
@@ -96,6 +97,7 @@ void __cdecl renderframedepth(void)
     int debug_shadows = sr_data_debugit && !cl_data_audio_input_blocked && cl_data_keyboard[14];
     int i;
     starttimer(sr_data_timerlist.renderdepth);
+    frame_log_gpu_stage(GPU_STAGE_DEPTH);
     if (options->framebuffer)
         depth_attachment(sr_data_texturelist.sky);
     glClearColor(1.0f, 1.0f, 1.0f, 0.0f);
@@ -143,18 +145,22 @@ void __cdecl renderframedepth(void)
         glColor4f(0.0f, 1.0f, 0.0f, 0.125f);
     }
     depth_program(PROGRAM_SHADOW);
+    frame_log_gpu_stage(GPU_STAGE_SECTORSHADOW);
     if (!ab_skip(AB_SECTORSHADOW))
         render_areasectorshadow();
     glEnableClientState(ARRAY_POSITION);
+    frame_log_gpu_stage(GPU_STAGE_INTERIORSHADOW);
     for (i = 0; i < cl_data_sector_count; ++i)
         if (!ab_skip(AB_INTERIORSHADOW))
             render_sector_interior_shadow2(cl_data_sector_list[i]);
+    frame_log_gpu_stage(GPU_STAGE_MODELSHADOW);
     if (!sr_data_debug.world_view && !ab_skip(AB_MODELSHADOW))
         for (i = 0; i < cl_data_frame_model_count; ++i) {
             const FrameEntry *entry = &cl_data_frame_models[i];
             if (entry->flags & 1)
                 rendermodelshadow(entry->model, &entry->pos, entry->rot);
         }
+    frame_log_gpu_stage(GPU_STAGE_SHADOWMASK);
     glDisableClientState(ARRAY_POSITION);
     depth_program(-1);
     disabletwosidedstencil();

@@ -46,6 +46,12 @@ def check_text(text):
             ok = bool(rest)
         elif word == "shot":
             ok = bool(rest) and len(rest) < 40 and not re.search(r"[/\\: ]", rest)
+        elif word == "teleport":
+            parts = rest.split()
+            try:
+                ok = len(parts) == 3 and all(abs(float(p)) <= 2000 for p in parts)
+            except ValueError:
+                ok = False
         elif word == "wait":
             ok = bool(re.fullmatch(r"\d+", rest)) and 0 < int(rest) <= 100000
         elif word == "spawn_human":

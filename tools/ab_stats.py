@@ -1,6 +1,6 @@
 """Compare the states of a log made with SR_AB_ALT (slice S13).
 
-Usage: python -I tools/ab_stats.py frame_log.csv name,name,... [--min-bonds N] [--drop N] [--svg out.svg]
+Usage: python -I tools/ab_stats.py frame_log.csv name,name,... [--min-bonds N] [--drop N] [--columns a,b,c] [--svg out.svg]
 
 The names are the same list that SR_AB_ALT had. State 0 is the full cost. Each other state skips one pass.
 The log is cut into blocks of frames with the same state. A block of a test is paired with the blocks of state 0
@@ -14,7 +14,7 @@ import math
 import statistics
 import sys
 
-COLUMNS = ("period_ms", "work_ms", "gpu_ms", "ticks_ms")
+COLUMNS = ["period_ms", "work_ms", "gpu_ms", "ticks_ms"]
 
 
 def blocks_of(rows, drop):
@@ -77,6 +77,8 @@ def main(argv):
     min_bonds = int(argv[argv.index("--min-bonds") + 1]) if "--min-bonds" in argv else 0
     drop = int(argv[argv.index("--drop") + 1]) if "--drop" in argv else 5
     names = argv[1].split(",")
+    if "--columns" in argv:
+        COLUMNS[:] = argv[argv.index("--columns") + 1].split(",")
     with open(argv[0], newline="") as handle:
         rows = [row for row in csv.DictReader(handle) if int(row["n_bonds"]) >= min_bonds]
     if not rows or "ab_state" not in rows[0]:

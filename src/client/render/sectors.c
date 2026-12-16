@@ -161,8 +161,9 @@ void __cdecl render_sector_interior_shadow2(int sector)
     int triangle;
 
     starttimer(g_timerlist.renderinteriorshadow);
-    cl_data_shadow_count = 0;
-    for (slot = 0; slot < SLOTS_PER_SECTOR; ++slot) {
+    if (!ab_skip(AB_ISBUILD))
+        cl_data_shadow_count = 0;
+    for (slot = 0; slot < SLOTS_PER_SECTOR && !ab_skip(AB_ISBUILD); ++slot) {
         int interior = sector_interior(sector, slot);
         const InteriorMesh *mesh;
 
@@ -178,6 +179,7 @@ void __cdecl render_sector_interior_shadow2(int sector)
         }
     }
     glVertexPointer(3, GL_FLOAT, sizeof(vec3), cl_data_shadow_list);
-    glDrawArrays(GL_TRIANGLES, 0, cl_data_shadow_count);
+    if (!ab_skip(AB_ISDRAW))
+        glDrawArrays(GL_TRIANGLES, 0, cl_data_shadow_count);
     stoptimer(g_timerlist.renderinteriorshadow);
 }

@@ -27,4 +27,25 @@ void frame_log_note_rays(int steps, int different);
 void frame_log_zone_begin(int zone);
 void frame_log_zone_end(int zone);
 
+/* The stages of the CPU of one frame, in the order of the loop. A stage runs from the call that names it to the call of the next one, so the
+ * stages cover the whole period of the frame and their times add up to period_ms. The log has a column c_<name> for each of them. The first stage
+ * of a period is the menus of the frame before, because the frame log ends a frame before that call. */
+enum {
+    CPU_STAGE_MENUS,
+    CPU_STAGE_TEXTURES,
+    CPU_STAGE_SHADOWBUILD,
+    CPU_STAGE_CAMERA,
+    CPU_STAGE_FRAMELIST, /* the view, the lists of the frame and the rays, up to the depth pass */
+    CPU_STAGE_DEPTH,     /* the calls of OpenGL of the depth pass */
+    CPU_STAGE_COLOR,     /* the calls of OpenGL of the color pass */
+    CPU_STAGE_SOUND,     /* the voice, the sound and the input of the microphone */
+    CPU_STAGE_DISPLAY,   /* the HUD, the texts and the menus */
+    CPU_STAGE_FLUSH,
+    CPU_STAGE_TICKS,
+    CPU_STAGE_FINISH,
+    CPU_STAGE_SWAP,
+    CPU_STAGES
+};
+void frame_log_cpu_stage(int stage);
+
 #endif /* CL_SETUP_FRAME_LOG_H */

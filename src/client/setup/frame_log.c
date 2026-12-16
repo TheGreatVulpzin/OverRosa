@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "client.h"
+#include "render/lists.h"
 #include "setup/ab_switch.h"
 #include "setup/frame_log_gpu.h"
 #include "setup/frame_log_win.h"
@@ -137,6 +138,23 @@ static const char *const k_window_event_names[] = {"none", "shown", "hidden", "e
 static char g_events[256];
 static int64_t g_start_qpc;
 
+static int64_t cpu_total[CPU_STAGES];
+static int64_t cpu_started;
+static int cpu_current = -1;
+
+void frame_log_cpu_stage(int stage)
+{
+    int64_t now = 0;
+
+    if (!log_enabled() || stage < 0 || stage >= CPU_STAGES)
+        return;
+    os_qpc(&now);
+    if (cpu_current >= 0)
+        cpu_total[cpu_current] += now - cpu_started;
+    cpu_current = stage;
+    cpu_started = now;
+}
+
 void frame_log_window_event(int kind, int data1, int data2)
 {
     char piece[64];
@@ -175,6 +193,9 @@ void frame_log_end_of_frame(void)
     os_qpc(&now);
     if (g_start_qpc == 0)
         g_start_qpc = now;
+    if (cpu_current >= 0)
+        cpu_total[cpu_current] += now - cpu_started;
+    cpu_current = -1;
     frames++;
     if (frames == HEADER_FRAME) {
         {
@@ -186,7 +207,7 @@ void frame_log_end_of_frame(void)
             enabled = 0;
             return;
         }
-        fputs("period_ms,work_ms,ticks_ms,ticks_run,tick_ms,finish_ms,swap_ms,t_ms,gpu_ms,cpu_proc_ms,cpu_system_pct,ws_mb,page_faults,win_w,win_h,fullscreen,swap_interval,affinity,priority,events,z_client,z_host,z_bullets_events,z_sprites,z_effects,z_other,z_ai,z_cycle_recv,z_players,z_physics,z_logic,z_send,z_particles,z_objects,z_cityobjects,z_humans,z_items,z_bonds,z_expire,z_spare,z_bsim,z_bsetup,z_bsetupcopy,z_bsetuphuman,z_bloopcopy,z_bhuman,z_bwheel,z_btest,z_objupdate,z_objmove,z_objcontacts,z_objlevel,z_objwheels,z_objcar,n_bonds,n_dynamic_bonds,n_particles,phys_hash,ray_hash,ray_steps,ray_diff,ab_state", file);
+        fputs("period_ms,work_ms,ticks_ms,ticks_run,tick_ms,finish_ms,swap_ms,t_ms,gpu_ms,cpu_proc_ms,cpu_system_pct,ws_mb,page_faults,win_w,win_h,fullscreen,swap_interval,affinity,priority,events,z_client,z_host,z_bullets_events,z_sprites,z_effects,z_other,z_ai,z_cycle_recv,z_players,z_physics,z_logic,z_send,z_particles,z_objects,z_cityobjects,z_humans,z_items,z_bonds,z_expire,z_spare,z_bsim,z_bsetup,z_bsetupcopy,z_bsetuphuman,z_bloopcopy,z_bhuman,z_bwheel,z_btest,z_objupdate,z_objmove,z_objcontacts,z_objlevel,z_objwheels,z_objcar,n_bonds,n_dynamic_bonds,n_particles,phys_hash,ray_hash,ray_steps,ray_diff,ab_state,g_prep,g_depth,g_sectorshadow,g_interiorshadow,g_modelshadow,g_shadowmask,g_opaque,g_alpha,g_colorrest,g_display,ss_rebuilt,c_menus,c_textures,c_shadowbuild,c_camera,c_framelist,c_depth,c_color,c_sound,c_display,c_flush,c_ticks,c_finish,c_swap", file);
         for (i = FIRST_TIMER; i < sr_data_timerlist.numoftimers; i++)
             if (sr_data_timer[i].name[0] != 0)
                 fprintf(file, ",%s", sr_data_timer[i].name);
@@ -229,8 +250,15 @@ void frame_log_end_of_frame(void)
             fprintf(file, ",%.2f", (double)zone_total[i] * to_ms);
             zone_total[i] = 0;
         }
-        fprintf(file, ",%d,%d,%d,%u,%u,%d,%d,%d", (int)sr_data_numofstaticbonds, (int)sr_data_numofdynamicbonds, (int)sr_numofparticles, (unsigned)physics_hash(),
-                (unsigned)ray_hash, ray_steps, ray_different, ab_state());
+        fprintf(file, ",%d,%d,%d,%u,%u,%d,%d,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%d", (int)sr_data_numofstaticbonds, (int)sr_data_numofdynamicbonds, (int)sr_numofparticles, (unsigned)physics_hash(),
+                (unsigned)ray_hash, ray_steps, ray_different, ab_state(), frame_log_gpu_stage_ms(GPU_STAGE_PREP),
+                frame_log_gpu_stage_ms(GPU_STAGE_DEPTH), frame_log_gpu_stage_ms(GPU_STAGE_SECTORSHADOW), frame_log_gpu_stage_ms(GPU_STAGE_INTERIORSHADOW),
+                frame_log_gpu_stage_ms(GPU_STAGE_MODELSHADOW), frame_log_gpu_stage_ms(GPU_STAGE_SHADOWMASK), frame_log_gpu_stage_ms(GPU_STAGE_OPAQUE),
+                frame_log_gpu_stage_ms(GPU_STAGE_ALPHA), frame_log_gpu_stage_ms(GPU_STAGE_COLORREST), frame_log_gpu_stage_ms(GPU_STAGE_DISPLAY), sector_shadow_rebuilt());
+        for (i = 0; i < CPU_STAGES; i++) {
+            fprintf(file, ",%.2f", (double)cpu_total[i] * to_ms);
+            cpu_total[i] = 0;
+        }
         for (i = FIRST_TIMER; i < sr_data_timerlist.numoftimers; i++)
             if (sr_data_timer[i].name[0] != 0)
                 fprintf(file, ",%.2f", timer_ms(&sr_data_timer[i]));

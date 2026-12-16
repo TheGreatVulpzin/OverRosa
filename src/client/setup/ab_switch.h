@@ -20,6 +20,16 @@ enum {
     AB_DEPTHCOPY,
     AB_MASKQUADS,
     AB_BLUR,
+    AB_SCISSOR,
+    AB_SSBUILD,
+    AB_SSUPLOAD,
+    AB_ISBUILD,
+    AB_ISDRAW,
+    AB_MSBUILD,
+    AB_MSDRAW,
+    AB_OVERLAY,
+    AB_DISPLAY,
+    AB_NOCACHE,
     AB_PASSES
 };
 
