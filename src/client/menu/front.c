@@ -512,8 +512,11 @@ static void options_items(int *fullscreen, int *page, int *mode)
     setmenuitem(OPTION_SLIDER, &sr_data_option.soundvolume, 0, 100, 10);
     createmenubutton("Music Volume", 320.0f, 280.0f, 160.0f, 20.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(OPTION_SLIDER, &sr_data_option.musicvolume, 0, 100, 10);
+#ifndef SR_CLIENT_NATIVE
+    /* The native client has no such button: one CPU for the whole game is slower on a PC with a screen share or a chat program, and the clock does not need it. */
     createmenubutton("Set CPU affinity", 320.0f, 340.0f, 160.0f, 20.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(OPTION_TOGGLE, &sr_data_option.setcpuaffinity, 1);
+#endif
     createmenubutton("Ambient Occlusion", 320.0f, 360.0f, 160.0f, 20.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(OPTION_TOGGLE, &sr_data_option.occlusion, 1);
 }
@@ -630,8 +633,10 @@ void __cdecl optionsmenu(void)
         if (sr_data_game.running != 0)
             checksimulation(0);
     }
+#ifndef SR_CLIENT_NATIVE
     if (sr_data_option.setcpuaffinity != 0)
         setcpuaffinity();
+#endif
     if (cl_data_menu_items[1].pressed != 0) {
         options_apply(mode, start_mode, fullscreen);
 #ifdef SR_CLIENT_NATIVE
