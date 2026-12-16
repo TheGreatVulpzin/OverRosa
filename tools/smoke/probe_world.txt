@@ -1,0 +1,15 @@
+# The World mode (game type 4) with a human, to see how the human enters and what the camera shows. A few captures, no log.
+click Start
+click Host
+gametype 4
+click Start
+wait 400
+shot world_a
+keys 1 10
+keys r 10
+wait 300
+shot world_b
+keys r 10
+wait 300
+shot world_c
+leave

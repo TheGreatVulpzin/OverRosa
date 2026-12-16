@@ -1,0 +1,21 @@
+# A round with more load (S13): the human goes to a street, and 24 cars and 24 humans with no player fall in front of it. Run it with
+# a sun that moves and with the switch of the caches, in one run, to see the cost of the frame in a busier scene:
+#   SR_SUN_SPIN=0.2 SR_AB_ALT=nocache+nocacheis SR_AB_BLOCK=30 SR_DEBUGIT=1 SR_FIXED_FRAME_MS=0 SR_FRAME_LOG=1
+#   python -I tools/smoke_script.py tools/smoke/perf_load.txt
+click Start
+click Host
+click Start
+wait 400
+keys 1 10
+keys r 10
+wait 300
+teleport 0 0 60
+wait 300
+look 0 0
+spawn_car 24
+spawn_crowd 24
+wait 600
+wait 1200
+wait 1200
+wait 1200
+leave

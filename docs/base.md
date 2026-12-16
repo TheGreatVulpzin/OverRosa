@@ -15,6 +15,10 @@ OverRosa starts from the game code of OpenSubRosa24 at the tag `v0.3.1` (commit 
 
 The code, the data files, the tools and the tests of the base are not changed, except for the names above. The server target and the verification tools are still here, because the client build and the smoke test use them. A later step may remove what OverRosa does not need.
 
+Lines that OverRosa keeps and the base removed (keep them in a merge of the base):
+
+- The "Music Volume" slider of the options menu (`src/client/menu/front.c`). OpenSubRosa24 removed it (pull request 12) because the game has no music. OverRosa keeps it for a later music of a mod. A comment above the two lines says so, and the merge will stop at a conflict there.
+
 ## The release workflow
 
 `.github/workflows/release.yml` still makes the packages of the base (a server zip and a client zip with the base names). It runs only when a tag is pushed. Change it before the first OverRosa tag (milestone M7).

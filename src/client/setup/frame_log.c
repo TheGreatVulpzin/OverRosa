@@ -64,6 +64,65 @@ static uint32_t physics_hash(void)
     return h;
 }
 
+/* How much of the physics could sleep (slice S13, the sleep of the fast mode). A particle is at rest when it moved less than REST_MOVE in a frame, for
+ * REST_FRAMES frames in a row. A spring (a bond of type 0) is at rest when both of its particles are. The count runs only with SR_REST_LOG=1, as it
+ * scans all the particles of each frame. */
+#define REST_MOVE 0.0001f
+#define REST_FRAMES 20
+
+static float rest_prev[16384][3];
+static unsigned char rest_run[16384];
+static int rest_particles, rest_springs, all_springs;
+/* How many particles moved less than 1e-6, 1e-5, 1e-4, 1e-3, 1e-2 and more, in the last frame. */
+static int rest_bins[6];
+
+static void rest_count(void)
+{
+    static int on = -1;
+    int i;
+
+    if (on < 0) {
+        const char *text = getenv("SR_REST_LOG");
+
+        on = text != NULL && atoi(text) != 0;
+    }
+    if (!on)
+        return;
+    rest_particles = rest_springs = all_springs = 0;
+    memset(rest_bins, 0, sizeof rest_bins);
+    for (i = 0; i < sr_numofparticles && i < 16384; i++) {
+        const vec3 *p = &sr_particles[i].pos;
+        const float dx = p->x - rest_prev[i][0], dy = p->y - rest_prev[i][1], dz = p->z - rest_prev[i][2];
+
+        {
+            const float d2 = dx * dx + dy * dy + dz * dz;
+            int bin = d2 < 1e-12f ? 0 : d2 < 1e-10f ? 1 : d2 < 1e-8f ? 2 : d2 < 1e-6f ? 3 : d2 < 1e-4f ? 4 : 5;
+
+            rest_bins[bin]++;
+        }
+        if (dx * dx + dy * dy + dz * dz < REST_MOVE * REST_MOVE) {
+            if (rest_run[i] < 255)
+                rest_run[i]++;
+        } else {
+            rest_run[i] = 0;
+        }
+        rest_prev[i][0] = p->x;
+        rest_prev[i][1] = p->y;
+        rest_prev[i][2] = p->z;
+        if (rest_run[i] >= REST_FRAMES)
+            rest_particles++;
+    }
+    for (i = 0; i < sr_numofbonds; i++) {
+        const Bond *b = &sr_bonds[i];
+
+        if (b->type != 0 || b->particle_a < 0 || b->particle_b < 0 || b->particle_a >= 16384 || b->particle_b >= 16384)
+            continue;
+        all_springs++;
+        if (rest_run[b->particle_a] >= REST_FRAMES && rest_run[b->particle_b] >= REST_FRAMES)
+            rest_springs++;
+    }
+}
+
 static int log_enabled(void);
 static uint32_t ray_hash;
 
@@ -196,6 +255,7 @@ void frame_log_end_of_frame(void)
     if (cpu_current >= 0)
         cpu_total[cpu_current] += now - cpu_started;
     cpu_current = -1;
+    rest_count();
     frames++;
     if (frames == HEADER_FRAME) {
         {
@@ -207,7 +267,7 @@ void frame_log_end_of_frame(void)
             enabled = 0;
             return;
         }
-        fputs("period_ms,work_ms,ticks_ms,ticks_run,tick_ms,finish_ms,swap_ms,t_ms,gpu_ms,cpu_proc_ms,cpu_system_pct,ws_mb,page_faults,win_w,win_h,fullscreen,swap_interval,affinity,priority,events,z_client,z_host,z_bullets_events,z_sprites,z_effects,z_other,z_ai,z_cycle_recv,z_players,z_physics,z_logic,z_send,z_particles,z_objects,z_cityobjects,z_humans,z_items,z_bonds,z_expire,z_spare,z_bsim,z_bsetup,z_bsetupcopy,z_bsetuphuman,z_bloopcopy,z_bhuman,z_bwheel,z_btest,z_objupdate,z_objmove,z_objcontacts,z_objlevel,z_objwheels,z_objcar,n_bonds,n_dynamic_bonds,n_particles,phys_hash,ray_hash,ray_steps,ray_diff,ab_state,g_prep,g_depth,g_sectorshadow,g_interiorshadow,g_modelshadow,g_shadowmask,g_opaque,g_alpha,g_colorrest,g_display,ss_rebuilt,c_menus,c_textures,c_shadowbuild,c_camera,c_framelist,c_depth,c_color,c_sound,c_display,c_flush,c_ticks,c_finish,c_swap", file);
+        fputs("period_ms,work_ms,ticks_ms,ticks_run,tick_ms,finish_ms,swap_ms,t_ms,gpu_ms,cpu_proc_ms,cpu_system_pct,ws_mb,page_faults,win_w,win_h,fullscreen,swap_interval,affinity,priority,events,z_client,z_host,z_bullets_events,z_sprites,z_effects,z_other,z_ai,z_cycle_recv,z_players,z_physics,z_logic,z_send,z_particles,z_objects,z_cityobjects,z_humans,z_items,z_bonds,z_expire,z_spare,z_bsim,z_bsetup,z_bsetupcopy,z_bsetuphuman,z_bloopcopy,z_bhuman,z_bwheel,z_btest,z_objupdate,z_objmove,z_objcontacts,z_objlevel,z_objwheels,z_objcar,n_bonds,n_dynamic_bonds,n_particles,phys_hash,ray_hash,ray_steps,ray_diff,ab_state,g_prep,g_depth,g_sectorshadow,g_interiorshadow,g_modelshadow,g_shadowmask,g_opaque,g_alpha,g_colorrest,g_display,ss_rebuilt,is_hits,is_misses,rest_particles,all_springs,rest_springs,mv6,mv5,mv4,mv3,mv2,mv1,c_menus,c_textures,c_shadowbuild,c_camera,c_framelist,c_depth,c_color,c_sound,c_display,c_flush,c_ticks,c_finish,c_swap", file);
         for (i = FIRST_TIMER; i < sr_data_timerlist.numoftimers; i++)
             if (sr_data_timer[i].name[0] != 0)
                 fprintf(file, ",%s", sr_data_timer[i].name);
@@ -250,11 +310,11 @@ void frame_log_end_of_frame(void)
             fprintf(file, ",%.2f", (double)zone_total[i] * to_ms);
             zone_total[i] = 0;
         }
-        fprintf(file, ",%d,%d,%d,%u,%u,%d,%d,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%d", (int)sr_data_numofstaticbonds, (int)sr_data_numofdynamicbonds, (int)sr_numofparticles, (unsigned)physics_hash(),
+        fprintf(file, ",%d,%d,%d,%u,%u,%d,%d,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d", (int)sr_data_numofstaticbonds, (int)sr_data_numofdynamicbonds, (int)sr_numofparticles, (unsigned)physics_hash(),
                 (unsigned)ray_hash, ray_steps, ray_different, ab_state(), frame_log_gpu_stage_ms(GPU_STAGE_PREP),
                 frame_log_gpu_stage_ms(GPU_STAGE_DEPTH), frame_log_gpu_stage_ms(GPU_STAGE_SECTORSHADOW), frame_log_gpu_stage_ms(GPU_STAGE_INTERIORSHADOW),
                 frame_log_gpu_stage_ms(GPU_STAGE_MODELSHADOW), frame_log_gpu_stage_ms(GPU_STAGE_SHADOWMASK), frame_log_gpu_stage_ms(GPU_STAGE_OPAQUE),
-                frame_log_gpu_stage_ms(GPU_STAGE_ALPHA), frame_log_gpu_stage_ms(GPU_STAGE_COLORREST), frame_log_gpu_stage_ms(GPU_STAGE_DISPLAY), sector_shadow_rebuilt());
+                frame_log_gpu_stage_ms(GPU_STAGE_ALPHA), frame_log_gpu_stage_ms(GPU_STAGE_COLORREST), frame_log_gpu_stage_ms(GPU_STAGE_DISPLAY), sector_shadow_rebuilt(), interior_shadow_hits(), interior_shadow_misses(), rest_particles, all_springs, rest_springs, rest_bins[0], rest_bins[1], rest_bins[2], rest_bins[3], rest_bins[4], rest_bins[5]);
         for (i = 0; i < CPU_STAGES; i++) {
             fprintf(file, ",%.2f", (double)cpu_total[i] * to_ms);
             cpu_total[i] = 0;

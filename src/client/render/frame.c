@@ -18,6 +18,8 @@
 #include "render/sprite_models.h"
 #include "render/sprites.h"
 #include "render/text.h"
+#include <stdlib.h>
+
 #include "setup/ab_switch.h"
 #include "setup/frame_log.h"
 #include "setup/frame_log_gpu.h"
@@ -127,9 +129,29 @@ static void setup_light(void)
     float tilt = game->sun_tilt, ambient[3];
     /* An hour of the server (slice S2b) moves the sun for the draw only. */
     scene_sky_tilt(&tilt);
-    light[0] = (float)(x87_sin(tilt) * -x87_cos(game->sun_heading));
-    light[1] = (float)x87_cos(tilt);
-    light[2] = (float)(x87_sin(tilt) * -x87_sin(game->sun_heading));
+    {
+        /* A test of the cache of the shadows with a sun that moves: SR_SUN_SPIN is the turn of the sun in degrees for each frame. */
+        static double spin = -1.0, turned, forced = -1.0;
+        double heading = game->sun_heading;
+
+        if (spin < 0.0) {
+            const char *text = getenv("SR_SUN_SPIN");
+            const char *low = getenv("SR_SUN_TILT");
+
+            spin = text != NULL ? atof(text) : 0.0;
+            forced = low != NULL ? atof(low) * 3.14159265358979 / 180.0 : -1.0;
+        }
+        /* A round has the sun almost at the zenith. SR_SUN_TILT is its angle from the zenith in degrees, for a test with the long shadows of a low sun. */
+        if (forced >= 0.0)
+            tilt = (float)forced;
+        if (spin != 0.0) {
+            turned += spin * 3.14159265358979 / 180.0;
+            heading += turned;
+        }
+        light[0] = (float)(x87_sin(tilt) * -x87_cos(heading));
+        light[1] = (float)x87_cos(tilt);
+        light[2] = (float)(x87_sin(tilt) * -x87_sin(heading));
+    }
     light[3] = 0.0f;
     glLightfv(LIGHT0, LIGHT_POSITION, light);
     getsuncolors();

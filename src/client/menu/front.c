@@ -510,6 +510,7 @@ static void options_items(int *fullscreen, int *page, int *mode)
 #endif
     createmenubutton("Sound Volume", 320.0f, 240.0f, 160.0f, 20.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(OPTION_SLIDER, &sr_data_option.soundvolume, 0, 100, 10);
+    /* OverRosa keeps this slider for a later music of a mod. The base (OpenSubRosa24) removed it, so a merge of the base must keep these two lines. */
     createmenubutton("Music Volume", 320.0f, 280.0f, 160.0f, 20.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(OPTION_SLIDER, &sr_data_option.musicvolume, 0, 100, 10);
 #ifndef SR_CLIENT_NATIVE

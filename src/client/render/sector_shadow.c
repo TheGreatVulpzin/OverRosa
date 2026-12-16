@@ -43,6 +43,16 @@ static float g_built_light[3];
 static uint32_t g_built_buffer = (uint32_t)-1;
 static int g_rebuilt;
 
+int shadow_light_same(const float *built, const float *now)
+{
+    int k;
+
+    for (k = 0; k < 3; k++)
+        if (now[k] - built[k] > SHADOW_LIGHT_TOLERANCE || built[k] - now[k] > SHADOW_LIGHT_TOLERANCE)
+            return 0;
+    return 1;
+}
+
 void sector_shadow_invalidate(void)
 {
     g_generation++;
@@ -67,7 +77,7 @@ void __cdecl render_buildareasectorshadow(void)
     g_rebuilt = 0;
     if (light->y < 0.0)
         return;
-    if (g_built_generation == g_generation && !memcmp(g_built_light, cl_data_light_position, sizeof g_built_light) &&
+    if (g_built_generation == g_generation && shadow_light_same(g_built_light, cl_data_light_position) &&
         g_built_buffer == (cl_data_glext[EXT_BUFFERS] ? cl_data_vbo[cl_data_sector_shadow_vbo].gl_name : 0) &&
         (cl_data_glext[EXT_BUFFERS] == 0 || cl_data_sector_shadow_buffer_ready) && !ab_skip(AB_NOCACHE)) {
         stoptimer(sr_data_timerlist.buildsectorshadow);

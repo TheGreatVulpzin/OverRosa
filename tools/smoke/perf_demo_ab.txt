@@ -1,0 +1,10 @@
+# The Demo (game type 0): the city with its cars and no player, so there is no free camera. It waits about 3 minutes with the camera of the game.
+#   SR_AB_ALT=nocache+nocacheis SR_AB_BLOCK=30 SR_FIXED_FRAME_MS=0 SR_FRAME_LOG=1 python -I tools/smoke_script.py tools/smoke/perf_demo_ab.txt
+click Demo
+wait 400
+shot demo_a
+wait 1200
+wait 1200
+wait 1200
+shot demo_b
+leave

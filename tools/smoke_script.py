@@ -46,6 +46,8 @@ def check_text(text):
             ok = bool(rest)
         elif word == "shot":
             ok = bool(rest) and len(rest) < 40 and not re.search(r"[/\\: ]", rest)
+        elif word in ("spawn_car", "spawn_crowd"):
+            ok = bool(re.fullmatch(r"\d+", rest)) and 0 < int(rest) <= 200
         elif word == "teleport":
             parts = rest.split()
             try:
@@ -65,6 +67,28 @@ def check_text(text):
             parts = rest.split()
             try:
                 ok = len(parts) == 2 and -180 <= float(parts[0]) <= 180 and -90 <= float(parts[1]) <= 90
+            except ValueError:
+                ok = False
+        elif word == "gametype":
+            ok = bool(re.fullmatch(r"[0-4]", rest))
+        elif word == "freecam" and rest.startswith("sky "):
+            parts = rest.split()[1:]
+            try:
+                ok = len(parts) == 3 and -180 <= float(parts[0]) <= 180 and -90 <= float(parts[1]) <= 90 and 0 <= float(parts[2]) <= 2000
+            except ValueError:
+                ok = False
+        elif word == "freecam" and rest.startswith("orbit "):
+            parts = rest.split()[1:]
+            try:
+                ok = (len(parts) == 6 and parts[0].isdigit() and 0 < int(parts[0]) <= 20000 and 0 <= float(parts[1]) <= 1 and abs(float(parts[2])) <= 2000
+                      and abs(float(parts[3])) <= 90 and 0 <= float(parts[4]) <= 1 and abs(float(parts[5])) <= 4)
+            except ValueError:
+                ok = False
+        elif word == "freecam" and rest.startswith("fly "):
+            parts = rest.split()[1:]
+            try:
+                ok = (len(parts) in (4, 5) and all(abs(float(v)) <= 4000 for v in parts[:3]) and parts[3].isdigit()
+                      and 0 < int(parts[3]) <= 20000 and (len(parts) == 4 or abs(float(parts[4])) <= 3600))
             except ValueError:
                 ok = False
         elif word == "freecam":

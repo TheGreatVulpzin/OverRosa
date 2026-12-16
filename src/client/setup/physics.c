@@ -12,6 +12,8 @@
 #include "particles.h"
 #include "sr_runtime.h"
 #include "render/cityobjects.h"
+#include "setup/ab_switch.h"
+#include "setup/bonds_reference.h"
 #include "setup/frame_log.h"
 
 /* Run one physical tick and then expire each packed pool. */
@@ -34,7 +36,10 @@ void physicssimulation(void)
     itemsimulation();
     frame_log_zone_end(16);
     frame_log_zone_begin(17);
-    bondsimulation2();
+    if (ab_skip(AB_OLDSOLVER))
+        bondsimulation2_reference();
+    else
+        bondsimulation2();
     frame_log_zone_end(17);
     frame_log_zone_begin(18);
     itemlogic();
