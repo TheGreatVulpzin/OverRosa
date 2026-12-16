@@ -207,7 +207,7 @@ void frame_log_end_of_frame(void)
             enabled = 0;
             return;
         }
-        fputs("period_ms,work_ms,ticks_ms,ticks_run,tick_ms,finish_ms,swap_ms,t_ms,gpu_ms,cpu_proc_ms,cpu_system_pct,ws_mb,page_faults,win_w,win_h,fullscreen,swap_interval,affinity,priority,events,z_client,z_host,z_bullets_events,z_sprites,z_effects,z_other,z_ai,z_cycle_recv,z_players,z_physics,z_logic,z_send,z_particles,z_objects,z_cityobjects,z_humans,z_items,z_bonds,z_expire,z_spare,z_bsim,z_bsetup,z_bsetupcopy,z_bsetuphuman,z_bloopcopy,z_bhuman,z_bwheel,z_btest,z_objupdate,z_objmove,z_objcontacts,z_objlevel,z_objwheels,z_objcar,n_bonds,n_dynamic_bonds,n_particles,phys_hash,ray_hash,ray_steps,ray_diff,ab_state,g_prep,g_depth,g_sectorshadow,g_interiorshadow,g_modelshadow,g_shadowmask,g_opaque,g_alpha,g_colorrest,g_display,ss_rebuilt,c_menus,c_textures,c_shadowbuild,c_camera,c_framelist,c_depth,c_color,c_sound,c_display,c_flush,c_ticks,c_finish,c_swap", file);
+        fputs("period_ms,work_ms,ticks_ms,ticks_run,tick_ms,finish_ms,swap_ms,t_ms,gpu_ms,cpu_proc_ms,cpu_system_pct,ws_mb,page_faults,win_w,win_h,fullscreen,swap_interval,affinity,priority,events,z_client,z_host,z_bullets_events,z_sprites,z_effects,z_other,z_ai,z_cycle_recv,z_players,z_physics,z_logic,z_send,z_particles,z_objects,z_cityobjects,z_humans,z_items,z_bonds,z_expire,z_spare,z_bsim,z_bsetup,z_bsetupcopy,z_bsetuphuman,z_bloopcopy,z_bhuman,z_bwheel,z_btest,z_objupdate,z_objmove,z_objcontacts,z_objlevel,z_objwheels,z_objcar,n_bonds,n_dynamic_bonds,n_particles,phys_hash,ray_hash,ray_steps,ray_diff,ab_state,g_prep,g_depth,g_sectorshadow,g_interiorshadow,g_modelshadow,g_shadowmask,g_opaque,g_alpha,g_colorrest,g_display,ss_rebuilt,is_hits,is_misses,c_menus,c_textures,c_shadowbuild,c_camera,c_framelist,c_depth,c_color,c_sound,c_display,c_flush,c_ticks,c_finish,c_swap", file);
         for (i = FIRST_TIMER; i < sr_data_timerlist.numoftimers; i++)
             if (sr_data_timer[i].name[0] != 0)
                 fprintf(file, ",%s", sr_data_timer[i].name);
@@ -250,11 +250,11 @@ void frame_log_end_of_frame(void)
             fprintf(file, ",%.2f", (double)zone_total[i] * to_ms);
             zone_total[i] = 0;
         }
-        fprintf(file, ",%d,%d,%d,%u,%u,%d,%d,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%d", (int)sr_data_numofstaticbonds, (int)sr_data_numofdynamicbonds, (int)sr_numofparticles, (unsigned)physics_hash(),
+        fprintf(file, ",%d,%d,%d,%u,%u,%d,%d,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%d,%d,%d", (int)sr_data_numofstaticbonds, (int)sr_data_numofdynamicbonds, (int)sr_numofparticles, (unsigned)physics_hash(),
                 (unsigned)ray_hash, ray_steps, ray_different, ab_state(), frame_log_gpu_stage_ms(GPU_STAGE_PREP),
                 frame_log_gpu_stage_ms(GPU_STAGE_DEPTH), frame_log_gpu_stage_ms(GPU_STAGE_SECTORSHADOW), frame_log_gpu_stage_ms(GPU_STAGE_INTERIORSHADOW),
                 frame_log_gpu_stage_ms(GPU_STAGE_MODELSHADOW), frame_log_gpu_stage_ms(GPU_STAGE_SHADOWMASK), frame_log_gpu_stage_ms(GPU_STAGE_OPAQUE),
-                frame_log_gpu_stage_ms(GPU_STAGE_ALPHA), frame_log_gpu_stage_ms(GPU_STAGE_COLORREST), frame_log_gpu_stage_ms(GPU_STAGE_DISPLAY), sector_shadow_rebuilt());
+                frame_log_gpu_stage_ms(GPU_STAGE_ALPHA), frame_log_gpu_stage_ms(GPU_STAGE_COLORREST), frame_log_gpu_stage_ms(GPU_STAGE_DISPLAY), sector_shadow_rebuilt(), interior_shadow_hits(), interior_shadow_misses());
         for (i = 0; i < CPU_STAGES; i++) {
             fprintf(file, ",%.2f", (double)cpu_total[i] * to_ms);
             cpu_total[i] = 0;

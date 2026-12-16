@@ -7,6 +7,12 @@ void __cdecl render_buildareasectorshadow(void);
 void sector_shadow_invalidate(void);
 /* 1 when the last call of render_buildareasectorshadow built the volumes again, 0 when it kept the ones of the frame before. */
 int sector_shadow_rebuilt(void);
+/* The same for the shadow volumes of the interiors of one sector, and for all of them (a new area). */
+void interior_shadow_invalidate(int sector);
+void interior_shadow_invalidate_all(void);
+/* How many sectors took their volumes from the cache and how many built them, since the start. */
+int interior_shadow_hits(void);
+int interior_shadow_misses(void);
 void __cdecl render_areasectorshadow(void);
 void __cdecl buildhumanmodel(int human, int model);
 void __cdecl frame_addmodel(int model, const int textures[4], uint32_t flags, const vec3 *pos, const vec3 rot[3]);

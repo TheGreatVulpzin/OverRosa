@@ -30,6 +30,7 @@ enum {
     AB_OVERLAY,
     AB_DISPLAY,
     AB_NOCACHE,
+    AB_NOCACHEIS,
     AB_PASSES
 };
 

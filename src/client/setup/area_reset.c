@@ -16,6 +16,7 @@ void area_reset_interiors(void)
     int i, k;
 
     sector_shadow_invalidate();
+    interior_shadow_invalidate_all();
     store->count = 0;
     for (i = 0; i < NUM_INTERIOR_MODELS; i++) {
         SrInteriorModel *model = &store->records[i];

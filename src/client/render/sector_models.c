@@ -80,6 +80,7 @@ void area_resetsector(int sector)
         BlockSector *block = &sr_data_area_sector.records[sector];
         int slot;
         sector_shadow_invalidate();
+        interior_shadow_invalidate(sector);
         area_buildsectormodel(sector);
         area_submitsectormodel(sector);
         for (slot = 0; slot < 4; ++slot)
