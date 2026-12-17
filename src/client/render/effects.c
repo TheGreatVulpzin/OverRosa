@@ -11,6 +11,7 @@
 #include "../../game/collide.h"
 #define WORLD_VIEW_KEEP_NAMES
 #include "render/world_view.h"
+#include "setup/world_lock.h"
 
 /* Game functions of other files. */
 typedef int(__cdecl *LevelIntersectFn)(const vec3 *, const vec3 *, int);
@@ -29,7 +30,7 @@ int pointinsidecheckpoint(const vec3 *position, int checkpoint)
 
 
 /* Add a tire strip when slip exceeds 1/32. Save the wheel state for the next tick. */
-void __cdecl tiremark_simulation(void)
+static void __cdecl tiremark_simulation_impl(void)
 {
     int object;
     int wheel;
@@ -76,8 +77,15 @@ void __cdecl tiremark_simulation(void)
     }
 }
 
+void __cdecl tiremark_simulation(void)
+{
+    world_lock_enter(WORLD_LOCK_FX);
+    tiremark_simulation_impl();
+    world_lock_leave(WORLD_LOCK_FX);
+}
+
 /* Draw the tire ring with one alpha for each corner. */
-void __cdecl tiremark_render(void)
+static void __cdecl tiremark_render_impl(void)
 {
     uint32_t strip;
     int corner;
@@ -98,6 +106,13 @@ void __cdecl tiremark_render(void)
     glEnd();
     glEnable(GL_TEXTURE_2D);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+}
+
+void __cdecl tiremark_render(void)
+{
+    world_lock_enter(WORLD_LOCK_FX);
+    tiremark_render_impl();
+    world_lock_leave(WORLD_LOCK_FX);
 }
 
 /* Draw the flash while an active item's countdown is positive. */

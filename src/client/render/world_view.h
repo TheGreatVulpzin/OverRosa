@@ -7,6 +7,7 @@
 #define CL_RENDER_WORLD_VIEW_H
 
 #include "sr_types.h"
+#include "sr_input_types.h"
 
 extern Human *sr_view_human;
 extern Object *sr_view_object;
@@ -14,9 +15,13 @@ extern Item *sr_view_item;
 extern Player *sr_view_player;
 extern Bullet *sr_view_bullet;
 extern int *sr_view_numofbullets;
+extern MenuItem *sr_view_menu_items;
+extern int *sr_view_menu_count;
 
 /* 1 when SR_DRAW_SNAPSHOT is 1 or 2. */
 int world_view_enabled(void);
+/* The value of SR_DRAW_SNAPSHOT: 0, 1 or 2. */
+int world_view_mode(void);
 /* Main thread, while no tick runs: copy the active records and point the draw at the copy. */
 void world_view_take(void);
 /* Main thread, before the ticks run again: point the draw at the live arrays again. */
@@ -29,6 +34,8 @@ void world_view_release(void);
 #define sr_data_player sr_view_player
 #define sr_data_bullet sr_view_bullet
 #define sr_data_numofbullets (*sr_view_numofbullets)
+#define cl_data_menu_items sr_view_menu_items
+#define cl_data_menu_item_count (*sr_view_menu_count)
 #endif
 
 #endif /* CL_RENDER_WORLD_VIEW_H */

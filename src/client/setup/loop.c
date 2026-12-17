@@ -41,6 +41,8 @@
 #include "setup/game_packets.h"
 #include "setup/simulation.h"
 #include "setup/tick_thread.h"
+#include "textures/prop_clips.h"
+#include "setup/world_lock.h"
 #include "sr_math.h"
 #include "sr_runtime.h"
 #include "textures/opengl.h"
@@ -579,6 +581,33 @@ static void frame_ticks(void)
     tick_thread_run(frame_ticks_run);
 }
 
+/* With SR_TICK_ASYNC=1 the ticks of the frame start here, at the start of the frame, and run while the main thread draws. The main thread
+ * holds the sectors lock until the draw ends, so a tick that edits a block waits for it. */
+static void frame_ticks_begin(void)
+{
+    world_lock_enter(WORLD_LOCK_SECTORS);
+    prop_clips_latch_tick_clock();
+    sr_data_area_sector.client_connected = 0;
+    input_frame_sample();
+    tick_thread_start(frame_ticks_run);
+}
+
+/* The end of the draw: free the sectors and wait for the ticks. */
+static void frame_ticks_end(void)
+{
+    world_lock_leave(WORLD_LOCK_SECTORS);
+    tick_thread_wait();
+}
+
+/* The sound and the voice use the state that the ticks write, so with the ticks in the thread they run after it ends. */
+static void frame_audio(void)
+{
+    if (sr_data_server.active != 0)
+        frame_voice();
+    soundsimulation(&cl_data_audio_camera.pos, cl_data_audio_camera.rot, &cl_data_audio_camera.vel);
+    getaudioinput(g_view == -1 ? 0 : g_view);
+}
+
 /* Run a menu or an editor from the game, with the relative mouse off. */
 static void frame_menus(void)
 {
@@ -654,11 +683,16 @@ static void game_end(void)
 /* Run a game until the link is lost or the window closes. */
 void __cdecl gameloop(void)
 {
+    int async;
+
     process_priority_apply();
     game_start();
     while (g_game.link_state < LINK_LOST && cl_data_audio_menu_back == 0) {
         sr_data_debug.frame_start = SDL_GetTicks();
         world_view_take();
+        async = tick_thread_async();
+        if (async)
+            frame_ticks_begin();
         frame_log_gpu_begin();
         frame_log_cpu_stage(CPU_STAGE_TEXTURES);
         frame_textures();
@@ -669,11 +703,10 @@ void __cdecl gameloop(void)
         frame_log_cpu_stage(CPU_STAGE_FRAMELIST);
         renderframe();
         frame_log_cpu_stage(CPU_STAGE_SOUND);
-        if (sr_data_server.active != 0)
-            frame_voice();
-        soundsimulation(&cl_data_audio_camera.pos, cl_data_audio_camera.rot, &cl_data_audio_camera.vel);
-        getaudioinput(g_view == -1 ? 0 : g_view);
-        sr_data_area_sector.client_connected = 0;
+        if (!async) {
+            frame_audio();
+            sr_data_area_sector.client_connected = 0;
+        }
         frame_log_cpu_stage(CPU_STAGE_DISPLAY);
         frame_log_gpu_stage(GPU_STAGE_DISPLAY);
         if (!ab_skip(AB_DISPLAY))
@@ -685,8 +718,14 @@ void __cdecl gameloop(void)
         frame_timing();
         frame_log_mark(0);
         frame_log_cpu_stage(CPU_STAGE_TICKS);
-        world_view_release();
-        frame_ticks();
+        if (async) {
+            frame_ticks_end();
+            world_view_release();
+            frame_audio();
+        } else {
+            world_view_release();
+            frame_ticks();
+        }
         frame_log_mark(1);
         frame_log_cpu_stage(CPU_STAGE_FINISH);
         glFinish();

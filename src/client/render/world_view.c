@@ -17,6 +17,7 @@
 #include <string.h>
 
 #include "sr_runtime.h"
+#include "client.h"
 
 Human *sr_view_human = sr_data_human;
 Object *sr_view_object = sr_data_object;
@@ -25,6 +26,10 @@ Player *sr_view_player = sr_data_player;
 Bullet *sr_view_bullet = sr_data_bullet;
 static int copy_numofbullets;
 int *sr_view_numofbullets = &sr_data_numofbullets;
+static MenuItem copy_menu[256];
+static int copy_menu_count;
+MenuItem *sr_view_menu_items = cl_data_menu_items;
+int *sr_view_menu_count = &cl_data_menu_item_count;
 
 static int mode = -1;
 static Human *copy_human;
@@ -79,6 +84,12 @@ static void backup_and_clear(int slot, void *live, size_t bytes)
     memset(live, 0, bytes);
 }
 
+int world_view_mode(void)
+{
+    world_view_enabled();
+    return mode;
+}
+
 void world_view_take(void)
 {
     if (!world_view_enabled())
@@ -99,6 +110,13 @@ void world_view_take(void)
         copy_numofbullets = BULLET_COUNT;
     memcpy(copy_bullet, sr_data_bullet, sizeof(Bullet) * (size_t)copy_numofbullets);
     sr_view_numofbullets = &copy_numofbullets;
+    /* The ticks build the list of menu items again in each tick, so the draw needs its own copy. */
+    copy_menu_count = cl_data_menu_item_count;
+    if (copy_menu_count < 0 || copy_menu_count > 256)
+        copy_menu_count = 256;
+    memcpy(copy_menu, cl_data_menu_items, sizeof(MenuItem) * (size_t)copy_menu_count);
+    sr_view_menu_items = copy_menu;
+    sr_view_menu_count = &copy_menu_count;
     sr_view_human = copy_human;
     sr_view_object = copy_object;
     sr_view_item = copy_item;
@@ -130,4 +148,6 @@ void world_view_release(void)
     sr_view_player = sr_data_player;
     sr_view_bullet = sr_data_bullet;
     sr_view_numofbullets = &sr_data_numofbullets;
+    sr_view_menu_items = cl_data_menu_items;
+    sr_view_menu_count = &cl_data_menu_item_count;
 }

@@ -15,6 +15,8 @@
 #include <windows.h>
 
 #include "input/input_frame.h"
+#include "render/world_view.h"
+#include "setup/world_lock.h"
 
 #define STACK_BYTES (16u * 1024u * 1024u)
 #define CONTROL_MASK (_MCW_PC | _MCW_RC | _MCW_EM)
@@ -35,6 +37,21 @@ int tick_thread_enabled(void)
         enabled = value != NULL && value[0] == '1' && input_frame_enabled();
     }
     return enabled;
+}
+
+int tick_thread_async(void)
+{
+    static int async = -1;
+
+    if (async < 0) {
+        const char *value = getenv("SR_TICK_ASYNC");
+
+        /* Mode 2 of the copy fills the live arrays with zeros, so the ticks cannot run in it. */
+        async = value != NULL && value[0] == '1' && tick_thread_enabled() && world_view_mode() == 1;
+        if (async)
+            world_lock_enable();
+    }
+    return async;
 }
 
 int tick_thread_active(void)
@@ -70,13 +87,29 @@ static int thread_start(void)
     return thread != NULL;
 }
 
-void tick_thread_run(void (*fn)(void))
+static int running; /* the thread has a job that nobody waited for */
+
+void tick_thread_start(void (*fn)(void))
 {
     if (!tick_thread_enabled() || (thread == NULL && !thread_start())) {
         fn();
         return;
     }
     job = fn;
+    running = 1;
     SetEvent(start_event);
+}
+
+void tick_thread_wait(void)
+{
+    if (!running)
+        return;
     WaitForSingleObject(done_event, INFINITE);
+    running = 0;
+}
+
+void tick_thread_run(void (*fn)(void))
+{
+    tick_thread_start(fn);
+    tick_thread_wait();
 }

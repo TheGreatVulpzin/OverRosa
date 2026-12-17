@@ -12,4 +12,10 @@ void tick_thread_run(void (*fn)(void));
 /* 1 when the caller runs on the thread of the ticks. A call that needs the main thread (SDL or OpenGL) tests this. */
 int tick_thread_active(void);
 
+/* 1 when SR_TICK_ASYNC=1, SR_TICK_THREAD=1 and SR_DRAW_SNAPSHOT=1. The ticks of a frame then run while the main thread draws. */
+int tick_thread_async(void);
+/* Start fn on the thread of the ticks and return at once. tick_thread_wait waits until it returns. */
+void tick_thread_start(void (*fn)(void));
+void tick_thread_wait(void);
+
 #endif /* CL_SETUP_TICK_THREAD_H */
