@@ -5,6 +5,7 @@
 #include "input/input_frame.h"
 
 #include <stdlib.h>
+#include <string.h>
 
 #include "client.h"
 #include "input/key_events.h"
@@ -118,19 +119,89 @@ static void latch_taps(void)
     }
 }
 
+/* A frame whose ticks all came before the sample, or with no tick due, leaves its sample unused, and the next sample would write over it: a key
+ * press (Tab, C), a click, a typed letter or a motion of the mouse in it would be lost. The next sample keeps them. */
+enum { KEY_STATES = 323, MAX_EVENTS = 1024 };
+
+typedef struct UnusedSample {
+    unsigned char keys[KEY_STATES];
+    unsigned char keys_before[KEY_STATES];
+    KeyEvent events[MAX_EVENTS];
+    int event_count;
+    InputMouse mouse;
+    InputMouse mouse_before;
+} UnusedSample;
+
+static UnusedSample unused;
+
+static void keep_unused_sample(void)
+{
+    memcpy(unused.keys, cl_data_keyboard, KEY_STATES);
+    memcpy(unused.keys_before, cl_data_prevkeyboard, KEY_STATES);
+    unused.event_count = cl_data_key_event_count;
+    if (unused.event_count > MAX_EVENTS)
+        unused.event_count = MAX_EVENTS;
+    memcpy(unused.events, cl_data_key_events, sizeof(KeyEvent) * (size_t)unused.event_count);
+    unused.mouse = cl_data_input_mouse;
+    unused.mouse_before = cl_data_input_mouse_previous;
+}
+
+/* After the poll of the keys and the events: the keys that went down in the unused sample stay down, the state before the poll is the one that a
+ * tick saw last, and the typed letters of the unused sample come first. */
+static void restore_unused_keys(void)
+{
+    int i, count;
+
+    for (i = 0; i < KEY_STATES; i++) {
+        if (unused.keys[i] != 0 && unused.keys_before[i] == 0)
+            cl_data_keyboard[i] = 1;
+    }
+    memcpy(cl_data_prevkeyboard, unused.keys_before, KEY_STATES);
+    count = cl_data_key_event_count;
+    if (unused.event_count + count > MAX_EVENTS)
+        count = MAX_EVENTS - unused.event_count;
+    memmove(&cl_data_key_events[unused.event_count], &cl_data_key_events[0], sizeof(KeyEvent) * (size_t)count);
+    memcpy(cl_data_key_events, unused.events, sizeof(KeyEvent) * (size_t)unused.event_count);
+    cl_data_key_event_count = unused.event_count + count;
+    cl_data_key_event_next = 0;
+}
+
 void input_frame_sample(void)
 {
+    int carry;
+    unsigned extra;
+
     if (!input_frame_enabled())
         return;
+    carry = fresh;
+    if (carry)
+        keep_unused_sample();
     checksystemmessages();
     checkkeyboard();
     latch_taps();
+    if (carry)
+        restore_unused_keys();
     follow_cursor();
     sampled_relative = cl_data_input_cursor == 0;
     /* A click that ended before this poll still counts as a press for this frame. */
-    mouse_set_extra_buttons(input_frame_mouse_downs());
+    extra = input_frame_mouse_downs();
+    if (carry)
+        extra |= unused.mouse.buttons & ~unused.mouse_before.buttons;
+    mouse_set_extra_buttons(extra);
     poll_mouse(sampled_relative);
     mouse_set_extra_buttons(0);
+    if (carry) {
+        InputMouse *mouse = &cl_data_input_mouse;
+
+        /* The release of a button is a change from the state that a tick saw last. The motion of the unused sample is added. */
+        cl_data_input_mouse_previous = unused.mouse_before;
+        mouse->left_released = !mouse->left && unused.mouse_before.left == 1;
+        mouse->right_released = !mouse->right && unused.mouse_before.right == 1;
+        if (sampled_relative) {
+            mouse->dx += unused.mouse.dx;
+            mouse->dy += unused.mouse.dy;
+        }
+    }
     fresh = 1;
 }
 
