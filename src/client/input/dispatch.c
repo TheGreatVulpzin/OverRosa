@@ -183,6 +183,7 @@ void getinputs(int player_index)
     int connection = -1;
     int running;
     Player *player = player_index == -1 ? NULL : &sr_players[player_index];
+    input_frame_tick_begin();
     cl_data_menu_item_count = 0;
     input_menu(&connection);
     if (player) player_menu_state(player);

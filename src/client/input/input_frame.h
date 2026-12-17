@@ -8,6 +8,8 @@ int input_frame_enabled(void);
 void input_frame_sample(void);
 /* The main thread calls this after the ticks of a frame: it does what a tick could not do, because it calls SDL. */
 void input_frame_after_ticks(void);
+/* A tick calls this at its start. */
+void input_frame_tick_begin(void);
 /* A tick calls this where it polled the keys, the mouse and the system events. */
 void input_frame_poll(void);
 /* A tick calls this when the cursor goes away: the motion of the mouse so far is dropped. */

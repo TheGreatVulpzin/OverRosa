@@ -212,6 +212,18 @@ void input_frame_after_ticks(void)
     follow_cursor();
 }
 
+/* The code of a tick before the poll (the keys Tab and C, the menus) reads the keys and the mouse of the sample, and the poll comes later in the
+ * tick. The first tick of a frame must see the press that the sample found. A later tick must not see it again: its code before the poll would
+ * run the same press a second time (Tab opened and closed the menu in a frame of two ticks, and C turned the map on and off). So a tick after
+ * the first starts with the keys and the mouse as they were at the end of the tick before. */
+void input_frame_tick_begin(void)
+{
+    if (!input_frame_enabled() || fresh)
+        return;
+    checkkeyboard_held();
+    checkmouse_held(cl_data_input_cursor == 0);
+}
+
 void input_frame_poll(void)
 {
     int relative = cl_data_input_cursor == 0;
