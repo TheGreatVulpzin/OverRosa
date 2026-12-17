@@ -1158,8 +1158,78 @@ static void copy_back(void)
   }
 }
 
+void (*bond_tick_hook)(void);
+int (*bond_pass_hook)(int pass, const uint16_t *list, int count);
+
+#define UNIT(kind, index) ((unsigned)(kind) * 65536u + (unsigned)(uint16_t)(index))
+
+/* The units that a bond writes. Read from the functions of each type: the particles of a contact (and of the triangle that it pushes), the human
+ * of a bone, the item of an item bond, the object of a wheel. A type that bond_solve does not run holds no unit. */
+int bond_units(int i, unsigned keys[4])
+{
+  const Bond *b = &sr_bonds[i];
+  const BondOpt *o = &sr_bondopt[i];
+  int n = 0;
+
+  switch (b->type) {
+  case 0:
+    keys[n++] = UNIT(BOND_UNIT_PARTICLE, o->a);
+    keys[n++] = UNIT(BOND_UNIT_PARTICLE, o->b);
+    break;
+  case 1:
+    keys[n++] = UNIT(BOND_UNIT_PARTICLE, b->particle_a);
+    break;
+  case 2:
+    keys[n++] = UNIT(BOND_UNIT_PARTICLE, b->particle_a);
+    keys[n++] = UNIT(BOND_UNIT_PARTICLE, b->particle_b);
+    break;
+  case 3:
+    keys[n++] = UNIT(BOND_UNIT_PARTICLE, b->particle_a);
+    keys[n++] = UNIT(BOND_UNIT_PARTICLE, b->particle_b);
+    keys[n++] = UNIT(BOND_UNIT_PARTICLE, b->particle_c);
+    keys[n++] = UNIT(BOND_UNIT_PARTICLE, b->particle_d);
+    break;
+  case 4:
+    keys[n++] = UNIT(BOND_UNIT_HUMAN, b->owner);
+    keys[n++] = UNIT(BOND_UNIT_PARTICLE, b->particle_b);
+    keys[n++] = UNIT(BOND_UNIT_PARTICLE, b->particle_c);
+    keys[n++] = UNIT(BOND_UNIT_PARTICLE, b->particle_d);
+    break;
+  case 5:
+  case 15:
+    keys[n++] = UNIT(BOND_UNIT_OBJECT, b->owner);
+    break;
+  case 7:
+    keys[n++] = UNIT(BOND_UNIT_HUMAN, b->owner);
+    break;
+  case 8:
+  case 9:
+    keys[n++] = UNIT(BOND_UNIT_HUMAN, o->a);
+    break;
+  case 10:
+  case 11:
+  case 14:
+    keys[n++] = UNIT(BOND_UNIT_HUMAN, b->owner);
+    keys[n++] = UNIT(BOND_UNIT_ITEM, b->target);
+    break;
+  case 13:
+    keys[n++] = UNIT(BOND_UNIT_HUMAN, b->owner);
+    keys[n++] = UNIT(BOND_UNIT_HUMAN, b->target);
+    break;
+#if BOND_BONE_SPRING
+  case BOND_TYPE_BONE_SPRING:
+    keys[n++] = UNIT(BOND_UNIT_HUMAN, b->owner);
+    keys[n++] = UNIT(BOND_UNIT_HUMAN, b->target);
+    break;
+#endif
+  default:
+    break;
+  }
+  return n;
+}
+
 /* One bond of a pass, by its type. */
-static void solve_bond(int i)
+void bond_solve(int i)
 {
   Bond *b = &sr_bonds[i];
   BondOpt *o = &sr_bondopt[i];
@@ -1255,6 +1325,8 @@ void bondsimulation2(void)
   setup_copy();
   build_active_lists();
   build_pass_lists();
+  if (bond_tick_hook != NULL)
+    bond_tick_hook();
   for (pass = 0; pass < 32; pass++) {
     loop_clear(pass);
     loop_balance();
@@ -1272,14 +1344,14 @@ void bondsimulation2(void)
           i = pass_bonds[pass][k];
           if (sr_bonds[i].type != type)
             continue;
-          solve_bond(i);
+          bond_solve(i);
           n++;
         }
         bond_type_probe(type, 1, n);
       }
-    } else {
+    } else if (bond_pass_hook == NULL || !bond_pass_hook(pass, pass_bonds[pass], pass_count[pass])) {
       for (k = 0; k < pass_count[pass]; k++)
-        solve_bond(pass_bonds[pass][k]);
+        bond_solve(pass_bonds[pass][k]);
     }
     sr_timer_start(bondwheelsim);
     objectenginesimulation2();

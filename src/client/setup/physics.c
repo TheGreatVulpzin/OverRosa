@@ -13,6 +13,7 @@
 #include "sr_runtime.h"
 #include "render/cityobjects.h"
 #include "setup/ab_switch.h"
+#include "setup/bond_islands.h"
 #include "setup/bonds_reference.h"
 #include "setup/frame_log.h"
 
@@ -36,6 +37,7 @@ void physicssimulation(void)
     itemsimulation();
     frame_log_zone_end(16);
     frame_log_zone_begin(17);
+    bond_islands_install();
     if (ab_skip(AB_OLDSOLVER))
         bondsimulation2_reference();
     else
