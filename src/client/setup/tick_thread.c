@@ -30,12 +30,25 @@ static void (*job)(void);
 static unsigned control_word;
 static volatile DWORD thread_id;
 
+int cl_multithreading = 1;
+
+int threading_switch(const char *name)
+{
+    const char *value = getenv(name);
+
+    if (value != NULL && value[0] != '\0')
+        return value[0] >= '0' && value[0] <= '9' ? value[0] - '0' : 0;
+#ifdef SR_CLIENT_NATIVE
+    return cl_multithreading != 0;
+#else
+    return 0;
+#endif
+}
+
 int tick_thread_enabled(void)
 {
     if (enabled < 0) {
-        const char *value = getenv("SR_TICK_THREAD");
-
-        enabled = value != NULL && value[0] == '1' && input_frame_enabled();
+        enabled = threading_switch("SR_TICK_THREAD") == 1 && input_frame_enabled();
     }
     return enabled;
 }
@@ -45,10 +58,8 @@ int tick_thread_async(void)
     static int async = -1;
 
     if (async < 0) {
-        const char *value = getenv("SR_TICK_ASYNC");
-
         /* Mode 2 of the copy fills the live arrays with zeros, so the ticks cannot run in it. */
-        async = value != NULL && value[0] == '1' && tick_thread_enabled() && world_view_mode() == 1;
+        async = threading_switch("SR_TICK_ASYNC") == 1 && tick_thread_enabled() && world_view_mode() == 1;
         if (async)
             world_lock_enable();
     }

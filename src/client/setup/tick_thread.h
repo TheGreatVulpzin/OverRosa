@@ -2,6 +2,13 @@
 #ifndef CL_SETUP_TICK_THREAD_H
 #define CL_SETUP_TICK_THREAD_H
 
+/* The option Multithreading of the client (1 is on, the default, and the key multithreading= of config.txt). It turns on the input of the
+ * frame, the ticks on a thread, the copy of the world and the ticks during the draw. The build of the hook has no such option. */
+extern int cl_multithreading;
+/* The state of one switch of the threads. A variable of the environment with that name wins when it is set (a test sets it, "0" is off). Without
+ * it the option decides: 1 when the option is on. */
+int threading_switch(const char *name);
+
 /* 1 when SR_TICK_THREAD=1 and SR_INPUT_FRAME=1. The ticks need the input of the frame, as they must not call SDL. */
 int tick_thread_enabled(void);
 

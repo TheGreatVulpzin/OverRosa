@@ -18,6 +18,7 @@
 
 #include "sr_runtime.h"
 #include "client.h"
+#include "setup/tick_thread.h"
 
 #ifndef SR_CLIENT_NATIVE
 /* The build of the hook never takes a copy. */
@@ -70,9 +71,9 @@ static void *backup[5];
 int world_view_enabled(void)
 {
     if (mode < 0) {
-        const char *value = getenv("SR_DRAW_SNAPSHOT");
+        const int value = threading_switch("SR_DRAW_SNAPSHOT");
 
-        mode = value != NULL && (value[0] == '1' || value[0] == '2') ? value[0] - '0' : 0;
+        mode = value == 1 || value == 2 ? value : 0;
     }
     return mode != 0;
 }

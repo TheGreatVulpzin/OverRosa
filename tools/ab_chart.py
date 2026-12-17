@@ -4,6 +4,7 @@ Usage: python -I tools/ab_chart.py stages frame_log.csv out.png [--min-bonds N] 
        python -I tools/ab_chart.py cpu frame_log.csv out.png [--min-bonds N]
        python -I tools/ab_chart.py both frame_log.csv out.png [--min-bonds N]
        python -I tools/ab_chart.py ab frame_log.csv name,name,... out.png [--min-bonds N] [--column period_ms] [--pt]
+       python -I tools/ab_chart.py threads threads.csv out.png [--title T]
        python -I tools/ab_chart.py modes out.png [--title T] --run LABEL:frame_log.csv:MIN_BONDS ...
 The "modes" chart has one pair of bars for each run: state 0 of the log (everything on) and state 1 (the switches of SR_AB_ALT that turn the
 optimizations off, the vanilla cost). The bar is the mean of the period over all the frames of the state, and the P95 is written under it.
@@ -334,6 +335,46 @@ def modes(runs, out, title, as_fps=False):
     canvas.save(out)
 
 
+def threads(path, out, title):
+    """The ticks on their own thread, on 4, 2 and 1 CPU. The file has one line for each run: label,async,median ms,p95 ms,result.
+    The bar is the FPS of the median frame, the mean of the runs of the same label. A taller bar is better."""
+    runs = {}
+    for line in open(path):
+        parts = line.strip().split(",")
+        if len(parts) < 5 or parts[4] != "PASS":
+            continue
+        runs.setdefault((parts[0], int(parts[1])), []).append((float(parts[2]), float(parts[3])))
+    labels = []
+    for label, _ in runs:
+        if label not in labels:
+            labels.append(label)
+    values = {key: (statistics.mean(m for m, _ in v), statistics.mean(p for _, p in v), len(v)) for key, v in runs.items()}
+    top = max(1000.0 / v[0] for v in values.values())
+    width, height, base, tall = 1100, 560, 470, 300
+    canvas = Canvas(width, height, PAPER)
+    canvas.text(24, 20, title, INK, 3)
+    canvas.text(24, 56, HARDWARE, INK, 2)
+    bar_w, gap, group_gap = 120, 16, 70
+    x = 70
+    for label in labels:
+        group_x = x
+        for flag, color, name in ((0, STRONG_GRAY, "TICKS NO MAIN"), (1, STRONG_GREEN, "TICKS NA THREAD")):
+            if (label, flag) not in values:
+                continue
+            median, p95, count = values[(label, flag)]
+            h = tall * (1000.0 / median) / top
+            canvas.rect(x, base - h, bar_w, h, color)
+            centered(canvas, x + bar_w // 2, base - h - 50, "%.1f FPS" % (1000.0 / median), INK, 2)
+            centered(canvas, x + bar_w // 2, base - h - 26, "(%.1f MS)" % median, INK, 2)
+            centered(canvas, x + bar_w // 2, base + 10, name, INK, 1)
+            centered(canvas, x + bar_w // 2, base + 24, "P95 %.0f MS (%d RODADAS)" % (p95, count), DIM, 1)
+            x += bar_w + gap
+        canvas.text(group_x + (2 * bar_w + gap) // 2 - len(label) * 6, base + 52, label, INK, 2, "start")
+        x += group_gap
+    canvas.rect(40, base, width - 80, 2, GRID)
+    canvas.save(out)
+
+
 def ablation(rows, names, out, column, pt):
     blocks = ab_stats.blocks_of(rows, 5)
     table = []
@@ -386,6 +427,8 @@ def main(argv):
                 label, path, bonds = argv[i + 1].rsplit(":", 2)
                 runs.append((label, path, int(bonds)))
         modes(runs, argv[1], argv[argv.index("--title") + 1] if "--title" in argv else "TEMPO DE QUADROS DO SUBROSA", "--fps" in argv)
+    elif len(argv) >= 3 and argv[0] == "threads":
+        threads(argv[1], argv[2], argv[argv.index("--title") + 1] if "--title" in argv else "TICKS EM THREAD, QUADRO DA RODADA")
     elif len(argv) >= 4 and argv[0] == "cpu":
         cpu(read(argv[1], min_bonds), argv[2], pt)
     elif len(argv) >= 4 and argv[0] == "stages":

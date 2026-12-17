@@ -19,6 +19,7 @@
 #include "native/window_modes.h"
 #include "native/lan.h"
 #include "player.h"
+#include "setup/tick_thread.h"
 #include "server.h"
 #include "input/key_events.h"
 #include "editor/building.h"
@@ -513,8 +514,13 @@ static void options_items(int *fullscreen, int *page, int *mode)
     /* OverRosa keeps this slider for a later music of a mod. The base (OpenSubRosa24) removed it, so a merge of the base must keep these two lines. */
     createmenubutton("Music Volume", 320.0f, 280.0f, 160.0f, 20.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(OPTION_SLIDER, &sr_data_option.musicvolume, 0, 100, 10);
-#ifndef SR_CLIENT_NATIVE
-    /* The native client has no such button: one CPU for the whole game is slower on a PC with a screen share or a chat program, and the clock does not need it. */
+#ifdef SR_CLIENT_NATIVE
+    /* The native client has no CPU affinity button: one CPU for the whole game is slower on a PC with a screen share or a chat program, and the
+     * clock does not need it. It has this one in its place. The ticks, the copy of the world and the input of the frame read the option when the
+     * game starts, so a change counts at the next start. */
+    createmenubutton("Multithreading", 320.0f, 340.0f, 160.0f, 20.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(OPTION_TOGGLE, &cl_multithreading, 1);
+#else
     createmenubutton("Set CPU affinity", 320.0f, 340.0f, 160.0f, 20.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(OPTION_TOGGLE, &sr_data_option.setcpuaffinity, 1);
 #endif

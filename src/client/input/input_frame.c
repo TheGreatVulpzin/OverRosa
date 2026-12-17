@@ -25,9 +25,7 @@ static double cursor_y;
 int input_frame_enabled(void)
 {
     if (enabled < 0) {
-        const char *value = getenv("SR_INPUT_FRAME");
-
-        enabled = value != NULL && value[0] == '1';
+        enabled = threading_switch("SR_INPUT_FRAME") == 1;
     }
     return enabled;
 }
