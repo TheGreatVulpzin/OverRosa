@@ -1,0 +1,24 @@
+# The motion of the player for the comparison of the profiles of the physics (S13): stand, reload (Shift+R), walk, jump and land, in the
+# Demo, in the third person debug view from the side. Run it twice with the same seed and the same fixed clock, once with the original solver and
+# once with the one under test, and put the captures side by side with tools/make_storyboard.py. A capture every 3 frames.
+#   env SR_SEED=7 SR_FIXED_FRAME_MS=50 SR_TICKS_PER_FRAME=3 SR_AB_SKIP=oldsolver,nocache,nocacheis   (the original)
+#   env SR_SEED=7 SR_FIXED_FRAME_MS=50 SR_TICKS_PER_FRAME=3                                            (the optimized)
+click Demo
+wait 40
+view third
+look 90 0
+record start 3
+mark stand
+keys none 30
+mark reload
+keys shift+r 90
+mark walk
+keys s 60
+mark jump
+keys s+space 30
+mark land
+keys none 60
+mark still
+keys none 30
+record stop
+leave
