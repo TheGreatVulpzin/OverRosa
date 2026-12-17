@@ -17,6 +17,8 @@ extern Bullet *sr_view_bullet;
 extern int *sr_view_numofbullets;
 extern MenuItem *sr_view_menu_items;
 extern int *sr_view_menu_count;
+extern int *sr_view_cursor;
+extern InputMouse *sr_view_mouse;
 
 /* 1 when SR_DRAW_SNAPSHOT is 1 or 2. */
 int world_view_enabled(void);
@@ -34,6 +36,7 @@ void world_view_release(void);
 #define sr_data_player sr_view_player
 #define sr_data_bullet sr_view_bullet
 #define sr_data_numofbullets (*sr_view_numofbullets)
+#define cl_data_input_cursor (*sr_view_cursor)
 #define cl_data_menu_items sr_view_menu_items
 #define cl_data_menu_item_count (*sr_view_menu_count)
 #endif

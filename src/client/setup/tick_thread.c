@@ -25,6 +25,7 @@ static int enabled = -1;
 static HANDLE thread;
 static HANDLE start_event;
 static HANDLE done_event;
+static HANDLE stop_event; /* set by the main thread when the draw ends */
 static void (*job)(void);
 static unsigned control_word;
 static volatile DWORD thread_id;
@@ -78,7 +79,8 @@ static int thread_start(void)
 {
     start_event = CreateEventA(NULL, FALSE, FALSE, NULL);
     done_event = CreateEventA(NULL, FALSE, FALSE, NULL);
-    if (start_event == NULL || done_event == NULL)
+    stop_event = CreateEventA(NULL, TRUE, FALSE, NULL);
+    if (start_event == NULL || done_event == NULL || stop_event == NULL)
         return 0;
     _controlfp_s(&control_word, 0, 0);
     thread = CreateThread(NULL, STACK_BYTES, tick_main, NULL, 0, NULL);
@@ -97,6 +99,7 @@ void tick_thread_start(void (*fn)(void))
     }
     job = fn;
     running = 1;
+    ResetEvent(stop_event);
     SetEvent(start_event);
 }
 
@@ -106,6 +109,26 @@ void tick_thread_wait(void)
         return;
     WaitForSingleObject(done_event, INFINITE);
     running = 0;
+}
+
+void tick_thread_finish(void)
+{
+    if (stop_event != NULL)
+        SetEvent(stop_event);
+    tick_thread_wait();
+}
+
+int tick_thread_should_stop(void)
+{
+    return stop_event == NULL || WaitForSingleObject(stop_event, 0) == WAIT_OBJECT_0;
+}
+
+void tick_thread_sleep(unsigned ms)
+{
+    if (stop_event != NULL)
+        WaitForSingleObject(stop_event, ms);
+    else
+        Sleep(ms);
 }
 
 void tick_thread_run(void (*fn)(void))

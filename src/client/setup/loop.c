@@ -527,8 +527,8 @@ static void frame_display(void)
                        0, 1.0f, 1.0f, 1.0f, 1.0f);
         glEnable(GL_BLEND);
     }
-    if (cl_data_input_cursor != 0)
-        drawmousecursor(cl_data_input_mouse.x, cl_data_input_mouse.y, 16, 1.0f, 1.0f, 1.0f, 1.0f);
+    if (*sr_view_cursor != 0)
+        drawmousecursor(sr_view_mouse->x, sr_view_mouse->y, 16, 1.0f, 1.0f, 1.0f, 1.0f);
     if (g_debugit != 0)
         frame_debug_values();
 }
@@ -572,6 +572,27 @@ static void frame_ticks_run(void)
     }
 }
 
+/* The ticks of a frame in the thread. They run for as long as the draw takes, each one when its time has come, so the game keeps its rate of
+ * ticks. A burst after the draw would run only the ticks that are due at the start of the frame, and the game would run slow. When the draw
+ * ends, the ticks that are due now run too. */
+static void frame_ticks_run_async(void)
+{
+    int i;
+
+    while (!tick_thread_should_stop()) {
+        if (checksimulation(1) == 0)
+            tick_thread_sleep(1);
+    }
+    for (i = 0; i < EXTRA_TICKS; i++)
+        checksimulation(1);
+    if (sr_data_server.active != 0)
+        return;
+    for (i = 0; sr_data_area_sector.client_connected == 0 && i < CATCH_UP_STEPS; i++) {
+        checksimulation(1);
+        SDL_Delay(1);
+    }
+}
+
 /* The input of the frame is polled here, on the main thread. The ticks then run on their own thread with SR_TICK_THREAD=1, and the main
  * thread waits for them. */
 static void frame_ticks(void)
@@ -589,14 +610,14 @@ static void frame_ticks_begin(void)
     prop_clips_latch_tick_clock();
     sr_data_area_sector.client_connected = 0;
     input_frame_sample();
-    tick_thread_start(frame_ticks_run);
+    tick_thread_start(frame_ticks_run_async);
 }
 
 /* The end of the draw: free the sectors and wait for the ticks. */
 static void frame_ticks_end(void)
 {
     world_lock_leave(WORLD_LOCK_SECTORS);
-    tick_thread_wait();
+    tick_thread_finish();
 }
 
 /* The sound and the voice use the state that the ticks write, so with the ticks in the thread they run after it ends. */
@@ -721,10 +742,12 @@ void __cdecl gameloop(void)
         if (async) {
             frame_ticks_end();
             world_view_release();
+            input_frame_after_ticks();
             frame_audio();
         } else {
             world_view_release();
             frame_ticks();
+            input_frame_after_ticks();
         }
         frame_log_mark(1);
         frame_log_cpu_stage(CPU_STAGE_FINISH);

@@ -17,9 +17,18 @@ static int cl_ftoi(double value)
     return (int)value;
 }
 
+/* Buttons that went down and up again between two polls. The frame sets them for one poll, so a short click is a press for one frame. */
+static unsigned extra_buttons;
+
+void mouse_set_extra_buttons(unsigned mask)
+{
+    extra_buttons = mask;
+}
+
 /* Set button state and release transitions from an SDL button mask. */
 static void mouse_buttons(unsigned buttons)
 {
+    buttons |= extra_buttons;
     InputMouse *mouse = &cl_data_input_mouse;
     const InputMouse *previous = &cl_data_input_mouse_previous;
     mouse->buttons = buttons & MOUSE_BUTTON_MASK;

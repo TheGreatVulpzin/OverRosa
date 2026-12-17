@@ -6,6 +6,7 @@
 
 #include <stdlib.h>
 
+#include "client.h"
 #include "input/key_events.h"
 #include "input/keyboard.h"
 #include "input/mouse.h"
@@ -35,20 +36,65 @@ static void poll_mouse(int relative)
         checkmouse();
 }
 
+/* Drop the motion that SDL kept while the cursor was free, and keep the state of the mouse that the game has: a poll sets the buttons and the
+ * releases, and a release that no tick saw would be lost. */
+static void flush_motion(void)
+{
+    InputMouse keep = cl_data_input_mouse;
+    InputMouse keep_previous = cl_data_input_mouse_previous;
+
+    checkmouserelative();
+    checkmouserelative();
+    cl_data_input_mouse = keep;
+    cl_data_input_mouse_previous = keep_previous;
+}
+
+/* The game finds a key press as a change of the state of the key between two polls. A frame lasts 50 ms or more, and a tap can start and end
+ * between two polls, so the press is lost (Tab and C seem not to work). The events of the frame tell which keys went down. A key that went
+ * down and is up again is shown as down for this frame, and as up in the next one. */
+static void latch_taps(void)
+{
+    int i;
+
+    for (i = 0; i < cl_data_key_event_count; i++) {
+        int scancode = cl_data_key_events[i].scancode;
+
+        if (scancode > 3 && scancode < 323 && cl_data_keyboard[scancode] == 0)
+            cl_data_keyboard[scancode] = 1;
+    }
+}
+
 void input_frame_sample(void)
 {
     if (!input_frame_enabled())
         return;
-    if (flush_pending) {
-        checkmouserelative();
-        checkmouserelative();
-        flush_pending = 0;
-    }
-    sampled_relative = cl_data_input_cursor == 0;
     checksystemmessages();
     checkkeyboard();
+    latch_taps();
+    /* A key event (Tab, C) changes the cursor flag, so the mode of the mouse is read after the events. */
+    sampled_relative = cl_data_input_cursor == 0;
+    if (flush_pending) {
+        if (sampled_relative)
+            flush_motion();
+        flush_pending = 0;
+    }
+    /* A click that ended before this poll still counts as a press for this frame. */
+    mouse_set_extra_buttons(input_frame_mouse_downs());
     poll_mouse(sampled_relative);
+    mouse_set_extra_buttons(0);
     fresh = 1;
+}
+
+void input_frame_after_ticks(void)
+{
+    if (!input_frame_enabled())
+        return;
+    /* A tick took the cursor away (a menu closed). The motion that SDL kept meanwhile goes now, not in the next frame. */
+    if (flush_pending) {
+        if (cl_data_input_cursor == 0)
+            flush_motion();
+        flush_pending = 0;
+    }
 }
 
 void input_frame_poll(void)

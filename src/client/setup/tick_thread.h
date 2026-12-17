@@ -17,5 +17,10 @@ int tick_thread_async(void);
 /* Start fn on the thread of the ticks and return at once. tick_thread_wait waits until it returns. */
 void tick_thread_start(void (*fn)(void));
 void tick_thread_wait(void);
+/* For a job that runs until the draw ends: the main thread calls tick_thread_finish, and the job tests tick_thread_should_stop. A job waits
+ * with tick_thread_sleep, which returns at once when the main thread finishes. */
+void tick_thread_finish(void);
+int tick_thread_should_stop(void);
+void tick_thread_sleep(unsigned ms);
 
 #endif /* CL_SETUP_TICK_THREAD_H */

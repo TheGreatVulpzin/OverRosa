@@ -4,7 +4,7 @@ Usage: python -I tools/frame_stats.py frame_log.csv [--skip N] [--worst N] [--on
 The first N frames (default 30) are left out, because a game loads its things in them. The columns are in milliseconds.
 --worst N     the N slowest frames: the time (t_ms), the period, and the biggest steps of each frame.
 --only WORD   only the columns whose name has WORD.
-The window events (minimize, maximize, focus, resize) are listed with the median period of the 3 seconds before and after each one."""
+The line "ticks per second" tells whether the game keeps its speed (60). The window events (minimize, maximize, focus, resize) are listed with the median period of the 3 seconds before and after each one."""
 import csv
 import statistics
 import sys
@@ -62,6 +62,11 @@ def main(argv):
         print("no frames")
         return 1
     print(f"{len(rows)} frames")
+    if "ticks_run" in rows[0] and "t_ms" in rows[0]:
+        # The game must run 60 ticks a second. A lower number means that the game runs slow, whatever the frame rate is.
+        seconds = (float(rows[-1]["t_ms"]) - float(rows[0]["t_ms"])) / 1000.0
+        if seconds > 0:
+            print(f"ticks per second: {sum(float(r['ticks_run']) for r in rows) / seconds:.1f} (60 is the rate of the game)")
     print(f"{'column':<24}{'median':>9}{'p95':>9}{'worst':>9}")
     for name in rows[0]:
         if only and only not in name:
