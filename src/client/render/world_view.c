@@ -19,6 +19,26 @@
 #include "sr_runtime.h"
 #include "client.h"
 
+#ifndef SR_CLIENT_NATIVE
+/* The build of the hook never takes a copy. */
+int world_view_enabled(void)
+{
+    return 0;
+}
+
+int world_view_mode(void)
+{
+    return 0;
+}
+
+void world_view_take(void)
+{
+}
+
+void world_view_release(void)
+{
+}
+#else
 Human *sr_view_human = sr_data_human;
 Object *sr_view_object = sr_data_object;
 Item *sr_view_item = sr_data_item;
@@ -162,3 +182,4 @@ void world_view_release(void)
     sr_view_cursor = &cl_data_input_cursor;
     sr_view_mouse = &cl_data_input_mouse;
 }
+#endif /* SR_CLIENT_NATIVE */
