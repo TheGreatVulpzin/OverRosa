@@ -10,13 +10,16 @@
 #include "input/key_events.h"
 #include "input/keyboard.h"
 #include "input/mouse.h"
+#include "native/window_modes.h"
 #include "setup/tick_thread.h"
 #include "sr_runtime.h"
 
 static int enabled = -1;
 static int fresh;             /* the sample of this frame was not taken by a tick yet */
 static int sampled_relative;  /* the mouse mode of the sample */
-static int flush_pending;     /* the cursor went away in a tick: drop the motion at the next sample */
+static int tracked_cursor;    /* the cursor flag that the mouse code saw last */
+static double cursor_x;       /* the free cursor, in units of the 1024 by 640 canvas */
+static double cursor_y;
 
 int input_frame_enabled(void)
 {
@@ -28,12 +31,45 @@ int input_frame_enabled(void)
     return enabled;
 }
 
-static void poll_mouse(int relative)
+/* The mouse polls of the game before this file. They are used when the switch is off. */
+static void poll_mouse_original(int relative)
 {
     if (relative)
         checkmouserelative();
     else
         checkmouse();
+}
+
+/* The game stays in the relative mode of SDL, so SDL keeps a position of its own that moves with every motion, also while the view turns, and
+ * stops at the edge of the window. The position that checkmouse gives is then an old one: the cursor of a menu came at a fixed place, or
+ * jumped between two places. The free cursor is kept here instead: it starts at the centre when it appears, and it moves with the motion. */
+static void place_cursor(void)
+{
+    double dx = cl_data_input_mouse.dx;
+    double dy = cl_data_input_mouse.dy;
+
+    cl_window_motion(&dx, &dy);
+    cursor_x += dx * INPUT_WIDTH / cl_data_render_width;
+    cursor_y += dy * INPUT_HEIGHT / cl_data_render_height;
+    if (cursor_x < 0.0)
+        cursor_x = 0.0;
+    if (cursor_y < 0.0)
+        cursor_y = 0.0;
+    if (cursor_x > INPUT_WIDTH - 1)
+        cursor_x = INPUT_WIDTH - 1;
+    if (cursor_y > INPUT_HEIGHT - 1)
+        cursor_y = INPUT_HEIGHT - 1;
+    cl_data_input_mouse.x = (int)cursor_x;
+    cl_data_input_mouse.y = (int)cursor_y;
+    cl_data_input_mouse.dx = 0;
+    cl_data_input_mouse.dy = 0;
+}
+
+static void poll_mouse(int relative)
+{
+    checkmouserelative();
+    if (!relative)
+        place_cursor();
 }
 
 /* Drop the motion that SDL kept while the cursor was free, and keep the state of the mouse that the game has: a poll sets the buttons and the
@@ -47,6 +83,24 @@ static void flush_motion(void)
     checkmouserelative();
     cl_data_input_mouse = keep;
     cl_data_input_mouse_previous = keep_previous;
+}
+
+/* The cursor flag changes in a tick (Tab, a click in a menu). When it does, drop the motion that SDL kept, and a cursor that appears starts at the
+ * centre. The main thread calls this at the start of a frame and after the ticks. */
+static void follow_cursor(void)
+{
+    int now = cl_data_input_cursor != 0;
+
+    if (now == tracked_cursor)
+        return;
+    tracked_cursor = now;
+    flush_motion();
+    if (now) {
+        cursor_x = INPUT_WIDTH / 2.0;
+        cursor_y = INPUT_HEIGHT / 2.0;
+        cl_data_input_mouse.x = (int)cursor_x;
+        cl_data_input_mouse.y = (int)cursor_y;
+    }
 }
 
 /* The game finds a key press as a change of the state of the key between two polls. A frame lasts 50 ms or more, and a tap can start and end
@@ -71,13 +125,8 @@ void input_frame_sample(void)
     checksystemmessages();
     checkkeyboard();
     latch_taps();
-    /* A key event (Tab, C) changes the cursor flag, so the mode of the mouse is read after the events. */
+    follow_cursor();
     sampled_relative = cl_data_input_cursor == 0;
-    if (flush_pending) {
-        if (sampled_relative)
-            flush_motion();
-        flush_pending = 0;
-    }
     /* A click that ended before this poll still counts as a press for this frame. */
     mouse_set_extra_buttons(input_frame_mouse_downs());
     poll_mouse(sampled_relative);
@@ -89,12 +138,7 @@ void input_frame_after_ticks(void)
 {
     if (!input_frame_enabled())
         return;
-    /* A tick took the cursor away (a menu closed). The motion that SDL kept meanwhile goes now, not in the next frame. */
-    if (flush_pending) {
-        if (cl_data_input_cursor == 0)
-            flush_motion();
-        flush_pending = 0;
-    }
+    follow_cursor();
 }
 
 void input_frame_poll(void)
@@ -104,7 +148,7 @@ void input_frame_poll(void)
     if (!input_frame_enabled()) {
         checksystemmessages();
         checkkeyboard();
-        poll_mouse(relative);
+        poll_mouse_original(relative);
         return;
     }
     if (fresh) {
@@ -131,6 +175,6 @@ void input_frame_flush_mouse(void)
         checkmouserelative();
         return;
     }
-    flush_pending = 1;
+    /* The motion that SDL kept goes in follow_cursor, on the main thread. */
     checkmouse_held(1);
 }

@@ -277,8 +277,13 @@ void frame_log_end_of_frame(void)
         const double to_ms = sr_data_sysinfo.ms_per_tick;
 
         const double ticks_ms = (double)(marks[1] - marks[0]) * to_ms;
-        /* The ticks that ran in the frame (the clock of the ticks moves 16 ms for each), and the mean time of a tick. */
-        const int ticks_run = (int)((tick_clock[1] - tick_clock[0]) / 16u);
+        /* The ticks that ran since the frame before, and the mean time of a tick. The count comes from the ticks themselves: with the ticks in a
+         * thread most of them run during the draw, outside the two marks of the stage of the ticks. */
+        static int last_sim_ticks;
+        /* A new round writes 0 to the counter, so the difference can be below 0 once. */
+        const int ticks_run = sr_data_area_sector.sim_ticks >= last_sim_ticks ? sr_data_area_sector.sim_ticks - last_sim_ticks : 0;
+
+        last_sim_ticks = sr_data_area_sector.sim_ticks;
 
         fprintf(file, "%.2f,%d,%.2f,%d,%.2f,%.2f,%.2f", (double)(now - last) * to_ms,
                 sr_data_debug.frame_ms[(sr_data_debug.frame_ms_index + 31) & 31], ticks_ms, ticks_run, ticks_run > 0 ? ticks_ms / ticks_run : 0.0,
