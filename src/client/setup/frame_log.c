@@ -179,9 +179,47 @@ static void pass_probe(int pass, float particles, float bones, int over_a, int o
     fprintf(pass_file, "%d\n", pass_total);
 }
 
+/* With SR_BOND_PROFILE=path the solver runs one sweep for each bond type and this hook times the sweeps. Each tick is one line: the microseconds of
+ * each of the 17 types over the 32 passes, then the number of bond calls of each type. The order of the bonds changes, so the physics of such a run is
+ * not the normal one. */
+static FILE *type_file;
+static int64_t type_begin;
+static double type_us[17];
+static long type_calls[17];
+static int type_passes;
+
+static void type_probe(int type, int phase, int count)
+{
+    int64_t now = 0;
+    int i;
+
+    if (type < 0 || type >= 17 || type_file == NULL)
+        return;
+    os_qpc(&now);
+    if (phase == 0) {
+        type_begin = now;
+        return;
+    }
+    type_us[type] += (double)(now - type_begin) * sr_data_sysinfo.ms_per_tick * 1000.0;
+    type_calls[type] += count;
+    if (type != 16 || ++type_passes < 32)
+        return;
+    type_passes = 0;
+    for (i = 0; i < 17; i++)
+        fprintf(type_file, "%.1f,", type_us[i]);
+    for (i = 0; i < 17; i++)
+        fprintf(type_file, "%ld%c", type_calls[i], i == 16 ? '\n' : ',');
+    memset(type_us, 0, sizeof(type_us));
+    memset(type_calls, 0, sizeof(type_calls));
+}
+
 static void pass_probe_install(void)
 {
     const char *path = getenv("SR_PASS_LOG");
+    const char *types = getenv("SR_BOND_PROFILE");
+
+    if (types != NULL && types[0] != 0 && (type_file = fopen(types, "w")) != NULL)
+        bond_type_probe = type_probe;
 
     if (path != NULL && path[0] != 0 && (pass_file = fopen(path, "w")) != NULL)
         bond_pass_probe = pass_probe;

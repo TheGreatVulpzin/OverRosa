@@ -966,6 +966,7 @@ static void bond_bone_spring(const Bond *b, const BondOpt *o)
 #endif
 
 /* The end of each pass: each particle takes its velocity change. */
+void (*bond_type_probe)(int type, int phase, int count);
 void (*bond_pass_probe)(int pass, float particles, float bones, int over_a, int over_b, int total);
 
 static float abs_max3(float m, const vec3 *v)
@@ -1157,6 +1158,65 @@ static void copy_back(void)
   }
 }
 
+/* One bond of a pass, by its type. */
+static void solve_bond(int i)
+{
+  Bond *b = &sr_bonds[i];
+  BondOpt *o = &sr_bondopt[i];
+  int type = b->type;
+
+  if (type == 0) {
+    sr_timer_start(bondpartpart);
+    bond_partpart(i);
+    sr_timer_stop(bondpartpart);
+  }
+  if (type == 1)
+    contact_level(b);
+  if (type == 2)
+    contact_particle(b);
+  if (type == 3)
+    contact_triangle(b);
+  if (type == 4)
+    contact_bone_triangle(b);
+  if (type == 5) {
+    sr_timer_start(bondwheelcollevel);
+    contact_wheel(b);
+    sr_timer_stop(bondwheelcollevel);
+  }
+  if (type == 7) {
+    sr_timer_start(bondbodylevel);
+    contact_bone_level(b);
+    sr_timer_stop(bondbodylevel);
+  }
+  if (type == 8) {
+    sr_timer_start(bondbodybody);
+    bond_bodybody(i);
+    sr_timer_stop(bondbodybody);
+  }
+  if (type == 9) {
+    sr_timer_start(bondbodyrotbody);
+    bond_bodyrotbody(o);
+    sr_timer_stop(bondbodyrotbody);
+  }
+  if (type == 10) {
+    sr_timer_start(bondbodyitem);
+    bond_bodyitem(b, o);
+    sr_timer_stop(bondbodyitem);
+  }
+  if (type == 11)
+    bond_itemrot(b, o);
+  if (type == 13)
+    contact_bone_bone(b);
+  if (type == 14)
+    contact_bone_item(b);
+  if (type == 15)
+    contact_wheelbody(b);
+#if BOND_BONE_SPRING
+  if (type == BOND_TYPE_BONE_SPRING)
+    bond_bone_spring(b, o);
+#endif
+}
+
 void bondsimulation2(void)
 {
   int i, k, pass, type;
@@ -1201,63 +1261,25 @@ void bondsimulation2(void)
     sr_timer_start(bondwheelsim);
     objectwheelsimulation2();
     sr_timer_stop(bondwheelsim);
-    for (k = 0; k < pass_count[pass]; k++) {
-      Bond *b;
-      BondOpt *o;
-      i = pass_bonds[pass][k];
-      b = &sr_bonds[i];
-      o = &sr_bondopt[i];
-      type = b->type;
-      if (type == 0) {
-        sr_timer_start(bondpartpart);
-        bond_partpart(i);
-        sr_timer_stop(bondpartpart);
+    if (bond_type_probe != NULL) {
+      /* Only for the profile: one sweep for each type, so the probe can time each type. The order of the bonds changes, so the result is not the
+       * one of a normal tick. */
+      for (type = 0; type < 17; type++) {
+        int n = 0;
+
+        bond_type_probe(type, 0, 0);
+        for (k = 0; k < pass_count[pass]; k++) {
+          i = pass_bonds[pass][k];
+          if (sr_bonds[i].type != type)
+            continue;
+          solve_bond(i);
+          n++;
+        }
+        bond_type_probe(type, 1, n);
       }
-      if (type == 1)
-        contact_level(b);
-      if (type == 2)
-        contact_particle(b);
-      if (type == 3)
-        contact_triangle(b);
-      if (type == 4)
-        contact_bone_triangle(b);
-      if (type == 5) {
-        sr_timer_start(bondwheelcollevel);
-        contact_wheel(b);
-        sr_timer_stop(bondwheelcollevel);
-      }
-      if (type == 7) {
-        sr_timer_start(bondbodylevel);
-        contact_bone_level(b);
-        sr_timer_stop(bondbodylevel);
-      }
-      if (type == 8) {
-        sr_timer_start(bondbodybody);
-        bond_bodybody(i);
-        sr_timer_stop(bondbodybody);
-      }
-      if (type == 9) {
-        sr_timer_start(bondbodyrotbody);
-        bond_bodyrotbody(o);
-        sr_timer_stop(bondbodyrotbody);
-      }
-      if (type == 10) {
-        sr_timer_start(bondbodyitem);
-        bond_bodyitem(b, o);
-        sr_timer_stop(bondbodyitem);
-      }
-      if (type == 11)
-        bond_itemrot(b, o);
-      if (type == 13)
-        contact_bone_bone(b);
-      if (type == 14)
-        contact_bone_item(b);
-      if (type == 15)
-        contact_wheelbody(b);
-#if BOND_BONE_SPRING
-      if (type == BOND_TYPE_BONE_SPRING)
-        bond_bone_spring(b, o);
-#endif
+    } else {
+      for (k = 0; k < pass_count[pass]; k++)
+        solve_bond(pass_bonds[pass][k]);
     }
     sr_timer_start(bondwheelsim);
     objectenginesimulation2();
