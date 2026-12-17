@@ -966,6 +966,42 @@ static void bond_bone_spring(const Bond *b, const BondOpt *o)
 #endif
 
 /* The end of each pass: each particle takes its velocity change. */
+void (*bond_pass_probe)(int pass, float particles, float bones, int over_a, int over_b, int total);
+
+static float abs_max3(float m, const vec3 *v)
+{
+  float a = v->x < 0 ? -v->x : v->x, b2 = v->y < 0 ? -v->y : v->y, c = v->z < 0 ? -v->z : v->z;
+
+  if (a > m) m = a;
+  if (b2 > m) m = b2;
+  if (c > m) m = c;
+  return m;
+}
+
+/* Only for bond_pass_probe: the largest change of velocity of the pass. The dv arrays stay valid until the next pass clears them. */
+static void probe_pass(int pass)
+{
+  float particles = 0.0f, bones = 0.0f;
+  int i, k, m, over_a = 0, over_b = 0;
+
+  for (i = 0; i < sr_numofparticles; i++) {
+    const float change = abs_max3(0.0f, &sr_bondparticles[i].dv);
+
+    if (change > particles) particles = change;
+    over_a += change > 1e-4f;
+    over_b += change > 1e-5f;
+  }
+  for (m = 0; m < num_active_humans; m++) {
+    i = active_humans[m];
+    if (!BOND_HUMAN_ACTIVE(i))
+      continue;
+    for (k = 0; k < 15; k++)
+      if (BOND_HUMAN_SOLVES(i, k))
+        bones = abs_max3(bones, &BOND_HUMAN_DV(i, k));
+  }
+  bond_pass_probe(pass, particles, bones, over_a, over_b, sr_numofparticles);
+}
+
 static void apply_particles(void)
 {
   BondParticle *p = &sr_bondparticles[0];
@@ -1234,6 +1270,8 @@ void bondsimulation2(void)
     apply_items();
     apply_wheelbodies();
     sr_timer_stop(bondloopcopy);
+    if (bond_pass_probe != NULL)
+      probe_pass(pass);
   }
   sr_timer_start(bondsetupcopy);
   copy_back();

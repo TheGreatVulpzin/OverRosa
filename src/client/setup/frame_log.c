@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "client.h"
+#include "bonds.h"
 #include "render/lists.h"
 #include "setup/ab_switch.h"
 #include "setup/frame_log_gpu.h"
@@ -62,6 +63,28 @@ static uint32_t physics_hash(void)
     h = hash_words(h, &sr_items[0], sizeof(sr_items[0]) * SR_ITEM_CAPACITY);
     h = hash_words(h, &sr_objects[0], sizeof(sr_objects[0]) * SR_OBJECT_CAPACITY);
     return h;
+}
+
+/* The position and the velocity of the human of the local player, with no rounding, so a test can compare the movement of two runs in numbers (a hash
+ * only says that two runs differ). All zero when the player has no human. The movement test of the Fast profile reads these columns. */
+typedef struct {
+    float pos[3], vel[3];
+    int on_ground;
+} LocalHuman;
+
+static LocalHuman local_human(void)
+{
+    LocalHuman r = {{0, 0, 0}, {0, 0, 0}, 0};
+    const int player = cl_data_audio_camera.player;
+
+    if (player >= 0 && sr_players[player].human_id >= 0) {
+        const Human *h = &sr_humans[sr_players[player].human_id];
+
+        r.pos[0] = h->pos.x, r.pos[1] = h->pos.y, r.pos[2] = h->pos.z;
+        r.vel[0] = h->vel.x, r.vel[1] = h->vel.y, r.vel[2] = h->vel.z;
+        r.on_ground = h->on_ground;
+    }
+    return r;
 }
 
 /* How much of the physics could sleep (slice S13, the sleep of the fast mode). A particle is at rest when it moved less than REST_MOVE in a frame, for
@@ -124,6 +147,45 @@ static void rest_count(void)
 }
 
 static int log_enabled(void);
+
+/* With SR_PASS_LOG=path the solver tells after each of its 32 passes how much the velocities still changed (the largest change, for the particles and
+ * for the bones). Each tick is one line: 32 numbers for the particles, 32 for the bones, 32 counts of particles over 1e-4, 32 over 1e-5, and the number of particles. It shows how many passes could stop early (slice S13,
+ * the Fast profile). The hook runs on the thread of the ticks, and nothing else writes the file. */
+static FILE *pass_file;
+static float pass_particles[32], pass_bones[32];
+static int pass_over_a[32], pass_over_b[32], pass_total;
+
+static void pass_probe(int pass, float particles, float bones, int over_a, int over_b, int total)
+{
+    int i;
+
+    if (pass < 0 || pass >= 32 || pass_file == NULL)
+        return;
+    pass_particles[pass] = particles;
+    pass_bones[pass] = bones;
+    pass_over_a[pass] = over_a;
+    pass_over_b[pass] = over_b;
+    pass_total = total;
+    if (pass != 31)
+        return;
+    for (i = 0; i < 32; i++)
+        fprintf(pass_file, "%.3e,", (double)pass_particles[i]);
+    for (i = 0; i < 32; i++)
+        fprintf(pass_file, "%.3e,", (double)pass_bones[i]);
+    for (i = 0; i < 32; i++)
+        fprintf(pass_file, "%d,", pass_over_a[i]);
+    for (i = 0; i < 32; i++)
+        fprintf(pass_file, "%d,", pass_over_b[i]);
+    fprintf(pass_file, "%d\n", pass_total);
+}
+
+static void pass_probe_install(void)
+{
+    const char *path = getenv("SR_PASS_LOG");
+
+    if (path != NULL && path[0] != 0 && (pass_file = fopen(path, "w")) != NULL)
+        bond_pass_probe = pass_probe;
+}
 static uint32_t ray_hash;
 
 static int ray_steps, ray_different;
@@ -160,6 +222,7 @@ static int log_enabled(void)
         const char *text = getenv("SR_FRAME_LOG");
 
         enabled = text != NULL && atoi(text) != 0;
+        pass_probe_install();
     }
     return enabled;
 }
@@ -267,7 +330,7 @@ void frame_log_end_of_frame(void)
             enabled = 0;
             return;
         }
-        fputs("period_ms,work_ms,ticks_ms,ticks_run,tick_ms,finish_ms,swap_ms,t_ms,gpu_ms,cpu_proc_ms,cpu_system_pct,ws_mb,page_faults,win_w,win_h,fullscreen,swap_interval,affinity,priority,events,z_client,z_host,z_bullets_events,z_sprites,z_effects,z_other,z_ai,z_cycle_recv,z_players,z_physics,z_logic,z_send,z_particles,z_objects,z_cityobjects,z_humans,z_items,z_bonds,z_expire,z_spare,z_bsim,z_bsetup,z_bsetupcopy,z_bsetuphuman,z_bloopcopy,z_bhuman,z_bwheel,z_btest,z_objupdate,z_objmove,z_objcontacts,z_objlevel,z_objwheels,z_objcar,n_bonds,n_dynamic_bonds,n_particles,phys_hash,ray_hash,ray_steps,ray_diff,ab_state,g_prep,g_depth,g_sectorshadow,g_interiorshadow,g_modelshadow,g_shadowmask,g_opaque,g_alpha,g_colorrest,g_display,ss_rebuilt,is_hits,is_misses,rest_particles,all_springs,rest_springs,mv6,mv5,mv4,mv3,mv2,mv1,c_menus,c_textures,c_shadowbuild,c_camera,c_framelist,c_depth,c_color,c_sound,c_display,c_flush,c_ticks,c_finish,c_swap", file);
+        fputs("period_ms,work_ms,ticks_ms,ticks_run,tick_ms,finish_ms,swap_ms,t_ms,gpu_ms,cpu_proc_ms,cpu_system_pct,ws_mb,page_faults,win_w,win_h,fullscreen,swap_interval,affinity,priority,events,z_client,z_host,z_bullets_events,z_sprites,z_effects,z_other,z_ai,z_cycle_recv,z_players,z_physics,z_logic,z_send,z_particles,z_objects,z_cityobjects,z_humans,z_items,z_bonds,z_expire,z_spare,z_bsim,z_bsetup,z_bsetupcopy,z_bsetuphuman,z_bloopcopy,z_bhuman,z_bwheel,z_btest,z_objupdate,z_objmove,z_objcontacts,z_objlevel,z_objwheels,z_objcar,n_bonds,n_dynamic_bonds,n_particles,phys_hash,ray_hash,ray_steps,ray_diff,ab_state,g_prep,g_depth,g_sectorshadow,g_interiorshadow,g_modelshadow,g_shadowmask,g_opaque,g_alpha,g_colorrest,g_display,ss_rebuilt,is_hits,is_misses,rest_particles,all_springs,rest_springs,mv6,mv5,mv4,mv3,mv2,mv1,pl_x,pl_y,pl_z,pl_vx,pl_vy,pl_vz,pl_ground,c_menus,c_textures,c_shadowbuild,c_camera,c_framelist,c_depth,c_color,c_sound,c_display,c_flush,c_ticks,c_finish,c_swap", file);
         for (i = FIRST_TIMER; i < sr_data_timerlist.numoftimers; i++)
             if (sr_data_timer[i].name[0] != 0)
                 fprintf(file, ",%s", sr_data_timer[i].name);
@@ -320,6 +383,11 @@ void frame_log_end_of_frame(void)
                 frame_log_gpu_stage_ms(GPU_STAGE_DEPTH), frame_log_gpu_stage_ms(GPU_STAGE_SECTORSHADOW), frame_log_gpu_stage_ms(GPU_STAGE_INTERIORSHADOW),
                 frame_log_gpu_stage_ms(GPU_STAGE_MODELSHADOW), frame_log_gpu_stage_ms(GPU_STAGE_SHADOWMASK), frame_log_gpu_stage_ms(GPU_STAGE_OPAQUE),
                 frame_log_gpu_stage_ms(GPU_STAGE_ALPHA), frame_log_gpu_stage_ms(GPU_STAGE_COLORREST), frame_log_gpu_stage_ms(GPU_STAGE_DISPLAY), sector_shadow_rebuilt(), interior_shadow_hits(), interior_shadow_misses(), rest_particles, all_springs, rest_springs, rest_bins[0], rest_bins[1], rest_bins[2], rest_bins[3], rest_bins[4], rest_bins[5]);
+        {
+            const LocalHuman lh = local_human();
+
+            fprintf(file, ",%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%d", (double)lh.pos[0], (double)lh.pos[1], (double)lh.pos[2], (double)lh.vel[0], (double)lh.vel[1], (double)lh.vel[2], lh.on_ground);
+        }
         for (i = 0; i < CPU_STAGES; i++) {
             fprintf(file, ",%.2f", (double)cpu_total[i] * to_ms);
             cpu_total[i] = 0;

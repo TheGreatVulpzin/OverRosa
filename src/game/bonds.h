@@ -9,4 +9,8 @@ void bondsimulation2(void);
 extern int bond_active_objects[];
 extern int bond_num_active_objects;
 
+/* A test hook, NULL in normal play. When it is set, bondsimulation2 calls it after each pass with the largest velocity change of that pass (one
+ * number for the particles and one for the bones of the humans). It tells how many of the 32 passes still change anything. */
+extern void (*bond_pass_probe)(int pass, float particles, float bones, int over_a, int over_b, int total);
+
 #endif /* SR_BONDS_H */
