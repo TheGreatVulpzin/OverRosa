@@ -7,6 +7,9 @@ Usage:
 The scenario "script" of the smoke client (src/standalone/client_smoke_script.inc) reads the steps from a text file, so a new capture needs no
 new build of the client. The grammar is in the header of that file. --check reads the same grammar here without a run, and is part of the CI.
 
+Only one run works at a time: two runs share work/smoke_run, and each one deletes the files of the other. The lock file work/smoke_run.lock holds
+the number of the process of the run. A second run stops with an error (exit 2) and names the first. A lock of a process that is gone is dropped.
+
 A run stops with an error when the exe is older than a file of src/ (the build was not done, or it failed). --allow-stale turns the check off.
 
 A run copies the game folder (default build/client_test) to work/smoke_run, adds the files of --files (a folder with model/ and data/ inside,
@@ -18,6 +21,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -159,7 +163,83 @@ def stale_source(exe):
     return newest
 
 
+LOCK = ROOT / "work" / "smoke_run.lock"
+LOCK_MAX_AGE = 3600.0  # seconds. A process number can be used again, so a very old lock does not count.
+
+
+def process_alive(pid):
+    """True when a process with this number runs. On Windows os.kill(pid, 0) would END the process, so ask the system."""
+    if os.name == "nt":
+        import ctypes
+        kernel = ctypes.windll.kernel32
+        handle = kernel.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return False
+        code = ctypes.c_ulong()
+        ok = kernel.GetExitCodeProcess(handle, ctypes.byref(code))
+        kernel.CloseHandle(handle)
+        return bool(ok) and code.value == 259  # STILL_ACTIVE
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def read_lock():
+    """The (pid, start time) in the lock file, or (0, 0.0) when it is empty or not readable."""
+    for _ in range(3):
+        try:
+            parts = LOCK.read_text().split()
+            return int(parts[0]), float(parts[1])
+        except (OSError, ValueError, IndexError):
+            time.sleep(0.2)  # the other run may be writing the file just now
+    return 0, 0.0
+
+
+def take_lock():
+    """Take the lock of the runs. Return None when it is ours, or a text that names the run that holds it."""
+    LOCK.parent.mkdir(parents=True, exist_ok=True)
+    for _ in range(2):
+        try:
+            handle = os.open(str(LOCK), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            pid, started = read_lock()
+            if pid and process_alive(pid) and time.time() - started < LOCK_MAX_AGE:
+                return f"process {pid}, started {time.strftime('%H:%M:%S', time.localtime(started))}"
+            try:
+                LOCK.unlink()  # the run that held it is gone
+            except OSError:
+                return "a lock file that cannot be removed"
+            continue
+        with os.fdopen(handle, "w") as stream:
+            stream.write(f"{os.getpid()} {time.time()}\n")
+        return None
+    return "a lock that another run took at the same time"
+
+
+def release_lock():
+    if read_lock()[0] == os.getpid():
+        try:
+            LOCK.unlink()
+        except OSError:
+            pass
+
+
 def run(script, game, exe, files, crop=None, keep_bmp=False):
+    holder = take_lock()
+    if holder is not None:
+        print(f"FAIL: another smoke run is active ({holder}). Two runs spoil each other: wait for it, or stop it.")
+        return 2
+    try:
+        return run_locked(script, game, exe, files, crop, keep_bmp)
+    finally:
+        release_lock()
+
+
+def run_locked(script, game, exe, files, crop=None, keep_bmp=False):
     import bmp_to_png
     work = ROOT / "work" / "smoke_run"
     if work.exists():

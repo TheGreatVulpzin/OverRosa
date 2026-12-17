@@ -41,6 +41,6 @@ Run them with `python -I` (use `python -P` for tools that need numpy).
 - `tools/sync_check.py`: tries an update from OSR in a scratch checkout. `tools/base_delta.py --write` makes `docs/base-delta.md`.
 - `tools/export_base_patches.py`: patches of the changes of OR in the base files, for SVS.
 - `tools/pack_mod.py`, `tools/model_split.py`, `tools/dds_encode.py`: the tools for mods (`docs/pack.md`, `docs/model-convert.md`).
-- `tools/smoke_script.py`: runs a text script (`tools/smoke/*.txt`) with the native smoke client and makes PNG captures, so a new capture needs no new build. `--check` tests the grammar. `tools/bmp_to_png.py` turns a BMP capture into a PNG. `tools/fuzz_local.py` runs a fuzz target on a PC with no clang.
+- `tools/smoke_script.py`: runs a text script (`tools/smoke/*.txt`) with the native smoke client and makes PNG captures, so a new capture needs no new build. `--check` tests the grammar. One run at a time: a lock file (`work/smoke_run.lock`) makes a second run stop with exit 2, because two runs share `work/smoke_run`. Never start a run with `&`: the next run would find the first one still alive. `tools/bmp_to_png.py` turns a BMP capture into a PNG. `tools/fuzz_local.py` runs a fuzz target on a PC with no clang.
 - `tools/ci/check_repo.py`: rules of the repository. Run it before each commit.
 
