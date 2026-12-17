@@ -545,7 +545,7 @@ static int script(void)
             if (!click(step->text))
                 return 0;
         } else if (!strcmp(step->word, "hold")) {
-            InterlockedExchange(&script_held, (LONG)step->b);
+            InterlockedExchange(&script_held_request, (LONG)step->b);
         } else if (!strcmp(step->word, "mark")) {
             strcpy(script_mark_name, step->text);
             script_record_count = 0;
@@ -687,23 +687,23 @@ static int script(void)
             int n, taken = 0;
             char name[SCRIPT_LINE_SIZE + 8];
 
-            InterlockedExchange(&script_held, (LONG)step->b);
+            InterlockedExchange(&script_held_request, (LONG)step->b);
             for (n = 0; n <= step->count; n++) {
                 if (n > 0 && (script_cam_follow ? !run_on_main(script_freecam_task) : 0))
                     return 0;
                 if (step->every > 0 && n % step->every == 0) {
                     snprintf(name, sizeof name, "%s_%d", step->text, taken++);
                     if (!shot(name)) {
-                        InterlockedExchange(&script_held, 0);
+                        InterlockedExchange(&script_held_request, 0);
                         return 0;
                     }
                 }
                 if (n < step->count && (!wait_screen(game_screen, 1, 0, STEP_MS, "script keys") || !script_tick())) {
-                    InterlockedExchange(&script_held, 0);
+                    InterlockedExchange(&script_held_request, 0);
                     return 0;
                 }
             }
-            InterlockedExchange(&script_held, 0);
+            InterlockedExchange(&script_held_request, 0);
         } else if (!strcmp(step->word, "shot")) {
             if (!shot(step->text))
                 return 0;

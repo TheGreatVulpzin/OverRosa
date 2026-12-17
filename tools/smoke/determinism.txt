@@ -1,0 +1,5 @@
+# A short run with no key and no capture, to compare the hash of the physics (SR_PHYS_HASH=1) between runs. Two runs with the same seed and the
+# same fixed clock must give the same hash in every frame, with the threads on or off.
+click Demo
+wait 250
+leave
