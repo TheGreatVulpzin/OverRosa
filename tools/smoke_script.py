@@ -52,8 +52,48 @@ def check_text(text):
             ok = bool(rest)
         elif word == "shot":
             ok = bool(rest) and len(rest) < 40 and not re.search(r"[/\\: ]", rest)
-        elif word in ("spawn_car", "spawn_crowd"):
+        elif word == "spawn_crowd":
             ok = bool(re.fullmatch(r"\d+", rest)) and 0 < int(rest) <= 200
+        elif word == "spawn_car":
+            parts = rest.split()
+            try:
+                ok = (len(parts) in (1, 3, 4) and re.fullmatch(r"\d+", parts[0]) and 0 < int(parts[0]) <= 200 and
+                      (len(parts) == 1 or (re.fullmatch(r"\d+", parts[1]) and re.fullmatch(r"\d+", parts[2]) and int(parts[2]) >= 1 and
+                                          int(parts[1]) + int(parts[2]) <= 13 and (len(parts) == 3 or parts[3] in ("0", "1")))))
+            except ValueError:
+                ok = False
+        elif word == "cruise":
+            parts = rest.split()
+            try:
+                ok = (len(parts) == 4 and re.fullmatch(r"\d+", parts[0]) and 0 < int(parts[0]) <= 10000 and 0 <= float(parts[1]) <= 5 and
+                      1 <= float(parts[2]) <= 300 and -90 <= float(parts[3]) <= 90)
+            except ValueError:
+                ok = False
+        elif word == "wreck":
+            ok = bool(re.fullmatch(r"\d+", rest)) and 1 <= int(rest) <= 50
+        elif word == "explode":
+            parts = rest.split()
+            try:
+                ok = len(parts) == 2 and all(0 <= float(p) <= 1 for p in parts)
+            except ValueError:
+                ok = False
+        elif word == "buy":
+            parts = rest.split()
+            ok = len(parts) == 2 and all(re.fullmatch(r"\d+", p) for p in parts) and 3 <= int(parts[0]) <= 11 and 1 <= int(parts[1]) <= 20
+        elif word == "blast":
+            parts = rest.split()
+            try:
+                ok = len(parts) == 2 and all(0 <= float(p) <= 1 for p in parts)
+            except ValueError:
+                ok = False
+        elif word == "chaos":
+            parts = rest.split()
+            try:
+                ok = (len(parts) in (4, 7) and re.fullmatch(r"\d+", parts[0]) and 0 < int(parts[0]) <= 100000 and
+                      all(0 <= float(p) <= 0.05 for p in parts[1:4]) and
+                      (len(parts) == 4 or (0 <= float(parts[4]) <= 500 and 0 <= float(parts[5]) <= 500 and 0 < float(parts[6]) <= 50)))
+            except ValueError:
+                ok = False
         elif word == "teleport":
             parts = rest.split()
             try:
@@ -139,6 +179,8 @@ def check_text(text):
                     ok = (0 < len(parts[2]) < 40 and not any(c in parts[2] for c in "/\\:") and 1 <= int(parts[3]) <= int(parts[1]))
             except ValueError:
                 ok = False
+        elif word == "cleanup":
+            ok = rest == ""
         elif word == "leave":
             ok = rest in ("", "editor")
         if not ok:

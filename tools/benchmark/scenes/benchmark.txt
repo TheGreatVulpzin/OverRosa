@@ -1,0 +1,122 @@
+# info: A walk in the Demo, then a round on a server. Vehicles and humans fall, a singularity yanks them up, and everything blows up.
+# THE BENCHMARK. One script, from calm to insane. Every mode of the test runs this same script, so the numbers of the modes can be compared part by
+# part. A "mark NAME" starts a new part, and the report gives the numbers of each part.
+#
+# 1 demo_first   the Demo in first person: reload, walk, run, turn, jump.
+# 2 demo_third   the same walk backward, in third person (the body, the spring bones and its shadow are drawn).
+# 3 setup        the menu, a server, the round, the shops. Not counted in the numbers.
+# 4 best         the best case. The player walks, a few cars land in front of it, two of them blow up. A high frame rate.
+# 5 median       the middle case. A flying camera goes down the street, a crowd and 5 to 10 vehicles fall in front of it, a soft singularity
+#                pulls them up for a moment, glass breaks.
+# 6 worst        the worst case. Vehicles and humans spawn until the game is near its limit (the bonds), the singularity yanks all of them up
+#                and swirls them, the camera flies in a circle around it, and then every vehicle explodes. The game is at a few frames a second.
+#
+# cleanup removes every vehicle and human (not the player), so a case starts clean.
+#
+# Edit any number. A step is one line: a word and its numbers. The steps are in src/standalone/client_smoke_script.inc. A speed is in units a tick,
+# a frame is 3 ticks. The game has room for 16384 bonds (a vehicle is about 100, a human about 30): the spawn steps stop before it
+# is full. spawn_car N FIRST COUNT DRIVERS: kinds 0-5 cars, 6 beamer, 7 van, 8 minivan, 9 truck, 10 trailer, 11 helicopter, 12
+# train.
+
+# ---- 1. the Demo, first person ----
+click Demo
+wait 40
+mark demo_first
+view first
+look 90 0
+keys none 10
+keys shift+r 30
+keys w 30
+keys w+shift 30
+turn 90 25 smooth
+keys w 20
+keys w+space 15
+turn -180 30 smooth
+keys w+shift 30
+keys w+space 15
+keys none 10
+
+# ---- 2. the same walk backward, third person ----
+mark demo_third
+view third
+keys none 10
+keys shift+r 30
+keys s+shift 30
+keys s+space 15
+turn 180 30 smooth
+keys s+shift 30
+keys s 20
+turn -90 25 smooth
+keys s+space 15
+keys s 30
+keys none 10
+leave
+
+# ---- 3. the menu, a server, the round, the shops ----
+mark setup
+click Start
+click Host
+click Start
+wait 120
+keys 1 10
+keys r 10
+wait 60
+buy 3 1
+buy 4 2
+buy 3 3
+buy 7 1
+teleport 0 0 60
+wait 90
+look 0 0
+view third
+
+# ---- 4. best case: walking, a few cars fall in front, two blow up ----
+mark best
+cleanup
+spawn_car 3 0 6
+spawn_crowd 4
+keys w 40
+spawn_car 2 0 3 1
+keys w+shift 40
+explode 0.05 0.10
+keys w 40
+keys none 20
+
+# ---- 5. median case: a camera flies down the street, 5 to 10 vehicles, a soft singularity ----
+# The camera moves a little in every frame and the things come in small groups, so no frame is much heavier than the last.
+mark median
+cleanup
+cruise 30 0.5 5 4
+spawn_car 8 0 10 1
+spawn_crowd 14
+cruise 25 0.5 5 4
+spawn_car 8 7 5 1
+spawn_crowd 14
+chaos 50 0.0015 0.0010 0.0010
+cruise 25 0.5 5 4
+wreck 2
+blast 0.04 0.10
+cruise 25 0.5 5 4
+
+# ---- 6. worst case: near the limit of the game, the hard yank, the flight around it, all vehicles explode ----
+mark worst
+cleanup
+view third
+wait 10
+spawn_car 12 0 13 1
+spawn_crowd 20
+wait 8
+spawn_car 12 0 13 1
+spawn_crowd 20
+spawn_car 4 11 2
+spawn_car 4 12 1
+wait 8
+blast 0.30 0.70
+wreck 2
+chaos 12 0.008 0.005 0.008 26 16 0.25
+spawn_car 12 0 13 1
+spawn_crowd 20
+explode 0.40 0.60
+chaos 8 0.004 0.004 0.006 26 16 0.2
+wait 3
+leave

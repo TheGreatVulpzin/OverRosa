@@ -33,7 +33,7 @@ def window_events(rows):
 def worst_frames(rows, count):
     print(f"\n{count} slowest frames")
     skip = {"period_ms", "work_ms", "t_ms", "win_w", "win_h", "fullscreen", "swap_interval", "ws_mb", "cpu_system_pct", "n_bonds", "n_dynamic_bonds",
-            "n_particles", "pl_x", "pl_y", "pl_z", "pl_vx", "pl_vy", "pl_vz", "pl_ground", "phys_hash", "ray_hash", "ray_steps", "ray_diff", "page_faults", "ticks_run"}
+            "n_particles", "pl_x", "pl_y", "pl_z", "pl_vx", "pl_vy", "pl_vz", "pl_ground", "phase", "h_particles", "h_humans", "h_items", "h_objects", "phys_hash", "ray_hash", "ray_steps", "ray_diff", "page_faults", "ticks_run"}
     for r in sorted(rows, key=lambda r: -float(r["period_ms"]))[:count]:
         parts = []
         for name, value in r.items():

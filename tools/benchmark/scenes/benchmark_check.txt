@@ -1,0 +1,19 @@
+# info: A short round with 24 vehicles and 24 humans, only to prove that the faster modes give the same physics as the original.
+# THE CHECK SCENE. A run that keeps the hash of the whole physical state in each frame is slow, so the physics check uses this scene and not the long
+# one. It starts straight in the round (no Demo), as the stress scene of tools/smoke/physics_stress.txt does, because that scene gave the same hash
+# in every frame for the original, run twice. Use a quiet PC: a run that is disturbed can differ from itself.
+click Start
+click Host
+click Start
+wait 150
+keys 1 10
+keys r 10
+wait 100
+teleport 0 0 60
+wait 100
+look 0 0
+spawn_car 24
+spawn_crowd 24
+wait 250
+wait 250
+leave

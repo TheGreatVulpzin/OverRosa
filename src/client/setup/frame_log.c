@@ -46,6 +46,9 @@ static uint32_t hash_words(uint32_t h, const void *data, size_t bytes)
     return h;
 }
 
+/* The hash of each table apart, kept for the log: when two runs of the same script differ, these columns say which table differs first. */
+static uint32_t hash_part[4];
+
 static uint32_t physics_hash(void)
 {
     static int on = -1;
@@ -58,6 +61,23 @@ static uint32_t physics_hash(void)
     }
     if (!on)
         return 0;
+    {
+        /* SR_PHYS_DUMP_FRAME=n writes the human and item tables at row n, so two runs that differ can be compared byte by byte. */
+        static unsigned rows;
+        const char *dump = getenv("SR_PHYS_DUMP_FRAME");
+
+        if (dump != NULL && rows++ == (unsigned)atoi(dump)) {
+            FILE *f = fopen("dump_humans.bin", "wb");
+
+            if (f) { fwrite(&sr_humans[0], sizeof(sr_humans[0]), SR_HUMAN_CAPACITY, f); fclose(f); }
+            f = fopen("dump_items.bin", "wb");
+            if (f) { fwrite(&sr_items[0], sizeof(sr_items[0]), SR_ITEM_CAPACITY, f); fclose(f); }
+        }
+    }
+    hash_part[0] = hash_words(2166136261u, &sr_particles[0], sizeof(sr_particles[0]) * (size_t)sr_numofparticles);
+    hash_part[1] = hash_words(2166136261u, &sr_humans[0], sizeof(sr_humans[0]) * SR_HUMAN_CAPACITY);
+    hash_part[2] = hash_words(2166136261u, &sr_items[0], sizeof(sr_items[0]) * SR_ITEM_CAPACITY);
+    hash_part[3] = hash_words(2166136261u, &sr_objects[0], sizeof(sr_objects[0]) * SR_OBJECT_CAPACITY);
     h = hash_words(h, &sr_particles[0], sizeof(sr_particles[0]) * (size_t)sr_numofparticles);
     h = hash_words(h, &sr_humans[0], sizeof(sr_humans[0]) * SR_HUMAN_CAPACITY);
     h = hash_words(h, &sr_items[0], sizeof(sr_items[0]) * SR_ITEM_CAPACITY);
@@ -281,6 +301,7 @@ void frame_log_zone_end(int zone)
     }
 }
 static int64_t marks[MARKS];
+volatile int frame_log_phase;
 static unsigned tick_clock[MARKS];
 
 void frame_log_mark(int point)
@@ -368,7 +389,7 @@ void frame_log_end_of_frame(void)
             enabled = 0;
             return;
         }
-        fputs("period_ms,work_ms,ticks_ms,ticks_run,tick_ms,finish_ms,swap_ms,t_ms,gpu_ms,cpu_proc_ms,cpu_system_pct,ws_mb,page_faults,win_w,win_h,fullscreen,swap_interval,affinity,priority,events,z_client,z_host,z_bullets_events,z_sprites,z_effects,z_other,z_ai,z_cycle_recv,z_players,z_physics,z_logic,z_send,z_particles,z_objects,z_cityobjects,z_humans,z_items,z_bonds,z_expire,z_spare,z_bsim,z_bsetup,z_bsetupcopy,z_bsetuphuman,z_bloopcopy,z_bhuman,z_bwheel,z_btest,z_objupdate,z_objmove,z_objcontacts,z_objlevel,z_objwheels,z_objcar,n_bonds,n_dynamic_bonds,n_particles,phys_hash,ray_hash,ray_steps,ray_diff,ab_state,g_prep,g_depth,g_sectorshadow,g_interiorshadow,g_modelshadow,g_shadowmask,g_opaque,g_alpha,g_colorrest,g_display,ss_rebuilt,is_hits,is_misses,rest_particles,all_springs,rest_springs,mv6,mv5,mv4,mv3,mv2,mv1,pl_x,pl_y,pl_z,pl_vx,pl_vy,pl_vz,pl_ground,c_menus,c_textures,c_shadowbuild,c_camera,c_framelist,c_depth,c_color,c_sound,c_display,c_flush,c_ticks,c_finish,c_swap", file);
+        fputs("period_ms,work_ms,ticks_ms,ticks_run,tick_ms,finish_ms,swap_ms,t_ms,gpu_ms,cpu_proc_ms,cpu_system_pct,ws_mb,page_faults,win_w,win_h,fullscreen,swap_interval,affinity,priority,events,z_client,z_host,z_bullets_events,z_sprites,z_effects,z_other,z_ai,z_cycle_recv,z_players,z_physics,z_logic,z_send,z_particles,z_objects,z_cityobjects,z_humans,z_items,z_bonds,z_expire,z_spare,z_bsim,z_bsetup,z_bsetupcopy,z_bsetuphuman,z_bloopcopy,z_bhuman,z_bwheel,z_btest,z_objupdate,z_objmove,z_objcontacts,z_objlevel,z_objwheels,z_objcar,n_bonds,n_dynamic_bonds,n_particles,phys_hash,ray_hash,ray_steps,ray_diff,ab_state,g_prep,g_depth,g_sectorshadow,g_interiorshadow,g_modelshadow,g_shadowmask,g_opaque,g_alpha,g_colorrest,g_display,ss_rebuilt,is_hits,is_misses,rest_particles,all_springs,rest_springs,mv6,mv5,mv4,mv3,mv2,mv1,pl_x,pl_y,pl_z,pl_vx,pl_vy,pl_vz,pl_ground,phase,h_particles,h_humans,h_items,h_objects,c_menus,c_textures,c_shadowbuild,c_camera,c_framelist,c_depth,c_color,c_sound,c_display,c_flush,c_ticks,c_finish,c_swap", file);
         for (i = FIRST_TIMER; i < sr_data_timerlist.numoftimers; i++)
             if (sr_data_timer[i].name[0] != 0)
                 fprintf(file, ",%s", sr_data_timer[i].name);
@@ -425,6 +446,8 @@ void frame_log_end_of_frame(void)
             const LocalHuman lh = local_human();
 
             fprintf(file, ",%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%d", (double)lh.pos[0], (double)lh.pos[1], (double)lh.pos[2], (double)lh.vel[0], (double)lh.vel[1], (double)lh.vel[2], lh.on_ground);
+            fprintf(file, ",%d", frame_log_phase);
+            fprintf(file, ",%u,%u,%u,%u", hash_part[0], hash_part[1], hash_part[2], hash_part[3]);
         }
         for (i = 0; i < CPU_STAGES; i++) {
             fprintf(file, ",%.2f", (double)cpu_total[i] * to_ms);

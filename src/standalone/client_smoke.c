@@ -298,6 +298,7 @@ void __cdecl SDL_GL_SwapWindow(void *window)
         shot_ok = capture_buffer(window);
         shot_done = shot_request;
     }
+    video_frame(window);
     frame.number++;
     sample_player();
     frame.window = window;

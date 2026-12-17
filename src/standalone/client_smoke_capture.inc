@@ -184,6 +184,85 @@ static int capture_buffer(void *window)
     return valid || fail("capture is all black or one color");
 }
 
+/* SR_SMOKE_VIDEO=file.mp4 sends every drawn frame to ffmpeg (SR_SMOKE_FFMPEG is its path, SR_SMOKE_VIDEO_FPS the pace, 20 by default). A run with a fixed
+ * frame step (SR_FIXED_FRAME_MS) has the same pace in the video at any speed of the PC, so a slow recording is still smooth. If the pipe breaks, the
+ * recording stops and the run goes on. This is for a run that nobody measures: the read back of each frame costs time. */
+static HANDLE video_pipe, video_process;
+static int video_state; /* 0 not started, 1 recording, 2 off */
+
+static void video_close(void)
+{
+    if (video_pipe) { CloseHandle(video_pipe); video_pipe = NULL; }
+    if (video_process) { WaitForSingleObject(video_process, 60000); CloseHandle(video_process); video_process = NULL; }
+}
+
+static void video_start(int width, int height)
+{
+    const char *file = getenv("SR_SMOKE_VIDEO"), *tool = getenv("SR_SMOKE_FFMPEG"), *rate = getenv("SR_SMOKE_VIDEO_FPS");
+    char command[1024];
+    SECURITY_ATTRIBUTES inherit = {sizeof inherit, NULL, TRUE};
+    STARTUPINFOA startup;
+    PROCESS_INFORMATION info;
+    HANDLE read_end = NULL, write_end = NULL, null_file;
+
+    video_state = 2;
+    if (!file || !*file) return;
+    if (!tool || !*tool) tool = "ffmpeg";
+    if (!CreatePipe(&read_end, &write_end, &inherit, 1 << 20)) return;
+    SetHandleInformation(write_end, HANDLE_FLAG_INHERIT, 0);
+    null_file = CreateFileA("NUL", GENERIC_WRITE, FILE_SHARE_WRITE, &inherit, OPEN_EXISTING, 0, NULL);
+    memset(&startup, 0, sizeof startup);
+    startup.cb = sizeof startup;
+    startup.dwFlags = STARTF_USESTDHANDLES;
+    startup.hStdInput = read_end;
+    startup.hStdOutput = startup.hStdError = null_file;
+    snprintf(command, sizeof command, "\"%s\" -y -loglevel error -f rawvideo -pix_fmt rgb24 -s %dx%d -r %s -i - -vf vflip,scale=trunc(iw/2)*2:trunc(ih/2)*2 "
+             "-c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p \"%s\"", tool, width, height, rate && *rate ? rate : "20", file);
+    if (CreateProcessA(NULL, command, NULL, NULL, TRUE, CREATE_NO_WINDOW, NULL, NULL, &startup, &info)) {
+        CloseHandle(info.hThread);
+        video_process = info.hProcess;
+        video_pipe = write_end;
+        write_end = NULL;
+        video_state = 1;
+        atexit(video_close);
+        fprintf(stderr, "SMOKE video recording to %s (%dx%d)\n", file, width, height);
+    } else {
+        fprintf(stderr, "SMOKE video: cannot start %s\n", tool);
+    }
+    if (write_end) CloseHandle(write_end);
+    CloseHandle(read_end);
+    if (null_file != INVALID_HANDLE_VALUE) CloseHandle(null_file);
+}
+
+static void video_frame(void *window)
+{
+    int width = 0, height = 0, read_buffer, alignment;
+    unsigned char *rgb;
+    DWORD written = 0;
+    size_t bytes;
+
+    if (video_state == 2) return;
+    drawable_size(window, &width, &height);
+    if (width <= 0 || height <= 0 || width > MAX_DIMENSION || height > MAX_DIMENSION) return;
+    if (video_state == 0) {
+        video_start(width, height);
+        if (video_state != 1) return;
+    }
+    bytes = (size_t)width * height * 3;
+    rgb = (unsigned char *)malloc(bytes);
+    if (!rgb) return;
+    glGetIntegerv(GL_READ_BUFFER, &read_buffer); glGetIntegerv(GL_PACK_ALIGNMENT, &alignment);
+    glReadBuffer(GL_BACK); glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glReadPixels(0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, rgb);
+    glPixelStorei(GL_PACK_ALIGNMENT, alignment); glReadBuffer(read_buffer);
+    if (!WriteFile(video_pipe, rgb, (DWORD)bytes, &written, NULL) || written != bytes) {
+        fprintf(stderr, "SMOKE video: the pipe broke, the recording stops\n");
+        video_close();
+        video_state = 2;
+    }
+    free(rgb);
+}
+
 uint32_t __cdecl SDL_GetRelativeMouseState(int *x, int *y)
 {
     if (!relative_state) relative_state = (unsigned (__cdecl *)(int *, int *))real_function("SDL2.dll", "SDL_GetRelativeMouseState");
