@@ -11,6 +11,7 @@
 #include "menu/overrosa_join.h"
 #include "setup/tick_thread.h"
 #include "setup/ab_switch.h"
+#include "setup/bond_islands.h"
 #include "server.h"
 #include <stdio.h>
 #include <string.h>
@@ -96,6 +97,7 @@ void __cdecl loadsaveoptions(int save)
     option_int(&sr_data_option.swap_interval, "vsync=", save, file);
     option_int(&cl_overrosa_enabled, "overrosa=", save, file);
     option_int(&cl_multithreading, "multithreading=", save, file);
+    option_int(&cl_solver_threads, "solverthreads=", save, file);
     option_int(&cl_shadow_models, "shadowmodels=", save, file);
     option_int(&cl_shadow_buildings, "shadowbuildings=", save, file);
     option_int(&cl_shadow_interiors, "shadowinteriors=", save, file);

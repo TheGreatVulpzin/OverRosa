@@ -190,8 +190,8 @@ def ladder_chart(title, runs, names, meta, out):
     return True
 
 
-def timeline_chart(runs, meta, out):
-    """FPS of every frame of the scene, one line for each mode (log scale), with the parts of the scene named on top."""
+def timeline_chart(runs, meta, out, log=True):
+    """FPS of every frame of the scene, one line for each mode, with the parts of the scene named on top. The scale is a log scale, or a plain scale from 0 to 200 FPS."""
     modes = [m for m in MODE_ORDER if runs.best_key(m) is not None]
     if not modes:
         return False
@@ -203,8 +203,10 @@ def timeline_chart(runs, meta, out):
     plot_w, plot_h = width - left - right, base - top
 
     def y_of(fps):
+        if not log:
+            return base - plot_h * max(0.0, min(200.0, fps)) / 200.0
         return base - plot_h * math.log10(max(1.0, min(200.0, fps))) / hi
-    for fps in (1, 2, 5, 10, 20, 50, 100):
+    for fps in ((1, 2, 5, 10, 20, 50, 100) if log else (0, 25, 50, 75, 100, 125, 150, 175, 200)):
         canvas.rect(left, y_of(fps), plot_w, 1, ch.GRID)
         canvas.text(left - 8 - 6 * len(str(fps)), y_of(fps) - 4, str(fps), ch.DIM, 1)
     keys = {m: runs.best_key(m) for m in modes}
@@ -237,7 +239,7 @@ def timeline_chart(runs, meta, out):
         canvas.rect(x, 98, 14, 14, MODE_COLORS[m])
         canvas.text(x + 20, 101, MODE_NAMES[m], ch.INK, 1)
         x += 40 + 7 * len(MODE_NAMES[m])
-    canvas.text(40, base + 24, "ONE LINE FOR EACH MODE: THE FPS OF THE FRAMES OF ONE RUN, ON A LOG SCALE. A HIGHER LINE IS BETTER.", ch.DIM, 1)
+    canvas.text(40, base + 24, "ONE LINE FOR EACH MODE: THE FPS OF THE FRAMES OF ONE RUN, ON A %s SCALE. A HIGHER LINE IS BETTER." % ("LOG" if log else "PLAIN"), ch.DIM, 1)
     canvas.rect(left, base, plot_w, 2, ch.GRID)
     canvas.save(out)
     return True
@@ -372,7 +374,8 @@ def main(argv):
         out = "chart_part_%s.png" % name
         if ladder_chart("PART " + name.upper(), runs, (name,), meta, os.path.join(folder, out)):
             made.append(out)
-    for fn, out in ((timeline_chart, "chart_timeline.png"), (scaling_chart, "chart_threads.png")):
+    for fn, out in ((timeline_chart, "chart_timeline.png"), (lambda r, m, o: timeline_chart(r, m, o, False), "chart_timeline_linear.png"),
+                    (scaling_chart, "chart_threads.png")):
         if fn(runs, meta, os.path.join(folder, out)):
             made.append(out)
     made += profile_charts(runs, meta, folder)
