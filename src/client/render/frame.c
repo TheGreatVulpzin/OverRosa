@@ -122,6 +122,9 @@ static void setup_view(void)
     scaleaddvectors(&cl_data_world_position, &cl_data_world_position, &cl_data_audio_camera.pos, 0.0001f);
 }
 
+/* A test sets the tilt of the sun while the game runs (the step sun of the smoke script). Negative means the sun of the game. */
+double cl_sun_tilt_test = -1.0;
+
 /* Point light 0 at the sun. The tilt is the angle from straight up. */
 static void setup_light(void)
 {
@@ -145,6 +148,8 @@ static void setup_light(void)
         /* A round has the sun almost at the zenith. SR_SUN_TILT is its angle from the zenith in degrees, for a test with the long shadows of a low sun. */
         if (forced >= 0.0)
             tilt = (float)forced;
+        if (cl_sun_tilt_test >= 0.0)
+            tilt = (float)(cl_sun_tilt_test * 3.14159265358979 / 180.0);
         if (spin != 0.0) {
             turned += spin * 3.14159265358979 / 180.0;
             heading += turned;

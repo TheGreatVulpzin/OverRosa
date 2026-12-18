@@ -115,6 +115,13 @@ def check_text(text):
                 ok = len(parts) == 2 and -180 <= float(parts[0]) <= 180 and -90 <= float(parts[1]) <= 90
             except ValueError:
                 ok = False
+        elif word == "sun":
+            try:
+                ok = 0 <= float(rest) <= 90
+            except ValueError:
+                ok = False
+        elif word == "shadows":
+            ok = bool(re.fullmatch(r"[01] [01] [01]", rest))
         elif word == "gametype":
             ok = bool(re.fullmatch(r"[0-4]", rest))
         elif word == "freecam" and rest.startswith("sky "):

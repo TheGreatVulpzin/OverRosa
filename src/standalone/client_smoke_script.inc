@@ -35,6 +35,9 @@
  *                               amount and keeps its speed, so the body is whole at the new place. Use a wait after it so the body settles.
  *   gametype N                  set the game mode (0 and 2 are the demos, 3 the round, 4 the world) before the host screen starts the game. Use it
  *                               between "click Host" and the last "click Start"
+ *   sun DEG                     set the angle of the sun from straight up, 0 to 90 degrees (a low sun gives long shadows and a red light), while the game runs
+ *   shadows MODELS BUILDINGS INTERIORS
+ *                               set the three shadow buttons of the options (1 on, 0 off) while the game runs
  *   look YAW PITCH              turn the view of the local player, in degrees (yaw -180 to 180, pitch -90 to 90, a negative pitch looks up)
  *   aim                         raise the held weapon, as the mouse wheel does twice
  *   view first|third            third is the debug view of the key X: the camera is 4 units behind the head and does not turn, so a turn
@@ -93,6 +96,8 @@ static float script_teleport[3];
 static int script_spawn_count, script_gametype;
 static float script_yaw, script_pitch, script_turn;
 static int script_third, script_view_player;
+extern double cl_sun_tilt_test;
+extern int cl_shadow_models, cl_shadow_buildings, cl_shadow_interiors;
 static float script_cam_angle, script_cam_dist, script_cam_up;
 static int script_cam_follow;
 static float script_fly[3], script_fly_yaw;
@@ -874,6 +879,9 @@ static int script_read(const char *path)
         } else if (!strcmp(step->word, "spawn_crowd") && sscanf(text, "%d", &step->count) == 1 &&
                    step->count > 0 && step->count <= 200) {
         } else if (!strcmp(step->word, "gametype") && sscanf(text, "%d", &step->count) == 1 && step->count >= 0 && step->count <= 4) {
+        } else if (!strcmp(step->word, "sun") && sscanf(text, "%f", &step->a) == 1 && step->a >= 0.0f && step->a <= 90.0f) {
+        } else if (!strcmp(step->word, "shadows") && sscanf(text, "%d %f %f", &step->count, &step->b, &step->c) == 3 &&
+                   step->count >= 0 && step->count <= 1 && (step->b == 0.0f || step->b == 1.0f) && (step->c == 0.0f || step->c == 1.0f)) {
         } else if (!strcmp(step->word, "wait") && sscanf(text, "%d", &step->count) == 1 && step->count > 0 && step->count <= 100000) {
         } else if (!strcmp(step->word, "spawn_human") && sscanf(text, "%f %f", &step->a, &step->b) == 2 && step->a > 0.5f &&
                    step->a < 100.0f && step->b > -10.0f && step->b < 10.0f) {
@@ -1085,6 +1093,12 @@ static int script(void)
                 if (!run_on_main(script_chaos_task) || !wait_screen(game_screen, 1, 0, STEP_MS, "script chaos") || !script_tick())
                     return 0;
             }
+        } else if (!strcmp(step->word, "sun")) {
+            cl_sun_tilt_test = step->a;
+        } else if (!strcmp(step->word, "shadows")) {
+            cl_shadow_models = step->count;
+            cl_shadow_buildings = (int)step->b;
+            cl_shadow_interiors = (int)step->c;
         } else if (!strcmp(step->word, "gametype")) {
             script_gametype = step->count;
             if (!run_on_main(script_gametype_task))

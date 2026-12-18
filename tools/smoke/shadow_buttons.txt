@@ -1,0 +1,58 @@
+# The three shadow buttons seen live, with no restart: model shadows (people and vehicles), building shadows (the outside of the city) and interior
+# shadows (the inside of a building). The player stands inside a building with big window openings and is seen from behind in the third person view.
+# The step sun sets the angle of the sun and the step shadows sets the three buttons, so one run gives every capture.
+# Compare the capture with all shadows on against the same sun with one button off, with tools/png_diff.py, to see what that button removes.
+#   SR_DEBUGIT=1 SR_FIXED_FRAME_MS=16 python -I tools/smoke_script.py --game work/orig_game tools/smoke/shadow_buttons.txt
+click Start
+click Host
+click Start
+wait 400
+keys 1 10
+keys r 10
+wait 300
+teleport 40 3 0
+wait 300
+look 90 0
+view third
+wait 200
+sun 20
+shadows 1 1 1
+wait 40
+shot s20_all
+shadows 0 1 1
+wait 40
+shot s20_nomodel
+shadows 1 0 1
+wait 40
+shot s20_nobuilding
+shadows 1 1 0
+wait 40
+shot s20_nointerior
+sun 50
+shadows 1 1 1
+wait 40
+shot s50_all
+shadows 0 1 1
+wait 40
+shot s50_nomodel
+shadows 1 0 1
+wait 40
+shot s50_nobuilding
+shadows 1 1 0
+wait 40
+shot s50_nointerior
+sun 80
+shadows 1 1 1
+wait 40
+shot s80_all
+shadows 0 1 1
+wait 40
+shot s80_nomodel
+shadows 1 0 1
+wait 40
+shot s80_nobuilding
+shadows 1 1 0
+wait 40
+shot s80_nointerior
+shadows 1 1 1
+leave
