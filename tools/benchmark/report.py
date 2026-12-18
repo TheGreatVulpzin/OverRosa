@@ -124,34 +124,58 @@ def first_difference(a, b):
     return None
 
 
+def player_start(rows):
+    """The first frame where the player has a position. The round start of a run can land one frame earlier or later than in another run
+    (the host and the client talk through the network), so the hash of two runs is compared from this frame on."""
+    for i, r in enumerate(rows):
+        try:
+            if float(r.get("pl_x", 0) or 0) != 0.0:
+                return i
+        except ValueError:
+            pass
+    return 0
+
+
+def aligned_difference(a, b):
+    """The first difference of two runs counted from the start of the player, and the shift of that start in frames: (index, shift)."""
+    sa, sb = player_start(a), player_start(b)
+    return first_difference([r["phys_hash"] for r in a[sa:]], [r["phys_hash"] for r in b[sb:]]), sb - sa
+
+
 def hash_verdicts(folder, jobs):
     """For each scene: the original game against itself (the noise of the run), then each faster mode against the original."""
     by_scene = {}
     for job in jobs:
         if job["ok"] == "1" and job["hash"] == "1":
             with open(os.path.join(folder, job["id"] + ".csv"), newline="") as handle:
-                by_scene.setdefault(job["scene"], []).append((job["mode"], [r["phys_hash"] for r in csv.DictReader(handle)]))
+                by_scene.setdefault(job["scene"], []).append((job["mode"], list(csv.DictReader(handle))))
     lines = []
     for scene, runs in by_scene.items():
         originals = [h for m, h in runs if m == "vanilla"]
         if len(originals) < 1 or len(runs) < 2:
             continue
         base = originals[0]
-        noise = first_difference(base, originals[1]) if len(originals) > 1 else None
+        noise = None
         if len(originals) > 1:
-            lines.append("  %-7s original against original: %s" % (scene, "SAME in every frame" if noise is None else "differs from frame %d (the run is not exact on this PC)" % noise))
-        for mode, hashes in runs:
+            noise, shift = aligned_difference(base, originals[1])
+            note = "" if shift == 0 else " (the round started %d frame%s %s)" % (abs(shift), "" if abs(shift) == 1 else "s", "later" if shift > 0 else "earlier")
+            lines.append("  %-7s original against original: %s%s" % (scene, "SAME in every frame from the start of the player" if noise is None else
+                         "differs from frame %d after the start of the player (the run is not exact on this PC)" % noise, note))
+        for mode, rows in runs:
             if mode == "vanilla":
                 continue
-            # The original does not always repeat itself on this PC (a start-up difference), so a mode passes when it equals any run of the original.
-            wheres = [first_difference(o, hashes) for o in originals]
-            if any(w is None for w in wheres):
-                n = [i for i, w in enumerate(wheres) if w is None][0] + 1
-                lines.append("  %-7s %-6s against original: SAME in every frame (%d frames, as the original run %d)" % (scene, mode, min(len(base), len(hashes)), n))
+            # The original does not always repeat itself on this PC, so a mode passes when it equals any run of the original.
+            results = [aligned_difference(o, rows) for o in originals]
+            same = [i for i, (w, _) in enumerate(results) if w is None]
+            frames = min(len(base), len(rows))
+            if same:
+                shift = results[same[0]][1]
+                note = "" if shift == 0 else ", the round started %d frame%s %s" % (abs(shift), "" if abs(shift) == 1 else "s", "later" if shift > 0 else "earlier")
+                lines.append("  %-7s %-6s against original: SAME in every frame from the start of the player (%d frames, as the original run %d%s)" % (scene, mode, frames, same[0] + 1, note))
             else:
-                where = max(wheres)
-                lines.append("  %-7s %-6s against original: differs from frame %d of %d%s" % (scene, mode, where, min(len(base), len(hashes)),
-                             "  (the original differs from itself at frame %d, so this can be noise)" % noise if noise is not None else ""))
+                where = max(w for w, _ in results)
+                lines.append("  %-7s %-6s against original: differs from frame %d after the start of the player%s" % (scene, mode, where,
+                             "  (the original differs from itself at frame %d after it, so this can be noise)" % noise if noise is not None else ""))
     return lines
 
 
