@@ -20,6 +20,7 @@
 #include "native/lan.h"
 #include "player.h"
 #include "setup/tick_thread.h"
+#include "setup/ab_switch.h"
 #include "server.h"
 #include "input/key_events.h"
 #include "editor/building.h"
@@ -524,6 +525,8 @@ static void options_items(int *fullscreen, int *page, int *mode)
     createmenubutton("Set CPU affinity", 320.0f, 340.0f, 160.0f, 20.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(OPTION_TOGGLE, &sr_data_option.setcpuaffinity, 1);
 #endif
+    createmenubutton("Quality 0 to 2", 320.0f, 380.0f, 160.0f, 20.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(OPTION_SLIDER, &cl_quality, 0, 2, 1);
     createmenubutton("Ambient Occlusion", 320.0f, 360.0f, 160.0f, 20.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(OPTION_TOGGLE, &sr_data_option.occlusion, 1);
 }

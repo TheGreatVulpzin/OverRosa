@@ -42,6 +42,15 @@ enum {
  * Without the variables, nothing is skipped and the cost is one test of an integer. */
 int ab_skip(int pass);
 
+/* The quality level of the player: 0 low, 1 medium, 2 high (the default). SR_QUALITY=n in the environment wins, so a test can set it with no menu. */
+extern int cl_quality;
+
+/* 1 when the quality level takes this pass away: the shadow volumes of the models at level 1 and 0, all the shadow volumes at level 0. */
+int quality_skip(int pass);
+
+/* 1 when the quality level allows ambient occlusion (only the high level does). The option of the menu still has to be on. */
+int quality_allows_occlusion(void);
+
 /* Call it once for each frame, at the end. */
 void ab_frame(void);
 

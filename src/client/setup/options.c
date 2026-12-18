@@ -10,6 +10,7 @@
 #include "native/window_modes.h"
 #include "menu/overrosa_join.h"
 #include "setup/tick_thread.h"
+#include "setup/ab_switch.h"
 #include "server.h"
 #include <stdio.h>
 #include <string.h>
@@ -95,6 +96,7 @@ void __cdecl loadsaveoptions(int save)
     option_int(&sr_data_option.swap_interval, "vsync=", save, file);
     option_int(&cl_overrosa_enabled, "overrosa=", save, file);
     option_int(&cl_multithreading, "multithreading=", save, file);
+    option_int(&cl_quality, "quality=", save, file);
     option_string(sr_master_override, "masterserverip=", MASTER_OVERRIDE_SIZE - 1, save, file);
 #endif
     INT_SETTING(config, joystick, "joystick");

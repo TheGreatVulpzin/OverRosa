@@ -298,7 +298,9 @@ def run_locked(script, game, exe, files, crop=None, keep_bmp=False):
         env["SR_SMOKE_CROP"] = crop
     env.setdefault("SR_SEED", "1")
     env.setdefault("SR_FIXED_FRAME_MS", "16.6667")
-    env.update(SR_SMOKE="script", SR_SMOKE_SCRIPT=str(Path(script).resolve()), SR_SMOKE_OUTPUT=str(out), SR_SMOKE_SHOTS="*", SR_TRACE="3")
+    env.update(SR_SMOKE="script", SR_SMOKE_SCRIPT=str(Path(script).resolve()), SR_SMOKE_OUTPUT=str(out), SR_TRACE="3")
+    # A value of SR_SMOKE_SHOTS that is already in the environment wins: a run that only times the game sets it to "none", because a capture of each frame costs time.
+    env.setdefault("SR_SMOKE_SHOTS", "*")
     log = open(work / "run.log", "w")
     result = subprocess.run([str(exe)], cwd=work, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=600)
     log.close()
