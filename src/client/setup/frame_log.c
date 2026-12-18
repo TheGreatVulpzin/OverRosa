@@ -363,6 +363,19 @@ void frame_log_window_event(int kind, int data1, int data2)
 
 void frame_log_end_of_frame(void)
 {
+    {
+        /* SR_MEM_PAGES=n writes the pages of .data that are in memory every n frames (mem_pages.bin), for tools/mem_tables.py. */
+        static int every = -1;
+        static unsigned count;
+
+        if (every < 0) {
+            const char *v = getenv("SR_MEM_PAGES");
+
+            every = v != NULL ? atoi(v) : 0;
+        }
+        if (every > 0 && ++count % (unsigned)every == 0)
+            frame_log_win_dump_pages("mem_pages.bin");
+    }
     static FILE *file;
     static int64_t last;
     static int frames;
