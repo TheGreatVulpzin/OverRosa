@@ -525,10 +525,17 @@ static void options_items(int *fullscreen, int *page, int *mode)
     createmenubutton("Set CPU affinity", 320.0f, 340.0f, 160.0f, 20.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(OPTION_TOGGLE, &sr_data_option.setcpuaffinity, 1);
 #endif
-    createmenubutton("Quality 0 to 2", 320.0f, 380.0f, 160.0f, 20.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
-    setmenuitem(OPTION_SLIDER, &cl_quality, 0, 2, 1);
     createmenubutton("Ambient Occlusion", 320.0f, 360.0f, 160.0f, 20.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(OPTION_TOGGLE, &sr_data_option.occlusion, 1);
+#ifdef SR_CLIENT_NATIVE
+    /* Three shadow buttons. They change only the draw. */
+    createmenubutton("Model Shadows", 320.0f, 380.0f, 160.0f, 20.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(OPTION_TOGGLE, &cl_shadow_models, 1);
+    createmenubutton("Building Shadows", 320.0f, 400.0f, 160.0f, 20.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(OPTION_TOGGLE, &cl_shadow_buildings, 1);
+    createmenubutton("Interior Shadows", 320.0f, 420.0f, 160.0f, 20.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(OPTION_TOGGLE, &cl_shadow_interiors, 1);
+#endif
 }
 
 /* The resolution header and the driver texts of OpenGL and OpenAL. */

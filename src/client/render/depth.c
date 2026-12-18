@@ -95,7 +95,7 @@ void __cdecl renderframedepth(void)
 {
     const ClientRenderOptions *options = (const ClientRenderOptions *)&sr_data_option;
     int debug_shadows = sr_data_debugit && !cl_data_audio_input_blocked && cl_data_keyboard[14];
-    int occlusion = options->ambient_occlusion && quality_allows_occlusion();
+    int occlusion = options->ambient_occlusion;
     int i;
     starttimer(sr_data_timerlist.renderdepth);
     frame_log_gpu_stage(GPU_STAGE_DEPTH);
@@ -147,15 +147,15 @@ void __cdecl renderframedepth(void)
     }
     depth_program(PROGRAM_SHADOW);
     frame_log_gpu_stage(GPU_STAGE_SECTORSHADOW);
-    if (!ab_skip(AB_SECTORSHADOW) && !quality_skip(AB_SECTORSHADOW))
+    if (!ab_skip(AB_SECTORSHADOW) && !shadow_option_off(AB_SECTORSHADOW))
         render_areasectorshadow();
     glEnableClientState(ARRAY_POSITION);
     frame_log_gpu_stage(GPU_STAGE_INTERIORSHADOW);
     for (i = 0; i < cl_data_sector_count; ++i)
-        if (!ab_skip(AB_INTERIORSHADOW) && !quality_skip(AB_INTERIORSHADOW))
+        if (!ab_skip(AB_INTERIORSHADOW) && !shadow_option_off(AB_INTERIORSHADOW))
             render_sector_interior_shadow2(cl_data_sector_list[i]);
     frame_log_gpu_stage(GPU_STAGE_MODELSHADOW);
-    if (!sr_data_debug.world_view && !ab_skip(AB_MODELSHADOW) && !quality_skip(AB_MODELSHADOW))
+    if (!sr_data_debug.world_view && !ab_skip(AB_MODELSHADOW) && !shadow_option_off(AB_MODELSHADOW))
         for (i = 0; i < cl_data_frame_model_count; ++i) {
             const FrameEntry *entry = &cl_data_frame_models[i];
             if (entry->flags & 1)

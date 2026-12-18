@@ -96,7 +96,9 @@ void __cdecl loadsaveoptions(int save)
     option_int(&sr_data_option.swap_interval, "vsync=", save, file);
     option_int(&cl_overrosa_enabled, "overrosa=", save, file);
     option_int(&cl_multithreading, "multithreading=", save, file);
-    option_int(&cl_quality, "quality=", save, file);
+    option_int(&cl_shadow_models, "shadowmodels=", save, file);
+    option_int(&cl_shadow_buildings, "shadowbuildings=", save, file);
+    option_int(&cl_shadow_interiors, "shadowinteriors=", save, file);
     option_string(sr_master_override, "masterserverip=", MASTER_OVERRIDE_SIZE - 1, save, file);
 #endif
     INT_SETTING(config, joystick, "joystick");

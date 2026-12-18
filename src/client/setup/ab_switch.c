@@ -11,34 +11,19 @@ static const char *const names[AB_PASSES] = {
     "scissor", "ssbuild", "ssupload", "isbuild", "isdraw", "msbuild", "msdraw", "overlay", "display", "nocache", "nocacheis", "oldsolver"
 };
 
-int cl_quality = 2;
+int cl_shadow_models = 1;
+int cl_shadow_buildings = 1;
+int cl_shadow_interiors = 1;
 
-static int quality_level(void)
+int shadow_option_off(int pass)
 {
-    static int env = -2;
-
-    if (env == -2) {
-        const char *value = getenv("SR_QUALITY");
-
-        env = value != NULL && value[0] >= '0' && value[0] <= '2' ? value[0] - '0' : -1;
-    }
-    return env >= 0 ? env : cl_quality;
-}
-
-int quality_skip(int pass)
-{
-    int level = quality_level();
-
     if (pass == AB_MODELSHADOW)
-        return level < 2;
-    if (pass == AB_SECTORSHADOW || pass == AB_INTERIORSHADOW)
-        return level < 1;
+        return !cl_shadow_models;
+    if (pass == AB_SECTORSHADOW)
+        return !cl_shadow_buildings;
+    if (pass == AB_INTERIORSHADOW)
+        return !cl_shadow_interiors;
     return 0;
-}
-
-int quality_allows_occlusion(void)
-{
-    return quality_level() >= 2;
 }
 
 static int ready;
