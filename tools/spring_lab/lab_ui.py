@@ -72,11 +72,12 @@ class App:
         self.chain_tree.pack(fill="x")
         self.chain_tree.bind("<<TreeviewSelect>>", self.on_chain_select)
         self.v_stiff, self.v_drag, self.v_grav, self.v_joints = tk.DoubleVar(), tk.DoubleVar(), tk.DoubleVar(), tk.StringVar()
-        for label, var, hi in (("stiffness", self.v_stiff, 4.0), ("drag", self.v_drag, 1.0), ("gravity", self.v_grav, 20.0)):
+        self.v_angle = tk.DoubleVar()
+        for label, var, lo, hi in (("stiffness", self.v_stiff, 0, 4.0), ("drag", self.v_drag, 0, 1.0), ("gravity", self.v_grav, 0, 20.0), ("max angle", self.v_angle, 0, 120.0)):
             row = ttk.Frame(f)
             row.pack(fill="x")
             ttk.Label(row, text=label, width=10).pack(side="left")
-            tk.Scale(row, from_=0, to=hi, resolution=0.01, orient="horizontal", variable=var, length=170, command=lambda _v: self.on_chain_edit()).pack(side="left")
+            tk.Scale(row, from_=lo, to=hi, resolution=1.0 if label == "max angle" else 0.01, orient="horizontal", variable=var, length=170, command=lambda _v: self.on_chain_edit()).pack(side="left")
         self.entry_row(f, "joints", self.v_joints, 24)
         ttk.Button(f, text="Apply joints", command=self.apply_joints).pack(fill="x")
         ttk.Label(f, text="Colliders this chain hits (select many):").pack(anchor="w")
@@ -326,6 +327,7 @@ class App:
         self.v_stiff.set(c["stiffness"])
         self.v_drag.set(c["drag"])
         self.v_grav.set(c["gravity"])
+        self.v_angle.set(c.get("max_angle", 0.0))
         self.v_joints.set(",".join(map(str, c["joints"])))
         self.mask_list.delete(0, "end")
         for k, cl in enumerate(self.lab.model.colliders):
@@ -340,6 +342,8 @@ class App:
             return
         c = self.lab.model.chains[i]
         c["stiffness"], c["drag"], c["gravity"] = float(self.v_stiff.get()), float(self.v_drag.get()), float(self.v_grav.get())
+        angle = float(self.v_angle.get())
+        c["max_angle"] = 0.0 if angle < 5.0 else angle
         self.changed_spring(i)
 
     def on_mask_edit(self):
@@ -384,7 +388,7 @@ class App:
         if len(joints) < 2:
             messagebox.showinfo("New chain", "The selected joint has no child. Pick a joint that has children, or write the joints by hand.")
             return
-        m.chains.append({"joints": joints, "stiffness": 0.5, "drag": 0.2, "gravity": 2.0, "mask": 0})
+        m.chains.append({"joints": joints, "stiffness": 0.5, "drag": 0.2, "gravity": 2.0, "mask": 0, "max_angle": 0.0})
         self.changed_spring(len(m.chains) - 1, structure=True)
 
     def delete_chain(self):
@@ -404,7 +408,7 @@ class App:
         src = m.chains[i]
         for c in m.chains:
             if c is not src and c["joints"][0] == src["joints"][0]:
-                c.update(stiffness=src["stiffness"], drag=src["drag"], gravity=src["gravity"], mask=src["mask"])
+                c.update(stiffness=src["stiffness"], drag=src["drag"], gravity=src["gravity"], mask=src["mask"], max_angle=src.get("max_angle", 0.0))
         self.changed_spring(i)
 
     def changed_spring(self, keep, structure=False):

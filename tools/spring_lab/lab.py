@@ -85,7 +85,7 @@ class Lab:
         if self.sim:
             self.sim.close()
         self.join_arrays()
-        data = self.model.parts[0].to_bytes(self.model.spring_bytes())
+        data = self.model.parts[0].to_bytes(self.model.spring_bytes(), self.model.limit_bytes())
         why = ls.check_bytes(self.lib, data)
         self.error = why
         if why:

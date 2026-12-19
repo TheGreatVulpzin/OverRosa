@@ -86,7 +86,9 @@ def add(data_in, folder, words, axes="x,y,z", bones_text="", use_bones=True, log
             raise sc.SkinError(f"{f.name} has no skeleton")
         out = bytearray(header)
         for tag, body in chunks:
-            out += mc.chunk(tag, body)
+            # The chunk SPLM has one angle for each chain of the old SPRG, so it does not fit the new chains.
+            if tag != b"SPLM":
+                out += mc.chunk(tag, body)
         out += mc.chunk(b"SPRG", chunk)
         f.write_bytes(bytes(out))
     log(f"{struct.unpack_from('<I', chunk)[0]} chains written to {len(files)} files")

@@ -255,6 +255,22 @@ static void place_at_rest(SpringState *state, int chain, const SkinSkeleton *ske
     }
 }
 
+/* The cosine of the largest turn of chain c: the number in the chunk SPLM, or the default when the chunk is not there or says 0. */
+static float chain_limit_cos(const CsmView *view, uint32_t c)
+{
+    float degrees = 0.0f;
+
+    if (view->have_spring_limit && view->spring_limit != NULL) {
+        const uint8_t *at = view->spring_limit + 4 + (size_t)c * 4;
+        uint32_t bits = (uint32_t)at[0] | (uint32_t)at[1] << 8 | (uint32_t)at[2] << 16 | (uint32_t)at[3] << 24;
+
+        memcpy(&degrees, &bits, 4);
+    }
+    if (!(degrees >= MEDIA_SPLM_MIN_DEGREES && degrees <= MEDIA_SPLM_MAX_DEGREES))
+        return SPRING_MAX_TURN_COS;
+    return cosf(degrees * 3.14159265f / 180.0f);
+}
+
 int skin_spring_step(SpringState *state, const SkinSkeleton *skeleton, const CsmView *view, const SkinJoint *pose, float dt, const float *shift,
                      const float down[3], SkinJoint *out)
 {
@@ -436,20 +452,21 @@ int skin_spring_step(SpringState *state, const SkinSkeleton *skeleton, const Csm
                         /* The limit of the turn: the direction of the segment keeps within SPRING_MAX_TURN_COS of its rest direction in the frame of the
                          * pivot. If it is beyond, it is put on the edge of that cone, on the plane of the two directions. */
                         float rest_dir[3], along, side[3], side_len;
+                        const float limit_cos = chain_limit_cos(view, c);
 
                         mat_vec(rest_dir, pose[ids[0]].r, segment);
                         for (k = 0; k < 3; k++)
                             rest_dir[k] /= length;
                         along = rest_dir[0] * to[0] + rest_dir[1] * to[1] + rest_dir[2] * to[2];
-                        if (along < SPRING_MAX_TURN_COS) {
+                        if (along < limit_cos) {
                             for (k = 0; k < 3; k++)
                                 side[k] = to[k] - rest_dir[k] * along;
                             side_len = length3(side);
                             if (side_len > 1.0e-6f) {
-                                const float sine = sqrtf(1.0f - SPRING_MAX_TURN_COS * SPRING_MAX_TURN_COS);
+                                const float sine = sqrtf(1.0f - limit_cos * limit_cos);
 
                                 for (k = 0; k < 3; k++)
-                                    to[k] = rest_dir[k] * SPRING_MAX_TURN_COS + side[k] / side_len * sine;
+                                    to[k] = rest_dir[k] * limit_cos + side[k] / side_len * sine;
                             } else {
                                 for (k = 0; k < 3; k++)
                                     to[k] = rest_dir[k];

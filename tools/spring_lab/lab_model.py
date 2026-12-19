@@ -89,14 +89,16 @@ class Part:
         q[np.arange(len(q)), q.argmax(axis=1)] += diff
         return np.concatenate([self.joint.astype(np.uint8), q.astype(np.uint8)], axis=1).tobytes()
 
-    def to_bytes(self, spring):
+    def to_bytes(self, spring, limits=None):
         out = []
         for tag, body in self.chunks:
-            if tag == b"SPRG":
+            if tag in (b"SPRG", b"SPLM"):
                 continue
             out.append((tag, self.skin_bytes() if tag == b"SKIN" else body))
         if spring is not None:
             out.append((b"SPRG", spring))
+            if limits is not None:
+                out.append((b"SPLM", limits))
         return write_chunks(out)
 
 
@@ -109,6 +111,9 @@ class Model:
         self.parts = [Part(f) for f in files]
         sp = dict(self.parts[0].chunks).get(b"SPRG")
         self.chains, self.colliders = parse_spring(sp) if sp else ([], [])
+        limits = dict(self.parts[0].chunks).get(b"SPLM")
+        for i, c in enumerate(self.chains):
+            c["max_angle"] = struct.unpack_from("<f", limits, 4 + 4 * i)[0] if limits and len(limits) >= 8 + 4 * i else 0.0
         n = struct.unpack_from("<I", self.parts[0].skel, 0)[0]
         self.joints = n
         self.parent = [struct.unpack_from("<i", self.parts[0].skel, 4 + 36 * j)[0] for j in range(n)]
@@ -129,6 +134,12 @@ class Model:
     def spring_bytes(self):
         return build_spring(self.chains, self.colliders) if self.chains else None
 
+    def limit_bytes(self):
+        """The chunk SPLM, or None when every chain uses the default angle."""
+        if not self.chains or not any(c.get("max_angle", 0.0) for c in self.chains):
+            return None
+        return struct.pack("<I", len(self.chains)) + b"".join(struct.pack("<f", c.get("max_angle", 0.0)) for c in self.chains)
+
     def remove_collider(self, k):
         del self.colliders[k]
         for c in self.chains:
@@ -139,7 +150,8 @@ class Model:
     def save(self, check):
         """Write every part. check(bytes) returns None or the reason that the game refuses the file. Nothing is written when a part is refused."""
         spring = self.spring_bytes()
-        files = [p.to_bytes(spring) for p in self.parts]
+        limits = self.limit_bytes()
+        files = [p.to_bytes(spring, limits) for p in self.parts]
         for part, data in zip(self.parts, files):
             why = check(data)
             if why:

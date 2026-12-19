@@ -53,7 +53,7 @@ def main():
         model = lm.Model(folder)
         check("read: one chain", len(model.chains) == 1 and model.chains[0]["joints"] == [1, 2, 3])
         check("read: one collider", len(model.colliders) == 1 and abs(model.colliders[0]["radius"] - 0.25) < 1e-6)
-        data = model.parts[0].to_bytes(model.spring_bytes())
+        data = model.parts[0].to_bytes(model.spring_bytes(), model.limit_bytes())
         check("round trip: the game accepts the file", ls.check_bytes(lib, data) is None)
         check("round trip: the bytes are the same", data == (folder / "model" / "t_0.csm").read_bytes())
 
@@ -75,6 +75,14 @@ def main():
         model.save(lambda d: ls.check_bytes(lib, d))
         check("save: a backup was made", (folder / "model" / "t_0.csm.bak").exists())
 
+        # The largest turn of a chain is written as a chunk SPLM and read back.
+        model.chains[0]["max_angle"] = 30.0
+        model.save(lambda d: ls.check_bytes(lib, d))
+        check("limit: it is saved and read back", abs(lm.Model(folder).chains[0]["max_angle"] - 30.0) < 1e-5)
+        model.chains[0]["max_angle"] = 0.0
+        model.save(lambda d: ls.check_bytes(lib, d))
+        check("limit: 0 writes no chunk", b"SPLM" not in (folder / "model" / "t_0.csm").read_bytes())
+
         # The weights: a vertex moves to another joint and the sum stays 255.
         model2 = lm.Model(folder)
         part = model2.parts[0]
@@ -84,7 +92,7 @@ def main():
         check("weights: the sum is 255", int(raw[0, 4:].sum()) == 255)
 
         # A run of the real step: the body moves and the chain trails behind it.
-        sim = ls.Sim(lib, model2.parts[0].to_bytes(model2.spring_bytes()))
+        sim = ls.Sim(lib, model2.parts[0].to_bytes(model2.spring_bytes(), model2.limit_bytes()))
         rig = ls.Rig(sim.parent, model2.bone, sim.rest)
         out = None
         for i in range(120):

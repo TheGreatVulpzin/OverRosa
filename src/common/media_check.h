@@ -121,6 +121,9 @@ typedef struct CsmView {
     size_t spring_size;
     uint32_t springs;
     int have_spring;
+    /* The chunk SPLM (checked), or NULL: one f32 for each chain, after a u32 count. */
+    const uint8_t *spring_limit;
+    int have_spring_limit;
 } CsmView;
 
 /* SPRG (slice S5c, optional, needs SKEL): spring bones, the secondary motion of hair, a skirt or a tail. The client runs them, no server does.
@@ -132,6 +135,11 @@ typedef struct CsmView {
  * The first joint of a chain is the pivot: the body moves it, and the chain does not. Each next joint has the one before it as its parent and
  * has no bone of the game (0xffffffff). A joint that moves is in one chain only, and it is never the pivot of a chain. The pivot may be the
  * pivot of other chains. A file with a bad number is refused whole. */
+/* SPLM (slice S5c, optional, needs SPRG): the largest turn of each chain from its rest shape, as VRChat PhysBones calls it "Max Angle" of the limit type "Angle".
+ *   u32 chain count (the same as in SPRG), then f32 degrees[count]. A value of 0 means the default of the client (70 degrees). Any other value is from
+ *   MEDIA_SPLM_MIN_DEGREES to MEDIA_SPLM_MAX_DEGREES. The chunk is only a limit of the look, so a reader that does not know it skips it. */
+#define MEDIA_SPLM_MIN_DEGREES 5.0f
+#define MEDIA_SPLM_MAX_DEGREES 120.0f
 #define MEDIA_SPRG_MAX_CHAINS 64u
 #define MEDIA_SPRG_MAX_JOINTS 16u
 #define MEDIA_SPRG_MAX_COLLIDERS 32u
