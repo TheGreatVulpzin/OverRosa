@@ -2231,18 +2231,18 @@ static void test_state_ack(void)
     check("ack host: the host gives up after 60 s", host_poll_states(host, 100001, &to, again) == 0);
 
     /* The share of one client. */
-    for (i = 0; i < 70; i++) {
+    for (i = 0; i < CONTENT_STATES_PER_CLIENT + 6; i++) {
         ap.index = (int)(100 + i);
-        host_set_appearance(host, &a, &ap, 200000 + (uint64_t)i * 130, out);
+        host_set_appearance(host, &a, &ap, 200000 + (uint64_t)i * 20, out);
     }
-    for (i = 0, length = 0; i < 100; i++) {
+    for (i = 0, length = 0; i < 400; i++) {
         size_t n = host_poll_states(host, 215000, &to, again);
 
         if (n == 0)
             break;
         length++;
     }
-    check("ack host: a client holds at most 64 states", length == 64);
+    check("ack host: a client holds at most CONTENT_STATES_PER_CLIENT states", length == CONTENT_STATES_PER_CLIENT);
     host_destroy(host);
 }
 

@@ -40,8 +40,8 @@ src/common/content_limits.h :: define CONTENT_OBJECT_TYPES :: #define CONTENT_OB
 src/common/content_limits.h :: define CONTENT_OBJECT_TYPES_BASE :: #define CONTENT_OBJECT_TYPES_BASE 128
 src/common/content_limits.h :: define CONTENT_OFFER_MAX_BYTES :: #define CONTENT_OFFER_MAX_BYTES (16 * 1024 * 1024)
 src/common/content_limits.h :: define CONTENT_REGISTRY_MAX :: #define CONTENT_REGISTRY_MAX 16384
-src/common/content_limits.h :: define CONTENT_SCENE_BURST :: #define CONTENT_SCENE_BURST 64
-src/common/content_limits.h :: define CONTENT_SCENE_PER_SECOND :: #define CONTENT_SCENE_PER_SECOND 8
+src/common/content_limits.h :: define CONTENT_SCENE_BURST :: #define CONTENT_SCENE_BURST 256
+src/common/content_limits.h :: define CONTENT_SCENE_PER_SECOND :: #define CONTENT_SCENE_PER_SECOND 60
 src/common/content_limits.h :: define CONTENT_SESSION_FILES :: #define CONTENT_SESSION_FILES 65536
 src/common/content_limits.h :: define CONTENT_SHADOW_VERTICES :: #define CONTENT_SHADOW_VERTICES 1048576
 src/common/content_limits.h :: define CONTENT_SHOP_LABEL_SIZE :: #define CONTENT_SHOP_LABEL_SIZE 32
@@ -51,6 +51,7 @@ src/common/content_limits.h :: define CONTENT_SKIN_PARTS :: #define CONTENT_SKIN
 src/common/content_limits.h :: define CONTENT_SOUNDS_PER_SECOND :: #define CONTENT_SOUNDS_PER_SECOND 20
 src/common/content_limits.h :: define CONTENT_SOUND_FIRST :: #define CONTENT_SOUND_FIRST 47
 src/common/content_limits.h :: define CONTENT_SOUND_TABLE :: #define CONTENT_SOUND_TABLE 8192
+src/common/content_limits.h :: define CONTENT_STATES_PER_CLIENT :: #define CONTENT_STATES_PER_CLIENT 256
 src/common/content_limits.h :: define CONTENT_TAGS_PER_SECOND :: #define CONTENT_TAGS_PER_SECOND 240
 src/common/content_limits.h :: define CONTENT_TEXTURE_END :: #define CONTENT_TEXTURE_END (CONTENT_TEXTURE_REGISTRY_END + CONTENT_HUMAN_TEXTURES_EXTRA)
 src/common/content_limits.h :: define CONTENT_TEXTURE_FIRST :: #define CONTENT_TEXTURE_FIRST 1024

@@ -41,8 +41,8 @@ typedef struct Entry {
  * WIRE_FEATURE_STATE_ACK and sends it again, with a growing wait, until the ack comes, the state is replaced, its time is over, the client
  * leaves, or STATE_GIVE_UP_MS pass. The pool is shared by all clients, and a client holds at most STATE_PER_PEER of them. A slot of a client
  * that left is found by its session number, so a reused entry never gets the states of the old client. */
-#define STATE_POOL 2048
-#define STATE_PER_PEER 64
+#define STATE_POOL 4096
+#define STATE_PER_PEER CONTENT_STATES_PER_CLIENT
 #define STATE_FIRST_RESEND_MS 250
 #define STATE_RESEND_MAX_MS 2000
 #define STATE_GIVE_UP_MS 60000
