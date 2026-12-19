@@ -84,6 +84,7 @@ static struct {
     float spring_tune[3];
     SpringState spring[CONTENT_SKIN_HUMANS];
     double spring_time[CONTENT_SKIN_HUMANS];
+    uint8_t lod[CONTENT_SKIN_HUMANS];   /* 0: whole body, 1: no spring bones, 2: no body of its own (the base model) */
     float hits[15];         /* the chunk HITS of the first part */
     int has_hits;
 } g;
@@ -566,6 +567,38 @@ static void spring_log(int human, double now, float dt, const float hips[3])
     fflush(file);
 }
 
+/* The distances of the levels of detail, set once from SR_SKIN_LOD. */
+static float lod_limits(int step)
+{
+    static float limit[2] = {40.0f, 120.0f};
+    static int ready;
+
+    if (!ready) {
+        const char *text = getenv("SR_SKIN_LOD");
+
+        ready = 1;
+        if (text != NULL)
+            sscanf(text, "%f,%f", &limit[0], &limit[1]);
+    }
+    return limit[step];
+}
+
+void skin_body_distance(int human, float distance)
+{
+    const float first = lod_limits(0), second = lod_limits(1);
+    const int now = human >= 0 && human < CONTENT_SKIN_HUMANS ? g.lod[human] : 0;
+
+    if (human < 0 || human >= CONTENT_SKIN_HUMANS)
+        return;
+    /* A step goes up when the human is past its distance, and goes down only when it is 10 percent inside it. A limit of 0 turns the step off. */
+    if (second > 0.0f && distance > (now >= 2 ? second * 0.9f : second))
+        g.lod[human] = 2;
+    else if (first > 0.0f && distance > (now >= 1 ? first * 0.9f : first))
+        g.lod[human] = 1;
+    else
+        g.lod[human] = 0;
+}
+
 int skin_body_pose(int human, const Human *state, int first_person)
 {
     float turn[MEDIA_SKIN_BONES][9];
@@ -576,6 +609,14 @@ int skin_body_pose(int human, const Human *state, int first_person)
 
     if (g.parts == 0 || human < 0 || human >= CONTENT_SKIN_HUMANS)
         return 0;
+    if (first_person)
+        g.lod[human] = 0;
+    if (g.lod[human] >= 2) {
+        /* Far away: the game draws its base model, and no part of the body is posed. */
+        g.posed[human] = 0;
+        skin_spring_reset(&g.spring[human]);
+        return 0;
+    }
     if (!g.ready[human] && !prepare_human(human))
         return 0;
     if ((first_person || g.has_hide) && !g.ready[CONTENT_SKIN_HUMANS + human] && !prepare_human(CONTENT_SKIN_HUMANS + human))
@@ -608,7 +649,10 @@ int skin_body_pose(int human, const Human *state, int first_person)
     hips[1] = state->bones[0].pos.y;
     hips[2] = state->bones[0].pos.z;
     skin_rig_pose(&g.rig, turn, hips, joints);
-    if (g.has_spring) {
+    if (g.has_spring && g.lod[human] >= 1) {
+        /* Far away the hair is not worth its time. It follows the head, and it starts at rest when the human comes near again. */
+        skin_spring_reset(&g.spring[human]);
+    } else if (g.has_spring) {
         /* The pose is in the space of the world, so a human that moves leaves its hair behind with no shift. A time of 0 (a second call in the same
          * frame) leaves the hair where it is. */
         static const float down[3] = {0.0f, -1.0f, 0.0f};

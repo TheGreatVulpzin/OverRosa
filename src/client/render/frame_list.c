@@ -115,6 +115,7 @@ static void add_humans(void)
             /* The player looks out of its own eyes when the head of the game is hidden. */
             const int first_person = (head_flags(i) & FLAG_HIDDEN) != 0;
 
+            skin_body_distance(i, vectordistance(&cl_data_audio_camera.pos, &human->bones[0].pos));
             if (skin_body_pose(i, human, first_person)) {
                 int part;
 

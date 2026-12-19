@@ -23,6 +23,12 @@ int skin_body_parts(void);
  * CONTENT_SKIN_HUMANS, or no body loaded). */
 int skin_body_pose(int human, const Human *state, int first_person);
 
+/* Tell the body how far its human is from the camera, in units of the game. Call it before skin_body_pose for each human. A human farther than the first
+ * distance has no spring bones (the hair stays at rest and follows the head). A human farther than the second distance has no body of its own:
+ * skin_body_pose returns 0, and the game draws its base model. Both limits have a margin, so a human at the edge does not flicker. The own body of the
+ * player (first person) is always whole. The defaults are 40 and 120. SR_SKIN_LOD="40,120" changes them, and a 0 turns that step off. */
+void skin_body_distance(int human, float distance);
+
 /* 1 when a human that is seen in first person still shows some part of its body. */
 int skin_body_first_person_shows(void);
 
