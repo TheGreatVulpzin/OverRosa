@@ -1,0 +1,98 @@
+# info: A camera flies down the city while cars and humans pour in front of it, up to the bond limit, then it all gets yanked and blows up.
+# THE INSANE SCENE. The same round as the benchmark, but the load never stops: the camera cruises over the city, and in front of it a wave of vehicles and
+# humans falls every few frames, until the game is full (the spawn steps stop at 14500 bonds, the table has 16384). Then a hard yank, a swirl, and every
+# vehicle explodes. It is the worst case that the game can reach, and it is longer than the worst part of the benchmark.
+#
+# 1 setup   the menu, a server, the round. Not counted in the numbers.
+# 2 fill    the camera cruises and the waves fall in front of it. The load grows in steps of a few seconds.
+# 3 limit   the game is full: the yank, the swirl around the singularity, and the explosions.
+mark setup
+click Start
+click Host
+click Start
+wait 120
+keys 1 10
+keys r 10
+wait 60
+teleport 0 0 60
+wait 90
+look 0 0
+view third
+cleanup
+
+# ---- 2. the waves ----
+mark fill
+# wave 1
+cruise 20 0.6 6 4
+spawn_car 6 0 13 1
+spawn_crowd 8
+cruise 15 0.6 6 4
+spawn_car 6 0 13 1
+spawn_crowd 8
+# wave 2
+cruise 20 0.6 6 4
+spawn_car 6 0 13 1
+spawn_crowd 8
+cruise 15 0.6 6 4
+spawn_car 6 0 13 1
+spawn_crowd 8
+# wave 3
+cruise 20 0.6 6 4
+spawn_car 6 0 13 1
+spawn_crowd 8
+cruise 15 0.6 6 4
+spawn_car 6 0 13 1
+spawn_crowd 8
+wreck 2
+# wave 4
+cruise 20 0.6 6 4
+spawn_car 6 0 13 1
+spawn_crowd 8
+cruise 15 0.6 6 4
+spawn_car 6 0 13 1
+spawn_crowd 8
+# wave 5
+cruise 20 0.6 6 4
+spawn_car 6 0 13 1
+spawn_crowd 8
+cruise 15 0.6 6 4
+spawn_car 6 0 13 1
+spawn_crowd 8
+# wave 6
+cruise 20 0.6 6 4
+spawn_car 6 0 13 1
+spawn_crowd 8
+cruise 15 0.6 6 4
+spawn_car 6 0 13 1
+spawn_crowd 8
+wreck 2
+# wave 7
+cruise 20 0.6 6 4
+spawn_car 6 0 13 1
+spawn_crowd 8
+cruise 15 0.6 6 4
+spawn_car 6 0 13 1
+spawn_crowd 8
+# wave 8
+cruise 20 0.6 6 4
+spawn_car 6 0 13 1
+spawn_crowd 8
+cruise 15 0.6 6 4
+spawn_car 6 0 13 1
+spawn_crowd 8
+
+# ---- 3. the limit ----
+mark limit
+cruise 20 0.6 6 4
+spawn_car 12 0 13 1
+spawn_crowd 20
+blast 0.30 0.70
+wreck 2
+chaos 20 0.008 0.005 0.008 26 16 0.25
+spawn_car 12 0 13 1
+spawn_crowd 20
+chaos 20 0.006 0.004 0.008 26 16 0.25
+explode 0.40 0.60
+chaos 15 0.004 0.004 0.006 26 16 0.2
+wait 3
+leave

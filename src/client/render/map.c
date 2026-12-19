@@ -12,6 +12,7 @@
 #include "vectors.h"
 #include "textures/upload.h"
 #include "render/sectorlist.h"
+#include "render/world_view.h"
 
 #define g_textures cl_data_texture
 #define g_texturelist sr_data_texturelist

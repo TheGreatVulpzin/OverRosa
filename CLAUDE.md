@@ -21,6 +21,22 @@ OverRosa: the Sub Rosa client that loads assets from the server. Plan: `docs/pla
 - Delete a folder or branch only after you list it and check it.
 - The base is OpenSubRosa24 (remote `upstream`). Take fixes from it by cherry-pick or merge.
 
+## Lessons for test runs
+
+Each line here cost time once. Read them before you run the smoke tool or the benchmark.
+
+- Run on the original map: `--game work/orig_game`. The default test folder has another map, and a camera there can end inside a building.
+- Say that a background job runs only after you read its first log line. A command chain that fails at the start ends in seconds and prints nothing useful.
+- Do not delete a folder where a shell has its working directory. Go to the repository root first. The delete then says "Device or resource busy".
+- After a change in `src/standalone/client_smoke_script.inc` run `touch src/standalone/client_smoke.c` before the build. The build does not track `.inc` files.
+- The output folder of a run must be inside the project and have a path under 89 characters. A longer path stops the game with "screen manifest open". `%TEMP%` does not work in this sandbox.
+- Use `robocopy` through `cmd` with backslashes. In Git Bash a path with forward slashes fails and prints nothing.
+- Run `tools/smoke_script.py --check` on a scene first. A line has at most 160 characters, and a script has at most 256 steps.
+- The game has room for 16384 bonds, and a vehicle is about 100. Past the limit `createbond` writes outside its table and the game crashes. The spawn steps stop at 14500.
+- A scene must show what it does. Spawn in front of the camera, never change the camera away from the action, and look at a capture of each part before you call the scene done.
+- A physics check with the hash needs a quiet PC and more than one run of the original. On some runs the original differs from itself from the first frames, and a mode passes when it equals any original.
+- Edit the plan of the benchmark in `tools/benchmark/runlist.txt` and `tools/benchmark/scenes/*.txt`. These are text files and need no build. Only a new step needs a build.
+
 ## The three projects
 
 Changes travel in one direction: OpenSubRosa24 (OSR) to OverRosa (OR) to SubVulpes (SVS). Details: `docs/modular.md` (S11), `docs/base.md`, `docs/changes-for-hosts.md`.
@@ -41,6 +57,6 @@ Run them with `python -I` (use `python -P` for tools that need numpy).
 - `tools/sync_check.py`: tries an update from OSR in a scratch checkout. `tools/base_delta.py --write` makes `docs/base-delta.md`.
 - `tools/export_base_patches.py`: patches of the changes of OR in the base files, for SVS.
 - `tools/pack_mod.py`, `tools/model_split.py`, `tools/dds_encode.py`: the tools for mods (`docs/pack.md`, `docs/model-convert.md`).
-- `tools/smoke_script.py`: runs a text script (`tools/smoke/*.txt`) with the native smoke client and makes PNG captures, so a new capture needs no new build. `--check` tests the grammar. `tools/bmp_to_png.py` turns a BMP capture into a PNG. `tools/fuzz_local.py` runs a fuzz target on a PC with no clang.
+- `tools/smoke_script.py`: runs a text script (`tools/smoke/*.txt`) with the native smoke client and makes PNG captures, so a new capture needs no new build. `--check` tests the grammar. One run at a time: a lock file (`work/smoke_run.lock`) makes a second run stop with exit 2, because two runs share `work/smoke_run`. Never start a run with `&`: the next run would find the first one still alive. `tools/bmp_to_png.py` turns a BMP capture into a PNG. `tools/fuzz_local.py` runs a fuzz target on a PC with no clang.
 - `tools/ci/check_repo.py`: rules of the repository. Run it before each commit.
 

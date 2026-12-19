@@ -13,6 +13,7 @@
 #include "sr_math.h"
 #include "sr_runtime.h"
 #include "vectors.h"
+#include "render/world_view.h"
 
 #define g_chat cl_data_chatmessage
 #define g_chat_head cl_data_chat_head

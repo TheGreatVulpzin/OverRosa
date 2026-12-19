@@ -18,6 +18,7 @@
 #include "../../common/random.h"
 #include "../../game/collide.h"
 #include "../../common/intersect.h"
+#include "setup/world_lock.h"
 
 /* Game functions of other files. */
 typedef int(__cdecl *LevelIntersectFn)(const vec3 *, const vec3 *, int);
@@ -136,7 +137,7 @@ static void simulate_triangle(ClientSprite *sprite, LevelIntersectFn intersect)
 }
 
 /* Move each particle for one tick. Surface hits stop stains and upward facing glass. */
-void __cdecl spritesimulation(void)
+static void __cdecl spritesimulation_impl(void)
 {
     int index;
     LevelIntersectFn intersect = lineintersectlevel;
@@ -187,6 +188,13 @@ void __cdecl spritesimulation(void)
         surface_rows(sprite->rot);
         land_sprite(sprite);
     }
+}
+
+void __cdecl spritesimulation(void)
+{
+    world_lock_enter(WORLD_LOCK_FX);
+    spritesimulation_impl();
+    world_lock_leave(WORLD_LOCK_FX);
 }
 
 /* Split the last window with a matching face into a nine by nine grid of shards. */

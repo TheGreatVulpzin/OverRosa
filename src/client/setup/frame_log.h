@@ -18,6 +18,10 @@ void frame_log_window_event(int kind, int data1, int data2);
  * the GPU and the swap of the buffers take. Call the marks in order, each once in a frame. */
 void frame_log_mark(int point);
 
+/* The part of a script that runs now. The step "mark" of the smoke script counts it up (0 before the first mark), and the log writes it in the column
+ * phase, so a report can give the numbers of each part of a long scene. */
+extern volatile int frame_log_phase;
+
 /* With SR_PHYS_HASH=1: hash the sector flags that the rays just set (near_camera and interior_used), and write the hash in the column ray_hash. Call it
  * once for each frame, after the rays. */
 void frame_log_note_rays(int steps, int different);

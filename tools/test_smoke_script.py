@@ -1,5 +1,9 @@
 """Tests of tools/smoke_script.py: the grammar of the scripts of the smoke client."""
+import os
+import subprocess
 import sys
+import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -25,6 +29,56 @@ class Tests(unittest.TestCase):
     def test_long_line_and_many_steps(self):
         self.assertTrue(ss.check_text("click " + "x" * 200 + "\n"))
         self.assertTrue(ss.check_text("wait 1\n" * 300))
+
+
+class LockTests(unittest.TestCase):
+    """Two runs share work/smoke_run and spoil each other, so only one may run (the lock file)."""
+
+    def setUp(self):
+        self.saved = ss.LOCK
+        self.folder = tempfile.TemporaryDirectory()
+        ss.LOCK = Path(self.folder.name) / "smoke_run.lock"
+
+    def tearDown(self):
+        ss.LOCK = self.saved
+        self.folder.cleanup()
+
+    def test_the_second_run_is_refused_and_names_the_first(self):
+        self.assertIsNone(ss.take_lock())
+        held = ss.take_lock()
+        self.assertIsNotNone(held)
+        self.assertIn(str(os.getpid()), held)
+        ss.release_lock()
+        self.assertFalse(ss.LOCK.exists())
+        self.assertIsNone(ss.take_lock())
+
+    def test_a_live_process_keeps_the_lock_and_is_not_ended(self):
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+        try:
+            ss.LOCK.write_text(f"{child.pid} {time.time()}\n")
+            self.assertIn(str(child.pid), ss.take_lock())
+            self.assertIsNone(child.poll(), "the check must not end the process")
+        finally:
+            child.kill()
+            child.wait()
+
+    def test_the_lock_of_a_dead_process_is_dropped(self):
+        child = subprocess.Popen([sys.executable, "-c", "pass"])
+        child.wait()
+        ss.LOCK.write_text(f"{child.pid} {time.time()}\n")
+        self.assertIsNone(ss.take_lock())
+
+    def test_an_old_or_empty_lock_is_dropped(self):
+        ss.LOCK.write_text(f"{os.getpid()} {time.time() - 2 * ss.LOCK_MAX_AGE}\n")
+        self.assertIsNone(ss.take_lock())
+        ss.release_lock()
+        ss.LOCK.write_text("")
+        self.assertIsNone(ss.take_lock())
+
+    def test_a_run_does_not_remove_the_lock_of_another(self):
+        ss.LOCK.write_text(f"{os.getpid() + 1} {time.time()}\n")
+        ss.release_lock()
+        self.assertTrue(ss.LOCK.exists())
 
 
 if __name__ == "__main__":

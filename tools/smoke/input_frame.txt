@@ -1,0 +1,13 @@
+# The proof of the input of the ticks (S13). The game moves the player with keys and turns it, while a frame runs 3 ticks in a burst.
+# Run it twice, with SR_INPUT_FRAME=0 and 1, with SR_PHYS_HASH=1 SR_FRAME_LOG=1 SR_FIXED_FRAME_MS=50 SR_TICKS_PER_FRAME=3, and compare the column phys_hash.
+click Demo
+wait 40
+keys w 60
+look 40 0
+keys w 60
+keys d 30
+keys space 5
+look -40 10
+keys s 40
+wait 30
+leave
