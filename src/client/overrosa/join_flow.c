@@ -83,7 +83,7 @@ int join_flow_packet(JoinFlow *flow, int from_server, const uint8_t *packet, siz
     answer.number = ring.number;
     memcpy(answer.session, ring.session, WIRE_SESSION_SIZE);
     /* The features that this client reads. */
-    answer.features = flow->hooks.reads_game_packets ? WIRE_FEATURE_APPEARANCE : 0;
+    answer.features = flow->hooks.reads_game_packets ? (WIRE_FEATURE_APPEARANCE | WIRE_FEATURE_STATE_ACK) : 0;
     flow->answer_size = wire_answer_write(flow->answer, sizeof flow->answer, &answer);
     hex_text(ring.session, WIRE_SESSION_SIZE, flow->session);
     flow->state = JOIN_ANSWERED;

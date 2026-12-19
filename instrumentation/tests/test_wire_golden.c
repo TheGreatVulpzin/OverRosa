@@ -127,6 +127,7 @@ int main(int argc, char **argv)
     ROUND("tag_show", WireTagShow, wire_tag_show_write, wire_tag_show_read, {0, 4, 1});
     ROUND("appearance", WireAppearance, wire_appearance_write, wire_appearance_read, {WIRE_LOOK_HUMAN, 5, 2, 1, 1, 0x0000000fu, 0, 0, 64});
     ROUND("appearance_delta", WireAppearance, wire_appearance_write, wire_appearance_read, {WIRE_LOOK_HUMAN, 7, 1, 0, 0, 0, 0x4u, 0x3u, 0});
+    ROUND("state_ack", WireStateAcks, wire_state_ack_write, wire_state_ack_read, {2, {{{WIRE_TYPE_APPEARANCE, WIRE_LOOK_HUMAN, 5}, 7}, {{WIRE_TYPE_SKY, 0, 0}, 9}}});
     {
         /* The appearance with no item takes the default of the record: the core only. */
         WireAppearance bare = {WIRE_LOOK_HUMAN, 5, 2, 1, 0, 0, 0, 0, 0}, back;

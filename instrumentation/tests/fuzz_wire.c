@@ -55,6 +55,13 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     ROUND_TRIP(WireTagShow, wire_tag_show_read, wire_tag_show_write);
     ROUND_TRIP(WireAppearance, wire_appearance_read, wire_appearance_write);
     ROUND_TRIP(WireText, wire_text_read, wire_text_write);
+    ROUND_TRIP(WireStateAcks, wire_state_ack_read, wire_state_ack_write);
+    {
+        WireStateKey key;
+        unsigned tenths;
+
+        (void)wire_state_info(packet, size, &key, &tenths);
+    }
     free(packet);
     return 0;
 }

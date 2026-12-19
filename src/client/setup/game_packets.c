@@ -20,6 +20,7 @@
 #include "render/text.h"
 #include "setup/registry_reload.h"
 #include "setup/scene_packets.h"
+#include "sr_os.h"
 #include "sr_runtime.h"
 #include "wire.h"
 
@@ -89,6 +90,52 @@ static int budget_take(BudgetClass class)
     }
     (*used)++;
     return 1;
+}
+
+/* The ack of the states (WIRE_TYPE_STATE_ACK). The client keeps the key and the sequence number of each state that it applied, and sends them in
+ * one packet at the end of the frame, so a burst of states costs one packet. A newer state with the same key replaces the older entry. The
+ * socket and the address of the server are the ones of the last state packet. */
+static WireStateAcks acks;
+static uintptr_t ack_socket;
+static uint8_t ack_to[32];
+static int ack_to_length;
+
+static void ack_queue(uintptr_t socket, const uint8_t *packet, int length, const void *from, int from_length)
+{
+    WireStateKey key;
+    WireItems items;
+    unsigned tenths;
+    int i;
+
+    if (from_length <= 0 || from_length > (int)sizeof ack_to || !wire_state_info(packet, (size_t)length, &key, &tenths) ||
+        !wire_packet_items(packet, (size_t)length, &items) || !items.has_sequence)
+        return;
+    memcpy(ack_to, from, (size_t)from_length);
+    ack_to_length = from_length;
+    ack_socket = socket;
+    for (i = 0; i < acks.count; i++)
+        if (memcmp(&acks.entry[i].key, &key, sizeof key) == 0) {
+            acks.entry[i].sequence = items.sequence;
+            return;
+        }
+    if (acks.count == WIRE_STATE_ACK_MAX)
+        return;
+    acks.entry[acks.count].key = key;
+    acks.entry[acks.count].sequence = items.sequence;
+    acks.count++;
+}
+
+static void ack_flush(void)
+{
+    uint8_t packet[WIRE_PACKET_MAX];
+    size_t length;
+
+    if (acks.count == 0)
+        return;
+    length = wire_state_ack_write(packet, sizeof packet, &acks);
+    if (length > 0)
+        os_sendto(ack_socket, (const char *)packet, (int)length, 0, ack_to, ack_to_length);
+    memset(&acks, 0, sizeof acks);
 }
 
 static int from_server(const void *from, int from_length)
@@ -221,7 +268,6 @@ static int filter(uintptr_t socket, const uint8_t *packet, int length, const voi
 {
     int type = length > 0 ? wire_type(packet, (size_t)length) : -1, used = 0;
 
-    (void)socket;
     if (type < 0 || !WIRE_TYPE_IS_SCENE(type))
         return 0;
     stats.received++;
@@ -232,6 +278,9 @@ static int filter(uintptr_t socket, const uint8_t *packet, int length, const voi
             used = show(packet, length);
         else
             used = scene(type, packet, length);
+        /* A state that the client applied is confirmed. One that it could not apply (the budget, a file that is not loaded) is not, so the host sends it again. */
+        if (used && WIRE_TYPE_IS_STATE(type))
+            ack_queue(socket, packet, length, from, from_length);
     }
     if (!used)
         stats.ignored++;
@@ -269,6 +318,7 @@ void game_packets_draw(void)
 {
     int i;
 
+    ack_flush();
     scene_draw();
     expire();
     for (i = 0; i < WIRE_WIDGET_SLOTS; i++) {

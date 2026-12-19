@@ -309,6 +309,14 @@ typedef struct HostAppearance {
 size_t host_set_appearance(Host *host, const HostAddress *to, const HostAppearance *appearance, uint64_t now_ms,
                            uint8_t out[WIRE_GAME_PACKET_MAX]);
 
+/* The states that a client has not confirmed (the packet WIRE_TYPE_STATE_ACK). A state packet that a call above makes (the look, the appearance, the
+ * tint, the sky, the marker and the tag) gets the item "sequence" when the client named WIRE_FEATURE_STATE_ACK, and the host keeps it. The
+ * server calls host_poll_states often (every tick is fine) until it returns 0: each call gives the next packet that is due again, with the
+ * address of its client in "to". The server sends the bytes to that address. The waits grow from 250 ms to 2 s. The host stops at the ack, at a
+ * new state of the same key, at the end of the time of the state, when the client leaves, and after 60 s. A client holds at most 64 states.
+ * A client that did not name the feature gets each packet once, as before. */
+size_t host_poll_states(Host *host, uint64_t now_ms, HostAddress *to, uint8_t out[WIRE_GAME_PACKET_MAX]);
+
 typedef struct HostCamera {
     int kind; /* WireCameraKind */
     float strength;

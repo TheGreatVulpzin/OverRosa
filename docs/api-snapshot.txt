@@ -94,6 +94,7 @@ src/common/wire.h :: define WIRE_EFFECT_SCALE_MAX :: #define WIRE_EFFECT_SCALE_M
 src/common/wire.h :: define WIRE_EFFECT_SCALE_MIN :: #define WIRE_EFFECT_SCALE_MIN 0.1f
 src/common/wire.h :: define WIRE_EFFECT_SIZE :: #define WIRE_EFFECT_SIZE 37
 src/common/wire.h :: define WIRE_FEATURE_APPEARANCE :: #define WIRE_FEATURE_APPEARANCE 1
+src/common/wire.h :: define WIRE_FEATURE_STATE_ACK :: #define WIRE_FEATURE_STATE_ACK 2
 src/common/wire.h :: define WIRE_FOG_MAX :: #define WIRE_FOG_MAX 4000.0f
 src/common/wire.h :: define WIRE_FOG_MIN :: #define WIRE_FOG_MIN 16.0f
 src/common/wire.h :: define WIRE_GAIN_MAX :: #define WIRE_GAIN_MAX 1.0f
@@ -123,6 +124,10 @@ src/common/wire.h :: define WIRE_SKY_SIZE :: #define WIRE_SKY_SIZE 15
 src/common/wire.h :: define WIRE_SOUNDS_PER_SECOND :: #define WIRE_SOUNDS_PER_SECOND CONTENT_SOUNDS_PER_SECOND
 src/common/wire.h :: define WIRE_SOUND_AT_SIZE :: #define WIRE_SOUND_AT_SIZE 27
 src/common/wire.h :: define WIRE_SOUND_TO_SIZE :: #define WIRE_SOUND_TO_SIZE 15
+src/common/wire.h :: define WIRE_STATE_ACK_ENTRY_SIZE :: #define WIRE_STATE_ACK_ENTRY_SIZE 6
+src/common/wire.h :: define WIRE_STATE_ACK_ITEM_ACKS :: #define WIRE_STATE_ACK_ITEM_ACKS 1
+src/common/wire.h :: define WIRE_STATE_ACK_MAX :: #define WIRE_STATE_ACK_MAX 42
+src/common/wire.h :: define WIRE_STATE_ACK_SIZE :: #define WIRE_STATE_ACK_SIZE 5
 src/common/wire.h :: define WIRE_STYLE_FONTS :: #define WIRE_STYLE_FONTS 2
 src/common/wire.h :: define WIRE_STYLE_SIZE_MAX :: #define WIRE_STYLE_SIZE_MAX 64
 src/common/wire.h :: define WIRE_STYLE_SIZE_MIN :: #define WIRE_STYLE_SIZE_MIN 4
@@ -196,6 +201,9 @@ src/common/wire.h :: function wire_sky_write :: size_t wire_sky_write(uint8_t *o
 src/common/wire.h :: function wire_sound_read :: int wire_sound_read(const uint8_t *packet, size_t length, WireSound *sound);
 src/common/wire.h :: function wire_sound_write :: size_t wire_sound_write(uint8_t *out, size_t room, const WireSound *sound);
 src/common/wire.h :: function wire_stamp :: size_t wire_stamp(uint8_t *packet, size_t room, size_t length, size_t core, uint16_t sequence, const uint8_t *token);
+src/common/wire.h :: function wire_state_ack_read :: int wire_state_ack_read(const uint8_t *packet, size_t length, WireStateAcks *acks);
+src/common/wire.h :: function wire_state_ack_write :: size_t wire_state_ack_write(uint8_t *out, size_t room, const WireStateAcks *acks);
+src/common/wire.h :: function wire_state_info :: int wire_state_info(const uint8_t *packet, size_t length, WireStateKey *key, unsigned *tenths);
 src/common/wire.h :: function wire_tag_read :: int wire_tag_read(const uint8_t *packet, size_t length, WireTag *tag);
 src/common/wire.h :: function wire_tag_show_read :: int wire_tag_show_read(const uint8_t *packet, size_t length, WireTagShow *show);
 src/common/wire.h :: function wire_tag_show_write :: size_t wire_tag_show_write(uint8_t *out, size_t room, const WireTagShow *show);
@@ -222,6 +230,9 @@ src/common/wire.h :: type WireRing :: typedef struct WireRing { uint8_t wire_api
 src/common/wire.h :: type WireSky :: typedef struct WireSky { uint8_t kind; float value; uint8_t color[3]; uint16_t tenths; } WireSky;
 src/common/wire.h :: type WireSkyKind :: typedef enum WireSkyKind { WIRE_SKY_CLEAR, WIRE_SKY_FOG, WIRE_SKY_COLOR, WIRE_SKY_HOUR, WIRE_SKY_KIND_COUNT } WireSkyKind;
 src/common/wire.h :: type WireSound :: typedef struct WireSound { uint16_t sound; uint8_t at_place; float place[3]; float gain; float pitch; } WireSound;
+src/common/wire.h :: type WireStateAck :: typedef struct WireStateAck { WireStateKey key; uint16_t sequence; } WireStateAck;
+src/common/wire.h :: type WireStateAcks :: typedef struct WireStateAcks { int count; WireStateAck entry[WIRE_STATE_ACK_MAX]; } WireStateAcks;
+src/common/wire.h :: type WireStateKey :: typedef struct WireStateKey { uint8_t type; uint8_t entity; uint16_t index; } WireStateKey;
 src/common/wire.h :: type WireStyle :: typedef struct WireStyle { uint8_t font; uint8_t size; uint16_t flags; uint8_t alpha; uint8_t box_alpha; } WireStyle;
 src/common/wire.h :: type WireStyleFlag :: typedef enum WireStyleFlag { WIRE_STYLE_SHADOW = 1, WIRE_STYLE_OUTLINE = 2, WIRE_STYLE_BOX = 4, WIRE_STYLE_BLINK = 8, WIRE_STYLE_BOB = 16, WIRE_STYLE_PULSE = 32, WIRE_STYLE_ALIGN_SHIFT = 6, WIRE_STYLE_ALL = 63 | (3 << WIRE_STYLE_ALIGN_SHIFT) } WireStyleFlag;
 src/common/wire.h :: type WireTag :: typedef struct WireTag { uint8_t kind; uint16_t slot; uint16_t index; uint16_t tenths; float place[3]; uint8_t color[3]; WireStyle style; uint8_t near_units; uint8_t far_units; uint8_t cone; uint8_t fade; uint8_t hidden; char text[WIRE_TAG_TEXT_SIZE]; } WireTag;
@@ -251,6 +262,7 @@ src/host/host.h :: function host_on_packet :: HostVerdict host_on_packet(Host *h
 src/host/host.h :: function host_peer_api :: int host_peer_api(const Host *host, const HostAddress *address);
 src/host/host.h :: function host_peer_features :: uint32_t host_peer_features(const Host *host, const HostAddress *address);
 src/host/host.h :: function host_play_sound :: size_t host_play_sound(Host *host, const HostAddress *to, const char *key, const float place[3], float gain, float pitch, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX]);
+src/host/host.h :: function host_poll_states :: size_t host_poll_states(Host *host, uint64_t now_ms, HostAddress *to, uint8_t out[WIRE_GAME_PACKET_MAX]);
 src/host/host.h :: function host_reload :: int host_reload(Host *host);
 src/host/host.h :: function host_scan :: HostScan *host_scan(const HostConfig *config);
 src/host/host.h :: function host_scan_catalog :: const HostCatalog *host_scan_catalog(const HostScan *scan);

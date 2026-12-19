@@ -284,6 +284,17 @@ The type byte (after the prefix `7DFP`) has ranges by role. A new packet takes t
 | 0x70 to 0xEF | States: they stay until they change. The host sends one again until the client confirms it. Look (0x70), appearance (0x71), tint (0x72), sky (0x73), marker (0x74), tag (0x75). |
 | 0xF0 to 0xFF | Reserved for a change of the whole format. |
 
+## The ack of a state (0x42)
+
+A state packet (look, appearance, tint, sky, marker, tag) stays until it changes, so a lost packet must not stay lost. A client that sets bit 1 of the features (`WIRE_FEATURE_STATE_ACK`, value 2) in its answer confirms each state that it applied. The host then keeps the last packet of each key for that client and sends it again until it gets the confirmation.
+
+- **The key** of a state is its type, an entity and an index. Two packets with the same key replace each other. Look and appearance: the entity and the index of the packet. Tag: entity 0 and the slot. Marker: entity 0 and the slot. Sky and tint: entity 0 and index 0.
+- **The sequence.** The host adds the item `sequence` (id 16, 2 bytes) to each state packet. It is a counter for each client, from 1, and it never is 0.
+- **The ack** is a packet of the client to the server. The core is the header (5 bytes). The item `acks` (id 1) holds 1 to 42 entries of 6 bytes: `type` (1), `entity` (1), `index` (2), `sequence` (2). The `type` must be in the state range. The host drops the state of the same key and the same sequence. An ack of an older sequence changes nothing.
+- **The client** sends one ack at the end of each frame for all the states that it applied in that frame. A state that it could not apply (the budget of the second, a file that is not loaded) gets no ack, so the host sends it again.
+- **The host** sends a state again after 250 ms, then after 500 ms, 1 s and every 2 s. It stops when the ack comes, when a new state has the same key, when the time of the state is over (a tint, a sky, a marker or a tag with `tenths`), when the client leaves, and after 60 s. It keeps at most 64 states for one client. A client that did not set the feature gets each packet one time, with no `sequence`.
+- **The call** `host_poll_states` gives the next packet that is due again and the address of its client. The server calls it often and sends what it gets.
+
 ## The item list
 
 Every OverRosa packet is a fixed core, then zero or more items (`WIRE_API` 3, `docs/review-2026-12-19.md`). An item is an id (1 byte), a length (1 byte) and the value. The rules:

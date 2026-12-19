@@ -94,6 +94,7 @@
 #define WIRE_TOKEN_SIZE 4
 /* The features of a peer. */
 #define WIRE_FEATURE_APPEARANCE 1 /* the client reads the appearance packet 0x71 */
+#define WIRE_FEATURE_STATE_ACK 2 /* the client sends the ack of a state (0x42), and the host sends the state packets again until it comes */
 /* The limits of the fields. A value outside them makes the whole packet bad. */
 #define WIRE_PLACE_MAX 100000.0f
 #define WIRE_GAIN_MAX 1.0f
@@ -456,6 +457,34 @@ size_t wire_item_add(uint8_t *packet, size_t room, size_t length, size_t core, u
 
 /* Add the sequence and the token items of a state packet. A null token adds no token. Return the new length, or 0. */
 size_t wire_stamp(uint8_t *packet, size_t room, size_t length, size_t core, uint16_t sequence, const uint8_t *token);
+
+/* The ack of a state (client to server, type WIRE_TYPE_STATE_ACK). A state packet (a type of the state range) has a key: its type, an entity
+ * and an index. Two packets with the same key replace each other. The look and the appearance use the entity and the index of the packet. A
+ * tag uses its slot and a marker its slot as the index, with entity 0. The sky and the tint use entity 0 and index 0. The host puts the item
+ * "sequence" in every state packet, a number for each client. The client says, for each state that it applied, the key and that number. The
+ * core of the ack is the header only. The entries are in the item "acks" (id 1), 6 bytes each: type (1), entity (1), index (2), sequence (2). */
+#define WIRE_STATE_ACK_SIZE 5
+#define WIRE_STATE_ACK_ITEM_ACKS 1
+#define WIRE_STATE_ACK_ENTRY_SIZE 6
+#define WIRE_STATE_ACK_MAX 42
+typedef struct WireStateKey {
+    uint8_t type;
+    uint8_t entity;
+    uint16_t index;
+} WireStateKey;
+typedef struct WireStateAck {
+    WireStateKey key;
+    uint16_t sequence;
+} WireStateAck;
+typedef struct WireStateAcks {
+    int count;
+    WireStateAck entry[WIRE_STATE_ACK_MAX];
+} WireStateAcks;
+size_t wire_state_ack_write(uint8_t *out, size_t room, const WireStateAcks *acks);
+int wire_state_ack_read(const uint8_t *packet, size_t length, WireStateAcks *acks);
+
+/* The key of a state packet and the time that it stays (0: until it changes). Return 0 when the packet is not a state packet of a known type. */
+int wire_state_info(const uint8_t *packet, size_t length, WireStateKey *key, unsigned *tenths);
 
 /* Write a sound packet. Return its length, or 0 when the room is too small or a field breaks the rules of
  * wire_sound_read. */

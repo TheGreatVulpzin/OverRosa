@@ -374,6 +374,28 @@ static void welcome(uintptr_t socket, const HostAddress *peer, const void *from,
                peer->ip[1], peer->ip[2], peer->ip[3], (unsigned)peer->port, sound, message, icon, scene);
 }
 
+/* Send again the states that a client did not confirm (WIRE_TYPE_STATE_ACK). The caller holds the lock. The game sends input every tick, so the
+ * filter below reaches this often enough for the waits of the host (250 ms and more). */
+static void resend_states(uintptr_t socket, uint64_t now_ms)
+{
+    uint8_t packet[WIRE_GAME_PACKET_MAX];
+    HostAddress to;
+    size_t length;
+    int sent;
+
+    for (sent = 0; sent < 16 && (length = host_poll_states(g_host, now_ms, &to, packet)) > 0; sent++) {
+        struct sockaddr_in address;
+
+        if (to.ip_length != 4)
+            continue;
+        memset(&address, 0, sizeof address);
+        address.sin_family = AF_INET;
+        address.sin_port = htons(to.port);
+        memcpy(&address.sin_addr, to.ip, 4);
+        os_sendto(socket, (const char *)packet, (int)length, 0, &address, (int)sizeof address);
+    }
+}
+
 /* The filter of recvpacket: the module sees the datagram first. It answers the rings and holds a join until the
  * handshake is over, and the game never sees those packets. */
 static int filter(uintptr_t socket, const uint8_t *packet, int length, const void *from, int from_length)
@@ -395,6 +417,7 @@ static int filter(uintptr_t socket, const uint8_t *packet, int length, const voi
         os_sendto(socket, (const char *)reply.data, (int)reply.length, 0, from, from_length);
     if (verdict == HOST_PACKET_GAME && wire_type(packet, (size_t)length) == GAME_TYPE_INPUT)
         welcome(socket, &peer, from, from_length, GetTickCount64());
+    resend_states(socket, GetTickCount64());
     unlock_module(NULL);
     return verdict == HOST_PACKET_HOST;
 }

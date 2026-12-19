@@ -11,6 +11,7 @@
 static const uint8_t magic[4] = {'7', 'D', 'F', 'P'};
 
 static int packet_is(const uint8_t *packet, size_t length, uint8_t type, size_t size);
+static void put_header(uint8_t *out, uint8_t type);
 
 static void put32(uint8_t *out, uint32_t value)
 {
@@ -63,6 +64,7 @@ size_t wire_core_size(int type)
     case WIRE_TYPE_TEXT: return WIRE_TEXT_SIZE;
     case WIRE_TYPE_TAG_SHOW: return WIRE_TAG_SHOW_SIZE;
     case WIRE_TYPE_APPEARANCE: return WIRE_APPEARANCE_SIZE;
+    case WIRE_TYPE_STATE_ACK: return WIRE_STATE_ACK_SIZE;
     default: return 0;
     }
 }
@@ -167,6 +169,95 @@ size_t wire_stamp(uint8_t *packet, size_t room, size_t length, size_t core, uint
     if (length != 0 && token != NULL)
         length = wire_item_add(packet, room, length, core, WIRE_ITEM_TOKEN, token, WIRE_TOKEN_SIZE);
     return length;
+}
+
+/* ---- the ack of a state ---- */
+
+size_t wire_state_ack_write(uint8_t *out, size_t room, const WireStateAcks *acks)
+{
+    uint8_t list[WIRE_STATE_ACK_MAX * WIRE_STATE_ACK_ENTRY_SIZE];
+    int i;
+
+    if (room < WIRE_STATE_ACK_SIZE || acks->count < 1 || acks->count > WIRE_STATE_ACK_MAX)
+        return 0;
+    for (i = 0; i < acks->count; i++) {
+        uint8_t *at = list + (size_t)i * WIRE_STATE_ACK_ENTRY_SIZE;
+
+        if (!WIRE_TYPE_IS_STATE(acks->entry[i].key.type))
+            return 0;
+        at[0] = acks->entry[i].key.type;
+        at[1] = acks->entry[i].key.entity;
+        put16(at + 2, acks->entry[i].key.index);
+        put16(at + 4, acks->entry[i].sequence);
+    }
+    put_header(out, WIRE_TYPE_STATE_ACK);
+    return wire_item_add(out, room, WIRE_STATE_ACK_SIZE, WIRE_STATE_ACK_SIZE, WIRE_STATE_ACK_ITEM_ACKS, list,
+                         (size_t)acks->count * WIRE_STATE_ACK_ENTRY_SIZE);
+}
+
+int wire_state_ack_read(const uint8_t *packet, size_t length, WireStateAcks *acks)
+{
+    WireItems items;
+    const uint8_t *value;
+    size_t size, i;
+    WireStateAcks read;
+
+    memset(acks, 0, sizeof *acks);
+    if (!packet_is(packet, length, WIRE_TYPE_STATE_ACK, WIRE_STATE_ACK_SIZE) ||
+        !wire_items_read(packet, length, WIRE_STATE_ACK_SIZE, &items))
+        return 0;
+    value = wire_item_find(&items, WIRE_STATE_ACK_ITEM_ACKS, &size);
+    if (value == NULL || size == 0 || size % WIRE_STATE_ACK_ENTRY_SIZE != 0)
+        return 0;
+    memset(&read, 0, sizeof read);
+    read.count = (int)(size / WIRE_STATE_ACK_ENTRY_SIZE);
+    for (i = 0; i < (size_t)read.count; i++) {
+        const uint8_t *at = value + i * WIRE_STATE_ACK_ENTRY_SIZE;
+
+        if (!WIRE_TYPE_IS_STATE(at[0]))
+            return 0;
+        read.entry[i].key.type = at[0];
+        read.entry[i].key.entity = at[1];
+        read.entry[i].key.index = get16(at + 2);
+        read.entry[i].sequence = get16(at + 4);
+    }
+    *acks = read;
+    return 1;
+}
+
+int wire_state_info(const uint8_t *packet, size_t length, WireStateKey *key, unsigned *tenths)
+{
+    int type = length >= 5 ? packet[4] : -1;
+    size_t core = type >= 0 ? wire_core_size(type) : 0;
+
+    if (core == 0 || length < core || !WIRE_TYPE_IS_STATE(type))
+        return 0;
+    memset(key, 0, sizeof *key);
+    key->type = (uint8_t)type;
+    *tenths = 0;
+    switch (type) {
+    case WIRE_TYPE_LOOK:
+    case WIRE_TYPE_APPEARANCE:
+        key->entity = packet[5];
+        key->index = get16(packet + 6);
+        return 1;
+    case WIRE_TYPE_TINT:
+        *tenths = get16(packet + 9);
+        return 1;
+    case WIRE_TYPE_SKY:
+        *tenths = get16(packet + 13);
+        return 1;
+    case WIRE_TYPE_MARKER:
+        key->index = packet[6];
+        *tenths = get16(packet + 7);
+        return 1;
+    case WIRE_TYPE_TAG:
+        key->index = get16(packet + 6);
+        *tenths = get16(packet + 10);
+        return 1;
+    default:
+        return 0;
+    }
 }
 
 /* ---- the ring and the answer ---- */

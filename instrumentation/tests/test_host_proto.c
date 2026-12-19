@@ -1576,15 +1576,19 @@ static void test_wire_game(void)
 
 /* The handshake of a client with the given answer flags, then its offer as the client reads it. Return 1 for an
  * offer with mods. */
+/* The features that the next join_with_offer names in its answer. */
+static uint32_t test_features;
+
 static int join_with_offer(Host *host, const HostAddress *from, uint8_t flags, Offer *offer)
 {
     HostReply reply;
     WireRing ring;
     WireAnswer answer;
     HostHttpReply http;
-    uint8_t packet[WIRE_ANSWER_SIZE];
+    uint8_t packet[WIRE_ANSWER_SIZE + 8];
     OfferLimits limits = offer_default_limits();
     char session[17];
+    size_t answer_length;
     int ok;
 
     memset(offer, 0, sizeof *offer);
@@ -1592,8 +1596,9 @@ static int join_with_offer(Host *host, const HostAddress *from, uint8_t flags, O
         return 0;
     answer_for(&ring, &answer, 1);
     answer.flags = flags;
-    wire_answer_write(packet, sizeof packet, &answer);
-    host_on_packet(host, from, packet, sizeof packet, 0, &reply);
+    answer.features = test_features;
+    answer_length = wire_answer_write(packet, sizeof packet, &answer);
+    host_on_packet(host, from, packet, answer_length, 0, &reply);
     session_text(&ring, session);
     http = post_offer(host, from, session, request_all, strlen(request_all));
     ok = http.status == 200 && offer_parse((const char *)http.body, http.body_length, &limits, offer) == OFFER_ERR_NONE &&
@@ -2067,6 +2072,160 @@ static void test_scene_wire(void)
     }
 }
 
+/* The wire of the ack of a state, and the host that keeps the states until the client confirms them. */
+static void test_state_ack(void)
+{
+    static Offer offer;
+    HostAddress a = address_of(10, 0, 1, 1, 5000), b = address_of(10, 0, 1, 2, 5000), to;
+    HostAppearance ap;
+    HostTint tint;
+    WireStateAcks acks, back;
+    WireStateKey key;
+    WireItems items;
+    uint8_t out[WIRE_GAME_PACKET_MAX], again[WIRE_GAME_PACKET_MAX], packet[WIRE_PACKET_MAX];
+    HostReply reply;
+    unsigned tenths;
+    size_t length, resent;
+    Host *host;
+    int i;
+
+    /* The wire. */
+    memset(&acks, 0, sizeof acks);
+    acks.count = 2;
+    acks.entry[0].key.type = WIRE_TYPE_APPEARANCE;
+    acks.entry[0].key.entity = WIRE_LOOK_HUMAN;
+    acks.entry[0].key.index = 5;
+    acks.entry[0].sequence = 7;
+    acks.entry[1].key.type = WIRE_TYPE_SKY;
+    acks.entry[1].sequence = 65535;
+    length = wire_state_ack_write(packet, sizeof packet, &acks);
+    check("ack wire: size", length == WIRE_STATE_ACK_SIZE + 2 + 12 && packet[4] == WIRE_TYPE_STATE_ACK);
+    check("ack wire: round trip", wire_state_ack_read(packet, length, &back) && back.count == 2 && memcmp(&back, &acks, sizeof acks) == 0);
+    check("ack wire: one byte short", !wire_state_ack_read(packet, length - 1, &back));
+    acks.count = 0;
+    check("ack wire: an ack with no entry is not written", wire_state_ack_write(packet, sizeof packet, &acks) == 0);
+    acks.count = WIRE_STATE_ACK_MAX;
+    for (i = 0; i < WIRE_STATE_ACK_MAX; i++) {
+        acks.entry[i].key.type = WIRE_TYPE_TAG;
+        acks.entry[i].key.index = (uint16_t)i;
+        acks.entry[i].sequence = (uint16_t)(i + 1);
+    }
+    length = wire_state_ack_write(packet, sizeof packet, &acks);
+    check("ack wire: the most entries", length == WIRE_STATE_ACK_SIZE + 2 + WIRE_STATE_ACK_MAX * WIRE_STATE_ACK_ENTRY_SIZE &&
+                                            wire_state_ack_read(packet, length, &back) && back.count == WIRE_STATE_ACK_MAX);
+    acks.count = 1;
+    acks.entry[0].key.type = WIRE_TYPE_EFFECT;
+    check("ack wire: only a state type is acked", wire_state_ack_write(packet, sizeof packet, &acks) == 0);
+    memset(&acks, 0, sizeof acks);
+    acks.count = 1;
+    acks.entry[0].key.type = WIRE_TYPE_SKY;
+    length = wire_state_ack_write(packet, sizeof packet, &acks);
+    packet[WIRE_STATE_ACK_SIZE + 1] = 5; /* the list is not a whole number of entries */
+    check("ack wire: half an entry is bad", !wire_state_ack_read(packet, length - 1, &back));
+    packet[WIRE_STATE_ACK_SIZE + 1] = WIRE_STATE_ACK_ENTRY_SIZE;
+    packet[WIRE_STATE_ACK_SIZE + 2] = WIRE_TYPE_EFFECT;
+    check("ack wire: an entry of an event type is bad", !wire_state_ack_read(packet, length, &back));
+
+    /* The key of each state packet. */
+    memset(&ap, 0, sizeof ap);
+    ap.entity = WIRE_LOOK_ITEM;
+    ap.index = 300;
+    ap.body = 2;
+    {
+        WireAppearance wa;
+
+        memset(&wa, 0, sizeof wa);
+        wa.entity = WIRE_LOOK_ITEM;
+        wa.index = 300;
+        wa.body = 2;
+        length = wire_appearance_write(out, sizeof out, &wa);
+        check("ack key: appearance", wire_state_info(out, length, &key, &tenths) && key.type == WIRE_TYPE_APPEARANCE &&
+                                         key.entity == WIRE_LOOK_ITEM && key.index == 300 && tenths == 0);
+    }
+    check("ack key: not a state", !wire_state_info(out, 4, &key, &tenths));
+    out[4] = WIRE_TYPE_EFFECT;
+    check("ack key: an event is not a state", !wire_state_info(out, WIRE_EFFECT_SIZE, &key, &tenths));
+
+    /* The host. */
+    disk_clear();
+    disk_text("mods/alpha/mod.ini", "id=alpha\nname=Alpha\nversion=1.0\nmin_api=1\n");
+    disk_file("mods/alpha/sound/alarm.wav", wav_header, sizeof wav_header, 100);
+    host = start(NULL);
+    test_features = WIRE_FEATURE_APPEARANCE | WIRE_FEATURE_STATE_ACK;
+    check("ack host: a client with the feature", join_with_offer(host, &a, WIRE_ANSWER_CAN_LOAD_MAPS | WIRE_ANSWER_GAME_PACKETS, &offer));
+    test_features = WIRE_FEATURE_APPEARANCE;
+    check("ack host: a client with no feature", join_with_offer(host, &b, WIRE_ANSWER_CAN_LOAD_MAPS | WIRE_ANSWER_GAME_PACKETS, &offer));
+    test_features = 0;
+    memset(&ap, 0, sizeof ap);
+    ap.entity = WIRE_LOOK_HUMAN;
+    ap.index = 5;
+    ap.body = 1;
+    length = host_set_appearance(host, &a, &ap, 1000, out);
+    check("ack host: the packet has a sequence", length == WIRE_APPEARANCE_SIZE + 4 && wire_packet_items(out, length, &items) &&
+                                                     items.has_sequence && items.sequence == 1);
+    check("ack host: the packet still reads", wire_appearance_read(out, length, (WireAppearance[1]){0}));
+    check("ack host: a client with no feature gets a bare packet", host_set_appearance(host, &b, &ap, 1000, again) == WIRE_APPEARANCE_SIZE);
+    check("ack host: nothing is due at once", host_poll_states(host, 1100, &to, again) == 0);
+    resent = host_poll_states(host, 1250, &to, again);
+    check("ack host: the state comes again after 250 ms to the same client",
+          resent == length && memcmp(again, out, length) == 0 && memcmp(&to, &a, sizeof a) == 0);
+    check("ack host: the wait grows", host_poll_states(host, 1300, &to, again) == 0 && host_poll_states(host, 1750, &to, again) == length);
+    check("ack host: only one state is due", host_poll_states(host, 1750, &to, again) == 0);
+
+    /* A new value of the same key replaces the old one and takes the next sequence number. */
+    ap.body = 2;
+    length = host_set_appearance(host, &a, &ap, 2000, out);
+    check("ack host: a new value gets the next sequence", wire_packet_items(out, length, &items) && items.sequence == 2);
+    resent = host_poll_states(host, 2250, &to, again);
+    check("ack host: the new value is the one that comes again", resent == length && memcmp(again, out, length) == 0);
+    check("ack host: the old value is gone", host_poll_states(host, 2250, &to, again) == 0);
+
+    /* An ack of the old sequence changes nothing. The ack of the new one stops the resend. */
+    memset(&acks, 0, sizeof acks);
+    acks.count = 1;
+    acks.entry[0].key.type = WIRE_TYPE_APPEARANCE;
+    acks.entry[0].key.entity = WIRE_LOOK_HUMAN;
+    acks.entry[0].key.index = 5;
+    acks.entry[0].sequence = 1;
+    length = wire_state_ack_write(packet, sizeof packet, &acks);
+    check("ack host: an ack is for the host", host_on_packet(host, &a, packet, length, 2300, &reply) == HOST_PACKET_HOST);
+    check("ack host: an old sequence does not confirm", host_poll_states(host, 4300, &to, again) > 0);
+    acks.entry[0].sequence = 2;
+    length = wire_state_ack_write(packet, sizeof packet, &acks);
+    host_on_packet(host, &b, packet, length, 4400, &reply);
+    check("ack host: the ack of another client does not confirm", host_poll_states(host, 9000, &to, again) > 0);
+    host_on_packet(host, &a, packet, length, 9100, &reply);
+    check("ack host: the ack stops the resend", host_poll_states(host, 20000, &to, again) == 0);
+
+    /* A state with a time stops when the time is over, and the host gives up after a minute. */
+    memset(&tint, 0, sizeof tint);
+    tint.rgba[0] = 255;
+    tint.rgba[3] = 100;
+    tint.tenths = 5;
+    length = host_set_tint(host, &a, &tint, 30000, out);
+    check("ack host: a tint is kept", length == WIRE_TINT_SIZE + 4);
+    check("ack host: a tint comes again", host_poll_states(host, 30250, &to, again) == length);
+    check("ack host: a tint stops at the end of its time", host_poll_states(host, 30600, &to, again) == 0);
+    ap.index = 6;
+    host_set_appearance(host, &a, &ap, 40000, out);
+    check("ack host: the host gives up after 60 s", host_poll_states(host, 100001, &to, again) == 0);
+
+    /* The share of one client. */
+    for (i = 0; i < 70; i++) {
+        ap.index = (int)(100 + i);
+        host_set_appearance(host, &a, &ap, 200000 + (uint64_t)i * 130, out);
+    }
+    for (i = 0, length = 0; i < 100; i++) {
+        size_t n = host_poll_states(host, 215000, &to, again);
+
+        if (n == 0)
+            break;
+        length++;
+    }
+    check("ack host: a client holds at most 64 states", length == 64);
+    host_destroy(host);
+}
+
 static void test_peer_api(void)
 {
     static const HostAddress older = {{10, 0, 0, 1}, 4, 3001}, same = {{10, 0, 0, 2}, 4, 3002},
@@ -2392,6 +2551,7 @@ int main(void)
     test_wire_game();
     test_scene_wire();
     test_game_packets();
+    test_state_ack();
     test_peer_api();
     disk_clear();
     printf("%d checks, %d failed\n", checks, failures);
