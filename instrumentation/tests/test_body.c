@@ -4,6 +4,8 @@
 #include <string.h>
 
 #include "body_catalog.h"
+#include "content_limits.h"
+#include "wire.h"
 #include "content_file.h"
 
 static int failures;
@@ -144,10 +146,53 @@ static void test_catalog(void)
     check("content_check refuses a wrong body", content_check("[x]\ntype=body\nmodel=../a\n", 26, NULL, 0) != NULL);
 }
 
+/* The kinds of entity (S5d): the key for=, the numbers of the bodies of each kind, and the limit of one kind. */
+static void test_kinds(void)
+{
+    BodyRecord r[4];
+    BodyIssue issues[4];
+    int n;
+    static BodyCatalog catalog;
+    ItemSource sources[1];
+    static const char mixed[] = "[h1]\ntype=body\nmodel=a\n\n[i1]\ntype=body\nmodel=b\nfor=item\n\n[h2]\ntype=body\nmodel=c\nfor=human\n\n[o1]\ntype=body\nmodel=d\nfor=object\n";
+    static char many[2048];
+    int k;
+
+    check("limits agree: bodies of a kind", BODY_PER_KIND == CONTENT_SKIN_BODIES && BODY_PER_KIND == WIRE_APPEARANCE_BODIES);
+    check("limits agree: the kinds", BODY_FOR_HUMAN == WIRE_LOOK_HUMAN && BODY_FOR_ITEM == WIRE_LOOK_ITEM && BODY_FOR_OBJECT == WIRE_LOOK_OBJECT);
+    check("for: a record with no key is for humans", parse("[a]\nmodel=a\n", r, 4, issues, &n) == 1 && r[0].entity == BODY_FOR_HUMAN);
+    check("for: item", parse("[a]\nmodel=a\nfor=item\n", r, 4, issues, &n) == 1 && r[0].entity == BODY_FOR_ITEM);
+    check("for: object, in any case", parse("[a]\nmodel=a\nfor=Object\n", r, 4, issues, &n) == 1 && r[0].entity == BODY_FOR_OBJECT);
+    check("for: a kind that does not exist", bad("[a]\nmodel=a\nfor=cow\n"));
+    check("for: twice", bad("[a]\nmodel=a\nfor=item\nfor=item\n"));
+    memset(sources, 0, sizeof sources);
+    strcpy(sources[0].mod, "m1");
+    strcpy(sources[0].file, "content/a.ini");
+    sources[0].content = 1;
+    check("catalog: four records", body_catalog_build(&catalog, sources, 1, read_text, (void *)mixed) == 4);
+    check("catalog: the first body is the first human", !strcmp(body_catalog_first(&catalog)->record.model, "a"));
+    check("catalog: humans are numbered from 1", !strcmp(body_catalog_find(&catalog, BODY_FOR_HUMAN, 1)->record.model, "a") &&
+                                                  !strcmp(body_catalog_find(&catalog, BODY_FOR_HUMAN, 2)->record.model, "c"));
+    check("catalog: number 0 is the default body of the kind", !strcmp(body_catalog_find(&catalog, BODY_FOR_ITEM, 0)->record.model, "b"));
+    check("catalog: a number past the bodies", body_catalog_find(&catalog, BODY_FOR_HUMAN, 3) == NULL && body_catalog_find(&catalog, BODY_FOR_OBJECT, 2) == NULL);
+    check("catalog: the counts", body_catalog_count(&catalog, BODY_FOR_HUMAN) == 2 && body_catalog_count(&catalog, BODY_FOR_ITEM) == 1 &&
+                                     body_catalog_count(&catalog, BODY_FOR_OBJECT) == 1);
+    many[0] = 0;
+    for (k = 0; k < BODY_PER_KIND + 1; k++) {
+        char one[64];
+
+        snprintf(one, sizeof one, "[h%d]\ntype=body\nmodel=m%d\n\n", k, k);
+        strcat(many, one);
+    }
+    check("catalog: a kind holds BODY_PER_KIND bodies", body_catalog_build(&catalog, sources, 1, read_text, (void *)many) == BODY_PER_KIND &&
+                                                         catalog.issue_count == 1);
+}
+
 int main(void)
 {
     test_records();
     test_catalog();
+    test_kinds();
     printf("%s\n", failures == 0 ? "all checks pass" : "some checks failed");
     return failures == 0 ? 0 : 1;
 }

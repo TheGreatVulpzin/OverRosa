@@ -14,7 +14,7 @@ typedef struct Reader {
     char section[BODY_RECORD_NAME_SIZE];
     int open, bad, line, added;
     unsigned long seen_hit; /* a bit for each hit key */
-    int seen_model, seen_mode, seen_unworn, seen_first, seen_hands, seen_shoulder, seen_skinning;
+    int seen_model, seen_mode, seen_unworn, seen_first, seen_hands, seen_shoulder, seen_skinning, seen_for;
 } Reader;
 
 static void issue(BodyParse *parse, int line, const char *section, const char *text)
@@ -146,6 +146,8 @@ static void finish(Reader *r)
         return;
     }
     snprintf(r->cur.name, sizeof r->cur.name, "%s", r->section);
+    if (r->cur.entity == 0)
+        r->cur.entity = BODY_FOR_HUMAN;
     parse->records[parse->count++] = r->cur;
     r->added++;
 }
@@ -209,6 +211,16 @@ static void set_key(Reader *r, const char *name, char *value, int number)
         if (!words_ok(value, hands_words, 3, r->cur.hands) || strchr(value, ','))
             FAIL("hands is follow, fit or none");
         r->cur.has |= BODY_HAS_HANDS;
+    } else if (equal_no_case(name, "for")) {
+        ONCE(r->seen_for);
+        if (equal_no_case(value, "human"))
+            r->cur.entity = BODY_FOR_HUMAN;
+        else if (equal_no_case(value, "item"))
+            r->cur.entity = BODY_FOR_ITEM;
+        else if (equal_no_case(value, "object"))
+            r->cur.entity = BODY_FOR_OBJECT;
+        else
+            FAIL("for is human, item or object");
     } else if (equal_no_case(name, "skinning")) {
         ONCE(r->seen_skinning);
         if (equal_no_case(value, "dual"))
@@ -257,7 +269,7 @@ static void read_line(Reader *r, char *line, int number)
         r->line = number;
         memset(&r->cur, 0, sizeof r->cur);
         r->seen_hit = 0;
-        r->seen_model = r->seen_mode = r->seen_unworn = r->seen_first = r->seen_hands = r->seen_shoulder = r->seen_skinning = 0;
+        r->seen_model = r->seen_mode = r->seen_unworn = r->seen_first = r->seen_hands = r->seen_shoulder = r->seen_skinning = r->seen_for = 0;
         r->bad = 0;
         r->section[0] = 0;
         if (s[n - 1] != ']' || n < 3 || n - 2 >= sizeof r->section) {

@@ -44,6 +44,7 @@ src/common/content_limits.h :: define CONTENT_SCENE_PER_SECOND :: #define CONTEN
 src/common/content_limits.h :: define CONTENT_SESSION_FILES :: #define CONTENT_SESSION_FILES 65536
 src/common/content_limits.h :: define CONTENT_SHADOW_VERTICES :: #define CONTENT_SHADOW_VERTICES 1048576
 src/common/content_limits.h :: define CONTENT_SHOP_LABEL_SIZE :: #define CONTENT_SHOP_LABEL_SIZE 32
+src/common/content_limits.h :: define CONTENT_SKIN_BODIES :: #define CONTENT_SKIN_BODIES 8
 src/common/content_limits.h :: define CONTENT_SKIN_HUMANS :: #define CONTENT_SKIN_HUMANS 16
 src/common/content_limits.h :: define CONTENT_SKIN_PARTS :: #define CONTENT_SKIN_PARTS 8
 src/common/content_limits.h :: define CONTENT_SOUNDS_PER_SECOND :: #define CONTENT_SOUNDS_PER_SECOND 20
@@ -55,7 +56,7 @@ src/common/content_limits.h :: define CONTENT_TEXTURE_FIRST :: #define CONTENT_T
 src/common/content_limits.h :: define CONTENT_TEXTURE_HUMAN_FIRST :: #define CONTENT_TEXTURE_HUMAN_FIRST CONTENT_TEXTURE_REGISTRY_END
 src/common/content_limits.h :: define CONTENT_TEXTURE_REGISTRY_END :: #define CONTENT_TEXTURE_REGISTRY_END 16384
 src/common/content_limits.h :: define CONTENT_TEXTURE_SKIN_FIRST :: #define CONTENT_TEXTURE_SKIN_FIRST CONTENT_TEXTURE_END
-src/common/content_limits.h :: define CONTENT_TEXTURE_TABLE_SKIN :: #define CONTENT_TEXTURE_TABLE_SKIN (CONTENT_TEXTURE_SKIN_FIRST + CONTENT_SKIN_PARTS)
+src/common/content_limits.h :: define CONTENT_TEXTURE_TABLE_SKIN :: #define CONTENT_TEXTURE_TABLE_SKIN (CONTENT_TEXTURE_SKIN_FIRST + CONTENT_SKIN_BODIES * CONTENT_SKIN_PARTS)
 src/common/content_limits.h :: define CONTENT_TEXT_PER_SECOND :: #define CONTENT_TEXT_PER_SECOND 20
 src/common/content_limits.h :: define CONTENT_TOTAL_BYTES :: #define CONTENT_TOTAL_BYTES (1024ull * 1024ull * 1024ull)
 src/common/content_limits.h :: define CONTENT_WIDGETS_PER_SECOND :: #define CONTENT_WIDGETS_PER_SECOND 8
@@ -71,8 +72,17 @@ src/common/content_limits.h :: define CONTENT_WIRE_WIDE_TYPE_BITS :: #define CON
 src/common/wire.h :: define WIRE_ANSWER_CAN_LOAD_MAPS :: #define WIRE_ANSWER_CAN_LOAD_MAPS 1
 src/common/wire.h :: define WIRE_ANSWER_GAME_PACKETS :: #define WIRE_ANSWER_GAME_PACKETS 2
 src/common/wire.h :: define WIRE_ANSWER_SIZE :: #define WIRE_ANSWER_SIZE 22
-src/common/wire.h :: define WIRE_API :: #define WIRE_API 2
+src/common/wire.h :: define WIRE_API :: #define WIRE_API 3
+src/common/wire.h :: define WIRE_API_ITEM_LIST :: #define WIRE_API_ITEM_LIST 3
 src/common/wire.h :: define WIRE_API_WIDE_ITEMS :: #define WIRE_API_WIDE_ITEMS 2
+src/common/wire.h :: define WIRE_APPEARANCE_BODIES :: #define WIRE_APPEARANCE_BODIES CONTENT_SKIN_BODIES
+src/common/wire.h :: define WIRE_APPEARANCE_ITEM_PARTS :: #define WIRE_APPEARANCE_ITEM_PARTS 1
+src/common/wire.h :: define WIRE_APPEARANCE_ITEM_SCALE :: #define WIRE_APPEARANCE_ITEM_SCALE 2
+src/common/wire.h :: define WIRE_APPEARANCE_PARTS_MASK :: #define WIRE_APPEARANCE_PARTS_MASK ((1u << CONTENT_SKIN_PARTS) - 1u)
+src/common/wire.h :: define WIRE_APPEARANCE_SCALE_MAX :: #define WIRE_APPEARANCE_SCALE_MAX 128
+src/common/wire.h :: define WIRE_APPEARANCE_SCALE_MIN :: #define WIRE_APPEARANCE_SCALE_MIN 32
+src/common/wire.h :: define WIRE_APPEARANCE_SIZE :: #define WIRE_APPEARANCE_SIZE 10
+src/common/wire.h :: define WIRE_APPEARANCE_SKINS :: #define WIRE_APPEARANCE_SKINS 8
 src/common/wire.h :: define WIRE_BUDGET_MS :: #define WIRE_BUDGET_MS ((unsigned)CONTENT_BUDGET_MS)
 src/common/wire.h :: define WIRE_CAMERA_SIZE :: #define WIRE_CAMERA_SIZE 39
 src/common/wire.h :: define WIRE_CAMERA_TENTHS_MAX :: #define WIRE_CAMERA_TENTHS_MAX 600
@@ -81,17 +91,25 @@ src/common/wire.h :: define WIRE_EFFECT_COUNT_MAX :: #define WIRE_EFFECT_COUNT_M
 src/common/wire.h :: define WIRE_EFFECT_SCALE_MAX :: #define WIRE_EFFECT_SCALE_MAX 10.0f
 src/common/wire.h :: define WIRE_EFFECT_SCALE_MIN :: #define WIRE_EFFECT_SCALE_MIN 0.1f
 src/common/wire.h :: define WIRE_EFFECT_SIZE :: #define WIRE_EFFECT_SIZE 37
+src/common/wire.h :: define WIRE_FEATURE_APPEARANCE :: #define WIRE_FEATURE_APPEARANCE 1
 src/common/wire.h :: define WIRE_FOG_MAX :: #define WIRE_FOG_MAX 4000.0f
 src/common/wire.h :: define WIRE_FOG_MIN :: #define WIRE_FOG_MIN 16.0f
 src/common/wire.h :: define WIRE_GAIN_MAX :: #define WIRE_GAIN_MAX 1.0f
-src/common/wire.h :: define WIRE_GAME_PACKET_MAX :: #define WIRE_GAME_PACKET_MAX WIRE_TEXT_SIZE
+src/common/wire.h :: define WIRE_GAME_PACKET_MAX :: #define WIRE_GAME_PACKET_MAX WIRE_PACKET_MAX
 src/common/wire.h :: define WIRE_HOURS_PER_DAY :: #define WIRE_HOURS_PER_DAY 24.0f
+src/common/wire.h :: define WIRE_ITEM_CRITICAL_FIRST :: #define WIRE_ITEM_CRITICAL_FIRST 128
+src/common/wire.h :: define WIRE_ITEM_FEATURES :: #define WIRE_ITEM_FEATURES 18
+src/common/wire.h :: define WIRE_ITEM_GREASE_FIRST :: #define WIRE_ITEM_GREASE_FIRST 112
+src/common/wire.h :: define WIRE_ITEM_GREASE_LAST :: #define WIRE_ITEM_GREASE_LAST 127
+src/common/wire.h :: define WIRE_ITEM_SEQUENCE :: #define WIRE_ITEM_SEQUENCE 16
+src/common/wire.h :: define WIRE_ITEM_TOKEN :: #define WIRE_ITEM_TOKEN 17
 src/common/wire.h :: define WIRE_JOIN_SIZE :: #define WIRE_JOIN_SIZE 46
 src/common/wire.h :: define WIRE_LOOK_INDEX_MAX :: #define WIRE_LOOK_INDEX_MAX 4096
 src/common/wire.h :: define WIRE_LOOK_SIZE :: #define WIRE_LOOK_SIZE 12
 src/common/wire.h :: define WIRE_MARKER_SIZE :: #define WIRE_MARKER_SIZE 40
 src/common/wire.h :: define WIRE_MARKER_SLOTS :: #define WIRE_MARKER_SLOTS 8
 src/common/wire.h :: define WIRE_MARKER_TEXT_SIZE :: #define WIRE_MARKER_TEXT_SIZE 16
+src/common/wire.h :: define WIRE_PACKET_MAX :: #define WIRE_PACKET_MAX 512
 src/common/wire.h :: define WIRE_PITCH_MAX :: #define WIRE_PITCH_MAX 2.0f
 src/common/wire.h :: define WIRE_PLACE_MAX :: #define WIRE_PLACE_MAX 100000.0f
 src/common/wire.h :: define WIRE_RING_HAS_MODS :: #define WIRE_RING_HAS_MODS 1
@@ -120,14 +138,16 @@ src/common/wire.h :: define WIRE_TEXT_TENTHS_MAX :: #define WIRE_TEXT_TENTHS_MAX
 src/common/wire.h :: define WIRE_TEXT_TEXT_SIZE :: #define WIRE_TEXT_TEXT_SIZE 96
 src/common/wire.h :: define WIRE_TINT_ALPHA_MAX :: #define WIRE_TINT_ALPHA_MAX 200
 src/common/wire.h :: define WIRE_TINT_SIZE :: #define WIRE_TINT_SIZE 11
+src/common/wire.h :: define WIRE_TOKEN_SIZE :: #define WIRE_TOKEN_SIZE 4
 src/common/wire.h :: define WIRE_TYPE_ANSWER :: #define WIRE_TYPE_ANSWER 0x41
+src/common/wire.h :: define WIRE_TYPE_APPEARANCE :: #define WIRE_TYPE_APPEARANCE 0x4e
 src/common/wire.h :: define WIRE_TYPE_CAMERA :: #define WIRE_TYPE_CAMERA 0x47
 src/common/wire.h :: define WIRE_TYPE_EFFECT :: #define WIRE_TYPE_EFFECT 0x45
 src/common/wire.h :: define WIRE_TYPE_JOIN :: #define WIRE_TYPE_JOIN 2
 src/common/wire.h :: define WIRE_TYPE_LOOK :: #define WIRE_TYPE_LOOK 0x46
 src/common/wire.h :: define WIRE_TYPE_MARKER :: #define WIRE_TYPE_MARKER 0x4a
 src/common/wire.h :: define WIRE_TYPE_RING :: #define WIRE_TYPE_RING 0x40
-src/common/wire.h :: define WIRE_TYPE_SCENE_LAST :: #define WIRE_TYPE_SCENE_LAST WIRE_TYPE_TAG_SHOW
+src/common/wire.h :: define WIRE_TYPE_SCENE_LAST :: #define WIRE_TYPE_SCENE_LAST WIRE_TYPE_APPEARANCE
 src/common/wire.h :: define WIRE_TYPE_SKY :: #define WIRE_TYPE_SKY 0x49
 src/common/wire.h :: define WIRE_TYPE_SOUND_AT :: #define WIRE_TYPE_SOUND_AT 0x42
 src/common/wire.h :: define WIRE_TYPE_SOUND_TO :: #define WIRE_TYPE_SOUND_TO 0x43
@@ -143,21 +163,29 @@ src/common/wire.h :: define WIRE_WIDGET_SLOTS :: #define WIRE_WIDGET_SLOTS 4
 src/common/wire.h :: define WIRE_WIDGET_TENTHS_MAX :: #define WIRE_WIDGET_TENTHS_MAX 600
 src/common/wire.h :: define WIRE_WIDGET_TEXT_SIZE :: #define WIRE_WIDGET_TEXT_SIZE 48
 src/common/wire.h :: function wire_answer_read :: int wire_answer_read(const uint8_t *packet, size_t length, WireAnswer *answer);
-src/common/wire.h :: function wire_answer_write :: void wire_answer_write(uint8_t out[WIRE_ANSWER_SIZE], const WireAnswer *answer);
+src/common/wire.h :: function wire_answer_write :: size_t wire_answer_write(uint8_t *out, size_t room, const WireAnswer *answer);
+src/common/wire.h :: function wire_appearance_read :: int wire_appearance_read(const uint8_t *packet, size_t length, WireAppearance *appearance);
+src/common/wire.h :: function wire_appearance_write :: size_t wire_appearance_write(uint8_t *out, size_t room, const WireAppearance *appearance);
 src/common/wire.h :: function wire_camera_read :: int wire_camera_read(const uint8_t *packet, size_t length, WireCamera *camera);
 src/common/wire.h :: function wire_camera_write :: size_t wire_camera_write(uint8_t *out, size_t room, const WireCamera *camera);
+src/common/wire.h :: function wire_core_size :: size_t wire_core_size(int type);
 src/common/wire.h :: function wire_effect_read :: int wire_effect_read(const uint8_t *packet, size_t length, WireEffect *effect);
 src/common/wire.h :: function wire_effect_write :: size_t wire_effect_write(uint8_t *out, size_t room, const WireEffect *effect);
+src/common/wire.h :: function wire_item_add :: size_t wire_item_add(uint8_t *packet, size_t room, size_t length, size_t core, uint8_t id, const void *value, size_t size);
+src/common/wire.h :: function wire_item_find :: const uint8_t *wire_item_find(const WireItems *items, uint8_t id, size_t *size);
+src/common/wire.h :: function wire_items_read :: int wire_items_read(const uint8_t *packet, size_t length, size_t core, WireItems *items);
 src/common/wire.h :: function wire_look_read :: int wire_look_read(const uint8_t *packet, size_t length, WireLook *look);
 src/common/wire.h :: function wire_look_write :: size_t wire_look_write(uint8_t *out, size_t room, const WireLook *look);
 src/common/wire.h :: function wire_marker_read :: int wire_marker_read(const uint8_t *packet, size_t length, WireMarker *marker);
 src/common/wire.h :: function wire_marker_write :: size_t wire_marker_write(uint8_t *out, size_t room, const WireMarker *marker);
+src/common/wire.h :: function wire_packet_items :: int wire_packet_items(const uint8_t *packet, size_t length, WireItems *items);
 src/common/wire.h :: function wire_ring_read :: int wire_ring_read(const uint8_t *packet, size_t length, WireRing *ring);
-src/common/wire.h :: function wire_ring_write :: void wire_ring_write(uint8_t out[WIRE_RING_SIZE], const WireRing *ring);
+src/common/wire.h :: function wire_ring_write :: size_t wire_ring_write(uint8_t *out, size_t room, const WireRing *ring);
 src/common/wire.h :: function wire_sky_read :: int wire_sky_read(const uint8_t *packet, size_t length, WireSky *sky);
 src/common/wire.h :: function wire_sky_write :: size_t wire_sky_write(uint8_t *out, size_t room, const WireSky *sky);
 src/common/wire.h :: function wire_sound_read :: int wire_sound_read(const uint8_t *packet, size_t length, WireSound *sound);
 src/common/wire.h :: function wire_sound_write :: size_t wire_sound_write(uint8_t *out, size_t room, const WireSound *sound);
+src/common/wire.h :: function wire_stamp :: size_t wire_stamp(uint8_t *packet, size_t room, size_t length, size_t core, uint16_t sequence, const uint8_t *token);
 src/common/wire.h :: function wire_tag_read :: int wire_tag_read(const uint8_t *packet, size_t length, WireTag *tag);
 src/common/wire.h :: function wire_tag_show_read :: int wire_tag_show_read(const uint8_t *packet, size_t length, WireTagShow *show);
 src/common/wire.h :: function wire_tag_show_write :: size_t wire_tag_show_write(uint8_t *out, size_t room, const WireTagShow *show);
@@ -169,16 +197,18 @@ src/common/wire.h :: function wire_tint_write :: size_t wire_tint_write(uint8_t 
 src/common/wire.h :: function wire_type :: int wire_type(const uint8_t *packet, size_t length);
 src/common/wire.h :: function wire_widget_read :: int wire_widget_read(const uint8_t *packet, size_t length, WireWidget *widget);
 src/common/wire.h :: function wire_widget_write :: size_t wire_widget_write(uint8_t *out, size_t room, const WireWidget *widget);
-src/common/wire.h :: type WireAnswer :: typedef struct WireAnswer { uint8_t api; uint8_t client[3]; uint8_t flags; uint32_t number; uint8_t session[WIRE_SESSION_SIZE]; } WireAnswer;
+src/common/wire.h :: type WireAnswer :: typedef struct WireAnswer { uint8_t wire_api; uint8_t client[3]; uint8_t flags; uint32_t number; uint8_t session[WIRE_SESSION_SIZE]; uint32_t features; } WireAnswer;
+src/common/wire.h :: type WireAppearance :: typedef struct WireAppearance { uint8_t entity; uint16_t index; uint8_t body; uint8_t skin; uint8_t has_parts; uint32_t parts; uint8_t scale; } WireAppearance;
 src/common/wire.h :: type WireCamera :: typedef struct WireCamera { uint8_t kind; float strength; uint16_t tenths; uint8_t color[3]; float pos[3]; float target[3]; } WireCamera;
 src/common/wire.h :: type WireCameraKind :: typedef enum WireCameraKind { WIRE_CAMERA_CLEAR, WIRE_CAMERA_SHAKE, WIRE_CAMERA_FADE, WIRE_CAMERA_HOLD, WIRE_CAMERA_KIND_COUNT } WireCameraKind;
 src/common/wire.h :: type WireEffect :: typedef struct WireEffect { uint8_t kind; uint8_t count; uint16_t texture; float scale; float place[3]; float dir[3]; } WireEffect;
 src/common/wire.h :: type WireEffectKind :: typedef enum WireEffectKind { WIRE_EFFECT_SMOKE, WIRE_EFFECT_SPARKS, WIRE_EFFECT_BLOOD, WIRE_EFFECT_DUST, WIRE_EFFECT_FLASH, WIRE_EFFECT_KIND_COUNT } WireEffectKind;
+src/common/wire.h :: type WireItems :: typedef struct WireItems { const uint8_t *list; size_t size; uint8_t has_sequence; uint16_t sequence; uint8_t has_token; uint8_t token[WIRE_TOKEN_SIZE]; } WireItems;
 src/common/wire.h :: type WireLook :: typedef struct WireLook { uint8_t entity; uint16_t index; uint16_t model; uint16_t texture; } WireLook;
 src/common/wire.h :: type WireLookEntity :: typedef enum WireLookEntity { WIRE_LOOK_HUMAN = 1, WIRE_LOOK_ITEM, WIRE_LOOK_OBJECT, WIRE_LOOK_ENTITY_COUNT } WireLookEntity;
 src/common/wire.h :: type WireMarker :: typedef struct WireMarker { uint8_t kind; uint8_t slot; uint16_t tenths; float place[3]; uint8_t color[3]; char text[WIRE_MARKER_TEXT_SIZE]; } WireMarker;
 src/common/wire.h :: type WireMarkerKind :: typedef enum WireMarkerKind { WIRE_MARKER_CLEAR, WIRE_MARKER_PLACE, WIRE_MARKER_ARROW, WIRE_MARKER_KIND_COUNT } WireMarkerKind;
-src/common/wire.h :: type WireRing :: typedef struct WireRing { uint8_t api; uint8_t flags; uint32_t number; uint8_t session[WIRE_SESSION_SIZE]; uint16_t http_port; } WireRing;
+src/common/wire.h :: type WireRing :: typedef struct WireRing { uint8_t wire_api; uint8_t flags; uint32_t number; uint8_t session[WIRE_SESSION_SIZE]; uint16_t http_port; uint32_t features; } WireRing;
 src/common/wire.h :: type WireSky :: typedef struct WireSky { uint8_t kind; float value; uint8_t color[3]; uint16_t tenths; } WireSky;
 src/common/wire.h :: type WireSkyKind :: typedef enum WireSkyKind { WIRE_SKY_CLEAR, WIRE_SKY_FOG, WIRE_SKY_COLOR, WIRE_SKY_HOUR, WIRE_SKY_KIND_COUNT } WireSkyKind;
 src/common/wire.h :: type WireSound :: typedef struct WireSound { uint16_t sound; uint8_t at_place; float place[3]; float gain; float pitch; } WireSound;
@@ -209,11 +239,13 @@ src/host/host.h :: function host_http_finish :: void host_http_finish(const Host
 src/host/host.h :: function host_http_prepare :: void host_http_prepare(Host *host, const HostHttpRequest *request, uint64_t now_ms, HostHttpReply *reply);
 src/host/host.h :: function host_on_packet :: HostVerdict host_on_packet(Host *host, const HostAddress *from, const uint8_t *packet, size_t length, uint64_t now_ms, HostReply *reply);
 src/host/host.h :: function host_peer_api :: int host_peer_api(const Host *host, const HostAddress *address);
+src/host/host.h :: function host_peer_features :: uint32_t host_peer_features(const Host *host, const HostAddress *address);
 src/host/host.h :: function host_play_sound :: size_t host_play_sound(Host *host, const HostAddress *to, const char *key, const float place[3], float gain, float pitch, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX]);
 src/host/host.h :: function host_reload :: int host_reload(Host *host);
 src/host/host.h :: function host_scan :: HostScan *host_scan(const HostConfig *config);
 src/host/host.h :: function host_scan_catalog :: const HostCatalog *host_scan_catalog(const HostScan *scan);
 src/host/host.h :: function host_scan_free :: void host_scan_free(HostScan *scan);
+src/host/host.h :: function host_set_appearance :: size_t host_set_appearance(Host *host, const HostAddress *to, const HostAppearance *appearance, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX]);
 src/host/host.h :: function host_set_camera :: size_t host_set_camera(Host *host, const HostAddress *to, const HostCamera *camera, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX]);
 src/host/host.h :: function host_set_look :: size_t host_set_look(Host *host, const HostAddress *to, const HostLook *look, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX]);
 src/host/host.h :: function host_set_marker :: size_t host_set_marker(Host *host, const HostAddress *to, const HostMarker *marker, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX]);
@@ -227,6 +259,7 @@ src/host/host.h :: function host_show_widget :: size_t host_show_widget(Host *ho
 src/host/host.h :: function host_state :: HostState host_state(const Host *host, const HostAddress *address);
 src/host/host.h :: type Host :: typedef struct Host Host;
 src/host/host.h :: type HostAddress :: typedef struct HostAddress { uint8_t ip[16]; uint8_t ip_length; uint16_t port; } HostAddress;
+src/host/host.h :: type HostAppearance :: typedef struct HostAppearance { int entity; int index; int body; int skin; int has_parts; unsigned parts; int scale; } HostAppearance;
 src/host/host.h :: type HostBatchItem :: typedef struct HostBatchItem { char path[OFFER_PATH_SIZE * 2 + 64]; size_t max; size_t size; char sha256[65]; } HostBatchItem;
 src/host/host.h :: type HostCamera :: typedef struct HostCamera { int kind; float strength; int tenths; int color[3]; float pos[3]; float target[3]; } HostCamera;
 src/host/host.h :: type HostClient :: typedef struct HostClient { int overrosa; int api; uint8_t version[3]; int can_load_maps; HostAddress address; } HostClient;

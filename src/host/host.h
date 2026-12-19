@@ -223,6 +223,10 @@ HostState host_state(const Host *host, const HostAddress *address);
  * version (docs/protocol.md). */
 int host_peer_api(const Host *host, const HostAddress *address);
 
+/* The features (WIRE_FEATURE_...) that the client at this address named in its answer. It is 0 for an address that is not an
+ * accepted client, and for a client of API 2 or older. */
+uint32_t host_peer_features(const Host *host, const HostAddress *address);
+
 /* ---- the game packets of slice S2 (docs/protocol.md) ----
  *
  * These calls make a packet for one client. The caller sends the bytes to the address of the client on the game
@@ -285,6 +289,23 @@ typedef struct HostLook {
 
 size_t host_set_look(Host *host, const HostAddress *to, const HostLook *look, uint64_t now_ms,
                      uint8_t out[WIRE_GAME_PACKET_MAX]);
+
+/* The appearance of an entity (WireAppearance, packet 0x4E): a body of the catalog of its kind (0 is the default body), a set of
+ * materials, a mask of the parts (has_parts 0 keeps the default of the record) and a scale in 1/64 (0 keeps the scale of the record).
+ * The body, the skin and everything else at 0 take the appearance away. The host checks the numbers against the limits of the
+ * packet and sends only to a client that named WIRE_FEATURE_APPEARANCE. The game checks the body against its own catalog. */
+typedef struct HostAppearance {
+    int entity;
+    int index;
+    int body;
+    int skin;
+    int has_parts;
+    unsigned parts;
+    int scale;
+} HostAppearance;
+
+size_t host_set_appearance(Host *host, const HostAddress *to, const HostAppearance *appearance, uint64_t now_ms,
+                           uint8_t out[WIRE_GAME_PACKET_MAX]);
 
 typedef struct HostCamera {
     int kind; /* WireCameraKind */

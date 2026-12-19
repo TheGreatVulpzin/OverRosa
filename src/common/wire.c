@@ -10,6 +10,8 @@
 
 static const uint8_t magic[4] = {'7', 'D', 'F', 'P'};
 
+static int packet_is(const uint8_t *packet, size_t length, uint8_t type, size_t size);
+
 static void put32(uint8_t *out, uint32_t value)
 {
     out[0] = (uint8_t)value;
@@ -23,63 +25,6 @@ static uint32_t get32(const uint8_t *in)
     return (uint32_t)in[0] | (uint32_t)in[1] << 8 | (uint32_t)in[2] << 16 | (uint32_t)in[3] << 24;
 }
 
-int wire_type(const uint8_t *packet, size_t length)
-{
-    if (length < 5 || memcmp(packet, magic, sizeof magic) != 0)
-        return -1;
-    return packet[4];
-}
-
-void wire_ring_write(uint8_t out[WIRE_RING_SIZE], const WireRing *ring)
-{
-    memcpy(out, magic, sizeof magic);
-    out[4] = WIRE_TYPE_RING;
-    out[5] = ring->api;
-    out[6] = ring->flags;
-    put32(out + 7, ring->number);
-    memcpy(out + 11, ring->session, WIRE_SESSION_SIZE);
-    out[19] = (uint8_t)ring->http_port;
-    out[20] = (uint8_t)(ring->http_port >> 8);
-}
-
-int wire_ring_read(const uint8_t *packet, size_t length, WireRing *ring)
-{
-    /* A ring of a later api can be longer: the reader takes the first fields and skips the rest. */
-    if (length < WIRE_RING_SIZE || wire_type(packet, length) != WIRE_TYPE_RING || packet[5] < 1)
-        return 0;
-    ring->api = packet[5];
-    ring->flags = packet[6];
-    ring->number = get32(packet + 7);
-    memcpy(ring->session, packet + 11, WIRE_SESSION_SIZE);
-    ring->http_port = (uint16_t)(packet[19] | packet[20] << 8);
-    return 1;
-}
-
-void wire_answer_write(uint8_t out[WIRE_ANSWER_SIZE], const WireAnswer *answer)
-{
-    memcpy(out, magic, sizeof magic);
-    out[4] = WIRE_TYPE_ANSWER;
-    out[5] = answer->api;
-    memcpy(out + 6, answer->client, 3);
-    out[9] = answer->flags;
-    put32(out + 10, answer->number);
-    memcpy(out + 14, answer->session, WIRE_SESSION_SIZE);
-}
-
-int wire_answer_read(const uint8_t *packet, size_t length, WireAnswer *answer)
-{
-    if (length != WIRE_ANSWER_SIZE || wire_type(packet, length) != WIRE_TYPE_ANSWER || packet[5] < 1)
-        return 0;
-    answer->api = packet[5];
-    memcpy(answer->client, packet + 6, 3);
-    answer->flags = packet[9];
-    answer->number = get32(packet + 10);
-    memcpy(answer->session, packet + 14, WIRE_SESSION_SIZE);
-    return 1;
-}
-
-/* ---- the game packets of slice S2 ---- */
-
 static void put16(uint8_t *out, uint16_t value)
 {
     out[0] = (uint8_t)value;
@@ -90,6 +35,225 @@ static uint16_t get16(const uint8_t *in)
 {
     return (uint16_t)(in[0] | in[1] << 8);
 }
+
+int wire_type(const uint8_t *packet, size_t length)
+{
+    if (length < 5 || memcmp(packet, magic, sizeof magic) != 0)
+        return -1;
+    return packet[4];
+}
+
+/* ---- the item list ---- */
+
+size_t wire_core_size(int type)
+{
+    switch (type) {
+    case WIRE_TYPE_RING: return WIRE_RING_SIZE;
+    case WIRE_TYPE_ANSWER: return WIRE_ANSWER_SIZE;
+    case WIRE_TYPE_SOUND_AT: return WIRE_SOUND_AT_SIZE;
+    case WIRE_TYPE_SOUND_TO: return WIRE_SOUND_TO_SIZE;
+    case WIRE_TYPE_WIDGET: return WIRE_WIDGET_SIZE;
+    case WIRE_TYPE_EFFECT: return WIRE_EFFECT_SIZE;
+    case WIRE_TYPE_LOOK: return WIRE_LOOK_SIZE;
+    case WIRE_TYPE_CAMERA: return WIRE_CAMERA_SIZE;
+    case WIRE_TYPE_TINT: return WIRE_TINT_SIZE;
+    case WIRE_TYPE_SKY: return WIRE_SKY_SIZE;
+    case WIRE_TYPE_MARKER: return WIRE_MARKER_SIZE;
+    case WIRE_TYPE_TAG: return WIRE_TAG_SIZE;
+    case WIRE_TYPE_TEXT: return WIRE_TEXT_SIZE;
+    case WIRE_TYPE_TAG_SHOW: return WIRE_TAG_SHOW_SIZE;
+    case WIRE_TYPE_APPEARANCE: return WIRE_APPEARANCE_SIZE;
+    default: return 0;
+    }
+}
+
+int wire_items_read(const uint8_t *packet, size_t length, size_t core, WireItems *items)
+{
+    uint8_t seen[32];
+    size_t at = core;
+    WireItems found;
+
+    memset(seen, 0, sizeof seen);
+    memset(&found, 0, sizeof found);
+    if (length < core || length > WIRE_PACKET_MAX)
+        return 0;
+    found.list = packet + core;
+    found.size = length - core;
+    while (at < length) {
+        uint8_t id, size;
+        const uint8_t *value;
+
+        if (length - at < 2)
+            return 0;
+        id = packet[at];
+        size = packet[at + 1];
+        value = packet + at + 2;
+        if (id == 0 || size > length - at - 2 || (seen[id >> 3] & (1u << (id & 7))) != 0)
+            return 0;
+        seen[id >> 3] |= (uint8_t)(1u << (id & 7));
+        /* A critical id that this reader does not know: the packet means something that the reader cannot do. */
+        if (id >= WIRE_ITEM_CRITICAL_FIRST)
+            return 0;
+        if (id == WIRE_ITEM_SEQUENCE) {
+            if (size != 2)
+                return 0;
+            found.has_sequence = 1;
+            found.sequence = get16(value);
+        } else if (id == WIRE_ITEM_TOKEN) {
+            if (size != WIRE_TOKEN_SIZE)
+                return 0;
+            found.has_token = 1;
+            memcpy(found.token, value, WIRE_TOKEN_SIZE);
+        } else if (id == WIRE_ITEM_FEATURES && size != 4) {
+            return 0;
+        }
+        at += 2 + (size_t)size;
+    }
+    if (items != NULL)
+        *items = found;
+    return 1;
+}
+
+int wire_packet_items(const uint8_t *packet, size_t length, WireItems *items)
+{
+    size_t core = wire_core_size(wire_type(packet, length));
+
+    if (items != NULL)
+        memset(items, 0, sizeof *items);
+    return core != 0 && wire_items_read(packet, length, core, items);
+}
+
+const uint8_t *wire_item_find(const WireItems *items, uint8_t id, size_t *size)
+{
+    size_t at = 0;
+
+    while (at + 2 <= items->size) {
+        size_t value_size = items->list[at + 1];
+
+        if (items->list[at] == id) {
+            if (size != NULL)
+                *size = value_size;
+            return items->list + at + 2;
+        }
+        at += 2 + value_size;
+    }
+    return NULL;
+}
+
+size_t wire_item_add(uint8_t *packet, size_t room, size_t length, size_t core, uint8_t id, const void *value, size_t size)
+{
+    WireItems items;
+
+    if (id == 0 || size > 255 || length < core || length + 2 + size > room || length + 2 + size > WIRE_PACKET_MAX)
+        return 0;
+    items.list = packet + core;
+    items.size = length - core;
+    if (wire_item_find(&items, id, NULL) != NULL)
+        return 0;
+    packet[length] = id;
+    packet[length + 1] = (uint8_t)size;
+    if (size > 0)
+        memcpy(packet + length + 2, value, size);
+    return length + 2 + size;
+}
+
+size_t wire_stamp(uint8_t *packet, size_t room, size_t length, size_t core, uint16_t sequence, const uint8_t *token)
+{
+    uint8_t number[2];
+
+    number[0] = (uint8_t)sequence;
+    number[1] = (uint8_t)(sequence >> 8);
+    length = wire_item_add(packet, room, length, core, WIRE_ITEM_SEQUENCE, number, 2);
+    if (length != 0 && token != NULL)
+        length = wire_item_add(packet, room, length, core, WIRE_ITEM_TOKEN, token, WIRE_TOKEN_SIZE);
+    return length;
+}
+
+/* ---- the ring and the answer ---- */
+
+/* Read the item "features" of a ring or an answer. */
+static uint32_t features_of(const WireItems *items)
+{
+    size_t size = 0;
+    const uint8_t *value = wire_item_find(items, WIRE_ITEM_FEATURES, &size);
+
+    return value != NULL && size == 4 ? get32(value) : 0;
+}
+
+/* Add the item "features" when the value is not 0. */
+static size_t add_features(uint8_t *out, size_t room, size_t core, uint32_t features)
+{
+    uint8_t bytes[4];
+
+    if (features == 0)
+        return core;
+    put32(bytes, features);
+    return wire_item_add(out, room, core, core, WIRE_ITEM_FEATURES, bytes, 4);
+}
+
+size_t wire_ring_write(uint8_t *out, size_t room, const WireRing *ring)
+{
+    if (room < WIRE_RING_SIZE)
+        return 0;
+    memcpy(out, magic, sizeof magic);
+    out[4] = WIRE_TYPE_RING;
+    out[5] = ring->wire_api;
+    out[6] = ring->flags;
+    put32(out + 7, ring->number);
+    memcpy(out + 11, ring->session, WIRE_SESSION_SIZE);
+    out[19] = (uint8_t)ring->http_port;
+    out[20] = (uint8_t)(ring->http_port >> 8);
+    return add_features(out, room, WIRE_RING_SIZE, ring->features);
+}
+
+int wire_ring_read(const uint8_t *packet, size_t length, WireRing *ring)
+{
+    WireItems items;
+
+    /* A ring of a later version can be longer: the reader takes the core and the items that it knows, and skips the rest. */
+    if (length < WIRE_RING_SIZE || wire_type(packet, length) != WIRE_TYPE_RING || packet[5] < 1 ||
+        !wire_items_read(packet, length, WIRE_RING_SIZE, &items))
+        return 0;
+    ring->wire_api = packet[5];
+    ring->flags = packet[6];
+    ring->number = get32(packet + 7);
+    memcpy(ring->session, packet + 11, WIRE_SESSION_SIZE);
+    ring->http_port = (uint16_t)(packet[19] | packet[20] << 8);
+    ring->features = features_of(&items);
+    return 1;
+}
+
+size_t wire_answer_write(uint8_t *out, size_t room, const WireAnswer *answer)
+{
+    if (room < WIRE_ANSWER_SIZE)
+        return 0;
+    memcpy(out, magic, sizeof magic);
+    out[4] = WIRE_TYPE_ANSWER;
+    out[5] = answer->wire_api;
+    memcpy(out + 6, answer->client, 3);
+    out[9] = answer->flags;
+    put32(out + 10, answer->number);
+    memcpy(out + 14, answer->session, WIRE_SESSION_SIZE);
+    return add_features(out, room, WIRE_ANSWER_SIZE, answer->features);
+}
+
+int wire_answer_read(const uint8_t *packet, size_t length, WireAnswer *answer)
+{
+    WireItems items;
+
+    if (length < WIRE_ANSWER_SIZE || wire_type(packet, length) != WIRE_TYPE_ANSWER || packet[5] < 1 ||
+        !wire_items_read(packet, length, WIRE_ANSWER_SIZE, &items))
+        return 0;
+    answer->wire_api = packet[5];
+    memcpy(answer->client, packet + 6, 3);
+    answer->flags = packet[9];
+    answer->number = get32(packet + 10);
+    memcpy(answer->session, packet + 14, WIRE_SESSION_SIZE);
+    answer->features = features_of(&items);
+    return 1;
+}
+
+/* ---- the game packets of slice S2 ---- */
 
 /* The floats go as the bits of IEEE 754 single precision, little endian. */
 static void put_float(uint8_t *out, float value)
@@ -155,8 +319,8 @@ int wire_sound_read(const uint8_t *packet, size_t length, WireSound *sound)
     WireSound read;
 
     memset(sound, 0, sizeof *sound);
-    if (!(type == WIRE_TYPE_SOUND_AT && length == WIRE_SOUND_AT_SIZE) &&
-        !(type == WIRE_TYPE_SOUND_TO && length == WIRE_SOUND_TO_SIZE))
+    if (!(type == WIRE_TYPE_SOUND_AT && length >= WIRE_SOUND_AT_SIZE && wire_items_read(packet, length, WIRE_SOUND_AT_SIZE, NULL)) &&
+        !(type == WIRE_TYPE_SOUND_TO && length >= WIRE_SOUND_TO_SIZE && wire_items_read(packet, length, WIRE_SOUND_TO_SIZE, NULL)))
         return 0;
     /* The struct is cleared first, so its padding bytes are 0 and two reads of one packet compare equal. */
     memset(&read, 0, sizeof read);
@@ -227,7 +391,7 @@ int wire_widget_read(const uint8_t *packet, size_t length, WireWidget *widget)
     WireWidget read;
 
     memset(widget, 0, sizeof *widget);
-    if (length != WIRE_WIDGET_SIZE || wire_type(packet, length) != WIRE_TYPE_WIDGET)
+    if (!packet_is(packet, length, WIRE_TYPE_WIDGET, WIRE_WIDGET_SIZE))
         return 0;
     memset(&read, 0, sizeof read);
     read.kind = packet[5];
@@ -299,10 +463,10 @@ static void put_header(uint8_t *out, uint8_t type)
     out[4] = type;
 }
 
-/* Say if the packet has the type and the exact length. */
+/* Say if the packet has the type, a core of "size" bytes and a good item list after it. */
 static int packet_is(const uint8_t *packet, size_t length, uint8_t type, size_t size)
 {
-    return length == size && wire_type(packet, length) == type;
+    return length >= size && wire_type(packet, length) == type && wire_items_read(packet, length, size, NULL);
 }
 
 /* effect: kind (1), count (1), texture (2), scale (4), place (12), dir (12) */
@@ -717,6 +881,76 @@ int wire_tag_show_read(const uint8_t *packet, size_t length, WireTagShow *show)
     if (!tag_show_ok(&read))
         return 0;
     *show = read;
+    return 1;
+}
+
+/* appearance core: entity (1), index (2), body (1), skin (1). Items: parts (id 1, u32), scale (id 2, u8). */
+
+static int appearance_ok(const WireAppearance *a)
+{
+    return a->entity >= WIRE_LOOK_HUMAN && a->entity < WIRE_LOOK_ENTITY_COUNT && a->index < WIRE_LOOK_INDEX_MAX &&
+           a->body <= WIRE_APPEARANCE_BODIES && a->skin < WIRE_APPEARANCE_SKINS && a->has_parts <= 1 &&
+           (a->has_parts || a->parts == 0) && (a->parts & ~WIRE_APPEARANCE_PARTS_MASK) == 0 &&
+           (a->scale == 0 || (a->scale >= WIRE_APPEARANCE_SCALE_MIN && a->scale <= WIRE_APPEARANCE_SCALE_MAX));
+}
+
+size_t wire_appearance_write(uint8_t *out, size_t room, const WireAppearance *a)
+{
+    size_t length = WIRE_APPEARANCE_SIZE;
+
+    if (room < WIRE_APPEARANCE_SIZE || !appearance_ok(a))
+        return 0;
+    put_header(out, WIRE_TYPE_APPEARANCE);
+    out[5] = a->entity;
+    put16(out + 6, a->index);
+    out[8] = a->body;
+    out[9] = a->skin;
+    if (a->has_parts) {
+        uint8_t mask[4];
+
+        put32(mask, a->parts);
+        length = wire_item_add(out, room, length, WIRE_APPEARANCE_SIZE, WIRE_APPEARANCE_ITEM_PARTS, mask, 4);
+    }
+    if (length != 0 && a->scale != 0)
+        length = wire_item_add(out, room, length, WIRE_APPEARANCE_SIZE, WIRE_APPEARANCE_ITEM_SCALE, &a->scale, 1);
+    return length;
+}
+
+int wire_appearance_read(const uint8_t *packet, size_t length, WireAppearance *appearance)
+{
+    WireAppearance read;
+    WireItems items;
+    const uint8_t *value;
+    size_t size;
+
+    memset(appearance, 0, sizeof *appearance);
+    if (!packet_is(packet, length, WIRE_TYPE_APPEARANCE, WIRE_APPEARANCE_SIZE) ||
+        !wire_items_read(packet, length, WIRE_APPEARANCE_SIZE, &items))
+        return 0;
+    memset(&read, 0, sizeof read);
+    read.entity = packet[5];
+    read.index = get16(packet + 6);
+    read.body = packet[8];
+    read.skin = packet[9];
+    value = wire_item_find(&items, WIRE_APPEARANCE_ITEM_PARTS, &size);
+    if (value != NULL) {
+        if (size != 4)
+            return 0;
+        read.has_parts = 1;
+        read.parts = get32(value);
+    }
+    value = wire_item_find(&items, WIRE_APPEARANCE_ITEM_SCALE, &size);
+    if (value != NULL) {
+        if (size != 1)
+            return 0;
+        read.scale = value[0];
+        /* An item that says "no scale" is not canonical: the writer leaves the item out. */
+        if (read.scale == 0)
+            return 0;
+    }
+    if (!appearance_ok(&read))
+        return 0;
+    *appearance = read;
     return 1;
 }
 

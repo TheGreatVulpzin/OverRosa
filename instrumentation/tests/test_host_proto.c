@@ -114,7 +114,7 @@ static HostVerdict join_from(Host *host, const HostAddress *from, uint64_t now, 
 static void answer_for(const WireRing *ring, WireAnswer *answer, int maps)
 {
     memset(answer, 0, sizeof *answer);
-    answer->api = 1;
+    answer->wire_api = 1;
     answer->client[0] = 0;
     answer->client[1] = 1;
     answer->client[2] = 0;
@@ -133,7 +133,7 @@ static int handshake(Host *host, const HostAddress *from, uint64_t now, int maps
     if (join_from(host, from, now, &reply) != HOST_PACKET_HOST || !wire_ring_read(reply.data, reply.length, ring))
         return 0;
     answer_for(ring, &answer, maps);
-    wire_answer_write(packet, &answer);
+    wire_answer_write(packet, sizeof packet, &answer);
     host_on_packet(host, from, packet, sizeof packet, now, &reply);
     return host_state(host, from) == HOST_STATE_READY;
 }
@@ -200,16 +200,19 @@ static void test_wire(void)
 {
     WireRing ring = {1, WIRE_RING_HAS_MODS, 0x01020304u, {1, 2, 3, 4, 5, 6, 7, 8}, 4242}, back;
     WireAnswer answer = {1, {0, 1, 2}, 1, 0xa0b0c0d0u, {9, 8, 7, 6, 5, 4, 3, 2}}, again;
-    uint8_t data[WIRE_ANSWER_SIZE];
+    uint8_t data[WIRE_ANSWER_SIZE + 8];
 
-    wire_ring_write(data, &ring);
+    wire_ring_write(data, sizeof data, &ring);
     check("wire: ring size and type", wire_type(data, WIRE_RING_SIZE) == WIRE_TYPE_RING);
-    check("wire: ring roundtrip", wire_ring_read(data, WIRE_RING_SIZE, &back) && back.api == 1 &&
+    check("wire: ring roundtrip", wire_ring_read(data, WIRE_RING_SIZE, &back) && back.wire_api == 1 &&
                                       back.flags == 1 && back.number == 0x01020304u &&
                                       memcmp(back.session, ring.session, 8) == 0 && back.http_port == 4242);
     check("wire: ring little endian", data[7] == 4 && data[10] == 1 && data[19] == (4242 & 255) && data[20] == (4242 >> 8));
     check("wire: ring too short", !wire_ring_read(data, WIRE_RING_SIZE - 1, &back));
-    check("wire: a longer ring of a later api is read", wire_ring_read(data, WIRE_RING_SIZE + 1, &back) && back.api == 1);
+    data[WIRE_RING_SIZE] = 50;
+    data[WIRE_RING_SIZE + 1] = 0;
+    check("wire: a longer ring with an unknown item is read", wire_ring_read(data, WIRE_RING_SIZE + 2, &back) && back.wire_api == 1);
+    check("wire: a ring with half an item is bad", !wire_ring_read(data, WIRE_RING_SIZE + 1, &back));
     data[5] = 0;
     check("wire: ring api 0", !wire_ring_read(data, WIRE_RING_SIZE, &back));
     data[5] = 1;
@@ -219,8 +222,8 @@ static void test_wire(void)
     data[0] = 'X';
     check("wire: ring wrong magic", !wire_ring_read(data, WIRE_RING_SIZE, &back) && wire_type(data, WIRE_RING_SIZE) == -1);
 
-    wire_answer_write(data, &answer);
-    check("wire: answer roundtrip", wire_answer_read(data, WIRE_ANSWER_SIZE, &again) && again.api == 1 &&
+    wire_answer_write(data, sizeof data, &answer);
+    check("wire: answer roundtrip", wire_answer_read(data, WIRE_ANSWER_SIZE, &again) && again.wire_api == 1 &&
                                         again.client[2] == 2 && again.flags == 1 && again.number == 0xa0b0c0d0u &&
                                         memcmp(again.session, answer.session, 8) == 0);
     check("wire: answer short", !wire_answer_read(data, WIRE_ANSWER_SIZE - 1, &again));
@@ -251,7 +254,7 @@ static void test_flow(void)
     check("flow: two mods", host_catalog(host)->mod_count == 2);
     check("flow: the first join is held and rung", join_from(host, &a, 0, &reply) == HOST_PACKET_HOST &&
                                                      reply.length == WIRE_RING_SIZE);
-    check("flow: ring fields", wire_ring_read(reply.data, reply.length, &ring) && ring.api == WIRE_API &&
+    check("flow: ring fields", wire_ring_read(reply.data, reply.length, &ring) && ring.wire_api == WIRE_API &&
                                    (ring.flags & WIRE_RING_HAS_MODS) && ring.http_port == 4242);
     check("flow: waiting", host_state(host, &a) == HOST_STATE_WAITING);
     for (i = 1; i < HOST_MAX_RINGS; i++) {
@@ -270,7 +273,7 @@ static void test_flow(void)
 
     /* an answer for the other peer is ignored */
     answer_for(&ring2, &answer, 1);
-    wire_answer_write(packet, &answer);
+    wire_answer_write(packet, sizeof packet, &answer);
     host_on_packet(host, &a, packet, sizeof packet, 800, &reply);
     check("flow: answer after the vanilla decision is ignored", host_state(host, &a) == HOST_STATE_PASSED);
     host_on_packet(host, &b, packet, sizeof packet, 800, &reply);
@@ -285,24 +288,24 @@ static void test_flow(void)
     wire_ring_read(reply.data, reply.length, &ring);
     answer_for(&ring, &answer, 0);
     answer.number++;
-    wire_answer_write(packet, &answer);
+    wire_answer_write(packet, sizeof packet, &answer);
     host_on_packet(host, &a, packet, sizeof packet, 10, &reply);
     check("flow: wrong number", host_state(host, &a) == HOST_STATE_WAITING);
     answer_for(&ring, &answer, 0);
     answer.session[7] ^= 1;
-    wire_answer_write(packet, &answer);
+    wire_answer_write(packet, sizeof packet, &answer);
     host_on_packet(host, &a, packet, sizeof packet, 10, &reply);
     check("flow: wrong session", host_state(host, &a) == HOST_STATE_WAITING);
     answer_for(&ring, &answer, 0);
-    wire_answer_write(packet, &answer);
+    wire_answer_write(packet, sizeof packet, &answer);
     host_on_packet(host, &a, packet, sizeof packet - 1, 10, &reply);
     check("flow: wrong size", host_state(host, &a) == HOST_STATE_WAITING);
-    answer.api = 0;
-    wire_answer_write(packet, &answer);
+    answer.wire_api = 0;
+    wire_answer_write(packet, sizeof packet, &answer);
     host_on_packet(host, &a, packet, sizeof packet, 10, &reply);
     check("flow: api 0", host_state(host, &a) == HOST_STATE_WAITING);
     answer_for(&ring, &answer, 0);
-    wire_answer_write(packet, &answer);
+    wire_answer_write(packet, sizeof packet, &answer);
     host_on_packet(host, &b, packet, sizeof packet, 10, &reply);
     check("flow: answer from an address with no ring", host_state(host, &b) == HOST_STATE_NONE);
     check("flow: a ring from a peer is dropped", host_on_packet(host, &b, ((uint8_t[WIRE_RING_SIZE]){'7', 'D', 'F', 'P', 0x40, 1}),
@@ -1589,7 +1592,7 @@ static int join_with_offer(Host *host, const HostAddress *from, uint8_t flags, O
         return 0;
     answer_for(&ring, &answer, 1);
     answer.flags = flags;
-    wire_answer_write(packet, &answer);
+    wire_answer_write(packet, sizeof packet, &answer);
     host_on_packet(host, from, packet, sizeof packet, 0, &reply);
     session_text(&ring, session);
     http = post_offer(host, from, session, request_all, strlen(request_all));
@@ -1629,6 +1632,7 @@ static int read_marker_any(const uint8_t *p, size_t n, void *out) { return wire_
 static int read_tag_any(const uint8_t *p, size_t n, void *out) { return wire_tag_read(p, n, out); }
 static int read_text_any(const uint8_t *p, size_t n, void *out) { return wire_text_read(p, n, out); }
 static int read_tag_show_any(const uint8_t *p, size_t n, void *out) { return wire_tag_show_read(p, n, out); }
+static int read_appearance_any(const uint8_t *p, size_t n, void *out) { return wire_appearance_read(p, n, out); }
 
 static void test_scene_wire(void)
 {
@@ -1943,6 +1947,68 @@ static void test_scene_wire(void)
         show.hidden = 2;
         check("scene wire: tag show with a flag over one", wire_tag_show_write(data, sizeof data, &show) == 0);
     }
+    {
+        WireAppearance a, back;
+
+        memset(&a, 0, sizeof a);
+        a.entity = WIRE_LOOK_ITEM;
+        a.index = WIRE_LOOK_INDEX_MAX - 1;
+        a.body = WIRE_APPEARANCE_BODIES;
+        a.skin = WIRE_APPEARANCE_SKINS - 1;
+        a.has_parts = 1;
+        a.parts = WIRE_APPEARANCE_PARTS_MASK;
+        a.scale = WIRE_APPEARANCE_SCALE_MAX;
+        length = wire_appearance_write(data, sizeof data, &a);
+        check("scene wire: appearance", length == WIRE_APPEARANCE_SIZE + 6 + 3 && wire_appearance_read(data, length, &back) &&
+                                            memcmp(&a, &back, sizeof a) == 0);
+        check_scene_sizes("appearance", data, length, read_appearance_any);
+        memset(&a, 0, sizeof a);
+        a.entity = WIRE_LOOK_HUMAN;
+        check("scene wire: appearance that takes the body away", wire_appearance_write(data, sizeof data, &a) == WIRE_APPEARANCE_SIZE);
+        a.entity = 0;
+        check("scene wire: appearance of no kind", wire_appearance_write(data, sizeof data, &a) == 0);
+        a.entity = WIRE_LOOK_ENTITY_COUNT;
+        check("scene wire: appearance of a kind that does not exist", wire_appearance_write(data, sizeof data, &a) == 0);
+        a.entity = WIRE_LOOK_HUMAN;
+        a.index = WIRE_LOOK_INDEX_MAX;
+        check("scene wire: appearance past the last index", wire_appearance_write(data, sizeof data, &a) == 0);
+        a.index = 0;
+        a.body = WIRE_APPEARANCE_BODIES + 1;
+        check("scene wire: appearance with a body past the catalog", wire_appearance_write(data, sizeof data, &a) == 0);
+        a.body = 1;
+        a.skin = WIRE_APPEARANCE_SKINS;
+        check("scene wire: appearance with a skin past the sets", wire_appearance_write(data, sizeof data, &a) == 0);
+        a.skin = 0;
+        a.has_parts = 1;
+        a.parts = WIRE_APPEARANCE_PARTS_MASK + 1u;
+        check("scene wire: appearance with a part that does not exist", wire_appearance_write(data, sizeof data, &a) == 0);
+        a.has_parts = 0;
+        check("scene wire: a mask with no item is not canonical", wire_appearance_write(data, sizeof data, &a) == 0);
+        a.parts = 0;
+        a.scale = WIRE_APPEARANCE_SCALE_MIN - 1;
+        check("scene wire: appearance with a scale under the range", wire_appearance_write(data, sizeof data, &a) == 0);
+        a.scale = WIRE_APPEARANCE_SCALE_MAX + 1;
+        check("scene wire: appearance with a scale over the range", wire_appearance_write(data, sizeof data, &a) == 0);
+        a.scale = 0;
+        /* A reader skips an item that it does not know, so a later server can add one (the color of the entity). */
+        memset(&a, 0, sizeof a);
+        a.entity = WIRE_LOOK_HUMAN;
+        a.body = 1;
+        length = wire_appearance_write(data, sizeof data, &a);
+        check("scene wire: a bare appearance is the core", length == WIRE_APPEARANCE_SIZE);
+        data[length] = 3;
+        data[length + 1] = 3;
+        data[length + 2] = 255;
+        data[length + 3] = 0;
+        data[length + 4] = 0;
+        check("scene wire: an appearance with a later item is read", wire_appearance_read(data, length + 5, &back) && back.body == 1);
+        data[length] = WIRE_APPEARANCE_ITEM_SCALE;
+        data[length + 1] = 2;
+        check("scene wire: a scale item of two bytes is bad", !wire_appearance_read(data, length + 4, &back));
+        data[length + 1] = 1;
+        data[length + 2] = 0;
+        check("scene wire: a scale item of 0 is bad", !wire_appearance_read(data, length + 3, &back));
+    }
 
     {
         WireText message, message_back;
@@ -2001,7 +2067,7 @@ static void test_peer_api(void)
     host = start(NULL);
     check("api: an unknown address has no version", host_peer_api(host, &older) == 0);
     check("api: the host rings with its own version", join_from(host, &older, 0, &reply) == HOST_PACKET_HOST &&
-                                                       wire_ring_read(reply.data, reply.length, &ring) && ring.api == WIRE_API);
+                                                       wire_ring_read(reply.data, reply.length, &ring) && ring.wire_api == WIRE_API);
     check("api: no version before the answer", host_peer_api(host, &older) == 0);
     for (i = 0; i < sizeof peers / sizeof peers[0]; i++) {
         char label[64];
@@ -2009,8 +2075,8 @@ static void test_peer_api(void)
         join_from(host, peers[i].address, 0, &reply);
         wire_ring_read(reply.data, reply.length, &ring);
         answer_for(&ring, &answer, 1);
-        answer.api = (uint8_t)peers[i].answer_api;
-        wire_answer_write(packet, &answer);
+        answer.wire_api = (uint8_t)peers[i].answer_api;
+        wire_answer_write(packet, sizeof packet, &answer);
         host_on_packet(host, peers[i].address, packet, sizeof packet, 0, &reply);
         snprintf(label, sizeof label, "api: the lower version is used (answer %d)", peers[i].answer_api);
         check(label, host_state(host, peers[i].address) == HOST_STATE_READY &&

@@ -112,6 +112,8 @@ typedef char content_batch_files_check[CONTENT_BATCH_FILES * 65 <= 16 * 1024 ? 1
  * models of the vehicle types. The textures are shared and follow the textures of the extra humans. */
 #define CONTENT_SKIN_PARTS 8
 #define CONTENT_SKIN_HUMANS 16
+/* The bodies of one kind that a client loads (the same as BODY_CATALOG_MAX), and the textures of their parts: one for each body and part. */
+#define CONTENT_SKIN_BODIES 8
 #define CONTENT_MODEL_TABLE (CONTENT_MODEL_VEHICLE_FIRST + CONTENT_NEW_VEHICLE_TYPES)
 #define CONTENT_MODEL_SKIN_FIRST CONTENT_MODEL_TABLE
 /* A second set of models for each human, after the first sets: the whole body that casts the shadow while the visible body has holes
@@ -121,7 +123,7 @@ typedef char content_batch_files_check[CONTENT_BATCH_FILES * 65 <= 16 * 1024 ? 1
 #define CONTENT_MODEL_HUMAN_FIRST CONTENT_MODEL_REGISTRY_END
 #define CONTENT_TEXTURE_HUMAN_FIRST CONTENT_TEXTURE_REGISTRY_END
 #define CONTENT_TEXTURE_SKIN_FIRST CONTENT_TEXTURE_END
-#define CONTENT_TEXTURE_TABLE_SKIN (CONTENT_TEXTURE_SKIN_FIRST + CONTENT_SKIN_PARTS)
+#define CONTENT_TEXTURE_TABLE_SKIN (CONTENT_TEXTURE_SKIN_FIRST + CONTENT_SKIN_BODIES * CONTENT_SKIN_PARTS)
 
 /* Models: the arrays of the model in work hold this many vertices and triangles. setupmodel keeps the render vertices of a model
  * above 8192 triangles in an array of its own. */

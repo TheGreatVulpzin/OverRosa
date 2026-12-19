@@ -7,9 +7,12 @@
  */
 #include "setup/registry_reload.h"
 
+#include <stdint.h>
 #include <string.h>
 
 #include "assets.h"
+#include "media_check.h"
+#include "sr_os.h"
 
 typedef struct RegistrySlot {
     char resolved[ASSET_PATH_SIZE];
@@ -44,6 +47,31 @@ int registry_reload_changed(int kind, RegistryLoad load, RegistryClear clear)
         changed++;
     }
     return changed;
+}
+
+int registry_file_passes(int kind, const char *path)
+{
+    size_t limit = kind == ASSET_KIND_SOUND ? MEDIA_WAV_MAX_FILE : MEDIA_PNG_MAX_FILE;
+    uint8_t *bytes;
+    void *handle;
+    size_t got;
+    int ok;
+
+    if (kind != ASSET_KIND_SOUND && kind != ASSET_KIND_TEXTURE)
+        return 1;
+    handle = asset_open(path);
+    if (handle == NULL)
+        return 0;
+    bytes = (uint8_t *)os_malloc(limit + 1);
+    if (bytes == NULL) {
+        os_fclose(handle);
+        return 0;
+    }
+    got = os_fread(bytes, 1, limit + 1, handle);
+    os_fclose(handle);
+    ok = got <= limit && (kind == ASSET_KIND_SOUND ? media_check_wav(bytes, got) : media_check_png(bytes, got)) == NULL;
+    os_free(bytes);
+    return ok;
 }
 
 int registry_number_loaded(int kind, int number)

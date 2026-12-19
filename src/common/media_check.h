@@ -164,6 +164,10 @@ int media_wav_rules_ok(int frequency, unsigned bytes_per_sample, unsigned channe
 /* Check a whole WAV file: RIFF and WAVE, the chunk fmt (integer samples) and the chunk data, then the rule above. */
 const char *media_check_wav(const uint8_t *file, size_t size);
 
+/* Largest file of a picture or a sound from a server that the client reads into memory to check it. */
+#define MEDIA_PNG_MAX_FILE (16u * 1024u * 1024u)
+#define MEDIA_WAV_MAX_FILE (8u * 1024u * 1024u)
+
 /* Check the structure of a PNG file: the signature, the header and its limits, every chunk with its checksum, the
  * palette for an indexed picture, at least one data chunk, the end chunk last. It does not decode the pixels: the
  * decoder of the client does that, with its own limits. */

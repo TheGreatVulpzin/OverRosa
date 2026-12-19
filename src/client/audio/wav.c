@@ -147,6 +147,9 @@ static int load_registry_sound(int sound, const char *file)
     if (cl_data_audio_enabled == 0 || sound < g_soundlist.num_sounds || sound < ASSET_SOUND_FIRST ||
         sound >= SOUND_BUFFERS)
         return 0;
+    /* A sound of a server goes through the shared rules before SDL reads it. */
+    if (!registry_file_passes(ASSET_KIND_SOUND, file))
+        return 0;
     return load_wav_file(sound, file, REGISTRY_SOUND_REFERENCE);
 }
 

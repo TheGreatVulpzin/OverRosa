@@ -17,6 +17,17 @@ This file is for the people who take the host module of OverRosa into a server (
 
 ## Changes
 
+### API 3: the item list (2026-12-19)
+
+Breaks, accepted before version 1.0 (`WIRE_API` is now 3):
+
+- Every OverRosa packet is a fixed core and then zero or more items: an id (1 byte), a length (1 byte) and the value. A reader accepts a packet longer than its core. An id from 1 to 127 is optional and a reader skips an id that it does not know. An id from 128 up is critical and a reader refuses the packet. The ids 112 to 127 are grease. The common ids are `WIRE_ITEM_SEQUENCE` (16), `WIRE_ITEM_TOKEN` (17) and `WIRE_ITEM_FEATURES` (18). The largest packet is `WIRE_PACKET_MAX` (512), and `WIRE_GAME_PACKET_MAX` is the same number, so a buffer for a game packet must be 512 bytes.
+- `WireRing` and `WireAnswer`: the field `api` is now `wire_api` (the other number named `api` is the version of the offer). The field `features` is new. `wire_ring_write` and `wire_answer_write` take a room and return the length.
+- The appearance packet 0x4E has a new layout (10 bytes of core, the items `parts` and `scale`). It was never released, so no server sends the old one.
+- New names: `wire_core_size`, `wire_items_read`, `wire_packet_items`, `wire_item_find`, `wire_item_add`, `wire_stamp`, `WireItems`, `host_set_appearance`, `HostAppearance`, `host_peer_features`, `WIRE_FEATURE_APPEARANCE`.
+
+What the server must do: copy the files, call `host_set_appearance` only for a client with `WIRE_FEATURE_APPEARANCE` (the host checks it), and size every packet buffer with `WIRE_GAME_PACKET_MAX`. The golden bytes of the ring and the answer changed because the version byte is 3.
+
 ### Since the pin 39bc56e (2026-12-14, pin 71ee703)
 
 Additions to the host module:

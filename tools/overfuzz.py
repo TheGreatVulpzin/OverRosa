@@ -78,11 +78,14 @@ STATS_LINE = re.compile(
 class Target:
     """One fuzz target: its harness, its sources and the longest input."""
 
-    def __init__(self, title, harness, sources, max_len=4096):
+    def __init__(self, title, harness, sources, max_len=4096, includes=(), defines=(), x86=False):
         self.title = title
         self.harness = harness
         self.sources = sources
         self.max_len = max_len
+        self.includes = includes
+        self.defines = defines
+        self.x86 = x86
 
 
 TARGETS = {
@@ -102,9 +105,13 @@ TARGETS = {
         'src/common/asset_slots.c', 'src/common/name_rules.c', 'src/common/mod_manifest.c',
         'src/common/media_check.c', 'src/common/item_records.c', 'src/common/vehicle_records.c', 'src/common/vehicle_catalog.c', 'src/common/body_records.c', 'src/common/body_catalog.c', 'src/common/content_file.c', 'src/common/map_check.c', 'src/common/building_chunks.c', 'src/common/city_chunks.c', 'src/common/block_chunks.c', 'src/common/chunk_file.c')),
     'wire': Target('GAME PACKET READERS', 'fuzz_wire.c', ('src/common/wire.c',)),
+    'image': Target('PNG DECODER OF THE CLIENT', 'fuzz_image.c', (
+        'src/client/image/png.c', 'src/client/image/zlib.c', 'src/client/image/io.c', 'src/client/image/load.c',
+        'src/client/image/load_limited.c', 'src/client/image/texts.c', 'src/client/data/image.c', 'src/common/media_check.c'),
+        max_len=65536, includes=('src/client', 'src/client/native', 'src/include', 'src/platform', 'src/common'), defines=('SR_CLIENT_NATIVE', 'SR_OVERROSA_TABLES', '_CRT_SECURE_NO_WARNINGS'), x86=True),
 }
 
-ORDER = ('offer', 'request', 'head', 'media', 'host', 'wire')
+ORDER = ('offer', 'request', 'head', 'media', 'host', 'wire', 'image')
 
 
 def glyphs():
@@ -730,6 +737,27 @@ def add_seeds(name, folder):
             body = bytes(rng.randrange(256) for _ in range(sum(sizes)))
             (corpus / ('seed_dds_made_%d' % number)).write_bytes(
                 bytes([6]) + dds_encode.header(width, height, levels, fourcc, sizes[0]) + body)
+    elif name == 'image':
+        # Small valid PNG files of the color types the client reads. The first byte picks the path of the decoder.
+        import struct
+        import zlib
+
+        def chunk(tag, body):
+            crc = zlib.crc32(tag + body) & 0xffffffff
+            return struct.pack('>I', len(body)) + tag + body + struct.pack('>I', crc)
+
+        def png(width, height, color, channels, palette=None):
+            rows = b''.join(b'\x00' + bytes((x * 7 + y * 13) & 0xff for x in range(width * channels)) for y in range(height))
+            data = b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 8, color, 0, 0, 0))
+            if palette is not None:
+                data += chunk(b'PLTE', palette)
+            return data + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b'')
+
+        files = {'gray': png(5, 3, 0, 1), 'rgb': png(8, 8, 2, 3), 'rgba': png(16, 4, 6, 4), 'gray_alpha': png(3, 3, 4, 2),
+                 'palette': png(4, 4, 3, 1, bytes(range(48)))}
+        for label, data in files.items():
+            for first in (0, 1):
+                (corpus / ('seed_%s_%d' % (label, first))).write_bytes(bytes([first]) + data)
     elif name == 'wire':
         # One good packet of each type: a sound at a place, a sound to the player, a message.
         magic = bytes([0x37, 0x44, 0x46, 0x50])
@@ -760,8 +788,12 @@ def needs_build(name, rebuild):
 
 def build_command(clang, name):
     command = [clang, '-g', '-O1', '-fsanitize=fuzzer,address', '-fno-omit-frame-pointer',
-               '-I', 'src/common', '-I', 'src/host',
-               'instrumentation/tests/' + TARGETS[name].harness]
+               '-I', 'src/common', '-I', 'src/host']
+    for include in TARGETS[name].includes:
+        command += ['-I', include]
+    for define in TARGETS[name].defines:
+        command += ['-D' + define]
+    command += ['instrumentation/tests/' + TARGETS[name].harness]
     command += TARGETS[name].sources
     command += ['-o', str(executable(name).relative_to(REPO))]
     return command

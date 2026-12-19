@@ -63,7 +63,7 @@ int body_catalog_build(BodyCatalog *catalog, const ItemSource *sources, int coun
             note(catalog, sources[s].mod, sources[s].file, why);
         }
         for (r = 0; r < added; r++) {
-            if (catalog->count >= BODY_CATALOG_MAX) {
+            if (catalog->count >= BODY_CATALOG_MAX || body_catalog_count(catalog, records[r].entity) >= BODY_PER_KIND) {
                 note(catalog, sources[s].mod, sources[s].file, "too many body records");
                 break;
             }
@@ -78,7 +78,33 @@ int body_catalog_build(BodyCatalog *catalog, const ItemSource *sources, int coun
     return catalog->count;
 }
 
+const BodyCatalogEntry *body_catalog_find(const BodyCatalog *catalog, int entity, int number)
+{
+    int i, seen = 0;
+
+    if (catalog == NULL || number < 0)
+        return NULL;
+    if (number == 0)
+        number = 1;
+    for (i = 0; i < catalog->count; i++)
+        if (catalog->entries[i].record.entity == entity && ++seen == number)
+            return &catalog->entries[i];
+    return NULL;
+}
+
+int body_catalog_count(const BodyCatalog *catalog, int entity)
+{
+    int i, n = 0;
+
+    if (catalog == NULL)
+        return 0;
+    for (i = 0; i < catalog->count; i++)
+        if (catalog->entries[i].record.entity == entity)
+            n++;
+    return n;
+}
+
 const BodyCatalogEntry *body_catalog_first(const BodyCatalog *catalog)
 {
-    return catalog != NULL && catalog->count > 0 ? &catalog->entries[0] : NULL;
+    return body_catalog_find(catalog, BODY_FOR_HUMAN, 1);
 }

@@ -26,6 +26,8 @@ typedef struct Entry {
      * the lower of the version of the host and of the client. */
     uint8_t answer_flags;
     uint8_t api;
+    /* The item "features" of the answer (WIRE_FEATURE_...). */
+    uint32_t features;
     /* The game packets of the budget second that started at budget_ms (WIRE_SOUNDS_PER_SECOND and
      * WIRE_WIDGETS_PER_SECOND). */
     uint64_t budget_ms;
@@ -373,7 +375,7 @@ static void decide(Host *host, Entry *entry, int overrosa, const WireAnswer *ans
     client.overrosa = overrosa;
     client.address = entry->address;
     if (overrosa) {
-        client.api = answer->api < WIRE_API ? answer->api : WIRE_API;
+        client.api = answer->wire_api < WIRE_API ? answer->wire_api : WIRE_API;
         memcpy(client.version, answer->client, 3);
         client.can_load_maps = (answer->flags & WIRE_ANSWER_CAN_LOAD_MAPS) != 0;
     }
@@ -404,19 +406,29 @@ int host_peer_api(const Host *host, const HostAddress *address)
     return 0;
 }
 
+uint32_t host_peer_features(const Host *host, const HostAddress *address)
+{
+    int i;
+
+    for (i = 0; i < HOST_MAX_ENTRIES; i++)
+        if (host->entries[i].used && same_address(&host->entries[i].address, address))
+            return host->entries[i].state == HOST_STATE_READY && lets_in(host->entries[i].decision) ? host->entries[i].features : 0;
+    return 0;
+}
+
 /* ---- the UDP packets ---- */
 
 static void ring_make(const Host *host, const Entry *entry, HostReply *reply)
 {
     WireRing ring;
 
-    ring.api = WIRE_API;
+    memset(&ring, 0, sizeof ring);
+    ring.wire_api = WIRE_API;
     ring.flags = host->catalog.mod_count > 0 ? WIRE_RING_HAS_MODS : 0;
     ring.number = entry->number;
     memcpy(ring.session, entry->session, WIRE_SESSION_SIZE);
     ring.http_port = host->config.http_port;
-    wire_ring_write(reply->data, &ring);
-    reply->length = WIRE_RING_SIZE;
+    reply->length = wire_ring_write(reply->data, sizeof reply->data, &ring);
 }
 
 static HostVerdict on_join(Host *host, const HostAddress *from, uint64_t now_ms, HostReply *reply)
@@ -464,7 +476,8 @@ static void on_answer(Host *host, const HostAddress *from, const uint8_t *packet
         return;
     entry->last_ms = now_ms;
     entry->answer_flags = answer.flags;
-    entry->api = answer.api < WIRE_API ? answer.api : WIRE_API;
+    entry->api = answer.wire_api < WIRE_API ? answer.wire_api : WIRE_API;
+    entry->features = answer.features;
     decide(host, entry, 1, &answer);
     entry->state = HOST_STATE_READY;
 }
@@ -741,6 +754,33 @@ size_t host_set_look(Host *host, const HostAddress *to, const HostLook *look, ui
     if (entry == NULL && (entry = scene_entry(host, to, now_ms)) == NULL)
         return 0;
     length = wire_look_write(out, WIRE_GAME_PACKET_MAX, &wire);
+    return length > 0 && budget_take(entry, BUDGET_SCENE, now_ms) ? length : 0;
+}
+
+size_t host_set_appearance(Host *host, const HostAddress *to, const HostAppearance *appearance, uint64_t now_ms,
+                           uint8_t out[WIRE_GAME_PACKET_MAX])
+{
+    WireAppearance wire;
+    Entry *entry;
+    size_t length;
+
+    if (host == NULL || to == NULL || appearance == NULL || out == NULL || appearance->entity < 0 || appearance->entity > 255 ||
+        appearance->index < 0 || appearance->index > 65535 || appearance->body < 0 || appearance->body > 255 ||
+        appearance->skin < 0 || appearance->skin > 255 || appearance->scale < 0 || appearance->scale > 255)
+        return 0;
+    entry = scene_entry(host, to, now_ms);
+    /* A client that did not name the feature has not told the host that it reads the packet. */
+    if (entry == NULL || !(entry->features & WIRE_FEATURE_APPEARANCE))
+        return 0;
+    memset(&wire, 0, sizeof wire);
+    wire.entity = (uint8_t)appearance->entity;
+    wire.index = (uint16_t)appearance->index;
+    wire.body = (uint8_t)appearance->body;
+    wire.skin = (uint8_t)appearance->skin;
+    wire.has_parts = appearance->has_parts != 0;
+    wire.parts = wire.has_parts ? appearance->parts : 0;
+    wire.scale = (uint8_t)appearance->scale;
+    length = wire_appearance_write(out, WIRE_GAME_PACKET_MAX, &wire);
     return length > 0 && budget_take(entry, BUDGET_SCENE, now_ms) ? length : 0;
 }
 

@@ -134,11 +134,11 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
             uint8_t packet[WIRE_ANSWER_SIZE];
 
             memset(&answer, 0, sizeof answer);
-            answer.api = 1 + (op >> 7);
+            answer.wire_api = 1 + (op >> 7);
             answer.flags = next_byte(&cursor);
             answer.number = ring.number ^ (op & 0x10 ? 1u : 0u);
             memcpy(answer.session, ring.session, WIRE_SESSION_SIZE);
-            wire_answer_write(packet, &answer);
+            wire_answer_write(packet, sizeof packet, &answer);
             host_on_packet(host, &from, packet, sizeof packet, now, &reply);
             break;
         }
