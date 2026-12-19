@@ -2513,13 +2513,17 @@ static void test_game_packets(void)
             check("scene: a tag text too long", host_set_tag(host, &a, &tag, at, out) == 0);
         }
 
-        /* The scene budget is WIRE_SCENE_PER_SECOND: 8 calls above made 8 (look x2, fade, tint, hour x3, marker). Tags and texts have budgets of their own. */
+        /* The scene bucket holds WIRE_SCENE_BURST packets: 8 calls above made 8 (look x2, fade, tint, hour x3, marker). Tags and texts have budgets of their own. */
         length = 1;
-        for (m = 8; m < WIRE_SCENE_PER_SECOND; m++)
+        for (m = 8; m < WIRE_SCENE_BURST; m++)
             length = length && host_set_marker(host, &a, &marker, at, out) == WIRE_MARKER_SIZE;
         check("scene: the packets of the budget", length != 0);
         check("scene: a packet above the budget", host_set_marker(host, &a, &marker, at, out) == 0);
-        check("scene: a new second has a new budget", host_set_marker(host, &a, &marker, at + WIRE_BUDGET_MS, out) == WIRE_MARKER_SIZE);
+        check("scene: a second gives back the rate of the bucket", host_set_marker(host, &a, &marker, at + WIRE_BUDGET_MS, out) == WIRE_MARKER_SIZE);
+        length = 1;
+        for (m = 1; m < WIRE_SCENE_PER_SECOND; m++)
+            length = length && host_set_marker(host, &a, &marker, at + WIRE_BUDGET_MS, out) == WIRE_MARKER_SIZE;
+        check("scene: a second gives exactly the rate", length != 0 && host_set_marker(host, &a, &marker, at + WIRE_BUDGET_MS, out) == 0);
         effect.count = 1;
         length = 1;
         for (m = 0; m < WIRE_EFFECTS_PER_SECOND; m++)

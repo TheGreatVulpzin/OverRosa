@@ -40,6 +40,7 @@ src/common/content_limits.h :: define CONTENT_OBJECT_TYPES :: #define CONTENT_OB
 src/common/content_limits.h :: define CONTENT_OBJECT_TYPES_BASE :: #define CONTENT_OBJECT_TYPES_BASE 128
 src/common/content_limits.h :: define CONTENT_OFFER_MAX_BYTES :: #define CONTENT_OFFER_MAX_BYTES (16 * 1024 * 1024)
 src/common/content_limits.h :: define CONTENT_REGISTRY_MAX :: #define CONTENT_REGISTRY_MAX 16384
+src/common/content_limits.h :: define CONTENT_SCENE_BURST :: #define CONTENT_SCENE_BURST 64
 src/common/content_limits.h :: define CONTENT_SCENE_PER_SECOND :: #define CONTENT_SCENE_PER_SECOND 8
 src/common/content_limits.h :: define CONTENT_SESSION_FILES :: #define CONTENT_SESSION_FILES 65536
 src/common/content_limits.h :: define CONTENT_SHADOW_VERTICES :: #define CONTENT_SHADOW_VERTICES 1048576
@@ -118,6 +119,7 @@ src/common/wire.h :: define WIRE_PITCH_MAX :: #define WIRE_PITCH_MAX 2.0f
 src/common/wire.h :: define WIRE_PLACE_MAX :: #define WIRE_PLACE_MAX 100000.0f
 src/common/wire.h :: define WIRE_RING_HAS_MODS :: #define WIRE_RING_HAS_MODS 1
 src/common/wire.h :: define WIRE_RING_SIZE :: #define WIRE_RING_SIZE 21
+src/common/wire.h :: define WIRE_SCENE_BURST :: #define WIRE_SCENE_BURST CONTENT_SCENE_BURST
 src/common/wire.h :: define WIRE_SCENE_PER_SECOND :: #define WIRE_SCENE_PER_SECOND CONTENT_SCENE_PER_SECOND
 src/common/wire.h :: define WIRE_SCENE_TENTHS_MAX :: #define WIRE_SCENE_TENTHS_MAX 36000
 src/common/wire.h :: define WIRE_SESSION_SIZE :: #define WIRE_SESSION_SIZE 8

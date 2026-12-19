@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "asset_registry.h"
+#include "budget.h"
 #include "sha256.h"
 
 #define SESSION_HEX 16
@@ -30,15 +31,8 @@ typedef struct Entry {
     uint32_t features;
     /* The number of the last state packet that the host sent to this client (the item "sequence"). */
     uint16_t state_seq;
-    /* The game packets of the budget second that started at budget_ms (WIRE_SOUNDS_PER_SECOND and
-     * WIRE_WIDGETS_PER_SECOND). */
-    uint64_t budget_ms;
-    int budget_sounds;
-    int budget_widgets;
-    int budget_effects;
-    int budget_scene;
-    int budget_tags;
-    int budget_texts;
+    /* One token bucket for each class of game packets (BudgetClass). */
+    Budget budget[6];
     /* The bucket of the network block of the address (see block_bucket). */
     uint16_t bucket;
 } Entry;
@@ -584,53 +578,22 @@ static const AssetRegistry *client_registry(Host *host, const HostAddress *to, i
     return &host->registries[kind];
 }
 
-/* Take one packet of the budget of a client. Return 0 when the second has no room left. A clock that goes back
- * starts a new second. */
+/* Take one packet of the budget of a client. Return 0 when the bucket of the class is empty. */
 typedef enum BudgetClass { BUDGET_SOUND, BUDGET_WIDGET, BUDGET_EFFECT, BUDGET_SCENE, BUDGET_TAG, BUDGET_TEXT } BudgetClass;
 
 static int budget_take(Entry *entry, BudgetClass class, uint64_t now_ms)
 {
-    int *used, limit;
+    unsigned rate, burst;
 
-    if (now_ms < entry->budget_ms || now_ms - entry->budget_ms >= WIRE_BUDGET_MS) {
-        entry->budget_ms = now_ms;
-        entry->budget_sounds = 0;
-        entry->budget_widgets = 0;
-        entry->budget_effects = 0;
-        entry->budget_scene = 0;
-        entry->budget_tags = 0;
-        entry->budget_texts = 0;
-    }
     switch (class) {
-    case BUDGET_SOUND:
-        used = &entry->budget_sounds;
-        limit = WIRE_SOUNDS_PER_SECOND;
-        break;
-    case BUDGET_WIDGET:
-        used = &entry->budget_widgets;
-        limit = WIRE_WIDGETS_PER_SECOND;
-        break;
-    case BUDGET_EFFECT:
-        used = &entry->budget_effects;
-        limit = WIRE_EFFECTS_PER_SECOND;
-        break;
-    case BUDGET_TAG:
-        used = &entry->budget_tags;
-        limit = WIRE_TAGS_PER_SECOND;
-        break;
-    case BUDGET_TEXT:
-        used = &entry->budget_texts;
-        limit = WIRE_TEXTS_PER_SECOND;
-        break;
-    default:
-        used = &entry->budget_scene;
-        limit = WIRE_SCENE_PER_SECOND;
-        break;
+    case BUDGET_SOUND: rate = burst = WIRE_SOUNDS_PER_SECOND; break;
+    case BUDGET_WIDGET: rate = burst = WIRE_WIDGETS_PER_SECOND; break;
+    case BUDGET_EFFECT: rate = burst = WIRE_EFFECTS_PER_SECOND; break;
+    case BUDGET_TAG: rate = burst = WIRE_TAGS_PER_SECOND; break;
+    case BUDGET_TEXT: rate = burst = WIRE_TEXTS_PER_SECOND; break;
+    default: rate = WIRE_SCENE_PER_SECOND; burst = WIRE_SCENE_BURST; break;
     }
-    if (*used >= limit)
-        return 0;
-    (*used)++;
-    return 1;
+    return budget_bucket_take(&entry->budget[class], now_ms, rate, burst);
 }
 
 size_t host_play_sound(Host *host, const HostAddress *to, const char *key, const float place[3], float gain, float pitch,

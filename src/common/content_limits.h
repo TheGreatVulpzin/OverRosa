@@ -137,6 +137,9 @@ typedef char content_batch_files_check[CONTENT_BATCH_FILES * 65 <= 16 * 1024 ? 1
 /* Slice S2b: effects have the budget of sounds. The other scene packets (look, camera, tint, sky, marker) share one budget. */
 #define CONTENT_EFFECTS_PER_SECOND 20
 #define CONTENT_SCENE_PER_SECOND 8
+/* Each budget is a token bucket: the rate is the average, the burst is what a server can send at once. A client that joins gets all its states
+ * in a burst, so the scene packets have a burst of 64. */
+#define CONTENT_SCENE_BURST 64
 /* Tags have a budget of their own (a server can label many entities), and so do the text messages. */
 #define CONTENT_TAGS_PER_SECOND 240
 #define CONTENT_TEXT_PER_SECOND 20

@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "asset_core.h"
+#include "budget.h"
 #include "system_libs.h"
 #include "audio/sound_create.h"
 #include "client.h"
@@ -47,48 +48,35 @@ typedef struct ShownWidget {
 
 static GamePacketStats stats;
 static ShownWidget shown[WIRE_WIDGET_SLOTS];
-/* The budget second of the server (WIRE_SOUNDS_PER_SECOND, WIRE_WIDGETS_PER_SECOND). */
-static uint32_t budget_start;
-static int budget_sounds, budget_widgets, budget_effects, budget_scene, budget_tags, budget_texts;
+/* One token bucket for each class of packets of the server (common/budget.h). */
+static Budget budgets[6];
 
 typedef enum BudgetClass { BUDGET_SOUND, BUDGET_WIDGET, BUDGET_EFFECT, BUDGET_SCENE, BUDGET_TAG, BUDGET_TEXT } BudgetClass;
 
-/* Take one packet of the budget. Return 0 when the second has no room left. */
+/* Take one packet of the budget. Return 0 when the bucket of the class is empty. */
 static int budget_take(BudgetClass class)
 {
-    uint32_t now = SDL_GetTicks();
-    int *used = &budget_scene, limit = WIRE_SCENE_PER_SECOND;
+    /* The clock of the game is 32 bits and wraps. The bucket gets a 64 bit clock that adds each step. */
+    static uint32_t last_ticks;
+    static uint64_t clock_ms;
+    uint32_t ticks = SDL_GetTicks();
+    unsigned rate, burst;
 
-    if (now - budget_start >= WIRE_BUDGET_MS) {
-        budget_start = now;
-        budget_sounds = 0;
-        budget_widgets = 0;
-        budget_effects = 0;
-        budget_scene = 0;
-        budget_tags = 0;
-        budget_texts = 0;
+    clock_ms += (uint32_t)(ticks - last_ticks);
+    last_ticks = ticks;
+
+    switch (class) {
+    case BUDGET_SOUND: rate = burst = WIRE_SOUNDS_PER_SECOND; break;
+    case BUDGET_WIDGET: rate = burst = WIRE_WIDGETS_PER_SECOND; break;
+    case BUDGET_EFFECT: rate = burst = WIRE_EFFECTS_PER_SECOND; break;
+    case BUDGET_TAG: rate = burst = WIRE_TAGS_PER_SECOND; break;
+    case BUDGET_TEXT: rate = burst = WIRE_TEXTS_PER_SECOND; break;
+    default: rate = WIRE_SCENE_PER_SECOND; burst = WIRE_SCENE_BURST; break;
     }
-    if (class == BUDGET_SOUND) {
-        used = &budget_sounds;
-        limit = WIRE_SOUNDS_PER_SECOND;
-    } else if (class == BUDGET_WIDGET) {
-        used = &budget_widgets;
-        limit = WIRE_WIDGETS_PER_SECOND;
-    } else if (class == BUDGET_EFFECT) {
-        used = &budget_effects;
-        limit = WIRE_EFFECTS_PER_SECOND;
-    } else if (class == BUDGET_TAG) {
-        used = &budget_tags;
-        limit = WIRE_TAGS_PER_SECOND;
-    } else if (class == BUDGET_TEXT) {
-        used = &budget_texts;
-        limit = WIRE_TEXTS_PER_SECOND;
-    }
-    if (*used >= limit) {
+    if (!budget_bucket_take(&budgets[class], clock_ms, rate, burst)) {
         stats.over_budget++;
         return 0;
     }
-    (*used)++;
     return 1;
 }
 
