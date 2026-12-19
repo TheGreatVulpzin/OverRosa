@@ -1,0 +1,36 @@
+# Spring bones while the human runs in every direction (S5c): a capture of
+# every frame, so a frame with a bald head cannot fall between two captures.
+# Sprint forward, stop, sprint back, strafe, jump while sprinting, turn while
+# sprinting. Count the hair pixels of each capture with tools/hair_count.py.
+#   python -I tools/smoke_script.py tools/smoke/springs_run.txt
+#     --game work/orig_game --files work/avatar/fit24
+env SR_SKIN_BODY=ds
+click Demo
+wait 40
+view third
+look 90 0
+wait 40
+record start 1
+mark rest
+keys none 20
+mark fwd
+keys w+shift 70
+mark stop
+keys none 25
+mark back
+keys s+shift 70
+mark left
+keys a+shift 40
+mark right
+keys d+shift 40
+mark jump
+keys w+shift+space 40
+mark turn
+hold w+shift
+turn 180 30 smooth
+turn -180 30 smooth
+hold none
+mark end
+keys none 30
+record stop
+leave

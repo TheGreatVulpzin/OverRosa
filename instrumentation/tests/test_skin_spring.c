@@ -164,6 +164,21 @@ static int is_finite_pose(const SkinJoint *pose, uint32_t count)
     return 1;
 }
 
+/* The distance from the point (x, y, 0) to the segment from a to b. */
+static float segment_dist(const float a[3], const float b[3], float x, float y)
+{
+    const float d[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+    const float len2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+    float t = len2 > 1e-12f ? ((x - a[0]) * d[0] + (y - a[1]) * d[1] + (0.0f - a[2]) * d[2]) / len2 : 0.0f;
+    float q[3];
+
+    t = t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t;
+    q[0] = a[0] + d[0] * t;
+    q[1] = a[1] + d[1] * t;
+    q[2] = a[2] + d[2] * t;
+    return sqrtf((q[0] - x) * (q[0] - x) + (q[1] - y) * (q[1] - y) + q[2] * q[2]);
+}
+
 static float dist_to(const float a[3], float x, float y)
 {
     return sqrtf((a[0] - x) * (a[0] - x) + (a[1] - y) * (a[1] - y) + a[2] * a[2]);
@@ -183,7 +198,7 @@ static void test_colliders(void)
     collider[1] = 0.45f;
     collider_radius = 0.25f;
     for (pass = 0; pass < 2; pass++) {
-        float nearest = 9.0f;
+        float nearest = 9.0f, nearest_segment = 9.0f;
 
         collider_mask = pass == 0 ? 1u : 0u;
         make_model(0.5f, 0.0f, 0.0f, 0.1f, 9.8f, 1);
@@ -200,7 +215,17 @@ static void test_colliders(void)
             place(&skeleton, out, 3, a);
             d3 = dist_to(a, 0.7f, 0.45f);
             nearest = fminf(nearest, fminf(d2, d3));
+            {
+                /* The whole segment between two joints counts, not only the joints: a tail or a lock of hair must not cut through a body. */
+                float b2[3], b3[3];
+
+                place(&skeleton, out, 2, b2);
+                place(&skeleton, out, 3, b3);
+                nearest_segment = fminf(nearest_segment, segment_dist(b2, b3, 0.7f, 0.45f));
+            }
         }
+        if (pass == 0)
+            check("collider: no segment goes into the sphere", nearest_segment >= 0.25f - 0.02f);
         if (pass == 0)
             check("collider: no joint goes into the sphere", nearest >= 0.25f - 0.01f);
         else

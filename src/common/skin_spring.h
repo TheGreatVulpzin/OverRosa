@@ -26,6 +26,9 @@
  * when that distance is shorter than SPRING_DEPTH_MIN. */
 #define SPRING_DEPTH_KEEP 0.9f
 #define SPRING_DEPTH_MIN 0.02f
+/* A touch of a segment with a sphere that is nearer to the joint before than this part of the segment is pushed as a touch at this part, so the push is
+ * at most 1 / SPRING_SEGMENT_MIN of the depth. */
+#define SPRING_SEGMENT_MIN 0.25f
 
 /* The state of the chains of one model: where each joint is, and where it was in the step before. One state for each person that wears the model. */
 typedef struct SpringState {
@@ -34,6 +37,9 @@ typedef struct SpringState {
     /* The colliders that a joint was inside of when the chain was put at rest. A tail starts inside the hips of its body, and hair lies in the head,
      * so those spheres do not push the joint out to the surface. They only keep it from going deeper than it was. */
     uint32_t skip[MEDIA_SPRG_MAX_CHAINS][MEDIA_SPRG_MAX_JOINTS];
+    /* The same for the segment that ends at a joint: the colliders that the segment touched at rest. A lock of hair that lies in the head is not pushed
+     * out of it. The other colliders keep the whole segment out, not only its end points. */
+    uint32_t skip_segment[MEDIA_SPRG_MAX_CHAINS][MEDIA_SPRG_MAX_JOINTS];
     int ready;
     float accum;            /* the time that is not spent in a step yet */
     int has_floor;

@@ -126,8 +126,26 @@ void skin_spring_floor(SpringState *state, int has_floor, float floor_height)
     state->floor = state->has_floor ? floor_height : 0.0f;
 }
 
-/* Push a place out of the spheres of the chain (the bits of mask, each with its radius in radii) and above the floor. Return 1 when it moved. */
-static int collide(const SpringState *state, const float (*spheres)[4], const float *radii, uint32_t mask, uint32_t count, float p[3], const float before[3])
+/* The point of the segment from a to b that is nearest to the point c, as a part t from 0 to 1 of the way from a to b. */
+static float nearest_on_segment(const float a[3], const float b[3], const float c[3], float q[3])
+{
+    const float d[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+    const float len2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+    float t = len2 > 1.0e-12f ? ((c[0] - a[0]) * d[0] + (c[1] - a[1]) * d[1] + (c[2] - a[2]) * d[2]) / len2 : 0.0f;
+
+    t = t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t;
+    q[0] = a[0] + d[0] * t;
+    q[1] = a[1] + d[1] * t;
+    q[2] = a[2] + d[2] * t;
+    return t;
+}
+
+/* Push a place out of the spheres of the chain (the bits of mask, each with its radius in radii) and above the floor. Return 1 when it moved. The segment
+ * from anchor (the joint before) to the place is a capsule: when its middle goes into a sphere (and the sphere is not in skip_segment), the end is moved so
+ * that the segment is out. A place at the start of the segment does not move, so the push is larger when the touch is near the anchor, and it is
+ * limited at the part SPRING_SEGMENT_MIN of the segment. */
+static int collide(const SpringState *state, const float (*spheres)[4], const float *radii, uint32_t mask, uint32_t count, float p[3], const float before[3],
+                   const float anchor[3], uint32_t skip_segment)
 {
     uint32_t s;
     int moved = 0;
@@ -160,6 +178,51 @@ static int collide(const SpringState *state, const float (*spheres)[4], const fl
             p[1] = spheres[s][1] + d[1] / dist * radius;
             p[2] = spheres[s][2] + d[2] / dist * radius;
             moved = 1;
+        }
+        if (anchor != NULL && !((skip_segment >> s) & 1u)) {
+            /* The sphere keeps the whole segment out, with the radius of the sphere and the thickness (the radius of a joint that started inside is not used). */
+            const float full = spheres[s][3] + SPRING_THICKNESS;
+            float q[3], n[3], gap, t;
+
+            t = nearest_on_segment(anchor, p, spheres[s], q);
+            n[0] = q[0] - spheres[s][0];
+            n[1] = q[1] - spheres[s][1];
+            n[2] = q[2] - spheres[s][2];
+            gap = length3(n);
+            if (gap < full && t >= SPRING_SEGMENT_MIN) {
+                if (gap < 1.0e-5f) {
+                    /* The segment goes through the middle: push to the side where the end was before the step. */
+                    n[0] = before[0] - spheres[s][0];
+                    n[1] = before[1] - spheres[s][1];
+                    n[2] = before[2] - spheres[s][2];
+                    gap = length3(n);
+                    if (gap < 1.0e-6f) {
+                        n[0] = 0.0f;
+                        n[1] = 1.0f;
+                        n[2] = 0.0f;
+                        gap = 1.0f;
+                    }
+                    q[0] = spheres[s][0];
+                    q[1] = spheres[s][1];
+                    q[2] = spheres[s][2];
+                    gap = 0.0f;
+                    {
+                        const float len = length3(n);
+
+                        n[0] /= len;
+                        n[1] /= len;
+                        n[2] /= len;
+                    }
+                } else {
+                    n[0] /= gap;
+                    n[1] /= gap;
+                    n[2] /= gap;
+                }
+                p[0] += n[0] * (full - gap) / t;
+                p[1] += n[1] * (full - gap) / t;
+                p[2] += n[2] * (full - gap) / t;
+                moved = 1;
+            }
         }
     }
     if (state->has_floor && p[1] < state->floor + SPRING_THICKNESS) {
@@ -302,13 +365,22 @@ int skin_spring_step(SpringState *state, const SkinSkeleton *skeleton, const Csm
                 uint32_t s;
 
                 state->skip[c][i] = 0;
+                state->skip_segment[c][i] = 0;
                 for (s = 0; s < sphere_count; s++) {
-                    float d[3];
+                    float d[3], q[3];
 
                     for (k = 0; k < 3; k++)
                         d[k] = state->cur[c][i][k] - spheres[s][k];
                     if (length3(d) < spheres[s][3] + SPRING_THICKNESS)
                         state->skip[c][i] |= 1u << s;
+                    if (i > 0) {
+                        /* A segment that touches the sphere at rest (hair in the head, a tail in the hips) is left alone by the capsule rule. */
+                        nearest_on_segment(state->cur[c][i - 1], state->cur[c][i], spheres[s], q);
+                        for (k = 0; k < 3; k++)
+                            d[k] = q[k] - spheres[s][k];
+                        if (length3(d) < spheres[s][3] + SPRING_THICKNESS)
+                            state->skip_segment[c][i] |= 1u << s;
+                    }
                 }
             }
         }
@@ -405,7 +477,7 @@ int skin_spring_step(SpringState *state, const SkinSkeleton *skeleton, const Csm
                     for (round = 0; round < SPRING_ROUNDS; round++) {
                         float back[3], reach;
 
-                        if (!collide(state, spheres, radii, mask, sphere_count, next, state->cur[c][i]))
+                        if (!collide(state, spheres, radii, mask, sphere_count, next, state->cur[c][i], state->cur[c][i - 1], state->skip_segment[c][i]))
                             break;
                         hit = 1;
                         for (k = 0; k < 3; k++)
