@@ -65,7 +65,7 @@ class App:
     def build_chains(self):
         f = self.tab_chains
         cols = ("n", "joints", "stiff", "drag", "grav", "hits")
-        self.chain_tree = ttk.Treeview(f, columns=cols, show="headings", height=12, selectmode="browse")
+        self.chain_tree = ttk.Treeview(f, columns=cols, show="headings", height=7, selectmode="browse")
         for c, w in zip(cols, (30, 90, 50, 50, 50, 40)):
             self.chain_tree.heading(c, text=c)
             self.chain_tree.column(c, width=w, anchor="w")
@@ -80,7 +80,7 @@ class App:
         self.entry_row(f, "joints", self.v_joints, 24)
         ttk.Button(f, text="Apply joints", command=self.apply_joints).pack(fill="x")
         ttk.Label(f, text="Colliders this chain hits (select many):").pack(anchor="w")
-        self.mask_list = tk.Listbox(f, selectmode="multiple", height=8, exportselection=False)
+        self.mask_list = tk.Listbox(f, selectmode="multiple", height=5, exportselection=False)
         self.mask_list.pack(fill="x")
         self.mask_list.bind("<<ListboxSelect>>", lambda e: self.on_mask_edit())
         row = ttk.Frame(f)
@@ -94,7 +94,7 @@ class App:
     def build_colliders(self):
         f = self.tab_colliders
         cols = ("n", "joint", "x", "y", "z", "r")
-        self.col_tree = ttk.Treeview(f, columns=cols, show="headings", height=16, selectmode="browse")
+        self.col_tree = ttk.Treeview(f, columns=cols, show="headings", height=10, selectmode="browse")
         for c, w in zip(cols, (30, 50, 50, 50, 50, 50)):
             self.col_tree.heading(c, text=c)
             self.col_tree.column(c, width=w, anchor="w")
@@ -146,6 +146,11 @@ class App:
         box = ttk.Combobox(bar, textvariable=self.v_motion, values=ls.MOTIONS, width=16, state="readonly")
         box.pack(side="left")
         box.bind("<<ComboboxSelected>>", lambda e: self.set_motion())
+        ttk.Label(bar, text="draw").pack(side="left")
+        self.v_draw = tk.StringVar(value="points")
+        draw_box = ttk.Combobox(bar, textvariable=self.v_draw, values=["points", "solid", "textured"], width=8, state="readonly")
+        draw_box.pack(side="left")
+        draw_box.bind("<<ComboboxSelected>>", lambda e: setattr(self.lab, "draw_mode", self.v_draw.get()))
         ttk.Label(bar, text="speed").pack(side="left")
         self.v_speed = tk.DoubleVar(value=self.lab.speed)
         tk.Scale(bar, from_=1, to=14, resolution=0.5, orient="horizontal", variable=self.v_speed, length=110, command=lambda v: self.set_speed()).pack(side="left")
@@ -161,7 +166,7 @@ class App:
         ttk.Checkbutton(bar, text="bones", variable=self.v_bones, command=self.set_flags).pack(side="left")
         for text, az, el in (("side", 90, 0), ("front", 0, 0), ("back", 180, 0), ("top", 90, 85)):
             ttk.Button(bar, text=text, width=5, command=lambda a=az, e=el: self.set_view(a, e)).pack(side="left")
-        for text in ("orbit", "select", "pick joint"):
+        for text in ("orbit", "select", "pick joint", "move collider"):
             ttk.Radiobutton(bar, text=text, value=text, variable=self.tool).pack(side="left")
         ttk.Button(bar, text="Save", command=self.save).pack(side="right")
         self.status = ttk.Label(bar, text="", width=60)
@@ -217,6 +222,11 @@ class App:
         self.drag = (e.x, e.y)
         if tool == "pick joint":
             self.select_joint(self.lab.pick_joint(e.x, e.y))
+        elif tool == "move collider":
+            k = self.lab.pick_collider(e.x, e.y)
+            if k is not None:
+                self.col_tree.selection_set(str(k))
+                self.moving = k
         elif tool == "select":
             self.box = (e.x, e.y, e.x, e.y)
 
@@ -229,8 +239,15 @@ class App:
             self.drag = (e.x, e.y)
         elif tool == "select" and self.box:
             self.box = (self.box[0], self.box[1], e.x, e.y)
+        elif tool == "move collider" and self.drag and getattr(self, "moving", None) is not None:
+            self.lab.move_collider(self.moving, e.x - self.drag[0], e.y - self.drag[1])
+            self.drag = (e.x, e.y)
 
     def on_release(self, e):
+        if self.tool.get() == "move collider" and getattr(self, "moving", None) is not None:
+            k, self.moving = self.moving, None
+            self.after_collider_change(k)
+            self.on_col_select(None)
         if self.tool.get() == "select" and self.box:
             ids = self.lab.vertices_in(self.box)
             self.selection = ids
@@ -291,7 +308,7 @@ class App:
         self.chain_tree.delete(*self.chain_tree.get_children())
         for i, c in enumerate(m.chains):
             hits = bin(c["mask"]).count("1")
-            self.chain_tree.insert("", "end", iid=str(i), values=(i, "-".join(map(str, c["joints"])), f"{c['stiffness']:.2f}", f"{c['drag']:.2f}", f"{c['gravity']:.1f}", hits))
+            self.chain_tree.insert("", "end", iid=str(i), values=(i, m.names.get(c["joints"][1], "") or "-".join(map(str, c["joints"])), f"{c['stiffness']:.2f}", f"{c['drag']:.2f}", f"{c['gravity']:.1f}", hits))
         if keep is not None and self.chain_tree.exists(str(keep)):
             self.chain_tree.selection_set(str(keep))
 
@@ -312,7 +329,7 @@ class App:
         self.v_joints.set(",".join(map(str, c["joints"])))
         self.mask_list.delete(0, "end")
         for k, cl in enumerate(self.lab.model.colliders):
-            self.mask_list.insert("end", f"{k}: joint {cl['joint']} r {cl['radius']:.3f}")
+            self.mask_list.insert("end", f"{k}: {self.lab.model.joint_label(cl['joint'])} r {cl['radius']:.3f}")
             if (c["mask"] >> k) & 1:
                 self.mask_list.selection_set(k)
         self.busy = False

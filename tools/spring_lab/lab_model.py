@@ -72,6 +72,12 @@ class Part:
         self.joint = raw[:, :4].astype(np.int64)
         self.weight = raw[:, 4:].astype(np.float64) / 255.0
         self.skel = body[b"SKEL"]
+        self.uv = np.frombuffer(body[b"TEXC"], dtype="<f4").reshape(-1, 3, 2).astype(np.float64) if b"TEXC" in body and len(body[b"TEXC"]) == 24 * len(self.tris) else None
+        self.texture = None
+        png = self.path.parent.parent / "data" / "texture" / (self.path.stem + ".png")
+        if png.exists():
+            from PIL import Image
+            self.texture = np.asarray(Image.open(png).convert("RGB"))
 
     def skin_bytes(self):
         """The SKIN chunk. The weights are made to sum to 255, and a weight of 0 keeps a joint number that exists."""

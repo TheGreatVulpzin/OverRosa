@@ -24,7 +24,7 @@ import lab_sim as ls  # noqa: E402
 
 PALETTE = [(230, 90, 60), (70, 130, 240), (60, 190, 110), (230, 190, 50), (190, 90, 220), (60, 200, 210), (240, 140, 180), (150, 150, 255)]
 BODY = (150, 150, 150)
-IMAGE = 720
+IMAGE = 560
 
 
 class View:
@@ -58,6 +58,7 @@ class Lab:
         self.selected_joint = 0
         self.show_weight = False
         self.undo = []
+        self.draw_mode = "points"
         self.motion, self.speed, self.forward, self.use_floor = "run forward", 6.0, 1.0, True
         self.sim = None
         self.worst = {}
@@ -208,6 +209,8 @@ class Lab:
                 img[(yi + dy)[ok], (xi + dx)[ok]] = col[order][ok]
         im = Image.fromarray(img)
         draw = ImageDraw.Draw(im, "RGBA")
+        if self.draw_mode != "points":
+            self.draw_solid(draw, pos, x, y, z, col)
         centers = self.collider_centers()
         cx, cy, _ = v.project(centers) if len(centers) else (np.zeros(0), np.zeros(0), None)
         hit_all = set()
@@ -255,6 +258,50 @@ class Lab:
         d = (px - mx) ** 2 + (py - my) ** 2
         return int(d.argmin())
 
+    def draw_solid(self, draw, pos, x, y, z, vcol):
+        """Triangles from the back to the front, flat shaded. In the mode "textured" the color is the texture at the middle of the triangle."""
+        at = 0
+        tris, colors, depth = [], [], []
+        light = np.array([0.3, 0.6, 0.75])
+        for part in self.model.parts:
+            t = part.tris.astype(np.int64) + at
+            a, b, c = pos[t[:, 0]], pos[t[:, 1]], pos[t[:, 2]]
+            normal = np.cross(b - a, c - a)
+            normal /= np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-12)
+            facing = normal @ self.view.matrix().T[:, 2]
+            shade = 0.45 + 0.55 * np.abs(normal @ light)
+            if self.draw_mode == "textured" and part.texture is not None and part.uv is not None:
+                uv = part.uv.mean(axis=1)
+                h, w = part.texture.shape[:2]
+                px = np.clip((uv[:, 0] % 1.0) * w, 0, w - 1).astype(int)
+                py = np.clip((1.0 - (uv[:, 1] % 1.0)) * h, 0, h - 1).astype(int)
+                base = part.texture[py, px].astype(np.float64)
+            else:
+                base = vcol[t[:, 0]].astype(np.float64)
+            colors.append((base * shade[:, None]).astype(np.uint8))
+            tris.append(t)
+            depth.append((z[t[:, 0]] + z[t[:, 1]] + z[t[:, 2]]) / 3.0)
+            at += len(part.verts)
+        tris, colors, depth = np.concatenate(tris), np.concatenate(colors), np.concatenate(depth)
+        for n in np.argsort(-depth):
+            i, j, k = tris[n]
+            draw.polygon([(x[i], y[i]), (x[j], y[j]), (x[k], y[k])], fill=tuple(int(v) for v in colors[n]) + (255,))
+
+    def pick_collider(self, mx, my):
+        centers = self.collider_centers()
+        if not len(centers):
+            return None
+        cx, cy, _ = self.view.project(centers)
+        return int(((cx - mx) ** 2 + (cy - my) ** 2).argmin())
+
+    def move_collider(self, k, dx, dy):
+        """Move collider k by a drag of (dx, dy) screen pixels. The move is in the plane of the picture, and it is turned back into the rest axes of the joint."""
+        c = self.model.colliders[k]
+        world = self.view.matrix().T @ np.array([dx / self.view.zoom, -dy / self.view.zoom, 0.0])
+        R = self.out[c["joint"], :9].reshape(3, 3)
+        c["offset"] = [float(v) for v in np.clip(np.array(c["offset"]) + R.T @ world, -4.0, 4.0)]
+        self.model.dirty_spring = True
+
     def vertices_in(self, box):
         x, y, _ = self.view.project(self.skinned())
         x0, y0, x1, y1 = box
@@ -299,6 +346,7 @@ def run_shot(args):
     lab = Lab(args.folder)
     lab.motion, lab.speed = args.motion, args.speed
     lab.view.az, lab.view.el = args.az, args.el
+    lab.draw_mode = args.draw
     lab.reset()
     lab.advance(args.time)
     if args.chain is not None:
@@ -320,6 +368,7 @@ def main(argv):
     parser.add_argument("--az", type=float, default=90.0)
     parser.add_argument("--el", type=float, default=0.0)
     parser.add_argument("--chain", type=int)
+    parser.add_argument("--draw", default="points", choices=["points", "solid", "textured"])
     args = parser.parse_args(argv)
     if args.shot:
         run_shot(args)
