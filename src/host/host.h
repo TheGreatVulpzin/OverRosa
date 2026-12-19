@@ -301,6 +301,8 @@ typedef struct HostAppearance {
     int skin;
     int has_parts;
     unsigned parts;
+    unsigned show; /* parts to add to the base: "parts", else the default of the record. 0 means none */
+    unsigned hide; /* parts to take from the base after "show". 0 means none. No bit in both */
     int scale;
 } HostAppearance;
 

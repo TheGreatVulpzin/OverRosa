@@ -16,6 +16,11 @@ const BodyCatalog *body_mods_catalog(void);
 /* The first record, or NULL when no mod chooses a body. */
 const BodyRecord *body_mods_record(void);
 
+/* The parts that the record of a body shows by default, as a mask (bit n is the part n), or 0 when the body does not exist. A plugin reads it to
+ * build a mask for the item "parts" of the packet 0x4E. The item "parts_show" and "parts_hide" need no default. "entity" is BODY_FOR_HUMAN and so on,
+ * "number" the number of the body from 1 (0 is the default body of the kind). */
+unsigned body_mods_default_parts(int entity, int number);
+
 /* The chunk HITS of the body model (15 radii) for hit_mode=model. A call with a record of another mode does nothing. */
 void body_mods_set_model_hits(const float radii[15]);
 

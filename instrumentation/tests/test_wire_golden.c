@@ -125,10 +125,11 @@ int main(int argc, char **argv)
           {WIRE_TAG_PLACE, 3, 0, 100, {1.0f, 2.0f, 3.0f}, {255, 255, 0}, {0, 16, WIRE_STYLE_SHADOW, 255, 0}, 4, 48, 0, 0, 0, "Shop"});
     ROUND("text", WireText, wire_text_write, wire_text_read, {WIRE_TEXT_TITLE, 50, {255, 255, 255}, {0, 24, WIRE_STYLE_SHADOW, 255, 0}, "Welcome"});
     ROUND("tag_show", WireTagShow, wire_tag_show_write, wire_tag_show_read, {0, 4, 1});
-    ROUND("appearance", WireAppearance, wire_appearance_write, wire_appearance_read, {WIRE_LOOK_HUMAN, 5, 2, 1, 1, 0x0000000fu, 64});
+    ROUND("appearance", WireAppearance, wire_appearance_write, wire_appearance_read, {WIRE_LOOK_HUMAN, 5, 2, 1, 1, 0x0000000fu, 0, 0, 64});
+    ROUND("appearance_delta", WireAppearance, wire_appearance_write, wire_appearance_read, {WIRE_LOOK_HUMAN, 7, 1, 0, 0, 0, 0x4u, 0x3u, 0});
     {
         /* The appearance with no item takes the default of the record: the core only. */
-        WireAppearance bare = {WIRE_LOOK_HUMAN, 5, 2, 1, 0, 0, 0}, back;
+        WireAppearance bare = {WIRE_LOOK_HUMAN, 5, 2, 1, 0, 0, 0, 0, 0}, back;
 
         n = wire_appearance_write(out, sizeof out, &bare);
         check("appearance without items is the core", n == WIRE_APPEARANCE_SIZE);

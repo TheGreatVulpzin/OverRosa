@@ -119,9 +119,9 @@ static void add_humans(void)
 
             /* The appearance of the server chooses the body. With none, a human wears the default body of the catalog. */
             if (scene_appearance_find(WIRE_LOOK_HUMAN, i, &appearance))
-                skin_body_set(i, appearance.body, appearance.has_parts, appearance.parts);
+                skin_body_set(i, appearance.body, appearance.has_parts || appearance.show != 0 || appearance.hide != 0, &appearance);
             else
-                skin_body_set(i, 0, 0, 0);
+                skin_body_set(i, 0, 0, NULL);
             skin_body_distance(i, vectordistance(&cl_data_audio_camera.pos, &human->bones[0].pos));
             if (skin_body_pose(i, human, first_person)) {
                 int part;

@@ -1996,7 +1996,7 @@ static void test_scene_wire(void)
         a.body = 1;
         length = wire_appearance_write(data, sizeof data, &a);
         check("scene wire: a bare appearance is the core", length == WIRE_APPEARANCE_SIZE);
-        data[length] = 3;
+        data[length] = 50;
         data[length + 1] = 3;
         data[length + 2] = 255;
         data[length + 3] = 0;
@@ -2008,6 +2008,25 @@ static void test_scene_wire(void)
         data[length + 1] = 1;
         data[length + 2] = 0;
         check("scene wire: a scale item of 0 is bad", !wire_appearance_read(data, length + 3, &back));
+        /* The items show and hide change the default of the record. */
+        memset(&a, 0, sizeof a);
+        a.entity = WIRE_LOOK_HUMAN;
+        a.body = 1;
+        a.show = 0x4;
+        a.hide = 0x3;
+        length = wire_appearance_write(data, sizeof data, &a);
+        check("scene wire: show and hide", length == WIRE_APPEARANCE_SIZE + 6 + 6 && wire_appearance_read(data, length, &back) &&
+                                               memcmp(&a, &back, sizeof a) == 0);
+        check("scene wire: shown parts from the default", wire_appearance_shown(&back, 0x3u) == 0x4u && wire_appearance_shown(&back, 0xffu) == 0xfcu);
+        a.has_parts = 1;
+        a.parts = 0x1u;
+        check("scene wire: shown parts from the base of the packet", wire_appearance_shown(&a, 0xffu) == 0x4u);
+        a.has_parts = 0;
+        a.parts = 0;
+        a.hide = 0x4;
+        check("scene wire: one bit in show and hide", wire_appearance_write(data, sizeof data, &a) == 0);
+        a.hide = 0x100;
+        check("scene wire: hide of a part that does not exist", wire_appearance_write(data, sizeof data, &a) == 0);
     }
 
     {

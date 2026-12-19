@@ -345,9 +345,14 @@ typedef struct WireTag {
 /* The appearance of an entity (slice S5d): which body of the catalog of its kind it wears, with which set of materials, which parts are shown and at
  * which scale. "entity" has the numbers of WireLookEntity. A body of 0 is the default body of the kind. A packet with body 0, skin 0 and no
  * item takes the appearance away. The core is the entity, the index, the body and the skin. The items: "parts" (id 1, a u32 mask of the parts; no
- * item means the default of the record of the body) and "scale" (id 2, one byte, 1/64 of the normal size; no item means the scale of the record). */
+ * item means the default of the record of the body) and "scale" (id 2, one byte, 1/64 of the normal size; no item means the scale of the record).
+ * Two items change the parts of the default and need no knowledge of it: "parts_show" (id 3) and "parts_hide" (id 4), each a u32 mask that is not 0. The
+ * parts that are shown are: the base, then the parts of parts_show are added, then the parts of parts_hide are taken away. The base is "parts" when
+ * it is in the packet, else the default of the record. The masks show and hide must not share a bit. */
 #define WIRE_APPEARANCE_ITEM_PARTS 1
 #define WIRE_APPEARANCE_ITEM_SCALE 2
+#define WIRE_APPEARANCE_ITEM_SHOW 3
+#define WIRE_APPEARANCE_ITEM_HIDE 4
 typedef struct WireAppearance {
     uint8_t entity;
     uint16_t index;
@@ -355,6 +360,8 @@ typedef struct WireAppearance {
     uint8_t skin;
     uint8_t has_parts;
     uint32_t parts;
+    uint32_t show; /* 0 means no item */
+    uint32_t hide; /* 0 means no item */
     uint8_t scale; /* 0 means no item */
 } WireAppearance;
 
@@ -477,6 +484,8 @@ size_t wire_text_write(uint8_t *out, size_t room, const WireText *text);
 int wire_text_read(const uint8_t *packet, size_t length, WireText *text);
 size_t wire_tag_show_write(uint8_t *out, size_t room, const WireTagShow *show);
 int wire_tag_show_read(const uint8_t *packet, size_t length, WireTagShow *show);
+/* The parts that an appearance shows, given the default of the record of its body: the base ("parts" or the default), plus "show", minus "hide". */
+unsigned wire_appearance_shown(const WireAppearance *appearance, unsigned record_default);
 size_t wire_appearance_write(uint8_t *out, size_t room, const WireAppearance *appearance);
 int wire_appearance_read(const uint8_t *packet, size_t length, WireAppearance *appearance);
 

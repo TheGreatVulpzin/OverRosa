@@ -91,6 +91,13 @@ const BodyRecord *body_mods_record(void)
     return entry != NULL ? &entry->record : NULL;
 }
 
+unsigned body_mods_default_parts(int entity, int number)
+{
+    const BodyCatalogEntry *entry = body_catalog_find(&catalog, entity, number);
+
+    return entry != NULL ? ~entry->record.unworn & (((unsigned)1 << CONTENT_SKIN_PARTS) - 1u) : 0;
+}
+
 void body_mods_set_model_hits(const float radii[15])
 {
     const BodyRecord *record = body_mods_record();

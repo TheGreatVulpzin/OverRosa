@@ -891,7 +891,15 @@ static int appearance_ok(const WireAppearance *a)
     return a->entity >= WIRE_LOOK_HUMAN && a->entity < WIRE_LOOK_ENTITY_COUNT && a->index < WIRE_LOOK_INDEX_MAX &&
            a->body <= WIRE_APPEARANCE_BODIES && a->skin < WIRE_APPEARANCE_SKINS && a->has_parts <= 1 &&
            (a->has_parts || a->parts == 0) && (a->parts & ~WIRE_APPEARANCE_PARTS_MASK) == 0 &&
+           ((a->show | a->hide) & ~WIRE_APPEARANCE_PARTS_MASK) == 0 && (a->show & a->hide) == 0 &&
            (a->scale == 0 || (a->scale >= WIRE_APPEARANCE_SCALE_MIN && a->scale <= WIRE_APPEARANCE_SCALE_MAX));
+}
+
+unsigned wire_appearance_shown(const WireAppearance *a, unsigned record_default)
+{
+    const unsigned base = a->has_parts ? a->parts : record_default;
+
+    return ((base | a->show) & ~a->hide) & WIRE_APPEARANCE_PARTS_MASK;
 }
 
 size_t wire_appearance_write(uint8_t *out, size_t room, const WireAppearance *a)
@@ -913,6 +921,18 @@ size_t wire_appearance_write(uint8_t *out, size_t room, const WireAppearance *a)
     }
     if (length != 0 && a->scale != 0)
         length = wire_item_add(out, room, length, WIRE_APPEARANCE_SIZE, WIRE_APPEARANCE_ITEM_SCALE, &a->scale, 1);
+    if (length != 0 && a->show != 0) {
+        uint8_t mask[4];
+
+        put32(mask, a->show);
+        length = wire_item_add(out, room, length, WIRE_APPEARANCE_SIZE, WIRE_APPEARANCE_ITEM_SHOW, mask, 4);
+    }
+    if (length != 0 && a->hide != 0) {
+        uint8_t mask[4];
+
+        put32(mask, a->hide);
+        length = wire_item_add(out, room, length, WIRE_APPEARANCE_SIZE, WIRE_APPEARANCE_ITEM_HIDE, mask, 4);
+    }
     return length;
 }
 
@@ -946,6 +966,22 @@ int wire_appearance_read(const uint8_t *packet, size_t length, WireAppearance *a
         read.scale = value[0];
         /* An item that says "no scale" is not canonical: the writer leaves the item out. */
         if (read.scale == 0)
+            return 0;
+    }
+    value = wire_item_find(&items, WIRE_APPEARANCE_ITEM_SHOW, &size);
+    if (value != NULL) {
+        if (size != 4)
+            return 0;
+        read.show = get32(value);
+        if (read.show == 0)
+            return 0; /* not canonical: the writer leaves the item out */
+    }
+    value = wire_item_find(&items, WIRE_APPEARANCE_ITEM_HIDE, &size);
+    if (value != NULL) {
+        if (size != 4)
+            return 0;
+        read.hide = get32(value);
+        if (read.hide == 0)
             return 0;
     }
     if (!appearance_ok(&read))

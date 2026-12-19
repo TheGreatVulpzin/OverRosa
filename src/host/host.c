@@ -779,6 +779,8 @@ size_t host_set_appearance(Host *host, const HostAddress *to, const HostAppearan
     wire.skin = (uint8_t)appearance->skin;
     wire.has_parts = appearance->has_parts != 0;
     wire.parts = wire.has_parts ? appearance->parts : 0;
+    wire.show = appearance->show;
+    wire.hide = appearance->hide;
     wire.scale = (uint8_t)appearance->scale;
     length = wire_appearance_write(out, WIRE_GAME_PACKET_MAX, &wire);
     return length > 0 && budget_take(entry, BUDGET_SCENE, now_ms) ? length : 0;

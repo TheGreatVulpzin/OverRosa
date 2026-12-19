@@ -5,6 +5,7 @@
 #include "body_catalog.h"
 #include "body_records.h"
 #include "sr_types.h"
+#include "wire.h"
 
 /* Read the files of the body once: the parts model/<name>_0.csm, model/<name>_1.csm and so on, with the pictures
  * model/<name>_N.png. Return the number of parts, or 0 when there is no body or a file fails a check. A later call does nothing. */
@@ -18,8 +19,9 @@ int skin_body_load_catalog(const BodyCatalog *catalog);
 int skin_body_slot_texture(int number, int part);
 
 /* Choose the body of a human (S5d). Number 0 is the default body, which is number 1. A number that did not load, or -1, draws the base model.
- * "has_parts" 1 shows only the parts in the mask "parts"; 0 keeps the default of the record of the body. */
-void skin_body_set(int human, int number, int has_parts, unsigned parts);
+ * "change" 1 gives the parts of "appearance" (the items parts, parts_show and parts_hide, on the default of the record of the body); 0 keeps the
+ * default of the record. "appearance" may be NULL when "change" is 0. */
+void skin_body_set(int human, int number, int change, const WireAppearance *appearance);
 
 /* The chunk HITS of the first body: copy the 15 radii and return 1, or return 0 when there is none. */
 int skin_body_model_hits(float radii[15]);

@@ -492,7 +492,7 @@ static SkinBody *body_of(int human)
     return number >= 1 && number <= CONTENT_SKIN_BODIES && bodies[number - 1].parts > 0 ? &bodies[number - 1] : NULL;
 }
 
-void skin_body_set(int human, int number, int has_parts, unsigned parts)
+void skin_body_set(int human, int number, int change, const WireAppearance *appearance)
 {
     if (human < 0 || human >= CONTENT_SKIN_HUMANS)
         return;
@@ -506,8 +506,8 @@ void skin_body_set(int human, int number, int has_parts, unsigned parts)
         g.posed[human] = 0;
     }
     g.body[human] = (uint8_t)number;
-    g.has_shown[human] = has_parts != 0;
-    g.shown[human] = has_parts ? parts & (((unsigned)1 << CONTENT_SKIN_PARTS) - 1u) : 0u;
+    g.has_shown[human] = change != 0 && appearance != NULL && number > 0;
+    g.shown[human] = g.has_shown[human] ? wire_appearance_shown(appearance, ~bodies[number - 1].unworn) : 0u;
 }
 
 int skin_body_parts(int human)
