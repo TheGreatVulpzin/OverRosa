@@ -222,15 +222,16 @@ static int filter(uintptr_t socket, const uint8_t *packet, int length, const voi
     int type = length > 0 ? wire_type(packet, (size_t)length) : -1, used = 0;
 
     (void)socket;
-    if (type != WIRE_TYPE_SOUND_AT && type != WIRE_TYPE_SOUND_TO && type != WIRE_TYPE_WIDGET &&
-        !(type >= WIRE_TYPE_EFFECT && type <= WIRE_TYPE_SCENE_LAST))
+    if (type < 0 || !WIRE_TYPE_IS_SCENE(type))
         return 0;
     stats.received++;
     if (from_server(from, from_length) && asset_core_session_active()) {
-        if (type >= WIRE_TYPE_EFFECT)
-            used = scene(type, packet, length);
+        if (type == WIRE_TYPE_SOUND_AT || type == WIRE_TYPE_SOUND_TO)
+            used = play(packet, length);
+        else if (type == WIRE_TYPE_WIDGET)
+            used = show(packet, length);
         else
-            used = type == WIRE_TYPE_WIDGET ? show(packet, length) : play(packet, length);
+            used = scene(type, packet, length);
     }
     if (!used)
         stats.ignored++;

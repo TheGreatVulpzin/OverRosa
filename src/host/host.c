@@ -492,8 +492,7 @@ HostVerdict host_on_packet(Host *host, const HostAddress *from, const uint8_t *p
     if (type < 0 || !active(host))
         return HOST_PACKET_GAME;
     /* These packets go only from a server to a client. The game must not see one that a peer sends. */
-    if (type == WIRE_TYPE_RING || type == WIRE_TYPE_SOUND_AT || type == WIRE_TYPE_SOUND_TO || type == WIRE_TYPE_WIDGET ||
-        (type >= WIRE_TYPE_EFFECT && type <= WIRE_TYPE_SCENE_LAST))
+    if (type == WIRE_TYPE_RING || WIRE_TYPE_IS_SCENE(type))
         return HOST_PACKET_HOST;
     if (type == WIRE_TYPE_ANSWER) {
         on_answer(host, from, packet, length, now_ms);

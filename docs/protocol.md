@@ -46,9 +46,9 @@ A server can ask a client to play a sound of a mod or to show a widget. The pack
 
 | Type | Size | Fields after the type |
 | --- | --- | --- |
-| 0x42 sound at a place | 27 bytes | `sound` (2), `x`, `y`, `z` (4 each), `gain` (4), `pitch` (4) |
-| 0x43 sound to the player | 15 bytes | `sound` (2), `gain` (4), `pitch` (4) |
-| 0x44 widget | 59 bytes | `kind` (1), `slot` (1), `tenths` (2), `value` (2), `text` (48) |
+| 0x50 sound at a place | 27 bytes | `sound` (2), `x`, `y`, `z` (4 each), `gain` (4), `pitch` (4) |
+| 0x51 sound to the player | 15 bytes | `sound` (2), `gain` (4), `pitch` (4) |
+| 0x52 widget | 59 bytes | `kind` (1), `slot` (1), `tenths` (2), `value` (2), `text` (48) |
 
 Rules:
 
@@ -67,16 +67,16 @@ Ten more game packets. They follow the rules of the S2 packets: the host sends t
 
 | Type | Size | Fields after the type |
 | --- | --- | --- |
-| 0x45 effect | 37 bytes | `kind` (1), `count` (1), `texture` (2), `scale` (4), `place` (3 floats), `dir` (3 floats) |
-| 0x46 look | 12 bytes | `entity` (1), `index` (2), `model` (2), `texture` (2) |
-| 0x47 camera | 39 bytes | `kind` (1), `strength` (4), `tenths` (2), `color` (3), `pos` (3 floats), `target` (3 floats) |
-| 0x48 tint | 11 bytes | `rgba` (4), `tenths` (2) |
-| 0x49 sky | 15 bytes | `kind` (1), `value` (4), `color` (3), `tenths` (2) |
-| 0x4A marker | 40 bytes | `kind` (1), `slot` (1), `tenths` (2), `place` (3 floats), `color` (3), `text` (16) |
-| 0x4B tag | 70 bytes | `kind` (1), `slot` (2), `index` (2), `tenths` (2), `place` (3 floats), `color` (3), `style` (6), `near`, `far`, `cone`, `fade`, `hidden` (1 each), `text` (32) |
-| 0x4C text | 113 bytes | `kind` (1), `tenths` (2), `color` (3), `style` (6), `text` (96) |
-| 0x4D tag show | 10 bytes | `first` (2), `count` (2), `hidden` (1) |
-| 0x4E appearance | 10 bytes core | `entity` (1), `index` (2), `body` (1), `skin` (1). Items: `parts` (id 1, 4 bytes), `scale` (id 2, 1 byte), `parts_show` (id 3, 4 bytes), `parts_hide` (id 4, 4 bytes) |
+| 0x53 effect | 37 bytes | `kind` (1), `count` (1), `texture` (2), `scale` (4), `place` (3 floats), `dir` (3 floats) |
+| 0x70 look | 12 bytes | `entity` (1), `index` (2), `model` (2), `texture` (2) |
+| 0x54 camera | 39 bytes | `kind` (1), `strength` (4), `tenths` (2), `color` (3), `pos` (3 floats), `target` (3 floats) |
+| 0x72 tint | 11 bytes | `rgba` (4), `tenths` (2) |
+| 0x73 sky | 15 bytes | `kind` (1), `value` (4), `color` (3), `tenths` (2) |
+| 0x74 marker | 40 bytes | `kind` (1), `slot` (1), `tenths` (2), `place` (3 floats), `color` (3), `text` (16) |
+| 0x75 tag | 70 bytes | `kind` (1), `slot` (2), `index` (2), `tenths` (2), `place` (3 floats), `color` (3), `style` (6), `near`, `far`, `cone`, `fade`, `hidden` (1 each), `text` (32) |
+| 0x55 text | 113 bytes | `kind` (1), `tenths` (2), `color` (3), `style` (6), `text` (96) |
+| 0x56 tag show | 10 bytes | `first` (2), `count` (2), `hidden` (1) |
+| 0x71 appearance | 10 bytes core | `entity` (1), `index` (2), `body` (1), `skin` (1). Items: `parts` (id 1, 4 bytes), `scale` (id 2, 1 byte), `parts_show` (id 3, 4 bytes), `parts_hide` (id 4, 4 bytes) |
 
 - **Effect.** `kind` is 0 smoke, 1 sparks, 2 blood, 3 dust or 4 flash. `count` is 1 to 32 and `scale` is 0.1 to 10. `dir` has each part from -1 to 1. `texture` is 0 or a number of the texture registry. With 0 the client makes the particles with its own code (sparks, stains and debris of the game). With a texture, each particle is a flat picture of that file that turns to the camera: it flies, falls (smoke rises), grows (smoke and dust) and fades in about one second. The client keeps up to 128 such particles and uses the number only while the file is loaded.
 - **Look.** `entity` is 1 (human), 2 (item) or 3 (object). `index` is below 4096. `model` is 0 or a number of the model registry, and `texture` is 0 or a number of the texture registry. Both 0 take the look away. A human takes a texture only. The client uses a number only while its file is loaded, and it keeps up to 64 looks. A look ends when the server takes it away or when the session ends.
@@ -272,6 +272,18 @@ The readers are made to grow:
 - A call that is not in version 1 gets 404, so a later version can add one (for example the list of the mods that the player accepted).
 - A new kind of content (a weapon, an entity) needs a new kind of slot. That is a change of `api`, not of the format of the offer.
 
+## The type ranges
+
+The type byte (after the prefix `7DFP`) has ranges by role. A new packet takes the next free number of its range. A reader decides the class of a packet from the first byte.
+
+| Range | Role |
+| --- | --- |
+| 0x00 to 0x3F | The packets of the original game (the join is 2). OverRosa never uses them. |
+| 0x40 to 0x4F | Control: the ring (0x40), the answer (0x41) and the ack of a state (0x42). |
+| 0x50 to 0x6F | Events: they happen once, and a lost one is not made up. Sounds (0x50, 0x51), widget (0x52), effect (0x53), camera (0x54), text (0x55), tag show (0x56). |
+| 0x70 to 0xEF | States: they stay until they change. The host sends one again until the client confirms it. Look (0x70), appearance (0x71), tint (0x72), sky (0x73), marker (0x74), tag (0x75). |
+| 0xF0 to 0xFF | Reserved for a change of the whole format. |
+
 ## The item list
 
 Every OverRosa packet is a fixed core, then zero or more items (`WIRE_API` 3, `docs/review-2026-12-19.md`). An item is an id (1 byte), a length (1 byte) and the value. The rules:
@@ -283,4 +295,4 @@ Every OverRosa packet is a fixed core, then zero or more items (`WIRE_API` 3, `d
 - The ids 1 to 15 belong to the packet type. The ids from 16 up mean the same in all packets: `sequence` (16, u16), `token` (17, 4 bytes) and `features` (18, u32, in the ring and the answer).
 - A known field of the core stays canonical: an unused field is 0 and a text is zero padded, so two writers make the same bytes.
 
-The features: bit 0 (`WIRE_FEATURE_APPEARANCE`) says that the client reads the packet 0x4E. The host sends 0x4E only to a client that named it.
+The features: bit 0 (`WIRE_FEATURE_APPEARANCE`) says that the client reads the packet 0x71. The host sends 0x71 only to a client that named it.

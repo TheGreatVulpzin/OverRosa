@@ -10,9 +10,25 @@
 
 #include "content_limits.h"
 
+/* The type byte after the prefix. The numbers have ranges by role, with room to grow:
+ *   0x00 to 0x3F  the packets of the original game (the join is 2)
+ *   0x40 to 0x4F  control: the handshake and the ack of a state
+ *   0x50 to 0x6F  events: they happen once, and a lost one is not made up (sounds, widgets, effects, camera, text)
+ *   0x70 to 0xEF  states: they stay until they change, so the host sends them again until the client confirms them
+ *   0xF0 to 0xFF  reserved for a change of the whole format
+ * A new packet takes the next free number of its range. */
 #define WIRE_TYPE_JOIN 2
 #define WIRE_TYPE_RING 0x40
 #define WIRE_TYPE_ANSWER 0x41
+#define WIRE_TYPE_STATE_ACK 0x42
+#define WIRE_TYPE_EVENT_FIRST 0x50
+#define WIRE_TYPE_EVENT_LAST 0x6f
+#define WIRE_TYPE_STATE_FIRST 0x70
+#define WIRE_TYPE_STATE_LAST 0xef
+#define WIRE_TYPE_IS_EVENT(type) ((type) >= WIRE_TYPE_EVENT_FIRST && (type) <= WIRE_TYPE_EVENT_LAST)
+#define WIRE_TYPE_IS_STATE(type) ((type) >= WIRE_TYPE_STATE_FIRST && (type) <= WIRE_TYPE_STATE_LAST)
+/* A packet that only a server sends to a client: an event or a state. */
+#define WIRE_TYPE_IS_SCENE(type) (WIRE_TYPE_IS_EVENT(type) || WIRE_TYPE_IS_STATE(type))
 #define WIRE_RING_SIZE 21
 #define WIRE_ANSWER_SIZE 22
 #define WIRE_JOIN_SIZE 46
@@ -31,24 +47,24 @@
 #define WIRE_ANSWER_GAME_PACKETS 2
 
 /* The game packets of slice S2. Each one has an exact size. */
-#define WIRE_TYPE_SOUND_AT 0x42
-#define WIRE_TYPE_SOUND_TO 0x43
-#define WIRE_TYPE_WIDGET 0x44
+#define WIRE_TYPE_SOUND_AT 0x50
+#define WIRE_TYPE_SOUND_TO 0x51
+#define WIRE_TYPE_WIDGET 0x52
 #define WIRE_SOUND_AT_SIZE 27
 #define WIRE_SOUND_TO_SIZE 15
 #define WIRE_WIDGET_SIZE 59
 /* The scene packets of slice S2b. */
-#define WIRE_TYPE_EFFECT 0x45
-#define WIRE_TYPE_LOOK 0x46
-#define WIRE_TYPE_CAMERA 0x47
-#define WIRE_TYPE_TINT 0x48
-#define WIRE_TYPE_SKY 0x49
-#define WIRE_TYPE_MARKER 0x4a
-#define WIRE_TYPE_TAG 0x4b
-#define WIRE_TYPE_TEXT 0x4c
-#define WIRE_TYPE_TAG_SHOW 0x4d
-#define WIRE_TYPE_APPEARANCE 0x4e
-#define WIRE_TYPE_SCENE_LAST WIRE_TYPE_APPEARANCE
+#define WIRE_TYPE_EFFECT 0x53
+#define WIRE_TYPE_CAMERA 0x54
+#define WIRE_TYPE_TEXT 0x55
+#define WIRE_TYPE_TAG_SHOW 0x56
+/* The states. */
+#define WIRE_TYPE_LOOK 0x70
+#define WIRE_TYPE_APPEARANCE 0x71
+#define WIRE_TYPE_TINT 0x72
+#define WIRE_TYPE_SKY 0x73
+#define WIRE_TYPE_MARKER 0x74
+#define WIRE_TYPE_TAG 0x75
 #define WIRE_EFFECT_SIZE 37
 #define WIRE_LOOK_SIZE 12
 #define WIRE_CAMERA_SIZE 39
@@ -58,7 +74,7 @@
 #define WIRE_TAG_SIZE 70
 #define WIRE_TEXT_SIZE 113
 #define WIRE_TAG_SHOW_SIZE 10
-/* The core of 0x4E: the header, the entity, the index, the body and the skin. The parts and the scale are items. */
+/* The core of 0x71 (appearance): the header, the entity, the index, the body and the skin. The parts and the scale are items. */
 #define WIRE_APPEARANCE_SIZE 10
 /* The largest OverRosa packet. A packet is its core and then its items, so a later version adds fields with no new size rule. */
 #define WIRE_PACKET_MAX 512
@@ -77,7 +93,7 @@
 #define WIRE_ITEM_CRITICAL_FIRST 128
 #define WIRE_TOKEN_SIZE 4
 /* The features of a peer. */
-#define WIRE_FEATURE_APPEARANCE 1 /* the client reads the appearance packet 0x4E */
+#define WIRE_FEATURE_APPEARANCE 1 /* the client reads the appearance packet 0x71 */
 /* The limits of the fields. A value outside them makes the whole packet bad. */
 #define WIRE_PLACE_MAX 100000.0f
 #define WIRE_GAIN_MAX 1.0f

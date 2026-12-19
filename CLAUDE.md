@@ -36,6 +36,7 @@ Each line here cost time once. Read them before you run the smoke tool or the be
 - The game has room for 16384 bonds, and a vehicle is about 100. Past the limit `createbond` writes outside its table and the game crashes. The spawn steps stop at 14500.
 - A scene must show what it does. Spawn in front of the camera, never change the camera away from the action, and look at a capture of each part before you call the scene done.
 - A physics check with the hash needs a quiet PC and more than one run of the original. On some runs the original differs from itself from the first frames, and a mode passes when it equals any original.
+- The build does not always track a changed header for the test programs. After a change of a header in `src/common` (for example `wire.h`), run `touch` on `src/common/wire.c`, `src/host/host.c` and `instrumentation/tests/*.c`, then build. Else a test program can mix old and new objects and fail with no clear reason.
 - Edit the plan of the benchmark in `tools/benchmark/runlist.txt` and `tools/benchmark/scenes/*.txt`. These are text files and need no build. Only a new step needs a build.
 
 ## The three projects

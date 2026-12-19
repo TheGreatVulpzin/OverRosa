@@ -142,22 +142,29 @@ src/common/wire.h :: define WIRE_TINT_ALPHA_MAX :: #define WIRE_TINT_ALPHA_MAX 2
 src/common/wire.h :: define WIRE_TINT_SIZE :: #define WIRE_TINT_SIZE 11
 src/common/wire.h :: define WIRE_TOKEN_SIZE :: #define WIRE_TOKEN_SIZE 4
 src/common/wire.h :: define WIRE_TYPE_ANSWER :: #define WIRE_TYPE_ANSWER 0x41
-src/common/wire.h :: define WIRE_TYPE_APPEARANCE :: #define WIRE_TYPE_APPEARANCE 0x4e
-src/common/wire.h :: define WIRE_TYPE_CAMERA :: #define WIRE_TYPE_CAMERA 0x47
-src/common/wire.h :: define WIRE_TYPE_EFFECT :: #define WIRE_TYPE_EFFECT 0x45
+src/common/wire.h :: define WIRE_TYPE_APPEARANCE :: #define WIRE_TYPE_APPEARANCE 0x71
+src/common/wire.h :: define WIRE_TYPE_CAMERA :: #define WIRE_TYPE_CAMERA 0x54
+src/common/wire.h :: define WIRE_TYPE_EFFECT :: #define WIRE_TYPE_EFFECT 0x53
+src/common/wire.h :: define WIRE_TYPE_EVENT_FIRST :: #define WIRE_TYPE_EVENT_FIRST 0x50
+src/common/wire.h :: define WIRE_TYPE_EVENT_LAST :: #define WIRE_TYPE_EVENT_LAST 0x6f
+src/common/wire.h :: define WIRE_TYPE_IS_EVENT :: #define WIRE_TYPE_IS_EVENT(type) ((type) >= WIRE_TYPE_EVENT_FIRST && (type) <= WIRE_TYPE_EVENT_LAST)
+src/common/wire.h :: define WIRE_TYPE_IS_SCENE :: #define WIRE_TYPE_IS_SCENE(type) (WIRE_TYPE_IS_EVENT(type) || WIRE_TYPE_IS_STATE(type))
+src/common/wire.h :: define WIRE_TYPE_IS_STATE :: #define WIRE_TYPE_IS_STATE(type) ((type) >= WIRE_TYPE_STATE_FIRST && (type) <= WIRE_TYPE_STATE_LAST)
 src/common/wire.h :: define WIRE_TYPE_JOIN :: #define WIRE_TYPE_JOIN 2
-src/common/wire.h :: define WIRE_TYPE_LOOK :: #define WIRE_TYPE_LOOK 0x46
-src/common/wire.h :: define WIRE_TYPE_MARKER :: #define WIRE_TYPE_MARKER 0x4a
+src/common/wire.h :: define WIRE_TYPE_LOOK :: #define WIRE_TYPE_LOOK 0x70
+src/common/wire.h :: define WIRE_TYPE_MARKER :: #define WIRE_TYPE_MARKER 0x74
 src/common/wire.h :: define WIRE_TYPE_RING :: #define WIRE_TYPE_RING 0x40
-src/common/wire.h :: define WIRE_TYPE_SCENE_LAST :: #define WIRE_TYPE_SCENE_LAST WIRE_TYPE_APPEARANCE
-src/common/wire.h :: define WIRE_TYPE_SKY :: #define WIRE_TYPE_SKY 0x49
-src/common/wire.h :: define WIRE_TYPE_SOUND_AT :: #define WIRE_TYPE_SOUND_AT 0x42
-src/common/wire.h :: define WIRE_TYPE_SOUND_TO :: #define WIRE_TYPE_SOUND_TO 0x43
-src/common/wire.h :: define WIRE_TYPE_TAG :: #define WIRE_TYPE_TAG 0x4b
-src/common/wire.h :: define WIRE_TYPE_TAG_SHOW :: #define WIRE_TYPE_TAG_SHOW 0x4d
-src/common/wire.h :: define WIRE_TYPE_TEXT :: #define WIRE_TYPE_TEXT 0x4c
-src/common/wire.h :: define WIRE_TYPE_TINT :: #define WIRE_TYPE_TINT 0x48
-src/common/wire.h :: define WIRE_TYPE_WIDGET :: #define WIRE_TYPE_WIDGET 0x44
+src/common/wire.h :: define WIRE_TYPE_SKY :: #define WIRE_TYPE_SKY 0x73
+src/common/wire.h :: define WIRE_TYPE_SOUND_AT :: #define WIRE_TYPE_SOUND_AT 0x50
+src/common/wire.h :: define WIRE_TYPE_SOUND_TO :: #define WIRE_TYPE_SOUND_TO 0x51
+src/common/wire.h :: define WIRE_TYPE_STATE_ACK :: #define WIRE_TYPE_STATE_ACK 0x42
+src/common/wire.h :: define WIRE_TYPE_STATE_FIRST :: #define WIRE_TYPE_STATE_FIRST 0x70
+src/common/wire.h :: define WIRE_TYPE_STATE_LAST :: #define WIRE_TYPE_STATE_LAST 0xef
+src/common/wire.h :: define WIRE_TYPE_TAG :: #define WIRE_TYPE_TAG 0x75
+src/common/wire.h :: define WIRE_TYPE_TAG_SHOW :: #define WIRE_TYPE_TAG_SHOW 0x56
+src/common/wire.h :: define WIRE_TYPE_TEXT :: #define WIRE_TYPE_TEXT 0x55
+src/common/wire.h :: define WIRE_TYPE_TINT :: #define WIRE_TYPE_TINT 0x72
+src/common/wire.h :: define WIRE_TYPE_WIDGET :: #define WIRE_TYPE_WIDGET 0x52
 src/common/wire.h :: define WIRE_WIDGETS_PER_SECOND :: #define WIRE_WIDGETS_PER_SECOND CONTENT_WIDGETS_PER_SECOND
 src/common/wire.h :: define WIRE_WIDGET_BAR_MAX :: #define WIRE_WIDGET_BAR_MAX 1000
 src/common/wire.h :: define WIRE_WIDGET_SIZE :: #define WIRE_WIDGET_SIZE 59

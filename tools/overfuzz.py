@@ -763,10 +763,10 @@ def add_seeds(name, folder):
         magic = bytes([0x37, 0x44, 0x46, 0x50])
         one = bytes([0, 0, 0x80, 0x3f])
         (corpus / 'seed_sound_at').write_bytes(
-            magic + bytes([0x42, 47, 0]) + bytes(12) + one + one)
-        (corpus / 'seed_sound_to').write_bytes(magic + bytes([0x43, 48, 0]) + one + one)
+            magic + bytes([0x50, 47, 0]) + bytes(12) + one + one)
+        (corpus / 'seed_sound_to').write_bytes(magic + bytes([0x51, 48, 0]) + one + one)
         (corpus / 'seed_widget').write_bytes(
-            magic + bytes([0x44, 1, 0, 50, 0, 0, 0]) + b'Hello' + bytes(43))
+            magic + bytes([0x52, 1, 0, 50, 0, 0, 0]) + b'Hello' + bytes(43))
     else:
         (corpus / 'seed_a').write_bytes(
             bytes([0, 0, 1, 1, 1, 9, 1, 0, 0x11, 3, 0x1b, 1, 2, 3]))
