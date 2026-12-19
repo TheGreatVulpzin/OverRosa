@@ -192,14 +192,12 @@ static int show(const uint8_t *packet, int length)
     return 1;
 }
 
-/* The scene packets (slice S2b). A look or a color of a file that is not loaded is ignored, as an icon is. */
+/* The scene packets (slice S2b). A model, a picture or a color of a file that is not loaded is ignored, as an icon is. */
 static int scene(int type, const uint8_t *packet, int length)
 {
     WireEffect effect;
-    WireLook look;
     WireCamera camera;
-    WireTint tint;
-    WireSky sky;
+    WireWorld world;
     WireMarker marker;
     WireTag tag;
     WireTagShow tag_show;
@@ -214,15 +212,10 @@ static int scene(int type, const uint8_t *packet, int length)
             return 0;
         scene_effect(&effect);
         return 1;
-    case WIRE_TYPE_LOOK:
-        if (!wire_look_read(packet, size, &look) ||
-            (look.model != 0 && !registry_number_loaded(ASSET_KIND_MODEL, look.model)) ||
-            (look.texture != 0 && !registry_number_loaded(ASSET_KIND_TEXTURE, look.texture)) || !budget_take(BUDGET_SCENE))
-            return 0;
-        scene_look(&look);
-        return 1;
     case WIRE_TYPE_APPEARANCE:
-        if (!wire_appearance_read(packet, size, &appearance) || !budget_take(BUDGET_SCENE))
+        if (!wire_appearance_read(packet, size, &appearance) ||
+            (appearance.model != 0 && !registry_number_loaded(ASSET_KIND_MODEL, appearance.model)) ||
+            (appearance.texture != 0 && !registry_number_loaded(ASSET_KIND_TEXTURE, appearance.texture)) || !budget_take(BUDGET_SCENE))
             return 0;
         scene_appearance(&appearance);
         return 1;
@@ -231,15 +224,10 @@ static int scene(int type, const uint8_t *packet, int length)
             return 0;
         scene_camera(&camera);
         return 1;
-    case WIRE_TYPE_TINT:
-        if (!wire_tint_read(packet, size, &tint) || !budget_take(BUDGET_SCENE))
+    case WIRE_TYPE_WORLD:
+        if (!wire_world_read(packet, size, &world) || !budget_take(BUDGET_SCENE))
             return 0;
-        scene_tint(&tint);
-        return 1;
-    case WIRE_TYPE_SKY:
-        if (!wire_sky_read(packet, size, &sky) || !budget_take(BUDGET_SCENE))
-            return 0;
-        scene_sky(&sky);
+        scene_world(&world);
         return 1;
     case WIRE_TYPE_TAG:
         if (!wire_tag_read(packet, size, &tag) || !budget_take(BUDGET_TAG))
@@ -272,7 +260,7 @@ static int filter(uintptr_t socket, const uint8_t *packet, int length, const voi
         return 0;
     stats.received++;
     if (from_server(from, from_length) && asset_core_session_active()) {
-        if (type == WIRE_TYPE_SOUND_AT || type == WIRE_TYPE_SOUND_TO)
+        if (type == WIRE_TYPE_SOUND)
             used = play(packet, length);
         else if (type == WIRE_TYPE_WIDGET)
             used = show(packet, length);

@@ -869,48 +869,14 @@ size_t host_show_effect(Host *host, const HostAddress *to, const HostEffect *eff
     return length > 0 && budget_take(entry, BUDGET_EFFECT, now_ms) ? length : 0;
 }
 
-size_t host_set_look(Host *host, const HostAddress *to, const HostLook *look, uint64_t now_ms,
-                     uint8_t out[WIRE_GAME_PACKET_MAX])
-{
-    WireLook wire;
-    Entry *entry = NULL;
-    const AssetRegistry *registry;
-    size_t length;
-    int number;
-
-    if (host == NULL || to == NULL || look == NULL || out == NULL || look->entity < 0 || look->entity > 255 ||
-        look->index < 0 || look->index > 65535)
-        return 0;
-    memset(&wire, 0, sizeof wire);
-    wire.entity = (uint8_t)look->entity;
-    wire.index = (uint16_t)look->index;
-    /* A key that is NULL or empty keeps the base file. */
-    if (look->model != NULL && look->model[0] != 0) {
-        registry = client_registry(host, to, ASSET_KIND_MODEL, now_ms, &entry);
-        number = registry != NULL ? asset_registry_find_key(registry, look->model) : -1;
-        if (number < 0)
-            return 0;
-        wire.model = (uint16_t)number;
-    }
-    if (look->texture != NULL && look->texture[0] != 0) {
-        registry = client_registry(host, to, ASSET_KIND_TEXTURE, now_ms, &entry);
-        number = registry != NULL ? asset_registry_find_key(registry, look->texture) : -1;
-        if (number < 0)
-            return 0;
-        wire.texture = (uint16_t)number;
-    }
-    if (entry == NULL && (entry = scene_entry(host, to, now_ms)) == NULL)
-        return 0;
-    length = wire_look_write(out, WIRE_GAME_PACKET_MAX, &wire);
-    return length > 0 && budget_take(entry, BUDGET_SCENE, now_ms) ? state_keep(host, entry, out, length, now_ms) : 0;
-}
-
 size_t host_set_appearance(Host *host, const HostAddress *to, const HostAppearance *appearance, uint64_t now_ms,
                            uint8_t out[WIRE_GAME_PACKET_MAX])
 {
     WireAppearance wire;
     Entry *entry;
+    const AssetRegistry *registry;
     size_t length;
+    int number;
 
     if (host == NULL || to == NULL || appearance == NULL || out == NULL || appearance->entity < 0 || appearance->entity > 255 ||
         appearance->index < 0 || appearance->index > 65535 || appearance->body < 0 || appearance->body > 255 ||
@@ -930,6 +896,21 @@ size_t host_set_appearance(Host *host, const HostAddress *to, const HostAppearan
     wire.show = appearance->show;
     wire.hide = appearance->hide;
     wire.scale = (uint8_t)appearance->scale;
+    /* A key that is NULL or empty keeps the base file. */
+    if (appearance->model != NULL && appearance->model[0] != 0) {
+        registry = client_registry(host, to, ASSET_KIND_MODEL, now_ms, &entry);
+        number = registry != NULL ? asset_registry_find_key(registry, appearance->model) : -1;
+        if (number < 0)
+            return 0;
+        wire.model = (uint16_t)number;
+    }
+    if (appearance->texture != NULL && appearance->texture[0] != 0) {
+        registry = client_registry(host, to, ASSET_KIND_TEXTURE, now_ms, &entry);
+        number = registry != NULL ? asset_registry_find_key(registry, appearance->texture) : -1;
+        if (number < 0)
+            return 0;
+        wire.texture = (uint16_t)number;
+    }
     length = wire_appearance_write(out, WIRE_GAME_PACKET_MAX, &wire);
     return length > 0 && budget_take(entry, BUDGET_SCENE, now_ms) ? state_keep(host, entry, out, length, now_ms) : 0;
 }
@@ -961,48 +942,39 @@ size_t host_set_camera(Host *host, const HostAddress *to, const HostCamera *came
     return length > 0 && budget_take(entry, BUDGET_SCENE, now_ms) ? length : 0;
 }
 
-size_t host_set_tint(Host *host, const HostAddress *to, const HostTint *tint, uint64_t now_ms,
-                     uint8_t out[WIRE_GAME_PACKET_MAX])
+size_t host_set_world(Host *host, const HostAddress *to, const HostWorld *world, uint64_t now_ms,
+                      uint8_t out[WIRE_GAME_PACKET_MAX])
 {
-    WireTint wire;
+    WireWorld wire;
     Entry *entry;
     size_t length;
     int i;
 
-    if (host == NULL || to == NULL || tint == NULL || out == NULL || tint->tenths < 0 || tint->tenths > 65535 || !bytes_ok(tint->rgba, 4))
+    if (host == NULL || to == NULL || world == NULL || out == NULL || world->part < 0 || world->part > 255 || world->tenths < 0 ||
+        world->tenths > 65535 || (world->clear != 0 && world->clear != 1) || !bytes_ok(world->color, 4))
         return 0;
     entry = scene_entry(host, to, now_ms);
     if (entry == NULL)
         return 0;
     memset(&wire, 0, sizeof wire);
-    for (i = 0; i < 4; i++)
-        wire.rgba[i] = (uint8_t)tint->rgba[i];
-    wire.tenths = (uint16_t)tint->tenths;
-    length = wire_tint_write(out, WIRE_GAME_PACKET_MAX, &wire);
-    return length > 0 && budget_take(entry, BUDGET_SCENE, now_ms) ? state_keep(host, entry, out, length, now_ms) : 0;
-}
-
-size_t host_set_sky(Host *host, const HostAddress *to, const HostSky *sky, uint64_t now_ms,
-                    uint8_t out[WIRE_GAME_PACKET_MAX])
-{
-    WireSky wire;
-    Entry *entry;
-    size_t length;
-    int i;
-
-    if (host == NULL || to == NULL || sky == NULL || out == NULL || sky->kind < 0 || sky->kind > 255 ||
-        sky->tenths < 0 || sky->tenths > 65535 || !bytes_ok(sky->color, 3))
-        return 0;
-    entry = scene_entry(host, to, now_ms);
-    if (entry == NULL)
-        return 0;
-    memset(&wire, 0, sizeof wire);
-    wire.kind = (uint8_t)sky->kind;
-    wire.value = sky->value;
-    for (i = 0; i < 3; i++)
-        wire.color[i] = (uint8_t)sky->color[i];
-    wire.tenths = (uint16_t)sky->tenths;
-    length = wire_sky_write(out, WIRE_GAME_PACKET_MAX, &wire);
+    wire.part = (uint8_t)world->part;
+    wire.has_value = !world->clear;
+    if (wire.has_value) {
+        wire.tenths = (uint16_t)world->tenths;
+        for (i = 0; i < 4; i++)
+            wire.color[i] = (uint8_t)world->color[i];
+        /* The value is a distance or an hour. A number outside the range of the wire goes to the writer as an error. */
+        if (world->part == WIRE_WORLD_FOG) {
+            if (!(world->value >= 0.0f && world->value < 65000.0f))
+                return 0;
+            wire.number = (uint16_t)(world->value + 0.5f);
+        } else if (world->part == WIRE_WORLD_HOUR) {
+            if (!(world->value >= 0.0f && world->value < WIRE_HOURS_PER_DAY))
+                return 0;
+            wire.number = (uint16_t)(world->value * 100.0f + 0.5f);
+        }
+    }
+    length = wire_world_write(out, WIRE_GAME_PACKET_MAX, &wire);
     return length > 0 && budget_take(entry, BUDGET_SCENE, now_ms) ? state_keep(host, entry, out, length, now_ms) : 0;
 }
 

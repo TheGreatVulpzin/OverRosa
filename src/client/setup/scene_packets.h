@@ -9,11 +9,9 @@
 #include "../../common/wire.h"
 
 void scene_effect(const WireEffect *effect);
-void scene_look(const WireLook *look);
 void scene_appearance(const WireAppearance *appearance);
 void scene_camera(const WireCamera *camera);
-void scene_tint(const WireTint *tint);
-void scene_sky(const WireSky *sky);
+void scene_world(const WireWorld *world);
 void scene_marker(const WireMarker *marker);
 void scene_tag(const WireTag *tag);
 void scene_tag_show(const WireTagShow *show);

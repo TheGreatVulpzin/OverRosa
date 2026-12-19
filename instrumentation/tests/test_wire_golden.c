@@ -114,12 +114,15 @@ int main(int argc, char **argv)
         check(NAME " writes the same bytes", m == n && memcmp(out, again, n) == 0);                                              \
     } while (0)
     ROUND("sound", WireSound, wire_sound_write, wire_sound_read, {47, 1, {1.0f, 2.0f, 3.0f}, 0.5f, 1.0f});
+    ROUND("sound_here", WireSound, wire_sound_write, wire_sound_read, {47, 0, {0.0f, 0.0f, 0.0f}, 1.0f, 1.0f});
     ROUND("widget", WireWidget, wire_widget_write, wire_widget_read, {WIRE_WIDGET_MESSAGE, 1, 50, 0, "Hello"});
     ROUND("effect", WireEffect, wire_effect_write, wire_effect_read, {WIRE_EFFECT_SPARKS, 3, 0, 1.5f, {1.0f, 2.0f, 3.0f}, {0.0f, 1.0f, 0.0f}});
-    ROUND("look", WireLook, wire_look_write, wire_look_read, {WIRE_LOOK_HUMAN, 5, 0, 1030});
+    ROUND("appearance_look", WireAppearance, wire_appearance_write, wire_appearance_read, {WIRE_LOOK_HUMAN, 5, 0, 0, 0, 0, 0, 0, 0, 0, 1030});
     ROUND("camera", WireCamera, wire_camera_write, wire_camera_read, {WIRE_CAMERA_HOLD, 0.0f, 30, {0, 0, 0}, {1.0f, 2.0f, 3.0f}, {4.0f, 5.0f, 6.0f}});
-    ROUND("tint", WireTint, wire_tint_write, wire_tint_read, {{10, 20, 30, 100}, 20});
-    ROUND("sky", WireSky, wire_sky_write, wire_sky_read, {WIRE_SKY_FOG, 500.0f, {40, 50, 60}, 100});
+    ROUND("world_tint", WireWorld, wire_world_write, wire_world_read, {WIRE_WORLD_TINT, 1, 20, 0, {10, 20, 30, 100}});
+    ROUND("world_fog", WireWorld, wire_world_write, wire_world_read, {WIRE_WORLD_FOG, 1, 100, 500, {40, 50, 60, 0}});
+    ROUND("world_hour_forever", WireWorld, wire_world_write, wire_world_read, {WIRE_WORLD_HOUR, 1, 0, 1830, {0, 0, 0, 0}});
+    ROUND("world_clear", WireWorld, wire_world_write, wire_world_read, {WIRE_WORLD_AMBIENT, 0, 0, 0, {0, 0, 0, 0}});
     ROUND("marker", WireMarker, wire_marker_write, wire_marker_read, {WIRE_MARKER_PLACE, 2, 100, {1.0f, 2.0f, 3.0f}, {255, 0, 0}, "Goal"});
     ROUND("tag", WireTag, wire_tag_write, wire_tag_read,
           {WIRE_TAG_PLACE, 3, 0, 100, {1.0f, 2.0f, 3.0f}, {255, 255, 0}, {0, 16, WIRE_STYLE_SHADOW, 255, 0}, 4, 48, 0, 0, 0, "Shop"});
@@ -127,7 +130,7 @@ int main(int argc, char **argv)
     ROUND("tag_show", WireTagShow, wire_tag_show_write, wire_tag_show_read, {0, 4, 1});
     ROUND("appearance", WireAppearance, wire_appearance_write, wire_appearance_read, {WIRE_LOOK_HUMAN, 5, 2, 1, 1, 0x0000000fu, 0, 0, 64});
     ROUND("appearance_delta", WireAppearance, wire_appearance_write, wire_appearance_read, {WIRE_LOOK_HUMAN, 7, 1, 0, 0, 0, 0x4u, 0x3u, 0});
-    ROUND("state_ack", WireStateAcks, wire_state_ack_write, wire_state_ack_read, {2, {{{WIRE_TYPE_APPEARANCE, WIRE_LOOK_HUMAN, 5}, 7}, {{WIRE_TYPE_SKY, 0, 0}, 9}}});
+    ROUND("state_ack", WireStateAcks, wire_state_ack_write, wire_state_ack_read, {2, {{{WIRE_TYPE_APPEARANCE, WIRE_LOOK_HUMAN, 5}, 7}, {{WIRE_TYPE_WORLD, 0, 0}, 9}}});
     {
         /* The appearance with no item takes the default of the record: the core only. */
         WireAppearance bare = {WIRE_LOOK_HUMAN, 5, 2, 1, 0, 0, 0, 0, 0}, back;
@@ -138,49 +141,49 @@ int main(int argc, char **argv)
         check("appearance bare reads back", wire_appearance_read(out, n, &back) && back.has_parts == 0 && back.scale == 0);
     }
     {
-        /* The rules of the item list, on a look packet (core 12 bytes). */
-        WireLook look = {WIRE_LOOK_ITEM, 7, 0, 1030}, back;
+        /* The rules of the item list, on an appearance packet (core 10 bytes). */
+        WireAppearance look = {WIRE_LOOK_ITEM, 7, 3}, back;
         uint8_t packet[WIRE_PACKET_MAX];
         uint8_t one = 1, token[4] = {9, 8, 7, 6};
         size_t core, length;
         WireItems items;
 
-        core = wire_look_write(packet, sizeof packet, &look);
-        check("look core", core == WIRE_LOOK_SIZE);
+        core = wire_appearance_write(packet, sizeof packet, &look);
+        check("appearance core", core == WIRE_APPEARANCE_SIZE);
         length = wire_item_add(packet, sizeof packet, core, core, 50, &one, 1);
-        check("an unknown optional item is skipped", length == core + 3 && wire_look_read(packet, length, &back) && back.texture == 1030);
+        check("an unknown optional item is skipped", length == core + 3 && wire_appearance_read(packet, length, &back) && back.body == 3);
         length = wire_item_add(packet, sizeof packet, core, core, WIRE_ITEM_GREASE_FIRST, &one, 0);
-        check("a grease item is skipped", length == core + 2 && wire_look_read(packet, length, &back));
+        check("a grease item is skipped", length == core + 2 && wire_appearance_read(packet, length, &back));
         length = wire_item_add(packet, sizeof packet, core, core, 200, &one, 1);
-        check("an unknown critical item makes the packet bad", length == core + 3 && !wire_look_read(packet, length, &back) &&
-                                                                  back.texture == 0);
+        check("an unknown critical item makes the packet bad", length == core + 3 && !wire_appearance_read(packet, length, &back) &&
+                                                                  back.body == 0);
         check("id 0 is refused by the writer", wire_item_add(packet, sizeof packet, core, core, 0, &one, 1) == 0);
         length = wire_item_add(packet, sizeof packet, core, core, 50, &one, 1);
         check("an id twice is refused by the writer", wire_item_add(packet, sizeof packet, length, core, 50, &one, 1) == 0);
         memcpy(out, packet, length);
         out[length] = 50;
         out[length + 1] = 0;
-        check("an id twice makes the packet bad", !wire_look_read(out, length + 2, &back));
+        check("an id twice makes the packet bad", !wire_appearance_read(out, length + 2, &back));
         out[core] = 0;
-        check("id 0 makes the packet bad", !wire_look_read(out, length, &back));
+        check("id 0 makes the packet bad", !wire_appearance_read(out, length, &back));
         length = core;
         out[length] = 50;
         out[length + 1] = 5;
-        check("an item longer than the packet makes it bad", !wire_look_read(out, length + 3, &back));
+        check("an item longer than the packet makes it bad", !wire_appearance_read(out, length + 3, &back));
         out[length] = 50;
-        check("half an item makes the packet bad", !wire_look_read(out, length + 1, &back));
+        check("half an item makes the packet bad", !wire_appearance_read(out, length + 1, &back));
         length = wire_stamp(packet, sizeof packet, core, core, 0x0102, token);
         check("stamp adds sequence and token", length == core + 4 + 6 && wire_packet_items(packet, length, &items) && items.has_sequence &&
                                                 items.sequence == 0x0102 && items.has_token && memcmp(items.token, token, 4) == 0);
-        check("the packet with a stamp still reads", wire_look_read(packet, length, &back));
-        golden("look_stamped", packet, length);
+        check("the packet with a stamp still reads", wire_appearance_read(packet, length, &back));
+        golden("appearance_stamped", packet, length);
         packet[core] = WIRE_ITEM_SEQUENCE;
         packet[core + 1] = 3;
-        check("a known item with a wrong length makes the packet bad", !wire_look_read(packet, length, &back));
+        check("a known item with a wrong length makes the packet bad", !wire_appearance_read(packet, length, &back));
         length = core + 2;
         packet[core] = 60;
         packet[core + 1] = 0;
-        check("an item with no value is good", wire_look_read(packet, length, &back));
+        check("an item with no value is good", wire_appearance_read(packet, length, &back));
         memset(out, 0, sizeof out);
         memcpy(out, packet, core);
         check("a packet past WIRE_PACKET_MAX is refused", !wire_items_read(out, WIRE_PACKET_MAX + 1, core, NULL));

@@ -279,26 +279,28 @@ static int welcome_scene(uintptr_t socket, const HostAddress *peer, const void *
     HostTag tag = {WIRE_TAG_PLACE, 0, 0, 100, {0.0f, 4.0f, 0.0f}, {255, 255, 255}, &styled, 0, 0, 0, 5, 0, "Welcome tag"};
     HostText title = {WIRE_TEXT_TITLE, 40, {255, 220, 80}, &styled, "Welcome"};
     HostText toast = {WIRE_TEXT_TOAST, 40, {255, 255, 255}, &boxed, "Tags and texts"};
-    HostTint tint = {{40, 80, 255, 60}, 60};
-    HostSky sky = {WIRE_SKY_HOUR, 6.0f, {0, 0, 0}, 600};
+    HostWorld tint = {WIRE_WORLD_TINT, 0, 60, 0.0f, {40, 80, 255, 60}};
+    HostWorld sky = {WIRE_WORLD_HOUR, 0, 600, 6.0f, {0, 0, 0, 0}};
     HostCamera camera = {WIRE_CAMERA_SHAKE, 0.3f, 10, {0, 0, 0}, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}};
     HostMarker mark = {WIRE_MARKER_PLACE, 0, 100, {0.0f, 3.0f, 0.0f}, {255, 255, 0}, "Welcome"};
     HostMarker arrow = {WIRE_MARKER_ARROW, 1, 100, {0.0f, 3.0f, 0.0f}, {255, 128, 0}, "Go here"};
-    HostLook look = {WIRE_LOOK_ITEM, 0, NULL, NULL};
+    HostAppearance look;
     int sent = 0, i;
 
+    memset(&look, 0, sizeof look);
+    look.entity = WIRE_LOOK_ITEM;
     memset(length, 0, sizeof length);
     for (i = 0; i < 12; i++) {
         switch (i) {
         case 0: length[i] = host_show_effect(g_host, peer, &effect, now_ms, packet); break;
-        case 1: length[i] = host_set_tint(g_host, peer, &tint, now_ms, packet); break;
-        case 2: length[i] = host_set_sky(g_host, peer, &sky, now_ms, packet); break;
+        case 1: length[i] = host_set_world(g_host, peer, &tint, now_ms, packet); break;
+        case 2: length[i] = host_set_world(g_host, peer, &sky, now_ms, packet); break;
         case 3: length[i] = host_set_camera(g_host, peer, &camera, now_ms, packet); break;
         case 4: length[i] = host_set_marker(g_host, peer, &mark, now_ms, packet); break;
         case 5: length[i] = host_set_marker(g_host, peer, &arrow, now_ms, packet); break;
         case 6:
             look.texture = g_policy.welcome_icon[0] != 0 ? g_policy.welcome_icon : NULL;
-            length[i] = look.texture != NULL ? host_set_look(g_host, peer, &look, now_ms, packet) : 0;
+            length[i] = look.texture != NULL ? host_set_appearance(g_host, peer, &look, now_ms, packet) : 0;
             break;
         case 7:
             /* The same picture as a textured effect. */

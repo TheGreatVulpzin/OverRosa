@@ -1,5 +1,5 @@
 /* The fuzzer of the readers of the OverRosa game packets (slice S2 and S2b): the sound at a place, the sound to
- * the player, the screen widget, the effect, the look, the camera, the tint, the sky, the marker and the tag (libFuzzer with AddressSanitizer). The input goes to each reader in a
+ * the player, the screen widget, the effect, the appearance, the camera, the world, the marker and the tag (libFuzzer with AddressSanitizer). The input goes to each reader in a
  * buffer of exactly its size, so a read past the end is an error. A packet that a reader takes is written
  * again and read again: the second read must give the same fields. Build and run it with
  * tools\overfuzz.ps1. */
@@ -46,10 +46,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
             abort();
     }
     ROUND_TRIP(WireEffect, wire_effect_read, wire_effect_write);
-    ROUND_TRIP(WireLook, wire_look_read, wire_look_write);
     ROUND_TRIP(WireCamera, wire_camera_read, wire_camera_write);
-    ROUND_TRIP(WireTint, wire_tint_read, wire_tint_write);
-    ROUND_TRIP(WireSky, wire_sky_read, wire_sky_write);
+    ROUND_TRIP(WireWorld, wire_world_read, wire_world_write);
     ROUND_TRIP(WireMarker, wire_marker_read, wire_marker_write);
     ROUND_TRIP(WireTag, wire_tag_read, wire_tag_write);
     ROUND_TRIP(WireTagShow, wire_tag_show_read, wire_tag_show_write);

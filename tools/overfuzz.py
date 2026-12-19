@@ -759,12 +759,11 @@ def add_seeds(name, folder):
             for first in (0, 1):
                 (corpus / ('seed_%s_%d' % (label, first))).write_bytes(bytes([first]) + data)
     elif name == 'wire':
-        # One good packet of each type: a sound at a place, a sound to the player, a message.
+        # One good packet of each type: a sound at the listener, a sound at a place (an item), a message.
         magic = bytes([0x37, 0x44, 0x46, 0x50])
         one = bytes([0, 0, 0x80, 0x3f])
-        (corpus / 'seed_sound_at').write_bytes(
-            magic + bytes([0x50, 47, 0]) + bytes(12) + one + one)
-        (corpus / 'seed_sound_to').write_bytes(magic + bytes([0x51, 48, 0]) + one + one)
+        (corpus / 'seed_sound_to').write_bytes(magic + bytes([0x50, 47, 0]) + one + one)
+        (corpus / 'seed_sound_at').write_bytes(magic + bytes([0x50, 47, 0]) + one + one + bytes([1, 12]) + bytes(12))
         (corpus / 'seed_widget').write_bytes(
             magic + bytes([0x52, 1, 0, 50, 0, 0, 0]) + b'Hello' + bytes(43))
     else:

@@ -51,14 +51,11 @@ size_t wire_core_size(int type)
     switch (type) {
     case WIRE_TYPE_RING: return WIRE_RING_SIZE;
     case WIRE_TYPE_ANSWER: return WIRE_ANSWER_SIZE;
-    case WIRE_TYPE_SOUND_AT: return WIRE_SOUND_AT_SIZE;
-    case WIRE_TYPE_SOUND_TO: return WIRE_SOUND_TO_SIZE;
+    case WIRE_TYPE_SOUND: return WIRE_SOUND_SIZE;
     case WIRE_TYPE_WIDGET: return WIRE_WIDGET_SIZE;
     case WIRE_TYPE_EFFECT: return WIRE_EFFECT_SIZE;
-    case WIRE_TYPE_LOOK: return WIRE_LOOK_SIZE;
     case WIRE_TYPE_CAMERA: return WIRE_CAMERA_SIZE;
-    case WIRE_TYPE_TINT: return WIRE_TINT_SIZE;
-    case WIRE_TYPE_SKY: return WIRE_SKY_SIZE;
+    case WIRE_TYPE_WORLD: return WIRE_WORLD_SIZE;
     case WIRE_TYPE_MARKER: return WIRE_MARKER_SIZE;
     case WIRE_TYPE_TAG: return WIRE_TAG_SIZE;
     case WIRE_TYPE_TEXT: return WIRE_TEXT_SIZE;
@@ -236,16 +233,13 @@ int wire_state_info(const uint8_t *packet, size_t length, WireStateKey *key, uns
     key->type = (uint8_t)type;
     *tenths = 0;
     switch (type) {
-    case WIRE_TYPE_LOOK:
     case WIRE_TYPE_APPEARANCE:
         key->entity = packet[5];
         key->index = get16(packet + 6);
         return 1;
-    case WIRE_TYPE_TINT:
-        *tenths = get16(packet + 9);
-        return 1;
-    case WIRE_TYPE_SKY:
-        *tenths = get16(packet + 13);
+    case WIRE_TYPE_WORLD:
+        key->index = packet[5];
+        *tenths = get16(packet + 6);
         return 1;
     case WIRE_TYPE_MARKER:
         key->index = packet[6];
@@ -386,42 +380,51 @@ static int sound_ok(const WireSound *sound)
 
 size_t wire_sound_write(uint8_t *out, size_t room, const WireSound *sound)
 {
-    size_t length = sound->at_place ? WIRE_SOUND_AT_SIZE : WIRE_SOUND_TO_SIZE;
-    uint8_t *at = out + 7;
+    size_t length = WIRE_SOUND_SIZE;
     int i;
 
-    if (room < length || !sound_ok(sound))
+    if (room < WIRE_SOUND_SIZE || !sound_ok(sound))
         return 0;
-    memcpy(out, magic, sizeof magic);
-    out[4] = sound->at_place ? WIRE_TYPE_SOUND_AT : WIRE_TYPE_SOUND_TO;
+    put_header(out, WIRE_TYPE_SOUND);
     put16(out + 5, sound->sound);
-    if (sound->at_place)
-        for (i = 0; i < 3; i++, at += 4)
-            put_float(at, sound->place[i]);
-    put_float(at, sound->gain);
-    put_float(at + 4, sound->pitch);
+    put_float(out + 7, sound->gain);
+    put_float(out + 11, sound->pitch);
+    if (sound->at_place) {
+        uint8_t place[12];
+
+        for (i = 0; i < 3; i++)
+            put_float(place + i * 4, sound->place[i]);
+        length = wire_item_add(out, room, length, WIRE_SOUND_SIZE, WIRE_SOUND_ITEM_PLACE, place, sizeof place);
+    }
     return length;
 }
 
 int wire_sound_read(const uint8_t *packet, size_t length, WireSound *sound)
 {
-    int type = wire_type(packet, length), i;
-    const uint8_t *at = packet + 7;
+    WireItems items;
     WireSound read;
+    const uint8_t *value;
+    size_t size;
+    int i;
 
     memset(sound, 0, sizeof *sound);
-    if (!(type == WIRE_TYPE_SOUND_AT && length >= WIRE_SOUND_AT_SIZE && wire_items_read(packet, length, WIRE_SOUND_AT_SIZE, NULL)) &&
-        !(type == WIRE_TYPE_SOUND_TO && length >= WIRE_SOUND_TO_SIZE && wire_items_read(packet, length, WIRE_SOUND_TO_SIZE, NULL)))
+    if (!packet_is(packet, length, WIRE_TYPE_SOUND, WIRE_SOUND_SIZE) || !wire_items_read(packet, length, WIRE_SOUND_SIZE, &items))
         return 0;
     /* The struct is cleared first, so its padding bytes are 0 and two reads of one packet compare equal. */
     memset(&read, 0, sizeof read);
-    read.at_place = type == WIRE_TYPE_SOUND_AT;
     read.sound = get16(packet + 5);
-    if (read.at_place)
-        for (i = 0; i < 3; i++, at += 4)
-            if (!get_float(at, &read.place[i]))
+    if (!get_float(packet + 7, &read.gain) || !get_float(packet + 11, &read.pitch))
+        return 0;
+    value = wire_item_find(&items, WIRE_SOUND_ITEM_PLACE, &size);
+    if (value != NULL) {
+        if (size != 12)
+            return 0;
+        read.at_place = 1;
+        for (i = 0; i < 3; i++)
+            if (!get_float(value + i * 4, &read.place[i]))
                 return 0;
-    if (!get_float(at, &read.gain) || !get_float(at + 4, &read.pitch) || !sound_ok(&read))
+    }
+    if (!sound_ok(&read))
         return 0;
     *sound = read;
     return 1;
@@ -603,50 +606,6 @@ int wire_effect_read(const uint8_t *packet, size_t length, WireEffect *effect)
     return 1;
 }
 
-/* look: entity (1), index (2), model (2), texture (2) */
-
-static int look_ok(const WireLook *look)
-{
-    int model_ok = look->model == 0 || (look->model >= ASSET_MODEL_FIRST && look->model < ASSET_MODEL_TABLE);
-    int texture_ok = look->texture == 0 || (look->texture >= ASSET_TEXTURE_FIRST && look->texture < ASSET_TEXTURE_END);
-
-    /* The model of a human is built from its skeleton, so a human gets a texture only. */
-    if (look->entity == WIRE_LOOK_HUMAN && look->model != 0)
-        return 0;
-    return look->entity >= WIRE_LOOK_HUMAN && look->entity < WIRE_LOOK_ENTITY_COUNT && look->index < WIRE_LOOK_INDEX_MAX &&
-           model_ok && texture_ok;
-}
-
-size_t wire_look_write(uint8_t *out, size_t room, const WireLook *look)
-{
-    if (room < WIRE_LOOK_SIZE || !look_ok(look))
-        return 0;
-    put_header(out, WIRE_TYPE_LOOK);
-    out[5] = look->entity;
-    put16(out + 6, look->index);
-    put16(out + 8, look->model);
-    put16(out + 10, look->texture);
-    return WIRE_LOOK_SIZE;
-}
-
-int wire_look_read(const uint8_t *packet, size_t length, WireLook *look)
-{
-    WireLook read;
-
-    memset(look, 0, sizeof *look);
-    if (!packet_is(packet, length, WIRE_TYPE_LOOK, WIRE_LOOK_SIZE))
-        return 0;
-    memset(&read, 0, sizeof read);
-    read.entity = packet[5];
-    read.index = get16(packet + 6);
-    read.model = get16(packet + 8);
-    read.texture = get16(packet + 10);
-    if (!look_ok(&read))
-        return 0;
-    *look = read;
-    return 1;
-}
-
 /* camera: kind (1), strength (4), tenths (2), color (3), pos (12), target (12) */
 
 static int camera_ok(const WireCamera *camera)
@@ -703,85 +662,93 @@ int wire_camera_read(const uint8_t *packet, size_t length, WireCamera *camera)
     return 1;
 }
 
-/* tint: rgba (4), tenths (2) */
+/* world: part (1), tenths (2). Item: value (id 1), by part. */
 
-static int tint_ok(const WireTint *tint)
+static size_t world_value_size(int part)
 {
-    if (bytes_zero(tint->rgba, 4))
-        return tint->tenths == 0;
-    return tint->rgba[3] >= 1 && tint->rgba[3] <= WIRE_TINT_ALPHA_MAX && tint->tenths >= 1 &&
-           tint->tenths <= WIRE_SCENE_TENTHS_MAX;
+    switch (part) {
+    case WIRE_WORLD_FOG: return 5;
+    case WIRE_WORLD_AMBIENT: return 3;
+    case WIRE_WORLD_HOUR: return 2;
+    case WIRE_WORLD_TINT: return 4;
+    default: return 0;
+    }
 }
 
-size_t wire_tint_write(uint8_t *out, size_t room, const WireTint *tint)
+static int world_ok(const WireWorld *w)
 {
-    if (room < WIRE_TINT_SIZE || !tint_ok(tint))
+    if (w->part < WIRE_WORLD_FOG || w->part >= WIRE_WORLD_PART_COUNT || w->has_value > 1)
         return 0;
-    put_header(out, WIRE_TYPE_TINT);
-    memcpy(out + 5, tint->rgba, 4);
-    put16(out + 9, tint->tenths);
-    return WIRE_TINT_SIZE;
+    if (!w->has_value)
+        return w->tenths == 0 && w->number == 0 && bytes_zero(w->color, 4);
+    if (w->tenths > WIRE_SCENE_TENTHS_MAX)
+        return 0;
+    switch (w->part) {
+    case WIRE_WORLD_FOG:
+        return w->number >= (unsigned)WIRE_FOG_MIN && w->number <= (unsigned)WIRE_FOG_MAX && w->color[3] == 0;
+    case WIRE_WORLD_AMBIENT:
+        return w->number == 0 && w->color[3] == 0;
+    case WIRE_WORLD_HOUR:
+        return w->number < (unsigned)(WIRE_HOURS_PER_DAY * 100.0f) && bytes_zero(w->color, 4);
+    default:
+        return w->number == 0 && w->color[3] >= 1 && w->color[3] <= WIRE_TINT_ALPHA_MAX;
+    }
 }
 
-int wire_tint_read(const uint8_t *packet, size_t length, WireTint *tint)
+size_t wire_world_write(uint8_t *out, size_t room, const WireWorld *w)
 {
-    WireTint read;
+    uint8_t value[5];
+    size_t size;
 
-    memset(tint, 0, sizeof *tint);
-    if (!packet_is(packet, length, WIRE_TYPE_TINT, WIRE_TINT_SIZE))
+    if (room < WIRE_WORLD_SIZE || !world_ok(w))
+        return 0;
+    put_header(out, WIRE_TYPE_WORLD);
+    out[5] = w->part;
+    put16(out + 6, w->tenths);
+    if (!w->has_value)
+        return WIRE_WORLD_SIZE;
+    size = world_value_size(w->part);
+    if (w->part == WIRE_WORLD_FOG) {
+        put16(value, w->number);
+        memcpy(value + 2, w->color, 3);
+    } else if (w->part == WIRE_WORLD_HOUR) {
+        put16(value, w->number);
+    } else {
+        memcpy(value, w->color, size);
+    }
+    return wire_item_add(out, room, WIRE_WORLD_SIZE, WIRE_WORLD_SIZE, WIRE_WORLD_ITEM_VALUE, value, size);
+}
+
+int wire_world_read(const uint8_t *packet, size_t length, WireWorld *world)
+{
+    WireWorld read;
+    WireItems items;
+    const uint8_t *value;
+    size_t size;
+
+    memset(world, 0, sizeof *world);
+    if (!packet_is(packet, length, WIRE_TYPE_WORLD, WIRE_WORLD_SIZE) || !wire_items_read(packet, length, WIRE_WORLD_SIZE, &items))
         return 0;
     memset(&read, 0, sizeof read);
-    memcpy(read.rgba, packet + 5, 4);
-    read.tenths = get16(packet + 9);
-    if (!tint_ok(&read))
+    read.part = packet[5];
+    read.tenths = get16(packet + 6);
+    value = wire_item_find(&items, WIRE_WORLD_ITEM_VALUE, &size);
+    if (value != NULL) {
+        if (size != world_value_size(read.part))
+            return 0;
+        read.has_value = 1;
+        if (read.part == WIRE_WORLD_FOG) {
+            read.number = get16(value);
+            memcpy(read.color, value + 2, 3);
+        } else if (read.part == WIRE_WORLD_HOUR) {
+            read.number = get16(value);
+        } else {
+            memcpy(read.color, value, size);
+        }
+    }
+    if (!world_ok(&read))
         return 0;
-    *tint = read;
-    return 1;
-}
-
-/* sky: kind (1), value (4), color (3), tenths (2) */
-
-static int sky_ok(const WireSky *sky)
-{
-    if (sky->kind >= WIRE_SKY_KIND_COUNT)
-        return 0;
-    if (sky->kind == WIRE_SKY_CLEAR)
-        return sky->value == 0.0f && bytes_zero(sky->color, 3) && sky->tenths == 0;
-    if (sky->tenths < 1 || sky->tenths > WIRE_SCENE_TENTHS_MAX)
-        return 0;
-    if (sky->kind == WIRE_SKY_FOG)
-        return sky->value >= WIRE_FOG_MIN && sky->value <= WIRE_FOG_MAX;
-    if (sky->kind == WIRE_SKY_COLOR)
-        return sky->value == 0.0f;
-    return sky->value >= 0.0f && sky->value < WIRE_HOURS_PER_DAY && bytes_zero(sky->color, 3);
-}
-
-size_t wire_sky_write(uint8_t *out, size_t room, const WireSky *sky)
-{
-    if (room < WIRE_SKY_SIZE || !sky_ok(sky))
-        return 0;
-    put_header(out, WIRE_TYPE_SKY);
-    out[5] = sky->kind;
-    put_float(out + 6, sky->value);
-    memcpy(out + 10, sky->color, 3);
-    put16(out + 13, sky->tenths);
-    return WIRE_SKY_SIZE;
-}
-
-int wire_sky_read(const uint8_t *packet, size_t length, WireSky *sky)
-{
-    WireSky read;
-
-    memset(sky, 0, sizeof *sky);
-    if (!packet_is(packet, length, WIRE_TYPE_SKY, WIRE_SKY_SIZE))
-        return 0;
-    memset(&read, 0, sizeof read);
-    read.kind = packet[5];
-    memcpy(read.color, packet + 10, 3);
-    read.tenths = get16(packet + 13);
-    if (!get_float(packet + 6, &read.value) || !sky_ok(&read))
-        return 0;
-    *sky = read;
+    *world = read;
     return 1;
 }
 
@@ -983,7 +950,11 @@ static int appearance_ok(const WireAppearance *a)
            a->body <= WIRE_APPEARANCE_BODIES && a->skin < WIRE_APPEARANCE_SKINS && a->has_parts <= 1 &&
            (a->has_parts || a->parts == 0) && (a->parts & ~WIRE_APPEARANCE_PARTS_MASK) == 0 &&
            ((a->show | a->hide) & ~WIRE_APPEARANCE_PARTS_MASK) == 0 && (a->show & a->hide) == 0 &&
-           (a->scale == 0 || (a->scale >= WIRE_APPEARANCE_SCALE_MIN && a->scale <= WIRE_APPEARANCE_SCALE_MAX));
+           (a->scale == 0 || (a->scale >= WIRE_APPEARANCE_SCALE_MIN && a->scale <= WIRE_APPEARANCE_SCALE_MAX)) &&
+           (a->model == 0 || (a->model >= ASSET_MODEL_FIRST && a->model < ASSET_MODEL_TABLE)) &&
+           (a->texture == 0 || (a->texture >= ASSET_TEXTURE_FIRST && a->texture < ASSET_TEXTURE_END)) &&
+           /* The model of a human is built from its skeleton, so a human gets a texture only. */
+           !(a->entity == WIRE_LOOK_HUMAN && a->model != 0);
 }
 
 unsigned wire_appearance_shown(const WireAppearance *a, unsigned record_default)
@@ -1023,6 +994,18 @@ size_t wire_appearance_write(uint8_t *out, size_t room, const WireAppearance *a)
 
         put32(mask, a->hide);
         length = wire_item_add(out, room, length, WIRE_APPEARANCE_SIZE, WIRE_APPEARANCE_ITEM_HIDE, mask, 4);
+    }
+    if (length != 0 && a->model != 0) {
+        uint8_t number[2];
+
+        put16(number, a->model);
+        length = wire_item_add(out, room, length, WIRE_APPEARANCE_SIZE, WIRE_APPEARANCE_ITEM_MODEL, number, 2);
+    }
+    if (length != 0 && a->texture != 0) {
+        uint8_t number[2];
+
+        put16(number, a->texture);
+        length = wire_item_add(out, room, length, WIRE_APPEARANCE_SIZE, WIRE_APPEARANCE_ITEM_TEXTURE, number, 2);
     }
     return length;
 }
@@ -1073,6 +1056,22 @@ int wire_appearance_read(const uint8_t *packet, size_t length, WireAppearance *a
             return 0;
         read.hide = get32(value);
         if (read.hide == 0)
+            return 0;
+    }
+    value = wire_item_find(&items, WIRE_APPEARANCE_ITEM_MODEL, &size);
+    if (value != NULL) {
+        if (size != 2)
+            return 0;
+        read.model = get16(value);
+        if (read.model == 0)
+            return 0;
+    }
+    value = wire_item_find(&items, WIRE_APPEARANCE_ITEM_TEXTURE, &size);
+    if (value != NULL) {
+        if (size != 2)
+            return 0;
+        read.texture = get16(value);
+        if (read.texture == 0)
             return 0;
     }
     if (!appearance_ok(&read))

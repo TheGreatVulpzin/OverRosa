@@ -47,11 +47,11 @@
 #define WIRE_ANSWER_GAME_PACKETS 2
 
 /* The game packets of slice S2. Each one has an exact size. */
-#define WIRE_TYPE_SOUND_AT 0x50
-#define WIRE_TYPE_SOUND_TO 0x51
+/* One sound packet. The optional item WIRE_SOUND_ITEM_PLACE puts the sound in the world. 0x51 stays free. */
+#define WIRE_TYPE_SOUND 0x50
 #define WIRE_TYPE_WIDGET 0x52
-#define WIRE_SOUND_AT_SIZE 27
-#define WIRE_SOUND_TO_SIZE 15
+#define WIRE_SOUND_SIZE 15
+#define WIRE_SOUND_ITEM_PLACE 1 /* 3 floats: x, y, z */
 #define WIRE_WIDGET_SIZE 59
 /* The scene packets of slice S2b. */
 #define WIRE_TYPE_EFFECT 0x53
@@ -59,17 +59,14 @@
 #define WIRE_TYPE_TEXT 0x55
 #define WIRE_TYPE_TAG_SHOW 0x56
 /* The states. */
-#define WIRE_TYPE_LOOK 0x70
-#define WIRE_TYPE_APPEARANCE 0x71
-#define WIRE_TYPE_TINT 0x72
-#define WIRE_TYPE_SKY 0x73
-#define WIRE_TYPE_MARKER 0x74
-#define WIRE_TYPE_TAG 0x75
+#define WIRE_TYPE_APPEARANCE 0x70
+#define WIRE_TYPE_WORLD 0x71
+#define WIRE_TYPE_MARKER 0x72
+#define WIRE_TYPE_TAG 0x73
 #define WIRE_EFFECT_SIZE 37
-#define WIRE_LOOK_SIZE 12
 #define WIRE_CAMERA_SIZE 39
-#define WIRE_TINT_SIZE 11
-#define WIRE_SKY_SIZE 15
+#define WIRE_WORLD_SIZE 8
+#define WIRE_WORLD_ITEM_VALUE 1
 #define WIRE_MARKER_SIZE 40
 #define WIRE_TAG_SIZE 70
 #define WIRE_TEXT_SIZE 113
@@ -127,7 +124,7 @@
 #define WIRE_APPEARANCE_SCALE_MIN 32
 #define WIRE_APPEARANCE_SCALE_MAX 128
 #define WIRE_CAMERA_TENTHS_MAX 600
-/* A tint, a sky and a marker stay up to one hour (until a clear or a new one). */
+/* A part of the world and a marker stay up to one hour (a part of the world: 0 means until a clear or a new one). */
 #define WIRE_SCENE_TENTHS_MAX 36000
 #define WIRE_TINT_ALPHA_MAX 200
 #define WIRE_FOG_MIN 16.0f
@@ -168,8 +165,8 @@ typedef struct WireAnswer {
     uint32_t features;
 } WireAnswer;
 
-/* A sound of the sound registry. "at_place" 1: the sound plays at "place" in the world (WIRE_TYPE_SOUND_AT).
- * "at_place" 0: the sound plays at the listener (WIRE_TYPE_SOUND_TO), and "place" is 0. */
+/* A sound of the sound registry. "at_place" 1: the sound plays at "place" in the world (the item WIRE_SOUND_ITEM_PLACE).
+ * "at_place" 0: the sound plays at the listener, the item is absent, and "place" is 0. */
 typedef struct WireSound {
     uint16_t sound;
     uint8_t at_place;
@@ -227,16 +224,6 @@ typedef enum WireLookEntity {
     WIRE_LOOK_ENTITY_COUNT
 } WireLookEntity;
 
-/* The model and the texture that the client draws on an entity. A number is 0 (the base file) or a number of the
- * model registry or of the texture registry. A human takes a texture only. Both 0 take the look away. The collision and the simulation never
- * change. */
-typedef struct WireLook {
-    uint8_t entity;
-    uint16_t index;
-    uint16_t model;
-    uint16_t texture;
-} WireLook;
-
 typedef enum WireCameraKind {
     /* Take every camera effect away. */
     WIRE_CAMERA_CLEAR,
@@ -258,30 +245,28 @@ typedef struct WireCamera {
     float target[3];
 } WireCamera;
 
-/* A color over the screen. A clear has all fields 0. Else alpha is from 1 to WIRE_TINT_ALPHA_MAX, so the player
- * always sees through it. */
-typedef struct WireTint {
-    uint8_t rgba[4];
-    uint16_t tenths;
-} WireTint;
+/* One part of the world that a server sets for a client. The key of the state is the part, so each part has its own time and its own
+ * resend. A packet with no value takes the part away. "tenths" is how long the part stays, in tenths of a second, up to WIRE_SCENE_TENTHS_MAX.
+ * 0 means until the server changes or takes it away.
+ *   FOG:     "number" is the distance (WIRE_FOG_MIN to WIRE_FOG_MAX), "color" the color. The value is 5 bytes.
+ *   AMBIENT: "color" (3 bytes) is the color of the ambient light. The value is 3 bytes.
+ *   HOUR:    "number" is the hour of the day in hundredths, from 0 to 2399. The value is 2 bytes.
+ *   TINT:    "color" is a color over the screen. The alpha is from 1 to WIRE_TINT_ALPHA_MAX, so the player always sees through it. The value is 4 bytes. */
+typedef enum WireWorldPart {
+    WIRE_WORLD_FOG = 1,
+    WIRE_WORLD_AMBIENT,
+    WIRE_WORLD_HOUR,
+    WIRE_WORLD_TINT,
+    WIRE_WORLD_PART_COUNT
+} WireWorldPart;
 
-typedef enum WireSkyKind {
-    WIRE_SKY_CLEAR,
-    /* Fog: "value" is the distance of the fog (WIRE_FOG_MIN up to WIRE_FOG_MAX), "color" its color. */
-    WIRE_SKY_FOG,
-    /* The color of the sky. */
-    WIRE_SKY_COLOR,
-    /* The hour of the day that the client draws: "value" from 0 to WIRE_HOURS_PER_DAY (excluded). */
-    WIRE_SKY_HOUR,
-    WIRE_SKY_KIND_COUNT
-} WireSkyKind;
-
-typedef struct WireSky {
-    uint8_t kind;
-    float value;
-    uint8_t color[3];
+typedef struct WireWorld {
+    uint8_t part;
+    uint8_t has_value; /* 0: the packet takes the part away, and every other field is 0 */
     uint16_t tenths;
-} WireSky;
+    uint16_t number;
+    uint8_t color[4];
+} WireWorld;
 
 typedef enum WireMarkerKind {
     WIRE_MARKER_CLEAR,
@@ -370,6 +355,8 @@ typedef struct WireTag {
 #define WIRE_APPEARANCE_ITEM_SCALE 2
 #define WIRE_APPEARANCE_ITEM_SHOW 3
 #define WIRE_APPEARANCE_ITEM_HIDE 4
+#define WIRE_APPEARANCE_ITEM_MODEL 5   /* u16: a number of the model registry. No item keeps the base model. Not for a human */
+#define WIRE_APPEARANCE_ITEM_TEXTURE 6 /* u16: a number of the texture registry. No item keeps the base picture */
 typedef struct WireAppearance {
     uint8_t entity;
     uint16_t index;
@@ -380,6 +367,8 @@ typedef struct WireAppearance {
     uint32_t show; /* 0 means no item */
     uint32_t hide; /* 0 means no item */
     uint8_t scale; /* 0 means no item */
+    uint16_t model; /* 0 means no item */
+    uint16_t texture; /* 0 means no item */
 } WireAppearance;
 
 /* Hide or show "count" tags that start at the slot "first", with no new text. A slot with no tag is skipped. */
@@ -490,8 +479,7 @@ int wire_state_info(const uint8_t *packet, size_t length, WireStateKey *key, uns
  * wire_sound_read. */
 size_t wire_sound_write(uint8_t *out, size_t room, const WireSound *sound);
 
-/* Read a sound packet: exactly WIRE_SOUND_AT_SIZE bytes of type WIRE_TYPE_SOUND_AT, or exactly
- * WIRE_SOUND_TO_SIZE bytes of type WIRE_TYPE_SOUND_TO. The sound is in the free range of the sound table, the
+/* Read a sound packet: type WIRE_TYPE_SOUND, a core of WIRE_SOUND_SIZE bytes, and the optional item place. The sound is in the free range of the sound table, the
  * place is finite and inside WIRE_PLACE_MAX, the gain is from 0 to WIRE_GAIN_MAX and the pitch is above 0 and
  * up to WIRE_PITCH_MAX. Return 1 for a good packet. A bad packet leaves "sound" filled with zeros. */
 int wire_sound_read(const uint8_t *packet, size_t length, WireSound *sound);
@@ -513,14 +501,10 @@ int wire_widget_read(const uint8_t *packet, size_t length, WireWidget *widget);
  * filled with zeros. */
 size_t wire_effect_write(uint8_t *out, size_t room, const WireEffect *effect);
 int wire_effect_read(const uint8_t *packet, size_t length, WireEffect *effect);
-size_t wire_look_write(uint8_t *out, size_t room, const WireLook *look);
-int wire_look_read(const uint8_t *packet, size_t length, WireLook *look);
 size_t wire_camera_write(uint8_t *out, size_t room, const WireCamera *camera);
 int wire_camera_read(const uint8_t *packet, size_t length, WireCamera *camera);
-size_t wire_tint_write(uint8_t *out, size_t room, const WireTint *tint);
-int wire_tint_read(const uint8_t *packet, size_t length, WireTint *tint);
-size_t wire_sky_write(uint8_t *out, size_t room, const WireSky *sky);
-int wire_sky_read(const uint8_t *packet, size_t length, WireSky *sky);
+size_t wire_world_write(uint8_t *out, size_t room, const WireWorld *world);
+int wire_world_read(const uint8_t *packet, size_t length, WireWorld *world);
 size_t wire_marker_write(uint8_t *out, size_t room, const WireMarker *marker);
 int wire_marker_read(const uint8_t *packet, size_t length, WireMarker *marker);
 size_t wire_tag_write(uint8_t *out, size_t room, const WireTag *tag);
