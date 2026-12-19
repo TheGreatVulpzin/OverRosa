@@ -1,0 +1,20 @@
+# Spring bones at a high speed (S5c): the human sprints backward (the key S with
+# shift), jumps while it sprints, and turns fast. The hair and the tail must stay
+# on the body and must not vanish (the owner saw a bald head at a high speed).
+# The view is the third person debug view, as in springs_walk.txt. Run it with:
+#   python -I tools/smoke_script.py tools/smoke/springs_sprint.txt
+#     --game work/orig_game --files work/avatar/fit24
+# and again with SR_SKIN_NOSPRING=1 to compare.
+env SR_SKIN_BODY=ds
+click Demo
+wait 40
+view third
+look 90 0
+wait 40
+keys none 30 rest 4
+keys s+shift 90 sprint 12
+keys s+shift+space 30 sjump 6
+keys s+shift 40 sprint2 6
+turn 180 6 linear spin 4
+keys none 40 after 6
+leave
