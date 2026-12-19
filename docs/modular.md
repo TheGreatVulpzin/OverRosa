@@ -428,6 +428,34 @@ The mesh of a block is shared by the server and the client, and it knows texture
 - The reader checks every number and every index, and refuses the whole file or record on one bad value. The limits keep a body from being so small that a bullet never hits it.
 - The OverRosa client keeps working on a server of the original game. The reverse is not a goal for this slice: a server can write a body number in the state packet and require a protocol version that the client of the original game does not have (as S3 did for the item type). The owner accepted this on 2026-12-11.
 
+**A body for each human (design for review, 2026-12-19, owner: "it is good to do the single avatar part now")**
+
+Today the whole server has one body: the first good record of the catalog (`body_catalog_first`), loaded by `skin_body.c` as one set of parts, one rig and one spring skeleton. Every human with a slot (the first `CONTENT_SKIN_HUMANS`, 16) wears it. The catalog already keeps up to 8 records (`BODY_CATALOG_MAX`).
+
+*Prior art (searched 2026-12-19).*
+
+- Source and Garry's Mod: the server owns a list of valid player models and a client may only pick from that list, so no player can set any model ([GMod: player_manager.AddValidModel](https://wiki.facepunch.com/gmod/player_manager.AddValidModel)). OverRosa takes this: the list is the body catalog of the server, and a human gets a number of the list.
+- VRChat: each person wears an avatar of their own, and every viewer can replace an avatar that is too costly with a fallback, by a performance rank ([Performance ranks](https://creators.vrchat.com/avatars/avatar-performance-ranking-system/), [Avatar fallback system](https://docs.vrchat.com/docs/avatar-fallback-system)). OverRosa takes the fallback: a human whose body is not loaded, or is too far (the distance levels), shows the base model of the game.
+- Roblox: the server keeps the hit shape equal for all avatars ("Consistent Gameplay", see above). OverRosa keeps one hit rule for the whole server too.
+
+*The choice of the packet.* Two ways, and the owner reviews the layout:
+
+- **Option A (recommended): no new packet.** The look packet 0x46 (12 bytes: `entity` 1, `index` 2, `model` 2, `texture` 2) already has, for a human, a `model` field that today must be 0 ("a human takes a texture only"). For a human, `model` becomes the number of a body in the catalog (1 to 8, 0 means the body of the server, the first record). The bytes, the size and the rate limits do not change. A client of this build that gets a human look with a `model` above 0 draws that body. An older OverRosa client treats such a look as a bad packet and ignores it (the rule "a field that a kind does not use is 0"), so it keeps the first body. A client of the original game does not see the packet at all. The host gets one function, `host_set_body(host, to, human, body_number)`, that sends it. The packet golden test (`test_wire_golden`) gets a new vector, and `docs/protocol.md` gets one line.
+- **Option B: a new packet type 0x4e.** `human` (2 bytes), `body` (1 byte). It is cleaner to read, but it costs a new type, a new golden vector, the rate limits, the join sync, and a protocol version, for no gain over A.
+
+*What each side does.*
+
+- Server host: the plugin (later Lua, S8) says which body a human wears. The host remembers it for each human, sends it to a client that joins (as it does for looks), and sends it again when the human is created again. The server checks the number against the catalog, and refuses a number that is not there.
+- Client: `skin_body.c` loads each body of the catalog the first time a human uses it (a body is a set of parts, a rig, a spring skeleton and a record). A human slot remembers the body number. The textures become one for each body and part (`CONTENT_TEXTURE_SKIN_FIRST` + body * 8 + part, 64 slots, loaded on use). The distance levels and the spring state work for each human as they do now.
+- Memory limits (new): a body has at most 20000 vertices in all its parts, so one avatar cannot cost more than the one of the owner (17132). The pack tool and `media_check` report a body above it. At most 8 bodies are loaded at a time (`BODY_CATALOG_MAX`).
+- Hit rule: the first record of the catalog decides the hit radii for the whole server (`hit_mode` and `hit<n>`). Another record may have the keys, but they are not used. So a bigger avatar never gives a bigger target (the rule of Roblox above). A server that wants other radii for a body is a later step.
+- The settings of the record that are visual (`first_person`, `hands`, `shoulder`, `skinning`, `unworn`, the springs) work for each body.
+- The limit of 16 humans with a body stays. A human with a number higher than 15 draws the base model.
+
+*Tests.* The look packet with a body (golden vector, and refusals of a number above the catalog), the catalog with several records, a smoke scene with two humans that wear two bodies, and the loader of a body that is not the first.
+
+*Not in this step.* A menu where a player picks a body (the server decides first; a request from the client is a later packet), per-body hit radii, `scale`, `size<n>`, `mass<n>`, the groups of level 4.
+
 **Looks of the body: groups, accessories, colors (owner, 2026-12-15, planned, no code)**
 
 - The goal is to extend what the game has, not only to replace the body. A server may want a "vanilla plus": the human of the game with a new hair style, a hat, a tie, a color or a jacket, and nothing else changed. Replacing the whole body is the largest of the options, and it is not the first one to build.
