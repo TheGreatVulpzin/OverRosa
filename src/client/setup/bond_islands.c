@@ -119,11 +119,37 @@ static volatile LONG active_workers; /* the workers that take part in this tick:
 static long work_average; /* the average of the work of the last ticks, in ns of one pass, so the count of active workers does not jump from tick to tick */
 static int work_average_ready;
 static int chunks_ready; /* chunk_of is valid for this tick */
+/* The second step of the count of workers: the time that the chunks really take. One tick in SAMPLE_EVERY is timed, and only by the thread of the tick, for
+ * the chunks that it runs itself (a worker runs the same code as before, with no clock call: a timed chunk in a worker changed the physics). The ratio of
+ * that time to the cost that the model gave those chunks becomes the scale of the model, so a slow PC or a busy one counts its work in its own time. The
+ * count grows at once and falls one worker for each DOWN_GAP ticks that want fewer, as the thread pool of .NET does. A tick with no worker is not timed,
+ * so the scale changes only when the work is big enough for the workers. */
+#define SAMPLE_EVERY 8
+#define DOWN_GAP 8
+#define SCALE_MIN 250
+#define SCALE_MAX 8000
+static int sample_tick; /* this tick times the chunks of the thread of the tick */
+static int64_t busy_ticks; /* the clock ticks of those chunks */
+static long long own_model; /* the model cost of those chunks, in ns of one pass */
+static long chunk_model[MAX_CHUNKS]; /* the model cost of each chunk for one pass, of this tick */
+static long long sampled_model; /* own_model of the last tick that was timed, 0 when none waits */
+static long cost_scale = 1000; /* measured time over model cost, times 1000 */
+static int scale_ready;
+static unsigned tick_counter;
+static int down_count;
 static LARGE_INTEGER qpc_freq;
 /* Timers for the log (SR_ISLAND_LOG): where the time of a tick goes. The sums of the passes of a tick are written with the line of the next tick. */
 static char pending_line[512];
 static int pending_ready;
 static int64_t acc_pass_count, acc_pass_ticks, acc_own_ticks, acc_wait_ticks;
+
+static int64_t now_ticks(void)
+{
+    LARGE_INTEGER t;
+
+    QueryPerformanceCounter(&t);
+    return t.QuadPart;
+}
 
 static void run_chunk(int chunk)
 {
@@ -138,24 +164,24 @@ static void run_chunk(int chunk)
 
 /* Takes chunks until none is left. The chunk number is taken first and the list is read after it, so a thread that comes late reads the list of the
  * pass that its chunk belongs to. The caller sets the list, then resets the counters, so a claim of an old pass cannot run a new chunk with an old list. */
-static void work_chunks(void)
+static void work_chunks(int timed)
 {
     for (;;) {
         const LONG chunk = InterlockedIncrement(&next_chunk) - 1;
 
         if (chunk >= chunk_count)
             return;
-        run_chunk((int)chunk);
+        if (timed) {
+            const int64_t t0 = now_ticks();
+
+            run_chunk((int)chunk);
+            busy_ticks += now_ticks() - t0;
+            own_model += chunk_model[chunk];
+        } else {
+            run_chunk((int)chunk);
+        }
         InterlockedIncrement(&done_chunks);
     }
-}
-
-static int64_t now_ticks(void)
-{
-    LARGE_INTEGER t;
-
-    QueryPerformanceCounter(&t);
-    return t.QuadPart;
 }
 
 static DWORD WINAPI worker_main(LPVOID arg)
@@ -188,7 +214,7 @@ static DWORD WINAPI worker_main(LPVOID arg)
         }
         seen = pass_generation;
         if (id < active_workers)
-            work_chunks();
+            work_chunks(0);
     }
 }
 
@@ -265,7 +291,7 @@ static int pass_hook(int pass, const uint16_t *list, int count)
     InterlockedExchange(&next_chunk, 0);
     InterlockedIncrement(&pass_generation);
     wake_workers();
-    work_chunks();
+    work_chunks(sample_tick);
     if (log_file != NULL)
         t1 = now_ticks();
     /* A worker that holds a chunk can lose its core to another thread. Then the thread of the tick gives its core away, so the worker can finish. */
@@ -296,16 +322,35 @@ static void tick_hook(void)
     if (log_file != NULL) {
         /* The line of the last tick gets the sums of its passes (in microseconds). */
         if (pending_ready) {
-            fprintf(log_file, "%s,%lld,%lld,%lld,%lld\n", pending_line, (long long)acc_pass_count, (long long)(acc_pass_ticks * 1000000 / qpc_freq.QuadPart),
-                    (long long)(acc_own_ticks * 1000000 / qpc_freq.QuadPart), (long long)(acc_wait_ticks * 1000000 / qpc_freq.QuadPart));
+            fprintf(log_file, "%s,%lld,%lld,%lld,%lld,%ld\n", pending_line, (long long)acc_pass_count, (long long)(acc_pass_ticks * 1000000 / qpc_freq.QuadPart),
+                    (long long)(acc_own_ticks * 1000000 / qpc_freq.QuadPart), (long long)(acc_wait_ticks * 1000000 / qpc_freq.QuadPart), cost_scale);
         }
         acc_pass_count = acc_pass_ticks = acc_own_ticks = acc_wait_ticks = 0;
         group_start = now_ticks();
     }
+    if (sampled_model > 0 && own_model > 0) {
+        /* The time of the chunks that the thread of the tick ran in the timed tick, against the cost that the model gave those chunks. */
+        const long long busy_ns = (long long)busy_ticks * 1000000000LL / qpc_freq.QuadPart;
+        long measured = (long)(busy_ns * 1000 / own_model);
+
+        measured = measured < SCALE_MIN ? SCALE_MIN : measured > SCALE_MAX ? SCALE_MAX : measured;
+        if (!scale_ready) {
+            cost_scale = measured;
+            scale_ready = 1;
+        } else {
+            cost_scale += (measured - cost_scale) / 4;
+        }
+    }
+    sampled_model = 0;
+    own_model = 0;
+    busy_ticks = 0;
+    sample_tick = (++tick_counter % SAMPLE_EVERY) == 0;
     threads_this_tick = 0;
     chunks_ready = 0;
-    if (count > MAX_BONDS)
+    if (count > MAX_BONDS) {
+        sample_tick = 0;
         return;
+    }
     generation++;
     for (i = 0; i < count; i++) {
         unsigned keys[4];
@@ -363,11 +408,13 @@ static void tick_hook(void)
         for (i = 0; i < count; i++)
             chunk_of[i] = root_of[i] == 0xffffffffu ? 0 : (uint8_t)seen_index[root_of[i]];
     }
+    for (c = 0; c < chunk_count; c++)
+        chunk_model[c] = chunk_cost[c] / 32;
     chunks_ready = 1;
     {
         /* The workers for this tick come from its work: one worker for each min_pass_ns of work in a pass, and none under one (the thread of the tick works too). The
          * work is averaged over a few ticks, and it counts at once when it grows, so a big tick does not wait for the average. */
-        const long work = total / 32;
+        const long work = (long)((long long)(total / 32) * cost_scale / 1000);
         long target, wanted;
 
         if (!work_average_ready) {
@@ -382,8 +429,18 @@ static void tick_hook(void)
             wanted = worker_count;
         if (wanted < 0)
             wanted = 0;
+        if (wanted >= active_workers) {
+            down_count = 0;
+        } else if (++down_count >= DOWN_GAP) {
+            down_count = 0;
+            wanted = active_workers - 1;
+        } else {
+            wanted = active_workers;
+        }
         InterlockedExchange(&active_workers, (LONG)wanted);
         threads_this_tick = wanted > 0;
+        if (sample_tick)
+            sampled_model = 1; /* own_model fills in while the passes run */
     }
     if (threads_this_tick)
         wake_workers();
