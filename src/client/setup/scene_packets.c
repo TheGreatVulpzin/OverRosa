@@ -60,6 +60,11 @@ typedef struct LookEntry {
     WireLook look;
 } LookEntry;
 
+typedef struct AppearanceEntry {
+    int used;
+    WireAppearance appearance;
+} AppearanceEntry;
+
 typedef struct TagEntry {
     Timed time;
     WireTag tag;
@@ -100,6 +105,8 @@ typedef struct MarkerEntry {
 
 static SceneStats stats;
 static LookEntry looks[LOOK_TABLE];
+static AppearanceEntry appearances[LOOK_TABLE];
+static AppearanceEntry forced_appearances[LOOK_TABLE];
 static MarkerEntry markers[WIRE_MARKER_SLOTS];
 static TagEntry tags[WIRE_TAG_SLOTS];
 static SceneParticle particles[PARTICLE_TABLE];
@@ -176,6 +183,8 @@ static void expire(void)
 void scene_clear_all(void)
 {
     memset(looks, 0, sizeof looks);
+    memset(appearances, 0, sizeof appearances);
+    stats.appearances_active = 0;
     memset(markers, 0, sizeof markers);
     memset(tags, 0, sizeof tags);
     scene_text_clear();
@@ -323,6 +332,69 @@ int scene_look_find(int entity, int index, int *model, int *texture)
         return *model != 0 || *texture != 0;
     }
     return 0;
+}
+
+/* ---- the appearance ---- */
+
+void scene_appearance(const WireAppearance *a)
+{
+    const int takes_away = a->body == 0 && a->skin == 0 && !a->has_parts && a->scale == 0;
+    int i, free_slot = -1;
+
+    stats.appearances++;
+    for (i = 0; i < LOOK_TABLE; i++) {
+        if (appearances[i].used && appearances[i].appearance.entity == a->entity && appearances[i].appearance.index == a->index) {
+            if (takes_away)
+                appearances[i].used = 0;
+            else
+                appearances[i].appearance = *a;
+            goto count;
+        }
+        if (!appearances[i].used && free_slot < 0)
+            free_slot = i;
+    }
+    /* A packet that takes the appearance away from an entity with none has nothing to do. A full table ignores the packet. */
+    if (!takes_away) {
+        if (free_slot < 0)
+            return;
+        appearances[free_slot].used = 1;
+        appearances[free_slot].appearance = *a;
+    }
+count:
+    stats.appearances_active = 0;
+    for (i = 0; i < LOOK_TABLE; i++)
+        stats.appearances_active += appearances[i].used;
+}
+
+int scene_appearance_find(int entity, int index, WireAppearance *out)
+{
+    int i;
+
+    for (i = 0; i < LOOK_TABLE; i++)
+        if (forced_appearances[i].used && forced_appearances[i].appearance.entity == entity && forced_appearances[i].appearance.index == index) {
+            *out = forced_appearances[i].appearance;
+            return 1;
+        }
+    if (!asset_core_session_active())
+        return 0;
+    for (i = 0; i < LOOK_TABLE; i++)
+        if (appearances[i].used && appearances[i].appearance.entity == entity && appearances[i].appearance.index == index) {
+            *out = appearances[i].appearance;
+            return 1;
+        }
+    return 0;
+}
+
+void scene_appearance_force(const WireAppearance *a)
+{
+    int i;
+
+    for (i = 0; i < LOOK_TABLE; i++)
+        if (!forced_appearances[i].used || (forced_appearances[i].appearance.entity == a->entity && forced_appearances[i].appearance.index == a->index)) {
+            forced_appearances[i].used = 1;
+            forced_appearances[i].appearance = *a;
+            return;
+        }
 }
 
 /* ---- the camera ---- */

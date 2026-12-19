@@ -5,6 +5,8 @@
  *   env NAME=VALUE              set an environment variable of the process (for example SR_SKIN_BODY=ds)
  *   click TEXT                  click the menu item with this text
  *   wait FRAMES                 wait until the game screen shows, then for this many frames (use it after "click Demo")
+ *   appearance INDEX BODY [SKIN]
+ *                               set the appearance of the human INDEX (body number from 1, 0 is the default body), as a packet 0x4E of a server does
  *   spawn_human DISTANCE DOWN   one more human, DISTANCE units in front of the camera and DOWN units under it, facing the camera
  *   shot NAME                   take a capture
  *   spawn_car N [FIRST COUNT [DRIVERS]]
@@ -754,7 +756,7 @@ static void script_spawn_task(void)
     rot[0].x = rot[1].y * rot[2].z - rot[1].z * rot[2].y;
     rot[0].y = rot[1].z * rot[2].x - rot[1].x * rot[2].z;
     rot[0].z = rot[1].x * rot[2].y - rot[1].y * rot[2].x;
-    createhuman(&at.x, &rot[0].x, 1);
+    fprintf(stderr, "SMOKE HUMAN spawned index=%d\n", createhuman(&at.x, &rot[0].x, 1));
 }
 
 /* The bit mask of a list of keys such as w+space, or -1 when a name is not known. */
@@ -879,6 +881,8 @@ static int script_read(const char *path)
         } else if (!strcmp(step->word, "spawn_crowd") && sscanf(text, "%d", &step->count) == 1 &&
                    step->count > 0 && step->count <= 200) {
         } else if (!strcmp(step->word, "gametype") && sscanf(text, "%d", &step->count) == 1 && step->count >= 0 && step->count <= 4) {
+        } else if (!strcmp(step->word, "appearance") && (step->c = 0.0f, sscanf(text, "%f %f %f", &step->a, &step->b, &step->c) >= 2) && step->a >= 0.0f &&
+                   step->a < 4096.0f && step->b >= 0.0f && step->b <= 8.0f && step->c >= 0.0f && step->c < 8.0f) {
         } else if (!strcmp(step->word, "sun") && sscanf(text, "%f", &step->a) == 1 && step->a >= 0.0f && step->a <= 90.0f) {
         } else if (!strcmp(step->word, "shadows") && sscanf(text, "%d %f %f", &step->count, &step->b, &step->c) == 3 &&
                    step->count >= 0 && step->count <= 1 && (step->b == 0.0f || step->b == 1.0f) && (step->c == 0.0f || step->c == 1.0f)) {
@@ -1093,6 +1097,15 @@ static int script(void)
                 if (!run_on_main(script_chaos_task) || !wait_screen(game_screen, 1, 0, STEP_MS, "script chaos") || !script_tick())
                     return 0;
             }
+        } else if (!strcmp(step->word, "appearance")) {
+            WireAppearance appearance;
+
+            memset(&appearance, 0, sizeof appearance);
+            appearance.entity = WIRE_LOOK_HUMAN;
+            appearance.index = (uint16_t)step->a;
+            appearance.body = (uint8_t)step->b;
+            appearance.skin = (uint8_t)step->c;
+            scene_appearance_force(&appearance);
         } else if (!strcmp(step->word, "sun")) {
             cl_sun_tilt_test = step->a;
         } else if (!strcmp(step->word, "shadows")) {

@@ -115,6 +115,12 @@ def check_text(text):
                 ok = len(parts) == 2 and -180 <= float(parts[0]) <= 180 and -90 <= float(parts[1]) <= 90
             except ValueError:
                 ok = False
+        elif word == "appearance":
+            parts = rest.split()
+            try:
+                ok = 2 <= len(parts) <= 3 and 0 <= int(parts[0]) < 4096 and 0 <= int(parts[1]) <= 8 and (len(parts) < 3 or 0 <= int(parts[2]) < 8)
+            except ValueError:
+                ok = False
         elif word == "sun":
             try:
                 ok = 0 <= float(rest) <= 90

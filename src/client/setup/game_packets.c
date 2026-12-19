@@ -157,6 +157,7 @@ static int scene(int type, const uint8_t *packet, int length)
     WireTag tag;
     WireTagShow tag_show;
     WireText text;
+    WireAppearance appearance;
     size_t size = (size_t)length;
 
     switch (type) {
@@ -172,6 +173,11 @@ static int scene(int type, const uint8_t *packet, int length)
             (look.texture != 0 && !registry_number_loaded(ASSET_KIND_TEXTURE, look.texture)) || !budget_take(BUDGET_SCENE))
             return 0;
         scene_look(&look);
+        return 1;
+    case WIRE_TYPE_APPEARANCE:
+        if (!wire_appearance_read(packet, size, &appearance) || !budget_take(BUDGET_SCENE))
+            return 0;
+        scene_appearance(&appearance);
         return 1;
     case WIRE_TYPE_CAMERA:
         if (!wire_camera_read(packet, size, &camera) || !budget_take(BUDGET_SCENE))

@@ -83,7 +83,7 @@ int join_flow_packet(JoinFlow *flow, int from_server, const uint8_t *packet, siz
     answer.number = ring.number;
     memcpy(answer.session, ring.session, WIRE_SESSION_SIZE);
     /* The features that this client reads. */
-    answer.features = 0; /* WIRE_FEATURE_APPEARANCE comes with the client code that draws the body (S5d). */
+    answer.features = flow->hooks.reads_game_packets ? WIRE_FEATURE_APPEARANCE : 0;
     flow->answer_size = wire_answer_write(flow->answer, sizeof flow->answer, &answer);
     hex_text(ring.session, WIRE_SESSION_SIZE, flow->session);
     flow->state = JOIN_ANSWERED;
