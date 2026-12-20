@@ -15,6 +15,9 @@ typedef struct GamePacketStats {
     uint32_t widgets;
     /* A good packet above the budget of one second (part of "ignored"). */
     uint32_t over_budget;
+    /* The packets WIRE_TYPE_STATE_ACK that the client sent, and the states that they confirm. */
+    uint32_t acks_sent;
+    uint32_t states_acked;
     int last_sound;
     int last_widget_kind;
     int last_widget_value;

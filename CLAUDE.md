@@ -30,7 +30,7 @@ Each line here cost time once. Read them before you run the smoke tool or the be
 - Say that a background job runs only after you read its first log line. A command chain that fails at the start ends in seconds and prints nothing useful.
 - Do not delete a folder where a shell has its working directory. Go to the repository root first. The delete then says "Device or resource busy".
 - After a change in `src/standalone/client_smoke_script.inc` run `touch src/standalone/client_smoke.c` before the build. The build does not track `.inc` files.
-- The output folder of a run must be inside the project and have a path under 89 characters. A longer path stops the game with "screen manifest open". `%TEMP%` does not work in this sandbox.
+- The output folder of a run must be inside the project and have a path under 89 characters. A longer path stops the game with "screen manifest open" or "capture directory missing or too long". `%TEMP%` and `C:\svnt` do not work in this sandbox. The folder of the executable adds 29 characters, so run the native smoke client by hand with `--flat`: `python -I instrumentation/client/smoke.py build/hook/overrosa_client_native_smoke.exe modregistry --flat --output work/n`.
 - Use `robocopy` through `cmd` with backslashes. In Git Bash a path with forward slashes fails and prints nothing.
 - Run `tools/smoke_script.py --check` on a scene first. A line has at most 160 characters, and a script has at most 256 steps.
 - The game has room for 16384 bonds, and a vehicle is about 100. Past the limit `createbond` writes outside its table and the game crashes. The spawn steps stop at 14500.

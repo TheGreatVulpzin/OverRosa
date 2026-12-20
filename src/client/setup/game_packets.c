@@ -121,8 +121,10 @@ static void ack_flush(void)
     if (acks.count == 0)
         return;
     length = wire_state_ack_write(packet, sizeof packet, &acks);
-    if (length > 0)
-        os_sendto(ack_socket, (const char *)packet, (int)length, 0, ack_to, ack_to_length);
+    if (length > 0 && os_sendto(ack_socket, (const char *)packet, (int)length, 0, ack_to, ack_to_length) == (int)length) {
+        stats.acks_sent++;
+        stats.states_acked += (uint32_t)acks.count;
+    }
     memset(&acks, 0, sizeof acks);
 }
 
