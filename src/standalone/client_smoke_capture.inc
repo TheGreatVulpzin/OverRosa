@@ -131,7 +131,7 @@ static int capture_buffer(void *window)
     unsigned char *rgb, *colors;
     size_t pixels, bytes, i, black = 0, distinct = 0, different = 0;
     uint64_t sums[3] = {0, 0, 0};
-    char path[MAX_PATH], relative[160];
+    char path[SMOKE_PATH_MAX], relative[160];
     FILE *manifest;
     drawable_size(window, &width, &height);
     if (width <= 0 || height <= 0 || width > MAX_DIMENSION || height > MAX_DIMENSION)

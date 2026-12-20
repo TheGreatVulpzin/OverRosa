@@ -107,7 +107,7 @@ original executable fills past its end into idle data. Give the real size, or ad
   The log is `build/native_build.log`. Targets: `subvulpes-client-native`, `-smoke`, `-guard`, `-guard-smoke`.
 - `tools/native_test.sh [--guard] [--hidden] [--build-only] [--timeout N] [scenario ...]` builds, checks that the
   executable is current and runs the scenarios (default: `menus level`). Output goes to `C:\svnt\<plain|guard>`
-  (`SV_NT_OUT` changes the folder). Keep the path short: the capture path must stay under 90 characters.
+  (`SV_NT_OUT` changes the folder). The folder must be inside the project (the game cannot write to `C:\svnt`), and a whole capture path must stay under 260 characters.
 - `src/client/data/*.c` (one file for each system) and `src/include/sr_client_storage.h` are plain source files.
   `tools/re/gen_client_native.py` writes only the lists for `tools/test_client_storage.bat` (size of each object and
   start values against the original executable). The guard build gets its holders and `cl_guards_scan` from

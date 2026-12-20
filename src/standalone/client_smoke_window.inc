@@ -27,7 +27,7 @@ static int desktop_shot(const char *name)
     HBITMAP bitmap, old;
     BITMAPINFO info;
     unsigned char *bgra, *rgb;
-    char path[MAX_PATH];
+    char path[SMOKE_PATH_MAX];
     size_t pixels, i, black = 0;
     int ok;
 

@@ -715,7 +715,6 @@ def main(argv=None):
     parser.add_argument("scenarios", nargs="*", metavar="scenario")
     parser.add_argument("--timeout", type=float, help="Process limit in seconds for each scenario.")
     parser.add_argument("--output", type=Path, help="Root folder for logs, captures and summary.json.")
-    parser.add_argument("--flat", action="store_true", help="With one executable, write the scenario folders in the output folder itself. The game limits the capture path, and the folder of the executable adds 29 characters.")
     parser.add_argument("--compare", type=Path, help="Run the same scenarios with a second executable.")
     parser.add_argument("--shots", default="*", help="Comma-separated capture names. The default selects all names.")
     args = parser.parse_args(argv)
@@ -736,11 +735,9 @@ def main(argv=None):
     if not (ROOT / "build/client_test/SDL2.dll").is_file():
         parser.error("SDL2.dll not found in build/client_test.")
     root = (args.output or ROOT / "build/client_smoke").resolve()
-    if args.flat and len(executables) > 1:
-        parser.error("--flat needs one executable.")
     try:
         with client_lock():
-            suites = [run_suite(exe, scenarios, root if args.flat else root / exe.stem, args.timeout, args.shots) for exe in executables]
+            suites = [run_suite(exe, scenarios, root / exe.stem, args.timeout, args.shots) for exe in executables]
     except RuntimeError as error:
         parser.error(str(error))
     if len(suites) > 1:

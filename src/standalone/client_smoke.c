@@ -84,7 +84,9 @@ static volatile LONG script_held;
  * the one after it, by chance. */
 static volatile LONG script_held_request;
 static volatile LONG extra_key, relative_x, relative_y, sound_calls, observe_fire, peak_sounds;
-static char output_dir[MAX_PATH], shot_name[96];
+/* The game does not read these paths, only the smoke driver does, so they do not need the 260 characters of MAX_PATH. */
+#define SMOKE_PATH_MAX 1024
+static char output_dir[SMOKE_PATH_MAX], shot_name[96];
 static unsigned shot_request, shot_done, shot_count;
 static int shot_ok, shot_changed;
 static unsigned char *previous_pixels;
@@ -779,7 +781,7 @@ int client_smoke_start(void)
         return fail("unknown scenario");
     {
         const char *directory = getenv("SR_SMOKE_OUTPUT");
-        char path[MAX_PATH];
+        char path[SMOKE_PATH_MAX];
         if (!directory || strlen(directory) + 170 >= sizeof path) return fail("capture directory missing or too long");
         strcpy(output_dir, directory);
         snprintf(path, sizeof path, "%s/screens.json", output_dir);
