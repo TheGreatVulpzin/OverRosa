@@ -11,7 +11,7 @@ ROOT = HERE.parent.parent
 DLL = ROOT / "work" / "spring_lab" / "spring_sim.dll"
 BUILD = ROOT / "tools" / "spring_lab" / "build.cmd"
 
-MOTIONS = ["stand", "run forward", "run and stop", "run and turn", "run backward", "strafe", "jump", "run in a circle"]
+MOTIONS = ["stand", "run forward", "run and stop", "run and turn", "run backward", "strafe", "jump", "run in a circle", "sway side to side", "sway and turn"]
 
 
 def load_library():
@@ -77,6 +77,11 @@ class Sim:
 def rot_x(a):
     c, s = math.cos(a), math.sin(a)
     return np.array([[1, 0, 0], [0, c, -s], [0, s, c]])
+
+
+def rot_z(a):
+    c, s = math.cos(a), math.sin(a)
+    return np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
 
 
 def rot_y(a):
@@ -145,6 +150,14 @@ def motion_state(name, t, speed, forward=1.0):
             pos = np.array([0.0, 4.0 * 0.8 * u * (1 - u), 0.0])
             pos = pos + ahead * speed * 0.5 * (t - 0.3)
         amount = 0.0
+    elif name == "sway side to side":
+        # The body stays on its place and rocks from side to side. The camera follows the hips, so the picture looks like a camera that rocks
+        # around a still body, and the chains swing from the move. The speed sets the rate.
+        pos = side * 0.35 * math.sin(2.0 * math.pi * 0.25 * speed * t)
+        return pos, yaw, 0.0, 0.0
+    elif name == "sway and turn":
+        # The body turns left and right on the spot.
+        return pos, yaw + 0.9 * math.sin(2.0 * math.pi * 0.25 * speed * t), 0.0, 0.0
     elif name == "run in a circle":
         radius = 4.0
         ang = (speed / radius) * max(0.0, t - 0.4)
@@ -160,12 +173,20 @@ class Rig:
 
     LEGS = {12: (+1, 0.0), 13: (+1, 1.0), 14: (+1, 0.0), 9: (-1, 0.0), 10: (-1, 1.0), 11: (-1, 0.0)}
 
+    # The bones of the arms in the game: 3 4 5 are the left upper arm, the lower arm and the hand. 6 7 8 are the right ones.
+    # The model rests in a T pose (arms out). The upper arm turns down to the side of the body, and it swings against the leg of its side.
+    ARM_DOWN = 1.15
+
     def __init__(self, parent, bone, rest):
         self.parent, self.rest = parent, rest
         self.leg = {}
+        self.arm = {}
         for j, b in enumerate(bone):
             if b in self.LEGS:
                 self.leg[j] = self.LEGS[b]
+            elif b in (3, 6):
+                # +1 when the arm points to +x at rest. The sign of x says which way "down" turns.
+                self.arm[j] = (1.0 if rest[j][0] >= rest[0][0] else -1.0, 0.0 if b == 3 else math.pi)
 
     def pose(self, pos, yaw, phase, amount):
         n = len(self.parent)
@@ -175,21 +196,29 @@ class Rig:
         base_r = rot_y(yaw)
         for j in range(n):
             p = self.parent[j]
-            d = np.eye(3)
-            if j in self.leg:
+            if p < 0:
+                rp, tp = base_r, pos
+            else:
+                rp, tp = R[p], T[p]
+            if j in self.arm:
+                side, offset = self.arm[j]
+                d = rot_x(0.5 * amount * math.sin(phase + offset)) @ rot_z(-side * self.ARM_DOWN)
+                c = self.rest[j]
+                R[j] = rp @ d
+                T[j] = rp @ (c - d @ c) + tp
+            elif j in self.leg:
                 side, knee = self.leg[j]
                 swing = 0.6 * amount * math.sin(phase + (0.0 if side > 0 else math.pi))
                 if knee:
                     swing = 0.5 * amount * max(0.0, math.sin(phase + (0.0 if side > 0 else math.pi) + 1.2)) * 1.4
                     swing = -abs(swing)
                 d = rot_x(swing)
-            if p < 0:
-                rp, tp = base_r, pos
+                c = self.rest[j]
+                R[j] = rp @ d
+                T[j] = rp @ (c - d @ c) + tp
             else:
-                rp, tp = R[p], T[p]
-            c = self.rest[j]
-            R[j] = rp @ d
-            T[j] = rp @ (c - d @ c) + tp
+                # No swing: the joint has the matrix of its parent, so there is no product to compute.
+                R[j], T[j] = (rp, tp) if p >= 0 else (rp, np.asarray(tp, np.float64))
             out[j, :9] = R[j].reshape(9)
             out[j, 9:] = T[j]
         return out

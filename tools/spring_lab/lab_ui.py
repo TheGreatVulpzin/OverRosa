@@ -1,58 +1,281 @@
-"""The window of the spring lab (tkinter). The logic is in lab.py, lab_model.py and lab_sim.py."""
+"""The window of RosaModelLab (tkinter): the controls, and the picture inside it. The picture is in another process (lab_view.py, OpenGL), so the panel and the picture never wait for each other.
+
+The panel keeps its own copy of the chains and the colliders for the lists and the sliders. Each edit goes to the viewer as a message.
+"""
+import multiprocessing
+import struct
+import subprocess
+import sys
+import time
 import tkinter as tk
-from tkinter import messagebox, ttk
+from pathlib import Path
+from tkinter import filedialog, messagebox, ttk
 
 import numpy as np
-from PIL import ImageTk
 
+import lab_model as lm
 import lab_sim as ls
-from lab import IMAGE
+
+
+POSITION_MAX = 20.0
+PALETTE = {"bg": "#1c1c20", "panel": "#26262c", "field": "#2e2e35", "fg": "#e8e8ec", "muted": "#9a9aa6", "accent": "#3d6fc4", "line": "#3c3c45"}
+
+
+def apply_dark(root):
+    """Dark colors for the ttk widgets, for the plain Tk widgets and for the title bar of the window."""
+    c = PALETTE
+    root.configure(bg=c["bg"])
+    st = ttk.Style(root)
+    st.theme_use("clam")
+    st.configure(".", background=c["bg"], foreground=c["fg"], fieldbackground=c["field"], bordercolor=c["line"], lightcolor=c["panel"], darkcolor=c["panel"], troughcolor=c["field"], focuscolor=c["accent"], insertcolor=c["fg"], selectbackground=c["accent"], selectforeground="#ffffff")
+    st.configure("TButton", background=c["panel"], padding=(8, 3))
+    st.map("TButton", background=[("pressed", c["accent"]), ("active", "#34343c")])
+    st.configure("Toolbutton", background=c["panel"], padding=(8, 3))
+    st.map("Toolbutton", background=[("selected", c["accent"]), ("active", "#34343c")], foreground=[("selected", "#ffffff")])
+    st.configure("TNotebook", background=c["bg"], bordercolor=c["line"])
+    st.configure("TNotebook.Tab", background=c["panel"], foreground=c["muted"], padding=(10, 4))
+    st.map("TNotebook.Tab", background=[("selected", c["accent"])], foreground=[("selected", "#ffffff")])
+    st.configure("Treeview", background=c["field"], fieldbackground=c["field"], foreground=c["fg"], rowheight=20)
+    st.configure("Treeview.Heading", background=c["panel"], foreground=c["fg"], relief="flat")
+    st.map("Treeview", background=[("selected", c["accent"])], foreground=[("selected", "#ffffff")])
+    st.map("Treeview.Heading", background=[("active", "#34343c")])
+    st.configure("TCombobox", arrowcolor=c["fg"])
+    st.map("TCombobox", fieldbackground=[("readonly", c["field"])], foreground=[("readonly", c["fg"])], background=[("readonly", c["panel"])])
+    st.configure("TCheckbutton", indicatorcolor=c["field"], indicatorbackground=c["field"])
+    st.map("TCheckbutton", indicatorcolor=[("selected", c["accent"])], background=[("active", c["bg"])])
+    st.map("TRadiobutton", indicatorcolor=[("selected", c["accent"])], background=[("active", c["bg"])])
+    st.configure("TSeparator", background=c["line"])
+    st.configure("TScrollbar", background=c["panel"], arrowcolor=c["fg"])
+    # The plain Tk widgets (Scale, Listbox, the popup of the combobox) take their colors from the option database.
+    for key, value in (("Scale.background", c["bg"]), ("Scale.foreground", c["fg"]), ("Scale.troughColor", c["field"]), ("Scale.highlightThickness", 0), ("Scale.activeBackground", c["accent"]),
+                       ("Listbox.background", c["field"]), ("Listbox.foreground", c["fg"]), ("Listbox.selectBackground", c["accent"]), ("Listbox.highlightThickness", 0), ("Listbox.relief", "flat"),
+                       ("TCombobox*Listbox.background", c["field"]), ("TCombobox*Listbox.foreground", c["fg"]), ("TCombobox*Listbox.selectBackground", c["accent"])):
+        root.option_add("*" + key, value)
+    try:
+        import ctypes
+        root.update()
+        hwnd = ctypes.windll.user32.GetParent(root.winfo_id())
+        ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(ctypes.c_int(1)), 4)
+    except (AttributeError, OSError):
+        pass
+
+
+struct_error = struct.error
+RECENT_FILE = ls.ROOT / "work" / "spring_lab" / "recent_models.txt"
+
+
+def load_recent():
+    try:
+        lines = RECENT_FILE.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return []
+    return [x for x in lines if x.strip() and Path(x).is_dir()][:8]
+
+
+def remember(folder):
+    """The last models, newest first. It is a small text file in work/, which git ignores."""
+    folder = str(Path(folder).resolve())
+    recent = [folder] + [x for x in load_recent() if x != folder]
+    try:
+        RECENT_FILE.parent.mkdir(parents=True, exist_ok=True)
+        RECENT_FILE.write_text("\n".join(recent[:8]) + "\n", encoding="utf-8")
+    except OSError:
+        pass
+
+
+def choose_folder(first_error=None):
+    """The start window. It asks for a model folder, checks it, and shows what is wrong in the window. It returns the folder, or None when the user quits."""
+    root = tk.Tk()
+    root.title("RosaModelLab")
+    root.geometry("640x420")
+    apply_dark(root)
+    result = {"folder": None}
+    recent = load_recent()
+    path = tk.StringVar(value="")
+    pad = {"padx": 14}
+    ttk.Label(root, text="RosaModelLab", font=("Segoe UI", 16, "bold")).pack(anchor="w", pady=(14, 2), **pad)
+    ttk.Label(root, text="Welcome to RosaModelLab Ultra Hiper Duper Beta.\nThis tool can and probably will help you fine tune the models for OverRosa!\nSelect the root model folder below! The one that have model/ inside.", justify="left").pack(anchor="w", **pad)
+    error = ttk.Label(root, text=first_error or "", foreground="#ff7b72", justify="left", wraplength=600)
+
+    def openit(_e=None):
+        try:
+            folder = lm.find_model_folder(path.get().strip().strip('"'))
+            lm.Model(folder, textures=False)
+        except (ValueError, OSError, KeyError, struct_error) as why:
+            error.configure(text=str(why))
+            return
+        result["folder"] = str(folder)
+        root.destroy()
+
+    def browse():
+        picked = filedialog.askdirectory(title="Choose the model folder", initialdir=str(Path(recent[0]).parent) if recent else str(ls.ROOT / "work"), parent=root)
+        if picked:
+            path.set(str(Path(picked)))
+            openit()
+
+    ttk.Label(root, text="Recent models", font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(14, 2), **pad)
+    box = tk.Listbox(root, height=8, exportselection=False, activestyle="none")
+    box.pack(fill="both", expand=True, **pad)
+    for r in recent:
+        box.insert("end", r)
+    if not recent:
+        box.insert("end", "No recent models yet. Click Browse... to choose one.")
+        box.configure(state="disabled")
+
+    def pick(_e=None):
+        if recent and box.curselection():
+            path.set(recent[box.curselection()[0]])
+            openit()
+    box.bind("<Double-Button-1>", pick)
+    box.bind("<Return>", pick)
+    if recent:
+        box.selection_set(0)
+        box.focus_set()
+    error.pack(anchor="w", pady=(6, 0), **pad)
+    buttons = ttk.Frame(root)
+    buttons.pack(side="bottom", fill="x", pady=12, **pad)
+    ttk.Button(buttons, text="Quit", command=root.destroy).pack(side="right")
+    ttk.Button(buttons, text="Open", command=pick).pack(side="right", padx=6)
+    ttk.Button(buttons, text="Browse...", command=browse).pack(side="right")
+    root.bind("<Return>", pick)
+    root.mainloop()
+    return result["folder"]
+
+
+class RemoteLab:
+    """What the panel sees of the lab. A change of a setting is sent to the viewer. The state of the viewer comes back as messages."""
+
+    SETTINGS = {"motion", "speed", "forward", "use_floor", "show_bones", "draw_mode", "show_weight", "selected_joint", "selected_chain", "selected_collider", "timescale", "show_model", "model_opacity", "show_colliders", "collider_opacity", "show_chains", "chain_opacity", "bones_opacity", "show_joint", "only_selected_chain", "only_chain_colliders", "freeze_body"}
+
+    def __init__(self, folder, conn):
+        object.__setattr__(self, "live", False)
+        self.conn = conn
+        self.model = lm.Model(folder, textures=False)
+        self.motion, self.speed, self.forward, self.use_floor = "run forward", 6.0, 1.0, True
+        self.show_bones, self.draw_mode, self.show_weight = False, "points", False
+        self.selected_joint, self.selected_chain, self.selected_collider = 0, None, None
+        self.timescale = 1.0
+        self.freeze_body = False
+        self.show_model, self.model_opacity = True, 1.0
+        self.show_colliders, self.collider_opacity = True, 1.0
+        self.show_chains, self.chain_opacity = True, 1.0
+        self.bones_opacity, self.show_joint = 0.4, True
+        self.only_selected_chain, self.only_chain_colliders = False, False
+        self.t, self.worst, self.error = 0.0, {}, None
+        object.__setattr__(self, "live", True)
+
+    def __setattr__(self, name, value):
+        object.__setattr__(self, name, value)
+        if name in self.SETTINGS and self.live:
+            self.conn.send(("set", {name: value}))
+
+    def send_tool(self, tool):
+        self.conn.send(("set", {"tool": tool}))
+
+    def rebuild(self, label="Edit chains"):
+        self.conn.send(("spring", [dict(c, joints=list(c["joints"])) for c in self.model.chains], [dict(c) for c in self.model.colliders], label))
+
+    def reset(self):
+        self.conn.send(("reset",))
+
+    def advance(self, _seconds):
+        self.conn.send(("step",))
+
+    def play(self, on):
+        self.conn.send(("play", on))
+
+    def set_view(self, az, el):
+        self.conn.send(("view", az, el))
+
+    def assign(self, _ids, joint, amount):
+        self.conn.send(("assign", joint, amount))
+
+    def undo_weights(self):
+        self.conn.send(("undo",))
+
+    def redo(self):
+        self.conn.send(("redo",))
+
+    def seek(self, seconds):
+        self.conn.send(("seek", seconds))
+
+    def jump(self, index):
+        self.conn.send(("jump", index))
+
+    def clear_selection(self):
+        self.conn.send(("clear_sel",))
+
+    def save(self):
+        self.conn.send(("save",))
 
 
 class App:
-    def __init__(self, lab):
+    def __init__(self, lab, conn, embed_folder=None):
+        self.embed_folder = embed_folder
+        self.viewer = None
         self.lab = lab
+        self.conn = conn
         self.root = tk.Tk()
-        self.root.title("Spring lab")
+        self.root.title("RosaModelLab")
+        apply_dark(self.root)
         self.playing = True
         self.tool = tk.StringVar(value="orbit")
-        self.drag = None
-        self.box = None
-        self.selection = np.zeros(0, int)
         self.busy = False
+        self.note, self.note_until = "", 0.0
         self.build()
         self.refresh_chains()
         self.refresh_colliders()
         self.refresh_joints()
+        self.root.protocol("WM_DELETE_WINDOW", self.close)
+        if embed_folder:
+            self.start_embedded()
         self.tick()
 
     # ---- layout ----
     def build(self):
         r = self.root
+        r.geometry("1320x760")
+        r.rowconfigure(1, weight=1)
+        # Layout as in other 3D tools: the tools on top, the picture in the middle, the properties on the right, the playback at the bottom.
+        if self.embed_folder:
+            r.columnconfigure(0, weight=1)
         left = ttk.Frame(r)
-        left.grid(row=0, column=0, sticky="ns")
-        self.canvas = tk.Canvas(r, width=IMAGE, height=IMAGE, bg="#181818", highlightthickness=0)
-        self.canvas.grid(row=0, column=1)
-        self.canvas.bind("<ButtonPress-1>", self.on_press)
-        self.canvas.bind("<B1-Motion>", self.on_move)
-        self.canvas.bind("<ButtonRelease-1>", self.on_release)
-        self.canvas.bind("<MouseWheel>", self.on_wheel)
-        self.canvas.bind("<ButtonPress-3>", self.on_press_pan)
-        self.canvas.bind("<B3-Motion>", self.on_move_pan)
-        self.photo = None
-        self.image_id = self.canvas.create_image(0, 0, anchor="nw")
+        left.grid(row=1, column=1, sticky="ns")
         book = ttk.Notebook(left)
         book.pack(fill="both", expand=True)
-        self.tab_chains, self.tab_colliders, self.tab_weights, self.tab_joints = (ttk.Frame(book) for _ in range(4))
+        self.tab_chains, self.tab_colliders, self.tab_weights, self.tab_joints, self.tab_view, self.tab_history = (ttk.Frame(book) for _ in range(6))
         book.add(self.tab_chains, text="Chains")
         book.add(self.tab_colliders, text="Colliders")
         book.add(self.tab_weights, text="Weights")
         book.add(self.tab_joints, text="Joints")
+        book.add(self.tab_view, text="View")
+        book.add(self.tab_history, text="History")
         self.build_chains()
         self.build_colliders()
         self.build_weights()
         self.build_joints()
+        self.build_view()
+        self.build_history()
         self.build_bar()
+
+    def slider(self, parent, text, var, lo, hi, step, command=None, fmt="{:.2f}", length=150, label_width=11, expand=False):
+        """One kind of slider for the whole tool: the name on the left, the slider, the value on the right."""
+        row = ttk.Frame(parent)
+        ttk.Label(row, text=text, width=label_width).pack(side="left")
+        value = ttk.Label(row, width=7, anchor="e")
+        scale = tk.Scale(row, from_=lo, to=hi, resolution=step, orient="horizontal", variable=var, showvalue=False, length=length, sliderlength=14, bd=0, highlightthickness=0,
+                         command=(lambda _v: command()) if command else None)
+        scale.pack(side="left", fill="x", expand=expand, padx=4)
+        value.pack(side="left")
+
+        def show(*_):
+            try:
+                value.configure(text=fmt.format(float(var.get())))
+            except (tk.TclError, ValueError):
+                pass
+        var.trace_add("write", show)
+        show()
+        return row, scale
 
     def entry_row(self, parent, label, var, width=8):
         row = ttk.Frame(parent)
@@ -65,22 +288,22 @@ class App:
     def build_chains(self):
         f = self.tab_chains
         cols = ("n", "joints", "stiff", "drag", "grav", "hits")
+        heads = {"n": "#", "joints": "Joints", "stiff": "Stiff", "drag": "Drag", "grav": "Grav", "hits": "Hits", "joint": "Joint", "x": "X", "y": "Y", "z": "Z", "r": "Radius"}
         self.chain_tree = ttk.Treeview(f, columns=cols, show="headings", height=7, selectmode="browse")
         for c, w in zip(cols, (30, 90, 50, 50, 50, 40)):
-            self.chain_tree.heading(c, text=c)
+            self.chain_tree.heading(c, text=heads[c])
             self.chain_tree.column(c, width=w, anchor="w")
         self.chain_tree.pack(fill="x")
         self.chain_tree.bind("<<TreeviewSelect>>", self.on_chain_select)
         self.v_stiff, self.v_drag, self.v_grav, self.v_joints = tk.DoubleVar(), tk.DoubleVar(), tk.DoubleVar(), tk.StringVar()
         self.v_angle = tk.DoubleVar()
-        for label, var, lo, hi in (("stiffness", self.v_stiff, 0, 4.0), ("drag", self.v_drag, 0, 1.0), ("gravity", self.v_grav, 0, 20.0), ("max angle", self.v_angle, 0, 120.0)):
-            row = ttk.Frame(f)
-            row.pack(fill="x")
-            ttk.Label(row, text=label, width=10).pack(side="left")
-            tk.Scale(row, from_=lo, to=hi, resolution=1.0 if label == "max angle" else 0.01, orient="horizontal", variable=var, length=170, command=lambda _v: self.on_chain_edit()).pack(side="left")
-        self.entry_row(f, "joints", self.v_joints, 24)
+        for label, var, lo, hi in (("Stiffness", self.v_stiff, 0, 4.0), ("Drag", self.v_drag, 0, 1.0), ("Gravity", self.v_grav, 0, 20.0), ("Max angle", self.v_angle, 0, 120.0)):
+            whole = label == "Max angle"
+            row, _ = self.slider(f, label, var, lo, hi, 1.0 if whole else 0.01, self.on_chain_edit, "{:.0f}" if whole else "{:.2f}", length=200)
+            row.pack(fill="x", pady=1)
+        self.entry_row(f, "Joints", self.v_joints, 24)
         ttk.Button(f, text="Apply joints", command=self.apply_joints).pack(fill="x")
-        ttk.Label(f, text="Colliders this chain hits (select many):").pack(anchor="w")
+        ttk.Label(f, text="Colliders that this chain hits:").pack(anchor="w")
         self.mask_list = tk.Listbox(f, selectmode="multiple", height=5, exportselection=False)
         self.mask_list.pack(fill="x")
         self.mask_list.bind("<<ListboxSelect>>", lambda e: self.on_mask_edit())
@@ -90,19 +313,20 @@ class App:
         ttk.Button(row, text="None", command=lambda: self.set_mask(False)).pack(side="left")
         ttk.Button(row, text="New chain", command=self.new_chain).pack(side="left")
         ttk.Button(row, text="Delete", command=self.delete_chain).pack(side="left")
-        ttk.Button(row, text="Copy to rest of group", command=self.copy_to_same_root).pack(side="left")
+        ttk.Button(row, text="Copy to group", command=self.copy_to_same_root).pack(side="left")
 
     def build_colliders(self):
         f = self.tab_colliders
         cols = ("n", "joint", "x", "y", "z", "r")
         self.col_tree = ttk.Treeview(f, columns=cols, show="headings", height=10, selectmode="browse")
+        heads = {"n": "#", "joint": "Joint", "x": "X", "y": "Y", "z": "Z", "r": "Radius"}
         for c, w in zip(cols, (30, 50, 50, 50, 50, 50)):
-            self.col_tree.heading(c, text=c)
+            self.col_tree.heading(c, text=heads[c])
             self.col_tree.column(c, width=w, anchor="w")
         self.col_tree.pack(fill="x")
         self.col_tree.bind("<<TreeviewSelect>>", self.on_col_select)
         self.cv = {k: tk.StringVar() for k in ("joint", "x", "y", "z", "r")}
-        for k, label in (("joint", "joint"), ("x", "offset x"), ("y", "offset y"), ("z", "offset z"), ("r", "radius")):
+        for k, label in (("joint", "Joint"), ("x", "Offset x"), ("y", "Offset y"), ("z", "Offset z"), ("r", "Radius")):
             self.entry_row(f, label, self.cv[k])
         row = ttk.Frame(f)
         row.pack(fill="x")
@@ -113,23 +337,21 @@ class App:
 
     def build_weights(self):
         f = self.tab_weights
-        ttk.Label(f, text="Tool \"select\": drag a box on the picture to choose\nvertices (all that show in the box, front and back).", justify="left").pack(anchor="w")
+        ttk.Label(f, text="Choose the tool Select vertices (S). Drag a box on the picture.\nIt selects all vertices in the box, front and back.", justify="left").pack(anchor="w")
         self.v_joint = tk.IntVar(value=0)
         row = ttk.Frame(f)
         row.pack(fill="x")
-        ttk.Label(row, text="joint").pack(side="left")
+        ttk.Label(row, text="Joint").pack(side="left", padx=(0, 4))
         ttk.Spinbox(row, from_=0, to=self.lab.model.joints - 1, textvariable=self.v_joint, width=6, command=self.on_joint_spin).pack(side="left")
         self.v_show_weight = tk.BooleanVar(value=False)
-        ttk.Checkbutton(row, text="show weight of joint", variable=self.v_show_weight, command=self.on_show_weight).pack(side="left")
+        ttk.Checkbutton(row, text="Show weight of joint", variable=self.v_show_weight, command=self.on_show_weight).pack(side="left")
         self.v_amount = tk.DoubleVar(value=1.0)
-        row = ttk.Frame(f)
-        row.pack(fill="x")
-        ttk.Label(row, text="amount").pack(side="left")
-        tk.Scale(row, from_=0.05, to=1.0, resolution=0.05, orient="horizontal", variable=self.v_amount, length=170).pack(side="left")
+        row, _ = self.slider(f, "Amount", self.v_amount, 0.05, 1.0, 0.05, None, "{:.2f}", length=200)
+        row.pack(fill="x", pady=2)
         self.sel_label = ttk.Label(f, text="0 vertices selected")
         self.sel_label.pack(anchor="w")
         ttk.Button(f, text="Give the amount to the joint", command=self.give_weight).pack(fill="x")
-        ttk.Button(f, text="Undo", command=self.undo_weight).pack(fill="x")
+        ttk.Button(f, text="Undo the last edit", command=self.undo_weight).pack(fill="x")
         ttk.Button(f, text="Clear selection", command=self.clear_selection).pack(fill="x")
         ttk.Label(f, text="A vertex keeps its 4 strongest joints.\nThe weights are made to sum to 1 when you save.", justify="left").pack(anchor="w")
 
@@ -139,64 +361,313 @@ class App:
         self.joint_tree.pack(fill="both", expand=True)
         self.joint_tree.bind("<<TreeviewSelect>>", self.on_joint_tree)
 
+    TOOLS = (("orbit", "Orbit"), ("select", "Select"), ("pick joint", "Pick joint"), ("move collider", "Move collider"))
+
+    def build_view(self):
+        """What the picture shows and how opaque each part is."""
+        f = self.tab_view
+        self.view_vars = {}
+        rows = (("Model", "show_model", "model_opacity"), ("Colliders", "show_colliders", "collider_opacity"), ("Chains", "show_chains", "chain_opacity"), ("Skeleton bones", "show_bones", "bones_opacity"))
+        for label, show, opacity in rows:
+            box = ttk.LabelFrame(f, text=label, padding=(8, 4))
+            box.pack(fill="x", padx=6, pady=4)
+            shown = tk.BooleanVar(value=getattr(self.lab, show))
+            level = tk.DoubleVar(value=int(round(100 * getattr(self.lab, opacity))))
+            self.view_vars[show], self.view_vars[opacity] = shown, level
+            ttk.Checkbutton(box, text="Show", variable=shown, command=lambda k=show, v=shown: setattr(self.lab, k, v.get())).pack(side="left")
+            row, _ = self.slider(box, "Opacity", level, 0, 100, 5, lambda k=opacity, v=level: setattr(self.lab, k, float(v.get()) / 100.0), "{:.0f}%", length=170, label_width=8)
+            row.pack(side="left", fill="x", expand=True, padx=(12, 0))
+        box = ttk.LabelFrame(f, text="Other", padding=(8, 4))
+        box.pack(fill="x", padx=6, pady=4)
+        for text, key in (("Selected joint ring", "show_joint"), ("Show only the selected chain", "only_selected_chain"), ("Show only the colliders of the selected chain", "only_chain_colliders")):
+            var = tk.BooleanVar(value=getattr(self.lab, key))
+            self.view_vars[key] = var
+            ttk.Checkbutton(box, text=text, variable=var, command=lambda k=key, v=var: setattr(self.lab, k, v.get())).pack(anchor="w")
+        ttk.Button(f, text="Reset these settings", command=self.reset_view_settings).pack(fill="x", padx=6, pady=6)
+
+    def reset_view_settings(self):
+        defaults = {"show_model": True, "model_opacity": 1.0, "show_colliders": True, "collider_opacity": 1.0, "show_chains": True, "chain_opacity": 1.0, "show_bones": False, "bones_opacity": 0.4,
+                    "show_joint": True, "only_selected_chain": False, "only_chain_colliders": False}
+        for key, value in defaults.items():
+            setattr(self.lab, key, value)
+            var = self.view_vars[key]
+            var.set(int(round(100 * value)) if key.endswith("opacity") else value)
+
+    def build_history(self):
+        """The list of edits (click one to go there) and the backups."""
+        f = self.tab_history
+        row = ttk.Frame(f)
+        row.pack(fill="x", padx=6, pady=(6, 2))
+        ttk.Button(row, text="Undo", command=self.lab.undo_weights).pack(side="left")
+        ttk.Button(row, text="Redo", command=self.lab.redo).pack(side="left", padx=4)
+        ttk.Label(f, text="Edits. Click one to go to that state.\n* marks the state that you saved.").pack(anchor="w", padx=6)
+        self.hist_list = tk.Listbox(f, height=14, exportselection=False, activestyle="none")
+        self.hist_list.pack(fill="x", padx=6)
+        self.hist_list.bind("<<ListboxSelect>>", self.on_history_click)
+        self.hist_busy = False
+        ttk.Separator(f).pack(fill="x", pady=8, padx=6)
+        ttk.Label(f, text="Backups of this model").pack(anchor="w", padx=6)
+        self.backup_list = tk.Listbox(f, height=6, exportselection=False)
+        self.backup_list.pack(fill="x", padx=6)
+        self.backups = []
+        row = ttk.Frame(f)
+        row.pack(fill="x", padx=6, pady=4)
+        ttk.Button(row, text="Back up now", command=lambda: self.conn.send(("backup_now",))).pack(side="left")
+        ttk.Button(row, text="Refresh list", command=lambda: self.conn.send(("list_backups",))).pack(side="left", padx=4)
+        ttk.Button(row, text="Restore selected", command=self.restore_backup).pack(side="left")
+        row = ttk.Frame(f)
+        row.pack(fill="x", padx=6)
+        ttk.Label(row, text="Back up every").pack(side="left")
+        self.v_backup = tk.StringVar(value="3")
+        spin = ttk.Spinbox(row, from_=0, to=60, width=4, textvariable=self.v_backup, command=self.on_backup_minutes)
+        spin.pack(side="left", padx=4)
+        spin.bind("<Return>", lambda e: self.on_backup_minutes())
+        ttk.Label(row, text="minutes (0 turns it off)").pack(side="left")
+        ttk.Label(f, text="A backup is a copy of the whole model folder state.\nIt is made only when something changed. The tool keeps the last 20.\nTo go back, restore one. The restore is an edit too: you can undo it.", justify="left").pack(anchor="w", padx=6, pady=6)
+
+    def show_history(self, labels, index, saved):
+        self.hist_busy = True
+        self.hist_list.delete(0, "end")
+        for i, text in enumerate(labels):
+            self.hist_list.insert("end", f"{'*' if i == saved else ' '} {i:3d}  {text}")
+        self.hist_list.selection_clear(0, "end")
+        self.hist_list.selection_set(index)
+        self.hist_list.see(index)
+        self.hist_busy = False
+
+    def on_history_click(self, _e):
+        if self.hist_busy or not self.hist_list.curselection():
+            return
+        self.lab.jump(self.hist_list.curselection()[0])
+
+    def show_backups(self, items):
+        self.backups = items
+        self.backup_list.delete(0, "end")
+        for _path, text in items:
+            self.backup_list.insert("end", text)
+
+    def restore_backup(self):
+        sel = self.backup_list.curselection()
+        if not sel:
+            messagebox.showinfo("Restore a backup", "Click a backup in the list first. Use Refresh list if the list is empty.")
+            return
+        path, text = self.backups[sel[0]]
+        if messagebox.askyesno("Restore a backup", f"Go back to the backup of {text}?\nThis is an edit. You can undo it."):
+            self.conn.send(("restore_backup", path))
+
+    def on_backup_minutes(self):
+        try:
+            minutes = max(0.0, float(self.v_backup.get()))
+        except ValueError:
+            return
+        self.lab.conn.send(("set", {"backup_minutes": minutes}))
+
     def build_bar(self):
-        bar = ttk.Frame(self.root)
-        bar.grid(row=1, column=0, columnspan=2, sticky="we")
-        ttk.Label(bar, text="motion").pack(side="left")
+        """Top bar: tool, view, draw mode, Save. Bottom bar: playback, motion, speed, flags. Last row: the status."""
+        top = ttk.Frame(self.root, padding=(4, 3))
+        top.grid(row=0, column=0, columnspan=2, sticky="we")
+        ttk.Label(top, text="Tool").pack(side="left", padx=(0, 4))
+        for value, text in self.TOOLS:
+            ttk.Radiobutton(top, text=text, value=value, variable=self.tool, style="Toolbutton", command=self.send_tool).pack(side="left", padx=1)
+        ttk.Separator(top, orient="vertical").pack(side="left", fill="y", padx=8)
+        ttk.Label(top, text="View").pack(side="left", padx=(0, 4))
+        for text, az, el in (("Side", 90, 0), ("Front", 0, 0), ("Back", 180, 0), ("Top", 90, 85)):
+            ttk.Button(top, text=text, command=lambda a=az, e=el: self.set_view(a, e)).pack(side="left", padx=1)
+        ttk.Separator(top, orient="vertical").pack(side="left", fill="y", padx=8)
+        ttk.Label(top, text="Draw").pack(side="left", padx=(0, 4))
+        self.v_draw = tk.StringVar(value="points")
+        for value in ("points", "solid", "textured"):
+            ttk.Radiobutton(top, text=value.capitalize(), value=value, variable=self.v_draw, style="Toolbutton", command=lambda: setattr(self.lab, "draw_mode", self.v_draw.get())).pack(side="left", padx=1)
+        # The file and edit buttons are on the right. Their keys (Ctrl+S, Ctrl+O, Ctrl+Z, Ctrl+Y) are in the README.
+        ttk.Button(top, text="Save", width=6, command=self.save).pack(side="right")
+        ttk.Button(top, text="Open...", width=8, command=self.open_other).pack(side="right", padx=4)
+        ttk.Separator(top, orient="vertical").pack(side="right", fill="y", padx=8)
+        ttk.Button(top, text="Redo", width=6, command=self.lab.redo).pack(side="right")
+        ttk.Button(top, text="Undo", width=6, command=self.lab.undo_weights).pack(side="right", padx=4)
+
+        bottom = ttk.Frame(self.root, padding=(4, 3))
+        bottom.grid(row=2, column=0, columnspan=2, sticky="we")
+        # Row 1: the playback and the position in the animation.
+        bar = ttk.Frame(bottom)
+        bar.pack(fill="x")
+        self.v_play = tk.StringVar(value="Pause")
+        ttk.Button(bar, textvariable=self.v_play, width=8, command=self.toggle_play).pack(side="left")
+        ttk.Button(bar, text="Step", width=6, command=lambda: self.step_once()).pack(side="left", padx=4)
+        ttk.Button(bar, text="Restart", width=8, command=self.restart).pack(side="left")
+        self.v_pos = tk.DoubleVar(value=0.0)
+        row, self.pos_scale = self.slider(bar, "Position", self.v_pos, 0.0, POSITION_MAX, 0.05, None, "{:.2f} s", length=300, label_width=11, expand=True)
+        row.pack(side="left", fill="x", expand=True, padx=(14, 0))
+        self.scrubbing = False
+        self.pos_scale.bind("<ButtonPress-1>", lambda e: setattr(self, "scrubbing", True))
+        self.pos_scale.bind("<ButtonRelease-1>", self.on_scrub_end)
+        self.pos_scale.bind("<B1-Motion>", lambda e: self.lab.seek(float(self.v_pos.get())))
+        # Row 2: the settings of the motion.
+        bar = ttk.Frame(bottom)
+        bar.pack(fill="x", pady=(4, 0))
+        ttk.Label(bar, text="Motion").pack(side="left", padx=(0, 4))
         self.v_motion = tk.StringVar(value=self.lab.motion)
         box = ttk.Combobox(bar, textvariable=self.v_motion, values=ls.MOTIONS, width=16, state="readonly")
         box.pack(side="left")
         box.bind("<<ComboboxSelected>>", lambda e: self.set_motion())
-        ttk.Label(bar, text="draw").pack(side="left")
-        self.v_draw = tk.StringVar(value="points")
-        draw_box = ttk.Combobox(bar, textvariable=self.v_draw, values=["points", "solid", "textured"], width=8, state="readonly")
-        draw_box.pack(side="left")
-        draw_box.bind("<<ComboboxSelected>>", lambda e: setattr(self.lab, "draw_mode", self.v_draw.get()))
-        ttk.Label(bar, text="speed").pack(side="left")
         self.v_speed = tk.DoubleVar(value=self.lab.speed)
-        tk.Scale(bar, from_=1, to=14, resolution=0.5, orient="horizontal", variable=self.v_speed, length=110, command=lambda v: self.set_speed()).pack(side="left")
-        self.v_play = tk.StringVar(value="Pause")
-        ttk.Button(bar, textvariable=self.v_play, command=self.toggle_play).pack(side="left")
-        ttk.Button(bar, text="Step", command=lambda: self.step_once()).pack(side="left")
-        ttk.Button(bar, text="Restart", command=self.restart).pack(side="left")
+        row, _ = self.slider(bar, "Body speed", self.v_speed, 1, 14, 0.5, self.set_speed, "{:.1f}", length=130)
+        row.pack(side="left", padx=(16, 0))
+        self.v_time = tk.DoubleVar(value=1.0)
+        row, _ = self.slider(bar, "Time scale", self.v_time, 0.05, 1.5, 0.05, self.set_time, "{:.2f}x", length=130)
+        row.pack(side="left", padx=(16, 0))
+        for factor in (1.0, 0.5, 0.25, 0.1):
+            ttk.Button(bar, text=f"{factor:g}x", width=5, command=lambda f=factor: self.set_time(f)).pack(side="left", padx=1)
         self.v_floor = tk.BooleanVar(value=True)
         self.v_back = tk.BooleanVar(value=False)
-        self.v_bones = tk.BooleanVar(value=False)
-        ttk.Checkbutton(bar, text="floor", variable=self.v_floor, command=self.set_flags).pack(side="left")
-        ttk.Checkbutton(bar, text="face -z", variable=self.v_back, command=self.set_flags).pack(side="left")
-        ttk.Checkbutton(bar, text="bones", variable=self.v_bones, command=self.set_flags).pack(side="left")
-        for text, az, el in (("side", 90, 0), ("front", 0, 0), ("back", 180, 0), ("top", 90, 85)):
-            ttk.Button(bar, text=text, width=5, command=lambda a=az, e=el: self.set_view(a, e)).pack(side="left")
-        for text in ("orbit", "select", "pick joint", "move collider"):
-            ttk.Radiobutton(bar, text=text, value=text, variable=self.tool).pack(side="left")
-        ttk.Button(bar, text="Save", command=self.save).pack(side="right")
-        self.status = ttk.Label(bar, text="", width=60)
-        self.status.pack(side="right")
+        self.v_freeze = tk.BooleanVar(value=False)
+        ttk.Checkbutton(bar, text="Freeze body (F)", variable=self.v_freeze, command=lambda: setattr(self.lab, "freeze_body", self.v_freeze.get())).pack(side="left", padx=(16, 0))
+        ttk.Checkbutton(bar, text="Floor", variable=self.v_floor, command=self.set_flags).pack(side="left", padx=(8, 0))
+        ttk.Checkbutton(bar, text="Face -z", variable=self.v_back, command=self.set_flags).pack(side="left", padx=8)
+        self.status = ttk.Label(self.root, text="", relief="sunken", anchor="w", padding=(6, 2))
+        self.status.grid(row=3, column=0, columnspan=2, sticky="we")
+        self.root.bind_all("<KeyPress>", self.on_key)
+        self.root.bind_all("<Control-s>", lambda e: self.save())
+        self.root.bind_all("<Control-z>", lambda e: self.lab.undo_weights())
+        self.root.bind_all("<Control-y>", lambda e: self.lab.redo())
+        self.root.bind_all("<Control-Shift-Z>", lambda e: self.lab.redo())
+        self.root.bind_all("<Control-o>", lambda e: self.open_other())
+
+    def set_time(self, value=None):
+        """The speed of the simulation, as a part of real time. The step of the physics stays the same, only fewer steps run each second."""
+        if value is not None:
+            self.v_time.set(value)
+        self.lab.timescale = float(self.v_time.get())
+
+    def on_scrub_end(self, _e):
+        self.lab.seek(float(self.v_pos.get()))
+        self.scrubbing = False
+
+    def open_other(self):
+        """Open another model. The new window starts as a new program, and this one closes."""
+        if not messagebox.askyesno("Open another model", "Close this model and open another one?\nChanges that you did not save are lost."):
+            return
+        subprocess.Popen([sys.executable, "-P", str(ls.HERE / "lab.py")], cwd=str(ls.ROOT))
+        self.close()
+
+    def send_tool(self):
+        self.lab.send_tool(self.tool.get())
+
+    def on_key(self, e):
+        """Shortcuts. They do nothing while a text field has the focus."""
+        if e.widget.winfo_class() in ("TEntry", "Entry", "TSpinbox", "Spinbox", "TCombobox", "Text", "Listbox"):
+            return
+        key = e.keysym.lower()
+        views = {"1": (90, 0), "2": (0, 0), "3": (180, 0), "4": (90, 85)}
+        tools = {"o": "orbit", "s": "select", "j": "pick joint", "m": "move collider"}
+        if key == "space":
+            self.toggle_play()
+        elif key == "r":
+            self.restart()
+        elif key == "f":
+            self.v_freeze.set(not self.v_freeze.get())
+            self.lab.freeze_body = self.v_freeze.get()
+        elif key in ("bracketleft", "bracketright"):
+            steps = [0.05, 0.1, 0.25, 0.5, 1.0, 1.5]
+            now = float(self.v_time.get())
+            nearest = min(range(len(steps)), key=lambda i: abs(steps[i] - now))
+            self.set_time(steps[max(0, min(len(steps) - 1, nearest + (1 if key == "bracketright" else -1)))])
+        elif key == "period":
+            self.step_once()
+        elif key in views:
+            self.set_view(*views[key])
+        elif key in tools:
+            self.tool.set(tools[key])
+            self.send_tool()
+
+    # ---- the picture inside this window, same process and same thread ----
+    def start_embedded(self):
+        import lab_view
+        self.holder = tk.Frame(self.root, width=640, height=480, bg="#181818")
+        self.holder.grid(row=1, column=0, sticky="nsew")
+        self.root.update()
+        self.viewer = lab_view.Viewer(self.embed_folder, self.embed_conn, parent=self.holder.winfo_id())
+        self.holder.bind("<Configure>", lambda e: self.viewer.resize(e.width, e.height))
+        self.viewer.resize(self.holder.winfo_width(), self.holder.winfo_height())
+        self.pump()
+
+    def pump(self):
+        if self.viewer.frame():
+            self.root.after(1, self.pump)
+        else:
+            self.viewer.close()
+            self.root.destroy()
 
     # ---- the loop ----
     def tick(self):
-        if self.playing:
-            self.lab.advance(1.0 / 60.0)
-        self.draw()
-        self.root.after(16, self.tick)
+        """Read what the viewer says. The panel does no drawing, so this is cheap."""
+        try:
+            while self.conn.poll():
+                self.on_message(self.conn.recv())
+        except (EOFError, OSError):
+            self.root.destroy()
+            return
+        self.root.after(30, self.tick)
 
-    def draw(self):
-        im = self.lab.render(self.box)
-        self.photo = ImageTk.PhotoImage(im)
-        self.canvas.itemconfigure(self.image_id, image=self.photo)
-        worst = self.lab.worst
-        bad = ", ".join(f"{i}:{w:.3f}" for i, w in sorted(worst.items()) if w > 0.003)
-        err = f"  FILE REFUSED: {self.lab.error}" if self.lab.error else ""
-        self.status.configure(text=f"t {self.lab.t:5.2f} s  deepest hit: {bad or 'none'}{err}")
+    def on_message(self, msg):
+        name = msg[0]
+        if name == "status":
+            _, self.lab.t, self.lab.worst, self.lab.error = msg
+            bad = ", ".join(f"{i}:{w:.3f}" for i, w in sorted(self.lab.worst.items()) if w > 0.003)
+            err = f"  FILE REFUSED: {self.lab.error}" if self.lab.error else ""
+            if not self.scrubbing:
+                self.v_pos.set(min(self.lab.t, POSITION_MAX))
+            note = f"     {self.note}" if time.time() < self.note_until else ""
+            self.status.configure(text=f"Time {self.lab.t:5.2f} s     Deepest hit: {bad or 'none'}{err}{note}")
+        elif name == "joint":
+            self.select_joint(msg[1])
+        elif name == "collider":
+            self.col_tree.selection_set(str(msg[1]))
+        elif name == "colliders":
+            self.lab.model.colliders[:] = msg[1]
+            self.refresh_colliders(msg[2])
+            self.refresh_chains(self.current())
+            self.on_col_select(None)
+        elif name == "selected":
+            self.sel_label.configure(text=f"{msg[1]} vertices selected")
+        elif name == "saved":
+            if msg[1]:
+                messagebox.showerror("Save", f"The game would refuse this model:\n{msg[1]}\nNothing was written.")
+            else:
+                messagebox.showinfo("Save", "Saved to every part. The first save of a part also made a copy named NAME.csm.bak.")
+        elif name == "history":
+            self.show_history(msg[1], msg[2], msg[3])
+        elif name == "restored":
+            self.lab.model.chains[:] = msg[1]
+            self.lab.model.colliders[:] = msg[2]
+            keep = self.current()
+            self.refresh_chains(keep)
+            self.refresh_colliders(self.lab.selected_collider)
+            self.on_chain_select(None)
+            self.on_col_select(None)
+        elif name == "backups":
+            self.show_backups(msg[1])
+        elif name == "note":
+            self.note, self.note_until = msg[1], time.time() + 6.0
+        elif name == "closed":
+            self.root.destroy()
+
+    def close(self):
+        try:
+            self.conn.send(("quit",))
+        except (OSError, BrokenPipeError):
+            pass
+        self.root.destroy()
 
     def step_once(self):
         self.playing = False
         self.v_play.set("Play")
+        self.lab.play(False)
         self.lab.advance(1.0 / 60.0)
 
     def toggle_play(self):
         self.playing = not self.playing
         self.v_play.set("Pause" if self.playing else "Play")
+        self.lab.play(self.playing)
 
     def restart(self):
         self.lab.reset()
@@ -211,61 +682,10 @@ class App:
     def set_flags(self):
         self.lab.use_floor = self.v_floor.get()
         self.lab.forward = -1.0 if self.v_back.get() else 1.0
-        self.lab.show_bones = self.v_bones.get()
         self.lab.reset()
 
     def set_view(self, az, el):
-        self.lab.view.az, self.lab.view.el = az, el
-
-    # ---- the mouse ----
-    def on_press(self, e):
-        tool = self.tool.get()
-        self.drag = (e.x, e.y)
-        if tool == "pick joint":
-            self.select_joint(self.lab.pick_joint(e.x, e.y))
-        elif tool == "move collider":
-            k = self.lab.pick_collider(e.x, e.y)
-            if k is not None:
-                self.col_tree.selection_set(str(k))
-                self.moving = k
-        elif tool == "select":
-            self.box = (e.x, e.y, e.x, e.y)
-
-    def on_move(self, e):
-        tool = self.tool.get()
-        if tool == "orbit" and self.drag:
-            v = self.lab.view
-            v.az -= (e.x - self.drag[0]) * 0.5
-            v.el = max(-89, min(89, v.el + (e.y - self.drag[1]) * 0.5))
-            self.drag = (e.x, e.y)
-        elif tool == "select" and self.box:
-            self.box = (self.box[0], self.box[1], e.x, e.y)
-        elif tool == "move collider" and self.drag and getattr(self, "moving", None) is not None:
-            self.lab.move_collider(self.moving, e.x - self.drag[0], e.y - self.drag[1])
-            self.drag = (e.x, e.y)
-
-    def on_release(self, e):
-        if self.tool.get() == "move collider" and getattr(self, "moving", None) is not None:
-            k, self.moving = self.moving, None
-            self.after_collider_change(k)
-            self.on_col_select(None)
-        if self.tool.get() == "select" and self.box:
-            ids = self.lab.vertices_in(self.box)
-            self.selection = ids
-            self.sel_label.configure(text=f"{len(ids)} vertices selected")
-            self.box = None
-            self.lab.selection_marks = ids
-        self.drag = None
-
-    def on_press_pan(self, e):
-        self.pan0 = (e.x, e.y)
-
-    def on_move_pan(self, e):
-        self.lab.view.pan += np.array([e.x - self.pan0[0], e.y - self.pan0[1]])
-        self.pan0 = (e.x, e.y)
-
-    def on_wheel(self, e):
-        self.lab.view.zoom *= 1.1 if e.delta > 0 else 1 / 1.1
+        self.lab.set_view(az, el)
 
     # ---- joints and weights ----
     def select_joint(self, j):
@@ -288,14 +708,13 @@ class App:
         self.lab.show_weight = self.v_show_weight.get()
 
     def give_weight(self):
-        self.lab.assign(self.selection, int(self.v_joint.get()), float(self.v_amount.get()))
+        self.lab.assign(None, int(self.v_joint.get()), float(self.v_amount.get()))
 
     def undo_weight(self):
         self.lab.undo_weights()
 
     def clear_selection(self):
-        self.selection = np.zeros(0, int)
-        self.sel_label.configure(text="0 vertices selected")
+        self.lab.clear_selection()
 
     def refresh_joints(self):
         m = self.lab.model
@@ -344,7 +763,7 @@ class App:
         c["stiffness"], c["drag"], c["gravity"] = float(self.v_stiff.get()), float(self.v_drag.get()), float(self.v_grav.get())
         angle = float(self.v_angle.get())
         c["max_angle"] = 0.0 if angle < 5.0 else angle
-        self.changed_spring(i)
+        self.changed_spring(i, label=f"Chain {i}: values")
 
     def on_mask_edit(self):
         i = self.current()
@@ -354,7 +773,7 @@ class App:
         for k in self.mask_list.curselection():
             mask |= 1 << k
         self.lab.model.chains[i]["mask"] = mask
-        self.changed_spring(i)
+        self.changed_spring(i, label=f"Chain {i}: colliders")
 
     def set_mask(self, on):
         i = self.current()
@@ -362,7 +781,7 @@ class App:
             return
         n = len(self.lab.model.colliders)
         self.lab.model.chains[i]["mask"] = (1 << n) - 1 if on else 0
-        self.changed_spring(i)
+        self.changed_spring(i, label=f"Chain {i}: {'all' if on else 'no'} colliders")
         self.on_chain_select(None)
 
     def apply_joints(self):
@@ -372,10 +791,10 @@ class App:
         try:
             joints = [int(x) for x in self.v_joints.get().replace(" ", "").split(",") if x != ""]
         except ValueError:
-            messagebox.showerror("Joints", "Write joint numbers with commas, for example 40,52,74")
+            messagebox.showerror("Joints", "Write the joint numbers with commas. Example: 40,52,74")
             return
         self.lab.model.chains[i]["joints"] = joints
-        self.changed_spring(i)
+        self.changed_spring(i, label=f"Chain {i}: joints")
 
     def new_chain(self):
         m = self.lab.model
@@ -389,7 +808,7 @@ class App:
             messagebox.showinfo("New chain", "The selected joint has no child. Pick a joint that has children, or write the joints by hand.")
             return
         m.chains.append({"joints": joints, "stiffness": 0.5, "drag": 0.2, "gravity": 2.0, "mask": 0, "max_angle": 0.0})
-        self.changed_spring(len(m.chains) - 1, structure=True)
+        self.changed_spring(len(m.chains) - 1, structure=True, label="New chain")
 
     def delete_chain(self):
         i = self.current()
@@ -397,7 +816,7 @@ class App:
             return
         del self.lab.model.chains[i]
         self.lab.selected_chain = None
-        self.changed_spring(None, structure=True)
+        self.changed_spring(None, structure=True, label=f"Delete chain {i}")
 
     def copy_to_same_root(self):
         """Give the values and the mask of this chain to every chain that starts at the same pivot and is named by the same bone group (same pivot)."""
@@ -409,11 +828,11 @@ class App:
         for c in m.chains:
             if c is not src and c["joints"][0] == src["joints"][0]:
                 c.update(stiffness=src["stiffness"], drag=src["drag"], gravity=src["gravity"], mask=src["mask"], max_angle=src.get("max_angle", 0.0))
-        self.changed_spring(i)
+        self.changed_spring(i, label=f"Chain {i}: copy to group")
 
-    def changed_spring(self, keep, structure=False):
+    def changed_spring(self, keep, structure=False, label="Edit chains"):
         self.lab.model.dirty_spring = True
-        self.lab.rebuild()
+        self.lab.rebuild(label)
         self.refresh_chains(keep)
 
     # ---- colliders ----
@@ -444,10 +863,10 @@ class App:
         try:
             c = {"joint": int(self.cv["joint"].get()), "offset": [float(self.cv[a].get()) for a in "xyz"], "radius": float(self.cv["r"].get())}
         except ValueError:
-            messagebox.showerror("Collider", "A number is not valid.")
+            messagebox.showerror("Collider", "One of the numbers is not valid.")
             return
         self.lab.model.colliders[k] = c
-        self.after_collider_change(k)
+        self.after_collider_change(k, f"Collider {k}: values")
 
     def new_collider(self):
         m = self.lab.model
@@ -455,34 +874,46 @@ class App:
             messagebox.showinfo("Colliders", "A model has at most 32 colliders.")
             return
         m.colliders.append({"joint": self.lab.selected_joint, "offset": [0.0, 0.0, 0.0], "radius": 0.08})
-        self.after_collider_change(len(m.colliders) - 1)
+        self.after_collider_change(len(m.colliders) - 1, "New collider")
 
     def delete_collider(self):
         sel = self.col_tree.selection()
         if sel:
             self.lab.model.remove_collider(int(sel[0]))
             self.lab.selected_collider = None
-            self.after_collider_change(None)
+            self.after_collider_change(None, f"Delete collider {sel[0]}")
 
-    def after_collider_change(self, keep):
+    def after_collider_change(self, keep, label="Edit colliders"):
         self.lab.model.dirty_spring = True
-        self.lab.rebuild()
+        self.lab.rebuild(label)
         self.refresh_colliders(keep)
         self.refresh_chains(self.current())
         self.on_chain_select(None)
 
     # ---- save ----
     def save(self):
-        try:
-            self.lab.save()
-        except ValueError as error:
-            messagebox.showerror("Save", f"The game would refuse this model:\n{error}\nNothing was written.")
-            return
-        messagebox.showinfo("Save", "Saved to every part. A copy of each first file is NAME.csm.bak.")
+        self.lab.save()
 
     def run(self):
         self.root.mainloop()
 
 
-def run(lab):
-    App(lab).run()
+def run_embedded(folder):
+    """The default. One window, one process, one thread: Tk and the OpenGL picture share the loop."""
+    ctx = multiprocessing.get_context("spawn")
+    mine, theirs = ctx.Pipe()
+    App.embed_conn = theirs
+    App(RemoteLab(folder, mine), mine, embed_folder=folder).run()
+
+
+def run(folder):
+    """Start the picture process, then the panel in this process."""
+    import lab_view
+    ctx = multiprocessing.get_context("spawn")
+    mine, theirs = ctx.Pipe()
+    viewer = ctx.Process(target=lab_view.main, args=(folder, theirs), daemon=True)
+    viewer.start()
+    App(RemoteLab(folder, mine), mine).run()
+    viewer.join(timeout=2)
+    if viewer.is_alive():
+        viewer.terminate()

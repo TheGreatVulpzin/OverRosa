@@ -1,4 +1,4 @@
-"""The spring lab: a desktop tool to tune the spring bones, the colliders and the skin weights of a model (slice S5c).
+"""RosaModelLab (RML), the spring lab: a desktop tool to tune the spring bones, the colliders and the skin weights of a model (slice S5c).
 
 Usage:
   python -P tools/spring_lab/lab.py FOLDER                         open the tool (FOLDER holds model/*.csm)
@@ -8,7 +8,7 @@ Build the library once with tools/spring_lab/build.cmd. The tool runs the spring
 canned motion of the body, so what you see is what the game does. It draws the colliders (spheres) and the chains over the model, and marks a
 segment red when it is inside a collider that its chain should hit. Changes show at once. "Save" writes the chains, the colliders and the
 weights to every part, after the checker of the game accepted each file. The first save makes a copy NAME.csm.bak of each part.
-It needs numpy, Pillow and tkinter. Joint names are optional: put one name for each joint, a line each, in FOLDER/joint_names.txt.
+The window needs numpy, Pillow, tkinter, moderngl and glfw (lab_view.py draws with OpenGL, lab_ui.py is the control panel). The --shot mode needs only numpy and Pillow. Joint names are optional: put one name for each joint, a line each, in FOLDER/joint_names.txt.
 """
 import argparse
 import math
@@ -27,10 +27,30 @@ BODY = (150, 150, 150)
 IMAGE = 560
 
 
+_FAST_INK = {}
+
+
+def fast_ink():
+    """True when the core of PIL takes the packed ink that draw_solid builds. The check runs one time. When it fails, draw_solid uses the public call."""
+    if "ok" not in _FAST_INK:
+        try:
+            a = Image.new("RGB", (8, 8), (0, 0, 0))
+            b = a.copy()
+            tri = [1, 1, 6, 1, 3, 6]
+            ImageDraw.Draw(a, "RGBA").polygon(tri, fill=(10, 200, 30, 255))
+            packed = np.array([10 | (200 << 8) | (30 << 16) | (255 << 24)], np.uint32).view(np.int32)[0]
+            ImageDraw.Draw(b).draw.draw_polygon(tri, int(packed), 1)
+            _FAST_INK["ok"] = a.tobytes() == b.tobytes()
+        except Exception:
+            _FAST_INK["ok"] = False
+    return _FAST_INK["ok"]
+
+
 class View:
     def __init__(self):
         self.az, self.el, self.zoom, self.center = 90.0, 0.0, 330.0, np.array([0.0, 0.0, 0.0])
         self.pan = np.zeros(2)
+        self.size = (IMAGE, IMAGE)
 
     def matrix(self):
         a, e = math.radians(self.az), math.radians(self.el)
@@ -41,8 +61,8 @@ class View:
     def project(self, p):
         """Screen x, y and depth of points (n, 3)."""
         q = (np.asarray(p) - self.center - getattr(self, "follow", 0.0)) @ self.matrix().T
-        x = IMAGE / 2 + self.pan[0] + q[:, 0] * self.zoom
-        y = IMAGE / 2 + self.pan[1] - q[:, 1] * self.zoom
+        x = self.size[0] / 2 + self.pan[0] + q[:, 0] * self.zoom
+        y = self.size[1] / 2 + self.pan[1] - q[:, 1] * self.zoom
         return x, y, q[:, 2]
 
 
@@ -61,6 +81,15 @@ class Lab:
         self.draw_mode = "points"
         self.motion, self.speed, self.forward, self.use_floor = "run forward", 6.0, 1.0, True
         self.sim = None
+        # What the picture shows, and how opaque each part is (0 to 1). The picture window reads these.
+        self.show_model, self.model_opacity = True, 1.0
+        self.show_colliders, self.collider_opacity = True, 1.0
+        self.show_chains, self.chain_opacity = True, 1.0
+        self.show_bones, self.bones_opacity = False, 0.4
+        self.show_joint = True
+        # Freeze body: the pose of the body stops at the time when you turn it on, but the clock and the springs keep running.
+        self.freeze_body, self.pose_t = False, None
+        self.only_selected_chain, self.only_chain_colliders = False, False
         self.worst = {}
         lo, hi = self.verts.min(axis=0), self.verts.max(axis=0)
         self.view.center = (lo + hi) / 2
@@ -96,30 +125,72 @@ class Lab:
         self.find_rest_touch()
         self.reset()
 
+    @staticmethod
+    def segment_distances(places, centers, a, b):
+        """Distance from each collider center (k, 3) to each segment a[i] to b[i] (matrix of s by k). One numpy pass, no Python loop."""
+        p = places[a]
+        d = places[b] - p
+        rel = centers[None, :, :] - p[:, None, :]
+        t = np.einsum("ski,si->sk", rel, d) / np.maximum(np.einsum("si,si->s", d, d), 1e-12)[:, None]
+        t = np.clip(t, 0.0, 1.0)
+        return np.linalg.norm(p[:, None, :] + d[:, None, :] * t[:, :, None] - centers[None, :, :], axis=2)
+
+    def build_segments(self):
+        """The segments of all chains as flat arrays, so the check of the hits is one numpy pass. Rebuilt with the simulation."""
+        owner, first, second = [], [], []
+        self.chain_rows = []
+        for i, c in enumerate(self.model.chains):
+            self.chain_rows.append(len(c["joints"]) - 1 if len(c["joints"]) > 1 else 0)
+            for a, b in zip(c["joints"][:-1], c["joints"][1:]):
+                owner.append(i)
+                first.append(a)
+                second.append(b)
+        self.seg_owner = np.array(owner, np.int64)
+        self.seg_a = np.array(first, np.int64)
+        self.seg_b = np.array(second, np.int64)
+        k = len(self.model.colliders)
+        bits = np.arange(k, dtype=np.int64)
+        masks = np.array([c["mask"] for c in self.model.chains], np.int64)
+        self.seg_mask = ((masks[self.seg_owner][:, None] >> bits[None, :]) & 1).astype(bool) if len(owner) else np.zeros((0, k), bool)
+        self.seg_radius = np.array([c["radius"] for c in self.model.colliders], np.float64)
+
+    def apply_spring(self, chains, colliders):
+        """Take the chains and the colliders that the control panel edited, and start a new simulation."""
+        self.model.chains[:] = chains
+        self.model.colliders[:] = colliders
+        self.model.dirty_spring = True
+        self.rebuild()
+
     def find_rest_touch(self):
         """The (chain, segment, collider) triples that touch at rest (hair in the head, a tail in the hips). The game leaves them alone, so the check does too."""
-        self.rest_touch = set()
-        for i, c in enumerate(self.model.chains):
-            for s, (a, b) in enumerate(zip(c["joints"][:-1], c["joints"][1:])):
-                p, d = self.rest_world[a], self.rest_world[b] - self.rest_world[a]
-                for k, cl in enumerate(self.model.colliders):
-                    center = self.rest_world[cl["joint"]] + np.array(cl["offset"])
-                    t = np.clip(np.dot(center - p, d) / max(np.dot(d, d), 1e-12), 0, 1)
-                    if np.linalg.norm(p + d * t - center) < cl["radius"] + 0.015:
-                        self.rest_touch.add((i, s, k))
+        self.build_segments()
+        k = len(self.model.colliders)
+        self.rest_touch = np.zeros((len(self.seg_a), k), bool)
+        if len(self.seg_a) and k:
+            centers = np.array([self.rest_world[c["joint"]] + np.array(c["offset"]) for c in self.model.colliders])
+            self.rest_touch = self.segment_distances(self.rest_world, centers, self.seg_a, self.seg_b) < self.seg_radius[None, :] + 0.015
+        self.seg_active = self.seg_mask & ~self.rest_touch
 
     def reset(self):
         self.t = 0.0
+        self.pose_t = None
         self.sim.reset()
         self.worst = {}
         self.out = None
+        self.out_prev = None
         self.advance(0.0)
 
     def advance(self, seconds):
         steps = max(1, int(round(seconds * 60))) if seconds > 0 else 1
         self.sim.floor(self.floor_height if self.use_floor else None)
         for _ in range(steps):
-            pos, yaw, phase, amount = ls.motion_state(self.motion, self.t, self.speed, self.forward)
+            if self.freeze_body:
+                if self.pose_t is None:
+                    self.pose_t = self.t
+            else:
+                self.pose_t = None
+            pos, yaw, phase, amount = ls.motion_state(self.motion, self.t if self.pose_t is None else self.pose_t, self.speed, self.forward)
+            self.out_prev = self.out if self.out is not None else None
             self.out = self.sim.step(self.rig.pose(pos, yaw, phase, amount)).astype(np.float64)
             self.t += 1.0 / 60.0 if seconds > 0 else 0.0
             self.measure()
@@ -138,52 +209,46 @@ class Lab:
 
     def segment_depths(self):
         """For each chain, for each segment: how deep it is inside the colliders that the chain hits (0 when it is out)."""
-        places = self.joint_places()
-        centers = self.collider_centers()
-        depths = []
-        for i, c in enumerate(self.model.chains):
-            row = []
-            for s, (a, b) in enumerate(zip(c["joints"][:-1], c["joints"][1:])):
-                p, q = places[a], places[b]
-                d = q - p
-                deep = 0.0
-                for k, cl in enumerate(self.model.colliders):
-                    if not (c["mask"] >> k) & 1 or (i, s, k) in self.rest_touch:
-                        continue
-                    t = np.clip(np.dot(centers[k] - p, d) / max(np.dot(d, d), 1e-12), 0, 1)
-                    gap = np.linalg.norm(p + d * t - centers[k]) - cl["radius"]
-                    deep = max(deep, -gap)
-                row.append(deep)
-            depths.append(row)
-        return depths
+        if not len(self.seg_a) or not len(self.seg_radius):
+            flat = np.zeros(len(self.seg_a))
+        else:
+            gap = self.segment_distances(self.joint_places(), self.collider_centers(), self.seg_a, self.seg_b) - self.seg_radius[None, :]
+            flat = np.maximum(np.where(self.seg_active, -gap, 0.0).max(axis=1), 0.0)
+        out, at = [], 0
+        for n in self.chain_rows:
+            out.append(flat[at:at + n].tolist())
+            at += n
+        return out
 
     def measure(self):
-        for i, row in enumerate(self.segment_depths()):
+        self.depths = self.segment_depths()
+        for i, row in enumerate(self.depths):
             self.worst[i] = max(self.worst.get(i, 0.0), max(row, default=0.0))
 
     # ---- the picture ----
     def skinned(self):
+        """The skinned vertices. The four weights blend the joint matrices of each vertex first, then one product moves the vertex."""
         R = self.out[:, :9].reshape(-1, 3, 3)
-        T = self.out[:, 9:]
-        pos = np.zeros_like(self.verts)
-        for k in range(4):
-            j = self.joint[:, k]
-            pos += self.weight[:, k:k + 1] * (np.einsum("nij,nj->ni", R[j], self.verts) + T[j])
-        return pos
+        affine = np.concatenate([R, self.out[:, 9:, None]], axis=2).reshape(-1, 12)
+        m = np.einsum("nk,nkc->nc", self.weight, affine[self.joint]).reshape(-1, 3, 4)
+        return np.einsum("nij,nj->ni", m[:, :, :3], self.verts) + m[:, :, 3]
 
     def colors(self):
         n = len(self.verts)
-        col = np.tile(np.array(BODY, np.uint8), (n, 1))
         top = self.joint[np.arange(n), self.weight.argmax(axis=1)]
+        table = np.tile(np.array(BODY, np.uint8), (self.model.joints, 1))
         owner = {}
         for i, c in enumerate(self.model.chains):
             for j in c["joints"][1:]:
                 owner[j] = i
         for j, i in owner.items():
+            if not 0 <= j < len(table):
+                continue
             base = np.array(PALETTE[i % len(PALETTE)], np.float64)
             if self.selected_chain is not None and i != self.selected_chain:
                 base = base * 0.55 + 70
-            col[top == j] = base.astype(np.uint8)
+            table[j] = base.astype(np.uint8)
+        col = table[top]
         if self.show_weight:
             w = (self.weight * (self.joint == self.selected_joint)).sum(axis=1)
             col = np.stack([40 + 215 * w, 40 + 60 * (1 - w), 60 + 60 * (1 - w)], axis=1).astype(np.uint8)
@@ -210,7 +275,7 @@ class Lab:
         im = Image.fromarray(img)
         draw = ImageDraw.Draw(im, "RGBA")
         if self.draw_mode != "points":
-            self.draw_solid(draw, pos, x, y, z, col)
+            self.draw_solid(im, draw, pos, x, y, z, col)
         centers = self.collider_centers()
         cx, cy, _ = v.project(centers) if len(centers) else (np.zeros(0), np.zeros(0), None)
         hit_all = set()
@@ -228,7 +293,7 @@ class Lab:
             draw.ellipse([cx[k] - r, cy[k] - r, cx[k] + r, cy[k] + r], outline=outline, fill=fill)
         places = self.joint_places()
         px, py, _ = v.project(places)
-        depths = self.segment_depths()
+        depths = self.depths
         for i, c in enumerate(self.model.chains):
             if self.selected_chain is not None and i != self.selected_chain and self.selected_chain >= 0:
                 width, alpha = 1, 90
@@ -258,7 +323,7 @@ class Lab:
         d = (px - mx) ** 2 + (py - my) ** 2
         return int(d.argmin())
 
-    def draw_solid(self, draw, pos, x, y, z, vcol):
+    def draw_solid(self, im, draw, pos, x, y, z, vcol):
         """Triangles from the back to the front, flat shaded. In the mode "textured" the color is the texture at the middle of the triangle."""
         at = 0
         tris, colors, depth = [], [], []
@@ -283,9 +348,23 @@ class Lab:
             depth.append((z[t[:, 0]] + z[t[:, 1]] + z[t[:, 2]]) / 3.0)
             at += len(part.verts)
         tris, colors, depth = np.concatenate(tris), np.concatenate(colors), np.concatenate(depth)
-        for n in np.argsort(-depth):
-            i, j, k = tris[n]
-            draw.polygon([(x[i], y[i]), (x[j], y[j]), (x[k], y[k])], fill=tuple(int(v) for v in colors[n]) + (255,))
+        xs, ys = x[tris], y[tris]
+        order = np.argsort(-depth)
+        # One conversion of the whole array is much cheaper than one per triangle.
+        poly = np.stack([xs[order], ys[order]], axis=2).reshape(-1, 6).tolist()
+        rgb = colors[order].astype(np.int64)
+        if fast_ink():
+            # The ink of PIL is a signed 32 bit number with the bytes r, g, b, a. Packing it here skips three Python calls for each triangle.
+            packed = (rgb[:, 0] | (rgb[:, 1] << 8) | (rgb[:, 2] << 16) | (255 << 24)).astype(np.uint32).view(np.int32).tolist()
+            # Every triangle is opaque, so the plain RGB drawing gives the same pixels as the blending one, and it is faster.
+            core = ImageDraw.Draw(im).draw.draw_polygon
+            for xy, k in zip(poly, packed):
+                core(xy, k, 1)
+            return
+        fill = [tuple(f) + (255,) for f in rgb.tolist()]
+        polygon = draw.polygon
+        for xy, f in zip(poly, fill):
+            polygon(xy, fill=f)
 
     def pick_collider(self, mx, my):
         centers = self.collider_centers()
@@ -360,7 +439,7 @@ def run_shot(args):
 
 def main(argv):
     parser = argparse.ArgumentParser(description="Tune spring bones, colliders and weights.")
-    parser.add_argument("folder")
+    parser.add_argument("folder", nargs="?", help="the model folder (model/*.csm). Without it the tool asks for a folder")
     parser.add_argument("--shot")
     parser.add_argument("--motion", default="run forward", choices=ls.MOTIONS)
     parser.add_argument("--time", type=float, default=2.0)
@@ -368,13 +447,30 @@ def main(argv):
     parser.add_argument("--az", type=float, default=90.0)
     parser.add_argument("--el", type=float, default=0.0)
     parser.add_argument("--chain", type=int)
+    parser.add_argument("--separate", action="store_true", help="two windows in two processes: the picture and the controls")
     parser.add_argument("--draw", default="points", choices=["points", "solid", "textured"])
     args = parser.parse_args(argv)
     if args.shot:
+        if not args.folder:
+            parser.error("--shot needs a folder")
         run_shot(args)
         return 0
     import lab_ui
-    lab_ui.run(Lab(args.folder))
+    try:
+        if args.folder:
+            args.folder = str(lm.find_model_folder(args.folder))
+        else:
+            args.folder = lab_ui.choose_folder()
+            if not args.folder:
+                return 0
+        lab_ui.remember(args.folder)
+        (lab_ui.run if args.separate else lab_ui.run_embedded)(args.folder)
+    except Exception as why:  # noqa: BLE001 - the tool has no console, so the window must say what failed
+        from tkinter import messagebox
+        import traceback
+        traceback.print_exc()
+        messagebox.showerror("RosaModelLab", f"The tool could not start:\n{why}")
+        return 1
     return 0
 
 

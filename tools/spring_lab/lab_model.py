@@ -61,8 +61,27 @@ def build_spring(chains, colliders):
     return out
 
 
+def find_model_folder(path):
+    """The folder that holds model/*.csm, found from the folder that the user chose. It takes the folder itself, the folder model, or a folder
+    with one model inside. A ValueError carries a message that says what is wrong and what to choose."""
+    path = Path(path)
+    if not path.is_dir():
+        raise ValueError(f"The folder does not exist:\n{path}")
+    if list((path / "model").glob("*.csm")):
+        return path
+    if list(path.glob("*.csm")):
+        return path.parent
+    inside = sorted(d for d in path.iterdir() if d.is_dir() and list((d / "model").glob("*.csm")))
+    if len(inside) == 1:
+        return inside[0]
+    if len(inside) > 1:
+        names = ", ".join(d.name for d in inside[:6])
+        raise ValueError(f"This folder holds {len(inside)} models ({names}).\nChoose the folder of one model.")
+    raise ValueError("This folder has no model.\nChoose the folder that holds a folder named model, with the .csm files in it.\nExample: work\\avatar\\fit24")
+
+
 class Part:
-    def __init__(self, path):
+    def __init__(self, path, textures=True):
         self.path = Path(path)
         self.chunks = read_chunks(self.path.read_bytes())
         body = dict(self.chunks)
@@ -75,7 +94,7 @@ class Part:
         self.uv = np.frombuffer(body[b"TEXC"], dtype="<f4").reshape(-1, 3, 2).astype(np.float64) if b"TEXC" in body and len(body[b"TEXC"]) == 24 * len(self.tris) else None
         self.texture = None
         png = self.path.parent.parent / "data" / "texture" / (self.path.stem + ".png")
-        if png.exists():
+        if textures and png.exists():
             from PIL import Image
             self.texture = np.asarray(Image.open(png).convert("RGB"))
 
@@ -103,12 +122,12 @@ class Part:
 
 
 class Model:
-    def __init__(self, folder):
+    def __init__(self, folder, textures=True):
         self.folder = Path(folder)
         files = sorted((self.folder / "model").glob("*.csm"))
         if not files:
             raise ValueError("no model/*.csm file in the folder")
-        self.parts = [Part(f) for f in files]
+        self.parts = [Part(f, textures) for f in files]
         sp = dict(self.parts[0].chunks).get(b"SPRG")
         self.chains, self.colliders = parse_spring(sp) if sp else ([], [])
         limits = dict(self.parts[0].chunks).get(b"SPLM")
