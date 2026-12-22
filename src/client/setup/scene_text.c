@@ -6,6 +6,7 @@
 
 #include "client.h"
 #include "render/draw2d.h"
+#include "render/font_letters.h"
 #include "render/text.h"
 #include "sr_runtime.h"
 #include "textures/opengl.h"
@@ -173,6 +174,7 @@ static void put(Shown *slot, const WireText *message)
     slot->start_ms = now_ms();
     slot->until_ms = slot->start_ms + (uint32_t)message->tenths * TENTH_MS;
     slot->message = *message;
+    font_letters(message->text, slot->message.text, sizeof slot->message.text);
 }
 
 /* Add a message to a list that keeps the newest "count" messages: a full list loses its oldest message. */

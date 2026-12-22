@@ -13,6 +13,7 @@
 #include "render/map.h"
 #include "render/text.h"
 #include "render/view.h"
+#include "setup/scene_packets.h"
 #include "sr_runtime.h"
 #include "textures/opengl.h"
 
@@ -38,9 +39,11 @@ void resetgame_client_light(void)
     cl_data_light_position[3] = 0.0f;
 }
 
-/* Draw the map and the shadow volumes of the sectors of the new level. */
+/* Draw the map and the shadow volumes of the sectors of the new level. The game set the number of the round and event 0 before this call, so the
+ * scene of a server starts its count here. */
 void resetgame_client_level_built(void)
 {
+    scene_round_started();
     rendermap();
     render_buildareasectorshadow();
 }

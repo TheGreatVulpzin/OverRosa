@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "asset_registry.h"
+#include "utf8.h"
 
 /* The bits of the exponent of a float. All bits set means infinity or not a number. */
 #define FLOAT_EXPONENT_BITS 0x7f800000u
@@ -103,7 +104,13 @@ int wire_items_read(const uint8_t *packet, size_t length, size_t core, WireItems
                 return 0;
             found.has_token = 1;
             memcpy(found.token, value, WIRE_TOKEN_SIZE);
-        } else if (id == WIRE_ITEM_FEATURES && size != 4) {
+        } else if (id == WIRE_ITEM_POINT) {
+            if (size != 4)
+                return 0;
+            found.has_point = 1;
+            found.point.round = get16(value);
+            found.point.event = get16(value + 2);
+        } else if ((id == WIRE_ITEM_FEATURES && size != 4) || (id == WIRE_ITEM_TEXT && size == 0)) {
             return 0;
         }
         at += 2 + (size_t)size;
@@ -156,16 +163,30 @@ size_t wire_item_add(uint8_t *packet, size_t room, size_t length, size_t core, u
     return length + 2 + size;
 }
 
-size_t wire_stamp(uint8_t *packet, size_t room, size_t length, size_t core, uint16_t sequence, const uint8_t *token)
+size_t wire_stamp(uint8_t *packet, size_t room, size_t length, const WireStamp *stamp)
 {
-    uint8_t number[2];
+    const size_t core = wire_core_size(wire_type(packet, length));
+    uint8_t value[4];
 
-    number[0] = (uint8_t)sequence;
-    number[1] = (uint8_t)(sequence >> 8);
-    length = wire_item_add(packet, room, length, core, WIRE_ITEM_SEQUENCE, number, 2);
-    if (length != 0 && token != NULL)
-        length = wire_item_add(packet, room, length, core, WIRE_ITEM_TOKEN, token, WIRE_TOKEN_SIZE);
+    if (core == 0)
+        return 0;
+    if (stamp->sequence != 0) {
+        put16(value, stamp->sequence);
+        length = wire_item_add(packet, room, length, core, WIRE_ITEM_SEQUENCE, value, 2);
+    }
+    if (length != 0 && stamp->token != NULL)
+        length = wire_item_add(packet, room, length, core, WIRE_ITEM_TOKEN, stamp->token, WIRE_TOKEN_SIZE);
+    if (length != 0 && stamp->point != NULL) {
+        put16(value, stamp->point->round);
+        put16(value + 2, stamp->point->event);
+        length = wire_item_add(packet, room, length, core, WIRE_ITEM_POINT, value, 4);
+    }
     return length;
+}
+
+const uint8_t *wire_session_token(const uint8_t session[WIRE_SESSION_SIZE])
+{
+    return session + WIRE_SESSION_SIZE - WIRE_TOKEN_SIZE;
 }
 
 /* ---- the ack of a state ---- */
@@ -248,6 +269,9 @@ int wire_state_info(const uint8_t *packet, size_t length, WireStateKey *key, uns
     case WIRE_TYPE_TAG:
         key->index = get16(packet + 6);
         *tenths = get16(packet + 10);
+        return 1;
+    case WIRE_TYPE_TAG_SHOW:
+        key->index = get16(packet + 5);
         return 1;
     default:
         return 0;
@@ -430,30 +454,43 @@ int wire_sound_read(const uint8_t *packet, size_t length, WireSound *sound)
     return 1;
 }
 
-/* The text is printable ASCII up to the first zero, and only zeros after it. The last byte is always 0. */
-static int text_ok(const char *text, int size)
+/* The text of a struct has an end mark inside its "size" bytes, and it follows the rule of utf8.h. */
+static int text_ok(const char *text, size_t size)
 {
-    int i, ended = 0;
+    const char *end = memchr(text, 0, size);
 
-    for (i = 0; i < size; i++) {
-        unsigned char c = (unsigned char)text[i];
-
-        if (c == 0)
-            ended = 1;
-        else if (ended || c < ' ' || c > '~')
-            return 0;
-    }
-    return ended;
+    return end != NULL && utf8_text_ok(text, (size_t)(end - text));
 }
 
-static int widget_text_ok(const char text[WIRE_WIDGET_TEXT_SIZE])
+/* Add the item text. An empty text has no item. */
+static size_t add_text(uint8_t *out, size_t room, size_t core, const char *text)
 {
-    return text_ok(text, WIRE_WIDGET_TEXT_SIZE);
+    const size_t length = strlen(text);
+
+    return length == 0 ? core : wire_item_add(out, room, core, core, WIRE_ITEM_TEXT, text, length);
+}
+
+/* Read the item text into a struct that is filled with zeros. Return 0 when the text does not fit. The caller checks the letters. */
+static int get_text(const uint8_t *packet, size_t length, size_t core, char *text, size_t size)
+{
+    WireItems items;
+    const uint8_t *value;
+    size_t count;
+
+    if (!wire_items_read(packet, length, core, &items))
+        return 0;
+    value = wire_item_find(&items, WIRE_ITEM_TEXT, &count);
+    if (value == NULL)
+        return 1;
+    if (count >= size || memchr(value, 0, count) != NULL)
+        return 0;
+    memcpy(text, value, count);
+    return 1;
 }
 
 static int widget_ok(const WireWidget *widget)
 {
-    if (widget->kind >= WIRE_WIDGET_KIND_COUNT || widget->slot >= WIRE_WIDGET_SLOTS || !widget_text_ok(widget->text))
+    if (widget->kind >= WIRE_WIDGET_KIND_COUNT || widget->slot >= WIRE_WIDGET_SLOTS || !text_ok(widget->text, sizeof widget->text))
         return 0;
     if (widget->kind == WIRE_WIDGET_CLEAR)
         return widget->tenths == 0 && widget->value == 0 && widget->text[0] == 0;
@@ -476,8 +513,7 @@ size_t wire_widget_write(uint8_t *out, size_t room, const WireWidget *widget)
     out[6] = widget->slot;
     put16(out + 7, widget->tenths);
     put16(out + 9, widget->value);
-    memcpy(out + 11, widget->text, WIRE_WIDGET_TEXT_SIZE);
-    return WIRE_WIDGET_SIZE;
+    return add_text(out, room, WIRE_WIDGET_SIZE, widget->text);
 }
 
 int wire_widget_read(const uint8_t *packet, size_t length, WireWidget *widget)
@@ -492,8 +528,7 @@ int wire_widget_read(const uint8_t *packet, size_t length, WireWidget *widget)
     read.slot = packet[6];
     read.tenths = get16(packet + 7);
     read.value = get16(packet + 9);
-    memcpy(read.text, packet + 11, WIRE_WIDGET_TEXT_SIZE);
-    if (!widget_ok(&read))
+    if (!get_text(packet, length, WIRE_WIDGET_SIZE, read.text, sizeof read.text) || !widget_ok(&read))
         return 0;
     *widget = read;
     return 1;
@@ -752,7 +787,7 @@ int wire_world_read(const uint8_t *packet, size_t length, WireWorld *world)
     return 1;
 }
 
-/* marker: kind (1), slot (1), tenths (2), place (12), color (3), text (16) */
+/* marker: kind (1), slot (1), tenths (2), place (12), color (3) */
 
 static int marker_ok(const WireMarker *marker)
 {
@@ -775,8 +810,7 @@ size_t wire_marker_write(uint8_t *out, size_t room, const WireMarker *marker)
     put16(out + 7, marker->tenths);
     put_floats(out + 9, marker->place, 3);
     memcpy(out + 21, marker->color, 3);
-    memcpy(out + 24, marker->text, WIRE_MARKER_TEXT_SIZE);
-    return WIRE_MARKER_SIZE;
+    return add_text(out, room, WIRE_MARKER_SIZE, marker->text);
 }
 
 int wire_marker_read(const uint8_t *packet, size_t length, WireMarker *marker)
@@ -791,8 +825,7 @@ int wire_marker_read(const uint8_t *packet, size_t length, WireMarker *marker)
     read.slot = packet[6];
     read.tenths = get16(packet + 7);
     memcpy(read.color, packet + 21, 3);
-    memcpy(read.text, packet + 24, WIRE_MARKER_TEXT_SIZE);
-    if (!get_floats(packet + 9, read.place, 3) || !marker_ok(&read))
+    if (!get_floats(packet + 9, read.place, 3) || !get_text(packet, length, WIRE_MARKER_SIZE, read.text, sizeof read.text) || !marker_ok(&read))
         return 0;
     *marker = read;
     return 1;
@@ -829,8 +862,7 @@ static void get_style(const uint8_t *in, WireStyle *style)
     style->box_alpha = in[5];
 }
 
-/* tag: kind (1), slot (2), index (2), tenths (2), place (12), color (3), style (6), near, far, cone, fade, hidden (5),
- * text (32) */
+/* tag: kind (1), slot (2), index (2), tenths (2), place (12), color (3), style (6), near, far, cone, fade, hidden (5) */
 
 static int tag_ok(const WireTag *tag)
 {
@@ -876,8 +908,7 @@ size_t wire_tag_write(uint8_t *out, size_t room, const WireTag *tag)
     out[35] = tag->cone;
     out[36] = tag->fade;
     out[37] = tag->hidden;
-    memcpy(out + 38, tag->text, WIRE_TAG_TEXT_SIZE);
-    return WIRE_TAG_SIZE;
+    return add_text(out, room, WIRE_TAG_SIZE, tag->text);
 }
 
 int wire_tag_read(const uint8_t *packet, size_t length, WireTag *tag)
@@ -899,8 +930,7 @@ int wire_tag_read(const uint8_t *packet, size_t length, WireTag *tag)
     read.cone = packet[35];
     read.fade = packet[36];
     read.hidden = packet[37];
-    memcpy(read.text, packet + 38, WIRE_TAG_TEXT_SIZE);
-    if (!get_floats(packet + 12, read.place, 3) || !tag_ok(&read))
+    if (!get_floats(packet + 12, read.place, 3) || !get_text(packet, length, WIRE_TAG_SIZE, read.text, sizeof read.text) || !tag_ok(&read))
         return 0;
     *tag = read;
     return 1;
@@ -1080,7 +1110,7 @@ int wire_appearance_read(const uint8_t *packet, size_t length, WireAppearance *a
     return 1;
 }
 
-/* text: kind (1), tenths (2), color (3), style (6), text (96) */
+/* text: kind (1), tenths (2), color (3), style (6) */
 
 static int text_message_ok(const WireText *message)
 {
@@ -1106,8 +1136,7 @@ size_t wire_text_write(uint8_t *out, size_t room, const WireText *message)
     put16(out + 6, message->tenths);
     memcpy(out + 8, message->color, 3);
     put_style(out + 11, &message->style);
-    memcpy(out + 17, message->text, WIRE_TEXT_TEXT_SIZE);
-    return WIRE_TEXT_SIZE;
+    return add_text(out, room, WIRE_TEXT_SIZE, message->text);
 }
 
 int wire_text_read(const uint8_t *packet, size_t length, WireText *message)
@@ -1122,8 +1151,7 @@ int wire_text_read(const uint8_t *packet, size_t length, WireText *message)
     read.tenths = get16(packet + 6);
     memcpy(read.color, packet + 8, 3);
     get_style(packet + 11, &read.style);
-    memcpy(read.text, packet + 17, WIRE_TEXT_TEXT_SIZE);
-    if (!text_message_ok(&read))
+    if (!get_text(packet, length, WIRE_TEXT_SIZE, read.text, sizeof read.text) || !text_message_ok(&read))
         return 0;
     *message = read;
     return 1;

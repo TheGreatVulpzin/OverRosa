@@ -22,6 +22,7 @@
 #include <string.h>
 
 #include "asset_ids.h"
+#include "assets.h"
 #include "body_records.h"
 #include "client.h"
 #include "collide.h"

@@ -10,14 +10,15 @@
 
 #include "../../src/common/wire.h"
 
-/* A packet that a reader takes is written again: the length and the second read must match. */
+/* A packet that a reader takes is written again. The second read must match. The new packet can be shorter, because the writer drops an item that
+ * the reader does not know. */
 #define ROUND_TRIP(type, read, write)                                                        \
     do {                                                                                     \
         type first, second;                                                                  \
                                                                                              \
         if (read(packet, size, &first)) {                                                    \
             length = write(again, sizeof again, &first);                                     \
-            if (length != size || !read(again, length, &second) || memcmp(&first, &second, sizeof first) != 0) \
+            if (length == 0 || length > size || !read(again, length, &second) || memcmp(&first, &second, sizeof first) != 0) \
                 abort();                                                                     \
         }                                                                                    \
     } while (0)
@@ -35,13 +36,13 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     memcpy(packet, data, size);
     if (wire_sound_read(packet, size, &sound)) {
         length = wire_sound_write(again, sizeof again, &sound);
-        if (length != size || !wire_sound_read(again, length, &sound_again) ||
+        if (length == 0 || length > size || !wire_sound_read(again, length, &sound_again) ||
             memcmp(&sound, &sound_again, sizeof sound) != 0)
             abort();
     }
     if (wire_widget_read(packet, size, &widget)) {
         length = wire_widget_write(again, sizeof again, &widget);
-        if (length != size || !wire_widget_read(again, length, &widget_again) ||
+        if (length == 0 || length > size || !wire_widget_read(again, length, &widget_again) ||
             memcmp(&widget, &widget_again, sizeof widget) != 0)
             abort();
     }

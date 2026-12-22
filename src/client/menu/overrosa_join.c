@@ -17,8 +17,10 @@
 #include "overrosa/url_winhttp.h"
 #include "packet.h"
 #include "render/draw2d.h"
+#include "render/font_letters.h"
 #include "render/text.h"
 #include "setup/asset_reload.h"
+#include "setup/game_packets.h"
 #include "setup/world_reload.h"
 #include "sr_runtime.h"
 #include "sr_version.h"
@@ -60,19 +62,15 @@ void overrosa_size_text(uint64_t bytes, char *out, size_t size)
         snprintf(out, size, "%.1f MB", (double)bytes / (1024.0 * 1024.0));
 }
 
-/* Text from a server goes to the screen only as plain printable characters. */
+/* Text from a server goes to the screen only as letters of the font, one byte for each letter. A control character becomes "?". */
 void overrosa_safe_text(const char *in, char *out, size_t size)
 {
-    size_t used = 0;
-
     if (size == 0)
         return;
-    for (; *in != 0 && used + 1 < size; in++) {
-        unsigned char c = (unsigned char)*in;
-
-        out[used++] = (c >= 0x20 && c < 0x7f) ? (char)c : '?';
-    }
-    out[used] = 0;
+    font_letters(in, out, size);
+    for (; *out != 0; out++)
+        if ((unsigned char)*out < 0x20 || *out == 0x7f)
+            *out = '?';
 }
 
 /* Cut a text into lines of at most "width" characters, at spaces when it can. Return the number of lines. */
@@ -197,6 +195,7 @@ void overrosa_join_end(OverRosaJoin *j)
     join_task_free(j->task);
     j->task = NULL;
     had_session = j->session_started || asset_core_session_active();
+    game_packets_session(NULL);
     join_flow_end(&j->flow);
     if (had_session)
         reload_files();
@@ -357,6 +356,8 @@ static void finish_download(OverRosaJoin *j)
                 j->phase = OR_PHASE_FAILED;
                 return;
             }
+            /* From here the packets of the server for this session count. */
+            game_packets_session(join_flow_api(&j->flow) >= WIRE_API_ITEM_LIST ? j->flow.ring.session : NULL);
             if (j->remember)
                 offer_memory_store(j->offer_key, &j->choice, j->flow.offer.mod_count);
             j->phase = OR_PHASE_DONE;

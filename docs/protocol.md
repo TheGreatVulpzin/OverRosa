@@ -42,21 +42,22 @@ Rules:
 
 ## Game packets (UDP, slice S2)
 
-A server can ask a client to play a sound of a mod or to show a widget. The packets go from the server to the client on the game port. Each one starts with the magic `7DFP` and a type byte, and has an exact size. The fields are little endian, and a float is IEEE 754 single precision.
+A server can ask a client to play a sound of a mod or to show a widget. The packets go from the server to the client on the game port. Each one starts with the magic `7DFP` and a type byte, and has a fixed core and then an item list (see "The item list"). The fields are little endian, and a float is IEEE 754 single precision.
 
 | Type | Size | Fields after the type |
 | --- | --- | --- |
 | 0x50 sound | 15 bytes + items | `sound` (2), `gain` (4), `pitch` (4). Item `place` (id 1, 12 bytes: `x`, `y`, `z`, 4 each): the sound plays at that place. With no item, the sound plays at the listener. The type 0x51 is free. |
-| 0x52 widget | 59 bytes | `kind` (1), `slot` (1), `tenths` (2), `value` (2), `text` (48) |
+| 0x52 widget | 11 bytes + items | `kind` (1), `slot` (1), `tenths` (2), `value` (2). Item `text`, at most 95 bytes |
 
 Rules:
 
 - `sound` is a number of the sound registry: 47 to 255. The client plays it only when the number holds a sound of a mod now.
 - The place is finite and inside 100000 on each axis. `gain` is 0 to 1. `pitch` is above 0 and up to 2.
 - `kind` is 0 (clear), 1 (message), 2 (bar) or 3 (icon). `slot` is 0 to 3: a new widget replaces the widget of its slot. `tenths` is the time on the screen, 1 to 600 (0 for a clear). A bar has a `value` of 0 to 1000. An icon has a `value` of the texture registry (1024 to 2047), and the client shows it only when the number holds a picture of a mod now. A clear has no value and no text.
-- `text` is printable ASCII (32 to 126), then zero bytes to the end. The last byte is always zero.
+- Each packet has the item `token` (see "The token of the session"). The client ignores a packet with no token or with a wrong one.
+- A text is the item `text` (see "The texts"). A packet with no text has no item.
 - Each class of game packets has a token bucket (`src/common/budget.h`): it fills at the rate below and holds up to the burst, so a server can send a burst and the average stays at the rate. The host and the client use the same code. The scene packets (appearance, camera, world, marker) have a rate of 60 a second and a burst of 256 (`WIRE_SCENE_BURST`), so a client that joins can get all its states at once. The other classes have a burst equal to their rate. A client gets at most 20 sounds and 8 widgets in one second (start values, `WIRE_SOUNDS_PER_SECOND` and `WIRE_WIDGETS_PER_SECOND`). The host makes no packet above this budget, and the client ignores a packet above it.
-- A packet with another size, or with a field outside the rules, gets no reaction. The client acts only on a packet from the address and port of its server, while a session of mods is active. The widgets go when the session ends.
+- A packet that is shorter than its core, or with a field outside the rules, gets no reaction. The client acts only on a packet from the address and port of its server, while a session of mods is active. The widgets go when the session ends.
 - The numbers come from the registries (`modular.md`, S1): the new files of the mods of the offer, in the order of the offer, and in the order of their names inside a mod. The host and the client count the same way, so a key `<mod id>:<name>` gives the same number on both sides.
 - The host sends these packets only to a client that set bit 1 of the answer flags, so a vanilla client never gets one. The game code of a client never sees them. Tested: the original dedicated server (024d) and the OpenSubRosa server ignore all three types and keep answering queries (`tools/ring_ignore_test.py`).
 
@@ -69,20 +70,20 @@ Ten more game packets. They follow the rules of the S2 packets: the host sends t
 | 0x53 effect | 37 bytes | `kind` (1), `count` (1), `texture` (2), `scale` (4), `place` (3 floats), `dir` (3 floats) |
 | 0x54 camera | 39 bytes | `kind` (1), `strength` (4), `tenths` (2), `color` (3), `pos` (3 floats), `target` (3 floats) |
 | 0x71 world | 8 bytes core | `part` (1), `tenths` (2). Item `value` (id 1): fog 5 bytes (`distance` 2, `color` 3), ambient 3 bytes (`color`), hour 2 bytes (hundredths of an hour), tint 4 bytes (`rgba`). No item takes the part away |
-| 0x72 marker | 40 bytes | `kind` (1), `slot` (1), `tenths` (2), `place` (3 floats), `color` (3), `text` (16) |
-| 0x73 tag | 70 bytes | `kind` (1), `slot` (2), `index` (2), `tenths` (2), `place` (3 floats), `color` (3), `style` (6), `near`, `far`, `cone`, `fade`, `hidden` (1 each), `text` (32) |
-| 0x55 text | 113 bytes | `kind` (1), `tenths` (2), `color` (3), `style` (6), `text` (96) |
-| 0x56 tag show | 10 bytes | `first` (2), `count` (2), `hidden` (1) |
+| 0x72 marker | 24 bytes + items | `kind` (1), `slot` (1), `tenths` (2), `place` (3 floats), `color` (3). Item `text`, at most 31 bytes |
+| 0x73 tag | 38 bytes + items | `kind` (1), `slot` (2), `index` (2), `tenths` (2), `place` (3 floats), `color` (3), `style` (6), `near`, `far`, `cone`, `fade`, `hidden` (1 each). Item `text`, at most 63 bytes |
+| 0x55 text | 17 bytes + items | `kind` (1), `tenths` (2), `color` (3), `style` (6). Item `text`, at most 191 bytes |
+| 0x74 tag show | 10 bytes | `first` (2), `count` (2), `hidden` (1) |
 | 0x70 appearance | 10 bytes core | `entity` (1), `index` (2), `body` (1), `skin` (1). Items: `parts` (id 1, 4 bytes), `scale` (id 2, 1 byte), `parts_show` (id 3, 4 bytes), `parts_hide` (id 4, 4 bytes), `model` (id 5, 2 bytes), `texture` (id 6, 2 bytes) |
 
 - **Effect.** `kind` is 0 smoke, 1 sparks, 2 blood, 3 dust or 4 flash. `count` is 1 to 32 and `scale` is 0.1 to 10. `dir` has each part from -1 to 1. `texture` is 0 or a number of the texture registry. With 0 the client makes the particles with its own code (sparks, stains and debris of the game). With a texture, each particle is a flat picture of that file that turns to the camera: it flies, falls (smoke rises), grows (smoke and dust) and fades in about one second. The client keeps up to 128 such particles and uses the number only while the file is loaded.
 - **Camera.** `kind` is 0 (clear), 1 (shake), 2 (fade) or 3 (hold). `tenths` is 1 to 600. A shake and a fade have a `strength` above 0 and up to 1, and a fade has a `color`. A hold has `pos` and `target` inside 100000, looks from `pos` at `target`, and has a strength of 0. The player ends a hold with the menu key (Escape). The client changes the camera for the draw only and puts it back after each frame.
 - **World.** One part of the world that the server sets for a client. `part` is 1 (fog), 2 (ambient light), 3 (hour) or 4 (tint). The part is the key of the state, so each part has its own time and its own resend. `tenths` is 1 to 36000, or 0 for a part that stays until the server changes it or takes it away. A packet with no `value` item takes the part away (`tenths` is then 0). Fog: the distance is 16 to 4000 and the client uses it as the far plane. Ambient: the color of the ambient light. Hour: 0 to 2399 hundredths of an hour, and the client moves the sun for the draw. Tint: a color over the screen, and the alpha is 1 to 200 so the player always sees through it.
-- **Marker.** `kind` is 0 (clear), 1 (a mark over a place) or 2 (an arrow on the screen that points to the place). `slot` is 0 to 7. `text` is printable ASCII, at most 15 characters. `tenths` is 1 to 36000.
+- **Marker.** `kind` is 0 (clear), 1 (a mark over a place) or 2 (an arrow on the screen that points to the place). `slot` is 0 to 7. The text can be left out. `tenths` is 1 to 36000.
 - **Style.** A tag and a text message have the same style, six bytes: `font` (0 the large font of the game, 1 the small font), `size` (4 to 64 sixteenths of the normal size, 16 is normal), `flags` (2 bytes), `alpha` (1 to 255) and `box_alpha`. The flags are 1 shadow, 2 outline, 4 box (a dark box behind the text, and then `box_alpha` is 1 to 255, else it is 0), 8 blink, 16 bob (the text moves up and down), 32 pulse (the size changes a little) and bits 6 and 7 for the place on the screen of a text message: 0 left, 1 center, 2 right. A tag has no screen place, so its bits 6 and 7 are 0. Any other bit makes the packet bad.
-- **Tag.** A line of text in the world, drawn like the name tags of the game. `kind` is 0 (clear), 1 (human), 2 (item), 3 (object) or 4 (place). `slot` is 0 to 4095, so a server can label every entity of the tables. For a human, an item or an object, `index` is its number in the game (below 4096) and `place` is 0: the tag follows the entity and goes away when the entity is gone. For a place, `index` is 0. `text` is 1 to 31 printable ASCII characters. `tenths` is 1 to 36000. The client shows and hides a tag by itself, with no packet: `far` (in units of 2, 0 is 48 units) hides it when the camera is farther, `near` (in units) hides it when the camera is closer (it must be below the far distance), `cone` (degrees up to 180, 0 is none) shows it only when the camera looks within that angle of it, and `fade` (up to 50 tenths) fades it in and out. A tag also fades in the last 4 units before the far distance. `hidden` 1 keeps the tag in its slot with no draw.
-- **Tag show.** Sets `hidden` (0 or 1) of the tags of `count` slots from `first`, with no new text. A slot with no tag is skipped. The range must end at or below slot 4096.
-- **Text.** A message on the screen. `kind` is 0 (clear: it takes every text message away), 1 (title: a big line in the middle), 2 (subtitle: under the title), 3 (action bar: near the bottom), 4 (toast: a note at the top, up to 4, a new one pushes out the oldest) or 5 (feed: a list on the side, up to 8). `tenths` is 1 to 600. `text` is 1 to 95 printable ASCII characters. The client fades a message in and out, and fits a long line to the screen.
+- **Tag.** A line of text in the world, drawn like the name tags of the game. `kind` is 0 (clear), 1 (human), 2 (item), 3 (object) or 4 (place). `slot` is 0 to 4095, so a server can label every entity of the tables. For a human, an item or an object, `index` is its number in the game (below 4096) and `place` is 0: the tag follows the entity and goes away when the entity is gone. For a place, `index` is 0. The text has 1 byte or more. `tenths` is 1 to 36000. The client shows and hides a tag by itself, with no packet: `far` (in units of 2, 0 is 48 units) hides it when the camera is farther, `near` (in units) hides it when the camera is closer (it must be below the far distance), `cone` (degrees up to 180, 0 is none) shows it only when the camera looks within that angle of it, and `fade` (up to 50 tenths) fades it in and out. A tag also fades in the last 4 units before the far distance. `hidden` 1 keeps the tag in its slot with no draw.
+- **Tag show.** Sets `hidden` (0 or 1) of the tags of `count` slots from `first`, with no new text. The range must end at or below slot 4096. It is a state, so a lost one comes again. The later sequence wins for each slot: a tag show that comes late changes no slot that has a newer one, and a tag that is older than the show takes the value of the show.
+- **Text.** A message on the screen. `kind` is 0 (clear: it takes every text message away), 1 (title: a big line in the middle), 2 (subtitle: under the title), 3 (action bar: near the bottom), 4 (toast: a note at the top, up to 4, a new one pushes out the oldest) or 5 (feed: a list on the side, up to 8). `tenths` is 1 to 600. The text has 1 byte or more. The client fades a message in and out, and fits a long line to the screen.
 - **Appearance.** Which body of the body catalog an entity wears (slice S5d). `entity` is 1 (human), 2 (item) or 3 (object). `index` is below 4096. `body` is 0 (the default body of the kind) or 1 to 8: the number of a body record of that kind, counted from 1 in the order of the files. `skin` is 0 to 7, a set of materials of the body. The item `parts` is a mask of the parts that are shown: only the bits below the 8 parts may be set. With no item, the default of the record holds. The items `parts_show` and `parts_hide` change the parts without knowing the default of the record: the base is `parts` when it is in the packet, else the default of the record, then the parts of `parts_show` are added and the parts of `parts_hide` are taken away. Each mask is not 0, and no bit is in both. The item `scale` is 32 to 128 (value / 64). With no item, the scale of the record holds. A later item, such as the color, is skipped by a reader that does not know it. The items `model` (a number of the model registry, not for a human) and `texture` (a number of the texture registry) replace the base model and the base picture of the entity, and the client uses a number only while its file is loaded. Body 0, skin 0 and no item take the appearance away. The scale is for the look only and never changes a hit shape. A body or a kind that the client cannot draw gives no reaction. The client keeps up to 64 appearances and 64 pairs of model and texture. The client draws the entity 1 (human) now: it uses `body` and `parts`. It reads `scale` and `skin` but does not use them yet, and it draws no body for an item or an object yet.
 - Tested: `test_host_proto` (the writers, the readers, the host calls and the budgets), the fuzz target `wire` (`tools/overfuzz.ps1`, every reader of a scene packet), `tools/ring_ignore_test.py` (a server without OverRosa ignores the types) and the smoke scenario `modregistry` (the server sends all of them as a welcome with `welcome_scene=1`).
 
@@ -281,20 +282,40 @@ The type byte (after the prefix `7DFP`) has ranges by role. A new packet takes t
 | --- | --- |
 | 0x00 to 0x3F | The packets of the original game (the join is 2). OverRosa never uses them. |
 | 0x40 to 0x4F | Control: the ring (0x40), the answer (0x41) and the ack of a state (0x42). |
-| 0x50 to 0x6F | Events: they happen once, and a lost one is not made up. Sound (0x50), widget (0x52), effect (0x53), camera (0x54), text (0x55), tag show (0x56). |
-| 0x70 to 0xEF | States: they stay until they change. The host sends one again until the client confirms it. Appearance (0x70), world (0x71), marker (0x72), tag (0x73). |
+| 0x50 to 0x6F | Events: they happen once, and a lost one is not made up. Sound (0x50), widget (0x52), effect (0x53), camera (0x54), text (0x55). |
+| 0x70 to 0xEF | States: they stay until they change. The host sends one again until the client confirms it. Appearance (0x70), world (0x71), marker (0x72), tag (0x73), tag show (0x74). |
 | 0xF0 to 0xFF | Reserved for a change of the whole format. |
 
 ## The ack of a state (0x42)
 
-A state packet (appearance, world, marker, tag) stays until it changes, so a lost packet must not stay lost. A client that sets bit 1 of the features (`WIRE_FEATURE_STATE_ACK`, value 2) in its answer confirms each state that it applied. The host then keeps the last packet of each key for that client and sends it again until it gets the confirmation.
+A state packet (appearance, world, marker, tag, tag show) stays until it changes, so a lost packet must not stay lost. A client that sets bit 1 of the features (`WIRE_FEATURE_STATE_ACK`, value 2) in its answer confirms each state that it applied. The host then keeps the last packet of each key for that client and sends it again until it gets the confirmation.
 
-- **The key** of a state is its type, an entity and an index. Two packets with the same key replace each other. Appearance: the entity and the index of the packet. Tag: entity 0 and the slot. Marker: entity 0 and the slot. World: entity 0 and the part.
+- **The key** of a state is its type, an entity and an index. Two packets with the same key replace each other. Appearance: the entity and the index of the packet. Tag: entity 0 and the slot. Marker: entity 0 and the slot. World: entity 0 and the part. Tag show: entity 0 and the first slot, but two tag shows never replace each other, because they can be for other slots.
 - **The sequence.** The host adds the item `sequence` (id 16, 2 bytes) to each state packet. It is a counter for each client, from 1, and it never is 0.
-- **The ack** is a packet of the client to the server. The core is the header (5 bytes). The item `acks` (id 1) holds 1 to 42 entries of 6 bytes: `type` (1), `entity` (1), `index` (2), `sequence` (2). The `type` must be in the state range. The host drops the state of the same key and the same sequence. An ack of an older sequence changes nothing.
+- **The ack** is a packet of the client to the server. The core is the header (5 bytes). The item `acks` (id 1) holds 1 to 42 entries of 6 bytes: `type` (1), `entity` (1), `index` (2), `sequence` (2). The `type` must be in the state range. The host drops the state of the same key and the same sequence. An ack of an older sequence changes nothing. The ack has the item `token`, and the host ignores one without the right token.
+- **The order.** The client applies a state only when its sequence is newer than the last one of the same key. An older state changes nothing. The same state again changes nothing, so its time does not start again, and the client confirms it again.
 - **The client** sends one ack at the end of each frame for all the states that it applied in that frame. A state that it could not apply (the budget of the second, a file that is not loaded) gets no ack, so the host sends it again.
 - **The host** sends a state again after 250 ms, then after 500 ms, 1 s and every 2 s. It stops when the ack comes, when a new state has the same key, when the time of the state is over (a part of the world, a marker or a tag with `tenths`), when the client leaves, and after 60 s. It keeps at most 256 states for one client (`CONTENT_STATES_PER_CLIENT`). A client that did not set the feature gets each packet one time, with no `sequence`.
 - **The call** `host_poll_states` gives the next packet that is due again and the address of its client. The server calls it often and sends what it gets.
+
+## The token of the session
+
+A person who does not see the packets of a server can still send packets with the address of that server. So each game packet and each ack has the item `token` (id 17): the last 4 bytes of the `session` of the ring. The client and the host drop a packet with no token or with a wrong one. This stops a blind sender. It does not stop a person who reads the packets on the way, as the game packets have no encryption.
+
+## The point of the game
+
+A state of a human, an item or an object names an index, and the game uses an index again for a new entity. A packet can also come before the event that makes its entity, or after the event that removes it. The item `point` (id 19, 4 bytes) solves both: `round` (2, the low 16 bits of the number of the round) and `event` (2, the number of the next event of the round when the host made the packet).
+
+- The number of an event is the same on the server and on the client, and the events that make and remove an entity arrive in order. So the client knows which entity had the index at the point.
+- The client reads no event of the point yet: the state waits and nothing is drawn.
+- An event after the point removed or made the entity of the index: the state is for the entity before, so the client drops it.
+- The host adds the point to an appearance, and to a tag of a human, an item or an object. The server gives it with `host_set_game_point`. With no point, the client drops the state of an entity when it sees the entity go.
+
+## The texts
+
+The item `text` (id 20) has 1 byte or more of UTF-8 with no end mark. The text is well formed and has no control character: not U+0000 to U+001F, not U+007F to U+009F, and none of the marks that start a line or turn the direction of the text (U+2028 to U+202E, U+2066 to U+2069). A limit counts bytes, and a letter with an accent takes two. A text that breaks a rule makes the packet bad.
+
+The fonts of the game have the letters of Windows-1252, so the client draws the accents of the languages of the west of Europe and of the Americas. For another letter the client draws the letter without its accent, or `?` when there is none (`src/client/render/font_letters.c`). A later client with more letters needs no new packet.
 
 ## The item list
 
@@ -304,7 +325,7 @@ Every OverRosa packet is a fixed core, then zero or more items (`WIRE_API` 3, `d
 - An id from 1 to 127 is optional. A reader that does not know it skips it. An id from 128 to 255 is critical. A reader that does not know it refuses the whole packet.
 - The ids 112 to 127 are grease. A writer may send one now and then, so every reader stays tested against an unknown item.
 - The id 0 is never used. An id comes at most once in a packet. A known id with a wrong length makes the packet bad. An item that runs past the end makes the packet bad.
-- The ids 1 to 15 belong to the packet type. The ids from 16 up mean the same in all packets: `sequence` (16, u16), `token` (17, 4 bytes) and `features` (18, u32, in the ring and the answer).
-- A known field of the core stays canonical: an unused field is 0 and a text is zero padded, so two writers make the same bytes.
+- The ids 1 to 15 belong to the packet type. The ids from 16 up mean the same in all packets: `sequence` (16, u16), `token` (17, 4 bytes), `features` (18, u32, in the ring and the answer), `point` (19, 4 bytes) and `text` (20, 1 byte or more).
+- A known field of the core stays canonical: an unused field is 0, so two writers make the same bytes.
 
 The features: bit 0 (`WIRE_FEATURE_APPEARANCE`) says that the client reads the packet 0x70. The host sends 0x70 only to a client that named it.

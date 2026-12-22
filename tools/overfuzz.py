@@ -93,18 +93,18 @@ TARGETS = {
         'src/common/name_rules.c', 'src/common/asset_slots.c', 'src/common/offer.c',
         'src/common/json_read.c')),
     'request': Target('REQUEST AND WIRE READERS', 'fuzz_request.c', (
-        'src/host/host_request.c', 'src/common/json_read.c', 'src/common/wire.c')),
+        'src/host/host_request.c', 'src/common/json_read.c', 'src/common/wire.c', 'src/common/utf8.c')),
     'head': Target('HTTP HEAD READER', 'fuzz_head.c', ('src/host/host_head.c',)),
     'media': Target('MODEL, SOUND, PICTURE, COMPRESSED PICTURE RULES', 'fuzz_media.c', (
         'src/common/media_check.c', 'src/common/skin_pose.c', 'src/common/dds_decode.c', 'src/common/item_records.c', 'src/common/vehicle_records.c', 'src/common/vehicle_catalog.c', 'src/common/body_records.c', 'src/common/body_catalog.c', 'src/common/content_file.c', 'src/common/name_rules.c', 'src/common/map_check.c', 'src/common/building_chunks.c', 'src/common/city_chunks.c', 'src/common/block_chunks.c', 'src/common/chunk_file.c'),
         max_len=65536),
     'host': Target('HOST MODULE', 'fuzz_host.c', (
         'src/host/host.c', 'src/host/host_request.c', 'src/host/host_catalog.c',
-        'src/host/host_offer.c', 'src/common/wire.c', 'src/common/offer.c',
+        'src/host/host_offer.c', 'src/common/wire.c', 'src/common/utf8.c', 'src/common/offer.c',
         'src/common/json_read.c', 'src/common/sha256.c', 'src/common/asset_registry.c',
         'src/common/asset_slots.c', 'src/common/name_rules.c', 'src/common/mod_manifest.c',
         'src/common/media_check.c', 'src/common/item_records.c', 'src/common/vehicle_records.c', 'src/common/vehicle_catalog.c', 'src/common/body_records.c', 'src/common/body_catalog.c', 'src/common/content_file.c', 'src/common/map_check.c', 'src/common/building_chunks.c', 'src/common/city_chunks.c', 'src/common/block_chunks.c', 'src/common/chunk_file.c')),
-    'wire': Target('GAME PACKET READERS', 'fuzz_wire.c', ('src/common/wire.c',)),
+    'wire': Target('GAME PACKET READERS', 'fuzz_wire.c', ('src/common/wire.c', 'src/common/utf8.c',)),
     'image': Target('PNG DECODER OF THE CLIENT', 'fuzz_image.c', (
         'src/client/image/png.c', 'src/client/image/zlib.c', 'src/client/image/io.c', 'src/client/image/load.c',
         'src/client/image/load_limited.c', 'src/client/image/texts.c', 'src/client/data/image.c', 'src/common/media_check.c'),

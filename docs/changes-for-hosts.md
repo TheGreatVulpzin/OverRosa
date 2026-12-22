@@ -17,6 +17,18 @@ This file is for the people who take the host module of OverRosa into a server (
 
 ## Changes
 
+### The token, the point of the game and UTF-8 texts (2026-12-22)
+
+These change packets of `WIRE_API` 3. No release has version 3, so the number stays.
+
+- Each game packet of the host has the item `token`, and the host takes an ack only with it. A client that talks a version below 3 gets no game packet, because it reads no item.
+- The texts of the widget, the marker, the tag and the text message are the item `text`, UTF-8. The limits are in bytes: 95, 31, 63 and 191. They were 47, 15, 31 and 95 ASCII characters in a fixed field. `utf8.h` has the rule, and `host_text_ok` uses it too.
+- The tag show is a state and has the type 0x74. It was the event 0x56.
+- New call: `host_set_game_point(host, round, event)`. The client uses the point to know which entity an appearance or a tag is for, when an index was used again.
+- `wire_stamp` takes a `WireStamp` (sequence, token, point), and finds the core from the type.
+
+What the server must do: copy `src/common/utf8.c` and `src/common/utf8.h` with the host, and build them. Call `host_set_game_point` with `sr_game.round_number` and `sr_numofevents` before the calls that make packets, at least one time for each tick. Send the texts as UTF-8. Do not change the bytes that a host call gives.
+
 ### The wide state and voice packets have a format number (2026-12-22)
 
 No name of the host API changes, and the packets of a vanilla client do not change. The wide format of version 2 changes, and no release has it:

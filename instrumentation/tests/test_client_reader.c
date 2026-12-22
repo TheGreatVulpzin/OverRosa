@@ -8,6 +8,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <winsock2.h>
 #include <windows.h>
+#include <delayimp.h>
 
 #include <float.h>
 #include <math.h>
@@ -17,14 +18,18 @@
 #include <string.h>
 
 #include "area.h"
+#include "asset_core.h"
 #include "client.h"
 #include "content_limits.h"
 #include "events.h"
 #include "humans.h"
 #include "logic.h"
 #include "packet.h"
+#include "render/font_letters.h"
 #include "server.h"
 #include "setup/events.h"
+#include "setup/game_packets.h"
+#include "setup/scene_packets.h"
 #include "sr_math.h"
 #include "sr_os.h"
 #include "sr_runtime.h"
@@ -56,6 +61,28 @@ static int peer_api(uint32_t ip, int port)
     (void)port;
     return peer_version;
 }
+
+/* The client takes its clock from SDL2.dll, and this program runs on a PC with no game files. So the clock comes from here, and a test can move it.
+ * Another function of the library stops the program, as before. */
+static uint32_t clock_ms = 1000;
+
+static uint32_t __cdecl test_ticks(void)
+{
+    return clock_ms;
+}
+
+static FARPROC WINAPI test_library(unsigned notice, PDelayLoadInfo info)
+{
+    if (_stricmp(info->szDll, "SDL2.dll") != 0)
+        return NULL;
+    if (notice == dliNotePreLoadLibrary)
+        return (FARPROC)GetModuleHandleA(NULL);
+    if (notice == dliNotePreGetProcAddress && info->dlp.fImportByName && strcmp(info->dlp.szProcName, "SDL_GetTicks") == 0)
+        return (FARPROC)test_ticks;
+    return NULL;
+}
+
+const PfnDliHook __pfnDliNotifyHook2 = test_library;
 
 static SOCKET open_socket(uint16_t *port)
 {
@@ -374,6 +401,160 @@ static void events(void)
     check("garage door of a team that does not exist", memcmp(&before, &sr_data_game, sizeof before) == 0);
 }
 
+/* The packets of a server that knows OverRosa: the token, a state that comes again, and the entity that a state is for. */
+static const uint8_t scene_session[WIRE_SESSION_SIZE] = {1, 2, 3, 4, 5, 6, 7, 8};
+
+/* Give an appearance to the client as if it came from "port". A sequence of 0 and a round below 0 add no item. */
+static void give_look(unsigned port, const uint8_t *token, int human, int body, int sequence, int round, int event)
+{
+    uint8_t packet[WIRE_PACKET_MAX];
+    WireAppearance look;
+    WireGamePoint point;
+    WireStamp stamp;
+    struct sockaddr_in from;
+    size_t length;
+
+    memset(&look, 0, sizeof look);
+    look.entity = WIRE_LOOK_HUMAN;
+    look.index = (uint16_t)human;
+    look.body = (uint8_t)body;
+    memset(&stamp, 0, sizeof stamp);
+    stamp.sequence = (uint16_t)sequence;
+    stamp.token = token;
+    point.round = (uint16_t)round;
+    point.event = (uint16_t)event;
+    if (round >= 0)
+        stamp.point = &point;
+    length = wire_appearance_write(packet, sizeof packet, &look);
+    length = wire_stamp(packet, sizeof packet, length, &stamp);
+    memset(&from, 0, sizeof from);
+    from.sin_family = AF_INET;
+    from.sin_port = htons((u_short)port);
+    from.sin_addr.s_addr = htonl(LOOPBACK);
+    sr_packet_filter((uintptr_t)own_socket, packet, (int)length, &from, sizeof from);
+}
+
+/* The body that the client draws for a human, or 0. */
+static int body_of(int human)
+{
+    WireAppearance look;
+
+    return scene_appearance_find(WIRE_LOOK_HUMAN, human, &look) ? look.body : 0;
+}
+
+static void human_event(int human, int active)
+{
+    Event event;
+
+    memset(&event, 0, sizeof event);
+    event.type = 17; /* a human */
+    event.tick = sr_game_ticks;
+    event.param = human;
+    event.attach_type = active;
+    event.attach_id = -1;
+    apply_event(&event);
+}
+
+static void scene_packets(void)
+{
+    const GamePacketStats *stats = game_packets_stats();
+    const uint8_t *token = wire_session_token(scene_session);
+    const uint8_t wrong[WIRE_TOKEN_SIZE] = {9, 9, 9, 9};
+    uint32_t ignored, repeated;
+    int now;
+
+    clear_world();
+    game_packets_install();
+    asset_core_session_begin();
+    sr_data_blocktemp.last_event = (int)sr_numofevents;
+    scene_round_started();
+    ignored = stats->ignored;
+    give_look(own_port, token, 5, 1, 0, -1, 0);
+    check("scene: no packet counts before the session", stats->ignored == ignored + 1 && body_of(5) == 0);
+    game_packets_session(scene_session);
+    give_look(own_port, wrong, 5, 1, 0, -1, 0);
+    give_look(own_port, NULL, 5, 1, 0, -1, 0);
+    give_look((unsigned)own_port + 1u, token, 5, 1, 0, -1, 0);
+    check("scene: a wrong token, no token and another sender are refused", stats->ignored == ignored + 4 && body_of(5) == 0);
+
+    give_look(own_port, token, 5, 1, 1, -1, 0);
+    give_look(own_port, token, 5, 2, 3, -1, 0);
+    check("scene: the newer state counts", body_of(5) == 2);
+    repeated = stats->repeated;
+    give_look(own_port, token, 5, 1, 2, -1, 0);
+    give_look(own_port, token, 5, 2, 3, -1, 0);
+    check("scene: a late state and a repeated state change nothing", body_of(5) == 2 && stats->repeated == repeated + 2);
+
+    /* With no point, the state goes away with the entity that the client sees go. */
+    human_event(5, 1);
+    check("scene: the state stays when its entity comes", body_of(5) == 2);
+    human_event(5, 0);
+    check("scene: the state goes with its entity", body_of(5) == 0);
+
+    /* With a point: the packet can come before the event that makes the entity, or after the event that removes it. */
+    now = (int)sr_numofevents;
+    give_look(own_port, token, 5, 3, 4, sr_game.round_number, now + 1);
+    check("scene: a state waits for the event of its entity", body_of(5) == 0);
+    human_event(5, 1);
+    check("scene: the state shows after the event", body_of(5) == 3);
+    human_event(5, 0);
+    human_event(5, 1);
+    check("scene: the next entity of the index has no state", body_of(5) == 0);
+    give_look(own_port, token, 5, 4, 5, sr_game.round_number, now + 1);
+    check("scene: a late state of the entity before does not show", body_of(5) == 0);
+    give_look(own_port, token, 5, 5, 6, sr_game.round_number, now + 3);
+    check("scene: the state of the new entity shows", body_of(5) == 5);
+
+    /* The next round: its state can come before the client starts it. */
+    give_look(own_port, token, 6, 7, 7, sr_game.round_number + 1, 0);
+    check("scene: a state waits for its round", body_of(6) == 0);
+    sr_game.round_number++;
+    sr_numofevents = 0;
+    sr_data_blocktemp.last_event = 0;
+    scene_round_started();
+    check("scene: a new round takes the states of the old one away", body_of(5) == 0 && body_of(6) == 7);
+
+    /* The end of the count of 16 bits. */
+    sr_numofevents = 0xfffe;
+    human_event(8, 1);
+    give_look(own_port, token, 8, 8, 8, sr_game.round_number, 0xffff);
+    check("scene: a state before the end of the count", body_of(8) == 8);
+    human_event(9, 1);
+    human_event(9, 0);
+    check("scene: the count goes on after its end", body_of(8) == 8 && sr_numofevents == 1);
+    human_event(8, 0);
+    check("scene: the entity goes after the end of the count", body_of(8) == 0);
+
+    game_packets_session(NULL);
+    asset_core_session_end();
+    sr_packet_filter = NULL;
+    sr_numofevents = 100;
+}
+
+static void letters(void)
+{
+    static const struct { const char *text, *font; } texts[] = {
+        {"Hello", "Hello"},
+        {"a\xc3\xa7\xc3\xa3o, voc\xc3\xaa", "a\xe7\xe3o, voc\xea"},
+        {"\xe2\x82\xac 5 \xe2\x80\xa6", "\x80 5 \x85"},
+        {"\xc5\x81\xc3\xb3""d\xc5\xba", "L\xf3""dz"},
+        {"\xd0\x9c \xf0\x9f\x98\x80", "? ?"},
+        {"e\xcc\x81", "e"},
+    };
+    char out[64];
+    int i;
+
+    for (i = 0; i < (int)(sizeof texts / sizeof texts[0]); i++) {
+        font_letters(texts[i].text, out, sizeof out);
+        check("letters of the font", strcmp(out, texts[i].font) == 0);
+    }
+    strcpy(out, texts[1].text);
+    font_letters(out, out, sizeof out);
+    check("letters of the font in the same place", strcmp(out, texts[1].font) == 0);
+    font_letters("abcdef", out, 4);
+    check("letters of the font with a small room", strcmp(out, "abc") == 0);
+}
+
 static uint32_t random_state = 2463534242u;
 
 static uint32_t next_random(void)
@@ -515,6 +696,8 @@ int main(int argc, char **argv)
     short_packets(1);
     inventories();
     events();
+    scene_packets();
+    letters();
     maps();
     admin();
     mutations(count);

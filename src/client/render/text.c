@@ -41,14 +41,14 @@ enum {
 };
 
 
-/* Sum the widths of at most one thousand letters. Character indices are signed bytes. */
+/* Sum the widths of at most one thousand letters. A letter with an accent has a number above 127, and it must not become an index below 0. */
 float gettextlength(const char *text, float size)
 {
     const Font *font = &g_fonts[g_fontnum];
     float length = 0.0f;
     int letter;
     for (letter = 0; text[letter] && letter < TEXT_LIMIT; ++letter)
-        length = (float)((double)font->width[(signed char)text[letter]] * size + length);
+        length = (float)((double)font->width[(unsigned char)text[letter]] * size + length);
     return length;
 }
 

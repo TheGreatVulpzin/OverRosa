@@ -126,6 +126,8 @@ int main(int argc, char **argv)
     ROUND("marker", WireMarker, wire_marker_write, wire_marker_read, {WIRE_MARKER_PLACE, 2, 100, {1.0f, 2.0f, 3.0f}, {255, 0, 0}, "Goal"});
     ROUND("tag", WireTag, wire_tag_write, wire_tag_read,
           {WIRE_TAG_PLACE, 3, 0, 100, {1.0f, 2.0f, 3.0f}, {255, 255, 0}, {0, 16, WIRE_STYLE_SHADOW, 255, 0}, 4, 48, 0, 0, 0, "Shop"});
+    ROUND("tag_accents", WireTag, wire_tag_write, wire_tag_read,
+          {WIRE_TAG_HUMAN, 3, 9, 100, {0.0f, 0.0f, 0.0f}, {255, 255, 0}, {0, 16, 0, 255, 0}, 0, 0, 0, 0, 0, "Capit\xc3\xa3o"});
     ROUND("text", WireText, wire_text_write, wire_text_read, {WIRE_TEXT_TITLE, 50, {255, 255, 255}, {0, 24, WIRE_STYLE_SHADOW, 255, 0}, "Welcome"});
     ROUND("tag_show", WireTagShow, wire_tag_show_write, wire_tag_show_read, {0, 4, 1});
     ROUND("appearance", WireAppearance, wire_appearance_write, wire_appearance_read, {WIRE_LOOK_HUMAN, 5, 2, 1, 1, 0x0000000fu, 0, 0, 64});
@@ -147,6 +149,8 @@ int main(int argc, char **argv)
         uint8_t one = 1, token[4] = {9, 8, 7, 6};
         size_t core, length;
         WireItems items;
+        const WireGamePoint point = {3, 0x0405};
+        const WireStamp stamp = {0x0102, token, &point};
 
         core = wire_appearance_write(packet, sizeof packet, &look);
         check("appearance core", core == WIRE_APPEARANCE_SIZE);
@@ -172,9 +176,10 @@ int main(int argc, char **argv)
         check("an item longer than the packet makes it bad", !wire_appearance_read(out, length + 3, &back));
         out[length] = 50;
         check("half an item makes the packet bad", !wire_appearance_read(out, length + 1, &back));
-        length = wire_stamp(packet, sizeof packet, core, core, 0x0102, token);
-        check("stamp adds sequence and token", length == core + 4 + 6 && wire_packet_items(packet, length, &items) && items.has_sequence &&
-                                                items.sequence == 0x0102 && items.has_token && memcmp(items.token, token, 4) == 0);
+        length = wire_stamp(packet, sizeof packet, core, &stamp);
+        check("stamp adds sequence, token and point", length == core + 4 + 6 + 6 && wire_packet_items(packet, length, &items) && items.has_sequence &&
+                                                items.sequence == 0x0102 && items.has_token && memcmp(items.token, token, 4) == 0 && items.has_point &&
+                                                items.point.round == 3 && items.point.event == 0x0405);
         check("the packet with a stamp still reads", wire_appearance_read(packet, length, &back));
         golden("appearance_stamped", packet, length);
         packet[core] = WIRE_ITEM_SEQUENCE;

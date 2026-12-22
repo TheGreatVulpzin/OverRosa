@@ -52,7 +52,7 @@ Checked in the code on 2026-12-04:
 | --- | --- | --- | --- | --- | --- |
 | S1 | Registries for sounds, textures, models and human looks | Plays as before | No | All | Nothing |
 | S2 | Presentation API: sounds and HUD widgets | Ignores the packets | Yes, to call them | All | Nothing |
-| S2b | Presentation API: effects, entity looks, camera, tint, sky, marker, tags and text | Ignores the packets | Yes | All (2026-12-10) | Nothing |
+| S2b | Presentation API: effects, entity looks, camera, tint, sky, marker, tags and text | Ignores the packets | Yes | All (2026-12-10). Since 2026-12-22 the texts are UTF-8, each packet has the token of the session, and a state has the point of the game of its entity (`protocol.md`) | Nothing |
 | S3 | Items and weapons as data (`items/<file>.ini`, or `content/` with `type=item`) | Refused or held | Yes, for the shop and rules | Records, catalog, table, draw, bullets, shop labels, `fits_in`, tests of the simulation | A smoke scenario that buys and fires (optional). A new behavior is a script (S8) |
 | S4 | Cars from templates (`content/<file>.ini`, `type=vehicle`) | Refused or held | Yes, to spawn and sell | Records, catalog, table, models, car market, traffic; bases: 7 cars, van, minivan, truck, trailer; custom bodies; the drop test (`overrosa_drop`) | Nothing planned. Behavior of a car is a script (S8) |
 | S5 | Generic objects as data: props and custom vehicles | Refused or held | Yes | Custom bodies in `content/` (`base=custom`, 2026-12-11), the drop test | Nothing planned. The generic file format of the first idea is not needed |

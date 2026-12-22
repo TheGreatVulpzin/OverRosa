@@ -13,6 +13,7 @@
 #include "item_records.h"
 #include "media_check.h"
 #include "sha256.h"
+#include "utf8.h"
 
 #ifdef _WIN32
 #define host_stricmp _stricmp
@@ -146,26 +147,7 @@ int host_content_ok(const char *path, const unsigned char *data, size_t size)
 
 int host_text_ok(const char *text)
 {
-    const unsigned char *s = (const unsigned char *)text;
-
-    while (*s != 0) {
-        if (*s < 0x20 || *s == 0x7f)
-            return 0;
-        if (*s < 0x80) {
-            s++;
-        } else if (*s >= 0xc2 && *s <= 0xdf && (s[1] & 0xc0) == 0x80) {
-            s += 2;
-        } else if (*s >= 0xe0 && *s <= 0xef && (s[1] & 0xc0) == 0x80 && (s[2] & 0xc0) == 0x80 &&
-                   !(*s == 0xe0 && s[1] < 0xa0) && !(*s == 0xed && s[1] >= 0xa0)) {
-            s += 3;
-        } else if (*s >= 0xf0 && *s <= 0xf4 && (s[1] & 0xc0) == 0x80 && (s[2] & 0xc0) == 0x80 &&
-                   (s[3] & 0xc0) == 0x80 && !(*s == 0xf0 && s[1] < 0x90) && !(*s == 0xf4 && s[1] >= 0x90)) {
-            s += 4;
-        } else {
-            return 0;
-        }
-    }
-    return 1;
+    return utf8_text_ok(text, strlen(text));
 }
 
 /* ---- one mod ---- */

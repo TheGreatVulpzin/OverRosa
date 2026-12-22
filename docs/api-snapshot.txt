@@ -109,13 +109,15 @@ src/common/wire.h :: define WIRE_ITEM_CRITICAL_FIRST :: #define WIRE_ITEM_CRITIC
 src/common/wire.h :: define WIRE_ITEM_FEATURES :: #define WIRE_ITEM_FEATURES 18
 src/common/wire.h :: define WIRE_ITEM_GREASE_FIRST :: #define WIRE_ITEM_GREASE_FIRST 112
 src/common/wire.h :: define WIRE_ITEM_GREASE_LAST :: #define WIRE_ITEM_GREASE_LAST 127
+src/common/wire.h :: define WIRE_ITEM_POINT :: #define WIRE_ITEM_POINT 19
 src/common/wire.h :: define WIRE_ITEM_SEQUENCE :: #define WIRE_ITEM_SEQUENCE 16
+src/common/wire.h :: define WIRE_ITEM_TEXT :: #define WIRE_ITEM_TEXT 20
 src/common/wire.h :: define WIRE_ITEM_TOKEN :: #define WIRE_ITEM_TOKEN 17
 src/common/wire.h :: define WIRE_JOIN_SIZE :: #define WIRE_JOIN_SIZE 46
 src/common/wire.h :: define WIRE_LOOK_INDEX_MAX :: #define WIRE_LOOK_INDEX_MAX 4096
-src/common/wire.h :: define WIRE_MARKER_SIZE :: #define WIRE_MARKER_SIZE 40
+src/common/wire.h :: define WIRE_MARKER_SIZE :: #define WIRE_MARKER_SIZE 24
 src/common/wire.h :: define WIRE_MARKER_SLOTS :: #define WIRE_MARKER_SLOTS 8
-src/common/wire.h :: define WIRE_MARKER_TEXT_SIZE :: #define WIRE_MARKER_TEXT_SIZE 16
+src/common/wire.h :: define WIRE_MARKER_TEXT_SIZE :: #define WIRE_MARKER_TEXT_SIZE 32
 src/common/wire.h :: define WIRE_PACKET_MAX :: #define WIRE_PACKET_MAX 512
 src/common/wire.h :: define WIRE_PITCH_MAX :: #define WIRE_PITCH_MAX 2.0f
 src/common/wire.h :: define WIRE_PLACE_MAX :: #define WIRE_PLACE_MAX 100000.0f
@@ -140,13 +142,13 @@ src/common/wire.h :: define WIRE_TAG_CONE_MAX :: #define WIRE_TAG_CONE_MAX 180
 src/common/wire.h :: define WIRE_TAG_FADE_MAX :: #define WIRE_TAG_FADE_MAX 50
 src/common/wire.h :: define WIRE_TAG_FAR_DEFAULT :: #define WIRE_TAG_FAR_DEFAULT 48.0f
 src/common/wire.h :: define WIRE_TAG_SHOW_SIZE :: #define WIRE_TAG_SHOW_SIZE 10
-src/common/wire.h :: define WIRE_TAG_SIZE :: #define WIRE_TAG_SIZE 70
+src/common/wire.h :: define WIRE_TAG_SIZE :: #define WIRE_TAG_SIZE 38
 src/common/wire.h :: define WIRE_TAG_SLOTS :: #define WIRE_TAG_SLOTS 4096
-src/common/wire.h :: define WIRE_TAG_TEXT_SIZE :: #define WIRE_TAG_TEXT_SIZE 32
+src/common/wire.h :: define WIRE_TAG_TEXT_SIZE :: #define WIRE_TAG_TEXT_SIZE 64
 src/common/wire.h :: define WIRE_TEXTS_PER_SECOND :: #define WIRE_TEXTS_PER_SECOND CONTENT_TEXT_PER_SECOND
-src/common/wire.h :: define WIRE_TEXT_SIZE :: #define WIRE_TEXT_SIZE 113
+src/common/wire.h :: define WIRE_TEXT_SIZE :: #define WIRE_TEXT_SIZE 17
 src/common/wire.h :: define WIRE_TEXT_TENTHS_MAX :: #define WIRE_TEXT_TENTHS_MAX 600
-src/common/wire.h :: define WIRE_TEXT_TEXT_SIZE :: #define WIRE_TEXT_TEXT_SIZE 96
+src/common/wire.h :: define WIRE_TEXT_TEXT_SIZE :: #define WIRE_TEXT_TEXT_SIZE 192
 src/common/wire.h :: define WIRE_TINT_ALPHA_MAX :: #define WIRE_TINT_ALPHA_MAX 200
 src/common/wire.h :: define WIRE_TOKEN_SIZE :: #define WIRE_TOKEN_SIZE 4
 src/common/wire.h :: define WIRE_TYPE_ANSWER :: #define WIRE_TYPE_ANSWER 0x41
@@ -166,16 +168,16 @@ src/common/wire.h :: define WIRE_TYPE_STATE_ACK :: #define WIRE_TYPE_STATE_ACK 0
 src/common/wire.h :: define WIRE_TYPE_STATE_FIRST :: #define WIRE_TYPE_STATE_FIRST 0x70
 src/common/wire.h :: define WIRE_TYPE_STATE_LAST :: #define WIRE_TYPE_STATE_LAST 0xef
 src/common/wire.h :: define WIRE_TYPE_TAG :: #define WIRE_TYPE_TAG 0x73
-src/common/wire.h :: define WIRE_TYPE_TAG_SHOW :: #define WIRE_TYPE_TAG_SHOW 0x56
+src/common/wire.h :: define WIRE_TYPE_TAG_SHOW :: #define WIRE_TYPE_TAG_SHOW 0x74
 src/common/wire.h :: define WIRE_TYPE_TEXT :: #define WIRE_TYPE_TEXT 0x55
 src/common/wire.h :: define WIRE_TYPE_WIDGET :: #define WIRE_TYPE_WIDGET 0x52
 src/common/wire.h :: define WIRE_TYPE_WORLD :: #define WIRE_TYPE_WORLD 0x71
 src/common/wire.h :: define WIRE_WIDGETS_PER_SECOND :: #define WIRE_WIDGETS_PER_SECOND CONTENT_WIDGETS_PER_SECOND
 src/common/wire.h :: define WIRE_WIDGET_BAR_MAX :: #define WIRE_WIDGET_BAR_MAX 1000
-src/common/wire.h :: define WIRE_WIDGET_SIZE :: #define WIRE_WIDGET_SIZE 59
+src/common/wire.h :: define WIRE_WIDGET_SIZE :: #define WIRE_WIDGET_SIZE 11
 src/common/wire.h :: define WIRE_WIDGET_SLOTS :: #define WIRE_WIDGET_SLOTS 4
 src/common/wire.h :: define WIRE_WIDGET_TENTHS_MAX :: #define WIRE_WIDGET_TENTHS_MAX 600
-src/common/wire.h :: define WIRE_WIDGET_TEXT_SIZE :: #define WIRE_WIDGET_TEXT_SIZE 48
+src/common/wire.h :: define WIRE_WIDGET_TEXT_SIZE :: #define WIRE_WIDGET_TEXT_SIZE 96
 src/common/wire.h :: define WIRE_WORLD_ITEM_VALUE :: #define WIRE_WORLD_ITEM_VALUE 1
 src/common/wire.h :: define WIRE_WORLD_SIZE :: #define WIRE_WORLD_SIZE 8
 src/common/wire.h :: function wire_answer_read :: int wire_answer_read(const uint8_t *packet, size_t length, WireAnswer *answer);
@@ -196,9 +198,10 @@ src/common/wire.h :: function wire_marker_write :: size_t wire_marker_write(uint
 src/common/wire.h :: function wire_packet_items :: int wire_packet_items(const uint8_t *packet, size_t length, WireItems *items);
 src/common/wire.h :: function wire_ring_read :: int wire_ring_read(const uint8_t *packet, size_t length, WireRing *ring);
 src/common/wire.h :: function wire_ring_write :: size_t wire_ring_write(uint8_t *out, size_t room, const WireRing *ring);
+src/common/wire.h :: function wire_session_token :: const uint8_t *wire_session_token(const uint8_t session[WIRE_SESSION_SIZE]);
 src/common/wire.h :: function wire_sound_read :: int wire_sound_read(const uint8_t *packet, size_t length, WireSound *sound);
 src/common/wire.h :: function wire_sound_write :: size_t wire_sound_write(uint8_t *out, size_t room, const WireSound *sound);
-src/common/wire.h :: function wire_stamp :: size_t wire_stamp(uint8_t *packet, size_t room, size_t length, size_t core, uint16_t sequence, const uint8_t *token);
+src/common/wire.h :: function wire_stamp :: size_t wire_stamp(uint8_t *packet, size_t room, size_t length, const WireStamp *stamp);
 src/common/wire.h :: function wire_state_ack_read :: int wire_state_ack_read(const uint8_t *packet, size_t length, WireStateAcks *acks);
 src/common/wire.h :: function wire_state_ack_write :: size_t wire_state_ack_write(uint8_t *out, size_t room, const WireStateAcks *acks);
 src/common/wire.h :: function wire_state_info :: int wire_state_info(const uint8_t *packet, size_t length, WireStateKey *key, unsigned *tenths);
@@ -219,12 +222,14 @@ src/common/wire.h :: type WireCamera :: typedef struct WireCamera { uint8_t kind
 src/common/wire.h :: type WireCameraKind :: typedef enum WireCameraKind { WIRE_CAMERA_CLEAR, WIRE_CAMERA_SHAKE, WIRE_CAMERA_FADE, WIRE_CAMERA_HOLD, WIRE_CAMERA_KIND_COUNT } WireCameraKind;
 src/common/wire.h :: type WireEffect :: typedef struct WireEffect { uint8_t kind; uint8_t count; uint16_t texture; float scale; float place[3]; float dir[3]; } WireEffect;
 src/common/wire.h :: type WireEffectKind :: typedef enum WireEffectKind { WIRE_EFFECT_SMOKE, WIRE_EFFECT_SPARKS, WIRE_EFFECT_BLOOD, WIRE_EFFECT_DUST, WIRE_EFFECT_FLASH, WIRE_EFFECT_KIND_COUNT } WireEffectKind;
-src/common/wire.h :: type WireItems :: typedef struct WireItems { const uint8_t *list; size_t size; uint8_t has_sequence; uint16_t sequence; uint8_t has_token; uint8_t token[WIRE_TOKEN_SIZE]; } WireItems;
+src/common/wire.h :: type WireGamePoint :: typedef struct WireGamePoint { uint16_t round; uint16_t event; } WireGamePoint;
+src/common/wire.h :: type WireItems :: typedef struct WireItems { const uint8_t *list; size_t size; uint8_t has_sequence; uint16_t sequence; uint8_t has_token; uint8_t token[WIRE_TOKEN_SIZE]; uint8_t has_point; WireGamePoint point; } WireItems;
 src/common/wire.h :: type WireLookEntity :: typedef enum WireLookEntity { WIRE_LOOK_HUMAN = 1, WIRE_LOOK_ITEM, WIRE_LOOK_OBJECT, WIRE_LOOK_ENTITY_COUNT } WireLookEntity;
 src/common/wire.h :: type WireMarker :: typedef struct WireMarker { uint8_t kind; uint8_t slot; uint16_t tenths; float place[3]; uint8_t color[3]; char text[WIRE_MARKER_TEXT_SIZE]; } WireMarker;
 src/common/wire.h :: type WireMarkerKind :: typedef enum WireMarkerKind { WIRE_MARKER_CLEAR, WIRE_MARKER_PLACE, WIRE_MARKER_ARROW, WIRE_MARKER_KIND_COUNT } WireMarkerKind;
 src/common/wire.h :: type WireRing :: typedef struct WireRing { uint8_t wire_api; uint8_t flags; uint32_t number; uint8_t session[WIRE_SESSION_SIZE]; uint16_t http_port; uint32_t features; } WireRing;
 src/common/wire.h :: type WireSound :: typedef struct WireSound { uint16_t sound; uint8_t at_place; float place[3]; float gain; float pitch; } WireSound;
+src/common/wire.h :: type WireStamp :: typedef struct WireStamp { uint16_t sequence; const uint8_t *token; const WireGamePoint *point; } WireStamp;
 src/common/wire.h :: type WireStateAck :: typedef struct WireStateAck { WireStateKey key; uint16_t sequence; } WireStateAck;
 src/common/wire.h :: type WireStateAcks :: typedef struct WireStateAcks { int count; WireStateAck entry[WIRE_STATE_ACK_MAX]; } WireStateAcks;
 src/common/wire.h :: type WireStateKey :: typedef struct WireStateKey { uint8_t type; uint8_t entity; uint16_t index; } WireStateKey;
@@ -265,6 +270,7 @@ src/host/host.h :: function host_scan_catalog :: const HostCatalog *host_scan_ca
 src/host/host.h :: function host_scan_free :: void host_scan_free(HostScan *scan);
 src/host/host.h :: function host_set_appearance :: size_t host_set_appearance(Host *host, const HostAddress *to, const HostAppearance *appearance, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX]);
 src/host/host.h :: function host_set_camera :: size_t host_set_camera(Host *host, const HostAddress *to, const HostCamera *camera, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX]);
+src/host/host.h :: function host_set_game_point :: void host_set_game_point(Host *host, unsigned round, unsigned event);
 src/host/host.h :: function host_set_marker :: size_t host_set_marker(Host *host, const HostAddress *to, const HostMarker *marker, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX]);
 src/host/host.h :: function host_set_tag :: size_t host_set_tag(Host *host, const HostAddress *to, const HostTag *tag, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX]);
 src/host/host.h :: function host_set_text :: size_t host_set_text(Host *host, const HostAddress *to, const HostText *text, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX]);

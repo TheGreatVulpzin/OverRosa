@@ -191,7 +191,7 @@ target_compile_definitions(test_item_catalog PRIVATE _CRT_SECURE_NO_WARNINGS)
 
 # Test of the host catalog and the offer writer on a fake disk. The offers go through the reader of
 # the client. It needs no game file and no window.
-add_executable(test_host instrumentation/tests/test_host.c src/host/host_catalog.c src/host/host_offer.c
+add_executable(test_host instrumentation/tests/test_host.c src/common/utf8.c src/host/host_catalog.c src/host/host_offer.c
     src/common/offer.c src/common/json_read.c src/common/sha256.c src/common/asset_slots.c src/common/name_rules.c
     src/common/mod_manifest.c src/common/media_check.c src/common/item_records.c src/common/vehicle_records.c src/common/vehicle_catalog.c src/common/body_records.c src/common/body_catalog.c src/common/content_file.c src/common/map_check.c src/common/building_chunks.c src/common/city_chunks.c src/common/block_chunks.c src/common/chunk_file.c)
 target_include_directories(test_host PRIVATE src/common src/host)
@@ -242,7 +242,7 @@ target_compile_definitions(test_host_content PRIVATE _CRT_SECURE_NO_WARNINGS)
 # Test of the host module: the ring and the answer, the policy, the HTTP calls and the reader of the
 # offer request, on a fake disk. It needs no game file, no socket and no window.
 add_executable(test_host_proto instrumentation/tests/test_host_proto.c src/host/host.c src/host/host_head.c src/host/host_request.c
-    src/host/host_catalog.c src/host/host_offer.c src/common/wire.c src/common/offer.c src/common/json_read.c
+    src/host/host_catalog.c src/host/host_offer.c src/common/wire.c src/common/utf8.c src/common/offer.c src/common/json_read.c
     src/common/sha256.c src/common/asset_registry.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c src/common/media_check.c src/common/item_records.c src/common/vehicle_records.c src/common/vehicle_catalog.c src/common/body_records.c src/common/body_catalog.c src/common/content_file.c src/common/map_check.c src/common/building_chunks.c src/common/city_chunks.c src/common/block_chunks.c src/common/chunk_file.c)
 target_include_directories(test_host_proto PRIVATE src/common src/host)
 target_compile_options(test_host_proto PRIVATE /W4 /WX /utf-8)
@@ -251,7 +251,7 @@ target_compile_definitions(test_host_proto PRIVATE _CRT_SECURE_NO_WARNINGS)
 # The host service (it serves a folder of mods over real sockets) and its test client. The script
 # instrumentation/tests/test_host_service.ps1 runs them against each other on the loopback address.
 add_executable(overrosa_host src/host/host_service.c src/host/host_net.c src/host/host.c src/host/host_head.c src/host/host_request.c
-    src/host/host_catalog.c src/host/host_offer.c src/common/wire.c src/common/offer.c src/common/json_read.c
+    src/host/host_catalog.c src/host/host_offer.c src/common/wire.c src/common/utf8.c src/common/offer.c src/common/json_read.c
     src/common/sha256.c src/common/asset_registry.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c src/common/media_check.c src/common/item_records.c src/common/vehicle_records.c src/common/vehicle_catalog.c src/common/body_records.c src/common/body_catalog.c src/common/content_file.c src/common/map_check.c src/common/building_chunks.c src/common/city_chunks.c src/common/block_chunks.c src/common/chunk_file.c)
 target_include_directories(overrosa_host PRIVATE src/common src/host)
 target_compile_options(overrosa_host PRIVATE /W4 /WX /utf-8)
@@ -259,7 +259,7 @@ target_compile_definitions(overrosa_host PRIVATE _CRT_SECURE_NO_WARNINGS)
 target_link_libraries(overrosa_host PRIVATE ws2_32 bcrypt)
 
 # Test of the shared rules for models, sounds and pictures, and of the deep scan of the host catalog.
-add_executable(test_media_check instrumentation/tests/test_media_check.c src/common/media_check.c src/common/dds_decode.c src/common/item_records.c src/common/vehicle_records.c src/common/vehicle_catalog.c src/common/body_records.c src/common/body_catalog.c src/common/content_file.c src/common/map_check.c src/common/building_chunks.c src/common/city_chunks.c src/common/block_chunks.c src/common/chunk_file.c src/host/host_catalog.c
+add_executable(test_media_check instrumentation/tests/test_media_check.c src/common/media_check.c src/common/dds_decode.c src/common/item_records.c src/common/vehicle_records.c src/common/vehicle_catalog.c src/common/body_records.c src/common/body_catalog.c src/common/content_file.c src/common/map_check.c src/common/building_chunks.c src/common/city_chunks.c src/common/block_chunks.c src/common/chunk_file.c src/common/utf8.c src/host/host_catalog.c
     src/common/offer.c src/common/json_read.c src/common/sha256.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c)
 target_include_directories(test_media_check PRIVATE src/common src/host)
 target_compile_options(test_media_check PRIVATE /W4 /WX /utf-8)
@@ -284,14 +284,14 @@ target_compile_options(test_skin_pose PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(test_skin_pose PRIVATE _CRT_SECURE_NO_WARNINGS)
 
 # Golden bytes of the OverRosa packets: a change of a byte is a decision (docs/api-snapshot.txt, docs/changes-for-hosts.md).
-add_executable(test_wire_golden instrumentation/tests/test_wire_golden.c src/common/wire.c)
+add_executable(test_wire_golden instrumentation/tests/test_wire_golden.c src/common/wire.c src/common/utf8.c)
 target_include_directories(test_wire_golden PRIVATE src/common instrumentation/tests)
 target_compile_options(test_wire_golden PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(test_wire_golden PRIVATE _CRT_SECURE_NO_WARNINGS)
 
 # The pack tool: checks a folder of mods with the rules of the client before a server offers it (docs/pack.md).
 add_executable(overrosa_pack src/tools/overrosa_pack.c src/host/host_net.c src/host/host.c src/host/host_head.c src/host/host_request.c
-    src/host/host_catalog.c src/host/host_offer.c src/common/wire.c src/common/offer.c src/common/json_read.c
+    src/host/host_catalog.c src/host/host_offer.c src/common/wire.c src/common/utf8.c src/common/offer.c src/common/json_read.c
     src/common/sha256.c src/common/asset_registry.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c src/common/media_check.c src/common/item_records.c src/common/vehicle_records.c src/common/vehicle_catalog.c src/common/body_records.c src/common/body_catalog.c src/common/content_file.c src/common/map_check.c src/common/building_chunks.c src/common/city_chunks.c src/common/block_chunks.c src/common/chunk_file.c)
 target_include_directories(overrosa_pack PRIVATE src/common src/host)
 target_compile_options(overrosa_pack PRIVATE /W4 /WX /utf-8)
@@ -299,7 +299,7 @@ target_compile_definitions(overrosa_pack PRIVATE _CRT_SECURE_NO_WARNINGS)
 target_link_libraries(overrosa_pack PRIVATE ws2_32 bcrypt)
 
 add_executable(host_probe instrumentation/tests/host_probe.c src/client/overrosa/fetch.c src/client/overrosa/fetch_winsock.c
-    src/common/wire.c src/common/offer.c
+    src/common/wire.c src/common/utf8.c src/common/offer.c
     src/common/json_read.c src/common/sha256.c src/common/asset_slots.c src/common/name_rules.c)
 target_include_directories(host_probe PRIVATE src/common src/client/overrosa)
 target_compile_options(host_probe PRIVATE /W4 /WX /utf-8)
@@ -339,7 +339,7 @@ target_compile_definitions(test_cache PRIVATE _CRT_SECURE_NO_WARNINGS)
 # Test of the join flow of the client on a fake server and a fake disk, and the same flow against a real host
 # over the loopback address (join_probe, run by test_host_service.ps1).
 add_executable(test_join_flow instrumentation/tests/test_join_flow.c src/client/overrosa/join_flow.c src/client/overrosa/join_task.c src/client/overrosa/fetch.c src/client/overrosa/url_fetch.c
-    src/common/wire.c src/common/offer.c src/common/json_read.c src/client/overrosa/asset_cache.c src/client/overrosa/session_files.c
+    src/common/wire.c src/common/utf8.c src/common/offer.c src/common/json_read.c src/client/overrosa/asset_cache.c src/client/overrosa/session_files.c
     src/common/asset_core.c src/common/asset_registry.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c
     src/common/sha256.c src/host/host_request.c)
 target_include_directories(test_join_flow PRIVATE src/common src/host)
@@ -347,7 +347,7 @@ target_compile_options(test_join_flow PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(test_join_flow PRIVATE _CRT_SECURE_NO_WARNINGS)
 
 add_executable(join_probe instrumentation/tests/join_probe.c src/client/overrosa/join_flow.c src/client/overrosa/fetch.c src/client/overrosa/url_fetch.c
-    src/client/overrosa/fetch_winsock.c src/client/overrosa/cache_disk.c src/common/wire.c src/common/offer.c src/common/json_read.c
+    src/client/overrosa/fetch_winsock.c src/client/overrosa/cache_disk.c src/common/wire.c src/common/utf8.c src/common/offer.c src/common/json_read.c
     src/client/overrosa/asset_cache.c src/client/overrosa/session_files.c src/common/asset_core.c src/common/asset_registry.c src/common/asset_slots.c
     src/common/name_rules.c src/common/mod_manifest.c src/common/sha256.c)
 target_include_directories(join_probe PRIVATE src/common src/client/overrosa)
