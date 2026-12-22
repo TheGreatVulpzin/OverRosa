@@ -147,3 +147,63 @@ static int masterip(void)
     fprintf(stderr, "SMOKE ASSERT masterip-use PASS\n");
     return 1;
 }
+
+/* Replace the text of the pressed field: Ctrl+A, then the text of the system. */
+static int retype(const char *text)
+{
+    enum { MOD_CTRL = 0x40 };
+    SmokeEvent event = {0};
+
+    event.key.type = EVENT_KEY_DOWN;
+    event.key.window = window_id(snapshot().window);
+    event.key.state = 1;
+    event.key.scan = KEY_A;
+    event.key.key = 'a';
+    event.key.mod = MOD_CTRL;
+    return push(&event) && push_text(text) && wait_screen(NULL, INPUT_FRAMES, 0, FRAME_MS, "typed text");
+}
+
+/* Say if a line of config.txt in the settings folder is the text. */
+static int config_has_line(const char *wanted)
+{
+    char path[1024], line[1024];
+    int found = 0;
+    FILE *file;
+
+    snprintf(path, sizeof path, "%s/config.txt", (const char *)sr_data_sysinfo.config_dir);
+    file = fopen(path, "rb");
+    if (file == NULL) return 0;
+    while (!found && fgets(line, sizeof line, file) != NULL) {
+        line[strcspn(line, "\r\n")] = 0;
+        found = !strcmp(line, wanted);
+    }
+    fclose(file);
+    return found;
+}
+
+/* The playername scenario: type a name with an accent, a dead key and a slash in the options menu. A name with no letter keeps the old one.
+ * smoke.py then checks that config.txt holds the name. */
+static int playername(void)
+{
+    static const char wanted[] = "Jo\xe3o \xc9"; /* in the letters of the fonts */
+    SmokeEvent dead = {0};
+
+    if (!click("Options") || !wait_screen(options_screen, 10, 300, STEP_MS, "options") || !click("Player Name") || !retype("/Jo")) return 0;
+    dead.key.type = EVENT_KEY_DOWN;
+    dead.key.window = window_id(snapshot().window);
+    dead.key.state = 1;
+    dead.key.scan = 52;
+    dead.key.key = '~';
+    if (!push(&dead) || !push_text("\xc3\xa3") || !push_text("o \xc3\x89/") || !shot("options-name-typed") || !key_press(KEY_RETURN) ||
+        !shot("options-name") || !click("Back") || !wait_screen(main_screen, 10, 300, STEP_MS, "back to main")) return 0;
+    if (strcmp(sr_data_option.name, wanted) != 0) return fail("the name is not the typed name");
+    fprintf(stderr, "SMOKE ASSERT playername-use PASS\n");
+    /* The file has the name before the game ends. */
+    if (!config_has_line("name=Jo\xe3o \xc9")) return fail("the new name is not in config.txt");
+    fprintf(stderr, "SMOKE ASSERT playername-file PASS\n");
+    if (!click("Options") || !wait_screen(options_screen, 10, 300, STEP_MS, "options again") || !click("Player Name") || !retype(" / ") ||
+        !key_press(KEY_RETURN) || !click("Back") || !wait_screen(main_screen, 10, 300, STEP_MS, "main again")) return 0;
+    if (strcmp(sr_data_option.name, wanted) != 0) return fail("an empty name did not keep the old name");
+    fprintf(stderr, "SMOKE ASSERT playername-empty PASS\n");
+    return 1;
+}

@@ -49,12 +49,22 @@ static void filler(void)
     pbitwrite(&f, 6);
 }
 
+/* The letters of a message or of a name. */
+static void put_text(const char *text, int n)
+{
+    int i;
+    for (i = 0; i < n; i++) {
+        uint32_t ch = wire_letter(text[i]);
+        pbitwrite(&ch, wire_letter_bits());
+    }
+}
+
 /* Write the text of the own message of a player: the text before the chat filter. Returns 1
  * when the text goes out. */
 static int own_text(const Event *ev, const Connection *c)
 {
     const Player *p;
-    uint32_t n, i;
+    uint32_t n;
     if (c->player_id == -1)
         return 0;
     p = &sr_players[c->player_id];
@@ -67,10 +77,7 @@ static int own_text(const Event *ev, const Connection *c)
     pbitwrite((const uint32_t *)&ev->attach_type, 4);
     pbitwritenego((const uint32_t *)&ev->attach_id, wire_index_bits());
     pbitwrite((const uint32_t *)&ev->range_mode, 4);
-    for (i = 0; i < (n & 0x3f); i++) {
-        uint32_t ch = (uint32_t)((signed char)p->orig_text[i]) & 0x7f;
-        pbitwrite(&ch, 7);
-    }
+    put_text(p->orig_text, (int)(n & 0x3f));
     return 1;
 }
 
@@ -103,16 +110,6 @@ static void put_raw(const void *p)
 static void put_bits(const int *field, uint32_t bits)
 {
     pbitwrite((const uint32_t *)field, bits);
-}
-
-/* The characters of a message, 7 bits each. */
-static void put_text(const char *text, int n)
-{
-    int i;
-    for (i = 0; i < n; i++) {
-        uint32_t ch = (uint8_t)text[i] & 0x7f;
-        pbitwrite(&ch, 7);
-    }
 }
 
 /* Event 5: the bits of an item key are the item index (10 bits), the active flag and the item type. A narrow peer gets

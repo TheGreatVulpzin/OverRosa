@@ -14,6 +14,7 @@
 #include "audio/voice_ui.h"
 #include "client.h"
 #include "account_actions.h"
+#include "options.h"
 #include "packet.h"
 #include "sr_version.h"
 #include "native/window_modes.h"
@@ -70,6 +71,7 @@
 #define GL_VERSION 0x1f02
 #define GL_EXTENSIONS 0x1f03
 
+#define PLAYER_NAME_MAX 30 /* the letters of a name in config.txt (see options.c) */
 enum { OPTION_KEY = 1, OPTION_TEXT = 4, OPTION_INT = 6, OPTION_TOGGLE = 10, OPTION_CHOICE = 11,
        OPTION_SLIDER = 19 };
 
@@ -110,15 +112,21 @@ static int menu_open(void)
 #define RESEND_MS 100
 #define RESEND_LIMIT 5
 
-/* Send the connect request: the version, the name of the player and its account id. */
-static void send_connect_request(void)
+/* Send the connect request: the version, the name of the player and its account id. The name has 32 bytes, in the letters that the server can
+ * give to the other players. */
+static void send_connect_request(const OverRosaJoin *overrosa)
 {
-    char kind = CONNECT_REQUEST;
+    char kind = CONNECT_REQUEST, name[0x20];
+    int i;
+
+    sr_wide_items = overrosa_join_is_wide(overrosa);
+    for (i = 0; i < (int)sizeof name; i++)
+        name[i] = (char)wire_letter(sr_data_option.name[i]);
 
     resetsendpacket();
     cs_pwrite(&kind, 1, 1);
     pbitwrite((const uint32_t *)&sr_data_currentversion, 8);
-    cs_pwrite(sr_data_option.name, 1, 0x20);
+    cs_pwrite(name, 1, sizeof name);
     cs_pwrite(&cl_data_client_account_id[0], 4, 1);
     cs_pwrite(&cl_data_client_account_id[1], 4, 1);
     sendpacket(sr_data_server.address, sr_data_server.port);
@@ -199,7 +207,7 @@ static void connect_and_play(void)
             else
                 last = SDL_GetTicks();
             if (overrosa_join_allows_join(&overrosa))
-                send_connect_request();
+                send_connect_request(&overrosa);
         }
         connected = read_connect_replies(&overrosa);
     }
@@ -511,6 +519,12 @@ static void options_items(int *fullscreen, int *page, int *mode)
             y = (float)(y + 20.0);
         }
     }
+#ifdef SR_CLIENT_NATIVE
+    /* The server gets the name when the player joins, so in a game a new name counts at the next join. */
+    createmenubutton(sr_data_game.running != 0 ? "Player Name (next join)" : "Player Name", 512.0f, 200.0f, 160.0f, 20.0f, 16.0f, 0, 1.0f, 1.0f,
+                     1.0f, 1.0f);
+    setmenuitem(OPTION_TEXT, sr_data_option.name, PLAYER_NAME_MAX);
+#endif
     createmenubutton("Port", 512.0f, 240.0f, 160.0f, 20.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(OPTION_INT, &sr_data_option.port, 8);
     createmenubutton("Bandwidth", 512.0f, 280.0f, 160.0f, 20.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
@@ -623,6 +637,30 @@ static void options_apply(int mode, int start_mode, int fullscreen)
     reactivategame();
 }
 
+#ifdef SR_CLIENT_NATIVE
+/* Give the typed name the form that the server gives it (see player_names.c): no slash and no space at the ends. An empty name brings the old
+ * one back. A new name goes to config.txt at once, so a crash does not lose it. */
+static void options_keep_name(const char *old)
+{
+    char *name = sr_data_option.name;
+    size_t start = 0, length = strlen(name), i;
+
+    for (i = 0; i < length; i++)
+        if (name[i] == '/')
+            name[i] = ' ';
+    while (name[start] == ' ')
+        start++;
+    while (length > start && name[length - 1] == ' ')
+        length--;
+    memmove(name, name + start, length - start);
+    name[length - start] = 0;
+    if (name[0] == 0)
+        strcpy(name, old);
+    if (strcmp(name, old) != 0)
+        loadsaveoptions(1);
+}
+#endif
+
 /* The options menu: the screen mode, the fullscreen option, the network and sound options and
  * the driver texts. Back leaves it. Apply also keeps the options and changes the window. */
 void __cdecl optionsmenu(void)
@@ -630,9 +668,10 @@ void __cdecl optionsmenu(void)
     const char *gl[3], *al[3];
     int mode, start_mode, fullscreen, page = 0;
 #ifdef SR_CLIENT_NATIVE
-    char old_master[MASTER_OVERRIDE_SIZE];
+    char old_master[MASTER_OVERRIDE_SIZE], old_name[sizeof sr_data_option.name];
 
     strcpy(old_master, sr_master_override);
+    strcpy(old_name, sr_data_option.name);
 #endif
 
     gl[0] = (const char *)glGetString(GL_VENDOR);
@@ -676,6 +715,9 @@ void __cdecl optionsmenu(void)
             getmasterserverip();
 #endif
     }
+#ifdef SR_CLIENT_NATIVE
+    options_keep_name(old_name);
+#endif
     resetmenuitems();
 }
 

@@ -84,7 +84,7 @@ static void read_event_body(Event *ev, uint32_t *tmp, uint32_t *tmp2)
         pbitreadnego((uint32_t *)&ev->attach_id, ib);
         pbitread((uint32_t *)&ev->range_mode, 4);
         for (i = 0; i < ev->param; i++) {
-            pbitread(tmp, 7);
+            pbitread(tmp, wire_letter_bits());
             ev->message[i] = (char)*tmp;
         }
         ev->message[ev->param] = '\0';
@@ -119,7 +119,7 @@ static void read_event_body(Event *ev, uint32_t *tmp, uint32_t *tmp2)
         read_raw(&ev->attach_id);
         pbitread((uint32_t *)&ev->range_mode, 16);
         for (i = 0; i < 31; i++) {
-            pbitread(tmp, 7);
+            pbitread(tmp, wire_letter_bits());
             ev->message[i] = (char)*tmp;
         }
         ev->message[31] = '\0';

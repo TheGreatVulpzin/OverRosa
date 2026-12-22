@@ -204,13 +204,18 @@ void overrosa_join_end(OverRosaJoin *j)
     sr_wide_items = 0;
 }
 
+int overrosa_join_is_wide(const OverRosaJoin *j)
+{
+    return j->started && join_flow_api(&j->flow) >= WIRE_API_WIDE_ITEMS;
+}
+
 int overrosa_join_packet(OverRosaJoin *j)
 {
     BsdSocket *bs = &sr_bsdsocket;
     int type;
 
     /* Every packet of the game is read with the fields of the version that the flow agreed on (net/packet.h). */
-    sr_wide_items = j->started && join_flow_api(&j->flow) >= WIRE_API_WIDE_ITEMS;
+    sr_wide_items = overrosa_join_is_wide(j);
     if (!j->started)
         return 0;
     type = wire_type(bs->recv_buf, (size_t)bs->recv_size);
@@ -227,7 +232,7 @@ void overrosa_join_game_reply(OverRosaJoin *j)
     if (j->started && !join_task_running(j->task))
         join_flow_game_reply(&j->flow);
     /* The game starts after this reply, and no later call of this module sees its packets. */
-    sr_wide_items = j->started && join_flow_api(&j->flow) >= WIRE_API_WIDE_ITEMS;
+    sr_wide_items = overrosa_join_is_wide(j);
 }
 
 int overrosa_join_owns_screen(const OverRosaJoin *j)

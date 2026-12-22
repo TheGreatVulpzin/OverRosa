@@ -245,6 +245,19 @@ int sr_wide_allowed = 1;
 int sr_wide_items;
 int sr_format_lost;
 
+uint32_t wire_letter(char letter)
+{
+    /* The letters 0x80 to 0xff of Windows-1252 in ASCII. No letter becomes a slash, because a text that starts with a slash is a command. */
+    static const char plain[] =
+        "E?,f\".++^%S<O?Z??''\"\"*--~Ts>o?zY"
+        " !cL?Y|S\"ca<--r-o+23'uP.,1o>????"
+        "AAAAAAACEEEEIIIIDNOOOOOxOUUUUYTs"
+        "aaaaaaaceeeeiiiidnooooo-ouuuuyty";
+    const uint32_t code = (uint8_t)letter;
+
+    return sr_wide_items || code < 0x80 ? code : (uint32_t)(uint8_t)plain[code - 0x80];
+}
+
 int recvpacket(void)
 {
     BsdSocket *bs = &sr_bsdsocket;

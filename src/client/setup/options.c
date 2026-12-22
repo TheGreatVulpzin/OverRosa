@@ -13,6 +13,10 @@
 #include "setup/ab_switch.h"
 #include "setup/bond_islands.h"
 #include "server.h"
+#ifdef SR_CLIENT_NATIVE
+#include "render/font_letters.h"
+#include "utf8.h"
+#endif
 #include <stdio.h>
 #include <string.h>
 
@@ -109,7 +113,18 @@ void __cdecl loadsaveoptions(int save)
     INT_SETTING(option, musicvolume, "musicvolume");
     INT_SETTING(option, port, "port");
     INT_SETTING(option, bandwidth, "servermaxbytespersecond");
+#ifdef SR_CLIENT_NATIVE
+    /* The file has the letters of the fonts (Windows-1252), because the original game reads the same file and sends the same bytes. A text
+     * editor can write UTF-8: a name that is well formed UTF-8 turns into the letters of the fonts. */
+    TEXT_SETTING(name, "name", save ? PLAYER_NAME_LENGTH : (int)sizeof option->name - 1);
+    if (!save) {
+        if (utf8_text_ok(option->name, strlen(option->name)))
+            font_letters(option->name, option->name, sizeof option->name);
+        option->name[PLAYER_NAME_LENGTH] = '\0';
+    }
+#else
     TEXT_SETTING(name, "name", PLAYER_NAME_LENGTH);
+#endif
     TEXT_SETTING(servername, "servername", SERVER_TEXT_LENGTH);
     TEXT_SETTING(password, "serverpassword", SERVER_TEXT_LENGTH);
     INT_SETTING(option, invertmouse, "invertmouse");

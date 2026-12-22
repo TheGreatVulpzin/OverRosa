@@ -65,9 +65,10 @@ No name of the host API changes, and the packets of a vanilla client do not chan
 
 - The packets 5 (state) and 8 (voice) of the game have the byte `CONTENT_WIRE_WIDE_FORMAT` after the type byte, only for a wide peer. The client drops a wide packet without it.
 - The item of a voice slot has 12 bits for a wide peer (`wire_voice_item_bits` in `src/net/packet.h`). It had 10.
+- The letters of a message (event 2) and of the name of a player (event 7) have 8 bits for a wide peer. They had 7, so a letter with an accent became another letter. A vanilla client gets the letter without its accent, with 7 bits (`wire_letter` and `wire_letter_bits`). A name and a chat text in the server are in Windows-1252, so a plugin that needs UTF-8 must convert them.
 - `Connection.wide` holds the width of a peer. The server sets it at the join, and does not ask `host_peer_api` for each packet.
 
-What the server must do: take `src/net/server.c`, `src/net/packet.c`, `src/net/packet.h` and `Connection` of `src/include/sr_types.h` together. A server with the old wide format and a new client do not work together: the client gets no state and leaves after 20 seconds.
+What the server must do: take `src/net/server.c`, `src/net/netpack.c`, `src/net/packet.c`, `src/net/packet.h` and `Connection` of `src/include/sr_types.h` together. A server with the old wide format and a new client do not work together: the client gets no state and leaves after 20 seconds.
 
 ### A skeleton may have 256 joints (2026-12-20)
 

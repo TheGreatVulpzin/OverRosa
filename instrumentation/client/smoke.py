@@ -11,7 +11,7 @@ import struct
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
-SCENARIOS = {"menus": 360,"play": 600, "crash": 360, "buildings": 1800, "level": 360, "model": 300, "rejoin": 900, "rejoinbuy": 1200, "rejoinworld": 1200, "windowmodes": 600, "masterip": 360, "joinflood": 360, "lanscan": 360, "badfiles": 300, "assets": 300, "dllmodels": 300, "showcase": 300, "fuzzfiles": 7200, "consent": 600, "consentrefuse": 300, "consentinfo": 300, "consenturls": 300, "consentmany": 300, "consentbad": 300, "consentgame": 600, "mapgame": 600, "modregistry": 600, "rejoinvanilla": 900, "modmanager": 300, "blockparts": 300}
+SCENARIOS = {"menus": 360,"play": 600, "crash": 360, "buildings": 1800, "level": 360, "model": 300, "rejoin": 900, "rejoinbuy": 1200, "rejoinworld": 1200, "windowmodes": 600, "masterip": 360, "playername": 360, "joinflood": 360, "lanscan": 360, "badfiles": 300, "assets": 300, "dllmodels": 300, "showcase": 300, "fuzzfiles": 7200, "consent": 600, "consentrefuse": 300, "consentinfo": 300, "consenturls": 300, "consentmany": 300, "consentbad": 300, "consentgame": 600, "mapgame": 600, "modregistry": 600, "rejoinvanilla": 900, "modmanager": 300, "blockparts": 300}
 READY_SECONDS = 15
 SMOKE_PORT = 27584  # the Direct IP field takes no port: the client uses the port of its options (the default)
 SMOKE_SERVER_NAME = "SmokeServer"
@@ -183,6 +183,15 @@ def start_overrosa_host(policy, with_mods=True, with_urls=False, many=False, tam
         data[-20] ^= 0xff
         target.write_bytes(bytes(data))
     return process
+
+
+def set_player_name(folder):
+    """Give the player a name with an accent, in the letters of the fonts of the game. The scenario checks the name that the server sends back."""
+    settings = folder / "Sub Rosa/config.txt"
+    settings.parent.mkdir(parents=True, exist_ok=True)
+    data = settings.read_bytes() if settings.exists() else b""
+    lines = [line for line in data.splitlines() if line.split(b"=", 1)[0] != b"name"]
+    settings.write_bytes(b"\r\n".join([*lines, b"name=Jo\xe3o"]) + b"\r\n")
 
 
 def make_local_mods(folder):
@@ -640,15 +649,18 @@ def run_suite(exe, scenarios, output, timeout, points):
                     lines = [line for line in data.splitlines() if line.split(b"=", 1)[0] != b"overrosa"]
                     lines.append(b"overrosa=0")
                     settings.write_bytes(b"\r\n".join(lines) + b"\r\n")
+                    set_player_name(folder)
                     server, _ = start_smoke_server(folder, 3, with_mods=True)
                     env.update(SR_SMOKE_JOIN="127.0.0.1", SR_SMOKE_SERVER_NAME=SMOKE_SERVER_NAME)
                 if scenario in ("rejoin", "rejoinbuy", "rejoinworld", "lanscan"):
                     server, _ = start_smoke_server(folder, 4 if scenario == "rejoinworld" else 3)
+                    set_player_name(folder)
                     env.update(SR_SMOKE_JOIN="127.0.0.1", SR_SMOKE_SERVER_NAME=SMOKE_SERVER_NAME)
                 if scenario in ("consentgame", "mapgame", "modregistry"):
                     clean_overrosa_files(folder)
                     server, _ = start_smoke_server(folder, 3, with_mods=True, with_world=scenario == "mapgame",
                                                    with_registry=scenario == "modregistry")
+                    set_player_name(folder)
                     env.update(SR_SMOKE_JOIN="127.0.0.1", SR_SMOKE_SERVER_NAME=SMOKE_SERVER_NAME)
                 if scenario in ("consent", "consentrefuse", "consentinfo", "consenturls", "consentmany", "consentbad"):
                     clean_overrosa_files(folder)
@@ -669,16 +681,17 @@ def run_suite(exe, scenarios, output, timeout, points):
                         server.wait(timeout=10)
                     if scenario in ("consent", "consentrefuse", "consentinfo", "consenturls", "consentmany", "consentbad", "consentgame", "mapgame", "modregistry", "modmanager", "blockparts"):
                         clean_overrosa_files(folder)
-                if scenario == "masterip" and result["ok"]:
-                    # The options file must hold the address that the scenario typed.
+                if scenario in ("masterip", "playername") and result["ok"]:
+                    # The options file must hold the text that the scenario typed.
+                    line = b"masterserverip=127.0.0.1:27599" if scenario == "masterip" else b"name=Jo\xe3o \xc9"
                     try:
-                        valid = b"masterserverip=127.0.0.1:27599" in (folder / "Sub Rosa/config.txt").read_bytes().splitlines()
+                        valid = line in (folder / "Sub Rosa/config.txt").read_bytes().splitlines()
                     except OSError:
                         valid = False
                     with log.open("a", encoding="utf-8") as output_log:
-                        output_log.write(f"SMOKE ASSERT masterip-save {'PASS' if valid else 'FAIL'}\n")
+                        output_log.write(f"SMOKE ASSERT {scenario}-save {'PASS' if valid else 'FAIL'}\n")
                     if not valid:
-                        result.update(ok=False, error="the master server address was not saved in config.txt")
+                        result.update(ok=False, error=f"{scenario}: the typed text was not saved in config.txt")
                 if scenario == "play" and result["ok"] and not env.get("SR_SMOKE_ROUND_ONLY"):
                     try:
                         data = settings.read_bytes()

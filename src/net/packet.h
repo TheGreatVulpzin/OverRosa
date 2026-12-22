@@ -68,6 +68,17 @@ static __inline uint32_t wire_voice_item_bits(void)
     return sr_wide_items ? CONTENT_WIRE_WIDE_INDEX_BITS : CONTENT_WIRE_ID_BITS;
 }
 
+/* The bits of a letter of an event text (a message or the name of a player): 7 for the original game, 8 between two wide peers. */
+static __inline uint32_t wire_letter_bits(void)
+{
+    return sr_wide_items ? 8 : 7;
+}
+
+/* The letter that goes to the peer. A text of the game has the letters of its fonts (Windows-1252). The original game writes the names and the
+ * messages of the events with 7 bits, and a letter with an accent would become another letter. So a peer of the original game gets the letter
+ * without its accent, and a wide peer gets the letter. */
+uint32_t wire_letter(char letter);
+
 void sendpacket(uint32_t ip, uint16_t port);
 void packangle(const float *angle, uint32_t bits);
 void packposition(const vec3 *pos);

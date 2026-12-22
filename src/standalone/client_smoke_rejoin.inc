@@ -52,6 +52,27 @@ static int buy_something(void)
     return shot("joined-bought");
 }
 
+/* A player of the joined game has the name that smoke.py put in the options. The server took it and sent it back: with its accent between two
+ * wide peers, and without it when one of them is not wide. */
+static int name_came_back(const SmokeFrame *view)
+{
+    const char *wanted = sr_wide_items ? "Jo\xe3o" : "Joao";
+    int i;
+
+    (void)view;
+    for (i = 0; i < PLAYER_LIMIT; i++)
+        if (sr_players[i].active && !strcmp(sr_players[i].name, wanted)) return 1;
+    return 0;
+}
+
+static int joined_name(int wide)
+{
+    if (sr_wide_items != wide) return fail("the width of the packets");
+    if (!wait_screen(name_came_back, 3, 0, 30000, "the own name from the server")) return 0;
+    fprintf(stderr, "SMOKE ASSERT joined-name PASS wide=%d\n", sr_wide_items);
+    return 1;
+}
+
 static int rejoin(void)
 {
     const char *target = getenv("SR_SMOKE_JOIN"), *name = getenv("SR_SMOKE_SERVER_NAME");
@@ -65,7 +86,7 @@ static int rejoin(void)
     if (!shot("server-list")) return 0;
     if (!click(name) || !wait_screen(game_screen, 10, 0, START_MS, "joined game")) return 0;
     rejoin_state("joined");
-    if (!shot("joined")) return 0;
+    if (!joined_name(0) || !shot("joined")) return 0;
     if ((!strcmp(scenario, "rejoinbuy") || !strcmp(scenario, "rejoinworld")) && !buy_something()) return 0;
     if (getenv("SR_SMOKE_STRESS")) {
         /* Walk for two seconds, then jump and leave while the player is in the air. */

@@ -10,4 +10,8 @@
  * result is never longer than the text. */
 void font_letters(const char *text, char *out, size_t size);
 
+/* Write letters of the font as UTF-8. "out" holds "size" bytes with the end mark, and a longer text ends after a whole character. A letter that
+ * the font does not have gives "?". */
+void font_letters_to_utf8(const char *letters, char *out, size_t size);
+
 #endif /* CL_RENDER_FONT_LETTERS_H */

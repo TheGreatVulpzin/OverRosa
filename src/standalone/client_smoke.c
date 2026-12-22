@@ -7,6 +7,7 @@
 #define SR_SMOKE_DRIVER
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <ctype.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -15,6 +16,7 @@
 #include "client_smoke.h"
 #include "sr_limits.h"
 #include "../game/body_mods.h"
+#include "../net/packet.h"
 #ifdef SR_CLIENT_NATIVE
 #include "sr_runtime.h"
 #else
@@ -25,7 +27,7 @@ enum {
     MENU_WIDTH = 1024, MENU_HEIGHT = 640, MAX_ITEMS = 256, KEY_COUNT = 512,
     EDITOR_FRAMES = 120, INPUT_FRAMES = 2, MENU_MS = 5000,
     START_MS = 180000, STEP_MS = 120000, FRAME_MS = 180000,
-    EVENT_QUIT = 0x100, EVENT_KEY_DOWN = 0x300, EVENT_KEY_UP = 0x301,
+    EVENT_QUIT = 0x100, EVENT_KEY_DOWN = 0x300, EVENT_KEY_UP = 0x301, EVENT_TEXT = 0x303,
     EVENT_MOTION = 0x400, EVENT_BUTTON_DOWN = 0x401, EVENT_BUTTON_UP = 0x402,
     KEY_A = 4, KEY_D = 7, KEY_E = 8, KEY_K = 14, KEY_M = 16, KEY_S = 22, KEY_W = 26, KEY_R = 21, KEY_1 = 30, KEY_7 = 36,
     KEY_RETURN = 40, KEY_ESCAPE = 41, KEY_TAB = 43, KEY_SPACE = 44, KEY_0 = 39, KEY_SEMICOLON = 51, KEY_PERIOD = 55,
@@ -41,6 +43,7 @@ typedef union SmokeEvent {
     struct { uint32_t type, time, window, which, state; int x, y, dx, dy; } motion;
     struct { uint32_t type, time, window, which; uint8_t button, state, clicks, pad; int x, y; } button;
     struct { uint32_t type, time, window; uint8_t state, repeat, pad[2]; int scan, key; uint16_t mod; } key;
+    struct { uint32_t type, time, window; char text[32]; } text;
     uint8_t bytes[56];
 } SmokeEvent;
 
@@ -599,6 +602,17 @@ static int click(const char *text)
     return click_item(item_index(&view, text), text);
 }
 
+/* Send a text event as the system does for the letters of a key. The text is UTF-8, at most 31 bytes. */
+static int push_text(const char *text)
+{
+    SmokeEvent event = {0};
+
+    event.text.type = EVENT_TEXT;
+    event.text.window = window_id(snapshot().window);
+    strncpy(event.text.text, text, sizeof event.text.text - 1);
+    return push(&event);
+}
+
 static int key_hold(int scan, DWORD milliseconds)
 {
     SmokeFrame view = snapshot();
@@ -615,6 +629,11 @@ static int key_hold(int scan, DWORD milliseconds)
     if (InterlockedCompareExchange(&extra_key, 0, 0) == KEY_SHIFT) event.key.mod = 1;
     InterlockedExchange(&scan_key, scan);
     if (!push(&event)) { InterlockedExchange(&scan_key, 0); return 0; }
+    if (event.key.key > 0x20 && event.key.key < 0x7f) {
+        const char letter[2] = {(char)(event.key.mod == 0 ? event.key.key : event.key.key == ';' ? ':' : toupper(event.key.key)), 0};
+
+        if (!push_text(letter)) { InterlockedExchange(&scan_key, 0); return 0; }
+    }
     ok = wait_screen(NULL, INPUT_FRAMES, milliseconds, FRAME_MS, "key down");
     InterlockedExchange(&scan_key, 0);
     event.key.type = EVENT_KEY_UP;
@@ -743,6 +762,7 @@ static DWORD WINAPI smoke_worker(void *unused)
         else if (!strcmp(scenario, "level")) ok = level();
         else if (!strcmp(scenario, "windowmodes")) ok = windowmodes();
         else if (!strcmp(scenario, "masterip")) ok = masterip();
+        else if (!strcmp(scenario, "playername")) ok = playername();
         else if (!strcmp(scenario, "joinflood")) ok = joinflood();
         else if (!strcmp(scenario, "lanscan")) ok = lanscan();
         else if (!strcmp(scenario, "badfiles")) ok = badfiles();
@@ -778,7 +798,7 @@ int client_smoke_start(void)
 {
     scenario = getenv("SR_SMOKE");
     if (!scenario) return 1;
-    if (strcmp(scenario, "play") && strcmp(scenario, "crash") && strcmp(scenario, "menus") && strcmp(scenario, "buildings") && strcmp(scenario, "level") && strcmp(scenario, "model") && strcmp(scenario, "rejoin") && strcmp(scenario, "rejoinbuy") && strcmp(scenario, "rejoinworld") && strcmp(scenario, "windowmodes") && strcmp(scenario, "masterip") && strcmp(scenario, "joinflood") && strcmp(scenario, "lanscan") && strcmp(scenario, "badfiles") && strcmp(scenario, "assets") && strcmp(scenario, "dllmodels") && strcmp(scenario, "showcase") && strcmp(scenario, "script") && strcmp(scenario, "blockparts") && strcmp(scenario, "fuzzfiles") && strcmp(scenario, "consent") && strcmp(scenario, "consentrefuse") && strcmp(scenario, "consentinfo") && strcmp(scenario, "consenturls") && strcmp(scenario, "consentgame") && strcmp(scenario, "modregistry") && strcmp(scenario, "bench") && strcmp(scenario, "mapgame") && strcmp(scenario, "rejoinvanilla") && strcmp(scenario, "consentmany") && strcmp(scenario, "consentbad") && strcmp(scenario, "modmanager"))
+    if (strcmp(scenario, "play") && strcmp(scenario, "crash") && strcmp(scenario, "menus") && strcmp(scenario, "buildings") && strcmp(scenario, "level") && strcmp(scenario, "model") && strcmp(scenario, "rejoin") && strcmp(scenario, "rejoinbuy") && strcmp(scenario, "rejoinworld") && strcmp(scenario, "windowmodes") && strcmp(scenario, "masterip") && strcmp(scenario, "playername") && strcmp(scenario, "joinflood") && strcmp(scenario, "lanscan") && strcmp(scenario, "badfiles") && strcmp(scenario, "assets") && strcmp(scenario, "dllmodels") && strcmp(scenario, "showcase") && strcmp(scenario, "script") && strcmp(scenario, "blockparts") && strcmp(scenario, "fuzzfiles") && strcmp(scenario, "consent") && strcmp(scenario, "consentrefuse") && strcmp(scenario, "consentinfo") && strcmp(scenario, "consenturls") && strcmp(scenario, "consentgame") && strcmp(scenario, "modregistry") && strcmp(scenario, "bench") && strcmp(scenario, "mapgame") && strcmp(scenario, "rejoinvanilla") && strcmp(scenario, "consentmany") && strcmp(scenario, "consentbad") && strcmp(scenario, "modmanager"))
         return fail("unknown scenario");
     {
         const char *directory = getenv("SR_SMOKE_OUTPUT");

@@ -74,6 +74,9 @@ int overrosa_join_packet(OverRosaJoin *j);
 /* The reply of the game (type 6) came. */
 void overrosa_join_game_reply(OverRosaJoin *j);
 
+/* Say if the two peers agreed on the wide packets (net/packet.h). The answer is final when the game may send its join. */
+int overrosa_join_is_wide(const OverRosaJoin *j);
+
 /* Say if the game may send its join, and may take a reply as the start of the game. */
 int overrosa_join_allows_join(const OverRosaJoin *j);
 

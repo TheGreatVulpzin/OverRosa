@@ -27,6 +27,7 @@
 #include "packet.h"
 #include "render/font_letters.h"
 #include "server.h"
+#include "sr_server.h"
 #include "setup/events.h"
 #include "setup/game_packets.h"
 #include "setup/scene_packets.h"
@@ -571,6 +572,61 @@ static void letters(void)
     check("letters of the font in the same place", strcmp(out, texts[1].font) == 0);
     font_letters("abcdef", out, 4);
     check("letters of the font with a small room", strcmp(out, "abc") == 0);
+    font_letters_to_utf8("Jo\xe3o \x80\x81", out, sizeof out);
+    check("letters of the font as UTF-8", strcmp(out, "Jo\xc3\xa3o \xe2\x82\xac?") == 0);
+    font_letters_to_utf8("ab\xe3", out, 4);
+    check("letters of the font as UTF-8, with no half character", strcmp(out, "ab") == 0);
+    {
+        char all[256], back[256], wide[1024];
+
+        /* Each letter that the font has comes back the same. The 5 letters with no character give "?". */
+        for (i = 1; i < 256; i++)
+            all[i - 1] = (char)i;
+        all[255] = 0;
+        font_letters_to_utf8(all, wide, sizeof wide);
+        font_letters(wide, back, sizeof back);
+        for (i = 0; i < 255 && (back[i] == all[i] || back[i] == '?'); i++) {}
+        check("letters of the font there and back", i == 255);
+    }
+}
+
+/* A name and a message with accents go from the server to the client. A wide peer gets them as they are, and a peer of the original game gets
+ * the letters without the accents, in the same packet as before. */
+static void texts_of_events(void)
+{
+    static const struct {
+        const char *name, *message;
+    } wanted[2] = {{"Joao E", "voce /a cao"}, {"Jo\xe3o \xc9", "voc\xea /\xe0 c\xe3o"}};
+    int wide, i, letter;
+
+    for (wide = 0; wide < 2; wide++) {
+        const uint32_t first = sr_numofevents;
+        int voice_size, size;
+
+        clear_world();
+        sr_players[0].active = 1;
+        strcpy(sr_players[0].name, wanted[1].name);
+        sr_server = 1;
+        createevent_updateplayer(0);
+        sr_createevent_message(0, wanted[1].message, -1, 0);
+        size = server_packets(wide, 1, state, voice, &voice_size);
+        for (i = 0; i < 2; i++)
+            memset(sr_events[(first + (uint32_t)i) & 0xffff].message, 0, sizeof sr_events[0].message);
+        client_reads(own_socket, state, size, wide);
+        check(wide ? "the name of a player for a wide peer" : "the name of a player for the original game",
+              strcmp(sr_events[first & 0xffff].message, wanted[wide].name) == 0);
+        check(wide ? "a message for a wide peer" : "a message for the original game",
+              strcmp(sr_events[(first + 1) & 0xffff].message, wanted[wide].message) == 0);
+        check("the texts end with the packet", !packet_failed());
+    }
+    sr_wide_items = 0;
+    for (letter = 1; letter < 256; letter++) {
+        const uint32_t sent = wire_letter((char)letter);
+
+        if (letter < 0x80 ? sent != (uint32_t)letter : sent < 0x20 || sent > 0x7e || sent == '/')
+            break;
+    }
+    check("each letter for the original game is ASCII and no new slash", letter == 256);
 }
 
 static uint32_t random_state = 2463534242u;
@@ -716,6 +772,7 @@ int main(int argc, char **argv)
     events();
     scene_packets();
     letters();
+    texts_of_events();
     maps();
     admin();
     mutations(count);

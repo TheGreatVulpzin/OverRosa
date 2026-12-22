@@ -68,3 +68,33 @@ void font_letters(const char *text, char *out, size_t size)
     }
     out[count] = 0;
 }
+
+void font_letters_to_utf8(const char *letters, char *out, size_t size)
+{
+    size_t count = 0;
+
+    if (size == 0)
+        return;
+    for (; *letters != 0; letters++) {
+        const unsigned char letter = (unsigned char)*letters;
+        unsigned code = letter;
+        size_t bytes;
+
+        if (letter >= 0x80 && letter < 0xa0)
+            code = high_letters[letter - 0x80] != 0 ? high_letters[letter - 0x80] : '?';
+        bytes = code < 0x80 ? 1 : code < 0x800 ? 2 : 3;
+        if (count + bytes >= size)
+            break;
+        if (bytes == 1) {
+            out[count++] = (char)code;
+        } else if (bytes == 2) {
+            out[count++] = (char)(0xc0 | code >> 6);
+            out[count++] = (char)(0x80 | (code & 0x3f));
+        } else {
+            out[count++] = (char)(0xe0 | code >> 12);
+            out[count++] = (char)(0x80 | (code >> 6 & 0x3f));
+            out[count++] = (char)(0x80 | (code & 0x3f));
+        }
+    }
+    out[count] = 0;
+}

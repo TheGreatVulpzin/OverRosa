@@ -32,6 +32,11 @@ The calls run in a fixed order.
 
 `src/client/setup/options.c` loads and saves the client settings with `OptionClient`.
 The client record omits the server game type field. The fields after it have different positions.
+The native client has the field **Player Name** in the options menu, for the key `name=`. The name has at most 30 letters.
+The menu changes `/` to a space, removes the spaces at the ends, and keeps the old name when the field is empty: the same form that the server gives a name.
+It saves a new name when the menu closes. The server gets the name when the player joins, so in a game the new name counts at the next join.
+A server that knows the account locks its name for a short time after the player leaves, and shows the old name until the lock ends.
+The file holds the name in Windows-1252, because the original game reads the same file. A name that a text editor saved as UTF-8 loads too.
 Loading sets the voice key to V before it reads the file. Saving uses the current color, depth and stencil bits.
 
 ## Quirks

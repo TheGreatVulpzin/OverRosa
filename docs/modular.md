@@ -52,7 +52,7 @@ Checked in the code on 2026-12-04:
 | --- | --- | --- | --- | --- | --- |
 | S1 | Registries for sounds, textures, models and human looks | Plays as before | No | All | Nothing |
 | S2 | Presentation API: sounds and HUD widgets | Ignores the packets | Yes, to call them | All | Nothing |
-| S2b | Presentation API: effects, entity looks, camera, tint, sky, marker, tags and text | Ignores the packets | Yes | All (2026-12-10). Since 2026-12-22 the texts are UTF-8, each packet has the token of the session, and a state has the point of the game of its entity (`protocol.md`) | Nothing |
+| S2b | Presentation API: effects, entity looks, camera, tint, sky, marker, tags and text | Ignores the packets | Yes | All (2026-12-10). Since 2026-12-22 the names of the players and the chat keep their accents between two OverRosa peers, the texts are UTF-8, each packet has the token of the session, and a state has the point of the game of its entity (`protocol.md`) | Nothing |
 | S3 | Items and weapons as data (`items/<file>.ini`, or `content/` with `type=item`) | Refused or held | Yes, for the shop and rules | Records, catalog, table, draw, bullets, shop labels, `fits_in`, tests of the simulation | A smoke scenario that buys and fires (optional). A new behavior is a script (S8) |
 | S4 | Cars from templates (`content/<file>.ini`, `type=vehicle`) | Refused or held | Yes, to spawn and sell | Records, catalog, table, models, car market, traffic; bases: 7 cars, van, minivan, truck, trailer; custom bodies; the drop test (`overrosa_drop`) | Nothing planned. Behavior of a car is a script (S8) |
 | S5 | Generic objects as data: props and custom vehicles | Refused or held | Yes | Custom bodies in `content/` (`base=custom`, 2026-12-11), the drop test | Nothing planned. The generic file format of the first idea is not needed |
@@ -540,54 +540,6 @@ group.hair=long:1,short:2
 | Texture slots of the bodies | 512 | 2048 | 8 bodies, 32 parts, 8 sets. A slot has no picture until a file exists |
 
 The client skips a part that is off: it has no pose and no model slot in use, so a variant costs time only while it shows. The host compares each body with its model files at the scan and logs an issue for a part that is missing or for a body over the limits. The client draws the human of the game in place of such a body.
-
-*Not in this step.* A set of pictures for each group (a red dress with blue hair): it can come as a new item of the packet. A menu for the player. Parts from another mod (an accessory of level 2 or 3).
-
-**Groups of parts: the layout (proposal of 2026-12-22, waits for the OK of the owner, no code)**
-
-*Prior art.*
-
-| Project | How it works | What OverRosa takes |
-| --- | --- | --- |
-| Source, [`$bodygroup`](https://developer.valvesoftware.com/wiki/$bodygroup) | A group has a name and a list of meshes. `blank` is a choice with no mesh. The first choice is the default. | The same model: named groups, the first variant is the default, and a word for "nothing" |
-| [Source, `$bodygrouppreset`](https://developer.valvesoftware.com/wiki/$bodygrouppreset) | A name for one choice in each group | Not now. A plugin can hold its own list of outfits |
-| [OpenUSD variant sets](https://docs.nvidia.com/learn-openusd/latest/composition-basics/variant-sets.html) | An asset has several independent sets, each with one selection. The asset has a default, and the user of the asset can choose another. | Independent groups. The record has the default, the server chooses for each human |
-| [Skyrim biped slots](https://ck.uesp.net/wiki/Biped_Object) | An item says which slots of the body it covers, as a bit mask. Two items with the same slot replace each other. | A triangle of the skin needs a mask of covers, not one number |
-| [Second Life alpha layers](https://community.secondlife.com/knowledgebase/english/bakes-on-mesh-r1512/) and [Roblox layered clothing](https://create.roblox.com/docs/avatar/layered-accessories) | The skin under the cloth is hidden, and the cloth brings the data for it | The chunk `HIDE` does this now, but it holds one cloth for each triangle |
-| [VRChat parameters](https://creators.vrchat.com/avatars/animator-parameters/) | A bool or a number of 8 bits for each toggle, with a shared budget of bits | One mask for the whole body costs less and has no order |
-| [glTF `KHR_materials_variants`](https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Khronos/KHR_materials_variants) | One variant of the materials for the whole asset | The field `skin` does this now |
-
-*The record.* A key for each group. The first variant is the default. A variant is one part, or more parts with `+`. `none` is a variant with no part.
-
-```
-[maid]
-type=body
-model=ds
-group.clothes=dress:3,jacket:4+6,none
-group.hair=long:1,short:2
-```
-
-- A part is in one group at most. A part in no group is always drawn (the skin, the face).
-- The key `unworn` goes away. A part that starts off is a group with `none` first: `group.hat=none,on:5`. So there is one way to say it, and no bare number takes the clothes off.
-- A name has the letters a to z, digits and `_`, 31 at most. A group name comes once in a body, and a variant name once in a group.
-
-*The call of the server.* `host_set_appearance` takes a text in place of the masks: `"clothes=jacket hair=short"`. A group that is not in the text has its default. The host finds the parts in the record and refuses a name that does not exist, with a reason. A call gives the list of the groups and the variants of a body, for a menu.
-
-*The packet 0x70.* The host writes the item `parts` (id 1, a mask of 32 bits) with the final parts, and leaves it out when every group has its default. The items `parts_show` (id 3) and `parts_hide` (id 4) go away: they were there because a plugin did not know the default, and now the host does. The client knows no names. It draws a mask.
-
-*The chunk `HIDE`.* Today a triangle of the skin has the number of one cloth. With a dress and a jacket that cover the same shoulder, the skin shows through one of them. New layout: `count` (1 byte), then `count` masks of 32 bits (the parts that cover), then one byte for each triangle: 0 for no cover, or the number of a mask. A triangle is hidden when any part of its mask is worn. `tools/skin_hide.py` writes it.
-
-*Limits.*
-
-| Limit | Today | New | Why |
-| --- | --- | --- | --- |
-| Parts of a body | 8 | 32 | Each variant is a part. The mask has 32 bits already |
-| Groups of a body, variants of a group | none | 16 and 16 | Fits a record line and a menu |
-| Vertices | 20000 for all the parts | 20000 for the largest choice, 60000 for all the parts | The cost of a frame is the parts that show. The second limit is for the memory |
-| Model slots | 256 | 1024 | 32 parts, 16 humans, a second set for the shadow. A slot has 3588 bytes, so 3.7 MB in place of 0.9 MB |
-| Texture slots of the bodies | 512 | 2048 | 8 bodies, 32 parts, 8 sets. A slot has no picture until a file exists |
-
-The client skins a part that is off today, and then draws nothing. It must skip such a part, else each variant costs time for each human.
 
 *Not in this step.* A set of pictures for each group (a red dress with blue hair): it can come as a new item of the packet. A menu for the player. Parts from another mod (an accessory of level 2 or 3).
 
