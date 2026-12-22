@@ -1,4 +1,4 @@
-"""RosaModelLab (RML), the spring lab: a desktop tool to tune the spring bones, the colliders and the skin weights of a model (slice S5c).
+"""Rosa Avatar Lab: a desktop tool to tune the spring bones, the colliders and the skin weights of a model (slice S5c).
 
 Usage:
   python -P tools/spring_lab/lab.py FOLDER                         open the tool (FOLDER holds model/*.csm)
@@ -21,6 +21,7 @@ from PIL import Image, ImageDraw
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lab_model as lm  # noqa: E402
 import lab_sim as ls  # noqa: E402
+import lab_skel as lskel  # noqa: E402
 
 PALETTE = [(230, 90, 60), (70, 130, 240), (60, 190, 110), (230, 190, 50), (190, 90, 220), (60, 200, 210), (240, 140, 180), (150, 150, 255)]
 BODY = (150, 150, 150)
@@ -74,6 +75,7 @@ class Lab:
         self.view = View()
         self.t = 0.0
         self.selected_chain = None
+        self.selected_chains = []
         self.selected_collider = None
         self.selected_joint = 0
         self.show_weight = False
@@ -81,6 +83,7 @@ class Lab:
         self.draw_mode = "points"
         self.motion, self.speed, self.forward, self.use_floor = "run forward", 6.0, 1.0, True
         self.sim = None
+        self.faces_back = None
         # What the picture shows, and how opaque each part is (0 to 1). The picture window reads these.
         self.show_model, self.model_opacity = True, 1.0
         self.show_colliders, self.collider_opacity = True, 1.0
@@ -90,6 +93,11 @@ class Lab:
         # Freeze body: the pose of the body stops at the time when you turn it on, but the clock and the springs keep running.
         self.freeze_body, self.pose_t = False, None
         self.only_selected_chain, self.only_chain_colliders = False, False
+        self.collider_xray = True
+        self.brush_radius, self.front_only = 0.06, True
+        self.slice_axis, self.slice_lo, self.slice_hi = "Off", -100.0, 100.0
+        self.hidden = None
+        self.focus = "Chains"
         self.worst = {}
         lo, hi = self.verts.min(axis=0), self.verts.max(axis=0)
         self.view.center = (lo + hi) / 2
@@ -190,6 +198,10 @@ class Lab:
             else:
                 self.pose_t = None
             pos, yaw, phase, amount = ls.motion_state(self.motion, self.t if self.pose_t is None else self.pose_t, self.speed, self.forward)
+            # The motions walk a body that faces +z. A model that faces -z (a VRM that the converter did not turn) is turned half a circle, so that it walks toward its front and the hair trails behind it.
+            if self.faces_back is None:
+                self.faces_back = lskel.facing(self.model) == -1.0
+            yaw += math.pi if self.faces_back else 0.0
             self.out_prev = self.out if self.out is not None else None
             self.out = self.sim.step(self.rig.pose(pos, yaw, phase, amount)).astype(np.float64)
             self.t += 1.0 / 60.0 if seconds > 0 else 0.0
@@ -198,6 +210,12 @@ class Lab:
     def joint_places(self):
         R = self.out[:, :9].reshape(-1, 3, 3)
         return np.einsum("jik,jk->ji", R, self.rest_world) + self.out[:, 9:]
+
+    def chain_focus(self):
+        """The chains to stress in the picture. Only the tabs about chains stress them, so a chain that you picked once does not dim the rest while you work on something else."""
+        if self.focus not in ("Chains", "View") or self.selected_chain is None:
+            return []
+        return list(self.selected_chains) or [self.selected_chain]
 
     def collider_centers(self):
         R = self.out[:, :9].reshape(-1, 3, 3)
@@ -245,7 +263,7 @@ class Lab:
             if not 0 <= j < len(table):
                 continue
             base = np.array(PALETTE[i % len(PALETTE)], np.float64)
-            if self.selected_chain is not None and i != self.selected_chain:
+            if self.chain_focus() and i not in self.chain_focus():
                 base = base * 0.55 + 70
             table[j] = base.astype(np.uint8)
         col = table[top]
@@ -381,10 +399,119 @@ class Lab:
         c["offset"] = [float(v) for v in np.clip(np.array(c["offset"]) + R.T @ world, -4.0, 4.0)]
         self.model.dirty_spring = True
 
+    # ---- the selection of vertices ----
+    def mesh_links(self):
+        """Welded vertex numbers and the edges between them, made once. A seam repeats a vertex at one place (for a texture cut), so vertices at the same place count as one.
+        Without the weld, a lock of hair would fall into pieces along its seams."""
+        if getattr(self, "_links", None) is None:
+            key = np.round(self.verts * 2000.0).astype(np.int64)
+            _, weld = np.unique(key, axis=0, return_inverse=True)
+            weld = weld.reshape(-1)
+            at, tris = 0, []
+            for part in self.model.parts:
+                tris.append(part.tris.astype(np.int64) + at)
+                at += len(part.verts)
+            t = weld[np.concatenate(tris)] if tris else np.zeros((0, 3), np.int64)
+            edges = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]])
+            edges = edges[edges[:, 0] != edges[:, 1]]
+            label = np.arange(int(weld.max()) + 1 if len(weld) else 0)
+            while len(edges):
+                low = np.minimum(label[edges[:, 0]], label[edges[:, 1]])
+                before = label.copy()
+                np.minimum.at(label, edges[:, 0], low)
+                np.minimum.at(label, edges[:, 1], low)
+                label = label[label]
+                if np.array_equal(before, label):
+                    break
+            self._links = (weld, edges, label)
+        return self._links
+
+    def linked(self, ids):
+        """All vertices of the pieces (lock of hair, sleeve, ...) that the vertices ids touch."""
+        weld, _, label = self.mesh_links()
+        if not len(ids):
+            return np.zeros(0, int)
+        return np.where(np.isin(label[weld], np.unique(label[weld[ids]])))[0]
+
+    def neighbours(self, ids, grow):
+        """Grow the selection by one ring of triangles, or shrink it by one ring."""
+        weld, edges, _ = self.mesh_links()
+        on = np.zeros(len(self.verts), bool)
+        on[ids] = True
+        w = np.zeros(int(weld.max()) + 1 if len(weld) else 0, bool)
+        w[weld[on]] = True
+        a, b = edges[:, 0], edges[:, 1]
+        hit = np.zeros_like(w)
+        if grow:
+            hit[b[w[a]]] = True
+            hit[a[w[b]]] = True
+            w |= hit
+        else:
+            hit[b[~w[a]]] = True
+            hit[a[~w[b]]] = True
+            w &= ~hit
+        return np.where(w[weld])[0]
+
+    def surface_hit(self, mx, my, reach=10.0):
+        """The vertex of the surface under the pointer: the one nearest to the camera inside a small circle around the pointer. None when the pointer is over nothing."""
+        pos = self.skinned()
+        x, y, z = self.view.project(pos)
+        near = (x - mx) ** 2 + (y - my) ** 2 <= reach * reach
+        if self.hidden is not None:
+            near &= ~self.hidden
+        ids = np.where(near)[0]
+        if not len(ids):
+            return None
+        return int(ids[z[ids].argmin()]), pos
+
+    def brush_center(self, mx, my):
+        """The 3D point of the brush: on the surface under the pointer."""
+        hit = self.surface_hit(mx, my)
+        return None if hit is None else hit[1][hit[0]]
+
+    def brush_pick(self, mx, my, radius, front_only):
+        """The vertices inside a ball of radius (in meters) around the surface point under the pointer. The ball follows the surface, so a stroke
+        on the front of a skirt does not reach into the model unless the surface is there. With front_only, a vertex that is behind the surface is left out."""
+        hit = self.surface_hit(mx, my)
+        if hit is None:
+            return np.zeros(0, int)
+        n, pos = hit
+        inside = ((pos - pos[n]) ** 2).sum(axis=1) <= radius * radius
+        if self.hidden is not None:
+            inside &= ~self.hidden
+        ids = np.where(inside)[0]
+        if front_only and len(ids):
+            x, y, z = self.view.project(pos)
+            ids = self.front_of(x, y, z, ids)
+        return ids
+
+    def front_of(self, x, y, z, ids):
+        """Keep the vertices that nothing hides: a vertex stays when it is near the closest depth of its cell of 6 pixels, among all vertices that are there."""
+        cell = 6
+        lo_x, hi_x, lo_y, hi_y = x[ids].min() - cell, x[ids].max() + cell, y[ids].min() - cell, y[ids].max() + cell
+        box = (x >= lo_x) & (x <= hi_x) & (y >= lo_y) & (y <= hi_y)
+        if self.hidden is not None:
+            box &= ~self.hidden
+        around = np.where(box)[0]
+        near = {}
+        for a, b, d in zip((x[around] // cell).astype(np.int64).tolist(), (y[around] // cell).astype(np.int64).tolist(), z[around].tolist()):
+            if d < near.get((a, b), 1e9):
+                near[(a, b)] = d
+        keep = [i for i in ids.tolist() if z[i] <= near[(int(x[i] // cell), int(y[i] // cell))] + 0.03]
+        return np.array(keep, int)
+
+    def pick_vertex(self, mx, my, reach=14.0):
+        """The visible vertex under the pointer, or None."""
+        hit = self.surface_hit(mx, my, reach)
+        return None if hit is None else hit[0]
+
     def vertices_in(self, box):
         x, y, _ = self.view.project(self.skinned())
         x0, y0, x1, y1 = box
-        return np.where((x >= min(x0, x1)) & (x <= max(x0, x1)) & (y >= min(y0, y1)) & (y <= max(y0, y1)))[0]
+        inside = (x >= min(x0, x1)) & (x <= max(x0, x1)) & (y >= min(y0, y1)) & (y <= max(y0, y1))
+        if self.hidden is not None:
+            inside &= ~self.hidden
+        return np.where(inside)[0]
 
     # ---- the weights ----
     def push_undo(self):
@@ -469,7 +596,7 @@ def main(argv):
         from tkinter import messagebox
         import traceback
         traceback.print_exc()
-        messagebox.showerror("RosaModelLab", f"The tool could not start:\n{why}")
+        messagebox.showerror("Rosa Avatar Lab", f"The tool could not start:\n{why}")
         return 1
     return 0
 

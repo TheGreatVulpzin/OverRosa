@@ -8,6 +8,7 @@ multiprocessing pipe. The messages are tuples, the first item is the name:
 
 The skinning runs on the GPU (matrix palette: the four joint matrices of a vertex are blended in the vertex shader, as in the game).
 """
+import math
 import sys
 import time
 from pathlib import Path
@@ -17,6 +18,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lab as lab_main  # noqa: E402
 import lab_history as lh  # noqa: E402
+import lab_skel as lskel  # noqa: E402
 
 SKIN_VS = """
 #version 330
@@ -27,6 +29,7 @@ uniform vec2 u_size;
 uniform vec2 u_pan;
 uniform float u_zoom;
 uniform float u_point;
+uniform vec3 u_slice_dir;
 in vec3 in_pos;
 in vec4 in_joints;
 in vec4 in_weights;
@@ -35,6 +38,7 @@ in vec2 in_uv;
 out vec3 v_world;
 out vec3 v_color;
 out vec2 v_uv;
+out float v_slice;
 void main() {
     vec4 p = vec4(in_pos, 1.0);
     vec4 r0 = vec4(0.0), r1 = vec4(0.0), r2 = vec4(0.0);
@@ -50,6 +54,7 @@ void main() {
     gl_Position = vec4(2.0 * (u_pan.x + q.x * u_zoom) / u_size.x, 2.0 * (q.y * u_zoom - u_pan.y) / u_size.y, q.z / 100.0, 1.0);
     gl_PointSize = u_point;
     v_world = wp;
+    v_slice = dot(wp - u_origin, u_slice_dir);
     v_color = in_color;
     v_uv = in_uv;
 }
@@ -62,11 +67,16 @@ uniform int u_mode;
 uniform vec3 u_flat;
 uniform float u_alpha;
 uniform int u_pass;
+uniform int u_slice_on;
+uniform vec2 u_slice_range;
+in float v_slice;
 in vec3 v_world;
 in vec3 v_color;
 in vec2 v_uv;
 out vec4 f_color;
 void main() {
+    // The slice: only the part of the model between the two planes is drawn.
+    if (u_slice_on == 1 && (v_slice < u_slice_range.x || v_slice > u_slice_range.y)) discard;
     vec3 base = u_mode == 3 ? u_flat : v_color;
     if (u_mode == 2) base = texture(u_tex, v_uv).rgb;
     if (u_mode == 1 || u_mode == 2) {
@@ -133,6 +143,45 @@ void main() {
     if (abs(d - v_shape.x) <= v_shape.y * 0.5 + 0.5) f_color = v_outline;
     else if (d < v_shape.x) f_color = v_fill;
     else discard;
+}
+"""
+
+SPHERE_VS = """
+#version 330
+uniform mat3 u_rot;
+uniform vec3 u_origin;
+uniform vec3 u_center;
+uniform float u_radius;
+uniform vec2 u_size;
+uniform vec2 u_pan;
+uniform float u_zoom;
+in vec3 in_pos;
+out vec3 v_n;
+void main() {
+    vec3 q = u_rot * (u_center + in_pos * u_radius - u_origin);
+    gl_Position = vec4(2.0 * (u_pan.x + q.x * u_zoom) / u_size.x, 2.0 * (q.y * u_zoom - u_pan.y) / u_size.y, q.z / 100.0, 1.0);
+    v_n = u_rot * in_pos;
+}
+"""
+
+SPHERE_FS = """
+#version 330
+uniform vec3 u_color;
+uniform float u_alpha;
+uniform int u_line;
+in vec3 v_n;
+out vec4 f_color;
+void main() {
+    if (u_line == 1) {
+        f_color = vec4(u_color, u_alpha);
+        return;
+    }
+    // The camera looks along +z. The edge of the sphere is more opaque than its middle, so the sphere reads as a ball and not as a flat disc.
+    vec3 n = normalize(v_n);
+    float rim = 1.0 - abs(n.z);
+    float diffuse = max(dot(n, normalize(vec3(-0.4, 0.6, -0.7))), 0.0);
+    vec3 color = u_color * (0.55 + 0.6 * diffuse) + vec3(0.15) * rim;
+    f_color = vec4(color, clamp(u_alpha * (0.6 + 2.4 * rim * rim), 0.0, 1.0));
 }
 """
 
@@ -214,7 +263,7 @@ class Viewer:
         if parent:
             glfw.window_hint(glfw.DECORATED, False)
         self.size = (880, 820)
-        self.window = glfw.create_window(self.size[0], self.size[1], "RosaModelLab: picture", None, None)
+        self.window = glfw.create_window(self.size[0], self.size[1], "Rosa Avatar Lab: picture", None, None)
         if not self.window:
             raise RuntimeError("no OpenGL 3.3 window")
         self.hwnd = None
@@ -226,6 +275,8 @@ class Viewer:
         self.skin = self.ctx.program(vertex_shader=SKIN_VS, fragment_shader=SKIN_FS)
         self.line = self.ctx.program(vertex_shader=LINE_VS, fragment_shader=LINE_FS)
         self.disc = self.ctx.program(vertex_shader=DISC_VS, fragment_shader=DISC_FS)
+        self.sphere = self.ctx.program(vertex_shader=SPHERE_VS, fragment_shader=SPHERE_FS)
+        self.build_sphere()
         self.composite = self.ctx.program(vertex_shader=COMPOSITE_VS, fragment_shader=COMPOSITE_FS)
         self.composite_vao = self.ctx.vertex_array(self.composite, [])
         self.oit = None
@@ -238,6 +289,13 @@ class Viewer:
         self.box = None
         self.drag = None
         self.pan_from = None
+        self.orbit_from = None
+        self.gizmo = None
+        self.pt_vis_vao = None
+        self.hidden = np.zeros(len(self.lab.verts), bool)
+        self.part_hidden = [False] * len(self.lab.model.parts)
+        self.vis_dirty = True
+        self.sel_mode = "replace"
         self.moving = None
         self.marks_vao = None
         self.view = self.lab.view
@@ -302,6 +360,34 @@ class Viewer:
         self.disc_buf = ctx.buffer(reserve=1 << 16)
         self.disc_vao = ctx.vertex_array(self.disc, [(self.disc_buf, "2f 2f 2f 4f 4f", "in_pos", "in_local", "in_shape", "in_outline", "in_fill")])
 
+    def build_sphere(self):
+        """A unit sphere (rows of triangles) and three great circles (lines). Each collider is drawn with these two, moved and scaled in the vertex shader."""
+        rows, cols = 16, 32
+        verts = []
+        for r in range(rows + 1):
+            phi = math.pi * r / rows
+            for c in range(cols + 1):
+                theta = 2.0 * math.pi * c / cols
+                verts.append((math.sin(phi) * math.cos(theta), math.cos(phi), math.sin(phi) * math.sin(theta)))
+        tris = []
+        for r in range(rows):
+            for c in range(cols):
+                a, b = r * (cols + 1) + c, (r + 1) * (cols + 1) + c
+                tris += [a, b, a + 1, a + 1, b, b + 1]
+        self.sph_count = len(tris)
+        vbo = self.ctx.buffer(np.array(verts, "f4").tobytes())
+        ibo = self.ctx.buffer(np.array(tris, "i4").tobytes())
+        self.sph_vao = self.ctx.vertex_array(self.sphere, [(vbo, "3f", "in_pos")], index_buffer=ibo)
+        ring = []
+        n = 48
+        for k in range(n):
+            a0, a1 = 2.0 * math.pi * k / n, 2.0 * math.pi * (k + 1) / n
+            for p0, p1 in (((math.cos(a0), math.sin(a0), 0.0), (math.cos(a1), math.sin(a1), 0.0)), ((math.cos(a0), 0.0, math.sin(a0)), (math.cos(a1), 0.0, math.sin(a1))),
+                           ((0.0, math.cos(a0), math.sin(a0)), (0.0, math.cos(a1), math.sin(a1)))):
+                ring += [p0, p1]
+        self.ring_count = len(ring)
+        self.ring_vao = self.ctx.vertex_array(self.sphere, [(self.ctx.buffer(np.array(ring, "f4").tobytes()), "3f", "in_pos")])
+
     def upload_skin_data(self):
         """The joints and the weights of the vertices. This runs again after a weight edit."""
         lab = self.lab
@@ -354,6 +440,15 @@ class Viewer:
                 self.apply_state(self.history.jump(msg[1]))
             elif name == "seek":
                 self.seek_target = float(msg[1])
+            elif name == "skeleton":
+                self.skeleton_edit(msg[1], msg[2:])
+            elif name == "show_op":
+                self.show_op(msg[1])
+            elif name == "part":
+                self.part_hidden[msg[1]] = not msg[2]
+                self.vis_dirty = True
+            elif name == "sel_op":
+                self.selection_op(msg[1])
             elif name == "clear_sel":
                 self.set_selection(np.zeros(0, int))
             elif name == "backup_now":
@@ -408,6 +503,40 @@ class Viewer:
             self.notes.append(f"Backup written: {Path(path).name}" if path else f"Backup failed: {why}")
         lh.write_backup_async(folder, files, done)
 
+    def skeleton_edit(self, op, args):
+        """Add or remove a joint. The files change at once, because the picture, the simulation and the lists all depend on the number of joints.
+        A backup is written first, and the panel opens the model again when this works."""
+        lab, model = self.lab, self.lab.model
+        try:
+            lab.store_arrays()
+            before = lskel.snapshot(model)
+            lh.write_backup(model.folder, lh.backup_files(lab, self.history))
+            try:
+                if op == "add":
+                    lskel.add_joint(model, int(args[0]), args[1], args[2])
+                elif op == "rig":
+                    sel = np.asarray(self.selection, int)
+                    if not len(sel):
+                        raise ValueError("Select the vertices of a strand first (the tools Box, Brush or Piece).")
+                    weld, _, label = lab.mesh_links()
+                    piece = label[weld[sel]]
+                    made = lskel.rig_strands(model, [sel[piece == c] for c in np.unique(piece)], lab.verts)
+                    if not made:
+                        raise ValueError("No strand was made. A strand needs 6 vertices and a length of 3 cm.")
+                elif op == "complete":
+                    extended, forked = lskel.complete_chains(model)
+                    if not (extended or forked):
+                        raise ValueError("Every joint under a chain is in a chain already.")
+                else:
+                    lskel.remove_joint(model, int(args[0]))
+                model.save(lambda data: lab_main.ls.check_bytes(lab.lib, data))
+            except ValueError:
+                lskel.restore(model, before)
+                raise
+            self.conn.send(("reload", str(model.folder)))
+        except (ValueError, OSError) as error:
+            self.conn.send(("skeleton_error", str(error)))
+
     def restore_backup(self, folder):
         try:
             state = lh.state_from_backup(folder)
@@ -431,6 +560,126 @@ class Viewer:
             self.marks_vao = self.ctx.vertex_array(self.skin, [(self.pt_pos, "3f", "in_pos"), (self.pt_j, "4f", "in_joints"), (self.pt_w, "4f", "in_weights"), (self.pt_c, "3f1", "in_color"), (self.pt_uv, "2f", "in_uv")], index_buffer=ibo)
         self.conn.send(("selected", len(ids)))
 
+    def show_op(self, op):
+        """Hide the selected vertices, show only them, or show all again. A hidden vertex is not drawn, and the tools do not pick it."""
+        sel = np.zeros(len(self.hidden), bool)
+        sel[self.selection] = True
+        if op == "hide":
+            self.hidden |= sel
+        elif op == "isolate":
+            self.hidden = ~sel
+        else:
+            self.hidden = np.zeros(len(self.hidden), bool)
+            self.part_hidden = [False] * len(self.part_hidden)
+            self.conn.send(("parts_shown",))
+        self.vis_dirty = True
+        self.set_selection(np.setdiff1d(self.selection, np.where(self.hidden)[0]))
+
+    def apply_visibility(self):
+        """Index buffers that hold only the triangles and points that nothing hides. When nothing is hidden the full buffers are used."""
+        ctx = self.ctx
+        hidden = self.hidden.copy()
+        at = 0
+        for n, (part, p) in enumerate(zip(self.lab.model.parts, self.parts)):
+            if self.part_hidden[n]:
+                hidden[at:at + len(part.verts)] = True
+            at += len(part.verts)
+        self.lab.hidden = hidden if hidden.any() else None
+        for p in self.parts:
+            p["vis_vao"] = None
+        self.pt_vis_vao = None
+        if hidden.any():
+            for p in self.parts:
+                ok = ~hidden[p["t"].reshape(-1, 3)].any(axis=1)
+                ids = (np.where(ok)[0][:, None] * 3 + np.arange(3)).reshape(-1).astype("i4")
+                if len(ids):
+                    p["vis_vao"] = ctx.vertex_array(self.skin, [(b, f, n) for b, (f, n) in zip(p["bufs"], (("3f", "in_pos"), ("4f", "in_joints"), ("4f", "in_weights"), ("3f1", "in_color"), ("2f", "in_uv")))], index_buffer=ctx.buffer(ids.tobytes()))
+                else:
+                    p["vis_vao"] = False
+            keep = np.where(~hidden)[0].astype("i4")
+            self.pt_vis_vao = ctx.vertex_array(self.skin, [(self.pt_pos, "3f", "in_pos"), (self.pt_j, "4f", "in_joints"), (self.pt_w, "4f", "in_weights"), (self.pt_c, "3f1", "in_color"), (self.pt_uv, "2f", "in_uv")], index_buffer=ctx.buffer(keep.tobytes())) if len(keep) else False
+        self.vis_dirty = False
+
+    def combine(self, ids, mode):
+        """Make a new selection from ids: replace the old one, add to it, or take from it."""
+        ids = np.asarray(ids, int)
+        if mode == "add":
+            ids = np.union1d(self.selection, ids)
+        elif mode == "sub":
+            ids = np.setdiff1d(self.selection, ids)
+        self.set_selection(ids)
+
+    def selection_op(self, op):
+        lab, sel = self.lab, self.selection
+        if op == "grow":
+            ids = lab.neighbours(sel, True) if len(sel) else sel
+        elif op == "shrink":
+            ids = lab.neighbours(sel, False) if len(sel) else sel
+        elif op == "linked":
+            ids = lab.linked(sel)
+        elif op == "invert":
+            ids = np.setdiff1d(np.arange(len(lab.verts)), sel)
+        else:
+            ids = np.arange(len(lab.verts))
+        self.set_selection(ids)
+
+    @staticmethod
+    def mode_of(mods, glfw):
+        """Shift adds to the selection, Ctrl takes from it. With no key, a new selection replaces the old one."""
+        return "sub" if mods & glfw.MOD_CONTROL else "add" if mods & glfw.MOD_SHIFT else "replace"
+
+    # ---- the gizmo of a collider ----
+    GIZMO_AXES = ((np.array([1.0, 0.0, 0.0]), (255, 70, 70, 255)), (np.array([0.0, 1.0, 0.0]), (80, 230, 80, 255)), (np.array([0.0, 0.0, 1.0]), (90, 140, 255, 255)))
+
+    def gizmo_shape(self):
+        """The handles of the selected collider on the screen: a center, three arrows (screen vectors of 70 pixels) and a dot on the edge for the radius."""
+        lab, v = self.lab, self.view
+        k = lab.selected_collider
+        if k is None or not 0 <= k < len(lab.model.colliders) or not lab.show_colliders:
+            return None
+        center = lab.collider_centers()[k]
+        cx, cy, _ = v.project(center[None])
+        cx, cy = float(cx[0]), float(cy[0])
+        arrows = []
+        for axis, color in self.GIZMO_AXES:
+            px, py, _ = v.project((center + axis * 0.1)[None])
+            sv = np.array([float(px[0]) - cx, float(py[0]) - cy])
+            length = float(np.hypot(*sv))
+            arrows.append((axis, color, sv, (sv / length * 70.0) if length > 2.0 else None))
+        return k, (cx, cy), arrows, (cx + lab.model.colliders[k]["radius"] * v.zoom, cy)
+
+    @staticmethod
+    def near_segment(p, a, b):
+        a, b, p = np.array(a), np.array(b), np.array(p)
+        t = np.clip(np.dot(p - a, b - a) / max(np.dot(b - a, b - a), 1e-9), 0.0, 1.0)
+        return float(np.hypot(*(p - (a + t * (b - a)))))
+
+    def gizmo_hit(self, x, y):
+        shape = self.gizmo_shape()
+        if not shape:
+            return None
+        k, (cx, cy), arrows, dot = shape
+        if np.hypot(x - dot[0], y - dot[1]) <= 9:
+            return ("radius", k, None)
+        for n, (axis, _, sv, arrow) in enumerate(arrows):
+            if arrow is not None and self.near_segment((x, y), (cx, cy), (cx + arrow[0], cy + arrow[1])) <= 8:
+                return ("axis", k, n)
+        return None
+
+    def gizmo_drag(self, dx, dy):
+        lab = self.lab
+        kind, k, n = self.gizmo
+        c = lab.model.colliders[k]
+        if kind == "radius":
+            c["radius"] = float(np.clip(c["radius"] + dx / self.view.zoom, 0.005, 2.0))
+        else:
+            axis, _, sv, _ = self.gizmo_shape()[2][n]
+            # sv is the screen move of 0.1 along the axis, so the drag along it gives the length.
+            t = 0.1 * float(np.dot((dx, dy), sv)) / max(float(np.dot(sv, sv)), 1e-9)
+            R = lab.out[c["joint"], :9].reshape(3, 3)
+            c["offset"] = [float(a) for a in np.clip(np.array(c["offset"]) + R.T @ (axis * t), -4.0, 4.0)]
+        lab.model.dirty_spring = True
+
     # ---- the mouse ----
     def cursor(self):
         return self.glfw.get_cursor_pos(self.window)
@@ -441,31 +690,46 @@ class Viewer:
         if button == glfw.MOUSE_BUTTON_RIGHT:
             self.pan_from = (x, y) if action == glfw.PRESS else None
             return
+        if button == glfw.MOUSE_BUTTON_MIDDLE or (button == glfw.MOUSE_BUTTON_LEFT and mods & glfw.MOD_ALT):
+            # The camera works with every tool: the middle button, or Alt and the left button, turns it.
+            self.orbit_from = (x, y) if action == glfw.PRESS else None
+            return
         if button != glfw.MOUSE_BUTTON_LEFT:
             return
         if action == glfw.PRESS:
             self.drag = (x, y)
-            if self.tool == "pick joint":
+            if self.tool == "brush":
+                self.sel_mode = self.mode_of(mods, glfw)
+                self.combine(lab.brush_pick(x, y, lab.brush_radius, lab.front_only), self.sel_mode)
+                self.sel_mode = "add" if self.sel_mode == "replace" else self.sel_mode
+            elif self.tool == "linked":
+                n = lab.pick_vertex(x, y)
+                if n is not None:
+                    self.combine(lab.linked(np.array([n])), self.mode_of(mods, glfw))
+            elif self.tool == "pick joint":
                 j = lab.pick_joint(x, y)
                 lab.selected_joint = j
                 self.conn.send(("joint", j))
             elif self.tool == "move collider":
-                k = lab.pick_collider(x, y)
+                hit = self.gizmo_hit(x, y)
+                k = hit[1] if hit else lab.pick_collider(x, y)
+                self.gizmo = hit
                 if k is not None:
                     self.moving = k
                     lab.selected_collider = k
                     self.conn.send(("collider", k))
             elif self.tool == "select":
                 self.box = (x, y, x, y)
+                self.sel_mode = self.mode_of(mods, glfw)
         else:
             if self.moving is not None:
-                k, self.moving = self.moving, None
+                k, self.moving, self.gizmo = self.moving, None, None
                 lab.model.dirty_spring = True
                 lab.rebuild()
                 self.conn.send(("colliders", [dict(c) for c in lab.model.colliders], k))
                 self.record(f"Move collider {k}")
             if self.tool == "select" and self.box:
-                self.set_selection(lab.vertices_in(self.box))
+                self.combine(lab.vertices_in(self.box), self.sel_mode)
                 self.box = None
             self.drag = None
 
@@ -474,6 +738,10 @@ class Viewer:
         if self.pan_from:
             v.pan += np.array([x - self.pan_from[0], y - self.pan_from[1]])
             self.pan_from = (x, y)
+        if self.orbit_from:
+            v.az -= (x - self.orbit_from[0]) * 0.5
+            v.el = max(-89, min(89, v.el + (y - self.orbit_from[1]) * 0.5))
+            self.orbit_from = (x, y)
         if not self.drag:
             return
         if self.tool == "orbit":
@@ -482,11 +750,21 @@ class Viewer:
             self.drag = (x, y)
         elif self.tool == "select" and self.box:
             self.box = (self.box[0], self.box[1], x, y)
+        elif self.tool == "brush":
+            self.combine(lab.brush_pick(x, y, lab.brush_radius, lab.front_only), self.sel_mode)
         elif self.tool == "move collider" and self.moving is not None:
-            lab.move_collider(self.moving, x - self.drag[0], y - self.drag[1])
+            if self.gizmo:
+                self.gizmo_drag(x - self.drag[0], y - self.drag[1])
+            else:
+                lab.move_collider(self.moving, x - self.drag[0], y - self.drag[1])
             self.drag = (x, y)
 
     def on_scroll(self, window, dx, dy):
+        if self.tool == "brush" and self.glfw.get_key(self.window, self.glfw.KEY_LEFT_CONTROL):
+            # Ctrl and the wheel change the size of the brush.
+            self.lab.brush_radius = float(np.clip(self.lab.brush_radius * (1.15 if dy > 0 else 1 / 1.15), 0.01, 0.30))
+            self.conn.send(("brush", self.lab.brush_radius))
+            return
         self.view.zoom *= 1.1 if dy > 0 else 1 / 1.1
 
     # ---- the picture ----
@@ -500,7 +778,7 @@ class Viewer:
         ctx.viewport = (0, 0, fw, fh)
         if self.uploaded != self.gen:
             self.upload_skin_data()
-        key = (lab.selected_chain, lab.show_weight, lab.selected_joint if lab.show_weight else -1, self.gen)
+        key = (tuple(lab.chain_focus()), lab.show_weight, lab.selected_joint if lab.show_weight else -1, self.gen)
         if key != self.colors_key:
             self.upload_colors()
             self.colors_key = key
@@ -524,6 +802,14 @@ class Viewer:
         ctx.clear(24 / 255, 24 / 255, 24 / 255, 1.0)
         ctx.enable(self.mgl.DEPTH_TEST | self.mgl.PROGRAM_POINT_SIZE)
         ctx.blend_func = self.mgl.SRC_ALPHA, self.mgl.ONE_MINUS_SRC_ALPHA
+        if self.vis_dirty:
+            self.apply_visibility()
+        axis = {"Left-right": (1.0, 0.0, 0.0), "Up-down": (0.0, 1.0, 0.0), "Front-back": (0.0, 0.0, 1.0)}.get(lab.slice_axis)
+        if lab.slice_axis == "Camera depth":
+            axis = tuple(float(a) for a in v.matrix().T[:, 2])
+        s["u_slice_on"].value = 1 if axis else 0
+        s["u_slice_dir"].value = axis or (0.0, 0.0, 1.0)
+        s["u_slice_range"].value = (min(lab.slice_lo, lab.slice_hi) / 100.0, max(lab.slice_lo, lab.slice_hi) / 100.0)
         alpha = float(lab.model_opacity)
         s["u_flat"].value = (1.0, 1.0, 1.0)
         s["u_alpha"].value = alpha
@@ -537,7 +823,9 @@ class Viewer:
                     ctx.screen.depth_mask = False
                 else:
                     ctx.disable(self.mgl.BLEND)
-                self.pt_vao.render(self.mgl.POINTS)
+                vao = self.pt_vao if self.pt_vis_vao is None else self.pt_vis_vao
+                if vao:
+                    vao.render(self.mgl.POINTS)
             elif alpha < 1.0:
                 self.draw_see_through(fw, fh)
             else:
@@ -556,7 +844,88 @@ class Viewer:
         ctx.disable(self.mgl.DEPTH_TEST)
         ctx.enable(self.mgl.BLEND)
         ctx.blend_func = self.mgl.SRC_ALPHA, self.mgl.ONE_MINUS_SRC_ALPHA
+        self.draw_spheres(w, h)
+        self.draw_brush(w, h)
         self.draw_overlay(places, w, h)
+
+    def sphere_setup(self, w, h):
+        v, s = self.view, self.sphere
+        s["u_rot"].write(v.matrix().T.astype("f4").tobytes())
+        s["u_origin"].value = tuple(float(a) for a in v.center + v.follow)
+        s["u_size"].value = (float(w), float(h))
+        s["u_pan"].value = (float(v.pan[0]), float(v.pan[1]))
+        s["u_zoom"].value = float(v.zoom)
+        return s
+
+    def draw_brush(self, w, h):
+        """The brush: a see-through ball on the surface under the pointer, as large as the ball that selects."""
+        lab, ctx = self.lab, self.ctx
+        if self.tool != "brush":
+            return
+        bx, by = self.cursor()
+        center = lab.brush_center(bx, by) if 0 <= bx < w and 0 <= by < h else None
+        if center is None:
+            return
+        s = self.sphere_setup(w, h)
+        ctx.enable(self.mgl.BLEND)
+        ctx.blend_func = self.mgl.SRC_ALPHA, self.mgl.ONE_MINUS_SRC_ALPHA
+        ctx.disable(self.mgl.DEPTH_TEST)
+        ctx.screen.depth_mask = False
+        s["u_center"].value = tuple(float(a) for a in center)
+        s["u_radius"].value = float(lab.brush_radius)
+        s["u_color"].value = (1.0, 0.78, 0.0)
+        s["u_line"].value = 0
+        s["u_alpha"].value = 0.2
+        self.sph_vao.render(self.mgl.TRIANGLES, vertices=self.sph_count)
+        s["u_line"].value = 1
+        s["u_alpha"].value = 0.9
+        self.ring_vao.render(self.mgl.LINES, vertices=self.ring_count)
+        ctx.screen.depth_mask = True
+
+    def draw_spheres(self, w, h):
+        """The colliders as spheres: a shaded see-through ball and three rings. They are sorted from far to near, because they blend."""
+        lab, v, ctx = self.lab, self.view, self.ctx
+        opacity = float(lab.collider_opacity)
+        if not lab.show_colliders or opacity <= 0.0 or not lab.model.colliders:
+            return
+        centers = lab.collider_centers()
+        chosen = {i for i in lab.chain_focus() if 0 <= i < len(lab.model.chains)}
+        have_chain = bool(chosen)
+        mask = 0
+        for i in chosen:
+            mask |= lab.model.chains[i]["mask"]
+        s = self.sphere_setup(w, h)
+        ctx.enable(self.mgl.BLEND)
+        ctx.blend_func = self.mgl.SRC_ALPHA, self.mgl.ONE_MINUS_SRC_ALPHA
+        if lab.collider_xray:
+            ctx.disable(self.mgl.DEPTH_TEST)
+        else:
+            ctx.enable(self.mgl.DEPTH_TEST)
+        ctx.screen.depth_mask = False
+        mark_collider = lambda k: lab.selected_collider == k and (lab.focus == "Colliders" or self.tool == "move collider")
+        _, _, depth = v.project(centers)
+        for k in np.argsort(-depth):
+            k = int(k)
+            c = lab.model.colliders[k]
+            if lab.only_chain_colliders and have_chain and not (mask >> k) & 1 and not mark_collider(k):
+                continue
+            if mark_collider(k):
+                color, fill, ring = (1.0, 1.0, 0.0), 0.30, 1.0
+            elif have_chain and (mask >> k) & 1:
+                color, fill, ring = (0.31, 1.0, 0.47), 0.20, 0.9
+            else:
+                color, fill, ring = (0.47, 0.67, 1.0), 0.13, 0.55
+            s["u_center"].value = tuple(float(a) for a in centers[k])
+            s["u_radius"].value = float(c["radius"])
+            s["u_color"].value = color
+            s["u_line"].value = 0
+            s["u_alpha"].value = fill * opacity
+            self.sph_vao.render(self.mgl.TRIANGLES, vertices=self.sph_count)
+            s["u_line"].value = 1
+            s["u_alpha"].value = ring * opacity
+            self.ring_vao.render(self.mgl.LINES, vertices=self.ring_count)
+        ctx.screen.depth_mask = True
+        ctx.disable(self.mgl.DEPTH_TEST)
 
     def draw_parts(self):
         s, lab = self.skin, self.lab
@@ -565,7 +934,9 @@ class Viewer:
             if tex is not None:
                 tex.use(1)
             s["u_mode"].value = 2 if tex is not None else 1
-            part["vao"].render(self.mgl.TRIANGLES)
+            vao = part["vao"] if part.get("vis_vao") is None else part["vis_vao"]
+            if vao:
+                vao.render(self.mgl.TRIANGLES)
 
     def draw_see_through(self, fw, fh):
         """The model with an opacity below 1. Sorting 34000 triangles for each frame is slow, and a wrong order shows as torn faces. So the model goes
@@ -600,39 +971,17 @@ class Viewer:
     def draw_overlay(self, places, w, h):
         lab, v = self.lab, self.view
         items = []
-        centers = lab.collider_centers()
-        cx, cy, _ = v.project(centers) if len(centers) else (np.zeros(0), np.zeros(0), None)
-        hit_all = set()
-        have_chain = lab.selected_chain is not None and 0 <= lab.selected_chain < len(lab.model.chains)
-        if have_chain:
-            m = lab.model.chains[lab.selected_chain]["mask"]
-            hit_all = {k for k in range(len(lab.model.colliders)) if (m >> k) & 1}
-        k_opacity = float(lab.collider_opacity)
-        if lab.show_colliders and k_opacity > 0.0:
-            for k, c in enumerate(lab.model.colliders):
-                if lab.only_chain_colliders and have_chain and k not in hit_all and lab.selected_collider != k:
-                    continue
-                if lab.selected_collider == k:
-                    outline, fill = (255, 255, 0, 255), (255, 255, 0, 70)
-                elif k in hit_all:
-                    outline, fill = (80, 255, 120, 220), (80, 255, 120, 40)
-                else:
-                    outline, fill = (120, 170, 255, 110), (120, 170, 255, 15)
-                items.append((cx[k], cy[k], c["radius"] * v.zoom, 1.0, fade(outline, k_opacity), fade(fill, k_opacity)))
+        chosen = {i for i in lab.chain_focus() if 0 <= i < len(lab.model.chains)}
+        have_chain = bool(chosen)
         px, py, _ = v.project(places)
         j = lab.selected_joint
-        if lab.show_joint and 0 <= j < len(px):
+        if lab.show_joint and 0 <= j < len(px) and (lab.focus in ("Weights", "Joints") or self.tool == "pick joint"):
             items.append((px[j], py[j], 5.0, 2.0, (255, 255, 0, 255), (0, 0, 0, 0)))
-        if items:
-            data = discs(items)
-            self.disc_buf.write(data.tobytes())
-            self.disc["u_size"].value = (float(w), float(h))
-            self.disc_vao.render(self.mgl.TRIANGLES, vertices=len(data))
         segs = []
         c_opacity = float(lab.chain_opacity)
         if lab.show_chains and c_opacity > 0.0:
             for i, c in enumerate(lab.model.chains):
-                other = have_chain and i != lab.selected_chain
+                other = have_chain and i not in chosen
                 if other and lab.only_selected_chain:
                     continue
                 width, alpha = (1, 90) if other else (2, 255)
@@ -644,6 +993,14 @@ class Viewer:
             for jj, p in enumerate(lab.sim.parent):
                 if p >= 0:
                     segs.append((px[p], py[p], px[jj], py[jj], 1, (255, 255, 255, 255 * float(lab.bones_opacity))))
+        shape = self.gizmo_shape() if self.tool == "move collider" else None
+        if shape:
+            _, (gx, gy), arrows, dot = shape
+            for axis, color, sv, arrow in arrows:
+                if arrow is not None:
+                    segs.append((gx, gy, gx + arrow[0], gy + arrow[1], 3, color))
+                    items.append((gx + arrow[0], gy + arrow[1], 4.0, 4.0, color, color))
+            items.append((dot[0], dot[1], 5.0, 3.0, (255, 255, 0, 255), (0, 0, 0, 0)))
         if self.box:
             x0, y0, x1, y1 = self.box
             for a, b, c2, d in ((x0, y0, x1, y0), (x1, y0, x1, y1), (x1, y1, x0, y1), (x0, y1, x0, y0)):
@@ -654,6 +1011,11 @@ class Viewer:
             self.line_buf.write(data.tobytes())
             self.line["u_size"].value = (float(w), float(h))
             self.line_vao.render(self.mgl.TRIANGLES, vertices=len(data))
+        if items:
+            data = discs(items)
+            self.disc_buf.write(data.tobytes())
+            self.disc["u_size"].value = (float(w), float(h))
+            self.disc_vao.render(self.mgl.TRIANGLES, vertices=len(data))
 
     # ---- the loop ----
     def send_status(self):

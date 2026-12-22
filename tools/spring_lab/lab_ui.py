@@ -1,4 +1,4 @@
-"""The window of RosaModelLab (tkinter): the controls, and the picture inside it. The picture is in another process (lab_view.py, OpenGL), so the panel and the picture never wait for each other.
+"""The window of Rosa Avatar Lab (tkinter): the controls, and the picture inside it. The picture is in another process (lab_view.py, OpenGL), so the panel and the picture never wait for each other.
 
 The panel keeps its own copy of the chains and the colliders for the lists and the sliders. Each edit goes to the viewer as a message.
 """
@@ -15,6 +15,7 @@ import numpy as np
 
 import lab_model as lm
 import lab_sim as ls
+from lab_scrub import Scrub
 
 
 POSITION_MAX = 20.0
@@ -86,15 +87,15 @@ def remember(folder):
 def choose_folder(first_error=None):
     """The start window. It asks for a model folder, checks it, and shows what is wrong in the window. It returns the folder, or None when the user quits."""
     root = tk.Tk()
-    root.title("RosaModelLab")
+    root.title("Rosa Avatar Lab")
     root.geometry("640x420")
     apply_dark(root)
     result = {"folder": None}
     recent = load_recent()
     path = tk.StringVar(value="")
     pad = {"padx": 14}
-    ttk.Label(root, text="RosaModelLab", font=("Segoe UI", 16, "bold")).pack(anchor="w", pady=(14, 2), **pad)
-    ttk.Label(root, text="Welcome to RosaModelLab Ultra Hiper Duper Beta.\nThis tool can and probably will help you fine tune the models for OverRosa!\nSelect the root model folder below! The one that have model/ inside.", justify="left").pack(anchor="w", **pad)
+    ttk.Label(root, text="Rosa Avatar Lab", font=("Segoe UI", 16, "bold")).pack(anchor="w", pady=(14, 2), **pad)
+    ttk.Label(root, text="Welcome to Rosa Avatar Lab Ultra Hiper Duper Beta.\nThis tool can and probably will help you fine tune the models for OverRosa!\nSelect the root model folder below! The one that have model/ inside.", justify="left").pack(anchor="w", **pad)
     error = ttk.Label(root, text=first_error or "", foreground="#ff7b72", justify="left", wraplength=600)
 
     def openit(_e=None):
@@ -145,7 +146,7 @@ def choose_folder(first_error=None):
 class RemoteLab:
     """What the panel sees of the lab. A change of a setting is sent to the viewer. The state of the viewer comes back as messages."""
 
-    SETTINGS = {"motion", "speed", "forward", "use_floor", "show_bones", "draw_mode", "show_weight", "selected_joint", "selected_chain", "selected_collider", "timescale", "show_model", "model_opacity", "show_colliders", "collider_opacity", "show_chains", "chain_opacity", "bones_opacity", "show_joint", "only_selected_chain", "only_chain_colliders", "freeze_body"}
+    SETTINGS = {"motion", "speed", "forward", "use_floor", "show_bones", "draw_mode", "show_weight", "selected_joint", "selected_chain", "selected_collider", "timescale", "show_model", "model_opacity", "show_colliders", "collider_opacity", "show_chains", "chain_opacity", "bones_opacity", "show_joint", "only_selected_chain", "only_chain_colliders", "freeze_body", "selected_chains", "collider_xray", "focus", "brush_radius", "front_only", "slice_axis", "slice_lo", "slice_hi"}
 
     def __init__(self, folder, conn):
         object.__setattr__(self, "live", False)
@@ -156,6 +157,11 @@ class RemoteLab:
         self.selected_joint, self.selected_chain, self.selected_collider = 0, None, None
         self.timescale = 1.0
         self.freeze_body = False
+        self.selected_chains = []
+        self.collider_xray = True
+        self.focus = "Chains"
+        self.brush_radius, self.front_only = 0.06, True
+        self.slice_axis, self.slice_lo, self.slice_hi = "Off", -100.0, 100.0
         self.show_model, self.model_opacity = True, 1.0
         self.show_colliders, self.collider_opacity = True, 1.0
         self.show_chains, self.chain_opacity = True, 1.0
@@ -216,7 +222,7 @@ class App:
         self.lab = lab
         self.conn = conn
         self.root = tk.Tk()
-        self.root.title("RosaModelLab")
+        self.root.title("Rosa Avatar Lab")
         apply_dark(self.root)
         self.playing = True
         self.tool = tk.StringVar(value="orbit")
@@ -250,6 +256,7 @@ class App:
         book.add(self.tab_joints, text="Joints")
         book.add(self.tab_view, text="View")
         book.add(self.tab_history, text="History")
+        book.bind("<<NotebookTabChanged>>", lambda e: setattr(self.lab, "focus", book.tab(book.select(), "text")))
         self.build_chains()
         self.build_colliders()
         self.build_weights()
@@ -289,7 +296,7 @@ class App:
         f = self.tab_chains
         cols = ("n", "joints", "stiff", "drag", "grav", "hits")
         heads = {"n": "#", "joints": "Joints", "stiff": "Stiff", "drag": "Drag", "grav": "Grav", "hits": "Hits", "joint": "Joint", "x": "X", "y": "Y", "z": "Z", "r": "Radius"}
-        self.chain_tree = ttk.Treeview(f, columns=cols, show="headings", height=7, selectmode="browse")
+        self.chain_tree = ttk.Treeview(f, columns=cols, show="headings", height=7, selectmode="extended")
         for c, w in zip(cols, (30, 90, 50, 50, 50, 40)):
             self.chain_tree.heading(c, text=heads[c])
             self.chain_tree.column(c, width=w, anchor="w")
@@ -297,13 +304,19 @@ class App:
         self.chain_tree.bind("<<TreeviewSelect>>", self.on_chain_select)
         self.v_stiff, self.v_drag, self.v_grav, self.v_joints = tk.DoubleVar(), tk.DoubleVar(), tk.DoubleVar(), tk.StringVar()
         self.v_angle = tk.DoubleVar()
-        for label, var, lo, hi in (("Stiffness", self.v_stiff, 0, 4.0), ("Drag", self.v_drag, 0, 1.0), ("Gravity", self.v_grav, 0, 20.0), ("Max angle", self.v_angle, 0, 120.0)):
-            whole = label == "Max angle"
-            row, _ = self.slider(f, label, var, lo, hi, 1.0 if whole else 0.01, self.on_chain_edit, "{:.0f}" if whole else "{:.2f}", length=200)
+        row = ttk.Frame(f)
+        row.pack(fill="x", pady=(2, 0))
+        ttk.Button(row, text="Select all", command=self.select_all_chains).pack(side="left")
+        ttk.Button(row, text="Select same group", command=self.select_group).pack(side="left", padx=4)
+        self.multi_label = ttk.Label(f, text="Click a chain. Ctrl+click and Shift+click select many: a change then applies to all of them.", wraplength=410, justify="left")
+        self.multi_label.pack(anchor="w", pady=2)
+        for label, key, var, lo, hi in (("Stiffness", "stiffness", self.v_stiff, 0, 4.0), ("Drag", "drag", self.v_drag, 0, 1.0), ("Gravity", "gravity", self.v_grav, 0, 20.0), ("Max angle", "max_angle", self.v_angle, 0, 120.0)):
+            whole = key == "max_angle"
+            row, _ = self.slider(f, label, var, lo, hi, 1.0 if whole else 0.01, lambda k=key: self.on_chain_edit(k), "{:.0f}" if whole else "{:.2f}", length=200)
             row.pack(fill="x", pady=1)
         self.entry_row(f, "Joints", self.v_joints, 24)
         ttk.Button(f, text="Apply joints", command=self.apply_joints).pack(fill="x")
-        ttk.Label(f, text="Colliders that this chain hits:").pack(anchor="w")
+        ttk.Label(f, text="Colliders that the selected chains hit:").pack(anchor="w")
         self.mask_list = tk.Listbox(f, selectmode="multiple", height=5, exportselection=False)
         self.mask_list.pack(fill="x")
         self.mask_list.bind("<<ListboxSelect>>", lambda e: self.on_mask_edit())
@@ -314,30 +327,52 @@ class App:
         ttk.Button(row, text="New chain", command=self.new_chain).pack(side="left")
         ttk.Button(row, text="Delete", command=self.delete_chain).pack(side="left")
         ttk.Button(row, text="Copy to group", command=self.copy_to_same_root).pack(side="left")
+        ttk.Button(f, text="Complete chains (tips and forks)", command=self.complete_chains).pack(fill="x", pady=(4, 0))
 
     def build_colliders(self):
         f = self.tab_colliders
         cols = ("n", "joint", "x", "y", "z", "r")
-        self.col_tree = ttk.Treeview(f, columns=cols, show="headings", height=10, selectmode="browse")
+        self.col_tree = ttk.Treeview(f, columns=cols, show="headings", height=9, selectmode="extended")
         heads = {"n": "#", "joint": "Joint", "x": "X", "y": "Y", "z": "Z", "r": "Radius"}
         for c, w in zip(cols, (30, 50, 50, 50, 50, 50)):
             self.col_tree.heading(c, text=heads[c])
             self.col_tree.column(c, width=w, anchor="w")
         self.col_tree.pack(fill="x")
         self.col_tree.bind("<<TreeviewSelect>>", self.on_col_select)
-        self.cv = {k: tk.StringVar() for k in ("joint", "x", "y", "z", "r")}
-        for k, label in (("joint", "Joint"), ("x", "Offset x"), ("y", "Offset y"), ("z", "Offset z"), ("r", "Radius")):
-            self.entry_row(f, label, self.cv[k])
+        self.col_note = ttk.Label(f, text="", wraplength=410, justify="left")
+        self.col_note.pack(anchor="w", pady=2)
+        self.scrubs = {}
+        top = max(1, self.lab.model.joints - 1)
+        for key, label, lo, hi, step, per_pixel, fmt, integer in (("joint", "Joint", 0, top, 1, 0.25, "{:.0f}", True), ("x", "Offset x", -4.0, 4.0, 0.001, 0.002, "{:.3f}", False),
+                                                                  ("y", "Offset y", -4.0, 4.0, 0.001, 0.002, "{:.3f}", False), ("z", "Offset z", -4.0, 4.0, 0.001, 0.002, "{:.3f}", False),
+                                                                  ("r", "Radius", 0.005, 2.0, 0.001, 0.001, "{:.3f}", False)):
+            box = Scrub(f, label, PALETTE, lo, hi, step, per_pixel, fmt, integer, command=lambda new, old, k=key: self.on_col_scrub(k, new, old))
+            box.pack(fill="x", pady=1)
+            self.scrubs[key] = box
         row = ttk.Frame(f)
-        row.pack(fill="x")
-        ttk.Button(row, text="Apply", command=self.apply_collider).pack(side="left")
-        ttk.Button(row, text="New at joint", command=self.new_collider).pack(side="left")
-        ttk.Button(row, text="Delete", command=self.delete_collider).pack(side="left")
-        ttk.Label(f, text="Joint and offset are in the rest pose.\nThe sphere follows its joint.").pack(anchor="w")
+        row.pack(fill="x", pady=(6, 0))
+        ttk.Button(row, text="New at selected joint", command=self.new_collider).pack(side="left")
+        ttk.Button(row, text="Delete", command=self.delete_collider).pack(side="left", padx=4)
+        ttk.Button(row, text="Select all", command=lambda: self.col_tree.selection_set(self.col_tree.get_children())).pack(side="left")
+        ttk.Label(f, text="Drag a value left or right to change it. Hold Shift for fine steps and Ctrl for coarse steps.\nThe mouse wheel works too. Double click a value to type it.\nJoint and offset are in the rest pose. The sphere follows its joint.", justify="left").pack(anchor="w", pady=6)
 
     def build_weights(self):
         f = self.tab_weights
-        ttk.Label(f, text="Choose the tool Select vertices (S). Drag a box on the picture.\nIt selects all vertices in the box, front and back.", justify="left").pack(anchor="w")
+        ttk.Label(f, text="Select vertices with a tool of the top bar:\nBox (S): drag a box.  Brush (B): a ball that follows the surface.\nPiece (L): click a lock of hair or a sleeve to take all of it.\nShift adds to the selection. Ctrl takes from it.", justify="left").pack(anchor="w")
+        row = ttk.Frame(f)
+        row.pack(fill="x", pady=2)
+        for text, op in (("Piece", "linked"), ("Grow", "grow"), ("Shrink", "shrink"), ("Invert", "invert"), ("All", "all")):
+            ttk.Button(row, text=text, width=7, command=lambda o=op: self.lab.conn.send(("sel_op", o))).pack(side="left", padx=1)
+        row = ttk.Frame(f)
+        row.pack(fill="x", pady=2)
+        ttk.Label(row, text="Show").pack(side="left", padx=(0, 4))
+        for text, op in (("Hide selected (H)", "hide"), ("Only selected (I)", "isolate"), ("Show all", "show")):
+            ttk.Button(row, text=text, command=lambda o=op: self.show_op(o)).pack(side="left", padx=1)
+        self.v_brush = tk.DoubleVar(value=round(self.lab.brush_radius * 100))
+        row, _ = self.slider(f, "Brush radius", self.v_brush, 1, 30, 1, lambda: setattr(self.lab, "brush_radius", float(self.v_brush.get()) / 100.0), "{:.0f} cm", length=200, label_width=10)
+        row.pack(fill="x")
+        self.v_front = tk.BooleanVar(value=True)
+        ttk.Checkbutton(f, text="Brush and Piece take only the vertices in front (Ctrl+wheel: brush radius)", variable=self.v_front, command=lambda: setattr(self.lab, "front_only", self.v_front.get())).pack(anchor="w")
         self.v_joint = tk.IntVar(value=0)
         row = ttk.Frame(f)
         row.pack(fill="x")
@@ -353,6 +388,7 @@ class App:
         ttk.Button(f, text="Give the amount to the joint", command=self.give_weight).pack(fill="x")
         ttk.Button(f, text="Undo the last edit", command=self.undo_weight).pack(fill="x")
         ttk.Button(f, text="Clear selection", command=self.clear_selection).pack(fill="x")
+        ttk.Button(f, text="Make the selection swing (new joints and chain)", command=self.rig_selection).pack(fill="x")
         ttk.Label(f, text="A vertex keeps its 4 strongest joints.\nThe weights are made to sum to 1 when you save.", justify="left").pack(anchor="w")
 
     def build_joints(self):
@@ -360,8 +396,13 @@ class App:
         self.joint_tree = ttk.Treeview(f, show="tree", height=30, selectmode="browse")
         self.joint_tree.pack(fill="both", expand=True)
         self.joint_tree.bind("<<TreeviewSelect>>", self.on_joint_tree)
+        row = ttk.Frame(f)
+        row.pack(fill="x", pady=(4, 0))
+        ttk.Button(row, text="Add child joint...", command=self.add_joint).pack(side="left")
+        ttk.Button(row, text="Remove joint...", command=self.remove_joint).pack(side="left", padx=4)
+        ttk.Label(f, text="The game allows 256 joints. These two buttons write the model files at once\n(a backup is made first) and the model opens again.", justify="left").pack(anchor="w", pady=4)
 
-    TOOLS = (("orbit", "Orbit"), ("select", "Select"), ("pick joint", "Pick joint"), ("move collider", "Move collider"))
+    TOOLS = (("orbit", "Orbit"), ("select", "Box"), ("brush", "Brush"), ("linked", "Piece"), ("pick joint", "Pick joint"), ("move collider", "Move collider"))
 
     def build_view(self):
         """What the picture shows and how opaque each part is."""
@@ -379,15 +420,36 @@ class App:
             row.pack(side="left", fill="x", expand=True, padx=(12, 0))
         box = ttk.LabelFrame(f, text="Other", padding=(8, 4))
         box.pack(fill="x", padx=6, pady=4)
-        for text, key in (("Selected joint ring", "show_joint"), ("Show only the selected chain", "only_selected_chain"), ("Show only the colliders of the selected chain", "only_chain_colliders")):
+        for text, key in (("Selected joint ring", "show_joint"), ("Show only the selected chain", "only_selected_chain"), ("Show only the colliders of the selected chain", "only_chain_colliders"), ("Colliders show through the model (x-ray)", "collider_xray")):
             var = tk.BooleanVar(value=getattr(self.lab, key))
             self.view_vars[key] = var
             ttk.Checkbutton(box, text=text, variable=var, command=lambda k=key, v=var: setattr(self.lab, k, v.get())).pack(anchor="w")
+        box = ttk.LabelFrame(f, text="Slice (show only a part of the model)", padding=(8, 4))
+        box.pack(fill="x", padx=6, pady=4)
+        row = ttk.Frame(box)
+        row.pack(fill="x")
+        ttk.Label(row, text="Cut along", width=11).pack(side="left")
+        self.v_slice_axis = tk.StringVar(value="Off")
+        axis = ttk.Combobox(row, textvariable=self.v_slice_axis, values=("Off", "Left-right", "Up-down", "Front-back", "Camera depth"), state="readonly", width=14)
+        axis.pack(side="left")
+        axis.bind("<<ComboboxSelected>>", lambda e: setattr(self.lab, "slice_axis", self.v_slice_axis.get()))
+        self.v_slice_lo, self.v_slice_hi = tk.DoubleVar(value=-100), tk.DoubleVar(value=100)
+        for text, var, key in (("From", self.v_slice_lo, "slice_lo"), ("To", self.v_slice_hi, "slice_hi")):
+            row, _ = self.slider(box, text, var, -100, 100, 1, lambda k=key, v=var: setattr(self.lab, k, float(v.get())), "{:.0f} cm", length=170, label_width=11)
+            row.pack(fill="x")
+        ttk.Label(box, text="The numbers are the distance from the middle of the body.\n Camera depth cuts from the front of the picture, so you see inside.", justify="left").pack(anchor="w")
+        box = ttk.LabelFrame(f, text="Parts (the files of the model)", padding=(8, 4))
+        box.pack(fill="x", padx=6, pady=4)
+        self.part_vars = []
+        for i, part in enumerate(self.lab.model.parts):
+            var = tk.BooleanVar(value=True)
+            self.part_vars.append(var)
+            ttk.Checkbutton(box, text=part.path.stem, variable=var, command=lambda i=i, v=var: self.lab.conn.send(("part", i, v.get()))).pack(side="left", padx=4)
         ttk.Button(f, text="Reset these settings", command=self.reset_view_settings).pack(fill="x", padx=6, pady=6)
 
     def reset_view_settings(self):
         defaults = {"show_model": True, "model_opacity": 1.0, "show_colliders": True, "collider_opacity": 1.0, "show_chains": True, "chain_opacity": 1.0, "show_bones": False, "bones_opacity": 0.4,
-                    "show_joint": True, "only_selected_chain": False, "only_chain_colliders": False}
+                    "show_joint": True, "only_selected_chain": False, "only_chain_colliders": False, "collider_xray": True}
         for key, value in defaults.items():
             setattr(self.lab, key, value)
             var = self.view_vars[key]
@@ -558,11 +620,15 @@ class App:
             return
         key = e.keysym.lower()
         views = {"1": (90, 0), "2": (0, 0), "3": (180, 0), "4": (90, 85)}
-        tools = {"o": "orbit", "s": "select", "j": "pick joint", "m": "move collider"}
+        tools = {"o": "orbit", "s": "select", "b": "brush", "l": "linked", "j": "pick joint", "m": "move collider"}
         if key == "space":
             self.toggle_play()
         elif key == "r":
             self.restart()
+        elif key == "h":
+            self.show_op("hide")
+        elif key == "i":
+            self.show_op("isolate")
         elif key == "f":
             self.v_freeze.set(not self.v_freeze.get())
             self.lab.freeze_body = self.v_freeze.get()
@@ -627,6 +693,16 @@ class App:
             self.refresh_colliders(msg[2])
             self.refresh_chains(self.current())
             self.on_col_select(None)
+        elif name == "parts_shown":
+            for var in self.part_vars:
+                var.set(True)
+        elif name == "reload":
+            subprocess.Popen([sys.executable, "-P", str(ls.HERE / "lab.py"), msg[1]], cwd=str(ls.ROOT))
+            self.close()
+        elif name == "skeleton_error":
+            messagebox.showerror("Joint", msg[1] + "\nNothing was changed.")
+        elif name == "brush":
+            self.v_brush.set(round(msg[1] * 100))
         elif name == "selected":
             self.sel_label.configure(text=f"{msg[1]} vertices selected")
         elif name == "saved":
@@ -704,6 +780,64 @@ class App:
             self.lab.selected_joint = int(sel[0])
             self.v_joint.set(int(sel[0]))
 
+    def selected_joint_text(self):
+        j = int(self.lab.selected_joint)
+        return j, self.lab.model.joint_label(j)
+
+    def rig_selection(self):
+        if messagebox.askyesno("Make the selection swing", "For each piece in the selection: new joints along it, the weights of its vertices spread over them, and a chain that hangs from the joint that held it (the head, for hair).\nUse it on a strand that has no joint of its own.\nThis writes the model files now. The edits that you did not save are saved too.\nA backup is made first, and the model opens again."):
+            self.lab.conn.send(("skeleton", "rig"))
+
+    def complete_chains(self):
+        if messagebox.askyesno("Complete chains", "Put the joints that hang under a chain, and are in no chain, into a chain:\n- a joint at the tip goes to the end of the chain;\n- a joint at a fork gets a chain of its own (its parent becomes the first joint of the chain above, and it stays where it is at rest).\nThis writes the model files now. The edits that you did not save are saved too.\nA backup is made first, and the model opens again."):
+            self.lab.conn.send(("skeleton", "complete"))
+
+    def add_joint(self):
+        """Ask for the name and the place, then let the picture process write the files."""
+        j, label = self.selected_joint_text()
+        if self.lab.model.joints >= 128:
+            messagebox.showinfo("Add child joint", "The model has 256 joints, the most that the game allows.\nRemove a joint that does nothing first (select it, then Remove joint).")
+            return
+        win = tk.Toplevel(self.root)
+        win.title("Add child joint")
+        win.transient(self.root)
+        win.configure(bg=PALETTE["bg"])
+        box = ttk.Frame(win, padding=10)
+        box.pack()
+        ttk.Label(box, text=f"The new joint is a child of joint {label}.\nIts place is the distance from the parent, in centimeters.", justify="left").grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 6))
+        fields = {}
+        for r, (key, text, start) in enumerate((("name", "Name", "ahoge"), ("x", "Right (x)", "0"), ("y", "Up (y)", "5"), ("z", "Forward (z)", "0")), start=1):
+            ttk.Label(box, text=text).grid(row=r, column=0, sticky="w", pady=1)
+            var = tk.StringVar(value=start)
+            ttk.Entry(box, textvariable=var, width=18).grid(row=r, column=1, pady=1)
+            fields[key] = var
+        result = {}
+
+        def ok():
+            try:
+                result["place"] = [float(fields[k].get().replace(",", ".")) / 100.0 for k in "xyz"]
+            except ValueError:
+                messagebox.showerror("Add child joint", "The place needs numbers.", parent=win)
+                return
+            result["name"] = fields["name"].get()
+            win.destroy()
+
+        row = ttk.Frame(box)
+        row.grid(row=5, column=0, columnspan=2, pady=(8, 0), sticky="e")
+        ttk.Button(row, text="Add", command=ok).pack(side="left", padx=2)
+        ttk.Button(row, text="Cancel", command=win.destroy).pack(side="left")
+        win.grab_set()
+        self.root.wait_window(win)
+        if "place" not in result:
+            return
+        if messagebox.askyesno("Add child joint", "This writes the model files now. The edits that you did not save are saved too.\nA backup is made first, and the model opens again.\nGo on?"):
+            self.lab.conn.send(("skeleton", "add", j, result["place"], result["name"]))
+
+    def remove_joint(self):
+        j, label = self.selected_joint_text()
+        if messagebox.askyesno("Remove joint", f"Remove joint {label}?\nThe vertices that it moves follow its parent. Its children and colliders move to the parent.\nThis writes the model files now. The edits that you did not save are saved too.\nA backup is made first, and the model opens again."):
+            self.lab.conn.send(("skeleton", "remove", j))
+
     def on_show_weight(self):
         self.lab.show_weight = self.v_show_weight.get()
 
@@ -712,6 +846,9 @@ class App:
 
     def undo_weight(self):
         self.lab.undo_weights()
+
+    def show_op(self, op):
+        self.lab.conn.send(("show_op", op))
 
     def clear_selection(self):
         self.lab.clear_selection()
@@ -723,25 +860,54 @@ class App:
             self.joint_tree.insert("" if m.parent[j] < 0 else str(m.parent[j]), "end", iid=str(j), text=m.joint_label(j), open=j < 12)
 
     # ---- chains ----
-    def refresh_chains(self, keep=None):
+    def chain_row(self, i, c):
         m = self.lab.model
-        self.chain_tree.delete(*self.chain_tree.get_children())
+        return (i, m.names.get(c["joints"][1], "") or "-".join(map(str, c["joints"])), f"{c['stiffness']:.2f}", f"{c['drag']:.2f}", f"{c['gravity']:.1f}", bin(c["mask"]).count("1"))
+
+    def refresh_chains(self, keep=None):
+        """Show the chains in the list. When the number of chains is the same, the rows change in place, so the selection of many chains stays."""
+        m = self.lab.model
+        tree = self.chain_tree
+        if len(tree.get_children()) == len(m.chains):
+            for i, c in enumerate(m.chains):
+                tree.item(str(i), values=self.chain_row(i, c))
+            if keep is not None and not tree.selection() and tree.exists(str(keep)):
+                tree.selection_set(str(keep))
+            return
+        old = self.chain_ids()
+        tree.delete(*tree.get_children())
         for i, c in enumerate(m.chains):
-            hits = bin(c["mask"]).count("1")
-            self.chain_tree.insert("", "end", iid=str(i), values=(i, m.names.get(c["joints"][1], "") or "-".join(map(str, c["joints"])), f"{c['stiffness']:.2f}", f"{c['drag']:.2f}", f"{c['gravity']:.1f}", hits))
-        if keep is not None and self.chain_tree.exists(str(keep)):
-            self.chain_tree.selection_set(str(keep))
+            tree.insert("", "end", iid=str(i), values=self.chain_row(i, c))
+        pick = [keep] if keep is not None else [i for i in old if i < len(m.chains)]
+        tree.selection_set([str(i) for i in pick if tree.exists(str(i))])
 
     def current(self):
-        sel = self.chain_tree.selection()
-        return int(sel[0]) if sel else None
+        """The first selected chain."""
+        ids = self.chain_ids()
+        return ids[0] if ids else None
 
-    def on_chain_select(self, _e):
+    def chain_ids(self):
+        return sorted(int(x) for x in self.chain_tree.selection())
+
+    def select_all_chains(self):
+        self.chain_tree.selection_set(self.chain_tree.get_children())
+
+    def select_group(self):
+        """Select the chains that start at the same pivot as the first selected chain (the strands of one lock of hair)."""
         i = self.current()
-        self.lab.selected_chain = i
         if i is None:
             return
-        c = self.lab.model.chains[i]
+        pivot = self.lab.model.chains[i]["joints"][0]
+        self.chain_tree.selection_set([str(n) for n, c in enumerate(self.lab.model.chains) if c["joints"][0] == pivot])
+
+    def on_chain_select(self, _e):
+        ids = self.chain_ids()
+        self.lab.selected_chains = ids
+        self.lab.selected_chain = ids[0] if ids else None
+        self.multi_label.configure(text=f"{len(ids)} chains selected. A change applies to all of them." if len(ids) > 1 else "Click a chain. Ctrl+click and Shift+click select many: a change then applies to all of them.")
+        if not ids:
+            return
+        c = self.lab.model.chains[ids[0]]
         self.busy = True
         self.v_stiff.set(c["stiffness"])
         self.v_drag.set(c["drag"])
@@ -755,39 +921,52 @@ class App:
                 self.mask_list.selection_set(k)
         self.busy = False
 
-    def on_chain_edit(self):
-        i = self.current()
-        if i is None or self.busy:
+    def on_chain_edit(self, key):
+        """One slider changed. Only this value goes to every selected chain, so the other values of each chain stay as they are."""
+        ids = self.chain_ids()
+        if not ids or self.busy:
             return
-        c = self.lab.model.chains[i]
-        c["stiffness"], c["drag"], c["gravity"] = float(self.v_stiff.get()), float(self.v_drag.get()), float(self.v_grav.get())
-        angle = float(self.v_angle.get())
-        c["max_angle"] = 0.0 if angle < 5.0 else angle
-        self.changed_spring(i, label=f"Chain {i}: values")
+        var = {"stiffness": self.v_stiff, "drag": self.v_drag, "gravity": self.v_grav, "max_angle": self.v_angle}[key]
+        value = float(var.get())
+        if key == "max_angle" and value < 5.0:
+            value = 0.0
+        for i in ids:
+            self.lab.model.chains[i][key] = value
+        self.changed_spring(ids[0], label=f"Chain {self.chain_name(ids)}: {key.replace('_', ' ')}")
+
+    @staticmethod
+    def chain_name(ids):
+        return str(ids[0]) if len(ids) == 1 else f"{ids[0]} and {len(ids) - 1} more"
 
     def on_mask_edit(self):
-        i = self.current()
-        if i is None or self.busy:
+        ids = self.chain_ids()
+        if not ids or self.busy:
             return
         mask = 0
         for k in self.mask_list.curselection():
             mask |= 1 << k
-        self.lab.model.chains[i]["mask"] = mask
-        self.changed_spring(i, label=f"Chain {i}: colliders")
+        for i in ids:
+            self.lab.model.chains[i]["mask"] = mask
+        self.changed_spring(ids[0], label=f"Chain {self.chain_name(ids)}: colliders")
 
     def set_mask(self, on):
-        i = self.current()
-        if i is None:
+        ids = self.chain_ids()
+        if not ids:
             return
         n = len(self.lab.model.colliders)
-        self.lab.model.chains[i]["mask"] = (1 << n) - 1 if on else 0
-        self.changed_spring(i, label=f"Chain {i}: {'all' if on else 'no'} colliders")
+        for i in ids:
+            self.lab.model.chains[i]["mask"] = (1 << n) - 1 if on else 0
+        self.changed_spring(ids[0], label=f"Chain {self.chain_name(ids)}: {'all' if on else 'no'} colliders")
         self.on_chain_select(None)
 
     def apply_joints(self):
-        i = self.current()
-        if i is None:
+        ids = self.chain_ids()
+        if not ids:
             return
+        if len(ids) > 1:
+            messagebox.showinfo("Joints", "The joints are different for each chain. Select one chain to change its joints.")
+            return
+        i = ids[0]
         try:
             joints = [int(x) for x in self.v_joints.get().replace(" ", "").split(",") if x != ""]
         except ValueError:
@@ -811,12 +990,13 @@ class App:
         self.changed_spring(len(m.chains) - 1, structure=True, label="New chain")
 
     def delete_chain(self):
-        i = self.current()
-        if i is None:
+        ids = self.chain_ids()
+        if not ids:
             return
-        del self.lab.model.chains[i]
-        self.lab.selected_chain = None
-        self.changed_spring(None, structure=True, label=f"Delete chain {i}")
+        for i in reversed(ids):
+            del self.lab.model.chains[i]
+        self.lab.selected_chain, self.lab.selected_chains = None, []
+        self.changed_spring(None, structure=True, label=f"Delete chain {self.chain_name(ids)}")
 
     def copy_to_same_root(self):
         """Give the values and the mask of this chain to every chain that starts at the same pivot and is named by the same bone group (same pivot)."""
@@ -843,30 +1023,46 @@ class App:
         if keep is not None and self.col_tree.exists(str(keep)):
             self.col_tree.selection_set(str(keep))
 
-    def on_col_select(self, _e):
-        sel = self.col_tree.selection()
-        if not sel:
-            return
-        k = int(sel[0])
-        self.lab.selected_collider = k
-        c = self.lab.model.colliders[k]
-        self.cv["joint"].set(str(c["joint"]))
-        for name, v in zip("xyz", c["offset"]):
-            self.cv[name].set(f"{v:.4f}")
-        self.cv["r"].set(f"{c['radius']:.4f}")
+    def col_ids(self):
+        return sorted(int(x) for x in self.col_tree.selection())
 
-    def apply_collider(self):
-        sel = self.col_tree.selection()
-        if not sel:
+    def on_col_select(self, _e):
+        ids = self.col_ids()
+        if not ids:
             return
-        k = int(sel[0])
-        try:
-            c = {"joint": int(self.cv["joint"].get()), "offset": [float(self.cv[a].get()) for a in "xyz"], "radius": float(self.cv["r"].get())}
-        except ValueError:
-            messagebox.showerror("Collider", "One of the numbers is not valid.")
+        self.lab.selected_collider = ids[0]
+        c = self.lab.model.colliders[ids[0]]
+        self.scrubs["joint"].set(c["joint"])
+        for name, v in zip("xyz", c["offset"]):
+            self.scrubs[name].set(v)
+        self.scrubs["r"].set(c["radius"])
+        self.col_note.configure(text=f"{len(ids)} colliders selected. A change moves the offsets and the radius of all of them by the same amount." if len(ids) > 1 else "")
+
+    def on_col_scrub(self, key, new, old):
+        """A value was dragged. For one collider the value is exact. For many colliders every one gets the same change, so they keep their places relative to each other. A joint is the same joint for all."""
+        ids = self.col_ids()
+        if not ids:
             return
-        self.lab.model.colliders[k] = c
-        self.after_collider_change(k, f"Collider {k}: values")
+        for k in ids:
+            c = self.lab.model.colliders[k]
+            if key == "joint":
+                c["joint"] = int(new)
+            elif key == "r":
+                c["radius"] = new if len(ids) == 1 else max(0.005, c["radius"] + (new - old))
+            else:
+                n = "xyz".index(key)
+                offset = list(c["offset"])
+                offset[n] = new if len(ids) == 1 else max(-4.0, min(4.0, offset[n] + (new - old)))
+                c["offset"] = offset
+        self.update_collider_rows()
+        self.lab.model.dirty_spring = True
+        self.lab.rebuild(f"Collider {ids[0] if len(ids) == 1 else str(ids[0]) + ' and ' + str(len(ids) - 1) + ' more'}: {'joint' if key == 'joint' else 'radius' if key == 'r' else 'offset ' + key}")
+
+    def update_collider_rows(self):
+        """Change the numbers in the list in place. A new list in the middle of a drag would lose the selection."""
+        for k, c in enumerate(self.lab.model.colliders):
+            if self.col_tree.exists(str(k)):
+                self.col_tree.item(str(k), values=(k, c["joint"], *(f"{v:.3f}" for v in c["offset"]), f"{c['radius']:.3f}"))
 
     def new_collider(self):
         m = self.lab.model
@@ -877,11 +1073,13 @@ class App:
         self.after_collider_change(len(m.colliders) - 1, "New collider")
 
     def delete_collider(self):
-        sel = self.col_tree.selection()
-        if sel:
-            self.lab.model.remove_collider(int(sel[0]))
-            self.lab.selected_collider = None
-            self.after_collider_change(None, f"Delete collider {sel[0]}")
+        ids = self.col_ids()
+        if not ids:
+            return
+        for k in reversed(ids):
+            self.lab.model.remove_collider(k)
+        self.lab.selected_collider = None
+        self.after_collider_change(None, f"Delete {len(ids)} collider{'s' if len(ids) > 1 else ''}")
 
     def after_collider_change(self, keep, label="Edit colliders"):
         self.lab.model.dirty_spring = True

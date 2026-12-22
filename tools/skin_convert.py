@@ -12,7 +12,7 @@ What the tool does:
   * The rest pose is the one of the nodes: each place is the sum of its joints, weighted, as in the modeling tool.
   * The joints that map to a bone of the human of the game keep their bone number. They are found by the names of the humanoid of VRM,
     Mixamo, Rigify and Unity, or by a file --bones (lines "<name of the joint>=<bone>"). With --no-bones the joints are free (a prop).
-  * The skeleton has at most 128 joints. The joints that map to a bone stay. The others stay in the order of their total weight. The weight
+  * The skeleton has at most 256 joints. The joints that map to a bone stay. The others stay in the order of their total weight. The weight
     of a joint that goes passes to its nearest ancestor that stays.
   * A vertex keeps its 4 largest joints. The 8 bit weights sum to 255.
   * A clip is an animation of the file. Its keys come from the times of the channels of all the nodes, and the pose of each joint is
@@ -36,7 +36,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import model_convert as mc  # noqa: E402
 import model_split as ms  # noqa: E402
 
-MAX_JOINTS = 128
+MAX_JOINTS = 256
 MAX_CLIPS = 16
 MAX_KEYS = 256
 MIN_SECONDS = 0.05
@@ -867,7 +867,7 @@ class SkinPlan:
         """The chunk SPRG for the chains of the file. Every chain is taken, with the numbers of the file. An entry of match is a rule: WORD or
         WORD=stiffness,drag,gravity. A rule whose word is in the name of the root of a chain gives the numbers of that chain. With the entry "only" a
         chain that no rule matches is left out.
-        A chain stops where a joint is not a child of the one before it in the skeleton, or has a bone of the game. A chain with a pivot that
+        A joint that the skeleton dropped is skipped. A chain stops where a joint is not a child of the one before it in the skeleton, or has a bone of the game. A chain with a pivot that
         moves in another chain, or with a joint that another chain moves, is left out. Return None when no chain is left."""
         nodes = doc.get("nodes", [])
         where = {node: i for i, node in enumerate(self.joint_nodes)}
@@ -911,7 +911,11 @@ class SkinPlan:
             ids, last = [self.index_of[pivot]], pivot
             for node in path:
                 i = where.get(node)
-                if i is None or i not in self.index_of or self.new_parent[i] != last or self.bones_all[i] is not None:
+                if i is None or i not in self.index_of:
+                    # A joint in the middle that the skeleton dropped (no weight) is skipped, as at the start. The next joint that stays has the last
+                    # joint of the chain as its parent, because a dropped joint passes its children to its nearest ancestor that stays.
+                    continue
+                if self.new_parent[i] != last or self.bones_all[i] is not None:
                     break
                 ids.append(self.index_of[i])
                 last = i

@@ -1,6 +1,6 @@
-# RosaModelLab (RML)
+# Rosa Avatar Lab
 
-RosaModelLab, also called the spring lab, is a desktop tool. It helps you tune the hair, the tail and the cloth of an avatar, and the skin weights of its mesh. It runs the same spring bone code as the game, so what you see here is what the game does.
+Rosa Avatar Lab is a desktop tool. It helps you tune the hair, the tail and the cloth of an avatar, and the skin weights of its mesh. It runs the same spring bone code as the game, so what you see here is what the game does.
 
 Keep this file current. When you change the tool, change this file in the same commit.
 
@@ -29,7 +29,7 @@ Keep this file current. When you change the tool, change this file in the same c
 python -I tools/spring_lab/make_names.py work/avatar/DS.vrm work/avatar/fit24 --file work/avatar/ds_springs.ini
 ```
 
-3. Open the tool. Build `RML.exe` one time with `tools/spring_lab/build_rml.cmd`. Then double click `work/spring_lab/RML.exe`. It asks for a model folder. You can also drop a folder on it. Keep `RML.exe` inside the OverRosa folder: it finds `tools/spring_lab/lab.py` above its own folder. Do not commit it. It is only a launcher. The command line does the same:
+3. Open the tool. Build `RosaAvatarLab.exe` one time with `tools/spring_lab/build_lab.cmd`. Then double click `work/spring_lab/RosaAvatarLab.exe`. It asks for a model folder. You can also drop a folder on it. Keep `RosaAvatarLab.exe` inside the OverRosa folder: it finds `tools/spring_lab/lab.py` above its own folder. Do not commit it. It is only a launcher. The command line does the same:
 
 ```powershell
 python -P tools/spring_lab/lab.py work/avatar/fit24
@@ -48,7 +48,7 @@ Add `--separate` to open two windows in two processes (the picture and the contr
 ### The picture
 
 - Gray points or triangles are parts of the body. Colored parts are on a chain. Gray hair is on no chain, so it moves with the head and looks stiff.
-- Blue spheres are colliders. Green spheres are the colliders that the selected chain hits. The yellow sphere is the selected collider.
+- Colliders are real spheres: a shaded, see-through ball with three rings, so you see their size and place in 3D. Blue ones are normal. Green spheres are the colliders that the selected chain hits. The yellow sphere is the selected collider.
 - White lines are the chains. A red line is a segment inside a collider that its chain hits.
 - A yellow ring marks the selected joint.
 - The camera follows the body.
@@ -136,8 +136,8 @@ Start the tool with no folder, or click Open in the top bar. The start window as
 
 A chain is a line of joints. The first joint is the pivot. The body moves the pivot. The next joints hang from it and swing.
 
-1. Click a chain in the list.
-2. Change the sliders. The result shows at once.
+1. Click a chain in the list. Ctrl+click adds a chain, Shift+click selects a range. `Select all` selects every chain. `Select same group` selects the chains that start at the same pivot (the strands of one lock of hair).
+2. Change the sliders. The result shows at once. With many chains selected, a slider changes only its own value in all of them. The other values of each chain stay as they are. `Joints` is for one chain only.
 3. Select the colliders that the chain must hit in the list below the sliders.
 
 | Value | Range | Effect |
@@ -166,9 +166,11 @@ Rules of the format:
 
 A collider is a sphere that follows a joint. Chains cannot go inside it.
 
-1. Click a collider in the list.
-2. Change the joint, the offset (x, y, z) and the radius.
-3. Click `Apply`.
+1. Click a collider in the list. Ctrl+click and Shift+click select many.
+2. Drag a value to change it. Press on the number and move the mouse left or right (as in CorelDRAW or Blender). Hold Shift for fine steps. Hold Ctrl for coarse steps. The mouse wheel also works. A double click opens a text box: type a number and press Enter.
+3. The result shows at once. There is no Apply button.
+
+With one collider the value is exact. With many colliders selected, every one gets the same change. So a drag of the radius makes all of them larger by the same amount, and a drag of an offset moves them together. A joint is set to the same joint for all.
 
 You can also use the tool Move collider and drag the sphere in the picture. The offset is in the rest pose of the joint. A model has at most 32 colliders. When you delete a collider, the masks of the chains shift to match.
 
@@ -194,6 +196,7 @@ Each part of the picture has a switch and an opacity from 0 to 100.
 - Selected joint ring.
 - Show only the selected chain: the other chains go away.
 - Show only the colliders of the selected chain.
+- Colliders show through the model (x-ray). It is on at the start. Turn it off to hide a sphere that is behind the body, as a real solid would be.
 - Reset these settings.
 
 The opacity of the model uses a transparency that does not depend on the draw order (weighted blended transparency), so the picture stays clean at any opacity and you can see a collider inside the body. All the sliders of the tool look the same: the name on the left, the slider, the value on the right.
@@ -314,6 +317,25 @@ The plan and the study of prior art are in section S5c of `docs/modular.md`.
 - 2026-12-19: faster. The check of the hits is one numpy pass, the picture reuses it, the triangles draw through the core of PIL, and the skinning blends the matrices first. The files and the physics do not change.
 - 2026-12-19: one window by default (`--separate` keeps two). New layout: tool bar on top, picture in the middle, tabs on the right, playback at the bottom, keys for the common actions.
 - 2026-12-19: renamed RosaModelLab (RML) with a launcher `RML.exe`. Dark window. The `Time` control for slow motion, with blended pictures. The motions `sway side to side` and `sway and turn`: the body rocks on its place and the camera follows the hips, so it looks like a camera that rocks around a still body.
+- 2026-12-21: renamed Rosa Avatar Lab, with the launcher `RosaAvatarLab.exe`. It comes before the avatar and model tool of OverRosa.
 - 2026-12-19: the arms hang down. Start window with a folder check, recent models and Open. View tab (visibility and opacity). History tab with undo, redo, jump, and backups every 3 minutes with restore. Texts reviewed.
 - 2026-12-19: the opacity of the model is order independent (no torn faces). The bars are shorter and fit a 1366 pixel screen. All sliders look the same. New `Position` slider to go to a time of the animation. `Time` is now `Time scale`.
 - 2026-12-19: `Freeze body` (key F) stops the pose of the body while the time and the springs go on.
+- 2026-12-19: select many chains and many colliders. Drag fields for the collider values (`lab_scrub.py`). The colliders change at once, with no Apply button.
+- 2026-12-19: the colliders are 3D spheres (shaded ball and rings) with an x-ray switch in the View tab.
+- 2026-12-20: the camera works with every tool: turn it with the middle button or with Alt and the left button, and pan with the right button. The picture stresses only what the open tab is about: yellow marks and dimmed chains show only in their own tab (or with their own tool).
+- 2026-12-20: three ways to select vertices, and a gizmo for colliders.
+  - Brush (key B): a ball (see-through, orange) that sits on the surface under the pointer. A stroke selects the vertices inside the ball, in 3D, so it follows the surface and does not reach through the model. The radius is in centimeters (Weights tab, or Ctrl and the wheel). Shift adds to the selection. Ctrl takes from it.
+  - Piece (key L): click a lock of hair, a sleeve or any part that is one piece of mesh, and it takes all of it. The buttons Piece, Grow, Shrink, Invert and All in the Weights tab work on the selection. The box tool (S) also takes Shift and Ctrl.
+  - Brush and Piece take only the vertices in front of the surface. Turn this off in the Weights tab to take the back too.
+  - Tool Move collider: the selected collider has three arrows (red x, green y, blue z of the world) and a yellow dot on its edge. Drag an arrow to move the collider along that axis. Drag the dot to change the radius. Drag the sphere itself to move it in the plane of the picture.
+- 2026-12-20: the brush is a 3D ball on the surface, not a circle on the screen.
+- 2026-12-20: show only a part of the model, and add or remove a joint.
+  - Weights tab, row Show: `Hide selected` (key H) hides the selected vertices. `Only selected` (key I) hides all the others. `Show all` brings everything back. A hidden vertex is not drawn, and the tools do not pick it. A triangle is hidden when one of its vertices is hidden.
+  - View tab, Slice: choose an axis (left-right, up-down, front-back, or camera depth) and two limits in centimeters from the middle of the body. Only the model between the limits is drawn. Camera depth cuts from the front of the picture, so you see inside.
+  - View tab, Parts: one check box for each file of the model.
+  - Joints tab, `Add child joint...`: a new joint at the end of the list, a child of the selected joint, at a place that you give (centimeters from the parent). It has no weight. Give it weight in the Weights tab. `Remove joint...`: merges the selected joint into its parent. Its vertices, children and colliders go to the parent. A joint of a chain, a joint with a bone of the game, a joint with a rest rotation and a model with animation clips are refused. The game allows 256 joints. A model that has all 256 needs a free place first: remove a joint that does nothing.
+  - Both buttons write the model files at once, with the edits that you did not save. A backup is written first (History tab). The model opens again after the change.
+- 2026-12-20: a model that faces -z (the toes are at smaller z than the feet, as in a VRM that the converter did not turn) is turned half a circle in every motion, so it walks toward its front and the hair trails behind it. Before, such a model walked backward and its hair streamed to its front. The check `Face -z` still turns the whole motion.
+- 2026-12-20: `Complete chains (tips and forks)` in the Chains tab, and `python -P tools/spring_lab/complete_chains.py FOLDER`. A joint that hangs under a chain and is in no chain goes into a chain. A joint at the tip extends the chain. A joint at a fork gets a chain of its own: the game refuses a chain whose first joint moves in another chain, so the fork is linked to the first joint of the chain above (it stays where it is at rest) and takes the numbers of that chain. It writes the files at once, like the joint buttons.
+- 2026-12-20: Weights tab, `Make the selection swing (new joints and chain)`. For a lock of hair, a ribbon or a fin that has no joint of its own (the model holds it 100 percent to the head), select its vertices (the tool Piece is the fast way) and click. For each piece of the selection the tool makes 2 to 6 joints along its long axis, spreads the weights of its vertices over them (the end near the head keeps the old joint), and adds a chain that hangs from the joint that held the piece. The chain takes the median numbers of the other chains, and the colliders of the chains of that joint. Tune it in the Chains tab. It writes the files at once, like the joint buttons. A piece needs 6 vertices and 3 cm of length.

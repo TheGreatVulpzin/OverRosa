@@ -27,7 +27,7 @@ static int floats_finite(const uint8_t *bytes, size_t count)
 
 static float float_le(const uint8_t *bytes);
 
-/* True when "count" floats are finite and none is further from zero than "limit". A skinned model moves its vertices with up to 128 joints
+/* True when "count" floats are finite and none is further from zero than "limit". A skinned model moves its vertices with up to 256 joints
  * on a chain, so a bound on the places keeps the sums of the client finite. */
 /* 1 when no axis of the vertices is longer than the limit. The numbers are finite already. */
 static int extent_within(const uint8_t *bytes, size_t vertices, float limit)
@@ -120,7 +120,7 @@ static const char *check_skeleton(const uint8_t *skel, size_t size, uint32_t *jo
         return "the SKEL chunk is too short";
     count = word_le(skel);
     if (count == 0 || count > MEDIA_SKIN_MAX_JOINTS)
-        return "the SKEL chunk has no joint or more than 128";
+        return "the SKEL chunk has no joint or more than 256";
     if (size != 4 + (size_t)count * MEDIA_SKIN_JOINT_SIZE)
         return "the SKEL chunk has a wrong size";
     *bone_mask = 0;

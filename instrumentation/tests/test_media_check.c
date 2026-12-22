@@ -1104,8 +1104,8 @@ static void test_skin(void)
     at = make_skinned(&m, 1);
     put_le(m.bytes + at.skel, 0);
     check("skin: no joint", media_check_csm(m.bytes, m.size, NULL) != NULL);
-    put_le(m.bytes + at.skel, 129);
-    check("skin: 129 joints", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    put_le(m.bytes + at.skel, 257);
+    check("skin: 257 joints", media_check_csm(m.bytes, m.size, NULL) != NULL);
 
     /* The size: the vertices of the test model are 6 apart on each axis. The limit is 8. */
     at = make_skinned(&m, 1);

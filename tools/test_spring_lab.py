@@ -16,6 +16,7 @@ import numpy as np  # noqa: E402
 import lab as lab_main  # noqa: E402
 import lab_history as lh  # noqa: E402
 import lab_model as lm  # noqa: E402
+import lab_skel as lskel  # noqa: E402
 import lab_sim as ls  # noqa: E402
 
 failures = 0
@@ -58,6 +59,59 @@ def main():
         data = model.parts[0].to_bytes(model.spring_bytes(), model.limit_bytes())
         check("round trip: the game accepts the file", ls.check_bytes(lib, data) is None)
         check("round trip: the bytes are the same", data == (folder / "model" / "t_0.csm").read_bytes())
+
+        # A strand of 12 vertices that the pivot (joint 1) holds gets joints, weights that sum to 1, and a chain that the game accepts.
+        other = folder.parent / (folder.name + "_strand")
+        (other / "model").mkdir(parents=True)
+        try:
+            make_part(other / "model" / "s_0.csm")
+            part = lm.Part(other / "model" / "s_0.csm")
+            line = np.array([[0.0, 1.0 + 0.05 * k, 0.0] for k in range(12)])
+            part.verts = line
+            part.joint = np.zeros((12, 4), np.int64)
+            part.joint[:, 0] = 1
+            part.weight = np.zeros((12, 4))
+            part.weight[:, 0] = 1.0
+            part.tris = np.array([[0, 1, 2]], np.uint32)
+            part.chunks = [(t, line.astype("<f4").tobytes() if t == b"VERT" else b) for t, b in part.chunks]
+            strand = lm.Model(other)
+            strand.parts = [part]
+            made = lskel.rig_strands(strand, [np.arange(12)], line)
+            check("strand: one strand with joints and a chain", made == 1 and strand.joints > 4 and strand.chains[-1]["joints"][0] == 1 and len(strand.chains[-1]["joints"]) == strand.joints - 3)
+            check("strand: the weights sum to 1 and the tip follows the last joint", np.allclose(part.weight.sum(axis=1), 1.0) and part.joint[-1, 1] == strand.joints - 1 and part.weight[-1, 1] > 0.99 and part.weight[0, 0] > 0.99 and part.joint[0, 0] == 1)
+            check("strand: the game accepts the file", ls.check_bytes(lib, part.to_bytes(strand.spring_bytes(), strand.limit_bytes())) is None)
+        finally:
+            shutil.rmtree(other, ignore_errors=True)
+
+        # A joint is added, takes a vertex, and is removed again: the vertex follows the parent and the game accepts each file.
+        edited = lm.Model(folder)
+        new = lskel.add_joint(edited, 3, (0.0, 0.1, 0.0), "tip")
+        edited.parts[0].joint[2, 0] = new
+        check("skeleton: add a joint", new == 4 and edited.joints == 5 and edited.parent[4] == 3 and ls.check_bytes(lib, edited.parts[0].to_bytes(edited.spring_bytes(), edited.limit_bytes())) is None)
+        check("skeleton: a joint of a chain stays", lskel.why_not_remove(edited, 2) is not None)
+        lskel.remove_joint(edited, new)
+        check("skeleton: remove merges into the parent", edited.joints == 4 and edited.parts[0].joint[2, 0] == 3 and ls.check_bytes(lib, edited.parts[0].to_bytes(edited.spring_bytes(), edited.limit_bytes())) is None)
+        # Joint 2 is in the middle of the chain 1,2,3 and joint 3 is its tip. A new child of 3 extends the chain. A new child of 2 is a fork: a chain of its own from joint 1.
+        tip = lskel.add_joint(edited, 3, (0.0, 0.1, 0.0))
+        fork = lskel.add_joint(edited, 2, (0.0, 0.0, 0.2))
+        before_place = lskel.world_places(lskel.entries(edited.parts[0].skel))[fork]
+        extended, forked = lskel.complete_chains(edited)
+        after = lskel.entries(edited.parts[0].skel)
+        check("chains: the tip extends the chain", extended == [tip] and edited.chains[0]["joints"] == [1, 2, 3, tip])
+        check("chains: a fork gets its own chain from the pivot", forked == [fork] and edited.chains[1]["joints"] == [1, fork] and after[fork][0] == 1)
+        check("chains: the fork stays at its place at rest", max(abs(a - b) for a, b in zip(lskel.world_places(after)[fork], before_place)) < 1e-6)
+        check("chains: the game accepts the file", ls.check_bytes(lib, edited.parts[0].to_bytes(edited.spring_bytes(), edited.limit_bytes())) is None)
+        check("chains: a second run changes nothing", lskel.complete_chains(edited) == ([], []))
+        while edited.joints < 256:
+            lskel.add_joint(edited, 0, (0.0, 0.01, 0.0))
+        edited.parts[0].joint[0, 0] = 255
+        check("skeleton: 256 joints are accepted by the game", ls.check_bytes(lib, edited.parts[0].to_bytes(edited.spring_bytes(), edited.limit_bytes())) is None)
+        try:
+            lskel.add_joint(edited, 0, (0.0, 0.01, 0.0))
+            check("skeleton: joint 257 is refused", False)
+        except ValueError:
+            check("skeleton: joint 257 is refused", True)
+        (folder / "joint_names.txt").unlink(missing_ok=True)
 
         # A second collider, then the first is removed: the mask bits shift down.
         model.colliders.append({"joint": 0, "offset": [0.0, 0.0, 0.0], "radius": 0.1})

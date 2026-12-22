@@ -75,7 +75,8 @@ const char *media_check_dds(const uint8_t *file, size_t size, DdsView *view);
  * when the cloth is off. The triangle stays in the file, so a body can show its arms again when the sleeves are taken off. A client
  * that does not know the chunk skips it and draws the whole body. */
 #define MEDIA_HIDE_MAX_COVER 8u
-#define MEDIA_SKIN_MAX_JOINTS 128u
+/* 256 is the most that the SKIN chunk can hold: the joint number of a vertex is one byte. */
+#define MEDIA_SKIN_MAX_JOINTS 256u
 /* The largest place of a vertex, a joint or a position key of a skinned model, in the units of the model (the human of the game is about 2 high). */
 #define MEDIA_SKIN_MAX_COORD 1024.0f
 /* The largest distance between two vertices of a skinned model along one axis. A human of the game is about 1.8 high, so a body cannot be a

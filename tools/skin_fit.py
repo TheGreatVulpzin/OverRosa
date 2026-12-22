@@ -32,7 +32,7 @@ import model_convert as mc  # noqa: E402
 import skin_retarget as rt  # noqa: E402
 
 
-MAX_JOINTS = 128
+MAX_JOINTS = 256
 MAX_COORD = 1024.0
 MAX_EXTENT = 8.0   # MEDIA_SKIN_MAX_EXTENT in src/common/media_check.h
 

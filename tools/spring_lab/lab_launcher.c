@@ -1,4 +1,4 @@
-/* RML.exe: the launcher of RosaModelLab. It finds tools/spring_lab/lab.py above its own folder and starts it with pythonw.exe, so a double
+/* RosaAvatarLab.exe: the launcher of Rosa Avatar Lab. It finds tools/spring_lab/lab.py above its own folder and starts it with pythonw.exe, so a double
  * click opens the tool with no console window. All arguments go to lab.py. With no argument, the tool asks for a model folder.
  * The program is a launcher only. It holds no tool code, so the Python files stay the one copy of the tool. */
 #include <windows.h>
@@ -61,7 +61,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show)
     (void)cmd;
     (void)show;
     if (!find_root(root, MAX_PATH)) {
-        MessageBoxW(NULL, L"RML.exe cannot find tools\\spring_lab\\lab.py. Keep RML.exe inside the OverRosa folder.", L"RosaModelLab", MB_ICONERROR);
+        MessageBoxW(NULL, L"RosaAvatarLab.exe cannot find tools\\spring_lab\\lab.py. Keep RosaAvatarLab.exe inside the OverRosa folder.", L"Rosa Avatar Lab", MB_ICONERROR);
         return 1;
     }
     for (i = 0; i < 2; i++) {
@@ -76,6 +76,6 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show)
             return 0;
         }
     }
-    MessageBoxW(NULL, L"RML.exe cannot start Python. Install Python 3.11 or newer and put it on the PATH.", L"RosaModelLab", MB_ICONERROR);
+    MessageBoxW(NULL, L"RosaAvatarLab.exe cannot start Python. Install Python 3.11 or newer and put it on the PATH.", L"Rosa Avatar Lab", MB_ICONERROR);
     return 1;
 }

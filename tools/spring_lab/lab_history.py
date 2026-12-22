@@ -1,4 +1,4 @@
-"""The edit history and the backups of RosaModelLab.
+"""The edit history and the backups of Rosa Avatar Lab.
 
 The history is a list of states of the model: the chains, the colliders and the skin weights. Each edit adds a state. Undo and redo move a
 pointer in the list. A new edit after an undo drops the states ahead of the pointer. A state is a full copy, so a jump to any state is one

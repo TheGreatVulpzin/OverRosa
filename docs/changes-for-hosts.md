@@ -17,6 +17,10 @@ This file is for the people who take the host module of OverRosa into a server (
 
 ## Changes
 
+### A skeleton may have 256 joints (2026-12-20)
+
+`MEDIA_SKIN_MAX_JOINTS` in `src/common/media_check.h` is 256 and was 128. No packet and no file layout changes: the joint number of a vertex was already one byte. A host that copies `media_check.c` and the skin files takes the new limit with them. A file with 129 to 256 joints is refused by an old copy.
+
 ### API 3: the item list (2026-12-19)
 
 Breaks, accepted before version 1.0 (`WIRE_API` is now 3):
