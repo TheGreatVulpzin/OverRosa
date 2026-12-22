@@ -17,6 +17,16 @@ This file is for the people who take the host module of OverRosa into a server (
 
 ## Changes
 
+### The wide state and voice packets have a format number (2026-12-22)
+
+No name of the host API changes, and the packets of a vanilla client do not change. The wide format of version 2 changes, and no release has it:
+
+- The packets 5 (state) and 8 (voice) of the game have the byte `CONTENT_WIRE_WIDE_FORMAT` after the type byte, only for a wide peer. The client drops a wide packet without it.
+- The item of a voice slot has 12 bits for a wide peer (`wire_voice_item_bits` in `src/net/packet.h`). It had 10.
+- `Connection.wide` holds the width of a peer. The server sets it at the join, and does not ask `host_peer_api` for each packet.
+
+What the server must do: take `src/net/server.c`, `src/net/packet.c`, `src/net/packet.h` and `Connection` of `src/include/sr_types.h` together. A server with the old wide format and a new client do not work together: the client gets no state and leaves after 20 seconds.
+
 ### A skeleton may have 256 joints (2026-12-20)
 
 `MEDIA_SKIN_MAX_JOINTS` in `src/common/media_check.h` is 256 and was 128. No packet and no file layout changes: the joint number of a vertex was already one byte. A host that copies `media_check.c` and the skin files takes the new limit with them. A file with 129 to 256 joints is refused by an old copy.

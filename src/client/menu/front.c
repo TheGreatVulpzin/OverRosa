@@ -137,7 +137,8 @@ static int read_connect_replies(OverRosaJoin *overrosa)
         if (overrosa_join_packet(overrosa))
             continue;
         cs_pread(&kind, 1, 1);
-        if (kind == CONNECT_REPLY && overrosa_join_allows_join(overrosa)) {
+        if (kind == CONNECT_REPLY && packet_is_from((uint32_t)sr_data_server.address, (uint16_t)sr_data_server.port) &&
+            overrosa_join_allows_join(overrosa)) {
             overrosa_join_game_reply(overrosa);
             cs_pread(&sr_data_area_sector.client_game_id, 4, 1);
             pbitread((uint32_t *)&sr_data_game.gametype, 4);

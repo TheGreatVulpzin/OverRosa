@@ -137,7 +137,7 @@ static void write_item_param(int param)
     pbitwrite(&key, bits);
 }
 
-/* The type of a new object: 8 bits, or the wide index bits between two peers of version 2. A peer of the original game
+/* The type of a new object: 8 bits, or the wide index bits between two wide peers. A peer of the original game
  * has no table above SR_OBJECTTYPE_NARROW, so it gets type 0 for such a type. */
 static void put_object_type(int type)
 {

@@ -31,8 +31,9 @@ Decisions: D1 and D2 of `modular.md` (section 9). The facts are in `modular-audi
 
 ## 4. The protocol version 2
 
-- `WIRE_API` is 2. The item type is 16 bits wide in the rows of a shop and in event 5 between two peers of version 2 (`WIRE_API_WIDE_ITEMS`). Any other peer gets the original fields.
+- `WIRE_API` was 2 here and is 3 now. The item type is 16 bits wide in the rows of a shop and in event 5 between two peers of version 2 (`WIRE_API_WIDE_ITEMS`). Any other peer gets the original fields.
 - Files to take: `src/net/packet.h` and `packet.c` (`PeerApi`, `sr_peer_api`, `sr_wide_items`), `src/net/netpack.c` (`write_item_param`), `src/net/server.c` (`write_shop`, `send_state`), `src/net/client.c`, `src/host/host.c` (`host_peer_api`), `src/server/overrosa_server.c` (`peer_api`).
+- The wide format has a number since 2026-12-22 (`docs/changes-for-hosts.md`). Take it before a new client joins: a server with the wide format of the pin 71ee703 sends no number, and the client drops its state packets.
 - `host_peer_api` is new in the host API. Old calls keep working. The ring and the answer already carry the version, so an older host or client keeps talking version 1.
 - A vanilla client gets a type above `CONTENT_ITEM_TYPES_BASE` as type 0 until the stand-in of S7. SubVulpes must not send a new type to a client that did not accept the mod.
 - The table of humans is wide in the native build (`CONTENT_HUMANS`, 1023). The same version 2 covers it: the server scores all humans for a wide peer (`net_humans` in `netpack.c`) and sets `sr_human_limit` (`update_entity_limits` in `server.c`). A human above `SR_HUMAN_NARROW` exists only while every peer is wide, and `handle_join` ignores a narrow peer while one exists. Files to take: `src/common/content_limits.h`, `src/include/sr_types.h` (`SR_HUMAN_CAPACITY`), `src/game/human_body.c`, `src/game/humans.h`, `src/game/asset_ids.c` and `.h` (`human_model_id`, `human_texture_id`), the loops of `src/game` and `src/client` that used 512, `unpack_objects.c` and `events.c` (the checks of a human id from the server), `models.c` (`createhumanmodel`), and the arrays of `src/client/data` and `src/server/data`.

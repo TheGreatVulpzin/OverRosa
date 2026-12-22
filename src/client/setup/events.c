@@ -19,6 +19,7 @@
 #include "random.h"
 #include "sr_os.h"
 #include "vectors.h"
+#include <limits.h>
 #include <string.h>
 
 enum {
@@ -37,7 +38,8 @@ enum {
     DAMAGE_REMOVE = 3, DAMAGE_FACE_REMOVE = 4, DAMAGE_FACE_REPAIR = 5,
     HIT_WALL = 0, HIT_BODY = 1, HIT_METAL = 2, HIT_BLOOD = 3,
     MODEL_CASING = 0, MODEL_DEBRIS = 1,
-    MESSAGE_NEWS = 3, MESSAGE_EXTRA = 4, TICKS_PER_SECOND = 60
+    MESSAGE_PLAYER = 0, MESSAGE_HUMAN = 1, MESSAGE_ITEM = 2, MESSAGE_NEWS = 3, MESSAGE_EXTRA = 4,
+    TICKS_PER_SECOND = 60, NO_TEAM = -1
 };
 
 #define CASING_SPEED 0.01666666753590107f
@@ -198,7 +200,9 @@ static void event_player(const Event *event)
     player->active = (event->param >> 9) & 1;
     if (!player->active) return;
     player->is_bot = (event->param >> 8) & 1;
+    /* The team has 6 bits, and it is the index of a stock and of a color. */
     player->team = (event->param >> 10) - 1;
+    if (player->team >= (int)(sizeof sr_data_market.stocks / sizeof sr_data_market.stocks[0])) player->team = NO_TEAM;
     player->human_id = event->attach_type;
     player->money = event->attach_id;
     player->look_a = (unsigned)event->range_mode & 3;
@@ -339,6 +343,15 @@ static void event_block_damage(const Event *event)
     if (!sr_server) area_interior_setblock(area, x, y, z, word);
 }
 
+/* The target of a message is the player, the human or the item that speaks, or -1 for none. The field has more numbers
+ * than the tables, and the chat and the bubbles use the target as an index for as long as the message shows. */
+static int message_target_exists(int kind, int target)
+{
+    unsigned capacity = kind == MESSAGE_PLAYER ? sizeof sr_players / sizeof sr_players[0] :
+                        kind == MESSAGE_HUMAN ? SR_HUMAN_CAPACITY : kind == MESSAGE_ITEM ? SR_ITEM_CAPACITY : UINT_MAX;
+    return target == -1 || (unsigned)target < capacity;
+}
+
 /* Apply each event before advancing the ring cursor with word wrap. */
 void client_eventsimulation(void)
 {
@@ -391,13 +404,17 @@ void client_eventsimulation(void)
         case EVENT_BLOCK_DAMAGE: event_block_damage(event); break;
         case EVENT_MESSAGE:
             if (sound_is_recent(event) || event->attach_type == MESSAGE_NEWS) {
-                if (event->attach_type < MESSAGE_NEWS || event->attach_type == MESSAGE_EXTRA)
+                if ((event->attach_type < MESSAGE_NEWS || event->attach_type == MESSAGE_EXTRA) &&
+                    message_target_exists(event->attach_type, event->attach_id))
                     createmessage(event->attach_type, event->message, event->attach_id, event->range_mode);
                 if (event->attach_type == MESSAGE_NEWS)
                     newspaper_addline(event->message, event->attach_id, event->range_mode);
             }
             break;
-        case EVENT_DOOR: building_addgaragedoor(event->param, event->attach_type); break;
+        case EVENT_DOOR:
+            /* The team has 8 bits, and the game holds the doors of fewer teams. */
+            if ((unsigned)event->param < TEAM_RECORDS) building_addgaragedoor(event->param, event->attach_type);
+            break;
         }
     }
 }

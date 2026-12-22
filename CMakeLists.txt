@@ -120,6 +120,46 @@ target_link_options(subvulpes-client-native-debug PRIVATE /LARGEADDRESSAWARE /MA
 set_target_properties(subvulpes-client-native-debug PROPERTIES OUTPUT_NAME overrosa_client_debug)
 set_property(TARGET subvulpes-client-native-debug PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
+# The packet reader that the client really runs, with the packets of the server code: the test holds the whole client. The
+# DLL files of the game load at their first call, and the test never calls them, so it runs with no game file. The second
+# program is the same with AddressSanitizer.
+foreach(variant "" "_asan")
+    if(variant STREQUAL "")
+        set(reader_objects client_native)
+        set(reader_runtime "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+        set(reader_place)
+    else()
+        set(reader_objects client_native_asan)
+        # Some installs of the build tools have the sanitizer only for the runtime in a DLL file.
+        set(reader_runtime "MultiThreadedDLL")
+        # The tables of the client take 860 MB. At a low address they cover the memory that the sanitizer needs.
+        set(reader_place /BASE:0x80000000 /DYNAMICBASE:NO)
+        add_library(client_native_asan OBJECT EXCLUDE_FROM_ALL ${CL_ADOPTED})
+        target_include_directories(client_native_asan PRIVATE $<TARGET_PROPERTY:client_native,INCLUDE_DIRECTORIES>)
+        target_compile_options(client_native_asan PRIVATE $<TARGET_PROPERTY:client_native,COMPILE_OPTIONS> /fsanitize=address)
+        target_compile_definitions(client_native_asan PRIVATE $<TARGET_PROPERTY:client_native,COMPILE_DEFINITIONS>)
+        foreach(renamed "src/net/server.c;addvoice=server_voice_slot" "src/game/game_setup.c;setupgame=server_setupgame"
+                "src/game/options.c;loadsaveoptions=server_loadsaveoptions")
+            list(GET renamed 0 renamed_file)
+            list(GET renamed 1 renamed_function)
+            set_property(SOURCE ${renamed_file} APPEND PROPERTY COMPILE_DEFINITIONS
+                "$<$<STREQUAL:$<TARGET_PROPERTY:NAME>,client_native_asan>:${renamed_function}>")
+        endforeach()
+        set_property(TARGET client_native_asan PROPERTY MSVC_RUNTIME_LIBRARY ${reader_runtime})
+    endif()
+    add_executable(test_client_reader${variant} EXCLUDE_FROM_ALL instrumentation/tests/test_client_reader.c
+        src/platform/x87_math_client.c third_party/glee/GLee.c $<TARGET_OBJECTS:${reader_objects}>)
+    target_include_directories(test_client_reader${variant} PRIVATE src/include src/platform src/client src/client/native
+        third_party/glee ${SV_REWRITTEN_INCLUDES})
+    target_compile_options(test_client_reader${variant} PRIVATE /arch:IA32 /W3 /utf-8 $<$<STREQUAL:${variant},_asan>:/fsanitize=address>)
+    target_compile_definitions(test_client_reader${variant} PRIVATE _CRT_SECURE_NO_WARNINGS SR_CLIENT_NATIVE SR_OVERROSA_TABLES)
+    target_link_libraries(test_client_reader${variant} PRIVATE opengl32 user32 gdi32 ws2_32 iphlpapi shell32 winhttp delayimp ${CL_SYSLIBS})
+    target_link_options(test_client_reader${variant} PRIVATE /LARGEADDRESSAWARE /MAP /DEBUG
+        /DELAYLOAD:SDL2.dll /DELAYLOAD:OpenAL32.dll /DELAYLOAD:libspeex.dll /DELAYLOAD:libspeexdsp.dll
+        ${reader_place})
+    set_property(TARGET test_client_reader${variant} PROPERTY MSVC_RUNTIME_LIBRARY ${reader_runtime})
+endforeach()
+
 # The native client with a guard after each datum (SR_STORAGE_GUARDS). A write past the end of a datum
 # prints its name and where the main thread is. The smoke variant drives the same scenarios.
 # The guard data comes from build/guards. Make it first with: python -I instrumentation/client/gen_guards.py

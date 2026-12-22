@@ -1,7 +1,7 @@
 /* The game packets of OverRosa slice S2 on the client.
  *
  * A host sends these packets only to a client that set WIRE_ANSWER_GAME_PACKETS in its answer. A vanilla client
- * gets none, and the game code never sees them: the filter takes every datagram of the three types. The filter
+ * gets none, and the game code never sees them: the filter takes every datagram with an event or a state type. The filter
  * acts on a packet only when it comes from the address and the port of the server, a session of mods is active,
  * and the reader of wire.c takes it. A sound plays only when its number holds a sound of a mod now, and an icon
  * shows only when its number holds a picture of a mod now. So a packet can never reach a base sound, a base

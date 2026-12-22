@@ -33,7 +33,8 @@
 #define WIRE_ANSWER_SIZE 22
 #define WIRE_JOIN_SIZE 46
 /* The version of the protocol. A peer talks the lower of its own version and the version of the other peer.
- * Version 1: the first one. Version 2: the item type is wide in the shop rows and in event 5 (CONTENT_WIRE_WIDE_TYPE_BITS). */
+ * Version 1: the first one. Version 2: the state and voice packets of the game have wide fields (content_limits.h) and the
+ * number of their format (CONTENT_WIRE_WIDE_FORMAT). */
 #define WIRE_API 3
 #define WIRE_API_WIDE_ITEMS 2
 /* Version 3: every packet may carry an item list after its core, and the answer may carry the item "features". */
@@ -90,7 +91,7 @@
 #define WIRE_ITEM_CRITICAL_FIRST 128
 #define WIRE_TOKEN_SIZE 4
 /* The features of a peer. */
-#define WIRE_FEATURE_APPEARANCE 1 /* the client reads the appearance packet 0x71 */
+#define WIRE_FEATURE_APPEARANCE 1 /* the client reads the appearance packet 0x70 */
 #define WIRE_FEATURE_STATE_ACK 2 /* the client sends the ack of a state (0x42), and the host sends the state packets again until it comes */
 /* The limits of the fields. A value outside them makes the whole packet bad. */
 #define WIRE_PLACE_MAX 100000.0f

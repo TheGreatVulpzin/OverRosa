@@ -68,6 +68,7 @@ src/common/content_limits.h :: define CONTENT_WIRE_INDEX_BITS :: #define CONTENT
 src/common/content_limits.h :: define CONTENT_WIRE_ITEM_TYPE_BITS :: #define CONTENT_WIRE_ITEM_TYPE_BITS 9
 src/common/content_limits.h :: define CONTENT_WIRE_SHOP_TYPE_BITS :: #define CONTENT_WIRE_SHOP_TYPE_BITS 8
 src/common/content_limits.h :: define CONTENT_WIRE_VEHICLE_BITS :: #define CONTENT_WIRE_VEHICLE_BITS 8
+src/common/content_limits.h :: define CONTENT_WIRE_WIDE_FORMAT :: #define CONTENT_WIRE_WIDE_FORMAT 0xe1
 src/common/content_limits.h :: define CONTENT_WIRE_WIDE_ID_BITS :: #define CONTENT_WIRE_WIDE_ID_BITS 10
 src/common/content_limits.h :: define CONTENT_WIRE_WIDE_INDEX_BITS :: #define CONTENT_WIRE_WIDE_INDEX_BITS 12
 src/common/content_limits.h :: define CONTENT_WIRE_WIDE_TYPE_BITS :: #define CONTENT_WIRE_WIDE_TYPE_BITS 16
