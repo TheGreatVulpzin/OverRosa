@@ -4,6 +4,8 @@ Usage: python -I tools/ab_chart.py stages frame_log.csv out.png [--min-bonds N] 
        python -I tools/ab_chart.py cpu frame_log.csv out.png [--min-bonds N]
        python -I tools/ab_chart.py both frame_log.csv out.png [--min-bonds N]
        python -I tools/ab_chart.py ab frame_log.csv name,name,... out.png [--min-bonds N] [--column period_ms] [--pt]
+       python -I tools/ab_chart.py threads threads.csv out.png [--title T]
+       python -I tools/ab_chart.py pie out.png [--title T] [--subtitle T] --slice NAME:MS ...
        python -I tools/ab_chart.py modes out.png [--title T] --run LABEL:frame_log.csv:MIN_BONDS ...
 The "modes" chart has one pair of bars for each run: state 0 of the log (everything on) and state 1 (the switches of SR_AB_ALT that turn the
 optimizations off, the vanilla cost). The bar is the mean of the period over all the frames of the state, and the P95 is written under it.
@@ -54,6 +56,12 @@ GLYPHS = {
 }
 
 
+# A letter with a mark: the base glyph and the rows of the mark, above (negative first row) or below the 7 rows of the glyph.
+ACCENTS = {"\u00c3": ("A", -2, ["01001", "10010"]), "\u00c7": ("C", 7, ["00100", "01100"]), "\u00c1": ("A", -2, ["00010", "00100"]),
+           "\u00c9": ("E", -2, ["00010", "00100"]), "\u00cd": ("I", -2, ["00010", "00100"]), "\u00d3": ("O", -2, ["00010", "00100"]),
+           "\u00ca": ("E", -2, ["00100", "01010"]), "\u00d5": ("O", -2, ["01001", "10010"])}
+
+
 class Canvas:
     def __init__(self, width, height, color):
         self.width, self.height = width, height
@@ -82,11 +90,18 @@ class Canvas:
         if anchor == "end":
             x -= len(value) * advance
         for ch in value:
+            mark = None
+            if ch in ACCENTS:
+                ch, first_row, mark = ACCENTS[ch]
             glyph = GLYPHS.get(ch, GLYPHS[" "]).split()
             for row, bits in enumerate(glyph):
                 for col, bit in enumerate(bits):
                     if bit == "1":
                         self.rect(x + col * scale, y + row * scale, scale, scale, color)
+            for row, bits in enumerate(mark or []):
+                for col, bit in enumerate(bits):
+                    if bit == "1":
+                        self.rect(x + col * scale, y + (first_row + row) * scale, scale, scale, color)
             x += advance
 
     def save(self, path):
@@ -293,7 +308,7 @@ def centered(canvas, middle, y, value, color, scale):
     canvas.text(middle - len(value) * 6 * scale // 2, y, value, color, scale)
 
 
-def modes(runs, out, title):
+def modes(runs, out, title, as_fps=False):
     """runs: list of (label, csv path, min bonds). Two bars for each: vanilla (state 1) and OverRosa (state 0)."""
     data = []
     for label, path, min_bonds in runs:
@@ -301,7 +316,10 @@ def modes(runs, out, title):
     # The last pair is the mean over the runs, each run with the same weight. It has no P95, as it is not one set of frames.
     pooled = ("MEDIA GERAL", [statistics.mean(a) for _, a, _ in data], [statistics.mean(b) for _, _, b in data])
     data.append(pooled)
-    top = max(statistics.mean(v) for _, a, b in data for v in (a, b) if v)
+    # With as_fps the bar is the FPS of the mean frame time (1000 / mean ms), so a taller bar is better.
+    def height_value(mean):
+        return 1000.0 / mean if as_fps else mean
+    top = max(height_value(statistics.mean(v)) for _, a, b in data for v in (a, b) if v)
     width, height, base, tall = 1960, 560, 470, 300
     canvas = Canvas(width, height, PAPER)
     canvas.text(24, 20, title, INK, 3)
@@ -313,10 +331,14 @@ def modes(runs, out, title):
         for values, color, name in ((vanilla, STRONG_GRAY, "SUBROSA VANILLA"), (ours, STRONG_GREEN, "OVERROSA")):
             mean = statistics.mean(values)
             p95 = sorted(values)[int(len(values) * 0.95)] if label != "MEDIA GERAL" else None
-            h = tall * mean / top
+            h = tall * height_value(mean) / top
             canvas.rect(x, base - h, bar_w, h, color)
-            centered(canvas, x + bar_w // 2, base - h - 50, "%.1f MS" % mean, INK, 2)
-            centered(canvas, x + bar_w // 2, base - h - 26, "(%d FPS)" % round(1000.0 / mean), INK, 2)
+            if as_fps:
+                centered(canvas, x + bar_w // 2, base - h - 50, "%.1f FPS" % (1000.0 / mean), INK, 2)
+                centered(canvas, x + bar_w // 2, base - h - 26, "(%.1f MS)" % mean, INK, 2)
+            else:
+                centered(canvas, x + bar_w // 2, base - h - 50, "%.1f MS" % mean, INK, 2)
+                centered(canvas, x + bar_w // 2, base - h - 26, "(%d FPS)" % round(1000.0 / mean), INK, 2)
             centered(canvas, x + bar_w // 2, base + 10, name, INK, 1)
             if p95 is not None:
                 centered(canvas, x + bar_w // 2, base + 24, "P95 %.0f MS" % p95, DIM, 1)
@@ -324,6 +346,87 @@ def modes(runs, out, title):
         canvas.text(group_x + (2 * bar_w + gap) // 2 - len(label) * 6, base + 52, label, INK, 2, "start")
         x += group_gap
     canvas.rect(40, base, width - 80, 2, GRID)
+    canvas.save(out)
+
+
+# A chart of the time of the vanilla game (the original code, with no change of OverRosa) names only the original game and the PC.
+HARDWARE_VANILLA = "OPENSUBROSA/SUBROSA: INTEL I3 5005U"
+THREAD_LABELS = {"4 threads": "4 THREADS", "2 cores": "2 THREADS", "1 core": "1 THREAD"}
+
+
+def threads(path, out, title):
+    """Vanilla (the ticks on the main thread) against multithreading (the ticks on a thread of their own), on 4, 2 and 1 CPU. The file has one
+    line for each run: label,async,median ms,p95 ms,result. The bar is the FPS of the median frame, the mean of the runs of the same label.
+    A taller bar is better."""
+    runs = {}
+    for line in open(path):
+        parts = line.strip().split(",")
+        if len(parts) < 5 or parts[4] != "PASS":
+            continue
+        runs.setdefault((parts[0], int(parts[1])), []).append((float(parts[2]), float(parts[3])))
+    labels = []
+    for label, _ in runs:
+        if label not in labels:
+            labels.append(label)
+    values = {key: (statistics.mean(m for m, _ in v), statistics.mean(p for _, p in v), len(v)) for key, v in runs.items()}
+    top = max(1000.0 / v[0] for v in values.values())
+    width, height, base, tall = 1300, 580, 480, 300
+    canvas = Canvas(width, height, PAPER)
+    canvas.text(24, 20, title, INK, 3)
+    canvas.text(24, 62, "OVERROSA/OPENSUBROSA A24: INTEL I3 5005U", INK, 2)
+    bar_w, gap, group_gap = 170, 14, 50
+    x = 70
+    for label in labels:
+        group_x = x
+        for flag, color, name in ((0, STRONG_GRAY, "VANILLA"), (1, STRONG_GREEN, "MULTITHREADING")):
+            if (label, flag) not in values:
+                continue
+            median, p95, count = values[(label, flag)]
+            h = tall * (1000.0 / median) / top
+            canvas.rect(x, base - h, bar_w, h, color)
+            centered(canvas, x + bar_w // 2, base - h - 50, "%.1f FPS" % (1000.0 / median), INK, 2)
+            centered(canvas, x + bar_w // 2, base - h - 26, "(%.1f MS)" % median, INK, 2)
+            centered(canvas, x + bar_w // 2, base + 10, name, INK, 2)
+            centered(canvas, x + bar_w // 2, base + 34, "P95 %.0f MS" % p95, DIM, 1)
+            x += bar_w + gap
+        shown = THREAD_LABELS.get(label, label.upper())
+        canvas.text(group_x + (2 * bar_w + gap) // 2 - len(shown) * 9, base + 62, shown, INK, 3, "start")
+        x += group_gap
+    canvas.rect(40, base, width - 80, 2, GRID)
+    canvas.save(out)
+
+
+def pie(out, title, detail, slices):
+    """A pie of the time of one frame of the vanilla game. slices: list of (name, ms). The shares add up to 100 percent of the frame. The line
+    under the title is HARDWARE_VANILLA, then the detail (the scene) when there is one."""
+    subtitle = HARDWARE_VANILLA + (", " + detail if detail else "")
+    colors = [STRONG_RED, STRONG_BLUE, STRONG_GRAY, STRONG_GREEN]
+    total = sum(ms for _, ms in slices)
+    width, height, radius = 1300, 560, 190
+    cx, cy = 260, 340
+    canvas = Canvas(width, height, PAPER)
+    canvas.text(24, 20, title, INK, 3)
+    canvas.text(24, 62, subtitle, INK, 2)
+    edges, running = [], 0.0
+    for _, ms in slices:
+        running += ms / total
+        edges.append(running)
+    for yy in range(cy - radius, cy + radius + 1):
+        for xx in range(cx - radius, cx + radius + 1):
+            dx, dy = xx - cx, yy - cy
+            if dx * dx + dy * dy > radius * radius:
+                continue
+            # The angle runs clockwise from the top.
+            turn = (math.atan2(dx, -dy) / (2 * math.pi)) % 1.0
+            index = next((i for i, edge in enumerate(edges) if turn < edge), len(slices) - 1)
+            canvas.rect(xx, yy, 1, 1, colors[index % len(colors)])
+    y = 150
+    for (name, ms), color in zip(slices, colors):
+        canvas.rect(560, y, 36, 36, color)
+        canvas.text(616, y, name, INK, 2)
+        canvas.text(616, y + 22, "%.1f MS (%.0f%%)" % (ms, 100.0 * ms / total), DIM, 2)
+        y += 80
+    canvas.text(560, y + 10, "TOTAL: %.1f MS" % total, INK, 2)
     canvas.save(out)
 
 
@@ -362,15 +465,33 @@ def main(argv):
     min_bonds = int(argv[argv.index("--min-bonds") + 1]) if "--min-bonds" in argv else 0
     column = argv[argv.index("--column") + 1] if "--column" in argv else "period_ms"
     pt = "--pt" in argv
+    state = int(argv[argv.index("--state") + 1]) if "--state" in argv else None
+
+    def read_state(path):
+        # With --state only the frames of that state of SR_AB_ALT count (1 is vanilla), without the first frames of each block.
+        rows = read(path, min_bonds)
+        if state is None:
+            return rows
+        return [r for block_state, part in ab_stats.blocks_of(rows, 8) if block_state == state for r in part]
     if len(argv) >= 4 and argv[0] == "both":
-        both(read(argv[1], min_bonds), argv[2], pt, argv[argv.index("--title") + 1] if "--title" in argv else "TEMPO DE QUADROS DO SUBROSA")
+        both(read_state(argv[1]), argv[2], pt, argv[argv.index("--title") + 1] if "--title" in argv else "TEMPO DE QUADROS DO SUBROSA")
     elif argv and argv[0] == "modes" and len(argv) >= 2 and "--run" in argv:
         runs = []
         for i, token in enumerate(argv):
             if token == "--run":
                 label, path, bonds = argv[i + 1].rsplit(":", 2)
                 runs.append((label, path, int(bonds)))
-        modes(runs, argv[1], argv[argv.index("--title") + 1] if "--title" in argv else "TEMPO DE QUADROS DO SUBROSA")
+        modes(runs, argv[1], argv[argv.index("--title") + 1] if "--title" in argv else "TEMPO DE QUADROS DO SUBROSA", "--fps" in argv)
+    elif len(argv) >= 3 and argv[0] == "threads":
+        threads(argv[1], argv[2], argv[argv.index("--title") + 1] if "--title" in argv else "SUBROSA EM MULTITHREADING (SIMULA\u00c7\u00c3O SEPARADA DA RENDERIZA\u00c7\u00c3O)")
+    elif len(argv) >= 3 and argv[0] == "pie" and "--slice" in argv:
+        slices = []
+        for i, token in enumerate(argv):
+            if token == "--slice":
+                name, ms = argv[i + 1].rsplit(":", 1)
+                slices.append((name, float(ms)))
+        pie(argv[1], argv[argv.index("--title") + 1] if "--title" in argv else "TEMPO DE UM QUADRO",
+            argv[argv.index("--subtitle") + 1] if "--subtitle" in argv else "", slices)
     elif len(argv) >= 4 and argv[0] == "cpu":
         cpu(read(argv[1], min_bonds), argv[2], pt)
     elif len(argv) >= 4 and argv[0] == "stages":

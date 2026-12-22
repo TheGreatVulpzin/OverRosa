@@ -9,10 +9,9 @@
 #include "../../common/wire.h"
 
 void scene_effect(const WireEffect *effect);
-void scene_look(const WireLook *look);
+void scene_appearance(const WireAppearance *appearance);
 void scene_camera(const WireCamera *camera);
-void scene_tint(const WireTint *tint);
-void scene_sky(const WireSky *sky);
+void scene_world(const WireWorld *world);
 void scene_marker(const WireMarker *marker);
 void scene_tag(const WireTag *tag);
 void scene_tag_show(const WireTagShow *show);
@@ -23,6 +22,13 @@ void scene_clear_all(void);
 /* The model and the texture that a look gives to an entity (WireLookEntity) now. Each is 0 when the base file stays.
  * A number is returned only when its file is loaded. Return 1 when the entity has a look. */
 int scene_look_find(int entity, int index, int *model, int *texture);
+
+/* The appearance that the server set for an entity (WireLookEntity): the body, the skin, the parts and the scale. Return 1 and fill
+ * "out" when the entity has one. */
+int scene_appearance_find(int entity, int index, WireAppearance *out);
+
+/* For the smoke client only: set an appearance with no session of mods. It is never cleared, and it wins over a packet. */
+void scene_appearance_force(const WireAppearance *appearance);
 
 /* The camera of the frame: shake and hold change the audio camera before the frame, and the end puts it back, so
  * the game never sees the change. Call begin and end around the draw of one frame. */
@@ -53,8 +59,10 @@ typedef struct SceneStats {
     uint32_t markers;
     uint32_t tags;
     uint32_t tag_shows;
+    uint32_t appearances;
     uint32_t textured_particles;
     int looks_active;
+    int appearances_active;
     int markers_active;
     int tags_active;
     int hold_active;

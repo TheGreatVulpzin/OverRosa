@@ -89,7 +89,8 @@ typedef struct JoinFlow {
      * answer. */
     int api;
     char session[17];
-    uint8_t answer[WIRE_ANSWER_SIZE];
+    uint8_t answer[WIRE_ANSWER_SIZE + 8];
+    size_t answer_size;
     Offer offer;
     int have_offer;
     SessionChoice choice;

@@ -10,6 +10,7 @@
 #include "sr_runtime.h"
 #include "textures/opengl.h"
 #include "vectors.h"
+#include "render/world_view.h"
 
 #define GL_LINES 0x0001
 

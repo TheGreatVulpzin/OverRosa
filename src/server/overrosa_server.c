@@ -279,26 +279,28 @@ static int welcome_scene(uintptr_t socket, const HostAddress *peer, const void *
     HostTag tag = {WIRE_TAG_PLACE, 0, 0, 100, {0.0f, 4.0f, 0.0f}, {255, 255, 255}, &styled, 0, 0, 0, 5, 0, "Welcome tag"};
     HostText title = {WIRE_TEXT_TITLE, 40, {255, 220, 80}, &styled, "Welcome"};
     HostText toast = {WIRE_TEXT_TOAST, 40, {255, 255, 255}, &boxed, "Tags and texts"};
-    HostTint tint = {{40, 80, 255, 60}, 60};
-    HostSky sky = {WIRE_SKY_HOUR, 6.0f, {0, 0, 0}, 600};
+    HostWorld tint = {WIRE_WORLD_TINT, 0, 60, 0.0f, {40, 80, 255, 60}};
+    HostWorld sky = {WIRE_WORLD_HOUR, 0, 600, 6.0f, {0, 0, 0, 0}};
     HostCamera camera = {WIRE_CAMERA_SHAKE, 0.3f, 10, {0, 0, 0}, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}};
     HostMarker mark = {WIRE_MARKER_PLACE, 0, 100, {0.0f, 3.0f, 0.0f}, {255, 255, 0}, "Welcome"};
     HostMarker arrow = {WIRE_MARKER_ARROW, 1, 100, {0.0f, 3.0f, 0.0f}, {255, 128, 0}, "Go here"};
-    HostLook look = {WIRE_LOOK_ITEM, 0, NULL, NULL};
+    HostAppearance look;
     int sent = 0, i;
 
+    memset(&look, 0, sizeof look);
+    look.entity = WIRE_LOOK_ITEM;
     memset(length, 0, sizeof length);
     for (i = 0; i < 12; i++) {
         switch (i) {
         case 0: length[i] = host_show_effect(g_host, peer, &effect, now_ms, packet); break;
-        case 1: length[i] = host_set_tint(g_host, peer, &tint, now_ms, packet); break;
-        case 2: length[i] = host_set_sky(g_host, peer, &sky, now_ms, packet); break;
+        case 1: length[i] = host_set_world(g_host, peer, &tint, now_ms, packet); break;
+        case 2: length[i] = host_set_world(g_host, peer, &sky, now_ms, packet); break;
         case 3: length[i] = host_set_camera(g_host, peer, &camera, now_ms, packet); break;
         case 4: length[i] = host_set_marker(g_host, peer, &mark, now_ms, packet); break;
         case 5: length[i] = host_set_marker(g_host, peer, &arrow, now_ms, packet); break;
         case 6:
             look.texture = g_policy.welcome_icon[0] != 0 ? g_policy.welcome_icon : NULL;
-            length[i] = look.texture != NULL ? host_set_look(g_host, peer, &look, now_ms, packet) : 0;
+            length[i] = look.texture != NULL ? host_set_appearance(g_host, peer, &look, now_ms, packet) : 0;
             break;
         case 7:
             /* The same picture as a textured effect. */
@@ -374,6 +376,28 @@ static void welcome(uintptr_t socket, const HostAddress *peer, const void *from,
                peer->ip[1], peer->ip[2], peer->ip[3], (unsigned)peer->port, sound, message, icon, scene);
 }
 
+/* Send again the states that a client did not confirm (WIRE_TYPE_STATE_ACK). The caller holds the lock. The game sends input every tick, so the
+ * filter below reaches this often enough for the waits of the host (250 ms and more). */
+static void resend_states(uintptr_t socket, uint64_t now_ms)
+{
+    uint8_t packet[WIRE_GAME_PACKET_MAX];
+    HostAddress to;
+    size_t length;
+    int sent;
+
+    for (sent = 0; sent < 16 && (length = host_poll_states(g_host, now_ms, &to, packet)) > 0; sent++) {
+        struct sockaddr_in address;
+
+        if (to.ip_length != 4)
+            continue;
+        memset(&address, 0, sizeof address);
+        address.sin_family = AF_INET;
+        address.sin_port = htons(to.port);
+        memcpy(&address.sin_addr, to.ip, 4);
+        os_sendto(socket, (const char *)packet, (int)length, 0, &address, (int)sizeof address);
+    }
+}
+
 /* The filter of recvpacket: the module sees the datagram first. It answers the rings and holds a join until the
  * handshake is over, and the game never sees those packets. */
 static int filter(uintptr_t socket, const uint8_t *packet, int length, const void *from, int from_length)
@@ -395,6 +419,7 @@ static int filter(uintptr_t socket, const uint8_t *packet, int length, const voi
         os_sendto(socket, (const char *)reply.data, (int)reply.length, 0, from, from_length);
     if (verdict == HOST_PACKET_GAME && wire_type(packet, (size_t)length) == GAME_TYPE_INPUT)
         welcome(socket, &peer, from, from_length, GetTickCount64());
+    resend_states(socket, GetTickCount64());
     unlock_module(NULL);
     return verdict == HOST_PACKET_HOST;
 }

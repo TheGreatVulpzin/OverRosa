@@ -337,33 +337,33 @@ function Add-Seeds([string]$name, [string]$dir) {
             $seed++
         }
     } elseif ($name -eq 'wire') {
-        # One good packet of each type: a sound at a place, a sound to the player and a message widget.
+        # One good packet of each type: a sound at the listener, a sound at a place (an item) and a message widget.
         $magic = [byte[]](0x37, 0x44, 0x46, 0x50)
         $one = [byte[]](0, 0, 0x80, 0x3f)
-        $at = $magic + [byte[]](0x42, 47, 0) + [byte[]](0) * 12 + $one + $one
-        [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_sound_at'), [byte[]]$at)
-        $to = $magic + [byte[]](0x43, 48, 0) + $one + $one
+        $to = $magic + [byte[]](0x50, 47, 0) + $one + $one
         [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_sound_to'), [byte[]]$to)
-        $widget = $magic + [byte[]](0x44, 1, 0, 50, 0, 0, 0) + [Text.Encoding]::ASCII.GetBytes('Hello') + [byte[]](0) * 43
+        $at = $to + [byte[]](1, 12) + [byte[]](0) * 12
+        [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_sound_at'), [byte[]]$at)
+        $widget = $magic + [byte[]](0x52, 1, 0, 50, 0, 0, 0) + [Text.Encoding]::ASCII.GetBytes('Hello') + [byte[]](0) * 43
         [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_widget'), [byte[]]$widget)
-        # The scene packets of S2b: an effect, a look, a camera hold, a tint, a fog and a marker.
-        $effect = $magic + [byte[]](0x45, 0, 1, 0, 0) + $one + [byte[]](0) * 24
+        # The scene packets of S2b: an effect, an appearance, a camera hold, a tint, a fog and a marker.
+        $effect = $magic + [byte[]](0x53, 0, 1, 0, 0) + $one + [byte[]](0) * 24
         [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_effect'), [byte[]]$effect)
-        $look = $magic + [byte[]](0x46, 1, 5, 0, 0, 0, 0, 0)
-        [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_look'), [byte[]]$look)
-        $camera = $magic + [byte[]](0x47, 3, 0, 0, 0, 0, 10, 0, 0, 0, 0) + [byte[]](0) * 24
+        $look = $magic + [byte[]](0x70, 1, 5, 0, 2, 0)
+        [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_appearance'), [byte[]]$look)
+        $camera = $magic + [byte[]](0x54, 3, 0, 0, 0, 0, 10, 0, 0, 0, 0) + [byte[]](0) * 24
         [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_camera'), [byte[]]$camera)
-        $tint = $magic + [byte[]](0x48, 255, 0, 0, 100, 10, 0)
+        $tint = $magic + [byte[]](0x71, 4, 10, 0, 1, 4, 255, 0, 0, 100)
         [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_tint'), [byte[]]$tint)
-        $sky = $magic + [byte[]](0x49, 1, 0, 0, 0x80, 0x43, 128, 128, 128, 10, 0)
-        [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_sky'), [byte[]]$sky)
-        $marker = $magic + [byte[]](0x4a, 1, 0, 10, 0) + [byte[]](0) * 12 + [byte[]](255, 255, 0) + [Text.Encoding]::ASCII.GetBytes('Here') + [byte[]](0) * 12
+        $sky = $magic + [byte[]](0x71, 1, 10, 0, 1, 5, 0x2c, 1, 128, 128, 128)
+        [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_fog'), [byte[]]$sky)
+        $marker = $magic + [byte[]](0x72, 1, 0, 10, 0) + [byte[]](0) * 12 + [byte[]](255, 255, 0) + [Text.Encoding]::ASCII.GetBytes('Here') + [byte[]](0) * 12
         [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_marker'), [byte[]]$marker)
-        $tag = $magic + [byte[]](0x4b, 4, 0, 0, 0, 0, 10, 0) + [byte[]](0) * 12 + [byte[]](255, 255, 255) + [byte[]](0, 16, 0, 0, 255, 0) + [byte[]](0, 0, 0, 0, 0) + [Text.Encoding]::ASCII.GetBytes('Shop') + [byte[]](0) * 28
+        $tag = $magic + [byte[]](0x73, 4, 0, 0, 0, 0, 10, 0) + [byte[]](0) * 12 + [byte[]](255, 255, 255) + [byte[]](0, 16, 0, 0, 255, 0) + [byte[]](0, 0, 0, 0, 0) + [Text.Encoding]::ASCII.GetBytes('Shop') + [byte[]](0) * 28
         [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_tag'), [byte[]]$tag)
-        $show = $magic + [byte[]](0x4d, 0, 0, 4, 0, 1)
+        $show = $magic + [byte[]](0x56, 0, 0, 4, 0, 1)
         [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_tag_show'), [byte[]]$show)
-        $text = $magic + [byte[]](0x4c, 1, 30, 0, 255, 255, 255, 0, 16, 0, 0, 255, 0) + [Text.Encoding]::ASCII.GetBytes('Hello') + [byte[]](0) * 91
+        $text = $magic + [byte[]](0x55, 1, 30, 0, 255, 255, 255, 0, 16, 0, 0, 255, 0) + [Text.Encoding]::ASCII.GetBytes('Hello') + [byte[]](0) * 91
         [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_text'), [byte[]]$text)
     } else {
         [IO.File]::WriteAllBytes((Join-Path $corpus 'seed_a'), [byte[]](0, 0, 1, 1, 1, 9, 1, 0, 0x11, 3, 0x1b, 1, 2, 3))

@@ -60,6 +60,8 @@ static size_t file_size;
 /* A sphere on the root joint for the next model: its place (x, y) and radius (0: none), and the mask of the chain. */
 static float collider[2], collider_radius;
 static uint32_t collider_mask = 1;
+/* The largest turn of the chain in degrees for the next model, written as a chunk SPLM (negative: no chunk). */
+static float limit_degrees = -1.0f;
 
 /* Joint 0 is the root, joint 1 the pivot (at y = 1), joints 2 and 3 hang from it by (dx, dy). The chain has the given numbers. */
 static void make_model(float dx, float dy, float stiffness, float drag, float gravity, int with_chain)
@@ -113,6 +115,12 @@ static void make_model(float dx, float dy, float stiffness, float drag, float gr
             put_f32(file + p + 16, collider_radius);
             p += 20;
         }
+        if (limit_degrees >= 0.0f) {
+            p = chunk(file, p, "SPLM", 8);
+            put_le(file + p, 1);
+            put_f32(file + p + 4, limit_degrees);
+            p += 8;
+        }
     }
     file_size = p;
 }
@@ -164,9 +172,64 @@ static int is_finite_pose(const SkinJoint *pose, uint32_t count)
     return 1;
 }
 
+/* The distance from the point (x, y, 0) to the segment from a to b. */
+static float segment_dist(const float a[3], const float b[3], float x, float y)
+{
+    const float d[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+    const float len2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+    float t = len2 > 1e-12f ? ((x - a[0]) * d[0] + (y - a[1]) * d[1] + (0.0f - a[2]) * d[2]) / len2 : 0.0f;
+    float q[3];
+
+    t = t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t;
+    q[0] = a[0] + d[0] * t;
+    q[1] = a[1] + d[1] * t;
+    q[2] = a[2] + d[2] * t;
+    return sqrtf((q[0] - x) * (q[0] - x) + (q[1] - y) * (q[1] - y) + q[2] * q[2]);
+}
+
 static float dist_to(const float a[3], float x, float y)
 {
     return sqrtf((a[0] - x) * (a[0] - x) + (a[1] - y) * (a[1] - y) + a[2] * a[2]);
+}
+
+/* The chunk SPLM: the largest turn of a chain. A chain that sticks out to the side and falls under gravity turns down by an angle that the chunk limits. */
+static void test_turn_limit(void)
+{
+    CsmView view;
+    SkinSkeleton skeleton;
+    SkinJoint base[MEDIA_SKIN_MAX_JOINTS], out[MEDIA_SKIN_MAX_JOINTS];
+    SpringState state;
+    const float tries[4] = {-1.0f, 0.0f, 20.0f, 100.0f};
+    float angle[4];
+    int t, step;
+
+    for (t = 0; t < 4; t++) {
+        float a[3], deg;
+
+        limit_degrees = tries[t];
+        make_model(0.5f, 0.0f, 0.0f, 0.1f, 9.8f, 1);
+        check("limit: the file is good", media_check_csm(file, file_size, &view) == NULL);
+        check("limit: the view says if the chunk is there", view.have_spring_limit == (tries[t] >= 0.0f));
+        skin_skeleton_build(&skeleton, &view);
+        identity(base, 4);
+        skin_spring_reset(&state);
+        for (step = 0; step < 200; step++)
+            skin_spring_step(&state, &skeleton, &view, base, 0.016f, NULL, DOWN, out);
+        place(&skeleton, out, 2, a);
+        /* The first segment starts at the pivot (0, 1) and its rest direction is +x. */
+        deg = atan2f(1.0f - a[1], a[0]) * 180.0f / 3.14159265f;
+        angle[t] = deg;
+    }
+    check("limit: no chunk and a zero both use the default of 70", near(angle[0], angle[1]) && angle[0] > 60.0f && angle[0] < 71.0f);
+    check("limit: 20 degrees holds the chain near 20", angle[2] > 15.0f && angle[2] < 21.0f);
+    check("limit: 100 degrees lets it fall farther than the default", angle[3] > angle[0] + 5.0f);
+    limit_degrees = 3.0f;
+    make_model(0.5f, 0.0f, 0.0f, 0.1f, 9.8f, 1);
+    check("limit: an angle under 5 is refused", media_check_csm(file, file_size, &view) != NULL);
+    limit_degrees = 200.0f;
+    make_model(0.5f, 0.0f, 0.0f, 0.1f, 9.8f, 1);
+    check("limit: an angle over 120 is refused", media_check_csm(file, file_size, &view) != NULL);
+    limit_degrees = -1.0f;
 }
 
 static void test_colliders(void)
@@ -183,7 +246,7 @@ static void test_colliders(void)
     collider[1] = 0.45f;
     collider_radius = 0.25f;
     for (pass = 0; pass < 2; pass++) {
-        float nearest = 9.0f;
+        float nearest = 9.0f, nearest_segment = 9.0f;
 
         collider_mask = pass == 0 ? 1u : 0u;
         make_model(0.5f, 0.0f, 0.0f, 0.1f, 9.8f, 1);
@@ -200,7 +263,17 @@ static void test_colliders(void)
             place(&skeleton, out, 3, a);
             d3 = dist_to(a, 0.7f, 0.45f);
             nearest = fminf(nearest, fminf(d2, d3));
+            {
+                /* The whole segment between two joints counts, not only the joints: a tail or a lock of hair must not cut through a body. */
+                float b2[3], b3[3];
+
+                place(&skeleton, out, 2, b2);
+                place(&skeleton, out, 3, b3);
+                nearest_segment = fminf(nearest_segment, segment_dist(b2, b3, 0.7f, 0.45f));
+            }
         }
+        if (pass == 0)
+            check("collider: no segment goes into the sphere", nearest_segment >= 0.25f - 0.02f);
         if (pass == 0)
             check("collider: no joint goes into the sphere", nearest >= 0.25f - 0.01f);
         else
@@ -546,6 +619,7 @@ static void test_springs(void)
 int main(void)
 {
     test_springs();
+    test_turn_limit();
     test_colliders();
     test_leading();
     test_clock();

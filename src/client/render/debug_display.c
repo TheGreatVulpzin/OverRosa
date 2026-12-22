@@ -8,6 +8,7 @@
 #include "render/text.h"
 #include "sr_runtime.h"
 #include "textures/opengl.h"
+#include "render/world_view.h"
 
 /* Draw one integer row and advance by the text height. */
 static void debug_integer_row(const char *format, float x, float *y, float height, int value)

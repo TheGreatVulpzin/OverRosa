@@ -29,6 +29,8 @@ double prop_clips_clock(void);
  * not depend on the speed of the machine. The smoke client sets it from the variable SR_FIXED_FRAME_MS. Call prop_clips_new_frame once for each frame. */
 void prop_clips_fixed_step(double seconds);
 void prop_clips_new_frame(void);
+/* Call it before the ticks of a frame start in a thread, while the draw has not advanced the frame yet. */
+void prop_clips_latch_tick_clock(void);
 /* The length of a tick of the game, in milliseconds (the same number as in setup/simulation.c). */
 #define PROP_CLIPS_TICK_MS 16
 /* The clock of the ticks of the game: real_ms (the time of the system) or, with a fixed frame time, PROP_CLIPS_TICK_MS for each frame. */

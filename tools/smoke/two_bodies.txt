@@ -1,0 +1,17 @@
+# Two humans wear two bodies of the catalog (S5d). The catalog has the bodies ds (number 1) and dsb (number 2, the same shape with inverted colors). Run:
+#   python -I tools/smoke_script.py tools/smoke/two_bodies.txt --files work/avatar/two
+# The Demo gives the indexes 4 and 5 to the two spawned humans (the log line SMOKE HUMAN says it). The humans stand one behind the other.
+# The human 4 has no appearance, so it wears the default body. The human 5 gets the body 2 by the step appearance, as a packet 0x4E does.
+
+click Demo
+wait 40
+view third
+spawn_human 5 1
+spawn_human 9 1
+wait 60
+appearance 5 2
+wait 30
+freecam sky 0 60 12
+wait 30
+shot bodies
+leave

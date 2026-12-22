@@ -9,6 +9,7 @@ OverRosa: the Sub Rosa client that loads assets from the server. Plan: `docs/pla
 ## Rules
 
 - **Study the prior art before you design.** Before a slice gets its design or a new format, look at how other projects solved it: modding systems and file formats of other games, GDC talks and postmortems, open source engines, and scientific papers (for example on skinning, animation, mesh simplification, sandboxing and networking). Search wide first, then narrow. Wide means other kinds of games and software (virtual worlds, social games, engines of other genres), other fields (robotics, film, graphics research) and the papers behind the common method. Narrow means the exact engine or format. Do not stop at the first engine that has the same feature. Write what you found and why you chose it (a short list with the links) in the section of the slice in `docs/modular.md`. Prefer a pattern that is already proven and standard over a new one, and say so when OverRosa differs.
+- **Design for the long term, not for the fastest path.** The game has no players yet. Only the owner and Claude use it, so a change of a protocol, a file format or an API costs nothing today and costs much after version 1.0. Choose the clean design that will last, with names that say what a thing is and with room for the plans that are already written. Do not choose a design only because it is cheap, or because it keeps an old client working. Until version 1.0 is the cheapest time to get every format right. A packet or a chunk that needs a rework in two years is a defect of the design. Before a format is built, search wide, check that more than one kind of entity may need it (humans, items, objects), and show the layout to the owner.
 - **Keep the plan current.** `docs/modular.md` is the plan. Its status table (section 4) is the one place that says what is built and what is missing. In the same commit as the work, update that row, fix a line of a slice that is no longer true, and move a note that went stale to `docs/modular-history.md` or delete it. A change of the API of the host also needs a line in `docs/changes-for-hosts.md`. Before you start a slice, check its section against the code: the plan has been wrong before.
 
 - A server never sends code or an arbitrary file. Only data for slots of the fixed table, with limits.
@@ -20,6 +21,23 @@ OverRosa: the Sub Rosa client that loads assets from the server. Plan: `docs/pla
 - Run commands over 1 minute in the background.
 - Delete a folder or branch only after you list it and check it.
 - The base is OpenSubRosa24 (remote `upstream`). Take fixes from it by cherry-pick or merge.
+
+## Lessons for test runs
+
+Each line here cost time once. Read them before you run the smoke tool or the benchmark.
+
+- Run on the original map: `--game work/orig_game`. The default test folder has another map, and a camera there can end inside a building.
+- Say that a background job runs only after you read its first log line. A command chain that fails at the start ends in seconds and prints nothing useful.
+- Do not delete a folder where a shell has its working directory. Go to the repository root first. The delete then says "Device or resource busy".
+- After a change in `src/standalone/client_smoke_script.inc` run `touch src/standalone/client_smoke.c` before the build. The build does not track `.inc` files.
+- The output folder of a run must be inside the project. `%TEMP%` and `C:\svnt` do not work in this sandbox: the game cannot write there and stops with "screen manifest open". The whole path of a capture must stay under 260 characters, the limit of Windows for a program with no long path support. The smoke driver takes a folder name of 800 characters, so the project path is no longer the problem.
+- Use `robocopy` through `cmd` with backslashes. In Git Bash a path with forward slashes fails and prints nothing.
+- Run `tools/smoke_script.py --check` on a scene first. A line has at most 160 characters, and a script has at most 256 steps.
+- The game has room for 16384 bonds, and a vehicle is about 100. Past the limit `createbond` writes outside its table and the game crashes. The spawn steps stop at 14500.
+- A scene must show what it does. Spawn in front of the camera, never change the camera away from the action, and look at a capture of each part before you call the scene done.
+- A physics check with the hash needs a quiet PC and more than one run of the original. On some runs the original differs from itself from the first frames, and a mode passes when it equals any original.
+- The build does not always track a changed header for the test programs. After a change of a header in `src/common` (for example `wire.h`), run `touch` on `src/common/wire.c`, `src/host/host.c` and `instrumentation/tests/*.c`, then build. Else a test program can mix old and new objects and fail with no clear reason.
+- Edit the plan of the benchmark in `tools/benchmark/runlist.txt` and `tools/benchmark/scenes/*.txt`. These are text files and need no build. Only a new step needs a build.
 
 ## The three projects
 
@@ -41,6 +59,6 @@ Run them with `python -I` (use `python -P` for tools that need numpy).
 - `tools/sync_check.py`: tries an update from OSR in a scratch checkout. `tools/base_delta.py --write` makes `docs/base-delta.md`.
 - `tools/export_base_patches.py`: patches of the changes of OR in the base files, for SVS.
 - `tools/pack_mod.py`, `tools/model_split.py`, `tools/dds_encode.py`: the tools for mods (`docs/pack.md`, `docs/model-convert.md`).
-- `tools/smoke_script.py`: runs a text script (`tools/smoke/*.txt`) with the native smoke client and makes PNG captures, so a new capture needs no new build. `--check` tests the grammar. `tools/bmp_to_png.py` turns a BMP capture into a PNG. `tools/fuzz_local.py` runs a fuzz target on a PC with no clang.
+- `tools/smoke_script.py`: runs a text script (`tools/smoke/*.txt`) with the native smoke client and makes PNG captures, so a new capture needs no new build. `--check` tests the grammar. One run at a time: a lock file (`work/smoke_run.lock`) makes a second run stop with exit 2, because two runs share `work/smoke_run`. Never start a run with `&`: the next run would find the first one still alive. `tools/bmp_to_png.py` turns a BMP capture into a PNG. `tools/fuzz_local.py` runs a fuzz target on a PC with no clang.
 - `tools/ci/check_repo.py`: rules of the repository. Run it before each commit.
 

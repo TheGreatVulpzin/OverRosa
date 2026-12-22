@@ -143,12 +143,12 @@ int main(int argc, char **argv)
     session_text(ring.session, session);
 
     memset(&answer, 0, sizeof answer);
-    answer.api = 1;
+    answer.wire_api = 1;
     answer.client[1] = 1;
     answer.flags = maps ? WIRE_ANSWER_CAN_LOAD_MAPS : 0;
     answer.number = ring.number;
     memcpy(answer.session, ring.session, WIRE_SESSION_SIZE);
-    wire_answer_write(answer_bytes, &answer);
+    wire_answer_write(answer_bytes, sizeof answer_bytes, &answer);
     sendto(udp, (const char *)answer_bytes, sizeof answer_bytes, 0, (struct sockaddr *)&server, sizeof server);
     Sleep(200);
 

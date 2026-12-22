@@ -24,8 +24,10 @@ VCVARS = [
 ]
 
 
-def find_vcvars():
+def find_vcvars(x86=False):
     for path in VCVARS:
+        if x86:
+            path = path.replace("vcvars64", "vcvars32")
         if Path(path).exists():
             return path
     raise SystemExit("fuzz_local: vcvars64.bat not found. Install the Visual Studio build tools.")
@@ -46,9 +48,10 @@ def main(argv):
     sources += [str(ROOT / s) for s in target.sources]
     # A batch file avoids the quote rules of "cmd /c" with a long line.
     guard = ROOT / "instrumentation" / "fuzz_local" / "guard_alloc.h"
-    lines = ["@echo off", f'call "{find_vcvars()}" >nul 2>nul',
-             f'cl /nologo /FI"{guard}" /Od /W3 /D_CRT_SECURE_NO_WARNINGS /I"{ROOT / "src" / "common"}" /I"{ROOT / "src" / "host"}" '
-             + " ".join(f'"{s}"' for s in sources) + f' /Fe:"{exe}" "/Fo{(folder / "obj").as_posix()}/"']
+    lines = ["@echo off", f'call "{find_vcvars(target.x86)}" >nul 2>nul',
+             f'cl /nologo {"/std:c11 " if target.x86 else ""}/FI"{guard}" /Od /W3 /D_CRT_SECURE_NO_WARNINGS /I"{ROOT / "src" / "common"}" /I"{ROOT / "src" / "host"}" '
+             + "".join(f'/I"{ROOT / i}" ' for i in target.includes) + "".join(f'/D{d} ' for d in target.defines)
+             + " ".join(f'"{s}"' for s in sources) + f' /Fe:"{exe}" "/Fo{(folder / "obj").as_posix()}/" /link /MAP']
     script = folder / "build.bat"
     script.write_text("\r\n".join(lines) + "\r\n")
     build = subprocess.run(["cmd", "/c", str(script)], cwd=ROOT, capture_output=True, text=True, errors="replace")

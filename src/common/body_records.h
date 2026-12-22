@@ -15,6 +15,7 @@
  *   first_person=<w>   the words of the key of model/<name>.ini: full, arms, legs, torso, head, or none. The record wins over that file.
  *   hands=<w>          follow, fit or none.
  *   shoulder=<n>       0 to 1, the share of the arm turn that the clavicle follows.
+ *   for=<kind>         human (default), item or object: the kind of entity that may wear the body. The catalog counts its bodies for each kind.
  *   skinning=<w>       linear (default) or dual (dual quaternion skinning: a twist keeps the volume, the cost is a little higher).
  */
 #ifndef SR_BODY_RECORDS_H
@@ -30,7 +31,16 @@
 #define BODY_PARTS 8
 #define BODY_HIT_MIN 0.05
 #define BODY_HIT_MAX 0.75
-#define BODY_CATALOG_MAX 8
+/* The kinds of entity, the same numbers as WireLookEntity in wire.h (0 in a record means human). */
+#define BODY_FOR_HUMAN 1
+#define BODY_FOR_ITEM 2
+#define BODY_FOR_OBJECT 3
+#define BODY_KINDS 3
+/* The bodies of one kind (the same as CONTENT_SKIN_BODIES and WIRE_APPEARANCE_BODIES), and of the whole catalog. */
+#define BODY_PER_KIND 8
+#define BODY_CATALOG_MAX (BODY_KINDS * BODY_PER_KIND)
+/* The most vertices that all parts of one body may have together, so one avatar costs no more than a known good one (the first test body has 17132). */
+#define BODY_MAX_VERTICES 20000
 #define BODY_CATALOG_ISSUES 8
 
 typedef enum BodyHitMode { BODY_HIT_BASE, BODY_HIT_MODEL, BODY_HIT_MANUAL } BodyHitMode;
@@ -52,6 +62,7 @@ typedef struct BodyRecord {
     char hands[BODY_WORDS_SIZE];
     float shoulder;
     int dual; /* 1 for skinning=dual */
+    int entity; /* BODY_FOR_HUMAN, BODY_FOR_ITEM or BODY_FOR_OBJECT (a record with no key for= has BODY_FOR_HUMAN) */
     int has;
 } BodyRecord;
 

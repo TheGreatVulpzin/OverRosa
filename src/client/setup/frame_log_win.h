@@ -17,4 +17,8 @@ typedef struct FrameLogWinStats {
 
 void frame_log_win_sample(FrameLogWinStats *stats);
 
+/* Writes a file with one byte for each page of the section .data of the program: bit 0 set when the page is in the memory of the process, bit 1 set when it is shared (a page that was only read can be the shared page of zeros). The file starts with
+ * the address of the section (4 bytes) and its size (4 bytes). Only Windows does it. It tells which tables the game really touches. */
+void frame_log_win_dump_pages(const char *path);
+
 #endif

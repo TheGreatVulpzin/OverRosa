@@ -75,7 +75,8 @@ const char *media_check_dds(const uint8_t *file, size_t size, DdsView *view);
  * when the cloth is off. The triangle stays in the file, so a body can show its arms again when the sleeves are taken off. A client
  * that does not know the chunk skips it and draws the whole body. */
 #define MEDIA_HIDE_MAX_COVER 8u
-#define MEDIA_SKIN_MAX_JOINTS 128u
+/* 256 is the most that the SKIN chunk can hold: the joint number of a vertex is one byte. */
+#define MEDIA_SKIN_MAX_JOINTS 256u
 /* The largest place of a vertex, a joint or a position key of a skinned model, in the units of the model (the human of the game is about 2 high). */
 #define MEDIA_SKIN_MAX_COORD 1024.0f
 /* The largest distance between two vertices of a skinned model along one axis. A human of the game is about 1.8 high, so a body cannot be a
@@ -121,6 +122,9 @@ typedef struct CsmView {
     size_t spring_size;
     uint32_t springs;
     int have_spring;
+    /* The chunk SPLM (checked), or NULL: one f32 for each chain, after a u32 count. */
+    const uint8_t *spring_limit;
+    int have_spring_limit;
 } CsmView;
 
 /* SPRG (slice S5c, optional, needs SKEL): spring bones, the secondary motion of hair, a skirt or a tail. The client runs them, no server does.
@@ -132,6 +136,11 @@ typedef struct CsmView {
  * The first joint of a chain is the pivot: the body moves it, and the chain does not. Each next joint has the one before it as its parent and
  * has no bone of the game (0xffffffff). A joint that moves is in one chain only, and it is never the pivot of a chain. The pivot may be the
  * pivot of other chains. A file with a bad number is refused whole. */
+/* SPLM (slice S5c, optional, needs SPRG): the largest turn of each chain from its rest shape, as VRChat PhysBones calls it "Max Angle" of the limit type "Angle".
+ *   u32 chain count (the same as in SPRG), then f32 degrees[count]. A value of 0 means the default of the client (70 degrees). Any other value is from
+ *   MEDIA_SPLM_MIN_DEGREES to MEDIA_SPLM_MAX_DEGREES. The chunk is only a limit of the look, so a reader that does not know it skips it. */
+#define MEDIA_SPLM_MIN_DEGREES 5.0f
+#define MEDIA_SPLM_MAX_DEGREES 120.0f
 #define MEDIA_SPRG_MAX_CHAINS 64u
 #define MEDIA_SPRG_MAX_JOINTS 16u
 #define MEDIA_SPRG_MAX_COLLIDERS 32u
@@ -155,6 +164,10 @@ int media_wav_rules_ok(int frequency, unsigned bytes_per_sample, unsigned channe
 
 /* Check a whole WAV file: RIFF and WAVE, the chunk fmt (integer samples) and the chunk data, then the rule above. */
 const char *media_check_wav(const uint8_t *file, size_t size);
+
+/* Largest file of a picture or a sound from a server that the client reads into memory to check it. */
+#define MEDIA_PNG_MAX_FILE (16u * 1024u * 1024u)
+#define MEDIA_WAV_MAX_FILE (8u * 1024u * 1024u)
 
 /* Check the structure of a PNG file: the signature, the header and its limits, every chunk with its checksum, the
  * palette for an indexed picture, at least one data chunk, the end chunk last. It does not decode the pixels: the

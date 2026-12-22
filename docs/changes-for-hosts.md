@@ -17,6 +17,26 @@ This file is for the people who take the host module of OverRosa into a server (
 
 ## Changes
 
+### A skeleton may have 256 joints (2026-12-20)
+
+`MEDIA_SKIN_MAX_JOINTS` in `src/common/media_check.h` is 256 and was 128. No packet and no file layout changes: the joint number of a vertex was already one byte. A host that copies `media_check.c` and the skin files takes the new limit with them. A file with 129 to 256 joints is refused by an old copy.
+
+### API 3: the item list (2026-12-19)
+
+Breaks, accepted before version 1.0 (`WIRE_API` is now 3):
+
+- Every OverRosa packet is a fixed core and then zero or more items: an id (1 byte), a length (1 byte) and the value. A reader accepts a packet longer than its core. An id from 1 to 127 is optional and a reader skips an id that it does not know. An id from 128 up is critical and a reader refuses the packet. The ids 112 to 127 are grease. The common ids are `WIRE_ITEM_SEQUENCE` (16), `WIRE_ITEM_TOKEN` (17) and `WIRE_ITEM_FEATURES` (18). The largest packet is `WIRE_PACKET_MAX` (512), and `WIRE_GAME_PACKET_MAX` is the same number, so a buffer for a game packet must be 512 bytes.
+- `WireRing` and `WireAnswer`: the field `api` is now `wire_api` (the other number named `api` is the version of the offer). The field `features` is new. `wire_ring_write` and `wire_answer_write` take a room and return the length.
+- The appearance packet (now 0x71) has a new layout (10 bytes of core, the items `parts` and `scale`). It was never released, so no server sends the old one.
+- The appearance has two more items, `parts_show` and `parts_hide` (masks that add or take away parts of the default of the body, so a server needs no knowledge of the default). `HostAppearance` has the new members `show` and `hide`. The game side has `body_mods_default_parts` for a plugin that wants the default mask for the item `parts`. New names: `wire_appearance_shown`, `WIRE_APPEARANCE_ITEM_SHOW`, `WIRE_APPEARANCE_ITEM_HIDE`.
+- The type numbers have ranges by role (see "The type ranges" in `docs/protocol.md`): control 0x40 to 0x4F, events 0x50 to 0x6F, states 0x70 to 0xEF. All the scene packets got new numbers (the sounds are 0x50 and 0x51, the widget 0x52, the effect 0x53, the camera 0x54, the text 0x55, the tag show 0x56, the look 0x70, the appearance 0x71, the tint 0x72, the sky 0x73, the marker 0x74, the tag 0x75). They were never released. New names: `WIRE_TYPE_STATE_ACK`, `WIRE_TYPE_IS_EVENT`, `WIRE_TYPE_IS_STATE`, `WIRE_TYPE_IS_SCENE` and the range limits. `WIRE_TYPE_SCENE_LAST` is gone.
+- The budget of the game packets is a token bucket (`src/common/budget.h`). The scene packets have a rate of 60 a second and a burst of 256 (`WIRE_SCENE_BURST`), and the host keeps up to 256 states for each client (`CONTENT_STATES_PER_CLIENT`). A server that sends the states of a client that joined can send up to 256 at once. The host refuses a packet only when the bucket is empty.
+- Packets merged (2026-12-19, before 1.0): `host_play_sound` writes one packet 0x50, and the place is the optional item `place` (the type 0x51 is free). The look is part of the appearance: `host_set_look` and `HostLook` are gone, and `HostAppearance` has the keys `model` and `texture` (items 5 and 6). The sky and the tint are one state, the world (0x71): `host_set_tint` and `host_set_sky` are gone, and `host_set_world` with `HostWorld` sets one part (fog, ambient, hour or tint) and takes it away with `clear`. A time of 0 keeps a part until the server changes it. The type numbers of the states are now appearance 0x70, world 0x71, marker 0x72 and tag 0x73. The new names: `WIRE_TYPE_SOUND`, `WIRE_SOUND_SIZE`, `WIRE_SOUND_ITEM_PLACE`, `WIRE_TYPE_WORLD`, `WireWorld`, `wire_world_write`, `wire_world_read`, and the items `WIRE_APPEARANCE_ITEM_MODEL` and `WIRE_APPEARANCE_ITEM_TEXTURE`.
+- The ack of a state: the type 0x42, `WIRE_FEATURE_STATE_ACK` (2), `wire_state_ack_write`, `wire_state_ack_read`, `wire_state_info`, `WireStateKey`, `WireStateAck`, `WireStateAcks`, and the host call `host_poll_states`. A server that uses the host calls `host_poll_states(host, now_ms, &to, out)` often (every tick is fine) until it returns 0, and sends each packet to the address in `to`. The OSR server module does this in its packet filter (`resend_states`). A host that never calls it still works: the states are sent one time, as before. The packets of the look, the appearance, the tint, the sky, the marker and the tag grow by 4 bytes (the item `sequence`) for a client that set the feature.
+- New names: `wire_core_size`, `wire_items_read`, `wire_packet_items`, `wire_item_find`, `wire_item_add`, `wire_stamp`, `WireItems`, `host_set_appearance`, `HostAppearance`, `host_peer_features`, `WIRE_FEATURE_APPEARANCE`.
+
+What the server must do: copy the files, call `host_set_appearance` only for a client with `WIRE_FEATURE_APPEARANCE` (the host checks it), and size every packet buffer with `WIRE_GAME_PACKET_MAX`. The golden bytes of the ring and the answer changed because the version byte is 3.
+
 ### Since the pin 39bc56e (2026-12-14, pin 71ee703)
 
 Additions to the host module:
@@ -54,4 +74,5 @@ What the server must do: copy the new files, build with `SR_OVERROSA_TABLES` if 
 - New file pair `src/common/skin_clip.c` and `skin_clip.h`: the sampler of the CLIP chunk (`skin_skeleton_build`, `skin_clip_find`, `skin_clip_length`, `skin_clip_pose`). It reads a model that `media_check_csm` checked. It takes no memory. A host does not need it (a server never draws).
 - A model with a clip named `idle` moves in the client. No change of a file format or of a packet.
 - New chunk `SPRG` (spring bones) in `media_check.c`, and `src/common/skin_spring.c`. The client runs it. A host needs only the check, which `media_check_csm` does. An older reader skips the chunk.
+- New optional chunk `SPLM` (2026-12-19): one angle in degrees for each chain of SPRG (0 for the default of 70, else 5 to 120), the largest turn of the chain from its rest shape. `media_check_csm` checks it (it needs SPRG and the same chain count). An older reader skips it, and the wire protocol does not change. `tools/skin_spring.py` removes an old SPLM when it writes new chains.
 - SPRG holds up to 64 chains and up to 32 colliders (spheres fixed to joints). Each chain has a mask of the colliders that it hits. `tools/skin_spring.py` writes it, from VRM data or from a small text file. The client limits the turn of a segment to 70 degrees from rest. This is in the client only, so the chunk keeps its layout.

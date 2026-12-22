@@ -1,8 +1,7 @@
 """Send the OverRosa packet types to a dedicated server and check that it keeps answering queries.
 
-0x40 and 0x41 are the ring and the answer. 0x42, 0x43 and 0x44 are the packets of slice S2: a sound at a place, a
-sound to the player and a screen widget. 0x45 to 0x4D are the packets of slice S2b: an effect, a look, a camera, a
-tint, a sky, a marker, a tag, a text message and a tag show. A host sends them only to a client, but a server must ignore them too.
+0x40 and 0x41 are the ring and the answer. 0x42 is the ack of a state. The events are 0x50 to 0x56 (sounds, widget, effect, camera, text, tag show) and the states are
+0x70 to 0x73 (appearance, world, marker, tag). A host sends them only to a client, but a server must ignore them too.
 
 Usage: python -I ring_ignore_test.py <server exe> <data folder> <port> <work folder>
 The script copies the data folder into the work folder, writes a fresh config and starts the server there.
@@ -17,7 +16,7 @@ import sys
 import time
 
 MAGIC = b"7DFP"
-KINDS = (0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4A, 0x4B, 0x4C, 0x4D)
+KINDS = (0x40, 0x41, 0x42, 0x50, 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x70, 0x71, 0x72, 0x73)
 
 
 def query(sock, port, version=24):
@@ -58,9 +57,9 @@ def main():
         bodies = {"empty": b"", "1 byte": b"\x00", "ring 16": bytes(range(16)), "ring max": bytes(41),
                   "big": bytes(1300), "all ff": b"\xff" * 64,
                   # The exact sizes of the S2 packets after the type byte.
-                  "sound at": bytes(22), "sound to": bytes(10), "widget": bytes(54),
+                  "sound at": bytes(24), "sound to": bytes(10), "widget": bytes(54),
                   # The exact sizes of the S2b packets after the type byte.
-                  "effect": bytes(32), "look": bytes(7), "camera": bytes(34), "tint": bytes(6), "sky": bytes(10),
+                  "effect": bytes(32), "appearance": bytes(5), "camera": bytes(34), "world": bytes(3),
                   "marker": bytes(35), "tag": bytes(65), "text": bytes(108), "tag show": bytes(5)}
         for kind in KINDS:
             for name, body in bodies.items():

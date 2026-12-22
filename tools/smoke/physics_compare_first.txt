@@ -1,0 +1,24 @@
+# The motion of the player for the comparison of the solvers of the physics (S13): stand, reload (Shift+R), walk, jump and land in the Demo.
+# The game clock of the run is fixed: a frame is 50 ms of game and has 3 ticks, and the record takes every frame, so a GIF at 20 frames a
+# second plays at the speed of the game. Run it with the same seed for each solver and put the captures side by side with tools/make_storyboard.py,
+# in folders named for the solver (solver_vanilla, solver_multi, solver_v2-fast). work/compare_run.sh does the runs.
+#   env SR_SEED=7 SR_FIXED_FRAME_MS=50 SR_TICKS_PER_FRAME=3 SR_AB_SKIP=oldsolver,nocache,nocacheis   (solver_vanilla: the original)
+#   env SR_SEED=7 SR_FIXED_FRAME_MS=50 SR_TICKS_PER_FRAME=3                                            (solver_multi: the default)
+# First person. The player looks away from the car and walks forward.
+click Demo
+wait 40
+view first
+look 180 0
+record start 1
+mark stand
+keys none 10
+mark reload
+keys shift+r 40
+mark walk
+keys w 40
+mark jump
+keys w+space 20
+mark land
+keys none 30
+record stop
+leave

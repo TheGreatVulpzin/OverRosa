@@ -42,6 +42,15 @@ enum {
  * Without the variables, nothing is skipped and the cost is one test of an integer. */
 int ab_skip(int pass);
 
+/* The shadow options of the player, 1 for on (the default). They change only what the screen shows, never the game.
+ * Models: people and vehicles. Buildings: the outside of the buildings and the streets. Interiors: the rooms inside. */
+extern int cl_shadow_models;
+extern int cl_shadow_buildings;
+extern int cl_shadow_interiors;
+
+/* 1 when an option of the player turns this shadow pass off. Other passes always give 0. */
+int shadow_option_off(int pass);
+
 /* Call it once for each frame, at the end. */
 void ab_frame(void);
 

@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "asset_registry.h"
+#include "budget.h"
 #include "sha256.h"
 
 #define SESSION_HEX 16
@@ -26,18 +27,40 @@ typedef struct Entry {
      * the lower of the version of the host and of the client. */
     uint8_t answer_flags;
     uint8_t api;
-    /* The game packets of the budget second that started at budget_ms (WIRE_SOUNDS_PER_SECOND and
-     * WIRE_WIDGETS_PER_SECOND). */
-    uint64_t budget_ms;
-    int budget_sounds;
-    int budget_widgets;
-    int budget_effects;
-    int budget_scene;
-    int budget_tags;
-    int budget_texts;
+    /* The item "features" of the answer (WIRE_FEATURE_...). */
+    uint32_t features;
+    /* The number of the last state packet that the host sent to this client (the item "sequence"). */
+    uint16_t state_seq;
+    /* One token bucket for each class of game packets (BudgetClass). */
+    Budget budget[6];
     /* The bucket of the network block of the address (see block_bucket). */
     uint16_t bucket;
 } Entry;
+
+/* The states that a client has not confirmed yet (WIRE_TYPE_STATE_ACK). The host keeps the last packet of each key for each client that named
+ * WIRE_FEATURE_STATE_ACK and sends it again, with a growing wait, until the ack comes, the state is replaced, its time is over, the client
+ * leaves, or STATE_GIVE_UP_MS pass. The pool is shared by all clients, and a client holds at most STATE_PER_PEER of them. A slot of a client
+ * that left is found by its session number, so a reused entry never gets the states of the old client. */
+#define STATE_POOL 4096
+#define STATE_PER_PEER CONTENT_STATES_PER_CLIENT
+#define STATE_FIRST_RESEND_MS 250
+#define STATE_RESEND_MAX_MS 2000
+#define STATE_GIVE_UP_MS 60000
+
+typedef struct StatePending {
+    int used;
+    int entry;
+    uint8_t session[WIRE_SESSION_SIZE];
+    WireStateKey key;
+    uint16_t sequence;
+    uint64_t next_ms;
+    uint64_t give_up_ms;
+    unsigned delay_ms;
+    size_t length;
+    uint8_t packet[WIRE_PACKET_MAX];
+} StatePending;
+
+static void on_state_ack(Host *host, Entry *entry, const uint8_t *packet, size_t length);
 
 /* What a scan of the mod folder finds: the catalog, the image of the server and its message. A scan needs no
  * Host, so a server can do it in a thread of its own and take the result in with host_apply. */
@@ -62,6 +85,7 @@ struct Host {
     uint32_t block_key;
     int limit_ip, limit_block, limit_waiting_ip, limit_waiting_block;
     Entry entries[HOST_MAX_ENTRIES];
+    StatePending states[STATE_POOL];
     /* The registries of the last set of offered mods that a game packet used. Most clients get the same mods,
      * so the host builds them again only when the catalog or the set changes. */
     int registry_ready;
@@ -373,7 +397,7 @@ static void decide(Host *host, Entry *entry, int overrosa, const WireAnswer *ans
     client.overrosa = overrosa;
     client.address = entry->address;
     if (overrosa) {
-        client.api = answer->api < WIRE_API ? answer->api : WIRE_API;
+        client.api = answer->wire_api < WIRE_API ? answer->wire_api : WIRE_API;
         memcpy(client.version, answer->client, 3);
         client.can_load_maps = (answer->flags & WIRE_ANSWER_CAN_LOAD_MAPS) != 0;
     }
@@ -404,19 +428,29 @@ int host_peer_api(const Host *host, const HostAddress *address)
     return 0;
 }
 
+uint32_t host_peer_features(const Host *host, const HostAddress *address)
+{
+    int i;
+
+    for (i = 0; i < HOST_MAX_ENTRIES; i++)
+        if (host->entries[i].used && same_address(&host->entries[i].address, address))
+            return host->entries[i].state == HOST_STATE_READY && lets_in(host->entries[i].decision) ? host->entries[i].features : 0;
+    return 0;
+}
+
 /* ---- the UDP packets ---- */
 
 static void ring_make(const Host *host, const Entry *entry, HostReply *reply)
 {
     WireRing ring;
 
-    ring.api = WIRE_API;
+    memset(&ring, 0, sizeof ring);
+    ring.wire_api = WIRE_API;
     ring.flags = host->catalog.mod_count > 0 ? WIRE_RING_HAS_MODS : 0;
     ring.number = entry->number;
     memcpy(ring.session, entry->session, WIRE_SESSION_SIZE);
     ring.http_port = host->config.http_port;
-    wire_ring_write(reply->data, &ring);
-    reply->length = WIRE_RING_SIZE;
+    reply->length = wire_ring_write(reply->data, sizeof reply->data, &ring);
 }
 
 static HostVerdict on_join(Host *host, const HostAddress *from, uint64_t now_ms, HostReply *reply)
@@ -464,7 +498,8 @@ static void on_answer(Host *host, const HostAddress *from, const uint8_t *packet
         return;
     entry->last_ms = now_ms;
     entry->answer_flags = answer.flags;
-    entry->api = answer.api < WIRE_API ? answer.api : WIRE_API;
+    entry->api = answer.wire_api < WIRE_API ? answer.wire_api : WIRE_API;
+    entry->features = answer.features;
     decide(host, entry, 1, &answer);
     entry->state = HOST_STATE_READY;
 }
@@ -479,9 +514,14 @@ HostVerdict host_on_packet(Host *host, const HostAddress *from, const uint8_t *p
     if (type < 0 || !active(host))
         return HOST_PACKET_GAME;
     /* These packets go only from a server to a client. The game must not see one that a peer sends. */
-    if (type == WIRE_TYPE_RING || type == WIRE_TYPE_SOUND_AT || type == WIRE_TYPE_SOUND_TO || type == WIRE_TYPE_WIDGET ||
-        (type >= WIRE_TYPE_EFFECT && type <= WIRE_TYPE_SCENE_LAST))
+    if (type == WIRE_TYPE_RING || WIRE_TYPE_IS_SCENE(type))
         return HOST_PACKET_HOST;
+    if (type == WIRE_TYPE_STATE_ACK) {
+        entry = find_entry(host, from, now_ms);
+        if (entry != NULL)
+            on_state_ack(host, entry, packet, length);
+        return HOST_PACKET_HOST;
+    }
     if (type == WIRE_TYPE_ANSWER) {
         on_answer(host, from, packet, length, now_ms);
         return HOST_PACKET_HOST;
@@ -538,53 +578,22 @@ static const AssetRegistry *client_registry(Host *host, const HostAddress *to, i
     return &host->registries[kind];
 }
 
-/* Take one packet of the budget of a client. Return 0 when the second has no room left. A clock that goes back
- * starts a new second. */
+/* Take one packet of the budget of a client. Return 0 when the bucket of the class is empty. */
 typedef enum BudgetClass { BUDGET_SOUND, BUDGET_WIDGET, BUDGET_EFFECT, BUDGET_SCENE, BUDGET_TAG, BUDGET_TEXT } BudgetClass;
 
 static int budget_take(Entry *entry, BudgetClass class, uint64_t now_ms)
 {
-    int *used, limit;
+    unsigned rate, burst;
 
-    if (now_ms < entry->budget_ms || now_ms - entry->budget_ms >= WIRE_BUDGET_MS) {
-        entry->budget_ms = now_ms;
-        entry->budget_sounds = 0;
-        entry->budget_widgets = 0;
-        entry->budget_effects = 0;
-        entry->budget_scene = 0;
-        entry->budget_tags = 0;
-        entry->budget_texts = 0;
-    }
     switch (class) {
-    case BUDGET_SOUND:
-        used = &entry->budget_sounds;
-        limit = WIRE_SOUNDS_PER_SECOND;
-        break;
-    case BUDGET_WIDGET:
-        used = &entry->budget_widgets;
-        limit = WIRE_WIDGETS_PER_SECOND;
-        break;
-    case BUDGET_EFFECT:
-        used = &entry->budget_effects;
-        limit = WIRE_EFFECTS_PER_SECOND;
-        break;
-    case BUDGET_TAG:
-        used = &entry->budget_tags;
-        limit = WIRE_TAGS_PER_SECOND;
-        break;
-    case BUDGET_TEXT:
-        used = &entry->budget_texts;
-        limit = WIRE_TEXTS_PER_SECOND;
-        break;
-    default:
-        used = &entry->budget_scene;
-        limit = WIRE_SCENE_PER_SECOND;
-        break;
+    case BUDGET_SOUND: rate = burst = WIRE_SOUNDS_PER_SECOND; break;
+    case BUDGET_WIDGET: rate = burst = WIRE_WIDGETS_PER_SECOND; break;
+    case BUDGET_EFFECT: rate = burst = WIRE_EFFECTS_PER_SECOND; break;
+    case BUDGET_TAG: rate = burst = WIRE_TAGS_PER_SECOND; break;
+    case BUDGET_TEXT: rate = burst = WIRE_TEXTS_PER_SECOND; break;
+    default: rate = WIRE_SCENE_PER_SECOND; burst = WIRE_SCENE_BURST; break;
     }
-    if (*used >= limit)
-        return 0;
-    (*used)++;
-    return 1;
+    return budget_bucket_take(&entry->budget[class], now_ms, rate, burst);
 }
 
 size_t host_play_sound(Host *host, const HostAddress *to, const char *key, const float place[3], float gain, float pitch,
@@ -667,6 +676,121 @@ static int bytes_ok(const int *values, int count)
 
 /* The client must read the game packets and have an offer from the current catalog. The scene packets with no file
  * only need that. Return the entry, or NULL. */
+/* A slot of the pool is alive while its client is the same one that it was made for. */
+static int state_alive(const Host *host, const StatePending *p)
+{
+    const Entry *entry = &host->entries[p->entry];
+
+    return p->used && entry->used && memcmp(entry->session, p->session, WIRE_SESSION_SIZE) == 0;
+}
+
+/* Stamp a state packet with the next sequence number of the client and keep it until the client confirms it. The packet in "out" grows by the
+ * item. A client that did not name WIRE_FEATURE_STATE_ACK gets the packet as it is, and the host keeps nothing. Return the new length. */
+static size_t state_keep(Host *host, Entry *entry, uint8_t out[WIRE_GAME_PACKET_MAX], size_t length, uint64_t now_ms)
+{
+    WireStateKey key;
+    unsigned tenths;
+    StatePending *slot = NULL;
+    size_t core, stamped;
+    int i, mine = 0;
+    const int index = (int)(entry - host->entries);
+
+    if (!(entry->features & WIRE_FEATURE_STATE_ACK) || !wire_state_info(out, length, &key, &tenths))
+        return length;
+    core = wire_core_size(out[4]);
+    if (++entry->state_seq == 0)
+        entry->state_seq = 1;
+    stamped = wire_stamp(out, WIRE_GAME_PACKET_MAX, length, core, entry->state_seq, NULL);
+    if (stamped == 0)
+        return length;
+    for (i = 0; i < STATE_POOL; i++) {
+        StatePending *p = &host->states[i];
+
+        if (p->used && !state_alive(host, p))
+            p->used = 0;
+        if (p->used && p->entry == index) {
+            mine++;
+            if (p->key.type == key.type && p->key.entity == key.entity && p->key.index == key.index) {
+                slot = p;
+                break;
+            }
+        }
+        if (!p->used && slot == NULL)
+            slot = p;
+    }
+    if (slot != NULL && !slot->used) {
+        /* A new key: it needs a free slot and a place in the share of the client. */
+        if (mine >= STATE_PER_PEER)
+            return stamped;
+    } else if (slot == NULL) {
+        return stamped;
+    }
+    memset(slot, 0, offsetof(StatePending, packet));
+    slot->used = 1;
+    slot->entry = index;
+    memcpy(slot->session, entry->session, WIRE_SESSION_SIZE);
+    slot->key = key;
+    slot->sequence = entry->state_seq;
+    slot->delay_ms = STATE_FIRST_RESEND_MS;
+    slot->next_ms = now_ms + slot->delay_ms;
+    slot->give_up_ms = now_ms + STATE_GIVE_UP_MS;
+    /* A state with a time stops when the time is over. */
+    if (tenths > 0 && now_ms + (uint64_t)tenths * 100u < slot->give_up_ms)
+        slot->give_up_ms = now_ms + (uint64_t)tenths * 100u;
+    slot->length = stamped;
+    memcpy(slot->packet, out, stamped);
+    return stamped;
+}
+
+size_t host_poll_states(Host *host, uint64_t now_ms, HostAddress *to, uint8_t out[WIRE_GAME_PACKET_MAX])
+{
+    int i;
+
+    if (host == NULL || to == NULL || out == NULL)
+        return 0;
+    for (i = 0; i < STATE_POOL; i++) {
+        StatePending *p = &host->states[i];
+
+        if (!p->used)
+            continue;
+        if (!state_alive(host, p) || now_ms >= p->give_up_ms) {
+            p->used = 0;
+            continue;
+        }
+        if (now_ms < p->next_ms)
+            continue;
+        p->delay_ms = p->delay_ms * 2 > STATE_RESEND_MAX_MS ? STATE_RESEND_MAX_MS : p->delay_ms * 2;
+        p->next_ms = now_ms + p->delay_ms;
+        *to = host->entries[p->entry].address;
+        memcpy(out, p->packet, p->length);
+        return p->length;
+    }
+    return 0;
+}
+
+/* The ack of a client: drop each state that it confirms, with the same key and the same sequence number. */
+static void on_state_ack(Host *host, Entry *entry, const uint8_t *packet, size_t length)
+{
+    WireStateAcks acks;
+    const int index = (int)(entry - host->entries);
+    int i, a;
+
+    if (!wire_state_ack_read(packet, length, &acks))
+        return;
+    for (i = 0; i < STATE_POOL; i++) {
+        StatePending *p = &host->states[i];
+
+        if (!p->used || p->entry != index || !state_alive(host, p))
+            continue;
+        for (a = 0; a < acks.count; a++)
+            if (acks.entry[a].sequence == p->sequence && acks.entry[a].key.type == p->key.type && acks.entry[a].key.entity == p->key.entity &&
+                acks.entry[a].key.index == p->key.index) {
+                p->used = 0;
+                break;
+            }
+    }
+}
+
 static Entry *scene_entry(Host *host, const HostAddress *to, uint64_t now_ms)
 {
     Entry *entry = NULL;
@@ -708,40 +832,50 @@ size_t host_show_effect(Host *host, const HostAddress *to, const HostEffect *eff
     return length > 0 && budget_take(entry, BUDGET_EFFECT, now_ms) ? length : 0;
 }
 
-size_t host_set_look(Host *host, const HostAddress *to, const HostLook *look, uint64_t now_ms,
-                     uint8_t out[WIRE_GAME_PACKET_MAX])
+size_t host_set_appearance(Host *host, const HostAddress *to, const HostAppearance *appearance, uint64_t now_ms,
+                           uint8_t out[WIRE_GAME_PACKET_MAX])
 {
-    WireLook wire;
-    Entry *entry = NULL;
+    WireAppearance wire;
+    Entry *entry;
     const AssetRegistry *registry;
     size_t length;
     int number;
 
-    if (host == NULL || to == NULL || look == NULL || out == NULL || look->entity < 0 || look->entity > 255 ||
-        look->index < 0 || look->index > 65535)
+    if (host == NULL || to == NULL || appearance == NULL || out == NULL || appearance->entity < 0 || appearance->entity > 255 ||
+        appearance->index < 0 || appearance->index > 65535 || appearance->body < 0 || appearance->body > 255 ||
+        appearance->skin < 0 || appearance->skin > 255 || appearance->scale < 0 || appearance->scale > 255)
+        return 0;
+    entry = scene_entry(host, to, now_ms);
+    /* A client that did not name the feature has not told the host that it reads the packet. */
+    if (entry == NULL || !(entry->features & WIRE_FEATURE_APPEARANCE))
         return 0;
     memset(&wire, 0, sizeof wire);
-    wire.entity = (uint8_t)look->entity;
-    wire.index = (uint16_t)look->index;
+    wire.entity = (uint8_t)appearance->entity;
+    wire.index = (uint16_t)appearance->index;
+    wire.body = (uint8_t)appearance->body;
+    wire.skin = (uint8_t)appearance->skin;
+    wire.has_parts = appearance->has_parts != 0;
+    wire.parts = wire.has_parts ? appearance->parts : 0;
+    wire.show = appearance->show;
+    wire.hide = appearance->hide;
+    wire.scale = (uint8_t)appearance->scale;
     /* A key that is NULL or empty keeps the base file. */
-    if (look->model != NULL && look->model[0] != 0) {
+    if (appearance->model != NULL && appearance->model[0] != 0) {
         registry = client_registry(host, to, ASSET_KIND_MODEL, now_ms, &entry);
-        number = registry != NULL ? asset_registry_find_key(registry, look->model) : -1;
+        number = registry != NULL ? asset_registry_find_key(registry, appearance->model) : -1;
         if (number < 0)
             return 0;
         wire.model = (uint16_t)number;
     }
-    if (look->texture != NULL && look->texture[0] != 0) {
+    if (appearance->texture != NULL && appearance->texture[0] != 0) {
         registry = client_registry(host, to, ASSET_KIND_TEXTURE, now_ms, &entry);
-        number = registry != NULL ? asset_registry_find_key(registry, look->texture) : -1;
+        number = registry != NULL ? asset_registry_find_key(registry, appearance->texture) : -1;
         if (number < 0)
             return 0;
         wire.texture = (uint16_t)number;
     }
-    if (entry == NULL && (entry = scene_entry(host, to, now_ms)) == NULL)
-        return 0;
-    length = wire_look_write(out, WIRE_GAME_PACKET_MAX, &wire);
-    return length > 0 && budget_take(entry, BUDGET_SCENE, now_ms) ? length : 0;
+    length = wire_appearance_write(out, WIRE_GAME_PACKET_MAX, &wire);
+    return length > 0 && budget_take(entry, BUDGET_SCENE, now_ms) ? state_keep(host, entry, out, length, now_ms) : 0;
 }
 
 size_t host_set_camera(Host *host, const HostAddress *to, const HostCamera *camera, uint64_t now_ms,
@@ -771,49 +905,40 @@ size_t host_set_camera(Host *host, const HostAddress *to, const HostCamera *came
     return length > 0 && budget_take(entry, BUDGET_SCENE, now_ms) ? length : 0;
 }
 
-size_t host_set_tint(Host *host, const HostAddress *to, const HostTint *tint, uint64_t now_ms,
-                     uint8_t out[WIRE_GAME_PACKET_MAX])
+size_t host_set_world(Host *host, const HostAddress *to, const HostWorld *world, uint64_t now_ms,
+                      uint8_t out[WIRE_GAME_PACKET_MAX])
 {
-    WireTint wire;
+    WireWorld wire;
     Entry *entry;
     size_t length;
     int i;
 
-    if (host == NULL || to == NULL || tint == NULL || out == NULL || tint->tenths < 0 || tint->tenths > 65535 || !bytes_ok(tint->rgba, 4))
+    if (host == NULL || to == NULL || world == NULL || out == NULL || world->part < 0 || world->part > 255 || world->tenths < 0 ||
+        world->tenths > 65535 || (world->clear != 0 && world->clear != 1) || !bytes_ok(world->color, 4))
         return 0;
     entry = scene_entry(host, to, now_ms);
     if (entry == NULL)
         return 0;
     memset(&wire, 0, sizeof wire);
-    for (i = 0; i < 4; i++)
-        wire.rgba[i] = (uint8_t)tint->rgba[i];
-    wire.tenths = (uint16_t)tint->tenths;
-    length = wire_tint_write(out, WIRE_GAME_PACKET_MAX, &wire);
-    return length > 0 && budget_take(entry, BUDGET_SCENE, now_ms) ? length : 0;
-}
-
-size_t host_set_sky(Host *host, const HostAddress *to, const HostSky *sky, uint64_t now_ms,
-                    uint8_t out[WIRE_GAME_PACKET_MAX])
-{
-    WireSky wire;
-    Entry *entry;
-    size_t length;
-    int i;
-
-    if (host == NULL || to == NULL || sky == NULL || out == NULL || sky->kind < 0 || sky->kind > 255 ||
-        sky->tenths < 0 || sky->tenths > 65535 || !bytes_ok(sky->color, 3))
-        return 0;
-    entry = scene_entry(host, to, now_ms);
-    if (entry == NULL)
-        return 0;
-    memset(&wire, 0, sizeof wire);
-    wire.kind = (uint8_t)sky->kind;
-    wire.value = sky->value;
-    for (i = 0; i < 3; i++)
-        wire.color[i] = (uint8_t)sky->color[i];
-    wire.tenths = (uint16_t)sky->tenths;
-    length = wire_sky_write(out, WIRE_GAME_PACKET_MAX, &wire);
-    return length > 0 && budget_take(entry, BUDGET_SCENE, now_ms) ? length : 0;
+    wire.part = (uint8_t)world->part;
+    wire.has_value = !world->clear;
+    if (wire.has_value) {
+        wire.tenths = (uint16_t)world->tenths;
+        for (i = 0; i < 4; i++)
+            wire.color[i] = (uint8_t)world->color[i];
+        /* The value is a distance or an hour. A number outside the range of the wire goes to the writer as an error. */
+        if (world->part == WIRE_WORLD_FOG) {
+            if (!(world->value >= 0.0f && world->value < 65000.0f))
+                return 0;
+            wire.number = (uint16_t)(world->value + 0.5f);
+        } else if (world->part == WIRE_WORLD_HOUR) {
+            if (!(world->value >= 0.0f && world->value < WIRE_HOURS_PER_DAY))
+                return 0;
+            wire.number = (uint16_t)(world->value * 100.0f + 0.5f);
+        }
+    }
+    length = wire_world_write(out, WIRE_GAME_PACKET_MAX, &wire);
+    return length > 0 && budget_take(entry, BUDGET_SCENE, now_ms) ? state_keep(host, entry, out, length, now_ms) : 0;
 }
 
 size_t host_set_marker(Host *host, const HostAddress *to, const HostMarker *marker, uint64_t now_ms,
@@ -845,7 +970,7 @@ size_t host_set_marker(Host *host, const HostAddress *to, const HostMarker *mark
         memcpy(wire.text, marker->text, length);
     }
     length = wire_marker_write(out, WIRE_GAME_PACKET_MAX, &wire);
-    return length > 0 && budget_take(entry, BUDGET_SCENE, now_ms) ? length : 0;
+    return length > 0 && budget_take(entry, BUDGET_SCENE, now_ms) ? state_keep(host, entry, out, length, now_ms) : 0;
 }
 
 static int style_fill(WireStyle *wire, const HostStyle *style)
@@ -909,7 +1034,7 @@ size_t host_set_tag(Host *host, const HostAddress *to, const HostTag *tag, uint6
         memcpy(wire.text, tag->text, length);
     }
     length = wire_tag_write(out, WIRE_GAME_PACKET_MAX, &wire);
-    return length > 0 && budget_take(entry, BUDGET_TAG, now_ms) ? length : 0;
+    return length > 0 && budget_take(entry, BUDGET_TAG, now_ms) ? state_keep(host, entry, out, length, now_ms) : 0;
 }
 
 size_t host_show_tags(Host *host, const HostAddress *to, int first, int count, int hidden, uint64_t now_ms,

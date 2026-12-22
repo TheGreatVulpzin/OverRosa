@@ -223,6 +223,10 @@ HostState host_state(const Host *host, const HostAddress *address);
  * version (docs/protocol.md). */
 int host_peer_api(const Host *host, const HostAddress *address);
 
+/* The features (WIRE_FEATURE_...) that the client at this address named in its answer. It is 0 for an address that is not an
+ * accepted client, and for a client of API 2 or older. */
+uint32_t host_peer_features(const Host *host, const HostAddress *address);
+
 /* ---- the game packets of slice S2 (docs/protocol.md) ----
  *
  * These calls make a packet for one client. The caller sends the bytes to the address of the client on the game
@@ -274,17 +278,34 @@ typedef struct HostEffect {
 size_t host_show_effect(Host *host, const HostAddress *to, const HostEffect *effect, uint64_t now_ms,
                         uint8_t out[WIRE_GAME_PACKET_MAX]);
 
-/* The look of an entity (WireLookEntity) by its number in the game. "model" and "texture" are keys, or NULL for the
- * base file. Both NULL take the look away. */
-typedef struct HostLook {
+/* The appearance of an entity (WireAppearance, packet 0x71): a body of the catalog of its kind (0 is the default body), a set of
+ * materials, a mask of the parts (has_parts 0 keeps the default of the record) and a scale in 1/64 (0 keeps the scale of the record).
+ * "model" and "texture" are keys of a model and of a picture of a mod, or NULL for the base file (a human takes no model). The body, the skin and everything else at 0 or NULL take the appearance away. The host checks the numbers against the limits of the
+ * packet and sends only to a client that named WIRE_FEATURE_APPEARANCE. The game checks the body against its own catalog. */
+typedef struct HostAppearance {
     int entity;
     int index;
+    int body;
+    int skin;
+    int has_parts;
+    unsigned parts;
+    unsigned show; /* parts to add to the base: "parts", else the default of the record. 0 means none */
+    unsigned hide; /* parts to take from the base after "show". 0 means none. No bit in both */
+    int scale;
     const char *model;
     const char *texture;
-} HostLook;
+} HostAppearance;
 
-size_t host_set_look(Host *host, const HostAddress *to, const HostLook *look, uint64_t now_ms,
-                     uint8_t out[WIRE_GAME_PACKET_MAX]);
+size_t host_set_appearance(Host *host, const HostAddress *to, const HostAppearance *appearance, uint64_t now_ms,
+                           uint8_t out[WIRE_GAME_PACKET_MAX]);
+
+/* The states that a client has not confirmed (the packet WIRE_TYPE_STATE_ACK). A state packet that a call above makes (the appearance, the
+ * world, the marker and the tag) gets the item "sequence" when the client named WIRE_FEATURE_STATE_ACK, and the host keeps it. The
+ * server calls host_poll_states often (every tick is fine) until it returns 0: each call gives the next packet that is due again, with the
+ * address of its client in "to". The server sends the bytes to that address. The waits grow from 250 ms to 2 s. The host stops at the ack, at a
+ * new state of the same key, at the end of the time of the state, when the client leaves, and after 60 s. A client holds at most 64 states.
+ * A client that did not name the feature gets each packet once, as before. */
+size_t host_poll_states(Host *host, uint64_t now_ms, HostAddress *to, uint8_t out[WIRE_GAME_PACKET_MAX]);
 
 typedef struct HostCamera {
     int kind; /* WireCameraKind */
@@ -298,23 +319,20 @@ typedef struct HostCamera {
 size_t host_set_camera(Host *host, const HostAddress *to, const HostCamera *camera, uint64_t now_ms,
                        uint8_t out[WIRE_GAME_PACKET_MAX]);
 
-typedef struct HostTint {
-    int rgba[4];
+/* One part of the world (WireWorldPart): the fog, the ambient light, the hour of the day or a color over the screen. The part is the key
+ * of the state, so the parts do not replace each other. "clear" 1 takes the part away. "tenths" is the time in tenths of a second, and 0
+ * keeps the part until the server changes it or clears it. Fog: "value" is the distance and "color" the color. Ambient: "color". Hour:
+ * "value" is the hour, from 0 up to 24. Tint: "color" has four numbers and the alpha is from 1 to 200. */
+typedef struct HostWorld {
+    int part;
+    int clear;
     int tenths;
-} HostTint;
-
-size_t host_set_tint(Host *host, const HostAddress *to, const HostTint *tint, uint64_t now_ms,
-                     uint8_t out[WIRE_GAME_PACKET_MAX]);
-
-typedef struct HostSky {
-    int kind; /* WireSkyKind */
     float value;
-    int color[3];
-    int tenths;
-} HostSky;
+    int color[4];
+} HostWorld;
 
-size_t host_set_sky(Host *host, const HostAddress *to, const HostSky *sky, uint64_t now_ms,
-                    uint8_t out[WIRE_GAME_PACKET_MAX]);
+size_t host_set_world(Host *host, const HostAddress *to, const HostWorld *world, uint64_t now_ms,
+                      uint8_t out[WIRE_GAME_PACKET_MAX]);
 
 typedef struct HostMarker {
     int kind; /* WireMarkerKind */

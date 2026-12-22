@@ -5,14 +5,41 @@
  *   env NAME=VALUE              set an environment variable of the process (for example SR_SKIN_BODY=ds)
  *   click TEXT                  click the menu item with this text
  *   wait FRAMES                 wait until the game screen shows, then for this many frames (use it after "click Demo")
+ *   appearance INDEX BODY [SKIN]
+ *                               set the appearance of the human INDEX (body number from 1, 0 is the default body), as a packet 0x4E of a server does
  *   spawn_human DISTANCE DOWN   one more human, DISTANCE units in front of the camera and DOWN units under it, facing the camera
  *   shot NAME                   take a capture
- *   spawn_car N                 N cars (the first six kinds in turn) in rows in front of the camera, for a scene with more load
+ *   spawn_car N [FIRST COUNT [DRIVERS]]
+ *                               N vehicles in rows in front of the camera, for a scene with more load. The kinds are FIRST to FIRST + COUNT - 1 in turn
+ *                               (0 to 5 cars, 6 beamer, 7 van, 8 minivan, 9 truck, 10 trailer, 11 helicopter, 12 train; the default is 0 and 6). With DRIVERS at 1
+ *                               a human with no player sits in the driver seat of each car, van and truck.
  *   spawn_crowd N               N humans with no player in rows in front of the camera, for a scene with more load
+ *   cruise FRAMES SPEED UP PITCH
+ *                               fly the free camera straight ahead for FRAMES frames, SPEED units a frame, UP units above the local human, looking PITCH degrees
+ *                               down. The first cruise of a script starts behind the local human, and the next ones go on from where the camera is. The
+ *                               things that spawn_car and spawn_crowd put in front of the camera are then in the picture, and the camera passes by them.
+ *   cleanup                     remove every vehicle and every human but the local one, so the next part starts from a clean world.
+ *   wreck EVERY                 every EVERY-th vehicle breaks by itself: all its windows turn into glass, its tires go flat and its panels fall off
+ *   explode YANK UP             every vehicle blows up: each part of it flies away from the middle of the vehicle at a speed up to YANK and UP upward (0 to 1),
+ *                               its windows break, its tires go flat, its panels fall off, and its health is 0
+ *   buy MENU CHOICE             press a choice of a menu of the local player, as a click does: MENU is 3 (buy), 4 (weapons), 5 (ammo), 6 (vehicles) or 7
+ *                               (equipment), CHOICE the number of the button. It takes three frames.
+ *   blast YANK UP               one hard pull, in one frame: every car and every human but the local one gets a speed of YANK (0 to 1) toward a point above
+ *                               the rows of a load (the singularity) and UP (0 to 1) upward, each with a little spread so the load breaks apart. The humans go
+ *                               limp (ragdoll) and every window of every car breaks into glass. A speed is in units a tick: 0.3 up throws a body about 16 units high.
+ *   chaos FRAMES PULL LIFT SWIRL [RADIUS HEIGHT TURNS]
+ *                               for FRAMES frames, move the same things: each frame adds PULL (0 to 0.05) toward the singularity, LIFT (0 to 0.05) upward and
+ *                               SWIRL (0 to 0.05) around it, and the humans stay limp. With RADIUS, HEIGHT and TURNS the free camera flies through it: it
+ *                               circles the singularity TURNS times, passes close to the middle (RADIUS is the widest distance), and rises and falls up to HEIGHT
+ *                               units, always looking at the singularity. It makes a load that moves, so the solver has real work, with contacts that change.
+ *                               Use both after spawn_car and spawn_crowd.
  *   teleport DX DY DZ           move the local human by DX DY DZ (world axes, in units) from where it is now. Every bone moves by the same
  *                               amount and keeps its speed, so the body is whole at the new place. Use a wait after it so the body settles.
  *   gametype N                  set the game mode (0 and 2 are the demos, 3 the round, 4 the world) before the host screen starts the game. Use it
  *                               between "click Host" and the last "click Start"
+ *   sun DEG                     set the angle of the sun from straight up, 0 to 90 degrees (a low sun gives long shadows and a red light), while the game runs
+ *   shadows MODELS BUILDINGS INTERIORS
+ *                               set the three shadow buttons of the options (1 on, 0 off) while the game runs
  *   look YAW PITCH              turn the view of the local player, in degrees (yaw -180 to 180, pitch -90 to 90, a negative pitch looks up)
  *   aim                         raise the held weapon, as the mouse wheel does twice
  *   view first|third            third is the debug view of the key X: the camera is 4 units behind the head and does not turn, so a turn
@@ -50,6 +77,8 @@
  *   leave editor                leave a building of the editor (click Editor, click a building) for the list and then for the main menu
  */
 int createhuman(float *pos, float *rot, int player);
+void deletehuman(uint32_t human);
+void deleteobject(int object);
 int createobject(int type, const vec3 *pos, const vec3 *vel, const vec3 rot[3], int color);
 
 enum { SCRIPT_MAX_LINES = 256, SCRIPT_LINE_SIZE = 160 };
@@ -57,7 +86,7 @@ enum { SCRIPT_MAX_LINES = 256, SCRIPT_LINE_SIZE = 160 };
 typedef struct ScriptStep {
     char word[16];
     char text[SCRIPT_LINE_SIZE];
-    float a, b, c, d, e;
+    float a, b, c, d, e, f;
     int count;
     int every;
 } ScriptStep;
@@ -69,6 +98,8 @@ static float script_teleport[3];
 static int script_spawn_count, script_gametype;
 static float script_yaw, script_pitch, script_turn;
 static int script_third, script_view_player;
+extern double cl_sun_tilt_test;
+extern int cl_shadow_models, cl_shadow_buildings, cl_shadow_interiors;
 static float script_cam_angle, script_cam_dist, script_cam_up;
 static int script_cam_follow;
 static float script_fly[3], script_fly_yaw;
@@ -266,15 +297,38 @@ static void script_load_place(int k, vec3 *at, vec3 rot[3])
     rot[0].z = rot[1].x * rot[2].y - rot[1].y * rot[2].x;
 }
 
+/* The game has 16384 bonds and 16384 particles. A vehicle costs about 100 bonds and a human about 30. Past the limit createbond writes outside the table and the
+ * game crashes, so a spawn step stops at this number and says so. */
+#define SCRIPT_BOND_LIMIT 14500
+
+static int script_spawn_first, script_spawn_kinds, script_spawn_drivers;
+
 static void script_cars_task(void)
 {
     int k;
 
     for (k = 0; k < script_spawn_count; k++) {
         vec3 at, rot[3];
+        const int kind = script_spawn_first + k % script_spawn_kinds;
+        int object;
+
+        if (sr_numofbonds > SCRIPT_BOND_LIMIT) {
+            fprintf(stderr, "SMOKE script spawn_car stopped at %d of %d: %d bonds\n", k, script_spawn_count, sr_numofbonds);
+            return;
+        }
 
         script_load_place(k, &at, rot);
-        createobject(k % 6, &at, NULL, rot, 0);
+        object = createobject(kind, &at, NULL, rot, 0);
+        if (script_spawn_drivers && object >= 0 && kind <= 10 && kind != 10) {
+            /* A human with no player at the place of the driver, and the seat marked as taken. humansimulation then holds it in the seat. */
+            const int human = createhuman(&at.x, &rot[0].x, -1);
+
+            if (human >= 0) {
+                sr_humans[human].vehicle_id = object;
+                sr_humans[human].vehicle_seat = 0;
+                sr_objects[object].driver = human;
+            }
+        }
     }
 }
 
@@ -285,9 +339,365 @@ static void script_crowd_task(void)
     for (k = 0; k < script_spawn_count; k++) {
         vec3 at, rot[3];
 
+        if (sr_numofbonds > SCRIPT_BOND_LIMIT) {
+            fprintf(stderr, "SMOKE script spawn_crowd stopped at %d of %d: %d bonds\n", k, script_spawn_count, sr_numofbonds);
+            return;
+        }
         script_load_place(k, &at, rot);
         createhuman(&at.x, &rot[0].x, -1);
     }
+}
+
+/* The "blast" and "chaos" steps. The singularity is above the middle of the rows of a load. Every car particle and every bone of a human gets a
+ * push toward it, upward and around it. The speed is capped, so the load stays in the scene and does not fly away. */
+extern volatile int frame_log_phase; /* setup/frame_log.h: the part of the script, written in the frame log */
+static float script_chaos[3];
+static float script_chaos_camera[3]; /* radius, height, turns: radius 0 leaves the camera alone */
+static int script_chaos_frame, script_chaos_frames;
+static float script_chaos_turn0, script_chaos_turn_end; /* the turn of the camera goes on from one chaos step to the next */
+static int script_chaos_camera_on;
+static float script_blast[2];
+static int script_parse_got; /* the number of values that the parser read in a step with optional values */
+static vec3 script_chaos_point;
+static int script_chaos_point_set;
+
+void __cdecl createwindowsprites(int object, int face, const vec3 *hit, const vec3 *impulse);
+
+/* The singularity is in front of the camera, in the middle of what it looks at, so the yank and the fall are in the picture and not only in the sound.
+ * The rows of a load start 15 units in front of the camera, so the point is a little behind the far rows, and a little above the middle of the view. */
+static void script_chaos_find_point(void)
+{
+    const vec3 *turn = cl_data_audio_camera.rot;
+
+    if (script_chaos_point_set || script_chaos_camera_on)
+        return;
+    script_chaos_point.x = cl_data_audio_camera.pos.x - turn[2].x * 26.0f;
+    script_chaos_point.y = cl_data_audio_camera.pos.y - turn[2].y * 26.0f + 3.0f;
+    script_chaos_point.z = cl_data_audio_camera.pos.z - turn[2].z * 26.0f;
+    script_chaos_point_set = 1;
+    fprintf(stderr, "SMOKE script chaos point=%f %f %f\n", script_chaos_point.x, script_chaos_point.y, script_chaos_point.z);
+}
+
+static void script_chaos_push(vec3 *vel, const vec3 *pos)
+{
+    float dx = script_chaos_point.x - pos->x, dy = script_chaos_point.y - pos->y, dz = script_chaos_point.z - pos->z;
+    float length = sqrtf(dx * dx + dy * dy + dz * dz), speed;
+
+    if (length < 1.0f)
+        length = 1.0f;
+    dx /= length;
+    dy /= length;
+    dz /= length;
+    vel->x += dx * script_chaos[0] - dz * script_chaos[2];
+    vel->y += dy * script_chaos[0] + script_chaos[1];
+    vel->z += dz * script_chaos[0] + dx * script_chaos[2];
+    speed = sqrtf(vel->x * vel->x + vel->y * vel->y + vel->z * vel->z);
+    if (speed > 1.0f) {
+        vel->x /= speed;
+        vel->y /= speed;
+        vel->z /= speed;
+    }
+}
+
+/* A spread from 0 to 1 that depends only on the number of the thing, so two runs of a script are the same. */
+static float script_spread(int number)
+{
+    unsigned word = (unsigned)number * 2654435761u + 12345u;
+
+    word ^= word >> 15;
+    word *= 2246822519u;
+    word ^= word >> 13;
+    return (float)(word & 0xffffu) / 65535.0f;
+}
+
+/* One hard pull. Every window of a car breaks into glass. */
+static void script_blast_push(vec3 *vel, const vec3 *pos, int number)
+{
+    const float dx = script_chaos_point.x - pos->x, dz = script_chaos_point.z - pos->z;
+    float length = sqrtf(dx * dx + dz * dz);
+
+    if (length < 1.0f)
+        length = 1.0f;
+    vel->x = dx / length * script_blast[0] * (0.5f + script_spread(number));
+    vel->z = dz / length * script_blast[0] * (0.5f + script_spread(number + 7919));
+    vel->y = script_blast[1] * (0.5f + script_spread(number + 104729));
+}
+
+static void script_blast_task(void)
+{
+    const int local = sr_players[cl_data_audio_camera.player >= 0 ? cl_data_audio_camera.player : 0].human_id;
+    int i, j, face, broken = 0;
+
+    script_chaos_find_point();
+    for (i = 0; i < SR_HUMAN_CAPACITY; i++) {
+        Human *human = &sr_humans[i];
+
+        if (!human->active || i == local)
+            continue;
+        human->stun_timer = 600;
+        for (j = 0; j < 15; j++)
+            script_blast_push(&human->bones[j].vel, &human->bones[j].pos, i * 16 + j);
+    }
+    for (i = 0; i < SR_OBJECT_CAPACITY; i++) {
+        Object *object = &sr_objects[i];
+        vec3 impulse;
+
+        if (!object->active)
+            continue;
+        for (j = 0; j < object->num_particles; j++)
+            script_blast_push(&sr_particles[object->particles[j]].vel, &sr_particles[object->particles[j]].pos, 4000 + i * 64 + j);
+        impulse.x = (script_chaos_point.x - object->pos.x) * 0.002f;
+        impulse.y = script_blast[1] * 0.2f;
+        impulse.z = (script_chaos_point.z - object->pos.z) * 0.002f;
+        for (face = 0; face < object->num_faces && face < 272; face++) {
+            if (object->faces[face].is_window && object->faces[face].health > 0) {
+                object->faces[face].health = 0;
+                if (object->type < 10)
+                    createwindowsprites(i, face, &object->pos, &impulse);
+                broken++;
+            }
+        }
+    }
+    fprintf(stderr, "SMOKE script blast windows=%d\n", broken);
+}
+
+/* One frame of the free camera of the "chaos" step: it circles the singularity, goes close to the middle twice in a turn, and rises and falls. */
+static void script_chaos_camera_task(void)
+{
+    InputCamera *camera = &((InputCamera *)sr_data_camera)[0];
+    const float turn = script_chaos_turn0 + 6.2831853f * script_chaos_camera[2] * (float)script_chaos_frame / (float)script_chaos_frames;
+    const float radius = script_chaos_camera[0] * (0.45f + 0.55f * (0.5f + 0.5f * cosf(turn * 2.0f)));
+    const float height = script_chaos_camera[1] * (0.5f + 0.5f * sinf(turn * 3.0f));
+    float dx, dz;
+
+    cl_data_audio_camera.player = -1;
+    sr_data_game.death_camera_ticks = 0;
+    camera->pos.x = script_chaos_point.x + sinf(turn) * radius;
+    camera->pos.z = script_chaos_point.z + cosf(turn) * radius;
+    camera->pos.y = script_chaos_point.y - 4.0f + height;
+    dx = script_chaos_point.x - camera->pos.x;
+    dz = script_chaos_point.z - camera->pos.z;
+    camera->yaw = atan2f(dx, -dz);
+    camera->pitch = atan2f(camera->pos.y - script_chaos_point.y, sqrtf(dx * dx + dz * dz) + 0.01f);
+    camera->zoom = camera->zoom_target = 0.0f;
+}
+
+/* A camera that changes mode does not cut: it slides from where it was to where the new mode puts it, in SCRIPT_BLEND frames, with a smooth start and end.
+ * script_camera_capture keeps the pose, and script_camera_blend mixes it into the pose that a mode just wrote. */
+#define SCRIPT_BLEND 25
+static float script_blend_from[5]; /* x, y, z, yaw, pitch */
+static int script_blend_left;
+
+static void script_camera_capture(void)
+{
+    InputCamera *camera = &((InputCamera *)sr_data_camera)[0];
+
+    script_blend_from[0] = cl_data_audio_camera.pos.x;
+    script_blend_from[1] = cl_data_audio_camera.pos.y;
+    script_blend_from[2] = cl_data_audio_camera.pos.z;
+    script_blend_from[3] = camera->yaw;
+    script_blend_from[4] = camera->pitch;
+    script_blend_left = SCRIPT_BLEND;
+}
+
+static void script_camera_blend(InputCamera *camera)
+{
+    float k, turn;
+
+    if (script_blend_left <= 0)
+        return;
+    k = 1.0f - (float)script_blend_left / (float)SCRIPT_BLEND;
+    k = k * k * (3.0f - 2.0f * k);
+    camera->pos.x = script_blend_from[0] + (camera->pos.x - script_blend_from[0]) * k;
+    camera->pos.y = script_blend_from[1] + (camera->pos.y - script_blend_from[1]) * k;
+    camera->pos.z = script_blend_from[2] + (camera->pos.z - script_blend_from[2]) * k;
+    turn = camera->yaw - script_blend_from[3];
+    while (turn > 3.14159265f)
+        turn -= 6.2831853f;
+    while (turn < -3.14159265f)
+        turn += 6.2831853f;
+    camera->yaw = script_blend_from[3] + turn * k;
+    camera->pitch = script_blend_from[4] + (camera->pitch - script_blend_from[4]) * k;
+    script_blend_left--;
+}
+
+static float script_cruise[3]; /* speed, up, pitch in radians */
+static float script_cruise_pos[2], script_cruise_yaw; /* where the cruise is: the camera shows it through the blend */
+static int script_cruise_started;
+
+/* One frame of the "cruise" step: the free camera moves along the way it looks. The first frame is a cut, with no slide: the scene goes from the view
+ * of the player to a view over the city. */
+static void script_cruise_task(void)
+{
+    InputCamera *camera = &((InputCamera *)sr_data_camera)[0];
+    const int human_id = sr_players[script_view_player >= 0 ? script_view_player : 0].human_id;
+
+    if (!script_cruise_started) {
+        const vec3 *turn = cl_data_audio_camera.rot;
+        vec3 forward;
+
+        showcase_flat(-turn[2].x, -turn[2].z, &forward);
+        if (human_id >= 0) {
+            script_cruise_pos[0] = sr_humans[human_id].bones[0].pos.x - forward.x * 6.0f;
+            script_cruise_pos[1] = sr_humans[human_id].bones[0].pos.z - forward.z * 6.0f;
+            script_orbit_ground = sr_humans[human_id].bones[0].pos.y;
+        }
+        script_cruise_yaw = atan2f(forward.x, -forward.z);
+        script_cruise_started = 1;
+    }
+    cl_data_audio_camera.player = -1;
+    sr_data_game.death_camera_ticks = 0;
+    script_cruise_pos[0] += sinf(script_cruise_yaw) * script_cruise[0];
+    script_cruise_pos[1] -= cosf(script_cruise_yaw) * script_cruise[0];
+    camera->pos.x = script_cruise_pos[0];
+    camera->pos.z = script_cruise_pos[1];
+    camera->pos.y = script_orbit_ground + script_cruise[1];
+    camera->yaw = script_cruise_yaw;
+    camera->pitch = script_cruise[2];
+    camera->zoom = camera->zoom_target = 0.0f;
+    script_camera_blend(camera);
+}
+
+/* Break a vehicle: its windows turn into glass, its tires go flat, and (with panels) its panels fall off. */
+static void script_wreck_object(int i, int panels, const vec3 *impulse)
+{
+    Object *object = &sr_objects[i];
+    const ObjectType *type = &sr_data_objecttype[object->type];
+    int face, wheel;
+
+    for (face = 0; face < object->num_faces && face < 272; face++) {
+        if (object->faces[face].is_window && object->faces[face].health > 0) {
+            object->faces[face].health = 0;
+            /* The trailer, the helicopter and the train have no modeled windows, and the glass code reads the model of the window. */
+            if (object->type < 10)
+                createwindowsprites(i, face, &object->pos, impulse);
+        } else if (panels) {
+            object->faces[face].health = 0;
+        }
+    }
+    for (wheel = 0; wheel < type->num_wheels && wheel < 8; wheel++) {
+        object->wheels[wheel].deflated = 1;
+        object->wheels[wheel].radius *= 0.7f;
+    }
+}
+
+static int script_wreck_every;
+static float script_explode[2];
+
+static void script_wreck_task(void)
+{
+    int i, seen = 0, broken = 0;
+    const vec3 none = { 0.0f, 0.05f, 0.0f };
+
+    for (i = 0; i < SR_OBJECT_CAPACITY; i++) {
+        if (!sr_objects[i].active)
+            continue;
+        if (seen++ % script_wreck_every == 0) {
+            script_wreck_object(i, 1, &none);
+            broken++;
+        }
+    }
+    fprintf(stderr, "SMOKE script wreck vehicles=%d\n", broken);
+}
+
+static void script_explode_task(void)
+{
+    int i, j, blown = 0;
+
+    for (i = 0; i < SR_OBJECT_CAPACITY; i++) {
+        Object *object = &sr_objects[i];
+        vec3 impulse = { 0.0f, 0.1f, 0.0f };
+
+        if (!object->active)
+            continue;
+        for (j = 0; j < object->num_particles; j++) {
+            Particle *particle = &sr_particles[object->particles[j]];
+            float dx = particle->pos.x - object->pos.x, dz = particle->pos.z - object->pos.z;
+            float length = sqrtf(dx * dx + dz * dz);
+
+            if (length < 0.2f) {
+                dx = script_spread(i * 64 + j) - 0.5f;
+                dz = script_spread(i * 64 + j + 3331) - 0.5f;
+                length = sqrtf(dx * dx + dz * dz) + 0.01f;
+            }
+            particle->vel.x = dx / length * script_explode[0] * (0.5f + script_spread(i * 64 + j + 11));
+            particle->vel.z = dz / length * script_explode[0] * (0.5f + script_spread(i * 64 + j + 22));
+            particle->vel.y = script_explode[1] * (0.5f + script_spread(i * 64 + j + 33));
+        }
+        script_wreck_object(i, 1, &impulse);
+        object->health = 0;
+        blown++;
+    }
+    for (i = 0; i < SR_HUMAN_CAPACITY; i++)
+        if (sr_humans[i].active && sr_humans[i].vehicle_id >= 0)
+            sr_humans[i].stun_timer = 600;
+    fprintf(stderr, "SMOKE script explode vehicles=%d\n", blown);
+}
+
+static int script_buy_menu, script_buy_choice, script_buy_phase;
+
+static void script_buy_task(void)
+{
+    Player *player = &sr_players[cl_data_audio_camera.player >= 0 ? cl_data_audio_camera.player : 0];
+
+    if (script_buy_phase == 0)
+        player->menu = script_buy_menu;
+    else if (script_buy_phase == 1)
+        player->menu_action = script_buy_choice;
+    fprintf(stderr, "SMOKE script buy phase=%d menu=%d money=%d\n", script_buy_phase, player->menu, player->money);
+}
+
+/* Remove every vehicle and every human but the local one, so the next part of a script starts from a clean world. The humans go first, because a human
+ * in a seat points at its vehicle. The glass and the other free particles die by themselves. */
+static void script_cleanup_task(void)
+{
+    const int local = sr_players[script_view_player >= 0 ? script_view_player : 0].human_id;
+    int i, humans = 0, objects = 0;
+
+    for (i = 0; i < SR_HUMAN_CAPACITY; i++) {
+        if (!sr_humans[i].active || i == local)
+            continue;
+        deletehuman((uint32_t)i);
+        humans++;
+    }
+    for (i = 0; i < SR_OBJECT_CAPACITY; i++) {
+        if (!sr_objects[i].active)
+            continue;
+        deleteobject(i);
+        objects++;
+    }
+    script_cruise_started = 0; /* the next cruise cuts to a new place */
+    fprintf(stderr, "SMOKE script cleanup humans=%d vehicles=%d bonds=%d\n", humans, objects, sr_numofbonds);
+}
+
+static void script_chaos_task(void)
+{
+    const int local = sr_players[cl_data_audio_camera.player >= 0 ? cl_data_audio_camera.player : 0].human_id;
+    int i, j;
+
+    script_chaos_find_point();
+    for (i = 0; i < SR_HUMAN_CAPACITY; i++) {
+        Human *human = &sr_humans[i];
+
+        if (!human->active || i == local)
+            continue;
+        human->stun_timer = 600;
+        for (j = 0; j < 15; j++)
+            script_chaos_push(&human->bones[j].vel, &human->bones[j].pos);
+    }
+    for (i = 0; i < SR_OBJECT_CAPACITY; i++) {
+        Object *object = &sr_objects[i];
+
+        if (!object->active)
+            continue;
+        for (j = 0; j < object->num_particles; j++) {
+            Particle *particle = &sr_particles[object->particles[j]];
+
+            script_chaos_push(&particle->vel, &particle->pos);
+        }
+    }
+    if (script_chaos_camera[0] > 0.0f)
+        script_chaos_camera_task();
 }
 
 /* On the main thread: move all the bones of the local human by script_teleport. */
@@ -346,7 +756,7 @@ static void script_spawn_task(void)
     rot[0].x = rot[1].y * rot[2].z - rot[1].z * rot[2].y;
     rot[0].y = rot[1].z * rot[2].x - rot[1].x * rot[2].z;
     rot[0].z = rot[1].x * rot[2].y - rot[1].y * rot[2].x;
-    createhuman(&at.x, &rot[0].x, 1);
+    fprintf(stderr, "SMOKE HUMAN spawned index=%d\n", createhuman(&at.x, &rot[0].x, 1));
 }
 
 /* The bit mask of a list of keys such as w+space, or -1 when a name is not known. */
@@ -437,9 +847,45 @@ static int script_read(const char *path)
                    fabsf(step->a) <= 2000.0f && fabsf(step->b) <= 2000.0f && fabsf(script_cam_up) <= 2000.0f) {
             /* The third number goes in the integer field, in thousandths, as the freecam step does. */
             step->count = (int)(script_cam_up * 1000.0f);
-        } else if ((!strcmp(step->word, "spawn_car") || !strcmp(step->word, "spawn_crowd")) && sscanf(text, "%d", &step->count) == 1 &&
+        } else if (!strcmp(step->word, "cruise") && sscanf(text, "%d %f %f %f", &step->count, &step->a, &step->b, &step->c) == 4 && step->count > 0 &&
+                   step->count <= 10000 && step->a >= 0.0f && step->a <= 5.0f && step->b >= 1.0f && step->b <= 300.0f && step->c >= -90.0f &&
+                   step->c <= 90.0f) {
+        } else if (!strcmp(step->word, "wreck") && sscanf(text, "%d", &step->count) == 1 && step->count >= 1 && step->count <= 50) {
+        } else if (!strcmp(step->word, "cleanup") && *text == 0) {
+        } else if (!strcmp(step->word, "explode") && sscanf(text, "%f %f", &step->a, &step->b) == 2 && step->a >= 0.0f && step->a <= 1.0f &&
+                   step->b >= 0.0f && step->b <= 1.0f) {
+        } else if (!strcmp(step->word, "buy") && sscanf(text, "%d %d", &step->count, &script_parse_got) == 2 && step->count >= 3 && step->count <= 11 &&
+                   script_parse_got >= 1 && script_parse_got <= 20) {
+            step->b = (float)script_parse_got; /* the choice; the field "every" belongs to other steps */
+        } else if (!strcmp(step->word, "blast") && sscanf(text, "%f %f", &step->a, &step->b) == 2 && step->a >= 0.0f && step->a <= 1.0f &&
+                   step->b >= 0.0f && step->b <= 1.0f) {
+        } else if (!strcmp(step->word, "chaos") && ((script_parse_got = sscanf(text, "%d %f %f %f %f %f %f", &step->count, &step->a, &step->b, &step->c, &step->d, &step->e, &step->f)) == 4 || script_parse_got == 7) &&
+                   step->count > 0 && step->count <= 100000 && step->a >= 0.0f && step->a <= 0.05f && step->b >= 0.0f && step->b <= 0.05f &&
+                   step->c >= 0.0f && step->c <= 0.05f && (script_parse_got == 4 || (step->d >= 0.0f && step->d <= 500.0f && step->e >= 0.0f &&
+                   step->e <= 500.0f && step->f > 0.0f && step->f <= 50.0f))) {
+            if (script_parse_got == 4)
+                step->d = step->e = step->f = 0.0f;
+        } else if (!strcmp(step->word, "spawn_car") && ((script_parse_got = sscanf(text, "%d %f %f %f", &step->count, &step->a, &step->b, &step->c)) == 1 ||
+                   script_parse_got == 4 || script_parse_got == 3) && step->count > 0 && step->count <= 200) {
+            if (script_parse_got == 1) {
+                step->a = 0.0f;
+                step->b = 6.0f;
+            }
+            if (script_parse_got != 4)
+                step->c = 0.0f;
+            if (step->a < 0.0f || step->a > 12.0f || step->b < 1.0f || step->a + step->b > 13.0f || (step->c != 0.0f && step->c != 1.0f)) {
+                fprintf(stderr, "SMOKE script: line %d is not a step of the grammar\n", number);
+                fclose(file);
+                return 0;
+            }
+        } else if (!strcmp(step->word, "spawn_crowd") && sscanf(text, "%d", &step->count) == 1 &&
                    step->count > 0 && step->count <= 200) {
         } else if (!strcmp(step->word, "gametype") && sscanf(text, "%d", &step->count) == 1 && step->count >= 0 && step->count <= 4) {
+        } else if (!strcmp(step->word, "appearance") && (step->c = 0.0f, sscanf(text, "%f %f %f", &step->a, &step->b, &step->c) >= 2) && step->a >= 0.0f &&
+                   step->a < 4096.0f && step->b >= 0.0f && step->b <= 8.0f && step->c >= 0.0f && step->c < 8.0f) {
+        } else if (!strcmp(step->word, "sun") && sscanf(text, "%f", &step->a) == 1 && step->a >= 0.0f && step->a <= 90.0f) {
+        } else if (!strcmp(step->word, "shadows") && sscanf(text, "%d %f %f", &step->count, &step->b, &step->c) == 3 &&
+                   step->count >= 0 && step->count <= 1 && (step->b == 0.0f || step->b == 1.0f) && (step->c == 0.0f || step->c == 1.0f)) {
         } else if (!strcmp(step->word, "wait") && sscanf(text, "%d", &step->count) == 1 && step->count > 0 && step->count <= 100000) {
         } else if (!strcmp(step->word, "spawn_human") && sscanf(text, "%f %f", &step->a, &step->b) == 2 && step->a > 0.5f &&
                    step->a < 100.0f && step->b > -10.0f && step->b < 10.0f) {
@@ -545,9 +991,10 @@ static int script(void)
             if (!click(step->text))
                 return 0;
         } else if (!strcmp(step->word, "hold")) {
-            InterlockedExchange(&script_held, (LONG)step->b);
+            InterlockedExchange(&script_held_request, (LONG)step->b);
         } else if (!strcmp(step->word, "mark")) {
             strcpy(script_mark_name, step->text);
+            frame_log_phase++;
             script_record_count = 0;
             /* A part that starts while the record is on gets a capture at its start. */
             script_record_since = script_record_every > 0 ? script_record_every : 0;
@@ -582,8 +1029,89 @@ static int script(void)
                 return 0;
         } else if (!strcmp(step->word, "spawn_car") || !strcmp(step->word, "spawn_crowd")) {
             script_spawn_count = step->count;
+            script_spawn_first = (int)step->a;
+            script_spawn_kinds = step->b >= 1.0f ? (int)step->b : 6;
+            script_spawn_drivers = (int)step->c;
             if (!run_on_main(!strcmp(step->word, "spawn_car") ? script_cars_task : script_crowd_task))
                 return 0;
+        } else if (!strcmp(step->word, "cruise")) {
+            int n;
+
+            script_cruise[0] = step->a;
+            script_cruise[1] = step->b;
+            script_cruise[2] = step->c * 3.14159265f / 180.0f;
+            for (n = 0; n < step->count; n++) {
+                if (!run_on_main(script_cruise_task) || !wait_screen(game_screen, 1, 0, STEP_MS, "script cruise") || !script_tick())
+                    return 0;
+            }
+        } else if (!strcmp(step->word, "wreck")) {
+            script_wreck_every = step->count;
+            if (!run_on_main(script_wreck_task))
+                return 0;
+        } else if (!strcmp(step->word, "cleanup")) {
+            if (!run_on_main(script_cleanup_task))
+                return 0;
+        } else if (!strcmp(step->word, "explode")) {
+            script_explode[0] = step->a;
+            script_explode[1] = step->b;
+            if (!run_on_main(script_explode_task))
+                return 0;
+        } else if (!strcmp(step->word, "buy")) {
+            script_buy_menu = step->count;
+            script_buy_choice = (int)step->b;
+            for (script_buy_phase = 0; script_buy_phase < 3; script_buy_phase++) {
+                if (!run_on_main(script_buy_task) || !wait_screen(game_screen, 1, 0, STEP_MS, "script buy") || !script_tick())
+                    return 0;
+            }
+        } else if (!strcmp(step->word, "blast")) {
+            script_blast[0] = step->a;
+            script_blast[1] = step->b;
+            script_chaos_point_set = 0; /* the singularity goes to the load that is in front of the camera now */
+            if (!run_on_main(script_blast_task))
+                return 0;
+        } else if (!strcmp(step->word, "chaos")) {
+            int n;
+
+            script_chaos[0] = step->a;
+            script_chaos[1] = step->b;
+            script_chaos[2] = step->c;
+            script_chaos_camera[0] = step->d;
+            script_chaos_camera[1] = step->e;
+            script_chaos_camera[2] = step->f;
+            script_chaos_frames = step->count;
+            if (step->d > 0.0f) {
+                if (!script_chaos_camera_on) {
+                    script_chaos_point_set = 0;
+                    script_chaos_turn0 = 0.0f;
+                    script_chaos_find_point();
+                    script_camera_capture();
+                } else {
+                    script_chaos_turn0 = script_chaos_turn_end;
+                }
+                script_chaos_camera_on = 1;
+            } else {
+                script_chaos_point_set = 0;
+            }
+            for (n = 0; n < step->count; n++) {
+                script_chaos_frame = n;
+                if (!run_on_main(script_chaos_task) || !wait_screen(game_screen, 1, 0, STEP_MS, "script chaos") || !script_tick())
+                    return 0;
+            }
+        } else if (!strcmp(step->word, "appearance")) {
+            WireAppearance appearance;
+
+            memset(&appearance, 0, sizeof appearance);
+            appearance.entity = WIRE_LOOK_HUMAN;
+            appearance.index = (uint16_t)step->a;
+            appearance.body = (uint8_t)step->b;
+            appearance.skin = (uint8_t)step->c;
+            scene_appearance_force(&appearance);
+        } else if (!strcmp(step->word, "sun")) {
+            cl_sun_tilt_test = step->a;
+        } else if (!strcmp(step->word, "shadows")) {
+            cl_shadow_models = step->count;
+            cl_shadow_buildings = (int)step->b;
+            cl_shadow_interiors = (int)step->c;
         } else if (!strcmp(step->word, "gametype")) {
             script_gametype = step->count;
             if (!run_on_main(script_gametype_task))
@@ -687,23 +1215,23 @@ static int script(void)
             int n, taken = 0;
             char name[SCRIPT_LINE_SIZE + 8];
 
-            InterlockedExchange(&script_held, (LONG)step->b);
+            InterlockedExchange(&script_held_request, (LONG)step->b);
             for (n = 0; n <= step->count; n++) {
                 if (n > 0 && (script_cam_follow ? !run_on_main(script_freecam_task) : 0))
                     return 0;
                 if (step->every > 0 && n % step->every == 0) {
                     snprintf(name, sizeof name, "%s_%d", step->text, taken++);
                     if (!shot(name)) {
-                        InterlockedExchange(&script_held, 0);
+                        InterlockedExchange(&script_held_request, 0);
                         return 0;
                     }
                 }
                 if (n < step->count && (!wait_screen(game_screen, 1, 0, STEP_MS, "script keys") || !script_tick())) {
-                    InterlockedExchange(&script_held, 0);
+                    InterlockedExchange(&script_held_request, 0);
                     return 0;
                 }
             }
-            InterlockedExchange(&script_held, 0);
+            InterlockedExchange(&script_held_request, 0);
         } else if (!strcmp(step->word, "shot")) {
             if (!shot(step->text))
                 return 0;

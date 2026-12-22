@@ -75,7 +75,7 @@ echo "== executables are current"
 [ $build_only -eq 1 ] && exit 0
 
 export SR_SMOKE_HIDDEN=$hidden
-# The capture path must stay short (the driver limits it), so the output is outside the repository.
+# A whole capture path must stay under 260 characters (the limit of Windows for a program with no long path support).
 out_root="${SV_NT_OUT:-/c/svnt}"
 output="$out_root/$kind"
 mkdir -p "$out_root"

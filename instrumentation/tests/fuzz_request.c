@@ -22,9 +22,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 
         (void)wire_type(data + 1, size - 1);
         if (wire_ring_read(data + 1, size - 1, &ring))
-            wire_ring_write(again, &ring);
+            wire_ring_write(again, sizeof again, &ring);
         if (wire_answer_read(data + 1, size - 1, &answer))
-            wire_answer_write(again, &answer);
+            wire_answer_write(again, sizeof again, &answer);
     }
     return 0;
 }

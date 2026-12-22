@@ -428,13 +428,14 @@ static void make_ring(uint8_t out[WIRE_RING_SIZE], uint32_t number, int port, in
     WireRing ring;
     int i;
 
-    ring.api = (uint8_t)ring_api;
+    memset(&ring, 0, sizeof ring);
+    ring.wire_api = (uint8_t)ring_api;
     ring.flags = (uint8_t)flags;
     ring.number = number;
     for (i = 0; i < WIRE_SESSION_SIZE; i++)
         ring.session[i] = (uint8_t)(number + i * 17);
     ring.http_port = (uint16_t)port;
-    wire_ring_write(out, &ring);
+    wire_ring_write(out, WIRE_RING_SIZE, &ring);
 }
 
 /* Start a flow and give it a ring. Set the session that the fake server expects. */
@@ -514,7 +515,7 @@ static void test_ring(void)
     }
     check("ring: from the server", join_flow_packet(&flow, 1, ring, sizeof ring) == 1 && flow.state == JOIN_ANSWERED && sent_count == 1);
     check("ring: the answer", sent_length[0] == WIRE_ANSWER_SIZE && wire_answer_read(sent[0], sent_length[0], &answer) &&
-                                  answer.api == 1 && answer.client[1] == 1 && (answer.flags & WIRE_ANSWER_CAN_LOAD_MAPS) &&
+                                  answer.wire_api == 1 && answer.client[1] == 1 && (answer.flags & WIRE_ANSWER_CAN_LOAD_MAPS) &&
                                   answer.number == 0xAABBCCDDu);
     check("ring: the answer repeats the session", memcmp(answer.session, flow.ring.session, WIRE_SESSION_SIZE) == 0);
     check("ring: the game may not join now", !join_flow_join_allowed(&flow));
@@ -997,7 +998,7 @@ static void test_api(void)
         make_ring(ring, 5, 4242, 1);
         join_flow_packet(&flow, 1, ring, sizeof ring);
         snprintf(label, sizeof label, "api: the answer names the lower version (ring %d)", cases[i].ring);
-        check(label, wire_answer_read(sent[0], sent_length[0], &answer) && answer.api == cases[i].answered &&
+        check(label, wire_answer_read(sent[0], sent_length[0], &answer) && answer.wire_api == cases[i].answered &&
                          flow.api == cases[i].answered);
         check("api: no version for the game before the files are in use", join_flow_api(&flow) == 0);
         flow.state = JOIN_READY;

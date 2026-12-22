@@ -10,16 +10,34 @@
 
 #include "content_limits.h"
 
+/* The type byte after the prefix. The numbers have ranges by role, with room to grow:
+ *   0x00 to 0x3F  the packets of the original game (the join is 2)
+ *   0x40 to 0x4F  control: the handshake and the ack of a state
+ *   0x50 to 0x6F  events: they happen once, and a lost one is not made up (sounds, widgets, effects, camera, text)
+ *   0x70 to 0xEF  states: they stay until they change, so the host sends them again until the client confirms them
+ *   0xF0 to 0xFF  reserved for a change of the whole format
+ * A new packet takes the next free number of its range. */
 #define WIRE_TYPE_JOIN 2
 #define WIRE_TYPE_RING 0x40
 #define WIRE_TYPE_ANSWER 0x41
+#define WIRE_TYPE_STATE_ACK 0x42
+#define WIRE_TYPE_EVENT_FIRST 0x50
+#define WIRE_TYPE_EVENT_LAST 0x6f
+#define WIRE_TYPE_STATE_FIRST 0x70
+#define WIRE_TYPE_STATE_LAST 0xef
+#define WIRE_TYPE_IS_EVENT(type) ((type) >= WIRE_TYPE_EVENT_FIRST && (type) <= WIRE_TYPE_EVENT_LAST)
+#define WIRE_TYPE_IS_STATE(type) ((type) >= WIRE_TYPE_STATE_FIRST && (type) <= WIRE_TYPE_STATE_LAST)
+/* A packet that only a server sends to a client: an event or a state. */
+#define WIRE_TYPE_IS_SCENE(type) (WIRE_TYPE_IS_EVENT(type) || WIRE_TYPE_IS_STATE(type))
 #define WIRE_RING_SIZE 21
 #define WIRE_ANSWER_SIZE 22
 #define WIRE_JOIN_SIZE 46
 /* The version of the protocol. A peer talks the lower of its own version and the version of the other peer.
  * Version 1: the first one. Version 2: the item type is wide in the shop rows and in event 5 (CONTENT_WIRE_WIDE_TYPE_BITS). */
-#define WIRE_API 2
+#define WIRE_API 3
 #define WIRE_API_WIDE_ITEMS 2
+/* Version 3: every packet may carry an item list after its core, and the answer may carry the item "features". */
+#define WIRE_API_ITEM_LIST 3
 #define WIRE_SESSION_SIZE 8
 
 /* Ring flags and answer flags. */
@@ -29,33 +47,51 @@
 #define WIRE_ANSWER_GAME_PACKETS 2
 
 /* The game packets of slice S2. Each one has an exact size. */
-#define WIRE_TYPE_SOUND_AT 0x42
-#define WIRE_TYPE_SOUND_TO 0x43
-#define WIRE_TYPE_WIDGET 0x44
-#define WIRE_SOUND_AT_SIZE 27
-#define WIRE_SOUND_TO_SIZE 15
+/* One sound packet. The optional item WIRE_SOUND_ITEM_PLACE puts the sound in the world. 0x51 stays free. */
+#define WIRE_TYPE_SOUND 0x50
+#define WIRE_TYPE_WIDGET 0x52
+#define WIRE_SOUND_SIZE 15
+#define WIRE_SOUND_ITEM_PLACE 1 /* 3 floats: x, y, z */
 #define WIRE_WIDGET_SIZE 59
 /* The scene packets of slice S2b. */
-#define WIRE_TYPE_EFFECT 0x45
-#define WIRE_TYPE_LOOK 0x46
-#define WIRE_TYPE_CAMERA 0x47
-#define WIRE_TYPE_TINT 0x48
-#define WIRE_TYPE_SKY 0x49
-#define WIRE_TYPE_MARKER 0x4a
-#define WIRE_TYPE_TAG 0x4b
-#define WIRE_TYPE_TEXT 0x4c
-#define WIRE_TYPE_TAG_SHOW 0x4d
-#define WIRE_TYPE_SCENE_LAST WIRE_TYPE_TAG_SHOW
+#define WIRE_TYPE_EFFECT 0x53
+#define WIRE_TYPE_CAMERA 0x54
+#define WIRE_TYPE_TEXT 0x55
+#define WIRE_TYPE_TAG_SHOW 0x56
+/* The states. */
+#define WIRE_TYPE_APPEARANCE 0x70
+#define WIRE_TYPE_WORLD 0x71
+#define WIRE_TYPE_MARKER 0x72
+#define WIRE_TYPE_TAG 0x73
 #define WIRE_EFFECT_SIZE 37
-#define WIRE_LOOK_SIZE 12
 #define WIRE_CAMERA_SIZE 39
-#define WIRE_TINT_SIZE 11
-#define WIRE_SKY_SIZE 15
+#define WIRE_WORLD_SIZE 8
+#define WIRE_WORLD_ITEM_VALUE 1
 #define WIRE_MARKER_SIZE 40
 #define WIRE_TAG_SIZE 70
 #define WIRE_TEXT_SIZE 113
 #define WIRE_TAG_SHOW_SIZE 10
-#define WIRE_GAME_PACKET_MAX WIRE_TEXT_SIZE
+/* The core of 0x71 (appearance): the header, the entity, the index, the body and the skin. The parts and the scale are items. */
+#define WIRE_APPEARANCE_SIZE 10
+/* The largest OverRosa packet. A packet is its core and then its items, so a later version adds fields with no new size rule. */
+#define WIRE_PACKET_MAX 512
+#define WIRE_GAME_PACKET_MAX WIRE_PACKET_MAX
+
+/* The item list. After the fixed core, a packet may carry items: an id (1 byte), a length (1 byte) and the value. An id from 1 to 127
+ * is optional: a reader that does not know it skips it. An id from 128 to 255 is critical: a reader that does not know it refuses the
+ * whole packet. The ids 112 to 127 are reserved as grease: a writer may send one now and then, so every reader is tested against an
+ * unknown item. The id 0 is never used. Each id comes at most once in a packet. A known id with a wrong length makes the packet bad.
+ * The ids 1 to 15 belong to the type of the packet. The ids from 16 up mean the same in every packet. */
+#define WIRE_ITEM_SEQUENCE 16 /* u16: the number of this state of the entity, for the ack of a state packet */
+#define WIRE_ITEM_TOKEN 17 /* 4 bytes: the token of the session, so a packet from outside the session is refused */
+#define WIRE_ITEM_FEATURES 18 /* u32: the features of a peer (ring and answer) */
+#define WIRE_ITEM_GREASE_FIRST 112
+#define WIRE_ITEM_GREASE_LAST 127
+#define WIRE_ITEM_CRITICAL_FIRST 128
+#define WIRE_TOKEN_SIZE 4
+/* The features of a peer. */
+#define WIRE_FEATURE_APPEARANCE 1 /* the client reads the appearance packet 0x71 */
+#define WIRE_FEATURE_STATE_ACK 2 /* the client sends the ack of a state (0x42), and the host sends the state packets again until it comes */
 /* The limits of the fields. A value outside them makes the whole packet bad. */
 #define WIRE_PLACE_MAX 100000.0f
 #define WIRE_GAIN_MAX 1.0f
@@ -74,14 +110,22 @@
 #define WIRE_TAGS_PER_SECOND CONTENT_TAGS_PER_SECOND
 #define WIRE_TEXTS_PER_SECOND CONTENT_TEXT_PER_SECOND
 #define WIRE_SCENE_PER_SECOND CONTENT_SCENE_PER_SECOND
+#define WIRE_SCENE_BURST CONTENT_SCENE_BURST
 
 /* The limits of the scene packets. */
 #define WIRE_EFFECT_COUNT_MAX 32
 #define WIRE_EFFECT_SCALE_MIN 0.1f
 #define WIRE_EFFECT_SCALE_MAX 10.0f
 #define WIRE_LOOK_INDEX_MAX 4096
+/* The limits of an appearance (S5d): the bodies of the catalog of one kind (from 1), the sets of materials of a body (from 0), the bits of the
+ * mask of the parts, and the scale in 1/64 (0 keeps the scale of the record, else 32 to 128 means 0.5 to 2). */
+#define WIRE_APPEARANCE_BODIES CONTENT_SKIN_BODIES
+#define WIRE_APPEARANCE_SKINS 8
+#define WIRE_APPEARANCE_PARTS_MASK ((1u << CONTENT_SKIN_PARTS) - 1u)
+#define WIRE_APPEARANCE_SCALE_MIN 32
+#define WIRE_APPEARANCE_SCALE_MAX 128
 #define WIRE_CAMERA_TENTHS_MAX 600
-/* A tint, a sky and a marker stay up to one hour (until a clear or a new one). */
+/* A part of the world and a marker stay up to one hour (a part of the world: 0 means until a clear or a new one). */
 #define WIRE_SCENE_TENTHS_MAX 36000
 #define WIRE_TINT_ALPHA_MAX 200
 #define WIRE_FOG_MIN 16.0f
@@ -103,23 +147,27 @@
 #define WIRE_TAG_CONE_MAX 180
 
 typedef struct WireRing {
-    uint8_t api;
+    uint8_t wire_api;
     uint8_t flags;
     uint32_t number;
     uint8_t session[WIRE_SESSION_SIZE];
     uint16_t http_port;
+    /* The item "features". It is 0 when the packet has none. */
+    uint32_t features;
 } WireRing;
 
 typedef struct WireAnswer {
-    uint8_t api;
+    uint8_t wire_api;
     uint8_t client[3];
     uint8_t flags;
     uint32_t number;
     uint8_t session[WIRE_SESSION_SIZE];
+    /* The item "features". It is 0 when the packet has none. */
+    uint32_t features;
 } WireAnswer;
 
-/* A sound of the sound registry. "at_place" 1: the sound plays at "place" in the world (WIRE_TYPE_SOUND_AT).
- * "at_place" 0: the sound plays at the listener (WIRE_TYPE_SOUND_TO), and "place" is 0. */
+/* A sound of the sound registry. "at_place" 1: the sound plays at "place" in the world (the item WIRE_SOUND_ITEM_PLACE).
+ * "at_place" 0: the sound plays at the listener, the item is absent, and "place" is 0. */
 typedef struct WireSound {
     uint16_t sound;
     uint8_t at_place;
@@ -177,16 +225,6 @@ typedef enum WireLookEntity {
     WIRE_LOOK_ENTITY_COUNT
 } WireLookEntity;
 
-/* The model and the texture that the client draws on an entity. A number is 0 (the base file) or a number of the
- * model registry or of the texture registry. A human takes a texture only. Both 0 take the look away. The collision and the simulation never
- * change. */
-typedef struct WireLook {
-    uint8_t entity;
-    uint16_t index;
-    uint16_t model;
-    uint16_t texture;
-} WireLook;
-
 typedef enum WireCameraKind {
     /* Take every camera effect away. */
     WIRE_CAMERA_CLEAR,
@@ -208,30 +246,28 @@ typedef struct WireCamera {
     float target[3];
 } WireCamera;
 
-/* A color over the screen. A clear has all fields 0. Else alpha is from 1 to WIRE_TINT_ALPHA_MAX, so the player
- * always sees through it. */
-typedef struct WireTint {
-    uint8_t rgba[4];
-    uint16_t tenths;
-} WireTint;
+/* One part of the world that a server sets for a client. The key of the state is the part, so each part has its own time and its own
+ * resend. A packet with no value takes the part away. "tenths" is how long the part stays, in tenths of a second, up to WIRE_SCENE_TENTHS_MAX.
+ * 0 means until the server changes or takes it away.
+ *   FOG:     "number" is the distance (WIRE_FOG_MIN to WIRE_FOG_MAX), "color" the color. The value is 5 bytes.
+ *   AMBIENT: "color" (3 bytes) is the color of the ambient light. The value is 3 bytes.
+ *   HOUR:    "number" is the hour of the day in hundredths, from 0 to 2399. The value is 2 bytes.
+ *   TINT:    "color" is a color over the screen. The alpha is from 1 to WIRE_TINT_ALPHA_MAX, so the player always sees through it. The value is 4 bytes. */
+typedef enum WireWorldPart {
+    WIRE_WORLD_FOG = 1,
+    WIRE_WORLD_AMBIENT,
+    WIRE_WORLD_HOUR,
+    WIRE_WORLD_TINT,
+    WIRE_WORLD_PART_COUNT
+} WireWorldPart;
 
-typedef enum WireSkyKind {
-    WIRE_SKY_CLEAR,
-    /* Fog: "value" is the distance of the fog (WIRE_FOG_MIN up to WIRE_FOG_MAX), "color" its color. */
-    WIRE_SKY_FOG,
-    /* The color of the sky. */
-    WIRE_SKY_COLOR,
-    /* The hour of the day that the client draws: "value" from 0 to WIRE_HOURS_PER_DAY (excluded). */
-    WIRE_SKY_HOUR,
-    WIRE_SKY_KIND_COUNT
-} WireSkyKind;
-
-typedef struct WireSky {
-    uint8_t kind;
-    float value;
-    uint8_t color[3];
+typedef struct WireWorld {
+    uint8_t part;
+    uint8_t has_value; /* 0: the packet takes the part away, and every other field is 0 */
     uint16_t tenths;
-} WireSky;
+    uint16_t number;
+    uint8_t color[4];
+} WireWorld;
 
 typedef enum WireMarkerKind {
     WIRE_MARKER_CLEAR,
@@ -309,6 +345,33 @@ typedef struct WireTag {
     char text[WIRE_TAG_TEXT_SIZE];
 } WireTag;
 
+/* The appearance of an entity (slice S5d): which body of the catalog of its kind it wears, with which set of materials, which parts are shown and at
+ * which scale. "entity" has the numbers of WireLookEntity. A body of 0 is the default body of the kind. A packet with body 0, skin 0 and no
+ * item takes the appearance away. The core is the entity, the index, the body and the skin. The items: "parts" (id 1, a u32 mask of the parts; no
+ * item means the default of the record of the body) and "scale" (id 2, one byte, 1/64 of the normal size; no item means the scale of the record).
+ * Two items change the parts of the default and need no knowledge of it: "parts_show" (id 3) and "parts_hide" (id 4), each a u32 mask that is not 0. The
+ * parts that are shown are: the base, then the parts of parts_show are added, then the parts of parts_hide are taken away. The base is "parts" when
+ * it is in the packet, else the default of the record. The masks show and hide must not share a bit. */
+#define WIRE_APPEARANCE_ITEM_PARTS 1
+#define WIRE_APPEARANCE_ITEM_SCALE 2
+#define WIRE_APPEARANCE_ITEM_SHOW 3
+#define WIRE_APPEARANCE_ITEM_HIDE 4
+#define WIRE_APPEARANCE_ITEM_MODEL 5   /* u16: a number of the model registry. No item keeps the base model. Not for a human */
+#define WIRE_APPEARANCE_ITEM_TEXTURE 6 /* u16: a number of the texture registry. No item keeps the base picture */
+typedef struct WireAppearance {
+    uint8_t entity;
+    uint16_t index;
+    uint8_t body;
+    uint8_t skin;
+    uint8_t has_parts;
+    uint32_t parts;
+    uint32_t show; /* 0 means no item */
+    uint32_t hide; /* 0 means no item */
+    uint8_t scale; /* 0 means no item */
+    uint16_t model; /* 0 means no item */
+    uint16_t texture; /* 0 means no item */
+} WireAppearance;
+
 /* Hide or show "count" tags that start at the slot "first", with no new text. A slot with no tag is skipped. */
 typedef struct WireTagShow {
     uint16_t first;
@@ -343,23 +406,81 @@ typedef struct WireText {
 /* Say if a packet starts with the magic of the game and has a type byte. Return the type, or -1. */
 int wire_type(const uint8_t *packet, size_t length);
 
-void wire_ring_write(uint8_t out[WIRE_RING_SIZE], const WireRing *ring);
+/* Write a ring. It has the item "features" when features is not 0. Return the length, or 0 when the room is too small. */
+size_t wire_ring_write(uint8_t *out, size_t room, const WireRing *ring);
 
-/* Read a ring. Return 1 only for a packet of at least WIRE_RING_SIZE bytes with the right type and an
- * api from 1 up. The bytes after the first WIRE_RING_SIZE are skipped, so a later api can add fields there. */
+/* Read a ring. Return 1 only for a packet of at least WIRE_RING_SIZE bytes with the right type, a wire_api from 1 up and a good
+ * item list after the core. */
 int wire_ring_read(const uint8_t *packet, size_t length, WireRing *ring);
 
-void wire_answer_write(uint8_t out[WIRE_ANSWER_SIZE], const WireAnswer *answer);
+size_t wire_answer_write(uint8_t *out, size_t room, const WireAnswer *answer);
 
-/* The same for an answer: exactly WIRE_ANSWER_SIZE bytes, the right type, an api from 1 up. */
+/* The same for an answer: at least WIRE_ANSWER_SIZE bytes, the right type, a wire_api from 1 up and a good item list. */
 int wire_answer_read(const uint8_t *packet, size_t length, WireAnswer *answer);
+
+/* The items of a packet. "list" and "size" show the bytes after the core. The common items are read into the fields. */
+typedef struct WireItems {
+    const uint8_t *list;
+    size_t size;
+    uint8_t has_sequence;
+    uint16_t sequence;
+    uint8_t has_token;
+    uint8_t token[WIRE_TOKEN_SIZE];
+} WireItems;
+
+/* Say how many bytes the core of a packet type has (the sound packets: by type). Return 0 for a type that has no core here. */
+size_t wire_core_size(int type);
+
+/* Check the item list that follows the first "core" bytes of a packet. Return 1 for a good list: every item inside the packet,
+ * no id 0, no id twice, no unknown critical id, and the common items with their right length. Fill "items" when it is not NULL. */
+int wire_items_read(const uint8_t *packet, size_t length, size_t core, WireItems *items);
+
+/* The same for a packet of a known type: the core size comes from wire_core_size. Return 0 for a bad packet. */
+int wire_packet_items(const uint8_t *packet, size_t length, WireItems *items);
+
+/* Find an item. Return its value and size, or NULL when the packet has none. */
+const uint8_t *wire_item_find(const WireItems *items, uint8_t id, size_t *size);
+
+/* Add an item after the bytes of "length". Return the new length, or 0 when the item does not fit in "room" or in WIRE_PACKET_MAX,
+ * when the id is 0, when the id is already there, or when the value is longer than 255 bytes. */
+size_t wire_item_add(uint8_t *packet, size_t room, size_t length, size_t core, uint8_t id, const void *value, size_t size);
+
+/* Add the sequence and the token items of a state packet. A null token adds no token. Return the new length, or 0. */
+size_t wire_stamp(uint8_t *packet, size_t room, size_t length, size_t core, uint16_t sequence, const uint8_t *token);
+
+/* The ack of a state (client to server, type WIRE_TYPE_STATE_ACK). A state packet (a type of the state range) has a key: its type, an entity
+ * and an index. Two packets with the same key replace each other. The look and the appearance use the entity and the index of the packet. A
+ * tag uses its slot and a marker its slot as the index, with entity 0. The sky and the tint use entity 0 and index 0. The host puts the item
+ * "sequence" in every state packet, a number for each client. The client says, for each state that it applied, the key and that number. The
+ * core of the ack is the header only. The entries are in the item "acks" (id 1), 6 bytes each: type (1), entity (1), index (2), sequence (2). */
+#define WIRE_STATE_ACK_SIZE 5
+#define WIRE_STATE_ACK_ITEM_ACKS 1
+#define WIRE_STATE_ACK_ENTRY_SIZE 6
+#define WIRE_STATE_ACK_MAX 42
+typedef struct WireStateKey {
+    uint8_t type;
+    uint8_t entity;
+    uint16_t index;
+} WireStateKey;
+typedef struct WireStateAck {
+    WireStateKey key;
+    uint16_t sequence;
+} WireStateAck;
+typedef struct WireStateAcks {
+    int count;
+    WireStateAck entry[WIRE_STATE_ACK_MAX];
+} WireStateAcks;
+size_t wire_state_ack_write(uint8_t *out, size_t room, const WireStateAcks *acks);
+int wire_state_ack_read(const uint8_t *packet, size_t length, WireStateAcks *acks);
+
+/* The key of a state packet and the time that it stays (0: until it changes). Return 0 when the packet is not a state packet of a known type. */
+int wire_state_info(const uint8_t *packet, size_t length, WireStateKey *key, unsigned *tenths);
 
 /* Write a sound packet. Return its length, or 0 when the room is too small or a field breaks the rules of
  * wire_sound_read. */
 size_t wire_sound_write(uint8_t *out, size_t room, const WireSound *sound);
 
-/* Read a sound packet: exactly WIRE_SOUND_AT_SIZE bytes of type WIRE_TYPE_SOUND_AT, or exactly
- * WIRE_SOUND_TO_SIZE bytes of type WIRE_TYPE_SOUND_TO. The sound is in the free range of the sound table, the
+/* Read a sound packet: type WIRE_TYPE_SOUND, a core of WIRE_SOUND_SIZE bytes, and the optional item place. The sound is in the free range of the sound table, the
  * place is finite and inside WIRE_PLACE_MAX, the gain is from 0 to WIRE_GAIN_MAX and the pitch is above 0 and
  * up to WIRE_PITCH_MAX. Return 1 for a good packet. A bad packet leaves "sound" filled with zeros. */
 int wire_sound_read(const uint8_t *packet, size_t length, WireSound *sound);
@@ -381,14 +502,10 @@ int wire_widget_read(const uint8_t *packet, size_t length, WireWidget *widget);
  * filled with zeros. */
 size_t wire_effect_write(uint8_t *out, size_t room, const WireEffect *effect);
 int wire_effect_read(const uint8_t *packet, size_t length, WireEffect *effect);
-size_t wire_look_write(uint8_t *out, size_t room, const WireLook *look);
-int wire_look_read(const uint8_t *packet, size_t length, WireLook *look);
 size_t wire_camera_write(uint8_t *out, size_t room, const WireCamera *camera);
 int wire_camera_read(const uint8_t *packet, size_t length, WireCamera *camera);
-size_t wire_tint_write(uint8_t *out, size_t room, const WireTint *tint);
-int wire_tint_read(const uint8_t *packet, size_t length, WireTint *tint);
-size_t wire_sky_write(uint8_t *out, size_t room, const WireSky *sky);
-int wire_sky_read(const uint8_t *packet, size_t length, WireSky *sky);
+size_t wire_world_write(uint8_t *out, size_t room, const WireWorld *world);
+int wire_world_read(const uint8_t *packet, size_t length, WireWorld *world);
 size_t wire_marker_write(uint8_t *out, size_t room, const WireMarker *marker);
 int wire_marker_read(const uint8_t *packet, size_t length, WireMarker *marker);
 size_t wire_tag_write(uint8_t *out, size_t room, const WireTag *tag);
@@ -397,5 +514,9 @@ size_t wire_text_write(uint8_t *out, size_t room, const WireText *text);
 int wire_text_read(const uint8_t *packet, size_t length, WireText *text);
 size_t wire_tag_show_write(uint8_t *out, size_t room, const WireTagShow *show);
 int wire_tag_show_read(const uint8_t *packet, size_t length, WireTagShow *show);
+/* The parts that an appearance shows, given the default of the record of its body: the base ("parts" or the default), plus "show", minus "hide". */
+unsigned wire_appearance_shown(const WireAppearance *appearance, unsigned record_default);
+size_t wire_appearance_write(uint8_t *out, size_t room, const WireAppearance *appearance);
+int wire_appearance_read(const uint8_t *packet, size_t length, WireAppearance *appearance);
 
 #endif /* SR_WIRE_H */

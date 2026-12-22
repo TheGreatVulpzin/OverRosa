@@ -2,29 +2,46 @@
 #ifndef CL_TEXTURES_SKIN_BODY_H
 #define CL_TEXTURES_SKIN_BODY_H
 
+#include "body_catalog.h"
 #include "body_records.h"
 #include "sr_types.h"
+#include "wire.h"
 
 /* Read the files of the body once: the parts model/<name>_0.csm, model/<name>_1.csm and so on, with the pictures
- * data/texture/<name>_N.png. Return the number of parts, or 0 when there is no body or a file fails a check. A later call does nothing. */
+ * model/<name>_N.png. Return the number of parts, or 0 when there is no body or a file fails a check. A later call does nothing. */
 int skin_body_load(const char *name);
 
-/* The same for the record of a server (S5d): the name of the files is the model of the record, and its keys win over model/<name>.ini. */
-int skin_body_load_record(const BodyRecord *record);
+/* Load every body for humans of the catalog (S5d): up to CONTENT_SKIN_BODIES, numbered from 1 as the packet 0x4E counts them. The name of the files is
+ * the model of the record, and the keys of the record win over model/<name>.ini. Return the number of bodies that loaded. */
+int skin_body_load_catalog(const BodyCatalog *catalog);
 
-/* The chunk HITS of the first part of the body: copy the 15 radii and return 1, or return 0 when there is none. */
+/* The texture number of a part of a body (the number from 1). */
+int skin_body_slot_texture(int number, int part);
+
+/* Choose the body of a human (S5d). Number 0 is the default body, which is number 1. A number that did not load, or -1, draws the base model.
+ * "change" 1 gives the parts of "appearance" (the items parts, parts_show and parts_hide, on the default of the record of the body); 0 keeps the
+ * default of the record. "appearance" may be NULL when "change" is 0. */
+void skin_body_set(int human, int number, int change, const WireAppearance *appearance);
+
+/* The chunk HITS of the first body: copy the 15 radii and return 1, or return 0 when there is none. */
 int skin_body_model_hits(float radii[15]);
 
-/* The number of parts of the body that is loaded, or 0. */
-int skin_body_parts(void);
+/* The number of parts of the body that a human wears, or 0 when it wears none. */
+int skin_body_parts(int human);
 
 /* Pose the body of one human from its 15 bones. first_person is 1 when the player looks out of the eyes of this human: only the groups that
  * the file of settings names are drawn then (see skin_body.c). Return 0 when the human has no body of its own (index past
  * CONTENT_SKIN_HUMANS, or no body loaded). */
 int skin_body_pose(int human, const Human *state, int first_person);
 
+/* Tell the body how far its human is from the camera, in units of the game. Call it before skin_body_pose for each human. A human farther than the first
+ * distance has no spring bones (the hair stays at rest and follows the head). A human farther than the second distance has no body of its own:
+ * skin_body_pose returns 0, and the game draws its base model. Both limits have a margin, so a human at the edge does not flicker. The own body of the
+ * player (first person) is always whole. The defaults are 40 and 120. SR_SKIN_LOD="40,120" changes them, and a 0 turns that step off. */
+void skin_body_distance(int human, float distance);
+
 /* 1 when a human that is seen in first person still shows some part of its body. */
-int skin_body_first_person_shows(void);
+int skin_body_first_person_shows(int human);
 
 /* The shift of a held item. With the setting hands=follow, an item that the game holds at its hand bone is moved to the hand of the model:
  * the shift is the place of the wrist of the model minus the place of the wrist bone of the game, for the wrist nearest to the item. Return 0
@@ -37,7 +54,7 @@ int skin_body_model(int human, int part);
  * chunk (see skin_body_separate_shadow). */
 int skin_body_shadow_model(int human, int part);
 /* 1 when the body that is seen has holes in every view (the skin under cloth), so its shadow comes from the whole hidden body. */
-int skin_body_separate_shadow(void);
-int skin_body_texture(int part);
+int skin_body_separate_shadow(int human);
+int skin_body_texture(int human, int part);
 
 #endif /* CL_TEXTURES_SKIN_BODY_H */

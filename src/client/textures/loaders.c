@@ -140,6 +140,9 @@ static int load_registry_texture(int texture, const char *file)
     /* A file with the signature of DDS is a compressed picture. Any other file is read as a PNG, as before. */
     if (registry_dds_load_file(texture, file, GL_CLAMP_TO_EDGE))
         return 1;
+    /* The shared rules run first, so the decoder never sees a file that the host would refuse. */
+    if (!registry_file_passes(ASSET_KIND_TEXTURE, file))
+        return 0;
     /* The shared image changes, so the next part of an image loads again. */
     g_image_name[0] = 0;
     if (!loadimage(file))

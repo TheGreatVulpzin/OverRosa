@@ -113,7 +113,9 @@ static int modregistry(void)
             !consent_assert("scene-tag-show", scene->tag_shows == 1) ||
             !consent_assert("scene-text", scene_text_stats()->messages == 2 && scene_text_stats()->title_active == 1 &&
                                               scene_text_stats()->toasts_active == 1) ||
-            !consent_assert("scene-look", scene->looks == 1 && scene->looks_active == 1)) return 0;
+            !consent_assert("scene-look", scene->looks == 1 && scene->looks_active == 1) ||
+            /* The tint, the hour, the marker, the look and the tag are states: the client confirms each one (the ack of a state). */
+            !consent_assert("scene-states-acked", stats->acks_sent >= 1 && stats->states_acked >= 5)) return 0;
     }
 
     if (!leave_game(main_screen)) return 0;

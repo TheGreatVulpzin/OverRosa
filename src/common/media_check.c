@@ -27,7 +27,7 @@ static int floats_finite(const uint8_t *bytes, size_t count)
 
 static float float_le(const uint8_t *bytes);
 
-/* True when "count" floats are finite and none is further from zero than "limit". A skinned model moves its vertices with up to 128 joints
+/* True when "count" floats are finite and none is further from zero than "limit". A skinned model moves its vertices with up to 256 joints
  * on a chain, so a bound on the places keeps the sums of the client finite. */
 /* 1 when no axis of the vertices is longer than the limit. The numbers are finite already. */
 static int extent_within(const uint8_t *bytes, size_t vertices, float limit)
@@ -85,8 +85,8 @@ static int indices_ok(const uint8_t *bytes, size_t count, uint32_t vertices)
 
 enum { TAG_VERT = TAG('V', 'E', 'R', 'T'), TAG_TRIS = TAG('T', 'R', 'I', 'S'), TAG_TEXC = TAG('T', 'E', 'X', 'C'),
        TAG_SHAD = TAG('S', 'H', 'A', 'D'), TAG_NORM = TAG('N', 'O', 'R', 'M'), TAG_SKEL = TAG('S', 'K', 'E', 'L'),
-       TAG_SKIN = TAG('S', 'K', 'I', 'N'), TAG_CLIP = TAG('C', 'L', 'I', 'P'), TAG_HIDE = TAG('H', 'I', 'D', 'E'), TAG_HITS = TAG('H', 'I', 'T', 'S'), TAG_SPRG = TAG('S', 'P', 'R', 'G') };
-enum { HAVE_VERT = 1, HAVE_TRIS = 2, HAVE_TEXC = 4, HAVE_SHAD = 8, HAVE_NORM = 16, HAVE_SKEL = 32, HAVE_SKIN = 64, HAVE_CLIP = 128, HAVE_HIDE = 256, HAVE_HITS = 512, HAVE_SPRG = 1024 };
+       TAG_SKIN = TAG('S', 'K', 'I', 'N'), TAG_CLIP = TAG('C', 'L', 'I', 'P'), TAG_HIDE = TAG('H', 'I', 'D', 'E'), TAG_HITS = TAG('H', 'I', 'T', 'S'), TAG_SPRG = TAG('S', 'P', 'R', 'G'), TAG_SPLM = TAG('S', 'P', 'L', 'M') };
+enum { HAVE_VERT = 1, HAVE_TRIS = 2, HAVE_TEXC = 4, HAVE_SHAD = 8, HAVE_NORM = 16, HAVE_SKEL = 32, HAVE_SKIN = 64, HAVE_CLIP = 128, HAVE_HIDE = 256, HAVE_HITS = 512, HAVE_SPRG = 1024, HAVE_SPLM = 2048 };
 
 /* ---- skin and clips (slice S5c, layouts in media_check.h) ---- */
 
@@ -120,7 +120,7 @@ static const char *check_skeleton(const uint8_t *skel, size_t size, uint32_t *jo
         return "the SKEL chunk is too short";
     count = word_le(skel);
     if (count == 0 || count > MEDIA_SKIN_MAX_JOINTS)
-        return "the SKEL chunk has no joint or more than 128";
+        return "the SKEL chunk has no joint or more than 256";
     if (size != 4 + (size_t)count * MEDIA_SKIN_JOINT_SIZE)
         return "the SKEL chunk has a wrong size";
     *bone_mask = 0;
@@ -184,6 +184,22 @@ static const char *check_keys(const uint8_t *keys, uint32_t count, unsigned widt
         last = time;
         if (width == 5 && !quaternion_ok(key + 4))
             return "a rotation key of a clip is not a unit quaternion";
+    }
+    return NULL;
+}
+
+/* The chunk SPLM: a count that equals the number of chains, then one angle in degrees for each chain. */
+static const char *check_spring_limits(const uint8_t *splm, size_t size, uint32_t springs)
+{
+    uint32_t i;
+
+    if (size != 4 + (size_t)springs * 4 || word_le(splm) != springs)
+        return "the SPLM chunk has a wrong size or a wrong chain count";
+    for (i = 0; i < springs; i++) {
+        const float degrees = float_le(splm + 4 + (size_t)i * 4);
+
+        if (!(degrees == 0.0f || (degrees >= MEDIA_SPLM_MIN_DEGREES && degrees <= MEDIA_SPLM_MAX_DEGREES)))
+            return "an angle of the SPLM chunk is out of range";
     }
     return NULL;
 }
@@ -391,8 +407,8 @@ static const char *check_csm1(const uint8_t *file, size_t size, CsmView *view)
 
 static const char *check_csm2(const uint8_t *file, size_t size, CsmView *view)
 {
-    const uint8_t *vert = NULL, *tris = NULL, *texc = NULL, *shad = NULL, *norm = NULL, *skel = NULL, *skin = NULL, *clip = NULL, *hide = NULL, *hits = NULL, *sprg = NULL;
-    size_t vert_size = 0, tris_size = 0, texc_size = 0, shad_size = 0, norm_size = 0, skel_size = 0, skin_size = 0, clip_size = 0, hide_size = 0, hits_size = 0, sprg_size = 0;
+    const uint8_t *vert = NULL, *tris = NULL, *texc = NULL, *shad = NULL, *norm = NULL, *skel = NULL, *skin = NULL, *clip = NULL, *hide = NULL, *hits = NULL, *sprg = NULL, *splm = NULL;
+    size_t vert_size = 0, tris_size = 0, texc_size = 0, shad_size = 0, norm_size = 0, skel_size = 0, skin_size = 0, clip_size = 0, hide_size = 0, hits_size = 0, sprg_size = 0, splm_size = 0;
     uint32_t joints = 0, clips = 0, springs = 0, bone_mask = 0;
     unsigned have = 0;
     size_t at = MEDIA_CSM2_HEADER_SIZE, i;
@@ -424,6 +440,7 @@ static const char *check_csm2(const uint8_t *file, size_t size, CsmView *view)
         else if (tag == TAG_CLIP) { bit = HAVE_CLIP; data = &clip; data_size = &clip_size; }
         else if (tag == TAG_HIDE) { bit = HAVE_HIDE; data = &hide; data_size = &hide_size; }
         else if (tag == TAG_SPRG) { bit = HAVE_SPRG; data = &sprg; data_size = &sprg_size; }
+        else if (tag == TAG_SPLM) { bit = HAVE_SPLM; data = &splm; data_size = &splm_size; }
         else if (tag == TAG_HITS) { bit = HAVE_HITS; data = &hits; data_size = &hits_size; }
         if (bit != 0) {
             if (have & bit)
@@ -505,6 +522,8 @@ static const char *check_csm2(const uint8_t *file, size_t size, CsmView *view)
             why = check_clips(clip, clip_size, joints, &clips);
         if (why == NULL && (have & HAVE_SPRG))
             why = check_springs(sprg, sprg_size, skel, joints, &springs);
+        if (why == NULL && (have & HAVE_SPLM))
+            why = !(have & HAVE_SPRG) ? "the model has an SPLM chunk and no SPRG chunk" : check_spring_limits(splm, splm_size, springs);
         if (why != NULL)
             return why;
     }
@@ -548,6 +567,8 @@ static const char *check_csm2(const uint8_t *file, size_t size, CsmView *view)
         view->springs = springs;
         view->have_spring = (have & HAVE_SPRG) != 0;
         view->have_hits = (have & HAVE_HITS) != 0;
+        view->spring_limit = splm;
+        view->have_spring_limit = (have & HAVE_SPLM) != 0;
     }
     return NULL;
 }

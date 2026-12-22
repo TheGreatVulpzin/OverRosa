@@ -4,7 +4,30 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
+
+#ifdef _WIN32
+/* Print where the program stopped, as addresses inside the module. Match them with the /MAP file of the link. */
+static LONG WINAPI report_crash(EXCEPTION_POINTERS *info)
+{
+    void *frames[24];
+    USHORT count, k;
+    unsigned char *base = (unsigned char *)GetModuleHandleA(NULL);
+
+    printf("crash %08lx at rva %lx, access address %p\n", info->ExceptionRecord->ExceptionCode,
+           (unsigned long)((unsigned char *)info->ExceptionRecord->ExceptionAddress - base),
+           info->ExceptionRecord->NumberParameters > 1 ? (void *)info->ExceptionRecord->ExceptionInformation[1] : NULL);
+    count = CaptureStackBackTrace(0, 24, frames, NULL);
+    for (k = 0; k < count; k++)
+        printf("  frame rva %lx\n", (unsigned long)((unsigned char *)frames[k] - base));
+    fflush(stdout);
+    return EXCEPTION_EXECUTE_HANDLER;
+}
+#endif
 
 static uint64_t state = 88172645463325252ull;
 
@@ -19,6 +42,9 @@ static uint32_t rnd(void)
 int main(int argc, char **argv)
 {
     long iterations = atol(argv[1]), i;
+#ifdef _WIN32
+    SetUnhandledExceptionFilter(report_crash);
+#endif
     int a, seeds = argc - 2;
     uint8_t *buf[64];
     size_t len[64];
@@ -62,6 +88,26 @@ int main(int argc, char **argv)
             else {
                 m[n] = (uint8_t)rnd();
                 n++;
+            }
+        }
+        if (getenv("FUZZ_LAST") != NULL) {
+            char name[512];
+            FILE *mark;
+
+            snprintf(name, sizeof name, "%s.i", getenv("FUZZ_LAST"));
+            mark = fopen(name, "wb");
+            if (mark) {
+                fprintf(mark, "%ld", i);
+                fclose(mark);
+            }
+        }
+        /* Keep the input before the call, so a crash leaves the file that caused it. */
+        if (getenv("FUZZ_LAST") != NULL) {
+            FILE *last = fopen(getenv("FUZZ_LAST"), "wb");
+
+            if (last) {
+                fwrite(m, 1, n, last);
+                fclose(last);
             }
         }
         LLVMFuzzerTestOneInput(m, n);

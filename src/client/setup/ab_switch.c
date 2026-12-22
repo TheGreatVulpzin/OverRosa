@@ -11,6 +11,21 @@ static const char *const names[AB_PASSES] = {
     "scissor", "ssbuild", "ssupload", "isbuild", "isdraw", "msbuild", "msdraw", "overlay", "display", "nocache", "nocacheis", "oldsolver"
 };
 
+int cl_shadow_models = 1;
+int cl_shadow_buildings = 1;
+int cl_shadow_interiors = 1;
+
+int shadow_option_off(int pass)
+{
+    if (pass == AB_MODELSHADOW)
+        return !cl_shadow_models;
+    if (pass == AB_SECTORSHADOW)
+        return !cl_shadow_buildings;
+    if (pass == AB_INTERIORSHADOW)
+        return !cl_shadow_interiors;
+    return 0;
+}
+
 static int ready;
 static unsigned fixed_mask;
 static unsigned alt[AB_PASSES];

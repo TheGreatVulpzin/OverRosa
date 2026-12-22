@@ -1,0 +1,27 @@
+# The cost of the skinned bodies of far humans (S13, S5c). The scene puts 14 humans in front of the camera: 5 near (15 units), 5 at the middle
+# (60) and 4 far (95; the step spawn_human takes less than 100). Each human with a body of its own is posed in every frame, seen or not. Run it
+# with the real clock and the log of the frames, with the levels of detail off and on (limits 40 and 80: the middle humans lose their hair,
+# the far ones their body). Then compare the median of the columns tick and period:
+#   SR_SKIN_LOD=0,0 SR_FIXED_FRAME_MS=0 SR_FRAME_LOG=1 python -I tools/smoke_script.py tools/smoke/skin_lod.txt --game work/orig_game --files FOLDER
+#   SR_SKIN_LOD=40,80 SR_FIXED_FRAME_MS=0 SR_FRAME_LOG=1 python -I tools/smoke_script.py tools/smoke/skin_lod.txt --game work/orig_game --files FOLDER
+# FOLDER is the folder of the avatar (work/avatar/fit24).
+env SR_SKIN_BODY=ds
+click Demo
+wait 60
+view third
+spawn_human 15 1
+spawn_human 15 1
+spawn_human 15 1
+spawn_human 15 1
+spawn_human 15 1
+spawn_human 60 1
+spawn_human 60 1
+spawn_human 60 1
+spawn_human 60 1
+spawn_human 60 1
+spawn_human 95 1
+spawn_human 95 1
+spawn_human 95 1
+spawn_human 95 1
+wait 300
+leave

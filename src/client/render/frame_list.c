@@ -24,6 +24,7 @@
 #include "util.h"
 #include "vehicle_mods.h"
 #include "vectors.h"
+#include "render/world_view.h"
 
 #define g_modellist sr_data_modellist
 #define g_textures sr_data_texturelist
@@ -84,7 +85,7 @@ static void add_humans(void)
 
         body_tried = 1;
         if (record != NULL) {
-            if (skin_body_load_record(record) > 0 && skin_body_model_hits(hits))
+            if (skin_body_load_catalog(body_mods_catalog()) > 0 && skin_body_model_hits(hits))
                 body_mods_set_model_hits(hits);
         } else {
             skin_body_load(getenv("SR_SKIN_BODY"));
@@ -114,18 +115,27 @@ static void add_humans(void)
             /* The player looks out of its own eyes when the head of the game is hidden. */
             const int first_person = (head_flags(i) & FLAG_HIDDEN) != 0;
 
+            WireAppearance appearance;
+
+            /* The appearance of the server chooses the body. With none, a human wears the default body of the catalog. */
+            if (scene_appearance_find(WIRE_LOOK_HUMAN, i, &appearance))
+                skin_body_set(i, appearance.body, appearance.has_parts || appearance.show != 0 || appearance.hide != 0, &appearance);
+            else
+                skin_body_set(i, 0, 0, NULL);
+            skin_body_distance(i, vectordistance(&cl_data_audio_camera.pos, &human->bones[0].pos));
             if (skin_body_pose(i, human, first_person)) {
                 int part;
 
-                for (part = 0; part < skin_body_parts(); part++) {
-                    if (first_person || skin_body_separate_shadow()) {
+                for (part = 0; part < skin_body_parts(i); part++) {
+                    const int picture = skin_body_texture(i, part);
+
+                    if (first_person || skin_body_separate_shadow(i)) {
                         /* What the camera sees casts no shadow. The shadow comes from a whole body that is hidden. */
-                        if (!first_person || skin_body_first_person_shows())
-                            add_model(skin_body_model(i, part), skin_body_texture(part), skin_body_texture(part), 0, &origin, rot);
-                        add_model(skin_body_shadow_model(i, part), skin_body_texture(part), skin_body_texture(part), FLAG_SHADOW | FLAG_HIDDEN,
-                                  &origin, rot);
+                        if (!first_person || skin_body_first_person_shows(i))
+                            add_model(skin_body_model(i, part), picture, picture, 0, &origin, rot);
+                        add_model(skin_body_shadow_model(i, part), picture, picture, FLAG_SHADOW | FLAG_HIDDEN, &origin, rot);
                     } else {
-                        add_model(skin_body_model(i, part), skin_body_texture(part), skin_body_texture(part), FLAG_SHADOW, &origin, rot);
+                        add_model(skin_body_model(i, part), picture, picture, FLAG_SHADOW, &origin, rot);
                     }
                 }
                 continue;

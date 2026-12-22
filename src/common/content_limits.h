@@ -112,6 +112,8 @@ typedef char content_batch_files_check[CONTENT_BATCH_FILES * 65 <= 16 * 1024 ? 1
  * models of the vehicle types. The textures are shared and follow the textures of the extra humans. */
 #define CONTENT_SKIN_PARTS 8
 #define CONTENT_SKIN_HUMANS 16
+/* The bodies of one kind that a client loads (the same as BODY_CATALOG_MAX), and the textures of their parts: one for each body and part. */
+#define CONTENT_SKIN_BODIES 8
 #define CONTENT_MODEL_TABLE (CONTENT_MODEL_VEHICLE_FIRST + CONTENT_NEW_VEHICLE_TYPES)
 #define CONTENT_MODEL_SKIN_FIRST CONTENT_MODEL_TABLE
 /* A second set of models for each human, after the first sets: the whole body that casts the shadow while the visible body has holes
@@ -121,7 +123,7 @@ typedef char content_batch_files_check[CONTENT_BATCH_FILES * 65 <= 16 * 1024 ? 1
 #define CONTENT_MODEL_HUMAN_FIRST CONTENT_MODEL_REGISTRY_END
 #define CONTENT_TEXTURE_HUMAN_FIRST CONTENT_TEXTURE_REGISTRY_END
 #define CONTENT_TEXTURE_SKIN_FIRST CONTENT_TEXTURE_END
-#define CONTENT_TEXTURE_TABLE_SKIN (CONTENT_TEXTURE_SKIN_FIRST + CONTENT_SKIN_PARTS)
+#define CONTENT_TEXTURE_TABLE_SKIN (CONTENT_TEXTURE_SKIN_FIRST + CONTENT_SKIN_BODIES * CONTENT_SKIN_PARTS)
 
 /* Models: the arrays of the model in work hold this many vertices and triangles. setupmodel keeps the render vertices of a model
  * above 8192 triangles in an array of its own. */
@@ -134,7 +136,12 @@ typedef char content_batch_files_check[CONTENT_BATCH_FILES * 65 <= 16 * 1024 ? 1
 #define CONTENT_WIDGETS_PER_SECOND 8
 /* Slice S2b: effects have the budget of sounds. The other scene packets (look, camera, tint, sky, marker) share one budget. */
 #define CONTENT_EFFECTS_PER_SECOND 20
-#define CONTENT_SCENE_PER_SECOND 8
+#define CONTENT_SCENE_PER_SECOND 60
+/* Each budget is a token bucket: the rate is the average, the burst is what a server can send at once. A client that joins gets all its states
+ * in a burst, so the scene packets have a burst of 256. The rate is one packet for each frame at 60 frames a second (owner, 2026-12-19: raise the
+ * limits, so a game can change many things). A client holds this many states that the host sends again until the ack. */
+#define CONTENT_SCENE_BURST 256
+#define CONTENT_STATES_PER_CLIENT 256
 /* Tags have a budget of their own (a server can label many entities), and so do the text messages. */
 #define CONTENT_TAGS_PER_SECOND 240
 #define CONTENT_TEXT_PER_SECOND 20

@@ -68,24 +68,26 @@ int join_flow_packet(JoinFlow *flow, int from_server, const uint8_t *packet, siz
     if (flow->state == JOIN_ANSWERED && ring.number == flow->ring.number &&
         memcmp(ring.session, flow->ring.session, WIRE_SESSION_SIZE) == 0) {
         /* The host rings again: the answer may have been lost. */
-        flow->hooks.send_udp(flow->hooks.context, flow->answer, WIRE_ANSWER_SIZE);
+        flow->hooks.send_udp(flow->hooks.context, flow->answer, flow->answer_size);
         return 1;
     }
     if (flow->state != JOIN_WAITING)
         return 1;
     flow->ring = ring;
     memset(&answer, 0, sizeof answer);
-    answer.api = ring.api < WIRE_API ? ring.api : WIRE_API;
-    flow->api = answer.api;
+    answer.wire_api = ring.wire_api < WIRE_API ? ring.wire_api : WIRE_API;
+    flow->api = answer.wire_api;
     memcpy(answer.client, flow->hooks.client_version, 3);
     answer.flags = (uint8_t)((flow->hooks.can_load_maps ? WIRE_ANSWER_CAN_LOAD_MAPS : 0) |
                              (flow->hooks.reads_game_packets ? WIRE_ANSWER_GAME_PACKETS : 0));
     answer.number = ring.number;
     memcpy(answer.session, ring.session, WIRE_SESSION_SIZE);
-    wire_answer_write(flow->answer, &answer);
+    /* The features that this client reads. */
+    answer.features = flow->hooks.reads_game_packets ? (WIRE_FEATURE_APPEARANCE | WIRE_FEATURE_STATE_ACK) : 0;
+    flow->answer_size = wire_answer_write(flow->answer, sizeof flow->answer, &answer);
     hex_text(ring.session, WIRE_SESSION_SIZE, flow->session);
     flow->state = JOIN_ANSWERED;
-    flow->hooks.send_udp(flow->hooks.context, flow->answer, WIRE_ANSWER_SIZE);
+    flow->hooks.send_udp(flow->hooks.context, flow->answer, flow->answer_size);
     return 1;
 }
 
@@ -192,7 +194,7 @@ JoinState join_flow_get_offer(JoinFlow *flow)
             break;
         /* 403: the host does not know the session. The answer may be lost. Send it again and ask again. */
         if (error == FETCH_ERR_HTTP && result.status == 403) {
-            flow->hooks.send_udp(flow->hooks.context, flow->answer, WIRE_ANSWER_SIZE);
+            flow->hooks.send_udp(flow->hooks.context, flow->answer, flow->answer_size);
             flow->hooks.sleep_ms(flow->hooks.context, 150);
             continue;
         }

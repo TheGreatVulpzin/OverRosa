@@ -777,7 +777,7 @@ def convert(*args, **kwargs):
 
 
 def convert_file(data, prefix, total=DEFAULT_TRIS, fixed_text=(), scale=None, axes="x,y,z", flip_v=True, max_texture=2048, log=print, reverse=True,
-            texture_mb=DEFAULT_TEXTURE_MB, workers=1, face_boost=FACE_BOOST, dds=False, skip=(), skin=None):
+            texture_mb=DEFAULT_TEXTURE_MB, workers=1, face_boost=FACE_BOOST, dds=False, skip=(), skin=None, body=False):
     """Return {path inside the output folder: bytes}. workers above 1 builds the materials in that many processes.
     skip lists materials (a number or a name) to leave out. The fit into the cube uses all the materials, so the parts that stay keep their place,
     and a part keeps the number it has with no skip, so a name does not change when another part is left out."""
@@ -840,7 +840,8 @@ def convert_file(data, prefix, total=DEFAULT_TRIS, fixed_text=(), scale=None, ax
         model, png, note, tri_count, vert_count = result
         files[f"model/{name}.csm"] = model
         if png is not None:
-            files[f"data/texture/{name}.{'dds' if dds else 'png'}"] = png
+            # A body keeps its pictures next to its models. The game takes every picture of data/texture as a material of the world.
+            files[f"model/{name}.png" if body else f"data/texture/{name}.{'dds' if dds else 'png'}"] = png
         log(f"{name}: material {material} {ascii(labels[material])}: {counts[material]} -> {tri_count} triangles, {vert_count} vertices, {note}")
     return files
 
@@ -862,6 +863,7 @@ def main(argv):
     parser.add_argument("--texture-mb", type=float, default=None, help="the pictures together take at most this many megabytes in the video memory (RGBA, no mip levels)")
     parser.add_argument("--face-boost", type=float, default=None, help="the weight of a face material in the share of the triangles (1 turns it off)")
     parser.add_argument("--jobs", type=int, default=0, help="the number of processes (0 takes the number of processors)")
+    parser.add_argument("--body", action="store_true", help="the parts are the body of a human (S5d): write the pictures as model/<prefix>_<n>.png (PNG only, no --dds)")
     parser.add_argument("--dds", action="store_true", help="write the pictures as DXT1 files with a chain of levels (needs numpy); the client keeps them compressed, a quarter of the memory of a PNG")
     parser.add_argument("--max-texture", type=int, default=None, help="the largest side of a picture, a power of two")
     args = parser.parse_args(argv)
@@ -889,7 +891,7 @@ def main(argv):
         files = convert(path.read_bytes(), prefix, tris, budget_text, args.scale if args.scale is not None else chosen.get("scale"),
                        args.map or chosen.get("map", "x,y,z"), not args.no_flip_v, max_texture, reverse=not args.keep_winding,
                        texture_mb=args.texture_mb if args.texture_mb is not None else chosen.get("texture_mb", DEFAULT_TEXTURE_MB),
-                       dds=args.dds or chosen.get("dds", False), workers=args.jobs if args.jobs > 0 else (os.cpu_count() or 1),
+                       dds=args.dds or chosen.get("dds", False), body=args.body, workers=args.jobs if args.jobs > 0 else (os.cpu_count() or 1),
                        face_boost=args.face_boost if args.face_boost is not None else chosen.get("face_boost", FACE_BOOST),
                        skip=list(chosen.get("skip", [])) + args.skip)
         out = Path(args.output)

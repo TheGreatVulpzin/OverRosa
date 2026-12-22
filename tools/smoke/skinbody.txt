@@ -1,5 +1,5 @@
 # The skinned body in the game (S5c). Put the files of the body in the game folder first:
-# model/ds_0.csm ... and data/texture/ds_0.png ... (see docs/model-convert.md).
+# model/ds_0.csm ... and model/ds_0.png ... (see docs/model-convert.md).
 # Run: python -I tools/smoke_script.py tools/smoke/skinbody.txt
 env SR_SKIN_BODY=ds
 click Demo

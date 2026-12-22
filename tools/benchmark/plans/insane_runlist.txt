@@ -1,0 +1,41 @@
+# RUNLIST.TXT: what OverRosa Benchmark runs. The program reads this file, so a new plan needs only a new copy of it (and of the files of scenes/).
+#
+#   runlist NAME            the name and the version of this list, shown on the first pages
+#   env all NAME=VALUE ...  environment variables of every run
+#   mode ID | LABEL | NAME=VALUE ... [autoworkers] | INFO
+#                           INFO is the text for the run screen: what this mode is.
+#                           a way to run the game. LABEL is the text of the charts. autoworkers: the mode needs solver worker threads, and the
+#                           program counts them from this CPU (the threads that are free). It skips the mode when there is none.
+#   scene ID | LABEL | FILE | guess=SECONDS | hashguess=SECONDS | stats=all|busy
+#                           a script for the game (tools/smoke grammar) and the seconds of a run on a slow PC, for the first time estimate.
+#                           stats=all counts every frame after the load. stats=busy counts only the frames with at least half of the most bonds.
+#   profile ID | LABEL [| hidden]
+#                           a choice of page 3. The lines below it, up to the next profile, are its steps:
+#   run SCENE MODE,MODE,... [rounds=N]
+#                           timing runs: every mode in turn, N times
+#   sweep SCENE MODE steps=N,N,... [rounds=N]
+#                           timing runs of MODE with N solver workers for each step that this CPU can spare
+#   check SCENE MODE,MODE,...
+#                           runs that keep the hash of the physical state in each frame. List the original twice: the difference between two
+#                           runs of the original is the noise of the game itself.
+# The order of the modes in "run" is the order of the bars of the charts. A line that starts with # does nothing.
+
+runlist OverRosa Benchmark Insane 1
+
+env all SR_SEED=7 SR_FIXED_FRAME_MS=50 SR_TICKS_PER_FRAME=3 SR_FRAME_LOG=1 SR_TRACE=3
+
+mode vanilla | VANILLA | SR_INPUT_FRAME=0 SR_TICK_THREAD=0 SR_DRAW_SNAPSHOT=0 SR_TICK_ASYNC=0 SR_SOLVER_THREADS=0 SR_AB_SKIP=oldsolver,nocache,nocacheis | The original game: the old solver, no caches, one thread. The base of every comparison.
+mode plus | VANILLA PLUS | SR_INPUT_FRAME=0 SR_TICK_THREAD=0 SR_DRAW_SNAPSHOT=0 SR_TICK_ASYNC=0 SR_SOLVER_THREADS=0 | The faster solver and the caches of the shadows, still one thread. The same physics as the original.
+mode multi | MULTITHREADING | SR_INPUT_FRAME=1 SR_TICK_THREAD=1 SR_DRAW_SNAPSHOT=1 SR_TICK_ASYNC=1 SR_SOLVER_THREADS=0 | The ticks run on their own thread and the draw uses a copy of the world, so both work at the same time.
+mode auto | MULTI + SOLVER THREADS | SR_INPUT_FRAME=1 SR_TICK_THREAD=1 SR_DRAW_SNAPSHOT=1 SR_TICK_ASYNC=1 SR_SOLVER_THREADS=auto autoworkers | Multithreading, and the 32 passes of the solver are split on all the threads that this CPU can spare.
+
+# The insane plan: the physics check (the original twice, then the faster modes, so the solver and the switches of the multithreading are told apart)
+# and the insane scene (the camera flies down the city while the waves of things fall, up to the bond limit) on the original and on the multithreading
+# with a few solver workers. To use it: copy this file over runlist.txt of the package. The scene insane.txt is in scenes\ of the package.
+scene insane | INSANE | scenes/insane.txt | guess=200 | hashguess=300
+scene check | PHYSICS CHECK | scenes/benchmark_check.txt | guess=60 | hashguess=100
+
+profile insane | INSANE
+check check vanilla,vanilla,plus,multi,auto
+run insane vanilla,plus,multi,auto
+sweep insane multi steps=2,4,8

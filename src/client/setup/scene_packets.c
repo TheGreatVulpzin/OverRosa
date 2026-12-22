@@ -51,14 +51,23 @@
 
 typedef struct Timed {
     int used;
+    int forever; /* a part of the world with 0 tenths: no end */
     uint32_t start_ms;
     uint32_t until_ms;
 } Timed;
 
 typedef struct LookEntry {
     int used;
-    WireLook look;
+    uint8_t entity;
+    uint16_t index;
+    uint16_t model;
+    uint16_t texture;
 } LookEntry;
+
+typedef struct AppearanceEntry {
+    int used;
+    WireAppearance appearance;
+} AppearanceEntry;
 
 typedef struct TagEntry {
     Timed time;
@@ -100,13 +109,16 @@ typedef struct MarkerEntry {
 
 static SceneStats stats;
 static LookEntry looks[LOOK_TABLE];
+static AppearanceEntry appearances[LOOK_TABLE];
+static AppearanceEntry forced_appearances[LOOK_TABLE];
 static MarkerEntry markers[WIRE_MARKER_SLOTS];
 static TagEntry tags[WIRE_TAG_SLOTS];
 static SceneParticle particles[PARTICLE_TABLE];
 static Timed shake_time, fade_time, hold_time, tint_time, fog_time, hour_time, color_time;
 static WireCamera shake, fade, hold;
-static WireTint tint;
-static WireSky fog, hour, sky_color;
+static uint8_t tint_rgba[4];
+static float fog_distance, hour_value;
+static uint8_t ambient_rgb[3];
 /* The audio camera before scene_camera_begin changed it. */
 static vec3 saved_pos, saved_rot[3];
 static int camera_changed;
@@ -119,6 +131,7 @@ static uint32_t now_ms(void)
 static void start(Timed *time, int tenths)
 {
     time->used = 1;
+    time->forever = 0;
     time->start_ms = now_ms();
     time->until_ms = time->start_ms + (uint32_t)tenths * TENTH_MS;
 }
@@ -128,6 +141,8 @@ static float left(const Timed *time)
 {
     uint32_t now = now_ms(), length = time->until_ms - time->start_ms;
 
+    if (time->used && time->forever)
+        return 1.0f;
     if (!time->used || length == 0 || (int32_t)(now - time->until_ms) >= 0)
         return 0.0f;
     return (float)(time->until_ms - now) / (float)length;
@@ -135,7 +150,7 @@ static float left(const Timed *time)
 
 static void drop_if_over(Timed *time)
 {
-    if (time->used && (int32_t)(now_ms() - time->until_ms) >= 0)
+    if (time->used && !time->forever && (int32_t)(now_ms() - time->until_ms) >= 0)
         time->used = 0;
 }
 
@@ -176,6 +191,8 @@ static void expire(void)
 void scene_clear_all(void)
 {
     memset(looks, 0, sizeof looks);
+    memset(appearances, 0, sizeof appearances);
+    stats.appearances_active = 0;
     memset(markers, 0, sizeof markers);
     memset(tags, 0, sizeof tags);
     scene_text_clear();
@@ -273,28 +290,35 @@ void scene_effect(const WireEffect *effect)
 
 /* ---- the look ---- */
 
-void scene_look(const WireLook *look)
+/* The model and the texture of an appearance packet. Both 0 take the look away. */
+static void look_set(const WireAppearance *a)
 {
+    const int takes_away = a->model == 0 && a->texture == 0;
     int i, free_slot = -1;
 
     stats.looks++;
     for (i = 0; i < LOOK_TABLE; i++) {
-        if (looks[i].used && looks[i].look.entity == look->entity && looks[i].look.index == look->index) {
-            if (look->model == 0 && look->texture == 0)
+        if (looks[i].used && looks[i].entity == a->entity && looks[i].index == a->index) {
+            if (takes_away)
                 looks[i].used = 0;
-            else
-                looks[i].look = *look;
+            else {
+                looks[i].model = a->model;
+                looks[i].texture = a->texture;
+            }
             goto count;
         }
         if (!looks[i].used && free_slot < 0)
             free_slot = i;
     }
-    /* A look that takes the look away, for an entity with no look, has nothing to do. A full table ignores the packet. */
-    if (look->model != 0 || look->texture != 0) {
+    /* A packet that takes the look away, for an entity with no look, has nothing to do. A full table ignores the packet. */
+    if (!takes_away) {
         if (free_slot < 0)
             return;
         looks[free_slot].used = 1;
-        looks[free_slot].look = *look;
+        looks[free_slot].entity = a->entity;
+        looks[free_slot].index = a->index;
+        looks[free_slot].model = a->model;
+        looks[free_slot].texture = a->texture;
     }
 count:
     stats.looks_active = 0;
@@ -311,7 +335,7 @@ int scene_look_find(int entity, int index, int *model, int *texture)
     if (!asset_core_session_active())
         return 0;
     for (i = 0; i < LOOK_TABLE; i++) {
-        const WireLook *look = &looks[i].look;
+        const LookEntry *look = &looks[i];
 
         if (!looks[i].used || look->entity != entity || look->index != index)
             continue;
@@ -323,6 +347,70 @@ int scene_look_find(int entity, int index, int *model, int *texture)
         return *model != 0 || *texture != 0;
     }
     return 0;
+}
+
+/* ---- the appearance ---- */
+
+void scene_appearance(const WireAppearance *a)
+{
+    const int takes_away = a->body == 0 && a->skin == 0 && !a->has_parts && a->scale == 0 && a->show == 0 && a->hide == 0;
+    int i, free_slot = -1;
+
+    look_set(a);
+    stats.appearances++;
+    for (i = 0; i < LOOK_TABLE; i++) {
+        if (appearances[i].used && appearances[i].appearance.entity == a->entity && appearances[i].appearance.index == a->index) {
+            if (takes_away)
+                appearances[i].used = 0;
+            else
+                appearances[i].appearance = *a;
+            goto count;
+        }
+        if (!appearances[i].used && free_slot < 0)
+            free_slot = i;
+    }
+    /* A packet that takes the appearance away from an entity with none has nothing to do. A full table ignores the packet. */
+    if (!takes_away) {
+        if (free_slot < 0)
+            return;
+        appearances[free_slot].used = 1;
+        appearances[free_slot].appearance = *a;
+    }
+count:
+    stats.appearances_active = 0;
+    for (i = 0; i < LOOK_TABLE; i++)
+        stats.appearances_active += appearances[i].used;
+}
+
+int scene_appearance_find(int entity, int index, WireAppearance *out)
+{
+    int i;
+
+    for (i = 0; i < LOOK_TABLE; i++)
+        if (forced_appearances[i].used && forced_appearances[i].appearance.entity == entity && forced_appearances[i].appearance.index == index) {
+            *out = forced_appearances[i].appearance;
+            return 1;
+        }
+    if (!asset_core_session_active())
+        return 0;
+    for (i = 0; i < LOOK_TABLE; i++)
+        if (appearances[i].used && appearances[i].appearance.entity == entity && appearances[i].appearance.index == index) {
+            *out = appearances[i].appearance;
+            return 1;
+        }
+    return 0;
+}
+
+void scene_appearance_force(const WireAppearance *a)
+{
+    int i;
+
+    for (i = 0; i < LOOK_TABLE; i++)
+        if (!forced_appearances[i].used || (forced_appearances[i].appearance.entity == a->entity && forced_appearances[i].appearance.index == a->index)) {
+            forced_appearances[i].used = 1;
+            forced_appearances[i].appearance = *a;
+            return;
+        }
 }
 
 /* ---- the camera ---- */
@@ -412,41 +500,44 @@ void scene_camera_end(void)
     camera_changed = 0;
 }
 
-/* ---- the tint ---- */
+/* ---- the world ---- */
 
-void scene_tint(const WireTint *packet)
+/* A part with no value goes away. A part with a time of 0 stays until the server changes or clears it. */
+static void world_time(Timed *time, const WireWorld *world)
 {
-    stats.tints++;
-    if (packet->tenths == 0) {
-        memset(&tint_time, 0, sizeof tint_time);
+    if (!world->has_value) {
+        memset(time, 0, sizeof *time);
         return;
     }
-    tint = *packet;
-    start(&tint_time, packet->tenths);
+    start(time, world->tenths);
+    time->forever = world->tenths == 0;
 }
 
-/* ---- the sky ---- */
-
-void scene_sky(const WireSky *sky)
+void scene_world(const WireWorld *world)
 {
-    stats.skies++;
-    switch (sky->kind) {
-    case WIRE_SKY_CLEAR:
-        memset(&fog_time, 0, sizeof fog_time);
-        memset(&hour_time, 0, sizeof hour_time);
-        memset(&color_time, 0, sizeof color_time);
+    int i;
+
+    switch (world->part) {
+    case WIRE_WORLD_TINT:
+        stats.tints++;
+        memcpy(tint_rgba, world->color, 4);
+        world_time(&tint_time, world);
         break;
-    case WIRE_SKY_FOG:
-        fog = *sky;
-        start(&fog_time, sky->tenths);
+    case WIRE_WORLD_FOG:
+        stats.skies++;
+        fog_distance = (float)world->number;
+        world_time(&fog_time, world);
         break;
-    case WIRE_SKY_COLOR:
-        sky_color = *sky;
-        start(&color_time, sky->tenths);
+    case WIRE_WORLD_AMBIENT:
+        stats.skies++;
+        for (i = 0; i < 3; i++)
+            ambient_rgb[i] = world->color[i];
+        world_time(&color_time, world);
         break;
     default:
-        hour = *sky;
-        start(&hour_time, sky->tenths);
+        stats.skies++;
+        hour_value = (float)world->number / 100.0f;
+        world_time(&hour_time, world);
         break;
     }
 }
@@ -457,7 +548,7 @@ int scene_sky_tilt(float *tilt)
     if (!hour_time.used || !asset_core_session_active())
         return 0;
     /* The sun is straight up at noon and under the ground at midnight. */
-    *tilt = fabsf(hour.value - HOURS_NOON) * HOUR_RADIANS;
+    *tilt = fabsf(hour_value - HOURS_NOON) * HOUR_RADIANS;
     return 1;
 }
 
@@ -469,7 +560,7 @@ int scene_sky_ambient(float color[3])
     if (!color_time.used || !asset_core_session_active())
         return 0;
     for (i = 0; i < 3; i++)
-        color[i] = (float)sky_color.color[i] * COLOR_SCALE;
+        color[i] = (float)ambient_rgb[i] * COLOR_SCALE;
     return 1;
 }
 
@@ -478,7 +569,7 @@ int scene_sky_far(float *distance)
     drop_if_over(&fog_time);
     if (!fog_time.used || !asset_core_session_active())
         return 0;
-    *distance = fog.value;
+    *distance = fog_distance;
     return 1;
 }
 
@@ -572,8 +663,8 @@ void scene_draw(void)
     expire();
     scene_text_draw();
     if (tint_time.used)
-        drawbitmap(NO_TEXTURE, 0.0f, 0.0f, SCREEN_WIDTH, SCREEN_HEIGHT, 0, tint.rgba[0] * COLOR_SCALE, tint.rgba[1] * COLOR_SCALE,
-                   tint.rgba[2] * COLOR_SCALE, tint.rgba[3] * COLOR_SCALE);
+        drawbitmap(NO_TEXTURE, 0.0f, 0.0f, SCREEN_WIDTH, SCREEN_HEIGHT, 0, tint_rgba[0] * COLOR_SCALE, tint_rgba[1] * COLOR_SCALE,
+                   tint_rgba[2] * COLOR_SCALE, tint_rgba[3] * COLOR_SCALE);
     if (fade_time.used)
         drawbitmap(NO_TEXTURE, 0.0f, 0.0f, SCREEN_WIDTH, SCREEN_HEIGHT, 0, fade.color[0] * COLOR_SCALE,
                    fade.color[1] * COLOR_SCALE, fade.color[2] * COLOR_SCALE, fade.strength * left(&fade_time));
