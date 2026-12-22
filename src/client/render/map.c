@@ -39,8 +39,9 @@ enum {
  * the city, with the corner of the city at 128 units. */
 enum {
     OVERLAY_SIZE = 512,
-    OVERLAY_TEXT_FLAGS_SAME_X = 0x105,
-    OVERLAY_TEXT_FLAGS = 5,
+    /* 0x40: the name of a road is plain text. It comes from the city file, which a server can send. */
+    OVERLAY_TEXT_FLAGS_SAME_X = 0x145,
+    OVERLAY_TEXT_FLAGS = 0x45,
     TEAM_SLOTS = 8,
     TEAMS_ON_MAP = 5,
     MAX_PLAYERS = 256,

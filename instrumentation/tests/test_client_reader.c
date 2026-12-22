@@ -435,6 +435,47 @@ static void mutations(int count)
     check("mutations: the ring of the events stays in its table", sr_numofevents < 65536);
 }
 
+/* The code of the maps with values that only a hostile file has. */
+static void maps(void)
+{
+    const Building *b = &sr_data_building;
+    int block = 5, old = sr_data_area_block[block].size_z, i, clean = 1;
+    uint8_t before[64];
+
+    /* A block of 16 cells in a corner of a building that turns: its place comes before the first cell. */
+    memset(sr_data_building.build_cells, 0, sizeof sr_data_building.build_cells);
+    memset(sr_data_building.build_areas, 0, sizeof sr_data_building.build_areas);
+    sr_data_building.build_size_x = sr_data_building.build_size_z = 2;
+    sr_data_building.build_floors = 1;
+    sr_data_area_block[block].size_z = 16;
+    sr_data_building.build_cells[64].outer = 0x80000000u | (uint32_t)block;
+    sr_data_building.build_cells[64].inner = 0x80000000u | (uint32_t)block;
+    memcpy(before, (const uint8_t *)b->build_cells - sizeof before, sizeof before);
+    building_rotatefloorplan();
+    for (i = 0; i < (int)sizeof before; i++)
+        clean &= before[i] == ((const uint8_t *)b->build_cells - sizeof before)[i];
+    check("maps: a wide block does not go before the first cell", clean && b->build_cells[0].outer == 0);
+    sr_data_area_block[block].size_z = old;
+}
+
+/* An empty password of the server gives nobody the rights of an administrator. */
+static void admin(void)
+{
+    char text[64];
+
+    clear_world();
+    sr_option.password[0] = 0;
+    strcpy(text, "/admin ");
+    server_playermessage(1, text);
+    check("admin: an empty password refuses", sr_players[1].is_admin == 0);
+    strcpy(sr_option.password, "pw");
+    strcpy(text, "/admin pw");
+    server_playermessage(1, text);
+    check("admin: the password works", sr_players[1].is_admin != 0);
+    sr_option.password[0] = 0;
+    clear_world();
+}
+
 int main(int argc, char **argv)
 {
     int count = argc > 1 ? atoi(argv[1]) : 10000;
@@ -474,6 +515,8 @@ int main(int argc, char **argv)
     short_packets(1);
     inventories();
     events();
+    maps();
+    admin();
     mutations(count);
     printf("%d checks, %d failed, %d mutations\n", checks, failures, count);
     return failures == 0 ? 0 : 1;

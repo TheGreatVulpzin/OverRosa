@@ -70,6 +70,8 @@
 
 /* Text flags of drawtext. */
 #define TEXT_CENTER 1
+/* The text is not a format: a name in it can hold a code such as "/s". */
+#define TEXT_PLAIN 0x40
 #define TEXT_BILLBOARD 0x45
 
 #define NO_BITMAP (-1) /* drawbitmap draws a plain rectangle */
@@ -661,10 +663,10 @@ void __cdecl generatetexture_newspaper(void)
             float y = 120.0f;
             drawbitmap(NO_BITMAP, 0.0f, 0.0f, 512.0f, 512.0f, 0, 0.5f, 0.5f, 0.5f, 1.0f);
             drawtext("The Readme", (float)(512.0 - column), (float)(4.0 - row), 52.0f, TEXT_CENTER, 0.0f, 0.0f, 0.0f, 1.0f);
-            drawtext(g_newspaper.lines[0], (float)(512.0 - column), (float)(56.0 - row), 32.0f, TEXT_CENTER, 0.0f, 0.0f,
+            drawtext(g_newspaper.lines[0], (float)(512.0 - column), (float)(56.0 - row), 32.0f, TEXT_CENTER | TEXT_PLAIN, 0.0f, 0.0f,
                      0.0f, 1.0f);
             for (line = 1; line < g_newspaper.num_lines; line++) {
-                drawtext(g_newspaper.lines[line], (float)(8.0 - column), (float)(y - row), 36.0f, 0, 0.0f, 0.0f, 0.0f, 1.0f);
+                drawtext(g_newspaper.lines[line], (float)(8.0 - column), (float)(y - row), 36.0f, TEXT_PLAIN, 0.0f, 0.0f, 0.0f, 1.0f);
                 y = (float)(y + 36.0);
             }
             glBindTexture(GL_TEXTURE_2D, g_textures[texture].gl_name);

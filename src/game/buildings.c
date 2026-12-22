@@ -62,6 +62,20 @@ static int cell_ok(const BuildingCell *cell, int num_blocks)
            (unsigned)cell->guard_dir < 5;
 }
 
+/* The building that a bad file gives: no cell, no area. */
+static void use_empty_building(void)
+{
+    Building *b = &g_building;
+
+    memset(b->cells, 0, sizeof b->cells);
+    memset(b->areas, 0, sizeof b->areas);
+    b->size_x = 24;
+    b->size_z = 24;
+    b->floors = 4;
+    b->num_materials = 0;
+    b->num_blocks = 0;
+}
+
 void building_load(const char *name, int header_only)
 {
     Building *b = &g_building;
@@ -69,6 +83,7 @@ void building_load(const char *name, int header_only)
     char file_name[64], materials[16384], blocks[16384];
     int size_x, size_z, floors, num_materials, num_blocks, length;
     int version, f, r, c, i, k;
+    int whole = 1; /* 0 when the file ended too early */
     b->size_x = 24;
     b->size_z = 24;
     b->floors = 4;
@@ -129,34 +144,28 @@ void building_load(const char *name, int header_only)
             for (r = 0; r <= b->size_z; r++) {
                 for (c = 0; c <= b->size_x; c++) {
                     BuildingCell *cell = &b->cells[cell_index(f, r, c)];
-                    game_fread(&cell->outer, 4, 1, sr_parser_file);
-                    game_fread(&cell->inner, 4, 1, sr_parser_file);
+                    whole &= game_fread(&cell->outer, 4, 1, sr_parser_file) == 1;
+                    whole &= game_fread(&cell->inner, 4, 1, sr_parser_file) == 1;
                     cell->interior_bit18 = 0;
                     if (version > 6)
-                        game_fread(&cell->interior_bit18, 4, 1, sr_parser_file);
-                    game_fread(&cell->wall_row, 4, 1, sr_parser_file);
-                    game_fread(&cell->wall_col, 4, 1, sr_parser_file);
-                    game_fread(&cell->interior_bit16, 4, 1, sr_parser_file);
+                        whole &= game_fread(&cell->interior_bit18, 4, 1, sr_parser_file) == 1;
+                    whole &= game_fread(&cell->wall_row, 4, 1, sr_parser_file) == 1;
+                    whole &= game_fread(&cell->wall_col, 4, 1, sr_parser_file) == 1;
+                    whole &= game_fread(&cell->interior_bit16, 4, 1, sr_parser_file) == 1;
                     for (k = 0; k < 8; k++)
-                        game_fread(&cell->tex_outer[k], 2, 1, sr_parser_file);
+                        whole &= game_fread(&cell->tex_outer[k], 2, 1, sr_parser_file) == 1;
                     for (k = 0; k < 8; k++)
-                        game_fread(&cell->tex_inner[k], 2, 1, sr_parser_file);
-                    game_fread(&cell->spare, 4, 1, sr_parser_file);
-                    game_fread(&cell->color, 4, 1, sr_parser_file);
+                        whole &= game_fread(&cell->tex_inner[k], 2, 1, sr_parser_file) == 1;
+                    whole &= game_fread(&cell->spare, 4, 1, sr_parser_file) == 1;
+                    whole &= game_fread(&cell->color, 4, 1, sr_parser_file) == 1;
                     if (version < 8)
                         cell->color = 0;
                     if (version > 9) {
-                        game_fread(&cell->guard_dir, 4, 1, sr_parser_file);
-                        game_fread(&cell->prize, 4, 1, sr_parser_file);
+                        whole &= game_fread(&cell->guard_dir, 4, 1, sr_parser_file) == 1;
+                        whole &= game_fread(&cell->prize, 4, 1, sr_parser_file) == 1;
                     }
-                    if (!cell_ok(cell, num_blocks)) {
-                        /* Use the default empty building. */
-                        memset(b->cells, 0, sizeof b->cells);
-                        b->size_x = 24;
-                        b->size_z = 24;
-                        b->floors = 4;
-                        b->num_materials = 0;
-                        b->num_blocks = 0;
+                    if (!whole || !cell_ok(cell, num_blocks)) {
+                        use_empty_building();
                         goto reject;
                     }
                 }
@@ -166,7 +175,11 @@ void building_load(const char *name, int header_only)
             for (i = 0; i < 16; i++) {
                 int *area = (int *)&b->areas[i];
                 for (k = 0; k < 6; k++)
-                    game_fread(&area[k], 4, 1, sr_parser_file);
+                    whole &= game_fread(&area[k], 4, 1, sr_parser_file) == 1;
+            }
+            if (!whole) {
+                use_empty_building();
+                goto reject;
             }
         }
         /* Version 11 ends with chunks (docs/modular.md, S5b). A bad chunk is dropped and the building stays as before. */
@@ -407,6 +420,9 @@ void building_rotatefloorplan(void)
                                 id = ((id + 1) & 3) == 0 ? id - 3 : id + 1;
                             word = (uint32_t)id | 0x80000000u;
                         }
+                        /* A block that is wider than its place would go before the first cell. */
+                        if (index + adj < 0)
+                            continue;
                         target = k ? &b->build_cells[index + adj].inner : &b->build_cells[index + adj].outer;
                         if (*target == 0)
                             *target = word;
@@ -443,16 +459,25 @@ static int has_door_wall(int wall)
     return wall > 0 && wall < 10;
 }
 
-static uint32_t interior_code(const FloorplanCell *p)
+/* The cells before the first and after the last one are empty. */
+static const FloorplanCell *floorplan_cell(int index)
 {
+    static const FloorplanCell empty = {0};
+
+    return (unsigned)index < sizeof g_floorplan / sizeof g_floorplan[0] ? &g_floorplan[index] : &empty;
+}
+
+static uint32_t interior_code(int index)
+{
+    const FloorplanCell *p = &g_floorplan[index];
     uint32_t code = ((((((uint32_t)p->interior_bit18 * 2 | (uint32_t)p->interior_bit17) * 2 |
         (uint32_t)p->interior_bit16) << 4 | (uint32_t)p->wall_col) << 4 |
         (uint32_t)p[64].wall_row) << 4 | (uint32_t)p[1].wall_col) << 4 | (uint32_t)p->wall_row;
     if (p->wall_row == 0 && p->wall_col == 0 &&
-        (has_door_wall(p[-1].wall_row) || has_door_wall(p[-64].wall_col)))
+        (has_door_wall(floorplan_cell(index - 1)->wall_row) || has_door_wall(floorplan_cell(index - 64)->wall_col)))
         code |= 0xb;
     if (p->wall_row == 0 && p[1].wall_col == 0 &&
-        (has_door_wall(p[1].wall_row) || has_door_wall(p[-63].wall_col)))
+        (has_door_wall(p[1].wall_row) || has_door_wall(floorplan_cell(index - 63)->wall_col)))
         code |= 0xb0;
     if (p[64].wall_row == 0) {
         if (p[1].wall_col == 0 && (has_door_wall(p[65].wall_row) || has_door_wall(p[65].wall_col)))
@@ -495,7 +520,8 @@ static void setup_team_base(int team, int x, int y, int z, int size_x, int size_
     d.x = (float)(rot[0].x * 4.0);
     d.y = (float)(rot[0].y * 4.0);
     d.z = (float)(rot[0].z * 4.0);
-    for (k = 0; k < 8; k++) {
+    /* A city can have more bases of a team than the table has room for: the first two give the places. */
+    for (k = 0; k < 8 && *num_spots < (int)(sizeof sr_game.team0_car_spots / sizeof sr_game.team0_car_spots[0]); k++) {
         TeamCarSpot *spot = &spots[*num_spots];
         spot->used = 0;
         spot->pos = p;
@@ -606,7 +632,7 @@ int building_buildfloorplan(uint32_t area, int x, int y, int z,
                     uint16_t tex[8];
                     memcpy(tex, p->tex_inner, sizeof tex);
                     if (inner == 0xffff) {
-                        uint32_t id = (uint32_t)area_block_createbuildinginterior(0, interior_code(p));
+                        uint32_t id = (uint32_t)area_block_createbuildinginterior(0, interior_code(cell_index(f, r, c - 1)));
                         if (area_interior_getblock(area, xx, yy, zz) == 0)
                             area_interior_createblock(area, xx, yy, zz, id | 0x80000000u, tex);
                     } else {

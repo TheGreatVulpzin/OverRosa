@@ -20,7 +20,8 @@ struct JoinTask {
     uint64_t total;
     int file;
     /* The packets that the flow wants to send. */
-    uint8_t queue[4][WIRE_ANSWER_SIZE];
+    uint8_t queue[4][JOIN_ANSWER_ROOM];
+    size_t queue_length[4];
     int queued;
     void (*original_send)(void *context, const void *data, size_t length);
     void *original_context;
@@ -34,6 +35,7 @@ static void queue_udp(void *context, const void *data, size_t length)
     EnterCriticalSection(&task->lock);
     if (length <= sizeof task->queue[0] && task->queued < 4) {
         memcpy(task->queue[task->queued], data, length);
+        task->queue_length[task->queued] = length;
         task->queued++;
     }
     LeaveCriticalSection(&task->lock);
@@ -145,7 +147,8 @@ void join_task_cancel(JoinTask *task)
 
 void join_task_pump(JoinTask *task)
 {
-    uint8_t packet[4][WIRE_ANSWER_SIZE];
+    uint8_t packet[4][JOIN_ANSWER_ROOM];
+    size_t length[4];
     int count, i;
 
     if (task == NULL || !task->lock_valid)
@@ -153,11 +156,12 @@ void join_task_pump(JoinTask *task)
     EnterCriticalSection(&task->lock);
     count = task->queued;
     memcpy(packet, task->queue, sizeof packet);
+    memcpy(length, task->queue_length, sizeof length);
     task->queued = 0;
     LeaveCriticalSection(&task->lock);
     for (i = 0; i < count; i++)
         if (task->original_send != NULL)
-            task->original_send(task->original_context, packet[i], WIRE_ANSWER_SIZE);
+            task->original_send(task->original_context, packet[i], length[i]);
 }
 
 void join_task_wait(JoinTask *task)

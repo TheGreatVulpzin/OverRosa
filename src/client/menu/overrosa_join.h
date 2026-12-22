@@ -36,6 +36,10 @@ typedef struct OverRosaJoin {
     OverRosaPhase phase;
     /* The values that the toggles of the consent screen change. */
     int take[OFFER_MAX_MODS];
+    /* The size of the files of the choice "total_choice", when total_known is 1. */
+    uint64_t total_bytes;
+    SessionChoice total_choice;
+    int total_known;
     int remember;
     /* The tab that is on the screen (OR_TAB_MODS or OR_TAB_INFO), and the first row of the table of mods that is on it. */
     int tab;

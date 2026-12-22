@@ -247,12 +247,20 @@ void leveleditor_load(void)
         if (version == 6 ? (size_t)num_buildings * building_stride != size - position
                          : (size_t)num_buildings * building_stride > size - position)
             goto close;
+        for (i = 0; i < num_intersections; i++) {
+            LevelIntersection place;
+
+            memcpy(&place, pending + intersections + (size_t)i * sizeof place, sizeof place);
+            if ((unsigned)place.x > CITY_BLOCK_MAX || (unsigned)place.z > CITY_BLOCK_MAX)
+                goto close;
+        }
         /* A street joins two intersections of the list, and a name ends inside its field. */
         for (i = 0; i < num_streets; i++) {
             LevelStreet street;
 
             memcpy(&street, pending + streets + (size_t)i * sizeof street, sizeof street);
             if ((unsigned)street.a >= (unsigned)num_intersections || (unsigned)street.b >= (unsigned)num_intersections ||
+                (unsigned)street.lanes_a > CITY_LANES_MAX || (unsigned)street.lanes_b > CITY_LANES_MAX ||
                 memchr(street.name, 0, sizeof street.name) == NULL)
                 goto close;
         }
@@ -262,7 +270,8 @@ void leveleditor_load(void)
 
             memset(&building, 0, sizeof building);
             memcpy(&building, pending + buildings + (size_t)i * building_stride, building_stride);
-            if ((unsigned)building.turns > 3 || memchr(building.name, 0, sizeof building.name) == NULL)
+            if ((unsigned)building.turns > 3 || (unsigned)building.x > CITY_BLOCK_MAX ||
+                (unsigned)building.z > CITY_BLOCK_MAX || memchr(building.name, 0, sizeof building.name) == NULL)
                 goto close;
         }
         g_level_editor.num_intersections = num_intersections;

@@ -10,6 +10,10 @@
 #include "building_chunks.h"
 #include "chunk_file.h"
 
+/* The limits of the values of a city file. A block position fits the grid of the game (64 chunks of 64 blocks), and a side of
+ * a street has at most 16 lanes: the game loops over each block, so a large number would stop it for hours. */
+#define CITY_BLOCK_MAX 4095
+#define CITY_LANES_MAX 16
 #define CITY_FILE_VERSION_CHUNKS 7
 #define CITY_ROLES_MAX 256
 #define CITY_PLACES_MAX 256

@@ -318,6 +318,7 @@ static void begin_consent(OverRosaJoin *j)
     for (m = 0; m < OFFER_MAX_MODS; m++)
         j->take[m] = m < j->flow.offer.mod_count;
     j->remember = 0;
+    j->total_known = 0;
     j->scroll = 0;
     j->tab = OR_TAB_MODS;
     load_icon(j);
@@ -821,31 +822,23 @@ void overrosa_join_items(OverRosaJoin *j)
 
 /* ---- the texts ---- */
 
-/* The total size of the files of the taken mods. A file that two mods share counts once. */
-static uint64_t chosen_bytes(const OverRosaJoin *j)
+/* The total size of the files of the taken mods. An offer can have a million files, so the sum is made again only when the
+ * player changes the choice. */
+static uint64_t chosen_bytes(OverRosaJoin *j)
 {
     const Offer *offer = &j->flow.offer;
-    uint64_t total = 0;
-    int m, f, n, k;
+    SessionChoice choice;
+    int m;
 
-    for (m = 0; m < offer->mod_count; m++) {
-        if (!(offer->mods[m].required || j->take[m]))
-            continue;
-        for (f = 0; f < offer->mods[m].file_count; f++) {
-            int seen = 0;
-
-            for (n = 0; n <= m && !seen; n++) {
-                if (!(offer->mods[n].required || j->take[n]))
-                    continue;
-                for (k = 0; k < offer->mods[n].file_count && (n < m || k < f); k++)
-                    if (strcmp(offer->mods[n].files[k].sha256, offer->mods[m].files[f].sha256) == 0)
-                        seen = 1;
-            }
-            if (!seen)
-                total += offer->mods[m].files[f].size;
-        }
+    memset(&choice, 0, sizeof choice);
+    for (m = 0; m < offer->mod_count; m++)
+        choice.take[m] = offer->mods[m].required || j->take[m];
+    if (!j->total_known || memcmp(&choice, &j->total_choice, sizeof choice) != 0) {
+        j->total_bytes = session_chosen_bytes(offer, &choice);
+        j->total_choice = choice;
+        j->total_known = 1;
     }
-    return total;
+    return j->total_bytes;
 }
 
 /* One row of a table of the information tab: two texts. */

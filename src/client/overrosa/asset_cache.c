@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "content_limits.h"
 #include "sha256.h"
 
 static CacheFs fs;
@@ -56,19 +57,20 @@ int cache_verify(const char *hash, uint32_t size)
 
     if (fs.read == NULL || !cache_path(hash, path, sizeof path))
         return 0;
-    data = fs.read(fs.context, path, size, &length);
-    if (data == NULL) {
-        /* Missing, or longer than the size of the offer. A file that is longer is not the file. */
-        fs.remove(fs.context, path);
+    /* The hash decides if the file is good, and the size of the offer does not: a server that says a wrong size must not remove
+     * a file that is good for another server. */
+    data = fs.read(fs.context, path, CONTENT_FILE_BYTES, &length);
+    if (data == NULL)
         return 0;
-    }
     sha256_buffer(data, length, digest);
-    ok = length == size && strcmp(digest, hash) == 0;
+    ok = strcmp(digest, hash) == 0;
     free(data);
     if (!ok) {
         fs.remove(fs.context, path);
         return 0;
     }
+    if (length != size)
+        return 0;
     fs.touch(fs.context, path);
     return 1;
 }

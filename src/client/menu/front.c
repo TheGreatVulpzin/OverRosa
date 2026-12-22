@@ -131,20 +131,24 @@ static void send_connect_request(void)
 static int read_connect_replies(OverRosaJoin *overrosa)
 {
     int connected = 0;
-    char kind;
 
     while (recvpacket() > 0) {
+        char kind = 0;
+
         if (overrosa_join_packet(overrosa))
             continue;
         cs_pread(&kind, 1, 1);
         if (kind == CONNECT_REPLY && packet_is_from((uint32_t)sr_data_server.address, (uint16_t)sr_data_server.port) &&
             overrosa_join_allows_join(overrosa)) {
-            overrosa_join_game_reply(overrosa);
             cs_pread(&sr_data_area_sector.client_game_id, 4, 1);
             pbitread((uint32_t *)&sr_data_game.gametype, 4);
             pbitread((uint32_t *)&sr_data_game.round_mode, 4);
             unpackangle(&sr_data_game.start_angle_a, 16);
             unpackangle(&sr_data_game.start_angle_b, 16);
+            /* A short reply starts no game. The client asks again. */
+            if (packet_failed())
+                continue;
+            overrosa_join_game_reply(overrosa);
             connected = 1;
         }
     }
@@ -307,7 +311,7 @@ void __cdecl usermenu(void)
             int user = page * USERS_PER_PAGE + i;
 
             if (user < sr_data_accounts.count) {
-                drawtext(sr_data_accounts.records[user].name, 4.0f, y, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
+                drawtext(sr_data_accounts.records[user].name, 4.0f, y, 16.0f, 0x40, 1.0f, 1.0f, 1.0f, 1.0f);
                 drawtext("/i", 320.0f, y, 16.0f, 2, 1.0f, 1.0f, 1.0f, 1.0f, sr_data_accounts.records[user].money);
                 y = (float)(y + 16.0);
             }
@@ -764,7 +768,7 @@ static void join_add_direct_ip(char *direct_ip)
 {
     JoinAddress *a;
 
-    if (cl_data_audio_input_blocked != 0 || direct_ip[0] == '\0')
+    if (cl_data_audio_input_blocked != 0 || direct_ip[0] == '\0' || cl_data_join_address_count >= JOIN_ADDRESS_MAX)
         return;
     a = &cl_data_join_addresses[cl_data_join_address_count];
     a->address = swap32(inet_addr(direct_ip));
@@ -984,6 +988,9 @@ static void join_read_pong(void)
     cs_pread(s->name, 1, 0x20);
     s->name[sizeof s->name - 1] = '\0';
     cs_pread(&s->account_key, 4, 1);
+    /* A short pong adds no server. */
+    if (packet_failed())
+        return;
     cl_data_join_server_count++;
 #ifdef SR_CLIENT_NATIVE
     cl_lan_log("answer from %u.%u.%u.%u:%u name \"%s\" players %d of %d ping %d ms", IP_PARTS(s->address),
@@ -992,19 +999,22 @@ static void join_read_pong(void)
 }
 
 /* Read the packets that came. The master list replaces the addresses from the first master
- * address. A list of 0x2000 addresses or more adds nothing, and neither does a list that does
+ * address. The client takes it only from the master server, because it sends a ping to each address of
+ * the list. A list of 0x2000 addresses or more adds nothing, and neither does a list that does
  * not fit after the LAN addresses. Return 1 when the master list came. */
 static int join_read_packets(void)
 {
     int master = 0;
-    char kind;
 
     while (recvpacket() > 0) {
+        char kind = 0;
+
         cs_pread(&kind, 1, 1);
         if (kind == PACKET_PONG)
             join_read_pong();
-        if (kind == PACKET_MASTER_LIST) {
-            int count, i;
+        if (kind == PACKET_MASTER_LIST &&
+            packet_is_from((uint32_t)sr_data_masterserver.ip, (uint16_t)sr_data_masterserver.port)) {
+            int count = 0, i;
 
             cl_data_join_address_count = cl_data_join_master_first;
             master = 1;
@@ -1013,6 +1023,8 @@ static int join_read_packets(void)
                 for (i = 0; i < count; i++) {
                     cs_pread(&cl_data_join_addresses[cl_data_join_address_count].address, 4, 1);
                     cs_pread(&cl_data_join_addresses[cl_data_join_address_count].port, 2, 1);
+                    if (packet_failed())
+                        break;
                     cl_data_join_address_count++;
                 }
             sr_data_debug.counters[0] = count;

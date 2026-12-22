@@ -227,7 +227,7 @@ const char *map_check_city(const uint8_t *file, size_t size)
 {
     Cursor cursor = {file, size, 0, 0};
     uint32_t version, num_intersections, num_streets, num_buildings, i;
-    const uint8_t *streets;
+    const uint8_t *streets, *intersections;
 
     if (file == NULL)
         return "the city file is empty";
@@ -237,7 +237,7 @@ const char *map_check_city(const uint8_t *file, size_t size)
     num_intersections = take(&cursor);
     if (cursor.bad || num_intersections > CITY_MAX_INTERSECTIONS)
         return "the city has more than 1024 intersections, or the file is cut";
-    take_bytes(&cursor, (size_t)num_intersections * CITY_INTERSECTION_SIZE);
+    intersections = take_bytes(&cursor, (size_t)num_intersections * CITY_INTERSECTION_SIZE);
     num_streets = take(&cursor);
     if (cursor.bad || num_streets > CITY_MAX_STREETS)
         return "the city has more than 512 streets, or the file is cut";
@@ -250,6 +250,15 @@ const char *map_check_city(const uint8_t *file, size_t size)
     if (version == 6 ? (size_t)num_buildings * CITY_BUILDING_SIZE != size - cursor.at
                      : (size_t)num_buildings * CITY_BUILDING_SIZE > size - cursor.at)
         return "the size of the city file does not fit its counts";
+    for (i = 0; i < num_intersections; i++) {
+        Cursor part = {intersections + (size_t)i * CITY_INTERSECTION_SIZE, CITY_INTERSECTION_SIZE, 0, 0};
+        uint32_t x = take(&part), z;
+
+        take(&part);
+        z = take(&part);
+        if (x > CITY_BLOCK_MAX || z > CITY_BLOCK_MAX)
+            return "an intersection of the city is outside the map";
+    }
     for (i = 0; i < num_streets; i++) {
         const uint8_t *street = streets + (size_t)i * CITY_STREET_SIZE;
         Cursor part = {street, CITY_STREET_SIZE, 0, 0};
@@ -257,18 +266,22 @@ const char *map_check_city(const uint8_t *file, size_t size)
 
         if (a >= num_intersections || b >= num_intersections)
             return "a street of the city joins an intersection that does not exist";
+        take(&part);
+        if (take(&part) > CITY_LANES_MAX || take(&part) > CITY_LANES_MAX)
+            return "a street of the city has more than 16 lanes on a side";
         if (memchr(street + 20, 0, CITY_STREET_NAME) == NULL)
             return "the name of a street has no end";
     }
     for (i = 0; i < num_buildings; i++) {
         const uint8_t *building = file + cursor.at + (size_t)i * CITY_BUILDING_SIZE;
         Cursor part = {building + CITY_BUILDING_NAME, CITY_BUILDING_SIZE - CITY_BUILDING_NAME, 0, 0};
-        uint32_t turns;
+        uint32_t turns, x = take(&part), z;
 
         take(&part);
-        take(&part);
-        take(&part);
+        z = take(&part);
         turns = take(&part);
+        if (x > CITY_BLOCK_MAX || z > CITY_BLOCK_MAX)
+            return "a building of the city is outside the map";
         if (turns > 3)
             return "a building of the city is turned more than 3 times";
         if (memchr(building, 0, CITY_BUILDING_NAME) == NULL)
@@ -277,11 +290,12 @@ const char *map_check_city(const uint8_t *file, size_t size)
     /* Like the building check, this one is stricter than the reader: a bad chunk is a problem here, and the game drops it. */
     if (version == CITY_FILE_VERSION_CHUNKS) {
         size_t trailer = cursor.at + (size_t)num_buildings * CITY_BUILDING_SIZE;
-        CityChunks *chunks = malloc(sizeof *chunks);
+        CityChunks *chunks;
         int issues;
 
         if (size - trailer > CITY_TRAILER_MAX)
             return "the chunks of the city are larger than 128 KB";
+        chunks = malloc(sizeof *chunks);
         if (chunks == NULL)
             return "no memory to check the chunks of the city";
         issues = city_chunks_read(file + trailer, size - trailer, num_buildings, chunks);

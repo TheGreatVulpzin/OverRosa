@@ -437,7 +437,8 @@ static void frame_spectator_texts(void)
 
         if (team == -1)
             team = NO_TEAM_COLOR;
-        drawtext(g_player[owner].name, 512.0f, 528.0f, 20.0f, 0x21, sr_data_teamcolor[team * 3],
+        /* 0x40: the name is plain text. A name with a code such as "/s" would read an argument that is not there. */
+        drawtext(g_player[owner].name, 512.0f, 528.0f, 20.0f, 0x61, sr_data_teamcolor[team * 3],
                  sr_data_teamcolor[team * 3 + 1], sr_data_teamcolor[team * 3 + 2], 1.0f);
     }
     drawtext("Press Space to switch player", 512.0f, 548.0f, 16.0f, 0x21, 1.0f, 1.0f, 1.0f, 1.0f);

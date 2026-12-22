@@ -913,6 +913,8 @@ static void test_tasks(void)
     check("task: a second wait is safe", flow.state == JOIN_CONSENT);
 
     choice = session_take_all(&flow.offer);
+    check("task: a file that two mods share counts once", session_chosen_bytes(&flow.offer, &choice) ==
+          sizeof tex + sizeof snd + sizeof model + sizeof city);
     join_task_free(task);
     task = join_task_start(&flow, JOIN_TASK_DOWNLOAD, &choice);
     check("task: the download starts", task != NULL);
@@ -933,6 +935,29 @@ static void test_tasks(void)
     check("task: the offer comes after two lost answers", flow.state == JOIN_CONSENT);
     check("task: the queued answers went out from the thread of the game", sent_count == 3 && memcmp(sent[0], sent[2], WIRE_ANSWER_SIZE) == 0);
     join_flow_end(&flow);
+
+    /* The answer of the game has a list of features after its fixed fields. It must go out whole. */
+    {
+        uint8_t ring[WIRE_RING_SIZE];
+        JoinHooks h = hooks();
+        WireAnswer answer;
+
+        reset_all();
+        h.reads_game_packets = 1;
+        join_flow_start(&flow, &h, "10.0.0.5", 1);
+        make_ring(ring, 0x11223344u, 4242, 1);
+        join_flow_packet(&flow, 1, ring, sizeof ring);
+        snprintf(server.expect_session, sizeof server.expect_session, "%s", flow.session);
+        server.offer_403_first = 2;
+        join_task_free(task);
+        task = join_task_start(&flow, JOIN_TASK_OFFER, NULL);
+        run_task(task);
+        check("task: an answer with features goes out again", flow.state == JOIN_CONSENT && sent_count == 3 &&
+              sent_length[0] > WIRE_ANSWER_SIZE && sent_length[2] == sent_length[0] && memcmp(sent[0], sent[2], sent_length[0]) == 0);
+        check("task: the features are in it", wire_answer_read(sent[2], sent_length[2], &answer) &&
+              (answer.features & WIRE_FEATURE_STATE_ACK) != 0);
+        join_flow_end(&flow);
+    }
 
     /* Cancel while the host says nothing */
     start_with_ring();
