@@ -16,7 +16,7 @@ OverRosa: the Sub Rosa client that loads assets from the server. Plan: `docs/pla
 - A server without OverRosa support must keep working. No change in the vanilla UDP packets.
 - A file from a server is not trusted. Every parser checks each count and size against its buffer.
 - Never version the original executables or game data. Never copy `config.txt` or recordings into docs or commits.
-- Commit author: Vulpzin.
+- No tool attribution in commit messages.
 - Work on a branch, open a pull request, wait for green CI, merge with a merge commit. Ask the owner before each push, tag, release and pull request. The owner writes the tag text.
 - Run commands over 1 minute in the background.
 - Delete a folder or branch only after you list it and check it.
