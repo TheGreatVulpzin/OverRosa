@@ -9,6 +9,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
 RUN apt-get update \
     && apt-get install -y \
         clang \
+        g++-multilib \
         python3 \
         tmux \
         ncurses-base \

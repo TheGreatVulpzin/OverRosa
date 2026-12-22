@@ -25,7 +25,7 @@ Usage:
 
 Keys: Q stops the job and keeps the corpus. Ctrl+C does the same.
 
-Requires: clang with libFuzzer and AddressSanitizer (sudo apt install clang), python3.
+Requires: clang with libFuzzer and AddressSanitizer (sudo apt install clang g++-multilib), python3.
 """
 import argparse
 import codecs
@@ -788,6 +788,9 @@ def needs_build(name, rebuild):
 def build_command(clang, name):
     command = [clang, '-g', '-O1', '-fsanitize=fuzzer,address', '-fno-omit-frame-pointer',
                '-I', 'src/common', '-I', 'src/host']
+    if TARGETS[name].x86:
+        # The headers of the client check the 32 bit layouts. It needs the package g++-multilib.
+        command += ['-m32']
     for include in TARGETS[name].includes:
         command += ['-I', include]
     for define in TARGETS[name].defines:

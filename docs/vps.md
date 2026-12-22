@@ -50,7 +50,7 @@ A bug in a fuzzer runs as root inside the container. The container opens no port
 1. Install the tools and get the code:
 
         sudo apt update
-        sudo apt install -y clang git tmux
+        sudo apt install -y clang g++-multilib git tmux
         git clone https://github.com/TheGreatVulpzin/OverRosa.git ~/overrosa
         cd ~/overrosa
 
