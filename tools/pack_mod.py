@@ -31,7 +31,7 @@ SLOT_FOLDERS = {
     "texture": {".png", ".dds"},
     "data/texture": {".png", ".dds"},
     "sound": {".wav"},
-    "model": {".csm", ".glb", ".obj"},
+    "model": {".csm", ".glb", ".obj", ".png"},
     "data": {".sbc"},
     "data/building": {".sbb"},
     "data/block": {".sbl"},

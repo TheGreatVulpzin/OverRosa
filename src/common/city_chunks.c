@@ -43,7 +43,7 @@ static void read_roles(const Chunk *chunk, uint32_t num_buildings, CityChunks *o
     }
     count = chunk_u32(&cursor);
     if (!chunk_ok(&cursor) || count > CITY_ROLES_MAX) {
-        issue(out, "ROLE: more than 256 roles, or the chunk is cut");
+        issue(out, "ROLE: more than 1024 roles, or the chunk is cut");
         return;
     }
     for (i = 0; i < count; i++) {
@@ -82,7 +82,7 @@ static void read_places(const Chunk *chunk, CityChunks *out)
     }
     count = chunk_u32(&cursor);
     if (!chunk_ok(&cursor) || count > CITY_PLACES_MAX) {
-        issue(out, "PLCE: more than 256 objects, or the chunk is cut");
+        issue(out, "PLCE: more than 1024 objects, or the chunk is cut");
         return;
     }
     for (i = 0; i < count; i++) {
@@ -115,7 +115,7 @@ static void read_spawns(const Chunk *chunk, CityChunks *out)
     }
     count = chunk_u32(&cursor);
     if (!chunk_ok(&cursor) || count > CITY_SPAWNS_MAX) {
-        issue(out, "SPWN: more than 256 points, or the chunk is cut");
+        issue(out, "SPWN: more than 1024 points, or the chunk is cut");
         return;
     }
     for (i = 0; i < count; i++) {

@@ -6,6 +6,7 @@
 
 #include <stdlib.h>
 
+#include "asset_core.h"
 #include "asset_ids.h"
 #include "body_mods.h"
 #include "client.h"
@@ -76,9 +77,16 @@ static void add_humans(void)
 {
     static const vec3 origin = {0.0f, 0.0f, 0.0f};
     static int body_tried;
+    static unsigned body_mods;
     int i;
 
     /* The body comes from the record type=body of a mod. The environment of a test is the way when no mod has a record. */
+    if (body_tried && body_mods != asset_core_generation()) {
+        /* A session started or ended, or the player changed the mods: the bodies come from other files now. */
+        skin_body_unload();
+        body_tried = 0;
+    }
+    body_mods = asset_core_generation();
     if (!body_tried) {
         const BodyRecord *record = body_mods_record();
         float hits[15];
@@ -118,10 +126,7 @@ static void add_humans(void)
             WireAppearance appearance;
 
             /* The appearance of the server chooses the body. With none, a human wears the default body of the catalog. */
-            if (scene_appearance_find(WIRE_LOOK_HUMAN, i, &appearance))
-                skin_body_set(i, appearance.body, appearance.has_parts || appearance.show != 0 || appearance.hide != 0, &appearance);
-            else
-                skin_body_set(i, 0, 0, NULL);
+            skin_body_set(i, scene_appearance_find(WIRE_LOOK_HUMAN, i, &appearance) ? &appearance : NULL);
             skin_body_distance(i, vectordistance(&cl_data_audio_camera.pos, &human->bones[0].pos));
             if (skin_body_pose(i, human, first_person)) {
                 int part;

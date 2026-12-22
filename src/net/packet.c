@@ -243,6 +243,7 @@ PacketFilter sr_packet_filter;
 PeerApi sr_peer_api;
 int sr_wide_allowed = 1;
 int sr_wide_items;
+int sr_format_lost;
 
 int recvpacket(void)
 {

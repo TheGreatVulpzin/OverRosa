@@ -75,7 +75,11 @@ static void test_records(void)
     check("a bone over 14", bad("[x]\nmodel=a\nhit_mode=manual\nhit15=0.3\n"));
     check("a bone with a zero in front", bad("[x]\nmodel=a\nhit_mode=manual\nhit01=0.3\n"));
     check("a key twice", bad("[x]\nmodel=a\nmodel=b\n"));
-    check("an unknown key", bad("[x]\nmodel=a\nscale=2\n"));
+    check("an unknown key", bad("[x]\nmodel=a\nsize=2\n"));
+    added = parse("[x]\nmodel=a\nscale=1.5\n", r, 4, issues, &n);
+    check("a scale", added == 1 && r[0].scale == 1.5f && (r[0].has & BODY_HAS_SCALE));
+    check("a scale over 2", bad("[x]\nmodel=a\nscale=2.1\n"));
+    check("a scale under 0.5", bad("[x]\nmodel=a\nscale=0.4\n"));
     check("a part number over the limit", bad("[x]\nmodel=a\nunworn=8\n"));
     check("an unknown word", bad("[x]\nmodel=a\nfirst_person=eyes\n"));
     check("a long list of words", bad("[x]\nmodel=a\nfirst_person=arms,arms,arms,arms,arms,arms,arms,arms\n"));

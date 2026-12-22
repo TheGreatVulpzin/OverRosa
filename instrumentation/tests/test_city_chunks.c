@@ -235,7 +235,7 @@ static void test_roles(void)
         at = begin(&o, "ROLE");
         u32(&o, CITY_ROLES_MAX + 1);
         end(&o, at);
-        check("more than 256 roles is refused", city_chunks_read(o.bytes, o.size, 5000, chunks) == 1);
+        check("more than 1024 roles is refused", city_chunks_read(o.bytes, o.size, 5000, chunks) == 1);
     }
 }
 
@@ -303,14 +303,14 @@ static void test_places_and_spawns(void)
     at = begin(&o, "PLCE");
     u32(&o, CITY_PLACES_MAX + 1);
     end(&o, at);
-    check("more than 256 objects is refused", city_chunks_read(o.bytes, o.size, 0, chunks) == 1);
+    check("more than 1024 objects is refused", city_chunks_read(o.bytes, o.size, 0, chunks) == 1);
     out_init(&o);
     at = begin(&o, "PLCE");
     u32(&o, CITY_PLACES_MAX);
     for (i = 0; i < CITY_PLACES_MAX; i++)
         place(&o, "crate", (float)i, 0.0f, 0.0f, 0.0f, 0);
     end(&o, at);
-    check("256 objects pass", city_chunks_read(o.bytes, o.size, 0, chunks) == 0 && chunks->place_count == CITY_PLACES_MAX);
+    check("1024 objects pass", city_chunks_read(o.bytes, o.size, 0, chunks) == 0 && chunks->place_count == CITY_PLACES_MAX);
 
     out_init(&o);
     at = begin(&o, "SPWN");
@@ -334,7 +334,7 @@ static void test_places_and_spawns(void)
     at = begin(&o, "SPWN");
     u32(&o, CITY_SPAWNS_MAX + 1);
     end(&o, at);
-    check("more than 256 spawns is refused", city_chunks_read(o.bytes, o.size, 0, chunks) == 1);
+    check("more than 1024 spawns is refused", city_chunks_read(o.bytes, o.size, 0, chunks) == 1);
 }
 
 static void test_meta_and_framing(void)

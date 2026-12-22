@@ -4,7 +4,14 @@ src/common/content_limits.h :: data content_max_mods_check :: typedef char conte
 src/common/content_limits.h :: define CONTENT_BATCH_BYTES :: #define CONTENT_BATCH_BYTES (8 * 1024 * 1024)
 src/common/content_limits.h :: define CONTENT_BATCH_FILES :: #define CONTENT_BATCH_FILES 240
 src/common/content_limits.h :: define CONTENT_BATCH_SMALL_BYTES :: #define CONTENT_BATCH_SMALL_BYTES (256 * 1024)
+src/common/content_limits.h :: define CONTENT_BLOCK_PARTS :: #define CONTENT_BLOCK_PARTS 64
+src/common/content_limits.h :: define CONTENT_BLOCK_TRAILER_BYTES :: #define CONTENT_BLOCK_TRAILER_BYTES (64 * 1024)
 src/common/content_limits.h :: define CONTENT_BUDGET_MS :: #define CONTENT_BUDGET_MS 1000
+src/common/content_limits.h :: define CONTENT_CITY_BUILDINGS :: #define CONTENT_CITY_BUILDINGS 1024
+src/common/content_limits.h :: define CONTENT_CITY_PLACES :: #define CONTENT_CITY_PLACES 1024
+src/common/content_limits.h :: define CONTENT_CITY_ROLES :: #define CONTENT_CITY_ROLES CONTENT_CITY_BUILDINGS
+src/common/content_limits.h :: define CONTENT_CITY_SPAWNS :: #define CONTENT_CITY_SPAWNS 1024
+src/common/content_limits.h :: define CONTENT_CITY_TRAILER_BYTES :: #define CONTENT_CITY_TRAILER_BYTES (512 * 1024)
 src/common/content_limits.h :: define CONTENT_DOWNLOAD_THREADS :: #define CONTENT_DOWNLOAD_THREADS 6
 src/common/content_limits.h :: define CONTENT_EFFECTS_PER_SECOND :: #define CONTENT_EFFECTS_PER_SECOND 20
 src/common/content_limits.h :: define CONTENT_FILE_BYTES :: #define CONTENT_FILE_BYTES (16u * 1024u * 1024u)
@@ -20,6 +27,8 @@ src/common/content_limits.h :: define CONTENT_ITEMS_BASE :: #define CONTENT_ITEM
 src/common/content_limits.h :: define CONTENT_ITEM_TYPES :: #define CONTENT_ITEM_TYPES 1024
 src/common/content_limits.h :: define CONTENT_ITEM_TYPES_BASE :: #define CONTENT_ITEM_TYPES_BASE 27
 src/common/content_limits.h :: define CONTENT_ITEM_TYPES_WIRE :: #define CONTENT_ITEM_TYPES_WIRE 256
+src/common/content_limits.h :: define CONTENT_MAP_ANCHORS :: #define CONTENT_MAP_ANCHORS 64
+src/common/content_limits.h :: define CONTENT_MAP_META :: #define CONTENT_MAP_META 32
 src/common/content_limits.h :: define CONTENT_MAX_MODS :: #define CONTENT_MAX_MODS 16
 src/common/content_limits.h :: define CONTENT_MODEL_FIRST :: #define CONTENT_MODEL_FIRST 485
 src/common/content_limits.h :: define CONTENT_MODEL_HUMAN_FIRST :: #define CONTENT_MODEL_HUMAN_FIRST CONTENT_MODEL_REGISTRY_END
@@ -48,6 +57,7 @@ src/common/content_limits.h :: define CONTENT_SHOP_LABEL_SIZE :: #define CONTENT
 src/common/content_limits.h :: define CONTENT_SKIN_BODIES :: #define CONTENT_SKIN_BODIES 8
 src/common/content_limits.h :: define CONTENT_SKIN_HUMANS :: #define CONTENT_SKIN_HUMANS 16
 src/common/content_limits.h :: define CONTENT_SKIN_PARTS :: #define CONTENT_SKIN_PARTS 8
+src/common/content_limits.h :: define CONTENT_SKIN_SETS :: #define CONTENT_SKIN_SETS 8
 src/common/content_limits.h :: define CONTENT_SOUNDS_PER_SECOND :: #define CONTENT_SOUNDS_PER_SECOND 20
 src/common/content_limits.h :: define CONTENT_SOUND_FIRST :: #define CONTENT_SOUND_FIRST 47
 src/common/content_limits.h :: define CONTENT_SOUND_TABLE :: #define CONTENT_SOUND_TABLE 8192
@@ -58,7 +68,7 @@ src/common/content_limits.h :: define CONTENT_TEXTURE_FIRST :: #define CONTENT_T
 src/common/content_limits.h :: define CONTENT_TEXTURE_HUMAN_FIRST :: #define CONTENT_TEXTURE_HUMAN_FIRST CONTENT_TEXTURE_REGISTRY_END
 src/common/content_limits.h :: define CONTENT_TEXTURE_REGISTRY_END :: #define CONTENT_TEXTURE_REGISTRY_END 16384
 src/common/content_limits.h :: define CONTENT_TEXTURE_SKIN_FIRST :: #define CONTENT_TEXTURE_SKIN_FIRST CONTENT_TEXTURE_END
-src/common/content_limits.h :: define CONTENT_TEXTURE_TABLE_SKIN :: #define CONTENT_TEXTURE_TABLE_SKIN (CONTENT_TEXTURE_SKIN_FIRST + CONTENT_SKIN_BODIES * CONTENT_SKIN_PARTS)
+src/common/content_limits.h :: define CONTENT_TEXTURE_TABLE_SKIN :: #define CONTENT_TEXTURE_TABLE_SKIN (CONTENT_TEXTURE_SKIN_FIRST + CONTENT_SKIN_BODIES * CONTENT_SKIN_PARTS * CONTENT_SKIN_SETS)
 src/common/content_limits.h :: define CONTENT_TEXT_PER_SECOND :: #define CONTENT_TEXT_PER_SECOND 20
 src/common/content_limits.h :: define CONTENT_TOTAL_BYTES :: #define CONTENT_TOTAL_BYTES (1024ull * 1024ull * 1024ull)
 src/common/content_limits.h :: define CONTENT_WIDGETS_PER_SECOND :: #define CONTENT_WIDGETS_PER_SECOND 8
@@ -89,7 +99,7 @@ src/common/wire.h :: define WIRE_APPEARANCE_PARTS_MASK :: #define WIRE_APPEARANC
 src/common/wire.h :: define WIRE_APPEARANCE_SCALE_MAX :: #define WIRE_APPEARANCE_SCALE_MAX 128
 src/common/wire.h :: define WIRE_APPEARANCE_SCALE_MIN :: #define WIRE_APPEARANCE_SCALE_MIN 32
 src/common/wire.h :: define WIRE_APPEARANCE_SIZE :: #define WIRE_APPEARANCE_SIZE 10
-src/common/wire.h :: define WIRE_APPEARANCE_SKINS :: #define WIRE_APPEARANCE_SKINS 8
+src/common/wire.h :: define WIRE_APPEARANCE_SKINS :: #define WIRE_APPEARANCE_SKINS CONTENT_SKIN_SETS
 src/common/wire.h :: define WIRE_BUDGET_MS :: #define WIRE_BUDGET_MS ((unsigned)CONTENT_BUDGET_MS)
 src/common/wire.h :: define WIRE_CAMERA_SIZE :: #define WIRE_CAMERA_SIZE 39
 src/common/wire.h :: define WIRE_CAMERA_TENTHS_MAX :: #define WIRE_CAMERA_TENTHS_MAX 600
@@ -301,8 +311,9 @@ src/host/host.h :: type HostText :: typedef struct HostText { int kind; int tent
 src/host/host.h :: type HostVerdict :: typedef enum HostVerdict { HOST_PACKET_GAME, HOST_PACKET_HOST } HostVerdict;
 src/host/host.h :: type HostWidget :: typedef struct HostWidget { int kind; int slot; int tenths; int bar; const char *icon; const char *text; } HostWidget;
 src/host/host.h :: type HostWorld :: typedef struct HostWorld { int part; int clear; int tenths; float value; int color[4]; } HostWorld;
+src/host/host_request.h :: data HOST_FEATURE_SKIN :: enum { HOST_FEATURE_SKIN = 1, HOST_FEATURE_CLIP = 2, HOST_FEATURE_SPRING = 4, HOST_FEATURE_BODY = 8 };
 src/host/host_request.h :: data HOST_KIND_PNG :: enum { HOST_KIND_PNG = 1, HOST_KIND_WAV = 2, HOST_KIND_CSM = 4, HOST_KIND_SBC = 8, HOST_KIND_SBB = 16, HOST_KIND_SBL = 32, HOST_KIND_INI = 64, HOST_KIND_DDS = 128 };
 src/host/host_request.h :: define HOST_REQUEST_MAX_BYTES :: #define HOST_REQUEST_MAX_BYTES (16 * 1024)
 src/host/host_request.h :: function host_kind_of_path :: int host_kind_of_path(const char *path);
 src/host/host_request.h :: function host_request_parse :: OfferError host_request_parse(const char *json, size_t length, HostRequest *out);
-src/host/host_request.h :: type HostRequest :: typedef struct HostRequest { int api; char client[33]; OfferLimits limits; uint32_t texture_pixels; uint32_t sound_seconds; int kinds; int maps; } HostRequest;
+src/host/host_request.h :: type HostRequest :: typedef struct HostRequest { int api; char client[33]; OfferLimits limits; uint32_t texture_pixels; uint32_t sound_seconds; int kinds; int maps; int features; } HostRequest;

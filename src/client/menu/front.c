@@ -160,15 +160,13 @@ static int read_connect_replies(OverRosaJoin *overrosa)
  * after the first request: the OverRosa screens (consent, download) take the place of this screen, and
  * the request is not sent while they are on. The files of the server are in use for the game, and they
  * go away when the player leaves it. */
-void __cdecl connectmenu(void)
+static void connect_and_play(void)
 {
     int connected = 0;
     uint32_t last;
     OverRosaJoin overrosa;
 
-    /* A build that cannot join a server sends nothing. */
-    if (client_join_blocked())
-        return;
+    sr_format_lost = 0;
     resetmenuitems();
     overrosa_join_begin(&overrosa);
     last = SDL_GetTicks();
@@ -213,6 +211,17 @@ void __cdecl connectmenu(void)
     }
     overrosa_join_end(&overrosa);
     resetmenuitems();
+}
+
+void __cdecl connectmenu(void)
+{
+    /* A build that cannot join a server sends nothing. */
+    if (client_join_blocked())
+        return;
+    connect_and_play();
+    /* The server talks another format than the one of the handshake: one more join asks for it again. A second loss goes back to the menu. */
+    if (sr_format_lost && cl_data_audio_menu_back == 0)
+        connect_and_play();
 }
 
 /* --- notsupportedmenu --- */

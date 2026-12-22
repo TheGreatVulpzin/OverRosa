@@ -380,6 +380,9 @@ static void test_world(void)
     check("texture is not world", !asset_core_is_world_path("texture/desert01.png"));
     check("sound is not world", !asset_core_is_world_path("sound/a.wav"));
     check("model is not world", !asset_core_is_world_path("model/a.csm"));
+    check("a picture next to a model is a slot, and not world", asset_path_is_slot("model/ds_0.png") && asset_path_is_slot("model/ds_0_skin1.png") &&
+                                                                   !asset_core_is_world_path("model/ds_0.png"));
+    check("another file next to a model is no slot", !asset_path_is_slot("model/ds.ini") && !asset_path_is_slot("model/ds_0.jpg"));
     check("no slot is not world", !asset_core_is_world_path("config.txt") && !asset_core_is_world_path(NULL));
 }
 

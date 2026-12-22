@@ -13,6 +13,10 @@ int __cdecl loadtexture2(int texture, const char *path, int mipmap, int wrap_s, 
 int __cdecl loadtexturesetalpha(int texture, const char *path, int mipmap, int wrap_s, int wrap_t, int mag_filter,
                                 int min_filter, unsigned alpha);
 int textures_reload_changed(void);
+
+/* Load a picture of any size, one level, clamped at the edges. textures_reload_changed does not load it again: the caller does, when the mods
+ * change. Return 1 on success. */
+int loadtexture_once(int texture, const char *path);
 void __cdecl loadtexturepartial(int texture, const char *path, int x, int y, int width, int height);
 
 #endif /* CL_TEXTURES_LOADERS_H */

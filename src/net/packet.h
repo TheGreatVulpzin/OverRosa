@@ -47,6 +47,9 @@ extern PeerApi sr_peer_api;
  * join. The host sets it when the server accepts such clients (net/server.c, update_entity_limits). */
 extern int sr_wide_allowed;
 extern int sr_wide_items;
+/* The client sets it when the server sends only state and voice packets of another format: the link is over, and the client asks for the
+ * handshake again (connectmenu). */
+extern int sr_format_lost;
 /* The bits of the index of an item or an object in the packets: 10 for the original game, 12 for two wide peers. */
 static __inline uint32_t wire_index_bits(void)
 {

@@ -117,8 +117,10 @@ typedef char content_batch_files_check[CONTENT_BATCH_FILES * 65 <= 16 * 1024 ? 1
  * models of the vehicle types. The textures are shared and follow the textures of the extra humans. */
 #define CONTENT_SKIN_PARTS 8
 #define CONTENT_SKIN_HUMANS 16
-/* The bodies of one kind that a client loads (the same as BODY_CATALOG_MAX), and the textures of their parts: one for each body and part. */
+/* The bodies of one kind that a client loads (the same as BODY_PER_KIND), and the sets of pictures of one body: set 0 is the set of the model.
+ * There is a texture for each body, part and set. */
 #define CONTENT_SKIN_BODIES 8
+#define CONTENT_SKIN_SETS 8
 #define CONTENT_MODEL_TABLE (CONTENT_MODEL_VEHICLE_FIRST + CONTENT_NEW_VEHICLE_TYPES)
 #define CONTENT_MODEL_SKIN_FIRST CONTENT_MODEL_TABLE
 /* A second set of models for each human, after the first sets: the whole body that casts the shadow while the visible body has holes
@@ -128,7 +130,19 @@ typedef char content_batch_files_check[CONTENT_BATCH_FILES * 65 <= 16 * 1024 ? 1
 #define CONTENT_MODEL_HUMAN_FIRST CONTENT_MODEL_REGISTRY_END
 #define CONTENT_TEXTURE_HUMAN_FIRST CONTENT_TEXTURE_REGISTRY_END
 #define CONTENT_TEXTURE_SKIN_FIRST CONTENT_TEXTURE_END
-#define CONTENT_TEXTURE_TABLE_SKIN (CONTENT_TEXTURE_SKIN_FIRST + CONTENT_SKIN_BODIES * CONTENT_SKIN_PARTS)
+#define CONTENT_TEXTURE_TABLE_SKIN (CONTENT_TEXTURE_SKIN_FIRST + CONTENT_SKIN_BODIES * CONTENT_SKIN_PARTS * CONTENT_SKIN_SETS)
+
+/* The chunks after the body of a map file (block_chunks.h, building_chunks.h, city_chunks.h). A city can give a role to each building that it can
+ * hold. The bytes hold the full lists with their longest names, and leave room for the chunks of a later version. */
+#define CONTENT_CITY_BUILDINGS 1024
+#define CONTENT_CITY_ROLES CONTENT_CITY_BUILDINGS
+#define CONTENT_CITY_PLACES 1024
+#define CONTENT_CITY_SPAWNS 1024
+#define CONTENT_CITY_TRAILER_BYTES (512 * 1024)
+#define CONTENT_BLOCK_PARTS 64
+#define CONTENT_BLOCK_TRAILER_BYTES (64 * 1024)
+#define CONTENT_MAP_ANCHORS 64
+#define CONTENT_MAP_META 32
 
 /* Models: the arrays of the model in work hold this many vertices and triangles. setupmodel keeps the render vertices of a model
  * above 8192 triangles in an array of its own. */

@@ -17,6 +17,22 @@ This file is for the people who take the host module of OverRosa into a server (
 
 ## Changes
 
+### The limits of the map chunks (2026-12-22)
+
+- The limits have names in `content_limits.h` (`CONTENT_CITY_*`, `CONTENT_BLOCK_*`, `CONTENT_MAP_*`). A city holds up to 1024 roles, objects and spawn points (before: 256), and its chunks up to 512 KB. The chunks of a block hold up to 64 KB.
+- `chunk_record` in `chunk_file.h` reads one record of a list and skips the bytes of a later version.
+
+What the server must do: take the files. A map over the old limits needs this version on both sides.
+
+### The features of a client, and the pictures of a body (2026-12-22)
+
+- The offer request has the list `features`. `HostRequest.features` and `HostFile.needs` hold the bits `HOST_FEATURE_*`. A client with no list gets no mod that has a model with bones or a body record.
+- `model/<name>.png` is a slot. Before, a server left the pictures of a body out of the offer, so a body from a server had no picture and the client drew the base model.
+- The body record has the key `scale` (0.5 to 2, a look only).
+- `CONTENT_SKIN_SETS` (8) is the number of sets of pictures of a body, and `WIRE_APPEARANCE_SKINS` is the same number.
+
+What the server must do: take the files of `src/host` and `src/common`. No call changes.
+
 ### The token, the point of the game and UTF-8 texts (2026-12-22)
 
 These change packets of `WIRE_API` 3. No release has version 3, so the number stays.

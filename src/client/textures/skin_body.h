@@ -11,17 +11,19 @@
  * model/<name>_N.png. Return the number of parts, or 0 when there is no body or a file fails a check. A later call does nothing. */
 int skin_body_load(const char *name);
 
-/* Load every body for humans of the catalog (S5d): up to CONTENT_SKIN_BODIES, numbered from 1 as the packet 0x4E counts them. The name of the files is
+/* Forget every body, so the next load reads the files of the mods that are active then. Call it when the mods change. */
+void skin_body_unload(void);
+
+/* Load every body for humans of the catalog (S5d): up to CONTENT_SKIN_BODIES, numbered from 1 as the packet 0x70 counts them. The name of the files is
  * the model of the record, and the keys of the record win over model/<name>.ini. Return the number of bodies that loaded. */
 int skin_body_load_catalog(const BodyCatalog *catalog);
 
-/* The texture number of a part of a body (the number from 1). */
-int skin_body_slot_texture(int number, int part);
+/* The texture number of a part of a body (the number from 1) in a set of pictures (0 is the set of the model). */
+int skin_body_slot_texture(int number, int part, int set);
 
-/* Choose the body of a human (S5d). Number 0 is the default body, which is number 1. A number that did not load, or -1, draws the base model.
- * "change" 1 gives the parts of "appearance" (the items parts, parts_show and parts_hide, on the default of the record of the body); 0 keeps the
- * default of the record. "appearance" may be NULL when "change" is 0. */
-void skin_body_set(int human, int number, int change, const WireAppearance *appearance);
+/* Choose the body of a human (S5d) from its appearance: the number, the parts, the set of pictures and the scale. NULL, or a field that the
+ * appearance does not set, gives the default: body 1 and the values of its record. A body that did not load draws the base model. */
+void skin_body_set(int human, const WireAppearance *appearance);
 
 /* The chunk HITS of the first body: copy the 15 radii and return 1, or return 0 when there is none. */
 int skin_body_model_hits(float radii[15]);

@@ -9,22 +9,23 @@
 
 #include "building_chunks.h"
 #include "chunk_file.h"
+#include "content_limits.h"
 
 /* The limits of the values of a city file. A block position fits the grid of the game (64 chunks of 64 blocks), and a side of
  * a street has at most 16 lanes: the game loops over each block, so a large number would stop it for hours. */
 #define CITY_BLOCK_MAX 4095
 #define CITY_LANES_MAX 16
 #define CITY_FILE_VERSION_CHUNKS 7
-#define CITY_ROLES_MAX 256
-#define CITY_PLACES_MAX 256
-#define CITY_SPAWNS_MAX 256
+#define CITY_ROLES_MAX CONTENT_CITY_ROLES
+#define CITY_PLACES_MAX CONTENT_CITY_PLACES
+#define CITY_SPAWNS_MAX CONTENT_CITY_SPAWNS
 #define CITY_META_MAX BUILDING_META_MAX
 #define CITY_SPAWN_KINDS 3
 #define CITY_POSITION_RANGE 2048.0f
 #define CITY_HEADING_RANGE 100.0f
 #define CITY_CHUNK_ISSUES 4
 /* The most bytes of the trailer after the buildings. The game reads the file in one buffer of a fixed size. */
-#define CITY_TRAILER_MAX (128 * 1024)
+#define CITY_TRAILER_MAX CONTENT_CITY_TRAILER_BYTES
 
 /* The role of one placed building. It replaces the role of the file of that building. */
 typedef struct CityRole {

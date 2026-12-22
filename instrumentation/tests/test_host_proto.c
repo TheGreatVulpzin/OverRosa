@@ -823,6 +823,28 @@ static void test_api_gate(void)
     offer_free(&offer);
 }
 
+/* A mod with a body record needs a client that reads it. */
+static void test_features_fit(void)
+{
+    Offer offer;
+    char reason[129] = "";
+    OfferStatus status;
+
+    disk_clear();
+    disk_text("mods/avatar/mod.ini", "id=avatar\nname=Avatar\nversion=1.0\nmin_api=1\nrequired=1\n");
+    disk_text("mods/avatar/content/body.ini", "[ds]\ntype=body\nmodel=ds\n");
+    status = offer_for("{\"api\":2,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000},"
+                       "\"kinds\":{\"items\":[\"ini\"]},\"maps\":true,\"features\":[\"skin\",\"a_feature_of_a_later_client\"]}",
+                       &offer, reason);
+    check("features: a client that reads no body record is told why", status == OFFER_STATUS_INCOMPATIBLE && strstr(reason, "record") != NULL);
+    offer_free(&offer);
+    status = offer_for("{\"api\":2,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000},"
+                       "\"kinds\":{\"items\":[\"ini\"]},\"maps\":true,\"features\":[\"skin\",\"body\"]}",
+                       &offer, reason);
+    check("features: a client that reads it gets the mod", status == OFFER_STATUS_OK && offer.mod_count == 1);
+    offer_free(&offer);
+}
+
 static void test_client_fit(void)
 {
     Offer offer;
@@ -2671,6 +2693,7 @@ int main(void)
     test_http_offer();
     test_api_gate();
     test_client_fit();
+    test_features_fit();
     test_decisions_in_offer();
     test_http_assets();
     test_batch_assets();

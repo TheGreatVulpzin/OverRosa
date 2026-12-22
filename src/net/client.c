@@ -21,6 +21,7 @@
 #define NUM_CHANNELS 8
 #define OBJECT_SEATS (sizeof ((ObjectType *)0)->seats / sizeof ((ObjectType *)0)->seats[0])
 #define TIMEOUT_TICKS 0x4af
+#define FORMAT_MISSES 32 /* the packets of another format in a row that end the link */
 #define MAX_RING_FRAME 64
 #define HUMAN_SLOTS ((int)(sizeof sr_humans[0].inventory / sizeof sr_humans[0].inventory[0]))
 #define SLOT_ITEMS ((int)(sizeof sr_humans[0].inventory[0].items / sizeof sr_humans[0].inventory[0].items[0]))
@@ -571,11 +572,23 @@ static void read_voice(void)
 }
 
 /* Two peers of the wide protocol put the number of the wide format after the type of a state or voice packet. A packet with
- * another number has fields of another width, so the client drops it before it changes a value. */
+ * another number has fields of another width, so the client drops it before it changes a value. One such packet can be an old one that comes
+ * late. Many in a row mean that the two sides do not agree on the format, so the link ends and the client joins again. */
 static int wide_format_ok(void)
 {
+    static int misses;
     uint8_t format = 0;
-    return !sr_wide_items || (cs_pread(&format, 1, 1) && format == CONTENT_WIRE_WIDE_FORMAT);
+
+    if (!sr_wide_items || (cs_pread(&format, 1, 1) && format == CONTENT_WIRE_WIDE_FORMAT)) {
+        misses = 0;
+        return 1;
+    }
+    if (++misses >= FORMAT_MISSES) {
+        misses = 0;
+        sr_format_lost = 1;
+        sr_game.link_state = 3;
+    }
+    return 0;
 }
 
 /* Each tick of the client: handle the packets from the server. A packet from another address changes nothing.

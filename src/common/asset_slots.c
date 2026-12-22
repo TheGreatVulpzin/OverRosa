@@ -22,6 +22,8 @@ static const AssetSlot slots[] = {
     {"data/texture", ".dds", NULL, MAX_MATERIAL_FILES, SLOT_WORLD_IF_NEW},
     {"sound", ".wav", NULL, ASSET_MAX_NAMES - 1, SLOT_COSMETIC},
     {"model", ".csm", NULL, ASSET_MAX_NAMES - 1, SLOT_COSMETIC},
+    /* The pictures of a body (skin_body.c): they stand next to its models, because the game takes every picture of data/texture as a material. */
+    {"model", ".png", NULL, ASSET_MAX_NAMES - 1, SLOT_COSMETIC},
     /* The records of new item types change the simulation, so the slot is a world slot (docs/modular.md, S3). */
     {"items", ".ini", NULL, ASSET_MAX_NAMES - 1, SLOT_WORLD},
     /* The files of content/ hold sections of more than one type (items and vehicles): the same rule, a world slot. */

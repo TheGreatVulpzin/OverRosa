@@ -23,6 +23,15 @@ enum {
     HOST_KIND_DDS = 128 /* a compressed picture: DXT1 or DXT5 */
 };
 
+/* The features of the files that a client reads, as bits. A file can use a feature that is only a detail of the look (a clip, the springs): a client
+ * with no such feature draws the rest. It can also need one (HostFile.needs): a client with no such feature cannot use the file. */
+enum {
+    HOST_FEATURE_SKIN = 1,   /* "skin": the chunks SKEL and SKIN of a model */
+    HOST_FEATURE_CLIP = 2,   /* "clip": the chunk CLIP of a model */
+    HOST_FEATURE_SPRING = 4, /* "spring": the chunks SPRG and SPLM of a model */
+    HOST_FEATURE_BODY = 8    /* "body": a record type=body */
+};
+
 typedef struct HostRequest {
     int api;
     char client[33];
@@ -31,10 +40,11 @@ typedef struct HostRequest {
     uint32_t sound_seconds;
     int kinds;
     int maps;
+    int features;
 } HostRequest;
 
-/* Read a request. The keys api and limits (with file, mod and total) are required. "kinds" and
- * "maps" default to nothing. Keys that the reader does not know are skipped. Return OFFER_ERR_NONE or
+/* Read a request. The keys api and limits (with file, mod and total) are required. "kinds",
+ * "features" and "maps" default to nothing. Keys that the reader does not know are skipped. Return OFFER_ERR_NONE or
  * the first rule that the text breaks. */
 OfferError host_request_parse(const char *json, size_t length, HostRequest *out);
 

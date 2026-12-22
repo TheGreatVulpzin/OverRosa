@@ -5,8 +5,8 @@
  *   env NAME=VALUE              set an environment variable of the process (for example SR_SKIN_BODY=ds)
  *   click TEXT                  click the menu item with this text
  *   wait FRAMES                 wait until the game screen shows, then for this many frames (use it after "click Demo")
- *   appearance INDEX BODY [SKIN]
- *                               set the appearance of the human INDEX (body number from 1, 0 is the default body), as a packet 0x4E of a server does
+ *   appearance INDEX BODY [SKIN [SCALE]]
+ *                               set the appearance of the human INDEX (body number from 1, 0 is the default body), as a packet 0x70 of a server does
  *   spawn_human DISTANCE DOWN   one more human, DISTANCE units in front of the camera and DOWN units under it, facing the camera
  *   shot NAME                   take a capture
  *   spawn_car N [FIRST COUNT [DRIVERS]]
@@ -881,8 +881,9 @@ static int script_read(const char *path)
         } else if (!strcmp(step->word, "spawn_crowd") && sscanf(text, "%d", &step->count) == 1 &&
                    step->count > 0 && step->count <= 200) {
         } else if (!strcmp(step->word, "gametype") && sscanf(text, "%d", &step->count) == 1 && step->count >= 0 && step->count <= 4) {
-        } else if (!strcmp(step->word, "appearance") && (step->c = 0.0f, sscanf(text, "%f %f %f", &step->a, &step->b, &step->c) >= 2) && step->a >= 0.0f &&
-                   step->a < 4096.0f && step->b >= 0.0f && step->b <= 8.0f && step->c >= 0.0f && step->c < 8.0f) {
+        } else if (!strcmp(step->word, "appearance") && (step->c = step->d = 0.0f, sscanf(text, "%f %f %f %f", &step->a, &step->b, &step->c, &step->d) >= 2) && step->a >= 0.0f &&
+                   step->a < 4096.0f && step->b >= 0.0f && step->b <= 8.0f && step->c >= 0.0f && step->c < 8.0f &&
+                   (step->d == 0.0f || (step->d >= 0.5f && step->d <= 2.0f))) {
         } else if (!strcmp(step->word, "sun") && sscanf(text, "%f", &step->a) == 1 && step->a >= 0.0f && step->a <= 90.0f) {
         } else if (!strcmp(step->word, "shadows") && sscanf(text, "%d %f %f", &step->count, &step->b, &step->c) == 3 &&
                    step->count >= 0 && step->count <= 1 && (step->b == 0.0f || step->b == 1.0f) && (step->c == 0.0f || step->c == 1.0f)) {
@@ -1105,6 +1106,7 @@ static int script(void)
             appearance.index = (uint16_t)step->a;
             appearance.body = (uint8_t)step->b;
             appearance.skin = (uint8_t)step->c;
+            appearance.scale = (uint8_t)(step->d * 64.0f);
             scene_appearance_force(&appearance);
         } else if (!strcmp(step->word, "sun")) {
             cl_sun_tilt_test = step->a;

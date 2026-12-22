@@ -252,6 +252,24 @@ static void round_trip(const char *name, int wide, int item, int object, int hum
         client_reads(own_socket, state, size, wide);
         snprintf(label, sizeof label, "%s: a packet with another format changes nothing", name);
         check(label, sr_items[item].pos.x == 0.0f && sr_game_ticks == 0);
+        {
+            int k;
+
+            sr_game.link_state = 0;
+            sr_format_lost = 0;
+            state[5] ^= 1; /* one good packet: the count starts again */
+            client_reads(own_socket, state, size, wide);
+            state[5] ^= 1;
+            for (k = 0; k < 31; k++)
+                client_reads(own_socket, state, size, wide);
+            snprintf(label, sizeof label, "%s: 31 packets of another format do not end the link", name);
+            check(label, sr_game.link_state == 0 && !sr_format_lost);
+            client_reads(own_socket, state, size, wide);
+            snprintf(label, sizeof label, "%s: 32 packets of another format end the link, and the client joins again", name);
+            check(label, sr_game.link_state == 3 && sr_format_lost);
+            sr_game.link_state = 0;
+            sr_format_lost = 0;
+        }
         state[5] ^= 1;
     } else {
         client_reads(own_socket, state, size, 1);

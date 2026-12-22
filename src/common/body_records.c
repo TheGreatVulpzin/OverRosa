@@ -14,7 +14,7 @@ typedef struct Reader {
     char section[BODY_RECORD_NAME_SIZE];
     int open, bad, line, added;
     unsigned long seen_hit; /* a bit for each hit key */
-    int seen_model, seen_mode, seen_unworn, seen_first, seen_hands, seen_shoulder, seen_skinning, seen_for;
+    int seen_model, seen_mode, seen_unworn, seen_first, seen_hands, seen_shoulder, seen_scale, seen_skinning, seen_for;
 } Reader;
 
 static void issue(BodyParse *parse, int line, const char *section, const char *text)
@@ -234,6 +234,12 @@ static void set_key(Reader *r, const char *name, char *value, int number)
             FAIL("shoulder is 0 to 1");
         r->cur.shoulder = (float)v;
         r->cur.has |= BODY_HAS_SHOULDER;
+    } else if (equal_no_case(name, "scale")) {
+        ONCE(r->seen_scale);
+        if (!read_number(value, BODY_SCALE_MIN, BODY_SCALE_MAX, &v))
+            FAIL("scale is 0.5 to 2");
+        r->cur.scale = (float)v;
+        r->cur.has |= BODY_HAS_SCALE;
     } else if (!strncmp(name, "hit", 3) && name[3] >= '0' && name[3] <= '9') {
         char *end;
         const long n = strtol(name + 3, &end, 10);
@@ -269,7 +275,7 @@ static void read_line(Reader *r, char *line, int number)
         r->line = number;
         memset(&r->cur, 0, sizeof r->cur);
         r->seen_hit = 0;
-        r->seen_model = r->seen_mode = r->seen_unworn = r->seen_first = r->seen_hands = r->seen_shoulder = r->seen_skinning = r->seen_for = 0;
+        r->seen_model = r->seen_mode = r->seen_unworn = r->seen_first = r->seen_hands = r->seen_shoulder = r->seen_scale = r->seen_skinning = r->seen_for = 0;
         r->bad = 0;
         r->section[0] = 0;
         if (s[n - 1] != ']' || n < 3 || n - 2 >= sizeof r->section) {

@@ -67,8 +67,11 @@ jobs:
           python -I tools/test_gate.py
           python -I tools/test_api_snapshot.py
           python -I tools/test_sync_check.py
+          python -I tools/test_svs_manifest.py
       - name: The API of the host module did not break (docs/api-snapshot.txt)
         run: python -I tools/api_snapshot.py
+      - name: The list of the files that a server takes is current (docs/svs-manifest.txt)
+        run: python -I tools/svs_manifest.py
 
   windows:
     runs-on: windows-latest

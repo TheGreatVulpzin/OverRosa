@@ -1202,6 +1202,10 @@ static int select_mods(const Host *host, const HostRequest *request, int *chosen
                 why = "has a file above the limit of the client";
             else if (!(request->kinds & host_kind_of_path(mod->files[f].path)))
                 why = "has a file type that the client cannot load";
+            else if ((mod->files[f].needs & HOST_FEATURE_SKIN & ~request->features) != 0)
+                why = "has a model with bones that the client cannot draw";
+            else if ((mod->files[f].needs & ~request->features) != 0)
+                why = "has a record that the client cannot read";
         }
         if (why != NULL) {
             if (mod->required) {

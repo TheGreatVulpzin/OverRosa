@@ -9,6 +9,7 @@
 #include "asset_slots.h"
 #include "content_file.h"
 #include "files.h"
+#include "host_request.h"
 #include "map_check.h"
 #include "item_records.h"
 #include "media_check.h"
@@ -214,6 +215,29 @@ unsigned char *host_read_for_client(const HostFs *fs, const char *path, size_t m
     return data;
 }
 
+/* The features that a client must have to use a file. A model with bones that has no skin shader would stand at its rest pose in the wrong place, and
+ * a body record with no reader would stop the whole file of records. */
+static int needs_of(const char *path, const unsigned char *data, size_t size)
+{
+    const AssetSlot *slot = asset_slot_of_path(path);
+    CsmView view;
+
+    if (slot == NULL)
+        return 0;
+    if (host_stricmp(slot->extension, ".csm") == 0)
+        return media_check_csm(data, size, &view) == NULL && view.have_skin ? HOST_FEATURE_SKIN : 0;
+    if (host_stricmp(slot->folder, CONTENT_FOLDER) == 0 && host_stricmp(slot->extension, ".ini") == 0) {
+        char *text = malloc(size + 1);
+        int sections = 0;
+
+        if (text != NULL)
+            content_filter((const char *)data, size, CONTENT_TYPE_BODY, text, size + 1, &sections, NULL);
+        free(text);
+        return sections > 0 ? HOST_FEATURE_BODY : 0;
+    }
+    return 0;
+}
+
 static int file_add(Scan *scan, const char *relative, const char *full)
 {
     HostMod *mod = scan->mod;
@@ -221,6 +245,7 @@ static int file_add(Scan *scan, const char *relative, const char *full)
     unsigned char *data;
     size_t size;
     char hash[65];
+    int needs;
 
     if (!asset_path_is_slot(relative)) {
         issue(scan->catalog, "mod %s: the file %s is not in a slot and is ignored", mod->folder, relative);
@@ -270,6 +295,7 @@ static int file_add(Scan *scan, const char *relative, const char *full)
         }
     }
     sha256_buffer(data, size, hash);
+    needs = needs_of(relative, data, size);
     free(data);
     if (mod->bytes + size > scan->limits->mod || scan->catalog->bytes + mod->bytes + size > scan->limits->total) {
         issue(scan->catalog, "mod %s: the size of %s is above the limit of a mod or of the offer", mod->folder, relative);
@@ -290,6 +316,7 @@ static int file_add(Scan *scan, const char *relative, const char *full)
     strcpy(file->path, relative);
     strcpy(file->sha256, hash);
     file->size = (uint32_t)size;
+    file->needs = needs;
     mod->bytes += size;
     if (asset_path_is_world_slot(relative))
         scan->world = 1;

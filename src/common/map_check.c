@@ -221,7 +221,7 @@ const char *map_check_building(const uint8_t *file, size_t size)
 
 enum { CITY_INTERSECTION_SIZE = 12, CITY_STREET_SIZE = 52, CITY_STREET_NAME = 32, CITY_TILES = 0x100000,
        CITY_BUILDING_SIZE = 80, CITY_BUILDING_NAME = 64, CITY_MAX_INTERSECTIONS = 1024, CITY_MAX_STREETS = 512,
-       CITY_MAX_BUILDINGS = 1024 };
+       CITY_MAX_BUILDINGS = CONTENT_CITY_BUILDINGS };
 
 const char *map_check_city(const uint8_t *file, size_t size)
 {

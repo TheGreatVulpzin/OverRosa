@@ -109,6 +109,7 @@ The client sends this after the answer, with the header `X-OverRosa-Session`. Th
     "map": ["sbc", "sbb", "sbl"],
     "items": ["ini"]
   },
+  "features": ["skin", "clip", "spring", "body"],
   "maps": true
 }
 ```
@@ -118,6 +119,7 @@ Rules:
 - `api` is the highest version the client knows. The server answers with the same version or a lower one.
 - `limits` are the limits the client accepts after it applies its own and the user's settings. The server never offers more.
 - `kinds` lists the formats the client can load for each kind. The format `dds` (compressed pictures, DXT1 or DXT5) is new: an older client does not list it, and a server leaves out, or refuses for a required mod, a mod that holds such a file. A kind that is missing is a kind the client cannot load. The kind `items` (records of item types, slice S3) is new: an older client does not send it, and a server leaves out, or refuses for a required mod, a mod that holds such a file.
+- `features` lists what the client reads inside the files, as `extensionsUsed` and `extensionsRequired` do in [glTF](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#specifying-extensions). `skin` is a model with bones, `clip` its clips, `spring` its spring bones, and `body` a record `type=body`. A model with bones needs `skin` and a body record needs `body`: a server leaves out, or refuses for a required mod, a mod that needs a feature that is not in the list. A clip and the springs are only a detail of the look, so no file needs them. The host skips a name that it does not know. A list has at most 32 names of at most 31 characters.
 - `maps` is true when the client can load a map.
 
 ## The offer

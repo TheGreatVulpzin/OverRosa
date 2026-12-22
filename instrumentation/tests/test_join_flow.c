@@ -588,7 +588,8 @@ static void test_offer(void)
           host_request_parse(server.last_request_body, strlen(server.last_request_body), &request) == OFFER_ERR_NONE &&
               request.api == ASSET_API && request.maps && request.limits.file == 16u * 1024u * 1024u &&
               (request.kinds & (HOST_KIND_PNG | HOST_KIND_WAV | HOST_KIND_CSM | HOST_KIND_SBC)) ==
-                  (HOST_KIND_PNG | HOST_KIND_WAV | HOST_KIND_CSM | HOST_KIND_SBC));
+                  (HOST_KIND_PNG | HOST_KIND_WAV | HOST_KIND_CSM | HOST_KIND_SBC) &&
+              request.features == (HOST_FEATURE_SKIN | HOST_FEATURE_CLIP | HOST_FEATURE_SPRING | HOST_FEATURE_BODY));
     check("offer: asking again does nothing", join_flow_get_offer(&flow) == JOIN_CONSENT && server.offer_requests == 1);
     join_flow_end(&flow);
 

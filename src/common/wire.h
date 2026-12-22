@@ -124,7 +124,7 @@
 /* The limits of an appearance (S5d): the bodies of the catalog of one kind (from 1), the sets of materials of a body (from 0), the bits of the
  * mask of the parts, and the scale in 1/64 (0 keeps the scale of the record, else 32 to 128 means 0.5 to 2). */
 #define WIRE_APPEARANCE_BODIES CONTENT_SKIN_BODIES
-#define WIRE_APPEARANCE_SKINS 8
+#define WIRE_APPEARANCE_SKINS CONTENT_SKIN_SETS
 #define WIRE_APPEARANCE_PARTS_MASK ((1u << CONTENT_SKIN_PARTS) - 1u)
 #define WIRE_APPEARANCE_SCALE_MIN 32
 #define WIRE_APPEARANCE_SCALE_MAX 128

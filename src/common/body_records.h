@@ -16,6 +16,7 @@
  *   hands=<w>          follow, fit or none.
  *   shoulder=<n>       0 to 1, the share of the arm turn that the clavicle follows.
  *   for=<kind>         human (default), item or object: the kind of entity that may wear the body. The catalog counts its bodies for each kind.
+ *   scale=<n>          0.5 to 2: the size of the body on the screen, from the floor up. It is a look only. The hit spheres and the physics stay.
  *   skinning=<w>       linear (default) or dual (dual quaternion skinning: a twist keeps the volume, the cost is a little higher).
  */
 #ifndef SR_BODY_RECORDS_H
@@ -31,6 +32,8 @@
 #define BODY_PARTS 8
 #define BODY_HIT_MIN 0.05
 #define BODY_HIT_MAX 0.75
+#define BODY_SCALE_MIN 0.5
+#define BODY_SCALE_MAX 2.0
 /* The kinds of entity, the same numbers as WireLookEntity in wire.h (0 in a record means human). */
 #define BODY_FOR_HUMAN 1
 #define BODY_FOR_ITEM 2
@@ -51,6 +54,7 @@ typedef enum BodyHitMode { BODY_HIT_BASE, BODY_HIT_MODEL, BODY_HIT_MANUAL } Body
 #define BODY_HAS_SHOULDER 4
 #define BODY_HAS_UNWORN 8
 #define BODY_HAS_SKINNING 16
+#define BODY_HAS_SCALE 32
 
 typedef struct BodyRecord {
     char name[BODY_RECORD_NAME_SIZE];
@@ -61,6 +65,7 @@ typedef struct BodyRecord {
     char first_person[BODY_WORDS_SIZE];
     char hands[BODY_WORDS_SIZE];
     float shoulder;
+    float scale;
     int dual; /* 1 for skinning=dual */
     int entity; /* BODY_FOR_HUMAN, BODY_FOR_ITEM or BODY_FOR_OBJECT (a record with no key for= has BODY_FOR_HUMAN) */
     int has;

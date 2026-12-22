@@ -118,7 +118,8 @@ def check_text(text):
         elif word == "appearance":
             parts = rest.split()
             try:
-                ok = 2 <= len(parts) <= 3 and 0 <= int(parts[0]) < 4096 and 0 <= int(parts[1]) <= 8 and (len(parts) < 3 or 0 <= int(parts[2]) < 8)
+                ok = 2 <= len(parts) <= 4 and 0 <= int(parts[0]) < 4096 and 0 <= int(parts[1]) <= 8 and (len(parts) < 3 or 0 <= int(parts[2]) < 8)
+                ok = ok and (len(parts) < 4 or 0.5 <= float(parts[3]) <= 2)
             except ValueError:
                 ok = False
         elif word == "sun":

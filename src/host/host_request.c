@@ -12,7 +12,8 @@
 #define host_stricmp strcasecmp
 #endif
 
-enum { SEEN_API = 1, SEEN_CLIENT = 2, SEEN_LIMITS = 4, SEEN_KINDS = 8, SEEN_MAPS = 16 };
+enum { NAMES_MAX = 32 };
+enum { SEEN_API = 1, SEEN_CLIENT = 2, SEEN_LIMITS = 4, SEEN_KINDS = 8, SEEN_MAPS = 16, SEEN_FEATURES = 32 };
 
 int host_kind_of_path(const char *path)
 {
@@ -39,6 +40,20 @@ int host_kind_of_path(const char *path)
     return 0;
 }
 
+static int feature_of_name(const char *name)
+{
+    static const struct {
+        const char *name;
+        int feature;
+    } names[] = {{"skin", HOST_FEATURE_SKIN}, {"clip", HOST_FEATURE_CLIP}, {"spring", HOST_FEATURE_SPRING}, {"body", HOST_FEATURE_BODY}};
+    size_t i;
+
+    for (i = 0; i < sizeof names / sizeof names[0]; i++)
+        if (strcmp(names[i].name, name) == 0)
+            return names[i].feature;
+    return 0;
+}
+
 static int kind_of_name(const char *name)
 {
     static const struct {
@@ -54,16 +69,16 @@ static int kind_of_name(const char *name)
     return 0;
 }
 
-/* An array of format names. A name that the host does not know is skipped: a newer client may list
- * more formats. At most 16 entries. */
-static int parse_formats(JsonParser *p, int *kinds)
+/* An array of names: each name gives a bit of "bits". A name that the host does not know is skipped: a newer client may list
+ * more names. At most NAMES_MAX entries. */
+static int parse_names(JsonParser *p, int (*bit_of)(const char *name), int *bits)
 {
     int count = 0, first = 1;
 
     if (!json_expect(p, '['))
         return 0;
     for (;;) {
-        char name[16];
+        char name[32];
 
         if (json_peek(p, ']')) {
             p->at++;
@@ -72,11 +87,11 @@ static int parse_formats(JsonParser *p, int *kinds)
         if (!first && !json_expect(p, ','))
             return 0;
         first = 0;
-        if (++count > 16)
+        if (++count > NAMES_MAX)
             return FAIL(p, OFFER_ERR_LIMIT);
         if (!json_string(p, name, sizeof name))
             return 0;
-        *kinds |= kind_of_name(name);
+        *bits |= bit_of(name);
     }
 }
 
@@ -120,7 +135,7 @@ static int parse_kinds(JsonParser *p, int *kinds)
         if (seen & bit)
             return FAIL(p, OFFER_ERR_FIELD);
         seen |= bit;
-        if (!parse_formats(p, kinds))
+        if (!parse_names(p, kind_of_name, kinds))
             return 0;
     }
     p->depth--;
@@ -212,6 +227,8 @@ static OfferError parse_request(JsonParser *p, HostRequest *out)
             bit = SEEN_LIMITS;
         else if (strcmp(key, "kinds") == 0)
             bit = SEEN_KINDS;
+        else if (strcmp(key, "features") == 0)
+            bit = SEEN_FEATURES;
         else if (strcmp(key, "maps") == 0)
             bit = SEEN_MAPS;
         if (bit == 0) {
@@ -236,6 +253,9 @@ static OfferError parse_request(JsonParser *p, HostRequest *out)
                 return p->error;
         } else if (bit == SEEN_KINDS) {
             if (!parse_kinds(p, &out->kinds))
+                return p->error;
+        } else if (bit == SEEN_FEATURES) {
+            if (!parse_names(p, feature_of_name, &out->features))
                 return p->error;
         } else if (!json_bool(p, &out->maps)) {
             return p->error;
