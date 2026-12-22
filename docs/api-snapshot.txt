@@ -6,6 +6,8 @@ src/common/content_limits.h :: define CONTENT_BATCH_FILES :: #define CONTENT_BAT
 src/common/content_limits.h :: define CONTENT_BATCH_SMALL_BYTES :: #define CONTENT_BATCH_SMALL_BYTES (256 * 1024)
 src/common/content_limits.h :: define CONTENT_BLOCK_PARTS :: #define CONTENT_BLOCK_PARTS 64
 src/common/content_limits.h :: define CONTENT_BLOCK_TRAILER_BYTES :: #define CONTENT_BLOCK_TRAILER_BYTES (64 * 1024)
+src/common/content_limits.h :: define CONTENT_BODY_GROUPS :: #define CONTENT_BODY_GROUPS 16
+src/common/content_limits.h :: define CONTENT_BODY_VARIANTS :: #define CONTENT_BODY_VARIANTS 16
 src/common/content_limits.h :: define CONTENT_BUDGET_MS :: #define CONTENT_BUDGET_MS 1000
 src/common/content_limits.h :: define CONTENT_CITY_BUILDINGS :: #define CONTENT_CITY_BUILDINGS 1024
 src/common/content_limits.h :: define CONTENT_CITY_PLACES :: #define CONTENT_CITY_PLACES 1024
@@ -56,7 +58,7 @@ src/common/content_limits.h :: define CONTENT_SHADOW_VERTICES :: #define CONTENT
 src/common/content_limits.h :: define CONTENT_SHOP_LABEL_SIZE :: #define CONTENT_SHOP_LABEL_SIZE 32
 src/common/content_limits.h :: define CONTENT_SKIN_BODIES :: #define CONTENT_SKIN_BODIES 8
 src/common/content_limits.h :: define CONTENT_SKIN_HUMANS :: #define CONTENT_SKIN_HUMANS 16
-src/common/content_limits.h :: define CONTENT_SKIN_PARTS :: #define CONTENT_SKIN_PARTS 8
+src/common/content_limits.h :: define CONTENT_SKIN_PARTS :: #define CONTENT_SKIN_PARTS 32
 src/common/content_limits.h :: define CONTENT_SKIN_SETS :: #define CONTENT_SKIN_SETS 8
 src/common/content_limits.h :: define CONTENT_SOUNDS_PER_SECOND :: #define CONTENT_SOUNDS_PER_SECOND 20
 src/common/content_limits.h :: define CONTENT_SOUND_FIRST :: #define CONTENT_SOUND_FIRST 47
@@ -89,13 +91,11 @@ src/common/wire.h :: define WIRE_API :: #define WIRE_API 3
 src/common/wire.h :: define WIRE_API_ITEM_LIST :: #define WIRE_API_ITEM_LIST 3
 src/common/wire.h :: define WIRE_API_WIDE_ITEMS :: #define WIRE_API_WIDE_ITEMS 2
 src/common/wire.h :: define WIRE_APPEARANCE_BODIES :: #define WIRE_APPEARANCE_BODIES CONTENT_SKIN_BODIES
-src/common/wire.h :: define WIRE_APPEARANCE_ITEM_HIDE :: #define WIRE_APPEARANCE_ITEM_HIDE 4
+src/common/wire.h :: define WIRE_APPEARANCE_BODY_GAME :: #define WIRE_APPEARANCE_BODY_GAME 255
 src/common/wire.h :: define WIRE_APPEARANCE_ITEM_MODEL :: #define WIRE_APPEARANCE_ITEM_MODEL 5
 src/common/wire.h :: define WIRE_APPEARANCE_ITEM_PARTS :: #define WIRE_APPEARANCE_ITEM_PARTS 1
 src/common/wire.h :: define WIRE_APPEARANCE_ITEM_SCALE :: #define WIRE_APPEARANCE_ITEM_SCALE 2
-src/common/wire.h :: define WIRE_APPEARANCE_ITEM_SHOW :: #define WIRE_APPEARANCE_ITEM_SHOW 3
 src/common/wire.h :: define WIRE_APPEARANCE_ITEM_TEXTURE :: #define WIRE_APPEARANCE_ITEM_TEXTURE 6
-src/common/wire.h :: define WIRE_APPEARANCE_PARTS_MASK :: #define WIRE_APPEARANCE_PARTS_MASK ((1u << CONTENT_SKIN_PARTS) - 1u)
 src/common/wire.h :: define WIRE_APPEARANCE_SCALE_MAX :: #define WIRE_APPEARANCE_SCALE_MAX 128
 src/common/wire.h :: define WIRE_APPEARANCE_SCALE_MIN :: #define WIRE_APPEARANCE_SCALE_MIN 32
 src/common/wire.h :: define WIRE_APPEARANCE_SIZE :: #define WIRE_APPEARANCE_SIZE 10
@@ -193,7 +193,6 @@ src/common/wire.h :: define WIRE_WORLD_SIZE :: #define WIRE_WORLD_SIZE 8
 src/common/wire.h :: function wire_answer_read :: int wire_answer_read(const uint8_t *packet, size_t length, WireAnswer *answer);
 src/common/wire.h :: function wire_answer_write :: size_t wire_answer_write(uint8_t *out, size_t room, const WireAnswer *answer);
 src/common/wire.h :: function wire_appearance_read :: int wire_appearance_read(const uint8_t *packet, size_t length, WireAppearance *appearance);
-src/common/wire.h :: function wire_appearance_shown :: unsigned wire_appearance_shown(const WireAppearance *appearance, unsigned record_default);
 src/common/wire.h :: function wire_appearance_write :: size_t wire_appearance_write(uint8_t *out, size_t room, const WireAppearance *appearance);
 src/common/wire.h :: function wire_camera_read :: int wire_camera_read(const uint8_t *packet, size_t length, WireCamera *camera);
 src/common/wire.h :: function wire_camera_write :: size_t wire_camera_write(uint8_t *out, size_t room, const WireCamera *camera);
@@ -227,7 +226,7 @@ src/common/wire.h :: function wire_widget_write :: size_t wire_widget_write(uint
 src/common/wire.h :: function wire_world_read :: int wire_world_read(const uint8_t *packet, size_t length, WireWorld *world);
 src/common/wire.h :: function wire_world_write :: size_t wire_world_write(uint8_t *out, size_t room, const WireWorld *world);
 src/common/wire.h :: type WireAnswer :: typedef struct WireAnswer { uint8_t wire_api; uint8_t client[3]; uint8_t flags; uint32_t number; uint8_t session[WIRE_SESSION_SIZE]; uint32_t features; } WireAnswer;
-src/common/wire.h :: type WireAppearance :: typedef struct WireAppearance { uint8_t entity; uint16_t index; uint8_t body; uint8_t skin; uint8_t has_parts; uint32_t parts; uint32_t show; uint32_t hide; uint8_t scale; uint16_t model; uint16_t texture; } WireAppearance;
+src/common/wire.h :: type WireAppearance :: typedef struct WireAppearance { uint8_t entity; uint16_t index; uint8_t body; uint8_t skin; uint8_t has_parts; uint32_t parts; uint8_t scale; uint16_t model; uint16_t texture; } WireAppearance;
 src/common/wire.h :: type WireCamera :: typedef struct WireCamera { uint8_t kind; float strength; uint16_t tenths; uint8_t color[3]; float pos[3]; float target[3]; } WireCamera;
 src/common/wire.h :: type WireCameraKind :: typedef enum WireCameraKind { WIRE_CAMERA_CLEAR, WIRE_CAMERA_SHAKE, WIRE_CAMERA_FADE, WIRE_CAMERA_HOLD, WIRE_CAMERA_KIND_COUNT } WireCameraKind;
 src/common/wire.h :: type WireEffect :: typedef struct WireEffect { uint8_t kind; uint8_t count; uint16_t texture; float scale; float place[3]; float dir[3]; } WireEffect;
@@ -263,7 +262,9 @@ src/host/host.h :: define HOST_REASON_SIZE :: #define HOST_REASON_SIZE 129
 src/host/host.h :: define HOST_WAITING_PER_BLOCK :: #define HOST_WAITING_PER_BLOCK 32
 src/host/host.h :: define HOST_WAITING_PER_IP :: #define HOST_WAITING_PER_IP 16
 src/host/host.h :: function host_apply :: int host_apply(Host *host, HostScan *scan);
+src/host/host.h :: function host_bodies :: const BodyCatalog *host_bodies(const Host *host);
 src/host/host.h :: function host_catalog :: const HostCatalog *host_catalog(const Host *host);
+src/host/host.h :: function host_check_variants :: int host_check_variants(const Host *host, int entity, int body, const char *variants, char *why, size_t why_size);
 src/host/host.h :: function host_create :: Host *host_create(const HostConfig *config);
 src/host/host.h :: function host_destroy :: void host_destroy(Host *host);
 src/host/host.h :: function host_http :: void host_http(Host *host, const HostHttpRequest *request, uint64_t now_ms, HostHttpReply *reply);
@@ -291,7 +292,7 @@ src/host/host.h :: function host_show_widget :: size_t host_show_widget(Host *ho
 src/host/host.h :: function host_state :: HostState host_state(const Host *host, const HostAddress *address);
 src/host/host.h :: type Host :: typedef struct Host Host;
 src/host/host.h :: type HostAddress :: typedef struct HostAddress { uint8_t ip[16]; uint8_t ip_length; uint16_t port; } HostAddress;
-src/host/host.h :: type HostAppearance :: typedef struct HostAppearance { int entity; int index; int body; int skin; int has_parts; unsigned parts; unsigned show; unsigned hide; int scale; const char *model; const char *texture; } HostAppearance;
+src/host/host.h :: type HostAppearance :: typedef struct HostAppearance { int entity; int index; int body; int skin; const char *variants; int scale; const char *model; const char *texture; } HostAppearance;
 src/host/host.h :: type HostBatchItem :: typedef struct HostBatchItem { char path[OFFER_PATH_SIZE * 2 + 64]; size_t max; size_t size; char sha256[65]; } HostBatchItem;
 src/host/host.h :: type HostCamera :: typedef struct HostCamera { int kind; float strength; int tenths; int color[3]; float pos[3]; float target[3]; } HostCamera;
 src/host/host.h :: type HostClient :: typedef struct HostClient { int overrosa; int api; uint8_t version[3]; int can_load_maps; HostAddress address; } HostClient;

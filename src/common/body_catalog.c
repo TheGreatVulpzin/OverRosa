@@ -67,6 +67,10 @@ int body_catalog_build(BodyCatalog *catalog, const ItemSource *sources, int coun
                 note(catalog, sources[s].mod, sources[s].file, "too many body records");
                 break;
             }
+            if (records[r].is_default && body_catalog_default(catalog, records[r].entity) != 0) {
+                note(catalog, sources[s].mod, sources[s].file, "another body has default=yes already, so this one is not the default");
+                records[r].is_default = 0;
+            }
             snprintf(catalog->entries[catalog->count].mod, sizeof catalog->entries[0].mod, "%s", sources[s].mod);
             catalog->entries[catalog->count].record = records[r];
             catalog->count++;
@@ -85,7 +89,9 @@ const BodyCatalogEntry *body_catalog_find(const BodyCatalog *catalog, int entity
     if (catalog == NULL || number < 0)
         return NULL;
     if (number == 0)
-        number = 1;
+        number = body_catalog_default(catalog, entity);
+    if (number == 0)
+        return NULL;
     for (i = 0; i < catalog->count; i++)
         if (catalog->entries[i].record.entity == entity && ++seen == number)
             return &catalog->entries[i];
@@ -104,7 +110,32 @@ int body_catalog_count(const BodyCatalog *catalog, int entity)
     return n;
 }
 
-const BodyCatalogEntry *body_catalog_first(const BodyCatalog *catalog)
+int body_catalog_default(const BodyCatalog *catalog, int entity)
 {
-    return body_catalog_find(catalog, BODY_FOR_HUMAN, 1);
+    int i, number = 0;
+
+    for (i = 0; catalog != NULL && i < catalog->count; i++)
+        if (catalog->entries[i].record.entity == entity) {
+            number++;
+            if (catalog->entries[i].record.is_default)
+                return number;
+        }
+    return 0;
+}
+
+int body_catalog_number(const BodyCatalog *catalog, int entity, const char *key)
+{
+    const char *colon = key != NULL ? strchr(key, ':') : NULL;
+    int i, number = 0;
+
+    for (i = 0; colon != NULL && catalog != NULL && i < catalog->count; i++) {
+        const BodyCatalogEntry *e = &catalog->entries[i];
+
+        if (e->record.entity != entity)
+            continue;
+        number++;
+        if (strlen(e->mod) == (size_t)(colon - key) && !strncmp(e->mod, key, (size_t)(colon - key)) && !strcmp(e->record.name, colon + 1))
+            return number;
+    }
+    return 0;
 }

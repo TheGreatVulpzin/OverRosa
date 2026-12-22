@@ -22,10 +22,11 @@ int skin_body_load_catalog(const BodyCatalog *catalog);
 int skin_body_slot_texture(int number, int part, int set);
 
 /* Choose the body of a human (S5d) from its appearance: the number, the parts, the set of pictures and the scale. NULL, or a field that the
- * appearance does not set, gives the default: body 1 and the values of its record. A body that did not load draws the base model. */
+ * appearance does not set, gives the default: the body with default=yes and the values of its record. The body 255, no default body, and a body that did not load draw the base
+ * model. */
 void skin_body_set(int human, const WireAppearance *appearance);
 
-/* The chunk HITS of the first body: copy the 15 radii and return 1, or return 0 when there is none. */
+/* The chunk HITS of the default body: copy the 15 radii and return 1, or return 0 when there is none. */
 int skin_body_model_hits(float radii[15]);
 
 /* The number of parts of the body that a human wears, or 0 when it wears none. */
@@ -49,6 +50,9 @@ int skin_body_first_person_shows(int human);
  * the shift is the place of the wrist of the model minus the place of the wrist bone of the game, for the wrist nearest to the item. Return 0
  * when there is no shift (another setting, no pose, or no wrist near the item). */
 int skin_body_grip(int human, const vec3 *item, vec3 *shift);
+
+/* 1 when the human shows this part of its body. A part that is off has no model. */
+int skin_body_part_shows(int human, int part);
 
 /* The model number and the texture number of a part. */
 int skin_body_model(int human, int part);

@@ -70,6 +70,8 @@ Made by `tools/svs_manifest.py`. Do not edit by hand. A shared file changes only
 - `src/common/wire.h`
 - `src/host/host.c`
 - `src/host/host.h`
+- `src/host/host_bodies.c`
+- `src/host/host_bodies.h`
 - `src/host/host_catalog.c`
 - `src/host/host_catalog.h`
 - `src/host/host_content.c`
@@ -82,6 +84,8 @@ Made by `tools/svs_manifest.py`. Do not edit by hand. A shared file changes only
 - `src/host/host_offer.h`
 - `src/host/host_request.c`
 - `src/host/host_request.h`
+- `src/host/host_sources.c`
+- `src/host/host_sources.h`
 
 ## The conformance kit
 

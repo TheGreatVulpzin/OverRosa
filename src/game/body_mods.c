@@ -1,7 +1,6 @@
-/* The body of the humans that the mods choose: the first record of content/*.ini with type=body.
+/* The bodies that the mods add: the records of content/*.ini with type=body (docs/modular.md, S5d).
  *
- * The first version has one body for the whole server (docs/modular.md, S5d). The server and the client read the same files in the same order,
- * so both pick the same record and both set the same hit radii. A record never gives a file or code: only a name and numbers with limits. */
+ * The server and the client read the same files in the same order, so both have the same numbers. The body with default=yes sets the hit radii. A record never gives a file or code: only a name and numbers with limits. */
 #include "body_mods.h"
 
 #include <stdio.h>
@@ -75,7 +74,7 @@ int body_mods_reload(int server)
             if (record->hit[bone] > 0.0f)
                 human_hit_radius_set(bone, record->hit[bone]);
     if (server && record != NULL && record->hit_mode == BODY_HIT_MODEL)
-        read_model_hits(body_catalog_first(&catalog), sources, count);
+        read_model_hits(body_catalog_find(&catalog, BODY_FOR_HUMAN, 0), sources, count);
     return catalog.count;
 }
 
@@ -86,16 +85,9 @@ const BodyCatalog *body_mods_catalog(void)
 
 const BodyRecord *body_mods_record(void)
 {
-    const BodyCatalogEntry *entry = body_catalog_first(&catalog);
+    const BodyCatalogEntry *entry = body_catalog_find(&catalog, BODY_FOR_HUMAN, 0);
 
     return entry != NULL ? &entry->record : NULL;
-}
-
-unsigned body_mods_default_parts(int entity, int number)
-{
-    const BodyCatalogEntry *entry = body_catalog_find(&catalog, entity, number);
-
-    return entry != NULL ? ~entry->record.unworn & (((unsigned)1 << CONTENT_SKIN_PARTS) - 1u) : 0;
 }
 
 void body_mods_set_model_hits(const float radii[15])

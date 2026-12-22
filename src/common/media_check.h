@@ -70,11 +70,12 @@ const char *media_check_dds(const uint8_t *file, size_t size, DdsView *view);
  *         position keys (f32 time, f32 position[3]). The times of a track rise and stay from 0 to the length.
  * SKIN and CLIP need SKEL. A file with a bad number in these chunks is refused whole.
  *
- * HIDE (optional, for a body that sits under clothes): for each triangle one byte. 0 means the triangle is always drawn. A number n from 1
- * to MEDIA_HIDE_MAX_COVER means that cloth number n covers the triangle: the client does not draw it while that cloth is worn, and draws it
- * when the cloth is off. The triangle stays in the file, so a body can show its arms again when the sleeves are taken off. A client
+ * HIDE (optional, for a body that sits under clothes): u32 count (1 to 255), then "count" masks (u32, bit n is the part n of the body, never 0),
+ * then for each triangle one byte: 0 means the triangle is always drawn, and a number n means that the parts of the mask n (from 1) cover it. The
+ * client does not draw it while one of these parts shows, and draws it when all of them are off. So a dress and a jacket can cover the same
+ * skin. The triangle stays in the file, so a body can show its arms again when the sleeves are taken off. A client
  * that does not know the chunk skips it and draws the whole body. */
-#define MEDIA_HIDE_MAX_COVER 8u
+#define MEDIA_HIDE_MAX_MASKS 255u
 /* 256 is the most that the SKIN chunk can hold: the joint number of a vertex is one byte. */
 #define MEDIA_SKIN_MAX_JOINTS 256u
 /* The largest place of a vertex, a joint or a position key of a skinned model, in the units of the model (the human of the game is about 2 high). */
@@ -111,8 +112,9 @@ typedef struct CsmView {
     uint32_t joints, clips, bone_mask;
     int have_skel, have_skin, have_clip;
     /* The chunk HIDE (checked): one byte for each triangle, or NULL. */
-    const uint8_t *hide;
-    size_t hide_size;
+    const uint8_t *hide_masks; /* hide_count masks of 4 bytes */
+    uint32_t hide_count;
+    const uint8_t *hide; /* a byte for each triangle */
     int have_hide;
     /* The chunk HITS (checked): MEDIA_HITS_SIZE bytes, 15 little endian floats, or NULL. */
     const uint8_t *hits;

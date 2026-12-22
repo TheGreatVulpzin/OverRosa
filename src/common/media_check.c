@@ -482,11 +482,16 @@ static const char *check_csm2(const uint8_t *file, size_t size, CsmView *view)
             return "the NORM chunk has a wrong size or a number that is not finite";
     }
     if (have & HAVE_HIDE) {
-        if (hide_size != count)
+        const uint32_t masks = hide_size >= 4 ? word_le(hide) : 0;
+
+        if (masks == 0 || masks > MEDIA_HIDE_MAX_MASKS || hide_size != 4 + (size_t)masks * 4 + count)
             return "the HIDE chunk has a wrong size";
+        for (t = 0; t < masks; t++)
+            if (word_le(hide + 4 + (size_t)t * 4) == 0)
+                return "a mask of the HIDE chunk has no part";
         for (t = 0; t < count; t++)
-            if (hide[t] > MEDIA_HIDE_MAX_COVER)
-                return "a cloth number of the HIDE chunk is out of range";
+            if (hide[4 + (size_t)masks * 4 + t] > masks)
+                return "a triangle of the HIDE chunk has a mask that does not exist";
     }
     if (have & HAVE_HITS) {
         unsigned k;
@@ -555,8 +560,11 @@ static const char *check_csm2(const uint8_t *file, size_t size, CsmView *view)
         view->normal_size = norm_size;
         view->have_normal = (have & HAVE_NORM) != 0;
         view->smooth = smooth;
-        view->hide = hide;
-        view->hide_size = hide_size;
+        if (have & HAVE_HIDE) {
+            view->hide_count = word_le(hide);
+            view->hide_masks = hide + 4;
+            view->hide = hide + 4 + (size_t)view->hide_count * 4;
+        }
         view->have_hide = (have & HAVE_HIDE) != 0;
         view->hits = hits;
         view->spring = sprg;

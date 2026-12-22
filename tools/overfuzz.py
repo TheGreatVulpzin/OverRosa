@@ -100,7 +100,7 @@ TARGETS = {
         max_len=65536),
     'host': Target('HOST MODULE', 'fuzz_host.c', (
         'src/host/host.c', 'src/host/host_request.c', 'src/host/host_catalog.c',
-        'src/host/host_offer.c', 'src/common/wire.c', 'src/common/utf8.c', 'src/common/offer.c',
+        'src/host/host_offer.c', 'src/host/host_bodies.c', 'src/host/host_sources.c', 'src/common/wire.c', 'src/common/utf8.c', 'src/common/offer.c',
         'src/common/json_read.c', 'src/common/sha256.c', 'src/common/asset_registry.c',
         'src/common/asset_slots.c', 'src/common/name_rules.c', 'src/common/mod_manifest.c',
         'src/common/media_check.c', 'src/common/item_records.c', 'src/common/vehicle_records.c', 'src/common/vehicle_catalog.c', 'src/common/body_records.c', 'src/common/body_catalog.c', 'src/common/content_file.c', 'src/common/map_check.c', 'src/common/building_chunks.c', 'src/common/city_chunks.c', 'src/common/block_chunks.c', 'src/common/chunk_file.c')),

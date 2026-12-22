@@ -88,11 +88,10 @@ static void add_humans(void)
     }
     body_mods = asset_core_generation();
     if (!body_tried) {
-        const BodyRecord *record = body_mods_record();
         float hits[15];
 
         body_tried = 1;
-        if (record != NULL) {
+        if (body_catalog_count(body_mods_catalog(), BODY_FOR_HUMAN) > 0) {
             if (skin_body_load_catalog(body_mods_catalog()) > 0 && skin_body_model_hits(hits))
                 body_mods_set_model_hits(hits);
         } else {
@@ -134,6 +133,8 @@ static void add_humans(void)
                 for (part = 0; part < skin_body_parts(i); part++) {
                     const int picture = skin_body_texture(i, part);
 
+                    if (!skin_body_part_shows(i, part))
+                        continue;
                     if (first_person || skin_body_separate_shadow(i)) {
                         /* What the camera sees casts no shadow. The shadow comes from a whole body that is hidden. */
                         if (!first_person || skin_body_first_person_shows(i))

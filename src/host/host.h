@@ -13,6 +13,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "body_catalog.h"
 #include "host_catalog.h"
 #include "host_offer.h"
 #include "host_request.h"
@@ -287,22 +288,30 @@ size_t host_show_effect(Host *host, const HostAddress *to, const HostEffect *eff
                         uint8_t out[WIRE_GAME_PACKET_MAX]);
 
 /* The appearance of an entity (WireAppearance, packet 0x70): a body of the catalog of its kind (0 is the default body), a set of
- * materials, a mask of the parts (has_parts 0 keeps the default of the record) and a scale in 1/64 (0 keeps the scale of the record).
+ * materials, a choice of variants and a scale in 1/64 (0 keeps the scale of the record). "variants" is a text as "clothes=jacket hair=short": a group
+ * that is not in the text has its default, and NULL gives all the defaults. A name that the body does not have refuses the call
+ * (host_check_variants says why). The body WIRE_APPEARANCE_BODY_GAME gives the entity the model of the game, with no skin, variants or scale.
  * "model" and "texture" are keys of a model and of a picture of a mod, or NULL for the base file (a human takes no model). The body, the skin and everything else at 0 or NULL take the appearance away. The host checks the numbers against the limits of the
- * packet and sends only to a client that named WIRE_FEATURE_APPEARANCE. The game checks the body against its own catalog. */
+ * packet and sends only to a client that named WIRE_FEATURE_APPEARANCE. Only the server chooses: no packet of a client
+ * asks for an appearance. */
 typedef struct HostAppearance {
     int entity;
     int index;
     int body;
     int skin;
-    int has_parts;
-    unsigned parts;
-    unsigned show; /* parts to add to the base: "parts", else the default of the record. 0 means none */
-    unsigned hide; /* parts to take from the base after "show". 0 means none. No bit in both */
+    const char *variants;
     int scale;
     const char *model;
     const char *texture;
 } HostAppearance;
+
+/* The bodies of the active mods, for a menu of the server: body_catalog_find gives a record with its groups and its variants, and
+ * body_catalog_number gives the number of the key "<mod>:<name>". The pointer is good until the next reload. */
+const BodyCatalog *host_bodies(const Host *host);
+
+/* Say if a text of variants is good for a body ("entity" is BODY_FOR_HUMAN and so on, "body" 0 is the default body). Return 1, or 0 with the
+ * reason in "why" (may be NULL). */
+int host_check_variants(const Host *host, int entity, int body, const char *variants, char *why, size_t why_size);
 
 size_t host_set_appearance(Host *host, const HostAddress *to, const HostAppearance *appearance, uint64_t now_ms,
                            uint8_t out[WIRE_GAME_PACKET_MAX]);

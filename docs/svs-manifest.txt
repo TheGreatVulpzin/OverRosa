@@ -52,6 +52,8 @@ common/wire.c
 common/wire.h
 host/host.c
 host/host.h
+host/host_bodies.c
+host/host_bodies.h
 host/host_catalog.c
 host/host_catalog.h
 host/host_content.c
@@ -64,3 +66,5 @@ host/host_offer.c
 host/host_offer.h
 host/host_request.c
 host/host_request.h
+host/host_sources.c
+host/host_sources.h

@@ -5,8 +5,10 @@
  *   env NAME=VALUE              set an environment variable of the process (for example SR_SKIN_BODY=ds)
  *   click TEXT                  click the menu item with this text
  *   wait FRAMES                 wait until the game screen shows, then for this many frames (use it after "click Demo")
+ *   variants INDEX BODY TEXT    give the human INDEX a body with a choice of variants, for example "variants 5 1 clothes=none hair=short". The host does
+ *                               the same: it turns the names into the mask of the parts
  *   appearance INDEX BODY [SKIN [SCALE]]
- *                               set the appearance of the human INDEX (body number from 1, 0 is the default body), as a packet 0x70 of a server does
+ *                               set the appearance of the human INDEX (body number from 1, 0 is the default body, 255 the model of the game), as a packet 0x70 of a server does
  *   spawn_human DISTANCE DOWN   one more human, DISTANCE units in front of the camera and DOWN units under it, facing the camera
  *   shot NAME                   take a capture
  *   spawn_car N [FIRST COUNT [DRIVERS]]
@@ -882,8 +884,11 @@ static int script_read(const char *path)
                    step->count > 0 && step->count <= 200) {
         } else if (!strcmp(step->word, "gametype") && sscanf(text, "%d", &step->count) == 1 && step->count >= 0 && step->count <= 4) {
         } else if (!strcmp(step->word, "appearance") && (step->c = step->d = 0.0f, sscanf(text, "%f %f %f %f", &step->a, &step->b, &step->c, &step->d) >= 2) && step->a >= 0.0f &&
-                   step->a < 4096.0f && step->b >= 0.0f && step->b <= 8.0f && step->c >= 0.0f && step->c < 8.0f &&
+                   step->a < 4096.0f && step->b >= 0.0f && (step->b <= 8.0f || step->b == 255.0f) && step->c >= 0.0f && step->c < 8.0f &&
                    (step->d == 0.0f || (step->d >= 0.5f && step->d <= 2.0f))) {
+        } else if (!strcmp(step->word, "variants") && (got = 0, sscanf(text, "%f %f %n", &step->a, &step->b, &got) >= 2) && got > 0 && text[got] != 0 &&
+                   step->a >= 0.0f && step->a < 4096.0f && step->b >= 0.0f && step->b <= 8.0f) {
+            strcpy(step->text, text + got);
         } else if (!strcmp(step->word, "sun") && sscanf(text, "%f", &step->a) == 1 && step->a >= 0.0f && step->a <= 90.0f) {
         } else if (!strcmp(step->word, "shadows") && sscanf(text, "%d %f %f", &step->count, &step->b, &step->c) == 3 &&
                    step->count >= 0 && step->count <= 1 && (step->b == 0.0f || step->b == 1.0f) && (step->c == 0.0f || step->c == 1.0f)) {
@@ -1107,6 +1112,21 @@ static int script(void)
             appearance.body = (uint8_t)step->b;
             appearance.skin = (uint8_t)step->c;
             appearance.scale = (uint8_t)(step->d * 64.0f);
+            scene_appearance_force(&appearance);
+        } else if (!strcmp(step->word, "variants")) {
+            const BodyCatalogEntry *entry = body_catalog_find(body_mods_catalog(), BODY_FOR_HUMAN, (int)step->b);
+            WireAppearance appearance;
+            char why[BODY_CHOICE_ISSUE_SIZE] = "there is no body with this number";
+
+            memset(&appearance, 0, sizeof appearance);
+            appearance.entity = WIRE_LOOK_HUMAN;
+            appearance.index = (uint16_t)step->a;
+            appearance.body = (uint8_t)step->b;
+            appearance.has_parts = 1;
+            if (entry == NULL || !body_record_choose(&entry->record, step->text, &appearance.parts, why, sizeof why)) {
+                fprintf(stderr, "SMOKE script: variants: %s\n", why);
+                return 0;
+            }
             scene_appearance_force(&appearance);
         } else if (!strcmp(step->word, "sun")) {
             cl_sun_tilt_test = step->a;

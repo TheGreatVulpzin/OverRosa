@@ -100,7 +100,7 @@ set_property(TARGET subvulpes-client-native PROPERTY MSVC_RUNTIME_LIBRARY "Multi
 # The same executable with the automatic input and frame checks of the smoke test.
 add_executable(subvulpes-client-native-smoke EXCLUDE_FROM_ALL src/standalone/client_native_main.c
     src/platform/x87_math_client.c src/standalone/client_smoke.c src/standalone/client_smoke_net.c third_party/glee/GLee.c $<TARGET_OBJECTS:client_native>)
-target_include_directories(subvulpes-client-native-smoke PRIVATE src/include src/platform src/client src/client/native src/standalone third_party/glee)
+target_include_directories(subvulpes-client-native-smoke PRIVATE src/include src/platform src/client src/client/native src/standalone third_party/glee src/common)
 target_compile_options(subvulpes-client-native-smoke PRIVATE /arch:IA32 /W3 /utf-8)
 target_compile_definitions(subvulpes-client-native-smoke PRIVATE _CRT_SECURE_NO_WARNINGS SR_CLIENT_NATIVE SR_SMOKE SR_OVERROSA_TABLES)
 target_link_libraries(subvulpes-client-native-smoke PRIVATE opengl32 user32 gdi32 ws2_32 iphlpapi shell32 winhttp ${CL_SYSLIBS})
@@ -204,7 +204,7 @@ set_source_files_properties(third_party/glee/GLee.c PROPERTIES COMPILE_OPTIONS "
 # The normal executable has its own storage and no verification sources or include paths.
 # The host module of OverRosa is part of it: it answers the rings and serves the mods (docs/server-host.md).
 set(SV_HOST_SOURCES src/server/overrosa_server.c src/host/host_net.c src/host/host.c src/host/host_head.c
-    src/host/host_request.c src/host/host_catalog.c src/host/host_offer.c src/common/wire.c src/common/utf8.c src/common/offer.c
+    src/host/host_request.c src/host/host_catalog.c src/host/host_offer.c src/host/host_bodies.c src/host/host_sources.c src/common/wire.c src/common/utf8.c src/common/offer.c
     src/common/json_read.c src/common/sha256.c src/common/asset_registry.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c
     src/common/media_check.c src/common/item_records.c src/common/vehicle_records.c src/common/vehicle_catalog.c src/common/body_records.c src/common/body_catalog.c src/common/content_file.c src/common/map_check.c src/common/building_chunks.c src/common/city_chunks.c src/common/block_chunks.c src/common/chunk_file.c)
 add_executable(subvulpes-server src/standalone/main.c ${SV_STORAGE_SOURCES} src/platform/x87_math.c ${SV_REWRITTEN_SOURCES}

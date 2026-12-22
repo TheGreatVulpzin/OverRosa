@@ -1,0 +1,25 @@
+# The groups of parts of a body (S5d). The mod "hero" has the body ds as the default, with the line group.clothes=dark:3,red:6. Run:
+#   python -I tools/smoke_script.py tools/smoke/body_groups.txt --files work/avatar/sets --game work/orig_game
+# The Demo gives the indexes 4 to 6 to the three spawned humans. The first wears the default variant, the second the variant "red", and the third
+# has the body of the game (number 255).
+
+click Demo
+wait 40
+view third
+spawn_human 2 1
+spawn_human 4 1
+spawn_human 6 1
+wait 60
+variants 5 1 clothes=red
+appearance 6 255
+freecam 90 7 1
+wait 30
+shot side
+freecam 40 9 1
+wait 30
+shot front
+variants 5 0 clothes=dark
+appearance 6 0
+wait 30
+shot back_to_default
+leave

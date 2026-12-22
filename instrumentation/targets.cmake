@@ -191,7 +191,7 @@ target_compile_definitions(test_item_catalog PRIVATE _CRT_SECURE_NO_WARNINGS)
 
 # Test of the host catalog and the offer writer on a fake disk. The offers go through the reader of
 # the client. It needs no game file and no window.
-add_executable(test_host instrumentation/tests/test_host.c src/common/utf8.c src/host/host_catalog.c src/host/host_offer.c
+add_executable(test_host instrumentation/tests/test_host.c src/common/utf8.c src/host/host_catalog.c src/host/host_offer.c src/host/host_bodies.c src/host/host_sources.c
     src/common/offer.c src/common/json_read.c src/common/sha256.c src/common/asset_slots.c src/common/name_rules.c
     src/common/mod_manifest.c src/common/media_check.c src/common/item_records.c src/common/vehicle_records.c src/common/vehicle_catalog.c src/common/body_records.c src/common/body_catalog.c src/common/content_file.c src/common/map_check.c src/common/building_chunks.c src/common/city_chunks.c src/common/block_chunks.c src/common/chunk_file.c)
 target_include_directories(test_host PRIVATE src/common src/host)
@@ -232,7 +232,7 @@ target_compile_options(test_tri_adjacency PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(test_tri_adjacency PRIVATE _CRT_SECURE_NO_WARNINGS)
 
 # The type numbers of the records of the mods for a server that does not use the game code (slices S3 to S5).
-add_executable(test_host_content instrumentation/tests/test_host_content.c src/host/host_content.c src/common/item_catalog.c
+add_executable(test_host_content instrumentation/tests/test_host_content.c src/host/host_content.c src/host/host_sources.c src/common/item_catalog.c
     src/common/item_records.c src/common/vehicle_records.c src/common/vehicle_catalog.c src/common/body_records.c src/common/body_catalog.c src/common/content_file.c
     src/common/name_rules.c)
 target_include_directories(test_host_content PRIVATE src/common src/host)
@@ -242,7 +242,7 @@ target_compile_definitions(test_host_content PRIVATE _CRT_SECURE_NO_WARNINGS)
 # Test of the host module: the ring and the answer, the policy, the HTTP calls and the reader of the
 # offer request, on a fake disk. It needs no game file, no socket and no window.
 add_executable(test_host_proto instrumentation/tests/test_host_proto.c src/host/host.c src/host/host_head.c src/host/host_request.c
-    src/host/host_catalog.c src/host/host_offer.c src/common/wire.c src/common/utf8.c src/common/offer.c src/common/json_read.c
+    src/host/host_catalog.c src/host/host_offer.c src/host/host_bodies.c src/host/host_sources.c src/common/wire.c src/common/utf8.c src/common/offer.c src/common/json_read.c
     src/common/sha256.c src/common/asset_registry.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c src/common/media_check.c src/common/item_records.c src/common/vehicle_records.c src/common/vehicle_catalog.c src/common/body_records.c src/common/body_catalog.c src/common/content_file.c src/common/map_check.c src/common/building_chunks.c src/common/city_chunks.c src/common/block_chunks.c src/common/chunk_file.c)
 target_include_directories(test_host_proto PRIVATE src/common src/host)
 target_compile_options(test_host_proto PRIVATE /W4 /WX /utf-8)
@@ -251,7 +251,7 @@ target_compile_definitions(test_host_proto PRIVATE _CRT_SECURE_NO_WARNINGS)
 # The host service (it serves a folder of mods over real sockets) and its test client. The script
 # instrumentation/tests/test_host_service.ps1 runs them against each other on the loopback address.
 add_executable(overrosa_host src/host/host_service.c src/host/host_net.c src/host/host.c src/host/host_head.c src/host/host_request.c
-    src/host/host_catalog.c src/host/host_offer.c src/common/wire.c src/common/utf8.c src/common/offer.c src/common/json_read.c
+    src/host/host_catalog.c src/host/host_offer.c src/host/host_bodies.c src/host/host_sources.c src/common/wire.c src/common/utf8.c src/common/offer.c src/common/json_read.c
     src/common/sha256.c src/common/asset_registry.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c src/common/media_check.c src/common/item_records.c src/common/vehicle_records.c src/common/vehicle_catalog.c src/common/body_records.c src/common/body_catalog.c src/common/content_file.c src/common/map_check.c src/common/building_chunks.c src/common/city_chunks.c src/common/block_chunks.c src/common/chunk_file.c)
 target_include_directories(overrosa_host PRIVATE src/common src/host)
 target_compile_options(overrosa_host PRIVATE /W4 /WX /utf-8)
@@ -291,7 +291,7 @@ target_compile_definitions(test_wire_golden PRIVATE _CRT_SECURE_NO_WARNINGS)
 
 # The pack tool: checks a folder of mods with the rules of the client before a server offers it (docs/pack.md).
 add_executable(overrosa_pack src/tools/overrosa_pack.c src/host/host_net.c src/host/host.c src/host/host_head.c src/host/host_request.c
-    src/host/host_catalog.c src/host/host_offer.c src/common/wire.c src/common/utf8.c src/common/offer.c src/common/json_read.c
+    src/host/host_catalog.c src/host/host_offer.c src/host/host_bodies.c src/host/host_sources.c src/common/wire.c src/common/utf8.c src/common/offer.c src/common/json_read.c
     src/common/sha256.c src/common/asset_registry.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c src/common/media_check.c src/common/item_records.c src/common/vehicle_records.c src/common/vehicle_catalog.c src/common/body_records.c src/common/body_catalog.c src/common/content_file.c src/common/map_check.c src/common/building_chunks.c src/common/city_chunks.c src/common/block_chunks.c src/common/chunk_file.c)
 target_include_directories(overrosa_pack PRIVATE src/common src/host)
 target_compile_options(overrosa_pack PRIVATE /W4 /WX /utf-8)

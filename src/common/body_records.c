@@ -14,7 +14,7 @@ typedef struct Reader {
     char section[BODY_RECORD_NAME_SIZE];
     int open, bad, line, added;
     unsigned long seen_hit; /* a bit for each hit key */
-    int seen_model, seen_mode, seen_unworn, seen_first, seen_hands, seen_shoulder, seen_scale, seen_skinning, seen_for;
+    int seen_model, seen_mode, seen_default, seen_first, seen_hands, seen_shoulder, seen_scale, seen_skinning, seen_for;
 } Reader;
 
 static void issue(BodyParse *parse, int line, const char *section, const char *text)
@@ -120,6 +120,87 @@ static int words_ok(const char *text, const char *const *allowed, int count, cha
     return 1;
 }
 
+/* The name of a group or of a variant, up to "end": a to z, 0 to 9 and "_". */
+static int group_name(char out[BODY_GROUP_NAME_SIZE], const char *text, const char *end)
+{
+    const size_t n = (size_t)(end - text);
+    size_t i;
+
+    if (n == 0 || n >= BODY_GROUP_NAME_SIZE)
+        return 0;
+    for (i = 0; i < n; i++)
+        if (!((text[i] >= 'a' && text[i] <= 'z') || (text[i] >= '0' && text[i] <= '9') || text[i] == '_'))
+            return 0;
+    memcpy(out, text, n);
+    out[n] = 0;
+    return 1;
+}
+
+static uint32_t group_parts(const BodyGroup *group)
+{
+    uint32_t parts = 0;
+    int v;
+
+    for (v = 0; v < group->count; v++)
+        parts |= group->variants[v].parts;
+    return parts;
+}
+
+/* Read "long:1,short:2+3,none" as a new group of the record. Return NULL, or what is wrong. */
+static const char *read_group(BodyRecord *record, const char *name, const char *value)
+{
+    BodyGroup *group;
+    const char *at = value;
+    uint32_t parts;
+    int g;
+
+    if (record->group_count >= BODY_GROUPS)
+        return "a body has at most 16 groups";
+    group = &record->groups[record->group_count];
+    memset(group, 0, sizeof *group);
+    if (!group_name(group->name, name, name + strlen(name)))
+        return "the name of a group has a to z, 0 to 9 and _";
+    for (g = 0; g < record->group_count; g++)
+        if (!strcmp(record->groups[g].name, group->name))
+            return "the key comes twice";
+    for (;;) {
+        const char *end = at + strcspn(at, ","), *colon = memchr(at, ':', (size_t)(end - at));
+        BodyVariant *variant = &group->variants[group->count];
+        int v;
+
+        if (group->count >= BODY_VARIANTS)
+            return "a group has at most 16 variants";
+        if (!group_name(variant->name, at, colon != NULL ? colon : end))
+            return "the name of a variant has a to z, 0 to 9 and _";
+        for (v = 0; v < group->count; v++)
+            if (!strcmp(group->variants[v].name, variant->name))
+                return "a variant comes twice in a group";
+        if ((colon == NULL) != !strcmp(variant->name, "none"))
+            return "a variant needs its parts (dress:3+5), and none has no part";
+        while (colon != NULL && colon < end) {
+            const char *digit = colon + 1;
+            unsigned part = 0;
+
+            while (digit < end && *digit >= '0' && *digit <= '9' && digit - colon <= 2)
+                part = part * 10 + (unsigned)(*digit++ - '0');
+            if (digit == colon + 1 || part >= BODY_PARTS || (digit < end && *digit != '+') || (variant->parts >> part & 1u))
+                return "the parts of a variant are numbers from 0 to 31 with + between them";
+            variant->parts |= (uint32_t)1 << part;
+            colon = digit;
+        }
+        group->count++;
+        if (*end == 0)
+            break;
+        at = end + 1;
+    }
+    parts = group_parts(group);
+    for (g = 0; g < record->group_count; g++)
+        if (group_parts(&record->groups[g]) & parts)
+            return "a part is in two groups";
+    record->group_count++;
+    return NULL;
+}
+
 static void finish(Reader *r)
 {
     BodyParse *parse = r->parse;
@@ -188,19 +269,17 @@ static void set_key(Reader *r, const char *name, char *value, int number)
             r->cur.hit_mode = BODY_HIT_MANUAL;
         else
             FAIL("hit_mode is base, model or manual");
-    } else if (equal_no_case(name, "unworn")) {
-        const char *at;
+    } else if (equal_no_case(name, "default")) {
+        ONCE(r->seen_default);
+        if (equal_no_case(value, "yes"))
+            r->cur.is_default = 1;
+        else if (!equal_no_case(value, "no"))
+            FAIL("default is yes or no");
+    } else if (!strncmp(name, "group.", 6)) {
+        const char *wrong = read_group(&r->cur, name + 6, value);
 
-        ONCE(r->seen_unworn);
-        if (*value == 0)
-            FAIL("the list is empty");
-        for (at = value; *at != 0; at++) {
-            if (*at >= '0' && *at < '0' + BODY_PARTS)
-                r->cur.unworn |= 1u << (*at - '0');
-            else if (*at != ',')
-                FAIL("the list of parts is wrong");
-        }
-        r->cur.has |= BODY_HAS_UNWORN;
+        if (wrong != NULL)
+            FAIL(wrong);
     } else if (equal_no_case(name, "first_person")) {
         ONCE(r->seen_first);
         if (!words_ok(value, first_words, 6, r->cur.first_person))
@@ -275,7 +354,7 @@ static void read_line(Reader *r, char *line, int number)
         r->line = number;
         memset(&r->cur, 0, sizeof r->cur);
         r->seen_hit = 0;
-        r->seen_model = r->seen_mode = r->seen_unworn = r->seen_first = r->seen_hands = r->seen_shoulder = r->seen_scale = r->seen_skinning = r->seen_for = 0;
+        r->seen_model = r->seen_mode = r->seen_default = r->seen_first = r->seen_hands = r->seen_shoulder = r->seen_scale = r->seen_skinning = r->seen_for = 0;
         r->bad = 0;
         r->section[0] = 0;
         if (s[n - 1] != ']' || n < 3 || n - 2 >= sizeof r->section) {
@@ -382,5 +461,99 @@ const char *body_records_check(const char *text, size_t length, char *why, size_
     }
     if (added == 0)
         return "the file has no section";
+    return NULL;
+}
+
+uint32_t body_record_default_parts(const BodyRecord *record)
+{
+    uint32_t parts = 0xffffffffu;
+    int g;
+
+    for (g = 0; g < record->group_count; g++)
+        parts = (parts & ~group_parts(&record->groups[g])) | record->groups[g].variants[0].parts;
+    return parts;
+}
+
+static int choice_wrong(char *why, size_t why_size, const char *text, const char *name)
+{
+    if (why != NULL && why_size > 0)
+        snprintf(why, why_size, "%s: %s", text, name);
+    return 0;
+}
+
+int body_record_choose(const BodyRecord *record, const char *choice, uint32_t *parts, char *why, size_t why_size)
+{
+    uint32_t shown = body_record_default_parts(record);
+    unsigned seen = 0;
+
+    if (choice == NULL)
+        choice = "";
+    for (;;) {
+        char name[BODY_GROUP_NAME_SIZE], variant[BODY_GROUP_NAME_SIZE];
+        const char *end, *equals;
+        int g, v;
+
+        choice += strspn(choice, " ");
+        if (*choice == 0)
+            break;
+        end = choice + strcspn(choice, " ");
+        equals = memchr(choice, '=', (size_t)(end - choice));
+        if (equals == NULL || !group_name(name, choice, equals) || !group_name(variant, equals + 1, end))
+            return choice_wrong(why, why_size, "a choice is group=variant", choice);
+        for (g = 0; g < record->group_count && strcmp(record->groups[g].name, name) != 0; g++)
+            ;
+        if (g == record->group_count)
+            return choice_wrong(why, why_size, "the body has no group with this name", name);
+        if (seen >> g & 1u)
+            return choice_wrong(why, why_size, "the group comes twice", name);
+        seen |= 1u << g;
+        for (v = 0; v < record->groups[g].count && strcmp(record->groups[g].variants[v].name, variant) != 0; v++)
+            ;
+        if (v == record->groups[g].count)
+            return choice_wrong(why, why_size, "the group has no variant with this name", variant);
+        shown = (shown & ~group_parts(&record->groups[g])) | record->groups[g].variants[v].parts;
+        choice = end;
+    }
+    *parts = shown;
+    return 1;
+}
+
+static uint64_t vertices_of(uint32_t mask, const uint32_t *vertices, int parts)
+{
+    uint64_t sum = 0;
+    int p;
+
+    for (p = 0; p < parts; p++)
+        if (mask >> p & 1u)
+            sum += vertices[p];
+    return sum;
+}
+
+const char *body_record_fits(const BodyRecord *record, const uint32_t *vertices, int parts)
+{
+    const uint32_t exist = parts >= 32 ? 0xffffffffu : ((uint32_t)1 << parts) - 1u;
+    uint32_t grouped = 0;
+    uint64_t largest = 0;
+    int g, v;
+
+    for (g = 0; record != NULL && g < record->group_count; g++) {
+        const uint32_t mask = group_parts(&record->groups[g]);
+        uint64_t most = 0;
+
+        if (mask & ~exist)
+            return "a group names a part that the model does not have";
+        grouped |= mask;
+        for (v = 0; v < record->groups[g].count; v++) {
+            const uint64_t size = vertices_of(record->groups[g].variants[v].parts, vertices, parts);
+
+            most = size > most ? size : most;
+        }
+        largest += most;
+    }
+    largest += vertices_of(exist & ~grouped, vertices, parts);
+    if (largest > BODY_MAX_VERTICES)
+        return "the parts that show at a time have more than 20000 vertices";
+    if (vertices_of(exist, vertices, parts) > BODY_MAX_VERTICES_ALL)
+        return "all the parts have more than 60000 vertices";
     return NULL;
 }

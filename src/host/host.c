@@ -7,6 +7,7 @@
 
 #include "asset_registry.h"
 #include "budget.h"
+#include "host_bodies.h"
 #include "sha256.h"
 
 #define SESSION_HEX 16
@@ -66,6 +67,7 @@ static void on_state_ack(Host *host, Entry *entry, const uint8_t *packet, size_t
  * Host, so a server can do it in a thread of its own and take the result in with host_apply. */
 struct HostScan {
     HostCatalog catalog;
+    BodyCatalog bodies;
     char icon_sha256[65];
     uint32_t icon_size;
     char icon_path[OFFER_PATH_SIZE];
@@ -75,6 +77,7 @@ struct HostScan {
 struct Host {
     HostConfig config;
     HostCatalog catalog;
+    BodyCatalog bodies;
     unsigned catalog_version;
     /* The image of the server, when the file is a good PNG. */
     char icon_sha256[65];
@@ -150,6 +153,7 @@ HostScan *host_scan(const HostConfig *config)
     limits = config->limits.file == 0 ? offer_default_limits() : config->limits;
     host_catalog_scan_deep(&scan->catalog, config->fs, config->root, &limits, config->deep_check,
                            config->overrides, config->override_count);
+    host_bodies_build(&scan->bodies, &scan->catalog, config->fs, config->root);
     load_info(config, scan);
     return scan;
 }
@@ -175,6 +179,7 @@ int host_apply(Host *host, HostScan *scan)
         return host->catalog.mod_count;
     host_catalog_free(&host->catalog);
     host->catalog = scan->catalog;
+    host->bodies = scan->bodies;
     memcpy(host->icon_sha256, scan->icon_sha256, sizeof host->icon_sha256);
     host->icon_size = scan->icon_size;
     memcpy(host->icon_path, scan->icon_path, sizeof host->icon_path);
@@ -871,6 +876,42 @@ size_t host_show_effect(Host *host, const HostAddress *to, const HostEffect *eff
     return send_ready(host, entry, BUDGET_EFFECT, out, length, now_ms);
 }
 
+const BodyCatalog *host_bodies(const Host *host)
+{
+    return host != NULL ? &host->bodies : NULL;
+}
+
+/* Turn a text of variants into the mask of the parts. "changed" is 0 when the mask is the default, so the packet needs no mask. */
+static int choose_parts(const Host *host, int entity, int body, const char *variants, uint32_t *parts, int *changed, char *why, size_t why_size)
+{
+    const BodyCatalogEntry *entry;
+
+    *parts = 0;
+    *changed = 0;
+    if (variants == NULL || variants[0] == 0)
+        return 1;
+    entry = body_catalog_find(&host->bodies, entity, body);
+    if (entry == NULL) {
+        if (why != NULL && why_size > 0)
+            snprintf(why, why_size, "there is no body with the number %d", body);
+        return 0;
+    }
+    if (!body_record_choose(&entry->record, variants, parts, why, why_size))
+        return 0;
+    *changed = *parts != body_record_default_parts(&entry->record);
+    if (!*changed)
+        *parts = 0;
+    return 1;
+}
+
+int host_check_variants(const Host *host, int entity, int body, const char *variants, char *why, size_t why_size)
+{
+    uint32_t parts;
+    int changed;
+
+    return host != NULL && choose_parts(host, entity, body, variants, &parts, &changed, why, why_size);
+}
+
 size_t host_set_appearance(Host *host, const HostAddress *to, const HostAppearance *appearance, uint64_t now_ms,
                            uint8_t out[WIRE_GAME_PACKET_MAX])
 {
@@ -878,7 +919,7 @@ size_t host_set_appearance(Host *host, const HostAddress *to, const HostAppearan
     Entry *entry;
     const AssetRegistry *registry;
     size_t length;
-    int number;
+    int number, changed;
 
     if (host == NULL || to == NULL || appearance == NULL || out == NULL || appearance->entity < 0 || appearance->entity > 255 ||
         appearance->index < 0 || appearance->index > 65535 || appearance->body < 0 || appearance->body > 255 ||
@@ -893,10 +934,9 @@ size_t host_set_appearance(Host *host, const HostAddress *to, const HostAppearan
     wire.index = (uint16_t)appearance->index;
     wire.body = (uint8_t)appearance->body;
     wire.skin = (uint8_t)appearance->skin;
-    wire.has_parts = appearance->has_parts != 0;
-    wire.parts = wire.has_parts ? appearance->parts : 0;
-    wire.show = appearance->show;
-    wire.hide = appearance->hide;
+    if (!choose_parts(host, appearance->entity, appearance->body, appearance->variants, &wire.parts, &changed, NULL, 0))
+        return 0;
+    wire.has_parts = (uint8_t)changed;
     wire.scale = (uint8_t)appearance->scale;
     /* A key that is NULL or empty keeps the base file. */
     if (appearance->model != NULL && appearance->model[0] != 0) {

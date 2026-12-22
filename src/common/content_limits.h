@@ -115,7 +115,10 @@ typedef char content_batch_files_check[CONTENT_BATCH_FILES * 65 <= 16 * 1024 ? 1
 /* The skinned body of the humans (S5c). A body has up to CONTENT_SKIN_PARTS parts, each with a model and a texture. Each of the first
  * CONTENT_SKIN_HUMANS humans has its own copy of the models, because the vertices of a human differ from frame to frame. The slots follow the
  * models of the vehicle types. The textures are shared and follow the textures of the extra humans. */
-#define CONTENT_SKIN_PARTS 8
+#define CONTENT_SKIN_PARTS 32
+/* The groups of parts of a body, and the variants of a group (body_records.h). Each variant is one part or more, so the parts are the real limit. */
+#define CONTENT_BODY_GROUPS 16
+#define CONTENT_BODY_VARIANTS 16
 #define CONTENT_SKIN_HUMANS 16
 /* The bodies of one kind that a client loads (the same as BODY_PER_KIND), and the sets of pictures of one body: set 0 is the set of the model.
  * There is a texture for each body, part and set. */

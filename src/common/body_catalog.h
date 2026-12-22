@@ -1,8 +1,8 @@
 /* The body of the humans that the active mods choose (slice S5d of docs/modular.md).
  *
  * The server and the client build it from the same files in the same order, so both see the same numbers. A record says which kind of entity it is
- * for (the key for=: human, item or object), and the bodies of one kind are numbered from 1 in the order of the files. The first body of the humans is
- * the default body of the server, and its hit rule is the one of the whole server. A packet of appearance (S5d) names a body by this number. Only the
+ * for (the key for=: human, item or object), and the bodies of one kind are numbered from 1 in the order of the files. The first body of a kind with
+ * default=yes is the default body of the kind. The hit rule of the default body of the humans is the one of the whole server. A packet of appearance (S5d) names a body by this number. Only the
  * files of content/ hold bodies. The code has no dependency on the game.
  */
 #ifndef SR_BODY_CATALOG_H
@@ -27,12 +27,15 @@ typedef struct BodyCatalog {
  * place. A record after the last place of the catalog is an issue too. Return the number of entries. */
 int body_catalog_build(BodyCatalog *catalog, const ItemSource *sources, int count, ItemReadFn read, void *context);
 
-/* The first entry of the humans (the default body of the server), or NULL when no mod chooses a body for the humans. */
-const BodyCatalogEntry *body_catalog_first(const BodyCatalog *catalog);
+/* The number of the default body of a kind, or 0 when no record of the kind has default=yes: the entities then keep the model of the game. */
+int body_catalog_default(const BodyCatalog *catalog, int entity);
 
 /* The entry with this number (from 1) among the bodies of the kind "entity" (BODY_FOR_HUMAN and so on), or NULL. A number of 0 is the default
- * body of the kind, that is, number 1. */
+ * body of the kind. */
 const BodyCatalogEntry *body_catalog_find(const BodyCatalog *catalog, int entity, int number);
+
+/* The number of the body with the key "<mod>:<section>" among the bodies of a kind, or 0. */
+int body_catalog_number(const BodyCatalog *catalog, int entity, const char *key);
 
 /* How many bodies of the kind there are. */
 int body_catalog_count(const BodyCatalog *catalog, int entity);

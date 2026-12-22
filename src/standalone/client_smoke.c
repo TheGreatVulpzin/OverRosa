@@ -14,6 +14,7 @@
 #include <GL/gl.h>
 #include "client_smoke.h"
 #include "sr_limits.h"
+#include "../game/body_mods.h"
 #ifdef SR_CLIENT_NATIVE
 #include "sr_runtime.h"
 #else

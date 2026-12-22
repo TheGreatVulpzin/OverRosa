@@ -124,8 +124,8 @@
 /* The limits of an appearance (S5d): the bodies of the catalog of one kind (from 1), the sets of materials of a body (from 0), the bits of the
  * mask of the parts, and the scale in 1/64 (0 keeps the scale of the record, else 32 to 128 means 0.5 to 2). */
 #define WIRE_APPEARANCE_BODIES CONTENT_SKIN_BODIES
+#define WIRE_APPEARANCE_BODY_GAME 255
 #define WIRE_APPEARANCE_SKINS CONTENT_SKIN_SETS
-#define WIRE_APPEARANCE_PARTS_MASK ((1u << CONTENT_SKIN_PARTS) - 1u)
 #define WIRE_APPEARANCE_SCALE_MIN 32
 #define WIRE_APPEARANCE_SCALE_MAX 128
 #define WIRE_CAMERA_TENTHS_MAX 600
@@ -353,13 +353,10 @@ typedef struct WireTag {
  * which scale. "entity" has the numbers of WireLookEntity. A body of 0 is the default body of the kind. A packet with body 0, skin 0 and no
  * item takes the appearance away. The core is the entity, the index, the body and the skin. The items: "parts" (id 1, a u32 mask of the parts; no
  * item means the default of the record of the body) and "scale" (id 2, one byte, 1/64 of the normal size; no item means the scale of the record).
- * Two items change the parts of the default and need no knowledge of it: "parts_show" (id 3) and "parts_hide" (id 4), each a u32 mask that is not 0. The
- * parts that are shown are: the base, then the parts of parts_show are added, then the parts of parts_hide are taken away. The base is "parts" when
- * it is in the packet, else the default of the record. The masks show and hide must not share a bit. */
+ * A body of WIRE_APPEARANCE_BODY_GAME gives the entity the model of the game back, also when the server has a default body. It has no parts, skin or
+ * scale. The server alone chooses: the client sends no appearance and asks for none. The host turns the names of the variants into the mask. */
 #define WIRE_APPEARANCE_ITEM_PARTS 1
 #define WIRE_APPEARANCE_ITEM_SCALE 2
-#define WIRE_APPEARANCE_ITEM_SHOW 3
-#define WIRE_APPEARANCE_ITEM_HIDE 4
 #define WIRE_APPEARANCE_ITEM_MODEL 5   /* u16: a number of the model registry. No item keeps the base model. Not for a human */
 #define WIRE_APPEARANCE_ITEM_TEXTURE 6 /* u16: a number of the texture registry. No item keeps the base picture */
 typedef struct WireAppearance {
@@ -369,8 +366,6 @@ typedef struct WireAppearance {
     uint8_t skin;
     uint8_t has_parts;
     uint32_t parts;
-    uint32_t show; /* 0 means no item */
-    uint32_t hide; /* 0 means no item */
     uint8_t scale; /* 0 means no item */
     uint16_t model; /* 0 means no item */
     uint16_t texture; /* 0 means no item */
@@ -541,8 +536,6 @@ size_t wire_text_write(uint8_t *out, size_t room, const WireText *text);
 int wire_text_read(const uint8_t *packet, size_t length, WireText *text);
 size_t wire_tag_show_write(uint8_t *out, size_t room, const WireTagShow *show);
 int wire_tag_show_read(const uint8_t *packet, size_t length, WireTagShow *show);
-/* The parts that an appearance shows, given the default of the record of its body: the base ("parts" or the default), plus "show", minus "hide". */
-unsigned wire_appearance_shown(const WireAppearance *appearance, unsigned record_default);
 size_t wire_appearance_write(uint8_t *out, size_t room, const WireAppearance *appearance);
 int wire_appearance_read(const uint8_t *packet, size_t length, WireAppearance *appearance);
 

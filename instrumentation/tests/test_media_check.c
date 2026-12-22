@@ -1094,42 +1094,53 @@ static void test_spring(void)
     check("spring: a model with no SPRG chunk", media_check_csm(m.bytes, m.size, &view) == NULL && !view.have_spring && view.spring == NULL);
 }
 
-/* The chunk HIDE: one byte for each triangle. make_csm2 has one triangle. */
+/* The chunk HIDE of a model with one triangle: "count" masks, and the byte of the triangle. "cut" takes bytes from the end. */
+static void make_hide(Buffer *m, uint32_t count, uint32_t mask, uint8_t cover, size_t cut)
+{
+    const size_t size = 4 + (size_t)count * 4 + 1 - cut;
+    size_t at;
+    uint32_t k;
+
+    make_csm2(m, 0, 0, 0);
+    at = add_chunk(m, m->size, "HIDE", (uint32_t)size);
+    put_le(m->bytes + at, count);
+    for (k = 0; k < count; k++)
+        put_le(m->bytes + at + 4 + (size_t)k * 4, mask);
+    m->bytes[at + 4 + (size_t)count * 4] = cover;
+    m->size = at + size;
+}
+
 static void test_hide(void)
 {
     static Buffer m;
     CsmView view;
     size_t at;
 
-    make_csm2(&m, 0, 0, 0);
-    at = add_chunk(&m, m.size, "HIDE", 1);
-    m.bytes[at] = 3;
-    m.size = at + 1;
-    check("hide: good", media_check_csm(m.bytes, m.size, &view) == NULL && view.have_hide && view.hide != NULL && view.hide[0] == 3 &&
-                            view.hide_size == 1);
-    m.bytes[at] = 0;
+    make_hide(&m, 2, 0x80000001u, 2, 0);
+    check("hide: good", media_check_csm(m.bytes, m.size, &view) == NULL && view.have_hide && view.hide_count == 2 && view.hide != NULL &&
+                            view.hide[0] == 2 && view.hide_masks[4] == 1 && view.hide_masks[7] == 0x80);
+    make_hide(&m, 1, 4, 0, 0);
     check("hide: 0 is always drawn", media_check_csm(m.bytes, m.size, &view) == NULL && view.hide[0] == 0);
-    m.bytes[at] = MEDIA_HIDE_MAX_COVER;
-    check("hide: the highest cloth number", media_check_csm(m.bytes, m.size, NULL) == NULL);
-    m.bytes[at] = MEDIA_HIDE_MAX_COVER + 1;
-    check("hide: a cloth number above the limit", media_check_csm(m.bytes, m.size, NULL) != NULL);
-    m.bytes[at] = 255;
-    check("hide: 255", media_check_csm(m.bytes, m.size, NULL) != NULL);
-    make_csm2(&m, 0, 0, 0);
-    at = add_chunk(&m, m.size, "HIDE", 2);
-    m.size = at + 2;
-    check("hide: a byte too many", media_check_csm(m.bytes, m.size, NULL) != NULL);
-    make_csm2(&m, 0, 0, 0);
-    at = add_chunk(&m, m.size, "HIDE", 0);
-    m.size = at;
+    make_hide(&m, 1, 4, 2, 0);
+    check("hide: a mask that does not exist", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    make_hide(&m, 1, 0, 1, 0);
+    check("hide: a mask with no part", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    make_hide(&m, 0, 0, 0, 0);
+    check("hide: no mask", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    make_hide(&m, 255, 1, 255, 0);
+    check("hide: 255 masks", media_check_csm(m.bytes, m.size, NULL) == NULL);
+    make_hide(&m, 256, 1, 255, 0);
+    check("hide: 256 masks", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    make_hide(&m, 1, 1, 1, 1);
     check("hide: a byte too few", media_check_csm(m.bytes, m.size, NULL) != NULL);
     make_csm2(&m, 0, 0, 0);
     at = add_chunk(&m, m.size, "HIDE", 1);
     m.bytes[at] = 1;
-    at = add_chunk(&m, at + 1, "HIDE", 1);
-    m.bytes[at] = 1;
     m.size = at + 1;
-    check("hide: the same chunk twice", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    check("hide: the layout of before", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    make_hide(&m, 1, 1, 1, 0);
+    put_le(m.bytes + m.size - 9, 0x40000001u);
+    check("hide: a count that overflows", media_check_csm(m.bytes, m.size, NULL) != NULL);
     make_csm2(&m, 0, 0, 0);
     check("hide: a model with no HIDE chunk", media_check_csm(m.bytes, m.size, &view) == NULL && !view.have_hide && view.hide == NULL);
 }

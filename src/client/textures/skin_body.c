@@ -57,7 +57,8 @@ typedef struct Part {
     uint8_t *side;      /* for a vertex of an arm: 0 or 1, the arm. Else 2. */
     float *texc;        /* u and v of the three corners of each triangle */
     float *arm_t;       /* for a vertex of an arm: 0 at the shoulder to 1 at the wrist, along the arm at rest */
-    uint8_t *hide;      /* the cloth number of each triangle (HIDE chunk), or NULL */
+    uint8_t *hide;      /* the number of the mask of each triangle (HIDE chunk, 0 for none), or NULL */
+    uint32_t hide_mask[MEDIA_HIDE_MAX_MASKS]; /* the parts that cover a triangle */
     uint8_t *file;
     size_t file_size;
 } Part;
@@ -69,8 +70,7 @@ typedef struct SkinBody {
     int parts;
     SkinRig rig;
     Part part[CONTENT_SKIN_PARTS];
-    unsigned unworn;        /* bit n is set when the part n is off: it is not drawn, and the body under it shows */
-    int has_hide;           /* 1 when a part has a HIDE chunk with a cloth number */
+    int has_hide;           /* 1 when a part has a HIDE chunk */
     unsigned first_person;  /* the groups that the player sees of its own body */
     int hands;
     float shoulder;
@@ -93,10 +93,11 @@ static SkinBody bodies[CONTENT_SKIN_BODIES];
 
 static struct {
     int count;              /* the number of bodies that loaded */
+    int default_body;       /* the number of the body of a human with no appearance, 0 for the model of the game */
     uint8_t body[CONTENT_SKIN_HUMANS];       /* the number of the body of each human: 0 draws the base model */
     uint8_t ready_body[2 * CONTENT_SKIN_HUMANS];  /* the body whose parts the model slots of a human hold now, 0 for none */
-    unsigned shown[CONTENT_SKIN_HUMANS];     /* the mask of parts that the server shows */
-    uint8_t has_shown[CONTENT_SKIN_HUMANS];  /* 1 when the server sent a mask of parts */
+    uint32_t ready_parts[2 * CONTENT_SKIN_HUMANS]; /* the parts of that body that are in the slots: a part gets its slot when it first shows */
+    uint32_t shown[CONTENT_SKIN_HUMANS];     /* the mask of the parts that show */
     uint8_t set[CONTENT_SKIN_HUMANS];        /* the set of pictures */
     float scale[CONTENT_SKIN_HUMANS];        /* the size of the body that the human wears */
     float wrist[CONTENT_SKIN_HUMANS][2][3];       /* the wrists of the model, in the last pose */
@@ -227,7 +228,6 @@ static void read_settings(SkinBody *b, const char *name)
     b->shoulder = 0.3f;
     b->dual = 0;
     b->scale = 1.0f;
-    b->unworn = 0;
     b->spring_mask = 0;
     snprintf(path, sizeof path, "model/%s.ini", name);
     handle = asset_open(path);
@@ -268,13 +268,6 @@ static void read_settings(SkinBody *b, const char *name)
 
             if (number >= BODY_SCALE_MIN && number <= BODY_SCALE_MAX)
                 b->scale = (float)number;
-        } else if (!strcmp(line, "unworn")) {
-            /* A list of part numbers, for example 3,4. */
-            const char *at;
-
-            for (at = value; *at != 0; at++)
-                if (*at >= '0' && *at < '0' + CONTENT_SKIN_PARTS)
-                    b->unworn |= 1u << (*at - '0');
         } else if (!strcmp(line, "spring_stiffness") || !strcmp(line, "spring_drag") || !strcmp(line, "spring_gravity")) {
             /* A value that replaces the number of every chain of the model. The range is cut in skin_spring_tune. */
             const int k = !strcmp(line, "spring_stiffness") ? 0 : (!strcmp(line, "spring_drag") ? 1 : 2);
@@ -303,8 +296,6 @@ static void apply_record(SkinBody *b)
         b->shoulder = r->shoulder;
     if (r->has & BODY_HAS_SCALE)
         b->scale = r->scale;
-    if (r->has & BODY_HAS_UNWORN)
-        b->unworn = r->unworn;
     if (r->has & BODY_HAS_SKINNING)
         b->dual = r->dual;
 }
@@ -335,9 +326,8 @@ static int load_part(SkinBody *b, Part *part, const char *model_path)
         if (part->hide == NULL)
             return 0;
         memcpy(part->hide, view.hide, view.tris);
-        for (t = 0; t < view.tris; t++)
-            if (part->hide[t] != 0)
-                b->has_hide = 1;
+        memcpy(part->hide_mask, view.hide_masks, (size_t)view.hide_count * 4);
+        b->has_hide = 1;
     }
     if (part->side == NULL || part->texc == NULL || part->arm_t == NULL)
         return 0;
@@ -464,6 +454,20 @@ static int body_load(int number, const char *name, const BodyRecord *record)
         load_sets(b, number, name, p);
         b->parts = p + 1;
     }
+    /* A body over the limits, or with a group of parts that are not there, draws the model of the game. */
+    {
+        uint32_t vertices[CONTENT_SKIN_PARTS] = {0};
+        const char *problem;
+
+        for (p = 0; p < b->parts; p++)
+            vertices[p] = b->part[p].verts;
+        problem = b->parts > 0 ? body_record_fits(b->has_record ? &b->record : NULL, vertices, b->parts) : NULL;
+        if (problem != NULL) {
+            fprintf(stderr, "body %s: %s\n", name, problem);
+            b->parts = 0;
+            return 0;
+        }
+    }
     if (b->parts > 0 && b->hands == HANDS_FIT)
         skin_rig_arm_apply(&b->rig);
     b->rig.shoulder_share = b->shoulder;
@@ -512,6 +516,7 @@ void skin_body_unload(void)
 
 int skin_body_load(const char *name)
 {
+    g.default_body = 1;
     return body_load(1, name, NULL);
 }
 
@@ -521,6 +526,7 @@ int skin_body_load_catalog(const BodyCatalog *catalog)
 
     if (catalog == NULL)
         return g.count;
+    g.default_body = body_catalog_default(catalog, BODY_FOR_HUMAN);
     for (number = 1; number <= CONTENT_SKIN_BODIES; number++) {
         const BodyCatalogEntry *entry = body_catalog_find(catalog, BODY_FOR_HUMAN, number);
 
@@ -533,10 +539,12 @@ int skin_body_load_catalog(const BodyCatalog *catalog)
 
 int skin_body_model_hits(float radii[15])
 {
-    /* The first body of the humans decides the hit radii of the whole server. */
-    if (bodies[0].parts == 0 || !bodies[0].has_hits)
+    /* The default body of the humans decides the hit radii of the whole server. */
+    const SkinBody *b = g.default_body > 0 ? &bodies[g.default_body - 1] : NULL;
+
+    if (b == NULL || b->parts == 0 || !b->has_hits)
         return 0;
-    memcpy(radii, bodies[0].hits, sizeof bodies[0].hits);
+    memcpy(radii, b->hits, sizeof b->hits);
     return 1;
 }
 
@@ -553,14 +561,13 @@ static SkinBody *body_of(int human)
 
 void skin_body_set(int human, const WireAppearance *appearance)
 {
-    const int change = appearance != NULL && (appearance->has_parts || appearance->show != 0 || appearance->hide != 0);
     int number = appearance != NULL ? appearance->body : 0;
 
     if (human < 0 || human >= CONTENT_SKIN_HUMANS)
         return;
-    /* Number 0 is the default body of the kind, which is number 1. A number that did not load draws the base model. */
+    /* Number 0 is the default body. The number of the model of the game, and a number that did not load, draw the base model. */
     if (number == 0)
-        number = 1;
+        number = g.default_body;
     if (number < 1 || number > CONTENT_SKIN_BODIES || bodies[number - 1].parts == 0)
         number = 0;
     if (g.body[human] != number) {
@@ -570,8 +577,12 @@ void skin_body_set(int human, const WireAppearance *appearance)
     g.body[human] = (uint8_t)number;
     g.set[human] = (uint8_t)(appearance != NULL && appearance->skin < CONTENT_SKIN_SETS ? appearance->skin : 0);
     g.scale[human] = number == 0 ? 1.0f : (appearance != NULL && appearance->scale != 0 ? (float)appearance->scale / 64.0f : bodies[number - 1].scale);
-    g.has_shown[human] = change && number > 0;
-    g.shown[human] = g.has_shown[human] ? wire_appearance_shown(appearance, ~bodies[number - 1].unworn) : 0u;
+    if (number == 0)
+        g.shown[human] = 0;
+    else if (appearance != NULL && appearance->has_parts)
+        g.shown[human] = appearance->parts;
+    else
+        g.shown[human] = bodies[number - 1].has_record ? body_record_default_parts(&bodies[number - 1].record) : 0xffffffffu;
 }
 
 int skin_body_parts(int human)
@@ -579,6 +590,11 @@ int skin_body_parts(int human)
     const SkinBody *b = body_of(human);
 
     return b != NULL ? b->parts : 0;
+}
+
+int skin_body_part_shows(int human, int part)
+{
+    return (int)(g.shown[human] >> part & 1u);
 }
 
 int skin_body_model(int human, int part)
@@ -624,29 +640,30 @@ static int hand_moves(const SkinBody *b, int human)
     return b->hands == HANDS_FOLLOW || (b->hands == HANDS_FIT && g.scale[human] != 1.0f);
 }
 
-/* Make the models of one human the first time, and again when it changes its body: the same triangles and texture coordinates as the file,
+/* Make the models of the parts that a human shows, the first time and again when it changes its body: the same triangles and texture coordinates as the file,
  * drawn with the render vertices that this module rewrites every frame. "set" is the human, or CONTENT_SKIN_HUMANS plus the human for the shadow. */
-static int prepare_human(int set, const SkinBody *b, int number)
+static int prepare_human(int set, const SkinBody *b, int number, uint32_t shown)
 {
     int p;
 
-    for (p = 0; p < b->parts; p++)
+    if (g.ready_body[set] != number) {
+        g.ready_body[set] = (uint8_t)number;
+        g.ready_parts[set] = 0;
+    }
+    for (p = 0; p < b->parts; p++) {
+        if (!(shown >> p & 1u) || (g.ready_parts[set] >> p & 1u))
+            continue;
         if (!csm2_load(skin_body_model(set, p), b->part[p].file, b->part[p].file_size))
             return 0;
-    g.ready_body[set] = (uint8_t)number;
+        g.ready_parts[set] |= (uint32_t)1 << p;
+    }
     return 1;
 }
 
 /* Write the render vertices of a part. A triangle that the view does not show is left out: the model gets fewer triangles, so the shadow of
  * the human has no stretched point either. In first person "move" is the shift that puts each arm on the wrist bone of the game, so the hands
  * stay where the game holds the item (the game draws its items for the camera at that place). */
-/* 1 when the cloth with this number is worn: its part exists and is not in the list of the unworn parts. */
-static int cloth_worn(const SkinBody *b, unsigned unworn, unsigned number)
-{
-    return number >= 1 && number <= (unsigned)b->parts && !(unworn & (1u << (number - 1)));
-}
-
-static void write_part(Model *model, const SkinBody *b, unsigned unworn, const Part *part, unsigned mask, const float move[2][3], int use_hide)
+static void write_part(Model *model, uint32_t worn, const Part *part, unsigned mask, const float move[2][3], int use_hide)
 {
     const int stride = model->vertex_floats * 4;
     uint8_t *vertices = (uint8_t *)model->render_verts;
@@ -662,8 +679,8 @@ static void write_part(Model *model, const SkinBody *b, unsigned unworn, const P
 
         if (!(mask & part->group[corner[0]]) || !(mask & part->group[corner[1]]) || !(mask & part->group[corner[2]]))
             continue;
-        /* The skin that a worn cloth covers is not drawn. The triangle stays in the file, so it shows again when the cloth is off. */
-        if (use_hide && part->hide != NULL && part->hide[t] != 0 && cloth_worn(b, unworn, part->hide[t]))
+        /* The skin under a cloth that shows is not drawn. The triangle stays in the file, so it shows again when the cloth is off. */
+        if (use_hide && part->hide != NULL && part->hide[t] != 0 && (part->hide_mask[part->hide[t] - 1] & worn))
             continue;
         for (k = 0; k < 3; k++) {
             memcpy(place[k], g_out_pos + (size_t)corner[k] * 3, 12);
@@ -766,7 +783,8 @@ int skin_body_pose(int human, const Human *state, int first_person)
     float hips[3], move[2][3], anchor[3], floor;
     int bone_index, p, c, r;
     SkinBody *b = body_of(human);
-    unsigned mask, unworn, number;
+    unsigned mask, number;
+    uint32_t shown;
     float scale;
 
     if (b == NULL)
@@ -774,7 +792,8 @@ int skin_body_pose(int human, const Human *state, int first_person)
     number = g.body[human];
     scale = g.scale[human];
     mask = first_person ? b->first_person : GROUP_ALL;
-    unworn = g.has_shown[human] ? ~g.shown[human] & (((unsigned)1 << CONTENT_SKIN_PARTS) - 1u) : b->unworn;
+    /* The mask can have bits for parts that the model does not have. */
+    shown = g.shown[human] & (b->parts >= 32 ? 0xffffffffu : ((uint32_t)1 << b->parts) - 1u);
     if (first_person)
         g.lod[human] = 0;
     if (g.lod[human] >= 2) {
@@ -783,10 +802,8 @@ int skin_body_pose(int human, const Human *state, int first_person)
         skin_spring_reset(&g.spring[human]);
         return 0;
     }
-    if (g.ready_body[human] != number && !prepare_human(human, b, (int)number))
-        return 0;
-    if ((first_person || b->has_hide) && g.ready_body[CONTENT_SKIN_HUMANS + human] != number &&
-        !prepare_human(CONTENT_SKIN_HUMANS + human, b, (int)number))
+    if (!prepare_human(human, b, (int)number, shown) ||
+        ((first_person || b->has_hide) && !prepare_human(CONTENT_SKIN_HUMANS + human, b, (int)number, shown)))
         return 0;
     for (bone_index = 0; bone_index < MEDIA_SKIN_BONES; bone_index++)
         for (c = 0; c < 3; c++) {
@@ -857,20 +874,20 @@ int skin_body_pose(int human, const Human *state, int first_person)
         move[c][2] = game->z - g.wrist[human][c][2];
     }
     for (p = 0; p < b->parts; p++) {
-        /* A part that is off draws nothing, and casts no shadow. */
-        const int off = (unworn >> p) & 1u;
-
+        /* A part that is off costs nothing: it has no pose, no picture and no shadow. */
+        if (!(shown >> p & 1u))
+            continue;
         if (b->dual)
             skin_apply_dual(joints, b->rig.joints, b->part[p].skin, b->part[p].verts, b->part[p].rest_pos, b->part[p].rest_normal, g_out_pos, g_out_normal);
         else
             skin_apply(joints, b->part[p].skin, b->part[p].verts, b->part[p].rest_pos, b->part[p].rest_normal, g_out_pos, g_out_normal);
         if (scale != 1.0f)
             scale_points(g_out_pos, b->part[p].verts, anchor, scale);
-        write_part(&cl_data_model[skin_body_model(human, p)], b, unworn, &b->part[p], off ? 0u : mask, first_person && hand_moves(b, human) ? move : NULL, 1);
+        write_part(&cl_data_model[skin_body_model(human, p)], shown, &b->part[p], mask, first_person && hand_moves(b, human) ? move : NULL, 1);
         /* The shadow comes from a whole body that is hidden. The body that the camera sees has holes (the head in first person, the skin under
          * cloth), and a hole makes a stretched point in the shadow. */
         if (first_person || b->has_hide)
-            write_part(&cl_data_model[skin_body_model(CONTENT_SKIN_HUMANS + human, p)], b, unworn, &b->part[p], off ? 0u : GROUP_ALL, NULL, 0);
+            write_part(&cl_data_model[skin_body_model(CONTENT_SKIN_HUMANS + human, p)], shown, &b->part[p], GROUP_ALL, NULL, 0);
     }
     g.posed[human] = 1;
     return 1;

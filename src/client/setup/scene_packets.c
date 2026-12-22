@@ -402,7 +402,7 @@ static int has_look(const WireAppearance *a)
 
 static int has_body(const WireAppearance *a)
 {
-    return a->body != 0 || a->skin != 0 || a->has_parts || a->scale != 0 || a->show != 0 || a->hide != 0;
+    return a->body != 0 || a->skin != 0 || a->has_parts || a->scale != 0;
 }
 
 static void count_appearances(void)

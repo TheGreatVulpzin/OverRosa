@@ -158,7 +158,7 @@ static void session_text(const WireRing *ring, char text[17])
 static const char *const request_all =
     "{\"api\":1,\"client\":\"overrosa test\",\"limits\":{\"file\":16777216,\"mod\":67108864,\"total\":268435456,"
     "\"texture_pixels\":4096,\"sound_seconds\":30},\"kinds\":{\"texture\":[\"png\"],\"sound\":[\"wav\"],"
-    "\"model\":[\"csm\"],\"map\":[\"sbc\",\"sbb\",\"sbl\"]},\"maps\":true}";
+    "\"model\":[\"csm\"],\"map\":[\"sbc\",\"sbb\",\"sbl\"],\"items\":[\"ini\"]},\"maps\":true,\"features\":[\"skin\",\"body\"]}";
 
 static HostHttpReply post_offer(Host *host, const HostAddress *from, const char *session, const char *body,
                                 size_t body_length)
@@ -1441,7 +1441,8 @@ static void test_request(void)
                                  request.limits.total == 268435456u && request.texture_pixels == 4096 &&
                                  request.sound_seconds == 30 && request.maps &&
                                  request.kinds == (HOST_KIND_PNG | HOST_KIND_WAV | HOST_KIND_CSM | HOST_KIND_SBC |
-                                                   HOST_KIND_SBB | HOST_KIND_SBL));
+                                                   HOST_KIND_SBB | HOST_KIND_SBL | HOST_KIND_INI) &&
+                                 request.features == (HOST_FEATURE_SKIN | HOST_FEATURE_BODY));
     {
         const char *with_items = "{\"api\":1,\"limits\":{\"file\":1,\"mod\":2,\"total\":3},\"kinds\":{\"items\":[\"ini\"]}}";
 
@@ -2024,7 +2025,7 @@ static void test_scene_wire(void)
         a.body = WIRE_APPEARANCE_BODIES;
         a.skin = WIRE_APPEARANCE_SKINS - 1;
         a.has_parts = 1;
-        a.parts = WIRE_APPEARANCE_PARTS_MASK;
+        a.parts = 0xffffffffu;
         a.scale = WIRE_APPEARANCE_SCALE_MAX;
         length = wire_appearance_write(data, sizeof data, &a);
         check("scene wire: appearance", length == WIRE_APPEARANCE_SIZE + 6 + 3 && wire_appearance_read(data, length, &back) &&
@@ -2047,10 +2048,7 @@ static void test_scene_wire(void)
         a.skin = WIRE_APPEARANCE_SKINS;
         check("scene wire: appearance with a skin past the sets", wire_appearance_write(data, sizeof data, &a) == 0);
         a.skin = 0;
-        a.has_parts = 1;
-        a.parts = WIRE_APPEARANCE_PARTS_MASK + 1u;
-        check("scene wire: appearance with a part that does not exist", wire_appearance_write(data, sizeof data, &a) == 0);
-        a.has_parts = 0;
+        a.parts = 1;
         check("scene wire: a mask with no item is not canonical", wire_appearance_write(data, sizeof data, &a) == 0);
         a.parts = 0;
         a.scale = WIRE_APPEARANCE_SCALE_MIN - 1;
@@ -2076,25 +2074,21 @@ static void test_scene_wire(void)
         data[length + 1] = 1;
         data[length + 2] = 0;
         check("scene wire: a scale item of 0 is bad", !wire_appearance_read(data, length + 3, &back));
-        /* The items show and hide change the default of the record. */
+        /* The body of the game has nothing else. */
         memset(&a, 0, sizeof a);
         a.entity = WIRE_LOOK_HUMAN;
-        a.body = 1;
-        a.show = 0x4;
-        a.hide = 0x3;
+        a.body = WIRE_APPEARANCE_BODY_GAME;
         length = wire_appearance_write(data, sizeof data, &a);
-        check("scene wire: show and hide", length == WIRE_APPEARANCE_SIZE + 6 + 6 && wire_appearance_read(data, length, &back) &&
-                                               memcmp(&a, &back, sizeof a) == 0);
-        check("scene wire: shown parts from the default", wire_appearance_shown(&back, 0x3u) == 0x4u && wire_appearance_shown(&back, 0xffu) == 0xfcu);
+        check("scene wire: the body of the game", length == WIRE_APPEARANCE_SIZE && wire_appearance_read(data, length, &back) &&
+                                                       back.body == WIRE_APPEARANCE_BODY_GAME);
+        a.skin = 1;
+        check("scene wire: the body of the game with a skin", wire_appearance_write(data, sizeof data, &a) == 0);
+        a.skin = 0;
         a.has_parts = 1;
-        a.parts = 0x1u;
-        check("scene wire: shown parts from the base of the packet", wire_appearance_shown(&a, 0xffu) == 0x4u);
+        check("scene wire: the body of the game with parts", wire_appearance_write(data, sizeof data, &a) == 0);
         a.has_parts = 0;
-        a.parts = 0;
-        a.hide = 0x4;
-        check("scene wire: one bit in show and hide", wire_appearance_write(data, sizeof data, &a) == 0);
-        a.hide = 0x100;
-        check("scene wire: hide of a part that does not exist", wire_appearance_write(data, sizeof data, &a) == 0);
+        a.scale = 64;
+        check("scene wire: the body of the game with a scale", wire_appearance_write(data, sizeof data, &a) == 0);
     }
 
     {
@@ -2679,6 +2673,77 @@ static void test_game_packets(void)
     host_destroy(host);
 }
 
+/* A model of version 2 with one triangle: the parts of a body on the fake disk. */
+static void disk_part(const char *path)
+{
+    static const unsigned char model[] = {
+        'C', 'S', 'M', 'o', 2, 0, 0, 0, 'V', 'E', 'R', 'T', 36, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63, 0, 0, 0, 0, 'T', 'R', 'I', 'S', 12, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0};
+
+    disk_add(path, model, sizeof model);
+}
+
+/* The server gives a human a choice of variants (S5d): the names become the mask of the packet. */
+static void test_variants(void)
+{
+    HostAddress a = address_of(10, 0, 0, 4, 5000);
+    uint8_t out[WIRE_GAME_PACKET_MAX];
+    char why[BODY_CHOICE_ISSUE_SIZE] = "";
+    HostAppearance look;
+    WireAppearance back;
+    const BodyCatalog *bodies;
+    Offer offer;
+    Host *host;
+    size_t length;
+    int i, found = 0;
+
+    disk_clear();
+    disk_text("mods/avatar/mod.ini", "id=avatar\nname=Avatar\nversion=1.0\nmin_api=1\nrequired=1\n");
+    disk_text("mods/avatar/content/body.ini", "[ds]\ntype=body\nmodel=ds\ngroup.clothes=dress:1,jacket:2,both:1+2\n\n"
+                                              "[broken]\ntype=body\nmodel=ds\ngroup.hat=none,on:3\n\n[ghost]\ntype=body\nmodel=ghost\n");
+    disk_part("mods/avatar/model/ds_0.csm");
+    disk_part("mods/avatar/model/ds_1.csm");
+    disk_part("mods/avatar/model/ds_2.csm");
+    host = start(NULL);
+    for (i = 0; i < host_catalog(host)->issue_count; i++)
+        found |= strstr(host_catalog(host)->issues[i], "body broken") != NULL ? 1 : (strstr(host_catalog(host)->issues[i], "body ghost") != NULL ? 2 : 0);
+    check("variants: a body that does not fit its model is an issue", found == 3);
+    bodies = host_bodies(host);
+    check("variants: the bodies of the host", bodies != NULL && body_catalog_count(bodies, BODY_FOR_HUMAN) == 3 &&
+                                                  body_catalog_number(bodies, BODY_FOR_HUMAN, "avatar:ds") == 1 &&
+                                                  body_catalog_find(bodies, BODY_FOR_HUMAN, 1)->record.groups[0].count == 3);
+    test_features = WIRE_FEATURE_APPEARANCE;
+    check("variants: a client joins", join_with_offer(host, &a, WIRE_ANSWER_CAN_LOAD_MAPS | WIRE_ANSWER_GAME_PACKETS, &offer));
+    test_features = 0;
+    memset(&look, 0, sizeof look);
+    look.entity = WIRE_LOOK_HUMAN;
+    look.index = 4;
+    look.body = 1;
+    look.variants = "clothes=jacket";
+    length = host_set_appearance(host, &a, &look, 1000, out);
+    check("variants: the mask of a choice", length > 0 && wire_appearance_read(out, length, &back) && back.has_parts && back.parts == ~(uint32_t)2);
+    look.variants = "clothes=dress";
+    length = host_set_appearance(host, &a, &look, 1000, out);
+    check("variants: the default choice needs no mask", length > 0 && wire_appearance_read(out, length, &back) && !back.has_parts);
+    look.variants = "clothes=coat";
+    check("variants: a name that is not there sends nothing", host_set_appearance(host, &a, &look, 1000, out) == 0);
+    check("variants: the reason", !host_check_variants(host, BODY_FOR_HUMAN, 1, "clothes=coat", why, sizeof why) && strstr(why, "coat") != NULL &&
+                                      host_check_variants(host, BODY_FOR_HUMAN, 1, "clothes=both", why, sizeof why));
+    look.variants = "clothes=jacket";
+    look.body = 0;
+    check("variants: no default body has no variants", host_set_appearance(host, &a, &look, 1000, out) == 0 &&
+                                                           !host_check_variants(host, BODY_FOR_HUMAN, 0, "clothes=both", NULL, 0));
+    look.variants = NULL;
+    look.body = WIRE_APPEARANCE_BODY_GAME;
+    length = host_set_appearance(host, &a, &look, 1000, out);
+    check("variants: the body of the game", length > 0 && wire_appearance_read(out, length, &back) && back.body == WIRE_APPEARANCE_BODY_GAME);
+    disk_clear();
+    host_reload(host);
+    check("variants: a reload drops the bodies", body_catalog_count(host_bodies(host), BODY_FOR_HUMAN) == 0);
+    offer_free(&offer);
+    host_destroy(host);
+}
+
 int main(void)
 {
     test_wire();
@@ -2693,6 +2758,7 @@ int main(void)
     test_http_offer();
     test_api_gate();
     test_client_fit();
+    test_variants();
     test_features_fit();
     test_decisions_in_offer();
     test_http_assets();
