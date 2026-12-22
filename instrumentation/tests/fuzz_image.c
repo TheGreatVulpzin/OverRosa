@@ -45,6 +45,17 @@ int os_feof(void *file) { return feof((FILE *)file); }
 int os_fputc(int c, void *file) { return fputc(c, (FILE *)file); }
 void *asset_open(const char *path) { (void)path; return NULL; }
 
+#ifndef _MSC_VER
+/* The decoder calls this function of the Windows C runtime when a check fails. A failed check stops the run, so the fuzzer reports it. */
+void _wassert(const wchar_t *expression, const wchar_t *file, unsigned line)
+{
+    (void)expression;
+    (void)file;
+    (void)line;
+    abort();
+}
+#endif
+
 /* Largest picture the harness decodes: the shared image of the client has 4096 by 4096 points. */
 #define FUZZ_MAX_SIDE 4096u
 #define FUZZ_MAX_BYTES (16u << 20)
