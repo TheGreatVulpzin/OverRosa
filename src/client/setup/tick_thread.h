@@ -1,4 +1,4 @@
-/* The thread of the ticks (slice S13). See tick_thread.c. */
+/* The thread of the ticks. See tick_thread.c. */
 #ifndef CL_SETUP_TICK_THREAD_H
 #define CL_SETUP_TICK_THREAD_H
 

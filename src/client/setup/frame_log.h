@@ -1,4 +1,4 @@
-/* An optional log of the time of each frame and of the profiler timers of the game (slice S13). */
+/* An optional log of the time of each frame and of the profiler timers of the game. */
 #ifndef CL_SETUP_FRAME_LOG_H
 #define CL_SETUP_FRAME_LOG_H
 

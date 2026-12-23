@@ -212,7 +212,7 @@ static void event_player(const Event *event)
     /* The team has 6 bits, and it is the index of a stock and of a color. */
     player->team = (event->param >> 10) - 1;
     if (player->team >= (int)(sizeof sr_data_market.stocks / sizeof sr_data_market.stocks[0])) player->team = NO_TEAM;
-    player->human_id = event->attach_type;
+    player->human_id = (unsigned)event->attach_type < SR_HUMAN_CAPACITY ? event->attach_type : -1;
     player->money = event->attach_id;
     player->look_a = (unsigned)event->range_mode & 3;
     player->look_b = (event->range_mode >> 2) & 7;

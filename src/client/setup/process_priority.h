@@ -1,4 +1,4 @@
-/* The priority of the process of the client (slice S13). */
+/* The priority of the process of the client. */
 #ifndef SR_PROCESS_PRIORITY_H
 #define SR_PROCESS_PRIORITY_H
 

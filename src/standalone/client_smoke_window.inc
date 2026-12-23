@@ -207,3 +207,112 @@ static int playername(void)
     fprintf(stderr, "SMOKE ASSERT playername-empty PASS\n");
     return 1;
 }
+
+static int keys_screen(const SmokeFrame *view) { return item_index(view, "Reset to Defaults") >= 0; }
+
+/* The distance on the ground that the player moves while the key is down for two seconds, or -1. */
+static double walk_with(int scan)
+{
+    SmokeFrame before = snapshot(), after;
+    double x, z;
+
+    if (!key_hold(scan, 2000)) return -1.0;
+    after = snapshot();
+    x = (double)after.position.x - before.position.x;
+    z = (double)after.position.z - before.position.z;
+    return sqrt(x * x + z * z);
+}
+
+/* Captures of one place with a view of 90, 120 and 60 degrees. */
+static int view_angles(const char *place)
+{
+    static const int angles[] = {90, 120, 60};
+    char name[64];
+    int i;
+
+    for (i = 0; i < 3; i++) {
+        cl_fov = angles[i];
+        snprintf(name, sizeof name, "%s-%d", place, angles[i]);
+        if (!wait_screen(NULL, 4, 0, FRAME_MS, name) || !shot(name)) return 0;
+    }
+    cl_fov = 90;
+    return 1;
+}
+
+#ifdef SR_CLIENT_NATIVE
+/* The voice menu and the key menu change the same key. A mouse button replaces the key, and a key replaces the button. The item with no text
+ * is the key of the voice menu. */
+static int voice_key_in_both_menus(void)
+{
+    SmokeFrame view;
+
+    sr_data_option.voicechat = 1;
+    sr_data_option.voiceholdtotalk = 1;
+    if (!click("Voice Options") || !wait_screen(voice_screen, 3, 0, STEP_MS, "voice menu") || !shot("voice-key") || !click("")) return 0;
+    InterlockedExchange(&buttons, 8);
+    if (!wait_screen(NULL, INPUT_FRAMES, 0, FRAME_MS, "voice button")) return 0;
+    InterlockedExchange(&buttons, 0);
+    if (!wait_screen(NULL, INPUT_FRAMES, 0, FRAME_MS, "voice button up") || !shot("voice-button")) return 0;
+    if (sr_data_option.voicemb != 8 || sr_data_option.voicekey != 0) return fail("the mouse button did not replace the voice key");
+    if (!click("") || !key_press(KEY_P)) return 0;
+    if (sr_data_option.voicemb != 0 || sr_data_option.voicekey != KEY_P) return fail("the voice key did not replace the mouse button");
+    sr_data_option.voicechat = 0;
+    if (!click("Back") || !wait_screen(main_screen, 10, 300, STEP_MS, "main after voice") || !click("Options") ||
+        !wait_screen(options_screen, 10, 300, STEP_MS, "options after voice") || !click("Key Bindings") ||
+        !wait_screen(keys_screen, 3, 0, STEP_MS, "key menu after voice")) return 0;
+    view = snapshot();
+    if (item_index(&view, "P") < 0 || !shot("keys-voice")) return fail("the key menu does not show the key of the voice menu");
+    if (!click("Back") || !wait_screen(options_screen, 3, 0, STEP_MS, "options after keys") || !click("Back")) return 0;
+    fprintf(stderr, "SMOKE ASSERT keys-voice PASS\n");
+    return wait_screen(main_screen, 10, 300, STEP_MS, "main after keys");
+}
+#endif
+
+/* The keys scenario: change keys in the menu, with a shared key, a mouse button, Escape and the reset. Then walk with the new key, and take a
+ * captures with three angles of the view, in the building of the team and in the street of the demo. */
+static int bound_keys(void)
+{
+#ifdef SR_CLIENT_NATIVE
+    SmokeFrame view;
+    double old_key, new_key;
+
+    if (!click("Options") || !wait_screen(options_screen, 10, 300, STEP_MS, "options") || !click("Key Bindings") ||
+        !wait_screen(keys_screen, 3, 0, STEP_MS, "key menu") || !shot("keys-start")) return 0;
+    if (!click("W") || !shot("keys-waiting") || !key_press(KEY_I) || !click("Reset to Defaults")) return 0;
+    view = snapshot();
+    if (item_index(&view, "W") < 0 || item_index(&view, "I") >= 0) return fail("the reset did not bring the start keys back");
+    /* Forward and the map get the same key, then forward gets another one. */
+    if (!click("W") || !key_press(KEY_I) || !click("C") || !key_press(KEY_I) || !shot("keys-shared") || !click("I") || !key_press(KEY_K)) return 0;
+    if (!click("D") || !key_press(KEY_ESCAPE) || !click("Enter") || !key_press(KEY_J) || !click("Space")) return 0;
+    InterlockedExchange(&buttons, 8);
+    if (!wait_screen(NULL, INPUT_FRAMES, 0, FRAME_MS, "mouse button")) return 0;
+    InterlockedExchange(&buttons, 0);
+    if (!wait_screen(NULL, INPUT_FRAMES, 0, FRAME_MS, "mouse button up") || !click("V") || !key_press(KEY_B) || !shot("keys-changed") || !click("Back") ||
+        !wait_screen(options_screen, 3, 0, STEP_MS, "options again")) return 0;
+    if (!config_has_line("bind_forward=14") || !config_has_line("bind_info=12") || !config_has_line("bind_right=7") ||
+        !config_has_line("bind_jump=1003") || !config_has_line("bind_chat=13") ||
+        !config_has_line("voicekey=5") || !config_has_line("voicemb=0")) return fail("the keys are not in config.txt");
+    fprintf(stderr, "SMOKE ASSERT keys-file PASS\n");
+    if (!click("Back") || !wait_screen(main_screen, 10, 300, STEP_MS, "back to main") || !voice_key_in_both_menus() || !click("Start") ||
+        !wait_screen(host_screen, 3, 100, STEP_MS, "host menu")) return 0;
+    view = snapshot();
+    if (view.net_on && !click("Host")) return 0;
+    if (!click("Start") || !wait_screen(game_screen, 3, 0, START_MS, "world load")) return 0;
+    if (!key_press(KEY_1) || !key_press(KEY_R) || !wait_screen(live_player, 3, 0, START_MS, "player spawn")) return 0;
+    old_key = walk_with(KEY_W);
+    new_key = walk_with(KEY_K);
+    fprintf(stderr, "SMOKE ASSERT keys-walk %s old=%.2f new=%.2f\n", old_key >= 0.0 && new_key > old_key + 0.5 ? "PASS" : "FAIL", old_key, new_key);
+    if (old_key < 0.0 || new_key <= old_key + 0.5) return fail("the player does not walk with the new key");
+    /* The key opens an empty chat, and Return sends the text. */
+    if (!key_press(KEY_J)) return 0;
+    if (!cl_data_input_chat || cl_data_input_chat_text[0] != 0) return fail("the new key did not open an empty chat");
+    if (!push_text("hello") || !wait_screen(NULL, INPUT_FRAMES, 0, FRAME_MS, "chat text") || !shot("chat")) return 0;
+    if (strcmp(cl_data_input_chat_text, "hello") != 0) return fail("the chat does not have the typed text");
+    if (!key_press(KEY_RETURN) || cl_data_input_chat) return fail("Return did not send the chat");
+    fprintf(stderr, "SMOKE ASSERT keys-chat PASS\n");
+    if (!view_angles("room") || !leave_game(main_screen) || !click("Demo") || !wait_screen(live_player, 10, 0, START_MS, "demo")) return 0;
+    return view_angles("street") && leave_game(main_screen);
+#else
+    return fail("only the native client has the key menu");
+#endif
+}

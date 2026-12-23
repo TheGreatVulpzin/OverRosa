@@ -33,7 +33,7 @@ The calls run in a fixed order.
 `src/client/setup/options.c` loads and saves the client settings with `OptionClient`.
 The client record omits the server game type field. The fields after it have different positions.
 The native client has the field **Player Name** in the options menu, for the key `name=`. The name has at most 30 letters.
-The menu changes `/` to a space, removes the spaces at the ends, and keeps the old name when the field is empty: the same form that the server gives a name.
+The field takes no `/`, because it starts a format code in a text of the game. The menu removes the spaces at the ends, and keeps the old name when the field is empty: the same form that the server gives a name.
 It saves a new name when the menu closes. The server gets the name when the player joins, so in a game the new name counts at the next join.
 A server that knows the account locks its name for a short time after the player leaves, and shows the old name until the lock ends.
 The file holds the name in Windows-1252, because the original game reads the same file. A name that a text editor saved as UTF-8 loads too.
@@ -57,3 +57,8 @@ Loading sets the voice key to V before it reads the file. Saving uses the curren
 ## Account identifiers
 
 `CSteamID` clears an account identifier of 64 bits and returns its address. `ConvertToUint64` returns all 64 bits of the identifier.
+
+The options menu of the native client also has these two settings:
+
+- **Field of View** (the key `fov=`, 60 to 120, 90 by default): the angle of the view from side to side in degrees. 90 is the angle of the original game. The zoom makes the angle of the option smaller.
+- **Key Bindings** (the keys `bind_<action>=`): the key of each action (`docs/client/input.md`).

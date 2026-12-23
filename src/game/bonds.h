@@ -7,9 +7,9 @@
 void bondsimulation2(void);
 
 /* The slots in use, from the lowest number up. bondsimulation2 fills the lists once for each tick, so the 32 solver passes do not read the
- * empty slots of the pools. The lists are valid only while bondsimulation2 runs. */
+ * empty slots of the pools. bond_list_objects gives the number of the objects in use. Outside bondsimulation2 it fills the list first. */
 extern int bond_active_objects[];
-extern int bond_num_active_objects;
+int bond_list_objects(void);
 
 /* A test hook, NULL in normal play. When it is set, bondsimulation2 calls it after each pass with the largest velocity change of that pass (one
  * number for the particles and one for the bones of the humans). It tells how many of the 32 passes still change anything. */
@@ -19,7 +19,7 @@ extern void (*bond_pass_probe)(int pass, float particles, float bones, int over_
  * (phase 1, with the number of bonds that the sweep solved) each sweep. It times the types. The order of the bonds changes, so use it only to measure. */
 extern void (*bond_type_probe)(int type, int phase, int count);
 
-/* The bodies that one bond writes (slice S13, a solver on more than one thread). Each pass reads the velocities and only adds to the changes dv
+/* The bodies that one bond writes (for a solver on more than one thread). Each pass reads the velocities and only adds to the changes dv
  * and dw of the bodies that a bond holds. Two bonds that hold no body in common can run at the same time, and two that do must run in bond order
  * so the sums keep their bits. A body here is a unit that is as large as it can be and still safe: a particle, a whole human (all 15 bones), an
  * item, or an object (its wheels and wheel bodies). bond_units writes the keys of the units of bond i into keys[4] and returns how many.

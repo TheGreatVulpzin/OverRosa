@@ -12,6 +12,8 @@
 #include "setup/tick_thread.h"
 #include "setup/ab_switch.h"
 #include "setup/bond_islands.h"
+#include "input/bindings.h"
+#include "render/view.h"
 #include "server.h"
 #ifdef SR_CLIENT_NATIVE
 #include "render/font_letters.h"
@@ -71,6 +73,7 @@ void __cdecl loadsaveoptions(int save)
 #ifdef SR_CLIENT_NATIVE
         cl_overrosa_enabled = 1;
         cl_multithreading = 1;
+        cl_fov = FOV_DEFAULT;
 #endif
         loadtextfile("config.txt");
     } else {
@@ -102,6 +105,10 @@ void __cdecl loadsaveoptions(int save)
     option_int(&cl_overrosa_enabled, "overrosa=", save, file);
     option_int(&cl_multithreading, "multithreading=", save, file);
     option_int(&cl_solver_threads, "solverthreads=", save, file);
+    option_int(&cl_fov, "fov=", save, file);
+    if (cl_fov < FOV_MIN || cl_fov > FOV_MAX)
+        cl_fov = cl_fov < FOV_MIN ? FOV_MIN : FOV_MAX;
+    bindings_load_save(save, file);
     option_int(&cl_shadow_models, "shadowmodels=", save, file);
     option_int(&cl_shadow_buildings, "shadowbuildings=", save, file);
     option_int(&cl_shadow_interiors, "shadowinteriors=", save, file);
@@ -135,6 +142,11 @@ void __cdecl loadsaveoptions(int save)
     INT_SETTING(option, voiceholdtotalk, "voiceholdtotalk");
     INT_SETTING(option, voicekey, "voicekey");
     INT_SETTING(option, voicemb, "voicemb");
+#ifdef SR_CLIENT_NATIVE
+    /* The key is an index in the table of the keyboard. */
+    if (option->voicekey < 0 || option->voicekey >= (int)sizeof cl_data_keyboard)
+        option->voicekey = VOICE_KEY_V;
+#endif
     INT_SETTING(option, voicemin, "voicemin");
     INT_SETTING(option, voiceboost, "voiceboost");
     INT_SETTING(option, help, "help");

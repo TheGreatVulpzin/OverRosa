@@ -1,4 +1,4 @@
-/* The GPU time of the frames for the frame log (slice S13). */
+/* The GPU time of the frames for the frame log. */
 #ifndef SR_FRAME_LOG_GPU_H
 #define SR_FRAME_LOG_GPU_H
 

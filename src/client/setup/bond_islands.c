@@ -1,4 +1,4 @@
-/* Islands of bonds, for a solver on more than one thread (slice S13).
+/* Islands of bonds, for a solver on more than one thread.
  *
  * Each pass of the solver reads velocities and only adds to the changes of the bodies that a bond holds (see bond_units in bonds.c). Two bonds that
  * share no body can run at the same time. If every body is touched by bonds of one thread only, and each thread keeps the bond order, every sum gets
@@ -38,7 +38,7 @@
 #define KEYS (4u * 65536u)
 #define MAX_BONDS 16384
 
-/* The cost of one call of each bond type in nanoseconds, from the profile of the stress scene (docs/modular.md, S13). A type that was not seen in
+/* The cost of one call of each bond type in nanoseconds, from the profile of the stress scene. A type that was not seen in
  * the profile gets a middle value. It decides only how the islands are shared, never the result. */
 static const int type_cost[17] = {64, 500, 300, 4200, 20000, 200, 300, 300, 127, 82, 1200, 1400, 300, 500, 1000, 470, 200};
 

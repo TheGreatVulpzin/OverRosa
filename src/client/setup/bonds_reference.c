@@ -2,8 +2,8 @@
  * "oldsolver" of ab_switch.h runs it in place of bondsimulation2, so one run can measure what the changes save. It must give the same physics
  * as bonds.c (the hash of SR_PHYS_HASH is the same). Do not fix or change it. The server never links it.
  *
- * The solver now reads only the slots in use. This copy reads every slot, as the old one did, so it fills no lists of its own: the lists of
- * objects that vehicles.c and wheels.c read are filled here, before the solver runs.
+ * The solver now reads only the slots in use. This copy reads every slot, as the old one did, so it fills no lists. The functions of
+ * vehicles.c and wheels.c that it calls get their list of objects from bond_list_objects.
  */
 /* bondsimulation2: the bond solver of the physics, once for each tick.
  *
@@ -1206,11 +1206,5 @@ static void reference_solver(void)
 
 void bondsimulation2_reference(void)
 {
-  int i;
-
-  bond_num_active_objects = 0;
-  for (i = 0; i < SR_OBJECT_CAPACITY; i++)
-    if (sr_objects[i].active)
-      bond_active_objects[bond_num_active_objects++] = i;
   reference_solver();
 }

@@ -491,6 +491,9 @@ static void read_state(int bytes)
     view = sr_view;
     pl = &sr_players[view];
     read_or_none(&pl->human_id, &tmp, 10);
+    /* The index has 10 bits, so a server can send one that is out of the table. */
+    if ((unsigned)pl->human_id >= SR_HUMAN_CAPACITY)
+        pl->human_id = -1;
     unpackangle(&pl->look_yaw, 16);
     unpackangle(&pl->look_pitch, 16);
     cs_pread(&vel.x, 4, 1);

@@ -1,4 +1,4 @@
-/* Islands of bonds for a solver on more than one thread (slice S13). See bond_islands.c. */
+/* Islands of bonds for a solver on more than one thread. See bond_islands.c. */
 #ifndef SR_BOND_ISLANDS_H
 #define SR_BOND_ISLANDS_H
 

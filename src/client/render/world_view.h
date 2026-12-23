@@ -1,4 +1,4 @@
-/* The copy of the world that the draw reads (slice S13). See world_view.c.
+/* The copy of the world that the draw reads. See world_view.c.
  *
  * A file of the draw side includes this header as its LAST include. The header turns the names of the arrays of the world into
  * pointers, so the file reads the copy while a copy is taken and the live arrays otherwise. A file that also holds code of the ticks must

@@ -8,6 +8,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <ctype.h>
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -29,7 +30,7 @@ enum {
     START_MS = 180000, STEP_MS = 120000, FRAME_MS = 180000,
     EVENT_QUIT = 0x100, EVENT_KEY_DOWN = 0x300, EVENT_KEY_UP = 0x301, EVENT_TEXT = 0x303,
     EVENT_MOTION = 0x400, EVENT_BUTTON_DOWN = 0x401, EVENT_BUTTON_UP = 0x402,
-    KEY_A = 4, KEY_D = 7, KEY_E = 8, KEY_K = 14, KEY_M = 16, KEY_S = 22, KEY_W = 26, KEY_R = 21, KEY_1 = 30, KEY_7 = 36,
+    KEY_A = 4, KEY_B = 5, KEY_D = 7, KEY_E = 8, KEY_I = 12, KEY_J = 13, KEY_K = 14, KEY_M = 16, KEY_P = 19, KEY_S = 22, KEY_W = 26, KEY_R = 21, KEY_1 = 30, KEY_7 = 36,
     KEY_RETURN = 40, KEY_ESCAPE = 41, KEY_TAB = 43, KEY_SPACE = 44, KEY_0 = 39, KEY_SEMICOLON = 51, KEY_PERIOD = 55,
     KEY_F1 = 58, KEY_INSERT = 73, KEY_HOME = 74, KEY_END = 77, KEY_SHIFT = 225, KEY_F = 9,
     MAX_DIMENSION = 8192,
@@ -102,6 +103,8 @@ static void (__cdecl *drawable_size)(void *, int *, int *);
 static int fail(const char *reason);
 #ifdef SR_CLIENT_NATIVE
 void cl_window_to_window(int x, int y, int *window_x, int *window_y);
+int input_frame_enabled(void);
+extern int cl_fov;
 #endif
 static uint32_t (__cdecl *window_id)(void *);
 static uint8_t keys[KEY_COUNT];
@@ -566,6 +569,16 @@ static int click_item_at(int wanted, double across, double down, int hidden_ok, 
             text, x, y, item->x, item->y, item->width, item->height);
     InterlockedExchange(&mouse_x, x);
     InterlockedExchange(&mouse_y, y);
+#ifdef SR_CLIENT_NATIVE
+    /* In a game with the input of the frame the cursor follows the relative motion, not the position. */
+    if (cl_data_input_cursor && input_frame_enabled()) {
+        int from_x = cl_data_input_mouse.x * view.width / MENU_WIDTH, from_y = cl_data_input_mouse.y * view.height / MENU_HEIGHT;
+
+        cl_window_to_window(from_x, from_y, &from_x, &from_y);
+        InterlockedExchange(&relative_x, x - from_x);
+        InterlockedExchange(&relative_y, y - from_y);
+    }
+#endif
 
     event.motion.type = EVENT_MOTION;
     event.motion.window = window_id(view.window);
@@ -763,6 +776,7 @@ static DWORD WINAPI smoke_worker(void *unused)
         else if (!strcmp(scenario, "windowmodes")) ok = windowmodes();
         else if (!strcmp(scenario, "masterip")) ok = masterip();
         else if (!strcmp(scenario, "playername")) ok = playername();
+        else if (!strcmp(scenario, "keys")) ok = bound_keys();
         else if (!strcmp(scenario, "joinflood")) ok = joinflood();
         else if (!strcmp(scenario, "lanscan")) ok = lanscan();
         else if (!strcmp(scenario, "badfiles")) ok = badfiles();
@@ -798,7 +812,7 @@ int client_smoke_start(void)
 {
     scenario = getenv("SR_SMOKE");
     if (!scenario) return 1;
-    if (strcmp(scenario, "play") && strcmp(scenario, "crash") && strcmp(scenario, "menus") && strcmp(scenario, "buildings") && strcmp(scenario, "level") && strcmp(scenario, "model") && strcmp(scenario, "rejoin") && strcmp(scenario, "rejoinbuy") && strcmp(scenario, "rejoinworld") && strcmp(scenario, "windowmodes") && strcmp(scenario, "masterip") && strcmp(scenario, "playername") && strcmp(scenario, "joinflood") && strcmp(scenario, "lanscan") && strcmp(scenario, "badfiles") && strcmp(scenario, "assets") && strcmp(scenario, "dllmodels") && strcmp(scenario, "showcase") && strcmp(scenario, "script") && strcmp(scenario, "blockparts") && strcmp(scenario, "fuzzfiles") && strcmp(scenario, "consent") && strcmp(scenario, "consentrefuse") && strcmp(scenario, "consentinfo") && strcmp(scenario, "consenturls") && strcmp(scenario, "consentgame") && strcmp(scenario, "modregistry") && strcmp(scenario, "bench") && strcmp(scenario, "mapgame") && strcmp(scenario, "rejoinvanilla") && strcmp(scenario, "consentmany") && strcmp(scenario, "consentbad") && strcmp(scenario, "modmanager"))
+    if (strcmp(scenario, "play") && strcmp(scenario, "crash") && strcmp(scenario, "menus") && strcmp(scenario, "buildings") && strcmp(scenario, "level") && strcmp(scenario, "model") && strcmp(scenario, "rejoin") && strcmp(scenario, "rejoinbuy") && strcmp(scenario, "rejoinworld") && strcmp(scenario, "windowmodes") && strcmp(scenario, "masterip") && strcmp(scenario, "playername") && strcmp(scenario, "keys") && strcmp(scenario, "joinflood") && strcmp(scenario, "lanscan") && strcmp(scenario, "badfiles") && strcmp(scenario, "assets") && strcmp(scenario, "dllmodels") && strcmp(scenario, "showcase") && strcmp(scenario, "script") && strcmp(scenario, "blockparts") && strcmp(scenario, "fuzzfiles") && strcmp(scenario, "consent") && strcmp(scenario, "consentrefuse") && strcmp(scenario, "consentinfo") && strcmp(scenario, "consenturls") && strcmp(scenario, "consentgame") && strcmp(scenario, "modregistry") && strcmp(scenario, "bench") && strcmp(scenario, "mapgame") && strcmp(scenario, "rejoinvanilla") && strcmp(scenario, "consentmany") && strcmp(scenario, "consentbad") && strcmp(scenario, "modmanager"))
         return fail("unknown scenario");
     {
         const char *directory = getenv("SR_SMOKE_OUTPUT");

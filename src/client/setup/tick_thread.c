@@ -1,8 +1,8 @@
 /* The thread of the ticks.
  *
- * The ticks of a frame run on a thread of their own. This first step keeps the main thread waiting until the ticks end, so the order of
- * the work does not change and the physics gives the same hash. It proves that a tick needs nothing of the main thread: no SDL call
- * (the input of the frame is polled before, see input_frame.c) and no OpenGL call. A later step lets the draw run during the ticks.
+ * The ticks of a frame run on a thread of their own. A tick needs nothing of the main thread: no SDL call (the input of the frame is polled
+ * before, see input_frame.c) and no OpenGL call. The main thread waits for the ticks, or draws the copy of the world while they run
+ * (tick_thread_async, see world_view.c).
  *
  * The x87 control word is per thread. The main thread sets the precision to 53 bits at start, so the new thread takes the same word.
  * Without it the float math of the physics would differ. */

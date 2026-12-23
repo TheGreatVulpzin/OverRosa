@@ -14,26 +14,26 @@
 #include "audio/voice_ui.h"
 #include "client.h"
 #include "account_actions.h"
-#include "options.h"
 #include "packet.h"
 #include "sr_version.h"
 #include "native/window_modes.h"
 #include "native/lan.h"
 #include "player.h"
-#include "setup/tick_thread.h"
-#include "setup/ab_switch.h"
 #include "server.h"
+#include "input/bindings.h"
 #include "input/key_events.h"
 #include "editor/building.h"
 #include "math/small_vectors.h"
 #include "menu/draw.h"
 #include "menu/items.h"
+#include "options.h"
 #include "render/draw2d.h"
 #include "render/glext.h"
 #include "render/lists.h"
 #include "render/models_draw.h"
 #include "render/programs.h"
 #include "render/view.h"
+#include "setup/ab_switch.h"
 #include "setup/accounts.h"
 #include "setup/build_mode.h"
 #include "setup/world_reload.h"
@@ -52,6 +52,7 @@
 #include "setup/loop.h"
 #include "setup/server_list.h"
 #include "setup/simulation.h"
+#include "setup/tick_thread.h"
 #include "system.h"
 #include "../../game/player.h"
 #include "menu/mod_manager_menu.h"
@@ -477,7 +478,7 @@ static int options_current_mode(void)
 /* Make the items of one frame. The mode list shows a page of eight modes. Only modes of 640
  * pixels or more and 32 bits show. The test of a mode reads the record before the test of the
  * count, so the last page reads records past the list. */
-static void options_items(int *fullscreen, int *page, int *mode)
+static void options_items(int *fullscreen, int *page, int *mode, int *open_keys)
 {
     float y = 124.0f;
     int i;
@@ -537,6 +538,13 @@ static void options_items(int *fullscreen, int *page, int *mode)
     /* The address of the master server. Empty: the game asks the web page of the master server. */
     createmenubutton("Master Server IP", 512.0f, 400.0f, 160.0f, 20.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(OPTION_TEXT, sr_master_override, MASTER_OVERRIDE_SIZE - 1);
+    createmenubutton("Key Bindings", 512.0f, 440.0f, 160.0f, 20.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(OPTION_CHOICE, open_keys, 1);
+    /* The angle from side to side in degrees. It counts at once. */
+    createmenubutton("Field of View", 320.0f, 200.0f, 160.0f, 20.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(OPTION_SLIDER, &cl_fov, FOV_MIN, FOV_MAX, FOV_STEP);
+#else
+    (void)open_keys;
 #endif
     createmenubutton("Sound Volume", 320.0f, 240.0f, 160.0f, 20.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(OPTION_SLIDER, &sr_data_option.soundvolume, 0, 100, 10);
@@ -638,6 +646,27 @@ static void options_apply(int mode, int start_mode, int fullscreen)
 }
 
 #ifdef SR_CLIENT_NATIVE
+/* A slash starts a format code in a text of the game, so a typed slash goes away at once. While the field is open, its text is in the text
+ * input, and the ends of the selection stay at their letters. */
+static void options_drop_slashes(void)
+{
+    char *typed = cl_data_textinput_text;
+    char *slash;
+
+    if (strchr(sr_data_option.name, '/') == NULL || strcmp(sr_data_option.name, typed) != 0)
+        return;
+    while ((slash = strchr(typed, '/')) != NULL) {
+        int at = (int)(slash - typed);
+
+        memmove(slash, slash + 1, strlen(slash));
+        if (cl_data_textinput_start > at)
+            cl_data_textinput_start--;
+        if (cl_data_textinput_end > at)
+            cl_data_textinput_end--;
+    }
+    strcpy(sr_data_option.name, typed);
+}
+
 /* Give the typed name the form that the server gives it (see player_names.c): no slash and no space at the ends. An empty name brings the old
  * one back. A new name goes to config.txt at once, so a crash does not lose it. */
 static void options_keep_name(const char *old)
@@ -666,7 +695,7 @@ static void options_keep_name(const char *old)
 void __cdecl optionsmenu(void)
 {
     const char *gl[3], *al[3];
-    int mode, start_mode, fullscreen, page = 0;
+    int mode, start_mode, fullscreen, page = 0, open_keys = 0;
 #ifdef SR_CLIENT_NATIVE
     char old_master[MASTER_OVERRIDE_SIZE], old_name[sizeof sr_data_option.name];
 
@@ -691,8 +720,16 @@ void __cdecl optionsmenu(void)
     options_input_names();
     resetmenuitems();
     while (cl_data_menu_items[0].pressed == 0 && cl_data_menu_items[1].pressed == 0 && cl_data_audio_menu_back == 0) {
-        options_items(&fullscreen, &page, &mode);
+        options_items(&fullscreen, &page, &mode, &open_keys);
         menu_input();
+#ifdef SR_CLIENT_NATIVE
+        options_drop_slashes();
+        if (open_keys) {
+            open_keys = 0;
+            bindingsmenu();
+            continue;
+        }
+#endif
         glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
         glClear(GL_CLEAR_BITS);
         setuptextdisplay();

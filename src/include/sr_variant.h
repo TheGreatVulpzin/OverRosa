@@ -51,7 +51,7 @@
 #define sr_physics_timers 1
 #define sr_timer_name(field, name) nametimer(g_timerlist.field, (name))
 #define sr_timer_start(field) starttimer(g_timerlist.field)
-/* A numbered zone of the frame log (slice S13). The server has none. */
+/* A numbered zone of the frame log. The server has none. */
 #define sr_zone_begin(zone) ((void)0)
 #define sr_zone_end(zone) ((void)0)
 #define sr_timer_stop(field) stoptimer(g_timerlist.field)
@@ -150,7 +150,7 @@ void resetgame_client_camera_counter(void);
 #define sr_orientation_nonpositive(value) (!(0.0 < (value)))
 
 /* The client has no timers of its own for these sections. With SR_FRAME_LOG the coarse sections of the bond solver feed zones of the
- * frame log (slice S13). A section with number -1 is too small to time: it runs once for each bond. */
+ * frame log. A section with number -1 is too small to time: it runs once for each bond. */
 #define sr_timer_list_type TimerListClient
 #define sr_physics_timers 0
 void frame_log_zone_begin(int zone);
