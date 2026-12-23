@@ -68,6 +68,8 @@ jobs:
           python -I tools/test_api_snapshot.py
           python -I tools/test_sync_check.py
           python -I tools/test_svs_manifest.py
+      - name: The Lua of the scripts is the release with the two patches (third_party/lua)
+        run: python -I tools/lua_vendor.py
       - name: The API of the host module did not break (docs/api-snapshot.txt)
         run: python -I tools/api_snapshot.py
       - name: The list of the files that a server takes is current (docs/svs-manifest.txt)
@@ -164,6 +166,9 @@ jobs:
       - name: Golden bytes of the OverRosa packets
         shell: cmd
         run: build\hook\test_wire_golden.exe
+      - name: Script machine of the mods (the language, the limits, hostile scripts)
+        shell: cmd
+        run: build\hook\test_script_vm.exe slow
       - name: Pose rule of a skinned model (against the Python reference)
         shell: cmd
         run: build\hook\test_skin_pose.exe

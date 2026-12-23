@@ -109,9 +109,13 @@ TARGETS = {
         'src/client/image/png.c', 'src/client/image/zlib.c', 'src/client/image/io.c', 'src/client/image/load.c',
         'src/client/image/load_limited.c', 'src/client/image/texts.c', 'src/client/data/image.c', 'src/common/media_check.c'),
         max_len=65536, includes=('src/client', 'src/client/native', 'src/include', 'src/platform', 'src/common'), defines=('SR_CLIENT_NATIVE', 'SR_OVERROSA_TABLES', '_CRT_SECURE_NO_WARNINGS'), x86=True),
+    # The harness holds src/script/script_vm.c.
+    'script': Target('SCRIPTS OF MODS (LUA)', 'fuzz_script.c', tuple(
+        sorted(p.relative_to(REPO).as_posix() for p in (REPO / 'third_party' / 'lua' / 'src').glob('*.c'))),
+        max_len=16384, includes=('third_party/lua/src', 'src/script')),
 }
 
-ORDER = ('offer', 'request', 'head', 'media', 'host', 'wire', 'image')
+ORDER = ('offer', 'request', 'head', 'media', 'host', 'wire', 'image', 'script')
 
 
 def glyphs():
@@ -758,6 +762,14 @@ def add_seeds(name, folder):
         for label, data in files.items():
             for first in (0, 1):
                 (corpus / ('seed_%s_%d' % (label, first))).write_bytes(bytes([first]) + data)
+    elif name == 'script':
+        # The scripts of the test, with much or with little memory.
+        import ast
+        text = (REPO / 'instrumentation' / 'tests' / 'test_script_vm.c').read_text(encoding='utf-8')
+        literal = r'"(?:[^"\\\n]|\\.)*"'
+        for number, found in enumerate(re.finditer(r'\{ %s,\s*(%s(?:\s*%s)*) \},' % (literal, literal, literal), text)):
+            script = ''.join(ast.literal_eval(part) for part in re.findall(literal, found.group(1)))
+            (corpus / ('seed_%02d' % number)).write_bytes(bytes([8 if number % 4 == 3 else 255]) + script.encode())
     elif name == 'wire':
         # One good packet of each type: a sound at the listener, a sound at a place (an item), a message.
         magic = bytes([0x37, 0x44, 0x46, 0x50])
@@ -780,8 +792,9 @@ def needs_build(name, rebuild):
     built = path.stat().st_mtime
     files = [REPO / 'instrumentation' / 'tests' / TARGETS[name].harness]
     files += [REPO / source for source in TARGETS[name].sources]
-    for folder in ('src/common', 'src/host'):
+    for folder in ('src/common', 'src/host', 'third_party/lua/src'):
         files += list((REPO / folder).glob('*.h'))
+    files += list((REPO / 'src/script').iterdir())
     return any(f.stat().st_mtime > built for f in files if f.is_file())
 
 
@@ -797,7 +810,7 @@ def build_command(clang, name):
         command += ['-D' + define]
     command += ['instrumentation/tests/' + TARGETS[name].harness]
     command += TARGETS[name].sources
-    command += ['-o', str(executable(name).relative_to(REPO))]
+    command += ['-lm', '-o', str(executable(name).relative_to(REPO))]
     return command
 
 

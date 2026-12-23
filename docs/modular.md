@@ -62,7 +62,7 @@ Checked in the code on 2026-12-04:
 | S6 | Options, description and tags in `mod.ini`, and a Workshop tab | Not affected | No | Nothing | Everything |
 | S6b | An example mod, the preview mode and the test room of OverRosa | Not affected | No | Nothing | Everything |
 | S7 | The accepted mods and the stand-in: `fallback=`, `host_stand_in`, the hook of SubVulpes | Keeps playing where each new thing has a stand-in | Yes, for the hook | Nothing | Everything. It lets a vanilla client play with a mod that changes the simulation |
-| S8 | Scripts: the rules of a mod run on the server and, when the mod asks, on the client too. A client part draws and plays sounds. All of it runs in a sandbox. One runtime for OverRosa and SubVulpes (section 8) | Refused or held when the mod has a client rule or new content. Else plays | Yes, for the server part | Design only (2026-12-23). The language is Lua 5.5 | Everything. First the core with Lua 5.5 and its patches (step 2) |
+| S8 | Scripts: the rules of a mod run on the server and, when the mod asks, on the client too. A client part draws and plays sounds. All of it runs in a sandbox. One runtime for OverRosa and SubVulpes (section 8) | Refused or held when the mod has a client rule or new content. Else plays | Yes, for the server part | The script machine (2026-12-23): Lua 5.5 with two patches (`third_party/lua`), the limits and the safe libraries (`src/script`), `test_script_vm`, the fuzz target `script` and `tools/lua_vendor.py`. No program uses it yet | The change of SubVulpes to this machine, then the client part (steps 3 to 9) |
 | S9 | The SDK for a person and for an AI | Not affected | No | `model_split --list/--skip/--settings`, `dds_encode`, `pack_mod` | The one command, the JSON output, the schemas, the MCP server |
 | S10 | A tool for modders (a window of its own, over the SDK of S9) | Not affected | No | Look and structure decided | Everything. After S9 |
 | S11 | The compatibility pipeline: OpenSubRosa, OverRosa and SubVulpes move together and nothing breaks | Not affected | Yes, for the conformance run | Gate, API snapshot, packet golden bytes, delta list, sync check, base patches, anchor. The base is at OpenSubRosa24 `v0.4.0` (2026-12-23). List of the files that a server takes and their owners (`tools/svs_manifest.py`, `svs-manifest.txt`, `ownership.md`), with the test programs of the conformance kit | The build in base mode. SubVulpes must read the manifest and run the kit |
@@ -840,7 +840,7 @@ The target: one mod adds a gun with its own model, its own texture and its own s
 
 ## 8. Scripting design
 
-Design only, slice S8. No code is built, and the folder `scripts/` stays refused until S8 is built.
+Slice S8. The script machine is built (step 2), and no program uses it yet. The folder `scripts/` stays refused until the client part is built.
 
 Status: a proposal of 2026-12-23, changed on the same day after the answer of the owner: a mod can run its rules on the client too and keep the physics in sync, and such a mod may need the OverRosa client. The language is decided: Lua 5.5 (owner, 2026-12-23). The lines with **Changes** differ from the design of 2026-12-15.
 
@@ -929,28 +929,35 @@ In another run, the search in C took the rule with numbers from 1.03 to 0.29 ms,
 
 - **Why Lua.** With the heavy work in C, both languages fit the budget. Lua has 64 bit integers, which SubVulpes uses for its references. It is plain C, uses little memory, has far more documents and does not depend on one company.
 - **What Luau does better.** Its project promises that a source text causes no memory error, and Lua has no such promise. Its vectors are about 7 times faster. It needs C++17 and has no 64 bit integers. It has about one release each week.
-- **What the test does not prove.** It shows that a script ends. It does not look for memory errors. So the choice of Lua needs the process of its own (step 6).
+- **What the test does not prove.** It shows that a script ends. It does not look for memory errors. So the choice of Lua needs the process of its own (step 7).
 - **Why not LuaJIT.** Its [FAQ](https://luajit.org/faq.html) says that it is not safe to run source that nobody trusts, and its compiled code ignores the hook.
 
-The changes in the source of Lua, as a small list of patches with a check of the hash (SubVulpes does this for `lstrlib.c`):
+The changes in the source of Lua are two patches (`third_party/lua/README.md` has the list and the reasons). `tools/lua_vendor.py` takes them off and compares each file with the hash of the release.
 
-1. The interpreter counts each backward jump and each call. When the count ends, it checks the budget and the clock. The count stays at zero after the limit, so a `pcall` cannot hide the error. This replaces the hook, which made the rule with numbers about 40 % slower.
-2. The long functions of the library spend from the same count: the patterns, `table.move`, `table.sort`, `utf8.len` and the compare of two texts.
-3. A table never gets a finalizer (`__gc`).
-4. The fixes that came after 5.5.1 in the [bug list](https://www.lua.org/bugs.html), above all those of a memory error. Each new release of Lua 5.5 replaces them.
+1. The corrections of the Lua authors that came after 5.5.1 in the [bug list](https://www.lua.org/bugs.html). A new release of Lua 5.5 replaces them.
+2. The changes of OverRosa. The interpreter counts each jump back and each call, and a long function spends steps for its length. The count stays at zero after the limit, so a `pcall` cannot hide the error. A table gets no finalizer, and a text shows no address.
+
+What the build of the machine found (2026-12-23):
+
+- **A collection had no limit.** Tables with weak keys that point to each other in a random order made one collection take 12 seconds with 1.8 MB. The hook, the count and the clock cannot stop a collection. A table with weak keys now holds its values, as in Luau, and the same collection takes 8 ms. Lua 5.4.9, the version of SubVulpes, took 17.7 seconds for the same tables (20000 of them, 2.2 MB).
+- **A chain of tables was slow.** One read that goes through 2000 tables counted as one step. Now each table is a step.
+- **The error of the limit must not call the handler of `xpcall`.** The first version did, and it wrote past the end of the stack. The address sanitizer found it. So each change of this patch needs a run with the sanitizer.
+- **A recursion through the host used too much stack.** Lua counts 200 levels for each coroutine. When a script calls the host and the host calls the script again, a new recursion starts. So the machine refuses such a call after 128 KB of stack. A call needs at most 512 KB (`SCRIPT_STACK`), and the test runs in a thread with that size.
+- **52 hostile scripts end with no clock.** With a budget of 1000000 steps the slowest took 1.5 seconds on the i3-5005U. A callback has 50000 steps.
 
 The script does not get `load`, `string.dump`, `collectgarbage`, `coroutine.close`, `debug`, `io`, `os` or `package`. The host takes text only, never bytecode. It limits the size of the text, because the time of the compiler grows faster than the size. A source of 64 KB took 0.08 seconds, and one of 256 KB took 1.2 seconds.
 
 ### The steps
 
 1. Done (2026-12-23): the test of the language.
-2. The core in `src/common`: Lua 5.5 with the patches, the state, the memory limit, the budget, and the hostile scripts as a test in the CI, with a fuzz target.
-3. The client part with `draw`, `sound` and `mod.state`, the callback `mod.simulate` (level A), the searches and the events in C, and a test server that sends states.
-4. Requests, actions in Key Bindings, and menus.
-5. The consent screen, the setting, the checks of the host and of `pack_mod`, and the docs for modders.
-6. The process of its own: the client scripts run in a program with few rights (an AppContainer on Windows). It starts with a measurement of one trip to that process in each tick. Only after this step does the client accept `scripts/` from a server that the player does not know. Before it, the feature is for tests, for example with a server on the same PC.
-7. SubVulpes takes the core through its pin and runs `scripts/server/`. The owner decides when.
-8. The simulation of the physics on the client (level B), as a slice of its own.
+2. Done (2026-12-23): the script machine in `src/script`, with Lua in `third_party/lua`. It has the state, the memory limit, the budget and the safe libraries, and it knows nothing of the game. The hostile scripts run in the CI, and there is a fuzz target.
+3. SubVulpes takes the machine through its pin (owner, 2026-12-23: the two projects keep the same Lua). Its API `sv`, its events, its services and its plugins in C stay as they are. Its own limits and its Lua 5.4 go away. A check of its syntax with Lua 5.5 found one line to change (`lua_newstate`). The work is in the session of SubVulpes, and the owner starts it.
+4. The client part with `draw`, `sound` and `mod.state`, the callback `mod.simulate` (level A), the searches and the events in C, and a test server that sends states.
+5. Requests, actions in Key Bindings, and menus.
+6. The consent screen, the setting, the checks of the host and of `pack_mod`, and the docs for modders.
+7. The process of its own: the client scripts run in a program with few rights (an AppContainer on Windows). It starts with a measurement of one trip to that process in each tick. Only after this step does the client accept `scripts/` from a server that the player does not know. Before it, the feature is for tests, for example with a server on the same PC.
+8. SubVulpes runs `scripts/server/` of the mods. The owner decides when.
+9. The simulation of the physics on the client (level B), as a slice of its own.
 
 ### What stays impossible
 
