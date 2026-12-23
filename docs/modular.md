@@ -62,7 +62,7 @@ Checked in the code on 2026-12-04:
 | S6 | Options, description and tags in `mod.ini`, and a Workshop tab | Not affected | No | Nothing | Everything |
 | S6b | An example mod, the preview mode and the test room of OverRosa | Not affected | No | Nothing | Everything |
 | S7 | The accepted mods and the stand-in: `fallback=`, `host_stand_in`, the hook of SubVulpes | Keeps playing where each new thing has a stand-in | Yes, for the hook | Nothing | Everything. It lets a vanilla client play with a mod that changes the simulation |
-| S8 | Scripts: the rules of a mod run on the server and, when the mod asks, on the client too. A client part draws and plays sounds. All of it runs in a sandbox. One runtime for OverRosa and SubVulpes (section 8) | Refused or held when the mod has a client rule or new content. Else plays | Yes, for the server part | Design only (2026-12-23) | Everything. First the choice of the language |
+| S8 | Scripts: the rules of a mod run on the server and, when the mod asks, on the client too. A client part draws and plays sounds. All of it runs in a sandbox. One runtime for OverRosa and SubVulpes (section 8) | Refused or held when the mod has a client rule or new content. Else plays | Yes, for the server part | Design only (2026-12-23). The language is Lua 5.5 | Everything. First the core with Lua 5.5 and its patches (step 2) |
 | S9 | The SDK for a person and for an AI | Not affected | No | `model_split --list/--skip/--settings`, `dds_encode`, `pack_mod` | The one command, the JSON output, the schemas, the MCP server |
 | S10 | A tool for modders (a window of its own, over the SDK of S9) | Not affected | No | Look and structure decided | Everything. After S9 |
 | S11 | The compatibility pipeline: OpenSubRosa, OverRosa and SubVulpes move together and nothing breaks | Not affected | Yes, for the conformance run | Gate, API snapshot, packet golden bytes, delta list, sync check, base patches, anchor. The base is at OpenSubRosa24 `v0.4.0` (2026-12-23). List of the files that a server takes and their owners (`tools/svs_manifest.py`, `svs-manifest.txt`, `ownership.md`), with the test programs of the conformance kit | The build in base mode. SubVulpes must read the manifest and run the kit |
@@ -842,7 +842,7 @@ The target: one mod adds a gun with its own model, its own texture and its own s
 
 Design only, slice S8. No code is built, and the folder `scripts/` stays refused until S8 is built.
 
-Status: a proposal of 2026-12-23, changed on the same day after the answer of the owner: a mod can run its rules on the client too and keep the physics in sync, and such a mod may need the OverRosa client. The choice of the language is open. The lines with **Changes** differ from the design of 2026-12-15.
+Status: a proposal of 2026-12-23, changed on the same day after the answer of the owner: a mod can run its rules on the client too and keep the physics in sync, and such a mod may need the OverRosa client. The language is decided: Lua 5.5 (owner, 2026-12-23). The lines with **Changes** differ from the design of 2026-12-15.
 
 ### What the check of the code found
 
@@ -860,7 +860,9 @@ Status: a proposal of 2026-12-23, changed on the same day after the answer of th
 | [Multi Theft Auto](https://wiki.multitheftauto.com/wiki/Script_security) | The server sends Lua to the client. A file is `client`, `server` or `shared` | The three kinds. The server checks each value that a client sends |
 | [FiveM state bags](https://docs.fivem.net/docs/scripting-manual/networking/state-bags/) | Keys with values that replicate. A strict mode lets only the server write. A nested write does not replicate | Flat keys, and only the server writes |
 | [Bedrock Script API](https://learn.microsoft.com/en-us/minecraft/creator/documents/scriptversioning) | Modules with a version, and a beta track with no promise | A version of the API from the first day |
-| [Luau sandbox](https://luau.org/sandbox) and its [security policy](https://github.com/luau-lang/luau/blob/master/SECURITY.md) | A language made for code that nobody trusts. No `__gc`, no bytecode from outside, an interrupt that is safe to call. It gives no limit of time or memory by itself | See "The language" |
+| [Luau sandbox](https://luau.org/sandbox) and its [security policy](https://github.com/luau-lang/luau/blob/master/SECURITY.md) | A language made for code that nobody trusts. No `__gc`, no bytecode from outside, an interrupt that is safe to call. It gives no limit of time or memory by itself | The place of the check: a count in the loops and the calls of the interpreter. OverRosa puts the same check in Lua. Luau itself is not taken, see "The language" |
+| [RLBox in Firefox](https://hacks.mozilla.org/2021/12/webassembly-and-back-again-fine-grained-sandboxing-in-firefox-95/) | A C library goes to WebAssembly and back to C, so an error of its memory stays in a box | Not taken. No game was found that does this with Lua, and it makes each script slower |
+| [Sandbox of Chromium](https://chromium.googlesource.com/chromium/src/+/HEAD/docs/design/sandbox.md) and the [plan of Luanti](https://github.com/luanti-org/luanti/blob/master/doc/sscsm_security.md) | Code that nobody trusts runs in a process with few rights. Luanti plans this for scripts from a server, does not trust Lua to have no bugs, and calls a script only at a few fixed points | The process of its own and the fixed points |
 
 What went wrong in other games:
 
@@ -876,11 +878,12 @@ What went wrong in other games:
 4. **State goes one way.** The server writes `mod.state.<key>`, for all players or for one player. The client reads it and gets an event when it changes. A client that joins late gets all of it. It uses the state packets with the ack, which exist.
 5. **Requests go the other way.** `cl.send(name, value)` asks the server. The server part gets the player from the host, never from the value, and checks the value.
 6. **The names.** `cl` is the client API, `sv` is the server API (the name that SubVulpes has), and `mod` is the part that is the same on both sides.
-7. **The drawing is a list.** The callback `draw` fills a list of commands (text, box, picture), and the client draws the list after the script ends. A script that fails keeps the last list. No script holds a pointer of the game. So the scripts can move to a process of their own later, with no change for a mod.
+7. **The drawing is a list.** The callback `draw` fills a list of commands (text, box, picture), and the client draws the list after the script ends. A script that fails keeps the last list. No script holds a pointer of the game: it gets copies and opaque references. The game calls a script only at fixed points of a frame and of a tick. It never calls one in the middle of a change of the world. So the scripts can run in a process of their own with no change for a mod.
 8. **Capabilities.** `hud`, `sound`, `input` and `menu`, in `mod.ini`. The consent screen shows them in plain words. `input` gives named actions that the player can change in Key Bindings, never the raw keyboard. A client script never sees the chat that a player types, the account number, a file, an address, the clipboard or another server.
 9. **Budgets. Changes** (memory was 64 MB). Start values: 8 MB of memory and 50000 steps for a callback, 2 ms for all scripts in a frame. The steps decide, so the result is the same on each PC. The clock is only the last guard. A script over its budget loses that call, and after 10 errors in a minute it stops.
 10. **Versions.** `script_api=1` in `mod.ini`. A new function keeps the number. A function under test has the prefix `beta_` and can change.
-11. **Consent.** The offer has a new kind `script` and the feature `script`. A client that does not name them never gets a script. A required mod with a script asks as a required mod does today. A setting turns all client scripts off.
+11. **The heavy work is in C.** The API gives searches: which zone holds this point, which players are near. A script does not test each object against each zone. An event calls the function of the mod with its values as arguments, not with a new table. A vector type in C makes `position + speed * dt` possible, for comfort. It is not for hundreds of objects in a tick.
+12. **Consent.** The offer has a new kind `script` and the feature `script`. A client that does not name them never gets a script. A required mod with a script asks as a required mod does today. A setting turns all client scripts off.
 
 ### The simulation on the client
 
@@ -910,30 +913,44 @@ A `value` is nothing, a truth value, a number, a text, a vector, an entity (kind
 
 ### The language
 
-The owner chose one runtime for both projects (2026-12-15), and that stays. The open point is which one.
+Decided (owner, 2026-12-23): **Lua 5.5 for both projects**, with changes of OverRosa in its source. One runtime for both projects was decided on 2026-12-15. SubVulpes goes from 5.4 to 5.5, because 5.4.9 is the [last release of 5.4](https://www.lua.org/versions.html).
 
-| | Lua 5.4 | Luau |
-| --- | --- | --- |
-| Made for hostile code | No. The host closes each gap | Yes, with a security policy |
-| Support | 5.4.9 is the [last release of 5.4](https://www.lua.org/bugs.html) | About one release each week (0.715 in April 2026, 0.751 in December) |
-| Memory errors from plain source | At least 7 in the bug list from 5.4.4 to 5.4.6 (a partial read of the list) | A bug of the project by its policy |
-| Language of the source | C | C++11 for the runtime, C++17 for the compiler |
-| Speed and vectors | Slower. A vector is a table | Faster by its own claim. A vector is a plain value with no allocation |
-| 64 bit integers | Yes. SubVulpes uses them for its references | Not ready: release 0.747 took the work out |
-| Work in SubVulpes | None | The adapter, the generator and the few plugins change |
-| Proven with code from a server | Multi Theft Auto uses Lua, of an older version | Roblox. Second Life uses it too |
+The test compared Lua 5.4.9, Lua 5.5.1 and Luau 0.751 on 2026-12-23: 32 bit MSVC build, x87 word of the game, Core i3-5005U at 2 GHz. The times are the best median of a tick over five rounds, with a work limit on.
 
-Proposal: Luau for both projects, after a small test. The reason is the threat: the code comes from a server that nobody checked, and it runs inside the process of the game. A change of the language after version 1.0 breaks every mod. The test must show, on the 32 bit MSVC build: the build itself, the ten hostile scripts, the time of a call and of an instruction, the memory of an empty state, the x87 control word, and a reference that is an opaque value and not a number. When the test fails, Lua 5.4 with the two repairs of the probe is the way.
+| | Lua 5.5.1, limit by hook | Lua 5.5.1, limit in the interpreter | Luau 0.751 |
+| --- | --- | --- | --- |
+| Rule with numbers, 200 objects and 8 zones | 1.06 ms | 0.74 ms | 0.83 ms |
+| The same rule with vectors | 6.87 ms | 4.84 ms | 0.67 ms |
+| 300 events, a table for each | 0.99 ms | 0.87 ms | 0.53 ms |
+| Memory of an empty state | 11 KB | 10 KB | 291 KB |
+| Hostile scripts that ended | 26 of 26 | 26 of 26, slowest 82 ms | 30 of 30 |
+
+In another run, the search in C took the rule with numbers from 1.03 to 0.29 ms, with the same result. Events with arguments went from 1.16 to 0.41 ms. A vector type in C took the rule with vectors from 4.85 to 2.7 ms.
+
+- **Why Lua.** With the heavy work in C, both languages fit the budget. Lua has 64 bit integers, which SubVulpes uses for its references. It is plain C, uses little memory, has far more documents and does not depend on one company.
+- **What Luau does better.** Its project promises that a source text causes no memory error, and Lua has no such promise. Its vectors are about 7 times faster. It needs C++17 and has no 64 bit integers. It has about one release each week.
+- **What the test does not prove.** It shows that a script ends. It does not look for memory errors. So the choice of Lua needs the process of its own (step 6).
+- **Why not LuaJIT.** Its [FAQ](https://luajit.org/faq.html) says that it is not safe to run source that nobody trusts, and its compiled code ignores the hook.
+
+The changes in the source of Lua, as a small list of patches with a check of the hash (SubVulpes does this for `lstrlib.c`):
+
+1. The interpreter counts each backward jump and each call. When the count ends, it checks the budget and the clock. The count stays at zero after the limit, so a `pcall` cannot hide the error. This replaces the hook, which made the rule with numbers about 40 % slower.
+2. The long functions of the library spend from the same count: the patterns, `table.move`, `table.sort`, `utf8.len` and the compare of two texts.
+3. A table never gets a finalizer (`__gc`).
+4. The fixes that came after 5.5.1 in the [bug list](https://www.lua.org/bugs.html), above all those of a memory error. Each new release of Lua 5.5 replaces them.
+
+The script does not get `load`, `string.dump`, `collectgarbage`, `coroutine.close`, `debug`, `io`, `os` or `package`. The host takes text only, never bytecode. It limits the size of the text, because the time of the compiler grows faster than the size. A source of 64 KB took 0.08 seconds, and one of 256 KB took 1.2 seconds.
 
 ### The steps
 
-1. The test of the language, in `work/`. It decides the runtime.
-2. The core in `src/common`: the state, the memory limit, the budget, the cost of each library call, and the hostile scripts as a test in the CI, with a fuzz target.
-3. The client part with `draw`, `sound` and `mod.state`, the callback `mod.simulate` (level A), and a test server that sends states.
+1. Done (2026-12-23): the test of the language.
+2. The core in `src/common`: Lua 5.5 with the patches, the state, the memory limit, the budget, and the hostile scripts as a test in the CI, with a fuzz target.
+3. The client part with `draw`, `sound` and `mod.state`, the callback `mod.simulate` (level A), the searches and the events in C, and a test server that sends states.
 4. Requests, actions in Key Bindings, and menus.
-5. The consent screen, the setting, the checks of the host and of `pack_mod`, and the docs for modders. Only then does the client accept `scripts/`.
-6. SubVulpes takes the core through its pin and runs `scripts/server/`. The owner decides when.
-7. The simulation of the physics on the client (level B), as a slice of its own.
+5. The consent screen, the setting, the checks of the host and of `pack_mod`, and the docs for modders.
+6. The process of its own: the client scripts run in a program with few rights (an AppContainer on Windows). It starts with a measurement of one trip to that process in each tick. Only after this step does the client accept `scripts/` from a server that the player does not know. Before it, the feature is for tests, for example with a server on the same PC.
+7. SubVulpes takes the core through its pin and runs `scripts/server/`. The owner decides when.
+8. The simulation of the physics on the client (level B), as a slice of its own.
 
 ### What stays impossible
 
@@ -942,7 +959,7 @@ Proposal: Luau for both projects, after a small test. The reason is the threat: 
 
 ### Questions for the owner
 
-1. The language: the test of Luau first, or Lua 5.4 with no test?
+1. Decided (2026-12-23): the language is Lua 5.5, see "The language".
 2. Decided (2026-12-23): the rule "a server never sends code" is about native and unsafe code (C, a DLL). A script as text in the sandbox is allowed.
 
 ### Ideas for later
