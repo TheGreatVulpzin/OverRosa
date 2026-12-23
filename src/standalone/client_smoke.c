@@ -547,9 +547,9 @@ static int push(SmokeEvent *event)
     return push_event(event) == 1 || fail("SDL_PushEvent");
 }
 
-/* Click the item with this number, at a place of its box (0 to 1 from the top left; the item may be hidden:
- * an area that draws nothing). "text" names it in the log. */
-static int click_item_at(int wanted, double across, double down, int hidden_ok, const char *text)
+/* Move the mouse to a place of the box of the item with this number (0 to 1 from the top left; the item may be hidden:
+ * an area that draws nothing). "text" names it in the log. The place in the window goes to at_x and at_y. */
+static int point_item_at(int wanted, double across, double down, int hidden_ok, const char *text, int *at_x, int *at_y)
 {
     SmokeFrame view = snapshot();
     SmokeEvent event = {0};
@@ -585,10 +585,28 @@ static int click_item_at(int wanted, double across, double down, int hidden_ok, 
     event.motion.x = x;
     event.motion.y = y;
     if (!push(&event)) return 0;
-    if (!wait_screen(NULL, INPUT_FRAMES, 0, FRAME_MS, "mouse position")) return 0;
-    memset(&event, 0, sizeof event);
+    *at_x = x;
+    *at_y = y;
+    return wait_screen(NULL, INPUT_FRAMES, 0, FRAME_MS, "mouse position");
+}
+
+static int hover(const char *text)
+{
+    SmokeFrame view = snapshot();
+    int x, y;
+
+    return point_item_at(item_index(&view, text), 0.5, 0.5, 0, text, &x, &y);
+}
+
+/* Click an item, at a place of its box as in point_item_at. */
+static int click_item_at(int wanted, double across, double down, int hidden_ok, const char *text)
+{
+    SmokeEvent event = {0};
+    int ok, x, y;
+
+    if (!point_item_at(wanted, across, down, hidden_ok, text, &x, &y)) return 0;
     event.button.type = EVENT_BUTTON_DOWN;
-    event.button.window = window_id(view.window);
+    event.button.window = window_id(snapshot().window);
     event.button.button = 1;
     event.button.state = 1;
     event.button.clicks = 1;
@@ -596,11 +614,11 @@ static int click_item_at(int wanted, double across, double down, int hidden_ok, 
     event.button.y = y;
     InterlockedExchange(&buttons, 1);
     if (!push(&event)) { InterlockedExchange(&buttons, 0); return 0; }
-    index = wait_screen(NULL, INPUT_FRAMES, 0, FRAME_MS, "mouse down");
+    ok = wait_screen(NULL, INPUT_FRAMES, 0, FRAME_MS, "mouse down");
     InterlockedExchange(&buttons, 0);
     event.button.type = EVENT_BUTTON_UP;
     event.button.state = 0;
-    if (!push(&event) || !index) return 0;
+    if (!push(&event) || !ok) return 0;
     return wait_screen(NULL, INPUT_FRAMES, 0, FRAME_MS, "mouse release");
 }
 
@@ -676,7 +694,8 @@ static int menus(void)
         {"Options", options_screen}, {"Voice Options", voice_screen}, {"Start", host_screen}, {"Join", join_screen}
     };
     unsigned i;
-    if (!wait_screen(main_screen, 3, 300, STEP_MS, "main menu") || !shot("main")) return 0;
+    if (!wait_screen(main_screen, 3, 300, STEP_MS, "main menu") || !shot("main") ||
+        !hover("GitHub") || !shot("main-github") || !hover("CrypticSea") || !shot("main-crypticsea")) return 0;
     for (i = 0; i < sizeof steps / sizeof steps[0]; i++) {
         if (!click(steps[i].button) || !wait_screen(steps[i].screen, 30, MENU_MS, STEP_MS, steps[i].button) ||
             !shot(steps[i].button) || !click("Back") || !wait_screen(main_screen, INPUT_FRAMES, 0, STEP_MS, "back to main")) return 0;

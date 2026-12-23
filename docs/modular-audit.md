@@ -41,7 +41,7 @@ This audit reads the code before the registries of `modular.md` (slice S1). It g
 A mod file with one of these names replaces a slot. Every other name in the folder is new.
 
 - `sound/`: the 25 names of `load_sounds` (two are not in the game data: `submachinegun01`, `tiresqueal`).
-- `texture/`: `font01`, `dotmatrixfont`, `times`, `mouse01`, `desert01`, `twitter01`, `mic`, the 7 `cash_*` pictures, the 7 `gen_*` slots of `textures.c`.
+- `texture/`: `font01`, `dotmatrixfont`, `times`, `mouse01`, `desert01`, `twitter01`, `mic`, the 7 `cash_*` pictures, the 7 `gen_*` slots of `textures.c`. No screen draws `twitter01` now: the GitHub button took its place in the main menu. The name stays reserved.
 - `model/`: the 12 rows of `model_slots.c`.
 
 ## Item types (`sr_data_itemtype`)
