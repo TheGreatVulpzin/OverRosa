@@ -12,7 +12,13 @@
 #include "setup/tick_thread.h"
 #include "setup/ab_switch.h"
 #include "setup/bond_islands.h"
+#include "input/bindings.h"
+#include "render/view.h"
 #include "server.h"
+#ifdef SR_CLIENT_NATIVE
+#include "render/font_letters.h"
+#include "utf8.h"
+#endif
 #include <stdio.h>
 #include <string.h>
 
@@ -67,6 +73,7 @@ void __cdecl loadsaveoptions(int save)
 #ifdef SR_CLIENT_NATIVE
         cl_overrosa_enabled = 1;
         cl_multithreading = 1;
+        cl_fov = FOV_DEFAULT;
 #endif
         loadtextfile("config.txt");
     } else {
@@ -98,6 +105,10 @@ void __cdecl loadsaveoptions(int save)
     option_int(&cl_overrosa_enabled, "overrosa=", save, file);
     option_int(&cl_multithreading, "multithreading=", save, file);
     option_int(&cl_solver_threads, "solverthreads=", save, file);
+    option_int(&cl_fov, "fov=", save, file);
+    if (cl_fov < FOV_MIN || cl_fov > FOV_MAX)
+        cl_fov = cl_fov < FOV_MIN ? FOV_MIN : FOV_MAX;
+    bindings_load_save(save, file);
     option_int(&cl_shadow_models, "shadowmodels=", save, file);
     option_int(&cl_shadow_buildings, "shadowbuildings=", save, file);
     option_int(&cl_shadow_interiors, "shadowinteriors=", save, file);
@@ -109,7 +120,18 @@ void __cdecl loadsaveoptions(int save)
     INT_SETTING(option, musicvolume, "musicvolume");
     INT_SETTING(option, port, "port");
     INT_SETTING(option, bandwidth, "servermaxbytespersecond");
+#ifdef SR_CLIENT_NATIVE
+    /* The file has the letters of the fonts (Windows-1252), because the original game reads the same file and sends the same bytes. A text
+     * editor can write UTF-8: a name that is well formed UTF-8 turns into the letters of the fonts. */
+    TEXT_SETTING(name, "name", save ? PLAYER_NAME_LENGTH : (int)sizeof option->name - 1);
+    if (!save) {
+        if (utf8_text_ok(option->name, strlen(option->name)))
+            font_letters(option->name, option->name, sizeof option->name);
+        option->name[PLAYER_NAME_LENGTH] = '\0';
+    }
+#else
     TEXT_SETTING(name, "name", PLAYER_NAME_LENGTH);
+#endif
     TEXT_SETTING(servername, "servername", SERVER_TEXT_LENGTH);
     TEXT_SETTING(password, "serverpassword", SERVER_TEXT_LENGTH);
     INT_SETTING(option, invertmouse, "invertmouse");
@@ -120,6 +142,11 @@ void __cdecl loadsaveoptions(int save)
     INT_SETTING(option, voiceholdtotalk, "voiceholdtotalk");
     INT_SETTING(option, voicekey, "voicekey");
     INT_SETTING(option, voicemb, "voicemb");
+#ifdef SR_CLIENT_NATIVE
+    /* The key is an index in the table of the keyboard. */
+    if (option->voicekey < 0 || option->voicekey >= (int)sizeof cl_data_keyboard)
+        option->voicekey = VOICE_KEY_V;
+#endif
     INT_SETTING(option, voicemin, "voicemin");
     INT_SETTING(option, voiceboost, "voiceboost");
     INT_SETTING(option, help, "help");

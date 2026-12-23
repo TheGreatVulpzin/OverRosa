@@ -330,7 +330,8 @@ static void adopt_humans(int player, int account)
     }
 }
 
-/* True when the peer at this address talks the wide protocol (net/packet.h). A peer that the host does not know is not. */
+/* True when the peer at this address talks the wide protocol (net/packet.h). A peer that the host does not know is not. Ask
+ * only at a join: the host may forget a peer later, and the width of a connection must not change while the peer plays. */
 static int peer_is_wide(uint32_t ip, int port)
 {
     return sr_peer_api != NULL && sr_peer_api(ip, port) >= WIRE_API_WIDE_ITEMS;
@@ -344,7 +345,7 @@ static void update_entity_limits(void)
     int i, wide = sr_peer_api != NULL && sr_wide_allowed;
 
     for (i = 0; i < sr_numofconnections && wide; i++)
-        wide = peer_is_wide(sr_connections[i].ip, sr_connections[i].port);
+        wide = sr_connections[i].wide;
     sr_human_limit = wide ? SR_HUMAN_CAPACITY : SR_HUMAN_NARROW;
     sr_item_limit = wide ? SR_ITEM_CAPACITY : SR_ITEM_NARROW;
     sr_object_limit = wide ? SR_OBJECT_CAPACITY : SR_OBJECT_NARROW;
@@ -384,6 +385,7 @@ static void add_connection(int player, int slot)
     c->game_id = -1;
     c->sequence = 0xffffffffu;
     c->is_admin = 0;
+    c->wide = peer_is_wide(c->ip, c->port);
 }
 
 /* Type 2: a join. The player gets a slot, the name and the account id from the packet, and
@@ -391,18 +393,21 @@ static void add_connection(int player, int slot)
 static void handle_join(uint32_t *ver)
 {
     Player *players = sr_players;
-    int p, i, a, n;
+    int p, i, a, n, wide;
     if (!pbitread(ver, 8) || (int)*ver != sr_currentversion)
+        return;
+    /* A peer of the original game cannot see a human above its table. It waits until those humans are gone. */
+    wide = peer_is_wide(sender_ip(), sender_port());
+    if (!wide && has_wide_entity())
         return;
     i = find_connection(1);
     if (i != -1) {
+        /* The program at this address may be a new one that talks another version. */
+        sr_connections[i].wide = wide;
         sr_connections[i].idle_ticks = 0;
         return;
     }
     if (sr_serverinfo.num_players >= sr_serverinfo.max_players)
-        return;
-    /* A peer of the original game cannot see a human above its table. It waits until those humans are gone. */
-    if (!peer_is_wide(sender_ip(), sender_port()) && has_wide_entity())
         return;
     if ((unsigned)sr_numofconnections >= SR_MAX_CONNECTION) {
         uint8_t join[40];
@@ -686,6 +691,21 @@ static void write_hud_inventory(const Player *pl)
     }
 }
 
+/* Begin a state or voice packet: the socket id and the type, and for a wide peer the number of the wide format. The client
+ * drops a packet with another number, so a wrong width is never read. Every field that depends on the version of the protocol
+ * follows the version of this peer from here on. */
+static void begin_game_packet(const Connection *c, uint8_t type)
+{
+    BsdSocket *bs = &sr_bsdsocket;
+    sr_wide_items = c->wide;
+    memcpy(bs->send_buf, &sr_socketid, 4);
+    bs->send_buf[4] = type;
+    bs->send_size = 5;
+    bs->send_bit = 0;
+    if (sr_wide_items)
+        bs->send_buf[bs->send_size++] = CONTENT_WIRE_WIDE_FORMAT;
+}
+
 /* The type 5 packet: the state of the game, the player and the events that the client did not
  * confirm. The number of events is written again when all events are in, so the count fits. */
 static void send_state(Connection *c, int conn)
@@ -694,18 +714,13 @@ static void send_state(Connection *c, int conn)
     int p = c->player_id, k, hid, ack, count, size, bit, end_size, end_bit;
     Player *pl = &sr_players[p];
     vec3 vel = { 0.0f, 0.0f, 0.0f };
-    /* Every field of this packet that depends on the protocol version follows the version of this peer. */
-    sr_wide_items = peer_is_wide(c->ip, c->port);
     if (p == -1 || (hid = pl->human_id) == -1 || sr_humans[hid].health < -4)
         c->listener_pos = c->camera_pos;
     else
         c->listener_pos = sr_humans[hid].pos;
-    memcpy(bs->send_buf, &sr_socketid, 4);
-    bs->send_buf[4] = 5;
-    memcpy(&bs->send_buf[5], &sr_game.round_number, 4);
-    bs->send_bit = 0;
-    memcpy(&bs->send_buf[9], &sr_game_ticks, 4);
-    bs->send_size = 13;
+    begin_game_packet(c, 5);
+    cs_pwrite(&sr_game.round_number, 4, 1);
+    cs_pwrite(&sr_game_ticks, 4, 1);
     pbitwrite((const uint32_t *)&sr_game.state, 4);
     if (sr_game.state == 1) {
         for (k = 0; k < 32; k++)
@@ -771,12 +786,8 @@ static void send_voice(Connection *c, int conn)
 {
     BsdSocket *bs = &sr_bsdsocket;
     int s;
-    memcpy(bs->send_buf, &sr_socketid, 4);
-    bs->send_buf[4] = 8;
-    bs->send_bit = 0;
-    bs->send_size = 5;
-    /* The human and the item of a slot have 10 bits between two peers of version 2, else 8 bits. */
-    const uint32_t id_bits = peer_is_wide(c->ip, c->port) ? CONTENT_WIRE_WIDE_ID_BITS : CONTENT_WIRE_ID_BITS;
+    begin_game_packet(c, 8);
+    const uint32_t id_bits = sr_wide_items ? CONTENT_WIRE_WIDE_ID_BITS : CONTENT_WIRE_ID_BITS;
     calculateplayervoice(conn, c->player_id);
     for (s = 0; s < VOICE_SLOTS; s++) {
         const VoiceSlot *slot = &c->voice[s];
@@ -785,7 +796,7 @@ static void send_voice(Connection *c, int conn)
             const VoiceRing *ring = &sr_speex.voice_ring[slot->player];
             uint32_t k = (uint32_t)(ring->head - 4) & 0x3f;
             pbitwrite((const uint32_t *)&slot->human, id_bits);
-            pbitwrite((const uint32_t *)&slot->item, id_bits);
+            pbitwrite((const uint32_t *)&slot->item, wire_voice_item_bits());
             while ((int)k != ring->head) {
                 pbitwrite(&k, 6);
                 pbitwrite((const uint32_t *)&ring->size[k], 8);

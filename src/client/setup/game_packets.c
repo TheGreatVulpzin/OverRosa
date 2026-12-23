@@ -1,9 +1,9 @@
 /* The game packets of OverRosa slice S2 on the client.
  *
  * A host sends these packets only to a client that set WIRE_ANSWER_GAME_PACKETS in its answer. A vanilla client
- * gets none, and the game code never sees them: the filter takes every datagram of the three types. The filter
- * acts on a packet only when it comes from the address and the port of the server, a session of mods is active,
- * and the reader of wire.c takes it. A sound plays only when its number holds a sound of a mod now, and an icon
+ * gets none, and the game code never sees them: the filter takes every datagram with an event or a state type. The filter
+ * acts on a packet only when it comes from the address and the port of the server, a session of mods is active, the packet has the
+ * token of the session, and the reader of wire.c takes it. A sound plays only when its number holds a sound of a mod now, and an icon
  * shows only when its number holds a picture of a mod now. So a packet can never reach a base sound, a base
  * texture or an empty buffer.
  */
@@ -18,9 +18,11 @@
 #include "client.h"
 #include "packet.h"
 #include "render/draw2d.h"
+#include "render/font_letters.h"
 #include "render/text.h"
 #include "setup/registry_reload.h"
 #include "setup/scene_packets.h"
+#include "setup/scene_text.h"
 #include "sr_os.h"
 #include "sr_runtime.h"
 #include "wire.h"
@@ -80,6 +82,39 @@ static int budget_take(BudgetClass class)
     return 1;
 }
 
+/* The token of the session (wire_session_token). With no session every packet is refused. */
+static int has_session;
+static uint8_t token[WIRE_TOKEN_SIZE];
+
+/* The sequence of the last packet that the client applied for each key of a state, so a state that comes again or comes late never takes the place
+ * of a newer one and never starts its time again. The packet has the low 16 bits. The client makes 32 bits from the newest number of the session:
+ * a packet is never 32768 numbers late, because the host stops after 60 seconds and makes at most 300 states in a second. */
+enum {
+    APPLIED_WORLD = WIRE_LOOK_ENTITY_COUNT * WIRE_LOOK_INDEX_MAX,
+    APPLIED_MARKER = APPLIED_WORLD + WIRE_WORLD_PART_COUNT,
+    APPLIED_TAG = APPLIED_MARKER + WIRE_MARKER_SLOTS,
+    APPLIED_COUNT = APPLIED_TAG + WIRE_TAG_SLOTS
+};
+static uint32_t applied[APPLIED_COUNT];
+static uint32_t newest;
+
+/* The place of a key in the table, or -1 for a key outside it. A tag show has none: the scene keeps its sequence for each slot. */
+static int applied_place(const WireStateKey *key)
+{
+    switch (key->type) {
+    case WIRE_TYPE_APPEARANCE:
+        return key->entity < WIRE_LOOK_ENTITY_COUNT && key->index < WIRE_LOOK_INDEX_MAX ? key->entity * WIRE_LOOK_INDEX_MAX + key->index : -1;
+    case WIRE_TYPE_WORLD:
+        return key->index < WIRE_WORLD_PART_COUNT ? APPLIED_WORLD + key->index : -1;
+    case WIRE_TYPE_MARKER:
+        return key->index < WIRE_MARKER_SLOTS ? APPLIED_MARKER + key->index : -1;
+    case WIRE_TYPE_TAG:
+        return key->index < WIRE_TAG_SLOTS ? APPLIED_TAG + key->index : -1;
+    default:
+        return -1;
+    }
+}
+
 /* The ack of the states (WIRE_TYPE_STATE_ACK). The client keeps the key and the sequence number of each state that it applied, and sends them in
  * one packet at the end of the frame, so a burst of states costs one packet. A newer state with the same key replaces the older entry. The
  * socket and the address of the server are the ones of the last state packet. */
@@ -88,44 +123,46 @@ static uintptr_t ack_socket;
 static uint8_t ack_to[32];
 static int ack_to_length;
 
-static void ack_queue(uintptr_t socket, const uint8_t *packet, int length, const void *from, int from_length)
-{
-    WireStateKey key;
-    WireItems items;
-    unsigned tenths;
-    int i;
-
-    if (from_length <= 0 || from_length > (int)sizeof ack_to || !wire_state_info(packet, (size_t)length, &key, &tenths) ||
-        !wire_packet_items(packet, (size_t)length, &items) || !items.has_sequence)
-        return;
-    memcpy(ack_to, from, (size_t)from_length);
-    ack_to_length = from_length;
-    ack_socket = socket;
-    for (i = 0; i < acks.count; i++)
-        if (memcmp(&acks.entry[i].key, &key, sizeof key) == 0) {
-            acks.entry[i].sequence = items.sequence;
-            return;
-        }
-    if (acks.count == WIRE_STATE_ACK_MAX)
-        return;
-    acks.entry[acks.count].key = key;
-    acks.entry[acks.count].sequence = items.sequence;
-    acks.count++;
-}
-
 static void ack_flush(void)
 {
     uint8_t packet[WIRE_PACKET_MAX];
+    WireStamp stamp;
     size_t length;
 
     if (acks.count == 0)
         return;
+    memset(&stamp, 0, sizeof stamp);
+    stamp.token = token;
     length = wire_state_ack_write(packet, sizeof packet, &acks);
+    if (length > 0)
+        length = wire_stamp(packet, sizeof packet, length, &stamp);
     if (length > 0 && os_sendto(ack_socket, (const char *)packet, (int)length, 0, ack_to, ack_to_length) == (int)length) {
         stats.acks_sent++;
         stats.states_acked += (uint32_t)acks.count;
     }
     memset(&acks, 0, sizeof acks);
+}
+
+static void ack_queue(uintptr_t socket, const WireStateKey *key, uint16_t sequence, const void *from, int from_length)
+{
+    int i;
+
+    if (from_length <= 0 || from_length > (int)sizeof ack_to)
+        return;
+    memcpy(ack_to, from, (size_t)from_length);
+    ack_to_length = from_length;
+    ack_socket = socket;
+    for (i = 0; i < acks.count; i++)
+        /* The host keeps only the newest state of a key, but every tag show. */
+        if (memcmp(&acks.entry[i].key, key, sizeof *key) == 0 && key->type != WIRE_TYPE_TAG_SHOW) {
+            acks.entry[i].sequence = sequence;
+            return;
+        }
+    if (acks.count == WIRE_STATE_ACK_MAX)
+        ack_flush();
+    acks.entry[acks.count].key = *key;
+    acks.entry[acks.count].sequence = sequence;
+    acks.count++;
 }
 
 static int from_server(const void *from, int from_length)
@@ -175,6 +212,7 @@ static int show(const uint8_t *packet, int length)
     slot = &shown[widget.slot];
     slot->used = widget.kind != WIRE_WIDGET_CLEAR;
     slot->widget = widget;
+    font_letters(widget.text, slot->widget.text, sizeof slot->widget.text);
     slot->until_ms = SDL_GetTicks() + widget.tenths * TENTH_MS;
     stats.widgets++;
     stats.last_widget_kind = widget.kind;
@@ -183,7 +221,7 @@ static int show(const uint8_t *packet, int length)
 }
 
 /* The scene packets (slice S2b). A model, a picture or a color of a file that is not loaded is ignored, as an icon is. */
-static int scene(int type, const uint8_t *packet, int length)
+static int scene(int type, const uint8_t *packet, int length, const SceneStamp *stamp)
 {
     WireEffect effect;
     WireCamera camera;
@@ -207,7 +245,7 @@ static int scene(int type, const uint8_t *packet, int length)
             (appearance.model != 0 && !registry_number_loaded(ASSET_KIND_MODEL, appearance.model)) ||
             (appearance.texture != 0 && !registry_number_loaded(ASSET_KIND_TEXTURE, appearance.texture)) || !budget_take(BUDGET_SCENE))
             return 0;
-        scene_appearance(&appearance);
+        scene_appearance(&appearance, stamp);
         return 1;
     case WIRE_TYPE_CAMERA:
         if (!wire_camera_read(packet, size, &camera) || !budget_take(BUDGET_SCENE))
@@ -222,12 +260,12 @@ static int scene(int type, const uint8_t *packet, int length)
     case WIRE_TYPE_TAG:
         if (!wire_tag_read(packet, size, &tag) || !budget_take(BUDGET_TAG))
             return 0;
-        scene_tag(&tag);
+        scene_tag(&tag, stamp);
         return 1;
     case WIRE_TYPE_TAG_SHOW:
         if (!wire_tag_show_read(packet, size, &tag_show) || !budget_take(BUDGET_TAG))
             return 0;
-        scene_tag_show(&tag_show);
+        scene_tag_show(&tag_show, stamp);
         return 1;
     case WIRE_TYPE_TEXT:
         if (!wire_text_read(packet, size, &text) || !budget_take(BUDGET_TEXT))
@@ -242,23 +280,61 @@ static int scene(int type, const uint8_t *packet, int length)
     }
 }
 
+/* A state packet: apply it when it is newer than the one of the same key. Confirm it when it is applied, now or before. One that the client could
+ * not apply (the budget, a file that is not loaded) gets no ack, so the host sends it again. */
+static int state(int type, const uint8_t *packet, int length, const WireItems *items, uintptr_t socket, const void *from, int from_length)
+{
+    WireStateKey key;
+    SceneStamp stamp;
+    unsigned tenths;
+    int place;
+
+    if (!wire_state_info(packet, (size_t)length, &key, &tenths))
+        return 0;
+    memset(&stamp, 0, sizeof stamp);
+    stamp.has_point = items->has_point;
+    stamp.point = items->point;
+    if (!items->has_sequence) {
+        /* The host sends this state once, so the last one to come is the one that counts. */
+        stamp.sequence = newest;
+        return scene(type, packet, length, &stamp);
+    }
+    stamp.sequence = newest + (uint32_t)(int32_t)(int16_t)(uint16_t)(items->sequence - (uint16_t)newest);
+    place = applied_place(&key);
+    if (place >= 0 && applied[place] != 0 && (int32_t)(stamp.sequence - applied[place]) <= 0) {
+        stats.repeated++;
+        if (stamp.sequence == applied[place])
+            ack_queue(socket, &key, items->sequence, from, from_length);
+        return 1;
+    }
+    if (!scene(type, packet, length, &stamp))
+        return 0;
+    if ((int32_t)(stamp.sequence - newest) > 0)
+        newest = stamp.sequence;
+    if (place >= 0)
+        applied[place] = stamp.sequence;
+    ack_queue(socket, &key, items->sequence, from, from_length);
+    return 1;
+}
+
 static int filter(uintptr_t socket, const uint8_t *packet, int length, const void *from, int from_length)
 {
     int type = length > 0 ? wire_type(packet, (size_t)length) : -1, used = 0;
+    WireItems items;
 
     if (type < 0 || !WIRE_TYPE_IS_SCENE(type))
         return 0;
     stats.received++;
-    if (from_server(from, from_length) && asset_core_session_active()) {
+    if (from_server(from, from_length) && asset_core_session_active() && has_session && wire_packet_items(packet, (size_t)length, &items) &&
+        items.has_token && memcmp(items.token, token, sizeof token) == 0) {
         if (type == WIRE_TYPE_SOUND)
             used = play(packet, length);
         else if (type == WIRE_TYPE_WIDGET)
             used = show(packet, length);
+        else if (WIRE_TYPE_IS_STATE(type))
+            used = state(type, packet, length, &items, socket, from, from_length);
         else
-            used = scene(type, packet, length);
-        /* A state that the client applied is confirmed. One that it could not apply (the budget, a file that is not loaded) is not, so the host sends it again. */
-        if (used && WIRE_TYPE_IS_STATE(type))
-            ack_queue(socket, packet, length, from, from_length);
+            used = scene(type, packet, length, NULL);
     }
     if (!used)
         stats.ignored++;
@@ -269,6 +345,19 @@ static int filter(uintptr_t socket, const uint8_t *packet, int length, const voi
 void game_packets_install(void)
 {
     sr_packet_filter = filter;
+}
+
+void game_packets_session(const uint8_t *session)
+{
+    has_session = session != NULL;
+    memset(token, 0, sizeof token);
+    if (session != NULL)
+        memcpy(token, wire_session_token(session), sizeof token);
+    memset(applied, 0, sizeof applied);
+    newest = 0;
+    memset(&acks, 0, sizeof acks);
+    memset(shown, 0, sizeof shown);
+    scene_clear_all();
 }
 
 /* The widgets of a server go away with its session, and when their time is over. */

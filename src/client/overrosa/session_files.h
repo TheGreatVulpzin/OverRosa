@@ -27,6 +27,10 @@ SessionChoice session_take_all(const Offer *offer);
 /* Say if a choice is allowed: every required mod is taken. */
 int session_choice_ok(const Offer *offer, const SessionChoice *choice);
 
+/* The sum of the sizes of the files of the taken mods. A file that two mods share counts once. The function sorts the files, so
+ * a screen calls it when the choice changes and not in each frame. Return 0 when the memory fails. */
+uint64_t session_chosen_bytes(const Offer *offer, const SessionChoice *choice);
+
 /* The files of the taken mods that are not in the cache (or are in it but fail the check). A file that
  * two mods share is listed once. "needs" gets the first "max" of them. "total_bytes" gets the sum of the
  * sizes of all of them. Return the number of missing files (it can be above "max"), or -1 when the

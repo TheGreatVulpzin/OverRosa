@@ -43,8 +43,12 @@ static void write_action(const PlayerAction *action)
     }
     if (action->kind == ACTION_CHAT) {
         pbitwrite((const uint32_t *)&action->arg_a, 6);
-        for (i = 0; i < action->arg_a; i++)
-            cs_pwrite(&action->text[i], 1, 1);
+        for (i = 0; i < action->arg_a; i++) {
+            /* A server of the original game cannot give a letter with an accent to the other players. */
+            const uint8_t letter = (uint8_t)wire_letter(action->text[i]);
+
+            cs_pwrite(&letter, 1, 1);
+        }
         pbitwrite((const uint32_t *)&action->arg_b, 4);
     }
     if (action->kind == ACTION_ITEM) {

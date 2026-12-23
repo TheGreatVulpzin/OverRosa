@@ -21,8 +21,9 @@ The calls run in a fixed order.
 2. `setupgame`.
 3. The models: bullets, items, wheels, one human, ammunition shapes, city objects, head, hair, foot and one sprite.
 4. The generated textures: one for each material, then the plain colors, the street signs, the panels and the landscape detail.
-5. The textures from files: the desert, the table of random vectors, the twitter and microphone pictures, seven cash bills and one picture for each file of the folder.
+5. The textures from files: the desert, the table of random vectors, the microphone picture, seven cash bills and one picture for each file of the folder.
 6. The logo texture: 32 by 16 pixels. A pixel is white where the bitmap is not zero.
+   The GitHub mark: 128 by 128 pixels, from the rows of `src/client/setup/github_mark.c`. The two are the link buttons of the main menu.
 7. The frame textures.
 8. The sounds: 30 files and 11 generated tones.
 
@@ -32,6 +33,11 @@ The calls run in a fixed order.
 
 `src/client/setup/options.c` loads and saves the client settings with `OptionClient`.
 The client record omits the server game type field. The fields after it have different positions.
+The native client has the field **Player Name** in the options menu, for the key `name=`. The name has at most 30 letters.
+The field takes no `/`, because it starts a format code in a text of the game. The menu removes the spaces at the ends, and keeps the old name when the field is empty: the same form that the server gives a name.
+It saves a new name when the menu closes. The server gets the name when the player joins, so in a game the new name counts at the next join.
+A server that knows the account locks its name for a short time after the player leaves, and shows the old name until the lock ends.
+The file holds the name in Windows-1252, because the original game reads the same file. A name that a text editor saved as UTF-8 loads too.
 Loading sets the voice key to V before it reads the file. Saving uses the current color, depth and stencil bits.
 
 ## Quirks
@@ -52,3 +58,8 @@ Loading sets the voice key to V before it reads the file. Saving uses the curren
 ## Account identifiers
 
 `CSteamID` clears an account identifier of 64 bits and returns its address. `ConvertToUint64` returns all 64 bits of the identifier.
+
+The options menu of the native client also has these two settings:
+
+- **Field of View** (the key `fov=`, 60 to 120, 90 by default): the angle of the view from side to side in degrees. 90 is the angle of the original game. The zoom makes the angle of the option smaller.
+- **Key Bindings** (the keys `bind_<action>=`): the key of each action (`docs/client/input.md`).

@@ -680,6 +680,24 @@ static void test_maps(void)
     make_sbc();
     memset(map.bytes + map.size - 80, 'x', 64);
     check("sbc: building name with no end", map_check_city(map.bytes, map.size) != NULL);
+    make_sbc();
+    map_int(8, 4095);
+    check("sbc: an intersection at the edge of the map", map_check_city(map.bytes, map.size) == NULL);
+    map_int(8, 4096);
+    check("sbc: an intersection outside the map", map_check_city(map.bytes, map.size) != NULL);
+    map_int(8, 0xffffffffu);
+    check("sbc: an intersection before the map", map_check_city(map.bytes, map.size) != NULL);
+    make_sbc();
+    map_int(4 + 4 + 24 + 4 + 12, 16);
+    check("sbc: a street of 16 lanes", map_check_city(map.bytes, map.size) == NULL);
+    map_int(4 + 4 + 24 + 4 + 12, 17);
+    check("sbc: a street of 17 lanes", map_check_city(map.bytes, map.size) != NULL);
+    make_sbc();
+    map_int(4 + 4 + 24 + 4 + 16, 0x7fffffffu);
+    check("sbc: a street with lanes that never end", map_check_city(map.bytes, map.size) != NULL);
+    make_sbc();
+    map_int(map.size - 80 + 64 + 8, 4096);
+    check("sbc: a building outside the map", map_check_city(map.bytes, map.size) != NULL);
     check("sbc: null", map_check_city(NULL, 10) != NULL);
 }
 
@@ -878,6 +896,41 @@ static SkinModel make_skinned(Buffer *m, int with_clip)
     return at;
 }
 
+/* A clip with one track for each of 256 joints. A reader that keeps the used joints in 64 bits refuses it, because the joint 64
+ * takes the bit of the joint 32. */
+static void test_tracks_of_256_joints(void)
+{
+    static Buffer m;
+    size_t p, clip, track;
+    int i;
+
+    make_csm2(&m, 0, 0, 0);
+    p = add_chunk(&m, m.size, "SKEL", 4 + 256 * 36);
+    put_le(m.bytes + p, 256);
+    for (i = 0; i < 256; i++)
+        put_joint(m.bytes + p + 4 + 36 * i, i - 1, i == 0 ? 0 : 0xffffffffu, 0.0f, 0.0f, 0.0f, 1.0f);
+    p += 4 + 256 * 36;
+    p = add_chunk(&m, p, "SKIN", 24);
+    for (i = 0; i < 3; i++) {
+        memset(m.bytes + p + i * 8, 0, 8);
+        m.bytes[p + i * 8 + 4] = 255;
+    }
+    p += 24;
+    clip = add_chunk(&m, p, "CLIP", 4 + 16 + 8 + 256 * 12);
+    memset(m.bytes + clip, 0, 4 + 16 + 8 + 256 * 12);
+    put_le(m.bytes + clip, 1);
+    memcpy(m.bytes + clip + 4, "walk", 4);
+    put_f32(m.bytes + clip + 20, 1.0f);
+    put_le(m.bytes + clip + 24, 256);
+    track = clip + 28;
+    for (i = 0; i < 256; i++)
+        put_le(m.bytes + track + 12 * i, (uint32_t)i);
+    m.size = track + 256 * 12;
+    check("clip: a track for each of 256 joints", media_check_csm(m.bytes, m.size, NULL) == NULL);
+    put_le(m.bytes + track + 12 * 200, 199);
+    check("clip: two tracks for the joint 199", media_check_csm(m.bytes, m.size, NULL) != NULL);
+}
+
 /* The chunk HITS: 15 floats, each from 0.05 to 0.75. */
 static void test_hits(void)
 {
@@ -1041,42 +1094,53 @@ static void test_spring(void)
     check("spring: a model with no SPRG chunk", media_check_csm(m.bytes, m.size, &view) == NULL && !view.have_spring && view.spring == NULL);
 }
 
-/* The chunk HIDE: one byte for each triangle. make_csm2 has one triangle. */
+/* The chunk HIDE of a model with one triangle: "count" masks, and the byte of the triangle. "cut" takes bytes from the end. */
+static void make_hide(Buffer *m, uint32_t count, uint32_t mask, uint8_t cover, size_t cut)
+{
+    const size_t size = 4 + (size_t)count * 4 + 1 - cut;
+    size_t at;
+    uint32_t k;
+
+    make_csm2(m, 0, 0, 0);
+    at = add_chunk(m, m->size, "HIDE", (uint32_t)size);
+    put_le(m->bytes + at, count);
+    for (k = 0; k < count; k++)
+        put_le(m->bytes + at + 4 + (size_t)k * 4, mask);
+    m->bytes[at + 4 + (size_t)count * 4] = cover;
+    m->size = at + size;
+}
+
 static void test_hide(void)
 {
     static Buffer m;
     CsmView view;
     size_t at;
 
-    make_csm2(&m, 0, 0, 0);
-    at = add_chunk(&m, m.size, "HIDE", 1);
-    m.bytes[at] = 3;
-    m.size = at + 1;
-    check("hide: good", media_check_csm(m.bytes, m.size, &view) == NULL && view.have_hide && view.hide != NULL && view.hide[0] == 3 &&
-                            view.hide_size == 1);
-    m.bytes[at] = 0;
+    make_hide(&m, 2, 0x80000001u, 2, 0);
+    check("hide: good", media_check_csm(m.bytes, m.size, &view) == NULL && view.have_hide && view.hide_count == 2 && view.hide != NULL &&
+                            view.hide[0] == 2 && view.hide_masks[4] == 1 && view.hide_masks[7] == 0x80);
+    make_hide(&m, 1, 4, 0, 0);
     check("hide: 0 is always drawn", media_check_csm(m.bytes, m.size, &view) == NULL && view.hide[0] == 0);
-    m.bytes[at] = MEDIA_HIDE_MAX_COVER;
-    check("hide: the highest cloth number", media_check_csm(m.bytes, m.size, NULL) == NULL);
-    m.bytes[at] = MEDIA_HIDE_MAX_COVER + 1;
-    check("hide: a cloth number above the limit", media_check_csm(m.bytes, m.size, NULL) != NULL);
-    m.bytes[at] = 255;
-    check("hide: 255", media_check_csm(m.bytes, m.size, NULL) != NULL);
-    make_csm2(&m, 0, 0, 0);
-    at = add_chunk(&m, m.size, "HIDE", 2);
-    m.size = at + 2;
-    check("hide: a byte too many", media_check_csm(m.bytes, m.size, NULL) != NULL);
-    make_csm2(&m, 0, 0, 0);
-    at = add_chunk(&m, m.size, "HIDE", 0);
-    m.size = at;
+    make_hide(&m, 1, 4, 2, 0);
+    check("hide: a mask that does not exist", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    make_hide(&m, 1, 0, 1, 0);
+    check("hide: a mask with no part", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    make_hide(&m, 0, 0, 0, 0);
+    check("hide: no mask", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    make_hide(&m, 255, 1, 255, 0);
+    check("hide: 255 masks", media_check_csm(m.bytes, m.size, NULL) == NULL);
+    make_hide(&m, 256, 1, 255, 0);
+    check("hide: 256 masks", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    make_hide(&m, 1, 1, 1, 1);
     check("hide: a byte too few", media_check_csm(m.bytes, m.size, NULL) != NULL);
     make_csm2(&m, 0, 0, 0);
     at = add_chunk(&m, m.size, "HIDE", 1);
     m.bytes[at] = 1;
-    at = add_chunk(&m, at + 1, "HIDE", 1);
-    m.bytes[at] = 1;
     m.size = at + 1;
-    check("hide: the same chunk twice", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    check("hide: the layout of before", media_check_csm(m.bytes, m.size, NULL) != NULL);
+    make_hide(&m, 1, 1, 1, 0);
+    put_le(m.bytes + m.size - 9, 0x40000001u);
+    check("hide: a count that overflows", media_check_csm(m.bytes, m.size, NULL) != NULL);
     make_csm2(&m, 0, 0, 0);
     check("hide: a model with no HIDE chunk", media_check_csm(m.bytes, m.size, &view) == NULL && !view.have_hide && view.hide == NULL);
 }
@@ -1210,6 +1274,7 @@ int main(void)
     test_models();
     test_skin();
     test_hide();
+    test_tracks_of_256_joints();
     test_hits();
     test_spring();
     test_sounds();

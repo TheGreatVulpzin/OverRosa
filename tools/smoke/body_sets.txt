@@ -1,0 +1,21 @@
+# One body in two sizes and with two sets of pictures (S5d). The mod holds the models, the pictures model/ds_N.png and the set model/ds_N_skin1.png. Run:
+#   python -I tools/smoke_script.py tools/smoke/body_sets.txt --files work/avatar/sets --game work/orig_game
+# The Demo gives the indexes 4 to 6 to the three spawned humans. The first wears the default, the second is 1.5 times as big with the set 1, and the
+# third is 0.6 times as big. All of them stand on the floor.
+
+click Demo
+wait 40
+view third
+spawn_human 2 1
+spawn_human 4 1
+spawn_human 6 1
+wait 60
+appearance 5 1 1 1.5
+appearance 6 1 0 0.6
+freecam 90 7 1
+wait 30
+shot side
+freecam 40 9 1
+wait 30
+shot front
+leave

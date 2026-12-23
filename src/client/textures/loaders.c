@@ -227,6 +227,22 @@ int __cdecl loadtexture2(int texture, const char *path, int mipmap, int wrap_s, 
     return 1;
 }
 
+int loadtexture_once(int texture, const char *path)
+{
+    char file[ASSET_PATH_SIZE];
+
+    /* The shared rules run first, so the decoder never sees a file that the host would refuse. */
+    if (asset_path(path, file, sizeof file) < 0 || !registry_file_passes(ASSET_KIND_TEXTURE, file))
+        return 0;
+    /* The name of a file can stay the same while a mod gives other bytes. */
+    g_image_name[0] = 0;
+    if (!loadimage(path))
+        return 0;
+    texture_from_image(texture, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE, GL_LINEAR, GL_LINEAR);
+    setuptexture(texture);
+    return 1;
+}
+
 /* As loadtexture, and replace the alpha of every pixel with the alpha argument. The shared
  * image changes too. With the byte order flag set, the alpha is the low byte and is not limited
  * to a byte. */

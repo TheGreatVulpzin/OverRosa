@@ -8,13 +8,29 @@
 
 #include "../../common/wire.h"
 
+/* What the packet of a state says about itself: its sequence in the session (32 bits, a later packet has a larger one), and the point of the game
+ * when the server made it. */
+typedef struct SceneStamp {
+    uint32_t sequence;
+    int has_point;
+    WireGamePoint point;
+} SceneStamp;
+
 void scene_effect(const WireEffect *effect);
-void scene_appearance(const WireAppearance *appearance);
+void scene_appearance(const WireAppearance *appearance, const SceneStamp *stamp);
 void scene_camera(const WireCamera *camera);
 void scene_world(const WireWorld *world);
 void scene_marker(const WireMarker *marker);
-void scene_tag(const WireTag *tag);
-void scene_tag_show(const WireTagShow *show);
+void scene_tag(const WireTag *tag, const SceneStamp *stamp);
+/* A show changes only the slots that have no newer show, so a late packet changes nothing. A tag that is older than the show keeps the show. */
+void scene_tag_show(const WireTagShow *show, const SceneStamp *stamp);
+
+/* The event of the game that the client reads now made an entity (active 1) or removed it (0). "entity" is a WireLookEntity. A state that the
+ * server sent before this event is for the entity that had the index before, so it goes away. */
+void scene_entity_changed(int entity, int index, int active);
+
+/* A round started: the game set its number and starts its events at 0. The state of the entities of the round before goes away. */
+void scene_round_started(void);
 
 /* Take every scene state away. */
 void scene_clear_all(void);

@@ -1,4 +1,4 @@
-/* The use of the CPU and of the memory by the process and by the system, for the frame log (slice S13). Only Windows gives numbers: elsewhere the
+/* The use of the CPU and of the memory by the process and by the system, for the frame log. Only Windows gives numbers: elsewhere the
  * values are 0. */
 #ifndef SR_FRAME_LOG_WIN_H
 #define SR_FRAME_LOG_WIN_H

@@ -27,15 +27,15 @@ $targets = @{
     offer   = @{ Title = 'OFFER READER';             Harness = 'fuzz_offer.c';
                  Sources = 'src\common\name_rules.c src\common\asset_slots.c src\common\offer.c src\common\json_read.c' }
     request = @{ Title = 'REQUEST AND WIRE READERS'; Harness = 'fuzz_request.c';
-                 Sources = 'src\host\host_request.c src\common\json_read.c src\common\wire.c' }
+                 Sources = 'src\host\host_request.c src\common\json_read.c src\common\wire.c src\common\utf8.c' }
     head    = @{ Title = 'HTTP HEAD READER';         Harness = 'fuzz_head.c';
                  Sources = 'src\host\host_head.c' }
     media   = @{ Title = 'MODEL, SOUND, PICTURE, COMPRESSED PICTURE RULES'; Harness = 'fuzz_media.c';
                  Sources = 'src\common\media_check.c src\common\dds_decode.c src\common\item_records.c src\common\vehicle_records.c src\common\vehicle_catalog.c src\common\body_records.c src\common\body_catalog.c src\common\content_file.c src\common\name_rules.c src\common\map_check.c src\common\building_chunks.c src\common\city_chunks.c src\common\block_chunks.c src\common\chunk_file.c' }
     host    = @{ Title = 'HOST MODULE';              Harness = 'fuzz_host.c';
-                 Sources = 'src\host\host.c src\host\host_request.c src\host\host_catalog.c src\host\host_offer.c src\common\wire.c src\common\offer.c src\common\json_read.c src\common\sha256.c src\common\asset_registry.c src\common\asset_slots.c src\common\name_rules.c src\common\mod_manifest.c src\common\media_check.c src\common\map_check.c src\common\building_chunks.c src\common\city_chunks.c src\common\block_chunks.c src\common\chunk_file.c' }
+                 Sources = 'src\host\host.c src\host\host_request.c src\host\host_catalog.c src\host\host_offer.c src\common\wire.c src\common\utf8.c src\common\offer.c src\common\json_read.c src\common\sha256.c src\common\asset_registry.c src\common\asset_slots.c src\common\name_rules.c src\common\mod_manifest.c src\common\media_check.c src\common\map_check.c src\common\building_chunks.c src\common\city_chunks.c src\common\block_chunks.c src\common\chunk_file.c' }
     wire    = @{ Title = 'GAME PACKET READERS';      Harness = 'fuzz_wire.c';
-                 Sources = 'src\common\wire.c' }
+                 Sources = 'src\common\wire.c src\common\utf8.c' }
 }
 
 function Get-Order { if ($Target -eq 'all') { return @('offer', 'request', 'head', 'media', 'host', 'wire') } else { return @($Target) } }

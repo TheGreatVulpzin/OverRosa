@@ -22,6 +22,8 @@
 
 #define JOIN_ERROR_SIZE 160
 #define JOIN_HOST_SIZE 64
+/* The room for an answer: the fixed fields and the items after them. */
+#define JOIN_ANSWER_ROOM (WIRE_ANSWER_SIZE + 32)
 #define JOIN_OFFER_RETRIES 5
 /* A host with many players at once answers 503 ("busy") and the client waits and asks again. These are the most
  * tries after a 503 for one request, with JOIN_BUSY_WAIT_MS between them (about a minute in all). */
@@ -89,7 +91,7 @@ typedef struct JoinFlow {
      * answer. */
     int api;
     char session[17];
-    uint8_t answer[WIRE_ANSWER_SIZE + 8];
+    uint8_t answer[JOIN_ANSWER_ROOM];
     size_t answer_size;
     Offer offer;
     int have_offer;

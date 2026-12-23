@@ -118,9 +118,13 @@ def check_text(text):
         elif word == "appearance":
             parts = rest.split()
             try:
-                ok = 2 <= len(parts) <= 3 and 0 <= int(parts[0]) < 4096 and 0 <= int(parts[1]) <= 8 and (len(parts) < 3 or 0 <= int(parts[2]) < 8)
+                ok = 2 <= len(parts) <= 4 and 0 <= int(parts[0]) < 4096 and (0 <= int(parts[1]) <= 8 or int(parts[1]) == 255) and (len(parts) < 3 or 0 <= int(parts[2]) < 8)
+                ok = ok and (len(parts) < 4 or 0.5 <= float(parts[3]) <= 2)
             except ValueError:
                 ok = False
+        elif word == "variants":
+            match = re.fullmatch(r"(\d+) (\d+)((?: [a-z0-9_]{1,31}=[a-z0-9_]{1,31})+)", rest)
+            ok = match is not None and int(match.group(1)) < 4096 and int(match.group(2)) <= 8
         elif word == "sun":
             try:
                 ok = 0 <= float(rest) <= 90

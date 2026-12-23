@@ -36,7 +36,8 @@ static void admin_login(int player, const char *text)
     int i, found = -1;
     if (strncmp(text, "/admin ", 7) != 0 || ++p->admin_tries >= MAX_ADMIN_TRIES)
         return;
-    if (strcmp(text + 7, sr_option.password) != 0)
+    /* An empty password in the configuration means that nobody can log in, not that everybody can. */
+    if (sr_option.password[0] == '\0' || strcmp(text + 7, sr_option.password) != 0)
         return;
     for (i = 0; i < sr_numofconnections; i++) {
         if (sr_connections[i].player_id == player)

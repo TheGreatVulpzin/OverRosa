@@ -17,8 +17,10 @@
 #include "overrosa/url_winhttp.h"
 #include "packet.h"
 #include "render/draw2d.h"
+#include "render/font_letters.h"
 #include "render/text.h"
 #include "setup/asset_reload.h"
+#include "setup/game_packets.h"
 #include "setup/world_reload.h"
 #include "sr_runtime.h"
 #include "sr_version.h"
@@ -60,19 +62,15 @@ void overrosa_size_text(uint64_t bytes, char *out, size_t size)
         snprintf(out, size, "%.1f MB", (double)bytes / (1024.0 * 1024.0));
 }
 
-/* Text from a server goes to the screen only as plain printable characters. */
+/* Text from a server goes to the screen only as letters of the font, one byte for each letter. A control character becomes "?". */
 void overrosa_safe_text(const char *in, char *out, size_t size)
 {
-    size_t used = 0;
-
     if (size == 0)
         return;
-    for (; *in != 0 && used + 1 < size; in++) {
-        unsigned char c = (unsigned char)*in;
-
-        out[used++] = (c >= 0x20 && c < 0x7f) ? (char)c : '?';
-    }
-    out[used] = 0;
+    font_letters(in, out, size);
+    for (; *out != 0; out++)
+        if ((unsigned char)*out < 0x20 || *out == 0x7f)
+            *out = '?';
 }
 
 /* Cut a text into lines of at most "width" characters, at spaces when it can. Return the number of lines. */
@@ -197,6 +195,7 @@ void overrosa_join_end(OverRosaJoin *j)
     join_task_free(j->task);
     j->task = NULL;
     had_session = j->session_started || asset_core_session_active();
+    game_packets_session(NULL);
     join_flow_end(&j->flow);
     if (had_session)
         reload_files();
@@ -205,13 +204,18 @@ void overrosa_join_end(OverRosaJoin *j)
     sr_wide_items = 0;
 }
 
+int overrosa_join_is_wide(const OverRosaJoin *j)
+{
+    return j->started && join_flow_api(&j->flow) >= WIRE_API_WIDE_ITEMS;
+}
+
 int overrosa_join_packet(OverRosaJoin *j)
 {
     BsdSocket *bs = &sr_bsdsocket;
     int type;
 
     /* Every packet of the game is read with the fields of the version that the flow agreed on (net/packet.h). */
-    sr_wide_items = j->started && join_flow_api(&j->flow) >= WIRE_API_WIDE_ITEMS;
+    sr_wide_items = overrosa_join_is_wide(j);
     if (!j->started)
         return 0;
     type = wire_type(bs->recv_buf, (size_t)bs->recv_size);
@@ -228,7 +232,7 @@ void overrosa_join_game_reply(OverRosaJoin *j)
     if (j->started && !join_task_running(j->task))
         join_flow_game_reply(&j->flow);
     /* The game starts after this reply, and no later call of this module sees its packets. */
-    sr_wide_items = j->started && join_flow_api(&j->flow) >= WIRE_API_WIDE_ITEMS;
+    sr_wide_items = overrosa_join_is_wide(j);
 }
 
 int overrosa_join_owns_screen(const OverRosaJoin *j)
@@ -318,6 +322,7 @@ static void begin_consent(OverRosaJoin *j)
     for (m = 0; m < OFFER_MAX_MODS; m++)
         j->take[m] = m < j->flow.offer.mod_count;
     j->remember = 0;
+    j->total_known = 0;
     j->scroll = 0;
     j->tab = OR_TAB_MODS;
     load_icon(j);
@@ -356,6 +361,8 @@ static void finish_download(OverRosaJoin *j)
                 j->phase = OR_PHASE_FAILED;
                 return;
             }
+            /* From here the packets of the server for this session count. */
+            game_packets_session(join_flow_api(&j->flow) >= WIRE_API_ITEM_LIST ? j->flow.ring.session : NULL);
             if (j->remember)
                 offer_memory_store(j->offer_key, &j->choice, j->flow.offer.mod_count);
             j->phase = OR_PHASE_DONE;
@@ -821,31 +828,23 @@ void overrosa_join_items(OverRosaJoin *j)
 
 /* ---- the texts ---- */
 
-/* The total size of the files of the taken mods. A file that two mods share counts once. */
-static uint64_t chosen_bytes(const OverRosaJoin *j)
+/* The total size of the files of the taken mods. An offer can have a million files, so the sum is made again only when the
+ * player changes the choice. */
+static uint64_t chosen_bytes(OverRosaJoin *j)
 {
     const Offer *offer = &j->flow.offer;
-    uint64_t total = 0;
-    int m, f, n, k;
+    SessionChoice choice;
+    int m;
 
-    for (m = 0; m < offer->mod_count; m++) {
-        if (!(offer->mods[m].required || j->take[m]))
-            continue;
-        for (f = 0; f < offer->mods[m].file_count; f++) {
-            int seen = 0;
-
-            for (n = 0; n <= m && !seen; n++) {
-                if (!(offer->mods[n].required || j->take[n]))
-                    continue;
-                for (k = 0; k < offer->mods[n].file_count && (n < m || k < f); k++)
-                    if (strcmp(offer->mods[n].files[k].sha256, offer->mods[m].files[f].sha256) == 0)
-                        seen = 1;
-            }
-            if (!seen)
-                total += offer->mods[m].files[f].size;
-        }
+    memset(&choice, 0, sizeof choice);
+    for (m = 0; m < offer->mod_count; m++)
+        choice.take[m] = offer->mods[m].required || j->take[m];
+    if (!j->total_known || memcmp(&choice, &j->total_choice, sizeof choice) != 0) {
+        j->total_bytes = session_chosen_bytes(offer, &choice);
+        j->total_choice = choice;
+        j->total_known = 1;
     }
-    return total;
+    return j->total_bytes;
 }
 
 /* One row of a table of the information tab: two texts. */

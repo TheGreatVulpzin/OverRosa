@@ -14,6 +14,7 @@ EXPORTS
     SDL_GetClipboardText
     SDL_SetClipboardText
     SDL_free
+    SDL_IsTextInputActive
     SDL_GL_CreateContext
     SDL_GL_GetAttribute
     SDL_GL_SetAttribute
@@ -45,6 +46,7 @@ EXPORTS
     SDL_ShowCursor
     SDL_GetMouseState
     SDL_GetRelativeMouseState
+    SDL_GetKeyFromScancode
     SDL_GetKeyboardState
     SDL_PumpEvents
     SDL_GetNumDisplayModes

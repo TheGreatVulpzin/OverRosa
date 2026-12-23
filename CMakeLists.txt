@@ -100,7 +100,7 @@ set_property(TARGET subvulpes-client-native PROPERTY MSVC_RUNTIME_LIBRARY "Multi
 # The same executable with the automatic input and frame checks of the smoke test.
 add_executable(subvulpes-client-native-smoke EXCLUDE_FROM_ALL src/standalone/client_native_main.c
     src/platform/x87_math_client.c src/standalone/client_smoke.c src/standalone/client_smoke_net.c third_party/glee/GLee.c $<TARGET_OBJECTS:client_native>)
-target_include_directories(subvulpes-client-native-smoke PRIVATE src/include src/platform src/client src/client/native src/standalone third_party/glee)
+target_include_directories(subvulpes-client-native-smoke PRIVATE src/include src/platform src/client src/client/native src/standalone third_party/glee src/common)
 target_compile_options(subvulpes-client-native-smoke PRIVATE /arch:IA32 /W3 /utf-8)
 target_compile_definitions(subvulpes-client-native-smoke PRIVATE _CRT_SECURE_NO_WARNINGS SR_CLIENT_NATIVE SR_SMOKE SR_OVERROSA_TABLES)
 target_link_libraries(subvulpes-client-native-smoke PRIVATE opengl32 user32 gdi32 ws2_32 iphlpapi shell32 winhttp ${CL_SYSLIBS})
@@ -119,6 +119,46 @@ target_link_libraries(subvulpes-client-native-debug PRIVATE opengl32 user32 gdi3
 target_link_options(subvulpes-client-native-debug PRIVATE /LARGEADDRESSAWARE /MAP /DEBUG)
 set_target_properties(subvulpes-client-native-debug PROPERTIES OUTPUT_NAME overrosa_client_debug)
 set_property(TARGET subvulpes-client-native-debug PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
+# The packet reader that the client really runs, with the packets of the server code: the test holds the whole client. The
+# DLL files of the game load at their first call, and the test never calls them, so it runs with no game file. The second
+# program is the same with AddressSanitizer.
+foreach(variant "" "_asan")
+    if(variant STREQUAL "")
+        set(reader_objects client_native)
+        set(reader_runtime "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+        set(reader_place)
+    else()
+        set(reader_objects client_native_asan)
+        # Some installs of the build tools have the sanitizer only for the runtime in a DLL file.
+        set(reader_runtime "MultiThreadedDLL")
+        # The tables of the client take 860 MB. At a low address they cover the memory that the sanitizer needs.
+        set(reader_place /BASE:0x80000000 /DYNAMICBASE:NO)
+        add_library(client_native_asan OBJECT EXCLUDE_FROM_ALL ${CL_ADOPTED})
+        target_include_directories(client_native_asan PRIVATE $<TARGET_PROPERTY:client_native,INCLUDE_DIRECTORIES>)
+        target_compile_options(client_native_asan PRIVATE $<TARGET_PROPERTY:client_native,COMPILE_OPTIONS> /fsanitize=address)
+        target_compile_definitions(client_native_asan PRIVATE $<TARGET_PROPERTY:client_native,COMPILE_DEFINITIONS>)
+        foreach(renamed "src/net/server.c;addvoice=server_voice_slot" "src/game/game_setup.c;setupgame=server_setupgame"
+                "src/game/options.c;loadsaveoptions=server_loadsaveoptions")
+            list(GET renamed 0 renamed_file)
+            list(GET renamed 1 renamed_function)
+            set_property(SOURCE ${renamed_file} APPEND PROPERTY COMPILE_DEFINITIONS
+                "$<$<STREQUAL:$<TARGET_PROPERTY:NAME>,client_native_asan>:${renamed_function}>")
+        endforeach()
+        set_property(TARGET client_native_asan PROPERTY MSVC_RUNTIME_LIBRARY ${reader_runtime})
+    endif()
+    add_executable(test_client_reader${variant} EXCLUDE_FROM_ALL instrumentation/tests/test_client_reader.c
+        src/platform/x87_math_client.c third_party/glee/GLee.c $<TARGET_OBJECTS:${reader_objects}>)
+    target_include_directories(test_client_reader${variant} PRIVATE src/include src/platform src/client src/client/native
+        third_party/glee ${SV_REWRITTEN_INCLUDES})
+    target_compile_options(test_client_reader${variant} PRIVATE /arch:IA32 /W3 /utf-8 $<$<STREQUAL:${variant},_asan>:/fsanitize=address>)
+    target_compile_definitions(test_client_reader${variant} PRIVATE _CRT_SECURE_NO_WARNINGS SR_CLIENT_NATIVE SR_OVERROSA_TABLES)
+    target_link_libraries(test_client_reader${variant} PRIVATE opengl32 user32 gdi32 ws2_32 iphlpapi shell32 winhttp delayimp ${CL_SYSLIBS})
+    target_link_options(test_client_reader${variant} PRIVATE /LARGEADDRESSAWARE /MAP /DEBUG
+        /DELAYLOAD:SDL2.dll /DELAYLOAD:OpenAL32.dll /DELAYLOAD:libspeex.dll /DELAYLOAD:libspeexdsp.dll
+        ${reader_place})
+    set_property(TARGET test_client_reader${variant} PROPERTY MSVC_RUNTIME_LIBRARY ${reader_runtime})
+endforeach()
 
 # The native client with a guard after each datum (SR_STORAGE_GUARDS). A write past the end of a datum
 # prints its name and where the main thread is. The smoke variant drives the same scenarios.
@@ -164,7 +204,7 @@ set_source_files_properties(third_party/glee/GLee.c PROPERTIES COMPILE_OPTIONS "
 # The normal executable has its own storage and no verification sources or include paths.
 # The host module of OverRosa is part of it: it answers the rings and serves the mods (docs/server-host.md).
 set(SV_HOST_SOURCES src/server/overrosa_server.c src/host/host_net.c src/host/host.c src/host/host_head.c
-    src/host/host_request.c src/host/host_catalog.c src/host/host_offer.c src/common/wire.c src/common/offer.c
+    src/host/host_request.c src/host/host_catalog.c src/host/host_offer.c src/host/host_bodies.c src/host/host_sources.c src/common/wire.c src/common/utf8.c src/common/offer.c
     src/common/json_read.c src/common/sha256.c src/common/asset_registry.c src/common/asset_slots.c src/common/name_rules.c src/common/mod_manifest.c
     src/common/media_check.c src/common/item_records.c src/common/vehicle_records.c src/common/vehicle_catalog.c src/common/body_records.c src/common/body_catalog.c src/common/content_file.c src/common/map_check.c src/common/building_chunks.c src/common/city_chunks.c src/common/block_chunks.c src/common/chunk_file.c)
 add_executable(subvulpes-server src/standalone/main.c ${SV_STORAGE_SOURCES} src/platform/x87_math.c ${SV_REWRITTEN_SOURCES}

@@ -166,7 +166,7 @@ int getmasterserverip(void)
     if (s == (uintptr_t)(uint32_t)-1)
         return 0;
     host = (HostEnt *)os_gethostbyname("www.crypticsea.com");
-    if (!host)
+    if (!host || !host->addr_list || !host->addr_list[0])
         return 0;
     service = (ServEnt *)os_getservbyname("http", "tcp");
     memset(&addr, 0, sizeof addr);
@@ -191,6 +191,8 @@ int getmasterserverip(void)
     if (n <= 0)
         return 0;
     os_closesocket(s);
+    /* The bytes after the answer belong to an older packet. */
+    memset(bs->recv_buf + n, 0, (size_t)(RECV_LIMIT - n) + 1);
     parse_page((const char *)bs->recv_buf);
     return 1;
 }

@@ -117,7 +117,7 @@ int main(int argc, char **argv)
     ROUND("sound_here", WireSound, wire_sound_write, wire_sound_read, {47, 0, {0.0f, 0.0f, 0.0f}, 1.0f, 1.0f});
     ROUND("widget", WireWidget, wire_widget_write, wire_widget_read, {WIRE_WIDGET_MESSAGE, 1, 50, 0, "Hello"});
     ROUND("effect", WireEffect, wire_effect_write, wire_effect_read, {WIRE_EFFECT_SPARKS, 3, 0, 1.5f, {1.0f, 2.0f, 3.0f}, {0.0f, 1.0f, 0.0f}});
-    ROUND("appearance_look", WireAppearance, wire_appearance_write, wire_appearance_read, {WIRE_LOOK_HUMAN, 5, 0, 0, 0, 0, 0, 0, 0, 0, 1030});
+    ROUND("appearance_look", WireAppearance, wire_appearance_write, wire_appearance_read, {WIRE_LOOK_HUMAN, 5, 0, 0, 0, 0, 0, 0, 1030});
     ROUND("camera", WireCamera, wire_camera_write, wire_camera_read, {WIRE_CAMERA_HOLD, 0.0f, 30, {0, 0, 0}, {1.0f, 2.0f, 3.0f}, {4.0f, 5.0f, 6.0f}});
     ROUND("world_tint", WireWorld, wire_world_write, wire_world_read, {WIRE_WORLD_TINT, 1, 20, 0, {10, 20, 30, 100}});
     ROUND("world_fog", WireWorld, wire_world_write, wire_world_read, {WIRE_WORLD_FOG, 1, 100, 500, {40, 50, 60, 0}});
@@ -126,10 +126,12 @@ int main(int argc, char **argv)
     ROUND("marker", WireMarker, wire_marker_write, wire_marker_read, {WIRE_MARKER_PLACE, 2, 100, {1.0f, 2.0f, 3.0f}, {255, 0, 0}, "Goal"});
     ROUND("tag", WireTag, wire_tag_write, wire_tag_read,
           {WIRE_TAG_PLACE, 3, 0, 100, {1.0f, 2.0f, 3.0f}, {255, 255, 0}, {0, 16, WIRE_STYLE_SHADOW, 255, 0}, 4, 48, 0, 0, 0, "Shop"});
+    ROUND("tag_accents", WireTag, wire_tag_write, wire_tag_read,
+          {WIRE_TAG_HUMAN, 3, 9, 100, {0.0f, 0.0f, 0.0f}, {255, 255, 0}, {0, 16, 0, 255, 0}, 0, 0, 0, 0, 0, "Capit\xc3\xa3o"});
     ROUND("text", WireText, wire_text_write, wire_text_read, {WIRE_TEXT_TITLE, 50, {255, 255, 255}, {0, 24, WIRE_STYLE_SHADOW, 255, 0}, "Welcome"});
     ROUND("tag_show", WireTagShow, wire_tag_show_write, wire_tag_show_read, {0, 4, 1});
-    ROUND("appearance", WireAppearance, wire_appearance_write, wire_appearance_read, {WIRE_LOOK_HUMAN, 5, 2, 1, 1, 0x0000000fu, 0, 0, 64});
-    ROUND("appearance_delta", WireAppearance, wire_appearance_write, wire_appearance_read, {WIRE_LOOK_HUMAN, 7, 1, 0, 0, 0, 0x4u, 0x3u, 0});
+    ROUND("appearance", WireAppearance, wire_appearance_write, wire_appearance_read, {WIRE_LOOK_HUMAN, 5, 2, 1, 1, 0x8000000fu, 64});
+    ROUND("appearance_game", WireAppearance, wire_appearance_write, wire_appearance_read, {WIRE_LOOK_HUMAN, 7, WIRE_APPEARANCE_BODY_GAME, 0, 0, 0, 0});
     ROUND("state_ack", WireStateAcks, wire_state_ack_write, wire_state_ack_read, {2, {{{WIRE_TYPE_APPEARANCE, WIRE_LOOK_HUMAN, 5}, 7}, {{WIRE_TYPE_WORLD, 0, 0}, 9}}});
     {
         /* The appearance with no item takes the default of the record: the core only. */
@@ -147,6 +149,8 @@ int main(int argc, char **argv)
         uint8_t one = 1, token[4] = {9, 8, 7, 6};
         size_t core, length;
         WireItems items;
+        const WireGamePoint point = {3, 0x0405};
+        const WireStamp stamp = {0x0102, token, &point};
 
         core = wire_appearance_write(packet, sizeof packet, &look);
         check("appearance core", core == WIRE_APPEARANCE_SIZE);
@@ -172,9 +176,10 @@ int main(int argc, char **argv)
         check("an item longer than the packet makes it bad", !wire_appearance_read(out, length + 3, &back));
         out[length] = 50;
         check("half an item makes the packet bad", !wire_appearance_read(out, length + 1, &back));
-        length = wire_stamp(packet, sizeof packet, core, core, 0x0102, token);
-        check("stamp adds sequence and token", length == core + 4 + 6 && wire_packet_items(packet, length, &items) && items.has_sequence &&
-                                                items.sequence == 0x0102 && items.has_token && memcmp(items.token, token, 4) == 0);
+        length = wire_stamp(packet, sizeof packet, core, &stamp);
+        check("stamp adds sequence, token and point", length == core + 4 + 6 + 6 && wire_packet_items(packet, length, &items) && items.has_sequence &&
+                                                items.sequence == 0x0102 && items.has_token && memcmp(items.token, token, 4) == 0 && items.has_point &&
+                                                items.point.round == 3 && items.point.event == 0x0405);
         check("the packet with a stamp still reads", wire_appearance_read(packet, length, &back));
         golden("appearance_stamped", packet, length);
         packet[core] = WIRE_ITEM_SEQUENCE;

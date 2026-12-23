@@ -106,6 +106,18 @@ uint32_t chunk_u8(ChunkCursor *cursor)
     return *cursor->at++;
 }
 
+void chunk_record(ChunkCursor *cursor, uint32_t size, uint32_t known, ChunkCursor *record)
+{
+    record->at = record->end = cursor->at;
+    if (size < known || !room(cursor, size))
+        cursor->bad = 1;
+    record->bad = cursor->bad;
+    if (cursor->bad)
+        return;
+    record->end = cursor->at + size;
+    cursor->at = record->end;
+}
+
 float chunk_f32(ChunkCursor *cursor)
 {
     uint32_t bits = chunk_u32(cursor);

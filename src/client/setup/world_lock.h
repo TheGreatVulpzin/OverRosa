@@ -1,4 +1,4 @@
-/* The two locks that let the draw and the ticks run together (slice S13). See world_lock.c. */
+/* The two locks that let the draw and the ticks run together. See world_lock.c. */
 #ifndef CL_SETUP_WORLD_LOCK_H
 #define CL_SETUP_WORLD_LOCK_H
 

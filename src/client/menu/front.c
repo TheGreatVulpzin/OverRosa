@@ -19,20 +19,21 @@
 #include "native/window_modes.h"
 #include "native/lan.h"
 #include "player.h"
-#include "setup/tick_thread.h"
-#include "setup/ab_switch.h"
 #include "server.h"
+#include "input/bindings.h"
 #include "input/key_events.h"
 #include "editor/building.h"
 #include "math/small_vectors.h"
 #include "menu/draw.h"
 #include "menu/items.h"
+#include "options.h"
 #include "render/draw2d.h"
 #include "render/glext.h"
 #include "render/lists.h"
 #include "render/models_draw.h"
 #include "render/programs.h"
 #include "render/view.h"
+#include "setup/ab_switch.h"
 #include "setup/accounts.h"
 #include "setup/build_mode.h"
 #include "setup/world_reload.h"
@@ -51,6 +52,7 @@
 #include "setup/loop.h"
 #include "setup/server_list.h"
 #include "setup/simulation.h"
+#include "setup/tick_thread.h"
 #include "system.h"
 #include "../../game/player.h"
 #include "menu/mod_manager_menu.h"
@@ -70,6 +72,7 @@
 #define GL_VERSION 0x1f02
 #define GL_EXTENSIONS 0x1f03
 
+#define PLAYER_NAME_MAX 30 /* the letters of a name in config.txt (see options.c) */
 enum { OPTION_KEY = 1, OPTION_TEXT = 4, OPTION_INT = 6, OPTION_TOGGLE = 10, OPTION_CHOICE = 11,
        OPTION_SLIDER = 19 };
 
@@ -110,15 +113,21 @@ static int menu_open(void)
 #define RESEND_MS 100
 #define RESEND_LIMIT 5
 
-/* Send the connect request: the version, the name of the player and its account id. */
-static void send_connect_request(void)
+/* Send the connect request: the version, the name of the player and its account id. The name has 32 bytes, in the letters that the server can
+ * give to the other players. */
+static void send_connect_request(const OverRosaJoin *overrosa)
 {
-    char kind = CONNECT_REQUEST;
+    char kind = CONNECT_REQUEST, name[0x20];
+    int i;
+
+    sr_wide_items = overrosa_join_is_wide(overrosa);
+    for (i = 0; i < (int)sizeof name; i++)
+        name[i] = (char)wire_letter(sr_data_option.name[i]);
 
     resetsendpacket();
     cs_pwrite(&kind, 1, 1);
     pbitwrite((const uint32_t *)&sr_data_currentversion, 8);
-    cs_pwrite(sr_data_option.name, 1, 0x20);
+    cs_pwrite(name, 1, sizeof name);
     cs_pwrite(&cl_data_client_account_id[0], 4, 1);
     cs_pwrite(&cl_data_client_account_id[1], 4, 1);
     sendpacket(sr_data_server.address, sr_data_server.port);
@@ -131,19 +140,24 @@ static void send_connect_request(void)
 static int read_connect_replies(OverRosaJoin *overrosa)
 {
     int connected = 0;
-    char kind;
 
     while (recvpacket() > 0) {
+        char kind = 0;
+
         if (overrosa_join_packet(overrosa))
             continue;
         cs_pread(&kind, 1, 1);
-        if (kind == CONNECT_REPLY && overrosa_join_allows_join(overrosa)) {
-            overrosa_join_game_reply(overrosa);
+        if (kind == CONNECT_REPLY && packet_is_from((uint32_t)sr_data_server.address, (uint16_t)sr_data_server.port) &&
+            overrosa_join_allows_join(overrosa)) {
             cs_pread(&sr_data_area_sector.client_game_id, 4, 1);
             pbitread((uint32_t *)&sr_data_game.gametype, 4);
             pbitread((uint32_t *)&sr_data_game.round_mode, 4);
             unpackangle(&sr_data_game.start_angle_a, 16);
             unpackangle(&sr_data_game.start_angle_b, 16);
+            /* A short reply starts no game. The client asks again. */
+            if (packet_failed())
+                continue;
+            overrosa_join_game_reply(overrosa);
             connected = 1;
         }
     }
@@ -155,15 +169,13 @@ static int read_connect_replies(OverRosaJoin *overrosa)
  * after the first request: the OverRosa screens (consent, download) take the place of this screen, and
  * the request is not sent while they are on. The files of the server are in use for the game, and they
  * go away when the player leaves it. */
-void __cdecl connectmenu(void)
+static void connect_and_play(void)
 {
     int connected = 0;
     uint32_t last;
     OverRosaJoin overrosa;
 
-    /* A build that cannot join a server sends nothing. */
-    if (client_join_blocked())
-        return;
+    sr_format_lost = 0;
     resetmenuitems();
     overrosa_join_begin(&overrosa);
     last = SDL_GetTicks();
@@ -196,7 +208,7 @@ void __cdecl connectmenu(void)
             else
                 last = SDL_GetTicks();
             if (overrosa_join_allows_join(&overrosa))
-                send_connect_request();
+                send_connect_request(&overrosa);
         }
         connected = read_connect_replies(&overrosa);
     }
@@ -208,6 +220,17 @@ void __cdecl connectmenu(void)
     }
     overrosa_join_end(&overrosa);
     resetmenuitems();
+}
+
+void __cdecl connectmenu(void)
+{
+    /* A build that cannot join a server sends nothing. */
+    if (client_join_blocked())
+        return;
+    connect_and_play();
+    /* The server talks another format than the one of the handshake: one more join asks for it again. A second loss goes back to the menu. */
+    if (sr_format_lost && cl_data_audio_menu_back == 0)
+        connect_and_play();
 }
 
 /* --- notsupportedmenu --- */
@@ -306,7 +329,7 @@ void __cdecl usermenu(void)
             int user = page * USERS_PER_PAGE + i;
 
             if (user < sr_data_accounts.count) {
-                drawtext(sr_data_accounts.records[user].name, 4.0f, y, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
+                drawtext(sr_data_accounts.records[user].name, 4.0f, y, 16.0f, 0x40, 1.0f, 1.0f, 1.0f, 1.0f);
                 drawtext("/i", 320.0f, y, 16.0f, 2, 1.0f, 1.0f, 1.0f, 1.0f, sr_data_accounts.records[user].money);
                 y = (float)(y + 16.0);
             }
@@ -455,7 +478,7 @@ static int options_current_mode(void)
 /* Make the items of one frame. The mode list shows a page of eight modes. Only modes of 640
  * pixels or more and 32 bits show. The test of a mode reads the record before the test of the
  * count, so the last page reads records past the list. */
-static void options_items(int *fullscreen, int *page, int *mode)
+static void options_items(int *fullscreen, int *page, int *mode, int *open_keys)
 {
     float y = 124.0f;
     int i;
@@ -497,6 +520,12 @@ static void options_items(int *fullscreen, int *page, int *mode)
             y = (float)(y + 20.0);
         }
     }
+#ifdef SR_CLIENT_NATIVE
+    /* The server gets the name when the player joins, so in a game a new name counts at the next join. */
+    createmenubutton(sr_data_game.running != 0 ? "Player Name (next join)" : "Player Name", 512.0f, 200.0f, 160.0f, 20.0f, 16.0f, 0, 1.0f, 1.0f,
+                     1.0f, 1.0f);
+    setmenuitem(OPTION_TEXT, sr_data_option.name, PLAYER_NAME_MAX);
+#endif
     createmenubutton("Port", 512.0f, 240.0f, 160.0f, 20.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(OPTION_INT, &sr_data_option.port, 8);
     createmenubutton("Bandwidth", 512.0f, 280.0f, 160.0f, 20.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
@@ -509,6 +538,13 @@ static void options_items(int *fullscreen, int *page, int *mode)
     /* The address of the master server. Empty: the game asks the web page of the master server. */
     createmenubutton("Master Server IP", 512.0f, 400.0f, 160.0f, 20.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(OPTION_TEXT, sr_master_override, MASTER_OVERRIDE_SIZE - 1);
+    createmenubutton("Key Bindings", 512.0f, 440.0f, 160.0f, 20.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(OPTION_CHOICE, open_keys, 1);
+    /* The angle from side to side in degrees. It counts at once. */
+    createmenubutton("Field of View", 320.0f, 200.0f, 160.0f, 20.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(OPTION_SLIDER, &cl_fov, FOV_MIN, FOV_MAX, FOV_STEP);
+#else
+    (void)open_keys;
 #endif
     createmenubutton("Sound Volume", 320.0f, 240.0f, 160.0f, 20.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(OPTION_SLIDER, &sr_data_option.soundvolume, 0, 100, 10);
@@ -609,16 +645,62 @@ static void options_apply(int mode, int start_mode, int fullscreen)
     reactivategame();
 }
 
+#ifdef SR_CLIENT_NATIVE
+/* A slash starts a format code in a text of the game, so a typed slash goes away at once. While the field is open, its text is in the text
+ * input, and the ends of the selection stay at their letters. */
+static void options_drop_slashes(void)
+{
+    char *typed = cl_data_textinput_text;
+    char *slash;
+
+    if (strchr(sr_data_option.name, '/') == NULL || strcmp(sr_data_option.name, typed) != 0)
+        return;
+    while ((slash = strchr(typed, '/')) != NULL) {
+        int at = (int)(slash - typed);
+
+        memmove(slash, slash + 1, strlen(slash));
+        if (cl_data_textinput_start > at)
+            cl_data_textinput_start--;
+        if (cl_data_textinput_end > at)
+            cl_data_textinput_end--;
+    }
+    strcpy(sr_data_option.name, typed);
+}
+
+/* Give the typed name the form that the server gives it (see player_names.c): no slash and no space at the ends. An empty name brings the old
+ * one back. A new name goes to config.txt at once, so a crash does not lose it. */
+static void options_keep_name(const char *old)
+{
+    char *name = sr_data_option.name;
+    size_t start = 0, length = strlen(name), i;
+
+    for (i = 0; i < length; i++)
+        if (name[i] == '/')
+            name[i] = ' ';
+    while (name[start] == ' ')
+        start++;
+    while (length > start && name[length - 1] == ' ')
+        length--;
+    memmove(name, name + start, length - start);
+    name[length - start] = 0;
+    if (name[0] == 0)
+        strcpy(name, old);
+    if (strcmp(name, old) != 0)
+        loadsaveoptions(1);
+}
+#endif
+
 /* The options menu: the screen mode, the fullscreen option, the network and sound options and
  * the driver texts. Back leaves it. Apply also keeps the options and changes the window. */
 void __cdecl optionsmenu(void)
 {
     const char *gl[3], *al[3];
-    int mode, start_mode, fullscreen, page = 0;
+    int mode, start_mode, fullscreen, page = 0, open_keys = 0;
 #ifdef SR_CLIENT_NATIVE
-    char old_master[MASTER_OVERRIDE_SIZE];
+    char old_master[MASTER_OVERRIDE_SIZE], old_name[sizeof sr_data_option.name];
 
     strcpy(old_master, sr_master_override);
+    strcpy(old_name, sr_data_option.name);
 #endif
 
     gl[0] = (const char *)glGetString(GL_VENDOR);
@@ -638,8 +720,16 @@ void __cdecl optionsmenu(void)
     options_input_names();
     resetmenuitems();
     while (cl_data_menu_items[0].pressed == 0 && cl_data_menu_items[1].pressed == 0 && cl_data_audio_menu_back == 0) {
-        options_items(&fullscreen, &page, &mode);
+        options_items(&fullscreen, &page, &mode, &open_keys);
         menu_input();
+#ifdef SR_CLIENT_NATIVE
+        options_drop_slashes();
+        if (open_keys) {
+            open_keys = 0;
+            bindingsmenu();
+            continue;
+        }
+#endif
         glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
         glClear(GL_CLEAR_BITS);
         setuptextdisplay();
@@ -662,6 +752,9 @@ void __cdecl optionsmenu(void)
             getmasterserverip();
 #endif
     }
+#ifdef SR_CLIENT_NATIVE
+    options_keep_name(old_name);
+#endif
     resetmenuitems();
 }
 
@@ -763,7 +856,7 @@ static void join_add_direct_ip(char *direct_ip)
 {
     JoinAddress *a;
 
-    if (cl_data_audio_input_blocked != 0 || direct_ip[0] == '\0')
+    if (cl_data_audio_input_blocked != 0 || direct_ip[0] == '\0' || cl_data_join_address_count >= JOIN_ADDRESS_MAX)
         return;
     a = &cl_data_join_addresses[cl_data_join_address_count];
     a->address = swap32(inet_addr(direct_ip));
@@ -983,6 +1076,9 @@ static void join_read_pong(void)
     cs_pread(s->name, 1, 0x20);
     s->name[sizeof s->name - 1] = '\0';
     cs_pread(&s->account_key, 4, 1);
+    /* A short pong adds no server. */
+    if (packet_failed())
+        return;
     cl_data_join_server_count++;
 #ifdef SR_CLIENT_NATIVE
     cl_lan_log("answer from %u.%u.%u.%u:%u name \"%s\" players %d of %d ping %d ms", IP_PARTS(s->address),
@@ -991,19 +1087,22 @@ static void join_read_pong(void)
 }
 
 /* Read the packets that came. The master list replaces the addresses from the first master
- * address. A list of 0x2000 addresses or more adds nothing, and neither does a list that does
+ * address. The client takes it only from the master server, because it sends a ping to each address of
+ * the list. A list of 0x2000 addresses or more adds nothing, and neither does a list that does
  * not fit after the LAN addresses. Return 1 when the master list came. */
 static int join_read_packets(void)
 {
     int master = 0;
-    char kind;
 
     while (recvpacket() > 0) {
+        char kind = 0;
+
         cs_pread(&kind, 1, 1);
         if (kind == PACKET_PONG)
             join_read_pong();
-        if (kind == PACKET_MASTER_LIST) {
-            int count, i;
+        if (kind == PACKET_MASTER_LIST &&
+            packet_is_from((uint32_t)sr_data_masterserver.ip, (uint16_t)sr_data_masterserver.port)) {
+            int count = 0, i;
 
             cl_data_join_address_count = cl_data_join_master_first;
             master = 1;
@@ -1012,6 +1111,8 @@ static int join_read_packets(void)
                 for (i = 0; i < count; i++) {
                     cs_pread(&cl_data_join_addresses[cl_data_join_address_count].address, 4, 1);
                     cs_pread(&cl_data_join_addresses[cl_data_join_address_count].port, 2, 1);
+                    if (packet_failed())
+                        break;
                     cl_data_join_address_count++;
                 }
             sr_data_debug.counters[0] = count;
@@ -1083,8 +1184,11 @@ void __cdecl joinmenu(void)
 
 enum {
     MAIN_EXIT, MAIN_OPTIONS, MAIN_VOICE, MAIN_JOIN, MAIN_START, MAIN_DEMO_2, MAIN_DEMO, MAIN_EDITOR,
-    MAIN_TWITTER, MAIN_WEBSITE, MAIN_MOD_MANAGER
+    MAIN_GITHUB, MAIN_WEBSITE, MAIN_MOD_MANAGER
 };
+
+/* The page of the project, for the GitHub button. */
+#define PROJECT_PAGE "https://github.com/TheGreatVulpzin/OverRosa"
 
 #define KEY_O 0x12
 #define KEY_V 0x19
@@ -1201,6 +1305,7 @@ static int main_setup(void)
 }
 
 /* Make the items of one frame: a column of buttons from Exit up to Editor, then the two links.
+ * A link shows its info line only under the mouse, as a tooltip.
  * Without debugit the Editor item is empty, so the item numbers stay the same. The button Mod Manager is
  * the last item, so the numbers of the others stay. It sits above Voice Options, and the buttons above it move up one row. */
 static void main_items(void)
@@ -1229,10 +1334,12 @@ static void main_items(void)
         createmenubutton("Editor", 512.0f, y, 192.0f, 32.0f, 16.0f, 1, 1.0f, 1.0f, 1.0f, 1.0f);
         setmenuitem(OPTION_KEY, KEY_E);
     }
-    createmenubutton("Twitter", 1020.0f, 636.0f, 96.0f, 96.0f, 16.0f, 10, 1.0f, 1.0f, 1.0f, 1.0f);
-    setmenuitem(OPTION_LINK, 0, sr_data_texturelist.twitter);
+    createmenubutton("GitHub", 1008.0f, 620.0f, 64.0f, 64.0f, 16.0f, 10, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuitem(OPTION_LINK, 0, sr_data_texturelist.github);
+    setmenuiteminfo("Access our GitHub", 1008.0f, 548.0f, 14.0f, 10, 1.0f, 1.0f, 1.0f, 1.0f);
     createmenubutton("CrypticSea", 4.0f, 636.0f, 192.0f, 96.0f, 16.0f, 8, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(OPTION_LINK, 0, sr_data_texturelist.logo);
+    setmenuiteminfo("Original Game and Assets by Cryptic Sea", 10.0f, 532.0f, 14.0f, 8, 1.0f, 1.0f, 1.0f, 1.0f);
     createmenubutton("Mod Manager", 512.0f, mods_y, 192.0f, 32.0f, 16.0f, 1, 1.0f, 1.0f, 1.0f, 1.0f);
 }
 
@@ -1315,7 +1422,7 @@ static void main_scene(void)
 
 /* Run the item that the player pressed. Start (and the demos) begin a game on this machine:
  * Demo is game type 0, Demo 2 game type 2, Start opens the host screen with game type 3. A
- * link opens its web page and also leaves the menu. */
+ * link opens its web page, and the menu stays open. */
 static void main_actions(void)
 {
     const MenuItem *items = cl_data_menu_items;
@@ -1351,15 +1458,13 @@ static void main_actions(void)
         modmanagermenu();
     if (items[MAIN_OPTIONS].pressed != 0)
         optionsmenu();
-    if (items[MAIN_TWITTER].pressed != 0) {
-        launchwebpage("www.twitter.com/crypticsea");
-        cl_data_menu_items[MAIN_EDITOR].pressed = 0;
-        cl_data_menu_items[MAIN_EXIT].pressed = 1;
+    if (items[MAIN_GITHUB].pressed != 0) {
+        cl_data_menu_items[MAIN_GITHUB].pressed = 0;
+        launchwebpage(PROJECT_PAGE);
     }
     if (items[MAIN_WEBSITE].pressed != 0) {
-        launchwebpage("www.crypticsea.com");
-        cl_data_menu_items[MAIN_TWITTER].pressed = 0;
-        cl_data_menu_items[MAIN_EXIT].pressed = 1;
+        cl_data_menu_items[MAIN_WEBSITE].pressed = 0;
+        launchwebpage("https://www.crypticsea.com");
     }
     if (sr_data_debugit != 0 && cl_data_audio_input_blocked == 0) {
         if (cl_data_keyboard[KEY_A] != 0)
@@ -1407,8 +1512,7 @@ void __cdecl mainmenu(void)
         getaudioinput(0);
         setuptextdisplay();
         drawtext("OverRosa", 512.0f, 160.0f, 20.0f, 1, 1.0f, 1.0f, 1.0f, 1.0f);
-        drawtext("ALPHA /i", 512.0f, 184.0f, 12.0f, 1, 1.0f, 1.0f, 1.0f, 1.0f, sr_data_currentversion);
-        drawtext("/s", 512.0f, 616.0f, 10.0f, 1, 1.0f, 1.0f, 1.0f, 1.0f, SR_VERSION_TEXT);
+        drawtext("/s", 512.0f, 184.0f, 12.0f, 1, 1.0f, 1.0f, 1.0f, 1.0f, SR_VERSION_TEXT);
         if (sr_data_debugit != 0)
             drawtext("DEBUG", 512.0f, 196.0f, 20.0f, 1, 1.0f, 1.0f, 1.0f, 1.0f);
         menu_show(24);

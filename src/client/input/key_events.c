@@ -26,7 +26,7 @@
 #define MESSAGE_DELAY_MS 10
 #define FIRST_LETTER 0x20  /* the space */
 #ifdef SR_CLIENT_NATIVE
-#define LAST_LETTER 0x7e   /* ~: the letters of the layout that come after z ({, |, }, ~) */
+#define LAST_LETTER 0xff   /* the last letter of the fonts (Windows-1252) */
 #else
 #define LAST_LETTER 0x7a   /* z */
 #endif
@@ -54,30 +54,35 @@ enum {
 };
 
 #ifdef SR_CLIENT_NATIVE
+#include "render/font_letters.h"
+
 /* The text of the keyboard layout and the clipboard.
  *
  * The letter of a key press comes from the key code, and the shifted letter from a table of a US
  * keyboard. A key that the layout writes with AltGr or on a key that a US keyboard has not (the "/"
  * of a Brazilian ABNT2 keyboard) gives a code that the game ignores. The system also sends a text
- * event with the letters that the layout writes. This code gives those letters to the game as key
- * presses, drops the key press of the same key, and adds Ctrl+C, Ctrl+X, Ctrl+V and Ctrl+A.
+ * event with the letters that the layout writes, in UTF-8. This code gives those letters to the game as key
+ * presses, in the letters of the fonts of the game. The key press itself then writes nothing. So a dead key (the tilde
+ * before "a") writes no letter of its own. The code also adds Ctrl+C, Ctrl+X, Ctrl+V and Ctrl+A.
  * The key list and the text field are the same as before: getinputletter does not know it. */
 #define EVENT_TEXT_INPUT 0x303
 #define TEXT_OFFSET 12     /* the text of a text event, 32 bytes */
 #define CTRL_MODS 0xc0     /* the left and the right control */
 #define ALT_MODS 0x300     /* the left and the right alt (AltGr is control with the right alt) */
-#define FIRST_PRINTABLE 0x20
-#define LAST_PRINTABLE 0x7e
+#define TEXT_SIZE 32
+#define KEY_NO_CHARACTER 0x40000000 /* a key code from here on is a key with no character */
+#define DELETE_CHARACTER 0x7f
+#define NO_BREAK_SPACE 0xa0
+#define SOFT_HYPHEN 0xad
 #define QUEUE_SIZE 2048
 
 char * __cdecl SDL_GetClipboardText(void);
 int __cdecl SDL_SetClipboardText(const char *);
 void __cdecl SDL_free(void *);
+int __cdecl SDL_IsTextInputActive(void);
 
 static struct { int scancode, key; } text_queue[QUEUE_SIZE];
 static int text_head, text_tail;
-static SdlEvent held_event;
-static int has_held_event;
 
 static void queue_key(int scancode, int key)
 {
@@ -88,13 +93,20 @@ static void queue_key(int scancode, int key)
     text_tail = (text_tail + 1) % QUEUE_SIZE;
 }
 
-static void queue_text(const char *text, size_t size)
+/* Queue the letters of a UTF-8 text. A control character writes nothing. A no-break space becomes a normal
+ * space, and a soft hyphen is left out, because a player cannot see them in a name. */
+static void queue_text(const char *text)
 {
+    static char letters[QUEUE_SIZE];
     size_t i;
 
-    for (i = 0; i < size && text[i] != '\0'; i++)
-        if ((unsigned char)text[i] >= FIRST_PRINTABLE && (unsigned char)text[i] <= LAST_PRINTABLE)
-            queue_key(0, (unsigned char)text[i]);
+    font_letters(text, letters, sizeof letters);
+    for (i = 0; letters[i] != '\0'; i++) {
+        const int letter = (unsigned char)letters[i];
+
+        if (letter >= FIRST_LETTER && letter != DELETE_CHARACTER && letter != SOFT_HYPHEN)
+            queue_key(0, letter == NO_BREAK_SPACE ? ' ' : letter);
+    }
 }
 
 /* A Ctrl shortcut of a text field. The result is 1 when the key was one of them. */
@@ -117,7 +129,7 @@ static int text_shortcut(int key)
         char *clip = SDL_GetClipboardText();
 
         if (clip != NULL) {
-            queue_text(clip, strlen(clip));
+            queue_text(clip);
             SDL_free(clip);
         }
         return 1;
@@ -125,11 +137,12 @@ static int text_shortcut(int key)
     case 'c':
     case 'x':
         if (end > start) {
-            char copy[sizeof cl_data_textinput_text];
+            static char copy[sizeof cl_data_textinput_text], clip[3 * sizeof cl_data_textinput_text];
 
             memcpy(copy, cl_data_textinput_text + start, (size_t)(end - start));
             copy[end - start] = '\0';
-            SDL_SetClipboardText(copy);
+            font_letters_to_utf8(copy, clip, sizeof clip);
+            SDL_SetClipboardText(clip);
             if (key == 'x')
                 queue_key(SCAN_BACKSPACE, 0);
         }
@@ -154,29 +167,22 @@ static int poll_event(SdlEvent *event)
             text_head = (text_head + 1) % QUEUE_SIZE;
             return 1;
         }
-        if (has_held_event) {
-            *event = held_event;
-            has_held_event = 0;
-        } else if (SDL_PollEvent(event) == 0) {
+        if (SDL_PollEvent(event) == 0)
             return 0;
-        }
         if (event->type == EVENT_TEXT_INPUT) {
-            queue_text((const char *)event + TEXT_OFFSET, 32);
+            char text[TEXT_SIZE + 1];
+
+            memcpy(text, (const char *)event + TEXT_OFFSET, TEXT_SIZE);
+            text[TEXT_SIZE] = '\0';
+            queue_text(text);
             continue;
         }
         if (event->type == EVENT_KEY_DOWN) {
-            if ((event->mod & CTRL_MODS) != 0 && (event->mod & ALT_MODS) == 0) {
-                if (text_shortcut(event->key))
-                    continue;
-                return 1;
-            }
-            if (event->key >= FIRST_PRINTABLE && event->key <= LAST_PRINTABLE) {
-                /* The text event of this key comes next. It has the letter of the layout. */
-                if (SDL_PollEvent(&held_event) != 0)
-                    has_held_event = 1;
-                if (has_held_event && held_event.type == EVENT_TEXT_INPUT)
-                    continue;
-            }
+            if ((event->mod & CTRL_MODS) != 0 && (event->mod & ALT_MODS) == 0 && text_shortcut(event->key))
+                continue;
+            /* The system sends the letter of this key in a text event. With no text events, the key code is the letter. */
+            if (event->key >= FIRST_LETTER && event->key < KEY_NO_CHARACTER && SDL_IsTextInputActive() != 0)
+                event->key = 0;
         }
         return 1;
     }
@@ -185,8 +191,6 @@ static int poll_event(SdlEvent *event)
 #define poll_event SDL_PollEvent
 #endif
 
-/* Read the events of this frame. The wheel steps add to the mouse, the key presses go into
- * the key list and a quit request sets the back flag of the menus. */
 /* The buttons of the mouse that went down in the events of the frame, as an SDL button mask (left 1, middle 2, right 4). */
 static unsigned frame_mouse_downs;
 
@@ -195,20 +199,18 @@ unsigned input_frame_mouse_downs(void)
     return frame_mouse_downs;
 }
 
+/* Read the events of this frame. The wheel steps add to the mouse, the key presses go into
+ * the key list and a quit request sets the back flag of the menus. */
 void __cdecl checksystemmessages(void)
 {
     SdlEvent event;
 
-    frame_mouse_downs = 0;
     if (cl_data_message_delay != 0)
         SDL_Delay(MESSAGE_DELAY_MS);
     cl_data_key_event_count = 0;
     cl_data_key_event_next = 0;
+    frame_mouse_downs = 0;
     while (poll_event(&event) != 0) {
-        if (event.type == EVENT_WINDOW)
-            frame_log_window_event(event.pad_04[8], event.scancode, event.key);
-        if (event.type == EVENT_MOUSE_DOWN && (event.scancode & 0xff) >= 1 && (event.scancode & 0xff) <= 3)
-            frame_mouse_downs |= 1u << ((event.scancode & 0xff) - 1);
         if (event.type == EVENT_WHEEL) {
             if (event.key < 0)
                 cl_data_input_mouse.wheel_down -= event.key;
@@ -222,6 +224,10 @@ void __cdecl checksystemmessages(void)
             key->key = event.key;
             key->mod = event.mod;
         }
+        if (event.type == EVENT_WINDOW)
+            frame_log_window_event(event.pad_04[8], event.scancode, event.key);
+        if (event.type == EVENT_MOUSE_DOWN && (event.scancode & 0xff) >= 1 && (event.scancode & 0xff) <= 3)
+            frame_mouse_downs |= 1u << ((event.scancode & 0xff) - 1);
         if (event.type == EVENT_QUIT)
             cl_data_audio_menu_back = 1;
     }

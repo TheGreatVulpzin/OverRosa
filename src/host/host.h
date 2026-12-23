@@ -13,6 +13,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "body_catalog.h"
 #include "host_catalog.h"
 #include "host_offer.h"
 #include "host_request.h"
@@ -239,6 +240,13 @@ uint32_t host_peer_features(const Host *host, const HostAddress *address);
  * has no file for the number and ignores the packet. A client gets at most WIRE_SOUNDS_PER_SECOND sounds and
  * WIRE_WIDGETS_PER_SECOND widgets in one second: a call above that budget returns 0. */
 
+/* Tell the host the point of the game: the number of the round and the number of the next event (sr_game.round_number and sr_numofevents of the
+ * game). Call it before the calls below when the game made an event since the last time. One call for each tick is enough when the calls below
+ * come after the events of the tick. The host puts the point in each packet about a human, an item or an object, so a client drops the packet
+ * when the entity is gone and another one has its index. A server that never calls it sends no point: the client then drops the state of an
+ * entity only when it sees the entity go. */
+void host_set_game_point(Host *host, unsigned round, unsigned event);
+
 /* A sound of the sound registry. "place" NULL: the sound plays at the listener. Else it plays at that place in the
  * world. "gain" is from 0 to 1, "pitch" above 0 and up to 2 (1 is the normal speed). */
 size_t host_play_sound(Host *host, const HostAddress *to, const char *key, const float place[3], float gain, float pitch,
@@ -247,7 +255,8 @@ size_t host_play_sound(Host *host, const HostAddress *to, const char *key, const
 /* A widget on the screen of the client. "kind" is a WireWidgetKind, "slot" is below WIRE_WIDGET_SLOTS. "tenths"
  * is the time on the screen in tenths of a second (0 only for WIRE_WIDGET_CLEAR). "bar" is the value of a bar
  * (0 up to WIRE_WIDGET_BAR_MAX). "icon" is the key of a picture of the texture registry, for an icon. "text" is
- * printable ASCII, at most 47 characters, or NULL. */
+ * UTF-8 with no control character (utf8.h), at most 95 bytes, or NULL. A letter with an accent takes two bytes. The fonts of the game have the
+ * letters of Windows-1252. The client draws another letter without its accent, or as "?". The same is true for every text below. */
 typedef struct HostWidget {
     int kind;
     int slot;
@@ -278,32 +287,40 @@ typedef struct HostEffect {
 size_t host_show_effect(Host *host, const HostAddress *to, const HostEffect *effect, uint64_t now_ms,
                         uint8_t out[WIRE_GAME_PACKET_MAX]);
 
-/* The appearance of an entity (WireAppearance, packet 0x71): a body of the catalog of its kind (0 is the default body), a set of
- * materials, a mask of the parts (has_parts 0 keeps the default of the record) and a scale in 1/64 (0 keeps the scale of the record).
+/* The appearance of an entity (WireAppearance, packet 0x70): a body of the catalog of its kind (0 is the default body), a set of
+ * materials, a choice of variants and a scale in 1/64 (0 keeps the scale of the record). "variants" is a text as "clothes=jacket hair=short": a group
+ * that is not in the text has its default, and NULL gives all the defaults. A name that the body does not have refuses the call
+ * (host_check_variants says why). The body WIRE_APPEARANCE_BODY_GAME gives the entity the model of the game, with no skin, variants or scale.
  * "model" and "texture" are keys of a model and of a picture of a mod, or NULL for the base file (a human takes no model). The body, the skin and everything else at 0 or NULL take the appearance away. The host checks the numbers against the limits of the
- * packet and sends only to a client that named WIRE_FEATURE_APPEARANCE. The game checks the body against its own catalog. */
+ * packet and sends only to a client that named WIRE_FEATURE_APPEARANCE. Only the server chooses: no packet of a client
+ * asks for an appearance. */
 typedef struct HostAppearance {
     int entity;
     int index;
     int body;
     int skin;
-    int has_parts;
-    unsigned parts;
-    unsigned show; /* parts to add to the base: "parts", else the default of the record. 0 means none */
-    unsigned hide; /* parts to take from the base after "show". 0 means none. No bit in both */
+    const char *variants;
     int scale;
     const char *model;
     const char *texture;
 } HostAppearance;
 
+/* The bodies of the active mods, for a menu of the server: body_catalog_find gives a record with its groups and its variants, and
+ * body_catalog_number gives the number of the key "<mod>:<name>". The pointer is good until the next reload. */
+const BodyCatalog *host_bodies(const Host *host);
+
+/* Say if a text of variants is good for a body ("entity" is BODY_FOR_HUMAN and so on, "body" 0 is the default body). Return 1, or 0 with the
+ * reason in "why" (may be NULL). */
+int host_check_variants(const Host *host, int entity, int body, const char *variants, char *why, size_t why_size);
+
 size_t host_set_appearance(Host *host, const HostAddress *to, const HostAppearance *appearance, uint64_t now_ms,
                            uint8_t out[WIRE_GAME_PACKET_MAX]);
 
 /* The states that a client has not confirmed (the packet WIRE_TYPE_STATE_ACK). A state packet that a call above makes (the appearance, the
- * world, the marker and the tag) gets the item "sequence" when the client named WIRE_FEATURE_STATE_ACK, and the host keeps it. The
+ * world, the marker, the tag and the tag show) gets the item "sequence" when the client named WIRE_FEATURE_STATE_ACK, and the host keeps it. The
  * server calls host_poll_states often (every tick is fine) until it returns 0: each call gives the next packet that is due again, with the
  * address of its client in "to". The server sends the bytes to that address. The waits grow from 250 ms to 2 s. The host stops at the ack, at a
- * new state of the same key, at the end of the time of the state, when the client leaves, and after 60 s. A client holds at most 64 states.
+ * new state of the same key, at the end of the time of the state, when the client leaves, and after 60 s. A client holds at most CONTENT_STATES_PER_CLIENT states.
  * A client that did not name the feature gets each packet once, as before. */
 size_t host_poll_states(Host *host, uint64_t now_ms, HostAddress *to, uint8_t out[WIRE_GAME_PACKET_MAX]);
 
@@ -340,7 +357,7 @@ typedef struct HostMarker {
     int tenths;
     float place[3];
     int color[3];
-    const char *text; /* printable ASCII, at most 15 characters, or NULL */
+    const char *text; /* UTF-8, at most 31 bytes, or NULL */
 } HostMarker;
 
 size_t host_set_marker(Host *host, const HostAddress *to, const HostMarker *marker, uint64_t now_ms,
@@ -357,7 +374,7 @@ typedef struct HostStyle {
 } HostStyle;
 
 /* A line of text in the world: over a human, an item or an object (WireTagKind, "index" is its number in the game), or
- * at a place. "text" is printable ASCII, at most 31 characters. A kind 0 with every other field 0 clears the slot.
+ * at a place. "text" is UTF-8, at most 63 bytes. A kind 0 with every other field 0 clears the slot.
  * "slot" is 0 to 4095. The client shows and hides the tag by itself: "near_units" and "far_units" (the unit is 2 units
  * of the world, 0 is 48 units) set the distance range, "cone" (degrees, 0 is none) shows the tag only when the camera
  * looks at it, "fade" (tenths of a second) fades it in and out, and "hidden" 1 keeps it with no draw. */
@@ -385,7 +402,7 @@ size_t host_show_tags(Host *host, const HostAddress *to, int first, int count, i
                       uint8_t out[WIRE_GAME_PACKET_MAX]);
 
 /* A message on the screen of a player (WireTextKind): a title, a subtitle, an action bar line, a toast or a feed line.
- * "text" is printable ASCII, at most 95 characters. "tenths" is 1 to 600. A kind 0 with every other field 0 takes every
+ * "text" is UTF-8, at most 191 bytes. "tenths" is 1 to 600. A kind 0 with every other field 0 takes every
  * text message away. */
 typedef struct HostText {
     int kind;

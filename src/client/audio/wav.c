@@ -9,6 +9,7 @@
 
 #include "assets.h"
 #include "media_check.h"
+#include "content_limits.h"
 #include "setup/registry_reload.h"
 #include "system_libs.h"
 #include "client.h"
@@ -66,8 +67,9 @@ int wav_file_path(const char *name, char *out, size_t size)
     return length > 0 && (size_t)length < sizeof game_path && asset_path(game_path, out, size) >= 0;
 }
 
-/* The sounds that came from a file of a slot. A sound loads again when its file changes. */
-enum { TRACKED_SOUNDS = 128 };
+/* The sounds that came from a file of a slot. A sound loads again when its file changes. There is one entry for each sound, and the sounds of the
+ * registry start at CONTENT_SOUND_FIRST with a list of their own, so this list is never full. */
+enum { TRACKED_SOUNDS = CONTENT_SOUND_FIRST };
 
 typedef struct TrackedSound {
     int sound;

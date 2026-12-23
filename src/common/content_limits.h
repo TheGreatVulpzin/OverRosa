@@ -18,14 +18,19 @@
 #define CONTENT_ITEM_TYPES_WIRE 256
 #define CONTENT_NEW_ITEM_TYPES (CONTENT_ITEM_TYPES_WIRE - CONTENT_ITEM_TYPES_BASE)
 
+/* The number of the wide format of the state and voice packets of the game: one byte after the type byte, only between two
+ * peers of the wide protocol. A change of a width of the wide format changes this number. The value is far from 0 and 1, so a
+ * packet of the original game does not look like one. */
+#define CONTENT_WIRE_WIDE_FORMAT 0xe1
+
 /* The widths of the item type in the packets. The narrow widths are the ones of the original game: a vanilla
  * client and a vanilla server use only these. The wide width is for two OverRosa peers that agree on the protocol
  * version WIRE_API_WIDE_ITEMS (docs/protocol.md). A table above the wide width needs a wider field. */
 #define CONTENT_WIRE_SHOP_TYPE_BITS 8  /* the rows of a shop (type 5 packet, menu 10) */
 #define CONTENT_WIRE_ITEM_TYPE_BITS 9  /* event 5: bits 11 to 19 of the item key */
 #define CONTENT_WIRE_ID_BITS 8         /* the human and the item of a voice slot */
-#define CONTENT_WIRE_WIDE_ID_BITS 10   /* the same two fields, between two peers of version 2 */
-#define CONTENT_WIRE_WIDE_TYPE_BITS 16 /* the same two fields, between two peers of version 2 */
+#define CONTENT_WIRE_WIDE_ID_BITS 10   /* the human of a voice slot, between two wide peers (the item has the width of an index) */
+#define CONTENT_WIRE_WIDE_TYPE_BITS 16 /* the item type in a shop row and in event 5, between two wide peers */
 
 /* The offer and the session. The offer is the text that the host sends to a client (docs/protocol.md). A file that
  * the host or the client finds over a limit is left out or refused. A limit that a hostile server could use to make the
@@ -71,8 +76,8 @@ typedef char content_batch_files_check[CONTENT_BATCH_FILES * 65 <= 16 * 1024 ? 1
 #define CONTENT_MODEL_REGISTRY_END 8192
 
 /* Items and objects (vehicles). The original game holds 1024 of each. The native build holds CONTENT_ITEMS and
- * CONTENT_OBJECTS. The index of an item or an object is a 10 bit field in the packets, and 12 bits between two peers of
- * version 2. The value with all bits set means "none" there, so the last usable index is 4094. A server uses an index
+ * CONTENT_OBJECTS. The index of an item or an object is a 10 bit field in the packets, and 12 bits between two wide
+ * peers. The value with all bits set means "none" there, so the last usable index is 4094. A server uses an index
  * of CONTENT_ITEMS_BASE or CONTENT_OBJECTS_BASE or more only when every connected peer talks the wide protocol
  * (WIRE_API_WIDE_ITEMS): the original client holds 1024 of each (docs/world-limits.md). */
 #define CONTENT_ITEMS 4095
@@ -80,12 +85,12 @@ typedef char content_batch_files_check[CONTENT_BATCH_FILES * 65 <= 16 * 1024 ? 1
 #define CONTENT_OBJECTS 2048
 #define CONTENT_OBJECTS_BASE 1024
 #define CONTENT_WIRE_INDEX_BITS 10      /* an item or an object in the packets of the original game */
-#define CONTENT_WIRE_WIDE_INDEX_BITS 12 /* the same fields, between two peers of version 2 */
+#define CONTENT_WIRE_WIDE_INDEX_BITS 12 /* the same fields, between two wide peers */
 #define CONTENT_WIRE_VEHICLE_BITS 8     /* the vehicle of a human in the packets of the original game (not 10 like an index) */
 
 /* Object types. The original game holds 128 and defines 14. A record is 0x828c bytes, so the table of the native build
  * costs about 17 MB for 512 types. The type of a new object has 8 bits in event 3, and CONTENT_WIRE_WIDE_INDEX_BITS between
- * two peers of version 2. A peer of the original game gets a type of CONTENT_OBJECT_TYPES_BASE or more as type 0. */
+ * two wide peers. A peer of the original game gets a type of CONTENT_OBJECT_TYPES_BASE or more as type 0. */
 #define CONTENT_OBJECT_TYPES 512
 #define CONTENT_OBJECT_TYPES_BASE 128
 /* The types of the vehicles of the mods are CONTENT_OBJECT_TYPES_BASE plus the place in the catalog. */
@@ -110,10 +115,15 @@ typedef char content_batch_files_check[CONTENT_BATCH_FILES * 65 <= 16 * 1024 ? 1
 /* The skinned body of the humans (S5c). A body has up to CONTENT_SKIN_PARTS parts, each with a model and a texture. Each of the first
  * CONTENT_SKIN_HUMANS humans has its own copy of the models, because the vertices of a human differ from frame to frame. The slots follow the
  * models of the vehicle types. The textures are shared and follow the textures of the extra humans. */
-#define CONTENT_SKIN_PARTS 8
+#define CONTENT_SKIN_PARTS 32
+/* The groups of parts of a body, and the variants of a group (body_records.h). Each variant is one part or more, so the parts are the real limit. */
+#define CONTENT_BODY_GROUPS 16
+#define CONTENT_BODY_VARIANTS 16
 #define CONTENT_SKIN_HUMANS 16
-/* The bodies of one kind that a client loads (the same as BODY_CATALOG_MAX), and the textures of their parts: one for each body and part. */
+/* The bodies of one kind that a client loads (the same as BODY_PER_KIND), and the sets of pictures of one body: set 0 is the set of the model.
+ * There is a texture for each body, part and set. */
 #define CONTENT_SKIN_BODIES 8
+#define CONTENT_SKIN_SETS 8
 #define CONTENT_MODEL_TABLE (CONTENT_MODEL_VEHICLE_FIRST + CONTENT_NEW_VEHICLE_TYPES)
 #define CONTENT_MODEL_SKIN_FIRST CONTENT_MODEL_TABLE
 /* A second set of models for each human, after the first sets: the whole body that casts the shadow while the visible body has holes
@@ -123,7 +133,19 @@ typedef char content_batch_files_check[CONTENT_BATCH_FILES * 65 <= 16 * 1024 ? 1
 #define CONTENT_MODEL_HUMAN_FIRST CONTENT_MODEL_REGISTRY_END
 #define CONTENT_TEXTURE_HUMAN_FIRST CONTENT_TEXTURE_REGISTRY_END
 #define CONTENT_TEXTURE_SKIN_FIRST CONTENT_TEXTURE_END
-#define CONTENT_TEXTURE_TABLE_SKIN (CONTENT_TEXTURE_SKIN_FIRST + CONTENT_SKIN_BODIES * CONTENT_SKIN_PARTS)
+#define CONTENT_TEXTURE_TABLE_SKIN (CONTENT_TEXTURE_SKIN_FIRST + CONTENT_SKIN_BODIES * CONTENT_SKIN_PARTS * CONTENT_SKIN_SETS)
+
+/* The chunks after the body of a map file (block_chunks.h, building_chunks.h, city_chunks.h). A city can give a role to each building that it can
+ * hold. The bytes hold the full lists with their longest names, and leave room for the chunks of a later version. */
+#define CONTENT_CITY_BUILDINGS 1024
+#define CONTENT_CITY_ROLES CONTENT_CITY_BUILDINGS
+#define CONTENT_CITY_PLACES 1024
+#define CONTENT_CITY_SPAWNS 1024
+#define CONTENT_CITY_TRAILER_BYTES (512 * 1024)
+#define CONTENT_BLOCK_PARTS 64
+#define CONTENT_BLOCK_TRAILER_BYTES (64 * 1024)
+#define CONTENT_MAP_ANCHORS 64
+#define CONTENT_MAP_META 32
 
 /* Models: the arrays of the model in work hold this many vertices and triangles. setupmodel keeps the render vertices of a model
  * above 8192 triangles in an array of its own. */

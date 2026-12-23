@@ -19,8 +19,12 @@
 #define sr_voice_channels sr_data_voice
 #define sr_view sr_data_view /* the player whose state the packet carries */
 #define NUM_CHANNELS 8
+#define OBJECT_SEATS (sizeof ((ObjectType *)0)->seats / sizeof ((ObjectType *)0)->seats[0])
 #define TIMEOUT_TICKS 0x4af
+#define FORMAT_MISSES 32 /* the packets of another format in a row that end the link */
 #define MAX_RING_FRAME 64
+#define HUMAN_SLOTS ((int)(sizeof sr_humans[0].inventory / sizeof sr_humans[0].inventory[0]))
+#define SLOT_ITEMS ((int)(sizeof sr_humans[0].inventory[0].items / sizeof sr_humans[0].inventory[0].items[0]))
 
 /* Read bits as a number where all bits set mean -1. */
 static void read_or_none(int *dst, uint32_t *tmp, uint32_t bits)
@@ -80,7 +84,7 @@ static void read_event_body(Event *ev, uint32_t *tmp, uint32_t *tmp2)
         pbitreadnego((uint32_t *)&ev->attach_id, ib);
         pbitread((uint32_t *)&ev->range_mode, 4);
         for (i = 0; i < ev->param; i++) {
-            pbitread(tmp, 7);
+            pbitread(tmp, wire_letter_bits());
             ev->message[i] = (char)*tmp;
         }
         ev->message[ev->param] = '\0';
@@ -115,7 +119,7 @@ static void read_event_body(Event *ev, uint32_t *tmp, uint32_t *tmp2)
         read_raw(&ev->attach_id);
         pbitread((uint32_t *)&ev->range_mode, 16);
         for (i = 0; i < 31; i++) {
-            pbitread(tmp, 7);
+            pbitread(tmp, wire_letter_bits());
             ev->message[i] = (char)*tmp;
         }
         ev->message[31] = '\0';
@@ -238,31 +242,47 @@ static void place_bone(Human *hm, int b)
     bone->pos.z = (float)(d.z * bone->rot[2].z + bone->pos.z);
 }
 
+/* The count of a list. A packet that ends before it has no list. */
+static int read_count(void)
+{
+    uint32_t count = 0;
+    pbitread(&count, 8);
+    return (int)count;
+}
+
+/* Each list stops at the first record that the packet does not hold. */
 static void read_humans(ObjectPacket *op, uint32_t *id, uint32_t *kind)
 {
     uint32_t tmp = 0;
-    int i, b;
-    pbitread((uint32_t *)&op->num_humans, 8);
+    int i, b, vehicle = -1;
+    op->num_humans = read_count();
     for (i = 0; i < op->num_humans; i++) {
         Human *hm;
+        uint32_t seat = 0, health = 0, bleeding = 0;
         pbitread(id, 10);
         pbitread(kind, 1);
         /* A server sends the index, so it can be any number of the field. The rest of the packet has no sure place after a
          * bad index, so the reader stops (the same in the readers of the objects and of the items). */
-        if (*id >= SR_HUMAN_CAPACITY) {
+        if (packet_failed() || *id >= SR_HUMAN_CAPACITY) {
             op->num_humans = i;
             return;
         }
         if (*kind != 0)
             continue;
         hm = &sr_humans[*id];
-        read_or_none(&hm->vehicle_id, &tmp, wire_vehicle_bits());
-        if ((uint32_t)hm->vehicle_id >= SR_OBJECT_CAPACITY && hm->vehicle_id != -1)
-            hm->vehicle_id = -1;
-        pbitread((uint32_t *)&hm->vehicle_seat, 4);
-        pbitread((uint32_t *)&hm->health, 7);
-        hm->health -= 10;
-        pbitread((uint32_t *)&hm->bleeding, 1);
+        read_or_none(&vehicle, &tmp, wire_vehicle_bits());
+        pbitread(&seat, 4);
+        pbitread(&health, 7);
+        pbitread(&bleeding, 1);
+        if (packet_failed()) {
+            op->num_humans = i;
+            return;
+        }
+        /* The fields are wider than the tables, so a server could name a vehicle or a seat that does not exist. */
+        hm->vehicle_id = (uint32_t)vehicle < SR_OBJECT_CAPACITY ? vehicle : -1;
+        hm->vehicle_seat = seat < OBJECT_SEATS ? (int)seat : 0;
+        hm->health = (int)health - 10;
+        hm->bleeding = (int)bleeding;
         hm->net_tick_prev = hm->net_tick;
         hm->net_pos_prev = hm->net_pos;
         hm->net_tick = sr_game_ticks;
@@ -287,12 +307,12 @@ static void read_objects(ObjectPacket *op, uint32_t *id, uint32_t *mode)
 {
     uint32_t raw = 0;
     int i, k;
-    pbitread((uint32_t *)&op->num_objects, 8);
+    op->num_objects = read_count();
     for (i = 0; i < op->num_objects; i++) {
         Object *ob;
         pbitread(id, wire_index_bits());
         pbitread(mode, 2);
-        if (*id >= SR_OBJECT_CAPACITY) {
+        if (packet_failed() || *id >= SR_OBJECT_CAPACITY) {
             op->num_objects = i;
             return;
         }
@@ -335,11 +355,11 @@ static void read_items(ObjectPacket *op)
 {
     uint32_t id = 0, cash = 0;
     int i;
-    pbitread((uint32_t *)&op->num_items, 8);
+    op->num_items = read_count();
     for (i = 0; i < op->num_items; i++) {
         Item *it;
         pbitread(&id, wire_index_bits());
-        if (id >= SR_ITEM_CAPACITY) {
+        if (packet_failed() || id >= SR_ITEM_CAPACITY) {
             op->num_items = i;
             return;
         }
@@ -358,10 +378,14 @@ static void read_cityobjects(ObjectPacket *op)
 {
     uint32_t id = 0, raw = 0;
     int i;
-    pbitread((uint32_t *)&op->num_cityobjects, 8);
+    op->num_cityobjects = read_count();
     for (i = 0; i < op->num_cityobjects; i++) {
         CityObjectRec *rec;
         pbitread(&id, 10);
+        if (packet_failed()) {
+            op->num_cityobjects = i;
+            return;
+        }
         rec = &sr_cityobjects[id];
         rec->active = 1;
         rec->type = 2;
@@ -385,23 +409,22 @@ void unpackobjectpacket(void)
 }
 
 /* The server sends the inventory of a human as a list in each slot. The client rebuilds the
- * lists from the items: each item that a human holds goes in its slot. */
+ * lists from the items: each item that a human holds goes in its slot. The human and the slot of an item come from
+ * the server, so an item with a place that does not exist, or in a full slot, is in no list. */
 static void rebuild_inventories(void)
 {
     int h, i;
     for (h = 0; h < SR_HUMAN_CAPACITY; h++) {
-        if (sr_humans[h].active != 0) {
-            int s;
-            for (s = 0; s < 7; s++)
-                sr_humans[h].inventory[s].count = 0;
-        }
+        int s;
+        for (s = 0; s < HUMAN_SLOTS; s++)
+            sr_humans[h].inventory[s].count = 0;
     }
     for (i = 0; i < SR_ITEM_CAPACITY; i++) {
         const Item *it = &sr_items[i];
-        if (it->active != 0 && it->parent_human != -1) {
+        if (it->active != 0 && (unsigned)it->parent_human < SR_HUMAN_CAPACITY && (unsigned)it->parent_slot < (unsigned)HUMAN_SLOTS) {
             InventorySlot *slot = &sr_humans[it->parent_human].inventory[it->parent_slot];
-            slot->items[slot->count] = i;
-            slot->count++;
+            if (slot->count < SLOT_ITEMS)
+                slot->items[slot->count++] = i;
         }
     }
 }
@@ -468,6 +491,9 @@ static void read_state(int bytes)
     view = sr_view;
     pl = &sr_players[view];
     read_or_none(&pl->human_id, &tmp, 10);
+    /* The index has 10 bits, so a server can send one that is out of the table. */
+    if ((unsigned)pl->human_id >= SR_HUMAN_CAPACITY)
+        pl->human_id = -1;
     unpackangle(&pl->look_yaw, 16);
     unpackangle(&pl->look_pitch, 16);
     cs_pread(&vel.x, 4, 1);
@@ -490,9 +516,16 @@ static void read_state(int bytes)
     pbitread((uint32_t *)&pl->hud_value8, 8);
     for (k = 0; k < 7; k++) {
         int *slot = &pl->hud_inventory[k].count;
-        pbitread((uint32_t *)slot, 4);
-        for (j = 1; j <= slot[0]; j++)
-            pbitread((uint32_t *)&slot[j], 16);
+        uint32_t held = 0;
+        /* The count has 4 bits and a slot has 8 places. The values over the last place are read and dropped. */
+        pbitread(&held, 4);
+        for (j = 1; j <= (int)held; j++) {
+            uint32_t value = 0;
+            pbitread(&value, 16);
+            if (j <= SLOT_ITEMS)
+                slot[j] = (int)value;
+        }
+        slot[0] = (int)held < SLOT_ITEMS ? (int)held : SLOT_ITEMS;
     }
     sr_unpack_state_objects();
     sr_debug.net_flag = 0;
@@ -501,6 +534,9 @@ static void read_state(int bytes)
     pbitread(&index, 16);
     for (k = 0; k < (int)count; k++) {
         unpackevent((int)index);
+        /* The packet ended inside this event. The record is not whole, so the client does not count it. */
+        if (packet_failed())
+            break;
         if (sr_numofevents == index)
             sr_numofevents = (sr_numofevents + 1) & 0xffff;
         index = (index + 1) & 0xffff;
@@ -520,13 +556,16 @@ static void read_voice(void)
     int c, k;
     for (c = 0; c < NUM_CHANNELS; c++) {
         sr_voice_channel_type *ch = &sr_voice_channels[c];
-        pbitread((uint32_t *)&ch->active, 1);
+        uint32_t active = 0;
+        pbitread(&active, 1);
+        ch->active = (int)active;
         if (ch->active == 0)
             continue;
         read_or_none(&ch->human, &tmp, id_bits);
-        read_or_none(&ch->item, &tmp, id_bits);
+        read_or_none(&ch->item, &tmp, wire_voice_item_bits());
         for (k = 0; k < 4; k++) {
             pbitread(&frame, 6);
+            ch->size[frame] = 0;
             pbitread((uint32_t *)&ch->size[frame], 8);
             pbitread((uint32_t *)&ch->mode[frame], 2);
             cs_pread(ch->data[frame], ch->size[frame], 1);
@@ -535,8 +574,28 @@ static void read_voice(void)
     }
 }
 
-/* Each tick of the client: handle the packets from the server. After 0x4b0 ticks without a
- * packet the client leaves the game. */
+/* Two peers of the wide protocol put the number of the wide format after the type of a state or voice packet. A packet with
+ * another number has fields of another width, so the client drops it before it changes a value. One such packet can be an old one that comes
+ * late. Many in a row mean that the two sides do not agree on the format, so the link ends and the client joins again. */
+static int wide_format_ok(void)
+{
+    static int misses;
+    uint8_t format = 0;
+
+    if (!sr_wide_items || (cs_pread(&format, 1, 1) && format == CONTENT_WIRE_WIDE_FORMAT)) {
+        misses = 0;
+        return 1;
+    }
+    if (++misses >= FORMAT_MISSES) {
+        misses = 0;
+        sr_format_lost = 1;
+        sr_game.link_state = 3;
+    }
+    return 0;
+}
+
+/* Each tick of the client: handle the packets from the server. A packet from another address changes nothing.
+ * After 0x4b0 ticks without a packet the client leaves the game. */
 void clientrecv(void)
 {
     uint8_t type = 0xff; /* the type byte of the last packet: a short packet keeps the old one */
@@ -546,10 +605,12 @@ void clientrecv(void)
     if (sr_areasector.client_timeout > TIMEOUT_TICKS)
         sr_game.link_state = 3;
     for (n = recvpacket(); n > 0; n = recvpacket()) {
+        if (!packet_is_from((uint32_t)sr_data_server.address, (uint16_t)sr_data_server.port))
+            continue;
         cs_pread(&type, 1, 1);
         if (type == 6) {
             read_new_game();
-        } else if (type == 5) {
+        } else if (type == 5 && wide_format_ok()) {
             sr_areasector.client_timeout = 0;
             cs_pread(&gid, 4, 1);
             if ((int)gid == sr_game.round_number) {
@@ -559,7 +620,7 @@ void clientrecv(void)
                     read_state(n);
                 }
             }
-        } else if (type == 8) {
+        } else if (type == 8 && wide_format_ok()) {
             read_voice();
         }
     }

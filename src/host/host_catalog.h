@@ -42,6 +42,8 @@ typedef struct HostFile {
     char path[OFFER_PATH_SIZE];
     char sha256[65];
     uint32_t size;
+    /* The features that a client must have to use the file (HOST_FEATURE_SKIN and the others of host_request.h). */
+    int needs;
     /* The addresses of the file (urls.txt of the mod), allocated with malloc. */
     int url_count;
     char *urls[OFFER_MAX_URLS];

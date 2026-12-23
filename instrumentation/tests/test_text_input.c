@@ -26,6 +26,7 @@ static char clipboard_out[256];
 
 void __cdecl SDL_Delay(uint32_t ms) { (void)ms; }
 void __cdecl updateplayticket(void) {}
+void frame_log_window_event(int event, int data1, int data2) { (void)event; (void)data1; (void)data2; }
 int __cdecl SDL_PollEvent(void *event)
 {
     if (script_next >= script_count)
@@ -45,12 +46,15 @@ int __cdecl SDL_SetClipboardText(const char *text)
     return 0;
 }
 void __cdecl SDL_free(void *p) { free(p); }
+static int text_active = 1;
+int __cdecl SDL_IsTextInputActive(void) { return text_active; }
 
 static void reset(void)
 {
     memset(script, 0, sizeof script);
     script_count = script_next = 0;
-    text_head = text_tail = has_held_event = 0;
+    text_head = text_tail = 0;
+    text_active = 1;
     clipboard_in[0] = clipboard_out[0] = '\0';
     cl_data_textinput_text[0] = '\0';
     cl_data_textinput_start = cl_data_textinput_end = 0;
@@ -105,32 +109,53 @@ int main(void)
     reset(); text("{|}~");
     CHECK(strcmp(letters(), "{|}~") == 0, "the letters after z are accepted");
 
-    /* Letters that the font cannot show are dropped. */
-    reset(); text("a\xc3\xa7z");
-    CHECK(strcmp(letters(), "az") == 0, "a letter outside ASCII is dropped");
+    /* The accents of the layout: the letters of the font (Windows-1252). */
+    reset(); text("a\xc3\xa7z\xc3\xa3\xe2\x82\xac");
+    CHECK(strcmp(letters(), "a\xe7z\xe3\x80") == 0, "a letter with an accent is typed");
 
-    /* A key press with no text event after it (a key made by a program): the old path. */
-    reset(); key(0x05, 'b', 0);
+    /* A dead key has a key press and no text. The next key has the text of both. */
+    reset(); key(0x34, '~', 0); key(0x04, 'a', 0); text("\xc3\xa3");
+    CHECK(strcmp(letters(), "\xe3") == 0, "a dead key writes no letter of its own");
+
+    /* The key of c cedilla has a character above ASCII. */
+    reset(); key(0x33, 0xe7, 0); text("\xc3\xa7");
+    CHECK(strcmp(letters(), "\xe7") == 0, "the c cedilla key is typed once");
+
+    /* A letter that the font lacks: without its accent, or "?". */
+    reset(); text("\xc4\x83\xd0\x96");
+    CHECK(strcmp(letters(), "a?") == 0, "a letter that the font lacks has a form");
+
+    /* Bytes that are not UTF-8, and a character that shows nothing. */
+    reset(); text("a\xff" "b\xc2\xa0" "c\xc2\xad" "d\x7f");
+    CHECK(strcmp(letters(), "a?b cd") == 0, "a bad byte is a question mark, and a letter that shows nothing is left out");
+
+    /* A key press when the system sends no text events: the key code is the letter. */
+    reset(); text_active = 0; key(0x05, 'b', 0);
     {
         SdlEvent *wheel = &script[script_count++];
         wheel->type = EVENT_WHEEL;
         wheel->key = 2;
     }
     cl_data_input_mouse.wheel_up = 0;
-    CHECK(strcmp(letters(), "b") == 0 && cl_data_input_mouse.wheel_up == 2, "a key with no text event keeps its letter and the next event");
+    CHECK(strcmp(letters(), "b") == 0 && cl_data_input_mouse.wheel_up == 2, "with no text events a key writes its letter, and the next event stays");
 
     /* Return and Backspace are not text. */
     reset(); key(0x2a, 0x8, 0); key(0x28, 0xd, 0);
     CHECK(strcmp(letters(), "<!") == 0, "backspace and return still edit");
 
-    /* Ctrl+V: only the letters that the font shows. */
+    /* Ctrl+V: the letters of the font, with no line end. */
     reset(); strcpy(clipboard_in, "ab/{~\r\nz\xc3\xa7"); key(0x19, 'v', KMOD_LCTRL);
-    CHECK(strcmp(letters(), "ab/{~z") == 0, "Ctrl+V pastes the clipboard");
+    CHECK(strcmp(letters(), "ab/{~z\xe7") == 0, "Ctrl+V pastes the clipboard");
 
     /* Ctrl+C copies the selection and writes nothing. */
     reset(); strcpy(cl_data_textinput_text, "hello world"); cl_data_textinput_start = 0; cl_data_textinput_end = 5;
     key(0x06, 'c', KMOD_LCTRL);
     CHECK(strcmp(letters(), "") == 0 && strcmp(clipboard_out, "hello") == 0, "Ctrl+C copies the selection");
+
+    /* The clipboard is UTF-8. */
+    reset(); strcpy(cl_data_textinput_text, "Jo\xe3o \x80"); cl_data_textinput_start = 0; cl_data_textinput_end = 6;
+    key(0x06, 'c', KMOD_LCTRL); letters();
+    CHECK(strcmp(clipboard_out, "Jo\xc3\xa3o \xe2\x82\xac") == 0, "Ctrl+C gives the accents as UTF-8");
 
     /* Ctrl+X copies and deletes. */
     reset(); strcpy(cl_data_textinput_text, "hello world"); cl_data_textinput_start = 6; cl_data_textinput_end = 11;

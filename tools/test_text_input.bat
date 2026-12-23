@@ -11,7 +11,7 @@ cd /d "%~dp0.."
 if not exist build\text_input mkdir build\text_input
 cl /nologo /std:c11 /W3 /arch:IA32 /utf-8 /DSR_CLIENT_NATIVE /D_CRT_SECURE_NO_WARNINGS /Isrc\include /Isrc\platform /Isrc\client /Isrc\client\native /Ithird_party\glee /Isrc\common /Isrc\net /Isrc\game ^
     /Fo:build\text_input\ /Fe:build\text_input\test_text_input.exe ^
-    instrumentation\tests\test_text_input.c src\client\data\input.c src\client\data\menu.c src\client\data\editor.c > build\text_input\build.log 2>&1
+    instrumentation\tests\test_text_input.c src\client\data\input.c src\client\data\menu.c src\client\data\editor.c src\client\render\font_letters.c src\common\utf8.c > build\text_input\build.log 2>&1
 if errorlevel 1 (
     findstr /c:"error" build\text_input\build.log
     echo BUILD FAILED, see build\text_input\build.log

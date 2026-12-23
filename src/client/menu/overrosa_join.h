@@ -36,6 +36,10 @@ typedef struct OverRosaJoin {
     OverRosaPhase phase;
     /* The values that the toggles of the consent screen change. */
     int take[OFFER_MAX_MODS];
+    /* The size of the files of the choice "total_choice", when total_known is 1. */
+    uint64_t total_bytes;
+    SessionChoice total_choice;
+    int total_known;
     int remember;
     /* The tab that is on the screen (OR_TAB_MODS or OR_TAB_INFO), and the first row of the table of mods that is on it. */
     int tab;
@@ -69,6 +73,9 @@ int overrosa_join_packet(OverRosaJoin *j);
 
 /* The reply of the game (type 6) came. */
 void overrosa_join_game_reply(OverRosaJoin *j);
+
+/* Say if the two peers agreed on the wide packets (net/packet.h). The answer is final when the game may send its join. */
+int overrosa_join_is_wide(const OverRosaJoin *j);
 
 /* Say if the game may send its join, and may take a reply as the start of the game. */
 int overrosa_join_allows_join(const OverRosaJoin *j);

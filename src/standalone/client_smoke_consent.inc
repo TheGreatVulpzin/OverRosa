@@ -102,7 +102,7 @@ static int consentgame(void)
     if (!shot("main-before") || !consent_open_host(target, name) ||
         !wait_screen(consent_screen, 3, 0, 60000, "consent screen of the game server") || !shot("consent")) return 0;
     if (!consent_assert("game-no-session-before", !asset_core_session_active()) || !click("Join")) return 0;
-    if (!wait_screen(game_screen, 10, 0, START_MS, "joined game with mods") || !shot("joined")) return 0;
+    if (!wait_screen(game_screen, 10, 0, START_MS, "joined game with mods") || !joined_name(1) || !shot("joined")) return 0;
     if (!consent_assert("game-mods-in-use", asset_core_session_active() && asset_core_session_mod_count() == 2)) return 0;
     if (!leave_game(main_screen)) return 0;
     return consent_assert("game-session-off-after-leave", !asset_core_session_active()) && shot("main-after");

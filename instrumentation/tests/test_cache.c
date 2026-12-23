@@ -138,7 +138,9 @@ static void test_tampering(void)
     /* the offer has another size than the file */
     fake_start(CACHE_DEFAULT_LIMIT);
     cache_store(hash, data, sizeof data);
-    check("verify: the offer says another size", !cache_verify(hash, sizeof data + 1));
+    check("verify: the offer says a larger size", !cache_verify(hash, sizeof data + 1));
+    check("verify: the offer says a smaller size", !cache_verify(hash, sizeof data - 1));
+    check("verify: a wrong size does not remove a good file", find(path) != NULL && cache_verify(hash, sizeof data));
 
     /* a missing file */
     fake_start(CACHE_DEFAULT_LIMIT);

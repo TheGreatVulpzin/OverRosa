@@ -67,8 +67,11 @@ jobs:
           python -I tools/test_gate.py
           python -I tools/test_api_snapshot.py
           python -I tools/test_sync_check.py
+          python -I tools/test_svs_manifest.py
       - name: The API of the host module did not break (docs/api-snapshot.txt)
         run: python -I tools/api_snapshot.py
+      - name: The list of the files that a server takes is current (docs/svs-manifest.txt)
+        run: python -I tools/svs_manifest.py
 
   windows:
     runs-on: windows-latest
@@ -198,7 +201,10 @@ jobs:
         run: tools\build_server.bat
       - name: Build the native client
         shell: cmd
-        run: tools\build_native.bat subvulpes-client-native subvulpes-client-native-smoke
+        run: tools\build_native.bat subvulpes-client-native subvulpes-client-native-smoke test_client_reader
+      - name: Packet reader of the client (packets of the server code, then random changes of them)
+        shell: cmd
+        run: build\hook\test_client_reader.exe
       - name: The executables exist and show the version
         shell: pwsh
         run: |

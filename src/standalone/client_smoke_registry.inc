@@ -96,7 +96,7 @@ static int modregistry(void)
         !consent_assert("registry-packet-icon", stats->last_widget_kind == WIRE_WIDGET_ICON && stats->last_widget_value == picture) ||
         !consent_assert("registry-widgets-shown", game_packets_widget_count() == REGISTRY_WELCOME_WIDGETS) ||
         !consent_assert("registry-no-packet-ignored", stats->ignored == 0 &&
-                            stats->received == stats->sounds + stats->widgets + scene_stats()->effects + scene_stats()->looks +
+                            stats->received == stats->sounds + stats->widgets + stats->repeated + scene_stats()->effects + scene_stats()->looks +
                                                    scene_stats()->cameras + scene_stats()->tints + scene_stats()->skies +
                                                    scene_stats()->markers + scene_stats()->tags + scene_stats()->tag_shows +
                                                    scene_text_stats()->messages)) return 0;

@@ -59,7 +59,7 @@ Likely: each record holds a server key and the player `id` on that server. Needs
 | surfaces | see below | |
 | n_boxes | int | Version 2 only. |
 | boxes | n × (8 vec3 + 6 int + 1 int) | Version 2 only. Record of `0x7c` bytes. 8 corners, 6 values per face, 1 flag. Likely: collision. |
-| chunks | tag, length, data | Version 3 only, up to the end of the file, 32 KB at most: `MESH`, `META`. |
+| chunks | tag, length, data | Version 3 only, up to the end of the file, 64 KB at most: `MESH`, `META`. |
 
 Surface (record of `0x15c` bytes in memory):
 
@@ -109,7 +109,7 @@ Single file, ~1 MB. The game writes version 6. Version 7 is the OverRosa extensi
 | tiles | 1024 × 1024 bytes | Tile map. Values seen: 0, 16, 17, 18 and multiples of 16 up to 176. |
 | n_buildings | int | |
 | buildings | n × (char[64] + 4 int) | Name of the `.sbb` + `(x, y, z, rotation 0-3)`. E.g. `gunshop` at `(147, 6, 261, 2)`. |
-| chunks | tag, length, data | Version 7 only, up to the end of the file, 128 KB at most: `ROLE`, `PLCE`, `SPWN`, `META`. |
+| chunks | tag, length, data | Version 7 only, up to the end of the file, 512 KB at most: `ROLE`, `PLCE`, `SPWN`, `META`. |
 
 The `city.sbc` of 0.24b has 54 intersections, 84 streets and 39 buildings.
 

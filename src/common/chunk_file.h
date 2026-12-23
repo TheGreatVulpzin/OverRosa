@@ -2,7 +2,10 @@
  *
  * A chunk is a tag of 4 letters, a length in bytes (4 bytes) and the data. All numbers are little endian. The data
  * of a chunk starts with the version of that chunk, so a chunk can grow at its end. A reader skips a tag that it
- * does not know, so a later change adds a tag and not a version of the file. The code works on memory only and needs
+ * does not know, so a later change adds a tag and not a version of the file.
+ *
+ * A new chunk that holds a list of records starts with the version, the count and the size of a record in bytes (4 bytes each). A later version
+ * adds fields at the end of a record, and chunk_record skips the bytes that a reader does not know. The code works on memory only and needs
  * no game file. Every length is checked against the bytes that remain. */
 #ifndef SR_CHUNK_FILE_H
 #define SR_CHUNK_FILE_H
@@ -40,6 +43,9 @@ typedef struct ChunkCursor {
 void chunk_cursor(ChunkCursor *cursor, const Chunk *chunk);
 uint32_t chunk_u32(ChunkCursor *cursor);
 uint32_t chunk_u8(ChunkCursor *cursor);
+/* Start a record of "size" bytes: "record" reads this record only, and "cursor" goes to the next one. "known" is the number of bytes that the reader
+ * needs. A smaller size, or a record past the end, sets "bad" in both. */
+void chunk_record(ChunkCursor *cursor, uint32_t size, uint32_t known, ChunkCursor *record);
 /* A finite float. */
 float chunk_f32(ChunkCursor *cursor);
 /* A name: a byte of length (1 to CHUNK_NAME_MAX, or 0 when "allow_empty") and the letters a to z, the digits and the

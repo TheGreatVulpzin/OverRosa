@@ -79,6 +79,26 @@ static unsigned taken_count(const Offer *offer, const SessionChoice *choice)
     return count;
 }
 
+uint64_t session_chosen_bytes(const Offer *offer, const SessionChoice *choice)
+{
+    unsigned all = taken_count(offer, choice), at = 0;
+    unsigned char *repeat = malloc(all > 0 ? all : 1);
+    uint64_t total = 0;
+    int m, f;
+
+    if (repeat == NULL || !mark_repeats(offer, choice, repeat, all)) {
+        free(repeat);
+        return 0;
+    }
+    for (m = 0; m < offer->mod_count; m++)
+        if (choice->take[m])
+            for (f = 0; f < offer->mods[m].file_count; f++, at++)
+                if (!repeat[at])
+                    total += offer->mods[m].files[f].size;
+    free(repeat);
+    return total;
+}
+
 int session_missing(const Offer *offer, const SessionChoice *choice, SessionNeed *needs, int max, uint64_t *total_bytes)
 {
     int m, f, count = 0;

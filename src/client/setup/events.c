@@ -6,6 +6,7 @@
 #include "setup/events.h"
 #include "setup/messages.h"
 #include "setup/newspaper_line.h"
+#include "setup/scene_packets.h"
 #include "setup/asset_reload.h"
 #include "audio/sound_create.h"
 #include "render/sprites.h"
@@ -19,6 +20,7 @@
 #include "random.h"
 #include "sr_os.h"
 #include "vectors.h"
+#include <limits.h>
 #include <string.h>
 
 enum {
@@ -37,7 +39,8 @@ enum {
     DAMAGE_REMOVE = 3, DAMAGE_FACE_REMOVE = 4, DAMAGE_FACE_REPAIR = 5,
     HIT_WALL = 0, HIT_BODY = 1, HIT_METAL = 2, HIT_BLOOD = 3,
     MODEL_CASING = 0, MODEL_DEBRIS = 1,
-    MESSAGE_NEWS = 3, MESSAGE_EXTRA = 4, TICKS_PER_SECOND = 60
+    MESSAGE_PLAYER = 0, MESSAGE_HUMAN = 1, MESSAGE_ITEM = 2, MESSAGE_NEWS = 3, MESSAGE_EXTRA = 4,
+    TICKS_PER_SECOND = 60, NO_TEAM = -1
 };
 
 #define CASING_SPEED 0.01666666753590107f
@@ -132,7 +135,11 @@ static void event_object_damage(const Event *event)
         if (!sr_server) object->health = event->attach_id;
         break;
     case DAMAGE_REMOVE:
-        if (!sr_server) object->active = 0;
+        if (!sr_server) {
+            if (object->active)
+                scene_entity_changed(WIRE_LOOK_OBJECT, event->param, 0);
+            object->active = 0;
+        }
         break;
     }
 }
@@ -149,6 +156,8 @@ static void event_object(const Event *event)
     /* The type has 8 bits on the wire and the table holds 128: a server must not choose an index outside it. */
     if ((unsigned)event->attach_type >= SR_OBJECTTYPE_CAPACITY)
         return;
+    if (!object->active)
+        scene_entity_changed(WIRE_LOOK_OBJECT, event->param, 1);
     object->active = 1;
     object->health = OBJECT_HEALTH;
     object->type = event->attach_type;
@@ -172,6 +181,8 @@ static void event_item(const Event *event)
     item = &sr_items[(unsigned)event->param & ITEM_INDEX_MASK];
     was_active = item->active;
     item->active = (event->param >> SR_ITEM_KEY_BITS) & 1;
+    if ((item->active != 0) != (was_active != 0))
+        scene_entity_changed(WIRE_LOOK_ITEM, (int)((unsigned)event->param & ITEM_INDEX_MASK), item->active);
     if (item->active && !was_active)
         item->pos.x = item->pos.y = item->pos.z = 0.0f;
 #ifdef SR_OVERROSA_TABLES
@@ -198,8 +209,10 @@ static void event_player(const Event *event)
     player->active = (event->param >> 9) & 1;
     if (!player->active) return;
     player->is_bot = (event->param >> 8) & 1;
+    /* The team has 6 bits, and it is the index of a stock and of a color. */
     player->team = (event->param >> 10) - 1;
-    player->human_id = event->attach_type;
+    if (player->team >= (int)(sizeof sr_data_market.stocks / sizeof sr_data_market.stocks[0])) player->team = NO_TEAM;
+    player->human_id = (unsigned)event->attach_type < SR_HUMAN_CAPACITY ? event->attach_type : -1;
     player->money = event->attach_id;
     player->look_a = (unsigned)event->range_mode & 3;
     player->look_b = (event->range_mode >> 2) & 7;
@@ -228,6 +241,8 @@ static void event_human(const Event *event)
     if ((unsigned)event->param >= SR_HUMAN_CAPACITY)
         return;
     human = &sr_humans[event->param];
+    if ((human->active != 0) != (event->attach_type != 0))
+        scene_entity_changed(WIRE_LOOK_HUMAN, event->param, event->attach_type != 0);
     human->active = event->attach_type;
     if (!human->active) {
         if (owner != -1) sr_players[owner].human_id = -1;
@@ -339,6 +354,15 @@ static void event_block_damage(const Event *event)
     if (!sr_server) area_interior_setblock(area, x, y, z, word);
 }
 
+/* The target of a message is the player, the human or the item that speaks, or -1 for none. The field has more numbers
+ * than the tables, and the chat and the bubbles use the target as an index for as long as the message shows. */
+static int message_target_exists(int kind, int target)
+{
+    unsigned capacity = kind == MESSAGE_PLAYER ? sizeof sr_players / sizeof sr_players[0] :
+                        kind == MESSAGE_HUMAN ? SR_HUMAN_CAPACITY : kind == MESSAGE_ITEM ? SR_ITEM_CAPACITY : UINT_MAX;
+    return target == -1 || (unsigned)target < capacity;
+}
+
 /* Apply each event before advancing the ring cursor with word wrap. */
 void client_eventsimulation(void)
 {
@@ -391,13 +415,17 @@ void client_eventsimulation(void)
         case EVENT_BLOCK_DAMAGE: event_block_damage(event); break;
         case EVENT_MESSAGE:
             if (sound_is_recent(event) || event->attach_type == MESSAGE_NEWS) {
-                if (event->attach_type < MESSAGE_NEWS || event->attach_type == MESSAGE_EXTRA)
+                if ((event->attach_type < MESSAGE_NEWS || event->attach_type == MESSAGE_EXTRA) &&
+                    message_target_exists(event->attach_type, event->attach_id))
                     createmessage(event->attach_type, event->message, event->attach_id, event->range_mode);
                 if (event->attach_type == MESSAGE_NEWS)
                     newspaper_addline(event->message, event->attach_id, event->range_mode);
             }
             break;
-        case EVENT_DOOR: building_addgaragedoor(event->param, event->attach_type); break;
+        case EVENT_DOOR:
+            /* The team has 8 bits, and the game holds the doors of fewer teams. */
+            if ((unsigned)event->param < TEAM_RECORDS) building_addgaragedoor(event->param, event->attach_type);
+            break;
         }
     }
 }

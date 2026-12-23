@@ -172,10 +172,34 @@ static void test_cursor(void)
     }
 }
 
+/* A record that a later version made longer. The reader takes the bytes that it knows and goes to the next record. */
+static void test_record(void)
+{
+    static const uint8_t data[] = {5, 9, 9, 6, 9, 9, 7};
+    Chunk chunk = {0, data, sizeof data};
+    ChunkCursor cursor, record;
+
+    chunk_cursor(&cursor, &chunk);
+    chunk_record(&cursor, 3, 1, &record);
+    check("record: the first one", chunk_u8(&record) == 5 && chunk_ok(&record));
+    chunk_record(&cursor, 3, 1, &record);
+    check("record: the extra bytes are skipped", chunk_u8(&record) == 6 && chunk_ok(&cursor));
+    chunk_u8(&record);
+    chunk_u8(&record);
+    chunk_u8(&record);
+    check("record: a read stays in its record", record.bad && !cursor.bad);
+    chunk_record(&cursor, 3, 1, &record);
+    check("record: a record past the end is refused", cursor.bad && record.bad && chunk_u8(&record) == 0);
+    chunk_cursor(&cursor, &chunk);
+    chunk_record(&cursor, 1, 3, &record);
+    check("record: a size below the known fields is refused", cursor.bad && record.bad);
+}
+
 int main(void)
 {
     test_split();
     test_cursor();
+    test_record();
     printf("%d checks, %d failed\n", checks, failures);
     return failures != 0;
 }

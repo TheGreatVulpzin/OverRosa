@@ -11,19 +11,22 @@
  * model/<name>_N.png. Return the number of parts, or 0 when there is no body or a file fails a check. A later call does nothing. */
 int skin_body_load(const char *name);
 
-/* Load every body for humans of the catalog (S5d): up to CONTENT_SKIN_BODIES, numbered from 1 as the packet 0x4E counts them. The name of the files is
+/* Forget every body, so the next load reads the files of the mods that are active then. Call it when the mods change. */
+void skin_body_unload(void);
+
+/* Load every body for humans of the catalog (S5d): up to CONTENT_SKIN_BODIES, numbered from 1 as the packet 0x70 counts them. The name of the files is
  * the model of the record, and the keys of the record win over model/<name>.ini. Return the number of bodies that loaded. */
 int skin_body_load_catalog(const BodyCatalog *catalog);
 
-/* The texture number of a part of a body (the number from 1). */
-int skin_body_slot_texture(int number, int part);
+/* The texture number of a part of a body (the number from 1) in a set of pictures (0 is the set of the model). */
+int skin_body_slot_texture(int number, int part, int set);
 
-/* Choose the body of a human (S5d). Number 0 is the default body, which is number 1. A number that did not load, or -1, draws the base model.
- * "change" 1 gives the parts of "appearance" (the items parts, parts_show and parts_hide, on the default of the record of the body); 0 keeps the
- * default of the record. "appearance" may be NULL when "change" is 0. */
-void skin_body_set(int human, int number, int change, const WireAppearance *appearance);
+/* Choose the body of a human (S5d) from its appearance: the number, the parts, the set of pictures and the scale. NULL, or a field that the
+ * appearance does not set, gives the default: the body with default=yes and the values of its record. The body 255, no default body, and a body that did not load draw the base
+ * model. */
+void skin_body_set(int human, const WireAppearance *appearance);
 
-/* The chunk HITS of the first body: copy the 15 radii and return 1, or return 0 when there is none. */
+/* The chunk HITS of the default body: copy the 15 radii and return 1, or return 0 when there is none. */
 int skin_body_model_hits(float radii[15]);
 
 /* The number of parts of the body that a human wears, or 0 when it wears none. */
@@ -47,6 +50,9 @@ int skin_body_first_person_shows(int human);
  * the shift is the place of the wrist of the model minus the place of the wrist bone of the game, for the wrist nearest to the item. Return 0
  * when there is no shift (another setting, no pose, or no wrist near the item). */
 int skin_body_grip(int human, const vec3 *item, vec3 *shift);
+
+/* 1 when the human shows this part of its body. A part that is off has no model. */
+int skin_body_part_shows(int human, int part);
 
 /* The model number and the texture number of a part. */
 int skin_body_model(int human, int part);

@@ -8,15 +8,16 @@
 
 #include "building_chunks.h"
 #include "chunk_file.h"
+#include "content_limits.h"
 
 #define BLOCK_FILE_VERSION_CHUNKS 3
-#define BLOCK_MESH_PARTS_MAX 64
+#define BLOCK_MESH_PARTS_MAX CONTENT_BLOCK_PARTS
 #define BLOCK_MESH_POSITION_RANGE 16.0f
 #define BLOCK_MESH_SCALE_MAX 16.0f
 #define BLOCK_MESH_SLOTS 16
 #define BLOCK_CHUNK_ISSUES 4
 /* The most bytes of the trailer after the boxes. The game reads the file in one buffer of a fixed size. */
-#define BLOCK_TRAILER_MAX (32 * 1024)
+#define BLOCK_TRAILER_MAX CONTENT_BLOCK_TRAILER_BYTES
 
 /* A part of a block: a model of the registry, drawn with one texture slot of the block. The mesh of a block is shared by the
  * server and the client and knows texture slots only, so a part cannot name a texture. A texture of a mod comes in through the

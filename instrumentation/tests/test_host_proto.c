@@ -9,6 +9,7 @@
 #include "fake_host_fs.h"
 #include "../../src/common/asset_registry.h"
 #include "../../src/common/sha256.h"
+#include "../../src/common/utf8.h"
 #include "../../src/host/host.h"
 #include "../../src/host/host_head.h"
 
@@ -103,6 +104,10 @@ static Host *start(HostPolicy policy)
     return host_create(&config);
 }
 
+/* The bytes that the host adds to each game packet, and the bytes of a text in a packet. */
+#define TOKEN_ITEM (2 + WIRE_TOKEN_SIZE)
+#define TEXT_ITEM(text) (2 + sizeof(text) - 1)
+
 static HostVerdict join_from(Host *host, const HostAddress *from, uint64_t now, HostReply *reply)
 {
     uint8_t join[WIRE_JOIN_SIZE];
@@ -153,7 +158,7 @@ static void session_text(const WireRing *ring, char text[17])
 static const char *const request_all =
     "{\"api\":1,\"client\":\"overrosa test\",\"limits\":{\"file\":16777216,\"mod\":67108864,\"total\":268435456,"
     "\"texture_pixels\":4096,\"sound_seconds\":30},\"kinds\":{\"texture\":[\"png\"],\"sound\":[\"wav\"],"
-    "\"model\":[\"csm\"],\"map\":[\"sbc\",\"sbb\",\"sbl\"]},\"maps\":true}";
+    "\"model\":[\"csm\"],\"map\":[\"sbc\",\"sbb\",\"sbl\"],\"items\":[\"ini\"]},\"maps\":true,\"features\":[\"skin\",\"body\"]}";
 
 static HostHttpReply post_offer(Host *host, const HostAddress *from, const char *session, const char *body,
                                 size_t body_length)
@@ -818,6 +823,28 @@ static void test_api_gate(void)
     offer_free(&offer);
 }
 
+/* A mod with a body record needs a client that reads it. */
+static void test_features_fit(void)
+{
+    Offer offer;
+    char reason[129] = "";
+    OfferStatus status;
+
+    disk_clear();
+    disk_text("mods/avatar/mod.ini", "id=avatar\nname=Avatar\nversion=1.0\nmin_api=1\nrequired=1\n");
+    disk_text("mods/avatar/content/body.ini", "[ds]\ntype=body\nmodel=ds\n");
+    status = offer_for("{\"api\":2,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000},"
+                       "\"kinds\":{\"items\":[\"ini\"]},\"maps\":true,\"features\":[\"skin\",\"a_feature_of_a_later_client\"]}",
+                       &offer, reason);
+    check("features: a client that reads no body record is told why", status == OFFER_STATUS_INCOMPATIBLE && strstr(reason, "record") != NULL);
+    offer_free(&offer);
+    status = offer_for("{\"api\":2,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000},"
+                       "\"kinds\":{\"items\":[\"ini\"]},\"maps\":true,\"features\":[\"skin\",\"body\"]}",
+                       &offer, reason);
+    check("features: a client that reads it gets the mod", status == OFFER_STATUS_OK && offer.mod_count == 1);
+    offer_free(&offer);
+}
+
 static void test_client_fit(void)
 {
     Offer offer;
@@ -1414,7 +1441,8 @@ static void test_request(void)
                                  request.limits.total == 268435456u && request.texture_pixels == 4096 &&
                                  request.sound_seconds == 30 && request.maps &&
                                  request.kinds == (HOST_KIND_PNG | HOST_KIND_WAV | HOST_KIND_CSM | HOST_KIND_SBC |
-                                                   HOST_KIND_SBB | HOST_KIND_SBL));
+                                                   HOST_KIND_SBB | HOST_KIND_SBL | HOST_KIND_INI) &&
+                                 request.features == (HOST_FEATURE_SKIN | HOST_FEATURE_BODY));
     {
         const char *with_items = "{\"api\":1,\"limits\":{\"file\":1,\"mod\":2,\"total\":3},\"kinds\":{\"items\":[\"ini\"]}}";
 
@@ -1537,16 +1565,33 @@ static void test_wire_game(void)
     widget.tenths = 50;
     strcpy(widget.text, "Hello");
     length = wire_widget_write(data, sizeof data, &widget);
-    check("game wire: widget roundtrip", length == WIRE_WIDGET_SIZE && wire_widget_read(data, length, &wback) &&
+    check("game wire: widget roundtrip", length == WIRE_WIDGET_SIZE + TEXT_ITEM("Hello") && wire_widget_read(data, length, &wback) &&
                                              memcmp(&widget, &wback, sizeof widget) == 0);
     check("game wire: widget short", !wire_widget_read(data, length - 1, &wback) && wback.kind == 0);
-    data[11 + 6] = 'x';
-    check("game wire: text after the end", !wire_widget_read(data, length, &wback));
-    data[11 + 6] = 0;
-    data[11] = 7;
+    data[WIRE_WIDGET_SIZE + 2] = 7;
     check("game wire: a control character", !wire_widget_read(data, length, &wback));
-    memset(data + 11, 'a', WIRE_WIDGET_TEXT_SIZE);
-    check("game wire: a text with no end", !wire_widget_read(data, length, &wback));
+    data[WIRE_WIDGET_SIZE + 2] = 0;
+    check("game wire: a zero byte in a text", !wire_widget_read(data, length, &wback));
+    data[WIRE_WIDGET_SIZE + 2] = 0xe7;
+    check("game wire: a text that is not UTF-8", !wire_widget_read(data, length, &wback));
+    {
+        char text[WIRE_WIDGET_TEXT_SIZE + 1];
+        size_t longer;
+
+        memset(text, 'a', sizeof text);
+        length = wire_widget_write(data, sizeof data, &widget);
+        data[WIRE_WIDGET_SIZE + 1] = 0;
+        check("game wire: a text item with no text", !wire_widget_read(data, WIRE_WIDGET_SIZE + 2, &wback));
+        longer = wire_item_add(data, sizeof data, WIRE_WIDGET_SIZE, WIRE_WIDGET_SIZE, WIRE_ITEM_TEXT, text, WIRE_WIDGET_TEXT_SIZE);
+        check("game wire: a text over the limit", longer > 0 && !wire_widget_read(data, longer, &wback));
+        longer = wire_item_add(data, sizeof data, WIRE_WIDGET_SIZE, WIRE_WIDGET_SIZE, WIRE_ITEM_TEXT, text, WIRE_WIDGET_TEXT_SIZE - 1);
+        check("game wire: the longest text", longer > 0 && wire_widget_read(data, longer, &wback) &&
+                                                 strlen(wback.text) == WIRE_WIDGET_TEXT_SIZE - 1);
+        memset(widget.text, 0, sizeof widget.text);
+        strcpy(widget.text, "Bom dia, voc\xc3\xaa");
+        length = wire_widget_write(data, sizeof data, &widget);
+        check("game wire: a text with an accent", length > 0 && wire_widget_read(data, length, &wback) && strcmp(wback.text, widget.text) == 0);
+    }
     widget.slot = WIRE_WIDGET_SLOTS;
     check("game wire: slot too high", wire_widget_write(data, sizeof data, &widget) == 0);
     widget.slot = 0;
@@ -1562,7 +1607,7 @@ static void test_wire_game(void)
     widget.value = ASSET_TEXTURE_FIRST - 1;
     check("game wire: icon of a base texture", wire_widget_write(data, sizeof data, &widget) == 0);
     widget.value = ASSET_TEXTURE_FIRST;
-    check("game wire: icon of the registry", wire_widget_write(data, sizeof data, &widget) == WIRE_WIDGET_SIZE);
+    check("game wire: icon of the registry", wire_widget_write(data, sizeof data, &widget) > WIRE_WIDGET_SIZE);
     widget.kind = WIRE_WIDGET_KIND_COUNT;
     check("game wire: unknown kind", wire_widget_write(data, sizeof data, &widget) == 0);
     widget.kind = WIRE_WIDGET_CLEAR;
@@ -1578,6 +1623,7 @@ static void test_wire_game(void)
  * offer with mods. */
 /* The features that the next join_with_offer names in its answer. */
 static uint32_t test_features;
+static uint8_t last_token[WIRE_TOKEN_SIZE];
 
 static int join_with_offer(Host *host, const HostAddress *from, uint8_t flags, Offer *offer)
 {
@@ -1595,10 +1641,12 @@ static int join_with_offer(Host *host, const HostAddress *from, uint8_t flags, O
     if (join_from(host, from, 0, &reply) != HOST_PACKET_HOST || !wire_ring_read(reply.data, reply.length, &ring))
         return 0;
     answer_for(&ring, &answer, 1);
+    answer.wire_api = WIRE_API;
     answer.flags = flags;
     answer.features = test_features;
     answer_length = wire_answer_write(packet, sizeof packet, &answer);
     host_on_packet(host, from, packet, answer_length, 0, &reply);
+    memcpy(last_token, wire_session_token(ring.session), sizeof last_token);
     session_text(&ring, session);
     http = post_offer(host, from, session, request_all, strlen(request_all));
     ok = http.status == 200 && offer_parse((const char *)http.body, http.body_length, &limits, offer) == OFFER_ERR_NONE &&
@@ -1830,16 +1878,13 @@ static void test_scene_wire(void)
     marker.color[0] = 255;
     strcpy(marker.text, "Bank");
     length = wire_marker_write(data, sizeof data, &marker);
-    check("scene wire: marker has its size", length == WIRE_MARKER_SIZE && data[4] == WIRE_TYPE_MARKER);
+    check("scene wire: marker has its size", length == WIRE_MARKER_SIZE + TEXT_ITEM("Bank") && data[4] == WIRE_TYPE_MARKER);
     check("scene wire: marker roundtrip", wire_marker_read(data, length, &marker_back) && marker_back.slot == 7 &&
                                               marker_back.place[0] == 12.0f && strcmp(marker_back.text, "Bank") == 0);
     check_scene_sizes("marker", data, length, read_marker_any);
     marker.slot = WIRE_MARKER_SLOTS;
     check("scene wire: marker in a slot over the limit", wire_marker_write(data, sizeof data, &marker) == 0);
     marker.slot = 0;
-    marker.text[5] = 'x';
-    check("scene wire: marker text with a byte after the end", wire_marker_write(data, sizeof data, &marker) == 0);
-    marker.text[5] = 0;
     memset(marker.text, 'a', WIRE_MARKER_TEXT_SIZE);
     check("scene wire: marker text with no end", wire_marker_write(data, sizeof data, &marker) == 0);
     memset(marker.text, 0, sizeof marker.text);
@@ -1865,7 +1910,7 @@ static void test_scene_wire(void)
         tag.color[1] = 200;
         strcpy(tag.text, "Sheriff");
         length = wire_tag_write(data, sizeof data, &tag);
-        check("scene wire: tag has its size", length == WIRE_TAG_SIZE && data[4] == WIRE_TYPE_TAG);
+        check("scene wire: tag has its size", length == WIRE_TAG_SIZE + TEXT_ITEM("Sheriff") && data[4] == WIRE_TYPE_TAG);
         check("scene wire: tag roundtrip", wire_tag_read(data, length, &tag_back) && tag_back.index == 12 && tag_back.slot == 15 &&
                                                strcmp(tag_back.text, "Sheriff") == 0);
         check_scene_sizes("tag", data, length, read_tag_any);
@@ -1885,7 +1930,7 @@ static void test_scene_wire(void)
         check("scene wire: a tag of a place with an entity", wire_tag_write(data, sizeof data, &tag) == 0);
         tag.index = 0;
         tag.place[1] = 50.0f;
-        check("scene wire: a tag of a place", wire_tag_write(data, sizeof data, &tag) == WIRE_TAG_SIZE);
+        check("scene wire: a tag of a place", wire_tag_write(data, sizeof data, &tag) == WIRE_TAG_SIZE + TEXT_ITEM("Bank"));
         tag.place[2] = nan;
         check("scene wire: a tag at a place that is not a number", wire_tag_write(data, sizeof data, &tag) == 0);
         tag.place[2] = 0.0f;
@@ -1914,7 +1959,7 @@ static void test_scene_wire(void)
         tag.hidden = 1;
         strcpy(tag.text, "Last slot, every style");
         length = wire_tag_write(data, sizeof data, &tag);
-        check("scene wire: a tag with every style", length == WIRE_TAG_SIZE && wire_tag_read(data, length, &tag_back) &&
+        check("scene wire: a tag with every style", length == WIRE_TAG_SIZE + TEXT_ITEM("Last slot, every style") && wire_tag_read(data, length, &tag_back) &&
                                                         tag_back.slot == WIRE_TAG_SLOTS - 1 && tag_back.style.box_alpha == 128 &&
                                                         tag_back.far_units == 100 && tag_back.hidden == 1);
         tag.style.box_alpha = 0;
@@ -1980,7 +2025,7 @@ static void test_scene_wire(void)
         a.body = WIRE_APPEARANCE_BODIES;
         a.skin = WIRE_APPEARANCE_SKINS - 1;
         a.has_parts = 1;
-        a.parts = WIRE_APPEARANCE_PARTS_MASK;
+        a.parts = 0xffffffffu;
         a.scale = WIRE_APPEARANCE_SCALE_MAX;
         length = wire_appearance_write(data, sizeof data, &a);
         check("scene wire: appearance", length == WIRE_APPEARANCE_SIZE + 6 + 3 && wire_appearance_read(data, length, &back) &&
@@ -2003,10 +2048,7 @@ static void test_scene_wire(void)
         a.skin = WIRE_APPEARANCE_SKINS;
         check("scene wire: appearance with a skin past the sets", wire_appearance_write(data, sizeof data, &a) == 0);
         a.skin = 0;
-        a.has_parts = 1;
-        a.parts = WIRE_APPEARANCE_PARTS_MASK + 1u;
-        check("scene wire: appearance with a part that does not exist", wire_appearance_write(data, sizeof data, &a) == 0);
-        a.has_parts = 0;
+        a.parts = 1;
         check("scene wire: a mask with no item is not canonical", wire_appearance_write(data, sizeof data, &a) == 0);
         a.parts = 0;
         a.scale = WIRE_APPEARANCE_SCALE_MIN - 1;
@@ -2032,25 +2074,21 @@ static void test_scene_wire(void)
         data[length + 1] = 1;
         data[length + 2] = 0;
         check("scene wire: a scale item of 0 is bad", !wire_appearance_read(data, length + 3, &back));
-        /* The items show and hide change the default of the record. */
+        /* The body of the game has nothing else. */
         memset(&a, 0, sizeof a);
         a.entity = WIRE_LOOK_HUMAN;
-        a.body = 1;
-        a.show = 0x4;
-        a.hide = 0x3;
+        a.body = WIRE_APPEARANCE_BODY_GAME;
         length = wire_appearance_write(data, sizeof data, &a);
-        check("scene wire: show and hide", length == WIRE_APPEARANCE_SIZE + 6 + 6 && wire_appearance_read(data, length, &back) &&
-                                               memcmp(&a, &back, sizeof a) == 0);
-        check("scene wire: shown parts from the default", wire_appearance_shown(&back, 0x3u) == 0x4u && wire_appearance_shown(&back, 0xffu) == 0xfcu);
+        check("scene wire: the body of the game", length == WIRE_APPEARANCE_SIZE && wire_appearance_read(data, length, &back) &&
+                                                       back.body == WIRE_APPEARANCE_BODY_GAME);
+        a.skin = 1;
+        check("scene wire: the body of the game with a skin", wire_appearance_write(data, sizeof data, &a) == 0);
+        a.skin = 0;
         a.has_parts = 1;
-        a.parts = 0x1u;
-        check("scene wire: shown parts from the base of the packet", wire_appearance_shown(&a, 0xffu) == 0x4u);
+        check("scene wire: the body of the game with parts", wire_appearance_write(data, sizeof data, &a) == 0);
         a.has_parts = 0;
-        a.parts = 0;
-        a.hide = 0x4;
-        check("scene wire: one bit in show and hide", wire_appearance_write(data, sizeof data, &a) == 0);
-        a.hide = 0x100;
-        check("scene wire: hide of a part that does not exist", wire_appearance_write(data, sizeof data, &a) == 0);
+        a.scale = 64;
+        check("scene wire: the body of the game with a scale", wire_appearance_write(data, sizeof data, &a) == 0);
     }
 
     {
@@ -2065,7 +2103,7 @@ static void test_scene_wire(void)
         message.style.flags = (2 << WIRE_STYLE_ALIGN_SHIFT) | WIRE_STYLE_SHADOW;
         strcpy(message.text, "A line for the screen");
         length = wire_text_write(data, sizeof data, &message);
-        check("scene wire: text", length == WIRE_TEXT_SIZE && data[4] == WIRE_TYPE_TEXT &&
+        check("scene wire: text", length == WIRE_TEXT_SIZE + TEXT_ITEM("A line for the screen") && data[4] == WIRE_TYPE_TEXT &&
                                       wire_text_read(data, length, &message_back) && strcmp(message_back.text, message.text) == 0);
         check_scene_sizes("text", data, length, read_text_any);
         message.style.flags = 3 << WIRE_STYLE_ALIGN_SHIFT;
@@ -2091,6 +2129,48 @@ static void test_scene_wire(void)
     }
 }
 
+/* The token of the last session that a client got. */
+typedef struct Token {
+    uint8_t token[WIRE_TOKEN_SIZE];
+} Token;
+
+/* An ack as a client sends it. */
+static size_t sent_ack(uint8_t packet[WIRE_PACKET_MAX], const WireStateAcks *acks, const Token *token)
+{
+    WireStamp stamp;
+
+    memset(&stamp, 0, sizeof stamp);
+    stamp.token = token->token;
+    return wire_stamp(packet, WIRE_PACKET_MAX, wire_state_ack_write(packet, WIRE_PACKET_MAX, acks), &stamp);
+}
+
+/* The rule of the texts (utf8.h). */
+static void test_utf8(void)
+{
+    static const struct { const char *name, *text; int good; } texts[] = {
+        {"plain", "Hello", 1},
+        {"accents", "a\xc3\xa7\xc3\xa3o", 1},
+        {"three and four bytes", "\xe2\x82\xac \xf0\x9f\x98\x80", 1},
+        {"a cut letter", "a\xc3", 0},
+        {"a loose second byte", "\x80", 0},
+        {"an overlong slash", "\xc0\xaf", 0},
+        {"an overlong slash of three bytes", "\xe0\x80\xaf", 0},
+        {"a surrogate", "\xed\xa0\x80", 0},
+        {"a number past the last", "\xf4\x90\x80\x80", 0},
+        {"a new line", "a\nb", 0},
+        {"a control character of two bytes", "\xc2\x85", 0},
+        {"a mark that turns the text", "\xe2\x80\xae" "abc", 0},
+        {"a mark that isolates the text", "\xe2\x81\xa6" "abc", 0},
+    };
+    char name[96];
+    size_t i;
+
+    for (i = 0; i < sizeof texts / sizeof texts[0]; i++) {
+        snprintf(name, sizeof name, "utf8: %s", texts[i].name);
+        check(name, utf8_text_ok(texts[i].text, strlen(texts[i].text)) == texts[i].good);
+    }
+}
+
 /* The wire of the ack of a state, and the host that keeps the states until the client confirms them. */
 static void test_state_ack(void)
 {
@@ -2099,8 +2179,9 @@ static void test_state_ack(void)
     HostAppearance ap;
     HostWorld tint;
     WireStateAcks acks, back;
+    Token a_token, b_token;
     WireStateKey key;
-    WireItems items;
+    WireItems items = {0};
     uint8_t out[WIRE_GAME_PACKET_MAX], again[WIRE_GAME_PACKET_MAX], packet[WIRE_PACKET_MAX];
     HostReply reply;
     unsigned tenths;
@@ -2172,18 +2253,22 @@ static void test_state_ack(void)
     host = start(NULL);
     test_features = WIRE_FEATURE_APPEARANCE | WIRE_FEATURE_STATE_ACK;
     check("ack host: a client with the feature", join_with_offer(host, &a, WIRE_ANSWER_CAN_LOAD_MAPS | WIRE_ANSWER_GAME_PACKETS, &offer));
+    memcpy(a_token.token, last_token, sizeof last_token);
     test_features = WIRE_FEATURE_APPEARANCE;
     check("ack host: a client with no feature", join_with_offer(host, &b, WIRE_ANSWER_CAN_LOAD_MAPS | WIRE_ANSWER_GAME_PACKETS, &offer));
+    memcpy(b_token.token, last_token, sizeof last_token);
     test_features = 0;
     memset(&ap, 0, sizeof ap);
     ap.entity = WIRE_LOOK_HUMAN;
     ap.index = 5;
     ap.body = 1;
     length = host_set_appearance(host, &a, &ap, 1000, out);
-    check("ack host: the packet has a sequence", length == WIRE_APPEARANCE_SIZE + 4 && wire_packet_items(out, length, &items) &&
+    check("ack host: the packet has a sequence", length == WIRE_APPEARANCE_SIZE + 4 + TOKEN_ITEM && wire_packet_items(out, length, &items) &&
                                                      items.has_sequence && items.sequence == 1);
+    check("ack host: the packet has the token of the session", items.has_token && memcmp(items.token, a_token.token, WIRE_TOKEN_SIZE) == 0);
+    check("ack host: a server that gave no point sends none", !items.has_point);
     check("ack host: the packet still reads", wire_appearance_read(out, length, (WireAppearance[1]){0}));
-    check("ack host: a client with no feature gets a bare packet", host_set_appearance(host, &b, &ap, 1000, again) == WIRE_APPEARANCE_SIZE);
+    check("ack host: a client with no feature gets no sequence", host_set_appearance(host, &b, &ap, 1000, again) == WIRE_APPEARANCE_SIZE + TOKEN_ITEM);
     check("ack host: nothing is due at once", host_poll_states(host, 1100, &to, again) == 0);
     resent = host_poll_states(host, 1250, &to, again);
     check("ack host: the state comes again after 250 ms to the same client",
@@ -2206,14 +2291,18 @@ static void test_state_ack(void)
     acks.entry[0].key.entity = WIRE_LOOK_HUMAN;
     acks.entry[0].key.index = 5;
     acks.entry[0].sequence = 1;
-    length = wire_state_ack_write(packet, sizeof packet, &acks);
+    length = sent_ack(packet, &acks, &a_token);
     check("ack host: an ack is for the host", host_on_packet(host, &a, packet, length, 2300, &reply) == HOST_PACKET_HOST);
     check("ack host: an old sequence does not confirm", host_poll_states(host, 4300, &to, again) > 0);
     acks.entry[0].sequence = 2;
-    length = wire_state_ack_write(packet, sizeof packet, &acks);
+    length = sent_ack(packet, &acks, &b_token);
     host_on_packet(host, &b, packet, length, 4400, &reply);
     check("ack host: the ack of another client does not confirm", host_poll_states(host, 9000, &to, again) > 0);
-    host_on_packet(host, &a, packet, length, 9100, &reply);
+    host_on_packet(host, &a, packet, length, 9050, &reply);
+    host_on_packet(host, &a, packet, wire_state_ack_write(packet, sizeof packet, &acks), 9060, &reply);
+    check("ack host: an ack with a wrong token or no token does not confirm", host_poll_states(host, 14000, &to, again) > 0);
+    length = sent_ack(packet, &acks, &a_token);
+    host_on_packet(host, &a, packet, length, 14100, &reply);
     check("ack host: the ack stops the resend", host_poll_states(host, 20000, &to, again) == 0);
 
     /* A state with a time stops when the time is over, and the host gives up after a minute. */
@@ -2223,12 +2312,37 @@ static void test_state_ack(void)
     tint.color[3] = 100;
     tint.tenths = 5;
     length = host_set_world(host, &a, &tint, 30000, out);
-    check("ack host: a tint is kept", length == WIRE_WORLD_SIZE + 2 + 4 + 4);
+    check("ack host: a tint is kept", length == WIRE_WORLD_SIZE + 2 + 4 + 4 + TOKEN_ITEM);
     check("ack host: a tint comes again", host_poll_states(host, 30250, &to, again) == length);
     check("ack host: a tint stops at the end of its time", host_poll_states(host, 30600, &to, again) == 0);
     ap.index = 6;
     host_set_appearance(host, &a, &ap, 40000, out);
     check("ack host: the host gives up after 60 s", host_poll_states(host, 100001, &to, again) == 0);
+
+    /* Two hides of tags are for other slots, so both come again. */
+    host_show_tags(host, &a, 0, 10, 1, 101000, out);
+    host_show_tags(host, &a, 0, 4, 0, 101000, out);
+    check("ack host: a tag show never takes the place of another", host_poll_states(host, 101250, &to, again) > 0 &&
+                                                                       host_poll_states(host, 101250, &to, again) > 0 &&
+                                                                       host_poll_states(host, 101250, &to, again) == 0);
+
+    /* The point of the game: in a packet about an entity, and in no other packet. */
+    host_set_game_point(host, 0x10002, 0x1fffe);
+    length = host_set_appearance(host, &b, &ap, 110000, out);
+    check("point: an appearance has it", wire_packet_items(out, length, &items) && items.has_point && items.point.round == 2 &&
+                                             items.point.event == 0xfffe);
+    length = host_set_world(host, &b, &tint, 110000, out);
+    check("point: the world has none", wire_packet_items(out, length, &items) && !items.has_point);
+    {
+        HostTag tag = {WIRE_TAG_HUMAN, 1, 7, 50, {0.0f, 0.0f, 0.0f}, {255, 255, 255}, NULL, 0, 0, 0, 0, 0, "Sheriff"};
+
+        length = host_set_tag(host, &b, &tag, 110000, out);
+        check("point: the tag of a human has it", wire_packet_items(out, length, &items) && items.has_point);
+        tag.kind = WIRE_TAG_PLACE;
+        tag.index = 0;
+        length = host_set_tag(host, &b, &tag, 110000, out);
+        check("point: the tag of a place has none", length > 0 && wire_packet_items(out, length, &items) && !items.has_point);
+    }
 
     /* The share of one client. */
     for (i = 0; i < CONTENT_STATES_PER_CLIENT + 6; i++) {
@@ -2331,12 +2445,12 @@ static void test_game_packets(void)
     memset(&sound, 0, sizeof sound);
     memset(&shown, 0, sizeof shown);
     length = host_play_sound(host, &a, "alpha:alarm", place, 0.5f, 1.0f, 10, out);
-    check("game: a sound at a place", length == WIRE_SOUND_SIZE + 2 + 12 && wire_sound_read(out, length, &sound) &&
+    check("game: a sound at a place", length == WIRE_SOUND_SIZE + 2 + 12 + TOKEN_ITEM && wire_sound_read(out, length, &sound) &&
                                           sound.at_place && sound.place[1] == 20.0f && sound.gain == 0.5f);
     check("game: the host and the client give the same number",
           sound.sound == asset_registry_find(&client_sounds, "alpha", "alarm") && sound.sound == ASSET_SOUND_FIRST);
     length = host_play_sound(host, &a, "alpha:zz_beep", NULL, 1.0f, 1.0f, 10, out);
-    check("game: a sound to the player", length == WIRE_SOUND_SIZE && wire_sound_read(out, length, &sound) &&
+    check("game: a sound to the player", length == WIRE_SOUND_SIZE + TOKEN_ITEM && wire_sound_read(out, length, &sound) &&
                                              !sound.at_place && sound.sound == asset_registry_find(&client_sounds, "alpha", "zz_beep"));
     length = host_play_sound(host, &a, "beta:alarm", NULL, 1.0f, 1.0f, 10, out);
     check("game: the same file name in another mod", length > 0 && wire_sound_read(out, length, &sound) &&
@@ -2355,7 +2469,7 @@ static void test_game_packets(void)
     widget.icon = "alpha:flag";
     widget.text = "Flag";
     length = host_show_widget(host, &a, &widget, 10, out);
-    check("game: an icon", length == WIRE_WIDGET_SIZE && wire_widget_read(out, length, &shown) &&
+    check("game: an icon", length == WIRE_WIDGET_SIZE + TEXT_ITEM("Flag") + TOKEN_ITEM && wire_widget_read(out, length, &shown) &&
                                shown.value == asset_registry_find(&client_textures, "alpha", "flag") &&
                                shown.value == ASSET_TEXTURE_FIRST && strcmp(shown.text, "Flag") == 0);
     widget.icon = "alpha:alarm";
@@ -2364,30 +2478,30 @@ static void test_game_packets(void)
     widget.bar = 750;
     widget.text = "Health";
     length = host_show_widget(host, &a, &widget, 10, out);
-    check("game: a bar", length == WIRE_WIDGET_SIZE && wire_widget_read(out, length, &shown) && shown.value == 750);
+    check("game: a bar", length == WIRE_WIDGET_SIZE + TEXT_ITEM("Health") + TOKEN_ITEM && wire_widget_read(out, length, &shown) && shown.value == 750);
     widget.kind = WIRE_WIDGET_MESSAGE;
-    widget.text = "A text that is longer than forty seven characters!";
+    widget.text = "A text that is longer than the ninety five bytes of a widget, so the host does not make a packet!";
     check("game: a text too long", host_show_widget(host, &a, &widget, 10, out) == 0);
     widget.text = "Line\nbreak";
     check("game: a text with a control character", host_show_widget(host, &a, &widget, 10, out) == 0);
     widget.text = "Welcome";
     widget.bar = 0;
-    check("game: a message", host_show_widget(host, &a, &widget, 10, out) == WIRE_WIDGET_SIZE);
+    check("game: a message", host_show_widget(host, &a, &widget, 10, out) == WIRE_WIDGET_SIZE + TEXT_ITEM("Welcome") + TOKEN_ITEM);
 
     /* The budget of one second: the calls above made 3 sounds and 3 widgets at the time 10. */
     length = 1;
     for (m = 3; m < WIRE_SOUNDS_PER_SECOND; m++)
-        length = length && host_play_sound(host, &a, "alpha:alarm", NULL, 1.0f, 1.0f, 20, out) == WIRE_SOUND_SIZE;
+        length = length && host_play_sound(host, &a, "alpha:alarm", NULL, 1.0f, 1.0f, 20, out) == WIRE_SOUND_SIZE + TOKEN_ITEM;
     check("game: the sounds of the budget", length != 0);
     check("game: a sound above the budget", host_play_sound(host, &a, "alpha:alarm", NULL, 1.0f, 1.0f, 20, out) == 0);
     length = 1;
     for (m = 3; m < WIRE_WIDGETS_PER_SECOND; m++)
-        length = length && host_show_widget(host, &a, &widget, 20, out) == WIRE_WIDGET_SIZE;
+        length = length && host_show_widget(host, &a, &widget, 20, out) > 0;
     check("game: the widgets of the budget", length != 0);
     check("game: a widget above the budget", host_show_widget(host, &a, &widget, 20, out) == 0);
     check("game: a new second has a new budget",
-          host_play_sound(host, &a, "alpha:alarm", NULL, 1.0f, 1.0f, 10 + WIRE_BUDGET_MS, out) == WIRE_SOUND_SIZE &&
-              host_show_widget(host, &a, &widget, 10 + WIRE_BUDGET_MS, out) == WIRE_WIDGET_SIZE);
+          host_play_sound(host, &a, "alpha:alarm", NULL, 1.0f, 1.0f, 10 + WIRE_BUDGET_MS, out) > 0 &&
+              host_show_widget(host, &a, &widget, 10 + WIRE_BUDGET_MS, out) > 0);
 
     /* The scene packets (S2b). The budget second of the sounds and the widgets does not count for them. */
     {
@@ -2407,10 +2521,10 @@ static void test_game_packets(void)
         effect.count = 4;
         effect.scale = 1.0f;
         length = host_show_effect(host, &a, &effect, at, out);
-        check("scene: an effect", length == WIRE_EFFECT_SIZE && wire_effect_read(out, length, &effect_read) && effect_read.count == 4);
+        check("scene: an effect", length == WIRE_EFFECT_SIZE + TOKEN_ITEM && wire_effect_read(out, length, &effect_read) && effect_read.count == 4);
         effect.texture = "alpha:flag";
         length = host_show_effect(host, &a, &effect, at, out);
-        check("scene: an effect with a texture key", length == WIRE_EFFECT_SIZE && wire_effect_read(out, length, &effect_read) &&
+        check("scene: an effect with a texture key", length == WIRE_EFFECT_SIZE + TOKEN_ITEM && wire_effect_read(out, length, &effect_read) &&
                                                          effect_read.texture == asset_registry_find(&client_textures, "alpha", "flag"));
         effect.texture = "alpha:alarm";
         check("scene: an effect with a sound key", host_show_effect(host, &a, &effect, at, out) == 0);
@@ -2434,7 +2548,7 @@ static void test_game_packets(void)
         check("scene: a look by a key of no mod", host_set_appearance(host, &a, &look, at, out) == 0);
         look.texture = NULL;
         length = host_set_appearance(host, &a, &look, at, out);
-        check("scene: a look taken away", length == WIRE_APPEARANCE_SIZE && wire_appearance_read(out, length, &look_read) &&
+        check("scene: a look taken away", length == WIRE_APPEARANCE_SIZE + TOKEN_ITEM && wire_appearance_read(out, length, &look_read) &&
                                               look_read.model == 0 && look_read.texture == 0);
 
         memset(&camera, 0, sizeof camera);
@@ -2442,7 +2556,7 @@ static void test_game_packets(void)
         camera.strength = 1.0f;
         camera.tenths = 10;
         camera.color[1] = 255;
-        check("scene: a fade", host_set_camera(host, &a, &camera, at, out) == WIRE_CAMERA_SIZE);
+        check("scene: a fade", host_set_camera(host, &a, &camera, at, out) == WIRE_CAMERA_SIZE + TOKEN_ITEM);
         camera.color[1] = 256;
         check("scene: a color over a byte", host_set_camera(host, &a, &camera, at, out) == 0);
         camera.color[1] = -1;
@@ -2468,15 +2582,15 @@ static void test_game_packets(void)
         check("scene: an hour with no end", host_set_world(host, &a, &sky, at, out) > 0);
         sky.clear = 1;
         length = host_set_world(host, &a, &sky, at, out);
-        check("scene: an hour taken away", length == WIRE_WORLD_SIZE && wire_world_read(out, length, &tint_read) && !tint_read.has_value);
+        check("scene: an hour taken away", length == WIRE_WORLD_SIZE + TOKEN_ITEM && wire_world_read(out, length, &tint_read) && !tint_read.has_value);
 
         memset(&marker, 0, sizeof marker);
         marker.kind = WIRE_MARKER_PLACE;
         marker.tenths = 100;
-        marker.text = "A very long text for a marker";
+        marker.text = "A text that is too long for a marker";
         check("scene: a marker text too long", host_set_marker(host, &a, &marker, at, out) == 0);
         marker.text = "Goal";
-        check("scene: a marker", host_set_marker(host, &a, &marker, at, out) == WIRE_MARKER_SIZE);
+        check("scene: a marker", host_set_marker(host, &a, &marker, at, out) == WIRE_MARKER_SIZE + TEXT_ITEM("Goal") + TOKEN_ITEM);
         {
             HostStyle style = {1, 24, WIRE_STYLE_SHADOW, 200, 0};
             HostTag tag = {WIRE_TAG_ITEM, 2, 40, 50, {0.0f, 0.0f, 0.0f}, {255, 255, 255}, &style, 0, 0, 0, 0, 0, "Sword"};
@@ -2485,7 +2599,7 @@ static void test_game_packets(void)
             WireTag tag_read = {0};
 
             length = host_set_tag(host, &a, &tag, at, out);
-            check("scene: a tag", length == WIRE_TAG_SIZE && wire_tag_read(out, length, &tag_read) && tag_read.index == 40 &&
+            check("scene: a tag", length == WIRE_TAG_SIZE + TEXT_ITEM("Sword") + TOKEN_ITEM && wire_tag_read(out, length, &tag_read) && tag_read.index == 40 &&
                                       strcmp(tag_read.text, "Sword") == 0);
             check("scene: a tag keeps its style", tag_read.style.font == 1 && tag_read.style.size == 24 && tag_read.style.alpha == 200);
             tag.style = NULL;
@@ -2495,11 +2609,11 @@ static void test_game_packets(void)
             tag.slot = WIRE_TAG_SLOTS;
             check("scene: a tag slot over the limit", host_set_tag(host, &a, &tag, at, out) == 0);
             tag.slot = 4095;
-            check("scene: the last tag slot", host_set_tag(host, &a, &tag, at, out) == WIRE_TAG_SIZE);
-            check("scene: hide tags", host_show_tags(host, &a, 4000, 96, 1, at, out) == WIRE_TAG_SHOW_SIZE);
+            check("scene: the last tag slot", host_set_tag(host, &a, &tag, at, out) > 0);
+            check("scene: hide tags", host_show_tags(host, &a, 4000, 96, 1, at, out) == WIRE_TAG_SHOW_SIZE + TOKEN_ITEM);
             check("scene: hide tags past the last slot", host_show_tags(host, &a, 4000, 97, 1, at, out) == 0);
             length = host_set_text(host, &a, &text, at, out);
-            check("scene: a text message", length == WIRE_TEXT_SIZE && wire_text_read(out, length, &text_read) &&
+            check("scene: a text message", length == WIRE_TEXT_SIZE + TEXT_ITEM("A toast") + TOKEN_ITEM && wire_text_read(out, length, &text_read) &&
                                                text_read.kind == WIRE_TEXT_TOAST && text_read.style.size == 16);
             text.text = "";
             check("scene: a text message with no text", host_set_text(host, &a, &text, at, out) == 0);
@@ -2509,25 +2623,25 @@ static void test_game_packets(void)
             tag.color[0] = 300;
             check("scene: a tag color over a byte", host_set_tag(host, &a, &tag, at, out) == 0);
             tag.color[0] = 255;
-            tag.text = "A text that is longer than twenty three";
+            tag.text = "A text that is longer than the sixty three bytes that a tag can have";
             check("scene: a tag text too long", host_set_tag(host, &a, &tag, at, out) == 0);
         }
 
         /* The scene bucket holds WIRE_SCENE_BURST packets: 8 calls above made 8 (look x2, fade, tint, hour x3, marker). Tags and texts have budgets of their own. */
         length = 1;
         for (m = 8; m < WIRE_SCENE_BURST; m++)
-            length = length && host_set_marker(host, &a, &marker, at, out) == WIRE_MARKER_SIZE;
+            length = length && host_set_marker(host, &a, &marker, at, out) > 0;
         check("scene: the packets of the budget", length != 0);
         check("scene: a packet above the budget", host_set_marker(host, &a, &marker, at, out) == 0);
-        check("scene: a second gives back the rate of the bucket", host_set_marker(host, &a, &marker, at + WIRE_BUDGET_MS, out) == WIRE_MARKER_SIZE);
+        check("scene: a second gives back the rate of the bucket", host_set_marker(host, &a, &marker, at + WIRE_BUDGET_MS, out) > 0);
         length = 1;
         for (m = 1; m < WIRE_SCENE_PER_SECOND; m++)
-            length = length && host_set_marker(host, &a, &marker, at + WIRE_BUDGET_MS, out) == WIRE_MARKER_SIZE;
+            length = length && host_set_marker(host, &a, &marker, at + WIRE_BUDGET_MS, out) > 0;
         check("scene: a second gives exactly the rate", length != 0 && host_set_marker(host, &a, &marker, at + WIRE_BUDGET_MS, out) == 0);
         effect.count = 1;
         length = 1;
         for (m = 0; m < WIRE_EFFECTS_PER_SECOND; m++)
-            length = length && host_show_effect(host, &a, &effect, at + WIRE_BUDGET_MS, out) == WIRE_EFFECT_SIZE;
+            length = length && host_show_effect(host, &a, &effect, at + WIRE_BUDGET_MS, out) > 0;
         check("scene: the effects of the budget", length != 0);
         check("scene: an effect above the budget", host_show_effect(host, &a, &effect, at + WIRE_BUDGET_MS, out) == 0);
     }
@@ -2549,12 +2663,83 @@ static void test_game_packets(void)
         join_from(host, &c, (uint64_t)m * 100, &reply);
     check("game: a vanilla client", host_state(host, &c) == HOST_STATE_PASSED &&
                                         host_play_sound(host, &c, "alpha:alarm", NULL, 1.0f, 1.0f, 600, out) == 0);
-    check("game: a widget packet for the test", host_show_widget(host, &a, &widget, 20, out) == WIRE_WIDGET_SIZE);
+    check("game: a widget packet for the test", (length = host_show_widget(host, &a, &widget, 20, out)) > 0);
     check("game: a game packet from a peer never reaches the game",
-          host_on_packet(host, &a, out, WIRE_WIDGET_SIZE, 20, &reply) == HOST_PACKET_HOST);
+          host_on_packet(host, &a, out, length, 20, &reply) == HOST_PACKET_HOST);
     /* After a reload the offer of the client is old: its numbers can be wrong. */
     host_reload(host);
     check("game: no packet after a reload", host_play_sound(host, &a, "alpha:alarm", NULL, 1.0f, 1.0f, 30, out) == 0);
+    offer_free(&offer);
+    host_destroy(host);
+}
+
+/* A model of version 2 with one triangle: the parts of a body on the fake disk. */
+static void disk_part(const char *path)
+{
+    static const unsigned char model[] = {
+        'C', 'S', 'M', 'o', 2, 0, 0, 0, 'V', 'E', 'R', 'T', 36, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63, 0, 0, 0, 0, 'T', 'R', 'I', 'S', 12, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0};
+
+    disk_add(path, model, sizeof model);
+}
+
+/* The server gives a human a choice of variants (S5d): the names become the mask of the packet. */
+static void test_variants(void)
+{
+    HostAddress a = address_of(10, 0, 0, 4, 5000);
+    uint8_t out[WIRE_GAME_PACKET_MAX];
+    char why[BODY_CHOICE_ISSUE_SIZE] = "";
+    HostAppearance look;
+    WireAppearance back;
+    const BodyCatalog *bodies;
+    Offer offer;
+    Host *host;
+    size_t length;
+    int i, found = 0;
+
+    disk_clear();
+    disk_text("mods/avatar/mod.ini", "id=avatar\nname=Avatar\nversion=1.0\nmin_api=1\nrequired=1\n");
+    disk_text("mods/avatar/content/body.ini", "[ds]\ntype=body\nmodel=ds\ngroup.clothes=dress:1,jacket:2,both:1+2\n\n"
+                                              "[broken]\ntype=body\nmodel=ds\ngroup.hat=none,on:3\n\n[ghost]\ntype=body\nmodel=ghost\n");
+    disk_part("mods/avatar/model/ds_0.csm");
+    disk_part("mods/avatar/model/ds_1.csm");
+    disk_part("mods/avatar/model/ds_2.csm");
+    host = start(NULL);
+    for (i = 0; i < host_catalog(host)->issue_count; i++)
+        found |= strstr(host_catalog(host)->issues[i], "body broken") != NULL ? 1 : (strstr(host_catalog(host)->issues[i], "body ghost") != NULL ? 2 : 0);
+    check("variants: a body that does not fit its model is an issue", found == 3);
+    bodies = host_bodies(host);
+    check("variants: the bodies of the host", bodies != NULL && body_catalog_count(bodies, BODY_FOR_HUMAN) == 3 &&
+                                                  body_catalog_number(bodies, BODY_FOR_HUMAN, "avatar:ds") == 1 &&
+                                                  body_catalog_find(bodies, BODY_FOR_HUMAN, 1)->record.groups[0].count == 3);
+    test_features = WIRE_FEATURE_APPEARANCE;
+    check("variants: a client joins", join_with_offer(host, &a, WIRE_ANSWER_CAN_LOAD_MAPS | WIRE_ANSWER_GAME_PACKETS, &offer));
+    test_features = 0;
+    memset(&look, 0, sizeof look);
+    look.entity = WIRE_LOOK_HUMAN;
+    look.index = 4;
+    look.body = 1;
+    look.variants = "clothes=jacket";
+    length = host_set_appearance(host, &a, &look, 1000, out);
+    check("variants: the mask of a choice", length > 0 && wire_appearance_read(out, length, &back) && back.has_parts && back.parts == ~(uint32_t)2);
+    look.variants = "clothes=dress";
+    length = host_set_appearance(host, &a, &look, 1000, out);
+    check("variants: the default choice needs no mask", length > 0 && wire_appearance_read(out, length, &back) && !back.has_parts);
+    look.variants = "clothes=coat";
+    check("variants: a name that is not there sends nothing", host_set_appearance(host, &a, &look, 1000, out) == 0);
+    check("variants: the reason", !host_check_variants(host, BODY_FOR_HUMAN, 1, "clothes=coat", why, sizeof why) && strstr(why, "coat") != NULL &&
+                                      host_check_variants(host, BODY_FOR_HUMAN, 1, "clothes=both", why, sizeof why));
+    look.variants = "clothes=jacket";
+    look.body = 0;
+    check("variants: no default body has no variants", host_set_appearance(host, &a, &look, 1000, out) == 0 &&
+                                                           !host_check_variants(host, BODY_FOR_HUMAN, 0, "clothes=both", NULL, 0));
+    look.variants = NULL;
+    look.body = WIRE_APPEARANCE_BODY_GAME;
+    length = host_set_appearance(host, &a, &look, 1000, out);
+    check("variants: the body of the game", length > 0 && wire_appearance_read(out, length, &back) && back.body == WIRE_APPEARANCE_BODY_GAME);
+    disk_clear();
+    host_reload(host);
+    check("variants: a reload drops the bodies", body_catalog_count(host_bodies(host), BODY_FOR_HUMAN) == 0);
     offer_free(&offer);
     host_destroy(host);
 }
@@ -2573,6 +2758,8 @@ int main(void)
     test_http_offer();
     test_api_gate();
     test_client_fit();
+    test_variants();
+    test_features_fit();
     test_decisions_in_offer();
     test_http_assets();
     test_batch_assets();
@@ -2584,6 +2771,7 @@ int main(void)
     test_wire_game();
     test_scene_wire();
     test_game_packets();
+    test_utf8();
     test_state_ack();
     test_peer_api();
     disk_clear();

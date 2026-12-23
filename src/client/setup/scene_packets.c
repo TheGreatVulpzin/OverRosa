@@ -13,6 +13,7 @@
 #include "random.h"
 #include "sr_os.h"
 #include "render/draw2d.h"
+#include "render/font_letters.h"
 #include "render/sprite_models.h"
 #include "render/sprite_pool.h"
 #include "render/sprites.h"
@@ -56,23 +57,34 @@ typedef struct Timed {
     uint32_t until_ms;
 } Timed;
 
-typedef struct LookEntry {
-    int used;
-    uint8_t entity;
-    uint16_t index;
-    uint16_t model;
-    uint16_t texture;
-} LookEntry;
+/* The point of the game of a state (WireGamePoint). "at" is the event of the point in the count of event_clock, from the moment that the client
+ * plays the round of the point ("placed"). */
+typedef struct Point {
+    int known;
+    int placed;
+    WireGamePoint point;
+    uint32_t at;
+} Point;
 
 typedef struct AppearanceEntry {
     int used;
     WireAppearance appearance;
+    Point point;
 } AppearanceEntry;
 
 typedef struct TagEntry {
     Timed time;
+    uint32_t sequence;
+    Point point;
     WireTag tag;
 } TagEntry;
+
+/* The last tag show of a slot. */
+typedef struct TagShown {
+    int known;
+    uint32_t sequence;
+    uint8_t hidden;
+} TagShown;
 
 /* A particle of an effect with a texture of a mod. Its time is in milliseconds. */
 typedef struct SceneParticle {
@@ -108,11 +120,11 @@ typedef struct MarkerEntry {
 } MarkerEntry;
 
 static SceneStats stats;
-static LookEntry looks[LOOK_TABLE];
 static AppearanceEntry appearances[LOOK_TABLE];
 static AppearanceEntry forced_appearances[LOOK_TABLE];
 static MarkerEntry markers[WIRE_MARKER_SLOTS];
 static TagEntry tags[WIRE_TAG_SLOTS];
+static TagShown tag_shown[WIRE_TAG_SLOTS];
 static SceneParticle particles[PARTICLE_TABLE];
 static Timed shake_time, fade_time, hold_time, tint_time, fog_time, hour_time, color_time;
 static WireCamera shake, fade, hold;
@@ -122,6 +134,8 @@ static uint8_t ambient_rgb[3];
 /* The audio camera before scene_camera_begin changed it. */
 static vec3 saved_pos, saved_rot[3];
 static int camera_changed;
+
+static uint32_t event_clock(void);
 
 static uint32_t now_ms(void)
 {
@@ -162,6 +176,7 @@ static void expire(void)
 
     if (!asset_core_session_active())
         scene_clear_all();
+    event_clock();
     drop_if_over(&shake_time);
     drop_if_over(&fade_time);
     drop_if_over(&hold_time);
@@ -190,11 +205,11 @@ static void expire(void)
 
 void scene_clear_all(void)
 {
-    memset(looks, 0, sizeof looks);
     memset(appearances, 0, sizeof appearances);
     stats.appearances_active = 0;
     memset(markers, 0, sizeof markers);
     memset(tags, 0, sizeof tags);
+    memset(tag_shown, 0, sizeof tag_shown);
     scene_text_clear();
     memset(particles, 0, sizeof particles);
     memset(&shake_time, 0, sizeof shake_time);
@@ -288,98 +303,160 @@ void scene_effect(const WireEffect *effect)
     }
 }
 
-/* ---- the look ---- */
+/* ---- the life of an entity ---- */
 
-/* The model and the texture of an appearance packet. Both 0 take the look away. */
-static void look_set(const WireAppearance *a)
+typedef enum Life {
+    LIFE_NOW,   /* the state is for the entity that has the index now */
+    LIFE_LATER, /* the client has not read the events before the point yet, so the entity may not be there */
+    LIFE_OVER   /* the entity of the state is gone */
+} Life;
+
+/* The count of the events after the last event that made or removed the entity of an index. */
+static uint32_t lives[WIRE_LOOK_ENTITY_COUNT][WIRE_LOOK_INDEX_MAX];
+/* The count at the start of the round. */
+static uint32_t round_start;
+
+static uint32_t events_read;
+
+/* The number of the next event that the client reads, as a count that never goes back. The game counts 16 bits and starts at 0 in each round. */
+static uint32_t event_clock(void)
 {
-    const int takes_away = a->model == 0 && a->texture == 0;
-    int i, free_slot = -1;
-
-    stats.looks++;
-    for (i = 0; i < LOOK_TABLE; i++) {
-        if (looks[i].used && looks[i].entity == a->entity && looks[i].index == a->index) {
-            if (takes_away)
-                looks[i].used = 0;
-            else {
-                looks[i].model = a->model;
-                looks[i].texture = a->texture;
-            }
-            goto count;
-        }
-        if (!looks[i].used && free_slot < 0)
-            free_slot = i;
-    }
-    /* A packet that takes the look away, for an entity with no look, has nothing to do. A full table ignores the packet. */
-    if (!takes_away) {
-        if (free_slot < 0)
-            return;
-        looks[free_slot].used = 1;
-        looks[free_slot].entity = a->entity;
-        looks[free_slot].index = a->index;
-        looks[free_slot].model = a->model;
-        looks[free_slot].texture = a->texture;
-    }
-count:
-    stats.looks_active = 0;
-    for (i = 0; i < LOOK_TABLE; i++)
-        stats.looks_active += looks[i].used;
+    events_read += (uint16_t)((uint16_t)sr_data_blocktemp.last_event - (uint16_t)events_read);
+    return events_read;
 }
 
-int scene_look_find(int entity, int index, int *model, int *texture)
+/* Find the place of a point again. A client that joins the same round again starts at event 0, so a place from before the start is wrong. */
+static void place_again(Point *point)
+{
+    if (point->point.round == (uint16_t)sr_game.round_number)
+        point->placed = 0;
+}
+
+void scene_round_started(void)
 {
     int i;
 
-    *model = 0;
-    *texture = 0;
-    if (!asset_core_session_active())
-        return 0;
-    for (i = 0; i < LOOK_TABLE; i++) {
-        const LookEntry *look = &looks[i];
+    events_read = (events_read | 0xffffu) + 1u;
+    round_start = events_read;
+    for (i = 0; i < LOOK_TABLE; i++)
+        place_again(&appearances[i].point);
+    for (i = 0; i < WIRE_TAG_SLOTS; i++)
+        place_again(&tags[i].point);
+}
 
-        if (!looks[i].used || look->entity != entity || look->index != index)
-            continue;
-        /* The file can go with its mod while the look is on: then the base file stays. */
-        if (look->model != 0 && registry_number_loaded(ASSET_KIND_MODEL, look->model))
-            *model = look->model;
-        if (look->texture != 0 && registry_number_loaded(ASSET_KIND_TEXTURE, look->texture))
-            *texture = look->texture;
-        return *model != 0 || *texture != 0;
+static Point point_of(const SceneStamp *stamp)
+{
+    Point point;
+
+    memset(&point, 0, sizeof point);
+    point.known = stamp->has_point;
+    point.point = stamp->point;
+    return point;
+}
+
+/* The life of the entity that a state is for. A packet comes by itself, and the events come in order, so a packet can be here before the event that
+ * makes its entity, or after the event that removes it. */
+static Life life_of(int entity, int index, Point *point)
+{
+    const uint32_t now = event_clock();
+
+    if (!point->known || entity <= 0 || entity >= WIRE_LOOK_ENTITY_COUNT || index < 0 || index >= WIRE_LOOK_INDEX_MAX)
+        return LIFE_NOW;
+    if (!point->placed) {
+        if ((uint16_t)sr_game.round_number != point->point.round)
+            return LIFE_LATER;
+        point->at = now + (uint32_t)(int32_t)(int16_t)(uint16_t)(point->point.event - (uint16_t)now);
+        point->placed = 1;
     }
-    return 0;
+    if ((int32_t)(point->at - round_start) < 0 || (int32_t)(point->at - lives[entity][index]) < 0)
+        return LIFE_OVER;
+    return (int32_t)(point->at - now) > 0 ? LIFE_LATER : LIFE_NOW;
+}
+
+static int same_entity(const AppearanceEntry *entry, int entity, int index)
+{
+    return entry->used && entry->appearance.entity == entity && entry->appearance.index == index;
+}
+
+void scene_entity_changed(int entity, int index, int active)
+{
+    int i;
+
+    if (entity <= 0 || entity >= WIRE_LOOK_ENTITY_COUNT || index < 0 || index >= WIRE_LOOK_INDEX_MAX)
+        return;
+    lives[entity][index] = event_clock() + 1u;
+    if (active)
+        return;
+    /* A server that gives no point: the state goes with the entity that the client sees go. */
+    for (i = 0; i < LOOK_TABLE; i++)
+        if (!appearances[i].point.known && same_entity(&appearances[i], entity, index))
+            appearances[i].used = 0;
 }
 
 /* ---- the appearance ---- */
 
-void scene_appearance(const WireAppearance *a)
+static int has_look(const WireAppearance *a)
 {
-    const int takes_away = a->body == 0 && a->skin == 0 && !a->has_parts && a->scale == 0 && a->show == 0 && a->hide == 0;
-    int i, free_slot = -1;
+    return a->model != 0 || a->texture != 0;
+}
 
-    look_set(a);
-    stats.appearances++;
-    for (i = 0; i < LOOK_TABLE; i++) {
-        if (appearances[i].used && appearances[i].appearance.entity == a->entity && appearances[i].appearance.index == a->index) {
-            if (takes_away)
-                appearances[i].used = 0;
-            else
-                appearances[i].appearance = *a;
-            goto count;
-        }
-        if (!appearances[i].used && free_slot < 0)
-            free_slot = i;
-    }
-    /* A packet that takes the appearance away from an entity with none has nothing to do. A full table ignores the packet. */
-    if (!takes_away) {
-        if (free_slot < 0)
-            return;
-        appearances[free_slot].used = 1;
-        appearances[free_slot].appearance = *a;
-    }
-count:
+static int has_body(const WireAppearance *a)
+{
+    return a->body != 0 || a->skin != 0 || a->has_parts || a->scale != 0;
+}
+
+static void count_appearances(void)
+{
+    int i;
+
+    stats.looks_active = 0;
     stats.appearances_active = 0;
+    for (i = 0; i < LOOK_TABLE; i++) {
+        stats.looks_active += appearances[i].used && has_look(&appearances[i].appearance);
+        stats.appearances_active += appearances[i].used && has_body(&appearances[i].appearance);
+    }
+}
+
+/* A free place of the table. A full table gives the place of a state that is over, or of one that waits for another round. */
+static AppearanceEntry *free_appearance(void)
+{
+    AppearanceEntry *waits = NULL;
+    int i;
+
     for (i = 0; i < LOOK_TABLE; i++)
-        stats.appearances_active += appearances[i].used;
+        if (!appearances[i].used)
+            return &appearances[i];
+    for (i = 0; i < LOOK_TABLE; i++) {
+        AppearanceEntry *entry = &appearances[i];
+
+        if (life_of(entry->appearance.entity, entry->appearance.index, &entry->point) == LIFE_OVER)
+            return entry;
+        if (waits == NULL && entry->point.known && !entry->point.placed)
+            waits = entry;
+    }
+    return waits;
+}
+
+void scene_appearance(const WireAppearance *a, const SceneStamp *stamp)
+{
+    AppearanceEntry *entry = NULL;
+    int i;
+
+    stats.looks++;
+    stats.appearances++;
+    for (i = 0; i < LOOK_TABLE && entry == NULL; i++)
+        if (same_entity(&appearances[i], a->entity, a->index))
+            entry = &appearances[i];
+    /* A packet with only the entity takes the appearance away. A full table ignores the packet. */
+    if (!has_look(a) && !has_body(a)) {
+        if (entry != NULL)
+            entry->used = 0;
+    } else if (entry != NULL || (entry = free_appearance()) != NULL) {
+        entry->used = 1;
+        entry->appearance = *a;
+        entry->point = point_of(stamp);
+    }
+    count_appearances();
 }
 
 int scene_appearance_find(int entity, int index, WireAppearance *out)
@@ -387,18 +464,44 @@ int scene_appearance_find(int entity, int index, WireAppearance *out)
     int i;
 
     for (i = 0; i < LOOK_TABLE; i++)
-        if (forced_appearances[i].used && forced_appearances[i].appearance.entity == entity && forced_appearances[i].appearance.index == index) {
+        if (same_entity(&forced_appearances[i], entity, index)) {
             *out = forced_appearances[i].appearance;
             return 1;
         }
     if (!asset_core_session_active())
         return 0;
-    for (i = 0; i < LOOK_TABLE; i++)
-        if (appearances[i].used && appearances[i].appearance.entity == entity && appearances[i].appearance.index == index) {
-            *out = appearances[i].appearance;
-            return 1;
+    for (i = 0; i < LOOK_TABLE; i++) {
+        Life life;
+
+        if (!same_entity(&appearances[i], entity, index))
+            continue;
+        life = life_of(entity, index, &appearances[i].point);
+        if (life == LIFE_OVER) {
+            appearances[i].used = 0;
+            count_appearances();
         }
+        if (life != LIFE_NOW)
+            return 0;
+        *out = appearances[i].appearance;
+        return 1;
+    }
     return 0;
+}
+
+int scene_look_find(int entity, int index, int *model, int *texture)
+{
+    WireAppearance look;
+
+    *model = 0;
+    *texture = 0;
+    if (!scene_appearance_find(entity, index, &look))
+        return 0;
+    /* The file can go with its mod while the look is on: then the base file stays. */
+    if (look.model != 0 && registry_number_loaded(ASSET_KIND_MODEL, look.model))
+        *model = look.model;
+    if (look.texture != 0 && registry_number_loaded(ASSET_KIND_TEXTURE, look.texture))
+        *texture = look.texture;
+    return *model != 0 || *texture != 0;
 }
 
 void scene_appearance_force(const WireAppearance *a)
@@ -585,6 +688,7 @@ void scene_marker(const WireMarker *marker)
         return;
     }
     entry->marker = *marker;
+    font_letters(marker->text, entry->marker.text, sizeof entry->marker.text);
     start(&entry->time, marker->tenths);
 }
 
@@ -675,9 +779,10 @@ void scene_draw(void)
 
 /* ---- the tag ---- */
 
-void scene_tag(const WireTag *tag)
+void scene_tag(const WireTag *tag, const SceneStamp *stamp)
 {
     TagEntry *entry = &tags[tag->slot];
+    const TagShown *last = &tag_shown[tag->slot];
 
     stats.tags++;
     if (tag->kind == WIRE_TAG_CLEAR) {
@@ -685,17 +790,30 @@ void scene_tag(const WireTag *tag)
         return;
     }
     entry->tag = *tag;
+    font_letters(tag->text, entry->tag.text, sizeof entry->tag.text);
+    entry->sequence = stamp->sequence;
+    entry->point = point_of(stamp);
+    if (last->known && (int32_t)(last->sequence - stamp->sequence) > 0)
+        entry->tag.hidden = last->hidden;
     start(&entry->time, tag->tenths);
 }
 
-void scene_tag_show(const WireTagShow *show)
+void scene_tag_show(const WireTagShow *show, const SceneStamp *stamp)
 {
     int i;
 
     stats.tag_shows++;
-    for (i = show->first; i < show->first + show->count && i < WIRE_TAG_SLOTS; i++)
-        if (tags[i].time.used)
+    for (i = show->first; i < show->first + show->count && i < WIRE_TAG_SLOTS; i++) {
+        TagShown *last = &tag_shown[i];
+
+        if (last->known && (int32_t)(last->sequence - stamp->sequence) > 0)
+            continue;
+        last->known = 1;
+        last->sequence = stamp->sequence;
+        last->hidden = show->hidden;
+        if (tags[i].time.used && (int32_t)(stamp->sequence - tags[i].sequence) >= 0)
             tags[i].tag.hidden = show->hidden;
+    }
 }
 
 /* The part of a tag to draw, from 0 to 1. A tag hides and shows by itself with the distance, the angle of the camera and
@@ -752,6 +870,17 @@ static int tag_point(const WireTag *tag, vec3 *point)
     }
 }
 
+/* The kind of the entity of a tag, or 0 for a tag at a place. */
+static int tag_entity(const WireTag *tag)
+{
+    switch (tag->kind) {
+    case WIRE_TAG_HUMAN: return WIRE_LOOK_HUMAN;
+    case WIRE_TAG_ITEM: return WIRE_LOOK_ITEM;
+    case WIRE_TAG_OBJECT: return WIRE_LOOK_OBJECT;
+    default: return 0;
+    }
+}
+
 static void draw_particles(void)
 {
     uint32_t now = now_ms();
@@ -789,12 +918,16 @@ void scene_draw_world(void)
     expire();
     for (i = 0; i < WIRE_TAG_SLOTS; i++) {
         TagEntry *entry = &tags[i];
+        Life life;
         vec3 point;
         float alpha;
 
         if (!entry->time.used)
             continue;
-        if (!tag_point(&entry->tag, &point)) {
+        life = life_of(tag_entity(&entry->tag), entry->tag.index, &entry->point);
+        if (life == LIFE_LATER)
+            continue;
+        if (life == LIFE_OVER || !tag_point(&entry->tag, &point)) {
             entry->time.used = 0;
             continue;
         }

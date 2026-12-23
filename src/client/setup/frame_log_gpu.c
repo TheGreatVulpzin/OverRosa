@@ -1,4 +1,4 @@
-/* The time that the GPU takes for the frames, for the frame log (slice S13). It uses a timer query of OpenGL (ARB_timer_query), one for each stage
+/* The time that the GPU takes for the frames, for the frame log. It uses a timer query of OpenGL (ARB_timer_query), one for each stage
  * of the frame, one after the other. The result of a frame is read two frames later, so the read never makes the CPU wait for the GPU. See
  * frame_log_gpu.h. */
 #include "setup/frame_log_gpu.h"
@@ -9,8 +9,9 @@
 #include "setup/frame_log.h"
 #include "system_libs.h"
 
-/* The calls of the timer query are loaded here by name, so this file needs no header of an extension loader (the adopted client has none). */
-#ifdef _WIN32
+/* The calls of the timer query are loaded here by name, so this file needs no header of an extension loader. A build with no OpenGL library
+ * has no timer query. */
+#if defined(_WIN32) && defined(SR_CLIENT_NATIVE)
 void *__stdcall wglGetProcAddress(const char *name);
 #define LOAD_GL(name) wglGetProcAddress(name)
 #else

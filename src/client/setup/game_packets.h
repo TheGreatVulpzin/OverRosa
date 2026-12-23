@@ -15,6 +15,8 @@ typedef struct GamePacketStats {
     uint32_t widgets;
     /* A good packet above the budget of one second (part of "ignored"). */
     uint32_t over_budget;
+    /* A state that the client had applied before, or an older one of the same key. */
+    uint32_t repeated;
     /* The packets WIRE_TYPE_STATE_ACK that the client sent, and the states that they confirm. */
     uint32_t acks_sent;
     uint32_t states_acked;
@@ -25,6 +27,10 @@ typedef struct GamePacketStats {
 
 /* Put the reader in front of the game: it takes the S2 packets out before the game reads a packet. */
 void game_packets_install(void);
+
+/* Start a session with the number of the ring (WIRE_SESSION_SIZE bytes), or end it (NULL). Only packets with the token of the session count. The
+ * widgets and the scene of an earlier session go away. */
+void game_packets_session(const uint8_t *session);
 
 /* Draw the widgets that are still on time. Call it with the 2D layer ready. */
 void game_packets_draw(void);
