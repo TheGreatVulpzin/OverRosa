@@ -62,7 +62,7 @@ Checked in the code on 2026-12-04:
 | S6 | Options, description and tags in `mod.ini`, and a Workshop tab | Not affected | No | Nothing | Everything |
 | S6b | An example mod, the preview mode and the test room of OverRosa | Not affected | No | Nothing | Everything |
 | S7 | The accepted mods and the stand-in: `fallback=`, `host_stand_in`, the hook of SubVulpes | Keeps playing where each new thing has a stand-in | Yes, for the hook | Nothing | Everything. It lets a vanilla client play with a mod that changes the simulation |
-| S8 | Scripts: the rules of a mod run on the server, and a client part draws and plays sounds in a sandbox. One runtime for OverRosa and SubVulpes (section 8) | Plays, unless the mod is required or has new content | Yes, for the server part | Design only. New proposal of 2026-12-23, it waits for the owner | Everything. First the choice of the language |
+| S8 | Scripts: the rules of a mod run on the server and, when the mod asks, on the client too. A client part draws and plays sounds. All of it runs in a sandbox. One runtime for OverRosa and SubVulpes (section 8) | Refused or held when the mod has a client rule or new content. Else plays | Yes, for the server part | Design only (2026-12-23) | Everything. First the choice of the language |
 | S9 | The SDK for a person and for an AI | Not affected | No | `model_split --list/--skip/--settings`, `dds_encode`, `pack_mod` | The one command, the JSON output, the schemas, the MCP server |
 | S10 | A tool for modders (a window of its own, over the SDK of S9) | Not affected | No | Look and structure decided | Everything. After S9 |
 | S11 | The compatibility pipeline: OpenSubRosa, OverRosa and SubVulpes move together and nothing breaks | Not affected | Yes, for the conformance run | Gate, API snapshot, packet golden bytes, delta list, sync check, base patches, anchor. The base is at OpenSubRosa24 `v0.4.0` (2026-12-23). List of the files that a server takes and their owners (`tools/svs_manifest.py`, `svs-manifest.txt`, `ownership.md`), with the test programs of the conformance kit | The build in base mode. SubVulpes must read the manifest and run the kit |
@@ -588,7 +588,7 @@ Steps, in this order:
 3. **A check with the rules of the client.** `overrosa check <mod folder>` runs the rules of `media_check`, `pack_mod` and the record parsers on every file, and the limits of `content_limits.h`. It reports what a server would refuse, and it says which client kind the mod needs (the kinds of the request, `dds` included). The C rules are the single source: the command calls a small program that is built from `src/common`, so the Python side does not copy a rule.
 4. **Schemas.** A JSON Schema for the settings file of `model_split`, and a description of the keys of `mod.ini`, `items/<file>.ini` and `content/<file>.ini` (the key, the type, the range, the default). A schema is generated or checked against the code in a test, so it cannot drift.
 5. **Examples that run.** A folder `examples/` in the SDK: the smallest mod (one sound), a mod with a texture and a model, an avatar split with `--dds`, an item and a vehicle. A test builds each example with `overrosa pack` and checks it with `overrosa check`. This is the example mod of S6b.
-6. **A start page and a page for an AI.** `START.md` shows the whole flow in about 10 lines and lists the limits in one table (triangles, sides of a picture, power of two, sizes of files, number of slots). A short file for agents (`AGENTS.md`) tells an AI which command to run for each job, to read the JSON result, and which limits never move. It names the rules of this file that a mod can never break (no code from a server, no arbitrary file).
+6. **A start page and a page for an AI.** `START.md` shows the whole flow in about 10 lines and lists the limits in one table (triangles, sides of a picture, power of two, sizes of files, number of slots). A short file for agents (`AGENTS.md`) tells an AI which command to run for each job, to read the JSON result, and which limits never move. It names the rules of this file that a mod can never break (no native code from a server, no arbitrary file).
 7. **A setup check.** `overrosa doctor` checks Python, numpy (needed for `--dds` and for fast PNG), and the folders, and says what is missing in one line for each item. It downloads nothing.
 
 8. **An MCP server (after steps 1 to 3).** A small program that gives the commands of step 1 as MCP tools, so an AI client calls `check`, `split` and `pack` directly and reads the JSON of step 2. It has no logic of its own. Rules for it: it works only inside the folder that the person names, it never runs a file of a mod, it never opens the network, and a tool that writes (`split`, `pack`) says in its description which folder it writes. The tools `list` and `check` only read. The server is a second front for the same commands, so a person and an AI get the same answer.
@@ -842,21 +842,21 @@ The target: one mod adds a gun with its own model, its own texture and its own s
 
 Design only, slice S8. No code is built, and the folder `scripts/` stays refused until S8 is built.
 
-Status: a new proposal of 2026-12-23. It waits for the owner. The lines with **Changes** differ from the design of 2026-12-15. When the owner accepts it, rules 3 and 6 of section 3, the last bullet of S3 and "No bridge" of S7 change too: they still say that a script of the rules runs on the client.
+Status: a proposal of 2026-12-23, changed on the same day after the answer of the owner: a mod can run its rules on the client too and keep the physics in sync, and such a mod may need the OverRosa client. The choice of the language is open. The lines with **Changes** differ from the design of 2026-12-15.
 
 ### What the check of the code found
 
-- **A client of a server does not run the simulation.** `simulate` (`src/client/setup/simulation.c`) runs `physicssimulation` and `logicsimulation` only when the game is its own host. A client of a server reads the state, moves the entities between two states (`interpolation.c`), and runs only the bullets, the events and the effects. So a script of the rules has nothing to run in on the client.
+- **A client of a server does not run the simulation.** `simulate` (`src/client/setup/simulation.c`) runs `physicssimulation` and `logicsimulation` only when the game is its own host. A client of a server reads the state, moves the entities between two states (`interpolation.c`), and runs only the bullets, the events and the effects. So a script of the rules needs a new part of the engine before it can change the physics on such a client: see "The simulation on the client". The code of the physics is in the client, because a host uses it.
 - **The limits of the Lua runtime of SubVulpes have gaps.** A probe with the same limits (memory, instruction hook, clock check) and the same Lua 5.4.9 ran ten hostile scripts. Three never stopped: a finalizer (`__gc`) that loops, the same finalizer when the state closes, and `table.move` with a large range. Lua turns its hooks off in a finalizer, and a C function runs no hook. `table.sort` and `utf8.len` ran for 1.0 and 1.6 seconds. With a refusal of `__gc` and a cost for each long library call, all ten scripts ended, and the slowest took 0.15 seconds. The probe is a copy of the rules, and the test did not run on the server itself.
 
 ### Prior art
 
 | Source | What it does | What OverRosa takes |
 | --- | --- | --- |
-| [Teardown multiplayer](https://blog.voxagon.se/2026/03/13/teardown-multiplayer.html) and its [API](https://www.teardowngame.com/modding-mp/) | It tried the same script on both sides and dropped it. Now one script has a server part and a client part, a table that goes from the server to the clients, and remote calls | The same split. It is the closest game: a physics sandbox with mods |
-| [Roblox server authority](https://create.roblox.com/docs/projects/server-authority/techniques) | A shared script predicts, and the engine rolls back. State lives only in synced attributes. Effects play outside the simulation | The rules for a later prediction. The engine needs a rollback first, and OverRosa has none |
+| [Teardown multiplayer](https://blog.voxagon.se/2026/03/13/teardown-multiplayer.html) and its [API](https://www.teardowngame.com/modding-mp/) | It tried the same script on both sides and dropped it. Now one script has a server part and a client part, a table that goes from the server to the clients, and remote calls | The split, the state and the calls. Its physics runs on each client and the server corrects it. It is the closest game: a physics sandbox with mods. OverRosa differs: a shared file is allowed, but only for the simulation |
+| [Roblox server authority](https://create.roblox.com/docs/projects/server-authority/techniques) | A shared script predicts, and the engine rolls back. State lives only in synced attributes. Effects play outside the simulation | The rules of the shared simulation: data in the state only, no effects |
 | [Garry's Mod prediction](https://wiki.facepunch.com/gmod/Prediction) | Shared weapon code. Only a `NetworkVar` returns to its value after an error, and timers do not work | A warning: prediction by hand is hard for the author of a mod |
-| Statescript of Overwatch ([GDC 2017](https://gdcvault.com/play/1024653/Networking-Scripted-Weapons-and-Abilities), summary only) | The engine does the prediction and the sync, not the author | If prediction comes, the engine does it |
+| Statescript of Overwatch ([GDC 2017](https://gdcvault.com/play/1024653/Networking-Scripted-Weapons-and-Abilities), summary only) | The engine does the prediction and the sync, not the author | The engine does the correction, not the author |
 | [Multi Theft Auto](https://wiki.multitheftauto.com/wiki/Script_security) | The server sends Lua to the client. A file is `client`, `server` or `shared` | The three kinds. The server checks each value that a client sends |
 | [FiveM state bags](https://docs.fivem.net/docs/scripting-manual/networking/state-bags/) | Keys with values that replicate. A strict mode lets only the server write. A nested write does not replicate | Flat keys, and only the server writes |
 | [Bedrock Script API](https://learn.microsoft.com/en-us/minecraft/creator/documents/scriptversioning) | Modules with a version, and a beta track with no promise | A version of the API from the first day |
@@ -870,9 +870,9 @@ What went wrong in other games:
 
 ### The design
 
-1. **The rules run on the server only. Changes.** The server part of a mod has the behavior of a weapon, an item, a car or an entity. The client gets the result in the packets of the game, as today. A mod with a server script and no new content keeps a vanilla client in the game.
-2. **The client part is for the screen and the ear.** It draws, plays sounds, reads the keys that it asked for, and sends requests. It never changes the simulation.
-3. **The folder decides the side. Changes** (the keys `server=`, `client=` and `shared=` go away). `scripts/server/`, `scripts/client/` and `scripts/shared/`, each side with an entry file `main`. The host never offers a file of `scripts/server/`, as with the server fields of a record (D9). A shared file is a library that both sides load. The limit stays 64 files and 256 KB for a mod.
+1. **The rules run on the server, and on the client when the mod asks for it.** The server is always the authority. A rule that runs only on the server reaches the client in the packets of the game, as today, and a mod with only such rules keeps a vanilla client in the game. A rule in the shared simulation runs on both sides, and that mod needs the OverRosa client (owner, 2026-12-23).
+2. **The client part is for the screen and the ear.** It draws, plays sounds, reads the keys that it asked for, and sends requests. It changes the simulation only through the shared simulation.
+3. **The folder decides the side. Changes** (the keys `server=`, `client=` and `shared=` go away). `scripts/server/`, `scripts/client/` and `scripts/shared/`, each side with an entry file `main`. The host never offers a file of `scripts/server/`, as with the server fields of a record (D9). A shared file is a library that both sides load, and `scripts/shared/simulation` is the entry of the shared simulation. The limit stays 64 files and 256 KB for a mod.
 4. **State goes one way.** The server writes `mod.state.<key>`, for all players or for one player. The client reads it and gets an event when it changes. A client that joins late gets all of it. It uses the state packets with the ack, which exist.
 5. **Requests go the other way.** `cl.send(name, value)` asks the server. The server part gets the player from the host, never from the value, and checks the value.
 6. **The names.** `cl` is the client API, `sv` is the server API (the name that SubVulpes has), and `mod` is the part that is the same on both sides.
@@ -881,6 +881,21 @@ What went wrong in other games:
 9. **Budgets. Changes** (memory was 64 MB). Start values: 8 MB of memory and 50000 steps for a callback, 2 ms for all scripts in a frame. The steps decide, so the result is the same on each PC. The clock is only the last guard. A script over its budget loses that call, and after 10 errors in a minute it stops.
 10. **Versions.** `script_api=1` in `mod.ini`. A new function keeps the number. A function under test has the prefix `beta_` and can change.
 11. **Consent.** The offer has a new kind `script` and the feature `script`. A client that does not name them never gets a script. A required mod with a script asks as a required mod does today. A setting turns all client scripts off.
+
+### The simulation on the client
+
+The goal: the player feels a new rule at once, for example a new vehicle or a new gun, and does not wait for the trip to the server. It has two levels.
+
+| Level | What runs on the client | What the engine needs |
+| --- | --- | --- |
+| A. Things of the script | A thing that the script moves by itself: a projectile, a lift, a drone, a timer | The callback below and the state of the mod. No change of the physics |
+| B. The physics of the game | The solver for the player and the vehicle that the player drives, with the forces of the script | A slice of its own: which entities the client simulates, the correction from the server, and a run again of the inputs that the server did not see yet |
+
+- **One callback for both levels.** `mod.simulate(dt)` runs once in each tick on both sides, from the same file. The author writes a rule one time, and level B later gives it more to act on. So the API is fixed now, before level B exists.
+- **The server corrects.** The client keeps its own result until a state of the server arrives. Then the state of the server wins, and the client moves to it over a few ticks. The two sides do not need the same bits, so a small difference of the floats is no problem. Teardown does this for its physics: each client simulates and takes the corrections.
+- **The rules that make a correction possible** (from Roblox and Garry's Mod): the callback keeps its data only in `mod.state`, it reads the time from the tick, the random numbers come from a seed of the round and the tick, and it plays no sound and draws nothing. The client part plays the effect when the state changes. The API enforces this: the calls that break a rule are not there in the callback.
+- **Money, damage, items and the life of a player** never come from the client. The client can show a guess, and the server decides.
+- **Order.** Level A comes with S8. Level B comes after it, and it starts with a study of its own: Gaffer on Games and Rocket League for the physics, Valve for the inputs, and a measurement of the cost of the solver in a client that runs none today.
 
 ### The packets (a layout to review)
 
@@ -914,20 +929,21 @@ Proposal: Luau for both projects, after a small test. The reason is the threat: 
 
 1. The test of the language, in `work/`. It decides the runtime.
 2. The core in `src/common`: the state, the memory limit, the budget, the cost of each library call, and the hostile scripts as a test in the CI, with a fuzz target.
-3. The client part with `draw`, `sound` and `mod.state`, and a test server that sends states.
+3. The client part with `draw`, `sound` and `mod.state`, the callback `mod.simulate` (level A), and a test server that sends states.
 4. Requests, actions in Key Bindings, and menus.
 5. The consent screen, the setting, the checks of the host and of `pack_mod`, and the docs for modders. Only then does the client accept `scripts/`.
 6. SubVulpes takes the core through its pin and runs `scripts/server/`. The owner decides when.
+7. The simulation of the physics on the client (level B), as a slice of its own.
 
 ### What stays impossible
 
 - A script cannot read or write a file, open a socket, load native code or bytecode, make code from a text, read another mod without its API, or see the memory of the game or of the computer.
-- **No prediction.** The effect of a server script reaches the player after one trip to the server. A script that predicts needs a rollback in the engine first. It belongs with the snapshot idea of S13.
+- A client cannot decide a rule for the server. The server checks each request, and its state wins.
 
 ### Questions for the owner
 
 1. The language: the test of Luau first, or Lua 5.4 with no test?
-2. The rule "a server never sends code" of `CLAUDE.md` and of `AGENTS.md` (S9). A client script is code from a server. The proposal: "never native code, and a script only as text, in the sandbox, after the consent of the player".
+2. Decided (2026-12-23): the rule "a server never sends code" is about native and unsafe code (C, a DLL). A script as text in the sandbox is allowed.
 
 ### Ideas for later
 
