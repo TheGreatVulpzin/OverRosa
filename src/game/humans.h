@@ -7,6 +7,9 @@
 #include "sr_types.h"
 
 void humansimulation(void);
+/* The end of a search over the objects: 1024, or the place after the last object in use when that is higher. humansimulation
+ * sets it in each tick. */
+extern int object_search_end;
 
 /* human_body.c */
 void deletehuman(uint32_t human);

@@ -17,6 +17,13 @@ This file is for the people who take the host module of OverRosa into a server (
 
 ## Changes
 
+### Documents of a mod, and fixes in the game files (2026-12-24)
+
+- `CREDITS.txt`, `LICENSE.txt`, `README.md`, `icon.png` and `preview.png` at the top of a mod give no issue. The host does not offer them to a client.
+- The fixes in the files of the game server are in the base patches (`tools/export_base_patches.py`): a purchase that makes no item or no car costs nothing, a team mission after slot 7 is not sent (the event has 3 bits for the slot), the loops over the objects read the whole table, an item of a mod stays with its player between two rounds, and a car of a mod with fewer than 4 wheels drives its last wheels.
+
+What the server must do: take the files. No call and no packet changed.
+
 ### Named groups of parts, and the default body (2026-12-22)
 
 These change a packet, a chunk and a call that no release has, so `WIRE_API` stays 3.

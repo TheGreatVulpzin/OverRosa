@@ -192,6 +192,18 @@ static int read_number(const char *text, double min, double max, double *out)
     return 1;
 }
 
+int shop_value_ok(const char *value)
+{
+    size_t i, n = strlen(value);
+
+    if (n == 0 || n >= CONTENT_SHOP_LABEL_SIZE)
+        return 0;
+    for (i = 0; i < n; i++)
+        if (!((value[i] >= 'a' && value[i] <= 'z') || (value[i] >= '0' && value[i] <= '9') || value[i] == '_'))
+            return 0;
+    return 1;
+}
+
 /* The title is plain text for the player: printable ASCII only. */
 static int title_ok(const char *text)
 {
@@ -256,18 +268,14 @@ static void set_value(Reader *r, const Key *key, int index, char *value)
     case KEY_SHOP: {
         /* 0 or 1, or a label of a shop: a to z, digits and the underscore. A label means 1. */
         ItemRecord *record = &r->cur;
-        size_t i, n = strlen(value);
 
         record->shop_label[0] = 0;
-        if (n == 1 && (value[0] == '0' || value[0] == '1')) {
+        if (!shop_value_ok(value))
+            goto bad_value;
+        if (value[1] == 0 && (value[0] == '0' || value[0] == '1')) {
             record->shop = value[0] - '0';
             break;
         }
-        if (n == 0 || n >= CONTENT_SHOP_LABEL_SIZE)
-            goto bad_value;
-        for (i = 0; i < n; i++)
-            if (!((value[i] >= 'a' && value[i] <= 'z') || (value[i] >= '0' && value[i] <= '9') || value[i] == '_'))
-                goto bad_value;
         strcpy(record->shop_label, value);
         record->shop = 1;
         break;
@@ -361,7 +369,7 @@ static void read_line(Reader *r, char *line, int number)
     if (parse->client && keys[k].server) {
         /* A client must not use a value of the server group. It checks the value and drops it. */
         double v;
-        if (!read_number(value, keys[k].min, keys[k].max, &v)) {
+        if (keys[k].type == KEY_SHOP ? !shop_value_ok(value) : !read_number(value, keys[k].min, keys[k].max, &v)) {
             r->bad = 1;
             issue(parse, number, r->section, "the value is wrong");
             return;

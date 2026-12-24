@@ -328,6 +328,19 @@ static int file_path_compare(const void *a, const void *b)
     return host_stricmp((*(const HostFile *const *)a)->path, (*(const HostFile *const *)b)->path);
 }
 
+/* The files of a mod for people and for tools. They stay on the server, and no client gets them. */
+static int is_mod_document(const char *name)
+{
+    static const char *const names[] = {"mod.ini", "files.txt", "urls.txt", "CREDITS.txt", "LICENSE.txt", "README.md", "icon.png",
+                                        "preview.png"};
+    size_t i;
+
+    for (i = 0; i < sizeof names / sizeof names[0]; i++)
+        if (host_stricmp(name, names[i]) == 0)
+            return 1;
+    return 0;
+}
+
 /* Walk a folder of the mod. "relative" is the path inside the mod ("" for the mod folder). */
 static int walk(Scan *scan, const char *relative, int depth)
 {
@@ -359,9 +372,7 @@ static int walk(Scan *scan, const char *relative, int depth)
                 continue;
             }
             ok = walk(scan, child, depth + 1);
-        } else if (relative[0] == 0 &&
-                   (host_stricmp(list.items[i].name, "mod.ini") == 0 || host_stricmp(list.items[i].name, "files.txt") == 0 ||
-                    host_stricmp(list.items[i].name, "urls.txt") == 0)) {
+        } else if (relative[0] == 0 && is_mod_document(list.items[i].name)) {
             continue;
         } else {
             ok = file_add(scan, child, full);

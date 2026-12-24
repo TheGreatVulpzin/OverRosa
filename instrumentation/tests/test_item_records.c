@@ -107,6 +107,10 @@ static void test_client_group(void)
     check("a client gets the shared group", records[0].ammo == 30 && records[0].mass > 3.4f);
     check("a client still refuses a wrong price",
           parse_as("[a]\nmass=1\nsize=1,1,1\nprice=-3\n", 1, &parse) == 0 && parse.issue_count == 1);
+    check("a client keeps an item with the label of a shop",
+          parse_as("[a]\nmass=1\nsize=1,1,1\nshop=restaurant\n", 1, &parse) == 1 && records[0].shop == 0 && records[0].shop_label[0] == 0);
+    check("a client still refuses a wrong label",
+          parse_as("[a]\nmass=1\nsize=1,1,1\nshop=Big Label\n", 1, &parse) == 0 && parse.issue_count == 1);
 }
 
 static void test_shared_text(void)

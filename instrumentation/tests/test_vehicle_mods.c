@@ -349,6 +349,18 @@ static void test_custom(void)
         d = sqrtf((a->x - b->x) * (a->x - b->x) + (a->y - b->y) * (a->y - b->y) + (a->z - b->z) * (a->z - b->z));
         check("the crate keeps the length of an edge", fabsf(d - 1.0f) < 0.1f);
     }
+    /* The cart has 5 particles and 2 wheels. A base car has 8 or more and 4. */
+    {
+        vec3 pos = {40.0f, 50.0f, 0.0f}, rot[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}, before;
+        int object = createobject(CONTENT_OBJECT_TYPES_BASE + 1, &pos, NULL, rot, 0);
+        Object *o = &sr_objects[object];
+
+        check("the last wheels of the cart drive", object >= 0 && o->num_driven == 2 && o->driven_wheels[0] == 0 && o->driven_wheels[1] == 1);
+        before = sr_particles[0].vel;
+        applydamageobject(object, 10000);
+        check("the end of the cart moves no particle of another body",
+              o->health < 1 && memcmp(&before, &sr_particles[0].vel, sizeof before) == 0);
+    }
     asset_mods_set(ids, 0);
     vehicle_mods_reload(0);
 }

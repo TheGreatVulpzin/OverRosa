@@ -336,18 +336,13 @@ static void set_value(Reader *r, const Key *key, int index, char *value)
         break;
     case KEY_SHOP: {
         /* 0 or 1, or a label of a shop: a to z, digits and the underscore. A label means 1. */
-        size_t i, n = strlen(value);
-
         r->cur.shop_label[0] = 0;
-        if (n == 1 && (value[0] == '0' || value[0] == '1')) {
+        if (!shop_value_ok(value))
+            goto bad_value;
+        if (value[1] == 0 && (value[0] == '0' || value[0] == '1')) {
             r->cur.shop = value[0] - '0';
             break;
         }
-        if (n == 0 || n >= CONTENT_SHOP_LABEL_SIZE)
-            goto bad_value;
-        for (i = 0; i < n; i++)
-            if (!((value[i] >= 'a' && value[i] <= 'z') || (value[i] >= '0' && value[i] <= '9') || value[i] == '_'))
-                goto bad_value;
         strcpy(r->cur.shop_label, value);
         r->cur.shop = 1;
         break;
@@ -605,7 +600,7 @@ static void read_line(Reader *r, char *line, int number)
         /* A client must not use a value of the server group. It checks the value and drops it. */
         double v;
 
-        if (!read_number(value, keys[k].min, keys[k].max, &v)) {
+        if (keys[k].type == KEY_SHOP ? !shop_value_ok(value) : !read_number(value, keys[k].min, keys[k].max, &v)) {
             r->bad = 1;
             issue(parse, number, r->section, "the value is wrong");
             return;
