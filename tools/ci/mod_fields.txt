@@ -28,21 +28,21 @@ BulletType.length = bullet: length
 BulletType.unk_10 ! unknown purpose
 BulletType.unk_14 ! unknown purpose: a mod bullet gets 1.5, the value of the base
 
-ObjectType.state = vehicle: state, base
+ObjectType.state = vehicle: state, parent
 ObjectType.pad_0004 ! padding
 ObjectType.name = vehicle: title
 ObjectType.price = vehicle: price
 ObjectType.mass = vehicle: mass
 ObjectType.radius ! computed from the particles
 ObjectType.num_particles ! computed from p<n>
-ObjectType.particles = vehicle: p<n>, base
+ObjectType.particles = vehicle: p<n>, parent
 ObjectType.num_frame_particles = vehicle: frame
 ObjectType.frame_weight_x ! computed from the particles
 ObjectType.frame_weight_z ! computed from the particles
 ObjectType.num_bonds ! computed from b<n>
-ObjectType.bonds = vehicle: b<n>, base
+ObjectType.bonds = vehicle: b<n>, parent
 ObjectType.num_faces ! computed from f<n> and t<n>
-ObjectType.faces = vehicle: f<n>, t<n>, base
+ObjectType.faces = vehicle: f<n>, t<n>, parent
 ObjectType.num_quads ! engine only: only the setup of the train makes quads
 ObjectType.quads ! engine only: only the setup of the train makes quads
 ObjectType.num_lines ! engine only: no setup of a vehicle adds a line
@@ -54,6 +54,6 @@ ObjectType.axle_width = vehicle: axle_width
 ObjectType.wheelbase = vehicle: wheelbase
 ObjectType.pad_7fe8 ! padding
 ObjectType.num_seats ! computed from s<n>
-ObjectType.seats = vehicle: s<n>, base
+ObjectType.seats = vehicle: s<n>, parent
 ObjectType.pad_80d4 ! padding
 ObjectType.door_face ! engine only: the door of the locomotive of the train

@@ -25,7 +25,7 @@ int item_catalog_build(ItemCatalog *catalog, const ModSource *sources, int count
 /* The item type number of <mod>:<name> (no case), or -1. */
 int item_catalog_find(const ItemCatalog *catalog, const char *mod, const char *name);
 
-/* The item type number that the name of a thing gives: base:<name> is an item of the game, and a name with no mod id is an item of "mod". -1 when
+/* The item type number that the name of a thing gives: overrosa:<name> is an item of the game, and a name with no mod id is an item of "mod". -1 when
  * no item has the name. */
 int item_catalog_resolve(const ItemCatalog *catalog, const char *mod, const char *ref);
 

@@ -42,10 +42,10 @@ typedef struct Row {
 } Row;
 
 #define THING "mass=1\nsize=1,1,1\n"
-#define GUN THING "gun.bullet=base:ak47_bullet\ngun.bullet_speed=2\n"
+#define GUN THING "gun.bullet=overrosa:ak47_bullet\ngun.bullet_speed=2\n"
 #define ROUND "mass=0.01\ndrag=0.004\ncaliber=0.008\nlength=0.03\n"
-#define CAR "base=base:town\n"
-#define BODY "base=base:custom\nmass=50\np0=0,0,0,1\np1=1,0,0,1\np2=0,1,0,1\np3=0,0,1,1\nb0=0,1\nb1=0,2\nb2=0,3\nt0=0,1,2,1,0\n"
+#define CAR "parent=overrosa:town\n"
+#define BODY "parent=overrosa:custom\nmass=50\np0=0,0,0,1\np1=1,0,0,1\np2=0,1,0,1\np3=0,0,1,1\nb0=0,1\nb1=0,2\nb2=0,3\nt0=0,1,2,1,0\n"
 #define PICTURE "texture=one\n"
 #define PIECE "model=one\n"
 
@@ -57,12 +57,12 @@ static const Row rows[] = {
     {"item", "texture", THING, "", "texture=one\n"},
     {"item", "hold_type", GUN, "", "hold_type=pistol\n"},
     {"item", "ammo", THING, "", "ammo=7\n"},
-    {"item", "fits_in", THING, "", "fits_in=base:ak47\n"},
-    {"item", "gun.bullet", THING, "", "gun.bullet=base:ak47_bullet\n"},
-    {"item", "gun.bullet_speed", THING "gun.bullet=base:ak47_bullet\n", "", "gun.bullet_speed=600m/s\n"},
+    {"item", "fits_in", THING, "", "fits_in=overrosa:ak47\n"},
+    {"item", "gun.bullet", THING, "", "gun.bullet=overrosa:ak47_bullet\n"},
+    {"item", "gun.bullet_speed", THING "gun.bullet=overrosa:ak47_bullet\n", "", "gun.bullet_speed=600m/s\n"},
     {"item", "gun.fire_delay", GUN, "", "gun.fire_delay=6\n"},
     {"item", "gun.spread", GUN, "", "gun.spread=0.1\n"},
-    {"item", "<event>_effect", GUN, "", "fire_effect=base:casing\n"},
+    {"item", "<event>_effect", GUN, "", "fire_effect=overrosa:casing\n"},
     {"item", "point.<name>", THING, "", "point.grip=0,0.1,0\n"},
     {"item", "price", THING, "", "price=9\n"},
     {"item", "shop", THING, "", "shop=toy_store\n"},
@@ -70,7 +70,7 @@ static const Row rows[] = {
     {"bullet", "drag", "mass=0.01\ncaliber=0.008\nlength=0.03\n", "drag=0.004\n", "drag=0.005\n"},
     {"bullet", "caliber", "mass=0.01\ndrag=0.004\nlength=0.03\n", "caliber=0.008\n", "caliber=0.009\n"},
     {"bullet", "length", "mass=0.01\ndrag=0.004\ncaliber=0.008\n", "length=0.03\n", "length=4cm\n"},
-    {"vehicle", "base", "", "base=base:town\n", "base=base:van\n"},
+    {"vehicle", "parent", "", "parent=overrosa:town\n", "parent=overrosa:van\n"},
     {"vehicle", "title", CAR, "", "title=Other\n"},
     {"vehicle", "mass", CAR, "", "mass=2000\n"},
     {"vehicle", "scale", CAR, "", "scale=1,1,1.5\n"},
@@ -116,7 +116,7 @@ static const Row rows[] = {
     {"effect", "sound_pitch", PICTURE, "", "sound_pitch=2\n"},
     {"effect", "sound_pitch_spread", PICTURE, "", "sound_pitch_spread=0.5\n"},
     {"effect", "texture", "sound=one\n", "", "texture=one\n"},
-    {"effect", "model", "sound=one\n", "", "model=base:casing\n"},
+    {"effect", "model", "sound=one\n", "", "model=overrosa:casing\n"},
     {"effect", "count", PICTURE, "", "count=3\n"},
     {"effect", "lifetime", PICTURE, "", "lifetime=2s\n"},
     {"effect", "size", PICTURE, "", "size=1m\n"},
@@ -129,9 +129,9 @@ static const Row rows[] = {
     {"effect", "spread", PICTURE, "", "spread=1m/s\n"},
     {"effect", "gravity", PICTURE, "", "gravity=1\n"},
     {"effect", "attach_point", PICTURE, "", "attach_point=muzzle\n"},
-    {"effect", "sub_effects", PICTURE, "", "sub_effects=base:casing\n"},
-    {"effect", "land_effect", PIECE, "", "land_effect=base:casing_land\n"},
-    {"effect", "end_effect", PICTURE, "", "end_effect=base:casing_land\n"},
+    {"effect", "sub_effects", PICTURE, "", "sub_effects=overrosa:casing\n"},
+    {"effect", "land_effect", PIECE, "", "land_effect=overrosa:casing_land\n"},
+    {"effect", "end_effect", PICTURE, "", "end_effect=overrosa:casing_land\n"},
 };
 
 static void write_file(const char *path, const char *text)

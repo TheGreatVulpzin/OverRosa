@@ -14,7 +14,7 @@ static const ModKey own[] = {
     {"sound_pitch", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(sound_pitch), .min = 0.25, .max = 4, .standard = "1", .help = "The pitch"},
     {"sound_pitch_spread", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(sound_pitch_spread), .min = 0, .max = 1, .help = "A random part of the pitch"},
     {"texture", MOD_KEY_FILE, MOD_UNIT_NONE, FIELD(texture), .target = MOD_TARGET_TEXTURE, .help = "A flat picture that looks at the camera"},
-    {"model", MOD_KEY_FILE, MOD_UNIT_NONE, FIELD(model), .flags = MOD_KEY_BASE, .target = MOD_TARGET_MODEL, .help = "A piece that flies and stays on the ground"},
+    {"model", MOD_KEY_FILE, MOD_UNIT_NONE, FIELD(model), .flags = MOD_KEY_GAME, .target = MOD_TARGET_MODEL, .help = "A piece that flies and stays on the ground"},
     {"count", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(count), .min = 1, .max = EFFECT_COUNT_MAX, .standard = "1", .help = "How many start at the same time"},
     {"lifetime", MOD_KEY_TIME, MOD_UNIT_TIME, FIELD(lifetime), .min = 1, .max = EFFECT_LIFETIME_MAX, .help = "How long each part stays"},
     {"size", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(size), .min = 0.01, .max = 16, .standard = "0.25", .help = "The size of a picture"},

@@ -33,7 +33,7 @@ const ModKey mod_part_drive[1] = {
 };
 
 const ModKey mod_part_look[2] = {
-    {"<event>_effect", MOD_KEY_CUSTOM, .target = MOD_TARGET_EFFECT, .expected = "effect name, mod:name, base:name or none",
+    {"<event>_effect", MOD_KEY_CUSTOM, .target = MOD_TARGET_EFFECT, .expected = "effect name, mod:name, overrosa:name or none",
      .read = entity_look_read_event, .help = "The effect that starts when the event happens"},
     {"point.<name>", MOD_KEY_CUSTOM, .unit = MOD_UNIT_LENGTH, .min = -LOOK_POINT_LIMIT, .max = LOOK_POINT_LIMIT,
      .expected = "three numbers x, y, z from -32m to 32m", .read = entity_look_read_point, .help = "A place on the thing, from its center: right, up, back"},

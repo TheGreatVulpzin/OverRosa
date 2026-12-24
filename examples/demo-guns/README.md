@@ -37,7 +37,7 @@ An example mod for OverRosa with two guns: a nail gun and a toy blaster. Each gu
 | `hold_type` | `rifle` for two hands or `pistol` for one hand. |
 | `mass`, `drag`, `caliber`, `length` | In a section with `type=bullet`: the bullet. Give all four. |
 | `fits_in` | The guns that a magazine goes in. |
-| `price`, `shop` | The price, and the shops that sell the item. `shop=base:guns` is each gun store. Only the server reads them. |
+| `price`, `shop` | The price, and the shops that sell the item. `shop=overrosa:guns` is each gun store. Only the server reads them. |
 
 ## The three parts: point, event and effect
 
@@ -63,7 +63,7 @@ size=0.23
 | `point.grip` | The place of the hand. |
 | `point.muzzle` | The middle of the hole of the barrel. The effect of `fire_effect` starts here. |
 | `point.magazine` | The center of the magazine in the gun. With no such point it is `0, -0.0625, 0`. |
-| `point.eject` | The place where `base:casing` flies out. |
+| `point.eject` | The place where `overrosa:casing` flies out. |
 
 **Events.** `<event>_effect=<effect>`. The game plays these events of a gun: `fire`, `load`, `unload`, `hit_wall`, `hit_body` and `hit_metal`.
 
@@ -79,17 +79,17 @@ size=0.23
 | `texture`, `size`, `end_size`, `color`, `fade`, `glow`, `follow` | With no `model`: a flat picture that looks at the camera. With `glow=yes` (the default) black shows nothing. |
 | `model`, `texture`, `land_effect` | A piece that flies, bounces and stays on the ground. `land_effect` names the effect of the hit on the ground, so a casing has its own sound. |
 | `count`, `velocity`, `spread`, `gravity`, `lifetime`, `attach_point`, `end_effect` | For pictures and pieces: how many, their speed, their life, the point where they start, and the effect that comes at the end. |
-| `sub_effects` | Other effects that start at the same time: `sub_effects=smoke, base:casing`. |
+| `sub_effects` | Other effects that start at the same time: `sub_effects=smoke, overrosa:casing`. |
 
 A speed takes a unit, such as `1.8m/s` or `6km/h`. A speed with no unit is in meters a tick. A time takes a unit, such as `2s` or `350ms`. A time with no unit is in ticks.
 
-**Effects of the game.** The prefix `base:` names an effect of the original game: `base:flash`, `base:casing`, `base:shot_rifle`, `base:shot_smg`, `base:shot_magnum`, `base:magazine`, `base:casing_land`, `base:hit_wall`, `base:hit_body` and `base:hit_metal`. A gun with its own casing of pink plastic:
+**Effects of the game.** The prefix `overrosa:` names an effect of the original game: `overrosa:flash`, `overrosa:casing`, `overrosa:shot_rifle`, `overrosa:shot_smg`, `overrosa:shot_magnum`, `overrosa:magazine`, `overrosa:casing_land`, `overrosa:hit_wall`, `overrosa:hit_body` and `overrosa:hit_metal`. A gun with its own casing of pink plastic:
 
 ```
 [pink_shot]
 type=effect
 sound=pop
-sub_effects=base:flash, pink_casing
+sub_effects=overrosa:flash, pink_casing
 
 [pink_casing]
 type=effect

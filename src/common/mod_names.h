@@ -2,7 +2,7 @@
  *
  *   <name>            a thing of the same mod
  *   <mod id>:<name>   a thing of another mod
- *   base:<name>       a thing of the game
+ *   overrosa:<name>   a thing of the game
  *   none              nothing, for a key that says so
  *
  * The lists of the names of the game are here, so a mod never writes a number of the game. The code has no dependency on the game.
@@ -12,9 +12,9 @@
 
 #include <stddef.h>
 
-/* The names of the game come after this word. It wins over a mod with the same id. */
-#define MOD_BASE "base"
-#define MOD_BASE_PREFIX "base:"
+/* The names of the game come after this word: the things of the original game, and the things that OverRosa adds. No mod can have this id. */
+#define MOD_GAME "overrosa"
+#define MOD_GAME_PREFIX MOD_GAME ":"
 #define MOD_NONE "none"
 #define MOD_REF_SIZE 128
 
@@ -36,9 +36,9 @@ typedef enum ModTarget {
 const char *mod_target_name(ModTarget target);
 
 /* The names of the game of one kind, from 0 with no gap, with no prefix. The number of an item or a bullet is its number in the game. */
-int mod_base_count(ModTarget target);
-const char *mod_base_name(ModTarget target, int number);
-int mod_base_find(ModTarget target, const char *name);
+int mod_game_count(ModTarget target);
+const char *mod_game_name(ModTarget target, int number);
+int mod_game_find(ModTarget target, const char *name);
 
 /* Compare two names with no case. */
 int mod_name_equal(const char *a, const char *b);

@@ -25,7 +25,7 @@ void vehicle_models_build(void)
     {
         /* The kind of a base type is its number, and the number of a base of the records is the number of the base type. A custom body
          * has no kind. */
-        const int base = vehicle_mods_catalog()->entries[i].record.base;
+        const int base = vehicle_mods_catalog()->entries[i].record.parent;
 
         createtypemodel_as(CONTENT_MODEL_VEHICLE_FIRST + i, CONTENT_OBJECT_TYPES_BASE + i, base < VEHICLE_BASES_FIXED ? base : -1);
     }

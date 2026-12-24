@@ -190,7 +190,7 @@ static void test_catalog(void)
 {
     static BodyCatalog catalog;
     ModSource sources[2];
-    static const char file[] = "[hero]\ntype=body\nmodel=ds\ndefault=yes\n\n[car]\ntype=vehicle\nbase=base:turbo\n\n[it]\ntype=item\nmass=1\nsize=1,1,1\n";
+    static const char file[] = "[hero]\ntype=body\nmodel=ds\ndefault=yes\n\n[car]\ntype=vehicle\nparent=overrosa:turbo\n\n[it]\ntype=item\nmass=1\nsize=1,1,1\n";
     static const char second[] = "[other]\ntype=body\nmodel=wolf\ndefault=yes\n";
 
     memset(sources, 0, sizeof sources);

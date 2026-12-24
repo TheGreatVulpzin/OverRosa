@@ -29,7 +29,7 @@ typedef struct Memory {
 static const Memory disk[] = {
     {"mods/diner/content/food.ini", "[burger]\ntype=item\nmass=0.3\nsize=0.1,0.05,0.1\nprice=8\n"
                                      "[fries]\ntype=item\nmass=0.2\nsize=0.1,0.05,0.1\nprice=4\n"},
-    {"mods/diner/content/truck.ini", "[van]\ntype=vehicle\nbase=base:van\n[counter]\ntype=vehicle\nbase=base:custom\n"
+    {"mods/diner/content/truck.ini", "[van]\ntype=vehicle\nparent=overrosa:van\n[counter]\ntype=vehicle\nparent=overrosa:custom\n"
                                       "p0=0,0,0,1\np1=1,0,0,1\np2=0,1,0,1\np3=0,0,1,1\n"
                                       "b0=0,1\nb1=0,2\nb2=0,3\nb3=1,2\nb4=1,3\nb5=2,3\n"
                                       "t0=0,1,2,1,0\nstate=0\nmass=20\n"},

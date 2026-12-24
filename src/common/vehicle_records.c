@@ -23,7 +23,7 @@ int vehicle_record_scale(const VehicleRecord *record, float scale[3])
     int axis;
 
     for (axis = 0; axis < 3; axis++) {
-        float v = record->size[axis] > 0.0f ? record->size[axis] / vehicle_base_size[record->base][axis] : record->scale[axis];
+        float v = record->size[axis] > 0.0f ? record->size[axis] / vehicle_base_size[record->parent][axis] : record->scale[axis];
 
         if (!(v >= SCALE_MIN && v <= SCALE_MAX))
             return 0;
@@ -46,7 +46,7 @@ static int shape_wrong(char *why, size_t why_size, char kind, int index, const c
     return 1;
 }
 
-/* The rules of the body of base:custom: every index is inside the list, no bond has a length that the solver cannot hold, and
+/* The rules of the body of overrosa:custom: every index is inside the list, no bond has a length that the solver cannot hold, and
  * the lists have the sizes that the object needs. The numbers of a key have their own limits (read_shape). Return 1 and fill "why" when
  * a rule fails. */
 static int shape_problem(const VehicleRecord *r, char *why, size_t why_size)
@@ -55,7 +55,7 @@ static int shape_problem(const VehicleRecord *r, char *why, size_t why_size)
     int i, k;
 
     if (sh->particle_count < 4 || sh->bond_count < 3 || sh->face_count < 1) {
-        snprintf(why, why_size, "base: base:custom requires at least 4 particles, 3 bonds and 1 face");
+        snprintf(why, why_size, "parent: overrosa:custom requires at least 4 particles, 3 bonds and 1 face");
         return 1;
     }
     if (r->mass <= 0.0f) {
@@ -126,26 +126,26 @@ static int record_problem(const VehicleRecord *r, const ModSeen *seen, char *why
     static const char *const base_only[] = {"size", "cabin", "body", "axle_front", "axle_rear", "wheel.mass", "wheel.radius", "wheel.ride_height"};
     static const char *const custom_only[] = {"frame", "state", "axle_width", "wheelbase"};
     float scale[3];
-    const int custom = r->base == VEHICLE_BASE_CUSTOM;
+    const int custom = r->parent == VEHICLE_BASE_CUSTOM;
     const VehicleShape *sh = &r->shape;
 
     if (mod_seen(seen, "scale") && key_rule(seen, size_key, 1, "cannot be used with scale", why, why_size))
         return 1;
-    if (r->base >= VEHICLE_BASE_CARS && !custom && key_rule(seen, cabin_body, MOD_COUNT(cabin_body), "requires a car base, not a van", why, why_size))
+    if (r->parent >= VEHICLE_BASE_CARS && !custom && key_rule(seen, cabin_body, MOD_COUNT(cabin_body), "requires a car as parent, not a van", why, why_size))
         return 1;
     if (custom) {
-        if (key_rule(seen, base_only, MOD_COUNT(base_only), "cannot be used with base=base:custom", why, why_size))
+        if (key_rule(seen, base_only, MOD_COUNT(base_only), "cannot be used with parent=overrosa:custom", why, why_size))
             return 1;
         if (r->state != 1 && key_rule(seen, sold, MOD_COUNT(sold), "requires state=1", why, why_size))
             return 1;
         return shape_problem(r, why, why_size);
     }
-    if (key_rule(seen, custom_only, MOD_COUNT(custom_only), "requires base=base:custom", why, why_size))
+    if (key_rule(seen, custom_only, MOD_COUNT(custom_only), "requires parent=overrosa:custom", why, why_size))
         return 1;
-    if (r->base == VEHICLE_BASE_TRAILER && key_rule(seen, engine, MOD_COUNT(engine), "cannot be used with base=base:trailer", why, why_size))
+    if (r->parent == VEHICLE_BASE_TRAILER && key_rule(seen, engine, MOD_COUNT(engine), "cannot be used with parent=overrosa:trailer", why, why_size))
         return 1;
     if (sh->particle_count + sh->bond_count + sh->face_count + sh->wheel_count + sh->seat_count > 0) {
-        snprintf(why, why_size, "particles, bonds, faces, wheels and seats require base=base:custom");
+        snprintf(why, why_size, "particles, bonds, faces, wheels and seats require parent=overrosa:custom");
         return 1;
     }
     if (r->mass > 0.0f && r->mass < 100.0f) {
@@ -153,9 +153,9 @@ static int record_problem(const VehicleRecord *r, const ModSeen *seen, char *why
         return 1;
     }
     if (!vehicle_record_scale(r, scale)) {
-        const float *size = vehicle_base_size[r->base];
+        const float *size = vehicle_base_size[r->parent];
 
-        snprintf(why, why_size, "size: out of range for base=base:%s, expected %g, %g, %g to %g, %g, %g", mod_base_name(MOD_TARGET_VEHICLE, r->base),
+        snprintf(why, why_size, "size: out of range for parent=overrosa:%s, expected %g, %g, %g to %g, %g, %g", mod_game_name(MOD_TARGET_VEHICLE, r->parent),
                  size[0] * SCALE_MIN, size[1] * SCALE_MIN, size[2] * SCALE_MIN, size[0] * SCALE_MAX, size[1] * SCALE_MAX, size[2] * SCALE_MAX);
         return 1;
     }
@@ -203,7 +203,7 @@ static ShapeList shape_list(const VehicleShape *sh, char kind)
     return kind == 'p' ? particles : kind == 'b' ? bonds : kind == 'w' ? wheels : kind == 's' ? seats : faces;
 }
 
-/* A key of the body of base:custom: a letter and a number. p particle (x, y, z, mass), b bond (a, b), f quad face (4 particles, armor, window),
+/* A key of the body of overrosa:custom: a letter and a number. p particle (x, y, z, mass), b bond (a, b), f quad face (4 particles, armor, window),
  * t triangle face (3 particles, armor, window), w wheel (a, b, where on the line, radius, mass, ride) and s seat (x, y, z). The number is the
  * place in the list, and the lists have no gap: the first key is 0. */
 static int read_shape(void *field, const char *name, const char *part, const char *value, char *why, size_t why_size)
@@ -298,16 +298,16 @@ static int read_shape(void *field, const char *name, const char *part, const cha
 #define SHAPE(name, expected, help) {name, MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(shape), 0, 0, 0, MOD_TARGET_NONE, NULL, NULL, expected, read_shape, help}
 
 /* The order of the names of MOD_TARGET_VEHICLE. A test compares the two lists. */
-static const char *const base_words[] = {"base:town", "base:town2", "base:metro", "base:limo", "base:turbo", "base:turbo_s", "base:beamer",
-                                         "base:van", "base:minivan", "base:truck", "base:trailer", "base:custom", NULL};
+static const char *const parent_words[] = {"overrosa:town", "overrosa:town2", "overrosa:metro", "overrosa:limo", "overrosa:turbo", "overrosa:turbo_s", "overrosa:beamer",
+                                         "overrosa:van", "overrosa:minivan", "overrosa:truck", "overrosa:trailer", "overrosa:custom", NULL};
 
 /* The limits keep the car inside what the physics of the game handles: a scale of 0.5 to 2 and a mass of 100 kg to 20 t for a car of
  * a base (a custom body may be as light as 1 kg, because a prop is light). */
 static const ModKey own[] = {
-    {"base", MOD_KEY_CHOICE, MOD_UNIT_NONE, FIELD(base), .words = base_words, .flags = MOD_KEY_NEEDED, .help = "The vehicle that it starts from"},
+    {"parent", MOD_KEY_CHOICE, MOD_UNIT_NONE, FIELD(parent), .words = parent_words, .flags = MOD_KEY_NEEDED, .help = "The vehicle that it starts from"},
     {"title", MOD_KEY_TEXT, MOD_UNIT_NONE, FIELD(title), .help = "The name that a player sees. With no key it is the name of the section"},
     {"mass", MOD_KEY_NUMBER, MOD_UNIT_MASS, FIELD(mass), .min = 1, .max = 20000, .help = "The weight"},
-    {"scale", MOD_KEY_VEC3, MOD_UNIT_NONE, FIELD(scale), .min = SCALE_MIN, .max = SCALE_MAX, .standard = "1, 1, 1", .help = "Changes the size of the base: width, height, length"},
+    {"scale", MOD_KEY_VEC3, MOD_UNIT_NONE, FIELD(scale), .min = SCALE_MIN, .max = SCALE_MAX, .standard = "1, 1, 1", .help = "Changes the size of the parent: width, height, length"},
     {"size", MOD_KEY_VEC3, MOD_UNIT_LENGTH, FIELD(size), .min = 0.25, .max = 16, .help = "The size in place of the scale"},
     {"cabin", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(cabin), .min = 1, .max = VEHICLE_CABINS, .help = "The shape of the cabin of a car"},
     {"body", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(body), .min = 1, .max = VEHICLE_BODIES, .help = "The shape of the body of a car"},
@@ -315,16 +315,16 @@ static const ModKey own[] = {
     {"texture", MOD_KEY_FILE, MOD_UNIT_NONE, FIELD(texture), .target = MOD_TARGET_TEXTURE, .help = "The picture of the model"},
     {"axle_front", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(axle_front), .min = 0, .max = 1, .help = "The place of the front axle on the body"},
     {"axle_rear", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(axle_rear), .min = 0, .max = 1, .help = "The place of the rear axle on the body"},
-    {"axle_width", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(axle_width), .min = 0.5, .max = 4, .help = "base:custom: the width between the wheels"},
-    {"wheelbase", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(wheelbase), .min = 1, .max = 16, .help = "base:custom: the length between the axles"},
-    {"frame", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(frame), .min = 4, .max = VEHICLE_SHAPE_PARTICLES, .help = "base:custom: how many of the first particles are the frame"},
-    {"state", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(state), .min = 0, .max = 1, .help = "base:custom: 1 is a car, 0 is a thing that the physics moves"},
-    SHAPE("p<n>", "x, y, z from -16 to 16 and a mass from 0.1 to 1000", "base:custom: a particle"),
-    SHAPE("b<n>", "two particle numbers", "base:custom: a bond"),
-    SHAPE("f<n>", "4 particle numbers, armor from 0.1 to 64, window 0 or 1", "base:custom: a face with 4 corners"),
-    SHAPE("t<n>", "3 particle numbers, armor from 0.1 to 64, window 0 or 1", "base:custom: a face with 3 corners"),
-    SHAPE("w<n>", "2 particle numbers, place 0 to 1, radius 0.2 to 1, mass 4 to 200, ride -1 to 1", "base:custom: a wheel"),
-    SHAPE("s<n>", "three numbers x, y, z from -16 to 16", "base:custom: a seat"),
+    {"axle_width", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(axle_width), .min = 0.5, .max = 4, .help = "overrosa:custom: the width between the wheels"},
+    {"wheelbase", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(wheelbase), .min = 1, .max = 16, .help = "overrosa:custom: the length between the axles"},
+    {"frame", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(frame), .min = 4, .max = VEHICLE_SHAPE_PARTICLES, .help = "overrosa:custom: how many of the first particles are the frame"},
+    {"state", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(state), .min = 0, .max = 1, .help = "overrosa:custom: 1 is a car, 0 is a thing that the physics moves"},
+    SHAPE("p<n>", "x, y, z from -16 to 16 and a mass from 0.1 to 1000", "overrosa:custom: a particle"),
+    SHAPE("b<n>", "two particle numbers", "overrosa:custom: a bond"),
+    SHAPE("f<n>", "4 particle numbers, armor from 0.1 to 64, window 0 or 1", "overrosa:custom: a face with 4 corners"),
+    SHAPE("t<n>", "3 particle numbers, armor from 0.1 to 64, window 0 or 1", "overrosa:custom: a face with 3 corners"),
+    SHAPE("w<n>", "2 particle numbers, place 0 to 1, radius 0.2 to 1, mass 4 to 200, ride -1 to 1", "overrosa:custom: a wheel"),
+    SHAPE("s<n>", "three numbers x, y, z from -16 to 16", "overrosa:custom: a seat"),
     {"traffic", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(traffic), .min = 0, .max = 100, .flags = MOD_KEY_SERVER,
      .help = "How often the traffic uses it, next to the other vehicles of the mods. 0 is never"},
 };

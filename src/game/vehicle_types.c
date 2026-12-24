@@ -495,22 +495,22 @@ static void setup_mod_body(int type, const VehicleRecord *record)
   /* The record is good, so the scale is good. A bad record keeps the base size. */
   if (!vehicle_record_scale(record, scale))
     scale[0] = scale[1] = scale[2] = 1.0f;
-  if (record->base == VEHICLE_BASE_CUSTOM) {
+  if (record->parent == VEHICLE_BASE_CUSTOM) {
     setup_custom(type, record, scale);
     return;
   }
-  if (record->base == VEHICLE_BASE_TRUCK) {
+  if (record->parent == VEHICLE_BASE_TRUCK) {
     setup_truck(type, record->title, record->sale.price >= 0 ? record->sale.price : 1000, record->mass > 0.0f ? record->mass : 9000.0f,
                 record->drive.power > 0.0f ? record->drive.power : 1.0f, scale, record->wheel.mass, record->wheel.radius);
     return;
   }
-  if (record->base == VEHICLE_BASE_TRAILER) {
+  if (record->parent == VEHICLE_BASE_TRAILER) {
     setup_trailer(type, record->title, record->sale.price >= 0 ? record->sale.price : 1000, record->mass > 0.0f ? record->mass : 9000.0f, scale,
                   record->wheel.mass, record->wheel.radius);
     return;
   }
-  if (record->base >= VEHICLE_BASE_CARS) {
-    const VanBase *v = record->base == VEHICLE_BASE_CARS ? &van_base : &van_minivan;
+  if (record->parent >= VEHICLE_BASE_CARS) {
+    const VanBase *v = record->parent == VEHICLE_BASE_CARS ? &van_base : &van_minivan;
 
     setup_van(type, v, record->title, record->sale.price >= 0 ? record->sale.price : v->price,
               record->mass > 0.0f ? record->mass : v->mass, record->drive.power > 0.0f ? record->drive.power : v->power, scale,
@@ -518,7 +518,7 @@ static void setup_mod_body(int type, const VehicleRecord *record)
     return;
   }
   {
-    Car16 c = *car16_bases[record->base];
+    Car16 c = *car16_bases[record->parent];
 
     c.name = record->title;
     if (record->sale.price >= 0)

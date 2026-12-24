@@ -55,7 +55,7 @@ static void put_key(const ModKey *key)
 
 static void put_names(ModTarget target)
 {
-    const int count = mod_base_count(target);
+    const int count = mod_game_count(target);
     int i;
 
     if (count == 0)
@@ -64,8 +64,8 @@ static void put_names(ModTarget target)
     put(mod_target_name(target));
     put(": ");
     for (i = 0; i < count; i++) {
-        put(i > 0 ? ", `" MOD_BASE_PREFIX : "`" MOD_BASE_PREFIX);
-        put(mod_base_name(target, i));
+        put(i > 0 ? ", `" MOD_GAME_PREFIX : "`" MOD_GAME_PREFIX);
+        put(mod_game_name(target, i));
         put("`");
     }
 }

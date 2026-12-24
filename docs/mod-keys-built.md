@@ -18,11 +18,11 @@ An item: a gun, a magazine or a thing for the hands.
 | `hold_type` | rifle or pistol | rifle | both | How the hands hold a gun: two hands or one hand |
 | `ammo` | a whole number from 0 to 1000 |  | both | The rounds of a magazine |
 | `fits_in` | 1 to 16 item names with commas between them, or none |  | both | The items that this item goes into |
-| `gun.bullet` | bullet name, mod:name, base:name or none |  | both | The bullet. This key makes the item a gun |
+| `gun.bullet` | bullet name, mod:name, overrosa:name or none |  | both | The bullet. This key makes the item a gun |
 | `gun.bullet_speed` | a speed from 0m/s to 6000m/s |  | both | The speed of the bullet |
 | `gun.fire_delay` | a time from 0s to 10s |  | both | The time between two shots |
 | `gun.spread` | a number from 0 to 1 |  | both | How far a shot can go from the line |
-| `<event>_effect` | effect name, mod:name, base:name or none |  | both | The effect that starts when the event happens |
+| `<event>_effect` | effect name, mod:name, overrosa:name or none |  | both | The effect that starts when the event happens |
 | `point.<name>` | three numbers x, y, z from -32m to 32m |  | both | A place on the thing, from its center: right, up, back |
 | `price` | a whole number from 0 to 1000000 |  | server | The price in each shop |
 | `shop` | 1 to 4 shop names with commas between them, or none |  | server | The shops that sell it |
@@ -33,10 +33,10 @@ A car, a trailer or a thing that the physics moves.
 
 | Key | Value | Standard | Side | What it does |
 | --- | --- | --- | --- | --- |
-| `base` | base:town, base:town2, base:metro, base:limo, base:turbo, base:turbo_s, base:beamer, base:van, base:minivan, base:truck, base:trailer or base:custom | needed | both | The vehicle that it starts from |
+| `parent` | overrosa:town, overrosa:town2, overrosa:metro, overrosa:limo, overrosa:turbo, overrosa:turbo_s, overrosa:beamer, overrosa:van, overrosa:minivan, overrosa:truck, overrosa:trailer or overrosa:custom | needed | both | The vehicle that it starts from |
 | `title` | 1 to 31 printable ASCII characters |  | both | The name that a player sees. With no key it is the name of the section |
 | `mass` | a mass from 1kg to 20000kg |  | both | The weight |
-| `scale` | three numbers x, y, z from 0.5 to 2 | 1, 1, 1 | both | Changes the size of the base: width, height, length |
+| `scale` | three numbers x, y, z from 0.5 to 2 | 1, 1, 1 | both | Changes the size of the parent: width, height, length |
 | `size` | three numbers x, y, z from 0.25m to 16m |  | both | The size in place of the scale |
 | `cabin` | a whole number from 1 to 5 |  | both | The shape of the cabin of a car |
 | `body` | a whole number from 1 to 4 |  | both | The shape of the body of a car |
@@ -44,16 +44,16 @@ A car, a trailer or a thing that the physics moves.
 | `texture` | a file name with no space, folder or extension |  | both | The picture of the model |
 | `axle_front` | a number from 0 to 1 |  | both | The place of the front axle on the body |
 | `axle_rear` | a number from 0 to 1 |  | both | The place of the rear axle on the body |
-| `axle_width` | a length from 0.5m to 4m |  | both | base:custom: the width between the wheels |
-| `wheelbase` | a length from 1m to 16m |  | both | base:custom: the length between the axles |
-| `frame` | a whole number from 4 to 64 |  | both | base:custom: how many of the first particles are the frame |
-| `state` | 0 or 1 |  | both | base:custom: 1 is a car, 0 is a thing that the physics moves |
-| `p<n>` | x, y, z from -16 to 16 and a mass from 0.1 to 1000 |  | both | base:custom: a particle |
-| `b<n>` | two particle numbers |  | both | base:custom: a bond |
-| `f<n>` | 4 particle numbers, armor from 0.1 to 64, window 0 or 1 |  | both | base:custom: a face with 4 corners |
-| `t<n>` | 3 particle numbers, armor from 0.1 to 64, window 0 or 1 |  | both | base:custom: a face with 3 corners |
-| `w<n>` | 2 particle numbers, place 0 to 1, radius 0.2 to 1, mass 4 to 200, ride -1 to 1 |  | both | base:custom: a wheel |
-| `s<n>` | three numbers x, y, z from -16 to 16 |  | both | base:custom: a seat |
+| `axle_width` | a length from 0.5m to 4m |  | both | overrosa:custom: the width between the wheels |
+| `wheelbase` | a length from 1m to 16m |  | both | overrosa:custom: the length between the axles |
+| `frame` | a whole number from 4 to 64 |  | both | overrosa:custom: how many of the first particles are the frame |
+| `state` | 0 or 1 |  | both | overrosa:custom: 1 is a car, 0 is a thing that the physics moves |
+| `p<n>` | x, y, z from -16 to 16 and a mass from 0.1 to 1000 |  | both | overrosa:custom: a particle |
+| `b<n>` | two particle numbers |  | both | overrosa:custom: a bond |
+| `f<n>` | 4 particle numbers, armor from 0.1 to 64, window 0 or 1 |  | both | overrosa:custom: a face with 4 corners |
+| `t<n>` | 3 particle numbers, armor from 0.1 to 64, window 0 or 1 |  | both | overrosa:custom: a face with 3 corners |
+| `w<n>` | 2 particle numbers, place 0 to 1, radius 0.2 to 1, mass 4 to 200, ride -1 to 1 |  | both | overrosa:custom: a wheel |
+| `s<n>` | three numbers x, y, z from -16 to 16 |  | both | overrosa:custom: a seat |
 | `traffic` | a whole number from 0 to 100 |  | server | How often the traffic uses it, next to the other vehicles of the mods. 0 is never |
 | `drive.power` | a number from 0.1 to 4 |  | both | The engine. 1 is the engine of a normal car |
 | `wheel.model` | a file name with no space, folder or extension |  | both | The model of each wheel |
@@ -104,7 +104,7 @@ A thing that shows, sounds or flies.
 | `sound_pitch` | a number from 0.25 to 4 | 1 | both | The pitch |
 | `sound_pitch_spread` | a number from 0 to 1 |  | both | A random part of the pitch |
 | `texture` | a file name with no space, folder or extension |  | both | A flat picture that looks at the camera |
-| `model` | a file name with no space, folder or extension, base:casing or base:debris |  | both | A piece that flies and stays on the ground |
+| `model` | a file name with no space, folder or extension, overrosa:casing or overrosa:debris |  | both | A piece that flies and stays on the ground |
 | `count` | a whole number from 1 to 32 | 1 | both | How many start at the same time |
 | `lifetime` | a time from 17ms to 60s |  | both | How long each part stays |
 | `size` | a length from 0.01m to 16m | 0.25 | both | The size of a picture |
@@ -118,14 +118,14 @@ A thing that shows, sounds or flies.
 | `gravity` | a number from -8 to 8 |  | both | 1 is the gravity of the game. A picture has 0 with no key, and a piece has 1 |
 | `attach_point` | the name of a point |  | both | The point of the thing where it starts |
 | `sub_effects` | 1 to 8 effect names with commas between them, or none |  | both | More effects that start with it |
-| `land_effect` | effect name, mod:name, base:name or none |  | both | The effect of a piece that hits the ground |
-| `end_effect` | effect name, mod:name, base:name or none |  | both | The effect at the end of the life |
+| `land_effect` | effect name, mod:name, overrosa:name or none |  | both | The effect of a piece that hits the ground |
+| `end_effect` | effect name, mod:name, overrosa:name or none |  | both | The effect at the end of the life |
 
 ## The names of the game
 
-- model: `base:casing`, `base:debris`
-- item: `base:ak47`, `base:ak47_magazine`, `base:m16`, `base:m16_magazine`, `base:magnum`, `base:45_bullets`, `base:mp5`, `base:mp5_magazine`, `base:uzi`, `base:uzi_magazine`, `base:9mm`, `base:9mm_magazine`, `base:bandage`, `base:briefcase`, `base:open_briefcase`, `base:cash`, `base:cash_2`, `base:black_disk`, `base:green_disk`, `base:blue_disk`, `base:white_disk`, `base:gold_disk`, `base:red_disk`, `base:cell_phone`, `base:key`, `base:door`, `base:newspaper`
-- bullet: `base:ak47_bullet`, `base:m16_bullet`, `base:9mm_bullet`, `base:magnum_bullet`
-- vehicle: `base:town`, `base:town2`, `base:metro`, `base:limo`, `base:turbo`, `base:turbo_s`, `base:beamer`, `base:van`, `base:minivan`, `base:truck`, `base:trailer`, `base:custom`
-- effect: `base:flash`, `base:casing`, `base:shot_rifle`, `base:shot_smg`, `base:shot_magnum`, `base:magazine`, `base:casing_land`, `base:hit_wall`, `base:hit_body`, `base:hit_metal`
-- shop: `base:guns`, `base:cars`, `base:clothes`
+- model: `overrosa:casing`, `overrosa:debris`
+- item: `overrosa:ak47`, `overrosa:ak47_magazine`, `overrosa:m16`, `overrosa:m16_magazine`, `overrosa:magnum`, `overrosa:45_bullets`, `overrosa:mp5`, `overrosa:mp5_magazine`, `overrosa:uzi`, `overrosa:uzi_magazine`, `overrosa:9mm`, `overrosa:9mm_magazine`, `overrosa:bandage`, `overrosa:briefcase`, `overrosa:open_briefcase`, `overrosa:cash`, `overrosa:cash_2`, `overrosa:black_disk`, `overrosa:green_disk`, `overrosa:blue_disk`, `overrosa:white_disk`, `overrosa:gold_disk`, `overrosa:red_disk`, `overrosa:cell_phone`, `overrosa:key`, `overrosa:door`, `overrosa:newspaper`
+- bullet: `overrosa:ak47_bullet`, `overrosa:m16_bullet`, `overrosa:9mm_bullet`, `overrosa:magnum_bullet`
+- vehicle: `overrosa:town`, `overrosa:town2`, `overrosa:metro`, `overrosa:limo`, `overrosa:turbo`, `overrosa:turbo_s`, `overrosa:beamer`, `overrosa:van`, `overrosa:minivan`, `overrosa:truck`, `overrosa:trailer`, `overrosa:custom`
+- effect: `overrosa:flash`, `overrosa:casing`, `overrosa:shot_rifle`, `overrosa:shot_smg`, `overrosa:shot_magnum`, `overrosa:magazine`, `overrosa:casing_land`, `overrosa:hit_wall`, `overrosa:hit_body`, `overrosa:hit_metal`
+- shop: `overrosa:guns`, `overrosa:cars`, `overrosa:clothes`

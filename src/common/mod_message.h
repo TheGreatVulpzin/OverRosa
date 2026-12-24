@@ -13,7 +13,7 @@
 #include <stddef.h>
 
 /* The room for a text with no file and no line before it. */
-#define MESSAGE_SIZE 224
+#define MESSAGE_SIZE 320
 /* The room for a part of a file that a text shows. A longer part ends with "...". */
 #define MESSAGE_SHOWN_SIZE 48
 #define MESSAGE_NAME_SIZE 128

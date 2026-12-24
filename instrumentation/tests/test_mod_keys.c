@@ -153,32 +153,32 @@ static void test_rows(void)
 
 static void test_base_names(void)
 {
-    const ModKey *base = find_key("vehicle", "base", NULL);
+    const ModKey *base = find_key("vehicle", "parent", NULL);
     int i, t, same = 1, good = 1;
 
-    check("the vehicle has the key base", base != NULL && base->words != NULL);
-    for (i = 0; base != NULL && i < mod_base_count(MOD_TARGET_VEHICLE); i++) {
+    check("the vehicle has the key parent", base != NULL && base->words != NULL);
+    for (i = 0; base != NULL && i < mod_game_count(MOD_TARGET_VEHICLE); i++) {
         char name[MOD_REF_SIZE];
 
-        snprintf(name, sizeof name, "base:%s", mod_base_name(MOD_TARGET_VEHICLE, i));
+        snprintf(name, sizeof name, "overrosa:%s", mod_game_name(MOD_TARGET_VEHICLE, i));
         same &= base->words[i] != NULL && strcmp(base->words[i], name) == 0;
     }
-    check("the words of base are the base vehicles in order", same && base != NULL && base->words[i] == NULL && i == VEHICLE_BASES);
-    check("the places of the special bases", mod_base_find(MOD_TARGET_VEHICLE, "custom") == VEHICLE_BASE_CUSTOM &&
-                                                 mod_base_find(MOD_TARGET_VEHICLE, "trailer") == VEHICLE_BASE_TRAILER &&
-                                                 mod_base_find(MOD_TARGET_VEHICLE, "truck") == VEHICLE_BASE_TRUCK);
+    check("the words of parent are the base vehicles in order", same && base != NULL && base->words[i] == NULL && i == VEHICLE_BASES);
+    check("the places of the special bases", mod_game_find(MOD_TARGET_VEHICLE, "custom") == VEHICLE_BASE_CUSTOM &&
+                                                 mod_game_find(MOD_TARGET_VEHICLE, "trailer") == VEHICLE_BASE_TRAILER &&
+                                                 mod_game_find(MOD_TARGET_VEHICLE, "truck") == VEHICLE_BASE_TRUCK);
     for (t = 0; t < MOD_TARGET_COUNT; t++)
-        for (i = 0; i < mod_base_count((ModTarget)t); i++) {
+        for (i = 0; i < mod_game_count((ModTarget)t); i++) {
             char name[MOD_REF_SIZE];
 
-            snprintf(name, sizeof name, "base:%s", mod_base_name((ModTarget)t, i));
-            good &= mod_ref_ok(name) && mod_base_find((ModTarget)t, mod_base_name((ModTarget)t, i)) == i;
+            snprintf(name, sizeof name, "overrosa:%s", mod_game_name((ModTarget)t, i));
+            good &= mod_ref_ok(name) && mod_game_find((ModTarget)t, mod_game_name((ModTarget)t, i)) == i;
         }
     check("each base name is a good name and has its number", good);
-    check("the first item and bullet", mod_base_find(MOD_TARGET_ITEM, "AK47") == 0 && mod_base_find(MOD_TARGET_BULLET, "ak47_bullet") == 0);
-    check("a number with no name", mod_base_name(MOD_TARGET_ITEM, -1) == NULL &&
-                                       mod_base_name(MOD_TARGET_ITEM, mod_base_count(MOD_TARGET_ITEM)) == NULL);
-    check("a name that the game does not have", mod_base_find(MOD_TARGET_ITEM, "laser") == -1);
+    check("the first item and bullet", mod_game_find(MOD_TARGET_ITEM, "AK47") == 0 && mod_game_find(MOD_TARGET_BULLET, "ak47_bullet") == 0);
+    check("a number with no name", mod_game_name(MOD_TARGET_ITEM, -1) == NULL &&
+                                       mod_game_name(MOD_TARGET_ITEM, mod_game_count(MOD_TARGET_ITEM)) == NULL);
+    check("a name that the game does not have", mod_game_find(MOD_TARGET_ITEM, "laser") == -1);
 }
 
 static void test_names(void)
@@ -188,7 +188,7 @@ static void test_names(void)
 
     check("a name is of the same mod", mod_ref_split("ak", "guns", mod, name, sizeof mod) && !strcmp(mod, "guns") && !strcmp(name, "ak"));
     check("a name can say its mod", mod_ref_split("other:ak", "guns", mod, name, sizeof mod) && !strcmp(mod, "other") && !strcmp(name, "ak"));
-    check("a name of the game", mod_ref_split("base:ak47", "guns", mod, name, sizeof mod) && !strcmp(mod, MOD_BASE) && !strcmp(name, "ak47"));
+    check("a name of the game", mod_ref_split("overrosa:ak47", "guns", mod, name, sizeof mod) && !strcmp(mod, MOD_GAME) && !strcmp(name, "ak47"));
     check("a part that is too long is refused", !mod_ref_split("abcdefgh", "g", mod, name, 4) && !mod_ref_split("abcdefgh:a", "g", mod, name, 4));
     check("none is a good name", mod_ref_ok(MOD_NONE));
     check("two colons are not a name", !mod_ref_ok("a:b:c") && !mod_ref_ok("a b") && !mod_ref_ok("../a") && !mod_ref_ok(""));
@@ -239,10 +239,10 @@ static const char server_text[] =
     "; price= in a comment stays\n"
     "[car]\n"
     "type=vehicle\n"
-    "base=base:town\n"
+    "parent=overrosa:town\n"
     "  price = 100\n"
     "mass=700\n"
-    "Shop=base:cars\n"
+    "Shop=overrosa:cars\n"
     "traffic=5\n"
     "drive.power=1.5\n"
     "[thing]\n"
@@ -250,7 +250,7 @@ static const char server_text[] =
     "mass=1\n"
     "size=1,1,1\n"
     "price=5\n"
-    "shop=base:guns\n"
+    "shop=overrosa:guns\n"
     "title=price\n";
 
 static void test_server_keys(void)
@@ -259,7 +259,7 @@ static void test_server_keys(void)
         "; price= in a comment stays\n"
         "[car]\n"
         "type=vehicle\n"
-        "base=base:town\n"
+        "parent=overrosa:town\n"
         "mass=700\n"
         "drive.power=1.5\n"
         "[thing]\n"
@@ -284,7 +284,7 @@ static void test_server_keys(void)
     check("the shared text drops the keys of the server and nothing else",
           mod_records_shared(server_text, strlen(server_text), out, sizeof out) == (int)strlen(client_text) && !strcmp(out, client_text));
     check("the server reads its keys", read_type(&mod_type_vehicle, cars, server_text, 0, &parse) == 1 && cars[0].sale.price == 100 &&
-                                           !strcmp(cars[0].sale.shop, "base:cars") && cars[0].traffic == 5);
+                                           !strcmp(cars[0].sale.shop, "overrosa:cars") && cars[0].traffic == 5);
     check("a client drops the values of a car", read_type(&mod_type_vehicle, cars, server_text, 1, &parse) == 1 &&
                                                     cars[0].sale.shop[0] == 0 && cars[0].traffic == 0 && cars[0].mass == 700.0f);
     check("a client car has no price set", cars[0].sale.price == MOD_PRICE_NOT_SET);

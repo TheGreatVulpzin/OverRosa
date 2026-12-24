@@ -45,7 +45,7 @@ int effect_catalog_build(EffectCatalog *catalog, const ModSource *sources, int c
 /* The number of an effect of a mod (no case), or -1. */
 int effect_catalog_find(const EffectCatalog *catalog, const char *mod, const char *name);
 
-/* The number of the effect that a text names. A name with no mod id is an effect of "mod", and the prefix "base:" names an effect of the base
+/* The number of the effect that a text names. A name with no mod id is an effect of "mod", and the prefix "overrosa:" names an effect of the base
  * game. A text that is NULL or empty, or that names no effect, gives EFFECT_NOT_SET. */
 int effect_catalog_resolve(const EffectCatalog *catalog, const char *mod, const char *ref);
 

@@ -205,8 +205,8 @@ int main(int argc, char **argv)
         if (dropped[i].object < 0)
             why = "the game cannot make the object";
         else if (measure(&dropped[i], &why)) {
-            if (r->base < BASE_TYPES && bases[r->base].object >= 0)
-                limit += bases[r->base].worst;
+            if (r->parent < BASE_TYPES && bases[r->parent].object >= 0)
+                limit += bases[r->parent].worst;
             if (dropped[i].worst > limit)
                 why = "the body does not keep its shape in the fall";
         }

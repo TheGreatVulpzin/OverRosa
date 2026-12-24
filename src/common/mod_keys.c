@@ -208,8 +208,8 @@ static int read_value(const ModKey *key, void *field, const char *name, const ch
     case MOD_KEY_FILE:
         if (strlen(value) >= key->size)
             return 0;
-        if ((key->flags & MOD_KEY_BASE) != 0 && strncmp(value, MOD_BASE_PREFIX, strlen(MOD_BASE_PREFIX)) == 0) {
-            if (mod_base_find(key->target, value + strlen(MOD_BASE_PREFIX)) < 0)
+        if ((key->flags & MOD_KEY_GAME) != 0 && strncmp(value, MOD_GAME_PREFIX, strlen(MOD_GAME_PREFIX)) == 0) {
+            if (mod_game_find(key->target, value + strlen(MOD_GAME_PREFIX)) < 0)
                 return 0;
         } else if (!mod_name_ok(value) || strchr(value, '.') != NULL) { /* a dot is an extension that the author wrote */
             return 0;
@@ -304,12 +304,12 @@ void mod_key_expected(const ModKey *key, char *out, size_t size)
         break;
     case MOD_KEY_FILE:
         used = (size_t)snprintf(out, size, "%s", MESSAGE_EXPECT_FILE);
-        for (i = 0; (key->flags & MOD_KEY_BASE) != 0 && i < mod_base_count(key->target) && used < size; i++)
-            used += (size_t)snprintf(out + used, size - used, "%s%s%s", i + 1 == mod_base_count(key->target) ? " or " : ", ", MOD_BASE_PREFIX,
-                                     mod_base_name(key->target, i));
+        for (i = 0; (key->flags & MOD_KEY_GAME) != 0 && i < mod_game_count(key->target) && used < size; i++)
+            used += (size_t)snprintf(out + used, size - used, "%s%s%s", i + 1 == mod_game_count(key->target) ? " or " : ", ", MOD_GAME_PREFIX,
+                                     mod_game_name(key->target, i));
         break;
     case MOD_KEY_NAME:
-        snprintf(out, size, "%s name, mod:name, base:name or none", what);
+        snprintf(out, size, "%s name, mod:name, overrosa:name or none", what);
         break;
     case MOD_KEY_NAMES:
         snprintf(out, size, "1 to %d %s names with commas between them, or none", (int)key->max, what);

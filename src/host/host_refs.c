@@ -104,7 +104,7 @@ static void check_registry_file(const Check *check, const ModKey *key, const cha
     static const char *const models[] = {".csm"}, *const textures[] = {".png", ".dds"}, *const sounds[] = {".wav"};
     const char *folder = mod_target_name(key->target);
 
-    if ((key->flags & MOD_KEY_BASE) != 0 && strncmp(name, MOD_BASE_PREFIX, strlen(MOD_BASE_PREFIX)) == 0)
+    if ((key->flags & MOD_KEY_GAME) != 0 && strncmp(name, MOD_GAME_PREFIX, strlen(MOD_GAME_PREFIX)) == 0)
         return;
     if (key->target == MOD_TARGET_MODEL)
         check_file(check, key->name, folder, name, models, 1);
@@ -137,8 +137,8 @@ static void check_name(const Check *check, const char *key, ModTarget target, co
 
     if (ref[0] == 0 || mod_name_equal(ref, MOD_NONE) || !mod_ref_split(ref, check->mod, mod, name, sizeof mod))
         return;
-    base = mod_name_equal(mod, MOD_BASE);
-    if (base ? mod_base_find(target, name) >= 0 : table == NULL || mod_table_find(table, mod, name) >= 0)
+    base = mod_name_equal(mod, MOD_GAME);
+    if (base ? mod_game_find(target, name) >= 0 : table == NULL || mod_table_find(table, mod, name) >= 0)
         return;
     message_match_start(&match, name);
     for (i = 0; !base && i < table->count; i++) {
@@ -149,11 +149,11 @@ static void check_name(const Check *check, const char *key, ModTarget target, co
     }
     if (match.best[0] == 0 && (base || !prefixed)) {
         base = 1;
-        for (i = 0; i < mod_base_count(target); i++)
-            message_match_add(&match, mod_base_name(target, i));
+        for (i = 0; i < mod_game_count(target); i++)
+            message_match_add(&match, mod_game_name(target, i));
     }
     if (match.best[0] != 0 && (base || prefixed)) {
-        snprintf(full, sizeof full, "%s:%s", base ? MOD_BASE : mod, match.best);
+        snprintf(full, sizeof full, "%s:%s", base ? MOD_GAME : mod, match.best);
         snprintf(match.best, sizeof match.best, "%s", full);
     }
     snprintf(full, sizeof full, "a section [%s] with type=%s", name, kind);

@@ -42,5 +42,5 @@ int bullet_catalog_resolve(const BulletCatalog *catalog, const char *mod, const 
 
     if (!mod_ref_split(ref, mod, other, name, sizeof other))
         return -1;
-    return strcmp(other, MOD_BASE) == 0 ? mod_base_find(MOD_TARGET_BULLET, name) : bullet_catalog_find(catalog, other, name);
+    return strcmp(other, MOD_GAME) == 0 ? mod_game_find(MOD_TARGET_BULLET, name) : bullet_catalog_find(catalog, other, name);
 }

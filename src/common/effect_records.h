@@ -18,19 +18,19 @@
 
 #define EFFECT_CATALOG_MAX 1024
 #define EFFECT_SUB_MAX 8
-#define EFFECT_SUB_SIZE 256
+#define EFFECT_SUB_SIZE 512
 #define EFFECT_COUNT_MAX 32
 #define EFFECT_LIFETIME_MAX 3600
 
 /* The models of the base game that a record can name. */
-#define EFFECT_MODEL_CASING "base:casing"
-#define EFFECT_MODEL_DEBRIS "base:debris"
+#define EFFECT_MODEL_CASING "overrosa:casing"
+#define EFFECT_MODEL_DEBRIS "overrosa:debris"
 
 typedef struct EffectRecord {
     char name[MOD_NAME_SIZE];
     char sound[MOD_NAME_SIZE];
     char texture[MOD_NAME_SIZE];
-    /* A model of the mod, or a piece of the base game: base:casing or base:debris. */
+    /* A model of the mod, or a piece of the base game: overrosa:casing or overrosa:debris. */
     char model[MOD_NAME_SIZE];
     float sound_volume, sound_pitch;
     float sound_pitch_spread; /* the pitch goes up by a random part of this number */

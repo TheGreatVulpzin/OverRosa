@@ -96,6 +96,8 @@ const char *mod_manifest_problem(const ModManifest *manifest, const char *folder
     } else if (manifest->id[0] == 0 || manifest->name[0] == 0 || manifest->version[0] == 0 || manifest->format == 0) {
         message_name(why, why_size, "missing key",
                      manifest->id[0] == 0 ? "id" : manifest->name[0] == 0 ? "name" : manifest->version[0] == 0 ? "version" : "format", NULL);
+    } else if (mod_name_equal(manifest->id, MOD_GAME)) {
+        snprintf(why, why_size, "id: \"%s\" is reserved for the game", MOD_GAME);
     } else if (strcmp(manifest->id, folder) != 0) {
         char expected[MESSAGE_NAME_SIZE];
 

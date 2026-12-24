@@ -150,7 +150,7 @@ void economy_carmarket(void)
             continue;
 #ifdef SR_OVERROSA_TABLES
         /* A market with a label of a mod sells only the cars of that label (docs/modular.md, S5b). */
-        if (strcmp(label, "base:cars") != 0) {
+        if (strcmp(label, "overrosa:cars") != 0) {
             *count = 0;
             add_mod_car_rows(rows, count, label, limit);
             continue;
@@ -234,7 +234,7 @@ void economy_gunmarket(void)
             const int limit = building_shop_rows(b, GUN_STORE_MAX_ROWS);
 
             /* The base rows belong to the default gun store. A shop with another label sells the items of its label only. */
-            if (strcmp(label, "base:guns") == 0)
+            if (strcmp(label, "overrosa:guns") == 0)
                 for (i = 0; i < 10; ++i) {
                     rows[*count][0] = kinds[i];
                     rows[*count][1] = sr_itemtypes[kinds[i]].price;

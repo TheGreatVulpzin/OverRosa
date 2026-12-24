@@ -83,6 +83,8 @@ static void build_disk(void)
     disk_file("mods/oldformat/texture/a.png", png_header, 8, 50);
     disk_text("mods/wrongyes/mod.ini", "id=wrongyes\nname=W\nversion=1\nformat=2\nrequired=1\n");
     disk_file("mods/wrongyes/texture/a.png", png_header, 8, 50);
+    disk_text("mods/overrosa/mod.ini", "id=overrosa\nname=G\nversion=1\nformat=2\n");
+    disk_file("mods/overrosa/texture/a.png", png_header, 8, 50);
     disk_text("mods/noformat/mod.ini", "id=noformat\nname=N\nversion=1\n");
     disk_file("mods/noformat/texture/a.png", png_header, 8, 50);
     /* nothing in a slot */
@@ -152,6 +154,7 @@ static void test_scan(void)
     check("issue: future", has_issue(&catalog, "future: mod.ini: format: requires a newer version of OverRosa"));
     check("issue: older format", has_issue(&catalog, "oldformat: mod.ini: format: invalid value \"1\", expected 2"));
     check("issue: a wrong value of required", has_issue(&catalog, "wrongyes: mod.ini: required: invalid value \"1\", expected yes or no"));
+    check("issue: the id of the game", has_issue(&catalog, "overrosa: mod.ini: id: \"overrosa\" is reserved for the game"));
     check("issue: no format", has_issue(&catalog, "noformat: mod.ini: missing key \"format\""));
     check("issue: empty", has_issue(&catalog, "mod has no files"));
     check("issue: bad folder name", has_issue(&catalog, "bad..name"));
@@ -316,9 +319,9 @@ static void test_content_files(void)
 {
     HostCatalog catalog;
     OfferLimits limits = offer_default_limits();
-    const char *good = "[a_gun]\ntype=item\nmass=2\nsize=0.1,0.1,0.5\nprice=100\n[a_car]\ntype=vehicle\nbase=base:town\nprice=900\nshop=base:cars\n";
+    const char *good = "[a_gun]\ntype=item\nmass=2\nsize=0.1,0.1,0.5\nprice=100\n[a_car]\ntype=vehicle\nparent=overrosa:town\nprice=900\nshop=overrosa:cars\n";
     const char *no_type = "[a_gun]\nmass=2\nsize=0.1,0.1,0.5\n";
-    const char *bad_car = "[a_car]\ntype=vehicle\nbase=base:plane\n";
+    const char *bad_car = "[a_car]\ntype=vehicle\nparent=overrosa:plane\n";
     int count, i, found_good = 0, found_bad = 0;
 
     disk_clear();
@@ -345,7 +348,7 @@ static void test_content_files(void)
         check("content files: a client gets no price and no shop", bytes != NULL && strstr((const char *)bytes, "price") == NULL &&
                                                                        strstr((const char *)bytes, "shop") == NULL);
         check("content files: the types stay", bytes != NULL && strstr((const char *)bytes, "type=vehicle") != NULL &&
-                                                   strstr((const char *)bytes, "base=base:town") != NULL);
+                                                   strstr((const char *)bytes, "parent=overrosa:town") != NULL);
         free(bytes);
     }
     host_catalog_free(&catalog);
@@ -671,10 +674,10 @@ static void test_refs(void)
     disk_file("mods/refs.good/sound/pop.wav", wav_header, 12, 200);
     disk_file("mods/refs.good/texture/puff.png", png_header, 8, 100);
     disk_file("mods/refs.good/model/gun.csm", "CSMo", 4, 300);
-    disk_text("mods/refs.good/content/all.ini", "[gun]\ntype=item\nmass=1\nsize=1,1,1\nmodel=GUN\ngun.bullet=base:ak47_bullet\nfits_in=base:ak47\n"
-                                               "fire_effect=shot\nload_effect=none\nunload_effect=base:magazine\n"
-                                               "[shot]\ntype=effect\nsound=pop\ntexture=puff\nsub_effects=base:casing\n"
-                                               "[cap]\ntype=effect\nmodel=base:casing\n");
+    disk_text("mods/refs.good/content/all.ini", "[gun]\ntype=item\nmass=1\nsize=1,1,1\nmodel=GUN\ngun.bullet=overrosa:ak47_bullet\nfits_in=overrosa:ak47\n"
+                                               "fire_effect=shot\nload_effect=none\nunload_effect=overrosa:magazine\n"
+                                               "[shot]\ntype=effect\nsound=pop\ntexture=puff\nsub_effects=overrosa:casing\n"
+                                               "[cap]\ntype=effect\nmodel=overrosa:casing\n");
     host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0);
     host_refs_check(&catalog, &fake_fs, "mods");
     check("refs: good names give no warning", catalog.mod_count == 1 && catalog.warning_count == 0);
@@ -682,19 +685,19 @@ static void test_refs(void)
 
     ini("refs.typo", "required=yes\n");
     disk_text("mods/refs.typo/content/old.ini", "[knife]\ntype=item\nmass=1\nsize=1,1,1\ntexture=stel\n");
-    disk_text("mods/refs.typo/content/all.ini", "[gun]\ntype=item\nmass=1\nsize=1,1,1\ngun.bullet=base:ak48_bullet\nfits_in=launcher\n"
+    disk_text("mods/refs.typo/content/all.ini", "[gun]\ntype=item\nmass=1\nsize=1,1,1\ngun.bullet=overrosa:ak48_bullet\nfits_in=launcher\n"
                                                "fire_effect=shoot\nload_effect=refs.good:shot\n"
-                                               "[shot]\ntype=effect\nsound=pop\nend_effect=base:car\n"
-                                               "[car]\ntype=vehicle\nbase=base:town\nwheel.model=whel\n");
+                                               "[shot]\ntype=effect\nsound=pop\nend_effect=overrosa:car\n"
+                                               "[car]\ntype=vehicle\nparent=overrosa:town\nwheel.model=whel\n");
     host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0);
     host_refs_check(&catalog, &fake_fs, "mods");
     check("refs: the mod stays, and each wrong name is told", catalog.mod_count == 2 && catalog.warning_count == 7);
     check("refs: a file of another mod does not count", has_warning(&catalog, "refs.typo: [shot] sound: sound \"pop\" not found, expected sound/pop.wav"));
     check("refs: an effect", has_warning(&catalog, "refs.typo: [gun] fire_effect: effect \"shoot\" not found, did you mean \"shot\"?"));
-    check("refs: an effect of the base", has_warning(&catalog, "refs.typo: [shot] end_effect: effect \"base:car\" not found"));
+    check("refs: an effect of the base", has_warning(&catalog, "refs.typo: [shot] end_effect: effect \"overrosa:car\" not found"));
     check("refs: a texture of an item", has_warning(&catalog, "refs.typo: [knife] texture: texture \"stel\" not found, expected texture/stel.png or .dds"));
     check("refs: a model of a wheel", has_warning(&catalog, "refs.typo: [car] wheel.model: model \"whel\" not found, expected model/whel.csm"));
-    check("refs: a bullet of a gun", has_warning(&catalog, "refs.typo: [gun] gun.bullet: bullet \"base:ak48_bullet\" not found, did you mean \"base:ak47_bullet\"?"));
+    check("refs: a bullet of a gun", has_warning(&catalog, "refs.typo: [gun] gun.bullet: bullet \"overrosa:ak48_bullet\" not found, did you mean \"overrosa:ak47_bullet\"?"));
     check("refs: an item that another goes into",
           has_warning(&catalog, "refs.typo: [gun] fits_in: item \"launcher\" not found, expected a section [launcher] with type=item"));
     host_catalog_free(&catalog);

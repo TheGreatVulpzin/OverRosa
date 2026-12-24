@@ -5,7 +5,7 @@ Status: the keys for `docs/mod-design.md` (2026-12-24). The owner accepted the n
 How to read a table:
 
 - `0..1` in the column Value is the limit of a number. The limits are first values, and a measurement can change them.
-- "name" is a record of the mod, of another mod (`<mod id>:<name>`) or of the game (`base:<name>`).
+- "name" is a record of the mod, of another mod (`<mod id>:<name>`) or of the game (`overrosa:<name>`).
 - "list" is more than one value with commas.
 - A key with no default says so with **needed**.
 
@@ -13,7 +13,7 @@ How to read a table:
 
 | Key | Value | Meaning |
 | --- | --- | --- |
-| `id` | text, **needed** | The name of the mod for the program. It never changes |
+| `id` | text, **needed** | The name of the mod for the program. It never changes. `overrosa` is reserved for the game |
 | `name` | text, **needed** | The name that a player sees |
 | `version` | `1.0.0`, **needed** | The version of the mod |
 | `format` | `2`, **needed** | The version of the format of the files. A mod with no `format` does not load |
@@ -46,8 +46,8 @@ The options of the mod are also in `mod.ini`. Each one is a section `[option.<na
 | `title` | text, 31 letters | The name that a player sees |
 | `description` | text, 256 letters | A longer text for a shop or a menu |
 | `icon` | name of a texture | The picture in a shop, a menu or the HUD |
-| `base` | name | Copies a record of the same type |
-| `abstract` | yes, no | A template. It is not a thing of the game |
+| `parent` | name | Copies a record of the same type |
+| `template` | yes, no | A template for other records. It is not a thing of the game |
 | `tags` | list | The groups of the thing |
 | `if_mod`, `if_not_mod` | mod id | The section counts only with, or without, this mod |
 | `if_option` | condition | The section counts only when the option says so: `in_shop`, `!in_shop` |
@@ -93,7 +93,7 @@ A patch takes each key of the thing that it changes, with `=`, `*=`, `+=` and `-
 | `fits_in` | list of names or tags | The guns that take this magazine or attachment |
 | `fits_mount` | name of a mount | The mount that it goes on. The default is `magazine` |
 | `price` | 0..1000000 | The price in each shop. A shop can have its own |
-| `shop` | list of shops, none | The shops that sell it: `base:guns`, `toy_store` |
+| `shop` | list of shops, none | The shops that sell it: `overrosa:guns`, `toy_store` |
 | `health` | 1..1000000 | The damage that it takes before `destroy`. With no value nothing breaks it |
 | `bounce`, `friction` | 0..2 | How it moves on the ground |
 | `gravity` | -2..4 | 1 is the gravity of the game |
@@ -108,7 +108,7 @@ A patch takes each key of the thing that it changes, with `=`, `*=`, `+=` and `-
 
 | Key | Value | Meaning |
 | --- | --- | --- |
-| `base` | name, `base:custom`, **needed** | The vehicle that it starts from |
+| `parent` | name, `overrosa:custom`, **needed** | The vehicle that it starts from |
 | `mass` | kg, 1..20000 | The weight |
 | `scale`, `size` | 3 numbers | Changes the size of a base body |
 | `model`, `texture` | name | The look |
@@ -610,7 +610,7 @@ A mode has no user, so its actions name a `target`. `win_condition` and `lose_co
 
 | Key | Value | Meaning |
 | --- | --- | --- |
-| `items` | list, `base:9mm_magazine*2` | The items. The number is how many |
+| `items` | list, `overrosa:9mm_magazine*2` | The items. The number is how many |
 | `vehicles` | list | The vehicles of a team |
 | `money` | 0..1000000 | The money at the start |
 | `body` | name | The look |
@@ -1042,11 +1042,11 @@ A condition writes the name alone (`value.wave>=3`). A text writes it with brack
 
 | Name | The shops |
 | --- | --- |
-| `base:guns` | Each gun store |
-| `base:cars` | Each car dealer |
-| `base:clothes` | Each clothes shop |
+| `overrosa:guns` | Each gun store |
+| `overrosa:cars` | Each car dealer |
+| `overrosa:clothes` | Each clothes shop |
 
-`shop=base:guns` sells a thing in each of them. A patch with `patch=base:gunshop@147,261` changes only one.
+`shop=overrosa:guns` sells a thing in each of them. A patch with `patch=overrosa:gunshop@147,261` changes only one.
 
 ## 10. The old names
 
@@ -1065,7 +1065,7 @@ No reader takes the old names. A mod of format 1 needs these changes.
 | `item` | `spread` | `gun.spread` |
 | `item` | `bullet_mass`, `bullet_drag`, `bullet_caliber`, `bullet_length` | `mass`, `drag`, `caliber`, `length` of a `type=bullet` |
 | `item` | `client_param` | goes away: it does nothing |
-| `item`, `vehicle` | `shop=1` | `shop=base:guns`, `shop=base:cars` |
+| `item`, `vehicle` | `shop=1` | `shop=overrosa:guns`, `shop=overrosa:cars` |
 | `vehicle` | `power` | `drive.power` |
 | `vehicle` | `wheel_mass`, `wheel_radius`, `wheel_model`, `wheel_texture` | `wheel.mass`, `wheel.radius`, `wheel.model`, `wheel.texture` |
 | `vehicle` | `wheel_ride` | `wheel.ride_height` |

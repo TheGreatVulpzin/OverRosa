@@ -29,11 +29,11 @@ static const char mixed[] =
     "\n"
     "[racer]\n"
     "type=VEHICLE\n"
-    "base=base:turbo\n"
+    "parent=overrosa:turbo\n"
     "mass=700\n"
     "scale=1,1,1.25\n"
     "price=30000\n"
-    "shop=base:cars\n";
+    "shop=overrosa:cars\n";
 
 static ItemRecord item_records[8];
 static VehicleRecord records[8];
@@ -55,7 +55,7 @@ static void test_types(void)
 {
     char small[10];
     ModParse parse;
-    static const char late[] = "[ak]\ntype=item\nmass=3\nsize=1,1,1\n[racer]\ntype=vehicle\nbase=base:plane\n";
+    static const char late[] = "[ak]\ntype=item\nmass=3\nsize=1,1,1\n[racer]\ntype=vehicle\nparent=overrosa:plane\n";
 
     check("each type has one section", mod_records_sections(&mod_type_item, mixed, strlen(mixed)) == 1 &&
                                            mod_records_sections(&mod_type_vehicle, mixed, strlen(mixed)) == 1 &&
@@ -91,8 +91,8 @@ static void test_bad_types(void)
 static void test_check(void)
 {
     char why[MOD_ISSUE_TEXT_SIZE];
-    const char *only_car = "[a]\ntype=vehicle\nbase=base:town\n";
-    const char *bad_car = "[a]\ntype=vehicle\nbase=base:plane\n";
+    const char *only_car = "[a]\ntype=vehicle\nparent=overrosa:town\n";
+    const char *bad_car = "[a]\ntype=vehicle\nparent=overrosa:plane\n";
     const char *bad_item = "[a]\ntype=item\nmass=0\nsize=1,1,1\n";
 
     check("a mixed file passes the check", mod_records_check(mixed, strlen(mixed), why, sizeof why) == NULL);
@@ -106,16 +106,16 @@ static void test_check(void)
 static void test_vehicle_records(void)
 {
     ModParse parse;
-    const char *good = "[a]\ntype=vehicle\nbase=base:Turbo\ntitle=Fast One\nmass=700\ndrive.power=1.5\nscale=1,1.25,1.5\nprice=30000\n"
-                       "shop=base:cars\n[b]\ntype=vehicle\nbase=base:town\n";
+    const char *good = "[a]\ntype=vehicle\nparent=overrosa:Turbo\ntitle=Fast One\nmass=700\ndrive.power=1.5\nscale=1,1.25,1.5\nprice=30000\n"
+                       "shop=overrosa:cars\n[b]\ntype=vehicle\nparent=overrosa:town\n";
     int added;
 
     added = read_type(&mod_type_vehicle, records, good, 0, &parse);
     check("two good cars", added == 2 && parse.issue_count == 0);
-    check("the fields", records[0].base == 4 && records[0].mass == 700.0f && records[0].drive.power == 1.5f &&
-                            records[0].scale[2] == 1.5f && records[0].sale.price == 30000 && strcmp(records[0].sale.shop, "base:cars") == 0 &&
+    check("the fields", records[0].parent == 4 && records[0].mass == 700.0f && records[0].drive.power == 1.5f &&
+                            records[0].scale[2] == 1.5f && records[0].sale.price == 30000 && strcmp(records[0].sale.shop, "overrosa:cars") == 0 &&
                             strcmp(records[0].title, "Fast One") == 0);
-    check("the defaults", records[1].base == 0 && records[1].mass == 0.0f && records[1].scale[0] == 1.0f &&
+    check("the defaults", records[1].parent == 0 && records[1].mass == 0.0f && records[1].scale[0] == 1.0f &&
                               records[1].sale.price == MOD_PRICE_NOT_SET && records[1].sale.shop[0] == 0 &&
                               strcmp(records[1].title, "b") == 0);
 
@@ -126,22 +126,22 @@ static void test_vehicle_records(void)
 #define BAD(name, keys)                                                                                                 \
     check(name, read_type(&mod_type_vehicle, records, "[a]\ntype=vehicle\n" keys, 0, &parse) == 0 && parse.issue_count == 1)
     BAD("no base", "mass=700\n");
-    BAD("a base that is not known", "base=base:plane\n");
-    BAD("a base with no prefix", "base=town\n");
-    BAD("a mass under the limit", "base=base:town\nmass=10\n");
-    BAD("a mass over the limit", "base=base:town\nmass=50000\n");
-    BAD("a scale over the limit", "base=base:town\nscale=1,1,3\n");
-    BAD("a scale under the limit", "base=base:town\nscale=0.1,1,1\n");
-    BAD("a scale with two numbers", "base=base:town\nscale=1,1\n");
-    BAD("a power of zero", "base=base:town\ndrive.power=0\n");
-    BAD("a key that is not known", "base=base:town\nwheels=5\n");
-    BAD("a key twice", "base=base:town\nbase=base:limo\n");
-    BAD("a price under zero", "base=base:town\nprice=-1\n");
-    BAD("a title with a control character", "base=base:town\ntitle=a\tb\n");
+    BAD("a base that is not known", "parent=overrosa:plane\n");
+    BAD("a base with no prefix", "parent=town\n");
+    BAD("a mass under the limit", "parent=overrosa:town\nmass=10\n");
+    BAD("a mass over the limit", "parent=overrosa:town\nmass=50000\n");
+    BAD("a scale over the limit", "parent=overrosa:town\nscale=1,1,3\n");
+    BAD("a scale under the limit", "parent=overrosa:town\nscale=0.1,1,1\n");
+    BAD("a scale with two numbers", "parent=overrosa:town\nscale=1,1\n");
+    BAD("a power of zero", "parent=overrosa:town\ndrive.power=0\n");
+    BAD("a key that is not known", "parent=overrosa:town\nwheels=5\n");
+    BAD("a key twice", "parent=overrosa:town\nparent=overrosa:limo\n");
+    BAD("a price under zero", "parent=overrosa:town\nprice=-1\n");
+    BAD("a title with a control character", "parent=overrosa:town\ntitle=a\tb\n");
 #undef BAD
-    check("a price of zero is a price", read_type(&mod_type_vehicle, records, "[a]\ntype=vehicle\nbase=base:town\nprice=0\n", 0, &parse) == 1 &&
+    check("a price of zero is a price", read_type(&mod_type_vehicle, records, "[a]\ntype=vehicle\nparent=overrosa:town\nprice=0\n", 0, &parse) == 1 &&
                                             records[0].sale.price == 0);
-    check("a name twice", read_type(&mod_type_vehicle, records, "[a]\ntype=vehicle\nbase=base:town\n[A]\ntype=vehicle\nbase=base:limo\n", 0,
+    check("a name twice", read_type(&mod_type_vehicle, records, "[a]\ntype=vehicle\nparent=overrosa:town\n[A]\ntype=vehicle\nparent=overrosa:limo\n", 0,
                                     &parse) == 1 &&
                               parse.issue_count == 1);
 }
@@ -186,7 +186,7 @@ static void test_catalogs(void)
     static const FakeFile two[] = {
         {"a/content/all.ini", mixed},
         {"a/content/old.ini", "[knife]\ntype=item\nmass=0.5\nsize=1,1,1\n"},
-        {"b/content/cars.ini", "[racer]\ntype=vehicle\nbase=base:beamer\nprice=1000\n[bad]\ntype=vehicle\nbase=none\n"},
+        {"b/content/cars.ini", "[racer]\ntype=vehicle\nparent=overrosa:beamer\nprice=1000\n[bad]\ntype=vehicle\nparent=none\n"},
     };
     ModSource src[3];
 
@@ -219,7 +219,7 @@ static void test_full(void)
     int i;
 
     for (i = 0; i < CONTENT_NEW_VEHICLE_TYPES; i++)
-        used += (size_t)sprintf(text + used, "[c%d]\ntype=vehicle\nbase=base:town\n", i);
+        used += (size_t)sprintf(text + used, "[c%d]\ntype=vehicle\nparent=overrosa:town\n", i);
     one[0].file = "g/content/many.ini";
     one[0].text = text;
     files = one;
@@ -229,17 +229,17 @@ static void test_full(void)
                                                         cars.full == 0);
     check("the last number is below the wire limit", vehicle_catalog_find(&cars, "g", "c63") == CONTENT_OBJECT_TYPES_BASE + 63 &&
                                                          CONTENT_OBJECT_TYPES_BASE + 63 < 256);
-    used += (size_t)sprintf(text + used, "[extra]\ntype=vehicle\nbase=base:town\n");
+    used += (size_t)sprintf(text + used, "[extra]\ntype=vehicle\nparent=overrosa:town\n");
     check("one more refuses all", vehicle_catalog_build(&cars, src, 1, fake_read, NULL, 0) == 0 && cars.full == 1);
     free(text);
 }
 
-/* A body of base:custom read after many changes of one good text: the reader must answer for each change and must not read out of
+/* A body of overrosa:custom read after many changes of one good text: the reader must answer for each change and must not read out of
  * the text. A good text stays good. */
 static void test_custom_mutations(void)
 {
     static const char good[] =
-        "[wedge]\ntype=vehicle\n\nbase=base:custom\nmass=20\nframe=4\np0=0,0,0,1\np1=1,0,0,1\np2=0,1,0,1\np3=0,0,1,1\n"
+        "[wedge]\ntype=vehicle\n\nparent=overrosa:custom\nmass=20\nframe=4\np0=0,0,0,1\np1=1,0,0,1\np2=0,1,0,1\np3=0,0,1,1\n"
         "b0=0,1\nb1=0,2\nb2=0,3\nb3=1,2\nb4=1,3\nb5=2,3\nt0=0,1,2,1,0\nt1=0,1,3,1,0\nw0=0,1,0.5,0.3,10,0\ns0=0,0,0\n";
     char text[sizeof good], why[MOD_ISSUE_TEXT_SIZE];
     unsigned seed = 12345u;
@@ -282,7 +282,7 @@ static void test_texts(void)
         {"[a]\ntype=effect\ntexture=x\ncolor=1, 2, 3\n", ":4: [a] color: invalid value \"1, 2, 3\", expected three numbers x, y, z from 0 to 1"},
         {"[a]\ntype=effect\nsound=my pop\n", ":3: [a] sound: invalid value \"my pop\", expected a file name with no space, folder or extension"},
         {"[a]\ntype=effect\nsound=x\nend_effect=a b\n",
-         ":4: [a] end_effect: invalid value \"a b\", expected effect name, mod:name, base:name or none"},
+         ":4: [a] end_effect: invalid value \"a b\", expected effect name, mod:name, overrosa:name or none"},
         {"[a]\ntype=effect\nmodel=cap\nsize=1\n", ":1: [a] size: cannot be used with model"},
         {"[a]\ntype=effect\nsound=x\nland_effect=b\n", ":1: [a] land_effect: requires model"},
         {"[a]\ntype=effect\nsound\n", ":3: [a] invalid line \"sound\", expected key=value"},
@@ -292,16 +292,16 @@ static void test_texts(void)
         {"[a]\ntype=item\nsize=1,2\n", ":3: [a] size: invalid value \"1,2\", expected three numbers x, y, z from 0.001m to 32m"},
         {"[a]\ntype=item\nmas=1\n", ":3: [a] unknown key \"mas\", did you mean \"mass\"?"},
         {"[a]\ntype=item\nmass=1\nsize=1,1,1\ngun.fire_delay=1\n", ":1: [a] gun.fire_delay: requires gun.bullet"},
-        {"[a]\ntype=item\nfire_effect=a b\n", ":3: [a] fire_effect: invalid value \"a b\", expected effect name, mod:name, base:name or none"},
+        {"[a]\ntype=item\nfire_effect=a b\n", ":3: [a] fire_effect: invalid value \"a b\", expected effect name, mod:name, overrosa:name or none"},
         {"[a]\ntype=item\nfire_effect=x\nfire_effect=y\n", ":4: [a] duplicate key \"fire_effect\""},
         {"[a]\ntype=item\npoint.grip=1, 2\n", ":3: [a] point.grip: invalid value \"1, 2\", expected three numbers x, y, z from -32m to 32m"},
         {"[a]\ntype=item\npoint.a-b=1, 2, 3\n", ":3: [a] invalid key \"point.a-b\", expected point.<name> with letters, digits and _ (max 23)"},
-        {"[a]\ntype=vehicle\nbase=base:towm\n",
-         ":3: [a] base: invalid value \"base:towm\", expected base:town, base:town2, base:metro, base:limo, base:turbo, base:turbo_s, "
-         "base:beamer, base:van, base:minivan, base:truck, base:trailer or base:custom"},
-        {"[a]\ntype=vehicle\nbase=base:town\nstate=1\n", ":1: [a] state: requires base=base:custom"},
-        {"[a]\ntype=vehicle\nbase=base:custom\np1=0, 0, 0, 1\n", ":4: [a] p1: out of order, expected p0"},
-        {"[a]\ntype=vehicle\nbase=base:custom\np0=0, 0\n",
+        {"[a]\ntype=vehicle\nparent=overrosa:towm\n",
+         ":3: [a] parent: invalid value \"overrosa:towm\", expected overrosa:town, overrosa:town2, overrosa:metro, overrosa:limo, overrosa:turbo, overrosa:turbo_s, "
+         "overrosa:beamer, overrosa:van, overrosa:minivan, overrosa:truck, overrosa:trailer or overrosa:custom"},
+        {"[a]\ntype=vehicle\nparent=overrosa:town\nstate=1\n", ":1: [a] state: requires parent=overrosa:custom"},
+        {"[a]\ntype=vehicle\nparent=overrosa:custom\np1=0, 0, 0, 1\n", ":4: [a] p1: out of order, expected p0"},
+        {"[a]\ntype=vehicle\nparent=overrosa:custom\np0=0, 0\n",
          ":4: [a] p0: invalid value \"0, 0\", expected x, y, z from -16 to 16 and a mass from 0.1 to 1000"},
         {"[a]\ntype=body\nmodel=a\nhands=left\n", ":4: [a] hands: invalid value \"left\", expected follow, fit or none"},
         {"[a]\ntype=body\nmodel=a\nscale=9\n", ":4: [a] scale: invalid value \"9\", expected a number from 0.5 to 2"},

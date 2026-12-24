@@ -52,7 +52,7 @@ static const char *two_items =
     "title=Custom AK\n"
     "mass=3.5\n"
     "size=0.1, 0.2, 0.9\n"
-    "gun.bullet=base:ak47_bullet\n"
+    "gun.bullet=overrosa:ak47_bullet\n"
     "gun.fire_delay=8\n"
     "ammo=30\n"
     "gun.bullet_speed=10.67\n"
@@ -60,14 +60,14 @@ static const char *two_items =
     "point.muzzle=0,0,-0.625\n"
     "model=ak_custom\n"
     "price=500\n"
-    "shop=base:guns\n"
+    "shop=overrosa:guns\n"
     "\n"
     "[pistol_x]\n"
     "type=item\n"
     "mass=1.2\n"
     "size=0.1,0.15,0.3\n"
     "hold_type=pistol\n"
-    "gun.bullet=base:9mm_bullet\n"
+    "gun.bullet=overrosa:9mm_bullet\n"
     "price=900\n";
 
 static void test_two_sections(void)
@@ -76,9 +76,9 @@ static void test_two_sections(void)
 
     check("two sections give two records", parse_as(two_items, 0, &parse) == 2 && parse.issue_count == 0);
     check("the first record has its fields", strcmp(records[0].name, "ak_custom") == 0 && records[0].gun.fire_delay == 8 &&
-                                                 records[0].ammo == 30 && strcmp(records[0].gun.bullet, "base:ak47_bullet") == 0 &&
+                                                 records[0].ammo == 30 && strcmp(records[0].gun.bullet, "overrosa:ak47_bullet") == 0 &&
                                                  records[0].hold_type == ITEM_HOLD_RIFLE && records[0].sale.price == 500 &&
-                                                 strcmp(records[0].sale.shop, "base:guns") == 0);
+                                                 strcmp(records[0].sale.shop, "overrosa:guns") == 0);
     check("the size and the muzzle are read", records[0].size[2] > 0.89f && records[0].size[2] < 0.91f &&
                                                   entity_look_point(&records[0].look, "muzzle")[2] < -0.62f);
     check("the title is read, and a missing title is the name", strcmp(records[0].title, "Custom AK") == 0 &&

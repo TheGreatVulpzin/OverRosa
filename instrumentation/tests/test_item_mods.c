@@ -145,10 +145,10 @@ static void test_reload(void)
     setupitemtypes();
     base_before = sr_itemtypes[ITEM_AK47];
     make_mod("guns", "all.ini",
-             "[ak_x]\ntype=item\ntitle=AK X\nmass=3.5\nsize=0.0625,0.09375,0.625\ngun.fire_delay=9\ngun.bullet=base:ak47_bullet\n"
+             "[ak_x]\ntype=item\ntitle=AK X\nmass=3.5\nsize=0.0625,0.09375,0.625\ngun.fire_delay=9\ngun.bullet=overrosa:ak47_bullet\n"
              "gun.bullet_speed=10\nammo=25\ngun.spread=0.03\npoint.muzzle=0,0,-0.6\npoint.magazine=0.1,-0.2,0.3\nfire_effect=pop\n"
-             "load_effect=none\nhit_wall_effect=base:hit_metal\nunload_effect=missing\nprice=777\nshop=base:guns\nmodel=ak_x\n"
-             "[ak_x_mag]\ntype=item\nmass=0.5\nsize=0.0625,0.125,0.25\nammo=25\nfits_in=ak_x, base:ak47 , nothing_here\n");
+             "load_effect=none\nhit_wall_effect=overrosa:hit_metal\nunload_effect=missing\nprice=777\nshop=overrosa:guns\nmodel=ak_x\n"
+             "[ak_x_mag]\ntype=item\nmass=0.5\nsize=0.0625,0.125,0.25\nammo=25\nfits_in=ak_x, overrosa:ak47 , nothing_here\n");
     make_mod("tools", "knives.ini", "[knife]\ntype=item\nmass=0.4\nsize=0.05,0.02,0.2\nprice=15\n"
              "[pea]\ntype=item\nmass=0.2\nsize=0.05,0.05,0.3\ngun.bullet=pea_round\ngun.bullet_speed=20\n"
              "[pea_round]\ntype=bullet\nmass=0.01\ndrag=0.004\ncaliber=0.008\nlength=0.03\n");
@@ -201,7 +201,7 @@ static void test_reload(void)
     sr_data_city.num_buildings = 1;
     sr_data_city.building_type = 7;
     economy_gunmarket();
-    check("the gun store has a row for the type with shop=base:guns", sr_data_city.shop_count == 11 && sr_data_city.shop_rows[0] == 6 &&
+    check("the gun store has a row for the type with shop=overrosa:guns", sr_data_city.shop_count == 11 && sr_data_city.shop_rows[0] == 6 &&
                                                                  sr_data_city.shop_rows[30] == ak && sr_data_city.shop_rows[31] == 777);
     check("a type with no shop key has no row", sr_data_city.shop_count == 11);
 
@@ -415,7 +415,7 @@ static void test_labels(void)
     sr_data_file_read = (SrFileTransfer)fread;
     make_mod("diner", "food.ini",
              "[burger]\ntype=item\nmass=0.3\nsize=0.1,0.05,0.1\nprice=8\nshop=restaurant\n"
-             "[gunny]\ntype=item\nmass=1\nsize=0.1,0.1,0.5\nprice=50\nshop=base:guns\n"
+             "[gunny]\ntype=item\nmass=1\nsize=0.1,0.1,0.5\nprice=50\nshop=overrosa:guns\n"
              "[free]\ntype=item\nmass=0.1\nsize=0.1,0.1,0.1\nprice=1\n"
              "[badlabel]\ntype=item\nmass=0.1\nsize=0.1,0.1,0.1\nprice=1\nshop=Big Label\n");
     {
@@ -438,7 +438,7 @@ static void test_labels(void)
     check("a label is in the record of the item",
           strcmp(item_mods_catalog()->entries[burger - CONTENT_ITEM_TYPES_BASE].record.sale.shop, "restaurant") == 0);
     check("the gun store of the game has its own label",
-          mod_sale_in(&item_mods_catalog()->entries[gunny - CONTENT_ITEM_TYPES_BASE].record.sale, "base:guns") &&
+          mod_sale_in(&item_mods_catalog()->entries[gunny - CONTENT_ITEM_TYPES_BASE].record.sale, "overrosa:guns") &&
               !mod_sale_in(&item_mods_catalog()->entries[gunny - CONTENT_ITEM_TYPES_BASE].record.sale, "restaurant"));
 
     /* The loader of the game reads the chunks of a building of version 11, and drops a bad chunk. */
@@ -565,7 +565,7 @@ static void test_labels(void)
                                                                                           found_gunny == 1 && found_burger == 0);
     check("the restaurant sells only its label", shop_rows_count(1) == 1 && shop_row(1, 0)[0] == burger && shop_row(1, 0)[1] == 8);
     check("the role gives the label and the rows", strcmp(building_shop_label(1, 7), "restaurant") == 0 &&
-                                                     strcmp(building_shop_label(0, 7), "base:guns") == 0 && building_shop_rows(1, 16) == 4 &&
+                                                     strcmp(building_shop_label(0, 7), "overrosa:guns") == 0 && building_shop_rows(1, 16) == 4 &&
                                                      building_shop_rows(0, 16) == 16);
 
     /* A building of the car market with a label sells no base car. */
@@ -592,9 +592,9 @@ static void test_play(void)
     setupitemtypes();
     memset(sr_items, 0, sizeof sr_items[0] * 16);
     make_mod("play", "all.ini",
-             "[laser]\ntype=item\nmass=2.0\nsize=0.06,0.1,0.5\ngun.fire_delay=4\ngun.bullet=base:m16_bullet\ngun.bullet_speed=12\nammo=40\n"
+             "[laser]\ntype=item\nmass=2.0\nsize=0.06,0.1,0.5\ngun.fire_delay=4\ngun.bullet=overrosa:m16_bullet\ngun.bullet_speed=12\nammo=40\n"
              "point.muzzle=0,0,-0.5\n"
-             "[laser_cell]\ntype=item\nmass=0.3\nsize=0.05,0.05,0.1\nammo=40\nfits_in=laser, base:m16\n"
+             "[laser_cell]\ntype=item\nmass=0.3\nsize=0.05,0.05,0.1\nammo=40\nfits_in=laser, overrosa:m16\n"
              "[rock]\ntype=item\nmass=1.5\nsize=0.2,0.2,0.2\n");
     check("the play mod is set", asset_mods_set(ids, 1) == 1);
     check("the server reads three types", item_mods_reload(0) == 3);

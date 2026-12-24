@@ -20,7 +20,7 @@ Four ideas make the data general:
 
 1. **A thing is made of parts.** A key with a prefix turns a part on: `gun.`, `phone.`, `door.`, `light.`. The code asks "has this thing the part", never "is this type number 23". So an item, a vehicle and a prop can all have a light or a container.
 2. **Every thing has the same events.** `<event>_effect` names an effect (what the player sees and hears). `<event>_action` names an action (what happens in the game).
-3. **A name works everywhere.** `<name>`, `<mod id>:<name>`, `base:<name>`, and `#<tag>` for a group.
+3. **A name works everywhere.** `<name>`, `<mod id>:<name>`, `overrosa:<name>`, and `#<tag>` for a group.
 4. **A change is a record too.** `type=patch` changes a thing of the base game, of the map or of another mod. No mod carries a copy of an original file.
 
 ```ini
@@ -49,7 +49,7 @@ effect=big_explosion
 
 [cheaper_ak]
 type=patch
-patch=base:ak47
+patch=overrosa:ak47
 price*=0.5
 ```
 
@@ -70,10 +70,10 @@ The format stays an ini with flat keys. Nested data is not needed for any type i
 
 Rules that hold for every type:
 
-- `base=<name>` copies a record of the same type. `abstract=yes` makes a template that is not a thing. At most 4 levels.
-- A copy does not take `title`, `price`, `shop` and `abstract` from its parent.
-- `tags=` puts a record in groups. `fits_in=#base:rifle` accepts each gun with that tag, also a gun of a later mod.
-- A name with no prefix is a thing of the same mod. A thing of the game always has `base:`, and a thing of another mod always has the id of that mod. So a new name in the game never changes an old mod.
+- `parent=<name>` copies a record of the same type. `template=yes` makes a template that is not a thing. At most 4 levels.
+- A copy does not take `title`, `price`, `shop` and `template` from its parent.
+- `tags=` puts a record in groups. `fits_in=#overrosa:rifle` accepts each gun with that tag, also a gun of a later mod.
+- A name with no prefix is a thing of the same mod. A thing of the game always has `overrosa:`, and a thing of another mod always has the id of that mod. So a new name in the game never changes an old mod.
 - A list with commas keeps its order, and so do the entries of a menu or a shop.
 - A patch can change a thing of its own mod. So a row that needs another mod is a patch with `if_mod=`.
 - `if_mod=`, `if_not_mod=` and `if_option=` turn a section on or off.
@@ -186,7 +186,7 @@ New keys: `format`, `description`, `author`, `license`, `homepage`, `tags`, `req
 
 ### The map
 
-The record names a thing of the map by its file and place, for example `base:gunshop@147,261`. These names do not repeat in the base map (39 buildings, 54 crossings, 84 streets).
+The record names a thing of the map by its file and place, for example `overrosa:gunshop@147,261`. These names do not repeat in the base map (39 buildings, 54 crossings, 84 streets).
 
 | Type | Contents | Vanilla |
 | --- | --- | --- |
@@ -304,7 +304,7 @@ A state is a name that is on or off: `engine`, `open`, `locked`, `burning`, or o
 ```ini
 [police_car]
 type=vehicle
-base=base:beamer
+parent=overrosa:beamer
 loop.siren=siren_sound
 light.red.condition=siren
 
@@ -364,7 +364,7 @@ This is the shop that the owner asked for. It needs no map file.
 [toy_store]
 type=shop
 title=Toy Store
-location=base:bar1@169,82
+location=overrosa:bar1@169,82
 sells=toy_blaster, toy_darts
 price.toy_blaster=60
 stock.toy_blaster=5
@@ -372,9 +372,9 @@ restock_time=1h
 buy_effect=cash_sound
 ```
 
-- The place after `@` can stay out when the building stands once in the city, as `base:hospital0` does.
+- The place after `@` can stay out when the building stands once in the city, as `overrosa:hospital0` does.
 - `location` takes a building of the map, a zone, a prop or an `npc`. So a vending machine and a street seller are shops too.
-- `sells` takes items, vehicles, props, npcs, looks and tags. `delivery_spawn` names the spawn where a vehicle, a prop or an npc appears. `shop=<name>` in an item stays as the short form. `shop=base:guns` is each gun store of the game.
+- `sells` takes items, vehicles, props, npcs, looks and tags. `delivery_spawn` names the spawn where a vehicle, a prop or an npc appears. `shop=<name>` in an item stays as the short form. `shop=overrosa:guns` is each gun store of the game.
 - The shop of a mod lives in a table of its own. The list of buildings of the city does not change, so the numbers of the missions and the plugins stay.
 - The rows go in pages of 10. The limit of 16 rows goes away, and the keys 1 to 0 are the only buy keys.
 - `buy_effect` is the look of a purchase, and `buy_action` runs an action after it.
@@ -386,8 +386,8 @@ buy_effect=cash_sound
 [clinic]
 type=shop
 title=Clinic
-location=base:hospital0
-tab.items=base:bandage
+location=overrosa:hospital0
+tab.items=overrosa:bandage
 tab.services=heal_me, call_taxi
 
 [heal_me]
@@ -407,7 +407,7 @@ event=taxi_called
 
 - `tab.<name>` holds rows in place of `sells`. The shop opens with a list of its tabs, as the menu of a base does, and a tab has the keys 1 to 0 for its rows. A shop with only one tab, or with `sells`, opens at its rows.
 - The title of a tab comes from the texts of the mod (`shop.clinic.tab.services=Services`). With no text it is the name with a capital letter.
-- A patch adds a tab to a shop of the base game: `patch=base:gunshop@147,261` and `tab.toys=...`. So the things of a mod do not mix with the rows of the game.
+- A patch adds a tab to a shop of the base game: `patch=overrosa:gunshop@147,261` and `tab.toys=...`. So the things of a mod do not mix with the rows of the game.
 - A row is a thing or an **action**. An action in a shop needs `title`, and `price` can be 0. `action=heal` and the others need no script. `action=event` calls the server script of the mod with the player, the shop and the row.
 - The server decides. The client sends the number of the button only. The server checks that the player is in the shop, that the row exists and that the money is enough. It takes the money only when the action works (section 5).
 - A vanilla client gets the plain list of the base things of a base shop, at most 16. It sees no tab and no action.
@@ -418,7 +418,7 @@ Until this part is built, a shop with more than 10 rows shows a second column.
 
 Today both sides read the same files and count the records. One record that an old client drops moves the number of each later record. This is the largest change of the design:
 
-1. The host reads all mods, sorts them, and applies options, conditions, patches and `base=`.
+1. The host reads all mods, sorts them, and applies options, conditions, patches and `parent=`.
 2. It checks each value again after the patches.
 3. It gives each record its number.
 4. It sends flat records with the numbers and the shared keys only. A client that does not know a key keeps the number.
@@ -485,7 +485,7 @@ box=80, 6, 60
 
 [lava]
 type=fluid
-base=water
+parent=water
 density=3
 damage=20
 color=1, 0.3, 0, 1
@@ -551,8 +551,8 @@ Rules for the safety of the player:
 | Step | Work | Size |
 | --- | --- | --- |
 | 0 | The bugs of section 14 | S to M |
-| 1 (built) | The table of keys, one reader, the three tests, `base:<name>` for all base things, the final names of the keys | L |
-| 2 | The host makes flat records with numbers. `patch`, `tag`, `base=`, options, `requires` | L |
+| 1 (built) | The table of keys, one reader, the three tests, `overrosa:<name>` for all base things, the final names of the keys | L |
+| 2 | The host makes flat records with numbers. `patch`, `tag`, `parent=`, options, `requires` | L |
 | 3 | `action`, `<event>_action`, `gun.`, `bullet`, `mount.`, `prop`, and the other parts in place of the fixed types | L |
 | 4 | The map patch: `building`, `shop`, `place`, `spawn`, `zone`, and the tool that lists the names of a map | M |
 | 5 | `effect` in full, `sound`, `material`, `loop.`, `light.`, `part.`, and the packets play, loop and state | L |

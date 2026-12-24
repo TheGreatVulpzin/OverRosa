@@ -52,17 +52,17 @@ const char *mod_target_name(ModTarget target)
     return targets[target].name;
 }
 
-int mod_base_count(ModTarget target)
+int mod_game_count(ModTarget target)
 {
     return targets[target].count;
 }
 
-const char *mod_base_name(ModTarget target, int number)
+const char *mod_game_name(ModTarget target, int number)
 {
     return number >= 0 && number < targets[target].count ? targets[target].base[number] : NULL;
 }
 
-int mod_base_find(ModTarget target, const char *name)
+int mod_game_find(ModTarget target, const char *name)
 {
     int i;
 
@@ -103,7 +103,7 @@ int mod_ref_ok(const char *ref)
 {
     char mod[MOD_REF_SIZE], name[MOD_REF_SIZE];
 
-    return mod_ref_split(ref, MOD_BASE, mod, name, sizeof mod) && mod_name_ok(mod) && mod_name_ok(name);
+    return mod_ref_split(ref, MOD_GAME, mod, name, sizeof mod) && mod_name_ok(mod) && mod_name_ok(name);
 }
 
 int mod_ref_split(const char *ref, const char *mod, char *out_mod, char *out_name, size_t size)

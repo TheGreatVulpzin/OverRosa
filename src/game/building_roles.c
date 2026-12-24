@@ -57,11 +57,11 @@ const char *building_shop_label(int building, int building_type)
         return role->label;
     switch (building_type) {
     case 7:
-        return "base:guns";
+        return "overrosa:guns";
     case 2:
-        return "base:cars";
+        return "overrosa:cars";
     case 4:
-        return "base:clothes";
+        return "overrosa:clothes";
     default:
         return "";
     }

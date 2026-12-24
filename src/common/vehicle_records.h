@@ -1,6 +1,6 @@
 /* The records of new vehicle types: the sections of content/<file>.ini with type=vehicle (slice S4 of docs/modular.md).
  *
- * A car starts from a base car of the game (the key "base") and changes it with a few numbers, or it has a body of its own (base:custom). The
+ * A car starts from a base car of the game (the key "parent") and changes it with a few numbers, or it has a body of its own (overrosa:custom). The
  * rows of the keys are in vehicle_records.c and mod_parts.c. The code has no dependency on the game.
  */
 #ifndef SR_VEHICLE_RECORDS_H
@@ -16,7 +16,7 @@
 #define VEHICLE_BASE_TRAILER 10
 /* The bases that name a body of the game. */
 #define VEHICLE_BASES_FIXED 11
-/* base:custom: the body is a list of particles, bonds, faces and wheels in the keys of the section (slice S5). */
+/* overrosa:custom: the body is a list of particles, bonds, faces and wheels in the keys of the section (slice S5). */
 #define VEHICLE_BASE_CUSTOM 11
 #define VEHICLE_BASES 12
 #define VEHICLE_CABINS 5
@@ -46,7 +46,7 @@ typedef struct VehicleWheel {
     float radius, mass, ride;
 } VehicleWheel;
 
-/* The body of base:custom. Each list is dense: the key of the entry n comes after the entry n-1. */
+/* The body of overrosa:custom. Each list is dense: the key of the entry n comes after the entry n-1. */
 typedef struct VehicleShape {
     int particle_count, bond_count, face_count, wheel_count, seat_count;
     float particle[VEHICLE_SHAPE_PARTICLES][4]; /* x, y, z and the mass */
@@ -64,7 +64,7 @@ typedef struct VehicleShape {
 typedef struct VehicleRecord {
     char name[MOD_NAME_SIZE];
     char title[MOD_TITLE_SIZE];
-    int base; /* the number of a base name (MOD_TARGET_VEHICLE) */
+    int parent; /* the number of a vehicle of the game (MOD_TARGET_VEHICLE) */
     /* 0 keeps the value of the base car. */
     float mass;
     /* A scale of the body: width, height and length. 1 keeps the base car. */
@@ -80,7 +80,7 @@ typedef struct VehicleRecord {
     /* The place of the axles on the line between the two body particles that the base uses (0 to 1). */
     float axle_front, axle_rear;
     int tune; /* the VEHICLE_TUNE bits of the keys that the record has */
-    /* The body of base:custom: the number of the first particles that are the frame (0 is all), the state of the object (0 a prop that the
+    /* The body of overrosa:custom: the number of the first particles that are the frame (0 is all), the state of the object (0 a prop that the
      * physics moves, 1 a car) and the shape. */
     int frame;
     int state;

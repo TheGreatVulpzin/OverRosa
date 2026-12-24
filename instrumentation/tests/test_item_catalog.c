@@ -50,7 +50,7 @@ static void source(ModSource *s, const char *mod, const char *file)
 }
 
 static const FakeFile two_mods[] = {
-    {"a/content/guns.ini", "[ak]\ntype=item\nmass=3\nsize=1,1,1\nprice=500\ngun.bullet=base:ak47_bullet\ngun.fire_delay=8\nammo=30\n"
+    {"a/content/guns.ini", "[ak]\ntype=item\nmass=3\nsize=1,1,1\nprice=500\ngun.bullet=overrosa:ak47_bullet\ngun.fire_delay=8\nammo=30\n"
                            "[pistol]\ntype=item\nmass=1\nsize=1,1,1\nprice=300\n"},
     {"a/content/more.ini", "[ak]\ntype=item\nmass=3\nsize=1,1,1\n[knife]\ntype=item\nmass=0.5\nsize=1,1,1\n"},
     {"b/content/guns.ini", "[ak]\ntype=item\nmass=4\nsize=1,1,1\nprice=900\n"},

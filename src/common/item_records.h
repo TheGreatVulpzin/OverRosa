@@ -7,7 +7,7 @@
 #include "mod_records.h"
 
 #define ITEM_FITS_MAX 16
-#define ITEM_FITS_SIZE 256
+#define ITEM_FITS_SIZE 512
 
 typedef enum ItemHold { ITEM_HOLD_RIFLE, ITEM_HOLD_PISTOL } ItemHold;
 

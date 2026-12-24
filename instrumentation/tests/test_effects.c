@@ -42,9 +42,9 @@ static void test_defaults(void)
           read_text("[cap]\ntype=effect\nmodel=cap\ntexture=pink\nland_effect=tick\nvelocity=0.02, 0.03, 0\n") == 1 && records[0].gravity == 1.0f &&
               strcmp(records[0].land_effect, "tick") == 0 && records[0].velocity[1] == 0.03f);
     check("a piece can have no gravity", read_text("[cap]\ntype=effect\nmodel=cap\ngravity=0\n") == 1 && records[0].gravity == 0.0f);
-    check("sub_effects is a list", read_text(A "sub_effects=b, other.mod:c , base:casing\n") == 1 &&
-                                       strcmp(records[0].sub_effects, "b,other.mod:c,base:casing") == 0);
-    check("a model of the base game", read_text(A "model=base:casing\n") == 1 && strcmp(records[0].model, EFFECT_MODEL_CASING) == 0);
+    check("sub_effects is a list", read_text(A "sub_effects=b, other.mod:c , overrosa:casing\n") == 1 &&
+                                       strcmp(records[0].sub_effects, "b,other.mod:c,overrosa:casing") == 0);
+    check("a model of the base game", read_text(A "model=overrosa:casing\n") == 1 && strcmp(records[0].model, EFFECT_MODEL_CASING) == 0);
 }
 
 static void test_refused(void)
@@ -61,7 +61,7 @@ static void test_refused(void)
         A "model=x\nsize=1\n",              A "texture=x\nland_effect=y\n",
         A "sound=x\nattach_point=a:b\n",    "[a b]\ntype=effect\nsound=x\n",
         A "sound\n",                        A "model=other.mod:cap\n",
-        A "model=base:car\n",
+        A "model=overrosa:car\n",
     };
     char name[40];
     size_t i;
@@ -111,8 +111,8 @@ static void test_catalog(void)
     check("a file that cannot be read is one issue of the items", items.issue_count == 1);
     check("a name gives its effect", effect_catalog_resolve(&catalog, "two", "pop") == 1 && effect_catalog_resolve(&catalog, "two", "one:pop") == 0 &&
                                          effect_catalog_resolve(&catalog, "two", "none") == EFFECT_NONE &&
-                                         effect_catalog_resolve(&catalog, "two", "base:casing") == EFFECT_BASE_FIRST + BASE_CASING);
-    check("a wrong name gives nothing", effect_catalog_resolve(&catalog, "two", "base:car") == EFFECT_NOT_SET && effect_catalog_resolve(&catalog, "two", "") == EFFECT_NOT_SET &&
+                                         effect_catalog_resolve(&catalog, "two", "overrosa:casing") == EFFECT_BASE_FIRST + BASE_CASING);
+    check("a wrong name gives nothing", effect_catalog_resolve(&catalog, "two", "overrosa:car") == EFFECT_NOT_SET && effect_catalog_resolve(&catalog, "two", "") == EFFECT_NOT_SET &&
                                             effect_catalog_resolve(&catalog, "two", NULL) == EFFECT_NOT_SET);
     check("the check of a file reads the effects", mod_records_check(files[1], strlen(files[1]), why, sizeof why) != NULL &&
                                                        mod_records_check("[a]\ntype=effect\nsound=x\n", 24, why, sizeof why) == NULL);

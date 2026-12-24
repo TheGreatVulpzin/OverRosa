@@ -13,10 +13,10 @@
 
 typedef struct ModSale {
     int price;
-    char shop[MOD_SHOPS_SIZE]; /* a list of names: base:guns, toy_store. Empty: no shop sells it */
+    char shop[MOD_SHOPS_SIZE]; /* a list of names: overrosa:guns, toy_store. Empty: no shop sells it */
 } ModSale;
 
-/* Say if a shop with this label sells the thing. The label is "base:guns", or the label of a building of a map. */
+/* Say if a shop with this label sells the thing. The label is "overrosa:guns", or the label of a building of a map. */
 int mod_sale_in(const ModSale *sale, const char *label);
 
 /* The keys "gun.": a thing with a bullet is a gun. */

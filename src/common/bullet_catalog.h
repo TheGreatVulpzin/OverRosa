@@ -24,7 +24,7 @@ int bullet_catalog_build(BulletCatalog *catalog, const ModSource *sources, int c
 /* The bullet number of <mod>:<name> (no case), or -1. */
 int bullet_catalog_find(const BulletCatalog *catalog, const char *mod, const char *name);
 
-/* The bullet number that the name of a thing gives: base:<name> is a bullet of the game, and a name with no mod id is a bullet of "mod". -1 when
+/* The bullet number that the name of a thing gives: overrosa:<name> is a bullet of the game, and a name with no mod id is a bullet of "mod". -1 when
  * no bullet has the name. */
 int bullet_catalog_resolve(const BulletCatalog *catalog, const char *mod, const char *ref);
 

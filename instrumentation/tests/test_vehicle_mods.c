@@ -92,10 +92,10 @@ static void test_reload(void)
     setupbullettypes();
     setupitemtypes();
     make_mod("garage", "all.ini",
-             "[racer]\ntype=vehicle\nbase=base:turbo\ntitle=Racer\nmass=700\ndrive.power=1.5\nscale=1,1,1.25\nprice=30000\nshop=base:cars\n"
-             "[clone]\ntype=vehicle\nbase=base:town\n"
+             "[racer]\ntype=vehicle\nparent=overrosa:turbo\ntitle=Racer\nmass=700\ndrive.power=1.5\nscale=1,1,1.25\nprice=30000\nshop=overrosa:cars\n"
+             "[clone]\ntype=vehicle\nparent=overrosa:town\n"
              "[knife]\ntype=item\nmass=0.4\nsize=0.05,0.02,0.2\nprice=15\n"
-             "[broken]\ntype=vehicle\nbase=base:plane\n");
+             "[broken]\ntype=vehicle\nparent=overrosa:plane\n");
     check("a mod is set", asset_mods_set(ids, 1) == 1);
 
     count = vehicle_mods_reload(0);
@@ -128,7 +128,7 @@ static void test_reload(void)
                                                       clone->price == base_town->price && clone->mass == base_town->mass);
     check("the base types do not change", base_turbo->price == 20000 && base_town->price == 1000);
 
-    /* The car market has a row for a car with shop=base:cars and no row for the others. */
+    /* The car market has a row for a car with shop=overrosa:cars and no row for the others. */
     sr_data_city.num_buildings = 1;
     sr_data_city.building_type = 2;
     sr_data_city.shop_count = 0;
@@ -138,7 +138,7 @@ static void test_reload(void)
         found += sr_data_city.shop_rows[row * 3] == a && sr_data_city.shop_rows[row * 3 + 1] == 30000;
         check("no row for a car with no shop key", sr_data_city.shop_rows[row * 3] != b);
     }
-    check("the car market has one row for the car with shop=base:cars", found == 1);
+    check("the car market has one row for the car with shop=overrosa:cars", found == 1);
     for (i = 0; i < 20; i++)
         economy_carmarket();
     found = 0;
@@ -191,18 +191,18 @@ static void test_keys(void)
     memset(sr_objecttypes, 0, sizeof sr_objecttypes);
     setupobjecttypes();
     make_mod("yard", "all.ini",
-             "[van1]\ntype=vehicle\nbase=base:van\nsize=2.25,1.25,5.25\n"
-             "[mini]\ntype=vehicle\nbase=base:minivan\nscale=1,1,1.5\nwheel.mass=30\nwheel.radius=0.5\n"
-             "[tall]\ntype=vehicle\nbase=base:limo\nsize=2,0.875,5.9\n"
-             "[odd]\ntype=vehicle\nbase=base:beamer\ncabin=3\nbody=2\nwheel.mass=50\n"
-             "[look]\ntype=vehicle\nbase=base:town\nmodel=big_car\ntexture=big_paint\n"
-             "[badvan]\ntype=vehicle\nbase=base:van\ncabin=2\n"
-             "[badsize]\ntype=vehicle\nbase=base:town\nsize=16,1,1\n"
-             "[both]\ntype=vehicle\nbase=base:town\nsize=2,1,5\nscale=1,1,1\n"
-             "[badradius]\ntype=vehicle\nbase=base:town\nwheel.radius=3\n"
-             "[lorry]\ntype=vehicle\nbase=base:truck\nscale=1,1,1.2\nwheel.mass=90\nwheel.model=rim\nwheel.texture=rim_paint\ntraffic=1\n"
-             "[plain]\ntype=vehicle\nbase=base:truck\ntraffic=3\n"
-             "[trucked]\ntype=vehicle\nbase=base:truck\ncabin=2\n");
+             "[van1]\ntype=vehicle\nparent=overrosa:van\nsize=2.25,1.25,5.25\n"
+             "[mini]\ntype=vehicle\nparent=overrosa:minivan\nscale=1,1,1.5\nwheel.mass=30\nwheel.radius=0.5\n"
+             "[tall]\ntype=vehicle\nparent=overrosa:limo\nsize=2,0.875,5.9\n"
+             "[odd]\ntype=vehicle\nparent=overrosa:beamer\ncabin=3\nbody=2\nwheel.mass=50\n"
+             "[look]\ntype=vehicle\nparent=overrosa:town\nmodel=big_car\ntexture=big_paint\n"
+             "[badvan]\ntype=vehicle\nparent=overrosa:van\ncabin=2\n"
+             "[badsize]\ntype=vehicle\nparent=overrosa:town\nsize=16,1,1\n"
+             "[both]\ntype=vehicle\nparent=overrosa:town\nsize=2,1,5\nscale=1,1,1\n"
+             "[badradius]\ntype=vehicle\nparent=overrosa:town\nwheel.radius=3\n"
+             "[lorry]\ntype=vehicle\nparent=overrosa:truck\nscale=1,1,1.2\nwheel.mass=90\nwheel.model=rim\nwheel.texture=rim_paint\ntraffic=1\n"
+             "[plain]\ntype=vehicle\nparent=overrosa:truck\ntraffic=3\n"
+             "[trucked]\ntype=vehicle\nparent=overrosa:truck\ncabin=2\n");
     check("the yard mod is set", asset_mods_set(ids, 1) == 1);
     count = vehicle_mods_reload(0);
     check("seven good cars and five issues", count == 7 && vehicle_mods_catalog()->issue_count == 5);
@@ -274,7 +274,7 @@ static void test_keys(void)
     vehicle_mods_reload(0);
 }
 
-/* The body of base:custom (slice S5): a crate of 8 particles with all 28 bonds, a refusal for each rule, and the wheel keys. */
+/* The body of overrosa:custom (slice S5): a crate of 8 particles with all 28 bonds, a refusal for each rule, and the wheel keys. */
 static void test_custom(void)
 {
     static char text[16384];
@@ -285,7 +285,7 @@ static void test_custom(void)
 
     memset(sr_objecttypes, 0, sizeof sr_objecttypes);
     setupobjecttypes();
-    n += snprintf(text + n, sizeof text - (size_t)n, "[crate]\ntype=vehicle\nbase=base:custom\ntitle=Crate\nmass=50\nframe=8\n");
+    n += snprintf(text + n, sizeof text - (size_t)n, "[crate]\ntype=vehicle\nparent=overrosa:custom\ntitle=Crate\nmass=50\nframe=8\n");
     for (i = 0; i < 8; i++)
         n += snprintf(text + n, sizeof text - (size_t)n, "p%d=%g,%g,%g,1\n", i, (i & 1) ? 0.5 : -0.5, (i & 2) ? 0.5 : -0.5, (i & 4) ? 0.5 : -0.5);
     for (i = 0, count = 0; i < 8; i++)
@@ -295,17 +295,17 @@ static void test_custom(void)
         n += snprintf(text + n, sizeof text - (size_t)n, "f%d=%d,%d,%d,%d,1,0\n", i, faces[i][0], faces[i][1], faces[i][2], faces[i][3]);
     /* A custom car with two wheels, and the refused bodies. */
     n += snprintf(text + n, sizeof text - (size_t)n,
-                  "[cart]\ntype=vehicle\nbase=base:custom\nstate=1\nmass=300\nshop=base:cars\nprice=400\naxle_width=1\nwheelbase=1.5\n"
+                  "[cart]\ntype=vehicle\nparent=overrosa:custom\nstate=1\nmass=300\nshop=overrosa:cars\nprice=400\naxle_width=1\nwheelbase=1.5\n"
                   "p0=-0.5,-0.5,-1,1\np1=0.5,-0.5,-1,1\np2=-0.5,-0.5,1,1\np3=0.5,-0.5,1,1\np4=0,0.5,0,1\n"
                   "b0=0,1\nb1=0,2\nb2=1,3\nb3=2,3\nb4=0,4\nb5=1,4\nb6=2,4\nb7=3,4\n"
                   "f0=0,1,3,2,1,0\nt1=0,1,4,1,0\nw0=0,2,0.5,0.4,12,0\nw1=1,3,0.5,0.4,12,0\ns0=0,0,0\n"
-                  "[gap]\ntype=vehicle\nbase=base:custom\nmass=5\np1=0,0,0,1\n"
-                  "[short]\ntype=vehicle\nbase=base:custom\nmass=5\np0=0,0,0,1\np1=0,0,0.05,1\np2=1,0,0,1\np3=0,1,0,1\nb0=0,1\nb1=0,2\nb2=0,3\nt0=0,2,3,1,0\n"
-                  "[missing]\ntype=vehicle\nbase=base:custom\nmass=5\np0=0,0,0,1\np1=1,0,0,1\np2=0,1,0,1\np3=0,0,1,1\nb0=0,1\nb1=0,2\nb2=0,9\nt0=0,1,2,1,0\n"
-                  "[mixed]\ntype=vehicle\nbase=base:town\np0=0,0,0,1\n"
-                  "[nomass]\ntype=vehicle\nbase=base:custom\np0=0,0,0,1\np1=1,0,0,1\np2=0,1,0,1\np3=0,0,1,1\nb0=0,1\nb1=0,2\nb2=0,3\nt0=0,1,2,1,0\n"
-                  "[prop_shop]\ntype=vehicle\nbase=base:custom\nmass=5\nshop=base:cars\np0=0,0,0,1\np1=1,0,0,1\np2=0,1,0,1\np3=0,0,1,1\nb0=0,1\nb1=0,2\nb2=0,3\nt0=0,1,2,1,0\n"
-                  "[tuned]\ntype=vehicle\nbase=base:town\naxle_front=0.5\nwheel.ride_height=0.25\n");
+                  "[gap]\ntype=vehicle\nparent=overrosa:custom\nmass=5\np1=0,0,0,1\n"
+                  "[short]\ntype=vehicle\nparent=overrosa:custom\nmass=5\np0=0,0,0,1\np1=0,0,0.05,1\np2=1,0,0,1\np3=0,1,0,1\nb0=0,1\nb1=0,2\nb2=0,3\nt0=0,2,3,1,0\n"
+                  "[missing]\ntype=vehicle\nparent=overrosa:custom\nmass=5\np0=0,0,0,1\np1=1,0,0,1\np2=0,1,0,1\np3=0,0,1,1\nb0=0,1\nb1=0,2\nb2=0,9\nt0=0,1,2,1,0\n"
+                  "[mixed]\ntype=vehicle\nparent=overrosa:town\np0=0,0,0,1\n"
+                  "[nomass]\ntype=vehicle\nparent=overrosa:custom\np0=0,0,0,1\np1=1,0,0,1\np2=0,1,0,1\np3=0,0,1,1\nb0=0,1\nb1=0,2\nb2=0,3\nt0=0,1,2,1,0\n"
+                  "[prop_shop]\ntype=vehicle\nparent=overrosa:custom\nmass=5\nshop=overrosa:cars\np0=0,0,0,1\np1=1,0,0,1\np2=0,1,0,1\np3=0,0,1,1\nb0=0,1\nb1=0,2\nb2=0,3\nt0=0,1,2,1,0\n"
+                  "[tuned]\ntype=vehicle\nparent=overrosa:town\naxle_front=0.5\nwheel.ride_height=0.25\n");
     make_mod("props", "all.ini", text);
     check("the props mod is set", asset_mods_set(ids, 1) == 1);
     count = vehicle_mods_reload(0);
@@ -377,11 +377,11 @@ static void test_trailer(void)
     memset(sr_objecttypes, 0, sizeof sr_objecttypes);
     setupobjecttypes();
     make_mod("hauler", "all.ini",
-             "[plain]\ntype=vehicle\nbase=base:trailer\n"
-             "[wide]\ntype=vehicle\nbase=base:trailer\ntitle=Wide trailer\nscale=1.2,1,0.8\nmass=6000\nwheel.mass=60\n"
-             "[powered]\ntype=vehicle\nbase=base:trailer\ndrive.power=2\n"
-             "[sold]\ntype=vehicle\nbase=base:trailer\nshop=base:cars\n"
-             "[cabin]\ntype=vehicle\nbase=base:trailer\ncabin=2\n");
+             "[plain]\ntype=vehicle\nparent=overrosa:trailer\n"
+             "[wide]\ntype=vehicle\nparent=overrosa:trailer\ntitle=Wide trailer\nscale=1.2,1,0.8\nmass=6000\nwheel.mass=60\n"
+             "[powered]\ntype=vehicle\nparent=overrosa:trailer\ndrive.power=2\n"
+             "[sold]\ntype=vehicle\nparent=overrosa:trailer\nshop=overrosa:cars\n"
+             "[cabin]\ntype=vehicle\nparent=overrosa:trailer\ncabin=2\n");
     check("the hauler mod is set", asset_mods_set(ids, 1) == 1);
     count = vehicle_mods_reload(0);
     check("the server reads two trailers and refuses three", count == 2 && vehicle_mods_catalog()->issue_count == 3);

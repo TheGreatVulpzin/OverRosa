@@ -44,8 +44,8 @@ int effect_catalog_resolve(const EffectCatalog *catalog, const char *mod, const 
         return EFFECT_NOT_SET;
     if (strcmp(ref, MOD_NONE) == 0)
         return EFFECT_NONE;
-    if (strcmp(other, MOD_BASE) != 0)
+    if (strcmp(other, MOD_GAME) != 0)
         return effect_catalog_find(catalog, other, name);
-    base = mod_base_find(MOD_TARGET_EFFECT, name);
+    base = mod_game_find(MOD_TARGET_EFFECT, name);
     return base >= 0 ? EFFECT_BASE_FIRST + base : EFFECT_NOT_SET;
 }

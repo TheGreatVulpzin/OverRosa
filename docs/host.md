@@ -53,7 +53,7 @@ The function gets the address, the API version, the client version and whether t
 
 ## Files of records (slices S3 to S6)
 
-A file `content/<file>.ini` is a world file. It holds sections of the types `item`, `bullet`, `vehicle`, `body` and `effect`. The host checks each section with the reader of its type (`src/common/mod_records.c`), the same reader as the game. The offer lists the file as a client gets it: without the keys of the server (`price`, `shop`, `traffic`) and without the sections that the server refuses. The size and the hash in the offer are the size and the hash of these bytes, and the downloads send the same bytes. The game of the server reads the whole file from its own disk. The key `shop` is a list of labels: `base:guns`, `base:cars`, `base:clothes` or the label of a building of a map, such as `toy_store`. The key `traffic` of a vehicle is a weight from 0 to 100.
+A file `content/<file>.ini` is a world file. It holds sections of the types `item`, `bullet`, `vehicle`, `body` and `effect`. The host checks each section with the reader of its type (`src/common/mod_records.c`), the same reader as the game. The offer lists the file as a client gets it: without the keys of the server (`price`, `shop`, `traffic`) and without the sections that the server refuses. The size and the hash in the offer are the size and the hash of these bytes, and the downloads send the same bytes. The game of the server reads the whole file from its own disk. The key `shop` is a list of labels: `overrosa:guns`, `overrosa:cars`, `overrosa:clothes` or the label of a building of a map, such as `toy_store`. The key `traffic` of a vehicle is a weight from 0 to 100.
 
 ## Type numbers of the records (slices S3 to S5)
 
