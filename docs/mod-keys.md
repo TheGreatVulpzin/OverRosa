@@ -1,0 +1,1078 @@
+# The keys of a mod
+
+Status: the plan of the keys for `docs/mod-design.md` (2026-12-24). The code reads a part of these keys today, and some of them have the old names of section 10. The names that `docs/mod-design.md` does not have are proposals until the owner accepts them. Step 1 of the design turns this list into one table in C, and the table then makes this file.
+
+How to read a table:
+
+- `0..1` in the column Value is the limit of a number. The limits are first values, and a measurement can change them.
+- "name" is a record of the mod, of another mod (`<mod id>:<name>`) or of the game (`base:<name>`).
+- "list" is more than one value with commas.
+- A key with no default says so with **needed**.
+
+## 1. `mod.ini`
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `id` | text, **needed** | The name of the mod for the program. It never changes |
+| `name` | text, **needed** | The name that a player sees |
+| `version` | `1.0.0`, **needed** | The version of the mod |
+| `format` | `2`, **needed** | The version of the format of the files. A mod with no `format` is of version 1, the format of today |
+| `required` | yes, no | `yes`: a player needs this mod to join |
+| `description`, `author`, `license`, `homepage` | text | For the page of the mod |
+| `tags` | list | Words for a search |
+| `requires` | list, `demo.guns>=1.2` | Mods that must be there. They load first |
+| `optional` | list, `demo.medkit>=1.0` | Mods that load first when they are there |
+| `conflicts` | list | Mods that cannot run together with this one |
+| `after` | list | The order only |
+| `capabilities` | list | What the scripts of the mod may use |
+| `script_api` | `1` | The version of the script API |
+
+The options of the mod are also in `mod.ini`. Each one is a section `[option.<name>]`.
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `title`, `description` | text | What the owner or the player reads |
+| `kind` | int, number, bool, text, choice, **needed** | The kind of value |
+| `default` | a value, **needed** | The value at the start |
+| `min`, `max` | number | The limits |
+| `choices` | list | The values of `kind=choice` |
+| `side` | server, player | Who sets it. An option of a player never changes the game |
+
+## 2. Keys of every record
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `type` | a type of this file, **needed** | What the section is |
+| `title` | text, 47 letters | The name that a player sees |
+| `description` | text, 256 letters | A longer text for a shop or a menu |
+| `icon` | name of a texture | The picture in a shop, a menu or the HUD |
+| `base` | name | Copies a record of the same type |
+| `abstract` | yes, no | A template. It is not a thing of the game |
+| `tags` | list | The groups of the thing |
+| `if_mod`, `if_not_mod` | mod id | The section counts only with, or without, this mod |
+| `if_option` | condition | The section counts only when the option says so: `in_shop`, `!in_shop` |
+| `if_map` | name of a map | The section counts only on this map |
+| `x.<name>` | text | A value for the scripts of the mod. The engine only carries it |
+
+`<event>_effect` and `<event>_action` work on each thing that has events. Section 5 has the events.
+
+## 3. Types
+
+### `type=patch`
+
+A patch takes each key of the thing that it changes, with `=`, `*=`, `+=` and `-=`.
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `patch` | name, `#tag`, **needed** | The thing, or the group, that changes |
+| `remove` | yes, no | Takes the thing away |
+| `if_missing` | error, skip | What to do when the thing does not exist. The default is `error` |
+
+### `type=tag`
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `members` | list of names, **needed** | The things that go in the group |
+
+### `type=alias`
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `replaced_by` | name, **needed** | The new name of the thing |
+
+### `type=item`
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `mass` | kg, 0.001..1000, **needed** | The weight |
+| `size` | 3 numbers, m, **needed** | Width, height, length |
+| `model`, `texture` | name | The look |
+| `hold_type` | rifle, pistol, carry, case, phone, or an animation | How the hands hold it |
+| `pocket` | gun, small, none | The pocket that takes it |
+| `ammo` | 0..1000 | The rounds of a magazine, or the uses of the thing |
+| `fits_in` | list of names or tags | The guns that take this magazine or attachment |
+| `fits_mount` | name of a mount | The mount that it goes on. The default is `magazine` |
+| `price` | 0..1000000 | The price in each shop. A shop can have its own |
+| `shop` | list of shops, none | The shops that sell it: `base:guns`, `toy_store` |
+| `health` | 1..1000000 | The damage that it takes before `destroy`. With no value nothing breaks it |
+| `bounce`, `friction` | 0..2 | How it moves on the ground |
+| `gravity` | -2..4 | 1 is the gravity of the game |
+| `lifetime` | time | How long it stays on the ground. 0 is always |
+| `max_per_owner`, `max_in_world` | 0..1000 | 0 is no limit. The oldest one goes away |
+| `save` | yes, no | The item stays with the player after the round |
+| `prompt` | text | The line that a player sees near the item or with it in the hands |
+| `crosshair` | name of a texture, none | The mark on the screen |
+| `camera` | name | The camera while the player holds it |
+
+### `type=vehicle`
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `base` | name, `base:custom`, **needed** | The vehicle that it starts from |
+| `mass` | kg, 1..20000 | The weight |
+| `scale`, `size` | 3 numbers | Changes the size of a base body |
+| `model`, `texture` | name | The look |
+| `cabin`, `body` | number | The shape of the base game |
+| `color.<name>` | color | A color that a buyer can select |
+| `price`, `shop` | as an item | The sale |
+| `traffic` | 0..100 | How often the traffic uses it. 0 is never |
+| `health` | 1..1000000 | The damage before `destroy` |
+| `impact_damage_scale` | 0..10 | How much a crash hurts it |
+| `max_per_owner`, `max_in_world` | 0..1000 | As in an item |
+| `save` | yes, no | The vehicle stays with the owner after the round |
+| `camera` | name | The camera of the driver |
+| `axle_front`, `axle_rear`, `axle_width`, `wheelbase` | m | The places of the wheels |
+| `p<n>`, `b<n>`, `f<n>`, `t<n>`, `w<n>`, `s<n>`, `frame`, `state` | numbers | The shape of a custom body |
+
+### `type=prop`
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `mass` | kg, 0.1..20000, **needed** | The weight |
+| `size` | 3 numbers, m | A box. A custom shape uses the points of a vehicle |
+| `p<n>`, `b<n>`, `f<n>`, `t<n>`, `s<n>`, `frame`, `state` | numbers | The shape of a custom body |
+| `model`, `texture`, `material` | name | The look, and the material for sounds and grip |
+| `static` | yes, no | It never moves |
+| `health` | 1..1000000 | The damage before `destroy` |
+| `bounce`, `friction`, `gravity` | as an item | The physics |
+| `price`, `shop` | as an item | The sale |
+| `lifetime`, `max_per_owner`, `max_in_world` | as an item | The limits |
+| `save` | yes, no | The prop stays after the round |
+| `prompt` | text | The line that a player sees near it |
+
+### `type=body`
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `model` | name, **needed** | The model |
+| `texture` | name | The picture |
+| `applies_to` | human, item, prop | What the body is for |
+| `group.<name>` | list | A group of parts with its variants |
+| `default` | yes, no | Each player starts with this body |
+| `first_person` | list of parts | What the player sees of the own body |
+| `hands` | follow, fit, none | How the hands go to an item |
+| `hit_mode` | base, model, manual | Where the hit boxes come from |
+| `hit<n>` | numbers | A hit box of `hit_mode=manual` |
+| `skinning` | linear, dual | How the skin bends |
+| `shoulder` | number | The place of the shoulders |
+| `scale` | 0.25..4 | The size |
+| `health` | 1..1000 | The health at the start |
+| `walk_scale`, `run_scale`, `jump_scale` | 0.25..3 | 1 is a human of the game |
+| `damage_scale`, `damage_scale.<part>` | 0..100 | How much damage it takes. The parts are `head`, `torso`, `arm`, `leg` |
+| `price`, `shop` | as an item | The sale of a look |
+
+### `type=bullet`
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `mass` | kg, 0.0005..10 | With the speed it gives the damage |
+| `drag` | 0..0.1 | How the air slows it |
+| `caliber`, `length` | m | The size |
+| `damage_scale`, `damage_scale.<part>` | 0..100 | 1 is the damage of the game. The parts are `head`, `torso`, `arm`, `leg`, `vehicle` |
+| `stun` | 0..100 | How much the target loses its balance |
+| `bleed_chance` | 0..1 | The chance that the target bleeds |
+| `push` | 0..10 | The push on the target |
+| `penetration` | m, 0..1 | How deep it goes in a wall of a normal material |
+| `ricochet_chance` | 0..1 | The chance that it jumps off a wall |
+| `gravity` | -2..4 | 1 is the gravity of the game |
+| `lifetime` | time, 0.1s..30s | The end of the flight |
+| `model`, `texture` | name | A bullet that a player can see |
+| `trail_effect` | effect | A loop that follows the bullet |
+
+### `type=joint`
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `kind` | rope, hinge, weld, **needed** | How the two things hold together |
+| `length` | m, 0..32 | The length of a rope |
+| `stiffness`, `damping` | 0..0.25 | How hard the joint is |
+| `break_force` | newtons, 0 is never | The force that breaks it |
+| `min_angle`, `max_angle` | degrees | The limits of a hinge |
+| `model`, `texture` | name | The look of a rope |
+
+### `type=action`
+
+Section 5 of `docs/mod-design.md` has the rules. These keys work with each action.
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `action` | see the next table, **needed** | What it does |
+| `target` | user, self, other, aim, owner, owned, nearby, team, all | Who or what it changes |
+| `condition` | condition | The action fails when this is not true |
+| `price` | 0..1000000 | The money that it takes |
+| `consume` | yes, no | It takes one use of the item. With no use left the item goes away |
+| `cooldown` | time | The time before the same user can run it again |
+| `effect` | effect | What the player sees and hears when it works |
+| `message` | text | A text on the screen of the target when it works |
+| `next` | action | The action that runs after this one |
+| `fail_action`, `fail_effect` | action, effect | What happens when it fails |
+| `range` | m, 0..100 | How far `aim`, `melee` and `attach` reach |
+| `radius` | m, 0.5..100 | How far `nearby` and `blast` reach |
+| `field` | text, number, choice, toggle | In a menu, the row asks for a value |
+| `field_min`, `field_max` | number | The limits of the value, or of its letters |
+| `field_choices` | list | The values of `field=choice` |
+
+| `action=` | Its keys | What it does |
+| --- | --- | --- |
+| `heal` | `amount`, `stop_bleeding`, `revive` | Gives health |
+| `damage` | `damage`, `damage.<part>`, `bleed_chance`, `stun`, `push` | Hurts the target |
+| `blast` | `radius`, `damage`, `push`, `stun` | Hurts and pushes each thing in the radius that has `health` |
+| `melee` | `damage`, `damage.<part>`, `bleed_chance`, `stun`, `push`, `range`, `angle`, `delay` | A hit with the hand. `delay` is the time from the start to the hit |
+| `throw` | `speed`, `spin` | Throws self |
+| `launch` | `entity`, `speed`, `spread`, `count` | Makes a thing and sends it away |
+| `give`, `take` | `entity`, `count` | Puts an item in the hands or takes it away |
+| `money` | `amount` | Gives money. A number below 0 takes it |
+| `open` | `value` | Opens or closes a door or a container |
+| `lock` | `value` | Locks or unlocks it |
+| `spawn` | `entity`, `count`, `location`, `seat`, `team` | Makes a thing in the world |
+| `remove` | `entity` | Takes a thing out of the world. It does not start `destroy` |
+| `wait` | `time`, `end_condition`, `cancel_events`, `cancel_action`, `cancel_effect` | Waits before `next` |
+| `menu` | `menu` | Opens a menu |
+| `teleport` | `destination` | Moves the target |
+| `message` | none | Shows only the `message` |
+| `freeze` | `time` | The target cannot move |
+| `attach` | `joint` | Fixes self to the thing that it hit |
+| `detach` | `mount` | Gives an attachment back |
+| `trigger` | `entity`, `event` | Starts an event of other things |
+| `set_state` | `state`, `value` | Turns a state on or off |
+| `set_value` | `value.<name>` | Changes a value of the mod |
+| `event` | `event` | Calls the server script |
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `amount` | number | Health or money |
+| `stop_bleeding`, `revive` | yes, no | More that a heal does |
+| `damage`, `damage.<part>` | 0..10000 | Points of health |
+| `bleed_chance` | 0..1 | The chance that the target bleeds |
+| `stun`, `push` | 0..100 | As in a bullet |
+| `angle` | degrees, 0..360 | The width of a hit |
+| `delay` | time | The time before the hit |
+| `speed` | m/s, 0..1000 | The speed of a thing that leaves the hand |
+| `spin` | turns each second, 0..20 | How it turns in the air |
+| `spread` | 0..1 | How far the direction can change |
+| `entity` | name | The thing that it makes, gives, takes or triggers |
+| `count` | 1..100 | How many |
+| `location` | list of spawns, zones or places | Where the thing appears. With a list it takes the next free place |
+| `destination` | name of a spawn, zone or place | Where a teleport ends |
+| `seat` | name of a seat | The user sits here after the spawn |
+| `team` | name | The team of the new thing |
+| `time` | time | How long |
+| `end_condition` | condition | Ends the wait |
+| `cancel_events` | list of events | Stops the wait. `next` does not run |
+| `cancel_action`, `cancel_effect` | action, effect | What happens when the wait stops |
+| `menu` | name | The menu |
+| `joint` | name | How it holds. The default is a weld |
+| `mount` | name of a mount | The place of the attachment |
+| `event` | name | The event to start |
+| `state` | name | The state to change |
+| `value` | on, off, toggle | The new state |
+| `value.<name>` | value | The value to change, with `=`, `+=`, `-=` and `*=` |
+
+### `type=value`
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `kind` | int, number, bool, text, **needed** | The kind of value |
+| `default` | a value | The value at the start |
+| `min`, `max` | number | The limits |
+| `scope` | player, team, mode, server | Who has a value of its own |
+| `visible_to` | none, player, team, all | The clients that get it. The default is `none` |
+| `save` | no, round, account, server | How long it stays |
+
+### `type=effect`
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `condition` | condition | The effect plays only when this is true: `material=metal`, `first_person` |
+| `delay` | time, 0..10s | The time before the start |
+| `attach_point` | name of a point, or 3 numbers | Where it starts |
+| `follow` | yes, no | It moves with the thing |
+| `sound` | name of a sound record or of a file | What the player hears |
+| `sound_volume` | 0..4 | The volume |
+| `sound_pitch` | 0.25..4 | The pitch |
+| `sound_pitch_spread` | 0..1 | A random part of the pitch |
+| `texture` | name | A flat picture that looks at the camera |
+| `model` | name | A piece that flies and stays on the ground |
+| `count` | 1..64 | How many start at the same time |
+| `rate` | 0..200 | How many start in each second |
+| `loop` | yes, no | Runs until the source stops it |
+| `duration` | time, up to 60s | How long `rate` runs with no loop |
+| `lifetime` | time | How long each part stays |
+| `size`, `end_size` | m, 0..16 | The size at the start and at the end |
+| `color` | color, or up to 4 with `>` | The color over the life |
+| `fade` | yes, no | It goes away slowly |
+| `glow` | yes, no | It gives light to the picture. Black then shows nothing |
+| `blend` | mix, add | How the picture goes over the world |
+| `facing` | camera, velocity, surface, up | The direction of the picture |
+| `frames`, `frame_rate` | columns, rows, and 1..60 | A picture that moves |
+| `shape` | point, box, sphere, disc, line, beam | Where the parts start |
+| `shape_size` | m, one or 3 numbers | The size of the shape |
+| `velocity` | 3 numbers | The speed at the start |
+| `spread` | 0..4 | A random part of the speed |
+| `gravity` | -8..8 | The pull to the ground |
+| `drag` | 0..1 | How the air slows it |
+| `spin` | turns each second | How it turns |
+| `angle` | degrees | The turn at the start |
+| `collision` | none, die, bounce, stick | What happens at a wall |
+| `bounce`, `friction` | 0..1 | The physics of a piece |
+| `decal` | yes, no | It stays on the surface |
+| `decal_lifetime` | time | 0 is until the game needs the place |
+| `light` | 0..4 | The light that it gives |
+| `light_color`, `light_range` | color, m | The color and the range of the light |
+| `shake`, `shake_range` | 0..1, m | The camera shakes near it |
+| `priority` | 0..3 | What goes first when there are too many |
+| `sub_effects` | list of effects | More effects that start with it |
+| `random_effects` | list, `a*3, b` | One of these plays. The number is the weight |
+| `end_effect` | effect | Starts at the end of the life |
+| `land_effect` | effect | Starts when a piece hits the ground |
+| `stop_effect` | effect | Starts when a loop stops |
+| `map.<key>` | input, 2 numbers, 2 numbers | Links a key to an input: `map.sound_pitch=rpm, 0, 6000, 0.5, 2` |
+
+The inputs of `condition` and `map` in an effect are `material`, `speed`, `rpm`, `slip`, `health`, `ammo`, `distance`, `first_person`, `inside` and `power`.
+
+### `type=sound`
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `file` | list, up to 8, **needed** | One of these plays. A name has no `.wav` |
+| `volume` | 0..4 | The volume |
+| `pitch` | 0.25..4, `0.95..1.05` | The pitch, also a random one |
+| `loop` | yes, no | It starts again at the end |
+| `min_distance` | m, 0.25..64 | Where it starts to fade |
+| `max_distance` | m, 1..512 | Where it ends |
+| `max_instances` | 1..8 | How many copies play at the same time |
+| `priority` | 0..3 | What goes first when there are too many |
+| `category` | world, voice, music, ui | The volume slider that it uses |
+| `positional` | yes, no | `no` plays it in the head of the player, with no direction |
+
+### `type=material`
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `texture` | name | The picture |
+| `class` | stone, dirt, sand, wood, metal, glass, cloth, flesh, plastic, water | The group for sounds and effects |
+| `uv_scale` | 0.01..16 | The size of the picture |
+| `scroll` | 2 numbers | How the picture moves |
+| `transparency` | solid, cutout, glass | How light goes through |
+| `shine`, `glow` | 0..1 | The light on it, and the light of its own |
+| `friction` | 0..4 | For bodies and items |
+| `tire_grip` | 0..4 | For wheels |
+| `bounce` | 0..2 | How things jump off it |
+| `penetration_scale` | 0..100 | How hard it is for a bullet. 1 is normal |
+| `health` | 1..1000000 | The damage before it breaks |
+
+### `type=fluid`
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `density` | 0..20 | 1 is water |
+| `drag` | 0..1 | How it slows a thing |
+| `color` | color with alpha | The look |
+| `damage` | 0..1000 | The points of health that it takes in each second |
+| `flow` | 3 numbers | Later: a current |
+| `wave_height` | m | Later: waves |
+
+### `type=sky`
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `texture` | name | The stars or the clouds |
+| `sun_color`, `ambient_color` | color | The light |
+| `fog_color` | color | The color of the fog |
+| `fog_start`, `fog_end` | m, 0..16384 | Where the fog starts and where nothing shows |
+| `saturation` | 0..2 | 1 is normal |
+
+### `type=weather`
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `sky` | name | The sky of this weather |
+| `fall_effect` | effect | The rain or the snow |
+| `ground_effect` | effect | What shows on the ground |
+| `sound` | name | The sound of the weather |
+| `friction_scale` | 0..4 | The change of the grip |
+
+### `type=animation`
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `model` | name, **needed** | The file with the clip |
+| `clip` | name, **needed** | The clip in the file |
+| `applies_to` | human, item, prop, vehicle | What moves |
+| `mask` | full, arms, torso, head, legs | The part of the human that moves |
+| `loop` | yes, no | It starts again at the end |
+| `speed_scale` | 0.1..4 | 1 is the speed of the file |
+| `blend_in`, `blend_out` | time, up to 1s | The change from and to the other pose |
+| `mark.<name>.effect`, `mark.<name>.action` | effect, action | What happens at a mark of the clip |
+
+### `type=building`
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `file` | name of a `.sbb`, **needed** | The building |
+| `cell` | x, z, **needed** | The place on the grid |
+| `turn` | 0..3 | Quarter turns |
+| `height` | m, only 0 today | The height above the ground |
+| `relative_to` | ground, map | Where the height starts |
+| `role` | none, base, office, cars, bank, clothes, guns, hospital | What the game uses it for |
+| `team` | name | The team of `role=base` |
+
+### `type=crossing`
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `cell` | x, z, **needed** | The place on the grid |
+| `height` | m, only 0 today | The height above the ground |
+| `relative_to` | ground, map | Where the height starts |
+| `traffic_lights` | yes, no | Lights or no lights |
+| `green_time`, `yellow_time`, `offset_time` | time | The cycle of the lights |
+
+### `type=street`
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `from_crossing`, `to_crossing` | name, **needed** | The two ends |
+| `lanes` | 2 numbers, 0..16 | Lanes in each direction |
+| `max_speed` | km/h, 5..200 | The speed of the traffic |
+| `material`, `line_material` | name | The road and its lines |
+| `traffic` | 0..100 | How often the traffic uses it |
+
+### `type=tiles`
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `cell`, `cells` | x, z, and width, depth, **needed** | The place and the size |
+| `kind` | none, sidewalk, slab, block, fence | The piece |
+| `turn` | 0..3 | Quarter turns |
+| `material` | name | The look |
+
+### `type=place`
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `entity` | item, vehicle, prop or npc, **needed** | The thing that stands here |
+| `pos` | 3 numbers, m, **needed** | The place |
+| `relative_to` | ground, map, building | Where `pos` starts |
+| `location` | name of a building | The building of `relative_to=building` |
+| `heading` | degrees | The direction |
+| `color` | name of a color | The color of a vehicle |
+| `locked` | yes, no | The door or the vehicle starts locked |
+| `respawn` | round, never, or a time | When it comes back |
+
+### `type=spawn`
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `kind` | world, team, vehicle, item, script, **needed** | What appears here |
+| `pos` | 3 numbers, m, **needed** | The place |
+| `relative_to`, `location`, `heading` | as a place | The place |
+| `radius` | m, 0..64 | Any free point in the circle |
+| `team` | name | The team that uses it |
+| `weight` | 1..1000 | How often the game takes it |
+
+### `type=zone`
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `pos` | 3 numbers, m, **needed** | The middle of the ground side |
+| `box` | 3 numbers, m, **needed** | Width, height, depth. Height 0 has no limit |
+| `relative_to`, `location`, `heading` | as a place | The place |
+| `triggered_by` | human, driver, vehicle, item, all | Who starts its events. The default is `human` |
+| `condition` | condition | Who counts |
+| `safe` | yes, no | Nobody takes damage |
+| `weapons` | yes, no | `no`: no gun fires |
+| `heal_rate` | health each second | Heals who is inside |
+| `fluid` | name | The zone is full of this fluid |
+| `sky`, `weather` | name | The look inside |
+| `marker` | yes, no | A mark on the ground |
+| `marker_color`, `marker_condition` | color, condition | The color, and who sees it |
+
+### `type=traffic`
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `count` | 0..128 | The number of cars |
+| `max_speed`, `chase_speed` | km/h | The speed of a normal and of an angry driver |
+| `weight.<vehicle>` | 0..1000 | How often this vehicle comes |
+
+### `type=track`
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `points` | list of points, **needed** | The rails |
+| `closed` | yes, no | The end goes to the start |
+| `stop.<name>` | number of a point | A station |
+| `stop_time` | time | How long a train waits |
+| `vehicle` | name | The train |
+| `count` | 1..8 | The number of trains |
+
+### `type=terrain`
+
+This type has no keys yet. Section 8 of the design has the plan.
+
+### `type=shop`
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `location` | building, zone, prop or npc, **needed** | Where the shop is |
+| `sells` | list of things, actions and tags | The rows of a shop with no tab |
+| `tab.<name>` | list, as `sells` | The rows of a tab |
+| `price.<name>` | 0..1000000 | The price in this shop |
+| `price_scale` | 0..100 | All prices of the shop |
+| `stock.<name>` | 1..9999 | How many until the next restock |
+| `restock_time` | time | When the stock is full again |
+| `delivery_spawn` | name of a spawn | Where a vehicle, a prop or an npc appears |
+| `teams` | list of teams | Who can buy |
+| `open_hours` | `8..18` | When it is open |
+| `buy_limit`, `buy_limit_time` | 1..100, time | How much one player can buy in that time |
+
+### `type=rules`
+
+A record that a mode names in `rules=` counts only in that mode. Any other record always counts. The file `overrosa/rules.ini` of the owner of the server wins over each mod.
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `round_time`, `wait_time`, `ready_time`, `end_time` | time | The parts of a round |
+| `purchase_interval`, `market_interval`, `mission_interval` | time, 0 is never | How often the game runs them |
+| `day_start`, `day_end` | hour, 0..24 | The day of the game |
+| `day_speed` | 0..100 | 1 is the speed of the game |
+| `start_money` | 0..2147483647 | The money of a new account |
+| `death_tax`, `death_share_tax`, `share_fee`, `team_kill_tax` | 0..1 | What the game takes |
+| `death_tax_free` | money | The money that is safe |
+| `max_purchases`, `max_vehicles` | 0..1000 | The limits of one player |
+| `share_price` | 10..499 | The price at the start |
+| `respawn` | yes, no | A dead player comes back |
+| `respawn_time`, `corpse_time`, `item_lifetime` | time | How long the game waits |
+| `spawn_protection` | time | No damage after a spawn |
+| `death_drop` | none, first, all | The items that a dead player loses |
+| `health` | 1..1000 | The health at the start |
+| `heal_rate` | health each second | A slow heal of all players |
+| `bleed_scale` | 0..10 | 1 is the game |
+| `damage_scale`, `damage_scale.<part>` | 0..100 | The damage of all weapons |
+| `team_damage_scale` | 0..100 | The damage to the own team |
+| `fall_damage_scale`, `vehicle_damage_scale` | 0..100 | The damage of a fall, and of a hit by a car |
+| `walk_scale`, `run_scale`, `jump_scale` | 0.25..3 | The movement |
+| `gravity` | 0..4 | 1 is the game |
+| `whisper_range`, `chat_range`, `yell_range`, `voice_range` | m, 1..1024 | How far a player hears a text or a voice |
+| `name_range` | m, 0 is never | How far a player sees a name |
+| `spectate` | none, team, all | Who a dead player can watch |
+| `player_list`, `map` | yes, no | The screens that a player can open |
+| `cameras` | list | The cameras that a player can select |
+
+### `type=mode`
+
+A mode has no user, so its actions name a `target`. `win_condition` and `lose_condition` count only after each team had one living player.
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `teams` | list of teams | Who plays |
+| `rules` | name | The rules of this mode |
+| `native.<name>` | yes, no | Runs a part of the base game: `traffic`, `missions`, `economy`, `police`, `phones` |
+| `score.<event>` | number | The points for `kill`, `death`, `team_kill` or `win` |
+| `win_condition`, `lose_condition` | condition | The end of the mode, for the first team of `teams` |
+| `time_limit` | time | The longest time |
+| `end_time` | time | How long the result shows |
+| `max_players` | 1..255 | The limit of players |
+| `next` | name of a mode | The mode that comes after |
+| `next_map` | name of a map | The map that comes after |
+
+### `type=team`
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `short_title` | text, 15 letters | For small places |
+| `color` | color | The color of the team |
+| `logo` | name of a texture | The picture |
+| `home` | name of a building | The base of the team |
+| `phone_number` | 0..9999 | The phone of the team |
+| `loadout` | name | The gear at the start |
+| `spawn` | list of spawns | Where the team starts |
+| `bots_only` | yes, no | No player can join |
+| `max_players` | 1..255 | The limit of players |
+
+### `type=mission`
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `kind` | a kind of the game, or script, **needed** | What the players do |
+| `text` | text, up to 6 lines | What the mission says |
+| `items` | list | The items of the mission |
+| `location` | building or zone | Where it is |
+| `reward` | money, `1000..4000` | The pay, also a random one |
+| `reward_split` | each, split, carrier | Who gets the pay |
+| `share_change` | -1..1 | The change of the shares |
+| `weight` | 0..100 | How often it comes |
+| `time_limit` | time | The end of the mission |
+| `guards` | npc | Who protects it |
+| `guard_count` | `2..5` | How many |
+
+### `type=loadout`
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `items` | list, `base:9mm_magazine*2` | The items. The number is how many |
+| `vehicles` | list | The vehicles of a team |
+| `money` | 0..1000000 | The money at the start |
+| `body` | name | The look |
+
+### `type=npc`
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `body` | name | The look and the hit boxes |
+| `body.<group>` | name of a variant | The clothes and the parts of the body |
+| `health` | 1..1000000 | The health at the start |
+| `invulnerable` | yes, no | Nothing hurts it |
+| `team` | name | The team |
+| `loadout` | name, none | The gear |
+| `behavior` | stay, follow, chase, guard, patrol, none | What it does with no script |
+| `follow_distance` | m | How near `follow` goes |
+| `patrol` | list of spawns or zones | The way of `patrol` |
+| `mood` | calm, afraid, hostile | How it answers to an enemy |
+| `sight_range` | m, 0..512 | How far it sees |
+| `accuracy` | 0..1 | How well it shoots |
+| `dialog.<line>` | text | What it says: `greet`, `refuse`, `hurt`, `bye` |
+| `vehicle` | name | The vehicle that it drives |
+| `price`, `max_per_owner`, `max_in_world` | as an item | The sale and the limits |
+| `save` | yes, no | The npc stays with its owner after the round |
+
+### `type=menu`
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `text` | text, 256 letters | The text above the rows |
+| `anchor` | left, center, right | The side of the screen |
+| `columns` | 1..4 | The columns of rows |
+| `row.<name>` | action or menu | A row. The title comes from the action or the menu |
+| `rows` | players, team, vehicles | One row for each player, or each thing of the player |
+
+`select_action` runs for a row of `rows`, and the player or the thing of that row is `other`. A row of an action whose `condition` is false does not show. A row with a price above the money of the player is gray.
+
+### `type=hud`
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `kind` | text, bar, picture, ring, compass, crosshair, map, box, **needed** | What it draws |
+| `text` | text with `{...}` | The text of `kind=text` |
+| `source`, `max` | a name of section 7, number | What a bar or a ring shows, and its full value |
+| `texture`, `font` | name | The look |
+| `anchor` | `top_left` to `bottom_right`, `center` | The place on the screen |
+| `offset` | 2 numbers, pixels | How far from the anchor |
+| `size` | 2 numbers, pixels | The size |
+| `color`, `opacity` | color, 0..1 | The look |
+| `condition` | condition | When it shows |
+| `hide` | list | The parts of the base HUD that go away |
+
+### `type=page`
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `show_on` | screen, world, or a prop, **needed** | Where it shows |
+| `key` | key | Opens it while the player holds the key |
+| `text`, `texture` | text, name | What it shows |
+| `rows` | players, teams | One line for each one |
+| `column.<name>` | a name of section 7 | A column of the table |
+| `sort` | a name of section 7, `-` before it for high first | The order of the lines |
+| `pos`, `relative_to`, `location`, `heading` | as a place | The place in the world |
+| `size` | 2 numbers, m | The size in the world |
+| `condition` | condition | When it shows |
+
+### `type=input`
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `key` | key, **needed** | The key at the start. The player can change it |
+| `mode` | press, hold | `hold` also has a release |
+| `condition` | condition | When the key works |
+
+`self` of an input is the vehicle of the user. On foot it is the item in the hands.
+
+### `type=camera`
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `kind` | first, third, fixed, **needed** | Where it is |
+| `distance` | m, 0..32 | How far behind |
+| `height`, `side_offset` | m, -8..8 | How far up and to the side |
+| `lag` | time, up to 1s | How slowly it follows |
+| `fov_scale` | 0.5..1.5 | The field of view |
+| `collision` | yes, no | It does not go through a wall |
+| `pos`, `heading`, `pitch` | as a place, degrees | The place of `kind=fixed` |
+
+### `type=channel`
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `audience` | near, team, dead, all, script, **needed** | Who hears it |
+| `range` | m, 0 is no limit | How far |
+| `color` | color | The color of the text |
+| `prefix` | text | The start of each line |
+| `voice` | name | How a voice sounds |
+| `key` | key | Opens the channel |
+
+### `type=voice`
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `filter` | none, radio, phone, muffled, echo | The sound of the voice |
+| `volume` | 0..4 | The volume |
+| `min_distance`, `max_distance` | m | Where it fades and where it ends |
+
+### `type=font`
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `texture` | name, **needed** | The picture with the letters |
+| `height` | pixels | The height of a line |
+| `first_letter` | number | The first letter of the picture |
+| `widths` | list | The width of each letter |
+
+## 4. Parts
+
+A part is a group of keys with one prefix. The line "On" says which types take it.
+
+### `gun.`
+
+On: item.
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `gun.bullet` | name, **needed** | The bullet |
+| `gun.bullet_speed` | m/s, 0..6000 | The speed of the bullet |
+| `gun.bullet_origin` | muzzle, center | Where the bullet starts |
+| `gun.fire_mode` | list of auto, semi, burst | The modes that a player can select |
+| `gun.fire_delay` | time, 0..10s | The time between two shots |
+| `gun.burst_count`, `gun.burst_delay` | 1..16, time | The shots of a burst |
+| `gun.pellets` | 1..16 | The bullets of one shot |
+| `gun.spread` | 0..1 | How far a shot can go from the line |
+| `gun.spread_growth`, `gun.spread_max`, `gun.spread_recovery` | 0..1 | How the spread grows and goes back |
+| `gun.moving_spread_scale` | 0..10 | The spread of a player that moves |
+| `gun.recoil` | 0..10 | The push on the gun. 1 is normal |
+| `gun.recoil_up`, `gun.recoil_side`, `gun.view_recoil` | 0..10 | The direction, and the part that moves the view |
+| `gun.ammo_source` | magazine, internal, none | Where the rounds are. `none` never ends |
+| `gun.capacity` | 1..1000 | The rounds of `internal` |
+| `gun.ammo_item` | name | The item that fills `internal` |
+| `gun.reload_time` | time, 0..20s | The time of one load |
+| `gun.reload_count` | 1..1000 | The rounds of one load. With no value it fills the gun |
+| `gun.reload_cancel` | list of events | What stops the load |
+| `gun.zoom` | 1..16 | The zoom while the player aims |
+| `gun.zoom_spread_scale` | 0..1 | The spread while the player aims |
+| `gun.zoom_overlay` | name of a texture | The picture over the screen while the player aims |
+
+### `mount.`
+
+On: item, vehicle, prop.
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `mount.<name>` | 3 numbers, m | A place for a magazine or an attachment |
+| `mount.<name>.accepts` | list of names or tags | What fits |
+| `mount.<name>.count` | 1..8 | How many fit |
+
+### `attachment.`
+
+On: item.
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `attachment.gun.<key>` | as `gun.<key>` | Changes the gun that has this attachment, with `=`, `*=`, `+=` |
+| `attachment.<event>_effect` | effect | The effect of an event of the gun |
+| `attachment.point.<name>` | 3 numbers, m | Moves a point of the gun |
+
+### `container.`
+
+On: item, vehicle, prop.
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `container.slots` | 1..32 | How many items it holds |
+| `container.accepts` | list of names or tags | What fits |
+| `container.locked` | yes, no | It starts locked |
+
+### `phone.`
+
+On: item, prop, vehicle.
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `phone.number` | 0..9999 | With no value it is the number of the player |
+| `phone.range` | m | How far the phone is heard |
+
+### `key.`
+
+On: item.
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `key.opens` | list of names or tags, owned | The doors, vehicles and containers |
+
+### `money.`
+
+On: item.
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `money.value` | 0..1000000 | What it is worth |
+| `money.max_stack` | 1..1000 | How many are one item |
+
+### `door.`
+
+On: prop, vehicle.
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `door.hinge` | 3 numbers, m | The place of the hinge |
+| `door.axis` | 3 numbers | The direction of the hinge. The default is up |
+| `door.angle` | degrees, 0..180 | How far it opens |
+| `door.spring` | 0..10 | The force that closes it |
+| `door.locked` | yes, no | It starts locked. The owner can always open it |
+
+### `seat.`
+
+On: vehicle, prop.
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `seat.<name>.role` | driver, passenger, gunner, **needed** | What the human does |
+| `seat.<name>.pos` | 3 numbers, m | The place. With no value it is the seat of the base with the same number |
+| `seat.<name>.pose` | sit, stand, lie, or an animation | How the human looks |
+| `seat.<name>.locked` | yes, no | The human cannot leave from inside |
+| `seat.<name>.exit` | 3 numbers, m | Where the human stands after it |
+
+The order of the seats in the file is their number. The first one is seat 0.
+
+### `drive.`
+
+On: vehicle.
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `drive.kind` | car, helicopter, boat, plane, none | How it moves |
+| `drive.wheels` | front, rear, all | The wheels that pull |
+| `drive.power` | 0.1..4 | 1 is the engine of the base |
+| `drive.torque` | list, `3000:1.0` | The force at each engine speed |
+| `drive.gears`, `drive.reverse_gear` | list, number | The gears |
+| `drive.idle_rpm`, `drive.max_rpm`, `drive.shift_up_rpm`, `drive.shift_down_rpm` | 0..8191 | The engine speed |
+| `drive.brake_scale`, `drive.handbrake_scale` | 0..10 | 1 is the base |
+| `drive.steer_angle`, `drive.steer_speed` | degrees, degrees each second | How it steers |
+| `drive.max_speed` | km/h | The limit |
+| `drive.air_drag`, `drive.downforce` | 0..10 | The air |
+
+### `wheel.`
+
+On: vehicle.
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `wheel.model`, `wheel.texture` | name | The look |
+| `wheel.mass` | kg, 4..200 | The weight |
+| `wheel.radius` | m, 0.2..1 | The size |
+| `wheel.ride_height` | m, -1..1 | How high the body is |
+| `wheel.grip` | 0..4 | 1 is the base |
+| `wheel.spring`, `wheel.damper` | 0..0.5 | How soft it is |
+| `wheel.health` | 0..1000 | The damage before the tire breaks |
+
+### `rotor.`
+
+On: vehicle.
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `rotor.pos` | 3 numbers, m | The place |
+| `rotor.model`, `rotor.texture` | name | The look |
+| `rotor.max_rpm` | 0..2000 | How fast it turns |
+| `rotor.lift_scale` | 0..10 | 1 is the helicopter of the game |
+| `rotor.damage` | 0..10000 | The points of health that it takes from a human |
+
+### `fuel.`
+
+On: vehicle.
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `fuel.capacity` | liters, 1..1000 | The size of the tank |
+| `fuel.consumption` | liters each minute | At full power |
+
+### `tow.`
+
+On: vehicle.
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `tow.accepts` | list of names or tags | What it can pull |
+| `tow.joint` | name | How it holds |
+
+### `light.`
+
+On: item, vehicle, prop.
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `light.<name>.attach_point` | name of a point, or 3 numbers | The place |
+| `light.<name>.color` | color | The color |
+| `light.<name>.range` | m, 0..32 | How far it goes |
+| `light.<name>.cone` | degrees, 0..180 | The width of a beam. With no value it goes to all sides |
+| `light.<name>.condition` | condition | When it is on. With no value it is always on |
+| `light.<name>.blink` | time on, time off, start | The light goes on and off |
+
+### `loop.`
+
+On: item, vehicle, prop, body, zone, fluid.
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `loop.<state>` | sound or effect | Runs while the state is on. `loop.always` never stops, and `loop.inside` is for a zone and a fluid |
+
+### `part.`
+
+On: item, vehicle, prop, body, npc.
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `part.<name>.model`, `part.<name>.texture` | name | The look |
+| `part.<name>.attach_point` | name of a point or a bone, or 3 numbers | The place |
+| `part.<name>.condition` | condition | When it shows |
+| `part.<name>.spin` | turns each second | A part that turns |
+
+### `clip.`
+
+On: item, vehicle, prop, body, npc.
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `clip.<state>` | animation | Plays for a state or an event: `idle`, `use`, `use2`, `fire`, `load`, `open` |
+
+### `point.`
+
+On: item, vehicle, prop, body, bullet, building.
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `point.<name>` | 3 numbers, m | A named place. The game uses `grip`, `left_grip`, `muzzle`, `magazine` and `eject` |
+
+### `name_tag.`
+
+On: vehicle, prop, npc.
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `name_tag.text` | text with `{...}` | The text above the thing |
+| `name_tag.range` | m, 0..100 | How far it shows |
+| `name_tag.color` | color | The color |
+
+### `script.`
+
+On: item, vehicle, prop, npc, zone.
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `script.<name>` | text | A behavior of a script library, with its values |
+
+## 5. Events
+
+Each event gives two keys: `<event>_effect` and `<event>_action`.
+
+| Type | Events |
+| --- | --- |
+| `item` | `use`, `use_release`, `use2`, `use2_release`, `fire`, `dry_fire`, `load`, `unload`, `pickup`, `drop`, `equip`, `unequip`, `land`, `hit`, `hit_wall`, `hit_body`, `hit_metal`, `hit_vehicle`, `attach`, `detach`, `ring`, `dial`, `destroy` |
+| `vehicle` | `use`, `enter`, `exit`, `engine_start`, `engine_stop`, `gear`, `horn`, `crash`, `glass`, `tire`, `open`, `close`, `locked`, `damage`, `destroy` |
+| `prop` | `use`, `enter`, `exit`, `crash`, `open`, `close`, `locked`, `damage`, `destroy` |
+| `body` | `spawn`, `attack`, `move`, `step`, `jump`, `land`, `hurt`, `heal`, `death` |
+| `npc` | `use`, `spawn`, `attack`, `move`, `step`, `jump`, `land`, `hurt`, `heal`, `death` |
+| `bullet` | `hit`, `hit_wall`, `hit_body`, `hit_metal`, `hit_vehicle`, `expire` |
+| `zone` | `enter`, `leave` |
+| `fluid` | `enter`, `leave` |
+| `shop` | `enter`, `leave`, `open`, `select`, `buy`, `refuse`, `close` |
+| `menu` | `open`, `select`, `close` |
+| `input` | `press`, `release` |
+| `mode` | `start`, `win`, `lose`, `end` |
+| `mission` | `start`, `win`, `lose` |
+| `material` | `step`, `hit`, `skid`, `break` |
+
+The game plays the events `fire`, `dry_fire`, `load` and `unload` of a gun. The other events of a gun are the ones of an item.
+
+## 6. States
+
+A state is on or off. The engine writes the first ones, and an action writes the ones of the mod.
+
+| Thing | States of the engine |
+| --- | --- |
+| Vehicle | `engine`, `horn`, `brake`, `reverse`, `skid`, `burning`, `locked`, `occupied` |
+| Door, container | `open`, `locked`, `moving` |
+| Item | `held`, `aiming`, `reloading`, `ringing` |
+| Body, npc | `alive`, `moving`, `bleeding`, `on_foot`, `in_vehicle` |
+
+## 7. Names that a condition and a text can read
+
+A condition writes the name alone (`value.wave>=3`). A text writes it with brackets (`Wave {value.wave}`).
+
+| Name | Value |
+| --- | --- |
+| a state of section 6, or a state of the mod | on or off, of self |
+| `value.<name>` | A value of the mod |
+| `option.<name>` | An option of the mod |
+| `on_foot`, `in_vehicle`, `driver`, `bleeding`, `dead`, `full_health` | on or off, of the user |
+| `holding`, `vehicle`, `seat`, `zone`, `team`, `tag` | A name, of the user: `holding=knife`, `zone=house_area` |
+| `health`, `money`, `ammo`, `speed` | A number, of the user |
+| `target.<name>`, `self.<name>`, `other.<name>` | The same names, of another thing: `target.tag=dog`, `self.speed>=6m/s` |
+| `player.name`, `player.kills`, `player.deaths`, `player.score`, `player.ping` | For a line of a table |
+| `entity.name`, `entity.owner` | For a name tag |
+| `team.<name>.alive`, `team.<name>.players`, `team.<name>.score` | A number of a team |
+| `mode.time_left`, `mode.phase` | The mode that runs |
+| `server.players`, `server.hour` | The server |
+
+- A text can give a form: `{value.race_time:time}` shows `1:23.4`, and `{value.fare:money}` shows `$1,200`.
+- In a text, a `$` with no name after it is only a sign.
+- The keys `location`, `destination`, `price` and `amount` of an action can read a value: `destination={value.last_gate}`. The server checks the result as it checks a value of the file.
+- A name that reads another player gives nothing when the own human cannot know it (section 10 of the design).
+
+## 8. Files of a mod
+
+| Path | What it is |
+| --- | --- |
+| `mod.ini` | Section 1 |
+| `content/<file>.ini` | The records. One file can have all types |
+| `model/<name>.csm`, `texture/<name>.png`, `texture/<name>.dds`, `sound/<name>.wav` | The assets. A key names them with no folder and no ending |
+| `data/building/<name>.sbb`, `data/block/<name>.sbl`, `data/city.sbc` | The map |
+| `text/<language>.ini` | The texts of a language |
+| `scripts/server/`, `scripts/client/`, `scripts/shared/` | The scripts |
+| `CREDITS.txt`, `LICENSE.txt`, `README.md`, `icon.png`, `preview.png` | For people |
+
+## 9. The shops of the game
+
+| Name | The shops |
+| --- | --- |
+| `base:guns` | Each gun store |
+| `base:cars` | Each car dealer |
+| `base:clothes` | Each clothes shop |
+
+`shop=base:guns` sells a thing in each of them. A patch with `patch=base:gunshop@147,261` changes only one.
+
+## 10. The old names
+
+The code of today reads these names. Step 1 of the design changes them, with no old form.
+
+| Type | Today | New |
+| --- | --- | --- |
+| each | `on_<event>` | `<event>_effect` |
+| each | `1`, `0` | `yes`, `no` |
+| `mod.ini` | `min_api` | goes away |
+| `item` | `gun` | goes away: `gun.bullet` makes a gun |
+| `item` | `one_handed` | `hold_type` |
+| `item` | `fire_delay` | `gun.fire_delay` |
+| `item` | `bullet_speed` | `gun.bullet_speed` |
+| `item` | `bullet_type` | `gun.bullet` |
+| `item` | `spread` | `gun.spread` |
+| `item` | `bullet_mass`, `bullet_drag`, `bullet_caliber`, `bullet_length` | `mass`, `drag`, `caliber`, `length` of a `type=bullet` |
+| `item` | `client_param` | goes away: it does nothing |
+| `item`, `vehicle` | `shop=1` | `shop=base:guns`, `shop=base:cars` |
+| `vehicle` | `power` | `drive.power` |
+| `vehicle` | `wheel_mass`, `wheel_radius`, `wheel_model`, `wheel_texture` | `wheel.mass`, `wheel.radius`, `wheel.model`, `wheel.texture` |
+| `vehicle` | `wheel_ride` | `wheel.ride_height` |
+| `vehicle` | `traffic=yes` | `traffic=1` |
+| `body` | `for` | `applies_to` |
+| `effect` | `volume`, `pitch`, `pitch_spread` | `sound_volume`, `sound_pitch`, `sound_pitch_spread` |
+| `effect` | `life` | `lifetime` |
+| `effect` | `at` | `attach_point` |
+| `effect` | `with` | `sub_effects` |
+| `effect` | `on_land`, `on_end` | `land_effect`, `end_effect` |

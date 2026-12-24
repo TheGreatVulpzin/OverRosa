@@ -2,6 +2,8 @@
 
 Status: accepted by the owner on 2026-12-24 with the decisions of section 13. Nothing here is built, except where the text says so.
 
+`docs/mod-keys.md` has the full list of the keys, the events and the states. The files of `docs/mod-drafts` are 15 mods on paper that use them.
+
 The goal: a modder can reach every part of the game, and the format has a place for each later wish. The design comes from an audit of the whole code and of the server API of SubVulpes, and from a test with 113 mod ideas (section 12).
 
 ## 1. The model
@@ -60,10 +62,10 @@ The format stays an ini with flat keys. Nested data is not needed for any type i
 | Part | `gun.fire_delay=6` | A group of keys. At most two dots. The dots of a mod id before `:` do not count, and the files of `text/` have their own rule |
 | Named entry | `price.rifle=500` | A patch can reach one entry. Numbered lists stay only for the shape of a custom body |
 | Operator | `tags+=rifle`, `tags-=pistol`, `price*=0.5` | Add, take away, multiply |
-| Empty value | `fire_effect=none` | Back to the default |
+| Empty value | `fire_effect=none` | No effect, no shop, no list. A key that is not there has the default |
 | Option | `price=$rifle_price`, `damage*=$scale` | The value of an option of the mod. It works in each key that takes one value |
-| Unit | `10s`, `350ms`, `400m/s`, `90km/h`, `1.5m`, `90deg`, `3kg` | A number with no unit is in the unit of the engine (ticks, units for each tick), as today |
-| Random | `0.9..1.1` | In effects and sounds only |
+| Unit | `10s`, `350ms`, `30min`, `1h`, `400m/s`, `90km/h`, `1.5m`, `90deg`, `3kg` | A number with no unit is in the unit of the engine (ticks, units for each tick), as today |
+| Random | `0.9..1.1` | In effects and sounds, and in a few keys that say so (the reward of a mission) |
 | Yes or no | `yes`, `no` | One form for all types |
 
 Rules that hold for every type:
@@ -92,7 +94,7 @@ One form serves `condition=`, `win_condition=`, `lose_condition=`, `end_conditio
 | `driver\|partner` | One of them |
 | `on_foot, !hurt` | All of them |
 
-There are no brackets and no arithmetic. A rule that needs more goes to a script.
+The number can be an option: `value.lap>$laps`. `docs/mod-keys.md` (section 7) has the names that a condition and a text can read. There are no brackets and no arithmetic. A rule that needs more goes to a script.
 
 ### The name of a key
 
@@ -120,7 +122,7 @@ The names must be the words that a modder knows from other games (owner, 2026-12
 | `relative_to` | Where the height of a position starts |
 | `heading` | The direction that a thing faces |
 | `triggered_by` | Who starts the events of a zone |
-| `show_on` | Where a page shows: the screen or a prop |
+| `show_on` | Where a page shows: the screen, the world or a prop |
 | `sub_effects` | More effects that start with this effect |
 | `lifetime` | How long a bullet or a part of an effect stays |
 | `min_distance`, `max_distance` | Where a sound starts to fade, and where it ends |
@@ -134,6 +136,7 @@ New keys: `format`, `description`, `author`, `license`, `homepage`, `tags`, `req
 
 - `requires` gives the load order and the minimum version. `after` gives the order only.
 - `min_api` goes away. The host finds the needs of a mod from the keys that it uses.
+- `format=2` is the format of this design. A mod with no `format` is of version 1, the format of today.
 - `[option.<name>]` declares an option: `title`, `kind`, `default`, `min`, `max`, `choices`, `side`. The owner of the server sets an option with `side=server`. The player sets one with `side=player`, and it never changes the simulation.
 - `CREDITS.txt`, `LICENSE.txt`, `README.md`, `icon.png` and `preview.png` are allowed files of a mod.
 - `text/<language>.ini` holds the texts, for example `item.nail_gun.title=Pistola de Pregos`. The fallback is `pt-BR`, then `pt`, then the text in the record.
@@ -174,7 +177,7 @@ New keys: `format`, `description`, `author`, `license`, `homepage`, `tags`, `req
 
 | Type | State | New in this design |
 | --- | --- | --- |
-| `effect` | Built | Emitters (`rate`, `shape`, `loop`), random ranges, colors over the life, frames, collision, decals, light, `choose`, `when.<input>`, `map.<key>`, `stop_effect` |
+| `effect` | Built | Emitters (`rate`, `shape`, `loop`), random ranges, colors over the life, frames, collision, decals, light, `random_effects`, `condition`, `map.<key>`, `stop_effect` |
 | `sound` | New | More than one file, `min_distance`, `max_distance`, `max_instances`, category (world, voice, music, ui), long sounds |
 | `material` | New | Class (metal, wood, glass and others), friction, scale, penetration, transparency, `step_effect`, `hit_effect`, `skid_effect` |
 | `fluid` | New | Water, oil or lava: density, drag, color, damage, sounds. See section 9 |
@@ -245,18 +248,7 @@ A vanilla client ignores these types.
 
 The base types get the same parts from their C tables. So the base game and a mod use one path in the code.
 
-The events are one list for each kind of thing, in one table:
-
-| Thing | Events |
-| --- | --- |
-| Item | `use`, `use_release`, `use2`, `use2_release`, `fire`, `dry_fire`, `load`, `unload`, `pickup`, `drop`, `equip`, `unequip`, `land`, `hit`, `hit_wall`, `hit_body`, `hit_metal`, `hit_vehicle`, `attach`, `detach`, `ring`, `dial`, `destroy` |
-| Vehicle, prop | `use`, `enter`, `exit`, `engine_start`, `engine_stop`, `gear`, `horn`, `crash`, `glass`, `tire`, `open`, `close`, `locked`, `damage`, `destroy` |
-| Body, npc | `spawn`, `attack`, `move`, `step`, `jump`, `land`, `hurt`, `heal`, `death` |
-| Bullet | `hit`, `hit_wall`, `hit_body`, `hit_metal`, `hit_vehicle`, `expire` |
-| Zone, shop, menu | `enter`, `leave`, `open`, `select`, `buy`, `refuse`, `close` |
-| Input | `press`, `release` |
-| Mode | `start`, `win`, `lose`, `end` |
-| Action | `cancel`, `fail` |
+The events are one list for each kind of thing, in one table. `docs/mod-keys.md` (section 5) has it.
 
 `hit` serves each hit that has no more exact event on the thing. With `hit` and `hit_wall`, a wall runs only `hit_wall`. A vehicle is `hit_vehicle` in all its pieces, also the glass and the tires.
 
@@ -273,6 +265,8 @@ Each action knows three things: the **user** (who caused it), **self** (the thin
 | `nearby` | All in `radius` |
 | `team`, `all` | The team of the user, or everybody |
 
+For a key of `type=input`, self is the vehicle of the user, or the item in the hands on foot. A mode has no user, so its actions name a target.
+
 With no `target`, the action changes the obvious one: `heal`, `give`, `money`, `menu`, `message` and `freeze` take the user, `remove`, `open`, `lock` and `set_state` take self, and `damage` and `attach` take other. `condition=` can test the target.
 
 A thing gets an owner when a player buys it, throws it or spawns it. `max_per_owner=4` keeps at most 4 in the world, and the oldest one goes away.
@@ -281,6 +275,8 @@ A thing gets an owner when a player buys it, throws it or spawns it. `max_per_ow
 
 - An action that changes nothing fails: a heal of a human with full health, a spawn with no free place, a script that returns `false`.
 - The price, the `consume` and the `cooldown` count only when the action works. This is true in a shop, in a menu, for a key and for an item.
+- `effect` and `message` show only when the action works. `message` is a text on the screen of the target.
+- `remove` is silent: it does not start `destroy`. A blast damages each thing that has `health`, so one charge can set off the next one.
 - `next` runs only when the action works. `fail_action` and `fail_effect` run when it fails.
 
 ### An action that waits
@@ -346,12 +342,13 @@ save=no
 | `save` | `no`, `round`, `account` or `server`: how long it stays |
 
 - An action changes it: `action=set_value` with `value.fare=0` or `value.fare+=5`.
+- The keys `location`, `destination`, `price` and `amount` of an action can read one: `destination={value.last_gate}`. The server checks it.
 - A condition reads `value.fare`. A text of a HUD, a menu or a page reads `{value.fare}`, and also `{option.<name>}` and `{player.name}`.
 - For the scripts it is `mod.state.<name>` (`modular.md`, section 8, point 4). So the data and the scripts share one store and one packet.
 
 ### Guns, magazines and attachments
 
-- A thing fits when one of the two sides says so: `fits_in` on the magazine, or `accepts` on the mount. So a later mod can add a magazine to an old gun with no patch.
+- A thing fits when one of the two sides says so: `fits_in` on the magazine, or `accepts` on the mount. So a later mod can add a magazine to an old gun with no patch. `fits_mount=sight` names the mount, and with no value it is the magazine.
 - A gun can hold its own ammo: `gun.ammo_source=internal`, `gun.capacity=6`, `gun.ammo_item=shells`. `gun.reload_count=1` loads one at a time, and `gun.reload_cancel=fire` lets a shot stop the load.
 - `gun.bullet_speed` changes the speed of the bullet for this gun only. `gun.zoom_overlay` is the picture over the screen while the player aims.
 - The `attachment.` part changes the gun and not the scope. A `gun.` key on a scope makes the scope a gun.
@@ -377,7 +374,7 @@ buy_effect=cash_sound
 
 - The place after `@` can stay out when the building stands once in the city, as `base:hospital0` does.
 - `location` takes a building of the map, a zone, a prop or an `npc`. So a vending machine and a street seller are shops too.
-- `sells` takes items, vehicles, props, npcs, looks and tags. `delivery_spawn` names the spawn where a vehicle, a prop or an npc appears. `shop=<label>` in an item stays as the short form.
+- `sells` takes items, vehicles, props, npcs, looks and tags. `delivery_spawn` names the spawn where a vehicle, a prop or an npc appears. `shop=<name>` in an item stays as the short form. `shop=base:guns` is each gun store of the game.
 - The shop of a mod lives in a table of its own. The list of buildings of the city does not change, so the numbers of the missions and the plugins stay.
 - The rows go in pages of 10. The limit of 16 rows goes away, and the keys 1 to 0 are the only buy keys.
 - `buy_effect` is the look of a purchase, and `buy_action` runs an action after it.
@@ -565,7 +562,7 @@ Rules for the safety of the player:
 | 9 | The client scripts (steps 4 to 7 of section 8 in `modular.md`) | L |
 | 10 | New parts of the engine, one slice each: water and boats, hills, planes, tracks, walls that break, a change of the map in a session | L |
 
-Step 1 comes first because each later type is then a set of rows in the table. The names of the keys change in step 1, while the only mod is the example.
+Step 1 comes first because each later type is then a set of rows in the table. The names of the keys change in step 1, while the only mod is the example. `docs/mod-keys.md` (section 10) has the old and the new names.
 
 ## 12. The test with 113 ideas
 
