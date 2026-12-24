@@ -82,6 +82,9 @@ The names must be the words that a modder knows from other games (owner, 2026-12
 
 - A key is a noun that says what the value is. A short word such as `do`, `who`, `with`, `in`, `for` or `to` is not a key.
 - One word has one meaning in all types, and one meaning has one word.
+- `type=` says what the section is about, so a key does not repeat it. In `type=sound` the key is `max_distance`, not `sound_max_distance`.
+- A section can hold a second subject. Its keys then get a prefix: `sound_volume` in an effect, `light.red.range` in a vehicle. The keys of the main subject have no prefix: `size` in an effect.
+- When a word alone does not say its use, the word changes: `attach_point=muzzle`, not `point=muzzle`.
 - The word comes from other games and engines first. Cataclysm DDA has `use_action`, and Godot has `lifetime`.
 
 | Key | Meaning |
@@ -93,7 +96,9 @@ The names must be the words that a modder knows from other games (owner, 2026-12
 | `patch` | The thing that a patch changes |
 | `entity` | The thing that a spawn or a place makes |
 | `location`, `destination` | The place of a thing, and the place where a teleport ends |
-| `point` | A named point of a model |
+| `point.<name>` | Makes a named point on a thing: `point.muzzle=0, 0.04, -0.52` |
+| `attach_point` | The named point, or the place, where an effect, a light or a part goes |
+| `sound_volume`, `sound_pitch`, `sound_pitch_spread` | The sound of an effect |
 | `relative_to` | Where the height of a position starts |
 | `heading` | The direction that a thing faces |
 | `triggered_by` | Who starts the events of a zone |
@@ -103,7 +108,7 @@ The names must be the words that a modder knows from other games (owner, 2026-12
 | `min_distance`, `max_distance` | Where a sound starts to fade, and where it ends |
 | `max_instances` | How many copies of a sound play at the same time |
 
-The code still reads the old names of the parts that are built (`on_fire`, `with`, `life`, `at`). Step 1 of section 11 changes them.
+The code still reads the old names of the parts that are built (`on_fire`, `with`, `life`, `at`, `volume`, `pitch`). Step 1 of section 11 changes them.
 
 ## 3. `mod.ini`
 
@@ -211,7 +216,7 @@ A vanilla client ignores these types.
 | `door.` | Hinge, angle, spring, lock, owner | Door |
 | `seat.<name>.` | Place, role, pose | Seat 0 is the driver |
 | `drive.`, `wheel.`, `rotor.`, `fuel.`, `tow.` | The engine and what it moves | Tests of the vehicle type |
-| `light.<name>.` | Point, color, range, when it is on | Nothing, new |
+| `light.<name>.` | `attach_point`, color, range, when it is on | Nothing, new |
 | `loop.<name>=` | A sound or an effect that runs while a state is true: engine, siren, fire | The engine sound by type |
 | `part.<name>.` | A model on a point or a bone: a hat, a scope, a rotor | Nothing, new |
 | `clip.<state>=` | An animation for a state | The one clip `idle` |
