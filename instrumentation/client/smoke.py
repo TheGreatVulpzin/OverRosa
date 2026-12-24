@@ -67,7 +67,7 @@ def write_game_server_mods(folder, game_folder=None, world=False, registry=False
         target = mods / "smoke.reg/items/smoke_guns.ini"
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text("[smoke_gun]\ntitle=Smoke Gun\nmass=2.5\nsize=0.0625,0.09375,0.625\ngun=1\nfire_delay=9\n"
-                          "bullet_speed=10\nammo=25\nprice=777\nsound_fire=smoke_bell\ntexture=smoke_flag\n"
+                          "bullet_speed=10\nammo=25\nprice=777\nsound_fire=smoke_bell\nsound_reload=smoke_bell\ntexture=smoke_flag\n"
                           "[smoke_gun_mag]\nmass=0.5\nsize=0.0625,0.125,0.25\nammo=25\nfits_in=smoke_gun, AK-47\n", encoding="ascii")
         # The files of content/ hold sections of more than one type (slice S4): a car and an item.
         target = mods / "smoke.reg/content/smoke_cars.ini"

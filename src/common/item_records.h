@@ -25,6 +25,9 @@
 #define ITEM_ISSUE_TEXT_SIZE 96
 /* The bullet types of the base game. A record points at one of them. */
 #define ITEM_RECORD_BULLET_TYPES 4
+/* The base game draws a magazine this far above the center of its gun (a negative number: below it). */
+#define ITEM_RECORD_MOUNT_Y (-0.0625f)
+#define ITEM_RECORD_NO_FLASH "none"
 
 typedef struct ItemRecord {
     char name[ITEM_RECORD_NAME_SIZE];
@@ -52,10 +55,16 @@ typedef struct ItemRecord {
     /* The item types that this item goes into (a magazine in a gun): names of base types or of other records of the mod,
      * with commas between them. The game resolves the names. */
     char fits_in[ITEM_RECORD_LIST_SIZE];
+    /* The place of this item in the item that holds it (a magazine in a gun): right, up and back from the center of the holder,
+     * in the axes of the holder. With no key it is the place of a magazine of the base game. */
+    float mount[3];
     /* The names of the files in the registries. An empty text means that the record has none. */
     char model[ITEM_RECORD_NAME_SIZE];
     char texture[ITEM_RECORD_NAME_SIZE];
+    /* The muzzle flash of a gun: a picture of the mod, ITEM_RECORD_NO_FLASH for no flash, or empty for the flash of the base. */
+    char flash[ITEM_RECORD_NAME_SIZE];
     char sound_fire[ITEM_RECORD_NAME_SIZE];
+    char sound_reload[ITEM_RECORD_NAME_SIZE]; /* a key of the gun: a magazine goes in or out of it */
     /* Server group. */
     int price;
     int shop; /* 1: a shop sells the item (the gun stores, or the shop of the label) */

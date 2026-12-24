@@ -371,8 +371,13 @@ void client_eventsimulation(void)
         const Event *event = &sr_events[sr_data_blocktemp.last_event];
         switch (event->type) {
         case EVENT_SOUND:
-            if (sound_is_recent(event))
-                createsound(event->param, &event->pos, NULL, event->sound_a, event->sound_b);
+            if (sound_is_recent(event)) {
+                int sound = event->param;
+                /* The server names the magazine sound of the base for every gun. A gun of a mod can have its own. */
+                if (sound == sr_data_soundlist.magazine && item_reload_sound(&event->pos) >= 0)
+                    sound = item_reload_sound(&event->pos);
+                createsound(sound, &event->pos, NULL, event->sound_a, event->sound_b);
+            }
             break;
         case EVENT_SHOT: event_shot(event); break;
         case EVENT_OBJECT_DAMAGE: event_object_damage(event); break;

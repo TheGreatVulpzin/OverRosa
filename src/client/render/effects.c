@@ -1,10 +1,14 @@
 /* Tire strips follow the ground under each wheel and form a bounded ring.
- * Muzzle flashes use a small sphere mesh, stretched along the gun barrel.
+ * Muzzle flashes use a small sphere mesh, stretched along the gun barrel. A gun of a mod can have a picture instead, or no flash.
  * Checkpoints draw both faces of a vertical strip along one side of a box.
  */
 #include "render/sprites.h"
 
 #include "client.h"
+#include "item_mods.h"
+#include "asset_registry.h"
+#include "setup/registry_reload.h"
+#include "textures/textures.h"
 #include "sr_runtime.h"
 #include "textures/opengl.h"
 #include "vectors.h"
@@ -18,6 +22,11 @@ typedef int(__cdecl *LevelIntersectFn)(const vec3 *, const vec3 *, int);
 
 enum { MAX_OBJECTS = SR_OBJECT_CAPACITY, MAX_ITEMS = SR_ITEM_CAPACITY, TIREMARK_MASK = 0x3fff,
        DEPTH_LEQUAL = 0x203, CHECKPOINTS_OFFSET = 0x25978, FLASH_MESH = 0 };
+
+#define GL_CULL_FACE 0x0b44
+
+/* Half the side of a flash with a picture, as a part of the size of a flash. */
+#define PICTURE_FLASH_SCALE 1.5f
 
 /* Test x and z against the inclusive low edges and exclusive high edges. */
 int pointinsidecheckpoint(const vec3 *position, int checkpoint)
@@ -115,6 +124,66 @@ void __cdecl tiremark_render(void)
     world_lock_leave(WORLD_LOCK_FX);
 }
 
+/* The picture of the flash of a gun, ITEM_FLASH_NONE, or -1 for the flash of the base. A picture that is not loaded gives the flash of the
+ * base. */
+static int flash_of(const Item *gun)
+{
+    const int flash = item_mods_flash(gun->type);
+
+    return flash >= 0 && !registry_number_loaded(ASSET_KIND_TEXTURE, flash) ? -1 : flash;
+}
+
+/* The size of a flash goes down with the countdown. */
+static float flash_size(const Item *gun)
+{
+    return (float)((float)gun->countdown * 0.125 * 0.125 + 0.125);
+}
+
+/* The muzzle, moved back along the barrel by a distance. */
+static void flash_place(vec3 *place, const Item *gun, float back)
+{
+    const vec3 *muzzle = &sr_data_itemtype[gun->type].muzzle;
+
+    scaleaddvectors(place, &gun->pos, &gun->rot[0], muzzle->x);
+    scaleaddvectors(place, place, &gun->rot[1], muzzle->y);
+    scaleaddvectors(place, place, &gun->rot[2], muzzle->z + back);
+}
+
+/* The flashes with a picture: a square that looks at the camera, with its middle on the muzzle. The light of the picture adds to the scene, so
+ * black shows nothing. */
+static void render_picture_flashes(void)
+{
+    static const float corners[4][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};
+    const vec3 *view = cl_data_audio_camera.rot;
+    int item, corner;
+
+    glDisable(GL_CULL_FACE);
+    glColor4f(1, 1, 1, 1);
+    for (item = 0; item < MAX_ITEMS; ++item) {
+        const Item *gun = &sr_view_item[item];
+        int picture;
+        float half;
+        vec3 middle;
+
+        if (!gun->active || gun->countdown <= 0 || (picture = flash_of(gun)) < 0)
+            continue;
+        half = flash_size(gun) * PICTURE_FLASH_SCALE;
+        flash_place(&middle, gun, 0.0f);
+        glBindTexture(GL_TEXTURE_2D, cl_data_texture[picture].gl_name);
+        glBegin(GL_QUADS);
+        for (corner = 0; corner < 4; ++corner) {
+            vec3 position;
+
+            scaleaddvectors(&position, &middle, &view[0], corners[corner][0] * half);
+            scaleaddvectors(&position, &position, &view[1], corners[corner][1] * half);
+            glTexCoord2f((corners[corner][0] + 1) * 0.5f, (1 - corners[corner][1]) * 0.5f);
+            glVertex3fv(&position.x);
+        }
+        glEnd();
+    }
+    glEnable(GL_CULL_FACE);
+}
+
 /* Draw the flash while an active item's countdown is positive. */
 void __cdecl rendermuzzleflashes(void)
 {
@@ -132,25 +201,26 @@ void __cdecl rendermuzzleflashes(void)
         int triangle;
         int corner;
 
-        if (!gun->active || gun->countdown <= 0)
+        if (!gun->active || gun->countdown <= 0 || flash_of(gun) != -1)
             continue;
-        size = (float)((float)gun->countdown * 0.125 * 0.125 + 0.125);
+        size = flash_size(gun);
         for (triangle = 0; triangle < mesh->num_tris; ++triangle)
             for (corner = 0; corner < 3; ++corner) {
                 int index = mesh->tris[triangle].verts[corner];
                 const vec3 *source = &mesh->verts[index];
                 vec3 position;
 
-                scaleaddvectors(&position, &gun->pos, &gun->rot[0], (float)(source->x * size));
+                flash_place(&position, gun, -size);
+                scaleaddvectors(&position, &position, &gun->rot[0], (float)(source->x * size));
                 scaleaddvectors(&position, &position, &gun->rot[1], (float)(source->y * size));
                 scaleaddvectors(&position, &position, &gun->rot[2], (float)(source->z * size * (index == 1 ? 1.5 : 3.0)));
-                scaleaddvectors(&position, &position, &gun->rot[2], (float)(sr_data_itemtype[gun->type].muzzle.z - size));
                 glVertex3fv(&position.x);
             }
     }
     glEnd();
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glEnable(GL_TEXTURE_2D);
+    render_picture_flashes();
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glDepthMask(1);
 }
 

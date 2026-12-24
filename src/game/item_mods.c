@@ -15,9 +15,11 @@
 #include "sr_runtime.h"
 
 #define RECOIL_SCALE 0.25
+#define RELOAD_REACH 4.0
 
 typedef struct Visual {
-    int model, texture, sound;
+    int model, texture, flash, sound_fire, sound_reload;
+    vec3 mount;
 } Visual;
 
 static ItemCatalog catalog;
@@ -173,7 +175,14 @@ int item_mods_reload(int client)
         fill(&sr_itemtypes[CONTENT_ITEM_TYPES_BASE + i], &entry->record, i);
         visual[i].model = registry_number(ASSET_KIND_MODEL, entry->mod, entry->record.model);
         visual[i].texture = registry_number(ASSET_KIND_TEXTURE, entry->mod, entry->record.texture);
-        visual[i].sound = registry_number(ASSET_KIND_SOUND, entry->mod, entry->record.sound_fire);
+        visual[i].flash = strcmp(entry->record.flash, ITEM_RECORD_NO_FLASH) == 0
+                              ? ITEM_FLASH_NONE
+                              : registry_number(ASSET_KIND_TEXTURE, entry->mod, entry->record.flash);
+        visual[i].mount.x = entry->record.mount[0];
+        visual[i].mount.y = entry->record.mount[1];
+        visual[i].mount.z = entry->record.mount[2];
+        visual[i].sound_fire = registry_number(ASSET_KIND_SOUND, entry->mod, entry->record.sound_fire);
+        visual[i].sound_reload = registry_number(ASSET_KIND_SOUND, entry->mod, entry->record.sound_reload);
     }
     for (i = 0; i < catalog.count; i++)
         resolve_fits_in(i);
@@ -212,9 +221,56 @@ int item_mods_texture(int type)
     return v != NULL ? v->texture : -1;
 }
 
+int item_mods_flash(int type)
+{
+    const Visual *v = visual_of(type);
+
+    return v != NULL ? v->flash : -1;
+}
+
+const vec3 *item_mods_mount(int type)
+{
+    const Visual *v = visual_of(type);
+
+    return v != NULL ? &v->mount : NULL;
+}
+
 int item_mods_sound_fire(int type)
 {
     const Visual *v = visual_of(type);
 
-    return v != NULL ? v->sound : -1;
+    return v != NULL ? v->sound_fire : -1;
+}
+
+int item_mods_sound_reload(int type)
+{
+    const Visual *v = visual_of(type);
+
+    return v != NULL ? v->sound_reload : -1;
+}
+
+/* The sound event of the base has a place and no item. The place is the magazine, and the gun is in the other hand of the same
+ * human. The items of a client are a little behind the server, so the reach is longer than an arm. */
+int item_mods_reload_gun(const vec3 *place)
+{
+    double best = RELOAD_REACH * RELOAD_REACH;
+    int i, type = -1;
+
+    for (i = 0; i < SR_ITEM_CAPACITY; i++) {
+        const Item *it = &sr_items[i];
+        double x, y, z, square;
+
+        if (it->active == 0 || it->parent_human < 0 || it->parent_slot < 0 || it->parent_slot > 1 ||
+            (unsigned)it->type >= SR_ITEMTYPE_CAPACITY || sr_itemtypes[it->type].is_gun == 0)
+            continue;
+        x = (double)it->pos.x - place->x;
+        y = (double)it->pos.y - place->y;
+        z = (double)it->pos.z - place->z;
+        square = x * x + y * y + z * z;
+        if (square < best) {
+            best = square;
+            type = it->type;
+        }
+    }
+    return type;
 }

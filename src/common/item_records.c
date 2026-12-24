@@ -40,10 +40,13 @@ static const Key keys[] = {
     {"bullet_speed", KEY_FLOAT, FIELD(bullet_speed), 0.0, 100.0, 0, 0},
     {"spread", KEY_FLOAT, FIELD(spread), 0.0, 1.0, 0, 0},
     {"client_param", KEY_INT, FIELD(client_param), 0, 1000, 0, 0},
+    {"mount", KEY_VEC3, FIELD(mount), -4.0, 4.0, 0, 0},
     {"fits_in", KEY_LIST, FIELD(fits_in), 0, 0, 0, 0},
     {"model", KEY_NAME, FIELD(model), 0, 0, 0, 0},
     {"texture", KEY_NAME, FIELD(texture), 0, 0, 0, 0},
+    {"flash", KEY_NAME, FIELD(flash), 0, 0, 0, 0},
     {"sound_fire", KEY_NAME, FIELD(sound_fire), 0, 0, 0, 0},
+    {"sound_reload", KEY_NAME, FIELD(sound_reload), 0, 0, 0, 0},
     {"price", KEY_INT, FIELD(price), 0, 1000000, 1, 0},
     {"shop", KEY_SHOP, FIELD(shop), 0, 1, 1, 0},
 };
@@ -100,6 +103,7 @@ static int name_ok(const char *name)
 static void reset_record(Reader *r)
 {
     memset(&r->cur, 0, sizeof r->cur);
+    r->cur.mount[1] = ITEM_RECORD_MOUNT_Y;
     r->seen = 0;
     r->bad = 0;
 }

@@ -63,8 +63,11 @@
  *                               frame), linear (the same turn every frame) or smooth (slow, fast, slow). With NAME and EVERY, take a capture
  *                               named NAME_0, NAME_1, and so on, at the start and then after every EVERY frames. This is the turn that a player
  *                               makes with the mouse, so use it to test things that follow the body (hair, a tail).
+ *   give MOD:NAME HAND          put a new item of a mod in a hand of the local human: HAND is 0 (right) or 1 (left). The items that the hand holds go away
+ *   heard MOD:NAME              fail when this sound of a mod did not play since the last heard step of the same sound (or the start)
  *   keys KEYS FRAMES [NAME EVERY]
- *                               hold keys for FRAMES frames. KEYS is w, a, s, d, space, 1 (first team), r (spawn) and shift (run) joined with +, or none. With NAME and EVERY, take a
+ *                               hold keys for FRAMES frames. KEYS is w, a, s, d, space, 1 (first team), r (spawn, and reload with an item in the hand), shift
+ *                               (run, and the other hand) and fire (the left mouse button) joined with +, or none. With NAME and EVERY, take a
  *                               capture named NAME_0, NAME_1, and so on, at the start and after every EVERY frames. If a freecam step came
  *                               before, the free camera follows the player in each frame, so a walk and a jump stay in the picture.
  *   hold KEYS                   hold the keys from now on, until the next hold. It does not wait, so a turn or a wait that follows runs with the
@@ -81,6 +84,8 @@
 int createhuman(float *pos, float *rot, int player);
 void deletehuman(uint32_t human);
 void deleteobject(int object);
+int linkitem(uint32_t item, uint32_t child, int human, int slot);
+void deleteitem(int item);
 int createobject(int type, const vec3 *pos, const vec3 *vel, const vec3 rot[3], int color);
 
 enum { SCRIPT_MAX_LINES = 256, SCRIPT_LINE_SIZE = 160 };
@@ -761,6 +766,58 @@ static void script_spawn_task(void)
     fprintf(stderr, "SMOKE HUMAN spawned index=%d\n", createhuman(&at.x, &rot[0].x, 1));
 }
 
+/* The sounds that play now. The swap calls this in each frame, so a short sound between two steps is not lost. */
+static uint8_t script_heard[SR_SOUND_BUFFERS];
+
+static void script_sounds_sample(void)
+{
+    int i;
+
+    for (i = 0; i < cl_data_audio_sound_count; i++)
+        if ((unsigned)cl_data_audio_sounds[i].buffer < SR_SOUND_BUFFERS)
+            script_heard[cl_data_audio_sounds[i].buffer] = 1;
+}
+
+static const char *script_key;
+static int script_hand, script_result;
+
+/* On the main thread: was the sound script_key heard? */
+static void script_heard_task(void)
+{
+    const int sound = asset_registry_find_key(asset_core_registry(ASSET_KIND_SOUND), script_key);
+
+    script_result = sound >= 0 && script_heard[sound];
+    fprintf(stderr, "SMOKE script heard %s number=%d %s\n", script_key, sound, script_result ? "yes" : "no");
+    if (sound >= 0)
+        script_heard[sound] = 0;
+}
+
+/* On the main thread: put a new item of a mod in a hand of the local human. */
+static void script_give_task(void)
+{
+    static const vec3 rot[3] = {{1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}};
+    const int human = script_player()->human_id;
+    char mod[SCRIPT_LINE_SIZE], *name;
+    int type, item;
+
+    script_result = 0;
+    strcpy(mod, script_key);
+    name = strchr(mod, ':');
+    if (human < 0 || name == NULL)
+        return;
+    *name++ = 0;
+    type = item_mods_find(mod, name);
+    if (type < 0) {
+        fprintf(stderr, "SMOKE script give: no item %s\n", script_key);
+        return;
+    }
+    while (sr_humans[human].inventory[script_hand].count > 0)
+        deleteitem(sr_humans[human].inventory[script_hand].items[0]);
+    item = (int)createitem(type, &sr_humans[human].bones[2].pos, NULL, rot);
+    script_result = item >= 0 && linkitem((uint32_t)item, UINT32_MAX, human, script_hand);
+    fprintf(stderr, "SMOKE script give %s type=%d item=%d hand=%d ok=%d\n", script_key, type, item, script_hand, script_result);
+}
+
 /* The bit mask of a list of keys such as w+space, or -1 when a name is not known. */
 static int script_key_mask(const char *list)
 {
@@ -788,6 +845,8 @@ static int script_key_mask(const char *list)
             mask |= 64;
         else if (!strcmp(word, "shift"))
             mask |= 128;
+        else if (!strcmp(word, "fire"))
+            mask |= SCRIPT_HELD_FIRE;
         else
             return -1;
     }
@@ -956,6 +1015,14 @@ static int script_read(const char *path)
                 step->every = 0;
         } else if (!strcmp(step->word, "hold") && *text != 0 && script_key_mask(text) >= 0) {
             step->b = (float)script_key_mask(text);
+        } else if (!strcmp(step->word, "give")) {
+            if (sscanf(text, "%79s %d", step->text, &step->count) != 2 || strchr(step->text, ':') == NULL || step->count < 0 || step->count > 1) {
+                fprintf(stderr, "SMOKE script: line %d is not a step of the grammar\n", number);
+                fclose(file);
+                return 0;
+            }
+        } else if (!strcmp(step->word, "heard") && strchr(text, ':') != NULL && strchr(text, ' ') == NULL && strlen(text) < 80) {
+            strcpy(step->text, text);
         } else if (!strcmp(step->word, "mark") && *text != 0 && strlen(text) < 40 && strpbrk(text, "/\\: ") == NULL) {
             strcpy(step->text, text);
         } else if (!strcmp(step->word, "record") && (!strcmp(text, "stop") || (sscanf(text, "start %d", &step->count) == 1 && step->count >= 1 &&
@@ -998,6 +1065,13 @@ static int script(void)
                 return 0;
         } else if (!strcmp(step->word, "hold")) {
             InterlockedExchange(&script_held_request, (LONG)step->b);
+        } else if (!strcmp(step->word, "give") || !strcmp(step->word, "heard")) {
+            script_key = step->text;
+            script_hand = step->count;
+            if (!run_on_main(!strcmp(step->word, "give") ? script_give_task : script_heard_task))
+                return 0;
+            if (!script_result)
+                return fail(!strcmp(step->word, "give") ? "the item did not go in the hand" : "the sound did not play");
         } else if (!strcmp(step->word, "mark")) {
             strcpy(script_mark_name, step->text);
             frame_log_phase++;

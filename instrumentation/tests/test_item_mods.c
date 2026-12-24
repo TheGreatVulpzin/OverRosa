@@ -69,6 +69,65 @@ static void make_mod(const char *id, const char *file, const char *items)
     write_file(path, items);
 }
 
+/* The gun that a magazine sound belongs to: the nearest gun in a hand. */
+static void test_reload_gun(int new_gun)
+{
+    Item saved[4];
+    vec3 place = {10.0f, 5.0f, 10.0f};
+    int i;
+
+    memcpy(saved, sr_items, sizeof saved);
+    memset(sr_items, 0, sizeof saved);
+    check("no item, no gun", item_mods_reload_gun(&place) == -1);
+    for (i = 0; i < 4; i++) {
+        sr_items[i].active = 1;
+        sr_items[i].parent_human = i;
+        sr_items[i].parent_item = -1;
+        sr_items[i].pos = place;
+    }
+    sr_items[0].type = new_gun;
+    sr_items[0].pos.x += 1.0f;
+    sr_items[1].type = ITEM_AK47;
+    sr_items[1].pos.x += 2.0f;
+    sr_items[2].type = ITEM_AK47; /* at the place, but in a pocket */
+    sr_items[2].parent_slot = 2;
+    sr_items[3].type = ITEM_KEY;  /* at the place, but not a gun */
+    check("the nearest gun in a hand", item_mods_reload_gun(&place) == new_gun);
+    sr_items[1].pos = place;
+    check("a gun of the base that is nearer", item_mods_reload_gun(&place) == ITEM_AK47);
+    place.x -= 10.0f;
+    check("a gun that is far away does not count", item_mods_reload_gun(&place) == -1);
+    memcpy(sr_items, saved, sizeof saved);
+}
+
+/* A magazine of a mod sits at its own place in the gun, in the axes of the gun. A magazine of the base keeps its place. */
+static void test_mount(int gun, int magazine)
+{
+    static const vec3 turned[3] = {{0.0f, 0.0f, -1.0f}, {0.0f, 1.0f, 0.0f}, {1.0f, 0.0f, 0.0f}};
+    Item saved[3];
+    int i;
+
+    memcpy(saved, sr_items, sizeof saved);
+    memset(sr_items, 0, sizeof saved);
+    for (i = 0; i < 3; i++) {
+        sr_items[i].active = 1;
+        sr_items[i].time_to_live = 1000;
+        sr_items[i].parent_human = i == 0 ? 0 : -1;
+        sr_items[i].parent_slot = i == 0 ? 3 : 0;
+        sr_items[i].parent_item = i == 0 ? -1 : 0;
+    }
+    sr_items[0].type = gun;
+    sr_items[0].pos = (vec3){10.0f, 5.0f, 10.0f};
+    memcpy(sr_items[0].rot, turned, sizeof turned);
+    sr_items[1].type = magazine;
+    sr_items[2].type = ITEM_AK47_MAGAZINE;
+    itemsimulation();
+    check("a magazine sits at its mount", fabsf(sr_items[1].pos.x - 10.3f) < 0.0001f && fabsf(sr_items[1].pos.y - 4.8f) < 0.0001f &&
+                                              fabsf(sr_items[1].pos.z - 9.9f) < 0.0001f);
+    check("a magazine of the base sits below the center", sr_items[2].pos.x == 10.0f && sr_items[2].pos.y == 4.9375f && sr_items[2].pos.z == 10.0f);
+    memcpy(sr_items, saved, sizeof saved);
+}
+
 static void test_reload(void)
 {
     const char *ids[2] = {"guns", "tools"};
@@ -81,8 +140,8 @@ static void test_reload(void)
     base_before = sr_itemtypes[ITEM_AK47];
     make_mod("guns", "all.ini",
              "[ak_x]\ntitle=AK X\nmass=3.5\nsize=0.0625,0.09375,0.625\ngun=1\nfire_delay=9\nbullet_type=0\nbullet_speed=10\nammo=25\n"
-             "spread=0.03\nmuzzle=0,0,-0.6\nprice=777\nshop=1\nmodel=ak_x\n"
-             "[ak_x_mag]\nmass=0.5\nsize=0.0625,0.125,0.25\nammo=25\nfits_in=ak_x, AK-47 , nothing_here\n");
+             "spread=0.03\nmuzzle=0,0,-0.6\nprice=777\nshop=1\nmodel=ak_x\nflash=none\n"
+             "[ak_x_mag]\nmass=0.5\nsize=0.0625,0.125,0.25\nammo=25\nfits_in=ak_x, AK-47 , nothing_here\nmount=0.1,-0.2,0.3\n");
     make_mod("tools", "knives.ini", "[knife]\nmass=0.4\nsize=0.05,0.02,0.2\nprice=15\n"
              "[pea]\nmass=0.2\nsize=0.05,0.05,0.3\ngun=1\nbullet_speed=20\nbullet_mass=0.01\nbullet_drag=0.004\nbullet_caliber=0.008\nbullet_length=0.03\n");
     check("two mods are set", asset_mods_set(ids, 2) == 2);
@@ -108,7 +167,12 @@ static void test_reload(void)
     check("a name with no title is the title", strcmp(sr_itemtypes[knife].name, "knife") == 0);
     check("the base types do not change", memcmp(&base_before, &sr_itemtypes[ITEM_AK47], offsetof(ItemType, fits_in)) == 0);
     check("a type with no model file has no model number", item_mods_model(ak) == -1 && item_mods_texture(ak) == -1);
-    check("a base type has no model of a mod", item_mods_model(ITEM_AK47) == -1 && item_mods_sound_fire(ITEM_KEY) == -1);
+    check("a base type has no model of a mod", item_mods_model(ITEM_AK47) == -1 && item_mods_sound_fire(ITEM_KEY) == -1 &&
+                                                      item_mods_sound_reload(ITEM_AK47) == -1 && item_mods_sound_reload(-1) == -1);
+    test_reload_gun(ak);
+    test_mount(ak, item_mods_find("guns", "ak_x_mag"));
+    check("a flash of a mod can be off", item_mods_flash(ak) == ITEM_FLASH_NONE && item_mods_flash(knife) == -1 && item_mods_flash(ITEM_AK47) == -1);
+    check("only a type of a mod has a mount", item_mods_mount(ITEM_AK47) == NULL && item_mods_mount(knife)->y == -0.0625f);
 
     {
         const int pea = item_mods_find("tools", "pea");

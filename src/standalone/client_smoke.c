@@ -82,12 +82,22 @@ static void (__cdecl *swap_window)(void *);
 static unsigned (__cdecl *mouse_state)(int *, int *);
 static const uint8_t *(__cdecl *keyboard_state)(int *);
 static int (__cdecl *push_event)(SmokeEvent *);
-/* Keys that a script holds: bit 0 W, 1 A, 2 S, 3 D, 4 space, 5 key 1 (first team), 6 R (spawn), 7 shift (run). */
+/* Keys that a script holds: bit 0 W, 1 A, 2 S, 3 D, 4 space, 5 key 1 (first team), 6 R (spawn, reload), 7 shift (run, other hand),
+ * 8 the left mouse button (fire). */
 static volatile LONG script_held;
 /* The script thread asks for the held keys here. The main thread copies the value to script_held at the start of each swap, so a key changes at the
  * same border of a frame in every run. A change that the script thread made at any time would reach the poll of the input of the next frame, or only
  * the one after it, by chance. */
 static volatile LONG script_held_request;
+enum { SCRIPT_HELD_FIRE = 256 };
+static void script_sounds_sample(void);
+
+/* The mouse buttons that a scenario or a script holds. */
+static unsigned held_buttons(void)
+{
+    return (unsigned)InterlockedCompareExchange(&buttons, 0, 0) |
+           ((InterlockedCompareExchange(&script_held, 0, 0) & SCRIPT_HELD_FIRE) ? 1u : 0u);
+}
 static volatile LONG extra_key, relative_x, relative_y, sound_calls, observe_fire, peak_sounds;
 /* The game does not read these paths, only the smoke driver does, so they do not need the 260 characters of MAX_PATH. */
 #define SMOKE_PATH_MAX 1024
@@ -290,6 +300,7 @@ void __cdecl SDL_GL_SwapWindow(void *window)
         bench_swap_start = now;
     }
     InterlockedExchange(&script_held, InterlockedCompareExchange(&script_held_request, 0, 0));
+    script_sounds_sample();
     if (main_task) {
         void (*function)(void) = main_task;
 
@@ -357,7 +368,7 @@ uint32_t __cdecl SDL_GetMouseState(int *x, int *y)
     if (!smoke_active()) return 0;
     if (x) *x = (int)InterlockedCompareExchange(&mouse_x, 0, 0);
     if (y) *y = (int)InterlockedCompareExchange(&mouse_y, 0, 0);
-    return (unsigned)InterlockedCompareExchange(&buttons, 0, 0);
+    return held_buttons();
 }
 
 const uint8_t *__cdecl SDL_GetKeyboardState(int *count)

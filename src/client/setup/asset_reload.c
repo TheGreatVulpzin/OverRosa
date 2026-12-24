@@ -25,6 +25,13 @@ int item_shot_sound(int type)
     return sound >= 0 && registry_number_loaded(ASSET_KIND_SOUND, sound) ? sound : -1;
 }
 
+int item_reload_sound(const vec3 *place)
+{
+    const int sound = item_mods_sound_reload(item_mods_reload_gun(place));
+
+    return sound >= 0 && registry_number_loaded(ASSET_KIND_SOUND, sound) ? sound : -1;
+}
+
 int asset_reload_changed(void)
 {
     /* The item types come first: the files of a new item are found through the registries that the session just built. */

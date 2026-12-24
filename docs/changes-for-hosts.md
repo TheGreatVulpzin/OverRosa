@@ -128,3 +128,14 @@ What the server must do: copy the new files, build with `SR_OVERROSA_TABLES` if 
 - New chunk `SPRG` (spring bones) in `media_check.c`, and `src/common/skin_spring.c`. The client runs it. A host needs only the check, which `media_check_csm` does. An older reader skips the chunk.
 - New optional chunk `SPLM` (2026-12-19): one angle in degrees for each chain of SPRG (0 for the default of 70, else 5 to 120), the largest turn of the chain from its rest shape. `media_check_csm` checks it (it needs SPRG and the same chain count). An older reader skips it, and the wire protocol does not change. `tools/skin_spring.py` removes an old SPLM when it writes new chains.
 - SPRG holds up to 64 chains and up to 32 colliders (spheres fixed to joints). Each chain has a mask of the colliders that it hits. `tools/skin_spring.py` writes it, from VRM data or from a small text file. The client limits the turn of a segment to 70 degrees from rest. This is in the client only, so the chunk keeps its layout.
+
+## S3: the key sound_reload
+
+- An item record has a new key `sound_reload` (the name of a sound of the mod), a key of the gun. The client plays it when a magazine goes in or out of the gun. `ItemRecord` in `item_records.h` has a new field with this name.
+- The server does nothing with it: it sends the same sound event as before, and no packet changes. A host with the old `item_records.c` does not know the key and refuses the record, so it needs the new file before it offers a mod with the key.
+
+## S3: the keys mount and flash
+
+- An item record has two new keys. `mount` is the place of the item in the item that holds it (a magazine in a gun). `flash` is a picture for the muzzle flash of a gun, or `none`. `ItemRecord` has two new fields with these names. A record with no `mount` has the place of the base, 0, -0.0625, 0.
+- No packet changes. A host needs the new `item_records.c` before it offers a mod with one of the keys.
+- A game server that simulates the items must use the same place: see `item_follow` in `src/game/item_physics.c` and `item_mods_mount`.

@@ -1,0 +1,52 @@
+# The two guns of examples/demo-guns in the Demo: the local human holds each one, loads it, fires it, and unloads it. The step heard checks the
+# four sounds of the mod. Build the mod first, turn it on, and run:
+#   python -I tools/pack_mod.py examples/demo-guns work/demo_files/overrosa/mods --force
+#   write the line demo.guns in work/demo_files/overrosa/mods/active.txt
+#   python -I tools/smoke_script.py tools/smoke/demo_guns.txt --game work/orig_game --files work/demo_files
+
+click Demo
+wait 60
+give demo.guns:nail_gun 0
+give demo.guns:nail_strip 1
+wait 40
+shot nail_first
+freecam 120 1.6 0.2
+wait 10
+shot nail_side
+view first
+keys shift+r 6
+wait 20
+heard demo.guns:nail_reload
+shot nail_loaded
+aim
+wait 40
+keys fire 40 nail_fire 8
+heard demo.guns:nail_gun
+freecam 90 1.4 0.1
+wait 5
+shot nail_side_loaded
+view first
+wait 90
+keys shift+r 6
+wait 20
+heard demo.guns:nail_reload
+give demo.guns:toy_blaster 0
+give demo.guns:toy_darts 1
+wait 40
+shot toy_first
+freecam 120 1.6 0.2
+wait 10
+shot toy_side
+view first
+keys shift+r 6
+wait 20
+heard demo.guns:toy_reload
+keys fire 40 toy_fire 8
+heard demo.guns:toy_blaster
+freecam 90 1.4 0.1
+wait 5
+shot toy_side_loaded
+freecam -90 1.4 0.1
+wait 5
+shot toy_other_side
+leave

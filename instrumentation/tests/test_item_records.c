@@ -82,6 +82,27 @@ static void test_fits_in(void)
     check("fits_in that is empty is refused", parse_as("[a]\nmass=1\nsize=1,1,1\nfits_in=\n", 0, &parse) == 0);
 }
 
+static void test_sounds(void)
+{
+    ItemParse parse;
+
+    check("the two sounds are read", parse_as("[a]\nmass=1\nsize=1,1,1\nsound_fire=bang\nsound_reload=clack\n", 1, &parse) == 1 &&
+                                         strcmp(records[0].sound_fire, "bang") == 0 && strcmp(records[0].sound_reload, "clack") == 0);
+    check("a sound of another mod is refused", parse_as("[a]\nmass=1\nsize=1,1,1\nsound_reload=other:clack\n", 0, &parse) == 0);
+}
+
+static void test_mount_and_flash(void)
+{
+    ItemParse parse;
+
+    check("no mount is the place of the base", parse_as("[a]\nmass=1\nsize=1,1,1\n", 0, &parse) == 1 && records[0].mount[0] == 0.0f &&
+                                                   records[0].mount[1] == -0.0625f && records[0].mount[2] == 0.0f && records[0].flash[0] == 0);
+    check("a mount and a flash are read", parse_as("[a]\nmass=1\nsize=1,1,1\nmount=0.5,0,-1\nflash=none\n[b]\nmass=1\nsize=1,1,1\n", 1, &parse) == 2 &&
+                                              records[0].mount[0] == 0.5f && records[0].mount[1] == 0.0f && records[0].mount[2] == -1.0f &&
+                                              strcmp(records[0].flash, "none") == 0 && records[1].mount[1] == -0.0625f && records[1].flash[0] == 0);
+    check("a mount that is far away is refused", parse_as("[a]\nmass=1\nsize=1,1,1\nmount=0,0,5\n", 0, &parse) == 0);
+}
+
 static void test_own_bullet(void)
 {
     ItemParse parse;
@@ -209,6 +230,8 @@ int main(void)
 {
     test_two_sections();
     test_fits_in();
+    test_sounds();
+    test_mount_and_flash();
     test_own_bullet();
     test_client_group();
     test_shared_text();
