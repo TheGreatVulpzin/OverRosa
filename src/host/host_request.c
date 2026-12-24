@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "json_read.h"
+#include "mod_records.h"
 
 #ifdef _WIN32
 #define host_stricmp _stricmp
@@ -95,7 +96,7 @@ static int parse_names(JsonParser *p, int (*bit_of)(const char *name), int *bits
     }
 }
 
-/* The object "kinds": texture, sound, model, map and items lists. */
+/* The object "kinds": texture, sound, model, map and content lists. */
 static int parse_kinds(JsonParser *p, int *kinds)
 {
     int first = 1, seen = 0;
@@ -125,7 +126,7 @@ static int parse_kinds(JsonParser *p, int *kinds)
             bit = 4;
         else if (strcmp(key, "map") == 0)
             bit = 8;
-        else if (strcmp(key, "items") == 0)
+        else if (strcmp(key, MOD_FOLDER) == 0)
             bit = 16;
         if (bit == 0) {
             if (!json_skip(p))

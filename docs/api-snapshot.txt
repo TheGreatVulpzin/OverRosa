@@ -9,6 +9,7 @@ src/common/content_limits.h :: define CONTENT_BLOCK_TRAILER_BYTES :: #define CON
 src/common/content_limits.h :: define CONTENT_BODY_GROUPS :: #define CONTENT_BODY_GROUPS 16
 src/common/content_limits.h :: define CONTENT_BODY_VARIANTS :: #define CONTENT_BODY_VARIANTS 16
 src/common/content_limits.h :: define CONTENT_BUDGET_MS :: #define CONTENT_BUDGET_MS 1000
+src/common/content_limits.h :: define CONTENT_BULLET_TYPES_BASE :: #define CONTENT_BULLET_TYPES_BASE 4
 src/common/content_limits.h :: define CONTENT_CITY_BUILDINGS :: #define CONTENT_CITY_BUILDINGS 1024
 src/common/content_limits.h :: define CONTENT_CITY_PLACES :: #define CONTENT_CITY_PLACES 1024
 src/common/content_limits.h :: define CONTENT_CITY_ROLES :: #define CONTENT_CITY_ROLES CONTENT_CITY_BUILDINGS
@@ -43,6 +44,7 @@ src/common/content_limits.h :: define CONTENT_MODEL_TABLE_SKIN :: #define CONTEN
 src/common/content_limits.h :: define CONTENT_MODEL_VEHICLE_FIRST :: #define CONTENT_MODEL_VEHICLE_FIRST (CONTENT_MODEL_REGISTRY_END + CONTENT_HUMAN_MODELS_EXTRA)
 src/common/content_limits.h :: define CONTENT_MOD_BYTES :: #define CONTENT_MOD_BYTES (256u * 1024u * 1024u)
 src/common/content_limits.h :: define CONTENT_MOD_FILES :: #define CONTENT_MOD_FILES 65536
+src/common/content_limits.h :: define CONTENT_NEW_BULLET_TYPES :: #define CONTENT_NEW_BULLET_TYPES 252
 src/common/content_limits.h :: define CONTENT_NEW_ITEM_TYPES :: #define CONTENT_NEW_ITEM_TYPES (CONTENT_ITEM_TYPES_WIRE - CONTENT_ITEM_TYPES_BASE)
 src/common/content_limits.h :: define CONTENT_NEW_VEHICLE_TYPES :: #define CONTENT_NEW_VEHICLE_TYPES 64
 src/common/content_limits.h :: define CONTENT_OBJECTS :: #define CONTENT_OBJECTS 2048
@@ -55,7 +57,6 @@ src/common/content_limits.h :: define CONTENT_SCENE_BURST :: #define CONTENT_SCE
 src/common/content_limits.h :: define CONTENT_SCENE_PER_SECOND :: #define CONTENT_SCENE_PER_SECOND 60
 src/common/content_limits.h :: define CONTENT_SESSION_FILES :: #define CONTENT_SESSION_FILES 65536
 src/common/content_limits.h :: define CONTENT_SHADOW_VERTICES :: #define CONTENT_SHADOW_VERTICES 1048576
-src/common/content_limits.h :: define CONTENT_SHOP_LABEL_SIZE :: #define CONTENT_SHOP_LABEL_SIZE 32
 src/common/content_limits.h :: define CONTENT_SKIN_BODIES :: #define CONTENT_SKIN_BODIES 8
 src/common/content_limits.h :: define CONTENT_SKIN_HUMANS :: #define CONTENT_SKIN_HUMANS 16
 src/common/content_limits.h :: define CONTENT_SKIN_PARTS :: #define CONTENT_SKIN_PARTS 32

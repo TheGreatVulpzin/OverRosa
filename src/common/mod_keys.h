@@ -1,0 +1,142 @@
+/* The table of the keys of a mod. One row (ModKey) says all about one key: its name, the kind of value, the unit, the limits, the default,
+ * the side that gets it, the field of the record and a line of text. The reader (mod_records.h), the check of the host, the documentation
+ * and the tests go through these rows, so a new key is one new row and no new code.
+ *
+ *   a new key        a row in the group of its part, and a field in the record
+ *   a new part       a group of rows (mod_parts.h), and a line in the list of groups of each type that takes it
+ *   a new type       a ModType, and a line in mod_types.c
+ *   a new unit       a line in the table of units in mod_keys.c
+ *
+ * The code has no dependency on the game.
+ */
+#ifndef SR_MOD_KEYS_H
+#define SR_MOD_KEYS_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "mod_message.h"
+#include "mod_names.h"
+
+/* The version of the format of the files of a mod: the key "format" of mod.ini. */
+#define MOD_FORMAT 2
+
+typedef enum ModKeyKind {
+    MOD_KEY_NUMBER, /* float. With a unit: 1.5m, 400m/s, 90deg */
+    MOD_KEY_WHOLE,  /* int */
+    MOD_KEY_TIME,   /* int, in ticks: 10s, 350ms, 6 */
+    MOD_KEY_VEC3,   /* float[3]: x, y, z */
+    MOD_KEY_YES_NO, /* int: yes, no */
+    MOD_KEY_CHOICE, /* int, the place in "words" */
+    MOD_KEY_WORDS,  /* a text with one or more of "words" */
+    MOD_KEY_TEXT,   /* a text for the player: printable ASCII */
+    MOD_KEY_POINT,  /* the name of a point of the thing */
+    MOD_KEY_FILE,   /* the name of a file of the mod, with no folder and no extension. "target" says the folder */
+    MOD_KEY_NAME,   /* the name of a thing: <name>, <mod id>:<name> or base:<name>. "target" says the kind of thing */
+    MOD_KEY_NAMES,  /* a list of names. "max" is the most names. mod_list_next reads it */
+    MOD_KEY_CUSTOM  /* "read" takes the value */
+} ModKeyKind;
+
+typedef enum ModUnit { MOD_UNIT_NONE, MOD_UNIT_TIME, MOD_UNIT_SPEED, MOD_UNIT_LENGTH, MOD_UNIT_MASS, MOD_UNIT_ANGLE, MOD_UNIT_COUNT } ModUnit;
+
+#define MOD_KEY_NEEDED 1u /* a section with no such key is an issue */
+#define MOD_KEY_SERVER 2u /* only the server gets the value. The file that a client gets does not have the key */
+#define MOD_KEY_BASE 4u   /* MOD_KEY_FILE: base:<name> is good too */
+
+/* Read the value of a key of the kind MOD_KEY_CUSTOM. "field" is the place that the row names. "name" is the whole key, and "part" is the text
+ * in the place of <name>, or an empty text. Return 1, or 0 for a wrong value. An empty "why" then gives the usual text with "expected". */
+typedef int (*ModKeyRead)(void *field, const char *name, const char *part, const char *value, char *why, size_t why_size);
+
+typedef struct ModKey {
+    /* One name, or a family of names with one <...>: "point.<name>", "<event>_effect", "hit<n>". <n> takes digits only. */
+    const char *name;
+    ModKeyKind kind;
+    ModUnit unit;
+    size_t offset; /* in the struct of the group */
+    size_t size;   /* the room of a text */
+    double min, max; /* in the unit of the game: ticks, meters for each tick */
+    unsigned flags;
+    ModTarget target;
+    const char *const *words; /* ends with NULL */
+    const char *standard;     /* the value of a section with no such key, as a mod writes it. NULL: zero, or an empty text */
+    const char *expected;     /* MOD_KEY_CUSTOM: the words after "expected" */
+    ModKeyRead read;
+    const char *help;
+} ModKey;
+
+/* The rows of one part, and the place of its struct in the record. More than one type can list the same rows. */
+typedef struct ModKeyGroup {
+    const ModKey *keys;
+    int count;
+    size_t base;
+} ModKeyGroup;
+
+#define MOD_KEYS_MAX 256 /* the keys of one type */
+#define MOD_NAME_SIZE 64
+#define MOD_TITLE_SIZE 32
+#define MOD_LINE_MAX 255
+
+struct ModType;
+
+/* The keys that a section has. A key has the number of its place in the type: the groups in order, and the rows of a group in order. */
+typedef struct ModSeen {
+    const struct ModType *type;
+    uint32_t bits[MOD_KEYS_MAX / 32];
+    int client; /* the reader is a client, so the record has no value of the server */
+} ModSeen;
+
+typedef struct ModType {
+    const char *name; /* the value of the key "type" */
+    size_t record_size;
+    int max_sections; /* of one file */
+    int max_records;  /* of all the mods together */
+    const ModKeyGroup *groups;
+    int group_count;
+    /* The rules between keys, after the last key of a section. Return 1, or 0 with a text in "why". May be NULL. */
+    int (*finish)(void *record, const ModSeen *seen, char *why, size_t why_size);
+    const char *help;
+} ModType;
+
+/* Every record starts with its name, char name[MOD_NAME_SIZE]. The reader fills it from the header of the section. */
+
+/* The types in one list (mod_types.c). */
+int mod_type_count(void);
+const ModType *mod_type_at(int number);
+const ModType *mod_type_find(const char *name);
+
+/* The keys of a type. "base" gets the place of the group in the record, and may be NULL. */
+int mod_key_count(const ModType *type);
+const ModKey *mod_key_at(const ModType *type, int number, size_t *base);
+/* The number of the key that takes a name (no case), or -1. A plain name wins over a family. "part" gets the text in the place of <...>. */
+int mod_key_find(const ModType *type, const char *name, char *part, size_t part_size);
+
+void mod_seen_add(ModSeen *seen, int number);
+/* Say if the section has the key. For a family: if it has one of them. "name" is the name in the row. */
+int mod_seen(const ModSeen *seen, const char *name);
+/* Say if the record has a value from the key. A client sees a key of the server and drops its value. */
+int mod_has_value(const ModSeen *seen, const char *name);
+/* The name in the row of the first key of the section that starts with "prefix", or NULL. */
+const char *mod_seen_prefix(const ModSeen *seen, const char *prefix);
+
+/* Read a value into the field of a key. Return 1, or 0 with a text in "why". */
+int mod_key_read(const ModKey *key, void *group, const char *name, const char *part, const char *value, char *why, size_t why_size);
+
+/* The words after "expected" for the value of a key. */
+void mod_key_expected(const ModKey *key, char *out, size_t size);
+
+/* A limit of a key as a mod writes it: "10s", "6000m/s", "0.5". */
+void mod_key_limit(const ModKey *key, double value, char *out, size_t size);
+
+/* The name of a kind, for a list of the keys. */
+const char *mod_key_kind_name(ModKeyKind kind);
+
+/* yes or no. Return 1 or 0, or -1 for another text. mod.ini uses it too. */
+int mod_yes_no(const char *text);
+
+/* Three numbers with commas between them, each from "min" to "max". Return 1 when the text is good. */
+int mod_read_vec3(const char *text, ModUnit unit, double min, double max, float out[3]);
+
+/* A number from "min" to "max". Return 1 when the text is good. */
+int mod_read_number(const char *text, ModUnit unit, double min, double max, double *out);
+
+#endif /* SR_MOD_KEYS_H */

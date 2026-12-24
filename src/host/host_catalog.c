@@ -7,12 +7,12 @@
 
 #include "asset_core.h"
 #include "asset_slots.h"
-#include "content_file.h"
 #include "files.h"
 #include "host_request.h"
 #include "map_check.h"
-#include "item_records.h"
 #include "media_check.h"
+#include "mod_records.h"
+#include "body_records.h"
 #include "sha256.h"
 #include "utf8.h"
 
@@ -86,18 +86,22 @@ static void issue(HostCatalog *catalog, const char *format, const char *a, const
 
 /* ---- the content of a file ---- */
 
-/* 1 when the file is a building of version 11, a city of version 7 or a block of version 3, the formats of API 2 (docs/modular.md, S5b). */
-static int uses_api_two(const char *path, const unsigned char *data, size_t size)
+/* The API that a client must have to read a file: 2 for a building of version 11, a city of version 7 or a block of version 3 (docs/modular.md,
+ * S5b), 3 for a file of records, and 1 for each other file. */
+static int api_of(const char *path, const unsigned char *data, size_t size)
 {
     const AssetSlot *slot = asset_slot_of_path(path);
     uint32_t version;
 
     if (slot == NULL || size < 4)
-        return 0;
+        return 1;
+    if (host_stricmp(slot->extension, ".ini") == 0)
+        return 3;
     version = (uint32_t)data[0] | (uint32_t)data[1] << 8 | (uint32_t)data[2] << 16 | (uint32_t)data[3] << 24;
-    return (host_stricmp(slot->extension, ".sbb") == 0 && version == 11u) ||
-           (host_stricmp(slot->extension, ".sbc") == 0 && version == 7u) ||
-           (host_stricmp(slot->extension, ".sbl") == 0 && version == 3u);
+    return (host_stricmp(slot->extension, ".sbb") == 0 && version == 11u) || (host_stricmp(slot->extension, ".sbc") == 0 && version == 7u) ||
+                   (host_stricmp(slot->extension, ".sbl") == 0 && version == 3u)
+               ? 2
+               : 1;
 }
 
 /* The text of a check of records: the line and the reason when the check gives them. */
@@ -122,11 +126,8 @@ const char *host_content_reason(const char *path, const unsigned char *data, siz
         return media_check_wav(data, size);
     if (host_stricmp(slot->extension, ".csm") == 0)
         return media_check_csm(data, size, NULL);
-    if (host_stricmp(slot->extension, ".ini") == 0) {
-        if (host_stricmp(slot->folder, CONTENT_FOLDER) == 0)
-            return records_reason(content_check((const char *)data, size, why, why_size), why);
-        return records_reason(item_records_check((const char *)data, size, why, why_size), why);
-    }
+    if (host_stricmp(slot->extension, ".ini") == 0)
+        return records_reason(mod_records_check((const char *)data, size, why, why_size), why);
     if (host_stricmp(slot->extension, ".sbl") == 0)
         return map_check_block(data, size);
     if (host_stricmp(slot->extension, ".sbb") == 0)
@@ -179,8 +180,8 @@ typedef struct Scan {
     int deep;
 } Scan;
 
-/* The path of a file of item records: a file with the extension .ini in a folder that is called items. */
-static int is_item_file(const char *path)
+/* The path of a file of records: a file with the extension .ini in a folder that is called content. */
+static int is_record_file(const char *path)
 {
     const size_t length = strlen(path);
     char folder[OFFER_PATH_SIZE];
@@ -194,13 +195,12 @@ static int is_item_file(const char *path)
     memcpy(folder, path, (size_t)(slash - path));
     folder[slash - path] = 0;
     before = strrchr(folder, '/');
-    return host_stricmp(before != NULL ? before + 1 : folder, "items") == 0 ||
-           host_stricmp(before != NULL ? before + 1 : folder, CONTENT_FOLDER) == 0;
+    return host_stricmp(before != NULL ? before + 1 : folder, MOD_FOLDER) == 0;
 }
 
-/* Cut the server group out of the bytes of a file of item records. The memory of "data" is freed and the new bytes are
+/* Cut the keys of the server out of the bytes of a file of records. The memory of "data" is freed and the new bytes are
  * returned, or NULL when the memory fails. */
-static unsigned char *shared_item_bytes(unsigned char *data, size_t *size)
+static unsigned char *shared_record_bytes(unsigned char *data, size_t *size)
 {
     unsigned char *out = (unsigned char *)malloc(*size + 1);
     int length;
@@ -209,7 +209,7 @@ static unsigned char *shared_item_bytes(unsigned char *data, size_t *size)
         free(data);
         return NULL;
     }
-    length = item_records_shared_text((const char *)data, *size, (char *)out, *size + 1);
+    length = mod_records_shared((const char *)data, *size, (char *)out, *size + 1);
     free(data);
     if (length < 0) {
         free(out);
@@ -223,8 +223,8 @@ unsigned char *host_read_for_client(const HostFs *fs, const char *path, size_t m
 {
     unsigned char *data = fs->read_file(fs->context, path, max, size);
 
-    if (data != NULL && is_item_file(path))
-        data = shared_item_bytes(data, size);
+    if (data != NULL && is_record_file(path))
+        data = shared_record_bytes(data, size);
     return data;
 }
 
@@ -239,15 +239,8 @@ static int needs_of(const char *path, const unsigned char *data, size_t size)
         return 0;
     if (host_stricmp(slot->extension, ".csm") == 0)
         return media_check_csm(data, size, &view) == NULL && view.have_skin ? HOST_FEATURE_SKIN : 0;
-    if (host_stricmp(slot->folder, CONTENT_FOLDER) == 0 && host_stricmp(slot->extension, ".ini") == 0) {
-        char *text = malloc(size + 1);
-        int sections = 0;
-
-        if (text != NULL)
-            content_filter((const char *)data, size, CONTENT_TYPE_BODY, text, size + 1, &sections, NULL);
-        free(text);
-        return sections > 0 ? HOST_FEATURE_BODY : 0;
-    }
+    if (host_stricmp(slot->extension, ".ini") == 0)
+        return mod_records_sections(&mod_type_body, (const char *)data, size) > 0 ? HOST_FEATURE_BODY : 0;
     return 0;
 }
 
@@ -258,7 +251,7 @@ static int file_add(Scan *scan, const char *relative, const char *full)
     unsigned char *data;
     size_t size;
     char hash[65];
-    int needs;
+    int needs, api;
 
     if (!asset_path_is_slot(relative)) {
         issue(scan->catalog, "%s: %s: not a mod file, ignored", mod->folder, relative);
@@ -282,12 +275,9 @@ static int file_add(Scan *scan, const char *relative, const char *full)
         issue(scan->catalog, "%s: %s: wrong file type", mod->folder, relative);
         return 0;
     }
-    /* A file with chunks is read only by API 2. The mod must say so, or an older client would take the file for a broken one. */
-    if (uses_api_two(relative, data, size) && mod->min_api < 2) {
-        free(data);
-        issue(scan->catalog, "%s: %s: requires min_api=2 in mod.ini", mod->folder, relative);
-        return 0;
-    }
+    api = api_of(relative, data, size);
+    if (api > mod->min_api)
+        mod->min_api = api;
     if (scan->deep) {
         char why[HOST_ISSUE_SIZE];
         const char *problem = host_content_reason(relative, data, size, why, sizeof why);
@@ -301,8 +291,8 @@ static int file_add(Scan *scan, const char *relative, const char *full)
             return 0;
         }
     }
-    if (is_item_file(relative)) {
-        data = shared_item_bytes(data, &size);
+    if (is_record_file(relative)) {
+        data = shared_record_bytes(data, &size);
         if (data == NULL) {
             issue(scan->catalog, "%s: %s: out of memory", mod->folder, relative);
             return 0;
@@ -513,31 +503,25 @@ static void apply_url_override(HostCatalog *catalog, HostMod *mod, const HostMod
     }
 }
 
-/* Read the manifest and the files of one folder. Return 1 when the mod joins the catalog. */
 /* Read mod.ini and check its values. "text" is changed. Return 1, or 0 with the reason in "why". */
 static int manifest_ok(char *text, ModManifest *manifest, const char *folder, char *why, size_t why_size)
 {
     if (!mod_manifest_parse(text, manifest)) {
         snprintf(why, why_size, "id, name or version too long (max %d, %d and %d bytes)", (int)sizeof manifest->id - 1,
                  (int)sizeof manifest->name - 1, (int)sizeof manifest->version - 1);
-    } else if (manifest->id[0] == 0 || manifest->name[0] == 0 || manifest->version[0] == 0) {
-        message_name(why, why_size, "missing key", manifest->id[0] == 0 ? "id" : manifest->name[0] == 0 ? "name" : "version", NULL);
-    } else if (strcmp(manifest->id, folder) != 0) {
-        char expected[MESSAGE_NAME_SIZE];
-
-        snprintf(expected, sizeof expected, "the folder name \"%s\"", folder);
-        message_value(why, why_size, "id", manifest->id, expected);
-    } else if (manifest->min_api < 1) {
-        snprintf(why, why_size, "min_api: missing or invalid value, expected a whole number from 1 to 1000");
-    } else if (!host_text_ok(manifest->name) || !host_text_ok(manifest->version)) {
+        return 0;
+    }
+    if (mod_manifest_problem(manifest, folder, why, why_size, NULL) != NULL)
+        return 0;
+    if (!host_text_ok(manifest->name) || !host_text_ok(manifest->version)) {
         message_value(why, why_size, host_text_ok(manifest->name) ? "version" : "name",
                       host_text_ok(manifest->name) ? manifest->version : manifest->name, "UTF-8 text with no control characters");
-    } else {
-        return 1;
+        return 0;
     }
-    return 0;
+    return 1;
 }
 
+/* Read the manifest and the files of one folder. Return 1 when the mod joins the catalog. */
 static int mod_add(HostCatalog *catalog, const HostFs *fs, const OfferLimits *limits, const char *folder_name, int deep,
                    const HostModOverride *overrides, int override_count)
 {
@@ -568,10 +552,6 @@ static int mod_add(HostCatalog *catalog, const HostFs *fs, const OfferLimits *li
         issue(catalog, "%s: mod.ini: %s", folder_name, problem);
         return 0;
     }
-    if (manifest.min_api > ASSET_API) {
-        issue(catalog, "%s: mod.ini: min_api: requires a newer version of OverRosa", folder_name, "");
-        return 0;
-    }
     snprintf(path, sizeof path, "%s/%s", catalog->root, folder_name);
     if (!entry_list(&root, fs, path))
         return 0;
@@ -596,7 +576,7 @@ static int mod_add(HostCatalog *catalog, const HostFs *fs, const OfferLimits *li
     snprintf(mod->name, sizeof mod->name, "%s", manifest.name);
     snprintf(mod->version, sizeof mod->version, "%s", manifest.version);
     mod->required = manifest.has_required ? manifest.required : 0;
-    mod->min_api = manifest.min_api;
+    mod->min_api = 1;
     if (!walk(&scan, "", 0)) {
         free(mod->files);
         memset(mod, 0, sizeof *mod);
@@ -640,7 +620,7 @@ static int mod_add(HostCatalog *catalog, const HostFs *fs, const OfferLimits *li
             mod->required = override->required;
     }
     if (mod->sim && !mod->required) {
-        issue(catalog, "%s: mod.ini: missing required=1, the mod has files that change the game", folder_name, "");
+        issue(catalog, "%s: mod.ini: missing required=yes, the mod has files that change the game", folder_name, "");
         free(mod->files);
         memset(mod, 0, sizeof *mod);
         return 0;

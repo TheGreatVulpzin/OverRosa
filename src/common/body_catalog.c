@@ -2,83 +2,45 @@
 #include "body_catalog.h"
 
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
-#include "content_file.h"
-
-static void note(BodyCatalog *catalog, const char *mod, const char *file, const char *text)
+/* The rules between the bodies: the room of each kind, and one default body for each kind. */
+static int accept(const ModTable *table, void *data, char *why, size_t why_size)
 {
-    if (catalog->issue_count < BODY_CATALOG_ISSUES)
-        message_file(catalog->issues[catalog->issue_count], sizeof catalog->issues[0], mod, file, text);
-    catalog->issue_count++;
-}
+    const BodyCatalogEntry *entries = table->entries;
+    BodyRecord *record = data;
+    int i, same = 0, defaults = 0;
 
-int body_catalog_build(BodyCatalog *catalog, const ItemSource *sources, int count, ItemReadFn read, void *context)
-{
-    BodyRecord *records = (BodyRecord *)calloc(BODY_FILE_MAX_SECTIONS, sizeof *records);
-    char *text = (char *)malloc(ITEM_FILE_MAX_BYTES + 1), *filtered = (char *)malloc(ITEM_FILE_MAX_BYTES + 1);
-    int s;
-
-    memset(catalog, 0, sizeof *catalog);
-    if (sources == NULL || count <= 0 || read == NULL || records == NULL || text == NULL || filtered == NULL) {
-        free(records);
-        free(text);
-        free(filtered);
+    for (i = 0; i < table->count; i++)
+        if (entries[i].record.entity == record->entity) {
+            same++;
+            defaults += entries[i].record.is_default;
+        }
+    if (same >= BODY_PER_KIND) {
+        snprintf(why, why_size, "too many body records");
         return 0;
     }
-    for (s = 0; s < count; s++) {
-        BodyIssue issues[BODY_CATALOG_ISSUES];
-        BodyParse parse;
-        int length, sections, added, r, k;
-
-        if (!sources[s].content)
-            continue;
-        length = read(context, sources[s].file, text, ITEM_FILE_MAX_BYTES);
-        if (length < 0) {
-            note(catalog, sources[s].mod, sources[s].file, "cannot read file");
-            continue;
-        }
-        length = content_filter(text, (size_t)length, CONTENT_TYPE_BODY, filtered, ITEM_FILE_MAX_BYTES + 1, &sections, NULL);
-        if (length < 0) {
-            note(catalog, sources[s].mod, sources[s].file, "file too large");
-            continue;
-        }
-        if (sections == 0)
-            continue;
-        memset(&parse, 0, sizeof parse);
-        parse.records = records;
-        parse.max = BODY_FILE_MAX_SECTIONS;
-        parse.issues = issues;
-        parse.max_issues = BODY_CATALOG_ISSUES;
-        added = body_records_parse(&parse, filtered, (size_t)length);
-        if (added < 0) {
-            note(catalog, sources[s].mod, sources[s].file, "file too large");
-            continue;
-        }
-        for (k = 0; k < parse.issue_count && k < BODY_CATALOG_ISSUES; k++) {
-            char why[BODY_ISSUE_TEXT_SIZE + BODY_RECORD_NAME_SIZE + 24];
-
-            message_line(why, sizeof why, issues[k].line, issues[k].section, issues[k].text);
-            note(catalog, sources[s].mod, sources[s].file, why);
-        }
-        for (r = 0; r < added; r++) {
-            if (catalog->count >= BODY_CATALOG_MAX || body_catalog_count(catalog, records[r].entity) >= BODY_PER_KIND) {
-                note(catalog, sources[s].mod, sources[s].file, "too many body records");
-                break;
-            }
-            if (records[r].is_default && body_catalog_default(catalog, records[r].entity) != 0) {
-                note(catalog, sources[s].mod, sources[s].file, "another body already has default=yes, ignoring this one");
-                records[r].is_default = 0;
-            }
-            snprintf(catalog->entries[catalog->count].mod, sizeof catalog->entries[0].mod, "%s", sources[s].mod);
-            catalog->entries[catalog->count].record = records[r];
-            catalog->count++;
-        }
+    if (record->is_default && defaults > 0) {
+        snprintf(why, why_size, "another body already has default=yes, ignoring this one");
+        record->is_default = 0;
     }
-    free(records);
-    free(text);
-    free(filtered);
+    return 1;
+}
+
+int body_catalog_build(BodyCatalog *catalog, const ModSource *sources, int count, ModReadFn read, void *context)
+{
+    ModTable table = {0};
+
+    table.type = &mod_type_body;
+    table.entries = catalog->entries;
+    table.entry_size = sizeof catalog->entries[0];
+    table.record_at = offsetof(BodyCatalogEntry, record);
+    table.max = BODY_CATALOG_MAX;
+    table.issues = catalog->issues;
+    table.accept = accept;
+    mod_table_load(&table, sources, count, read, context, 1);
+    catalog->count = table.count;
+    catalog->issue_count = table.issue_count;
     return catalog->count;
 }
 

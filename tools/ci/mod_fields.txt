@@ -1,0 +1,59 @@
+# One line for each field of the game records. See tools/ci/check_mod_design.py.
+# Type.field = type: key, key     Type.field ! reason
+
+ItemType.price = item: price
+ItemType.mass = item: mass
+ItemType.is_gun = item: gun.bullet
+ItemType.one_handed = item: hold_type
+ItemType.fire_delay = item: gun.fire_delay
+ItemType.bullet_type = item: gun.bullet
+ItemType.client_param ! unknown purpose: the server never reads it
+ItemType.ammo = item: ammo
+ItemType.bullet_speed = item: gun.bullet_speed
+ItemType.spread = item: gun.spread
+ItemType.name = item: title
+ItemType.muzzle = item: point.<name>
+ItemType.grip = item: point.<name>
+ItemType.pad_0060 ! padding
+ItemType.recoil ! planned: gun.recoil. Today computed from the bullet mass and gun.bullet_speed
+ItemType.shape ! engine only: the client draws the base items from it, a mod item has a model
+ItemType.size = item: size
+ItemType.inv_inertia ! computed from size
+ItemType.fits_in = item: fits_in
+
+BulletType.mass = bullet: mass
+BulletType.drag = bullet: drag
+BulletType.caliber = bullet: caliber
+BulletType.length = bullet: length
+BulletType.unk_10 ! unknown purpose
+BulletType.unk_14 ! unknown purpose: a mod bullet gets 1.5, the value of the base
+
+ObjectType.state = vehicle: state, base
+ObjectType.pad_0004 ! padding
+ObjectType.name = vehicle: title
+ObjectType.price = vehicle: price
+ObjectType.mass = vehicle: mass
+ObjectType.radius ! computed from the particles
+ObjectType.num_particles ! computed from p<n>
+ObjectType.particles = vehicle: p<n>, base
+ObjectType.num_frame_particles = vehicle: frame
+ObjectType.frame_weight_x ! computed from the particles
+ObjectType.frame_weight_z ! computed from the particles
+ObjectType.num_bonds ! computed from b<n>
+ObjectType.bonds = vehicle: b<n>, base
+ObjectType.num_faces ! computed from f<n> and t<n>
+ObjectType.faces = vehicle: f<n>, t<n>, base
+ObjectType.num_quads ! engine only: only the setup of the train makes quads
+ObjectType.quads ! engine only: only the setup of the train makes quads
+ObjectType.num_lines ! engine only: no setup of a vehicle adds a line
+ObjectType.lines ! engine only: no setup of a vehicle adds a line
+ObjectType.engine_power = vehicle: drive.power
+ObjectType.num_wheels ! computed from w<n>
+ObjectType.wheels = vehicle: w<n>, wheel.mass, wheel.radius, wheel.ride_height
+ObjectType.axle_width = vehicle: axle_width
+ObjectType.wheelbase = vehicle: wheelbase
+ObjectType.pad_7fe8 ! padding
+ObjectType.num_seats ! computed from s<n>
+ObjectType.seats = vehicle: s<n>, base
+ObjectType.pad_80d4 ! padding
+ObjectType.door_face ! engine only: the door of the locomotive of the train

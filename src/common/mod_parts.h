@@ -1,0 +1,56 @@
+/* The parts that more than one type of record can have. A part is a struct in the record and a group of rows of the key table (mod_keys.h).
+ * A type takes a part with one line in its list of groups: MOD_PART(mod_part_sale, ItemRecord, sale). */
+#ifndef SR_MOD_PARTS_H
+#define SR_MOD_PARTS_H
+
+#include "entity_look.h"
+#include "mod_keys.h"
+
+/* The sale of a thing: the keys "price" and "shop". Only the server has them. */
+#define MOD_SHOPS_MAX 4
+#define MOD_SHOPS_SIZE 160
+#define MOD_PRICE_NOT_SET (-1) /* a vehicle with no key "price" keeps the price of its base */
+
+typedef struct ModSale {
+    int price;
+    char shop[MOD_SHOPS_SIZE]; /* a list of names: base:guns, toy_store. Empty: no shop sells it */
+} ModSale;
+
+/* Say if a shop with this label sells the thing. The label is "base:guns", or the label of a building of a map. */
+int mod_sale_in(const ModSale *sale, const char *label);
+
+/* The keys "gun.": a thing with a bullet is a gun. */
+typedef struct ModGun {
+    char bullet[MOD_REF_SIZE]; /* empty: not a gun */
+    float bullet_speed;        /* meters for each tick */
+    int fire_delay;            /* ticks */
+    float spread;
+} ModGun;
+
+/* The keys "wheel." of a vehicle. 0 and an empty text keep the wheel of the base. */
+typedef struct ModWheel {
+    char model[MOD_NAME_SIZE];
+    char texture[MOD_NAME_SIZE];
+    float mass;
+    float radius;
+    float ride_height;
+} ModWheel;
+
+/* The keys "drive." of a vehicle. */
+typedef struct ModDrive {
+    float power; /* 0 keeps the engine of the base */
+} ModDrive;
+
+/* The rows. The number in the brackets lets each type count them. */
+extern const ModKey mod_part_sale[2];
+extern const ModKey mod_part_gun[4];
+extern const ModKey mod_part_wheel[5];
+extern const ModKey mod_part_drive[1];
+extern const ModKey mod_part_look[2];
+
+#define MOD_COUNT(rows) ((int)(sizeof(rows) / sizeof(rows)[0]))
+#define MOD_PART(rows, record, field) {rows, MOD_COUNT(rows), offsetof(record, field)}
+/* The rows of the type itself: their offsets are in the record. */
+#define MOD_OWN(rows) {rows, MOD_COUNT(rows), 0}
+
+#endif /* SR_MOD_PARTS_H */

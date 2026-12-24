@@ -1,0 +1,131 @@
+# The keys that this build reads
+
+`overrosa_keys` makes this page from the table of the readers. Do not edit it by hand. [mod-keys.md](mod-keys.md) has the keys that are planned too.
+
+A key with the side "server" does not go to a client. A key with no standard value is empty or 0 when a section does not have it.
+
+## type=item
+
+An item: a gun, a magazine or a thing for the hands.
+
+| Key | Value | Standard | Side | What it does |
+| --- | --- | --- | --- | --- |
+| `title` | 1 to 31 printable ASCII characters |  | both | The name that a player sees. With no key it is the name of the section |
+| `mass` | a mass from 0.001kg to 1000kg | needed | both | The weight |
+| `size` | three numbers x, y, z from 0.001m to 32m | needed | both | Width, height, length |
+| `model` | a file name with no space, folder or extension |  | both | The model |
+| `texture` | a file name with no space, folder or extension |  | both | The picture of the model |
+| `hold_type` | rifle or pistol | rifle | both | How the hands hold a gun: two hands or one hand |
+| `ammo` | a whole number from 0 to 1000 |  | both | The rounds of a magazine |
+| `fits_in` | 1 to 16 item names with commas between them, or none |  | both | The items that this item goes into |
+| `gun.bullet` | bullet name, mod:name, base:name or none |  | both | The bullet. This key makes the item a gun |
+| `gun.bullet_speed` | a speed from 0m/s to 6000m/s |  | both | The speed of the bullet |
+| `gun.fire_delay` | a time from 0s to 10s |  | both | The time between two shots |
+| `gun.spread` | a number from 0 to 1 |  | both | How far a shot can go from the line |
+| `<event>_effect` | effect name, mod:name, base:name or none |  | both | The effect that starts when the event happens |
+| `point.<name>` | three numbers x, y, z from -32m to 32m |  | both | A place on the thing, from its center: right, up, back |
+| `price` | a whole number from 0 to 1000000 |  | server | The price in each shop |
+| `shop` | 1 to 4 shop names with commas between them, or none |  | server | The shops that sell it |
+
+## type=vehicle
+
+A car, a trailer or a thing that the physics moves.
+
+| Key | Value | Standard | Side | What it does |
+| --- | --- | --- | --- | --- |
+| `base` | base:town, base:town2, base:metro, base:limo, base:turbo, base:turbo_s, base:beamer, base:van, base:minivan, base:truck, base:trailer or base:custom | needed | both | The vehicle that it starts from |
+| `title` | 1 to 31 printable ASCII characters |  | both | The name that a player sees. With no key it is the name of the section |
+| `mass` | a mass from 1kg to 20000kg |  | both | The weight |
+| `scale` | three numbers x, y, z from 0.5 to 2 | 1, 1, 1 | both | Changes the size of the base: width, height, length |
+| `size` | three numbers x, y, z from 0.25m to 16m |  | both | The size in place of the scale |
+| `cabin` | a whole number from 1 to 5 |  | both | The shape of the cabin of a car |
+| `body` | a whole number from 1 to 4 |  | both | The shape of the body of a car |
+| `model` | a file name with no space, folder or extension |  | both | The model |
+| `texture` | a file name with no space, folder or extension |  | both | The picture of the model |
+| `axle_front` | a number from 0 to 1 |  | both | The place of the front axle on the body |
+| `axle_rear` | a number from 0 to 1 |  | both | The place of the rear axle on the body |
+| `axle_width` | a length from 0.5m to 4m |  | both | base:custom: the width between the wheels |
+| `wheelbase` | a length from 1m to 16m |  | both | base:custom: the length between the axles |
+| `frame` | a whole number from 4 to 64 |  | both | base:custom: how many of the first particles are the frame |
+| `state` | 0 or 1 |  | both | base:custom: 1 is a car, 0 is a thing that the physics moves |
+| `p<n>` | x, y, z from -16 to 16 and a mass from 0.1 to 1000 |  | both | base:custom: a particle |
+| `b<n>` | two particle numbers |  | both | base:custom: a bond |
+| `f<n>` | 4 particle numbers, armor from 0.1 to 64, window 0 or 1 |  | both | base:custom: a face with 4 corners |
+| `t<n>` | 3 particle numbers, armor from 0.1 to 64, window 0 or 1 |  | both | base:custom: a face with 3 corners |
+| `w<n>` | 2 particle numbers, place 0 to 1, radius 0.2 to 1, mass 4 to 200, ride -1 to 1 |  | both | base:custom: a wheel |
+| `s<n>` | three numbers x, y, z from -16 to 16 |  | both | base:custom: a seat |
+| `traffic` | a whole number from 0 to 100 |  | server | How often the traffic uses it, next to the other vehicles of the mods. 0 is never |
+| `drive.power` | a number from 0.1 to 4 |  | both | The engine. 1 is the engine of a normal car |
+| `wheel.model` | a file name with no space, folder or extension |  | both | The model of each wheel |
+| `wheel.texture` | a file name with no space, folder or extension |  | both | The picture of each wheel |
+| `wheel.mass` | a mass from 4kg to 200kg |  | both | The weight of one wheel |
+| `wheel.radius` | a length from 0.2m to 1m |  | both | The size of a wheel |
+| `wheel.ride_height` | a length from -1m to 1m |  | both | How high the body is |
+| `price` | a whole number from 0 to 1000000 |  | server | The price in each shop |
+| `shop` | 1 to 4 shop names with commas between them, or none |  | server | The shops that sell it |
+
+## type=body
+
+A skinned body that the server can give to a human.
+
+| Key | Value | Standard | Side | What it does |
+| --- | --- | --- | --- | --- |
+| `model` | a file name with no space, folder or extension | needed | both | The name of the body files: model/&lt;name>_0.csm and the next parts |
+| `applies_to` | human, item or prop | human | both | What the body is for |
+| `default` | yes or no |  | both | Each human that gets no other body has this one |
+| `group.<name>` | variants as name:part+part or none |  | both | A group of parts with its variants |
+| `hit_mode` | base, model or manual | base | both | Where the hit spheres come from |
+| `hit<n>` | a length from 0.05m to 0.75m |  | both | The hit radius of the bone n, for hit_mode=manual |
+| `first_person` | one or more of full, arms, legs, torso, head or none |  | both | What the player sees of the own body |
+| `hands` | follow, fit or none |  | both | How the hands go to an item |
+| `shoulder` | a number from 0 to 1 |  | both | The part of the turn of the arm that the shoulder follows |
+| `scale` | a number from 0.5 to 2 |  | both | The size on the screen, from the floor up. The hit spheres and the physics stay |
+| `skinning` | linear or dual | linear | both | How the skin bends. With dual a twist keeps the volume, and the cost is a little higher |
+
+## type=bullet
+
+A bullet that a gun can name.
+
+| Key | Value | Standard | Side | What it does |
+| --- | --- | --- | --- | --- |
+| `mass` | a mass from 0.0005kg to 0.1kg | needed | both | The weight. With the speed it gives the damage |
+| `drag` | a number from 0 to 0.1 | needed | both | How the air slows it |
+| `caliber` | a length from 0.001m to 0.05m | needed | both | The width |
+| `length` | a length from 0.005m to 0.2m | needed | both | The length |
+
+## type=effect
+
+A thing that shows, sounds or flies.
+
+| Key | Value | Standard | Side | What it does |
+| --- | --- | --- | --- | --- |
+| `sound` | a file name with no space, folder or extension |  | both | What the player hears |
+| `sound_volume` | a number from 0 to 4 | 1 | both | The volume |
+| `sound_pitch` | a number from 0.25 to 4 | 1 | both | The pitch |
+| `sound_pitch_spread` | a number from 0 to 1 |  | both | A random part of the pitch |
+| `texture` | a file name with no space, folder or extension |  | both | A flat picture that looks at the camera |
+| `model` | a file name with no space, folder or extension, base:casing or base:debris |  | both | A piece that flies and stays on the ground |
+| `count` | a whole number from 1 to 32 | 1 | both | How many start at the same time |
+| `lifetime` | a time from 17ms to 60s |  | both | How long each part stays |
+| `size` | a length from 0.01m to 16m | 0.25 | both | The size of a picture |
+| `end_size` | a length from 0m to 16m |  | both | The size of a picture at the end of its life |
+| `fade` | yes or no |  | both | A picture goes away slowly |
+| `glow` | yes or no | yes | both | The light of a picture adds to the scene. Black then shows nothing |
+| `follow` | yes or no | yes | both | A picture moves with the thing |
+| `color` | three numbers x, y, z from 0 to 1 | 1, 1, 1 | both | The color of a picture: red, green, blue |
+| `velocity` | three numbers x, y, z from -240m/s to 240m/s |  | both | The speed at the start: right, up, back |
+| `spread` | a speed from 0m/s to 240m/s |  | both | A random speed in every direction |
+| `gravity` | a number from -8 to 8 |  | both | 1 is the gravity of the game. A picture has 0 with no key, and a piece has 1 |
+| `attach_point` | the name of a point |  | both | The point of the thing where it starts |
+| `sub_effects` | 1 to 8 effect names with commas between them, or none |  | both | More effects that start with it |
+| `land_effect` | effect name, mod:name, base:name or none |  | both | The effect of a piece that hits the ground |
+| `end_effect` | effect name, mod:name, base:name or none |  | both | The effect at the end of the life |
+
+## The names of the game
+
+- model: `base:casing`, `base:debris`
+- item: `base:ak47`, `base:ak47_magazine`, `base:m16`, `base:m16_magazine`, `base:magnum`, `base:45_bullets`, `base:mp5`, `base:mp5_magazine`, `base:uzi`, `base:uzi_magazine`, `base:9mm`, `base:9mm_magazine`, `base:bandage`, `base:briefcase`, `base:open_briefcase`, `base:cash`, `base:cash_2`, `base:black_disk`, `base:green_disk`, `base:blue_disk`, `base:white_disk`, `base:gold_disk`, `base:red_disk`, `base:cell_phone`, `base:key`, `base:door`, `base:newspaper`
+- bullet: `base:ak47_bullet`, `base:m16_bullet`, `base:9mm_bullet`, `base:magnum_bullet`
+- vehicle: `base:town`, `base:town2`, `base:metro`, `base:limo`, `base:turbo`, `base:turbo_s`, `base:beamer`, `base:van`, `base:minivan`, `base:truck`, `base:trailer`, `base:custom`
+- effect: `base:flash`, `base:casing`, `base:shot_rifle`, `base:shot_smg`, `base:shot_magnum`, `base:magazine`, `base:casing_land`, `base:hit_wall`, `base:hit_body`, `base:hit_metal`
+- shop: `base:guns`, `base:cars`, `base:clothes`

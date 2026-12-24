@@ -72,11 +72,11 @@ static void build_disk(void)
 {
     disk_clear();
     /* "cosmetic": one texture and one model, not required */
-    disk_text("mods/cosmetic/mod.ini", "id=cosmetic\nname=Cosmetic\nversion=1.0\nmin_api=1\n");
+    disk_text("mods/cosmetic/mod.ini", "id=cosmetic\nname=Cosmetic\nversion=1.0\nformat=2\n");
     disk_file("mods/cosmetic/texture/desert01.png", png_header, 8, 100);
     disk_file("mods/cosmetic/model/item_ak47.csm", "CSMo", 4, 300);
     /* "world": a city, required */
-    disk_text("mods/world/mod.ini", "id=world\nname=World\nversion=1.0\nmin_api=1\nrequired=1\n");
+    disk_text("mods/world/mod.ini", "id=world\nname=World\nversion=1.0\nformat=2\nrequired=yes\n");
     disk_text("mods/world/data/city.sbc", "city");
 }
 
@@ -156,9 +156,9 @@ static void session_text(const WireRing *ring, char text[17])
 }
 
 static const char *const request_all =
-    "{\"api\":1,\"client\":\"overrosa test\",\"limits\":{\"file\":16777216,\"mod\":67108864,\"total\":268435456,"
+    "{\"api\":3,\"client\":\"overrosa test\",\"limits\":{\"file\":16777216,\"mod\":67108864,\"total\":268435456,"
     "\"texture_pixels\":4096,\"sound_seconds\":30},\"kinds\":{\"texture\":[\"png\"],\"sound\":[\"wav\"],"
-    "\"model\":[\"csm\"],\"map\":[\"sbc\",\"sbb\",\"sbl\"],\"items\":[\"ini\"]},\"maps\":true,\"features\":[\"skin\",\"body\"]}";
+    "\"model\":[\"csm\"],\"map\":[\"sbc\",\"sbb\",\"sbl\"],\"content\":[\"ini\"]},\"maps\":true,\"features\":[\"skin\",\"body\"]}";
 
 static HostHttpReply post_offer(Host *host, const HostAddress *from, const char *session, const char *body,
                                 size_t body_length)
@@ -800,26 +800,36 @@ static OfferStatus offer_for(const char *request_text, Offer *offer, char *reaso
     return status;
 }
 
-/* A mod that needs API 2 (a building of version 11). An older client gets a clear reason, a newer one gets the offer. */
+/* A mod needs API 2 (a building of version 11) or API 3 (a file of records). An older client gets a clear reason, a newer
+ * one gets the offer. The offer says the highest API of its mods. */
 static void test_api_gate(void)
 {
     static const unsigned char version_11[4] = {11, 0, 0, 0};
+    static const char *const requests[] = {
+        "{\"api\":1,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000},\"kinds\":{\"map\":[\"sbb\"],\"content\":[\"ini\"]},\"maps\":true}",
+        "{\"api\":2,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000},\"kinds\":{\"map\":[\"sbb\"],\"content\":[\"ini\"]},\"maps\":true}",
+        "{\"api\":3,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000},\"kinds\":{\"map\":[\"sbb\"],\"content\":[\"ini\"]},\"maps\":true}"};
     Offer offer;
     char reason[129] = "";
     OfferStatus status;
 
     disk_clear();
-    disk_text("mods/chunky/mod.ini", "id=chunky\nname=Chunky\nversion=1.0\nmin_api=2\nrequired=1\n");
+    disk_text("mods/chunky/mod.ini", "id=chunky\nname=Chunky\nversion=1.0\nformat=2\nrequired=yes\n");
     disk_file("mods/chunky/data/building/shop.sbb", version_11, 4, 472);
-    status = offer_for("{\"api\":1,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000},"
-                       "\"kinds\":{\"map\":[\"sbb\"]},\"maps\":true}",
-                       &offer, reason);
+    status = offer_for(requests[0], &offer, reason);
     check("api gate: a client of API 1 is told to update", status == OFFER_STATUS_INCOMPATIBLE && strstr(reason, "API 2") != NULL);
     offer_free(&offer);
-    status = offer_for("{\"api\":2,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000},"
-                       "\"kinds\":{\"map\":[\"sbb\"]},\"maps\":true}",
-                       &offer, reason);
+    status = offer_for(requests[1], &offer, reason);
     check("api gate: a client of API 2 gets the offer, with api 2", status == OFFER_STATUS_OK && offer.api == 2 && offer.mod_count == 1);
+    offer_free(&offer);
+
+    disk_text("mods/records/mod.ini", "id=records\nname=Records\nversion=1.0\nformat=2\nrequired=yes\n");
+    disk_text("mods/records/content/a.ini", "[knife]\ntype=item\nmass=1\nsize=1,1,1\n");
+    status = offer_for(requests[1], &offer, reason);
+    check("api gate: a client of API 2 gets no records", status == OFFER_STATUS_INCOMPATIBLE && strstr(reason, "API 3") != NULL);
+    offer_free(&offer);
+    status = offer_for(requests[2], &offer, reason);
+    check("api gate: the offer says the highest API of its mods", status == OFFER_STATUS_OK && offer.api == 3 && offer.mod_count == 2);
     offer_free(&offer);
 }
 
@@ -831,15 +841,15 @@ static void test_features_fit(void)
     OfferStatus status;
 
     disk_clear();
-    disk_text("mods/avatar/mod.ini", "id=avatar\nname=Avatar\nversion=1.0\nmin_api=1\nrequired=1\n");
+    disk_text("mods/avatar/mod.ini", "id=avatar\nname=Avatar\nversion=1.0\nformat=2\nrequired=yes\n");
     disk_text("mods/avatar/content/body.ini", "[ds]\ntype=body\nmodel=ds\n");
-    status = offer_for("{\"api\":2,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000},"
-                       "\"kinds\":{\"items\":[\"ini\"]},\"maps\":true,\"features\":[\"skin\",\"a_feature_of_a_later_client\"]}",
+    status = offer_for("{\"api\":3,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000},"
+                       "\"kinds\":{\"content\":[\"ini\"]},\"maps\":true,\"features\":[\"skin\",\"a_feature_of_a_later_client\"]}",
                        &offer, reason);
     check("features: a client that reads no body record is told why", status == OFFER_STATUS_INCOMPATIBLE && strstr(reason, "record") != NULL);
     offer_free(&offer);
-    status = offer_for("{\"api\":2,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000},"
-                       "\"kinds\":{\"items\":[\"ini\"]},\"maps\":true,\"features\":[\"skin\",\"body\"]}",
+    status = offer_for("{\"api\":3,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000},"
+                       "\"kinds\":{\"content\":[\"ini\"]},\"maps\":true,\"features\":[\"skin\",\"body\"]}",
                        &offer, reason);
     check("features: a client that reads it gets the mod", status == OFFER_STATUS_OK && offer.mod_count == 1);
     offer_free(&offer);
@@ -894,7 +904,7 @@ static void test_client_fit(void)
 
     /* only a cosmetic mod: a client that loads nothing gets "none" */
     disk_clear();
-    disk_text("mods/cosmetic/mod.ini", "id=cosmetic\nname=Cosmetic\nversion=1.0\nmin_api=1\n");
+    disk_text("mods/cosmetic/mod.ini", "id=cosmetic\nname=Cosmetic\nversion=1.0\nformat=2\n");
     disk_file("mods/cosmetic/texture/desert01.png", png_header, 8, 100);
     status = offer_for("{\"api\":1,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000}}", &offer, reason);
     check("fit: nothing fits and nothing is required: none", status == OFFER_STATUS_NONE && offer.mod_count == 0);
@@ -1243,7 +1253,7 @@ static void test_two_steps(void)
 
     /* A scan needs no host and changes nothing until it is applied. */
     build_disk();
-    disk_text("mods/extra/mod.ini", "id=extra\nname=Extra\nversion=1.0\nmin_api=1\n");
+    disk_text("mods/extra/mod.ini", "id=extra\nname=Extra\nversion=1.0\nformat=2\n");
     disk_file("mods/extra/texture/desert02.png", png_header, 8, 120);
     mods_before = host_catalog(host)->mod_count;
     scan = host_scan(&config);
@@ -1436,7 +1446,7 @@ static void test_request(void)
     int accepted = 0;
 
     check("request: good", host_request_parse(request_all, strlen(request_all), &request) == OFFER_ERR_NONE);
-    check("request: fields", request.api == 1 && strcmp(request.client, "overrosa test") == 0 &&
+    check("request: fields", request.api == 3 && strcmp(request.client, "overrosa test") == 0 &&
                                  request.limits.file == 16777216u && request.limits.mod == 67108864u &&
                                  request.limits.total == 268435456u && request.texture_pixels == 4096 &&
                                  request.sound_seconds == 30 && request.maps &&
@@ -1444,10 +1454,13 @@ static void test_request(void)
                                                    HOST_KIND_SBB | HOST_KIND_SBL | HOST_KIND_INI) &&
                                  request.features == (HOST_FEATURE_SKIN | HOST_FEATURE_BODY));
     {
+        const char *with_content = "{\"api\":1,\"limits\":{\"file\":1,\"mod\":2,\"total\":3},\"kinds\":{\"content\":[\"ini\"]}}";
         const char *with_items = "{\"api\":1,\"limits\":{\"file\":1,\"mod\":2,\"total\":3},\"kinds\":{\"items\":[\"ini\"]}}";
 
-        check("request: the items kind", host_request_parse(with_items, strlen(with_items), &request) == OFFER_ERR_NONE &&
-                                              request.kinds == HOST_KIND_INI && host_kind_of_path("items/a.INI") == HOST_KIND_INI);
+        check("request: the content kind", host_request_parse(with_content, strlen(with_content), &request) == OFFER_ERR_NONE &&
+                                                request.kinds == HOST_KIND_INI && host_kind_of_path("content/a.INI") == HOST_KIND_INI);
+        check("request: items is not a kind", host_request_parse(with_items, strlen(with_items), &request) == OFFER_ERR_NONE &&
+                                                  request.kinds == 0);
     }
     check("request: only the needed keys", host_request_parse("{\"api\":1,\"limits\":{\"file\":1,\"mod\":2,\"total\":3}}", strlen("{\"api\":1,\"limits\":{\"file\":1,\"mod\":2,\"total\":3}}"), &request) == OFFER_ERR_NONE &&
                                                request.kinds == 0 && !request.maps);
@@ -2248,7 +2261,7 @@ static void test_state_ack(void)
 
     /* The host. */
     disk_clear();
-    disk_text("mods/alpha/mod.ini", "id=alpha\nname=Alpha\nversion=1.0\nmin_api=1\n");
+    disk_text("mods/alpha/mod.ini", "id=alpha\nname=Alpha\nversion=1.0\nformat=2\n");
     disk_file("mods/alpha/sound/alarm.wav", wav_header, sizeof wav_header, 100);
     host = start(NULL);
     test_features = WIRE_FEATURE_APPEARANCE | WIRE_FEATURE_STATE_ACK;
@@ -2374,7 +2387,7 @@ static void test_peer_api(void)
     size_t i;
 
     disk_clear();
-    disk_text("mods/alpha/mod.ini", "id=alpha\nname=Alpha\nversion=1.0\nmin_api=1\n");
+    disk_text("mods/alpha/mod.ini", "id=alpha\nname=Alpha\nversion=1.0\nformat=2\n");
     disk_file("mods/alpha/sound/alarm.wav", wav_header, sizeof wav_header, 100);
     host = start(NULL);
     check("api: an unknown address has no version", host_peer_api(host, &older) == 0);
@@ -2417,12 +2430,12 @@ static void test_game_packets(void)
     int m;
 
     disk_clear();
-    disk_text("mods/alpha/mod.ini", "id=alpha\nname=Alpha\nversion=1.0\nmin_api=1\n");
+    disk_text("mods/alpha/mod.ini", "id=alpha\nname=Alpha\nversion=1.0\nformat=2\n");
     disk_file("mods/alpha/sound/zz_beep.wav", wav_header, sizeof wav_header, 100);
     disk_file("mods/alpha/sound/alarm.wav", wav_header, sizeof wav_header, 100);
     disk_file("mods/alpha/sound/44magnum.wav", wav_header, sizeof wav_header, 100);
     disk_file("mods/alpha/texture/flag.png", png_header, sizeof png_header, 100);
-    disk_text("mods/beta/mod.ini", "id=beta\nname=Beta\nversion=1.0\nmin_api=1\n");
+    disk_text("mods/beta/mod.ini", "id=beta\nname=Beta\nversion=1.0\nformat=2\n");
     disk_file("mods/beta/sound/alarm.wav", wav_header, sizeof wav_header, 100);
     host = start(NULL);
     check("game: two mods", host_catalog(host)->mod_count == 2);
@@ -2698,7 +2711,7 @@ static void test_variants(void)
     int i, found = 0;
 
     disk_clear();
-    disk_text("mods/avatar/mod.ini", "id=avatar\nname=Avatar\nversion=1.0\nmin_api=1\nrequired=1\n");
+    disk_text("mods/avatar/mod.ini", "id=avatar\nname=Avatar\nversion=1.0\nformat=2\nrequired=yes\n");
     disk_text("mods/avatar/content/body.ini", "[ds]\ntype=body\nmodel=ds\ngroup.clothes=dress:1,jacket:2,both:1+2\n\n"
                                               "[broken]\ntype=body\nmodel=ds\ngroup.hat=none,on:3\n\n[ghost]\ntype=body\nmodel=ghost\n");
     disk_part("mods/avatar/model/ds_0.csm");

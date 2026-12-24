@@ -8,29 +8,13 @@
 
 #include "collide.h"
 #include "media_check.h"
-#include "content_file.h"
-#include "vehicle_mods.h"
-
-#define SOURCES_MAX 128
+#include "mod_files.h"
 
 static BodyCatalog catalog;
 
-static int read_file(void *context, const char *file, char *buffer, size_t size)
-{
-    FILE *f = fopen(file, "rb");
-    size_t n;
-
-    (void)context;
-    if (f == NULL)
-        return -1;
-    n = fread(buffer, 1, size + 1, f);
-    fclose(f);
-    return n > size ? -1 : (int)n;
-}
-
 /* hit_mode=model on a server: read the chunk HITS of model/<model>_0.csm in the folder of the mod that has the record. The path of the record is
  * <folder>/content/<file>.ini, so the model is <folder>/model/<model>_0.csm. A file that does not pass the checks gives no radii. */
-static void read_model_hits(const BodyCatalogEntry *entry, const ItemSource *sources, int count)
+static void read_model_hits(const BodyCatalogEntry *entry, const ModSource *sources, int count)
 {
     static uint8_t bytes[MEDIA_CSM2_MAX_FILE];
     char path[512], *cut = NULL, *at;
@@ -40,9 +24,9 @@ static void read_model_hits(const BodyCatalogEntry *entry, const ItemSource *sou
     int s;
 
     for (s = 0; s < count; s++)
-        if (sources[s].content && !strcmp(sources[s].mod, entry->mod)) {
+        if (!strcmp(sources[s].mod, entry->mod)) {
             snprintf(path, sizeof path, "%s", sources[s].file);
-            for (at = path; (at = strstr(at, CONTENT_FOLDER "/")) != NULL; at++)
+            for (at = path; (at = strstr(at, MOD_FOLDER "/")) != NULL; at++)
                 cut = at;
             if (cut == NULL)
                 continue;
@@ -61,13 +45,13 @@ static void read_model_hits(const BodyCatalogEntry *entry, const ItemSource *sou
 
 int body_mods_reload(int server)
 {
-    static ItemSource sources[SOURCES_MAX];
-    const int count = vehicle_mods_sources(sources, SOURCES_MAX);
+    const ModSource *sources;
+    const int count = mod_files(&sources);
     const BodyRecord *record;
     int bone;
 
     human_hit_radii_reset();
-    body_catalog_build(&catalog, sources, count, read_file, NULL);
+    body_catalog_build(&catalog, sources, count, mod_file_read, NULL);
     record = body_mods_record();
     if (record != NULL && record->hit_mode == BODY_HIT_MANUAL)
         for (bone = 0; bone < BODY_BONES; bone++)

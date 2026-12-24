@@ -54,14 +54,13 @@ static int read_parts(const BodyCatalogEntry *entry, const HostMod *mod, const H
 
 void host_bodies_build(BodyCatalog *bodies, HostCatalog *catalog, const HostFs *fs, const char *root)
 {
-    const int count = host_sources_add(catalog, root, CONTENT_FOLDER, 1, NULL, 0, CONTENT_MAX_MODS * CONTENT_MOD_FILES);
-    ItemSource *sources = calloc((size_t)count + 1, sizeof *sources);
+    ModSource *sources;
+    const int count = host_sources(catalog, root, &sources);
     int e, m;
 
     memset(bodies, 0, sizeof *bodies);
     if (sources == NULL)
         return;
-    host_sources_add(catalog, root, CONTENT_FOLDER, 1, sources, 0, count);
     body_catalog_build(bodies, sources, count, host_sources_read, (void *)fs);
     free(sources);
     for (e = 0; e < bodies->count; e++) {

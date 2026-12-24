@@ -18,6 +18,10 @@
 #define CONTENT_ITEM_TYPES_WIRE 256
 #define CONTENT_NEW_ITEM_TYPES (CONTENT_ITEM_TYPES_WIRE - CONTENT_ITEM_TYPES_BASE)
 
+/* The bullet types. The base game has the numbers below CONTENT_BULLET_TYPES_BASE, and the bullets of the mods follow. */
+#define CONTENT_BULLET_TYPES_BASE 4
+#define CONTENT_NEW_BULLET_TYPES 252
+
 /* The number of the wide format of the state and voice packets of the game: one byte after the type byte, only between two
  * peers of the wide protocol. A change of a width of the wide format changes this number. The value is far from 0 and 1, so a
  * packet of the original game does not look like one. */
@@ -39,7 +43,6 @@
 #define CONTENT_MAX_MODS 16                        /* mods in one offer and in one session (at most 32: a choice is 32 bits) */
 #define CONTENT_MOD_FILES 65536                    /* files in one mod */
 #define CONTENT_SESSION_FILES 65536                /* files in one mod of a session */
-#define CONTENT_SHOP_LABEL_SIZE 32                 /* bytes of the label of a shop, with the end (docs/modular.md, S5b) */
 #define CONTENT_FOLDER_ENTRIES 65536                /* entries in one folder of a mod (the host lists it in memory) */
 #define CONTENT_FILE_BYTES (16u * 1024u * 1024u)   /* one file */
 #define CONTENT_MOD_BYTES (256u * 1024u * 1024u)   /* the files of one mod */

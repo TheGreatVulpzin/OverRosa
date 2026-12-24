@@ -1,6 +1,6 @@
 # The complete mod design
 
-Status: accepted by the owner on 2026-12-24 with the decisions of section 13. Nothing here is built, except where the text says so.
+Status: accepted by the owner on 2026-12-24 with the decisions of section 13. Step 1 of section 11 is built. The rest is not built, except where the text says so.
 
 `docs/mod-keys.md` has the full list of the keys, the events and the states. The files of `docs/mod-drafts` are 15 mods on paper that use them.
 
@@ -128,7 +128,7 @@ The names must be the words that a modder knows from other games (owner, 2026-12
 | `min_distance`, `max_distance` | Where a sound starts to fade, and where it ends |
 | `max_instances` | How many copies of a sound play at the same time |
 
-The code still reads the old names of the parts that are built (`on_fire`, `with`, `life`, `at`, `volume`, `pitch`). Step 1 of section 11 changes them.
+The code reads these names for the parts that are built. [mod-keys-built.md](mod-keys-built.md) is the list, and the code makes it.
 
 ## 3. `mod.ini`
 
@@ -551,7 +551,7 @@ Rules for the safety of the player:
 | Step | Work | Size |
 | --- | --- | --- |
 | 0 | The bugs of section 14 | S to M |
-| 1 | The table of keys, one reader, the three tests, `base:<name>` for all base things, the final names of the keys | L |
+| 1 (built) | The table of keys, one reader, the three tests, `base:<name>` for all base things, the final names of the keys | L |
 | 2 | The host makes flat records with numbers. `patch`, `tag`, `base=`, options, `requires` | L |
 | 3 | `action`, `<event>_action`, `gun.`, `bullet`, `mount.`, `prop`, and the other parts in place of the fixed types | L |
 | 4 | The map patch: `building`, `shop`, `place`, `spawn`, `zone`, and the tool that lists the names of a map | M |

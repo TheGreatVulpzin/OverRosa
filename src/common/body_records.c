@@ -1,124 +1,11 @@
-/* The records of the body of the humans. See body_records.h. */
+/* The keys of a body. See body_records.h. */
 #include "body_records.h"
 
-#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "item_records.h"
-
-typedef struct Reader {
-    BodyParse *parse;
-    BodyRecord cur;
-    char section[BODY_RECORD_NAME_SIZE];
-    int open, bad, line, added;
-    unsigned long seen_hit; /* a bit for each hit key */
-    int seen_model, seen_mode, seen_default, seen_first, seen_hands, seen_shoulder, seen_scale, seen_skinning, seen_for;
-} Reader;
-
-static void issue(BodyParse *parse, int line, const char *section, const char *text)
-{
-    if (parse->issue_count < parse->max_issues) {
-        BodyIssue *i = &parse->issues[parse->issue_count];
-
-        i->line = line;
-        snprintf(i->section, sizeof i->section, "%s", section);
-        snprintf(i->text, sizeof i->text, "%s", text);
-    }
-    parse->issue_count++;
-}
-
-static int equal_no_case(const char *a, const char *b)
-{
-    for (;; a++, b++) {
-        unsigned char x = (unsigned char)*a, y = (unsigned char)*b;
-
-        if (x >= 'A' && x <= 'Z')
-            x = (unsigned char)(x + 32);
-        if (y >= 'A' && y <= 'Z')
-            y = (unsigned char)(y + 32);
-        if (x != y)
-            return 0;
-        if (x == 0)
-            return 1;
-    }
-}
-
-/* A name is a short word of letters, digits, _ and -. It goes into a file path, so it has no dot and no slash. */
-static int name_ok(const char *name)
-{
-    size_t i, n = strlen(name);
-
-    if (n == 0 || n >= BODY_RECORD_NAME_SIZE)
-        return 0;
-    for (i = 0; i < n; i++) {
-        const unsigned char c = (unsigned char)name[i];
-
-        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-'))
-            return 0;
-    }
-    return 1;
-}
-
-static char *trim(char *s)
-{
-    char *end;
-
-    while (*s == ' ' || *s == '\t')
-        s++;
-    end = s + strlen(s);
-    while (end > s && (end[-1] == ' ' || end[-1] == '\t' || end[-1] == '\r'))
-        end--;
-    *end = 0;
-    return s;
-}
-
-static int read_number(const char *text, double min, double max, double *out)
-{
-    char *end;
-    double v;
-
-    if (*text == 0)
-        return 0;
-    v = strtod(text, &end);
-    if (*end != 0 || !isfinite(v) || v < min || v > max)
-        return 0;
-    *out = v;
-    return 1;
-}
-
-/* A list of words from a fixed set, joined by commas. Copy it into "out". */
-static int words_ok(const char *text, const char *const *allowed, int count, char *out)
-{
-    char word[16];
-    size_t n = 0;
-    const char *at;
-
-    if (strlen(text) == 0 || strlen(text) >= BODY_WORDS_SIZE)
-        return 0;
-    for (at = text;; at++) {
-        if (*at == ',' || *at == 0) {
-            int k, found = 0;
-
-            word[n] = 0;
-            for (k = 0; k < count; k++)
-                if (!strcmp(word, allowed[k]))
-                    found = 1;
-            if (!found)
-                return 0;
-            n = 0;
-            if (*at == 0)
-                break;
-        } else if (n + 1 < sizeof word) {
-            word[n++] = *at;
-        } else {
-            return 0;
-        }
-    }
-    strcpy(out, text);
-    return 1;
-}
+#include "mod_parts.h"
 
 /* The name of a group or of a variant, up to "end": a to z, 0 to 9 and "_". */
 static int group_name(char out[BODY_GROUP_NAME_SIZE], const char *text, const char *end)
@@ -146,10 +33,10 @@ static uint32_t group_parts(const BodyGroup *group)
     return parts;
 }
 
-/* Read "long:1,short:2+3,none" as a new group of the record. "key" is the whole key. Return 1, or 0 with the text of the issue in "why". */
-static int read_group(BodyRecord *record, const char *key, const char *value, char *why, size_t why_size)
+/* Read "long:1,short:2+3,none" as a new group of the record. "key" is the whole key and "name" is the group. */
+static int read_group(void *data, const char *key, const char *name, const char *value, char *why, size_t why_size)
 {
-    const char *name = key + 6;
+    BodyRecord *record = data;
     BodyGroup *group;
     const char *at = value;
     char expected[128];
@@ -218,310 +105,79 @@ static int read_group(BodyRecord *record, const char *key, const char *value, ch
     return 1;
 }
 
-static void finish(Reader *r)
+/* hit<n>=radius of the bone n. "field" is BodyRecord.hit. */
+static int read_hit(void *field, const char *name, const char *part, const char *value, char *why, size_t why_size)
 {
-    BodyParse *parse = r->parse;
-
-    if (!r->open)
-        return;
-    r->open = 0;
-    if (r->bad)
-        return;
-    if (!r->seen_model) {
-        issue(parse, r->line, r->section, "missing key \"model\"");
-        return;
-    }
-    if (r->cur.hit_mode == BODY_HIT_MANUAL && r->seen_hit == 0) {
-        issue(parse, r->line, r->section, "hit_mode: manual requires at least one hit<n> key");
-        return;
-    }
-    if (r->cur.hit_mode != BODY_HIT_MANUAL && r->seen_hit != 0) {
-        issue(parse, r->line, r->section, "hit<n>: requires hit_mode=manual");
-        return;
-    }
-    if (parse->count >= parse->max) {
-        issue(parse, r->line, r->section, "too many records");
-        return;
-    }
-    snprintf(r->cur.name, sizeof r->cur.name, "%s", r->section);
-    if (r->cur.entity == 0)
-        r->cur.entity = BODY_FOR_HUMAN;
-    parse->records[parse->count++] = r->cur;
-    r->added++;
-}
-
-static void set_key(Reader *r, const char *name, char *value, int number)
-{
-    BodyParse *parse = r->parse;
-    static const char *const first_words[] = {"full", "arms", "legs", "torso", "head", "none"};
-    static const char *const hands_words[] = {"follow", "fit", "none"};
-    static const char *const mode_words[] = {"base", "model", "manual"};
-    static const char *const answer_words[] = {"yes", "no"};
-    static const char *const entity_words[] = {"human", "item", "object"};
-    static const char *const skinning_words[] = {"linear", "dual"};
-    static const char *const names[] = {"model", "hit_mode", "default", "first_person", "hands", "for", "skinning", "shoulder", "scale", "group."};
-    char text[BODY_ISSUE_TEXT_SIZE], expected[128];
+    float *hit = field;
+    const int bone = strlen(part) > 2 || (part[0] == '0' && part[1] != 0) ? BODY_BONES : atoi(part);
+    char expected[32];
     double v;
-    int bone;
 
-#define FAIL()                                                                                                                                  \
-    do {                                                                                                                                            \
-        r->bad = 1;                                                                                                                                 \
-        issue(parse, number, r->section, text);                                                                                                     \
-        return;                                                                                                                                     \
-    } while (0)
-/* A wrong value: one of a list of words, or a number in a range. */
-#define WRONG_WORD(before, words)                                                                                                                   \
-    do {                                                                                                                                            \
-        const size_t used = strlen(before);                                                                                                         \
-                                                                                                                                                    \
-        strcpy(expected, before);                                                                                                                   \
-        message_list(expected + used, sizeof expected - used, words, (int)(sizeof words / sizeof words[0]));                                        \
-        message_value(text, sizeof text, name, value, expected);                                                                                    \
-        FAIL();                                                                                                                                     \
-    } while (0)
-#define WRONG_NUMBER(min, max)                                                                                                                      \
-    do {                                                                                                                                            \
-        message_range(expected, sizeof expected, min, max, 0);                                                                                      \
-        message_value(text, sizeof text, name, value, expected);                                                                                    \
-        FAIL();                                                                                                                                     \
-    } while (0)
-#define ONCE(flag)                                                                                                                                  \
-    do {                                                                                                                                            \
-        if (flag) {                                                                                                                                 \
-            message_name(text, sizeof text, "duplicate key", name, NULL);                                                                           \
-            FAIL();                                                                                                                                 \
-        }                                                                                                                                           \
-        flag = 1;                                                                                                                                   \
-    } while (0)
-
-    if (equal_no_case(name, "model")) {
-        ONCE(r->seen_model);
-        if (!name_ok(value)) {
-            message_value(text, sizeof text, name, value, MESSAGE_EXPECT_FILE);
-            FAIL();
-        }
-        strcpy(r->cur.model, value);
-    } else if (equal_no_case(name, "hit_mode")) {
-        ONCE(r->seen_mode);
-        if (equal_no_case(value, "base"))
-            r->cur.hit_mode = BODY_HIT_BASE;
-        else if (equal_no_case(value, "model"))
-            r->cur.hit_mode = BODY_HIT_MODEL;
-        else if (equal_no_case(value, "manual"))
-            r->cur.hit_mode = BODY_HIT_MANUAL;
-        else
-            WRONG_WORD("", mode_words);
-    } else if (equal_no_case(name, "default")) {
-        ONCE(r->seen_default);
-        if (equal_no_case(value, "yes"))
-            r->cur.is_default = 1;
-        else if (!equal_no_case(value, "no"))
-            WRONG_WORD("", answer_words);
-    } else if (!strncmp(name, "group.", 6)) {
-        if (!read_group(&r->cur, name, value, text, sizeof text))
-            FAIL();
-    } else if (equal_no_case(name, "first_person")) {
-        ONCE(r->seen_first);
-        if (!words_ok(value, first_words, 6, r->cur.first_person))
-            WRONG_WORD("one or more of ", first_words);
-        r->cur.has |= BODY_HAS_FIRST_PERSON;
-    } else if (equal_no_case(name, "hands")) {
-        ONCE(r->seen_hands);
-        if (!words_ok(value, hands_words, 3, r->cur.hands) || strchr(value, ','))
-            WRONG_WORD("", hands_words);
-        r->cur.has |= BODY_HAS_HANDS;
-    } else if (equal_no_case(name, "for")) {
-        ONCE(r->seen_for);
-        if (equal_no_case(value, "human"))
-            r->cur.entity = BODY_FOR_HUMAN;
-        else if (equal_no_case(value, "item"))
-            r->cur.entity = BODY_FOR_ITEM;
-        else if (equal_no_case(value, "object"))
-            r->cur.entity = BODY_FOR_OBJECT;
-        else
-            WRONG_WORD("", entity_words);
-    } else if (equal_no_case(name, "skinning")) {
-        ONCE(r->seen_skinning);
-        if (equal_no_case(value, "dual"))
-            r->cur.dual = 1;
-        else if (!equal_no_case(value, "linear"))
-            WRONG_WORD("", skinning_words);
-        r->cur.has |= BODY_HAS_SKINNING;
-    } else if (equal_no_case(name, "shoulder")) {
-        ONCE(r->seen_shoulder);
-        if (!read_number(value, 0.0, 1.0, &v))
-            WRONG_NUMBER(0.0, 1.0);
-        r->cur.shoulder = (float)v;
-        r->cur.has |= BODY_HAS_SHOULDER;
-    } else if (equal_no_case(name, "scale")) {
-        ONCE(r->seen_scale);
-        if (!read_number(value, BODY_SCALE_MIN, BODY_SCALE_MAX, &v))
-            WRONG_NUMBER(BODY_SCALE_MIN, BODY_SCALE_MAX);
-        r->cur.scale = (float)v;
-        r->cur.has |= BODY_HAS_SCALE;
-    } else if (!strncmp(name, "hit", 3) && name[3] >= '0' && name[3] <= '9') {
-        char *end;
-        const long n = strtol(name + 3, &end, 10);
-
-        bone = (int)n;
-        if (*end != 0 || n < 0 || n >= BODY_BONES || (name[3] == '0' && name[4] != 0)) {
-            snprintf(expected, sizeof expected, "hit0 to hit%d", BODY_BONES - 1);
-            message_invalid(text, sizeof text, "key", name, expected);
-            FAIL();
-        }
-        if (r->seen_hit & (1ul << bone)) {
-            message_name(text, sizeof text, "duplicate key", name, NULL);
-            FAIL();
-        }
-        if (!read_number(value, BODY_HIT_MIN, BODY_HIT_MAX, &v))
-            WRONG_NUMBER(BODY_HIT_MIN, BODY_HIT_MAX);
-        r->seen_hit |= 1ul << bone;
-        r->cur.hit[bone] = (float)v;
-    } else {
-        MessageMatch match;
-        size_t k;
-
-        message_match_start(&match, name);
-        for (k = 0; k < sizeof names / sizeof names[0]; k++)
-            message_match_add(&match, names[k]);
-        message_name(text, sizeof text, "unknown key", name, &match);
-        FAIL();
+    if (bone >= BODY_BONES) {
+        snprintf(expected, sizeof expected, "hit0 to hit%d", BODY_BONES - 1);
+        message_invalid(why, why_size, "key", name, expected);
+        return 0;
     }
-#undef FAIL
-#undef WRONG_WORD
-#undef WRONG_NUMBER
-#undef ONCE
+    if (hit[bone] > 0.0f) {
+        message_name(why, why_size, "duplicate key", name, NULL);
+        return 0;
+    }
+    if (!mod_read_number(value, MOD_UNIT_LENGTH, BODY_HIT_MIN, BODY_HIT_MAX, &v))
+        return 0;
+    hit[bone] = (float)v;
+    return 1;
 }
 
-static void read_line(Reader *r, char *line, int number)
+#define FIELD(f) offsetof(BodyRecord, f), sizeof(((BodyRecord *)0)->f)
+
+static const char *const first_person_words[] = {"full", "arms", "legs", "torso", "head", "none", NULL};
+static const char *const hands_words[] = {"follow", "fit", "none", NULL};
+/* The order of BodyHitMode. */
+static const char *const hit_mode_words[] = {"base", "model", "manual", NULL};
+static const char *const skinning_words[] = {"linear", "dual", NULL};
+/* The order of BODY_FOR_HUMAN, BODY_FOR_ITEM and BODY_FOR_OBJECT. */
+static const char *const applies_words[] = {"human", "item", "prop", NULL};
+
+static const ModKey own[] = {
+    {"model", MOD_KEY_FILE, MOD_UNIT_NONE, FIELD(model), .flags = MOD_KEY_NEEDED, .help = "The name of the body files: model/<name>_0.csm and the next parts"},
+    {"applies_to", MOD_KEY_CHOICE, MOD_UNIT_NONE, FIELD(entity), .words = applies_words, .standard = "human", .help = "What the body is for"},
+    {"default", MOD_KEY_YES_NO, MOD_UNIT_NONE, FIELD(is_default), .help = "Each human that gets no other body has this one"},
+    {"group.<name>", MOD_KEY_CUSTOM, .expected = "variants as name:part+part or none", .read = read_group, .help = "A group of parts with its variants"},
+    {"hit_mode", MOD_KEY_CHOICE, MOD_UNIT_NONE, FIELD(hit_mode), .words = hit_mode_words, .standard = "base", .help = "Where the hit spheres come from"},
+    {"hit<n>", MOD_KEY_CUSTOM, MOD_UNIT_LENGTH, FIELD(hit), .min = BODY_HIT_MIN, .max = BODY_HIT_MAX, .expected = "a length from 0.05m to 0.75m",
+     .read = read_hit, .help = "The hit radius of the bone n, for hit_mode=manual"},
+    {"first_person", MOD_KEY_WORDS, MOD_UNIT_NONE, FIELD(first_person), .max = 5, .words = first_person_words, .help = "What the player sees of the own body"},
+    {"hands", MOD_KEY_WORDS, MOD_UNIT_NONE, FIELD(hands), .max = 1, .words = hands_words, .help = "How the hands go to an item"},
+    {"shoulder", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(shoulder), .min = 0, .max = 1, .help = "The part of the turn of the arm that the shoulder follows"},
+    {"scale", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(scale), .min = BODY_SCALE_MIN, .max = BODY_SCALE_MAX,
+     .help = "The size on the screen, from the floor up. The hit spheres and the physics stay"},
+    {"skinning", MOD_KEY_CHOICE, MOD_UNIT_NONE, FIELD(dual), .words = skinning_words, .standard = "linear",
+     .help = "How the skin bends. With dual a twist keeps the volume, and the cost is a little higher"},
+};
+
+static const ModKeyGroup groups[] = {MOD_OWN(own)};
+
+static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
 {
-    char text[BODY_ISSUE_TEXT_SIZE];
-    BodyParse *parse = r->parse;
-    char *s = trim(line), *eq;
+    BodyRecord *r = data;
+    const int hits = mod_seen(seen, "hit<n>");
 
-    if (*s == 0 || *s == ';' || *s == '#')
-        return;
-    if (*s == '[') {
-        const size_t n = strlen(s);
-
-        finish(r);
-        r->open = 1;
-        r->line = number;
-        memset(&r->cur, 0, sizeof r->cur);
-        r->seen_hit = 0;
-        r->seen_model = r->seen_mode = r->seen_default = r->seen_first = r->seen_hands = r->seen_shoulder = r->seen_scale = r->seen_skinning = r->seen_for = 0;
-        r->bad = 0;
-        r->section[0] = 0;
-        if (s[n - 1] != ']' || n < 3 || n - 2 >= sizeof r->section) {
-            r->bad = 1;
-            message_invalid(text, sizeof text, "section header", s, MESSAGE_EXPECT_HEADER);
-            issue(parse, number, "", text);
-            return;
-        }
-        s[n - 1] = 0;
-        s++;
-        if (!name_ok(s)) {
-            r->bad = 1;
-            message_invalid(text, sizeof text, "section name", s, "letters, digits, _ and -");
-            issue(parse, number, "", text);
-            return;
-        }
-        strcpy(r->section, s);
-        return;
+    if (r->hit_mode == BODY_HIT_MANUAL && !hits) {
+        snprintf(why, why_size, "hit_mode: manual requires at least one hit<n> key");
+        return 0;
     }
-    if (!r->open) {
-        issue(parse, number, "", "key outside of a section");
-        return;
+    if (r->hit_mode != BODY_HIT_MANUAL && hits) {
+        snprintf(why, why_size, "hit<n>: requires hit_mode=manual");
+        return 0;
     }
-    if (r->bad)
-        return;
-    eq = strchr(s, '=');
-    if (eq == NULL) {
-        r->bad = 1;
-        message_invalid(text, sizeof text, "line", s, MESSAGE_EXPECT_LINE);
-        issue(parse, number, r->section, text);
-        return;
-    }
-    *eq = 0;
-    set_key(r, trim(s), trim(eq + 1), number);
+    r->entity += BODY_FOR_HUMAN;
+    r->has = (mod_seen(seen, "first_person") ? BODY_HAS_FIRST_PERSON : 0) | (mod_seen(seen, "hands") ? BODY_HAS_HANDS : 0) |
+             (mod_seen(seen, "shoulder") ? BODY_HAS_SHOULDER : 0) | (mod_seen(seen, "skinning") ? BODY_HAS_SKINNING : 0) |
+             (mod_seen(seen, "scale") ? BODY_HAS_SCALE : 0);
+    return 1;
 }
 
-int body_records_parse(BodyParse *parse, const char *text, size_t length)
-{
-    Reader r;
-    size_t pos = 0;
-    int number = 0, sections = 0;
-    char line[ITEM_LINE_MAX + 2];
-
-    if (parse == NULL || text == NULL || length > ITEM_FILE_MAX_BYTES)
-        return -1;
-    memset(&r, 0, sizeof r);
-    r.parse = parse;
-    while (pos < length) {
-        const size_t start = pos;
-        size_t n;
-        const char *first;
-
-        while (pos < length && text[pos] != '\n')
-            pos++;
-        n = pos - start;
-        if (pos < length)
-            pos++;
-        number++;
-        if (n > ITEM_LINE_MAX) {
-            issue(parse, number, r.section, "line too long");
-            r.bad = 1;
-            continue;
-        }
-        memcpy(line, text + start, n);
-        line[n] = 0;
-        if (strlen(line) != n) {
-            issue(parse, number, r.section, "line contains a null byte");
-            r.bad = 1;
-            continue;
-        }
-        first = line;
-        while (*first == ' ' || *first == '\t')
-            first++;
-        if (*first == '[' && ++sections > BODY_FILE_MAX_SECTIONS) {
-            issue(parse, number, "", "too many sections");
-            finish(&r);
-            return r.added;
-        }
-        read_line(&r, line, number);
-    }
-    finish(&r);
-    return r.added;
-}
-
-const char *body_records_check(const char *text, size_t length, char *why, size_t why_size)
-{
-    BodyRecord *records = (BodyRecord *)calloc(BODY_FILE_MAX_SECTIONS, sizeof *records);
-    BodyIssue issues[4];
-    BodyParse parse;
-    int added;
-
-    if (records == NULL)
-        return "out of memory";
-    memset(&parse, 0, sizeof parse);
-    parse.records = records;
-    parse.max = BODY_FILE_MAX_SECTIONS;
-    parse.issues = issues;
-    parse.max_issues = 4;
-    added = body_records_parse(&parse, text, length);
-    free(records);
-    if (added < 0)
-        return "file too large";
-    if (parse.issue_count > 0) {
-        if (why != NULL && why_size > 0)
-            message_line(why, why_size, issues[0].line, issues[0].section, issues[0].text);
-        return "invalid section";
-    }
-    if (added == 0)
-        return "file has no sections";
-    return NULL;
-}
+const ModType mod_type_body = {"body", sizeof(BodyRecord), 16, BODY_CATALOG_MAX, groups, MOD_COUNT(groups), finish, "A skinned body that the server can give to a human"};
 
 uint32_t body_record_default_parts(const BodyRecord *record)
 {

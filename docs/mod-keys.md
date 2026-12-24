@@ -1,6 +1,6 @@
 # The keys of a mod
 
-Status: the plan of the keys for `docs/mod-design.md` (2026-12-24). The code reads a part of these keys today, and some of them have the old names of section 10. The names that `docs/mod-design.md` does not have are proposals until the owner accepts them. Step 1 of the design turns this list into one table in C, and the table then makes this file.
+Status: the keys for `docs/mod-design.md` (2026-12-24). The owner accepted the names, so these are the names. The code reads a part of these keys today. [mod-keys-built.md](mod-keys-built.md) has the keys that this build reads, with their limits. The table in C is `src/common/mod_keys.h` with the rows of `src/common/*_records.c` and `src/common/mod_parts.c`.
 
 How to read a table:
 
@@ -16,7 +16,7 @@ How to read a table:
 | `id` | text, **needed** | The name of the mod for the program. It never changes |
 | `name` | text, **needed** | The name that a player sees |
 | `version` | `1.0.0`, **needed** | The version of the mod |
-| `format` | `2`, **needed** | The version of the format of the files. A mod with no `format` is of version 1, the format of today |
+| `format` | `2`, **needed** | The version of the format of the files. A mod with no `format` does not load |
 | `required` | yes, no | `yes`: a player needs this mod to join |
 | `description`, `author`, `license`, `homepage` | text | For the page of the mod |
 | `tags` | list | Words for a search |
@@ -43,7 +43,7 @@ The options of the mod are also in `mod.ini`. Each one is a section `[option.<na
 | Key | Value | Meaning |
 | --- | --- | --- |
 | `type` | a type of this file, **needed** | What the section is |
-| `title` | text, 47 letters | The name that a player sees |
+| `title` | text, 31 letters | The name that a player sees |
 | `description` | text, 256 letters | A longer text for a shop or a menu |
 | `icon` | name of a texture | The picture in a shop, a menu or the HUD |
 | `base` | name | Copies a record of the same type |
@@ -87,7 +87,7 @@ A patch takes each key of the thing that it changes, with `=`, `*=`, `+=` and `-
 | `mass` | kg, 0.001..1000, **needed** | The weight |
 | `size` | 3 numbers, m, **needed** | Width, height, length |
 | `model`, `texture` | name | The look |
-| `hold_type` | rifle, pistol, carry, case, phone, or an animation | How the hands hold it |
+| `hold_type` | rifle, pistol | How the hands hold it. Later: carry, case, phone, or an animation |
 | `pocket` | gun, small, none | The pocket that takes it |
 | `ammo` | 0..1000 | The rounds of a magazine, or the uses of the thing |
 | `fits_in` | list of names or tags | The guns that take this magazine or attachment |
@@ -148,13 +148,13 @@ A patch takes each key of the thing that it changes, with `=`, `*=`, `+=` and `-
 | `texture` | name | The picture |
 | `applies_to` | human, item, prop | What the body is for |
 | `group.<name>` | list | A group of parts with its variants |
-| `default` | yes, no | Each player starts with this body |
+| `default` | yes, no | Each human that gets no other body has this one |
 | `first_person` | list of parts | What the player sees of the own body |
 | `hands` | follow, fit, none | How the hands go to an item |
-| `hit_mode` | base, model, manual | Where the hit boxes come from |
-| `hit<n>` | numbers | A hit box of `hit_mode=manual` |
+| `hit_mode` | base, model, manual | Where the hit spheres come from |
+| `hit<n>` | 0.05..0.75 m | The radius of the hit sphere of the bone `<n>`, for `hit_mode=manual` |
 | `skinning` | linear, dual | How the skin bends |
-| `shoulder` | number | The place of the shoulders |
+| `shoulder` | 0..1 | The part of the turn of the arm that the shoulder follows |
 | `scale` | 0.25..4 | The size |
 | `health` | 1..1000 | The health at the start |
 | `walk_scale`, `run_scale`, `jump_scale` | 0.25..3 | 1 is a human of the game |
@@ -1050,9 +1050,9 @@ A condition writes the name alone (`value.wave>=3`). A text writes it with brack
 
 ## 10. The old names
 
-The code of today reads these names. Step 1 of the design changes them, with no old form.
+No reader takes the old names. A mod of format 1 needs these changes.
 
-| Type | Today | New |
+| Type | Format 1 | Format 2 |
 | --- | --- | --- |
 | each | `on_<event>` | `<event>_effect` |
 | each | `1`, `0` | `yes`, `no` |

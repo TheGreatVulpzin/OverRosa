@@ -45,7 +45,7 @@ A line with a wrong value, an unknown key, or no `=` is left out, and the log sa
 
 ## The map of a mod
 
-A mod may bring map files: a city (`data/city.sbc`), buildings (`data/building/<name>.sbb`) and blocks (`data/block/<name>.sbl`). Such a mod needs `required=1` in its `mod.ini`. The map decides where things are in the world, so the server and every player must load the same files.
+A mod may bring map files: a city (`data/city.sbc`), buildings (`data/building/<name>.sbb`) and blocks (`data/block/<name>.sbl`). Such a mod needs `required=yes` in its `mod.ini`. The map decides where things are in the world, so the server and every player must load the same files.
 
 - **The server loads the files of the mods.** Before the game reads its map, the server sets the mods of `overrosa/mods` as the mod layer of the game (`overrosa_server_prepare_world`), in the order of the offer. The city, the buildings and the blocks of a later mod replace the ones of the game and the ones of an earlier mod. The log says `the mod <id> brings map files` and `Level: <n> intersections, <n> streets, <n> buildings.`.
 - **A client with OverRosa loads the same files.** It takes them from the offer, in the same order, and puts its own city back when it leaves.

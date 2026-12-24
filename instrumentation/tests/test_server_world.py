@@ -38,7 +38,7 @@ def write_mod(folder, mod_id, city):
     mod = folder / "overrosa/mods" / mod_id
     (mod / "data").mkdir(parents=True, exist_ok=True)
     (mod / "data/city.sbc").write_bytes(city)
-    (mod / "mod.ini").write_text(f"id={mod_id}\nname={mod_id}\nversion=1.0\nmin_api=1\nrequired=1\n", encoding="ascii")
+    (mod / "mod.ini").write_text(f"id={mod_id}\nname={mod_id}\nversion=1.0\nformat=2\nrequired=yes\n", encoding="ascii")
 
 
 def start_server(mods):

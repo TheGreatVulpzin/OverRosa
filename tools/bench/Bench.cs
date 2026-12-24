@@ -207,7 +207,7 @@ namespace OverRosaBench
             Directory.CreateDirectory(Path.Combine(mod, "sound"));
             Directory.CreateDirectory(Path.Combine(mod, "texture"));
             Directory.CreateDirectory(Path.Combine(mod, "model"));
-            File.WriteAllText(Path.Combine(mod, "mod.ini"), "id=bench.mod\nname=Bench\nversion=1.0\nmin_api=1\nrequired=0\n", Encoding.ASCII);
+            File.WriteAllText(Path.Combine(mod, "mod.ini"), "id=bench.mod\nname=Bench\nversion=1.0\nformat=2\nrequired=no\n", Encoding.ASCII);
             for (int i = 0; i < c.Sounds; i++) File.WriteAllBytes(Path.Combine(mod, "sound\\bench_s" + i.ToString("D4") + ".wav"), Wav(i));
             for (int i = 0; i < c.Textures; i++) File.WriteAllBytes(Path.Combine(mod, "texture\\bench_t" + i.ToString("D4") + ".png"), Png(i));
             for (int i = 0; i < c.Models; i++) File.WriteAllBytes(Path.Combine(mod, "model\\bench_m" + i.ToString("D4") + ".csm"), Csm(i, c.ModelVerts));

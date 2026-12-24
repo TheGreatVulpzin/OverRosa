@@ -8,8 +8,8 @@
 
 #include <string.h>
 
-#include "content_file.h"
 #include "files.h"
+#include "mod_records.h"
 
 /* The material list of the game holds 128 file materials. */
 enum { MAX_MATERIAL_FILES = 128 };
@@ -24,10 +24,8 @@ static const AssetSlot slots[] = {
     {"model", ".csm", NULL, ASSET_MAX_NAMES - 1, SLOT_COSMETIC},
     /* The pictures of a body (skin_body.c): they stand next to its models, because the game takes every picture of data/texture as a material. */
     {"model", ".png", NULL, ASSET_MAX_NAMES - 1, SLOT_COSMETIC},
-    /* The records of new item types change the simulation, so the slot is a world slot (docs/modular.md, S3). */
-    {"items", ".ini", NULL, ASSET_MAX_NAMES - 1, SLOT_WORLD},
-    /* The files of content/ hold sections of more than one type (items and vehicles): the same rule, a world slot. */
-    {CONTENT_FOLDER, ".ini", NULL, ASSET_MAX_NAMES - 1, SLOT_WORLD},
+    /* The records of items, bullets and vehicles change the simulation, so the slot is a world slot (docs/modular.md, S3). */
+    {MOD_FOLDER, ".ini", NULL, ASSET_MAX_NAMES - 1, SLOT_WORLD},
     {"data", ".sbc", "city.sbc", 1, SLOT_WORLD},
     {"data/building", ".sbb", NULL, ASSET_MAX_NAMES - 1, SLOT_WORLD},
     {"data/block", ".sbl", NULL, ASSET_MAX_NAMES - 1, SLOT_WORLD},

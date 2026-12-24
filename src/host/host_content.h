@@ -3,8 +3,7 @@
  * A server that does not use the game code of OverRosa needs these numbers to create an item or an object of a mod: the
  * client gives the same numbers to the same records, because both build the catalogs from the same files in the same order.
  * The module needs no game file. It reads the files of the records through a HostFs, so a test program can give it a fake
- * disk. A server that uses it adds item_catalog.c, item_records.c, vehicle_catalog.c, vehicle_records.c and content_file.c
- * of src/common to its build. The records are world rules, so every client that joined has the mods that hold them and the
+ * disk. A server that uses it adds the readers of the records (docs/host.md) of src/common to its build. The records are world rules, so every client that joined has the mods that hold them and the
  * numbers do not depend on one client. */
 #ifndef SR_HOST_CONTENT_H
 #define SR_HOST_CONTENT_H

@@ -9,6 +9,7 @@
 #include "fake_cache_fs.h"
 #include "../../src/client/overrosa/asset_cache.h"
 #include "../../src/common/asset_core.h"
+#include "../../src/common/mod_keys.h"
 #include "../../src/client/overrosa/cache_disk.h"
 #include "../../src/client/overrosa/offer_memory.h"
 #include "../../src/client/overrosa/mod_manager.h"
@@ -631,12 +632,12 @@ static void put_text(const char *path, const char *text)
     put(path, text, strlen(text));
 }
 
-static void put_mod(const char *id, int min_api, const char *extra)
+static void put_mod(const char *id, int format, const char *extra)
 {
     char path[200], text[200];
 
     snprintf(path, sizeof path, "overrosa/mods/%s/mod.ini", id);
-    snprintf(text, sizeof text, "id=%s\nname=Mod %s\nversion=1.%d\nmin_api=%d\n%s", id, id, min_api, min_api, extra);
+    snprintf(text, sizeof text, "id=%s\nname=Mod %s\nversion=1.1\nformat=%d\n%s", id, id, format, extra);
     put_text(path, text);
 }
 
@@ -652,17 +653,17 @@ static void test_mod_manager(void)
     mod_manager_init(&fake_fs);
     check("manager: no mods, no list", mod_manager_scan(mods, MOD_MANAGER_MAX) == 0);
 
-    put_mod("b_mod", 1, "");
+    put_mod("b_mod", MOD_FORMAT, "");
     put("overrosa/mods/b_mod/texture/a.png", "0123456789", 10);
-    put_mod("a_mod", 1, "");
+    put_mod("a_mod", MOD_FORMAT, "");
     put("overrosa/mods/a_mod/sound/x.wav", "01234", 5);
     put("overrosa/mods/a_mod/sound/y.wav", "01234", 5);
     put("overrosa/mods/nomanifest/texture/a.png", "x", 1);
-    put_text("overrosa/mods/mismatch/mod.ini", "id=other\nname=X\nversion=1\nmin_api=1\n");
-    put_mod("future", ASSET_API + 1, "");
-    put_mod("scripted", 1, "");
+    put_text("overrosa/mods/mismatch/mod.ini", "id=other\nname=X\nversion=1\nformat=2\n");
+    put_mod("future", MOD_FORMAT + 1, "");
+    put_mod("scripted", MOD_FORMAT, "");
     put("overrosa/mods/scripted/scripts/main.lua", "x", 1);
-    put("overrosa/mods/bad..name/mod.ini", "id=bad..name\nmin_api=1\n", 23);
+    put_text("overrosa/mods/bad..name/mod.ini", "id=bad..name\nformat=2\n");
     put_text("overrosa/mods/active.txt", "# comment\nb_mod\n\nghost\n  a_mod  \r\nfuture\nscripted\nb_mod\n");
     count = mod_manager_scan(mods, MOD_MANAGER_MAX);
     check("manager: 6 folders, the bad name is left out", count == 6);
@@ -703,7 +704,7 @@ static void test_mod_manager(void)
     disk_reset();
     for (i = 0; i < ASSET_MAX_MODS + 2; i++) {
         snprintf(path, sizeof path, "m%d", i);
-        put_mod(path, 1, "");
+        put_mod(path, MOD_FORMAT, "");
         snprintf(path, sizeof path, "overrosa/mods/m%d/texture/a.png", i);
         put(path, "x", 1);
     }

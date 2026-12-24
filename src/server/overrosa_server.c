@@ -601,19 +601,13 @@ void overrosa_server_prepare_world(void)
     i = item_mods_reload(0);
     if (i > 0)
         sv_log("OverRosa: the mods add %d item types.", i);
-    for (i = 0; i < item_mods_catalog()->issue_count && i < ITEM_CATALOG_ISSUES; i++)
-        sv_log("OverRosa: item records: %s", item_mods_catalog()->issues[i]);
     i = vehicle_mods_reload(0);
     if (i > 0)
         sv_log("OverRosa: the mods add %d vehicle types.", i);
-    for (i = 0; i < vehicle_mods_catalog()->issue_count && i < VEHICLE_CATALOG_ISSUES; i++)
-        sv_log("OverRosa: vehicle records: %s", vehicle_mods_catalog()->issues[i]);
     i = body_mods_reload(1);
     if (i > 0)
         sv_log("OverRosa: the mods add %d bodies. The default body of a human is %s.", i,
                body_mods_record() != NULL ? body_mods_record()->model : "the one of the game");
-    for (i = 0; i < body_mods_catalog()->issue_count && i < BODY_CATALOG_ISSUES; i++)
-        sv_log("OverRosa: body records: %s", body_mods_catalog()->issues[i]);
     host_catalog_world_hash(catalog, g_world_hash);
     for (i = 0; i < catalog->mod_count; i++)
         if (catalog->mods[i].sim) {

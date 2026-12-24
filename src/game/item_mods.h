@@ -2,6 +2,7 @@
 #ifndef SR_ITEM_MODS_H
 #define SR_ITEM_MODS_H
 
+#include "bullet_catalog.h"
 #include "item_catalog.h"
 #include "items.h"
 
@@ -11,6 +12,7 @@ int item_mods_reload(int client);
 
 /* The catalog of the last reload. */
 const ItemCatalog *item_mods_catalog(void);
+const BulletCatalog *item_mods_bullets(void);
 
 /* The number of "<mod id>:<name>" in the table, or -1. */
 int item_mods_find(const char *mod, const char *name);

@@ -27,15 +27,16 @@ typedef struct Memory {
 } Memory;
 
 static const Memory disk[] = {
-    {"mods/diner/items/food.ini", "[burger]\nmass=0.3\nsize=0.1,0.05,0.1\nprice=8\n"
-                                   "[fries]\nmass=0.2\nsize=0.1,0.05,0.1\nprice=4\n"},
-    {"mods/diner/content/truck.ini", "[van]\ntype=vehicle\nbase=van\n[counter]\ntype=vehicle\nbase=custom\n"
+    {"mods/diner/content/food.ini", "[burger]\ntype=item\nmass=0.3\nsize=0.1,0.05,0.1\nprice=8\n"
+                                     "[fries]\ntype=item\nmass=0.2\nsize=0.1,0.05,0.1\nprice=4\n"},
+    {"mods/diner/content/truck.ini", "[van]\ntype=vehicle\nbase=base:van\n[counter]\ntype=vehicle\nbase=base:custom\n"
                                       "p0=0,0,0,1\np1=1,0,0,1\np2=0,1,0,1\np3=0,0,1,1\n"
                                       "b0=0,1\nb1=0,2\nb2=0,3\nb3=1,2\nb4=1,3\nb5=2,3\n"
                                       "t0=0,1,2,1,0\nstate=0\nmass=20\n"},
     {"mods/diner/content/menu.ini", "[soda]\ntype=item\nmass=0.3\nsize=0.1,0.1,0.1\nprice=2\n"},
     {"mods/diner/content/deep/skipped.ini", "[hidden]\ntype=item\nmass=1\nsize=1,1,1\n"},
-    {"mods/arcade/items/toy.ini", "[ball]\nmass=0.1\nsize=0.1,0.1,0.1\nprice=1\n[bad]\nmass=0\n"},
+    {"mods/diner/items/old.ini", "[old]\ntype=item\nmass=1\nsize=1,1,1\n"},
+    {"mods/arcade/content/toy.ini", "[ball]\ntype=item\nmass=0.1\nsize=0.1,0.1,0.1\nprice=1\n[bad]\ntype=item\nmass=0\n"},
 };
 
 static unsigned char *read_memory(void *context, const char *path, size_t max, size_t *size)
@@ -86,28 +87,29 @@ static void make_mod(HostMod *mod, const char *id, const char *const *paths, int
 
 int main(void)
 {
-    static const char *const diner_files[] = {"content/deep/skipped.ini", "content/menu.ini",
-                                              "content/truck.ini", "items/food.ini"};
-    static const char *const arcade_files[] = {"items/toy.ini"};
+    static const char *const diner_files[] = {"content/deep/skipped.ini", "content/food.ini", "content/menu.ini",
+                                              "content/truck.ini", "items/old.ini"};
+    static const char *const arcade_files[] = {"content/toy.ini"};
     HostFs fs = {NULL, list_nothing, read_memory};
     HostCatalog catalog;
     HostContent *content, *again;
 
     memset(&catalog, 0, sizeof catalog);
-    make_mod(&catalog.mods[0], "diner", diner_files, 4);
+    make_mod(&catalog.mods[0], "diner", diner_files, 5);
     make_mod(&catalog.mods[1], "arcade", arcade_files, 1);
     catalog.mod_count = 2;
 
     content = host_content_build(&catalog, &fs, "mods");
     check("the build gives a result", content != NULL);
-    /* Order: the files of items/ of every mod first (diner food, then arcade toy), then content/ (menu, truck). */
+    /* Order: the mods of the catalog, and in a mod its files of content/ (food, menu, truck). */
     check("burger is the first item", host_content_item(content, "diner:burger") == CONTENT_ITEM_TYPES_BASE);
     check("fries is the second item", host_content_item(content, "diner:fries") == CONTENT_ITEM_TYPES_BASE + 1);
-    check("the item of the next mod follows", host_content_item(content, "arcade:ball") == CONTENT_ITEM_TYPES_BASE + 2);
-    check("an item of content/ comes after items/", host_content_item(content, "diner:soda") == CONTENT_ITEM_TYPES_BASE + 3);
+    check("the item of the next file follows", host_content_item(content, "diner:soda") == CONTENT_ITEM_TYPES_BASE + 2);
+    check("the item of the next mod follows", host_content_item(content, "arcade:ball") == CONTENT_ITEM_TYPES_BASE + 3);
     check("the key has no case", host_content_item(content, "Diner:BURGER") == CONTENT_ITEM_TYPES_BASE);
     check("a bad record takes no number", host_content_item(content, "arcade:bad") == -1);
     check("a file of a subfolder is not read", host_content_item(content, "diner:hidden") == -1);
+    check("a file of items/ is not read", host_content_item(content, "diner:old") == -1);
     check("four items have a number", host_content_item_count(content) == 4);
     check("a vehicle is not an item", host_content_item(content, "diner:van") == -1);
     check("van is the first vehicle", host_content_vehicle(content, "diner:van") == CONTENT_OBJECT_TYPES_BASE);

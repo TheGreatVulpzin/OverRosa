@@ -8,9 +8,6 @@
 #include "item_catalog.h"
 #include "vehicle_catalog.h"
 
-#define SOURCE_FOLDERS 2
-#define SOURCES_MAX (OFFER_MAX_MODS * OFFER_MAX_FILES)
-
 struct HostContent {
     ItemCatalog items;
     VehicleCatalog vehicles;
@@ -19,21 +16,18 @@ struct HostContent {
 HostContent *host_content_build(const HostCatalog *catalog, const HostFs *fs, const char *root)
 {
     HostContent *content;
-    ItemSource *sources;
+    ModSource *sources;
     int count;
 
     if (catalog == NULL || fs == NULL || fs->read_file == NULL || root == NULL)
         return NULL;
     content = calloc(1, sizeof *content);
-    sources = calloc(SOURCES_MAX * SOURCE_FOLDERS, sizeof *sources);
+    count = host_sources(catalog, root, &sources);
     if (content == NULL || sources == NULL) {
         free(content);
         free(sources);
         return NULL;
     }
-    /* The same order as the game: the files of items/ of every mod, then the files of content/. */
-    count = host_sources_add(catalog, root, "items", 0, sources, 0, SOURCES_MAX);
-    count = host_sources_add(catalog, root, CONTENT_FOLDER, 1, sources, count, SOURCES_MAX * SOURCE_FOLDERS);
     item_catalog_build(&content->items, sources, count, host_sources_read, (void *)fs, 0);
     vehicle_catalog_build(&content->vehicles, sources, count, host_sources_read, (void *)fs, 0);
     free(sources);
@@ -59,7 +53,7 @@ static int split_key(const char *key, char *mod, char *name, size_t size)
 
 int host_content_item(const HostContent *content, const char *key)
 {
-    char mod[ITEM_RECORD_NAME_SIZE], name[ITEM_RECORD_NAME_SIZE];
+    char mod[MOD_NAME_SIZE], name[MOD_NAME_SIZE];
 
     if (content == NULL || !split_key(key, mod, name, sizeof mod))
         return -1;
@@ -68,7 +62,7 @@ int host_content_item(const HostContent *content, const char *key)
 
 int host_content_vehicle(const HostContent *content, const char *key)
 {
-    char mod[ITEM_RECORD_NAME_SIZE], name[ITEM_RECORD_NAME_SIZE];
+    char mod[MOD_NAME_SIZE], name[MOD_NAME_SIZE];
 
     if (content == NULL || !split_key(key, mod, name, sizeof mod))
         return -1;

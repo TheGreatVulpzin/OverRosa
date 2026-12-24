@@ -19,6 +19,8 @@ jobs:
           python-version: "3.12"
       - name: Repository rules (no game files, no passwords, no build output)
         run: python -I tools/ci/check_repo.py
+      - name: Mod design (each field has a key, no new test of a fixed type)
+        run: python -I tools/ci/check_mod_design.py
       - name: Short recordings of the gate hold no personal data
         run: python -I instrumentation/recording/check_gate_data.py
       - name: Protocol tests
@@ -106,6 +108,12 @@ jobs:
       - name: Table of humans (native build)
         shell: cmd
         run: build\hook\test_humans.exe
+      - name: Table of the keys of a mod
+        shell: cmd
+        run: build\hook\test_mod_keys.exe
+      - name: Page of the keys (docs\mod-keys-built.md is the table of this build)
+        shell: cmd
+        run: build\hook\overrosa_keys.exe docs\mod-keys-built.md
       - name: Item records
         shell: cmd
         run: build\hook\test_item_records.exe
@@ -148,6 +156,9 @@ jobs:
       - name: Vehicle types of the mods in the game table
         shell: cmd
         run: build\hook\test_vehicle_mods.exe
+      - name: Each key of a mod changes something in the game
+        shell: cmd
+        run: build\hook\test_key_use.exe
       - name: State packet at the top of the wide tables (native build)
         shell: cmd
         run: build\hook\test_entity_wire.exe

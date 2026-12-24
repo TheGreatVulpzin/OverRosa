@@ -41,10 +41,10 @@ $city = Pad ([byte[]](0x63)) 3000
 
 $failed = 0
 try {
-    Write-Mod 'test.cosmetic' "id=test.cosmetic`nname=Test Cosmetic`nversion=1.0.0`nmin_api=1`n" @{
+    Write-Mod 'test.cosmetic' "id=test.cosmetic`nname=Test Cosmetic`nversion=1.0.0`nformat=2`n" @{
         'texture/desert01.png' = $png; 'sound/shot.wav' = $wav; 'model/item_ak47.csm' = $csm }
-    Write-Mod 'test.world' "id=test.world`nname=Test World`nversion=0.1.0`nmin_api=1`nrequired=1`n" @{ 'data/city.sbc' = $city }
-    Write-Mod 'test.scripted' "id=test.scripted`nname=Scripted`nversion=1`nmin_api=1`n" @{
+    Write-Mod 'test.world' "id=test.world`nname=Test World`nversion=0.1.0`nformat=2`nrequired=yes`n" @{ 'data/city.sbc' = $city }
+    Write-Mod 'test.scripted' "id=test.scripted`nname=Scripted`nversion=1`nformat=2`n" @{
         'texture/a.png' = $png; 'scripts/main.lua' = [Text.Encoding]::ASCII.GetBytes('print(1)') }
 
     # The message and the image of the server (the consent screen).

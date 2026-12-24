@@ -58,7 +58,7 @@ typedef struct HostMod {
     char name[65];
     char version[32];
     int required;
-    /* The lowest API that the mod needs (mod.ini). The offer says the highest of its mods. */
+    /* The lowest API that the files of the mod need. The offer says the highest of its mods. */
     int min_api;
     /* 1 when the mod holds a world file: the server must load the same files. */
     int sim;
@@ -83,12 +83,12 @@ typedef struct HostCatalog {
 /* Read every mod folder under "root" (the folder that holds the mod folders). A mod is a folder with
  * a mod.ini. The folders are sorted by name, and the order is the order of the layers. A mod that
  * breaks a rule is left out with an issue. The rules:
- *   - the manifest has an id that is the name of the folder, and a min_api from 1 up to ASSET_API,
+ *   - the manifest has an id that is the name of the folder, and the format of this build (MOD_FORMAT),
  *   - a mod has no scripts folder,
  *   - the name and the version are plain UTF-8 (the id is a plain name),
  *   - each file is inside the limits (the file, the mod, all the mods),
  *   - the content of each file has the type of its slot (PNG, WAV, CSMo),
- *   - a mod with a world file says required=1 in its manifest.
+ *   - a mod with a world file says required=yes in its manifest.
  * A file urls.txt may list addresses for the files: one line for each address, the path of the file, a
  * space and the address (at most 4 for a file). A line that breaks the rules is ignored with an issue.
  * An override sets the final required mark of a mod and adds addresses, as urls.txt does. An override
@@ -126,7 +126,7 @@ int host_content_ok(const char *path, const unsigned char *data, size_t size);
 /* The full check of the content of a file: the rules that the client uses when it loads a model, a sound or a
  * picture (media_check.h) and for a map file (map_check.h). Return NULL when the file is good, or a short text that says
  * what is wrong. "path" is a game path that names a slot. */
-/* Read a file as a client gets it. A file of item records (items/<file>.ini) has the keys of the server group cut out
+/* Read a file as a client gets it. A file of records (content/<file>.ini) has the keys of the server cut out
  * (D9 of docs/modular.md): the offer, the hash and the download all use these bytes, and the game of the server reads
  * the whole file from its own disk. Every other file is read as it is. "path" is the path on the disk. */
 unsigned char *host_read_for_client(const HostFs *fs, const char *path, size_t max, size_t *size);

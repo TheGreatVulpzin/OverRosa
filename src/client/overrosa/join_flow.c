@@ -121,7 +121,7 @@ int join_flow_request_text(const JoinFlow *flow, char *out, size_t size)
     int n = snprintf(out, size,
                      "{\"api\":%d,\"client\":\"%s\",\"limits\":{\"file\":%u,\"mod\":%u,\"total\":%llu,"
                      "\"texture_pixels\":4096,\"sound_seconds\":30},\"kinds\":{\"texture\":[\"png\",\"dds\"],"
-                     "\"sound\":[\"wav\"],\"model\":[\"csm\"],\"map\":[\"sbc\",\"sbb\",\"sbl\"],\"items\":[\"ini\"]},"
+                     "\"sound\":[\"wav\"],\"model\":[\"csm\"],\"map\":[\"sbc\",\"sbb\",\"sbl\"],\"content\":[\"ini\"]},"
                      "\"features\":[\"skin\",\"clip\",\"spring\",\"body\"],\"maps\":%s}",
                      ASSET_API, flow->hooks.client_name, (unsigned)flow->hooks.limits.file, (unsigned)flow->hooks.limits.mod,
                      (unsigned long long)flow->hooks.limits.total, flow->hooks.can_load_maps ? "true" : "false");

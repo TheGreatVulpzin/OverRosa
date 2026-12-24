@@ -1,33 +1,17 @@
 /* The effects that the mods add. A client reads them, and effect_play.c draws them. A server only checks their names (host_refs.c). */
 #include "effect_mods.h"
 
-#include <stdio.h>
-
 #include "item_mods.h"
-#include "vehicle_mods.h"
-
-#define SOURCES_MAX 2048
+#include "mod_files.h"
 
 static EffectCatalog catalog;
 
-static int read_file(void *context, const char *file, char *buffer, size_t size)
-{
-    FILE *f = fopen(file, "rb");
-    size_t n;
-
-    (void)context;
-    if (f == NULL)
-        return -1;
-    n = fread(buffer, 1, size + 1, f);
-    fclose(f);
-    return n > size ? -1 : (int)n;
-}
-
 int effect_mods_reload(void)
 {
-    static ItemSource sources[SOURCES_MAX];
+    const ModSource *sources;
+    const int count = mod_files(&sources);
 
-    return effect_catalog_build(&catalog, sources, vehicle_mods_sources(sources, SOURCES_MAX), read_file, NULL);
+    return effect_catalog_build(&catalog, sources, count, mod_file_read, NULL);
 }
 
 const EffectCatalog *effect_mods_catalog(void)

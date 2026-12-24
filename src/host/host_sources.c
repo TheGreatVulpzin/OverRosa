@@ -38,29 +38,35 @@ int host_sources_read(void *context, const char *file, char *buffer, size_t size
     return (int)got;
 }
 
-/* The files of one folder of every mod, mod by mod, as the client lists them. The path for the reader function is the
- * path on the disk of the host. */
-int host_sources_add(const HostCatalog *catalog, const char *root, const char *folder, int content, ItemSource *sources, int used, int max)
+/* The path for the reader function is the path on the disk of the host. */
+static int add_all(const HostCatalog *catalog, const char *root, ModSource *sources)
 {
-    int m, f;
+    int m, f, used = 0;
 
     for (m = 0; m < catalog->mod_count && m < OFFER_MAX_MODS; m++) {
         const HostMod *mod = &catalog->mods[m];
 
-        for (f = 0; f < mod->file_count && used < max; f++) {
-            ItemSource *source, none;
+        for (f = 0; f < mod->file_count; f++) {
+            ModSource *source, none;
             int length;
 
-            if (!in_folder(mod->files[f].path, folder))
+            if (!in_folder(mod->files[f].path, MOD_FOLDER))
                 continue;
             source = sources != NULL ? &sources[used] : &none;
             length = snprintf(source->file, sizeof source->file, "%s/%s/%s", root, mod->folder, mod->files[f].path);
             if (length < 0 || (size_t)length >= sizeof source->file)
                 continue;
             snprintf(source->mod, sizeof source->mod, "%s", mod->id);
-            source->content = content;
             used++;
         }
     }
     return used;
+}
+
+int host_sources(const HostCatalog *catalog, const char *root, ModSource **sources)
+{
+    const int count = add_all(catalog, root, NULL);
+
+    *sources = calloc((size_t)count + 1, sizeof **sources);
+    return *sources != NULL ? add_all(catalog, root, *sources) : 0;
 }

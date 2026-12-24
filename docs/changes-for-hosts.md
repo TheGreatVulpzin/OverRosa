@@ -17,6 +17,21 @@ This file is for the people who take the host module of OverRosa into a server (
 
 ## Changes
 
+### The keys of a mod, and format 2 of `mod.ini` (2026-12-24)
+
+- One table holds the keys of each type, and one reader reads every record. The names of the keys are new (`mod-keys.md`, section 10), with no old form. A bullet is its own section (`type=bullet`), and a gun names it with `gun.bullet`. A value can have a unit.
+- New files in `src/common`, each a `.c` and a `.h` file: `mod_names`, `mod_keys`, `mod_records`, `mod_parts`, `bullet_records` and `bullet_catalog`. `mod_types.c` is new too, with no header of its own. Removed: `content_file.c` and `content_file.h`.
+- `ItemSource` and `ItemReadFn` are now `ModSource` and `ModReadFn` (`mod_records.h`). `host_sources(catalog, root, &sources)` replaces `host_sources_add`, and the caller frees the list.
+- The checks of a file of records are `mod_records_check`, and the text that a client gets comes from `mod_records_shared`. They replace `content_check` and the functions of `item_records.c`. `mod_records_shared` cuts out the keys of the server (`price`, `shop`, `traffic`) and the sections that the server refuses.
+- `mod.ini` needs `format=2` (`MOD_FORMAT`), and `required` is `yes` or `no`. `min_api` is gone: `ModManifest` has `format` in its place, and `mod_manifest_problem` gives the text of a wrong value. The host finds the API that a mod needs from its files, and `HostMod.min_api` still holds it.
+- The folder `items/` is gone. A record is in a file of `content/`, and every section needs `type=item`, `bullet`, `vehicle`, `body` or `effect`.
+- In the offer request, the member `"items"` of `"kinds"` is now `"content"`. `ASSET_API` is 3, and a mod with a file of records needs a client of API 3.
+- `shop` is a list of labels: `base:guns`, `base:cars`, `base:clothes` or a label of a building of a map. `building_shop_label` gives these labels. `traffic` is a weight from 0 to 100.
+- `host_refs_check` also writes the sections that a reader refuses into the warnings, for every type. It also names a bullet or an item that does not exist.
+- `content_limits.h` has `CONTENT_BULLET_TYPES_BASE` and `CONTENT_NEW_BULLET_TYPES`. `CONTENT_SHOP_LABEL_SIZE` is gone, because `shop` is a list now.
+
+What the server must do: take the new files, remove `content_file.c` and `content_file.h` from the build, and add the new files. Change the mods of the server to format 2. No packet changed.
+
 ### Documents of a mod, and fixes in the game files (2026-12-24)
 
 - `CREDITS.txt`, `LICENSE.txt`, `README.md`, `icon.png` and `preview.png` at the top of a mod give no issue. The host does not offer them to a client.

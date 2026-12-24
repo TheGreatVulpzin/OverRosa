@@ -2,6 +2,7 @@
 #ifndef SR_BULLETS_H
 #define SR_BULLETS_H
 
+#include "content_limits.h"
 #include "sr_runtime.h"
 #include "sr_types.h"
 
@@ -13,7 +14,7 @@
 #define g_bullettypes sr_data_bullettypes
 
 /* The bullet types that mods add (slice S3): the numbers from BULLET_TYPES_BASE up. A number that no type holds gives type 0. */
-#define BULLET_TYPES_BASE 4
+#define BULLET_TYPES_BASE CONTENT_BULLET_TYPES_BASE
 const BulletType *bullettype_get(int type);
 /* Put the type BULLET_TYPES_BASE + index, or take it away when "data" is NULL. Returns the number, or -1 for a bad index. */
 int bullettype_set_mod(int index, const BulletType *data);

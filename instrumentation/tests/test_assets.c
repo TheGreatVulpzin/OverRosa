@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "../../src/common/asset_core.h"
+#include "../../src/common/mod_keys.h"
 
 static int checks, failures;
 
@@ -85,11 +86,11 @@ static void disk_list(void *context, const char *folder, void (*visit)(void *use
 
 static const AssetFs fake_fs = {NULL, disk_exists, disk_read_text, disk_list};
 
-static const char *good_ini(const char *id, int api)
+static const char *good_ini(const char *id, int format)
 {
     static char text[200];
 
-    snprintf(text, sizeof text, "id=%s\r\nname=Test\r\nversion=1\r\nmin_api=%d\r\n", id, api);
+    snprintf(text, sizeof text, "id=%s\r\nname=Test\r\nversion=1\r\nformat=%d\r\n", id, format);
     return text;
 }
 
@@ -98,7 +99,7 @@ static void add_mod(const char *id)
     char path[ASSET_PATH_SIZE];
 
     snprintf(path, sizeof path, "overrosa/mods/%s/mod.ini", id);
-    disk_add(path, good_ini(id, 1));
+    disk_add(path, good_ini(id, MOD_FORMAT));
 }
 
 static void add_mod_file(const char *id, const char *game_path)
@@ -149,12 +150,12 @@ static void test_validation(void)
 
     disk_clear();
     asset_core_init(&fake_fs);
-    disk_add("overrosa/mods/zz_badid/mod.ini", good_ini("zz_other", 1));
-    disk_add("overrosa/mods/zz_scripts/mod.ini", good_ini("zz_scripts", 1));
+    disk_add("overrosa/mods/zz_badid/mod.ini", good_ini("zz_other", MOD_FORMAT));
+    disk_add("overrosa/mods/zz_scripts/mod.ini", good_ini("zz_scripts", MOD_FORMAT));
     disk_add("overrosa/mods/zz_scripts/scripts/run.lua", "x");
     disk_add("overrosa/mods/zz_future/mod.ini", good_ini("zz_future", 99));
     disk_add("overrosa/mods/zz_noini/texture/desert01.png", "x");
-    disk_add("overrosa/mods/zz_nonumber/mod.ini", "id=zz_nonumber\r\nmin_api=abc\r\n");
+    disk_add("overrosa/mods/zz_nonumber/mod.ini", "id=zz_nonumber\r\nname=Test\r\nversion=1\r\nformat=abc\r\n");
     disk_add("overrosa/mods/zz_zero/mod.ini", good_ini("zz_zero", 0));
     for (i = 0; i < (int)(sizeof bad / sizeof bad[0]); i++) {
         char label[64];
@@ -162,15 +163,17 @@ static void test_validation(void)
         snprintf(label, sizeof label, "refused mod %d", i);
         check(label, mods(bad[i], NULL) == 0);
     }
-    check("refused: min_api not a number", mods("zz_nonumber", NULL) == 0);
-    check("refused: min_api zero", mods("zz_zero", NULL) == 0);
+    check("refused: format not a number", mods("zz_nonumber", NULL) == 0);
+    check("refused: format zero", mods("zz_zero", NULL) == 0);
+    disk_add("overrosa/mods/zz_old/mod.ini", good_ini("zz_old", MOD_FORMAT - 1));
+    check("refused: an older format", mods("zz_old", NULL) == 0);
     check("refused: all together", asset_core_mods_set(bad, (int)(sizeof bad / sizeof bad[0])) == 0);
     add_mod("zz_a");
     check("valid mod", mods("zz_a", NULL) == 1);
     check("valid mod id", strcmp(asset_core_mod_id(0), "zz_a") == 0);
     check("mod id out of range", asset_core_mod_id(1) == NULL && asset_core_mod_id(-1) == NULL);
     check("same mod twice", mods("zz_a", "ZZ_A") == 1);
-    disk_add("overrosa/mods/zz_comment/mod.ini", "# a comment\r\n\r\n  id = zz_comment  \r\n; another\r\nmin_api = 1\r\n");
+    disk_add("overrosa/mods/zz_comment/mod.ini", "# a comment\r\n\r\n  id = zz_comment  \r\n; another\r\nname = Test\r\nversion = 1\r\nformat = 2\r\n");
     check("manifest with spaces and comments", mods("zz_comment", NULL) == 1);
 }
 

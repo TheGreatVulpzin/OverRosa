@@ -1,0 +1,143 @@
+/* The names of the things of a mod and of the game. See mod_names.h. */
+#include "mod_names.h"
+
+#include <string.h>
+
+#include "files.h"
+
+/* The order is the order of the numbers in the game (items.h, bullets.c). A test compares the items with the table of the game. */
+static const char *const items[] = {
+    "ak47",       "ak47_magazine",  "m16",  "m16_magazine", "magnum",     "45_bullets", "mp5",        "mp5_magazine", "uzi",
+    "uzi_magazine", "9mm",          "9mm_magazine", "bandage", "briefcase", "open_briefcase", "cash", "cash_2",     "black_disk",
+    "green_disk", "blue_disk",      "white_disk", "gold_disk", "red_disk", "cell_phone", "key",       "door",         "newspaper",
+};
+static const char *const bullets[] = {"ak47_bullet", "m16_bullet", "9mm_bullet", "magnum_bullet"};
+/* The order of vehicle_base_size (vehicle_records.c). */
+static const char *const vehicles[] = {"town", "town2", "metro", "limo", "turbo", "turbo_s", "beamer", "van", "minivan", "truck", "trailer", "custom"};
+/* The order of BaseEffect (effect_catalog.h). */
+static const char *const effects[] = {
+    "flash", "casing", "shot_rifle", "shot_smg", "shot_magnum", "magazine", "casing_land", "hit_wall", "hit_body", "hit_metal",
+};
+static const char *const shops[] = {"guns", "cars", "clothes"};
+/* The pieces that an effect can throw. */
+static const char *const models[] = {"casing", "debris"};
+
+typedef struct Target {
+    const char *name;
+    const char *const *base;
+    int count;
+} Target;
+
+#define LIST(names) names, (int)(sizeof(names) / sizeof(names)[0])
+
+static const Target targets[MOD_TARGET_COUNT] = {
+    [MOD_TARGET_NONE] = {"name", NULL, 0},
+    [MOD_TARGET_MODEL] = {"model", LIST(models)},
+    [MOD_TARGET_TEXTURE] = {"texture", NULL, 0},
+    [MOD_TARGET_SOUND] = {"sound", NULL, 0},
+    [MOD_TARGET_ITEM] = {"item", LIST(items)},
+    [MOD_TARGET_BULLET] = {"bullet", LIST(bullets)},
+    [MOD_TARGET_VEHICLE] = {"vehicle", LIST(vehicles)},
+    [MOD_TARGET_EFFECT] = {"effect", LIST(effects)},
+    [MOD_TARGET_SHOP] = {"shop", LIST(shops)},
+};
+
+static int lower(int c)
+{
+    return c >= 'A' && c <= 'Z' ? c + 32 : c;
+}
+
+const char *mod_target_name(ModTarget target)
+{
+    return targets[target].name;
+}
+
+int mod_base_count(ModTarget target)
+{
+    return targets[target].count;
+}
+
+const char *mod_base_name(ModTarget target, int number)
+{
+    return number >= 0 && number < targets[target].count ? targets[target].base[number] : NULL;
+}
+
+int mod_base_find(ModTarget target, const char *name)
+{
+    int i;
+
+    for (i = 0; i < targets[target].count; i++)
+        if (mod_name_equal(targets[target].base[i], name))
+            return i;
+    return -1;
+}
+
+int mod_name_equal(const char *a, const char *b)
+{
+    for (; *a != 0 && lower((unsigned char)*a) == lower((unsigned char)*b); a++, b++)
+        ;
+    return lower((unsigned char)*a) == lower((unsigned char)*b);
+}
+
+int mod_name_ok(const char *name)
+{
+    return sr_name_ok(name) && strchr(name, ' ') == NULL && strchr(name, ':') == NULL;
+}
+
+int mod_word_ok(const char *name, size_t size)
+{
+    size_t i, n = strlen(name);
+
+    if (n == 0 || n >= size)
+        return 0;
+    for (i = 0; i < n; i++) {
+        const int c = lower((unsigned char)name[i]);
+
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'))
+            return 0;
+    }
+    return 1;
+}
+
+int mod_ref_ok(const char *ref)
+{
+    char mod[MOD_REF_SIZE], name[MOD_REF_SIZE];
+
+    return mod_ref_split(ref, MOD_BASE, mod, name, sizeof mod) && mod_name_ok(mod) && mod_name_ok(name);
+}
+
+int mod_ref_split(const char *ref, const char *mod, char *out_mod, char *out_name, size_t size)
+{
+    const char *colon = strchr(ref, ':');
+    const char *name = colon != NULL ? colon + 1 : ref;
+    const size_t mod_length = colon != NULL ? (size_t)(colon - ref) : strlen(mod);
+
+    if (mod_length >= size || strlen(name) >= size || strlen(ref) >= MOD_REF_SIZE)
+        return 0;
+    memcpy(out_mod, colon != NULL ? ref : mod, mod_length);
+    out_mod[mod_length] = 0;
+    strcpy(out_name, name);
+    return 1;
+}
+
+int mod_list_next(const char **at, char *out, size_t size)
+{
+    const char *start = *at, *end;
+    size_t n;
+
+    if (start == NULL || *start == 0)
+        return 0;
+    end = start + strcspn(start, ",");
+    *at = *end == ',' ? end + 1 : end;
+    while (start < end && (*start == ' ' || *start == '\t'))
+        start++;
+    while (end > start && (end[-1] == ' ' || end[-1] == '\t'))
+        end--;
+    n = (size_t)(end - start);
+    /* A name that does not fit becomes an empty one, and no thing has an empty name. */
+    if (n >= size)
+        n = 0;
+    memcpy(out, start, n);
+    out[n] = 0;
+    return 1;
+}

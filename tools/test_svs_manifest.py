@@ -48,6 +48,12 @@ class Manifest(unittest.TestCase):
         self.assertIn("instrumentation/tests/golden.h", tests)
         self.assertEqual(sources, ["src/common/rules.c"])
 
+    def test_a_list_of_the_build_gives_its_sources(self):
+        kit = "\n".join(f"add_executable({name} instrumentation/tests/{name}.c ${{MOD_RECORD_SOURCES}})" for name in svs_manifest.KIT)
+        self.put("instrumentation/targets.cmake", kit)
+        self.put("CMakeLists.txt", "set(MOD_RECORD_SOURCES src/common/alone.c\n    src/common/rules.c)\n")
+        self.assertEqual(svs_manifest.kit_sources(self.root)[1], ["src/common/alone.c", "src/common/rules.c"])
+
 
 if __name__ == "__main__":
     unittest.main()

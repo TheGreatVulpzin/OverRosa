@@ -57,8 +57,9 @@ enum {
 /* The files and the other effects of an effect, by number. */
 typedef struct Loaded {
     int model, texture, sound;
-    int with[EFFECT_WITH_MAX];
-    int on_land, on_end;
+    int sub[EFFECT_SUB_MAX];
+    int sub_count;
+    int land, end;
 } Loaded;
 
 typedef struct Picture {
@@ -113,7 +114,7 @@ void effects_clear(void)
 void effects_reload(void)
 {
     const EffectCatalog *catalog;
-    int i, k;
+    int i;
 
     effects_clear();
     effect_mods_reload();
@@ -121,6 +122,8 @@ void effects_reload(void)
     for (i = 0; i < catalog->count; i++) {
         const EffectCatalogEntry *entry = &catalog->entries[i];
         const EffectRecord *e = &entry->record;
+        const char *at = e->sub_effects;
+        char ref[MOD_REF_SIZE];
         Loaded *l = &loaded[i];
 
         l->sound = file_number(ASSET_KIND_SOUND, entry->mod, e->sound);
@@ -128,10 +131,10 @@ void effects_reload(void)
         l->model = strcmp(e->model, EFFECT_MODEL_CASING) == 0   ? sr_data_modellist.bullet_flat[0]
                    : strcmp(e->model, EFFECT_MODEL_DEBRIS) == 0 ? sr_data_modellist.sprite[1]
                                                                 : file_number(ASSET_KIND_MODEL, entry->mod, e->model);
-        for (k = 0; k < EFFECT_WITH_MAX; k++)
-            l->with[k] = k < e->with_count ? effect_mods_find(entry->mod, e->with[k]) : EFFECT_NOT_SET;
-        l->on_land = effect_mods_find(entry->mod, e->on_land);
-        l->on_end = effect_mods_find(entry->mod, e->on_end);
+        for (l->sub_count = 0; l->sub_count < EFFECT_SUB_MAX && mod_list_next(&at, ref, sizeof ref); l->sub_count++)
+            l->sub[l->sub_count] = effect_mods_find(entry->mod, ref);
+        l->land = effect_mods_find(entry->mod, e->land_effect);
+        l->end = effect_mods_find(entry->mod, e->end_effect);
     }
 }
 
@@ -183,7 +186,7 @@ static void start_picture(int effect, const EffectRecord *e, const EffectSource 
     p->effect = effect;
     p->item = e->follow ? source->item : -1;
     p->age = 0;
-    p->life = e->life > 0 ? e->life : PICTURE_LIFE;
+    p->life = e->lifetime > 0 ? e->lifetime : PICTURE_LIFE;
     p->order = next_order++;
     p->depth = source->depth;
     p->pos = *point;
@@ -273,12 +276,12 @@ static void play_locked(int effect, const EffectSource *source)
         return;
     e = record_of(effect);
     l = &loaded[effect];
-    point = start_point(source, e->at);
+    point = start_point(source, e->attach_point);
     if (l->sound >= 0 && source->strength > 0.0f) {
         vec3 place = turned(source->rot, &point);
 
         addvectors(&place, &place, &source->pos);
-        createsound(l->sound, &place, NULL, e->volume * source->strength, (float)(e->pitch + getrandomfloat() * e->pitch_spread));
+        createsound(l->sound, &place, NULL, e->sound_volume * source->strength, (float)(e->sound_pitch + getrandomfloat() * e->sound_pitch_spread));
     }
     for (i = 0; i < e->count; i++) {
         if (l->model >= 0)
@@ -287,8 +290,8 @@ static void play_locked(int effect, const EffectSource *source)
             start_picture(effect, e, source, &point);
     }
     next.depth++;
-    for (i = 0; i < e->with_count; i++)
-        play_locked(l->with[i], &next);
+    for (i = 0; i < l->sub_count; i++)
+        play_locked(l->sub[i], &next);
 }
 
 void effect_play(int effect, const EffectSource *source)
@@ -340,10 +343,10 @@ static void tick_pictures(void)
             vec3 place;
 
             p->used = 0;
-            if (loaded[last.effect].on_end >= 0 && picture_place(&last, sr_items, &place)) {
+            if (loaded[last.effect].end >= 0 && picture_place(&last, sr_items, &place)) {
                 static const vec3 level[3] = {{1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}};
 
-                play_next(loaded[last.effect].on_end, &place, level, last.depth, 1.0f);
+                play_next(loaded[last.effect].end, &place, level, last.depth, 1.0f);
             }
         }
     }
@@ -354,7 +357,7 @@ static void land(Piece *p)
 {
     const vec3 normal = g_hit.normal;
     const float into = dotproduct(&p->vel, &normal);
-    const int effect = loaded[p->effect].on_land;
+    const int effect = loaded[p->effect].land;
     vec3 side;
     float side_length;
 
@@ -394,11 +397,11 @@ static void tick_pieces(void)
         if (!p->used)
             continue;
         e = record_of(p->effect);
-        if (e->life > 0 && ++p->age >= e->life) {
+        if (e->lifetime > 0 && ++p->age >= e->lifetime) {
             const Piece last = *p;
 
             p->used = 0;
-            play_next(loaded[last.effect].on_end, &last.pos, last.rot, last.depth, 1.0f);
+            play_next(loaded[last.effect].end, &last.pos, last.rot, last.depth, 1.0f);
             continue;
         }
         if (!p->rest) {

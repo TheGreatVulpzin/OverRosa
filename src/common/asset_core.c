@@ -14,6 +14,7 @@
 
 #include "files.h"
 #include "mod_manifest.h"
+#include "mod_message.h"
 
 enum { INI_SIZE = 2048, ACTIVE_SIZE = 2048 };
 
@@ -223,10 +224,10 @@ static char *trim(char *text)
 }
 
 /* A mod is valid when its folder holds a manifest (mod.ini) with an id that is the name of the
- * folder and a min_api from 1 up to ASSET_API, and when it has no scripts folder. */
+ * folder and the format of this build, and when it has no scripts folder. */
 static int mod_valid(const char *id)
 {
-    char path[ASSET_PATH_SIZE], text[INI_SIZE];
+    char path[ASSET_PATH_SIZE], text[INI_SIZE], why[MESSAGE_SIZE];
     ModManifest manifest;
     int length;
 
@@ -235,8 +236,7 @@ static int mod_valid(const char *id)
     length = snprintf(path, sizeof path, "%s/%s/mod.ini", ASSET_MOD_ROOT, id);
     if (length < 0 || (size_t)length >= sizeof path || fs.read_text(fs.context, path, text, sizeof text) < 0)
         return 0;
-    if (!mod_manifest_parse(text, &manifest) || strcmp(manifest.id, id) != 0 || manifest.min_api < 1 ||
-        manifest.min_api > ASSET_API)
+    if (!mod_manifest_parse(text, &manifest) || mod_manifest_problem(&manifest, id, why, sizeof why, NULL) != NULL)
         return 0;
     length = snprintf(path, sizeof path, "%s/%s/scripts", ASSET_MOD_ROOT, id);
     return length > 0 && (size_t)length < sizeof path && !fs.exists(fs.context, path);

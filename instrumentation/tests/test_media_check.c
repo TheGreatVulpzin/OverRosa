@@ -797,11 +797,11 @@ static void test_catalog(void)
     make_csm1(&bad_csm, 3, 1);
     put_le(bad_csm.bytes + 20, 0x7f800000u);
     disk_count = 0;
-    disk_text("mods/good/mod.ini", "id=good\nname=Good\nversion=1\nmin_api=1\n");
+    disk_text("mods/good/mod.ini", "id=good\nname=Good\nversion=1\nformat=2\n");
     disk_add("mods/good/texture/a.png", &good_png);
     disk_add("mods/good/sound/a.wav", &good_wav);
     disk_add("mods/good/model/a.csm", &good_csm);
-    disk_text("mods/bad/mod.ini", "id=bad\nname=Bad\nversion=1\nmin_api=1\n");
+    disk_text("mods/bad/mod.ini", "id=bad\nname=Bad\nversion=1\nformat=2\n");
     disk_add("mods/bad/texture/a.png", &bad_png);
     disk_add("mods/bad/model/a.csm", &bad_csm);
     disk_add("mods/bad/sound/a.wav", &good_wav);

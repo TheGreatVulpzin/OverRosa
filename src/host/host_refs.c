@@ -5,11 +5,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "effect_catalog.h"
+#include "entity_look.h"
 #include "host_sources.h"
-#include "item_catalog.h"
 #include "mod_message.h"
-#include "vehicle_catalog.h"
 
 #ifdef _WIN32
 #define host_stricmp _stricmp
@@ -18,15 +16,12 @@
 #define host_stricmp strcasecmp
 #endif
 
-typedef struct Records {
-    ItemCatalog items;
-    VehicleCatalog vehicles;
-    EffectCatalog effects;
-} Records;
+#define TYPES_MAX 16
 
+/* The records of every type. A new type needs no code here: the rows of its keys say which names it has. */
 typedef struct Check {
     HostCatalog *catalog;
-    const Records *records;
+    ModTable tables[TYPES_MAX]; /* in the order of mod_type_at */
     /* The section that the check reads now. */
     const char *mod, *section;
 } Check;
@@ -104,142 +99,142 @@ static void check_file(const Check *check, const char *key, const char *kind, co
     missing(check, key, kind, name, &match, expected);
 }
 
-static void check_model(const Check *check, const char *key, const char *name)
+static void check_registry_file(const Check *check, const ModKey *key, const char *name)
 {
-    static const char *const extensions[] = {".csm"};
+    static const char *const models[] = {".csm"}, *const textures[] = {".png", ".dds"}, *const sounds[] = {".wav"};
+    const char *folder = mod_target_name(key->target);
 
-    check_file(check, key, "model", name, extensions, 1);
+    if ((key->flags & MOD_KEY_BASE) != 0 && strncmp(name, MOD_BASE_PREFIX, strlen(MOD_BASE_PREFIX)) == 0)
+        return;
+    if (key->target == MOD_TARGET_MODEL)
+        check_file(check, key->name, folder, name, models, 1);
+    else if (key->target == MOD_TARGET_TEXTURE)
+        check_file(check, key->name, folder, name, textures, 2);
+    else if (key->target == MOD_TARGET_SOUND)
+        check_file(check, key->name, folder, name, sounds, 1);
 }
 
-static void check_texture(const Check *check, const char *key, const char *name)
+/* The records that a kind of thing has, or NULL for a kind that no record makes. */
+static const ModTable *table_of(const Check *check, ModTarget target)
 {
-    static const char *const extensions[] = {".png", ".dds"};
+    int t;
 
-    check_file(check, key, "texture", name, extensions, 2);
+    for (t = 0; t < mod_type_count() && t < TYPES_MAX; t++)
+        if (strcmp(mod_type_at(t)->name, mod_target_name(target)) == 0)
+            return &check->tables[t];
+    return NULL;
 }
 
-static void check_sound(const Check *check, const char *key, const char *name)
+/* The name of a thing. The closest name comes from the same mod and, for a name with no prefix, from the game too. */
+static void check_name(const Check *check, const char *key, ModTarget target, const char *ref)
 {
-    static const char *const extensions[] = {".wav"};
-
-    check_file(check, key, "sound", name, extensions, 1);
-}
-
-/* The names of a mod and, for a name with no prefix, the names of the base game with their prefix. */
-static void check_effect(const Check *check, const char *key, const char *ref)
-{
-    const EffectCatalog *effects = &check->records->effects;
-    const char *colon = strchr(ref, ':');
-    const char *name = colon != NULL ? colon + 1 : ref;
-    char mod[ITEM_RECORD_NAME_SIZE], full[MESSAGE_NAME_SIZE];
+    const ModTable *table = table_of(check, target);
+    const char *kind = mod_target_name(target);
+    const int prefixed = strchr(ref, ':') != NULL;
+    char mod[MOD_NAME_SIZE], name[MOD_NAME_SIZE], full[MESSAGE_NAME_SIZE * 2];
     MessageMatch match;
     int i, base;
 
-    if (ref[0] == 0 || effect_catalog_resolve(effects, check->mod, ref) != EFFECT_NOT_SET)
+    if (ref[0] == 0 || mod_name_equal(ref, MOD_NONE) || !mod_ref_split(ref, check->mod, mod, name, sizeof mod))
         return;
-    if (colon != NULL)
-        snprintf(mod, sizeof mod, "%.*s", (int)(colon - ref), ref);
-    else
-        snprintf(mod, sizeof mod, "%s", check->mod);
-    base = strcmp(mod, LOOK_BASE_MOD) == 0;
+    base = mod_name_equal(mod, MOD_BASE);
+    if (base ? mod_base_find(target, name) >= 0 : table == NULL || mod_table_find(table, mod, name) >= 0)
+        return;
     message_match_start(&match, name);
-    for (i = 0; !base && i < effects->count; i++)
-        if (host_stricmp(effects->entries[i].mod, mod) == 0)
-            message_match_add(&match, effects->entries[i].record.name);
-    if (match.best[0] == 0 && (base || colon == NULL)) {
+    for (i = 0; !base && i < table->count; i++) {
+        const char *entry = (const char *)table->entries + (size_t)i * table->entry_size;
+
+        if (mod_name_equal(entry, mod))
+            message_match_add(&match, entry + table->record_at);
+    }
+    if (match.best[0] == 0 && (base || !prefixed)) {
         base = 1;
-        for (i = 0; i < BASE_EFFECT_COUNT; i++)
-            message_match_add(&match, effect_base_name(i));
+        for (i = 0; i < mod_base_count(target); i++)
+            message_match_add(&match, mod_base_name(target, i));
     }
-    if (match.best[0] != 0 && (base || colon != NULL)) {
-        snprintf(full, sizeof full, "%s:%s", base ? LOOK_BASE_MOD : mod, match.best);
-        strcpy(match.best, full);
+    if (match.best[0] != 0 && (base || prefixed)) {
+        snprintf(full, sizeof full, "%s:%s", base ? MOD_BASE : mod, match.best);
+        snprintf(match.best, sizeof match.best, "%s", full);
     }
-    snprintf(full, sizeof full, "a section [%.63s] with type=effect", name);
-    missing(check, key, "effect", ref, &match, colon == NULL ? full : NULL);
+    snprintf(full, sizeof full, "a section [%s] with type=%s", name, kind);
+    missing(check, key, kind, ref, &match, prefixed ? NULL : full);
 }
 
-static void check_items(Check *check)
+static void check_look(const Check *check, const EntityLook *look)
 {
-    int i, k;
+    int k;
 
-    for (i = 0; i < check->records->items.count; i++) {
-        const ItemCatalogEntry *entry = &check->records->items.entries[i];
+    for (k = 0; k < look->event_count; k++) {
+        char key[LOOK_NAME_SIZE + 8];
 
-        check->mod = entry->mod;
-        check->section = entry->record.name;
-        check_model(check, "model", entry->record.model);
-        check_texture(check, "texture", entry->record.texture);
-        for (k = 0; k < entry->record.look.event_count; k++) {
-            char key[LOOK_NAME_SIZE + 4];
-
-            snprintf(key, sizeof key, "on_%s", entry->record.look.events[k].name);
-            check_effect(check, key, entry->record.look.events[k].effect);
-        }
+        snprintf(key, sizeof key, "%s_effect", look->events[k].name);
+        check_name(check, key, MOD_TARGET_EFFECT, look->events[k].effect);
     }
 }
 
-static void check_vehicles(Check *check)
+/* Every key of a record that names a file or a thing. */
+static void check_record(const Check *check, const ModType *type, const char *record)
 {
-    int i;
+    const int count = mod_key_count(type);
+    int k;
 
-    for (i = 0; i < check->records->vehicles.count; i++) {
-        const VehicleCatalogEntry *entry = &check->records->vehicles.entries[i];
+    for (k = 0; k < count; k++) {
+        size_t base = 0;
+        const ModKey *key = mod_key_at(type, k, &base);
+        const char *field = record + base + key->offset;
+        char ref[MOD_REF_SIZE];
 
-        check->mod = entry->mod;
-        check->section = entry->record.name;
-        check_model(check, "model", entry->record.model);
-        check_texture(check, "texture", entry->record.texture);
-        check_model(check, "wheel_model", entry->record.wheel_model);
-        check_texture(check, "wheel_texture", entry->record.wheel_texture);
+        if (key->read == entity_look_read_event)
+            check_look(check, (const EntityLook *)(const void *)field);
+        else if (key->target == MOD_TARGET_NONE)
+            continue;
+        else if (key->kind == MOD_KEY_FILE)
+            check_registry_file(check, key, field);
+        else if (key->kind == MOD_KEY_NAME)
+            check_name(check, key->name, key->target, field);
+        else if (key->kind == MOD_KEY_NAMES)
+            while (mod_list_next(&field, ref, sizeof ref))
+                check_name(check, key->name, key->target, ref);
     }
 }
 
-static void check_effects(Check *check)
+/* Read the records of one type of all the mods. */
+static int load(ModTable *table, const ModType *type, const ModSource *sources, int count, const HostFs *fs)
 {
-    int i, k;
-
-    for (i = 0; i < check->records->effects.count; i++) {
-        const EffectCatalogEntry *entry = &check->records->effects.entries[i];
-
-        check->mod = entry->mod;
-        check->section = entry->record.name;
-        if (!effect_model_is_base(entry->record.model))
-            check_model(check, "model", entry->record.model);
-        check_texture(check, "texture", entry->record.texture);
-        check_sound(check, "sound", entry->record.sound);
-        for (k = 0; k < entry->record.with_count; k++)
-            check_effect(check, "with", entry->record.with[k]);
-        check_effect(check, "on_land", entry->record.on_land);
-        check_effect(check, "on_end", entry->record.on_end);
-    }
+    table->type = type;
+    table->record_at = MOD_NAME_SIZE;
+    table->entry_size = (MOD_NAME_SIZE + type->record_size + 7) & ~(size_t)7;
+    table->max = type->max_records;
+    table->entries = calloc((size_t)table->max, table->entry_size);
+    table->issues = calloc(MOD_TABLE_ISSUES, sizeof table->issues[0]);
+    if (table->entries == NULL || table->issues == NULL)
+        return 0;
+    mod_table_load(table, sources, count, host_sources_read, (void *)fs, 0);
+    return 1;
 }
 
 void host_refs_check(HostCatalog *catalog, const HostFs *fs, const char *root)
 {
-    const int most = CONTENT_MAX_MODS * CONTENT_MOD_FILES;
-    const int items = host_sources_add(catalog, root, "items", 0, NULL, 0, most);
-    const int count = host_sources_add(catalog, root, CONTENT_FOLDER, 1, NULL, items, most);
-    ItemSource *sources = calloc((size_t)count + 1, sizeof *sources);
-    Records *records = calloc(1, sizeof *records);
+    ModSource *sources;
+    const int count = host_sources(catalog, root, &sources);
     Check check = {0};
-    int i;
+    int i, t, good = count > 0;
 
-    if (sources != NULL && records != NULL && count > 0) {
-        host_sources_add(catalog, root, "items", 0, sources, 0, count);
-        host_sources_add(catalog, root, CONTENT_FOLDER, 1, sources, items, count);
-        item_catalog_build(&records->items, sources, count, host_sources_read, (void *)fs, 1);
-        vehicle_catalog_build(&records->vehicles, sources, count, host_sources_read, (void *)fs, 1);
-        effect_catalog_build(&records->effects, sources, count, host_sources_read, (void *)fs);
-        /* No other part of a host reads the effects, so a bad effect record is told here. */
-        for (i = 0; i < records->effects.issue_count && i < EFFECT_CATALOG_ISSUES; i++)
-            warn(catalog, records->effects.issues[i]);
-        check.catalog = catalog;
-        check.records = records;
-        check_items(&check);
-        check_vehicles(&check);
-        check_effects(&check);
+    check.catalog = catalog;
+    for (t = 0; good && t < mod_type_count() && t < TYPES_MAX; t++) {
+        good = load(&check.tables[t], mod_type_at(t), sources, count, fs);
+        for (i = 0; good && i < check.tables[t].issue_count && i < MOD_TABLE_ISSUES; i++)
+            warn(catalog, check.tables[t].issues[i]);
+    }
+    for (t = 0; good && t < mod_type_count() && t < TYPES_MAX; t++)
+        for (i = 0; i < check.tables[t].count; i++) {
+            check.mod = (const char *)check.tables[t].entries + (size_t)i * check.tables[t].entry_size;
+            check.section = check.mod + check.tables[t].record_at;
+            check_record(&check, check.tables[t].type, check.section);
+        }
+    for (t = 0; t < TYPES_MAX; t++) {
+        free(check.tables[t].entries);
+        free(check.tables[t].issues);
     }
     free(sources);
-    free(records);
 }

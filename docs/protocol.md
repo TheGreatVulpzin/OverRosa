@@ -93,7 +93,7 @@ The client sends this after the answer, with the header `X-OverRosa-Session`. Th
 
 ```json
 {
-  "api": 1,
+  "api": 3,
   "client": "overrosa 0.1.0",
   "limits": {
     "file": 16777216,
@@ -107,7 +107,7 @@ The client sends this after the answer, with the header `X-OverRosa-Session`. Th
     "sound": ["wav"],
     "model": ["csm"],
     "map": ["sbc", "sbb", "sbl"],
-    "items": ["ini"]
+    "content": ["ini"]
   },
   "features": ["skin", "clip", "spring", "body"],
   "maps": true
@@ -118,7 +118,7 @@ Rules:
 
 - `api` is the highest version the client knows. The server answers with the same version or a lower one.
 - `limits` are the limits the client accepts after it applies its own and the user's settings. The server never offers more.
-- `kinds` lists the formats the client can load for each kind. The format `dds` (compressed pictures, DXT1 or DXT5) is new: an older client does not list it, and a server leaves out, or refuses for a required mod, a mod that holds such a file. A kind that is missing is a kind the client cannot load. The kind `items` (records of item types, slice S3) is new: an older client does not send it, and a server leaves out, or refuses for a required mod, a mod that holds such a file.
+- `kinds` lists the formats the client can load for each kind. The format `dds` (compressed pictures, DXT1 or DXT5) is new: an older client does not list it, and a server leaves out, or refuses for a required mod, a mod that holds such a file. A kind that is missing is a kind the client cannot load. The kind `content` is the files of records (`content/<file>.ini`). A server leaves out, or refuses for a required mod, a mod that holds such a file when the client does not list this kind.
 - `features` lists what the client reads inside the files, as `extensionsUsed` and `extensionsRequired` do in [glTF](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#specifying-extensions). `skin` is a model with bones, `clip` its clips, `spring` its spring bones, and `body` a record `type=body`. A model with bones needs `skin` and a body record needs `body`: a server leaves out, or refuses for a required mod, a mod that needs a feature that is not in the list. A clip and the springs are only a detail of the look, so no file needs them. The host skips a name that it does not know. A list has at most 32 names of at most 31 characters.
 - `maps` is true when the client can load a map.
 
@@ -174,8 +174,8 @@ Rules:
 - `details` is optional: an array of at most 8 objects, each with `name` (1 to 24 bytes) and `value` (at most 48 bytes), plain UTF-8. `players` is optional: an array of at most 32 strings (1 to 32 bytes). Both are information for the info tab of the consent screen. A longer text, a bad UTF-8 text or a duplicate key makes the offer invalid. The host leaves out the entries that the client would refuse.
 - `plugins` is optional and is information only. The client shows it on the consent screen and never downloads or runs anything from it. The server chooses what to list. The client shows at most 32 entries and cuts each text.
 - The order of `mods` is the order of the layers. When two mods have the same `path`, the later one wins and the client warns the player.
-- `required` means the client must have the mod to join. A map mod is always `required`.
-- `sim` means the mod changes the simulation (a map, or a model with collision). The server loads the same files.
+- `required` means the client must have the mod to join. A mod with a world file (a map or a file of records) is always `required`.
+- `sim` means the mod changes the simulation (a map, a file of records, or a model with collision). The server loads the same files.
 - `path` is the path of the base file that the file replaces. It must be in the slot table of the client, or follow the map name rules. The client refuses a mod with another path (see "Paths").
 - `size` is the size of the file in bytes. The client checks it before and after the download.
 - The client refuses a mod that has a file above its limits. If the mod is `required`, the client does not join.
@@ -229,7 +229,7 @@ Model files: the format `CSMo` version 1 holds positions, normals, tangents, tri
 
 ## The code that reads the offer
 
-`src/common/offer.c` reads the offer (`offer_parse`) with the limits above, and `src/common/sha256.c` makes the hashes. The reader needs no game file. `instrumentation/tests/test_offer.c` tests both, with the SHA-256 test vectors, about 80 good and bad offers and a run of 60000 changed offers. The reader refuses the whole offer for: a text above `CONTENT_OFFER_MAX_BYTES` (16 MB), JSON with a mistake, a nesting deeper than 8 levels, a missing or repeated field, an `api` above what the client knows, a `status` that does not fit the mods (`ok` needs a mod, the others need none, `incompatible` needs a `reason`), more than `CONTENT_MAX_MODS` mods or `CONTENT_MOD_FILES` files in a mod, a file or a mod or the whole offer above its limit, a path that names no slot, a hash that is not 64 lower case hex digits, an address that breaks the rules of "Downloads from `urls`", the same path or the same mod `id` twice, and a world file (`data/city.sbc`, a building or a block) in a mod that is not both `required` and `sim`.
+`src/common/offer.c` reads the offer (`offer_parse`) with the limits above, and `src/common/sha256.c` makes the hashes. The reader needs no game file. `instrumentation/tests/test_offer.c` tests both, with the SHA-256 test vectors, about 80 good and bad offers and a run of 60000 changed offers. The reader refuses the whole offer for: a text above `CONTENT_OFFER_MAX_BYTES` (16 MB), JSON with a mistake, a nesting deeper than 8 levels, a missing or repeated field, an `api` above what the client knows, a `status` that does not fit the mods (`ok` needs a mod, the others need none, `incompatible` needs a `reason`), more than `CONTENT_MAX_MODS` mods or `CONTENT_MOD_FILES` files in a mod, a file or a mod or the whole offer above its limit, a path that names no slot, a hash that is not 64 lower case hex digits, an address that breaks the rules of "Downloads from `urls`", the same path or the same mod `id` twice, and a world file (`data/city.sbc`, a building, a block or a file of records) in a mod that is not both `required` and `sim`.
 
 ## Limits
 
@@ -249,7 +249,7 @@ The client uses the lower value of its own limit and the limit that the user set
 
 A change that old clients cannot read raises `api`. A new field that old clients can skip stays in version 1.
 
-Two numbers carry a similar name: `api` in the offer and `wire_api` in the ring and the answer. The `api` of the HTTP offer is the version of the offer format (still 1). The `api` of the ring and of the answer is the version of the game protocol (`WIRE_API`, now 3, field `wire_api`). A peer talks the lower of the two versions: the client puts it in the answer, and the host keeps it for the address (`host_peer_api`). It is 0 for a vanilla client, for a client that is held or refused, and before the answer.
+Two numbers carry a similar name: `api` in the offer and `wire_api` in the ring and the answer. The `api` of the HTTP offer is the API that the files of its mods need: 1, 2 for a map file with chunks, or 3 for a file of records (`host.md`). The `api` of the ring and of the answer is the version of the game protocol (`WIRE_API`, now 3, field `wire_api`). A peer talks the lower of the two versions: the client puts it in the answer, and the host keeps it for the address (`host_peer_api`). It is 0 for a vanilla client, for a client that is held or refused, and before the answer.
 
 | Version | What changes |
 | --- | --- |

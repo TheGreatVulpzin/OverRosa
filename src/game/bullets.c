@@ -24,10 +24,10 @@ static const BulletType bullettypes[4] = {
     { 0.016f, 0.0058320719f, 0.0109f, 0.032f, 0.0f, 1.5f },   /* .44 Magnum */
 };
 
-/* The room for the types of the mods: one for each new item type. A build with the original tables has none. */
+/* The room for the types of the mods: the sections with type=bullet. A build with the original tables has none. */
 #ifdef SR_OVERROSA_TABLES
 #include "../common/content_limits.h"
-#define MOD_BULLET_TYPES CONTENT_NEW_ITEM_TYPES
+#define MOD_BULLET_TYPES CONTENT_NEW_BULLET_TYPES
 #else
 #define MOD_BULLET_TYPES 1
 #endif
