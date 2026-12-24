@@ -71,6 +71,17 @@ static const Mission *team_mission(int team, int index)
                              index * sizeof(Mission));
 }
 
+/* The names of a mission. The partner and the item come from the server, and their numbers can be out of the tables. */
+static const char *partner_name(const Mission *mission)
+{
+    return (unsigned)mission->partner < sizeof sr_data_teamname / sizeof sr_data_teamname[0] ? sr_data_teamname[mission->partner] : "?";
+}
+
+static const char *mission_item(const Mission *mission)
+{
+    return (unsigned)mission->item_type < SR_ITEMTYPE_CAPACITY ? sr_itemtypes[mission->item_type].name : "?";
+}
+
 /* One line of a mission without values. */
 static void mission_text(const char *text, float y)
 {
@@ -95,11 +106,12 @@ static void mission_place(const Mission *mission, float y)
 {
     const int *roads;
 
-    if (mission->site == -1) {
+    /* The site has 16 bits, and a city has fewer buildings. */
+    if ((unsigned)mission->site >= (unsigned)sr_data_city.num_buildings) {
         mission_text("We do not know where the disk is located.", y);
         return;
     }
-    drawtext("The /s is in a building near the", MISSION_X, y, MISSION_STYLE, sr_itemtypes[mission->item_type].name);
+    drawtext("The /s is in a building near the", MISSION_X, y, MISSION_STYLE, mission_item(mission));
     roads = (const int *)((const char *)&sr_data_city.street_roads + mission->site * BUILDING_RECORD_SIZE);
     if (roads[0] != -1 && roads[1] != -1)
         drawtext("/s and /s intersection", MISSION_X, (float)(y + 16.0), MISSION_STYLE, sr_data_city.roads[roads[0]].name,
@@ -131,7 +143,7 @@ static float draw_mission(const Mission *mission, float y)
         mission_text("information that will be beneficial to one of our subsidiaries.", y);
         y = (float)(y + 16.0);
         drawtext("The /s is in a limo driving around randomly.", MISSION_X, y, MISSION_STYLE,
-                 sr_itemtypes[mission->item_type].name);
+                 mission_item(mission));
         y = (float)(y + 16.0);
         mission_value(mission, y);
         y = (float)(y + 16.0);
@@ -147,7 +159,7 @@ static float draw_mission(const Mission *mission, float y)
         mission_text("Negotiate the best terms and execute the deal.", y);
         y = (float)(y + 16.0);
         drawtext("/s value:               $/i Bonus", MISSION_X, y, MISSION_STYLE,
-                 sr_itemtypes[mission->item_type].name, mission->cash);
+                 mission_item(mission), mission->cash);
         y = (float)(y + 16.0);
         drawtext("Estimated stock increase:         /i%", MISSION_X, y, MISSION_STYLE, stock);
         y = (float)(y + 16.0);
@@ -155,7 +167,7 @@ static float draw_mission(const Mission *mission, float y)
     if (mission->kind == MISSION_BUY || mission->kind == MISSION_BUY_NOW) {
         mission_text("Transaction:", y);
         drawtext("We have received reports that /s has acquired a disk", MISSION_X, (float)(y + 16.0), MISSION_STYLE,
-                 sr_data_teamname[mission->partner]);
+                 partner_name(mission));
         y = (float)(y + 16.0 + 16.0);
         mission_text("containing information that will be beneficial to one of our", y);
         y = (float)(y + 16.0);
@@ -168,14 +180,14 @@ static float draw_mission(const Mission *mission, float y)
         }
         y = (float)(y + 16.0);
         drawtext("/s value:               $/i Bonus", MISSION_X, y, MISSION_STYLE,
-                 sr_itemtypes[mission->item_type].name, mission->cash);
+                 mission_item(mission), mission->cash);
         drawtext("Estimated stock increase:         /i%", MISSION_X, (float)(y + 16.0), MISSION_STYLE, stock);
         y = (float)(y + 16.0 + 16.0);
     }
     if (mission->kind == MISSION_TRADE || mission->kind == MISSION_TRADE_NOW) {
         mission_text("Three-way Deal:", y);
         drawtext("We have received reports that /s has acquired a disk", MISSION_X, (float)(y + 16.0), MISSION_STYLE,
-                 sr_data_teamname[mission->partner]);
+                 partner_name(mission));
         y = (float)(y + 16.0 + 16.0);
         mission_text("containing information that will be beneficial to one of our", y);
         y = (float)(y + 16.0);
@@ -188,7 +200,7 @@ static float draw_mission(const Mission *mission, float y)
         }
         y = (float)(y + 16.0);
         drawtext("/s value:               $/i Bonus", MISSION_X, y, MISSION_STYLE,
-                 sr_itemtypes[mission->item_type].name, mission->cash);
+                 mission_item(mission), mission->cash);
         drawtext("Estimated stock increase:         /i%", MISSION_X, (float)(y + 16.0), MISSION_STYLE, stock);
         y = (float)(y + 16.0 + 16.0);
     }

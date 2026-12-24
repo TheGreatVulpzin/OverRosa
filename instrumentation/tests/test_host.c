@@ -42,6 +42,7 @@ static void build_disk(void)
     disk_file("mods/good/sound/shot.wav", wav_header, 12, 200);
     disk_file("mods/good/model/item_ak47.csm", "CSMo", 4, 300);
     disk_text("mods/good/readme.txt", "hello");
+    disk_text("mods/good/CREDITS.txt", "the people");
     disk_text("mods/good/files.txt", "not read");
     disk_text("mods/good/urls.txt",
               "texture/desert01.png https://github.com/a/tex.png\r\n"
@@ -135,6 +136,7 @@ static void test_scan(void)
     check("find: the mod of the file", mod != NULL && strcmp(mod->id, "world") == 0);
     check("find: unknown hash", host_catalog_find(&catalog, "00", NULL) == NULL);
     check("issue: readme ignored", has_issue(&catalog, "readme.txt"));
+    check("issue: a document of a mod is not an issue", !has_issue(&catalog, "CREDITS"));
     check("issue: not required", has_issue(&catalog, "world_soft") && has_issue(&catalog, "required=1"));
     check("issue: bad type", has_issue(&catalog, "badtype"));
     check("issue: scripts", has_issue(&catalog, "scripts"));

@@ -77,6 +77,7 @@ python -I tools/pack_mod.py <source folder> <mods folder> [--scale S] [--map x,y
 The source folder holds a `mod.ini` and the files in the folders of the slots (`texture`, `sound`, `model`, `items`, `content`, `data/city.sbc`, `data/building`, `data/block`). The tool writes `<mods folder>/<id>`:
 
 - A `.glb` or `.obj` model becomes a `.csm` file (`model-convert.md`). Its options are the options of the converter, and they apply to every model of the source.
+- `CREDITS.txt`, `LICENSE.txt`, `README.md`, `icon.png` and `preview.png` at the top of the mod are copied for the people who read the folder. They are not in `files.txt`, and no client gets them.
 - Every other file of a slot is copied as it is. A file that names no slot is skipped, and the tool says so.
 - `files.txt` lists the SHA-256, the size and the path of each file.
 - A mod folder that exists is not replaced unless you give `--force`, and a folder with no `mod.ini` is never removed.

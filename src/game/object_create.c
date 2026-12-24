@@ -218,6 +218,14 @@ int createobject(int type, const vec3 *pos, const vec3 *vel, const vec3 rot[3], 
   o->num_driven = 2;
   o->driven_wheels[0] = 2;
   o->driven_wheels[1] = 3;
+#ifdef SR_OVERROSA_TABLES
+  /* A body of a mod can have fewer wheels. Its last wheels drive. A wheel that is not there has no mass, and the engine divides by it. */
+  if (type >= CONTENT_OBJECT_TYPES_BASE && t->num_wheels < 4) {
+    o->num_driven = t->num_wheels < 2 ? t->num_wheels : 2;
+    o->driven_wheels[0] = t->num_wheels < 2 ? 0 : t->num_wheels - 2;
+    o->driven_wheels[1] = t->num_wheels < 2 ? 0 : t->num_wheels - 1;
+  }
+#endif
   o->num_seats = t->num_seats;
   for (k = 0; k < t->num_seats; k++)
     o->seats[k] = t->seats[k];

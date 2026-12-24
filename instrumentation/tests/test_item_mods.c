@@ -22,6 +22,7 @@
 #include "humans.h"
 #include "item_mods.h"
 #include "items.h"
+#include "player.h"
 #include "sr_os.h"
 
 void x87_init(void);
@@ -619,6 +620,28 @@ static void test_play(void)
     check("a rock does not go into the gun", linkitemtoitem(item_gun, item_rock) == 0 && sr_items[item_rock].parent_item == -1);
     check("a cell does not go into a base gun that its record does not name", linkitemtoitem(item_ak, item_mag2) == 0);
     check("a base magazine does not go into the new gun", linkitemtoitem(item_gun, (int)createitem(ITEM_AK47_MAGAZINE, &where, NULL, rot)) == 0);
+
+    /* Between two rounds a player keeps the items of a mod, and the gun keeps its own magazine. */
+    {
+        Player *player = &sr_players[0];
+        Human *human = &sr_humans[0];
+        const InventorySlot *slot = &human->inventory[0];
+
+        memset(human, 0, sizeof *human);
+        human->active = 1;
+        player->human_id = 0;
+        sr_items[item_mag].ammo = 17;
+        linkitem(item_gun, UINT32_MAX, 0, 0);
+        check("the player holds the gun", slot->count == 1 && slot->items[0] == item_gun);
+        player_saveinventory(0);
+        memset(human->inventory, 0, sizeof human->inventory);
+        player_loadinventory(0);
+        check("the gun of the mod comes back", slot->count == 1 && sr_items[slot->items[0]].type == gun);
+        check("its magazine comes back with its ammo", sr_items[slot->items[0]].num_children == 1 &&
+                                                           sr_items[sr_items[slot->items[0]].children[0]].type == mag &&
+                                                           sr_items[sr_items[slot->items[0]].children[0]].ammo >= 17);
+        player->human_id = -1;
+    }
 
     deleteitem(item_gun);
     check("a deleted item is not active", sr_items[item_gun].active == 0);

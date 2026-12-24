@@ -8,6 +8,7 @@
 #include "setup/asset_reload.h"
 
 #include "audio/wav.h"
+#include "asset_core.h"
 #include "assets.h"
 #include "item_mods.h"
 #include "render/effect_play.h"
@@ -22,8 +23,9 @@
 int asset_reload_changed(void)
 {
     /* The item types come first: the files of a new item are found through the registries that the session just built. */
-    item_mods_reload(1);
-    vehicle_mods_reload(1);
+    /* With no session the files are the mods of the player, and the local game is the server: it needs the prices and the shops. */
+    item_mods_reload(asset_core_session_active());
+    vehicle_mods_reload(asset_core_session_active());
     body_mods_reload(0);
     vehicle_models_build();
     {

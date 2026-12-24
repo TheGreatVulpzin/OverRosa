@@ -31,6 +31,11 @@
 #define g_account ((Account *)&sr_data_accounts.records)
 #define g_numofaccounts (*((int *)&sr_data_accounts.count))
 
+/* The table of the objects of the original game. The table of a server of OverRosa is larger, and a test of each place costs a
+ * read of far memory. So a search goes over the original table, and then up to the last object in use of the larger one. */
+#define OBJECTS_ORIGINAL 1024
+int object_search_end = SR_OBJECT_CAPACITY;
+
 /* The bond modes of the joints and the muscles. In a vehicle, the bonds of the bones that do
  * not hold an item leave the solver (mode 0x100). The joint list reads the bone of the muscle
  * with the same index. A muscle is weaker below 25 health and while stun_timer runs. */
@@ -399,7 +404,7 @@ static int human_findfloor(const Human *hu, vec3 *pos, vec3 *vel)
 
   pos->x = pos->y = pos->z = 0.0f;
   vel->x = vel->y = vel->z = 0.0f;
-  for (o = 0; o < 1024; o++) {
+  for (o = 0; o < object_search_end; o++) {
     if (sr_objects[o].active == 0 || (!sr_human_floor_all_rays && sr_objects[o].state == 3))
       continue;
     d = (float)(-hu->stance * 1.125);
@@ -667,7 +672,7 @@ static void human_objectcontacts(Human *hu, int h)
   float r, w0, w1, s;
   int o, k, i, p0, p1, p2, last;
 
-  for (o = 0; o < 1024; o++) {
+  for (o = 0; o < object_search_end; o++) {
     ob = &sr_objects[o];
     if (ob->active == 0 || ob->state == 3)
       continue;
@@ -742,7 +747,7 @@ static void human_entervehicle(Human *hu)
 
   if ((hu->input_buttons & 0x800) == 0 || (hu->input_buttons_prev & 0x800) != 0)
     return;
-  for (o = 0; o < 1024; o++) {
+  for (o = 0; o < object_search_end; o++) {
     ob = &sr_objects[o];
     if (ob->active == 0)
       continue;
@@ -974,8 +979,12 @@ void humansimulation(void)
 
   sr_timer_name(humansim, "humansim");
   sr_timer_start(humansim);
-  for (o = 0; o < 1024; o++)
+  object_search_end = OBJECTS_ORIGINAL;
+  for (o = 0; o < SR_OBJECT_CAPACITY; o++) {
     sr_objects[o].drive_buttons = 4;
+    if (o >= OBJECTS_ORIGINAL && sr_objects[o].active != 0)
+      object_search_end = o + 1;
+  }
   for (h = 0; h < SR_HUMAN_CAPACITY; h++) {
     hu = &sr_humans[h];
     if (hu->active == 0)

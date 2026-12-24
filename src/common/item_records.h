@@ -91,6 +91,9 @@ int item_records_parse(ItemParse *parse, const char *text, size_t length);
  * issue, with the line, in "why". */
 const char *item_records_check(const char *text, size_t length, char *why, size_t why_size);
 
+/* 1 when the value of the key shop is "0", "1" or a label: a to z, digits and the underscore. A client checks it too, and drops it. */
+int shop_value_ok(const char *value);
+
 /* The part of a file that a client may get: the sections with the keys of the server group left out. "out" gets a text
  * with a final 0. Return the length, or -1 when it does not fit. */
 int item_records_shared_text(const char *text, size_t length, char *out, size_t size);

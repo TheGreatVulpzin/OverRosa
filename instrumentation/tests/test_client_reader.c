@@ -19,11 +19,13 @@
 
 #include "area.h"
 #include "asset_core.h"
+#include "bullets.h"
 #include "client.h"
 #include "content_limits.h"
 #include "events.h"
 #include "humans.h"
 #include "logic.h"
+#include "menu/player.h"
 #include "packet.h"
 #include "render/font_letters.h"
 #include "server.h"
@@ -420,6 +422,75 @@ static void events(void)
     check("garage door of a team that does not exist", memcmp(&before, &sr_data_game, sizeof before) == 0);
 }
 
+/* The menu of a shop with the rows that only a hostile server sends, and with every row in use. */
+static void shop_menu(void)
+{
+    enum { ROWS = 16, KEY_1 = 30, KEY_0 = 39, SCREEN_HEIGHT = 640 };
+    Player *player = &sr_players[0];
+    int old_buildings = sr_data_city.num_buildings, i, keys_ok = 1, inside = 1;
+
+    clear_world();
+    sr_data_city.num_buildings = 1;
+    sr_data_city.building_type = 2;
+    sr_data_city.shop_count = ROWS;
+    for (i = 0; i < ROWS; i++) {
+        sr_data_city.shop_rows[i * 3] = i == 3 ? 65535 : 0;
+        sr_data_city.shop_rows[i * 3 + 1] = 100;
+        sr_data_city.shop_rows[i * 3 + 2] = 15;
+    }
+    player->menu = 10;
+    player->menu_building = 65534;
+    cl_data_menu_item_count = 0;
+    playermenu(0);
+    check("shop: a building that does not exist shows nothing", cl_data_menu_item_count == 0);
+
+    player->menu_building = 0;
+    playermenu(0);
+    check("shop: a button for each row, and Done", cl_data_menu_item_count == ROWS + 1);
+    check("shop: a car type out of the table has no name", strcmp(cl_data_menu_items[3].text, " ?") == 0);
+    for (i = 0; i < ROWS; i++)
+        keys_ok &= cl_data_menu_items[i].key == (i < 10 ? KEY_1 + i : 0) && (int)cl_data_menu_items[i].mask == i + 1;
+    check("shop: only the rows 1 to 10 have a key", keys_ok && KEY_1 + 9 == KEY_0);
+    for (i = 0; i <= ROWS; i++)
+        inside &= cl_data_menu_items[i].y + cl_data_menu_items[i].height <= SCREEN_HEIGHT;
+    check("shop: every button is on the screen", inside);
+    cl_data_menu_item_count = 0;
+    sr_data_city.num_buildings = old_buildings;
+    sr_data_city.shop_count = 0;
+}
+
+/* The color of a car and the bullet of a mod come in fields of 4 bits. */
+static void small_fields(void)
+{
+    static const BulletType slow = {.mass = 0.05f};
+    Event event;
+
+    clear_world();
+    memset(&event, 0, sizeof event);
+    event.type = 3;
+    event.param = 5;
+    event.attach_id = 15;
+    apply_event(&event);
+    check("a car with a color that does not exist gets the first one", sr_objects[5].active && sr_objects[5].color == 0);
+    event.attach_id = -1;
+    apply_event(&event);
+    check("an object with no color stays so", sr_objects[5].color == -1);
+
+    sr_itemtypes[CONTENT_ITEM_TYPES_BASE + 20].bullet_type = bullettype_set_mod(20, &slow);
+    sr_items[7].active = 1;
+    sr_items[7].type = CONTENT_ITEM_TYPES_BASE + 20;
+    sr_numofbullets = 0;
+    memset(&event, 0, sizeof event);
+    event.param = (4 + 20) & 15;
+    event.attach_type = 7;
+    event.vec.x = 1.0f;
+    apply_event(&event);
+    check("the bullet of a mod comes from the item", sr_numofbullets == 1 && sr_bullets[0].type == 4 + 20);
+    sr_numofbullets = 0;
+    bullettype_set_mod(20, NULL);
+    clear_world();
+}
+
 /* The packets of a server that knows OverRosa: the token, a state that comes again, and the entity that a state is for. */
 static const uint8_t scene_session[WIRE_SESSION_SIZE] = {1, 2, 3, 4, 5, 6, 7, 8};
 
@@ -770,6 +841,8 @@ int main(int argc, char **argv)
     short_packets(1);
     inventories();
     events();
+    shop_menu();
+    small_fields();
     scene_packets();
     letters();
     texts_of_events();
