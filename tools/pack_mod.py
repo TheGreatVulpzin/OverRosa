@@ -85,7 +85,7 @@ def build(source, mods, options):
             continue
         slot = slot_of(relative)
         if slot is None:
-            print(f"pack_mod: left out {relative.as_posix()} (it names no slot)")
+            print(f"pack_mod: skipped {relative.as_posix()} (not a mod file)")
             continue
         out_relative = relative
         data = path.read_bytes()
@@ -128,7 +128,7 @@ def main(argv):
         return 0
     checker = Path(options.check)
     if not checker.is_file():
-        print(f"pack_mod: the check was skipped: {checker} is missing (build the target overrosa_pack)")
+        print(f"pack_mod: check skipped: {checker} not found (build the target overrosa_pack)")
         return 0
     result = subprocess.run([str(checker), str(mods)])
     return result.returncode

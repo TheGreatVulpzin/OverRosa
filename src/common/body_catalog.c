@@ -10,7 +10,7 @@
 static void note(BodyCatalog *catalog, const char *mod, const char *file, const char *text)
 {
     if (catalog->issue_count < BODY_CATALOG_ISSUES)
-        snprintf(catalog->issues[catalog->issue_count], sizeof catalog->issues[0], "mod %s, %s: %s", mod, file, text);
+        snprintf(catalog->issues[catalog->issue_count], sizeof catalog->issues[0], "%s: %s: %s", mod, file, text);
     catalog->issue_count++;
 }
 
@@ -36,12 +36,12 @@ int body_catalog_build(BodyCatalog *catalog, const ItemSource *sources, int coun
             continue;
         length = read(context, sources[s].file, text, ITEM_FILE_MAX_BYTES);
         if (length < 0) {
-            note(catalog, sources[s].mod, sources[s].file, "the file cannot be read");
+            note(catalog, sources[s].mod, sources[s].file, "cannot read file");
             continue;
         }
         length = content_filter(text, (size_t)length, CONTENT_TYPE_BODY, filtered, ITEM_FILE_MAX_BYTES + 1, &sections, NULL);
         if (length < 0) {
-            note(catalog, sources[s].mod, sources[s].file, "the file is too long");
+            note(catalog, sources[s].mod, sources[s].file, "file too large");
             continue;
         }
         if (sections == 0)
@@ -53,13 +53,13 @@ int body_catalog_build(BodyCatalog *catalog, const ItemSource *sources, int coun
         parse.max_issues = BODY_CATALOG_ISSUES;
         added = body_records_parse(&parse, filtered, (size_t)length);
         if (added < 0) {
-            note(catalog, sources[s].mod, sources[s].file, "the file is too long");
+            note(catalog, sources[s].mod, sources[s].file, "file too large");
             continue;
         }
         for (k = 0; k < parse.issue_count && k < BODY_CATALOG_ISSUES; k++) {
             char why[BODY_ISSUE_TEXT_SIZE + BODY_RECORD_NAME_SIZE + 24];
 
-            snprintf(why, sizeof why, "line %d, section %s: %s", issues[k].line, issues[k].section, issues[k].text);
+            snprintf(why, sizeof why, "line %d: [%s] %s", issues[k].line, issues[k].section, issues[k].text);
             note(catalog, sources[s].mod, sources[s].file, why);
         }
         for (r = 0; r < added; r++) {
@@ -68,7 +68,7 @@ int body_catalog_build(BodyCatalog *catalog, const ItemSource *sources, int coun
                 break;
             }
             if (records[r].is_default && body_catalog_default(catalog, records[r].entity) != 0) {
-                note(catalog, sources[s].mod, sources[s].file, "another body has default=yes already, so this one is not the default");
+                note(catalog, sources[s].mod, sources[s].file, "another body already has default=yes, ignoring this one");
                 records[r].is_default = 0;
             }
             snprintf(catalog->entries[catalog->count].mod, sizeof catalog->entries[0].mod, "%s", sources[s].mod);

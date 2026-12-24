@@ -1,0 +1,38 @@
+/* The effects of the mods: the pictures, the pieces that fly, and the sounds. See effect_play.c. */
+#ifndef CL_RENDER_EFFECT_PLAY_H
+#define CL_RENDER_EFFECT_PLAY_H
+
+#include "entity_look.h"
+#include "sr_types.h"
+
+/* What plays an effect. */
+typedef struct EffectSource {
+    vec3 pos;
+    vec3 rot[3];            /* the axes: right, up, back */
+    int item;               /* the item that the pictures follow, or -1 */
+    const EntityLook *look; /* the points of the thing, or NULL */
+    const char *point;      /* the point of an effect that has no key "at", or NULL for the center */
+    float strength;         /* goes on the volume of each sound. 0 plays no sound */
+    int depth;              /* how many effects came before this one in a chain. A caller gives 0 */
+} EffectSource;
+
+/* Read the effects of the active mods again and take every picture and piece away. Call it after the registries and the item types, on the
+ * main thread, when no tick runs. */
+void effects_reload(void);
+
+/* Take every picture and piece away. */
+void effects_clear(void);
+
+/* Play an effect by its number (effect_mods.h). A number that names no effect does nothing. */
+void effect_play(int effect, const EffectSource *source);
+
+/* Move the pictures and the pieces for one tick. */
+void effects_tick(void);
+
+/* Give the draw list of a frame each piece. */
+void effects_add_pieces(void (*add)(int model, int texture, const vec3 *pos, const vec3 rot[3]));
+
+/* Draw the pictures. The depth test is on, and the caller has no program. */
+void effects_draw_pictures(void);
+
+#endif /* CL_RENDER_EFFECT_PLAY_H */

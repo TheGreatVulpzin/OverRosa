@@ -168,7 +168,7 @@ int main(int argc, char **argv)
         const int active = asset_mods_set(ids, mods);
 
         if (active != mods)
-            printf("note: %d of %d mods are not valid and are left out\n", mods - active, mods);
+            printf("note: %d of %d mods are invalid, skipped\n", mods - active, mods);
     }
     count = vehicle_mods_reload(0);
     catalog = vehicle_mods_catalog();

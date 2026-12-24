@@ -352,7 +352,7 @@ static void item_free(Item *it)
 static void item_follow(Item *it)
 {
     const Item *parent = &sr_items[it->parent_item];
-    const vec3 *mount = item_mods_mount(it->type);
+    const vec3 *mount = item_mods_magazine(parent->type);
 
     it->pos = parent->pos;
     it->rot[0] = parent->rot[0];

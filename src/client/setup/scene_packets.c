@@ -13,6 +13,7 @@
 #include "random.h"
 #include "sr_os.h"
 #include "render/draw2d.h"
+#include "render/effect_play.h"
 #include "render/font_letters.h"
 #include "render/sprite_models.h"
 #include "render/sprite_pool.h"
@@ -336,6 +337,7 @@ void scene_round_started(void)
 {
     int i;
 
+    effects_clear();
     events_read = (events_read | 0xffffu) + 1u;
     round_start = events_read;
     for (i = 0; i < LOOK_TABLE; i++)

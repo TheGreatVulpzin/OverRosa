@@ -100,12 +100,20 @@ static int uses_api_two(const char *path, const unsigned char *data, size_t size
            (host_stricmp(slot->extension, ".sbl") == 0 && version == 3u);
 }
 
-const char *host_content_problem(const char *path, const unsigned char *data, size_t size)
+/* The text of a check of records: the line and the reason when the check gives them. */
+static const char *records_reason(const char *problem, const char *why)
+{
+    return problem != NULL && why != NULL && why[0] != 0 ? why : problem;
+}
+
+const char *host_content_reason(const char *path, const unsigned char *data, size_t size, char *why, size_t why_size)
 {
     const AssetSlot *slot = asset_slot_of_path(path);
 
+    if (why_size > 0)
+        why[0] = 0;
     if (slot == NULL || size == 0)
-        return "the file is empty or not in a slot";
+        return "empty file or unknown file type";
     if (host_stricmp(slot->extension, ".png") == 0)
         return media_check_png(data, size);
     if (host_stricmp(slot->extension, ".dds") == 0)
@@ -116,8 +124,8 @@ const char *host_content_problem(const char *path, const unsigned char *data, si
         return media_check_csm(data, size, NULL);
     if (host_stricmp(slot->extension, ".ini") == 0) {
         if (host_stricmp(slot->folder, CONTENT_FOLDER) == 0)
-            return content_check((const char *)data, size, NULL, 0);
-        return item_records_check((const char *)data, size, NULL, 0);
+            return records_reason(content_check((const char *)data, size, why, why_size), why);
+        return records_reason(item_records_check((const char *)data, size, why, why_size), why);
     }
     if (host_stricmp(slot->extension, ".sbl") == 0)
         return map_check_block(data, size);
@@ -126,6 +134,11 @@ const char *host_content_problem(const char *path, const unsigned char *data, si
     if (host_stricmp(slot->extension, ".sbc") == 0)
         return map_check_city(data, size);
     return NULL;
+}
+
+const char *host_content_problem(const char *path, const unsigned char *data, size_t size)
+{
+    return host_content_reason(path, data, size, NULL, 0);
 }
 
 int host_content_ok(const char *path, const unsigned char *data, size_t size)
@@ -248,41 +261,42 @@ static int file_add(Scan *scan, const char *relative, const char *full)
     int needs;
 
     if (!asset_path_is_slot(relative)) {
-        issue(scan->catalog, "mod %s: the file %s is not in a slot and is ignored", mod->folder, relative);
+        issue(scan->catalog, "%s: %s: not a mod file, ignored", mod->folder, relative);
         return 1;
     }
     if (strlen(relative) >= OFFER_PATH_SIZE) {
-        issue(scan->catalog, "mod %s: the path %s is too long", mod->folder, relative);
+        issue(scan->catalog, "%s: %s: path too long", mod->folder, relative);
         return 0;
     }
     if (mod->file_count >= OFFER_MAX_FILES) {
-        issue(scan->catalog, "mod %s: more files than the offer allows (at %s)", mod->folder, relative);
+        issue(scan->catalog, "%s: %s: too many files in the mod", mod->folder, relative);
         return 0;
     }
     data = scan->fs->read_file(scan->fs->context, full, scan->limits->file, &size);
     if (data == NULL) {
-        issue(scan->catalog, "mod %s: the file %s is missing or above the file limit", mod->folder, relative);
+        issue(scan->catalog, "%s: %s: cannot read file, or file too large", mod->folder, relative);
         return 0;
     }
     if (!host_content_ok(relative, data, size)) {
         free(data);
-        issue(scan->catalog, "mod %s: the file %s has not the type of its slot", mod->folder, relative);
+        issue(scan->catalog, "%s: %s: wrong file type", mod->folder, relative);
         return 0;
     }
     /* A file with chunks is read only by API 2. The mod must say so, or an older client would take the file for a broken one. */
     if (uses_api_two(relative, data, size) && mod->min_api < 2) {
         free(data);
-        issue(scan->catalog, "mod %s: the file %s has chunks (building version 11, city version 7 or block version 3), so mod.ini needs min_api=2", mod->folder, relative);
+        issue(scan->catalog, "%s: %s: this file version needs min_api=2 in mod.ini", mod->folder, relative);
         return 0;
     }
     if (scan->deep) {
-        const char *problem = host_content_problem(relative, data, size);
+        char why[HOST_ISSUE_SIZE];
+        const char *problem = host_content_reason(relative, data, size, why, sizeof why);
 
         if (problem != NULL) {
             char text[HOST_ISSUE_SIZE];
 
             free(data);
-            snprintf(text, sizeof text, "mod %s: the file %s is refused (%s)", mod->folder, relative, problem);
+            snprintf(text, sizeof text, "%s: %s: %s", mod->folder, relative, problem);
             issue(scan->catalog, "%s", text, "");
             return 0;
         }
@@ -290,7 +304,7 @@ static int file_add(Scan *scan, const char *relative, const char *full)
     if (is_item_file(relative)) {
         data = shared_item_bytes(data, &size);
         if (data == NULL) {
-            issue(scan->catalog, "mod %s: the file %s ran out of memory", mod->folder, relative);
+            issue(scan->catalog, "%s: %s: out of memory", mod->folder, relative);
             return 0;
         }
     }
@@ -298,7 +312,7 @@ static int file_add(Scan *scan, const char *relative, const char *full)
     needs = needs_of(relative, data, size);
     free(data);
     if (mod->bytes + size > scan->limits->mod || scan->catalog->bytes + mod->bytes + size > scan->limits->total) {
-        issue(scan->catalog, "mod %s: the size of %s is above the limit of a mod or of the offer", mod->folder, relative);
+        issue(scan->catalog, "%s: %s: mod size limit exceeded", mod->folder, relative);
         return 0;
     }
     if (mod->file_count >= scan->capacity) {
@@ -341,7 +355,7 @@ static int walk(Scan *scan, const char *relative, int depth)
     if (!entry_list(&list, scan->fs, folder))
         return 0;
     if (list.overflow) {
-        issue(scan->catalog, "mod %s: a folder has too many entries or a name that is too long", scan->mod->folder, "");
+        issue(scan->catalog, "%s: too many files in a folder, or a file name is too long", scan->mod->folder, "");
         ok = 0;
     }
     for (i = 0; ok && i < list.count; i++) {
@@ -355,7 +369,7 @@ static int walk(Scan *scan, const char *relative, int depth)
         }
         if (list.items[i].is_folder) {
             if (depth + 1 >= HOST_MAX_DEPTH) {
-                issue(scan->catalog, "mod %s: the folder %s is too deep and is ignored", scan->mod->folder, child);
+                issue(scan->catalog, "%s: %s: folder nested too deep, ignored", scan->mod->folder, child);
                 continue;
             }
             ok = walk(scan, child, depth + 1);
@@ -388,20 +402,20 @@ static void append_url(HostCatalog *catalog, HostMod *mod, const char *path, con
         if (strcmp(mod->files[i].path, path) == 0)
             file = &mod->files[i];
     if (file == NULL) {
-        issue(catalog, "mod %s names the file %s, which the mod does not have", who, path);
+        issue(catalog, "%s: file \"%s\" not found", who, path);
         return;
     }
     if (!offer_url_ok(address)) {
-        issue(catalog, "mod %s has an address that the rules refuse for %s", who, path);
+        issue(catalog, "%s: invalid URL for %s", who, path);
         return;
     }
     /* A client downloads only from GitHub, so an address on another website is left out (the host gives the file). */
     if (!offer_url_github(address)) {
-        issue(catalog, "mod %s has an address for %s that is not on GitHub: it is left out", who, path);
+        issue(catalog, "%s: URL for %s is not on GitHub, ignored", who, path);
         return;
     }
     if (file->url_count >= OFFER_MAX_URLS) {
-        issue(catalog, "mod %s has more than 4 addresses for %s", who, path);
+        issue(catalog, "%s: too many URLs for %s (max 4)", who, path);
         return;
     }
     length = strlen(address);
@@ -442,7 +456,7 @@ static void read_urls(HostCatalog *catalog, const HostFs *fs, HostMod *mod)
                 line[split] = 0;
                 append_url(catalog, mod, line, line + split + 1, "urls.txt");
             } else {
-                issue(catalog, "mod %s: a line of urls.txt has no address", mod->folder, "");
+                issue(catalog, "%s: urls.txt: line has no URL", mod->folder, "");
             }
         }
         at = end + 1;
@@ -484,7 +498,7 @@ static void apply_url_override(HostCatalog *catalog, HostMod *mod, const HostMod
             continue;
         memcpy(path, line, split);
         path[split] = 0;
-        append_url(catalog, mod, path, line + split + 1, "an override");
+        append_url(catalog, mod, path, line + split + 1, "mod override");
     }
 }
 
@@ -503,28 +517,28 @@ static int mod_add(HostCatalog *catalog, const HostFs *fs, const OfferLimits *li
 
     memset(mod, 0, sizeof *mod);
     if (!sr_name_ok(folder_name)) {
-        issue(catalog, "the folder %s has a name that is not allowed", folder_name, "");
+        issue(catalog, "%s: invalid folder name", folder_name, "");
         return 0;
     }
     snprintf(path, sizeof path, "%s/%s/mod.ini", catalog->root, folder_name);
     ini = fs->read_file(fs->context, path, INI_SIZE - 1, &ini_size);
     if (ini == NULL) {
-        issue(catalog, "the folder %s has no mod.ini (or it is too big)", folder_name, "");
+        issue(catalog, "%s: mod.ini not found or too large", folder_name, "");
         return 0;
     }
     memcpy(text, ini, ini_size);
     text[ini_size] = 0;
     free(ini);
     if (!mod_manifest_parse(text, &manifest) || strcmp(manifest.id, folder_name) != 0 || manifest.min_api < 1) {
-        issue(catalog, "mod %s: the manifest is wrong (id, name, version or min_api)", folder_name, "");
+        issue(catalog, "%s: invalid mod.ini (check id, name, version and min_api)", folder_name, "");
         return 0;
     }
     if (manifest.min_api > ASSET_API) {
-        issue(catalog, "mod %s: needs a newer API than this host", folder_name, "");
+        issue(catalog, "%s: requires a newer version of OverRosa", folder_name, "");
         return 0;
     }
     if (!host_text_ok(manifest.name) || !host_text_ok(manifest.version) || manifest.name[0] == 0 || manifest.version[0] == 0) {
-        issue(catalog, "mod %s: the name or the version is empty or not plain UTF-8", folder_name, "");
+        issue(catalog, "%s: mod.ini: name or version is empty or not valid UTF-8", folder_name, "");
         return 0;
     }
     snprintf(path, sizeof path, "%s/%s", catalog->root, folder_name);
@@ -535,7 +549,7 @@ static int mod_add(HostCatalog *catalog, const HostFs *fs, const OfferLimits *li
             has_scripts = 1;
     free(root.items);
     if (has_scripts) {
-        issue(catalog, "mod %s: has a scripts folder, which API 1 does not accept", folder_name, "");
+        issue(catalog, "%s: scripts are not supported yet", folder_name, "");
         return 0;
     }
 
@@ -571,7 +585,7 @@ static int mod_add(HostCatalog *catalog, const HostFs *fs, const OfferLimits *li
         qsort(sorted, (size_t)mod->file_count, sizeof *sorted, file_path_compare);
         for (i = 1; i < mod->file_count; i++)
             if (host_stricmp(sorted[i - 1]->path, sorted[i]->path) == 0) {
-                issue(catalog, "mod %s: the path %s is twice (the names differ only in case)", folder_name,
+                issue(catalog, "%s: %s: duplicate file (names differ only in case)", folder_name,
                       sorted[i]->path);
                 free(sorted);
                 free(mod->files);
@@ -582,7 +596,7 @@ static int mod_add(HostCatalog *catalog, const HostFs *fs, const OfferLimits *li
     }
     mod->sim = scan.world;
     if (mod->file_count == 0) {
-        issue(catalog, "mod %s: has no file in a slot", folder_name, "");
+        issue(catalog, "%s: mod has no files", folder_name, "");
         free(mod->files);
         memset(mod, 0, sizeof *mod);
         return 0;
@@ -595,7 +609,7 @@ static int mod_add(HostCatalog *catalog, const HostFs *fs, const OfferLimits *li
             mod->required = override->required;
     }
     if (mod->sim && !mod->required) {
-        issue(catalog, "mod %s: has a world file and needs required=1", folder_name, "");
+        issue(catalog, "%s: this mod changes the game, so mod.ini needs required=1", folder_name, "");
         free(mod->files);
         memset(mod, 0, sizeof *mod);
         return 0;
@@ -626,12 +640,12 @@ int host_catalog_scan_deep(HostCatalog *catalog, const HostFs *fs, const char *r
     if (!entry_list(&list, fs, root))
         return 0;
     if (list.overflow)
-        issue(catalog, "the mod folder has too many entries or a name that is too long", "", "");
+        issue(catalog, "too many folders in the mods folder, or a folder name is too long", "", "");
     for (i = 0; i < list.count; i++) {
         if (!list.items[i].is_folder)
             continue;
         if (catalog->mod_count >= OFFER_MAX_MODS) {
-            issue(catalog, "mod %s: more mods than the offer allows, left out", list.items[i].name, "");
+            issue(catalog, "%s: too many mods, ignored", list.items[i].name, "");
             continue;
         }
         mod_add(catalog, fs, limits, list.items[i].name, deep, overrides, override_count);
@@ -648,7 +662,7 @@ int host_catalog_scan_deep(HostCatalog *catalog, const HostFs *fs, const char *r
                 if (host_stricmp(catalog->mods[m].id, overrides[i].id) == 0)
                     found = 1;
             if (!found)
-                issue(catalog, "an override names the mod %s, which is not in the catalog", overrides[i].id, "");
+                issue(catalog, "mod override: mod \"%s\" not found", overrides[i].id, "");
         }
     return catalog->mod_count;
 }

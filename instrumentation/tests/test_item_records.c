@@ -45,7 +45,7 @@ static const char *two_items =
     "ammo=30\n"
     "bullet_speed=10.67\n"
     "spread=0.0333\n"
-    "muzzle=0,0,-0.625\n"
+    "point.muzzle=0,0,-0.625\n"
     "model=ak_custom\n"
     "price=500\n"
     "\n"
@@ -64,7 +64,7 @@ static void test_two_sections(void)
     check("the first record has its fields", strcmp(records[0].name, "ak_custom") == 0 && records[0].fire_delay == 8 &&
                                                  records[0].ammo == 30 && records[0].gun == 1 && records[0].price == 500);
     check("the size and the muzzle are read", records[0].size[2] > 0.89f && records[0].size[2] < 0.91f &&
-                                                  records[0].muzzle[2] < -0.62f);
+                                                  entity_look_point(&records[0].look, "muzzle")[2] < -0.62f);
     check("the title is read, and a missing title is the name", strcmp(records[0].title, "Custom AK") == 0 &&
                                                                    strcmp(records[1].title, "pistol_x") == 0);
     check("the second record keeps its own fields", records[1].one_handed == 1 && records[1].price == 900 &&
@@ -82,25 +82,30 @@ static void test_fits_in(void)
     check("fits_in that is empty is refused", parse_as("[a]\nmass=1\nsize=1,1,1\nfits_in=\n", 0, &parse) == 0);
 }
 
-static void test_sounds(void)
+static void test_events_and_points(void)
 {
     ItemParse parse;
+    char text[1024] = "[a]\nmass=1\nsize=1,1,1\n";
+    const float *place;
+    int i;
 
-    check("the two sounds are read", parse_as("[a]\nmass=1\nsize=1,1,1\nsound_fire=bang\nsound_reload=clack\n", 1, &parse) == 1 &&
-                                         strcmp(records[0].sound_fire, "bang") == 0 && strcmp(records[0].sound_reload, "clack") == 0);
-    check("a sound of another mod is refused", parse_as("[a]\nmass=1\nsize=1,1,1\nsound_reload=other:clack\n", 0, &parse) == 0);
-}
-
-static void test_mount_and_flash(void)
-{
-    ItemParse parse;
-
-    check("no mount is the place of the base", parse_as("[a]\nmass=1\nsize=1,1,1\n", 0, &parse) == 1 && records[0].mount[0] == 0.0f &&
-                                                   records[0].mount[1] == -0.0625f && records[0].mount[2] == 0.0f && records[0].flash[0] == 0);
-    check("a mount and a flash are read", parse_as("[a]\nmass=1\nsize=1,1,1\nmount=0.5,0,-1\nflash=none\n[b]\nmass=1\nsize=1,1,1\n", 1, &parse) == 2 &&
-                                              records[0].mount[0] == 0.5f && records[0].mount[1] == 0.0f && records[0].mount[2] == -1.0f &&
-                                              strcmp(records[0].flash, "none") == 0 && records[1].mount[1] == -0.0625f && records[1].flash[0] == 0);
-    check("a mount that is far away is refused", parse_as("[a]\nmass=1\nsize=1,1,1\nmount=0,0,5\n", 0, &parse) == 0);
+    check("the events and the points are read",
+          parse_as("[a]\nmass=1\nsize=1,1,1\non_fire=bang\nON_load=none\non_hit_wall=other.mod:spark\npoint.muzzle=0.5,0,-1\npoint.my_lamp=1,2,3\n", 1, &parse) == 1 &&
+              strcmp(entity_look_event(&records[0].look, "fire"), "bang") == 0 && strcmp(entity_look_event(&records[0].look, "load"), "none") == 0 &&
+              strcmp(entity_look_event(&records[0].look, "hit_wall"), "other.mod:spark") == 0 && entity_look_event(&records[0].look, "unload") == NULL);
+    place = entity_look_point(&records[0].look, "my_lamp");
+    check("a point can have any name", place != NULL && place[0] == 1.0f && place[1] == 2.0f && place[2] == 3.0f &&
+                                           entity_look_point(&records[0].look, "eject") == NULL);
+    check("an event that comes twice is refused", parse_as("[a]\nmass=1\nsize=1,1,1\non_fire=x\non_fire=y\n", 0, &parse) == 0);
+    check("a point that comes twice is refused", parse_as("[a]\nmass=1\nsize=1,1,1\npoint.a=0,0,0\npoint.A=0,0,0\n", 0, &parse) == 0);
+    check("a point that is far away is refused", parse_as("[a]\nmass=1\nsize=1,1,1\npoint.a=0,0,33\n", 0, &parse) == 0);
+    check("a point with two numbers is refused", parse_as("[a]\nmass=1\nsize=1,1,1\npoint.a=0,0\n", 0, &parse) == 0);
+    check("a path is not an effect", parse_as("[a]\nmass=1\nsize=1,1,1\non_fire=../x\n", 0, &parse) == 0 &&
+                                         parse_as("[a]\nmass=1\nsize=1,1,1\non_fire=a:b:c\n", 0, &parse) == 0);
+    check("an event with no name is refused", parse_as("[a]\nmass=1\nsize=1,1,1\non_=x\n", 0, &parse) == 0);
+    for (i = 0; i <= LOOK_EVENTS_MAX; i++)
+        snprintf(text + strlen(text), sizeof text - strlen(text), "on_e%d=x\n", i);
+    check("too many events are refused", parse_as(text, 0, &parse) == 0);
 }
 
 static void test_own_bullet(void)
@@ -230,8 +235,7 @@ int main(void)
 {
     test_two_sections();
     test_fits_in();
-    test_sounds();
-    test_mount_and_flash();
+    test_events_and_points();
     test_own_bullet();
     test_client_group();
     test_shared_text();

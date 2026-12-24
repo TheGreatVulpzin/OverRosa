@@ -18,6 +18,7 @@
 #include "buildings.h"
 #include "bullets.h"
 #include "economy.h"
+#include "effect_mods.h"
 #include "humans.h"
 #include "item_mods.h"
 #include "items.h"
@@ -92,9 +93,9 @@ static void test_reload_gun(int new_gun)
     sr_items[2].type = ITEM_AK47; /* at the place, but in a pocket */
     sr_items[2].parent_slot = 2;
     sr_items[3].type = ITEM_KEY;  /* at the place, but not a gun */
-    check("the nearest gun in a hand", item_mods_reload_gun(&place) == new_gun);
+    check("the nearest gun in a hand", item_mods_reload_gun(&place) == 0);
     sr_items[1].pos = place;
-    check("a gun of the base that is nearer", item_mods_reload_gun(&place) == ITEM_AK47);
+    check("a gun of the base that is nearer", item_mods_reload_gun(&place) == 1);
     place.x -= 10.0f;
     check("a gun that is far away does not count", item_mods_reload_gun(&place) == -1);
     memcpy(sr_items, saved, sizeof saved);
@@ -122,8 +123,12 @@ static void test_mount(int gun, int magazine)
     sr_items[1].type = magazine;
     sr_items[2].type = ITEM_AK47_MAGAZINE;
     itemsimulation();
-    check("a magazine sits at its mount", fabsf(sr_items[1].pos.x - 10.3f) < 0.0001f && fabsf(sr_items[1].pos.y - 4.8f) < 0.0001f &&
+    check("a magazine sits at the point of the gun", fabsf(sr_items[1].pos.x - 10.3f) < 0.0001f && fabsf(sr_items[1].pos.y - 4.8f) < 0.0001f &&
                                               fabsf(sr_items[1].pos.z - 9.9f) < 0.0001f);
+    check("a magazine of the base uses the point of the gun too", sr_items[2].pos.y == sr_items[1].pos.y);
+    sr_items[0].type = ITEM_AK47;
+    itemsimulation();
+    check("a gun of the base holds a magazine of a mod below its center", sr_items[1].pos.x == 10.0f && sr_items[1].pos.y == 4.9375f && sr_items[1].pos.z == 10.0f);
     check("a magazine of the base sits below the center", sr_items[2].pos.x == 10.0f && sr_items[2].pos.y == 4.9375f && sr_items[2].pos.z == 10.0f);
     memcpy(sr_items, saved, sizeof saved);
 }
@@ -140,10 +145,12 @@ static void test_reload(void)
     base_before = sr_itemtypes[ITEM_AK47];
     make_mod("guns", "all.ini",
              "[ak_x]\ntitle=AK X\nmass=3.5\nsize=0.0625,0.09375,0.625\ngun=1\nfire_delay=9\nbullet_type=0\nbullet_speed=10\nammo=25\n"
-             "spread=0.03\nmuzzle=0,0,-0.6\nprice=777\nshop=1\nmodel=ak_x\nflash=none\n"
-             "[ak_x_mag]\nmass=0.5\nsize=0.0625,0.125,0.25\nammo=25\nfits_in=ak_x, AK-47 , nothing_here\nmount=0.1,-0.2,0.3\n");
+             "spread=0.03\npoint.muzzle=0,0,-0.6\npoint.magazine=0.1,-0.2,0.3\non_fire=pop\non_load=none\non_hit_wall=base:hit_metal\non_unload=missing\nprice=777\nshop=1\nmodel=ak_x\n"
+             "[ak_x_mag]\nmass=0.5\nsize=0.0625,0.125,0.25\nammo=25\nfits_in=ak_x, AK-47 , nothing_here\n");
     make_mod("tools", "knives.ini", "[knife]\nmass=0.4\nsize=0.05,0.02,0.2\nprice=15\n"
              "[pea]\nmass=0.2\nsize=0.05,0.05,0.3\ngun=1\nbullet_speed=20\nbullet_mass=0.01\nbullet_drag=0.004\nbullet_caliber=0.008\nbullet_length=0.03\n");
+    _mkdir("overrosa/mods/guns/content");
+    write_file("overrosa/mods/guns/content/effects.ini", "[pop]\ntype=effect\nsound=pop\n");
     check("two mods are set", asset_mods_set(ids, 2) == 2);
 
     count = item_mods_reload(0);
@@ -167,12 +174,16 @@ static void test_reload(void)
     check("a name with no title is the title", strcmp(sr_itemtypes[knife].name, "knife") == 0);
     check("the base types do not change", memcmp(&base_before, &sr_itemtypes[ITEM_AK47], offsetof(ItemType, fits_in)) == 0);
     check("a type with no model file has no model number", item_mods_model(ak) == -1 && item_mods_texture(ak) == -1);
-    check("a base type has no model of a mod", item_mods_model(ITEM_AK47) == -1 && item_mods_sound_fire(ITEM_KEY) == -1 &&
-                                                      item_mods_sound_reload(ITEM_AK47) == -1 && item_mods_sound_reload(-1) == -1);
+    check("a base type has no model of a mod", item_mods_model(ITEM_AK47) == -1 && item_mods_entry(ITEM_AK47) == NULL && item_mods_entry(-1) == NULL);
     test_reload_gun(ak);
     test_mount(ak, item_mods_find("guns", "ak_x_mag"));
-    check("a flash of a mod can be off", item_mods_flash(ak) == ITEM_FLASH_NONE && item_mods_flash(knife) == -1 && item_mods_flash(ITEM_AK47) == -1);
-    check("only a type of a mod has a mount", item_mods_mount(ITEM_AK47) == NULL && item_mods_mount(knife)->y == -0.0625f);
+    check("only a gun with the point has a place for its magazine", item_mods_magazine(ITEM_AK47) == NULL && item_mods_magazine(knife) == NULL &&
+                                                                         item_mods_magazine(ak) != NULL && item_mods_magazine(ak)->y == -0.2f);
+    check("the server reads the effect of a mod", effect_mods_reload() == 1);
+    check("an event gives its effect", effect_mods_item_event(ak, "fire") == 0 && effect_mods_item_event(ak, "load") == EFFECT_NONE &&
+                                           effect_mods_item_event(ak, "hit_wall") == EFFECT_BASE_FIRST + BASE_HIT_METAL);
+    check("an event with no effect keeps the base", effect_mods_item_event(ak, "unload") == EFFECT_NOT_SET && effect_mods_item_event(ak, "hit_body") == EFFECT_NOT_SET &&
+                                                        effect_mods_item_event(ITEM_AK47, "fire") == EFFECT_NOT_SET);
 
     {
         const int pea = item_mods_find("tools", "pea");
@@ -578,7 +589,7 @@ static void test_play(void)
     setupitemtypes();
     memset(sr_items, 0, sizeof sr_items[0] * 16);
     make_mod("play", "all.ini",
-             "[laser]\nmass=2.0\nsize=0.06,0.1,0.5\ngun=1\nfire_delay=4\nbullet_type=1\nbullet_speed=12\nammo=40\nmuzzle=0,0,-0.5\n"
+             "[laser]\nmass=2.0\nsize=0.06,0.1,0.5\ngun=1\nfire_delay=4\nbullet_type=1\nbullet_speed=12\nammo=40\npoint.muzzle=0,0,-0.5\n"
              "[laser_cell]\nmass=0.3\nsize=0.05,0.05,0.1\nammo=40\nfits_in=laser, M-16\n"
              "[rock]\nmass=1.5\nsize=0.2,0.2,0.2\nclient_param=7\n");
     check("the play mod is set", asset_mods_set(ids, 1) == 1);

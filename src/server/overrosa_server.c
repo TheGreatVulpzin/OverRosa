@@ -158,7 +158,7 @@ static void policy_read(Policy *policy)
             continue;
         equal = strchr(key, '=');
         if (equal == NULL) {
-            sv_log("OverRosa: " POLICY_FILE ": a line has no \"=\" and is left out");
+            sv_log("OverRosa: " POLICY_FILE ": expected key=value, line ignored");
             continue;
         }
         *equal = 0;
@@ -179,14 +179,14 @@ static void policy_read(Policy *policy)
             else if (word_is(value, "refuse"))
                 policy->overrosa = HOST_REFUSE;
             else
-                sv_log("OverRosa: " POLICY_FILE ": overrosa must be accept, ignore or refuse, kept the default");
+                sv_log("OverRosa: " POLICY_FILE ": overrosa must be accept, ignore or refuse, using the default");
         } else if (word_is(key, "vanilla")) {
             if (word_is(value, "accept"))
                 policy->vanilla = HOST_ACCEPT;
             else if (word_is(value, "refuse"))
                 policy->vanilla = HOST_REFUSE;
             else
-                sv_log("OverRosa: " POLICY_FILE ": vanilla must be accept or refuse, kept the default");
+                sv_log("OverRosa: " POLICY_FILE ": vanilla must be accept or refuse, using the default");
         } else if (word_is(key, "connections") || word_is(key, "connections_per_ip")) {
             int number = atoi(value);
             int *field = word_is(key, "connections") ? &policy->connections : &policy->per_ip;
@@ -194,7 +194,7 @@ static void policy_read(Policy *policy)
             if (number >= 1 && number <= HOST_NET_SLOTS)
                 *field = number;
             else
-                sv_log("OverRosa: " POLICY_FILE ": %s must be from 1 to %d, kept the default", key, HOST_NET_SLOTS);
+                sv_log("OverRosa: " POLICY_FILE ": %s must be from 1 to %d, using the default", key, HOST_NET_SLOTS);
         } else if (word_is(key, "welcome_sound") || word_is(key, "welcome_message") || word_is(key, "welcome_icon")) {
             char *field = word_is(key, "welcome_sound")     ? policy->welcome_sound
                           : word_is(key, "welcome_message") ? policy->welcome_message
@@ -204,16 +204,16 @@ static void policy_read(Policy *policy)
             if (welcome_text_ok(value, size))
                 strcpy(field, value);
             else
-                sv_log("OverRosa: " POLICY_FILE ": %s is too long or not printable ASCII, left out", key);
+                sv_log("OverRosa: " POLICY_FILE ": %s is too long or not printable ASCII, ignored", key);
         } else if (word_is(key, "welcome_scene")) {
             policy->welcome_scene = atoi(value) != 0;
         } else if (word_is(key, "refusal")) {
             if (value[0] != 0 && strlen(value) < sizeof policy->refusal && host_text_ok(value))
                 strcpy(policy->refusal, value);
             else
-                sv_log("OverRosa: " POLICY_FILE ": refusal is empty, too long or not plain text, kept the default");
+                sv_log("OverRosa: " POLICY_FILE ": refusal is empty, too long or not plain text, using the default");
         } else {
-            sv_log("OverRosa: " POLICY_FILE ": unknown key %s, left out", key);
+            sv_log("OverRosa: " POLICY_FILE ": unknown key \"%s\", ignored", key);
         }
     }
 }
@@ -510,7 +510,9 @@ static void reload(void)
     catalog = host_catalog(g_host);
     sv_log("OverRosa: the folder changed, %d mods now in " MODS_FOLDER ".", catalog->mod_count);
     for (i = 0; i < catalog->issue_count; i++)
-        sv_log("OverRosa: left out: %s", catalog->issues[i]);
+        sv_log("OverRosa: skipped: %s", catalog->issues[i]);
+    for (i = 0; i < catalog->warning_count; i++)
+        sv_log("OverRosa: warning: %s", catalog->warnings[i]);
     unlock_module(NULL);
 }
 
@@ -641,7 +643,9 @@ int overrosa_server_start(uint16_t port)
     catalog = host_catalog(g_host);
     sv_log("OverRosa: %d mods in " MODS_FOLDER ".", catalog->mod_count);
     for (i = 0; i < catalog->issue_count; i++)
-        sv_log("OverRosa: left out: %s", catalog->issues[i]);
+        sv_log("OverRosa: skipped: %s", catalog->issues[i]);
+    for (i = 0; i < catalog->warning_count; i++)
+        sv_log("OverRosa: warning: %s", catalog->warnings[i]);
 
     /* The HTTP service has its own socket on the game port (TCP and UDP can share a number). */
     g_tcp = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);

@@ -43,6 +43,12 @@ Made by `tools/svs_manifest.py`. Do not edit by hand. A shared file changes only
 - `src/common/content_limits.h`
 - `src/common/dds_decode.c`
 - `src/common/dds_decode.h`
+- `src/common/effect_catalog.c`
+- `src/common/effect_catalog.h`
+- `src/common/effect_records.c`
+- `src/common/effect_records.h`
+- `src/common/entity_look.c`
+- `src/common/entity_look.h`
 - `src/common/files.h`
 - `src/common/item_catalog.c`
 - `src/common/item_catalog.h`
@@ -83,6 +89,8 @@ Made by `tools/svs_manifest.py`. Do not edit by hand. A shared file changes only
 - `src/host/host_net.h`
 - `src/host/host_offer.c`
 - `src/host/host_offer.h`
+- `src/host/host_refs.c`
+- `src/host/host_refs.h`
 - `src/host/host_request.c`
 - `src/host/host_request.h`
 - `src/host/host_sources.c`

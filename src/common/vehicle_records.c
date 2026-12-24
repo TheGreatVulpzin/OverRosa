@@ -160,20 +160,20 @@ static const char *shape_problem(const Reader *r)
     int i, k;
 
     if (sh->particle_count < 4)
-        return "a custom body needs 4 particles";
+        return "base=custom needs at least 4 particles";
     if (sh->bond_count < 3 || sh->face_count < 1)
-        return "a custom body needs bonds and a face";
+        return "base=custom needs at least 3 bonds and 1 face";
     if (r->cur.mass <= 0.0f)
-        return "a custom body needs the key mass";
+        return "base=custom requires \"mass\"";
     if (r->cur.frame > sh->particle_count)
-        return "the frame is more than the particles";
+        return "\"frame\" is larger than the number of particles";
     for (i = 0; i < sh->bond_count; i++) {
         const int a = sh->bond[i][0], b = sh->bond[i][1];
 
         if (a >= sh->particle_count || b >= sh->particle_count || a == b)
-            return "a bond has a particle that is not there";
+            return "bond uses an invalid particle";
         if (distance(sh->particle[a], sh->particle[b]) < 0.1f)
-            return "a bond is shorter than 0.1";
+            return "bond is shorter than 0.1";
     }
     for (i = 0; i < sh->face_count; i++) {
         const VehicleFace *f = &sh->face[i];
@@ -182,19 +182,19 @@ static const char *shape_problem(const Reader *r)
             int j;
 
             if (f->v[k] >= sh->particle_count)
-                return "a face has a particle that is not there";
+                return "face uses an invalid particle";
             for (j = 0; j < k; j++)
                 if (f->v[j] == f->v[k])
-                    return "a face uses a particle twice";
+                    return "face uses the same particle twice";
         }
     }
     for (i = 0; i < sh->wheel_count; i++) {
         const VehicleWheel *w = &sh->wheel[i];
 
         if (w->a >= sh->particle_count || w->b >= sh->particle_count || w->a == w->b)
-            return "a wheel has a particle that is not there";
+            return "wheel uses an invalid particle";
         if (distance(sh->particle[w->a], sh->particle[w->b]) < 0.1f)
-            return "the particles of a wheel are too near";
+            return "wheel particles are too close together";
     }
     return NULL;
 }
@@ -210,28 +210,28 @@ static const char *record_problem(const Reader *r)
     size_t k;
 
     if (has_key(r, "size") && has_key(r, "scale"))
-        return "the keys size and scale are both there";
+        return "\"size\" and \"scale\" cannot be used together";
     if (r->cur.base >= VEHICLE_BASE_CARS && !custom && (has_key(r, "cabin") || has_key(r, "body")))
-        return "cabin and body need a base car, not a van";
+        return "\"cabin\" and \"body\" only work with a car base";
     if (custom) {
         for (k = 0; k < sizeof base_only / sizeof base_only[0]; k++)
             if (has_key(r, base_only[k]))
-                return "a custom body has its own wheels: the key is for a base";
+                return "size, cabin, body, wheel and axle keys do not work with base=custom";
         if ((has_key(r, "shop") || has_key(r, "traffic")) && r->cur.state != 1)
-            return "shop and traffic need state=1";
+            return "\"shop\" and \"traffic\" require state=1";
         return shape_problem(r);
     }
     for (k = 0; k < sizeof custom_only / sizeof custom_only[0]; k++)
         if (has_key(r, custom_only[k]))
-            return "the key is for the base custom";
+            return "frame, state, axle_width and wheelbase require base=custom";
     if (r->cur.base == VEHICLE_BASE_TRAILER && (has_key(r, "power") || has_key(r, "shop") || has_key(r, "traffic")))
-        return "a trailer has no engine: no power, shop or traffic";
+        return "\"power\", \"shop\" and \"traffic\" do not work with a trailer";
     if (sh->particle_count + sh->bond_count + sh->face_count + sh->wheel_count + sh->seat_count > 0)
-        return "the keys of a body are for the base custom";
+        return "particles, bonds, faces, wheels and seats require base=custom";
     if (r->cur.mass > 0.0f && r->cur.mass < 100.0f)
-        return "the mass of a base car is 100 or more";
+        return "\"mass\" must be at least 100";
     if (!vehicle_record_scale(&r->cur, scale))
-        return "the size is out of the range of the base car";
+        return "size out of range for this base";
     return NULL;
 }
 
@@ -249,7 +249,7 @@ static void finish(Reader *r)
         if (keys[k].required && !(r->seen & (1ul << k))) {
             char text[VEHICLE_ISSUE_TEXT_SIZE];
 
-            snprintf(text, sizeof text, "the key %s is missing", keys[k].name);
+            snprintf(text, sizeof text, "missing key \"%s\"", keys[k].name);
             issue(parse, r->line, r->section, text);
             return;
         }
@@ -263,7 +263,7 @@ static void finish(Reader *r)
     }
     for (i = 0; i < parse->count; i++)
         if (equal_no_case(parse->records[i].name, r->section)) {
-            issue(parse, r->line, r->section, "the name is in the file twice");
+            issue(parse, r->line, r->section, "duplicate section name");
             return;
         }
     if (parse->count >= parse->max) {
@@ -398,7 +398,7 @@ static void set_value(Reader *r, const Key *key, int index, char *value)
 bad_value: {
     char text[VEHICLE_ISSUE_TEXT_SIZE];
 
-    snprintf(text, sizeof text, "the value of %s is wrong", key->name);
+    snprintf(text, sizeof text, "invalid value for \"%s\"", key->name);
     issue(r->parse, r->key_line, r->section, text);
     r->bad = 1;
 }
@@ -533,11 +533,23 @@ static int read_shape_key(Reader *r, const char *name, char *value, int number)
 bad : {
     char text[VEHICLE_ISSUE_TEXT_SIZE];
 
-    snprintf(text, sizeof text, "the key %s is wrong or out of order", name);
+    snprintf(text, sizeof text, "\"%s\" is invalid or out of order", name);
     issue(r->parse, number, r->section, text);
     r->bad = 1;
 }
     return 1;
+}
+
+/* An issue with the name of a key. A name with other characters is not shown, because a log must not take control bytes from a file. */
+static void key_issue(Reader *r, int number, const char *what, const char *name)
+{
+    char text[VEHICLE_ISSUE_TEXT_SIZE];
+
+    if (sr_name_ok(name))
+        snprintf(text, sizeof text, "%s \"%.40s\"", what, name);
+    else
+        snprintf(text, sizeof text, "%s", what);
+    issue(r->parse, number, r->section, text);
 }
 
 static void read_line(Reader *r, char *line, int number)
@@ -558,21 +570,21 @@ static void read_line(Reader *r, char *line, int number)
         r->section[0] = 0;
         if (s[n - 1] != ']' || n < 3 || n - 2 >= sizeof r->section) {
             r->bad = 1;
-            issue(parse, number, "", "the header of a section is wrong");
+            issue(parse, number, "", "invalid section header");
             return;
         }
         s[n - 1] = 0;
         s++;
         if (!name_ok(s)) {
             r->bad = 1;
-            issue(parse, number, "", "the name of a section is wrong");
+            issue(parse, number, "", "invalid section name");
             return;
         }
         strcpy(r->section, s);
         return;
     }
     if (!r->open) {
-        issue(parse, number, "", "a key comes before the first section");
+        issue(parse, number, "", "key outside of a section");
         return;
     }
     if (r->bad)
@@ -580,7 +592,7 @@ static void read_line(Reader *r, char *line, int number)
     eq = strchr(s, '=');
     if (eq == NULL) {
         r->bad = 1;
-        issue(parse, number, r->section, "a line has no =");
+        issue(parse, number, r->section, "expected key=value");
         return;
     }
     *eq = 0;
@@ -593,12 +605,12 @@ static void read_line(Reader *r, char *line, int number)
         if (read_shape_key(r, name, value, number))
             return;
         r->bad = 1;
-        issue(parse, number, r->section, "the key is unknown");
+        key_issue(r, number, "unknown key", name);
         return;
     }
     if (r->seen & (1ul << k)) {
         r->bad = 1;
-        issue(parse, number, r->section, "the key comes twice");
+        key_issue(r, number, "duplicate key", name);
         return;
     }
     if (parse->client && keys[k].server) {
@@ -607,7 +619,7 @@ static void read_line(Reader *r, char *line, int number)
 
         if (!read_number(value, keys[k].min, keys[k].max, &v)) {
             r->bad = 1;
-            issue(parse, number, r->section, "the value is wrong");
+            key_issue(r, number, "invalid value for", name);
             return;
         }
         r->seen |= 1ul << k;
@@ -638,14 +650,14 @@ int vehicle_records_parse(VehicleParse *parse, const char *text, size_t length)
             pos++;
         number++;
         if (n > ITEM_LINE_MAX) {
-            issue(parse, number, r.section, "a line is too long");
+            issue(parse, number, r.section, "line too long");
             r.bad = 1;
             continue;
         }
         memcpy(line, text + start, n);
         line[n] = 0;
         if (strlen(line) != n) {
-            issue(parse, number, r.section, "a line has a zero byte");
+            issue(parse, number, r.section, "line contains a null byte");
             r.bad = 1;
             continue;
         }
@@ -655,7 +667,7 @@ int vehicle_records_parse(VehicleParse *parse, const char *text, size_t length)
             while (*first == ' ' || *first == '\t')
                 first++;
             if (*first == '[' && ++sections > VEHICLE_FILE_MAX_SECTIONS) {
-                issue(parse, number, "", "too many sections in a file");
+                issue(parse, number, "", "too many sections");
                 finish(&r);
                 return r.added;
             }
@@ -674,7 +686,7 @@ const char *vehicle_records_check(const char *text, size_t length, char *why, si
     int added;
 
     if (records == NULL)
-        return "no memory";
+        return "out of memory";
     memset(&parse, 0, sizeof parse);
     parse.records = records;
     parse.max = VEHICLE_FILE_MAX_SECTIONS;
@@ -683,13 +695,13 @@ const char *vehicle_records_check(const char *text, size_t length, char *why, si
     added = vehicle_records_parse(&parse, text, length);
     free(records);
     if (added < 0)
-        return "the file is too long";
+        return "file too large";
     if (parse.issue_count > 0) {
         if (why != NULL && why_size > 0)
-            snprintf(why, why_size, "line %d, %s: %s", issues[0].line, issues[0].section, issues[0].text);
-        return "a section is wrong";
+            snprintf(why, why_size, "line %d: [%s] %s", issues[0].line, issues[0].section, issues[0].text);
+        return "invalid section";
     }
     if (added == 0)
-        return "the file has no section";
+        return "file has no sections";
     return NULL;
 }

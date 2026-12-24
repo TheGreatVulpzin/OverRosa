@@ -16,6 +16,7 @@
 #include "math/rotate.h"
 #include "math/small_vectors.h"
 #include "render/lists.h"
+#include "render/effect_play.h"
 #include "setup/scene_packets.h"
 #include "setup/timers.h"
 #include "textures/prop_clips.h"
@@ -303,6 +304,12 @@ static void add_bullets(void)
     }
 }
 
+/* A piece of an effect, with no shadow. */
+static void add_piece(int model, int texture, const vec3 *pos, const vec3 rot[3])
+{
+    add_model(model, texture, texture, 0, pos, rot);
+}
+
 /* An item shows when it lies free, or when it sits in a hand or in a hand slot of a parent item
  * (slot 0 to 2). */
 static int item_shows(const Item *item)
@@ -518,6 +525,7 @@ void __cdecl buildframelist(void)
     add_humans();
     add_objects();
     add_bullets();
+    effects_add_pieces(add_piece);
     add_items();
     add_city_objects();
     add_fixtures();

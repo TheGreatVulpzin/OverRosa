@@ -14,6 +14,7 @@
 #include "asset_slots.h"
 #include "host_catalog.h"
 #include "host_net.h"
+#include "host_refs.h"
 #include "offer.h"
 
 enum { FILE_LIMIT = 64 * 1024 * 1024, PATH_MAX_TEXT = 512 };
@@ -91,17 +92,18 @@ static void walk_folder(Walk *walk)
             size_t size = 0;
             unsigned char *data = host_net_fs.read_file(host_net_fs.context, next.folder, FILE_LIMIT, &size);
             const char *problem;
+            char why[HOST_ISSUE_SIZE];
 
             walk->files++;
             if (data == NULL) {
-                printf("bad file: %s: it is missing or too big\n", next.folder);
+                printf("invalid file: %s: cannot read file, or file too large\n", next.folder);
                 walk->bad++;
                 continue;
             }
-            problem = host_content_ok(next.relative, data, size) ? host_content_problem(next.relative, data, size)
-                                                                  : "the content does not fit the type of its slot";
+            problem = host_content_ok(next.relative, data, size) ? host_content_reason(next.relative, data, size, why, sizeof why)
+                                                                  : "wrong file type";
             if (problem != NULL) {
-                printf("bad file: %s: %s\n", next.folder, problem);
+                printf("invalid file: %s: %s\n", next.folder, problem);
                 walk->bad++;
             }
             free(data);
@@ -142,6 +144,7 @@ int main(int argc, char **argv)
     }
     limits = offer_default_limits();
     host_catalog_scan_deep(catalog, &host_net_fs, root, &limits, 1, NULL, 0);
+    host_refs_check(catalog, &host_net_fs, root);
 
     host_net_fs.list(host_net_fs.context, root, collect, &mods);
     for (i = 0; i < mods.count; i++) {
@@ -168,14 +171,16 @@ int main(int argc, char **argv)
                 printf("    %s %u %s\n", mod->files[j].path, (unsigned)mod->files[j].size, mod->files[j].sha256);
     }
     for (i = 0; i < catalog->issue_count; i++)
-        printf("left out: %s\n", catalog->issues[i]);
+        printf("skipped: %s\n", catalog->issues[i]);
+    for (i = 0; i < catalog->warning_count; i++)
+        printf("warning: %s\n", catalog->warnings[i]);
     if (catalog->mod_count == 0 && catalog->issue_count == 0 && bad_files == 0) {
         printf("No mod found in %s.\n", root);
         host_catalog_free(catalog);
         free(catalog);
         return 2;
     }
-    printf("%d mods ready, %d things left out, %d bad files.\n", catalog->mod_count, catalog->issue_count, bad_files);
+    printf("%d mods ready, %d skipped, %d invalid files.\n", catalog->mod_count, catalog->issue_count, bad_files);
     i = catalog->issue_count > 0 || bad_files > 0;
     host_catalog_free(catalog);
     free(catalog);

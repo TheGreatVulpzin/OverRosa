@@ -814,8 +814,8 @@ static void test_catalog(void)
     check("deep: only the good mod stays, with 3 files",
           catalog.mod_count == 1 && strcmp(catalog.mods[0].id, "good") == 0 && catalog.mods[0].file_count == 3);
     for (i = 0; i < catalog.issue_count; i++)
-        found += strstr(catalog.issues[i], "bad") != NULL && strstr(catalog.issues[i], "refused") != NULL;
-    check("deep: the issue names the mod and says refused", found == 1);
+        found += strstr(catalog.issues[i], "bad: texture/a.png: ") != NULL || strstr(catalog.issues[i], "bad: model/a.csm: ") != NULL;
+    check("deep: the issue names the mod and the file", found == 1);
     host_catalog_free(&catalog);
 
     check("problem: a map file is checked", host_content_problem("data/city.sbc", (const unsigned char *)"x", 1) != NULL);

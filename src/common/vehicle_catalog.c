@@ -24,7 +24,7 @@ static int equal_no_case(const char *a, const char *b)
 static void note(VehicleCatalog *catalog, const char *mod, const char *file, const char *text)
 {
     if (catalog->issue_count < VEHICLE_CATALOG_ISSUES)
-        snprintf(catalog->issues[catalog->issue_count], sizeof catalog->issues[0], "mod %s, %s: %s", mod, file, text);
+        snprintf(catalog->issues[catalog->issue_count], sizeof catalog->issues[0], "%s%s%s%s%s", mod, mod[0] != 0 ? ": " : "", file, file[0] != 0 ? ": " : "", text);
     catalog->issue_count++;
 }
 
@@ -56,12 +56,12 @@ int vehicle_catalog_build(VehicleCatalog *catalog, const ItemSource *sources, in
             continue;
         length = read(context, sources[s].file, text, ITEM_FILE_MAX_BYTES);
         if (length < 0) {
-            note(catalog, sources[s].mod, sources[s].file, "the file cannot be read");
+            note(catalog, sources[s].mod, sources[s].file, "cannot read file");
             continue;
         }
         length = content_filter(text, (size_t)length, CONTENT_TYPE_VEHICLE, filtered, ITEM_FILE_MAX_BYTES + 1, &sections, NULL);
         if (length < 0) {
-            note(catalog, sources[s].mod, sources[s].file, "the file is too long");
+            note(catalog, sources[s].mod, sources[s].file, "file too large");
             continue;
         }
         memset(&parse, 0, sizeof parse);
@@ -72,13 +72,13 @@ int vehicle_catalog_build(VehicleCatalog *catalog, const ItemSource *sources, in
         parse.client = client;
         added = vehicle_records_parse(&parse, filtered, (size_t)length);
         if (added < 0) {
-            note(catalog, sources[s].mod, sources[s].file, "the file is too long");
+            note(catalog, sources[s].mod, sources[s].file, "file too large");
             continue;
         }
         for (k = 0; k < parse.issue_count && k < VEHICLE_CATALOG_ISSUES; k++) {
             char why[VEHICLE_ISSUE_TEXT_SIZE + VEHICLE_RECORD_NAME_SIZE + 24];
 
-            snprintf(why, sizeof why, "line %d, section %s: %s", issues[k].line, issues[k].section, issues[k].text);
+            snprintf(why, sizeof why, "line %d: [%s] %s", issues[k].line, issues[k].section, issues[k].text);
             note(catalog, sources[s].mod, sources[s].file, why);
         }
         for (r = 0; r < added; r++) {
@@ -89,7 +89,7 @@ int vehicle_catalog_build(VehicleCatalog *catalog, const ItemSource *sources, in
                     equal_no_case(catalog->entries[e].record.name, records[r].name))
                     twice = 1;
             if (twice) {
-                note(catalog, sources[s].mod, sources[s].file, "the name is in the mod twice");
+                note(catalog, sources[s].mod, sources[s].file, "duplicate section name in this mod");
                 continue;
             }
             total++;
@@ -107,7 +107,7 @@ int vehicle_catalog_build(VehicleCatalog *catalog, const ItemSource *sources, in
         memset(catalog->entries, 0, sizeof catalog->entries);
         catalog->count = 0;
         catalog->full = 1;
-        note(catalog, "", "", "too many vehicle records, the catalog is empty");
+        note(catalog, "", "", "too many vehicle types, none were loaded");
     }
     return catalog->count;
 }

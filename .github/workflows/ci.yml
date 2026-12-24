@@ -118,6 +118,9 @@ jobs:
       - name: Spring bones
         shell: cmd
         run: build\hook\test_skin_spring.exe
+      - name: Effect records and catalog
+        shell: cmd
+        run: build\hook\test_effects.exe
       - name: Body records and catalog
         shell: cmd
         run: build\hook\test_body.exe

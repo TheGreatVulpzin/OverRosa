@@ -8,6 +8,7 @@
 #include "asset_registry.h"
 #include "budget.h"
 #include "host_bodies.h"
+#include "host_refs.h"
 #include "sha256.h"
 
 #define SESSION_HEX 16
@@ -120,7 +121,7 @@ static void load_info(const HostConfig *config, HostScan *scan)
             strcpy(scan->motd, config->motd);
         else if (scan->catalog.issue_count < HOST_MAX_ISSUES)
             snprintf(scan->catalog.issues[scan->catalog.issue_count++], HOST_ISSUE_SIZE,
-                     "the message of the day is too long or is not plain UTF-8, and is left out");
+                     "message of the day is too long or not valid UTF-8, ignored");
     }
     if (config->icon_path == NULL || config->icon_path[0] == 0)
         return;
@@ -134,7 +135,7 @@ static void load_info(const HostConfig *config, HostScan *scan)
         strcpy(scan->icon_path, config->icon_path);
     } else if (scan->catalog.issue_count < HOST_MAX_ISSUES) {
         snprintf(scan->catalog.issues[scan->catalog.issue_count++], HOST_ISSUE_SIZE,
-                 "the image of the server is missing, above 256 KB or not a PNG, and is left out");
+                 "server icon not found, larger than 256 KB or not a PNG, ignored");
     }
     free(data);
 }
@@ -154,6 +155,7 @@ HostScan *host_scan(const HostConfig *config)
     host_catalog_scan_deep(&scan->catalog, config->fs, config->root, &limits, config->deep_check,
                            config->overrides, config->override_count);
     host_bodies_build(&scan->bodies, &scan->catalog, config->fs, config->root);
+    host_refs_check(&scan->catalog, config->fs, config->root);
     load_info(config, scan);
     return scan;
 }
@@ -893,7 +895,7 @@ static int choose_parts(const Host *host, int entity, int body, const char *vari
     entry = body_catalog_find(&host->bodies, entity, body);
     if (entry == NULL) {
         if (why != NULL && why_size > 0)
-            snprintf(why, why_size, "there is no body with the number %d", body);
+            snprintf(why, why_size, "body %d not found", body);
         return 0;
     }
     if (!body_record_choose(&entry->record, variants, parts, why, why_size))

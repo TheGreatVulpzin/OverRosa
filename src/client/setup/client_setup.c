@@ -18,6 +18,7 @@
 #include "textures/head_models.h"
 #include "textures/small_models.h"
 #include "render/sprites.h"
+#include "render/effect_play.h"
 #include "items.h"
 #include "setup/identifiers.h"
 #include "sr_os.h"
@@ -285,6 +286,7 @@ void __cdecl setupclient(void)
     /* The new sounds and pictures of the active mods (the sound and texture registries). */
     sounds_reload_changed();
     textures_reload_changed();
+    effects_reload();
     /* A server with mods can ask for those sounds and pictures by a game packet (slice S2). */
     game_packets_install();
 }

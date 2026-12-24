@@ -152,7 +152,7 @@ try {
         }
         if ($index -eq 1) {
             $text = Get-Content $log -Raw
-            if ($text -notmatch 'mod test.cosmetic' -or $text -notmatch 'mod test.world' -or $text -notmatch 'left out: mod test.scripted') {
+            if ($text -notmatch 'mod test.cosmetic' -or $text -notmatch 'mod test.world' -or $text -notmatch 'skipped: test.scripted') {
                 Write-Host 'FAIL the catalog log is not what was expected'; Write-Host $text; $failed++
             } else { Write-Host 'PASS the catalog lists 2 mods and leaves the scripted mod out' }
         }

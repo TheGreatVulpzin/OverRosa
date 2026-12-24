@@ -2706,7 +2706,7 @@ static void test_variants(void)
     disk_part("mods/avatar/model/ds_2.csm");
     host = start(NULL);
     for (i = 0; i < host_catalog(host)->issue_count; i++)
-        found |= strstr(host_catalog(host)->issues[i], "body broken") != NULL ? 1 : (strstr(host_catalog(host)->issues[i], "body ghost") != NULL ? 2 : 0);
+        found |= strstr(host_catalog(host)->issues[i], "[broken]") != NULL ? 1 : (strstr(host_catalog(host)->issues[i], "[ghost]") != NULL ? 2 : 0);
     check("variants: a body that does not fit its model is an issue", found == 3);
     bodies = host_bodies(host);
     check("variants: the bodies of the host", bodies != NULL && body_catalog_count(bodies, BODY_FOR_HUMAN) == 3 &&

@@ -24,7 +24,7 @@ static int equal_no_case(const char *a, const char *b)
 static void note(ItemCatalog *catalog, const char *mod, const char *file, const char *text)
 {
     if (catalog->issue_count < ITEM_CATALOG_ISSUES)
-        snprintf(catalog->issues[catalog->issue_count], sizeof catalog->issues[0], "mod %s, %s: %s", mod, file, text);
+        snprintf(catalog->issues[catalog->issue_count], sizeof catalog->issues[0], "%s%s%s%s%s", mod, mod[0] != 0 ? ": " : "", file, file[0] != 0 ? ": " : "", text);
     catalog->issue_count++;
 }
 
@@ -55,7 +55,7 @@ int item_catalog_build(ItemCatalog *catalog, const ItemSource *sources, int coun
 
         length = read(context, sources[s].file, text, ITEM_FILE_MAX_BYTES);
         if (length < 0) {
-            note(catalog, sources[s].mod, sources[s].file, "the file cannot be read");
+            note(catalog, sources[s].mod, sources[s].file, "cannot read file");
             continue;
         }
         if (sources[s].content) {
@@ -64,7 +64,7 @@ int item_catalog_build(ItemCatalog *catalog, const ItemSource *sources, int coun
 
             length = content_filter(text, (size_t)length, CONTENT_TYPE_ITEM, filtered, ITEM_FILE_MAX_BYTES + 1, &sections, &content_issue);
             if (length < 0) {
-                note(catalog, sources[s].mod, sources[s].file, "the file is too long");
+                note(catalog, sources[s].mod, sources[s].file, "file too large");
                 continue;
             }
             if (content_issue.text[0] != 0) {
@@ -82,13 +82,13 @@ int item_catalog_build(ItemCatalog *catalog, const ItemSource *sources, int coun
         parse.client = client;
         added = item_records_parse(&parse, sources[s].content ? filtered : text, (size_t)length);
         if (added < 0) {
-            note(catalog, sources[s].mod, sources[s].file, "the file is too long");
+            note(catalog, sources[s].mod, sources[s].file, "file too large");
             continue;
         }
         for (k = 0; k < parse.issue_count && k < 4; k++) {
             char why[ITEM_ISSUE_TEXT_SIZE + ITEM_RECORD_NAME_SIZE + 24];
 
-            snprintf(why, sizeof why, "line %d, section %s: %s", issues[k].line, issues[k].section, issues[k].text);
+            snprintf(why, sizeof why, "line %d: [%s] %s", issues[k].line, issues[k].section, issues[k].text);
             note(catalog, sources[s].mod, sources[s].file, why);
         }
         for (r = 0; r < added; r++) {
@@ -99,7 +99,7 @@ int item_catalog_build(ItemCatalog *catalog, const ItemSource *sources, int coun
                     equal_no_case(catalog->entries[e].record.name, records[r].name))
                     twice = 1;
             if (twice) {
-                note(catalog, sources[s].mod, sources[s].file, "the name is in the mod twice");
+                note(catalog, sources[s].mod, sources[s].file, "duplicate section name in this mod");
                 continue;
             }
             total++;
@@ -117,7 +117,7 @@ int item_catalog_build(ItemCatalog *catalog, const ItemSource *sources, int coun
         memset(catalog->entries, 0, sizeof catalog->entries);
         catalog->count = 0;
         catalog->full = 1;
-        note(catalog, "", "", "too many item records, the catalog is empty");
+        note(catalog, "", "", "too many item types, none were loaded");
     }
     return catalog->count;
 }

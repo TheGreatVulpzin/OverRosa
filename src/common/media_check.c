@@ -117,12 +117,12 @@ static const char *check_skeleton(const uint8_t *skel, size_t size, uint32_t *jo
     uint32_t count, i;
 
     if (size < 4)
-        return "the SKEL chunk is too short";
+        return "SKEL chunk too short";
     count = word_le(skel);
     if (count == 0 || count > MEDIA_SKIN_MAX_JOINTS)
-        return "the SKEL chunk has no joint or more than 256";
+        return "SKEL chunk: invalid joint count, expected 1 to 256";
     if (size != 4 + (size_t)count * MEDIA_SKIN_JOINT_SIZE)
-        return "the SKEL chunk has a wrong size";
+        return "invalid SKEL chunk size";
     *bone_mask = 0;
     for (i = 0; i < count; i++) {
         const uint8_t *joint = skel + 4 + (size_t)i * MEDIA_SKIN_JOINT_SIZE;
@@ -130,16 +130,16 @@ static const char *check_skeleton(const uint8_t *skel, size_t size, uint32_t *jo
         const uint32_t bone = word_le(joint + 4);
 
         if (parent < -1 || (parent >= 0 && (uint32_t)parent >= i) || (i == 0 && parent != -1))
-            return "a joint has a parent that does not come before it";
+            return "SKEL chunk: parent joint must come before its child";
         if (bone != MEDIA_SKIN_NO_BONE) {
             if (bone >= MEDIA_SKIN_BONES)
-                return "a joint maps to a bone that does not exist";
+                return "SKEL chunk: joint uses an invalid bone";
             if (*bone_mask & (1u << bone))
-                return "two joints map to the same bone";
+                return "SKEL chunk: two joints use the same bone";
             *bone_mask |= 1u << bone;
         }
         if (!floats_bounded(joint + 8, 3, MEDIA_SKIN_MAX_COORD) || !quaternion_ok(joint + 20))
-            return "a joint has a place that is too far or not finite, or a rotation that is not a unit quaternion";
+            return "SKEL chunk: invalid joint position or rotation";
     }
     *joints = count;
     return NULL;
@@ -150,7 +150,7 @@ static const char *check_skin(const uint8_t *skin, size_t size, uint32_t verts, 
     uint32_t v;
 
     if (size != (size_t)verts * MEDIA_SKIN_VERTEX_SIZE)
-        return "the SKIN chunk has a wrong size";
+        return "invalid SKIN chunk size";
     for (v = 0; v < verts; v++) {
         const uint8_t *entry = skin + (size_t)v * MEDIA_SKIN_VERTEX_SIZE;
         unsigned sum = 0;
@@ -158,11 +158,11 @@ static const char *check_skin(const uint8_t *skin, size_t size, uint32_t verts, 
 
         for (k = 0; k < 4; k++) {
             if (entry[k] >= joints)
-                return "a vertex uses a joint that does not exist";
+                return "SKIN chunk: vertex uses an invalid joint";
             sum += entry[4 + k];
         }
         if (sum != 255)
-            return "the weights of a vertex do not sum to 255";
+            return "SKIN chunk: vertex weights must add up to 255";
     }
     return NULL;
 }
@@ -178,12 +178,12 @@ static const char *check_keys(const uint8_t *keys, uint32_t count, unsigned widt
         const float time = float_le(key);
 
         if (!floats_finite(key, width) || (width == 4 && !floats_bounded(key + 4, 3, MEDIA_SKIN_MAX_COORD)))
-            return "a key of a clip is not finite or too far";
+            return "CLIP chunk: keyframe value out of range";
         if (time < 0.0f || time > length || time <= last)
-            return "the times of a track do not rise inside the length of the clip";
+            return "CLIP chunk: keyframe times must increase and stay within the clip length";
         last = time;
         if (width == 5 && !quaternion_ok(key + 4))
-            return "a rotation key of a clip is not a unit quaternion";
+            return "CLIP chunk: keyframe rotation is not normalized";
     }
     return NULL;
 }
@@ -194,12 +194,12 @@ static const char *check_spring_limits(const uint8_t *splm, size_t size, uint32_
     uint32_t i;
 
     if (size != 4 + (size_t)springs * 4 || word_le(splm) != springs)
-        return "the SPLM chunk has a wrong size or a wrong chain count";
+        return "invalid SPLM chunk size or chain count";
     for (i = 0; i < springs; i++) {
         const float degrees = float_le(splm + 4 + (size_t)i * 4);
 
         if (!(degrees == 0.0f || (degrees >= MEDIA_SPLM_MIN_DEGREES && degrees <= MEDIA_SPLM_MAX_DEGREES)))
-            return "an angle of the SPLM chunk is out of range";
+            return "SPLM chunk: angle out of range";
     }
     return NULL;
 }
@@ -213,16 +213,16 @@ static const char *check_springs(const uint8_t *sprg, size_t size, const uint8_t
     uint32_t count, c, k, colliders, used = 0;
 
     if (size < 4)
-        return "the SPRG chunk is too short";
+        return "SPRG chunk too short";
     count = word_le(sprg);
     if (count == 0 || count > MEDIA_SPRG_MAX_CHAINS)
-        return "the SPRG chunk has no chain or more than 64";
+        return "SPRG chunk: invalid chain count, expected 1 to 64";
     for (c = 0; c < count; c++) {
         uint32_t n, previous = 0, mask;
         float stiffness, drag, gravity;
 
         if (size - at < 20)
-            return "a chain of the SPRG chunk is cut";
+            return "SPRG chunk: incomplete chain data";
         n = word_le(sprg + at);
         stiffness = float_le(sprg + at + 4);
         drag = float_le(sprg + at + 8);
@@ -231,27 +231,27 @@ static const char *check_springs(const uint8_t *sprg, size_t size, const uint8_t
         at += 20;
         chain_masks[c] = mask;
         if (n < 2 || n > MEDIA_SPRG_MAX_JOINTS)
-            return "a chain has fewer than 2 joints or more than 16";
+            return "SPRG chunk: invalid joint count in a chain, expected 2 to 16";
         if (!(stiffness >= 0.0f && stiffness <= 4.0f) || !(drag >= 0.0f && drag <= 1.0f) || !(gravity >= 0.0f && gravity <= 20.0f))
-            return "a number of a chain is out of range";
+            return "SPRG chunk: chain value out of range";
         if (size - at < (size_t)n * 4)
-            return "the joints of a chain are cut";
+            return "SPRG chunk: incomplete joint list";
         for (k = 0; k < n; k++) {
             const uint32_t joint = word_le(sprg + at + k * 4);
 
             if (joint >= joints)
-                return "a chain uses a joint that does not exist";
+                return "SPRG chunk: chain uses an invalid joint";
             if (k == 0) {
                 pivot[joint] = 1;
             } else {
                 const uint8_t *entry = skel + 4 + (size_t)joint * MEDIA_SKIN_JOINT_SIZE;
 
                 if (word_le(entry) != previous)
-                    return "a joint of a chain is not a child of the joint before it";
+                    return "SPRG chunk: each joint in a chain must be a child of the previous one";
                 if (word_le(entry + 4) != 0xffffffffu)
-                    return "a joint that moves in a chain has a bone of the game";
+                    return "SPRG chunk: a moving joint cannot be mapped to a game bone";
                 if (moves[joint])
-                    return "a joint is in two chains";
+                    return "SPRG chunk: joint is used by two chains";
                 moves[joint] = 1;
             }
             previous = joint;
@@ -259,38 +259,38 @@ static const char *check_springs(const uint8_t *sprg, size_t size, const uint8_t
         at += (size_t)n * 4;
     }
     if (size - at < 4)
-        return "the SPRG chunk has no collider count";
+        return "SPRG chunk: missing collider count";
     colliders = word_le(sprg + at);
     at += 4;
     if (colliders > MEDIA_SPRG_MAX_COLLIDERS)
-        return "the SPRG chunk has more than 32 colliders";
+        return "SPRG chunk: too many colliders (max 32)";
     if ((size - at) / 20 < colliders)
-        return "the colliders of the SPRG chunk are cut";
+        return "SPRG chunk: incomplete collider data";
     for (k = 0; k < colliders; k++) {
         const uint8_t *entry = sprg + at + (size_t)k * 20;
         int j;
 
         if (word_le(entry) >= joints)
-            return "a collider is on a joint that does not exist";
+            return "SPRG chunk: collider uses an invalid joint";
         for (j = 0; j < 3; j++) {
             const float offset = float_le(entry + 4 + j * 4);
 
             if (!(offset >= -4.0f && offset <= 4.0f))
-                return "the offset of a collider is out of range";
+                return "SPRG chunk: collider offset out of range";
         }
         if (!(float_le(entry + 16) >= 0.005f && float_le(entry + 16) <= 1.0f))
-            return "the radius of a collider is out of range";
+            return "SPRG chunk: collider radius out of range";
     }
     at += (size_t)colliders * 20;
     for (c = 0; c < count; c++)
         used |= chain_masks[c];
     if (colliders < 32 && (used >> colliders) != 0)
-        return "a chain uses a collider that does not exist";
+        return "SPRG chunk: chain uses an invalid collider";
     if (at != size)
-        return "the SPRG chunk has bytes after its last collider";
+        return "SPRG chunk: unexpected data at the end";
     for (k = 0; k < joints; k++)
         if (moves[k] && pivot[k])
-            return "a joint that moves is the pivot of a chain";
+            return "SPRG chunk: a moving joint cannot be the root of another chain";
     *springs = count;
     return NULL;
 }
@@ -302,35 +302,35 @@ static const char *check_clips(const uint8_t *clip, size_t size, uint32_t joints
     char names[MEDIA_CLIP_MAX_CLIPS][MEDIA_CLIP_NAME_SIZE];
 
     if (size < 4)
-        return "the CLIP chunk is too short";
+        return "CLIP chunk too short";
     count = word_le(clip);
     if (count == 0 || count > MEDIA_CLIP_MAX_CLIPS)
-        return "the CLIP chunk has no clip or more than 16";
+        return "CLIP chunk: invalid clip count, expected 1 to 16";
     for (c = 0; c < count; c++) {
         uint32_t tracks;
         uint8_t used[MEDIA_SKIN_MAX_JOINTS] = {0};
         float length;
 
         if (size - at < MEDIA_CLIP_NAME_SIZE + 8)
-            return "a clip is cut";
+            return "CLIP chunk: incomplete clip data";
         memcpy(names[c], clip + at, MEDIA_CLIP_NAME_SIZE);
         for (k = 0; k < MEDIA_CLIP_NAME_SIZE && names[c][k] != 0; k++)
             if (!((names[c][k] >= 'a' && names[c][k] <= 'z') || (names[c][k] >= '0' && names[c][k] <= '9') || names[c][k] == '_'))
-                return "the name of a clip has a character that is not allowed";
+                return "CLIP chunk: invalid character in clip name";
         if (names[c][0] == 0)
-            return "a clip has no name";
+            return "CLIP chunk: empty clip name";
         for (; k < MEDIA_CLIP_NAME_SIZE; k++)
             if (names[c][k] != 0)
-                return "the name of a clip has bytes after its end";
+                return "CLIP chunk: invalid clip name padding";
         for (k = 0; k < c; k++)
             if (memcmp(names[k], names[c], MEDIA_CLIP_NAME_SIZE) == 0)
-                return "two clips have the same name";
+                return "CLIP chunk: duplicate clip name";
         length = float_le(clip + at + MEDIA_CLIP_NAME_SIZE);
         tracks = word_le(clip + at + MEDIA_CLIP_NAME_SIZE + 4);
         if (!floats_finite(clip + at + MEDIA_CLIP_NAME_SIZE, 1) || length < MEDIA_CLIP_MIN_SECONDS || length > MEDIA_CLIP_MAX_SECONDS)
-            return "the length of a clip is out of range";
+            return "CLIP chunk: clip length out of range";
         if (tracks > joints)
-            return "a clip has more tracks than joints";
+            return "CLIP chunk: more tracks than joints";
         at += MEDIA_CLIP_NAME_SIZE + 8;
         for (t = 0; t < tracks; t++) {
             uint32_t joint, rot_keys, pos_keys;
@@ -338,21 +338,21 @@ static const char *check_clips(const uint8_t *clip, size_t size, uint32_t joints
             const char *why;
 
             if (size - at < 12)
-                return "a track is cut";
+                return "CLIP chunk: incomplete track data";
             joint = word_le(clip + at);
             rot_keys = word_le(clip + at + 4);
             pos_keys = word_le(clip + at + 8);
             at += 12;
             if (joint >= joints)
-                return "a track uses a joint that does not exist";
+                return "CLIP chunk: track uses an invalid joint";
             if (used[joint])
-                return "a clip has two tracks for one joint";
+                return "CLIP chunk: two tracks for the same joint";
             used[joint] = 1;
             if (rot_keys > MEDIA_CLIP_MAX_KEYS || pos_keys > MEDIA_CLIP_MAX_KEYS)
-                return "a track has more than 256 keys";
+                return "CLIP chunk: too many keyframes in a track (max 256)";
             need = (size_t)rot_keys * 20 + (size_t)pos_keys * 16;
             if (size - at < need)
-                return "the keys of a track are cut";
+                return "CLIP chunk: incomplete keyframe data";
             why = check_keys(clip + at, rot_keys, 5, length);
             if (why == NULL)
                 why = check_keys(clip + at + (size_t)rot_keys * 20, pos_keys, 4, length);
@@ -362,7 +362,7 @@ static const char *check_clips(const uint8_t *clip, size_t size, uint32_t joints
         }
     }
     if (at != size)
-        return "the CLIP chunk has bytes after its last clip";
+        return "CLIP chunk: unexpected data at the end";
     *clips = count;
     return NULL;
 }
@@ -374,19 +374,19 @@ static const char *check_csm1(const uint8_t *file, size_t size, CsmView *view)
     const uint8_t *at;
 
     if (size < MEDIA_CSM1_HEADER_SIZE)
-        return "the model file is too short";
+        return "unexpected end of file";
     verts = word_le(file + 8);
     tris = word_le(file + 16);
     if (verts == 0 || verts > MEDIA_CSM_MAX_VERTS || tris == 0 || tris > MEDIA_CSM_MAX_TRIS)
-        return "the model has no vertex or no triangle, or more than 8192 vertices or 8192 triangles";
+        return "empty model, or too many vertices or triangles (max 8192 each)";
     expected = MEDIA_CSM1_HEADER_SIZE + (size_t)3 * MEDIA_CSM_VEC_SIZE * ((size_t)verts + tris);
     if (size != expected)
-        return "the size of the model file does not fit its counts";
+        return "file size does not match the vertex and triangle counts";
     at = file + MEDIA_CSM1_HEADER_SIZE;
     if (!floats_finite(at, (size_t)verts * 9))
-        return "a number of the model is not finite";
+        return "invalid number (NaN or infinity)";
     if (!indices_ok(at + (size_t)verts * 3 * MEDIA_CSM_VEC_SIZE, (size_t)tris * 3, verts))
-        return "a triangle uses a vertex that does not exist";
+        return "triangle uses an invalid vertex";
     if (view != NULL) {
         memset(view, 0, sizeof *view);
         view->version = 1;
@@ -413,7 +413,7 @@ static const char *check_csm2(const uint8_t *file, size_t size, CsmView *view)
     int smooth = 0;
 
     if (size > MEDIA_CSM2_MAX_FILE)
-        return "the model file is above 1 MB";
+        return "file too large (max 1 MB)";
     while (at < size) {
         uint32_t tag, length;
         unsigned bit = 0;
@@ -421,12 +421,12 @@ static const char *check_csm2(const uint8_t *file, size_t size, CsmView *view)
         size_t *data_size = NULL;
 
         if (size - at < 8)
-            return "a chunk of the model is cut";
+            return "incomplete chunk header";
         tag = word_le(file + at);
         length = word_le(file + at + 4);
         at += 8;
         if (length > size - at)
-            return "a chunk of the model is longer than the file";
+            return "chunk size exceeds the file size";
         if (tag == TAG_VERT) { bit = HAVE_VERT; data = &vert; data_size = &vert_size; }
         else if (tag == TAG_TRIS) { bit = HAVE_TRIS; data = &tris; data_size = &tris_size; }
         else if (tag == TAG_TEXC) { bit = HAVE_TEXC; data = &texc; data_size = &texc_size; }
@@ -441,7 +441,7 @@ static const char *check_csm2(const uint8_t *file, size_t size, CsmView *view)
         else if (tag == TAG_HITS) { bit = HAVE_HITS; data = &hits; data_size = &hits_size; }
         if (bit != 0) {
             if (have & bit)
-                return "the model has the same chunk twice";
+                return "duplicate chunk";
             have |= bit;
             *data = file + at;
             *data_size = length;
@@ -449,75 +449,75 @@ static const char *check_csm2(const uint8_t *file, size_t size, CsmView *view)
         at += length;
     }
     if ((have & (HAVE_VERT | HAVE_TRIS)) != (HAVE_VERT | HAVE_TRIS))
-        return "the model has no VERT chunk or no TRIS chunk";
+        return "missing VERT or TRIS chunk";
     if (vert_size == 0 || vert_size % 12 != 0 || tris_size == 0 || tris_size % 12 != 0)
-        return "the VERT or TRIS chunk has a wrong size";
+        return "invalid VERT or TRIS chunk size";
     verts = (uint32_t)(vert_size / 12);
     count = (uint32_t)(tris_size / 12);
     if (verts > MEDIA_CSM_MAX_VERTS || count > MEDIA_CSM_MAX_TRIS)
-        return "the model has more than 8192 vertices or 8192 triangles";
+        return "too many vertices or triangles (max 8192 each)";
     if (!floats_finite(vert, (size_t)verts * 3))
-        return "a number of the model is not finite";
+        return "invalid number (NaN or infinity)";
     for (i = 0; i < (size_t)count * 3; i++)
         if (word_le(tris + i * 4) >= verts)
-            return "a triangle uses a vertex that does not exist";
+            return "triangle uses an invalid vertex";
     if (have & HAVE_TEXC) {
         if (texc_size != (size_t)count * 24 || !floats_finite(texc, (size_t)count * 6))
-            return "the TEXC chunk has a wrong size or a number that is not finite";
+            return "invalid TEXC chunk";
     }
     if (have & HAVE_SHAD) {
         if (shad_size != (size_t)count * 4)
-            return "the SHAD chunk has a wrong size";
+            return "invalid SHAD chunk size";
         for (t = 0; t < count; t++) {
             int32_t shading = (int32_t)word_le(shad + (size_t)t * 4);
 
             if (shading < MEDIA_CSM2_FLAT || shading > 2)
-                return "a shading number of the model is out of range";
+                return "SHAD chunk: value out of range";
             if (shading != MEDIA_CSM2_FLAT)
                 smooth = 1;
         }
     }
     if (have & HAVE_NORM) {
         if (norm_size != (size_t)verts * 12 || !floats_finite(norm, (size_t)verts * 3))
-            return "the NORM chunk has a wrong size or a number that is not finite";
+            return "invalid NORM chunk";
     }
     if (have & HAVE_HIDE) {
         const uint32_t masks = hide_size >= 4 ? word_le(hide) : 0;
 
         if (masks == 0 || masks > MEDIA_HIDE_MAX_MASKS || hide_size != 4 + (size_t)masks * 4 + count)
-            return "the HIDE chunk has a wrong size";
+            return "invalid HIDE chunk size";
         for (t = 0; t < masks; t++)
             if (word_le(hide + 4 + (size_t)t * 4) == 0)
-                return "a mask of the HIDE chunk has no part";
+                return "HIDE chunk: empty mask";
         for (t = 0; t < count; t++)
             if (hide[4 + (size_t)masks * 4 + t] > masks)
-                return "a triangle of the HIDE chunk has a mask that does not exist";
+                return "HIDE chunk: triangle uses an invalid mask";
     }
     if (have & HAVE_HITS) {
         unsigned k;
 
         if (hits_size != MEDIA_HITS_SIZE)
-            return "the HITS chunk has a wrong size";
+            return "invalid HITS chunk size";
         for (k = 0; k < 15; k++) {
             uint32_t bits = word_le(hits + 4 * k);
             float radius;
 
             memcpy(&radius, &bits, 4);
             if (!(radius >= MEDIA_HITS_MIN && radius <= MEDIA_HITS_MAX))
-                return "a hit radius of the HITS chunk is out of range";
+                return "HITS chunk: hit radius out of range";
         }
     }
     if (have & (HAVE_SKIN | HAVE_CLIP | HAVE_SPRG)) {
         if (!(have & HAVE_SKEL))
-            return "the model has a SKIN, CLIP or SPRG chunk and no SKEL chunk";
+            return "SKIN, CLIP and SPRG chunks require a SKEL chunk";
     }
     if (have & HAVE_SKEL) {
         const char *why = check_skeleton(skel, skel_size, &joints, &bone_mask);
 
         if (why == NULL && !floats_bounded(vert, (size_t)verts * 3, MEDIA_SKIN_MAX_COORD))
-            why = "a vertex of a skinned model is too far from the origin";
+            why = "vertex too far from the origin";
         if (why == NULL && !extent_within(vert, verts, MEDIA_SKIN_MAX_EXTENT))
-            why = "a skinned model is larger than the limit of its size";
+            why = "skinned model too large";
         if (why == NULL && (have & HAVE_SKIN))
             why = check_skin(skin, skin_size, verts, joints);
         if (why == NULL && (have & HAVE_CLIP))
@@ -525,7 +525,7 @@ static const char *check_csm2(const uint8_t *file, size_t size, CsmView *view)
         if (why == NULL && (have & HAVE_SPRG))
             why = check_springs(sprg, sprg_size, skel, joints, &springs);
         if (why == NULL && (have & HAVE_SPLM))
-            why = !(have & HAVE_SPRG) ? "the model has an SPLM chunk and no SPRG chunk" : check_spring_limits(splm, splm_size, springs);
+            why = !(have & HAVE_SPRG) ? "SPLM chunk requires an SPRG chunk" : check_spring_limits(splm, splm_size, springs);
         if (why != NULL)
             return why;
     }
@@ -596,12 +596,12 @@ int media_csm_hits(const uint8_t *file, size_t size, float out[15])
 const char *media_check_csm(const uint8_t *file, size_t size, CsmView *view)
 {
     if (file == NULL || size < 8 || memcmp(file, "CSMo", 4) != 0)
-        return "the file is not a model (CSMo)";
+        return "not a CSM model";
     if (word_le(file + 4) == 1)
         return check_csm1(file, size, view);
     if (word_le(file + 4) == 2)
         return check_csm2(file, size, view);
-    return "the version of the model file is not 1 or 2";
+    return "unsupported CSM version, expected 1 or 2";
 }
 
 /* ---- sounds ---- */
@@ -626,7 +626,7 @@ const char *media_check_wav(const uint8_t *file, size_t size)
     int rate = 0;
 
     if (file == NULL || size < 12 || memcmp(file, "RIFF", 4) != 0 || memcmp(file + 8, "WAVE", 4) != 0)
-        return "the file is not a WAV sound (RIFF and WAVE)";
+        return "not a WAV file";
     while (at + 8 <= size) {
         uint32_t length = word_le(file + at + 4);
         const uint8_t *body = file + at + 8;
@@ -634,30 +634,30 @@ const char *media_check_wav(const uint8_t *file, size_t size)
 
         if (memcmp(file + at, "fmt ", 4) == 0) {
             if (length < 16 || length > room)
-                return "the fmt chunk of the sound is cut";
+                return "incomplete fmt chunk";
             if (word_le(body) % 65536u != 1)
-                return "the sound has samples that are not integers (PCM)";
+                return "unsupported WAV format, expected PCM";
             channels = (unsigned)(body[2] | body[3] << 8);
             rate = (int)word_le(body + 4);
             bits = (unsigned)(body[14] | body[15] << 8);
             have_format = 1;
         } else if (memcmp(file + at, "data", 4) == 0) {
             if (length > room)
-                return "the data chunk of the sound is cut";
+                return "incomplete data chunk";
             data_length = length;
             have_data = 1;
             break;
         }
         if (length > room)
-            return "a chunk of the sound is longer than the file";
+            return "chunk size exceeds the file size";
         at += 8 + (size_t)length + (length & 1u);
     }
     if (!have_format || !have_data)
-        return "the sound has no fmt chunk or no data chunk";
+        return "missing fmt or data chunk";
     if (bits != 8 && bits != 16)
-        return "the sound has samples that are not 8 or 16 bit";
+        return "unsupported bit depth, expected 8 or 16 bit";
     if (!media_wav_rules_ok(rate, bits / 8, channels, data_length))
-        return "the sound is not mono, or has a rate outside 4000 to 96000 Hz, or is empty or longer than 30 seconds";
+        return "unsupported WAV, expected mono, 4000 to 96000 Hz, up to 30 seconds";
     return NULL;
 }
 
@@ -705,59 +705,59 @@ const char *media_check_png(const uint8_t *file, size_t size)
     unsigned color = 0;
 
     if (file == NULL || size < 8 + 12 + 13 || memcmp(file, signature, 8) != 0)
-        return "the file is not a PNG picture";
+        return "not a PNG file";
     crc_init();
     while (at < size) {
         uint32_t length;
         const uint8_t *chunk;
 
         if (ended)
-            return "the PNG has bytes after its end chunk";
+            return "unexpected data after the IEND chunk";
         if (size - at < 12)
-            return "a chunk of the PNG is cut";
+            return "incomplete PNG chunk";
         length = word_be(file + at);
         if (length > 0x7fffffffu || (size_t)length > size - at - 12)
-            return "a chunk of the PNG is longer than the file";
+            return "chunk size exceeds the file size";
         chunk = file + at + 4;
         if (word_be(chunk + 4 + length) != crc_of(chunk, 4 + (size_t)length))
-            return "a chunk of the PNG has a wrong checksum";
+            return "PNG chunk has an invalid checksum";
         if (first) {
             uint32_t width, height;
 
             if (memcmp(chunk, "IHDR", 4) != 0 || length != 13)
-                return "the PNG does not start with its header";
+                return "missing IHDR chunk";
             width = word_be(chunk + 4);
             height = word_be(chunk + 8);
             color = chunk[13];
             if (width == 0 || height == 0 || width > MEDIA_PNG_MAX_SIDE || height > MEDIA_PNG_MAX_SIDE)
-                return "the picture is empty or above 4096 by 4096";
+                return "invalid image size (max 4096x4096)";
             if (!png_depth_ok(color, chunk[12]) || chunk[14] != 0 || chunk[15] != 0 || chunk[16] > 1)
-                return "the PNG is not 8 bit, or has a color type or a method that the client does not read";
+                return "unsupported PNG format, expected 8 bit";
             first = 0;
         } else if (memcmp(chunk, "IHDR", 4) == 0) {
-            return "the PNG has two headers";
+            return "duplicate IHDR chunk";
         } else if (memcmp(chunk, "PLTE", 4) == 0) {
             if (have_data || have_palette || length == 0 || length % 3 != 0 || length > 768)
-                return "the palette of the PNG is wrong";
+                return "invalid PNG palette";
             have_palette = 1;
         } else if (memcmp(chunk, "IDAT", 4) == 0) {
             have_data = 1;
         } else if (memcmp(chunk, "IEND", 4) == 0) {
             if (length != 0)
-                return "the end chunk of the PNG is not empty";
+                return "invalid IEND chunk";
             ended = 1;
         } else if ((chunk[0] & 0x20u) == 0) {
             /* A critical chunk that the decoder does not know. */
-            return "the PNG has a critical chunk that the client does not know";
+            return "unsupported PNG chunk";
         }
         at += 12 + (size_t)length;
     }
     if (!ended)
-        return "the PNG has no end chunk";
+        return "missing IEND chunk";
     if (!have_data)
-        return "the PNG has no picture data";
+        return "missing IDAT chunk";
     if (color == 3 && !have_palette)
-        return "an indexed PNG has no palette";
+        return "indexed PNG has no palette";
     return NULL;
 }
 
@@ -788,50 +788,50 @@ const char *media_check_dds(const uint8_t *file, size_t size, DdsView *view)
     size_t at = MEDIA_DDS_HEADER_SIZE;
 
     if (size < MEDIA_DDS_HEADER_SIZE)
-        return "the DDS file is shorter than its header";
+        return "unexpected end of file";
     if (word_le(file) != DDS_SIGNATURE)
-        return "the file does not start with DDS";
+        return "not a DDS file";
     if (word_le(file + 4) != DDS_HEADER_BYTES)
-        return "the DDS header has a wrong size";
+        return "invalid DDS header size";
     flags = word_le(file + 8);
     if ((flags & DDSD_REQUIRED) != DDSD_REQUIRED)
-        return "the DDS header lacks the size or the pixel format";
+        return "DDS header has no size or pixel format";
     /* The pitch, the depth and the reserved words are not read, so a flag for a volume is refused. */
     if ((flags & ~(DDSD_REQUIRED | DDSD_MIPMAPCOUNT | DDSD_LINEARSIZE)) != 0)
-        return "the DDS header has a flag that the client does not read";
+        return "unsupported DDS header flag";
     height = word_le(file + 12);
     width = word_le(file + 16);
     if (width == 0 || height == 0 || width > MEDIA_PNG_MAX_SIDE || height > MEDIA_PNG_MAX_SIDE)
-        return "the picture is empty or above 4096 by 4096";
+        return "invalid image size (max 4096x4096)";
     if ((width & (width - 1u)) != 0 || (height & (height - 1u)) != 0)
-        return "a side of the compressed picture is not a power of two";
+        return "image size must be a power of two";
     if (word_le(file + 76) != 32u || (word_le(file + 80) & DDPF_FOURCC) == 0)
-        return "the DDS file has no four character format";
+        return "DDS file has no FourCC format";
     fourcc = word_le(file + 84);
     if (fourcc == TAG('D', 'X', 'T', '1'))
         format = MEDIA_DDS_DXT1;
     else if (fourcc == TAG('D', 'X', 'T', '5'))
         format = MEDIA_DDS_DXT5;
     else
-        return "the DDS format is not DXT1 or DXT5";
+        return "unsupported DDS format, expected DXT1 or DXT5";
     caps = word_le(file + 108);
     if ((caps & DDSCAPS_TEXTURE) == 0 || (caps & ~(DDSCAPS_TEXTURE | DDSCAPS_COMPLEX | DDSCAPS_MIPMAP)) != 0)
-        return "the DDS caps are not those of a plain picture";
+        return "unsupported DDS caps, expected a plain texture";
     if (word_le(file + 112) != 0)
-        return "the DDS file is a cube map or a volume";
+        return "cube maps and volume textures are not supported";
     count = (flags & DDSD_MIPMAPCOUNT) != 0 ? word_le(file + 28) : 1u;
     most = 1;
     for (w = width > height ? width : height; w > 1u; w >>= 1)
         most++;
     if (count == 0 || count > most || count > MEDIA_DDS_MAX_LEVELS)
-        return "the DDS file has a wrong number of levels";
+        return "invalid mipmap count";
     w = width;
     h = height;
     for (level = 0; level < count; level++) {
         size_t length = media_dds_level_size(w, h, format);
 
         if (length > size - at)
-            return "the DDS file is shorter than its levels";
+            return "incomplete mipmap data";
         if (view != NULL) {
             view->level[level] = file + at;
             view->level_size[level] = length;
@@ -841,7 +841,7 @@ const char *media_check_dds(const uint8_t *file, size_t size, DdsView *view)
         h = h > 1u ? h >> 1 : 1u;
     }
     if (at != size)
-        return "the DDS file has bytes after its last level";
+        return "unexpected data after the last mipmap";
     if (view != NULL) {
         view->width = width;
         view->height = height;

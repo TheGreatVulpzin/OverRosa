@@ -71,51 +71,51 @@ const char *map_check_block(const uint8_t *file, size_t size)
     uint32_t version, count, i, k;
 
     if (file == NULL)
-        return "the block file is empty";
+        return "file is empty";
     version = take(&cursor);
     if (cursor.bad || version - 1u >= 3u)
-        return "the block file has a version that is not 1, 2 or 3";
+        return "unsupported block version, expected 1 to 3";
     /* The size, then floor, ceiling and four wall values, then the number of surfaces. */
     for (i = 0; i < 3; i++)
         if (take(&cursor) - 1u >= BLOCK_MAX_SIZE)
-            return "the block has a size outside 1 to 16 cells";
+            return "invalid block size, expected 1 to 16 cells";
     for (i = 0; i < 6; i++)
         take(&cursor);
     count = take(&cursor);
     if (cursor.bad)
-        return "the block file is cut";
+        return "unexpected end of file";
     if (count > BLOCK_MAX_SURFACES)
-        return "the block has more than 1024 surfaces";
+        return "too many surfaces (max 1024)";
     for (i = 0; i < count; i++) {
         uint32_t tu = take(&cursor), nu = take(&cursor), tv = take(&cursor), nv = take(&cursor), slot = take(&cursor);
 
         take(&cursor);
         if (cursor.bad)
-            return "the block file is cut";
+            return "unexpected end of file";
         if (tu - 1u >= 3u || tv - 1u >= 3u || nu - 1u >= BLOCK_MAX_STEPS || nv - 1u >= BLOCK_MAX_STEPS || slot >= BLOCK_SLOTS)
-            return "a surface of the block has a degree, a step count or a texture slot out of range";
+            return "surface has an invalid degree, step count or texture slot";
         for (k = 0; k < 16 * 5; k++)
             if (!finite_bits(take(&cursor)) && !cursor.bad)
-                return "a number of the block is not finite";
+                return "invalid number (NaN or infinity)";
         if (cursor.bad)
-            return "the block file is cut";
+            return "unexpected end of file";
     }
     if (version > 1) {
         count = take(&cursor);
         if (cursor.bad)
-            return "the block file is cut";
+            return "unexpected end of file";
         if (count > BLOCK_MAX_BOXES)
-            return "the block has more than 1024 boxes";
+            return "too many boxes (max 1024)";
         for (i = 0; i < count; i++) {
             for (k = 0; k < 24; k++)
                 if (!finite_bits(take(&cursor)) && !cursor.bad)
-                    return "a number of the block is not finite";
+                    return "invalid number (NaN or infinity)";
             for (k = 0; k < 6; k++)
                 if (take(&cursor) >= BLOCK_SLOTS && !cursor.bad)
-                    return "a box of the block has a texture slot out of range";
+                    return "box has an invalid texture slot";
             take(&cursor);
             if (cursor.bad)
-                return "the block file is cut";
+                return "unexpected end of file";
         }
     }
     /* Versions 1 and 2 end with the boxes, and the reader of the game ignores what follows. Version 3 holds chunks there (slice
@@ -125,14 +125,14 @@ const char *map_check_block(const uint8_t *file, size_t size)
         int issues;
 
         if (cursor.size - cursor.at > BLOCK_TRAILER_MAX)
-            return "the chunks of the block are larger than 32 KB";
+            return "chunk data too large (max 32 KB)";
         chunks = malloc(sizeof *chunks);
         if (chunks == NULL)
-            return "no memory to check the chunks of the block";
+            return "out of memory";
         issues = block_chunks_read(cursor.data + cursor.at, cursor.size - cursor.at, chunks);
         free(chunks);
         if (issues > 0)
-            return "the block file has a bad chunk: the framing, or a value of MESH or META";
+            return "invalid MESH or META chunk";
     }
     return NULL;
 }
@@ -156,28 +156,28 @@ const char *map_check_building(const uint8_t *file, size_t size)
     uint32_t version, size_x, size_z, floors, num_materials, num_blocks, f, r, c, i;
 
     if (file == NULL)
-        return "the building file is empty";
+        return "file is empty";
     version = take(&cursor);
     if (cursor.bad || version - 6u > 5u)
-        return "the building file has a version that is not 6 to 11";
+        return "unsupported building version, expected 6 to 11";
     take_bytes(&cursor, BUILDING_NAME_SIZE);
     size_x = take(&cursor);
     size_z = take(&cursor);
     floors = take(&cursor);
     if (cursor.bad)
-        return "the building file is cut";
+        return "unexpected end of file";
     if (size_x > BUILDING_MAX_SIDE || size_z > BUILDING_MAX_SIDE || floors > BUILDING_MAX_SIDE)
-        return "the building is larger than 63 in one axis";
+        return "building too large (max 63 per axis)";
     num_materials = take(&cursor);
     if (cursor.bad || num_materials > BUILDING_MAX_NAMES)
-        return "the building has more than 256 materials, or the file is cut";
+        return "too many materials (max 256), or unexpected end of file";
     take_bytes(&cursor, (size_t)num_materials * BUILDING_NAME_SIZE);
     num_blocks = take(&cursor);
     if (cursor.bad || num_blocks > BUILDING_MAX_NAMES)
-        return "the building has more than 256 blocks, or the file is cut";
+        return "too many blocks (max 256), or unexpected end of file";
     take_bytes(&cursor, (size_t)num_blocks * BUILDING_NAME_SIZE);
     if (cursor.bad)
-        return "the building file is cut";
+        return "unexpected end of file";
     for (f = 0; f < floors; f++)
         for (r = 0; r <= size_z; r++)
             for (c = 0; c <= size_x; c++) {
@@ -197,22 +197,22 @@ const char *map_check_building(const uint8_t *file, size_t size)
                     take(&cursor);
                 }
                 if (cursor.bad)
-                    return "the building file is cut: a cell is missing";
+                    return "unexpected end of file in the cells";
                 if (!block_word_ok(outer, num_blocks, 0x40000000u) || !block_word_ok(inner, num_blocks, 0xffffu) ||
                     bit18 >= 16 || row >= 16 || column >= 16 || bit16 >= 2 || guard >= 5)
-                    return "a cell of the building has a block word or a value that is out of range";
+                    return "cell has an invalid block or value";
             }
     if (version > 8)
         take_bytes(&cursor, (size_t)BUILDING_AREAS * AREA_INTS * 4);
     if (cursor.bad)
-        return "the building file is cut: the areas are missing";
+        return "unexpected end of file in the areas";
     /* The old versions end with the areas, and the readers of the game ignore what follows. Version 11 holds chunks there
      * (slice S5b). This check is stricter than the reader: a bad chunk is a problem here, and the reader drops that chunk. */
     if (version == BUILDING_FILE_VERSION_CHUNKS) {
         BuildingChunks chunks;
 
         if (building_chunks_read(cursor.data + cursor.at, cursor.size - cursor.at, &chunks) > 0)
-            return "the building file has a bad chunk: the framing, or a value of ROLE, ANCH or META";
+            return "invalid ROLE, ANCH or META chunk";
     }
     return NULL;
 }
@@ -230,26 +230,26 @@ const char *map_check_city(const uint8_t *file, size_t size)
     const uint8_t *streets, *intersections;
 
     if (file == NULL)
-        return "the city file is empty";
+        return "file is empty";
     version = take(&cursor);
     if (cursor.bad || (version != 6 && version != CITY_FILE_VERSION_CHUNKS))
-        return "the city file has a version that is not 6 or 7";
+        return "unsupported city version, expected 6 or 7";
     num_intersections = take(&cursor);
     if (cursor.bad || num_intersections > CITY_MAX_INTERSECTIONS)
-        return "the city has more than 1024 intersections, or the file is cut";
+        return "too many intersections (max 1024), or unexpected end of file";
     intersections = take_bytes(&cursor, (size_t)num_intersections * CITY_INTERSECTION_SIZE);
     num_streets = take(&cursor);
     if (cursor.bad || num_streets > CITY_MAX_STREETS)
-        return "the city has more than 512 streets, or the file is cut";
+        return "too many streets (max 512), or unexpected end of file";
     streets = take_bytes(&cursor, (size_t)num_streets * CITY_STREET_SIZE);
     take_bytes(&cursor, CITY_TILES);
     num_buildings = take(&cursor);
     if (cursor.bad || num_buildings > CITY_MAX_BUILDINGS)
-        return "the city has more than 1024 buildings, or the file is cut";
+        return "too many buildings (max 1024), or unexpected end of file";
     /* Version 6 ends with the buildings. Version 7 holds chunks after them (slice S5b). */
     if (version == 6 ? (size_t)num_buildings * CITY_BUILDING_SIZE != size - cursor.at
                      : (size_t)num_buildings * CITY_BUILDING_SIZE > size - cursor.at)
-        return "the size of the city file does not fit its counts";
+        return "file size does not match the item counts";
     for (i = 0; i < num_intersections; i++) {
         Cursor part = {intersections + (size_t)i * CITY_INTERSECTION_SIZE, CITY_INTERSECTION_SIZE, 0, 0};
         uint32_t x = take(&part), z;
@@ -257,7 +257,7 @@ const char *map_check_city(const uint8_t *file, size_t size)
         take(&part);
         z = take(&part);
         if (x > CITY_BLOCK_MAX || z > CITY_BLOCK_MAX)
-            return "an intersection of the city is outside the map";
+            return "intersection is outside the map";
     }
     for (i = 0; i < num_streets; i++) {
         const uint8_t *street = streets + (size_t)i * CITY_STREET_SIZE;
@@ -265,12 +265,12 @@ const char *map_check_city(const uint8_t *file, size_t size)
         uint32_t a = take(&part), b = take(&part);
 
         if (a >= num_intersections || b >= num_intersections)
-            return "a street of the city joins an intersection that does not exist";
+            return "street uses an invalid intersection";
         take(&part);
         if (take(&part) > CITY_LANES_MAX || take(&part) > CITY_LANES_MAX)
-            return "a street of the city has more than 16 lanes on a side";
+            return "too many street lanes (max 16 per side)";
         if (memchr(street + 20, 0, CITY_STREET_NAME) == NULL)
-            return "the name of a street has no end";
+            return "street name is not terminated";
     }
     for (i = 0; i < num_buildings; i++) {
         const uint8_t *building = file + cursor.at + (size_t)i * CITY_BUILDING_SIZE;
@@ -281,11 +281,11 @@ const char *map_check_city(const uint8_t *file, size_t size)
         z = take(&part);
         turns = take(&part);
         if (x > CITY_BLOCK_MAX || z > CITY_BLOCK_MAX)
-            return "a building of the city is outside the map";
+            return "building is outside the map";
         if (turns > 3)
-            return "a building of the city is turned more than 3 times";
+            return "invalid building rotation, expected 0 to 3";
         if (memchr(building, 0, CITY_BUILDING_NAME) == NULL)
-            return "the name of a building of the city has no end";
+            return "building name is not terminated";
     }
     /* Like the building check, this one is stricter than the reader: a bad chunk is a problem here, and the game drops it. */
     if (version == CITY_FILE_VERSION_CHUNKS) {
@@ -294,14 +294,14 @@ const char *map_check_city(const uint8_t *file, size_t size)
         int issues;
 
         if (size - trailer > CITY_TRAILER_MAX)
-            return "the chunks of the city are larger than 128 KB";
+            return "chunk data too large (max 128 KB)";
         chunks = malloc(sizeof *chunks);
         if (chunks == NULL)
-            return "no memory to check the chunks of the city";
+            return "out of memory";
         issues = city_chunks_read(file + trailer, size - trailer, num_buildings, chunks);
         free(chunks);
         if (issues > 0)
-            return "the city file has a bad chunk: the framing, or a value of ROLE, PLCE, SPWN or META";
+            return "invalid ROLE, PLCE, SPWN or META chunk";
     }
     return NULL;
 }

@@ -73,9 +73,9 @@ static void test_bad_types(void)
     content_filter(none, strlen(none), CONTENT_TYPE_ITEM, out, sizeof out, &sections, &issue);
     check("a section with no type goes to no text", sections == 0 && issue.line == 1 && strstr(issue.text, "missing") != NULL);
     content_filter(unknown, strlen(unknown), CONTENT_TYPE_ITEM, out, sizeof out, &sections, &issue);
-    check("a type that is not known is an issue", sections == 0 && issue.line == 2 && strstr(issue.text, "not known") != NULL);
+    check("a type that is not known is an issue", sections == 0 && issue.line == 2 && strstr(issue.text, "unknown type") != NULL);
     content_filter(twice, strlen(twice), CONTENT_TYPE_ITEM, out, sizeof out, &sections, &issue);
-    check("two type lines are an issue", sections == 0 && issue.line == 3 && strstr(issue.text, "twice") != NULL);
+    check("two type lines are an issue", sections == 0 && issue.line == 3 && strstr(issue.text, "duplicate") != NULL);
     content_filter(twice, strlen(twice), CONTENT_TYPE_VEHICLE, out, sizeof out, &sections, NULL);
     check("a bad section goes to the other text too", sections == 0 && strchr(out, '[') == NULL);
 }

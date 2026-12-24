@@ -24,6 +24,12 @@ common/content_file.h
 common/content_limits.h
 common/dds_decode.c
 common/dds_decode.h
+common/effect_catalog.c
+common/effect_catalog.h
+common/effect_records.c
+common/effect_records.h
+common/entity_look.c
+common/entity_look.h
 common/files.h
 common/item_catalog.c
 common/item_catalog.h
@@ -64,6 +70,8 @@ host/host_net.c
 host/host_net.h
 host/host_offer.c
 host/host_offer.h
+host/host_refs.c
+host/host_refs.h
 host/host_request.c
 host/host_request.h
 host/host_sources.c

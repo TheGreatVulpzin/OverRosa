@@ -241,7 +241,9 @@ int main(int argc, char **argv)
                catalog->mods[i].file_count, (unsigned)catalog->mods[i].bytes, catalog->mods[i].required ? ", required" : "",
                catalog->mods[i].sim ? ", world" : "");
     for (i = 0; i < catalog->issue_count; i++)
-        printf("  left out: %s\n", catalog->issues[i]);
+        printf("  skipped: %s\n", catalog->issues[i]);
+    for (i = 0; i < catalog->warning_count; i++)
+        printf("  warning: %s\n", catalog->warnings[i]);
 
     udp = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     tcp = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);

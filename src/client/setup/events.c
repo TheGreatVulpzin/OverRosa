@@ -7,20 +7,24 @@
 #include "setup/messages.h"
 #include "setup/newspaper_line.h"
 #include "setup/scene_packets.h"
-#include "setup/asset_reload.h"
+#include "setup/shot_tracks.h"
 #include "audio/sound_create.h"
+#include "render/effect_play.h"
 #include "render/sprites.h"
 #include "render/sprite_pool.h"
 #include "render/sprite_models.h"
 #include "area.h"
 #include "building_actions.h"
 #include "bullets.h"
+#include "effect_mods.h"
+#include "item_mods.h"
 #include "logic.h"
 #include "packet.h"
 #include "random.h"
 #include "sr_os.h"
 #include "vectors.h"
 #include <limits.h>
+#include <math.h>
 #include <string.h>
 
 enum {
@@ -32,8 +36,7 @@ enum {
     EVENT_BLOCK_DAMAGE = 16, EVENT_HUMAN = 17,
     EVENT_RING_MASK = 0xffff, SOUND_AGE_LIMIT = 100,
     ITEM_INDEX_MASK = (1 << SR_ITEM_KEY_BITS) - 1, ITEM_EVENT_TYPE_SHIFT = SR_ITEM_KEY_BITS + 1, PLAYER_INDEX_MASK = 0xff,
-    WORD_MASK = 0xffff, BYTE_MASK = 0xff, NIBBLE_MASK = 15,
-    ITEM_MAGNUM = 10, ITEM_SMG = 6, MUZZLE_TICKS = 4,
+    WORD_MASK = 0xffff, BYTE_MASK = 0xff, NIBBLE_MASK = 15, MUZZLE_TICKS = 4,
     OBJECT_HEALTH = 100, FACE_HEALTH = 100, FACE_REPAIR_HEALTH = 8,
     DAMAGE_WINDOW = 0, DAMAGE_TIRE = 1, DAMAGE_HEALTH = 2,
     DAMAGE_REMOVE = 3, DAMAGE_FACE_REMOVE = 4, DAMAGE_FACE_REPAIR = 5,
@@ -49,6 +52,8 @@ enum {
 #define HIT_SPEED 0.03333333507180214f
 #define HIT_MIN_SPEED 0.008333333767950535f
 #define POPPED_RADIUS 0.25f
+/* The server gives 1 for a magazine that goes in and 0.875 for one that goes out. */
+#define UNLOAD_PITCH 0.95f
 
 /* Compare tick words with unsigned wrap. */
 static int sound_is_recent(const Event *event)
@@ -71,12 +76,29 @@ static void glass_sound(const Event *event)
                     (float)((float)(choice & BYTE_MASK) / 512.0 + 0.75));
 }
 
-/* Spawn the bullet and its casing, then mark the muzzle flash. */
+/* Play the effect that the record of a gun names for an event. Return 0 when it names none: the look of the base comes then. */
+static int gun_event(const Event *event, int item, const char *name, const char *point)
+{
+    const int type = sr_items[item].type, effect = effect_mods_item_event(type, name);
+    EffectSource source = {0};
+
+    if (effect == EFFECT_NOT_SET)
+        return 0;
+    source.pos = event->pos;
+    memcpy(source.rot, sr_items[item].rot, sizeof source.rot);
+    source.item = item;
+    source.look = &item_mods_entry(type)->record.look;
+    source.point = point;
+    source.strength = sound_is_recent(event) ? 1.0f : 0.0f;
+    effect_play(effect, &source);
+    return 1;
+}
+
+/* Spawn the bullet and its casing, then mark the muzzle flash. A gun of a mod can have its own effect in place of the last two. */
 static void event_shot(const Event *event)
 {
     Item *item;
     vec3 velocity;
-    int sound;
     /* The index of the item comes from the server and has more bits than the table needs. */
     if ((unsigned)event->attach_type >= SR_ITEM_CAPACITY)
         return;
@@ -84,20 +106,20 @@ static void event_shot(const Event *event)
     /* The type comes from the server. createbullet takes the first type for a number that the tables do not hold. */
     if (!sr_server)
         createbullet(event->param, &event->pos, &event->vec, 0);
+    shot_tracks_add(item->type, event->param, &event->pos, &event->vec, event->tick);
+    if (gun_event(event, event->attach_type, "fire", "muzzle"))
+        return;
     getrandomvector3d((float *)&velocity, CASING_SPEED, 0.0f);
     scaleaddvectors(&velocity, &velocity, &item->rot[0], CASING_AXIS_SPEED);
     scaleaddvectors(&velocity, &velocity, &item->rot[1], CASING_AXIS_SPEED);
     createsprite_model(MODEL_CASING, &event->pos, &velocity, item->rot);
     if (sound_is_recent(event)) {
-        int type = sr_items[event->attach_type].type;
-        sound = type == ITEM_MAGNUM ? sr_data_soundlist.shot_magnum :
-                type == ITEM_SMG ? sr_data_soundlist.shot_smg : sr_data_soundlist.shot_rifle;
-        /* A type of a mod plays its own sound when the file is loaded, and the rifle sound when it is not. */
-        if (item_shot_sound(type) >= 0)
-            sound = item_shot_sound(type);
-        event_sound(event, sound, 1.0f);
+        const int type = item->type;
+
+        event_sound(event, type == ITEM_9MM ? sr_data_soundlist.shot_magnum :
+                           type == ITEM_MP5 ? sr_data_soundlist.shot_smg : sr_data_soundlist.shot_rifle, 1.0f);
     }
-    sr_items[event->attach_type].countdown = MUZZLE_TICKS;
+    item->countdown = MUZZLE_TICKS;
 }
 
 /* Apply damage to an object and emit glass pieces for a window hit. */
@@ -296,44 +318,71 @@ static void event_mission(const Event *event)
 }
 
 /* Emit marks, blood and debris in their random draw order. */
-static void event_hit(const Event *event)
+void event_hit_look(int kind, const vec3 *pos, const vec3 *vec, int with_sound)
 {
     vec3 velocity, rotation[3];
     unsigned choice;
-    int index, count, kind = event->attach_type;
+    int index, count;
     if (kind == HIT_WALL) {
         choice = (unsigned)os_rand();
-        createsprite(SPRITE_MARK, &event->pos, &event->vec,
+        createsprite(SPRITE_MARK, pos, vec,
                      (float)((float)(choice & 31) / 1024.0 + 0.03125));
-        if (sound_is_recent(event)) {
+        if (with_sound) {
             choice = (unsigned)os_rand();
-            event_sound(event, sr_data_soundlist.ricochet[choice & 7], 1.0f);
+            createsound(sr_data_soundlist.ricochet[choice & 7], pos, NULL, 1.0f, 1.0f);
         }
         for (index = 0; index < 3; ++index) {
             getrandomvector3d((float *)&velocity, DEBRIS_SPEED, 0.0f);
-            scaleaddvectors(&velocity, &velocity, &event->vec, CASING_SPEED);
+            scaleaddvectors(&velocity, &velocity, vec, CASING_SPEED);
             resetorientation(rotation);
-            createsprite_model(MODEL_DEBRIS, &event->pos, &velocity, rotation);
+            createsprite_model(MODEL_DEBRIS, pos, &velocity, rotation);
         }
         return;
     }
     if (kind != HIT_BODY && kind != HIT_METAL && kind != HIT_BLOOD) return;
-    if (kind != HIT_BLOOD && sound_is_recent(event)) {
+    if (kind != HIT_BLOOD && with_sound) {
         choice = (unsigned)os_rand();
-        event_sound(event, kind == HIT_BODY ? ((choice & 1) ? sr_data_soundlist.humanhit : sr_data_soundlist.hit_body) :
-                    sr_data_soundlist.hit_metal[choice & 1], 1.0f);
+        createsound(kind == HIT_BODY ? ((choice & 1) ? sr_data_soundlist.humanhit : sr_data_soundlist.hit_body) :
+                    sr_data_soundlist.hit_metal[choice & 1], pos, NULL, 1.0f, 1.0f);
     }
     count = kind == HIT_BODY ? 16 : kind == HIT_METAL ? 8 : 4;
     for (index = 0; index < count; ++index) {
         getrandomvector3d((float *)&velocity, HIT_SPEED, HIT_MIN_SPEED);
         choice = (unsigned)os_rand();
         if (kind == HIT_METAL)
-            createsprite(SPRITE_SPARK, &event->pos, &velocity,
+            createsprite(SPRITE_SPARK, pos, &velocity,
                          (float)((float)(choice & 31) / 4096.0 + 0.015625));
         else
-            createsprite(SPRITE_STAIN, &event->pos, &velocity,
+            createsprite(SPRITE_STAIN, pos, &velocity,
                          (float)((float)(choice & 63) / 1024.0 + 0.0625));
     }
+}
+
+/* A hit of a bullet. The gun that fired it can name an effect for what the bullet hits. */
+static void event_hit(const Event *event)
+{
+    static const char *const names[] = {"hit_wall", "hit_body", "hit_metal"};
+    const int kind = event->attach_type;
+
+    if (kind >= HIT_WALL && kind <= HIT_METAL) {
+        const int type = shot_tracks_find(&event->pos, event->tick), effect = effect_mods_item_event(type, names[kind]);
+
+        if (effect != EFFECT_NOT_SET) {
+            EffectSource source = {0};
+
+            /* The up axis leaves the surface. */
+            source.pos = event->pos;
+            source.rot[1] = event->vec;
+            crossproduct(&source.rot[0], &source.rot[1], fabsf(event->vec.y) < 0.7f ? &sr_data_yaxis : &sr_data_xaxis);
+            normalizevector(&source.rot[0], &source.rot[0]);
+            crossproduct(&source.rot[2], &source.rot[0], &source.rot[1]);
+            source.item = -1;
+            source.strength = sound_is_recent(event) ? 1.0f : 0.0f;
+            effect_play(effect, &source);
+            return;
+        }
+    }
+    event_hit_look(kind, &event->pos, &event->vec, sound_is_recent(event));
 }
 
 /* Break a special block window and set the face pair bits. */
@@ -372,11 +421,11 @@ void client_eventsimulation(void)
         switch (event->type) {
         case EVENT_SOUND:
             if (sound_is_recent(event)) {
-                int sound = event->param;
-                /* The server names the magazine sound of the base for every gun. A gun of a mod can have its own. */
-                if (sound == sr_data_soundlist.magazine && item_reload_sound(&event->pos) >= 0)
-                    sound = item_reload_sound(&event->pos);
-                createsound(sound, &event->pos, NULL, event->sound_a, event->sound_b);
+                /* The server names the magazine sound of the base for every gun, with a lower pitch when the magazine goes out. */
+                const int gun = event->param == sr_data_soundlist.magazine ? item_mods_reload_gun(&event->pos) : -1;
+
+                if (gun < 0 || !gun_event(event, gun, event->sound_b < UNLOAD_PITCH ? "unload" : "load", "magazine"))
+                    createsound(event->param, &event->pos, NULL, event->sound_a, event->sound_b);
             }
             break;
         case EVENT_SHOT: event_shot(event); break;

@@ -155,28 +155,28 @@ static const char *read_group(BodyRecord *record, const char *name, const char *
     int g;
 
     if (record->group_count >= BODY_GROUPS)
-        return "a body has at most 16 groups";
+        return "too many groups (max 16)";
     group = &record->groups[record->group_count];
     memset(group, 0, sizeof *group);
     if (!group_name(group->name, name, name + strlen(name)))
-        return "the name of a group has a to z, 0 to 9 and _";
+        return "invalid group name, use a-z, 0-9 and _";
     for (g = 0; g < record->group_count; g++)
         if (!strcmp(record->groups[g].name, group->name))
-            return "the key comes twice";
+            return "duplicate key";
     for (;;) {
         const char *end = at + strcspn(at, ","), *colon = memchr(at, ':', (size_t)(end - at));
         BodyVariant *variant = &group->variants[group->count];
         int v;
 
         if (group->count >= BODY_VARIANTS)
-            return "a group has at most 16 variants";
+            return "too many variants in a group (max 16)";
         if (!group_name(variant->name, at, colon != NULL ? colon : end))
-            return "the name of a variant has a to z, 0 to 9 and _";
+            return "invalid variant name, use a-z, 0-9 and _";
         for (v = 0; v < group->count; v++)
             if (!strcmp(group->variants[v].name, variant->name))
-                return "a variant comes twice in a group";
+                return "duplicate variant in a group";
         if ((colon == NULL) != !strcmp(variant->name, "none"))
-            return "a variant needs its parts (dress:3+5), and none has no part";
+            return "variant needs a part list like dress:3+5 (\"none\" takes no parts)";
         while (colon != NULL && colon < end) {
             const char *digit = colon + 1;
             unsigned part = 0;
@@ -184,7 +184,7 @@ static const char *read_group(BodyRecord *record, const char *name, const char *
             while (digit < end && *digit >= '0' && *digit <= '9' && digit - colon <= 2)
                 part = part * 10 + (unsigned)(*digit++ - '0');
             if (digit == colon + 1 || part >= BODY_PARTS || (digit < end && *digit != '+') || (variant->parts >> part & 1u))
-                return "the parts of a variant are numbers from 0 to 31 with + between them";
+                return "invalid part list, expected numbers from 0 to 31 joined by +";
             variant->parts |= (uint32_t)1 << part;
             colon = digit;
         }
@@ -196,7 +196,7 @@ static const char *read_group(BodyRecord *record, const char *name, const char *
     parts = group_parts(group);
     for (g = 0; g < record->group_count; g++)
         if (group_parts(&record->groups[g]) & parts)
-            return "a part is in two groups";
+            return "part is used by two groups";
     record->group_count++;
     return NULL;
 }
@@ -211,15 +211,15 @@ static void finish(Reader *r)
     if (r->bad)
         return;
     if (!r->seen_model) {
-        issue(parse, r->line, r->section, "the key model is missing");
+        issue(parse, r->line, r->section, "missing key \"model\"");
         return;
     }
     if (r->cur.hit_mode == BODY_HIT_MANUAL && r->seen_hit == 0) {
-        issue(parse, r->line, r->section, "hit_mode=manual needs at least one key hit<n>");
+        issue(parse, r->line, r->section, "hit_mode=manual requires at least one hit<n> key");
         return;
     }
     if (r->cur.hit_mode != BODY_HIT_MANUAL && r->seen_hit != 0) {
-        issue(parse, r->line, r->section, "the keys hit<n> need hit_mode=manual");
+        issue(parse, r->line, r->section, "hit<n> keys require hit_mode=manual");
         return;
     }
     if (parse->count >= parse->max) {
@@ -250,14 +250,14 @@ static void set_key(Reader *r, const char *name, char *value, int number)
 #define ONCE(flag)                                                                                                                                  \
     do {                                                                                                                                            \
         if (flag)                                                                                                                                   \
-            FAIL("the key comes twice");                                                                                                            \
+            FAIL("duplicate key");                                                                                                            \
         flag = 1;                                                                                                                                   \
     } while (0)
 
     if (equal_no_case(name, "model")) {
         ONCE(r->seen_model);
         if (!name_ok(value))
-            FAIL("the name of the model is wrong");
+            FAIL("invalid value for \"model\"");
         strcpy(r->cur.model, value);
     } else if (equal_no_case(name, "hit_mode")) {
         ONCE(r->seen_mode);
@@ -268,13 +268,13 @@ static void set_key(Reader *r, const char *name, char *value, int number)
         else if (equal_no_case(value, "manual"))
             r->cur.hit_mode = BODY_HIT_MANUAL;
         else
-            FAIL("hit_mode is base, model or manual");
+            FAIL("invalid value for \"hit_mode\", expected base, model or manual");
     } else if (equal_no_case(name, "default")) {
         ONCE(r->seen_default);
         if (equal_no_case(value, "yes"))
             r->cur.is_default = 1;
         else if (!equal_no_case(value, "no"))
-            FAIL("default is yes or no");
+            FAIL("invalid value for \"default\", expected yes or no");
     } else if (!strncmp(name, "group.", 6)) {
         const char *wrong = read_group(&r->cur, name + 6, value);
 
@@ -283,12 +283,12 @@ static void set_key(Reader *r, const char *name, char *value, int number)
     } else if (equal_no_case(name, "first_person")) {
         ONCE(r->seen_first);
         if (!words_ok(value, first_words, 6, r->cur.first_person))
-            FAIL("the words of first_person are wrong");
+            FAIL("invalid value for \"first_person\"");
         r->cur.has |= BODY_HAS_FIRST_PERSON;
     } else if (equal_no_case(name, "hands")) {
         ONCE(r->seen_hands);
         if (!words_ok(value, hands_words, 3, r->cur.hands) || strchr(value, ','))
-            FAIL("hands is follow, fit or none");
+            FAIL("invalid value for \"hands\", expected follow, fit or none");
         r->cur.has |= BODY_HAS_HANDS;
     } else if (equal_no_case(name, "for")) {
         ONCE(r->seen_for);
@@ -299,24 +299,24 @@ static void set_key(Reader *r, const char *name, char *value, int number)
         else if (equal_no_case(value, "object"))
             r->cur.entity = BODY_FOR_OBJECT;
         else
-            FAIL("for is human, item or object");
+            FAIL("invalid value for \"for\", expected human, item or object");
     } else if (equal_no_case(name, "skinning")) {
         ONCE(r->seen_skinning);
         if (equal_no_case(value, "dual"))
             r->cur.dual = 1;
         else if (!equal_no_case(value, "linear"))
-            FAIL("skinning is linear or dual");
+            FAIL("invalid value for \"skinning\", expected linear or dual");
         r->cur.has |= BODY_HAS_SKINNING;
     } else if (equal_no_case(name, "shoulder")) {
         ONCE(r->seen_shoulder);
         if (!read_number(value, 0.0, 1.0, &v))
-            FAIL("shoulder is 0 to 1");
+            FAIL("invalid value for \"shoulder\", expected 0 to 1");
         r->cur.shoulder = (float)v;
         r->cur.has |= BODY_HAS_SHOULDER;
     } else if (equal_no_case(name, "scale")) {
         ONCE(r->seen_scale);
         if (!read_number(value, BODY_SCALE_MIN, BODY_SCALE_MAX, &v))
-            FAIL("scale is 0.5 to 2");
+            FAIL("invalid value for \"scale\", expected 0.5 to 2");
         r->cur.scale = (float)v;
         r->cur.has |= BODY_HAS_SCALE;
     } else if (!strncmp(name, "hit", 3) && name[3] >= '0' && name[3] <= '9') {
@@ -325,15 +325,15 @@ static void set_key(Reader *r, const char *name, char *value, int number)
 
         bone = (int)n;
         if (*end != 0 || n < 0 || n >= BODY_BONES || (name[3] == '0' && name[4] != 0))
-            FAIL("the bone of a key hit<n> is 0 to 14");
+            FAIL("invalid bone in hit<n>, expected 0 to 14");
         if (r->seen_hit & (1ul << bone))
-            FAIL("the key comes twice");
+            FAIL("duplicate key");
         if (!read_number(value, BODY_HIT_MIN, BODY_HIT_MAX, &v))
-            FAIL("a hit radius is 0.05 to 0.75");
+            FAIL("invalid hit radius, expected 0.05 to 0.75");
         r->seen_hit |= 1ul << bone;
         r->cur.hit[bone] = (float)v;
     } else {
-        FAIL("the key is unknown");
+        FAIL("unknown key");
     }
 #undef FAIL
 #undef ONCE
@@ -359,21 +359,21 @@ static void read_line(Reader *r, char *line, int number)
         r->section[0] = 0;
         if (s[n - 1] != ']' || n < 3 || n - 2 >= sizeof r->section) {
             r->bad = 1;
-            issue(parse, number, "", "the header of a section is wrong");
+            issue(parse, number, "", "invalid section header");
             return;
         }
         s[n - 1] = 0;
         s++;
         if (!name_ok(s)) {
             r->bad = 1;
-            issue(parse, number, "", "the name of a section is wrong");
+            issue(parse, number, "", "invalid section name");
             return;
         }
         strcpy(r->section, s);
         return;
     }
     if (!r->open) {
-        issue(parse, number, "", "a key comes before the first section");
+        issue(parse, number, "", "key outside of a section");
         return;
     }
     if (r->bad)
@@ -381,7 +381,7 @@ static void read_line(Reader *r, char *line, int number)
     eq = strchr(s, '=');
     if (eq == NULL) {
         r->bad = 1;
-        issue(parse, number, r->section, "a line has no =");
+        issue(parse, number, r->section, "expected key=value");
         return;
     }
     *eq = 0;
@@ -411,14 +411,14 @@ int body_records_parse(BodyParse *parse, const char *text, size_t length)
             pos++;
         number++;
         if (n > ITEM_LINE_MAX) {
-            issue(parse, number, r.section, "a line is too long");
+            issue(parse, number, r.section, "line too long");
             r.bad = 1;
             continue;
         }
         memcpy(line, text + start, n);
         line[n] = 0;
         if (strlen(line) != n) {
-            issue(parse, number, r.section, "a line has a zero byte");
+            issue(parse, number, r.section, "line contains a null byte");
             r.bad = 1;
             continue;
         }
@@ -426,7 +426,7 @@ int body_records_parse(BodyParse *parse, const char *text, size_t length)
         while (*first == ' ' || *first == '\t')
             first++;
         if (*first == '[' && ++sections > BODY_FILE_MAX_SECTIONS) {
-            issue(parse, number, "", "too many sections in a file");
+            issue(parse, number, "", "too many sections");
             finish(&r);
             return r.added;
         }
@@ -444,7 +444,7 @@ const char *body_records_check(const char *text, size_t length, char *why, size_
     int added;
 
     if (records == NULL)
-        return "no memory";
+        return "out of memory";
     memset(&parse, 0, sizeof parse);
     parse.records = records;
     parse.max = BODY_FILE_MAX_SECTIONS;
@@ -453,14 +453,14 @@ const char *body_records_check(const char *text, size_t length, char *why, size_
     added = body_records_parse(&parse, text, length);
     free(records);
     if (added < 0)
-        return "the file is too long";
+        return "file too large";
     if (parse.issue_count > 0) {
         if (why != NULL && why_size > 0)
-            snprintf(why, why_size, "line %d, %s: %s", issues[0].line, issues[0].section, issues[0].text);
-        return "a section is wrong";
+            snprintf(why, why_size, "line %d: [%s] %s", issues[0].line, issues[0].section, issues[0].text);
+        return "invalid section";
     }
     if (added == 0)
-        return "the file has no section";
+        return "file has no sections";
     return NULL;
 }
 
@@ -499,18 +499,18 @@ int body_record_choose(const BodyRecord *record, const char *choice, uint32_t *p
         end = choice + strcspn(choice, " ");
         equals = memchr(choice, '=', (size_t)(end - choice));
         if (equals == NULL || !group_name(name, choice, equals) || !group_name(variant, equals + 1, end))
-            return choice_wrong(why, why_size, "a choice is group=variant", choice);
+            return choice_wrong(why, why_size, "expected group=variant", choice);
         for (g = 0; g < record->group_count && strcmp(record->groups[g].name, name) != 0; g++)
             ;
         if (g == record->group_count)
-            return choice_wrong(why, why_size, "the body has no group with this name", name);
+            return choice_wrong(why, why_size, "group not found", name);
         if (seen >> g & 1u)
-            return choice_wrong(why, why_size, "the group comes twice", name);
+            return choice_wrong(why, why_size, "duplicate group", name);
         seen |= 1u << g;
         for (v = 0; v < record->groups[g].count && strcmp(record->groups[g].variants[v].name, variant) != 0; v++)
             ;
         if (v == record->groups[g].count)
-            return choice_wrong(why, why_size, "the group has no variant with this name", variant);
+            return choice_wrong(why, why_size, "variant not found", variant);
         shown = (shown & ~group_parts(&record->groups[g])) | record->groups[g].variants[v].parts;
         choice = end;
     }
@@ -541,7 +541,7 @@ const char *body_record_fits(const BodyRecord *record, const uint32_t *vertices,
         uint64_t most = 0;
 
         if (mask & ~exist)
-            return "a group names a part that the model does not have";
+            return "group uses a part that the model does not have";
         grouped |= mask;
         for (v = 0; v < record->groups[g].count; v++) {
             const uint64_t size = vertices_of(record->groups[g].variants[v].parts, vertices, parts);
@@ -552,8 +552,8 @@ const char *body_record_fits(const BodyRecord *record, const uint32_t *vertices,
     }
     largest += vertices_of(exist & ~grouped, vertices, parts);
     if (largest > BODY_MAX_VERTICES)
-        return "the parts that show at a time have more than 20000 vertices";
+        return "visible parts have too many vertices (max 20000)";
     if (vertices_of(exist, vertices, parts) > BODY_MAX_VERTICES_ALL)
-        return "all the parts have more than 60000 vertices";
+        return "model has too many vertices (max 60000)";
     return NULL;
 }

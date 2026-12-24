@@ -26,8 +26,6 @@ static const Key keys[] = {
     {"title", KEY_TITLE, FIELD(title), 0, 0, 0, 0},
     {"mass", KEY_FLOAT, FIELD(mass), 0.001, 1000.0, 0, 1},
     {"size", KEY_VEC3, FIELD(size), 0.001, 32.0, 0, 1},
-    {"muzzle", KEY_VEC3, FIELD(muzzle), -32.0, 32.0, 0, 0},
-    {"grip", KEY_VEC3, FIELD(grip), -32.0, 32.0, 0, 0},
     {"gun", KEY_BOOL, FIELD(gun), 0, 1, 0, 0},
     {"one_handed", KEY_BOOL, FIELD(one_handed), 0, 1, 0, 0},
     {"fire_delay", KEY_INT, FIELD(fire_delay), 0, 600, 0, 0},
@@ -40,13 +38,9 @@ static const Key keys[] = {
     {"bullet_speed", KEY_FLOAT, FIELD(bullet_speed), 0.0, 100.0, 0, 0},
     {"spread", KEY_FLOAT, FIELD(spread), 0.0, 1.0, 0, 0},
     {"client_param", KEY_INT, FIELD(client_param), 0, 1000, 0, 0},
-    {"mount", KEY_VEC3, FIELD(mount), -4.0, 4.0, 0, 0},
     {"fits_in", KEY_LIST, FIELD(fits_in), 0, 0, 0, 0},
     {"model", KEY_NAME, FIELD(model), 0, 0, 0, 0},
     {"texture", KEY_NAME, FIELD(texture), 0, 0, 0, 0},
-    {"flash", KEY_NAME, FIELD(flash), 0, 0, 0, 0},
-    {"sound_fire", KEY_NAME, FIELD(sound_fire), 0, 0, 0, 0},
-    {"sound_reload", KEY_NAME, FIELD(sound_reload), 0, 0, 0, 0},
     {"price", KEY_INT, FIELD(price), 0, 1000000, 1, 0},
     {"shop", KEY_SHOP, FIELD(shop), 0, 1, 1, 0},
 };
@@ -103,7 +97,6 @@ static int name_ok(const char *name)
 static void reset_record(Reader *r)
 {
     memset(&r->cur, 0, sizeof r->cur);
-    r->cur.mount[1] = ITEM_RECORD_MOUNT_Y;
     r->seen = 0;
     r->bad = 0;
 }
@@ -138,13 +131,13 @@ static void finish(Reader *r)
         if (keys[k].required && !(r->seen & (1ul << k))) {
             char text[ITEM_ISSUE_TEXT_SIZE];
 
-            snprintf(text, sizeof text, "the key %s is missing", keys[k].name);
+            snprintf(text, sizeof text, "missing key \"%s\"", keys[k].name);
             issue(parse, r->line, r->section, text);
             return;
         }
     switch (bullet_group(r)) {
     case -1:
-        issue(parse, r->line, r->section, "the keys bullet_mass, bullet_drag, bullet_caliber and bullet_length come together");
+        issue(parse, r->line, r->section, "bullet_mass, bullet_drag, bullet_caliber and bullet_length must be set together");
         return;
     case 0:
         break;
@@ -154,7 +147,7 @@ static void finish(Reader *r)
     }
     for (i = 0; i < parse->count; i++)
         if (equal_no_case(parse->records[i].name, r->section)) {
-            issue(parse, r->line, r->section, "the name is in the file twice");
+            issue(parse, r->line, r->section, "duplicate section name");
             return;
         }
     if (parse->count >= parse->max) {
@@ -297,10 +290,22 @@ static void set_value(Reader *r, const Key *key, int index, char *value)
 bad_value: {
     char text[ITEM_ISSUE_TEXT_SIZE];
 
-    snprintf(text, sizeof text, "the value of %s is wrong", key->name);
+    snprintf(text, sizeof text, "invalid value for \"%s\"", key->name);
     issue(r->parse, r->key_line, r->section, text);
     r->bad = 1;
 }
+}
+
+/* An issue with the name of a key. A name with other characters is not shown, because a log must not take control bytes from a file. */
+static void key_issue(Reader *r, int number, const char *what, const char *name)
+{
+    char text[ITEM_ISSUE_TEXT_SIZE];
+
+    if (sr_name_ok(name))
+        snprintf(text, sizeof text, "%s \"%.40s\"", what, name);
+    else
+        snprintf(text, sizeof text, "%s", what);
+    issue(r->parse, number, r->section, text);
 }
 
 static void read_line(Reader *r, char *line, int number)
@@ -321,21 +326,21 @@ static void read_line(Reader *r, char *line, int number)
         r->section[0] = 0;
         if (s[n - 1] != ']' || n < 3 || n - 2 >= sizeof r->section) {
             r->bad = 1;
-            issue(parse, number, "", "the header of a section is wrong");
+            issue(parse, number, "", "invalid section header");
             return;
         }
         s[n - 1] = 0;
         s++;
         if (!name_ok(s)) {
             r->bad = 1;
-            issue(parse, number, "", "the name of a section is wrong");
+            issue(parse, number, "", "invalid section name");
             return;
         }
         strcpy(r->section, s);
         return;
     }
     if (!r->open) {
-        issue(parse, number, "", "a key comes before the first section");
+        issue(parse, number, "", "key outside of a section");
         return;
     }
     if (r->bad)
@@ -343,23 +348,34 @@ static void read_line(Reader *r, char *line, int number)
     eq = strchr(s, '=');
     if (eq == NULL) {
         r->bad = 1;
-        issue(parse, number, r->section, "a line has no =");
+        issue(parse, number, r->section, "expected key=value");
         return;
     }
     *eq = 0;
     name = trim(s);
     value = trim(eq + 1);
+    {
+        const char *why;
+        const LookKey taken = entity_look_read(&r->cur.look, name, value, &why);
+
+        if (taken == LOOK_KEY_WRONG) {
+            r->bad = 1;
+            issue(parse, number, r->section, why);
+        }
+        if (taken != LOOK_KEY_OTHER)
+            return;
+    }
     for (k = 0; k < KEY_COUNT; k++)
         if (equal_no_case(keys[k].name, name))
             break;
     if (k == KEY_COUNT) {
         r->bad = 1;
-        issue(parse, number, r->section, "the key is unknown");
+        key_issue(r, number, "unknown key", name);
         return;
     }
     if (r->seen & (1ul << k)) {
         r->bad = 1;
-        issue(parse, number, r->section, "the key comes twice");
+        key_issue(r, number, "duplicate key", name);
         return;
     }
     if (parse->client && keys[k].server) {
@@ -367,7 +383,7 @@ static void read_line(Reader *r, char *line, int number)
         double v;
         if (!read_number(value, keys[k].min, keys[k].max, &v)) {
             r->bad = 1;
-            issue(parse, number, r->section, "the value is wrong");
+            key_issue(r, number, "invalid value for", name);
             return;
         }
         r->seen |= 1ul << k;
@@ -398,14 +414,14 @@ int item_records_parse(ItemParse *parse, const char *text, size_t length)
             pos++;
         number++;
         if (n > ITEM_LINE_MAX) {
-            issue(parse, number, r.section, "a line is too long");
+            issue(parse, number, r.section, "line too long");
             r.bad = 1;
             continue;
         }
         memcpy(line, text + start, n);
         line[n] = 0;
         if (memchr(line, 0, n) != NULL || strlen(line) != n) {
-            issue(parse, number, r.section, "a line has a zero byte");
+            issue(parse, number, r.section, "line contains a null byte");
             r.bad = 1;
             continue;
         }
@@ -415,7 +431,7 @@ int item_records_parse(ItemParse *parse, const char *text, size_t length)
             while (*first == ' ' || *first == '\t')
                 first++;
             if (*first == '[' && ++sections > ITEM_FILE_MAX_SECTIONS) {
-                issue(parse, number, "", "too many sections in a file");
+                issue(parse, number, "", "too many sections");
                 finish(&r);
                 return r.added;
             }
@@ -434,7 +450,7 @@ const char *item_records_check(const char *text, size_t length, char *why, size_
     int added;
 
     if (records == NULL)
-        return "no memory";
+        return "out of memory";
     memset(&parse, 0, sizeof parse);
     parse.records = records;
     parse.max = ITEM_FILE_MAX_SECTIONS;
@@ -443,14 +459,14 @@ const char *item_records_check(const char *text, size_t length, char *why, size_
     added = item_records_parse(&parse, text, length);
     free(records);
     if (added < 0)
-        return "the file is too long";
+        return "file too large";
     if (parse.issue_count > 0) {
         if (why != NULL && why_size > 0)
-            snprintf(why, why_size, "line %d, %s: %s", issues[0].line, issues[0].section, issues[0].text);
-        return "a section is wrong";
+            snprintf(why, why_size, "line %d: [%s] %s", issues[0].line, issues[0].section, issues[0].text);
+        return "invalid section";
     }
     if (added == 0)
-        return "the file has no section";
+        return "file has no sections";
     return NULL;
 }
 

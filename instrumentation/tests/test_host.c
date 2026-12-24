@@ -8,6 +8,7 @@
 #include "fake_host_fs.h"
 #include "../../src/host/host_catalog.h"
 #include "../../src/host/host_offer.h"
+#include "../../src/host/host_refs.h"
 #include "../../src/common/item_records.h"
 #include "../../src/common/sha256.h"
 
@@ -122,10 +123,10 @@ static void test_scan(void)
         check("urls: an address that breaks the rules is left out", sound >= 0 && good->files[sound].url_count == 0);
         check("urls: at most 4 for a file", model >= 0 && good->files[model].url_count == 4 &&
                                                 strcmp(good->files[model].urls[3], "https://github.com/a/4") == 0);
-        check("urls: a name that is not in the mod is an issue", has_issue(&catalog, "does not have"));
-        check("urls: a refused address is an issue", has_issue(&catalog, "rules refuse"));
-        check("urls: a line with no address is an issue", has_issue(&catalog, "has no address"));
-        check("urls: a fifth address is an issue", has_issue(&catalog, "more than 4"));
+        check("urls: a name that is not in the mod is an issue", has_issue(&catalog, "\" not found"));
+        check("urls: a refused address is an issue", has_issue(&catalog, "invalid URL"));
+        check("urls: a line with no address is an issue", has_issue(&catalog, "line has no URL"));
+        check("urls: a fifth address is an issue", has_issue(&catalog, "too many URLs"));
         check("urls: urls.txt is not a file of the mod", good->file_count == 3);
     }
     sha256_buffer("x", 1, hash);
@@ -139,8 +140,8 @@ static void test_scan(void)
     check("issue: scripts", has_issue(&catalog, "scripts"));
     check("issue: mismatch", has_issue(&catalog, "mismatch"));
     check("issue: no manifest", has_issue(&catalog, "nomanifest"));
-    check("issue: future", has_issue(&catalog, "newer API"));
-    check("issue: empty", has_issue(&catalog, "no file in a slot"));
+    check("issue: future", has_issue(&catalog, "requires a newer version"));
+    check("issue: empty", has_issue(&catalog, "mod has no files"));
     check("issue: bad folder name", has_issue(&catalog, "bad..name"));
     for (i = 0; i < catalog.issue_count; i++)
         if (strstr(catalog.issues[i], "files.txt") != NULL)
@@ -166,7 +167,7 @@ static void test_limits(void)
     disk_file("mods/a/texture/a.png", png_header, 8, 1000);
     limits.file = 999;
     check("limit: file", host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0) == 0);
-    check("limit: file issue", has_issue(&catalog, "file limit"));
+    check("limit: file issue", has_issue(&catalog, "file too large"));
     host_catalog_free(&catalog);
     limits.file = 1000;
     check("limit: file at the limit", host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0) == 1);
@@ -204,7 +205,7 @@ static void test_limits(void)
     }
     limits = offer_default_limits();
     check("limit: the most mods", host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0) == OFFER_MAX_MODS);
-    check("limit: issue for the mod over the limit", has_issue(&catalog, "more mods"));
+    check("limit: issue for the mod over the limit", has_issue(&catalog, "too many mods"));
     host_catalog_free(&catalog);
 
     /* more files than the offer allows in one mod */
@@ -545,8 +546,8 @@ static void test_overrides(void)
           texture >= 0 && good->files[texture].url_count == 1 &&
               strcmp(good->files[texture].urls[0], "https://raw.githubusercontent.com/a/b/main/tex.png") == 0);
     check("override: an address on another website is an issue", has_issue(&catalog, "not on GitHub"));
-    check("override: an address for a missing file is an issue", has_issue(&catalog, "does not have"));
-    check("override: an override with no mod is an issue", has_issue(&catalog, "not in the catalog"));
+    check("override: an address for a missing file is an issue", has_issue(&catalog, "\" not found"));
+    check("override: an override with no mod is an issue", has_issue(&catalog, "mod override: mod"));
     host_catalog_free(&catalog);
 
     /* an override that makes a world mod optional is refused: the map rule stays */
@@ -601,6 +602,51 @@ static void test_api_two(void)
     host_catalog_free(&catalog);
 }
 
+static int has_warning(const HostCatalog *catalog, const char *text)
+{
+    int i;
+
+    for (i = 0; i < catalog->warning_count; i++)
+        if (strcmp(catalog->warnings[i], text) == 0)
+            return 1;
+    return 0;
+}
+
+/* The names of a record that lead to nothing are warnings, and the mod stays. */
+static void test_refs(void)
+{
+    static HostCatalog catalog;
+    OfferLimits limits = offer_default_limits();
+
+    disk_clear();
+    ini("refs.good", "required=1\n");
+    disk_file("mods/refs.good/sound/pop.wav", wav_header, 12, 200);
+    disk_file("mods/refs.good/texture/puff.png", png_header, 8, 100);
+    disk_file("mods/refs.good/model/gun.csm", "CSMo", 4, 300);
+    disk_text("mods/refs.good/content/all.ini", "[gun]\ntype=item\nmass=1\nsize=1,1,1\nmodel=GUN\non_fire=shot\non_load=none\non_unload=base:magazine\n"
+                                               "[shot]\ntype=effect\nsound=pop\ntexture=puff\nwith=base:casing\n"
+                                               "[cap]\ntype=effect\nmodel=base:casing\n");
+    host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0);
+    host_refs_check(&catalog, &fake_fs, "mods");
+    check("refs: good names give no warning", catalog.mod_count == 1 && catalog.warning_count == 0);
+    host_catalog_free(&catalog);
+
+    ini("refs.typo", "required=1\n");
+    disk_text("mods/refs.typo/items/old.ini", "[knife]\nmass=1\nsize=1,1,1\ntexture=stel\n");
+    disk_text("mods/refs.typo/content/all.ini", "[gun]\ntype=item\nmass=1\nsize=1,1,1\non_fire=shoot\non_load=refs.good:shot\n"
+                                               "[shot]\ntype=effect\nsound=pop\non_end=base:car\n"
+                                               "[car]\ntype=vehicle\nbase=town\nwheel_model=whel\n");
+    host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0);
+    host_refs_check(&catalog, &fake_fs, "mods");
+    check("refs: the mod stays, and each wrong name is told", catalog.mod_count == 2 && catalog.warning_count == 5);
+    check("refs: a file of another mod does not count", has_warning(&catalog, "refs.typo: [shot] sound: sound \"pop\" not found"));
+    check("refs: an effect", has_warning(&catalog, "refs.typo: [gun] on_fire: effect \"shoot\" not found"));
+    check("refs: an effect of the base", has_warning(&catalog, "refs.typo: [shot] on_end: effect \"base:car\" not found"));
+    check("refs: a texture of an item", has_warning(&catalog, "refs.typo: [knife] texture: texture \"stel\" not found"));
+    check("refs: a model of a wheel", has_warning(&catalog, "refs.typo: [car] wheel_model: model \"whel\" not found"));
+    host_catalog_free(&catalog);
+}
+
 int main(void)
 {
     test_api_two();
@@ -609,6 +655,7 @@ int main(void)
     test_content();
     test_items();
     test_content_files();
+    test_refs();
     test_offer_roundtrip();
     test_info();
     test_server_info();

@@ -18,8 +18,9 @@
 #define RELOAD_REACH 4.0
 
 typedef struct Visual {
-    int model, texture, flash, sound_fire, sound_reload;
-    vec3 mount;
+    int model, texture;
+    const vec3 *magazine; /* the point of a gun, or NULL */
+    vec3 magazine_place;
 } Visual;
 
 static ItemCatalog catalog;
@@ -61,6 +62,17 @@ static float box_inverse(float a, float b)
     return (float)(1.0 / (((double)a * a + (double)b * b) / 3.0));
 }
 
+/* Copy a point of a record. A record with no such point gives the center. */
+static int take_point(vec3 *out, const EntityLook *look, const char *name)
+{
+    const float *place = entity_look_point(look, name);
+
+    out->x = place != NULL ? place[0] : 0.0f;
+    out->y = place != NULL ? place[1] : 0.0f;
+    out->z = place != NULL ? place[2] : 0.0f;
+    return place != NULL;
+}
+
 static void fill(ItemType *t, const ItemRecord *r, int index)
 {
     int k;
@@ -86,12 +98,8 @@ static void fill(ItemType *t, const ItemRecord *r, int index)
     t->ammo = r->ammo;
     t->bullet_speed = r->bullet_speed;
     t->spread = r->spread;
-    t->muzzle.x = r->muzzle[0];
-    t->muzzle.y = r->muzzle[1];
-    t->muzzle.z = r->muzzle[2];
-    t->grip.x = r->grip[0];
-    t->grip.y = r->grip[1];
-    t->grip.z = r->grip[2];
+    take_point(&t->muzzle, &r->look, "muzzle");
+    take_point(&t->grip, &r->look, "grip");
     t->size.x = r->size[0];
     t->size.y = r->size[1];
     t->size.z = r->size[2];
@@ -175,14 +183,7 @@ int item_mods_reload(int client)
         fill(&sr_itemtypes[CONTENT_ITEM_TYPES_BASE + i], &entry->record, i);
         visual[i].model = registry_number(ASSET_KIND_MODEL, entry->mod, entry->record.model);
         visual[i].texture = registry_number(ASSET_KIND_TEXTURE, entry->mod, entry->record.texture);
-        visual[i].flash = strcmp(entry->record.flash, ITEM_RECORD_NO_FLASH) == 0
-                              ? ITEM_FLASH_NONE
-                              : registry_number(ASSET_KIND_TEXTURE, entry->mod, entry->record.flash);
-        visual[i].mount.x = entry->record.mount[0];
-        visual[i].mount.y = entry->record.mount[1];
-        visual[i].mount.z = entry->record.mount[2];
-        visual[i].sound_fire = registry_number(ASSET_KIND_SOUND, entry->mod, entry->record.sound_fire);
-        visual[i].sound_reload = registry_number(ASSET_KIND_SOUND, entry->mod, entry->record.sound_reload);
+        visual[i].magazine = take_point(&visual[i].magazine_place, &entry->record.look, "magazine") ? &visual[i].magazine_place : NULL;
     }
     for (i = 0; i < catalog.count; i++)
         resolve_fits_in(i);
@@ -221,32 +222,16 @@ int item_mods_texture(int type)
     return v != NULL ? v->texture : -1;
 }
 
-int item_mods_flash(int type)
+const vec3 *item_mods_magazine(int type)
 {
     const Visual *v = visual_of(type);
 
-    return v != NULL ? v->flash : -1;
+    return v != NULL ? v->magazine : NULL;
 }
 
-const vec3 *item_mods_mount(int type)
+const ItemCatalogEntry *item_mods_entry(int type)
 {
-    const Visual *v = visual_of(type);
-
-    return v != NULL ? &v->mount : NULL;
-}
-
-int item_mods_sound_fire(int type)
-{
-    const Visual *v = visual_of(type);
-
-    return v != NULL ? v->sound_fire : -1;
-}
-
-int item_mods_sound_reload(int type)
-{
-    const Visual *v = visual_of(type);
-
-    return v != NULL ? v->sound_reload : -1;
+    return visual_of(type) != NULL ? &catalog.entries[type - CONTENT_ITEM_TYPES_BASE] : NULL;
 }
 
 /* The sound event of the base has a place and no item. The place is the magazine, and the gun is in the other hand of the same
@@ -254,7 +239,7 @@ int item_mods_sound_reload(int type)
 int item_mods_reload_gun(const vec3 *place)
 {
     double best = RELOAD_REACH * RELOAD_REACH;
-    int i, type = -1;
+    int i, gun = -1;
 
     for (i = 0; i < SR_ITEM_CAPACITY; i++) {
         const Item *it = &sr_items[i];
@@ -269,8 +254,8 @@ int item_mods_reload_gun(const vec3 *place)
         square = x * x + y * y + z * z;
         if (square < best) {
             best = square;
-            type = it->type;
+            gun = i;
         }
     }
-    return type;
+    return gun;
 }

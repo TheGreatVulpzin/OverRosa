@@ -6,12 +6,13 @@
 #include <string.h>
 
 #include "body_records.h"
+#include "effect_records.h"
 #include "item_records.h"
 #include "vehicle_records.h"
 
 #define LINE_MAX_SCAN 255
 
-static const char *const type_names[CONTENT_TYPE_COUNT] = {"item", "vehicle", "body"};
+static const char *const type_names[CONTENT_TYPE_COUNT] = {"item", "vehicle", "body", "effect"};
 
 static int lower(int c)
 {
@@ -100,7 +101,7 @@ static int section_type(const char *text, size_t length, size_t pos, char *reaso
         if (type_line(text + start, at - start, value, sizeof value)) {
             count++;
             if (count > 1) {
-                snprintf(reason, reason_size, "the key type comes twice");
+                snprintf(reason, reason_size, "duplicate key \"type\"");
                 *reason_line = line;
                 return -1;
             }
@@ -108,7 +109,7 @@ static int section_type(const char *text, size_t length, size_t pos, char *reaso
                 if (equal_no_case(value, type_names[t]))
                     type = t;
             if (type < 0) {
-                snprintf(reason, reason_size, "the type is not known");
+                snprintf(reason, reason_size, "unknown type, expected item, vehicle, body or effect");
                 *reason_line = line;
                 return -1;
             }
@@ -118,7 +119,7 @@ static int section_type(const char *text, size_t length, size_t pos, char *reaso
         line++;
     }
     if (type < 0) {
-        snprintf(reason, reason_size, "the key type is missing");
+        snprintf(reason, reason_size, "missing key \"type\"");
         *reason_line = header_line;
     }
     return type;
@@ -185,28 +186,29 @@ const char *content_check(const char *text, size_t length, char *why, size_t why
     const char *problem = NULL;
 
     if (length > ITEM_FILE_MAX_BYTES)
-        return "the file is too long";
+        return "file too large";
     part = (char *)malloc(length + 1);
     if (part == NULL)
-        return "no memory";
+        return "out of memory";
     for (t = 0; t < CONTENT_TYPE_COUNT && problem == NULL; t++) {
         int sections = 0, n = content_filter(text, length, (ContentType)t, part, length + 1, &sections, t == 0 ? &issue : NULL);
 
         if (n < 0) {
-            problem = "the file cannot be read";
+            problem = "cannot read file";
         } else if (t == 0 && issue.text[0] != 0) {
             if (why != NULL && why_size > 0)
                 snprintf(why, why_size, "line %d: %s", issue.line, issue.text);
-            problem = "a section is wrong";
+            problem = "invalid section";
         } else if (sections > 0) {
             total += sections;
             problem = t == CONTENT_TYPE_ITEM      ? item_records_check(part, (size_t)n, why, why_size)
                       : t == CONTENT_TYPE_VEHICLE ? vehicle_records_check(part, (size_t)n, why, why_size)
-                                                  : body_records_check(part, (size_t)n, why, why_size);
+                      : t == CONTENT_TYPE_BODY    ? body_records_check(part, (size_t)n, why, why_size)
+                                                  : effect_records_check(part, (size_t)n, why, why_size);
         }
     }
     free(part);
     if (problem == NULL && total == 0)
-        return "the file has no section";
+        return "file has no sections";
     return problem;
 }

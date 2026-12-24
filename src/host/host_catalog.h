@@ -12,6 +12,7 @@
 
 #define HOST_MAX_ISSUES 24
 #define HOST_ISSUE_SIZE 160
+#define HOST_MAX_WARNINGS 24
 #define HOST_MAX_DEPTH 4
 
 /* The disk of the host. Every path is relative to a root that the caller gives to host_catalog_scan. */
@@ -72,6 +73,9 @@ typedef struct HostCatalog {
     /* Why a folder or a file was left out. One text for each case, for the log of the host. */
     int issue_count;
     char issues[HOST_MAX_ISSUES][HOST_ISSUE_SIZE];
+    /* What the author of a mod must look at: a name that leads to nothing (host_refs.h). Nothing is left out because of a warning. */
+    int warning_count;
+    char warnings[HOST_MAX_WARNINGS][HOST_ISSUE_SIZE];
 } HostCatalog;
 
 /* Read every mod folder under "root" (the folder that holds the mod folders). A mod is a folder with
@@ -126,5 +130,8 @@ int host_content_ok(const char *path, const unsigned char *data, size_t size);
 unsigned char *host_read_for_client(const HostFs *fs, const char *path, size_t max, size_t *size);
 
 const char *host_content_problem(const char *path, const unsigned char *data, size_t size);
+
+/* The same check. For a file of records the answer also has the line and the section, and it is in "why" ("why_size" bytes). */
+const char *host_content_reason(const char *path, const unsigned char *data, size_t size, char *why, size_t why_size);
 
 #endif /* SR_HOST_CATALOG_H */

@@ -19,8 +19,7 @@ int vehicle_mods_find(const char *mod, const char *name);
 int vehicle_mods_texture(int type);
 int vehicle_mods_model(int type);
 int item_mods_texture(int type);
-int item_mods_sound_fire(int type);
-int item_mods_sound_reload(int type);
+int effect_mods_item_event(int type, const char *event);
 
 /* The welcome is one sound and two widgets: a message and an icon. */
 enum { REGISTRY_WELCOME_WIDGETS = 2 };
@@ -65,7 +64,7 @@ static int modregistry(void)
                                             sr_data_itemtype[gun].fire_delay == 9 && sr_data_itemtype[gun].ammo == 25 &&
                                             sr_data_itemtype[gun].mass > 2.49f && sr_data_itemtype[gun].mass < 2.51f) ||
         !consent_assert("items-no-price-on-client", sr_data_itemtype[gun].price == 0) ||
-        !consent_assert("items-files", item_mods_sound_fire(gun) == sound && item_mods_sound_reload(gun) == sound &&
+        !consent_assert("items-files", effect_mods_item_event(gun, "fire") == 0 && effect_mods_item_event(gun, "load") == -2 &&
                                            item_mods_texture(gun) == picture) ||
         !consent_assert("items-fits-in", sr_data_itemtype[magazine].fits_in[gun] == 1 && sr_data_itemtype[magazine].fits_in[0] == 1)) return 0;
 
