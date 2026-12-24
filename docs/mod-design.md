@@ -1,0 +1,456 @@
+# The complete mod design
+
+Status: accepted by the owner on 2026-12-24 with the decisions of section 13. Nothing here is built, except where the text says so.
+
+The goal: a modder can reach every part of the game, and the format has a place for each later wish. The design comes from an audit of the whole code and of the server API of SubVulpes, and from a test with 113 mod ideas (section 12).
+
+## 1. The model
+
+A mod has three layers. Each wish goes to the first layer that can say it.
+
+| Layer | Where | What it is for |
+| --- | --- | --- |
+| Data | `content/<file>.ini` | Things, looks, sounds, places, rules, screens. No code |
+| Server script | `scripts/server/` | Decisions, game modes, storage. The server is the authority |
+| Client script | `scripts/client/`, `scripts/shared/` | What must answer in the same frame, or on the screen of one player |
+
+Four ideas make the data general:
+
+1. **A thing is made of parts.** A key with a prefix turns a part on: `gun.`, `phone.`, `door.`, `light.`. The code asks "has this thing the part", never "is this type number 23". So an item, a vehicle and a prop can all have a light or a container.
+2. **Every thing has the same events.** `on_<event>` names an effect (what the player sees and hears). `do_<event>` names an action (what happens in the game).
+3. **A name works everywhere.** `<name>`, `<mod id>:<name>`, `base:<name>`, and `#<tag>` for a group.
+4. **A change is a record too.** `type=patch` changes a thing of the base game, of the map or of another mod. No mod carries a copy of an original file.
+
+```ini
+[c4]
+type=item
+title=C4
+mass=1
+size=0.1, 0.05, 0.15
+model=c4
+on_use=beep
+do_use=arm_c4
+
+[arm_c4]
+type=action
+do=wait
+time=10s
+next=c4_blast
+
+[c4_blast]
+type=action
+do=blast
+radius=8
+damage=120
+push=0.5
+effect=big_explosion
+
+[cheaper_ak]
+type=patch
+target=base:ak47
+price*=0.5
+```
+
+## 2. The grammar of the ini
+
+The format stays an ini with flat keys. Nested data is not needed for any type in section 4. A thing that needs depth becomes more than one record.
+
+| Addition | Form | Meaning |
+| --- | --- | --- |
+| Part | `gun.fire_delay=6` | A group of keys. At most two dots |
+| Named entry | `price.rifle=500` | A patch can reach one entry. Numbered lists stay only for the shape of a custom body |
+| Operator | `tags+=rifle`, `tags-=pistol`, `price*=0.5` | Add, take away, multiply |
+| Empty value | `on_fire=none` | Back to the default |
+| Option | `price=$rifle_price` | The value of an option of the mod |
+| Unit | `10s`, `350ms`, `400m/s`, `90km/h` | A number with no unit is in the unit of the engine (ticks, units for each tick), as today |
+| Random | `0.9..1.1` | In effects and sounds only |
+| Yes or no | `yes`, `no` | One form for all types |
+
+Rules that hold for every type:
+
+- `base=<name>` copies a record of the same type. `abstract=yes` makes a template that is not a thing. At most 4 levels.
+- A copy does not take `title`, `price`, `shop` and `abstract` from its parent.
+- `tags=` puts a record in groups. `fits_in=#base:rifle` accepts each gun with that tag, also a gun of a later mod.
+- `if_mod=`, `if_not_mod=` and `if_option=` turn a section on or off.
+- A key that starts with `x.` belongs to the scripts of the mod. The engine only carries it.
+- Two mods can change different keys of one thing. The final number is the last `=`, then all `*=`, then all `+=`. Two `=` on one key are a conflict: the later mod wins, and the log names both mods.
+- An unknown key, event, point or name always gives a message, with a hint when a near name exists.
+
+## 3. `mod.ini`
+
+New keys: `format`, `description`, `author`, `license`, `homepage`, `tags`, `requires`, `optional`, `conflicts`, `after`, `capabilities`, `script_api`. The names and limits are the ones of SubVulpes where it has them.
+
+- `requires` gives the load order and the minimum version. `after` gives the order only.
+- `min_api` goes away. The host finds the needs of a mod from the keys that it uses.
+- `[option.<name>]` declares an option: `title`, `kind`, `default`, `min`, `max`, `choices`, `side`. The owner of the server sets an option with `side=server`. The player sets one with `side=player`, and it never changes the simulation.
+- `CREDITS.txt`, `LICENSE.txt`, `README.md`, `icon.png` and `preview.png` are allowed files of a mod.
+- `text/<language>.ini` holds the texts, for example `item.nail_gun.title=Pistola de Pregos`. The fallback is `pt-BR`, then `pt`, then the text in the record.
+
+## 4. The record types
+
+"Vanilla" says if a mod with only this type can keep a client of the original game. Today each file of `content/` refuses that client. In this design the types and keys in use decide.
+
+### The structure
+
+| Type | What it does | Vanilla |
+| --- | --- | --- |
+| `patch` | Changes or removes a thing of the base, of the map or of another mod | By the keys |
+| `tag` | Adds things of others to a group | Yes |
+| `alias` | Gives an old name to a renamed thing | Yes |
+
+### Things
+
+| Type | State | New in this design |
+| --- | --- | --- |
+| `item` | Built | The parts of section 5, `hold`, `pocket`, `save`, `icon`, more than one attachment |
+| `vehicle` | Built | Gears, torque, steering, brakes, grip, springs, health, seats with roles, `drive=helicopter`, colors, `camera` |
+| `prop` | A custom body today | A thing with no engine: the body, `static`, `health`, and every part |
+| `body` | Built | Speed, jump, health and damage of each body part, looks for sale |
+| `bullet` | Copied in each gun today | Damage by body part, stun, bleeding, penetration, ricochet, gravity, life, model, trail. A rocket or a nail is a slow bullet with a model |
+| `joint` | New | A rope, a hinge or a weld between two points. It serves a tow truck and a grapple |
+
+### What happens
+
+| Type | State | Contents |
+| --- | --- | --- |
+| `action` | New | `do=` heal, damage, blast, melee, throw, launch, give, take, money, open, lock, spawn, remove, wait, menu, teleport, event. Also `cooldown`, `consume`, `cost`, `needs`, `next`, `effect` |
+
+`do=event` gives the action to a server script. So the data has a way out for each case that it cannot say.
+
+### Look and sound
+
+| Type | State | New in this design |
+| --- | --- | --- |
+| `effect` | Built | Emitters (`rate`, `shape`, `loop`), random ranges, colors over the life, frames, collision, decals, light, `choose`, `when.<input>`, `map.<key>`, `on_stop` |
+| `sound` | New | More than one file, distance, copies, category (world, voice, music, ui), long sounds |
+| `material` | New | Class (metal, wood, glass and others), friction, scale, penetration, transparency, `on_step`, `on_hit`, `on_skid` |
+| `fluid` | New | Water, oil or lava: density, drag, color, damage, sounds. See section 9 |
+| `sky`, `weather` | New | Sun, fog, colors, rain or snow, the change of friction |
+| `animation` | New | A clip or a pose on a human, an item or a prop, with a mask and marks |
+
+### The map
+
+The record names a thing of the map by its file and place, for example `base:gunshop@147,261`. These names do not repeat in the base map (39 buildings, 54 crossings, 84 streets).
+
+| Type | Contents | Vanilla |
+| --- | --- | --- |
+| `building` | File, cell, turn, role, team | No |
+| `street`, `crossing`, `tiles` | Roads, lights and the ground pieces | No |
+| `place` | A parked car, a prop, an item | By the object |
+| `spawn` | A named place for a team, a vehicle, an item or a script | Yes |
+| `zone` | A box or a column: safe, heal, no weapons, a `fluid`, script. `on_enter`, `do_enter`, `on_leave`, `do_leave` | Yes |
+| `traffic` | The number of cars and the weight of each type | Yes |
+| `track` | The rails and the stops | No |
+| `terrain` | Reserved for hills, see section 8 | No |
+
+### Rules and people
+
+| Type | Contents | Vanilla |
+| --- | --- | --- |
+| `shop` | Section 6 | Yes, with base things |
+| `rules` | Times, taxes, limits, respawn, damage scales, gravity, ranges of chat and voice | By the key |
+| `mode` | A game mode: teams, score, win condition, next map, which native parts run | Yes |
+| `team` | Name, color, logo, base, phone, start gear | In part |
+| `mission` | Kind, reward, chance, text, guards | In part |
+| `loadout` | A list of gear for a spawn, a team or a bot | Yes |
+| `npc` | Body, gear, health, sight, accuracy, mood, words | Yes, with base looks |
+
+### The screen
+
+A vanilla client ignores these types.
+
+| Type | Contents |
+| --- | --- |
+| `menu` | Title, rows, prices, fields, pages. The answer is an action or a request to a script |
+| `hud` | Text, bar, picture, ring, compass, crosshair, map. `hide=` takes a part of the base HUD away |
+| `page` | Pictures and tables: a scoreboard, a newspaper, a sign in the world |
+| `input` | A new key in Key Bindings. The server gets the press with no script |
+| `camera` | First person, third person, fixed, zoom |
+| `channel`, `voice` | Who hears a text or a voice, colors, filters (radio, phone) |
+| `font` | Letters of a mod |
+
+## 5. The parts and the events
+
+| Part | For | Replaces the fixed type of today |
+| --- | --- | --- |
+| `gun.` | Fire modes, burst, pellets, spread, recoil, reload time, zoom, bullet | AK-47 to Magnum |
+| `mount.<name>.` | A place that accepts a magazine, a sight or a silencer. An attachment changes `gun.` values | The magazine rule |
+| `container.` | Slots, what it accepts, the lock | Briefcase |
+| `phone.` | Number, ring, range | Phone |
+| `key.` | What it opens | Key |
+| `money.` | Value and stack | Cash, bills |
+| `door.` | Hinge, angle, spring, lock, owner | Door |
+| `seat.<name>.` | Place, role, pose | Seat 0 is the driver |
+| `drive.`, `wheel.`, `rotor.`, `fuel.`, `tow.` | The engine and what it moves | Tests of the vehicle type |
+| `light.<name>.` | Point, color, range, when it is on | Nothing, new |
+| `loop.<name>=` | A sound or an effect that runs while a state is true: engine, siren, fire | The engine sound by type |
+| `part.<name>.` | A model on a point or a bone: a hat, a scope, a rotor | Nothing, new |
+| `clip.<state>=` | An animation for a state | The one clip `idle` |
+| `point.<name>=` | A named place | Built for items |
+| `script.<name>=` | A behavior of a script library, with its values | Nothing, new |
+
+The base types get the same parts from their C tables. So the base game and a mod use one path in the code.
+
+The events are one list for each kind of thing, in one table:
+
+| Thing | Events |
+| --- | --- |
+| Item | `use`, `use2`, `fire`, `dry_fire`, `load`, `unload`, `pickup`, `drop`, `equip`, `land`, `hit_wall`, `hit_body`, `hit_metal`, `ring`, `dial`, `destroy` |
+| Vehicle, prop | `use`, `enter`, `exit`, `engine_start`, `engine_stop`, `gear`, `horn`, `crash`, `glass`, `tire`, `open`, `close`, `damage`, `destroy` |
+| Body | `spawn`, `step`, `jump`, `land`, `hurt`, `heal`, `death` |
+| Bullet | `hit_wall`, `hit_body`, `hit_metal`, `expire` |
+| Zone, shop, menu | `enter`, `leave`, `open`, `buy`, `refuse`, `close` |
+
+## 6. A new shop
+
+This is the shop that the owner asked for. It needs no map file.
+
+```ini
+[toy_store]
+type=shop
+title=Toy Store
+at=base:bar1@169,82
+sells=toy_blaster, toy_darts
+price.toy_blaster=60
+stock.toy_blaster=5
+refill=1h
+on_buy=cash_sound
+```
+
+- `at` takes a building of the map, a zone, a prop or an `npc`. So a vending machine and a street seller are shops too.
+- `sells` takes items, vehicles, looks and tags. `shop=<label>` in an item stays as the short form.
+- The shop of a mod lives in a table of its own. The list of buildings of the city does not change, so the numbers of the missions and the plugins stay.
+- The rows go in pages of 10. The limit of 16 rows goes away, and the keys 1 to 0 are the only buy keys.
+- A vanilla client plays on the server and does not see the new shop. A shop with an item of a mod needs an OverRosa client, as today.
+
+## 7. From the files to the game
+
+Today both sides read the same files and count the records. One record that an old client drops moves the number of each later record. This is the largest change of the design:
+
+1. The host reads all mods, sorts them, and applies options, conditions, patches and `base=`.
+2. It checks each value again after the patches.
+3. It gives each record its number.
+4. It sends flat records with the numbers and the shared keys only. A client that does not know a key keeps the number.
+5. It writes a report: which mod changed which key, and each conflict.
+
+One table in C describes each key: type, unit, limits, default, side, field of the game, first version and a line of text. The reader, `overrosa_pack`, the docs, a later editor and the names of both script APIs use this table. A new key is one row.
+
+Three tests in the CI keep the design complete:
+
+1. Each field of a game record has a key, or a written reason in a list.
+2. Each key changes something in the game record. A key that does nothing fails.
+3. The number of tests of a fixed type in the code (`type == ITEM_PHONE`) can only go down.
+
+### New packets
+
+All of them are OverRosa packets. The vanilla packets do not change. Each layout goes to the owner before it is built.
+
+| Packet | Use |
+| --- | --- |
+| Play | One effect or sound at a place or on a thing, with a seed |
+| Loop state | A sound or an effect that runs until the server stops it |
+| Part state | Lights, horn, doors, animations and parts of a thing |
+| Thing state | Color, visibility, scale and glow of one entity |
+| World state | Sky, weather, hour, rules that the client needs |
+| Shop page | The rows of a shop |
+| Script state, event, request | The packets of section 8 of `modular.md`. Menus and `input` use them too |
+| Block edit | A change of a block, for building and for broken walls |
+
+## 8. Hills, ramps and heights (later)
+
+The owner wants a map with hills, ramps and buildings at different heights. The format is ready for it from the first day:
+
+- Each position says where its height starts: `from=ground`, `map` or `building`. The default is `ground`. So a thing of today stands on a hill later.
+- `PLCE` and `SPWN` of the city file get this field before a tool writes the first file.
+- A building and a crossing have a height above the ground. The engine accepts only 0 until the work is done, and it says so. It never ignores the value.
+- Scripts ask `map.ground(x, z)`. No script writes 24.
+
+The code has a street ramp that never runs (`src/game/city.c`). The main limit is the pool of 8192 map sectors, because the flat ground alone takes 3968.
+
+## 9. New parts of the engine, for example water
+
+A mod cannot bring C code. So a thing that the physics does not know, such as water, needs one piece of work in the engine. After that, each mod can use it with data. The rule for such a piece:
+
+1. The engine gets the general mechanism in C, not one special case. For water it is a fluid with a density, not "the lake".
+2. A record type gives the numbers. A part or a zone puts it in the world.
+3. The things that exist react with their own events: `do_enter`, `on_enter`.
+4. The server decides. The client draws it, and later predicts it.
+5. The scripts can read it and change it.
+
+```ini
+[water]
+type=fluid
+density=1
+drag=0.05
+color=0.1, 0.3, 0.4, 0.6
+on_enter=splash
+loop.inside=underwater
+
+[lake]
+type=zone
+fluid=water
+pos=720, 0, 1040
+box=80, 6, 60
+
+[lava]
+type=fluid
+base=water
+density=3
+damage=20
+color=1, 0.3, 0, 1
+```
+
+What the code gives today:
+
+- The search found no water, swimming or lift in the code of the game.
+- The gravity acts on each particle of a vehicle or a prop (`src/game/particles.c`) and on each bone of a human (`src/game/humans.c`). The lift of a fluid can act on the same points. So a light prop floats, a car sinks, and a boat is a vehicle whose shape floats.
+- The landscape is a height map with lower ground. So a valley of section 8 can hold a lake.
+
+The work, in order: the lift and the drag for props and vehicles, then items and bullets, then the human (swim, air, drown), then the surface, the color under water and the sounds, then `drive=boat`. A flat surface comes first. Waves, a river with a current and a flood that rises are keys for later (`wave`, `flow`, and a height that a script moves).
+
+A client of the original game does not see the water, so a mod with a fluid needs the OverRosa client.
+
+The same rule serves a wing (`drive=plane`), fire that spreads, wind, ladders and a wall that breaks.
+
+## 10. The scripts
+
+The language, the sandbox and the process of its own stay as in section 8 of `modular.md`. What changes:
+
+**The server (`sv`).** The API of SubVulpes stays the base, with its names. These parts are missing there:
+
+| New part | What it gives |
+| --- | --- |
+| Types by name | Create, sell, price and tune a thing of a mod: `"demo:rifle"` |
+| `sv.scene` | The HUD, texts, markers, tags, looks, sounds, effects, camera and sky. The host has most of these calls today, and no script reaches them |
+| Decisions | Before a spawn, a pickup, a purchase, a vehicle entry and a team change |
+| `sv.damage`, `sv.shoot`, `sv.blast` | With the attacker. The damage event gets the bone and the weapon |
+| `sv.map` | Zones, spawns, points, `ground` |
+| `sv.mode` | Score, teams, winner, next round. The native round can stop |
+| `sv.menu` | Opens a `menu`, gets the answer |
+| `entity.data` | Free data that ends with the entity |
+
+**The client (`cl`).** 13 of 17 things that a server cannot do well alone are records in this design (`hud`, `menu`, `input`, `camera`, `loop.` and others). A script is needed for a screen that changes in each frame, the preview of a thing before it is placed, new movement with no delay, and smooth things that a script moves.
+
+| Module | What it does | Capability |
+| --- | --- | --- |
+| `mod` | State, events, timers, records, services between mods, `mod.simulate` | none, and `simulation` for `mod.simulate` |
+| `cl.read` | The world that this client knows, with the names of `sv.read` | none |
+| `cl.draw`, `cl.draw3d`, `cl.hud`, `cl.map` | The screen, lines in the world, marks | `hud` |
+| `cl.sound`, `cl.effect` | Play, change, stop | `sound`, none |
+| `cl.input`, `cl.menu` | Declared keys, windows of the mod | `input`, `menu` |
+| `cl.camera`, `cl.screen` | View, zoom, shake, tint | `camera` |
+| `cl.prop`, `cl.look` | Models that only this player sees, the look of a thing | `visuals` |
+| `cl.storage` | A very small store on the PC of the player | `storage` |
+| `cl.send`, `cl.text`, `cl.option` | Request, language, options | none |
+
+Rules for the safety of the player:
+
+- **No wallhack from the API.** Each client gets the money, the pockets, the missions and the place of every player. `cl.read` hides what the own human cannot know.
+- **No write of the aim or the buttons, no raw keyboard, no text of the chat, no file, no address.** These calls do not exist.
+- **A mod can take the whole screen** (owner, 2026-12-24). It can hide or replace each part of the base HUD, also the health and the crosshair, and make the game look like another game. It names the parts in `hide=`.
+- **Three things stay outside a mod:** Escape with the pause menu, the button to leave the server, and the consent screen. So a player can always leave. A menu, a camera or a lock of a mod ends with Escape, and the mod waits 2 seconds before it can open again.
+- **The small store (`cl.storage`) is very limited** (owner, 2026-12-24). It has 16 names and 4 KB for one mod on one server. Only that mod on that server reads it, so two servers cannot compare what they know of a player. It holds numbers and short texts, never a file. The page Mods shows it and deletes it. A server may use it to know a player again.
+- **A window of a mod shows the name of the mod.** A password field does not exist.
+- **Two machines for each mod.** The ticks of the client run on a thread beside the draw, and one Lua machine belongs to one thread. `mod.simulate` gets its own machine.
+
+**Tools for the author:** a definition file for the Lua language server, reload on save on a local server, a table with the cost of each mod, and `--check` in the pack tool.
+
+## 11. Order of the work
+
+| Step | Work | Size |
+| --- | --- | --- |
+| 0 | The bugs of section 14 | S to M |
+| 1 | The table of keys, one reader, the three tests, `base:<name>` for all base things, the final names of the keys | L |
+| 2 | The host makes flat records with numbers. `patch`, `tag`, `base=`, options, `requires` | L |
+| 3 | `action`, `do_<event>`, `gun.`, `bullet`, `mount.`, `prop`, and the other parts in place of the fixed types | L |
+| 4 | The map patch: `building`, `shop`, `place`, `spawn`, `zone`, and the tool that lists the names of a map | M |
+| 5 | `effect` in full, `sound`, `material`, `loop.`, `light.`, `part.`, and the packets play, loop and state | L |
+| 6 | SubVulpes takes the host and gets types by name, `sv.scene`, decisions, damage and `sv.map`. The work is in its own session | L |
+| 7 | `mode`, `loadout`, `npc`, `animation`, `rules`, `team`, `mission`, `traffic`, `sky`, `weather` | L |
+| 8 | `hud`, `menu`, `input`, `camera`, `page`, and the languages | L |
+| 9 | The client scripts (steps 4 to 7 of section 8 in `modular.md`) | L |
+| 10 | New parts of the engine, one slice each: water and boats, hills, planes, tracks, walls that break, a change of the map in a session | L |
+
+Step 1 comes first because each later type is then a set of rows in the table. The names of the keys change in step 1, while the only mod is the example.
+
+## 12. The test with 113 ideas
+
+The list is in the notes of the audit (`work/research/mod_coverage`, not in the repository), with the missing pieces of each idea. An idea counts when each piece that it needs has a place in this design. This is a test on paper: no idea was built.
+
+| Works after | Ideas | Total | Examples |
+| --- | --- | --- | --- |
+| Today | 10 | 10 | admin commands, a new sound for a base gun, a quiz in the chat |
+| Step 5 | 1 | 11 | gun attachments |
+| Step 6 | 41 | 52 | a shotgun, C4, a rocket launcher, clothes for one player, name tags, music |
+| Step 7 | 21 | 73 | zombies, team deathmatch, a race, knives, emotes, a jetpack |
+| Step 9 | 22 | 95 | a shop for any goods, jobs, a phone with apps, a minimap, crafting |
+| Step 10 | 5 | 100 | a siren with lights, a tuning shop, a tow truck, fuel |
+
+A step before 9 often gives a smaller version of a later idea, because many screens are records of step 8.
+
+The other 13 ideas:
+
+- **A place in the format, and new code of the engine (10).** A motorbike, a boat, a plane, a new train line, hills, building with blocks, broken walls, an elevator, a bot that finds its way in a building, and an animal with its own body. The names are reserved. Each one is a slice of its own.
+- **Outside a mod (1).** A report to a web page. Only a plugin that the owner of the server installs may use the network.
+- **Out on purpose (1).** A photo from the client. It can show private things.
+- **No place yet (1).** The replay of a round.
+
+## 13. Decisions of the owner (2026-12-24)
+
+| # | Decision |
+| --- | --- |
+| 1 | `on_<event>` is the look and `do_<event>` is what happens. One event can have both, and the client never decides a rule |
+| 2 | The names of the keys change now (`fire_delay` to `gun.fire_delay`), with no old form. The only mod is the example |
+| 3 | `requires` is one line with commas, as in SubVulpes |
+| 4 | SubVulpes reads the names and limits from the same table. Its functions stay manual |
+| 5 | Hills are a smooth height map. Buildings stay on cells |
+| 6 | A script can keep a small store on the PC of the player, only with hard limits (section 10) |
+| 7 | A mod can have full control of the screen when that is its intention (section 10) |
+| 8 | A client script sees of other players only what the own human can see or hear. The server can open more |
+
+## 14. Bugs that the audit found
+
+"Checked" means that a second reading of the code confirmed the cause. No bug was reproduced in the game. The notes have about 60 more small points.
+
+| # | Bug | State |
+| --- | --- | --- |
+| 1 | **Security.** A server sends a car type of 16 bits. The client reads outside its table of 512 types and copies the text into 64 bytes (`src/client/menu/player.c`, `car_name`) | Checked |
+| 2 | **Security.** The team and the partner of a mission have 4 bits and no check, and the game has 8 teams (`src/client/setup/events.c`, `event_mission`) | Checked |
+| 3 | In a long shop, Enter, Escape, Backspace, Tab and Space buy the rows 11 to 15. The Done button leaves the screen with 16 rows | Checked |
+| 4 | A mod with a new block or material refuses each client that did not have it at the start (`src/client/setup/world_reload.c`) | Checked |
+| 5 | A mod gun with the catalog number 12 or more has the wrong bullet on a client: the event has 4 bits | Checked |
+| 6 | `shop=<label>` drops the item in a local game (`src/common/item_records.c`) | Checked |
+| 7 | The client does not count `conveniencestore1` as a shop, so the clothes shop is empty | Checked in part |
+| 8 | One record that a client drops moves the numbers of the later records | Read |
+| 9 | A custom body with fewer than 8 points pushes a particle of another body when it dies. A custom car with fewer than 4 wheels can give a wrong number | Read |
+| 10 | An item of a mod is lost between two rounds | Read |
+| 11 | Ammo above 255 shows a wrong number | Read |
+| 12 | `CREDITS.txt` in a mod makes `overrosa_pack` report an error | Read |
+| 13 | Bullet holes and casings fill their pool in a long round, and new effects stop | Read |
+| 14 | `point.muzzle` moves the flash and not the bullet. `client_param` does nothing | Checked for the bullet |
+| 15 | The table of humans, objects and spectators is larger than some loops and packets (512, 1024, 255) | Read |
+
+## 15. Where the ideas come from
+
+The notes of the audit have a link for each claim, and what went wrong in each game.
+
+| Idea | Source |
+| --- | --- |
+| Things made of parts | [Minecraft Bedrock](https://learn.microsoft.com/en-us/minecraft/creator/documents/customcomponents) |
+| A patch names the fields that it changes | [Cataclysm DDA](https://github.com/CleverRaven/Cataclysm-DDA/blob/master/doc/JSON/JSON_INHERITANCE.md), and the conflicts of [Bethesda records](https://tes5edit.github.io/docs/5-conflict-detection-and-resolution.html) |
+| Tags that add up | [Minecraft tags](https://minecraft.wiki/w/Tag_(Java_Edition)), [Luanti groups](https://github.com/luanti-org/luanti/blob/master/doc/lua_api.md) |
+| Dependencies give the order | [Factorio](https://lua-api.factorio.com/latest/auxiliary/data-lifecycle.html) |
+| Options that make their own screen | [Content Patcher](https://github.com/Pathoschild/StardewMods/blob/develop/ContentPatcher/docs/author-guide/config.md) |
+| One table that makes the docs and the tools | [Factorio JSON docs](https://lua-api.factorio.com/latest/auxiliary/json-docs-prototype.html) |
+| Changes on top of a map | [Stripper:Source](https://www.bailopan.net/stripper/) |
+| Effects with emitters, events and ranges | [Bedrock particles](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/particlesreference/particlecomponentlist?view=minecraft-bedrock-stable), [Godot](https://docs.godotengine.org/en/stable/classes/class_particleprocessmaterial.html) |
+| Height from the ground | [Minecraft structures](https://learn.microsoft.com/en-us/minecraft/creator/reference/content/worldgenreference/examples/jigsawjigsawstructures) |
+
+Where OverRosa differs: most of these use nested data (JSON, XML). OverRosa keeps flat keys, because a message can name one line and the reader of a file that nobody trusts stays small.
+
+## 16. What this design does not know yet
+
+- The limits of the new keys are first values. A measurement decides them.
+- The formats of menus, shops and rules have no study of other games yet. Each step makes that study before its layout.
+- The cost of lights, of real fog and of many particles is not measured.
+- The cars of the bots on a slope are not tested.
