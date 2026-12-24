@@ -17,7 +17,7 @@ A mod has three layers. Each wish goes to the first layer that can say it.
 Four ideas make the data general:
 
 1. **A thing is made of parts.** A key with a prefix turns a part on: `gun.`, `phone.`, `door.`, `light.`. The code asks "has this thing the part", never "is this type number 23". So an item, a vehicle and a prop can all have a light or a container.
-2. **Every thing has the same events.** `on_<event>` names an effect (what the player sees and hears). `do_<event>` names an action (what happens in the game).
+2. **Every thing has the same events.** `<event>_effect` names an effect (what the player sees and hears). `<event>_action` names an action (what happens in the game).
 3. **A name works everywhere.** `<name>`, `<mod id>:<name>`, `base:<name>`, and `#<tag>` for a group.
 4. **A change is a record too.** `type=patch` changes a thing of the base game, of the map or of another mod. No mod carries a copy of an original file.
 
@@ -28,18 +28,18 @@ title=C4
 mass=1
 size=0.1, 0.05, 0.15
 model=c4
-on_use=beep
-do_use=arm_c4
+use_effect=beep
+use_action=arm_c4
 
 [arm_c4]
 type=action
-do=wait
+action=wait
 time=10s
 next=c4_blast
 
 [c4_blast]
 type=action
-do=blast
+action=blast
 radius=8
 damage=120
 push=0.5
@@ -47,7 +47,7 @@ effect=big_explosion
 
 [cheaper_ak]
 type=patch
-target=base:ak47
+patch=base:ak47
 price*=0.5
 ```
 
@@ -60,7 +60,7 @@ The format stays an ini with flat keys. Nested data is not needed for any type i
 | Part | `gun.fire_delay=6` | A group of keys. At most two dots |
 | Named entry | `price.rifle=500` | A patch can reach one entry. Numbered lists stay only for the shape of a custom body |
 | Operator | `tags+=rifle`, `tags-=pistol`, `price*=0.5` | Add, take away, multiply |
-| Empty value | `on_fire=none` | Back to the default |
+| Empty value | `fire_effect=none` | Back to the default |
 | Option | `price=$rifle_price` | The value of an option of the mod |
 | Unit | `10s`, `350ms`, `400m/s`, `90km/h` | A number with no unit is in the unit of the engine (ticks, units for each tick), as today |
 | Random | `0.9..1.1` | In effects and sounds only |
@@ -75,6 +75,35 @@ Rules that hold for every type:
 - A key that starts with `x.` belongs to the scripts of the mod. The engine only carries it.
 - Two mods can change different keys of one thing. The final number is the last `=`, then all `*=`, then all `+=`. Two `=` on one key are a conflict: the later mod wins, and the log names both mods.
 - An unknown key, event, point or name always gives a message, with a hint when a near name exists.
+
+### The name of a key
+
+The names must be the words that a modder knows from other games (owner, 2026-12-24).
+
+- A key is a noun that says what the value is. A short word such as `do`, `who`, `with`, `in`, `for` or `to` is not a key.
+- One word has one meaning in all types, and one meaning has one word.
+- The word comes from other games and engines first. Cataclysm DDA has `use_action`, and Godot has `lifetime`.
+
+| Key | Meaning |
+| --- | --- |
+| `action` | What an action does |
+| `target` | Who or what the action changes |
+| `condition` | What must be true. `win_condition` and `lose_condition` use the same form |
+| `<event>_effect`, `<event>_action` | What the player sees and hears, and what happens |
+| `patch` | The thing that a patch changes |
+| `entity` | The thing that a spawn or a place makes |
+| `location`, `destination` | The place of a thing, and the place where a teleport ends |
+| `point` | A named point of a model |
+| `relative_to` | Where the height of a position starts |
+| `heading` | The direction that a thing faces |
+| `triggered_by` | Who starts the events of a zone |
+| `show_on` | Where a page shows: the screen or a prop |
+| `sub_effects` | More effects that start with this effect |
+| `lifetime` | How long a bullet or a part of an effect stays |
+| `min_distance`, `max_distance` | Where a sound starts to fade, and where it ends |
+| `max_instances` | How many copies of a sound play at the same time |
+
+The code still reads the old names of the parts that are built (`on_fire`, `with`, `life`, `at`). Step 1 of section 11 changes them.
 
 ## 3. `mod.ini`
 
@@ -102,28 +131,28 @@ New keys: `format`, `description`, `author`, `license`, `homepage`, `tags`, `req
 
 | Type | State | New in this design |
 | --- | --- | --- |
-| `item` | Built | The parts of section 5, `hold`, `pocket`, `save`, `icon`, more than one attachment |
+| `item` | Built | The parts of section 5, `hold_type`, `pocket`, `save`, `icon`, more than one attachment |
 | `vehicle` | Built | Gears, torque, steering, brakes, grip, springs, health, seats with roles, `drive=helicopter`, colors, `camera` |
 | `prop` | A custom body today | A thing with no engine: the body, `static`, `health`, and every part |
 | `body` | Built | Speed, jump, health and damage of each body part, looks for sale |
-| `bullet` | Copied in each gun today | Damage by body part, stun, bleeding, penetration, ricochet, gravity, life, model, trail. A rocket or a nail is a slow bullet with a model |
+| `bullet` | Copied in each gun today | Damage by body part, stun, bleeding, penetration, ricochet, gravity, `lifetime`, model, trail. A rocket or a nail is a slow bullet with a model |
 | `joint` | New | A rope, a hinge or a weld between two points. It serves a tow truck and a grapple |
 
 ### What happens
 
 | Type | State | Contents |
 | --- | --- | --- |
-| `action` | New | `do=` heal, damage, blast, melee, throw, launch, give, take, money, open, lock, spawn, remove, wait, menu, teleport, event. Also `cooldown`, `title`, `price`, `consume`, `needs`, `next`, `effect` |
+| `action` | New | `action=` heal, damage, blast, melee, throw, launch, give, take, money, open, lock, spawn, remove, wait, menu, teleport, event. Also `cooldown`, `title`, `price`, `consume`, `target`, `condition`, `next`, `effect` |
 
-`do=event` gives the action to a server script. So the data has a way out for each case that it cannot say.
+`action=event` gives the action to a server script. So the data has a way out for each case that it cannot say.
 
 ### Look and sound
 
 | Type | State | New in this design |
 | --- | --- | --- |
-| `effect` | Built | Emitters (`rate`, `shape`, `loop`), random ranges, colors over the life, frames, collision, decals, light, `choose`, `when.<input>`, `map.<key>`, `on_stop` |
-| `sound` | New | More than one file, distance, copies, category (world, voice, music, ui), long sounds |
-| `material` | New | Class (metal, wood, glass and others), friction, scale, penetration, transparency, `on_step`, `on_hit`, `on_skid` |
+| `effect` | Built | Emitters (`rate`, `shape`, `loop`), random ranges, colors over the life, frames, collision, decals, light, `choose`, `when.<input>`, `map.<key>`, `stop_effect` |
+| `sound` | New | More than one file, `min_distance`, `max_distance`, `max_instances`, category (world, voice, music, ui), long sounds |
+| `material` | New | Class (metal, wood, glass and others), friction, scale, penetration, transparency, `step_effect`, `hit_effect`, `skid_effect` |
 | `fluid` | New | Water, oil or lava: density, drag, color, damage, sounds. See section 9 |
 | `sky`, `weather` | New | Sun, fog, colors, rain or snow, the change of friction |
 | `animation` | New | A clip or a pose on a human, an item or a prop, with a mask and marks |
@@ -138,7 +167,7 @@ The record names a thing of the map by its file and place, for example `base:gun
 | `street`, `crossing`, `tiles` | Roads, lights and the ground pieces | No |
 | `place` | A parked car, a prop, an item | By the object |
 | `spawn` | A named place for a team, a vehicle, an item or a script | Yes |
-| `zone` | A box or a column: safe, heal, no weapons, a `fluid`, script. `on_enter`, `do_enter`, `on_leave`, `do_leave` | Yes |
+| `zone` | A box or a column: safe, heal, no weapons, a `fluid`, script. `enter_effect`, `enter_action`, `leave_effect`, `leave_action` | Yes |
 | `traffic` | The number of cars and the weight of each type | Yes |
 | `track` | The rails and the stops | No |
 | `terrain` | Reserved for hills, see section 8 | No |
@@ -149,11 +178,11 @@ The record names a thing of the map by its file and place, for example `base:gun
 | --- | --- | --- |
 | `shop` | Section 6 | Yes, with base things |
 | `rules` | Times, taxes, limits, respawn, damage scales, gravity, ranges of chat and voice | By the key |
-| `mode` | A game mode: teams, score, win condition, next map, which native parts run | Yes |
+| `mode` | A game mode: teams, score, `win_condition`, `lose_condition`, next map, which native parts run | Yes |
 | `team` | Name, color, logo, base, phone, start gear | In part |
 | `mission` | Kind, reward, chance, text, guards | In part |
 | `loadout` | A list of gear for a spawn, a team or a bot | Yes |
-| `npc` | Body, gear, health, sight, accuracy, mood, words | Yes, with base looks |
+| `npc` | Body, gear, health, sight, accuracy, mood, `dialog` | Yes, with base looks |
 
 ### The screen
 
@@ -209,19 +238,19 @@ This is the shop that the owner asked for. It needs no map file.
 [toy_store]
 type=shop
 title=Toy Store
-at=base:bar1@169,82
+location=base:bar1@169,82
 sells=toy_blaster, toy_darts
 price.toy_blaster=60
 stock.toy_blaster=5
-refill=1h
-on_buy=cash_sound
+restock_time=1h
+buy_effect=cash_sound
 ```
 
-- `at` takes a building of the map, a zone, a prop or an `npc`. So a vending machine and a street seller are shops too.
+- `location` takes a building of the map, a zone, a prop or an `npc`. So a vending machine and a street seller are shops too.
 - `sells` takes items, vehicles, looks and tags. `shop=<label>` in an item stays as the short form.
 - The shop of a mod lives in a table of its own. The list of buildings of the city does not change, so the numbers of the missions and the plugins stay.
 - The rows go in pages of 10. The limit of 16 rows goes away, and the keys 1 to 0 are the only buy keys.
-- `on_buy` is the look of a purchase, and `do_buy` runs an action after it.
+- `buy_effect` is the look of a purchase, and `buy_action` runs an action after it.
 - A vanilla client plays on the server and does not see the new shop. A shop with an item of a mod needs an OverRosa client, as today.
 
 ### Tabs and buttons that do something (owner, 2026-12-24)
@@ -230,7 +259,7 @@ on_buy=cash_sound
 [clinic]
 type=shop
 title=Clinic
-at=base:hospital0
+location=base:hospital0
 tab.items=bandage
 tab.services=heal_me, call_taxi
 
@@ -238,21 +267,21 @@ tab.services=heal_me, call_taxi
 type=action
 title=Heal
 price=200
-do=heal
+action=heal
 amount=100
 
 [call_taxi]
 type=action
 title=Call a Taxi
 price=50
-do=event
+action=event
 event=taxi_called
 ```
 
 - `tab.<name>` holds rows in place of `sells`. The shop opens with a list of its tabs, as the menu of a base does, and a tab has the keys 1 to 0 for its rows. A shop with only one tab, or with `sells`, opens at its rows.
 - The title of a tab comes from the texts of the mod (`shop.clinic.tab.services=Services`). With no text it is the name with a capital letter.
-- A patch adds a tab to a shop of the base game: `target=base:gunshop@147,261` and `tab.toys=...`. So the things of a mod do not mix with the rows of the game.
-- A row is a thing or an **action**. An action in a shop needs `title`, and `price` can be 0. `do=heal` and the others need no script. `do=event` calls the server script of the mod with the player, the shop and the row.
+- A patch adds a tab to a shop of the base game: `patch=base:gunshop@147,261` and `tab.toys=...`. So the things of a mod do not mix with the rows of the game.
+- A row is a thing or an **action**. An action in a shop needs `title`, and `price` can be 0. `action=heal` and the others need no script. `action=event` calls the server script of the mod with the player, the shop and the row.
 - The server decides. The client sends the number of the button only. The server checks that the player is in the shop, that the row exists and that the money is enough. It takes the money after the action succeeds. A script that returns `false` refuses, and the player keeps the money.
 - A vanilla client gets the plain list of the base things of a base shop, at most 16. It sees no tab and no action.
 
@@ -295,7 +324,7 @@ All of them are OverRosa packets. The vanilla packets do not change. Each layout
 
 The owner wants a map with hills, ramps and buildings at different heights. The format is ready for it from the first day:
 
-- Each position says where its height starts: `from=ground`, `map` or `building`. The default is `ground`. So a thing of today stands on a hill later.
+- Each position says where its height starts: `relative_to=ground`, `map` or `building`. The default is `ground`. So a thing of today stands on a hill later.
 - `PLCE` and `SPWN` of the city file get this field before a tool writes the first file.
 - A building and a crossing have a height above the ground. The engine accepts only 0 until the work is done, and it says so. It never ignores the value.
 - Scripts ask `map.ground(x, z)`. No script writes 24.
@@ -308,7 +337,7 @@ A mod cannot bring C code. So a thing that the physics does not know, such as wa
 
 1. The engine gets the general mechanism in C, not one special case. For water it is a fluid with a density, not "the lake".
 2. A record type gives the numbers. A part or a zone puts it in the world.
-3. The things that exist react with their own events: `do_enter`, `on_enter`.
+3. The things that exist react with their own events: `enter_action`, `enter_effect`.
 4. The server decides. The client draws it, and later predicts it.
 5. The scripts can read it and change it.
 
@@ -318,7 +347,7 @@ type=fluid
 density=1
 drag=0.05
 color=0.1, 0.3, 0.4, 0.6
-on_enter=splash
+enter_effect=splash
 loop.inside=underwater
 
 [lake]
@@ -397,7 +426,7 @@ Rules for the safety of the player:
 | 0 | The bugs of section 14 | S to M |
 | 1 | The table of keys, one reader, the three tests, `base:<name>` for all base things, the final names of the keys | L |
 | 2 | The host makes flat records with numbers. `patch`, `tag`, `base=`, options, `requires` | L |
-| 3 | `action`, `do_<event>`, `gun.`, `bullet`, `mount.`, `prop`, and the other parts in place of the fixed types | L |
+| 3 | `action`, `<event>_action`, `gun.`, `bullet`, `mount.`, `prop`, and the other parts in place of the fixed types | L |
 | 4 | The map patch: `building`, `shop`, `place`, `spawn`, `zone`, and the tool that lists the names of a map | M |
 | 5 | `effect` in full, `sound`, `material`, `loop.`, `light.`, `part.`, and the packets play, loop and state | L |
 | 6 | SubVulpes takes the host and gets types by name, `sv.scene`, decisions, damage and `sv.map`. The work is in its own session | L |
@@ -434,7 +463,7 @@ The other 13 ideas:
 
 | # | Decision |
 | --- | --- |
-| 1 | `on_<event>` is the look and `do_<event>` is what happens. One event can have both, and the client never decides a rule |
+| 1 | `<event>_effect` is the look and `<event>_action` is what happens. One event can have both, and the client never decides a rule |
 | 2 | The names of the keys change now (`fire_delay` to `gun.fire_delay`), with no old form. The only mod is the example |
 | 3 | `requires` is one line with commas, as in SubVulpes |
 | 4 | SubVulpes reads the names and limits from the same table. Its functions stay manual |
@@ -442,6 +471,7 @@ The other 13 ideas:
 | 6 | A script can keep a small store on the PC of the player, only with hard limits (section 10) |
 | 7 | A mod can have full control of the screen when that is its intention (section 10) |
 | 8 | A client script sees of other players only what the own human can see or hear. The server can open more |
+| 9 | The keys use the words of other games: `action` and `target`, not `do` and `who` (section 2) |
 
 ## 14. Bugs that the audit found
 
