@@ -34,7 +34,7 @@ enum {
     ITEM_INDEX_MASK = (1 << SR_ITEM_KEY_BITS) - 1, ITEM_EVENT_TYPE_SHIFT = SR_ITEM_KEY_BITS + 1, PLAYER_INDEX_MASK = 0xff,
     WORD_MASK = 0xffff, BYTE_MASK = 0xff, NIBBLE_MASK = 15,
     ITEM_MAGNUM = 10, ITEM_SMG = 6, MUZZLE_TICKS = 4,
-    OBJECT_HEALTH = 100, FACE_HEALTH = 100, FACE_REPAIR_HEALTH = 8,
+    PAINTS = 8, OBJECT_HEALTH = 100, FACE_HEALTH = 100, FACE_REPAIR_HEALTH = 8,
     DAMAGE_WINDOW = 0, DAMAGE_TIRE = 1, DAMAGE_HEALTH = 2,
     DAMAGE_REMOVE = 3, DAMAGE_FACE_REMOVE = 4, DAMAGE_FACE_REPAIR = 5,
     HIT_WALL = 0, HIT_BODY = 1, HIT_METAL = 2, HIT_BLOOD = 3,
@@ -82,8 +82,15 @@ static void event_shot(const Event *event)
         return;
     item = &sr_items[event->attach_type];
     /* The type comes from the server. createbullet takes the first type for a number that the tables do not hold. */
-    if (!sr_server)
-        createbullet(event->param, &event->pos, &event->vec, 0);
+    if (!sr_server) {
+        int bullet = event->param;
+#ifdef SR_OVERROSA_TABLES
+        /* The event has 4 bits for the bullet, too few for the bullets of the mods. The item gives the number. */
+        if (item->type >= CONTENT_ITEM_TYPES_BASE && item->type < SR_ITEMTYPE_CAPACITY)
+            bullet = sr_itemtypes[item->type].bullet_type;
+#endif
+        createbullet(bullet, &event->pos, &event->vec, 0);
+    }
     getrandomvector3d((float *)&velocity, CASING_SPEED, 0.0f);
     scaleaddvectors(&velocity, &velocity, &item->rot[0], CASING_AXIS_SPEED);
     scaleaddvectors(&velocity, &velocity, &item->rot[1], CASING_AXIS_SPEED);
@@ -161,7 +168,8 @@ static void event_object(const Event *event)
     object->active = 1;
     object->health = OBJECT_HEALTH;
     object->type = event->attach_type;
-    object->color = event->attach_id;
+    /* The color has 4 bits, and it is the index of a paint. An object with no color has -1. */
+    object->color = event->attach_id < PAINTS ? event->attach_id : 0;
     type = &sr_data_objecttype[object->type];
     for (index = 0; index < type->num_faces; ++index)
         object->faces[index].health = FACE_HEALTH;

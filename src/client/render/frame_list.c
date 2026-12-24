@@ -258,7 +258,7 @@ static void add_objects(void)
             continue;
         distance = vectordistance(&cl_data_audio_camera.pos, &object->pos);
         int look_model, look_texture;
-        int body = vehicle_model_of(object->type), paint = g_textures.paint[object->color];
+        int body = vehicle_model_of(object->type), paint = g_textures.paint[object->color < 0 ? 0 : object->color];
 
         /* A model or a texture that the record of the car names (slice S4). */
         if (vehicle_mods_model(object->type) >= 0)

@@ -71,6 +71,27 @@ static float float_from_bits(unsigned bits)
     return value;
 }
 
+static void __cdecl deletesprite_model_impl(int index);
+
+/* Free a place in a full list. A piece that landed keeps its place, and its corners are in the list of the renderer already.
+ * Return 0 when every piece still moves. */
+static int free_landed_piece(void)
+{
+    static int next;
+    int tries;
+
+    for (tries = 0; tries < MAX_PIECES; tries++) {
+        const int index = next;
+
+        next = (next + 1) % MAX_PIECES;
+        if (index < g_count && g_sprites[index].active == 0) {
+            deletesprite_model_impl(index);
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* Start a piece. The kind is 0 for a shell casing and 1 for debris. The speed may be 0. The
  * rotation is three rows of 3 floats. The spin turns about a mix of two rows, at a random rate.
  * The result is the number of the piece, or -1 when all places are used. */
@@ -79,7 +100,7 @@ static int __cdecl createsprite_model_impl(int kind, const vec3 *pos, const vec3
     SpriteModel *piece;
     int index;
 
-    if (g_count >= MAX_PIECES)
+    if (g_count >= MAX_PIECES && !free_landed_piece())
         return -1;
     piece = &g_sprites[g_count];
     piece->kind = kind;

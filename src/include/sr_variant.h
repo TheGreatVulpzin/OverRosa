@@ -126,7 +126,7 @@ void level_client_landscape(void);
 #define sr_level_after_landscape() level_client_landscape()
 void level_client_finish(void);
 #define sr_level_after_buildings() level_client_finish()
-#define sr_level_shop_count 4
+#define sr_level_shop_count 5
 void resetgame_client_screen(void);
 #define sr_resetgame_screen() resetgame_client_screen()
 void resetgame_client_level_built(void);
