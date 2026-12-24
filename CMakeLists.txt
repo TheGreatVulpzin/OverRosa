@@ -201,6 +201,13 @@ endforeach()
 endif()
 set_source_files_properties(third_party/glee/GLee.c PROPERTIES COMPILE_OPTIONS "/W0")
 
+# Lua 5.5 with the changes of OverRosa (third_party/lua/README.md), for the scripts of the mods (src/script).
+file(GLOB SCRIPT_LUA_SOURCES CONFIGURE_DEPENDS third_party/lua/src/*.c)
+add_library(script_lua OBJECT EXCLUDE_FROM_ALL ${SCRIPT_LUA_SOURCES})
+target_compile_options(script_lua PRIVATE /arch:IA32 /W3 /WX /utf-8)
+target_compile_definitions(script_lua PRIVATE _CRT_SECURE_NO_WARNINGS)
+set_property(TARGET script_lua PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
 # The normal executable has its own storage and no verification sources or include paths.
 # The host module of OverRosa is part of it: it answers the rings and serves the mods (docs/server-host.md).
 set(SV_HOST_SOURCES src/server/overrosa_server.c src/host/host_net.c src/host/host.c src/host/host_head.c

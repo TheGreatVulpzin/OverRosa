@@ -1,0 +1,738 @@
+diff --git a/lapi.c b/lapi.c
+index 8bc2ddd..02692aa 100644
+--- a/lapi.c
++++ b/lapi.c
+@@ -978,7 +978,7 @@ LUA_API int lua_setmetatable (lua_State *L, int objindex) {
+       hvalue(obj)->metatable = mt;
+       if (mt) {
+         luaC_objbarrier(L, gcvalue(obj), mt);
+-        luaC_checkfinalizer(L, gcvalue(obj), mt);
++        /* OverRosa: a table never gets a finalizer */
+       }
+       break;
+     }
+@@ -1340,7 +1340,32 @@ LUA_API void lua_setallocf (lua_State *L, lua_Alloc f, void *ud) {
+ }
+ 
+ 
+-void lua_setwarnf (lua_State *L, lua_WarnFunction f, void *ud) {
++void lua_setworkf (lua_State *L, lua_WorkFunction f, void *ud) {
++  lua_lock(L);
++  G(L)->ud_work = ud;
++  G(L)->workf = f;
++  lua_unlock(L);
++}
++
++
++LUA_API void lua_setwork (lua_State *L, int steps) {
++  G(L)->work = steps;
++}
++
++
++LUA_API int lua_getwork (lua_State *L) {
++  return (G(L)->work > 0) ? G(L)->work : 0;
++}
++
++
++LUA_API void lua_spendwork (lua_State *L, lua_Unsigned steps) {
++  lua_lock(L);
++  luaE_spend(L, steps);
++  lua_unlock(L);
++}
++
++
++LUA_API void lua_setwarnf (lua_State *L, lua_WarnFunction f, void *ud) {
+   lua_lock(L);
+   G(L)->ud_warn = ud;
+   G(L)->warnf = f;
+diff --git a/lauxlib.c b/lauxlib.c
+index 8620c8b..4a400de 100644
+--- a/lauxlib.c
++++ b/lauxlib.c
+@@ -959,7 +959,7 @@ LUALIB_API const char *luaL_tolstring (lua_State *L, int idx, size_t *len) {
+         int tt = luaL_getmetafield(L, idx, "__name");  /* try name */
+         const char *kind = (tt == LUA_TSTRING) ? lua_tostring(L, -1) :
+                                                  luaL_typename(L, idx);
+-        lua_pushfstring(L, "%s: %p", kind, lua_topointer(L, idx));
++        lua_pushstring(L, kind);  /* OverRosa: no address in the text */
+         if (tt != LUA_TNIL)
+           lua_remove(L, -2);  /* remove '__name' */
+         break;
+diff --git a/lbaselib.c b/lbaselib.c
+index 3962ea5..b88d68d 100644
+--- a/lbaselib.c
++++ b/lbaselib.c
+@@ -103,6 +103,7 @@ static int luaB_tonumber (lua_State *L) {
+     luaL_checktype(L, 1, LUA_TSTRING);  /* no numbers as strings */
+     s = lua_tolstring(L, 1, &l);
+     luaL_argcheck(L, 2 <= base && base <= 36, 2, "base out of range");
++    lua_spendwork(L, l / 16);  /* OverRosa */
+     if (b_str2int(s, cast_uint(base), &n) == s + l) {
+       lua_pushinteger(L, n);
+       return 1;
+@@ -143,6 +144,12 @@ static int luaB_setmetatable (lua_State *L) {
+   if (l_unlikely(luaL_getmetafield(L, 1, "__metatable") != LUA_TNIL))
+     return luaL_error(L, "cannot change a protected metatable");
+   lua_settop(L, 2);
++  if (t == LUA_TTABLE) {  /* OverRosa: a script has no finalizers */
++    lua_pushliteral(L, "__gc");
++    if (lua_rawget(L, 2) != LUA_TNIL)
++      return luaL_argerror(L, 2, "'__gc' is not allowed");
++    lua_settop(L, 2);
++  }
+   lua_setmetatable(L, 1);
+   return 1;
+ }
+diff --git a/lcode.c b/lcode.c
+index 791ec02..82a4c2b 100644
+--- a/lcode.c
++++ b/lcode.c
+@@ -26,6 +26,7 @@
+ #include "lobject.h"
+ #include "lopcodes.h"
+ #include "lparser.h"
++#include "lstate.h"
+ #include "lstring.h"
+ #include "ltable.h"
+ #include "lvm.h"
+@@ -154,6 +155,8 @@ void luaK_nil (FuncState *fs, int from, int n) {
+ */
+ static int getjump (FuncState *fs, int pc) {
+   int offset = GETARG_sJ(fs->f->code[pc]);
++  /* OverRosa: a long 'elseif' chain walks its list again and again */
++  luaE_step(fs->ls->L, luaE_spend(fs->ls->L, 1));
+   if (offset == NO_JUMP)  /* point to itself represents end of list */
+     return NO_JUMP;  /* end of list */
+   else
+diff --git a/ldo.c b/ldo.c
+index 90a43f4..554f6cc 100644
+--- a/ldo.c
++++ b/ldo.c
+@@ -169,7 +169,7 @@ TStatus luaD_rawrunprotected (lua_State *L, Pfunc f, void *ud) {
+ 
+ #if !defined(LUAI_MAXSTACK)
+ #if 1000000 < (INT_MAX / 2)
+-#define LUAI_MAXSTACK           1000000
++#define LUAI_MAXSTACK           100000  /* OverRosa: it was 1000000 */
+ #else
+ #define LUAI_MAXSTACK           (INT_MAX / 2u)
+ #endif
+@@ -651,6 +651,7 @@ l_sinline int precallC (lua_State *L, StkId func, unsigned status,
+ int luaD_pretailcall (lua_State *L, CallInfo *ci, StkId func,
+                                     int narg1, int delta) {
+   unsigned status = LUA_MULTRET + 1;
++  luaE_step(L, luaE_spend(L, 1));  /* OverRosa: each call is a step */
+  retry:
+   switch (ttypetag(s2v(func))) {
+     case LUA_VCCL:  /* C closure */
+@@ -699,6 +700,7 @@ int luaD_pretailcall (lua_State *L, CallInfo *ci, StkId func,
+ CallInfo *luaD_precall (lua_State *L, StkId func, int nresults) {
+   unsigned status = cast_uint(nresults + 1);
+   lua_assert(status <= MAXRESULTS + 1);
++  luaE_step(L, luaE_spend(L, 1));  /* OverRosa: each call is a step */
+  retry:
+   switch (ttypetag(s2v(func))) {
+     case LUA_VCCL:  /* C closure */
+diff --git a/lgc.c b/lgc.c
+index cf4160c..1e946db 100644
+--- a/lgc.c
++++ b/lgc.c
+@@ -539,8 +539,13 @@ static int traversearray (global_State *g, Table *h) {
+ ** by 'genlink'.
+ */
+ static int traverseephemeron (global_State *g, Table *h, int inv) {
++  /* OverRosa: a table with weak keys holds its values, also when the key is
++     not marked. In the original a value lives only when its key lives. For
++     that, the collector goes over all these tables again after each change.
++     A chain of 20000 tables took 12 seconds in one step that nothing can
++     stop. Here one pass is enough. The price: a value that leads to its own
++     key keeps the pair while the table lives. */
+   int hasclears = 0;  /* true if table has white keys */
+-  int hasww = 0;  /* true if table has entry "white-key -> white-value" */
+   unsigned int i;
+   unsigned int nsize = sizenode(h);
+   int marked = traversearray(g, h);  /* traverse array part */
+@@ -552,10 +557,8 @@ static int traverseephemeron (global_State *g, Table *h, int inv) {
+       clearkey(n);  /* clear its key */
+     else if (iscleared(g, gckeyN(n))) {  /* key is not marked (yet)? */
+       hasclears = 1;  /* table must be cleared */
+-      if (valiswhite(gval(n)))  /* value not marked yet? */
+-        hasww = 1;  /* white-white entry */
+     }
+-    else if (valiswhite(gval(n))) {  /* value not marked yet? */
++    if (!isempty(gval(n)) && valiswhite(gval(n))) {  /* not marked yet? */
+       marked = 1;
+       reallymarkobject(g, gcvalue(gval(n)));  /* mark it now */
+     }
+@@ -563,8 +566,6 @@ static int traverseephemeron (global_State *g, Table *h, int inv) {
+   /* link table into proper list */
+   if (g->gcstate == GCSpropagate)
+     linkgclist(h, g->grayagain);  /* must retraverse it in atomic phase */
+-  else if (hasww)  /* table has white->white entries? */
+-    linkgclist(h, g->ephemeron);  /* have to propagate again */
+   else if (hasclears)  /* table has white keys? */
+     linkgclist(h, g->allweak);  /* may have to clean white keys */
+   else
+diff --git a/llex.c b/llex.c
+index 7cd9fca..c28c260 100644
+--- a/llex.c
++++ b/llex.c
+@@ -586,6 +586,7 @@ static int llex (LexState *ls, SemInfo *seminfo) {
+ 
+ 
+ void luaX_next (LexState *ls) {
++  luaE_step(ls->L, luaE_spend(ls->L, 1));  /* OverRosa: a token is a step */
+   ls->lastline = ls->linenumber;
+   if (ls->lookahead.token != TK_EOS) {  /* is there a look-ahead token? */
+     ls->t = ls->lookahead;  /* use this one */
+diff --git a/lobject.c b/lobject.c
+index 3f1ad7b..8192477 100644
+--- a/lobject.c
++++ b/lobject.c
+@@ -369,9 +369,14 @@ static const char *l_str2int (const char *s, lua_Integer *result) {
+ }
+ 
+ 
++/* OverRosa: a longer text is not a number. */
++#define MAXNUMERAL	1024
++
+ size_t luaO_str2num (const char *s, TValue *o) {
+   lua_Integer i; lua_Number n;
+   const char *e;
++  if (memchr(s, '\0', MAXNUMERAL + 1) == NULL)
++    return 0;
+   if ((e = l_str2int(s, &i)) != NULL) {  /* try as an integer */
+     setivalue(o, i);
+   }
+diff --git a/lstate.c b/lstate.c
+index f14fcb6..051b48c 100644
+--- a/lstate.c
++++ b/lstate.c
+@@ -362,6 +362,9 @@ LUA_API lua_State *lua_newstate (lua_Alloc f, void *ud, unsigned seed) {
+   g->ud = ud;
+   g->warnf = NULL;
+   g->ud_warn = NULL;
++  g->work = INT_MAX;
++  g->workf = NULL;
++  g->ud_work = NULL;
+   g->seed = seed;
+   g->gcstp = GCSTPGC;  /* no GC while building state */
+   g->strt.size = g->strt.nuse = 0;
+@@ -413,6 +416,36 @@ void luaE_warning (lua_State *L, const char *msg, int tocont) {
+ }
+ 
+ 
++/*
++** OverRosa: spend steps of the work limit. A finalizer is always a function
++** of the host here, and it must finish, so it has no limit.
++*/
++void luaE_spend (lua_State *L, lua_Unsigned steps) {
++  global_State *g = G(L);
++  int more;
++  if (g->work > 0 && steps < cast(lua_Unsigned, g->work)) {
++    g->work -= cast_int(steps);
++    return;
++  }
++  if (g->gcstp & GCSTPGC)  /* inside a finalizer? */
++    return;
++  steps -= (g->work > 0) ? cast(lua_Unsigned, g->work) : 0;
++  g->work = 0;
++  if (g->workf == NULL) {  /* no limit? */
++    g->work = INT_MAX;
++    return;
++  }
++  more = (*g->workf)(g->ud_work, steps);
++  if (more <= 0) {
++    /* No message handler: it is a function too, so it would come here again
++       and again, and each error needs some space of the stack. */
++    L->errfunc = 0;
++    luaG_runerror(L, "work limit");
++  }
++  g->work = more;
++}
++
++
+ /*
+ ** Generate a warning from an error message
+ */
+diff --git a/lstate.h b/lstate.h
+index 30a560a..f250078 100644
+--- a/lstate.h
++++ b/lstate.h
+@@ -368,6 +368,9 @@ typedef struct global_State {
+   TString *strcache[STRCACHE_N][STRCACHE_M];  /* cache for strings in API */
+   lua_WarnFunction warnf;  /* warning function */
+   void *ud_warn;         /* auxiliary data to 'warnf' */
++  int work;  /* OverRosa: steps before the next call of 'workf' */
++  lua_WorkFunction workf;  /* OverRosa: gives more steps, or stops */
++  void *ud_work;         /* auxiliary data to 'workf' */
+   LX mainth;  /* main thread of this state */
+ } global_State;
+ 
+@@ -445,6 +448,11 @@ LUAI_FUNC void luaE_incCstack (lua_State *L);
+ LUAI_FUNC void luaE_warning (lua_State *L, const char *msg, int tocont);
+ LUAI_FUNC void luaE_warnerror (lua_State *L, const char *where);
+ LUAI_FUNC TStatus luaE_resetthread (lua_State *L, TStatus status);
++LUAI_FUNC void luaE_spend (lua_State *L, lua_Unsigned steps);
++
++/* OverRosa: count one step. The slow way can raise an error. */
++#define luaE_step(L,slow) \
++  { if (l_likely(G(L)->work > 1)) G(L)->work--; else { slow; } }
+ 
+ 
+ #endif
+diff --git a/lstring.c b/lstring.c
+index 7563514..865d136 100644
+--- a/lstring.c
++++ b/lstring.c
+@@ -45,6 +45,13 @@ int luaS_eqstr (TString *a, TString *b) {
+   size_t len1, len2;
+   const char *s1 = getlstr(a, len1);
+   const char *s2 = getlstr(b, len2);
++  if (a == b)
++    return 1;
++  /* OverRosa: two long keys with a known hash. This stops a chain of keys
++     that differ only at the end. */
++  if (a->tt == LUA_VLNGSTR && b->tt == LUA_VLNGSTR && a->extra && b->extra
++      && a->hash != b->hash)
++    return 0;
+   return ((len1 == len2) &&  /* equal length and ... */
+           (memcmp(s1, s2, len1) == 0));  /* equal contents */
+ }
+diff --git a/lstrlib.c b/lstrlib.c
+index dd3c0fd..6c47ea5 100644
+--- a/lstrlib.c
++++ b/lstrlib.c
+@@ -149,6 +149,7 @@ static int str_rep (lua_State *L) {
+   else {
+     size_t totallen = (cast_sizet(n) * (len + lsep)) - lsep;
+     luaL_Buffer b;
++    lua_spendwork(L, l_castS2U(n) / 8);  /* OverRosa */
+     char *p = luaL_buffinitsize(L, &b, totallen);
+     while (n-- > 1) {  /* first n-1 copies (followed by separator) */
+       memcpy(p, s, len * sizeof(char)); p += len;
+@@ -363,6 +364,7 @@ typedef struct MatchState {
+   const char *p_end;  /* end ('\0') of pattern */
+   lua_State *L;
+   int matchdepth;  /* control for recursive depth (to avoid C stack overflow) */
++  size_t cost;  /* OverRosa: work that is not in the count yet */
+   int level;  /* total number of captures (finished or unfinished) */
+   struct {
+     const char *init;
+@@ -385,6 +387,20 @@ static const char *match (MatchState *ms, const char *s, const char *p);
+ #define SPECIALS	"^$*+?.([%-"
+ 
+ 
++/* OverRosa: the cost of a match goes to the count in groups. */
++#define COSTGROUP	256
++#define COSTSTEP	4
++
++static void spendcost (MatchState *ms) {
++  size_t cost = ms->cost;
++  ms->cost = 0;
++  lua_spendwork(ms->L, cost / COSTSTEP);
++}
++
++#define addcost(ms,n) \
++  { if (l_unlikely(((ms)->cost += (n)) >= COSTGROUP)) spendcost(ms); }
++
++
+ static int check_capture (MatchState *ms, int l) {
+   l -= '1';
+   if (l_unlikely(l < 0 || l >= ms->level ||
+@@ -471,6 +487,7 @@ static int matchbracketclass (int c, const char *p, const char *ec) {
+ 
+ static int singlematch (MatchState *ms, const char *s, const char *p,
+                         const char *ep) {
++  addcost(ms, ct_diff2sz(ep - p));
+   if (s >= ms->src_end)
+     return 0;
+   else {
+@@ -494,12 +511,17 @@ static const char *matchbalance (MatchState *ms, const char *s,
+     int b = *p;
+     int e = *(p+1);
+     int cont = 1;
++    const char *from = s;
+     while (++s < ms->src_end) {
+       if (*s == e) {
+-        if (--cont == 0) return s+1;
++        if (--cont == 0) {
++          addcost(ms, ct_diff2sz(s - from));
++          return s+1;
++        }
+       }
+       else if (*s == b) cont++;
+     }
++    addcost(ms, ct_diff2sz(s - from));
+   }
+   return NULL;  /* string ends out of balance */
+ }
+@@ -572,6 +594,7 @@ static const char *match_capture (MatchState *ms, const char *s, int l) {
+ static const char *match (MatchState *ms, const char *s, const char *p) {
+   if (l_unlikely(ms->matchdepth-- == 0))
+     luaL_error(ms->L, "pattern too complex");
++  addcost(ms, COSTSTEP);
+   init: /* using goto to optimize tail recursion */
+   if (p != ms->p_end) {  /* end of pattern? */
+     switch (*p) {
+@@ -672,16 +695,18 @@ static const char *match (MatchState *ms, const char *s, const char *p) {
+ 
+ 
+ 
+-static const char *lmemfind (const char *s1, size_t l1,
+-                               const char *s2, size_t l2) {
++static const char *lmemfind (lua_State *L, const char *s1, size_t l1,
++                             const char *s2, size_t l2) {
+   if (l2 == 0) return s1;  /* empty strings are everywhere */
+   else if (l2 > l1) return NULL;  /* avoids a negative 'l1' */
+   else {
+     const char *init;  /* to search for a '*s2' inside 's1' */
++    lua_spendwork(L, l1 / 256);  /* OverRosa: the way of 'memchr' */
+     l2--;  /* 1st char will be checked by 'memchr' */
+     l1 = l1-l2;  /* 's2' cannot be found after that */
+     while (l1 > 0 && (init = (const char *)memchr(s1, *s2, l1)) != NULL) {
+       init++;   /* 1st char is already checked */
++      lua_spendwork(L, 1 + l2 / 128);  /* OverRosa */
+       if (memcmp(init, s2+1, l2) == 0)
+         return init-1;
+       else {  /* correct 'l1' and 's1' to try again */
+@@ -763,6 +788,7 @@ static int nospecials (const char *p, size_t l) {
+ static void prepstate (MatchState *ms, lua_State *L,
+                        const char *s, size_t ls, const char *p, size_t lp) {
+   ms->L = L;
++  ms->cost = 0;
+   ms->src_init = s;
+   ms->src_end = s + ls;
+   ms->p_end = p + lp;
+@@ -788,10 +814,11 @@ static int str_find_aux (lua_State *L, int find) {
+     luaL_pushfail(L);  /* cannot find anything */
+     return 1;
+   }
++  lua_spendwork(L, lp / 16);  /* OverRosa: the search for special characters */
+   /* explicit request or no special characters? */
+   if (find && (lua_toboolean(L, 4) || nospecials(p, lp))) {
+     /* do a plain search */
+-    const char *s2 = lmemfind(s + init, ls - init, p, lp);
++    const char *s2 = lmemfind(L, s + init, ls - init, p, lp);
+     if (s2) {
+       lua_pushinteger(L, ct_diff2S(s2 - s) + 1);
+       lua_pushinteger(L, cast_st2S(ct_diff2sz(s2 - s) + lp));
+@@ -1338,18 +1365,11 @@ static int str_format (lua_State *L) {
+           checkformat(L, form, L_FMTFLAGSF, 1);
+           addlenmod(form, LUA_NUMBER_FRMLEN);
+           nb = l_sprintf(buff, maxitem, form, (LUAI_UACNUMBER)n);
++          if (nb >= 16)
++            lua_spendwork(L, cast_uint(nb) / 4);  /* OverRosa */
+           break;
+         }
+-        case 'p': {
+-          const void *p = lua_topointer(L, arg);
+-          checkformat(L, form, L_FMTFLAGSC, 0);
+-          if (p == NULL) {  /* avoid calling 'printf' with argument NULL */
+-            p = "(null)";  /* result */
+-            form[strlen(form) - 1] = 's';  /* format it as a string */
+-          }
+-          nb = l_sprintf(buff, maxitem, form, p);
+-          break;
+-        }
++        /* OverRosa: no '%p', a script never sees an address */
+         case 'q': {
+           if (form[2] != '\0')  /* modifiers? */
+             return luaL_error(L, "specifier '%%q' cannot have modifiers");
+@@ -1499,6 +1519,7 @@ static KOption getoption (Header *h, const char **fmt, size_t *size) {
+   /* dummy structure to get native alignment requirements */
+   struct cD { char c; union { LUAI_MAXALIGN; } u; };
+   int opt = *((*fmt)++);
++  lua_spendwork(h->L, 1);  /* OverRosa */
+   *size = 0;  /* default */
+   switch (opt) {
+     case 'b': *size = sizeof(char); return Kint;
+diff --git a/ltable.c b/ltable.c
+index 20c7589..5d000e3 100644
+--- a/ltable.c
++++ b/ltable.c
+@@ -358,12 +358,23 @@ static unsigned findindex (lua_State *L, Table *t, TValue *key,
+ }
+ 
+ 
++/*
++** OverRosa: the steps for the empty places that 'luaH_next' went over.
++*/
++static void spendscan (lua_State *L, unsigned from, unsigned to) {
++  if (to - from >= 64)
++    luaE_spend(L, (to - from) / 32);
++}
++
++
+ int luaH_next (lua_State *L, Table *t, StkId key) {
+   unsigned int asize = t->asize;
+   unsigned int i = findindex(L, t, s2v(key), asize);  /* find original key */
++  unsigned int from = i;
+   for (; i < asize; i++) {  /* try first array part */
+     lu_byte tag = *getArrTag(t, i);
+     if (!tagisempty(tag)) {  /* a non-empty entry? */
++      spendscan(L, from, i);
+       setivalue(s2v(key), cast_int(i) + 1);
+       farr2val(t, i, tag, s2v(key + 1));
+       return 1;
+@@ -372,11 +383,13 @@ int luaH_next (lua_State *L, Table *t, StkId key) {
+   for (i -= asize; i < sizenode(t); i++) {  /* hash part */
+     if (!isempty(gval(gnode(t, i)))) {  /* a non-empty entry? */
+       Node *n = gnode(t, i);
++      spendscan(L, from, asize + i);
+       getnodekey(L, s2v(key), n);
+       setobj2s(L, key + 1, gval(n));
+       return 1;
+     }
+   }
++  spendscan(L, from, asize + i);
+   return 0;  /* no more elements */
+ }
+ 
+diff --git a/ltablib.c b/ltablib.c
+index 15c3c09..6f7689e 100644
+--- a/ltablib.c
++++ b/ltablib.c
+@@ -86,6 +86,7 @@ static int tinsert (lua_State *L) {
+       /* check whether 'pos' is in [1, e] */
+       luaL_argcheck(L, (lua_Unsigned)pos - 1u < (lua_Unsigned)e, 2,
+                        "position out of bounds");
++      lua_spendwork(L, l_castS2U(e) - l_castS2U(pos));  /* OverRosa */
+       for (i = e; i > pos; i--) {  /* move up elements */
+         lua_geti(L, 1, i - 1);
+         lua_seti(L, 1, i);  /* t[i] = t[i - 1] */
+@@ -108,6 +109,8 @@ static int tremove (lua_State *L) {
+     /* check whether 'pos' is in [1, size + 1] */
+     luaL_argcheck(L, (lua_Unsigned)pos - 1u <= (lua_Unsigned)size, 2,
+                      "position out of bounds");
++  if (pos < size)
++    lua_spendwork(L, l_castS2U(size) - l_castS2U(pos));  /* OverRosa */
+   lua_geti(L, 1, pos);  /* result = t[pos] */
+   for ( ; pos < size; pos++) {
+     lua_geti(L, 1, pos + 1);
+@@ -139,6 +142,7 @@ static int tmove (lua_State *L) {
+     n = e - f + 1;  /* number of elements to move */
+     luaL_argcheck(L, t <= LUA_MAXINTEGER - n + 1, 4,
+                   "destination wrap around");
++    lua_spendwork(L, l_castS2U(n));  /* OverRosa */
+     if (t > e || t <= f || (tt != 1 && !lua_compare(L, 1, tt, LUA_OPEQ))) {
+       for (i = 0; i < n; i++) {
+         lua_geti(L, 1, f + i);
+@@ -175,6 +179,7 @@ static int tconcat (lua_State *L) {
+   last = luaL_optinteger(L, 4, last);
+   luaL_buffinit(L, &b);
+   for (; i < last; i++) {
++    lua_spendwork(L, 1);  /* OverRosa */
+     addfield(L, &b, i);
+     luaL_addlstring(&b, sep, lsep);
+   }
+@@ -214,6 +219,7 @@ static int tunpack (lua_State *L) {
+   if (l_unlikely(n >= (unsigned int)INT_MAX  ||
+                  !lua_checkstack(L, (int)(++n))))
+     return luaL_error(L, "too many results to unpack");
++  lua_spendwork(L, n);  /* OverRosa */
+   for (; i < e; i++) {  /* push arg[i..e - 1] (to avoid overflows) */
+     lua_geti(L, 1, i);
+   }
+@@ -272,6 +278,7 @@ static void set2 (lua_State *L, IdxT i, IdxT j) {
+ ** index 'b' (according to the order of the sort).
+ */
+ static int sort_comp (lua_State *L, int a, int b) {
++  lua_spendwork(L, 1);  /* OverRosa */
+   if (lua_isnil(L, 2))  /* no function? */
+     return lua_compare(L, a, b, LUA_OPLT);  /* a < b */
+   else {  /* function */
+diff --git a/ltm.c b/ltm.c
+index c08bfe6..ca63034 100644
+--- a/ltm.c
++++ b/ltm.c
+@@ -345,6 +345,8 @@ void luaT_getvarargs (lua_State *L, CallInfo *ci, StkId where, int wanted,
+   Table *h = (vatab < 0) ? NULL : hvalue(s2v(ci->func.p + vatab + 1));
+   int nargs = getnumargs(L, ci, h);  /* number of available vararg args. */
+   int i, touse;  /* 'touse' is minimum between 'wanted' and 'nargs' */
++  if (nargs >= 64 && (wanted < 0 || wanted >= 64))
++    luaE_spend(L, cast_uint(nargs) / 16);  /* OverRosa */
+   if (wanted < 0) {
+     touse = wanted = nargs;  /* get all extra arguments available */
+     checkstackp(L, nargs, where);  /* ensure stack space */
+diff --git a/lua.h b/lua.h
+index 6deaed4..e9e89a5 100644
+--- a/lua.h
++++ b/lua.h
+@@ -317,6 +317,23 @@ LUA_API int (lua_isyieldable) (lua_State *L);
+ #define lua_yield(L,n)		lua_yieldk(L, (n), 0, NULL)
+ 
+ 
++/*
++** OverRosa: the work limit. A state counts steps: a call, a jump back in a
++** loop, and the length of the work in a long function. When the steps end,
++** the state calls the function. 'over' is the number of steps past the end.
++** The function gives the next steps, or 0 to stop with the error
++** "work limit". With 0 the next step stops too, so a script that catches
++** the error does not go on. The function must not use the state. A state
++** with no function has no limit.
++*/
++typedef int (*lua_WorkFunction) (void *ud, lua_Unsigned over);
++
++LUA_API void (lua_setworkf) (lua_State *L, lua_WorkFunction f, void *ud);
++LUA_API void (lua_setwork) (lua_State *L, int steps);
++LUA_API int (lua_getwork) (lua_State *L);
++LUA_API void (lua_spendwork) (lua_State *L, lua_Unsigned steps);
++
++
+ /*
+ ** Warning-related functions
+ */
+diff --git a/lutf8lib.c b/lutf8lib.c
+index 0cd7f9c..3694cde 100644
+--- a/lutf8lib.c
++++ b/lutf8lib.c
+@@ -98,6 +98,8 @@ static int utflen (lua_State *L) {
+                    "initial position out of bounds");
+   luaL_argcheck(L, --posj < (lua_Integer)len, 3,
+                    "final position out of bounds");
++  if (posj >= posi)
++    lua_spendwork(L, l_castS2U(posj - posi) / 16);  /* OverRosa */
+   while (posi <= posj) {
+     const char *s1 = utf8_decode(s + posi, NULL, !lax);
+     if (s1 == NULL) {  /* conversion error? */
+@@ -186,6 +188,7 @@ static int byteoffset (lua_State *L) {
+   posi = u_posrelat(luaL_optinteger(L, 3, posi), len);
+   luaL_argcheck(L, 1 <= posi && --posi <= (lua_Integer)len, 3,
+                    "position out of bounds");
++  lua_spendwork(L, len / 16);  /* OverRosa */
+   if (n == 0) {
+     /* find beginning of current byte sequence */
+     while (posi > 0 && iscontp(s + posi)) posi--;
+@@ -233,7 +236,10 @@ static int iter_aux (lua_State *L, int strict) {
+   const char *s = luaL_checklstring(L, 1, &len);
+   lua_Unsigned n = (lua_Unsigned)lua_tointeger(L, 2);
+   if (n < len) {
++    lua_Unsigned from = n;
+     while (iscontp(s + n)) n++;  /* go to next character */
++    if (n - from >= 16)
++      lua_spendwork(L, (n - from) / 16);  /* OverRosa */
+   }
+   if (n >= len)  /* (also handles original 'n' being negative) */
+     return 0;  /* no more codepoints */
+diff --git a/lvm.c b/lvm.c
+index 5832075..3538968 100644
+--- a/lvm.c
++++ b/lvm.c
+@@ -294,6 +294,7 @@ lu_byte luaV_finishget (lua_State *L, const TValue *t, TValue *key,
+   int loop;  /* counter to avoid infinite loops */
+   const TValue *tm;  /* metamethod */
+   for (loop = 0; loop < MAXTAGLOOP; loop++) {
++    luaE_step(L, luaE_spend(L, 1));  /* OverRosa: a chain of tables */
+     if (tag == LUA_VNOTABLE) {  /* 't' is not a table? */
+       lua_assert(!ttistable(t));
+       tm = luaT_gettmbyobj(L, t, TM_INDEX);
+@@ -337,6 +338,7 @@ void luaV_finishset (lua_State *L, const TValue *t, TValue *key,
+   int loop;  /* counter to avoid infinite loops */
+   for (loop = 0; loop < MAXTAGLOOP; loop++) {
+     const TValue *tm;  /* '__newindex' metamethod */
++    luaE_step(L, luaE_spend(L, 1));  /* OverRosa: a chain of tables */
+     if (hres != HNOTATABLE) {  /* is 't' a table? */
+       Table *h = hvalue(t);  /* save 't' table */
+       tm = fasttm(L, h->metatable, TM_NEWINDEX);  /* get metamethod */
+@@ -538,13 +540,28 @@ l_sinline int LEnum (const TValue *l, const TValue *r) {
+ }
+ 
+ 
++/*
++** OverRosa: the steps for the compare of two texts.
++*/
++static void spendcompare (lua_State *L, const TString *a, const TString *b,
++                          unsigned unit) {
++  size_t la = tsslen(a);
++  size_t lb = tsslen(b);
++  size_t least = (la < lb) ? la : lb;
++  if (least >= unit)
++    luaE_spend(L, least / unit);
++}
++
++
+ /*
+ ** return 'l < r' for non-numbers.
+ */
+ static int lessthanothers (lua_State *L, const TValue *l, const TValue *r) {
+   lua_assert(!ttisnumber(l) || !ttisnumber(r));
+-  if (ttisstring(l) && ttisstring(r))  /* both are strings? */
++  if (ttisstring(l) && ttisstring(r)) {  /* both are strings? */
++    spendcompare(L, tsvalue(l), tsvalue(r), 32);
+     return l_strcmp(tsvalue(l), tsvalue(r)) < 0;
++  }
+   else
+     return luaT_callorderTM(L, l, r, TM_LT);
+ }
+@@ -565,8 +582,10 @@ int luaV_lessthan (lua_State *L, const TValue *l, const TValue *r) {
+ */
+ static int lessequalothers (lua_State *L, const TValue *l, const TValue *r) {
+   lua_assert(!ttisnumber(l) || !ttisnumber(r));
+-  if (ttisstring(l) && ttisstring(r))  /* both are strings? */
++  if (ttisstring(l) && ttisstring(r)) {  /* both are strings? */
++    spendcompare(L, tsvalue(l), tsvalue(r), 32);
+     return l_strcmp(tsvalue(l), tsvalue(r)) <= 0;
++  }
+   else
+     return luaT_callorderTM(L, l, r, TM_LE);
+ }
+@@ -628,6 +647,8 @@ int luaV_equalobj (lua_State *L, const TValue *t1, const TValue *t2) {
+       case LUA_VSHRSTR:
+         return eqshrstr(tsvalue(t1), tsvalue(t2));
+       case LUA_VLNGSTR:
++        if (L != NULL && tsvalue(t1) != tsvalue(t2))
++          spendcompare(L, tsvalue(t1), tsvalue(t2), 128);
+         return luaS_eqstr(tsvalue(t1), tsvalue(t2));
+       case LUA_VUSERDATA: {
+         if (uvalue(t1) == uvalue(t2)) return 1;
+@@ -1131,7 +1152,11 @@ void luaV_finishOp (lua_State *L) {
+ ** Execute a jump instruction. The 'updatetrap' allows signals to stop
+ ** tight loops. (Without it, the local copy of 'trap' could never change.)
+ */
+-#define dojump(ci,i,e)	{ pc += GETARG_sJ(i) + e; updatetrap(ci); }
++/* OverRosa: a jump back in a loop is a step. */
++#define backstep(L)	luaE_step(L, Protect(luaE_spend(L, 1)))
++
++#define dojump(ci,i,e)	{ int j_ = GETARG_sJ(i) + e; pc += j_; \
++  if (j_ < 0) backstep(L); updatetrap(ci); }
+ 
+ 
+ /* for test instructions, execute the jump instruction that follows it */
+@@ -1323,8 +1348,11 @@ void luaV_execute (lua_State *L, CallInfo *ci) {
+         if (ttisinteger(rc)) {  /* fast track for integers? */
+           luaV_fastgeti(rb, ivalue(rc), s2v(ra), tag);
+         }
+-        else
++        else {
++          if (l_unlikely(ttislngstring(rc)))  /* OverRosa: a long key */
++            Protect(spendcompare(L, tsvalue(rc), tsvalue(rc), 128));
+           luaV_fastget(rb, rc, s2v(ra), luaH_get, tag);
++        }
+         if (tagisempty(tag))
+           Protect(luaV_finishget(L, rb, rc, ra, tag));
+         vmbreak;
+@@ -1375,6 +1403,8 @@ void luaV_execute (lua_State *L, CallInfo *ci) {
+           luaV_fastseti(s2v(ra), ivalue(rb), rc, hres);
+         }
+         else {
++          if (l_unlikely(ttislngstring(rb)))  /* OverRosa: a long key */
++            Protect(spendcompare(L, tsvalue(rb), tsvalue(rb), 128));
+           luaV_fastset(s2v(ra), rb, rc, hres, luaH_pset);
+         }
+         if (hres == HOK)
+@@ -1846,10 +1876,13 @@ void luaV_execute (lua_State *L, CallInfo *ci) {
+             idx = intop(+, idx, step);  /* add step to index */
+             chgivalue(s2v(ra + 2), idx);  /* update control variable */
+             pc -= GETARG_Bx(i);  /* jump back */
++            backstep(L);
+           }
+         }
+-        else if (floatforloop(L, ra))  /* float loop */
++        else if (floatforloop(L, ra)) {  /* float loop */
+           pc -= GETARG_Bx(i);  /* jump back */
++          backstep(L);
++        }
+         updatetrap(ci);  /* allows a signal to break the loop */
+         vmbreak;
+       }

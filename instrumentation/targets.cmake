@@ -283,6 +283,14 @@ target_include_directories(test_skin_pose PRIVATE src/common instrumentation/tes
 target_compile_options(test_skin_pose PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(test_skin_pose PRIVATE _CRT_SECURE_NO_WARNINGS)
 
+# The script machine of the mods (slice S8). The test holds src/script/script_vm.c, so it can count the blocks of memory.
+add_executable(test_script_vm instrumentation/tests/test_script_vm.c $<TARGET_OBJECTS:script_lua>)
+target_include_directories(test_script_vm PRIVATE src/script third_party/lua/src)
+target_compile_options(test_script_vm PRIVATE /arch:IA32 /W4 /WX /utf-8)
+target_compile_definitions(test_script_vm PRIVATE _CRT_SECURE_NO_WARNINGS)
+set_property(TARGET test_script_vm PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+set_property(SOURCE instrumentation/tests/test_script_vm.c APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/src/script/script_vm.c")
+
 # Golden bytes of the OverRosa packets: a change of a byte is a decision (docs/api-snapshot.txt, docs/changes-for-hosts.md).
 add_executable(test_wire_golden instrumentation/tests/test_wire_golden.c src/common/wire.c src/common/utf8.c)
 target_include_directories(test_wire_golden PRIVATE src/common instrumentation/tests)

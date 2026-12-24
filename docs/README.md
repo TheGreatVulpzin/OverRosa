@@ -8,6 +8,7 @@ Start here. Each row of the table names a system of the game, the folder with it
 | --- | --- |
 | `src/game/` | The game rules and the simulation: humans, objects, items, physics, buildings, the level. The server and the client share it. |
 | `src/common/` | Vectors, intersections, random numbers, files and the text parser. Shared. |
+| `src/script/` | The script machine of the mods: Lua with limits (`third_party/lua`). It knows nothing of the game. Plan: [modular.md](modular.md), section 8. |
 | `src/net/` | The bit stream, the events, the packets, the chat commands and the master server. Shared. |
 | `src/server/` | The parts that only the server has: accounts, players, the main loop and its data. |
 | `src/client/` | The parts that only the client has: rendering, input, sound, menus, editors, textures and image decoders. |

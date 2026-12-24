@@ -46,12 +46,13 @@ def main(argv):
     exe = folder / f"fuzz_{name}.exe"
     sources = [str(ROOT / "instrumentation" / "fuzz_local" / "fuzz_driver.c"), str(ROOT / "instrumentation" / "tests" / target.harness)]
     sources += [str(ROOT / s) for s in target.sources]
+    # The build has no optimization, so a recursion of a script needs a large stack.
     # A batch file avoids the quote rules of "cmd /c" with a long line.
     guard = ROOT / "instrumentation" / "fuzz_local" / "guard_alloc.h"
     lines = ["@echo off", f'call "{find_vcvars(target.x86)}" >nul 2>nul',
              f'cl /nologo {"/std:c11 " if target.x86 else ""}/FI"{guard}" /Od /W3 /D_CRT_SECURE_NO_WARNINGS /I"{ROOT / "src" / "common"}" /I"{ROOT / "src" / "host"}" '
              + "".join(f'/I"{ROOT / i}" ' for i in target.includes) + "".join(f'/D{d} ' for d in target.defines)
-             + " ".join(f'"{s}"' for s in sources) + f' /Fe:"{exe}" "/Fo{(folder / "obj").as_posix()}/" /link /MAP']
+             + " ".join(f'"{s}"' for s in sources) + f' /Fe:"{exe}" "/Fo{(folder / "obj").as_posix()}/" /link /MAP /STACK:16777216']
     script = folder / "build.bat"
     script.write_text("\r\n".join(lines) + "\r\n")
     build = subprocess.run(["cmd", "/c", str(script)], cwd=ROOT, capture_output=True, text=True, errors="replace")

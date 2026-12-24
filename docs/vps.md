@@ -54,7 +54,7 @@ A bug in a fuzzer runs as root inside the container. The container opens no port
         git clone https://github.com/TheGreatVulpzin/OverRosa.git ~/overrosa
         cd ~/overrosa
 
-2. Build the fuzzers. The output shows `BUILD OK` for the six targets:
+2. Build the fuzzers. The output shows `BUILD OK` for each target:
 
         python3 tools/overfuzz.py --build-only
 
@@ -77,7 +77,7 @@ The command line wins. Then come the environment, the file `overfuzz.ini` in the
 | Memory limit (MB) | `--memory 512` | `OVERFUZZ_MEMORY` | `memory` | 1024 |
 | Settings file | `--config path` | `OVERFUZZ_CONFIG` | | `overfuzz.ini` |
 
-Copy `tools/overfuzz.ini.example` to `overfuzz.ini` to keep the settings for the next run. The targets are `offer`, `request`, `head`, `media`, `host` and `wire`.
+Copy `tools/overfuzz.ini.example` to `overfuzz.ini` to keep the settings for the next run. The targets are `offer`, `request`, `head`, `media`, `host`, `wire`, `image` and `script`.
 
 With `--plain`, there is no screen and libFuzzer prints its own lines. It suits a log file.
 

@@ -5,6 +5,8 @@ build
 original
 data
 third_party
+# The fuzz target of the script machine builds Lua.
+!third_party/lua
 analysis
 demo
 *.pdb

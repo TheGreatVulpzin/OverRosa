@@ -57,3 +57,18 @@ Decisions: D1 and D2 of `modular.md` (section 9). The facts are in `modular-audi
 
 - The sound buffers, the model slots and the textures are arrays that take their size from `content_limits.h` (`CONTENT_SOUND_TABLE`, `CONTENT_MODEL_TABLE`, `CONTENT_TEXTURE_END`). The macros `SR_SOUND_BUFFERS`, `SR_MODEL_SLOTS`, `SR_GL_TEXTURES` and `SR_TEXTURE_SLOTS` in `sr_types.h` carry them. Take the users in `audio.c`, `render.c`, `wav.c`, `sound_create.c` and `main.c` of the client.
 - The host serves `POST /overrosa/v1/assets` and keeps connections open, and the client downloads with threads (`protocol.md`, "Connections"). SubVulpes takes `host.c`, `host_net.c`, `host_head.c`, `fetch.c`, `join_flow.c` and `fetch_winsock.c` with the new tests.
+
+## 8. The script machine
+
+The server and the client use the same Lua (`docs/modular.md`, section 8, step 3). The machine is `src/script` with `third_party/lua`. The API `sv`, the events, the services and the plugins in C of the server do not change.
+
+1. Copy `src/script/`, `third_party/lua/` and `instrumentation/tests/test_script_vm.c` with the pin. Add `tools/lua_vendor.py` to the CI, or keep the hash of each file.
+2. Build `third_party/lua/src/*.c` in place of the Lua 5.4.9 that the build fetches. The patch of `lstrlib.c` in `tools/sdk/fetch_runtimes.py` goes away.
+3. In `runtime_lua.c`, take away `allocate`, `count_hook`, `guarded`, `open_safe` and the budget of `protected_call`. Use `script_vm_open`, `script_vm_load` and `script_vm_enter`.
+4. `lua_getextraspace` belongs to the machine now. Get the plugin with `script_vm_user(script_vm_of(state))`.
+5. Push the arguments of an event inside `script_vm_enter`. Today the server pushes them outside `lua_pcall`, so a plugin that filled its memory can end the server.
+6. Choose the budgets again. The server counts instructions (200000 for a call), and the machine counts calls and jumps back.
+7. The machine does not give `load`, `collectgarbage` and `coroutine.close`. The server gives the first two today in a safe form. Decide if a plugin still needs them.
+8. Run `test_script_vm` and the tests of `tests/test_lua_*.py`.
+
+The version of today has a fault that is worth a correction before this change: tables with weak keys can make one collection take 17 seconds, and the limits do not stop it.

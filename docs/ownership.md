@@ -7,6 +7,7 @@ Made by `tools/svs_manifest.py`. Do not edit by hand. A shared file changes only
 | The game and its packets: all the files that OpenSubRosa24 has | OSR | OR | `git merge upstream/main` |
 | The files of the game server that OR changed (list 1) | OSR, and OR for its blocks | SVS | the patches of `tools/export_base_patches.py` |
 | The host module (list 2, `docs/svs-manifest.txt`) | OR | SVS | the update script of SVS |
+| The script machine (`src/script`, `third_party/lua`, `test_script_vm.c`) | OR | SVS, with step 3 of S8 | the update script of SVS |
 | The client of OverRosa (`src/client/overrosa`) and the tools | OR | nobody | |
 | The plugin API and `files.c` of the server | SVS | nobody | |
 

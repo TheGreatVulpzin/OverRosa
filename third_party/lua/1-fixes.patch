@@ -1,0 +1,585 @@
+diff --git a/lcode.c b/lcode.c
+index 8b61d5d..791ec02 100644
+--- a/lcode.c
++++ b/lcode.c
+@@ -1542,15 +1542,19 @@ static void codebinK (FuncState *fs, BinOpr opr,
+ 
+ /* Try to code a binary operator negating its second operand.
+ ** For the metamethod, 2nd operand must keep its original value.
++** As a special case, avoid the optimization for (exp - 0), because
++** (-0.0 - 0) is -0.0, while (-0.0 + 0) is +0.0.
+ */
+ static int finishbinexpneg (FuncState *fs, expdesc *e1, expdesc *e2,
+-                             OpCode op, int line, TMS event) {
++                            OpCode op, int line, TMS event) {
+   if (!isKint(e2))
+     return 0;  /* not an integer constant */
+   else {
+     lua_Integer i2 = e2->u.ival;
+     if (!(fitsC(i2) && fitsC(-i2)))
+       return 0;  /* not in the proper range */
++    if (event == TM_SUB && i2 == 0)
++      return 0;  /* do not optimize (exp - 0) */
+     else {  /* operating a small integer constant */
+       int v2 = cast_int(i2);
+       finishbinexpval(fs, e1, e2, op, int2sC(-v2), 0, line, OP_MMBINI, event);
+diff --git a/ldebug.c b/ldebug.c
+index 5293ccb..095ca06 100644
+--- a/ldebug.c
++++ b/ldebug.c
+@@ -858,7 +858,6 @@ l_noret luaG_runerror (lua_State *L, const char *fmt, ...) {
+   CallInfo *ci = L->ci;
+   const char *msg;
+   va_list argp;
+-  luaC_checkGC(L);  /* error message uses memory */
+   pushvfstring(L, argp, fmt, msg);
+   if (isLua(ci)) {  /* Lua function? */
+     /* add source:line information */
+@@ -866,6 +865,7 @@ l_noret luaG_runerror (lua_State *L, const char *fmt, ...) {
+     setobjs2s(L, L->top.p - 2, L->top.p - 1);  /* remove 'msg' */
+     L->top.p--;
+   }
++  luaC_checkGC(L);  /* check GC only after creating whole message */
+   luaG_errormsg(L);
+ }
+ 
+diff --git a/ldo.c b/ldo.c
+index fe8bf20..90a43f4 100644
+--- a/ldo.c
++++ b/ldo.c
+@@ -78,18 +78,8 @@ typedef struct lua_longjmp {
+ /* C++ exceptions */
+ #define LUAI_THROW(L,c)		throw(c)
+ 
+-static void LUAI_TRY (lua_State *L, lua_longjmp *c, Pfunc f, void *ud) {
+-  try {
+-    f(L, ud);  /* call function protected */
+-  }
+-  catch (lua_longjmp *c1) { /* Lua error */
+-    if (c1 != c)  /* not the correct level? */
+-      throw;  /* rethrow to upper level */
+-  }
+-  catch (...) {  /* non-Lua exception */
+-    c->status = -1;  /* create some error code */
+-  }
+-}
++#define LUAI_TRY(L,c,f,ud) \
++    try { (f)(L, ud); } catch(...) { if ((c)->status == 0) (c)->status = -1; }
+ 
+ 
+ #elif defined(LUA_USE_POSIX)				/* }{ */
+@@ -147,16 +137,6 @@ l_noret luaD_throw (lua_State *L, TStatus errcode) {
+ }
+ 
+ 
+-l_noret luaD_throwbaselevel (lua_State *L, TStatus errcode) {
+-  if (L->errorJmp) {
+-    /* unroll error entries up to the first level */
+-    while (L->errorJmp->previous != NULL)
+-      L->errorJmp = L->errorJmp->previous;
+-  }
+-  luaD_throw(L, errcode);
+-}
+-
+-
+ TStatus luaD_rawrunprotected (lua_State *L, Pfunc f, void *ud) {
+   l_uint32 oldnCcalls = L->nCcalls;
+   lua_longjmp lj;
+@@ -692,7 +672,9 @@ int luaD_pretailcall (lua_State *L, CallInfo *ci, StkId func,
+       ci->top.p = func + 1 + fsize;  /* top for new function */
+       lua_assert(ci->top.p <= L->stack_last.p);
+       ci->u.l.savedpc = p->code;  /* starting point */
+-      ci->callstatus |= CIST_TAIL;
++      /* set CIST_CCMT field and tail-call bit in callstatus */
++      ci->callstatus =
++        (ci->callstatus & ~MAX_CCMT) | (status & MAX_CCMT) | CIST_TAIL;
+       L->top.p = func + narg1;  /* set top */
+       return -1;
+     }
+diff --git a/ldo.h b/ldo.h
+index 85a00e3..3dd22ea 100644
+--- a/ldo.h
++++ b/ldo.h
+@@ -92,7 +92,6 @@ LUAI_FUNC int luaD_checkminstack (lua_State *L);
+ LUAI_FUNC void luaD_anchorobj (lua_State *L, Table *anchor, GCObject *obj);
+ 
+ LUAI_FUNC l_noret luaD_throw (lua_State *L, TStatus errcode);
+-LUAI_FUNC l_noret luaD_throwbaselevel (lua_State *L, TStatus errcode);
+ LUAI_FUNC TStatus luaD_rawrunprotected (lua_State *L, Pfunc f, void *ud);
+ 
+ #endif
+diff --git a/lgc.c b/lgc.c
+index a463e41..cf4160c 100644
+--- a/lgc.c
++++ b/lgc.c
+@@ -1472,7 +1472,8 @@ static int checkmajorminor (lua_State *L, global_State *g) {
+   if (g->gckind == KGC_GENMAJOR) {  /* generational mode? */
+     l_mem numbytes = gettotalbytes(g);
+     l_mem addedbytes = numbytes - g->GCmajorminor;
+-    l_mem limit = applygcparam(g, MAJORMINOR, addedbytes);
++    l_mem limit = (addedbytes < 0) ? 0
++                                   : applygcparam(g, MAJORMINOR, addedbytes);
+     l_mem tobecollected = numbytes - g->GCmarked;
+     if (tobecollected > limit) {
+       atomic2gen(L, g);  /* return to generational mode */
+diff --git a/lobject.c b/lobject.c
+index 763b484..3f1ad7b 100644
+--- a/lobject.c
++++ b/lobject.c
+@@ -89,6 +89,7 @@ lu_byte luaO_codeparam (unsigned int p) {
+ l_mem luaO_applyparam (lu_byte p, l_mem x) {
+   int m = p & 0xF;  /* mantissa */
+   int e = (p >> 4);  /* exponent */
++  lua_assert(x >= 0);
+   if (e > 0) {  /* normalized? */
+     e--;  /* correct exponent */
+     m += 0x10;  /* correct mantissa; maximum value is 0x1F */
+@@ -508,7 +509,8 @@ static void initbuff (lua_State *L, BuffFS *buff) {
+ 
+ /*
+ ** Push final result from 'luaO_pushvfstring'. This function may raise
+-** errors explicitly or through memory errors, so it must run protected.
++** errors explicitly or through allocation errors, so it must run
++** protected.
+ */
+ static void pushbuff (lua_State *L, void *ud) {
+   BuffFS *buff = cast(BuffFS*, ud);
+@@ -536,8 +538,10 @@ static void pushbuff (lua_State *L, void *ud) {
+ static const char *clearbuff (BuffFS *buff) {
+   lua_State *L = buff->L;
+   const char *res;
+-  if (luaD_rawrunprotected(L, pushbuff, buff) != LUA_OK)  /* errors? */
+-    res = NULL;  /* error message is on the top of the stack */
++  if (luaD_rawrunprotected(L, pushbuff, buff) != LUA_OK) {  /* errors? */
++    luaD_seterrorobj(L, LUA_ERRMEM, L->top.p);
++    res = NULL;
++  }
+   else
+     res = getstr(tsvalue(s2v(L->top.p - 1)));
+   if (buff->b != buff->space)  /* using dynamic buffer? */
+@@ -662,11 +666,7 @@ const char *luaO_pushvfstring (lua_State *L, const char *fmt, va_list argp) {
+ const char *luaO_pushfstring (lua_State *L, const char *fmt, ...) {
+   const char *msg;
+   va_list argp;
+-  va_start(argp, fmt);
+-  msg = luaO_pushvfstring(L, fmt, argp);
+-  va_end(argp);
+-  if (msg == NULL)  /* error? */
+-    luaD_throw(L, LUA_ERRMEM);
++  pushvfstring(L, argp, fmt, msg);
+   return msg;
+ }
+ 
+diff --git a/lstate.c b/lstate.c
+index ada0b85..f14fcb6 100644
+--- a/lstate.c
++++ b/lstate.c
+@@ -319,7 +319,7 @@ TStatus luaE_resetthread (lua_State *L, TStatus status) {
+   status = luaD_closeprotected(L, 1, status);
+   if (status != LUA_OK)  /* errors? */
+     luaD_seterrorobj(L, status, L->stack.p + 1);
+-  else
++  else  /* keep in the stack only the fake function-entry for basic ci */
+     L->top.p = L->stack.p + 1;
+   luaD_reallocstack(L, cast_int(L->ci->top.p - L->stack.p), 0);
+   return status;
+@@ -329,10 +329,16 @@ TStatus luaE_resetthread (lua_State *L, TStatus status) {
+ LUA_API int lua_closethread (lua_State *L, lua_State *from) {
+   TStatus status;
+   lua_lock(L);
+-  L->nCcalls = (from) ? getCcalls(from) : 0;
+-  status = luaE_resetthread(L, L->status);
+-  if (L == from)  /* closing itself? */
+-    luaD_throwbaselevel(L, status);
++  if (L != from) {  /* closing another coroutine? */
++    L->nCcalls = (from) ? getCcalls(from) : 0;
++    status = luaE_resetthread(L, L->status);
++  }
++  else {  /* closing itself */
++    if (!yieldable(L))
++      luaG_runerror(L, "cannot close self when non-yieldable");
++    status = luaE_resetthread(L, L->status);
++    luaD_throw(L, status);  /* jump back to 'resume' */
++  }
+   lua_unlock(L);
+   return APIstatus(status);
+ }
+diff --git a/ltable.c b/ltable.c
+index 2f2b5c1..20c7589 100644
+--- a/ltable.c
++++ b/ltable.c
+@@ -550,89 +550,96 @@ static size_t concretesize (unsigned int size) {
+ 
+ 
+ /*
+-** Resize the array part of a table. If new size is equal to the old,
+-** do nothing. Else, if new size is zero, free the old array. (It must
+-** be present, as the sizes are different.) Otherwise, allocate a new
+-** array, move the common elements to new proper position, and then
+-** frees the old array.
+-** We could reallocate the array, but we still would need to move the
+-** elements to their new position, so the copy implicit in realloc is a
+-** waste. Moreover, most allocators will move the array anyway when the
+-** new size is double the old one (the most common case).
++** Allocate a new array part with the given size, or reuse the
++** original array if the size fits. Raises an error if there is
++** a memory allocation error. ('luaM_newblock' does that.)
+ */
+-static Value *resizearray (lua_State *L , Table *t,
+-                               unsigned oldasize,
+-                               unsigned newasize) {
+-  if (oldasize == newasize)
+-    return t->array;  /* nothing to be done */
+-  else if (newasize == 0) {  /* erasing array? */
+-    Value *op = t->array - oldasize;  /* original array's real address */
+-    luaM_freemem(L, op, concretesize(oldasize));  /* free it */
+-    return NULL;
++static Value *allocarray (lua_State *L , Table *t, unsigned newasize) {
++  if (t->asize == newasize)  /* not changing size? */
++    return t->array - t->asize;  /* keep original array */
++  else
++    return cast(Value *, luaM_newblock(L, concretesize(newasize)));
++}
++
++
++static void freearray (lua_State *L , Table *t) {
++  if (t->array != NULL)
++    luaM_freemem(L, t->array - t->asize, concretesize(t->asize));
++}
++
++
++/*
++** Copy the values from the array part of 'oldt' to the array part of
++** 'newt'. (The number of elements to move is the smallest between
++** how many elements there are in 'oldt' and how many elements fit in
++** 'newt'.)
++*/
++static void copyarray (Table *oldt, Table *newt) {
++  unsigned oldasize = oldt->asize;
++  if (oldasize > 0) {  /* is there an old array? */
++    unsigned newasize = newt->asize;
++    unsigned tomove = (oldasize < newasize) ? oldasize : newasize;
++    size_t tomoveb = concretesize(tomove);  /* size in bytes */
++    memcpy(newt->array - tomove, oldt->array - tomove, tomoveb);
+   }
+-  else {
+-    size_t newasizeb = concretesize(newasize);
+-    Value *np = cast(Value *,
+-                  luaM_reallocvector(L, NULL, 0, newasizeb, lu_byte));
+-    if (np == NULL)  /* allocation error? */
+-      return NULL;
+-    np += newasize;  /* shift pointer to the end of value segment */
+-    if (oldasize > 0) {
+-      /* move common elements to new position */
+-      size_t oldasizeb = concretesize(oldasize);
+-      Value *op = t->array;  /* original array */
+-      unsigned tomove = (oldasize < newasize) ? oldasize : newasize;
+-      size_t tomoveb = (oldasize < newasize) ? oldasizeb : newasizeb;
+-      lua_assert(tomoveb > 0);
+-      memcpy(np - tomove, op - tomove, tomoveb);
+-      luaM_freemem(L, op - oldasize, oldasizeb);  /* free old block */
+-    }
+-    return np;
++}
++
++
++static void setdummynode (Table *t) {
++  t->node = cast(Node *, dummynode);  /* use common 'dummynode' */
++  t->lsizenode = 0;
++  setdummy(t);  /* signal that it is using dummy node */
++}
++
++
++static void inithashempty (Table *t, unsigned size) {
++  unsigned i;
++  for (i = 0; i < size; i++) {  /* mark all entries as empty */
++    Node *n = gnode(t, i);
++    gnext(n) = 0;
++    setnilkey(n);
++    setempty(gval(n));
+   }
+ }
+ 
+ 
+ /*
+-** Creates an array for the hash part of a table with the given
+-** size, or reuses the dummy node if size is zero.
+-** The computation for size overflow is in two steps: the first
+-** comparison ensures that the shift in the second one does not
+-** overflow.
++** Creates an array for the hash part of a table with the given size, or
++** reuses the dummy node if size is zero. Returns a boolean, true iff
++** there were no (allocation) errors. When this function is called, the
++** new array part has been already allocated; so, if it allocates the
++** new hash array successfully, no more errors are possible and the code
++** is free to modify the table.
+ */
+-static void setnodevector (lua_State *L, Table *t, unsigned size) {
+-  if (size == 0) {  /* no elements to hash part? */
+-    t->node = cast(Node *, dummynode);  /* use common 'dummynode' */
+-    t->lsizenode = 0;
+-    setdummy(t);  /* signal that it is using dummy node */
+-  }
++static int allochash (lua_State *L, Table *t, int lsize) {
++  if (lsize < 0)  /* no elements to hash part? */
++    setdummynode(t);
+   else {
+-    int i;
+-    int lsize = luaO_ceillog2(size);
+-    if (lsize > MAXHBITS || (1 << lsize) > MAXHSIZE)
+-      luaG_runerror(L, "table overflow");
+-    size = twoto(lsize);
+-    if (lsize < LIMFORLAST)  /* no 'lastfree' field? */
+-      t->node = luaM_newvector(L, size, Node);
+-    else {
++    unsigned size = twoto(lsize);  /* number of entries in the new array */
++    if (lsize < LIMFORLAST) {  /* no 'lastfree' field? */
++      Node *newhash = luaM_reallocvector(L, NULL, 0, size, Node);
++      if (newhash == NULL)
++        return 0;  /* allocation error */
++      t->node = newhash;
++    }
++    else {  /* must add space for lastfree and initialize it */
+       size_t bsize = size * sizeof(Node) + sizeof(Limbox);
+-      char *node = luaM_newblock(L, bsize);
+-      t->node = cast(Node *, node + sizeof(Limbox));
++      char *newhash = luaM_reallocvector(L, NULL, 0, bsize, char);
++      if (newhash == NULL)
++        return 0;  /* allocation error */
++      t->node = cast(Node *, newhash + sizeof(Limbox));
+       getlastfree(t) = gnode(t, size);  /* all positions are free */
+     }
+     t->lsizenode = cast_byte(lsize);
+-    setnodummy(t);
+-    for (i = 0; i < cast_int(size); i++) {
+-      Node *n = gnode(t, i);
+-      gnext(n) = 0;
+-      setnilkey(n);
+-      setempty(gval(n));
+-    }
++    setnodummy(t);  /* signal that it is not using dummy node */
++    inithashempty(t, size);  /* mark all entries as empty */
+   }
++  return 1;  /* no errors */
+ }
+ 
+ 
+ /*
+-** (Re)insert all elements from the hash part of 'ot' into table 't'.
++** Insert all elements from the hash part of 'ot' into table 't'.
+ */
+ static void reinserthash (lua_State *L, Table *ot, Table *t) {
+   unsigned j;
+@@ -651,37 +658,20 @@ static void reinserthash (lua_State *L, Table *ot, Table *t) {
+ 
+ 
+ /*
+-** Exchange the hash part of 't1' and 't2'. (In 'flags', only the dummy
+-** bit must be exchanged:  The metamethod bits do not change during a
+-** resize, so the "real" table can keep their values.)
+-*/
+-static void exchangehashpart (Table *t1, Table *t2) {
+-  lu_byte lsizenode = t1->lsizenode;
+-  Node *node = t1->node;
+-  int bitdummy1 = t1->flags & BITDUMMY;
+-  t1->lsizenode = t2->lsizenode;
+-  t1->node = t2->node;
+-  t1->flags = cast_byte((t1->flags & NOTBITDUMMY) | (t2->flags & BITDUMMY));
+-  t2->lsizenode = lsizenode;
+-  t2->node = node;
+-  t2->flags = cast_byte((t2->flags & NOTBITDUMMY) | bitdummy1);
+-}
+-
+-
+-/*
+-** Re-insert into the new hash part of a table the elements from the
+-** vanishing slice of the array part.
++** Insert into the hash part of table 'newt' the elements from the
++** vanishing slice of the array part in 'oldt'.
+ */
+-static void reinsertOldSlice (Table *t, unsigned oldasize,
+-                                        unsigned newasize) {
++static void reinsertOldSlice (Table *oldt, Table *newt) {
+   unsigned i;
++  unsigned oldasize = oldt->asize;
++  unsigned newasize = newt->asize;
+   for (i = newasize; i < oldasize; i++) {  /* traverse vanishing slice */
+-    lu_byte tag = *getArrTag(t, i);
++    lu_byte tag = *getArrTag(oldt, i);
+     if (!tagisempty(tag)) {  /* a non-empty entry? */
+       TValue key, aux;
+       setivalue(&key, l_castU2S(i) + 1);  /* make the key */
+-      farr2val(t, i, tag, &aux);  /* copy value into 'aux' */
+-      insertkey(t, &key, &aux);  /* insert entry into the hash part */
++      farr2val(oldt, i, tag, &aux);  /* copy value into 'aux' */
++      insertkey(newt, &key, &aux);  /* insert entry into the hash part */
+     }
+   }
+ }
+@@ -697,53 +687,57 @@ static void clearNewSlice (Table *t, unsigned oldasize, unsigned newasize) {
+ 
+ 
+ /*
+-** Resize table 't' for the new given sizes. Both allocations (for
+-** the hash part and for the array part) can fail, which creates some
+-** subtleties. If the first allocation, for the hash part, fails, an
+-** error is raised and that is it. Otherwise, it copies the elements from
+-** the shrinking part of the array (if it is shrinking) into the new
+-** hash. Then it reallocates the array part.  If that fails, the table
+-** is in its original state; the function frees the new hash part and then
+-** raises the allocation error. Otherwise, it sets the new hash part
+-** into the table, initializes the new part of the array (if any) with
+-** nils and reinserts the elements of the old hash back into the new
+-** parts of the table.
++** Resize table 't' for the new given sizes. Both allocations (for the
++** array part and for the hash part) can fail, so the function first
++** allocates both parts, before changing anything in the table.  If the
++** first allocation, for the array part, fails, the allocation raised an
++** error and that is it.  (We could reallocate the array part, but we
++** still would need to move the elements to their new position, so the
++** copy implicit in realloc would be a waste. Moreover, most allocators
++** would allocate a new array anyway when the new size is double the old
++** one, the most common case.)  Then it allocates a new hash part. Then,
++** it handles the values of the vanishing array part, first copying
++** them into the new array part (those values that fit there) and then
++** inserting them into the new hash part; then it frees the old array
++** part. Finally, it reinserts the elements from the old hash part into
++** the table and frees the old hash part.
++**
+ ** Note that if the new size for the array part ('newasize') is equal to
+-** the old one ('oldasize'), this function will do nothing with that
+-** part.
++** the old size, this function will do nothing with that part.
+ */
+ void luaH_resize (lua_State *L, Table *t, unsigned newasize,
+                                           unsigned nhsize) {
+-  Table newt;  /* to keep the new hash part */
+-  unsigned oldasize = t->asize;
+-  Value *newarray;
+-  if (newasize > MAXASIZE)
++  Value *otherarray;
++  int lhsize = nhsize == 0 ? -1 : luaO_ceillog2(nhsize);
++  Table origt;  /* to keep the original table's parts */
++  if (newasize > MAXASIZE || lhsize > MAXHBITS || (1 << lhsize) > MAXHSIZE)
+     luaG_runerror(L, "table overflow");
+-  /* create new hash part with appropriate size into 'newt' */
+-  newt.flags = 0;
+-  setnodevector(L, &newt, nhsize);
+-  if (newasize < oldasize) {  /* will array shrink? */
+-    /* re-insert into the new hash the elements from vanishing slice */
+-    exchangehashpart(t, &newt);  /* pretend table has new hash */
+-    reinsertOldSlice(t, oldasize, newasize);
+-    exchangehashpart(t, &newt);  /* restore old hash (in case of errors) */
++  origt.flags = t->flags; origt.lsizenode = t->lsizenode;
++  origt.asize = t->asize; origt.array = t->array; origt.node = t->node;
++  otherarray = allocarray(L, t, newasize);  /* doesn't return if error */
++  if (!allochash(L, t, lhsize)) {  /* hash allocation failed? */
++    if (newasize != t->asize)  /* created a new array? */
++      luaM_freemem(L, otherarray, concretesize(newasize));  /* free it */
++    luaM_error(L);  /* raise memory error */
+   }
+-  /* allocate new array */
+-  newarray = resizearray(L, t, oldasize, newasize);
+-  if (l_unlikely(newarray == NULL && newasize > 0)) {  /* allocation failed? */
+-    freehash(L, &newt);  /* release new hash part */
+-    luaM_error(L);  /* raise error (with array unchanged) */
++  /* both new parts allocated; no errors after this point */
++  if (newasize != t->asize) {  /* not reusing original array? */
++    if (newasize == 0) {
++      t->array = NULL;
++      t->asize = 0;
++    }
++    else {
++      t->array = otherarray + newasize; /* points to the end of value segment */
++      t->asize = newasize;  /* now 't' is using the new arrays */
++      clearNewSlice(t, origt.asize, newasize);
++      copyarray(&origt, t);
++      *lenhint(t) = newasize / 2u;  /* set a valid initial hint */
++    }
++    reinsertOldSlice(&origt, t);
++    freearray(L, &origt);  /* free original array part */
+   }
+-  /* allocation ok; initialize new part of the array */
+-  exchangehashpart(t, &newt);  /* 't' has the new hash ('newt' has the old) */
+-  t->array = newarray;  /* set new array part */
+-  t->asize = newasize;
+-  if (newarray != NULL)
+-    *lenhint(t) = newasize / 2u;  /* set an initial hint */
+-  clearNewSlice(t, oldasize, newasize);
+-  /* re-insert elements from old hash part into new parts */
+-  reinserthash(L, &newt, t);  /* 'newt' now has the old hash */
+-  freehash(L, &newt);  /* free old hash part */
++  reinserthash(L, &origt, t);
++  freehash(L, &origt);  /* free original hash part */
+ }
+ 
+ 
+@@ -802,7 +796,7 @@ Table *luaH_new (lua_State *L) {
+   t->flags = maskflags;  /* table has no metamethod fields */
+   t->array = NULL;
+   t->asize = 0;
+-  setnodevector(L, t, 0);
++  setdummynode(t);
+   return t;
+ }
+ 
+@@ -820,7 +814,7 @@ lu_mem luaH_size (Table *t) {
+ */
+ void luaH_free (lua_State *L, Table *t) {
+   freehash(L, t);
+-  resizearray(L, t, t->asize, 0);
++  freearray(L, t);
+   luaM_free(L, t);
+ }
+ 
+diff --git a/ltm.c b/ltm.c
+index cfe90e3..c08bfe6 100644
+--- a/ltm.c
++++ b/ltm.c
+@@ -251,12 +251,17 @@ static void createvarargtab (lua_State *L, StkId f, int n) {
+ **                 ^ ci->func                    ^ L->top
+ ** final stack: func nil ... nil extra1 ... func arg1 ... argn
+ **                                          ^ ci->func
++**
++** If 'luaD_checkstack' raises a stack-overflow error, the message
++** handler should not have access to the varargs, as they are not
++** properly initialized yet.
+ */
+ static void buildhiddenargs (lua_State *L, CallInfo *ci, const Proto *p,
+                              int totalargs, int nfixparams, int nextra) {
+   int i;
+-  ci->u.l.nextraargs = nextra;
++  ci->u.l.nextraargs = 0;  /* in case of errors */
+   luaD_checkstack(L, p->maxstacksize + 1);
++  ci->u.l.nextraargs = nextra;
+   /* copy function to the top of the stack, after extra arguments */
+   setobjs2s(L, L->top.p++, ci->func.p);
+   /* move fixed parameters to after the copied function */
+diff --git a/lvm.c b/lvm.c
+index 986c7db..5832075 100644
+--- a/lvm.c
++++ b/lvm.c
+@@ -190,10 +190,11 @@ static int forlimit (lua_State *L, lua_Integer init, const TValue *lim,
+       if (step < 0) return 1;  /* initial value must be less than it */
+       *p = LUA_MAXINTEGER;  /* truncate */
+     }
+-    else {  /* it is less than min integer */
++    else if (luai_numgt(0, flim)) {  /* if it is negative, it is too small */
+       if (step > 0) return 1;  /* initial value must be greater than it */
+       *p = LUA_MININTEGER;  /* truncate */
+     }
++    else return 1;  /* limit is NaN (neither 0 nor positive nor negative) */
+   }
+   return (step > 0 ? init > *p : init < *p);  /* not to run? */
+ }
+@@ -251,8 +252,8 @@ static int forprep (lua_State *L, StkId ra) {
+       luaG_forerror(L, pinit, "initial value");
+     if (step == 0)
+       luaG_runerror(L, "'for' step is zero");
+-    if (luai_numlt(0, step) ? luai_numlt(limit, init)
+-                            : luai_numlt(init, limit))
++    if (!(luai_numge(0, step) ? luai_numge(init, limit)
++                              : luai_numge(limit, init)))
+       return 1;  /* skip the loop */
+     else {
+       /* make sure all values are floats */
