@@ -9,12 +9,17 @@
 #ifndef SR_ENTITY_LOOK_H
 #define SR_ENTITY_LOOK_H
 
+#include <stddef.h>
+
 #define LOOK_NAME_SIZE 24
 /* "<name>", "<mod id>:<name>" or "base:<name>". */
 #define LOOK_REF_SIZE 128
 #define LOOK_EVENTS_MAX 16
 #define LOOK_POINTS_MAX 16
 #define LOOK_POINT_LIMIT 32.0
+
+/* The words after "expected" for the name of an effect. */
+#define LOOK_EXPECT_REF "none, an effect name or mod:name"
 
 /* The effect of an event that shows nothing. An event with no key keeps the look of the base game. */
 #define LOOK_REF_NONE "none"
@@ -41,11 +46,11 @@ typedef struct EntityLook {
 typedef enum LookKey {
     LOOK_KEY_OTHER, /* the key is not of these two families */
     LOOK_KEY_TAKEN,
-    LOOK_KEY_WRONG  /* a wrong name or value, a name that comes twice, or too many of them. "why" says which */
+    LOOK_KEY_WRONG  /* a wrong name or value, a name that comes twice, or too many of them. "why" has the text of the issue */
 } LookKey;
 
 /* Read one key of a record. */
-LookKey entity_look_read(EntityLook *look, const char *key, const char *value, const char **why);
+LookKey entity_look_read(EntityLook *look, const char *key, const char *value, char *why, size_t why_size);
 
 /* The effect of an event, or NULL when the record does not name it. */
 const char *entity_look_event(const EntityLook *look, const char *name);

@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "content_file.h"
+#include "mod_message.h"
 #include "item_catalog.h"
 #include "vehicle_catalog.h"
 
@@ -73,7 +74,7 @@ static void test_bad_types(void)
     content_filter(none, strlen(none), CONTENT_TYPE_ITEM, out, sizeof out, &sections, &issue);
     check("a section with no type goes to no text", sections == 0 && issue.line == 1 && strstr(issue.text, "missing") != NULL);
     content_filter(unknown, strlen(unknown), CONTENT_TYPE_ITEM, out, sizeof out, &sections, &issue);
-    check("a type that is not known is an issue", sections == 0 && issue.line == 2 && strstr(issue.text, "unknown type") != NULL);
+    check("a type that is not known is an issue", sections == 0 && issue.line == 2 && strstr(issue.text, "type: invalid value \"plane\", expected item, vehicle, body or effect") != NULL);
     content_filter(twice, strlen(twice), CONTENT_TYPE_ITEM, out, sizeof out, &sections, &issue);
     check("two type lines are an issue", sections == 0 && issue.line == 3 && strstr(issue.text, "duplicate") != NULL);
     content_filter(twice, strlen(twice), CONTENT_TYPE_VEHICLE, out, sizeof out, &sections, NULL);
@@ -89,7 +90,7 @@ static void test_check(void)
 
     check("a mixed file passes the check", content_check(mixed, strlen(mixed), why, sizeof why) == NULL);
     check("a file with only a car passes the check", content_check(only_car, strlen(only_car), why, sizeof why) == NULL);
-    check("a bad car fails the check", content_check(bad_car, strlen(bad_car), why, sizeof why) != NULL && strstr(why, "line") != NULL);
+    check("a bad car fails the check", content_check(bad_car, strlen(bad_car), why, sizeof why) != NULL && why[0] == ':');
     check("a bad item fails the check", content_check(bad_item, strlen(bad_item), why, sizeof why) != NULL);
     check("a file with no section fails the check", content_check("; nothing\n", 10, why, sizeof why) != NULL);
     check("a section with no type fails the check", content_check("[a]\nmass=1\n", 11, why, sizeof why) != NULL);
@@ -274,6 +275,105 @@ static void test_custom_mutations(void)
     check("some changes stay good and some do not", accepted > 0 && accepted < 20000);
 }
 
+/* The exact texts, one for each kind of problem and each reader. All of them have the form of mod_message.h. */
+static void test_texts(void)
+{
+    static const struct {
+        const char *file, *text;
+    } cases[] = {
+        {"[a]\ntype=efect\nsound=x\n", ":2: [a] type: invalid value \"efect\", expected item, vehicle, body or effect"},
+        {"[a]\nsound=x\n", ":1: [a] missing key \"type\""},
+        {"[a]\ntype=item\ntype=item\n", ":3: [a] duplicate key \"type\""},
+        {"[a]\ntype=effect\nsound=x\nvolum=2\n", ":4: [a] unknown key \"volum\", did you mean \"volume\"?"},
+        {"[a]\ntype=effect\nsound=x\nzebra=2\n", ":4: [a] unknown key \"zebra\""},
+        {"[a]\ntype=effect\nsound=x\nvolume=9\n", ":4: [a] volume: invalid value \"9\", expected a number from 0 to 4"},
+        {"[a]\ntype=effect\nsound=x\ncount=1.5\n", ":4: [a] count: invalid value \"1.5\", expected a whole number from 1 to 32"},
+        {"[a]\ntype=effect\ntexture=x\nglow=2\n", ":4: [a] glow: invalid value \"2\", expected 0 or 1"},
+        {"[a]\ntype=effect\ntexture=x\ncolor=1, 2, 3\n", ":4: [a] color: invalid value \"1, 2, 3\", expected three numbers x, y, z from -1 to 1"},
+        {"[a]\ntype=effect\nsound=my pop\n", ":3: [a] sound: invalid value \"my pop\", expected a file name with no space, folder or extension"},
+        {"[a]\ntype=effect\nsound=x\non_end=a b\n", ":4: [a] on_end: invalid value \"a b\", expected none, an effect name or mod:name"},
+        {"[a]\ntype=effect\nmodel=cap\nsize=1\n", ":1: [a] size: cannot be used with model"},
+        {"[a]\ntype=effect\nsound=x\non_land=b\n", ":1: [a] on_land: requires model"},
+        {"[a]\ntype=effect\nsound\n", ":3: [a] invalid line \"sound\", expected key=value"},
+        {"[a]\ntype=effect\nsound=x\n[b/c]\ntype=effect\nsound=x\n", ":4: invalid section name \"b/c\", expected letters, digits, _, - and ."},
+        {"[a]\ntype=item\nmass=1\n", ":1: [a] missing key \"size\""},
+        {"[a]\ntype=item\nmass=heavy\n", ":3: [a] mass: invalid value \"heavy\", expected a number from 0.001 to 1000"},
+        {"[a]\ntype=item\nsize=1,2\n", ":3: [a] size: invalid value \"1,2\", expected three numbers x, y, z from 0.001 to 32"},
+        {"[a]\ntype=item\nmas=1\n", ":3: [a] unknown key \"mas\", did you mean \"mass\"?"},
+        {"[a]\ntype=item\non_fire=a b\n", ":3: [a] on_fire: invalid value \"a b\", expected none, an effect name or mod:name"},
+        {"[a]\ntype=item\non_fire=x\non_fire=y\n", ":4: [a] duplicate key \"on_fire\""},
+        {"[a]\ntype=item\npoint.grip=1, 2\n", ":3: [a] point.grip: invalid value \"1, 2\", expected three numbers x, y, z from -32 to 32"},
+        {"[a]\ntype=item\npoint.a-b=1, 2, 3\n", ":3: [a] invalid key \"point.a-b\", expected point.<name> with letters, digits and _ (max 23)"},
+        {"[a]\ntype=vehicle\nbase=towm\n",
+         ":3: [a] base: invalid value \"towm\", expected town, town2, metro, limo, turbo, turbo_s, beamer, van, minivan, truck, trailer or custom"},
+        {"[a]\ntype=vehicle\nbase=town\nstate=1\n", ":1: [a] state: requires base=custom"},
+        {"[a]\ntype=vehicle\nbase=custom\np1=0, 0, 0, 1\n", ":4: [a] p1: out of order, expected p0"},
+        {"[a]\ntype=vehicle\nbase=custom\np0=0, 0\n",
+         ":4: [a] p0: invalid value \"0, 0\", expected x, y, z from -16 to 16 and a mass from 0.1 to 1000"},
+        {"[a]\ntype=body\nmodel=a\nhands=left\n", ":4: [a] hands: invalid value \"left\", expected follow, fit or none"},
+        {"[a]\ntype=body\nmodel=a\nscale=9\n", ":4: [a] scale: invalid value \"9\", expected a number from 0.5 to 2"},
+        {"[a]\ntype=body\nmodel=a\nmodel=b\n", ":4: [a] duplicate key \"model\""},
+        {"[a]\ntype=body\nmodl=a\n", ":3: [a] unknown key \"modl\", did you mean \"model\"?"},
+        {"[a]\ntype=body\nmodel=a\ngroup.hair=long\n",
+         ":4: [a] group.hair: invalid value \"long\", expected variants as name:part+part or none, with parts from 0 to 31"},
+        {"[a]\ntype=body\nmodel=a\nhit15=0.1\n", ":4: [a] invalid key \"hit15\", expected hit0 to hit14"},
+        /* The bytes of a file cannot control a terminal. */
+        {"[a]\ntype=effect\nsound=x\n[\033[2J\ntype=effect\n", ":4: invalid section header \"[?[2J\", expected [name]"},
+        {"[a]\ntype=effect\nsound=x\nv\033[2J=1\n", ":4: [a] unknown key \"v?[2J\""},
+    };
+    size_t i;
+
+    for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        char why[256] = "";
+
+        content_check(cases[i].file, strlen(cases[i].file), why, sizeof why);
+        if (strcmp(why, cases[i].text) != 0)
+            printf("  got  %s\n  want %s\n", why, cases[i].text);
+        check("the text of an issue", strcmp(why, cases[i].text) == 0);
+    }
+}
+
+/* The name of the file joins a text with a line and a text with no line. */
+static void test_file(void)
+{
+    char line[64], text[96];
+
+    message_line(line, sizeof line, 4, "a", "unknown key \"x\"");
+    message_file(text, sizeof text, "m.bad", "content/a.ini", line);
+    check("the file, the line and the section", strcmp(text, "m.bad: content/a.ini:4: [a] unknown key \"x\"") == 0);
+    message_file(text, sizeof text, "m.bad", "content/a.ini", "file too large");
+    check("a text with no line", strcmp(text, "m.bad: content/a.ini: file too large") == 0);
+    message_file(text, sizeof text, "", "", "too many item types, none were loaded");
+    check("a text with no file", strcmp(text, "too many item types, none were loaded") == 0);
+}
+
+/* The closest name: a small mistake finds it, another word does not. */
+static void test_match(void)
+{
+    static const struct {
+        const char *name, *candidates[3], *best;
+    } cases[] = {
+        {"volum", {"volume", "velocity"}, "volume"},   {"vloume", {"velocity", "volume"}, "volume"}, {"VOLUME", {"volume"}, "volume"},
+        {"toy_reloa", {"toy_shot", "toy_reload"}, "toy_reload"}, {"at", {"it"}, ""}, {"pop", {"shot", "pip"}, "pip"},
+        {"nope", {"shot", "flash"}, ""}, {"", {"a"}, ""},
+    };
+    char longest[400];
+    MessageMatch match;
+    size_t i, k;
+
+    for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        message_match_start(&match, cases[i].name);
+        for (k = 0; k < 3 && cases[i].candidates[k] != NULL; k++)
+            message_match_add(&match, cases[i].candidates[k]);
+        check(cases[i].name, strcmp(match.best, cases[i].best) == 0);
+    }
+    memset(longest, 'a', sizeof longest - 1);
+    longest[sizeof longest - 1] = 0;
+    message_match_start(&match, longest);
+    message_match_add(&match, longest);
+    check("a name past the room has no match", match.best[0] == 0);
+}
+
 int main(void)
 {
     test_filter();
@@ -283,6 +383,9 @@ int main(void)
     test_catalogs();
     test_full();
     test_custom_mutations();
+    test_texts();
+    test_file();
+    test_match();
     if (failures == 0)
         puts("content tests passed");
     return failures == 0 ? 0 : 1;

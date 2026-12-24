@@ -8,6 +8,7 @@
 #include "files.h"
 #include "host_sources.h"
 #include "media_check.h"
+#include "mod_message.h"
 
 #ifdef _WIN32
 #define host_stricmp _stricmp
@@ -19,7 +20,7 @@
 static void note(HostCatalog *catalog, const BodyCatalogEntry *entry, const char *text)
 {
     if (catalog->issue_count < HOST_MAX_ISSUES)
-        snprintf(catalog->issues[catalog->issue_count++], HOST_ISSUE_SIZE, "%.40s: [%.40s] %s", entry->mod, entry->record.name, text);
+        snprintf(catalog->issues[catalog->issue_count++], HOST_ISSUE_SIZE, "%s: [%s] %s", entry->mod, entry->record.name, text);
 }
 
 /* Read the number of vertices of each part model/<model>_<n>.csm. Return the number of parts. */
@@ -74,7 +75,16 @@ void host_bodies_build(BodyCatalog *bodies, HostCatalog *catalog, const HostFs *
         if (m == catalog->mod_count)
             continue;
         parts = read_parts(entry, &catalog->mods[m], fs, root, vertices);
-        problem = parts == 0 ? "model not found" : body_record_fits(&entry->record, vertices, parts);
+        if (parts == 0) {
+            char expected[MESSAGE_NAME_SIZE], text[MESSAGE_SIZE], line[MESSAGE_SIZE + 8];
+
+            snprintf(expected, sizeof expected, "model/%s_0.csm", entry->record.model);
+            message_not_found(text, sizeof text, "model", entry->record.model, NULL, expected);
+            snprintf(line, sizeof line, "model: %s", text);
+            note(catalog, entry, line);
+            continue;
+        }
+        problem = body_record_fits(&entry->record, vertices, parts);
         if (problem != NULL)
             note(catalog, entry, problem);
     }

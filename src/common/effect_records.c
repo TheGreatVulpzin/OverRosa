@@ -137,6 +137,7 @@ static void finish(Reader *r)
 {
     EffectParse *parse = r->parse;
     EffectRecord *e = &r->cur;
+    static const char *const picture_only[] = {"size", "end_size", "color", "fade", "glow", "follow"};
     int i;
 
     if (!r->open)
@@ -145,16 +146,19 @@ static void finish(Reader *r)
     if (r->bad)
         return;
     if (e->sound[0] == 0 && e->texture[0] == 0 && e->model[0] == 0 && e->with_count == 0) {
-        issue(r, r->line, "effect needs at least one of \"sound\", \"texture\", \"model\" or \"with\"");
+        issue(r, r->line, "missing key, expected sound, texture, model or with");
         return;
     }
-    if (e->model[0] != 0 && (seen(r, "size") || seen(r, "end_size") || seen(r, "color") || seen(r, "fade") || seen(r, "glow") ||
-                             seen(r, "follow"))) {
-        issue(r, r->line, "size, end_size, color, fade, glow and follow only work without a model");
-        return;
-    }
+    for (i = 0; e->model[0] != 0 && i < (int)(sizeof picture_only / sizeof picture_only[0]); i++)
+        if (seen(r, picture_only[i])) {
+            char text[ITEM_ISSUE_TEXT_SIZE];
+
+            snprintf(text, sizeof text, "%s: cannot be used with model", picture_only[i]);
+            issue(r, r->line, text);
+            return;
+        }
     if (e->model[0] == 0 && e->on_land[0] != 0) {
-        issue(r, r->line, "\"on_land\" requires \"model\"");
+        issue(r, r->line, "on_land: requires model");
         return;
     }
     if (!seen(r, "end_size"))
@@ -235,22 +239,51 @@ static int set_value(EffectRecord *e, const Key *key, char *value)
     return 1;
 }
 
-/* An issue with the name of a key. A name with other characters is not shown, because a log must not take control bytes from a file. */
-static void key_issue(Reader *r, int number, const char *what, const char *name)
+/* The words after "expected" for the value of a key. */
+static void expected_value(const Key *key, char *out, size_t size)
 {
-    char text[ITEM_ISSUE_TEXT_SIZE];
+    switch (key->type) {
+    case KEY_FLOAT:
+    case KEY_INT:
+        message_range(out, size, key->min, key->max, key->type == KEY_INT);
+        break;
+    case KEY_VEC3:
+        message_vec3(out, size, -key->max, key->max);
+        break;
+    case KEY_NAME:
+        snprintf(out, size, "%s", MESSAGE_EXPECT_FILE);
+        break;
+    case KEY_REF:
+        snprintf(out, size, "%s", LOOK_EXPECT_REF);
+        break;
+    case KEY_MODEL:
+        snprintf(out, size, "%s, %s or %s", MESSAGE_EXPECT_FILE, EFFECT_MODEL_CASING, EFFECT_MODEL_DEBRIS);
+        break;
+    case KEY_POINT:
+        snprintf(out, size, "the name of a point");
+        break;
+    case KEY_WITH:
+        snprintf(out, size, "1 to %d effect names with commas between them", EFFECT_WITH_MAX);
+        break;
+    }
+}
 
-    if (sr_name_ok(name))
-        snprintf(text, sizeof text, "%s \"%.40s\"", what, name);
-    else
-        snprintf(text, sizeof text, "%s", what);
-    issue(r, number, text);
+/* The issue of a key that the reader does not know, with the closest key that it knows. */
+static void unknown_key(char *out, size_t size, const char *name)
+{
+    MessageMatch match;
+    int k;
+
+    message_match_start(&match, name);
+    for (k = 0; k < KEY_COUNT; k++)
+        message_match_add(&match, keys[k].name);
+    message_name(out, size, "unknown key", name, &match);
 }
 
 static void read_line(Reader *r, char *line, int number)
 {
-    char *s = trim(line), *eq, *name;
-    char text[ITEM_ISSUE_TEXT_SIZE];
+    char *s = trim(line), *eq, *name, *value;
+    char text[ITEM_ISSUE_TEXT_SIZE], shown[MESSAGE_SHOWN_SIZE], expected[128];
     int k;
 
     if (*s == 0 || *s == ';' || *s == '#')
@@ -260,21 +293,26 @@ static void read_line(Reader *r, char *line, int number)
 
         finish(r);
         start(r, number);
-        if (n > 2 && s[n - 1] == ']') {
-            s[n - 1] = 0;
-            if (name_ok(s + 1)) {
-                strcpy(r->cur.name, s + 1);
-                return;
-            }
+        if (n < 3 || s[n - 1] != ']') {
+            message_invalid(text, sizeof text, "section header", s, MESSAGE_EXPECT_HEADER);
+            issue(r, number, text);
+            return;
         }
-        issue(r, number, "invalid section name");
+        s[n - 1] = 0;
+        if (!name_ok(s + 1)) {
+            message_invalid(text, sizeof text, "section name", s + 1, MESSAGE_EXPECT_NAME);
+            issue(r, number, text);
+            return;
+        }
+        strcpy(r->cur.name, s + 1);
         return;
     }
     if (!r->open || r->bad)
         return;
     eq = strchr(s, '=');
     if (eq == NULL) {
-        issue(r, number, "expected key=value");
+        message_invalid(text, sizeof text, "line", s, MESSAGE_EXPECT_LINE);
+        issue(r, number, text);
         return;
     }
     *eq = 0;
@@ -283,16 +321,22 @@ static void read_line(Reader *r, char *line, int number)
         if (equal_no_case(keys[k].name, name))
             break;
     if (k == KEY_COUNT) {
-        key_issue(r, number, "unknown key", name);
+        unknown_key(text, sizeof text, name);
+        issue(r, number, text);
         return;
     }
     if (r->seen & (1ul << k)) {
-        key_issue(r, number, "duplicate key", name);
+        message_name(text, sizeof text, "duplicate key", name, NULL);
+        issue(r, number, text);
         return;
     }
     r->seen |= 1ul << k;
-    if (!set_value(&r->cur, &keys[k], trim(eq + 1))) {
-        snprintf(text, sizeof text, "invalid value for \"%s\"", keys[k].name);
+    value = trim(eq + 1);
+    /* A list loses its commas when it is read. */
+    message_shown(shown, value);
+    if (!set_value(&r->cur, &keys[k], value)) {
+        expected_value(&keys[k], expected, sizeof expected);
+        message_value(text, sizeof text, keys[k].name, shown, expected);
         issue(r, number, text);
     }
 }
@@ -349,7 +393,7 @@ const char *effect_records_check(const char *text, size_t length, char *why, siz
         return "file too large";
     if (parse.issue_count > 0) {
         if (why != NULL && why_size > 0)
-            snprintf(why, why_size, "line %d: [%s] %s", issues[0].line, issues[0].section, issues[0].text);
+            message_line(why, why_size, issues[0].line, issues[0].section, issues[0].text);
         return "invalid section";
     }
     return added == 0 ? "file has no sections" : NULL;

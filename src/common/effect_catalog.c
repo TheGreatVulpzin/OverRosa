@@ -26,7 +26,7 @@ static int equal_no_case(const char *a, const char *b)
 static void note(EffectCatalog *catalog, const ItemSource *source, const char *text)
 {
     if (catalog->issue_count < EFFECT_CATALOG_ISSUES)
-        snprintf(catalog->issues[catalog->issue_count], sizeof catalog->issues[0], "%s: %s: %s", source->mod, source->file, text);
+        message_file(catalog->issues[catalog->issue_count], sizeof catalog->issues[0], source->mod, source->file, text);
     catalog->issue_count++;
 }
 
@@ -45,7 +45,7 @@ static void add_file(EffectCatalog *catalog, const ItemSource *source, const cha
     for (i = 0; i < parse.issue_count; i++) {
         char why[ITEM_ISSUE_TEXT_SIZE + ITEM_RECORD_NAME_SIZE + 24];
 
-        snprintf(why, sizeof why, "line %d: [%s] %s", issues[i].line, issues[i].section, issues[i].text);
+        message_line(why, sizeof why, issues[i].line, issues[i].section, issues[i].text);
         note(catalog, source, why);
     }
     for (i = 0; i < added; i++) {
@@ -97,6 +97,11 @@ int effect_catalog_find(const EffectCatalog *catalog, const char *mod, const cha
         if (equal_no_case(catalog->entries[i].mod, mod) && equal_no_case(catalog->entries[i].record.name, name))
             return i;
     return -1;
+}
+
+const char *effect_base_name(int number)
+{
+    return base_names[number];
 }
 
 int effect_catalog_resolve(const EffectCatalog *catalog, const char *mod, const char *ref)

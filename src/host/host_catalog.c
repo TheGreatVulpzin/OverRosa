@@ -285,7 +285,7 @@ static int file_add(Scan *scan, const char *relative, const char *full)
     /* A file with chunks is read only by API 2. The mod must say so, or an older client would take the file for a broken one. */
     if (uses_api_two(relative, data, size) && mod->min_api < 2) {
         free(data);
-        issue(scan->catalog, "%s: %s: this file version needs min_api=2 in mod.ini", mod->folder, relative);
+        issue(scan->catalog, "%s: %s: requires min_api=2 in mod.ini", mod->folder, relative);
         return 0;
     }
     if (scan->deep) {
@@ -296,7 +296,7 @@ static int file_add(Scan *scan, const char *relative, const char *full)
             char text[HOST_ISSUE_SIZE];
 
             free(data);
-            snprintf(text, sizeof text, "%s: %s: %s", mod->folder, relative, problem);
+            message_file(text, sizeof text, mod->folder, relative, problem);
             issue(scan->catalog, "%s", text, "");
             return 0;
         }
@@ -503,6 +503,30 @@ static void apply_url_override(HostCatalog *catalog, HostMod *mod, const HostMod
 }
 
 /* Read the manifest and the files of one folder. Return 1 when the mod joins the catalog. */
+/* Read mod.ini and check its values. "text" is changed. Return 1, or 0 with the reason in "why". */
+static int manifest_ok(char *text, ModManifest *manifest, const char *folder, char *why, size_t why_size)
+{
+    if (!mod_manifest_parse(text, manifest)) {
+        snprintf(why, why_size, "id, name or version too long (max %d, %d and %d bytes)", (int)sizeof manifest->id - 1,
+                 (int)sizeof manifest->name - 1, (int)sizeof manifest->version - 1);
+    } else if (manifest->id[0] == 0 || manifest->name[0] == 0 || manifest->version[0] == 0) {
+        message_name(why, why_size, "missing key", manifest->id[0] == 0 ? "id" : manifest->name[0] == 0 ? "name" : "version", NULL);
+    } else if (strcmp(manifest->id, folder) != 0) {
+        char expected[MESSAGE_NAME_SIZE];
+
+        snprintf(expected, sizeof expected, "the folder name \"%s\"", folder);
+        message_value(why, why_size, "id", manifest->id, expected);
+    } else if (manifest->min_api < 1) {
+        snprintf(why, why_size, "min_api: missing or invalid value, expected a whole number from 1 to 1000");
+    } else if (!host_text_ok(manifest->name) || !host_text_ok(manifest->version)) {
+        message_value(why, why_size, host_text_ok(manifest->name) ? "version" : "name",
+                      host_text_ok(manifest->name) ? manifest->version : manifest->name, "UTF-8 text with no control characters");
+    } else {
+        return 1;
+    }
+    return 0;
+}
+
 static int mod_add(HostCatalog *catalog, const HostFs *fs, const OfferLimits *limits, const char *folder_name, int deep,
                    const HostModOverride *overrides, int override_count)
 {
@@ -511,7 +535,7 @@ static int mod_add(HostCatalog *catalog, const HostFs *fs, const OfferLimits *li
     ModManifest manifest;
     unsigned char *ini;
     size_t ini_size;
-    char path[OFFER_PATH_SIZE], text[INI_SIZE];
+    char path[OFFER_PATH_SIZE], text[INI_SIZE], problem[MESSAGE_SIZE];
     EntryList root;
     int i, has_scripts = 0;
 
@@ -529,16 +553,12 @@ static int mod_add(HostCatalog *catalog, const HostFs *fs, const OfferLimits *li
     memcpy(text, ini, ini_size);
     text[ini_size] = 0;
     free(ini);
-    if (!mod_manifest_parse(text, &manifest) || strcmp(manifest.id, folder_name) != 0 || manifest.min_api < 1) {
-        issue(catalog, "%s: invalid mod.ini (check id, name, version and min_api)", folder_name, "");
+    if (!manifest_ok(text, &manifest, folder_name, problem, sizeof problem)) {
+        issue(catalog, "%s: mod.ini: %s", folder_name, problem);
         return 0;
     }
     if (manifest.min_api > ASSET_API) {
-        issue(catalog, "%s: requires a newer version of OverRosa", folder_name, "");
-        return 0;
-    }
-    if (!host_text_ok(manifest.name) || !host_text_ok(manifest.version) || manifest.name[0] == 0 || manifest.version[0] == 0) {
-        issue(catalog, "%s: mod.ini: name or version is empty or not valid UTF-8", folder_name, "");
+        issue(catalog, "%s: mod.ini: min_api: requires a newer version of OverRosa", folder_name, "");
         return 0;
     }
     snprintf(path, sizeof path, "%s/%s", catalog->root, folder_name);
@@ -609,7 +629,7 @@ static int mod_add(HostCatalog *catalog, const HostFs *fs, const OfferLimits *li
             mod->required = override->required;
     }
     if (mod->sim && !mod->required) {
-        issue(catalog, "%s: this mod changes the game, so mod.ini needs required=1", folder_name, "");
+        issue(catalog, "%s: mod.ini: missing required=1, the mod has files that change the game", folder_name, "");
         free(mod->files);
         memset(mod, 0, sizeof *mod);
         return 0;

@@ -594,7 +594,7 @@ static void test_api_two(void)
     ini("plain", "required=1\n");
     disk_file("mods/plain/data/building/shop.sbb", version_10, 4, 472);
     count = host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 1, NULL, 0);
-    check("api two: a version 11 file in a mod with min_api 1 is left out", has_issue(&catalog, "needs min_api=2"));
+    check("api two: a version 11 file in a mod with min_api 1 is left out", has_issue(&catalog, "requires min_api=2"));
     check("api two: the mods that remain are new and plain", count == 2 && strcmp(catalog.mods[0].id, "new") == 0 &&
                                                                  strcmp(catalog.mods[1].id, "plain") == 0);
     check("api two: min_api is kept", count == 2 && catalog.mods[0].min_api == 2 && catalog.mods[1].min_api == 1);
@@ -639,11 +639,11 @@ static void test_refs(void)
     host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0);
     host_refs_check(&catalog, &fake_fs, "mods");
     check("refs: the mod stays, and each wrong name is told", catalog.mod_count == 2 && catalog.warning_count == 5);
-    check("refs: a file of another mod does not count", has_warning(&catalog, "refs.typo: [shot] sound: sound \"pop\" not found"));
-    check("refs: an effect", has_warning(&catalog, "refs.typo: [gun] on_fire: effect \"shoot\" not found"));
+    check("refs: a file of another mod does not count", has_warning(&catalog, "refs.typo: [shot] sound: sound \"pop\" not found, expected sound/pop.wav"));
+    check("refs: an effect", has_warning(&catalog, "refs.typo: [gun] on_fire: effect \"shoot\" not found, did you mean \"shot\"?"));
     check("refs: an effect of the base", has_warning(&catalog, "refs.typo: [shot] on_end: effect \"base:car\" not found"));
-    check("refs: a texture of an item", has_warning(&catalog, "refs.typo: [knife] texture: texture \"stel\" not found"));
-    check("refs: a model of a wheel", has_warning(&catalog, "refs.typo: [car] wheel_model: model \"whel\" not found"));
+    check("refs: a texture of an item", has_warning(&catalog, "refs.typo: [knife] texture: texture \"stel\" not found, expected texture/stel.png or .dds"));
+    check("refs: a model of a wheel", has_warning(&catalog, "refs.typo: [car] wheel_model: model \"whel\" not found, expected model/whel.csm"));
     host_catalog_free(&catalog);
 }
 

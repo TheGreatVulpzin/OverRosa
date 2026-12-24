@@ -33,12 +33,27 @@ The rules for the map files are in `src/common/map_check.c`. They are as strict 
 
 A file in a slot folder with a name that the base game does not use is a new file: `sound/<name>.wav`, `texture/<name>.png` and `model/<name>.csm`. The tool checks it with the same rules as a file that replaces a slot. The client gives it a number of a registry (`modular.md`, S1), and a server names it by the key `<mod id>:<name>`. A name has the rules of a mod id and no space. A file with the name of a base slot replaces that slot and gets no number.
 
+## The messages
+
+Every message about a mod has one form: the mod, the file and the line, the section, the key, the problem, and one hint at the end. A part that does not apply is not there.
+
+```
+skipped: demo.guns: content/demo_guns.ini:12: [nail_gun] ammo: invalid value "2000", expected a whole number from 0 to 1000
+skipped: demo.guns: content/demo_guns.ini:31: [toy_shot] unknown key "volum", did you mean "volume"?
+```
+
+- `expected ...` comes with a wrong value. It says what the key takes.
+- `did you mean "..."?` comes with a wrong name, only when a name is near. The tool never changes the file.
+
+`src/common/mod_message.c` makes these texts, and the server prints the same ones.
+
 ## The warnings
 
 A line `warning:` names a sound, a texture, a model or an effect that a record uses and that does not exist. The mod is ready, and the game shows its own look in that place. The line has the mod, the section and the key.
 
 ```
-warning: demo.guns: [nail_gun] on_fire: effect "nail_shoot" not found
+warning: demo.guns: [toy_gun] on_load: effect "toy_reloa" not found, did you mean "toy_reload"?
+warning: demo.guns: [toy_shot] sound: sound "bang" not found, expected sound/bang.wav
 ```
 
 An effect of another mod (`<mod id>:<name>`) also gives a warning when that mod is not in the same folder.

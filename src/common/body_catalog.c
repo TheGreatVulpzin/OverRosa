@@ -10,7 +10,7 @@
 static void note(BodyCatalog *catalog, const char *mod, const char *file, const char *text)
 {
     if (catalog->issue_count < BODY_CATALOG_ISSUES)
-        snprintf(catalog->issues[catalog->issue_count], sizeof catalog->issues[0], "%s: %s: %s", mod, file, text);
+        message_file(catalog->issues[catalog->issue_count], sizeof catalog->issues[0], mod, file, text);
     catalog->issue_count++;
 }
 
@@ -59,7 +59,7 @@ int body_catalog_build(BodyCatalog *catalog, const ItemSource *sources, int coun
         for (k = 0; k < parse.issue_count && k < BODY_CATALOG_ISSUES; k++) {
             char why[BODY_ISSUE_TEXT_SIZE + BODY_RECORD_NAME_SIZE + 24];
 
-            snprintf(why, sizeof why, "line %d: [%s] %s", issues[k].line, issues[k].section, issues[k].text);
+            message_line(why, sizeof why, issues[k].line, issues[k].section, issues[k].text);
             note(catalog, sources[s].mod, sources[s].file, why);
         }
         for (r = 0; r < added; r++) {

@@ -152,87 +152,129 @@ static float distance(const float *a, const float *b)
     return sqrtf(x * x + y * y + z * z);
 }
 
+/* Write a rule of a list of the body: "<key>: <problem>". Return 1. */
+static int shape_wrong(char *why, size_t why_size, char kind, int index, const char *problem)
+{
+    snprintf(why, why_size, "%c%d: %s", kind, index, problem);
+    return 1;
+}
+
 /* The rules of the body of the base "custom": every index is inside the list, no bond has a length that the solver cannot hold, and
- * the lists have the sizes that the object needs. The numbers of a key have their own limits (read_shape_key). */
-static const char *shape_problem(const Reader *r)
+ * the lists have the sizes that the object needs. The numbers of a key have their own limits (read_shape_key). Return 1 and fill "why" when
+ * a rule fails. */
+static int shape_problem(const Reader *r, char *why, size_t why_size)
 {
     const VehicleShape *sh = &r->cur.shape;
     int i, k;
 
-    if (sh->particle_count < 4)
-        return "base=custom needs at least 4 particles";
-    if (sh->bond_count < 3 || sh->face_count < 1)
-        return "base=custom needs at least 3 bonds and 1 face";
-    if (r->cur.mass <= 0.0f)
-        return "base=custom requires \"mass\"";
-    if (r->cur.frame > sh->particle_count)
-        return "\"frame\" is larger than the number of particles";
+    if (sh->particle_count < 4 || sh->bond_count < 3 || sh->face_count < 1) {
+        snprintf(why, why_size, "base: custom requires at least 4 particles, 3 bonds and 1 face");
+        return 1;
+    }
+    if (r->cur.mass <= 0.0f) {
+        snprintf(why, why_size, "missing key \"mass\"");
+        return 1;
+    }
+    if (r->cur.frame > sh->particle_count) {
+        snprintf(why, why_size, "frame: invalid value \"%d\", expected a whole number from 4 to %d", r->cur.frame, sh->particle_count);
+        return 1;
+    }
     for (i = 0; i < sh->bond_count; i++) {
         const int a = sh->bond[i][0], b = sh->bond[i][1];
 
-        if (a >= sh->particle_count || b >= sh->particle_count || a == b)
-            return "bond uses an invalid particle";
+        if (a >= sh->particle_count || b >= sh->particle_count)
+            return shape_wrong(why, why_size, 'b', i, "particle not found");
+        if (a == b)
+            return shape_wrong(why, why_size, 'b', i, "duplicate particle");
         if (distance(sh->particle[a], sh->particle[b]) < 0.1f)
-            return "bond is shorter than 0.1";
+            return shape_wrong(why, why_size, 'b', i, "bond too short (min 0.1)");
     }
     for (i = 0; i < sh->face_count; i++) {
         const VehicleFace *f = &sh->face[i];
+        const char kind = f->corners == 4 ? 'f' : 't';
 
         for (k = 0; k < f->corners; k++) {
             int j;
 
             if (f->v[k] >= sh->particle_count)
-                return "face uses an invalid particle";
+                return shape_wrong(why, why_size, kind, i, "particle not found");
             for (j = 0; j < k; j++)
                 if (f->v[j] == f->v[k])
-                    return "face uses the same particle twice";
+                    return shape_wrong(why, why_size, kind, i, "duplicate particle");
         }
     }
     for (i = 0; i < sh->wheel_count; i++) {
         const VehicleWheel *w = &sh->wheel[i];
 
-        if (w->a >= sh->particle_count || w->b >= sh->particle_count || w->a == w->b)
-            return "wheel uses an invalid particle";
+        if (w->a >= sh->particle_count || w->b >= sh->particle_count)
+            return shape_wrong(why, why_size, 'w', i, "particle not found");
+        if (w->a == w->b)
+            return shape_wrong(why, why_size, 'w', i, "duplicate particle");
         if (distance(sh->particle[w->a], sh->particle[w->b]) < 0.1f)
-            return "wheel particles are too close together";
+            return shape_wrong(why, why_size, 'w', i, "particles too close (min 0.1)");
     }
-    return NULL;
+    return 0;
 }
 
-/* A rule between keys: the text of the problem, or NULL. */
-static const char *record_problem(const Reader *r)
+/* Write "<key>: <problem>" for the first of the keys that came. Return 1 when one came. */
+static int key_rule(const Reader *r, const char *const *names, size_t count, const char *problem, char *why, size_t why_size)
 {
+    size_t k;
+
+    for (k = 0; k < count; k++)
+        if (has_key(r, names[k])) {
+            snprintf(why, why_size, "%s: %s", names[k], problem);
+            return 1;
+        }
+    return 0;
+}
+
+#define COUNT(list) (sizeof(list) / sizeof(list)[0])
+
+/* The rules between keys. Return 1 and fill "why" when a rule fails. */
+static int record_problem(const Reader *r, char *why, size_t why_size)
+{
+    static const char *const size_key[] = {"size"};
+    static const char *const cabin_body[] = {"cabin", "body"};
+    static const char *const sold[] = {"shop", "traffic"};
+    static const char *const engine[] = {"power", "shop", "traffic"};
+    static const char *const base_only[] = {"size", "cabin", "body", "wheel_mass", "wheel_radius", "axle_front", "axle_rear", "wheel_ride"};
+    static const char *const custom_only[] = {"frame", "state", "axle_width", "wheelbase"};
     float scale[3];
     const int custom = r->cur.base == VEHICLE_BASE_CUSTOM;
     const VehicleShape *sh = &r->cur.shape;
-    static const char *const base_only[] = {"size", "cabin", "body", "wheel_mass", "wheel_radius", "axle_front", "axle_rear", "wheel_ride"};
-    static const char *const custom_only[] = {"frame", "state", "axle_width", "wheelbase"};
-    size_t k;
 
-    if (has_key(r, "size") && has_key(r, "scale"))
-        return "\"size\" and \"scale\" cannot be used together";
-    if (r->cur.base >= VEHICLE_BASE_CARS && !custom && (has_key(r, "cabin") || has_key(r, "body")))
-        return "\"cabin\" and \"body\" only work with a car base";
+    if (has_key(r, "scale") && key_rule(r, size_key, 1, "cannot be used with scale", why, why_size))
+        return 1;
+    if (r->cur.base >= VEHICLE_BASE_CARS && !custom && key_rule(r, cabin_body, COUNT(cabin_body), "requires a car base, not a van", why, why_size))
+        return 1;
     if (custom) {
-        for (k = 0; k < sizeof base_only / sizeof base_only[0]; k++)
-            if (has_key(r, base_only[k]))
-                return "size, cabin, body, wheel and axle keys do not work with base=custom";
-        if ((has_key(r, "shop") || has_key(r, "traffic")) && r->cur.state != 1)
-            return "\"shop\" and \"traffic\" require state=1";
-        return shape_problem(r);
+        if (key_rule(r, base_only, COUNT(base_only), "cannot be used with base=custom", why, why_size))
+            return 1;
+        if (r->cur.state != 1 && key_rule(r, sold, COUNT(sold), "requires state=1", why, why_size))
+            return 1;
+        return shape_problem(r, why, why_size);
     }
-    for (k = 0; k < sizeof custom_only / sizeof custom_only[0]; k++)
-        if (has_key(r, custom_only[k]))
-            return "frame, state, axle_width and wheelbase require base=custom";
-    if (r->cur.base == VEHICLE_BASE_TRAILER && (has_key(r, "power") || has_key(r, "shop") || has_key(r, "traffic")))
-        return "\"power\", \"shop\" and \"traffic\" do not work with a trailer";
-    if (sh->particle_count + sh->bond_count + sh->face_count + sh->wheel_count + sh->seat_count > 0)
-        return "particles, bonds, faces, wheels and seats require base=custom";
-    if (r->cur.mass > 0.0f && r->cur.mass < 100.0f)
-        return "\"mass\" must be at least 100";
-    if (!vehicle_record_scale(&r->cur, scale))
-        return "size out of range for this base";
-    return NULL;
+    if (key_rule(r, custom_only, COUNT(custom_only), "requires base=custom", why, why_size))
+        return 1;
+    if (r->cur.base == VEHICLE_BASE_TRAILER && key_rule(r, engine, COUNT(engine), "cannot be used with base=trailer", why, why_size))
+        return 1;
+    if (sh->particle_count + sh->bond_count + sh->face_count + sh->wheel_count + sh->seat_count > 0) {
+        snprintf(why, why_size, "particles, bonds, faces, wheels and seats require base=custom");
+        return 1;
+    }
+    if (r->cur.mass > 0.0f && r->cur.mass < 100.0f) {
+        snprintf(why, why_size, "mass: invalid value \"%g\", expected a number from 100 to 20000", (double)r->cur.mass);
+        return 1;
+    }
+    if (!vehicle_record_scale(&r->cur, scale)) {
+        const float *size = vehicle_base_size[r->cur.base];
+
+        snprintf(why, why_size, "size: out of range for base=%s, expected %g, %g, %g to %g, %g, %g", vehicle_base_names[r->cur.base],
+                 size[0] * SCALE_MIN, size[1] * SCALE_MIN, size[2] * SCALE_MIN, size[0] * SCALE_MAX, size[1] * SCALE_MAX, size[2] * SCALE_MAX);
+        return 1;
+    }
+    return 0;
 }
 
 static void finish(Reader *r)
@@ -254,9 +296,9 @@ static void finish(Reader *r)
             return;
         }
     {
-        const char *why = record_problem(r);
+        char why[VEHICLE_ISSUE_TEXT_SIZE];
 
-        if (why != NULL) {
+        if (record_problem(r, why, sizeof why)) {
             issue(parse, r->line, r->section, why);
             return;
         }
@@ -317,11 +359,41 @@ static int title_ok(const char *text)
     return 1;
 }
 
+/* The words after "expected" for the value of a key. */
+static void expected_value(const Key *key, char *out, size_t size)
+{
+    switch (key->type) {
+    case KEY_FLOAT:
+    case KEY_INT:
+    case KEY_BOOL:
+        message_range(out, size, key->min, key->max, key->type != KEY_FLOAT);
+        break;
+    case KEY_VEC3:
+        message_vec3(out, size, key->min, key->max);
+        break;
+    case KEY_NAME:
+        snprintf(out, size, "%s", MESSAGE_EXPECT_FILE);
+        break;
+    case KEY_SHOP:
+        snprintf(out, size, "%s", MESSAGE_EXPECT_SHOP);
+        break;
+    case KEY_TITLE:
+        message_text(out, size, VEHICLE_RECORD_TITLE_SIZE - 1);
+        break;
+    case KEY_BASE:
+        message_list(out, size, vehicle_base_names, VEHICLE_BASES);
+        break;
+    }
+}
+
 static void set_value(Reader *r, const Key *key, int index, char *value)
 {
     char *base = (char *)&r->cur + key->offset;
+    char shown[MESSAGE_SHOWN_SIZE];
     double v;
 
+    /* A list loses its commas when it is read. */
+    message_shown(shown, value);
     switch (key->type) {
     case KEY_FLOAT:
         if (!read_number(value, key->min, key->max, &v))
@@ -396,9 +468,10 @@ static void set_value(Reader *r, const Key *key, int index, char *value)
     r->cur.tune |= key->tune;
     return;
 bad_value: {
-    char text[VEHICLE_ISSUE_TEXT_SIZE];
+    char text[VEHICLE_ISSUE_TEXT_SIZE], expected[128];
 
-    snprintf(text, sizeof text, "invalid value for \"%s\"", key->name);
+    expected_value(key, expected, sizeof expected);
+    message_value(text, sizeof text, key->name, shown, expected);
     issue(r->parse, r->key_line, r->section, text);
     r->bad = 1;
 }
@@ -440,6 +513,26 @@ static int whole(double v, double max)
     return v == floor(v) && v >= 0.0 && v <= max;
 }
 
+/* One of the lists of a custom body: how many entries it has and can have, and what an entry looks like. */
+typedef struct ShapeList {
+    int count, most;
+    const char *what;
+    const char *expected;
+} ShapeList;
+
+static ShapeList shape_list(const VehicleShape *sh, char kind)
+{
+    const ShapeList particles = {sh->particle_count, VEHICLE_SHAPE_PARTICLES, "particles", "x, y, z from -16 to 16 and a mass from 0.1 to 1000"};
+    const ShapeList bonds = {sh->bond_count, VEHICLE_SHAPE_BONDS, "bonds", "two particle numbers"};
+    const ShapeList quads = {sh->face_count, VEHICLE_SHAPE_FACES, "faces", "4 particle numbers, armor from 0.1 to 64, window 0 or 1"};
+    const ShapeList triangles = {sh->face_count, VEHICLE_SHAPE_FACES, "faces", "3 particle numbers, armor from 0.1 to 64, window 0 or 1"};
+    const ShapeList wheels = {sh->wheel_count, VEHICLE_SHAPE_WHEELS, "wheels",
+                              "2 particle numbers, place 0 to 1, radius 0.2 to 1, mass 4 to 200, ride -1 to 1"};
+    const ShapeList seats = {sh->seat_count, VEHICLE_SHAPE_SEATS, "seats", "three numbers x, y, z from -16 to 16"};
+
+    return kind == 'p' ? particles : kind == 'b' ? bonds : kind == 'f' ? quads : kind == 't' ? triangles : kind == 'w' ? wheels : seats;
+}
+
 /* A key of the body of a custom car: a letter and a number. p particle (x, y, z, mass), b bond (a, b), f quad face (4 particles,
  * armor, window), t triangle face (3 particles, armor, window), w wheel (a, b, where on the line, radius, mass, ride) and s seat
  * (x, y, z). The number is the place in the list, and the lists have no gap: the first key is 0. Return 1 when the name is such a
@@ -451,21 +544,32 @@ static int read_shape_key(Reader *r, const char *name, char *value, int number)
     double v[8];
     int n, index, k, ok = 0;
     char *end;
+    char text[VEHICLE_ISSUE_TEXT_SIZE], shown[MESSAGE_SHOWN_SIZE];
+    ShapeList list;
 
     if (strchr("pbftws", kind) == NULL || name[1] == 0)
         return 0;
     for (k = 1; name[k] != 0; k++)
         if (name[k] < '0' || name[k] > '9')
             return 0;
-    if (k > 4)
+    message_shown(shown, value);
+    list = shape_list(sh, kind);
+    index = k > 4 ? -1 : (int)strtol(name + 1, &end, 10);
+    if (index != list.count) {
+        snprintf(text, sizeof text, "%s: out of order, expected %c%d", name, kind, list.count);
         goto bad;
-    index = (int)strtol(name + 1, &end, 10);
+    }
+    if (list.count >= list.most) {
+        snprintf(text, sizeof text, "%s: too many %s (max %d)", name, list.what, list.most);
+        goto bad;
+    }
+    message_value(text, sizeof text, name, shown, list.expected);
     n = read_list(value, v, 8);
     if (n < 0)
         goto bad;
     switch (kind) {
     case 'p':
-        ok = index == sh->particle_count && sh->particle_count < VEHICLE_SHAPE_PARTICLES && n == 4 && in_range(v[0], -16, 16) &&
+        ok = n == 4 && in_range(v[0], -16, 16) &&
              in_range(v[1], -16, 16) && in_range(v[2], -16, 16) && in_range(v[3], 0.1, 1000);
         if (ok) {
             for (k = 0; k < 4; k++)
@@ -474,7 +578,7 @@ static int read_shape_key(Reader *r, const char *name, char *value, int number)
         }
         break;
     case 'b':
-        ok = index == sh->bond_count && sh->bond_count < VEHICLE_SHAPE_BONDS && n == 2 && whole(v[0], VEHICLE_SHAPE_PARTICLES - 1) &&
+        ok = n == 2 && whole(v[0], VEHICLE_SHAPE_PARTICLES - 1) &&
              whole(v[1], VEHICLE_SHAPE_PARTICLES - 1);
         if (ok) {
             sh->bond[index][0] = (unsigned char)v[0];
@@ -486,7 +590,7 @@ static int read_shape_key(Reader *r, const char *name, char *value, int number)
     case 't': {
         const int corners = kind == 'f' ? 4 : 3;
 
-        ok = index == sh->face_count && sh->face_count < VEHICLE_SHAPE_FACES && n == corners + 2 && in_range(v[corners], 0.1, 64) &&
+        ok = n == corners + 2 && in_range(v[corners], 0.1, 64) &&
              whole(v[corners + 1], 1);
         for (k = 0; ok && k < corners; k++)
             ok = whole(v[k], VEHICLE_SHAPE_PARTICLES - 1);
@@ -503,7 +607,7 @@ static int read_shape_key(Reader *r, const char *name, char *value, int number)
         break;
     }
     case 'w':
-        ok = index == sh->wheel_count && sh->wheel_count < VEHICLE_SHAPE_WHEELS && n == 6 && whole(v[0], VEHICLE_SHAPE_PARTICLES - 1) &&
+        ok = n == 6 && whole(v[0], VEHICLE_SHAPE_PARTICLES - 1) &&
              whole(v[1], VEHICLE_SHAPE_PARTICLES - 1) && in_range(v[2], 0, 1) && in_range(v[3], 0.2, 1) && in_range(v[4], 4, 200) &&
              in_range(v[5], -1, 1);
         if (ok) {
@@ -519,7 +623,7 @@ static int read_shape_key(Reader *r, const char *name, char *value, int number)
         }
         break;
     case 's':
-        ok = index == sh->seat_count && sh->seat_count < VEHICLE_SHAPE_SEATS && n == 3 && in_range(v[0], -16, 16) &&
+        ok = n == 3 && in_range(v[0], -16, 16) &&
              in_range(v[1], -16, 16) && in_range(v[2], -16, 16);
         if (ok) {
             for (k = 0; k < 3; k++)
@@ -530,30 +634,34 @@ static int read_shape_key(Reader *r, const char *name, char *value, int number)
     }
     if (ok)
         return 1;
-bad : {
-    char text[VEHICLE_ISSUE_TEXT_SIZE];
-
-    snprintf(text, sizeof text, "\"%s\" is invalid or out of order", name);
+bad:
     issue(r->parse, number, r->section, text);
     r->bad = 1;
-}
     return 1;
 }
 
-/* An issue with the name of a key. A name with other characters is not shown, because a log must not take control bytes from a file. */
-static void key_issue(Reader *r, int number, const char *what, const char *name)
+/* The issue of a key that the reader does not know, with the closest key that it knows. */
+static void unknown_key(char *out, size_t size, const char *name)
 {
-    char text[VEHICLE_ISSUE_TEXT_SIZE];
+    MessageMatch match;
+    int k;
 
-    if (sr_name_ok(name))
-        snprintf(text, sizeof text, "%s \"%.40s\"", what, name);
-    else
-        snprintf(text, sizeof text, "%s", what);
+    message_match_start(&match, name);
+    for (k = 0; k < KEY_COUNT; k++)
+        message_match_add(&match, keys[k].name);
+    message_name(out, size, "unknown key", name, &match);
+}
+
+/* An issue of the section that is open. The rest of the section is not read. */
+static void wrong(Reader *r, int number, const char *text)
+{
     issue(r->parse, number, r->section, text);
+    r->bad = 1;
 }
 
 static void read_line(Reader *r, char *line, int number)
 {
+    char text[VEHICLE_ISSUE_TEXT_SIZE];
     VehicleParse *parse = r->parse;
     char *s = trim(line), *eq, *name, *value;
     int k;
@@ -570,14 +678,16 @@ static void read_line(Reader *r, char *line, int number)
         r->section[0] = 0;
         if (s[n - 1] != ']' || n < 3 || n - 2 >= sizeof r->section) {
             r->bad = 1;
-            issue(parse, number, "", "invalid section header");
+            message_invalid(text, sizeof text, "section header", s, MESSAGE_EXPECT_HEADER);
+            issue(parse, number, "", text);
             return;
         }
         s[n - 1] = 0;
         s++;
         if (!name_ok(s)) {
             r->bad = 1;
-            issue(parse, number, "", "invalid section name");
+            message_invalid(text, sizeof text, "section name", s, MESSAGE_EXPECT_NAME);
+            issue(parse, number, "", text);
             return;
         }
         strcpy(r->section, s);
@@ -591,8 +701,8 @@ static void read_line(Reader *r, char *line, int number)
         return;
     eq = strchr(s, '=');
     if (eq == NULL) {
-        r->bad = 1;
-        issue(parse, number, r->section, "expected key=value");
+        message_invalid(text, sizeof text, "line", s, MESSAGE_EXPECT_LINE);
+        wrong(r, number, text);
         return;
     }
     *eq = 0;
@@ -604,13 +714,13 @@ static void read_line(Reader *r, char *line, int number)
     if (k == KEY_COUNT) {
         if (read_shape_key(r, name, value, number))
             return;
-        r->bad = 1;
-        key_issue(r, number, "unknown key", name);
+        unknown_key(text, sizeof text, name);
+        wrong(r, number, text);
         return;
     }
     if (r->seen & (1ul << k)) {
-        r->bad = 1;
-        key_issue(r, number, "duplicate key", name);
+        message_name(text, sizeof text, "duplicate key", name, NULL);
+        wrong(r, number, text);
         return;
     }
     if (parse->client && keys[k].server) {
@@ -618,8 +728,11 @@ static void read_line(Reader *r, char *line, int number)
         double v;
 
         if (!read_number(value, keys[k].min, keys[k].max, &v)) {
-            r->bad = 1;
-            key_issue(r, number, "invalid value for", name);
+            char expected[128];
+
+            expected_value(&keys[k], expected, sizeof expected);
+            message_value(text, sizeof text, keys[k].name, value, expected);
+            wrong(r, number, text);
             return;
         }
         r->seen |= 1ul << k;
@@ -698,7 +811,7 @@ const char *vehicle_records_check(const char *text, size_t length, char *why, si
         return "file too large";
     if (parse.issue_count > 0) {
         if (why != NULL && why_size > 0)
-            snprintf(why, why_size, "line %d: [%s] %s", issues[0].line, issues[0].section, issues[0].text);
+            message_line(why, why_size, issues[0].line, issues[0].section, issues[0].text);
         return "invalid section";
     }
     if (added == 0)

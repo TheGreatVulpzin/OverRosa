@@ -36,7 +36,7 @@ typedef struct ItemCatalog {
     /* 1 when the catalog refused every record because there were more than it holds. */
     int full;
     int issue_count;
-    char issues[ITEM_CATALOG_ISSUES][160];
+    char issues[ITEM_CATALOG_ISSUES][MESSAGE_SIZE + 128];
     ItemCatalogEntry entries[CONTENT_NEW_ITEM_TYPES];
 } ItemCatalog;
 

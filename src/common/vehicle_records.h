@@ -14,10 +14,11 @@
 #include <stddef.h>
 
 #include "content_limits.h"
+#include "mod_message.h"
 
 #define VEHICLE_RECORD_NAME_SIZE 64
 #define VEHICLE_RECORD_TITLE_SIZE 32
-#define VEHICLE_ISSUE_TEXT_SIZE 96
+#define VEHICLE_ISSUE_TEXT_SIZE MESSAGE_SIZE
 #define VEHICLE_FILE_MAX_SECTIONS 256
 /* The first 7 bases are cars of the 16 point builder, then the van, the minivan and the truck. */
 #define VEHICLE_BASE_CARS 7

@@ -22,7 +22,7 @@ typedef struct VehicleCatalog {
     /* 1 when the catalog refused every record because there were more than it holds. */
     int full;
     int issue_count;
-    char issues[VEHICLE_CATALOG_ISSUES][160];
+    char issues[VEHICLE_CATALOG_ISSUES][MESSAGE_SIZE + 128];
     VehicleCatalogEntry entries[CONTENT_NEW_VEHICLE_TYPES];
 } VehicleCatalog;
 

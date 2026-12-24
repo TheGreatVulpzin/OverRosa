@@ -8,10 +8,12 @@
 #include <stdint.h>
 
 #include "mod_manifest.h"
+#include "mod_message.h"
 #include "offer.h"
 
 #define HOST_MAX_ISSUES 24
-#define HOST_ISSUE_SIZE 160
+/* The room for the mod, the path of a file and a text of mod_message.h. */
+#define HOST_ISSUE_SIZE (MESSAGE_SIZE + 176)
 #define HOST_MAX_WARNINGS 24
 #define HOST_MAX_DEPTH 4
 

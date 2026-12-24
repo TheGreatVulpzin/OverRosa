@@ -103,7 +103,10 @@ static void walk_folder(Walk *walk)
             problem = host_content_ok(next.relative, data, size) ? host_content_reason(next.relative, data, size, why, sizeof why)
                                                                   : "wrong file type";
             if (problem != NULL) {
-                printf("invalid file: %s: %s\n", next.folder, problem);
+                char text[HOST_ISSUE_SIZE + OFFER_PATH_SIZE];
+
+                message_file(text, sizeof text, "", next.folder, problem);
+                printf("invalid file: %s\n", text);
                 walk->bad++;
             }
             free(data);

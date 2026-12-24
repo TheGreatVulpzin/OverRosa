@@ -43,6 +43,8 @@ common/media_check.c
 common/media_check.h
 common/mod_manifest.c
 common/mod_manifest.h
+common/mod_message.c
+common/mod_message.h
 common/name_rules.c
 common/offer.c
 common/offer.h

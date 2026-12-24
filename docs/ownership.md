@@ -62,6 +62,8 @@ Made by `tools/svs_manifest.py`. Do not edit by hand. A shared file changes only
 - `src/common/media_check.h`
 - `src/common/mod_manifest.c`
 - `src/common/mod_manifest.h`
+- `src/common/mod_message.c`
+- `src/common/mod_message.h`
 - `src/common/name_rules.c`
 - `src/common/offer.c`
 - `src/common/offer.h`

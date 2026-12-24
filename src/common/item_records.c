@@ -215,11 +215,41 @@ static int list_ok(const char *text)
     return 1;
 }
 
+/* The words after "expected" for the value of a key. */
+static void expected_value(const Key *key, char *out, size_t size)
+{
+    switch (key->type) {
+    case KEY_FLOAT:
+    case KEY_INT:
+    case KEY_BOOL:
+        message_range(out, size, key->min, key->max, key->type != KEY_FLOAT);
+        break;
+    case KEY_VEC3:
+        message_vec3(out, size, key->min, key->max);
+        break;
+    case KEY_NAME:
+        snprintf(out, size, "%s", MESSAGE_EXPECT_FILE);
+        break;
+    case KEY_SHOP:
+        snprintf(out, size, "%s", MESSAGE_EXPECT_SHOP);
+        break;
+    case KEY_TITLE:
+        message_text(out, size, ITEM_RECORD_TITLE_SIZE - 1);
+        break;
+    case KEY_LIST:
+        message_text(out, size, ITEM_RECORD_LIST_SIZE - 1);
+        break;
+    }
+}
+
 static void set_value(Reader *r, const Key *key, int index, char *value)
 {
     char *base = (char *)&r->cur + key->offset;
+    char shown[MESSAGE_SHOWN_SIZE];
     double v;
 
+    /* A list loses its commas when it is read. */
+    message_shown(shown, value);
     switch (key->type) {
     case KEY_FLOAT:
         if (!read_number(value, key->min, key->max, &v))
@@ -288,28 +318,37 @@ static void set_value(Reader *r, const Key *key, int index, char *value)
     r->seen |= 1ul << index;
     return;
 bad_value: {
-    char text[ITEM_ISSUE_TEXT_SIZE];
+    char text[ITEM_ISSUE_TEXT_SIZE], expected[128];
 
-    snprintf(text, sizeof text, "invalid value for \"%s\"", key->name);
+    expected_value(key, expected, sizeof expected);
+    message_value(text, sizeof text, key->name, shown, expected);
     issue(r->parse, r->key_line, r->section, text);
     r->bad = 1;
 }
 }
 
-/* An issue with the name of a key. A name with other characters is not shown, because a log must not take control bytes from a file. */
-static void key_issue(Reader *r, int number, const char *what, const char *name)
+/* The issue of a key that the reader does not know, with the closest key that it knows. */
+static void unknown_key(char *out, size_t size, const char *name)
 {
-    char text[ITEM_ISSUE_TEXT_SIZE];
+    MessageMatch match;
+    int k;
 
-    if (sr_name_ok(name))
-        snprintf(text, sizeof text, "%s \"%.40s\"", what, name);
-    else
-        snprintf(text, sizeof text, "%s", what);
+    message_match_start(&match, name);
+    for (k = 0; k < KEY_COUNT; k++)
+        message_match_add(&match, keys[k].name);
+    message_name(out, size, "unknown key", name, &match);
+}
+
+/* An issue of the section that is open. The rest of the section is not read. */
+static void wrong(Reader *r, int number, const char *text)
+{
     issue(r->parse, number, r->section, text);
+    r->bad = 1;
 }
 
 static void read_line(Reader *r, char *line, int number)
 {
+    char text[ITEM_ISSUE_TEXT_SIZE];
     ItemParse *parse = r->parse;
     char *s = trim(line), *eq, *name, *value;
     int k;
@@ -326,14 +365,16 @@ static void read_line(Reader *r, char *line, int number)
         r->section[0] = 0;
         if (s[n - 1] != ']' || n < 3 || n - 2 >= sizeof r->section) {
             r->bad = 1;
-            issue(parse, number, "", "invalid section header");
+            message_invalid(text, sizeof text, "section header", s, MESSAGE_EXPECT_HEADER);
+            issue(parse, number, "", text);
             return;
         }
         s[n - 1] = 0;
         s++;
         if (!name_ok(s)) {
             r->bad = 1;
-            issue(parse, number, "", "invalid section name");
+            message_invalid(text, sizeof text, "section name", s, MESSAGE_EXPECT_NAME);
+            issue(parse, number, "", text);
             return;
         }
         strcpy(r->section, s);
@@ -347,21 +388,18 @@ static void read_line(Reader *r, char *line, int number)
         return;
     eq = strchr(s, '=');
     if (eq == NULL) {
-        r->bad = 1;
-        issue(parse, number, r->section, "expected key=value");
+        message_invalid(text, sizeof text, "line", s, MESSAGE_EXPECT_LINE);
+        wrong(r, number, text);
         return;
     }
     *eq = 0;
     name = trim(s);
     value = trim(eq + 1);
     {
-        const char *why;
-        const LookKey taken = entity_look_read(&r->cur.look, name, value, &why);
+        const LookKey taken = entity_look_read(&r->cur.look, name, value, text, sizeof text);
 
-        if (taken == LOOK_KEY_WRONG) {
-            r->bad = 1;
-            issue(parse, number, r->section, why);
-        }
+        if (taken == LOOK_KEY_WRONG)
+            wrong(r, number, text);
         if (taken != LOOK_KEY_OTHER)
             return;
     }
@@ -369,21 +407,24 @@ static void read_line(Reader *r, char *line, int number)
         if (equal_no_case(keys[k].name, name))
             break;
     if (k == KEY_COUNT) {
-        r->bad = 1;
-        key_issue(r, number, "unknown key", name);
+        unknown_key(text, sizeof text, name);
+        wrong(r, number, text);
         return;
     }
     if (r->seen & (1ul << k)) {
-        r->bad = 1;
-        key_issue(r, number, "duplicate key", name);
+        message_name(text, sizeof text, "duplicate key", name, NULL);
+        wrong(r, number, text);
         return;
     }
     if (parse->client && keys[k].server) {
         /* A client must not use a value of the server group. It checks the value and drops it. */
         double v;
         if (!read_number(value, keys[k].min, keys[k].max, &v)) {
-            r->bad = 1;
-            key_issue(r, number, "invalid value for", name);
+            char expected[128];
+
+            expected_value(&keys[k], expected, sizeof expected);
+            message_value(text, sizeof text, keys[k].name, value, expected);
+            wrong(r, number, text);
             return;
         }
         r->seen |= 1ul << k;
@@ -462,7 +503,7 @@ const char *item_records_check(const char *text, size_t length, char *why, size_
         return "file too large";
     if (parse.issue_count > 0) {
         if (why != NULL && why_size > 0)
-            snprintf(why, why_size, "line %d: [%s] %s", issues[0].line, issues[0].section, issues[0].text);
+            message_line(why, why_size, issues[0].line, issues[0].section, issues[0].text);
         return "invalid section";
     }
     if (added == 0)

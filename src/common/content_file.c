@@ -76,6 +76,22 @@ static int is_header(const char *line, size_t n)
     return n > 0 && line[0] == '[';
 }
 
+/* The name between the brackets of a header, as a text can show it. */
+static void header_name(char out[MESSAGE_SHOWN_SIZE], const char *line, size_t n)
+{
+    char name[MESSAGE_SHOWN_SIZE + 1];
+
+    line = trimmed(line, n, &n) + 1;
+    n--;
+    if (n > 0 && line[n - 1] == ']')
+        n--;
+    if (n > MESSAGE_SHOWN_SIZE)
+        n = MESSAGE_SHOWN_SIZE;
+    memcpy(name, line, n);
+    name[n] = 0;
+    message_shown(out, name);
+}
+
 /* The type of the section that starts at "pos" (a header) and ends at the next header, or -1 for a type that is wrong. Fill
  * "text" with the reason. */
 static int section_type(const char *text, size_t length, size_t pos, char *reason, size_t reason_size, int *reason_line,
@@ -92,7 +108,7 @@ static int section_type(const char *text, size_t length, size_t pos, char *reaso
     line++;
     while (at < length) {
         size_t start = at;
-        char value[CONTENT_ISSUE_TEXT_SIZE];
+        char value[CONTENT_ISSUE_TEXT_SIZE], expected[64];
 
         while (at < length && text[at] != '\n')
             at++;
@@ -109,7 +125,8 @@ static int section_type(const char *text, size_t length, size_t pos, char *reaso
                 if (equal_no_case(value, type_names[t]))
                     type = t;
             if (type < 0) {
-                snprintf(reason, reason_size, "unknown type, expected item, vehicle, body or effect");
+                message_list(expected, sizeof expected, type_names, CONTENT_TYPE_COUNT);
+                message_value(reason, reason_size, "type", value, expected);
                 *reason_line = line;
                 return -1;
             }
@@ -154,6 +171,7 @@ int content_filter(const char *text, size_t length, ContentType wanted, char *ou
                 keep = 0;
                 if (issue != NULL && !reported) {
                     issue->line = reason_line;
+                    header_name(issue->section, text + start, n);
                     snprintf(issue->text, sizeof issue->text, "%s", reason);
                     reported = 1;
                 }
@@ -197,7 +215,7 @@ const char *content_check(const char *text, size_t length, char *why, size_t why
             problem = "cannot read file";
         } else if (t == 0 && issue.text[0] != 0) {
             if (why != NULL && why_size > 0)
-                snprintf(why, why_size, "line %d: %s", issue.line, issue.text);
+                message_line(why, why_size, issue.line, issue.section, issue.text);
             problem = "invalid section";
         } else if (sections > 0) {
             total += sections;

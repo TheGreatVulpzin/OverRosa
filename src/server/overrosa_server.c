@@ -12,6 +12,7 @@
 #include "overrosa_server.h"
 #include "host.h"
 #include "host_net.h"
+#include "mod_message.h"
 #include "body_mods.h"
 #include "vehicle_mods.h"
 #include "item_mods.h"
@@ -128,6 +129,15 @@ static int welcome_text_ok(const char *value, size_t size)
     return 1;
 }
 
+/* A wrong value in host.ini. */
+static void policy_value(const char *key, const char *value, const char *expected)
+{
+    char problem[MESSAGE_SIZE];
+
+    message_value(problem, sizeof problem, key, value, expected);
+    sv_log("OverRosa: " POLICY_FILE ": %s, using the default", problem);
+}
+
 /* Read host.ini. A line is key=value. The keys are "overrosa" (accept, ignore or refuse: what a client with
  * OverRosa gets), "vanilla" (accept or refuse: what a client without OverRosa gets) and "refusal" (the text that a
  * refused client sees). The keys "welcome_sound", "welcome_message" and "welcome_icon" give the welcome of slice S2.
@@ -135,7 +145,9 @@ static int welcome_text_ok(const char *value, size_t size)
  * file means the default: accept every client. */
 static void policy_read(Policy *policy)
 {
-    char text[POLICY_MAX + 1], *line, *next;
+    static const char *const names[] = {"overrosa", "vanilla", "connections", "connections_per_ip", "welcome_sound", "welcome_message",
+                                        "welcome_icon", "welcome_scene", "refusal"};
+    char text[POLICY_MAX + 1], problem[MESSAGE_SIZE], *line, *next;
     FILE *file = fopen(POLICY_FILE, "rb");
     size_t got;
 
@@ -158,7 +170,8 @@ static void policy_read(Policy *policy)
             continue;
         equal = strchr(key, '=');
         if (equal == NULL) {
-            sv_log("OverRosa: " POLICY_FILE ": expected key=value, line ignored");
+            message_invalid(problem, sizeof problem, "line", key, MESSAGE_EXPECT_LINE);
+            sv_log("OverRosa: " POLICY_FILE ": %s, ignored", problem);
             continue;
         }
         *equal = 0;
@@ -179,22 +192,24 @@ static void policy_read(Policy *policy)
             else if (word_is(value, "refuse"))
                 policy->overrosa = HOST_REFUSE;
             else
-                sv_log("OverRosa: " POLICY_FILE ": overrosa must be accept, ignore or refuse, using the default");
+                policy_value(key, value, "accept, ignore or refuse");
         } else if (word_is(key, "vanilla")) {
             if (word_is(value, "accept"))
                 policy->vanilla = HOST_ACCEPT;
             else if (word_is(value, "refuse"))
                 policy->vanilla = HOST_REFUSE;
             else
-                sv_log("OverRosa: " POLICY_FILE ": vanilla must be accept or refuse, using the default");
+                policy_value(key, value, "accept or refuse");
         } else if (word_is(key, "connections") || word_is(key, "connections_per_ip")) {
             int number = atoi(value);
             int *field = word_is(key, "connections") ? &policy->connections : &policy->per_ip;
 
             if (number >= 1 && number <= HOST_NET_SLOTS)
                 *field = number;
-            else
-                sv_log("OverRosa: " POLICY_FILE ": %s must be from 1 to %d, using the default", key, HOST_NET_SLOTS);
+            else {
+                message_range(problem, sizeof problem, 1, HOST_NET_SLOTS, 1);
+                policy_value(key, value, problem);
+            }
         } else if (word_is(key, "welcome_sound") || word_is(key, "welcome_message") || word_is(key, "welcome_icon")) {
             char *field = word_is(key, "welcome_sound")     ? policy->welcome_sound
                           : word_is(key, "welcome_message") ? policy->welcome_message
@@ -203,17 +218,28 @@ static void policy_read(Policy *policy)
 
             if (welcome_text_ok(value, size))
                 strcpy(field, value);
-            else
-                sv_log("OverRosa: " POLICY_FILE ": %s is too long or not printable ASCII, ignored", key);
+            else {
+                message_text(problem, sizeof problem, (int)size - 1);
+                policy_value(key, value, problem);
+            }
         } else if (word_is(key, "welcome_scene")) {
             policy->welcome_scene = atoi(value) != 0;
         } else if (word_is(key, "refusal")) {
             if (value[0] != 0 && strlen(value) < sizeof policy->refusal && host_text_ok(value))
                 strcpy(policy->refusal, value);
-            else
-                sv_log("OverRosa: " POLICY_FILE ": refusal is empty, too long or not plain text, using the default");
+            else {
+                snprintf(problem, sizeof problem, "1 to %d bytes of UTF-8 text", (int)sizeof policy->refusal - 1);
+                policy_value(key, value, problem);
+            }
         } else {
-            sv_log("OverRosa: " POLICY_FILE ": unknown key \"%s\", ignored", key);
+            MessageMatch match;
+            size_t k;
+
+            message_match_start(&match, key);
+            for (k = 0; k < sizeof names / sizeof names[0]; k++)
+                message_match_add(&match, names[k]);
+            message_name(problem, sizeof problem, "unknown key", key, &match);
+            sv_log("OverRosa: " POLICY_FILE ": %s", problem);
         }
     }
 }

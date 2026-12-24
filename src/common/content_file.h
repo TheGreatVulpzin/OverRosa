@@ -10,13 +10,16 @@
 
 #include <stddef.h>
 
+#include "mod_message.h"
+
 #define CONTENT_FOLDER "content"
-#define CONTENT_ISSUE_TEXT_SIZE 96
+#define CONTENT_ISSUE_TEXT_SIZE MESSAGE_SIZE
 
 typedef enum ContentType { CONTENT_TYPE_ITEM, CONTENT_TYPE_VEHICLE, CONTENT_TYPE_BODY, CONTENT_TYPE_EFFECT, CONTENT_TYPE_COUNT } ContentType;
 
 typedef struct ContentIssue {
     int line;
+    char section[MESSAGE_SHOWN_SIZE]; /* the name in the header, as a text can show it */
     char text[CONTENT_ISSUE_TEXT_SIZE];
 } ContentIssue;
 

@@ -19,7 +19,7 @@ typedef struct BodyCatalogEntry {
 typedef struct BodyCatalog {
     int count;
     int issue_count;
-    char issues[BODY_CATALOG_ISSUES][160];
+    char issues[BODY_CATALOG_ISSUES][MESSAGE_SIZE + 128];
     BodyCatalogEntry entries[BODY_CATALOG_MAX];
 } BodyCatalog;
 

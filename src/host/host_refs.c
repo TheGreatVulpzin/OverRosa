@@ -8,6 +8,7 @@
 #include "effect_catalog.h"
 #include "host_sources.h"
 #include "item_catalog.h"
+#include "mod_message.h"
 #include "vehicle_catalog.h"
 
 #ifdef _WIN32
@@ -36,48 +37,126 @@ static void warn(HostCatalog *catalog, const char *text)
         snprintf(catalog->warnings[catalog->warning_count++], HOST_ISSUE_SIZE, "%s", text);
 }
 
-static void missing(const Check *check, const char *key, const char *kind, const char *name)
+/* The warning of a name that leads to nothing: the closest name when one is near, or else what the check expects. */
+static void missing(const Check *check, const char *key, const char *kind, const char *name, const MessageMatch *match, const char *expected)
 {
-    char text[HOST_ISSUE_SIZE];
+    char problem[MESSAGE_SIZE], text[HOST_ISSUE_SIZE];
 
-    snprintf(text, sizeof text, "%.40s: [%.32s] %.27s: %s \"%.40s\" not found", check->mod, check->section, key, kind, name);
+    message_not_found(problem, sizeof problem, kind, name, match, expected);
+    snprintf(text, sizeof text, "%s: [%s] %s: %s", check->mod, check->section, key, problem);
     warn(check->catalog, text);
 }
 
-static int has_file(const Check *check, const char *folder, const char *name, const char *extension)
+/* The path without the folder and one of the extensions, or 0 when the path is another kind of file. */
+static int file_name(char out[OFFER_PATH_SIZE], const char *path, const char *folder, const char *const *extensions, int count)
 {
-    char path[OFFER_PATH_SIZE];
-    int m, f;
+    const size_t skip = strlen(folder), length = strlen(path);
+    int e;
 
-    snprintf(path, sizeof path, "%s/%s%s", folder, name, extension);
+    if (length <= skip + 1 || length >= OFFER_PATH_SIZE || path[skip] != '/')
+        return 0;
+    memcpy(out, path, skip);
+    out[skip] = 0;
+    if (host_stricmp(out, folder) != 0)
+        return 0;
+    for (e = 0; e < count; e++) {
+        const size_t end = strlen(extensions[e]);
+
+        if (length > skip + 1 + end && host_stricmp(path + length - end, extensions[e]) == 0) {
+            memcpy(out, path + skip + 1, length - skip - 1 - end);
+            out[length - skip - 1 - end] = 0;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Look for the file <folder>/<name> with one of the extensions in the mod of the section. */
+static void check_file(const Check *check, const char *key, const char *kind, const char *name, const char *const *extensions, int count)
+{
+    char path[OFFER_PATH_SIZE], expected[OFFER_PATH_SIZE + 16], wanted[OFFER_PATH_SIZE], file[OFFER_PATH_SIZE];
+    MessageMatch match;
+    int m, f, used;
+
+    if (name[0] == 0)
+        return;
+    /* A name with the extension is a common mistake. The match looks at the name without it. */
+    snprintf(path, sizeof path, "%s/%s", kind, name);
+    if (!file_name(wanted, path, kind, extensions, count))
+        snprintf(wanted, sizeof wanted, "%s", name);
+    message_match_start(&match, wanted);
     for (m = 0; m < check->catalog->mod_count; m++) {
         const HostMod *mod = &check->catalog->mods[m];
 
         if (host_stricmp(mod->id, check->mod) != 0)
             continue;
-        for (f = 0; f < mod->file_count; f++)
-            if (host_stricmp(mod->files[f].path, path) == 0)
-                return 1;
+        for (f = 0; f < mod->file_count; f++) {
+            if (!file_name(file, mod->files[f].path, kind, extensions, count))
+                continue;
+            if (host_stricmp(file, name) == 0)
+                return;
+            message_match_add(&match, file);
+        }
     }
-    return 0;
+    used = snprintf(expected, sizeof expected, "%s/%s%s", kind, wanted, extensions[0]);
+    if (count > 1 && used > 0 && (size_t)used < sizeof expected)
+        snprintf(expected + used, sizeof expected - (size_t)used, " or %s", extensions[1]);
+    missing(check, key, kind, name, &match, expected);
 }
 
 static void check_model(const Check *check, const char *key, const char *name)
 {
-    if (name[0] != 0 && !has_file(check, "model", name, ".csm"))
-        missing(check, key, "model", name);
+    static const char *const extensions[] = {".csm"};
+
+    check_file(check, key, "model", name, extensions, 1);
 }
 
 static void check_texture(const Check *check, const char *key, const char *name)
 {
-    if (name[0] != 0 && !has_file(check, "texture", name, ".png") && !has_file(check, "texture", name, ".dds"))
-        missing(check, key, "texture", name);
+    static const char *const extensions[] = {".png", ".dds"};
+
+    check_file(check, key, "texture", name, extensions, 2);
 }
 
+static void check_sound(const Check *check, const char *key, const char *name)
+{
+    static const char *const extensions[] = {".wav"};
+
+    check_file(check, key, "sound", name, extensions, 1);
+}
+
+/* The names of a mod and, for a name with no prefix, the names of the base game with their prefix. */
 static void check_effect(const Check *check, const char *key, const char *ref)
 {
-    if (ref[0] != 0 && effect_catalog_resolve(&check->records->effects, check->mod, ref) == EFFECT_NOT_SET)
-        missing(check, key, "effect", ref);
+    const EffectCatalog *effects = &check->records->effects;
+    const char *colon = strchr(ref, ':');
+    const char *name = colon != NULL ? colon + 1 : ref;
+    char mod[ITEM_RECORD_NAME_SIZE], full[MESSAGE_NAME_SIZE];
+    MessageMatch match;
+    int i, base;
+
+    if (ref[0] == 0 || effect_catalog_resolve(effects, check->mod, ref) != EFFECT_NOT_SET)
+        return;
+    if (colon != NULL)
+        snprintf(mod, sizeof mod, "%.*s", (int)(colon - ref), ref);
+    else
+        snprintf(mod, sizeof mod, "%s", check->mod);
+    base = strcmp(mod, LOOK_BASE_MOD) == 0;
+    message_match_start(&match, name);
+    for (i = 0; !base && i < effects->count; i++)
+        if (host_stricmp(effects->entries[i].mod, mod) == 0)
+            message_match_add(&match, effects->entries[i].record.name);
+    if (match.best[0] == 0 && (base || colon == NULL)) {
+        base = 1;
+        for (i = 0; i < BASE_EFFECT_COUNT; i++)
+            message_match_add(&match, effect_base_name(i));
+    }
+    if (match.best[0] != 0 && (base || colon != NULL)) {
+        snprintf(full, sizeof full, "%s:%s", base ? LOOK_BASE_MOD : mod, match.best);
+        strcpy(match.best, full);
+    }
+    snprintf(full, sizeof full, "a section [%.63s] with type=effect", name);
+    missing(check, key, "effect", ref, &match, colon == NULL ? full : NULL);
 }
 
 static void check_items(Check *check)
@@ -128,8 +207,7 @@ static void check_effects(Check *check)
         if (!effect_model_is_base(entry->record.model))
             check_model(check, "model", entry->record.model);
         check_texture(check, "texture", entry->record.texture);
-        if (entry->record.sound[0] != 0 && !has_file(check, "sound", entry->record.sound, ".wav"))
-            missing(check, "sound", "sound", entry->record.sound);
+        check_sound(check, "sound", entry->record.sound);
         for (k = 0; k < entry->record.with_count; k++)
             check_effect(check, "with", entry->record.with[k]);
         check_effect(check, "on_land", entry->record.on_land);

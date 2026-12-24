@@ -227,7 +227,7 @@ static void test_check(void)
 
     check("a good file passes the check", item_records_check(two_items, strlen(two_items), why, sizeof why) == NULL);
     check("a file with a bad section fails the check",
-          item_records_check("[a]\nmass=0\nsize=1,1,1\n", 22, why, sizeof why) != NULL && strstr(why, "line") != NULL);
+          item_records_check("[a]\nmass=0\nsize=1,1,1\n", 22, why, sizeof why) != NULL && strncmp(why, ":2: ", 4) == 0);
     check("a file with no section fails the check", item_records_check("; nothing\n", 10, why, sizeof why) != NULL);
 }
 

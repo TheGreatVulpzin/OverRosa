@@ -36,7 +36,7 @@ typedef struct EffectCatalogEntry {
 typedef struct EffectCatalog {
     int count;
     int issue_count;
-    char issues[EFFECT_CATALOG_ISSUES][160];
+    char issues[EFFECT_CATALOG_ISSUES][MESSAGE_SIZE + 128];
     EffectCatalogEntry entries[EFFECT_CATALOG_MAX];
 } EffectCatalog;
 
@@ -46,6 +46,9 @@ int effect_catalog_build(EffectCatalog *catalog, const ItemSource *sources, int 
 
 /* The number of an effect of a mod (no case), or -1. */
 int effect_catalog_find(const EffectCatalog *catalog, const char *mod, const char *name);
+
+/* The name of an effect of the base game with no prefix, from 0 to BASE_EFFECT_COUNT - 1. */
+const char *effect_base_name(int number);
 
 /* The number of the effect that a text names. A name with no mod id is an effect of "mod", and the prefix "base:" names an effect of the base
  * game. A text that is NULL or empty, or that names no effect, gives EFFECT_NOT_SET. */

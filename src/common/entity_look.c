@@ -2,10 +2,12 @@
 #include "entity_look.h"
 
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "files.h"
+#include "mod_message.h"
 
 static int lower(int c)
 {
@@ -78,42 +80,53 @@ int look_read_vec3(const char *text, double limit, float out[3])
     return 1;
 }
 
-LookKey entity_look_read(EntityLook *look, const char *key, const char *value, const char **why)
+LookKey entity_look_read(EntityLook *look, const char *key, const char *value, char *why, size_t why_size)
 {
-    if (starts_with(key, "on_")) {
-        LookEvent *event = &look->events[look->event_count];
+    char expected[96];
 
-        key += 3;
-        *why = !plain_name_ok(key)                        ? "invalid event name"
-               : entity_look_event(look, key) != NULL     ? "duplicate event"
-               : look->event_count >= LOOK_EVENTS_MAX     ? "too many events"
-               : !look_ref_ok(value)                      ? "invalid effect name"
-                                                          : NULL;
-        if (*why != NULL)
-            return LOOK_KEY_WRONG;
-        strcpy(event->name, key);
-        strcpy(event->effect, value);
-        look->event_count++;
-        return LOOK_KEY_TAKEN;
-    }
-    if (starts_with(key, "point.")) {
-        LookPoint *point = &look->points[look->point_count];
+    why[0] = 0;
+    if (starts_with(key, "on_")) {
+        const char *name = key + 3;
+
+        if (!plain_name_ok(name)) {
+            snprintf(expected, sizeof expected, "on_<event> with letters, digits and _ (max %d)", LOOK_NAME_SIZE - 1);
+            message_invalid(why, why_size, "key", key, expected);
+        } else if (entity_look_event(look, name) != NULL) {
+            message_name(why, why_size, "duplicate key", key, NULL);
+        } else if (look->event_count >= LOOK_EVENTS_MAX) {
+            snprintf(why, why_size, "too many events (max %d)", LOOK_EVENTS_MAX);
+        } else if (!look_ref_ok(value)) {
+            message_value(why, why_size, key, value, LOOK_EXPECT_REF);
+        } else {
+            LookEvent *event = &look->events[look->event_count++];
+
+            strcpy(event->name, name);
+            strcpy(event->effect, value);
+        }
+    } else if (starts_with(key, "point.")) {
+        const char *name = key + 6;
         float place[3];
 
-        key += 6;
-        *why = !plain_name_ok(key)                                 ? "invalid point name"
-               : entity_look_point(look, key) != NULL              ? "duplicate point"
-               : look->point_count >= LOOK_POINTS_MAX              ? "too many points"
-               : !look_read_vec3(value, LOOK_POINT_LIMIT, place)   ? "invalid point, expected x, y, z"
-                                                                   : NULL;
-        if (*why != NULL)
-            return LOOK_KEY_WRONG;
-        strcpy(point->name, key);
-        memcpy(point->place, place, sizeof place);
-        look->point_count++;
-        return LOOK_KEY_TAKEN;
+        if (!plain_name_ok(name)) {
+            snprintf(expected, sizeof expected, "point.<name> with letters, digits and _ (max %d)", LOOK_NAME_SIZE - 1);
+            message_invalid(why, why_size, "key", key, expected);
+        } else if (entity_look_point(look, name) != NULL) {
+            message_name(why, why_size, "duplicate key", key, NULL);
+        } else if (look->point_count >= LOOK_POINTS_MAX) {
+            snprintf(why, why_size, "too many points (max %d)", LOOK_POINTS_MAX);
+        } else if (!look_read_vec3(value, LOOK_POINT_LIMIT, place)) {
+            message_vec3(expected, sizeof expected, -LOOK_POINT_LIMIT, LOOK_POINT_LIMIT);
+            message_value(why, why_size, key, value, expected);
+        } else {
+            LookPoint *point = &look->points[look->point_count++];
+
+            strcpy(point->name, name);
+            memcpy(point->place, place, sizeof place);
+        }
+    } else {
+        return LOOK_KEY_OTHER;
     }
-    return LOOK_KEY_OTHER;
+    return why[0] != 0 ? LOOK_KEY_WRONG : LOOK_KEY_TAKEN;
 }
 
 const char *entity_look_event(const EntityLook *look, const char *name)

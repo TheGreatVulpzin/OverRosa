@@ -15,6 +15,7 @@
 
 #include "content_limits.h"
 #include "entity_look.h"
+#include "mod_message.h"
 
 #define ITEM_RECORD_NAME_SIZE 64
 #define ITEM_RECORD_TITLE_SIZE 32
@@ -23,7 +24,7 @@
 #define ITEM_FILE_MAX_BYTES (256u * 1024u)
 #define ITEM_FILE_MAX_SECTIONS 1024
 #define ITEM_LINE_MAX 255
-#define ITEM_ISSUE_TEXT_SIZE 96
+#define ITEM_ISSUE_TEXT_SIZE MESSAGE_SIZE
 /* The bullet types of the base game. A record points at one of them. */
 #define ITEM_RECORD_BULLET_TYPES 4
 
