@@ -113,7 +113,7 @@ New keys: `format`, `description`, `author`, `license`, `homepage`, `tags`, `req
 
 | Type | State | Contents |
 | --- | --- | --- |
-| `action` | New | `do=` heal, damage, blast, melee, throw, launch, give, take, money, open, lock, spawn, remove, wait, menu, teleport, event. Also `cooldown`, `consume`, `cost`, `needs`, `next`, `effect` |
+| `action` | New | `do=` heal, damage, blast, melee, throw, launch, give, take, money, open, lock, spawn, remove, wait, menu, teleport, event. Also `cooldown`, `title`, `price`, `consume`, `needs`, `next`, `effect` |
 
 `do=event` gives the action to a server script. So the data has a way out for each case that it cannot say.
 
@@ -221,7 +221,42 @@ on_buy=cash_sound
 - `sells` takes items, vehicles, looks and tags. `shop=<label>` in an item stays as the short form.
 - The shop of a mod lives in a table of its own. The list of buildings of the city does not change, so the numbers of the missions and the plugins stay.
 - The rows go in pages of 10. The limit of 16 rows goes away, and the keys 1 to 0 are the only buy keys.
+- `on_buy` is the look of a purchase, and `do_buy` runs an action after it.
 - A vanilla client plays on the server and does not see the new shop. A shop with an item of a mod needs an OverRosa client, as today.
+
+### Tabs and buttons that do something (owner, 2026-12-24)
+
+```ini
+[clinic]
+type=shop
+title=Clinic
+at=base:hospital0
+tab.items=bandage
+tab.services=heal_me, call_taxi
+
+[heal_me]
+type=action
+title=Heal
+price=200
+do=heal
+amount=100
+
+[call_taxi]
+type=action
+title=Call a Taxi
+price=50
+do=event
+event=taxi_called
+```
+
+- `tab.<name>` holds rows in place of `sells`. The shop opens with a list of its tabs, as the menu of a base does, and a tab has the keys 1 to 0 for its rows. A shop with only one tab, or with `sells`, opens at its rows.
+- The title of a tab comes from the texts of the mod (`shop.clinic.tab.services=Services`). With no text it is the name with a capital letter.
+- A patch adds a tab to a shop of the base game: `target=base:gunshop@147,261` and `tab.toys=...`. So the things of a mod do not mix with the rows of the game.
+- A row is a thing or an **action**. An action in a shop needs `title`, and `price` can be 0. `do=heal` and the others need no script. `do=event` calls the server script of the mod with the player, the shop and the row.
+- The server decides. The client sends the number of the button only. The server checks that the player is in the shop, that the row exists and that the money is enough. It takes the money after the action succeeds. A script that returns `false` refuses, and the player keeps the money.
+- A vanilla client gets the plain list of the base things of a base shop, at most 16. It sees no tab and no action.
+
+Until this part is built, a shop with more than 10 rows shows a second column.
 
 ## 7. From the files to the game
 
@@ -252,7 +287,7 @@ All of them are OverRosa packets. The vanilla packets do not change. Each layout
 | Part state | Lights, horn, doors, animations and parts of a thing |
 | Thing state | Color, visibility, scale and glow of one entity |
 | World state | Sky, weather, hour, rules that the client needs |
-| Shop page | The rows of a shop |
+| Shop page | The tabs of a shop, and the rows of one page: a thing or an action, with its price and its stock |
 | Script state, event, request | The packets of section 8 of `modular.md`. Menus and `input` use them too |
 | Block edit | A change of a block, for building and for broken walls |
 
@@ -410,25 +445,25 @@ The other 13 ideas:
 
 ## 14. Bugs that the audit found
 
-"Checked" means that a second reading of the code confirmed the cause. No bug was reproduced in the game. The notes have about 60 more small points.
+"Checked" means that a second reading of the code confirmed the cause. "Fixed" means that the branch `audit-fixes` has the change (2026-12-24). The notes have about 60 more small points.
 
 | # | Bug | State |
 | --- | --- | --- |
-| 1 | **Security.** A server sends a car type of 16 bits. The client reads outside its table of 512 types and copies the text into 64 bytes (`src/client/menu/player.c`, `car_name`) | Checked |
-| 2 | **Security.** The team and the partner of a mission have 4 bits and no check, and the game has 8 teams (`src/client/setup/events.c`, `event_mission`) | Checked |
-| 3 | In a long shop, Enter, Escape, Backspace, Tab and Space buy the rows 11 to 15. The Done button leaves the screen with 16 rows | Checked |
+| 1 | **Security.** A server sends a car type of 16 bits. The client reads outside its table of 512 types and copies the text into 64 bytes (`src/client/menu/player.c`, `car_name`) | Fixed |
+| 2 | **Security.** The partner and the site of a mission, the building of a shop and the color of a car come from the server, and the client used them as an index with no check. The team of a mission is safe: the table has 32 places | Fixed |
+| 3 | In a long shop, Enter, Escape, Backspace, Tab and Space buy the rows 11 to 15. The Done button leaves the screen with 16 rows | Fixed, with a test |
 | 4 | A mod with a new block or material refuses each client that did not have it at the start (`src/client/setup/world_reload.c`) | Checked |
-| 5 | A mod gun with the catalog number 12 or more has the wrong bullet on a client: the event has 4 bits | Checked |
-| 6 | `shop=<label>` drops the item in a local game (`src/common/item_records.c`) | Checked |
-| 7 | The client does not count `conveniencestore1` as a shop, so the clothes shop is empty | Checked in part |
+| 5 | A mod gun with the catalog number 12 or more has the wrong bullet on a client: the event has 4 bits | Fixed |
+| 6 | `shop=<label>` drops the item in a local game (`src/common/item_records.c`) | Fixed. A local game also dropped the shop and the price of every local mod |
+| 7 | The client does not count `conveniencestore1` as a shop, so the clothes shop is empty | Fixed, not seen in the game |
 | 8 | One record that a client drops moves the numbers of the later records | Read |
-| 9 | A custom body with fewer than 8 points pushes a particle of another body when it dies. A custom car with fewer than 4 wheels can give a wrong number | Read |
-| 10 | An item of a mod is lost between two rounds | Read |
-| 11 | Ammo above 255 shows a wrong number | Read |
-| 12 | `CREDITS.txt` in a mod makes `overrosa_pack` report an error | Read |
-| 13 | Bullet holes and casings fill their pool in a long round, and new effects stop | Read |
+| 9 | A custom body with fewer than 8 points pushes a particle of another body when it dies. A custom car with fewer than 4 wheels can give a wrong number | Fixed. The last wheels of the car drive |
+| 10 | An item of a mod is lost between two rounds | Fixed |
+| 11 | Ammo above 255 shows a wrong number | The HUD shows at most 255, the limit of its packet |
+| 12 | `CREDITS.txt` in a mod makes `overrosa_pack` report an error | Fixed |
+| 13 | Bullet holes and casings fill their pool in a long round, and new effects stop | Fixed. An old mark gives its place |
 | 14 | `point.muzzle` moves the flash and not the bullet. `client_param` does nothing | Checked for the bullet |
-| 15 | The table of humans, objects and spectators is larger than some loops and packets (512, 1024, 255) | Read |
+| 15 | The table of humans, objects and spectators is larger than some loops and packets (512, 1024, 255) | Fixed for the loops. The vanilla packets keep their limits |
 
 ## 15. Where the ideas come from
 
