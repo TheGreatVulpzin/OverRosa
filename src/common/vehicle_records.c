@@ -295,7 +295,7 @@ static int read_shape(void *field, const char *name, const char *part, const cha
 }
 
 #define FIELD(f) offsetof(VehicleRecord, f), sizeof(((VehicleRecord *)0)->f)
-#define SHAPE(name, expected, help) {name, MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(shape), 0, 0, 0, MOD_TARGET_NONE, NULL, NULL, expected, read_shape, help}
+#define SHAPE(name, expected, help) {name, MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(shape), 0, 0, MOD_KEY_PLACE, MOD_TARGET_NONE, NULL, NULL, expected, read_shape, help}
 
 /* The order of the names of MOD_TARGET_VEHICLE. A test compares the two lists. */
 static const char *const parent_words[] = {"overrosa:town", "overrosa:town2", "overrosa:metro", "overrosa:limo", "overrosa:turbo", "overrosa:turbo_s", "overrosa:beamer",
@@ -345,11 +345,15 @@ static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
     /* 0 is a good value for these three keys, so a bit tells that the record has one. */
     r->tune = (mod_seen(seen, "axle_front") ? VEHICLE_TUNE_AXLE_FRONT : 0) | (mod_seen(seen, "axle_rear") ? VEHICLE_TUNE_AXLE_REAR : 0) |
               (mod_seen(seen, "wheel.ride_height") ? VEHICLE_TUNE_WHEEL_RIDE : 0);
-    if (!mod_has_value(seen, "price"))
+    if (!mod_seen(seen, "price"))
         r->sale.price = MOD_PRICE_NOT_SET;
     if (r->title[0] == 0)
         snprintf(r->title, sizeof r->title, "%.*s", MOD_TITLE_SIZE - 1, r->name);
     return 1;
 }
 
-const ModType mod_type_vehicle = {"vehicle", sizeof(VehicleRecord), 256, CONTENT_NEW_VEHICLE_TYPES, groups, MOD_COUNT(groups), finish, "A car, a trailer or a thing that the physics moves"};
+const ModType mod_type_vehicle = {
+    .name = "vehicle", .record_size = sizeof(VehicleRecord), .max_sections = 256, .max_records = CONTENT_NEW_VEHICLE_TYPES,
+    .first_number = CONTENT_OBJECT_TYPES_BASE, .groups = groups, .group_count = MOD_COUNT(groups), .finish = finish,
+    .stand_in = "parent=overrosa:town\n", .help = "A car, a trailer or a thing that the physics moves",
+};

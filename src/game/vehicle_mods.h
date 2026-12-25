@@ -5,9 +5,8 @@
 #include "vehicle_catalog.h"
 
 /* Read the vehicle records of the active mods (type=vehicle) and make an object type for each, after
- * the base types, from CONTENT_OBJECT_TYPES_BASE. The types of an earlier call go away first. A client passes 1: it reads the
- * shared fields only. Return the number of new vehicle types. */
-int vehicle_mods_reload(int client);
+ * the base types, from CONTENT_OBJECT_TYPES_BASE. The types of an earlier call go away first. Return the number of new vehicle types. */
+int vehicle_mods_reload(void);
 
 /* The catalog of the last reload. */
 const VehicleCatalog *vehicle_mods_catalog(void);

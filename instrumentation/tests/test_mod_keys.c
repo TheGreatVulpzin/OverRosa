@@ -206,14 +206,13 @@ static void test_names(void)
 
 static ModIssue issues[4];
 
-static int read_type(const ModType *type, void *out, const char *text, int client, ModParse *parse)
+static int read_type(const ModType *type, void *out, const char *text, ModParse *parse)
 {
     memset(parse, 0, sizeof *parse);
     parse->records = out;
     parse->max = 2;
     parse->issues = issues;
     parse->max_issues = 4;
-    parse->client = client;
     return mod_records_parse(type, parse, text, strlen(text));
 }
 
@@ -224,15 +223,15 @@ static void test_none(void)
     ModParse parse;
 
     check("gun.bullet=none is not a gun",
-          read_type(&mod_type_item, items, "[a]\ntype=item\nmass=1\nsize=1,1,1\ngun.bullet=none\n", 0, &parse) == 1 && items[0].gun.bullet[0] == 0);
+          read_type(&mod_type_item, items, "[a]\ntype=item\nmass=1\nsize=1,1,1\ngun.bullet=none\n", &parse) == 1 && items[0].gun.bullet[0] == 0);
     check("a list of none is empty",
-          read_type(&mod_type_item, items, "[a]\ntype=item\nmass=1\nsize=1,1,1\nfits_in=none\nshop=none\n", 0, &parse) == 1 &&
+          read_type(&mod_type_item, items, "[a]\ntype=item\nmass=1\nsize=1,1,1\nfits_in=none\nshop=none\n", &parse) == 1 &&
               items[0].fits_in[0] == 0 && items[0].sale.shop[0] == 0);
     check("an event can show none",
-          read_type(&mod_type_item, items, "[a]\ntype=item\nmass=1\nsize=1,1,1\nfire_effect=none\n", 0, &parse) == 1 &&
+          read_type(&mod_type_item, items, "[a]\ntype=item\nmass=1\nsize=1,1,1\nfire_effect=none\n", &parse) == 1 &&
               !strcmp(entity_look_event(&items[0].look, "fire"), MOD_NONE));
     check("an effect with no sub effect needs another part",
-          read_type(&mod_type_effect, effects, "[a]\ntype=effect\nsub_effects=none\n", 0, &parse) == 0 && parse.issue_count == 1);
+          read_type(&mod_type_effect, effects, "[a]\ntype=effect\nsub_effects=none\n", &parse) == 0 && parse.issue_count == 1);
 }
 
 static const char server_text[] =
@@ -255,41 +254,23 @@ static const char server_text[] =
 
 static void test_server_keys(void)
 {
-    static const char client_text[] =
-        "; price= in a comment stays\n"
-        "[car]\n"
-        "type=vehicle\n"
-        "parent=overrosa:town\n"
-        "mass=700\n"
-        "drive.power=1.5\n"
-        "[thing]\n"
-        "type=item\n"
-        "mass=1\n"
-        "size=1,1,1\n"
-        "title=price\n";
     static VehicleRecord cars[2];
-    static ItemRecord items[2];
     ModParse parse;
-    char out[1024];
-    int t, k, only = 1;
+    int t, k, only = 1, number = 0;
 
     for (t = 0; t < mod_type_count(); t++)
         for (k = 0; k < mod_key_count(mod_type_at(t)); k++) {
             const ModKey *key = mod_key_at(mod_type_at(t), k, NULL);
 
+            /* mod_records.c reads the line "number" of the records file before the keys. */
+            number |= !strcmp(key->name, "number");
             if (key->flags & MOD_KEY_SERVER)
                 only &= !strcmp(key->name, "price") || !strcmp(key->name, "shop") || !strcmp(key->name, "traffic");
         }
     check("price, shop and traffic are the keys of the server", only);
-    check("the shared text drops the keys of the server and nothing else",
-          mod_records_shared(server_text, strlen(server_text), out, sizeof out) == (int)strlen(client_text) && !strcmp(out, client_text));
-    check("the server reads its keys", read_type(&mod_type_vehicle, cars, server_text, 0, &parse) == 1 && cars[0].sale.price == 100 &&
+    check("no type has a key with the name number", !number);
+    check("the server reads its keys", read_type(&mod_type_vehicle, cars, server_text, &parse) == 1 && cars[0].sale.price == 100 &&
                                            !strcmp(cars[0].sale.shop, "overrosa:cars") && cars[0].traffic == 5);
-    check("a client drops the values of a car", read_type(&mod_type_vehicle, cars, server_text, 1, &parse) == 1 &&
-                                                    cars[0].sale.shop[0] == 0 && cars[0].traffic == 0 && cars[0].mass == 700.0f);
-    check("a client car has no price set", cars[0].sale.price == MOD_PRICE_NOT_SET);
-    check("a client drops the values of an item", read_type(&mod_type_item, items, server_text, 1, &parse) == 1 && items[0].sale.price == 0 &&
-                                                      items[0].sale.shop[0] == 0 && !strcmp(items[0].title, "price"));
 }
 
 static void test_bullet(void)
@@ -298,14 +279,14 @@ static void test_bullet(void)
     ModParse parse;
 
     check("a caliber of 8cm is past the limit",
-          read_type(&mod_type_bullet, bullets, "[round]\ntype=bullet\nmass=9g\ndrag=0.004\ncaliber=8cm\nlength=3cm\n", 0, &parse) == 0 &&
+          read_type(&mod_type_bullet, bullets, "[round]\ntype=bullet\nmass=9g\ndrag=0.004\ncaliber=8cm\nlength=3cm\n", &parse) == 0 &&
               parse.issue_count == 1);
     check("a bullet with its units",
-          read_type(&mod_type_bullet, bullets, "[round]\ntype=bullet\nmass=9g\ndrag=0.004\ncaliber=0.8cm\nlength=3cm\n", 0, &parse) == 1 &&
+          read_type(&mod_type_bullet, bullets, "[round]\ntype=bullet\nmass=9g\ndrag=0.004\ncaliber=0.8cm\nlength=3cm\n", &parse) == 1 &&
               !strcmp(bullets[0].name, "round") && near_to(bullets[0].mass, 0.009) && near_to(bullets[0].drag, 0.004) &&
               near_to(bullets[0].caliber, 0.008) && near_to(bullets[0].length, 0.03));
     check("an unknown key gives the closest one",
-          read_type(&mod_type_bullet, bullets, "[r]\ntype=bullet\ncalibr=1\n", 0, &parse) == 0 && parse.issue_count == 1 &&
+          read_type(&mod_type_bullet, bullets, "[r]\ntype=bullet\ncalibr=1\n", &parse) == 0 && parse.issue_count == 1 &&
               !strcmp(issues[0].text, "unknown key \"calibr\", did you mean \"caliber\"?"));
 }
 
@@ -314,12 +295,12 @@ static void test_type_key(void)
     static ItemRecord items[2];
     ModParse parse;
 
-    check("a section with no type", read_type(&mod_type_item, items, "[a]\nmass=1\n", 0, &parse) == 0 && parse.issue_count == 1 &&
+    check("a section with no type", read_type(&mod_type_item, items, "[a]\nmass=1\n", &parse) == 0 && parse.issue_count == 1 &&
                                         !strcmp(issues[0].text, "missing key \"type\""));
     check("a type that is not known",
-          read_type(&mod_type_item, items, "[a]\ntype=ship\n", 0, &parse) == 0 && parse.issue_count == 1 &&
+          read_type(&mod_type_item, items, "[a]\ntype=ship\n", &parse) == 0 && parse.issue_count == 1 &&
               !strcmp(issues[0].text, "type: invalid value \"ship\", expected item, vehicle, body, bullet or effect"));
-    check("a type that comes twice", read_type(&mod_type_item, items, "[a]\ntype=item\ntype=item\n", 0, &parse) == 0 && parse.issue_count == 1 &&
+    check("a type that comes twice", read_type(&mod_type_item, items, "[a]\ntype=item\ntype=item\n", &parse) == 0 && parse.issue_count == 1 &&
                                          !strcmp(issues[0].text, "duplicate key \"type\""));
     check("no type of that name", mod_type_find("ship") == NULL && mod_type_at(-1) == NULL && mod_type_at(mod_type_count()) == NULL);
 }

@@ -1,8 +1,8 @@
 /* The item types that the mods add: the records with type=item go into the item type table, after the 27 types of the base.
  *
- * The server and the client read the same files in the same order, so the same number names the same type on both sides
- * (item_catalog.h). The base types never change. The bullets of the mods go into the table of the bullets in the same way. The table holds CONTENT_ITEM_TYPES records, and the new types use the
- * places from CONTENT_ITEM_TYPES_BASE to CONTENT_ITEM_TYPES_WIRE.
+ * The server and the client read the same records file, so the same number names the same type on both sides (item_catalog.h). The base types never
+ * change. The bullets of the mods go into the table of the bullets in the same way. The table holds CONTENT_ITEM_TYPES records, and the new types use
+ * the places from CONTENT_ITEM_TYPES_BASE to CONTENT_ITEM_TYPES_WIRE.
  */
 #include "item_mods.h"
 
@@ -58,7 +58,7 @@ static void fill(ItemType *t, const ItemRecord *r, const char *mod)
     if (t->is_gun) {
         const int bullet = bullet_catalog_resolve(&bullets, mod, r->gun.bullet);
 
-        /* A gun with a bullet that is not there keeps its place in the table, because the client must have the same numbers. */
+        /* A gun with a bullet that is not there shoots the first bullet of the game. */
         t->bullet_type = bullet >= 0 ? bullet : 0;
     }
     t->ammo = r->ammo;
@@ -94,17 +94,19 @@ static void resolve_fits_in(int index)
     }
 }
 
-static void load_bullets(const ModSource *sources, int count)
+static void load_bullets(const char *text, size_t length)
 {
     int i;
 
     for (i = 0; i < applied_bullets; i++)
         bullettype_set_mod(i, NULL);
-    bullet_catalog_build(&bullets, sources, count, mod_file_read, NULL);
+    bullet_catalog_build(&bullets, text, length);
     for (i = 0; i < bullets.count; i++) {
         const BulletRecord *r = &bullets.entries[i].record;
         BulletType bullet = {0};
 
+        if (bullets.entries[i].mod[0] == 0)
+            continue;
         bullet.mass = r->mass;
         bullet.drag = r->drag;
         bullet.caliber = r->caliber;
@@ -115,10 +117,11 @@ static void load_bullets(const ModSource *sources, int count)
     applied_bullets = bullets.count;
 }
 
-int item_mods_reload(int client)
+int item_mods_reload(void)
 {
-    const ModSource *sources;
-    int count, i, previous = applied;
+    size_t length;
+    const char *text;
+    int i, previous = applied;
 
     /* A build with the original tables has no room for new types. */
     if (SR_ITEMTYPE_CAPACITY < CONTENT_ITEM_TYPES_WIRE)
@@ -128,12 +131,15 @@ int item_mods_reload(int client)
         memset(&sr_itemtypes[CONTENT_ITEM_TYPES_BASE + i], 0, sizeof sr_itemtypes[0]);
     memset(visual, 0, sizeof visual);
     applied = 0;
-    count = mod_files(&sources);
-    load_bullets(sources, count);
-    item_catalog_build(&catalog, sources, count, mod_file_read, NULL, client);
+    text = mod_files_records(&length);
+    load_bullets(text, length);
+    item_catalog_build(&catalog, text, length);
     for (i = 0; i < catalog.count; i++) {
         const ItemCatalogEntry *entry = &catalog.entries[i];
 
+        visual[i].model = visual[i].texture = -1;
+        if (entry->mod[0] == 0)
+            continue;
         fill(&sr_itemtypes[CONTENT_ITEM_TYPES_BASE + i], &entry->record, entry->mod);
         visual[i].model = mod_file_number(ASSET_KIND_MODEL, entry->mod, entry->record.model);
         visual[i].texture = mod_file_number(ASSET_KIND_TEXTURE, entry->mod, entry->record.texture);
@@ -164,7 +170,7 @@ static const Visual *visual_of(int type)
 {
     const int index = type - CONTENT_ITEM_TYPES_BASE;
 
-    return index >= 0 && index < applied ? &visual[index] : NULL;
+    return index >= 0 && index < applied && catalog.entries[index].mod[0] != 0 ? &visual[index] : NULL;
 }
 
 int item_mods_model(int type)

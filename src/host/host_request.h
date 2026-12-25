@@ -19,8 +19,7 @@ enum {
     HOST_KIND_SBC = 8,
     HOST_KIND_SBB = 16,
     HOST_KIND_SBL = 32,
-    HOST_KIND_INI = 64, /* the records of item types (slice S3) */
-    HOST_KIND_DDS = 128 /* a compressed picture: DXT1 or DXT5 */
+    HOST_KIND_DDS = 64 /* a compressed picture: DXT1 or DXT5 */
 };
 
 /* The features of the files that a client reads, as bits. A file can use a feature that is only a detail of the look (a clip, the springs): a client
@@ -28,8 +27,7 @@ enum {
 enum {
     HOST_FEATURE_SKIN = 1,   /* "skin": the chunks SKEL and SKIN of a model */
     HOST_FEATURE_CLIP = 2,   /* "clip": the chunk CLIP of a model */
-    HOST_FEATURE_SPRING = 4, /* "spring": the chunks SPRG and SPLM of a model */
-    HOST_FEATURE_BODY = 8    /* "body": a record type=body */
+    HOST_FEATURE_SPRING = 4  /* "spring": the chunks SPRG and SPLM of a model */
 };
 
 typedef struct HostRequest {

@@ -17,12 +17,25 @@ This file is for the people who take the host module of OverRosa into a server (
 
 ## Changes
 
+### One records file for all the mods (2026-12-25)
+
+- The files `content/*.ini` of the mods stay on the server. The host makes one text with the records of all the mods, each with its number, and the offer names it in the new member `records` (`sha256` and `size`). `modular.md` (S14) has the form and the reasons. `ASSET_API` is 4, and a mod with records needs a client of API 4.
+- New files: `src/common/mod_build.c` and `.h`, `src/host/host_records.c` and `.h`. Removed: `src/host/host_sources.c` and `.h`.
+- `HostCatalog` has `records` (a `ModBuild` with the text of the server and the text of the clients) and `records_sha256`. `HostMod` has `sources`, the files of `content/`, and they are not in `files` any more. A mod that has only records has no file.
+- `host_content_build(catalog)`, `host_refs_check(catalog)` and `host_bodies_build(bodies, catalog, fs)` read the text of the catalog, so they lost the arguments for the disk. `host_content_issues` is gone: the issues of the catalog tell each bad section.
+- A bad section of a file of records is left out alone, with an issue. Before, the host left out the whole mod when the check was deep. When a type has more records than its limit, only the last ones are left out.
+- `mod_records_check`, `mod_records_shared`, `mod_records_sections`, `mod_table_load`, `host_read_for_client` and `host_content_reason` are gone. `mod_table_read` reads a records file, and every `*_catalog_build` takes the text. An entry of a catalog can be empty (`mod[0] == 0`), so a loop must skip it.
+- The records of a mod with a space in its id are left out with an issue. The files of the mod still work. A second mod with the same id (no case) is left out too.
+- `HOST_KIND_INI` and `HOST_FEATURE_BODY` are gone. The API of the client says that it reads records. The value of `HOST_KIND_DDS` changed.
+
+What the server must do: take the new files, remove `host_sources`, and use the new calls. A server that gave a mod to the clients with only `item_catalog_build` must now read `catalog.records->server`. The game packets did not change.
+
 ### The needs, the order and the options of a mod (2026-12-25)
 
-- `host_scan` reads `requires`, `optional`, `after` and `conflicts` of `mod.ini`. A mod whose need is missing or too old is left out with an issue. The mods of the catalog, and so of the offer, come in the order of their needs. The numbers of the records follow this order, so the game server must read the mods in the order of the catalog (`host_sources` gives it).
+- `host_scan` reads `requires`, `optional`, `after` and `conflicts` of `mod.ini`. A mod whose need is missing or too old is left out with an issue. The mods of the catalog, and so of the offer, come in the order of their needs. The numbers of the records follow this order, so the game server must read the mods in the order of the catalog (`HostCatalog.records` has them in this order).
 - The rules of an id, of a version and of `requires=base.pack 1.2.0` are the ones of `plugin.ini`. `min_api` in `mod.ini` gives no message.
 - `mod.ini` can have 64 KB (`MOD_INI_MAX_BYTES`), as in the tools of SubVulpes. The limit was 4 KB in the host and 2 KB in the client.
-- New files in `src/common`, each a `.c` and a `.h` file: `mod_lines` (the reader of lines, from `mod_records.c`), `mod_package` (`mod.ini`) and `mod_resolve` (`parent`, `patch`, `tag`, conditions and options). The host does not call `mod_resolve` yet.
+- New files in `src/common`, each a `.c` and a `.h` file: `mod_lines` (the reader of lines, from `mod_records.c`), `mod_package` (`mod.ini`) and `mod_resolve` (`parent`, `patch`, `tag`, conditions and options).
 - A name of a model, a texture or a sound in a record can be a file of another mod: `<mod id>:<name>`. The model of a `type=body` cannot. The fields in the records are longer (`MOD_REF_SIZE`), and `MOD_LINE_MAX` is 1023.
 - No function of the host and no packet changed.
 

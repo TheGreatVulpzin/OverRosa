@@ -114,6 +114,9 @@ jobs:
       - name: Parents, patches, tags, needs and options of the mods
         shell: cmd
         run: build\hook\test_mod_resolve.exe
+      - name: The records file of the clients
+        shell: cmd
+        run: build\hook\test_mod_build.exe
       - name: Page of the keys (docs\mod-keys-built.md is the table of this build)
         shell: cmd
         run: build\hook\overrosa_keys.exe docs\mod-keys-built.md

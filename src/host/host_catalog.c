@@ -7,13 +7,13 @@
 
 #include "asset_core.h"
 #include "asset_slots.h"
+#include "host_records.h"
 #include "files.h"
 #include "host_request.h"
 #include "map_check.h"
 #include "media_check.h"
 #include "mod_package.h"
 #include "mod_records.h"
-#include "body_records.h"
 #include "sha256.h"
 #include "utf8.h"
 
@@ -93,7 +93,7 @@ static void warning(HostCatalog *catalog, const char *format, const char *a, con
 /* ---- the content of a file ---- */
 
 /* The API that a client must have to read a file: 2 for a building of version 11, a city of version 7 or a block of version 3 (docs/modular.md,
- * S5b), 3 for a file of records, and 1 for each other file. */
+ * S5b), 4 for a file of records, and 1 for each other file. */
 static int api_of(const char *path, const unsigned char *data, size_t size)
 {
     const AssetSlot *slot = asset_slot_of_path(path);
@@ -102,7 +102,7 @@ static int api_of(const char *path, const unsigned char *data, size_t size)
     if (slot == NULL || size < 4)
         return 1;
     if (host_stricmp(slot->extension, ".ini") == 0)
-        return 3;
+        return 4;
     version = (uint32_t)data[0] | (uint32_t)data[1] << 8 | (uint32_t)data[2] << 16 | (uint32_t)data[3] << 24;
     return (host_stricmp(slot->extension, ".sbb") == 0 && version == 11u) || (host_stricmp(slot->extension, ".sbc") == 0 && version == 7u) ||
                    (host_stricmp(slot->extension, ".sbl") == 0 && version == 3u)
@@ -110,18 +110,10 @@ static int api_of(const char *path, const unsigned char *data, size_t size)
                : 1;
 }
 
-/* The text of a check of records: the line and the reason when the check gives them. */
-static const char *records_reason(const char *problem, const char *why)
-{
-    return problem != NULL && why != NULL && why[0] != 0 ? why : problem;
-}
-
-const char *host_content_reason(const char *path, const unsigned char *data, size_t size, char *why, size_t why_size)
+const char *host_content_problem(const char *path, const unsigned char *data, size_t size)
 {
     const AssetSlot *slot = asset_slot_of_path(path);
 
-    if (why_size > 0)
-        why[0] = 0;
     if (slot == NULL || size == 0)
         return "empty file or unknown file type";
     if (host_stricmp(slot->extension, ".png") == 0)
@@ -133,7 +125,7 @@ const char *host_content_reason(const char *path, const unsigned char *data, siz
     if (host_stricmp(slot->extension, ".csm") == 0)
         return media_check_csm(data, size, NULL);
     if (host_stricmp(slot->extension, ".ini") == 0)
-        return records_reason(mod_records_check((const char *)data, size, why, why_size), why);
+        return size > MOD_FILE_MAX_BYTES ? "file too large" : NULL;
     if (host_stricmp(slot->extension, ".sbl") == 0)
         return map_check_block(data, size);
     if (host_stricmp(slot->extension, ".sbb") == 0)
@@ -141,11 +133,6 @@ const char *host_content_reason(const char *path, const unsigned char *data, siz
     if (host_stricmp(slot->extension, ".sbc") == 0)
         return map_check_city(data, size);
     return NULL;
-}
-
-const char *host_content_problem(const char *path, const unsigned char *data, size_t size)
-{
-    return host_content_reason(path, data, size, NULL, 0);
 }
 
 int host_content_ok(const char *path, const unsigned char *data, size_t size)
@@ -186,68 +173,36 @@ typedef struct Scan {
     int deep;
 } Scan;
 
-/* The path of a file of records: a file with the extension .ini in a folder that is called content. */
-static int is_record_file(const char *path)
-{
-    const size_t length = strlen(path);
-    char folder[OFFER_PATH_SIZE];
-    const char *slash, *before;
-
-    if (length < 6 || length >= sizeof folder || host_stricmp(path + length - 4, ".ini") != 0)
-        return 0;
-    slash = strrchr(path, '/');
-    if (slash == NULL)
-        return 0;
-    memcpy(folder, path, (size_t)(slash - path));
-    folder[slash - path] = 0;
-    before = strrchr(folder, '/');
-    return host_stricmp(before != NULL ? before + 1 : folder, MOD_FOLDER) == 0;
-}
-
-/* Cut the keys of the server out of the bytes of a file of records. The memory of "data" is freed and the new bytes are
- * returned, or NULL when the memory fails. */
-static unsigned char *shared_record_bytes(unsigned char *data, size_t *size)
-{
-    unsigned char *out = (unsigned char *)malloc(*size + 1);
-    int length;
-
-    if (out == NULL) {
-        free(data);
-        return NULL;
-    }
-    length = mod_records_shared((const char *)data, *size, (char *)out, *size + 1);
-    free(data);
-    if (length < 0) {
-        free(out);
-        return NULL;
-    }
-    *size = (size_t)length;
-    return out;
-}
-
-unsigned char *host_read_for_client(const HostFs *fs, const char *path, size_t max, size_t *size)
-{
-    unsigned char *data = fs->read_file(fs->context, path, max, size);
-
-    if (data != NULL && is_record_file(path))
-        data = shared_record_bytes(data, size);
-    return data;
-}
-
-/* The features that a client must have to use a file. A model with bones that has no skin shader would stand at its rest pose in the wrong place, and
- * a body record with no reader would stop the whole file of records. */
+/* A model with bones that has no skin shader would stand at its rest pose in the wrong place. */
 static int needs_of(const char *path, const unsigned char *data, size_t size)
 {
     const AssetSlot *slot = asset_slot_of_path(path);
     CsmView view;
 
-    if (slot == NULL)
-        return 0;
-    if (host_stricmp(slot->extension, ".csm") == 0)
-        return media_check_csm(data, size, &view) == NULL && view.have_skin ? HOST_FEATURE_SKIN : 0;
-    if (host_stricmp(slot->extension, ".ini") == 0)
-        return mod_records_sections(&mod_type_body, (const char *)data, size) > 0 ? HOST_FEATURE_BODY : 0;
-    return 0;
+    return slot != NULL && host_stricmp(slot->extension, ".csm") == 0 && media_check_csm(data, size, &view) == NULL && view.have_skin
+               ? HOST_FEATURE_SKIN
+               : 0;
+}
+
+/* Say if a path that names a slot is a file of records. */
+static int is_record_file(const char *path)
+{
+    return host_stricmp(asset_slot_of_path(path)->extension, ".ini") == 0;
+}
+
+/* Add a file of records to the list of the mod. Its bytes stay on the server. */
+static int source_add(HostMod *mod, const char *relative)
+{
+    /* The room is a power of two, so the count says when it is full. */
+    if ((mod->source_count & (mod->source_count - 1)) == 0) {
+        void *grown = realloc(mod->sources, (size_t)(mod->source_count == 0 ? 1 : mod->source_count * 2) * sizeof mod->sources[0]);
+
+        if (grown == NULL)
+            return 0;
+        mod->sources = grown;
+    }
+    strcpy(mod->sources[mod->source_count++], relative);
+    return 1;
 }
 
 static int file_add(Scan *scan, const char *relative, const char *full)
@@ -267,7 +222,7 @@ static int file_add(Scan *scan, const char *relative, const char *full)
         issue(scan->catalog, "%s: %s: path too long", mod->folder, relative);
         return 0;
     }
-    if (mod->file_count >= OFFER_MAX_FILES) {
+    if (mod->file_count + mod->source_count >= OFFER_MAX_FILES) {
         issue(scan->catalog, "%s: %s: too many files in the mod", mod->folder, relative);
         return 0;
     }
@@ -285,8 +240,7 @@ static int file_add(Scan *scan, const char *relative, const char *full)
     if (api > mod->min_api)
         mod->min_api = api;
     if (scan->deep) {
-        char why[HOST_ISSUE_SIZE];
-        const char *problem = host_content_reason(relative, data, size, why, sizeof why);
+        const char *problem = host_content_problem(relative, data, size);
 
         if (problem != NULL) {
             char text[HOST_ISSUE_SIZE];
@@ -298,11 +252,13 @@ static int file_add(Scan *scan, const char *relative, const char *full)
         }
     }
     if (is_record_file(relative)) {
-        data = shared_record_bytes(data, &size);
-        if (data == NULL) {
-            issue(scan->catalog, "%s: %s: out of memory", mod->folder, relative);
+        free(data);
+        if (size > MOD_FILE_MAX_BYTES || strlen(full) >= MOD_SOURCE_PATH_SIZE) {
+            issue(scan->catalog, size > MOD_FILE_MAX_BYTES ? "%s: %s: file too large" : "%s: %s: path too long", mod->folder, relative);
             return 0;
         }
+        scan->world = 1;
+        return source_add(mod, relative);
     }
     sha256_buffer(data, size, hash);
     needs = needs_of(relative, data, size);
@@ -566,6 +522,18 @@ static int read_ini(HostCatalog *catalog, const HostFs *fs, const char *folder, 
     return good;
 }
 
+static void free_mod(HostMod *mod)
+{
+    int f, u;
+
+    for (f = 0; f < mod->file_count; f++)
+        for (u = 0; u < mod->files[f].url_count; u++)
+            free(mod->files[f].urls[u]);
+    free(mod->files);
+    free(mod->sources);
+    memset(mod, 0, sizeof *mod);
+}
+
 /* Read the manifest and the files of one folder. Return 1 when the mod joins the catalog. */
 static int mod_add(HostCatalog *catalog, const HostFs *fs, const OfferLimits *limits, const char *folder_name, int deep,
                    const HostModOverride *overrides, int override_count, ModPackage *package)
@@ -610,8 +578,7 @@ static int mod_add(HostCatalog *catalog, const HostFs *fs, const OfferLimits *li
     mod->required = manifest.has_required ? manifest.required : 0;
     mod->min_api = 1;
     if (!walk(&scan, "", 0)) {
-        free(mod->files);
-        memset(mod, 0, sizeof *mod);
+        free_mod(mod);
         return 0;
     }
     {
@@ -619,8 +586,7 @@ static int mod_add(HostCatalog *catalog, const HostFs *fs, const OfferLimits *li
         const HostFile **sorted = malloc((size_t)(mod->file_count > 0 ? mod->file_count : 1) * sizeof *sorted);
 
         if (sorted == NULL) {
-            free(mod->files);
-            memset(mod, 0, sizeof *mod);
+            free_mod(mod);
             return 0;
         }
         for (i = 0; i < mod->file_count; i++)
@@ -631,17 +597,15 @@ static int mod_add(HostCatalog *catalog, const HostFs *fs, const OfferLimits *li
                 issue(catalog, "%s: %s: duplicate file (names differ only in case)", folder_name,
                       sorted[i]->path);
                 free(sorted);
-                free(mod->files);
-                memset(mod, 0, sizeof *mod);
+                free_mod(mod);
                 return 0;
             }
         free(sorted);
     }
     mod->sim = scan.world;
-    if (mod->file_count == 0) {
+    if (mod->file_count + mod->source_count == 0) {
         issue(catalog, "%s: mod has no files", folder_name, "");
-        free(mod->files);
-        memset(mod, 0, sizeof *mod);
+        free_mod(mod);
         return 0;
     }
     /* The owner of the server decides the final required mark. */
@@ -653,8 +617,7 @@ static int mod_add(HostCatalog *catalog, const HostFs *fs, const OfferLimits *li
     }
     if (mod->sim && !mod->required) {
         issue(catalog, "%s: mod.ini: missing required=yes, the mod has files that change the game", folder_name, "");
-        free(mod->files);
-        memset(mod, 0, sizeof *mod);
+        free_mod(mod);
         return 0;
     }
     read_urls(catalog, fs, mod);
@@ -662,17 +625,6 @@ static int mod_add(HostCatalog *catalog, const HostFs *fs, const OfferLimits *li
     catalog->bytes += mod->bytes;
     catalog->mod_count++;
     return 1;
-}
-
-static void free_mod(HostMod *mod)
-{
-    int f, u;
-
-    for (f = 0; f < mod->file_count; f++)
-        for (u = 0; u < mod->files[f].url_count; u++)
-            free(mod->files[f].urls[u]);
-    free(mod->files);
-    memset(mod, 0, sizeof *mod);
 }
 
 static void tell_order(void *user, int number, const char *text)
@@ -761,6 +713,7 @@ int host_catalog_scan_deep(HostCatalog *catalog, const HostFs *fs, const char *r
         }
     apply_order(catalog, packages);
     free(packages);
+    host_records_build(catalog, fs);
     return catalog->mod_count;
 }
 
@@ -780,6 +733,7 @@ void host_catalog_world_hash(const HostCatalog *catalog, char out[65])
                 sha256_add(&hash, mod->files[j].sha256, 65);
             }
     }
+    sha256_add(&hash, catalog->records_sha256, strlen(catalog->records_sha256) + 1);
     sha256_finish(&hash, digest);
     sha256_hex(digest, out);
 }
@@ -790,6 +744,7 @@ void host_catalog_free(HostCatalog *catalog)
 
     for (i = 0; i < catalog->mod_count; i++)
         free_mod(&catalog->mods[i]);
+    mod_build_free(catalog->records);
     memset(catalog, 0, sizeof *catalog);
 }
 

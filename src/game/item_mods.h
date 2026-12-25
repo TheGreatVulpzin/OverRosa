@@ -7,8 +7,8 @@
 #include "items.h"
 
 /* Read the item records of the active mods (asset_core) and put them in the item type table, after the base types. The types
- * of an earlier call go away first. A client passes 1: it reads the shared fields only. Return the number of new item types. */
-int item_mods_reload(int client);
+ * of an earlier call go away first. Return the number of new item types. */
+int item_mods_reload(void);
 
 /* The catalog of the last reload. */
 const ItemCatalog *item_mods_catalog(void);

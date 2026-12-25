@@ -11,19 +11,17 @@ static ModTable table_of(const ItemCatalog *catalog)
     table.entries = (void *)catalog->entries;
     table.entry_size = sizeof catalog->entries[0];
     table.record_at = offsetof(ItemCatalogEntry, record);
-    table.max = CONTENT_NEW_ITEM_TYPES;
     table.count = catalog->count;
     table.issues = (void *)catalog->issues;
     return table;
 }
 
-int item_catalog_build(ItemCatalog *catalog, const ModSource *sources, int count, ModReadFn read, void *context, int client)
+int item_catalog_build(ItemCatalog *catalog, const char *text, size_t length)
 {
     ModTable table = table_of(catalog);
 
-    mod_table_load(&table, sources, count, read, context, client);
+    mod_table_read(&table, text, length);
     catalog->count = table.count;
-    catalog->full = table.full;
     catalog->issue_count = table.issue_count;
     return catalog->count;
 }

@@ -6,7 +6,6 @@
 #include <string.h>
 
 #include "entity_look.h"
-#include "host_sources.h"
 #include "mod_message.h"
 
 #ifdef _WIN32
@@ -200,42 +199,36 @@ static void check_record(const Check *check, const ModType *type, const char *re
 }
 
 /* Read the records of one type of all the mods. */
-static int load(ModTable *table, const ModType *type, const ModSource *sources, int count, const HostFs *fs)
+static int load(ModTable *table, const ModType *type, const ModBuildText *text)
 {
     table->type = type;
     table->record_at = MOD_NAME_SIZE;
     table->entry_size = (MOD_NAME_SIZE + type->record_size + 7) & ~(size_t)7;
-    table->max = type->max_records;
-    table->entries = calloc((size_t)table->max, table->entry_size);
+    table->entries = calloc((size_t)type->max_records, table->entry_size);
     table->issues = calloc(MOD_TABLE_ISSUES, sizeof table->issues[0]);
     if (table->entries == NULL || table->issues == NULL)
         return 0;
-    mod_table_load(table, sources, count, host_sources_read, (void *)fs, 0);
+    mod_table_read(table, text->bytes, text->length);
     return 1;
 }
 
-void host_refs_check(HostCatalog *catalog, const HostFs *fs, const char *root)
+void host_refs_check(HostCatalog *catalog)
 {
-    ModSource *sources;
-    const int count = host_sources(catalog, root, &sources);
     Check check = {0};
-    int i, t, good = count > 0;
+    int i, t, good = catalog->records != NULL;
 
     check.catalog = catalog;
-    for (t = 0; good && t < mod_type_count() && t < TYPES_MAX; t++) {
-        good = load(&check.tables[t], mod_type_at(t), sources, count, fs);
-        for (i = 0; good && i < check.tables[t].issue_count && i < MOD_TABLE_ISSUES; i++)
-            warn(catalog, check.tables[t].issues[i]);
-    }
+    for (t = 0; good && t < mod_type_count() && t < TYPES_MAX; t++)
+        good = load(&check.tables[t], mod_type_at(t), &catalog->records->server);
     for (t = 0; good && t < mod_type_count() && t < TYPES_MAX; t++)
         for (i = 0; i < check.tables[t].count; i++) {
             check.mod = (const char *)check.tables[t].entries + (size_t)i * check.tables[t].entry_size;
             check.section = check.mod + check.tables[t].record_at;
-            check_record(&check, check.tables[t].type, check.section);
+            if (check.mod[0] != 0)
+                check_record(&check, check.tables[t].type, check.section);
         }
     for (t = 0; t < TYPES_MAX; t++) {
         free(check.tables[t].entries);
         free(check.tables[t].issues);
     }
-    free(sources);
 }

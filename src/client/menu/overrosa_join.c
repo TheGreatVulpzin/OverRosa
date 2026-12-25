@@ -1237,7 +1237,7 @@ void overrosa_join_draw(OverRosaJoin *j)
         char name[100] = "";
 
         if (j->flow.failed_mod >= 0 && j->flow.failed_file >= 0)
-            overrosa_safe_text(j->flow.offer.mods[j->flow.failed_mod].files[j->flow.failed_file].path, name, sizeof name);
+            overrosa_safe_text(session_file(&j->flow.offer, (SessionNeed){j->flow.failed_mod, j->flow.failed_file})->path, name, sizeof name);
         if (strstr(j->flow.error, "hash") != NULL)
             draw_message("Download failed", "A file from this server failed the hash check. Please try again.", NULL, name[0] != 0 ? name : NULL);
         else

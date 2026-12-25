@@ -12,15 +12,14 @@ typedef struct VehicleCatalogEntry {
 } VehicleCatalogEntry;
 
 typedef struct VehicleCatalog {
-    int count;
-    int full; /* 1: there were too many records, so the catalog took none */
+    int count; /* one more than the last place with a record. An entry with an empty "mod" holds nothing */
     int issue_count;
     char issues[MOD_TABLE_ISSUES][MOD_TABLE_ISSUE_SIZE];
     VehicleCatalogEntry entries[CONTENT_NEW_VEHICLE_TYPES];
 } VehicleCatalog;
 
-/* Drop the entries and read the sources (mod_table_load). Return the number of entries. */
-int vehicle_catalog_build(VehicleCatalog *catalog, const ModSource *sources, int count, ModReadFn read, void *context, int client);
+/* Drop the entries and read a records file (mod_table_read). No text gives an empty catalog. Return "count". */
+int vehicle_catalog_build(VehicleCatalog *catalog, const char *text, size_t length);
 
 /* The object type number of <mod>:<name> (no case), or -1. */
 int vehicle_catalog_find(const VehicleCatalog *catalog, const char *mod, const char *name);

@@ -155,7 +155,7 @@ static void test_reload(void)
     write_file("overrosa/mods/guns/content/effects.ini", "[pop]\ntype=effect\nsound=pop\n");
     check("two mods are set", asset_mods_set(ids, 2) == 2);
 
-    count = item_mods_reload(0);
+    count = item_mods_reload();
     check("the server reads four item types", count == 4);
     ak = item_mods_find("guns", "ak_x");
     knife = item_mods_find("tools", "knife");
@@ -205,19 +205,12 @@ static void test_reload(void)
                                                                  sr_data_city.shop_rows[30] == ak && sr_data_city.shop_rows[31] == 777);
     check("a type with no shop key has no row", sr_data_city.shop_count == 11);
 
-    count = item_mods_reload(1);
-    check("the client reads the same count", count == 4 && item_mods_find("guns", "ak_x") == ak);
-    t = &sr_itemtypes[ak];
-    check("the client has no price", t->price == 0);
-    check("the client has the shared fields", strcmp(t->name, "AK X") == 0 && t->fire_delay == 9 && t->ammo == 25 &&
-                                                  fabsf(t->mass - 3.5f) < 0.001f);
-
     asset_mods_set(ids, 1);
-    count = item_mods_reload(0);
+    count = item_mods_reload();
     check("a mod that stops takes its types away", count == 2 && item_mods_find("tools", "knife") == -1 &&
                                                        sr_itemtypes[knife].name[0] == 0 && sr_itemtypes[knife].mass == 0.0f);
     asset_mods_set(ids, 0);
-    check("no mod, no new type", item_mods_reload(0) == 0 && sr_itemtypes[ak].name[0] == 0);
+    check("no mod, no new type", item_mods_reload() == 0 && sr_itemtypes[ak].name[0] == 0);
 }
 
 /* A building file of 0 by 0 cells with no name: the header, the two counts, no cell and the 16 areas, then a trailer. */
@@ -432,7 +425,7 @@ static void test_labels(void)
         write_building("diner", "bld_none", 11, good, 0);
     }
     check("the diner mod is set", asset_mods_set(ids, 1) == 1);
-    check("the server reads three items and refuses the bad label", item_mods_reload(0) == 3);
+    check("the server reads three items and refuses the bad label", item_mods_reload() == 3);
     burger = item_mods_find("diner", "burger");
     gunny = item_mods_find("diner", "gunny");
     check("a label is in the record of the item",
@@ -575,7 +568,7 @@ static void test_labels(void)
     check("a car market with no role keeps the base cars", shop_rows_count(2) >= 8);
     building_roles_clear();
     asset_mods_set(ids, 0);
-    item_mods_reload(0);
+    item_mods_reload();
 }
 
 /* The simulation of the server with types of a mod: a new type makes an item with the fields of its record, and the rule of
@@ -597,7 +590,7 @@ static void test_play(void)
              "[laser_cell]\ntype=item\nmass=0.3\nsize=0.05,0.05,0.1\nammo=40\nfits_in=laser, overrosa:m16\n"
              "[rock]\ntype=item\nmass=1.5\nsize=0.2,0.2,0.2\n");
     check("the play mod is set", asset_mods_set(ids, 1) == 1);
-    check("the server reads three types", item_mods_reload(0) == 3);
+    check("the server reads three types", item_mods_reload() == 3);
     gun = item_mods_find("play", "laser");
     mag = item_mods_find("play", "laser_cell");
     rock = item_mods_find("play", "rock");
@@ -648,7 +641,7 @@ static void test_play(void)
     deleteitem(item_gun);
     check("a deleted item is not active", sr_items[item_gun].active == 0);
     asset_mods_set(ids, 0);
-    item_mods_reload(0);
+    item_mods_reload();
 }
 
 int main(void)

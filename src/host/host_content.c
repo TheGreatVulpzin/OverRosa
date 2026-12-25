@@ -4,7 +4,6 @@
 #include <string.h>
 
 #include "host_content.h"
-#include "host_sources.h"
 #include "item_catalog.h"
 #include "vehicle_catalog.h"
 
@@ -13,24 +12,21 @@ struct HostContent {
     VehicleCatalog vehicles;
 };
 
-HostContent *host_content_build(const HostCatalog *catalog, const HostFs *fs, const char *root)
+HostContent *host_content_build(const HostCatalog *catalog)
 {
     HostContent *content;
-    ModSource *sources;
-    int count;
 
-    if (catalog == NULL || fs == NULL || fs->read_file == NULL || root == NULL)
+    if (catalog == NULL)
         return NULL;
     content = calloc(1, sizeof *content);
-    count = host_sources(catalog, root, &sources);
-    if (content == NULL || sources == NULL) {
-        free(content);
-        free(sources);
+    if (content == NULL)
         return NULL;
+    if (catalog->records != NULL) {
+        const ModBuildText *text = &catalog->records->server;
+
+        item_catalog_build(&content->items, text->bytes, text->length);
+        vehicle_catalog_build(&content->vehicles, text->bytes, text->length);
     }
-    item_catalog_build(&content->items, sources, count, host_sources_read, (void *)fs, 0);
-    vehicle_catalog_build(&content->vehicles, sources, count, host_sources_read, (void *)fs, 0);
-    free(sources);
     return content;
 }
 
@@ -77,11 +73,6 @@ int host_content_item_count(const HostContent *content)
 int host_content_vehicle_count(const HostContent *content)
 {
     return content != NULL ? content->vehicles.count : 0;
-}
-
-int host_content_issues(const HostContent *content)
-{
-    return content != NULL ? content->items.issue_count + content->vehicles.issue_count : 0;
 }
 
 void host_content_free(HostContent *content)

@@ -13,7 +13,7 @@ How to read a table:
 
 | Key | Value | Meaning |
 | --- | --- | --- |
-| `id` | text, **needed** | The name of the mod for the program. It never changes. `overrosa` is reserved for the game |
+| `id` | text, **needed** | The name of the mod for the program. It never changes. `overrosa` is reserved for the game. A mod with records has no space in its id |
 | `name` | text, **needed** | The name that a player sees |
 | `version` | `1.0.0`, **needed** | The version of the mod |
 | `format` | `2`, **needed** | The version of the format of the files. A mod with no `format` does not load |

@@ -361,7 +361,19 @@ static void test_session(void)
     path_check("local cosmetic file stays on", "model/zzmod.csm", 1, "overrosa/mods/zz_a/model/zzmod.csm");
     strcpy(names[0], "alpha.sbl");
     check("names in a session", asset_core_add_names(blocks, names, 1, 100) == 2 && strcmp(names[1], "zz_sess.sbl") == 0);
-    asset_core_session_end();
+    {
+        static const char hash[] = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        char path[ASSET_PATH_SIZE];
+        const unsigned generation = asset_core_generation();
+
+        check("session: no records at the start", !asset_core_records_file(path, sizeof path));
+        check("session: a wrong hash of the records", !asset_core_session_records("../../x") && !asset_core_records_file(path, sizeof path));
+        check("session: the records file is in the cache", asset_core_session_records(hash) && asset_core_records_file(path, sizeof path) &&
+                                                               strcmp(path + strlen(path) - 64, hash) == 0 && asset_core_generation() != generation);
+        check("session: a path that is too long", !asset_core_records_file(path, 20));
+        asset_core_session_end();
+        check("session: the records go with it", !asset_core_records_file(path, sizeof path) && !asset_core_session_records(hash));
+    }
     check("session ended", !asset_core_session_active() && asset_core_session_mod_count() == 0);
     path_check("after the session: local texture", "texture/desert01.png", 1, "overrosa/mods/zz_a/texture/desert01.png");
     path_check("after the session: local world file", "data/block/zz_newblock.sbl", 1,

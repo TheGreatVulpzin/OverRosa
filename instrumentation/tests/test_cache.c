@@ -465,6 +465,44 @@ static void test_activate(void)
     }
 }
 
+/* The records file of the offer goes with the files of the taken mods: it is needed, checked, given to the session and protected. */
+static void test_records_file(void)
+{
+    static const char text[] = "format=1\n[gun:ak]\ntype=item\nnumber=27\nmass=1\nsize=1,1,1\n";
+    SessionChoice choice;
+    SessionNeed needs[8];
+    uint64_t bytes = 0;
+    char hash[65], path[300], expect[300], key[65], other[65];
+    int n;
+
+    session_start();
+    choice = session_take_all(&offer);
+    offer_memory_key(&offer, key);
+    file_entry(&offer.records, "records.ini", (const unsigned char *)text, sizeof text - 1);
+    offer_memory_key(&offer, other);
+    check("records: a change of the records asks the player again", strcmp(key, other) != 0);
+    check("records: the size counts", session_chosen_bytes(&offer, &choice) == sizeof tex + sizeof snd + sizeof model + sizeof city + sizeof text - 1);
+    n = session_missing(&offer, &choice, needs, 8, &bytes);
+    check("records: it is the first missing file", n == 5 && needs[0].mod == SESSION_RECORDS && needs[0].file == 0 &&
+                                                       session_file(&offer, needs[0]) == &offer.records && session_file(&offer, needs[1]) == &look_files[0]);
+    choice.take[0] = choice.take[1] = 0;
+    check("records: it is needed with any choice", session_missing(&offer, &choice, needs, 8, &bytes) == 2 && needs[0].mod == SESSION_RECORDS);
+    choice = session_take_all(&offer);
+    store_all();
+    check("records: the session does not start without it", session_activate(&offer, &choice) == -1 && !asset_core_session_active());
+    hash_of(text, sizeof text - 1, hash);
+    cache_store(hash, text, sizeof text - 1);
+    check("records: nothing is missing", session_missing(&offer, &choice, needs, 8, &bytes) == 0);
+    snprintf(expect, sizeof expect, "overrosa/cache/%s", hash);
+    check("records: the session has the file", session_activate(&offer, &choice) == 3 && asset_core_records_file(path, sizeof path) && strcmp(path, expect) == 0);
+    cache_init(&fake_fs, ASSET_CACHE_ROOT, 10);
+    session_trim_cache(&offer, &choice);
+    path_of(hash, path);
+    check("records: the cache keeps it", find(path) != NULL);
+    session_leave();
+    check("records: it goes with the session", !asset_core_records_file(path, sizeof path));
+}
+
 static void test_trim_session(void)
 {
     SessionChoice choice;
@@ -839,6 +877,7 @@ int main(void)
     test_choice();
     test_missing();
     test_activate();
+    test_records_file();
     test_trim_session();
     test_memory();
     test_mod_manager();

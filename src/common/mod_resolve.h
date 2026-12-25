@@ -43,6 +43,7 @@ typedef struct ModResolvedRecord {
     const char *mod; /* the id of the mod, or MOD_GAME */
     const char *name;
     int source;       /* the number of the file, or -1 for a thing of the game */
+    int line;
     const char *tags; /* "mod:tag,mod:tag", or an empty text */
     const char *text; /* the section, with its header, its type and its keys. The keys of a script (x.<name>) are not in it */
     size_t length;
@@ -52,6 +53,12 @@ typedef struct ModTexts {
     int count;
     char (*items)[MOD_TABLE_ISSUE_SIZE];
 } ModTexts;
+
+/* Add a text to a list. Return 0 with no memory. */
+int mod_texts_add(ModTexts *list, const char *text);
+
+/* The file of a source as a message shows it: content/<file>.ini, with no folder of the disk. */
+const char *mod_source_name(const ModSource *source);
 
 typedef struct ModResolved {
     /* In the order of the files. A thing of the game is here only when a patch changed it, and these come first. */

@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "item_catalog.h"
+#include "records_help.h"
 
 static int failures;
 
@@ -57,6 +58,15 @@ static const FakeFile two_mods[] = {
     {"b/content/bad.ini", "[broken]\ntype=item\nmass=0\nsize=1,1,1\n"},
 };
 
+/* Build a catalog from the records file of the sources. "client" takes the text of the clients. */
+static int build_items(ItemCatalog *catalog, const ModSource *sources, int count, int client)
+{
+    const ModBuild *build = records_build(sources, count, fake_read, NULL);
+    const ModBuildText *text = client ? &build->client : &build->server;
+
+    return item_catalog_build(catalog, text->bytes, text->length);
+}
+
 static ItemCatalog server, client;
 
 static void test_numbers(void)
@@ -71,7 +81,7 @@ static void test_numbers(void)
     source(&src[2], "b", "b/content/guns.ini");
     source(&src[3], "b", "b/content/bad.ini");
     source(&src[4], "b", "b/content/missing.ini");
-    count = item_catalog_build(&server, src, 5, fake_read, NULL, 0);
+    count = build_items(&server, src, 5, 0);
     check("the good records get a place", count == 4);
     check("the numbers come after the base types", item_catalog_find(&server, "a", "ak") == CONTENT_ITEM_TYPES_BASE &&
                                                        item_catalog_find(&server, "a", "pistol") == CONTENT_ITEM_TYPES_BASE + 1);
@@ -82,7 +92,7 @@ static void test_numbers(void)
     check("the find has no case", item_catalog_find(&server, "A", "AK") == CONTENT_ITEM_TYPES_BASE);
     check("a bad section has no place", item_catalog_find(&server, "b", "broken") == -1);
     check("an unknown name is not found", item_catalog_find(&server, "a", "none") == -1 && item_catalog_find(&server, "c", "ak") == -1);
-    check("the issues are kept: the bad section, the name twice, the missing file", server.issue_count == 3);
+    check("the issues are kept: the bad section, the name twice, the missing file", records_last->issues.count == 3 && server.issue_count == 0);
 }
 
 static void test_client_equals_server(void)
@@ -96,8 +106,8 @@ static void test_client_equals_server(void)
     source(&src[1], "a", "a/content/more.ini");
     source(&src[2], "b", "b/content/guns.ini");
     source(&src[3], "b", "b/content/bad.ini");
-    item_catalog_build(&server, src, 4, fake_read, NULL, 0);
-    item_catalog_build(&client, src, 4, fake_read, NULL, 1);
+    build_items(&server, src, 4, 0);
+    build_items(&client, src, 4, 1);
     check("a client has the same count", client.count == server.count && client.count == 4);
     for (i = 0; i < server.count; i++) {
         const ItemRecord *s = &server.entries[i].record, *c = &client.entries[i].record;
@@ -125,19 +135,21 @@ static void test_full(void)
     files = &one;
     file_total = 1;
     source(&src[0], "g", "g/content/all.ini");
-    check("a catalog that is exactly full is kept", item_catalog_build(&server, src, 1, fake_read, NULL, 0) == CONTENT_NEW_ITEM_TYPES &&
-                                                        server.full == 0);
+    check("a catalog that is exactly full is kept", build_items(&server, src, 1, 0) == CONTENT_NEW_ITEM_TYPES &&
+                                                        records_last->issues.count == 0);
     check("the last number is below the wire limit", item_catalog_find(&server, "g", "t0") == CONTENT_ITEM_TYPES_BASE &&
                                                          CONTENT_ITEM_TYPES_BASE + CONTENT_NEW_ITEM_TYPES == CONTENT_ITEM_TYPES_WIRE);
     used += (size_t)snprintf(generated + used, size - used, "[extra]\ntype=item\nmass=1\nsize=1,1,1\n");
-    check("one more refuses all", item_catalog_build(&server, src, 1, fake_read, NULL, 0) == 0 && server.full == 1);
-    check("a refused catalog finds nothing", item_catalog_find(&server, "g", "t0") == -1);
+    check("one more has no number", build_items(&server, src, 1, 0) == CONTENT_NEW_ITEM_TYPES && records_last->issues.count == 1 &&
+                                        strstr(records_last->issues.items[0], "[extra] too many records with type=item") != NULL);
+    check("the others keep their numbers", item_catalog_find(&server, "g", "t0") == CONTENT_ITEM_TYPES_BASE &&
+                                               item_catalog_find(&server, "g", "extra") == -1);
     free(generated);
 }
 
 static void test_empty(void)
 {
-    check("no source gives an empty catalog", item_catalog_build(&server, NULL, 0, fake_read, NULL, 0) == 0 && server.count == 0);
+    check("no source gives an empty catalog", build_items(&server, NULL, 0, 0) == 0 && server.count == 0);
 }
 
 int main(void)

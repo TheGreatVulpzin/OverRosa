@@ -8,10 +8,10 @@ static EffectCatalog catalog;
 
 int effect_mods_reload(void)
 {
-    const ModSource *sources;
-    const int count = mod_files(&sources);
+    size_t length;
+    const char *text = mod_files_records(&length);
 
-    return effect_catalog_build(&catalog, sources, count, mod_file_read, NULL);
+    return effect_catalog_build(&catalog, text, length);
 }
 
 const EffectCatalog *effect_mods_catalog(void)

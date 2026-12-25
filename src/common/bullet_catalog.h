@@ -11,15 +11,14 @@ typedef struct BulletCatalogEntry {
 } BulletCatalogEntry;
 
 typedef struct BulletCatalog {
-    int count;
-    int full; /* 1: there were too many records, so the catalog took none */
+    int count; /* one more than the last place with a record. An entry with an empty "mod" holds nothing */
     int issue_count;
     char issues[MOD_TABLE_ISSUES][MOD_TABLE_ISSUE_SIZE];
     BulletCatalogEntry entries[CONTENT_NEW_BULLET_TYPES];
 } BulletCatalog;
 
-/* Drop the entries and read the sources (mod_table_load). Return the number of entries. */
-int bullet_catalog_build(BulletCatalog *catalog, const ModSource *sources, int count, ModReadFn read, void *context);
+/* Drop the entries and read a records file (mod_table_read). No text gives an empty catalog. Return "count". */
+int bullet_catalog_build(BulletCatalog *catalog, const char *text, size_t length);
 
 /* The bullet number of <mod>:<name> (no case), or -1. */
 int bullet_catalog_find(const BulletCatalog *catalog, const char *mod, const char *name);

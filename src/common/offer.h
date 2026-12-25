@@ -19,6 +19,7 @@
 #define OFFER_PATH_SIZE 192
 #define OFFER_MOTD_SIZE 257
 #define OFFER_ICON_MAX (256 * 1024)
+#define OFFER_RECORDS_NAME "records.ini"
 #define OFFER_MAX_DETAILS 8
 #define OFFER_DETAIL_NAME 25
 #define OFFER_DETAIL_VALUE 49
@@ -100,6 +101,9 @@ typedef struct Offer {
     OfferDetail details[OFFER_MAX_DETAILS];
     int player_count;
     char players[OFFER_MAX_PLAYERS][OFFER_PLAYER_NAME];
+    /* The records of all the mods in one file (mod_build.h). It has no address, and the client gets it by its hash. The size is 0 when no mod has
+     * a record, and at most CONTENT_RECORDS_MAX_BYTES. */
+    OfferFile records;
     int mod_count;
     OfferMod mods[OFFER_MAX_MODS];
     int plugin_count;

@@ -15,6 +15,7 @@
 #include "economy.h"
 #include "humans.h"
 #include "item_mods.h"
+#include "mod_files.h"
 #include "items.h"
 #include "object_types.h"
 #include "objects.h"
@@ -98,12 +99,12 @@ static void test_reload(void)
              "[broken]\ntype=vehicle\nparent=overrosa:plane\n");
     check("a mod is set", asset_mods_set(ids, 1) == 1);
 
-    count = vehicle_mods_reload(0);
-    check("the server reads two cars and skips the bad one", count == 2 && vehicle_mods_catalog()->issue_count == 1);
+    count = vehicle_mods_reload();
+    check("the server reads two cars and skips the bad one", count == 2 && mod_files_build()->issues.count == 1);
     a = vehicle_mods_find("garage", "racer");
     b = vehicle_mods_find("garage", "clone");
     check("the numbers follow the order of the file", a == CONTENT_OBJECT_TYPES_BASE && b == CONTENT_OBJECT_TYPES_BASE + 1);
-    check("the item of the same file goes to the item table", item_mods_reload(0) == 1 && item_mods_find("garage", "knife") >= 0);
+    check("the item of the same file goes to the item table", item_mods_reload() == 1 && item_mods_find("garage", "knife") >= 0);
 
     racer = &sr_objecttypes[a];
     clone = &sr_objecttypes[b];
@@ -169,13 +170,8 @@ static void test_reload(void)
                                                            (racer->particles[0].pos.z - racer->particles[11].pos.z)) < 0.5f);
     }
 
-    count = vehicle_mods_reload(1);
-    check("the client reads the same count", count == 2 && vehicle_mods_find("garage", "racer") == a);
-    check("the client has the shared fields and not the price", fabsf(sr_objecttypes[a].mass - 700.0f) < 0.01f &&
-                                                                   sr_objecttypes[a].price == 20000);
-
     asset_mods_set(ids, 0);
-    check("no mod, no new type", vehicle_mods_reload(0) == 0 && sr_objecttypes[a].name[0] == 0 && sr_objecttypes[a].num_particles == 0 &&
+    check("no mod, no new type", vehicle_mods_reload() == 0 && sr_objecttypes[a].name[0] == 0 && sr_objecttypes[a].num_particles == 0 &&
                                      sr_objecttypes[b].name[0] == 0);
 }
 
@@ -204,8 +200,8 @@ static void test_keys(void)
              "[plain]\ntype=vehicle\nparent=overrosa:truck\ntraffic=3\n"
              "[trucked]\ntype=vehicle\nparent=overrosa:truck\ncabin=2\n");
     check("the yard mod is set", asset_mods_set(ids, 1) == 1);
-    count = vehicle_mods_reload(0);
-    check("seven good cars and five issues", count == 7 && vehicle_mods_catalog()->issue_count == 5);
+    count = vehicle_mods_reload();
+    check("seven good cars and five issues", count == 7 && mod_files_build()->issues.count == 5);
     van = &sr_objecttypes[CONTENT_OBJECT_TYPES_BASE];
     mini = &sr_objecttypes[CONTENT_OBJECT_TYPES_BASE + 1];
     tall = &sr_objecttypes[CONTENT_OBJECT_TYPES_BASE + 2];
@@ -271,7 +267,7 @@ static void test_keys(void)
     }
     check("the table of the base sizes matches the particles", ok);
     asset_mods_set(ids, 0);
-    vehicle_mods_reload(0);
+    vehicle_mods_reload();
 }
 
 /* The body of overrosa:custom (slice S5): a crate of 8 particles with all 28 bonds, a refusal for each rule, and the wheel keys. */
@@ -308,8 +304,8 @@ static void test_custom(void)
                   "[tuned]\ntype=vehicle\nparent=overrosa:town\naxle_front=0.5\nwheel.ride_height=0.25\n");
     make_mod("props", "all.ini", text);
     check("the props mod is set", asset_mods_set(ids, 1) == 1);
-    count = vehicle_mods_reload(0);
-    check("a crate, a cart and a tuned car are good and six bodies are refused", count == 3 && vehicle_mods_catalog()->issue_count == 6);
+    count = vehicle_mods_reload();
+    check("a crate, a cart and a tuned car are good and six bodies are refused", count == 3 && mod_files_build()->issues.count == 6);
     crate = &sr_objecttypes[CONTENT_OBJECT_TYPES_BASE];
     tuned = &sr_objecttypes[CONTENT_OBJECT_TYPES_BASE + 2];
     base = &sr_objecttypes[0];
@@ -364,7 +360,7 @@ static void test_custom(void)
               o->health < 1 && memcmp(&before, &sr_particles[0].vel, sizeof before) == 0);
     }
     asset_mods_set(ids, 0);
-    vehicle_mods_reload(0);
+    vehicle_mods_reload();
 }
 
 /* The base "trailer": the trailer of the game with a scale, no engine, and no shop or traffic. */
@@ -383,8 +379,8 @@ static void test_trailer(void)
              "[sold]\ntype=vehicle\nparent=overrosa:trailer\nshop=overrosa:cars\n"
              "[cabin]\ntype=vehicle\nparent=overrosa:trailer\ncabin=2\n");
     check("the hauler mod is set", asset_mods_set(ids, 1) == 1);
-    count = vehicle_mods_reload(0);
-    check("the server reads two trailers and refuses three", count == 2 && vehicle_mods_catalog()->issue_count == 3);
+    count = vehicle_mods_reload();
+    check("the server reads two trailers and refuses three", count == 2 && mod_files_build()->issues.count == 3);
     first = vehicle_mods_find("hauler", "plain");
     check("the numbers follow the order of the file", first == CONTENT_OBJECT_TYPES_BASE && vehicle_mods_find("hauler", "wide") == first + 1);
     plain = &sr_objecttypes[first];
@@ -418,7 +414,7 @@ static void test_trailer(void)
         check("the trailer stays finite in a fall", ok);
     }
     asset_mods_set(ids, 0);
-    vehicle_mods_reload(0);
+    vehicle_mods_reload();
 }
 
 int main(void)

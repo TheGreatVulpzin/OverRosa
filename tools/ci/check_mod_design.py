@@ -102,7 +102,7 @@ def key_rows(sources):
     types = {}
     for number, text in enumerate(sources):
         groups = {name: body for name, body in re.findall(r'\bModKeyGroup\s+(\w+)\[\]\s*=\s*\{(.*?)\};', text, re.S)}
-        for kind, group in re.findall(r'\bModType\s+mod_type_\w+\s*=\s*\{\s*"(\w+)".*?\b(\w*groups\w*)\b', text, re.S):
+        for kind, group in re.findall(r'\bModType\s+mod_type_\w+\s*=\s*\{\s*\.name\s*=\s*"(\w+)".*?\.groups\s*=\s*(\w+)', text, re.S):
             keys = types.setdefault(kind, set())
             for array in re.findall(r'MOD_(?:OWN|PART)\(\s*(\w+)', groups.get(group, '')):
                 keys |= arrays.get((number, array), arrays.get(array, set()))

@@ -3,7 +3,7 @@
 #include <string.h>
 
 #include "effect_catalog.h"
-#include "item_catalog.h"
+#include "records_help.h"
 
 static int failures, checks;
 
@@ -98,25 +98,23 @@ static int read_file(void *context, const char *file, char *buffer, size_t size)
 static void test_catalog(void)
 {
     static EffectCatalog catalog;
-    static ItemCatalog items;
     static ModSource sources[3] = {{"one", "0"}, {"two", "1"}, {"one", "missing"}};
+    const ModBuild *build = records_build(sources, 3, read_file, NULL);
     char why[MOD_ISSUE_TEXT_SIZE];
 
-    check("the catalog has the effects of both mods", effect_catalog_build(&catalog, sources, 3, read_file, NULL) == 2);
+    check("the catalog has the effects of both mods", effect_catalog_build(&catalog, build->server.bytes, build->server.length) == 2);
     check("the numbers follow the order of the mods", effect_catalog_find(&catalog, "one", "POP") == 0 && effect_catalog_find(&catalog, "two", "pop") == 1);
     check("the first of two records stays", strcmp(catalog.entries[0].record.sound, "pop") == 0);
     check("an effect of no mod is not found", effect_catalog_find(&catalog, "two", "bad") == -1 && effect_catalog_find(&catalog, "no", "pop") == -1);
-    check("the bad parts are issues", catalog.issue_count == 2);
-    /* Only the reader of the items tells a file that it cannot read, so the log has one line for each file. */
-    item_catalog_build(&items, sources, 3, read_file, NULL, 0);
-    check("a file that cannot be read is one issue of the items", items.issue_count == 1);
+    check("the bad parts are issues of the build: the name twice, the empty effect, the missing file",
+          catalog.issue_count == 0 && build->issues.count == 3);
     check("a name gives its effect", effect_catalog_resolve(&catalog, "two", "pop") == 1 && effect_catalog_resolve(&catalog, "two", "one:pop") == 0 &&
                                          effect_catalog_resolve(&catalog, "two", "none") == EFFECT_NONE &&
                                          effect_catalog_resolve(&catalog, "two", "overrosa:casing") == EFFECT_BASE_FIRST + BASE_CASING);
     check("a wrong name gives nothing", effect_catalog_resolve(&catalog, "two", "overrosa:car") == EFFECT_NOT_SET && effect_catalog_resolve(&catalog, "two", "") == EFFECT_NOT_SET &&
                                             effect_catalog_resolve(&catalog, "two", NULL) == EFFECT_NOT_SET);
-    check("the check of a file reads the effects", mod_records_check(files[1], strlen(files[1]), why, sizeof why) != NULL &&
-                                                       mod_records_check("[a]\ntype=effect\nsound=x\n", 24, why, sizeof why) == NULL);
+    check("the check of a file reads the effects", records_check(files[1], strlen(files[1]), why, sizeof why) != NULL &&
+                                                       records_check("[a]\ntype=effect\nsound=x\n", 24, why, sizeof why) == NULL);
 }
 
 int main(void)

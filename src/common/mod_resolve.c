@@ -148,19 +148,36 @@ static const char *mod_id(const Work *w, int mod)
     return mod == GAME ? MOD_GAME : w->input->packages[mod]->id;
 }
 
-static void add_text(Work *w, ModTexts *list, const char *text)
+int mod_texts_add(ModTexts *list, const char *text)
 {
     /* The room is a power of two, so the count says when it is full. */
     if ((list->count & (list->count - 1)) == 0) {
         void *grown = realloc(list->items, (size_t)(list->count == 0 ? 1 : list->count * 2) * sizeof list->items[0]);
 
-        if (grown == NULL) {
-            w->failed = 1;
-            return;
-        }
+        if (grown == NULL)
+            return 0;
         list->items = grown;
     }
     snprintf(list->items[list->count++], sizeof list->items[0], "%s", text);
+    return 1;
+}
+
+static void add_text(Work *w, ModTexts *list, const char *text)
+{
+    if (!mod_texts_add(list, text))
+        w->failed = 1;
+}
+
+const char *mod_source_name(const ModSource *source)
+{
+    const char *name = source->file, *at = source->file;
+
+    while ((at = strstr(at, MOD_FOLDER "/")) != NULL) {
+        if (at == source->file || at[-1] == '/')
+            name = at;
+        at++;
+    }
+    return name;
 }
 
 static void tell(Work *w, ModTexts *list, const Section *s, int line, const char *text)
@@ -168,7 +185,7 @@ static void tell(Work *w, ModTexts *list, const Section *s, int line, const char
     char at[MOD_TABLE_ISSUE_SIZE], full[MOD_TABLE_ISSUE_SIZE];
 
     message_line(at, sizeof at, line, s->name, text);
-    message_file(full, sizeof full, mod_id(w, s->mod), s->source >= 0 ? w->input->sources[s->source].file : "", at);
+    message_file(full, sizeof full, mod_id(w, s->mod), s->source >= 0 ? mod_source_name(&w->input->sources[s->source]) : "", at);
     add_text(w, list, full);
 }
 
@@ -371,7 +388,8 @@ static int check_value(const ModType *type, const Entry *e, int may_clear, char 
         snprintf(why, why_size, "out of memory");
         return 0;
     }
-    good = mod_key_read(row, scratch + base, e->key, part, plain, why, why_size);
+    /* The parent can have the other places of a list. So the value is checked as the first one, and add_result checks the whole list. */
+    good = mod_key_read(row, scratch + base, e->key, (row->flags & MOD_KEY_PLACE) != 0 ? "0" : part, plain, why, why_size);
     free(scratch);
     return good;
 }
@@ -1366,6 +1384,22 @@ static const char *open_groups(Work *w, const Section *s, const ModKey *row, con
     return names[0] != 0 ? names : MOD_NONE;
 }
 
+/* The line of the file for an issue in line "line" of the text of a record: the line of its key, when the section itself has that key. */
+static int line_of(const Section *s, int line)
+{
+    int i, at = 2; /* the header and the type */
+
+    for (i = 0; i < s->flat.count; i++) {
+        const Entry *own;
+
+        if (is_script_key(s->flat.items[i].key) || ++at != line)
+            continue;
+        own = find_entry(&s->own, s->flat.items[i].key);
+        return own != NULL ? own->line : s->line;
+    }
+    return s->line;
+}
+
 /* Write the section of a record and check it whole. The rules between the keys need all the values, so they can fail only here. */
 static void add_result(Work *w, Section *s)
 {
@@ -1400,7 +1434,7 @@ static void add_result(Work *w, Section *s)
         return;
     }
     if (mod_records_parse(s->type, &parse, text, used) != 1)
-        issue(w, s, s->line, first.text[0] != 0 ? first.text : "invalid section");
+        issue(w, s, line_of(s, first.line), first.text[0] != 0 ? first.text : "invalid section");
     free(parse.records);
     if (s->bad)
         return;
@@ -1409,6 +1443,7 @@ static void add_result(Work *w, Section *s)
     r->mod = keep(w, mod_id(w, s->mod));
     r->name = s->name;
     r->source = s->source;
+    r->line = s->line;
     r->tags = s->groups != NULL ? s->groups : "";
     r->text = text;
     r->length = used;

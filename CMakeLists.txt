@@ -211,7 +211,7 @@ set_property(TARGET script_lua PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<C
 # The readers of mod.ini, and of the records of the mods (mod_keys.h). Each program that reads a mod takes one of these lists.
 set(MOD_MANIFEST_SOURCES src/common/mod_manifest.c src/common/mod_keys.c src/common/mod_names.c src/common/mod_message.c src/common/name_rules.c)
 set(MOD_RECORD_SOURCES src/common/mod_keys.c src/common/mod_names.c src/common/mod_message.c src/common/mod_lines.c src/common/mod_records.c src/common/mod_parts.c
-    src/common/mod_package.c src/common/mod_resolve.c
+    src/common/mod_package.c src/common/mod_resolve.c src/common/mod_build.c
     src/common/mod_types.c src/common/entity_look.c src/common/item_records.c src/common/bullet_records.c src/common/vehicle_records.c
     src/common/body_records.c src/common/effect_records.c src/common/item_catalog.c src/common/bullet_catalog.c src/common/vehicle_catalog.c
     src/common/body_catalog.c src/common/effect_catalog.c)
@@ -219,7 +219,7 @@ set(MOD_RECORD_SOURCES src/common/mod_keys.c src/common/mod_names.c src/common/m
 # The normal executable has its own storage and no verification sources or include paths.
 # The host module of OverRosa is part of it: it answers the rings and serves the mods (docs/server-host.md).
 set(SV_HOST_SOURCES src/server/overrosa_server.c src/host/host_net.c src/host/host.c src/host/host_head.c
-    src/host/host_request.c src/host/host_catalog.c src/host/host_offer.c src/host/host_bodies.c src/host/host_refs.c src/host/host_sources.c src/common/wire.c src/common/utf8.c src/common/offer.c
+    src/host/host_request.c src/host/host_catalog.c src/host/host_offer.c src/host/host_bodies.c src/host/host_refs.c src/host/host_records.c src/common/wire.c src/common/utf8.c src/common/offer.c
     src/common/json_read.c src/common/sha256.c src/common/asset_registry.c src/common/asset_slots.c src/common/name_rules.c ${MOD_MANIFEST_SOURCES}
     src/common/media_check.c ${MOD_RECORD_SOURCES} src/common/map_check.c src/common/building_chunks.c src/common/city_chunks.c src/common/block_chunks.c src/common/chunk_file.c)
 add_executable(subvulpes-server src/standalone/main.c ${SV_STORAGE_SOURCES} src/platform/x87_math.c ${SV_REWRITTEN_SOURCES}

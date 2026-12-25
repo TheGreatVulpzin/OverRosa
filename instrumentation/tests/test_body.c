@@ -5,6 +5,7 @@
 
 #include "body_catalog.h"
 #include "content_limits.h"
+#include "records_help.h"
 #include "wire.h"
 
 static int failures;
@@ -84,7 +85,7 @@ static void test_records(void)
     check("hands with two words", bad("[x]\ntype=body\nmodel=a\nhands=fit,none\n"));
     check("a shoulder over 1", bad("[x]\ntype=body\nmodel=a\nshoulder=1.5\n"));
     check("a key before a section", parse("model=a\n[x]\ntype=body\nmodel=a\n", r, 4, issues, &n) == 1 &&
-                                        mod_records_check("model=a\n[x]\ntype=body\nmodel=a\n", 30, NULL, 0) != NULL);
+                                        records_check("model=a\n[x]\ntype=body\nmodel=a\n", 30, NULL, 0) != NULL);
     added = parse("[a]\ntype=body\nmodel=a\n[b]\ntype=body\nmodel=../b\n[c]\ntype=body\nmodel=c\n", r, 4, issues, &n);
     check("a bad section leaves the others", added == 2 && n == 1 && !strcmp(r[1].name, "c"));
     check("a section name that is wrong", bad("[a b]\ntype=body\nmodel=a\n"));
@@ -96,9 +97,9 @@ static void test_records(void)
         line[sizeof line - 1] = 0;
         check("a long line", bad(line));
     }
-    check("the check function says good", mod_records_check("[x]\ntype=body\nmodel=a\n", 22, NULL, 0) == NULL);
-    check("the check function says bad", mod_records_check("[x]\ntype=body\nmodel=\n", 21, NULL, 0) != NULL);
-    check("the check function wants a section", mod_records_check("; nothing\n", 10, NULL, 0) != NULL);
+    check("the check function says good", records_check("[x]\ntype=body\nmodel=a\n", 22, NULL, 0) == NULL);
+    check("the check function says bad", records_check("[x]\ntype=body\nmodel=\n", 21, NULL, 0) != NULL);
+    check("the check function wants a section", records_check("; nothing\n", 10, NULL, 0) != NULL);
     {
         static BodyRecord all[32];
         char text[3000];
@@ -186,6 +187,20 @@ static int read_text(void *context, const char *file, char *buffer, size_t size)
     return (int)n;
 }
 
+/* Build the catalog from the records file of the sources. */
+static int build_bodies(BodyCatalog *catalog, const ModSource *sources, int count, ModReadFn read, void *context)
+{
+    const ModBuild *build = records_build(sources, count, read, context);
+
+    return body_catalog_build(catalog, build->server.bytes, build->server.length);
+}
+
+/* How many texts the build has for the author. */
+static int told(void)
+{
+    return records_last->issues.count + records_last->warnings.count;
+}
+
 static void test_catalog(void)
 {
     static BodyCatalog catalog;
@@ -196,7 +211,7 @@ static void test_catalog(void)
     memset(sources, 0, sizeof sources);
     strcpy(sources[0].mod, "m1");
     strcpy(sources[0].file, "content/a.ini");
-    check("the catalog finds the body", body_catalog_build(&catalog, sources, 1, read_text, (void *)file) == 1);
+    check("the catalog finds the body", build_bodies(&catalog, sources, 1, read_text, (void *)file) == 1);
     check("the default entry", body_catalog_find(&catalog, BODY_FOR_HUMAN, 0) != NULL &&
                                    !strcmp(body_catalog_find(&catalog, BODY_FOR_HUMAN, 0)->record.model, "ds") &&
                                    !strcmp(body_catalog_find(&catalog, BODY_FOR_HUMAN, 0)->mod, "m1"));
@@ -204,19 +219,19 @@ static void test_catalog(void)
     check("a key that is not there", body_catalog_number(&catalog, BODY_FOR_HUMAN, "m1:her") == 0 && body_catalog_number(&catalog, BODY_FOR_HUMAN, "m:hero") == 0 &&
                                          body_catalog_number(&catalog, BODY_FOR_ITEM, "m1:hero") == 0 && body_catalog_number(&catalog, BODY_FOR_HUMAN, "hero") == 0 &&
                                          body_catalog_number(&catalog, BODY_FOR_HUMAN, NULL) == 0);
-    check("no source, no body", body_catalog_build(&catalog, sources, 0, read_text, (void *)file) == 0 && body_catalog_find(&catalog, BODY_FOR_HUMAN, 0) == NULL);
+    check("no source, no body", build_bodies(&catalog, sources, 0, read_text, (void *)file) == 0 && body_catalog_find(&catalog, BODY_FOR_HUMAN, 0) == NULL);
     check("a file with no body section has no body",
-          body_catalog_build(&catalog, sources, 1, read_text, (void *)"[it]\ntype=item\nmass=1\nsize=1,1,1\n") == 0 && catalog.issue_count == 0);
+          build_bodies(&catalog, sources, 1, read_text, (void *)"[it]\ntype=item\nmass=1\nsize=1,1,1\n") == 0 && told() == 0);
     strcpy(sources[1].mod, "m2");
     strcpy(sources[1].file, "content/b.ini");
-    check("the first mod wins", body_catalog_build(&catalog, sources, 2, read_text, (void *)second) == 2 &&
+    check("the first mod wins", build_bodies(&catalog, sources, 2, read_text, (void *)second) == 2 &&
                                     body_catalog_default(&catalog, BODY_FOR_HUMAN) == 1);
-    check("a second default is an issue", catalog.issue_count == 1 && catalog.entries[1].record.is_default == 0);
+    check("a second default is an issue", told() == 1 && records_last->warnings.count == 1);
     check("the key of the second mod", body_catalog_number(&catalog, BODY_FOR_HUMAN, "m2:other") == 2);
-    check("a file that is wrong is an issue", body_catalog_build(&catalog, sources, 1, read_text, (void *)"[x]\ntype=body\nmodel=\n") == 0 &&
-                                                  catalog.issue_count == 1);
-    check("the check of a file takes a body file", mod_records_check(file, strlen(file), NULL, 0) == NULL);
-    check("the check of a file refuses a wrong body", mod_records_check("[x]\ntype=body\nmodel=../a\n", 25, NULL, 0) != NULL);
+    check("a file that is wrong is an issue", build_bodies(&catalog, sources, 1, read_text, (void *)"[x]\ntype=body\nmodel=\n") == 0 &&
+                                                  told() == 1);
+    check("the check of a file takes a body file", records_check(file, strlen(file), NULL, 0) == NULL);
+    check("the check of a file refuses a wrong body", records_check("[x]\ntype=body\nmodel=../a\n", 25, NULL, 0) != NULL);
 }
 
 /* The kinds of entity (S5d): the key applies_to, the numbers of the bodies of each kind, and the limit of one kind. */
@@ -241,7 +256,7 @@ static void test_kinds(void)
     memset(sources, 0, sizeof sources);
     strcpy(sources[0].mod, "m1");
     strcpy(sources[0].file, "content/a.ini");
-    check("catalog: four records", body_catalog_build(&catalog, sources, 1, read_text, (void *)mixed) == 4);
+    check("catalog: four records", build_bodies(&catalog, sources, 1, read_text, (void *)mixed) == 4);
     check("catalog: the default body can have any number", body_catalog_default(&catalog, BODY_FOR_HUMAN) == 2 &&
                                                               !strcmp(body_catalog_find(&catalog, BODY_FOR_HUMAN, 0)->record.model, "c"));
     check("catalog: humans are numbered from 1", !strcmp(body_catalog_find(&catalog, BODY_FOR_HUMAN, 1)->record.model, "a") &&
@@ -257,8 +272,8 @@ static void test_kinds(void)
         snprintf(one, sizeof one, "[h%d]\ntype=body\nmodel=m%d\n\n", k, k);
         strcat(many, one);
     }
-    check("catalog: a kind holds BODY_PER_KIND bodies", body_catalog_build(&catalog, sources, 1, read_text, (void *)many) == BODY_PER_KIND &&
-                                                         catalog.issue_count == 1);
+    check("catalog: a kind holds BODY_PER_KIND bodies", build_bodies(&catalog, sources, 1, read_text, (void *)many) == BODY_PER_KIND &&
+                                                         told() == 1);
 }
 
 int main(void)

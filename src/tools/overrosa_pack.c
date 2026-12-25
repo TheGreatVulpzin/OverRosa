@@ -92,7 +92,6 @@ static void walk_folder(Walk *walk)
             size_t size = 0;
             unsigned char *data = host_net_fs.read_file(host_net_fs.context, next.folder, FILE_LIMIT, &size);
             const char *problem;
-            char why[HOST_ISSUE_SIZE];
 
             walk->files++;
             if (data == NULL) {
@@ -100,7 +99,7 @@ static void walk_folder(Walk *walk)
                 walk->bad++;
                 continue;
             }
-            problem = host_content_ok(next.relative, data, size) ? host_content_reason(next.relative, data, size, why, sizeof why)
+            problem = host_content_ok(next.relative, data, size) ? host_content_problem(next.relative, data, size)
                                                                   : "wrong file type";
             if (problem != NULL) {
                 char text[HOST_ISSUE_SIZE + OFFER_PATH_SIZE];
@@ -147,7 +146,7 @@ int main(int argc, char **argv)
     }
     limits = offer_default_limits();
     host_catalog_scan_deep(catalog, &host_net_fs, root, &limits, 1, NULL, 0);
-    host_refs_check(catalog, &host_net_fs, root);
+    host_refs_check(catalog);
 
     host_net_fs.list(host_net_fs.context, root, collect, &mods);
     for (i = 0; i < mods.count; i++) {
@@ -177,6 +176,8 @@ int main(int argc, char **argv)
         printf("skipped: %s\n", catalog->issues[i]);
     for (i = 0; i < catalog->warning_count; i++)
         printf("warning: %s\n", catalog->warnings[i]);
+    for (i = 0; catalog->records != NULL && i < catalog->records->changes.count; i++)
+        printf("changed: %s\n", catalog->records->changes.items[i]);
     if (catalog->mod_count == 0 && catalog->issue_count == 0 && bad_files == 0) {
         printf("No mod found in %s.\n", root);
         host_catalog_free(catalog);

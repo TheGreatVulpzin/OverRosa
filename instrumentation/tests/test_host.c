@@ -293,7 +293,7 @@ static void test_content(void)
     check("content: no slot", !host_content_ok("shader/a.png", png_header, 8));
 }
 
-/* A mod with item records (slice S3): a good file is a world mod, and a bad file is refused with the reason. The folder
+/* A mod with item records (slice S3): a good file is a world mod, and a bad section is left out with the reason. The folder
  * items/ is not a folder of a mod. */
 static void test_items(void)
 {
@@ -301,7 +301,6 @@ static void test_items(void)
     OfferLimits limits = offer_default_limits();
     const char *good = "[gun_a]\ntype=item\nmass=2\nsize=0.1,0.1,0.5\nprice=100\n[gun_b]\ntype=item\nmass=3\nsize=0.1,0.1,0.6\n";
     const char *bad = "[gun_a]\ntype=item\nmass=0\nsize=0.1,0.1,0.5\n";
-    const char *bad_price = "[gun_a]\ntype=item\nmass=2\nsize=0.1,0.1,0.5\nprice=-1\n[gun_b]\ntype=item\nmass=3\nsize=0.1,0.1,0.6\n";
     int count, i, found_good = 0, found_bad = 0, old_files = -1;
 
     disk_clear();
@@ -312,10 +311,9 @@ static void test_items(void)
     ini("itemsold", "required=yes\n");
     disk_text("mods/itemsold/content/guns.ini", good);
     disk_text("mods/itemsold/items/guns.ini", good);
-    check("items: the content check accepts the good file", host_content_problem("content/guns.ini", (const unsigned char *)good,
-                                                                                    strlen(good)) == NULL);
-    check("items: the content check refuses the bad file", host_content_problem("content/guns.ini", (const unsigned char *)bad,
-                                                                                    strlen(bad)) != NULL);
+    check("items: the content check takes the file", host_content_problem("content/guns.ini", (const unsigned char *)good, strlen(good)) == NULL);
+    check("items: the content check refuses a file that is too large",
+          host_content_problem("content/guns.ini", (const unsigned char *)good, MOD_FILE_MAX_BYTES + 1) != NULL);
     count = host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 1, NULL, 0);
     for (i = 0; i < count; i++) {
         if (strcmp(catalog.mods[i].id, "itemsgood") == 0)
@@ -323,42 +321,26 @@ static void test_items(void)
         if (strcmp(catalog.mods[i].id, "itemsbad") == 0)
             found_bad = 1;
         if (strcmp(catalog.mods[i].id, "itemsold") == 0)
-            old_files = catalog.mods[i].file_count;
+            old_files = catalog.mods[i].file_count + catalog.mods[i].source_count;
     }
     check("items: a mod with records is a world mod", count >= 1 && found_good == 1);
-    check("items: a mod with a bad record is left out", found_bad == 0);
+    check("items: a mod with a bad record stays", found_bad == 1);
     check("items: a file of items/ is not a file of the mod", old_files == 1 &&
                                                                  has_issue(&catalog, "itemsold: items/guns.ini: not a mod file, ignored"));
-    {
-        char shared[512];
-        int shared_length = mod_records_shared(good, strlen(good), shared, sizeof shared);
-        size_t got = 0;
-        unsigned char *bytes = host_read_for_client(&fake_fs, "mods/itemsgood/content/guns.ini", 4096, &got);
-        unsigned char *plain = host_read_for_client(&fake_fs, "mods/itemsgood/mod.ini", 4096, &got);
-        const HostFile *file = NULL;
-        int m, f;
+    check("items: the catalog has the records of the good sections", catalog.records != NULL && catalog.records->count == 4);
+    if (catalog.records != NULL) {
+        const char *client = catalog.records->client.bytes, *server = catalog.records->server.bytes;
 
-        for (m = 0; m < count; m++)
-            if (strcmp(catalog.mods[m].id, "itemsgood") == 0)
-                for (f = 0; f < catalog.mods[m].file_count; f++)
-                    if (strcmp(catalog.mods[m].files[f].path, "content/guns.ini") == 0)
-                        file = &catalog.mods[m].files[f];
-        check("items: the offer lists the shared size", file != NULL && shared_length > 0 && file->size == (uint32_t)shared_length &&
-                                                          file->size < strlen(good));
-        check("items: a client gets no price", bytes != NULL && strstr((const char *)bytes, "price") == NULL);
-        check("items: the other keys stay", bytes != NULL && strstr((const char *)bytes, "mass=3") != NULL);
-        check("items: another file is read as it is", plain != NULL && strstr((const char *)plain, "id=itemsgood") != NULL);
-        free(bytes);
-        free(plain);
-        shared_length = mod_records_shared(bad_price, strlen(bad_price), shared, sizeof shared);
-        check("items: a section that the server refuses does not go to a client",
-              shared_length > 0 && strstr(shared, "gun_a") == NULL && strstr(shared, "gun_b") != NULL);
+        check("items: the hash is the one of the text of the clients", strlen(catalog.records_sha256) == 64);
+        check("items: a client gets no price", strstr(client, "price") == NULL && strstr(server, "price=100") != NULL);
+        check("items: the other keys stay", strstr(client, "[itemsgood:gun_b]") != NULL && strstr(client, "mass=3") != NULL);
     }
-    check("items: the issue says why", catalog.issue_count >= 1 && strstr(catalog.issues[0], "content/guns.ini") != NULL);
+    check("items: a mod has no file to download", catalog.mods[0].file_count == 0 && host_catalog_find(&catalog, catalog.records_sha256, NULL) == NULL);
+    check("items: the issue says why", has_issue(&catalog, "itemsbad: content/guns.ini:3: [gun_a] mass: invalid value \"0\""));
     host_catalog_free(&catalog);
 }
 
-/* A file of content/ (slice S4): items and cars in one file. A section with no type refuses the file, and a client gets no price. */
+/* A file of content/ (slice S4): items and cars in one file. A section with no type is left out, and a client gets no price. */
 static void test_content_files(void)
 {
     HostCatalog catalog;
@@ -373,9 +355,7 @@ static void test_content_files(void)
     disk_text("mods/contentgood/content/all.ini", good);
     ini("contentbad", "required=yes\n");
     disk_text("mods/contentbad/content/all.ini", no_type);
-    check("content files: the check accepts the good file", host_content_problem("content/all.ini", (const unsigned char *)good, strlen(good)) == NULL);
-    check("content files: a section with no type is refused", host_content_problem("content/all.ini", (const unsigned char *)no_type, strlen(no_type)) != NULL);
-    check("content files: a bad car is refused", host_content_problem("content/all.ini", (const unsigned char *)bad_car, strlen(bad_car)) != NULL);
+    disk_text("mods/contentbad/content/car.ini", bad_car);
     count = host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 1, NULL, 0);
     for (i = 0; i < count; i++) {
         if (strcmp(catalog.mods[i].id, "contentgood") == 0)
@@ -384,16 +364,13 @@ static void test_content_files(void)
             found_bad = 1;
     }
     check("content files: a mod with content is a world mod", count >= 1 && found_good == 1);
-    check("content files: a mod with a bad section is left out", found_bad == 0);
-    {
-        size_t got = 0;
-        unsigned char *bytes = host_read_for_client(&fake_fs, "mods/contentgood/content/all.ini", 4096, &got);
+    check("content files: a mod with a bad section stays", found_bad == 1 && has_issue(&catalog, "contentbad: content/all.ini:1: [a_gun] missing key \"type\"") &&
+                                                              has_issue(&catalog, "contentbad: content/car.ini:3: [a_car] parent: invalid value"));
+    if (catalog.records != NULL) {
+        const char *client = catalog.records->client.bytes;
 
-        check("content files: a client gets no price and no shop", bytes != NULL && strstr((const char *)bytes, "price") == NULL &&
-                                                                       strstr((const char *)bytes, "shop") == NULL);
-        check("content files: the types stay", bytes != NULL && strstr((const char *)bytes, "type=vehicle") != NULL &&
-                                                   strstr((const char *)bytes, "parent=overrosa:town") != NULL);
-        free(bytes);
+        check("content files: a client gets no price and no shop", strstr(client, "price") == NULL && strstr(client, "shop") == NULL);
+        check("content files: the types stay", strstr(client, "type=vehicle\nnumber=128\n") != NULL && strstr(client, "parent=overrosa:town") != NULL);
     }
     host_catalog_free(&catalog);
 }
@@ -683,7 +660,7 @@ static void test_mod_api(void)
     count = host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0);
     check("mod api: a block of version 3 needs 2", count == 3 && catalog.mods[0].min_api == 2);
     check("mod api: a city of version 7 needs 2", count == 3 && catalog.mods[1].min_api == 2);
-    check("mod api: a file of records needs 3", count == 3 && catalog.mods[2].min_api == 3);
+    check("mod api: a file of records needs 4", count == 3 && catalog.mods[2].min_api == 4);
     host_catalog_free(&catalog);
 }
 
@@ -693,16 +670,6 @@ static int has_warning(const HostCatalog *catalog, const char *text)
 
     for (i = 0; i < catalog->warning_count; i++)
         if (strcmp(catalog->warnings[i], text) == 0)
-            return 1;
-    return 0;
-}
-
-static int has_warning_part(const HostCatalog *catalog, const char *part)
-{
-    int i;
-
-    for (i = 0; i < catalog->warning_count; i++)
-        if (strstr(catalog->warnings[i], part) != NULL)
             return 1;
     return 0;
 }
@@ -723,7 +690,7 @@ static void test_refs(void)
                                                "[shot]\ntype=effect\nsound=pop\ntexture=puff\nsub_effects=overrosa:casing\n"
                                                "[cap]\ntype=effect\nmodel=overrosa:casing\n");
     host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0);
-    host_refs_check(&catalog, &fake_fs, "mods");
+    host_refs_check(&catalog);
     check("refs: good names give no warning", catalog.mod_count == 1 && catalog.warning_count == 0);
     host_catalog_free(&catalog);
 
@@ -734,7 +701,7 @@ static void test_refs(void)
                                                "[shot]\ntype=effect\nsound=pop\nend_effect=overrosa:car\n"
                                                "[car]\ntype=vehicle\nparent=overrosa:town\nwheel.model=whel\n");
     host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0);
-    host_refs_check(&catalog, &fake_fs, "mods");
+    host_refs_check(&catalog);
     check("refs: the mod stays, and each wrong name is told", catalog.mod_count == 2 && catalog.warning_count == 7);
     check("refs: a file of another mod does not count", has_warning(&catalog, "refs.typo: [shot] sound: sound \"pop\" not found, expected sound/pop.wav"));
     check("refs: an effect", has_warning(&catalog, "refs.typo: [gun] fire_effect: effect \"shoot\" not found, did you mean \"shot\"?"));
@@ -746,13 +713,14 @@ static void test_refs(void)
           has_warning(&catalog, "refs.typo: [gun] fits_in: item \"launcher\" not found, expected a section [launcher] with type=item"));
     host_catalog_free(&catalog);
 
-    /* A scan that reads only the first bytes keeps a mod with a bad record, and the check of the names tells it. */
+    /* The build leaves out a bad record and tells it, so the check of the names does not see it. */
     disk_clear();
     ini("refs.bad", "required=yes\n");
-    disk_text("mods/refs.bad/content/all.ini", "[stone]\ntype=item\nmass=0\nsize=1,1,1\n");
+    disk_text("mods/refs.bad/content/all.ini", "[stone]\ntype=item\nmass=0\nsize=1,1,1\ntexture=stel\n");
     host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0);
-    host_refs_check(&catalog, &fake_fs, "mods");
-    check("refs: a bad record is a warning", catalog.mod_count == 1 && has_warning_part(&catalog, "[stone] mass: invalid value \"0\""));
+    host_refs_check(&catalog);
+    check("refs: a bad record is an issue of the catalog", catalog.mod_count == 1 && catalog.warning_count == 0 &&
+                                                               has_issue(&catalog, "refs.bad: content/all.ini:3: [stone] mass: invalid value \"0\""));
     host_catalog_free(&catalog);
 }
 

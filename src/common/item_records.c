@@ -48,4 +48,8 @@ static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
     return 1;
 }
 
-const ModType mod_type_item = {"item", sizeof(ItemRecord), 1024, CONTENT_NEW_ITEM_TYPES, groups, MOD_COUNT(groups), finish, "An item: a gun, a magazine or a thing for the hands"};
+const ModType mod_type_item = {
+    .name = "item", .record_size = sizeof(ItemRecord), .max_sections = 1024, .max_records = CONTENT_NEW_ITEM_TYPES, .first_number = CONTENT_ITEM_TYPES_BASE,
+    .groups = groups, .group_count = MOD_COUNT(groups), .finish = finish, .stand_in = "mass=1\nsize=0.2, 0.2, 0.2\n",
+    .help = "An item: a gun, a magazine or a thing for the hands",
+};

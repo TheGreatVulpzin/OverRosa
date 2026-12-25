@@ -11,19 +11,17 @@ static ModTable table_of(const EffectCatalog *catalog)
     table.entries = (void *)catalog->entries;
     table.entry_size = sizeof catalog->entries[0];
     table.record_at = offsetof(EffectCatalogEntry, record);
-    table.max = EFFECT_CATALOG_MAX;
     table.count = catalog->count;
     table.issues = (void *)catalog->issues;
     return table;
 }
 
-int effect_catalog_build(EffectCatalog *catalog, const ModSource *sources, int count, ModReadFn read, void *context)
+int effect_catalog_build(EffectCatalog *catalog, const char *text, size_t length)
 {
     ModTable table = table_of(catalog);
 
-    mod_table_load(&table, sources, count, read, context, 1);
+    mod_table_read(&table, text, length);
     catalog->count = table.count;
-    catalog->full = table.full;
     catalog->issue_count = table.issue_count;
     return catalog->count;
 }

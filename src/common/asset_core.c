@@ -46,6 +46,7 @@ static int local_total;
 static SessionMod session[ASSET_MAX_MODS];
 static int session_total;
 static int session_on;
+static char session_records[ASSET_HASH_SIZE + 1]; /* an empty text: the session has no records */
 static unsigned generation;
 static AssetRegistry registries[ASSET_KIND_COUNT];
 
@@ -115,6 +116,7 @@ static void free_session(void)
         free(session[i].entries);
     memset(session, 0, sizeof session);
     session_total = 0;
+    session_records[0] = 0;
 }
 
 /* Empty registries with the ranges of the kinds. */
@@ -329,6 +331,20 @@ void asset_core_session_end(void)
     registries_from_local();
 }
 
+int asset_core_session_records(const char *hash)
+{
+    if (!session_on || !hash_ok(hash))
+        return 0;
+    generation++;
+    strcpy(session_records, hash);
+    return 1;
+}
+
+int asset_core_records_file(char *out, size_t size)
+{
+    return session_records[0] != 0 && snprintf(out, size, "%s/%s", ASSET_CACHE_ROOT, session_records) < (int)size;
+}
+
 int asset_core_session_active(void)
 {
     return session_on;
@@ -476,31 +492,13 @@ static int in_folder(const char *path, const char *folder, size_t folder_length)
            strchr(path + folder_length + 1, '/') == NULL;
 }
 
-int asset_core_files(const char *folder, AssetFileRef *out, int max)
+int asset_core_local_files(const char *folder, AssetFileRef *out, int max)
 {
     size_t folder_length = folder != NULL ? strlen(folder) : 0;
     int count = 0, i, k;
 
     if (folder == NULL || out == NULL || max <= 0)
         return 0;
-    if (session_on) {
-        for (i = 0; i < session_total; i++)
-            for (k = 0; k < session[i].count && count < max; k++) {
-                const SessionEntry *entry = &session[i].entries[k];
-                AssetFileRef *ref = &out[count];
-                int length;
-
-                if (!in_folder(entry->path, folder, folder_length))
-                    continue;
-                length = snprintf(ref->file, sizeof ref->file, "%s/%s", ASSET_CACHE_ROOT, entry->hash);
-                if (length < 0 || (size_t)length >= sizeof ref->file || !fs.exists(fs.context, ref->file))
-                    continue;
-                snprintf(ref->mod, sizeof ref->mod, "%s", session[i].id);
-                snprintf(ref->path, sizeof ref->path, "%s", entry->path);
-                count++;
-            }
-        return count;
-    }
     for (i = 0; i < local_total; i++)
         for (k = 0; k < local[i].count && count < max; k++) {
             const IndexEntry *entry = &local[i].files[k];

@@ -1,5 +1,5 @@
-/* The catalog of the new item types of the active mods (slice S3 of docs/modular.md). The server and the client build it from the same files in the
- * same order, so the number of an entry is the same on both sides: the type CONTENT_ITEM_TYPES_BASE + its place. */
+/* The catalog of the new item types of the active mods (slice S3 of docs/modular.md). The server and the client
+ * read it from the same records file (mod_build.h). The number of an entry is the item type: CONTENT_ITEM_TYPES_BASE + its place. */
 #ifndef SR_ITEM_CATALOG_H
 #define SR_ITEM_CATALOG_H
 
@@ -12,15 +12,14 @@ typedef struct ItemCatalogEntry {
 } ItemCatalogEntry;
 
 typedef struct ItemCatalog {
-    int count;
-    int full; /* 1: there were too many records, so the catalog took none */
+    int count; /* one more than the last place with a record. An entry with an empty "mod" holds nothing */
     int issue_count;
     char issues[MOD_TABLE_ISSUES][MOD_TABLE_ISSUE_SIZE];
     ItemCatalogEntry entries[CONTENT_NEW_ITEM_TYPES];
 } ItemCatalog;
 
-/* Drop the entries and read the sources (mod_table_load). Return the number of entries. */
-int item_catalog_build(ItemCatalog *catalog, const ModSource *sources, int count, ModReadFn read, void *context, int client);
+/* Drop the entries and read a records file (mod_table_read). No text gives an empty catalog. Return "count". */
+int item_catalog_build(ItemCatalog *catalog, const char *text, size_t length);
 
 /* The item type number of <mod>:<name> (no case), or -1. */
 int item_catalog_find(const ItemCatalog *catalog, const char *mod, const char *name);

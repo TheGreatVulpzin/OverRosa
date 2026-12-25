@@ -5,16 +5,17 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "content_limits.h"
 #include "mod_lines.h"
 
 typedef struct Reader {
     const ModType *type;
     ModParse *parse;
-    char *record;  /* the record of the section */
-    char *scratch; /* the values that a client must drop go here */
+    char *record; /* the record of the section */
     char section[MOD_NAME_SIZE];
     ModSeen seen;
     int open, bad, line, added, sections;
+    int tolerant; /* 1: a key that the type does not have is left out */
 } Reader;
 
 static void issue(Reader *r, int line, const char *text)
@@ -46,7 +47,6 @@ static void start_record(Reader *r)
     memset(r->record, 0, r->type->record_size);
     memset(&r->seen, 0, sizeof r->seen);
     r->seen.type = r->type;
-    r->seen.client = r->parse->client;
     for (k = 0; k < count; k++) {
         size_t base = 0;
         const ModKey *key = mod_key_at(r->type, k, &base);
@@ -157,7 +157,6 @@ static void read_key(Reader *r, ModLine *line)
     char *value;
     const ModKey *key;
     size_t base = 0;
-    char *record = r->record;
     int number;
 
     snprintf(shown, sizeof shown, "%s", line->text);
@@ -169,7 +168,7 @@ static void read_key(Reader *r, ModLine *line)
     }
     number = mod_key_find(r->type, line->text, part, sizeof part);
     if (number < 0) {
-        if (!mod_name_equal(line->text, "type"))
+        if (!r->tolerant && !mod_name_equal(line->text, "type"))
             unknown_key(r, line->number, line->text);
         return;
     }
@@ -180,12 +179,7 @@ static void read_key(Reader *r, ModLine *line)
         issue(r, line->number, why);
         return;
     }
-    /* A client checks a value of the server and drops it. */
-    if (r->parse->client && (key->flags & MOD_KEY_SERVER) != 0) {
-        memcpy(r->scratch, r->record, r->type->record_size);
-        record = r->scratch;
-    }
-    if (!mod_key_read(key, record + base, line->text, part, value, why, sizeof why)) {
+    if (!mod_key_read(key, r->record + base, line->text, part, value, why, sizeof why)) {
         issue(r, line->number, why);
         return;
     }
@@ -251,12 +245,8 @@ int mod_records_parse(const ModType *type, ModParse *parse, const char *text, si
     r.type = type;
     r.parse = parse;
     r.record = malloc(type->record_size);
-    r.scratch = malloc(type->record_size);
-    if (r.record == NULL || r.scratch == NULL) {
-        free(r.record);
-        free(r.scratch);
+    if (r.record == NULL)
         return -1;
-    }
     lines.text = text;
     lines.length = length;
     while (mod_line_next(&lines, &line)) {
@@ -298,131 +288,7 @@ int mod_records_parse(const ModType *type, ModParse *parse, const char *text, si
     }
     finish(&r);
     free(r.record);
-    free(r.scratch);
     return r.added;
-}
-
-int mod_records_sections(const ModType *type, const char *text, size_t length)
-{
-    ModLines lines = {0};
-    ModLine line;
-    int count = 0;
-
-    lines.text = text;
-    lines.length = length;
-    while (mod_line_next(&lines, &line)) {
-        char why[MESSAGE_SIZE];
-        int reason_line;
-
-        if (mod_line_is_header(&line) && section_type(&lines, line.number, &reason_line, why, sizeof why) == type)
-            count++;
-    }
-    return count;
-}
-
-const char *mod_records_check(const char *text, size_t length, char *why, size_t why_size)
-{
-    const char *problem = NULL;
-    int t, total = 0;
-
-    if (length > MOD_FILE_MAX_BYTES)
-        return "file too large";
-    for (t = 0; t < mod_type_count() && problem == NULL; t++) {
-        const ModType *type = mod_type_at(t);
-        const int sections = mod_records_sections(type, text, length);
-        const int room = sections < type->max_sections ? sections : type->max_sections;
-        ModIssue first;
-        ModParse parse = {0};
-
-        /* The first type also tells a wrong type, so it reads each file. */
-        if (sections == 0 && !tells_types(type))
-            continue;
-        parse.records = malloc((size_t)(room + 1) * type->record_size);
-        parse.max = room;
-        parse.issues = &first;
-        parse.max_issues = 1;
-        if (parse.records == NULL || mod_records_parse(type, &parse, text, length) < 0) {
-            problem = "out of memory";
-        } else if (parse.issue_count > 0) {
-            if (why != NULL && why_size > 0)
-                message_line(why, why_size, first.line, first.section, first.text);
-            problem = "invalid section";
-        }
-        free(parse.records);
-        total += sections;
-    }
-    return problem == NULL && total == 0 ? "file has no sections" : problem;
-}
-
-/* Say if a line must not go to a client. "type" is the type of its section. A section with no good type loses the server keys of every type. */
-static int is_server_line(const ModType *type, char *text)
-{
-    char part[MOD_NAME_SIZE];
-    int t;
-
-    if (mod_line_is_comment(text) || mod_line_split(text) == NULL)
-        return 0;
-    for (t = 0; t < mod_type_count(); t++) {
-        const ModType *each = type != NULL ? type : mod_type_at(t);
-        const int number = mod_key_find(each, text, part, sizeof part);
-
-        if (number >= 0 && (mod_key_at(each, number, NULL)->flags & MOD_KEY_SERVER) != 0)
-            return 1;
-    }
-    return 0;
-}
-
-/* Say if the server takes the section from "start" to the next header. */
-static int section_good(const ModType *type, const char *start, const ModLines *after)
-{
-    ModLines lines = *after;
-    const char *end = lines.text + lines.pos;
-    ModParse parse = {0};
-    ModLine line;
-    int count;
-
-    while (mod_line_next(&lines, &line) && !mod_line_is_header(&line))
-        end = line.raw + line.raw_length;
-    parse.records = malloc(type->record_size);
-    parse.max = 1;
-    if (parse.records == NULL)
-        return 1;
-    count = mod_records_parse(type, &parse, start, (size_t)(end - start));
-    free(parse.records);
-    return count == 1;
-}
-
-/* A server refuses a section with a wrong key of the server, but a client would not see that key and would take the section. The two sides then
- * have other numbers for the records that follow. So a section that the server refuses does not go to a client. */
-int mod_records_shared(const char *text, size_t length, char *out, size_t size)
-{
-    ModLines lines = {0};
-    const ModType *type = NULL;
-    size_t used = 0;
-    int skip = 0;
-    ModLine line;
-
-    lines.text = text;
-    lines.length = length;
-    while (mod_line_next(&lines, &line)) {
-        if (mod_line_is_header(&line)) {
-            char why[MESSAGE_SIZE];
-            int reason_line;
-
-            type = section_type(&lines, line.number, &reason_line, why, sizeof why);
-            skip = type != NULL && !section_good(type, line.raw, &lines);
-        }
-        if (skip || (!mod_line_is_header(&line) && is_server_line(type, line.text)))
-            continue;
-        if (used + line.raw_length + 1 > size)
-            return -1;
-        memcpy(out + used, line.raw, line.raw_length);
-        used += line.raw_length;
-    }
-    if (used + 1 > size)
-        return -1;
-    out[used] = 0;
-    return (int)used;
 }
 
 /* ---- the records of all the mods ---- */
@@ -432,10 +298,14 @@ static char *entry_at(const ModTable *table, int number)
     return (char *)table->entries + (size_t)number * table->entry_size;
 }
 
-static void note(ModTable *table, const char *mod, const char *file, const char *text)
+static void note(ModTable *table, int line, const char *section, const char *text)
 {
-    if (table->issue_count < MOD_TABLE_ISSUES)
-        message_file(table->issues[table->issue_count], sizeof table->issues[0], mod, file, text);
+    if (table->issue_count < MOD_TABLE_ISSUES) {
+        char at[MOD_TABLE_ISSUE_SIZE];
+
+        message_line(at, sizeof at, line, section, text);
+        message_file(table->issues[table->issue_count], sizeof table->issues[0], "", MOD_RECORDS_NAME, at);
+    }
     table->issue_count++;
 }
 
@@ -443,7 +313,7 @@ int mod_table_find(const ModTable *table, const char *mod, const char *name)
 {
     int i;
 
-    if (mod == NULL || name == NULL)
+    if (mod == NULL || mod[0] == 0 || name == NULL)
         return -1;
     for (i = 0; i < table->count; i++)
         if (mod_name_equal(entry_at(table, i), mod) && mod_name_equal(entry_at(table, i) + table->record_at, name))
@@ -451,85 +321,200 @@ int mod_table_find(const ModTable *table, const char *mod, const char *name)
     return -1;
 }
 
-/* Put the records of one file in the table. Return the number of good records with no room. */
-static int add_records(ModTable *table, const ModSource *source, char *records, int count)
+/* Check the lines before the first section. Return 1 when the text has the format of this build. */
+static int format_good(ModTable *table, ModLines lines)
 {
-    int i, over = 0;
+    char why[MESSAGE_SIZE], expected[16];
+    ModLine line;
 
-    for (i = 0; i < count; i++) {
-        char *record = records + (size_t)i * table->type->record_size, why[MESSAGE_SIZE] = "";
-        int good = 1;
+    while (mod_line_next(&lines, &line) && !mod_line_is_header(&line)) {
+        const char *value;
 
-        if (mod_table_find(table, source->mod, record) >= 0) {
-            snprintf(why, sizeof why, "[%s] duplicate section name in this mod", record);
-            good = 0;
-        } else if (table->accept != NULL) {
-            good = table->accept(table, record, why, sizeof why);
-        }
-        if (why[0] != 0)
-            note(table, source->mod, source->file, why);
-        if (!good)
+        if (line.problem || mod_line_is_comment(line.text))
             continue;
-        if (table->count >= table->max) {
-            over++;
+        value = mod_line_split(line.text);
+        if (value == NULL || !mod_name_equal(line.text, "format"))
             continue;
-        }
-        snprintf(entry_at(table, table->count), MOD_NAME_SIZE, "%s", source->mod);
-        memcpy(entry_at(table, table->count) + table->record_at, record, table->type->record_size);
-        table->count++;
+        snprintf(expected, sizeof expected, "%d", MOD_RECORDS_FORMAT);
+        if (strcmp(value, expected) == 0)
+            return 1;
+        message_value(why, sizeof why, "format", value, expected);
+        note(table, line.number, "", why);
+        return 0;
     }
-    return over;
+    message_name(why, sizeof why, "missing key", "format", NULL);
+    note(table, 0, "", why);
+    return 0;
 }
 
-int mod_table_load(ModTable *table, const ModSource *sources, int count, ModReadFn read, void *context, int client)
+/* The section of a records file that is open. */
+typedef struct Flat {
+    Reader reader;
+    ModParse parse;
+    ModIssue first;
+    ModTable *table;
+    char mod[MOD_REF_SIZE], name[MOD_REF_SIZE], shown[MOD_REF_SIZE * 2];
+    int number, has_number;
+} Flat;
+
+static void flat_open(Flat *f, ModLine *line)
 {
-    char *text = malloc(MOD_FILE_MAX_BYTES + 1);
-    int s, over = 0;
+    Reader *r = &f->reader;
+    char why[MESSAGE_SIZE];
+    char *s = line->text;
+    const size_t n = strlen(s);
 
-    memset(table->entries, 0, (size_t)table->max * table->entry_size);
-    table->count = table->full = table->issue_count = 0;
-    for (s = 0; s < count && text != NULL && read != NULL; s++) {
-        ModIssue issues[MOD_TABLE_ISSUES];
-        ModParse parse = {0};
-        const int length = read(context, sources[s].file, text, MOD_FILE_MAX_BYTES);
-        int sections, k;
-
-        if (length < 0) {
-            if (tells_types(table->type))
-                note(table, sources[s].mod, sources[s].file, "cannot read file");
-            continue;
-        }
-        sections = mod_records_sections(table->type, text, (size_t)length);
-        if (sections == 0 && !tells_types(table->type))
-            continue;
-        parse.records = malloc((size_t)(sections + 1) * table->type->record_size);
-        parse.max = sections;
-        parse.issues = issues;
-        parse.max_issues = MOD_TABLE_ISSUES;
-        parse.client = client;
-        if (parse.records == NULL || mod_records_parse(table->type, &parse, text, (size_t)length) < 0) {
-            note(table, sources[s].mod, sources[s].file, "out of memory");
-            free(parse.records);
-            continue;
-        }
-        for (k = 0; k < parse.issue_count && k < MOD_TABLE_ISSUES; k++) {
-            char why[MOD_TABLE_ISSUE_SIZE];
-
-            message_line(why, sizeof why, issues[k].line, issues[k].section, issues[k].text);
-            note(table, sources[s].mod, sources[s].file, why);
-        }
-        over += add_records(table, &sources[s], parse.records, parse.count);
-        free(parse.records);
+    f->has_number = 0;
+    f->shown[0] = 0;
+    f->parse.count = f->parse.issue_count = 0;
+    r->open = r->bad = r->added = 0;
+    r->line = line->number;
+    if (n > 2 && s[n - 1] == ']')
+        s[n - 1] = 0;
+    else
+        s[0] = 0;
+    if (s[0] == 0 || strchr(s, ':') == NULL || !mod_ref_ok(s + 1) || !mod_ref_split(s + 1, "", f->mod, f->name, MOD_NAME_SIZE)) {
+        message_invalid(why, sizeof why, "section header", s, "[mod:name]");
+        note(f->table, line->number, "", why);
+        return;
     }
-    free(text);
-    if (over > 0) {
-        char why[MESSAGE_SIZE];
+    snprintf(f->shown, sizeof f->shown, "%s:%s", f->mod, f->name);
+    memset(r->section, 0, sizeof r->section);
+    snprintf(r->section, sizeof r->section, "%.*s", MOD_NAME_SIZE - 1, f->name);
+    r->open = 1;
+    start_record(r);
+}
 
-        memset(table->entries, 0, (size_t)table->max * table->entry_size);
-        snprintf(why, sizeof why, "too many sections with type=%s (%d, max %d), none were loaded", table->type->name, table->count + over, table->max);
-        table->count = 0;
-        table->full = 1;
-        note(table, "", "", why);
+/* The number of a record. Return 1 when the line is this key. */
+static int flat_number(Flat *f, const ModLine *line)
+{
+    char text[MOD_LINE_MAX + 2], why[MESSAGE_SIZE], expected[MESSAGE_SIZE], *value, *end;
+    const ModType *type = f->reader.type;
+    long number;
+
+    strcpy(text, line->text);
+    value = mod_line_split(text);
+    if (value == NULL || !mod_name_equal(text, "number"))
+        return 0;
+    number = strtol(value, &end, 10);
+    if (f->has_number || value[0] < '0' || value[0] > '9' || *end != 0 || number < type->first_number ||
+        number >= type->first_number + type->max_records) {
+        message_range(expected, sizeof expected, type->first_number, type->first_number + type->max_records - 1, 1);
+        message_value(why, sizeof why, "number", value, expected);
+        note(f->table, line->number, f->shown, why);
+        f->reader.open = 0;
+        return 1;
     }
+    f->number = (int)number;
+    f->has_number = 1;
+    return 1;
+}
+
+/* Read the stand-in of the type in the place of the record. */
+static void flat_stand_in(Flat *f)
+{
+    Reader *r = &f->reader;
+    ModLines lines = {0};
+    ModLine line;
+
+    if (r->type->stand_in == NULL)
+        return;
+    lines.text = r->type->stand_in;
+    lines.length = strlen(lines.text);
+    r->open = 1;
+    r->bad = 0;
+    start_record(r);
+    while (mod_line_next(&lines, &line))
+        read_key(r, &line);
+    finish(r);
+}
+
+static void flat_close(Flat *f)
+{
+    Reader *r = &f->reader;
+    ModTable *table = f->table;
+    const ModType *type = r->type;
+    int start = 0, room = type->max_records;
+    char *entry;
+
+    if (!r->open)
+        return;
+    if (!f->has_number) {
+        r->open = 0;
+        note(table, r->line, f->shown, "missing key \"number\"");
+        return;
+    }
+    finish(r);
+    if (r->added == 0) {
+        note(table, f->first.line, f->shown, f->first.text);
+        flat_stand_in(f);
+        if (r->added == 0)
+            return;
+    }
+    f->number -= type->first_number;
+    if (type->room != NULL)
+        type->room(r->record, &start, &room);
+    entry = entry_at(table, f->number);
+    if (f->number < start || f->number >= start + room) {
+        note(table, r->line, f->shown, "number: not a number of this kind of record");
+        return;
+    }
+    if (entry[0] != 0 || mod_table_find(table, f->mod, f->name) >= 0) {
+        note(table, r->line, f->shown, entry[0] != 0 ? "number: another record already has it" : "duplicate section name");
+        return;
+    }
+    strcpy(entry, f->mod);
+    memcpy(entry + table->record_at, r->record, type->record_size);
+    if (f->number >= table->count)
+        table->count = f->number + 1;
+}
+
+int mod_table_read(ModTable *table, const char *text, size_t length)
+{
+    const ModType *type = table->type;
+    ModLines lines = {0};
+    ModLine line;
+    Flat f = {0};
+
+    memset(table->entries, 0, (size_t)type->max_records * table->entry_size);
+    table->count = table->issue_count = 0;
+    if (text == NULL || length == 0)
+        return 0;
+    if (length > CONTENT_RECORDS_MAX_BYTES) {
+        note(table, 0, "", "file too large");
+        return 0;
+    }
+    lines.text = text;
+    lines.length = length;
+    if (!format_good(table, lines))
+        return 0;
+    f.table = table;
+    f.parse.records = malloc(type->record_size);
+    f.parse.max = 1;
+    f.parse.issues = &f.first;
+    f.parse.max_issues = 1;
+    f.reader.type = type;
+    f.reader.parse = &f.parse;
+    f.reader.record = malloc(type->record_size);
+    f.reader.tolerant = 1;
+    if (f.parse.records == NULL || f.reader.record == NULL)
+        note(table, 0, "", "out of memory");
+    while (f.parse.records != NULL && f.reader.record != NULL && mod_line_next(&lines, &line)) {
+        if (mod_line_is_header(&line)) {
+            char why[MESSAGE_SIZE];
+            int reason_line;
+
+            flat_close(&f);
+            if (section_type(&lines, line.number, &reason_line, why, sizeof why) == type)
+                flat_open(&f, &line);
+        } else if (f.reader.open && line.problem) {
+            issue(&f.reader, line.number, line.problem == 1 ? "line too long" : "line contains a null byte");
+        } else if (f.reader.open && !mod_line_is_comment(line.text) && !flat_number(&f, &line) && !f.reader.bad) {
+            read_key(&f.reader, &line);
+        }
+    }
+    flat_close(&f);
+    free(f.parse.records);
+    free(f.reader.record);
     return table->count;
 }

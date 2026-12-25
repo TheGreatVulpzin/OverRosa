@@ -6,7 +6,6 @@
 #include <string.h>
 
 #include "files.h"
-#include "host_sources.h"
 #include "media_check.h"
 #include "mod_message.h"
 
@@ -52,28 +51,26 @@ static int read_parts(const BodyCatalogEntry *entry, const HostMod *mod, const H
     return part;
 }
 
-void host_bodies_build(BodyCatalog *bodies, HostCatalog *catalog, const HostFs *fs, const char *root)
+void host_bodies_build(BodyCatalog *bodies, HostCatalog *catalog, const HostFs *fs)
 {
-    ModSource *sources;
-    const int count = host_sources(catalog, root, &sources);
     int e, m;
 
     memset(bodies, 0, sizeof *bodies);
-    if (sources == NULL)
+    if (catalog->records == NULL)
         return;
-    body_catalog_build(bodies, sources, count, host_sources_read, (void *)fs);
-    free(sources);
+    body_catalog_build(bodies, catalog->records->server.bytes, catalog->records->server.length);
     for (e = 0; e < bodies->count; e++) {
         const BodyCatalogEntry *entry = &bodies->entries[e];
         uint32_t vertices[BODY_PARTS] = {0};
         const char *problem;
         int parts;
 
+        /* An empty entry has no mod, so the loop skips it too. */
         for (m = 0; m < catalog->mod_count && strcmp(catalog->mods[m].id, entry->mod) != 0; m++)
             ;
         if (m == catalog->mod_count)
             continue;
-        parts = read_parts(entry, &catalog->mods[m], fs, root, vertices);
+        parts = read_parts(entry, &catalog->mods[m], fs, catalog->root, vertices);
         if (parts == 0) {
             char expected[MESSAGE_NAME_SIZE], text[MESSAGE_SIZE], line[MESSAGE_SIZE + 8];
 

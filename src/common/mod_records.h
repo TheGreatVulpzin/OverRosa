@@ -4,8 +4,19 @@
  * works for every type of the table (mod_keys.h): it checks each line, and it puts each value in the field that the row names. It has no
  * dependency on the game, so the server, the client, the host and the pack tool read the same record from the same text.
  *
- * A key with the flag MOD_KEY_SERVER is for the server only. mod_records_shared cuts it out of the file that a client gets, and the reader of a
- * client drops it.
+ * The game does not read these files one by one. The server makes one text of all the mods, the records file (mod_build.h):
+ *
+ *   format=1
+ *
+ *   [demo.guns:nailgun]
+ *   type=item
+ *   number=27
+ *   mass=2.4
+ *   ...
+ *
+ * Each record has its number in it, so nobody counts and the two sides cannot disagree. A client gets the text with no keys of the server
+ * (MOD_KEY_SERVER). The reader of this text is tolerant, because it can come from a newer server: a type or a key that it does not know is left
+ * out, and a record that it cannot read does not move the others.
  */
 #ifndef SR_MOD_RECORDS_H
 #define SR_MOD_RECORDS_H
@@ -31,23 +42,11 @@ typedef struct ModParse {
     ModIssue *issues; /* room for "max_issues" issues */
     int max_issues;
     int issue_count; /* all the issues, also those with no room */
-    int client;      /* 1 for a client: the keys of the server keep their standard value */
 } ModParse;
 
 /* Read the sections of one type of a file. A good section adds a record. A bad section adds an issue and no record, and the other sections stay.
  * Return the number of records that the call added, or -1 for a file over the limit or no memory. */
 int mod_records_parse(const ModType *type, ModParse *parse, const char *text, size_t length);
-
-/* Check a whole file, with the sections of every type. Return NULL when it is good and has a section. Else return a text, and put the first issue
- * with its line in "why". */
-const char *mod_records_check(const char *text, size_t length, char *why, size_t why_size);
-
-/* The number of sections of one type. */
-int mod_records_sections(const ModType *type, const char *text, size_t length);
-
-/* The file as a client gets it: the keys of the server left out, and the sections that the server refuses left out. "out" gets a text with a final 0. Return the length, or -1 when it does not
- * fit. */
-int mod_records_shared(const char *text, size_t length, char *out, size_t size);
 
 /* ---- the records of all the mods ---- */
 
@@ -64,24 +63,24 @@ typedef struct ModSource {
 /* Read a file into "buffer" (at most "size" bytes). Return the length, or -1 when it cannot be read. */
 typedef int (*ModReadFn)(void *context, const char *file, char *buffer, size_t size);
 
-/* The entries of a catalog. Every entry is a struct with "char mod[MOD_NAME_SIZE]" first and then the record. */
+#define MOD_RECORDS_FORMAT 1
+#define MOD_RECORDS_NAME "records.ini"
+
+/* The entries of a catalog. Every entry is a struct with "char mod[MOD_NAME_SIZE]" first and then the record. The place of an entry is its number
+ * less the first number of the type. An entry with an empty "mod" holds nothing: the text has no record with that number. */
 typedef struct ModTable {
     const ModType *type;
-    void *entries;
+    void *entries; /* room for type->max_records */
     size_t entry_size;
     size_t record_at; /* the place of the record in an entry */
-    int max;
-    int count;
-    int full; /* 1: there were more records than the table holds, so it took none. The two sides then still agree on the numbers */
+    int count;        /* one more than the last place that holds a record */
     int issue_count;
     char (*issues)[MOD_TABLE_ISSUE_SIZE]; /* room for MOD_TABLE_ISSUES */
-    /* A rule between the records, or NULL. Return 0 with a text in "why" to leave the record out. A text with the return value 1 is only told. */
-    int (*accept)(const struct ModTable *table, void *record, char *why, size_t why_size);
 } ModTable;
 
-/* Fill a table from the files, in order. The place of a record in the table is its number, so both sides must give the same files in the same
- * order. A bad record and a name that comes twice in a mod give an issue and take no number. Return the number of records. */
-int mod_table_load(ModTable *table, const ModSource *sources, int count, ModReadFn read, void *context, int client);
+/* Fill a table from a records file. No text gives an empty table. A record that cannot be read is an issue, and the stand-in of its type takes its
+ * place. Return "count". */
+int mod_table_read(ModTable *table, const char *text, size_t length);
 
 /* The place of the record <mod>:<name> (no case), or -1. */
 int mod_table_find(const ModTable *table, const char *mod, const char *name);

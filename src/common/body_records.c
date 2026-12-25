@@ -177,7 +177,30 @@ static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
     return 1;
 }
 
-const ModType mod_type_body = {"body", sizeof(BodyRecord), 16, BODY_CATALOG_MAX, groups, MOD_COUNT(groups), finish, "A skinned body that the server can give to a human"};
+/* Each kind of entity has its own numbers, from 1. */
+static void room(const void *record, int *start, int *count)
+{
+    *start = (((const BodyRecord *)record)->entity - 1) * BODY_PER_KIND;
+    *count = BODY_PER_KIND;
+}
+
+static int review(const void *records, int count, const void *record, char *why, size_t why_size)
+{
+    const BodyRecord *all = records, *body = record;
+    int i;
+
+    for (i = 0; body->is_default && i < count; i++)
+        if (all[i].entity == body->entity && all[i].is_default) {
+            snprintf(why, why_size, "default: body \"%s\" already has default=yes, ignoring this one", all[i].name);
+            return 1;
+        }
+    return 0;
+}
+
+const ModType mod_type_body = {
+    .name = "body", .record_size = sizeof(BodyRecord), .max_sections = 16, .max_records = BODY_CATALOG_MAX, .first_number = 1, .groups = groups,
+    .group_count = MOD_COUNT(groups), .finish = finish, .room = room, .review = review, .help = "A skinned body that the server can give to a human",
+};
 
 uint32_t body_record_default_parts(const BodyRecord *record)
 {

@@ -7,6 +7,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "mod_build.h"
 #include "mod_manifest.h"
 #include "mod_message.h"
 #include "offer.h"
@@ -62,9 +63,13 @@ typedef struct HostMod {
     int min_api;
     /* 1 when the mod holds a world file: the server must load the same files. */
     int sim;
+    /* The files that a client gets. */
     int file_count;
     uint64_t bytes;
     HostFile *files;
+    /* The files of content/. They stay on the server: a client gets the records file of all the mods (HostCatalog.records). */
+    int source_count;
+    char (*sources)[OFFER_PATH_SIZE];
 } HostMod;
 
 typedef struct HostCatalog {
@@ -72,6 +77,10 @@ typedef struct HostCatalog {
     int mod_count;
     HostMod mods[OFFER_MAX_MODS];
     uint64_t bytes;
+    /* The records of all the mods (host_records.h), or NULL when no mod has a file of records. The clients get records->client, and records_sha256 is the
+     * hash of that text, or an empty text with no record. */
+    ModBuild *records;
+    char records_sha256[65];
     /* Why a folder or a file was left out. One text for each case, for the log of the host. */
     int issue_count;
     char issues[HOST_MAX_ISSUES][HOST_ISSUE_SIZE];
@@ -89,7 +98,7 @@ typedef struct HostCatalog {
  *   - a mod has no scripts folder,
  *   - the name and the version are plain UTF-8 (the id is a plain name),
  *   - each file is inside the limits (the file, the mod, all the mods),
- *   - the content of each file has the type of its slot (PNG, WAV, CSMo),
+ *   - the content of each file has the type of its slot (PNG, WAV, CSMo). A bad section of a file of records is left out with an issue, and the mod stays,
  *   - a mod with a world file says required=yes in its manifest.
  * A file urls.txt may list addresses for the files: one line for each address, the path of the file, a
  * space and the address (at most 4 for a file). A line that breaks the rules is ignored with an issue.
@@ -109,7 +118,7 @@ int host_catalog_scan_deep(HostCatalog *catalog, const HostFs *fs, const char *r
 void host_catalog_free(HostCatalog *catalog);
 
 /* A hash of the world files of a catalog: the path and the hash of each city, building and block file, mod by
- * mod in the order of the catalog. Two catalogs with the same world give the same text. A server compares it
+ * mod in the order of the catalog, and the hash of the records. Two catalogs with the same world give the same text. A server compares it
  * with the one of the world that it loaded, because it cannot change its world while it runs. "out" gets 64 hex
  * digits and a final 0. */
 void host_catalog_world_hash(const HostCatalog *catalog, char out[65]);
@@ -127,15 +136,8 @@ int host_content_ok(const char *path, const unsigned char *data, size_t size);
 
 /* The full check of the content of a file: the rules that the client uses when it loads a model, a sound or a
  * picture (media_check.h) and for a map file (map_check.h). Return NULL when the file is good, or a short text that says
- * what is wrong. "path" is a game path that names a slot. */
-/* Read a file as a client gets it. A file of records (content/<file>.ini) has the keys of the server cut out
- * (D9 of docs/modular.md): the offer, the hash and the download all use these bytes, and the game of the server reads
- * the whole file from its own disk. Every other file is read as it is. "path" is the path on the disk. */
-unsigned char *host_read_for_client(const HostFs *fs, const char *path, size_t max, size_t *size);
-
+ * what is wrong. A section of a file of records can depend on another mod, so host_catalog_scan checks the sections and this function does not.
+ * "path" is a game path that names a slot. */
 const char *host_content_problem(const char *path, const unsigned char *data, size_t size);
-
-/* The same check. For a file of records the answer also has the line and the section, and it is in "why" ("why_size" bytes). */
-const char *host_content_reason(const char *path, const unsigned char *data, size_t size, char *why, size_t why_size);
 
 #endif /* SR_HOST_CATALOG_H */

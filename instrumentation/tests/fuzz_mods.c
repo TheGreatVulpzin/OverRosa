@@ -1,13 +1,15 @@
 /* The fuzzer of the work on the mods (libFuzzer with AddressSanitizer): mod.ini, the order of the mods, and the parents, the patches and the tags of
  * the records. The input is the texts of up to 8 files, with a byte 0x01 between them: the mod.ini of a mod, its records, the mod.ini of the
- * next mod, and so on. The last text with an odd number is the things of the game. */
+ * next mod, and so on. The last text with an odd number is the things of the game.
+ *
+ * It also makes the records file of these mods and reads it as a client does. An input that starts with the byte 0x02 is a records file of a server. */
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "../../src/common/mod_resolve.h"
+#include "../../src/common/mod_build.h"
 
 #define TEXTS_MAX 8
 #define MODS_MAX (TEXTS_MAX / 2)
@@ -26,6 +28,48 @@ static int read_text(void *context, const char *file, char *buffer, size_t size)
     return (int)lengths[number];
 }
 
+/* Read a records file with every reader of a client. Return the number of records, and add the texts for the log to "issues". */
+static int read_records(const char *text, size_t length, int *issues)
+{
+    int t, i, records = 0;
+
+    for (t = 0; t < mod_type_count(); t++) {
+        ModTable table = {0};
+
+        table.type = mod_type_at(t);
+        table.record_at = MOD_NAME_SIZE;
+        table.entry_size = (MOD_NAME_SIZE + table.type->record_size + 7) & ~(size_t)7;
+        table.entries = malloc((size_t)table.type->max_records * table.entry_size);
+        table.issues = malloc(MOD_TABLE_ISSUES * sizeof table.issues[0]);
+        if (table.entries != NULL && table.issues != NULL) {
+            mod_table_read(&table, text, length);
+            if (table.count < 0 || table.count > table.type->max_records)
+                abort();
+            for (i = 0; i < table.count; i++)
+                records += *((const char *)table.entries + (size_t)i * table.entry_size) != 0;
+            *issues += table.issue_count;
+        }
+        free(table.entries);
+        free(table.issues);
+    }
+    return records;
+}
+
+/* The input as a records file, in a block of the exact size. */
+static int read_input(const uint8_t *data, size_t size)
+{
+    char *text = malloc(size > 0 ? size : 1);
+    int issues = 0;
+
+    if (text != NULL) {
+        if (size > 0)
+            memcpy(text, data, size);
+        read_records(text, size, &issues);
+        free(text);
+    }
+    return 0;
+}
+
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
     static ModPackage packages[MODS_MAX];
@@ -34,8 +78,13 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     int number_of[MODS_MAX], order[MODS_MAX], count = 0, mods = 0, i, ordered;
     ModResolveInput in = {0};
     ModResolved *out;
+    ModSource packs[MODS_MAX];
+    ModBuildInput whole = {0};
+    ModBuild *build;
     size_t at = 0;
 
+    if (size > 0 && data[0] == 2)
+        return read_input(data + 1, size - 1);
     while (count < TEXTS_MAX && at <= size) {
         const uint8_t *end = size > at ? memchr(data + at, 1, size - at) : NULL;
         const size_t length = (end != NULL ? (size_t)(end - data) : size) - at;
@@ -80,6 +129,26 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
             if (strlen(out->records[i].text) != out->records[i].length || out->records[i].text[0] != '[')
                 abort();
         mod_resolved_free(out);
+        for (i = 0; i < ordered; i++) {
+            packs[i] = sources[i];
+            snprintf(packs[i].file, sizeof packs[i].file, "%d", number_of[order[i]] - 1);
+        }
+        whole.mods = packs;
+        whole.mod_count = ordered;
+        whole.sources = sources;
+        whole.source_count = ordered;
+        whole.read = read_text;
+        build = mod_build(&whole);
+        /* A client reads every record that the server wrote, with nothing to tell. */
+        if (build != NULL) {
+            int issues = 0;
+
+            if (read_records(build->client.bytes, build->client.length, &issues) != build->count || issues != 0)
+                abort();
+            if (read_records(build->server.bytes, build->server.length, &issues) != build->count || issues != 0)
+                abort();
+        }
+        mod_build_free(build);
     }
     for (i = 0; i < count; i++)
         free(texts[i]);

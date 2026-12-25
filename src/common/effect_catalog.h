@@ -1,5 +1,5 @@
-/* The catalog of the effects of the active mods. The server and the client build it from the same files in the same order, so a number names
- * the same effect on both sides. The code has no dependency on the game. */
+/* The catalog of the effects of the active mods. The server and the client read it from the same records file (mod_build.h), so a number
+ * names the same effect on both sides. The code has no dependency on the game. */
 #ifndef SR_EFFECT_CATALOG_H
 #define SR_EFFECT_CATALOG_H
 
@@ -31,16 +31,14 @@ typedef struct EffectCatalogEntry {
 } EffectCatalogEntry;
 
 typedef struct EffectCatalog {
-    int count;
-    int full; /* 1: there were too many records, so the catalog took none */
+    int count; /* one more than the last place with a record. An entry with an empty "mod" holds nothing */
     int issue_count;
     char issues[MOD_TABLE_ISSUES][MOD_TABLE_ISSUE_SIZE];
     EffectCatalogEntry entries[EFFECT_CATALOG_MAX];
 } EffectCatalog;
 
-/* Drop the entries and read the sections with type=effect of the files of content/, in order. A bad record, a name that comes twice in a mod
- * and a record past the room are issues and take no place. Return the number of entries. */
-int effect_catalog_build(EffectCatalog *catalog, const ModSource *sources, int count, ModReadFn read, void *context);
+/* Drop the entries and read a records file (mod_table_read). No text gives an empty catalog. Return "count". */
+int effect_catalog_build(EffectCatalog *catalog, const char *text, size_t length);
 
 /* The number of an effect of a mod (no case), or -1. */
 int effect_catalog_find(const EffectCatalog *catalog, const char *mod, const char *name);

@@ -64,7 +64,7 @@ void message_text(char *out, size_t size, int most);
 /* The words after "expected": a, b or c. */
 void message_list(char *out, size_t size, const char *const *names, int count);
 
-/* :<line>: [<section>] <text>     An empty section does not show. The text goes directly after the name of a file (message_file). */
+/* :<line>: [<section>] <text>     An empty section and a line of 0 do not show. The text goes directly after the name of a file (message_file). */
 void message_line(char *out, size_t size, int line, const char *section, const char *text);
 
 /* <mod>: <file>:<line>: <text>     "text" is from message_line, or it is a plain text: <mod>: <file>: <text>. An empty part does not show. */

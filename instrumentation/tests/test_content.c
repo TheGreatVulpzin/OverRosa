@@ -7,6 +7,7 @@
 #include "mod_message.h"
 #include "body_records.h"
 #include "item_catalog.h"
+#include "records_help.h"
 #include "vehicle_catalog.h"
 
 static int failures;
@@ -40,33 +41,27 @@ static VehicleRecord records[8];
 static ModIssue issues[8];
 
 /* Read the sections of one type. "out" has room for 8 records. */
-static int read_type(const ModType *type, void *out, const char *text, int client, ModParse *parse)
+static int read_type(const ModType *type, void *out, const char *text, ModParse *parse)
 {
     memset(parse, 0, sizeof *parse);
     parse->records = out;
     parse->max = 8;
     parse->issues = issues;
     parse->max_issues = 8;
-    parse->client = client;
     return mod_records_parse(type, parse, text, strlen(text));
 }
 
 static void test_types(void)
 {
-    char small[10];
     ModParse parse;
     static const char late[] = "[ak]\ntype=item\nmass=3\nsize=1,1,1\n[racer]\ntype=vehicle\nparent=overrosa:plane\n";
 
-    check("each type has one section", mod_records_sections(&mod_type_item, mixed, strlen(mixed)) == 1 &&
-                                           mod_records_sections(&mod_type_vehicle, mixed, strlen(mixed)) == 1 &&
-                                           mod_records_sections(&mod_type_body, mixed, strlen(mixed)) == 0);
     check("the item reader takes the item and not the car",
-          read_type(&mod_type_item, item_records, mixed, 0, &parse) == 1 && parse.issue_count == 0 && strcmp(item_records[0].name, "ak") == 0);
+          read_type(&mod_type_item, item_records, mixed, &parse) == 1 && parse.issue_count == 0 && strcmp(item_records[0].name, "ak") == 0);
     check("the car reader takes the car and not the item",
-          read_type(&mod_type_vehicle, records, mixed, 0, &parse) == 1 && parse.issue_count == 0 && strcmp(records[0].name, "racer") == 0);
+          read_type(&mod_type_vehicle, records, mixed, &parse) == 1 && parse.issue_count == 0 && strcmp(records[0].name, "racer") == 0);
     check("an issue has the line of the whole file",
-          read_type(&mod_type_vehicle, records, late, 0, &parse) == 0 && parse.issue_count == 1 && issues[0].line == 7);
-    check("a small buffer is refused", mod_records_shared(mixed, strlen(mixed), small, sizeof small) == -1);
+          read_type(&mod_type_vehicle, records, late, &parse) == 0 && parse.issue_count == 1 && issues[0].line == 7);
 }
 
 static void test_bad_types(void)
@@ -77,15 +72,15 @@ static void test_bad_types(void)
     const char *twice = "[a]\ntype=item\ntype=item\nmass=1\n";
 
     check("a section with no type gives no record",
-          read_type(&mod_type_item, item_records, none, 0, &parse) == 0 && parse.issue_count == 1 && issues[0].line == 1 &&
+          read_type(&mod_type_item, item_records, none, &parse) == 0 && parse.issue_count == 1 && issues[0].line == 1 &&
               strstr(issues[0].text, "missing") != NULL);
     check("a type that is not known is an issue",
-          read_type(&mod_type_item, item_records, unknown, 0, &parse) == 0 && parse.issue_count == 1 && issues[0].line == 2 &&
+          read_type(&mod_type_item, item_records, unknown, &parse) == 0 && parse.issue_count == 1 && issues[0].line == 2 &&
               strstr(issues[0].text, "type: invalid value \"plane\", expected item, vehicle, body, bullet or effect") != NULL);
     check("two type lines are an issue",
-          read_type(&mod_type_item, item_records, twice, 0, &parse) == 0 && parse.issue_count == 1 && issues[0].line == 3 &&
+          read_type(&mod_type_item, item_records, twice, &parse) == 0 && parse.issue_count == 1 && issues[0].line == 3 &&
               strstr(issues[0].text, "duplicate") != NULL);
-    check("only one reader tells a bad type", read_type(&mod_type_vehicle, records, twice, 0, &parse) == 0 && parse.issue_count == 0);
+    check("only one reader tells a bad type", read_type(&mod_type_vehicle, records, twice, &parse) == 0 && parse.issue_count == 0);
 }
 
 static void test_check(void)
@@ -95,12 +90,12 @@ static void test_check(void)
     const char *bad_car = "[a]\ntype=vehicle\nparent=overrosa:plane\n";
     const char *bad_item = "[a]\ntype=item\nmass=0\nsize=1,1,1\n";
 
-    check("a mixed file passes the check", mod_records_check(mixed, strlen(mixed), why, sizeof why) == NULL);
-    check("a file with only a car passes the check", mod_records_check(only_car, strlen(only_car), why, sizeof why) == NULL);
-    check("a bad car fails the check", mod_records_check(bad_car, strlen(bad_car), why, sizeof why) != NULL && why[0] == ':');
-    check("a bad item fails the check", mod_records_check(bad_item, strlen(bad_item), why, sizeof why) != NULL);
-    check("a file with no section fails the check", mod_records_check("; nothing\n", 10, why, sizeof why) != NULL);
-    check("a section with no type fails the check", mod_records_check("[a]\nmass=1\n", 11, why, sizeof why) != NULL);
+    check("a mixed file passes the check", records_check(mixed, strlen(mixed), why, sizeof why) == NULL);
+    check("a file with only a car passes the check", records_check(only_car, strlen(only_car), why, sizeof why) == NULL);
+    check("a bad car fails the check", records_check(bad_car, strlen(bad_car), why, sizeof why) != NULL && why[0] == ':');
+    check("a bad item fails the check", records_check(bad_item, strlen(bad_item), why, sizeof why) != NULL);
+    check("a file with no section fails the check", records_check("; nothing\n", 10, why, sizeof why) != NULL);
+    check("a section with no type fails the check", records_check("[a]\nmass=1\n", 11, why, sizeof why) != NULL);
 }
 
 static void test_vehicle_records(void)
@@ -110,7 +105,7 @@ static void test_vehicle_records(void)
                        "shop=overrosa:cars\n[b]\ntype=vehicle\nparent=overrosa:town\n";
     int added;
 
-    added = read_type(&mod_type_vehicle, records, good, 0, &parse);
+    added = read_type(&mod_type_vehicle, records, good, &parse);
     check("two good cars", added == 2 && parse.issue_count == 0);
     check("the fields", records[0].parent == 4 && records[0].mass == 700.0f && records[0].drive.power == 1.5f &&
                             records[0].scale[2] == 1.5f && records[0].sale.price == 30000 && strcmp(records[0].sale.shop, "overrosa:cars") == 0 &&
@@ -119,12 +114,8 @@ static void test_vehicle_records(void)
                               records[1].sale.price == MOD_PRICE_NOT_SET && records[1].sale.shop[0] == 0 &&
                               strcmp(records[1].title, "b") == 0);
 
-    read_type(&mod_type_vehicle, records, good, 1, &parse);
-    check("a client has no price and no shop",
-          records[0].sale.price == MOD_PRICE_NOT_SET && records[0].sale.shop[0] == 0 && records[0].mass == 700.0f);
-
 #define BAD(name, keys)                                                                                                 \
-    check(name, read_type(&mod_type_vehicle, records, "[a]\ntype=vehicle\n" keys, 0, &parse) == 0 && parse.issue_count == 1)
+    check(name, read_type(&mod_type_vehicle, records, "[a]\ntype=vehicle\n" keys, &parse) == 0 && parse.issue_count == 1)
     BAD("no base", "mass=700\n");
     BAD("a base that is not known", "parent=overrosa:plane\n");
     BAD("a base with no prefix", "parent=town\n");
@@ -139,9 +130,9 @@ static void test_vehicle_records(void)
     BAD("a price under zero", "parent=overrosa:town\nprice=-1\n");
     BAD("a title with a control character", "parent=overrosa:town\ntitle=a\tb\n");
 #undef BAD
-    check("a price of zero is a price", read_type(&mod_type_vehicle, records, "[a]\ntype=vehicle\nparent=overrosa:town\nprice=0\n", 0, &parse) == 1 &&
+    check("a price of zero is a price", read_type(&mod_type_vehicle, records, "[a]\ntype=vehicle\nparent=overrosa:town\nprice=0\n", &parse) == 1 &&
                                             records[0].sale.price == 0);
-    check("a name twice", read_type(&mod_type_vehicle, records, "[a]\ntype=vehicle\nparent=overrosa:town\n[A]\ntype=vehicle\nparent=overrosa:limo\n", 0,
+    check("a name twice", read_type(&mod_type_vehicle, records, "[a]\ntype=vehicle\nparent=overrosa:town\n[A]\ntype=vehicle\nparent=overrosa:limo\n",
                                     &parse) == 1 &&
                               parse.issue_count == 1);
 }
@@ -178,6 +169,23 @@ static void source(ModSource *s, const char *mod, const char *file)
     snprintf(s->file, sizeof s->file, "%s", file);
 }
 
+/* Build a catalog from the records file of the sources. "client" takes the text of the clients. */
+static int build_cars(VehicleCatalog *catalog, const ModSource *sources, int count, int client)
+{
+    const ModBuild *build = records_build(sources, count, fake_read, NULL);
+    const ModBuildText *text = client ? &build->client : &build->server;
+
+    return vehicle_catalog_build(catalog, text->bytes, text->length);
+}
+
+static int build_items(ItemCatalog *catalog, const ModSource *sources, int count, int client)
+{
+    const ModBuild *build = records_build(sources, count, fake_read, NULL);
+    const ModBuildText *text = client ? &build->client : &build->server;
+
+    return item_catalog_build(catalog, text->bytes, text->length);
+}
+
 static VehicleCatalog cars, client_cars;
 static ItemCatalog things;
 
@@ -195,17 +203,17 @@ static void test_catalogs(void)
     source(&src[0], "a", "a/content/all.ini");
     source(&src[1], "a", "a/content/old.ini");
     source(&src[2], "b", "b/content/cars.ini");
-    check("the vehicle catalog takes the cars", vehicle_catalog_build(&cars, src, 3, fake_read, NULL, 0) == 2);
+    check("the vehicle catalog takes the cars", build_cars(&cars, src, 3, 0) == 2);
     check("the numbers come after the base types", vehicle_catalog_find(&cars, "a", "racer") == CONTENT_OBJECT_TYPES_BASE &&
                                                        vehicle_catalog_find(&cars, "b", "racer") == CONTENT_OBJECT_TYPES_BASE + 1);
-    check("a bad car has no place and an issue", vehicle_catalog_find(&cars, "b", "bad") == -1 && cars.issue_count == 1);
+    check("a bad car has no place and an issue", vehicle_catalog_find(&cars, "b", "bad") == -1 && records_last->issues.count == 1);
     check("the find has no case", vehicle_catalog_find(&cars, "A", "RACER") == CONTENT_OBJECT_TYPES_BASE);
-    vehicle_catalog_build(&client_cars, src, 3, fake_read, NULL, 1);
+    build_cars(&client_cars, src, 3, 1);
     check("a client gets no price", client_cars.entries[0].record.sale.price == MOD_PRICE_NOT_SET &&
                                         cars.entries[0].record.sale.price == 30000 &&
                                         client_cars.entries[0].record.mass == cars.entries[0].record.mass);
     check("the item catalog takes the items of all the files",
-          item_catalog_build(&things, src, 3, fake_read, NULL, 0) == 2 && item_catalog_find(&things, "a", "ak") >= 0 &&
+          build_items(&things, src, 3, 0) == 2 && item_catalog_find(&things, "a", "ak") >= 0 &&
               item_catalog_find(&things, "a", "knife") >= 0 && item_catalog_find(&things, "a", "racer") == -1);
     check("the item catalog has no issue for the cars", things.issue_count == 0);
 }
@@ -225,12 +233,12 @@ static void test_full(void)
     files = one;
     file_total = 1;
     source(&src[0], "g", "g/content/many.ini");
-    check("a catalog that is exactly full is kept", vehicle_catalog_build(&cars, src, 1, fake_read, NULL, 0) == CONTENT_NEW_VEHICLE_TYPES &&
-                                                        cars.full == 0);
+    check("a catalog that is exactly full is kept", build_cars(&cars, src, 1, 0) == CONTENT_NEW_VEHICLE_TYPES &&
+                                                        records_last->issues.count == 0);
     check("the last number is below the wire limit", vehicle_catalog_find(&cars, "g", "c63") == CONTENT_OBJECT_TYPES_BASE + 63 &&
                                                          CONTENT_OBJECT_TYPES_BASE + 63 < 256);
     used += (size_t)sprintf(text + used, "[extra]\ntype=vehicle\nparent=overrosa:town\n");
-    check("one more refuses all", vehicle_catalog_build(&cars, src, 1, fake_read, NULL, 0) == 0 && cars.full == 1);
+    check("one more has no number", build_cars(&cars, src, 1, 0) == CONTENT_NEW_VEHICLE_TYPES && records_last->issues.count == 1);
     free(text);
 }
 
@@ -246,7 +254,7 @@ static void test_custom_mutations(void)
     int i, accepted = 0;
 
     why[0] = 0;
-    check("the wedge is good", mod_records_check(good, sizeof good - 1, why, sizeof why) == NULL);
+    check("the wedge is good", records_check(good, sizeof good - 1, why, sizeof why) == NULL);
     if (why[0] != 0)
         printf("why: %s\n", why);
     for (i = 0; i < 20000; i++) {
@@ -260,7 +268,7 @@ static void test_custom_mutations(void)
         seed = seed * 1664525u + 1013904223u;
         if ((seed >> 16) % 4u == 0)
             length = (seed >> 8) % length;
-        accepted += mod_records_check(text, length, why, sizeof why) == NULL;
+        accepted += records_check(text, length, why, sizeof why) == NULL;
     }
     check("some changes stay good and some do not", accepted > 0 && accepted < 20000);
 }
@@ -319,7 +327,7 @@ static void test_texts(void)
     for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
         char why[256] = "";
 
-        mod_records_check(cases[i].file, strlen(cases[i].file), why, sizeof why);
+        records_check(cases[i].file, strlen(cases[i].file), why, sizeof why);
         if (strcmp(why, cases[i].text) != 0)
             printf("  got  %s\n  want %s\n", why, cases[i].text);
         check("the text of an issue", strcmp(why, cases[i].text) == 0);

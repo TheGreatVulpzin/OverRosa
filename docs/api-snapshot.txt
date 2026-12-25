@@ -52,6 +52,7 @@ src/common/content_limits.h :: define CONTENT_OBJECTS_BASE :: #define CONTENT_OB
 src/common/content_limits.h :: define CONTENT_OBJECT_TYPES :: #define CONTENT_OBJECT_TYPES 512
 src/common/content_limits.h :: define CONTENT_OBJECT_TYPES_BASE :: #define CONTENT_OBJECT_TYPES_BASE 128
 src/common/content_limits.h :: define CONTENT_OFFER_MAX_BYTES :: #define CONTENT_OFFER_MAX_BYTES (16 * 1024 * 1024)
+src/common/content_limits.h :: define CONTENT_RECORDS_MAX_BYTES :: #define CONTENT_RECORDS_MAX_BYTES (4 * 1024 * 1024)
 src/common/content_limits.h :: define CONTENT_REGISTRY_MAX :: #define CONTENT_REGISTRY_MAX 16384
 src/common/content_limits.h :: define CONTENT_SCENE_BURST :: #define CONTENT_SCENE_BURST 256
 src/common/content_limits.h :: define CONTENT_SCENE_PER_SECOND :: #define CONTENT_SCENE_PER_SECOND 60
@@ -313,8 +314,8 @@ src/host/host.h :: type HostText :: typedef struct HostText { int kind; int tent
 src/host/host.h :: type HostVerdict :: typedef enum HostVerdict { HOST_PACKET_GAME, HOST_PACKET_HOST } HostVerdict;
 src/host/host.h :: type HostWidget :: typedef struct HostWidget { int kind; int slot; int tenths; int bar; const char *icon; const char *text; } HostWidget;
 src/host/host.h :: type HostWorld :: typedef struct HostWorld { int part; int clear; int tenths; float value; int color[4]; } HostWorld;
-src/host/host_request.h :: data HOST_FEATURE_SKIN :: enum { HOST_FEATURE_SKIN = 1, HOST_FEATURE_CLIP = 2, HOST_FEATURE_SPRING = 4, HOST_FEATURE_BODY = 8 };
-src/host/host_request.h :: data HOST_KIND_PNG :: enum { HOST_KIND_PNG = 1, HOST_KIND_WAV = 2, HOST_KIND_CSM = 4, HOST_KIND_SBC = 8, HOST_KIND_SBB = 16, HOST_KIND_SBL = 32, HOST_KIND_INI = 64, HOST_KIND_DDS = 128 };
+src/host/host_request.h :: data HOST_FEATURE_SKIN :: enum { HOST_FEATURE_SKIN = 1, HOST_FEATURE_CLIP = 2, HOST_FEATURE_SPRING = 4 };
+src/host/host_request.h :: data HOST_KIND_PNG :: enum { HOST_KIND_PNG = 1, HOST_KIND_WAV = 2, HOST_KIND_CSM = 4, HOST_KIND_SBC = 8, HOST_KIND_SBB = 16, HOST_KIND_SBL = 32, HOST_KIND_DDS = 64 };
 src/host/host_request.h :: define HOST_REQUEST_MAX_BYTES :: #define HOST_REQUEST_MAX_BYTES (16 * 1024)
 src/host/host_request.h :: function host_kind_of_path :: int host_kind_of_path(const char *path);
 src/host/host_request.h :: function host_request_parse :: OfferError host_request_parse(const char *json, size_t length, HostRequest *out);

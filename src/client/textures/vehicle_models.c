@@ -27,6 +27,8 @@ void vehicle_models_build(void)
          * has no kind. */
         const int base = vehicle_mods_catalog()->entries[i].record.parent;
 
+        if (vehicle_mods_catalog()->entries[i].mod[0] == 0)
+            continue;
         createtypemodel_as(CONTENT_MODEL_VEHICLE_FIRST + i, CONTENT_OBJECT_TYPES_BASE + i, base < VEHICLE_BASES_FIXED ? base : -1);
     }
 }

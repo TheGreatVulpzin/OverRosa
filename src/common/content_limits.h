@@ -40,6 +40,7 @@
  * the host or the client finds over a limit is left out or refused. A limit that a hostile server could use to make the
  * client allocate is checked before the allocation. */
 #define CONTENT_OFFER_MAX_BYTES (16 * 1024 * 1024) /* the text of the offer */
+#define CONTENT_RECORDS_MAX_BYTES (4 * 1024 * 1024) /* the file with the records of all the mods (mod_records.h) */
 #define CONTENT_MAX_MODS 16                        /* mods in one offer and in one session (at most 32: a choice is 32 bits) */
 #define CONTENT_MOD_FILES 65536                    /* files in one mod */
 #define CONTENT_SESSION_FILES 65536                /* files in one mod of a session */

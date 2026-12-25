@@ -43,6 +43,7 @@ typedef enum ModUnit { MOD_UNIT_NONE, MOD_UNIT_TIME, MOD_UNIT_SPEED, MOD_UNIT_LE
 #define MOD_KEY_SERVER 2u /* only the server gets the value. The file that a client gets does not have the key */
 #define MOD_KEY_GAME 4u   /* MOD_KEY_FILE: overrosa:<name> is good too */
 #define MOD_KEY_OWN 8u    /* MOD_KEY_FILE: only a file of the same mod. For a key whose value becomes a path on the disk */
+#define MOD_KEY_PLACE 16u /* a family with <n>: the number is a place in a list with no gap, so a key is good only after the ones before it */
 
 /* Read the value of a key of the kind MOD_KEY_CUSTOM. "field" is the place that the row names. "name" is the whole key, and "part" is the text
  * in the place of <name>, or an empty text. Return 1, or 0 for a wrong value. An empty "why" then gives the usual text with "expected". */
@@ -83,7 +84,6 @@ struct ModType;
 typedef struct ModSeen {
     const struct ModType *type;
     uint32_t bits[MOD_KEYS_MAX / 32];
-    int client; /* the reader is a client, so the record has no value of the server */
 } ModSeen;
 
 typedef struct ModType {
@@ -91,10 +91,17 @@ typedef struct ModType {
     size_t record_size;
     int max_sections; /* of one file */
     int max_records;  /* of all the mods together */
+    int first_number; /* the number of the first record of a mod in the packets and in the file of the records */
     const ModKeyGroup *groups;
     int group_count;
     /* The rules between keys, after the last key of a section. Return 1, or 0 with a text in "why". May be NULL. */
     int (*finish)(void *record, const ModSeen *seen, char *why, size_t why_size);
+    /* The places of the table that a record can have, for a type whose records have more than one list of numbers. NULL: the whole table. */
+    void (*room)(const void *record, int *start, int *count);
+    /* What the author must know about a record next to the "count" records before it. Return 1 with a text in "why". May be NULL. */
+    int (*review)(const void *records, int count, const void *record, char *why, size_t why_size);
+    /* The keys of the record that a client uses in the place of one that it cannot read. NULL: the place stays empty. */
+    const char *stand_in;
     const char *help;
 } ModType;
 
@@ -114,8 +121,6 @@ int mod_key_find(const ModType *type, const char *name, char *part, size_t part_
 void mod_seen_add(ModSeen *seen, int number);
 /* Say if the section has the key. For a family: if it has one of them. "name" is the name in the row. */
 int mod_seen(const ModSeen *seen, const char *name);
-/* Say if the record has a value from the key. A client sees a key of the server and drops its value. */
-int mod_has_value(const ModSeen *seen, const char *name);
 /* The name in the row of the first key of the section that starts with "prefix", or NULL. */
 const char *mod_seen_prefix(const ModSeen *seen, const char *prefix);
 

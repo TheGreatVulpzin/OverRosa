@@ -62,6 +62,8 @@ Made by `tools/svs_manifest.py`. Do not edit by hand. A shared file changes only
 - `src/common/map_check.h`
 - `src/common/media_check.c`
 - `src/common/media_check.h`
+- `src/common/mod_build.c`
+- `src/common/mod_build.h`
 - `src/common/mod_keys.c`
 - `src/common/mod_keys.h`
 - `src/common/mod_lines.c`
@@ -108,12 +110,12 @@ Made by `tools/svs_manifest.py`. Do not edit by hand. A shared file changes only
 - `src/host/host_net.h`
 - `src/host/host_offer.c`
 - `src/host/host_offer.h`
+- `src/host/host_records.c`
+- `src/host/host_records.h`
 - `src/host/host_refs.c`
 - `src/host/host_refs.h`
 - `src/host/host_request.c`
 - `src/host/host_request.h`
-- `src/host/host_sources.c`
-- `src/host/host_sources.h`
 
 ## The conformance kit
 

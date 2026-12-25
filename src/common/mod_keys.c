@@ -437,13 +437,6 @@ int mod_seen(const ModSeen *seen, const char *name)
     return number >= 0 && seen_number(seen, number);
 }
 
-int mod_has_value(const ModSeen *seen, const char *name)
-{
-    const int number = row_number(seen->type, name);
-
-    return number >= 0 && seen_number(seen, number) && !(seen->client && (mod_key_at(seen->type, number, NULL)->flags & MOD_KEY_SERVER) != 0);
-}
-
 const char *mod_seen_prefix(const ModSeen *seen, const char *prefix)
 {
     const int count = mod_key_count(seen->type);

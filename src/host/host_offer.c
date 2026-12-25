@@ -186,6 +186,8 @@ char *host_offer_write(const HostCatalog *catalog, const int *mods, int mod_coun
         }
         put(&buffer, "]");
     }
+    if (status == OFFER_STATUS_OK && catalog->records_sha256[0] != 0)
+        put(&buffer, ",\"records\":{\"sha256\":\"%s\",\"size\":%u}", catalog->records_sha256, (unsigned)catalog->records->client.length);
     put(&buffer, ",\"mods\":[");
     for (i = 0; i < mod_count; i++) {
         if (mods[i] < 0 || mods[i] >= catalog->mod_count) {

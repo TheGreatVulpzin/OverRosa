@@ -11,7 +11,8 @@ The folder is the one that holds the mod folders (on a game server: `overrosa/mo
 ## What it checks
 
 1. **The scan of the host.** It runs the same scan that the game server runs, with the full check of each file on. It reports each mod that is ready, and each mod that the host leaves out (`skipped: ...`): a manifest that is wrong (`mod.ini` needs `id`, `name`, `version` and `format=2`), a file above a limit, a file that does not match its slot, a `scripts` folder, and so on (`host.md`).
-2. **Each file by itself.** The host leaves a whole mod out when one file is bad, and it stops at the first one. The tool also checks every file of every mod on its own, so one run lists all bad files (`invalid file: <path>: <reason>`).
+2. **Each file by itself.** The host leaves a whole mod out when one file is bad, and it stops at the first one. The tool also checks every file of every mod on its own, so one run lists all bad files (`invalid file: <path>: <reason>`). A file of records is different: only the bad section is left out, and each one has its own `skipped:` line.
+3. **The changes of the patches.** Each key that a patch of a mod changed has a line `changed: ...`.
 
 Both use the rules of the client (`src/common/media_check.c`). The client calls the same code when it loads a file, so a file that passes here is a file that the client takes.
 

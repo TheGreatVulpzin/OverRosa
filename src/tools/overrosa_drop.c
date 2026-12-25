@@ -21,6 +21,7 @@
 #include "bullets.h"
 #include "humans.h"
 #include "items.h"
+#include "mod_files.h"
 #include "object_types.h"
 #include "objects.h"
 #include "particles.h"
@@ -134,6 +135,7 @@ int main(int argc, char **argv)
     intptr_t handle;
     Dropped dropped[CONTENT_NEW_VEHICLE_TYPES], bases[BASE_TYPES];
     const VehicleCatalog *catalog;
+    const ModBuild *build;
     int mods = 0, count, i, step, failures = 0;
 
     if (argc > 2 || (argc == 2 && _chdir(argv[1]) != 0)) {
@@ -170,10 +172,11 @@ int main(int argc, char **argv)
         if (active != mods)
             printf("note: %d of %d mods are invalid, skipped\n", mods - active, mods);
     }
-    count = vehicle_mods_reload(0);
+    count = vehicle_mods_reload();
     catalog = vehicle_mods_catalog();
-    for (i = 0; i < catalog->issue_count; i++) {
-        printf("REFUSED %s\n", catalog->issues[i]);
+    build = mod_files_build();
+    for (i = 0; build != NULL && i < build->issues.count; i++) {
+        printf("REFUSED %s\n", build->issues.items[i]);
         failures++;
     }
     if (count == 0 && failures == 0) {

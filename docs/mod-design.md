@@ -423,13 +423,13 @@ Until this part is built, a shop with more than 10 rows shows a second column.
 
 ## 7. From the files to the game
 
-Today both sides read the same files and count the records. One record that an old client drops moves the number of each later record. This is the largest change of the design:
+Before this design both sides read the same files and counted the records. One record that an old client dropped moved the number of each later record. Points 1 to 4 are built (`mod_resolve.c` and `mod_build.c`), and `modular.md` (S14) has the form of the file:
 
 1. The host reads all mods, sorts them, and applies options, conditions, patches and `parent=`.
 2. It checks each value again after the patches.
 3. It gives each record its number.
-4. It sends flat records with the numbers and the shared keys only. A client that does not know a key keeps the number.
-5. It writes a report: which mod changed which key, and each conflict.
+4. It sends one file, `records.ini`, with the flat records, the numbers and the shared keys only. A client that does not know a key keeps the number.
+5. It writes a report: which mod changed which key, and each conflict. `overrosa_pack` prints it (`changed: ...`).
 
 One table in C describes each key: type, unit, limits, default, side, field of the game, first version and a line of text. The reader, `overrosa_pack`, the docs, a later editor and the names of both script APIs use this table. A new key is one row.
 
@@ -559,7 +559,7 @@ Rules for the safety of the player:
 | --- | --- | --- |
 | 0 | The bugs of section 14 | S to M |
 | 1 (built) | The table of keys, one reader, the three tests, `overrosa:<name>` for all base things, the final names of the keys | L |
-| 2 (in work) | The order of `requires` is in the host, and the code that makes flat records is ready (`mod_resolve.c`). The file that a client gets is not decided. The host makes flat records with numbers. `patch`, `tag`, `parent=`, options, `requires` | L |
+| 2 (in work) | Built: `requires`, `patch`, `tag`, `parent=`, the options, and the file with the flat records and their numbers. Missing: the things of the game as a parent and as the target of a patch, and the values of the owner for the options | L |
 | 3 | `action`, `<event>_action`, `gun.`, `bullet`, `mount.`, `prop`, and the other parts in place of the fixed types | L |
 | 4 | The map patch: `building`, `shop`, `place`, `spawn`, `zone`, and the tool that lists the names of a map | M |
 | 5 | `effect` in full, `sound`, `material`, `loop.`, `light.`, `part.`, and the packets play, loop and state | L |
@@ -620,7 +620,7 @@ The other 13 ideas:
 | 5 | A mod gun with the catalog number 12 or more has the wrong bullet on a client: the event has 4 bits | Fixed |
 | 6 | `shop=<label>` drops the item in a local game (`src/common/item_records.c`) | Fixed. A local game also dropped the shop and the price of every local mod |
 | 7 | The client does not count `conveniencestore1` as a shop, so the clothes shop is empty | Fixed, not seen in the game |
-| 8 | One record that a client drops moves the numbers of the later records | Read |
+| 8 | One record that a client drops moves the numbers of the later records | Fixed. Each record has its number in the file (section 7) |
 | 9 | A custom body with fewer than 8 points pushes a particle of another body when it dies. A custom car with fewer than 4 wheels can give a wrong number | Fixed. The last wheels of the car drive |
 | 10 | An item of a mod is lost between two rounds | Fixed |
 | 11 | Ammo above 255 shows a wrong number | The HUD shows at most 255, the limit of its packet |

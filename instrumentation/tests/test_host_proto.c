@@ -156,9 +156,9 @@ static void session_text(const WireRing *ring, char text[17])
 }
 
 static const char *const request_all =
-    "{\"api\":3,\"client\":\"overrosa test\",\"limits\":{\"file\":16777216,\"mod\":67108864,\"total\":268435456,"
+    "{\"api\":4,\"client\":\"overrosa test\",\"limits\":{\"file\":16777216,\"mod\":67108864,\"total\":268435456,"
     "\"texture_pixels\":4096,\"sound_seconds\":30},\"kinds\":{\"texture\":[\"png\"],\"sound\":[\"wav\"],"
-    "\"model\":[\"csm\"],\"map\":[\"sbc\",\"sbb\",\"sbl\"],\"content\":[\"ini\"]},\"maps\":true,\"features\":[\"skin\",\"body\"]}";
+    "\"model\":[\"csm\"],\"map\":[\"sbc\",\"sbb\",\"sbl\"]},\"maps\":true,\"features\":[\"skin\"]}";
 
 static HostHttpReply post_offer(Host *host, const HostAddress *from, const char *session, const char *body,
                                 size_t body_length)
@@ -800,15 +800,15 @@ static OfferStatus offer_for(const char *request_text, Offer *offer, char *reaso
     return status;
 }
 
-/* A mod needs API 2 (a building of version 11) or API 3 (a file of records). An older client gets a clear reason, a newer
+/* A mod needs API 2 (a building of version 11) or API 4 (a file of records). An older client gets a clear reason, a newer
  * one gets the offer. The offer says the highest API of its mods. */
 static void test_api_gate(void)
 {
     static const unsigned char version_11[4] = {11, 0, 0, 0};
     static const char *const requests[] = {
-        "{\"api\":1,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000},\"kinds\":{\"map\":[\"sbb\"],\"content\":[\"ini\"]},\"maps\":true}",
-        "{\"api\":2,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000},\"kinds\":{\"map\":[\"sbb\"],\"content\":[\"ini\"]},\"maps\":true}",
-        "{\"api\":3,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000},\"kinds\":{\"map\":[\"sbb\"],\"content\":[\"ini\"]},\"maps\":true}"};
+        "{\"api\":1,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000},\"kinds\":{\"map\":[\"sbb\"]},\"maps\":true}",
+        "{\"api\":2,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000},\"kinds\":{\"map\":[\"sbb\"]},\"maps\":true}",
+        "{\"api\":4,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000},\"kinds\":{\"map\":[\"sbb\"]},\"maps\":true}"};
     Offer offer;
     char reason[129] = "";
     OfferStatus status;
@@ -826,33 +826,62 @@ static void test_api_gate(void)
     disk_text("mods/records/mod.ini", "id=records\nname=Records\nversion=1.0\nformat=2\nrequired=yes\n");
     disk_text("mods/records/content/a.ini", "[knife]\ntype=item\nmass=1\nsize=1,1,1\n");
     status = offer_for(requests[1], &offer, reason);
-    check("api gate: a client of API 2 gets no records", status == OFFER_STATUS_INCOMPATIBLE && strstr(reason, "API 3") != NULL);
+    check("api gate: a client of API 2 gets no records", status == OFFER_STATUS_INCOMPATIBLE && strstr(reason, "API 4") != NULL);
     offer_free(&offer);
     status = offer_for(requests[2], &offer, reason);
-    check("api gate: the offer says the highest API of its mods", status == OFFER_STATUS_OK && offer.api == 3 && offer.mod_count == 2);
+    check("api gate: the offer says the highest API of its mods", status == OFFER_STATUS_OK && offer.api == 4 && offer.mod_count == 2 &&
+                                                                       offer.records.size > 0);
     offer_free(&offer);
 }
 
-/* A mod with a body record needs a client that reads it. */
-static void test_features_fit(void)
+/* The records file: a client of the offer gets the bytes by the hash, alone or in a batch, and no other session does. */
+static void test_records(void)
 {
+    static const char text[] = "[knife]\ntype=item\nmass=1\nsize=1,1,1\nprice=77\n";
+    Host *host;
+    HostAddress a = address_of(10, 0, 0, 1, 5000);
+    WireRing ring;
+    char session[17], digest[65];
+    HostHttpReply reply;
     Offer offer;
-    char reason[129] = "";
-    OfferStatus status;
+    OfferLimits limits = offer_default_limits();
 
     disk_clear();
-    disk_text("mods/avatar/mod.ini", "id=avatar\nname=Avatar\nversion=1.0\nformat=2\nrequired=yes\n");
-    disk_text("mods/avatar/content/body.ini", "[ds]\ntype=body\nmodel=ds\n");
-    status = offer_for("{\"api\":3,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000},"
-                       "\"kinds\":{\"content\":[\"ini\"]},\"maps\":true,\"features\":[\"skin\",\"a_feature_of_a_later_client\"]}",
-                       &offer, reason);
-    check("features: a client that reads no body record is told why", status == OFFER_STATUS_INCOMPATIBLE && strstr(reason, "record") != NULL);
+    disk_text("mods/records/mod.ini", "id=records\nname=Records\nversion=1.0\nformat=2\nrequired=yes\n");
+    disk_text("mods/records/content/a.ini", text);
+    memset(&policy_log, 0, sizeof policy_log);
+    policy_log.overrosa = HOST_ACCEPT;
+    host = start(test_policy);
+    handshake(host, &a, 0, 1, &ring);
+    session_text(&ring, session);
+    memset(&offer, 0, sizeof offer);
+    sha256_buffer(text, strlen(text), digest);
+    reply = get_asset(host, &a, session, digest);
+    check("records: no file before the offer", reply.status != 200);
+    reply_free(&reply);
+    reply = post_offer(host, &a, session, request_all, strlen(request_all));
+    check("records: the offer reads", reply.status == 200 &&
+                                          offer_parse((const char *)reply.body, reply.body_length, &limits, &offer) == OFFER_ERR_NONE);
+    reply_free(&reply);
+    check("records: a mod with only records has no file", offer.mod_count == 1 && offer.mods[0].file_count == 0 && offer.records.size > 0);
+    reply = get_asset(host, &a, session, offer.records.sha256);
+    check("records: the file of the offer", reply.status == 200 && reply.body != NULL && reply.body_length == offer.records.size);
+    if (reply.status == 200 && reply.body != NULL) {
+        sha256_buffer(reply.body, reply.body_length, digest);
+        check("records: the bytes have the hash", strcmp(digest, offer.records.sha256) == 0);
+        check("records: the text has a number and no price", memcmp(reply.body, "; ", 2) == 0 && strstr((const char *)reply.body, "number=27") != NULL &&
+                                                                 strstr((const char *)reply.body, "price") == NULL);
+    }
+    reply_free(&reply);
+    sha256_buffer(text, strlen(text), digest);
+    reply = get_asset(host, &a, session, digest);
+    check("records: the file of the mod is not served", reply.status == 404);
+    reply_free(&reply);
+    reply = get_asset(host, &a, "0123456789abcdef", offer.records.sha256);
+    check("records: another session gets nothing", reply.status != 200);
+    reply_free(&reply);
     offer_free(&offer);
-    status = offer_for("{\"api\":3,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000},"
-                       "\"kinds\":{\"content\":[\"ini\"]},\"maps\":true,\"features\":[\"skin\",\"body\"]}",
-                       &offer, reason);
-    check("features: a client that reads it gets the mod", status == OFFER_STATUS_OK && offer.mod_count == 1);
-    offer_free(&offer);
+    host_destroy(host);
 }
 
 static void test_client_fit(void)
@@ -1446,19 +1475,17 @@ static void test_request(void)
     int accepted = 0;
 
     check("request: good", host_request_parse(request_all, strlen(request_all), &request) == OFFER_ERR_NONE);
-    check("request: fields", request.api == 3 && strcmp(request.client, "overrosa test") == 0 &&
+    check("request: fields", request.api == 4 && strcmp(request.client, "overrosa test") == 0 &&
                                  request.limits.file == 16777216u && request.limits.mod == 67108864u &&
                                  request.limits.total == 268435456u && request.texture_pixels == 4096 &&
                                  request.sound_seconds == 30 && request.maps &&
                                  request.kinds == (HOST_KIND_PNG | HOST_KIND_WAV | HOST_KIND_CSM | HOST_KIND_SBC |
-                                                   HOST_KIND_SBB | HOST_KIND_SBL | HOST_KIND_INI) &&
-                                 request.features == (HOST_FEATURE_SKIN | HOST_FEATURE_BODY));
+                                                   HOST_KIND_SBB | HOST_KIND_SBL) &&
+                                 request.features == HOST_FEATURE_SKIN);
     {
-        const char *with_content = "{\"api\":1,\"limits\":{\"file\":1,\"mod\":2,\"total\":3},\"kinds\":{\"content\":[\"ini\"]}}";
+        /* The records are not a kind: the API says that a client reads them. */
         const char *with_items = "{\"api\":1,\"limits\":{\"file\":1,\"mod\":2,\"total\":3},\"kinds\":{\"items\":[\"ini\"]}}";
 
-        check("request: the content kind", host_request_parse(with_content, strlen(with_content), &request) == OFFER_ERR_NONE &&
-                                                request.kinds == HOST_KIND_INI && host_kind_of_path("content/a.INI") == HOST_KIND_INI);
         check("request: items is not a kind", host_request_parse(with_items, strlen(with_items), &request) == OFFER_ERR_NONE &&
                                                   request.kinds == 0);
     }
@@ -2772,7 +2799,7 @@ int main(void)
     test_api_gate();
     test_client_fit();
     test_variants();
-    test_features_fit();
+    test_records();
     test_decisions_in_offer();
     test_http_assets();
     test_batch_assets();

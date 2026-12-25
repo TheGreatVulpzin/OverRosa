@@ -6,23 +6,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#ifdef GUARD_ALLOC
-/* tools/fuzz_local.py has a guarded malloc and free. The size of a block is in front of it. */
-static void *guarded_realloc(void *old, size_t size)
-{
-    void *block = malloc(size);
-    size_t old_size;
-
-    if (block && old) {
-        memcpy(&old_size, (char *)old - sizeof old_size, sizeof old_size);
-        memcpy(block, old, old_size < size ? old_size : size);
-        free(old);
-    }
-    return block;
-}
-#define realloc guarded_realloc
-#endif
-
 #include "../../src/script/script_vm.c"
 
 #define STEPS 20000

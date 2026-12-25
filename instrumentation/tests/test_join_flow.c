@@ -32,7 +32,9 @@ static void check(const char *name, int ok)
 
 static unsigned char tex[200], snd[300], model[400], city[100];
 static char h_tex[65], h_snd[65], h_model[65], h_city[65];
-static char offer_ok[2048], offer_urls[3072];
+static char offer_ok[2048], offer_urls[3072], offer_records[2300];
+static const char records_text[] = "format=1\n[map:rock]\ntype=item\nnumber=27\nmass=1\nsize=1,1,1\n";
+static char h_records[65];
 static const char offer_none[] = "{\"api\":1,\"status\":\"none\",\"mods\":[]}";
 static const char offer_incompatible[] =
     "{\"api\":1,\"status\":\"incompatible\",\"reason\":\"Needs a client that loads maps.\",\"mods\":[]}";
@@ -61,6 +63,10 @@ static void make_data(void)
              "{\"path\":\"data/city.sbc\",\"sha256\":\"%s\",\"size\":%u}]}]}",
              h_tex, (unsigned)sizeof tex, h_snd, (unsigned)sizeof snd, h_model, (unsigned)sizeof model, h_tex,
              (unsigned)sizeof tex, h_city, (unsigned)sizeof city);
+    /* The same offer with a records file. */
+    sha256_buffer(records_text, sizeof records_text - 1, h_records);
+    snprintf(offer_records, sizeof offer_records, "{\"api\":4,\"records\":{\"sha256\":\"%s\",\"size\":%u},%s", h_records, (unsigned)sizeof records_text - 1,
+             offer_ok + strlen("{\"api\":1,"));
     /* The same offer with addresses: the texture is on a trusted host, the sound has an address on a host that is
      * not trusted and then one with a changed file, the model has an address that answers 404. */
     snprintf(offer_urls, sizeof offer_urls,
@@ -80,7 +86,7 @@ static void make_data(void)
 
 /* ---- the fake server ---- */
 
-enum { OFFER_GOOD, OFFER_NONE, OFFER_INCOMPATIBLE, OFFER_BROKEN, OFFER_ERROR_500, OFFER_URLS };
+enum { OFFER_GOOD, OFFER_NONE, OFFER_INCOMPATIBLE, OFFER_BROKEN, OFFER_ERROR_500, OFFER_URLS, OFFER_RECORDS };
 
 static struct {
     int offer_mode;
@@ -138,6 +144,7 @@ static Reply respond(const char *method, const char *path, const char *session, 
         case OFFER_INCOMPATIBLE: reply.body = offer_incompatible; reply.length = strlen(offer_incompatible); break;
         case OFFER_BROKEN: reply.body = "{\"api\":1,"; reply.length = 9; break;
         case OFFER_ERROR_500: reply.status = 500; break;
+        case OFFER_RECORDS: reply.body = offer_records; reply.length = strlen(offer_records); break;
         case OFFER_URLS: reply.body = offer_urls; reply.length = strlen(offer_urls); break;
         default: reply.body = offer_ok; reply.length = strlen(offer_ok); break;
         }
@@ -155,6 +162,7 @@ static Reply respond(const char *method, const char *path, const char *session, 
         else if (strcmp(hash, h_snd) == 0) { data = snd; length = sizeof snd; }
         else if (strcmp(hash, h_model) == 0) { data = model; length = sizeof model; }
         else if (strcmp(hash, h_city) == 0) { data = city; length = sizeof city; }
+        else if (strcmp(hash, h_records) == 0) { data = (const unsigned char *)records_text; length = sizeof records_text - 1; }
         if (data == NULL)
             return reply;
         if (server.bad_file_hash != NULL && strcmp(server.bad_file_hash, hash) == 0) {
@@ -587,9 +595,9 @@ static void test_offer(void)
     check("offer: the request is what the host reads",
           host_request_parse(server.last_request_body, strlen(server.last_request_body), &request) == OFFER_ERR_NONE &&
               request.api == ASSET_API && request.maps && request.limits.file == 16u * 1024u * 1024u &&
-              (request.kinds & (HOST_KIND_PNG | HOST_KIND_WAV | HOST_KIND_CSM | HOST_KIND_SBC | HOST_KIND_INI)) ==
-                  (HOST_KIND_PNG | HOST_KIND_WAV | HOST_KIND_CSM | HOST_KIND_SBC | HOST_KIND_INI) &&
-              request.features == (HOST_FEATURE_SKIN | HOST_FEATURE_CLIP | HOST_FEATURE_SPRING | HOST_FEATURE_BODY));
+              (request.kinds & (HOST_KIND_PNG | HOST_KIND_WAV | HOST_KIND_CSM | HOST_KIND_SBC)) ==
+                  (HOST_KIND_PNG | HOST_KIND_WAV | HOST_KIND_CSM | HOST_KIND_SBC) &&
+              request.features == (HOST_FEATURE_SKIN | HOST_FEATURE_CLIP | HOST_FEATURE_SPRING));
     check("offer: asking again does nothing", join_flow_get_offer(&flow) == JOIN_CONSENT && server.offer_requests == 1);
     join_flow_end(&flow);
 
@@ -746,6 +754,28 @@ static void test_download(void)
 
 /* The host gives only GitHub addresses (offer_url_github) and the client trusts only GitHub (url_default_trusted).
  * The two lists must be the same. */
+/* The records file of the offer: the client gets it by its hash, and the session starts with it. */
+static void test_records(void)
+{
+    SessionChoice choice;
+    char path[300], expect[300];
+
+    start_with_ring();
+    server.offer_mode = OFFER_RECORDS;
+    check("records: the offer is read", join_flow_get_offer(&flow) == JOIN_CONSENT && flow.offer.records.size == sizeof records_text - 1);
+    choice = session_take_all(&flow.offer);
+    server.bad_file_hash = h_records;
+    check("records: a changed file does not pass", join_flow_download(&flow, &choice, NULL, NULL) == JOIN_CONSENT && !asset_core_session_active() &&
+                                                       flow.failed_mod == SESSION_RECORDS && flow.failed_file == 0);
+    server.bad_file_hash = NULL;
+    server.asset_requests = 0;
+    check("records: ready", join_flow_download(&flow, &choice, NULL, NULL) == JOIN_READY && server.asset_requests >= 1);
+    snprintf(expect, sizeof expect, "overrosa/cache/%s", h_records);
+    check("records: the session has the file of the cache", asset_core_records_file(path, sizeof path) && strcmp(path, expect) == 0);
+    join_flow_end(&flow);
+    check("records: they go at the end", !asset_core_records_file(path, sizeof path));
+}
+
 static void test_github_lists(void)
 {
     int count, i;
@@ -1051,6 +1081,7 @@ int main(void)
     test_api();
     test_offer();
     test_download();
+    test_records();
     test_github_lists();
     test_urls();
     test_download_errors();

@@ -160,10 +160,11 @@ void message_list(char *out, size_t size, const char *const *names, int count)
 
 void message_line(char *out, size_t size, int line, const char *section, const char *text)
 {
-    if (section[0] != 0)
-        snprintf(out, size, ":%d: [%s] %s", line, section, text);
-    else
-        snprintf(out, size, ":%d: %s", line, text);
+    char at[16] = "";
+
+    if (line > 0)
+        snprintf(at, sizeof at, ":%d: ", line);
+    snprintf(out, size, "%s%s%s%s%s", at, section[0] != 0 ? "[" : "", section, section[0] != 0 ? "] " : "", text);
 }
 
 void message_file(char *out, size_t size, const char *mod, const char *file, const char *text)

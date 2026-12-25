@@ -108,10 +108,11 @@ try {
             else { Write-Host ('FAIL the second join: exit ' + $joinProcess.ExitCode + ', asset requests ' + $assetLines + ' then ' + $assetLinesAfter); $failed++ }
         }
         if ($index -eq 1) {
-            # Slow peers. Three connections that say nothing must not delay a real client (the old service
+            # Slow peers. Two connections that say nothing must not delay a real client (the old service
             # waited 5 s for each of them), and the fifth connection of one address is turned away with 503.
+            # The probe has the other two places: it opens a connection for each request, and the one before can still be there.
             $idle = @()
-            for ($k = 0; $k -lt 3; $k++) {
+            for ($k = 0; $k -lt 2; $k++) {
                 $c = New-Object Net.Sockets.TcpClient
                 $c.Connect('127.0.0.1', $port)
                 $idle += $c
@@ -120,12 +121,14 @@ try {
             $slowProbe = Start-Process -FilePath $probe -ArgumentList ($port.ToString() + ' ok 1') -NoNewWindow -PassThru -Wait `
                 -RedirectStandardOutput ($probeLog + '.slow')
             $timer.Stop()
-            if ($slowProbe.ExitCode -eq 0 -and $timer.ElapsedMilliseconds -lt 4000) { Write-Host ('PASS a client is served while 3 peers are silent (' + $timer.ElapsedMilliseconds + ' ms)') }
-            else { Write-Host ('FAIL a client with silent peers around: exit ' + $slowProbe.ExitCode + ', ' + $timer.ElapsedMilliseconds + ' ms'); $failed++ }
+            if ($slowProbe.ExitCode -eq 0 -and $timer.ElapsedMilliseconds -lt 4000) { Write-Host ('PASS a client is served while 2 peers are silent (' + $timer.ElapsedMilliseconds + ' ms)') }
+            else { Write-Host ('FAIL a client with silent peers around: exit ' + $slowProbe.ExitCode + ', ' + $timer.ElapsedMilliseconds + ' ms'); $failed++; Get-Content ($probeLog + '.slow') | ForEach-Object { Write-Host ('   ' + $_) } }
             Start-Sleep -Milliseconds 300
-            $c = New-Object Net.Sockets.TcpClient
-            $c.Connect('127.0.0.1', $port)
-            $idle += $c
+            for ($k = 0; $k -lt 2; $k++) {
+                $c = New-Object Net.Sockets.TcpClient
+                $c.Connect('127.0.0.1', $port)
+                $idle += $c
+            }
             Start-Sleep -Milliseconds 300
             $extra = New-Object Net.Sockets.TcpClient
             $extra.Connect('127.0.0.1', $port)

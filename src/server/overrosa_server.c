@@ -598,10 +598,10 @@ void overrosa_server_prepare_world(void)
     count = asset_mods_set(ids, count);
     /* The records of the new item types are world files: they are part of the world hash, so the types of the server do
      * not change until a restart (the same rule as the map). */
-    i = item_mods_reload(0);
+    i = item_mods_reload();
     if (i > 0)
         sv_log("OverRosa: the mods add %d item types.", i);
-    i = vehicle_mods_reload(0);
+    i = vehicle_mods_reload();
     if (i > 0)
         sv_log("OverRosa: the mods add %d vehicle types.", i);
     i = body_mods_reload(1);

@@ -154,8 +154,8 @@ HostScan *host_scan(const HostConfig *config)
     limits = config->limits.file == 0 ? offer_default_limits() : config->limits;
     host_catalog_scan_deep(&scan->catalog, config->fs, config->root, &limits, config->deep_check,
                            config->overrides, config->override_count);
-    host_bodies_build(&scan->bodies, &scan->catalog, config->fs, config->root);
-    host_refs_check(&scan->catalog, config->fs, config->root);
+    host_bodies_build(&scan->bodies, &scan->catalog, config->fs);
+    host_refs_check(&scan->catalog);
     load_info(config, scan);
     return scan;
 }
@@ -1226,7 +1226,8 @@ static Entry *session_entry(Host *host, const HostHttpRequest *request, uint64_t
  * mods, or -1. */
 static int select_mods(const Host *host, const HostRequest *request, int *chosen, char reason[HOST_REASON_SIZE])
 {
-    uint64_t total = 0;
+    /* Every client gets the records file, because the mods with records are required. */
+    uint64_t total = host->catalog.records != NULL ? host->catalog.records->client.length : 0;
     int count = 0, m, f;
 
     for (m = 0; m < host->catalog.mod_count; m++) {
@@ -1244,10 +1245,8 @@ static int select_mods(const Host *host, const HostRequest *request, int *chosen
                 why = "has a file above the limit of the client";
             else if (!(request->kinds & host_kind_of_path(mod->files[f].path)))
                 why = "has a file type that the client cannot load";
-            else if ((mod->files[f].needs & HOST_FEATURE_SKIN & ~request->features) != 0)
-                why = "has a model with bones that the client cannot draw";
             else if ((mod->files[f].needs & ~request->features) != 0)
-                why = "has a record that the client cannot read";
+                why = "has a model with bones that the client cannot draw";
         }
         if (why != NULL) {
             if (mod->required) {
@@ -1438,6 +1437,19 @@ static void http_asset(Host *host, const char *hash, const Entry *entry, HostHtt
         length = snprintf(reply->file_path, sizeof reply->file_path, "%s", host->icon_path);
         reply->file_max = OFFER_ICON_MAX;
         reply->file_size = host->icon_size;
+    } else if (strcmp(hash, host->catalog.records_sha256) == 0 && entry->offered_version == host->catalog_version && entry->offered_mask != 0) {
+        const ModBuildText *text = &host->catalog.records->client;
+
+        reply->body = malloc(text->length);
+        if (reply->body == NULL) {
+            reply_text(reply, 500, "no memory");
+            return;
+        }
+        memcpy(reply->body, text->bytes, text->length);
+        reply->body_length = text->length;
+        reply->status = 200;
+        reply->content_type = "application/octet-stream";
+        return;
     } else {
         file = host_catalog_find(&host->catalog, hash, &mod);
         if (file == NULL || entry->offered_version != host->catalog_version ||
@@ -1476,7 +1488,7 @@ void host_http_finish(const Host *host, HostHttpReply *reply)
         for (i = 0; body != NULL && i < reply->batch_count; i++) {
             const HostBatchItem *item = &reply->batch[i];
             size_t got = 0;
-            unsigned char *bytes = host_read_for_client(host->config.fs, item->path, item->max, &got);
+            unsigned char *bytes = host->config.fs->read_file(host->config.fs->context, item->path, item->max, &got);
 
             if (bytes != NULL) {
                 sha256_buffer(bytes, got, check);
@@ -1508,7 +1520,7 @@ void host_http_finish(const Host *host, HostHttpReply *reply)
         reply->body_length = used;
         return;
     }
-    data = host_read_for_client(host->config.fs, reply->file_path, reply->file_max, &size);
+    data = host->config.fs->read_file(host->config.fs->context, reply->file_path, reply->file_max, &size);
     if (data == NULL) {
         reply_text(reply, 404, "not found");
         return;

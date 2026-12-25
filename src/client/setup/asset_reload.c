@@ -23,9 +23,8 @@
 int asset_reload_changed(void)
 {
     /* The item types come first: the files of a new item are found through the registries that the session just built. */
-    /* With no session the files are the mods of the player, and the local game is the server: it needs the prices and the shops. */
-    item_mods_reload(asset_core_session_active());
-    vehicle_mods_reload(asset_core_session_active());
+    item_mods_reload();
+    vehicle_mods_reload();
     body_mods_reload(0);
     vehicle_models_build();
     {

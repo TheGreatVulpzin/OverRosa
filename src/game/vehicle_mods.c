@@ -1,7 +1,7 @@
 /* The vehicle types that the mods add: the records of content/*.ini with type=vehicle go into the object type table, from
  * CONTENT_OBJECT_TYPES_BASE.
  *
- * The server and the client read the same files in the same order, so the same number names the same type on both sides
+ * The server and the client read the same records file, so the same number names the same type on both sides
  * (vehicle_catalog.h). The base types never change.
  */
 #include "vehicle_mods.h"
@@ -24,10 +24,11 @@ static struct {
 } traffic[CONTENT_NEW_VEHICLE_TYPES];
 static int traffic_count, traffic_total;
 
-int vehicle_mods_reload(int client)
+int vehicle_mods_reload(void)
 {
-    const ModSource *sources;
-    int count, i, previous = applied;
+    size_t length;
+    const char *text;
+    int i, previous = applied;
 
     /* A build with the original tables has no room for new types. */
     if (SR_OBJECTTYPE_CAPACITY < CONTENT_OBJECT_TYPES_BASE + CONTENT_NEW_VEHICLE_TYPES)
@@ -38,11 +39,13 @@ int vehicle_mods_reload(int client)
     applied = 0;
     traffic_count = traffic_total = 0;
     memset(visual, 0xff, sizeof visual);
-    count = mod_files(&sources);
-    vehicle_catalog_build(&catalog, sources, count, mod_file_read, NULL, client);
+    text = mod_files_records(&length);
+    vehicle_catalog_build(&catalog, text, length);
     for (i = 0; i < catalog.count; i++) {
         const VehicleCatalogEntry *entry = &catalog.entries[i];
 
+        if (entry->mod[0] == 0)
+            continue;
         vehicletype_setup_mod(CONTENT_OBJECT_TYPES_BASE + i, &entry->record);
         visual[i].model = mod_file_number(ASSET_KIND_MODEL, entry->mod, entry->record.model);
         visual[i].texture = mod_file_number(ASSET_KIND_TEXTURE, entry->mod, entry->record.texture);

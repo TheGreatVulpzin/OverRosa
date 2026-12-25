@@ -60,4 +60,7 @@ static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
     return 1;
 }
 
-const ModType mod_type_effect = {"effect", sizeof(EffectRecord), 256, EFFECT_CATALOG_MAX, groups, MOD_COUNT(groups), finish, "A thing that shows, sounds or flies"};
+const ModType mod_type_effect = {
+    .name = "effect", .record_size = sizeof(EffectRecord), .max_sections = 256, .max_records = EFFECT_CATALOG_MAX, .groups = groups,
+    .group_count = MOD_COUNT(groups), .finish = finish, .help = "A thing that shows, sounds or flies",
+};

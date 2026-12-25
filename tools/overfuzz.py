@@ -96,16 +96,16 @@ TARGETS = {
         'src/host/host_request.c', 'src/common/json_read.c', 'src/common/wire.c', 'src/common/utf8.c')),
     'head': Target('HTTP HEAD READER', 'fuzz_head.c', ('src/host/host_head.c',)),
     'media': Target('MODEL, SOUND, PICTURE, COMPRESSED PICTURE RULES', 'fuzz_media.c', (
-        'src/common/media_check.c', 'src/common/skin_pose.c', 'src/common/dds_decode.c', 'src/common/mod_names.c', 'src/common/mod_keys.c', 'src/common/mod_lines.c', 'src/common/mod_records.c', 'src/common/mod_package.c', 'src/common/mod_resolve.c', 'src/common/mod_parts.c', 'src/common/mod_types.c', 'src/common/entity_look.c', 'src/common/item_records.c', 'src/common/bullet_records.c', 'src/common/vehicle_records.c', 'src/common/body_records.c', 'src/common/effect_records.c', 'src/common/mod_message.c', 'src/common/item_catalog.c', 'src/common/bullet_catalog.c', 'src/common/vehicle_catalog.c', 'src/common/body_catalog.c', 'src/common/effect_catalog.c', 'src/common/name_rules.c', 'src/common/map_check.c', 'src/common/building_chunks.c', 'src/common/city_chunks.c', 'src/common/block_chunks.c', 'src/common/chunk_file.c'),
+        'src/common/media_check.c', 'src/common/skin_pose.c', 'src/common/dds_decode.c', 'src/common/mod_names.c', 'src/common/mod_keys.c', 'src/common/mod_lines.c', 'src/common/mod_records.c', 'src/common/mod_package.c', 'src/common/mod_resolve.c', 'src/common/mod_build.c', 'src/common/mod_parts.c', 'src/common/mod_types.c', 'src/common/entity_look.c', 'src/common/item_records.c', 'src/common/bullet_records.c', 'src/common/vehicle_records.c', 'src/common/body_records.c', 'src/common/effect_records.c', 'src/common/mod_message.c', 'src/common/item_catalog.c', 'src/common/bullet_catalog.c', 'src/common/vehicle_catalog.c', 'src/common/body_catalog.c', 'src/common/effect_catalog.c', 'src/common/name_rules.c', 'src/common/map_check.c', 'src/common/building_chunks.c', 'src/common/city_chunks.c', 'src/common/block_chunks.c', 'src/common/chunk_file.c'),
         max_len=65536),
     'host': Target('HOST MODULE', 'fuzz_host.c', (
         'src/host/host.c', 'src/host/host_request.c', 'src/host/host_catalog.c',
-        'src/host/host_offer.c', 'src/host/host_bodies.c', 'src/host/host_refs.c', 'src/host/host_sources.c', 'src/common/wire.c', 'src/common/utf8.c', 'src/common/offer.c',
+        'src/host/host_offer.c', 'src/host/host_bodies.c', 'src/host/host_refs.c', 'src/host/host_records.c', 'src/common/wire.c', 'src/common/utf8.c', 'src/common/offer.c',
         'src/common/json_read.c', 'src/common/sha256.c', 'src/common/asset_registry.c',
         'src/common/asset_slots.c', 'src/common/name_rules.c', 'src/common/mod_manifest.c',
-        'src/common/media_check.c', 'src/common/mod_names.c', 'src/common/mod_keys.c', 'src/common/mod_lines.c', 'src/common/mod_records.c', 'src/common/mod_package.c', 'src/common/mod_resolve.c', 'src/common/mod_parts.c', 'src/common/mod_types.c', 'src/common/entity_look.c', 'src/common/item_records.c', 'src/common/bullet_records.c', 'src/common/vehicle_records.c', 'src/common/body_records.c', 'src/common/effect_records.c', 'src/common/mod_message.c', 'src/common/item_catalog.c', 'src/common/bullet_catalog.c', 'src/common/vehicle_catalog.c', 'src/common/body_catalog.c', 'src/common/effect_catalog.c', 'src/common/map_check.c', 'src/common/building_chunks.c', 'src/common/city_chunks.c', 'src/common/block_chunks.c', 'src/common/chunk_file.c')),
-    'mods': Target('NEEDS, PATCHES AND TAGS OF THE MODS', 'fuzz_mods.c', (
-        'src/common/mod_package.c', 'src/common/mod_resolve.c', 'src/common/mod_lines.c', 'src/common/mod_names.c', 'src/common/mod_keys.c',
+        'src/common/media_check.c', 'src/common/mod_names.c', 'src/common/mod_keys.c', 'src/common/mod_lines.c', 'src/common/mod_records.c', 'src/common/mod_package.c', 'src/common/mod_resolve.c', 'src/common/mod_build.c', 'src/common/mod_parts.c', 'src/common/mod_types.c', 'src/common/entity_look.c', 'src/common/item_records.c', 'src/common/bullet_records.c', 'src/common/vehicle_records.c', 'src/common/body_records.c', 'src/common/effect_records.c', 'src/common/mod_message.c', 'src/common/item_catalog.c', 'src/common/bullet_catalog.c', 'src/common/vehicle_catalog.c', 'src/common/body_catalog.c', 'src/common/effect_catalog.c', 'src/common/map_check.c', 'src/common/building_chunks.c', 'src/common/city_chunks.c', 'src/common/block_chunks.c', 'src/common/chunk_file.c')),
+    'mods': Target('NEEDS, PATCHES AND RECORDS FILE OF THE MODS', 'fuzz_mods.c', (
+        'src/common/mod_package.c', 'src/common/mod_resolve.c', 'src/common/mod_build.c', 'src/common/mod_lines.c', 'src/common/mod_names.c', 'src/common/mod_keys.c',
         'src/common/mod_records.c', 'src/common/mod_parts.c', 'src/common/mod_types.c', 'src/common/mod_message.c', 'src/common/entity_look.c',
         'src/common/item_records.c', 'src/common/bullet_records.c', 'src/common/vehicle_records.c', 'src/common/body_records.c',
         'src/common/effect_records.c', 'src/common/name_rules.c'),
@@ -717,6 +717,10 @@ def add_seeds(name, folder):
             b'[t]\ntype=tag\nmembers=a:gun, overrosa:ak47\n[r]\ntype=patch\npatch=overrosa:ak47\nremove=yes\n',
             b'id=c\nversion=1\nafter=a\nconflicts=z\n', b'[boom]\ntype=effect\nsound=boom\nif_mod=a\n[x]\ntype=item\nparent=overrosa:ak47\n',
             b'[ak47]\n' + thing)))
+        (corpus / 'seed_records').write_bytes(
+            b'\x02format=1\n[a:gun]\n' + thing + b'number=27\ngun.bullet=shot\nfire_effect=pop\n[a:shot]\ntype=bullet\nnumber=4\nmass=9g\ndrag=0.004\n'
+            b'caliber=8mm\nlength=3cm\n[b:pop]\ntype=effect\nnumber=0\nsound=x\n[b:car]\ntype=vehicle\nnumber=128\nparent=overrosa:town\n'
+            b'[b:ds]\ntype=body\nnumber=1\nmodel=ds\n')
     elif name == 'media':
         # Real files from the test client folder start the search. The first byte picks the rule.
         for kind, pattern, first in (('model', '*.csm', 0), ('sound', '*.wav', 1),

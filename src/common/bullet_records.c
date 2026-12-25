@@ -16,4 +16,8 @@ static const ModKey own[] = {
 
 static const ModKeyGroup groups[] = {MOD_OWN(own)};
 
-const ModType mod_type_bullet = {"bullet", sizeof(BulletRecord), 256, CONTENT_NEW_BULLET_TYPES, groups, MOD_COUNT(groups), NULL, "A bullet that a gun can name"};
+const ModType mod_type_bullet = {
+    .name = "bullet", .record_size = sizeof(BulletRecord), .max_sections = 256, .max_records = CONTENT_NEW_BULLET_TYPES, .first_number = CONTENT_BULLET_TYPES_BASE,
+    .groups = groups, .group_count = MOD_COUNT(groups), .stand_in = "mass=0.008\ndrag=0.001\ncaliber=0.008\nlength=0.03\n",
+    .help = "A bullet that a gun can name",
+};

@@ -267,8 +267,8 @@ static void load_sounds(void)
 void __cdecl setupclient(void)
 {
     asset_mods_load();
-    item_mods_reload(0);
-    vehicle_mods_reload(0);
+    item_mods_reload();
+    vehicle_mods_reload();
     body_mods_reload(0);
     setupspheremodel();
     landscape_buildsectorlods();

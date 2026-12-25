@@ -36,8 +36,6 @@ int host_kind_of_path(const char *path)
         return HOST_KIND_SBB;
     if (host_stricmp(dot, ".sbl") == 0)
         return HOST_KIND_SBL;
-    if (host_stricmp(dot, ".ini") == 0)
-        return HOST_KIND_INI;
     return 0;
 }
 
@@ -46,7 +44,7 @@ static int feature_of_name(const char *name)
     static const struct {
         const char *name;
         int feature;
-    } names[] = {{"skin", HOST_FEATURE_SKIN}, {"clip", HOST_FEATURE_CLIP}, {"spring", HOST_FEATURE_SPRING}, {"body", HOST_FEATURE_BODY}};
+    } names[] = {{"skin", HOST_FEATURE_SKIN}, {"clip", HOST_FEATURE_CLIP}, {"spring", HOST_FEATURE_SPRING}};
     size_t i;
 
     for (i = 0; i < sizeof names / sizeof names[0]; i++)
@@ -61,7 +59,7 @@ static int kind_of_name(const char *name)
         const char *name;
         int kind;
     } names[] = {{"png", HOST_KIND_PNG}, {"dds", HOST_KIND_DDS}, {"wav", HOST_KIND_WAV}, {"csm", HOST_KIND_CSM},
-                 {"sbc", HOST_KIND_SBC}, {"sbb", HOST_KIND_SBB}, {"sbl", HOST_KIND_SBL}, {"ini", HOST_KIND_INI}};
+                 {"sbc", HOST_KIND_SBC}, {"sbb", HOST_KIND_SBB}, {"sbl", HOST_KIND_SBL}};
     size_t i;
 
     for (i = 0; i < sizeof names / sizeof names[0]; i++)
@@ -96,7 +94,7 @@ static int parse_names(JsonParser *p, int (*bit_of)(const char *name), int *bits
     }
 }
 
-/* The object "kinds": texture, sound, model, map and content lists. */
+/* The object "kinds": texture, sound, model and map lists. */
 static int parse_kinds(JsonParser *p, int *kinds)
 {
     int first = 1, seen = 0;
@@ -126,8 +124,6 @@ static int parse_kinds(JsonParser *p, int *kinds)
             bit = 4;
         else if (strcmp(key, "map") == 0)
             bit = 8;
-        else if (strcmp(key, MOD_FOLDER) == 0)
-            bit = 16;
         if (bit == 0) {
             if (!json_skip(p))
                 return 0;

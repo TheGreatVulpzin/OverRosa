@@ -167,13 +167,16 @@ static void add_number(Picture *p, int number)
 static int take(Picture *p, const char *type, const char *common, const char *more)
 {
     static char text[4096];
+    const char *ids[1] = {"keys"};
     int count = 0;
 
     memset(p, 0, sizeof *p);
     snprintf(text, sizeof text, "[thing]\ntype=%s\n%s%s", type, common, more);
     write_file("overrosa/mods/keys/content/all.ini", text);
+    /* The game reads the files again only when the mods are set. */
+    asset_mods_set(ids, 1);
     if (strcmp(type, "item") == 0 || strcmp(type, "bullet") == 0) {
-        count = item_mods_reload(0);
+        count = item_mods_reload();
         effect_mods_reload();
         if (strcmp(type, "bullet") == 0) {
             count = item_mods_bullets()->count;
@@ -190,7 +193,7 @@ static int take(Picture *p, const char *type, const char *common, const char *mo
     } else if (strcmp(type, "vehicle") == 0) {
         const int number = CONTENT_OBJECT_TYPES_BASE;
 
-        count = vehicle_mods_reload(0);
+        count = vehicle_mods_reload();
         if (count == 1) {
             add(p, &sr_objecttypes[number], sizeof sr_objecttypes[number]);
             add_number(p, vehicle_mods_model(number));
