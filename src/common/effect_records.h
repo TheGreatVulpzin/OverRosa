@@ -28,10 +28,10 @@
 
 typedef struct EffectRecord {
     char name[MOD_NAME_SIZE];
-    char sound[MOD_NAME_SIZE];
-    char texture[MOD_NAME_SIZE];
+    char sound[MOD_REF_SIZE];
+    char texture[MOD_REF_SIZE];
     /* A model of the mod, or a piece of the base game: overrosa:casing or overrosa:debris. */
-    char model[MOD_NAME_SIZE];
+    char model[MOD_REF_SIZE];
     float sound_volume, sound_pitch;
     float sound_pitch_spread; /* the pitch goes up by a random part of this number */
     int count;                /* how many pictures or pieces */

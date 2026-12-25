@@ -5,77 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* One line of a file. */
-typedef struct Line {
-    const char *raw; /* the whole line, with its end */
-    size_t raw_length;
-    int number;
-    int problem;  /* 1: too long, 2: a null byte. The text is then empty */
-    char text[MOD_LINE_MAX + 2]; /* with no space at both ends */
-} Line;
-
-typedef struct Lines {
-    const char *text;
-    size_t length, pos;
-    int number;
-} Lines;
-
-static int next_line(Lines *lines, Line *line)
-{
-    const char *start = lines->text + lines->pos, *text = start;
-    size_t left = lines->length - lines->pos, n = 0;
-
-    if (left == 0)
-        return 0;
-    while (n < left && start[n] != '\n')
-        n++;
-    line->raw = start;
-    line->raw_length = n < left ? n + 1 : n;
-    line->number = ++lines->number;
-    line->problem = n > MOD_LINE_MAX ? 1 : memchr(start, 0, n) != NULL ? 2 : 0;
-    lines->pos += line->raw_length;
-    while (n > 0 && (*text == ' ' || *text == '\t')) {
-        text++;
-        n--;
-    }
-    while (n > 0 && (text[n - 1] == ' ' || text[n - 1] == '\t' || text[n - 1] == '\r'))
-        n--;
-    if (line->problem)
-        n = 0;
-    memcpy(line->text, text, n);
-    line->text[n] = 0;
-    return 1;
-}
-
-/* A bad line starts a section too, when its first byte says so. Without this rule its keys would go to the section before it. */
-static int is_header(const Line *line)
-{
-    size_t i = 0;
-
-    while (i < line->raw_length && (line->raw[i] == ' ' || line->raw[i] == '\t'))
-        i++;
-    return i < line->raw_length && line->raw[i] == '[';
-}
-
-/* Split "key=value" in place. Return the value, or NULL for a line with no "=". */
-static char *split_key(char *text)
-{
-    char *equals = strchr(text, '='), *end, *value;
-
-    if (equals == NULL)
-        return NULL;
-    for (end = equals; end > text && (end[-1] == ' ' || end[-1] == '\t'); end--)
-        ;
-    *end = 0;
-    for (value = equals + 1; *value == ' ' || *value == '\t'; value++)
-        ;
-    return value;
-}
-
-static int is_comment(const char *text)
-{
-    return *text == 0 || *text == ';' || *text == '#';
-}
+#include "mod_lines.h"
 
 typedef struct Reader {
     const ModType *type;
@@ -168,7 +98,7 @@ static void finish(Reader *r)
     r->added++;
 }
 
-static void read_header(Reader *r, Line *line)
+static void read_header(Reader *r, ModLine *line)
 {
     char why[MESSAGE_SIZE];
     char *s = line->text;
@@ -221,7 +151,7 @@ static void unknown_key(Reader *r, int number, const char *name)
     issue(r, number, why);
 }
 
-static void read_key(Reader *r, Line *line)
+static void read_key(Reader *r, ModLine *line)
 {
     char why[MESSAGE_SIZE], part[MOD_NAME_SIZE], shown[MOD_LINE_MAX + 2];
     char *value;
@@ -231,7 +161,7 @@ static void read_key(Reader *r, Line *line)
     int number;
 
     snprintf(shown, sizeof shown, "%s", line->text);
-    value = split_key(line->text);
+    value = mod_line_split(line->text);
     if (value == NULL) {
         message_invalid(why, sizeof why, "line", shown, MESSAGE_EXPECT_LINE);
         issue(r, line->number, why);
@@ -266,20 +196,20 @@ static void read_key(Reader *r, Line *line)
 
 /* The type of the section that starts at the header "header". Return NULL when the key "type" is missing, wrong or there twice, with the line
  * and a text of the reason. "after" is the place after the header. */
-static const ModType *section_type(const Lines *after, int header, int *reason_line, char *why, size_t why_size)
+static const ModType *section_type(const ModLines *after, int header, int *reason_line, char *why, size_t why_size)
 {
-    Lines lines = *after;
+    ModLines lines = *after;
     const ModType *type = NULL;
-    Line line;
+    ModLine line;
 
     *reason_line = header;
     snprintf(why, why_size, "missing key \"type\"");
-    while (next_line(&lines, &line) && !is_header(&line)) {
+    while (mod_line_next(&lines, &line) && !mod_line_is_header(&line)) {
         char *value;
 
-        if (is_comment(line.text))
+        if (mod_line_is_comment(line.text))
             continue;
-        value = split_key(line.text);
+        value = mod_line_split(line.text);
         if (value == NULL || !mod_name_equal(line.text, "type"))
             continue;
         *reason_line = line.number;
@@ -311,9 +241,9 @@ static int tells_types(const ModType *type)
 
 int mod_records_parse(const ModType *type, ModParse *parse, const char *text, size_t length)
 {
-    Lines lines = {0};
+    ModLines lines = {0};
     Reader r = {0};
-    Line line;
+    ModLine line;
     int mine = 0, any = 0;
 
     if (type == NULL || parse == NULL || text == NULL || length > MOD_FILE_MAX_BYTES)
@@ -329,8 +259,8 @@ int mod_records_parse(const ModType *type, ModParse *parse, const char *text, si
     }
     lines.text = text;
     lines.length = length;
-    while (next_line(&lines, &line)) {
-        if (is_header(&line)) {
+    while (mod_line_next(&lines, &line)) {
+        if (mod_line_is_header(&line)) {
             char why[MESSAGE_SIZE];
             int reason_line;
             const ModType *found = section_type(&lines, line.number, &reason_line, why, sizeof why);
@@ -357,7 +287,7 @@ int mod_records_parse(const ModType *type, ModParse *parse, const char *text, si
                 issue(&r, line.number, line.problem == 1 ? "line too long" : "line contains a null byte");
             continue;
         }
-        if (is_comment(line.text))
+        if (mod_line_is_comment(line.text))
             continue;
         if (!any) {
             if (tells_types(type))
@@ -374,17 +304,17 @@ int mod_records_parse(const ModType *type, ModParse *parse, const char *text, si
 
 int mod_records_sections(const ModType *type, const char *text, size_t length)
 {
-    Lines lines = {0};
-    Line line;
+    ModLines lines = {0};
+    ModLine line;
     int count = 0;
 
     lines.text = text;
     lines.length = length;
-    while (next_line(&lines, &line)) {
+    while (mod_line_next(&lines, &line)) {
         char why[MESSAGE_SIZE];
         int reason_line;
 
-        if (is_header(&line) && section_type(&lines, line.number, &reason_line, why, sizeof why) == type)
+        if (mod_line_is_header(&line) && section_type(&lines, line.number, &reason_line, why, sizeof why) == type)
             count++;
     }
     return count;
@@ -430,7 +360,7 @@ static int is_server_line(const ModType *type, char *text)
     char part[MOD_NAME_SIZE];
     int t;
 
-    if (is_comment(text) || split_key(text) == NULL)
+    if (mod_line_is_comment(text) || mod_line_split(text) == NULL)
         return 0;
     for (t = 0; t < mod_type_count(); t++) {
         const ModType *each = type != NULL ? type : mod_type_at(t);
@@ -443,15 +373,15 @@ static int is_server_line(const ModType *type, char *text)
 }
 
 /* Say if the server takes the section from "start" to the next header. */
-static int section_good(const ModType *type, const char *start, const Lines *after)
+static int section_good(const ModType *type, const char *start, const ModLines *after)
 {
-    Lines lines = *after;
+    ModLines lines = *after;
     const char *end = lines.text + lines.pos;
     ModParse parse = {0};
-    Line line;
+    ModLine line;
     int count;
 
-    while (next_line(&lines, &line) && !is_header(&line))
+    while (mod_line_next(&lines, &line) && !mod_line_is_header(&line))
         end = line.raw + line.raw_length;
     parse.records = malloc(type->record_size);
     parse.max = 1;
@@ -466,23 +396,23 @@ static int section_good(const ModType *type, const char *start, const Lines *aft
  * have other numbers for the records that follow. So a section that the server refuses does not go to a client. */
 int mod_records_shared(const char *text, size_t length, char *out, size_t size)
 {
-    Lines lines = {0};
+    ModLines lines = {0};
     const ModType *type = NULL;
     size_t used = 0;
     int skip = 0;
-    Line line;
+    ModLine line;
 
     lines.text = text;
     lines.length = length;
-    while (next_line(&lines, &line)) {
-        if (is_header(&line)) {
+    while (mod_line_next(&lines, &line)) {
+        if (mod_line_is_header(&line)) {
             char why[MESSAGE_SIZE];
             int reason_line;
 
             type = section_type(&lines, line.number, &reason_line, why, sizeof why);
             skip = type != NULL && !section_good(type, line.raw, &lines);
         }
-        if (skip || (!is_header(&line) && is_server_line(type, line.text)))
+        if (skip || (!mod_line_is_header(&line) && is_server_line(type, line.text)))
             continue;
         if (used + line.raw_length + 1 > size)
             return -1;

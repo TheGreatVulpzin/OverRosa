@@ -31,7 +31,7 @@ typedef enum ModKeyKind {
     MOD_KEY_WORDS,  /* a text with one or more of "words" */
     MOD_KEY_TEXT,   /* a text for the player: printable ASCII */
     MOD_KEY_POINT,  /* the name of a point of the thing */
-    MOD_KEY_FILE,   /* the name of a file of the mod, with no folder and no extension. "target" says the folder */
+    MOD_KEY_FILE,   /* the name of a file, with no folder and no extension: <name>, or <mod id>:<name>. "target" says the folder */
     MOD_KEY_NAME,   /* the name of a thing: <name>, <mod id>:<name> or overrosa:<name>. "target" says the kind of thing */
     MOD_KEY_NAMES,  /* a list of names. "max" is the most names. mod_list_next reads it */
     MOD_KEY_CUSTOM  /* "read" takes the value */
@@ -42,6 +42,7 @@ typedef enum ModUnit { MOD_UNIT_NONE, MOD_UNIT_TIME, MOD_UNIT_SPEED, MOD_UNIT_LE
 #define MOD_KEY_NEEDED 1u /* a section with no such key is an issue */
 #define MOD_KEY_SERVER 2u /* only the server gets the value. The file that a client gets does not have the key */
 #define MOD_KEY_GAME 4u   /* MOD_KEY_FILE: overrosa:<name> is good too */
+#define MOD_KEY_OWN 8u    /* MOD_KEY_FILE: only a file of the same mod. For a key whose value becomes a path on the disk */
 
 /* Read the value of a key of the kind MOD_KEY_CUSTOM. "field" is the place that the row names. "name" is the whole key, and "part" is the text
  * in the place of <name>, or an empty text. Return 1, or 0 for a wrong value. An empty "why" then gives the usual text with "expected". */
@@ -74,7 +75,7 @@ typedef struct ModKeyGroup {
 #define MOD_KEYS_MAX 256 /* the keys of one type */
 #define MOD_NAME_SIZE 64
 #define MOD_TITLE_SIZE 32
-#define MOD_LINE_MAX 255
+#define MOD_LINE_MAX 1023 /* the tags of a list can become many names */
 
 struct ModType;
 

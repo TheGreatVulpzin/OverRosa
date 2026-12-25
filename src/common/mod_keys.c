@@ -211,8 +211,12 @@ static int read_value(const ModKey *key, void *field, const char *name, const ch
         if ((key->flags & MOD_KEY_GAME) != 0 && strncmp(value, MOD_GAME_PREFIX, strlen(MOD_GAME_PREFIX)) == 0) {
             if (mod_game_find(key->target, value + strlen(MOD_GAME_PREFIX)) < 0)
                 return 0;
-        } else if (!mod_name_ok(value) || strchr(value, '.') != NULL) { /* a dot is an extension that the author wrote */
-            return 0;
+        } else {
+            const char *colon = (key->flags & MOD_KEY_OWN) == 0 ? strchr(value, ':') : NULL;
+
+            /* A dot in the name is an extension that the author wrote. The id of a mod can have one. */
+            if (!(colon != NULL ? mod_ref_ok(value) : mod_name_ok(value)) || strchr(colon != NULL ? colon + 1 : value, '.') != NULL)
+                return 0;
         }
         break;
     case MOD_KEY_NAME:

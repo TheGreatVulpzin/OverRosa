@@ -69,12 +69,13 @@ static int file_name(char out[OFFER_PATH_SIZE], const char *path, const char *fo
 /* Look for the file <folder>/<name> with one of the extensions in the mod of the section. */
 static void check_file(const Check *check, const char *key, const char *kind, const char *name, const char *const *extensions, int count)
 {
-    char path[OFFER_PATH_SIZE], expected[OFFER_PATH_SIZE + 16], wanted[OFFER_PATH_SIZE], file[OFFER_PATH_SIZE];
+    char owner[MOD_REF_SIZE], plain[MOD_REF_SIZE], path[OFFER_PATH_SIZE], expected[OFFER_PATH_SIZE + 16], wanted[OFFER_PATH_SIZE], file[OFFER_PATH_SIZE];
     MessageMatch match;
     int m, f, used;
 
-    if (name[0] == 0)
+    if (name[0] == 0 || !mod_ref_split(name, check->mod, owner, plain, sizeof owner))
         return;
+    name = plain;
     /* A name with the extension is a common mistake. The match looks at the name without it. */
     snprintf(path, sizeof path, "%s/%s", kind, name);
     if (!file_name(wanted, path, kind, extensions, count))
@@ -83,7 +84,7 @@ static void check_file(const Check *check, const char *key, const char *kind, co
     for (m = 0; m < check->catalog->mod_count; m++) {
         const HostMod *mod = &check->catalog->mods[m];
 
-        if (host_stricmp(mod->id, check->mod) != 0)
+        if (host_stricmp(mod->id, owner) != 0)
             continue;
         for (f = 0; f < mod->file_count; f++) {
             if (!file_name(file, mod->files[f].path, kind, extensions, count))

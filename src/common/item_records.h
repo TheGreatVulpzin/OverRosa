@@ -17,8 +17,8 @@ typedef struct ItemRecord {
     float mass;
     float size[3];
     /* The names of the files in the registries. An empty text means that the record has none. */
-    char model[MOD_NAME_SIZE];
-    char texture[MOD_NAME_SIZE];
+    char model[MOD_REF_SIZE];
+    char texture[MOD_REF_SIZE];
     int hold_type; /* ItemHold */
     int ammo;
     /* The item types that this item goes into (a magazine in a gun), as a list of names. The game resolves them. */

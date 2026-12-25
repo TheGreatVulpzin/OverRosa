@@ -10,7 +10,7 @@
 #include "mod_manifest.h"
 #include "mod_message.h"
 
-enum { INI_SIZE = 2048, ACTIVE_SIZE = 4096, WALK_DEPTH = 4, WALK_LIMIT = 20000 };
+enum { ACTIVE_SIZE = 4096, WALK_DEPTH = 4, WALK_LIMIT = 20000 };
 
 static CacheFs fs;
 
@@ -104,7 +104,8 @@ static int has_folder(const char *folder, const char *wanted)
 
 static void read_mod(const char *id, ModEntry *entry)
 {
-    char path[ASSET_PATH_SIZE], text[INI_SIZE + 1];
+    static char text[MOD_INI_MAX_BYTES + 1]; /* too large for the stack */
+    char path[ASSET_PATH_SIZE];
     unsigned char *data;
     size_t size = 0;
     ModManifest manifest;
@@ -115,7 +116,7 @@ static void read_mod(const char *id, ModEntry *entry)
     snprintf(entry->id, sizeof entry->id, "%s", id);
     snprintf(entry->name, sizeof entry->name, "%s", id);
     snprintf(path, sizeof path, "%s/%s/mod.ini", ASSET_MOD_ROOT, id);
-    data = fs.read != NULL ? fs.read(fs.context, path, INI_SIZE, &size) : NULL;
+    data = fs.read != NULL ? fs.read(fs.context, path, MOD_INI_MAX_BYTES, &size) : NULL;
     if (data == NULL) {
         entry->problem = MOD_NO_MANIFEST;
         return;

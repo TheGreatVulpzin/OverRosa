@@ -78,7 +78,11 @@ Rules that hold for every type:
 - A patch can change a thing of its own mod. So a row that needs another mod is a patch with `if_mod=`.
 - `if_mod=`, `if_not_mod=` and `if_option=` turn a section on or off.
 - A key that starts with `x.` belongs to the scripts of the mod. The engine only carries it.
-- Two mods can change different keys of one thing. The final number is the last `=`, then all `*=`, then all `+=`. Two `=` on one key are a conflict: the later mod wins, and the log names both mods.
+- Two mods can change different keys of one thing. The final number is the last `=`, then all `*=`, then all `+=` and `-=`. Two `=` on one key are a conflict: the later mod wins, and the log names both mods.
+- A child takes the values of its parent with the patches of the parent. A patch of a tag that holds both counts one time.
+- A name in a value is a thing of the mod that wrote the value, also when a record of another mod takes it.
+- `fits_in=none` and `texture=none` take away the value of the parent.
+- A patch of a tag cannot change the tags.
 - An unknown key, event, point or name always gives a message, with a hint when a near name exists.
 
 ### Conditions
@@ -134,7 +138,10 @@ The code reads these names for the parts that are built. [mod-keys-built.md](mod
 
 New keys: `format`, `description`, `author`, `license`, `homepage`, `tags`, `requires`, `optional`, `conflicts`, `after`, `capabilities`, `script_api`. The names and limits are the ones of SubVulpes where it has them.
 
-- `requires` gives the load order and the minimum version. `after` gives the order only.
+- `requires` gives the load order and the minimum version. `after` gives the order only. The form is the one of `plugin.ini` in SubVulpes: `requires=demo.guns 1.2, demo.lib`.
+- The rules of an id, of a version and of the comparison of two versions are the ones of SubVulpes. An id or a version that the Workshop refuses gives a warning.
+- An option has the types and the limits of a setting of a SubVulpes plugin (`bool` is `flag`, `number` is `float`), so the panel of a server can show both in one list.
+- The host never writes to the folder of a mod. It works out the records in memory, because a mod, a plugin and a bundle of the Workshop have a hash for each file.
 - `min_api` goes away. The host finds the needs of a mod from the keys that it uses.
 - `format=2` is the format of this design. A mod with no `format` is of version 1, the format of today.
 - `[option.<name>]` declares an option: `title`, `kind`, `default`, `min`, `max`, `choices`, `side`. The owner of the server sets an option with `side=server`. The player sets one with `side=player`, and it never changes the simulation.
@@ -552,7 +559,7 @@ Rules for the safety of the player:
 | --- | --- | --- |
 | 0 | The bugs of section 14 | S to M |
 | 1 (built) | The table of keys, one reader, the three tests, `overrosa:<name>` for all base things, the final names of the keys | L |
-| 2 | The host makes flat records with numbers. `patch`, `tag`, `parent=`, options, `requires` | L |
+| 2 (in work) | The order of `requires` is in the host, and the code that makes flat records is ready (`mod_resolve.c`). The file that a client gets is not decided. The host makes flat records with numbers. `patch`, `tag`, `parent=`, options, `requires` | L |
 | 3 | `action`, `<event>_action`, `gun.`, `bullet`, `mount.`, `prop`, and the other parts in place of the fixed types | L |
 | 4 | The map patch: `building`, `shop`, `place`, `spawn`, `zone`, and the tool that lists the names of a map | M |
 | 5 | `effect` in full, `sound`, `material`, `loop.`, `light.`, `part.`, and the packets play, loop and state | L |

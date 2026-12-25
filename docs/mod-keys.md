@@ -20,14 +20,14 @@ How to read a table:
 | `required` | yes, no | `yes`: a player needs this mod to join |
 | `description`, `author`, `license`, `homepage` | text | For the page of the mod |
 | `tags` | list | Words for a search |
-| `requires` | list, `demo.guns>=1.2` | Mods that must be there. They load first |
-| `optional` | list, `demo.medkit>=1.0` | Mods that load first when they are there |
-| `conflicts` | list | Mods that cannot run together with this one |
-| `after` | list | The order only |
+| `requires` | list, `demo.guns 1.2, demo.lib` | Mods that must be there, with the lowest version of each. They load first. At most 8, the form of SubVulpes |
+| `optional` | list, `demo.medkit 1.0` | Mods that load first when they are there |
+| `conflicts` | list of mod ids | Mods that cannot run together with this one. The later mod stays out |
+| `after` | list of mod ids | The order only |
 | `capabilities` | list | What the scripts of the mod may use |
 | `script_api` | `1` | The version of the script API |
 
-The options of the mod are also in `mod.ini`. Each one is a section `[option.<name>]`.
+The options of the mod are also in `mod.ini`. Each one is a section `[option.<name>]`. A mod has at most 32 options, and `mod.ini` has at most 64 KB.
 
 | Key | Value | Meaning |
 | --- | --- | --- |
@@ -46,7 +46,7 @@ The options of the mod are also in `mod.ini`. Each one is a section `[option.<na
 | `title` | text, 31 letters | The name that a player sees |
 | `description` | text, 256 letters | A longer text for a shop or a menu |
 | `icon` | name of a texture | The picture in a shop, a menu or the HUD |
-| `parent` | name | Copies a record of the same type |
+| `parent` | name | Copies a record of the same type, but not its `title`, `price`, `shop` and `template` |
 | `template` | yes, no | A template for other records. It is not a thing of the game |
 | `tags` | list | The groups of the thing |
 | `if_mod`, `if_not_mod` | mod id | The section counts only with, or without, this mod |

@@ -60,8 +60,8 @@ static void test_refused(void)
         A "sub_effects=a,b,c,d,e,f,g,h,i\n", A "sub_effects=a,,b\n",
         A "model=x\nsize=1\n",              A "texture=x\nland_effect=y\n",
         A "sound=x\nattach_point=a:b\n",    "[a b]\ntype=effect\nsound=x\n",
-        A "sound\n",                        A "model=other.mod:cap\n",
-        A "model=overrosa:car\n",
+        A "sound\n",                        A "model=other.mod:\n",
+        A "model=overrosa:car\n",             A "model=other.mod:cap.csm\n",
     };
     char name[40];
     size_t i;
@@ -70,6 +70,7 @@ static void test_refused(void)
         snprintf(name, sizeof name, "bad section %d is refused", (int)i);
         check(name, read_text(bad[i]) == 0 && parse.issue_count > 0);
     }
+    check("a file of another mod", read_text(A "model=other.mod:cap\nsound=other.mod:cap\n") == 1 && strcmp(records[0].model, "other.mod:cap") == 0);
     check("a name that comes twice is refused", read_text(A "sound=x\n[A]\ntype=effect\nsound=y\n") == 1 && parse.issue_count == 1);
     check("a bad section does not stop the next one",
           read_text(A "bad=1\n[b]\ntype=effect\nsound=y\n") == 1 && strcmp(records[0].name, "b") == 0);

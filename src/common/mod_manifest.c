@@ -50,6 +50,8 @@ int mod_manifest_parse(char *text, ModManifest *out)
         if (next != NULL)
             *next++ = 0;
         key = trim(line);
+        if (*key == '[')
+            break;
         if (*key == 0 || *key == '#' || *key == ';')
             continue;
         equals = strchr(key, '=');

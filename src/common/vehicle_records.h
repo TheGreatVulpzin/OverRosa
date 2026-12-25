@@ -75,8 +75,8 @@ typedef struct VehicleRecord {
     int cabin;
     int body;
     /* A model and a texture of the same mod by name, for the draw. Empty keeps the model that the game makes. */
-    char model[MOD_NAME_SIZE];
-    char texture[MOD_NAME_SIZE];
+    char model[MOD_REF_SIZE];
+    char texture[MOD_REF_SIZE];
     /* The place of the axles on the line between the two body particles that the base uses (0 to 1). */
     float axle_front, axle_rear;
     int tune; /* the VEHICLE_TUNE bits of the keys that the record has */

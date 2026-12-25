@@ -17,6 +17,25 @@ This file is for the people who take the host module of OverRosa into a server (
 
 ## Changes
 
+### The needs, the order and the options of a mod (2026-12-25)
+
+- `host_scan` reads `requires`, `optional`, `after` and `conflicts` of `mod.ini`. A mod whose need is missing or too old is left out with an issue. The mods of the catalog, and so of the offer, come in the order of their needs. The numbers of the records follow this order, so the game server must read the mods in the order of the catalog (`host_sources` gives it).
+- The rules of an id, of a version and of `requires=base.pack 1.2.0` are the ones of `plugin.ini`. `min_api` in `mod.ini` gives no message.
+- `mod.ini` can have 64 KB (`MOD_INI_MAX_BYTES`), as in the tools of SubVulpes. The limit was 4 KB in the host and 2 KB in the client.
+- New files in `src/common`, each a `.c` and a `.h` file: `mod_lines` (the reader of lines, from `mod_records.c`), `mod_package` (`mod.ini`) and `mod_resolve` (`parent`, `patch`, `tag`, conditions and options). The host does not call `mod_resolve` yet.
+- A name of a model, a texture or a sound in a record can be a file of another mod: `<mod id>:<name>`. The model of a `type=body` cannot. The fields in the records are longer (`MOD_REF_SIZE`), and `MOD_LINE_MAX` is 1023.
+- No function of the host and no packet changed.
+
+What the server must do: take the new files and add them to the build.
+
+What the tools of the Workshop must change when they take this version. The mods of today pass with no change:
+
+- `build_mod.ps1` refuses a key that is there twice in the file. Two sections `[option.a]` and `[option.b]` both have `title`, so the check must be for each section.
+- `build_mod.ps1` needs `min_api`, which `mod.ini` does not have since format 2. Its list of slots has no `content/*.ini` and no `.dds`.
+- The launcher reads `required=1`, and a mod has `required=yes`. Its reader of keys must stop at the first section, or the `description` of an option becomes the one of the mod.
+- `conflicts` and the options are refused for a mod today. A plugin setting and an option of a mod have the same types and limits, so one page can show both.
+- A bundle keeps its form: a folder `plugin/` and a folder `mod/`, each with its own manifest. A plugin names a thing of its mod as `<mod id>:<name>`.
+
 ### The keys of a mod, and format 2 of `mod.ini` (2026-12-24)
 
 - One table holds the keys of each type, and one reader reads every record. The names of the keys are new (`mod-keys.md`, section 10), with no old form. The things of the game have the prefix `overrosa:`, and a vehicle starts from its `parent`. No mod can have the id `overrosa`. A bullet is its own section (`type=bullet`), and a gun names it with `gun.bullet`. A value can have a unit.

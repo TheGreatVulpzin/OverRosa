@@ -173,6 +173,10 @@ add_executable(test_mod_keys instrumentation/tests/test_mod_keys.c ${MOD_RECORD_
 target_include_directories(test_mod_keys PRIVATE src/common)
 target_compile_options(test_mod_keys PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(test_mod_keys PRIVATE _CRT_SECURE_NO_WARNINGS)
+add_executable(test_mod_resolve instrumentation/tests/test_mod_resolve.c ${MOD_RECORD_SOURCES} src/common/name_rules.c)
+target_include_directories(test_mod_resolve PRIVATE src/common)
+target_compile_options(test_mod_resolve PRIVATE /W4 /WX /utf-8)
+target_compile_definitions(test_mod_resolve PRIVATE _CRT_SECURE_NO_WARNINGS)
 
 # The page of the keys of a mod (docs/mod-keys-built.md), from the table of the readers.
 add_executable(overrosa_keys src/tools/overrosa_keys.c ${MOD_RECORD_SOURCES} src/common/name_rules.c)

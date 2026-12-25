@@ -68,7 +68,7 @@ Checked in the code on 2026-12-04:
 | S11 | The compatibility pipeline: OpenSubRosa, OverRosa and SubVulpes move together and nothing breaks | Not affected | Yes, for the conformance run | Gate, API snapshot, packet golden bytes, delta list, sync check, base patches, anchor. The base is at OpenSubRosa24 `v0.4.0` (2026-12-23). List of the files that a server takes and their owners (`tools/svs_manifest.py`, `svs-manifest.txt`, `ownership.md`), with the test programs of the conformance kit | The build in base mode. SubVulpes must read the manifest and run the kit |
 | S12 | Texts of the game as data: names of weapons, items and other things, and companies | Refused or held | Yes | Idea only (2026-12-14) | Everything |
 | S13 | Speed: the game is slow on a good PC too (owner, 2026-12-15) | Not affected | No | Frame log (`SR_FRAME_LOG=1`, `frame_log.c`, `tools/frame_stats.py`), zones for the tick, the physics and the bond solver, hash of the physical state (`SR_PHYS_HASH=1`), `tools/cpu_load.py`, scripts `perf_editor.txt` and `perf_demo.txt`. Solver workers (2026-12-18): `auto` count by the processors, workers by the work of the tick, the button Multithreading turns them on, key `solverthreads=`, timers in `SR_ISLAND_LOG`, first friend benchmark (+70% of FPS on 16 threads), see the bullet in S13. The bond solver reads only the slots in use (35 ms to 2.4 ms for 5 ticks, same physics: 379 of 379 frames with the same hash), the solver visits only the bonds of each pass (6.61 to 6.44 ms for a tick of a round), the switch `SR_AB_SKIP` and `SR_AB_ALT` for A/B tests of the draw, chains of GPU and CPU stages in the frame log, and a cache of the shadow volumes of the sectors (6.4 ms of a frame of 42 ms in the round scene). The island solver with worker threads (`bond_islands.c`, `SR_SOLVER_THREADS`) gives the same hash as the serial solver in 2202 of 2202 frames, and the portable OverRosa Benchmark (`tools/benchmark/`) times the modes in a best, a median and a worst case. | The draw (`raycast` is half of it), a bigger scene (cars, humans, bots), the GPU with a screen share on, the options for a weak device, the Fast profile of the solver, the open races and the open cost difference of the benchmark (see the findings) |
-| S14 | The complete mod design: parts, events with actions, patches, a shop with no map file, one table of keys, the missing parts of the script APIs ([mod-design.md](mod-design.md)). All keys are in [mod-keys.md](mod-keys.md) | By the type | Yes, for the server scripts | Step 1 of its section 11: one table of keys (`mod_keys.h`), one reader (`mod_records.c`), `overrosa:<name>` for the things of the game, units, `type=bullet`, the final names of the keys, `format=2` in `mod.ini`, and the three tests (`check_mod_design.py`, `test_key_use`, and the count of fixed types). The page `docs/mod-keys-built.md` comes from the table | Steps 2 to 10 of its section 11 |
+| S14 | The complete mod design: parts, events with actions, patches, a shop with no map file, one table of keys, the missing parts of the script APIs ([mod-design.md](mod-design.md)). All keys are in [mod-keys.md](mod-keys.md) | By the type | Yes, for the server scripts | Step 1 of its section 11: one table of keys (`mod_keys.h`), one reader (`mod_records.c`), `overrosa:<name>` for the things of the game, units, `type=bullet`, the final names of the keys, `format=2` in `mod.ini`, and the three tests (`check_mod_design.py`, `test_key_use`, and the count of fixed types). The page `docs/mod-keys-built.md` comes from the table. Of step 2: the needs and the options of `mod.ini` (`mod_package.c`), the order of the mods in the host, and the code for `parent`, `template`, `patch`, `tag`, the conditions and the options (`mod_resolve.c`, not yet called by the host) | The rest of step 2 (the file that a client gets, the things of the game as records for a parent and a patch, the values of the owner for the options), and steps 3 to 10 of its section 11 |
 
 The status table is the one place that says what is built. Update it in the same commit as the work. Details of a slice go in its section below, and a note that is no longer true goes to `docs/modular-history.md` or is deleted.
 
@@ -819,6 +819,14 @@ The design is in [mod-design.md](mod-design.md), and its section 15 has the sour
 - **SubVulpes** has the table of the properties of its Lua API. A new area is a new group of rows, and the functions stay the same. OverRosa takes the groups: `gun.`, `wheel.`, the sale and the events are parts that each type can list.
 - OverRosa differs in one thing. A row has the flag of the side, and the host cuts the keys of the server out of the file of a client.
 
+Why the records become flat on the server, and how two mods change one thing:
+
+- **Factorio** runs the changes of all mods one time, in the order of their needs, and then every part of the game reads the final data ([data life cycle](https://lua-api.factorio.com/latest/auxiliary/data-lifecycle.html)). OverRosa does the same in the host, so a client never does this work.
+- **Cataclysm DDA** has `copy-from`, `abstract`, `relative` and `proportional` ([JSON inheritance](https://github.com/CleverRaven/Cataclysm-DDA/blob/master/doc/JSON/JSON_INHERITANCE.md)). These are `parent`, `template`, `+=` and `*=` here.
+- **Minecraft** has tags that each data pack can add to ([tags](https://minecraft.wiki/w/Tag_(Java_Edition))). `type=tag` and `#tag` come from there.
+- **Bethesda** games let the last mod win the whole record, and players need a tool to join two mods by hand ([conflicts in xEdit](https://tes5edit.github.io/docs/5-conflict-detection-and-resolution.html)). OverRosa joins the keys one by one, and it names a conflict in the log.
+- OverRosa differs in one thing. The order of two numbers does not matter: all `*=` come before all `+=`.
+
 How to add to it:
 
 | New | Where |
@@ -828,6 +836,7 @@ How to add to it:
 | A type | A file `<type>_records.c` with its rows, and a line in `mod_types.c` |
 | A unit | A row in the table of units of `mod_keys.c` |
 | A name of the game | A row in the lists of `mod_names.c` |
+| A key that the resolver uses up (as `parent`) | `read_structure` in `mod_resolve.c`. A new key of a type needs no change there |
 
 ## 5. What a mod can do
 
@@ -863,9 +872,9 @@ The target: one mod adds a gun with its own model, its own texture and its own s
 
 ## 7. Platform
 
-- **Dependencies.** A key `requires=<mod id> <minimum version>` in `mod.ini`, one line for each mod. A mod whose dependency is missing or older is left out with an issue. The name is close to the key `required=` (a mod that a client must take). Decided by the owner (2026-12-08): the name stays `requires=`.
+- **Dependencies.** Built (2026-12-25). A key `requires=<mod id> <minimum version>` in `mod.ini`, with commas between the mods. A mod whose dependency is missing or older is left out with an issue. The name is close to the key `required=` (a mod that a client must take). Decided by the owner (2026-12-08): the name stays `requires=`.
 - **Overrides from the config of the server.** The owner of a server sets the final `required` mark of a mod and adds download addresses in the config of the server, not in the files of the mod. The host takes them as `HostModOverride` (section 10). A mod that a Workshop item brings stays as the author made it. SubVulpes uses this in place of a copy of the mod with rewritten files.
-- **Load order and conflicts.** The order of the offer decides. A later mod wins a slot or a path. The log of the host and of the client names each conflict: the path, the mod that wins and the mod that loses.
+- **Load order and conflicts.** The order of the offer decides. It is the order of the names, and then each mod comes after the mods that it names. A later mod wins a slot or a path. The log of the host and of the client names each conflict: the path, the mod that wins and the mod that loses.
 - **An example mod and a preview mode.** Slice S6b.
 - **Budgets for each mod.** The shared rules in `src/common` check them, so the host, the pack tool and the client agree. No budget has a fixed value yet (D4). Each budget is a named constant in `src/common/content_limits.h`. The values of today (8192 vertices and 8192 triangles for each model, 20 sounds and 8 widgets for each second) are only the first values of those constants. A mod above a budget is left out with an issue, like a full registry.
 - **Benchmark.** A tool makes mods with N items, N sounds, N textures and N models (N from the command line). A script runs them on a server and a client at the limits of `content_limits.h` and measures the tick time, the frame time and the memory. The owner picks the budgets from these numbers.

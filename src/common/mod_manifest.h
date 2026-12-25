@@ -6,6 +6,9 @@
 
 #include "mod_message.h"
 
+/* The most bytes of mod.ini. The tools of SubVulpes have the same limit. */
+#define MOD_INI_MAX_BYTES 65536
+
 typedef struct ModManifest {
     char id[64];
     char name[65];
@@ -20,7 +23,8 @@ typedef struct ModManifest {
 
 /* Read the text of a manifest. The text is changed. A line is key=value. A line that starts with # or
  * ; is a comment. Spaces around the key and the value are cut. Keys that the reader does not know
- * are ignored. Return 0 when a text is longer than its field (the id, the name or the version). */
+ * are ignored. The first section ends the manifest: the options (mod_package.h) come after it. Return 0 when a text is longer than its
+ * field (the id, the name or the version). */
 int mod_manifest_parse(char *text, ModManifest *out);
 
 /* Say why the values of a manifest are wrong for a mod in the folder "folder". Return NULL when they are good. "newer" (may be NULL) gets 1 when

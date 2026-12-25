@@ -96,6 +96,50 @@ static void build_disk(void)
     disk_text("mods/loose.txt", "x");
 }
 
+/* The needs of a mod: the order of the catalog, and what stays out. */
+static void test_needs(void)
+{
+    HostCatalog catalog;
+    OfferLimits limits = offer_default_limits();
+    static char big[9000];
+    int i;
+
+    disk_clear();
+    ini("a_gun", "requires=z_lib 1.0\n");
+    ini("b_old", "requires=z_lib 1.1\n");
+    ini("c_lost", "requires=nothing\n");
+    ini("d_bad", "requires=z_lib>=1\n");
+    ini("e_note", "colour=red\n");
+    ini("z_lib", "");
+    for (i = 0; i < 6; i++) {
+        static const char *const names[] = {"a_gun", "b_old", "c_lost", "d_bad", "e_note", "z_lib"};
+        char path[64];
+
+        snprintf(path, sizeof path, "mods/%s/texture/a.png", names[i]);
+        disk_file(path, png_header, 8, 50 + i);
+    }
+    check("needs: three mods stay", host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0) == 3);
+    check("needs: the library comes first", strcmp(catalog.mods[0].id, "e_note") == 0 && strcmp(catalog.mods[1].id, "z_lib") == 0 &&
+                                                strcmp(catalog.mods[2].id, "a_gun") == 0);
+    check("needs: the files stay with their mod", catalog.mods[2].file_count == 1 && catalog.mods[2].files[0].size == 50 && catalog.bytes == 159);
+    check("needs: too old", has_issue(&catalog, "b_old: mod.ini: requires: mod \"z_lib\" has version 1.0.0, expected 1.1 or later"));
+    check("needs: not there", has_issue(&catalog, "c_lost: mod.ini: requires: mod \"nothing\" not found"));
+    check("needs: a wrong form has the line", has_issue(&catalog, "d_bad: mod.ini:5: requires: invalid value \"z_lib>=1\", expected"));
+    check("needs: an unknown key is a warning", catalog.warning_count == 1 && strstr(catalog.warnings[0], "e_note: mod.ini:5: unknown key \"colour\"") != NULL);
+    host_catalog_free(&catalog);
+
+    /* A long mod.ini with an option. The name of the option section must not change the name of the mod. */
+    disk_clear();
+    i = snprintf(big, sizeof big, "id=long\nname=Long\nversion=1\nformat=2\n[option.a]\ntitle=A\nkind=int\ndefault=1\n");
+    memset(big + i, ';', 8000);
+    for (; i < 8000; i += 100)
+        big[i] = '\n';
+    disk_text("mods/long/mod.ini", big);
+    disk_file("mods/long/texture/a.png", png_header, 8, 50);
+    check("needs: a mod.ini of 8 KB with an option", host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0) == 1 && catalog.issue_count == 0);
+    host_catalog_free(&catalog);
+}
+
 static void test_scan(void)
 {
     HostCatalog catalog;
@@ -716,6 +760,7 @@ int main(void)
 {
     test_mod_api();
     test_scan();
+    test_needs();
     test_limits();
     test_content();
     test_items();

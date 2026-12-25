@@ -16,7 +16,7 @@
 #include "mod_manifest.h"
 #include "mod_message.h"
 
-enum { INI_SIZE = 2048, ACTIVE_SIZE = 2048 };
+enum { ACTIVE_SIZE = 2048 };
 
 typedef struct IndexEntry {
     char path[ASSET_PATH_SIZE];
@@ -227,7 +227,8 @@ static char *trim(char *text)
  * folder and the format of this build, and when it has no scripts folder. */
 static int mod_valid(const char *id)
 {
-    char path[ASSET_PATH_SIZE], text[INI_SIZE], why[MESSAGE_SIZE];
+    static char text[MOD_INI_MAX_BYTES + 1]; /* too large for the stack */
+    char path[ASSET_PATH_SIZE], why[MESSAGE_SIZE];
     ModManifest manifest;
     int length;
 

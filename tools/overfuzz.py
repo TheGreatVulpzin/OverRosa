@@ -96,14 +96,20 @@ TARGETS = {
         'src/host/host_request.c', 'src/common/json_read.c', 'src/common/wire.c', 'src/common/utf8.c')),
     'head': Target('HTTP HEAD READER', 'fuzz_head.c', ('src/host/host_head.c',)),
     'media': Target('MODEL, SOUND, PICTURE, COMPRESSED PICTURE RULES', 'fuzz_media.c', (
-        'src/common/media_check.c', 'src/common/skin_pose.c', 'src/common/dds_decode.c', 'src/common/mod_names.c', 'src/common/mod_keys.c', 'src/common/mod_records.c', 'src/common/mod_parts.c', 'src/common/mod_types.c', 'src/common/entity_look.c', 'src/common/item_records.c', 'src/common/bullet_records.c', 'src/common/vehicle_records.c', 'src/common/body_records.c', 'src/common/effect_records.c', 'src/common/mod_message.c', 'src/common/item_catalog.c', 'src/common/bullet_catalog.c', 'src/common/vehicle_catalog.c', 'src/common/body_catalog.c', 'src/common/effect_catalog.c', 'src/common/name_rules.c', 'src/common/map_check.c', 'src/common/building_chunks.c', 'src/common/city_chunks.c', 'src/common/block_chunks.c', 'src/common/chunk_file.c'),
+        'src/common/media_check.c', 'src/common/skin_pose.c', 'src/common/dds_decode.c', 'src/common/mod_names.c', 'src/common/mod_keys.c', 'src/common/mod_lines.c', 'src/common/mod_records.c', 'src/common/mod_package.c', 'src/common/mod_resolve.c', 'src/common/mod_parts.c', 'src/common/mod_types.c', 'src/common/entity_look.c', 'src/common/item_records.c', 'src/common/bullet_records.c', 'src/common/vehicle_records.c', 'src/common/body_records.c', 'src/common/effect_records.c', 'src/common/mod_message.c', 'src/common/item_catalog.c', 'src/common/bullet_catalog.c', 'src/common/vehicle_catalog.c', 'src/common/body_catalog.c', 'src/common/effect_catalog.c', 'src/common/name_rules.c', 'src/common/map_check.c', 'src/common/building_chunks.c', 'src/common/city_chunks.c', 'src/common/block_chunks.c', 'src/common/chunk_file.c'),
         max_len=65536),
     'host': Target('HOST MODULE', 'fuzz_host.c', (
         'src/host/host.c', 'src/host/host_request.c', 'src/host/host_catalog.c',
         'src/host/host_offer.c', 'src/host/host_bodies.c', 'src/host/host_refs.c', 'src/host/host_sources.c', 'src/common/wire.c', 'src/common/utf8.c', 'src/common/offer.c',
         'src/common/json_read.c', 'src/common/sha256.c', 'src/common/asset_registry.c',
         'src/common/asset_slots.c', 'src/common/name_rules.c', 'src/common/mod_manifest.c',
-        'src/common/media_check.c', 'src/common/mod_names.c', 'src/common/mod_keys.c', 'src/common/mod_records.c', 'src/common/mod_parts.c', 'src/common/mod_types.c', 'src/common/entity_look.c', 'src/common/item_records.c', 'src/common/bullet_records.c', 'src/common/vehicle_records.c', 'src/common/body_records.c', 'src/common/effect_records.c', 'src/common/mod_message.c', 'src/common/item_catalog.c', 'src/common/bullet_catalog.c', 'src/common/vehicle_catalog.c', 'src/common/body_catalog.c', 'src/common/effect_catalog.c', 'src/common/map_check.c', 'src/common/building_chunks.c', 'src/common/city_chunks.c', 'src/common/block_chunks.c', 'src/common/chunk_file.c')),
+        'src/common/media_check.c', 'src/common/mod_names.c', 'src/common/mod_keys.c', 'src/common/mod_lines.c', 'src/common/mod_records.c', 'src/common/mod_package.c', 'src/common/mod_resolve.c', 'src/common/mod_parts.c', 'src/common/mod_types.c', 'src/common/entity_look.c', 'src/common/item_records.c', 'src/common/bullet_records.c', 'src/common/vehicle_records.c', 'src/common/body_records.c', 'src/common/effect_records.c', 'src/common/mod_message.c', 'src/common/item_catalog.c', 'src/common/bullet_catalog.c', 'src/common/vehicle_catalog.c', 'src/common/body_catalog.c', 'src/common/effect_catalog.c', 'src/common/map_check.c', 'src/common/building_chunks.c', 'src/common/city_chunks.c', 'src/common/block_chunks.c', 'src/common/chunk_file.c')),
+    'mods': Target('NEEDS, PATCHES AND TAGS OF THE MODS', 'fuzz_mods.c', (
+        'src/common/mod_package.c', 'src/common/mod_resolve.c', 'src/common/mod_lines.c', 'src/common/mod_names.c', 'src/common/mod_keys.c',
+        'src/common/mod_records.c', 'src/common/mod_parts.c', 'src/common/mod_types.c', 'src/common/mod_message.c', 'src/common/entity_look.c',
+        'src/common/item_records.c', 'src/common/bullet_records.c', 'src/common/vehicle_records.c', 'src/common/body_records.c',
+        'src/common/effect_records.c', 'src/common/name_rules.c'),
+        max_len=16384),
     'wire': Target('GAME PACKET READERS', 'fuzz_wire.c', ('src/common/wire.c', 'src/common/utf8.c',)),
     'image': Target('PNG DECODER OF THE CLIENT', 'fuzz_image.c', (
         'src/client/image/png.c', 'src/client/image/zlib.c', 'src/client/image/io.c', 'src/client/image/load.c',
@@ -115,7 +121,7 @@ TARGETS = {
         max_len=16384, includes=('third_party/lua/src', 'src/script')),
 }
 
-ORDER = ('offer', 'request', 'head', 'media', 'host', 'wire', 'image', 'script')
+ORDER = ('offer', 'request', 'head', 'media', 'host', 'mods', 'wire', 'image', 'script')
 
 
 def glyphs():
@@ -700,6 +706,17 @@ def add_seeds(name, folder):
                 b'X-OverRosa-Session: 0123456789abcdef\r\nContent-Length: 12\r\n\r\n')
         (corpus / 'seed_head').write_bytes(head)
         (corpus / 'seed_get').write_bytes(b'GET /overrosa/v1/asset/abc HTTP/1.0\r\n\r\n')
+    elif name == 'mods':
+        thing = b'type=item\nmass=1\nsize=1, 1, 1\n'
+        (corpus / 'seed_mods').write_bytes(b'\x01'.join((
+            b'id=a\nversion=1.2\n[option.price]\ntitle=Price\nkind=int\ndefault=7\nmin=0\nmax=9\n',
+            b'[gun]\n' + thing + b'price=$price\ntags=rifle\n[mag]\n' + thing + b'fits_in=#rifle, overrosa:uzi\nif_option=price>=3|!price\n'
+            b'[shape]\ntype=item\ntemplate=yes\nsize=1, 2, 3\n[sk]\ntype=item\nparent=gun\nammo=4\nmass*=2\n',
+            b'id=b\nversion=1\nrequires=a 1.0, c\noptional=d\n',
+            b'[p]\ntype=patch\npatch=a:gun\nprice*=0.5\ntags+=big\n[q]\ntype=patch\npatch=#a:rifle\nmass+=1kg\nif_missing=skip\n'
+            b'[t]\ntype=tag\nmembers=a:gun, overrosa:ak47\n[r]\ntype=patch\npatch=overrosa:ak47\nremove=yes\n',
+            b'id=c\nversion=1\nafter=a\nconflicts=z\n', b'[boom]\ntype=effect\nsound=boom\nif_mod=a\n[x]\ntype=item\nparent=overrosa:ak47\n',
+            b'[ak47]\n' + thing)))
     elif name == 'media':
         # Real files from the test client folder start the search. The first byte picks the rule.
         for kind, pattern, first in (('model', '*.csm', 0), ('sound', '*.wav', 1),

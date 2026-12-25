@@ -4,6 +4,7 @@
  * piece takes the place of the oldest one. An effect can start other effects, so a chain has a limit, and a tick has a limit too: a mod can
  * then not stop the game.
  */
+#include "mod_files.h"
 #include "render/effect_play.h"
 
 #include <math.h>
@@ -97,8 +98,7 @@ static const EffectRecord *record_of(int effect)
 /* The number of a file of a mod, or -1 when the name is empty, the registry does not hold it, or the file did not load. */
 static int file_number(int kind, const char *mod, const char *name)
 {
-    const AssetRegistry *registry = asset_core_registry(kind);
-    const int number = name[0] != 0 && registry != NULL ? asset_registry_find(registry, mod, name) : -1;
+    const int number = mod_file_number(kind, mod, name);
 
     return number >= 0 && registry_number_loaded(kind, number) ? number : -1;
 }

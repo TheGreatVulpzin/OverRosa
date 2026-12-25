@@ -36,6 +36,8 @@ int mod_file_read(void *context, const char *file, char *buffer, size_t size)
 int mod_file_number(int kind, const char *mod, const char *name)
 {
     const AssetRegistry *registry = asset_core_registry(kind);
+    char owner[MOD_REF_SIZE], file[MOD_REF_SIZE];
 
-    return name[0] != 0 && registry != NULL ? asset_registry_find(registry, mod, name) : -1;
+    /* A name with a mod id is a file of that mod. */
+    return name[0] != 0 && registry != NULL && mod_ref_split(name, mod, owner, file, sizeof owner) ? asset_registry_find(registry, owner, file) : -1;
 }

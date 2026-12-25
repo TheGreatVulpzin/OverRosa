@@ -11,6 +11,7 @@
 #include "host_request.h"
 #include "map_check.h"
 #include "media_check.h"
+#include "mod_package.h"
 #include "mod_records.h"
 #include "body_records.h"
 #include "sha256.h"
@@ -23,7 +24,6 @@
 #define host_stricmp strcasecmp
 #endif
 
-#define INI_SIZE 4096
 #define MAX_ENTRIES CONTENT_FOLDER_ENTRIES
 
 /* ---- a list of names that a folder gives ---- */
@@ -82,6 +82,12 @@ static void issue(HostCatalog *catalog, const char *format, const char *a, const
         return;
     snprintf(catalog->issues[catalog->issue_count], HOST_ISSUE_SIZE, format, a, b);
     catalog->issue_count++;
+}
+
+static void warning(HostCatalog *catalog, const char *format, const char *a, const char *b)
+{
+    if (catalog->warning_count < HOST_MAX_WARNINGS)
+        snprintf(catalog->warnings[catalog->warning_count++], HOST_ISSUE_SIZE, format, a, b);
 }
 
 /* ---- the content of a file ---- */
@@ -521,16 +527,53 @@ static int manifest_ok(char *text, ModManifest *manifest, const char *folder, ch
     return 1;
 }
 
+/* Read mod.ini of a folder into the manifest and the package. Return 1, or 0 with an issue. */
+static int read_ini(HostCatalog *catalog, const HostFs *fs, const char *folder, ModManifest *manifest, ModPackage *package)
+{
+    char path[OFFER_PATH_SIZE], problem[MESSAGE_SIZE];
+    unsigned char *data;
+    char *text;
+    size_t size;
+    int good;
+
+    snprintf(path, sizeof path, "%s/%s/mod.ini", catalog->root, folder);
+    data = fs->read_file(fs->context, path, MOD_INI_MAX_BYTES, &size);
+    if (data == NULL) {
+        issue(catalog, "%s: mod.ini not found or too large", folder, "");
+        return 0;
+    }
+    text = malloc(size + 1);
+    if (text == NULL) {
+        free(data);
+        issue(catalog, "%s: mod.ini: out of memory", folder, "");
+        return 0;
+    }
+    memcpy(text, data, size);
+    text[size] = 0;
+    free(data);
+    /* The manifest first: a mod for a newer version may have keys that this build does not know. The package reads the text before the
+     * manifest changes it, and it says nothing until the manifest is good. */
+    good = mod_package_read(text, size, package);
+    if (!manifest_ok(text, manifest, folder, problem, sizeof problem)) {
+        issue(catalog, "%s: mod.ini: %s", folder, problem);
+        good = 0;
+    } else if (!good) {
+        issue(catalog, "%s: mod.ini%s", folder, package->wrong);
+    } else if (package->note[0] != 0) {
+        warning(catalog, "%s: mod.ini%s", folder, package->note);
+    }
+    free(text);
+    return good;
+}
+
 /* Read the manifest and the files of one folder. Return 1 when the mod joins the catalog. */
 static int mod_add(HostCatalog *catalog, const HostFs *fs, const OfferLimits *limits, const char *folder_name, int deep,
-                   const HostModOverride *overrides, int override_count)
+                   const HostModOverride *overrides, int override_count, ModPackage *package)
 {
     Scan scan;
     HostMod *mod = &catalog->mods[catalog->mod_count];
     ModManifest manifest;
-    unsigned char *ini;
-    size_t ini_size;
-    char path[OFFER_PATH_SIZE], text[INI_SIZE], problem[MESSAGE_SIZE];
+    char path[OFFER_PATH_SIZE];
     EntryList root;
     int i, has_scripts = 0;
 
@@ -539,19 +582,8 @@ static int mod_add(HostCatalog *catalog, const HostFs *fs, const OfferLimits *li
         issue(catalog, "%s: invalid folder name", folder_name, "");
         return 0;
     }
-    snprintf(path, sizeof path, "%s/%s/mod.ini", catalog->root, folder_name);
-    ini = fs->read_file(fs->context, path, INI_SIZE - 1, &ini_size);
-    if (ini == NULL) {
-        issue(catalog, "%s: mod.ini not found or too large", folder_name, "");
+    if (!read_ini(catalog, fs, folder_name, &manifest, package))
         return 0;
-    }
-    memcpy(text, ini, ini_size);
-    text[ini_size] = 0;
-    free(ini);
-    if (!manifest_ok(text, &manifest, folder_name, problem, sizeof problem)) {
-        issue(catalog, "%s: mod.ini: %s", folder_name, problem);
-        return 0;
-    }
     snprintf(path, sizeof path, "%s/%s", catalog->root, folder_name);
     if (!entry_list(&root, fs, path))
         return 0;
@@ -632,6 +664,54 @@ static int mod_add(HostCatalog *catalog, const HostFs *fs, const OfferLimits *li
     return 1;
 }
 
+static void free_mod(HostMod *mod)
+{
+    int f, u;
+
+    for (f = 0; f < mod->file_count; f++)
+        for (u = 0; u < mod->files[f].url_count; u++)
+            free(mod->files[f].urls[u]);
+    free(mod->files);
+    memset(mod, 0, sizeof *mod);
+}
+
+static void tell_order(void *user, int number, const char *text)
+{
+    HostCatalog *catalog = user;
+
+    issue(catalog, "%s: mod.ini: %s", catalog->mods[number].id, text);
+}
+
+/* Put the mods in the order of their needs, and take out the ones whose needs are not there. The order of the catalog is the order of the offer
+ * and of the layers, so the server and every client load the mods in this order. */
+static void apply_order(HostCatalog *catalog, const ModPackage *packages)
+{
+    const ModPackage *list[OFFER_MAX_MODS];
+    int order[OFFER_MAX_MODS], i, count;
+    HostMod *sorted = calloc(OFFER_MAX_MODS, sizeof *sorted);
+
+    for (i = 0; i < catalog->mod_count; i++)
+        list[i] = &packages[i];
+    count = sorted != NULL ? mod_package_order(list, catalog->mod_count, order, tell_order, catalog) : -1;
+    if (count < 0) {
+        /* With no order a mod could start before the one that it needs. */
+        issue(catalog, "out of memory, no mod was loaded", "", "");
+        count = 0;
+    }
+    for (i = 0; i < count; i++) {
+        sorted[i] = catalog->mods[order[i]];
+        memset(&catalog->mods[order[i]], 0, sizeof catalog->mods[0]);
+    }
+    for (i = 0; i < catalog->mod_count; i++) {
+        catalog->bytes -= catalog->mods[i].bytes;
+        free_mod(&catalog->mods[i]);
+    }
+    if (count > 0)
+        memcpy(catalog->mods, sorted, (size_t)count * sizeof *sorted);
+    catalog->mod_count = count;
+    free(sorted);
+}
+
 int host_catalog_scan(HostCatalog *catalog, const HostFs *fs, const char *root, const OfferLimits *limits,
                       const HostModOverride *overrides, int override_count)
 {
@@ -642,14 +722,18 @@ int host_catalog_scan_deep(HostCatalog *catalog, const HostFs *fs, const char *r
                            const HostModOverride *overrides, int override_count)
 {
     EntryList list;
+    ModPackage *packages;
     int i;
 
     memset(catalog, 0, sizeof *catalog);
     if (strlen(root) >= sizeof catalog->root)
         return 0;
     strcpy(catalog->root, root);
-    if (!entry_list(&list, fs, root))
+    packages = calloc(OFFER_MAX_MODS, sizeof *packages);
+    if (packages == NULL || !entry_list(&list, fs, root)) {
+        free(packages);
         return 0;
+    }
     if (list.overflow)
         issue(catalog, "too many folders in the mods folder, or a folder name is too long", "", "");
     for (i = 0; i < list.count; i++) {
@@ -659,7 +743,7 @@ int host_catalog_scan_deep(HostCatalog *catalog, const HostFs *fs, const char *r
             issue(catalog, "%s: too many mods, ignored", list.items[i].name, "");
             continue;
         }
-        mod_add(catalog, fs, limits, list.items[i].name, deep, overrides, override_count);
+        mod_add(catalog, fs, limits, list.items[i].name, deep, overrides, override_count, &packages[catalog->mod_count]);
     }
     free(list.items);
     /* An override that names no mod is a mistake of the config. */
@@ -675,6 +759,8 @@ int host_catalog_scan_deep(HostCatalog *catalog, const HostFs *fs, const char *r
             if (!found)
                 issue(catalog, "mod override: mod \"%s\" not found", overrides[i].id, "");
         }
+    apply_order(catalog, packages);
+    free(packages);
     return catalog->mod_count;
 }
 
@@ -702,14 +788,8 @@ void host_catalog_free(HostCatalog *catalog)
 {
     int i;
 
-    for (i = 0; i < catalog->mod_count; i++) {
-        int f, u;
-
-        for (f = 0; f < catalog->mods[i].file_count; f++)
-            for (u = 0; u < catalog->mods[i].files[f].url_count; u++)
-                free(catalog->mods[i].files[f].urls[u]);
-        free(catalog->mods[i].files);
-    }
+    for (i = 0; i < catalog->mod_count; i++)
+        free_mod(&catalog->mods[i]);
     memset(catalog, 0, sizeof *catalog);
 }
 

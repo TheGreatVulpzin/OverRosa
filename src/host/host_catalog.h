@@ -81,9 +81,11 @@ typedef struct HostCatalog {
 } HostCatalog;
 
 /* Read every mod folder under "root" (the folder that holds the mod folders). A mod is a folder with
- * a mod.ini. The folders are sorted by name, and the order is the order of the layers. A mod that
+ * a mod.ini. The folders are sorted by name, and then each mod comes after the mods that its mod.ini names (mod_package.h). The order is the
+ * order of the layers and of the offer. A mod that
  * breaks a rule is left out with an issue. The rules:
  *   - the manifest has an id that is the name of the folder, and the format of this build (MOD_FORMAT),
+ *   - the mods of "requires" are in the catalog with the version that it asks for, and no mod of "conflicts" is,
  *   - a mod has no scripts folder,
  *   - the name and the version are plain UTF-8 (the id is a plain name),
  *   - each file is inside the limits (the file, the mod, all the mods),

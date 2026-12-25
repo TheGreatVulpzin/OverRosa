@@ -29,8 +29,8 @@ typedef struct ModGun {
 
 /* The keys "wheel." of a vehicle. 0 and an empty text keep the wheel of the base. */
 typedef struct ModWheel {
-    char model[MOD_NAME_SIZE];
-    char texture[MOD_NAME_SIZE];
+    char model[MOD_REF_SIZE];
+    char texture[MOD_REF_SIZE];
     float mass;
     float radius;
     float ride_height;

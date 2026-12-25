@@ -68,7 +68,7 @@ typedef struct BodyGroup {
 
 typedef struct BodyRecord {
     char name[MOD_NAME_SIZE];
-    char model[MOD_NAME_SIZE];
+    char model[MOD_REF_SIZE];
     int hit_mode;
     float hit[BODY_BONES]; /* 0: the bone keeps the radius of the game */
     int group_count;

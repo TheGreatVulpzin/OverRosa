@@ -139,7 +139,7 @@ static const char *const skinning_words[] = {"linear", "dual", NULL};
 static const char *const applies_words[] = {"human", "item", "prop", NULL};
 
 static const ModKey own[] = {
-    {"model", MOD_KEY_FILE, MOD_UNIT_NONE, FIELD(model), .flags = MOD_KEY_NEEDED, .help = "The name of the body files: model/<name>_0.csm and the next parts"},
+    {"model", MOD_KEY_FILE, MOD_UNIT_NONE, FIELD(model), .flags = MOD_KEY_NEEDED | MOD_KEY_OWN, .help = "The name of the body files: model/<name>_0.csm and the next parts"},
     {"applies_to", MOD_KEY_CHOICE, MOD_UNIT_NONE, FIELD(entity), .words = applies_words, .standard = "human", .help = "What the body is for"},
     {"default", MOD_KEY_YES_NO, MOD_UNIT_NONE, FIELD(is_default), .help = "Each human that gets no other body has this one"},
     {"group.<name>", MOD_KEY_CUSTOM, .expected = "variants as name:part+part or none", .read = read_group, .help = "A group of parts with its variants"},
