@@ -154,7 +154,7 @@ static void bullet_push_face(const Bullet *b, const Hit *hit)
         p->vel.x = (float)(p->vel.x + j.x * g);
         p->vel.y = (float)(j.y * g + p->vel.y);
         p->vel.z = (float)(p->vel.z + j.z * g);
-        cut_speed(&p->vel, &before, rules->speed_limit);
+        cut_speed(&p->vel, &before, vehicle_speed_limit(rules->speed_limit));
     }
 }
 
@@ -252,6 +252,9 @@ void bulletsimulation(void)
         b->vel.y = (float)(b->vel.y - b->gravity);
         s = bullet_speed(b);
         f = (float)(-s * s * bullettype_get(b->type)->drag);
+        /* The air stops a bullet and does not turn it back. Only a bullet of a mod is so fast. */
+        if (f < -s)
+            f = -s;
         normalizevector(&n, &b->vel);
         hit.human = -1;
         hit.object = -1;

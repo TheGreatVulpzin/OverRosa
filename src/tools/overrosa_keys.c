@@ -44,6 +44,8 @@ static void put_key(const ModType *type, const ModKey *key)
     put(key->name);
     put("` | ");
     put_cell(value);
+    if ((key->flags & MOD_KEY_PLAY) != 0)
+        put(" (open)");
     put(" | ");
     put((key->flags & MOD_KEY_NEEDED) != 0 ? "needed" : key->standard != NULL ? key->standard : "");
     put(" | ");
@@ -77,7 +79,8 @@ static void make_page(void)
     put("# The keys that this build reads\n\n"
         "`overrosa_keys` makes this page from the table of the readers. Do not edit it by hand. [mod-keys.md](mod-keys.md) has the keys that are "
         "planned too.\n\n"
-        "A key with the side \"server\" does not go to a client. A key with no standard value is empty or 0 when a section does not have it.\n");
+        "A key with the side \"server\" does not go to a client. A key with no standard value is empty or 0 when a section does not have it. A mod with "
+        "`unsafe_limits=yes` can go past a limit with the mark \"open\".\n");
     for (t = 0; t < mod_type_count(); t++) {
         const ModType *type = mod_type_at(t);
 

@@ -17,6 +17,16 @@ This file is for the people who take the host module of OverRosa into a server (
 
 ## Changes
 
+### A mod can go past the limits of play (2026-12-26)
+
+- **New field `HostConfig.allow_unsafe_limits`** (0 or 1). A mod with `unsafe_limits=yes` in its `mod.ini` loads only when the field is 1. With 0 the mod stays out, with an issue. `src/server/overrosa_server.c` reads the key `allow_unsafe_limits` of `host.ini`.
+- `ModPackage.unsafe_limits` has the choice of the mod. The records file has the line `unsafe_limits=yes` in each record that such a mod writes, changes or gives to a child. The client reads it, so both sides open the same limits.
+- `HostChoices.allow_unsafe_limits`, the flag `MOD_KEY_PLAY`, `mod_key_open`, `ModTable.unsafe_at` and the field `unsafe` of the entries of the item and bullet catalogs are new.
+- The catalog has a warning for each value past its limit.
+- The limits of `gun.recoil`, `gun.recoil_up`, `gun.recoil_side`, and of `push` and `mass` of a bullet are higher. The game cuts the speed that a hit or a shot gives, so a large number is safe. A game server needs `gun_rules.c`, `item_logic.c`, `bullet_sim.c`, `item_mods.c` and `actions.c` for the cut.
+
+What the server must do: take the new files. Give the owner a setting for `allow_unsafe_limits`, with the default `no`. A tool that checks the keys of `mod.ini` must know `unsafe_limits`.
+
 ### The actions of the mods, and the effect packet by name (2026-12-26)
 
 - **`HostEffect` is new.** `effect` is a name (`demo.guns:nail_shot`, or `overrosa:smoke`) in place of `kind`. `entity` and `index` tie the effect to a human, an item or an object. `count`, `scale`, `dir` and `texture` may stay 0. Change each call: `kind = WIRE_EFFECT_SMOKE` is now `effect = "overrosa:smoke"`. `WireEffectKind` is gone.

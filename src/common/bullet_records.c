@@ -8,7 +8,7 @@
 
 /* The damage of a hit comes from the mass and the speed, and the client draws the caliber and the length. */
 static const ModKey own[] = {
-    {"mass", MOD_KEY_NUMBER, MOD_UNIT_MASS, FIELD(mass), .min = 0.0005, .max = 0.1, .flags = MOD_KEY_PLAY | MOD_KEY_NEEDED, .help = "The weight. With the speed it gives the damage"},
+    {"mass", MOD_KEY_NUMBER, MOD_UNIT_MASS, FIELD(mass), .min = 0.0005, .max = 100000, .flags = MOD_KEY_PLAY | MOD_KEY_NEEDED, .help = "The weight. With the speed it gives the damage"},
     {"drag", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(drag), .min = 0, .max = 0.1, .flags = MOD_KEY_NEEDED, .help = "How the air slows it"},
     {"caliber", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(caliber), .min = 0.001, .max = 0.05, .flags = MOD_KEY_NEEDED, .help = "The width"},
     {"length", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(length), .min = 0.005, .max = 0.2, .flags = MOD_KEY_NEEDED, .help = "The length"},
@@ -23,7 +23,7 @@ static const ModKey own[] = {
      .help = "How long the target loses its balance: ticks for each point of damage. The Magnum has 6"},
     {"bleed_chance", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(bleed_chance), .min = 0, .max = 1,
      .help = "The chance that the target bleeds. With no key a harder hit bleeds more often"},
-    {"push", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(push), .min = 0, .max = 10, .flags = MOD_KEY_PLAY, .standard = "1", .help = "The push on the target. 1 is normal"},
+    {"push", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(push), .min = 0, .max = 1000, .flags = MOD_KEY_PLAY, .standard = "1", .help = "The push on the target. 1 is normal"},
     {"gravity", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(gravity), .min = -2, .max = 4, .flags = MOD_KEY_PLAY, .standard = "1", .help = "How the bullet falls. 1 is the gravity of the game"},
     {"lifetime", MOD_KEY_TIME, MOD_UNIT_TIME, FIELD(lifetime), .min = 6, .max = 1800, .standard = "10s", .help = "The end of the flight"},
 };

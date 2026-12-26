@@ -80,6 +80,11 @@ float cut_speed(vec3 *vel, const vec3 *before, float limit)
     return share;
 }
 
+float vehicle_speed_limit(float limit)
+{
+    return limit > VEHICLE_SPEED_LIMIT ? VEHICLE_SPEED_LIMIT : limit;
+}
+
 int whole_points(double value)
 {
     return value > POINTS_MAX ? POINTS_MAX : value < -POINTS_MAX ? -POINTS_MAX : (int)value;

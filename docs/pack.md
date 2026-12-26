@@ -56,6 +56,12 @@ warning: demo.guns: [toy_gun] load_effect: effect "toy_reloa" not found, did you
 warning: demo.guns: [toy_shot] sound: sound "bang" not found, expected sound/bang.wav
 ```
 
+A mod with `unsafe_limits=yes` gets a warning for each value past its limit. The tool takes such a mod. A server takes it only with `allow_unsafe_limits=yes` in `overrosa/host.ini`.
+
+```
+warning: demo.joke: content/joke.ini:8: [cannon] gun.recoil: "5000" for demo.joke:cannon exceeds the limit (a number from 0 to 1000)
+```
+
 An effect of another mod (`<mod id>:<name>`) also gives a warning when that mod is not in the same folder.
 
 ## The exit code

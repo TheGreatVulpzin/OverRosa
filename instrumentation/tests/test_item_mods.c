@@ -182,8 +182,11 @@ static void test_same_values(void)
             failures++;
         }
     }
-    for (i = 0; i < BULLET_TYPES_BASE; i++)
+    for (i = 0; i < BULLET_TYPES_BASE; i++) {
+        /* A record of a mod has a limit for the speed of its hit, and a bullet of the game has none. */
+        rounds[i].speed_limit = PART_SPEED_LIMIT;
         check("game_records.c has the rules of the bullets", memcmp(&rounds[i], bullet_rules(i), sizeof rounds[i]) == 0);
+    }
     check("game_records.c has the bullets of bullets.c", item_mods_bullets()->entries[CONTENT_NEW_BULLET_TYPES].mod[0] != 0 &&
                                                             memcmp(bullets_before, g_bullettypes, sizeof bullets_before) == 0);
     sr_data_city.num_buildings = 1;

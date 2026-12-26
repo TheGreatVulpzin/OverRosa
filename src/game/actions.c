@@ -166,7 +166,7 @@ static int find_vehicle(const char *mod, const char *ref)
 static void read_action(Action *a, const ModTable *table, const char *mod, const ActionRecord *r, int unsafe)
 {
     a->used = 1;
-    a->speed_limit = unsafe ? 0.0f : PUSH_SPEED_LIMIT;
+    a->speed_limit = unsafe ? UNSAFE_SPEED_LIMIT : BODY_SPEED_LIMIT;
     a->record = *r;
     condition_read(r->condition, &a->condition, NULL, 0);
     condition_read(r->end_condition, &a->end_condition, NULL, 0);
@@ -669,7 +669,7 @@ static void push_object(Object *o, const vec3 *speed, float limit)
         mass += sr_particles[o->particles[k]].mass;
     share = mass > PERSON_MASS ? PERSON_MASS / mass : 1.0f;
     for (k = 0; k < o->num_particles; k++)
-        push(&sr_particles[o->particles[k]].vel, speed, share, limit);
+        push(&sr_particles[o->particles[k]].vel, speed, share, vehicle_speed_limit(limit));
 }
 
 static void push_item(Item *it, const vec3 *speed, float limit)
@@ -970,6 +970,7 @@ static int make_thing(const Action *a, const Context *c, const Thing *t)
     if (vehicle && !launch && !vehicle_place(a->object_type, &at, &at))
         return 0;
     if (launch) {
+        const vec3 from_speed = vel;
         vec3 other_way;
 
         if (r->spread > 0.0f) {
@@ -977,6 +978,7 @@ static int make_thing(const Action *a, const Context *c, const Thing *t)
             addvectors(&dir, &dir, &other_way);
         }
         scaleaddvectors(&vel, &vel, &dir, r->speed);
+        cut_speed(&vel, &from_speed, vehicle ? VEHICLE_SPEED_LIMIT : UNSAFE_SPEED_LIMIT);
     } else {
         vel.x = vel.y = vel.z = 0.0f;
     }

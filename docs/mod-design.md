@@ -138,12 +138,13 @@ The code reads these names for the parts that are built. [mod-keys-built.md](mod
 
 ## 3. `mod.ini`
 
-New keys: `format`, `description`, `author`, `license`, `homepage`, `tags`, `requires`, `optional`, `conflicts`, `after`, `capabilities`, `script_api`. The names and limits are the ones of SubVulpes where it has them.
+New keys: `format`, `description`, `author`, `license`, `homepage`, `tags`, `requires`, `optional`, `conflicts`, `after`, `capabilities`, `script_api`, `unsafe_limits`. The names and limits are the ones of SubVulpes where it has them.
 
 - `requires` gives the load order and the minimum version. `after` gives the order only. The form is the one of `plugin.ini` in SubVulpes: `requires=demo.guns 1.2, demo.lib`.
 - The rules of an id, of a version and of the comparison of two versions are the ones of SubVulpes. An id or a version that the Workshop refuses gives a warning.
 - An option has the types and the limits of a setting of a SubVulpes plugin (`bool` is `flag`, `number` is `float`), so the panel of a server can show both in one list.
 - The host never writes to the folder of a mod. It works out the records in memory, because a mod, a plugin and a bundle of the Workshop have a hash for each file.
+- `unsafe_limits=yes` takes the limits of play away, for a joke mod. The owner of the server must agree with `allow_unsafe_limits=yes`. `docs/mod-keys.md` (section 1) has the rules.
 - `min_api` goes away. The host finds the needs of a mod from the keys that it uses.
 - `format=2` is the format of this design. A mod with no `format` is of version 1, the format of today.
 - The owner of a server sets the values in `overrosa/mod_options.ini`, outside the folder of the mod: a section `[<mod id>]` with one `<option>=<value>` on each line. A server with its own store gives the same list in `HostConfig.mod_options`. A wrong value is a warning, and the option keeps its default. A new value counts from the next start of the server.

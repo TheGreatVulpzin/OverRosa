@@ -19,6 +19,7 @@ typedef struct GunRules {
     float moving_spread_scale;
     float recoil, recoil_up, recoil_side;
     float speed_limit; /* what a shot can give the gun, in meters for each tick (cut_speed) */
+    float turn_limit;  /* the same for the turn of the gun, in radians for each tick. 0: no limit */
     int ammo_source; /* GunAmmoSource */
     int capacity;
     int ammo_item; /* an item type, or -1 */
@@ -47,12 +48,23 @@ const BulletRules *bullet_rules(int bullet_type);
 void gun_rules_set(int item_type, const GunRules *rules);
 void bullet_rules_set(int bullet_type, const BulletRules *rules);
 
-/* The speed that a push of a mod can give a thing. A larger one moves a thing through a wall in one tick. A record with unsafe_limits=yes has the
- * limit 0, which is no limit, and so has a type of the game. */
-#define PUSH_SPEED_LIMIT 1.0f
+/* The speeds that a mod can give a thing, in meters for each tick. A push of an action moves the whole body, and at 200 m/s a player already flies
+ * 200 meters. A bullet or a shot moves one part (a bone, a gun, a corner of a vehicle), and the bonds share the speed with the other parts, so a part
+ * can get more. A type of the game has the limit 0, which is no limit. */
+#define BODY_SPEED_LIMIT (100.0f / 60.0f)
+#define PART_SPEED_LIMIT 5.0f
+/* A record with unsafe_limits=yes has these limits, the highest speeds that the simulation was measured with. The bonds of a vehicle hold a corner at
+ * 100, and at 1000 its numbers are not finite any more. */
+#define UNSAFE_SPEED_LIMIT 10000.0f
+#define VEHICLE_SPEED_LIMIT 100.0f
+#define UNSAFE_TURN_LIMIT 1000.0f
+/* A shot that turns a gun by this many radians in a tick knocks its owner over. Ten times more throws the owner 30 meters. */
+#define GUN_TURN_LIMIT 100.0f
 
 /* Cut the speed after a push. A thing that was faster before the push keeps its old speed as the limit. Return the share that stays: 1 with no cut. */
 float cut_speed(vec3 *vel, const vec3 *before, float limit);
+/* The limit for a corner of a vehicle. */
+float vehicle_speed_limit(float limit);
 
 /* A whole number of points or ticks. A number past the limit gives the limit, so a sum of a few of them stays in an int. */
 #define POINTS_MAX 1000000

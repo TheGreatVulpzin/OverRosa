@@ -13,6 +13,7 @@
 #include "bonds.h"
 #include "bullets.h"
 #include "economy.h"
+#include "gun_rules.h"
 #include "humans.h"
 #include "item_mods.h"
 #include "mod_files.h"
@@ -20,7 +21,9 @@
 #include "object_types.h"
 #include "objects.h"
 #include "particles.h"
+#include "pool_queries.h"
 #include "sr_os.h"
+#include "vectors.h"
 #include "vehicle_mods.h"
 
 void x87_init(void);
@@ -461,6 +464,59 @@ static void test_trailer(void)
     vehicle_mods_reload();
 }
 
+/* Give three corners of a vehicle a speed to its center, as a bullet of a mod does, and run 40 ticks. Return the highest speed of a corner in the last
+ * tick, or -1 when a number is not finite. */
+static float hit_corners(int type, int first, float speed)
+{
+    vec3 pos = {0.0f, 50.0f, 0.0f}, vel = {0.0f, 0.0f, 0.0f}, rot[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+    const int object = createobject(type, &pos, &vel, rot, 0);
+    const Object *o = &sr_objects[object];
+    float most = 0.0f;
+    int k, step;
+
+    if (object < 0)
+        return -1.0f;
+    for (k = 0; k < 3; k++) {
+        Particle *p = &sr_particles[o->particles[(first + k) % o->num_particles]];
+
+        subtractvectors(&p->vel, &pos, &p->pos);
+        normalizevector(&p->vel, &p->vel);
+        scalevector(&p->vel, &p->vel, speed);
+    }
+    sr_data_numofstaticbonds = sr_numofbonds;
+    for (step = 0; step < 40; step++) {
+        particlesimulation();
+        objectsimulation();
+        bondsimulation2();
+    }
+    for (k = 0; k < o->num_particles && most >= 0.0f; k++) {
+        const Particle *p = &sr_particles[o->particles[k]];
+        const float now = vectorlength(&p->vel);
+
+        if (!isfinite(now) || !isfinite(p->pos.x + p->pos.y + p->pos.z))
+            most = -1.0f;
+        else if (now > most)
+            most = now;
+    }
+    deleteobject(object);
+    return most;
+}
+
+/* The two highest speeds that a mod can give a corner. */
+static void test_hits(void)
+{
+    static const float speeds[] = {PART_SPEED_LIMIT, VEHICLE_SPEED_LIMIT};
+    int i;
+
+    memset(sr_objecttypes, 0, sizeof sr_objecttypes);
+    setupobjecttypes();
+    for (i = 0; i < 2; i++) {
+        const float car = hit_corners(0, 0, speeds[i]), van = hit_corners(8, 4, speeds[i]);
+
+        check("a vehicle holds the hit of a mod", car >= 0.0f && car < speeds[i] && van >= 0.0f && van < speeds[i]);
+    }
+}
+
 int main(void)
 {
     if (!sv_record_memory_init())
@@ -480,6 +536,7 @@ int main(void)
     test_keys();
     test_custom();
     test_trailer();
+    test_hits();
     if (failures == 0)
         puts("vehicle mods tests passed");
     return failures == 0 ? 0 : 1;

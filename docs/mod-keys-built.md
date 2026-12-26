@@ -2,7 +2,7 @@
 
 `overrosa_keys` makes this page from the table of the readers. Do not edit it by hand. [mod-keys.md](mod-keys.md) has the keys that are planned too.
 
-A key with the side "server" does not go to a client. A key with no standard value is empty or 0 when a section does not have it.
+A key with the side "server" does not go to a client. A key with no standard value is empty or 0 when a section does not have it. A mod with `unsafe_limits=yes` can go past a limit with the mark "open".
 
 ## type=item
 
@@ -11,7 +11,7 @@ An item: a gun, a magazine or a thing for the hands.
 | Key | Value | Standard | Side | What it does |
 | --- | --- | --- | --- | --- |
 | `title` | 1 to 31 printable ASCII characters |  | both | The name that a player sees. With no key it is the name of the section |
-| `mass` | a mass from 0.001kg to 1000kg | needed | both | The weight |
+| `mass` | a mass from 0.001kg to 1000kg (open) | needed | both | The weight |
 | `size` | three numbers x, y, z from 0.001m to 32m | needed | both | Width, height, length |
 | `model` | a file name with no space, folder or extension or overrosa:name |  | both | The model. A model of the game also brings its picture |
 | `texture` | a file name with no space, folder or extension |  | both | The picture of the model |
@@ -20,7 +20,7 @@ An item: a gun, a magazine or a thing for the hands.
 | `keep_when_empty` | yes or no | no | server | An item with no use left stays, and an action with consume=yes fails. With no the item goes away |
 | `fits_in` | 1 to 16 item names with commas between them, or none |  | both | The items that this item goes into |
 | `gun.bullet` | bullet name, mod:name, overrosa:name or none |  | both | The bullet. This key makes the item a gun |
-| `gun.bullet_speed` | a speed from 0m/s to 6000m/s |  | both | The speed of the bullet |
+| `gun.bullet_speed` | a speed from 0m/s to 6000m/s (open) |  | both | The speed of the bullet |
 | `gun.bullet_origin` | center or muzzle | center | both | Where the bullet starts. A bullet from the muzzle can start behind a thin wall |
 | `gun.fire_mode` | auto, semi or burst | auto | both | One press fires until the release, one shot, or one burst |
 | `gun.fire_delay` | a time from 0s to 10s |  | both | The time between two shots, or between two bursts |
@@ -28,14 +28,14 @@ An item: a gun, a magazine or a thing for the hands.
 | `gun.burst_count` | a whole number from 1 to 16 | 3 | both | The shots of a burst |
 | `gun.burst_delay` | a time from 17ms to 10s | 4 | both | The time between two shots of a burst |
 | `gun.pellets` | a whole number from 1 to 16 | 1 | both | The bullets of one shot. They use one round |
-| `gun.spread` | a number from 0 to 1 |  | both | How far a shot can go from the line: 0.05 is 5 cm after one meter |
-| `gun.spread_growth` | a number from 0 to 1 |  | both | What each shot adds to the spread |
-| `gun.spread_max` | a number from 0 to 1 | 1 | both | The largest spread |
+| `gun.spread` | a number from 0 to 1 (open) |  | both | How far a shot can go from the line: 0.05 is 5 cm after one meter |
+| `gun.spread_growth` | a number from 0 to 1 (open) |  | both | What each shot adds to the spread |
+| `gun.spread_max` | a number from 0 to 1 (open) | 1 | both | The largest spread |
 | `gun.spread_recovery` | a number from 0 to 1 | 0.1 | both | How much of the added spread goes away in one second |
-| `gun.moving_spread_scale` | a number from 0 to 10 | 1 | both | The spread of a player that walks or runs. 1 is no change |
-| `gun.recoil` | a number from 0 to 10 | 1 | both | The push on the gun. 1 is normal |
-| `gun.recoil_up` | a number from 0 to 10 |  | both | How much the push turns the muzzle up |
-| `gun.recoil_side` | a number from 0 to 10 |  | both | How much the push turns the muzzle to a random side |
+| `gun.moving_spread_scale` | a number from 0 to 10 (open) | 1 | both | The spread of a player that walks or runs. 1 is no change |
+| `gun.recoil` | a number from 0 to 1000 (open) | 1 | both | The push on the gun. 1 is normal |
+| `gun.recoil_up` | a number from 0 to 1000 (open) |  | both | How much the push turns the muzzle up |
+| `gun.recoil_side` | a number from 0 to 1000 (open) |  | both | How much the push turns the muzzle to a random side |
 | `gun.ammo_source` | magazine, internal or none | magazine | both | Where the rounds are: in a magazine, or in the gun. With none the gun never ends |
 | `gun.capacity` | a whole number from 1 to 1000 | 1 | both | The rounds that an internal gun holds |
 | `gun.ammo_item` | item name, mod:name, overrosa:name or none |  | both | The item that fills an internal gun |
@@ -60,7 +60,7 @@ A car, a trailer or a thing that the physics moves.
 | --- | --- | --- | --- | --- |
 | `parent` | overrosa:town, overrosa:town2, overrosa:metro, overrosa:limo, overrosa:turbo, overrosa:turbo_s, overrosa:beamer, overrosa:van, overrosa:minivan, overrosa:truck, overrosa:trailer or overrosa:custom | needed | both | The vehicle that it starts from |
 | `title` | 1 to 31 printable ASCII characters |  | both | The name that a player sees. With no key it is the name of the section |
-| `mass` | a mass from 1kg to 20000kg |  | both | The weight |
+| `mass` | a mass from 1kg to 20000kg (open) |  | both | The weight |
 | `scale` | three numbers x, y, z from 0.5 to 2 | 1, 1, 1 | both | Changes the size of the parent: width, height, length |
 | `size` | three numbers x, y, z from 0.25m to 16m |  | both | The size in place of the scale |
 | `cabin` | a whole number from 1 to 5 |  | both | The shape of the cabin of a car |
@@ -80,7 +80,7 @@ A car, a trailer or a thing that the physics moves.
 | `w<n>` | 2 particle numbers, place 0 to 1, radius 0.2 to 1, mass 4 to 200, ride -1 to 1 |  | both | overrosa:custom: a wheel |
 | `s<n>` | three numbers x, y, z from -16 to 16 |  | both | overrosa:custom: a seat |
 | `traffic` | a whole number from 0 to 100 |  | server | How often the traffic uses it, next to the other vehicles of the mods. 0 is never |
-| `drive.power` | a number from 0.1 to 4 |  | both | The engine. 1 is the engine of a normal car |
+| `drive.power` | a number from 0.1 to 4 (open) |  | both | The engine. 1 is the engine of a normal car |
 | `wheel.model` | a file name with no space, folder or extension |  | both | The model of each wheel. It keeps the size of its file |
 | `wheel.texture` | a file name with no space, folder or extension |  | both | The picture of each wheel |
 | `wheel.mass` | a mass from 4kg to 200kg |  | both | The weight of one wheel |
@@ -113,20 +113,20 @@ A bullet that a gun can name.
 
 | Key | Value | Standard | Side | What it does |
 | --- | --- | --- | --- | --- |
-| `mass` | a mass from 0.0005kg to 0.1kg | needed | both | The weight. With the speed it gives the damage |
+| `mass` | a mass from 0.0005kg to 100000kg (open) | needed | both | The weight. With the speed it gives the damage |
 | `drag` | a number from 0 to 0.1 | needed | both | How the air slows it |
 | `caliber` | a length from 0.001m to 0.05m | needed | both | The width |
 | `length` | a length from 0.005m to 0.2m | needed | both | The length |
-| `damage_scale` | a number from 0 to 100 | 1 | both | The damage. 1 is the damage of the game |
-| `damage_scale.head` | a number from 0 to 100 | 1 | both | The damage to a head, on top of damage_scale. The game already does more there |
-| `damage_scale.torso` | a number from 0 to 100 | 1 | both | The damage to a torso |
-| `damage_scale.arm` | a number from 0 to 100 | 1 | both | The damage to an arm |
-| `damage_scale.leg` | a number from 0 to 100 | 1 | both | The damage to a leg |
-| `damage_scale.vehicle` | a number from 0 to 100 | 1 | both | The damage to a vehicle |
-| `stun` | a number from 0 to 100 | 3 | both | How long the target loses its balance: ticks for each point of damage. The Magnum has 6 |
+| `damage_scale` | a number from 0 to 100 (open) | 1 | both | The damage. 1 is the damage of the game |
+| `damage_scale.head` | a number from 0 to 100 (open) | 1 | both | The damage to a head, on top of damage_scale. The game already does more there |
+| `damage_scale.torso` | a number from 0 to 100 (open) | 1 | both | The damage to a torso |
+| `damage_scale.arm` | a number from 0 to 100 (open) | 1 | both | The damage to an arm |
+| `damage_scale.leg` | a number from 0 to 100 (open) | 1 | both | The damage to a leg |
+| `damage_scale.vehicle` | a number from 0 to 100 (open) | 1 | both | The damage to a vehicle |
+| `stun` | a number from 0 to 100 (open) | 3 | both | How long the target loses its balance: ticks for each point of damage. The Magnum has 6 |
 | `bleed_chance` | a number from 0 to 1 |  | both | The chance that the target bleeds. With no key a harder hit bleeds more often |
-| `push` | a number from 0 to 10 | 1 | both | The push on the target. 1 is normal |
-| `gravity` | a number from -2 to 4 | 1 | both | How the bullet falls. 1 is the gravity of the game |
+| `push` | a number from 0 to 1000 (open) | 1 | both | The push on the target. 1 is normal |
+| `gravity` | a number from -2 to 4 (open) | 1 | both | How the bullet falls. 1 is the gravity of the game |
 | `lifetime` | a time from 100ms to 30s | 10s | both | The end of the flight |
 | `<event>_effect` | effect name, mod:name, overrosa:name or none |  | both | The effect that starts when the event happens |
 | `point.<name>` | three numbers x, y, z from -32m to 32m |  | both | A place on the thing, from its center: right, up, back |
@@ -180,23 +180,23 @@ Something that happens in the game.
 | `next` | action name, mod:name, overrosa:name or none |  | server | The action that runs after it, when it works |
 | `fail_action` | action name, mod:name, overrosa:name or none |  | server | The action that runs when it fails |
 | `fail_effect` | effect name, mod:name, overrosa:name or none |  | server | What the players see and hear when it fails |
-| `range` | a length from 0m to 100m | 3m | server | How far target=aim reaches |
-| `radius` | a length from 0.5m to 100m | 5m | server | How far target=nearby and a blast reach |
+| `range` | a length from 0m to 100m (open) | 3m | server | How far target=aim reaches |
+| `radius` | a length from 0.5m to 100m (open) | 5m | server | How far target=nearby and a blast reach |
 | `amount` | a whole number from -1000000 to 1000000 |  | server | Health, money or uses. A refill with no key fills the item |
 | `stop_bleeding` | yes or no | no | server | A heal also ends the bleeding |
 | `revive` | yes or no | no | server | A heal also works on a player with no health left |
-| `damage` | a whole number from 0 to 10000 |  | server | Points of health. In a blast it is the damage in the center |
-| `damage.head` | a whole number from 0 to 10000 |  | server | The damage for a hit on the head, in place of damage |
-| `damage.torso` | a whole number from 0 to 10000 |  | server | The damage for a hit on the torso |
-| `damage.arm` | a whole number from 0 to 10000 |  | server | The damage for a hit on an arm |
-| `damage.leg` | a whole number from 0 to 10000 |  | server | The damage for a hit on a leg |
-| `damage.vehicle` | a whole number from 0 to 10000 |  | server | The damage to a vehicle |
+| `damage` | a whole number from 0 to 10000 (open) |  | server | Points of health. In a blast it is the damage in the center |
+| `damage.head` | a whole number from 0 to 10000 (open) |  | server | The damage for a hit on the head, in place of damage |
+| `damage.torso` | a whole number from 0 to 10000 (open) |  | server | The damage for a hit on the torso |
+| `damage.arm` | a whole number from 0 to 10000 (open) |  | server | The damage for a hit on an arm |
+| `damage.leg` | a whole number from 0 to 10000 (open) |  | server | The damage for a hit on a leg |
+| `damage.vehicle` | a whole number from 0 to 10000 (open) |  | server | The damage to a vehicle |
 | `bleed_chance` | a number from 0 to 1 |  | server | The chance that the target bleeds |
-| `stun` | a number from 0 to 100 |  | server | How long the target loses its balance: ticks for each point of damage |
-| `push` | a speed from 0m/s to 100m/s |  | server | The speed that a person gets, away from the place. A heavier thing gets less |
+| `stun` | a number from 0 to 100 (open) |  | server | How long the target loses its balance: ticks for each point of damage |
+| `push` | a speed from 0m/s to 100m/s (open) |  | server | The speed that a person gets, away from the place. A heavier thing gets less |
 | `entity` | entity name, mod:name, overrosa:name or none |  | server | The item or the vehicle that it makes, gives, takes or removes |
 | `count` | a whole number from 1 to 100 | 1 | server | How many |
-| `speed` | a speed from 0m/s to 1000m/s |  | server | The speed of a thing that it launches |
+| `speed` | a speed from 0m/s to 1000m/s (open) |  | server | The speed of a thing that it launches |
 | `spread` | a number from 0 to 1 |  | server | How far the direction can change |
 | `time` | a time from 17ms to 3600s |  | server | How long a wait takes |
 | `progress_text` | 1 to 47 printable ASCII characters |  | server | The user sees a bar with this text while the wait runs |

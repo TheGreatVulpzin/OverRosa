@@ -78,8 +78,12 @@ static float shot_spread(const ItemType *type, const GunRules *rules, const GunS
 
 /* The push of a shot also turns the gun: a negative turn around its right axis moves the muzzle up, and a turn around its up axis
  * moves it to a side. */
-static void turn_gun(Item *it, float up, float side)
+static void turn_gun(Item *it, float up, float side, float limit)
 {
+    if (limit > 0.0f) {
+        up = up > limit ? limit : up;
+        side = side > limit ? limit : side < -limit ? -limit : side;
+    }
     scaleaddvectors(&it->ang_momentum, &it->ang_momentum, &it->rot[0], -up * it->inertia.x);
     scaleaddvectors(&it->ang_momentum, &it->ang_momentum, &it->rot[1], side * it->inertia.y);
 }
@@ -111,7 +115,7 @@ static void gun_shot(Item *it, int item, const ItemType *type, Human *hu)
     it->vel.z = (float)(k * it->rot[2].z + it->vel.z);
     k *= cut_speed(&it->vel, &before, rules->speed_limit);
     if (rules->recoil_up != 0.0f || rules->recoil_side != 0.0f)
-        turn_gun(it, k * rules->recoil_up, k * rules->recoil_side * getrandomfloat());
+        turn_gun(it, k * rules->recoil_up, k * rules->recoil_side * getrandomfloat(), rules->turn_limit);
     if (rules->bullet_origin == GUN_FROM_MUZZLE) {
         item_point(&muzzle, it, &type->muzzle);
     } else {

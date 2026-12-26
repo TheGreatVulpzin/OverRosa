@@ -123,24 +123,24 @@ static void test_unsafe(void)
 
     texts[0] = head;
     texts[1] = "id=b\nversion=1\n";
-    texts[2] = "[ball]\ntype=bullet\nparent=overrosa:magnum_bullet\nmass=100000kg\npush=2\n";
-    texts[3] = "[child]\ntype=bullet\nparent=a:ball\n[own]\ntype=bullet\nparent=overrosa:magnum_bullet\nmass=100000kg\n"
+    texts[2] = "[ball]\ntype=bullet\nparent=overrosa:magnum_bullet\nmass=200000kg\npush=2\n";
+    texts[3] = "[child]\ntype=bullet\nparent=a:ball\n[own]\ntype=bullet\nparent=overrosa:magnum_bullet\nmass=200000kg\n"
                "[plain]\ntype=bullet\nparent=overrosa:magnum_bullet\n[more]\ntype=patch\npatch=a:ball\npush*=2\n";
     build = build_two();
-    check("unsafe: a bullet of 100 tons", bullet_catalog_build(&bullets, build->client.bytes, build->client.length) == 3 && bullets.issue_count == 0 &&
-                                              bullets.entries[0].unsafe == 1 && bullets.entries[0].record.mass == 100000.0f && bullets.entries[0].record.push == 4.0f);
-    check("unsafe: the log has each value past its limit", build->warnings.count == 1 && has(&build->warnings, ":4: [ball] mass: \"100000kg\" for a:ball exceeds the limit (a mass from "));
-    check("unsafe: another mod keeps its limits", build->issues.count == 1 && has(&build->issues, "[own] mass: invalid value \"100000kg\""));
-    check("unsafe: a child has the mark of its parent", bullets.entries[1].unsafe == 1 && bullets.entries[1].record.mass == 100000.0f);
+    check("unsafe: a bullet of 200 tons", bullet_catalog_build(&bullets, build->client.bytes, build->client.length) == 3 && bullets.issue_count == 0 &&
+                                              bullets.entries[0].unsafe == 1 && bullets.entries[0].record.mass == 200000.0f && bullets.entries[0].record.push == 4.0f);
+    check("unsafe: the log has each value past its limit", build->warnings.count == 1 && has(&build->warnings, ":4: [ball] mass: \"200000kg\" for a:ball exceeds the limit (a mass from "));
+    check("unsafe: another mod keeps its limits", build->issues.count == 1 && has(&build->issues, "[own] mass: invalid value \"200000kg\""));
+    check("unsafe: a child has the mark of its parent", bullets.entries[1].unsafe == 1 && bullets.entries[1].record.mass == 200000.0f);
     check("unsafe: the other records have no mark", bullets.entries[2].unsafe == 0);
     mod_build_free(build);
 
-    texts[2] = "[ball]\ntype=patch\npatch=overrosa:magnum_bullet\nmass*=1000000\n";
+    texts[2] = "[ball]\ntype=patch\npatch=overrosa:magnum_bullet\nmass*=100000000\n";
     texts[3] = "[x]\ntype=bullet\nparent=overrosa:magnum_bullet\ncaliber=8cm\n[y]\ntype=bullet\nparent=overrosa:magnum_bullet\nunsafe_limits=yes\n";
     build = build_two();
     check("unsafe: a patch of the game", bullet_catalog_build(&bullets, build->server.bytes, build->server.length) == 0 && bullets.issue_count == 0 &&
                                              bullet_catalog_entry(&bullets, 3) != NULL && bullet_catalog_entry(&bullets, 3)->unsafe == 1 &&
-                                             bullet_catalog_entry(&bullets, 3)->record.mass > 15000.0f);
+                                             bullet_catalog_entry(&bullets, 3)->record.mass > 1500000.0f);
     check("unsafe: it is no key of a section", has(&build->issues, "[y] unknown key \"unsafe_limits\""));
     mod_build_free(build);
 

@@ -4,7 +4,7 @@ Status: the keys for `docs/mod-design.md` (2026-12-24). The owner accepted the n
 
 How to read a table:
 
-- `0..1` in the column Value is the limit of a number. The limits are first values, and a measurement can change them.
+- `0..1` in the column Value is the limit of a number. The limits are first values, and a measurement can change them. `unsafe_limits=yes` takes some of them away (section 1).
 - "name" is a record of the mod, of another mod (`<mod id>:<name>`) or of the game (`overrosa:<name>`).
 - "list" is more than one value with commas.
 - A key with no default says so with **needed**.
@@ -26,6 +26,24 @@ How to read a table:
 | `after` | list of mod ids | The order only |
 | `capabilities` | list | What the scripts of the mod may use |
 | `script_api` | `1` | The version of the script API |
+| `unsafe_limits` | yes, no | `yes`: the mod can go past the limits of play. The default is `no` |
+
+`unsafe_limits=yes` is for a mod that wants a result that the game cannot promise, such as a joke gun that throws its owner out of the city.
+
+- It opens the limits of recoil, push, mass, damage, spread, speed, engine power and the range of an action. `docs/mod-keys-built.md` marks these keys with "open".
+- It also raises the cut of the final speed. A value can be large in both cases, and the game cuts what the thing gets:
+
+  | What gets the speed | `no` | `yes` |
+  | --- | --- | --- |
+  | A body, from the push of an action | 100 m/s | 600000 m/s |
+  | A part of a body or a gun, from a bullet or a shot | 300 m/s | 600000 m/s |
+  | A corner of a vehicle, from a bullet | 300 m/s | 6000 m/s |
+  | The turn of a gun, from a shot | 100 radians for each tick | 1000 radians for each tick |
+
+  Above 6000 m/s the simulation of a vehicle breaks, so this limit always stays.
+- It does not open a count, a size of a text or a file, or a limit of an effect. A number that is not finite is always an error.
+- The owner of a server must agree with `allow_unsafe_limits=yes` in `overrosa/host.ini`. If not, the mod does not load. A local game needs only the key of the mod.
+- The log has a warning for each value past its limit.
 
 The options of the mod are also in `mod.ini`. Each one is a section `[option.<name>]`. A mod has at most 32 options, and `mod.ini` has at most 64 KB.
 
@@ -168,13 +186,13 @@ A patch takes each key of the thing that it changes, with `=`, `*=`, `+=` and `-
 
 | Key | Value | Meaning |
 | --- | --- | --- |
-| `mass` | kg, 0.0005..10 | With the speed it gives the damage |
+| `mass` | kg, 0.0005..100000 | With the speed it gives the damage |
 | `drag` | 0..0.1 | How the air slows it |
 | `caliber`, `length` | m | The size |
 | `damage_scale`, `damage_scale.<part>` | 0..100 | 1 is the damage of the game. The parts are `head`, `torso`, `arm`, `leg`, `vehicle` |
 | `stun` | 0..100 | How long the target loses its balance: ticks for each point of damage. The default is 3, and the Magnum has 6 |
 | `bleed_chance` | 0..1 | The chance that the target bleeds. With no value a harder hit bleeds more often |
-| `push` | 0..10 | The push on the target |
+| `push` | 0..1000 | The push on the target. 1 is normal. One hit gives the part at most 300 m/s |
 | `penetration` | m, 0..1 | How deep it goes in a wall of a normal material |
 | `ricochet_chance` | 0..1 | The chance that it jumps off a wall |
 | `gravity` | -2..4 | 1 is the gravity of the game |
@@ -757,8 +775,8 @@ On: item.
 | `gun.spread` | 0..1 | How far a shot can go from the line, as a part of its way: `0.05` is 5 cm after one meter. It does not change with the speed of the bullet |
 | `gun.spread_growth`, `gun.spread_max`, `gun.spread_recovery` | 0..1 | What each shot adds, the limit, and how much goes away in one second |
 | `gun.moving_spread_scale` | 0..10 | The spread of a player that moves |
-| `gun.recoil` | 0..10 | The push on the gun. 1 is normal |
-| `gun.recoil_up`, `gun.recoil_side` | 0..10 | How much the push turns the muzzle up, and to a random side |
+| `gun.recoil` | 0..1000 | The push on the gun. 1 is normal, and 100 throws the player over. One shot gives the gun at most 300 m/s |
+| `gun.recoil_up`, `gun.recoil_side` | 0..1000 | How much the push turns the muzzle up, and to a random side |
 | `gun.view_recoil` | 0..10 | The part of the push that moves the view |
 | `gun.ammo_source` | magazine, internal, none | Where the rounds are. `none` never ends. |
 | `gun.capacity` | 1..1000 | The rounds of `internal` |

@@ -181,7 +181,7 @@ static void test_unsafe(void)
 
     disk_clear();
     ini("joke", "required=yes\nunsafe_limits=yes\n");
-    disk_text("mods/joke/content/all.ini", "[ball]\ntype=bullet\nparent=overrosa:magnum_bullet\nmass=100000kg\n");
+    disk_text("mods/joke/content/all.ini", "[ball]\ntype=bullet\nparent=overrosa:magnum_bullet\nmass=200000kg\n");
     ini("lib", "required=yes\nrequires=joke\n");
     disk_text("mods/lib/content/all.ini", "[plain]\ntype=bullet\nparent=overrosa:magnum_bullet\n");
     host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 1, &choices);
@@ -192,8 +192,8 @@ static void test_unsafe(void)
     choices.allow_unsafe_limits = 1;
     host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 1, &choices);
     check("unsafe: the owner takes it", catalog.mod_count == 2 && catalog.issue_count == 0 && catalog.records != NULL &&
-                                            strstr(catalog.records->client.bytes, "unsafe_limits=yes\nmass=100000kg\n") != NULL);
-    check("unsafe: the log has the value", catalog.warning_count == 1 && strstr(catalog.warnings[0], "[ball] mass: \"100000kg\" for joke:ball exceeds the limit (") != NULL);
+                                            strstr(catalog.records->client.bytes, "unsafe_limits=yes\nmass=200000kg\n") != NULL);
+    check("unsafe: the log has the value", catalog.warning_count == 1 && strstr(catalog.warnings[0], "[ball] mass: \"200000kg\" for joke:ball exceeds the limit (") != NULL);
     host_catalog_free(&catalog);
 }
 

@@ -560,7 +560,15 @@ static int finite(const vec3 *v)
     return isfinite(v->x) && isfinite(v->y) && isfinite(v->z);
 }
 
-/* Numbers of a joke: the speed has an end, a sum of damage never turns around, and unsafe_limits takes the end of the speed away. */
+/* The turn of the gun up, in radians for each tick. */
+static float gun_turn(void)
+{
+    const Item *it = &sr_items[GUN];
+
+    return (float)fabs((it->ang_momentum.x * it->rot[0].x + it->ang_momentum.y * it->rot[0].y + it->ang_momentum.z * it->rot[0].z) / it->inertia.x);
+}
+
+/* Numbers of a joke: the speed has an end, a sum of damage never turns around, and the air never turns a bullet back. */
 static void test_huge_numbers(void)
 {
     static const vec3 zero = {0.0f, 0.0f, 0.0f};
@@ -568,26 +576,39 @@ static void test_huge_numbers(void)
     BulletRules rules = *bullet_rules(1);
     GunRules gun = new_gun();
     vec3 vel = {3.0f, 0.0f, 0.0f}, before = {2.0f, 0.0f, 0.0f};
-    float cut, free_speed;
+    float cut, free_speed, cut_turn, free_turn;
     int h, i;
 
     check("a slow thing keeps its speed", cut_speed(&vel, &before, 3.0f) == 1.0f && vel.x == 3.0f);
     check("a push has a limit", cut_speed(&vel, &before, 1.5f) == 2.0f / 3.0f && vel.x == 2.0f);
     vel.x = 9.0f;
     check("0 is no limit", cut_speed(&vel, &before, 0.0f) == 1.0f && vel.x == 9.0f);
+    check("a corner of a vehicle has its own limit", vehicle_speed_limit(UNSAFE_SPEED_LIMIT) == VEHICLE_SPEED_LIMIT && vehicle_speed_limit(1.0f) == 1.0f &&
+                                                        vehicle_speed_limit(0.0f) == 0.0f);
     check("points have a limit", whole_points(1e30) == POINTS_MAX && whole_points(-1e30) == -POINTS_MAX && whole_points(7.9) == 7);
 
+    type.drag = 0.1f;
+    bullettype_set_mod(0, &type);
+    vel.x = 0.0f;
+    vel.y = 1000.0f;
+    before.y = 5000.0f;
+    sr_numofbullets = 0;
+    createbullet(NEW_BULLET, &before, &vel, -1);
+    for (i = 0; i < 20; i++)
+        bulletsimulation();
+    check("the air stops a fast bullet", finite(&sr_bullets[0].vel) && vectorlength(&sr_bullets[0].vel) < 1.0f && sr_bullets[0].pos.y > 4990.0f);
+    type.drag = bullettype_get(1)->drag;
     type.mass = 100000.0f;
     bullettype_set_mod(0, &type);
     for (i = 0; i < PART_COUNT; i++)
         rules.damage[i] = 1e9f;
     rules.push = 1000.0f;
     rules.stun = 1e9f;
-    rules.speed_limit = PUSH_SPEED_LIMIT;
+    rules.speed_limit = PART_SPEED_LIMIT;
     bullet_rules_set(NEW_BULLET, &rules);
     h = hit_human(NEW_BULLET, &zero, 2);
     check("a huge damage kills", sr_humans[h].health < 0 && sr_humans[h].stun_timer == POINTS_MAX);
-    check("a huge push has the speed of the limit", finite(&sr_humans[h].bones[2].vel) && vectorlength(&sr_humans[h].bones[2].vel) <= PUSH_SPEED_LIMIT * 1.001f &&
+    check("a huge push has the speed of the limit", finite(&sr_humans[h].bones[2].vel) && vectorlength(&sr_humans[h].bones[2].vel) <= PART_SPEED_LIMIT * 1.001f &&
                                                         finite(&sr_humans[h].bones[2].ang_momentum));
     rules.speed_limit = 0.0f;
     bullet_rules_set(NEW_BULLET, &rules);
@@ -595,20 +616,26 @@ static void test_huge_numbers(void)
     check("with no limit the push is whole", vectorlength(&sr_humans[h].bones[2].vel) > 1000.0f);
 
     gun.recoil = 1e6f;
-    gun.speed_limit = PUSH_SPEED_LIMIT;
+    gun.recoil_up = 1e6f;
+    gun.turn_limit = GUN_TURN_LIMIT;
+    gun.speed_limit = PART_SPEED_LIMIT;
     gun_rules_set(NEW_GUN, &gun);
     set_scene(NEW_GUN, -1);
     sr_items[GUN].ammo = 1;
     run(3, 1);
     cut = vectorlength(&sr_items[GUN].vel);
+    cut_turn = gun_turn();
     gun.speed_limit = 0.0f;
+    gun.turn_limit = 0.0f;
     gun_rules_set(NEW_GUN, &gun);
     set_scene(NEW_GUN, -1);
     sr_items[GUN].ammo = 1;
     run(3, 1);
     free_speed = vectorlength(&sr_items[GUN].vel);
-    printf("recoil %g and %g\n", cut, free_speed);
-    check("the recoil has the speed of the limit", cut > PUSH_SPEED_LIMIT * 0.5f && cut <= PUSH_SPEED_LIMIT * 1.1f && free_speed > PUSH_SPEED_LIMIT * 100.0f);
+    free_turn = gun_turn();
+    printf("recoil %g and %g, turn %g and %g\n", cut, free_speed, cut_turn, free_turn);
+    check("the recoil has the speed of the limit", cut > PART_SPEED_LIMIT * 0.5f && cut <= PART_SPEED_LIMIT * 1.1f && free_speed > PART_SPEED_LIMIT * 100.0f);
+    check("the turn has a limit", cut_turn > GUN_TURN_LIMIT * 0.5f && cut_turn <= GUN_TURN_LIMIT * 1.1f && free_turn > GUN_TURN_LIMIT * 100.0f);
 }
 
 int main(void)

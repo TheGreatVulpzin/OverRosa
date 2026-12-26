@@ -106,7 +106,8 @@ static void set_gun_rules(int type, const ItemRecord *r, const char *mod, int un
     rules.recoil = gun->recoil;
     rules.recoil_up = gun->recoil_up;
     rules.recoil_side = gun->recoil_side;
-    rules.speed_limit = unsafe ? 0.0f : PUSH_SPEED_LIMIT;
+    rules.speed_limit = unsafe ? UNSAFE_SPEED_LIMIT : PART_SPEED_LIMIT;
+    rules.turn_limit = unsafe ? UNSAFE_TURN_LIMIT : GUN_TURN_LIMIT;
     rules.ammo_source = gun->ammo_source;
     rules.capacity = gun->capacity;
     /* An ammo that is not there fills nothing. */
@@ -123,7 +124,7 @@ static void set_gun_rules(int type, const ItemRecord *r, const char *mod, int un
 static void set_bullet_rules(int type, const BulletRecord *r, int unsafe)
 {
     BulletRules rules = {{r->damage_head, r->damage_torso, r->damage_arm, r->damage_leg, r->damage_vehicle},
-                         r->stun, r->bleed_chance, r->push, r->gravity, r->lifetime, unsafe ? 0.0f : PUSH_SPEED_LIMIT};
+                         r->stun, r->bleed_chance, r->push, r->gravity, r->lifetime, unsafe ? UNSAFE_SPEED_LIMIT : PART_SPEED_LIMIT};
     int i;
 
     for (i = 0; i < PART_COUNT; i++)

@@ -35,6 +35,7 @@ The server also checks every file of every mod with the rules that the client us
 | `refusal` | plain text, at most 128 characters | The reason that a refused client sees. |
 | `connections` | 1 to 256 (default 64) | The most HTTP connections at the same time. |
 | `connections_per_ip` | 1 to 256 (default 16) | The most HTTP connections from one IP address. |
+| `allow_unsafe_limits` | `yes`, `no` (default) | `yes`: the server takes a mod with `unsafe_limits=yes` in its `mod.ini`. Such a mod can throw players out of the city or kill them with one shot. With `no` the mod stays out, and the log says so. |
 | `welcome_sound` | a key `<mod id>:<name>` | A new sound of a mod that each client hears 2 seconds after it joins the game. |
 | `welcome_message` | printable ASCII, at most 47 characters | A message on the screen of each client for 8 seconds. |
 | `welcome_icon` | a key `<mod id>:<name>` | A new picture of a mod as an icon, for 8 seconds. |
