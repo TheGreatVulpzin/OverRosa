@@ -6,6 +6,7 @@
 #include "input/bindings.h"
 #include "render/text.h"
 #include "gun_rules.h"
+#include "options.h"
 #include "sr_runtime.h"
 #include "render/world_view.h"
 
@@ -26,9 +27,40 @@ enum {
     HUD_STATE_NONE = 0
 };
 
+#define HELP_HINT "Press F1 to toggle help"
+
 /* Write one help line at a row. The names of the keys go after the row. */
 #define help_line(text, y, ...) \
     drawtext(text, (float)HELP_X, y, (float)HELP_SIZE, HELP_FLAGS, 1.0f, 1.0f, 1.0f, 1.0f, ##__VA_ARGS__)
+
+#ifdef SR_CLIENT_NATIVE
+#define HINT_MS 60000u
+#define FRAME_MS_MAX 250u /* a longer gap is a load or a menu, and not play */
+
+int cl_help_hint_shown = 1;
+
+void help_hint_end(void)
+{
+    if (cl_help_hint_shown == 1)
+        return;
+    cl_help_hint_shown = 1;
+    loadsaveoptions(1);
+}
+
+void help_hint_draw(void)
+{
+    static uint32_t last_ms, seen_ms;
+    const uint32_t now = SDL_GetTicks(), gap = now - last_ms;
+
+    last_ms = now;
+    if (cl_help_hint_shown == 1 || g_view_player == NO_HUMAN)
+        return;
+    help_line(HELP_HINT, (float)HELP_FIRST_Y);
+    seen_ms += gap < FRAME_MS_MAX ? gap : FRAME_MS_MAX;
+    if (seen_ms >= HINT_MS)
+        help_hint_end();
+}
+#endif
 
 /* Tell if the item is a gun. */
 static int item_is_gun(int item)
@@ -91,7 +123,7 @@ void __cdecl drawhelp(void)
     if (player == NO_HUMAN)
         return;
     human = sr_players[player].human_id;
-    help_line("Press F1 to toggle help", (float)HELP_FIRST_Y);
+    help_line(HELP_HINT, (float)HELP_FIRST_Y);
     y = (float)HELP_SECOND_Y;
     if (human == NO_HUMAN)
         return;
