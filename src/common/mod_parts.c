@@ -58,9 +58,9 @@ const ModKey mod_part_gun[26] = {
     {"gun.show_ammo", MOD_KEY_YES_NO, MOD_UNIT_NONE, GUN(show_ammo), .standard = "no",
      .help = "The display shows the number of rounds in the gun, in place of the two texts"},
     {"gun.loaded_text", MOD_KEY_TEXT, MOD_UNIT_NONE, GUN(loaded_text), .flags = MOD_KEY_HIDE,
-     .help = "The text under the name of a gun with rounds. With no key it is +magazine, or loaded for an internal gun"},
+     .help = "The text under the name of a gun with rounds. With no key it is +magazine, or +ammo for an internal gun"},
     {"gun.empty_text", MOD_KEY_TEXT, MOD_UNIT_NONE, GUN(empty_text), .flags = MOD_KEY_HIDE,
-     .help = "The text under the name of an empty gun. With no key it is +empty magazine, or empty for an internal gun"},
+     .help = "The text under the name of an empty gun. With no key it is +empty magazine, or +empty ammo for an internal gun"},
 };
 
 const ModKey mod_part_wheel[5] = {
@@ -113,8 +113,8 @@ void mod_gun_texts(ModGun *gun)
 {
     const int magazine = gun->ammo_source == GUN_AMMO_MAGAZINE;
 
-    usual_text(gun->loaded_text, magazine ? "+magazine" : "loaded");
-    usual_text(gun->empty_text, magazine ? "+empty magazine" : "empty");
+    usual_text(gun->loaded_text, magazine ? "+magazine" : "+ammo");
+    usual_text(gun->empty_text, magazine ? "+empty magazine" : "+empty ammo");
 }
 
 int mod_sale_in(const ModSale *sale, const char *label)

@@ -42,8 +42,8 @@ An item: a gun, a magazine or a thing for the hands.
 | `gun.reload_count` | a whole number from 0 to 1000 |  | both | The rounds of one load of an internal gun. It loads again until it is full. 0 fills the gun in one load |
 | `gun.reload_cancel` | fire |  | both | What stops the load of an internal gun |
 | `gun.show_ammo` | yes or no | no | both | The display shows the number of rounds in the gun, in place of the two texts |
-| `gun.loaded_text` | 1 to 23 printable ASCII characters, or none |  | both | The text under the name of a gun with rounds. With no key it is +magazine, or loaded for an internal gun |
-| `gun.empty_text` | 1 to 23 printable ASCII characters, or none |  | both | The text under the name of an empty gun. With no key it is +empty magazine, or empty for an internal gun |
+| `gun.loaded_text` | 1 to 23 printable ASCII characters, or none |  | both | The text under the name of a gun with rounds. With no key it is +magazine, or +ammo for an internal gun |
+| `gun.empty_text` | 1 to 23 printable ASCII characters, or none |  | both | The text under the name of an empty gun. With no key it is +empty magazine, or +empty ammo for an internal gun |
 | `<event>_effect` | effect name, mod:name, overrosa:name or none |  | both | The effect that starts when the event happens |
 | `point.<name>` | three numbers x, y, z from -32m to 32m |  | both | A place on the thing, from its center: right, up, back |
 | `mount.<name>` | three numbers x, y, z from -32m to 32m |  | both | A place that holds another item, from the center: right, up, back. The game uses magazine |

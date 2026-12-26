@@ -157,7 +157,7 @@ static void test_bullets(void)
                                                     !strcmp(records[0].gun.loaded_text, "+magazine") && !strcmp(records[0].gun.empty_text, "+empty magazine"));
     check("the texts of an internal gun",
           parse_as(GOOD "gun.bullet=overrosa:ak47_bullet\ngun.ammo_source=internal\ngun.ammo_item=shells\ngun.empty_text=none\n", &parse) == 1 &&
-              !strcmp(records[0].gun.loaded_text, "loaded") && records[0].gun.empty_text[0] == 0);
+              !strcmp(records[0].gun.loaded_text, "+ammo") && records[0].gun.empty_text[0] == 0);
     check("an item has no keys of a bullet", parse_as(GOOD "caliber=0.008\n", &parse) == 0 && parse.issue_count == 1);
 }
 

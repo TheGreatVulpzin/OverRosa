@@ -761,7 +761,7 @@ On: item.
 | `gun.reload_count` | 0..1000 | The rounds of one load of `internal`. It loads again until the gun is full. 0 fills the gun in one load |
 | `gun.reload_cancel` | list of events | What stops the load. Built: `fire` |
 | `gun.show_ammo` | yes, no | The display shows the number of rounds in the gun, up to 254. The default is `no`, as in the game: a player sees only if the gun is empty |
-| `gun.loaded_text`, `gun.empty_text` | text, 1..23 letters, none | The text under the name of the gun with `gun.show_ammo=no`. The defaults are `+magazine` and `+empty magazine`, or `loaded` and `empty` with `internal`. `none` shows no text |
+| `gun.loaded_text`, `gun.empty_text` | text, 1..23 letters, none | The text under the name of the gun with `gun.show_ammo=no`. The defaults are `+magazine` and `+empty magazine`, or `+ammo` and `+empty ammo` with `internal`. `none` shows no text |
 | `gun.zoom` | 1..16 | The zoom while the player aims |
 | `gun.zoom_spread_scale` | 0..1 | The spread while the player aims |
 | `gun.zoom_overlay` | name of a texture | The picture over the screen while the player aims |
