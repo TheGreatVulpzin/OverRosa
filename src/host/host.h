@@ -111,6 +111,9 @@ typedef struct HostConfig {
      * value changes the records, so it counts from the next start of the server, as a change of a mod does. */
     const ModOptionValue *mod_options;
     int mod_option_count;
+    /* 1: take a mod with unsafe_limits=yes in its mod.ini. Its numbers can go past the limits that keep the physics stable, and it can break the
+     * game for everybody. 0 leaves such a mod out with an issue. A new value counts from the next start of the server. */
+    int allow_unsafe_limits;
 } HostConfig;
 
 typedef struct Host Host;

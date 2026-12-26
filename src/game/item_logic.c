@@ -90,6 +90,7 @@ static void gun_shot(Item *it, int item, const ItemType *type, Human *hu)
 {
     const GunRules *rules = gun_rules(it->type);
     GunState *state = gun_state(item);
+    const vec3 before = it->vel;
     vec3 line, v, rnd, muzzle;
     float rnd2[2];
     float speed = -type->bullet_speed;
@@ -108,6 +109,7 @@ static void gun_shot(Item *it, int item, const ItemType *type, Human *hu)
     it->vel.x = (float)(k * it->rot[2].x + it->vel.x);
     it->vel.y = (float)(it->rot[2].y * k + it->vel.y);
     it->vel.z = (float)(k * it->rot[2].z + it->vel.z);
+    k *= cut_speed(&it->vel, &before, rules->speed_limit);
     if (rules->recoil_up != 0.0f || rules->recoil_side != 0.0f)
         turn_gun(it, k * rules->recoil_up, k * rules->recoil_side * getrandomfloat());
     if (rules->bullet_origin == GUN_FROM_MUZZLE) {

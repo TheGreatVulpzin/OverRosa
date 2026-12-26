@@ -310,6 +310,28 @@ static void test_type_key(void)
     check("no type of that name", mod_type_find("ship") == NULL && mod_type_at(-1) == NULL && mod_type_at(mod_type_count()) == NULL);
 }
 
+/* unsafe_limits may open only a number, and never the limit of a list, a count of things or a text. */
+static void test_open_limits(void)
+{
+    int t, k, numbers = 1, opened = 0, kept = 1;
+
+    for (t = 0; t < mod_type_count(); t++)
+        for (k = 0; k < mod_key_count(mod_type_at(t)); k++) {
+            const ModKey *key = mod_key_at(mod_type_at(t), k, NULL);
+            ModKey room;
+            const ModKey *open = mod_key_open(key, &room);
+
+            if (open == key)
+                continue;
+            opened++;
+            numbers &= key->kind == MOD_KEY_NUMBER || key->kind == MOD_KEY_WHOLE;
+            kept &= strstr(key->name, "count") == NULL && strstr(key->name, "pellets") == NULL && open->max == MOD_NUMBER_MAX &&
+                    (key->min >= 0.0 ? open->min == key->min : open->min == -MOD_NUMBER_MAX);
+        }
+    check("the keys with open limits are numbers", numbers && opened > 20);
+    check("a count and a lowest value of 0 or more stay", kept);
+}
+
 int main(void)
 {
     test_units();
@@ -321,6 +343,7 @@ int main(void)
     test_server_keys();
     test_bullet();
     test_type_key();
+    test_open_limits();
     printf("mod keys: %d checks, %d failed\n", checks, failures);
     return failures != 0;
 }

@@ -11,6 +11,7 @@ static ModTable table_of(const ItemCatalog *catalog)
     table.entries = (void *)catalog->entries;
     table.entry_size = sizeof catalog->entries[0];
     table.record_at = offsetof(ItemCatalogEntry, record);
+    table.unsafe_at = offsetof(ItemCatalogEntry, unsafe);
     table.count = catalog->count;
     table.issues = (void *)catalog->issues;
     return table;

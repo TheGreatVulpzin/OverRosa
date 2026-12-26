@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "body_catalog.h"
+#include "bullet_catalog.h"
 #include "content_limits.h"
 #include "item_catalog.h"
 #include "records_help.h"
@@ -92,6 +93,66 @@ static void test_actions_stay(void)
                                            strstr(build->server.bytes, "use_action=") != NULL);
     check("a client gets no action and no key that names one", strstr(build->client.bytes, "action") == NULL && strstr(build->client.bytes, "heal_me") == NULL &&
                                                                   strstr(build->client.bytes, "use_effect=overrosa:smoke\n") != NULL);
+}
+
+/* Two mods with their own mod.ini in the first two texts, and one file each in the others. */
+static ModBuild *build_two(void)
+{
+    static const ModSource sources[] = {{"a", "2"}, {"b", "3"}};
+    ModBuildInput input = {0};
+    ModBuild *build;
+    int i;
+
+    input.mods = two;
+    input.mod_count = 2;
+    input.sources = sources;
+    input.source_count = texts[3] != NULL ? 2 : 1;
+    input.read = read_text;
+    build = mod_build(&input);
+    for (i = 0; getenv("RECORDS_LOG") != NULL && i < build->issues.count + build->warnings.count; i++)
+        printf("  %s\n", i < build->issues.count ? build->issues.items[i] : build->warnings.items[i - build->issues.count]);
+    return build;
+}
+
+/* unsafe_limits=yes opens the limits of the physics and of nothing else, and the mark goes with the record to every reader. */
+static void test_unsafe(void)
+{
+    static BulletCatalog bullets;
+    static const char head[] = "id=a\nversion=1\nunsafe_limits=yes\n";
+    ModBuild *build;
+
+    texts[0] = head;
+    texts[1] = "id=b\nversion=1\n";
+    texts[2] = "[ball]\ntype=bullet\nparent=overrosa:magnum_bullet\nmass=100000kg\npush=2\n";
+    texts[3] = "[child]\ntype=bullet\nparent=a:ball\n[own]\ntype=bullet\nparent=overrosa:magnum_bullet\nmass=100000kg\n"
+               "[plain]\ntype=bullet\nparent=overrosa:magnum_bullet\n[more]\ntype=patch\npatch=a:ball\npush*=2\n";
+    build = build_two();
+    check("unsafe: a bullet of 100 tons", bullet_catalog_build(&bullets, build->client.bytes, build->client.length) == 3 && bullets.issue_count == 0 &&
+                                              bullets.entries[0].unsafe == 1 && bullets.entries[0].record.mass == 100000.0f && bullets.entries[0].record.push == 4.0f);
+    check("unsafe: the log has each value past its limit", build->warnings.count == 1 && has(&build->warnings, ":4: [ball] mass: \"100000kg\" for a:ball exceeds the limit (a mass from "));
+    check("unsafe: another mod keeps its limits", build->issues.count == 1 && has(&build->issues, "[own] mass: invalid value \"100000kg\""));
+    check("unsafe: a child has the mark of its parent", bullets.entries[1].unsafe == 1 && bullets.entries[1].record.mass == 100000.0f);
+    check("unsafe: the other records have no mark", bullets.entries[2].unsafe == 0);
+    mod_build_free(build);
+
+    texts[2] = "[ball]\ntype=patch\npatch=overrosa:magnum_bullet\nmass*=1000000\n";
+    texts[3] = "[x]\ntype=bullet\nparent=overrosa:magnum_bullet\ncaliber=8cm\n[y]\ntype=bullet\nparent=overrosa:magnum_bullet\nunsafe_limits=yes\n";
+    build = build_two();
+    check("unsafe: a patch of the game", bullet_catalog_build(&bullets, build->server.bytes, build->server.length) == 0 && bullets.issue_count == 0 &&
+                                             bullet_catalog_entry(&bullets, 3) != NULL && bullet_catalog_entry(&bullets, 3)->unsafe == 1 &&
+                                             bullet_catalog_entry(&bullets, 3)->record.mass > 15000.0f);
+    check("unsafe: it is no key of a section", has(&build->issues, "[y] unknown key \"unsafe_limits\""));
+    mod_build_free(build);
+
+    /* The room of a table, a text and an effect, a number that is not finite, and a mass of 0. */
+    texts[3] = NULL;
+    texts[2] = "[a]\ntype=item\nmass=1\nsize=1,1,1\ngun.bullet=overrosa:magnum_bullet\ngun.pellets=17\n[b]\ntype=bullet\nparent=overrosa:magnum_bullet\nmass=1e30\n"
+               "[c]\ntype=bullet\nparent=overrosa:magnum_bullet\nmass=0\n[d]\ntype=bullet\nparent=overrosa:magnum_bullet\npush=inf\n"
+               "[e]\ntype=effect\ntexture=x\ncount=1000\n";
+    build = build_two();
+    check("unsafe: the other limits stay", build->count == 0 && has(&build->issues, "[a] gun.pellets") && has(&build->issues, "[b] mass") && has(&build->issues, "[c] mass") &&
+                                               has(&build->issues, "[d] push") && has(&build->issues, "[e] count"));
+    mod_build_free(build);
 }
 
 static void test_wrong_parts(void)
@@ -352,6 +413,7 @@ int main(void)
     test_owner_file();
     test_two_texts();
     test_actions_stay();
+    test_unsafe();
     test_wrong_parts();
     test_rooms();
     test_lists();

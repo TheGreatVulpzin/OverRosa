@@ -409,6 +409,9 @@ static void test_package(void)
                                                         strcmp(p.requires.items[0].id, "base.pack") == 0 && strcmp(p.requires.items[0].version, "1.2.0") == 0 &&
                                                         strcmp(p.requires.items[1].id, "lib.sounds") == 0 && p.requires.items[1].version[0] == 0);
     check("an id that the Workshop refuses gives a note", mod_package_read(odd, strlen(odd), &p) && strstr(p.note, "for the Workshop") != NULL);
+    check("unsafe_limits is yes or no", mod_package_read("id=a\nversion=1\nunsafe_limits=yes\n", 33, &p) && p.unsafe_limits == 1 && p.note[0] == 0 &&
+                                            mod_package_read("id=a\nversion=1\n", 15, &p) && p.unsafe_limits == 0 &&
+                                            strstr(wrong_of("id=a\nunsafe_limits=2\n"), "unsafe_limits: invalid value \"2\", expected yes or no") != NULL);
     check("an unknown key gives a note", mod_package_read(typo, strlen(typo), &p) && strstr(p.note, "unknown key \"conflict\", did you mean \"conflicts\"?") != NULL);
     check("wrong needs", wrong_of("id=a\nrequires=b>=1\n")[0] != 0 && wrong_of("id=a\nrequires=b 1.x\n")[0] != 0 && wrong_of("id=a\nrequires=b,\n")[0] != 0 &&
                              wrong_of("id=a\nrequires=b,b\n")[0] != 0 && wrong_of("id=a\nconflicts=b 1\n")[0] != 0 && wrong_of("id=a\nrequires=b,c,d,e,f,g,h,i,j\n")[0] != 0);

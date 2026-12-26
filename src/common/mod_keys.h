@@ -21,6 +21,9 @@
 /* The version of the format of the files of a mod: the key "format" of mod.ini. */
 #define MOD_FORMAT 2
 
+/* The key of mod.ini, and of a record in the records file, for numbers past the limits with MOD_KEY_PLAY. */
+#define MOD_UNSAFE_KEY "unsafe_limits"
+
 typedef enum ModKeyKind {
     MOD_KEY_NUMBER, /* float. With a unit: 1.5m, 400m/s, 90deg */
     MOD_KEY_WHOLE,  /* int */
@@ -45,6 +48,11 @@ typedef enum ModUnit { MOD_UNIT_NONE, MOD_UNIT_TIME, MOD_UNIT_SPEED, MOD_UNIT_LE
 #define MOD_KEY_OWN 8u    /* MOD_KEY_FILE: only a file of the same mod. For a key whose value becomes a path on the disk */
 #define MOD_KEY_PLACE 16u /* a family with <n>: the number is a place in a list with no gap, so a key is good only after the ones before it */
 #define MOD_KEY_HIDE 32u  /* MOD_KEY_TEXT: "none" is a value that shows no text. In any other text it takes the value of the parent away */
+
+#define MOD_KEY_PLAY 64u  /* the limits only keep the physics and the game stable. A mod with unsafe_limits=yes can go past them (mod_key_open) */
+
+/* The largest number of a key with no limit of its own. It keeps the numbers of the physics far from the end of a float. */
+#define MOD_NUMBER_MAX 1e9
 
 /* Read the value of a key of the kind MOD_KEY_CUSTOM. "field" is the place that the row names. "name" is the whole key, and "part" is the text
  * in the place of <name>, or an empty text. Return 1, or 0 for a wrong value. An empty "why" then gives the usual text with "expected". */
@@ -131,6 +139,10 @@ const char *mod_seen_prefix(const ModSeen *seen, const char *prefix);
 
 /* Read a value into the field of a key. Return 1, or 0 with a text in "why". */
 int mod_key_read(const ModKey *key, void *group, const char *name, const char *part, const char *value, char *why, size_t why_size);
+
+/* The row of a key for a mod with unsafe_limits=yes. A key with MOD_KEY_PLAY gets the limit MOD_NUMBER_MAX in "room", and a lowest value of 0 or
+ * more stays: no mass is 0. Any other key keeps its row. */
+const ModKey *mod_key_open(const ModKey *key, ModKey *room);
 
 /* The words after "expected" for the value of a key. */
 void mod_key_expected(const ModKey *key, char *out, size_t size);

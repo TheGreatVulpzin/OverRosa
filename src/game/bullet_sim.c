@@ -52,7 +52,7 @@ static float bullet_speed(const Bullet *b)
 /* The damage of a bullet to an object: speed times mass, with a factor for the target. */
 static int bullet_damage(const Bullet *b, double factor)
 {
-    int dmg = (int)(bullet_speed(b) * factor * b->mass * 60.0 - 2.0);
+    int dmg = whole_points(bullet_speed(b) * factor * b->mass * 60.0 - 2.0);
 
     return dmg < 1 ? 0 : dmg;
 }
@@ -60,7 +60,7 @@ static int bullet_damage(const Bullet *b, double factor)
 /* The damage after the rules of the bullet for the part that it hits. */
 static int rule_damage(const Bullet *b, int dmg, BodyPart part)
 {
-    return (int)(dmg * (double)bullet_rules(b->type)->damage[part]);
+    return whole_points(dmg * (double)bullet_rules(b->type)->damage[part]);
 }
 
 /* The bones: 0 and 1 are the torso, 2 the head, 3 to 8 the arms, and the others the legs. */
@@ -89,10 +89,10 @@ static void bullet_human_hit(Bullet *b, Hit *hit)
     Human *hu = &sr_humans[hit->human];
     Bone *bone = &hu->bones[hit->part];
     const BulletRules *rules = bullet_rules(b->type);
-    int dmg = (int)(bullet_speed(b) * 5.5 * b->mass * 60.0 - 2.0);
+    int dmg = whole_points(bullet_speed(b) * 5.5 * b->mass * 60.0 - 2.0);
     double bm;
     float k;
-    vec3 r, q;
+    vec3 r, q, before;
 
     if (dmg < 1)
         dmg = 0;
@@ -109,7 +109,7 @@ static void bullet_human_hit(Bullet *b, Hit *hit)
     hu->health -= dmg;
     if (dmg > 0 && (rules->bleed_chance < 0.0f ? (os_rand() & 0x1f) < dmg : (os_rand() & 0x3ff) < rules->bleed_chance * 1024.0))
         hu->bleeding = 1;
-    hu->stun_timer = (int)(dmg * (double)rules->stun);
+    hu->stun_timer = whole_points(dmg * (double)rules->stun);
     /* A bone takes the share of the momentum that its mass gives. The sum stays in a register. */
     bm = bone->mass * 0.125;
     k = (float)(b->mass / (bm + b->mass));
@@ -118,9 +118,11 @@ static void bullet_human_hit(Bullet *b, Hit *hit)
         hu->bones[1].vel.y = (float)(((double)(os_rand() & 7) + 4.0) / 60.0 + hu->bones[1].vel.y);
     }
     k *= rules->push;
+    before = bone->vel;
     bone->vel.x = (float)(k * b->vel.x + bone->vel.x);
     bone->vel.y = (float)(k * b->vel.y + bone->vel.y);
     bone->vel.z = (float)(k * b->vel.z + bone->vel.z);
+    k *= cut_speed(&bone->vel, &before, rules->speed_limit);
     r.x = (float)(hit->pos.x - bone->pos.x);
     r.y = (float)(hit->pos.y - bone->pos.y);
     r.z = (float)(hit->pos.z - bone->pos.z);
@@ -136,7 +138,7 @@ static void bullet_human_hit(Bullet *b, Hit *hit)
 /* The particles of a hit face get the momentum of the bullet along the normal. */
 static void bullet_push_face(const Bullet *b, const Hit *hit)
 {
-    const float push = bullet_rules(b->type)->push;
+    const BulletRules *rules = bullet_rules(b->type);
     float d = (float)((hit->normal.y * b->vel.y + hit->normal.x * b->vel.x) + hit->normal.z * b->vel.z);
     vec3 j;
     int k;
@@ -146,11 +148,13 @@ static void bullet_push_face(const Bullet *b, const Hit *hit)
     j.z = (float)(hit->normal.z * d);
     for (k = 0; k < 3; k++) {
         Particle *p = &sr_particles[hit->particle[k]];
-        float g = (float)((b->mass * hit->weight[k]) / p->mass) * push;
+        float g = (float)((b->mass * hit->weight[k]) / p->mass) * rules->push;
+        const vec3 before = p->vel;
 
         p->vel.x = (float)(p->vel.x + j.x * g);
         p->vel.y = (float)(j.y * g + p->vel.y);
         p->vel.z = (float)(p->vel.z + j.z * g);
+        cut_speed(&p->vel, &before, rules->speed_limit);
     }
 }
 

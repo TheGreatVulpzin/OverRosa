@@ -77,6 +77,7 @@ typedef struct Action {
     int effect, fail_effect, cancel_effect;
     int item_type, object_type; /* of "entity" */
     int cancels; /* bits in the order of cancel_events */
+    float speed_limit; /* what its push can give a thing (cut_speed) */
 } Action;
 
 typedef struct Task {
@@ -162,9 +163,10 @@ static int find_vehicle(const char *mod, const char *ref)
     return mod_ref_split(ref, mod, other, name, sizeof other) ? vehicle_mods_find(other, name) : NOT_SET;
 }
 
-static void read_action(Action *a, const ModTable *table, const char *mod, const ActionRecord *r)
+static void read_action(Action *a, const ModTable *table, const char *mod, const ActionRecord *r, int unsafe)
 {
     a->used = 1;
+    a->speed_limit = unsafe ? 0.0f : PUSH_SPEED_LIMIT;
     a->record = *r;
     condition_read(r->condition, &a->condition, NULL, 0);
     condition_read(r->end_condition, &a->end_condition, NULL, 0);
@@ -201,6 +203,7 @@ int actions_reload(void)
 {
     typedef struct Entry {
         char mod[MOD_NAME_SIZE];
+        int unsafe;
         ActionRecord record;
     } Entry;
     static char issues[MOD_TABLE_ISSUES][MOD_TABLE_ISSUE_SIZE];
@@ -223,6 +226,7 @@ int actions_reload(void)
     table.type = &mod_type_action;
     table.entry_size = sizeof(Entry);
     table.record_at = offsetof(Entry, record);
+    table.unsafe_at = offsetof(Entry, unsafe);
     table.issues = issues;
     table.entries = calloc((size_t)mod_type_places(&mod_type_action), sizeof(Entry));
     if (table.entries == NULL)
@@ -232,7 +236,7 @@ int actions_reload(void)
         const Entry *entry = (const Entry *)table.entries + i;
 
         if (entry->mod[0] != 0)
-            read_action(&actions[i], &table, entry->mod, &entry->record);
+            read_action(&actions[i], &table, entry->mod, &entry->record, entry->unsafe);
     }
     action_count = table.count;
     for (i = 0; i < SR_ITEMTYPE_CAPACITY; i++) {
@@ -639,16 +643,24 @@ static int heal(const ActionRecord *r, Human *hu)
     return 1;
 }
 
+static void push(vec3 *vel, const vec3 *speed, float share, float limit)
+{
+    const vec3 before = *vel;
+
+    scaleaddvectors(vel, vel, speed, share);
+    cut_speed(vel, &before, limit);
+}
+
 /* A push of a person changes the speed of the whole body. */
-static void push_human(Human *hu, const vec3 *speed)
+static void push_human(Human *hu, const vec3 *speed, float limit)
 {
     int k;
 
     for (k = 0; k < (int)(sizeof hu->bones / sizeof hu->bones[0]); k++)
-        addvectors(&hu->bones[k].vel, &hu->bones[k].vel, speed);
+        push(&hu->bones[k].vel, speed, 1.0f, limit);
 }
 
-static void push_object(Object *o, const vec3 *speed)
+static void push_object(Object *o, const vec3 *speed, float limit)
 {
     float mass = 0.0f, share;
     int k;
@@ -657,17 +669,18 @@ static void push_object(Object *o, const vec3 *speed)
         mass += sr_particles[o->particles[k]].mass;
     share = mass > PERSON_MASS ? PERSON_MASS / mass : 1.0f;
     for (k = 0; k < o->num_particles; k++)
-        scaleaddvectors(&sr_particles[o->particles[k]].vel, &sr_particles[o->particles[k]].vel, speed, share);
+        push(&sr_particles[o->particles[k]].vel, speed, share, limit);
 }
 
-static void push_item(Item *it, const vec3 *speed)
+static void push_item(Item *it, const vec3 *speed, float limit)
 {
-    addvectors(&it->vel, &it->vel, speed);
+    push(&it->vel, speed, 1.0f, limit);
     it->at_rest = 0;
 }
 
-static int hurt_human(const ActionRecord *r, const Context *c, int human, int damage, const vec3 *speed)
+static int hurt_human(const Action *a, const Context *c, int human, int damage, const vec3 *speed)
 {
+    const ActionRecord *r = &a->record;
     Human *hu = &sr_humans[human];
 
     if (hu->player_id != -1 && sr_players[hu->player_id].godmode != 0)
@@ -677,11 +690,11 @@ static int hurt_human(const ActionRecord *r, const Context *c, int human, int da
         hu->health -= damage;
         if ((os_rand() & 0x3ff) < r->bleed_chance * 1024.0)
             hu->bleeding = 1;
-        if ((int)(damage * (double)r->stun) > hu->stun_timer)
-            hu->stun_timer = (int)(damage * (double)r->stun);
+        if (whole_points(damage * (double)r->stun) > hu->stun_timer)
+            hu->stun_timer = whole_points(damage * (double)r->stun);
     }
     if (hu->vehicle_id == -1)
-        push_human(hu, speed);
+        push_human(hu, speed, a->speed_limit);
     return damage > 0 || vectorlength(speed) > 0.0f;
 }
 
@@ -689,7 +702,7 @@ static int part_damage(const ActionRecord *r, BodyPart part)
 {
     const int parts[PART_COUNT] = {r->damage_head, r->damage_torso, r->damage_arm, r->damage_leg, r->damage_vehicle};
 
-    return part < PART_COUNT && parts[part] != ACTION_DAMAGE_NOT_SET ? parts[part] : r->damage;
+    return whole_points(part < PART_COUNT && parts[part] != ACTION_DAMAGE_NOT_SET ? parts[part] : r->damage);
 }
 
 static int damage(const Action *a, const Context *c, const Thing *t)
@@ -709,13 +722,13 @@ static int damage(const Action *a, const Context *c, const Thing *t)
         scalevector(&speed, &speed, r->push);
     }
     if (t->kind == THING_HUMAN)
-        return hurt_human(r, c, t->index, part_damage(r, is_other && c->hit ? c->part : PART_COUNT), &speed);
+        return hurt_human(a, c, t->index, part_damage(r, is_other && c->hit ? c->part : PART_COUNT), &speed);
     if (t->kind == THING_OBJECT) {
         const int points = part_damage(r, PART_VEHICLE);
         const int before = sr_objects[t->index].health;
 
         applydamageobject(t->index, points);
-        push_object(&sr_objects[t->index], &speed);
+        push_object(&sr_objects[t->index], &speed, a->speed_limit);
         return sr_objects[t->index].health != before || r->push > 0.0f;
     }
     return 0;
@@ -752,8 +765,9 @@ static vec3 nearest_corner(const Object *o, const vec3 *from)
     return best;
 }
 
-static void blast(const ActionRecord *r, const Context *c, const Thing *t)
+static void blast(const Action *a, const Context *c, const Thing *t)
 {
+    const ActionRecord *r = &a->record;
     vec3 center = t->pos, speed;
     float share;
     int i;
@@ -773,7 +787,7 @@ static void blast(const ActionRecord *r, const Context *c, const Thing *t)
         if (share <= 0.0f)
             continue;
         blast_speed(&speed, &center, &hu->bones[1].pos, r->push * share);
-        hurt_human(r, c, i, (int)(r->damage * (double)share + 0.5), &speed);
+        hurt_human(a, c, i, whole_points(r->damage * (double)share + 0.5), &speed);
     }
     for (i = 0; i < SR_OBJECT_CAPACITY; i++) {
         Object *o = &sr_objects[i];
@@ -785,9 +799,9 @@ static void blast(const ActionRecord *r, const Context *c, const Thing *t)
         share = blast_share(center, corner, r->radius);
         if (share <= 0.0f)
             continue;
-        applydamageobject(i, (int)(part_damage(r, PART_VEHICLE) * (double)share + 0.5));
+        applydamageobject(i, whole_points(part_damage(r, PART_VEHICLE) * (double)share + 0.5));
         blast_speed(&speed, &center, &o->pos, r->push * share);
-        push_object(o, &speed);
+        push_object(o, &speed, a->speed_limit);
     }
     for (i = 0; i < SR_ITEM_CAPACITY; i++) {
         Item *it = &sr_items[i];
@@ -798,7 +812,7 @@ static void blast(const ActionRecord *r, const Context *c, const Thing *t)
         if (share <= 0.0f)
             continue;
         blast_speed(&speed, &center, &it->pos, r->push * share);
-        push_item(it, &speed);
+        push_item(it, &speed, a->speed_limit);
     }
 }
 
@@ -1040,7 +1054,7 @@ static int apply(const Action *a, const Context *c, const Thing *t)
     switch (a->record.kind) {
     case ACTION_HEAL: return t->kind == THING_HUMAN && heal(&a->record, &sr_humans[t->index]);
     case ACTION_DAMAGE: return damage(a, c, t);
-    case ACTION_BLAST: blast(&a->record, c, t); return 1;
+    case ACTION_BLAST: blast(a, c, t); return 1;
     case ACTION_GIVE: return give(a, t);
     case ACTION_TAKE: return take(a, t);
     case ACTION_MONEY: return pay(thing_player(t), a->record.amount);

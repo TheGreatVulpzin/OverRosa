@@ -84,7 +84,7 @@ static void fill(ItemType *t, const ItemRecord *r, const char *mod)
     t->inv_inertia.z = box_inverse(t->size.x, t->size.y);
 }
 
-static void set_gun_rules(int type, const ItemRecord *r, const char *mod)
+static void set_gun_rules(int type, const ItemRecord *r, const char *mod, int unsafe)
 {
     const ModGun *gun = &r->gun;
     GunRules rules = {0};
@@ -106,6 +106,7 @@ static void set_gun_rules(int type, const ItemRecord *r, const char *mod)
     rules.recoil = gun->recoil;
     rules.recoil_up = gun->recoil_up;
     rules.recoil_side = gun->recoil_side;
+    rules.speed_limit = unsafe ? 0.0f : PUSH_SPEED_LIMIT;
     rules.ammo_source = gun->ammo_source;
     rules.capacity = gun->capacity;
     /* An ammo that is not there fills nothing. */
@@ -119,10 +120,10 @@ static void set_gun_rules(int type, const ItemRecord *r, const char *mod)
     gun_rules_set(type, &rules);
 }
 
-static void set_bullet_rules(int type, const BulletRecord *r)
+static void set_bullet_rules(int type, const BulletRecord *r, int unsafe)
 {
     BulletRules rules = {{r->damage_head, r->damage_torso, r->damage_arm, r->damage_leg, r->damage_vehicle},
-                         r->stun, r->bleed_chance, r->push, r->gravity, r->lifetime};
+                         r->stun, r->bleed_chance, r->push, r->gravity, r->lifetime, unsafe ? 0.0f : PUSH_SPEED_LIMIT};
     int i;
 
     for (i = 0; i < PART_COUNT; i++)
@@ -178,7 +179,7 @@ static void load_bullets(const char *text, size_t length)
         } else {
             bullettype_set_mod(i, &bullet);
         }
-        set_bullet_rules(number, r);
+        set_bullet_rules(number, r, bullets.entries[i].unsafe);
     }
     applied_bullets = bullets.count;
 }
@@ -224,7 +225,7 @@ int item_mods_reload(void)
         if (entry->mod[0] == 0)
             continue;
         fill(number < CONTENT_ITEM_TYPES_BASE ? change_game_type(number) : &sr_itemtypes[number], &entry->record, entry->mod);
-        set_gun_rules(number, &entry->record, entry->mod);
+        set_gun_rules(number, &entry->record, entry->mod, entry->unsafe);
         visual[i].model = mod_file_number(ASSET_KIND_MODEL, entry->mod, entry->record.model);
         visual[i].texture = mod_file_number(ASSET_KIND_TEXTURE, entry->mod, entry->record.texture);
         visual[i].magazine = take_point(&visual[i].magazine_place, entity_look_mount(&entry->record.look, "magazine")) ? &visual[i].magazine_place : NULL;

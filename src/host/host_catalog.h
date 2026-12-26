@@ -49,6 +49,7 @@ typedef struct HostChoices {
     /* The values for the options of the mods. A value that a mod does not take is a warning, and the option keeps its default. */
     const ModOptionValue *mod_options;
     int mod_option_count;
+    int allow_unsafe_limits; /* 0: a mod with unsafe_limits=yes is an issue */
 } HostChoices;
 
 typedef struct HostFile {

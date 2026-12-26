@@ -15,7 +15,8 @@
  *   ...
  *
  * Each record has its number in it, so nobody counts and the two sides cannot disagree. A client gets the text with no keys of the server
- * (MOD_KEY_SERVER). The reader of this text is tolerant, because it can come from a newer server: a type or a key that it does not know is left
+ * (MOD_KEY_SERVER). A record of a mod with unsafe_limits=yes has that line after its number, and then the reader takes its values past the limits
+ * with MOD_KEY_PLAY. The reader of this text is tolerant, because it can come from a newer server: a type or a key that it does not know is left
  * out, and a record that it cannot read does not move the others.
  */
 #ifndef SR_MOD_RECORDS_H
@@ -42,6 +43,7 @@ typedef struct ModParse {
     ModIssue *issues; /* room for "max_issues" issues */
     int max_issues;
     int issue_count; /* all the issues, also those with no room */
+    int unsafe;      /* 1: take values past the limits with MOD_KEY_PLAY */
 } ModParse;
 
 /* Read the sections of one type of a file. A good section adds a record. A bad section adds an issue and no record, and the other sections stay.
@@ -74,6 +76,7 @@ typedef struct ModTable {
     void *entries; /* room for mod_type_places(type) */
     size_t entry_size;
     size_t record_at; /* the place of the record in an entry */
+    size_t unsafe_at; /* the place of an int in an entry that gets 1 for a record with unsafe_limits, or 0 for no such int */
     int count;        /* one more than the last place that holds a record of a mod */
     int issue_count;
     char (*issues)[MOD_TABLE_ISSUE_SIZE]; /* room for MOD_TABLE_ISSUES */

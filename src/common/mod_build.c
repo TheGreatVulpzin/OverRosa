@@ -86,11 +86,12 @@ static int is_server_line(const ModType *type, const char *line)
 
 static void put_record(Work *w, const ModResolvedRecord *r, int number)
 {
-    char head[MOD_REF_SIZE + 64];
+    char head[MOD_REF_SIZE + 96];
     const char *line = r->text;
     int skip;
 
-    snprintf(head, sizeof head, "\n[%s:%s]\ntype=%s\nnumber=%d\n", r->mod, r->name, r->type->name, number);
+    snprintf(head, sizeof head, "\n[%s:%s]\ntype=%s\nnumber=%d\n%s", r->mod, r->name, r->type->name, number,
+             r->unsafe ? MOD_UNSAFE_KEY "=yes\n" : "");
     put(w, &w->out->server, &w->server_room, head, strlen(head));
     if (!r->type->server_only)
         put(w, &w->out->client, &w->client_room, head, strlen(head));
@@ -149,6 +150,7 @@ static void add_record(Work *w, const ModResolvedRecord *r, const char *file)
     }
     parse.records = record;
     parse.max = 1;
+    parse.unsafe = r->unsafe;
     /* mod_resolve gives only text that this reader takes. */
     if (mod_records_parse(r->type, &parse, r->text, r->length) == 1) {
         if (mod_name_equal(r->mod, MOD_GAME)) {
@@ -162,7 +164,7 @@ static void add_record(Work *w, const ModResolvedRecord *r, const char *file)
             ;
         if (place == start + room)
             snprintf(why, sizeof why, "too many records with type=%s (max %d)", r->type->name, room);
-        else if (w->out->server.length + r->length + MOD_REF_SIZE + 64 > CONTENT_RECORDS_MAX_BYTES)
+        else if (w->out->server.length + r->length + MOD_REF_SIZE + 96 > CONTENT_RECORDS_MAX_BYTES)
             snprintf(why, sizeof why, "too many records in all the mods (max %d MB)", CONTENT_RECORDS_MAX_BYTES >> 20);
         if (why[0] != 0) {
             message_line(at, sizeof at, r->line, r->name, why);

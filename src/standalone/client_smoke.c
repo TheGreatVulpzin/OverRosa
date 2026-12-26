@@ -91,6 +91,7 @@ static volatile LONG script_held;
 static volatile LONG script_held_request;
 enum { SCRIPT_HELD_FIRE = 256 };
 static void script_sounds_sample(void);
+static void script_motion_sample(void);
 
 /* The mouse buttons that a scenario or a script holds. */
 static unsigned held_buttons(void)
@@ -301,6 +302,7 @@ void __cdecl SDL_GL_SwapWindow(void *window)
     }
     InterlockedExchange(&script_held, InterlockedCompareExchange(&script_held_request, 0, 0));
     script_sounds_sample();
+    script_motion_sample();
     if (main_task) {
         void (*function)(void) = main_task;
 

@@ -5,6 +5,7 @@
 
 #include "bullets.h"
 #include "items.h"
+#include "vectors.h"
 
 #define TRIGGER_TICKS 2
 #define MAGNUM_TRIGGER_TICKS 6
@@ -63,6 +64,25 @@ void bullet_rules_set(int type, const BulletRules *rules)
     bullet_set[type] = rules != NULL;
     if (rules != NULL)
         bullets[type] = *rules;
+}
+
+float cut_speed(vec3 *vel, const vec3 *before, float limit)
+{
+    const float speed = vectorlength(vel), old = vectorlength(before);
+    float share;
+
+    if (limit < old)
+        limit = limit > 0.0f ? old : 0.0f;
+    if (limit <= 0.0f || speed <= limit)
+        return 1.0f;
+    share = limit / speed;
+    scalevector(vel, vel, share);
+    return share;
+}
+
+int whole_points(double value)
+{
+    return value > POINTS_MAX ? POINTS_MAX : value < -POINTS_MAX ? -POINTS_MAX : (int)value;
 }
 
 GunState *gun_state(int item)

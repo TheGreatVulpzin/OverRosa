@@ -8,6 +8,7 @@
 
 typedef struct ItemCatalogEntry {
     char mod[MOD_NAME_SIZE];
+    int unsafe; /* 1: unsafe_limits (mod_package.h) */
     ItemRecord record;
 } ItemCatalogEntry;
 

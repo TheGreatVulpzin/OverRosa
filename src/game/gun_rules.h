@@ -18,6 +18,7 @@ typedef struct GunRules {
     float spread_growth, spread_max, spread_recovery;
     float moving_spread_scale;
     float recoil, recoil_up, recoil_side;
+    float speed_limit; /* what a shot can give the gun, in meters for each tick (cut_speed) */
     int ammo_source; /* GunAmmoSource */
     int capacity;
     int ammo_item; /* an item type, or -1 */
@@ -35,6 +36,7 @@ typedef struct BulletRules {
     float bleed_chance;       /* below 0: the rule of the game */
     float push, gravity;
     int lifetime;
+    float speed_limit; /* what a hit can give a body or a vehicle, in meters for each tick (cut_speed) */
 } BulletRules;
 
 /* The rules of an item type or a bullet type. A number that no table holds gives the usual rules. */
@@ -44,6 +46,17 @@ const BulletRules *bullet_rules(int bullet_type);
 /* Put the rules of a type of a mod, or give a type its rules of the game back with NULL. */
 void gun_rules_set(int item_type, const GunRules *rules);
 void bullet_rules_set(int bullet_type, const BulletRules *rules);
+
+/* The speed that a push of a mod can give a thing. A larger one moves a thing through a wall in one tick. A record with unsafe_limits=yes has the
+ * limit 0, which is no limit, and so has a type of the game. */
+#define PUSH_SPEED_LIMIT 1.0f
+
+/* Cut the speed after a push. A thing that was faster before the push keeps its old speed as the limit. Return the share that stays: 1 with no cut. */
+float cut_speed(vec3 *vel, const vec3 *before, float limit);
+
+/* A whole number of points or ticks. A number past the limit gives the limit, so a sum of a few of them stays in an int. */
+#define POINTS_MAX 1000000
+int whole_points(double value);
 
 /* What a gun does between two ticks and has no field in Item. */
 typedef struct GunState {

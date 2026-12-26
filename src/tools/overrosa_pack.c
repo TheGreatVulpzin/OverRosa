@@ -120,6 +120,7 @@ int main(int argc, char **argv)
     int list_files = 0;
     HostCatalog *catalog;
     OfferLimits limits;
+    HostChoices choices = {0};
     EntryList mods = {NULL, 0, 0};
     int bad_files = 0;
     int i;
@@ -145,7 +146,9 @@ int main(int argc, char **argv)
         return 2;
     }
     limits = offer_default_limits();
-    host_catalog_scan_deep(catalog, &host_net_fs, root, &limits, 1, NULL);
+    /* The tool is for the author. The warnings list each value past its limit. */
+    choices.allow_unsafe_limits = 1;
+    host_catalog_scan_deep(catalog, &host_net_fs, root, &limits, 1, &choices);
     host_refs_check(catalog);
 
     host_net_fs.list(host_net_fs.context, root, collect, &mods);

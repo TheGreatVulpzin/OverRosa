@@ -160,6 +160,7 @@ HostScan *host_scan(const HostConfig *config)
     choices.override_count = config->override_count;
     choices.mod_options = config->mod_options;
     choices.mod_option_count = config->mod_option_count;
+    choices.allow_unsafe_limits = config->allow_unsafe_limits;
     host_catalog_scan_deep(&scan->catalog, config->fs, config->root, &limits, config->deep_check, &choices);
     host_bodies_build(&scan->bodies, &scan->catalog, config->fs);
     if (scan->catalog.records != NULL)

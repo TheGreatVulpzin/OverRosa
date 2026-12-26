@@ -555,6 +555,62 @@ static void test_bullets(void)
     check("the gravity and the life of a bullet", sr_bullets[0].gravity == 0.0f && sr_bullets[0].ttl == 60 && sr_bullets[1].gravity > 0.0f && sr_bullets[1].ttl == 600);
 }
 
+static int finite(const vec3 *v)
+{
+    return isfinite(v->x) && isfinite(v->y) && isfinite(v->z);
+}
+
+/* Numbers of a joke: the speed has an end, a sum of damage never turns around, and unsafe_limits takes the end of the speed away. */
+static void test_huge_numbers(void)
+{
+    static const vec3 zero = {0.0f, 0.0f, 0.0f};
+    BulletType type = *bullettype_get(1);
+    BulletRules rules = *bullet_rules(1);
+    GunRules gun = new_gun();
+    vec3 vel = {3.0f, 0.0f, 0.0f}, before = {2.0f, 0.0f, 0.0f};
+    float cut, free_speed;
+    int h, i;
+
+    check("a slow thing keeps its speed", cut_speed(&vel, &before, 3.0f) == 1.0f && vel.x == 3.0f);
+    check("a push has a limit", cut_speed(&vel, &before, 1.5f) == 2.0f / 3.0f && vel.x == 2.0f);
+    vel.x = 9.0f;
+    check("0 is no limit", cut_speed(&vel, &before, 0.0f) == 1.0f && vel.x == 9.0f);
+    check("points have a limit", whole_points(1e30) == POINTS_MAX && whole_points(-1e30) == -POINTS_MAX && whole_points(7.9) == 7);
+
+    type.mass = 100000.0f;
+    bullettype_set_mod(0, &type);
+    for (i = 0; i < PART_COUNT; i++)
+        rules.damage[i] = 1e9f;
+    rules.push = 1000.0f;
+    rules.stun = 1e9f;
+    rules.speed_limit = PUSH_SPEED_LIMIT;
+    bullet_rules_set(NEW_BULLET, &rules);
+    h = hit_human(NEW_BULLET, &zero, 2);
+    check("a huge damage kills", sr_humans[h].health < 0 && sr_humans[h].stun_timer == POINTS_MAX);
+    check("a huge push has the speed of the limit", finite(&sr_humans[h].bones[2].vel) && vectorlength(&sr_humans[h].bones[2].vel) <= PUSH_SPEED_LIMIT * 1.001f &&
+                                                        finite(&sr_humans[h].bones[2].ang_momentum));
+    rules.speed_limit = 0.0f;
+    bullet_rules_set(NEW_BULLET, &rules);
+    h = hit_human(NEW_BULLET, &zero, 2);
+    check("with no limit the push is whole", vectorlength(&sr_humans[h].bones[2].vel) > 1000.0f);
+
+    gun.recoil = 1e6f;
+    gun.speed_limit = PUSH_SPEED_LIMIT;
+    gun_rules_set(NEW_GUN, &gun);
+    set_scene(NEW_GUN, -1);
+    sr_items[GUN].ammo = 1;
+    run(3, 1);
+    cut = vectorlength(&sr_items[GUN].vel);
+    gun.speed_limit = 0.0f;
+    gun_rules_set(NEW_GUN, &gun);
+    set_scene(NEW_GUN, -1);
+    sr_items[GUN].ammo = 1;
+    run(3, 1);
+    free_speed = vectorlength(&sr_items[GUN].vel);
+    printf("recoil %g and %g\n", cut, free_speed);
+    check("the recoil has the speed of the limit", cut > PUSH_SPEED_LIMIT * 0.5f && cut <= PUSH_SPEED_LIMIT * 1.1f && free_speed > PUSH_SPEED_LIMIT * 100.0f);
+}
+
 int main(void)
 {
     if (!sv_record_memory_init())
@@ -572,6 +628,7 @@ int main(void)
     test_ammo();
     test_load_key();
     test_bullets();
+    test_huge_numbers();
     printf("%d failures\n", failures);
     return failures != 0;
 }

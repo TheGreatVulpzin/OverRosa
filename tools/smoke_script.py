@@ -188,7 +188,7 @@ def check_text(text):
             ok = bool(re.fullmatch(r"[^\s:]+:[^\s:]+", rest)) and len(rest) < 80
         elif word == "hold":
             ok = rest == "none" or (bool(rest) and all(k in KEYS for k in rest.split("+")))
-        elif word == "mark":
+        elif word in ("mark", "motion"):
             ok = bool(rest) and len(rest) < 40 and not re.search(r"[/\\: ]", rest)
         elif word == "record":
             ok = rest == "stop" or bool(re.fullmatch(r"start \d+", rest) and 1 <= int(rest.split()[1]) <= 2000)

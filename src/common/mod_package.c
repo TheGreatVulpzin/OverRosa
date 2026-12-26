@@ -18,7 +18,8 @@ static const char *const kind_words[] = {"bool", "int", "number", "text", "choic
 /* The keys at the top of mod.ini. mod_manifest.c reads the first ones. min_api is the key of an older format, and the tools of SubVulpes still
  * ask for it, so it gives no note. */
 static const char *const top_keys[] = {"id",   "name",     "version", "format",    "required", "description",  "author",     "license", "homepage",
-                                       "tags", "requires", "optional", "conflicts", "after",    "capabilities", "script_api", "min_api"};
+                                       "tags", "requires", "optional", "conflicts", "after",    "capabilities", "script_api", "min_api",
+                                       MOD_UNSAFE_KEY};
 
 typedef struct Reading {
     ModPackage *out;
@@ -449,6 +450,10 @@ static void read_top_key(Reading *r, const char *key, const char *value)
         read_needs(r, key, value, &out->after, 0);
     } else if (strcmp(key, "conflicts") == 0) {
         read_needs(r, key, value, &out->conflicts, 0);
+    } else if (strcmp(key, MOD_UNSAFE_KEY) == 0) {
+        out->unsafe_limits = mod_yes_no(value) == 1;
+        if (mod_yes_no(value) < 0)
+            wrong_value(r, key, value, MESSAGE_EXPECT_YES_NO);
     } else {
         int i;
 

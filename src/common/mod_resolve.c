@@ -51,6 +51,7 @@ typedef struct Section {
     int built;   /* "flat" is ready */
     int grouped; /* "groups" is ready */
     int removed, changed;
+    int unsafe; /* a mod with unsafe_limits=yes wrote it, its parent or a patch of it */
     int target; /* of a patch: the number of the record, or -1 for a group */
     int from;   /* the number of the parent, or -1 */
     Entries flat;
@@ -346,18 +347,21 @@ static int none_clears(const ModKey *row)
 }
 
 /* Check one value of a section against the row of its key. Return 1, or 0 with a text in "why". */
-static int check_value(const ModType *type, const Entry *e, int may_clear, char *why, size_t why_size)
+static int check_value(const ModType *type, const Entry *e, int unsafe, int may_clear, char *why, size_t why_size)
 {
     char part[MOD_NAME_SIZE], plain[MOD_LINE_MAX + 2];
     const int number = mod_key_find(type, e->key, part, sizeof part);
     size_t base = 0, i, n = 0;
     const ModKey *row = number >= 0 ? mod_key_at(type, number, &base) : NULL;
+    ModKey open;
     double value;
     char *scratch;
     int good;
 
     if (row == NULL)
         return 0;
+    if (unsafe)
+        row = mod_key_open(row, &open);
     if (e->op == '*') {
         if (!is_number(row) && row->kind != MOD_KEY_VEC3) {
             snprintf(why, why_size, "%s: *= requires a number", e->key);
@@ -764,7 +768,7 @@ static void add_section(Work *w, Section *s, const Entries *raw)
             unknown_key(w, s, &e, s->type);
             continue;
         }
-        if (s->kind == SECTION_RECORD && !is_script_key(e.key) && !check_value(s->type, &e, 1, why, sizeof why))
+        if (s->kind == SECTION_RECORD && !is_script_key(e.key) && !check_value(s->type, &e, s->unsafe, 1, why, sizeof why))
             issue(w, s, e.line, why);
         add_entry(w, &s->own, &e);
     }
@@ -793,6 +797,7 @@ static void start_section(Work *w, Section *s, int mod, int source, ModLine *lin
 
     memset(s, 0, sizeof *s);
     s->mod = mod;
+    s->unsafe = mod != GAME && w->input->packages[mod]->unsafe_limits;
     s->source = source;
     s->line = line->number;
     s->name = "";
@@ -1140,7 +1145,7 @@ static void check_patch(Work *w, int number)
                 continue;
             if (row_of(s->type, e->key) == NULL)
                 unknown_key(w, p, e, s->type);
-            else if (!check_value(s->type, e, 1, why, sizeof why))
+            else if (!check_value(s->type, e, p->unsafe, 1, why, sizeof why))
                 issue(w, p, e->line, why);
         }
     }
@@ -1188,6 +1193,16 @@ static int change_number(const ModKey *row, const char *now, const Entry *e, cha
     return 1;
 }
 
+/* Say if a value of the game is past the limits of its row. */
+static int past_limits(const ModKey *row, const char *value)
+{
+    const ModUnit unit = row->kind == MOD_KEY_TIME ? MOD_UNIT_TIME : row->unit;
+    double number;
+
+    return (row->flags & MOD_KEY_PLAY) != 0 && mod_read_number(value, unit, -MOD_NUMBER_MAX, MOD_NUMBER_MAX, &number) &&
+           (number < row->min || number > row->max);
+}
+
 /* Put one change in the values of a record. "from" is the section that has the change. */
 static void change(Work *w, const Section *s, Entries *list, const Section *from, const Entry *e)
 {
@@ -1195,7 +1210,9 @@ static void change(Work *w, const Section *s, Entries *list, const Section *from
     Entry *now = find_entry(list, e->key);
     const char *before = now != NULL ? now->value : row != NULL && row->standard != NULL ? row->standard : NULL;
     const char *value = value_for(w, row, e->value, e->mod, s->mod);
-    char number[96], why[MESSAGE_SIZE];
+    char number[96], why[MESSAGE_SIZE], expected[MESSAGE_SIZE];
+    ModKey open;
+    const ModKey *limits = row != NULL && s->unsafe ? mod_key_open(row, &open) : row;
     int over = 0, full = 0;
 
     if (e->op != '=') {
@@ -1212,7 +1229,7 @@ static void change(Work *w, const Section *s, Entries *list, const Section *from
                 snprintf(why, sizeof why, "%s: the list is too long, the last names are left out", e->key);
                 warn(w, from, e->line, why);
             }
-        } else if (before == NULL || !change_number(row, before, e, number, &over)) {
+        } else if (before == NULL || !change_number(limits, before, e, number, &over)) {
             /* A group can hold a thing with no such value. */
             if (from->kind == SECTION_PATCH && from->target < 0)
                 return;
@@ -1223,12 +1240,16 @@ static void change(Work *w, const Section *s, Entries *list, const Section *from
             value = keep(w, number);
         }
         if (over) {
-            char expected[MESSAGE_SIZE];
-
-            mod_key_expected(row, expected, sizeof expected);
+            mod_key_expected(limits, expected, sizeof expected);
             snprintf(why, sizeof why, "%s: the result for %s:%s is limited to %s, expected %.150s", e->key, mod_id(w, s->mod), s->name, value, expected);
             warn(w, from, e->line, why);
         }
+    }
+    /* The owner finds the mod that breaks the physics with this line. */
+    if (row != NULL && s->unsafe && past_limits(row, value)) {
+        mod_key_expected(row, expected, sizeof expected);
+        snprintf(why, sizeof why, "%s: \"%.40s\" for %s:%s exceeds the limit (%.120s)", e->key, value, mod_id(w, s->mod), s->name, expected);
+        warn(w, from, e->line, why);
     }
     if (from->kind == SECTION_PATCH && (before == NULL || strcmp(before, value) != 0)) {
         char text[MOD_TABLE_ISSUE_SIZE];
@@ -1336,7 +1357,8 @@ static void build(Work *w, int number)
     }
     if (s->bad)
         return;
-    change_all(w, number, &s->flat, &number, 1);
+    if (parent != NULL && parent->unsafe)
+        s->unsafe = 1;
     patches = malloc((size_t)w->section_count * sizeof *patches);
     if (patches == NULL) {
         w->failed = 1;
@@ -1347,7 +1369,9 @@ static void build(Work *w, int number)
             patches[count++] = i;
             s->changed = 1;
             s->removed = s->removed || w->sections[i].remove;
+            s->unsafe = s->unsafe || w->sections[i].unsafe;
         }
+    change_all(w, number, &s->flat, &number, 1);
     change_all(w, number, &s->flat, patches, count);
     free(patches);
     s->built = 1;
@@ -1444,6 +1468,7 @@ static void add_result(Work *w, Section *s)
     parse.max = 1;
     parse.issues = &first;
     parse.max_issues = 1;
+    parse.unsafe = s->unsafe;
     if (parse.records == NULL) {
         w->failed = 1;
         return;
@@ -1462,6 +1487,7 @@ static void add_result(Work *w, Section *s)
     r->tags = s->groups != NULL ? s->groups : "";
     r->text = text;
     r->length = used;
+    r->unsafe = s->unsafe;
 }
 
 static void read_all(Work *w)

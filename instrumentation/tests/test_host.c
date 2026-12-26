@@ -172,6 +172,31 @@ static void test_options(void)
     host_catalog_free(&catalog);
 }
 
+/* A mod that goes past the limits needs the word of the owner. */
+static void test_unsafe(void)
+{
+    HostChoices choices = {0};
+    static HostCatalog catalog;
+    OfferLimits limits = offer_default_limits();
+
+    disk_clear();
+    ini("joke", "required=yes\nunsafe_limits=yes\n");
+    disk_text("mods/joke/content/all.ini", "[ball]\ntype=bullet\nparent=overrosa:magnum_bullet\nmass=100000kg\n");
+    ini("lib", "required=yes\nrequires=joke\n");
+    disk_text("mods/lib/content/all.ini", "[plain]\ntype=bullet\nparent=overrosa:magnum_bullet\n");
+    host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 1, &choices);
+    check("unsafe: the mod stays out", catalog.mod_count == 0 && catalog.records == NULL &&
+                                           has_issue(&catalog, "joke: mod.ini: unsafe_limits: requires allow_unsafe_limits=yes in the config of the server"));
+    check("unsafe: so does a mod that needs it", has_issue(&catalog, "lib: mod.ini: requires: mod \"joke\" not found"));
+    host_catalog_free(&catalog);
+    choices.allow_unsafe_limits = 1;
+    host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 1, &choices);
+    check("unsafe: the owner takes it", catalog.mod_count == 2 && catalog.issue_count == 0 && catalog.records != NULL &&
+                                            strstr(catalog.records->client.bytes, "unsafe_limits=yes\nmass=100000kg\n") != NULL);
+    check("unsafe: the log has the value", catalog.warning_count == 1 && strstr(catalog.warnings[0], "[ball] mass: \"100000kg\" for joke:ball exceeds the limit (") != NULL);
+    host_catalog_free(&catalog);
+}
+
 static void test_scan(void)
 {
     HostCatalog catalog;
@@ -772,6 +797,7 @@ int main(void)
     test_escape();
     test_overrides();
     test_options();
+    test_unsafe();
     disk_clear();
     printf("%d checks, %d failed\n", checks, failures);
     return failures != 0;

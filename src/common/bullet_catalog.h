@@ -7,6 +7,7 @@
 
 typedef struct BulletCatalogEntry {
     char mod[MOD_NAME_SIZE];
+    int unsafe; /* 1: unsafe_limits (mod_package.h) */
     BulletRecord record;
 } BulletCatalogEntry;
 

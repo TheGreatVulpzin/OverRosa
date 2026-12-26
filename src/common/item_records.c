@@ -13,7 +13,7 @@ static const char *const hold_words[] = {"rifle", "pistol", NULL};
 /* The limits are wide enough for a real item and small enough that a wrong number cannot break the physics. */
 static const ModKey own[] = {
     {"title", MOD_KEY_TEXT, MOD_UNIT_NONE, FIELD(title), .help = "The name that a player sees. With no key it is the name of the section"},
-    {"mass", MOD_KEY_NUMBER, MOD_UNIT_MASS, FIELD(mass), .min = 0.001, .max = 1000, .flags = MOD_KEY_NEEDED, .help = "The weight"},
+    {"mass", MOD_KEY_NUMBER, MOD_UNIT_MASS, FIELD(mass), .min = 0.001, .max = 1000, .flags = MOD_KEY_PLAY | MOD_KEY_NEEDED, .help = "The weight"},
     {"size", MOD_KEY_VEC3, MOD_UNIT_LENGTH, FIELD(size), .min = 0.001, .max = 32, .flags = MOD_KEY_NEEDED, .help = "Width, height, length"},
     {"model", MOD_KEY_FILE, MOD_UNIT_NONE, FIELD(model), .flags = MOD_KEY_GAME, .target = MOD_TARGET_MODEL,
      .help = "The model. A model of the game also brings its picture"},

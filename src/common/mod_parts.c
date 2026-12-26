@@ -23,7 +23,7 @@ static const char *const reload_cancel_words[] = {"fire", NULL};
 
 const ModKey mod_part_gun[26] = {
     {"gun.bullet", MOD_KEY_NAME, MOD_UNIT_NONE, GUN(bullet), .target = MOD_TARGET_BULLET, .help = "The bullet. This key makes the item a gun"},
-    {"gun.bullet_speed", MOD_KEY_NUMBER, MOD_UNIT_SPEED, GUN(bullet_speed), .min = 0, .max = 100, .help = "The speed of the bullet"},
+    {"gun.bullet_speed", MOD_KEY_NUMBER, MOD_UNIT_SPEED, GUN(bullet_speed), .min = 0, .max = 100, .flags = MOD_KEY_PLAY, .help = "The speed of the bullet"},
     {"gun.bullet_origin", MOD_KEY_CHOICE, MOD_UNIT_NONE, GUN(bullet_origin), .words = origin_words, .standard = "center",
      .help = "Where the bullet starts. A bullet from the muzzle can start behind a thin wall"},
     {"gun.fire_mode", MOD_KEY_CHOICE, MOD_UNIT_NONE, GUN(fire_mode), .words = fire_mode_words, .standard = "auto",
@@ -34,17 +34,17 @@ const ModKey mod_part_gun[26] = {
     {"gun.burst_count", MOD_KEY_WHOLE, MOD_UNIT_NONE, GUN(burst_count), .min = 1, .max = 16, .standard = "3", .help = "The shots of a burst"},
     {"gun.burst_delay", MOD_KEY_TIME, MOD_UNIT_TIME, GUN(burst_delay), .min = 1, .max = 600, .standard = "4", .help = "The time between two shots of a burst"},
     {"gun.pellets", MOD_KEY_WHOLE, MOD_UNIT_NONE, GUN(pellets), .min = 1, .max = 16, .standard = "1", .help = "The bullets of one shot. They use one round"},
-    {"gun.spread", MOD_KEY_NUMBER, MOD_UNIT_NONE, GUN(spread), .min = 0, .max = 1,
+    {"gun.spread", MOD_KEY_NUMBER, MOD_UNIT_NONE, GUN(spread), .min = 0, .max = 1, .flags = MOD_KEY_PLAY,
      .help = "How far a shot can go from the line: 0.05 is 5 cm after one meter"},
-    {"gun.spread_growth", MOD_KEY_NUMBER, MOD_UNIT_NONE, GUN(spread_growth), .min = 0, .max = 1, .help = "What each shot adds to the spread"},
-    {"gun.spread_max", MOD_KEY_NUMBER, MOD_UNIT_NONE, GUN(spread_max), .min = 0, .max = 1, .standard = "1", .help = "The largest spread"},
+    {"gun.spread_growth", MOD_KEY_NUMBER, MOD_UNIT_NONE, GUN(spread_growth), .min = 0, .max = 1, .flags = MOD_KEY_PLAY, .help = "What each shot adds to the spread"},
+    {"gun.spread_max", MOD_KEY_NUMBER, MOD_UNIT_NONE, GUN(spread_max), .min = 0, .max = 1, .flags = MOD_KEY_PLAY, .standard = "1", .help = "The largest spread"},
     {"gun.spread_recovery", MOD_KEY_NUMBER, MOD_UNIT_NONE, GUN(spread_recovery), .min = 0, .max = 1, .standard = "0.1",
      .help = "How much of the added spread goes away in one second"},
-    {"gun.moving_spread_scale", MOD_KEY_NUMBER, MOD_UNIT_NONE, GUN(moving_spread_scale), .min = 0, .max = 10, .standard = "1",
+    {"gun.moving_spread_scale", MOD_KEY_NUMBER, MOD_UNIT_NONE, GUN(moving_spread_scale), .min = 0, .max = 10, .flags = MOD_KEY_PLAY, .standard = "1",
      .help = "The spread of a player that walks or runs. 1 is no change"},
-    {"gun.recoil", MOD_KEY_NUMBER, MOD_UNIT_NONE, GUN(recoil), .min = 0, .max = 10, .standard = "1", .help = "The push on the gun. 1 is normal"},
-    {"gun.recoil_up", MOD_KEY_NUMBER, MOD_UNIT_NONE, GUN(recoil_up), .min = 0, .max = 10, .help = "How much the push turns the muzzle up"},
-    {"gun.recoil_side", MOD_KEY_NUMBER, MOD_UNIT_NONE, GUN(recoil_side), .min = 0, .max = 10,
+    {"gun.recoil", MOD_KEY_NUMBER, MOD_UNIT_NONE, GUN(recoil), .min = 0, .max = 10, .flags = MOD_KEY_PLAY, .standard = "1", .help = "The push on the gun. 1 is normal"},
+    {"gun.recoil_up", MOD_KEY_NUMBER, MOD_UNIT_NONE, GUN(recoil_up), .min = 0, .max = 10, .flags = MOD_KEY_PLAY, .help = "How much the push turns the muzzle up"},
+    {"gun.recoil_side", MOD_KEY_NUMBER, MOD_UNIT_NONE, GUN(recoil_side), .min = 0, .max = 10, .flags = MOD_KEY_PLAY,
      .help = "How much the push turns the muzzle to a random side"},
     {"gun.ammo_source", MOD_KEY_CHOICE, MOD_UNIT_NONE, GUN(ammo_source), .words = ammo_source_words, .standard = "magazine",
      .help = "Where the rounds are: in a magazine, or in the gun. With none the gun never ends"},
@@ -72,7 +72,7 @@ const ModKey mod_part_wheel[5] = {
 };
 
 const ModKey mod_part_drive[1] = {
-    {"drive.power", MOD_KEY_NUMBER, MOD_UNIT_NONE, DRIVE(power), .min = 0.1, .max = 4, .help = "The engine. 1 is the engine of a normal car"},
+    {"drive.power", MOD_KEY_NUMBER, MOD_UNIT_NONE, DRIVE(power), .min = 0.1, .max = 4, .flags = MOD_KEY_PLAY, .help = "The engine. 1 is the engine of a normal car"},
 };
 
 const ModKey mod_part_look[2] = {

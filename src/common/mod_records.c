@@ -16,6 +16,7 @@ typedef struct Reader {
     char section[MOD_NAME_SIZE];
     ModSeen seen;
     int open, bad, line, added, sections;
+    int unsafe;   /* 1: the section takes values past the limits with MOD_KEY_PLAY */
     int tolerant; /* 1: a key that the type does not have is left out */
 } Reader;
 
@@ -157,6 +158,7 @@ static void read_key(Reader *r, ModLine *line)
     char why[MESSAGE_SIZE], part[MOD_NAME_SIZE], shown[MOD_LINE_MAX + 2];
     char *value;
     const ModKey *key;
+    ModKey open;
     size_t base = 0;
     int number;
 
@@ -174,6 +176,8 @@ static void read_key(Reader *r, ModLine *line)
         return;
     }
     key = mod_key_at(r->type, number, &base);
+    if (r->unsafe)
+        key = mod_key_open(key, &open);
     /* A family checks its own names, because each name is another key. */
     if (part[0] == 0 && mod_seen(&r->seen, key->name)) {
         message_name(why, sizeof why, "duplicate key", line->text, NULL);
@@ -245,6 +249,7 @@ int mod_records_parse(const ModType *type, ModParse *parse, const char *text, si
         return -1;
     r.type = type;
     r.parse = parse;
+    r.unsafe = parse->unsafe;
     r.record = malloc(type->record_size);
     if (r.record == NULL)
         return -1;
@@ -398,6 +403,7 @@ static void flat_open(Flat *f, ModLine *line)
 
     f->has_number = 0;
     f->shown[0] = 0;
+    r->unsafe = 0;
     f->parse.count = f->parse.issue_count = 0;
     r->open = r->bad = r->added = 0;
     r->line = line->number;
@@ -417,8 +423,8 @@ static void flat_open(Flat *f, ModLine *line)
     start_record(r);
 }
 
-/* The number of a record. Return 1 when the line is this key. */
-static int flat_number(Flat *f, const ModLine *line)
+/* The lines about the record itself: its number, and the mark for values past the limits. Return 1 when the line is one of these. */
+static int flat_mark(Flat *f, const ModLine *line)
 {
     char text[MOD_LINE_MAX + 2], why[MESSAGE_SIZE], expected[MESSAGE_SIZE], *value, *end;
     const ModType *type = f->reader.type;
@@ -426,6 +432,10 @@ static int flat_number(Flat *f, const ModLine *line)
 
     strcpy(text, line->text);
     value = mod_line_split(text);
+    if (value != NULL && mod_name_equal(text, MOD_UNSAFE_KEY)) {
+        f->reader.unsafe = mod_yes_no(value) == 1;
+        return 1;
+    }
     if (value == NULL || !mod_name_equal(text, "number"))
         return 0;
     number = strtol(value, &end, 10);
@@ -453,7 +463,7 @@ static void flat_stand_in(Flat *f)
     lines.text = r->type->stand_in;
     lines.length = strlen(lines.text);
     r->open = 1;
-    r->bad = 0;
+    r->bad = r->unsafe = 0;
     start_record(r);
     while (mod_line_next(&lines, &line))
         read_key(r, &line);
@@ -503,6 +513,8 @@ static void flat_close(Flat *f)
     }
     strcpy(entry, f->mod);
     memcpy(entry + table->record_at, r->record, type->record_size);
+    if (table->unsafe_at != 0)
+        memcpy(entry + table->unsafe_at, &r->unsafe, sizeof r->unsafe);
     if (!game && place >= table->count)
         table->count = place + 1;
 }
@@ -547,7 +559,7 @@ int mod_table_read(ModTable *table, const char *text, size_t length)
                 flat_open(&f, &line);
         } else if (f.reader.open && line.problem) {
             issue(&f.reader, line.number, line.problem == 1 ? "line too long" : "line contains a null byte");
-        } else if (f.reader.open && !mod_line_is_comment(line.text) && !flat_number(&f, &line) && !f.reader.bad) {
+        } else if (f.reader.open && !mod_line_is_comment(line.text) && !flat_mark(&f, &line) && !f.reader.bad) {
             read_key(&f.reader, &line);
         }
     }

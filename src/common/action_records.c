@@ -13,7 +13,7 @@ static const char *const cancel_words[] = {"use", "use_release", "use2", "use2_r
                                            "equip", "unequip", "land", "hurt", "move", "death", NULL};
 
 #define DAMAGE(key, field, text) \
-    {key, MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(field), .min = 0, .max = 10000, .help = text}
+    {key, MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(field), .min = 0, .max = 10000, .flags = MOD_KEY_PLAY, .help = text}
 
 static const ModKey own[] = {
     {"action", MOD_KEY_CHOICE, MOD_UNIT_NONE, FIELD(kind), .words = kind_words, .flags = MOD_KEY_NEEDED, .help = "What it does"},
@@ -31,8 +31,8 @@ static const ModKey own[] = {
     {"next", MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(next), .target = MOD_TARGET_ACTION, .help = "The action that runs after it, when it works"},
     {"fail_action", MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(fail_action), .target = MOD_TARGET_ACTION, .help = "The action that runs when it fails"},
     {"fail_effect", MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(fail_effect), .target = MOD_TARGET_EFFECT, .help = "What the players see and hear when it fails"},
-    {"range", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(range), .min = 0, .max = 100, .standard = "3m", .help = "How far target=aim reaches"},
-    {"radius", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(radius), .min = 0.5, .max = 100, .standard = "5m", .help = "How far target=nearby and a blast reach"},
+    {"range", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(range), .min = 0, .max = 100, .flags = MOD_KEY_PLAY, .standard = "3m", .help = "How far target=aim reaches"},
+    {"radius", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(radius), .min = 0.5, .max = 100, .flags = MOD_KEY_PLAY, .standard = "5m", .help = "How far target=nearby and a blast reach"},
     {"amount", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(amount), .min = -1000000, .max = 1000000,
      .help = "Health, money or uses. A refill with no key fills the item"},
     {"stop_bleeding", MOD_KEY_YES_NO, MOD_UNIT_NONE, FIELD(stop_bleeding), .standard = "no", .help = "A heal also ends the bleeding"},
@@ -44,12 +44,12 @@ static const ModKey own[] = {
     DAMAGE("damage.leg", damage_leg, "The damage for a hit on a leg"),
     DAMAGE("damage.vehicle", damage_vehicle, "The damage to a vehicle"),
     {"bleed_chance", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(bleed_chance), .min = 0, .max = 1, .help = "The chance that the target bleeds"},
-    {"stun", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(stun), .min = 0, .max = 100, .help = "How long the target loses its balance: ticks for each point of damage"},
-    {"push", MOD_KEY_NUMBER, MOD_UNIT_SPEED, FIELD(push), .min = 0, .max = 100.0 / 60.0,
+    {"stun", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(stun), .min = 0, .max = 100, .flags = MOD_KEY_PLAY, .help = "How long the target loses its balance: ticks for each point of damage"},
+    {"push", MOD_KEY_NUMBER, MOD_UNIT_SPEED, FIELD(push), .min = 0, .max = 100.0 / 60.0, .flags = MOD_KEY_PLAY,
      .help = "The speed that a person gets, away from the place. A heavier thing gets less"},
     {"entity", MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(entity), .target = MOD_TARGET_ENTITY, .help = "The item or the vehicle that it makes, gives, takes or removes"},
     {"count", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(count), .min = 1, .max = 100, .standard = "1", .help = "How many"},
-    {"speed", MOD_KEY_NUMBER, MOD_UNIT_SPEED, FIELD(speed), .min = 0, .max = 1000.0 / 60.0, .help = "The speed of a thing that it launches"},
+    {"speed", MOD_KEY_NUMBER, MOD_UNIT_SPEED, FIELD(speed), .min = 0, .max = 1000.0 / 60.0, .flags = MOD_KEY_PLAY, .help = "The speed of a thing that it launches"},
     {"spread", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(spread), .min = 0, .max = 1, .help = "How far the direction can change"},
     {"time", MOD_KEY_TIME, MOD_UNIT_TIME, FIELD(time), .min = 1, .max = HOUR, .help = "How long a wait takes"},
     {"progress_text", MOD_KEY_TEXT, MOD_UNIT_NONE, FIELD(progress_text), .help = "The user sees a bar with this text while the wait runs"},

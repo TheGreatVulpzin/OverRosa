@@ -306,7 +306,7 @@ static const char *const parent_words[] = {"overrosa:town", "overrosa:town2", "o
 static const ModKey own[] = {
     {"parent", MOD_KEY_CHOICE, MOD_UNIT_NONE, FIELD(parent), .words = parent_words, .flags = MOD_KEY_NEEDED, .help = "The vehicle that it starts from"},
     {"title", MOD_KEY_TEXT, MOD_UNIT_NONE, FIELD(title), .help = "The name that a player sees. With no key it is the name of the section"},
-    {"mass", MOD_KEY_NUMBER, MOD_UNIT_MASS, FIELD(mass), .min = 1, .max = 20000, .help = "The weight"},
+    {"mass", MOD_KEY_NUMBER, MOD_UNIT_MASS, FIELD(mass), .min = 1, .max = 20000, .flags = MOD_KEY_PLAY, .help = "The weight"},
     {"scale", MOD_KEY_VEC3, MOD_UNIT_NONE, FIELD(scale), .min = SCALE_MIN, .max = SCALE_MAX, .standard = "1, 1, 1", .help = "Changes the size of the parent: width, height, length"},
     {"size", MOD_KEY_VEC3, MOD_UNIT_LENGTH, FIELD(size), .min = 0.25, .max = 16, .help = "The size in place of the scale"},
     {"cabin", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(cabin), .min = 1, .max = VEHICLE_CABINS, .help = "The shape of the cabin of a car"},

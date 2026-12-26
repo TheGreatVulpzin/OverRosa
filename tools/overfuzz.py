@@ -716,7 +716,7 @@ def add_seeds(name, folder):
             b'[p]\ntype=patch\npatch=a:gun\nprice*=0.5\ntags+=big\n[q]\ntype=patch\npatch=#a:rifle\nmass+=1kg\nif_missing=skip\n'
             b'[t]\ntype=tag\nmembers=a:gun, overrosa:ak47\n[r]\ntype=patch\npatch=overrosa:ak47\nremove=yes\n'
             b'[s]\ntype=patch\npatch=overrosa:m16\ngun.recoil*=2\nmodel=overrosa:uzi\n[v]\ntype=patch\npatch=overrosa:town\nmass+=9\n[w]\ntype=vehicle\nparent=overrosa:town\n',
-            b'id=c\nversion=1\nafter=a\nconflicts=z\n', b'[boom]\ntype=effect\nsound=boom\nif_mod=a\n[x]\ntype=item\nparent=overrosa:ak47\n',
+            b'id=c\nversion=1\nafter=a\nconflicts=z\nunsafe_limits=yes\n', b'[boom]\ntype=effect\nsound=boom\nif_mod=a\n[x]\ntype=item\nparent=overrosa:ak47\n',
             b'[ak47]\n' + thing)))
         (corpus / 'seed_owner').write_bytes(b'\x01'.join((
             b'id=a\nversion=1\n[option.price]\ntitle=Price\nkind=int\ndefault=7\nmin=0\nmax=9\n[option.color]\ntitle=C\nkind=choice\nchoices=red,blue\ndefault=red\n',

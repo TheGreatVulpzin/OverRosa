@@ -244,6 +244,17 @@ int mod_key_read(const ModKey *key, void *group, const char *name, const char *p
     return 0;
 }
 
+const ModKey *mod_key_open(const ModKey *key, ModKey *room)
+{
+    if ((key->flags & MOD_KEY_PLAY) == 0)
+        return key;
+    *room = *key;
+    room->max = MOD_NUMBER_MAX;
+    if (key->min < 0.0)
+        room->min = -MOD_NUMBER_MAX;
+    return room;
+}
+
 void mod_key_limit(const ModKey *key, double value, char *out, size_t size)
 {
     const ModUnit unit = key->kind == MOD_KEY_TIME ? MOD_UNIT_TIME : key->unit;

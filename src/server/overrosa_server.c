@@ -62,6 +62,7 @@ typedef struct Policy {
     char welcome_icon[ASSET_REGISTRY_KEY_SIZE];
     /* 1: the welcome also shows the scene packets of slice S2b once (a demo of the calls for a mod author). */
     int welcome_scene;
+    int allow_unsafe_limits; /* HostConfig */
 } Policy;
 
 /* A client that sent game packets, and if it got the welcome. */
@@ -82,6 +83,7 @@ static HANDLE g_watcher;
 static volatile LONG g_stop;
 static HostConfig g_config;
 static Policy g_policy;
+static int g_policy_ready; /* 1: overrosa_server_prepare_world read it */
 /* The hash of the world files that the game loaded at start (host_catalog_world_hash). Empty when no mod was read. */
 static char g_world_hash[65];
 /* The hash of the records that the game loaded, with the keys of the server. A client does not get those keys, so the hash above misses them. */
@@ -120,6 +122,7 @@ static void policy_default(Policy *policy)
     policy->welcome_message[0] = 0;
     policy->welcome_icon[0] = 0;
     policy->welcome_scene = 0;
+    policy->allow_unsafe_limits = 0;
     snprintf(policy->refusal, sizeof policy->refusal, "This server does not take this client.");
 }
 
@@ -153,12 +156,13 @@ static void policy_value(const char *key, const char *value, const char *expecte
 /* Read host.ini. A line is key=value. The keys are "overrosa" (accept, ignore or refuse: what a client with
  * OverRosa gets), "vanilla" (accept or refuse: what a client without OverRosa gets) and "refusal" (the text that a
  * refused client sees). The keys "welcome_sound", "welcome_message" and "welcome_icon" give the welcome of slice S2.
+ * "allow_unsafe_limits" (yes or no) takes a mod with unsafe_limits=yes.
  * A line that the reader does not know is left out with a line in the log. A missing
  * file means the default: accept every client. */
 static void policy_read(Policy *policy)
 {
     static const char *const names[] = {"overrosa", "vanilla", "connections", "connections_per_ip", "welcome_sound", "welcome_message",
-                                        "welcome_icon", "welcome_scene", "refusal"};
+                                        "welcome_icon", "welcome_scene", "refusal", "allow_unsafe_limits"};
     char text[POLICY_MAX + 1], problem[MESSAGE_SIZE], *line, *next;
     FILE *file = fopen(POLICY_FILE, "rb");
     size_t got;
@@ -236,6 +240,11 @@ static void policy_read(Policy *policy)
             }
         } else if (word_is(key, "welcome_scene")) {
             policy->welcome_scene = atoi(value) != 0;
+        } else if (word_is(key, "allow_unsafe_limits")) {
+            if (mod_yes_no(value) >= 0)
+                policy->allow_unsafe_limits = mod_yes_no(value);
+            else
+                policy_value(key, value, MESSAGE_EXPECT_YES_NO);
         } else if (word_is(key, "refusal")) {
             if (value[0] != 0 && strlen(value) < sizeof policy->refusal && host_text_ok(value))
                 strcpy(policy->refusal, value);
@@ -658,9 +667,10 @@ static uint64_t folder_signature(void)
 }
 
 /* The config for a scan: the message, the image and the options as they are now. The caller frees the options after the scan. */
-static void scan_config(HostConfig *config, char *motd_text, ModOptionFile *options)
+static void scan_config(HostConfig *config, char *motd_text, ModOptionFile *options, const Policy *policy)
 {
     *config = g_config;
+    config->allow_unsafe_limits = policy->allow_unsafe_limits;
     options_read(options, 1);
     config->mod_options = options->values;
     config->mod_option_count = options->count;
@@ -681,7 +691,7 @@ static void reload(void)
     const HostCatalog *catalog;
 
     policy_read(&new_policy);
-    scan_config(&config, motd, &options);
+    scan_config(&config, motd, &options, &new_policy);
     scan = host_scan(&config);
     mod_options_free(&options);
     if (scan == NULL) {
@@ -762,6 +772,9 @@ void overrosa_server_prepare_world(void)
     config.deep_check = 1;
     /* overrosa_server_start tells about a bad line. */
     options_read(&options, 0);
+    policy_read(&g_policy);
+    g_policy_ready = 1;
+    config.allow_unsafe_limits = g_policy.allow_unsafe_limits;
     config.mod_options = options.values;
     config.mod_option_count = options.count;
     scan = host_scan(&config);
@@ -831,11 +844,13 @@ int overrosa_server_start(uint16_t port)
     g_config.deep_check = 1;
     g_config.policy = policy;
     g_config.random = host_net_random;
-    policy_read(&g_policy);
+    /* The scan of the world already read it, and told about a bad line. */
+    if (!g_policy_ready)
+        policy_read(&g_policy);
     /* A server that accepts a client of the original game keeps the tables of the original game: a wide index would
      * keep that client out (docs/world-limits.md). */
     sr_wide_allowed = g_policy.vanilla == HOST_REFUSE;
-    scan_config(&g_config, motd, &options);
+    scan_config(&g_config, motd, &options, &g_policy);
     /* The module copies the message, so the buffer can go. */
     {
         HostConfig config = g_config;

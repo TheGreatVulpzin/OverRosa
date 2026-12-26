@@ -72,6 +72,9 @@
  *                               before, the free camera follows the player in each frame, so a walk and a jump stay in the picture.
  *   hold KEYS                   hold the keys from now on, until the next hold. It does not wait, so a turn or a wait that follows runs with the
  *                               keys down (walk and turn together). hold none lets go of them.
+ *   motion NAME                 write the highest speeds since the last motion step (or the start) in the log: of the bones, the items, the particles of
+ *                               the vehicles and the bullets, in units a tick. It also writes how far the local human got from its place, its lowest
+ *                               height, and the number of things whose place or speed is not a finite number. The step fails when there is one
  *   mark NAME                   start a part of the script with this name, as a marker on a timeline. The captures of record are named NAME_0,
  *                               NAME_1, and so on, so tools/make_storyboard.py --parts finds each part by its name and writes it on the picture
  *   record start EVERY          from now on, take a capture every EVERY frames, in every step that waits (wait, turn, keys), with a capture at
@@ -778,8 +781,73 @@ static void script_sounds_sample(void)
             script_heard[cl_data_audio_sounds[i].buffer] = 1;
 }
 
+/* What the motion step writes. The swap calls script_motion_sample in each frame. */
+typedef struct ScriptMotion {
+    float bone, item, particle, bullet;
+    float far_away, low;
+    int broken, started;
+    vec3 start;
+} ScriptMotion;
+
+static ScriptMotion script_motion;
+
+static void script_motion_of(const vec3 *pos, const vec3 *vel, float *most)
+{
+    const float speed = sqrtf(vel->x * vel->x + vel->y * vel->y + vel->z * vel->z);
+
+    if (!isfinite(pos->x + pos->y + pos->z) || !isfinite(speed))
+        script_motion.broken++;
+    else if (speed > *most)
+        *most = speed;
+}
+
+static void script_motion_sample(void)
+{
+    const int human = script_player()->human_id;
+    int i, k;
+
+    for (i = 0; i < SR_HUMAN_CAPACITY; i++)
+        for (k = 0; sr_humans[i].active != 0 && k < 16; k++)
+            script_motion_of(&sr_humans[i].bones[k].pos, &sr_humans[i].bones[k].vel, &script_motion.bone);
+    for (i = 0; i < SR_ITEM_CAPACITY; i++)
+        if (sr_items[i].active != 0)
+            script_motion_of(&sr_items[i].pos, &sr_items[i].vel, &script_motion.item);
+    for (i = 0; i < SR_OBJECT_CAPACITY; i++)
+        for (k = 0; sr_objects[i].active != 0 && k < sr_objects[i].num_particles; k++)
+            script_motion_of(&sr_particles[sr_objects[i].particles[k]].pos, &sr_particles[sr_objects[i].particles[k]].vel, &script_motion.particle);
+    for (i = 0; i < sr_numofbullets; i++)
+        script_motion_of(&sr_bullets[i].pos, &sr_bullets[i].vel, &script_motion.bullet);
+    if (human >= 0) {
+        const vec3 at = sr_humans[human].bones[0].pos;
+        float x, z, distance;
+
+        if (!script_motion.started) {
+            script_motion.started = 1;
+            script_motion.start = at;
+            script_motion.low = at.y;
+        }
+        x = at.x - script_motion.start.x;
+        z = at.z - script_motion.start.z;
+        distance = sqrtf(x * x + z * z);
+        if (distance > script_motion.far_away)
+            script_motion.far_away = distance;
+        if (at.y < script_motion.low)
+            script_motion.low = at.y;
+    }
+}
+
 static const char *script_key;
 static int script_hand, script_result;
+
+static void script_motion_task(void)
+{
+    const ScriptMotion *m = &script_motion;
+
+    fprintf(stderr, "SMOKE script motion %s bone=%g item=%g vehicle=%g bullet=%g far=%g low=%g start=%g broken=%d\n", script_key, m->bone, m->item,
+            m->particle, m->bullet, m->far_away, m->low, m->start.y, m->broken);
+    script_result = m->broken == 0;
+    memset(&script_motion, 0, sizeof script_motion);
+}
 
 /* On the main thread: was the sound script_key heard? */
 static void script_heard_task(void)
@@ -1023,7 +1091,7 @@ static int script_read(const char *path)
             }
         } else if (!strcmp(step->word, "heard") && strchr(text, ':') != NULL && strchr(text, ' ') == NULL && strlen(text) < 80) {
             strcpy(step->text, text);
-        } else if (!strcmp(step->word, "mark") && *text != 0 && strlen(text) < 40 && strpbrk(text, "/\\: ") == NULL) {
+        } else if ((!strcmp(step->word, "mark") || !strcmp(step->word, "motion")) && *text != 0 && strlen(text) < 40 && strpbrk(text, "/\\: ") == NULL) {
             strcpy(step->text, text);
         } else if (!strcmp(step->word, "record") && (!strcmp(text, "stop") || (sscanf(text, "start %d", &step->count) == 1 && step->count >= 1 &&
                                                                                step->count <= 2000))) {
@@ -1072,6 +1140,12 @@ static int script(void)
                 return 0;
             if (!script_result)
                 return fail(!strcmp(step->word, "give") ? "the item did not go in the hand" : "the sound did not play");
+        } else if (!strcmp(step->word, "motion")) {
+            script_key = step->text;
+            if (!run_on_main(script_motion_task))
+                return 0;
+            if (!script_result)
+                return fail("a place or a speed is not a finite number");
         } else if (!strcmp(step->word, "mark")) {
             strcpy(script_mark_name, step->text);
             frame_log_phase++;

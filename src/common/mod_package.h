@@ -63,6 +63,7 @@ typedef struct ModPackage {
     char id[MOD_NAME_SIZE];
     char version[32];
     ModNeeds requires, optional, after, conflicts;
+    int unsafe_limits; /* 1: the numbers of the mod can go past the limits with MOD_KEY_PLAY. The owner of a server must allow it (HostConfig) */
     int option_count;
     ModOption options[MOD_OPTIONS_MAX];
     char wrong[MESSAGE_SIZE]; /* the first problem, with its line. The mod must stay out. Or an empty text */
