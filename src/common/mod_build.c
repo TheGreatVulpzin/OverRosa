@@ -180,6 +180,43 @@ static void add_record(Work *w, const ModResolvedRecord *r, const char *file)
     free(record);
 }
 
+/* ---- the values of the owner ---- */
+
+typedef struct OptionTell {
+    Work *w;
+    const char *mod;
+} OptionTell;
+
+static void tell_option(void *user, const char *text)
+{
+    const OptionTell *t = user;
+
+    add(t->w, &t->w->out->warnings, t->mod, "", text);
+}
+
+/* Tell about a value for a mod that is not there, one time for each section of the file. */
+static void find_lost_options(Work *w)
+{
+    const ModBuildInput *in = w->input;
+    int v, m;
+
+    for (v = 0; v < in->option_count; v++) {
+        const char *mod = in->options[v].mod;
+        char why[MESSAGE_SIZE];
+        MessageMatch match;
+
+        if (mod == NULL || (v > 0 && in->options[v - 1].mod != NULL && strcmp(in->options[v - 1].mod, mod) == 0))
+            continue;
+        message_match_start(&match, mod);
+        for (m = 0; m < in->mod_count && !mod_name_equal(in->mods[m].mod, mod); m++)
+            message_match_add(&match, in->mods[m].mod);
+        if (m < in->mod_count)
+            continue;
+        message_not_found(why, sizeof why, "mod options: mod", mod, &match, NULL);
+        add(w, &w->out->warnings, "", "", why);
+    }
+}
+
 /* ---- the mods ---- */
 
 static void tell_order(void *user, int package, const char *text)
@@ -221,7 +258,10 @@ static void read_packages(Work *w)
             add(w, &w->out->issues, in->mods[m].mod, "mod.ini", w->packages[m].wrong);
         } else {
             /* The name of the folder is the id that the rest of the program uses. */
+            OptionTell told = {w, in->mods[m].mod};
+
             snprintf(w->packages[m].id, sizeof w->packages[m].id, "%s", in->mods[m].mod);
+            mod_options_apply(&w->packages[m], in->options, in->option_count, tell_option, &told);
             w->good[w->good_count++] = m;
         }
     }
@@ -277,9 +317,9 @@ static void build(Work *w)
     } else {
         for (i = 0; i < resolved->issues.count; i++)
             w->failed |= !mod_texts_add(&w->out->issues, resolved->issues.items[i]);
-        w->out->warnings = resolved->warnings;
+        for (i = 0; i < resolved->warnings.count; i++)
+            w->failed |= !mod_texts_add(&w->out->warnings, resolved->warnings.items[i]);
         w->out->changes = resolved->changes;
-        memset(&resolved->warnings, 0, sizeof resolved->warnings);
         memset(&resolved->changes, 0, sizeof resolved->changes);
         for (i = 0; i < resolved->count && !w->failed; i++) {
             const ModResolvedRecord *r = &resolved->records[i];
@@ -306,6 +346,8 @@ ModBuild *mod_build(const ModBuildInput *input)
     w.failed = w.out == NULL || w.packages == NULL || w.good == NULL;
     if (!w.failed)
         read_packages(&w);
+    if (!w.failed)
+        find_lost_options(&w);
     if (!w.failed)
         build(&w);
     for (t = 0; t < TYPES_MAX; t++) {

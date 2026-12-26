@@ -18,6 +18,7 @@ Optional files in `overrosa/`:
 | `motd.txt` | The message of the day on the consent screen (plain text, at most 256 characters). |
 | `icon.png` | The image of the server on the consent screen (a PNG, at most 256 KB). |
 | `host.ini` | The policy: what the server does with each client (see "The policy file"). |
+| `mod_options.ini` | The values of the owner for the options of the mods (see "The options of the mods"). |
 
 The module checks `motd.txt` and `icon.png`. A bad file is left out, and the log says why.
 
@@ -43,6 +44,23 @@ The welcome goes once to each client that reads the game packets and got the mod
 
 A line with a wrong value, an unknown key, or no `=` is left out, and the log says so. The default stays for that key.
 
+## The options of the mods
+
+A mod can have options, for example the price of a gun. Its `mod.ini` has a section `[option.<name>]` for each one, with a title, a default and limits. The owner sets the values in `overrosa/mod_options.ini`:
+
+```ini
+[demo.guns]
+rifle_price=500
+```
+
+The section is the id of the mod. The file is outside the folder of the mod, so an update of the mod keeps the values.
+
+- An option with no line has the default of the mod.
+- With a wrong value, the option keeps its default. The log says what the mod expects: `demo.guns: option rifle_price: invalid value "9999", expected a whole number from 100 to 5000, using "700"`.
+- An option or a mod that is not there gives a warning with the closest name.
+- The log shows each option that the owner changed when the server starts.
+- A new value counts after a restart of the server.
+
 ## The map of a mod
 
 A mod may bring map files: a city (`data/city.sbc`), buildings (`data/building/<name>.sbb`) and blocks (`data/block/<name>.sbl`). Such a mod needs `required=yes` in its `mod.ini`. The map decides where things are in the world, so the server and every player must load the same files.
@@ -50,12 +68,12 @@ A mod may bring map files: a city (`data/city.sbc`), buildings (`data/building/<
 - **The server loads the files of the mods.** Before the game reads its map, the server sets the mods of `overrosa/mods` as the mod layer of the game (`overrosa_server_prepare_world`), in the order of the offer. The city, the buildings and the blocks of a later mod replace the ones of the game and the ones of an earlier mod. The log says `the mod <id> brings map files` and `Level: <n> intersections, <n> streets, <n> buildings.`.
 - **A client with OverRosa loads the same files.** It takes them from the offer, in the same order, and puts its own city back when it leaves.
 - **A client without OverRosa cannot play such a map.** It would have the city of the game, and the world would not match. The host refuses it, and `vanilla=accept` in `host.ini` does not change that. The same holds for an OverRosa client that cannot load maps. The player sees "Connecting..." (a client without OverRosa cannot be told why).
-- **The map does not change while the server runs.** The game loads it once at start. When the map files of the mods change (a new map mod, a changed file), the watcher keeps the old offer and writes `the map files of the mods changed ... Restart the server to use the new map`. Other changes (sounds, pictures, models) are read as before.
+- **The map does not change while the server runs.** The game loads it once at start. The same holds for the records of the mods and for their options. When one of these changes (a new map mod, a changed file), the watcher keeps the old offer and writes `the map files, the records or the options of the mods changed ... Restart the server to use the new ones`. Other changes (sounds, pictures, models) are read as before.
 - **A bad map file leaves its mod out.** The host checks each file with the rules of `src/common/map_check.c` (`pack.md`). A mod with a broken city is not offered and the server keeps the city of the game.
 
 ## Changes while the server runs
 
-A thread of the server looks at `overrosa/mods`, `motd.txt`, `icon.png` and `host.ini` every second. When one of them changed and the state is the same in two looks in a row (so a mod that is still being copied is not read half done), the server reads everything again. The scan of the folder runs with no lock. The game waits only for the swap of the result, which is quick. The log says `the folder changed, <n> mods now`, and why a mod was left out.
+A thread of the server looks at `overrosa/mods`, `mod_options.ini`, `motd.txt`, `icon.png` and `host.ini` every second. When one of them changed and the state is the same in two looks in a row (so a mod that is still being copied is not read half done), the server reads everything again. The scan of the folder runs with no lock. The game waits only for the swap of the result, which is quick. The log says `the folder changed, <n> mods now`, and why a mod was left out.
 
 A client that asked for an offer before the change gets "not found" for the files, and must ask for a new offer. A client that joins after the change gets the new mods.
 

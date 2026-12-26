@@ -42,6 +42,15 @@ typedef struct HostModOverride {
     int url_count;
 } HostModOverride;
 
+/* What the owner of the server decides about the mods. The catalog copies what it keeps. */
+typedef struct HostChoices {
+    const HostModOverride *overrides;
+    int override_count;
+    /* The values for the options of the mods. A value that a mod does not take is a warning, and the option keeps its default. */
+    const ModOptionValue *mod_options;
+    int mod_option_count;
+} HostChoices;
+
 typedef struct HostFile {
     char path[OFFER_PATH_SIZE];
     char sha256[65];
@@ -70,6 +79,9 @@ typedef struct HostMod {
     /* The files of content/. They stay on the server: a client gets the records file of all the mods (HostCatalog.records). */
     int source_count;
     char (*sources)[OFFER_PATH_SIZE];
+    /* The options of mod.ini, for the panel of the server: the title, the limits, the default and the value that counts now. */
+    int option_count;
+    ModOption *options;
 } HostMod;
 
 typedef struct HostCatalog {
@@ -111,9 +123,9 @@ int host_catalog_scan(HostCatalog *catalog, const HostFs *fs, const char *root, 
                       const HostModOverride *overrides, int override_count);
 
 /* The same scan. With "deep" set to 1, each file also goes through the full check of its type
- * (host_content_problem), so a file that the client would refuse is left out with an issue. */
+ * (host_content_problem), so a file that the client would refuse is left out with an issue. "choices" can be NULL. */
 int host_catalog_scan_deep(HostCatalog *catalog, const HostFs *fs, const char *root, const OfferLimits *limits, int deep,
-                           const HostModOverride *overrides, int override_count);
+                           const HostChoices *choices);
 
 void host_catalog_free(HostCatalog *catalog);
 

@@ -30,6 +30,16 @@ This file is for the people who take the host module of OverRosa into a server (
 
 What the server must do: take the new files, remove `host_sources`, and use the new calls. A server that gave a mod to the clients with only `item_catalog_build` must now read `catalog.records->server`. The game packets did not change.
 
+### The owner sets the options of the mods (2026-12-26)
+
+- New fields `HostConfig.mod_options` and `HostConfig.mod_option_count`: a list of `ModOptionValue` (the id of the mod, the name of the option, the value as text). `host_scan` checks each value against `mod.ini`. A wrong value is a warning of the catalog, and the option keeps its default. The list can go after `host_scan` or `host_create`.
+- `HostMod.options` and `HostMod.option_count` have the options of each mod for a panel: `title`, `description`, `kind`, `min`, `max`, `choices`, `player`, `default_value` and `value`.
+- New files `mod_options.c` and `mod_options.h` in `src/common`. `mod_options_read` reads the file `overrosa/mod_options.ini`. A server with its own store does not need the file.
+- `host_catalog_scan_deep` takes a `HostChoices` (the overrides and the values) in place of two arguments. `host_scan` hides this change.
+- A new value changes the records, so `host_catalog_world_hash` changes when a client can see it. Keep the old mods and ask for a restart, as for a change of the map.
+
+What the server must do: take the new files. To show the options, read `HostMod.options`, keep the choice of the owner in the store of the plugin settings, and give the list at each scan. `kind` maps to the types of a setting: bool is flag, int is int, number is float, text is text and choice is choice. A bool has the value `yes` or `no`, and a flag has `1` or `0`.
+
 ### The things of the game can change (2026-12-25)
 
 - A mod can have a patch for an item, a bullet or a vehicle of the game (`patch=overrosa:ak47`), and a record can start from one (`parent=overrosa:ak47`). The records file then has a section `[overrosa:ak47]` with the number of the game (0 for the AK-47).

@@ -200,7 +200,7 @@ static int plain_number(const char *text, int whole, double *out)
     return isfinite(*out) && (!whole || fabs(*out) <= 2147483647.0);
 }
 
-int mod_option_set(ModOption *option, const char *value, char *why, size_t why_size)
+int mod_option_set(ModOption *option, const char *key, const char *value, char *why, size_t why_size)
 {
     char expected[MESSAGE_SIZE];
     double number;
@@ -243,7 +243,7 @@ int mod_option_set(ModOption *option, const char *value, char *why, size_t why_s
     }
     }
     if (!good) {
-        message_value(why, why_size, "default", value, expected);
+        message_value(why, why_size, key, value, expected);
         return 0;
     }
     snprintf(option->value, sizeof option->value, "%s", value);
@@ -370,8 +370,9 @@ static void finish_option(Reading *r)
         return;
     }
     strcpy(value, o->value);
-    if (!mod_option_set(o, value, why, sizeof why))
+    if (!mod_option_set(o, "default", value, why, sizeof why))
         wrong(r, why);
+    strcpy(o->default_value, o->value);
 }
 
 static void read_section(Reading *r, const ModLine *line)

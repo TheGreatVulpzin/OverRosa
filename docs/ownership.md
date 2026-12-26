@@ -76,6 +76,8 @@ Made by `tools/svs_manifest.py`. Do not edit by hand. A shared file changes only
 - `src/common/mod_message.h`
 - `src/common/mod_names.c`
 - `src/common/mod_names.h`
+- `src/common/mod_options.c`
+- `src/common/mod_options.h`
 - `src/common/mod_package.c`
 - `src/common/mod_package.h`
 - `src/common/mod_parts.c`

@@ -140,6 +140,38 @@ static void test_needs(void)
     host_catalog_free(&catalog);
 }
 
+/* The owner gives values to the options, with no file: a server with its own store does this. */
+static void test_options(void)
+{
+    static const ModOptionValue values[] = {{"shop", "rifle_price", "500"}, {"shop", "tint", "blue"}, {"gone", "x", "1"}};
+    const HostChoices choices = {NULL, 0, values, 3};
+    static const char text[] = "[gun]\ntype=item\nmass=1\nsize=1,1,1\nprice=$rifle_price\n";
+    static HostCatalog catalog;
+    OfferLimits limits = offer_default_limits();
+    char before[65], after[65];
+    const HostMod *mod = &catalog.mods[0];
+
+    disk_clear();
+    ini("shop", "required=yes\n[option.rifle_price]\ntitle=Price\nkind=int\ndefault=700\nmin=100\nmax=5000\n[option.tint]\ntitle=Tint\nkind=choice\n"
+                "choices=red, green\ndefault=red\n");
+    disk_text("mods/shop/content/all.ini", text);
+    host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 1, NULL);
+    check("options: the panel gets them", catalog.mod_count == 1 && mod->option_count == 2 && strcmp(mod->options[0].title, "Price") == 0 &&
+                                              strcmp(mod->options[0].value, "700") == 0 && mod->options[0].max == 5000.0);
+    check("options: the default is in the records", catalog.records != NULL && strstr(catalog.records->server.bytes, "price=700\n") != NULL);
+    sha256_buffer(catalog.records->server.bytes, catalog.records->server.length, before);
+    host_catalog_free(&catalog);
+    host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 1, &choices);
+    check("options: a value of the owner", catalog.mod_count == 1 && strcmp(mod->options[0].value, "500") == 0 && strcmp(mod->options[0].default_value, "700") == 0 &&
+                                               strstr(catalog.records->server.bytes, "price=500\n") != NULL);
+    check("options: a wrong value keeps the default", strcmp(mod->options[1].value, "red") == 0 && catalog.warning_count == 2 &&
+                                                          strstr(catalog.warnings[0], "shop: option tint: invalid value \"blue\", expected red or green, using \"red\"") != NULL);
+    check("options: a mod that is not there", strstr(catalog.warnings[1], "mod \"gone\" not found") != NULL && catalog.issue_count == 0);
+    sha256_buffer(catalog.records->server.bytes, catalog.records->server.length, after);
+    check("options: the records change", strcmp(before, after) != 0);
+    host_catalog_free(&catalog);
+}
+
 static void test_scan(void)
 {
     HostCatalog catalog;
@@ -314,7 +346,7 @@ static void test_items(void)
     check("items: the content check takes the file", host_content_problem("content/guns.ini", (const unsigned char *)good, strlen(good)) == NULL);
     check("items: the content check refuses a file that is too large",
           host_content_problem("content/guns.ini", (const unsigned char *)good, MOD_FILE_MAX_BYTES + 1) != NULL);
-    count = host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 1, NULL, 0);
+    count = host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 1, NULL);
     for (i = 0; i < count; i++) {
         if (strcmp(catalog.mods[i].id, "itemsgood") == 0)
             found_good = catalog.mods[i].sim;
@@ -356,7 +388,7 @@ static void test_content_files(void)
     ini("contentbad", "required=yes\n");
     disk_text("mods/contentbad/content/all.ini", no_type);
     disk_text("mods/contentbad/content/car.ini", bad_car);
-    count = host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 1, NULL, 0);
+    count = host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 1, NULL);
     for (i = 0; i < count; i++) {
         if (strcmp(catalog.mods[i].id, "contentgood") == 0)
             found_good = catalog.mods[i].sim;
@@ -643,7 +675,7 @@ static void test_mod_api(void)
     disk_file("mods/chunks/data/building/shop.sbb", version_11, 4, 472);
     ini("plain", "required=yes\n");
     disk_file("mods/plain/data/building/shop.sbb", version_10, 4, 472);
-    count = host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 1, NULL, 0);
+    count = host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 1, NULL);
     check("mod api: both mods stay", count == 2 && strcmp(catalog.mods[0].id, "chunks") == 0 &&
                                          strcmp(catalog.mods[1].id, "plain") == 0);
     check("mod api: a building of version 11 needs 2", count == 2 && catalog.mods[0].min_api == 2 && catalog.mods[1].min_api == 1);
@@ -739,6 +771,7 @@ int main(void)
     test_server_info();
     test_escape();
     test_overrides();
+    test_options();
     disk_clear();
     printf("%d checks, %d failed\n", checks, failures);
     return failures != 0;

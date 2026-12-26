@@ -79,10 +79,13 @@ def write_game_server_mods(folder, game_folder=None, world=False, registry=False
                           "[smoke_knife]\ntype=item\nmass=0.4\nsize=0.05,0.02,0.2\nprice=15\n"
                           "[smoke_patch]\ntype=patch\npatch=overrosa:ak47\ngun.fire_delay=6\nprice*=2\n"
                           "[smoke_town]\ntype=patch\npatch=overrosa:town\nmass*=2\n"
-                          "[smoke_gold]\ntype=item\nparent=overrosa:9mm\ntitle=Smoke Gold\n"
+                          "[smoke_gold]\ntype=item\nparent=overrosa:9mm\ntitle=Smoke Gold\ngun.fire_delay=$gold_delay\n"
                           "[smoke_wedge]\ntype=vehicle\nparent=overrosa:custom\ntitle=Smoke Wedge\nmass=20\nframe=4\np0=0,0,0,1\np1=1,0,0,1\np2=0,1,0,1\np3=0,0,1,1\n"
                           "b0=0,1\nb1=0,2\nb2=0,3\nb3=1,2\nb4=1,3\nb5=2,3\nt0=0,1,2,1,0\nt1=0,1,3,1,0\nt2=0,2,3,1,0\nt3=1,2,3,1,0\n", encoding="ascii")
-        (mods / "smoke.reg/mod.ini").write_text("id=smoke.reg\nname=Smoke Registry\nversion=1.0\nformat=2\nrequired=yes\n", encoding="ascii")
+        (mods / "smoke.reg/mod.ini").write_text("id=smoke.reg\nname=Smoke Registry\nversion=1.0\nformat=2\nrequired=yes\n"
+                                                "[option.gold_delay]\ntitle=Delay of the gold gun\nkind=int\ndefault=5\nmin=1\nmax=60\n", encoding="ascii")
+        # The owner of the server changes the option, and the client must get this value. The second line gives a warning in the log.
+        (folder / "overrosa/mod_options.ini").write_text("[smoke.reg]\ngold_delay=21\ngold_dela=3\n", encoding="ascii")
         (folder / "overrosa/host.ini").write_text("welcome_sound=smoke.reg:smoke_bell\nwelcome_message=Welcome to the smoke test\n"
                                                   "welcome_icon=smoke.reg:smoke_flag\nwelcome_scene=1\n", encoding="ascii")
     (folder / "overrosa/motd.txt").write_text("Welcome to the game server of the smoke test.\n", encoding="ascii")

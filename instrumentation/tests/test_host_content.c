@@ -86,6 +86,7 @@ int main(void)
 {
     static const char *const diner_files[] = {"content/food.ini", "content/menu.ini", "content/truck.ini"};
     static const char *const arcade_files[] = {"content/toy.ini"};
+    static const HostChoices nothing = {NULL, 0, NULL, 0};
     HostFs fs = {NULL, list_nothing, read_memory};
     HostCatalog catalog;
     HostContent *content, *again;
@@ -95,7 +96,7 @@ int main(void)
     make_mod(&catalog.mods[1], "arcade", arcade_files, 1);
     catalog.mod_count = 2;
     strcpy(catalog.root, "mods");
-    host_records_build(&catalog, &fs);
+    host_records_build(&catalog, &fs, &nothing);
     check("the catalog has the records and their hash", catalog.records != NULL && strlen(catalog.records_sha256) == 64);
     check("the text of the clients has no price", strstr(catalog.records->client.bytes, "price") == NULL &&
                                                       strstr(catalog.records->server.bytes, "price=8") != NULL);

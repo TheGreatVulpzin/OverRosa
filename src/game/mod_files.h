@@ -6,7 +6,8 @@
 #include "asset_core.h"
 #include "mod_build.h"
 
-/* The records file. In a session it is the one of the server, from the cache. Else the game makes it from the local mods, with the keys of the server.
+/* The records file. In a session it is the one of the server, from the cache. Else the game makes it from the local mods, with the keys of the server
+ * and with the values of overrosa/mod_options.ini.
  * The text stays until the mods change. Return an empty text (length 0) with no record. */
 const char *mod_files_records(size_t *length);
 

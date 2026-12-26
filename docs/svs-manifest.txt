@@ -57,6 +57,8 @@ common/mod_message.c
 common/mod_message.h
 common/mod_names.c
 common/mod_names.h
+common/mod_options.c
+common/mod_options.h
 common/mod_package.c
 common/mod_package.h
 common/mod_parts.c

@@ -247,8 +247,96 @@ static void test_mutations(void)
     check("20000 changed texts", whole);
 }
 
+/* ---- the values of the owner ---- */
+
+#define PRICE_MOD "id=a\nversion=1\n[option.rifle_price]\ntitle=Price\nkind=int\ndefault=700\nmin=100\nmax=5000\n[option.sold]\ntitle=Sold\nkind=bool\n" \
+                  "default=yes\n[option.glow]\ntitle=Glow\nkind=bool\ndefault=yes\nside=player\n"
+
+static ModBuild *owner_build(const char *owner, ModOptionFile *file)
+{
+    static const ModSource mod = {"a", "0"}, source = {"a", "1"};
+    ModBuildInput input = {0};
+    ModBuild *build;
+
+    texts[0] = PRICE_MOD;
+    texts[1] = "[gun]\n" THING "price=$rifle_price\n[extra]\n" THING "if_option=sold\n";
+    if (!mod_options_read(owner, strlen(owner), file))
+        return NULL;
+    input.mods = &mod;
+    input.mod_count = 1;
+    input.sources = &source;
+    input.source_count = 1;
+    input.options = file->values;
+    input.option_count = file->count;
+    input.read = read_text;
+    build = mod_build(&input);
+    return build;
+}
+
+static void test_owner_values(void)
+{
+    static const struct {
+        const char *name, *owner, *price, *warning;
+        int records;
+    } cases[] = {
+        {"no value of the owner", "", "price=700\n", NULL, 2},
+        {"a value of the owner", "; my server\r\n[a]\r\nrifle_price = 500\r\n", "price=500\n", NULL, 2},
+        {"the id has no case", "[A]\nrifle_price=500", "price=500\n", NULL, 2},
+        {"an option can turn a section off", "[a]\nsold=no\n", "price=700\n", NULL, 1},
+        {"a value past the limit", "[a]\nrifle_price=9999\n", "price=700\n",
+         "a: option rifle_price: invalid value \"9999\", expected a whole number from 100 to 5000, using \"700\"", 2},
+        {"a value of another kind", "[a]\nrifle_price=5e2\n", "price=700\n", "a: option rifle_price: invalid value \"5e2\"", 2},
+        {"an option that is not there", "[a]\nrifle_prise=500\n", "price=700\n", "a: unknown option \"rifle_prise\", did you mean \"rifle_price\"?", 2},
+        {"a mod that is not there", "[b]\nx=1\ny=2\n[a]\nrifle_price=500\n", "price=500\n", "mod options: mod \"b\" not found", 2},
+        {"the last value counts", "[a]\nrifle_price=500\nrifle_price=600\n", "price=600\n", "a: option rifle_price: more than one value, using the last one", 2},
+        {"an option of the player", "[a]\nglow=no\n", "price=700\n", "a: option glow: each player sets it (side=player), ignored", 2},
+    };
+    size_t i;
+
+    for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        ModOptionFile file;
+        ModBuild *build = owner_build(cases[i].owner, &file);
+
+        check(cases[i].name, build != NULL && file.problems.count == 0 && build->count == cases[i].records && build->issues.count == 0 &&
+                                 strstr(build->server.bytes, cases[i].price) != NULL && build->warnings.count == (cases[i].warning != NULL) &&
+                                 (cases[i].warning == NULL || has(&build->warnings, cases[i].warning)));
+        if (build != NULL && build->warnings.count > 0 && getenv("RECORDS_LOG") != NULL)
+            printf("  warning: %s\n", build->warnings.items[0]);
+        mod_build_free(build);
+        mod_options_free(&file);
+    }
+}
+
+static void test_owner_file(void)
+{
+    static const char bad[] = "lost=1\n[a\n x=1\n[]\n[a]\nno value\n=5\nname=\ntext= a b \nlast=1";
+    static char big[MOD_OPTION_VALUES_MAX * 4 + 64];
+    ModOptionFile file;
+    size_t i;
+    int good;
+
+    good = mod_options_read(bad, sizeof bad - 1, &file);
+    check("the good lines of a bad file stay", good && file.count == 3 && strcmp(file.values[0].option, "name") == 0 && file.values[0].value[0] == 0 &&
+                                                   strcmp(file.values[1].value, "a b") == 0 && strcmp(file.values[2].option, "last") == 0 &&
+                                                   strcmp(file.values[2].value, "1") == 0 && strcmp(file.values[2].mod, "a") == 0);
+    check("each bad line has its number", has(&file.problems, "mod_options.ini:1: option with no section") && has(&file.problems, "mod_options.ini:2: invalid section header \"[a\"") &&
+                                              has(&file.problems, "mod_options.ini:4: invalid section header") && has(&file.problems, "mod_options.ini:6: [a] invalid line \"no value\"") &&
+                                              has(&file.problems, "mod_options.ini:7: [a] invalid line"));
+    mod_options_free(&file);
+    strcpy(big, "[a]\n");
+    for (i = 4; i + 4 < sizeof big; i += 4)
+        memcpy(big + i, "x=1\n", 5);
+    good = mod_options_read(big, strlen(big), &file);
+    check("the number of values has a limit", good && file.count == MOD_OPTION_VALUES_MAX && file.problems.count == 1);
+    mod_options_free(&file);
+    check("an empty file", mod_options_read(NULL, 0, &file) && file.count == 0 && file.problems.count == 0);
+    mod_options_free(&file);
+}
+
 int main(void)
 {
+    test_owner_values();
+    test_owner_file();
     test_two_texts();
     test_wrong_parts();
     test_rooms();

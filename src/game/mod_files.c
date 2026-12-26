@@ -6,6 +6,8 @@
 
 #include "content_limits.h"
 
+#define OPTIONS_PATH "overrosa/" MOD_OPTIONS_FILE
+
 static ModBuild *build;
 static char *session_text;
 static size_t session_length;
@@ -25,6 +27,17 @@ static int read_file(void *context, const char *file, char *buffer, size_t size)
     more = fgetc(f) != EOF;
     fclose(f);
     return more ? -1 : (int)n;
+}
+
+/* The values of the owner for the options of the mods. A file that is not there gives none. */
+static int read_options(ModOptionFile *out)
+{
+    char *text = malloc(MOD_OPTIONS_FILE_MAX_BYTES);
+    int length = text != NULL ? read_file(NULL, OPTIONS_PATH, text, MOD_OPTIONS_FILE_MAX_BYTES) : -1, good;
+
+    good = mod_options_read(text, length > 0 ? (size_t)length : 0, out);
+    free(text);
+    return good;
 }
 
 /* The files of content/ of the local mods. The caller frees the list. Return NULL with no memory. */
@@ -49,6 +62,7 @@ static ModBuild *build_local(void)
 {
     static ModSource mods[ASSET_MAX_MODS];
     ModBuildInput input = {0};
+    ModOptionFile options = {0};
     ModSource *sources;
     AssetFileRef *refs;
     ModBuild *made = NULL;
@@ -60,7 +74,7 @@ static ModBuild *build_local(void)
         snprintf(mods[i].mod, sizeof mods[i].mod, "%s", asset_core_mod_id(i));
         snprintf(mods[i].file, sizeof mods[i].file, "%s/%s/mod.ini", ASSET_MOD_ROOT, mods[i].mod);
     }
-    if (refs != NULL && sources != NULL) {
+    if (refs != NULL && sources != NULL && read_options(&options)) {
         for (i = 0; i < count; i++) {
             snprintf(sources[i].mod, sizeof sources[i].mod, "%s", refs[i].mod);
             snprintf(sources[i].file, sizeof sources[i].file, "%s", refs[i].file);
@@ -69,8 +83,11 @@ static ModBuild *build_local(void)
         input.mod_count = asset_core_mod_count();
         input.sources = sources;
         input.source_count = count;
+        input.options = options.values;
+        input.option_count = options.count;
         input.read = read_file;
         made = mod_build(&input);
+        mod_options_free(&options);
     }
     free(refs);
     free(sources);

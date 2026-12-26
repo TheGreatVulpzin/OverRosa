@@ -2,6 +2,8 @@
  * the records. The input is the texts of up to 8 files, with a byte 0x01 between them: the mod.ini of a mod, its records, the mod.ini of the
  * next mod, and so on. The last text with an odd number is the things of the game.
  *
+ * The last mod.ini is also read as the values of the owner for the options (mod_options.h).
+ *
  * It also makes the records file of these mods and reads it as a client does. An input that starts with the byte 0x02 is a records file of a server. */
 #include <stddef.h>
 #include <stdint.h>
@@ -80,6 +82,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     ModResolved *out;
     ModSource packs[MODS_MAX];
     ModBuildInput whole = {0};
+    ModOptionFile owner = {0};
     ModBuild *build;
     size_t at = 0;
 
@@ -138,6 +141,10 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         whole.sources = sources;
         whole.source_count = ordered;
         whole.read = read_text;
+        if (count > 1 && mod_options_read(texts[count - 2], lengths[count - 2], &owner)) {
+            whole.options = owner.values;
+            whole.option_count = owner.count;
+        }
         build = mod_build(&whole);
         /* A client reads every record that the server wrote, with nothing to tell. */
         if (build != NULL) {
@@ -149,6 +156,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
                 abort();
         }
         mod_build_free(build);
+        mod_options_free(&owner);
     }
     for (i = 0; i < count; i++)
         free(texts[i]);

@@ -107,6 +107,10 @@ typedef struct HostConfig {
     /* Fill "out" with "count" bytes from the secure random source of the system. Needed. */
     void (*random)(void *user, uint8_t *out, size_t count);
     void *random_user;
+    /* The values of the owner for the options of the mods (mod_options.h). HostMod.options in the catalog has every option with its value. A new
+     * value changes the records, so it counts from the next start of the server, as a change of a mod does. */
+    const ModOptionValue *mod_options;
+    int mod_option_count;
 } HostConfig;
 
 typedef struct Host Host;

@@ -14,6 +14,7 @@
 
 #include <stddef.h>
 
+#include "mod_options.h"
 #include "mod_resolve.h"
 
 typedef struct ModBuildInput {
@@ -21,6 +22,8 @@ typedef struct ModBuildInput {
     int mod_count;
     const ModSource *sources; /* the files of content/. The files of one mod keep their order */
     int source_count;
+    const ModOptionValue *options; /* the values of the owner for the options of the mods, or NULL */
+    int option_count;
     ModReadFn read;
     void *context;
 } ModBuildInput;

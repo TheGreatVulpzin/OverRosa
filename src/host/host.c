@@ -143,6 +143,7 @@ static void load_info(const HostConfig *config, HostScan *scan)
 HostScan *host_scan(const HostConfig *config)
 {
     HostScan *scan;
+    HostChoices choices;
     OfferLimits limits;
 
     if (config == NULL || config->fs == NULL || config->fs->list == NULL || config->fs->read_file == NULL ||
@@ -152,8 +153,11 @@ HostScan *host_scan(const HostConfig *config)
     if (scan == NULL)
         return NULL;
     limits = config->limits.file == 0 ? offer_default_limits() : config->limits;
-    host_catalog_scan_deep(&scan->catalog, config->fs, config->root, &limits, config->deep_check,
-                           config->overrides, config->override_count);
+    choices.overrides = config->overrides;
+    choices.override_count = config->override_count;
+    choices.mod_options = config->mod_options;
+    choices.mod_option_count = config->mod_option_count;
+    host_catalog_scan_deep(&scan->catalog, config->fs, config->root, &limits, config->deep_check, &choices);
     host_bodies_build(&scan->bodies, &scan->catalog, config->fs);
     host_refs_check(&scan->catalog);
     load_info(config, scan);

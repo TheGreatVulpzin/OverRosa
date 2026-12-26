@@ -17,6 +17,7 @@
 #include "vehicle_mods.h"
 #include "item_mods.h"
 #include "packet.h"
+#include "sha256.h"
 #include "sr_os.h"
 #include "sr_runtime.h"
 
@@ -24,6 +25,7 @@
 #define MOTD_FILE "overrosa\\motd.txt"
 #define ICON_FILE "overrosa\\icon.png"
 #define POLICY_FILE "overrosa\\host.ini"
+#define OPTIONS_FILE "overrosa\\" MOD_OPTIONS_FILE
 #define MOTD_MAX 256
 #define POLICY_MAX 2048
 /* The watcher looks at the folder every second. A change counts when two looks in a row see the same state,
@@ -77,6 +79,8 @@ static HostConfig g_config;
 static Policy g_policy;
 /* The hash of the world files that the game loaded at start (host_catalog_world_hash). Empty when no mod was read. */
 static char g_world_hash[65];
+/* The hash of the records that the game loaded, with the keys of the server. A client does not get those keys, so the hash above misses them. */
+static char g_records_hash[65];
 /* 1 when a mod brings map files. Only a client with OverRosa that can load maps may join such a server. */
 static int g_world_mods;
 static WelcomePeer g_welcome[WELCOME_PEERS];
@@ -481,20 +485,72 @@ static const char *read_motd(char *out)
     return got > 0 ? out : NULL;
 }
 
-/* One number for everything that the host reads: the mods, the message, the image and the policy. */
+/* The values of the owner for the options of the mods. The caller frees the list. With "tell" each bad line goes to the log. */
+static void options_read(ModOptionFile *options, int tell)
+{
+    size_t size = 0;
+    unsigned char *text = host_net_fs.read_file(host_net_fs.context, OPTIONS_FILE, MOD_OPTIONS_FILE_MAX_BYTES, &size);
+    int i;
+
+    if (text == NULL && tell && GetFileAttributesA(OPTIONS_FILE) != INVALID_FILE_ATTRIBUTES)
+        sv_log("OverRosa: " OPTIONS_FILE ": cannot read file, or larger than %d KB, using the defaults", MOD_OPTIONS_FILE_MAX_BYTES / 1024);
+    if (!mod_options_read((const char *)text, text != NULL ? size : 0, options) && tell)
+        sv_log("OverRosa: " OPTIONS_FILE ": out of memory, using the defaults");
+    free(text);
+    for (i = 0; tell && i < options->problems.count; i++)
+        sv_log("OverRosa: warning: %s", options->problems.items[i]);
+}
+
+/* Show what the scan of the mods left out, and what the owner must look at. */
+static void problems_log(const HostCatalog *catalog)
+{
+    int i;
+
+    for (i = 0; i < catalog->issue_count; i++)
+        sv_log("OverRosa: skipped: %s", catalog->issues[i]);
+    for (i = 0; i < catalog->warning_count; i++)
+        sv_log("OverRosa: warning: %s", catalog->warnings[i]);
+}
+
+/* Show each option that the owner changed. */
+static void options_log(const HostCatalog *catalog)
+{
+    int m, i;
+
+    for (m = 0; m < catalog->mod_count; m++)
+        for (i = 0; i < catalog->mods[m].option_count; i++) {
+            const ModOption *option = &catalog->mods[m].options[i];
+
+            if (strcmp(option->value, option->default_value) != 0)
+                sv_log("OverRosa: %s: option %s=%s (default %s)", catalog->mods[m].id, option->name, option->value, option->default_value);
+        }
+}
+
+static void records_hash(const HostCatalog *catalog, char out[65])
+{
+    out[0] = 0;
+    if (catalog->records != NULL && catalog->records->server.length > 0)
+        sha256_buffer(catalog->records->server.bytes, catalog->records->server.length, out);
+}
+
+/* One number for everything that the host reads: the mods, their options, the message, the image and the policy. */
 static uint64_t folder_signature(void)
 {
     uint64_t signature = host_net_signature(MODS_FOLDER, 0);
 
+    signature = host_net_signature(OPTIONS_FILE, signature);
     signature = host_net_signature(MOTD_FILE, signature);
     signature = host_net_signature(ICON_FILE, signature);
     return host_net_signature(POLICY_FILE, signature);
 }
 
-/* The config for a scan: the message and the image as they are now. */
-static void scan_config(HostConfig *config, char *motd_text)
+/* The config for a scan: the message, the image and the options as they are now. The caller frees the options after the scan. */
+static void scan_config(HostConfig *config, char *motd_text, ModOptionFile *options)
 {
     *config = g_config;
+    options_read(options, 1);
+    config->mod_options = options->values;
+    config->mod_option_count = options->count;
     config->motd = read_motd(motd_text);
     config->icon_path = GetFileAttributesA(ICON_FILE) != INVALID_FILE_ATTRIBUTES ? ICON_FILE : NULL;
 }
@@ -505,15 +561,16 @@ static void reload(void)
 {
     HostConfig config;
     char motd[MOTD_MAX + 1];
-    char world_hash[65];
+    char world_hash[65], new_records[65];
+    ModOptionFile options;
     Policy new_policy;
     HostScan *scan;
     const HostCatalog *catalog;
-    int i;
 
     policy_read(&new_policy);
-    scan_config(&config, motd);
+    scan_config(&config, motd, &options);
     scan = host_scan(&config);
+    mod_options_free(&options);
     if (scan == NULL) {
         sv_log("OverRosa: the reload ran out of memory, the host keeps the old mods.");
         return;
@@ -524,21 +581,22 @@ static void reload(void)
     sr_wide_allowed = g_policy.vanilla == HOST_REFUSE;
     host_net_pool_limits(g_pool, g_policy.connections, g_policy.per_ip);
     if (strcmp(world_hash, g_world_hash) != 0) {
-        /* The game loaded its map at start and cannot change it. An offer with another map would put the players
+        /* The game loaded its map and its records at start and cannot change them. An offer with other ones would put the players
          * in a world that is not the world of the server. */
-        host_scan_free(scan);
         unlock_module(NULL);
-        sv_log("OverRosa: the map files of the mods changed. The server keeps the map that it loaded, so the host keeps "
-               "its old mods. Restart the server to use the new map.");
+        problems_log(host_scan_catalog(scan));
+        host_scan_free(scan);
+        sv_log("OverRosa: the map files, the records or the options of the mods changed. The server keeps what it loaded at "
+               "its start. Restart the server to use the new ones.");
         return;
     }
+    records_hash(host_scan_catalog(scan), new_records);
     host_apply(g_host, scan);
+    if (strcmp(new_records, g_records_hash) != 0)
+        sv_log("OverRosa: the prices or the shops of the mods changed. Restart the server to use the new ones.");
     catalog = host_catalog(g_host);
     sv_log("OverRosa: the folder changed, %d mods now in " MODS_FOLDER ".", catalog->mod_count);
-    for (i = 0; i < catalog->issue_count; i++)
-        sv_log("OverRosa: skipped: %s", catalog->issues[i]);
-    for (i = 0; i < catalog->warning_count; i++)
-        sv_log("OverRosa: warning: %s", catalog->warnings[i]);
+    problems_log(catalog);
     unlock_module(NULL);
 }
 
@@ -572,6 +630,7 @@ static DWORD WINAPI watch_thread(void *unused)
 void overrosa_server_prepare_world(void)
 {
     HostConfig config;
+    ModOptionFile options;
     HostScan *scan;
     const HostCatalog *catalog;
     const char *ids[OFFER_MAX_MODS];
@@ -579,6 +638,7 @@ void overrosa_server_prepare_world(void)
     DWORD attributes = GetFileAttributesA(MODS_FOLDER);
 
     g_world_hash[0] = 0;
+    g_records_hash[0] = 0;
     g_world_mods = 0;
     if (attributes == INVALID_FILE_ATTRIBUTES || !(attributes & FILE_ATTRIBUTE_DIRECTORY))
         return;
@@ -587,7 +647,12 @@ void overrosa_server_prepare_world(void)
     config.root = MODS_FOLDER;
     config.limits = offer_default_limits();
     config.deep_check = 1;
+    /* overrosa_server_start tells about a bad line. */
+    options_read(&options, 0);
+    config.mod_options = options.values;
+    config.mod_option_count = options.count;
     scan = host_scan(&config);
+    mod_options_free(&options);
     if (scan == NULL)
         return;
     catalog = host_scan_catalog(scan);
@@ -609,6 +674,7 @@ void overrosa_server_prepare_world(void)
         sv_log("OverRosa: the mods add %d bodies. The default body of a human is %s.", i,
                body_mods_record() != NULL ? body_mods_record()->model : "the one of the game");
     host_catalog_world_hash(catalog, g_world_hash);
+    records_hash(catalog, g_records_hash);
     for (i = 0; i < catalog->mod_count; i++)
         if (catalog->mods[i].sim) {
             g_world_mods = 1;
@@ -624,9 +690,9 @@ int overrosa_server_start(uint16_t port)
 {
     struct sockaddr_in bind_address;
     char motd[MOTD_MAX + 1];
+    ModOptionFile options;
     const HostCatalog *catalog;
     DWORD attributes = GetFileAttributesA(MODS_FOLDER);
-    int i;
 
     if (g_host != NULL)
         return 1;
@@ -647,13 +713,16 @@ int overrosa_server_start(uint16_t port)
     /* A server that accepts a client of the original game keeps the tables of the original game: a wide index would
      * keep that client out (docs/world-limits.md). */
     sr_wide_allowed = g_policy.vanilla == HOST_REFUSE;
-    scan_config(&g_config, motd);
+    scan_config(&g_config, motd, &options);
     /* The module copies the message, so the buffer can go. */
     {
         HostConfig config = g_config;
 
         g_host = host_create(&config);
     }
+    mod_options_free(&options);
+    g_config.mod_options = NULL;
+    g_config.mod_option_count = 0;
     g_config.motd = NULL;
     g_config.icon_path = NULL;
     if (g_host == NULL) {
@@ -662,10 +731,8 @@ int overrosa_server_start(uint16_t port)
     }
     catalog = host_catalog(g_host);
     sv_log("OverRosa: %d mods in " MODS_FOLDER ".", catalog->mod_count);
-    for (i = 0; i < catalog->issue_count; i++)
-        sv_log("OverRosa: skipped: %s", catalog->issues[i]);
-    for (i = 0; i < catalog->warning_count; i++)
-        sv_log("OverRosa: warning: %s", catalog->warnings[i]);
+    problems_log(catalog);
+    options_log(catalog);
 
     /* The HTTP service has its own socket on the game port (TCP and UDP can share a number). */
     g_tcp = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);

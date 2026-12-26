@@ -531,12 +531,13 @@ static void free_mod(HostMod *mod)
             free(mod->files[f].urls[u]);
     free(mod->files);
     free(mod->sources);
+    free(mod->options);
     memset(mod, 0, sizeof *mod);
 }
 
 /* Read the manifest and the files of one folder. Return 1 when the mod joins the catalog. */
 static int mod_add(HostCatalog *catalog, const HostFs *fs, const OfferLimits *limits, const char *folder_name, int deep,
-                   const HostModOverride *overrides, int override_count, ModPackage *package)
+                   const HostChoices *choices, ModPackage *package)
 {
     Scan scan;
     HostMod *mod = &catalog->mods[catalog->mod_count];
@@ -610,7 +611,7 @@ static int mod_add(HostCatalog *catalog, const HostFs *fs, const OfferLimits *li
     }
     /* The owner of the server decides the final required mark. */
     {
-        const HostModOverride *override = find_override(overrides, override_count, mod->id);
+        const HostModOverride *override = find_override(choices->overrides, choices->override_count, mod->id);
 
         if (override != NULL && override->required >= 0)
             mod->required = override->required;
@@ -620,8 +621,20 @@ static int mod_add(HostCatalog *catalog, const HostFs *fs, const OfferLimits *li
         free_mod(mod);
         return 0;
     }
+    /* The build of the records reads the same values, and it tells about a wrong one (host_records.c). */
+    mod_options_apply(package, choices->mod_options, choices->mod_option_count, NULL, NULL);
+    if (package->option_count > 0) {
+        mod->options = malloc((size_t)package->option_count * sizeof *mod->options);
+        if (mod->options == NULL) {
+            issue(catalog, "%s: out of memory", folder_name, "");
+            free_mod(mod);
+            return 0;
+        }
+        memcpy(mod->options, package->options, (size_t)package->option_count * sizeof *mod->options);
+        mod->option_count = package->option_count;
+    }
     read_urls(catalog, fs, mod);
-    apply_url_override(catalog, mod, overrides, override_count);
+    apply_url_override(catalog, mod, choices->overrides, choices->override_count);
     catalog->bytes += mod->bytes;
     catalog->mod_count++;
     return 1;
@@ -667,16 +680,23 @@ static void apply_order(HostCatalog *catalog, const ModPackage *packages)
 int host_catalog_scan(HostCatalog *catalog, const HostFs *fs, const char *root, const OfferLimits *limits,
                       const HostModOverride *overrides, int override_count)
 {
-    return host_catalog_scan_deep(catalog, fs, root, limits, 0, overrides, override_count);
+    const HostChoices choices = {overrides, override_count, NULL, 0};
+
+    return host_catalog_scan_deep(catalog, fs, root, limits, 0, &choices);
 }
 
 int host_catalog_scan_deep(HostCatalog *catalog, const HostFs *fs, const char *root, const OfferLimits *limits, int deep,
-                           const HostModOverride *overrides, int override_count)
+                           const HostChoices *choices)
 {
+    static const HostChoices nothing = {NULL, 0, NULL, 0};
+    const HostModOverride *overrides;
     EntryList list;
     ModPackage *packages;
     int i;
 
+    if (choices == NULL)
+        choices = &nothing;
+    overrides = choices->overrides;
     memset(catalog, 0, sizeof *catalog);
     if (strlen(root) >= sizeof catalog->root)
         return 0;
@@ -695,12 +715,12 @@ int host_catalog_scan_deep(HostCatalog *catalog, const HostFs *fs, const char *r
             issue(catalog, "%s: too many mods, ignored", list.items[i].name, "");
             continue;
         }
-        mod_add(catalog, fs, limits, list.items[i].name, deep, overrides, override_count, &packages[catalog->mod_count]);
+        mod_add(catalog, fs, limits, list.items[i].name, deep, choices, &packages[catalog->mod_count]);
     }
     free(list.items);
     /* An override that names no mod is a mistake of the config. */
     if (overrides != NULL)
-        for (i = 0; i < override_count; i++) {
+        for (i = 0; i < choices->override_count; i++) {
             int m, found = 0;
 
             if (overrides[i].id == NULL)
@@ -713,7 +733,7 @@ int host_catalog_scan_deep(HostCatalog *catalog, const HostFs *fs, const char *r
         }
     apply_order(catalog, packages);
     free(packages);
-    host_records_build(catalog, fs);
+    host_records_build(catalog, fs, choices);
     return catalog->mod_count;
 }
 

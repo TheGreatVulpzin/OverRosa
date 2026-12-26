@@ -38,6 +38,8 @@ The options of the mod are also in `mod.ini`. Each one is a section `[option.<na
 | `choices` | list | The values of `kind=choice` |
 | `side` | server, player | Who sets it. An option of a player never changes the game |
 
+The owner of a server sets the values in `overrosa/mod_options.ini`: a section `[<mod id>]`, and `<option>=<value>` on each line. A record uses an option with `$`: `price=$rifle_price`.
+
 ## 2. Keys of every record
 
 | Key | Value | Meaning |

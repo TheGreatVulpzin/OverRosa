@@ -101,6 +101,7 @@ static int modregistry(void)
             !consent_assert("game-car-changed", sr_data_objecttype[0].mass == 2000.0f && cl_data_model[vehicle_model_of(0)].num_windows > 0) ||
             !consent_assert("game-item-child", gold == CONTENT_ITEM_TYPES_BASE + 3 && sr_data_itemtype[gold].is_gun == 1 &&
                                                    sr_data_itemtype[gold].bullet_type == 2 && strcmp(sr_data_itemtype[gold].name, "Smoke Gold") == 0) ||
+            !consent_assert("owner-option", sr_data_itemtype[gold].fire_delay == 21) ||
             !consent_assert("game-item-look", frame_item_model(gold) == sr_data_modellist.item[10] && frame_item_model(0) == sr_data_modellist.item[0]))
             return 0;
     }

@@ -333,10 +333,10 @@ static void test_conditions(void)
         char why[MESSAGE_SIZE];
         ModOption *price = (ModOption *)mod_option_find(&packages[0], "price");
 
-        check("the owner sets a value", mod_option_set(price, "50", why, sizeof why));
+        check("the owner sets a value", mod_option_set(price, "default", "50", why, sizeof why));
         run();
         check("the value of the owner counts", is("demo", "a", "price", "50") && !exists("demo", "d") && exists("demo", "e"));
-        check("a value past the limit", !mod_option_set(price, "5000", why, sizeof why) && strstr(why, "from 0 to 1000") != NULL && strcmp(price->value, "50") == 0);
+        check("a value past the limit", !mod_option_set(price, "default", "5000", why, sizeof why) && strstr(why, "from 0 to 1000") != NULL && strcmp(price->value, "50") == 0);
     }
     clear();
     add(ini, "[a]\n" THING "price=$pric\n[b]\n" THING "ammo=$loud\n[c]\n" THING "if_option=sel\n[d]\n" THING "if_option=price\n[e]\n" THING "if_option=mode>3\n");

@@ -146,6 +146,7 @@ New keys: `format`, `description`, `author`, `license`, `homepage`, `tags`, `req
 - The host never writes to the folder of a mod. It works out the records in memory, because a mod, a plugin and a bundle of the Workshop have a hash for each file.
 - `min_api` goes away. The host finds the needs of a mod from the keys that it uses.
 - `format=2` is the format of this design. A mod with no `format` is of version 1, the format of today.
+- The owner of a server sets the values in `overrosa/mod_options.ini`, outside the folder of the mod: a section `[<mod id>]` with one `<option>=<value>` on each line. A server with its own store gives the same list in `HostConfig.mod_options`. A wrong value is a warning, and the option keeps its default. A new value counts from the next start of the server.
 - `[option.<name>]` declares an option: `title`, `kind`, `default`, `min`, `max`, `choices`, `side`. The owner of the server sets an option with `side=server`. The player sets one with `side=player`, and it never changes the simulation.
 - `CREDITS.txt`, `LICENSE.txt`, `README.md`, `icon.png` and `preview.png` are allowed files of a mod.
 - `text/<language>.ini` holds the texts, for example `item.nail_gun.title=Pistola de Pregos`. The fallback is `pt-BR`, then `pt`, then the text in the record.
@@ -561,7 +562,7 @@ Rules for the safety of the player:
 | --- | --- | --- |
 | 0 | The bugs of section 14 | S to M |
 | 1 (built) | The table of keys, one reader, the three tests, `overrosa:<name>` for all base things, the final names of the keys | L |
-| 2 (in work) | Built: `requires`, `patch`, `tag`, `parent=`, the options, the file with the flat records and their numbers, and the items, the bullets and the vehicles of the game as a parent and as the target of a patch. Missing: the values of the owner for the options | L |
+| 2 (built) | `requires`, `patch`, `tag`, `parent=`, the options, the file with the flat records and their numbers, and the items, the bullets and the vehicles of the game as a parent and as the target of a patch. The owner of a server sets the options in `overrosa/mod_options.ini` | L |
 | 3 | `action`, `<event>_action`, `gun.`, `bullet`, `mount.`, `prop`, and the other parts in place of the fixed types | L |
 | 4 | The map patch: `building`, `shop`, `place`, `spawn`, `zone`, and the tool that lists the names of a map | M |
 | 5 | `effect` in full, `sound`, `material`, `loop.`, `light.`, `part.`, and the packets play, loop and state | L |

@@ -39,7 +39,7 @@ static int set_source(ModSource *source, const HostCatalog *catalog, const HostM
     return length > 0 && (size_t)length < sizeof source->file;
 }
 
-void host_records_build(HostCatalog *catalog, const HostFs *fs)
+void host_records_build(HostCatalog *catalog, const HostFs *fs, const HostChoices *choices)
 {
     ModBuildInput input = {0};
     ModSource *mods, *sources;
@@ -48,10 +48,11 @@ void host_records_build(HostCatalog *catalog, const HostFs *fs)
 
     for (m = 0; m < catalog->mod_count; m++)
         count += catalog->mods[m].source_count;
-    if (count == 0)
+    /* With no record the build still says which values of the owner are wrong. */
+    if (count == 0 && choices->mod_option_count == 0)
         return;
-    mods = calloc((size_t)catalog->mod_count, sizeof *mods);
-    sources = calloc((size_t)count, sizeof *sources);
+    mods = calloc((size_t)catalog->mod_count + 1, sizeof *mods);
+    sources = calloc((size_t)count + 1, sizeof *sources);
     failed = mods == NULL || sources == NULL;
     for (m = 0; !failed && m < catalog->mod_count; m++) {
         const HostMod *mod = &catalog->mods[m];
@@ -64,6 +65,8 @@ void host_records_build(HostCatalog *catalog, const HostFs *fs)
     if (!failed) {
         input.mods = mods;
         input.sources = sources;
+        input.options = choices->mod_options;
+        input.option_count = choices->mod_option_count;
         input.read = read_file;
         input.context = (void *)fs;
         build = mod_build(&input);

@@ -55,7 +55,8 @@ typedef struct ModOption {
     double min, max;
     int choice_count;
     char choices[MOD_OPTION_CHOICES_MAX][MOD_OPTION_CHOICE_SIZE];
-    char value[MOD_OPTION_VALUE_SIZE]; /* the default, or the value of the owner after mod_option_set */
+    char default_value[MOD_OPTION_VALUE_SIZE];
+    char value[MOD_OPTION_VALUE_SIZE]; /* the default, or the value of the owner (mod_options.h) */
 } ModOption;
 
 typedef struct ModPackage {
@@ -80,8 +81,8 @@ int mod_version_at_least(const char *have, const char *want);
 /* The option with a name, or NULL. */
 const ModOption *mod_option_find(const ModPackage *package, const char *name);
 
-/* Give an option a value. Return 1, or 0 with a text in "why" for a value that the option does not take. */
-int mod_option_set(ModOption *option, const char *value, char *why, size_t why_size);
+/* Give an option a value. Return 1, or 0 with a text in "why" for a value that the option does not take. The text starts with "key". */
+int mod_option_set(ModOption *option, const char *key, const char *value, char *why, size_t why_size);
 
 /* Tell why a mod stays out. "package" is its number. */
 typedef void (*ModPackageTell)(void *user, int package, const char *text);
