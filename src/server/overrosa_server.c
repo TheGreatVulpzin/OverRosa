@@ -7,6 +7,7 @@
 #include <ws2tcpip.h>
 #include <windows.h>
 
+#include "actions.h"
 #include "asset_registry.h"
 #include "assets.h"
 #include "overrosa_server.h"
@@ -14,12 +15,16 @@
 #include "host_net.h"
 #include "mod_message.h"
 #include "body_mods.h"
+#include "action_show.h"
+#include "effect_mods.h"
 #include "vehicle_mods.h"
 #include "item_mods.h"
 #include "packet.h"
 #include "sha256.h"
 #include "sr_os.h"
 #include "sr_runtime.h"
+#include "server.h"
+#include "vectors.h"
 
 #define MODS_FOLDER "overrosa\\mods"
 #define MOTD_FILE "overrosa\\motd.txt"
@@ -83,6 +88,9 @@ static char g_world_hash[65];
 static char g_records_hash[65];
 /* 1 when a mod brings map files. Only a client with OverRosa that can load maps may join such a server. */
 static int g_world_mods;
+/* The socket of the game, from the last datagram. The packets that no datagram asks for go out through it. */
+static uintptr_t g_socket;
+static int g_has_socket;
 static WelcomePeer g_welcome[WELCOME_PEERS];
 static int g_welcome_next;
 
@@ -273,22 +281,29 @@ static int same_peer(const HostAddress *a, const HostAddress *b)
     return a->port == b->port && a->ip_length == b->ip_length && memcmp(a->ip, b->ip, a->ip_length) == 0;
 }
 
-/* The version of the protocol of the peer of a connection of the game (net/packet.h, sr_peer_api). */
-static int peer_api(uint32_t ip, int port)
+/* The address of a connection. The game keeps it as a number in the order of the host, the host library as the bytes of the network. */
+static HostAddress peer_address(uint32_t ip, int port)
 {
     HostAddress peer;
-    int api;
 
-    if (g_host == NULL)
-        return 0;
     memset(&peer, 0, sizeof peer);
-    /* The game keeps the address as a number in the order of the host, the host library as the bytes of the network. */
     peer.ip[0] = (uint8_t)(ip >> 24);
     peer.ip[1] = (uint8_t)(ip >> 16);
     peer.ip[2] = (uint8_t)(ip >> 8);
     peer.ip[3] = (uint8_t)ip;
     peer.ip_length = 4;
     peer.port = (uint16_t)port;
+    return peer;
+}
+
+/* The version of the protocol of the peer of a connection of the game (net/packet.h, sr_peer_api). */
+static int peer_api(uint32_t ip, int port)
+{
+    const HostAddress peer = peer_address(ip, port);
+    int api;
+
+    if (g_host == NULL)
+        return 0;
     lock_module(NULL);
     api = host_peer_api(g_host, &peer);
     unlock_module(NULL);
@@ -302,8 +317,8 @@ static int welcome_scene(uintptr_t socket, const HostAddress *peer, const void *
 {
     uint8_t packet[WIRE_GAME_PACKET_MAX];
     size_t length[12];
-    HostEffect effect = {WIRE_EFFECT_SPARKS, 8, 1.0f, {0.0f, 3.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, NULL};
-    HostEffect picture = {WIRE_EFFECT_SMOKE, 6, 1.0f, {0.0f, 3.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, NULL};
+    HostEffect effect = {"overrosa:sparks", 0, 0, {0.0f, 3.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, 8, 1.0f, NULL};
+    HostEffect picture = {"overrosa:smoke", 0, 0, {0.0f, 3.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, 6, 1.0f, NULL};
     HostStyle styled = {0, 16, WIRE_STYLE_SHADOW | WIRE_STYLE_OUTLINE | WIRE_STYLE_BOB, 255, 0};
     HostStyle boxed = {1, 24, WIRE_STYLE_BOX | (1 << WIRE_STYLE_ALIGN_SHIFT), 255, 160};
     HostTag tag = {WIRE_TAG_PLACE, 0, 0, 100, {0.0f, 4.0f, 0.0f}, {255, 255, 255}, &styled, 0, 0, 0, 5, 0, "Welcome tag"};
@@ -406,6 +421,111 @@ static void welcome(uintptr_t socket, const HostAddress *peer, const void *from,
                peer->ip[1], peer->ip[2], peer->ip[3], (unsigned)peer->port, sound, message, icon, scene);
 }
 
+/* Send a packet of the host to a peer. The caller holds the lock. */
+static void send_to(uintptr_t socket, const HostAddress *to, const uint8_t *packet, size_t length)
+{
+    struct sockaddr_in address;
+
+    if (to->ip_length != 4)
+        return;
+    memset(&address, 0, sizeof address);
+    address.sin_family = AF_INET;
+    address.sin_port = htons(to->port);
+    memcpy(&address.sin_addr, to->ip, 4);
+    os_sendto(socket, (const char *)packet, (int)length, 0, &address, (int)sizeof address);
+}
+
+/* ---- what the actions of the mods show (game/actions.h) ---- */
+
+/* An effect goes to the players that are near enough to see it. */
+#define EFFECT_RANGE 150.0f
+
+static void show_effect(const ActionEffect *shown)
+{
+    HostEffect effect = {0};
+    char key[MOD_REF_SIZE];
+    uint8_t packet[WIRE_GAME_PACKET_MAX];
+    int i;
+
+    if (g_host == NULL || !g_has_socket || !effect_catalog_key(effect_mods_catalog(), shown->effect, key, sizeof key))
+        return;
+    effect.effect = key;
+    effect.entity = action_show_entity(shown->follow);
+    effect.index = effect.entity != 0 ? shown->index : 0;
+    memcpy(effect.place, &shown->pos, sizeof effect.place);
+    memcpy(effect.dir, &shown->dir, sizeof effect.dir);
+    lock_module(NULL);
+    host_set_game_point(g_host, (unsigned)sr_game.round_number, (unsigned)sr_numofevents);
+    for (i = 0; i < sr_numofconnections; i++) {
+        const Connection *c = &sr_connections[i];
+        const HostAddress peer = peer_address(c->ip, c->port);
+        size_t length;
+
+        if (vectordistance(&c->listener_pos, &shown->pos) > EFFECT_RANGE)
+            continue;
+        length = host_show_effect(g_host, &peer, &effect, GetTickCount64(), packet);
+        if (length > 0)
+            send_to(g_socket, &peer, packet, length);
+    }
+    unlock_module(NULL);
+}
+
+/* Find the address of a player. A bot has none. */
+static int player_address(int player, HostAddress *peer)
+{
+    int i;
+
+    for (i = 0; g_host != NULL && g_has_socket && i < sr_numofconnections; i++)
+        if (sr_connections[i].player_id == player) {
+            *peer = peer_address(sr_connections[i].ip, sr_connections[i].port);
+            return 1;
+        }
+    return 0;
+}
+
+static void show_message(int player, const char *text)
+{
+    const HostStyle style = {0, ACTION_MESSAGE_SIZE, WIRE_STYLE_SHADOW, 255, 0};
+    const HostText message = {ACTION_MESSAGE_KIND, ACTION_MESSAGE_TENTHS, {255, 255, 255}, &style, text};
+    uint8_t packet[WIRE_GAME_PACKET_MAX];
+    HostAddress peer;
+    size_t length;
+
+    if (!player_address(player, &peer))
+        return;
+    lock_module(NULL);
+    length = host_set_text(g_host, &peer, &message, GetTickCount64(), packet);
+    if (length > 0)
+        send_to(g_socket, &peer, packet, length);
+    unlock_module(NULL);
+}
+
+static void show_progress(int player, const char *text, int ticks)
+{
+    HostWidget widget = {0};
+    uint8_t packet[WIRE_GAME_PACKET_MAX];
+    HostAddress peer;
+    uint16_t tenths = 0, end = 0;
+    size_t length;
+
+    if (!player_address(player, &peer))
+        return;
+    widget.slot = ACTION_PROGRESS_SLOT;
+    if (text != NULL) {
+        action_show_bar(ticks, &tenths, &end);
+        widget.kind = WIRE_WIDGET_BAR;
+        widget.tenths = tenths;
+        widget.text = text;
+        widget.bar_moves = 1;
+        widget.bar_end = end;
+    }
+    lock_module(NULL);
+    length = host_show_widget(g_host, &peer, &widget, GetTickCount64(), packet);
+    if (length > 0)
+        send_to(g_socket, &peer, packet, length);
+    unlock_module(NULL);
+}
+
 /* Send again the states that a client did not confirm (WIRE_TYPE_STATE_ACK). The caller holds the lock. The game sends input every tick, so the
  * filter below reaches this often enough for the waits of the host (250 ms and more). */
 static void resend_states(uintptr_t socket, uint64_t now_ms)
@@ -415,17 +535,8 @@ static void resend_states(uintptr_t socket, uint64_t now_ms)
     size_t length;
     int sent;
 
-    for (sent = 0; sent < 16 && (length = host_poll_states(g_host, now_ms, &to, packet)) > 0; sent++) {
-        struct sockaddr_in address;
-
-        if (to.ip_length != 4)
-            continue;
-        memset(&address, 0, sizeof address);
-        address.sin_family = AF_INET;
-        address.sin_port = htons(to.port);
-        memcpy(&address.sin_addr, to.ip, 4);
-        os_sendto(socket, (const char *)packet, (int)length, 0, &address, (int)sizeof address);
-    }
+    for (sent = 0; sent < 16 && (length = host_poll_states(g_host, now_ms, &to, packet)) > 0; sent++)
+        send_to(socket, &to, packet, length);
 }
 
 /* The filter of recvpacket: the module sees the datagram first. It answers the rings and holds a join until the
@@ -444,6 +555,8 @@ static int filter(uintptr_t socket, const uint8_t *packet, int length, const voi
         return 0;
     host_net_address(&address, &peer);
     lock_module(NULL);
+    g_socket = socket;
+    g_has_socket = 1;
     verdict = host_on_packet(g_host, &peer, packet, (size_t)length, GetTickCount64(), &reply);
     if (reply.length > 0)
         os_sendto(socket, (const char *)reply.data, (int)reply.length, 0, from, from_length);
@@ -593,7 +706,7 @@ static void reload(void)
     records_hash(host_scan_catalog(scan), new_records);
     host_apply(g_host, scan);
     if (strcmp(new_records, g_records_hash) != 0)
-        sv_log("OverRosa: the prices or the shops of the mods changed. Restart the server to use the new ones.");
+        sv_log("OverRosa: the prices, the shops or the actions of the mods changed. Restart the server to use the new ones.");
     catalog = host_catalog(g_host);
     sv_log("OverRosa: the folder changed, %d mods now in " MODS_FOLDER ".", catalog->mod_count);
     problems_log(catalog);
@@ -673,6 +786,15 @@ void overrosa_server_prepare_world(void)
     if (i > 0)
         sv_log("OverRosa: the mods add %d bodies. The default body of a human is %s.", i,
                body_mods_record() != NULL ? body_mods_record()->model : "the one of the game");
+    effect_mods_reload();
+    {
+        static const ActionOutput output = {show_effect, show_message, show_progress};
+
+        actions_set_output(&output);
+    }
+    i = actions_reload();
+    if (i > 0)
+        sv_log("OverRosa: the mods add %d actions.", i);
     host_catalog_world_hash(catalog, g_world_hash);
     records_hash(catalog, g_records_hash);
     for (i = 0; i < catalog->mod_count; i++)

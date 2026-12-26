@@ -115,8 +115,10 @@ int main(int argc, char **argv)
     } while (0)
     ROUND("sound", WireSound, wire_sound_write, wire_sound_read, {47, 1, {1.0f, 2.0f, 3.0f}, 0.5f, 1.0f});
     ROUND("sound_here", WireSound, wire_sound_write, wire_sound_read, {47, 0, {0.0f, 0.0f, 0.0f}, 1.0f, 1.0f});
-    ROUND("widget", WireWidget, wire_widget_write, wire_widget_read, {WIRE_WIDGET_MESSAGE, 1, 50, 0, "Hello"});
-    ROUND("effect", WireEffect, wire_effect_write, wire_effect_read, {WIRE_EFFECT_SPARKS, 3, 0, 1.5f, {1.0f, 2.0f, 3.0f}, {0.0f, 1.0f, 0.0f}});
+    ROUND("widget", WireWidget, wire_widget_write, wire_widget_read, {WIRE_WIDGET_MESSAGE, 1, 50, 0, 0, 0, "Hello"});
+    ROUND("widget_moving_bar", WireWidget, wire_widget_write, wire_widget_read, {WIRE_WIDGET_BAR, 3, 50, 0, 1, 1000, "Healing"});
+    ROUND("effect", WireEffect, wire_effect_write, wire_effect_read, {14, 0, 0, {1.0f, 2.0f, 3.0f}, {0.0f, 1.0f, 0.0f}, 3, 1.5f, 0});
+    ROUND("effect_of_item", WireEffect, wire_effect_write, wire_effect_read, {258, WIRE_LOOK_ITEM, 7, {1.0f, 2.0f, 3.0f}, {0}, 0, 0.0f, 0});
     ROUND("appearance_look", WireAppearance, wire_appearance_write, wire_appearance_read, {WIRE_LOOK_HUMAN, 5, 0, 0, 0, 0, 0, 0, 1030});
     ROUND("camera", WireCamera, wire_camera_write, wire_camera_read, {WIRE_CAMERA_HOLD, 0.0f, 30, {0, 0, 0}, {1.0f, 2.0f, 3.0f}, {4.0f, 5.0f, 6.0f}});
     ROUND("world_tint", WireWorld, wire_world_write, wire_world_read, {WIRE_WORLD_TINT, 1, 20, 0, {10, 20, 30, 100}});

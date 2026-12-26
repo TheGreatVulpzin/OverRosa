@@ -12,6 +12,7 @@
 #include "sr_runtime.h"
 #include "sr_server.h"
 #include "platform.h"
+#include "action_records.h"
 #include "assets.h"
 #include "body_mods.h"
 #include "bullets.h"
@@ -19,6 +20,7 @@
 #include "gun_rules.h"
 #include "item_mods.h"
 #include "items.h"
+#include "mod_files.h"
 #include "object_types.h"
 #include "vehicle_mods.h"
 
@@ -49,6 +51,10 @@ typedef struct Row {
 #define BODY "parent=overrosa:custom\nmass=50\np0=0,0,0,1\np1=1,0,0,1\np2=0,1,0,1\np3=0,0,1,1\nb0=0,1\nb1=0,2\nb2=0,3\nt0=0,1,2,1,0\n"
 #define PICTURE "texture=one\n"
 #define PIECE "model=one\n"
+#define HEAL "action=heal\namount=5\n"
+#define HURT "action=damage\ndamage=5\n"
+#define WAIT "action=wait\ntime=1s\n"
+#define LAUNCH "action=launch\nentity=overrosa:cash\n"
 
 static const Row rows[] = {
     {"item", "title", THING, "", "title=Other\n"},
@@ -58,6 +64,7 @@ static const Row rows[] = {
     {"item", "texture", THING, "", "texture=one\n"},
     {"item", "hold_type", GUN, "", "hold_type=pistol\n"},
     {"item", "ammo", THING, "", "ammo=7\n"},
+    {"item", "keep_when_empty", THING "ammo=7\n", "", "keep_when_empty=yes\n"},
     {"item", "fits_in", THING, "", "fits_in=overrosa:ak47\n"},
     {"item", "gun.bullet", THING, "", "gun.bullet=overrosa:ak47_bullet\n"},
     {"item", "gun.bullet_speed", THING "gun.bullet=overrosa:ak47_bullet\n", "", "gun.bullet_speed=600m/s\n"},
@@ -87,6 +94,7 @@ static const Row rows[] = {
     {"item", "gun.empty_text", GUN, "", "gun.empty_text=none\n"},
     {"item", "mount.<name>", GUN, "", "mount.magazine=0,0.1,0\n"},
     {"item", "<event>_effect", GUN, "", "fire_effect=overrosa:casing\n"},
+    {"item", "<event>_action", THING, "", "use_action=heal\n"},
     {"item", "point.<name>", THING, "", "point.grip=0,0.1,0\n"},
     {"item", "price", THING, "", "price=9\n"},
     {"item", "shop", THING, "", "shop=toy_store\n"},
@@ -105,6 +113,9 @@ static const Row rows[] = {
     {"bullet", "push", ROUND, "", "push=2\n"},
     {"bullet", "gravity", ROUND, "", "gravity=0\n"},
     {"bullet", "lifetime", ROUND, "", "lifetime=1s\n"},
+    {"bullet", "<event>_effect", ROUND, "", "hit_effect=overrosa:smoke\n"},
+    {"bullet", "<event>_action", ROUND, "", "hit_action=boom\n"},
+    {"bullet", "point.<name>", ROUND, "", "point.tip=0,0.1,0\n"},
     {"vehicle", "parent", "", "parent=overrosa:town\n", "parent=overrosa:van\n"},
     {"vehicle", "title", CAR, "", "title=Other\n"},
     {"vehicle", "mass", CAR, "", "mass=2000\n"},
@@ -167,6 +178,44 @@ static const Row rows[] = {
     {"effect", "sub_effects", PICTURE, "", "sub_effects=overrosa:casing\n"},
     {"effect", "land_effect", PIECE, "", "land_effect=overrosa:casing_land\n"},
     {"effect", "end_effect", PICTURE, "", "end_effect=overrosa:casing_land\n"},
+    {"action", "action", "amount=5\n", "action=heal\n", "action=money\n"},
+    {"action", "target", HEAL, "", "target=other\n"},
+    {"action", "condition", HEAL, "", "condition=bleeding\n"},
+    {"action", "price", HEAL, "", "price=5\n"},
+    {"action", "consume", HEAL, "", "consume=yes\n"},
+    {"action", "cooldown", HEAL, "", "cooldown=2s\n"},
+    {"action", "chance", HEAL, "", "chance=0.5\n"},
+    {"action", "repeat_count", HEAL, "", "repeat_count=3\n"},
+    {"action", "repeat_delay", HEAL "repeat_count=3\n", "", "repeat_delay=5s\n"},
+    {"action", "effect", HEAL, "", "effect=overrosa:smoke\n"},
+    {"action", "message", HEAL, "", "message=Hello\n"},
+    {"action", "next", HEAL, "", "next=thing\n"},
+    {"action", "fail_action", HEAL, "", "fail_action=thing\n"},
+    {"action", "fail_effect", HEAL, "", "fail_effect=overrosa:smoke\n"},
+    {"action", "range", HEAL "target=aim\n", "", "range=9m\n"},
+    {"action", "radius", HEAL "target=nearby\n", "", "radius=9m\n"},
+    {"action", "amount", "action=heal\nstop_bleeding=yes\n", "", "amount=5\n"},
+    {"action", "stop_bleeding", HEAL, "", "stop_bleeding=yes\n"},
+    {"action", "revive", HEAL, "", "revive=yes\n"},
+    {"action", "damage", "action=damage\ndamage.head=1\n", "", "damage=5\n"},
+    {"action", "damage.head", HURT, "", "damage.head=7\n"},
+    {"action", "damage.torso", HURT, "", "damage.torso=7\n"},
+    {"action", "damage.arm", HURT, "", "damage.arm=7\n"},
+    {"action", "damage.leg", HURT, "", "damage.leg=7\n"},
+    {"action", "damage.vehicle", HURT, "", "damage.vehicle=7\n"},
+    {"action", "bleed_chance", HURT, "", "bleed_chance=1\n"},
+    {"action", "stun", HURT, "", "stun=3\n"},
+    {"action", "push", HURT, "", "push=3m/s\n"},
+    {"action", "entity", "action=remove\n", "", "entity=overrosa:cash\n"},
+    {"action", "count", LAUNCH, "", "count=3\n"},
+    {"action", "speed", LAUNCH, "", "speed=9m/s\n"},
+    {"action", "spread", LAUNCH, "", "spread=0.2\n"},
+    {"action", "time", "action=wait\nend_condition=on_foot\n", "", "time=2s\n"},
+    {"action", "progress_text", WAIT, "", "progress_text=Wait\n"},
+    {"action", "end_condition", WAIT, "", "end_condition=on_foot\n"},
+    {"action", "cancel_events", WAIT, "", "cancel_events=hurt, move\n"},
+    {"action", "cancel_action", WAIT, "", "cancel_action=thing\n"},
+    {"action", "cancel_effect", WAIT, "", "cancel_effect=overrosa:smoke\n"},
 };
 
 static void write_file(const char *path, const char *text)
@@ -198,6 +247,37 @@ static void add_number(Picture *p, int number)
     add(p, &number, sizeof number);
 }
 
+/* The action of an event. A number of an action is only in actions.c, so the name counts. test_actions.c runs them. */
+static void add_action(Picture *p, const EntityLook *look, const char *event)
+{
+    const char *name = entity_look_action(look, event);
+
+    if (name != NULL)
+        add(p, name, strlen(name));
+}
+
+static int take_action(Picture *p)
+{
+    static struct {
+        char mod[MOD_NAME_SIZE];
+        ActionRecord record;
+    } entries[ACTION_MAX];
+    static char issues[MOD_TABLE_ISSUES][MOD_TABLE_ISSUE_SIZE];
+    ModTable table = {0};
+    size_t length;
+    const char *text = mod_files_records(&length);
+
+    memset(entries, 0, sizeof entries);
+    table.type = &mod_type_action;
+    table.entries = entries;
+    table.entry_size = sizeof entries[0];
+    table.record_at = (size_t)((char *)&entries[0].record - (char *)&entries[0]);
+    table.issues = issues;
+    mod_table_read(&table, text, length);
+    add(p, &entries[0].record, sizeof entries[0].record);
+    return table.count;
+}
+
 /* Read a section into the game and take what it made. Return 0 when the reader refuses it. */
 static int take(Picture *p, const char *type, const char *common, const char *more)
 {
@@ -217,6 +297,13 @@ static int take(Picture *p, const char *type, const char *common, const char *mo
             count = item_mods_bullets()->count;
             add(p, bullettype_get(CONTENT_BULLET_TYPES_BASE), sizeof(BulletType));
             add(p, bullet_rules(CONTENT_BULLET_TYPES_BASE), sizeof(BulletRules));
+            if (count == 1) {
+                const EntityLook *look = &item_mods_bullets()->entries[0].record.look;
+
+                add_number(p, effect_mods_bullet_event(CONTENT_BULLET_TYPES_BASE, "hit"));
+                add_action(p, look, "hit");
+                add_number(p, entity_look_point(look, "tip") != NULL);
+            }
         } else if (count == 1) {
             const int number = CONTENT_ITEM_TYPES_BASE;
 
@@ -227,6 +314,8 @@ static int take(Picture *p, const char *type, const char *common, const char *mo
             add_number(p, item_mods_model(number));
             add_number(p, item_mods_texture(number));
             add_number(p, effect_mods_item_event(number, "fire"));
+            add_number(p, item_mods_entry(number)->record.keep_when_empty);
+            add_action(p, &item_mods_entry(number)->record.look, "use");
             add_number(p, mod_sale_in(&item_mods_entry(number)->record.sale, "toy_store"));
         }
     } else if (strcmp(type, "vehicle") == 0) {
@@ -248,6 +337,8 @@ static int take(Picture *p, const char *type, const char *common, const char *mo
     } else if (strcmp(type, "effect") == 0) {
         count = effect_mods_reload();
         add(p, &effect_mods_catalog()->entries[0].record, sizeof(EffectRecord));
+    } else if (strcmp(type, "action") == 0) {
+        count = take_action(p);
     }
     return count == 1;
 }

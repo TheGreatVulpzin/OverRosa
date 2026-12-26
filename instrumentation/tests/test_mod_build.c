@@ -81,6 +81,19 @@ static void test_two_texts(void)
     check("only the server has the price", items.entries[0].record.sale.price == 500 && client_items.entries[0].record.sale.price == 0);
 }
 
+static void test_actions_stay(void)
+{
+    const ModBuild *build;
+
+    texts[0] = "[kit]\n" THING "use_action=heal_me\nuse_effect=overrosa:smoke\n[heal_me]\ntype=action\naction=heal\namount=5\n";
+    texts[1] = "";
+    build = records_build(two, 2, read_text, NULL);
+    check("the server has the action", build->count == 2 && build->issues.count == 0 && strstr(build->server.bytes, "[a:heal_me]\ntype=action\n") != NULL &&
+                                           strstr(build->server.bytes, "use_action=") != NULL);
+    check("a client gets no action and no key that names one", strstr(build->client.bytes, "action") == NULL && strstr(build->client.bytes, "heal_me") == NULL &&
+                                                                  strstr(build->client.bytes, "use_effect=overrosa:smoke\n") != NULL);
+}
+
 static void test_wrong_parts(void)
 {
     static const ModSource missing[] = {{"a", "0"}, {"b", "3"}};
@@ -338,6 +351,7 @@ int main(void)
     test_owner_values();
     test_owner_file();
     test_two_texts();
+    test_actions_stay();
     test_wrong_parts();
     test_rooms();
     test_lists();

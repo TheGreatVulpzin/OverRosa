@@ -54,6 +54,7 @@
 #define WIRE_SOUND_SIZE 15
 #define WIRE_SOUND_ITEM_PLACE 1 /* 3 floats: x, y, z */
 #define WIRE_WIDGET_SIZE 11
+#define WIRE_WIDGET_ITEM_END 1 /* u16: the value that a bar reaches at the end of its time. No item: the bar stands still */
 /* The scene packets of slice S2b. */
 #define WIRE_TYPE_EFFECT 0x53
 #define WIRE_TYPE_CAMERA 0x54
@@ -64,7 +65,11 @@
 #define WIRE_TYPE_MARKER 0x72
 #define WIRE_TYPE_TAG 0x73
 #define WIRE_TYPE_TAG_SHOW 0x74
-#define WIRE_EFFECT_SIZE 37
+#define WIRE_EFFECT_SIZE 22
+#define WIRE_EFFECT_ITEM_DIRECTION 1 /* 3 floats */
+#define WIRE_EFFECT_ITEM_COUNT 2     /* 1 byte: how many particles, pictures or pieces */
+#define WIRE_EFFECT_ITEM_SCALE 3     /* 1 float */
+#define WIRE_EFFECT_ITEM_TEXTURE 4   /* u16: a number of the texture registry */
 #define WIRE_CAMERA_SIZE 39
 #define WIRE_WORLD_SIZE 8
 #define WIRE_WORLD_ITEM_VALUE 1
@@ -199,27 +204,25 @@ typedef struct WireWidget {
     uint8_t slot;
     uint16_t tenths;
     uint16_t value;
+    uint8_t moves; /* 1: a bar goes from "value" to "end" in its time (the item WIRE_WIDGET_ITEM_END) */
+    uint16_t end;
     char text[WIRE_WIDGET_TEXT_SIZE];
 } WireWidget;
 
-typedef enum WireEffectKind {
-    WIRE_EFFECT_SMOKE,
-    WIRE_EFFECT_SPARKS,
-    WIRE_EFFECT_BLOOD,
-    WIRE_EFFECT_DUST,
-    WIRE_EFFECT_FLASH,
-    WIRE_EFFECT_KIND_COUNT
-} WireEffectKind;
-
-/* A short effect. "dir" has each part from -1 to 1. "texture" 0: the client draws it with its own particle code. Else it is
- * a number of the texture registry, and the client draws each particle as a flat picture that turns to the camera. */
+/* An effect of the records that both sides have. "effect" is a number of effect_catalog_to_wire: an effect of the game, or one of a mod. With
+ * "entity" (a WireLookEntity) the effect belongs to a human, an item or an object, and it moves with it when its record says so. Entity 0 and
+ * index 0 are a place alone. "place" is always there, so the effect shows also when the client does not have the entity.
+ * The rest is optional. "dir" has each part from -1 to 1, and all 0 is no direction. "count" 0 and "scale" 0 keep the values of the effect. "texture"
+ * changes the picture of the particles of the game (smoke, sparks, blood, dust), and 0 keeps it. */
 typedef struct WireEffect {
-    uint8_t kind;
-    uint8_t count;
-    uint16_t texture;
-    float scale;
+    uint16_t effect;
+    uint8_t entity;
+    uint16_t index;
     float place[3];
     float dir[3];
+    uint8_t count;
+    float scale;
+    uint16_t texture;
 } WireEffect;
 
 typedef enum WireLookEntity {
@@ -512,7 +515,7 @@ int wire_sound_read(const uint8_t *packet, size_t length, WireSound *sound);
 size_t wire_widget_write(uint8_t *out, size_t room, const WireWidget *widget);
 
 /* Read a widget packet: type WIRE_TYPE_WIDGET, a core of WIRE_WIDGET_SIZE bytes, a known kind, a slot below
- * WIRE_WIDGET_SLOTS and the optional item text. A clear has no value, no time and no text. Any
+ * WIRE_WIDGET_SLOTS and the optional item text. Only a bar has the item WIRE_WIDGET_ITEM_END. A clear has no value, no time and no text. Any
  * other kind has a time from 1 up to WIRE_WIDGET_TENTHS_MAX. A bar has a value up to WIRE_WIDGET_BAR_MAX, and an
  * icon a number of the texture registry. Return 1 for a good packet. A bad packet leaves "widget" filled with
  * zeros. */

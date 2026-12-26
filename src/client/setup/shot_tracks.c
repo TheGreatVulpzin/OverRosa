@@ -70,11 +70,12 @@ static float line_distance(const vec3 *from, const vec3 *to, const vec3 *place)
     return vectordistance(&near_point, place);
 }
 
-int shot_tracks_find(const vec3 *pos, int tick)
+int shot_tracks_find(const vec3 *pos, int tick, int *bullet)
 {
     float best = 1.0f;
     int i, gun = -1;
 
+    *bullet = -1;
     for (i = 0; i < TRACKS; i++) {
         const ShotTrack *t = &tracks[i];
         const int age = (int)((unsigned)tick - (unsigned)t->tick);
@@ -95,6 +96,7 @@ int shot_tracks_find(const vec3 *pos, int tick)
                 if (part < best) {
                     best = part;
                     gun = t->gun;
+                    *bullet = t->bullet;
                 }
             }
         }

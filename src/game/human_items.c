@@ -13,6 +13,7 @@
  */
 #include "humans.h"
 
+#include "actions.h"
 #include "area.h"
 #include "buildings.h"
 #include "collide.h"
@@ -170,13 +171,14 @@ static void unload(Human *hu, int human, int hand)
     if (gun->num_children > 0 && sr_itemtypes[sr_items[gun->children[0]].type].fits_in[gun->type] != 0 &&
         linkitem(gun->children[gun->num_children - 1], 0xffffffff, human, hand) != 0) {
         hu->reload_timer = RELOAD_TICKS;
+        actions_item_event(o->items[0], EVENT_UNLOAD);
         if (sr_itemtypes[sr_items[o->items[0]].type].is_gun != 0)
             createevent_sound(g_soundlist.magazine, &sr_items[s->items[0]].pos, 1.0f, 0.875f);
     }
 }
 
 /* The hand is empty. */
-static void empty_hand(Human *hu, int human, int hand, const Keys *k)
+static void empty_hand(Human *hu, int human, int hand, const Keys *k, int released)
 {
     InventorySlot *s = &hu->inventory[hand];
     int p;
@@ -189,7 +191,7 @@ static void empty_hand(Human *hu, int human, int hand, const Keys *k)
         if (s->count == 0 && pocket->count > 0 && key_edge(k, BTN_POCKET << p))
             linkitem(pocket->items[0], 0xffffffff, human, hand);
     }
-    if (s->count == 0 && !(k->now & BTN_USE) && (k->before & BTN_USE))
+    if (s->count == 0 && released)
         pick_up(hu, human, hand);
 }
 
@@ -241,6 +243,7 @@ static void full_hand(Human *hu, int human, int hand, const Keys *k)
             linkitem(target, held, -1, 0) != 0) {
             hu->reload_timer = RELOAD_TICKS;
             gun_state((int)target)->reload_ticks = gun_rules(sr_items[target].type)->reload_time;
+            actions_item_event((int)target, EVENT_LOAD);
             if (sr_itemtypes[sr_items[hu->inventory[other].items[0]].type].is_gun != 0)
                 createevent_sound(g_soundlist.magazine, &sr_items[s->items[0]].pos, 1.0f, 1.0f);
         }
@@ -249,8 +252,7 @@ static void full_hand(Human *hu, int human, int hand, const Keys *k)
         if (s->count > 0) {
             uint32_t item = s->items[0];
 
-            if (sr_items[item].type != ITEM_BRIEFCASE && sr_items[item].type != ITEM_OPEN_BRIEFCASE &&
-                key_edge(k, BTN_POCKET << p))
+            if (item_fits_pocket(sr_items[item].type) && key_edge(k, BTN_POCKET << p))
                 linkitem(item, 0xffffffff, human, FIRST_POCKET + p);
         }
     }
@@ -284,17 +286,20 @@ void human_itemsimulation(int human)
 {
     Human *hu = &sr_humans[human];
     Keys keys;
-    int hand, slot, j;
+    int hand, slot, j, released;
 
     if (hu->reload_timer > 0)
         hu->reload_timer--;
     keys.now = hu->input_buttons;
     keys.before = hu->input_buttons_prev;
     hand = (keys.now & BTN_HAND) != 0;
+    released = !(keys.now & BTN_USE) && (keys.before & BTN_USE);
+    if (released && actions_use_released(human))
+        released = 0;
     if (hu->inventory[hand].count == 0)
         reach(hu, &keys);
     if (hu->inventory[hand].count < 1)
-        empty_hand(hu, human, hand, &keys);
+        empty_hand(hu, human, hand, &keys, released);
     else
         full_hand(hu, human, hand, &keys);
     if (key_edge(&keys, BTN_SWAP))

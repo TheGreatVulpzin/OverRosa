@@ -210,12 +210,12 @@ static void test_other_mod(void)
     clear();
     add("id=demo.lib\nversion=1.0\n", "[gun]\n" THING "model=gun\nfire_effect=bang\ngun.bullet=nail\nfits_in=box\n[bang]\ntype=effect\nsound=bang\n[box]\n" THING
                                       "[nail]\ntype=bullet\nmass=0.01\ndrag=0\ncaliber=0.01\nlength=0.01\n");
-    add("id=demo.use\nversion=1.0\n", "[mine]\ntype=item\nparent=demo.lib:gun\nmass=2\nreload_effect=click\n[click]\ntype=effect\nsound=click\n");
+    add("id=demo.use\nversion=1.0\n", "[mine]\ntype=item\nparent=demo.lib:gun\nmass=2\nload_effect=click\n[click]\ntype=effect\nsound=click\n");
     run();
     check("a parent of another mod", clean() && is("demo.use", "mine", "mass", "2"));
     check("the names of the parent keep their mod", is("demo.use", "mine", "fire_effect", "demo.lib:bang") && is("demo.use", "mine", "gun.bullet", "demo.lib:nail") &&
                                                         is("demo.use", "mine", "model", "demo.lib:gun") && is("demo.use", "mine", "fits_in", "demo.lib:box"));
-    check("the names of the child stay short", is("demo.use", "mine", "reload_effect", "click"));
+    check("the names of the child stay short", is("demo.use", "mine", "load_effect", "click"));
     check("the parent does not change", is("demo.lib", "gun", "fire_effect", "bang"));
 }
 

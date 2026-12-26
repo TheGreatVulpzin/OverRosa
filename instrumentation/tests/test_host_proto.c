@@ -1740,31 +1740,45 @@ static void test_scene_wire(void)
     memcpy(&nan, &nan_bits, sizeof nan);
 
     memset(&effect, 0, sizeof effect);
-    effect.kind = WIRE_EFFECT_SPARKS;
+    effect.effect = 14;
     effect.count = 8;
     effect.scale = 2.0f;
     effect.place[0] = 100.0f;
     effect.dir[1] = 1.0f;
     length = wire_effect_write(data, sizeof data, &effect);
-    check("scene wire: effect has its size", length == WIRE_EFFECT_SIZE && data[4] == WIRE_TYPE_EFFECT);
-    check("scene wire: effect roundtrip", wire_effect_read(data, length, &effect_back) && effect_back.kind == WIRE_EFFECT_SPARKS &&
+    check("scene wire: effect has its size", length == WIRE_EFFECT_SIZE + 14 + 3 + 6 && data[4] == WIRE_TYPE_EFFECT);
+    check("scene wire: effect roundtrip", wire_effect_read(data, length, &effect_back) && effect_back.effect == 14 &&
                                               effect_back.count == 8 && effect_back.scale == 2.0f && effect_back.dir[1] == 1.0f);
+    memset(&effect_back, 0, sizeof effect_back);
+    effect_back.effect = 300;
+    effect_back.entity = WIRE_LOOK_ITEM;
+    effect_back.index = 7;
+    length = wire_effect_write(data, sizeof data, &effect_back);
+    check("scene wire: effect with no item is the core", length == WIRE_EFFECT_SIZE);
     check_scene_sizes("effect", data, length, read_effect_any);
+    data[7] = WIRE_LOOK_ENTITY_COUNT;
+    check("scene wire: effect on an entity that is not known", !wire_effect_read(data, length, &effect_back));
+    data[7] = 0;
+    check("scene wire: effect at a place with an index", !wire_effect_read(data, length, &effect_back));
     effect.texture = ASSET_TEXTURE_FIRST;
     length = wire_effect_write(data, sizeof data, &effect);
-    check("scene wire: effect with a texture", length == WIRE_EFFECT_SIZE && wire_effect_read(data, length, &effect_back) &&
+    check("scene wire: effect with a texture", length > WIRE_EFFECT_SIZE && wire_effect_read(data, length, &effect_back) &&
                                                    effect_back.texture == ASSET_TEXTURE_FIRST);
     effect.texture = 5;
     check("scene wire: effect with a base texture number", wire_effect_write(data, sizeof data, &effect) == 0);
     effect.texture = 0;
     effect.count = 0;
-    check("scene wire: effect with no count", wire_effect_write(data, sizeof data, &effect) == 0);
+    check("scene wire: effect with no count keeps the one of the record",
+          (length = wire_effect_write(data, sizeof data, &effect)) == WIRE_EFFECT_SIZE + 14 + 6 && wire_effect_read(data, length, &effect_back) &&
+              effect_back.count == 0);
     effect.count = WIRE_EFFECT_COUNT_MAX + 1;
     check("scene wire: effect with too many", wire_effect_write(data, sizeof data, &effect) == 0);
     effect.count = 1;
-    effect.kind = WIRE_EFFECT_KIND_COUNT;
-    check("scene wire: effect of a kind that is not known", wire_effect_write(data, sizeof data, &effect) == 0);
-    effect.kind = 0;
+    effect.entity = WIRE_LOOK_ITEM;
+    effect.index = WIRE_LOOK_INDEX_MAX;
+    check("scene wire: effect with an index out of the limit", wire_effect_write(data, sizeof data, &effect) == 0);
+    effect.entity = 0;
+    effect.index = 0;
     effect.scale = nan;
     check("scene wire: effect with a scale that is not a number", wire_effect_write(data, sizeof data, &effect) == 0);
     effect.scale = 1.0f;
@@ -1774,8 +1788,10 @@ static void test_scene_wire(void)
     effect.place[2] = WIRE_PLACE_MAX * 2.0f;
     check("scene wire: effect far away", wire_effect_write(data, sizeof data, &effect) == 0);
     effect.place[2] = 0.0f;
+    effect.dir[1] = 0.0f;
     length = wire_effect_write(data, sizeof data, &effect);
-    memset(data + 7, 0xff, 4);
+    /* The items are the count (3 bytes) and the scale. */
+    memset(data + WIRE_EFFECT_SIZE + 5, 0xff, 4);
     check("scene wire: effect with a scale of infinity in the packet", !wire_effect_read(data, length, &effect_back) && effect_back.count == 0);
 
     memset(&look, 0, sizeof look);
@@ -2557,20 +2573,21 @@ static void test_game_packets(void)
         const uint64_t at = 5000;
 
         memset(&effect, 0, sizeof effect);
-        effect.kind = WIRE_EFFECT_DUST;
+        effect.effect = "overrosa:dust";
         effect.count = 4;
         effect.scale = 1.0f;
         length = host_show_effect(host, &a, &effect, at, out);
-        check("scene: an effect", length == WIRE_EFFECT_SIZE + TOKEN_ITEM && wire_effect_read(out, length, &effect_read) && effect_read.count == 4);
+        check("scene: an effect", length == WIRE_EFFECT_SIZE + 3 + 6 + TOKEN_ITEM && wire_effect_read(out, length, &effect_read) && effect_read.count == 4);
         effect.texture = "alpha:flag";
         length = host_show_effect(host, &a, &effect, at, out);
-        check("scene: an effect with a texture key", length == WIRE_EFFECT_SIZE + TOKEN_ITEM && wire_effect_read(out, length, &effect_read) &&
+        check("scene: an effect with a texture key", length == WIRE_EFFECT_SIZE + 3 + 6 + 4 + TOKEN_ITEM && wire_effect_read(out, length, &effect_read) &&
                                                          effect_read.texture == asset_registry_find(&client_textures, "alpha", "flag"));
         effect.texture = "alpha:alarm";
         check("scene: an effect with a sound key", host_show_effect(host, &a, &effect, at, out) == 0);
         effect.texture = NULL;
-        effect.count = 0;
-        check("scene: an effect with no count", host_show_effect(host, &a, &effect, at, out) == 0);
+        effect.effect = "alpha:nothing";
+        check("scene: an effect that no record has", host_show_effect(host, &a, &effect, at, out) == 0);
+        effect.effect = "overrosa:dust";
         effect.count = 256;
         check("scene: an effect with a count over a byte", host_show_effect(host, &a, &effect, at, out) == 0);
 
@@ -2692,7 +2709,7 @@ static void test_game_packets(void)
     check("game: no sound for a client with no flag", host_play_sound(host, &b, "alpha:alarm", NULL, 1.0f, 1.0f, 10, out) == 0);
     check("game: no widget for a client with no flag", host_show_widget(host, &b, &widget, 10, out) == 0);
     {
-        HostEffect effect = {WIRE_EFFECT_SMOKE, 1, 1.0f, {0}, {0}};
+        HostEffect effect = {"overrosa:smoke", 0, 0, {0}, {0}, 0, 0.0f, NULL};
         HostWorld tint = {WIRE_WORLD_TINT, 1, 0, 0.0f, {0, 0, 0, 0}};
 
         check("game: no effect for a client with no flag", host_show_effect(host, &b, &effect, 10, out) == 0);

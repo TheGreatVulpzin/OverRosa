@@ -28,17 +28,19 @@ static const ModKey own[] = {
     {"lifetime", MOD_KEY_TIME, MOD_UNIT_TIME, FIELD(lifetime), .min = 6, .max = 1800, .standard = "10s", .help = "The end of the flight"},
 };
 
-static const ModKeyGroup groups[] = {MOD_OWN(own)};
+static const ModKeyGroup groups[] = {
+    MOD_OWN(own),
+    MOD_PART(mod_part_look, BulletRecord, look),
+    MOD_PART(mod_part_event, BulletRecord, look),
+};
 
 static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
 {
     BulletRecord *r = data;
 
-    (void)why;
-    (void)why_size;
     if (!mod_seen(seen, "bleed_chance"))
         r->bleed_chance = BULLET_BLEED_BY_DAMAGE;
-    return 1;
+    return entity_look_check(&r->look, BULLET_EVENTS, why, why_size);
 }
 
 const ModType mod_type_bullet = {

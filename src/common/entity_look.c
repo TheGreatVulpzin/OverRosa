@@ -6,6 +6,48 @@
 
 #include "mod_keys.h"
 
+static const char *const event_names[ENTITY_EVENT_COUNT] = {
+    "use", "use_release", "use2", "use2_release", "fire", "load", "unload", "pickup", "drop", "equip", "unequip", "land",
+    "hit", "hit_wall", "hit_body", "hit_metal", "hit_vehicle", "expire",
+};
+
+const char *entity_event_name(EntityEvent event)
+{
+    return event_names[event];
+}
+
+int entity_event_find(const char *name)
+{
+    int i;
+
+    for (i = 0; i < ENTITY_EVENT_COUNT; i++)
+        if (mod_name_equal(event_names[i], name))
+            return i;
+    return -1;
+}
+
+int entity_look_check(const EntityLook *look, unsigned events, char *why, size_t why_size)
+{
+    MessageMatch match;
+    int i, k;
+
+    for (i = 0; i < look->event_count; i++) {
+        const LookEvent *event = &look->events[i];
+        const int number = entity_event_find(event->name);
+
+        if (number >= 0 && (events & EVENT_BIT(number)) != 0)
+            continue;
+        message_match_start(&match, event->name);
+        for (k = 0; k < ENTITY_EVENT_COUNT; k++)
+            if ((events & EVENT_BIT(k)) != 0)
+                message_match_add(&match, event_names[k]);
+        snprintf(why, why_size, "%s_%s: ", event->name, event->effect[0] != 0 ? "effect" : "action");
+        message_not_found(why + strlen(why), why_size - strlen(why), "event", event->name, &match, NULL);
+        return 0;
+    }
+    return 1;
+}
+
 /* The rules of a name of a family: its letters, no name twice, and room for it. Return 1 when the name is good. */
 static int name_good(const char *name, const char *part, const char *form, int twice, int count, int most, const char *what, char *why, size_t why_size)
 {
@@ -24,17 +66,48 @@ static int name_good(const char *name, const char *part, const char *form, int t
     return 0;
 }
 
+static LookEvent *find_event(EntityLook *look, const char *name)
+{
+    int i;
+
+    for (i = 0; i < look->event_count; i++)
+        if (mod_name_equal(look->events[i].name, name))
+            return &look->events[i];
+    return NULL;
+}
+
+/* The event of a key. An event can have an effect and an action, so the second key finds the event of the first one. */
+static LookEvent *event_for(EntityLook *look, const char *name, const char *part, const char *form, int action, const char *value, char *why, size_t why_size)
+{
+    LookEvent *event = find_event(look, part);
+    const int twice = event != NULL && (action ? event->action : event->effect)[0] != 0;
+
+    if (!name_good(name, part, form, twice, event != NULL ? 0 : look->event_count, LOOK_EVENTS_MAX, "events", why, why_size) || !mod_ref_ok(value))
+        return NULL;
+    if (event == NULL) {
+        event = &look->events[look->event_count++];
+        strcpy(event->name, part);
+    }
+    return event;
+}
+
 int entity_look_read_event(void *field, const char *name, const char *part, const char *value, char *why, size_t why_size)
 {
-    EntityLook *look = field;
-    LookEvent *event;
+    LookEvent *event = event_for(field, name, part, "<event>_effect", 0, value, why, why_size);
 
-    if (!name_good(name, part, "<event>_effect", entity_look_event(look, part) != NULL, look->event_count, LOOK_EVENTS_MAX, "events", why, why_size) ||
-        !mod_ref_ok(value))
+    if (event == NULL)
         return 0;
-    event = &look->events[look->event_count++];
-    strcpy(event->name, part);
     strcpy(event->effect, value);
+    return 1;
+}
+
+int entity_look_read_action(void *field, const char *name, const char *part, const char *value, char *why, size_t why_size)
+{
+    LookEvent *event = event_for(field, name, part, "<event>_action", 1, value, why, why_size);
+
+    if (event == NULL)
+        return 0;
+    strcpy(event->action, value);
     return 1;
 }
 
@@ -82,7 +155,17 @@ const char *entity_look_event(const EntityLook *look, const char *name)
 
     for (i = 0; look != NULL && i < look->event_count; i++)
         if (mod_name_equal(look->events[i].name, name))
-            return look->events[i].effect;
+            return look->events[i].effect[0] != 0 ? look->events[i].effect : NULL;
+    return NULL;
+}
+
+const char *entity_look_action(const EntityLook *look, const char *name)
+{
+    int i;
+
+    for (i = 0; look != NULL && i < look->event_count; i++)
+        if (mod_name_equal(look->events[i].name, name))
+            return look->events[i].action[0] != 0 ? look->events[i].action : NULL;
     return NULL;
 }
 

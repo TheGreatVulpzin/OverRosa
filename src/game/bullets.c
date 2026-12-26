@@ -8,6 +8,7 @@
 #include <math.h>
 #include <string.h>
 
+#include "actions.h"
 #include "gun_rules.h"
 #include "sr_runtime.h"
 #include "vectors.h"
@@ -32,6 +33,7 @@ static const BulletType bullettypes[4] = {
 #else
 #define MOD_BULLET_TYPES 1
 #endif
+static BulletSource sources[MAX_BULLETS];
 static BulletType mod_bullets[MOD_BULLET_TYPES];
 static unsigned char mod_bullet_used[MOD_BULLET_TYPES];
 
@@ -114,7 +116,22 @@ int createbullet(int type, const vec3 *pos, const vec3 *vel, int owner)
     b->mass = bullettype_get(type)->mass;
     b->gravity = 0.0027222223579883575f * bullet_rules(type)->gravity;
     sr_numofbullets = n + 1;
+    sources[n].item = sources[n].type = -1;
     return n;
+}
+
+const BulletSource *bullet_source(int bullet)
+{
+    return &sources[bullet];
+}
+
+void bullet_set_source(int bullet, int item)
+{
+    if (bullet < 0)
+        return;
+    sources[bullet].item = item;
+    sources[bullet].type = sr_items[item].type;
+    sources[bullet].life = actions_item_life(item);
 }
 
 /* Count down the life of each bullet. A bullet at the end of its life takes the last bullet
@@ -133,10 +150,14 @@ void bullettimetolive(void)
             b++;
             continue;
         }
+        /* A hit sets the life to 0 before the count, so a life of 0 here is a bullet that hit nothing. */
+        if (b->ttl == 0)
+            actions_bullet_expired(i);
         n--;
         if (i == n)
             break;
         *b = bullets[n];
+        sources[i] = sources[n];
     }
     sr_numofbullets = n;
 }

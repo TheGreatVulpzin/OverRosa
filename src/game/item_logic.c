@@ -7,6 +7,7 @@
  */
 #include "items.h"
 
+#include "actions.h"
 #include "bullets.h"
 #include "events.h"
 #include "gun_rules.h"
@@ -122,10 +123,11 @@ static void gun_shot(Item *it, int item, const ItemType *type, Human *hu)
         v.x = (float)(line.x + rnd.x);
         v.y = (float)(line.y + rnd.y);
         v.z = (float)(rnd.z + line.z);
-        createbullet(type->bullet_type, &muzzle, &v, owner);
+        bullet_set_source(createbullet(type->bullet_type, &muzzle, &v, owner), item);
         /* The event has the center of the gun. The client finds the muzzle. */
         createevent_bullet(type->bullet_type, &it->pos, &v, item);
     }
+    actions_item_event(item, EVENT_FIRE);
     state->added_spread += rules->spread_growth;
     if (state->added_spread > rules->spread_max)
         state->added_spread = rules->spread_max;
@@ -162,7 +164,7 @@ int gun_load(int gun)
 }
 
 /* One tick of a load. At its end the rounds go into an internal gun, and the next load starts while there is room and ammo. */
-static void load_tick(Item *it, const GunRules *rules, GunState *state)
+static void load_tick(Item *it, int item, const GunRules *rules, GunState *state)
 {
     int ammo = -1, rounds;
 
@@ -187,6 +189,7 @@ static void load_tick(Item *it, const GunRules *rules, GunState *state)
     if (sr_items[ammo].ammo < 1)
         sr_items[ammo].time_to_live = 0;
     createevent_sound(g_soundlist.magazine, &it->pos, 1.0f, 1.0f);
+    actions_item_event(item, EVENT_LOAD);
     if (it->ammo < rules->capacity && ammo_in_other_hand(it, rules) != -1)
         state->reload_ticks = rules->reload_time + 1;
 }
@@ -210,7 +213,7 @@ void itemweaponsimulation(int item)
         gun_state_reset(item);
         return;
     }
-    load_tick(it, rules, state);
+    load_tick(it, item, rules, state);
     player = sr_humans[human].player_id;
     if (!(sr_game.state == 2 || (player != -1 && sr_players[player].team != -1 && sr_players[player].top_of_team != 0)))
         return;
@@ -465,7 +468,11 @@ void itemlogic(void)
         }
         if (!(it->flags & 1) && (it->flags_prev & 1) && it->type == ITEM_BANDAGE)
             bandage_logic(it);
+        /* An action can take the item away. */
+        if (!actions_item_tick(i))
+            continue;
         it->flags_prev = it->flags;
         it->flags = 0;
     }
+    actions_tick();
 }

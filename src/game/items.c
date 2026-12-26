@@ -11,6 +11,7 @@
 
 #include <string.h>
 
+#include "actions.h"
 #include "events.h"
 #include "gun_rules.h"
 #include "sr_runtime.h"
@@ -188,6 +189,7 @@ uint32_t createitem(int type, const vec3 *pos, const vec3 *vel, const vec3 rot[3
     it = &sr_items[i];
     memset(it, 0, sizeof *it);
     gun_state_reset((int)i);
+    actions_item_created((int)i);
     it->active = 1;
     it->type = type;
     it->time_to_live = NO_LIMIT;
@@ -232,6 +234,11 @@ uint32_t createitem(int type, const vec3 *pos, const vec3 *vel, const vec3 rot[3
     }
     createevent_updateitem(i);
     return i;
+}
+
+int item_fits_pocket(int type)
+{
+    return type != ITEM_BRIEFCASE && type != ITEM_OPEN_BRIEFCASE;
 }
 
 /* Move an item:

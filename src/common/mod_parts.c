@@ -82,6 +82,12 @@ const ModKey mod_part_look[2] = {
      .expected = "three numbers x, y, z from -32m to 32m", .read = entity_look_read_point, .help = "A place on the thing, from its center: right, up, back"},
 };
 
+/* The field is the EntityLook too. A type takes this part when the game runs its events on the server. */
+const ModKey mod_part_event[1] = {
+    {"<event>_action", MOD_KEY_CUSTOM, .flags = MOD_KEY_SERVER, .target = MOD_TARGET_ACTION, .expected = "action name, mod:name or none",
+     .read = entity_look_read_action, .help = "The action that runs when the event happens"},
+};
+
 const ModKey mod_part_mount[1] = {
     {"mount.<name>", MOD_KEY_CUSTOM, .unit = MOD_UNIT_LENGTH, .min = -LOOK_POINT_LIMIT, .max = LOOK_POINT_LIMIT,
      .expected = "three numbers x, y, z from -32m to 32m", .read = entity_look_read_mount,

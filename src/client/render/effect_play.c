@@ -18,6 +18,8 @@
 #include "effect_mods.h"
 #include "random.h"
 #include "render/sprite_models.h"
+#include "render/sprite_pool.h"
+#include "render/sprites.h"
 #include "setup/events.h"
 #include "setup/registry_reload.h"
 #include "setup/world_lock.h"
@@ -39,7 +41,9 @@ enum {
     PLAYS_PER_TICK = 64,
     PICTURE_LIFE = 4,
     MUZZLE_TICKS = 4,
-    MODEL_CASING = 0
+    MODEL_CASING = 0,
+    MODEL_DEBRIS = 1,
+    PARTICLES = 6 /* how many particles smoke, sparks, blood and dust have when nobody says a number */
 };
 
 /* The numbers of the pieces of the base game (sprite_models.c). */
@@ -55,6 +59,13 @@ enum {
 #define LAND_VOLUME 3.75f
 #define CASING_SPEED 0.01666666753590107f
 #define CASING_AXIS_SPEED 0.02500000037252903f
+/* The particles of a hit of a bullet (events.c). */
+#define PARTICLE_SPEED 0.03333333507180214f
+#define PARTICLE_MIN_SPEED 0.008333333767950535f
+#define PARTICLE_SIZE 0.015625f
+#define STAIN_SCALE 4.0f
+#define FLASH_SCALE 4.0f
+#define DEBRIS_SLOWER 0.5f
 
 /* The files and the other effects of an effect, by number. */
 typedef struct Loaded {
@@ -67,10 +78,12 @@ typedef struct Loaded {
 typedef struct Picture {
     int used;
     int effect;
-    int item; /* the item that it follows, or -1. "pos" and "vel" are then in the axes of the item */
+    int entity, index; /* what it follows, or 0. "pos" and "vel" are then in the axes of that thing */
+    float scale;
     int age, life;
     unsigned order;
     vec3 pos, vel;
+    vec3 last_pos, last_rot[3]; /* where the thing was at the last tick */
     int depth;
 } Picture;
 
@@ -90,6 +103,7 @@ static Picture pictures[PICTURES_MAX];
 static Piece pieces[PIECES_MAX];
 static unsigned next_order;
 static int plays_left;
+static unsigned particles_made;
 
 static const EffectRecord *record_of(int effect)
 {
@@ -150,6 +164,38 @@ static vec3 turned(const vec3 rot[3], const vec3 *v)
     return out;
 }
 
+static int axes_of(const Human *humans, const Item *items, const Object *objects, int entity, int index, vec3 *pos, vec3 rot[3])
+{
+    if (index < 0)
+        return 0;
+    if (entity == WIRE_LOOK_HUMAN && index < SR_HUMAN_CAPACITY && humans[index].active) {
+        *pos = humans[index].pos;
+        memcpy(rot, humans[index].bones[0].rot, sizeof humans[index].bones[0].rot);
+        return 1;
+    }
+    if (entity == WIRE_LOOK_ITEM && index < SR_ITEM_CAPACITY && items[index].active) {
+        *pos = items[index].pos;
+        memcpy(rot, items[index].rot, sizeof items[index].rot);
+        return 1;
+    }
+    if (entity == WIRE_LOOK_OBJECT && index < SR_OBJECT_CAPACITY && objects[index].active) {
+        *pos = objects[index].pos;
+        memcpy(rot, objects[index].rot, sizeof objects[index].rot);
+        return 1;
+    }
+    return 0;
+}
+
+int effect_entity_axes(int entity, int index, vec3 *pos, vec3 rot[3])
+{
+    return axes_of(sr_humans, sr_items, sr_objects, entity, index, pos, rot);
+}
+
+unsigned effects_particles(void)
+{
+    return particles_made;
+}
+
 /* The point where an effect starts, in the axes of the thing. */
 static vec3 start_point(const EffectSource *source, const char *at)
 {
@@ -175,6 +221,15 @@ static vec3 start_speed(const EffectRecord *e)
     return speed;
 }
 
+/* The picture stays at its place in the world from now on. */
+static void let_go(Picture *p)
+{
+    p->entity = 0;
+    p->vel = turned(p->last_rot, &p->vel);
+    p->pos = turned(p->last_rot, &p->pos);
+    addvectors(&p->pos, &p->pos, &p->last_pos);
+}
+
 static void start_picture(int effect, const EffectRecord *e, const EffectSource *source, const vec3 *point)
 {
     Picture *p = &pictures[0];
@@ -185,18 +240,19 @@ static void start_picture(int effect, const EffectRecord *e, const EffectSource 
             p = &pictures[i];
     p->used = 1;
     p->effect = effect;
-    p->item = e->follow ? source->item : -1;
+    p->entity = e->follow ? source->entity : 0;
+    p->index = source->index;
+    p->scale = source->scale > 0.0f ? source->scale : 1.0f;
     p->age = 0;
     p->life = e->lifetime > 0 ? e->lifetime : PICTURE_LIFE;
     p->order = next_order++;
     p->depth = source->depth;
     p->pos = *point;
     p->vel = start_speed(e);
-    if (p->item < 0) {
-        p->vel = turned(source->rot, &p->vel);
-        p->pos = turned(source->rot, point);
-        addvectors(&p->pos, &p->pos, &source->pos);
-    }
+    p->last_pos = source->pos;
+    memcpy(p->last_rot, source->rot, sizeof p->last_rot);
+    if (p->entity == 0)
+        let_go(p);
 }
 
 static void start_piece(int effect, const EffectRecord *e, const EffectSource *source, const vec3 *point)
@@ -222,6 +278,35 @@ static void start_piece(int effect, const EffectRecord *e, const EffectSource *s
     scaleaddvectors(&p->spin, &p->spin, &p->rot[0], (float)(-(getrandomfloat() * 4.0 + 12.0) / 60.0));
 }
 
+/* The particles of the game: smoke and dust are pieces of debris that fly less far, and a flash with no gun is a few large sparks. */
+static void base_particles(int which, const EffectSource *source, const vec3 *place)
+{
+    const float scale = source->scale > 0.0f ? source->scale : 1.0f;
+    const int count = source->count > 0 ? source->count : PARTICLES;
+    int i;
+
+    for (i = 0; i < count; i++) {
+        const float size = (float)(((unsigned)os_rand() & 31u) / 4096.0 + PARTICLE_SIZE) * scale;
+        vec3 velocity;
+        int made;
+
+        getrandomvector3d((float *)&velocity, PARTICLE_SPEED * scale, PARTICLE_MIN_SPEED);
+        scaleaddvectors(&velocity, &velocity, &source->dir, PARTICLE_SPEED * scale);
+        if (which == BASE_SPARKS || which == BASE_FLASH) {
+            made = createsprite(SPRITE_SPARK, place, &velocity, which == BASE_FLASH ? size * FLASH_SCALE : size);
+        } else if (which == BASE_BLOOD) {
+            made = createsprite(SPRITE_STAIN, place, &velocity, size * STAIN_SCALE);
+        } else {
+            vec3 rot[3];
+
+            resetorientation(rot);
+            scalevector(&velocity, &velocity, DEBRIS_SLOWER);
+            made = createsprite_model(MODEL_DEBRIS, place, &velocity, rot);
+        }
+        particles_made += made >= 0;
+    }
+}
+
 /* An effect of the base game. */
 static void play_base(int which, const EffectSource *source)
 {
@@ -233,8 +318,16 @@ static void play_base(int which, const EffectSource *source)
     addvectors(&place, &place, &source->pos);
     switch (which) {
     case BASE_FLASH:
-        if (source->item >= 0)
-            sr_items[source->item].countdown = MUZZLE_TICKS;
+        if (source->entity == WIRE_LOOK_ITEM)
+            sr_items[source->index].countdown = MUZZLE_TICKS;
+        else
+            base_particles(which, source, &place);
+        break;
+    case BASE_SMOKE:
+    case BASE_SPARKS:
+    case BASE_BLOOD:
+    case BASE_DUST:
+        base_particles(which, source, &place);
         break;
     case BASE_CASING:
         getrandomvector3d((float *)&speed, CASING_SPEED, 0.0f);
@@ -291,7 +384,7 @@ static void play_locked(int effect, const EffectSource *source)
         addvectors(&place, &place, &source->pos);
         createsound(l->sound, &place, NULL, e->sound_volume * source->strength, (float)(e->sound_pitch + getrandomfloat() * e->sound_pitch_spread));
     }
-    for (i = 0; i < e->count; i++) {
+    for (i = 0; i < (source->count > 0 ? source->count : e->count); i++) {
         if (l->model >= 0)
             start_piece(effect, e, source, &point);
         else if (e->model[0] == 0 && l->texture >= 0)
@@ -316,22 +409,23 @@ static void play_next(int effect, const vec3 *pos, const vec3 rot[3], int depth,
 
     source.pos = *pos;
     memcpy(source.rot, rot, sizeof source.rot);
-    source.item = -1;
     source.strength = strength;
     source.depth = depth + 1;
     play_locked(effect, &source);
 }
 
-/* The place of a picture in the world. Return 0 when the item that it follows is gone. */
-static int picture_place(const Picture *p, const Item *items, vec3 *out)
+/* The place of a picture in the world. Return 0 when the thing that it follows is gone. The draw gives its own copy of the world. */
+static int picture_place(const Picture *p, const Human *humans, const Item *items, const Object *objects, vec3 *out)
 {
+    vec3 pos, rot[3];
+
     *out = p->pos;
-    if (p->item < 0)
+    if (p->entity == 0)
         return 1;
-    if (!items[p->item].active)
+    if (!axes_of(humans, items, objects, p->entity, p->index, &pos, rot))
         return 0;
-    *out = turned(items[p->item].rot, &p->pos);
-    addvectors(out, out, &items[p->item].pos);
+    *out = turned(rot, &p->pos);
+    addvectors(out, out, &pos);
     return 1;
 }
 
@@ -344,6 +438,9 @@ static void tick_pictures(void)
 
         if (!p->used)
             continue;
+        /* The thing can go before the picture: a grenade is gone when its blast shows. */
+        if (p->entity != 0 && !effect_entity_axes(p->entity, p->index, &p->last_pos, p->last_rot))
+            let_go(p);
         p->vel.y = (float)(p->vel.y - record_of(p->effect)->gravity * GRAVITY);
         addvectors(&p->pos, &p->pos, &p->vel);
         if (++p->age >= p->life) {
@@ -351,7 +448,7 @@ static void tick_pictures(void)
             vec3 place;
 
             p->used = 0;
-            if (loaded[last.effect].end >= 0 && picture_place(&last, sr_items, &place)) {
+            if (loaded[last.effect].end >= 0 && picture_place(&last, sr_humans, sr_items, sr_objects, &place)) {
                 static const vec3 level[3] = {{1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}};
 
                 play_next(loaded[last.effect].end, &place, level, last.depth, 1.0f);
@@ -467,11 +564,11 @@ void effects_draw_pictures(void)
         vec3 middle;
         float part, half;
 
-        if (!p->used || !picture_place(p, sr_view_item, &middle))
+        if (!p->used || !picture_place(p, sr_view_human, sr_view_item, sr_view_object, &middle))
             continue;
         e = record_of(p->effect);
         part = (float)p->age / (float)p->life;
-        half = (e->size + (e->end_size - e->size) * part) * 0.5f;
+        half = (e->size + (e->end_size - e->size) * part) * 0.5f * p->scale;
         glBlendFunc(GL_SRC_ALPHA, e->glow ? 1 : GL_ONE_MINUS_SRC_ALPHA);
         glColor4f(e->color[0], e->color[1], e->color[2], e->fade ? 1.0f - part : 1.0f);
         glBindTexture(GL_TEXTURE_2D, cl_data_texture[loaded[p->effect].texture].gl_name);

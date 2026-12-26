@@ -91,7 +91,9 @@ static void put_record(Work *w, const ModResolvedRecord *r, int number)
     int skip;
 
     snprintf(head, sizeof head, "\n[%s:%s]\ntype=%s\nnumber=%d\n", r->mod, r->name, r->type->name, number);
-    put_both(w, head);
+    put(w, &w->out->server, &w->server_room, head, strlen(head));
+    if (!r->type->server_only)
+        put(w, &w->out->client, &w->client_room, head, strlen(head));
     /* The first two lines of the text are the header and the type. */
     for (skip = 0; skip < 2; skip++)
         line += strcspn(line, "\n") + 1;
@@ -99,7 +101,7 @@ static void put_record(Work *w, const ModResolvedRecord *r, int number)
         const size_t n = strcspn(line, "\n") + 1;
 
         put(w, &w->out->server, &w->server_room, line, n);
-        if (!is_server_line(r->type, line))
+        if (!r->type->server_only && !is_server_line(r->type, line))
             put(w, &w->out->client, &w->client_room, line, n);
         line += n;
     }

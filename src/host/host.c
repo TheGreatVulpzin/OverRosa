@@ -7,6 +7,7 @@
 
 #include "asset_registry.h"
 #include "budget.h"
+#include "effect_catalog.h"
 #include "host_bodies.h"
 #include "host_refs.h"
 #include "sha256.h"
@@ -69,6 +70,7 @@ static void on_state_ack(Host *host, Entry *entry, const uint8_t *packet, size_t
 struct HostScan {
     HostCatalog catalog;
     BodyCatalog bodies;
+    EffectCatalog effects;
     char icon_sha256[65];
     uint32_t icon_size;
     char icon_path[OFFER_PATH_SIZE];
@@ -79,6 +81,7 @@ struct Host {
     HostConfig config;
     HostCatalog catalog;
     BodyCatalog bodies;
+    EffectCatalog effects;
     unsigned catalog_version;
     /* The image of the server, when the file is a good PNG. */
     char icon_sha256[65];
@@ -159,6 +162,8 @@ HostScan *host_scan(const HostConfig *config)
     choices.mod_option_count = config->mod_option_count;
     host_catalog_scan_deep(&scan->catalog, config->fs, config->root, &limits, config->deep_check, &choices);
     host_bodies_build(&scan->bodies, &scan->catalog, config->fs);
+    if (scan->catalog.records != NULL)
+        effect_catalog_build(&scan->effects, scan->catalog.records->client.bytes, scan->catalog.records->client.length);
     host_refs_check(&scan->catalog);
     load_info(config, scan);
     return scan;
@@ -186,6 +191,7 @@ int host_apply(Host *host, HostScan *scan)
     host_catalog_free(&host->catalog);
     host->catalog = scan->catalog;
     host->bodies = scan->bodies;
+    host->effects = scan->effects;
     memcpy(host->icon_sha256, scan->icon_sha256, sizeof host->icon_sha256);
     host->icon_size = scan->icon_size;
     memcpy(host->icon_path, scan->icon_path, sizeof host->icon_path);
@@ -668,7 +674,7 @@ static void state_keep(Host *host, Entry *entry, const uint8_t *packet, size_t l
 /* Say if a packet is about an entity of the game, so its meaning changes when the index of the entity is used again. */
 static int names_entity(const uint8_t *packet)
 {
-    return packet[4] == WIRE_TYPE_APPEARANCE ||
+    return packet[4] == WIRE_TYPE_APPEARANCE || (packet[4] == WIRE_TYPE_EFFECT && packet[7] != 0) ||
            (packet[4] == WIRE_TYPE_TAG && packet[5] >= WIRE_TAG_HUMAN && packet[5] <= WIRE_TAG_OBJECT);
 }
 
@@ -745,7 +751,7 @@ size_t host_show_widget(Host *host, const HostAddress *to, const HostWidget *wid
     if (host == NULL || to == NULL || widget == NULL || out == NULL || widget->kind < 0 ||
         widget->kind >= WIRE_WIDGET_KIND_COUNT || widget->slot < 0 || widget->slot >= WIRE_WIDGET_SLOTS ||
         widget->tenths < 0 || widget->tenths > WIRE_WIDGET_TENTHS_MAX || widget->bar < 0 ||
-        widget->bar > WIRE_WIDGET_BAR_MAX)
+        widget->bar > WIRE_WIDGET_BAR_MAX || (widget->bar_moves && (widget->bar_end < 0 || widget->bar_end > WIRE_WIDGET_BAR_MAX)))
         return 0;
     memset(&wire, 0, sizeof wire);
     wire.kind = (uint8_t)widget->kind;
@@ -757,8 +763,11 @@ size_t host_show_widget(Host *host, const HostAddress *to, const HostWidget *wid
             return 0;
         memcpy(wire.text, widget->text, length);
     }
-    if (widget->kind == WIRE_WIDGET_BAR)
+    if (widget->kind == WIRE_WIDGET_BAR) {
         wire.value = (uint16_t)widget->bar;
+        wire.moves = widget->bar_moves != 0;
+        wire.end = (uint16_t)(widget->bar_moves ? widget->bar_end : 0);
+    }
     if (widget->kind == WIRE_WIDGET_ICON) {
         const AssetRegistry *registry = client_registry(host, to, ASSET_KIND_TEXTURE, now_ms, &entry);
         int number = registry != NULL && widget->icon != NULL ? asset_registry_find_key(registry, widget->icon) : -1;
@@ -854,24 +863,29 @@ size_t host_show_effect(Host *host, const HostAddress *to, const HostEffect *eff
     WireEffect wire;
     Entry *entry = NULL;
     size_t length;
-    int i;
+    int number, i;
 
-    if (host == NULL || to == NULL || effect == NULL || out == NULL || effect->kind < 0 || effect->kind > 255 ||
-        effect->count < 0 || effect->count > 255)
+    if (host == NULL || to == NULL || effect == NULL || out == NULL || effect->entity < 0 || effect->entity > 255 || effect->index < 0 ||
+        effect->index > 65535 || effect->count < 0 || effect->count > 255)
+        return 0;
+    number = effect_catalog_to_wire(&host->effects, effect_catalog_resolve(&host->effects, "", effect->effect));
+    if (number < 0)
         return 0;
     memset(&wire, 0, sizeof wire);
     /* A key that is NULL or empty keeps the particles of the game. */
     if (effect->texture != NULL && effect->texture[0] != 0) {
         const AssetRegistry *registry = client_registry(host, to, ASSET_KIND_TEXTURE, now_ms, &entry);
-        int number = registry != NULL ? asset_registry_find_key(registry, effect->texture) : -1;
+        int texture = registry != NULL ? asset_registry_find_key(registry, effect->texture) : -1;
 
-        if (number < 0)
+        if (texture < 0)
             return 0;
-        wire.texture = (uint16_t)number;
+        wire.texture = (uint16_t)texture;
     }
     if (entry == NULL && (entry = scene_entry(host, to, now_ms)) == NULL)
         return 0;
-    wire.kind = (uint8_t)effect->kind;
+    wire.effect = (uint16_t)number;
+    wire.entity = (uint8_t)effect->entity;
+    wire.index = (uint16_t)effect->index;
     wire.count = (uint8_t)effect->count;
     wire.scale = effect->scale;
     for (i = 0; i < 3; i++) {

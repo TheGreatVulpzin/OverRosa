@@ -9,7 +9,9 @@
 #include "asset_core.h"
 #include "audio/sound_create.h"
 #include "client.h"
+#include "effect_mods.h"
 #include "input/keyboard.h"
+#include "item_mods.h"
 #include "random.h"
 #include "sr_os.h"
 #include "render/draw2d.h"
@@ -33,9 +35,7 @@
 /* The speed of a particle, in the units of the game for one tick (the values of a hit of a bullet). */
 #define EFFECT_SPEED 0.03333333507180214f
 #define EFFECT_MIN_SPEED 0.008333333767950535f
-#define EFFECT_SIZE_BASE 0.0625f
-#define SPRITE_MODEL_DEBRIS 1
-#define FLASH_SIZE_SCALE 4.0f
+#define EFFECT_PARTICLES 6 /* the same number as in effect_play.c */
 #define SHAKE_UNITS 0.15f
 #define SCREEN_WIDTH 1024.0f
 #define SCREEN_HEIGHT 640.0f
@@ -91,7 +91,7 @@ typedef struct TagShown {
 typedef struct SceneParticle {
     int used;
     int texture;
-    int kind;
+    int effect; /* BaseEffect */
     vec3 pos, vel;
     float size;
     uint32_t start_ms, life_ms, last_ms;
@@ -169,14 +169,17 @@ static void drop_if_over(Timed *time)
         time->used = 0;
 }
 
-/* Take the states away that are over. The session of mods ends them all: a server that left cannot leave a camera or a
- * color on the screen. */
+/* Take the states away that are over. The end of a session of mods ends them all: a server that left cannot leave a camera or a
+ * color on the screen. A local game has no session, and its actions show texts too (action_view.c). */
 static void expire(void)
 {
+    static int had_session;
+    const int session = asset_core_session_active();
     int i;
 
-    if (!asset_core_session_active())
+    if (had_session && !session)
         scene_clear_all();
+    had_session = session;
     event_clock();
     drop_if_over(&shake_time);
     drop_if_over(&fade_time);
@@ -221,87 +224,6 @@ void scene_clear_all(void)
     memset(&hour_time, 0, sizeof hour_time);
     memset(&color_time, 0, sizeof color_time);
     stats.looks_active = 0;
-}
-
-/* ---- the effect ---- */
-
-/* The particles of an effect that has a texture of a mod. A full table drops the new particles. */
-static void spawn_particles(const WireEffect *effect)
-{
-    int i, p = 0;
-
-    for (i = 0; i < effect->count; i++) {
-        SceneParticle *particle = NULL;
-        vec3 velocity;
-
-        for (; p < PARTICLE_TABLE; p++)
-            if (!particles[p].used) {
-                particle = &particles[p++];
-                break;
-            }
-        if (particle == NULL)
-            return;
-        getrandomvector3d((float *)&velocity, EFFECT_SPEED * effect->scale, EFFECT_MIN_SPEED);
-        velocity.x += effect->dir[0] * EFFECT_SPEED * effect->scale;
-        velocity.y += effect->dir[1] * EFFECT_SPEED * effect->scale;
-        velocity.z += effect->dir[2] * EFFECT_SPEED * effect->scale;
-        particle->used = 1;
-        particle->texture = effect->texture;
-        particle->kind = effect->kind;
-        particle->pos = (vec3){effect->place[0], effect->place[1], effect->place[2]};
-        particle->vel = velocity;
-        particle->size = PARTICLE_SIZE * effect->scale;
-        particle->start_ms = particle->last_ms = now_ms();
-        particle->life_ms = PARTICLE_LIFE_MIN_MS + (unsigned)os_rand() % PARTICLE_LIFE_RANGE_MS;
-        stats.textured_particles++;
-    }
-}
-
-void scene_effect(const WireEffect *effect)
-{
-    vec3 place = {effect->place[0], effect->place[1], effect->place[2]};
-    int i;
-
-    stats.effects++;
-    if (effect->texture != 0) {
-        spawn_particles(effect);
-        return;
-    }
-    for (i = 0; i < effect->count; i++) {
-        vec3 velocity;
-        float size = (float)(((unsigned)os_rand() & 31u) / 4096.0 + EFFECT_SIZE_BASE * 0.25) * effect->scale;
-        int made = -1;
-
-        getrandomvector3d((float *)&velocity, EFFECT_SPEED * effect->scale, EFFECT_MIN_SPEED);
-        /* The direction of the effect pushes the particles. */
-        velocity.x += effect->dir[0] * EFFECT_SPEED * effect->scale;
-        velocity.y += effect->dir[1] * EFFECT_SPEED * effect->scale;
-        velocity.z += effect->dir[2] * EFFECT_SPEED * effect->scale;
-        switch (effect->kind) {
-        case WIRE_EFFECT_SPARKS:
-            made = createsprite(SPRITE_SPARK, &place, &velocity, size);
-            break;
-        case WIRE_EFFECT_FLASH:
-            made = createsprite(SPRITE_SPARK, &place, &velocity, size * FLASH_SIZE_SCALE);
-            break;
-        case WIRE_EFFECT_BLOOD:
-            made = createsprite(SPRITE_STAIN, &place, &velocity, size * 4.0f);
-            break;
-        default: {
-            /* Smoke and dust are pieces of debris that fly less far. */
-            vec3 rot[3];
-
-            resetorientation(rot);
-            velocity.x *= 0.5f;
-            velocity.y *= 0.5f;
-            velocity.z *= 0.5f;
-            made = createsprite_model(SPRITE_MODEL_DEBRIS, &place, &velocity, rot);
-            break;
-        }
-        }
-        if (made >= 0)
-            stats.effect_sprites++;
-    }
 }
 
 /* ---- the life of an entity ---- */
@@ -351,8 +273,10 @@ static Point point_of(const SceneStamp *stamp)
     Point point;
 
     memset(&point, 0, sizeof point);
-    point.known = stamp->has_point;
-    point.point = stamp->point;
+    if (stamp != NULL) {
+        point.known = stamp->has_point;
+        point.point = stamp->point;
+    }
     return point;
 }
 
@@ -373,6 +297,96 @@ static Life life_of(int entity, int index, Point *point)
     if ((int32_t)(point->at - round_start) < 0 || (int32_t)(point->at - lives[entity][index]) < 0)
         return LIFE_OVER;
     return (int32_t)(point->at - now) > 0 ? LIFE_LATER : LIFE_NOW;
+}
+
+/* The points of an item type or of a vehicle type, or NULL. */
+static const EntityLook *entity_look_of(int entity, int index)
+{
+    if (entity == WIRE_LOOK_ITEM) {
+        const ItemCatalogEntry *entry = item_mods_entry(sr_data_item[index].type);
+
+        return entry != NULL ? &entry->record.look : NULL;
+    }
+    return NULL;
+}
+
+/* ---- the effect ---- */
+
+/* The particles of an effect that has a texture of a mod. A full table drops the new particles. */
+static void spawn_particles(const WireEffect *effect)
+{
+    const float scale = effect->scale > 0.0f ? effect->scale : 1.0f;
+    const int count = effect->count > 0 ? effect->count : EFFECT_PARTICLES;
+    int i, p = 0;
+
+    for (i = 0; i < count; i++) {
+        SceneParticle *particle = NULL;
+        vec3 velocity;
+
+        for (; p < PARTICLE_TABLE; p++)
+            if (!particles[p].used) {
+                particle = &particles[p++];
+                break;
+            }
+        if (particle == NULL)
+            return;
+        getrandomvector3d((float *)&velocity, EFFECT_SPEED * scale, EFFECT_MIN_SPEED);
+        velocity.x += effect->dir[0] * EFFECT_SPEED * scale;
+        velocity.y += effect->dir[1] * EFFECT_SPEED * scale;
+        velocity.z += effect->dir[2] * EFFECT_SPEED * scale;
+        particle->used = 1;
+        particle->texture = effect->texture;
+        particle->effect = effect->effect;
+        particle->pos = (vec3){effect->place[0], effect->place[1], effect->place[2]};
+        particle->vel = velocity;
+        particle->size = PARTICLE_SIZE * scale;
+        particle->start_ms = particle->last_ms = now_ms();
+        particle->life_ms = PARTICLE_LIFE_MIN_MS + (unsigned)os_rand() % PARTICLE_LIFE_RANGE_MS;
+        stats.textured_particles++;
+    }
+}
+
+/* The up axis points along a direction, as at the hit of a bullet. */
+static void axes_along(const float dir[3], vec3 rot[3])
+{
+    rot[1] = (vec3){dir[0], dir[1], dir[2]};
+    if (vectorlength(&rot[1]) < 0.001f) {
+        resetorientation(rot);
+        return;
+    }
+    normalizevector(&rot[1], &rot[1]);
+    crossproduct(&rot[0], &rot[1], fabsf(rot[1].y) < 0.7f ? &sr_data_yaxis : &sr_data_xaxis);
+    normalizevector(&rot[0], &rot[0]);
+    crossproduct(&rot[2], &rot[0], &rot[1]);
+}
+
+void scene_effect(const WireEffect *effect, const SceneStamp *stamp)
+{
+    const int number = effect_catalog_from_wire(effect_mods_catalog(), effect->effect);
+    const unsigned before = effects_particles();
+    EffectSource source = {0};
+    Point point = point_of(stamp);
+
+    stats.effects++;
+    if (effect->texture != 0 && effect->effect >= BASE_SMOKE && effect->effect <= BASE_DUST) {
+        spawn_particles(effect);
+        return;
+    }
+    source.pos = (vec3){effect->place[0], effect->place[1], effect->place[2]};
+    source.dir = (vec3){effect->dir[0], effect->dir[1], effect->dir[2]};
+    axes_along(effect->dir, source.rot);
+    /* The client can have the entity later than the packet, or have lost it. The effect then shows at the place of the packet. */
+    if (effect->entity != 0 && life_of(effect->entity, effect->index, &point) == LIFE_NOW &&
+        effect_entity_axes(effect->entity, effect->index, &source.pos, source.rot)) {
+        source.entity = effect->entity;
+        source.index = effect->index;
+        source.look = entity_look_of(effect->entity, effect->index);
+    }
+    source.count = effect->count;
+    source.scale = effect->scale;
+    source.strength = 1.0f;
+    effect_play(number, &source);
+    stats.effect_sprites += effects_particles() - before;
 }
 
 static int same_entity(const AppearanceEntry *entry, int entity, int index)
@@ -900,12 +914,12 @@ static void draw_particles(void)
         }
         ticks = (float)(now - particle->last_ms) / TICK_MS;
         particle->last_ms = now;
-        particle->vel.y += (particle->kind == WIRE_EFFECT_SMOKE ? SMOKE_RISE : -PARTICLE_GRAVITY) * ticks;
+        particle->vel.y += (particle->effect == BASE_SMOKE ? SMOKE_RISE : -PARTICLE_GRAVITY) * ticks;
         particle->pos.x += particle->vel.x * ticks;
         particle->pos.y += particle->vel.y * ticks;
         particle->pos.z += particle->vel.z * ticks;
         age = (float)(now - particle->start_ms) / (float)particle->life_ms;
-        size = particle->size * (particle->kind == WIRE_EFFECT_SMOKE || particle->kind == WIRE_EFFECT_DUST ? 1.0f + age * PARTICLE_GROWTH : 1.0f);
+        size = particle->size * (particle->effect == BASE_SMOKE || particle->effect == BASE_DUST ? 1.0f + age * PARTICLE_GROWTH : 1.0f);
         glPushMatrix();
         setupobjectrender(&particle->pos, cl_data_audio_camera.rot);
         drawbitmap(particle->texture, 0.0f, 0.0f, size, size, BILLBOARD_FLAGS, 1.0f, 1.0f, 1.0f, 1.0f - age);

@@ -1,4 +1,5 @@
 /* The list of the types of a record. A new type is one line here. See mod_keys.h. */
+#include "action_records.h"
 #include "body_records.h"
 #include "bullet_records.h"
 #include "effect_records.h"
@@ -6,7 +7,7 @@
 #include "mod_keys.h"
 #include "vehicle_records.h"
 
-static const ModType *const types[] = {&mod_type_item, &mod_type_vehicle, &mod_type_body, &mod_type_bullet, &mod_type_effect};
+static const ModType *const types[] = {&mod_type_item, &mod_type_vehicle, &mod_type_body, &mod_type_bullet, &mod_type_effect, &mod_type_action};
 
 int mod_type_count(void)
 {

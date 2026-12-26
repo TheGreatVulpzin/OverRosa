@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "action_records.h"
 #include "entity_look.h"
 #include "mod_message.h"
 
@@ -128,47 +129,55 @@ static const ModTable *table_of(const Check *check, ModTarget target)
 /* The name of a thing. The closest name comes from the same mod and, for a name with no prefix, from the game too. */
 static void check_name(const Check *check, const char *key, ModTarget target, const char *ref)
 {
-    const ModTable *table = table_of(check, target);
+    /* An entity is an item or a vehicle. */
+    const ModTable *tables[2] = {table_of(check, target == MOD_TARGET_ENTITY ? MOD_TARGET_ITEM : target),
+                                 target == MOD_TARGET_ENTITY ? table_of(check, MOD_TARGET_VEHICLE) : NULL};
     const char *kind = mod_target_name(target);
     const int prefixed = strchr(ref, ':') != NULL;
     char mod[MOD_NAME_SIZE], name[MOD_NAME_SIZE], full[MESSAGE_NAME_SIZE * 2];
     MessageMatch match;
-    int i, base;
+    int i, t, base;
 
     if (ref[0] == 0 || mod_name_equal(ref, MOD_NONE) || !mod_ref_split(ref, check->mod, mod, name, sizeof mod))
         return;
     base = mod_name_equal(mod, MOD_GAME);
-    if (base ? mod_game_find(target, name) >= 0 : table == NULL || mod_table_find(table, mod, name) >= 0)
+    if (base ? mod_game_find(target, name) >= 0 : tables[0] == NULL)
         return;
     message_match_start(&match, name);
-    for (i = 0; !base && i < table->count; i++) {
-        const char *entry = (const char *)table->entries + (size_t)i * table->entry_size;
+    for (t = 0; !base && t < 2 && tables[t] != NULL; t++) {
+        if (mod_table_find(tables[t], mod, name) >= 0)
+            return;
+        for (i = 0; i < tables[t]->count; i++) {
+            const char *entry = (const char *)tables[t]->entries + (size_t)i * tables[t]->entry_size;
 
-        if (mod_name_equal(entry, mod))
-            message_match_add(&match, entry + table->record_at);
+            if (mod_name_equal(entry, mod))
+                message_match_add(&match, entry + tables[t]->record_at);
+        }
     }
     if (match.best[0] == 0 && (base || !prefixed)) {
         base = 1;
-        for (i = 0; i < mod_game_count(target); i++)
-            message_match_add(&match, mod_game_name(target, i));
+        for (t = target == MOD_TARGET_ENTITY ? MOD_TARGET_ITEM : target; t >= 0; t = target == MOD_TARGET_ENTITY && t == MOD_TARGET_ITEM ? MOD_TARGET_VEHICLE : -1)
+            for (i = 0; i < mod_game_count((ModTarget)t); i++)
+                message_match_add(&match, mod_game_name((ModTarget)t, i));
     }
     if (match.best[0] != 0 && (base || prefixed)) {
         snprintf(full, sizeof full, "%s:%s", base ? MOD_GAME : mod, match.best);
         snprintf(match.best, sizeof match.best, "%s", full);
     }
-    snprintf(full, sizeof full, "a section [%s] with type=%s", name, kind);
+    snprintf(full, sizeof full, "a section [%s] with type=%s", name, target == MOD_TARGET_ENTITY ? "item or type=vehicle" : kind);
     missing(check, key, kind, ref, &match, prefixed ? NULL : full);
 }
 
-static void check_look(const Check *check, const EntityLook *look)
+/* The effects of the events, or their actions. */
+static void check_look(const Check *check, const EntityLook *look, int action)
 {
     int k;
 
     for (k = 0; k < look->event_count; k++) {
         char key[LOOK_NAME_SIZE + 8];
 
-        snprintf(key, sizeof key, "%s_effect", look->events[k].name);
-        check_name(check, key, MOD_TARGET_EFFECT, look->events[k].effect);
+        snprintf(key, sizeof key, action ? "%s_action" : "%s_effect", look->events[k].name);
+        check_name(check, key, action ? MOD_TARGET_ACTION : MOD_TARGET_EFFECT, action ? look->events[k].action : look->events[k].effect);
     }
 }
 
@@ -176,6 +185,7 @@ static void check_look(const Check *check, const EntityLook *look)
 static void check_record(const Check *check, const ModType *type, const char *record)
 {
     const int count = mod_key_count(type);
+    const int wants_item = type == &mod_type_action && action_wants_item((const ActionRecord *)(const void *)record);
     int k;
 
     for (k = 0; k < count; k++) {
@@ -184,18 +194,29 @@ static void check_record(const Check *check, const ModType *type, const char *re
         const char *field = record + base + key->offset;
         char ref[MOD_REF_SIZE];
 
-        if (key->read == entity_look_read_event)
-            check_look(check, (const EntityLook *)(const void *)field);
+        if (key->read == entity_look_read_event || key->read == entity_look_read_action)
+            check_look(check, (const EntityLook *)(const void *)field, key->read == entity_look_read_action);
         else if (key->target == MOD_TARGET_NONE)
             continue;
         else if (key->kind == MOD_KEY_FILE)
             check_registry_file(check, key, field);
         else if (key->kind == MOD_KEY_NAME)
-            check_name(check, key->name, key->target, field);
+            check_name(check, key->name, wants_item && key->target == MOD_TARGET_ENTITY ? MOD_TARGET_ITEM : key->target, field);
         else if (key->kind == MOD_KEY_NAMES)
             while (mod_list_next(&field, ref, sizeof ref))
                 check_name(check, key->name, key->target, ref);
     }
+}
+
+/* A chain of actions that never ends. The game stops it at the limit, and the author must know. */
+static void check_chain(const Check *check, const ModTable *table, int place)
+{
+    char problem[MESSAGE_SIZE], text[HOST_ISSUE_SIZE];
+
+    if (!action_chain_problem(table, place, problem, sizeof problem))
+        return;
+    snprintf(text, sizeof text, "%s: [%s] %s", check->mod, check->section, problem);
+    warn(check->catalog, text);
 }
 
 /* Read the records of one type of all the mods. */
@@ -224,8 +245,11 @@ void host_refs_check(HostCatalog *catalog)
         for (i = 0; i < mod_type_places(check.tables[t].type); i++) {
             check.mod = (const char *)check.tables[t].entries + (size_t)i * check.tables[t].entry_size;
             check.section = check.mod + check.tables[t].record_at;
-            if (check.mod[0] != 0)
-                check_record(&check, check.tables[t].type, check.section);
+            if (check.mod[0] == 0)
+                continue;
+            check_record(&check, check.tables[t].type, check.section);
+            if (check.tables[t].type == &mod_type_action)
+                check_chain(&check, &check.tables[t], i);
         }
     for (t = 0; t < TYPES_MAX; t++) {
         free(check.tables[t].entries);

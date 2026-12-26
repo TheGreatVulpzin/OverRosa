@@ -6,6 +6,8 @@
  */
 #include "bullets.h"
 
+#include "actions.h"
+
 #include <math.h>
 #include <string.h>
 
@@ -67,6 +69,20 @@ static BodyPart part_of_bone(int bone)
     return bone == BONE_HEAD ? PART_HEAD : bone < BONE_HEAD ? PART_TORSO : bone <= BONE_RIGHT_HAND ? PART_ARM : PART_LEG;
 }
 
+/* The team kill tax works only in game type 3 (round mode). Game type 4 taxes a hit on a protected human of team 7. */
+void hurt_tax(int attacker, const Human *hu, int dmg)
+{
+    if (attacker == -1 || hu->player_id == -1 || attacker == hu->player_id)
+        return;
+    if (sr_game.gametype == GAMETYPE_BASES) {
+        if (sr_players[hu->player_id].team == TEAM_NEUTRAL && hu->protect_timer > 0)
+            playerteamkilltax(attacker, dmg);
+    } else if (sr_game.gametype == GAMETYPE_TEAMS) {
+        if (sr_players[attacker].team == sr_players[hu->player_id].team)
+            playerteamkilltax(attacker, dmg);
+    }
+}
+
 /* The damage that a bullet does to a human. The head takes more. */
 static void bullet_human_hit(Bullet *b, Hit *hit)
 {
@@ -89,16 +105,7 @@ static void bullet_human_hit(Bullet *b, Hit *hit)
             dmg = dmg * 4;
     }
     dmg = rule_damage(b, dmg, part_of_bone(hit->part));
-    /* The team kill tax works only in game type 3 (round mode). Game type 4 taxes a hit on a protected human of team 7. */
-    if (sr_game.gametype == GAMETYPE_BASES) {
-        if (b->owner != -1 && hu->player_id != -1 && b->owner != hu->player_id &&
-            sr_players[hu->player_id].team == TEAM_NEUTRAL && hu->protect_timer > 0)
-            playerteamkilltax(b->owner, dmg);
-    } else if (sr_game.gametype == GAMETYPE_TEAMS) {
-        if (b->owner != -1 && hu->player_id != -1 && b->owner != hu->player_id &&
-            sr_players[b->owner].team == sr_players[hu->player_id].team)
-            playerteamkilltax(b->owner, dmg);
-    }
+    hurt_tax(b->owner, hu, dmg);
     hu->health -= dmg;
     if (dmg > 0 && (rules->bleed_chance < 0.0f ? (os_rand() & 0x1f) < dmg : (os_rand() & 0x3ff) < rules->bleed_chance * 1024.0))
         hu->bleeding = 1;
@@ -234,7 +241,9 @@ void bulletsimulation(void)
         float s, f, best = 1.0f;
         vec3 n;
         Hit hit;
+        int wall;
 
+        memset(&hit, 0, sizeof hit);
         b->pos_prev = b->pos;
         b->vel.y = (float)(b->vel.y - b->gravity);
         s = bullet_speed(b);
@@ -242,6 +251,7 @@ void bulletsimulation(void)
         normalizevector(&n, &b->vel);
         hit.human = -1;
         hit.object = -1;
+        wall = 0;
         b->vel.x = (float)(b->vel.x + f * n.x);
         b->vel.y = (float)(n.y * f + b->vel.y);
         b->vel.z = (float)(f * n.z + b->vel.z);
@@ -261,12 +271,20 @@ void bulletsimulation(void)
                 createevent_bullethit(0, 0, &hit.pos, &hit.normal);
             b->pos = hit.pos;
             b->ttl = 0;
+            wall = 1;
         }
         if (sr_server) {
             if (hit.human != -1)
                 bullet_human_hit(b, &hit);
             if (hit.object != -1)
                 bullet_object_hit(b, &hit);
+            /* The last thing, because an action can change any table. */
+            if (hit.human != -1)
+                actions_bullet_hit(i, EVENT_HIT_BODY, hit.human, part_of_bone(hit.part), &hit.pos, &hit.normal);
+            else if (hit.object != -1)
+                actions_bullet_hit(i, EVENT_HIT_VEHICLE, hit.object, PART_VEHICLE, &hit.pos, &hit.normal);
+            else if (wall)
+                actions_bullet_hit(i, EVENT_HIT_WALL, -1, PART_COUNT, &hit.pos, &hit.normal);
         }
     }
 }

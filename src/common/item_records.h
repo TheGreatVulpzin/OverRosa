@@ -21,10 +21,11 @@ typedef struct ItemRecord {
     char texture[MOD_REF_SIZE];
     int hold_type; /* ItemHold */
     int ammo;
+    int keep_when_empty; /* 1: an item with no use left stays */
     /* The item types that this item goes into (a magazine in a gun), as a list of names. The game resolves them. */
     char fits_in[ITEM_FITS_SIZE];
     ModGun gun;
-    /* The game reads the points grip (the right hand holds it) and muzzle (the end of the barrel), and the mount magazine. It plays these events of a gun: fire, load, unload, hit_wall, hit_body, hit_metal. */
+    /* The game reads the points grip (the right hand holds it) and muzzle (the end of the barrel), and the mount magazine. The events are in docs/mod-keys.md (section 5). */
     EntityLook look;
     ModSale sale;
 } ItemRecord;

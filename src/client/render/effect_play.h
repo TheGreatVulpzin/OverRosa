@@ -4,16 +4,21 @@
 
 #include "entity_look.h"
 #include "sr_types.h"
+#include "wire.h"
 
 /* What plays an effect. */
 typedef struct EffectSource {
     vec3 pos;
     vec3 rot[3];            /* the axes: right, up, back */
-    int item;               /* the item that the pictures follow, or -1 */
+    int entity;             /* what the pictures follow (WireLookEntity), or 0 for a place alone */
+    int index;              /* its number */
     const EntityLook *look; /* the points of the thing, or NULL */
     const char *point;      /* the point of an effect that has no key "at", or NULL for the center */
     float strength;         /* goes on the volume of each sound. 0 plays no sound */
     int depth;              /* how many effects came before this one in a chain. A caller gives 0 */
+    vec3 dir;               /* pushes the particles of the game. 0 pushes nowhere */
+    int count;              /* how many particles, pictures or pieces, or 0 for the number of the effect */
+    float scale;            /* the size of the particles and the pictures, or 0 for the size of the effect */
 } EffectSource;
 
 /* Read the effects of the active mods again and take every picture and piece away. Call it after the registries and the item types, on the
@@ -25,6 +30,12 @@ void effects_clear(void);
 
 /* Play an effect by its number (effect_mods.h). A number that names no effect does nothing. */
 void effect_play(int effect, const EffectSource *source);
+
+/* The place and the axes of a thing of the world now. Return 0 when it is gone. A human has the axes of its body. */
+int effect_entity_axes(int entity, int index, vec3 *pos, vec3 rot[3]);
+
+/* How many particles of the game the effects made since the start, for the smoke tests. */
+unsigned effects_particles(void);
 
 /* Move the pictures and the pieces for one tick. */
 void effects_tick(void);

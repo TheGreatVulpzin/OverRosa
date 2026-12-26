@@ -1,0 +1,253 @@
+/* The keys of an action. See action_records.h. */
+#include "action_records.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#define FIELD(f) offsetof(ActionRecord, f), sizeof(((ActionRecord *)0)->f)
+#define HOUR (60 * 60 * 60)
+
+static const char *const kind_words[] = {"heal", "damage", "blast", "give", "take", "money", "spawn", "remove", "launch", "wait", "message", "refill", NULL};
+static const char *const target_words[] = {"user", "self", "other", "aim", "owner", "owned", "nearby", "team", "all", NULL};
+static const char *const cancel_words[] = {"use", "use_release", "use2", "use2_release", "fire", "load", "unload", "pickup", "drop",
+                                           "equip", "unequip", "land", "hurt", "move", "death", NULL};
+
+#define DAMAGE(key, field, text) \
+    {key, MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(field), .min = 0, .max = 10000, .help = text}
+
+static const ModKey own[] = {
+    {"action", MOD_KEY_CHOICE, MOD_UNIT_NONE, FIELD(kind), .words = kind_words, .flags = MOD_KEY_NEEDED, .help = "What it does"},
+    {"target", MOD_KEY_CHOICE, MOD_UNIT_NONE, FIELD(target), .words = target_words, .help = "Who or what it changes. With no key it is the usual one of the action"},
+    {"condition", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(condition), .read = condition_read_key, .expected = "a condition such as bleeding or target.health<50",
+     .help = "The action fails when this is not true"},
+    {"price", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(price), .min = 0, .max = 1000000, .help = "The money that it takes from the user"},
+    {"consume", MOD_KEY_YES_NO, MOD_UNIT_NONE, FIELD(consume), .standard = "no", .help = "It takes one use of the item"},
+    {"cooldown", MOD_KEY_TIME, MOD_UNIT_TIME, FIELD(cooldown), .min = 0, .max = HOUR, .help = "The time before the same user can run it again"},
+    {"chance", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(chance), .min = 0, .max = 1, .standard = "1", .help = "The chance that it works"},
+    {"repeat_count", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(repeat_count), .min = 1, .max = 1000, .standard = "1", .help = "How many times it runs"},
+    {"repeat_delay", MOD_KEY_TIME, MOD_UNIT_TIME, FIELD(repeat_delay), .min = 1, .max = 3600, .standard = "1s", .help = "The time between two runs"},
+    {"effect", MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(effect), .target = MOD_TARGET_EFFECT, .help = "What the players see and hear when it works"},
+    {"message", MOD_KEY_TEXT, MOD_UNIT_NONE, FIELD(message), .help = "A text on the screen of the target when it works"},
+    {"next", MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(next), .target = MOD_TARGET_ACTION, .help = "The action that runs after it, when it works"},
+    {"fail_action", MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(fail_action), .target = MOD_TARGET_ACTION, .help = "The action that runs when it fails"},
+    {"fail_effect", MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(fail_effect), .target = MOD_TARGET_EFFECT, .help = "What the players see and hear when it fails"},
+    {"range", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(range), .min = 0, .max = 100, .standard = "3m", .help = "How far target=aim reaches"},
+    {"radius", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(radius), .min = 0.5, .max = 100, .standard = "5m", .help = "How far target=nearby and a blast reach"},
+    {"amount", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(amount), .min = -1000000, .max = 1000000,
+     .help = "Health, money or uses. A refill with no key fills the item"},
+    {"stop_bleeding", MOD_KEY_YES_NO, MOD_UNIT_NONE, FIELD(stop_bleeding), .standard = "no", .help = "A heal also ends the bleeding"},
+    {"revive", MOD_KEY_YES_NO, MOD_UNIT_NONE, FIELD(revive), .standard = "no", .help = "A heal also works on a player with no health left"},
+    DAMAGE("damage", damage, "Points of health. In a blast it is the damage in the center"),
+    DAMAGE("damage.head", damage_head, "The damage for a hit on the head, in place of damage"),
+    DAMAGE("damage.torso", damage_torso, "The damage for a hit on the torso"),
+    DAMAGE("damage.arm", damage_arm, "The damage for a hit on an arm"),
+    DAMAGE("damage.leg", damage_leg, "The damage for a hit on a leg"),
+    DAMAGE("damage.vehicle", damage_vehicle, "The damage to a vehicle"),
+    {"bleed_chance", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(bleed_chance), .min = 0, .max = 1, .help = "The chance that the target bleeds"},
+    {"stun", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(stun), .min = 0, .max = 100, .help = "How long the target loses its balance: ticks for each point of damage"},
+    {"push", MOD_KEY_NUMBER, MOD_UNIT_SPEED, FIELD(push), .min = 0, .max = 100.0 / 60.0,
+     .help = "The speed that a person gets, away from the place. A heavier thing gets less"},
+    {"entity", MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(entity), .target = MOD_TARGET_ENTITY, .help = "The item or the vehicle that it makes, gives, takes or removes"},
+    {"count", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(count), .min = 1, .max = 100, .standard = "1", .help = "How many"},
+    {"speed", MOD_KEY_NUMBER, MOD_UNIT_SPEED, FIELD(speed), .min = 0, .max = 1000.0 / 60.0, .help = "The speed of a thing that it launches"},
+    {"spread", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(spread), .min = 0, .max = 1, .help = "How far the direction can change"},
+    {"time", MOD_KEY_TIME, MOD_UNIT_TIME, FIELD(time), .min = 1, .max = HOUR, .help = "How long a wait takes"},
+    {"progress_text", MOD_KEY_TEXT, MOD_UNIT_NONE, FIELD(progress_text), .help = "The user sees a bar with this text while the wait runs"},
+    {"end_condition", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(end_condition), .read = condition_read_key, .expected = "a condition such as on_foot or self.ammo>0",
+     .help = "The wait also ends when this is true"},
+    {"cancel_events", MOD_KEY_WORDS, MOD_UNIT_NONE, FIELD(cancel_events), .words = cancel_words, .max = ACTION_CANCEL_COUNT,
+     .help = "What stops the wait: something that happens to the user or to the item. Then next does not run"},
+    {"cancel_action", MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(cancel_action), .target = MOD_TARGET_ACTION, .help = "The action that runs when the wait stops"},
+    {"cancel_effect", MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(cancel_effect), .target = MOD_TARGET_EFFECT, .help = "What the players see and hear when the wait stops"},
+};
+
+static const ModKeyGroup groups[] = {MOD_OWN(own)};
+
+#define BIT(kind) (1u << (kind))
+#define MAKES (BIT(ACTION_GIVE) | BIT(ACTION_TAKE) | BIT(ACTION_SPAWN) | BIT(ACTION_LAUNCH))
+#define HURTS (BIT(ACTION_DAMAGE) | BIT(ACTION_BLAST))
+/* An action at a place. It has one target. */
+#define PLACES (BIT(ACTION_BLAST) | BIT(ACTION_SPAWN) | BIT(ACTION_LAUNCH))
+
+/* The keys that only some actions read. A key in another action would do nothing, so it is an error. */
+static const struct {
+    const char *key;
+    unsigned kinds;
+} uses[] = {
+    {"target", BIT(ACTION_KIND_COUNT) - 1u - BIT(ACTION_WAIT)},
+    {"repeat_count", BIT(ACTION_KIND_COUNT) - 1u - BIT(ACTION_WAIT)},
+    {"amount", BIT(ACTION_HEAL) | BIT(ACTION_MONEY) | BIT(ACTION_REFILL)},
+    {"stop_bleeding", BIT(ACTION_HEAL)},
+    {"revive", BIT(ACTION_HEAL)},
+    {"damage", HURTS},
+    {"damage.head", BIT(ACTION_DAMAGE)},
+    {"damage.torso", BIT(ACTION_DAMAGE)},
+    {"damage.arm", BIT(ACTION_DAMAGE)},
+    {"damage.leg", BIT(ACTION_DAMAGE)},
+    {"damage.vehicle", HURTS},
+    {"bleed_chance", HURTS},
+    {"stun", HURTS},
+    {"push", HURTS},
+    {"entity", MAKES | BIT(ACTION_REMOVE)},
+    {"count", MAKES},
+    {"speed", BIT(ACTION_LAUNCH)},
+    {"spread", BIT(ACTION_LAUNCH)},
+    {"time", BIT(ACTION_WAIT)},
+    {"progress_text", BIT(ACTION_WAIT)},
+    {"end_condition", BIT(ACTION_WAIT)},
+    {"cancel_events", BIT(ACTION_WAIT)},
+    {"cancel_action", BIT(ACTION_WAIT)},
+    {"cancel_effect", BIT(ACTION_WAIT)},
+};
+
+/* The target of a section with no key "target". */
+static int usual_target(int kind)
+{
+    switch (kind) {
+    case ACTION_DAMAGE: return ACTION_TO_OTHER;
+    case ACTION_BLAST:
+    case ACTION_SPAWN:
+    case ACTION_LAUNCH:
+    case ACTION_REMOVE:
+    case ACTION_REFILL: return ACTION_TO_SELF;
+    default: return ACTION_TO_USER;
+    }
+}
+
+/* The key that an action cannot work without, or NULL. */
+static const char *missing_key(const ActionRecord *r, const ModSeen *seen)
+{
+    switch (r->kind) {
+    case ACTION_HEAL: return r->amount == 0 && !r->stop_bleeding && !r->revive ? "amount, stop_bleeding or revive" : NULL;
+    case ACTION_DAMAGE: return mod_seen_prefix(seen, "damage") == NULL ? "damage" : NULL;
+    case ACTION_BLAST: return r->damage == 0 && r->damage_vehicle <= 0 && r->push == 0.0f ? "damage or push" : NULL;
+    case ACTION_MONEY: return r->amount == 0 ? "amount" : NULL;
+    case ACTION_GIVE:
+    case ACTION_TAKE:
+    case ACTION_SPAWN:
+    case ACTION_LAUNCH: return r->entity[0] == 0 ? "entity" : NULL;
+    case ACTION_WAIT: return r->time == 0 && r->end_condition[0] == 0 ? "time or end_condition" : NULL;
+    case ACTION_MESSAGE: return r->message[0] == 0 ? "message" : NULL;
+    default: return NULL;
+    }
+}
+
+static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
+{
+    ActionRecord *r = data;
+    int *const parts[] = {&r->damage_head, &r->damage_torso, &r->damage_arm, &r->damage_leg, &r->damage_vehicle};
+    static const char *const part_keys[] = {"damage.head", "damage.torso", "damage.arm", "damage.leg", "damage.vehicle"};
+    const char *needed;
+    int i;
+
+    for (i = 0; i < MOD_COUNT(parts); i++)
+        if (!mod_seen(seen, part_keys[i]))
+            *parts[i] = ACTION_DAMAGE_NOT_SET;
+    for (i = 0; i < MOD_COUNT(uses); i++)
+        if (mod_seen(seen, uses[i].key) && (uses[i].kinds & BIT(r->kind)) == 0) {
+            snprintf(why, why_size, "%s: cannot be used with action=%s", uses[i].key, kind_words[r->kind]);
+            return 0;
+        }
+    needed = missing_key(r, seen);
+    if (needed != NULL) {
+        snprintf(why, why_size, "missing key, action=%s requires %s", kind_words[r->kind], needed);
+        return 0;
+    }
+    if (r->amount < 0 && r->kind != ACTION_MONEY) {
+        snprintf(why, why_size, "amount: must be above 0 with action=%s", kind_words[r->kind]);
+        return 0;
+    }
+    if (mod_seen(seen, "repeat_delay") && r->repeat_count < 2) {
+        snprintf(why, why_size, "repeat_delay: requires repeat_count");
+        return 0;
+    }
+    if (r->time == 0 && r->progress_text[0] != 0) {
+        snprintf(why, why_size, "progress_text: requires time");
+        return 0;
+    }
+    if (!mod_seen(seen, "target"))
+        r->target = usual_target(r->kind);
+    if (mod_seen(seen, "range") && r->target != ACTION_TO_AIM) {
+        snprintf(why, why_size, "range: requires target=aim");
+        return 0;
+    }
+    if (mod_seen(seen, "radius") && r->target != ACTION_TO_NEARBY && r->kind != ACTION_BLAST) {
+        snprintf(why, why_size, "radius: requires target=nearby or action=blast");
+        return 0;
+    }
+    if ((BIT(r->kind) & PLACES) != 0 && r->target > ACTION_TO_OWNER) {
+        snprintf(why, why_size, "target: action=%s requires one target (user, self, other, aim or owner)", kind_words[r->kind]);
+        return 0;
+    }
+    return 1;
+}
+
+int action_wants_item(const ActionRecord *action)
+{
+    return action->kind == ACTION_GIVE || action->kind == ACTION_TAKE;
+}
+
+int action_cancel_find(const char *word)
+{
+    int i;
+
+    for (i = 0; i < ACTION_CANCEL_COUNT; i++)
+        if (mod_name_equal(cancel_words[i], word))
+            return i;
+    return -1;
+}
+
+/* The place of the action that a text names, or -1. */
+static int follow(const ModTable *table, int place, const char *ref)
+{
+    const char *entry = (const char *)table->entries + (size_t)place * table->entry_size;
+    char mod[MOD_NAME_SIZE], name[MOD_NAME_SIZE];
+
+    if (ref[0] == 0 || !mod_ref_split(ref, entry, mod, name, sizeof mod))
+        return -1;
+    return mod_table_find(table, mod, name);
+}
+
+int action_chain_problem(const ModTable *table, int place, char *why, size_t why_size)
+{
+    /* The two ways out of each action make a tree. The stack has the way from the start to the action that the loop looks at. */
+    int stack[ACTION_CHAIN_MAX + 1], branch[ACTION_CHAIN_MAX + 1];
+    int depth = 0, steps = 0;
+
+    stack[0] = place;
+    branch[0] = 0;
+    /* The steps have a limit, because a tree of 16 levels can have many ways. */
+    while (depth >= 0 && steps++ < 4096) {
+        const ActionRecord *r = (const ActionRecord *)(const void *)((const char *)table->entries + (size_t)stack[depth] * table->entry_size + table->record_at);
+        const int way = branch[depth]++;
+        const char *key = way == 0 ? "next" : "fail_action";
+        int to;
+
+        if (way > 1) {
+            depth--;
+            continue;
+        }
+        /* After a wait the chain starts again. */
+        if (way == 0 && r->kind == ACTION_WAIT)
+            continue;
+        to = follow(table, stack[depth], way == 0 ? r->next : r->fail_action);
+        if (to < 0)
+            continue;
+        if (to == place) {
+            snprintf(why, why_size, "%s: the chain of \"%s\" comes back to it with no action=wait", key, r->name);
+            return 1;
+        }
+        if (depth + 1 == ACTION_CHAIN_MAX) {
+            snprintf(why, why_size, "%s: too many actions in one chain (max %d with no action=wait)", key, ACTION_CHAIN_MAX);
+            return 1;
+        }
+        stack[++depth] = to;
+        branch[depth] = 0;
+    }
+    return 0;
+}
+
+const ModType mod_type_action = {
+    .name = "action", .record_size = sizeof(ActionRecord), .max_sections = 1024, .max_records = ACTION_MAX, .groups = groups, .group_count = MOD_COUNT(groups),
+    .finish = finish, .server_only = 1, .help = "Something that happens in the game",
+};

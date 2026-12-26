@@ -1,0 +1,428 @@
+/* The actions of the mods (src/game/actions.h): each action changes what its record says, it counts only when it works, and the effects and the
+ * texts go to the output. The world has no map, so no wall is in the way. */
+#include <direct.h>
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "sr_runtime.h"
+#include "sr_server.h"
+#include "platform.h"
+#include "actions.h"
+#include "assets.h"
+#include "bullets.h"
+#include "effect_mods.h"
+#include "gun_rules.h"
+#include "humans.h"
+#include "item_mods.h"
+#include "items.h"
+#include "object_types.h"
+#include "sr_os.h"
+#include "vectors.h"
+#include "vehicle_mods.h"
+
+void x87_init(void);
+int sv_record_memory_init(void);
+
+void *sr_import(const char *dll, const char *name) { return plat_lookup(dll, name, 0); }
+void *sr_import_ordinal(const char *dll, unsigned ordinal) { return plat_lookup(dll, NULL, ordinal); }
+void sv_log(const char *fmt, ...) { (void)fmt; }
+
+#define HELD 0
+#define USE_KEY 1u
+#define THING "mass=1\nsize=0.2,0.2,0.2\n"
+
+static int failures;
+
+static void check(const char *name, int ok)
+{
+    if (!ok) {
+        printf("FAIL: %s\n", name);
+        failures++;
+    }
+}
+
+/* ---- the output ---- */
+
+static int effects, messages, bars, bars_gone, last_player, last_ticks;
+static ActionEffect last_effect;
+static char last_text[256];
+
+static void show_effect(const ActionEffect *effect)
+{
+    effects++;
+    last_effect = *effect;
+}
+
+static void show_message(int player, const char *text)
+{
+    messages++;
+    last_player = player;
+    snprintf(last_text, sizeof last_text, "%s", text);
+}
+
+static void show_progress(int player, const char *text, int ticks)
+{
+    last_player = player;
+    last_ticks = ticks;
+    if (text != NULL)
+        bars++;
+    else
+        bars_gone++;
+}
+
+/* ---- the mod and the scene ---- */
+
+static void write_file(const char *path, const char *text)
+{
+    FILE *f = fopen(path, "wb");
+
+    if (f != NULL) {
+        fputs(text, f);
+        fclose(f);
+    }
+}
+
+/* Read a mod with these sections. */
+static void load(const char *text)
+{
+    const char *ids[1] = {"act"};
+    int i;
+
+    write_file("overrosa/mods/act/content/all.ini", text);
+    asset_mods_set(ids, 1);
+    item_mods_reload();
+    vehicle_mods_reload();
+    effect_mods_reload();
+    actions_reload();
+    for (i = 0; i < item_mods_bullets()->issue_count; i++) {
+        printf("FAIL: %s\n", item_mods_bullets()->issues[i]);
+        failures++;
+    }
+}
+
+static int type_of(const char *name)
+{
+    const int type = item_mods_find("act", name);
+
+    if (type < 0) {
+        printf("FAIL: no item %s\n", name);
+        failures++;
+    }
+    return type;
+}
+
+static void place_human(int human, float x)
+{
+    static const vec3 level[3] = {{1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}};
+    Human *hu = &sr_humans[human];
+    int k;
+
+    memset(hu, 0, sizeof *hu);
+    hu->active = 1;
+    hu->player_id = human;
+    hu->vehicle_id = -1;
+    hu->health = 100;
+    hu->pos = (vec3){x, 5.0f, 10.0f};
+    for (k = 0; k < (int)(sizeof hu->bones / sizeof hu->bones[0]); k++) {
+        hu->bones[k].pos = hu->pos;
+        memcpy(hu->bones[k].rot, level, sizeof level);
+    }
+    memset(&sr_players[human], 0, sizeof sr_players[human]);
+    sr_players[human].active = 1;
+    sr_players[human].human_id = human;
+    sr_players[human].money = 1000;
+}
+
+/* Two players, and the first one holds an item of a type. */
+static void scene(int type)
+{
+    static const vec3 rot[3] = {{1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}};
+    int i;
+
+    for (i = 0; i < SR_ITEM_CAPACITY; i++)
+        if (sr_items[i].active)
+            deleteitem(i);
+    memset(sr_items, 0, sizeof sr_items[0] * 64);
+    sr_numofbullets = 0;
+    sr_game.state = 2;
+    sr_game.gametype = 1;
+    place_human(0, 10.0f);
+    place_human(1, 12.0f);
+    actions_reload();
+    effects = messages = bars = bars_gone = 0;
+    last_text[0] = 0;
+    if (type >= 0) {
+        createitem(type, &sr_humans[0].pos, NULL, rot);
+        linkitem(HELD, 0xffffffff, 0, 0);
+        itemlogic();
+    }
+}
+
+/* Some ticks with the use key down or up. */
+static void ticks(int count, unsigned key)
+{
+    int i;
+
+    for (i = 0; i < count; i++) {
+        if (sr_items[HELD].active)
+            sr_items[HELD].flags = key;
+        itemlogic();
+    }
+}
+
+static void press(void)
+{
+    ticks(1, USE_KEY);
+    ticks(1, 0);
+}
+
+static int items_of(int type)
+{
+    int i, count = 0;
+
+    for (i = 0; i < SR_ITEM_CAPACITY; i++)
+        count += sr_items[i].active != 0 && sr_items[i].type == type;
+    return count;
+}
+
+/* ---- the tests ---- */
+
+static void test_medkit(void)
+{
+    int kit;
+
+    load("[kit]\ntype=item\n" THING "ammo=2\nuse_action=bandage\n"
+         "[bandage]\ntype=action\naction=wait\ntime=30\nprogress_text=Healing\ncondition=health<100\ncancel_events=hurt, move, use\nnext=cure\neffect=overrosa:smoke\n"
+         "[cure]\ntype=action\naction=heal\namount=40\nstop_bleeding=yes\nconsume=yes\nmessage=Healed\neffect=overrosa:sparks\n");
+    kit = type_of("kit");
+    scene(kit);
+    check("a new item has its uses", sr_items[HELD].ammo == 2);
+    press();
+    check("a condition that is false stops the action", bars == 0 && effects == 0 && sr_items[HELD].ammo == 2);
+    sr_humans[0].health = 50;
+    sr_humans[0].bleeding = 1;
+    press();
+    check("a wait shows its bar and its effect", bars == 1 && last_player == 0 && last_ticks == 30 && effects == 1 && last_effect.follow == ACTION_AT_ITEM &&
+                                                     last_effect.index == HELD && last_effect.effect == EFFECT_BASE_FIRST + BASE_SMOKE);
+    ticks(20, 0);
+    check("nothing changes before the end of the wait", sr_humans[0].health == 50 && sr_items[HELD].ammo == 2 && bars_gone == 0);
+    ticks(12, 0);
+    check("the wait ends in the heal", sr_humans[0].health == 90 && sr_humans[0].bleeding == 0);
+    check("a use goes when it works", sr_items[HELD].ammo == 1 && bars_gone == 1);
+    check("the message and the effect of the user", messages == 1 && strcmp(last_text, "Healed") == 0 && last_effect.follow == ACTION_AT_HUMAN &&
+                                                          last_effect.index == 0 && last_effect.effect == EFFECT_BASE_FIRST + BASE_SPARKS);
+
+    press();
+    ticks(5, 0);
+    sr_humans[0].health -= 1;
+    ticks(5, 0);
+    check("a small loss of bleeding does not stop a wait", bars_gone == 1);
+    sr_humans[0].health -= 30;
+    ticks(30, 0);
+    check("a hurt user stops the wait and keeps the use", bars_gone == 2 && sr_humans[0].health == 59 && sr_items[HELD].ammo == 1);
+    press();
+    ticks(5, 0);
+    sr_humans[0].pos.x += 2.0f;
+    ticks(30, 0);
+    check("a user that moves stops the wait", bars_gone == 3 && sr_humans[0].health == 59);
+    press();
+    ticks(5, 0);
+    press();
+    ticks(40, 0);
+    check("the key that stops a wait does not start it again", bars == 4 && bars_gone == 4 && sr_humans[0].health == 59);
+    press();
+    ticks(32, 0);
+    check("a heal stops at full health", sr_humans[0].health == 99);
+    check("the last use takes the item away", !sr_items[HELD].active && sr_humans[0].inventory[0].count == 0);
+}
+
+static void test_empty(void)
+{
+    int flask;
+
+    load("[flask]\ntype=item\n" THING "ammo=1\nkeep_when_empty=yes\nuse_action=drink\nuse2_action=fill\n"
+         "[drink]\ntype=action\naction=heal\namount=10\nconsume=yes\nfail_action=dry\n"
+         "[dry]\ntype=action\naction=message\nmessage=Empty\n"
+         "[fill]\ntype=action\naction=refill\n"
+         "[plain]\ntype=item\n" THING);
+    flask = type_of("flask");
+    scene(flask);
+    sr_humans[0].health = 10;
+    press();
+    check("an item with keep_when_empty stays", sr_items[HELD].active && sr_items[HELD].ammo == 0 && sr_humans[0].health == 20);
+    press();
+    check("an empty item fails, and fail_action runs", sr_humans[0].health == 20 && messages == 1 && strcmp(last_text, "Empty") == 0);
+    ticks(1, 2);
+    ticks(1, 0);
+    check("a refill fills self", sr_items[HELD].ammo == 1);
+    scene(type_of("plain"));
+    press();
+    check("an item with no action does nothing", sr_items[HELD].active && effects == 0 && messages == 0);
+}
+
+static void test_goods(void)
+{
+    int coin, gift, i, before;
+
+    load("[coin]\ntype=item\n" THING "use_action=buy\nuse2_action=sell\n[gift]\ntype=item\n" THING
+         "[buy]\ntype=action\naction=give\nentity=gift\ncount=2\nprice=600\ncooldown=20\n"
+         "[sell]\ntype=action\naction=take\nentity=gift\ncount=2\nnext=pay\n"
+         "[pay]\ntype=action\naction=money\namount=50\n");
+    coin = type_of("coin");
+    gift = type_of("gift");
+    scene(coin);
+    press();
+    check("a gift for a price", items_of(gift) == 2 && sr_players[0].money == 400 && sr_humans[0].inventory[1].count == 1);
+    sr_players[0].money = 2000;
+    press();
+    check("a cooldown stops the next one", items_of(gift) == 2 && sr_players[0].money == 2000);
+    ticks(20, 0);
+    sr_players[0].money = 599;
+    press();
+    check("no price, no gift", items_of(gift) == 2 && sr_players[0].money == 599);
+    ticks(1, 2);
+    ticks(1, 0);
+    check("a take and its pay", items_of(gift) == 0 && sr_players[0].money == 649);
+    ticks(1, 2);
+    ticks(1, 0);
+    check("a take with too few items fails", sr_players[0].money == 649);
+    /* With full hands and pockets a gift fails, and the money stays. */
+    for (i = 0; i < 40; i++) {
+        ticks(20, 0);
+        sr_players[0].money = 1000;
+        press();
+    }
+    before = items_of(gift);
+    ticks(20, 0);
+    press();
+    check("a full inventory costs nothing", items_of(gift) == before && sr_players[0].money == 1000);
+}
+
+static void test_repeat(void)
+{
+    load("[pill]\ntype=item\n" THING "use_action=slow\n"
+         "[slow]\ntype=action\naction=heal\namount=5\nrepeat_count=4\nrepeat_delay=10\nconsume=yes\nnext=done\n"
+         "[done]\ntype=action\naction=message\nmessage=Done\n");
+    scene(type_of("pill"));
+    sr_humans[0].health = 10;
+    press();
+    check("the first run is at once and takes the item", sr_humans[0].health == 15 && !sr_items[HELD].active);
+    ticks(18, 0);
+    check("a run after each delay", sr_humans[0].health == 25 && messages == 0);
+    ticks(20, 0);
+    check("the runs end, and then next", sr_humans[0].health == 30 && messages == 1);
+}
+
+static void test_bullets(void)
+{
+    const vec3 start = {10.0f, 5.0f, 10.0f}, speed = {0.1f, 0.0f, 0.0f}, normal = {-1.0f, 0.0f, 0.0f};
+    int number;
+
+    load("[bomb]\ntype=bullet\nmass=0.01\ndrag=0.004\ncaliber=0.008\nlength=0.03\nlifetime=8\nhit_action=boom\nhit_body_action=sting\nexpire_action=late\nexpire_effect=overrosa:smoke\n"
+         "[boom]\ntype=action\naction=blast\nradius=4\ndamage=80\npush=6m/s\neffect=overrosa:sparks\n"
+         "[sting]\ntype=action\naction=damage\ndamage=20\ndamage.head=70\nstun=2\n"
+         "[late]\ntype=action\naction=message\nmessage=Late\n");
+    number = CONTENT_BULLET_TYPES_BASE;
+    scene(-1);
+    place_human(1, 14.0f);
+    createbullet(number, &start, &speed, 0);
+    {
+        const vec3 wall = {12.0f, 5.0f, 10.0f};
+
+        actions_bullet_hit(0, EVENT_HIT_WALL, -1, PART_COUNT, &wall, &normal);
+    }
+    check("a blast hurts more in its center", sr_humans[0].health < 70 && sr_humans[0].health > 50 && abs(sr_humans[0].health - sr_humans[1].health) < 8);
+    check("a blast pushes away", sr_humans[0].bones[1].vel.x < -0.01f && sr_humans[1].bones[1].vel.x > 0.01f);
+    check("the effect of a blast is at its place", effects == 1 && last_effect.follow == ACTION_AT_PLACE && fabsf(last_effect.pos.x - 12.0f) < 0.2f);
+
+    place_human(1, 14.0f);
+    actions_bullet_hit(0, EVENT_HIT_BODY, 1, PART_HEAD, &sr_humans[1].pos, &normal);
+    check("a hit of the head has its damage", sr_humans[1].health == 30 && sr_humans[1].stun_timer == 140);
+    actions_bullet_hit(0, EVENT_HIT_BODY, 1, PART_LEG, &sr_humans[1].pos, &normal);
+    check("a hit of another part", sr_humans[1].health == 10);
+    effects = 0;
+    bullettimetolive();
+    ticks(1, 0);
+    check("a bullet does not expire before its time", messages == 0);
+    {
+        int i;
+
+        for (i = 0; i < 12; i++)
+            bullettimetolive();
+    }
+    check("a bullet that expires", effects == 1 && messages == 1 && last_effect.effect == EFFECT_BASE_FIRST + BASE_SMOKE);
+}
+
+static void test_things(void)
+{
+    int rock;
+
+    load("[box]\ntype=item\n" THING "use_action=put\nuse2_action=throw\ndrop_action=gone\npickup_effect=overrosa:dust\n[rock]\ntype=item\n" THING
+         "[put]\ntype=action\naction=spawn\nentity=rock\ncount=3\n"
+         "[throw]\ntype=action\naction=launch\nentity=rock\nspeed=12m/s\n"
+         "[gone]\ntype=action\naction=remove\ntarget=nearby\nradius=5\nentity=rock\n");
+    rock = type_of("rock");
+    scene(type_of("box"));
+    check("the effect of a pickup comes from the server", effects == 1 && last_effect.effect == EFFECT_BASE_FIRST + BASE_DUST);
+    press();
+    check("the release after an action picks nothing up", actions_use_released(sr_items[HELD].parent_human) == 1 &&
+                                                              actions_use_released(sr_items[HELD].parent_human) == 0);
+    check("a spawn", items_of(rock) == 3 && sr_items[1].pos.z < 9.6f && sr_items[1].parent_human == -1);
+    ticks(1, 2);
+    ticks(1, 0);
+    check("a launch gives a speed", items_of(rock) == 4 && vectorlength(&sr_items[4].vel) > 0.15f);
+    linkitem(HELD, 0xffffffff, -1, 0);
+    ticks(1, 0);
+    check("a drop takes the rocks near it away", items_of(rock) == 0 && sr_items[HELD].active);
+}
+
+static void test_chains(void)
+{
+    load("[wheel]\ntype=item\n" THING "use_action=one\nuse2_action=missing\n"
+         "[one]\ntype=action\naction=money\namount=1\nnext=two\n[two]\ntype=action\naction=money\namount=1\nnext=one\n");
+    scene(type_of("wheel"));
+    press();
+    check("a chain with no end stops at its limit", sr_players[0].money == 1000 + 16);
+    ticks(1, 2);
+    check("a name with no action does nothing", sr_players[0].money == 1016);
+    /* A client in a network game runs no action. */
+    sr_server = 0;
+    actions_item_event(HELD, EVENT_USE);
+    actions_item_tick(HELD);
+    sr_server = 1;
+    check("a client runs no action", sr_players[0].money == 1016);
+}
+
+int main(void)
+{
+    static const ActionOutput output = {show_effect, show_message, show_progress};
+
+    if (!sv_record_memory_init())
+        return 1;
+    x87_init();
+    sr_server = 1;
+    _mkdir("build");
+    _mkdir("build/actions_test");
+    if (_chdir("build/actions_test") != 0)
+        return 1;
+    _mkdir("overrosa");
+    _mkdir("overrosa/mods");
+    _mkdir("overrosa/mods/act");
+    _mkdir("overrosa/mods/act/content");
+    write_file("overrosa/mods/act/mod.ini", "id=act\nname=Actions\nversion=1\nformat=2\nrequired=yes\n");
+    setupobjecttypes();
+    setupbullettypes();
+    setupitemtypes();
+    actions_set_output(&output);
+    test_medkit();
+    test_empty();
+    test_goods();
+    test_repeat();
+    test_bullets();
+    test_things();
+    test_chains();
+    printf("%d failures\n", failures);
+    return failures != 0;
+}

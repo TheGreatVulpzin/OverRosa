@@ -29,7 +29,7 @@
 #include <string.h>
 
 enum {
-    EVENT_SHOT = 0, EVENT_HIT = 1, EVENT_MESSAGE = 2,
+    EVENT_SHOT = 0, EVENT_BULLET_HIT = 1, EVENT_MESSAGE = 2,
     EVENT_OBJECT = 3, EVENT_OBJECT_DAMAGE = 4, EVENT_ITEM = 5,
     EVENT_ITEM_INFO = 6, EVENT_PLAYER = 7, EVENT_BALANCE = 8,
     EVENT_SOUND = 9, EVENT_DOOR = 10, EVENT_SCENARIO = 11,
@@ -87,7 +87,8 @@ static int gun_event(const Event *event, int item, const char *name, const char 
         return 0;
     source.pos = event->pos;
     memcpy(source.rot, sr_items[item].rot, sizeof source.rot);
-    source.item = item;
+    source.entity = WIRE_LOOK_ITEM;
+    source.index = item;
     source.look = &item_mods_entry(type)->record.look;
     source.point = point;
     source.strength = sound_is_recent(event) ? 1.0f : 0.0f;
@@ -377,14 +378,28 @@ void event_hit_look(int kind, const vec3 *pos, const vec3 *vec, int with_sound)
     }
 }
 
-/* A hit of a bullet. The gun that fired it can name an effect for what the bullet hits. */
+/* The effect of a hit. The more exact name wins, and the key of the gun wins over the one of the bullet (the same order as in actions.c). */
+static int hit_effect(int gun, int bullet, int kind)
+{
+    static const char *const names[][3] = {{"hit_wall", "hit", NULL}, {"hit_body", "hit", NULL}, {"hit_vehicle", "hit_metal", "hit"}};
+    int i, effect = EFFECT_NOT_SET;
+
+    for (i = 0; i < 3 && names[kind][i] != NULL && effect == EFFECT_NOT_SET; i++) {
+        effect = effect_mods_item_event(gun, names[kind][i]);
+        if (effect == EFFECT_NOT_SET)
+            effect = effect_mods_bullet_event(bullet, names[kind][i]);
+    }
+    return effect;
+}
+
+/* A hit of a bullet. The gun that fired it, or the bullet, can name an effect for what the bullet hits. */
 static void event_hit(const Event *event)
 {
-    static const char *const names[] = {"hit_wall", "hit_body", "hit_metal"};
     const int kind = event->attach_type;
 
     if (kind >= HIT_WALL && kind <= HIT_METAL) {
-        const int type = shot_tracks_find(&event->pos, event->tick), effect = effect_mods_item_event(type, names[kind]);
+        int bullet;
+        const int type = shot_tracks_find(&event->pos, event->tick, &bullet), effect = hit_effect(type, bullet, kind);
 
         if (effect != EFFECT_NOT_SET) {
             EffectSource source = {0};
@@ -395,7 +410,6 @@ static void event_hit(const Event *event)
             crossproduct(&source.rot[0], &source.rot[1], fabsf(event->vec.y) < 0.7f ? &sr_data_yaxis : &sr_data_xaxis);
             normalizevector(&source.rot[0], &source.rot[0]);
             crossproduct(&source.rot[2], &source.rot[0], &source.rot[1]);
-            source.item = -1;
             source.strength = sound_is_recent(event) ? 1.0f : 0.0f;
             effect_play(effect, &source);
             return;
@@ -478,7 +492,7 @@ void client_eventsimulation(void)
                 sr_data_market.stocks[4].price_int = (unsigned)event->attach_id & WORD_MASK;
             }
             break;
-        case EVENT_HIT: event_hit(event); break;
+        case EVENT_BULLET_HIT: event_hit(event); break;
         case EVENT_BLOCK:
             if (!sr_server)
                 area_interior_setblock((unsigned)event->param & WORD_MASK, event->param >> 16,

@@ -10,6 +10,7 @@
  */
 #include <string.h>
 
+#include "actions.h"
 #include "events.h"
 #include "object_types.h"
 #include "objects.h"
@@ -232,6 +233,7 @@ int createobject(int type, const vec3 *pos, const vec3 *vel, const vec3 rot[3], 
   o->linked_object = -1;
   for (k = 0; k < 7; k++)
     o->unused_5be8[k] = -1;
+  actions_object_created(object);
   createevent_createobject(object);
   return object;
 }

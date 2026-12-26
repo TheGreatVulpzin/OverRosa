@@ -1,0 +1,42 @@
+# The items of examples/demo-actions in the Demo. The blast on the wall hurts the player, and the med kit heals the player again.
+# Build the mod first, turn it on, and run:
+#   python -I tools/pack_mod.py examples/demo-actions work/demo_files/overrosa/mods --force
+#   write the line demo.actions in work/demo_files/overrosa/mods/active.txt
+#   python -I tools/smoke_script.py tools/smoke/actions.txt --game work/orig_game --files work/demo_files
+
+click Demo
+wait 60
+teleport 12 0 0
+wait 40
+look 90 0
+give demo.actions:blast_pistol 0
+wait 60
+keys fire 10 blast 2
+wait 4
+shot blast_late
+wait 40
+shot hurt
+give demo.actions:med_kit 0
+wait 20
+keys fire 4
+keys none 120 healing 20
+wait 20
+shot healed
+keys fire 4
+wait 150
+keys fire 4
+wait 150
+keys fire 4
+wait 10
+shot after_three
+give demo.actions:medical_supplies 1
+wait 20
+keys shift+fire 4
+wait 20
+shot filled
+look 90 -10
+give demo.actions:grenade 0
+wait 60
+keys fire 4
+keys none 100 grenade 8
+leave

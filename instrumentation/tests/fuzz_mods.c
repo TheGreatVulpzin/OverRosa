@@ -30,13 +30,16 @@ static int read_text(void *context, const char *file, char *buffer, size_t size)
     return (int)lengths[number];
 }
 
-/* Read a records file with every reader of a client. Return the number of records, and add the texts for the log to "issues". */
-static int read_records(const char *text, size_t length, int *issues)
+/* Read a records file with every reader. Return the number of records, and add the texts for the log to "issues". "for_client" gets the number of
+ * the records that a client may have: a type such as the action stays on the server. */
+static int read_records(const char *text, size_t length, int *issues, int *for_client)
 {
     int t, i, records = 0;
 
+    *for_client = 0;
     for (t = 0; t < mod_type_count(); t++) {
         ModTable table = {0};
+        const int before = records;
 
         table.type = mod_type_at(t);
         table.record_at = MOD_NAME_SIZE;
@@ -51,6 +54,8 @@ static int read_records(const char *text, size_t length, int *issues)
                 records += *((const char *)table.entries + (size_t)i * table.entry_size) != 0;
             *issues += table.issue_count;
         }
+        if (!mod_type_at(t)->server_only)
+            *for_client += records - before;
         free(table.entries);
         free(table.issues);
     }
@@ -61,12 +66,12 @@ static int read_records(const char *text, size_t length, int *issues)
 static int read_input(const uint8_t *data, size_t size)
 {
     char *text = malloc(size > 0 ? size : 1);
-    int issues = 0;
+    int issues = 0, for_client;
 
     if (text != NULL) {
         if (size > 0)
             memcpy(text, data, size);
-        read_records(text, size, &issues);
+        read_records(text, size, &issues, &for_client);
         free(text);
     }
     return 0;
@@ -146,13 +151,13 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
             whole.option_count = owner.count;
         }
         build = mod_build(&whole);
-        /* A client reads every record that the server wrote, with nothing to tell. */
+        /* The server and the client read every record of their file, with nothing to tell. */
         if (build != NULL) {
-            int issues = 0;
+            int issues = 0, for_client, read;
 
-            if (read_records(build->client.bytes, build->client.length, &issues) != build->count || issues != 0)
+            if (read_records(build->server.bytes, build->server.length, &issues, &for_client) != build->count || issues != 0)
                 abort();
-            if (read_records(build->server.bytes, build->server.length, &issues) != build->count || issues != 0)
+            if (read_records(build->client.bytes, build->client.length, &issues, &read) != for_client || issues != 0)
                 abort();
         }
         mod_build_free(build);

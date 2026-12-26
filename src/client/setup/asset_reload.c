@@ -8,6 +8,7 @@
 #include "setup/asset_reload.h"
 
 #include "audio/wav.h"
+#include "actions.h"
 #include "asset_core.h"
 #include "assets.h"
 #include "item_mods.h"
@@ -33,6 +34,7 @@ int asset_reload_changed(void)
 
         /* The effects keep the numbers of the loaded files, so they come last. */
         effects_reload();
+        actions_reload();
         shot_tracks_clear();
         return changed;
     }

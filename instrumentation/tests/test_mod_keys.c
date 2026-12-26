@@ -269,9 +269,10 @@ static void test_server_keys(void)
             /* mod_records.c reads the line "number" of the records file before the keys. */
             number |= !strcmp(key->name, "number");
             if (key->flags & MOD_KEY_SERVER)
-                only &= !strcmp(key->name, "price") || !strcmp(key->name, "shop") || !strcmp(key->name, "traffic");
+                only &= !strcmp(key->name, "price") || !strcmp(key->name, "shop") || !strcmp(key->name, "traffic") ||
+                        !strcmp(key->name, "<event>_action") || !strcmp(key->name, "keep_when_empty");
         }
-    check("price, shop and traffic are the keys of the server", only);
+    check("price, shop, traffic and the actions are the keys of the server", only);
     check("no type has a key with the name number", !number);
     check("the server reads its keys", read_type(&mod_type_vehicle, cars, server_text, &parse) == 1 && cars[0].sale.price == 100 &&
                                            !strcmp(cars[0].sale.shop, "overrosa:cars") && cars[0].traffic == 5);
@@ -303,7 +304,7 @@ static void test_type_key(void)
                                         !strcmp(issues[0].text, "missing key \"type\""));
     check("a type that is not known",
           read_type(&mod_type_item, items, "[a]\ntype=ship\n", &parse) == 0 && parse.issue_count == 1 &&
-              !strcmp(issues[0].text, "type: invalid value \"ship\", expected item, vehicle, body, bullet or effect"));
+              !strcmp(issues[0].text, "type: invalid value \"ship\", expected item, vehicle, body, bullet, effect or action"));
     check("a type that comes twice", read_type(&mod_type_item, items, "[a]\ntype=item\ntype=item\n", &parse) == 0 && parse.issue_count == 1 &&
                                          !strcmp(issues[0].text, "duplicate key \"type\""));
     check("no type of that name", mod_type_find("ship") == NULL && mod_type_at(-1) == NULL && mod_type_at(mod_type_count()) == NULL);

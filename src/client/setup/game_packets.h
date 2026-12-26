@@ -5,6 +5,8 @@
 
 #include <stdint.h>
 
+#include "../../common/wire.h"
+
 /* What the reader did since the start, for the smoke tests and the debug view. */
 typedef struct GamePacketStats {
     /* Every datagram with one of the S2 types. */
@@ -31,6 +33,9 @@ void game_packets_install(void);
 /* Start a session with the number of the ring (WIRE_SESSION_SIZE bytes), or end it (NULL). Only packets with the token of the session count. The
  * widgets and the scene of an earlier session go away. */
 void game_packets_session(const uint8_t *session);
+
+/* Show a widget of the local game, or take it away. It must be a good one (wire_widget_read). */
+void game_packets_widget(const WireWidget *widget);
 
 /* Draw the widgets that are still on time. Call it with the 2D layer ready. */
 void game_packets_draw(void);

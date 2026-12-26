@@ -1,6 +1,7 @@
 /* The catalog of the effects of the active mods. See effect_catalog.h. */
 #include "effect_catalog.h"
 
+#include <stdio.h>
 #include <string.h>
 
 static ModTable table_of(const EffectCatalog *catalog)
@@ -46,4 +47,41 @@ int effect_catalog_resolve(const EffectCatalog *catalog, const char *mod, const 
         return effect_catalog_find(catalog, other, name);
     base = mod_game_find(MOD_TARGET_EFFECT, name);
     return base >= 0 ? EFFECT_BASE_FIRST + base : EFFECT_NOT_SET;
+}
+
+static int has_effect(const EffectCatalog *catalog, int effect)
+{
+    return effect >= 0 && effect < catalog->count && catalog->entries[effect].mod[0] != 0;
+}
+
+int effect_catalog_to_wire(const EffectCatalog *catalog, int effect)
+{
+    if (effect >= EFFECT_BASE_FIRST && effect < EFFECT_BASE_FIRST + BASE_EFFECT_COUNT)
+        return effect - EFFECT_BASE_FIRST;
+    return has_effect(catalog, effect) ? EFFECT_WIRE_MODS + effect : -1;
+}
+
+int effect_catalog_from_wire(const EffectCatalog *catalog, int number)
+{
+    if (number >= 0 && number < BASE_EFFECT_COUNT)
+        return EFFECT_BASE_FIRST + number;
+    return has_effect(catalog, number - EFFECT_WIRE_MODS) ? number - EFFECT_WIRE_MODS : EFFECT_NOT_SET;
+}
+
+int effect_catalog_key(const EffectCatalog *catalog, int effect, char *out, size_t size)
+{
+    const char *mod, *name;
+    int length;
+
+    if (effect >= EFFECT_BASE_FIRST && effect < EFFECT_BASE_FIRST + BASE_EFFECT_COUNT) {
+        mod = MOD_GAME;
+        name = mod_game_name(MOD_TARGET_EFFECT, effect - EFFECT_BASE_FIRST);
+    } else if (has_effect(catalog, effect)) {
+        mod = catalog->entries[effect].mod;
+        name = catalog->entries[effect].record.name;
+    } else {
+        return 0;
+    }
+    length = snprintf(out, size, "%s:%s", mod, name);
+    return length > 0 && (size_t)length < size;
 }

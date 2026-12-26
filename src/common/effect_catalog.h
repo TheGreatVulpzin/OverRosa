@@ -25,6 +25,10 @@ typedef enum BaseEffect {
     BASE_FIRE_RIFLE,  /* all of a shot: the flash, the casing and one of the three sounds */
     BASE_FIRE_SMG,
     BASE_FIRE_MAGNUM,
+    BASE_SMOKE, /* the particles of the game */
+    BASE_SPARKS,
+    BASE_BLOOD,
+    BASE_DUST,
     BASE_EFFECT_COUNT
 } BaseEffect;
 
@@ -49,5 +53,15 @@ int effect_catalog_find(const EffectCatalog *catalog, const char *mod, const cha
 /* The number of the effect that a text names. A name with no mod id is an effect of "mod", and the prefix "overrosa:" names an effect of the base
  * game. A text that is NULL or empty, or that names no effect, gives EFFECT_NOT_SET. */
 int effect_catalog_resolve(const EffectCatalog *catalog, const char *mod, const char *ref);
+
+/* The number of an effect in a packet: the effects of the game from 0, and then the ones of the mods from EFFECT_WIRE_MODS. The numbers of the
+ * packet stay when EFFECT_CATALOG_MAX changes. Return -1 for a number that is no effect. */
+#define EFFECT_WIRE_MODS 256
+int effect_catalog_to_wire(const EffectCatalog *catalog, int effect);
+/* The other way. An effect that this side does not have gives EFFECT_NOT_SET. */
+int effect_catalog_from_wire(const EffectCatalog *catalog, int number);
+
+/* The full name of an effect, "<mod>:<name>" or "overrosa:<name>". Return 0 when the number is no effect or the room is too small. */
+int effect_catalog_key(const EffectCatalog *catalog, int effect, char *out, size_t size);
 
 #endif /* SR_EFFECT_CATALOG_H */

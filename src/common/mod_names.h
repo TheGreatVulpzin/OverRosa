@@ -29,6 +29,8 @@ typedef enum ModTarget {
     MOD_TARGET_VEHICLE,
     MOD_TARGET_EFFECT,
     MOD_TARGET_SHOP,
+    MOD_TARGET_ACTION,
+    MOD_TARGET_ENTITY, /* a thing that can be in the world: an item or a vehicle */
     MOD_TARGET_COUNT
 } ModTarget;
 

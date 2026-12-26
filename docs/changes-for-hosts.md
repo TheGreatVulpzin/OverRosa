@@ -17,6 +17,14 @@ This file is for the people who take the host module of OverRosa into a server (
 
 ## Changes
 
+### The actions of the mods, and the effect packet by name (2026-12-26)
+
+- **`HostEffect` is new.** `effect` is a name (`demo.guns:nail_shot`, or `overrosa:smoke`) in place of `kind`. `entity` and `index` tie the effect to a human, an item or an object. `count`, `scale`, `dir` and `texture` may stay 0. Change each call: `kind = WIRE_EFFECT_SMOKE` is now `effect = "overrosa:smoke"`. `WireEffectKind` is gone.
+- The packet 0x53 has a new form (`docs/protocol.md`). `host_show_effect` gives 0 for a name that the records do not have.
+- **`HostWidget` has two new fields at the end**, `bar_moves` and `bar_end`: a bar that moves in its time. A host that leaves them 0 sees no change. The last slot is now low in the middle of the screen.
+- New record type `type=action`, and the key families `<event>_action` and `<event>_effect` for items and bullets. The actions never go to a client. New files: `src/common/action_records.c`, `src/common/mod_condition.c`, `src/game/actions.c`, each with its header, and `src/game/action_show.h`.
+- A game server that runs the actions calls `actions_reload` after the other `*_mods_reload` functions, and gives three functions with `actions_set_output`: an effect, a text and a bar. `src/server/overrosa_server.c` shows how. It also needs the calls in `items.c`, `item_logic.c`, `item_physics.c`, `human_items.c`, `bullets.c`, `bullet_sim.c`, `object_create.c` and `logic.c`. A server with the old files offers the mod, and its actions do nothing.
+
 ### The rules of the guns and the bullets (2026-12-26)
 
 - New keys of `gun.` and of `type=bullet`, and the family `mount.<name>`. The lists `mod_part_gun` and the rows of `bullet_records.c` have them. `ItemRecord` and `BulletRecord` are larger. No packet and no function of the host changes.

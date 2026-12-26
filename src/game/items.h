@@ -49,6 +49,8 @@ void item_removeitemlink(uint32_t child, uint32_t parent);
 extern int sr_item_limit;
 uint32_t createitem(int type, const vec3 *pos, const vec3 *vel, const vec3 rot[3]);
 int linkitem(uint32_t item, uint32_t child, int human, int slot);
+/* A briefcase stays in a hand. */
+int item_fits_pocket(int type);
 void itemtimetolive(void);
 void deleteitem(int item);
 void itemsimulation(void);

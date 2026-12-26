@@ -35,7 +35,7 @@ static void put_cell(const char *text)
     }
 }
 
-static void put_key(const ModKey *key)
+static void put_key(const ModType *type, const ModKey *key)
 {
     char value[MESSAGE_SIZE];
 
@@ -47,7 +47,7 @@ static void put_key(const ModKey *key)
     put(" | ");
     put((key->flags & MOD_KEY_NEEDED) != 0 ? "needed" : key->standard != NULL ? key->standard : "");
     put(" | ");
-    put((key->flags & MOD_KEY_SERVER) != 0 ? "server" : "both");
+    put(type->server_only || (key->flags & MOD_KEY_SERVER) != 0 ? "server" : "both");
     put(" | ");
     put_cell(key->help);
     put(" |\n");
@@ -87,7 +87,7 @@ static void make_page(void)
         put(type->help);
         put(".\n\n| Key | Value | Standard | Side | What it does |\n| --- | --- | --- | --- | --- |\n");
         for (k = 0; k < mod_key_count(type); k++)
-            put_key(mod_key_at(type, k, NULL));
+            put_key(type, mod_key_at(type, k, NULL));
     }
     put("\n## The names of the game\n");
     for (t = MOD_TARGET_NONE + 1; t < MOD_TARGET_COUNT; t++)

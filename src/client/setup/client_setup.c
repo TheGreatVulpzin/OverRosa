@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "actions.h"
 #include "assets.h"
 #include "audio/wav.h"
 #include "item_mods.h"
@@ -20,6 +21,7 @@
 #include "render/sprites.h"
 #include "render/effect_play.h"
 #include "items.h"
+#include "setup/action_view.h"
 #include "setup/identifiers.h"
 #include "sr_os.h"
 #include "sr_runtime.h"
@@ -288,6 +290,8 @@ void __cdecl setupclient(void)
     sounds_reload_changed();
     textures_reload_changed();
     effects_reload();
+    actions_reload();
+    action_view_install();
     /* A server with mods can ask for those sounds and pictures by a game packet (slice S2). */
     game_packets_install();
 }

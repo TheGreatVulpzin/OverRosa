@@ -11,6 +11,8 @@
  */
 #include "items.h"
 
+#include "actions.h"
+
 #include <math.h>
 
 #include "collide.h"
@@ -328,6 +330,7 @@ static void item_free(Item *it)
     it->contact_angvel = it->angvel;
     contacts = item_corners(it, type);
     if (contacts > 0) {
+        actions_item_event((int)(it - sr_items), EVENT_LAND);
         it->ang_momentum.x = (float)(it->ang_momentum.x * 0.8999999761581421);
         it->ang_momentum.y = (float)(it->ang_momentum.y * 0.8999999761581421);
         it->ang_momentum.z = (float)(it->ang_momentum.z * 0.8999999761581421);

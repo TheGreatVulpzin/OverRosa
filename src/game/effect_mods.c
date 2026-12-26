@@ -30,3 +30,12 @@ int effect_mods_item_event(int type, const char *event)
 
     return entry != NULL ? effect_mods_find(entry->mod, entity_look_event(&entry->record.look, event)) : EFFECT_NOT_SET;
 }
+
+int effect_mods_bullet_event(int bullet, const char *event)
+{
+    const BulletCatalog *bullets = item_mods_bullets();
+    const int place = mod_type_place(&mod_type_bullet, bullet);
+    const BulletCatalogEntry *entry = place >= 0 ? &bullets->entries[place] : NULL;
+
+    return entry != NULL && entry->mod[0] != 0 ? effect_mods_find(entry->mod, entity_look_event(&entry->record.look, event)) : EFFECT_NOT_SET;
+}

@@ -303,9 +303,18 @@ next=heal_me
 
 - `cancel_events` stops the wait, and `next` does not run.
 - `end_condition=<condition>` waits for a condition in place of a time. With both, the first one ends the wait.
+- In a wait, `target` has no use. The action in `next` finds its own target when the wait ends.
 - The wait belongs to self. A grenade keeps its fuse when it flies, falls or goes to a pocket. The wait ends with the thing.
 - One thing runs the same wait only one time. A second press does not start a second fuse.
 - A looped `effect` of a wait ends with the wait.
+
+### An item with no use left
+
+`ammo=3` gives an item three uses, and `consume=yes` of an action takes one. With no use left the item goes away, as the bandage of the game. `keep_when_empty=yes` keeps it: it stays in the inventory with a red 0, and an action with `consume` fails. `action=refill` gives uses back, for example from a station or from another item.
+
+### A change of a player for some time (planned)
+
+Poison and a slow heal work with `repeat_count`. A slower walk, fire, adrenaline and their icon on the screen need `type=status`: a record with a time, the scale of the walk, the damage each second and a picture. An action gives it and takes it away. It changes the walk and the body, so it gets its own design with the study of other games, after part 5 of step 3 (owner, 2026-12-26).
 
 ### The states of a thing
 
@@ -564,7 +573,7 @@ Rules for the safety of the player:
 | 0 | The bugs of section 14 | S to M |
 | 1 (built) | The table of keys, one reader, the three tests, `overrosa:<name>` for all base things, the final names of the keys | L |
 | 2 (built) | `requires`, `patch`, `tag`, `parent=`, the options, the file with the flat records and their numbers, and the items, the bullets and the vehicles of the game as a parent and as the target of a patch. The owner of a server sets the options in `overrosa/mod_options.ini` | L |
-| 3 (part 1 built) | Five parts. 1 (built 2026-12-26): `gun.` and `bullet`, with no test of a fixed gun in the simulation. 2: `action` and `<event>_action`. 3: `mount.` and `attachment.`, with the zoom of a sight. 4: the phone, the key, the money, the briefcase and the door as parts. 5: `prop` | L |
+| 3 (parts 1 and 2 built) | Five parts. 1 (built 2026-12-26): `gun.` and `bullet`, with no test of a fixed gun in the simulation. 2 (built 2026-12-26): `action` and `<event>_action`, with heal, damage, blast, give, take, money, spawn, remove, launch, wait, message and refill. The other actions come with the part that they need. 3: `mount.` and `attachment.`, with the zoom of a sight. 4: the phone, the key, the money, the briefcase and the door as parts. 5: `prop` | L |
 | 4 | The map patch: `building`, `shop`, `place`, `spawn`, `zone`, and the tool that lists the names of a map | M |
 | 5 | `effect` in full, `sound`, `material`, `loop.`, `light.`, `part.`, and the packets play, loop and state | L |
 | 6 | SubVulpes takes the host and gets types by name, `sv.scene`, decisions, damage and `sv.map`. The work is in its own session | L |

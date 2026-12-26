@@ -17,7 +17,7 @@ static const char *const vehicles[] = {"town", "town2", "metro", "limo", "turbo"
 /* The order of BaseEffect (effect_catalog.h). */
 static const char *const effects[] = {
     "flash", "casing", "shot_rifle", "shot_smg", "shot_magnum", "magazine", "casing_land", "hit_wall", "hit_body", "hit_metal",
-    "fire_rifle", "fire_smg", "fire_magnum",
+    "fire_rifle", "fire_smg", "fire_magnum", "smoke", "sparks", "blood", "dust",
 };
 static const char *const shops[] = {"guns", "cars", "clothes"};
 /* Two pieces of the effects, then the models of the items, with the names of the items and in their order. */
@@ -45,6 +45,8 @@ static const Target targets[MOD_TARGET_COUNT] = {
     [MOD_TARGET_VEHICLE] = {"vehicle", LIST(vehicles)},
     [MOD_TARGET_EFFECT] = {"effect", LIST(effects)},
     [MOD_TARGET_SHOP] = {"shop", LIST(shops)},
+    [MOD_TARGET_ACTION] = {"action", NULL, 0},
+    [MOD_TARGET_ENTITY] = {"entity", NULL, 0},
 };
 
 static int lower(int c)
@@ -71,6 +73,11 @@ int mod_game_find(ModTarget target, const char *name)
 {
     int i;
 
+    /* No item has the name of a vehicle, and the number is only good for a test. */
+    if (target == MOD_TARGET_ENTITY) {
+        i = mod_game_find(MOD_TARGET_ITEM, name);
+        return i >= 0 ? i : mod_game_find(MOD_TARGET_VEHICLE, name);
+    }
     for (i = 0; i < targets[target].count; i++)
         if (mod_name_equal(targets[target].base[i], name))
             return i;

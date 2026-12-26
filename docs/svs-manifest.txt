@@ -1,5 +1,7 @@
 # The files of the host module that a server takes from OverRosa. Paths start at src/.
 # Made by tools/svs_manifest.py. Do not edit by hand. The server has its own files.c.
+common/action_records.c
+common/action_records.h
 common/asset_core.c
 common/asset_core.h
 common/asset_registry.c
@@ -47,6 +49,8 @@ common/media_check.c
 common/media_check.h
 common/mod_build.c
 common/mod_build.h
+common/mod_condition.c
+common/mod_condition.h
 common/mod_keys.c
 common/mod_keys.h
 common/mod_lines.c

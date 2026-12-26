@@ -92,6 +92,7 @@ A patch takes each key of the thing that it changes, with `=`, `*=`, `+=` and `-
 | `hold_type` | rifle, pistol | How the hands hold it. Later: carry, case, phone, or an animation |
 | `pocket` | gun, small, none | The pocket that takes it |
 | `ammo` | 0..1000 | The rounds of a magazine, the rounds in a new gun of `gun.ammo_source=internal`, or the uses of the thing |
+| `keep_when_empty` | yes, no | The item stays with no use left. The default is no |
 | `fits_in` | list of names or tags | The guns that take this magazine or attachment |
 | `fits_mount` | name of a mount | The mount that it goes on. The default is `magazine` |
 | `price` | 0..1000000 | The price in each shop. A shop can have its own |
@@ -205,8 +206,10 @@ Section 5 of `docs/mod-design.md` has the rules. These keys work with each actio
 | `consume` | yes, no | It takes one use of the item. With no use left the item goes away |
 | `cooldown` | time | The time before the same user can run it again |
 | `chance` | 0..1 | The chance that the action happens. The default is 1 |
+| `repeat_count` | 1..1000 | How many times the action runs. The default is 1 |
+| `repeat_delay` | time, 1 tick..60s | The time between two runs. The default is 1 s |
 | `effect` | effect | What the player sees and hears when it works |
-| `message` | text | A text on the screen of the target when it works |
+| `message` | text | A text on the screen of the target when it works, low in the middle |
 | `next` | action | The action that runs after this one |
 | `fail_action`, `fail_effect` | action, effect | What happens when it fails |
 | `range` | m, 0..100 | How far `aim`, `melee` and `attach` reach |
@@ -223,13 +226,14 @@ Section 5 of `docs/mod-design.md` has the rules. These keys work with each actio
 | `melee` | `damage`, `damage.<part>`, `bleed_chance`, `stun`, `push`, `range`, `angle`, `delay` | A hit with the hand. `delay` is the time from the start to the hit |
 | `throw` | `speed`, `spin` | Throws self |
 | `launch` | `entity`, `speed`, `spread`, `count` | Makes a thing and sends it away |
+| `refill` | `amount` | Gives uses back to an item, up to its `ammo`. With no `target` it is self |
 | `give`, `take` | `entity`, `count` | Puts an item in the hands or takes it away |
 | `money` | `amount` | Gives money. A number below 0 takes it |
 | `open` | `value` | Opens or closes a door or a container |
 | `lock` | `value` | Locks or unlocks it |
 | `spawn` | `entity`, `count`, `location`, `seat`, `team` | Makes a thing in the world |
 | `remove` | `entity` | Takes a thing out of the world. It does not start `destroy` |
-| `wait` | `time`, `end_condition`, `cancel_events`, `cancel_action`, `cancel_effect` | Waits before `next` |
+| `wait` | `time`, `progress_text`, `end_condition`, `cancel_events`, `cancel_action`, `cancel_effect` | Waits before `next` |
 | `menu` | `menu` | Opens a menu |
 | `teleport` | `destination` | Moves the target |
 | `message` | none | Shows only the `message` |
@@ -243,11 +247,12 @@ Section 5 of `docs/mod-design.md` has the rules. These keys work with each actio
 
 | Key | Value | Meaning |
 | --- | --- | --- |
-| `amount` | number | Health or money |
+| `amount` | number | Health, money or uses |
 | `stop_bleeding`, `revive` | yes, no | More that a heal does |
 | `damage`, `damage.<part>` | 0..10000 | Points of health |
 | `bleed_chance` | 0..1 | The chance that the target bleeds |
-| `stun`, `push` | 0..100 | As in a bullet |
+| `stun` | 0..100 | As in a bullet |
+| `push` | m/s, 0..100 | The speed that the target gets |
 | `angle` | degrees, 0..360 | The width of a hit |
 | `delay` | time | The time before the hit |
 | `speed` | m/s, 0..1000 | The speed of a thing that leaves the hand |
@@ -260,6 +265,7 @@ Section 5 of `docs/mod-design.md` has the rules. These keys work with each actio
 | `seat` | name of a seat | The user sits here after the spawn |
 | `team` | name | The team of the new thing |
 | `time` | time | How long |
+| `progress_text` | text | The user sees a bar with this text while the wait runs |
 | `end_condition` | condition | Ends the wait |
 | `cancel_events` | list of events | Stops the wait. `next` does not run |
 | `cancel_action`, `cancel_effect` | action, effect | What happens when the wait stops |

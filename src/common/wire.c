@@ -492,6 +492,8 @@ static int widget_ok(const WireWidget *widget)
 {
     if (widget->kind >= WIRE_WIDGET_KIND_COUNT || widget->slot >= WIRE_WIDGET_SLOTS || !text_ok(widget->text, sizeof widget->text))
         return 0;
+    if (widget->moves ? widget->kind != WIRE_WIDGET_BAR || widget->end > WIRE_WIDGET_BAR_MAX : widget->end != 0)
+        return 0;
     if (widget->kind == WIRE_WIDGET_CLEAR)
         return widget->tenths == 0 && widget->value == 0 && widget->text[0] == 0;
     if (widget->tenths < 1 || widget->tenths > WIRE_WIDGET_TENTHS_MAX)
@@ -505,6 +507,9 @@ static int widget_ok(const WireWidget *widget)
 
 size_t wire_widget_write(uint8_t *out, size_t room, const WireWidget *widget)
 {
+    size_t length;
+    uint8_t end[2];
+
     if (room < WIRE_WIDGET_SIZE || !widget_ok(widget))
         return 0;
     memcpy(out, magic, sizeof magic);
@@ -513,21 +518,35 @@ size_t wire_widget_write(uint8_t *out, size_t room, const WireWidget *widget)
     out[6] = widget->slot;
     put16(out + 7, widget->tenths);
     put16(out + 9, widget->value);
-    return add_text(out, room, WIRE_WIDGET_SIZE, widget->text);
+    length = add_text(out, room, WIRE_WIDGET_SIZE, widget->text);
+    if (length == 0 || !widget->moves)
+        return length;
+    put16(end, widget->end);
+    return wire_item_add(out, room, length, WIRE_WIDGET_SIZE, WIRE_WIDGET_ITEM_END, end, sizeof end);
 }
 
 int wire_widget_read(const uint8_t *packet, size_t length, WireWidget *widget)
 {
+    WireItems items;
     WireWidget read;
+    const uint8_t *end;
+    size_t size;
 
     memset(widget, 0, sizeof *widget);
-    if (!packet_is(packet, length, WIRE_TYPE_WIDGET, WIRE_WIDGET_SIZE))
+    if (!packet_is(packet, length, WIRE_TYPE_WIDGET, WIRE_WIDGET_SIZE) || !wire_items_read(packet, length, WIRE_WIDGET_SIZE, &items))
         return 0;
     memset(&read, 0, sizeof read);
     read.kind = packet[5];
     read.slot = packet[6];
     read.tenths = get16(packet + 7);
     read.value = get16(packet + 9);
+    end = wire_item_find(&items, WIRE_WIDGET_ITEM_END, &size);
+    if (end != NULL) {
+        if (size != 2)
+            return 0;
+        read.moves = 1;
+        read.end = get16(end);
+    }
     if (!get_text(packet, length, WIRE_WIDGET_SIZE, read.text, sizeof read.text) || !widget_ok(&read))
         return 0;
     *widget = read;
@@ -598,44 +617,79 @@ static int packet_is(const uint8_t *packet, size_t length, uint8_t type, size_t 
     return length >= size && wire_type(packet, length) == type && wire_items_read(packet, length, size, NULL);
 }
 
-/* effect: kind (1), count (1), texture (2), scale (4), place (12), dir (12) */
+/* effect: effect (2), entity (1), index (2), place (12), and the items */
 
 static int effect_ok(const WireEffect *effect)
 {
-    int texture_ok = effect->texture == 0 || (effect->texture >= ASSET_TEXTURE_FIRST && effect->texture < ASSET_TEXTURE_END);
+    const int entity_ok = effect->entity == 0 ? effect->index == 0 : effect->entity < WIRE_LOOK_ENTITY_COUNT && effect->index < WIRE_LOOK_INDEX_MAX;
 
-    return texture_ok && effect->kind < WIRE_EFFECT_KIND_COUNT && effect->count >= 1 && effect->count <= WIRE_EFFECT_COUNT_MAX &&
-           effect->scale >= WIRE_EFFECT_SCALE_MIN && effect->scale <= WIRE_EFFECT_SCALE_MAX &&
+    return entity_ok && effect->count <= WIRE_EFFECT_COUNT_MAX &&
+           (effect->texture == 0 || (effect->texture >= ASSET_TEXTURE_FIRST && effect->texture < ASSET_TEXTURE_END)) &&
+           (effect->scale == 0.0f || (effect->scale >= WIRE_EFFECT_SCALE_MIN && effect->scale <= WIRE_EFFECT_SCALE_MAX)) &&
            floats_within(effect->place, 3, WIRE_PLACE_MAX) && floats_within(effect->dir, 3, 1.0f);
 }
 
 size_t wire_effect_write(uint8_t *out, size_t room, const WireEffect *effect)
 {
+    size_t length = WIRE_EFFECT_SIZE;
+    uint8_t value[12];
+
     if (room < WIRE_EFFECT_SIZE || !effect_ok(effect))
         return 0;
     put_header(out, WIRE_TYPE_EFFECT);
-    out[5] = effect->kind;
-    out[6] = effect->count;
-    put16(out + 7, effect->texture);
-    put_float(out + 9, effect->scale);
-    put_floats(out + 13, effect->place, 3);
-    put_floats(out + 25, effect->dir, 3);
-    return WIRE_EFFECT_SIZE;
+    put16(out + 5, effect->effect);
+    out[7] = effect->entity;
+    put16(out + 8, effect->index);
+    put_floats(out + 10, effect->place, 3);
+    if (!floats_zero(effect->dir, 3)) {
+        put_floats(value, effect->dir, 3);
+        length = wire_item_add(out, room, length, WIRE_EFFECT_SIZE, WIRE_EFFECT_ITEM_DIRECTION, value, 12);
+    }
+    if (length != 0 && effect->count != 0)
+        length = wire_item_add(out, room, length, WIRE_EFFECT_SIZE, WIRE_EFFECT_ITEM_COUNT, &effect->count, 1);
+    if (length != 0 && effect->scale != 0.0f) {
+        put_float(value, effect->scale);
+        length = wire_item_add(out, room, length, WIRE_EFFECT_SIZE, WIRE_EFFECT_ITEM_SCALE, value, 4);
+    }
+    if (length != 0 && effect->texture != 0) {
+        put16(value, effect->texture);
+        length = wire_item_add(out, room, length, WIRE_EFFECT_SIZE, WIRE_EFFECT_ITEM_TEXTURE, value, 2);
+    }
+    return length;
+}
+
+/* An item of an effect. A value of 0 is no item, so an item with 0 makes the packet bad. */
+static int effect_items(const WireItems *items, WireEffect *effect)
+{
+    const uint8_t *value;
+    size_t size;
+
+    value = wire_item_find(items, WIRE_EFFECT_ITEM_DIRECTION, &size);
+    if (value != NULL && (size != 12 || !get_floats(value, effect->dir, 3) || floats_zero(effect->dir, 3)))
+        return 0;
+    value = wire_item_find(items, WIRE_EFFECT_ITEM_COUNT, &size);
+    if (value != NULL && (size != 1 || (effect->count = value[0]) == 0))
+        return 0;
+    value = wire_item_find(items, WIRE_EFFECT_ITEM_SCALE, &size);
+    if (value != NULL && (size != 4 || !get_float(value, &effect->scale) || effect->scale == 0.0f))
+        return 0;
+    value = wire_item_find(items, WIRE_EFFECT_ITEM_TEXTURE, &size);
+    return value == NULL || (size == 2 && (effect->texture = get16(value)) != 0);
 }
 
 int wire_effect_read(const uint8_t *packet, size_t length, WireEffect *effect)
 {
+    WireItems items;
     WireEffect read;
 
     memset(effect, 0, sizeof *effect);
-    if (!packet_is(packet, length, WIRE_TYPE_EFFECT, WIRE_EFFECT_SIZE))
+    if (!packet_is(packet, length, WIRE_TYPE_EFFECT, WIRE_EFFECT_SIZE) || !wire_items_read(packet, length, WIRE_EFFECT_SIZE, &items))
         return 0;
     memset(&read, 0, sizeof read);
-    read.kind = packet[5];
-    read.count = packet[6];
-    read.texture = get16(packet + 7);
-    if (!get_float(packet + 9, &read.scale) || !get_floats(packet + 13, read.place, 3) ||
-        !get_floats(packet + 25, read.dir, 3) || !effect_ok(&read))
+    read.effect = get16(packet + 5);
+    read.entity = packet[7];
+    read.index = get16(packet + 8);
+    if (!get_floats(packet + 10, read.place, 3) || !effect_items(&items, &read) || !effect_ok(&read))
         return 0;
     *effect = read;
     return 1;

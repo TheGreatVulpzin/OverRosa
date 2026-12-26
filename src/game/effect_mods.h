@@ -16,5 +16,7 @@ int effect_mods_find(const char *mod, const char *ref);
 
 /* The effect of an event of an item type. A type of the base gives EFFECT_NOT_SET. */
 int effect_mods_item_event(int type, const char *event);
+/* The effect of an event of a bullet type. */
+int effect_mods_bullet_event(int bullet, const char *event);
 
 #endif /* SR_EFFECT_MODS_H */

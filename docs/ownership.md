@@ -19,6 +19,8 @@ Made by `tools/svs_manifest.py`. Do not edit by hand. A shared file changes only
 
 ## List 2: the host module
 
+- `src/common/action_records.c`
+- `src/common/action_records.h`
 - `src/common/asset_core.c`
 - `src/common/asset_core.h`
 - `src/common/asset_registry.c`
@@ -66,6 +68,8 @@ Made by `tools/svs_manifest.py`. Do not edit by hand. A shared file changes only
 - `src/common/media_check.h`
 - `src/common/mod_build.c`
 - `src/common/mod_build.h`
+- `src/common/mod_condition.c`
+- `src/common/mod_condition.h`
 - `src/common/mod_keys.c`
 - `src/common/mod_keys.h`
 - `src/common/mod_lines.c`

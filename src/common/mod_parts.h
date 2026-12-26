@@ -81,6 +81,7 @@ extern const ModKey mod_part_wheel[5];
 extern const ModKey mod_part_drive[1];
 extern const ModKey mod_part_look[2];
 extern const ModKey mod_part_mount[1];
+extern const ModKey mod_part_event[1];
 
 #define MOD_COUNT(rows) ((int)(sizeof(rows) / sizeof(rows)[0]))
 #define MOD_PART(rows, record, field) {rows, MOD_COUNT(rows), offsetof(record, field)}

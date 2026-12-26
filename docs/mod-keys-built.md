@@ -16,7 +16,8 @@ An item: a gun, a magazine or a thing for the hands.
 | `model` | a file name with no space, folder or extension or overrosa:name |  | both | The model. A model of the game also brings its picture |
 | `texture` | a file name with no space, folder or extension |  | both | The picture of the model |
 | `hold_type` | rifle or pistol | rifle | both | How the hands hold a gun: two hands or one hand |
-| `ammo` | a whole number from 0 to 1000 |  | both | The rounds of a magazine, or the rounds in a new gun with gun.ammo_source=internal |
+| `ammo` | a whole number from 0 to 1000 |  | both | The rounds of a magazine, the rounds in a new gun with gun.ammo_source=internal, or the uses of the thing |
+| `keep_when_empty` | yes or no | no | server | An item with no use left stays, and an action with consume=yes fails. With no the item goes away |
 | `fits_in` | 1 to 16 item names with commas between them, or none |  | both | The items that this item goes into |
 | `gun.bullet` | bullet name, mod:name, overrosa:name or none |  | both | The bullet. This key makes the item a gun |
 | `gun.bullet_speed` | a speed from 0m/s to 6000m/s |  | both | The speed of the bullet |
@@ -46,6 +47,7 @@ An item: a gun, a magazine or a thing for the hands.
 | `gun.empty_text` | 1 to 23 printable ASCII characters, or none |  | both | The text under the name of an empty gun. With no key it is +empty magazine, or +empty ammo for an internal gun |
 | `<event>_effect` | effect name, mod:name, overrosa:name or none |  | both | The effect that starts when the event happens |
 | `point.<name>` | three numbers x, y, z from -32m to 32m |  | both | A place on the thing, from its center: right, up, back |
+| `<event>_action` | action name, mod:name or none |  | server | The action that runs when the event happens |
 | `mount.<name>` | three numbers x, y, z from -32m to 32m |  | both | A place that holds another item, from the center: right, up, back. The game uses magazine |
 | `price` | a whole number from 0 to 1000000 |  | server | The price in each shop |
 | `shop` | 1 to 4 shop names with commas between them, or none |  | server | The shops that sell it |
@@ -126,6 +128,9 @@ A bullet that a gun can name.
 | `push` | a number from 0 to 10 | 1 | both | The push on the target. 1 is normal |
 | `gravity` | a number from -2 to 4 | 1 | both | How the bullet falls. 1 is the gravity of the game |
 | `lifetime` | a time from 100ms to 30s | 10s | both | The end of the flight |
+| `<event>_effect` | effect name, mod:name, overrosa:name or none |  | both | The effect that starts when the event happens |
+| `point.<name>` | three numbers x, y, z from -32m to 32m |  | both | A place on the thing, from its center: right, up, back |
+| `<event>_action` | action name, mod:name or none |  | server | The action that runs when the event happens |
 
 ## type=effect
 
@@ -155,11 +160,56 @@ A thing that shows, sounds or flies.
 | `land_effect` | effect name, mod:name, overrosa:name or none |  | both | The effect of a piece that hits the ground |
 | `end_effect` | effect name, mod:name, overrosa:name or none |  | both | The effect at the end of the life |
 
+## type=action
+
+Something that happens in the game.
+
+| Key | Value | Standard | Side | What it does |
+| --- | --- | --- | --- | --- |
+| `action` | heal, damage, blast, give, take, money, spawn, remove, launch, wait, message or refill | needed | server | What it does |
+| `target` | user, self, other, aim, owner, owned, nearby, team or all |  | server | Who or what it changes. With no key it is the usual one of the action |
+| `condition` | a condition such as bleeding or target.health&lt;50 |  | server | The action fails when this is not true |
+| `price` | a whole number from 0 to 1000000 |  | server | The money that it takes from the user |
+| `consume` | yes or no | no | server | It takes one use of the item |
+| `cooldown` | a time from 0s to 3600s |  | server | The time before the same user can run it again |
+| `chance` | a number from 0 to 1 | 1 | server | The chance that it works |
+| `repeat_count` | a whole number from 1 to 1000 | 1 | server | How many times it runs |
+| `repeat_delay` | a time from 17ms to 60s | 1s | server | The time between two runs |
+| `effect` | effect name, mod:name, overrosa:name or none |  | server | What the players see and hear when it works |
+| `message` | 1 to 127 printable ASCII characters |  | server | A text on the screen of the target when it works |
+| `next` | action name, mod:name, overrosa:name or none |  | server | The action that runs after it, when it works |
+| `fail_action` | action name, mod:name, overrosa:name or none |  | server | The action that runs when it fails |
+| `fail_effect` | effect name, mod:name, overrosa:name or none |  | server | What the players see and hear when it fails |
+| `range` | a length from 0m to 100m | 3m | server | How far target=aim reaches |
+| `radius` | a length from 0.5m to 100m | 5m | server | How far target=nearby and a blast reach |
+| `amount` | a whole number from -1000000 to 1000000 |  | server | Health, money or uses. A refill with no key fills the item |
+| `stop_bleeding` | yes or no | no | server | A heal also ends the bleeding |
+| `revive` | yes or no | no | server | A heal also works on a player with no health left |
+| `damage` | a whole number from 0 to 10000 |  | server | Points of health. In a blast it is the damage in the center |
+| `damage.head` | a whole number from 0 to 10000 |  | server | The damage for a hit on the head, in place of damage |
+| `damage.torso` | a whole number from 0 to 10000 |  | server | The damage for a hit on the torso |
+| `damage.arm` | a whole number from 0 to 10000 |  | server | The damage for a hit on an arm |
+| `damage.leg` | a whole number from 0 to 10000 |  | server | The damage for a hit on a leg |
+| `damage.vehicle` | a whole number from 0 to 10000 |  | server | The damage to a vehicle |
+| `bleed_chance` | a number from 0 to 1 |  | server | The chance that the target bleeds |
+| `stun` | a number from 0 to 100 |  | server | How long the target loses its balance: ticks for each point of damage |
+| `push` | a speed from 0m/s to 100m/s |  | server | The speed that a person gets, away from the place. A heavier thing gets less |
+| `entity` | entity name, mod:name, overrosa:name or none |  | server | The item or the vehicle that it makes, gives, takes or removes |
+| `count` | a whole number from 1 to 100 | 1 | server | How many |
+| `speed` | a speed from 0m/s to 1000m/s |  | server | The speed of a thing that it launches |
+| `spread` | a number from 0 to 1 |  | server | How far the direction can change |
+| `time` | a time from 17ms to 3600s |  | server | How long a wait takes |
+| `progress_text` | 1 to 47 printable ASCII characters |  | server | The user sees a bar with this text while the wait runs |
+| `end_condition` | a condition such as on_foot or self.ammo>0 |  | server | The wait also ends when this is true |
+| `cancel_events` | one or more of use, use_release, use2, use2_release, fire, load, unload, pickup, drop, equip, unequip, land, hurt, move or death |  | server | What stops the wait: something that happens to the user or to the item. Then next does not run |
+| `cancel_action` | action name, mod:name, overrosa:name or none |  | server | The action that runs when the wait stops |
+| `cancel_effect` | effect name, mod:name, overrosa:name or none |  | server | What the players see and hear when the wait stops |
+
 ## The names of the game
 
 - model: `overrosa:casing`, `overrosa:debris`, `overrosa:ak47`, `overrosa:ak47_magazine`, `overrosa:m16`, `overrosa:m16_magazine`, `overrosa:magnum`, `overrosa:45_bullets`, `overrosa:mp5`, `overrosa:mp5_magazine`, `overrosa:uzi`, `overrosa:uzi_magazine`, `overrosa:9mm`, `overrosa:9mm_magazine`, `overrosa:bandage`, `overrosa:briefcase`, `overrosa:open_briefcase`, `overrosa:cash`, `overrosa:cash_2`, `overrosa:black_disk`, `overrosa:green_disk`, `overrosa:blue_disk`, `overrosa:white_disk`, `overrosa:gold_disk`, `overrosa:red_disk`, `overrosa:cell_phone`, `overrosa:key`, `overrosa:door`, `overrosa:newspaper`
 - item: `overrosa:ak47`, `overrosa:ak47_magazine`, `overrosa:m16`, `overrosa:m16_magazine`, `overrosa:magnum`, `overrosa:45_bullets`, `overrosa:mp5`, `overrosa:mp5_magazine`, `overrosa:uzi`, `overrosa:uzi_magazine`, `overrosa:9mm`, `overrosa:9mm_magazine`, `overrosa:bandage`, `overrosa:briefcase`, `overrosa:open_briefcase`, `overrosa:cash`, `overrosa:cash_2`, `overrosa:black_disk`, `overrosa:green_disk`, `overrosa:blue_disk`, `overrosa:white_disk`, `overrosa:gold_disk`, `overrosa:red_disk`, `overrosa:cell_phone`, `overrosa:key`, `overrosa:door`, `overrosa:newspaper`
 - bullet: `overrosa:ak47_bullet`, `overrosa:m16_bullet`, `overrosa:9mm_bullet`, `overrosa:magnum_bullet`
 - vehicle: `overrosa:town`, `overrosa:town2`, `overrosa:metro`, `overrosa:limo`, `overrosa:turbo`, `overrosa:turbo_s`, `overrosa:beamer`, `overrosa:van`, `overrosa:minivan`, `overrosa:truck`, `overrosa:trailer`, `overrosa:custom`
-- effect: `overrosa:flash`, `overrosa:casing`, `overrosa:shot_rifle`, `overrosa:shot_smg`, `overrosa:shot_magnum`, `overrosa:magazine`, `overrosa:casing_land`, `overrosa:hit_wall`, `overrosa:hit_body`, `overrosa:hit_metal`, `overrosa:fire_rifle`, `overrosa:fire_smg`, `overrosa:fire_magnum`
+- effect: `overrosa:flash`, `overrosa:casing`, `overrosa:shot_rifle`, `overrosa:shot_smg`, `overrosa:shot_magnum`, `overrosa:magazine`, `overrosa:casing_land`, `overrosa:hit_wall`, `overrosa:hit_body`, `overrosa:hit_metal`, `overrosa:fire_rifle`, `overrosa:fire_smg`, `overrosa:fire_magnum`, `overrosa:smoke`, `overrosa:sparks`, `overrosa:blood`, `overrosa:dust`
 - shop: `overrosa:guns`, `overrosa:cars`, `overrosa:clothes`

@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "actions.h"
 #include "collide.h"
 #include "economy.h"
 #include "events.h"
@@ -140,6 +141,7 @@ void logic_cardealer_buy(int player, int row)
     car = createobject(entry[0], &pos, NULL, rot, entry[2]);
     if (car == -1)
         return; /* The table of the objects is full. */
+    actions_object_owner(car, player);
     p->money -= entry[1];
     key = createitem(24, &pos, NULL, rot);
     if (key != -1) {

@@ -24,7 +24,17 @@ void setupbullettypes(void);
 int createbullet(int type, const vec3 *pos, const vec3 *vel, int owner);
 void bullettimetolive(void);
 
+/* The gun of a bullet: the item index and its type, or -1 for a bullet with no gun. The item can be gone, so the type is kept too. */
+typedef struct BulletSource {
+    int item, type;
+    unsigned life; /* actions_item_life at the shot */
+} BulletSource;
+const BulletSource *bullet_source(int bullet);
+void bullet_set_source(int bullet, int item);
+
 /* bullet_sim.c */
 void bulletsimulation(void);
+/* The team kill tax of a player that hurts a human. "attacker" is a player or -1. */
+void hurt_tax(int attacker, const Human *victim, int damage);
 
 #endif /* SR_BULLETS_H */
