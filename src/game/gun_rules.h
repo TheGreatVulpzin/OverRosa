@@ -1,0 +1,63 @@
+/* The rules of a gun and of a bullet that the tables of the game (ItemType and BulletType) have no field for: the fire mode, the burst, the
+ * pellets, the rounds in the gun, and what a hit does. The base types get the rules of the game, and a record of a mod gives its own
+ * (item_mods.c), so the simulation has no test of a fixed type. */
+#ifndef SR_GUN_RULES_H
+#define SR_GUN_RULES_H
+
+#include "mod_parts.h"
+#include "sr_runtime.h"
+
+typedef struct GunRules {
+    int fire_mode;     /* GunFireMode */
+    int release_resets; /* 1: the release of the trigger ends the fire delay. Only a pistol of the game with no record */
+    int trigger_delay; /* ticks */
+    int burst_count, burst_delay;
+    int pellets;
+    int bullet_origin; /* GunOrigin */
+    /* Speeds in meters for each tick, as ItemType.spread. The recovery is for each tick. */
+    float spread_growth, spread_max, spread_recovery;
+    float moving_spread_scale;
+    float recoil, recoil_up, recoil_side;
+    int ammo_source; /* GunAmmoSource */
+    int capacity;
+    int ammo_item; /* an item type, or -1 */
+    int reload_time, reload_count;
+    int shot_stops_reload;
+} GunRules;
+
+typedef enum BodyPart { PART_HEAD, PART_TORSO, PART_ARM, PART_LEG, PART_VEHICLE, PART_COUNT } BodyPart;
+
+typedef struct BulletRules {
+    float damage[PART_COUNT]; /* 1 is the damage of the game */
+    float stun;               /* ticks for each point of damage */
+    float bleed_chance;       /* below 0: the rule of the game */
+    float push, gravity;
+    int lifetime;
+} BulletRules;
+
+/* The rules of an item type or a bullet type. A number that no table holds gives the usual rules. */
+const GunRules *gun_rules(int item_type);
+const BulletRules *bullet_rules(int bullet_type);
+
+/* Put the rules of a type of a mod, or give a type its rules of the game back with NULL. */
+void gun_rules_set(int item_type, const GunRules *rules);
+void bullet_rules_set(int bullet_type, const BulletRules *rules);
+
+/* What a gun does between two ticks and has no field in Item. */
+typedef struct GunState {
+    int burst_left;     /* the shots of the burst that come */
+    int reload_ticks;   /* the time to the end of the load. 0: no load */
+    float added_spread; /* from gun.spread_growth */
+} GunState;
+
+GunState *gun_state(int item);
+void gun_state_reset(int item);
+
+/* Say if a gun of the type "gun" takes an item of the type "ammo": a magazine that fits, or the ammo of an internal gun. */
+int gun_takes(int gun, int ammo);
+/* The rounds in an item. An item type with no key "ammo" is one round. */
+int gun_item_rounds(const Item *item);
+/* Say if the display shows the rounds of an item of this type. */
+int gun_shows_rounds(int type);
+
+#endif /* SR_GUN_RULES_H */

@@ -22,6 +22,9 @@ typedef enum BaseEffect {
     BASE_HIT_WALL,    /* all that a bullet does on a wall: a mark, a sound and debris */
     BASE_HIT_BODY,    /* a sound and blood */
     BASE_HIT_METAL,   /* a sound and sparks */
+    BASE_FIRE_RIFLE,  /* all of a shot: the flash, the casing and one of the three sounds */
+    BASE_FIRE_SMG,
+    BASE_FIRE_MAGNUM,
     BASE_EFFECT_COUNT
 } BaseEffect;
 

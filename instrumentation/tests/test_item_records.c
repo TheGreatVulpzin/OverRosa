@@ -148,6 +148,11 @@ static void test_bullets(void)
     check("a record with no gun keys is not a gun", parse_as(GOOD, &parse) == 1 && records[0].gun.bullet[0] == 0);
     check("a gun key with no bullet is refused", parse_as(GOOD "gun.spread=0.1\n", &parse) == 0 && parse.issue_count == 1);
     check("a hold type with no bullet is refused", parse_as(GOOD "hold_type=pistol\n", &parse) == 0 && parse.issue_count == 1);
+    check("an internal gun needs its ammo item", parse_as(GOOD "gun.bullet=overrosa:ak47_bullet\ngun.ammo_source=internal\n", &parse) == 0 && parse.issue_count == 1);
+    check("a new gun holds no more than its capacity",
+          parse_as(GOOD "gun.bullet=overrosa:ak47_bullet\ngun.ammo_source=internal\ngun.ammo_item=shells\ngun.capacity=6\nammo=7\n", &parse) == 0 && parse.issue_count == 1);
+    check("the usual gun", parse_as(GOOD "gun.bullet=overrosa:ak47_bullet\n", &parse) == 1 && records[0].gun.fire_mode == GUN_AUTO && records[0].gun.trigger_delay == 2 &&
+                               records[0].gun.pellets == 1 && records[0].gun.spread_max == 1.0f && records[0].gun.ammo_source == GUN_AMMO_MAGAZINE);
     check("an item has no keys of a bullet", parse_as(GOOD "caliber=0.008\n", &parse) == 0 && parse.issue_count == 1);
 }
 

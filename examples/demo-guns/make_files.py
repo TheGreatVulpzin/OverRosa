@@ -7,7 +7,7 @@ source/nail_gun.glb. With no argument the script makes the nail gun only. The to
 Blaster Kit, made smaller and painted pink. CREDITS.txt names the authors.
 
 The space of a gun: x to the right, y up, the barrel to -z, in meters. A magazine has its own center in its
-middle, so a hand holds it well. The script prints the place of each magazine in its gun: the key point.magazine of the gun in content/demo_guns.ini.
+middle, so a hand holds it well. The script prints the place of each magazine in its gun: the key mount.magazine of the gun in content/demo_guns.ini.
 """
 import io
 import json
@@ -47,7 +47,7 @@ def center(lines, name):
     """Move the middle of a model to its center, and print the place where the middle was."""
     rows = [[float(v) for v in line.split()[1:4]] for line in lines if line.startswith("v ")]
     middle = [(min(axis) + max(axis)) / 2 for axis in zip(*rows)]
-    print(f"{name}: point.magazine=" + ", ".join(f"{v + 0.0:.4f}" for v in middle))
+    print(f"{name}: mount.magazine=" + ", ".join(f"{v + 0.0:.4f}" for v in middle))
     moved = iter(rows)
     return ["v %.5f %.5f %.5f" % tuple(a - b for a, b in zip(next(moved), middle)) if line.startswith("v ") else line
             for line in lines]

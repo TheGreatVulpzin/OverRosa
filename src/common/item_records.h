@@ -24,8 +24,7 @@ typedef struct ItemRecord {
     /* The item types that this item goes into (a magazine in a gun), as a list of names. The game resolves them. */
     char fits_in[ITEM_FITS_SIZE];
     ModGun gun;
-    /* The game reads these points: grip (the right hand holds it), muzzle (the end of the barrel) and magazine (the center of the magazine in a
-     * gun). It plays these events of a gun: fire, load, unload, hit_wall, hit_body, hit_metal. */
+    /* The game reads the points grip (the right hand holds it) and muzzle (the end of the barrel), and the mount magazine. It plays these events of a gun: fire, load, unload, hit_wall, hit_body, hit_metal. */
     EntityLook look;
     ModSale sale;
 } ItemRecord;

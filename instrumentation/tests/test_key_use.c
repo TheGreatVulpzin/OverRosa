@@ -16,6 +16,7 @@
 #include "body_mods.h"
 #include "bullets.h"
 #include "effect_mods.h"
+#include "gun_rules.h"
 #include "item_mods.h"
 #include "items.h"
 #include "object_types.h"
@@ -63,6 +64,25 @@ static const Row rows[] = {
     {"item", "gun.fire_delay", GUN, "", "gun.fire_delay=6\n"},
     {"item", "gun.spread", GUN, "", "gun.spread=0.1\n"},
     {"item", "gun.recoil", GUN, "", "gun.recoil=3\n"},
+    {"item", "gun.bullet_origin", GUN, "", "gun.bullet_origin=muzzle\n"},
+    {"item", "gun.fire_mode", GUN, "", "gun.fire_mode=burst\n"},
+    {"item", "gun.trigger_delay", GUN, "", "gun.trigger_delay=9\n"},
+    {"item", "gun.burst_count", GUN, "", "gun.burst_count=5\n"},
+    {"item", "gun.burst_delay", GUN, "", "gun.burst_delay=9\n"},
+    {"item", "gun.pellets", GUN, "", "gun.pellets=8\n"},
+    {"item", "gun.spread_growth", GUN, "", "gun.spread_growth=0.1\n"},
+    {"item", "gun.spread_max", GUN, "", "gun.spread_max=0.2\n"},
+    {"item", "gun.spread_recovery", GUN, "", "gun.spread_recovery=0.5\n"},
+    {"item", "gun.moving_spread_scale", GUN, "", "gun.moving_spread_scale=3\n"},
+    {"item", "gun.recoil_up", GUN, "", "gun.recoil_up=1\n"},
+    {"item", "gun.recoil_side", GUN, "", "gun.recoil_side=1\n"},
+    {"item", "gun.ammo_source", GUN, "", "gun.ammo_source=none\n"},
+    {"item", "gun.capacity", GUN, "", "gun.capacity=6\n"},
+    {"item", "gun.ammo_item", GUN, "", "gun.ammo_item=overrosa:cash\n"},
+    {"item", "gun.reload_time", GUN, "", "gun.reload_time=1s\n"},
+    {"item", "gun.reload_count", GUN, "", "gun.reload_count=1\n"},
+    {"item", "gun.reload_cancel", GUN, "", "gun.reload_cancel=fire\n"},
+    {"item", "mount.<name>", GUN, "", "mount.magazine=0,0.1,0\n"},
     {"item", "<event>_effect", GUN, "", "fire_effect=overrosa:casing\n"},
     {"item", "point.<name>", THING, "", "point.grip=0,0.1,0\n"},
     {"item", "price", THING, "", "price=9\n"},
@@ -71,6 +91,17 @@ static const Row rows[] = {
     {"bullet", "drag", "mass=0.01\ncaliber=0.008\nlength=0.03\n", "drag=0.004\n", "drag=0.005\n"},
     {"bullet", "caliber", "mass=0.01\ndrag=0.004\nlength=0.03\n", "caliber=0.008\n", "caliber=0.009\n"},
     {"bullet", "length", "mass=0.01\ndrag=0.004\ncaliber=0.008\n", "length=0.03\n", "length=4cm\n"},
+    {"bullet", "damage_scale", ROUND, "", "damage_scale=2\n"},
+    {"bullet", "damage_scale.head", ROUND, "", "damage_scale.head=2\n"},
+    {"bullet", "damage_scale.torso", ROUND, "", "damage_scale.torso=2\n"},
+    {"bullet", "damage_scale.arm", ROUND, "", "damage_scale.arm=2\n"},
+    {"bullet", "damage_scale.leg", ROUND, "", "damage_scale.leg=2\n"},
+    {"bullet", "damage_scale.vehicle", ROUND, "", "damage_scale.vehicle=2\n"},
+    {"bullet", "stun", ROUND, "", "stun=9\n"},
+    {"bullet", "bleed_chance", ROUND, "", "bleed_chance=0\n"},
+    {"bullet", "push", ROUND, "", "push=2\n"},
+    {"bullet", "gravity", ROUND, "", "gravity=0\n"},
+    {"bullet", "lifetime", ROUND, "", "lifetime=1s\n"},
     {"vehicle", "parent", "", "parent=overrosa:town\n", "parent=overrosa:van\n"},
     {"vehicle", "title", CAR, "", "title=Other\n"},
     {"vehicle", "mass", CAR, "", "mass=2000\n"},
@@ -182,10 +213,14 @@ static int take(Picture *p, const char *type, const char *common, const char *mo
         if (strcmp(type, "bullet") == 0) {
             count = item_mods_bullets()->count;
             add(p, bullettype_get(CONTENT_BULLET_TYPES_BASE), sizeof(BulletType));
+            add(p, bullet_rules(CONTENT_BULLET_TYPES_BASE), sizeof(BulletRules));
         } else if (count == 1) {
             const int number = CONTENT_ITEM_TYPES_BASE;
 
             add(p, &sr_itemtypes[number], sizeof sr_itemtypes[number]);
+            add(p, gun_rules(number), sizeof(GunRules));
+            if (item_mods_magazine(number) != NULL)
+                add(p, item_mods_magazine(number), sizeof(vec3));
             add_number(p, item_mods_model(number));
             add_number(p, item_mods_texture(number));
             add_number(p, effect_mods_item_event(number, "fire"));

@@ -1,6 +1,8 @@
 /* The rows of the parts that more than one type of record can have. See mod_parts.h. */
 #include "mod_parts.h"
 
+#include <stdio.h>
+
 #define SALE(f) offsetof(ModSale, f), sizeof(((ModSale *)0)->f)
 #define GUN(f) offsetof(ModGun, f), sizeof(((ModGun *)0)->f)
 #define WHEEL(f) offsetof(ModWheel, f), sizeof(((ModWheel *)0)->f)
@@ -13,12 +15,46 @@ const ModKey mod_part_sale[2] = {
      .help = "The shops that sell it"},
 };
 
-const ModKey mod_part_gun[5] = {
+/* The orders of GunFireMode, GunOrigin and GunAmmoSource. */
+static const char *const fire_mode_words[] = {"auto", "semi", "burst", NULL};
+static const char *const origin_words[] = {"center", "muzzle", NULL};
+static const char *const ammo_source_words[] = {"magazine", "internal", "none", NULL};
+static const char *const reload_cancel_words[] = {"fire", NULL};
+
+const ModKey mod_part_gun[23] = {
     {"gun.bullet", MOD_KEY_NAME, MOD_UNIT_NONE, GUN(bullet), .target = MOD_TARGET_BULLET, .help = "The bullet. This key makes the item a gun"},
     {"gun.bullet_speed", MOD_KEY_NUMBER, MOD_UNIT_SPEED, GUN(bullet_speed), .min = 0, .max = 100, .help = "The speed of the bullet"},
-    {"gun.fire_delay", MOD_KEY_TIME, MOD_UNIT_TIME, GUN(fire_delay), .min = 0, .max = 600, .help = "The time between two shots"},
-    {"gun.spread", MOD_KEY_NUMBER, MOD_UNIT_NONE, GUN(spread), .min = 0, .max = 1, .help = "How far a shot can go from the line"},
+    {"gun.bullet_origin", MOD_KEY_CHOICE, MOD_UNIT_NONE, GUN(bullet_origin), .words = origin_words, .standard = "center",
+     .help = "Where the bullet starts. A bullet from the muzzle can start behind a thin wall"},
+    {"gun.fire_mode", MOD_KEY_CHOICE, MOD_UNIT_NONE, GUN(fire_mode), .words = fire_mode_words, .standard = "auto",
+     .help = "One press fires until the release, one shot, or one burst"},
+    {"gun.fire_delay", MOD_KEY_TIME, MOD_UNIT_TIME, GUN(fire_delay), .min = 0, .max = 600, .help = "The time between two shots, or between two bursts"},
+    {"gun.trigger_delay", MOD_KEY_TIME, MOD_UNIT_TIME, GUN(trigger_delay), .min = 1, .max = 600, .standard = "2",
+     .help = "The time from the press of the trigger to the shot"},
+    {"gun.burst_count", MOD_KEY_WHOLE, MOD_UNIT_NONE, GUN(burst_count), .min = 1, .max = 16, .standard = "3", .help = "The shots of a burst"},
+    {"gun.burst_delay", MOD_KEY_TIME, MOD_UNIT_TIME, GUN(burst_delay), .min = 1, .max = 600, .standard = "4", .help = "The time between two shots of a burst"},
+    {"gun.pellets", MOD_KEY_WHOLE, MOD_UNIT_NONE, GUN(pellets), .min = 1, .max = 16, .standard = "1", .help = "The bullets of one shot. They use one round"},
+    {"gun.spread", MOD_KEY_NUMBER, MOD_UNIT_NONE, GUN(spread), .min = 0, .max = 1,
+     .help = "How far a shot can go from the line: 0.05 is 5 cm after one meter"},
+    {"gun.spread_growth", MOD_KEY_NUMBER, MOD_UNIT_NONE, GUN(spread_growth), .min = 0, .max = 1, .help = "What each shot adds to the spread"},
+    {"gun.spread_max", MOD_KEY_NUMBER, MOD_UNIT_NONE, GUN(spread_max), .min = 0, .max = 1, .standard = "1", .help = "The largest spread"},
+    {"gun.spread_recovery", MOD_KEY_NUMBER, MOD_UNIT_NONE, GUN(spread_recovery), .min = 0, .max = 1, .standard = "0.1",
+     .help = "How much of the added spread goes away in one second"},
+    {"gun.moving_spread_scale", MOD_KEY_NUMBER, MOD_UNIT_NONE, GUN(moving_spread_scale), .min = 0, .max = 10, .standard = "1",
+     .help = "The spread of a player that walks or runs. 1 is no change"},
     {"gun.recoil", MOD_KEY_NUMBER, MOD_UNIT_NONE, GUN(recoil), .min = 0, .max = 10, .standard = "1", .help = "The push on the gun. 1 is normal"},
+    {"gun.recoil_up", MOD_KEY_NUMBER, MOD_UNIT_NONE, GUN(recoil_up), .min = 0, .max = 10, .help = "How much the push turns the muzzle up"},
+    {"gun.recoil_side", MOD_KEY_NUMBER, MOD_UNIT_NONE, GUN(recoil_side), .min = 0, .max = 10,
+     .help = "How much the push turns the muzzle to a random side"},
+    {"gun.ammo_source", MOD_KEY_CHOICE, MOD_UNIT_NONE, GUN(ammo_source), .words = ammo_source_words, .standard = "magazine",
+     .help = "Where the rounds are: in a magazine, or in the gun. With none the gun never ends"},
+    {"gun.capacity", MOD_KEY_WHOLE, MOD_UNIT_NONE, GUN(capacity), .min = 1, .max = 1000, .standard = "1", .help = "The rounds that an internal gun holds"},
+    {"gun.ammo_item", MOD_KEY_NAME, MOD_UNIT_NONE, GUN(ammo_item), .target = MOD_TARGET_ITEM, .help = "The item that fills an internal gun"},
+    {"gun.reload_time", MOD_KEY_TIME, MOD_UNIT_TIME, GUN(reload_time), .min = 0, .max = 1200, .help = "The time of one load. The gun does not fire in it"},
+    {"gun.reload_count", MOD_KEY_WHOLE, MOD_UNIT_NONE, GUN(reload_count), .min = 0, .max = 1000,
+     .help = "The rounds of one load of an internal gun. It loads again until it is full. 0 fills the gun in one load"},
+    {"gun.reload_cancel", MOD_KEY_WORDS, MOD_UNIT_NONE, GUN(reload_cancel), .words = reload_cancel_words, .max = 1,
+     .help = "What stops the load of an internal gun"},
 };
 
 const ModKey mod_part_wheel[5] = {
@@ -39,6 +75,25 @@ const ModKey mod_part_look[2] = {
     {"point.<name>", MOD_KEY_CUSTOM, .unit = MOD_UNIT_LENGTH, .min = -LOOK_POINT_LIMIT, .max = LOOK_POINT_LIMIT,
      .expected = "three numbers x, y, z from -32m to 32m", .read = entity_look_read_point, .help = "A place on the thing, from its center: right, up, back"},
 };
+
+const ModKey mod_part_mount[1] = {
+    {"mount.<name>", MOD_KEY_CUSTOM, .unit = MOD_UNIT_LENGTH, .min = -LOOK_POINT_LIMIT, .max = LOOK_POINT_LIMIT,
+     .expected = "three numbers x, y, z from -32m to 32m", .read = entity_look_read_mount,
+     .help = "A place that holds another item, from the center: right, up, back. The game uses magazine"},
+};
+
+int mod_gun_problem(const ModGun *gun, int ammo, char *why, size_t why_size)
+{
+    if (gun->ammo_source != GUN_AMMO_INTERNAL)
+        return 0;
+    if (gun->ammo_item[0] == 0)
+        snprintf(why, why_size, "gun.ammo_source=internal: requires gun.ammo_item");
+    else if (ammo > gun->capacity)
+        snprintf(why, why_size, "ammo: %d is more than gun.capacity (%d)", ammo, gun->capacity);
+    else
+        return 0;
+    return 1;
+}
 
 int mod_sale_in(const ModSale *sale, const char *label)
 {

@@ -481,6 +481,18 @@ target_compile_options(test_item_mods PRIVATE /W4 /WX /utf-8 /arch:IA32)
 target_link_options(test_item_mods PRIVATE /LARGEADDRESSAWARE)
 set_property(TARGET test_item_mods PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
+# The guns of the game shoot as before, and the rules of a gun of a mod (gun_rules.h).
+add_executable(test_gun_rules instrumentation/tests/test_gun_rules.c
+    instrumentation/standalone/memory.c instrumentation/standalone/image_024d.c
+    src/platform/x87_math.c src/platform/plat_imports.c
+    src/server/accounts.c src/server/events.c src/server/players.c ${SV_REWRITTEN_SOURCES} ${SV_STORAGE_SOURCES})
+target_include_directories(test_gun_rules PRIVATE src/include src/standalone src/platform
+    instrumentation/runtime instrumentation/standalone ${SV_REWRITTEN_INCLUDES})
+target_compile_definitions(test_gun_rules PRIVATE _CRT_SECURE_NO_WARNINGS SR_STANDALONE SR_OVERROSA_TABLES)
+target_compile_options(test_gun_rules PRIVATE /W4 /WX /utf-8 /arch:IA32)
+target_link_options(test_gun_rules PRIVATE /LARGEADDRESSAWARE)
+set_property(TARGET test_gun_rules PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
 add_executable(test_vehicle_mods instrumentation/tests/test_vehicle_mods.c
     instrumentation/standalone/memory.c instrumentation/standalone/image_024d.c
     src/platform/x87_math.c src/platform/plat_imports.c

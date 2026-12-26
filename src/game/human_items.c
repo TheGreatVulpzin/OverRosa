@@ -17,6 +17,7 @@
 #include "buildings.h"
 #include "collide.h"
 #include "events.h"
+#include "gun_rules.h"
 #include "intersect.h"
 #include "items.h"
 #include "sr_runtime.h"
@@ -236,9 +237,10 @@ static void full_hand(Human *hu, int human, int hand, const Keys *k)
         uint32_t target = hu->inventory[other].items[0];
 
         /* A magazine in the hand goes into the gun in the other hand. */
-        if (sr_itemtypes[sr_items[held].type].fits_in[sr_items[target].type] != 0 &&
+        if (!gun_load((int)target) && sr_itemtypes[sr_items[held].type].fits_in[sr_items[target].type] != 0 &&
             linkitem(target, held, -1, 0) != 0) {
             hu->reload_timer = RELOAD_TICKS;
+            gun_state((int)target)->reload_ticks = gun_rules(sr_items[target].type)->reload_time;
             if (sr_itemtypes[sr_items[hu->inventory[other].items[0]].type].is_gun != 0)
                 createevent_sound(g_soundlist.magazine, &sr_items[s->items[0]].pos, 1.0f, 1.0f);
         }

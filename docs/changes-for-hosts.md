@@ -17,6 +17,13 @@ This file is for the people who take the host module of OverRosa into a server (
 
 ## Changes
 
+### The rules of the guns and the bullets (2026-12-26)
+
+- New keys of `gun.` and of `type=bullet`, and the family `mount.<name>`. The lists `mod_part_gun` and the rows of `bullet_records.c` have them. `ItemRecord` and `BulletRecord` are larger. No packet and no function of the host changes.
+- `point.magazine` is now `mount.magazine`. `gun.spread` is now a part of the way of the bullet and not a speed: divide the old value by the speed of the bullet in meters for each tick.
+- `overrosa:fire_rifle`, `overrosa:fire_smg` and `overrosa:fire_magnum` are new names of effects.
+- A game server that simulates the shots needs `src/game/gun_rules.c` and the changes in `item_logic.c`, `human_items.c`, `items.c`, `bullets.c`, `bullet_sim.c`, `item_mods.c`, `player.c` and `player_ai.c`. A server with the old files offers the mod, and each gun shoots as a gun with none of the new keys.
+
 ### One records file for all the mods (2026-12-25)
 
 - The files `content/*.ini` of the mods stay on the server. The host makes one text with the records of all the mods, each with its number, and the offer names it in the new member `records` (`sha256` and `size`). `modular.md` (S14) has the form and the reasons. `ASSET_API` is 4, and a mod with records needs a client of API 4.
@@ -207,7 +214,7 @@ What the server must do: copy the new files, build with `SR_OVERROSA_TABLES` if 
 - A new record type: `type=effect` in a file of `content/`. New files in `src/common`: `effect_records.c`, `effect_catalog.c` and `entity_look.c`, each with its header. `content_file.c` needs `effect_records.c`, and `item_records.c` needs `entity_look.c`.
 - An item record takes two families of keys in place of single keys: `on_<event>=<effect>` and `point.<name>=x, y, z`. These keys are gone: `muzzle`, `grip`, `sound_fire`. Use `point.muzzle`, `point.grip` and `on_fire`. `ItemRecord` has the field `look` (`EntityLook`) in place of the old fields.
 - A host does not play an effect. It checks the records and offers the file. No packet changes: the client finds the effect from the events that the server sends today.
-- A game server that simulates the items must put a magazine at `point.magazine` of its gun: see `item_follow` in `src/game/item_physics.c` and `item_mods_magazine`.
+- A game server that simulates the items must put a magazine at `mount.magazine` of its gun (before 2026-12-26 the key was `point.magazine`): see `item_follow` in `src/game/item_physics.c` and `item_mods_magazine`.
 - **Warnings.** `HostCatalog` has a new list: `warning_count` and `warnings`. `host_scan` fills it with each name in a record that leads to nothing (a sound, a texture, a model or an effect), through the new file `src/host/host_refs.c`. Nothing is left out because of a warning. A server prints the list in its log after the list `issues`. The new file also needs `item_catalog.c` and `vehicle_catalog.c`.
 - **New texts of the issues.** Every issue and warning about a mod has one form, and `src/common/mod_message.c` (new) makes it: `<mod>: <file>:<line>: [<section>] <key>: <problem>`, with only the parts that apply. A wrong value ends with `expected ...`. A wrong name ends with `did you mean "..."?` when a name is near. Print the text as it is. A host that searches for a part of an old text must change that search. `HOST_ISSUE_SIZE` is larger. `host_content_reason` (`host_catalog.h`) is `host_content_problem` with the line and the section of a bad record. `entity_look_read` writes its text to a buffer.
 - A host with the old files does not know the type and the keys and refuses them, so it needs the new files before it offers such a mod.

@@ -25,7 +25,7 @@ int item_mods_texture(int type);
 /* The record of an item type and the id of its mod, or NULL. A type of the base has a record only when a patch changed it, and its mod is "overrosa". */
 const ItemCatalogEntry *item_mods_entry(int type);
 
-/* The place of the magazine in a gun, in the axes of the gun (point.magazine), or NULL for a gun that uses the place of the base. */
+/* The place of the magazine in a gun, in the axes of the gun (mount.magazine), or NULL for a gun that uses the place of the base. */
 const vec3 *item_mods_magazine(int type);
 
 /* The item index of the gun that a sound of a magazine at this place belongs to: the nearest gun in a hand, or -1 with no gun near. */

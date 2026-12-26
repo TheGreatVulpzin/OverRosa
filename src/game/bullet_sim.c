@@ -12,6 +12,7 @@
 #include "collide.h"
 #include "economy.h"
 #include "events.h"
+#include "gun_rules.h"
 #include "objects.h"
 #include "sr_os.h"
 #include "area.h"
@@ -54,11 +55,24 @@ static int bullet_damage(const Bullet *b, double factor)
     return dmg < 1 ? 0 : dmg;
 }
 
+/* The damage after the rules of the bullet for the part that it hits. */
+static int rule_damage(const Bullet *b, int dmg, BodyPart part)
+{
+    return (int)(dmg * (double)bullet_rules(b->type)->damage[part]);
+}
+
+/* The bones: 0 and 1 are the torso, 2 the head, 3 to 8 the arms, and the others the legs. */
+static BodyPart part_of_bone(int bone)
+{
+    return bone == BONE_HEAD ? PART_HEAD : bone < BONE_HEAD ? PART_TORSO : bone <= BONE_RIGHT_HAND ? PART_ARM : PART_LEG;
+}
+
 /* The damage that a bullet does to a human. The head takes more. */
 static void bullet_human_hit(Bullet *b, Hit *hit)
 {
     Human *hu = &sr_humans[hit->human];
     Bone *bone = &hu->bones[hit->part];
+    const BulletRules *rules = bullet_rules(b->type);
     int dmg = (int)(bullet_speed(b) * 5.5 * b->mass * 60.0 - 2.0);
     double bm;
     float k;
@@ -74,6 +88,7 @@ static void bullet_human_hit(Bullet *b, Hit *hit)
         else
             dmg = dmg * 4;
     }
+    dmg = rule_damage(b, dmg, part_of_bone(hit->part));
     /* The team kill tax works only in game type 3 (round mode). Game type 4 taxes a hit on a protected human of team 7. */
     if (sr_game.gametype == GAMETYPE_BASES) {
         if (b->owner != -1 && hu->player_id != -1 && b->owner != hu->player_id &&
@@ -85,11 +100,9 @@ static void bullet_human_hit(Bullet *b, Hit *hit)
             playerteamkilltax(b->owner, dmg);
     }
     hu->health -= dmg;
-    if (dmg > 0 && (os_rand() & 0x1f) < dmg)
+    if (dmg > 0 && (rules->bleed_chance < 0.0f ? (os_rand() & 0x1f) < dmg : (os_rand() & 0x3ff) < rules->bleed_chance * 1024.0))
         hu->bleeding = 1;
-    hu->stun_timer = dmg * 3;
-    if (b->type == 3)
-        hu->stun_timer = dmg * 6;
+    hu->stun_timer = (int)(dmg * (double)rules->stun);
     /* A bone takes the share of the momentum that its mass gives. The sum stays in a register. */
     bm = bone->mass * 0.125;
     k = (float)(b->mass / (bm + b->mass));
@@ -97,6 +110,7 @@ static void bullet_human_hit(Bullet *b, Hit *hit)
         k = (float)(b->mass / (bm * 0.25 + b->mass));
         hu->bones[1].vel.y = (float)(((double)(os_rand() & 7) + 4.0) / 60.0 + hu->bones[1].vel.y);
     }
+    k *= rules->push;
     bone->vel.x = (float)(k * b->vel.x + bone->vel.x);
     bone->vel.y = (float)(k * b->vel.y + bone->vel.y);
     bone->vel.z = (float)(k * b->vel.z + bone->vel.z);
@@ -115,6 +129,7 @@ static void bullet_human_hit(Bullet *b, Hit *hit)
 /* The particles of a hit face get the momentum of the bullet along the normal. */
 static void bullet_push_face(const Bullet *b, const Hit *hit)
 {
+    const float push = bullet_rules(b->type)->push;
     float d = (float)((hit->normal.y * b->vel.y + hit->normal.x * b->vel.x) + hit->normal.z * b->vel.z);
     vec3 j;
     int k;
@@ -124,7 +139,7 @@ static void bullet_push_face(const Bullet *b, const Hit *hit)
     j.z = (float)(hit->normal.z * d);
     for (k = 0; k < 3; k++) {
         Particle *p = &sr_particles[hit->particle[k]];
-        float g = (float)((b->mass * hit->weight[k]) / p->mass);
+        float g = (float)((b->mass * hit->weight[k]) / p->mass) * push;
 
         p->vel.x = (float)(p->vel.x + j.x * g);
         p->vel.y = (float)(j.y * g + p->vel.y);
@@ -142,7 +157,7 @@ static void bullet_object_hit(Bullet *b, Hit *hit)
         Wheel *w = &obj->wheels[hit->part];
 
         if (w->health > 0) {
-            w->health -= bullet_damage(b, 1.5);
+            w->health -= rule_damage(b, bullet_damage(b, 1.5), PART_VEHICLE);
             if (w->health < 1) {
                 w->radius = 0.25f;
                 w->popped = 1;
@@ -152,7 +167,7 @@ static void bullet_object_hit(Bullet *b, Hit *hit)
         }
     } else {
         ObjectFace *f = &obj->faces[hit->face];
-        int dmg = bullet_damage(b, 1.5);
+        int dmg = rule_damage(b, bullet_damage(b, 1.5), PART_VEHICLE);
 
         if (f->is_window == 1) {
             if (f->armor < 8.0f)

@@ -17,6 +17,7 @@
 #include "building_actions.h"
 #include "bullets.h"
 #include "effect_mods.h"
+#include "gun_rules.h"
 #include "item_mods.h"
 #include "logic.h"
 #include "packet.h"
@@ -97,8 +98,10 @@ static int gun_event(const Event *event, int item, const char *name, const char 
 /* Spawn the bullet and its casing, then mark the muzzle flash. A gun of a mod can have its own effect in place of the last two. */
 static void event_shot(const Event *event)
 {
+    static int last_item = -1, last_tick;
     Item *item;
-    vec3 velocity;
+    vec3 velocity, start = event->pos;
+    int first;
     /* The index of the item comes from the server and has more bits than the table needs. */
     if ((unsigned)event->attach_type >= SR_ITEM_CAPACITY)
         return;
@@ -111,9 +114,17 @@ static void event_shot(const Event *event)
     if ((item->type >= CONTENT_ITEM_TYPES_BASE && item->type < SR_ITEMTYPE_CAPACITY) || item_mods_entry(item->type) != NULL)
         bullet = sr_itemtypes[item->type].bullet_type;
 #endif
+    if ((unsigned)item->type < SR_ITEMTYPE_CAPACITY && gun_rules(item->type)->bullet_origin == GUN_FROM_MUZZLE)
+        item_point(&start, item, &sr_itemtypes[item->type].muzzle);
     if (!sr_server)
-        createbullet(bullet, &event->pos, &event->vec, 0);
-    shot_tracks_add(item->type, bullet, &event->pos, &event->vec, event->tick);
+        createbullet(bullet, &start, &event->vec, 0);
+    shot_tracks_add(item->type, bullet, &start, &event->vec, event->tick);
+    /* A shot with many bullets has one event for each of them, and only one sound, one flash and one casing. */
+    first = event->attach_type != last_item || event->tick != last_tick;
+    last_item = event->attach_type;
+    last_tick = event->tick;
+    if (!first)
+        return;
     if (gun_event(event, event->attach_type, "fire", "muzzle"))
         return;
     getrandomvector3d((float *)&velocity, CASING_SPEED, 0.0f);

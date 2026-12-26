@@ -17,6 +17,7 @@ static const char *const vehicles[] = {"town", "town2", "metro", "limo", "turbo"
 /* The order of BaseEffect (effect_catalog.h). */
 static const char *const effects[] = {
     "flash", "casing", "shot_rifle", "shot_smg", "shot_magnum", "magazine", "casing_land", "hit_wall", "hit_body", "hit_metal",
+    "fire_rifle", "fire_smg", "fire_magnum",
 };
 static const char *const shops[] = {"guns", "cars", "clothes"};
 /* Two pieces of the effects, then the models of the items, with the names of the items and in their order. */

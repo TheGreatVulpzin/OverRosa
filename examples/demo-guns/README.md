@@ -33,7 +33,7 @@ An example mod for OverRosa with two guns: a nail gun and a toy blaster. Each gu
 | `gun.bullet` | The bullet of the gun. This key makes the item a gun. |
 | `gun.bullet_speed` | The speed of the bullet: `96m/s`. |
 | `gun.fire_delay` | The time between two shots. `18` is 18 ticks, and `300ms` is the same time. 60 ticks are one second. |
-| `gun.spread` | How far a shot can go from the line, from 0 to 1. |
+| `gun.spread` | How far a shot can go from the line. `0.05` is 5 cm after one meter. |
 | `hold_type` | `rifle` for two hands or `pistol` for one hand. |
 | `mass`, `drag`, `caliber`, `length` | In a section with `type=bullet`: the bullet. Give all four. |
 | `fits_in` | The guns that a magazine goes in. |
@@ -62,7 +62,7 @@ size=0.23
 | --- | --- |
 | `point.grip` | The place of the hand. |
 | `point.muzzle` | The middle of the hole of the barrel. The effect of `fire_effect` starts here. |
-| `point.magazine` | The center of the magazine in the gun. With no such point it is `0, -0.0625, 0`. |
+| `mount.magazine` | The center of the magazine in the gun. With no such mount it is `0, -0.0625, 0`. |
 | `point.eject` | The place where `overrosa:casing` flies out. |
 
 **Events.** `<event>_effect=<effect>`. The game plays these events of a gun: `fire`, `load`, `unload`, `hit_wall`, `hit_body` and `hit_metal`.
@@ -83,7 +83,7 @@ size=0.23
 
 A speed takes a unit, such as `1.8m/s` or `6km/h`. A speed with no unit is in meters a tick. A time takes a unit, such as `2s` or `350ms`. A time with no unit is in ticks.
 
-**Effects of the game.** The prefix `overrosa:` names an effect of the original game: `overrosa:flash`, `overrosa:casing`, `overrosa:shot_rifle`, `overrosa:shot_smg`, `overrosa:shot_magnum`, `overrosa:magazine`, `overrosa:casing_land`, `overrosa:hit_wall`, `overrosa:hit_body` and `overrosa:hit_metal`. A gun with its own casing of pink plastic:
+**Effects of the game.** The prefix `overrosa:` names an effect of the original game: `overrosa:flash`, `overrosa:casing`, `overrosa:shot_rifle`, `overrosa:shot_smg`, `overrosa:shot_magnum`, `overrosa:magazine`, `overrosa:casing_land`, `overrosa:hit_wall`, `overrosa:hit_body` and `overrosa:hit_metal`. Three more play all of a shot (the flash, the casing and the sound): `overrosa:fire_rifle`, `overrosa:fire_smg` and `overrosa:fire_magnum`. A gun with its own casing of pink plastic:
 
 ```
 [pink_shot]
@@ -106,4 +106,4 @@ An effect of another mod has the id of that mod as its prefix. An effect never c
 ## The space of a model
 
 - x is right, y is up, and the barrel points to -z. One unit is one meter.
-- A model of a magazine has its center in its middle, so a hand holds it well. The point `point.magazine` of the gun puts it in the gun. `make_files.py` prints those numbers.
+- A model of a magazine has its center in its middle, so a hand holds it well. The key `mount.magazine` of the gun puts it in the gun. `make_files.py` prints those numbers.

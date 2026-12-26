@@ -20,7 +20,7 @@ static const ModKey own[] = {
     {"texture", MOD_KEY_FILE, MOD_UNIT_NONE, FIELD(texture), .target = MOD_TARGET_TEXTURE, .help = "The picture of the model"},
     {"hold_type", MOD_KEY_CHOICE, MOD_UNIT_NONE, FIELD(hold_type), .words = hold_words, .standard = "rifle",
      .help = "How the hands hold a gun: two hands or one hand"},
-    {"ammo", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(ammo), .min = 0, .max = 1000, .help = "The rounds of a magazine"},
+    {"ammo", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(ammo), .min = 0, .max = 1000, .help = "The rounds of a magazine, or the rounds in a new gun with gun.ammo_source=internal"},
     {"fits_in", MOD_KEY_NAMES, MOD_UNIT_NONE, FIELD(fits_in), .max = ITEM_FITS_MAX, .target = MOD_TARGET_ITEM, .help = "The items that this item goes into"},
 };
 
@@ -28,6 +28,7 @@ static const ModKeyGroup groups[] = {
     MOD_OWN(own),
     MOD_PART(mod_part_gun, ItemRecord, gun),
     MOD_PART(mod_part_look, ItemRecord, look),
+    MOD_PART(mod_part_mount, ItemRecord, look),
     MOD_PART(mod_part_sale, ItemRecord, sale),
 };
 
@@ -44,6 +45,10 @@ static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
         snprintf(why, why_size, "%s: requires gun.bullet", gun_key);
         return 0;
     }
+    if (mod_name_equal(r->gun.ammo_item, MOD_NONE))
+        r->gun.ammo_item[0] = 0;
+    if (r->gun.bullet[0] != 0 && mod_gun_problem(&r->gun, r->ammo, why, why_size))
+        return 0;
     if (r->title[0] == 0)
         snprintf(r->title, sizeof r->title, "%.*s", MOD_TITLE_SIZE - 1, r->name);
     return 1;

@@ -252,6 +252,13 @@ static void play_base(int which, const EffectSource *source)
     case BASE_HIT_METAL:
         event_hit_look(which - BASE_HIT_WALL, &source->pos, &source->rot[1], source->strength > 0.0f);
         break;
+    case BASE_FIRE_RIFLE:
+    case BASE_FIRE_SMG:
+    case BASE_FIRE_MAGNUM:
+        play_base(BASE_FLASH, source);
+        play_base(BASE_CASING, source);
+        play_base(which - BASE_FIRE_RIFLE + BASE_SHOT_RIFLE, source);
+        break;
     default: break;
     }
     if (sound >= 0 && source->strength > 0.0f)

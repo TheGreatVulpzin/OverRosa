@@ -38,19 +38,42 @@ int entity_look_read_event(void *field, const char *name, const char *part, cons
     return 1;
 }
 
+static const float *place_of(const LookPoint *list, int count, const char *name)
+{
+    int i;
+
+    for (i = 0; i < count; i++)
+        if (mod_name_equal(list[i].name, name))
+            return list[i].place;
+    return NULL;
+}
+
+static int add_place(LookPoint *list, int *count, const char *part, const char *value)
+{
+    LookPoint *point = &list[*count];
+
+    if (!mod_read_vec3(value, MOD_UNIT_LENGTH, -LOOK_POINT_LIMIT, LOOK_POINT_LIMIT, point->place))
+        return 0;
+    strcpy(point->name, part);
+    ++*count;
+    return 1;
+}
+
 int entity_look_read_point(void *field, const char *name, const char *part, const char *value, char *why, size_t why_size)
 {
     EntityLook *look = field;
-    LookPoint *point;
-    float place[3];
 
-    if (!name_good(name, part, "point.<name>", entity_look_point(look, part) != NULL, look->point_count, LOOK_POINTS_MAX, "points", why, why_size) ||
-        !mod_read_vec3(value, MOD_UNIT_LENGTH, -LOOK_POINT_LIMIT, LOOK_POINT_LIMIT, place))
-        return 0;
-    point = &look->points[look->point_count++];
-    strcpy(point->name, part);
-    memcpy(point->place, place, sizeof place);
-    return 1;
+    return name_good(name, part, "point.<name>", place_of(look->points, look->point_count, part) != NULL, look->point_count, LOOK_POINTS_MAX,
+                     "points", why, why_size) &&
+           add_place(look->points, &look->point_count, part, value);
+}
+
+int entity_look_read_mount(void *field, const char *name, const char *part, const char *value, char *why, size_t why_size)
+{
+    EntityLook *look = field;
+
+    return name_good(name, part, "mount.<name>", entity_look_mount(look, part) != NULL, look->mount_count, LOOK_MOUNTS_MAX, "mounts", why, why_size) &&
+           add_place(look->mounts, &look->mount_count, part, value);
 }
 
 const char *entity_look_event(const EntityLook *look, const char *name)
@@ -65,10 +88,12 @@ const char *entity_look_event(const EntityLook *look, const char *name)
 
 const float *entity_look_point(const EntityLook *look, const char *name)
 {
-    int i;
+    const float *place = look != NULL ? place_of(look->points, look->point_count, name) : NULL;
 
-    for (i = 0; look != NULL && i < look->point_count; i++)
-        if (mod_name_equal(look->points[i].name, name))
-            return look->points[i].place;
-    return NULL;
+    return place != NULL ? place : entity_look_mount(look, name);
+}
+
+const float *entity_look_mount(const EntityLook *look, const char *name)
+{
+    return look != NULL ? place_of(look->mounts, look->mount_count, name) : NULL;
 }

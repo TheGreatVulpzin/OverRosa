@@ -722,8 +722,9 @@ def add_seeds(name, folder):
             b'id=a\nversion=1\n[option.price]\ntitle=Price\nkind=int\ndefault=7\nmin=0\nmax=9\n[option.color]\ntitle=C\nkind=choice\nchoices=red,blue\ndefault=red\n',
             b'[gun]\n' + thing + b'price=$price\nif_option=color=blue\n', b'[a]\nprice=5\ncolor=blue\nlost=1\n[c]\nx=y\n', b'')))
         (corpus / 'seed_records').write_bytes(
-            b'\x02format=1\n[a:gun]\n' + thing + b'number=27\ngun.bullet=shot\nfire_effect=pop\n[a:shot]\ntype=bullet\nnumber=4\nmass=9g\ndrag=0.004\n'
-            b'caliber=8mm\nlength=3cm\n[b:pop]\ntype=effect\nnumber=0\nsound=x\n[b:car]\ntype=vehicle\nnumber=128\nparent=overrosa:town\n'
+            b'\x02format=1\n[a:gun]\n' + thing + b'number=27\ngun.bullet=shot\nfire_effect=pop\ngun.fire_mode=burst\ngun.pellets=8\ngun.spread_growth=0.1\n'
+            b'gun.ammo_source=internal\ngun.capacity=6\ngun.ammo_item=overrosa:cash\ngun.reload_time=1s\ngun.reload_cancel=fire\nmount.magazine=0, 1, 0\n'
+            b'[a:shot]\ntype=bullet\nnumber=4\nmass=9g\ndrag=0.004\ncaliber=8mm\nlength=3cm\ndamage_scale.head=2\nbleed_chance=0.5\nlifetime=2s\n[b:pop]\ntype=effect\nnumber=0\nsound=x\n[b:car]\ntype=vehicle\nnumber=128\nparent=overrosa:town\n'
             b'[b:ds]\ntype=body\nnumber=1\nmodel=ds\n[overrosa:uzi]\n' + thing + b'number=8\n[overrosa:town]\ntype=vehicle\nnumber=0\nparent=overrosa:limo\n')
     elif name == 'media':
         # Real files from the test client folder start the search. The first byte picks the rule.

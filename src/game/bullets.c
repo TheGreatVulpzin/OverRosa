@@ -8,6 +8,7 @@
 #include <math.h>
 #include <string.h>
 
+#include "gun_rules.h"
 #include "sr_runtime.h"
 #include "vectors.h"
 
@@ -86,7 +87,7 @@ int createbullet(int type, const vec3 *pos, const vec3 *vel, int owner)
     memset(b, 0, sizeof *b);
     b->type = type;
     b->owner = owner;
-    b->ttl = 600;
+    b->ttl = bullet_rules(type)->lifetime;
     memcpy(&b->pos, pos, sizeof b->pos);
     memcpy(&b->pos_prev, pos, sizeof b->pos_prev);
     b->back.x = -vel->x;
@@ -111,7 +112,7 @@ int createbullet(int type, const vec3 *pos, const vec3 *vel, int owner)
     b->vel = *vel;
     sr_stats.numofbullets++;
     b->mass = bullettype_get(type)->mass;
-    b->gravity = 0.0027222223579883575f;
+    b->gravity = 0.0027222223579883575f * bullet_rules(type)->gravity;
     sr_numofbullets = n + 1;
     return n;
 }

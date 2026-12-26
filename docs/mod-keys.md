@@ -91,7 +91,7 @@ A patch takes each key of the thing that it changes, with `=`, `*=`, `+=` and `-
 | `model`, `texture` | name | The look |
 | `hold_type` | rifle, pistol | How the hands hold it. Later: carry, case, phone, or an animation |
 | `pocket` | gun, small, none | The pocket that takes it |
-| `ammo` | 0..1000 | The rounds of a magazine, or the uses of the thing |
+| `ammo` | 0..1000 | The rounds of a magazine, the rounds in a new gun of `gun.ammo_source=internal`, or the uses of the thing |
 | `fits_in` | list of names or tags | The guns that take this magazine or attachment |
 | `fits_mount` | name of a mount | The mount that it goes on. The default is `magazine` |
 | `price` | 0..1000000 | The price in each shop. A shop can have its own |
@@ -171,8 +171,8 @@ A patch takes each key of the thing that it changes, with `=`, `*=`, `+=` and `-
 | `drag` | 0..0.1 | How the air slows it |
 | `caliber`, `length` | m | The size |
 | `damage_scale`, `damage_scale.<part>` | 0..100 | 1 is the damage of the game. The parts are `head`, `torso`, `arm`, `leg`, `vehicle` |
-| `stun` | 0..100 | How much the target loses its balance |
-| `bleed_chance` | 0..1 | The chance that the target bleeds |
+| `stun` | 0..100 | How long the target loses its balance: ticks for each point of damage. The default is 3, and the Magnum has 6 |
+| `bleed_chance` | 0..1 | The chance that the target bleeds. With no value a harder hit bleeds more often |
 | `push` | 0..10 | The push on the target |
 | `penetration` | m, 0..1 | How deep it goes in a wall of a normal material |
 | `ricochet_chance` | 0..1 | The chance that it jumps off a wall |
@@ -204,6 +204,7 @@ Section 5 of `docs/mod-design.md` has the rules. These keys work with each actio
 | `price` | 0..1000000 | The money that it takes |
 | `consume` | yes, no | It takes one use of the item. With no use left the item goes away |
 | `cooldown` | time | The time before the same user can run it again |
+| `chance` | 0..1 | The chance that the action happens. The default is 1 |
 | `effect` | effect | What the player sees and hears when it works |
 | `message` | text | A text on the screen of the target when it works |
 | `next` | action | The action that runs after this one |
@@ -741,22 +742,24 @@ On: item.
 | --- | --- | --- |
 | `gun.bullet` | name, **needed** | The bullet |
 | `gun.bullet_speed` | m/s, 0..6000 | The speed of the bullet |
-| `gun.bullet_origin` | muzzle, center | Where the bullet starts |
-| `gun.fire_mode` | list of auto, semi, burst | The modes that a player can select |
-| `gun.fire_delay` | time, 0..10s | The time between two shots |
+| `gun.bullet_origin` | muzzle, center | Where the bullet starts. The default is `center`, as in the game: a bullet from the muzzle can start behind a thin wall |
+| `gun.fire_mode` | auto, semi, burst | What one press does. Later: a list, and the player selects one |
+| `gun.fire_delay` | time, 0..10s | The time between two shots, or between two bursts |
+| `gun.trigger_delay` | time, 1 tick..10s | The time from the press of the trigger to the shot. The Magnum has 100 ms |
 | `gun.burst_count`, `gun.burst_delay` | 1..16, time | The shots of a burst |
-| `gun.pellets` | 1..16 | The bullets of one shot |
-| `gun.spread` | 0..1 | How far a shot can go from the line |
-| `gun.spread_growth`, `gun.spread_max`, `gun.spread_recovery` | 0..1 | How the spread grows and goes back |
+| `gun.pellets` | 1..16 | The bullets of one shot. They use one round |
+| `gun.spread` | 0..1 | How far a shot can go from the line, as a part of its way: `0.05` is 5 cm after one meter. It does not change with the speed of the bullet |
+| `gun.spread_growth`, `gun.spread_max`, `gun.spread_recovery` | 0..1 | What each shot adds, the limit, and how much goes away in one second |
 | `gun.moving_spread_scale` | 0..10 | The spread of a player that moves |
 | `gun.recoil` | 0..10 | The push on the gun. 1 is normal |
-| `gun.recoil_up`, `gun.recoil_side`, `gun.view_recoil` | 0..10 | The direction, and the part that moves the view |
+| `gun.recoil_up`, `gun.recoil_side` | 0..10 | How much the push turns the muzzle up, and to a random side |
+| `gun.view_recoil` | 0..10 | The part of the push that moves the view |
 | `gun.ammo_source` | magazine, internal, none | Where the rounds are. `none` never ends |
 | `gun.capacity` | 1..1000 | The rounds of `internal` |
 | `gun.ammo_item` | name | The item that fills `internal` |
-| `gun.reload_time` | time, 0..20s | The time of one load |
-| `gun.reload_count` | 1..1000 | The rounds of one load. With no value it fills the gun |
-| `gun.reload_cancel` | list of events | What stops the load |
+| `gun.reload_time` | time, 0..20s | The time of one load. The gun does not fire in it |
+| `gun.reload_count` | 0..1000 | The rounds of one load of `internal`. It loads again until the gun is full. 0 fills the gun in one load |
+| `gun.reload_cancel` | list of events | What stops the load. Built: `fire` |
 | `gun.zoom` | 1..16 | The zoom while the player aims |
 | `gun.zoom_spread_scale` | 0..1 | The spread while the player aims |
 | `gun.zoom_overlay` | name of a texture | The picture over the screen while the player aims |
@@ -767,7 +770,7 @@ On: item, vehicle, prop.
 
 | Key | Value | Meaning |
 | --- | --- | --- |
-| `mount.<name>` | 3 numbers, m | A place for a magazine or an attachment |
+| `mount.<name>` | 3 numbers, m | A place for a magazine or an attachment. The game uses `mount.magazine` |
 | `mount.<name>.accepts` | list of names or tags | What fits |
 | `mount.<name>.count` | 1..8 | How many fit |
 
@@ -950,7 +953,7 @@ On: item, vehicle, prop, body, bullet, building.
 
 | Key | Value | Meaning |
 | --- | --- | --- |
-| `point.<name>` | 3 numbers, m | A named place. The game uses `grip`, `left_grip`, `muzzle`, `magazine` and `eject` |
+| `point.<name>` | 3 numbers, m | A named place. The game uses `grip`, `left_grip`, `muzzle` and `eject` |
 
 ### `name_tag.`
 

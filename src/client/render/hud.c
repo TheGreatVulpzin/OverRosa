@@ -11,6 +11,7 @@
 #include "sr_runtime.h"
 #include "textures/opengl.h"
 #include "vectors.h"
+#include "gun_rules.h"
 #include "render/world_view.h"
 
 #define GL_LINES 0x0001
@@ -141,7 +142,7 @@ static void draw_hands(const Player *player)
             }
             x = (float)(576.0 - (float)hand * 128.0);
             drawtext(type->name, (float)(x + 8.0), 588.0f, size, HAND_FLAGS | PLAIN_FLAG, red, green, blue, 1.0f);
-            if (type->ammo < 1) {
+            if (!gun_shows_rounds((int)(code & 0xff))) {
                 if (0 < magazine) {
                     if (magazine == 1)
                         drawtext("+magazine", (float)(x + 8.0), (float)(size * 0.5 + 588.0), (float)(size * 0.75),

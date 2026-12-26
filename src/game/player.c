@@ -5,6 +5,7 @@
 
 #include "economy.h"
 #include "events.h"
+#include "gun_rules.h"
 #include "items.h"
 #include "logic.h"
 #include "server.h"
@@ -105,7 +106,7 @@ void playersimulation(void)
                             value = item->type | 0x300;
                     }
                     /* The packet has 8 bits for the ammo. */
-                    if (j < 2 && type->ammo > 0)
+                    if (j < 2 && gun_shows_rounds(item->type))
                         value |= (item->ammo > 255 ? 255 : item->ammo) << 8;
                     p->hud_inventory[j].items[k] = value;
                 }
@@ -197,7 +198,7 @@ void player_loadinventory(int player)
                 int item = createitem(entry->type, &pos, NULL, rot);
                 if (item == -1)
                     continue; /* The table of the items is full. */
-                if (!sr_itemtypes[entry->type].is_gun) {
+                if (!sr_itemtypes[entry->type].is_gun || gun_rules(entry->type)->ammo_source == GUN_AMMO_INTERNAL) {
                     sr_items[item].ammo = entry->b;
                 } else if (entry->a > 0) {
                     int mag = createitem(entry->type < 13 ? entry->type + 1 : entry->a - 1, &pos, NULL, rot);

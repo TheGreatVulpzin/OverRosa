@@ -13,15 +13,17 @@
 #include <string.h>
 
 #include "bullets.h"
+#include "gun_rules.h"
 #include "mod_files.h"
 #include "sr_runtime.h"
 
 #define RECOIL_SCALE 0.25
 #define RELOAD_REACH 4.0
+#define TICKS_PER_SECOND 60.0f
 
 typedef struct Visual {
     int model, texture;
-    const vec3 *magazine; /* the point of a gun, or NULL */
+    const vec3 *magazine; /* the mount of a gun, or NULL */
     vec3 magazine_place;
 } Visual;
 
@@ -41,10 +43,8 @@ static float box_inverse(float a, float b)
 }
 
 /* Copy a point of a record. A record with no such point gives the center. */
-static int take_point(vec3 *out, const EntityLook *look, const char *name)
+static int take_point(vec3 *out, const float *place)
 {
-    const float *place = entity_look_point(look, name);
-
     out->x = place != NULL ? place[0] : 0.0f;
     out->y = place != NULL ? place[1] : 0.0f;
     out->z = place != NULL ? place[2] : 0.0f;
@@ -68,18 +68,63 @@ static void fill(ItemType *t, const ItemRecord *r, const char *mod)
     }
     t->ammo = r->ammo;
     t->bullet_speed = r->gun.bullet_speed;
-    t->spread = r->gun.spread;
-    take_point(&t->muzzle, &r->look, "muzzle");
-    take_point(&t->grip, &r->look, "grip");
+    /* The game adds a random speed to the bullet. */
+    t->spread = (float)((double)r->gun.spread * r->gun.bullet_speed);
+    take_point(&t->muzzle, entity_look_point(&r->look, "muzzle"));
+    take_point(&t->grip, entity_look_point(&r->look, "grip"));
     t->size.x = r->size[0];
     t->size.y = r->size[1];
     t->size.z = r->size[2];
     memset(t->fits_in, 0, sizeof t->fits_in);
-    /* The product stays in a double register. Only the last store rounds. */
-    t->recoil = t->is_gun ? (float)((double)bullettype_get(t->bullet_type)->mass * r->gun.bullet_speed * (r->gun.recoil * RECOIL_SCALE)) : 0.0f;
+    /* No code reads what this field gives (Human.recoil), so a type of the game keeps its value. gun.recoil is in the rules. */
+    if (t >= &sr_itemtypes[CONTENT_ITEM_TYPES_BASE])
+        t->recoil = t->is_gun ? (float)((double)bullettype_get(t->bullet_type)->mass * r->gun.bullet_speed * RECOIL_SCALE) : 0.0f;
     t->inv_inertia.x = box_inverse(t->size.y, t->size.z);
     t->inv_inertia.y = box_inverse(t->size.x, t->size.z);
     t->inv_inertia.z = box_inverse(t->size.x, t->size.y);
+}
+
+static void set_gun_rules(int type, const ItemRecord *r, const char *mod)
+{
+    const ModGun *gun = &r->gun;
+    GunRules rules = {0};
+
+    if (gun->bullet[0] == 0) {
+        gun_rules_set(type, NULL);
+        return;
+    }
+    rules.fire_mode = gun->fire_mode;
+    rules.trigger_delay = gun->trigger_delay;
+    rules.burst_count = gun->burst_count;
+    rules.burst_delay = gun->burst_delay;
+    rules.pellets = gun->pellets;
+    rules.bullet_origin = gun->bullet_origin;
+    rules.spread_growth = gun->spread_growth * gun->bullet_speed;
+    rules.spread_max = gun->spread_max * gun->bullet_speed;
+    rules.spread_recovery = gun->spread_recovery * gun->bullet_speed / TICKS_PER_SECOND;
+    rules.moving_spread_scale = gun->moving_spread_scale;
+    rules.recoil = gun->recoil;
+    rules.recoil_up = gun->recoil_up;
+    rules.recoil_side = gun->recoil_side;
+    rules.ammo_source = gun->ammo_source;
+    rules.capacity = gun->capacity;
+    /* An ammo that is not there fills nothing. */
+    rules.ammo_item = gun->ammo_item[0] != 0 ? item_catalog_resolve(&catalog, mod, gun->ammo_item) : -1;
+    rules.reload_time = gun->reload_time;
+    rules.reload_count = gun->reload_count;
+    rules.shot_stops_reload = gun->reload_cancel[0] != 0;
+    gun_rules_set(type, &rules);
+}
+
+static void set_bullet_rules(int type, const BulletRecord *r)
+{
+    BulletRules rules = {{r->damage_head, r->damage_torso, r->damage_arm, r->damage_leg, r->damage_vehicle},
+                         r->stun, r->bleed_chance, r->push, r->gravity, r->lifetime};
+    int i;
+
+    for (i = 0; i < PART_COUNT; i++)
+        rules.damage[i] *= r->damage_scale;
+    bullet_rules_set(type, &rules);
 }
 
 /* Fill the fits_in row of a type from the list of its record. A name that gives no type is left out. */
@@ -104,6 +149,8 @@ static void load_bullets(const char *text, size_t length)
 
     for (i = 0; i < applied_bullets; i++)
         bullettype_set_mod(i, NULL);
+    for (i = 0; i < CONTENT_BULLET_TYPES_BASE + applied_bullets; i++)
+        bullet_rules_set(i, NULL);
     for (i = 0; i < CONTENT_BULLET_TYPES_BASE; i++)
         if (bullet_changed[i])
             g_bullettypes[i] = game_bullets[i];
@@ -128,6 +175,7 @@ static void load_bullets(const char *text, size_t length)
         } else {
             bullettype_set_mod(i, &bullet);
         }
+        set_bullet_rules(number, r);
     }
     applied_bullets = bullets.count;
 }
@@ -140,21 +188,6 @@ static ItemType *change_game_type(int type)
         type_changed[type] = 1;
     }
     return &sr_itemtypes[type];
-}
-
-/* The recoil of a gun has the mass of its bullet in it. A base gun with no patch follows a bullet that changed. */
-static void follow_bullets(void)
-{
-    int i;
-
-    for (i = 0; i < CONTENT_ITEM_TYPES_BASE; i++) {
-        const int bullet = sr_itemtypes[i].bullet_type;
-
-        if (type_changed[i] || !sr_itemtypes[i].is_gun || (unsigned)bullet >= CONTENT_BULLET_TYPES_BASE || !bullet_changed[bullet] ||
-            game_bullets[bullet].mass <= 0.0f)
-            continue;
-        change_game_type(i)->recoil = (float)((double)game_types[i].recoil * g_bullettypes[bullet].mass / game_bullets[bullet].mass);
-    }
 }
 
 int item_mods_reload(void)
@@ -174,6 +207,8 @@ int item_mods_reload(void)
             sr_itemtypes[i] = game_types[i];
     memset(type_changed, 0, sizeof type_changed);
     memset(visual, 0, sizeof visual);
+    for (i = 0; i < CONTENT_ITEM_TYPES_BASE + previous; i++)
+        gun_rules_set(i, NULL);
     applied = 0;
     text = mod_files_records(&length);
     load_bullets(text, length);
@@ -186,14 +221,14 @@ int item_mods_reload(void)
         if (entry->mod[0] == 0)
             continue;
         fill(number < CONTENT_ITEM_TYPES_BASE ? change_game_type(number) : &sr_itemtypes[number], &entry->record, entry->mod);
+        set_gun_rules(number, &entry->record, entry->mod);
         visual[i].model = mod_file_number(ASSET_KIND_MODEL, entry->mod, entry->record.model);
         visual[i].texture = mod_file_number(ASSET_KIND_TEXTURE, entry->mod, entry->record.texture);
-        visual[i].magazine = take_point(&visual[i].magazine_place, &entry->record.look, "magazine") ? &visual[i].magazine_place : NULL;
+        visual[i].magazine = take_point(&visual[i].magazine_place, entity_look_mount(&entry->record.look, "magazine")) ? &visual[i].magazine_place : NULL;
     }
     for (i = 0; i < ITEM_CATALOG_PLACES; i++)
         if (catalog.entries[i].mod[0] != 0)
             resolve_fits_in(i);
-    follow_bullets();
     applied = catalog.count;
     return applied;
 }

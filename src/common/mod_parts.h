@@ -19,14 +19,40 @@ typedef struct ModSale {
 /* Say if a shop with this label sells the thing. The label is "overrosa:guns", or the label of a building of a map. */
 int mod_sale_in(const ModSale *sale, const char *label);
 
-/* The keys "gun.": a thing with a bullet is a gun. */
+/* The order of the words of the rows. */
+typedef enum GunFireMode { GUN_AUTO, GUN_SEMI, GUN_BURST } GunFireMode;
+typedef enum GunOrigin { GUN_FROM_CENTER, GUN_FROM_MUZZLE } GunOrigin;
+typedef enum GunAmmoSource { GUN_AMMO_MAGAZINE, GUN_AMMO_INTERNAL, GUN_AMMO_NONE } GunAmmoSource;
+
+#define GUN_EVENTS_SIZE 64
+
+/* The keys "gun.": a thing with a bullet is a gun. A time is in ticks. A spread is a part of the way of the bullet: 0.05 is 5 cm after one meter,
+ * so it does not change with the speed of the bullet. */
 typedef struct ModGun {
     char bullet[MOD_REF_SIZE]; /* empty: not a gun */
     float bullet_speed;        /* meters for each tick */
-    int fire_delay;            /* ticks */
+    int bullet_origin;         /* GunOrigin */
+    int fire_mode;             /* GunFireMode */
+    int fire_delay;
+    int trigger_delay;
+    int burst_count, burst_delay;
+    int pellets;
     float spread;
-    float recoil; /* 1 is normal */
+    float spread_growth;   /* for each shot */
+    float spread_max;
+    float spread_recovery; /* for each second */
+    float moving_spread_scale;
+    float recoil, recoil_up, recoil_side; /* 1 is normal */
+    int ammo_source;           /* GunAmmoSource */
+    int capacity;              /* GUN_AMMO_INTERNAL */
+    char ammo_item[MOD_REF_SIZE];
+    int reload_time;
+    int reload_count; /* 0 fills the gun */
+    char reload_cancel[GUN_EVENTS_SIZE]; /* a list of events */
 } ModGun;
+
+/* Say what is wrong with the keys of a gun. Return 1 with a text in "why", or 0. "ammo" is the key "ammo" of the item. */
+int mod_gun_problem(const ModGun *gun, int ammo, char *why, size_t why_size);
 
 /* The keys "wheel." of a vehicle. 0 and an empty text keep the wheel of the base. */
 typedef struct ModWheel {
@@ -44,10 +70,11 @@ typedef struct ModDrive {
 
 /* The rows. The number in the brackets lets each type count them. */
 extern const ModKey mod_part_sale[2];
-extern const ModKey mod_part_gun[5];
+extern const ModKey mod_part_gun[23];
 extern const ModKey mod_part_wheel[5];
 extern const ModKey mod_part_drive[1];
 extern const ModKey mod_part_look[2];
+extern const ModKey mod_part_mount[1];
 
 #define MOD_COUNT(rows) ((int)(sizeof(rows) / sizeof(rows)[0]))
 #define MOD_PART(rows, record, field) {rows, MOD_COUNT(rows), offsetof(record, field)}

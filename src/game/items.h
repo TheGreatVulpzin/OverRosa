@@ -56,8 +56,13 @@ void itemsimulation(void);
 /* item_types.c */
 void setupitemtypes(void);
 
+/* The place in the world of a point of an item. */
+void item_point(vec3 *out, const Item *it, const vec3 *point);
+
 /* item_logic.c */
 void itemweaponsimulation(int item);
+/* The load key with a gun that holds its own rounds: the ammo in the other hand goes in. Return 0 for any other gun. */
+int gun_load(int gun);
 void itemlogic(void);
 
 #endif /* SR_ITEMS_H */

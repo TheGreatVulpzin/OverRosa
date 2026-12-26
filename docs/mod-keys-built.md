@@ -16,15 +16,34 @@ An item: a gun, a magazine or a thing for the hands.
 | `model` | a file name with no space, folder or extension or overrosa:name |  | both | The model. A model of the game also brings its picture |
 | `texture` | a file name with no space, folder or extension |  | both | The picture of the model |
 | `hold_type` | rifle or pistol | rifle | both | How the hands hold a gun: two hands or one hand |
-| `ammo` | a whole number from 0 to 1000 |  | both | The rounds of a magazine |
+| `ammo` | a whole number from 0 to 1000 |  | both | The rounds of a magazine, or the rounds in a new gun with gun.ammo_source=internal |
 | `fits_in` | 1 to 16 item names with commas between them, or none |  | both | The items that this item goes into |
 | `gun.bullet` | bullet name, mod:name, overrosa:name or none |  | both | The bullet. This key makes the item a gun |
 | `gun.bullet_speed` | a speed from 0m/s to 6000m/s |  | both | The speed of the bullet |
-| `gun.fire_delay` | a time from 0s to 10s |  | both | The time between two shots |
-| `gun.spread` | a number from 0 to 1 |  | both | How far a shot can go from the line |
+| `gun.bullet_origin` | center or muzzle | center | both | Where the bullet starts. A bullet from the muzzle can start behind a thin wall |
+| `gun.fire_mode` | auto, semi or burst | auto | both | One press fires until the release, one shot, or one burst |
+| `gun.fire_delay` | a time from 0s to 10s |  | both | The time between two shots, or between two bursts |
+| `gun.trigger_delay` | a time from 17ms to 10s | 2 | both | The time from the press of the trigger to the shot |
+| `gun.burst_count` | a whole number from 1 to 16 | 3 | both | The shots of a burst |
+| `gun.burst_delay` | a time from 17ms to 10s | 4 | both | The time between two shots of a burst |
+| `gun.pellets` | a whole number from 1 to 16 | 1 | both | The bullets of one shot. They use one round |
+| `gun.spread` | a number from 0 to 1 |  | both | How far a shot can go from the line: 0.05 is 5 cm after one meter |
+| `gun.spread_growth` | a number from 0 to 1 |  | both | What each shot adds to the spread |
+| `gun.spread_max` | a number from 0 to 1 | 1 | both | The largest spread |
+| `gun.spread_recovery` | a number from 0 to 1 | 0.1 | both | How much of the added spread goes away in one second |
+| `gun.moving_spread_scale` | a number from 0 to 10 | 1 | both | The spread of a player that walks or runs. 1 is no change |
 | `gun.recoil` | a number from 0 to 10 | 1 | both | The push on the gun. 1 is normal |
+| `gun.recoil_up` | a number from 0 to 10 |  | both | How much the push turns the muzzle up |
+| `gun.recoil_side` | a number from 0 to 10 |  | both | How much the push turns the muzzle to a random side |
+| `gun.ammo_source` | magazine, internal or none | magazine | both | Where the rounds are: in a magazine, or in the gun. With none the gun never ends |
+| `gun.capacity` | a whole number from 1 to 1000 | 1 | both | The rounds that an internal gun holds |
+| `gun.ammo_item` | item name, mod:name, overrosa:name or none |  | both | The item that fills an internal gun |
+| `gun.reload_time` | a time from 0s to 20s |  | both | The time of one load. The gun does not fire in it |
+| `gun.reload_count` | a whole number from 0 to 1000 |  | both | The rounds of one load of an internal gun. It loads again until it is full. 0 fills the gun in one load |
+| `gun.reload_cancel` | fire |  | both | What stops the load of an internal gun |
 | `<event>_effect` | effect name, mod:name, overrosa:name or none |  | both | The effect that starts when the event happens |
 | `point.<name>` | three numbers x, y, z from -32m to 32m |  | both | A place on the thing, from its center: right, up, back |
+| `mount.<name>` | three numbers x, y, z from -32m to 32m |  | both | A place that holds another item, from the center: right, up, back. The game uses magazine |
 | `price` | a whole number from 0 to 1000000 |  | server | The price in each shop |
 | `shop` | 1 to 4 shop names with commas between them, or none |  | server | The shops that sell it |
 
@@ -93,6 +112,17 @@ A bullet that a gun can name.
 | `drag` | a number from 0 to 0.1 | needed | both | How the air slows it |
 | `caliber` | a length from 0.001m to 0.05m | needed | both | The width |
 | `length` | a length from 0.005m to 0.2m | needed | both | The length |
+| `damage_scale` | a number from 0 to 100 | 1 | both | The damage. 1 is the damage of the game |
+| `damage_scale.head` | a number from 0 to 100 | 1 | both | The damage to a head, on top of damage_scale. The game already does more there |
+| `damage_scale.torso` | a number from 0 to 100 | 1 | both | The damage to a torso |
+| `damage_scale.arm` | a number from 0 to 100 | 1 | both | The damage to an arm |
+| `damage_scale.leg` | a number from 0 to 100 | 1 | both | The damage to a leg |
+| `damage_scale.vehicle` | a number from 0 to 100 | 1 | both | The damage to a vehicle |
+| `stun` | a number from 0 to 100 | 3 | both | How long the target loses its balance: ticks for each point of damage. The Magnum has 6 |
+| `bleed_chance` | a number from 0 to 1 |  | both | The chance that the target bleeds. With no key a harder hit bleeds more often |
+| `push` | a number from 0 to 10 | 1 | both | The push on the target. 1 is normal |
+| `gravity` | a number from -2 to 4 | 1 | both | How the bullet falls. 1 is the gravity of the game |
+| `lifetime` | a time from 100ms to 30s | 10s | both | The end of the flight |
 
 ## type=effect
 
@@ -128,5 +158,5 @@ A thing that shows, sounds or flies.
 - item: `overrosa:ak47`, `overrosa:ak47_magazine`, `overrosa:m16`, `overrosa:m16_magazine`, `overrosa:magnum`, `overrosa:45_bullets`, `overrosa:mp5`, `overrosa:mp5_magazine`, `overrosa:uzi`, `overrosa:uzi_magazine`, `overrosa:9mm`, `overrosa:9mm_magazine`, `overrosa:bandage`, `overrosa:briefcase`, `overrosa:open_briefcase`, `overrosa:cash`, `overrosa:cash_2`, `overrosa:black_disk`, `overrosa:green_disk`, `overrosa:blue_disk`, `overrosa:white_disk`, `overrosa:gold_disk`, `overrosa:red_disk`, `overrosa:cell_phone`, `overrosa:key`, `overrosa:door`, `overrosa:newspaper`
 - bullet: `overrosa:ak47_bullet`, `overrosa:m16_bullet`, `overrosa:9mm_bullet`, `overrosa:magnum_bullet`
 - vehicle: `overrosa:town`, `overrosa:town2`, `overrosa:metro`, `overrosa:limo`, `overrosa:turbo`, `overrosa:turbo_s`, `overrosa:beamer`, `overrosa:van`, `overrosa:minivan`, `overrosa:truck`, `overrosa:trailer`, `overrosa:custom`
-- effect: `overrosa:flash`, `overrosa:casing`, `overrosa:shot_rifle`, `overrosa:shot_smg`, `overrosa:shot_magnum`, `overrosa:magazine`, `overrosa:casing_land`, `overrosa:hit_wall`, `overrosa:hit_body`, `overrosa:hit_metal`
+- effect: `overrosa:flash`, `overrosa:casing`, `overrosa:shot_rifle`, `overrosa:shot_smg`, `overrosa:shot_magnum`, `overrosa:magazine`, `overrosa:casing_land`, `overrosa:hit_wall`, `overrosa:hit_body`, `overrosa:hit_metal`, `overrosa:fire_rifle`, `overrosa:fire_smg`, `overrosa:fire_magnum`
 - shop: `overrosa:guns`, `overrosa:cars`, `overrosa:clothes`

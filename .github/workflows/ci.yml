@@ -159,6 +159,9 @@ jobs:
       - name: Item types of the mods in the game table
         shell: cmd
         run: build\hook\test_item_mods.exe
+      - name: Rules of the guns and the bullets
+        shell: cmd
+        run: build\hook\test_gun_rules.exe
       - name: Vehicle types of the mods in the game table
         shell: cmd
         run: build\hook\test_vehicle_mods.exe

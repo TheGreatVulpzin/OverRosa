@@ -19,6 +19,7 @@
 #include "bullets.h"
 #include "economy.h"
 #include "effect_mods.h"
+#include "gun_rules.h"
 #include "humans.h"
 #include "item_mods.h"
 #include "mod_files.h"
@@ -141,12 +142,19 @@ static void test_same_values(void)
     static ItemType items_before[NUM_ITEM_TYPES];
     static char text[8192];
     BulletType bullets_before[BULLET_TYPES_BASE];
+    GunRules guns[NUM_ITEM_TYPES];
+    BulletRules rounds[BULLET_TYPES_BASE];
     const char *ids[1] = {"same"};
     size_t used = 0;
     int i;
 
     setupbullettypes();
     setupitemtypes();
+    check("the usual rules of a gun", gun_rules(ITEM_M16) == gun_rules(ITEM_AK47) && gun_rules(ITEM_9MM)->release_resets == 1);
+    for (i = 0; i < NUM_ITEM_TYPES; i++)
+        guns[i] = *gun_rules(i);
+    for (i = 0; i < BULLET_TYPES_BASE; i++)
+        rounds[i] = *bullet_rules(i);
     memcpy(items_before, sr_itemtypes, sizeof items_before);
     memcpy(bullets_before, g_bullettypes, sizeof bullets_before);
     for (i = 0; i < NUM_ITEM_TYPES + BULLET_TYPES_BASE; i++)
@@ -155,11 +163,26 @@ static void test_same_values(void)
     make_mod("same", "all.ini", text);
     asset_mods_set(ids, 1);
     check("a patch adds no type", item_mods_reload() == 0 && mod_files_build()->issues.count == 0);
+    /* The release of the trigger ends the fire delay of a pistol, so its record has no delay (test_gun_rules). */
+    items_before[ITEM_MAGNUM].fire_delay = items_before[ITEM_9MM].fire_delay = 0;
     for (i = 0; i < NUM_ITEM_TYPES; i++)
         if (item_mods_entry(i) == NULL || memcmp(&items_before[i], &sr_itemtypes[i], sizeof items_before[i]) != 0) {
             printf("FAIL: game_records.c and item_types.c differ for %s\n", mod_game_name(MOD_TARGET_ITEM, i));
             failures++;
         }
+    for (i = 0; i < NUM_ITEM_TYPES; i++) {
+        const GunRules *now = gun_rules(i);
+
+        if (sr_itemtypes[i].is_gun && (now->fire_mode != guns[i].fire_mode || now->trigger_delay != guns[i].trigger_delay || now->pellets != 1 ||
+                                       now->recoil != 1.0f || now->recoil_up != 0.0f || now->recoil_side != 0.0f || now->spread_growth != 0.0f ||
+                                       now->moving_spread_scale != 1.0f || now->ammo_source != GUN_AMMO_MAGAZINE || now->reload_time != 0 ||
+                                       now->bullet_origin != GUN_FROM_CENTER)) {
+            printf("FAIL: game_records.c and gun_rules.c differ for %s\n", mod_game_name(MOD_TARGET_ITEM, i));
+            failures++;
+        }
+    }
+    for (i = 0; i < BULLET_TYPES_BASE; i++)
+        check("game_records.c has the rules of the bullets", memcmp(&rounds[i], bullet_rules(i), sizeof rounds[i]) == 0);
     check("game_records.c has the bullets of bullets.c", item_mods_bullets()->entries[CONTENT_NEW_BULLET_TYPES].mod[0] != 0 &&
                                                             memcmp(bullets_before, g_bullettypes, sizeof bullets_before) == 0);
     sr_data_city.num_buildings = 1;
@@ -201,8 +224,8 @@ static void test_game_things(void)
                                                                     sr_itemtypes[golden].bullet_type == 2 && sr_itemtypes[golden].price == 5 &&
                                                                     sr_itemtypes[golden].grip.y == -0.125f && strcmp(item_mods_entry(golden)->record.model, "overrosa:9mm") == 0);
     check("a magazine of the game fits in the child", sr_itemtypes[ITEM_9MM_MAGAZINE].fits_in[golden] == 1 && sr_itemtypes[ITEM_9MM_MAGAZINE].fits_in[ITEM_9MM] == 1);
-    check("a gun follows its bullet", g_bullettypes[2].mass == 0.004f && fabsf(sr_itemtypes[ITEM_MP5].recoil - before[ITEM_MP5].recoil * 0.5f) < 1e-6f &&
-                                          fabsf(sr_itemtypes[golden].recoil - before[ITEM_9MM].recoil * 0.5f) < 1e-6f);
+    check("a gun follows its bullet", g_bullettypes[2].mass == 0.004f && gun_rules(golden)->recoil == 1.0f && gun_rules(golden)->fire_mode == GUN_SEMI);
+    check("a child has the shot of its parent", effect_mods_item_event(golden, "fire") == EFFECT_BASE_FIRST + BASE_FIRE_MAGNUM);
     economy_gunmarket();
     for (row = 0; row < sr_data_city.shop_count; row++)
         sold |= sr_data_city.shop_rows[row * 3] == ITEM_M16 ? 1 : sr_data_city.shop_rows[row * 3] == ITEM_BANDAGE ? 2 : 0;
@@ -226,7 +249,7 @@ static void test_reload(void)
     base_before = sr_itemtypes[ITEM_AK47];
     make_mod("guns", "all.ini",
              "[ak_x]\ntype=item\ntitle=AK X\nmass=3.5\nsize=0.0625,0.09375,0.625\ngun.fire_delay=9\ngun.bullet=overrosa:ak47_bullet\n"
-             "gun.bullet_speed=10\nammo=25\ngun.spread=0.03\npoint.muzzle=0,0,-0.6\npoint.magazine=0.1,-0.2,0.3\nfire_effect=pop\n"
+             "gun.bullet_speed=10\nammo=25\ngun.spread=0.003\npoint.muzzle=0,0,-0.6\nmount.magazine=0.1,-0.2,0.3\nfire_effect=pop\n"
              "load_effect=none\nhit_wall_effect=overrosa:hit_metal\nunload_effect=missing\nprice=777\nshop=overrosa:guns\nmodel=ak_x\n"
              "[ak_x_mag]\ntype=item\nmass=0.5\nsize=0.0625,0.125,0.25\nammo=25\nfits_in=ak_x, overrosa:ak47 , nothing_here\n");
     make_mod("tools", "knives.ini", "[knife]\ntype=item\nmass=0.4\nsize=0.05,0.02,0.2\nprice=15\n"

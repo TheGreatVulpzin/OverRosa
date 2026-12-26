@@ -5,6 +5,7 @@
 #include "client.h"
 #include "input/bindings.h"
 #include "render/text.h"
+#include "gun_rules.h"
 #include "sr_runtime.h"
 #include "render/world_view.h"
 
@@ -44,6 +45,9 @@ static float gun_lines(const Human *body, const Player *player, float y)
     int right_state = player->hud_inventory[0].items[0] >> HUD_STATE_SHIFT;
     int left_state = player->hud_inventory[1].items[0] >> HUD_STATE_SHIFT;
 
+    /* The lines are about a magazine. */
+    if (gun_rules(sr_items[right_item].type)->ammo_source != GUN_AMMO_MAGAZINE)
+        return y;
     if (body->inventory[1].count < 1) {
         if (right_state == HUD_STATE_LOADED) {
             help_line("Press /s+/s to unload magazine", y, binding_name(ACTION_OTHER_HAND), binding_name(ACTION_RELOAD));
@@ -53,7 +57,7 @@ static float gun_lines(const Human *body, const Player *player, float y)
             help_line("Press /s+/s-/s to put a magazine in your left hand", y, binding_name(ACTION_OTHER_HAND), binding_name(ACTION_SLOT_2), binding_name(ACTION_SLOT_5));
             y = (float)(y + HELP_LINE);
         }
-    } else if (sr_items[left_item].type - 1 == sr_items[right_item].type) {
+    } else if (gun_takes(sr_items[right_item].type, sr_items[left_item].type)) {
         if (right_state < 1) {
             if (left_state < 1)
                 help_line("Press /s+/s to drop empty magazine", y, binding_name(ACTION_OTHER_HAND), binding_name(ACTION_DROP));
