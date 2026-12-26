@@ -8,6 +8,7 @@
 #include "gun_rules.h"
 #include "options.h"
 #include "sr_runtime.h"
+#include "system_libs.h"
 #include "render/world_view.h"
 
 #define g_view_player cl_data_audio_camera.player
