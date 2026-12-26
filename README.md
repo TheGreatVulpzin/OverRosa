@@ -1,3 +1,5 @@
+[Leia o README em português aqui! / Read the README in Portuguese here!](README.pt-BR.md)
+
 <!-- Logo: docs/images/logo.png -->
 
 # OverRosa
@@ -17,7 +19,7 @@ There is now support for custom mods, either client-side or provided by the serv
 
 Currently, we only have the skeleton, but we are working towards having a strong and cool base for mods and more, that connects directly through the SubVulpes system!
 
-<!-- GIF: docs/images/join-mods.gif -->
+![The join screen, with the mods and plugins of the server](docs/images/join-mods.png)
 
 ## What's in It?
 
@@ -25,7 +27,7 @@ Currently, we only have the skeleton, but we are working towards having a strong
 - **Bare mod support:** Well, you can have some kind of mod for now!
 - **Server Sync:** Now the server can sync the maps with your client!!!
 
-<!-- Screenshot: docs/images/mod-manager.png -->
+![The Mod Manager](docs/images/mod-manager.png)
 
 ### Coming Next
 
@@ -38,7 +40,7 @@ Some cool features that are already in the code, but not in a release yet:
 
 And soon, Lua support for more elaborate mods!
 
-<!-- GIF: docs/images/demo-guns.gif -->
+![Three guns made by mods](docs/images/demo-guns.gif)
 
 ## Quick Start
 
