@@ -25,6 +25,7 @@ typedef struct ModGun {
     float bullet_speed;        /* meters for each tick */
     int fire_delay;            /* ticks */
     float spread;
+    float recoil; /* 1 is normal */
 } ModGun;
 
 /* The keys "wheel." of a vehicle. 0 and an empty text keep the wheel of the base. */
@@ -43,7 +44,7 @@ typedef struct ModDrive {
 
 /* The rows. The number in the brackets lets each type count them. */
 extern const ModKey mod_part_sale[2];
-extern const ModKey mod_part_gun[4];
+extern const ModKey mod_part_gun[5];
 extern const ModKey mod_part_wheel[5];
 extern const ModKey mod_part_drive[1];
 extern const ModKey mod_part_look[2];

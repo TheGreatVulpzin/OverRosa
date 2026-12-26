@@ -354,6 +354,6 @@ static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
 
 const ModType mod_type_vehicle = {
     .name = "vehicle", .record_size = sizeof(VehicleRecord), .max_sections = 256, .max_records = CONTENT_NEW_VEHICLE_TYPES,
-    .first_number = CONTENT_OBJECT_TYPES_BASE, .groups = groups, .group_count = MOD_COUNT(groups), .finish = finish,
+    .first_number = CONTENT_OBJECT_TYPES_BASE, .game = MOD_TARGET_VEHICLE, .game_count = VEHICLE_BASES_FIXED, .groups = groups, .group_count = MOD_COUNT(groups), .finish = finish,
     .stand_in = "parent=overrosa:town\n", .help = "A car, a trailer or a thing that the physics moves",
 };

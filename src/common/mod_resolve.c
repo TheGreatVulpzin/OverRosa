@@ -184,7 +184,8 @@ static void tell(Work *w, ModTexts *list, const Section *s, int line, const char
 {
     char at[MOD_TABLE_ISSUE_SIZE], full[MOD_TABLE_ISSUE_SIZE];
 
-    message_line(at, sizeof at, line, s->name, text);
+    /* No file has the text of the game, so a line of it says nothing to a person. */
+    message_line(at, sizeof at, s->mod != GAME ? line : 0, s->name, text);
     message_file(full, sizeof full, mod_id(w, s->mod), s->source >= 0 ? mod_source_name(&w->input->sources[s->source]) : "", at);
     add_text(w, list, full);
 }
@@ -630,9 +631,11 @@ static int read_structure(Work *w, Section *s, const Entry *e)
     if (e->op != '=')
         return 0;
     if (record && mod_name_equal(e->key, "parent")) {
-        /* A type with a key "parent" of its own starts from a thing of the game with no copy here. */
-        if (row_of(s->type, "parent") != NULL && mod_ref_split(e->value, "", id, name, sizeof id) && mod_name_equal(id, MOD_GAME))
+        /* A type with a key "parent" of its own names a thing of the game in it. find_parent takes the key away when the thing has a record. */
+        if (row_of(s->type, "parent") != NULL && mod_ref_split(e->value, "", id, name, sizeof id) && mod_name_equal(id, MOD_GAME)) {
+            s->parent = s->mod != GAME ? e->value : NULL;
             return 0;
+        }
         if (!mod_ref_ok(e->value) || is_none(e->value)) {
             snprintf(ref, sizeof ref, "%s name, mod:name or overrosa:name", s->type->name);
             message_value(why, sizeof why, e->key, e->value, ref);
@@ -932,6 +935,26 @@ static const char *change_tags(Work *w, const char *now, const Entries *changes)
     return now;
 }
 
+static Entry *find_entry(const Entries *list, const char *key)
+{
+    int i;
+
+    for (i = 0; i < list->count; i++)
+        if (mod_name_equal(list->items[i].key, key))
+            return &list->items[i];
+    return NULL;
+}
+
+static void drop_entry(Entries *list, const char *key)
+{
+    Entry *e = find_entry(list, key);
+
+    if (e == NULL)
+        return;
+    memmove(e, e + 1, (size_t)(list->items + list->count - (e + 1)) * sizeof *e);
+    list->count--;
+}
+
 static void find_parent(Work *w, Section *s)
 {
     char mod[MOD_REF_SIZE], name[MOD_REF_SIZE];
@@ -940,11 +963,18 @@ static void find_parent(Work *w, Section *s)
     if (s->parent == NULL || s->bad || !mod_ref_split(s->parent, mod_id(w, s->mod), mod, name, sizeof mod))
         return;
     number = find_record(w, mod, name, s->type, NULL);
-    if (number >= 0)
+    if (number >= 0) {
         s->from = number;
-    else if (mod_name_equal(mod, MOD_GAME) && game_has(s->type->name, name))
-        issue(w, s, s->line, "parent: a thing of the game cannot be a parent of this type yet");
-    else
+        /* The value comes from the parent, with the changes of the patches. */
+        drop_entry(&s->own, "parent");
+    } else if (find_entry(&s->own, "parent") != NULL) {
+        return;
+    } else if (mod_name_equal(mod, MOD_GAME) && game_has(s->type->name, name)) {
+        char why[MESSAGE_SIZE];
+
+        snprintf(why, sizeof why, "parent: %s \"%s\" cannot be a parent", s->type->name, s->parent);
+        issue(w, s, s->line, why);
+    } else
         not_found(w, s, s->line, "parent", s->type->name, s->parent, mod, name, s->type);
 }
 
@@ -953,7 +983,8 @@ static void check_levels(Work *w, int number)
 {
     int at = w->sections[number].from, level = 0;
 
-    for (; at >= 0 && at != number && level <= MOD_PARENT_LEVELS; at = w->sections[at].from)
+    /* A thing of the game has no parent, and it is not a level. */
+    for (; at >= 0 && at != number && w->sections[at].mod != GAME && level <= MOD_PARENT_LEVELS; at = w->sections[at].from)
         level++;
     if (at == number)
         issue(w, &w->sections[number], w->sections[number].line, "parent: circular reference");
@@ -1065,12 +1096,15 @@ static void find_target(Work *w, Section *p)
     } else if (p->target < 0 && p->skip_missing) {
         p->bad = 1;
     } else if (p->target < 0 && mod_name_equal(mod, MOD_GAME) && game_type(name) != NULL) {
-        issue(w, p, p->line, "patch: a thing of the game cannot change yet");
+        snprintf(why, sizeof why, "patch: %s \"%s\" cannot be changed", game_type(name), p->patch);
+        issue(w, p, p->line, why);
     } else if (p->target < 0) {
         not_found(w, p, p->line, "patch", "thing", p->patch, mod, name, NULL);
     } else if (w->sections[p->target].bad) {
         /* The message of the record is enough. */
         p->bad = 1;
+    } else if (p->remove && w->sections[p->target].mod == GAME) {
+        issue(w, p, p->line, "remove: a thing of the game cannot be removed, use shop=none to take it out of the shops");
     }
 }
 
@@ -1121,26 +1155,6 @@ static void check_patch(Work *w, int number)
 }
 
 /* ---- the values ---- */
-
-static Entry *find_entry(const Entries *list, const char *key)
-{
-    int i;
-
-    for (i = 0; i < list->count; i++)
-        if (mod_name_equal(list->items[i].key, key))
-            return &list->items[i];
-    return NULL;
-}
-
-static void drop_entry(Entries *list, const char *key)
-{
-    Entry *e = find_entry(list, key);
-
-    if (e == NULL)
-        return;
-    memmove(e, e + 1, (size_t)(list->items + list->count - (e + 1)) * sizeof *e);
-    list->count--;
-}
 
 static double limited(double value, const ModKey *row, int *over)
 {

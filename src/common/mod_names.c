@@ -19,8 +19,12 @@ static const char *const effects[] = {
     "flash", "casing", "shot_rifle", "shot_smg", "shot_magnum", "magazine", "casing_land", "hit_wall", "hit_body", "hit_metal",
 };
 static const char *const shops[] = {"guns", "cars", "clothes"};
-/* The pieces that an effect can throw. */
-static const char *const models[] = {"casing", "debris"};
+/* Two pieces of the effects, then the models of the items, with the names of the items and in their order. */
+static const char *const models[] = {
+    "casing",     "debris",         "ak47",  "ak47_magazine", "m16",      "m16_magazine", "magnum",    "45_bullets", "mp5",        "mp5_magazine",
+    "uzi",        "uzi_magazine",   "9mm",   "9mm_magazine",  "bandage",  "briefcase",    "open_briefcase", "cash", "cash_2",    "black_disk",
+    "green_disk", "blue_disk",      "white_disk", "gold_disk", "red_disk", "cell_phone",  "key",       "door",       "newspaper",
+};
 
 typedef struct Target {
     const char *name;

@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "content_limits.h"
+#include "game_records.h"
 #include "mod_manifest.h"
 
 #define TYPES_MAX 16
@@ -119,8 +120,8 @@ static Numbers *numbers_of(Work *w, const ModType *type)
     }
     n = &w->numbers[t];
     if (n->taken == NULL) {
-        n->records = malloc((size_t)type->max_records * type->record_size);
-        n->taken = calloc((size_t)type->max_records, 1);
+        n->records = malloc((size_t)mod_type_places(type) * type->record_size);
+        n->taken = calloc((size_t)mod_type_places(type), 1);
         if (n->records == NULL || n->taken == NULL) {
             w->failed = 1;
             return NULL;
@@ -148,8 +149,13 @@ static void add_record(Work *w, const ModResolvedRecord *r, const char *file)
     parse.max = 1;
     /* mod_resolve gives only text that this reader takes. */
     if (mod_records_parse(r->type, &parse, r->text, r->length) == 1) {
-        if (r->type->room != NULL)
+        if (mod_name_equal(r->mod, MOD_GAME)) {
+            /* A thing of the game keeps its number. */
+            start = mod_type_place(r->type, mod_game_find(r->type->game, r->name));
+            room = 1;
+        } else if (r->type->room != NULL) {
             r->type->room(record, &start, &room);
+        }
         for (place = start; place < start + room && n->taken[place]; place++)
             ;
         if (place == start + room)
@@ -168,7 +174,7 @@ static void add_record(Work *w, const ModResolvedRecord *r, const char *file)
             n->taken[place] = 1;
             if (w->out->count++ == 0)
                 put_both(w, "; The records of all the mods of this server. OverRosa makes this file.\nformat=1\n");
-            put_record(w, r, r->type->first_number + place);
+            put_record(w, r, mod_type_number(r->type, place));
         }
     }
     free(record);
@@ -263,6 +269,7 @@ static void build(Work *w)
         resolve.sources = sources;
         resolve.read = in->read;
         resolve.context = in->context;
+        resolve.game = game_records(&resolve.game_length);
         resolved = mod_resolve(&resolve);
     }
     if (resolved == NULL) {

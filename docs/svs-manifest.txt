@@ -33,6 +33,8 @@ common/effect_records.h
 common/entity_look.c
 common/entity_look.h
 common/files.h
+common/game_records.c
+common/game_records.h
 common/item_catalog.c
 common/item_catalog.h
 common/item_records.c

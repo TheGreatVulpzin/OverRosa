@@ -267,12 +267,13 @@ static void load_sounds(void)
 void __cdecl setupclient(void)
 {
     asset_mods_load();
-    item_mods_reload();
-    vehicle_mods_reload();
-    body_mods_reload(0);
     setupspheremodel();
     landscape_buildsectorlods();
     setupgame();
+    /* The records of the mods change the types that the game just made, so they come after it. */
+    item_mods_reload();
+    vehicle_mods_reload();
+    body_mods_reload(0);
     make_models();
     vehicle_models_build();
     /* The models of the active mods replace the default models. */

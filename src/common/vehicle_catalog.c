@@ -24,10 +24,16 @@ int vehicle_catalog_build(VehicleCatalog *catalog, const char *text, size_t leng
     return catalog->count;
 }
 
+const VehicleCatalogEntry *vehicle_catalog_entry(const VehicleCatalog *catalog, int number)
+{
+    const int place = mod_type_place(&mod_type_vehicle, number);
+
+    return place >= 0 && catalog->entries[place].mod[0] != 0 ? &catalog->entries[place] : NULL;
+}
+
 int vehicle_catalog_find(const VehicleCatalog *catalog, const char *mod, const char *name)
 {
     const ModTable table = table_of(catalog);
-    const int at = mod_table_find(&table, mod, name);
 
-    return at >= 0 ? CONTENT_OBJECT_TYPES_BASE + at : -1;
+    return mod_table_number(&table, mod, name);
 }

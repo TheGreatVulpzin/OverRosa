@@ -17,12 +17,12 @@ const BulletCatalog *item_mods_bullets(void);
 /* The number of "<mod id>:<name>" in the table, or -1. */
 int item_mods_find(const char *mod, const char *name);
 
-/* The draw code of a new item type: the number in the registry of models and textures, or -1 for a type of the base, a
+/* The draw code of an item type with a record: the number in the registry of models and textures, or -1 for a type with no record, a
  * type with no such file, or a number that the registry does not hold. */
 int item_mods_model(int type);
 int item_mods_texture(int type);
 
-/* The record of a new item type and the id of its mod, or NULL for a type of the base. */
+/* The record of an item type and the id of its mod, or NULL. A type of the base has a record only when a patch changed it, and its mod is "overrosa". */
 const ItemCatalogEntry *item_mods_entry(int type);
 
 /* The place of the magazine in a gun, in the axes of the gun (point.magazine), or NULL for a gun that uses the place of the base. */

@@ -30,6 +30,15 @@ This file is for the people who take the host module of OverRosa into a server (
 
 What the server must do: take the new files, remove `host_sources`, and use the new calls. A server that gave a mod to the clients with only `item_catalog_build` must now read `catalog.records->server`. The game packets did not change.
 
+### The things of the game can change (2026-12-25)
+
+- A mod can have a patch for an item, a bullet or a vehicle of the game (`patch=overrosa:ak47`), and a record can start from one (`parent=overrosa:ak47`). The records file then has a section `[overrosa:ak47]` with the number of the game (0 for the AK-47).
+- New file in `src/common`: `game_records.c` and `game_records.h`. The catalogs have more places: the things of the game come after the ones of the mods (`mod_type_number`, `mod_type_place`). `count` still counts only the places of the mods. `item_catalog_entry(catalog, number)` and the same call for a bullet and a vehicle give the record of a type number, or NULL.
+- `item_catalog_find` and `vehicle_catalog_find` take the id `overrosa`, so `host_content_item(content, "overrosa:ak47")` returns 0.
+- New key `gun.recoil`. The model of an item can be a model of the game (`model=overrosa:ak47`).
+
+What the server must do: take the new files. A server with its own game code must also put the records of the numbers below `CONTENT_ITEM_TYPES_BASE`, `CONTENT_BULLET_TYPES_BASE` and `CONTENT_GAME_VEHICLES` in its tables, keep the old values, and look at `shop` for the rows of its stores. `item_mods.c`, `vehicle_mods.c` and `economy.c` show how. Without this, the clients show a value that the server does not use.
+
 ### The needs, the order and the options of a mod (2026-12-25)
 
 - `host_scan` reads `requires`, `optional`, `after` and `conflicts` of `mod.ini`. A mod whose need is missing or too old is left out with an issue. The mods of the catalog, and so of the offer, come in the order of their needs. The numbers of the records follow this order, so the game server must read the mods in the order of the catalog (`HostCatalog.records` has them in this order).

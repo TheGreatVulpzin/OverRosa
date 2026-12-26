@@ -83,6 +83,50 @@ static float extent(const ObjectType *t)
     return high - low;
 }
 
+/* A patch of every vehicle of the game that changes no value, and then one that changes some. */
+static void test_game_things(void)
+{
+    static ObjectType before[CONTENT_GAME_VEHICLES];
+    static char text[4096];
+    const char *ids[1] = {"same"};
+    size_t used = 0;
+    int i, row, towns = 0, trucks = 0, mine;
+
+    memset(sr_objecttypes, 0, sizeof sr_objecttypes[0] * 16);
+    setupobjecttypes();
+    memcpy(before, sr_objecttypes, sizeof before);
+    for (i = 0; i < CONTENT_GAME_VEHICLES; i++)
+        used += (size_t)snprintf(text + used, sizeof text - used, "[p%d]\ntype=patch\npatch=overrosa:%s\nx.same=1\n", i, mod_game_name(MOD_TARGET_VEHICLE, i));
+    make_mod("same", "all.ini", text);
+    asset_mods_set(ids, 1);
+    check("a patch adds no vehicle", vehicle_mods_reload() == 0 && mod_files_build()->issues.count == 0);
+    for (i = 0; i < CONTENT_GAME_VEHICLES; i++)
+        if (vehicle_mods_entry(i) == NULL || memcmp(&before[i], &sr_objecttypes[i], sizeof before[i]) != 0) {
+            printf("FAIL: game_records.c and vehicle_types.c differ for %s\n", mod_game_name(MOD_TARGET_VEHICLE, i));
+            failures++;
+        }
+    make_mod("same", "all.ini",
+             "[no_town]\ntype=patch\npatch=overrosa:town\nshop=none\nmass*=2\n[truck]\ntype=patch\npatch=overrosa:truck\nshop=overrosa:cars\nprice=5\ntraffic=1\n"
+             "[mine]\ntype=vehicle\nparent=overrosa:town\n");
+    asset_mods_set(ids, 1);
+    check("one new vehicle and two that change", vehicle_mods_reload() == 1 && mod_files_build()->count == 3);
+    mine = vehicle_mods_find("same", "mine");
+    check("the changes are in the table", sr_objecttypes[0].mass == 2000.0f && sr_objecttypes[9].price == 5 && sr_objecttypes[mine].mass == 2000.0f &&
+                                              sr_objecttypes[0].num_particles == before[0].num_particles && vehicle_mods_traffic_type(0) == 9);
+    sr_data_city.num_buildings = 1;
+    sr_data_city.building_type = 2;
+    sr_data_city.shop_count = 0;
+    economy_carmarket();
+    for (row = 0; row < sr_data_city.shop_count; row++) {
+        towns += sr_data_city.shop_rows[row * 3] == 0;
+        trucks += sr_data_city.shop_rows[row * 3] == 9 && sr_data_city.shop_rows[row * 3 + 1] == 5;
+    }
+    check("the market follows the patches", towns == 0 && trucks == 1 && sr_data_city.shop_count == 9);
+    asset_mods_set(ids, 0);
+    vehicle_mods_reload();
+    check("the vehicles of the game come back", memcmp(before, sr_objecttypes, sizeof before) == 0 && vehicle_mods_entry(0) == NULL);
+}
+
 static void test_reload(void)
 {
     const char *ids[1] = {"garage"};
@@ -432,6 +476,7 @@ int main(void)
     _mkdir("overrosa");
     _mkdir("overrosa/mods");
     test_reload();
+    test_game_things();
     test_keys();
     test_custom();
     test_trailer();

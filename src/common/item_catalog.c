@@ -26,12 +26,18 @@ int item_catalog_build(ItemCatalog *catalog, const char *text, size_t length)
     return catalog->count;
 }
 
+const ItemCatalogEntry *item_catalog_entry(const ItemCatalog *catalog, int number)
+{
+    const int place = mod_type_place(&mod_type_item, number);
+
+    return place >= 0 && catalog->entries[place].mod[0] != 0 ? &catalog->entries[place] : NULL;
+}
+
 int item_catalog_find(const ItemCatalog *catalog, const char *mod, const char *name)
 {
     const ModTable table = table_of(catalog);
-    const int at = mod_table_find(&table, mod, name);
 
-    return at >= 0 ? CONTENT_ITEM_TYPES_BASE + at : -1;
+    return mod_table_number(&table, mod, name);
 }
 
 int item_catalog_resolve(const ItemCatalog *catalog, const char *mod, const char *ref)
@@ -40,5 +46,5 @@ int item_catalog_resolve(const ItemCatalog *catalog, const char *mod, const char
 
     if (!mod_ref_split(ref, mod, other, name, sizeof other))
         return -1;
-    return strcmp(other, MOD_GAME) == 0 ? mod_game_find(MOD_TARGET_ITEM, name) : item_catalog_find(catalog, other, name);
+    return item_catalog_find(catalog, other, name);
 }

@@ -62,6 +62,7 @@ static const Row rows[] = {
     {"item", "gun.bullet_speed", THING "gun.bullet=overrosa:ak47_bullet\n", "", "gun.bullet_speed=600m/s\n"},
     {"item", "gun.fire_delay", GUN, "", "gun.fire_delay=6\n"},
     {"item", "gun.spread", GUN, "", "gun.spread=0.1\n"},
+    {"item", "gun.recoil", GUN, "", "gun.recoil=3\n"},
     {"item", "<event>_effect", GUN, "", "fire_effect=overrosa:casing\n"},
     {"item", "point.<name>", THING, "", "point.grip=0,0.1,0\n"},
     {"item", "price", THING, "", "price=9\n"},

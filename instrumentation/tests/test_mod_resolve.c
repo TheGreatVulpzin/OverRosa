@@ -197,7 +197,7 @@ static void test_parent(void)
     run_one("[rifle]\n" THING "[b]\ntype=item\nparent=rifl\nmass=2\n[c]\ntype=item\nparent=overrosa:ak47\n[d]\ntype=item\nparent=none\n[e]\ntype=item\nparent=bad\n"
             "[bad]\n" THING "mass=2\n");
     check("a parent that is not there", has(&resolved->issues, "[b] parent: item \"rifl\" not found, did you mean \"rifle\"?"));
-    check("a thing of the game with no record", has(&resolved->issues, "[c] parent: a thing of the game cannot be a parent of this type yet"));
+    check("a thing of the game with no record", has(&resolved->issues, "[c] parent: item \"overrosa:ak47\" cannot be a parent"));
     check("parent=none", has(&resolved->issues, "[d] parent: invalid value \"none\""));
     check("a bad parent takes the child with one message", resolved->issues.count == 4 && resolved->count == 1);
 
@@ -248,7 +248,7 @@ static void test_patch(void)
     check("a key that the type does not have", has(&resolved->issues, "[p5] unknown key \"mas\", did you mean \"mass\"?"));
     check("+= on a text", has(&resolved->issues, "[p6] model: += requires a number or a list"));
     check("a patch with no target", has(&resolved->issues, "[p7] missing key \"patch\""));
-    check("a thing of the game with no record", has(&resolved->issues, "[p8] patch: a thing of the game cannot change yet"));
+    check("a thing of the game with no record", has(&resolved->issues, "[p8] patch: item \"overrosa:ak47\" cannot be changed"));
     check("a thing of a mod that is not there", has(&resolved->issues, "[p9] patch: thing \"other:gun\" not found"));
 
     run_one("[gun]\n" THING "[gun]\ntype=effect\nsound=x\n[p]\ntype=patch\npatch=gun\n");
@@ -270,6 +270,21 @@ static void test_game(void)
     run_with(game);
     check("a patch of the game", clean() && is("overrosa", "ak47", "price", "250") && is("overrosa", "ak47", "fire_effect", "a:bang"));
     check("only a thing that changed is there, and it is first", resolved->count == 2 && strcmp(resolved->records[0].name, "ak47") == 0 && resolved->records[0].source == -1);
+    clear();
+    add("id=a\nversion=1.0\n", "[no]\ntype=patch\npatch=overrosa:ak47\nremove=yes\n[wrong]\ntype=patch\npatch=overrosa:m16\ntemplate=yes\n");
+    run_with(game);
+    check("a thing of the game cannot go away", resolved->count == 0 && has(&resolved->issues, "[no] remove: a thing of the game cannot be removed"));
+    clear();
+    add("id=a\nversion=1.0\n", "[guns]\ntype=tag\nmembers=overrosa:ak47, mine\n[mine]\ntype=item\nparent=overrosa:ak47\n[heavy]\ntype=patch\npatch=#guns\nmass*=2\n");
+    run_with(game);
+    check("a group with a thing of the game and its child", clean() && resolved->count == 2 && is("overrosa", "ak47", "mass", "8") && is("a", "mine", "mass", "8"));
+    clear();
+    add("id=a\nversion=1.0\n", "[slow]\ntype=patch\npatch=overrosa:town\nmass*=2\nparent=overrosa:limo\n[mine]\ntype=vehicle\nparent=overrosa:town\n"
+                               "[other]\ntype=vehicle\nparent=overrosa:van\n[body]\ntype=vehicle\nparent=overrosa:plane\n");
+    run_with("[town]\ntype=vehicle\nparent=overrosa:town\nmass=1000\n");
+    check("a vehicle of the game with a patch", is("overrosa", "town", "mass", "2000") && is("overrosa", "town", "parent", "overrosa:limo"));
+    check("a child takes the patch of a vehicle of the game", is("a", "mine", "mass", "2000") && is("a", "mine", "parent", "overrosa:limo"));
+    check("a vehicle with no record stays a value", is("a", "other", "parent", "overrosa:van") && has(&resolved->issues, "[body] parent: invalid value"));
 }
 
 static void test_groups(void)

@@ -106,8 +106,9 @@ static void event_shot(const Event *event)
     /* The type comes from the server. createbullet takes the first type for a number that the tables do not hold. */
     int bullet = event->param;
 #ifdef SR_OVERROSA_TABLES
-    /* The event has 4 bits for the bullet, too few for the bullets of the mods. The item gives the number. */
-    if (item->type >= CONTENT_ITEM_TYPES_BASE && item->type < SR_ITEMTYPE_CAPACITY)
+    /* The event has 4 bits for the bullet, too few for the bullets of the mods. The item gives the number. A type of the game does
+     * so only when a mod changed it. */
+    if ((item->type >= CONTENT_ITEM_TYPES_BASE && item->type < SR_ITEMTYPE_CAPACITY) || item_mods_entry(item->type) != NULL)
         bullet = sr_itemtypes[item->type].bullet_type;
 #endif
     if (!sr_server)

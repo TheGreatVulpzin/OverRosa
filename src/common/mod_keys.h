@@ -92,6 +92,9 @@ typedef struct ModType {
     int max_sections; /* of one file */
     int max_records;  /* of all the mods together */
     int first_number; /* the number of the first record of a mod in the packets and in the file of the records */
+    /* The things of the game that a patch can change: the names of this kind with the numbers 0 to game_count - 1. No name for 0. */
+    ModTarget game;
+    int game_count;
     const ModKeyGroup *groups;
     int group_count;
     /* The rules between keys, after the last key of a section. Return 1, or 0 with a text in "why". May be NULL. */

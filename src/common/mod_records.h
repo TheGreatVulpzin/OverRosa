@@ -66,23 +66,33 @@ typedef int (*ModReadFn)(void *context, const char *file, char *buffer, size_t s
 #define MOD_RECORDS_FORMAT 1
 #define MOD_RECORDS_NAME "records.ini"
 
-/* The entries of a catalog. Every entry is a struct with "char mod[MOD_NAME_SIZE]" first and then the record. The place of an entry is its number
- * less the first number of the type. An entry with an empty "mod" holds nothing: the text has no record with that number. */
+/* The entries of a catalog. Every entry is a struct with "char mod[MOD_NAME_SIZE]" first and then the record. The place of a thing of a mod is its
+ * number less the first number of the type. The things of the game that a patch changed come after the last place of the mods. An entry with an
+ * empty "mod" holds nothing: the text has no record with that number. */
 typedef struct ModTable {
     const ModType *type;
-    void *entries; /* room for type->max_records */
+    void *entries; /* room for mod_type_places(type) */
     size_t entry_size;
     size_t record_at; /* the place of the record in an entry */
-    int count;        /* one more than the last place that holds a record */
+    int count;        /* one more than the last place that holds a record of a mod */
     int issue_count;
     char (*issues)[MOD_TABLE_ISSUE_SIZE]; /* room for MOD_TABLE_ISSUES */
 } ModTable;
+
+/* All the places of a table: type->max_records for the mods, and then type->game_count for the game. */
+int mod_type_places(const ModType *type);
+/* The number of a place, and the place of a number or -1. */
+int mod_type_number(const ModType *type, int place);
+int mod_type_place(const ModType *type, int number);
+
+/* The number of the thing <mod>:<name> (no case), or -1. A thing of the game always has its number, also when no patch changed it. */
+int mod_table_number(const ModTable *table, const char *mod, const char *name);
 
 /* Fill a table from a records file. No text gives an empty table. A record that cannot be read is an issue, and the stand-in of its type takes its
  * place. Return "count". */
 int mod_table_read(ModTable *table, const char *text, size_t length);
 
-/* The place of the record <mod>:<name> (no case), or -1. */
+/* The place of the record <mod>:<name> of a mod (no case), or -1. */
 int mod_table_find(const ModTable *table, const char *mod, const char *name);
 
 #endif /* SR_MOD_RECORDS_H */

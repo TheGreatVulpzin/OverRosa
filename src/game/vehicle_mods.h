@@ -11,6 +11,9 @@ int vehicle_mods_reload(void);
 /* The catalog of the last reload. */
 const VehicleCatalog *vehicle_mods_catalog(void);
 
+/* The record of a vehicle type, or NULL. A type of the base has a record only when a patch changed it, and its mod is "overrosa". */
+const VehicleCatalogEntry *vehicle_mods_entry(int type);
+
 /* The registry number of the model or of the texture that a vehicle type names, or -1 when it names none or the file is not
  * there. The draw code uses the model in place of the one that the game makes from the particles. */
 int vehicle_mods_model(int type);

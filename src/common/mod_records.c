@@ -1,6 +1,7 @@
 /* The one reader of the records of a mod. See mod_records.h. */
 #include "mod_records.h"
 
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -298,6 +299,37 @@ static char *entry_at(const ModTable *table, int number)
     return (char *)table->entries + (size_t)number * table->entry_size;
 }
 
+int mod_type_places(const ModType *type)
+{
+    return type->max_records + type->game_count;
+}
+
+int mod_type_number(const ModType *type, int place)
+{
+    return place < type->max_records ? type->first_number + place : place - type->max_records;
+}
+
+int mod_type_place(const ModType *type, int number)
+{
+    if (number >= 0 && number < type->game_count)
+        return type->max_records + number;
+    return number >= type->first_number && number < type->first_number + type->max_records ? number - type->first_number : -1;
+}
+
+int mod_table_number(const ModTable *table, const char *mod, const char *name)
+{
+    int number;
+
+    if (mod == NULL || name == NULL)
+        return -1;
+    if (mod_name_equal(mod, MOD_GAME)) {
+        number = mod_game_find(table->type->game, name);
+        return number < table->type->game_count ? number : -1;
+    }
+    number = mod_table_find(table, mod, name);
+    return number >= 0 ? table->type->first_number + number : -1;
+}
+
 static void note(ModTable *table, int line, const char *section, const char *text)
 {
     if (table->issue_count < MOD_TABLE_ISSUES) {
@@ -397,8 +429,7 @@ static int flat_number(Flat *f, const ModLine *line)
     if (value == NULL || !mod_name_equal(text, "number"))
         return 0;
     number = strtol(value, &end, 10);
-    if (f->has_number || value[0] < '0' || value[0] > '9' || *end != 0 || number < type->first_number ||
-        number >= type->first_number + type->max_records) {
+    if (f->has_number || value[0] < '0' || value[0] > '9' || *end != 0 || number > INT_MAX || mod_type_place(type, (int)number) < 0) {
         message_range(expected, sizeof expected, type->first_number, type->first_number + type->max_records - 1, 1);
         message_value(why, sizeof why, "number", value, expected);
         note(f->table, line->number, f->shown, why);
@@ -434,7 +465,8 @@ static void flat_close(Flat *f)
     Reader *r = &f->reader;
     ModTable *table = f->table;
     const ModType *type = r->type;
-    int start = 0, room = type->max_records;
+    const int game = mod_name_equal(f->mod, MOD_GAME);
+    int start = 0, room = type->max_records, place;
     char *entry;
 
     if (!r->open)
@@ -447,26 +479,32 @@ static void flat_close(Flat *f)
     finish(r);
     if (r->added == 0) {
         note(table, f->first.line, f->shown, f->first.text);
-        flat_stand_in(f);
+        /* A thing of the game stays as it is. */
+        if (!game)
+            flat_stand_in(f);
         if (r->added == 0)
             return;
     }
-    f->number -= type->first_number;
-    if (type->room != NULL)
+    place = mod_type_place(type, f->number);
+    if (game) {
+        start = mod_type_place(type, mod_table_number(table, f->mod, f->name));
+        room = 1;
+    } else if (type->room != NULL) {
         type->room(r->record, &start, &room);
-    entry = entry_at(table, f->number);
-    if (f->number < start || f->number >= start + room) {
+    }
+    entry = entry_at(table, place);
+    if (start < 0 || place < start || place >= start + room) {
         note(table, r->line, f->shown, "number: not a number of this kind of record");
         return;
     }
-    if (entry[0] != 0 || mod_table_find(table, f->mod, f->name) >= 0) {
+    if (entry[0] != 0 || (!game && mod_table_find(table, f->mod, f->name) >= 0)) {
         note(table, r->line, f->shown, entry[0] != 0 ? "number: another record already has it" : "duplicate section name");
         return;
     }
     strcpy(entry, f->mod);
     memcpy(entry + table->record_at, r->record, type->record_size);
-    if (f->number >= table->count)
-        table->count = f->number + 1;
+    if (!game && place >= table->count)
+        table->count = place + 1;
 }
 
 int mod_table_read(ModTable *table, const char *text, size_t length)
@@ -476,7 +514,7 @@ int mod_table_read(ModTable *table, const char *text, size_t length)
     ModLine line;
     Flat f = {0};
 
-    memset(table->entries, 0, (size_t)type->max_records * table->entry_size);
+    memset(table->entries, 0, (size_t)mod_type_places(type) * table->entry_size);
     table->count = table->issue_count = 0;
     if (text == NULL || length == 0)
         return 0;

@@ -4,7 +4,7 @@
 
 void __cdecl buildframelist(void);
 
-/* The model of an item type: the model list for the 27 types of the base, the registry for a type that a mod adds. */
+/* The model of an item type: the one of its record, or the model list for a type of the base with no record. */
 int frame_item_model(int type);
 
 #endif /* CL_RENDER_FRAME_LIST_H */

@@ -13,15 +13,16 @@ const ModKey mod_part_sale[2] = {
      .help = "The shops that sell it"},
 };
 
-const ModKey mod_part_gun[4] = {
+const ModKey mod_part_gun[5] = {
     {"gun.bullet", MOD_KEY_NAME, MOD_UNIT_NONE, GUN(bullet), .target = MOD_TARGET_BULLET, .help = "The bullet. This key makes the item a gun"},
     {"gun.bullet_speed", MOD_KEY_NUMBER, MOD_UNIT_SPEED, GUN(bullet_speed), .min = 0, .max = 100, .help = "The speed of the bullet"},
     {"gun.fire_delay", MOD_KEY_TIME, MOD_UNIT_TIME, GUN(fire_delay), .min = 0, .max = 600, .help = "The time between two shots"},
     {"gun.spread", MOD_KEY_NUMBER, MOD_UNIT_NONE, GUN(spread), .min = 0, .max = 1, .help = "How far a shot can go from the line"},
+    {"gun.recoil", MOD_KEY_NUMBER, MOD_UNIT_NONE, GUN(recoil), .min = 0, .max = 10, .standard = "1", .help = "The push on the gun. 1 is normal"},
 };
 
 const ModKey mod_part_wheel[5] = {
-    {"wheel.model", MOD_KEY_FILE, MOD_UNIT_NONE, WHEEL(model), .target = MOD_TARGET_MODEL, .help = "The model of each wheel"},
+    {"wheel.model", MOD_KEY_FILE, MOD_UNIT_NONE, WHEEL(model), .target = MOD_TARGET_MODEL, .help = "The model of each wheel. It keeps the size of its file"},
     {"wheel.texture", MOD_KEY_FILE, MOD_UNIT_NONE, WHEEL(texture), .target = MOD_TARGET_TEXTURE, .help = "The picture of each wheel"},
     {"wheel.mass", MOD_KEY_NUMBER, MOD_UNIT_MASS, WHEEL(mass), .min = 4, .max = 200, .help = "The weight of one wheel"},
     {"wheel.radius", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, WHEEL(radius), .min = 0.2, .max = 1, .help = "The size of a wheel"},

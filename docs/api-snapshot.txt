@@ -19,6 +19,7 @@ src/common/content_limits.h :: define CONTENT_DOWNLOAD_THREADS :: #define CONTEN
 src/common/content_limits.h :: define CONTENT_EFFECTS_PER_SECOND :: #define CONTENT_EFFECTS_PER_SECOND 20
 src/common/content_limits.h :: define CONTENT_FILE_BYTES :: #define CONTENT_FILE_BYTES (16u * 1024u * 1024u)
 src/common/content_limits.h :: define CONTENT_FOLDER_ENTRIES :: #define CONTENT_FOLDER_ENTRIES 65536
+src/common/content_limits.h :: define CONTENT_GAME_VEHICLES :: #define CONTENT_GAME_VEHICLES 11
 src/common/content_limits.h :: define CONTENT_HUMANS :: #define CONTENT_HUMANS 1023
 src/common/content_limits.h :: define CONTENT_HUMANS_BASE :: #define CONTENT_HUMANS_BASE 512
 src/common/content_limits.h :: define CONTENT_HUMAN_MODELS_BASE :: #define CONTENT_HUMAN_MODELS_BASE 256

@@ -15,7 +15,7 @@ ItemType.name = item: title
 ItemType.muzzle = item: point.<name>
 ItemType.grip = item: point.<name>
 ItemType.pad_0060 ! padding
-ItemType.recoil ! planned: gun.recoil. Today computed from the bullet mass and gun.bullet_speed
+ItemType.recoil = item: gun.recoil
 ItemType.shape ! engine only: the client draws the base items from it, a mod item has a model
 ItemType.size = item: size
 ItemType.inv_inertia ! computed from size

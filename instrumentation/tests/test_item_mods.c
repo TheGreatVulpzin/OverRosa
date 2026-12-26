@@ -21,6 +21,7 @@
 #include "effect_mods.h"
 #include "humans.h"
 #include "item_mods.h"
+#include "mod_files.h"
 #include "items.h"
 #include "player.h"
 #include "sr_os.h"
@@ -132,6 +133,85 @@ static void test_mount(int gun, int magazine)
     check("a gun of the base holds a magazine of a mod below its center", sr_items[1].pos.x == 10.0f && sr_items[1].pos.y == 4.9375f && sr_items[1].pos.z == 10.0f);
     check("a magazine of the base sits below the center", sr_items[2].pos.x == 10.0f && sr_items[2].pos.y == 4.9375f && sr_items[2].pos.z == 10.0f);
     memcpy(sr_items, saved, sizeof saved);
+}
+
+/* A patch of every item and every bullet of the game that changes no value: the key of a script is not a value of the game. */
+static void test_same_values(void)
+{
+    static ItemType items_before[NUM_ITEM_TYPES];
+    static char text[8192];
+    BulletType bullets_before[BULLET_TYPES_BASE];
+    const char *ids[1] = {"same"};
+    size_t used = 0;
+    int i;
+
+    setupbullettypes();
+    setupitemtypes();
+    memcpy(items_before, sr_itemtypes, sizeof items_before);
+    memcpy(bullets_before, g_bullettypes, sizeof bullets_before);
+    for (i = 0; i < NUM_ITEM_TYPES + BULLET_TYPES_BASE; i++)
+        used += (size_t)snprintf(text + used, sizeof text - used, "[p%d]\ntype=patch\npatch=overrosa:%s\nx.same=1\n", i,
+                                 i < NUM_ITEM_TYPES ? mod_game_name(MOD_TARGET_ITEM, i) : mod_game_name(MOD_TARGET_BULLET, i - NUM_ITEM_TYPES));
+    make_mod("same", "all.ini", text);
+    asset_mods_set(ids, 1);
+    check("a patch adds no type", item_mods_reload() == 0 && mod_files_build()->issues.count == 0);
+    for (i = 0; i < NUM_ITEM_TYPES; i++)
+        if (item_mods_entry(i) == NULL || memcmp(&items_before[i], &sr_itemtypes[i], sizeof items_before[i]) != 0) {
+            printf("FAIL: game_records.c and item_types.c differ for %s\n", mod_game_name(MOD_TARGET_ITEM, i));
+            failures++;
+        }
+    check("game_records.c has the bullets of bullets.c", item_mods_bullets()->entries[CONTENT_NEW_BULLET_TYPES].mod[0] != 0 &&
+                                                            memcmp(bullets_before, g_bullettypes, sizeof bullets_before) == 0);
+    sr_data_city.num_buildings = 1;
+    sr_data_city.building_type = 7;
+    economy_gunmarket();
+    check("the gun store has the same rows", sr_data_city.shop_count == 10 && sr_data_city.shop_rows[0] == 6 && sr_data_city.shop_rows[27] == 5);
+    asset_mods_set(ids, 0);
+    item_mods_reload();
+}
+
+/* A mod that changes the game: a patch of a gun, of its magazine and of a bullet, and a gun that starts from one of the game. */
+static void test_game_things(void)
+{
+    static ItemType before[NUM_ITEM_TYPES];
+    BulletType bullets_before[BULLET_TYPES_BASE];
+    const char *ids[1] = {"balance"};
+    int golden, row, sold = 0;
+
+    memcpy(before, sr_itemtypes, sizeof before);
+    memcpy(bullets_before, g_bullettypes, sizeof bullets_before);
+    make_mod("balance", "all.ini",
+             "[ak]\ntype=patch\npatch=overrosa:ak47\nprice*=2\ngun.fire_delay=6\ngun.bullet=nail\nfire_effect=pop\n"
+             "[no_m16]\ntype=patch\npatch=overrosa:m16\nshop=none\n"
+             "[bandage]\ntype=patch\npatch=overrosa:bandage\nshop=overrosa:guns\n"
+             "[mags]\ntype=patch\npatch=overrosa:9mm_magazine\nfits_in+=golden\n"
+             "[light]\ntype=patch\npatch=overrosa:9mm_bullet\nmass*=0.5\n"
+             "[golden]\ntype=item\nparent=overrosa:9mm\ntitle=Golden 9mm\nprice=5\n"
+             "[pop]\ntype=effect\nsound=pop\n[nail]\ntype=bullet\nmass=0.02\ndrag=0.004\ncaliber=0.008\nlength=0.03\n");
+    asset_mods_set(ids, 1);
+    check("one new type and four that change", item_mods_reload() == 1 && mod_files_build()->issues.count == 0 && mod_files_build()->count == 8);
+    golden = item_mods_find("balance", "golden");
+    check("a patch changes a gun of the game", sr_itemtypes[ITEM_AK47].price == 1000 && sr_itemtypes[ITEM_AK47].fire_delay == 6 &&
+                                                   sr_itemtypes[ITEM_AK47].bullet_type == BULLET_TYPES_BASE);
+    check("the values with no key stay", sr_itemtypes[ITEM_AK47].client_param == 90 && sr_itemtypes[ITEM_AK47].shape[1] == 0.5f &&
+                                             strcmp(sr_itemtypes[ITEM_AK47].name, "AK-47") == 0);
+    check("a gun of the game has an event of a mod", effect_mods_reload() == 1 && effect_mods_item_event(ITEM_AK47, "fire") == 0 &&
+                                                         effect_mods_item_event(ITEM_MP5, "fire") == EFFECT_NOT_SET);
+    check("a child has the values and the model of its parent", golden == CONTENT_ITEM_TYPES_BASE && sr_itemtypes[golden].one_handed == 1 &&
+                                                                    sr_itemtypes[golden].bullet_type == 2 && sr_itemtypes[golden].price == 5 &&
+                                                                    sr_itemtypes[golden].grip.y == -0.125f && strcmp(item_mods_entry(golden)->record.model, "overrosa:9mm") == 0);
+    check("a magazine of the game fits in the child", sr_itemtypes[ITEM_9MM_MAGAZINE].fits_in[golden] == 1 && sr_itemtypes[ITEM_9MM_MAGAZINE].fits_in[ITEM_9MM] == 1);
+    check("a gun follows its bullet", g_bullettypes[2].mass == 0.004f && fabsf(sr_itemtypes[ITEM_MP5].recoil - before[ITEM_MP5].recoil * 0.5f) < 1e-6f &&
+                                          fabsf(sr_itemtypes[golden].recoil - before[ITEM_9MM].recoil * 0.5f) < 1e-6f);
+    economy_gunmarket();
+    for (row = 0; row < sr_data_city.shop_count; row++)
+        sold |= sr_data_city.shop_rows[row * 3] == ITEM_M16 ? 1 : sr_data_city.shop_rows[row * 3] == ITEM_BANDAGE ? 2 : 0;
+    check("a patch takes a gun out of the store and puts a bandage in", sold == 2 && sr_data_city.shop_count == 10);
+    asset_mods_set(ids, 0);
+    item_mods_reload();
+    effect_mods_reload();
+    check("the game comes back", memcmp(before, sr_itemtypes, sizeof before) == 0 && memcmp(bullets_before, g_bullettypes, sizeof bullets_before) == 0 &&
+                                     item_mods_entry(ITEM_AK47) == NULL && sr_itemtypes[golden].name[0] == 0);
 }
 
 static void test_reload(void)
@@ -659,6 +739,8 @@ int main(void)
     _mkdir("overrosa");
     _mkdir("overrosa/mods");
     test_reload();
+    test_same_values();
+    test_game_things();
     test_labels();
     test_play();
     if (failures == 0)

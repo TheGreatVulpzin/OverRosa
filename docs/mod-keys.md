@@ -65,7 +65,7 @@ A patch takes each key of the thing that it changes, with `=`, `*=`, `+=` and `-
 | Key | Value | Meaning |
 | --- | --- | --- |
 | `patch` | name, `#tag`, **needed** | The thing, or the group, that changes |
-| `remove` | yes, no | Takes the thing away |
+| `remove` | yes, no | Takes the thing away. A thing of the game stays. Use `shop=none` for it |
 | `if_missing` | error, skip | What to do when the thing does not exist. The default is `error` |
 
 ### `type=tag`
@@ -864,7 +864,7 @@ On: vehicle.
 
 | Key | Value | Meaning |
 | --- | --- | --- |
-| `wheel.model`, `wheel.texture` | name | The look |
+| `wheel.model`, `wheel.texture` | name | The look. The model keeps the size of its file, and the wheel of the game takes the size of `wheel.radius` |
 | `wheel.mass` | kg, 4..200 | The weight |
 | `wheel.radius` | m, 0.2..1 | The size |
 | `wheel.ride_height` | m, -1..1 | How high the body is |

@@ -6,6 +6,7 @@
 #include "../common/wire.h"
 #include "setup/game_packets.h"
 #include "setup/scene_packets.h"
+#include "render/frame_list.h"
 #include "textures/vehicle_models.h"
 #include "setup/scene_text.h"
 /* The width of the item type in the packets (net/packet.h). */
@@ -91,6 +92,19 @@ static int modregistry(void)
             !consent_assert("content-item", strcmp(sr_data_itemtype[knife].name, "smoke_knife") == 0 && sr_data_itemtype[knife].price == 0)) return 0;
     }
 
+    /* A patch of a gun and of a car of the game, and a gun that starts from one of the game. */
+    {
+        const int gold = item_mods_find("smoke.reg", "smoke_gold");
+
+        if (!consent_assert("game-item-changed", sr_data_itemtype[0].fire_delay == 6 && strcmp(sr_data_itemtype[0].name, "AK-47") == 0 &&
+                                                     sr_data_itemtype[0].client_param == 90) ||
+            !consent_assert("game-car-changed", sr_data_objecttype[0].mass == 2000.0f && cl_data_model[vehicle_model_of(0)].num_windows > 0) ||
+            !consent_assert("game-item-child", gold == CONTENT_ITEM_TYPES_BASE + 3 && sr_data_itemtype[gold].is_gun == 1 &&
+                                                   sr_data_itemtype[gold].bullet_type == 2 && strcmp(sr_data_itemtype[gold].name, "Smoke Gold") == 0) ||
+            !consent_assert("game-item-look", frame_item_model(gold) == sr_data_modellist.item[10] && frame_item_model(0) == sr_data_modellist.item[0]))
+            return 0;
+    }
+
     /* The server sends the welcome a short time after the first game packet of the client. */
     if (!wait_screen(registry_welcomed, 1, 0, 30000, "welcome packets of the server") || !shot("welcome")) return 0;
     if (!consent_assert("registry-packet-sound", stats->last_sound == sound) ||
@@ -124,6 +138,7 @@ static int modregistry(void)
            consent_assert("items-gone", item_mods_find("smoke.reg", "smoke_gun") == -1 && sr_data_itemtype[gun].name[0] == 0) &&
            consent_assert("content-gone", vehicle_mods_find("smoke.reg", "smoke_car") == -1 &&
                                               sr_data_objecttype[CONTENT_OBJECT_TYPES_BASE].name[0] == 0) &&
+           consent_assert("game-back", sr_data_itemtype[0].fire_delay == 8 && sr_data_objecttype[0].mass == 1000.0f) &&
            consent_assert("registry-widgets-gone", game_packets_widget_count() == 0) &&
            consent_assert("scene-gone", scene_stats()->looks_active == 0 && scene_stats()->markers_active == 0 && scene_stats()->tags_active == 0 && scene_text_stats()->title_active == 0 &&
                                             scene_text_stats()->toasts_active == 0 &&

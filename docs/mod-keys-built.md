@@ -13,7 +13,7 @@ An item: a gun, a magazine or a thing for the hands.
 | `title` | 1 to 31 printable ASCII characters |  | both | The name that a player sees. With no key it is the name of the section |
 | `mass` | a mass from 0.001kg to 1000kg | needed | both | The weight |
 | `size` | three numbers x, y, z from 0.001m to 32m | needed | both | Width, height, length |
-| `model` | a file name with no space, folder or extension |  | both | The model |
+| `model` | a file name with no space, folder or extension or overrosa:name |  | both | The model. A model of the game also brings its picture |
 | `texture` | a file name with no space, folder or extension |  | both | The picture of the model |
 | `hold_type` | rifle or pistol | rifle | both | How the hands hold a gun: two hands or one hand |
 | `ammo` | a whole number from 0 to 1000 |  | both | The rounds of a magazine |
@@ -22,6 +22,7 @@ An item: a gun, a magazine or a thing for the hands.
 | `gun.bullet_speed` | a speed from 0m/s to 6000m/s |  | both | The speed of the bullet |
 | `gun.fire_delay` | a time from 0s to 10s |  | both | The time between two shots |
 | `gun.spread` | a number from 0 to 1 |  | both | How far a shot can go from the line |
+| `gun.recoil` | a number from 0 to 10 | 1 | both | The push on the gun. 1 is normal |
 | `<event>_effect` | effect name, mod:name, overrosa:name or none |  | both | The effect that starts when the event happens |
 | `point.<name>` | three numbers x, y, z from -32m to 32m |  | both | A place on the thing, from its center: right, up, back |
 | `price` | a whole number from 0 to 1000000 |  | server | The price in each shop |
@@ -56,7 +57,7 @@ A car, a trailer or a thing that the physics moves.
 | `s<n>` | three numbers x, y, z from -16 to 16 |  | both | overrosa:custom: a seat |
 | `traffic` | a whole number from 0 to 100 |  | server | How often the traffic uses it, next to the other vehicles of the mods. 0 is never |
 | `drive.power` | a number from 0.1 to 4 |  | both | The engine. 1 is the engine of a normal car |
-| `wheel.model` | a file name with no space, folder or extension |  | both | The model of each wheel |
+| `wheel.model` | a file name with no space, folder or extension |  | both | The model of each wheel. It keeps the size of its file |
 | `wheel.texture` | a file name with no space, folder or extension |  | both | The picture of each wheel |
 | `wheel.mass` | a mass from 4kg to 200kg |  | both | The weight of one wheel |
 | `wheel.radius` | a length from 0.2m to 1m |  | both | The size of a wheel |
@@ -104,7 +105,7 @@ A thing that shows, sounds or flies.
 | `sound_pitch` | a number from 0.25 to 4 | 1 | both | The pitch |
 | `sound_pitch_spread` | a number from 0 to 1 |  | both | A random part of the pitch |
 | `texture` | a file name with no space, folder or extension |  | both | A flat picture that looks at the camera |
-| `model` | a file name with no space, folder or extension, overrosa:casing or overrosa:debris |  | both | A piece that flies and stays on the ground |
+| `model` | a file name with no space, folder or extension or overrosa:name |  | both | A piece that flies and stays on the ground |
 | `count` | a whole number from 1 to 32 | 1 | both | How many start at the same time |
 | `lifetime` | a time from 17ms to 60s |  | both | How long each part stays |
 | `size` | a length from 0.01m to 16m | 0.25 | both | The size of a picture |
@@ -123,7 +124,7 @@ A thing that shows, sounds or flies.
 
 ## The names of the game
 
-- model: `overrosa:casing`, `overrosa:debris`
+- model: `overrosa:casing`, `overrosa:debris`, `overrosa:ak47`, `overrosa:ak47_magazine`, `overrosa:m16`, `overrosa:m16_magazine`, `overrosa:magnum`, `overrosa:45_bullets`, `overrosa:mp5`, `overrosa:mp5_magazine`, `overrosa:uzi`, `overrosa:uzi_magazine`, `overrosa:9mm`, `overrosa:9mm_magazine`, `overrosa:bandage`, `overrosa:briefcase`, `overrosa:open_briefcase`, `overrosa:cash`, `overrosa:cash_2`, `overrosa:black_disk`, `overrosa:green_disk`, `overrosa:blue_disk`, `overrosa:white_disk`, `overrosa:gold_disk`, `overrosa:red_disk`, `overrosa:cell_phone`, `overrosa:key`, `overrosa:door`, `overrosa:newspaper`
 - item: `overrosa:ak47`, `overrosa:ak47_magazine`, `overrosa:m16`, `overrosa:m16_magazine`, `overrosa:magnum`, `overrosa:45_bullets`, `overrosa:mp5`, `overrosa:mp5_magazine`, `overrosa:uzi`, `overrosa:uzi_magazine`, `overrosa:9mm`, `overrosa:9mm_magazine`, `overrosa:bandage`, `overrosa:briefcase`, `overrosa:open_briefcase`, `overrosa:cash`, `overrosa:cash_2`, `overrosa:black_disk`, `overrosa:green_disk`, `overrosa:blue_disk`, `overrosa:white_disk`, `overrosa:gold_disk`, `overrosa:red_disk`, `overrosa:cell_phone`, `overrosa:key`, `overrosa:door`, `overrosa:newspaper`
 - bullet: `overrosa:ak47_bullet`, `overrosa:m16_bullet`, `overrosa:9mm_bullet`, `overrosa:magnum_bullet`
 - vehicle: `overrosa:town`, `overrosa:town2`, `overrosa:metro`, `overrosa:limo`, `overrosa:turbo`, `overrosa:turbo_s`, `overrosa:beamer`, `overrosa:van`, `overrosa:minivan`, `overrosa:truck`, `overrosa:trailer`, `overrosa:custom`

@@ -10,12 +10,18 @@ typedef struct BulletCatalogEntry {
     BulletRecord record;
 } BulletCatalogEntry;
 
+#define BULLET_CATALOG_PLACES (CONTENT_NEW_BULLET_TYPES + CONTENT_BULLET_TYPES_BASE)
+
 typedef struct BulletCatalog {
-    int count; /* one more than the last place with a record. An entry with an empty "mod" holds nothing */
+    /* One more than the last place with a record of a mod. An entry with an empty "mod" holds nothing. */
+    int count;
     int issue_count;
     char issues[MOD_TABLE_ISSUES][MOD_TABLE_ISSUE_SIZE];
-    BulletCatalogEntry entries[CONTENT_NEW_BULLET_TYPES];
+    BulletCatalogEntry entries[BULLET_CATALOG_PLACES]; /* the things of the game that a patch changed are at the end (ModTable) */
 } BulletCatalog;
+
+/* The record of a type number, or NULL for a number with no record. */
+const BulletCatalogEntry *bullet_catalog_entry(const BulletCatalog *catalog, int number);
 
 /* Drop the entries and read a records file (mod_table_read). No text gives an empty catalog. Return "count". */
 int bullet_catalog_build(BulletCatalog *catalog, const char *text, size_t length);

@@ -136,7 +136,7 @@ int main(int argc, char **argv)
     Dropped dropped[CONTENT_NEW_VEHICLE_TYPES], bases[BASE_TYPES];
     const VehicleCatalog *catalog;
     const ModBuild *build;
-    int mods = 0, count, i, step, failures = 0;
+    int mods = 0, count, i, step, failures = 0, changed = 0;
 
     if (argc > 2 || (argc == 2 && _chdir(argv[1]) != 0)) {
         fprintf(stderr, "usage: overrosa_drop [folder with overrosa/mods]\n");
@@ -179,7 +179,9 @@ int main(int argc, char **argv)
         printf("REFUSED %s\n", build->issues.items[i]);
         failures++;
     }
-    if (count == 0 && failures == 0) {
+    for (i = 0; i < BASE_TYPES; i++)
+        changed += vehicle_mods_entry(i) != NULL;
+    if (count + changed == 0 && failures == 0) {
         fprintf(stderr, "overrosa_drop: no vehicle in the mods\n");
         return 2;
     }
@@ -199,6 +201,12 @@ int main(int argc, char **argv)
 
         if (bases[i].object >= 0)
             measure(&bases[i], &ignored);
+        /* A patch of a vehicle of the game. Its body before the patch is not here, so only the fall counts. */
+        if (vehicle_mods_entry(i) != NULL) {
+            printf("%s %s:%s %s (shape change %.3f)\n", ignored != NULL ? "FAIL" : "ok  ", MOD_GAME, vehicle_mods_entry(i)->record.name,
+                   ignored != NULL ? ignored : "with its patches", bases[i].worst);
+            failures += ignored != NULL;
+        }
     }
     for (i = 0; i < count; i++) {
         const VehicleRecord *r = &catalog->entries[i].record;
@@ -221,6 +229,6 @@ int main(int argc, char **argv)
             printf("ok   %s:%s (shape change %.3f, limit %.3f)\n", catalog->entries[i].mod, r->name, dropped[i].worst, limit);
         }
     }
-    printf("%d vehicles, %d problems\n", count, failures);
+    printf("%d vehicles, %d problems\n", count + changed, failures);
     return failures ? 1 : 0;
 }

@@ -267,7 +267,6 @@ void mod_key_expected(const ModKey *key, char *out, size_t size)
     char low[32], high[32];
     const char *what = mod_target_name(key->target);
     size_t used = 0;
-    int i;
 
     switch (key->kind) {
     case MOD_KEY_NUMBER:
@@ -308,9 +307,8 @@ void mod_key_expected(const ModKey *key, char *out, size_t size)
         break;
     case MOD_KEY_FILE:
         used = (size_t)snprintf(out, size, "%s", MESSAGE_EXPECT_FILE);
-        for (i = 0; (key->flags & MOD_KEY_GAME) != 0 && i < mod_game_count(key->target) && used < size; i++)
-            used += (size_t)snprintf(out + used, size - used, "%s%s%s", i + 1 == mod_game_count(key->target) ? " or " : ", ", MOD_GAME_PREFIX,
-                                     mod_game_name(key->target, i));
+        if ((key->flags & MOD_KEY_GAME) != 0)
+            snprintf(out + used, size - used, " or %sname", MOD_GAME_PREFIX);
         break;
     case MOD_KEY_NAME:
         snprintf(out, size, "%s name, mod:name, overrosa:name or none", what);

@@ -23,6 +23,7 @@
 #include "setup/world_lock.h"
 #include "sr_os.h"
 #include "sr_runtime.h"
+#include "textures/item_models.h"
 #include "textures/opengl.h"
 #include "vectors.h"
 #define WORLD_VIEW_KEEP_NAMES
@@ -128,9 +129,9 @@ void effects_reload(void)
 
         l->sound = file_number(ASSET_KIND_SOUND, entry->mod, e->sound);
         l->texture = file_number(ASSET_KIND_TEXTURE, entry->mod, e->texture);
-        l->model = strcmp(e->model, EFFECT_MODEL_CASING) == 0   ? sr_data_modellist.bullet_flat[0]
-                   : strcmp(e->model, EFFECT_MODEL_DEBRIS) == 0 ? sr_data_modellist.sprite[1]
-                                                                : file_number(ASSET_KIND_MODEL, entry->mod, e->model);
+        l->model = game_model(e->model);
+        if (l->model < 0)
+            l->model = file_number(ASSET_KIND_MODEL, entry->mod, e->model);
         for (l->sub_count = 0; l->sub_count < EFFECT_SUB_MAX && mod_list_next(&at, ref, sizeof ref); l->sub_count++)
             l->sub[l->sub_count] = effect_mods_find(entry->mod, ref);
         l->land = effect_mods_find(entry->mod, e->land_effect);

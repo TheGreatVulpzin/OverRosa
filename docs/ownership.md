@@ -52,6 +52,8 @@ Made by `tools/svs_manifest.py`. Do not edit by hand. A shared file changes only
 - `src/common/entity_look.c`
 - `src/common/entity_look.h`
 - `src/common/files.h`
+- `src/common/game_records.c`
+- `src/common/game_records.h`
 - `src/common/item_catalog.c`
 - `src/common/item_catalog.h`
 - `src/common/item_records.c`

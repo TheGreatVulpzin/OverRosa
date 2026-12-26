@@ -15,7 +15,8 @@ static const ModKey own[] = {
     {"title", MOD_KEY_TEXT, MOD_UNIT_NONE, FIELD(title), .help = "The name that a player sees. With no key it is the name of the section"},
     {"mass", MOD_KEY_NUMBER, MOD_UNIT_MASS, FIELD(mass), .min = 0.001, .max = 1000, .flags = MOD_KEY_NEEDED, .help = "The weight"},
     {"size", MOD_KEY_VEC3, MOD_UNIT_LENGTH, FIELD(size), .min = 0.001, .max = 32, .flags = MOD_KEY_NEEDED, .help = "Width, height, length"},
-    {"model", MOD_KEY_FILE, MOD_UNIT_NONE, FIELD(model), .target = MOD_TARGET_MODEL, .help = "The model"},
+    {"model", MOD_KEY_FILE, MOD_UNIT_NONE, FIELD(model), .flags = MOD_KEY_GAME, .target = MOD_TARGET_MODEL,
+     .help = "The model. A model of the game also brings its picture"},
     {"texture", MOD_KEY_FILE, MOD_UNIT_NONE, FIELD(texture), .target = MOD_TARGET_TEXTURE, .help = "The picture of the model"},
     {"hold_type", MOD_KEY_CHOICE, MOD_UNIT_NONE, FIELD(hold_type), .words = hold_words, .standard = "rifle",
      .help = "How the hands hold a gun: two hands or one hand"},
@@ -50,6 +51,6 @@ static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
 
 const ModType mod_type_item = {
     .name = "item", .record_size = sizeof(ItemRecord), .max_sections = 1024, .max_records = CONTENT_NEW_ITEM_TYPES, .first_number = CONTENT_ITEM_TYPES_BASE,
-    .groups = groups, .group_count = MOD_COUNT(groups), .finish = finish, .stand_in = "mass=1\nsize=0.2, 0.2, 0.2\n",
+    .game = MOD_TARGET_ITEM, .game_count = CONTENT_ITEM_TYPES_BASE, .groups = groups, .group_count = MOD_COUNT(groups), .finish = finish, .stand_in = "mass=1\nsize=0.2, 0.2, 0.2\n",
     .help = "An item: a gun, a magazine or a thing for the hands",
 };

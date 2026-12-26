@@ -72,6 +72,8 @@ Rules that hold for every type:
 
 - `parent=<name>` copies a record of the same type. `template=yes` makes a template that is not a thing. At most 4 levels.
 - A copy does not take `title`, `price`, `shop` and `template` from its parent.
+- An item, a bullet and a vehicle of the game are records too, with all their values. A record can start from one (`parent=overrosa:ak47`), and a patch can change one (`patch=overrosa:ak47`). A copy takes the values and the look. It does not take what the code of the game ties to the type, such as the healing of the bandage or the call of the phone. Steps 3 to 5 make these things parts.
+- A thing of the game cannot go away. `shop=none` takes it out of the shops.
 - `tags=` puts a record in groups. `fits_in=#overrosa:rifle` accepts each gun with that tag, also a gun of a later mod.
 - A name with no prefix is a thing of the same mod. A thing of the game always has `overrosa:`, and a thing of another mod always has the id of that mod. So a new name in the game never changes an old mod.
 - A list with commas keeps its order, and so do the entries of a menu or a shop.
@@ -559,7 +561,7 @@ Rules for the safety of the player:
 | --- | --- | --- |
 | 0 | The bugs of section 14 | S to M |
 | 1 (built) | The table of keys, one reader, the three tests, `overrosa:<name>` for all base things, the final names of the keys | L |
-| 2 (in work) | Built: `requires`, `patch`, `tag`, `parent=`, the options, and the file with the flat records and their numbers. Missing: the things of the game as a parent and as the target of a patch, and the values of the owner for the options | L |
+| 2 (in work) | Built: `requires`, `patch`, `tag`, `parent=`, the options, the file with the flat records and their numbers, and the items, the bullets and the vehicles of the game as a parent and as the target of a patch. Missing: the values of the owner for the options | L |
 | 3 | `action`, `<event>_action`, `gun.`, `bullet`, `mount.`, `prop`, and the other parts in place of the fixed types | L |
 | 4 | The map patch: `building`, `shop`, `place`, `spawn`, `zone`, and the tool that lists the names of a map | M |
 | 5 | `effect` in full, `sound`, `material`, `loop.`, `light.`, `part.`, and the packets play, loop and state | L |

@@ -115,6 +115,7 @@ typedef char content_batch_files_check[CONTENT_BATCH_FILES * 65 <= 16 * 1024 ? 1
 /* The models of the vehicle types that the mods add. Each type makes its mesh from its particles, so the models are not in the
  * registry: they have the last slots of the table. */
 #define CONTENT_NEW_VEHICLE_TYPES 64
+#define CONTENT_GAME_VEHICLES 11 /* the vehicles of the game that a patch can change: the object types 0 to 10 */
 #define CONTENT_MODEL_VEHICLE_FIRST (CONTENT_MODEL_REGISTRY_END + CONTENT_HUMAN_MODELS_EXTRA)
 /* The skinned body of the humans (S5c). A body has up to CONTENT_SKIN_PARTS parts, each with a model and a texture. Each of the first
  * CONTENT_SKIN_HUMANS humans has its own copy of the models, because the vertices of a human differ from frame to frame. The slots follow the
