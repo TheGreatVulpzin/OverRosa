@@ -340,7 +340,8 @@ static int is_number(const ModKey *row)
 /* Say if "none" takes the value of the parent away. For a name, a list and a word it is a value of its own. */
 static int none_clears(const ModKey *row)
 {
-    return row->kind == MOD_KEY_FILE || is_number(row) || row->kind == MOD_KEY_VEC3 || row->kind == MOD_KEY_POINT || row->kind == MOD_KEY_TEXT ||
+    return row->kind == MOD_KEY_FILE || is_number(row) || row->kind == MOD_KEY_VEC3 || row->kind == MOD_KEY_POINT ||
+           (row->kind == MOD_KEY_TEXT && (row->flags & MOD_KEY_HIDE) == 0) ||
            (row->kind == MOD_KEY_CUSTOM && row->target == MOD_TARGET_NONE);
 }
 

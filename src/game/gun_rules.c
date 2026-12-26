@@ -13,7 +13,7 @@
 #define BULLET_TYPES (BULLET_TYPES_BASE + CONTENT_NEW_BULLET_TYPES)
 
 #define USUAL .trigger_delay = TRIGGER_TICKS, .burst_count = 1, .burst_delay = 1, .pellets = 1, .spread_max = 1.0f, .moving_spread_scale = 1.0f, \
-              .recoil = 1.0f, .ammo_item = -1
+              .recoil = 1.0f, .ammo_item = -1, .loaded_text = "+magazine", .empty_text = "+empty magazine"
 
 static const GunRules usual_gun = {USUAL};
 /* A pistol of the game fires once for each press, and a new press can come at once. */
@@ -91,7 +91,30 @@ int gun_item_rounds(const Item *item)
     return sr_itemtypes[item->type].ammo > 0 ? item->ammo : 1;
 }
 
-int gun_shows_rounds(int type)
+int gun_hud_state(const Item *gun)
 {
-    return sr_itemtypes[type].ammo > 0 || (sr_itemtypes[type].is_gun != 0 && gun_rules(type)->ammo_source == GUN_AMMO_INTERNAL);
+    const GunRules *rules = gun_rules(gun->type);
+    const int magazine = rules->ammo_source == GUN_AMMO_MAGAZINE && gun->num_children > 0;
+    const int left = magazine ? sr_items[gun->children[0]].ammo : gun->ammo;
+
+    if (rules->ammo_source == GUN_AMMO_NONE)
+        return GUN_HUD_NOTHING;
+    if (rules->show_ammo) {
+        /* The gun can have one round of the magazine in it. */
+        const int rounds = magazine ? left + gun->ammo : gun->ammo;
+
+        if (rules->ammo_source == GUN_AMMO_MAGAZINE && !magazine && rounds < 1)
+            return GUN_HUD_NOTHING;
+        return rounds < 0 ? 1 : rounds > 254 ? 255 : rounds + 1;
+    }
+    if (rules->ammo_source == GUN_AMMO_MAGAZINE && !magazine)
+        return GUN_HUD_NOTHING;
+    return left == 0 ? GUN_HUD_EMPTY : GUN_HUD_LOADED;
+}
+
+int gun_hud_plain(int type, int state)
+{
+    if (!gun_rules(type)->show_ammo || state == GUN_HUD_NOTHING)
+        return state;
+    return state > 1 ? GUN_HUD_LOADED : GUN_HUD_EMPTY;
 }

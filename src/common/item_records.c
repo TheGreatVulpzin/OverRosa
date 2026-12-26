@@ -49,6 +49,8 @@ static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
         r->gun.ammo_item[0] = 0;
     if (r->gun.bullet[0] != 0 && mod_gun_problem(&r->gun, r->ammo, why, why_size))
         return 0;
+    if (r->gun.bullet[0] != 0)
+        mod_gun_texts(&r->gun);
     if (r->title[0] == 0)
         snprintf(r->title, sizeof r->title, "%.*s", MOD_TITLE_SIZE - 1, r->name);
     return 1;

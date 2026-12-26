@@ -100,13 +100,10 @@ void playersimulation(void)
                     Item *item = &sr_items[slot->items[k]];
                     ItemType *type = &sr_itemtypes[item->type];
                     int value = item->type;
-                    if (j < 2 && type->is_gun && item->num_children > 0) {
-                        value |= 0x100;
-                        if (sr_items[item->children[0]].ammo == 0)
-                            value = item->type | 0x300;
-                    }
+                    if (j < 2 && type->is_gun)
+                        value |= gun_hud_state(item) << 8;
                     /* The packet has 8 bits for the ammo. */
-                    if (j < 2 && gun_shows_rounds(item->type))
+                    else if (j < 2 && type->ammo > 0)
                         value |= (item->ammo > 255 ? 255 : item->ammo) << 8;
                     p->hud_inventory[j].items[k] = value;
                 }

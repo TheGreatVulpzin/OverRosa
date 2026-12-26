@@ -44,6 +44,7 @@ typedef enum ModUnit { MOD_UNIT_NONE, MOD_UNIT_TIME, MOD_UNIT_SPEED, MOD_UNIT_LE
 #define MOD_KEY_GAME 4u   /* MOD_KEY_FILE: overrosa:<name> is good too */
 #define MOD_KEY_OWN 8u    /* MOD_KEY_FILE: only a file of the same mod. For a key whose value becomes a path on the disk */
 #define MOD_KEY_PLACE 16u /* a family with <n>: the number is a place in a list with no gap, so a key is good only after the ones before it */
+#define MOD_KEY_HIDE 32u  /* MOD_KEY_TEXT: "none" is a value that shows no text. In any other text it takes the value of the parent away */
 
 /* Read the value of a key of the kind MOD_KEY_CUSTOM. "field" is the place that the row names. "name" is the whole key, and "part" is the text
  * in the place of <name>, or an empty text. Return 1, or 0 for a wrong value. An empty "why" then gives the usual text with "expected". */

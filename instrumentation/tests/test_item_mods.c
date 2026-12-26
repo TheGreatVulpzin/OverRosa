@@ -176,7 +176,8 @@ static void test_same_values(void)
         if (sr_itemtypes[i].is_gun && (now->fire_mode != guns[i].fire_mode || now->trigger_delay != guns[i].trigger_delay || now->pellets != 1 ||
                                        now->recoil != 1.0f || now->recoil_up != 0.0f || now->recoil_side != 0.0f || now->spread_growth != 0.0f ||
                                        now->moving_spread_scale != 1.0f || now->ammo_source != GUN_AMMO_MAGAZINE || now->reload_time != 0 ||
-                                       now->bullet_origin != GUN_FROM_CENTER)) {
+                                       now->bullet_origin != GUN_FROM_CENTER || now->show_ammo || strcmp(now->loaded_text, guns[i].loaded_text) != 0 ||
+                                       strcmp(now->empty_text, guns[i].empty_text) != 0)) {
             printf("FAIL: game_records.c and gun_rules.c differ for %s\n", mod_game_name(MOD_TARGET_ITEM, i));
             failures++;
         }

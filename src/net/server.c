@@ -14,6 +14,7 @@
 #include <string.h>
 
 #include "events.h"
+#include "gun_rules.h"
 #include "humans.h"
 #include "items.h"
 #include "objects.h"
@@ -679,15 +680,22 @@ static void write_shop(int building)
     }
 }
 
-/* The inventory that the client shows: 7 slots, each with a count and the item numbers. */
+/* The inventory that the client shows: 7 slots, each with a count and the item numbers. A peer of the original game does not know
+ * the rounds of a gun with "gun.show_ammo", so it gets the value of the game. */
 static void write_hud_inventory(const Player *pl)
 {
     int s, j;
     for (s = 0; s < 7; s++) {
         const int *slot = &pl->hud_inventory[s].count;
         pbitwrite((const uint32_t *)slot, 4);
-        for (j = 1; j <= slot[0]; j++)
-            pbitwrite((const uint32_t *)&slot[j], 16);
+        for (j = 1; j <= slot[0]; j++) {
+            const int type = slot[j] & 0xff;
+            uint32_t value = (uint32_t)slot[j];
+
+            if (!sr_wide_items && s < 2 && sr_itemtypes[type].is_gun)
+                value = (uint32_t)(type | gun_hud_plain(type, slot[j] >> 8) << 8);
+            pbitwrite(&value, 16);
+        }
     }
 }
 

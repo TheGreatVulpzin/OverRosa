@@ -23,6 +23,8 @@ typedef struct GunRules {
     int ammo_item; /* an item type, or -1 */
     int reload_time, reload_count;
     int shot_stops_reload;
+    int show_ammo;
+    char loaded_text[GUN_TEXT_SIZE], empty_text[GUN_TEXT_SIZE];
 } GunRules;
 
 typedef enum BodyPart { PART_HEAD, PART_TORSO, PART_ARM, PART_LEG, PART_VEHICLE, PART_COUNT } BodyPart;
@@ -57,7 +59,12 @@ void gun_state_reset(int item);
 int gun_takes(int gun, int ammo);
 /* The rounds in an item. An item type with no key "ammo" is one round. */
 int gun_item_rounds(const Item *item);
-/* Say if the display shows the rounds of an item of this type. */
-int gun_shows_rounds(int type);
+
+/* What the display knows about a gun in a hand, in the 8 bits over the type in Player.hud_inventory. The game has these three values. A gun
+ * with "show_ammo" has its rounds plus one in place of them, and 0 is still a gun with nothing to show. */
+enum { GUN_HUD_NOTHING = 0, GUN_HUD_LOADED = 1, GUN_HUD_EMPTY = 3 };
+int gun_hud_state(const Item *gun);
+/* The value of the game for a state of a gun, for a client of the original game and for the help lines. */
+int gun_hud_plain(int type, int state);
 
 #endif /* SR_GUN_RULES_H */

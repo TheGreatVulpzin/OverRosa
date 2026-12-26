@@ -301,6 +301,10 @@ void mod_key_expected(const ModKey *key, char *out, size_t size)
         break;
     case MOD_KEY_TEXT:
         message_text(out, size, (int)key->size - 1);
+        if ((key->flags & MOD_KEY_HIDE) != 0) {
+            used = strlen(out);
+            snprintf(out + used, size - used, ", or none");
+        }
         break;
     case MOD_KEY_POINT:
         snprintf(out, size, "the name of a point");

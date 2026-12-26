@@ -42,7 +42,7 @@ static float gun_lines(const Human *body, const Player *player, float y)
 {
     int right_item = body->inventory[0].items[0];
     int left_item = body->inventory[1].items[0];
-    int right_state = player->hud_inventory[0].items[0] >> HUD_STATE_SHIFT;
+    int right_state = gun_hud_plain(sr_items[right_item].type, player->hud_inventory[0].items[0] >> HUD_STATE_SHIFT);
     int left_state = player->hud_inventory[1].items[0] >> HUD_STATE_SHIFT;
 
     /* The lines are about a magazine. */

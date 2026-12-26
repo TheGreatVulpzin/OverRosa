@@ -26,6 +26,8 @@ typedef enum GunAmmoSource { GUN_AMMO_MAGAZINE, GUN_AMMO_INTERNAL, GUN_AMMO_NONE
 
 #define GUN_EVENTS_SIZE 64
 
+#define GUN_TEXT_SIZE 24
+
 /* The keys "gun.": a thing with a bullet is a gun. A time is in ticks. A spread is a part of the way of the bullet: 0.05 is 5 cm after one meter,
  * so it does not change with the speed of the bullet. */
 typedef struct ModGun {
@@ -49,10 +51,14 @@ typedef struct ModGun {
     int reload_time;
     int reload_count; /* 0 fills the gun */
     char reload_cancel[GUN_EVENTS_SIZE]; /* a list of events */
+    int show_ammo;
+    char loaded_text[GUN_TEXT_SIZE], empty_text[GUN_TEXT_SIZE]; /* empty: no text. mod_gun_texts gives the usual ones */
 } ModGun;
 
 /* Say what is wrong with the keys of a gun. Return 1 with a text in "why", or 0. "ammo" is the key "ammo" of the item. */
 int mod_gun_problem(const ModGun *gun, int ammo, char *why, size_t why_size);
+/* Give a gun with no key for a text the usual text of its ammo source. The value "none" becomes an empty text. */
+void mod_gun_texts(ModGun *gun);
 
 /* The keys "wheel." of a vehicle. 0 and an empty text keep the wheel of the base. */
 typedef struct ModWheel {
@@ -70,7 +76,7 @@ typedef struct ModDrive {
 
 /* The rows. The number in the brackets lets each type count them. */
 extern const ModKey mod_part_sale[2];
-extern const ModKey mod_part_gun[23];
+extern const ModKey mod_part_gun[26];
 extern const ModKey mod_part_wheel[5];
 extern const ModKey mod_part_drive[1];
 extern const ModKey mod_part_look[2];

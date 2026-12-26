@@ -1,5 +1,6 @@
-# The gun of examples/shotgun in the Demo. The captures count_* show the rounds in the gun: 0, then 1, then 6. The captures of the shot show one
-# flash, one casing and the marks of eight bullets on the wall. Build the mod first, turn it on, and run:
+# The gun of examples/shotgun in the Demo. The captures count_* show the shells in the left hand: 12, then 11, then 6.
+# The gun shows "empty", then "loaded". The captures of the shot show the marks of eight bullets on the wall.
+# Build the mod first, turn it on, and run:
 #   python -I tools/pack_mod.py examples/shotgun work/demo_files/overrosa/mods --force
 #   write the line demo.shotgun in work/demo_files/overrosa/mods/active.txt
 #   python -I tools/smoke_script.py tools/smoke/shotgun.txt --game work/orig_game --files work/demo_files

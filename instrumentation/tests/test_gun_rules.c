@@ -403,7 +403,18 @@ static void test_ammo(void)
     rules.reload_count = 1;
     gun_rules_set(NEW_GUN, &rules);
     set_scene(NEW_GUN, NEW_AMMO);
-    check("the display shows the rounds of an internal gun", gun_shows_rounds(NEW_GUN) && !gun_shows_rounds(ITEM_M16) && gun_shows_rounds(NEW_AMMO));
+    check("the display of an empty internal gun", gun_hud_state(&sr_items[GUN]) == GUN_HUD_EMPTY);
+    sr_items[GUN].ammo = 2;
+    check("the display hides the rounds of a gun", gun_hud_state(&sr_items[GUN]) == GUN_HUD_LOADED && gun_hud_plain(NEW_GUN, GUN_HUD_LOADED) == GUN_HUD_LOADED);
+    rules.show_ammo = 1;
+    gun_rules_set(NEW_GUN, &rules);
+    check("a gun with show_ammo gives its rounds", gun_hud_state(&sr_items[GUN]) == 3 && gun_hud_plain(NEW_GUN, 3) == GUN_HUD_LOADED &&
+                                                       gun_hud_plain(NEW_GUN, 1) == GUN_HUD_EMPTY);
+    sr_items[GUN].ammo = 900;
+    check("the packet has 8 bits for the rounds", gun_hud_state(&sr_items[GUN]) == 255);
+    sr_items[GUN].ammo = 0;
+    rules.show_ammo = 0;
+    gun_rules_set(NEW_GUN, &rules);
     check("an internal gun takes its ammo item only", gun_takes(NEW_GUN, NEW_AMMO) && !gun_takes(NEW_GUN, ITEM_M16_MAGAZINE) &&
                                                           gun_takes(ITEM_M16, ITEM_M16_MAGAZINE) && !gun_takes(ITEM_M16, NEW_AMMO));
     check("an empty gun does not fire", run(20, 1) == 0);

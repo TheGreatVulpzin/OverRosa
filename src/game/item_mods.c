@@ -113,6 +113,9 @@ static void set_gun_rules(int type, const ItemRecord *r, const char *mod)
     rules.reload_time = gun->reload_time;
     rules.reload_count = gun->reload_count;
     rules.shot_stops_reload = gun->reload_cancel[0] != 0;
+    rules.show_ammo = gun->show_ammo;
+    memcpy(rules.loaded_text, gun->loaded_text, sizeof rules.loaded_text);
+    memcpy(rules.empty_text, gun->empty_text, sizeof rules.empty_text);
     gun_rules_set(type, &rules);
 }
 

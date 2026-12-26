@@ -21,7 +21,7 @@ static const char *const origin_words[] = {"center", "muzzle", NULL};
 static const char *const ammo_source_words[] = {"magazine", "internal", "none", NULL};
 static const char *const reload_cancel_words[] = {"fire", NULL};
 
-const ModKey mod_part_gun[23] = {
+const ModKey mod_part_gun[26] = {
     {"gun.bullet", MOD_KEY_NAME, MOD_UNIT_NONE, GUN(bullet), .target = MOD_TARGET_BULLET, .help = "The bullet. This key makes the item a gun"},
     {"gun.bullet_speed", MOD_KEY_NUMBER, MOD_UNIT_SPEED, GUN(bullet_speed), .min = 0, .max = 100, .help = "The speed of the bullet"},
     {"gun.bullet_origin", MOD_KEY_CHOICE, MOD_UNIT_NONE, GUN(bullet_origin), .words = origin_words, .standard = "center",
@@ -55,6 +55,12 @@ const ModKey mod_part_gun[23] = {
      .help = "The rounds of one load of an internal gun. It loads again until it is full. 0 fills the gun in one load"},
     {"gun.reload_cancel", MOD_KEY_WORDS, MOD_UNIT_NONE, GUN(reload_cancel), .words = reload_cancel_words, .max = 1,
      .help = "What stops the load of an internal gun"},
+    {"gun.show_ammo", MOD_KEY_YES_NO, MOD_UNIT_NONE, GUN(show_ammo), .standard = "no",
+     .help = "The display shows the number of rounds in the gun, in place of the two texts"},
+    {"gun.loaded_text", MOD_KEY_TEXT, MOD_UNIT_NONE, GUN(loaded_text), .flags = MOD_KEY_HIDE,
+     .help = "The text under the name of a gun with rounds. With no key it is +magazine, or loaded for an internal gun"},
+    {"gun.empty_text", MOD_KEY_TEXT, MOD_UNIT_NONE, GUN(empty_text), .flags = MOD_KEY_HIDE,
+     .help = "The text under the name of an empty gun. With no key it is +empty magazine, or empty for an internal gun"},
 };
 
 const ModKey mod_part_wheel[5] = {
@@ -93,6 +99,22 @@ int mod_gun_problem(const ModGun *gun, int ammo, char *why, size_t why_size)
     else
         return 0;
     return 1;
+}
+
+static void usual_text(char *text, const char *usual)
+{
+    if (text[0] == 0)
+        snprintf(text, GUN_TEXT_SIZE, "%s", usual);
+    else if (mod_name_equal(text, MOD_NONE))
+        text[0] = 0;
+}
+
+void mod_gun_texts(ModGun *gun)
+{
+    const int magazine = gun->ammo_source == GUN_AMMO_MAGAZINE;
+
+    usual_text(gun->loaded_text, magazine ? "+magazine" : "loaded");
+    usual_text(gun->empty_text, magazine ? "+empty magazine" : "empty");
 }
 
 int mod_sale_in(const ModSale *sale, const char *label)

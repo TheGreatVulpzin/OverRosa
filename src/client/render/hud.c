@@ -130,7 +130,9 @@ static void draw_hands(const Player *player)
             float blue = 0.5f;
             unsigned code = (unsigned)player->hud_inventory[hand].items[index];
             const ItemType *type = &sr_itemtypes[code & 0xff];
+            const GunRules *rules = gun_rules((int)(code & 0xff));
             int magazine = (int)code >> 8;
+            const int rounds = type->is_gun ? magazine - 1 : magazine;
             float x;
 
             if (hand == 0 && !action_held(ACTION_OTHER_HAND)) {
@@ -142,21 +144,20 @@ static void draw_hands(const Player *player)
             }
             x = (float)(576.0 - (float)hand * 128.0);
             drawtext(type->name, (float)(x + 8.0), 588.0f, size, HAND_FLAGS | PLAIN_FLAG, red, green, blue, 1.0f);
-            if (!gun_shows_rounds((int)(code & 0xff))) {
-                if (0 < magazine) {
-                    if (magazine == 1)
-                        drawtext("+magazine", (float)(x + 8.0), (float)(size * 0.5 + 588.0), (float)(size * 0.75),
-                                 HAND_FLAGS, red, green, blue, 1.0f);
-                    else
-                        drawtext("+empty magazine", (float)(x + 8.0), (float)(size * 0.5 + 588.0),
-                                 (float)(size * 0.75), HAND_FLAGS, red, green, blue, 1.0f);
-                }
-            } else if (magazine < 1) {
+            if (type->is_gun && !rules->show_ammo) {
+                const char *text = magazine == GUN_HUD_LOADED ? rules->loaded_text : rules->empty_text;
+
+                if (0 < magazine && text[0] != 0)
+                    drawtext(text, (float)(x + 8.0), (float)(size * 0.5 + 588.0), (float)(size * 0.75), HAND_FLAGS | PLAIN_FLAG, red, green,
+                             blue, 1.0f);
+            } else if (type->is_gun ? magazine == GUN_HUD_NOTHING : type->ammo < 1) {
+                continue;
+            } else if (rounds < 1) {
                 drawtext("/i", (float)(x + 8.0), (float)(size * 0.5 + 588.0), (float)(size * 0.75), HAND_FLAGS, red,
-                         0.0f, 0.0f, 1.0f, magazine);
+                         0.0f, 0.0f, 1.0f, rounds);
             } else {
                 drawtext("/i", (float)(x + 8.0), (float)(size * 0.5 + 588.0), (float)(size * 0.75), HAND_FLAGS, red,
-                         green, blue, 1.0f, magazine);
+                         green, blue, 1.0f, rounds);
             }
         }
     }

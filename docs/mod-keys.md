@@ -754,12 +754,14 @@ On: item.
 | `gun.recoil` | 0..10 | The push on the gun. 1 is normal |
 | `gun.recoil_up`, `gun.recoil_side` | 0..10 | How much the push turns the muzzle up, and to a random side |
 | `gun.view_recoil` | 0..10 | The part of the push that moves the view |
-| `gun.ammo_source` | magazine, internal, none | Where the rounds are. `none` never ends |
+| `gun.ammo_source` | magazine, internal, none | Where the rounds are. `none` never ends. |
 | `gun.capacity` | 1..1000 | The rounds of `internal` |
 | `gun.ammo_item` | name | The item that fills `internal` |
 | `gun.reload_time` | time, 0..20s | The time of one load. The gun does not fire in it |
 | `gun.reload_count` | 0..1000 | The rounds of one load of `internal`. It loads again until the gun is full. 0 fills the gun in one load |
 | `gun.reload_cancel` | list of events | What stops the load. Built: `fire` |
+| `gun.show_ammo` | yes, no | The display shows the number of rounds in the gun, up to 254. The default is `no`, as in the game: a player sees only if the gun is empty |
+| `gun.loaded_text`, `gun.empty_text` | text, 1..23 letters, none | The text under the name of the gun with `gun.show_ammo=no`. The defaults are `+magazine` and `+empty magazine`, or `loaded` and `empty` with `internal`. `none` shows no text |
 | `gun.zoom` | 1..16 | The zoom while the player aims |
 | `gun.zoom_spread_scale` | 0..1 | The spread while the player aims |
 | `gun.zoom_overlay` | name of a texture | The picture over the screen while the player aims |

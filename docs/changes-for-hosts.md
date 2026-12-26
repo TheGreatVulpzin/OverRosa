@@ -22,7 +22,8 @@ This file is for the people who take the host module of OverRosa into a server (
 - New keys of `gun.` and of `type=bullet`, and the family `mount.<name>`. The lists `mod_part_gun` and the rows of `bullet_records.c` have them. `ItemRecord` and `BulletRecord` are larger. No packet and no function of the host changes.
 - `point.magazine` is now `mount.magazine`. `gun.spread` is now a part of the way of the bullet and not a speed: divide the old value by the speed of the bullet in meters for each tick.
 - `overrosa:fire_rifle`, `overrosa:fire_smg` and `overrosa:fire_magnum` are new names of effects.
-- A game server that simulates the shots needs `src/game/gun_rules.c` and the changes in `item_logic.c`, `human_items.c`, `items.c`, `bullets.c`, `bullet_sim.c`, `item_mods.c`, `player.c` and `player_ai.c`. A server with the old files offers the mod, and each gun shoots as a gun with none of the new keys.
+- `gun.show_ammo`, `gun.loaded_text` and `gun.empty_text` set what the display shows for a gun. No packet changes. With `gun.show_ammo=yes` the high 8 bits of an item in `Player.hud_inventory` are the rounds plus one, and only a wide peer gets them: see `write_hud_inventory` in `src/net/server.c`. Any other peer gets the value of the game.
+- A game server that simulates the shots needs `src/game/gun_rules.c` and the changes in `item_logic.c`, `human_items.c`, `items.c`, `bullets.c`, `bullet_sim.c`, `item_mods.c`, `player.c`, `player_ai.c` and `src/net/server.c`. A server with the old files offers the mod, and each gun shoots as a gun with none of the new keys.
 
 ### One records file for all the mods (2026-12-25)
 
