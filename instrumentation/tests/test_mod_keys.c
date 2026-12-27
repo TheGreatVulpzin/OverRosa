@@ -49,7 +49,7 @@ static int take(const ModKey *key, size_t base, const char *value)
     char why[MESSAGE_SIZE];
 
     memset(&record, 0, sizeof record);
-    return mod_key_read(key, record.bytes + base, key->name, "", value, why, sizeof why);
+    return mod_key_read(key, record.bytes + base, key->name, key->list != NULL ? "part" : "", value, why, sizeof why);
 }
 
 static int whole_value(const char *type, const char *name, const char *value)
@@ -310,6 +310,30 @@ static void test_type_key(void)
     check("no type of that name", mod_type_find("ship") == NULL && mod_type_at(-1) == NULL && mod_type_at(mod_type_count()) == NULL);
 }
 
+/* Two families can end in the same way. */
+static void test_families(void)
+{
+    static const struct {
+        const char *name, *family, *part;
+    } rows[] = {
+        {"fire_effect", "<event>_effect", "fire"},
+        {"attachment.fire_effect", "attachment.<event>_effect", "fire"},
+        {"attachment.gun.recoil*", "attachment.gun.<key>", "recoil*"},
+        {"attachment.point.muzzle", "attachment.point.<name>", "muzzle"},
+        {"mount.sight", "mount.<name>", "sight"},
+        {"mount.sight.accepts", "mount.<name>.accepts", "sight"},
+    };
+    const ModType *type = mod_type_find("item");
+    size_t i;
+
+    for (i = 0; i < sizeof rows / sizeof rows[0]; i++) {
+        char part[MOD_NAME_SIZE];
+        const int number = mod_key_find(type, rows[i].name, part, sizeof part);
+
+        check(rows[i].name, number >= 0 && strcmp(mod_key_at(type, number, NULL)->name, rows[i].family) == 0 && strcmp(part, rows[i].part) == 0);
+    }
+}
+
 /* unsafe_limits may open only a number, and never the limit of a list, a count of things or a text. */
 static void test_open_limits(void)
 {
@@ -323,6 +347,11 @@ static void test_open_limits(void)
 
             if (open == key)
                 continue;
+            /* A change opens the row of the key that it changes. */
+            if (key->kind == MOD_KEY_CHANGE) {
+                numbers &= (open->flags & MOD_KEY_OPEN) != 0;
+                continue;
+            }
             opened++;
             numbers &= key->kind == MOD_KEY_NUMBER || key->kind == MOD_KEY_WHOLE;
             kept &= strstr(key->name, "count") == NULL && strstr(key->name, "pellets") == NULL && open->max == MOD_NUMBER_MAX &&
@@ -344,6 +373,7 @@ int main(void)
     test_bullet();
     test_type_key();
     test_open_limits();
+    test_families();
     printf("mod keys: %d checks, %d failed\n", checks, failures);
     return failures != 0;
 }

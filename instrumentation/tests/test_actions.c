@@ -300,6 +300,39 @@ static void test_goods(void)
     check("a full inventory costs nothing", items_of(gift) == before && sr_players[0].money == 1000);
 }
 
+static void test_mounts(void)
+{
+    int gun, sight, worn;
+
+    load("[rifle]\ntype=item\n" THING "mount.sight=0,0.1,0\nmount.sight.accepts=sight\nuse_action=make\nuse2_action=drop\nattach_action=told\n"
+         "[sight]\ntype=item\n" THING "use_action=put\ndetach_action=told\n"
+         "[put]\ntype=action\naction=attach\nmount=sight\n"
+         "[make]\ntype=action\naction=attach\nmount=sight\nentity=sight\ntarget=self\n"
+         "[drop]\ntype=action\naction=detach\nmount=sight\n"
+         "[told]\ntype=action\naction=message\nmessage=Click\n");
+    gun = type_of("rifle");
+    sight = type_of("sight");
+    scene(gun);
+    press();
+    check("a new item goes on a mount", items_of(sight) == 1 && sr_items[HELD].num_children == 1);
+    ticks(1, 0);
+    check("the item with the mount has the event attach", messages == 1 && strcmp(last_text, "Click") == 0);
+    press();
+    check("a mount holds one item", items_of(sight) == 1);
+    ticks(1, 2);
+    ticks(2, 0);
+    check("the piece goes to the empty hand", sr_items[HELD].num_children == 0 && sr_humans[0].inventory[1].count == 1 &&
+                                                  sr_items[sr_humans[0].inventory[1].items[0]].type == sight);
+    check("the piece has the event detach", messages == 2);
+
+    /* The sight is in the right hand now, and the gun in the left one. */
+    scene(sight);
+    worn = (int)createitem(gun, &sr_humans[0].pos, NULL, sr_items[HELD].rot);
+    linkitem((uint32_t)worn, UINT32_MAX, 0, 1);
+    press();
+    check("self goes on the thing in the other hand", sr_items[HELD].parent_item == worn && sr_items[HELD].parent_human == -1 && sr_humans[0].inventory[0].count == 0);
+}
+
 static void test_repeat(void)
 {
     load("[pill]\ntype=item\n" THING "use_action=slow\n"
@@ -419,6 +452,7 @@ int main(void)
     test_medkit();
     test_empty();
     test_goods();
+    test_mounts();
     test_repeat();
     test_bullets();
     test_things();

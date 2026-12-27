@@ -205,6 +205,21 @@ static void test_parent(void)
     check("a vehicle keeps the vehicle of the game", clean() && is("demo", "fast", "parent", "overrosa:beamer") && is("demo", "fast", "mass", "900"));
 }
 
+/* The operator of attachment.gun.<key> is for the gun that holds the piece, so the resolver keeps it. */
+static void test_attachment(void)
+{
+    run_one("[heavy]\ntype=item\ntemplate=yes\nsize=1, 1, 1\nattachment.gun.recoil*=0.5\nattachment.gun.zoom=4\n[piece]\ntype=item\nparent=heavy\nmass=1\n"
+            "attachment.gun.recoil+=2\nattachment.gun.zoom=8\n");
+    check("a piece keeps its operators", clean() && is("demo", "piece", "attachment.gun.recoil*", "0.5") && is("demo", "piece", "attachment.gun.recoil+", "2") &&
+                                             is("demo", "piece", "attachment.gun.zoom", "8"));
+    run_one("[piece]\n" THING "attachment.gun.recol*=0.5\n[text]\n" THING "attachment.gun.fire_mode*=2\n[fixed]\n" THING "attachment.gun.ammo_source=none\n");
+    check("a key that the gun does not have", resolved->issues.count == 3 && has(&resolved->issues, "unknown key \"attachment.gun.recol*\", did you mean"));
+    check("an operator on a word", has(&resolved->issues, "attachment.gun.fire_mode: *= requires a number"));
+    check("a key that a piece cannot change", has(&resolved->issues, "attachment.gun.ammo_source: this key cannot be changed here"));
+    run_one("[heavy]\ntype=item\ntemplate=yes\nsize=1, 1, 1\nattachment.gun.zoom=4\n[piece]\ntype=item\nparent=heavy\nmass=1\nattachment.gun.zoom=none\n");
+    check("none takes a change away", clean() && is("demo", "piece", "attachment.gun.zoom", NULL));
+}
+
 static void test_other_mod(void)
 {
     clear();
@@ -430,6 +445,7 @@ int main(void)
 {
     test_plain();
     test_parent();
+    test_attachment();
     test_other_mod();
     test_patch();
     test_game();

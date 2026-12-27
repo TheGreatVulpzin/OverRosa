@@ -1,0 +1,75 @@
+# The scope and the silencer of examples/attachments in the Demo. The load key puts each one on the M-16 and takes it off again.
+# The capture scope_view shows the picture of the scope and no gun. The captures shot_* show a flash without the silencer and none with it.
+# Build the mod first, turn it on, and run:
+#   python -I tools/pack_mod.py examples/attachments work/demo_files/overrosa/mods --force
+#   write the line demo.attachments in work/demo_files/overrosa/mods/active.txt
+#   python -I tools/smoke_script.py tools/smoke/attachments.txt --game work/orig_game --files work/demo_files
+
+click Demo
+wait 60
+give overrosa:m16 0
+give overrosa:m16_magazine 1
+wait 30
+keys shift+r 6
+wait 40
+teleport 6 0 0
+wait 40
+look 90 0
+aim
+wait 150
+shot zoom_game
+keys fire 4 shot_flash 1
+wait 60
+give demo.attachments:silencer 1
+wait 30
+keys shift+r 6
+wait 60
+give demo.attachments:scope 1
+wait 30
+freecam 90 1.2 0.2
+wait 5
+shot hand_scope
+view first
+keys shift+r 6
+wait 100
+shot scope_view
+keys fire 4 shot_quiet 1
+heard demo.attachments:quiet_shot
+wait 60
+view third
+wait 20
+shot third
+freecam 90 1.2 0.2
+wait 5
+shot side
+view first
+give overrosa:m16 0
+give demo.attachments:silencer 1
+wait 30
+keys shift+r 6
+wait 60
+freecam 90 1.2 0.2
+wait 5
+shot piece_on
+view first
+keys shift+r 6
+wait 60
+freecam 90 1.2 0.2
+wait 5
+shot piece_off
+view first
+give demo.attachments:scout_rifle 0
+give demo.attachments:scout_magazine 1
+wait 30
+keys shift+r 6
+wait 60
+freecam 90 1.2 0.2
+wait 5
+shot scout_side
+view first
+wait 60
+shot recoil_before
+keys fire 4 recoil_after 1
+wait 30
+shot recoil_end
+leave

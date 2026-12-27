@@ -7,6 +7,7 @@
 #include "collide.h"
 #include "economy.h"
 #include "events.h"
+#include "item_mounts.h"
 #include "items.h"
 #include "humans.h"
 #include "objects.h"
@@ -42,8 +43,8 @@ static void expire_bot(Player *p)
             int count = h->inventory[slot].count, j;
             for (j = 0; j < count; ++j) {
                 int item = h->inventory[slot].items[j];
-                if (sr_items[item].num_children > 0) {
-                    int child = sr_items[item].children[0];
+                int child = item_magazine(&sr_items[item]);
+                if (child != -1) {
                     sr_items[child].time_to_live = 0;
                     item_removeitemlink(child, item);
                 }

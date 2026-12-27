@@ -16,7 +16,7 @@
 #include <math.h>
 
 #include "collide.h"
-#include "item_mods.h"
+#include "item_mounts.h"
 #include "solver.h"
 #include "sr_runtime.h"
 #include "vectors.h"
@@ -355,13 +355,12 @@ static void item_free(Item *it)
 static void item_follow(Item *it)
 {
     const Item *parent = &sr_items[it->parent_item];
-    const vec3 *mount = item_mods_magazine(parent->type);
 
     it->pos = parent->pos;
     it->rot[0] = parent->rot[0];
     it->rot[1] = parent->rot[1];
     it->rot[2] = parent->rot[2];
-    if (parent->type == ITEM_BRIEFCASE || parent->type == ITEM_OPEN_BRIEFCASE) {
+    if ((parent->type == ITEM_BRIEFCASE || parent->type == ITEM_OPEN_BRIEFCASE) && item_mount_count(parent->type) < 2) {
         if (it->type == ITEM_CASH) {
             float f = (float)((double)(it->parent_slot - 2) * 0.1875 + 0.09375);
 
@@ -376,11 +375,7 @@ static void item_follow(Item *it)
             it->pos.y = (float)(f * it->rot[0].y + it->pos.y);
             it->pos.z = (float)(f * it->rot[0].z + it->pos.z);
         }
-    } else if (mount != NULL) {
-        scaleaddvectors(&it->pos, &it->pos, &it->rot[0], mount->x);
-        scaleaddvectors(&it->pos, &it->pos, &it->rot[1], mount->y);
-        scaleaddvectors(&it->pos, &it->pos, &it->rot[2], mount->z);
-    } else {
+    } else if (!item_mount_place(it, parent)) {
         it->pos.x = (float)(it->pos.x - it->rot[1].x * 0.0625);
         it->pos.y = (float)(it->pos.y - it->rot[1].y * 0.0625);
         it->pos.z = (float)(it->pos.z - it->rot[1].z * 0.0625);

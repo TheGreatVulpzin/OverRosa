@@ -371,10 +371,12 @@ save=no
 - A thing fits when one of the two sides says so: `fits_in` on the magazine, or `accepts` on the mount. So a later mod can add a magazine to an old gun with no patch. `fits_mount=sight` names the mount, and with no value it is the magazine.
 - A gun can hold its own ammo: `gun.ammo_source=internal`, `gun.capacity=6`, `gun.ammo_item=shells`. `gun.reload_count=1` loads one at a time, and `gun.reload_cancel=fire` lets a shot stop the load.
 - `gun.spread` is a part of the way of the bullet, so two bullets with other speeds have the same cone. The game itself adds a random speed, and its six guns have the values that give the same result.
+- One item goes on one mount, and an item has up to 8 mounts with the magazine. The load key puts the item of the other hand on the first free mount that takes it. With an empty hand it takes the magazine first, and then the attachment that went on last. `mount.<name>.locked=yes` stops that.
+- An attachment has no attachments of its own now. The keys do not change when it gets them.
 - `gun.bullet_speed` changes the speed of the bullet for this gun only. `gun.zoom_overlay` is the picture over the screen while the player aims.
-- The `attachment.` part changes the gun and not the scope. A `gun.` key on a scope makes the scope a gun.
+- The `attachment.` part changes the gun and not the scope. A `gun.` key on a scope makes the scope a gun. For all the attachments of one gun, `=` counts first, then `*=`, `+=` and `-=`. So the order in which a player puts them on changes nothing.
 - `action=detach` with `mount=sight` gives the attachment back to the player.
-- `action=attach` fixes self to the thing that it hit, with a `joint`. So C4 stays on a car that moves.
+- `action=attach` with `mount=sight` puts self on that mount of the thing in the hands. With no `mount` (not built) it fixes self to the thing that it hit, with a `joint`. So C4 stays on a car that moves.
 - `action=trigger` with `event=<name>` starts an event of other things. A detonator is `target=owned`, `entity=c4`, `event=destroy`.
 
 ## 6. A new shop
@@ -574,7 +576,7 @@ Rules for the safety of the player:
 | 0 | The bugs of section 14 | S to M |
 | 1 (built) | The table of keys, one reader, the three tests, `overrosa:<name>` for all base things, the final names of the keys | L |
 | 2 (built) | `requires`, `patch`, `tag`, `parent=`, the options, the file with the flat records and their numbers, and the items, the bullets and the vehicles of the game as a parent and as the target of a patch. The owner of a server sets the options in `overrosa/mod_options.ini` | L |
-| 3 (parts 1 and 2 built) | Five parts. 1 (built 2026-12-26): `gun.` and `bullet`, with no test of a fixed gun in the simulation. 2 (built 2026-12-26): `action` and `<event>_action`, with heal, damage, blast, give, take, money, spawn, remove, launch, wait, message and refill. The other actions come with the part that they need. 3: `mount.` and `attachment.`, with the zoom of a sight. 4: the phone, the key, the money, the briefcase and the door as parts. 5: `prop` | L |
+| 3 (parts 1 to 3 built) | Five parts. 1 (built 2026-12-26): `gun.` and `bullet`, with no test of a fixed gun in the simulation. 2 (built 2026-12-26): `action` and `<event>_action`, with heal, damage, blast, give, take, money, spawn, remove, launch, wait, message and refill. The other actions come with the part that they need. 3 (built 2026-12-26): `mount.` and `attachment.`, the zoom of a sight, `view_recoil`, attach and detach. 4: the phone, the key, the money, the briefcase and the door as parts. 5: `prop` | L |
 | 4 | The map patch: `building`, `shop`, `place`, `spawn`, `zone`, and the tool that lists the names of a map | M |
 | 5 | `effect` in full, `sound`, `material`, `loop.`, `light.`, `part.`, and the packets play, loop and state | L |
 | 6 | SubVulpes takes the host and gets types by name, `sv.scene`, decisions, damage and `sv.map`. The work is in its own session | L |

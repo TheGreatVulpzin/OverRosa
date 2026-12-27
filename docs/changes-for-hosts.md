@@ -27,6 +27,14 @@ This file is for the people who take the host module of OverRosa into a server (
 
 What the server must do: take the new files. Give the owner a setting for `allow_unsafe_limits`, with the default `no`. A tool that checks the keys of `mod.ini` must know `unsafe_limits`.
 
+### The mounts and the attachments (2026-12-26)
+
+- New keys: `mount.<name>.accepts`, `.item`, `.locked`, `.rotation` and `.title`, `fits_mount`, the families `attachment.gun.<key>`, `attachment.point.<name>` and `attachment.<event>_effect`, `gun.zoom`, `gun.zoom_spread_scale`, `gun.zoom_overlay` and `gun.view_recoil`, and `action=attach` and `action=detach` with `mount=`. No packet and no function of the host changes.
+- The line of a record can now end the name of a key with an operator: `attachment.gun.recoil*=0.5`.
+- `ItemRecord` is larger. The mounts moved from `EntityLook` to `ItemRecord.mounts`. New file in `src/common`: `mod_mounts.c`. `item_records.c` needs it.
+- `item_mods_magazine` is gone. `item_mount_place` puts an item on its mount.
+- A game server that simulates the items needs the new files `src/game/item_mounts.c` and `src/game/attachments.c`, and the changes in `actions.c`, `gun_rules.c`, `human_items.c`, `item_logic.c`, `item_mods.c`, `item_physics.c`, `items.c`, `logic_sim.c`, `player.c` and `player_ai.c`. A plugin that reads `children[0]` as the magazine of a gun must call `item_magazine`: a gun can hold a sight and no magazine. A server with the old files offers the mod, and nothing goes on a mount but the magazine.
+
 ### The actions of the mods, and the effect packet by name (2026-12-26)
 
 - **`HostEffect` is new.** `effect` is a name (`demo.guns:nail_shot`, or `overrosa:smoke`) in place of `kind`. `entity` and `index` tie the effect to a human, an item or an object. `count`, `scale`, `dir` and `texture` may stay 0. Change each call: `kind = WIRE_EFFECT_SMOKE` is now `effect = "overrosa:smoke"`. `WireEffectKind` is gone.
@@ -233,7 +241,7 @@ What the server must do: copy the new files, build with `SR_OVERROSA_TABLES` if 
 - A new record type: `type=effect` in a file of `content/`. New files in `src/common`: `effect_records.c`, `effect_catalog.c` and `entity_look.c`, each with its header. `content_file.c` needs `effect_records.c`, and `item_records.c` needs `entity_look.c`.
 - An item record takes two families of keys in place of single keys: `on_<event>=<effect>` and `point.<name>=x, y, z`. These keys are gone: `muzzle`, `grip`, `sound_fire`. Use `point.muzzle`, `point.grip` and `on_fire`. `ItemRecord` has the field `look` (`EntityLook`) in place of the old fields.
 - A host does not play an effect. It checks the records and offers the file. No packet changes: the client finds the effect from the events that the server sends today.
-- A game server that simulates the items must put a magazine at `mount.magazine` of its gun (before 2026-12-26 the key was `point.magazine`): see `item_follow` in `src/game/item_physics.c` and `item_mods_magazine`.
+- A game server that simulates the items must put a magazine at `mount.magazine` of its gun (before 2026-12-26 the key was `point.magazine`): see `item_follow` in `src/game/item_physics.c` and `item_mount_place`.
 - **Warnings.** `HostCatalog` has a new list: `warning_count` and `warnings`. `host_scan` fills it with each name in a record that leads to nothing (a sound, a texture, a model or an effect), through the new file `src/host/host_refs.c`. Nothing is left out because of a warning. A server prints the list in its log after the list `issues`. The new file also needs `item_catalog.c` and `vehicle_catalog.c`.
 - **New texts of the issues.** Every issue and warning about a mod has one form, and `src/common/mod_message.c` (new) makes it: `<mod>: <file>:<line>: [<section>] <key>: <problem>`, with only the parts that apply. A wrong value ends with `expected ...`. A wrong name ends with `did you mean "..."?` when a name is near. Print the text as it is. A host that searches for a part of an old text must change that search. `HOST_ISSUE_SIZE` is larger. `host_content_reason` (`host_catalog.h`) is `host_content_problem` with the line and the section of a bad record. `entity_look_read` writes its text to a buffer.
 - A host with the old files does not know the type and the keys and refuses them, so it needs the new files before it offers such a mod.

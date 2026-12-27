@@ -15,11 +15,12 @@
 
 #include "actions.h"
 #include "area.h"
+#include "attachments.h"
 #include "buildings.h"
 #include "collide.h"
 #include "events.h"
-#include "gun_rules.h"
 #include "intersect.h"
+#include "item_mounts.h"
 #include "items.h"
 #include "sr_runtime.h"
 #include "sr_server.h"
@@ -158,7 +159,23 @@ static void pick_up(Human *hu, int human, int hand)
         grip_loose_door(hu, hand, &sr_items[found]);
 }
 
-/* A magazine goes from the gun in the other hand to the empty hand. */
+/* The mount that the load key empties: the magazine, or else the piece that went on last. -1: nothing comes off. */
+static int mount_to_empty(const Item *gun)
+{
+    int i;
+
+    if (item_magazine(gun) != -1 && !item_mount_locked(gun->type, MAGAZINE_MOUNT))
+        return MAGAZINE_MOUNT;
+    for (i = gun->num_children - 1; i >= 0; i--) {
+        const int mount = sr_items[gun->children[i]].parent_slot;
+
+        if (mount != MAGAZINE_MOUNT && !item_mount_locked(gun->type, mount))
+            return mount;
+    }
+    return -1;
+}
+
+/* A magazine or a piece goes from the gun in the other hand to the empty hand. */
 static void unload(Human *hu, int human, int hand)
 {
     InventorySlot *s = &hu->inventory[hand];
@@ -168,7 +185,15 @@ static void unload(Human *hu, int human, int hand)
     if (!(o->count > 0))
         return;
     gun = &sr_items[o->items[0]];
-    if (gun->num_children > 0 && sr_itemtypes[sr_items[gun->children[0]].type].fits_in[gun->type] != 0 &&
+    if (item_mount_count(gun->type) > 1) {
+        const int mount = mount_to_empty(gun);
+
+        if (mount != -1 && item_detach(o->items[0], mount, human, hand))
+            hu->reload_timer = RELOAD_TICKS;
+        return;
+    }
+    if (gun->num_children > 0 && item_mount_takes(gun->type, sr_items[gun->children[0]].type, MAGAZINE_MOUNT) &&
+        !item_mount_locked(gun->type, MAGAZINE_MOUNT) &&
         linkitem(gun->children[gun->num_children - 1], 0xffffffff, human, hand) != 0) {
         hu->reload_timer = RELOAD_TICKS;
         actions_item_event(o->items[0], EVENT_UNLOAD);
@@ -238,11 +263,16 @@ static void full_hand(Human *hu, int human, int hand, const Keys *k)
         uint32_t held = s->items[0];
         uint32_t target = hu->inventory[other].items[0];
 
-        /* A magazine in the hand goes into the gun in the other hand. */
-        if (!gun_load((int)target) && sr_itemtypes[sr_items[held].type].fits_in[sr_items[target].type] != 0 &&
-            linkitem(target, held, -1, 0) != 0) {
+        /* A piece in the hand goes on the item in the other hand, and a magazine goes into the gun there. */
+        if (item_mount_free((int)target, (int)held) > MAGAZINE_MOUNT) {
+            if (item_attach((int)target, (int)held, -1))
+                hu->reload_timer = RELOAD_TICKS;
+        } else if (!gun_load((int)target) && linkitem(target, held, -1, 0) != 0) {
+            GunValues gun;
+
+            gun_now((int)target, &gun);
             hu->reload_timer = RELOAD_TICKS;
-            gun_state((int)target)->reload_ticks = gun_rules(sr_items[target].type)->reload_time;
+            gun_state((int)target)->reload_ticks = gun.rules.reload_time;
             actions_item_event((int)target, EVENT_LOAD);
             if (sr_itemtypes[sr_items[hu->inventory[other].items[0]].type].is_gun != 0)
                 createevent_sound(g_soundlist.magazine, &sr_items[s->items[0]].pos, 1.0f, 1.0f);

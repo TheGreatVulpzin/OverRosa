@@ -29,6 +29,8 @@ void actions_object_created(int object);
 /* The player that bought or made an object. An item belongs to the last player that held it. */
 void actions_object_owner(int object, int player);
 void actions_item_event(int item, EntityEvent event);
+/* Say if the players see or hear an effect of a mod for an event of the item. */
+int actions_item_shows(int item, EntityEvent event);
 /* A number that changes each time the place of an item gets a new item. */
 unsigned actions_item_life(int item);
 

@@ -3,6 +3,7 @@
 #define SR_ITEM_MODS_H
 
 #include "bullet_catalog.h"
+#include "gun_rules.h"
 #include "item_catalog.h"
 #include "items.h"
 
@@ -25,8 +26,12 @@ int item_mods_texture(int type);
 /* The record of an item type and the id of its mod, or NULL. A type of the base has a record only when a patch changed it, and its mod is "overrosa". */
 const ItemCatalogEntry *item_mods_entry(int type);
 
-/* The place of the magazine in a gun, in the axes of the gun (mount.magazine), or NULL for a gun that uses the place of the base. */
-const vec3 *item_mods_magazine(int type);
+/* The record of any item type, with the id of its mod. A type of the game that no patch changed has the values of the game (game_records.h).
+ * NULL: no such type. */
+const ItemRecord *item_mods_record(int type, const char **mod, int *unsafe);
+
+/* The values that the keys of a gun give, all but the muzzle. "mod" is the mod of the names with no mod id. */
+void item_mods_gun_values(GunValues *out, const ModGun *gun, const char *mod, int unsafe);
 
 /* The item index of the gun that a sound of a magazine at this place belongs to: the nearest gun in a hand, or -1 with no gun near. */
 int item_mods_reload_gun(const vec3 *place);

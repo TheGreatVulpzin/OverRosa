@@ -493,6 +493,18 @@ target_compile_options(test_gun_rules PRIVATE /W4 /WX /utf-8 /arch:IA32)
 target_link_options(test_gun_rules PRIVATE /LARGEADDRESSAWARE)
 set_property(TARGET test_gun_rules PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
+# The mounts and the pieces of the items.
+add_executable(test_item_mounts instrumentation/tests/test_item_mounts.c
+    instrumentation/standalone/memory.c instrumentation/standalone/image_024d.c
+    src/platform/x87_math.c src/platform/plat_imports.c
+    src/server/accounts.c src/server/events.c src/server/players.c ${SV_REWRITTEN_SOURCES} ${SV_STORAGE_SOURCES})
+target_include_directories(test_item_mounts PRIVATE src/include src/standalone src/platform
+    instrumentation/runtime instrumentation/standalone ${SV_REWRITTEN_INCLUDES})
+target_compile_definitions(test_item_mounts PRIVATE _CRT_SECURE_NO_WARNINGS SR_STANDALONE SR_OVERROSA_TABLES)
+target_compile_options(test_item_mounts PRIVATE /W4 /WX /utf-8 /arch:IA32)
+target_link_options(test_item_mounts PRIVATE /LARGEADDRESSAWARE)
+set_property(TARGET test_item_mounts PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
 # The actions of the mods (actions.h).
 add_executable(test_actions instrumentation/tests/test_actions.c
     instrumentation/standalone/memory.c instrumentation/standalone/image_024d.c

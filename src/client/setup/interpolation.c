@@ -13,6 +13,7 @@
 #include <stdint.h>
 
 #include "client.h"
+#include "item_mounts.h"
 #include "sr_runtime.h"
 #include "vectors.h"
 
@@ -211,14 +212,14 @@ void __cdecl itemsimulationclient(void)
             item->rot[0] = holder->rot[0];
             item->rot[1] = holder->rot[1];
             item->rot[2] = holder->rot[2];
-            if (holder->type == ITEM_TYPE_HOLDER_A || holder->type == ITEM_TYPE_HOLDER_B) {
+            if ((holder->type == ITEM_TYPE_HOLDER_A || holder->type == ITEM_TYPE_HOLDER_B) && item_mount_count(holder->type) < 2) {
                 if (item->type == ITEM_TYPE_HELD_A)
                     scaleaddvectors(&item->pos, &item->pos, &item->rot[0],
                                     (float)((float)(item->parent_slot - SLOT_BASE) * 0.1875 + 0.09375));
                 if (item->type == ITEM_TYPE_HELD_B)
                     scaleaddvectors(&item->pos, &item->pos, &item->rot[0],
                                     (float)((float)(item->parent_slot - SLOT_BASE) * 0.1875 * 0.75));
-            } else {
+            } else if (!item_mount_place(item, holder)) {
                 scaleaddvectors(&item->pos, &item->pos, &item->rot[1], -0.0625f);
             }
         }

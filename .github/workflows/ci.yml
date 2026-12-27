@@ -162,6 +162,9 @@ jobs:
       - name: Rules of the guns and the bullets
         shell: cmd
         run: build\hook\test_gun_rules.exe
+      - name: The mounts and the pieces of the items
+        shell: cmd
+        run: build\hook\test_item_mounts.exe
       - name: The actions of the mods
         shell: cmd
         run: build\hook\test_actions.exe

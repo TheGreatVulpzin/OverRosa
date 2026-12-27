@@ -10,10 +10,14 @@
 #include "item_mods.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
+#include "attachments.h"
 #include "bullets.h"
+#include "game_records.h"
 #include "gun_rules.h"
+#include "item_mounts.h"
 #include "mod_files.h"
 #include "sr_runtime.h"
 
@@ -23,8 +27,6 @@
 
 typedef struct Visual {
     int model, texture;
-    const vec3 *magazine; /* the mount of a gun, or NULL */
-    vec3 magazine_place;
 } Visual;
 
 static ItemCatalog catalog;
@@ -43,33 +45,80 @@ static float box_inverse(float a, float b)
 }
 
 /* Copy a point of a record. A record with no such point gives the center. */
-static int take_point(vec3 *out, const float *place)
+static void take_point(vec3 *out, const float *place)
 {
     out->x = place != NULL ? place[0] : 0.0f;
     out->y = place != NULL ? place[1] : 0.0f;
     out->z = place != NULL ? place[2] : 0.0f;
-    return place != NULL;
 }
 
-static void fill(ItemType *t, const ItemRecord *r, const char *mod)
+void item_mods_gun_values(GunValues *out, const ModGun *gun, const char *mod, int unsafe)
 {
+    const int bullet = bullet_catalog_resolve(&bullets, mod, gun->bullet);
+    GunRules *rules = &out->rules;
+
+    memset(rules, 0, sizeof *rules);
+    /* A gun with a bullet that is not there shoots the first bullet of the game. */
+    out->bullet_type = bullet >= 0 ? bullet : 0;
+    out->fire_delay = gun->fire_delay;
+    out->bullet_speed = gun->bullet_speed;
+    /* The game adds a random speed to the bullet. */
+    out->spread = (float)((double)gun->spread * gun->bullet_speed);
+    rules->fire_mode = gun->fire_mode;
+    rules->trigger_delay = gun->trigger_delay;
+    rules->burst_count = gun->burst_count;
+    rules->burst_delay = gun->burst_delay;
+    rules->pellets = gun->pellets;
+    rules->bullet_origin = gun->bullet_origin;
+    rules->spread_growth = gun->spread_growth * gun->bullet_speed;
+    rules->spread_max = gun->spread_max * gun->bullet_speed;
+    rules->spread_recovery = gun->spread_recovery * gun->bullet_speed / TICKS_PER_SECOND;
+    rules->moving_spread_scale = gun->moving_spread_scale;
+    rules->recoil = gun->recoil;
+    rules->recoil_up = gun->recoil_up;
+    rules->recoil_side = gun->recoil_side;
+    rules->speed_limit = unsafe ? UNSAFE_SPEED_LIMIT : PART_SPEED_LIMIT;
+    rules->turn_limit = unsafe ? UNSAFE_TURN_LIMIT : GUN_TURN_LIMIT;
+    rules->ammo_source = gun->ammo_source;
+    rules->capacity = gun->capacity;
+    /* An ammo that is not there fills nothing. */
+    rules->ammo_item = gun->ammo_item[0] != 0 ? item_catalog_resolve(&catalog, mod, gun->ammo_item) : -1;
+    rules->reload_time = gun->reload_time;
+    rules->reload_count = gun->reload_count;
+    rules->shot_stops_reload = gun->reload_cancel[0] != 0;
+    rules->show_ammo = gun->show_ammo;
+    memcpy(rules->loaded_text, gun->loaded_text, sizeof rules->loaded_text);
+    memcpy(rules->empty_text, gun->empty_text, sizeof rules->empty_text);
+    rules->view_recoil = gun->view_recoil;
+    rules->zoom = gun->zoom;
+    rules->zoom_spread_scale = gun->zoom_spread_scale;
+    rules->zoom_overlay = mod_file_number(ASSET_KIND_TEXTURE, mod, gun->zoom_overlay);
+}
+
+static void fill(int type, const ItemRecord *r, const char *mod, int unsafe)
+{
+    ItemType *t = &sr_itemtypes[type];
+
     strcpy(t->name, r->title);
     t->price = r->sale.price;
     t->mass = r->mass;
     t->is_gun = r->gun.bullet[0] != 0;
     t->one_handed = r->hold_type == ITEM_HOLD_PISTOL;
-    t->fire_delay = r->gun.fire_delay;
-    t->bullet_type = 0;
+    t->bullet_type = t->fire_delay = 0;
+    t->bullet_speed = t->spread = 0.0f;
     if (t->is_gun) {
-        const int bullet = bullet_catalog_resolve(&bullets, mod, r->gun.bullet);
+        GunValues gun;
 
-        /* A gun with a bullet that is not there shoots the first bullet of the game. */
-        t->bullet_type = bullet >= 0 ? bullet : 0;
+        item_mods_gun_values(&gun, &r->gun, mod, unsafe);
+        t->bullet_type = gun.bullet_type;
+        t->fire_delay = gun.fire_delay;
+        t->bullet_speed = gun.bullet_speed;
+        t->spread = gun.spread;
+        gun_rules_set(type, &gun.rules);
+    } else {
+        gun_rules_set(type, NULL);
     }
     t->ammo = r->ammo;
-    t->bullet_speed = r->gun.bullet_speed;
-    /* The game adds a random speed to the bullet. */
-    t->spread = (float)((double)r->gun.spread * r->gun.bullet_speed);
     take_point(&t->muzzle, entity_look_point(&r->look, "muzzle"));
     take_point(&t->grip, entity_look_point(&r->look, "grip"));
     t->size.x = r->size[0];
@@ -77,48 +126,11 @@ static void fill(ItemType *t, const ItemRecord *r, const char *mod)
     t->size.z = r->size[2];
     memset(t->fits_in, 0, sizeof t->fits_in);
     /* No code reads what this field gives (Human.recoil), so a type of the game keeps its value. gun.recoil is in the rules. */
-    if (t >= &sr_itemtypes[CONTENT_ITEM_TYPES_BASE])
+    if (type >= CONTENT_ITEM_TYPES_BASE)
         t->recoil = t->is_gun ? (float)((double)bullettype_get(t->bullet_type)->mass * r->gun.bullet_speed * RECOIL_SCALE) : 0.0f;
     t->inv_inertia.x = box_inverse(t->size.y, t->size.z);
     t->inv_inertia.y = box_inverse(t->size.x, t->size.z);
     t->inv_inertia.z = box_inverse(t->size.x, t->size.y);
-}
-
-static void set_gun_rules(int type, const ItemRecord *r, const char *mod, int unsafe)
-{
-    const ModGun *gun = &r->gun;
-    GunRules rules = {0};
-
-    if (gun->bullet[0] == 0) {
-        gun_rules_set(type, NULL);
-        return;
-    }
-    rules.fire_mode = gun->fire_mode;
-    rules.trigger_delay = gun->trigger_delay;
-    rules.burst_count = gun->burst_count;
-    rules.burst_delay = gun->burst_delay;
-    rules.pellets = gun->pellets;
-    rules.bullet_origin = gun->bullet_origin;
-    rules.spread_growth = gun->spread_growth * gun->bullet_speed;
-    rules.spread_max = gun->spread_max * gun->bullet_speed;
-    rules.spread_recovery = gun->spread_recovery * gun->bullet_speed / TICKS_PER_SECOND;
-    rules.moving_spread_scale = gun->moving_spread_scale;
-    rules.recoil = gun->recoil;
-    rules.recoil_up = gun->recoil_up;
-    rules.recoil_side = gun->recoil_side;
-    rules.speed_limit = unsafe ? UNSAFE_SPEED_LIMIT : PART_SPEED_LIMIT;
-    rules.turn_limit = unsafe ? UNSAFE_TURN_LIMIT : GUN_TURN_LIMIT;
-    rules.ammo_source = gun->ammo_source;
-    rules.capacity = gun->capacity;
-    /* An ammo that is not there fills nothing. */
-    rules.ammo_item = gun->ammo_item[0] != 0 ? item_catalog_resolve(&catalog, mod, gun->ammo_item) : -1;
-    rules.reload_time = gun->reload_time;
-    rules.reload_count = gun->reload_count;
-    rules.shot_stops_reload = gun->reload_cancel[0] != 0;
-    rules.show_ammo = gun->show_ammo;
-    memcpy(rules.loaded_text, gun->loaded_text, sizeof rules.loaded_text);
-    memcpy(rules.empty_text, gun->empty_text, sizeof rules.empty_text);
-    gun_rules_set(type, &rules);
 }
 
 static void set_bullet_rules(int type, const BulletRecord *r, int unsafe)
@@ -186,13 +198,12 @@ static void load_bullets(const char *text, size_t length)
 }
 
 /* Keep the values that the game gives a base type before the first change. */
-static ItemType *change_game_type(int type)
+static void keep_game_type(int type)
 {
     if (!type_changed[type]) {
         game_types[type] = sr_itemtypes[type];
         type_changed[type] = 1;
     }
-    return &sr_itemtypes[type];
 }
 
 int item_mods_reload(void)
@@ -225,15 +236,17 @@ int item_mods_reload(void)
         visual[i].model = visual[i].texture = -1;
         if (entry->mod[0] == 0)
             continue;
-        fill(number < CONTENT_ITEM_TYPES_BASE ? change_game_type(number) : &sr_itemtypes[number], &entry->record, entry->mod);
-        set_gun_rules(number, &entry->record, entry->mod, entry->unsafe);
+        if (number < CONTENT_ITEM_TYPES_BASE)
+            keep_game_type(number);
+        fill(number, &entry->record, entry->mod, entry->unsafe);
         visual[i].model = mod_file_number(ASSET_KIND_MODEL, entry->mod, entry->record.model);
         visual[i].texture = mod_file_number(ASSET_KIND_TEXTURE, entry->mod, entry->record.texture);
-        visual[i].magazine = take_point(&visual[i].magazine_place, entity_look_mount(&entry->record.look, "magazine")) ? &visual[i].magazine_place : NULL;
     }
     for (i = 0; i < ITEM_CATALOG_PLACES; i++)
         if (catalog.entries[i].mod[0] != 0)
             resolve_fits_in(i);
+    item_mounts_reload();
+    attachments_reload();
     applied = catalog.count;
     return applied;
 }
@@ -272,16 +285,48 @@ int item_mods_texture(int type)
     return v != NULL ? v->texture : -1;
 }
 
-const vec3 *item_mods_magazine(int type)
-{
-    const Visual *v = visual_of(type);
-
-    return v != NULL ? v->magazine : NULL;
-}
-
 const ItemCatalogEntry *item_mods_entry(int type)
 {
     return item_catalog_entry(&catalog, type);
+}
+
+/* The records of the game, read on the first use. */
+static const ItemRecord *game_record(int type)
+{
+    static ItemRecord *records;
+    static int count;
+    const char *name = mod_game_name(MOD_TARGET_ITEM, type);
+    int i;
+
+    if (records == NULL) {
+        static ModIssue issue;
+        ModParse parse = {0};
+        size_t length;
+        const char *text = game_records(&length);
+
+        records = calloc(CONTENT_ITEM_TYPES_BASE, sizeof records[0]);
+        if (records == NULL)
+            return NULL;
+        parse.records = records;
+        parse.max = CONTENT_ITEM_TYPES_BASE;
+        parse.issues = &issue;
+        parse.max_issues = 1;
+        mod_records_parse(&mod_type_item, &parse, text, length);
+        count = parse.count;
+    }
+    for (i = 0; i < count && name != NULL; i++)
+        if (mod_name_equal(records[i].name, name))
+            return &records[i];
+    return NULL;
+}
+
+const ItemRecord *item_mods_record(int type, const char **mod, int *unsafe)
+{
+    const ItemCatalogEntry *entry = item_mods_entry(type);
+
+    *mod = entry != NULL ? entry->mod : MOD_GAME;
+    *unsafe = entry != NULL && entry->unsafe;
+    return entry != NULL ? &entry->record : game_record(type);
 }
 
 /* The sound event of the base has a place and no item. The place is the magazine, and the gun is in the other hand of the same

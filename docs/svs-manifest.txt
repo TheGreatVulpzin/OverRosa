@@ -59,6 +59,8 @@ common/mod_manifest.c
 common/mod_manifest.h
 common/mod_message.c
 common/mod_message.h
+common/mod_mounts.c
+common/mod_mounts.h
 common/mod_names.c
 common/mod_names.h
 common/mod_options.c

@@ -35,6 +35,8 @@ typedef enum ActionKind {
     ACTION_WAIT,
     ACTION_MESSAGE,
     ACTION_REFILL,
+    ACTION_ATTACH,
+    ACTION_DETACH,
     ACTION_KIND_COUNT
 } ActionKind;
 
@@ -81,6 +83,7 @@ typedef struct ActionRecord {
     float spread;
     int time;
     char progress_text[ACTION_PROGRESS_SIZE];
+    char mount[MOD_WORD_SIZE];
     char end_condition[CONDITION_SIZE];
     char cancel_events[ACTION_EVENTS_SIZE]; /* a list of words */
     char cancel_action[MOD_REF_SIZE], cancel_effect[MOD_REF_SIZE];

@@ -16,6 +16,7 @@
 #include "math/rotate.h"
 #include "math/small_vectors.h"
 #include "render/lists.h"
+#include "render/scope.h"
 #include "render/effect_play.h"
 #include "setup/scene_packets.h"
 #include "setup/timers.h"
@@ -75,6 +76,11 @@ static uint32_t head_flags(int human)
     if (sr_data_human[human].health > 0 || g_client_game.death_view_timer > 0)
         return FLAG_SHADOW | FLAG_HIDDEN;
     return FLAG_SHADOW;
+}
+
+int frame_first_person(int human)
+{
+    return (head_flags(human) & FLAG_HIDDEN) != 0;
 }
 
 /* The body, head, hair, sunglasses and the two feet of each human. */
@@ -322,13 +328,25 @@ static void add_piece(int model, int texture, const vec3 *pos, const vec3 rot[3]
     add_model(model, texture, texture, 0, pos, rot);
 }
 
+/* The item that holds all the others: a magazine or a piece gives its gun. */
+static const Item *item_root(const Item *item)
+{
+    int depth;
+
+    for (depth = 0; depth < 4 && item->parent_item >= 0 && item->parent_item < ITEMS; depth++)
+        item = &sr_data_item[item->parent_item];
+    return item;
+}
+
 /* An item shows when it lies free, or when it sits in a hand or in a hand slot of a parent item
  * (slot 0 to 2). */
-static int item_shows(const Item *item)
+static int item_shows(const Item *item, int scoped)
 {
     const Item *parent;
 
     if (item->active == 0)
+        return 0;
+    if (scoped != -1 && item_root(item)->parent_human == scoped && item_root(item)->parent_slot == 0)
         return 0;
     if (item->parent_item != -1) {
         parent = &sr_data_item[item->parent_item];
@@ -422,12 +440,9 @@ static int item_texture(const Item *item)
  * the hand of the skinned body of that human when the settings of the body ask for it (skin_body_grip). */
 static const vec3 *item_place(const Item *item, vec3 *shifted)
 {
-    const Item *root = item;
+    const Item *root = item_root(item);
     vec3 shift;
-    int depth;
 
-    for (depth = 0; depth < 4 && root->parent_item >= 0 && root->parent_item < ITEMS; depth++)
-        root = &sr_data_item[root->parent_item];
     if (root->parent_human < 0 || root->parent_human >= SR_HUMAN_DRAWN || root->parent_slot > 1)
         return &item->pos;
     /* The player that looks out of its own eyes sees the item where the game holds it, and the arms of the body go to that place. */
@@ -441,6 +456,8 @@ static const vec3 *item_place(const Item *item, vec3 *shifted)
 
 static void add_items(void)
 {
+    /* A player that looks through a sight does not see its own gun. */
+    const int scoped = scope_texture(sr_data_view) != -1 ? sr_data_player[sr_data_view].human_id : -1;
     vec3 shifted;
     int i;
 
@@ -448,7 +465,7 @@ static void add_items(void)
         const Item *item = &sr_data_item[i];
         int texture;
 
-        if (!item_shows(item))
+        if (!item_shows(item, scoped))
             continue;
         if (item->type == ITEM_CASH_2) {
             add_bills(item);

@@ -19,6 +19,7 @@ An item: a gun, a magazine or a thing for the hands.
 | `ammo` | a whole number from 0 to 1000 |  | both | The rounds of a magazine, the rounds in a new gun with gun.ammo_source=internal, or the uses of the thing |
 | `keep_when_empty` | yes or no | no | server | An item with no use left stays, and an action with consume=yes fails. With no the item goes away |
 | `fits_in` | 1 to 16 item names with commas between them, or none |  | both | The items that this item goes into |
+| `fits_mount` | the name of a mount | magazine | both | The mount that it goes on, on each item of fits_in |
 | `gun.bullet` | bullet name, mod:name, overrosa:name or none |  | both | The bullet. This key makes the item a gun |
 | `gun.bullet_speed` | a speed from 0m/s to 6000m/s (open) |  | both | The speed of the bullet |
 | `gun.bullet_origin` | center or muzzle | center | both | Where the bullet starts. A bullet from the muzzle can start behind a thin wall |
@@ -45,10 +46,22 @@ An item: a gun, a magazine or a thing for the hands.
 | `gun.show_ammo` | yes or no | no | both | The display shows the number of rounds in the gun, in place of the two texts |
 | `gun.loaded_text` | 1 to 23 printable ASCII characters, or none |  | both | The text under the name of a gun with rounds. With no key it is +magazine, or +ammo for an internal gun |
 | `gun.empty_text` | 1 to 23 printable ASCII characters, or none |  | both | The text under the name of an empty gun. With no key it is +empty magazine, or +empty ammo for an internal gun |
+| `gun.view_recoil` | an angle from 0deg to 10deg (open) |  | both | How many degrees one shot turns the view of the player up, and up to half of it to a random side |
+| `gun.zoom` | a number from 1 to 16 | 2 | both | The zoom while the player aims. The guns of the game have 2 |
+| `gun.zoom_spread_scale` | a number from 0 to 1 | 1 | both | The spread while the player aims. 1 is no change |
+| `gun.zoom_overlay` | a file name with no space, folder or extension |  | both | The picture over the screen while the player aims. It is a square in the middle, the rest is black, and the gun does not show |
 | `<event>_effect` | effect name, mod:name, overrosa:name or none |  | both | The effect that starts when the event happens |
 | `point.<name>` | three numbers x, y, z from -32m to 32m |  | both | A place on the thing, from its center: right, up, back |
 | `<event>_action` | action name, mod:name or none |  | server | The action that runs when the event happens |
-| `mount.<name>` | three numbers x, y, z from -32m to 32m |  | both | A place that holds another item, from the center: right, up, back. The game uses magazine |
+| `mount.<name>.accepts` | 1 to 64 item names with commas between them, or none |  | both | The items that fit here. An item with fits_in fits too |
+| `mount.<name>.item` | item name, mod:name, overrosa:name or none |  | both | The item that a new thing has here. It always fits |
+| `mount.<name>.locked` | yes or no |  | both | With yes the item cannot come off |
+| `mount.<name>.rotation` | three numbers x, y, z from -360deg to 360deg |  | both | How the item turns, in degrees around the right, up and back axes, in this order |
+| `mount.<name>.title` | 1 to 31 printable ASCII characters |  | both | The name of the place that a player reads |
+| `mount.<name>` | three numbers x, y, z from -32m to 32m |  | both | A place that holds one item, from the center: right, up, back. The magazine of a gun goes on mount.magazine |
+| `attachment.gun.<key>` | a value of the key of the gun |  | both | Changes a key of the gun that has this item on a mount, with =, *=, += or -= |
+| `attachment.point.<name>` | three numbers x, y, z from -32m to 32m |  | both | Moves a point of the gun by this much: right, up, back |
+| `attachment.<event>_effect` | effect name, mod:name, overrosa:name or none |  | both | The effect of an event of the gun, in place of its own one |
 | `price` | a whole number from 0 to 1000000 |  | server | The price in each shop |
 | `shop` | 1 to 4 shop names with commas between them, or none |  | server | The shops that sell it |
 
@@ -166,7 +179,7 @@ Something that happens in the game.
 
 | Key | Value | Standard | Side | What it does |
 | --- | --- | --- | --- | --- |
-| `action` | heal, damage, blast, give, take, money, spawn, remove, launch, wait, message or refill | needed | server | What it does |
+| `action` | heal, damage, blast, give, take, money, spawn, remove, launch, wait, message, refill, attach or detach | needed | server | What it does |
 | `target` | user, self, other, aim, owner, owned, nearby, team or all |  | server | Who or what it changes. With no key it is the usual one of the action |
 | `condition` | a condition such as bleeding or target.health&lt;50 |  | server | The action fails when this is not true |
 | `price` | a whole number from 0 to 1000000 |  | server | The money that it takes from the user |
@@ -198,10 +211,11 @@ Something that happens in the game.
 | `count` | a whole number from 1 to 100 | 1 | server | How many |
 | `speed` | a speed from 0m/s to 1000m/s (open) |  | server | The speed of a thing that it launches |
 | `spread` | a number from 0 to 1 |  | server | How far the direction can change |
+| `mount` | the name of a mount, such as sight |  | server | The mount of the item that takes the piece or gives it back |
 | `time` | a time from 17ms to 3600s |  | server | How long a wait takes |
 | `progress_text` | 1 to 47 printable ASCII characters |  | server | The user sees a bar with this text while the wait runs |
 | `end_condition` | a condition such as on_foot or self.ammo>0 |  | server | The wait also ends when this is true |
-| `cancel_events` | one or more of use, use_release, use2, use2_release, fire, load, unload, pickup, drop, equip, unequip, land, hurt, move or death |  | server | What stops the wait: something that happens to the user or to the item. Then next does not run |
+| `cancel_events` | one or more of use, use_release, use2, use2_release, fire, load, unload, pickup, drop, equip, unequip, land, attach, detach, hurt, move or death |  | server | What stops the wait: something that happens to the user or to the item. Then next does not run |
 | `cancel_action` | action name, mod:name, overrosa:name or none |  | server | The action that runs when the wait stops |
 | `cancel_effect` | effect name, mod:name, overrosa:name or none |  | server | What the players see and hear when the wait stops |
 

@@ -21,7 +21,7 @@ static const char *const origin_words[] = {"center", "muzzle", NULL};
 static const char *const ammo_source_words[] = {"magazine", "internal", "none", NULL};
 static const char *const reload_cancel_words[] = {"fire", NULL};
 
-const ModKey mod_part_gun[26] = {
+const ModKey mod_part_gun[30] = {
     {"gun.bullet", MOD_KEY_NAME, MOD_UNIT_NONE, GUN(bullet), .target = MOD_TARGET_BULLET, .help = "The bullet. This key makes the item a gun"},
     {"gun.bullet_speed", MOD_KEY_NUMBER, MOD_UNIT_SPEED, GUN(bullet_speed), .min = 0, .max = 100, .flags = MOD_KEY_PLAY, .help = "The speed of the bullet"},
     {"gun.bullet_origin", MOD_KEY_CHOICE, MOD_UNIT_NONE, GUN(bullet_origin), .words = origin_words, .standard = "center",
@@ -46,21 +46,28 @@ const ModKey mod_part_gun[26] = {
     {"gun.recoil_up", MOD_KEY_NUMBER, MOD_UNIT_NONE, GUN(recoil_up), .min = 0, .max = 1000, .flags = MOD_KEY_PLAY, .help = "How much the push turns the muzzle up"},
     {"gun.recoil_side", MOD_KEY_NUMBER, MOD_UNIT_NONE, GUN(recoil_side), .min = 0, .max = 1000, .flags = MOD_KEY_PLAY,
      .help = "How much the push turns the muzzle to a random side"},
-    {"gun.ammo_source", MOD_KEY_CHOICE, MOD_UNIT_NONE, GUN(ammo_source), .words = ammo_source_words, .standard = "magazine",
+    {"gun.ammo_source", MOD_KEY_CHOICE, MOD_UNIT_NONE, GUN(ammo_source), .flags = MOD_KEY_FIXED, .words = ammo_source_words, .standard = "magazine",
      .help = "Where the rounds are: in a magazine, or in the gun. With none the gun never ends"},
     {"gun.capacity", MOD_KEY_WHOLE, MOD_UNIT_NONE, GUN(capacity), .min = 1, .max = 1000, .standard = "1", .help = "The rounds that an internal gun holds"},
-    {"gun.ammo_item", MOD_KEY_NAME, MOD_UNIT_NONE, GUN(ammo_item), .target = MOD_TARGET_ITEM, .help = "The item that fills an internal gun"},
+    {"gun.ammo_item", MOD_KEY_NAME, MOD_UNIT_NONE, GUN(ammo_item), .target = MOD_TARGET_ITEM, .flags = MOD_KEY_FIXED, .help = "The item that fills an internal gun"},
     {"gun.reload_time", MOD_KEY_TIME, MOD_UNIT_TIME, GUN(reload_time), .min = 0, .max = 1200, .help = "The time of one load. The gun does not fire in it"},
     {"gun.reload_count", MOD_KEY_WHOLE, MOD_UNIT_NONE, GUN(reload_count), .min = 0, .max = 1000,
      .help = "The rounds of one load of an internal gun. It loads again until it is full. 0 fills the gun in one load"},
     {"gun.reload_cancel", MOD_KEY_WORDS, MOD_UNIT_NONE, GUN(reload_cancel), .words = reload_cancel_words, .max = 1,
      .help = "What stops the load of an internal gun"},
     {"gun.show_ammo", MOD_KEY_YES_NO, MOD_UNIT_NONE, GUN(show_ammo), .standard = "no",
-     .help = "The display shows the number of rounds in the gun, in place of the two texts"},
-    {"gun.loaded_text", MOD_KEY_TEXT, MOD_UNIT_NONE, GUN(loaded_text), .flags = MOD_KEY_HIDE,
+     .flags = MOD_KEY_FIXED, .help = "The display shows the number of rounds in the gun, in place of the two texts"},
+    {"gun.loaded_text", MOD_KEY_TEXT, MOD_UNIT_NONE, GUN(loaded_text), .flags = MOD_KEY_HIDE | MOD_KEY_FIXED,
      .help = "The text under the name of a gun with rounds. With no key it is +magazine, or +ammo for an internal gun"},
-    {"gun.empty_text", MOD_KEY_TEXT, MOD_UNIT_NONE, GUN(empty_text), .flags = MOD_KEY_HIDE,
+    {"gun.empty_text", MOD_KEY_TEXT, MOD_UNIT_NONE, GUN(empty_text), .flags = MOD_KEY_HIDE | MOD_KEY_FIXED,
      .help = "The text under the name of an empty gun. With no key it is +empty magazine, or +empty ammo for an internal gun"},
+    {"gun.view_recoil", MOD_KEY_NUMBER, MOD_UNIT_ANGLE, GUN(view_recoil), .min = 0, .max = 10, .flags = MOD_KEY_PLAY,
+     .help = "How many degrees one shot turns the view of the player up, and up to half of it to a random side"},
+    {"gun.zoom", MOD_KEY_NUMBER, MOD_UNIT_NONE, GUN(zoom), .min = 1, .max = 16, .standard = "2", .help = "The zoom while the player aims. The guns of the game have 2"},
+    {"gun.zoom_spread_scale", MOD_KEY_NUMBER, MOD_UNIT_NONE, GUN(zoom_spread_scale), .min = 0, .max = 1, .standard = "1",
+     .help = "The spread while the player aims. 1 is no change"},
+    {"gun.zoom_overlay", MOD_KEY_FILE, MOD_UNIT_NONE, GUN(zoom_overlay), .target = MOD_TARGET_TEXTURE,
+     .help = "The picture over the screen while the player aims. It is a square in the middle, the rest is black, and the gun does not show"},
 };
 
 const ModKey mod_part_wheel[5] = {
@@ -86,12 +93,6 @@ const ModKey mod_part_look[2] = {
 const ModKey mod_part_event[1] = {
     {"<event>_action", MOD_KEY_CUSTOM, .flags = MOD_KEY_SERVER, .target = MOD_TARGET_ACTION, .expected = "action name, mod:name or none",
      .read = entity_look_read_action, .help = "The action that runs when the event happens"},
-};
-
-const ModKey mod_part_mount[1] = {
-    {"mount.<name>", MOD_KEY_CUSTOM, .unit = MOD_UNIT_LENGTH, .min = -LOOK_POINT_LIMIT, .max = LOOK_POINT_LIMIT,
-     .expected = "three numbers x, y, z from -32m to 32m", .read = entity_look_read_mount,
-     .help = "A place that holds another item, from the center: right, up, back. The game uses magazine"},
 };
 
 int mod_gun_problem(const ModGun *gun, int ammo, char *why, size_t why_size)
