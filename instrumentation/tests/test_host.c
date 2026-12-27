@@ -8,7 +8,8 @@
 #include "fake_host_fs.h"
 #include "../../src/host/host_catalog.h"
 #include "../../src/host/host_offer.h"
-#include "../../src/common/item_records.h"
+#include "../../src/host/host_refs.h"
+#include "../../src/common/mod_records.h"
 #include "../../src/common/sha256.h"
 
 static int has_issue(const HostCatalog *catalog, const char *part)
@@ -26,7 +27,7 @@ static void ini(const char *folder, const char *extra)
     char path[192], text[512];
 
     snprintf(path, sizeof path, "mods/%s/mod.ini", folder);
-    snprintf(text, sizeof text, "id=%s\nname=Mod %s\nversion=1.0.0\nmin_api=1\n%s", folder, folder, extra);
+    snprintf(text, sizeof text, "id=%s\nname=Mod %s\nversion=1.0.0\nformat=2\n%s", folder, folder, extra);
     disk_text(path, text);
 }
 
@@ -41,6 +42,7 @@ static void build_disk(void)
     disk_file("mods/good/sound/shot.wav", wav_header, 12, 200);
     disk_file("mods/good/model/item_ak47.csm", "CSMo", 4, 300);
     disk_text("mods/good/readme.txt", "hello");
+    disk_text("mods/good/CREDITS.txt", "the people");
     disk_text("mods/good/files.txt", "not read");
     disk_text("mods/good/urls.txt",
               "texture/desert01.png https://github.com/a/tex.png\r\n"
@@ -56,7 +58,7 @@ static void build_disk(void)
               "model/item_ak47.csm https://github.com/a/4\n"
               "model/item_ak47.csm https://github.com/a/5\n");
     /* a good world mod */
-    ini("world", "required=1\n");
+    ini("world", "required=yes\n");
     disk_text("mods/world/data/city.sbc", "x");
     /* a world mod that is not required */
     ini("world_soft", "");
@@ -69,13 +71,22 @@ static void build_disk(void)
     disk_file("mods/scripted/texture/a.png", png_header, 8, 50);
     disk_text("mods/scripted/scripts/main.lua", "print(1)");
     /* id and folder differ */
-    disk_text("mods/mismatch/mod.ini", "id=other\nname=X\nversion=1\nmin_api=1\n");
+    disk_text("mods/mismatch/mod.ini", "id=other\nname=X\nversion=1\nformat=2\n");
     disk_file("mods/mismatch/texture/a.png", png_header, 8, 50);
     /* no manifest */
     disk_file("mods/nomanifest/texture/a.png", png_header, 8, 50);
     /* too new */
-    disk_text("mods/future/mod.ini", "id=future\nname=F\nversion=1\nmin_api=3\n");
+    disk_text("mods/future/mod.ini", "id=future\nname=F\nversion=1\nformat=3\n");
     disk_file("mods/future/texture/a.png", png_header, 8, 50);
+    /* an older format, and no format */
+    disk_text("mods/oldformat/mod.ini", "id=oldformat\nname=O\nversion=1\nformat=1\n");
+    disk_file("mods/oldformat/texture/a.png", png_header, 8, 50);
+    disk_text("mods/wrongyes/mod.ini", "id=wrongyes\nname=W\nversion=1\nformat=2\nrequired=1\n");
+    disk_file("mods/wrongyes/texture/a.png", png_header, 8, 50);
+    disk_text("mods/overrosa/mod.ini", "id=overrosa\nname=G\nversion=1\nformat=2\n");
+    disk_file("mods/overrosa/texture/a.png", png_header, 8, 50);
+    disk_text("mods/noformat/mod.ini", "id=noformat\nname=N\nversion=1\n");
+    disk_file("mods/noformat/texture/a.png", png_header, 8, 50);
     /* nothing in a slot */
     ini("empty", "");
     disk_text("mods/empty/notes.txt", "x");
@@ -83,6 +94,107 @@ static void build_disk(void)
     disk_file("mods/bad..name/texture/a.png", png_header, 8, 50);
     /* a file that is not a mod */
     disk_text("mods/loose.txt", "x");
+}
+
+/* The needs of a mod: the order of the catalog, and what stays out. */
+static void test_needs(void)
+{
+    HostCatalog catalog;
+    OfferLimits limits = offer_default_limits();
+    static char big[9000];
+    int i;
+
+    disk_clear();
+    ini("a_gun", "requires=z_lib 1.0\n");
+    ini("b_old", "requires=z_lib 1.1\n");
+    ini("c_lost", "requires=nothing\n");
+    ini("d_bad", "requires=z_lib>=1\n");
+    ini("e_note", "colour=red\n");
+    ini("z_lib", "");
+    for (i = 0; i < 6; i++) {
+        static const char *const names[] = {"a_gun", "b_old", "c_lost", "d_bad", "e_note", "z_lib"};
+        char path[64];
+
+        snprintf(path, sizeof path, "mods/%s/texture/a.png", names[i]);
+        disk_file(path, png_header, 8, 50 + i);
+    }
+    check("needs: three mods stay", host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0) == 3);
+    check("needs: the library comes first", strcmp(catalog.mods[0].id, "e_note") == 0 && strcmp(catalog.mods[1].id, "z_lib") == 0 &&
+                                                strcmp(catalog.mods[2].id, "a_gun") == 0);
+    check("needs: the files stay with their mod", catalog.mods[2].file_count == 1 && catalog.mods[2].files[0].size == 50 && catalog.bytes == 159);
+    check("needs: too old", has_issue(&catalog, "b_old: mod.ini: requires: mod \"z_lib\" has version 1.0.0, expected 1.1 or later"));
+    check("needs: not there", has_issue(&catalog, "c_lost: mod.ini: requires: mod \"nothing\" not found"));
+    check("needs: a wrong form has the line", has_issue(&catalog, "d_bad: mod.ini:5: requires: invalid value \"z_lib>=1\", expected"));
+    check("needs: an unknown key is a warning", catalog.warning_count == 1 && strstr(catalog.warnings[0], "e_note: mod.ini:5: unknown key \"colour\"") != NULL);
+    host_catalog_free(&catalog);
+
+    /* A long mod.ini with an option. The name of the option section must not change the name of the mod. */
+    disk_clear();
+    i = snprintf(big, sizeof big, "id=long\nname=Long\nversion=1\nformat=2\n[option.a]\ntitle=A\nkind=int\ndefault=1\n");
+    memset(big + i, ';', 8000);
+    for (; i < 8000; i += 100)
+        big[i] = '\n';
+    disk_text("mods/long/mod.ini", big);
+    disk_file("mods/long/texture/a.png", png_header, 8, 50);
+    check("needs: a mod.ini of 8 KB with an option", host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0) == 1 && catalog.issue_count == 0);
+    host_catalog_free(&catalog);
+}
+
+/* The owner gives values to the options, with no file: a server with its own store does this. */
+static void test_options(void)
+{
+    static const ModOptionValue values[] = {{"shop", "rifle_price", "500"}, {"shop", "tint", "blue"}, {"gone", "x", "1"}};
+    const HostChoices choices = {NULL, 0, values, 3};
+    static const char text[] = "[gun]\ntype=item\nmass=1\nsize=1,1,1\nprice=$rifle_price\n";
+    static HostCatalog catalog;
+    OfferLimits limits = offer_default_limits();
+    char before[65], after[65];
+    const HostMod *mod = &catalog.mods[0];
+
+    disk_clear();
+    ini("shop", "required=yes\n[option.rifle_price]\ntitle=Price\nkind=int\ndefault=700\nmin=100\nmax=5000\n[option.tint]\ntitle=Tint\nkind=choice\n"
+                "choices=red, green\ndefault=red\n");
+    disk_text("mods/shop/content/all.ini", text);
+    host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 1, NULL);
+    check("options: the panel gets them", catalog.mod_count == 1 && mod->option_count == 2 && strcmp(mod->options[0].title, "Price") == 0 &&
+                                              strcmp(mod->options[0].value, "700") == 0 && mod->options[0].max == 5000.0);
+    check("options: the default is in the records", catalog.records != NULL && strstr(catalog.records->server.bytes, "price=700\n") != NULL);
+    sha256_buffer(catalog.records->server.bytes, catalog.records->server.length, before);
+    host_catalog_free(&catalog);
+    host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 1, &choices);
+    check("options: a value of the owner", catalog.mod_count == 1 && strcmp(mod->options[0].value, "500") == 0 && strcmp(mod->options[0].default_value, "700") == 0 &&
+                                               strstr(catalog.records->server.bytes, "price=500\n") != NULL);
+    check("options: a wrong value keeps the default", strcmp(mod->options[1].value, "red") == 0 && catalog.warning_count == 2 &&
+                                                          strstr(catalog.warnings[0], "shop: option tint: invalid value \"blue\", expected red or green, using \"red\"") != NULL);
+    check("options: a mod that is not there", strstr(catalog.warnings[1], "mod \"gone\" not found") != NULL && catalog.issue_count == 0);
+    sha256_buffer(catalog.records->server.bytes, catalog.records->server.length, after);
+    check("options: the records change", strcmp(before, after) != 0);
+    host_catalog_free(&catalog);
+}
+
+/* A mod that goes past the limits needs the word of the owner. */
+static void test_unsafe(void)
+{
+    HostChoices choices = {0};
+    static HostCatalog catalog;
+    OfferLimits limits = offer_default_limits();
+
+    disk_clear();
+    ini("joke", "required=yes\nunsafe_limits=yes\n");
+    disk_text("mods/joke/content/all.ini", "[ball]\ntype=bullet\nparent=overrosa:magnum_bullet\nmass=200000kg\n");
+    ini("lib", "required=yes\nrequires=joke\n");
+    disk_text("mods/lib/content/all.ini", "[plain]\ntype=bullet\nparent=overrosa:magnum_bullet\n");
+    host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 1, &choices);
+    check("unsafe: the mod stays out", catalog.mod_count == 0 && catalog.records == NULL &&
+                                           has_issue(&catalog, "joke: mod.ini: unsafe_limits: requires allow_unsafe_limits=yes in the config of the server"));
+    check("unsafe: so does a mod that needs it", has_issue(&catalog, "lib: mod.ini: requires: mod \"joke\" not found"));
+    host_catalog_free(&catalog);
+    choices.allow_unsafe_limits = 1;
+    host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 1, &choices);
+    check("unsafe: the owner takes it", catalog.mod_count == 2 && catalog.issue_count == 0 && catalog.records != NULL &&
+                                            strstr(catalog.records->client.bytes, "unsafe_limits=yes\nmass=200000kg\n") != NULL);
+    check("unsafe: the log has the value", catalog.warning_count == 1 && strstr(catalog.warnings[0], "[ball] mass: \"200000kg\" for joke:ball exceeds the limit (") != NULL);
+    host_catalog_free(&catalog);
 }
 
 static void test_scan(void)
@@ -122,10 +234,10 @@ static void test_scan(void)
         check("urls: an address that breaks the rules is left out", sound >= 0 && good->files[sound].url_count == 0);
         check("urls: at most 4 for a file", model >= 0 && good->files[model].url_count == 4 &&
                                                 strcmp(good->files[model].urls[3], "https://github.com/a/4") == 0);
-        check("urls: a name that is not in the mod is an issue", has_issue(&catalog, "does not have"));
-        check("urls: a refused address is an issue", has_issue(&catalog, "rules refuse"));
-        check("urls: a line with no address is an issue", has_issue(&catalog, "has no address"));
-        check("urls: a fifth address is an issue", has_issue(&catalog, "more than 4"));
+        check("urls: a name that is not in the mod is an issue", has_issue(&catalog, "\" not found"));
+        check("urls: a refused address is an issue", has_issue(&catalog, "invalid URL"));
+        check("urls: a line with no address is an issue", has_issue(&catalog, "line has no URL"));
+        check("urls: a fifth address is an issue", has_issue(&catalog, "too many URLs"));
         check("urls: urls.txt is not a file of the mod", good->file_count == 3);
     }
     sha256_buffer("x", 1, hash);
@@ -134,13 +246,18 @@ static void test_scan(void)
     check("find: the mod of the file", mod != NULL && strcmp(mod->id, "world") == 0);
     check("find: unknown hash", host_catalog_find(&catalog, "00", NULL) == NULL);
     check("issue: readme ignored", has_issue(&catalog, "readme.txt"));
-    check("issue: not required", has_issue(&catalog, "world_soft") && has_issue(&catalog, "required=1"));
+    check("issue: a document of a mod is not an issue", !has_issue(&catalog, "CREDITS"));
+    check("issue: not required", has_issue(&catalog, "world_soft") && has_issue(&catalog, "required=yes"));
     check("issue: bad type", has_issue(&catalog, "badtype"));
     check("issue: scripts", has_issue(&catalog, "scripts"));
     check("issue: mismatch", has_issue(&catalog, "mismatch"));
     check("issue: no manifest", has_issue(&catalog, "nomanifest"));
-    check("issue: future", has_issue(&catalog, "newer API"));
-    check("issue: empty", has_issue(&catalog, "no file in a slot"));
+    check("issue: future", has_issue(&catalog, "future: mod.ini: format: requires a newer version of OverRosa"));
+    check("issue: older format", has_issue(&catalog, "oldformat: mod.ini: format: invalid value \"1\", expected 2"));
+    check("issue: a wrong value of required", has_issue(&catalog, "wrongyes: mod.ini: required: invalid value \"1\", expected yes or no"));
+    check("issue: the id of the game", has_issue(&catalog, "overrosa: mod.ini: id: \"overrosa\" is reserved for the game"));
+    check("issue: no format", has_issue(&catalog, "noformat: mod.ini: missing key \"format\""));
+    check("issue: empty", has_issue(&catalog, "mod has no files"));
     check("issue: bad folder name", has_issue(&catalog, "bad..name"));
     for (i = 0; i < catalog.issue_count; i++)
         if (strstr(catalog.issues[i], "files.txt") != NULL)
@@ -166,7 +283,7 @@ static void test_limits(void)
     disk_file("mods/a/texture/a.png", png_header, 8, 1000);
     limits.file = 999;
     check("limit: file", host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0) == 0);
-    check("limit: file issue", has_issue(&catalog, "file limit"));
+    check("limit: file issue", has_issue(&catalog, "file too large"));
     host_catalog_free(&catalog);
     limits.file = 1000;
     check("limit: file at the limit", host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0) == 1);
@@ -204,7 +321,7 @@ static void test_limits(void)
     }
     limits = offer_default_limits();
     check("limit: the most mods", host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0) == OFFER_MAX_MODS);
-    check("limit: issue for the mod over the limit", has_issue(&catalog, "more mods"));
+    check("limit: issue for the mod over the limit", has_issue(&catalog, "too many mods"));
     host_catalog_free(&catalog);
 
     /* more files than the offer allows in one mod */
@@ -233,77 +350,70 @@ static void test_content(void)
     check("content: no slot", !host_content_ok("shader/a.png", png_header, 8));
 }
 
-/* A mod with item records (slice S3): a good file is a world mod, and a bad file is refused with the reason. */
+/* A mod with item records (slice S3): a good file is a world mod, and a bad section is left out with the reason. The folder
+ * items/ is not a folder of a mod. */
 static void test_items(void)
 {
     HostCatalog catalog;
     OfferLimits limits = offer_default_limits();
-    const char *good = "[gun_a]\nmass=2\nsize=0.1,0.1,0.5\nprice=100\n[gun_b]\nmass=3\nsize=0.1,0.1,0.6\n";
-    const char *bad = "[gun_a]\nmass=0\nsize=0.1,0.1,0.5\n";
-    int count, i, found_good = 0, found_bad = 0;
+    const char *good = "[gun_a]\ntype=item\nmass=2\nsize=0.1,0.1,0.5\nprice=100\n[gun_b]\ntype=item\nmass=3\nsize=0.1,0.1,0.6\n";
+    const char *bad = "[gun_a]\ntype=item\nmass=0\nsize=0.1,0.1,0.5\n";
+    int count, i, found_good = 0, found_bad = 0, old_files = -1;
 
     disk_clear();
-    ini("itemsgood", "required=1\n");
-    disk_text("mods/itemsgood/items/guns.ini", good);
-    ini("itemsbad", "required=1\n");
-    disk_text("mods/itemsbad/items/guns.ini", bad);
-    check("items: the content check accepts the good file", host_content_problem("items/guns.ini", (const unsigned char *)good,
-                                                                                    strlen(good)) == NULL);
-    check("items: the content check refuses the bad file", host_content_problem("items/guns.ini", (const unsigned char *)bad,
-                                                                                    strlen(bad)) != NULL);
-    count = host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 1, NULL, 0);
+    ini("itemsgood", "required=yes\n");
+    disk_text("mods/itemsgood/content/guns.ini", good);
+    ini("itemsbad", "required=yes\n");
+    disk_text("mods/itemsbad/content/guns.ini", bad);
+    ini("itemsold", "required=yes\n");
+    disk_text("mods/itemsold/content/guns.ini", good);
+    disk_text("mods/itemsold/items/guns.ini", good);
+    check("items: the content check takes the file", host_content_problem("content/guns.ini", (const unsigned char *)good, strlen(good)) == NULL);
+    check("items: the content check refuses a file that is too large",
+          host_content_problem("content/guns.ini", (const unsigned char *)good, MOD_FILE_MAX_BYTES + 1) != NULL);
+    count = host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 1, NULL);
     for (i = 0; i < count; i++) {
         if (strcmp(catalog.mods[i].id, "itemsgood") == 0)
             found_good = catalog.mods[i].sim;
         if (strcmp(catalog.mods[i].id, "itemsbad") == 0)
             found_bad = 1;
+        if (strcmp(catalog.mods[i].id, "itemsold") == 0)
+            old_files = catalog.mods[i].file_count + catalog.mods[i].source_count;
     }
     check("items: a mod with records is a world mod", count >= 1 && found_good == 1);
-    check("items: a mod with a bad record is left out", found_bad == 0);
-    {
-        char shared[512];
-        int shared_length = item_records_shared_text(good, strlen(good), shared, sizeof shared);
-        size_t got = 0;
-        unsigned char *bytes = host_read_for_client(&fake_fs, "mods/itemsgood/items/guns.ini", 4096, &got);
-        unsigned char *plain = host_read_for_client(&fake_fs, "mods/itemsgood/mod.ini", 4096, &got);
-        const HostFile *file = NULL;
-        int m, f;
+    check("items: a mod with a bad record stays", found_bad == 1);
+    check("items: a file of items/ is not a file of the mod", old_files == 1 &&
+                                                                 has_issue(&catalog, "itemsold: items/guns.ini: not a mod file, ignored"));
+    check("items: the catalog has the records of the good sections", catalog.records != NULL && catalog.records->count == 4);
+    if (catalog.records != NULL) {
+        const char *client = catalog.records->client.bytes, *server = catalog.records->server.bytes;
 
-        for (m = 0; m < count; m++)
-            if (strcmp(catalog.mods[m].id, "itemsgood") == 0)
-                for (f = 0; f < catalog.mods[m].file_count; f++)
-                    if (strcmp(catalog.mods[m].files[f].path, "items/guns.ini") == 0)
-                        file = &catalog.mods[m].files[f];
-        check("items: the offer lists the shared size", file != NULL && shared_length > 0 && file->size == (uint32_t)shared_length &&
-                                                          file->size < strlen(good));
-        check("items: a client gets no price", bytes != NULL && strstr((const char *)bytes, "price") == NULL);
-        check("items: the other keys stay", bytes != NULL && strstr((const char *)bytes, "mass=3") != NULL);
-        check("items: another file is read as it is", plain != NULL && strstr((const char *)plain, "id=itemsgood") != NULL);
-        free(bytes);
-        free(plain);
+        check("items: the hash is the one of the text of the clients", strlen(catalog.records_sha256) == 64);
+        check("items: a client gets no price", strstr(client, "price") == NULL && strstr(server, "price=100") != NULL);
+        check("items: the other keys stay", strstr(client, "[itemsgood:gun_b]") != NULL && strstr(client, "mass=3") != NULL);
     }
-    check("items: the issue says why", catalog.issue_count >= 1 && strstr(catalog.issues[0], "items/guns.ini") != NULL);
+    check("items: a mod has no file to download", catalog.mods[0].file_count == 0 && host_catalog_find(&catalog, catalog.records_sha256, NULL) == NULL);
+    check("items: the issue says why", has_issue(&catalog, "itemsbad: content/guns.ini:3: [gun_a] mass: invalid value \"0\""));
+    host_catalog_free(&catalog);
 }
 
-/* A file of content/ (slice S4): items and cars in one file. A section with no type refuses the file, and a client gets no price. */
+/* A file of content/ (slice S4): items and cars in one file. A section with no type is left out, and a client gets no price. */
 static void test_content_files(void)
 {
     HostCatalog catalog;
     OfferLimits limits = offer_default_limits();
-    const char *good = "[a_gun]\ntype=item\nmass=2\nsize=0.1,0.1,0.5\nprice=100\n[a_car]\ntype=vehicle\nbase=town\nprice=900\nshop=1\n";
+    const char *good = "[a_gun]\ntype=item\nmass=2\nsize=0.1,0.1,0.5\nprice=100\n[a_car]\ntype=vehicle\nparent=overrosa:town\nprice=900\nshop=overrosa:cars\n";
     const char *no_type = "[a_gun]\nmass=2\nsize=0.1,0.1,0.5\n";
-    const char *bad_car = "[a_car]\ntype=vehicle\nbase=plane\n";
+    const char *bad_car = "[a_car]\ntype=vehicle\nparent=overrosa:plane\n";
     int count, i, found_good = 0, found_bad = 0;
 
     disk_clear();
-    ini("contentgood", "required=1\n");
+    ini("contentgood", "required=yes\n");
     disk_text("mods/contentgood/content/all.ini", good);
-    ini("contentbad", "required=1\n");
+    ini("contentbad", "required=yes\n");
     disk_text("mods/contentbad/content/all.ini", no_type);
-    check("content files: the check accepts the good file", host_content_problem("content/all.ini", (const unsigned char *)good, strlen(good)) == NULL);
-    check("content files: a section with no type is refused", host_content_problem("content/all.ini", (const unsigned char *)no_type, strlen(no_type)) != NULL);
-    check("content files: a bad car is refused", host_content_problem("content/all.ini", (const unsigned char *)bad_car, strlen(bad_car)) != NULL);
-    count = host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 1, NULL, 0);
+    disk_text("mods/contentbad/content/car.ini", bad_car);
+    count = host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 1, NULL);
     for (i = 0; i < count; i++) {
         if (strcmp(catalog.mods[i].id, "contentgood") == 0)
             found_good = catalog.mods[i].sim;
@@ -311,17 +421,15 @@ static void test_content_files(void)
             found_bad = 1;
     }
     check("content files: a mod with content is a world mod", count >= 1 && found_good == 1);
-    check("content files: a mod with a bad section is left out", found_bad == 0);
-    {
-        size_t got = 0;
-        unsigned char *bytes = host_read_for_client(&fake_fs, "mods/contentgood/content/all.ini", 4096, &got);
+    check("content files: a mod with a bad section stays", found_bad == 1 && has_issue(&catalog, "contentbad: content/all.ini:1: [a_gun] missing key \"type\"") &&
+                                                              has_issue(&catalog, "contentbad: content/car.ini:3: [a_car] parent: invalid value"));
+    if (catalog.records != NULL) {
+        const char *client = catalog.records->client.bytes;
 
-        check("content files: a client gets no price and no shop", bytes != NULL && strstr((const char *)bytes, "price") == NULL &&
-                                                                       strstr((const char *)bytes, "shop") == NULL);
-        check("content files: the types stay", bytes != NULL && strstr((const char *)bytes, "type=vehicle") != NULL &&
-                                                   strstr((const char *)bytes, "base=town") != NULL);
-        free(bytes);
+        check("content files: a client gets no price and no shop", strstr(client, "price") == NULL && strstr(client, "shop") == NULL);
+        check("content files: the types stay", strstr(client, "type=vehicle\nnumber=128\n") != NULL && strstr(client, "parent=overrosa:town") != NULL);
     }
+    host_catalog_free(&catalog);
 }
 
 /* ---- the offer ---- */
@@ -545,13 +653,13 @@ static void test_overrides(void)
           texture >= 0 && good->files[texture].url_count == 1 &&
               strcmp(good->files[texture].urls[0], "https://raw.githubusercontent.com/a/b/main/tex.png") == 0);
     check("override: an address on another website is an issue", has_issue(&catalog, "not on GitHub"));
-    check("override: an address for a missing file is an issue", has_issue(&catalog, "does not have"));
-    check("override: an override with no mod is an issue", has_issue(&catalog, "not in the catalog"));
+    check("override: an address for a missing file is an issue", has_issue(&catalog, "\" not found"));
+    check("override: an override with no mod is an issue", has_issue(&catalog, "mod override: mod"));
     host_catalog_free(&catalog);
 
     /* an override that makes a world mod optional is refused: the map rule stays */
     disk_clear();
-    ini("world", "required=1\n");
+    ini("world", "required=yes\n");
     disk_text("mods/world/data/city.sbc", "x");
     overrides[0].id = "world";
     overrides[0].required = 0;
@@ -559,7 +667,7 @@ static void test_overrides(void)
     overrides[0].url_count = 0;
     check("override: a world mod cannot be optional",
           host_catalog_scan(&catalog, &fake_fs, "mods", &limits, overrides, 1) == 0);
-    check("override: the map rule issue stays", has_issue(&catalog, "required=1"));
+    check("override: the map rule issue stays", has_issue(&catalog, "required=yes"));
     host_catalog_free(&catalog);
 
     /* an override with required=-1 keeps the value of the manifest */
@@ -575,45 +683,121 @@ static void test_overrides(void)
     host_catalog_free(&catalog);
 }
 
-/* A building of version 11 needs min_api=2 in mod.ini (docs/modular.md, S5b). The file is a building of 0 by 0 cells, so it is
- * the header, the counts and the 16 areas, and it has no chunk. */
-static void test_api_two(void)
+/* The host finds the API of a mod from its files: 2 for a map file with chunks, 3 for a file of records, and 1 for each
+ * other file. The building files are 0 by 0 cells, so each one is the header, the counts and the 16 areas, with no chunk. */
+static void test_mod_api(void)
 {
     static const unsigned char version_11[4] = {11, 0, 0, 0};
     static const unsigned char version_10[4] = {10, 0, 0, 0};
+    static const unsigned char version_7[4] = {7, 0, 0, 0};
+    static const unsigned char version_3[4] = {3, 0, 0, 0};
     HostCatalog catalog;
     OfferLimits limits = offer_default_limits();
     int count;
 
     disk_clear();
-    ini("old", "required=1\n");
-    disk_file("mods/old/data/building/shop.sbb", version_11, 4, 472);
-    disk_text("mods/new/mod.ini", "id=new\nname=New\nversion=1\nmin_api=2\nrequired=1\n");
-    disk_file("mods/new/data/building/shop.sbb", version_11, 4, 472);
-    ini("plain", "required=1\n");
+    ini("chunks", "required=yes\n");
+    disk_file("mods/chunks/data/building/shop.sbb", version_11, 4, 472);
+    ini("plain", "required=yes\n");
     disk_file("mods/plain/data/building/shop.sbb", version_10, 4, 472);
-    count = host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 1, NULL, 0);
-    check("api two: a version 11 file in a mod with min_api 1 is left out", has_issue(&catalog, "needs min_api=2"));
-    check("api two: the mods that remain are new and plain", count == 2 && strcmp(catalog.mods[0].id, "new") == 0 &&
-                                                                 strcmp(catalog.mods[1].id, "plain") == 0);
-    check("api two: min_api is kept", count == 2 && catalog.mods[0].min_api == 2 && catalog.mods[1].min_api == 1);
-    check("api two: the file of the mod with min_api 2 is kept", count == 2 && catalog.mods[0].file_count == 1);
+    count = host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 1, NULL);
+    check("mod api: both mods stay", count == 2 && strcmp(catalog.mods[0].id, "chunks") == 0 &&
+                                         strcmp(catalog.mods[1].id, "plain") == 0);
+    check("mod api: a building of version 11 needs 2", count == 2 && catalog.mods[0].min_api == 2 && catalog.mods[1].min_api == 1);
+    check("mod api: the file of the mod is kept", count == 2 && catalog.mods[0].file_count == 1);
+    host_catalog_free(&catalog);
+
+    disk_clear();
+    ini("block", "required=yes\n");
+    disk_file("mods/block/data/block/a.sbl", version_3, 4, 472);
+    ini("city", "required=yes\n");
+    disk_file("mods/city/data/city.sbc", version_7, 4, 472);
+    ini("records", "required=yes\n");
+    disk_text("mods/records/content/a.ini", "[knife]\ntype=item\nmass=1\nsize=1,1,1\n");
+    count = host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0);
+    check("mod api: a block of version 3 needs 2", count == 3 && catalog.mods[0].min_api == 2);
+    check("mod api: a city of version 7 needs 2", count == 3 && catalog.mods[1].min_api == 2);
+    check("mod api: a file of records needs 4", count == 3 && catalog.mods[2].min_api == 4);
+    host_catalog_free(&catalog);
+}
+
+static int has_warning(const HostCatalog *catalog, const char *text)
+{
+    int i;
+
+    for (i = 0; i < catalog->warning_count; i++)
+        if (strcmp(catalog->warnings[i], text) == 0)
+            return 1;
+    return 0;
+}
+
+/* The names of a record that lead to nothing are warnings, and the mod stays. */
+static void test_refs(void)
+{
+    static HostCatalog catalog;
+    OfferLimits limits = offer_default_limits();
+
+    disk_clear();
+    ini("refs.good", "required=yes\n");
+    disk_file("mods/refs.good/sound/pop.wav", wav_header, 12, 200);
+    disk_file("mods/refs.good/texture/puff.png", png_header, 8, 100);
+    disk_file("mods/refs.good/model/gun.csm", "CSMo", 4, 300);
+    disk_text("mods/refs.good/content/all.ini", "[gun]\ntype=item\nmass=1\nsize=1,1,1\nmodel=GUN\ngun.bullet=overrosa:ak47_bullet\nfits_in=overrosa:ak47\n"
+                                               "fire_effect=shot\nload_effect=none\nunload_effect=overrosa:magazine\n"
+                                               "[shot]\ntype=effect\nsound=pop\ntexture=puff\nsub_effects=overrosa:casing\n"
+                                               "[cap]\ntype=effect\nmodel=overrosa:casing\n");
+    host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0);
+    host_refs_check(&catalog);
+    check("refs: good names give no warning", catalog.mod_count == 1 && catalog.warning_count == 0);
+    host_catalog_free(&catalog);
+
+    ini("refs.typo", "required=yes\n");
+    disk_text("mods/refs.typo/content/old.ini", "[knife]\ntype=item\nmass=1\nsize=1,1,1\ntexture=stel\n");
+    disk_text("mods/refs.typo/content/all.ini", "[gun]\ntype=item\nmass=1\nsize=1,1,1\ngun.bullet=overrosa:ak48_bullet\nfits_in=launcher\n"
+                                               "fire_effect=shoot\nload_effect=refs.good:shot\n"
+                                               "[shot]\ntype=effect\nsound=pop\nend_effect=overrosa:car\n"
+                                               "[car]\ntype=vehicle\nparent=overrosa:town\nwheel.model=whel\n");
+    host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0);
+    host_refs_check(&catalog);
+    check("refs: the mod stays, and each wrong name is told", catalog.mod_count == 2 && catalog.warning_count == 7);
+    check("refs: a file of another mod does not count", has_warning(&catalog, "refs.typo: [shot] sound: sound \"pop\" not found, expected sound/pop.wav"));
+    check("refs: an effect", has_warning(&catalog, "refs.typo: [gun] fire_effect: effect \"shoot\" not found, did you mean \"shot\"?"));
+    check("refs: an effect of the base", has_warning(&catalog, "refs.typo: [shot] end_effect: effect \"overrosa:car\" not found"));
+    check("refs: a texture of an item", has_warning(&catalog, "refs.typo: [knife] texture: texture \"stel\" not found, expected texture/stel.png or .dds"));
+    check("refs: a model of a wheel", has_warning(&catalog, "refs.typo: [car] wheel.model: model \"whel\" not found, expected model/whel.csm"));
+    check("refs: a bullet of a gun", has_warning(&catalog, "refs.typo: [gun] gun.bullet: bullet \"overrosa:ak48_bullet\" not found, did you mean \"overrosa:ak47_bullet\"?"));
+    check("refs: an item that another goes into",
+          has_warning(&catalog, "refs.typo: [gun] fits_in: item \"launcher\" not found, expected a section [launcher] with type=item"));
+    host_catalog_free(&catalog);
+
+    /* The build leaves out a bad record and tells it, so the check of the names does not see it. */
+    disk_clear();
+    ini("refs.bad", "required=yes\n");
+    disk_text("mods/refs.bad/content/all.ini", "[stone]\ntype=item\nmass=0\nsize=1,1,1\ntexture=stel\n");
+    host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0);
+    host_refs_check(&catalog);
+    check("refs: a bad record is an issue of the catalog", catalog.mod_count == 1 && catalog.warning_count == 0 &&
+                                                               has_issue(&catalog, "refs.bad: content/all.ini:3: [stone] mass: invalid value \"0\""));
     host_catalog_free(&catalog);
 }
 
 int main(void)
 {
-    test_api_two();
+    test_mod_api();
     test_scan();
+    test_needs();
     test_limits();
     test_content();
     test_items();
     test_content_files();
+    test_refs();
     test_offer_roundtrip();
     test_info();
     test_server_info();
     test_escape();
     test_overrides();
+    test_options();
+    test_unsafe();
     disk_clear();
     printf("%d checks, %d failed\n", checks, failures);
     return failures != 0;

@@ -4,6 +4,7 @@
  * (it uses bad_check, bad_failed and bad_load). */
 #include <direct.h>
 #include "../common/asset_registry.h"
+#include "../common/mod_keys.h"
 #include "sr_os.h"
 #include "textures/loaders.h"
 #include "textures/textures.h"
@@ -174,14 +175,14 @@ static int as_make_city(const char *path, int streets)
 }
 
 /* A mod folder with a manifest. The id of the manifest can differ from the folder name. */
-static void as_manifest(const char *folder, const char *id, int api)
+static void as_manifest(const char *folder, const char *id, int format)
 {
     char path[ASSET_PATH_SIZE], text[128];
 
     snprintf(path, sizeof path, "overrosa/mods/%s", folder);
     as_mkdirs(path);
     snprintf(path, sizeof path, "overrosa/mods/%s/mod.ini", folder);
-    snprintf(text, sizeof text, "id=%s\r\nname=Test mod\r\nversion=1\r\nmin_api=%d\r\n", id, api);
+    snprintf(text, sizeof text, "id=%s\r\nname=Test mod\r\nversion=1\r\nformat=%d\r\n", id, format);
     as_text(path, text);
 }
 
@@ -247,8 +248,8 @@ static int assetfiles(void)
     snprintf(first_block, sizeof first_block, "%s", base_names[0]);
 
     /* The mods. zz_a holds one file of each slot, zz_b changes one texture. */
-    as_manifest("zz_a", "zz_a", 1);
-    as_manifest("zz_b", "zz_b", 1);
+    as_manifest("zz_a", "zz_a", MOD_FORMAT);
+    as_manifest("zz_b", "zz_b", MOD_FORMAT);
     snprintf(source, sizeof source, "data/block/%s.sbl", first_block);
     as_copy("texture/mic.png", "overrosa/mods/zz_a/texture/desert01.png");
     as_copy("texture/mic.png", "overrosa/mods/zz_a/data/texture/zzmat.png");
@@ -263,8 +264,8 @@ static int assetfiles(void)
     as_copy("model/ok.csm", "overrosa/mods/zz_a/model/item_ak47.csm");
     as_copy("texture/twitter01.png", "overrosa/mods/zz_b/texture/desert01.png");
     /* Mods that the layer refuses. */
-    as_manifest("zz_badid", "zz_other", 1);
-    as_manifest("zz_scripts", "zz_scripts", 1);
+    as_manifest("zz_badid", "zz_other", MOD_FORMAT);
+    as_manifest("zz_scripts", "zz_scripts", MOD_FORMAT);
     as_mkdirs("overrosa/mods/zz_scripts/scripts");
     as_manifest("zz_future", "zz_future", 99);
     as_mkdirs("overrosa/mods/zz_noini/texture");
@@ -515,7 +516,7 @@ static int assetfiles(void)
         base_streets = sr_data_level_editor.num_streets;
         base_signature = asset_names_signature("data/block");
 
-        as_manifest("zz_w", "zz_w", 1);
+        as_manifest("zz_w", "zz_w", MOD_FORMAT);
         bad_check("asset-city-file", 1, as_make_city("overrosa/mods/zz_w/data/city.sbc", 1));
         bad_check("asset-signature-folder", 0, (int)asset_names_signature("data"));
         as_mods("zz_w", NULL);

@@ -56,6 +56,8 @@ jobs:
           arch: x86
       - name: Check repository rules
         run: python -I tools/ci/check_repo.py
+      - name: Mod design (each field has a key, no new test of a fixed type)
+        run: python -I tools/ci/check_mod_design.py
       - name: Build server targets
         shell: cmd
         run: tools\build_hook.bat

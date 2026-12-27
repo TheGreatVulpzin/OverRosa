@@ -72,6 +72,9 @@ void __cdecl sr_createevent_updatemission(int team, int mission)
 
     if (sr_server == 0)
         return;
+    /* The slot has 3 bits. A later slot would go into the bits of the team. */
+    if ((unsigned)mission > 7)
+        return;
 
     index = sr_numofevents;
     ev = &sr_events[index];

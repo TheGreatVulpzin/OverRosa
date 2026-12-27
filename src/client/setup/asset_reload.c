@@ -8,9 +8,12 @@
 #include "setup/asset_reload.h"
 
 #include "audio/wav.h"
+#include "actions.h"
+#include "asset_core.h"
 #include "assets.h"
 #include "item_mods.h"
-#include "setup/registry_reload.h"
+#include "render/effect_play.h"
+#include "setup/shot_tracks.h"
 #include "textures/loaders.h"
 #include "textures/model_slots.h"
 #include "textures/textures.h"
@@ -18,20 +21,21 @@
 #include "body_mods.h"
 #include "vehicle_mods.h"
 
-int item_shot_sound(int type)
-{
-    const int sound = type >= NUM_ITEM_TYPES ? item_mods_sound_fire(type) : -1;
-
-    return sound >= 0 && registry_number_loaded(ASSET_KIND_SOUND, sound) ? sound : -1;
-}
-
 int asset_reload_changed(void)
 {
     /* The item types come first: the files of a new item are found through the registries that the session just built. */
-    item_mods_reload(1);
-    vehicle_mods_reload(1);
+    item_mods_reload();
+    vehicle_mods_reload();
     body_mods_reload(0);
     vehicle_models_build();
-    return textures_reload_changed() + generated_textures_reload_changed() + sounds_reload_changed() +
-           models_reload_changed();
+    {
+        const int changed = textures_reload_changed() + generated_textures_reload_changed() + sounds_reload_changed() +
+                            models_reload_changed();
+
+        /* The effects keep the numbers of the loaded files, so they come last. */
+        effects_reload();
+        actions_reload();
+        shot_tracks_clear();
+        return changed;
+    }
 }

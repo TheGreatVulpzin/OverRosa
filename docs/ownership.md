@@ -19,6 +19,8 @@ Made by `tools/svs_manifest.py`. Do not edit by hand. A shared file changes only
 
 ## List 2: the host module
 
+- `src/common/action_records.c`
+- `src/common/action_records.h`
 - `src/common/asset_core.c`
 - `src/common/asset_core.h`
 - `src/common/asset_registry.c`
@@ -34,16 +36,26 @@ Made by `tools/svs_manifest.py`. Do not edit by hand. A shared file changes only
 - `src/common/budget.h`
 - `src/common/building_chunks.c`
 - `src/common/building_chunks.h`
+- `src/common/bullet_catalog.c`
+- `src/common/bullet_catalog.h`
+- `src/common/bullet_records.c`
+- `src/common/bullet_records.h`
 - `src/common/chunk_file.c`
 - `src/common/chunk_file.h`
 - `src/common/city_chunks.c`
 - `src/common/city_chunks.h`
-- `src/common/content_file.c`
-- `src/common/content_file.h`
 - `src/common/content_limits.h`
 - `src/common/dds_decode.c`
 - `src/common/dds_decode.h`
+- `src/common/effect_catalog.c`
+- `src/common/effect_catalog.h`
+- `src/common/effect_records.c`
+- `src/common/effect_records.h`
+- `src/common/entity_look.c`
+- `src/common/entity_look.h`
 - `src/common/files.h`
+- `src/common/game_records.c`
+- `src/common/game_records.h`
 - `src/common/item_catalog.c`
 - `src/common/item_catalog.h`
 - `src/common/item_records.c`
@@ -54,8 +66,31 @@ Made by `tools/svs_manifest.py`. Do not edit by hand. A shared file changes only
 - `src/common/map_check.h`
 - `src/common/media_check.c`
 - `src/common/media_check.h`
+- `src/common/mod_build.c`
+- `src/common/mod_build.h`
+- `src/common/mod_condition.c`
+- `src/common/mod_condition.h`
+- `src/common/mod_keys.c`
+- `src/common/mod_keys.h`
+- `src/common/mod_lines.c`
+- `src/common/mod_lines.h`
 - `src/common/mod_manifest.c`
 - `src/common/mod_manifest.h`
+- `src/common/mod_message.c`
+- `src/common/mod_message.h`
+- `src/common/mod_names.c`
+- `src/common/mod_names.h`
+- `src/common/mod_options.c`
+- `src/common/mod_options.h`
+- `src/common/mod_package.c`
+- `src/common/mod_package.h`
+- `src/common/mod_parts.c`
+- `src/common/mod_parts.h`
+- `src/common/mod_records.c`
+- `src/common/mod_records.h`
+- `src/common/mod_resolve.c`
+- `src/common/mod_resolve.h`
+- `src/common/mod_types.c`
 - `src/common/name_rules.c`
 - `src/common/offer.c`
 - `src/common/offer.h`
@@ -83,10 +118,12 @@ Made by `tools/svs_manifest.py`. Do not edit by hand. A shared file changes only
 - `src/host/host_net.h`
 - `src/host/host_offer.c`
 - `src/host/host_offer.h`
+- `src/host/host_records.c`
+- `src/host/host_records.h`
+- `src/host/host_refs.c`
+- `src/host/host_refs.h`
 - `src/host/host_request.c`
 - `src/host/host_request.h`
-- `src/host/host_sources.c`
-- `src/host/host_sources.h`
 
 ## The conformance kit
 

@@ -15,6 +15,7 @@
 
 /* The rows of the shop of one building: 10 of the base game and at most 6 more (docs/modular.md, S3). */
 #define GUN_STORE_MAX_ROWS 16
+#define MARKET_TRIES 64
 
 static void split_stock(int team, int shares)
 {
@@ -108,23 +109,33 @@ void economysimulation(void)
 }
 
 #ifdef SR_OVERROSA_TABLES
-/* The cars of the mods that ask for a place in the car market (the key shop of the record). A market holds 16 rows in its record of
- * the city. A car that has a row already keeps it, so the refill does not fill the market with the same car. */
-static int same_label(const char *record_label, const char *default_label, const char *label)
+/* The cars that the market of the game picks from, without the helicopter. */
+static int market_picks(int type)
 {
-    return strcmp(record_label[0] != 0 ? record_label : default_label, label) == 0;
+    return type == 0 || (type >= 4 && type <= 8);
 }
 
+/* A patch can take a car of the game out of its market. */
+static int car_is_sold(int type)
+{
+    const VehicleCatalogEntry *entry = vehicle_mods_entry(type);
+
+    return entry == NULL || mod_sale_in(&entry->record.sale, "overrosa:cars");
+}
+
+/* The cars with a record that ask for a place in the car market (the key shop of the record). A market holds 16 rows in its record of
+ * the city. A car that has a row already keeps it, so the refill does not fill the market with the same car. */
 static void add_mod_car_rows(int (*rows)[3], int *count, const char *label, int limit)
 {
     const VehicleCatalog *catalog = vehicle_mods_catalog();
+    const int market = strcmp(label, "overrosa:cars") == 0;
     int i, row;
 
-    for (i = 0; i < catalog->count && *count < limit; ++i) {
-        const int type = CONTENT_OBJECT_TYPES_BASE + i;
+    for (i = 0; i < VEHICLE_CATALOG_PLACES && *count < limit; ++i) {
+        const int type = mod_type_number(&mod_type_vehicle, i);
         int present = 0;
 
-        if (!catalog->entries[i].record.shop || !same_label(catalog->entries[i].record.shop_label, "cars", label))
+        if (catalog->entries[i].mod[0] == 0 || (market && market_picks(type)) || !mod_sale_in(&catalog->entries[i].record.sale, label))
             continue;
         for (row = 0; row < *count; ++row)
             present |= rows[row][0] == type;
@@ -148,6 +159,7 @@ void economy_carmarket(void)
         int i = 0;
         int has_turbo = 0;
 #ifdef SR_OVERROSA_TABLES
+        int tries = 0;
         const char *label = building_shop_label(b, *kind);
         const int limit = building_shop_rows(b, GUN_STORE_MAX_ROWS);
 #endif
@@ -155,7 +167,7 @@ void economy_carmarket(void)
             continue;
 #ifdef SR_OVERROSA_TABLES
         /* A market with a label of a mod sells only the cars of that label (docs/modular.md, S5b). */
-        if (strcmp(label, "cars") != 0) {
+        if (strcmp(label, "overrosa:cars") != 0) {
             *count = 0;
             add_mod_car_rows(rows, count, label, limit);
             continue;
@@ -191,6 +203,14 @@ void economy_carmarket(void)
                 if ((os_rand() & 15) == 0)
                     type = 5;
             }
+#ifdef SR_OVERROSA_TABLES
+            /* With the patches that take cars out, the market can stay with fewer rows. */
+            if (!car_is_sold(type)) {
+                if (++tries == MARKET_TRIES)
+                    break;
+                continue;
+            }
+#endif
             rows[*count][0] = type;
             rows[*count][1] = sr_data_objecttype[type].price;
             rows[*count][2] = os_rand() % 6;
@@ -204,18 +224,33 @@ void economy_carmarket(void)
 }
 
 #ifdef SR_OVERROSA_TABLES
-/* The item types of the mods that ask for a place in the gun stores (the key shop of the record). A store has room for 16 rows
+/* A patch can take a gun of the game out of its store. */
+static int gun_is_sold(int type)
+{
+    const ItemCatalogEntry *entry = item_mods_entry(type);
+
+    return entry == NULL || mod_sale_in(&entry->record.sale, "overrosa:guns");
+}
+
+/* The item types with a record that ask for a place in the gun stores (the key shop of the record). A store has room for 16 rows
  * in its record of the city, so a mod gets the places that the 10 rows of the base leave. */
 static void add_mod_rows(int (*rows)[3], int *count, const char *label, int limit)
 {
     const ItemCatalog *catalog = item_mods_catalog();
-    int i;
+    int i, row;
 
-    for (i = 0; i < catalog->count && *count < limit; ++i) {
-        if (!catalog->entries[i].record.shop || !same_label(catalog->entries[i].record.shop_label, "gun", label))
+    for (i = 0; i < ITEM_CATALOG_PLACES && *count < limit; ++i) {
+        const int type = mod_type_number(&mod_type_item, i);
+        int present = 0;
+
+        if (catalog->entries[i].mod[0] == 0 || !mod_sale_in(&catalog->entries[i].record.sale, label))
             continue;
-        rows[*count][0] = CONTENT_ITEM_TYPES_BASE + i;
-        rows[*count][1] = sr_itemtypes[CONTENT_ITEM_TYPES_BASE + i].price;
+        for (row = 0; row < *count; ++row)
+            present |= rows[row][0] == type;
+        if (present)
+            continue;
+        rows[*count][0] = type;
+        rows[*count][1] = sr_itemtypes[type].price;
         rows[*count][2] = 0;
         ++*count;
     }
@@ -239,8 +274,10 @@ void economy_gunmarket(void)
             const int limit = building_shop_rows(b, GUN_STORE_MAX_ROWS);
 
             /* The base rows belong to the default gun store. A shop with another label sells the items of its label only. */
-            if (strcmp(label, "gun") == 0)
+            if (strcmp(label, "overrosa:guns") == 0)
                 for (i = 0; i < 10; ++i) {
+                    if (!gun_is_sold(kinds[i]))
+                        continue;
                     rows[*count][0] = kinds[i];
                     rows[*count][1] = sr_itemtypes[kinds[i]].price;
                     rows[*count][2] = 0;
@@ -320,7 +357,7 @@ void player_calcassets(int i)
         InventorySlot *inventory = &sr_humans[player->human_id].inventory[slot];
         for (j = 0; j < inventory->count; ++j) {
             Item *item = &sr_items[inventory->items[j]];
-            if (item->type == 24 && (uint32_t)item->vehicle_id < 1024) {
+            if (item->type == 24 && (uint32_t)item->vehicle_id < SR_OBJECT_CAPACITY) {
                 Object *object = &sr_objects[item->vehicle_id];
                 if (object->active && object->health > 0)
                     player->money += sr_data_objecttype[object->type].price;

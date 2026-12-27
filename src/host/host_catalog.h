@@ -7,11 +7,15 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "mod_build.h"
 #include "mod_manifest.h"
+#include "mod_message.h"
 #include "offer.h"
 
 #define HOST_MAX_ISSUES 24
-#define HOST_ISSUE_SIZE 160
+/* The room for the mod, the path of a file and a text of mod_message.h. */
+#define HOST_ISSUE_SIZE (MESSAGE_SIZE + 176)
+#define HOST_MAX_WARNINGS 24
 #define HOST_MAX_DEPTH 4
 
 /* The disk of the host. Every path is relative to a root that the caller gives to host_catalog_scan. */
@@ -38,6 +42,16 @@ typedef struct HostModOverride {
     int url_count;
 } HostModOverride;
 
+/* What the owner of the server decides about the mods. The catalog copies what it keeps. */
+typedef struct HostChoices {
+    const HostModOverride *overrides;
+    int override_count;
+    /* The values for the options of the mods. A value that a mod does not take is a warning, and the option keeps its default. */
+    const ModOptionValue *mod_options;
+    int mod_option_count;
+    int allow_unsafe_limits; /* 0: a mod with unsafe_limits=yes is an issue */
+} HostChoices;
+
 typedef struct HostFile {
     char path[OFFER_PATH_SIZE];
     char sha256[65];
@@ -55,13 +69,20 @@ typedef struct HostMod {
     char name[65];
     char version[32];
     int required;
-    /* The lowest API that the mod needs (mod.ini). The offer says the highest of its mods. */
+    /* The lowest API that the files of the mod need. The offer says the highest of its mods. */
     int min_api;
     /* 1 when the mod holds a world file: the server must load the same files. */
     int sim;
+    /* The files that a client gets. */
     int file_count;
     uint64_t bytes;
     HostFile *files;
+    /* The files of content/. They stay on the server: a client gets the records file of all the mods (HostCatalog.records). */
+    int source_count;
+    char (*sources)[OFFER_PATH_SIZE];
+    /* The options of mod.ini, for the panel of the server: the title, the limits, the default and the value that counts now. */
+    int option_count;
+    ModOption *options;
 } HostMod;
 
 typedef struct HostCatalog {
@@ -69,20 +90,29 @@ typedef struct HostCatalog {
     int mod_count;
     HostMod mods[OFFER_MAX_MODS];
     uint64_t bytes;
+    /* The records of all the mods (host_records.h), or NULL when no mod has a file of records. The clients get records->client, and records_sha256 is the
+     * hash of that text, or an empty text with no record. */
+    ModBuild *records;
+    char records_sha256[65];
     /* Why a folder or a file was left out. One text for each case, for the log of the host. */
     int issue_count;
     char issues[HOST_MAX_ISSUES][HOST_ISSUE_SIZE];
+    /* What the author of a mod must look at: a name that leads to nothing (host_refs.h). Nothing is left out because of a warning. */
+    int warning_count;
+    char warnings[HOST_MAX_WARNINGS][HOST_ISSUE_SIZE];
 } HostCatalog;
 
 /* Read every mod folder under "root" (the folder that holds the mod folders). A mod is a folder with
- * a mod.ini. The folders are sorted by name, and the order is the order of the layers. A mod that
+ * a mod.ini. The folders are sorted by name, and then each mod comes after the mods that its mod.ini names (mod_package.h). The order is the
+ * order of the layers and of the offer. A mod that
  * breaks a rule is left out with an issue. The rules:
- *   - the manifest has an id that is the name of the folder, and a min_api from 1 up to ASSET_API,
+ *   - the manifest has an id that is the name of the folder, and the format of this build (MOD_FORMAT),
+ *   - the mods of "requires" are in the catalog with the version that it asks for, and no mod of "conflicts" is,
  *   - a mod has no scripts folder,
  *   - the name and the version are plain UTF-8 (the id is a plain name),
  *   - each file is inside the limits (the file, the mod, all the mods),
- *   - the content of each file has the type of its slot (PNG, WAV, CSMo),
- *   - a mod with a world file says required=1 in its manifest.
+ *   - the content of each file has the type of its slot (PNG, WAV, CSMo). A bad section of a file of records is left out with an issue, and the mod stays,
+ *   - a mod with a world file says required=yes in its manifest.
  * A file urls.txt may list addresses for the files: one line for each address, the path of the file, a
  * space and the address (at most 4 for a file). A line that breaks the rules is ignored with an issue.
  * An override sets the final required mark of a mod and adds addresses, as urls.txt does. An override
@@ -94,14 +124,14 @@ int host_catalog_scan(HostCatalog *catalog, const HostFs *fs, const char *root, 
                       const HostModOverride *overrides, int override_count);
 
 /* The same scan. With "deep" set to 1, each file also goes through the full check of its type
- * (host_content_problem), so a file that the client would refuse is left out with an issue. */
+ * (host_content_problem), so a file that the client would refuse is left out with an issue. "choices" can be NULL. */
 int host_catalog_scan_deep(HostCatalog *catalog, const HostFs *fs, const char *root, const OfferLimits *limits, int deep,
-                           const HostModOverride *overrides, int override_count);
+                           const HostChoices *choices);
 
 void host_catalog_free(HostCatalog *catalog);
 
 /* A hash of the world files of a catalog: the path and the hash of each city, building and block file, mod by
- * mod in the order of the catalog. Two catalogs with the same world give the same text. A server compares it
+ * mod in the order of the catalog, and the hash of the records. Two catalogs with the same world give the same text. A server compares it
  * with the one of the world that it loaded, because it cannot change its world while it runs. "out" gets 64 hex
  * digits and a final 0. */
 void host_catalog_world_hash(const HostCatalog *catalog, char out[65]);
@@ -119,12 +149,8 @@ int host_content_ok(const char *path, const unsigned char *data, size_t size);
 
 /* The full check of the content of a file: the rules that the client uses when it loads a model, a sound or a
  * picture (media_check.h) and for a map file (map_check.h). Return NULL when the file is good, or a short text that says
- * what is wrong. "path" is a game path that names a slot. */
-/* Read a file as a client gets it. A file of item records (items/<file>.ini) has the keys of the server group cut out
- * (D9 of docs/modular.md): the offer, the hash and the download all use these bytes, and the game of the server reads
- * the whole file from its own disk. Every other file is read as it is. "path" is the path on the disk. */
-unsigned char *host_read_for_client(const HostFs *fs, const char *path, size_t max, size_t *size);
-
+ * what is wrong. A section of a file of records can depend on another mod, so host_catalog_scan checks the sections and this function does not.
+ * "path" is a game path that names a slot. */
 const char *host_content_problem(const char *path, const unsigned char *data, size_t size);
 
 #endif /* SR_HOST_CATALOG_H */

@@ -72,11 +72,11 @@ static void build_disk(void)
 {
     disk_clear();
     /* "cosmetic": one texture and one model, not required */
-    disk_text("mods/cosmetic/mod.ini", "id=cosmetic\nname=Cosmetic\nversion=1.0\nmin_api=1\n");
+    disk_text("mods/cosmetic/mod.ini", "id=cosmetic\nname=Cosmetic\nversion=1.0\nformat=2\n");
     disk_file("mods/cosmetic/texture/desert01.png", png_header, 8, 100);
     disk_file("mods/cosmetic/model/item_ak47.csm", "CSMo", 4, 300);
     /* "world": a city, required */
-    disk_text("mods/world/mod.ini", "id=world\nname=World\nversion=1.0\nmin_api=1\nrequired=1\n");
+    disk_text("mods/world/mod.ini", "id=world\nname=World\nversion=1.0\nformat=2\nrequired=yes\n");
     disk_text("mods/world/data/city.sbc", "city");
 }
 
@@ -156,9 +156,9 @@ static void session_text(const WireRing *ring, char text[17])
 }
 
 static const char *const request_all =
-    "{\"api\":1,\"client\":\"overrosa test\",\"limits\":{\"file\":16777216,\"mod\":67108864,\"total\":268435456,"
+    "{\"api\":4,\"client\":\"overrosa test\",\"limits\":{\"file\":16777216,\"mod\":67108864,\"total\":268435456,"
     "\"texture_pixels\":4096,\"sound_seconds\":30},\"kinds\":{\"texture\":[\"png\"],\"sound\":[\"wav\"],"
-    "\"model\":[\"csm\"],\"map\":[\"sbc\",\"sbb\",\"sbl\"],\"items\":[\"ini\"]},\"maps\":true,\"features\":[\"skin\",\"body\"]}";
+    "\"model\":[\"csm\"],\"map\":[\"sbc\",\"sbb\",\"sbl\"]},\"maps\":true,\"features\":[\"skin\"]}";
 
 static HostHttpReply post_offer(Host *host, const HostAddress *from, const char *session, const char *body,
                                 size_t body_length)
@@ -800,49 +800,88 @@ static OfferStatus offer_for(const char *request_text, Offer *offer, char *reaso
     return status;
 }
 
-/* A mod that needs API 2 (a building of version 11). An older client gets a clear reason, a newer one gets the offer. */
+/* A mod needs API 2 (a building of version 11) or API 4 (a file of records). An older client gets a clear reason, a newer
+ * one gets the offer. The offer says the highest API of its mods. */
 static void test_api_gate(void)
 {
     static const unsigned char version_11[4] = {11, 0, 0, 0};
+    static const char *const requests[] = {
+        "{\"api\":1,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000},\"kinds\":{\"map\":[\"sbb\"]},\"maps\":true}",
+        "{\"api\":2,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000},\"kinds\":{\"map\":[\"sbb\"]},\"maps\":true}",
+        "{\"api\":4,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000},\"kinds\":{\"map\":[\"sbb\"]},\"maps\":true}"};
     Offer offer;
     char reason[129] = "";
     OfferStatus status;
 
     disk_clear();
-    disk_text("mods/chunky/mod.ini", "id=chunky\nname=Chunky\nversion=1.0\nmin_api=2\nrequired=1\n");
+    disk_text("mods/chunky/mod.ini", "id=chunky\nname=Chunky\nversion=1.0\nformat=2\nrequired=yes\n");
     disk_file("mods/chunky/data/building/shop.sbb", version_11, 4, 472);
-    status = offer_for("{\"api\":1,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000},"
-                       "\"kinds\":{\"map\":[\"sbb\"]},\"maps\":true}",
-                       &offer, reason);
+    status = offer_for(requests[0], &offer, reason);
     check("api gate: a client of API 1 is told to update", status == OFFER_STATUS_INCOMPATIBLE && strstr(reason, "API 2") != NULL);
     offer_free(&offer);
-    status = offer_for("{\"api\":2,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000},"
-                       "\"kinds\":{\"map\":[\"sbb\"]},\"maps\":true}",
-                       &offer, reason);
+    status = offer_for(requests[1], &offer, reason);
     check("api gate: a client of API 2 gets the offer, with api 2", status == OFFER_STATUS_OK && offer.api == 2 && offer.mod_count == 1);
+    offer_free(&offer);
+
+    disk_text("mods/records/mod.ini", "id=records\nname=Records\nversion=1.0\nformat=2\nrequired=yes\n");
+    disk_text("mods/records/content/a.ini", "[knife]\ntype=item\nmass=1\nsize=1,1,1\n");
+    status = offer_for(requests[1], &offer, reason);
+    check("api gate: a client of API 2 gets no records", status == OFFER_STATUS_INCOMPATIBLE && strstr(reason, "API 4") != NULL);
+    offer_free(&offer);
+    status = offer_for(requests[2], &offer, reason);
+    check("api gate: the offer says the highest API of its mods", status == OFFER_STATUS_OK && offer.api == 4 && offer.mod_count == 2 &&
+                                                                       offer.records.size > 0);
     offer_free(&offer);
 }
 
-/* A mod with a body record needs a client that reads it. */
-static void test_features_fit(void)
+/* The records file: a client of the offer gets the bytes by the hash, alone or in a batch, and no other session does. */
+static void test_records(void)
 {
+    static const char text[] = "[knife]\ntype=item\nmass=1\nsize=1,1,1\nprice=77\n";
+    Host *host;
+    HostAddress a = address_of(10, 0, 0, 1, 5000);
+    WireRing ring;
+    char session[17], digest[65];
+    HostHttpReply reply;
     Offer offer;
-    char reason[129] = "";
-    OfferStatus status;
+    OfferLimits limits = offer_default_limits();
 
     disk_clear();
-    disk_text("mods/avatar/mod.ini", "id=avatar\nname=Avatar\nversion=1.0\nmin_api=1\nrequired=1\n");
-    disk_text("mods/avatar/content/body.ini", "[ds]\ntype=body\nmodel=ds\n");
-    status = offer_for("{\"api\":2,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000},"
-                       "\"kinds\":{\"items\":[\"ini\"]},\"maps\":true,\"features\":[\"skin\",\"a_feature_of_a_later_client\"]}",
-                       &offer, reason);
-    check("features: a client that reads no body record is told why", status == OFFER_STATUS_INCOMPATIBLE && strstr(reason, "record") != NULL);
+    disk_text("mods/records/mod.ini", "id=records\nname=Records\nversion=1.0\nformat=2\nrequired=yes\n");
+    disk_text("mods/records/content/a.ini", text);
+    memset(&policy_log, 0, sizeof policy_log);
+    policy_log.overrosa = HOST_ACCEPT;
+    host = start(test_policy);
+    handshake(host, &a, 0, 1, &ring);
+    session_text(&ring, session);
+    memset(&offer, 0, sizeof offer);
+    sha256_buffer(text, strlen(text), digest);
+    reply = get_asset(host, &a, session, digest);
+    check("records: no file before the offer", reply.status != 200);
+    reply_free(&reply);
+    reply = post_offer(host, &a, session, request_all, strlen(request_all));
+    check("records: the offer reads", reply.status == 200 &&
+                                          offer_parse((const char *)reply.body, reply.body_length, &limits, &offer) == OFFER_ERR_NONE);
+    reply_free(&reply);
+    check("records: a mod with only records has no file", offer.mod_count == 1 && offer.mods[0].file_count == 0 && offer.records.size > 0);
+    reply = get_asset(host, &a, session, offer.records.sha256);
+    check("records: the file of the offer", reply.status == 200 && reply.body != NULL && reply.body_length == offer.records.size);
+    if (reply.status == 200 && reply.body != NULL) {
+        sha256_buffer(reply.body, reply.body_length, digest);
+        check("records: the bytes have the hash", strcmp(digest, offer.records.sha256) == 0);
+        check("records: the text has a number and no price", memcmp(reply.body, "; ", 2) == 0 && strstr((const char *)reply.body, "number=27") != NULL &&
+                                                                 strstr((const char *)reply.body, "price") == NULL);
+    }
+    reply_free(&reply);
+    sha256_buffer(text, strlen(text), digest);
+    reply = get_asset(host, &a, session, digest);
+    check("records: the file of the mod is not served", reply.status == 404);
+    reply_free(&reply);
+    reply = get_asset(host, &a, "0123456789abcdef", offer.records.sha256);
+    check("records: another session gets nothing", reply.status != 200);
+    reply_free(&reply);
     offer_free(&offer);
-    status = offer_for("{\"api\":2,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000},"
-                       "\"kinds\":{\"items\":[\"ini\"]},\"maps\":true,\"features\":[\"skin\",\"body\"]}",
-                       &offer, reason);
-    check("features: a client that reads it gets the mod", status == OFFER_STATUS_OK && offer.mod_count == 1);
-    offer_free(&offer);
+    host_destroy(host);
 }
 
 static void test_client_fit(void)
@@ -894,7 +933,7 @@ static void test_client_fit(void)
 
     /* only a cosmetic mod: a client that loads nothing gets "none" */
     disk_clear();
-    disk_text("mods/cosmetic/mod.ini", "id=cosmetic\nname=Cosmetic\nversion=1.0\nmin_api=1\n");
+    disk_text("mods/cosmetic/mod.ini", "id=cosmetic\nname=Cosmetic\nversion=1.0\nformat=2\n");
     disk_file("mods/cosmetic/texture/desert01.png", png_header, 8, 100);
     status = offer_for("{\"api\":1,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000}}", &offer, reason);
     check("fit: nothing fits and nothing is required: none", status == OFFER_STATUS_NONE && offer.mod_count == 0);
@@ -1243,7 +1282,7 @@ static void test_two_steps(void)
 
     /* A scan needs no host and changes nothing until it is applied. */
     build_disk();
-    disk_text("mods/extra/mod.ini", "id=extra\nname=Extra\nversion=1.0\nmin_api=1\n");
+    disk_text("mods/extra/mod.ini", "id=extra\nname=Extra\nversion=1.0\nformat=2\n");
     disk_file("mods/extra/texture/desert02.png", png_header, 8, 120);
     mods_before = host_catalog(host)->mod_count;
     scan = host_scan(&config);
@@ -1436,18 +1475,19 @@ static void test_request(void)
     int accepted = 0;
 
     check("request: good", host_request_parse(request_all, strlen(request_all), &request) == OFFER_ERR_NONE);
-    check("request: fields", request.api == 1 && strcmp(request.client, "overrosa test") == 0 &&
+    check("request: fields", request.api == 4 && strcmp(request.client, "overrosa test") == 0 &&
                                  request.limits.file == 16777216u && request.limits.mod == 67108864u &&
                                  request.limits.total == 268435456u && request.texture_pixels == 4096 &&
                                  request.sound_seconds == 30 && request.maps &&
                                  request.kinds == (HOST_KIND_PNG | HOST_KIND_WAV | HOST_KIND_CSM | HOST_KIND_SBC |
-                                                   HOST_KIND_SBB | HOST_KIND_SBL | HOST_KIND_INI) &&
-                                 request.features == (HOST_FEATURE_SKIN | HOST_FEATURE_BODY));
+                                                   HOST_KIND_SBB | HOST_KIND_SBL) &&
+                                 request.features == HOST_FEATURE_SKIN);
     {
+        /* The records are not a kind: the API says that a client reads them. */
         const char *with_items = "{\"api\":1,\"limits\":{\"file\":1,\"mod\":2,\"total\":3},\"kinds\":{\"items\":[\"ini\"]}}";
 
-        check("request: the items kind", host_request_parse(with_items, strlen(with_items), &request) == OFFER_ERR_NONE &&
-                                              request.kinds == HOST_KIND_INI && host_kind_of_path("items/a.INI") == HOST_KIND_INI);
+        check("request: items is not a kind", host_request_parse(with_items, strlen(with_items), &request) == OFFER_ERR_NONE &&
+                                                  request.kinds == 0);
     }
     check("request: only the needed keys", host_request_parse("{\"api\":1,\"limits\":{\"file\":1,\"mod\":2,\"total\":3}}", strlen("{\"api\":1,\"limits\":{\"file\":1,\"mod\":2,\"total\":3}}"), &request) == OFFER_ERR_NONE &&
                                                request.kinds == 0 && !request.maps);
@@ -1700,31 +1740,45 @@ static void test_scene_wire(void)
     memcpy(&nan, &nan_bits, sizeof nan);
 
     memset(&effect, 0, sizeof effect);
-    effect.kind = WIRE_EFFECT_SPARKS;
+    effect.effect = 14;
     effect.count = 8;
     effect.scale = 2.0f;
     effect.place[0] = 100.0f;
     effect.dir[1] = 1.0f;
     length = wire_effect_write(data, sizeof data, &effect);
-    check("scene wire: effect has its size", length == WIRE_EFFECT_SIZE && data[4] == WIRE_TYPE_EFFECT);
-    check("scene wire: effect roundtrip", wire_effect_read(data, length, &effect_back) && effect_back.kind == WIRE_EFFECT_SPARKS &&
+    check("scene wire: effect has its size", length == WIRE_EFFECT_SIZE + 14 + 3 + 6 && data[4] == WIRE_TYPE_EFFECT);
+    check("scene wire: effect roundtrip", wire_effect_read(data, length, &effect_back) && effect_back.effect == 14 &&
                                               effect_back.count == 8 && effect_back.scale == 2.0f && effect_back.dir[1] == 1.0f);
+    memset(&effect_back, 0, sizeof effect_back);
+    effect_back.effect = 300;
+    effect_back.entity = WIRE_LOOK_ITEM;
+    effect_back.index = 7;
+    length = wire_effect_write(data, sizeof data, &effect_back);
+    check("scene wire: effect with no item is the core", length == WIRE_EFFECT_SIZE);
     check_scene_sizes("effect", data, length, read_effect_any);
+    data[7] = WIRE_LOOK_ENTITY_COUNT;
+    check("scene wire: effect on an entity that is not known", !wire_effect_read(data, length, &effect_back));
+    data[7] = 0;
+    check("scene wire: effect at a place with an index", !wire_effect_read(data, length, &effect_back));
     effect.texture = ASSET_TEXTURE_FIRST;
     length = wire_effect_write(data, sizeof data, &effect);
-    check("scene wire: effect with a texture", length == WIRE_EFFECT_SIZE && wire_effect_read(data, length, &effect_back) &&
+    check("scene wire: effect with a texture", length > WIRE_EFFECT_SIZE && wire_effect_read(data, length, &effect_back) &&
                                                    effect_back.texture == ASSET_TEXTURE_FIRST);
     effect.texture = 5;
     check("scene wire: effect with a base texture number", wire_effect_write(data, sizeof data, &effect) == 0);
     effect.texture = 0;
     effect.count = 0;
-    check("scene wire: effect with no count", wire_effect_write(data, sizeof data, &effect) == 0);
+    check("scene wire: effect with no count keeps the one of the record",
+          (length = wire_effect_write(data, sizeof data, &effect)) == WIRE_EFFECT_SIZE + 14 + 6 && wire_effect_read(data, length, &effect_back) &&
+              effect_back.count == 0);
     effect.count = WIRE_EFFECT_COUNT_MAX + 1;
     check("scene wire: effect with too many", wire_effect_write(data, sizeof data, &effect) == 0);
     effect.count = 1;
-    effect.kind = WIRE_EFFECT_KIND_COUNT;
-    check("scene wire: effect of a kind that is not known", wire_effect_write(data, sizeof data, &effect) == 0);
-    effect.kind = 0;
+    effect.entity = WIRE_LOOK_ITEM;
+    effect.index = WIRE_LOOK_INDEX_MAX;
+    check("scene wire: effect with an index out of the limit", wire_effect_write(data, sizeof data, &effect) == 0);
+    effect.entity = 0;
+    effect.index = 0;
     effect.scale = nan;
     check("scene wire: effect with a scale that is not a number", wire_effect_write(data, sizeof data, &effect) == 0);
     effect.scale = 1.0f;
@@ -1734,8 +1788,10 @@ static void test_scene_wire(void)
     effect.place[2] = WIRE_PLACE_MAX * 2.0f;
     check("scene wire: effect far away", wire_effect_write(data, sizeof data, &effect) == 0);
     effect.place[2] = 0.0f;
+    effect.dir[1] = 0.0f;
     length = wire_effect_write(data, sizeof data, &effect);
-    memset(data + 7, 0xff, 4);
+    /* The items are the count (3 bytes) and the scale. */
+    memset(data + WIRE_EFFECT_SIZE + 5, 0xff, 4);
     check("scene wire: effect with a scale of infinity in the packet", !wire_effect_read(data, length, &effect_back) && effect_back.count == 0);
 
     memset(&look, 0, sizeof look);
@@ -2248,7 +2304,7 @@ static void test_state_ack(void)
 
     /* The host. */
     disk_clear();
-    disk_text("mods/alpha/mod.ini", "id=alpha\nname=Alpha\nversion=1.0\nmin_api=1\n");
+    disk_text("mods/alpha/mod.ini", "id=alpha\nname=Alpha\nversion=1.0\nformat=2\n");
     disk_file("mods/alpha/sound/alarm.wav", wav_header, sizeof wav_header, 100);
     host = start(NULL);
     test_features = WIRE_FEATURE_APPEARANCE | WIRE_FEATURE_STATE_ACK;
@@ -2374,7 +2430,7 @@ static void test_peer_api(void)
     size_t i;
 
     disk_clear();
-    disk_text("mods/alpha/mod.ini", "id=alpha\nname=Alpha\nversion=1.0\nmin_api=1\n");
+    disk_text("mods/alpha/mod.ini", "id=alpha\nname=Alpha\nversion=1.0\nformat=2\n");
     disk_file("mods/alpha/sound/alarm.wav", wav_header, sizeof wav_header, 100);
     host = start(NULL);
     check("api: an unknown address has no version", host_peer_api(host, &older) == 0);
@@ -2417,12 +2473,12 @@ static void test_game_packets(void)
     int m;
 
     disk_clear();
-    disk_text("mods/alpha/mod.ini", "id=alpha\nname=Alpha\nversion=1.0\nmin_api=1\n");
+    disk_text("mods/alpha/mod.ini", "id=alpha\nname=Alpha\nversion=1.0\nformat=2\n");
     disk_file("mods/alpha/sound/zz_beep.wav", wav_header, sizeof wav_header, 100);
     disk_file("mods/alpha/sound/alarm.wav", wav_header, sizeof wav_header, 100);
     disk_file("mods/alpha/sound/44magnum.wav", wav_header, sizeof wav_header, 100);
     disk_file("mods/alpha/texture/flag.png", png_header, sizeof png_header, 100);
-    disk_text("mods/beta/mod.ini", "id=beta\nname=Beta\nversion=1.0\nmin_api=1\n");
+    disk_text("mods/beta/mod.ini", "id=beta\nname=Beta\nversion=1.0\nformat=2\n");
     disk_file("mods/beta/sound/alarm.wav", wav_header, sizeof wav_header, 100);
     host = start(NULL);
     check("game: two mods", host_catalog(host)->mod_count == 2);
@@ -2517,20 +2573,21 @@ static void test_game_packets(void)
         const uint64_t at = 5000;
 
         memset(&effect, 0, sizeof effect);
-        effect.kind = WIRE_EFFECT_DUST;
+        effect.effect = "overrosa:dust";
         effect.count = 4;
         effect.scale = 1.0f;
         length = host_show_effect(host, &a, &effect, at, out);
-        check("scene: an effect", length == WIRE_EFFECT_SIZE + TOKEN_ITEM && wire_effect_read(out, length, &effect_read) && effect_read.count == 4);
+        check("scene: an effect", length == WIRE_EFFECT_SIZE + 3 + 6 + TOKEN_ITEM && wire_effect_read(out, length, &effect_read) && effect_read.count == 4);
         effect.texture = "alpha:flag";
         length = host_show_effect(host, &a, &effect, at, out);
-        check("scene: an effect with a texture key", length == WIRE_EFFECT_SIZE + TOKEN_ITEM && wire_effect_read(out, length, &effect_read) &&
+        check("scene: an effect with a texture key", length == WIRE_EFFECT_SIZE + 3 + 6 + 4 + TOKEN_ITEM && wire_effect_read(out, length, &effect_read) &&
                                                          effect_read.texture == asset_registry_find(&client_textures, "alpha", "flag"));
         effect.texture = "alpha:alarm";
         check("scene: an effect with a sound key", host_show_effect(host, &a, &effect, at, out) == 0);
         effect.texture = NULL;
-        effect.count = 0;
-        check("scene: an effect with no count", host_show_effect(host, &a, &effect, at, out) == 0);
+        effect.effect = "alpha:nothing";
+        check("scene: an effect that no record has", host_show_effect(host, &a, &effect, at, out) == 0);
+        effect.effect = "overrosa:dust";
         effect.count = 256;
         check("scene: an effect with a count over a byte", host_show_effect(host, &a, &effect, at, out) == 0);
 
@@ -2652,7 +2709,7 @@ static void test_game_packets(void)
     check("game: no sound for a client with no flag", host_play_sound(host, &b, "alpha:alarm", NULL, 1.0f, 1.0f, 10, out) == 0);
     check("game: no widget for a client with no flag", host_show_widget(host, &b, &widget, 10, out) == 0);
     {
-        HostEffect effect = {WIRE_EFFECT_SMOKE, 1, 1.0f, {0}, {0}};
+        HostEffect effect = {"overrosa:smoke", 0, 0, {0}, {0}, 0, 0.0f, NULL};
         HostWorld tint = {WIRE_WORLD_TINT, 1, 0, 0.0f, {0, 0, 0, 0}};
 
         check("game: no effect for a client with no flag", host_show_effect(host, &b, &effect, 10, out) == 0);
@@ -2698,7 +2755,7 @@ static void test_variants(void)
     int i, found = 0;
 
     disk_clear();
-    disk_text("mods/avatar/mod.ini", "id=avatar\nname=Avatar\nversion=1.0\nmin_api=1\nrequired=1\n");
+    disk_text("mods/avatar/mod.ini", "id=avatar\nname=Avatar\nversion=1.0\nformat=2\nrequired=yes\n");
     disk_text("mods/avatar/content/body.ini", "[ds]\ntype=body\nmodel=ds\ngroup.clothes=dress:1,jacket:2,both:1+2\n\n"
                                               "[broken]\ntype=body\nmodel=ds\ngroup.hat=none,on:3\n\n[ghost]\ntype=body\nmodel=ghost\n");
     disk_part("mods/avatar/model/ds_0.csm");
@@ -2706,7 +2763,7 @@ static void test_variants(void)
     disk_part("mods/avatar/model/ds_2.csm");
     host = start(NULL);
     for (i = 0; i < host_catalog(host)->issue_count; i++)
-        found |= strstr(host_catalog(host)->issues[i], "body broken") != NULL ? 1 : (strstr(host_catalog(host)->issues[i], "body ghost") != NULL ? 2 : 0);
+        found |= strstr(host_catalog(host)->issues[i], "[broken]") != NULL ? 1 : (strstr(host_catalog(host)->issues[i], "[ghost]") != NULL ? 2 : 0);
     check("variants: a body that does not fit its model is an issue", found == 3);
     bodies = host_bodies(host);
     check("variants: the bodies of the host", bodies != NULL && body_catalog_count(bodies, BODY_FOR_HUMAN) == 3 &&
@@ -2759,7 +2816,7 @@ int main(void)
     test_api_gate();
     test_client_fit();
     test_variants();
-    test_features_fit();
+    test_records();
     test_decisions_in_offer();
     test_http_assets();
     test_batch_assets();

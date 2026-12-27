@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../../src/common/content_limits.h"
 #include "../../src/common/offer.h"
 #include "../../src/common/sha256.h"
 
@@ -165,7 +166,7 @@ static void test_bad_shape(void)
     check_error("trailing text", OFFER_ERR_SYNTAX, parse_default("{\"api\":1,\"status\":\"none\"} x"));
     check_error("missing status", OFFER_ERR_FIELD, parse_default("{\"api\":1}"));
     check_error("missing api", OFFER_ERR_FIELD, parse_default("{\"status\":\"none\"}"));
-    check_error("api three", OFFER_ERR_API, parse_default("{\"api\":3,\"status\":\"none\"}"));
+    check_error("api five", OFFER_ERR_API, parse_default("{\"api\":5,\"status\":\"none\"}"));
     check_error("api zero", OFFER_ERR_API, parse_default("{\"api\":0,\"status\":\"none\"}"));
     check_error("api text", OFFER_ERR_FIELD, parse_default("{\"api\":\"1\",\"status\":\"none\"}"));
     check_error("api repeated", OFFER_ERR_FIELD, parse_default("{\"api\":1,\"api\":1,\"status\":\"none\"}"));
@@ -349,6 +350,38 @@ static void test_urls(void)
 /* ---- a mutation run: no crash, no leak that the tools show, whatever the bytes ---- */
 
 /* The message of the day and the image of the server (the consent screen). */
+/* The records file of an offer: {"sha256", "size"}, one time, and only with mods. */
+static void test_records(void)
+{
+    static const char *const hash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    static const char *const head = "{\"api\":4,\"status\":\"ok\",\"mods\":[{\"id\":\"a\",\"name\":\"A\",\"version\":\"1\",\"required\":true,\"sim\":true,\"files\":[]}],";
+    OfferLimits limits = offer_default_limits();
+    char text[900];
+    Offer offer;
+
+    snprintf(text, sizeof text, "%s\"records\":{\"sha256\":\"%s\",\"size\":300,\"later\":[1]}}", head, hash);
+    check_error("records: good, and the mod has no file of its own", OFFER_ERR_NONE, offer_parse(text, strlen(text), &limits, &offer));
+    check("records: the values", offer.records.size == 300 && strcmp(offer.records.sha256, hash) == 0 && strcmp(offer.records.path, "records.ini") == 0 &&
+                                     offer.records.url_count == 0);
+    offer_free(&offer);
+    check("records: free clears them", offer.records.size == 0);
+    snprintf(text, sizeof text, "%s\"x\":1}", head);
+    check("records: an offer can have none", offer_parse(text, strlen(text), &limits, &offer) == OFFER_ERR_NONE && offer.records.size == 0);
+    offer_free(&offer);
+    snprintf(text, sizeof text, "%s\"records\":{\"sha256\":\"%s\",\"size\":%d}}", head, hash, CONTENT_RECORDS_MAX_BYTES);
+    check_error("records: the largest size", OFFER_ERR_NONE, parse_default(text));
+    snprintf(text, sizeof text, "%s\"records\":{\"sha256\":\"%s\",\"size\":%d}}", head, hash, CONTENT_RECORDS_MAX_BYTES + 1);
+    check("records: one byte above the limit", parse_default(text) != OFFER_ERR_NONE);
+    snprintf(text, sizeof text, "%s\"records\":{\"sha256\":\"%s\",\"size\":0}}", head, hash);
+    check("records: size 0", parse_default(text) != OFFER_ERR_NONE);
+    snprintf(text, sizeof text, "%s\"records\":{\"sha256\":\"../x\",\"size\":3}}", head);
+    check("records: a wrong hash", parse_default(text) == OFFER_ERR_HASH);
+    snprintf(text, sizeof text, "%s\"records\":{\"sha256\":\"%s\",\"size\":3},\"records\":{\"sha256\":\"%s\",\"size\":3}}", head, hash, hash);
+    check("records: twice", parse_default(text) == OFFER_ERR_FIELD);
+    snprintf(text, sizeof text, "{\"api\":4,\"status\":\"none\",\"mods\":[],\"records\":{\"sha256\":\"%s\",\"size\":3}}", hash);
+    check("records: not in an offer with no mods", parse_default(text) != OFFER_ERR_NONE);
+}
+
 static void test_motd_and_icon(void)
 {
     Offer offer;
@@ -561,6 +594,7 @@ int main(void)
     test_mods();
     test_files();
     test_urls();
+    test_records();
     test_motd_and_icon();
     test_players_and_details();
     test_mutations();

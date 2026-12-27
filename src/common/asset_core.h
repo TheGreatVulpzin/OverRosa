@@ -12,8 +12,9 @@
 #include "asset_registry.h"
 #include "asset_slots.h"
 
-/* The mod API that this build supports. A mod needs min_api in its manifest not above this number. */
-#define ASSET_API 2
+/* The mod API that this build supports: 2 reads map files with chunks, and 4 reads the records file of the offer. (3 read the files of content/ one by
+ * one. No release had it.) The host finds the API that a mod needs from its files. */
+#define ASSET_API 4
 #define ASSET_MAX_MODS CONTENT_MAX_MODS
 #define ASSET_MAX_ENTRIES CONTENT_SESSION_FILES
 #define ASSET_PATH_SIZE 192
@@ -45,7 +46,7 @@ typedef struct AssetFs {
 void asset_core_init(const AssetFs *fs);
 
 /* The local layer: the folders under overrosa/mods/. A mod is valid when its folder holds a manifest
- * (mod.ini) with an id that is the name of the folder and a min_api from 1 up to ASSET_API, and has
+ * (mod.ini) with an id that is the name of the folder and the format of this build (MOD_FORMAT), and has
  * no scripts folder. The core lists the files of each valid mod once, here, so a later lookup does
  * not touch the disk. Return the number of mods that are active. */
 int asset_core_mods_set(const char *const *ids, int count);
@@ -61,6 +62,10 @@ const char *asset_core_mod_id(int index);
  * that names no slot, or a hash that is not 64 lower case hex digits, leaves an entry out. */
 void asset_core_session_begin(void);
 int asset_core_session_add(const char *id, const AssetEntry *entries, int count);
+/* The records file of the session (mod_build.h), by its hash. Return 0 for a wrong hash or with no session. */
+int asset_core_session_records(const char *hash);
+/* The path of the records file of the session in the cache. Return 1, or 0 when the session has none. */
+int asset_core_records_file(char *out, size_t size);
 void asset_core_session_end(void);
 int asset_core_session_active(void);
 int asset_core_session_mod_count(void);
@@ -78,17 +83,16 @@ int asset_core_path(const char *path, char *out, size_t size);
  * the game does not have. A world file changes the simulation. */
 int asset_core_is_world_path(const char *path);
 
-/* One file of a mod: the id of the mod, the game path, and the path of the bytes on the disk (the cache for a session mod). */
+/* One file of a mod: the id of the mod, the game path, and the path of the bytes on the disk. */
 typedef struct AssetFileRef {
     char mod[ASSET_NAME_SIZE];
     char path[ASSET_PATH_SIZE];
     char file[ASSET_PATH_SIZE];
 } AssetFileRef;
 
-/* The files of a world slot folder (for example "items") in the order that the server and the client both use: the mods in the
- * order of the offer, the files of a mod by name (no case). While a session is on only the session mods count, as for the names
- * of a world slot. A file of a session mod that is not in the cache is left out. Return the number of files, at most "max". */
-int asset_core_files(const char *folder, AssetFileRef *out, int max);
+/* The files of a slot folder (for example "content") of the local mods: the mods in their order, and the files of a mod by name (no case). Return
+ * the number of files, at most "max". */
+int asset_core_local_files(const char *folder, AssetFileRef *out, int max);
 
 /* Add to a name list the names that only the mods hold for a slot folder. "names" holds "count"
  * names of ASSET_NAME_SIZE bytes (the names of the game files, with the extension). A name that the

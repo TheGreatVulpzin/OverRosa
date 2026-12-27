@@ -1,0 +1,62 @@
+/* What the actions of the mods show in a local game: the client plays the effects and shows the texts itself, with the same functions as for the
+ * packets of a server. */
+#include "setup/action_view.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#include "actions.h"
+#include "action_show.h"
+#include "client.h"
+#include "effect_mods.h"
+#include "setup/game_packets.h"
+#include "setup/scene_packets.h"
+#include "setup/scene_text.h"
+
+static void show_effect(const ActionEffect *shown)
+{
+    WireEffect effect = {0};
+    const int number = effect_catalog_to_wire(effect_mods_catalog(), shown->effect);
+
+    if (number < 0)
+        return;
+    effect.effect = (uint16_t)number;
+    effect.entity = (uint8_t)action_show_entity(shown->follow);
+    effect.index = (uint16_t)(effect.entity != 0 ? shown->index : 0);
+    memcpy(effect.place, &shown->pos, sizeof effect.place);
+    memcpy(effect.dir, &shown->dir, sizeof effect.dir);
+    scene_effect(&effect, NULL);
+}
+
+static void show_message(int player, const char *text)
+{
+    WireText message = {ACTION_MESSAGE_KIND, ACTION_MESSAGE_TENTHS, {255, 255, 255}, {0, ACTION_MESSAGE_SIZE, WIRE_STYLE_SHADOW, 255, 0}, ""};
+
+    if (player != cl_data_audio_camera.player)
+        return;
+    snprintf(message.text, sizeof message.text, "%s", text);
+    scene_text(&message);
+}
+
+static void show_progress(int player, const char *text, int ticks)
+{
+    WireWidget widget = {0};
+
+    if (player != cl_data_audio_camera.player)
+        return;
+    widget.slot = ACTION_PROGRESS_SLOT;
+    if (text != NULL) {
+        widget.kind = WIRE_WIDGET_BAR;
+        widget.moves = 1;
+        action_show_bar(ticks, &widget.tenths, &widget.end);
+        snprintf(widget.text, sizeof widget.text, "%s", text);
+    }
+    game_packets_widget(&widget);
+}
+
+void action_view_install(void)
+{
+    static const ActionOutput output = {show_effect, show_message, show_progress};
+
+    actions_set_output(&output);
+}

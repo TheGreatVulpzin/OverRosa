@@ -7,7 +7,9 @@
 
 #include "asset_registry.h"
 #include "budget.h"
+#include "effect_catalog.h"
 #include "host_bodies.h"
+#include "host_refs.h"
 #include "sha256.h"
 
 #define SESSION_HEX 16
@@ -68,6 +70,7 @@ static void on_state_ack(Host *host, Entry *entry, const uint8_t *packet, size_t
 struct HostScan {
     HostCatalog catalog;
     BodyCatalog bodies;
+    EffectCatalog effects;
     char icon_sha256[65];
     uint32_t icon_size;
     char icon_path[OFFER_PATH_SIZE];
@@ -78,6 +81,7 @@ struct Host {
     HostConfig config;
     HostCatalog catalog;
     BodyCatalog bodies;
+    EffectCatalog effects;
     unsigned catalog_version;
     /* The image of the server, when the file is a good PNG. */
     char icon_sha256[65];
@@ -120,7 +124,7 @@ static void load_info(const HostConfig *config, HostScan *scan)
             strcpy(scan->motd, config->motd);
         else if (scan->catalog.issue_count < HOST_MAX_ISSUES)
             snprintf(scan->catalog.issues[scan->catalog.issue_count++], HOST_ISSUE_SIZE,
-                     "the message of the day is too long or is not plain UTF-8, and is left out");
+                     "message of the day is too long or not valid UTF-8, ignored");
     }
     if (config->icon_path == NULL || config->icon_path[0] == 0)
         return;
@@ -134,7 +138,7 @@ static void load_info(const HostConfig *config, HostScan *scan)
         strcpy(scan->icon_path, config->icon_path);
     } else if (scan->catalog.issue_count < HOST_MAX_ISSUES) {
         snprintf(scan->catalog.issues[scan->catalog.issue_count++], HOST_ISSUE_SIZE,
-                 "the image of the server is missing, above 256 KB or not a PNG, and is left out");
+                 "server icon not found, larger than 256 KB or not a PNG, ignored");
     }
     free(data);
 }
@@ -142,6 +146,7 @@ static void load_info(const HostConfig *config, HostScan *scan)
 HostScan *host_scan(const HostConfig *config)
 {
     HostScan *scan;
+    HostChoices choices;
     OfferLimits limits;
 
     if (config == NULL || config->fs == NULL || config->fs->list == NULL || config->fs->read_file == NULL ||
@@ -151,9 +156,16 @@ HostScan *host_scan(const HostConfig *config)
     if (scan == NULL)
         return NULL;
     limits = config->limits.file == 0 ? offer_default_limits() : config->limits;
-    host_catalog_scan_deep(&scan->catalog, config->fs, config->root, &limits, config->deep_check,
-                           config->overrides, config->override_count);
-    host_bodies_build(&scan->bodies, &scan->catalog, config->fs, config->root);
+    choices.overrides = config->overrides;
+    choices.override_count = config->override_count;
+    choices.mod_options = config->mod_options;
+    choices.mod_option_count = config->mod_option_count;
+    choices.allow_unsafe_limits = config->allow_unsafe_limits;
+    host_catalog_scan_deep(&scan->catalog, config->fs, config->root, &limits, config->deep_check, &choices);
+    host_bodies_build(&scan->bodies, &scan->catalog, config->fs);
+    if (scan->catalog.records != NULL)
+        effect_catalog_build(&scan->effects, scan->catalog.records->client.bytes, scan->catalog.records->client.length);
+    host_refs_check(&scan->catalog);
     load_info(config, scan);
     return scan;
 }
@@ -180,6 +192,7 @@ int host_apply(Host *host, HostScan *scan)
     host_catalog_free(&host->catalog);
     host->catalog = scan->catalog;
     host->bodies = scan->bodies;
+    host->effects = scan->effects;
     memcpy(host->icon_sha256, scan->icon_sha256, sizeof host->icon_sha256);
     host->icon_size = scan->icon_size;
     memcpy(host->icon_path, scan->icon_path, sizeof host->icon_path);
@@ -662,7 +675,7 @@ static void state_keep(Host *host, Entry *entry, const uint8_t *packet, size_t l
 /* Say if a packet is about an entity of the game, so its meaning changes when the index of the entity is used again. */
 static int names_entity(const uint8_t *packet)
 {
-    return packet[4] == WIRE_TYPE_APPEARANCE ||
+    return packet[4] == WIRE_TYPE_APPEARANCE || (packet[4] == WIRE_TYPE_EFFECT && packet[7] != 0) ||
            (packet[4] == WIRE_TYPE_TAG && packet[5] >= WIRE_TAG_HUMAN && packet[5] <= WIRE_TAG_OBJECT);
 }
 
@@ -739,7 +752,7 @@ size_t host_show_widget(Host *host, const HostAddress *to, const HostWidget *wid
     if (host == NULL || to == NULL || widget == NULL || out == NULL || widget->kind < 0 ||
         widget->kind >= WIRE_WIDGET_KIND_COUNT || widget->slot < 0 || widget->slot >= WIRE_WIDGET_SLOTS ||
         widget->tenths < 0 || widget->tenths > WIRE_WIDGET_TENTHS_MAX || widget->bar < 0 ||
-        widget->bar > WIRE_WIDGET_BAR_MAX)
+        widget->bar > WIRE_WIDGET_BAR_MAX || (widget->bar_moves && (widget->bar_end < 0 || widget->bar_end > WIRE_WIDGET_BAR_MAX)))
         return 0;
     memset(&wire, 0, sizeof wire);
     wire.kind = (uint8_t)widget->kind;
@@ -751,8 +764,11 @@ size_t host_show_widget(Host *host, const HostAddress *to, const HostWidget *wid
             return 0;
         memcpy(wire.text, widget->text, length);
     }
-    if (widget->kind == WIRE_WIDGET_BAR)
+    if (widget->kind == WIRE_WIDGET_BAR) {
         wire.value = (uint16_t)widget->bar;
+        wire.moves = widget->bar_moves != 0;
+        wire.end = (uint16_t)(widget->bar_moves ? widget->bar_end : 0);
+    }
     if (widget->kind == WIRE_WIDGET_ICON) {
         const AssetRegistry *registry = client_registry(host, to, ASSET_KIND_TEXTURE, now_ms, &entry);
         int number = registry != NULL && widget->icon != NULL ? asset_registry_find_key(registry, widget->icon) : -1;
@@ -848,24 +864,29 @@ size_t host_show_effect(Host *host, const HostAddress *to, const HostEffect *eff
     WireEffect wire;
     Entry *entry = NULL;
     size_t length;
-    int i;
+    int number, i;
 
-    if (host == NULL || to == NULL || effect == NULL || out == NULL || effect->kind < 0 || effect->kind > 255 ||
-        effect->count < 0 || effect->count > 255)
+    if (host == NULL || to == NULL || effect == NULL || out == NULL || effect->entity < 0 || effect->entity > 255 || effect->index < 0 ||
+        effect->index > 65535 || effect->count < 0 || effect->count > 255)
+        return 0;
+    number = effect_catalog_to_wire(&host->effects, effect_catalog_resolve(&host->effects, "", effect->effect));
+    if (number < 0)
         return 0;
     memset(&wire, 0, sizeof wire);
     /* A key that is NULL or empty keeps the particles of the game. */
     if (effect->texture != NULL && effect->texture[0] != 0) {
         const AssetRegistry *registry = client_registry(host, to, ASSET_KIND_TEXTURE, now_ms, &entry);
-        int number = registry != NULL ? asset_registry_find_key(registry, effect->texture) : -1;
+        int texture = registry != NULL ? asset_registry_find_key(registry, effect->texture) : -1;
 
-        if (number < 0)
+        if (texture < 0)
             return 0;
-        wire.texture = (uint16_t)number;
+        wire.texture = (uint16_t)texture;
     }
     if (entry == NULL && (entry = scene_entry(host, to, now_ms)) == NULL)
         return 0;
-    wire.kind = (uint8_t)effect->kind;
+    wire.effect = (uint16_t)number;
+    wire.entity = (uint8_t)effect->entity;
+    wire.index = (uint16_t)effect->index;
     wire.count = (uint8_t)effect->count;
     wire.scale = effect->scale;
     for (i = 0; i < 3; i++) {
@@ -893,7 +914,7 @@ static int choose_parts(const Host *host, int entity, int body, const char *vari
     entry = body_catalog_find(&host->bodies, entity, body);
     if (entry == NULL) {
         if (why != NULL && why_size > 0)
-            snprintf(why, why_size, "there is no body with the number %d", body);
+            snprintf(why, why_size, "body %d not found", body);
         return 0;
     }
     if (!body_record_choose(&entry->record, variants, parts, why, why_size))
@@ -1224,7 +1245,8 @@ static Entry *session_entry(Host *host, const HostHttpRequest *request, uint64_t
  * mods, or -1. */
 static int select_mods(const Host *host, const HostRequest *request, int *chosen, char reason[HOST_REASON_SIZE])
 {
-    uint64_t total = 0;
+    /* Every client gets the records file, because the mods with records are required. */
+    uint64_t total = host->catalog.records != NULL ? host->catalog.records->client.length : 0;
     int count = 0, m, f;
 
     for (m = 0; m < host->catalog.mod_count; m++) {
@@ -1242,10 +1264,8 @@ static int select_mods(const Host *host, const HostRequest *request, int *chosen
                 why = "has a file above the limit of the client";
             else if (!(request->kinds & host_kind_of_path(mod->files[f].path)))
                 why = "has a file type that the client cannot load";
-            else if ((mod->files[f].needs & HOST_FEATURE_SKIN & ~request->features) != 0)
-                why = "has a model with bones that the client cannot draw";
             else if ((mod->files[f].needs & ~request->features) != 0)
-                why = "has a record that the client cannot read";
+                why = "has a model with bones that the client cannot draw";
         }
         if (why != NULL) {
             if (mod->required) {
@@ -1436,6 +1456,19 @@ static void http_asset(Host *host, const char *hash, const Entry *entry, HostHtt
         length = snprintf(reply->file_path, sizeof reply->file_path, "%s", host->icon_path);
         reply->file_max = OFFER_ICON_MAX;
         reply->file_size = host->icon_size;
+    } else if (strcmp(hash, host->catalog.records_sha256) == 0 && entry->offered_version == host->catalog_version && entry->offered_mask != 0) {
+        const ModBuildText *text = &host->catalog.records->client;
+
+        reply->body = malloc(text->length);
+        if (reply->body == NULL) {
+            reply_text(reply, 500, "no memory");
+            return;
+        }
+        memcpy(reply->body, text->bytes, text->length);
+        reply->body_length = text->length;
+        reply->status = 200;
+        reply->content_type = "application/octet-stream";
+        return;
     } else {
         file = host_catalog_find(&host->catalog, hash, &mod);
         if (file == NULL || entry->offered_version != host->catalog_version ||
@@ -1474,7 +1507,7 @@ void host_http_finish(const Host *host, HostHttpReply *reply)
         for (i = 0; body != NULL && i < reply->batch_count; i++) {
             const HostBatchItem *item = &reply->batch[i];
             size_t got = 0;
-            unsigned char *bytes = host_read_for_client(host->config.fs, item->path, item->max, &got);
+            unsigned char *bytes = host->config.fs->read_file(host->config.fs->context, item->path, item->max, &got);
 
             if (bytes != NULL) {
                 sha256_buffer(bytes, got, check);
@@ -1506,7 +1539,7 @@ void host_http_finish(const Host *host, HostHttpReply *reply)
         reply->body_length = used;
         return;
     }
-    data = host_read_for_client(host->config.fs, reply->file_path, reply->file_max, &size);
+    data = host->config.fs->read_file(host->config.fs->context, reply->file_path, reply->file_max, &size);
     if (data == NULL) {
         reply_text(reply, 404, "not found");
         return;

@@ -3,12 +3,13 @@
     python -I tools/pack_mod.py <source folder> <mods folder> [--scale S] [--map x,y,z] [--flip-v] [--smooth]
                                 [--check <overrosa_pack.exe>] [--force]
 
-The source folder holds a mod.ini and the files of the mod in the folders of the slots (texture, sound, model, items, content,
+The source folder holds a mod.ini and the files of the mod in the folders of the slots (texture, sound, model, content,
 data/city.sbc, data/building, data/block). The tool writes the mod to <mods folder>/<id>, where <id> is the id in
 mod.ini:
 
   - a model that is a .glb or an .obj file becomes a .csm file (tools/model_convert.py, docs/model-convert.md),
   - every other file of a slot is copied as it is,
+  - CREDITS.txt, LICENSE.txt, README.md, icon.png and preview.png are copied, and they are not in files.txt,
   - a file that names no slot is left out and the tool says so,
   - files.txt lists the size and the SHA-256 of each file.
 
@@ -36,9 +37,10 @@ SLOT_FOLDERS = {
     "data/building": {".sbb"},
     "data/block": {".sbl"},
     # The records of items, vehicles and bodies (slices S3, S4 and S5d). The client and the host check them with their readers.
-    "items": {".ini"},
     "content": {".ini"},
 }
+# The files for people at the top of a mod. The host keeps them and gives them to no client (host_catalog.c, is_mod_document).
+DOCUMENTS = {"credits.txt", "license.txt", "readme.md", "icon.png", "preview.png"}
 ID_RULE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$")
 
 
@@ -83,9 +85,12 @@ def build(source, mods, options):
         if relative.as_posix() == "mod.ini":
             shutil.copy2(path, target / "mod.ini")
             continue
+        if relative.as_posix().lower() in DOCUMENTS:
+            shutil.copy2(path, target / relative)
+            continue
         slot = slot_of(relative)
         if slot is None:
-            print(f"pack_mod: left out {relative.as_posix()} (it names no slot)")
+            print(f"pack_mod: skipped {relative.as_posix()} (not a mod file)")
             continue
         out_relative = relative
         data = path.read_bytes()
@@ -128,7 +133,7 @@ def main(argv):
         return 0
     checker = Path(options.check)
     if not checker.is_file():
-        print(f"pack_mod: the check was skipped: {checker} is missing (build the target overrosa_pack)")
+        print(f"pack_mod: check skipped: {checker} not found (build the target overrosa_pack)")
         return 0
     result = subprocess.run([str(checker), str(mods)])
     return result.returncode

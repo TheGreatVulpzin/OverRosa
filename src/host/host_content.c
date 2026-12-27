@@ -4,39 +4,29 @@
 #include <string.h>
 
 #include "host_content.h"
-#include "host_sources.h"
 #include "item_catalog.h"
 #include "vehicle_catalog.h"
-
-#define SOURCE_FOLDERS 2
-#define SOURCES_MAX (OFFER_MAX_MODS * OFFER_MAX_FILES)
 
 struct HostContent {
     ItemCatalog items;
     VehicleCatalog vehicles;
 };
 
-HostContent *host_content_build(const HostCatalog *catalog, const HostFs *fs, const char *root)
+HostContent *host_content_build(const HostCatalog *catalog)
 {
     HostContent *content;
-    ItemSource *sources;
-    int count;
 
-    if (catalog == NULL || fs == NULL || fs->read_file == NULL || root == NULL)
+    if (catalog == NULL)
         return NULL;
     content = calloc(1, sizeof *content);
-    sources = calloc(SOURCES_MAX * SOURCE_FOLDERS, sizeof *sources);
-    if (content == NULL || sources == NULL) {
-        free(content);
-        free(sources);
+    if (content == NULL)
         return NULL;
+    if (catalog->records != NULL) {
+        const ModBuildText *text = &catalog->records->server;
+
+        item_catalog_build(&content->items, text->bytes, text->length);
+        vehicle_catalog_build(&content->vehicles, text->bytes, text->length);
     }
-    /* The same order as the game: the files of items/ of every mod, then the files of content/. */
-    count = host_sources_add(catalog, root, "items", 0, sources, 0, SOURCES_MAX);
-    count = host_sources_add(catalog, root, CONTENT_FOLDER, 1, sources, count, SOURCES_MAX * SOURCE_FOLDERS);
-    item_catalog_build(&content->items, sources, count, host_sources_read, (void *)fs, 0);
-    vehicle_catalog_build(&content->vehicles, sources, count, host_sources_read, (void *)fs, 0);
-    free(sources);
     return content;
 }
 
@@ -59,7 +49,7 @@ static int split_key(const char *key, char *mod, char *name, size_t size)
 
 int host_content_item(const HostContent *content, const char *key)
 {
-    char mod[ITEM_RECORD_NAME_SIZE], name[ITEM_RECORD_NAME_SIZE];
+    char mod[MOD_NAME_SIZE], name[MOD_NAME_SIZE];
 
     if (content == NULL || !split_key(key, mod, name, sizeof mod))
         return -1;
@@ -68,7 +58,7 @@ int host_content_item(const HostContent *content, const char *key)
 
 int host_content_vehicle(const HostContent *content, const char *key)
 {
-    char mod[ITEM_RECORD_NAME_SIZE], name[ITEM_RECORD_NAME_SIZE];
+    char mod[MOD_NAME_SIZE], name[MOD_NAME_SIZE];
 
     if (content == NULL || !split_key(key, mod, name, sizeof mod))
         return -1;
@@ -83,11 +73,6 @@ int host_content_item_count(const HostContent *content)
 int host_content_vehicle_count(const HostContent *content)
 {
     return content != NULL ? content->vehicles.count : 0;
-}
-
-int host_content_issues(const HostContent *content)
-{
-    return content != NULL ? content->items.issue_count + content->vehicles.issue_count : 0;
 }
 
 void host_content_free(HostContent *content)

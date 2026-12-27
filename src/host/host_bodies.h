@@ -5,8 +5,8 @@
 #include "body_catalog.h"
 #include "host_catalog.h"
 
-/* Build the catalog of the bodies from the mods of "catalog". Each body is compared with its model files: a group that names a missing part, a
- * missing model or a body over the limit of vertices is an issue of "catalog". Such a body keeps its number, because the client counts it too. */
-void host_bodies_build(BodyCatalog *bodies, HostCatalog *catalog, const HostFs *fs, const char *root);
+/* Build the catalog of the bodies from the records file of "catalog". Each body is compared with its model files: a group that names a missing part, a
+ * missing model or a body over the limit of vertices is an issue of "catalog". Such a body keeps its number, because a client gets it in the same file. */
+void host_bodies_build(BodyCatalog *bodies, HostCatalog *catalog, const HostFs *fs);
 
 #endif /* SR_HOST_BODIES_H */

@@ -18,6 +18,10 @@
 #define CONTENT_ITEM_TYPES_WIRE 256
 #define CONTENT_NEW_ITEM_TYPES (CONTENT_ITEM_TYPES_WIRE - CONTENT_ITEM_TYPES_BASE)
 
+/* The bullet types. The base game has the numbers below CONTENT_BULLET_TYPES_BASE, and the bullets of the mods follow. */
+#define CONTENT_BULLET_TYPES_BASE 4
+#define CONTENT_NEW_BULLET_TYPES 252
+
 /* The number of the wide format of the state and voice packets of the game: one byte after the type byte, only between two
  * peers of the wide protocol. A change of a width of the wide format changes this number. The value is far from 0 and 1, so a
  * packet of the original game does not look like one. */
@@ -36,10 +40,10 @@
  * the host or the client finds over a limit is left out or refused. A limit that a hostile server could use to make the
  * client allocate is checked before the allocation. */
 #define CONTENT_OFFER_MAX_BYTES (16 * 1024 * 1024) /* the text of the offer */
+#define CONTENT_RECORDS_MAX_BYTES (4 * 1024 * 1024) /* the file with the records of all the mods (mod_records.h) */
 #define CONTENT_MAX_MODS 16                        /* mods in one offer and in one session (at most 32: a choice is 32 bits) */
 #define CONTENT_MOD_FILES 65536                    /* files in one mod */
 #define CONTENT_SESSION_FILES 65536                /* files in one mod of a session */
-#define CONTENT_SHOP_LABEL_SIZE 32                 /* bytes of the label of a shop, with the end (docs/modular.md, S5b) */
 #define CONTENT_FOLDER_ENTRIES 65536                /* entries in one folder of a mod (the host lists it in memory) */
 #define CONTENT_FILE_BYTES (16u * 1024u * 1024u)   /* one file */
 #define CONTENT_MOD_BYTES (256u * 1024u * 1024u)   /* the files of one mod */
@@ -111,6 +115,7 @@ typedef char content_batch_files_check[CONTENT_BATCH_FILES * 65 <= 16 * 1024 ? 1
 /* The models of the vehicle types that the mods add. Each type makes its mesh from its particles, so the models are not in the
  * registry: they have the last slots of the table. */
 #define CONTENT_NEW_VEHICLE_TYPES 64
+#define CONTENT_GAME_VEHICLES 11 /* the vehicles of the game that a patch can change: the object types 0 to 10 */
 #define CONTENT_MODEL_VEHICLE_FIRST (CONTENT_MODEL_REGISTRY_END + CONTENT_HUMAN_MODELS_EXTRA)
 /* The skinned body of the humans (S5c). A body has up to CONTENT_SKIN_PARTS parts, each with a model and a texture. Each of the first
  * CONTENT_SKIN_HUMANS humans has its own copy of the models, because the vertices of a human differ from frame to frame. The slots follow the

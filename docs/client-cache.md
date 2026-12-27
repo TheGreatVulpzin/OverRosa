@@ -13,7 +13,7 @@ Files: `src/client/overrosa/asset_cache.c` (the cache), `cache_disk.c` (the real
 ## From an offer to the session
 
 1. The player chooses (`SessionChoice`): which mods to take. The mods that are `required` must be taken.
-2. `session_missing` lists the files of the taken mods that the cache does not have (or has with a wrong hash). A file that two mods share is listed once. The client downloads these files with `fetch_asset` and stores each with `cache_store`.
-3. `session_activate` checks every file again, then puts the taken mods in the session layer of the asset core, in the order of the offer. After that a game path such as `model/item_ak47.csm` gives the file of the cache. It returns -1 and leaves nothing active when a file is missing or changed, a required mod is not taken, or the asset core refuses a mod (for example, the same id twice).
+2. `session_missing` lists the records file of the offer (`SESSION_RECORDS`) and the files of the taken mods that the cache does not have (or has with a wrong hash). A file that two mods share is listed once. The client downloads these files with `fetch_asset` and stores each with `cache_store`.
+3. `session_activate` checks every file again, then puts the taken mods in the session layer of the asset core, in the order of the offer, and gives it the hash of the records file (`asset_core_session_records`). After that a game path such as `model/item_ak47.csm` gives the file of the cache. It returns -1 and leaves nothing active when a file is missing or changed, a required mod is not taken, or the asset core refuses a mod (for example, the same id twice).
 4. `session_leave` ends the session: every slot goes back to the file of the game (or to the local mods that are always on).
 5. `session_trim_cache` runs `cache_trim` with the files of the session protected.

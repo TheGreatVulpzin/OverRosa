@@ -14,8 +14,9 @@
 
 #include "files.h"
 #include "mod_manifest.h"
+#include "mod_message.h"
 
-enum { INI_SIZE = 2048, ACTIVE_SIZE = 2048 };
+enum { ACTIVE_SIZE = 2048 };
 
 typedef struct IndexEntry {
     char path[ASSET_PATH_SIZE];
@@ -45,6 +46,7 @@ static int local_total;
 static SessionMod session[ASSET_MAX_MODS];
 static int session_total;
 static int session_on;
+static char session_records[ASSET_HASH_SIZE + 1]; /* an empty text: the session has no records */
 static unsigned generation;
 static AssetRegistry registries[ASSET_KIND_COUNT];
 
@@ -114,6 +116,7 @@ static void free_session(void)
         free(session[i].entries);
     memset(session, 0, sizeof session);
     session_total = 0;
+    session_records[0] = 0;
 }
 
 /* Empty registries with the ranges of the kinds. */
@@ -223,10 +226,11 @@ static char *trim(char *text)
 }
 
 /* A mod is valid when its folder holds a manifest (mod.ini) with an id that is the name of the
- * folder and a min_api from 1 up to ASSET_API, and when it has no scripts folder. */
+ * folder and the format of this build, and when it has no scripts folder. */
 static int mod_valid(const char *id)
 {
-    char path[ASSET_PATH_SIZE], text[INI_SIZE];
+    static char text[MOD_INI_MAX_BYTES + 1]; /* too large for the stack */
+    char path[ASSET_PATH_SIZE], why[MESSAGE_SIZE];
     ModManifest manifest;
     int length;
 
@@ -235,8 +239,7 @@ static int mod_valid(const char *id)
     length = snprintf(path, sizeof path, "%s/%s/mod.ini", ASSET_MOD_ROOT, id);
     if (length < 0 || (size_t)length >= sizeof path || fs.read_text(fs.context, path, text, sizeof text) < 0)
         return 0;
-    if (!mod_manifest_parse(text, &manifest) || strcmp(manifest.id, id) != 0 || manifest.min_api < 1 ||
-        manifest.min_api > ASSET_API)
+    if (!mod_manifest_parse(text, &manifest) || mod_manifest_problem(&manifest, id, why, sizeof why, NULL) != NULL)
         return 0;
     length = snprintf(path, sizeof path, "%s/%s/scripts", ASSET_MOD_ROOT, id);
     return length > 0 && (size_t)length < sizeof path && !fs.exists(fs.context, path);
@@ -326,6 +329,20 @@ void asset_core_session_end(void)
     free_session();
     session_on = 0;
     registries_from_local();
+}
+
+int asset_core_session_records(const char *hash)
+{
+    if (!session_on || !hash_ok(hash))
+        return 0;
+    generation++;
+    strcpy(session_records, hash);
+    return 1;
+}
+
+int asset_core_records_file(char *out, size_t size)
+{
+    return session_records[0] != 0 && snprintf(out, size, "%s/%s", ASSET_CACHE_ROOT, session_records) < (int)size;
 }
 
 int asset_core_session_active(void)
@@ -475,31 +492,13 @@ static int in_folder(const char *path, const char *folder, size_t folder_length)
            strchr(path + folder_length + 1, '/') == NULL;
 }
 
-int asset_core_files(const char *folder, AssetFileRef *out, int max)
+int asset_core_local_files(const char *folder, AssetFileRef *out, int max)
 {
     size_t folder_length = folder != NULL ? strlen(folder) : 0;
     int count = 0, i, k;
 
     if (folder == NULL || out == NULL || max <= 0)
         return 0;
-    if (session_on) {
-        for (i = 0; i < session_total; i++)
-            for (k = 0; k < session[i].count && count < max; k++) {
-                const SessionEntry *entry = &session[i].entries[k];
-                AssetFileRef *ref = &out[count];
-                int length;
-
-                if (!in_folder(entry->path, folder, folder_length))
-                    continue;
-                length = snprintf(ref->file, sizeof ref->file, "%s/%s", ASSET_CACHE_ROOT, entry->hash);
-                if (length < 0 || (size_t)length >= sizeof ref->file || !fs.exists(fs.context, ref->file))
-                    continue;
-                snprintf(ref->mod, sizeof ref->mod, "%s", session[i].id);
-                snprintf(ref->path, sizeof ref->path, "%s", entry->path);
-                count++;
-            }
-        return count;
-    }
     for (i = 0; i < local_total; i++)
         for (k = 0; k < local[i].count && count < max; k++) {
             const IndexEntry *entry = &local[i].files[k];

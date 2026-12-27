@@ -270,5 +270,5 @@ uint32_t __cdecl SDL_GetRelativeMouseState(int *x, int *y)
     if (!smoke_active()) return 0;
     if (x) *x = (int)InterlockedExchange(&relative_x, 0);
     if (y) *y = (int)InterlockedExchange(&relative_y, 0);
-    return (unsigned)InterlockedCompareExchange(&buttons, 0, 0);
+    return held_buttons();
 }

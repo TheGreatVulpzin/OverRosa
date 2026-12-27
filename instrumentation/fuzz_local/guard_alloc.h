@@ -1,8 +1,6 @@
 /* Force included: every malloc block ends exactly at the end of a page, and the next page cannot be read or written. A read or a write past the end of a block stops the program at once, as AddressSanitizer would. */
 #include <stdlib.h>
 
-/* A harness checks this to know that malloc and free have a block header here, so it must make its own realloc. */
-#define GUARD_ALLOC 1
 #include <string.h>
 #include <windows.h>
 
@@ -50,6 +48,21 @@ static void *guard_calloc(size_t n, size_t m)
     return p;
 }
 
+/* A new block, a copy and a free keep each block guarded. The size of a block is in the word before it. */
+static void *guard_realloc(void *old, size_t size)
+{
+    void *block = guard_malloc(size);
+
+    if (block != NULL && old != NULL) {
+        const size_t old_size = *(size_t *)((unsigned char *)old - sizeof(size_t));
+
+        memcpy(block, old, old_size < size ? old_size : size);
+        guard_free(old);
+    }
+    return block;
+}
+
 #define malloc guard_malloc
+#define realloc guard_realloc
 #define free guard_free
 #define calloc guard_calloc

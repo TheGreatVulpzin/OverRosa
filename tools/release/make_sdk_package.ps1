@@ -30,6 +30,7 @@ $sources = [ordered]@{
     'mesh_simplify.py' = 'tools\mesh_simplify.py'
     'dds_encode.py' = 'tools\dds_encode.py'
     'pack.md' = 'docs\pack.md'
+    'mod-keys-built.md' = 'docs\mod-keys-built.md'
     'model-convert.md' = 'docs\model-convert.md'
     'mod-manager.md' = 'docs\mod-manager.md'
 }
@@ -50,7 +51,7 @@ overrosa_drop.exe <folder>                  drops each vehicle of the mods with 
 model_convert.py                            turns a .glb or .obj model into a .csm file.
 model_split.py                              turns a rigged .glb or .vrm model into one part for each material (needs mesh_simplify.py and model_convert.py; --dds needs dds_encode.py and numpy).
 
-Read pack.md first. The mod folder goes into overrosa/mods of a server.
+Read pack.md first. mod-keys-built.md lists every key of a mod. The mod folder goes into overrosa/mods of a server.
 '@
 [IO.File]::WriteAllText((Join-Path $package 'README.txt'), $readme + "`n", [Text.UTF8Encoding]::new($false))
 [IO.File]::WriteAllText((Join-Path $package 'version.txt'), "$Version`n", [Text.UTF8Encoding]::new($false))

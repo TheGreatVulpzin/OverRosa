@@ -8,6 +8,7 @@
 #include "gl_slots.h"
 #include "render/atmosphere.h"
 #include "render/debug_draw.h"
+#include "render/effect_play.h"
 #include "render/frame_list.h"
 #include "render/landscape_draw.h"
 #include "render/lists.h"
@@ -496,6 +497,7 @@ static void draw_alpha(void)
     glEnable(CULL_FACE);
     glEnable(GL_TEXTURE_2D);
     rendermuzzleflashes();
+    effects_draw_pictures();
     if (cl_data_selected_item != -1) {
         const Item *item = &sr_data_item[cl_data_selected_item];
         glDisable(GL_TEXTURE_2D);

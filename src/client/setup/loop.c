@@ -531,6 +531,12 @@ static void frame_display(void)
              sr_data_option.voiceboost);
     if (voice_shown)
         frame_voice_wave();
+#ifdef SR_CLIENT_NATIVE
+    if (sr_data_option.help != 0)
+        help_hint_end();
+    else
+        help_hint_draw();
+#endif
     if (sr_data_option.help != 0)
         drawhelp();
     if (g_debugit != 0) {

@@ -16,6 +16,7 @@
 
 #include "client.h"
 #include "render/sprite_pool.h"
+#include "render/effect_play.h"
 #include "render/sprites.h"
 #include "render/lists.h"
 #include "render/sprite_models.h"
@@ -309,6 +310,7 @@ static void simulate(void)
     if (SIMULATING(g_state)) {
         spritesimulation();
         sprite_model_simulation();
+        effects_tick();
         tiremark_simulation();
         bullettimetolive();
         spritetimetolive();

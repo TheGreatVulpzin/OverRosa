@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "actions.h"
 #include "assets.h"
 #include "audio/wav.h"
 #include "item_mods.h"
@@ -18,7 +19,9 @@
 #include "textures/head_models.h"
 #include "textures/small_models.h"
 #include "render/sprites.h"
+#include "render/effect_play.h"
 #include "items.h"
+#include "setup/action_view.h"
 #include "setup/identifiers.h"
 #include "sr_os.h"
 #include "sr_runtime.h"
@@ -266,12 +269,13 @@ static void load_sounds(void)
 void __cdecl setupclient(void)
 {
     asset_mods_load();
-    item_mods_reload(1);
-    vehicle_mods_reload(1);
-    body_mods_reload(0);
     setupspheremodel();
     landscape_buildsectorlods();
     setupgame();
+    /* The records of the mods change the types that the game just made, so they come after it. */
+    item_mods_reload();
+    vehicle_mods_reload();
+    body_mods_reload(0);
     make_models();
     vehicle_models_build();
     /* The models of the active mods replace the default models. */
@@ -285,6 +289,9 @@ void __cdecl setupclient(void)
     /* The new sounds and pictures of the active mods (the sound and texture registries). */
     sounds_reload_changed();
     textures_reload_changed();
+    effects_reload();
+    actions_reload();
+    action_view_install();
     /* A server with mods can ask for those sounds and pictures by a game packet (slice S2). */
     game_packets_install();
 }

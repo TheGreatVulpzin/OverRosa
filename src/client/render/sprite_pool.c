@@ -22,6 +22,27 @@ enum { SPRITE_LIMIT = 0x4000, LIFE_FOREVER = 0xffff, SPARK_LIFE = 0x3c, TRACE_LI
 
 /* Add a particle and return its index, or -1 when the list is full. A mark (kind 0) needs a
  * normal in vel: the particle gets a frame around it and moves 1/64 off the surface. */
+static void __cdecl deletesprite_impl(int index);
+
+/* Free a place in a full pool. Bullet holes and blood stains stay until the end of the round, so a long round fills the pool.
+ * The search goes on from the last place, so the old marks go away in turn. Return 0 when every particle still moves. */
+static int free_old_mark(void)
+{
+    static int next;
+    int tries;
+
+    for (tries = 0; tries < SPRITE_LIMIT; tries++) {
+        const int index = next;
+
+        next = (next + 1) % SPRITE_LIMIT;
+        if (index < sr_data_numofsprites && cl_data_sprites[index].life >= LIFE_FOREVER) {
+            deletesprite_impl(index);
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static int __cdecl createsprite_impl(int kind, const vec3 *pos, const vec3 *vel, float size)
 {
     static const vec3 unit_x = {1.0f, 0.0f, 0.0f};
@@ -29,7 +50,7 @@ static int __cdecl createsprite_impl(int kind, const vec3 *pos, const vec3 *vel,
     ClientSprite *sprite;
     int index;
 
-    if (sr_data_numofsprites >= SPRITE_LIMIT)
+    if (sr_data_numofsprites >= SPRITE_LIMIT && !free_old_mark())
         return -1;
     sprite = &cl_data_sprites[sr_data_numofsprites];
     sprite->kind = kind;
@@ -164,7 +185,7 @@ static void __cdecl createwindowsprites_block_impl(int area, int x, int y, int z
     for (k = 0; k < 4; k++) {
         ClientSprite *piece;
 
-        if (sr_data_numofsprites >= SPRITE_LIMIT)
+        if (sr_data_numofsprites >= SPRITE_LIMIT && !free_old_mark())
             continue;
         piece = &cl_data_sprites[sr_data_numofsprites];
         piece->kind = SPRITE_TRIANGLE;

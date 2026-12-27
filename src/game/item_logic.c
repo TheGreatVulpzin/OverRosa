@@ -7,8 +7,10 @@
  */
 #include "items.h"
 
+#include "actions.h"
 #include "bullets.h"
 #include "events.h"
+#include "gun_rules.h"
 #include "random.h"
 #include "sr_runtime.h"
 #include "vectors.h"
@@ -20,6 +22,7 @@
 #define PHONE_RING_LIFE 0x2ff /* the ticks that a phone rings before the call ends */
 #define PHONE_REDIAL 180      /* the wait after a number is dialed */
 #define GAMETYPE_FFA 3
+#define MOVING_SPEED 0.0125f /* a human walks or runs from 0.75 m/s */
 
 /* The phone states. */
 enum {
@@ -52,36 +55,88 @@ static void chamber(Item *it)
     }
 }
 
-/* The shot: the bullet leaves the muzzle at the speed of the type plus a random spread, the gun
+/* Say if the human walks or runs. */
+static int human_moves(const Human *hu)
+{
+    return hu->vehicle_id == -1 && hu->vel.x * hu->vel.x + hu->vel.z * hu->vel.z > MOVING_SPEED * MOVING_SPEED;
+}
+
+/* The range of the random speed of a shot. */
+static float shot_spread(const ItemType *type, const GunRules *rules, const GunState *state, const Human *hu)
+{
+    float spread = type->spread;
+
+    if (state->added_spread > 0.0f) {
+        spread += state->added_spread;
+        if (spread > rules->spread_max)
+            spread = type->spread > rules->spread_max ? type->spread : rules->spread_max;
+    }
+    if (rules->moving_spread_scale != 1.0f && human_moves(hu))
+        spread *= rules->moving_spread_scale;
+    return spread;
+}
+
+/* The push of a shot also turns the gun: a negative turn around its right axis moves the muzzle up, and a turn around its up axis
+ * moves it to a side. */
+static void turn_gun(Item *it, float up, float side, float limit)
+{
+    if (limit > 0.0f) {
+        up = up > limit ? limit : up;
+        side = side > limit ? limit : side < -limit ? -limit : side;
+    }
+    scaleaddvectors(&it->ang_momentum, &it->ang_momentum, &it->rot[0], -up * it->inertia.x);
+    scaleaddvectors(&it->ang_momentum, &it->ang_momentum, &it->rot[1], side * it->inertia.y);
+}
+
+/* The shot: each bullet leaves the muzzle at the speed of the type plus a random spread, the gun
  * moves back and the human gets a random kick. */
 static void gun_shot(Item *it, int item, const ItemType *type, Human *hu)
 {
-    vec3 v, rnd, muzzle;
+    const GunRules *rules = gun_rules(it->type);
+    GunState *state = gun_state(item);
+    const vec3 before = it->vel;
+    vec3 line, v, rnd, muzzle;
     float rnd2[2];
     float speed = -type->bullet_speed;
     float bm = bullettype_get(type->bullet_type)->mass;
+    float spread = shot_spread(type, rules, state, hu);
     float k;
     int owner = hu->player_id;
+    int i;
 
-    v.x = (float)(speed * it->rot[2].x + it->vel.x);
-    v.y = (float)(it->rot[2].y * speed + it->vel.y);
-    v.z = (float)(speed * it->rot[2].z + it->vel.z);
-    getrandomvector3d(&rnd.x, type->spread, 0.0f);
-    v.x = (float)(v.x + rnd.x);
-    v.y = (float)(v.y + rnd.y);
-    v.z = (float)(rnd.z + v.z);
-
-    /* The gun gets the opposite momentum of the bullet. */
+    line.x = (float)(speed * it->rot[2].x + it->vel.x);
+    line.y = (float)(it->rot[2].y * speed + it->vel.y);
+    line.z = (float)(speed * it->rot[2].z + it->vel.z);
+    /* The gun gets the opposite momentum of the bullets. */
     k = (float)((bm * type->bullet_speed) / (it->mass + bm));
+    k *= rules->recoil * (float)rules->pellets;
     it->vel.x = (float)(k * it->rot[2].x + it->vel.x);
     it->vel.y = (float)(it->rot[2].y * k + it->vel.y);
     it->vel.z = (float)(k * it->rot[2].z + it->vel.z);
-    /* The muzzle offset is 0. The sums stay, as they decide the sign of a zero. */
-    muzzle.x = (float)(it->pos.x + it->rot[2].x * 0.0);
-    muzzle.y = (float)(it->rot[2].y * 0.0 + it->pos.y);
-    muzzle.z = (float)(it->rot[2].z * 0.0 + it->pos.z);
-    createbullet(type->bullet_type, &muzzle, &v, owner);
-    createevent_bullet(type->bullet_type, &it->pos, &v, item);
+    k *= cut_speed(&it->vel, &before, rules->speed_limit);
+    if (rules->recoil_up != 0.0f || rules->recoil_side != 0.0f)
+        turn_gun(it, k * rules->recoil_up, k * rules->recoil_side * getrandomfloat(), rules->turn_limit);
+    if (rules->bullet_origin == GUN_FROM_MUZZLE) {
+        item_point(&muzzle, it, &type->muzzle);
+    } else {
+        /* The muzzle offset is 0. The sums stay, as they decide the sign of a zero. */
+        muzzle.x = (float)(it->pos.x + it->rot[2].x * 0.0);
+        muzzle.y = (float)(it->rot[2].y * 0.0 + it->pos.y);
+        muzzle.z = (float)(it->rot[2].z * 0.0 + it->pos.z);
+    }
+    for (i = 0; i < rules->pellets; i++) {
+        getrandomvector3d(&rnd.x, spread, 0.0f);
+        v.x = (float)(line.x + rnd.x);
+        v.y = (float)(line.y + rnd.y);
+        v.z = (float)(rnd.z + line.z);
+        bullet_set_source(createbullet(type->bullet_type, &muzzle, &v, owner), item);
+        /* The event has the center of the gun. The client finds the muzzle. */
+        createevent_bullet(type->bullet_type, &it->pos, &v, item);
+    }
+    actions_item_event(item, EVENT_FIRE);
+    state->added_spread += rules->spread_growth;
+    if (state->added_spread > rules->spread_max)
+        state->added_spread = rules->spread_max;
 
     getrandomvector2d(rnd2, type->recoil, 0.0f);
     rnd2[0] = (float)(type->recoil + rnd2[0]);
@@ -89,20 +144,82 @@ static void gun_shot(Item *it, int item, const ItemType *type, Human *hu)
     hu->recoil[1] = (float)(rnd2[1] * 0.25 + hu->recoil[1]);
 }
 
-/* A gun held by a human. The trigger needs 2 ticks (the Magnum 6), and the Magnum and the 9mm
- * fire once for each press. Outside game state 2 only the top player of a team can shoot. */
+/* The item that fills an internal gun: the one in the other hand of the same human. Return -1 when it is not there. */
+static int ammo_in_other_hand(const Item *gun, const GunRules *rules)
+{
+    const InventorySlot *other;
+
+    if (gun->parent_human == -1 || (unsigned)gun->parent_slot > 1)
+        return -1;
+    other = &sr_humans[gun->parent_human].inventory[gun->parent_slot ^ 1];
+    if (other->count < 1 || sr_items[other->items[0]].type != rules->ammo_item || gun_item_rounds(&sr_items[other->items[0]]) < 1)
+        return -1;
+    return other->items[0];
+}
+
+int gun_load(int gun)
+{
+    const Item *it = &sr_items[gun];
+    const GunRules *rules = gun_rules(it->type);
+
+    if (sr_itemtypes[it->type].is_gun == 0 || rules->ammo_source != GUN_AMMO_INTERNAL)
+        return 0;
+    if (gun_state(gun)->reload_ticks == 0 && it->ammo < rules->capacity && ammo_in_other_hand(it, rules) != -1)
+        gun_state(gun)->reload_ticks = rules->reload_time + 1;
+    return 1;
+}
+
+/* One tick of a load. At its end the rounds go into an internal gun, and the next load starts while there is room and ammo. */
+static void load_tick(Item *it, int item, const GunRules *rules, GunState *state)
+{
+    int ammo = -1, rounds;
+
+    if (state->reload_ticks == 0)
+        return;
+    if (rules->ammo_source == GUN_AMMO_INTERNAL) {
+        ammo = ammo_in_other_hand(it, rules);
+        if (ammo == -1 || (rules->shot_stops_reload && (it->flags & 1) && it->ammo > 0)) {
+            state->reload_ticks = 0;
+            return;
+        }
+    }
+    if (--state->reload_ticks > 0 || ammo == -1)
+        return;
+    rounds = rules->capacity - it->ammo;
+    if (rules->reload_count > 0 && rounds > rules->reload_count)
+        rounds = rules->reload_count;
+    if (rounds > gun_item_rounds(&sr_items[ammo]))
+        rounds = gun_item_rounds(&sr_items[ammo]);
+    it->ammo += rounds;
+    sr_items[ammo].ammo -= rounds;
+    if (sr_items[ammo].ammo < 1)
+        sr_items[ammo].time_to_live = 0;
+    createevent_sound(g_soundlist.magazine, &it->pos, 1.0f, 1.0f);
+    actions_item_event(item, EVENT_LOAD);
+    if (it->ammo < rules->capacity && ammo_in_other_hand(it, rules) != -1)
+        state->reload_ticks = rules->reload_time + 1;
+}
+
+/* A gun held by a human. The trigger needs some ticks. A gun that is not automatic fires once, or one burst, for each press.
+ * Outside game state 2 only the top player of a team can shoot. */
 void itemweaponsimulation(int item)
 {
     Item *it = &sr_items[item];
-    int type = it->type;
+    const GunRules *rules = gun_rules(it->type);
+    GunState *state = gun_state(item);
     int human = it->parent_human;
-    int need = 2;
-    int use, player;
+    int need = rules->trigger_delay;
+    int use, player, in_burst;
 
     if (it->cooldown > 0)
         it->cooldown--;
-    if (human == -1)
+    if (state->added_spread > 0.0f)
+        state->added_spread = state->added_spread > rules->spread_recovery ? state->added_spread - rules->spread_recovery : 0.0f;
+    if (human == -1) {
+        gun_state_reset(item);
         return;
+    }
+    load_tick(it, item, rules, state);
     player = sr_humans[human].player_id;
     if (!(sr_game.state == 2 || (player != -1 && sr_players[player].team != -1 && sr_players[player].top_of_team != 0)))
         return;
@@ -110,20 +227,34 @@ void itemweaponsimulation(int item)
     use = it->flags & 1;
     if (use == 0)
         it->trigger_ticks = 0;
-    if (type == ITEM_9MM || type == ITEM_MAGNUM) {
-        if (use != 1)
-            it->cooldown = 0;
-        if (type == ITEM_MAGNUM)
-            need = 6;
-    }
-    if (use == 1 && (it->trigger_ticks < need || type == ITEM_9MM || type == ITEM_MAGNUM))
+    if (rules->release_resets && use != 1)
+        it->cooldown = 0;
+    /* A gun of the game loses a press that comes too early. In any other gun the press waits, and the shot uses it. */
+    if (use == 1 && (it->trigger_ticks < need || rules->release_resets))
         it->trigger_ticks++;
-    chamber(it);
-    if (it->cooldown < 1 && it->trigger_ticks == need && it->ammo > 0) {
-        gun_shot(it, item, &sr_itemtypes[type], &sr_humans[human]);
-        it->ammo--;
-        it->cooldown = sr_itemtypes[type].fire_delay;
-        if (it->ammo == 0)
+    if (state->reload_ticks > 0)
+        return;
+    if (rules->ammo_source == GUN_AMMO_MAGAZINE)
+        chamber(it);
+    else if (rules->ammo_source == GUN_AMMO_NONE)
+        it->ammo = 1;
+    if (it->ammo < 1)
+        state->burst_left = 0;
+    in_burst = state->burst_left > 0;
+    /* A press with no round is lost too, so a gun that gets a magazine does not fire by itself. */
+    if (it->ammo < 1 && rules->fire_mode != GUN_AUTO && !rules->release_resets && it->trigger_ticks == need)
+        it->trigger_ticks++;
+    if (it->cooldown < 1 && (it->trigger_ticks == need || in_burst) && it->ammo > 0) {
+        if (rules->fire_mode == GUN_BURST)
+            state->burst_left = in_burst ? state->burst_left - 1 : rules->burst_count - 1;
+        gun_shot(it, item, &sr_itemtypes[it->type], &sr_humans[human]);
+        if (rules->ammo_source != GUN_AMMO_NONE)
+            it->ammo--;
+        it->cooldown = state->burst_left > 0 ? rules->burst_delay : sr_itemtypes[it->type].fire_delay;
+        /* The press is used. */
+        if (rules->fire_mode != GUN_AUTO && !rules->release_resets && !in_burst)
+            it->trigger_ticks++;
+        if (it->ammo == 0 && rules->ammo_source == GUN_AMMO_MAGAZINE)
             chamber(it);
     }
 }
@@ -343,7 +474,11 @@ void itemlogic(void)
         }
         if (!(it->flags & 1) && (it->flags_prev & 1) && it->type == ITEM_BANDAGE)
             bandage_logic(it);
+        /* An action can take the item away. */
+        if (!actions_item_tick(i))
+            continue;
         it->flags_prev = it->flags;
         it->flags = 0;
     }
+    actions_tick();
 }

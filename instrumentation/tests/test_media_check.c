@@ -797,11 +797,11 @@ static void test_catalog(void)
     make_csm1(&bad_csm, 3, 1);
     put_le(bad_csm.bytes + 20, 0x7f800000u);
     disk_count = 0;
-    disk_text("mods/good/mod.ini", "id=good\nname=Good\nversion=1\nmin_api=1\n");
+    disk_text("mods/good/mod.ini", "id=good\nname=Good\nversion=1\nformat=2\n");
     disk_add("mods/good/texture/a.png", &good_png);
     disk_add("mods/good/sound/a.wav", &good_wav);
     disk_add("mods/good/model/a.csm", &good_csm);
-    disk_text("mods/bad/mod.ini", "id=bad\nname=Bad\nversion=1\nmin_api=1\n");
+    disk_text("mods/bad/mod.ini", "id=bad\nname=Bad\nversion=1\nformat=2\n");
     disk_add("mods/bad/texture/a.png", &bad_png);
     disk_add("mods/bad/model/a.csm", &bad_csm);
     disk_add("mods/bad/sound/a.wav", &good_wav);
@@ -810,12 +810,12 @@ static void test_catalog(void)
     check("shallow: the bad files pass the shallow check", catalog.mod_count == 2 && catalog.issue_count == 0);
     host_catalog_free(&catalog);
 
-    host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 1, NULL, 0);
+    host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 1, NULL);
     check("deep: only the good mod stays, with 3 files",
           catalog.mod_count == 1 && strcmp(catalog.mods[0].id, "good") == 0 && catalog.mods[0].file_count == 3);
     for (i = 0; i < catalog.issue_count; i++)
-        found += strstr(catalog.issues[i], "bad") != NULL && strstr(catalog.issues[i], "refused") != NULL;
-    check("deep: the issue names the mod and says refused", found == 1);
+        found += strstr(catalog.issues[i], "bad: texture/a.png: ") != NULL || strstr(catalog.issues[i], "bad: model/a.csm: ") != NULL;
+    check("deep: the issue names the mod and the file", found == 1);
     host_catalog_free(&catalog);
 
     check("problem: a map file is checked", host_content_problem("data/city.sbc", (const unsigned char *)"x", 1) != NULL);

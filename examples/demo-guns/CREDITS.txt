@@ -1,0 +1,17 @@
+The files of this mod that other people made.
+
+Nail gun and nail strip (source/nail_gun.glb, model/nail_gun.obj, model/nail_strip.obj, texture/nail_gun.png)
+    Made by Piwin.
+    Changed by make_files.py: bigger, with one picture for all the parts.
+
+Toy blaster and toy darts (model/toy_blaster.obj, model/toy_darts.obj, texture/toy_blaster.png)
+    Blaster Kit 2.1 by Kenney (www.kenney.nl), CC0 1.0. https://opengameart.org/content/blaster-kit
+    Changed by make_files.py: smaller, and painted pink.
+
+Sounds: cut, made mono and set to one loudness.
+    sound/nail_gun.wav      "air_nailer_single_shot_1.wav" by reg7783, CC0 1.0. https://freesound.org/s/131304/
+    sound/nail_reload.wav   "Metal Flick Reload" by WasabiWielder, CC0 1.0. https://freesound.org/s/323373/
+    sound/toy_blaster.wav   "3 Pop Sounds" (pop2) by wubitog, CC0 1.0. https://opengameart.org/content/3-pop-sounds
+    sound/toy_reload.wav    "TOYMisc_Toy Gun Reload_ODIMog_OWISFX" by OMogadime, CC0 1.0. https://freesound.org/s/766752/
+
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/

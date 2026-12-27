@@ -9,6 +9,7 @@
 #include "fake_cache_fs.h"
 #include "../../src/client/overrosa/asset_cache.h"
 #include "../../src/common/asset_core.h"
+#include "../../src/common/mod_keys.h"
 #include "../../src/client/overrosa/cache_disk.h"
 #include "../../src/client/overrosa/offer_memory.h"
 #include "../../src/client/overrosa/mod_manager.h"
@@ -464,6 +465,44 @@ static void test_activate(void)
     }
 }
 
+/* The records file of the offer goes with the files of the taken mods: it is needed, checked, given to the session and protected. */
+static void test_records_file(void)
+{
+    static const char text[] = "format=1\n[gun:ak]\ntype=item\nnumber=27\nmass=1\nsize=1,1,1\n";
+    SessionChoice choice;
+    SessionNeed needs[8];
+    uint64_t bytes = 0;
+    char hash[65], path[300], expect[300], key[65], other[65];
+    int n;
+
+    session_start();
+    choice = session_take_all(&offer);
+    offer_memory_key(&offer, key);
+    file_entry(&offer.records, "records.ini", (const unsigned char *)text, sizeof text - 1);
+    offer_memory_key(&offer, other);
+    check("records: a change of the records asks the player again", strcmp(key, other) != 0);
+    check("records: the size counts", session_chosen_bytes(&offer, &choice) == sizeof tex + sizeof snd + sizeof model + sizeof city + sizeof text - 1);
+    n = session_missing(&offer, &choice, needs, 8, &bytes);
+    check("records: it is the first missing file", n == 5 && needs[0].mod == SESSION_RECORDS && needs[0].file == 0 &&
+                                                       session_file(&offer, needs[0]) == &offer.records && session_file(&offer, needs[1]) == &look_files[0]);
+    choice.take[0] = choice.take[1] = 0;
+    check("records: it is needed with any choice", session_missing(&offer, &choice, needs, 8, &bytes) == 2 && needs[0].mod == SESSION_RECORDS);
+    choice = session_take_all(&offer);
+    store_all();
+    check("records: the session does not start without it", session_activate(&offer, &choice) == -1 && !asset_core_session_active());
+    hash_of(text, sizeof text - 1, hash);
+    cache_store(hash, text, sizeof text - 1);
+    check("records: nothing is missing", session_missing(&offer, &choice, needs, 8, &bytes) == 0);
+    snprintf(expect, sizeof expect, "overrosa/cache/%s", hash);
+    check("records: the session has the file", session_activate(&offer, &choice) == 3 && asset_core_records_file(path, sizeof path) && strcmp(path, expect) == 0);
+    cache_init(&fake_fs, ASSET_CACHE_ROOT, 10);
+    session_trim_cache(&offer, &choice);
+    path_of(hash, path);
+    check("records: the cache keeps it", find(path) != NULL);
+    session_leave();
+    check("records: it goes with the session", !asset_core_records_file(path, sizeof path));
+}
+
 static void test_trim_session(void)
 {
     SessionChoice choice;
@@ -631,12 +670,12 @@ static void put_text(const char *path, const char *text)
     put(path, text, strlen(text));
 }
 
-static void put_mod(const char *id, int min_api, const char *extra)
+static void put_mod(const char *id, int format, const char *extra)
 {
     char path[200], text[200];
 
     snprintf(path, sizeof path, "overrosa/mods/%s/mod.ini", id);
-    snprintf(text, sizeof text, "id=%s\nname=Mod %s\nversion=1.%d\nmin_api=%d\n%s", id, id, min_api, min_api, extra);
+    snprintf(text, sizeof text, "id=%s\nname=Mod %s\nversion=1.1\nformat=%d\n%s", id, id, format, extra);
     put_text(path, text);
 }
 
@@ -652,17 +691,17 @@ static void test_mod_manager(void)
     mod_manager_init(&fake_fs);
     check("manager: no mods, no list", mod_manager_scan(mods, MOD_MANAGER_MAX) == 0);
 
-    put_mod("b_mod", 1, "");
+    put_mod("b_mod", MOD_FORMAT, "");
     put("overrosa/mods/b_mod/texture/a.png", "0123456789", 10);
-    put_mod("a_mod", 1, "");
+    put_mod("a_mod", MOD_FORMAT, "");
     put("overrosa/mods/a_mod/sound/x.wav", "01234", 5);
     put("overrosa/mods/a_mod/sound/y.wav", "01234", 5);
     put("overrosa/mods/nomanifest/texture/a.png", "x", 1);
-    put_text("overrosa/mods/mismatch/mod.ini", "id=other\nname=X\nversion=1\nmin_api=1\n");
-    put_mod("future", ASSET_API + 1, "");
-    put_mod("scripted", 1, "");
+    put_text("overrosa/mods/mismatch/mod.ini", "id=other\nname=X\nversion=1\nformat=2\n");
+    put_mod("future", MOD_FORMAT + 1, "");
+    put_mod("scripted", MOD_FORMAT, "");
     put("overrosa/mods/scripted/scripts/main.lua", "x", 1);
-    put("overrosa/mods/bad..name/mod.ini", "id=bad..name\nmin_api=1\n", 23);
+    put_text("overrosa/mods/bad..name/mod.ini", "id=bad..name\nformat=2\n");
     put_text("overrosa/mods/active.txt", "# comment\nb_mod\n\nghost\n  a_mod  \r\nfuture\nscripted\nb_mod\n");
     count = mod_manager_scan(mods, MOD_MANAGER_MAX);
     check("manager: 6 folders, the bad name is left out", count == 6);
@@ -703,7 +742,7 @@ static void test_mod_manager(void)
     disk_reset();
     for (i = 0; i < ASSET_MAX_MODS + 2; i++) {
         snprintf(path, sizeof path, "m%d", i);
-        put_mod(path, 1, "");
+        put_mod(path, MOD_FORMAT, "");
         snprintf(path, sizeof path, "overrosa/mods/m%d/texture/a.png", i);
         put(path, "x", 1);
     }
@@ -838,6 +877,7 @@ int main(void)
     test_choice();
     test_missing();
     test_activate();
+    test_records_file();
     test_trim_session();
     test_memory();
     test_mod_manager();

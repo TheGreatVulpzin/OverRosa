@@ -1,0 +1,425 @@
+/* The records file of a server (src/common/mod_build.c) and its reader (mod_table_read in mod_records.c). It checks the numbers, that the text of the
+ * clients has the same records with no key of the server, and that a wrong or newer text gives a stand-in and never stops the rest. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "body_catalog.h"
+#include "bullet_catalog.h"
+#include "content_limits.h"
+#include "item_catalog.h"
+#include "records_help.h"
+#include "vehicle_catalog.h"
+
+static int failures, checks;
+
+static void check(const char *name, int ok)
+{
+    checks++;
+    if (!ok) {
+        printf("FAIL: %s\n", name);
+        failures++;
+    }
+}
+
+/* ---- the build ---- */
+
+static const char *texts[4];
+
+static int read_text(void *context, const char *file, char *buffer, size_t size)
+{
+    const char *text = texts[file[0] - '0'];
+
+    (void)context;
+    if (text == NULL || strlen(text) > size)
+        return -1;
+    memcpy(buffer, text, strlen(text));
+    return (int)strlen(text);
+}
+
+static const ModSource two[] = {{"a", "0"}, {"b", "1"}};
+
+static int has(const ModTexts *list, const char *part)
+{
+    int i;
+
+    for (i = 0; i < list->count; i++)
+        if (strstr(list->items[i], part) != NULL)
+            return 1;
+    return 0;
+}
+
+static ItemCatalog items, client_items;
+static VehicleCatalog cars;
+static BodyCatalog bodies;
+
+#define THING "type=item\nmass=1\nsize=1,1,1\n"
+
+static void test_two_texts(void)
+{
+    const ModBuild *build;
+
+    texts[0] = "[gun]\n" THING "price=500\nshop=overrosa:guns\n[car]\ntype=vehicle\nparent=overrosa:town\ntraffic=5\n[shot]\ntype=bullet\nmass=9g\ndrag=0.004\n"
+               "caliber=0.8cm\nlength=3cm\n";
+    texts[1] = "[knife]\n" THING "title=price\n[ds]\ntype=body\nmodel=ds\n";
+    build = records_build(two, 2, read_text, NULL);
+    check("all the records", build->count == 5 && build->issues.count == 0 && build->warnings.count == 0);
+    check("the format is at the top", strstr(build->client.bytes, "\nformat=1\n") != NULL && strstr(build->server.bytes, "\nformat=1\n") != NULL);
+    check("each section has its mod and its number", strstr(build->client.bytes, "[a:gun]\ntype=item\nnumber=27\n") != NULL &&
+                                                         strstr(build->client.bytes, "[b:knife]\ntype=item\nnumber=28\n") != NULL &&
+                                                         strstr(build->client.bytes, "[a:car]\ntype=vehicle\nnumber=128\n") != NULL &&
+                                                         strstr(build->client.bytes, "[a:shot]\ntype=bullet\nnumber=4\n") != NULL &&
+                                                         strstr(build->client.bytes, "[b:ds]\ntype=body\nnumber=1\n") != NULL);
+    check("the server has its keys", strstr(build->server.bytes, "price=500\n") != NULL && strstr(build->server.bytes, "shop=overrosa:guns\n") != NULL &&
+                                         strstr(build->server.bytes, "traffic=5\n") != NULL);
+    check("a client gets no key of the server", strstr(build->client.bytes, "price=") == NULL && strstr(build->client.bytes, "shop=") == NULL &&
+                                                    strstr(build->client.bytes, "traffic=") == NULL);
+    check("a value with the name of such a key stays", strstr(build->client.bytes, "title=price\n") != NULL);
+    item_catalog_build(&items, build->server.bytes, build->server.length);
+    item_catalog_build(&client_items, build->client.bytes, build->client.length);
+    check("both sides have the same numbers", items.count == 2 && client_items.count == 2 && item_catalog_find(&items, "b", "knife") == 28 &&
+                                                  item_catalog_find(&client_items, "b", "knife") == 28 && items.issue_count == 0 && client_items.issue_count == 0);
+    check("only the server has the price", items.entries[0].record.sale.price == 500 && client_items.entries[0].record.sale.price == 0);
+}
+
+static void test_actions_stay(void)
+{
+    const ModBuild *build;
+
+    texts[0] = "[kit]\n" THING "use_action=heal_me\nuse_effect=overrosa:smoke\n[heal_me]\ntype=action\naction=heal\namount=5\n";
+    texts[1] = "";
+    build = records_build(two, 2, read_text, NULL);
+    check("the server has the action", build->count == 2 && build->issues.count == 0 && strstr(build->server.bytes, "[a:heal_me]\ntype=action\n") != NULL &&
+                                           strstr(build->server.bytes, "use_action=") != NULL);
+    check("a client gets no action and no key that names one", strstr(build->client.bytes, "action") == NULL && strstr(build->client.bytes, "heal_me") == NULL &&
+                                                                  strstr(build->client.bytes, "use_effect=overrosa:smoke\n") != NULL);
+}
+
+/* Two mods with their own mod.ini in the first two texts, and one file each in the others. */
+static ModBuild *build_two(void)
+{
+    static const ModSource sources[] = {{"a", "2"}, {"b", "3"}};
+    ModBuildInput input = {0};
+    ModBuild *build;
+    int i;
+
+    input.mods = two;
+    input.mod_count = 2;
+    input.sources = sources;
+    input.source_count = texts[3] != NULL ? 2 : 1;
+    input.read = read_text;
+    build = mod_build(&input);
+    for (i = 0; getenv("RECORDS_LOG") != NULL && i < build->issues.count + build->warnings.count; i++)
+        printf("  %s\n", i < build->issues.count ? build->issues.items[i] : build->warnings.items[i - build->issues.count]);
+    return build;
+}
+
+/* unsafe_limits=yes opens the limits of the physics and of nothing else, and the mark goes with the record to every reader. */
+static void test_unsafe(void)
+{
+    static BulletCatalog bullets;
+    static const char head[] = "id=a\nversion=1\nunsafe_limits=yes\n";
+    ModBuild *build;
+
+    texts[0] = head;
+    texts[1] = "id=b\nversion=1\n";
+    texts[2] = "[ball]\ntype=bullet\nparent=overrosa:magnum_bullet\nmass=200000kg\npush=2\n";
+    texts[3] = "[child]\ntype=bullet\nparent=a:ball\n[own]\ntype=bullet\nparent=overrosa:magnum_bullet\nmass=200000kg\n"
+               "[plain]\ntype=bullet\nparent=overrosa:magnum_bullet\n[more]\ntype=patch\npatch=a:ball\npush*=2\n";
+    build = build_two();
+    check("unsafe: a bullet of 200 tons", bullet_catalog_build(&bullets, build->client.bytes, build->client.length) == 3 && bullets.issue_count == 0 &&
+                                              bullets.entries[0].unsafe == 1 && bullets.entries[0].record.mass == 200000.0f && bullets.entries[0].record.push == 4.0f);
+    check("unsafe: the log has each value past its limit", build->warnings.count == 1 && has(&build->warnings, ":4: [ball] mass: \"200000kg\" for a:ball exceeds the limit (a mass from "));
+    check("unsafe: another mod keeps its limits", build->issues.count == 1 && has(&build->issues, "[own] mass: invalid value \"200000kg\""));
+    check("unsafe: a child has the mark of its parent", bullets.entries[1].unsafe == 1 && bullets.entries[1].record.mass == 200000.0f);
+    check("unsafe: the other records have no mark", bullets.entries[2].unsafe == 0);
+    mod_build_free(build);
+
+    texts[2] = "[ball]\ntype=patch\npatch=overrosa:magnum_bullet\nmass*=100000000\n";
+    texts[3] = "[x]\ntype=bullet\nparent=overrosa:magnum_bullet\ncaliber=8cm\n[y]\ntype=bullet\nparent=overrosa:magnum_bullet\nunsafe_limits=yes\n";
+    build = build_two();
+    check("unsafe: a patch of the game", bullet_catalog_build(&bullets, build->server.bytes, build->server.length) == 0 && bullets.issue_count == 0 &&
+                                             bullet_catalog_entry(&bullets, 3) != NULL && bullet_catalog_entry(&bullets, 3)->unsafe == 1 &&
+                                             bullet_catalog_entry(&bullets, 3)->record.mass > 1500000.0f);
+    check("unsafe: it is no key of a section", has(&build->issues, "[y] unknown key \"unsafe_limits\""));
+    mod_build_free(build);
+
+    /* The room of a table, a text and an effect, a number that is not finite, and a mass of 0. */
+    texts[3] = NULL;
+    texts[2] = "[a]\ntype=item\nmass=1\nsize=1,1,1\ngun.bullet=overrosa:magnum_bullet\ngun.pellets=17\n[b]\ntype=bullet\nparent=overrosa:magnum_bullet\nmass=1e30\n"
+               "[c]\ntype=bullet\nparent=overrosa:magnum_bullet\nmass=0\n[d]\ntype=bullet\nparent=overrosa:magnum_bullet\npush=inf\n"
+               "[e]\ntype=effect\ntexture=x\ncount=1000\n";
+    build = build_two();
+    check("unsafe: the other limits stay", build->count == 0 && has(&build->issues, "[a] gun.pellets") && has(&build->issues, "[b] mass") && has(&build->issues, "[c] mass") &&
+                                               has(&build->issues, "[d] push") && has(&build->issues, "[e] count"));
+    mod_build_free(build);
+}
+
+static void test_wrong_parts(void)
+{
+    static const ModSource missing[] = {{"a", "0"}, {"b", "3"}};
+    static ModBuildInput input;
+    const ModBuild *build;
+    ModBuild *none;
+
+    texts[0] = "[bad]\ntype=item\nmass=0\nsize=1,1,1\n[good]\n" THING;
+    texts[1] = "; nothing\n";
+    texts[3] = NULL;
+    build = records_build(two, 2, read_text, NULL);
+    check("a bad section is left out alone", build->count == 1 && strstr(build->client.bytes, "[a:good]\ntype=item\nnumber=27\n") != NULL);
+    check("its issue has the file, the line and the section", build->issues.count >= 1 && strstr(build->issues.items[0], ":3: [bad] mass: invalid value \"0\"") != NULL);
+    build = records_build(missing, 2, read_text, NULL);
+    check("a file that cannot be read is an issue", build->count == 1 && has(&build->issues, "b: 3: "));
+    {
+        static const ModSource space[] = {{"my mod", "0"}, {"b", "1"}};
+
+        texts[1] = "[c]\n" THING;
+        build = records_build(space, 2, read_text, NULL);
+        check("a mod with a space in its id has no records, and the others stay", build->count == 1 && strstr(build->client.bytes, "[b:c]") != NULL &&
+                                                                                       has(&build->issues, "my mod: mod.ini: id: invalid value \"my mod\""));
+    }
+    {
+        static const ModSource same[] = {{"a", "0"}, {"A", "1"}, {"b", "1"}};
+
+        texts[0] = "[rock]\n" THING;
+        build = records_build(same, 3, read_text, NULL);
+        check("a second mod with the same id is left out", build->count == 2 && build->issues.count == 1 && has(&build->issues, "A: mod.ini: id: another mod already has it"));
+    }
+    texts[0] = "; nothing\n";
+    build = records_build(two, 1, read_text, NULL);
+    check("with no record the texts are empty", build->count == 0 && build->client.length == 0 && build->server.length == 0);
+    input.read = read_text;
+    none = mod_build(&input);
+    check("no mod gives an empty build", none != NULL && none->count == 0 && none->issues.count == 0);
+    mod_build_free(none);
+    mod_build_free(NULL);
+}
+
+static void test_rooms(void)
+{
+    static char many[64 * 1024];
+    const ModBuild *build;
+    size_t used = 0;
+    int i;
+
+    for (i = 0; i < CONTENT_NEW_VEHICLE_TYPES + 2; i++)
+        used += (size_t)snprintf(many + used, sizeof many - used, "[c%d]\ntype=vehicle\nparent=overrosa:town\n", i);
+    snprintf(many + used, sizeof many - used, "[gun]\n" THING);
+    texts[0] = many;
+    build = records_build(two, 1, read_text, NULL);
+    check("only the cars with no room are left out", build->issues.count == 2 && has(&build->issues, "too many records with type=vehicle (max 64)") &&
+                                                         vehicle_catalog_build(&cars, build->client.bytes, build->client.length) == CONTENT_NEW_VEHICLE_TYPES);
+    check("the other types have their numbers", item_catalog_build(&items, build->client.bytes, build->client.length) == 1);
+
+    /* A body has a room for its kind of thing. The numbers of the wire are 1 to 8 for each kind. */
+    texts[0] = "[i]\ntype=body\nmodel=a\napplies_to=item\n[h]\ntype=body\nmodel=b\ndefault=yes\n[h2]\ntype=body\nmodel=c\ndefault=yes\n";
+    build = records_build(two, 1, read_text, NULL);
+    body_catalog_build(&bodies, build->client.bytes, build->client.length);
+    check("each kind of body starts at 1", body_catalog_number(&bodies, BODY_FOR_ITEM, "a:i") == 1 && body_catalog_number(&bodies, BODY_FOR_HUMAN, "a:h") == 1 &&
+                                               body_catalog_number(&bodies, BODY_FOR_HUMAN, "a:h2") == 2);
+    check("a second default body is a warning", build->warnings.count == 1 && has(&build->warnings, "already has default=yes") &&
+                                                    body_catalog_default(&bodies, BODY_FOR_HUMAN) == 1);
+}
+
+/* A custom body has lists with a number in each key (p0, p1). A child of it can change one place, and the lists have no gap. */
+static void test_lists(void)
+{
+#define BODY "type=vehicle\nparent=overrosa:custom\nmass=20\np0=0,0,0,1\np1=1,0,0,1\np2=0,1,0,1\np3=0,0,1,1\nb0=0,1\nb1=0,2\nb2=0,3\nt0=0,1,2,1,0\n"
+    const ModBuild *build;
+
+    texts[0] = "[rock]\n" BODY;
+    texts[1] = "[big]\ntype=patch\npatch=a:rock\np3=0,0,2,1\nt1=0,1,3,1,0\n";
+    build = records_build(two, 2, read_text, NULL);
+    vehicle_catalog_build(&cars, build->client.bytes, build->client.length);
+    check("a patch changes one place of a list and adds one", build->issues.count == 0 && cars.count == 1 && cars.entries[0].record.shape.particle_count == 4 &&
+                                                                  cars.entries[0].record.shape.particle[3][2] == 2.0f && cars.entries[0].record.shape.face_count == 2);
+    texts[0] = "[rock]\n" BODY "b4=1,2\n";
+    build = records_build(two, 1, read_text, NULL);
+    check("a gap in a list has the line of the key", build->count == 0 && build->issues.count == 1 && has(&build->issues, ":13: [rock] b4: out of order, expected b3"));
+    texts[0] = "[rock]\n" BODY "b3=1,99999\n";
+    build = records_build(two, 1, read_text, NULL);
+    check("a wrong value in a list has the line of the key", build->count == 0 && build->issues.count == 1 && has(&build->issues, ":13: [rock] b3: invalid value"));
+}
+
+/* ---- the reader ---- */
+
+#define HEAD "format=1\n"
+
+static int read_items(const char *text)
+{
+    return item_catalog_build(&items, text, strlen(text));
+}
+
+static void test_reader(void)
+{
+    check("a number leaves empty places before it", read_items(HEAD "[a:x]\ntype=item\nnumber=30\nmass=1\nsize=1,1,1\n") == 4 && items.issue_count == 0 &&
+                                                        items.entries[0].mod[0] == 0 && item_catalog_find(&items, "a", "x") == 30);
+    check("an empty place has no name", item_catalog_find(&items, "", "") == -1);
+    check("no text is an empty table", item_catalog_build(&items, "", 0) == 0 && items.issue_count == 0 && item_catalog_build(&items, NULL, 0) == 0);
+    check("a text with no format", read_items("[a:x]\ntype=item\nnumber=27\nmass=1\nsize=1,1,1\n") == 0 && items.issue_count >= 1);
+    check("a format of a later version", read_items("format=2\n[a:x]\ntype=item\nnumber=27\nmass=1\nsize=1,1,1\n") == 0 && items.issue_count >= 1);
+    check("a type of a later version is skipped",
+          read_items(HEAD "[a:lake]\ntype=fluid\nnumber=1\ndepth=3\n[a:x]\ntype=item\nnumber=27\nmass=1\nsize=1,1,1\n") == 1 && items.issue_count == 0);
+    check("a key of a later version is skipped",
+          read_items(HEAD "[a:x]\ntype=item\nnumber=27\nmass=2\nsize=1,1,1\nsmell=nice\n") == 1 && items.entries[0].record.mass == 2.0f);
+    check("a record that cannot be read has a stand-in", read_items(HEAD "[a:x]\ntype=item\nnumber=28\nmass=heavy\nsize=1,1,1\n") == 2 && items.issue_count == 1 &&
+                                                             item_catalog_find(&items, "a", "x") == 28 && items.entries[1].record.mass > 0.0f);
+}
+
+static void test_bad_numbers(void)
+{
+    static const char *const bad[] = {"", "number=\n", "number=x\n", "number=-1\n", "number=26\n", "number=99999999999999999999\n", "number=27.5\n"};
+    char text[200];
+    size_t i;
+
+    for (i = 0; i < sizeof bad / sizeof bad[0]; i++) {
+        snprintf(text, sizeof text, HEAD "[a:x]\ntype=item\n%smass=1\nsize=1,1,1\n", bad[i]);
+        check("a wrong number has no place", read_items(text) == 0 && items.issue_count == 1);
+    }
+    snprintf(text, sizeof text, HEAD "[a:x]\ntype=item\nnumber=%d\nmass=1\nsize=1,1,1\n", CONTENT_ITEM_TYPES_WIRE);
+    check("a number past the last one has no place", read_items(text) == 0 && items.issue_count == 1);
+    check("a number that comes twice keeps the first",
+          read_items(HEAD "[a:x]\ntype=item\nnumber=27\nmass=1\nsize=1,1,1\n[a:y]\ntype=item\nnumber=27\nmass=1\nsize=1,1,1\n") == 1 && items.issue_count == 1 &&
+              item_catalog_find(&items, "a", "x") == 27 && item_catalog_find(&items, "a", "y") == -1);
+    check("a header with no mod", read_items(HEAD "[x]\ntype=item\nnumber=27\nmass=1\nsize=1,1,1\n") == 0 && items.issue_count == 1);
+    check("a body in the room of another kind", body_catalog_build(&bodies, HEAD "[a:h]\ntype=body\nnumber=9\nmodel=a\n", strlen(HEAD "[a:h]\ntype=body\nnumber=9\nmodel=a\n")) == 0 &&
+                                                    bodies.issue_count == 1);
+}
+
+/* Changes in a good text: the reader must not read or write past its memory, and every record that it gives has a mod and a name. */
+static void test_mutations(void)
+{
+    const ModBuild *build;
+    unsigned seed = 77u;
+    int i, k, whole = 1;
+
+    texts[0] = "[gun]\n" THING "gun.bullet=shot\nfire_effect=pop\n[shot]\ntype=bullet\nmass=9g\ndrag=0.004\ncaliber=0.8cm\nlength=3cm\n[pop]\ntype=effect\nsound=x\n";
+    texts[1] = "[car]\ntype=vehicle\nparent=overrosa:town\n[ds]\ntype=body\nmodel=ds\ngroup.hat=none,on:5\n";
+    build = records_build(two, 2, read_text, NULL);
+    for (i = 0; i < 20000; i++) {
+        size_t length = build->client.length;
+        /* A block of the exact size, so a tool that checks the memory sees a read past the end. */
+        char *text = malloc(length);
+
+        if (text == NULL)
+            break;
+        memcpy(text, build->client.bytes, length);
+        for (k = 0; k < 3; k++) {
+            seed = seed * 1664525u + 1013904223u;
+            text[(seed >> 8) % length] = (char)(seed >> 24);
+        }
+        if (seed % 5u == 0)
+            length = (seed >> 9) % length;
+        item_catalog_build(&items, text, length);
+        vehicle_catalog_build(&cars, text, length);
+        body_catalog_build(&bodies, text, length);
+        for (k = 0; k < items.count; k++)
+            whole &= items.entries[k].mod[0] == 0 || items.entries[k].record.name[0] != 0;
+        whole &= items.count <= CONTENT_NEW_ITEM_TYPES && cars.count <= CONTENT_NEW_VEHICLE_TYPES;
+        free(text);
+    }
+    check("20000 changed texts", whole);
+}
+
+/* ---- the values of the owner ---- */
+
+#define PRICE_MOD "id=a\nversion=1\n[option.rifle_price]\ntitle=Price\nkind=int\ndefault=700\nmin=100\nmax=5000\n[option.sold]\ntitle=Sold\nkind=bool\n" \
+                  "default=yes\n[option.glow]\ntitle=Glow\nkind=bool\ndefault=yes\nside=player\n"
+
+static ModBuild *owner_build(const char *owner, ModOptionFile *file)
+{
+    static const ModSource mod = {"a", "0"}, source = {"a", "1"};
+    ModBuildInput input = {0};
+    ModBuild *build;
+
+    texts[0] = PRICE_MOD;
+    texts[1] = "[gun]\n" THING "price=$rifle_price\n[extra]\n" THING "if_option=sold\n";
+    if (!mod_options_read(owner, strlen(owner), file))
+        return NULL;
+    input.mods = &mod;
+    input.mod_count = 1;
+    input.sources = &source;
+    input.source_count = 1;
+    input.options = file->values;
+    input.option_count = file->count;
+    input.read = read_text;
+    build = mod_build(&input);
+    return build;
+}
+
+static void test_owner_values(void)
+{
+    static const struct {
+        const char *name, *owner, *price, *warning;
+        int records;
+    } cases[] = {
+        {"no value of the owner", "", "price=700\n", NULL, 2},
+        {"a value of the owner", "; my server\r\n[a]\r\nrifle_price = 500\r\n", "price=500\n", NULL, 2},
+        {"the id has no case", "[A]\nrifle_price=500", "price=500\n", NULL, 2},
+        {"an option can turn a section off", "[a]\nsold=no\n", "price=700\n", NULL, 1},
+        {"a value past the limit", "[a]\nrifle_price=9999\n", "price=700\n",
+         "a: option rifle_price: invalid value \"9999\", expected a whole number from 100 to 5000, using \"700\"", 2},
+        {"a value of another kind", "[a]\nrifle_price=5e2\n", "price=700\n", "a: option rifle_price: invalid value \"5e2\"", 2},
+        {"an option that is not there", "[a]\nrifle_prise=500\n", "price=700\n", "a: unknown option \"rifle_prise\", did you mean \"rifle_price\"?", 2},
+        {"a mod that is not there", "[b]\nx=1\ny=2\n[a]\nrifle_price=500\n", "price=500\n", "mod options: mod \"b\" not found", 2},
+        {"the last value counts", "[a]\nrifle_price=500\nrifle_price=600\n", "price=600\n", "a: option rifle_price: more than one value, using the last one", 2},
+        {"an option of the player", "[a]\nglow=no\n", "price=700\n", "a: option glow: each player sets it (side=player), ignored", 2},
+    };
+    size_t i;
+
+    for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        ModOptionFile file;
+        ModBuild *build = owner_build(cases[i].owner, &file);
+
+        check(cases[i].name, build != NULL && file.problems.count == 0 && build->count == cases[i].records && build->issues.count == 0 &&
+                                 strstr(build->server.bytes, cases[i].price) != NULL && build->warnings.count == (cases[i].warning != NULL) &&
+                                 (cases[i].warning == NULL || has(&build->warnings, cases[i].warning)));
+        if (build != NULL && build->warnings.count > 0 && getenv("RECORDS_LOG") != NULL)
+            printf("  warning: %s\n", build->warnings.items[0]);
+        mod_build_free(build);
+        mod_options_free(&file);
+    }
+}
+
+static void test_owner_file(void)
+{
+    static const char bad[] = "lost=1\n[a\n x=1\n[]\n[a]\nno value\n=5\nname=\ntext= a b \nlast=1";
+    static char big[MOD_OPTION_VALUES_MAX * 4 + 64];
+    ModOptionFile file;
+    size_t i;
+    int good;
+
+    good = mod_options_read(bad, sizeof bad - 1, &file);
+    check("the good lines of a bad file stay", good && file.count == 3 && strcmp(file.values[0].option, "name") == 0 && file.values[0].value[0] == 0 &&
+                                                   strcmp(file.values[1].value, "a b") == 0 && strcmp(file.values[2].option, "last") == 0 &&
+                                                   strcmp(file.values[2].value, "1") == 0 && strcmp(file.values[2].mod, "a") == 0);
+    check("each bad line has its number", has(&file.problems, "mod_options.ini:1: option with no section") && has(&file.problems, "mod_options.ini:2: invalid section header \"[a\"") &&
+                                              has(&file.problems, "mod_options.ini:4: invalid section header") && has(&file.problems, "mod_options.ini:6: [a] invalid line \"no value\"") &&
+                                              has(&file.problems, "mod_options.ini:7: [a] invalid line"));
+    mod_options_free(&file);
+    strcpy(big, "[a]\n");
+    for (i = 4; i + 4 < sizeof big; i += 4)
+        memcpy(big + i, "x=1\n", 5);
+    good = mod_options_read(big, strlen(big), &file);
+    check("the number of values has a limit", good && file.count == MOD_OPTION_VALUES_MAX && file.problems.count == 1);
+    mod_options_free(&file);
+    check("an empty file", mod_options_read(NULL, 0, &file) && file.count == 0 && file.problems.count == 0);
+    mod_options_free(&file);
+}
+
+int main(void)
+{
+    test_owner_values();
+    test_owner_file();
+    test_two_texts();
+    test_actions_stay();
+    test_unsafe();
+    test_wrong_parts();
+    test_rooms();
+    test_lists();
+    test_reader();
+    test_bad_numbers();
+    test_mutations();
+    printf("mod build: %d checks, %d failed\n", checks, failures);
+    return failures != 0;
+}

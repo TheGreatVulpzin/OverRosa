@@ -18,24 +18,7 @@
 /* The decoder runs on memory here, so the calls for files can be thin. The decoder opens no file of its own on this path. */
 void *os_malloc(size_t size) { return malloc(size); }
 void os_free(void *pointer) { free(pointer); }
-#ifdef GUARD_ALLOC
-/* The guard allocator has no realloc: a new block, a copy and a free keep each block guarded. The old size is in the word before the block. */
-void *os_realloc(void *pointer, size_t size)
-{
-    void *block = malloc(size);
-
-    if (block != NULL && pointer != NULL) {
-        size_t old = *(size_t *)((unsigned char *)pointer - sizeof(size_t));
-
-        memcpy(block, pointer, old < size ? old : size);
-    }
-    if (block != NULL)
-        free(pointer);
-    return block;
-}
-#else
 void *os_realloc(void *pointer, size_t size) { return realloc(pointer, size); }
-#endif
 int os_fclose(void *file) { return file == NULL ? -1 : fclose((FILE *)file); }
 int os_fgetc(void *file) { return fgetc((FILE *)file); }
 size_t os_fread(void *buffer, size_t size, size_t count, void *file) { return fread(buffer, size, count, (FILE *)file); }

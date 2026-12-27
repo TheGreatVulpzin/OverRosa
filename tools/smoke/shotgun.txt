@@ -1,0 +1,31 @@
+# The gun of examples/shotgun in the Demo. The captures count_* show the shells in the left hand: 12, then 11, then 6.
+# The gun shows "+empty shells", then "+shells". The captures of the shot show the marks of eight bullets on the wall.
+# Build the mod first, turn it on, and run:
+#   python -I tools/pack_mod.py examples/shotgun work/demo_files/overrosa/mods --force
+#   write the line demo.shotgun in work/demo_files/overrosa/mods/active.txt
+#   python -I tools/smoke_script.py tools/smoke/shotgun.txt --game work/orig_game --files work/demo_files
+
+click Demo
+wait 60
+give demo.shotgun:shotgun 0
+give demo.shotgun:shells 1
+wait 40
+shot count_empty
+keys shift+r 6
+wait 50
+shot count_one
+wait 220
+shot count_full
+teleport 6 0 0
+wait 40
+look 90 0
+aim
+wait 40
+shot wall_before
+keys fire 6 shotgun_fire 2
+wait 60
+shot wall_after
+freecam 90 2.5 0.3
+wait 5
+shot side
+leave

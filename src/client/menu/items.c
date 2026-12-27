@@ -138,6 +138,8 @@ void __cdecl createmenuitemempty(void)
     item->text_flags = 0;
     for (i = 0; i < 4; i++)
         item->color[i] = 0.0f;
+    /* The item of the last screen can have a tooltip in this place. */
+    item->num_info = 0;
     item->kind = KIND_BUTTON;
     item->width = 0.0f;
     item->height = 0.0f;

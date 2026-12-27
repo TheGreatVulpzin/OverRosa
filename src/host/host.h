@@ -107,6 +107,13 @@ typedef struct HostConfig {
     /* Fill "out" with "count" bytes from the secure random source of the system. Needed. */
     void (*random)(void *user, uint8_t *out, size_t count);
     void *random_user;
+    /* The values of the owner for the options of the mods (mod_options.h). HostMod.options in the catalog has every option with its value. A new
+     * value changes the records, so it counts from the next start of the server, as a change of a mod does. */
+    const ModOptionValue *mod_options;
+    int mod_option_count;
+    /* 1: take a mod with unsafe_limits=yes in its mod.ini. Its numbers can go past the limits that keep the physics stable, and it can break the
+     * game for everybody. 0 leaves such a mod out with an issue. A new value counts from the next start of the server. */
+    int allow_unsafe_limits;
 } HostConfig;
 
 typedef struct Host Host;
@@ -264,6 +271,8 @@ typedef struct HostWidget {
     int bar;
     const char *icon;
     const char *text;
+    int bar_moves; /* 1: the bar goes from "bar" to "bar_end" in its time, so one packet shows a wait */
+    int bar_end;
 } HostWidget;
 
 size_t host_show_widget(Host *host, const HostAddress *to, const HostWidget *widget, uint64_t now_ms,
@@ -275,13 +284,18 @@ size_t host_show_widget(Host *host, const HostAddress *to, const HostWidget *wid
  * packet or a value breaks the limits of wire.h. A file is a key "<mod id>:<name>". A client gets at most
  * WIRE_EFFECTS_PER_SECOND effects and WIRE_SCENE_PER_SECOND of the other packets in one second. The kinds are the
  * enums of wire.h. A kind 0 with every other field 0 clears (a camera, a tint, a sky, a marker, a look). */
+/* An effect of the records: "<mod id>:<name>", or "overrosa:<name>" for one of the game (smoke, sparks, blood, dust, flash, fire_rifle and the
+ * other names of docs/mod-keys.md). "place" is always needed. "entity" is a WireLookEntity and "index" its number when the effect belongs to a human,
+ * an item or an object, else both are 0. The rest may stay 0: no direction, and the count and the scale of the effect itself. */
 typedef struct HostEffect {
-    int kind; /* WireEffectKind */
-    int count;
-    float scale;
+    const char *effect;
+    int entity;
+    int index;
     float place[3];
     float dir[3];
-    const char *texture; /* a key of a picture of a mod, or NULL for the particles of the game */
+    int count;
+    float scale;
+    const char *texture; /* a key of a picture of a mod for the particles of the game, or NULL */
 } HostEffect;
 
 size_t host_show_effect(Host *host, const HostAddress *to, const HostEffect *effect, uint64_t now_ms,

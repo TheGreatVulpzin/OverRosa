@@ -6,12 +6,15 @@
  */
 #include "bullets.h"
 
+#include "actions.h"
+
 #include <math.h>
 #include <string.h>
 
 #include "collide.h"
 #include "economy.h"
 #include "events.h"
+#include "gun_rules.h"
 #include "objects.h"
 #include "sr_os.h"
 #include "area.h"
@@ -49,9 +52,35 @@ static float bullet_speed(const Bullet *b)
 /* The damage of a bullet to an object: speed times mass, with a factor for the target. */
 static int bullet_damage(const Bullet *b, double factor)
 {
-    int dmg = (int)(bullet_speed(b) * factor * b->mass * 60.0 - 2.0);
+    int dmg = whole_points(bullet_speed(b) * factor * b->mass * 60.0 - 2.0);
 
     return dmg < 1 ? 0 : dmg;
+}
+
+/* The damage after the rules of the bullet for the part that it hits. */
+static int rule_damage(const Bullet *b, int dmg, BodyPart part)
+{
+    return whole_points(dmg * (double)bullet_rules(b->type)->damage[part]);
+}
+
+/* The bones: 0 and 1 are the torso, 2 the head, 3 to 8 the arms, and the others the legs. */
+static BodyPart part_of_bone(int bone)
+{
+    return bone == BONE_HEAD ? PART_HEAD : bone < BONE_HEAD ? PART_TORSO : bone <= BONE_RIGHT_HAND ? PART_ARM : PART_LEG;
+}
+
+/* The team kill tax works only in game type 3 (round mode). Game type 4 taxes a hit on a protected human of team 7. */
+void hurt_tax(int attacker, const Human *hu, int dmg)
+{
+    if (attacker == -1 || hu->player_id == -1 || attacker == hu->player_id)
+        return;
+    if (sr_game.gametype == GAMETYPE_BASES) {
+        if (sr_players[hu->player_id].team == TEAM_NEUTRAL && hu->protect_timer > 0)
+            playerteamkilltax(attacker, dmg);
+    } else if (sr_game.gametype == GAMETYPE_TEAMS) {
+        if (sr_players[attacker].team == sr_players[hu->player_id].team)
+            playerteamkilltax(attacker, dmg);
+    }
 }
 
 /* The damage that a bullet does to a human. The head takes more. */
@@ -59,10 +88,11 @@ static void bullet_human_hit(Bullet *b, Hit *hit)
 {
     Human *hu = &sr_humans[hit->human];
     Bone *bone = &hu->bones[hit->part];
-    int dmg = (int)(bullet_speed(b) * 5.5 * b->mass * 60.0 - 2.0);
+    const BulletRules *rules = bullet_rules(b->type);
+    int dmg = whole_points(bullet_speed(b) * 5.5 * b->mass * 60.0 - 2.0);
     double bm;
     float k;
-    vec3 r, q;
+    vec3 r, q, before;
 
     if (dmg < 1)
         dmg = 0;
@@ -74,22 +104,12 @@ static void bullet_human_hit(Bullet *b, Hit *hit)
         else
             dmg = dmg * 4;
     }
-    /* The team kill tax works only in game type 3 (round mode). Game type 4 taxes a hit on a protected human of team 7. */
-    if (sr_game.gametype == GAMETYPE_BASES) {
-        if (b->owner != -1 && hu->player_id != -1 && b->owner != hu->player_id &&
-            sr_players[hu->player_id].team == TEAM_NEUTRAL && hu->protect_timer > 0)
-            playerteamkilltax(b->owner, dmg);
-    } else if (sr_game.gametype == GAMETYPE_TEAMS) {
-        if (b->owner != -1 && hu->player_id != -1 && b->owner != hu->player_id &&
-            sr_players[b->owner].team == sr_players[hu->player_id].team)
-            playerteamkilltax(b->owner, dmg);
-    }
+    dmg = rule_damage(b, dmg, part_of_bone(hit->part));
+    hurt_tax(b->owner, hu, dmg);
     hu->health -= dmg;
-    if (dmg > 0 && (os_rand() & 0x1f) < dmg)
+    if (dmg > 0 && (rules->bleed_chance < 0.0f ? (os_rand() & 0x1f) < dmg : (os_rand() & 0x3ff) < rules->bleed_chance * 1024.0))
         hu->bleeding = 1;
-    hu->stun_timer = dmg * 3;
-    if (b->type == 3)
-        hu->stun_timer = dmg * 6;
+    hu->stun_timer = whole_points(dmg * (double)rules->stun);
     /* A bone takes the share of the momentum that its mass gives. The sum stays in a register. */
     bm = bone->mass * 0.125;
     k = (float)(b->mass / (bm + b->mass));
@@ -97,9 +117,12 @@ static void bullet_human_hit(Bullet *b, Hit *hit)
         k = (float)(b->mass / (bm * 0.25 + b->mass));
         hu->bones[1].vel.y = (float)(((double)(os_rand() & 7) + 4.0) / 60.0 + hu->bones[1].vel.y);
     }
+    k *= rules->push;
+    before = bone->vel;
     bone->vel.x = (float)(k * b->vel.x + bone->vel.x);
     bone->vel.y = (float)(k * b->vel.y + bone->vel.y);
     bone->vel.z = (float)(k * b->vel.z + bone->vel.z);
+    k *= cut_speed(&bone->vel, &before, rules->speed_limit);
     r.x = (float)(hit->pos.x - bone->pos.x);
     r.y = (float)(hit->pos.y - bone->pos.y);
     r.z = (float)(hit->pos.z - bone->pos.z);
@@ -115,6 +138,7 @@ static void bullet_human_hit(Bullet *b, Hit *hit)
 /* The particles of a hit face get the momentum of the bullet along the normal. */
 static void bullet_push_face(const Bullet *b, const Hit *hit)
 {
+    const BulletRules *rules = bullet_rules(b->type);
     float d = (float)((hit->normal.y * b->vel.y + hit->normal.x * b->vel.x) + hit->normal.z * b->vel.z);
     vec3 j;
     int k;
@@ -124,11 +148,13 @@ static void bullet_push_face(const Bullet *b, const Hit *hit)
     j.z = (float)(hit->normal.z * d);
     for (k = 0; k < 3; k++) {
         Particle *p = &sr_particles[hit->particle[k]];
-        float g = (float)((b->mass * hit->weight[k]) / p->mass);
+        float g = (float)((b->mass * hit->weight[k]) / p->mass) * rules->push;
+        const vec3 before = p->vel;
 
         p->vel.x = (float)(p->vel.x + j.x * g);
         p->vel.y = (float)(j.y * g + p->vel.y);
         p->vel.z = (float)(p->vel.z + j.z * g);
+        cut_speed(&p->vel, &before, vehicle_speed_limit(rules->speed_limit));
     }
 }
 
@@ -142,7 +168,7 @@ static void bullet_object_hit(Bullet *b, Hit *hit)
         Wheel *w = &obj->wheels[hit->part];
 
         if (w->health > 0) {
-            w->health -= bullet_damage(b, 1.5);
+            w->health -= rule_damage(b, bullet_damage(b, 1.5), PART_VEHICLE);
             if (w->health < 1) {
                 w->radius = 0.25f;
                 w->popped = 1;
@@ -152,7 +178,7 @@ static void bullet_object_hit(Bullet *b, Hit *hit)
         }
     } else {
         ObjectFace *f = &obj->faces[hit->face];
-        int dmg = bullet_damage(b, 1.5);
+        int dmg = rule_damage(b, bullet_damage(b, 1.5), PART_VEHICLE);
 
         if (f->is_window == 1) {
             if (f->armor < 8.0f)
@@ -219,14 +245,20 @@ void bulletsimulation(void)
         float s, f, best = 1.0f;
         vec3 n;
         Hit hit;
+        int wall;
 
+        memset(&hit, 0, sizeof hit);
         b->pos_prev = b->pos;
         b->vel.y = (float)(b->vel.y - b->gravity);
         s = bullet_speed(b);
         f = (float)(-s * s * bullettype_get(b->type)->drag);
+        /* The air stops a bullet and does not turn it back. Only a bullet of a mod is so fast. */
+        if (f < -s)
+            f = -s;
         normalizevector(&n, &b->vel);
         hit.human = -1;
         hit.object = -1;
+        wall = 0;
         b->vel.x = (float)(b->vel.x + f * n.x);
         b->vel.y = (float)(n.y * f + b->vel.y);
         b->vel.z = (float)(f * n.z + b->vel.z);
@@ -246,12 +278,20 @@ void bulletsimulation(void)
                 createevent_bullethit(0, 0, &hit.pos, &hit.normal);
             b->pos = hit.pos;
             b->ttl = 0;
+            wall = 1;
         }
         if (sr_server) {
             if (hit.human != -1)
                 bullet_human_hit(b, &hit);
             if (hit.object != -1)
                 bullet_object_hit(b, &hit);
+            /* The last thing, because an action can change any table. */
+            if (hit.human != -1)
+                actions_bullet_hit(i, EVENT_HIT_BODY, hit.human, part_of_bone(hit.part), &hit.pos, &hit.normal);
+            else if (hit.object != -1)
+                actions_bullet_hit(i, EVENT_HIT_VEHICLE, hit.object, PART_VEHICLE, &hit.pos, &hit.normal);
+            else if (wall)
+                actions_bullet_hit(i, EVENT_HIT_WALL, -1, PART_COUNT, &hit.pos, &hit.normal);
         }
     }
 }

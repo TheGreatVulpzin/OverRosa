@@ -115,6 +115,16 @@ void __cdecl tiremark_render(void)
     world_lock_leave(WORLD_LOCK_FX);
 }
 
+/* The muzzle, moved back along the barrel by a distance. */
+static void flash_place(vec3 *place, const Item *gun, float back)
+{
+    const vec3 *muzzle = &sr_data_itemtype[gun->type].muzzle;
+
+    scaleaddvectors(place, &gun->pos, &gun->rot[0], muzzle->x);
+    scaleaddvectors(place, place, &gun->rot[1], muzzle->y);
+    scaleaddvectors(place, place, &gun->rot[2], muzzle->z + back);
+}
+
 /* Draw the flash while an active item's countdown is positive. */
 void __cdecl rendermuzzleflashes(void)
 {
@@ -141,10 +151,10 @@ void __cdecl rendermuzzleflashes(void)
                 const vec3 *source = &mesh->verts[index];
                 vec3 position;
 
-                scaleaddvectors(&position, &gun->pos, &gun->rot[0], (float)(source->x * size));
+                flash_place(&position, gun, -size);
+                scaleaddvectors(&position, &position, &gun->rot[0], (float)(source->x * size));
                 scaleaddvectors(&position, &position, &gun->rot[1], (float)(source->y * size));
                 scaleaddvectors(&position, &position, &gun->rot[2], (float)(source->z * size * (index == 1 ? 1.5 : 3.0)));
-                scaleaddvectors(&position, &position, &gun->rot[2], (float)(sr_data_itemtype[gun->type].muzzle.z - size));
                 glVertex3fv(&position.x);
             }
     }

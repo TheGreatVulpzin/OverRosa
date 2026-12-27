@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "actions.h"
 #include "collide.h"
 #include "economy.h"
 #include "events.h"
@@ -43,7 +44,7 @@ void logic_player(int player)
     int human = p->human_id;
     int count = city->num_buildings, building, bank = -1;
     Human *h;
-    if ((uint32_t)human >= 512)
+    if ((uint32_t)human >= SR_HUMAN_CAPACITY)
         return;
     h = sr_data_human + human;
     for (building = 0; building < count; ++building) {
@@ -89,6 +90,8 @@ void logic_suits_buy(int player, int row)
         p->look_e = 1;
         if (p->human_id != -1)
             sr_humans[p->human_id].look_e = 1;
+    } else {
+        return; /* The player has it already, or the row sells nothing. */
     }
     p->money -= price;
     createevent_updateplayer(player);
@@ -109,6 +112,8 @@ void logic_gunstore_buy(int player, int row)
         return;
     resetorientation(rot);
     item = createitem(entry[0], &sr_humans[p->human_id].pos, NULL, rot);
+    if (item == -1)
+        return; /* The table of the items is full. */
     put_item(item, p->human_id, 2, 6);
     p->money -= price;
     ++p->num_purchases;
@@ -134,6 +139,9 @@ void logic_cardealer_buy(int player, int row)
     resetorientation(rot);
     rotateorientation(rot, &g_yaxis, 1.5707963705062866f);
     car = createobject(entry[0], &pos, NULL, rot, entry[2]);
+    if (car == -1)
+        return; /* The table of the objects is full. */
+    actions_object_owner(car, player);
     p->money -= entry[1];
     key = createitem(24, &pos, NULL, rot);
     if (key != -1) {
@@ -456,11 +464,13 @@ void logic_playeractions(int player)
                             int item;
                             resetorientation(rot);
                             item = createitem(type, &h->pos, NULL, rot);
-                            put_item(item, human, 2, 6);
-                            p->money -= price;
-                            if (sr_game.gametype == 3)
-                                createevent_updateplayer_finance(player);
-                            ++p->num_purchases;
+                            if (item != -1) {
+                                put_item(item, human, 2, 6);
+                                p->money -= price;
+                                if (sr_game.gametype == 3)
+                                    createevent_updateplayer_finance(player);
+                                ++p->num_purchases;
+                            }
                         }
                     }
                     if (value == 16)
@@ -501,11 +511,13 @@ void logic_playeractions(int player)
                         scaleaddvectors(&pos, &h->bones[0].pos, &h->bones[0].rot[2], -0.75f);
                         scaleaddvectors(&pos, &pos, &h->bones[0].rot[1], 0.75f);
                         item = createitem(type, &pos, NULL, h->bones[0].rot);
-                        put_item(item, human, type == 12 ? 2 : 0, type == 12 ? 6 : 1);
-                        p->money -= type == 12 ? sr_itemtypes[12].price : price;
-                        if (type == 12 && sr_game.gametype == 3)
-                            createevent_updateplayer_finance(player);
-                        ++p->num_purchases;
+                        if (item != -1) {
+                            put_item(item, human, type == 12 ? 2 : 0, type == 12 ? 6 : 1);
+                            p->money -= type == 12 ? sr_itemtypes[12].price : price;
+                            if (type == 12 && sr_game.gametype == 3)
+                                createevent_updateplayer_finance(player);
+                            ++p->num_purchases;
+                        }
                     }
                     if (value == 16)
                         p->menu = 3;

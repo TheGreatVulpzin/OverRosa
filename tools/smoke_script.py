@@ -29,6 +29,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 MAX_STEPS = 256
 MAX_LINE = 160
+KEYS = ("w", "a", "s", "d", "space", "1", "r", "shift", "fire")
 
 
 def check_text(text):
@@ -181,16 +182,20 @@ def check_text(text):
                     ok = (0 < len(parts[3]) < 40 and not any(c in parts[3] for c in "/\\:") and 1 <= int(parts[4]) <= int(parts[1]))
             except ValueError:
                 ok = False
+        elif word == "give":
+            ok = bool(re.fullmatch(r"[^\s:]+:[^\s:]+ [01]", rest)) and len(rest) < 80
+        elif word == "heard":
+            ok = bool(re.fullmatch(r"[^\s:]+:[^\s:]+", rest)) and len(rest) < 80
         elif word == "hold":
-            ok = rest == "none" or (bool(rest) and all(k in ("w", "a", "s", "d", "space", "1", "r", "shift") for k in rest.split("+")))
-        elif word == "mark":
+            ok = rest == "none" or (bool(rest) and all(k in KEYS for k in rest.split("+")))
+        elif word in ("mark", "motion"):
             ok = bool(rest) and len(rest) < 40 and not re.search(r"[/\\: ]", rest)
         elif word == "record":
             ok = rest == "stop" or bool(re.fullmatch(r"start \d+", rest) and 1 <= int(rest.split()[1]) <= 2000)
         elif word == "keys":
             parts = rest.split()
             try:
-                ok = (len(parts) in (2, 4) and (parts[0] == "none" or all(k in ("w", "a", "s", "d", "space", "1", "r", "shift") for k in parts[0].split("+")))
+                ok = (len(parts) in (2, 4) and (parts[0] == "none" or all(k in KEYS for k in parts[0].split("+")))
                       and 1 <= int(parts[1]) <= 2000)
                 if ok and len(parts) == 4:
                     ok = (0 < len(parts[2]) < 40 and not any(c in parts[2] for c in "/\\:") and 1 <= int(parts[3]) <= int(parts[1]))

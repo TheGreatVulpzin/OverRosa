@@ -8,6 +8,8 @@
 #include <math.h>
 #include <string.h>
 
+#include "actions.h"
+#include "gun_rules.h"
 #include "sr_runtime.h"
 #include "vectors.h"
 
@@ -24,13 +26,14 @@ static const BulletType bullettypes[4] = {
     { 0.016f, 0.0058320719f, 0.0109f, 0.032f, 0.0f, 1.5f },   /* .44 Magnum */
 };
 
-/* The room for the types of the mods: one for each new item type. A build with the original tables has none. */
+/* The room for the types of the mods: the sections with type=bullet. A build with the original tables has none. */
 #ifdef SR_OVERROSA_TABLES
 #include "../common/content_limits.h"
-#define MOD_BULLET_TYPES CONTENT_NEW_ITEM_TYPES
+#define MOD_BULLET_TYPES CONTENT_NEW_BULLET_TYPES
 #else
 #define MOD_BULLET_TYPES 1
 #endif
+static BulletSource sources[MAX_BULLETS];
 static BulletType mod_bullets[MOD_BULLET_TYPES];
 static unsigned char mod_bullet_used[MOD_BULLET_TYPES];
 
@@ -86,7 +89,7 @@ int createbullet(int type, const vec3 *pos, const vec3 *vel, int owner)
     memset(b, 0, sizeof *b);
     b->type = type;
     b->owner = owner;
-    b->ttl = 600;
+    b->ttl = bullet_rules(type)->lifetime;
     memcpy(&b->pos, pos, sizeof b->pos);
     memcpy(&b->pos_prev, pos, sizeof b->pos_prev);
     b->back.x = -vel->x;
@@ -111,9 +114,24 @@ int createbullet(int type, const vec3 *pos, const vec3 *vel, int owner)
     b->vel = *vel;
     sr_stats.numofbullets++;
     b->mass = bullettype_get(type)->mass;
-    b->gravity = 0.0027222223579883575f;
+    b->gravity = 0.0027222223579883575f * bullet_rules(type)->gravity;
     sr_numofbullets = n + 1;
+    sources[n].item = sources[n].type = -1;
     return n;
+}
+
+const BulletSource *bullet_source(int bullet)
+{
+    return &sources[bullet];
+}
+
+void bullet_set_source(int bullet, int item)
+{
+    if (bullet < 0)
+        return;
+    sources[bullet].item = item;
+    sources[bullet].type = sr_items[item].type;
+    sources[bullet].life = actions_item_life(item);
 }
 
 /* Count down the life of each bullet. A bullet at the end of its life takes the last bullet
@@ -132,10 +150,14 @@ void bullettimetolive(void)
             b++;
             continue;
         }
+        /* A hit sets the life to 0 before the count, so a life of 0 here is a bullet that hit nothing. */
+        if (b->ttl == 0)
+            actions_bullet_expired(i);
         n--;
         if (i == n)
             break;
         *b = bullets[n];
+        sources[i] = sources[n];
     }
     sr_numofbullets = n;
 }

@@ -30,107 +30,100 @@ int session_choice_ok(const Offer *offer, const SessionChoice *choice)
     return 1;
 }
 
-/* A taken file, in the order of the offer. */
+const OfferFile *session_file(const Offer *offer, SessionNeed need)
+{
+    return need.mod == SESSION_RECORDS ? &offer->records : &offer->mods[need.mod].files[need.file];
+}
+
+/* A file that the session uses. */
 typedef struct Taken {
-    const char *sha256;
-    unsigned index;
+    const OfferFile *file;
+    SessionNeed need;
+    int repeat; /* 1: an earlier file has the same hash */
 } Taken;
 
 static int taken_compare(const void *a, const void *b)
 {
-    const Taken *x = a, *y = b;
-    int order = strcmp(x->sha256, y->sha256);
+    const Taken *x = *(Taken *const *)a, *y = *(Taken *const *)b;
+    int order = strcmp(x->file->sha256, y->file->sha256);
 
-    return order != 0 ? order : (x->index > y->index) - (x->index < y->index);
+    return order != 0 ? order : (x > y) - (x < y);
 }
 
-/* Mark each taken file that an earlier taken file repeats (same hash). A pair loop costs the square of the file count,
- * so the files are sorted by hash. "repeat" has one byte for each taken file, in the order of the offer. Return 0 when
- * the memory fails. */
-static int mark_repeats(const Offer *offer, const SessionChoice *choice, unsigned char *repeat, unsigned count)
+/* The files of a choice: the records file, and then the files of each taken mod in the order of the offer. A pair loop for the repeats costs the
+ * square of the file count, so a list of pointers is sorted by hash. The caller frees the list. Return NULL when the memory fails. */
+static Taken *taken_files(const Offer *offer, const SessionChoice *choice, int *count)
 {
-    Taken *taken = malloc((count > 0 ? count : 1) * sizeof *taken);
-    unsigned n = 0, i;
-    int m, f;
+    size_t room = 1;
+    Taken *list, **sorted;
+    int m, f, i, n = 0;
 
-    if (taken == NULL)
-        return 0;
     for (m = 0; m < offer->mod_count; m++)
         if (choice->take[m])
-            for (f = 0; f < offer->mods[m].file_count; f++, n++) {
-                taken[n].sha256 = offer->mods[m].files[f].sha256;
-                taken[n].index = n;
-            }
-    qsort(taken, n, sizeof *taken, taken_compare);
+            room += (size_t)offer->mods[m].file_count;
+    list = malloc(room * sizeof *list);
+    sorted = malloc(room * sizeof *sorted);
+    if (list == NULL || sorted == NULL) {
+        free(list);
+        free(sorted);
+        return NULL;
+    }
+    if (offer->records.size > 0) {
+        list[n].need.mod = SESSION_RECORDS;
+        list[n++].need.file = 0;
+    }
+    for (m = 0; m < offer->mod_count; m++)
+        for (f = 0; choice->take[m] && f < offer->mods[m].file_count; f++) {
+            list[n].need.mod = m;
+            list[n++].need.file = f;
+        }
+    for (i = 0; i < n; i++) {
+        list[i].file = session_file(offer, list[i].need);
+        sorted[i] = &list[i];
+    }
+    qsort(sorted, (size_t)n, sizeof *sorted, taken_compare);
     for (i = 0; i < n; i++)
-        repeat[taken[i].index] = i > 0 && strcmp(taken[i - 1].sha256, taken[i].sha256) == 0;
-    free(taken);
-    return 1;
-}
-
-static unsigned taken_count(const Offer *offer, const SessionChoice *choice)
-{
-    unsigned count = 0;
-    int m;
-
-    for (m = 0; m < offer->mod_count; m++)
-        if (choice->take[m])
-            count += (unsigned)offer->mods[m].file_count;
-    return count;
+        sorted[i]->repeat = i > 0 && strcmp(sorted[i - 1]->file->sha256, sorted[i]->file->sha256) == 0;
+    free(sorted);
+    *count = n;
+    return list;
 }
 
 uint64_t session_chosen_bytes(const Offer *offer, const SessionChoice *choice)
 {
-    unsigned all = taken_count(offer, choice), at = 0;
-    unsigned char *repeat = malloc(all > 0 ? all : 1);
+    int i, count = 0;
+    Taken *taken = taken_files(offer, choice, &count);
     uint64_t total = 0;
-    int m, f;
 
-    if (repeat == NULL || !mark_repeats(offer, choice, repeat, all)) {
-        free(repeat);
-        return 0;
-    }
-    for (m = 0; m < offer->mod_count; m++)
-        if (choice->take[m])
-            for (f = 0; f < offer->mods[m].file_count; f++, at++)
-                if (!repeat[at])
-                    total += offer->mods[m].files[f].size;
-    free(repeat);
+    for (i = 0; taken != NULL && i < count; i++)
+        if (!taken[i].repeat)
+            total += taken[i].file->size;
+    free(taken);
     return total;
 }
 
 int session_missing(const Offer *offer, const SessionChoice *choice, SessionNeed *needs, int max, uint64_t *total_bytes)
 {
-    int m, f, count = 0;
+    int i, count = 0, all = 0;
     uint64_t total = 0;
-    unsigned all, at = 0;
-    unsigned char *repeat;
+    Taken *taken;
 
     if (!session_choice_ok(offer, choice))
         return -1;
-    all = taken_count(offer, choice);
-    repeat = malloc(all > 0 ? all : 1);
-    if (repeat == NULL || !mark_repeats(offer, choice, repeat, all)) {
-        free(repeat);
+    taken = taken_files(offer, choice, &all);
+    if (taken == NULL)
         return -1;
-    }
-    for (m = 0; m < offer->mod_count; m++) {
-        if (!choice->take[m])
-            continue;
-        for (f = 0; f < offer->mods[m].file_count; f++, at++) {
-            const OfferFile *file = &offer->mods[m].files[f];
+    for (i = 0; i < all; i++) {
+        const OfferFile *file = taken[i].file;
 
-            if (repeat[at] || cache_verify(file->sha256, file->size))
-                continue;
-            if (count < max && needs != NULL) {
-                needs[count].mod = m;
-                needs[count].file = f;
-            }
-            count++;
-            total += file->size;
-        }
+        if (taken[i].repeat || cache_verify(file->sha256, file->size))
+            continue;
+        if (count < max && needs != NULL)
+            needs[count] = taken[i].need;
+        count++;
+        total += file->size;
     }
-    free(repeat);
+    free(taken);
     if (total_bytes != NULL)
         *total_bytes = total;
     return count;
@@ -138,19 +131,24 @@ int session_missing(const Offer *offer, const SessionChoice *choice, SessionNeed
 
 int session_activate(const Offer *offer, const SessionChoice *choice)
 {
-    int m, f, active = 0;
+    int m, f, i, count = 0, good, active = 0;
+    Taken *taken;
 
     if (!session_choice_ok(offer, choice))
         return -1;
+    taken = taken_files(offer, choice, &count);
+    good = taken != NULL;
     /* Every file is checked again before the game can use it: another program can change the cache. */
-    for (m = 0; m < offer->mod_count; m++) {
-        if (!choice->take[m])
-            continue;
-        for (f = 0; f < offer->mods[m].file_count; f++)
-            if (!cache_verify(offer->mods[m].files[f].sha256, offer->mods[m].files[f].size))
-                return -1;
-    }
+    for (i = 0; good && i < count; i++)
+        good = cache_verify(taken[i].file->sha256, taken[i].file->size);
+    free(taken);
+    if (!good)
+        return -1;
     asset_core_session_begin();
+    if (offer->records.size > 0 && !asset_core_session_records(offer->records.sha256)) {
+        asset_core_session_end();
+        return -1;
+    }
     {
         AssetRegistryMod order[OFFER_MAX_MODS];
 
@@ -198,21 +196,15 @@ void session_leave(void)
 
 void session_trim_cache(const Offer *offer, const SessionChoice *choice)
 {
-    const char **protect;
-    int m, f, count = 0, total = 0;
+    int i, count = 0;
+    Taken *taken = taken_files(offer, choice, &count);
+    const char **protect = malloc(sizeof *protect * (size_t)(count + 1));
 
-    for (m = 0; m < offer->mod_count; m++)
-        if (choice->take[m])
-            total += offer->mods[m].file_count;
-    protect = malloc(sizeof *protect * (size_t)(total > 0 ? total : 1));
-    if (protect == NULL)
-        return;
-    for (m = 0; m < offer->mod_count; m++) {
-        if (!choice->take[m])
-            continue;
-        for (f = 0; f < offer->mods[m].file_count; f++)
-            protect[count++] = offer->mods[m].files[f].sha256;
+    if (taken != NULL && protect != NULL) {
+        for (i = 0; i < count; i++)
+            protect[i] = taken[i].file->sha256;
+        cache_trim(protect, count);
     }
-    cache_trim(protect, count);
-    free(protect);
+    free((void *)protect);
+    free(taken);
 }

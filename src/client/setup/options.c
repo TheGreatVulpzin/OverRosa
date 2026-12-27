@@ -13,6 +13,7 @@
 #include "setup/ab_switch.h"
 #include "setup/bond_islands.h"
 #include "input/bindings.h"
+#include "render/help.h"
 #include "render/view.h"
 #include "server.h"
 #ifdef SR_CLIENT_NATIVE
@@ -74,6 +75,7 @@ void __cdecl loadsaveoptions(int save)
         cl_overrosa_enabled = 1;
         cl_multithreading = 1;
         cl_fov = FOV_DEFAULT;
+        cl_help_hint_shown = HELP_HINT_NEW;
 #endif
         loadtextfile("config.txt");
     } else {
@@ -150,6 +152,14 @@ void __cdecl loadsaveoptions(int save)
     INT_SETTING(option, voicemin, "voicemin");
     INT_SETTING(option, voiceboost, "voiceboost");
     INT_SETTING(option, help, "help");
+#ifdef SR_CLIENT_NATIVE
+    option_int(&cl_help_hint_shown, "helphintshown=", save, file);
+    /* The help was on for every player before the hint, so an old value of "help" is not a choice. */
+    if (!save && cl_help_hint_shown == HELP_HINT_NEW) {
+        cl_help_hint_shown = 0;
+        option->help = 0;
+    }
+#endif
     INT_SETTING(option, occlusion, "occlusion");
 #undef INT_SETTING
 #undef TEXT_SETTING

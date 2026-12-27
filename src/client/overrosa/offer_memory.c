@@ -55,6 +55,10 @@ void offer_memory_key(const Offer *offer, char key[65])
         }
         add_text(&hash, "end");
     }
+    if (offer->records.size > 0) {
+        add_text(&hash, "records");
+        add_text(&hash, offer->records.sha256);
+    }
     sha256_finish(&hash, digest);
     sha256_hex(digest, key);
 }

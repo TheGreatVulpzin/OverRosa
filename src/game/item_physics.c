@@ -11,9 +11,12 @@
  */
 #include "items.h"
 
+#include "actions.h"
+
 #include <math.h>
 
 #include "collide.h"
+#include "item_mods.h"
 #include "solver.h"
 #include "sr_runtime.h"
 #include "vectors.h"
@@ -327,6 +330,7 @@ static void item_free(Item *it)
     it->contact_angvel = it->angvel;
     contacts = item_corners(it, type);
     if (contacts > 0) {
+        actions_item_event((int)(it - sr_items), EVENT_LAND);
         it->ang_momentum.x = (float)(it->ang_momentum.x * 0.8999999761581421);
         it->ang_momentum.y = (float)(it->ang_momentum.y * 0.8999999761581421);
         it->ang_momentum.z = (float)(it->ang_momentum.z * 0.8999999761581421);
@@ -351,6 +355,7 @@ static void item_free(Item *it)
 static void item_follow(Item *it)
 {
     const Item *parent = &sr_items[it->parent_item];
+    const vec3 *mount = item_mods_magazine(parent->type);
 
     it->pos = parent->pos;
     it->rot[0] = parent->rot[0];
@@ -371,6 +376,10 @@ static void item_follow(Item *it)
             it->pos.y = (float)(f * it->rot[0].y + it->pos.y);
             it->pos.z = (float)(f * it->rot[0].z + it->pos.z);
         }
+    } else if (mount != NULL) {
+        scaleaddvectors(&it->pos, &it->pos, &it->rot[0], mount->x);
+        scaleaddvectors(&it->pos, &it->pos, &it->rot[1], mount->y);
+        scaleaddvectors(&it->pos, &it->pos, &it->rot[2], mount->z);
     } else {
         it->pos.x = (float)(it->pos.x - it->rot[1].x * 0.0625);
         it->pos.y = (float)(it->pos.y - it->rot[1].y * 0.0625);

@@ -34,6 +34,7 @@
 #define WIDGET_X 512.0f
 #define WIDGET_TOP 160.0f
 #define WIDGET_STEP 40.0f
+#define WIDGET_LOW 480.0f /* the last slot: above the action bar, away from the middle where the player aims */
 #define WIDGET_TEXT_SIZE 16.0f
 #define WIDGET_BAR_WIDTH 240.0f
 #define WIDGET_BAR_HEIGHT 10.0f
@@ -44,8 +45,9 @@
 
 typedef struct ShownWidget {
     int used;
+    int of_server; /* 1: it goes away with the session. The local game has no session */
     WireWidget widget;
-    uint32_t until_ms;
+    uint32_t start_ms, until_ms;
 } ShownWidget;
 
 static GamePacketStats stats;
@@ -200,20 +202,28 @@ static int play(const uint8_t *packet, int length)
     return 1;
 }
 
+void game_packets_widget(const WireWidget *widget)
+{
+    ShownWidget *slot = &shown[widget->slot];
+
+    slot->used = widget->kind != WIRE_WIDGET_CLEAR;
+    slot->of_server = 0;
+    slot->widget = *widget;
+    font_letters(widget->text, slot->widget.text, sizeof slot->widget.text);
+    slot->start_ms = SDL_GetTicks();
+    slot->until_ms = slot->start_ms + widget->tenths * TENTH_MS;
+}
+
 static int show(const uint8_t *packet, int length)
 {
     WireWidget widget;
-    ShownWidget *slot;
 
     if (!wire_widget_read(packet, (size_t)length, &widget))
         return 0;
     if ((widget.kind == WIRE_WIDGET_ICON && !registry_number_loaded(ASSET_KIND_TEXTURE, widget.value)) || !budget_take(BUDGET_WIDGET))
         return 0;
-    slot = &shown[widget.slot];
-    slot->used = widget.kind != WIRE_WIDGET_CLEAR;
-    slot->widget = widget;
-    font_letters(widget.text, slot->widget.text, sizeof slot->widget.text);
-    slot->until_ms = SDL_GetTicks() + widget.tenths * TENTH_MS;
+    game_packets_widget(&widget);
+    shown[widget.slot].of_server = 1;
     stats.widgets++;
     stats.last_widget_kind = widget.kind;
     stats.last_widget_value = widget.value;
@@ -238,7 +248,7 @@ static int scene(int type, const uint8_t *packet, int length, const SceneStamp *
         if (!wire_effect_read(packet, size, &effect) ||
             (effect.texture != 0 && !registry_number_loaded(ASSET_KIND_TEXTURE, effect.texture)) || !budget_take(BUDGET_EFFECT))
             return 0;
-        scene_effect(&effect);
+        scene_effect(&effect, stamp);
         return 1;
     case WIRE_TYPE_APPEARANCE:
         if (!wire_appearance_read(packet, size, &appearance) ||
@@ -333,8 +343,13 @@ static int filter(uintptr_t socket, const uint8_t *packet, int length, const voi
             used = show(packet, length);
         else if (WIRE_TYPE_IS_STATE(type))
             used = state(type, packet, length, &items, socket, from, from_length);
-        else
-            used = scene(type, packet, length, NULL);
+        else {
+            SceneStamp stamp = {0};
+
+            stamp.has_point = items.has_point;
+            stamp.point = items.point;
+            used = scene(type, packet, length, &stamp);
+        }
     }
     if (!used)
         stats.ignored++;
@@ -367,7 +382,7 @@ static void expire(void)
     int session = asset_core_session_active(), i;
 
     for (i = 0; i < WIRE_WIDGET_SLOTS; i++)
-        if (shown[i].used && (!session || (int32_t)(now - shown[i].until_ms) >= 0))
+        if (shown[i].used && ((shown[i].of_server && !session) || (int32_t)(now - shown[i].until_ms) >= 0))
             shown[i].used = 0;
 }
 
@@ -390,12 +405,14 @@ void game_packets_draw(void)
     expire();
     for (i = 0; i < WIRE_WIDGET_SLOTS; i++) {
         const WireWidget *widget = &shown[i].widget;
-        float y = WIDGET_TOP + WIDGET_STEP * (float)i;
+        float y = i == WIRE_WIDGET_SLOTS - 1 ? WIDGET_LOW : WIDGET_TOP + WIDGET_STEP * (float)i;
 
         if (!shown[i].used)
             continue;
         if (widget->kind == WIRE_WIDGET_BAR) {
-            float full = WIDGET_BAR_WIDTH * (float)widget->value / (float)WIRE_WIDGET_BAR_MAX;
+            float part = (float)(SDL_GetTicks() - shown[i].start_ms) / (float)(shown[i].until_ms - shown[i].start_ms);
+            float value = (float)widget->value + (widget->moves ? ((float)widget->end - (float)widget->value) * part : 0.0f);
+            float full = WIDGET_BAR_WIDTH * value / (float)WIRE_WIDGET_BAR_MAX;
             float left = WIDGET_X - WIDGET_BAR_WIDTH * 0.5f;
 
             drawbitmap(NO_TEXTURE, left, y + WIDGET_TEXT_SIZE, WIDGET_BAR_WIDTH, WIDGET_BAR_HEIGHT, 0, 0.0f, 0.0f, 0.0f, 0.5f);

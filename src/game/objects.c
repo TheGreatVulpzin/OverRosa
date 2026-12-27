@@ -47,7 +47,8 @@ void applydamageobject(int obj, int damage)
   o->health -= damage;
   if (o->health >= 1)
     return;
-  for (i = 6; i < 8; i++) {
+  /* A body of a mod can have fewer than 8 particles. */
+  for (i = 6; i < 8 && i < o->num_particles; i++) {
     Particle *p = &sr_particles[o->particles[i]];
     float f = (float)((((((float)(os_rand() & 0x7f) * 0.25) * 0.25) * 9.800000190734863) / 60.0) + 0.02041666768491268);
     vec3 a;

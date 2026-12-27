@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "../../src/common/asset_core.h"
+#include "../../src/common/mod_keys.h"
 
 static int checks, failures;
 
@@ -85,11 +86,11 @@ static void disk_list(void *context, const char *folder, void (*visit)(void *use
 
 static const AssetFs fake_fs = {NULL, disk_exists, disk_read_text, disk_list};
 
-static const char *good_ini(const char *id, int api)
+static const char *good_ini(const char *id, int format)
 {
     static char text[200];
 
-    snprintf(text, sizeof text, "id=%s\r\nname=Test\r\nversion=1\r\nmin_api=%d\r\n", id, api);
+    snprintf(text, sizeof text, "id=%s\r\nname=Test\r\nversion=1\r\nformat=%d\r\n", id, format);
     return text;
 }
 
@@ -98,7 +99,7 @@ static void add_mod(const char *id)
     char path[ASSET_PATH_SIZE];
 
     snprintf(path, sizeof path, "overrosa/mods/%s/mod.ini", id);
-    disk_add(path, good_ini(id, 1));
+    disk_add(path, good_ini(id, MOD_FORMAT));
 }
 
 static void add_mod_file(const char *id, const char *game_path)
@@ -149,12 +150,12 @@ static void test_validation(void)
 
     disk_clear();
     asset_core_init(&fake_fs);
-    disk_add("overrosa/mods/zz_badid/mod.ini", good_ini("zz_other", 1));
-    disk_add("overrosa/mods/zz_scripts/mod.ini", good_ini("zz_scripts", 1));
+    disk_add("overrosa/mods/zz_badid/mod.ini", good_ini("zz_other", MOD_FORMAT));
+    disk_add("overrosa/mods/zz_scripts/mod.ini", good_ini("zz_scripts", MOD_FORMAT));
     disk_add("overrosa/mods/zz_scripts/scripts/run.lua", "x");
     disk_add("overrosa/mods/zz_future/mod.ini", good_ini("zz_future", 99));
     disk_add("overrosa/mods/zz_noini/texture/desert01.png", "x");
-    disk_add("overrosa/mods/zz_nonumber/mod.ini", "id=zz_nonumber\r\nmin_api=abc\r\n");
+    disk_add("overrosa/mods/zz_nonumber/mod.ini", "id=zz_nonumber\r\nname=Test\r\nversion=1\r\nformat=abc\r\n");
     disk_add("overrosa/mods/zz_zero/mod.ini", good_ini("zz_zero", 0));
     for (i = 0; i < (int)(sizeof bad / sizeof bad[0]); i++) {
         char label[64];
@@ -162,15 +163,17 @@ static void test_validation(void)
         snprintf(label, sizeof label, "refused mod %d", i);
         check(label, mods(bad[i], NULL) == 0);
     }
-    check("refused: min_api not a number", mods("zz_nonumber", NULL) == 0);
-    check("refused: min_api zero", mods("zz_zero", NULL) == 0);
+    check("refused: format not a number", mods("zz_nonumber", NULL) == 0);
+    check("refused: format zero", mods("zz_zero", NULL) == 0);
+    disk_add("overrosa/mods/zz_old/mod.ini", good_ini("zz_old", MOD_FORMAT - 1));
+    check("refused: an older format", mods("zz_old", NULL) == 0);
     check("refused: all together", asset_core_mods_set(bad, (int)(sizeof bad / sizeof bad[0])) == 0);
     add_mod("zz_a");
     check("valid mod", mods("zz_a", NULL) == 1);
     check("valid mod id", strcmp(asset_core_mod_id(0), "zz_a") == 0);
     check("mod id out of range", asset_core_mod_id(1) == NULL && asset_core_mod_id(-1) == NULL);
     check("same mod twice", mods("zz_a", "ZZ_A") == 1);
-    disk_add("overrosa/mods/zz_comment/mod.ini", "# a comment\r\n\r\n  id = zz_comment  \r\n; another\r\nmin_api = 1\r\n");
+    disk_add("overrosa/mods/zz_comment/mod.ini", "# a comment\r\n\r\n  id = zz_comment  \r\n; another\r\nname = Test\r\nversion = 1\r\nformat = 2\r\n");
     check("manifest with spaces and comments", mods("zz_comment", NULL) == 1);
 }
 
@@ -358,7 +361,19 @@ static void test_session(void)
     path_check("local cosmetic file stays on", "model/zzmod.csm", 1, "overrosa/mods/zz_a/model/zzmod.csm");
     strcpy(names[0], "alpha.sbl");
     check("names in a session", asset_core_add_names(blocks, names, 1, 100) == 2 && strcmp(names[1], "zz_sess.sbl") == 0);
-    asset_core_session_end();
+    {
+        static const char hash[] = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        char path[ASSET_PATH_SIZE];
+        const unsigned generation = asset_core_generation();
+
+        check("session: no records at the start", !asset_core_records_file(path, sizeof path));
+        check("session: a wrong hash of the records", !asset_core_session_records("../../x") && !asset_core_records_file(path, sizeof path));
+        check("session: the records file is in the cache", asset_core_session_records(hash) && asset_core_records_file(path, sizeof path) &&
+                                                               strcmp(path + strlen(path) - 64, hash) == 0 && asset_core_generation() != generation);
+        check("session: a path that is too long", !asset_core_records_file(path, 20));
+        asset_core_session_end();
+        check("session: the records go with it", !asset_core_records_file(path, sizeof path) && !asset_core_session_records(hash));
+    }
     check("session ended", !asset_core_session_active() && asset_core_session_mod_count() == 0);
     path_check("after the session: local texture", "texture/desert01.png", 1, "overrosa/mods/zz_a/texture/desert01.png");
     path_check("after the session: local world file", "data/block/zz_newblock.sbl", 1,

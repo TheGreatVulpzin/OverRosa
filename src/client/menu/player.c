@@ -18,6 +18,8 @@
 #define BUTTON_HEIGHT 32.0f
 #define NO_TEAM 7
 #define CAR_COLORS 6
+#define KEY_ROWS 10 /* the rows with a key: 1 to 9 and 0 */
+#define COLUMN_STEP 260.0f
 #define ACTION_BACK 16
 
 /* SDL scancodes. */
@@ -68,25 +70,42 @@ static void back_button(float y, int *action)
 
 /* A buy button: the label, its price in small text at the corner, the action value and the
  * key of the value. text is the buffer of the label: the price text goes into it after the
- * button copies the label. */
+ * button copies the label. The keys after 0 are Enter, Escape and others, so a row after the
+ * tenth has no key, and it stands in a second column: the screen has no room for 16 rows and the Done button. */
 static void buy_button(char *text, float y, int *action, int value, int price)
 {
-    menu_button(text, 4.0f, y);
+    float x = 4.0f;
+
+    if (value > KEY_ROWS) {
+        x = (float)(x + COLUMN_STEP);
+        y = (float)(y - KEY_ROWS * BUTTON_HEIGHT);
+    }
+    menu_button(text, x, y);
     sprintf(text, "$%d", price);
-    setmenuiteminfo(text, (float)(4.0 + 2.0), (float)(y + 2.0), PRICE_FONT, 0, 1.0f, 1.0f, 1.0f, 1.0f);
+    setmenuiteminfo(text, (float)(x + 2.0), (float)(y + 2.0), PRICE_FONT, 0, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(OPTION_CHOICE, action, value);
-    setmenuitem(OPTION_KEY, KEY_1 + value - 1);
+    if (value <= KEY_ROWS)
+        setmenuitem(OPTION_KEY, KEY_1 + value - 1);
 }
 
-/* The name of a car: its color and its model. A color number of 6 or more gives no color. */
+/* The place under the first column of rows, when y is the place after the last row. */
+static float under_rows(float y)
+{
+    const float end = 128.0f + KEY_ROWS * BUTTON_HEIGHT;
+
+    return y < end ? y : end;
+}
+
+/* The name of a car: its color and its model. A color number of 6 or more gives no color.
+ * The type comes from the server: a type that the table does not hold has no name. */
 static void car_name(char *text, int color, int type)
 {
-    if (color < CAR_COLORS)
+    if ((unsigned)color < CAR_COLORS)
         strcpy(text, sr_data_carcolorname[color]);
     else
         text[0] = '\0';
     strcat(text, " ");
-    strcat(text, sr_data_objecttype[type].name);
+    strcat(text, (unsigned)type < SR_OBJECTTYPE_CAPACITY ? sr_data_objecttype[type].name : "?");
 }
 
 /* The team menu: three team buttons with no text for a player with no team, else the
@@ -191,7 +210,7 @@ void __cdecl playermenu_buy_vehicles(int index)
             setmenuitem(OPTION_DISABLED);
         y = (float)(y + 32.0);
     }
-    back_button((float)((float)(y + 32.0) + 32.0), &player->menu_action);
+    back_button((float)((float)(under_rows(y) + 32.0) + 32.0), &player->menu_action);
 }
 
 /* The trades of the stock market. Buy and sell 5000 use the keys of 100. */
@@ -230,7 +249,8 @@ void __cdecl playermenu_building_buy(int index)
         return;
     player = &sr_data_player[index];
     building = player->menu_building;
-    if (building == -1)
+    /* The building comes from the server and has 16 bits. A city has fewer buildings. */
+    if ((unsigned)building >= (unsigned)sr_data_city.num_buildings)
         return;
     for (i = 0; i < *CITY_BUILDING(shop_count, building); i++) {
         const int *row = CITY_BUILDING(shop_rows, building) + i * 3;
@@ -267,7 +287,7 @@ void __cdecl playermenu_building_buy(int index)
             y = (float)(y + 32.0);
         }
     }
-    done_button((float)(y + 32.0));
+    done_button((float)(under_rows(y) + 32.0));
 }
 
 /* The bank: deposit and the withdrawals. The bank of the buy menu ends with Back, the bank of

@@ -21,6 +21,7 @@
 #include "bullets.h"
 #include "humans.h"
 #include "items.h"
+#include "mod_files.h"
 #include "object_types.h"
 #include "objects.h"
 #include "particles.h"
@@ -134,7 +135,8 @@ int main(int argc, char **argv)
     intptr_t handle;
     Dropped dropped[CONTENT_NEW_VEHICLE_TYPES], bases[BASE_TYPES];
     const VehicleCatalog *catalog;
-    int mods = 0, count, i, step, failures = 0;
+    const ModBuild *build;
+    int mods = 0, count, i, step, failures = 0, changed = 0;
 
     if (argc > 2 || (argc == 2 && _chdir(argv[1]) != 0)) {
         fprintf(stderr, "usage: overrosa_drop [folder with overrosa/mods]\n");
@@ -168,15 +170,18 @@ int main(int argc, char **argv)
         const int active = asset_mods_set(ids, mods);
 
         if (active != mods)
-            printf("note: %d of %d mods are not valid and are left out\n", mods - active, mods);
+            printf("note: %d of %d mods are invalid, skipped\n", mods - active, mods);
     }
-    count = vehicle_mods_reload(0);
+    count = vehicle_mods_reload();
     catalog = vehicle_mods_catalog();
-    for (i = 0; i < catalog->issue_count; i++) {
-        printf("REFUSED %s\n", catalog->issues[i]);
+    build = mod_files_build();
+    for (i = 0; build != NULL && i < build->issues.count; i++) {
+        printf("REFUSED %s\n", build->issues.items[i]);
         failures++;
     }
-    if (count == 0 && failures == 0) {
+    for (i = 0; i < BASE_TYPES; i++)
+        changed += vehicle_mods_entry(i) != NULL;
+    if (count + changed == 0 && failures == 0) {
         fprintf(stderr, "overrosa_drop: no vehicle in the mods\n");
         return 2;
     }
@@ -196,6 +201,12 @@ int main(int argc, char **argv)
 
         if (bases[i].object >= 0)
             measure(&bases[i], &ignored);
+        /* A patch of a vehicle of the game. Its body before the patch is not here, so only the fall counts. */
+        if (vehicle_mods_entry(i) != NULL) {
+            printf("%s %s:%s %s (shape change %.3f)\n", ignored != NULL ? "FAIL" : "ok  ", MOD_GAME, vehicle_mods_entry(i)->record.name,
+                   ignored != NULL ? ignored : "with its patches", bases[i].worst);
+            failures += ignored != NULL;
+        }
     }
     for (i = 0; i < count; i++) {
         const VehicleRecord *r = &catalog->entries[i].record;
@@ -205,8 +216,8 @@ int main(int argc, char **argv)
         if (dropped[i].object < 0)
             why = "the game cannot make the object";
         else if (measure(&dropped[i], &why)) {
-            if (r->base < BASE_TYPES && bases[r->base].object >= 0)
-                limit += bases[r->base].worst;
+            if (r->parent < BASE_TYPES && bases[r->parent].object >= 0)
+                limit += bases[r->parent].worst;
             if (dropped[i].worst > limit)
                 why = "the body does not keep its shape in the fall";
         }
@@ -218,6 +229,6 @@ int main(int argc, char **argv)
             printf("ok   %s:%s (shape change %.3f, limit %.3f)\n", catalog->entries[i].mod, r->name, dropped[i].worst, limit);
         }
     }
-    printf("%d vehicles, %d problems\n", count, failures);
+    printf("%d vehicles, %d problems\n", count + changed, failures);
     return failures ? 1 : 0;
 }

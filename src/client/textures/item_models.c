@@ -17,6 +17,7 @@
 #include "vectors.h"
 #include "items.h"
 #include "bullets.h"
+#include "mod_names.h"
 
 #define g_temp cl_data_modeltemp
 
@@ -26,6 +27,31 @@
 #define ROUND_SIDES 16
 #define ROUND_SIDE_MASK 15
 #define ROUND_STEP 0.39269909262657166 /* pi / 8 rounded to a float */
+
+/* The first names of the models of the game. The models of the items come after them. */
+enum { GAME_MODEL_CASING, GAME_MODEL_DEBRIS, GAME_MODEL_ITEMS };
+
+static int game_model_number(const char *ref)
+{
+    const size_t prefix = strlen(MOD_GAME_PREFIX);
+
+    return strncmp(ref, MOD_GAME_PREFIX, prefix) == 0 ? mod_game_find(MOD_TARGET_MODEL, ref + prefix) : -1;
+}
+
+int game_model_item(const char *ref)
+{
+    const int number = game_model_number(ref);
+
+    return number >= GAME_MODEL_ITEMS ? number - GAME_MODEL_ITEMS : -1;
+}
+
+int game_model(const char *ref)
+{
+    const int number = game_model_number(ref);
+
+    return number == GAME_MODEL_CASING ? sr_data_modellist.bullet_flat[0] : number == GAME_MODEL_DEBRIS ? sr_data_modellist.sprite[1] :
+           number >= GAME_MODEL_ITEMS ? sr_data_modellist.item[number - GAME_MODEL_ITEMS] : -1;
+}
 
 /* Give the quads from first to the last quad one texture coordinate. */
 static void quads_texcoord(int first, float u, float v)

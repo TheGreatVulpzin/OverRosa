@@ -37,15 +37,15 @@ def run(*arguments):
 def make_source(folder, mod_id="test.pack", obj=SQUARE):
     (folder / "texture").mkdir(parents=True)
     (folder / "model").mkdir()
-    (folder / "mod.ini").write_text(f"id={mod_id}\nname=Test\nversion=1\nmin_api=1\n", encoding="ascii")
+    (folder / "mod.ini").write_text(f"id={mod_id}\nname=Test\nversion=1\nformat=2\n", encoding="ascii")
     (folder / "texture/desert01.png").write_bytes(smoke.png_file(16, 16, (1, 2, 3)))
     (folder / "model/crate.obj").write_bytes(obj)
     (folder / "readme.txt").write_text("not a slot", encoding="ascii")
 
 
 def test_record_slots():
-    """The folders items/ and content/ are slots: a record file is packed, a file of another kind there is left out."""
-    check("items is a slot", pack_mod.slot_of(Path("items/gun.ini")) == "items")
+    """The folder content/ is a slot: a record file is packed, a file of another kind there is left out. items/ is no slot."""
+    check("items is not a slot", pack_mod.slot_of(Path("items/gun.ini")) is None)
     check("content is a slot", pack_mod.slot_of(Path("content/body.ini")) == "content")
     check("a png in content is not a slot", pack_mod.slot_of(Path("content/a.png")) is None)
 

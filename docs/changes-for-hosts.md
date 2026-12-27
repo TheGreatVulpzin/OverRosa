@@ -17,6 +17,105 @@ This file is for the people who take the host module of OverRosa into a server (
 
 ## Changes
 
+### A mod can go past the limits of play (2026-12-26)
+
+- **New field `HostConfig.allow_unsafe_limits`** (0 or 1). A mod with `unsafe_limits=yes` in its `mod.ini` loads only when the field is 1. With 0 the mod stays out, with an issue. `src/server/overrosa_server.c` reads the key `allow_unsafe_limits` of `host.ini`.
+- `ModPackage.unsafe_limits` has the choice of the mod. The records file has the line `unsafe_limits=yes` in each record that such a mod writes, changes or gives to a child. The client reads it, so both sides open the same limits.
+- `HostChoices.allow_unsafe_limits`, the flag `MOD_KEY_PLAY`, `mod_key_open`, `ModTable.unsafe_at` and the field `unsafe` of the entries of the item and bullet catalogs are new.
+- The catalog has a warning for each value past its limit.
+- The limits of `gun.recoil`, `gun.recoil_up`, `gun.recoil_side`, and of `push` and `mass` of a bullet are higher. The game cuts the speed that a hit or a shot gives, so a large number is safe. A game server needs `gun_rules.c`, `item_logic.c`, `bullet_sim.c`, `item_mods.c` and `actions.c` for the cut.
+
+What the server must do: take the new files. Give the owner a setting for `allow_unsafe_limits`, with the default `no`. A tool that checks the keys of `mod.ini` must know `unsafe_limits`.
+
+### The actions of the mods, and the effect packet by name (2026-12-26)
+
+- **`HostEffect` is new.** `effect` is a name (`demo.guns:nail_shot`, or `overrosa:smoke`) in place of `kind`. `entity` and `index` tie the effect to a human, an item or an object. `count`, `scale`, `dir` and `texture` may stay 0. Change each call: `kind = WIRE_EFFECT_SMOKE` is now `effect = "overrosa:smoke"`. `WireEffectKind` is gone.
+- The packet 0x53 has a new form (`docs/protocol.md`). `host_show_effect` gives 0 for a name that the records do not have.
+- **`HostWidget` has two new fields at the end**, `bar_moves` and `bar_end`: a bar that moves in its time. A host that leaves them 0 sees no change. The last slot is now low in the middle of the screen.
+- New record type `type=action`, and the key families `<event>_action` and `<event>_effect` for items and bullets. The actions never go to a client. New files: `src/common/action_records.c`, `src/common/mod_condition.c`, `src/game/actions.c`, each with its header, and `src/game/action_show.h`.
+- A game server that runs the actions calls `actions_reload` after the other `*_mods_reload` functions, and gives three functions with `actions_set_output`: an effect, a text and a bar. `src/server/overrosa_server.c` shows how. It also needs the calls in `items.c`, `item_logic.c`, `item_physics.c`, `human_items.c`, `bullets.c`, `bullet_sim.c`, `object_create.c` and `logic.c`. A server with the old files offers the mod, and its actions do nothing.
+
+### The rules of the guns and the bullets (2026-12-26)
+
+- New keys of `gun.` and of `type=bullet`, and the family `mount.<name>`. The lists `mod_part_gun` and the rows of `bullet_records.c` have them. `ItemRecord` and `BulletRecord` are larger. No packet and no function of the host changes.
+- `point.magazine` is now `mount.magazine`. `gun.spread` is now a part of the way of the bullet and not a speed: divide the old value by the speed of the bullet in meters for each tick.
+- `overrosa:fire_rifle`, `overrosa:fire_smg` and `overrosa:fire_magnum` are new names of effects.
+- `gun.show_ammo`, `gun.loaded_text` and `gun.empty_text` set what the display shows for a gun. No packet changes. With `gun.show_ammo=yes` the high 8 bits of an item in `Player.hud_inventory` are the rounds plus one, and only a wide peer gets them: see `write_hud_inventory` in `src/net/server.c`. Any other peer gets the value of the game.
+- A game server that simulates the shots needs `src/game/gun_rules.c` and the changes in `item_logic.c`, `human_items.c`, `items.c`, `bullets.c`, `bullet_sim.c`, `item_mods.c`, `player.c`, `player_ai.c` and `src/net/server.c`. A server with the old files offers the mod, and each gun shoots as a gun with none of the new keys.
+
+### One records file for all the mods (2026-12-25)
+
+- The files `content/*.ini` of the mods stay on the server. The host makes one text with the records of all the mods, each with its number, and the offer names it in the new member `records` (`sha256` and `size`). `modular.md` (S14) has the form and the reasons. `ASSET_API` is 4, and a mod with records needs a client of API 4.
+- New files: `src/common/mod_build.c` and `.h`, `src/host/host_records.c` and `.h`. Removed: `src/host/host_sources.c` and `.h`.
+- `HostCatalog` has `records` (a `ModBuild` with the text of the server and the text of the clients) and `records_sha256`. `HostMod` has `sources`, the files of `content/`, and they are not in `files` any more. A mod that has only records has no file.
+- `host_content_build(catalog)`, `host_refs_check(catalog)` and `host_bodies_build(bodies, catalog, fs)` read the text of the catalog, so they lost the arguments for the disk. `host_content_issues` is gone: the issues of the catalog tell each bad section.
+- A bad section of a file of records is left out alone, with an issue. Before, the host left out the whole mod when the check was deep. When a type has more records than its limit, only the last ones are left out.
+- `mod_records_check`, `mod_records_shared`, `mod_records_sections`, `mod_table_load`, `host_read_for_client` and `host_content_reason` are gone. `mod_table_read` reads a records file, and every `*_catalog_build` takes the text. An entry of a catalog can be empty (`mod[0] == 0`), so a loop must skip it.
+- The records of a mod with a space in its id are left out with an issue. The files of the mod still work. A second mod with the same id (no case) is left out too.
+- `HOST_KIND_INI` and `HOST_FEATURE_BODY` are gone. The API of the client says that it reads records. The value of `HOST_KIND_DDS` changed.
+
+What the server must do: take the new files, remove `host_sources`, and use the new calls. A server that gave a mod to the clients with only `item_catalog_build` must now read `catalog.records->server`. The game packets did not change.
+
+### The owner sets the options of the mods (2026-12-26)
+
+- New fields `HostConfig.mod_options` and `HostConfig.mod_option_count`: a list of `ModOptionValue` (the id of the mod, the name of the option, the value as text). `host_scan` checks each value against `mod.ini`. A wrong value is a warning of the catalog, and the option keeps its default. The list can go after `host_scan` or `host_create`.
+- `HostMod.options` and `HostMod.option_count` have the options of each mod for a panel: `title`, `description`, `kind`, `min`, `max`, `choices`, `player`, `default_value` and `value`.
+- New files `mod_options.c` and `mod_options.h` in `src/common`. `mod_options_read` reads the file `overrosa/mod_options.ini`. A server with its own store does not need the file.
+- `host_catalog_scan_deep` takes a `HostChoices` (the overrides and the values) in place of two arguments. `host_scan` hides this change.
+- A new value changes the records, so `host_catalog_world_hash` changes when a client can see it. Keep the old mods and ask for a restart, as for a change of the map.
+
+What the server must do: take the new files. To show the options, read `HostMod.options`, keep the choice of the owner in the store of the plugin settings, and give the list at each scan. `kind` maps to the types of a setting: bool is flag, int is int, number is float, text is text and choice is choice. A bool has the value `yes` or `no`, and a flag has `1` or `0`.
+
+### The things of the game can change (2026-12-25)
+
+- A mod can have a patch for an item, a bullet or a vehicle of the game (`patch=overrosa:ak47`), and a record can start from one (`parent=overrosa:ak47`). The records file then has a section `[overrosa:ak47]` with the number of the game (0 for the AK-47).
+- New file in `src/common`: `game_records.c` and `game_records.h`. The catalogs have more places: the things of the game come after the ones of the mods (`mod_type_number`, `mod_type_place`). `count` still counts only the places of the mods. `item_catalog_entry(catalog, number)` and the same call for a bullet and a vehicle give the record of a type number, or NULL.
+- `item_catalog_find` and `vehicle_catalog_find` take the id `overrosa`, so `host_content_item(content, "overrosa:ak47")` returns 0.
+- New key `gun.recoil`. The model of an item can be a model of the game (`model=overrosa:ak47`).
+
+What the server must do: take the new files. A server with its own game code must also put the records of the numbers below `CONTENT_ITEM_TYPES_BASE`, `CONTENT_BULLET_TYPES_BASE` and `CONTENT_GAME_VEHICLES` in its tables, keep the old values, and look at `shop` for the rows of its stores. `item_mods.c`, `vehicle_mods.c` and `economy.c` show how. Without this, the clients show a value that the server does not use.
+
+### The needs, the order and the options of a mod (2026-12-25)
+
+- `host_scan` reads `requires`, `optional`, `after` and `conflicts` of `mod.ini`. A mod whose need is missing or too old is left out with an issue. The mods of the catalog, and so of the offer, come in the order of their needs. The numbers of the records follow this order, so the game server must read the mods in the order of the catalog (`HostCatalog.records` has them in this order).
+- The rules of an id, of a version and of `requires=base.pack 1.2.0` are the ones of `plugin.ini`. `min_api` in `mod.ini` gives no message.
+- `mod.ini` can have 64 KB (`MOD_INI_MAX_BYTES`), as in the tools of SubVulpes. The limit was 4 KB in the host and 2 KB in the client.
+- New files in `src/common`, each a `.c` and a `.h` file: `mod_lines` (the reader of lines, from `mod_records.c`), `mod_package` (`mod.ini`) and `mod_resolve` (`parent`, `patch`, `tag`, conditions and options).
+- A name of a model, a texture or a sound in a record can be a file of another mod: `<mod id>:<name>`. The model of a `type=body` cannot. The fields in the records are longer (`MOD_REF_SIZE`), and `MOD_LINE_MAX` is 1023.
+- No function of the host and no packet changed.
+
+What the server must do: take the new files and add them to the build.
+
+What the tools of the Workshop must change when they take this version. The mods of today pass with no change:
+
+- `build_mod.ps1` refuses a key that is there twice in the file. Two sections `[option.a]` and `[option.b]` both have `title`, so the check must be for each section.
+- `build_mod.ps1` needs `min_api`, which `mod.ini` does not have since format 2. Its list of slots has no `content/*.ini` and no `.dds`.
+- The launcher reads `required=1`, and a mod has `required=yes`. Its reader of keys must stop at the first section, or the `description` of an option becomes the one of the mod.
+- `conflicts` and the options are refused for a mod today. A plugin setting and an option of a mod have the same types and limits, so one page can show both.
+- A bundle keeps its form: a folder `plugin/` and a folder `mod/`, each with its own manifest. A plugin names a thing of its mod as `<mod id>:<name>`.
+
+### The keys of a mod, and format 2 of `mod.ini` (2026-12-24)
+
+- One table holds the keys of each type, and one reader reads every record. The names of the keys are new (`mod-keys.md`, section 10), with no old form. The things of the game have the prefix `overrosa:`, and a vehicle starts from its `parent`. No mod can have the id `overrosa`. A bullet is its own section (`type=bullet`), and a gun names it with `gun.bullet`. A value can have a unit.
+- New files in `src/common`, each a `.c` and a `.h` file: `mod_names`, `mod_keys`, `mod_records`, `mod_parts`, `bullet_records` and `bullet_catalog`. `mod_types.c` is new too, with no header of its own. Removed: `content_file.c` and `content_file.h`.
+- `ItemSource` and `ItemReadFn` are now `ModSource` and `ModReadFn` (`mod_records.h`). `host_sources(catalog, root, &sources)` replaces `host_sources_add`, and the caller frees the list.
+- The checks of a file of records are `mod_records_check`, and the text that a client gets comes from `mod_records_shared`. They replace `content_check` and the functions of `item_records.c`. `mod_records_shared` cuts out the keys of the server (`price`, `shop`, `traffic`) and the sections that the server refuses.
+- `mod.ini` needs `format=2` (`MOD_FORMAT`), and `required` is `yes` or `no`. `min_api` is gone: `ModManifest` has `format` in its place, and `mod_manifest_problem` gives the text of a wrong value. The host finds the API that a mod needs from its files, and `HostMod.min_api` still holds it.
+- The folder `items/` is gone. A record is in a file of `content/`, and every section needs `type=item`, `bullet`, `vehicle`, `body` or `effect`.
+- In the offer request, the member `"items"` of `"kinds"` is now `"content"`. `ASSET_API` is 3, and a mod with a file of records needs a client of API 3.
+- `shop` is a list of labels: `overrosa:guns`, `overrosa:cars`, `overrosa:clothes` or a label of a building of a map. `building_shop_label` gives these labels. `traffic` is a weight from 0 to 100.
+- `host_refs_check` also writes the sections that a reader refuses into the warnings, for every type. It also names a bullet or an item that does not exist.
+- `content_limits.h` has `CONTENT_BULLET_TYPES_BASE` and `CONTENT_NEW_BULLET_TYPES`. `CONTENT_SHOP_LABEL_SIZE` is gone, because `shop` is a list now.
+
+What the server must do: take the new files, remove `content_file.c` and `content_file.h` from the build, and add the new files. Change the mods of the server to format 2. No packet changed.
+
+### Documents of a mod, and fixes in the game files (2026-12-24)
+
+- `CREDITS.txt`, `LICENSE.txt`, `README.md`, `icon.png` and `preview.png` at the top of a mod give no issue. The host does not offer them to a client.
+- The fixes in the files of the game server are in the base patches (`tools/export_base_patches.py`): a purchase that makes no item or no car costs nothing, a team mission after slot 7 is not sent (the event has 3 bits for the slot), the loops over the objects read the whole table, an item of a mod stays with its player between two rounds, and a car of a mod with fewer than 4 wheels drives its last wheels.
+
+What the server must do: take the files. No call and no packet changed.
+
 ### Named groups of parts, and the default body (2026-12-22)
 
 These change a packet, a chunk and a call that no release has, so `WIRE_API` stays 3.
@@ -128,3 +227,13 @@ What the server must do: copy the new files, build with `SR_OVERROSA_TABLES` if 
 - New chunk `SPRG` (spring bones) in `media_check.c`, and `src/common/skin_spring.c`. The client runs it. A host needs only the check, which `media_check_csm` does. An older reader skips the chunk.
 - New optional chunk `SPLM` (2026-12-19): one angle in degrees for each chain of SPRG (0 for the default of 70, else 5 to 120), the largest turn of the chain from its rest shape. `media_check_csm` checks it (it needs SPRG and the same chain count). An older reader skips it, and the wire protocol does not change. `tools/skin_spring.py` removes an old SPLM when it writes new chains.
 - SPRG holds up to 64 chains and up to 32 colliders (spheres fixed to joints). Each chain has a mask of the colliders that it hits. `tools/skin_spring.py` writes it, from VRM data or from a small text file. The client limits the turn of a segment to 70 degrees from rest. This is in the client only, so the chunk keeps its layout.
+
+## S6b: effects, events and points
+
+- A new record type: `type=effect` in a file of `content/`. New files in `src/common`: `effect_records.c`, `effect_catalog.c` and `entity_look.c`, each with its header. `content_file.c` needs `effect_records.c`, and `item_records.c` needs `entity_look.c`.
+- An item record takes two families of keys in place of single keys: `on_<event>=<effect>` and `point.<name>=x, y, z`. These keys are gone: `muzzle`, `grip`, `sound_fire`. Use `point.muzzle`, `point.grip` and `on_fire`. `ItemRecord` has the field `look` (`EntityLook`) in place of the old fields.
+- A host does not play an effect. It checks the records and offers the file. No packet changes: the client finds the effect from the events that the server sends today.
+- A game server that simulates the items must put a magazine at `mount.magazine` of its gun (before 2026-12-26 the key was `point.magazine`): see `item_follow` in `src/game/item_physics.c` and `item_mods_magazine`.
+- **Warnings.** `HostCatalog` has a new list: `warning_count` and `warnings`. `host_scan` fills it with each name in a record that leads to nothing (a sound, a texture, a model or an effect), through the new file `src/host/host_refs.c`. Nothing is left out because of a warning. A server prints the list in its log after the list `issues`. The new file also needs `item_catalog.c` and `vehicle_catalog.c`.
+- **New texts of the issues.** Every issue and warning about a mod has one form, and `src/common/mod_message.c` (new) makes it: `<mod>: <file>:<line>: [<section>] <key>: <problem>`, with only the parts that apply. A wrong value ends with `expected ...`. A wrong name ends with `did you mean "..."?` when a name is near. Print the text as it is. A host that searches for a part of an old text must change that search. `HOST_ISSUE_SIZE` is larger. `host_content_reason` (`host_catalog.h`) is `host_content_problem` with the line and the section of a bad record. `entity_look_read` writes its text to a buffer.
+- A host with the old files does not know the type and the keys and refuses them, so it needs the new files before it offers such a mod.

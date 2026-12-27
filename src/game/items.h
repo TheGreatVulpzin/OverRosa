@@ -49,6 +49,8 @@ void item_removeitemlink(uint32_t child, uint32_t parent);
 extern int sr_item_limit;
 uint32_t createitem(int type, const vec3 *pos, const vec3 *vel, const vec3 rot[3]);
 int linkitem(uint32_t item, uint32_t child, int human, int slot);
+/* A briefcase stays in a hand. */
+int item_fits_pocket(int type);
 void itemtimetolive(void);
 void deleteitem(int item);
 void itemsimulation(void);
@@ -56,8 +58,13 @@ void itemsimulation(void);
 /* item_types.c */
 void setupitemtypes(void);
 
+/* The place in the world of a point of an item. */
+void item_point(vec3 *out, const Item *it, const vec3 *point);
+
 /* item_logic.c */
 void itemweaponsimulation(int item);
+/* The load key with a gun that holds its own rounds: the ammo in the other hand goes in. Return 0 for any other gun. */
+int gun_load(int gun);
 void itemlogic(void);
 
 #endif /* SR_ITEMS_H */

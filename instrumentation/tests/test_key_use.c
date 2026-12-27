@@ -1,0 +1,410 @@
+/* Every key of a mod changes something in the game. A key that a reader takes and no code uses is a defect that no other test finds: the author
+ * writes it, and nothing happens.
+ *
+ * The test goes through the table of the keys (mod_keys.h). Each key has a row here with a value, and the section with the value must not give the
+ * same thing as the section with no value. An item, a bullet and a vehicle are compared in the tables of the game. A body and an effect are
+ * drawn by the client only, so they are compared in their record. A new key with no row here is an error. */
+#include <direct.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "sr_runtime.h"
+#include "sr_server.h"
+#include "platform.h"
+#include "action_records.h"
+#include "assets.h"
+#include "body_mods.h"
+#include "bullets.h"
+#include "effect_mods.h"
+#include "gun_rules.h"
+#include "item_mods.h"
+#include "items.h"
+#include "mod_files.h"
+#include "object_types.h"
+#include "vehicle_mods.h"
+
+void x87_init(void);
+int sv_record_memory_init(void);
+
+void *sr_import(const char *dll, const char *name) { return plat_lookup(dll, name, 0); }
+void *sr_import_ordinal(const char *dll, unsigned ordinal) { return plat_lookup(dll, NULL, ordinal); }
+void sv_log(const char *fmt, ...) { (void)fmt; }
+
+static int failures;
+
+static void fail(const char *type, const char *key, const char *why)
+{
+    printf("FAIL: type=%s %s: %s\n", type, key, why);
+    failures++;
+}
+
+/* "common" is in both sections. "before" is in the first one only, and "after" has the key with its value. */
+typedef struct Row {
+    const char *type, *key, *common, *before, *after;
+} Row;
+
+#define THING "mass=1\nsize=1,1,1\n"
+#define GUN THING "gun.bullet=overrosa:ak47_bullet\ngun.bullet_speed=2\n"
+#define ROUND "mass=0.01\ndrag=0.004\ncaliber=0.008\nlength=0.03\n"
+#define CAR "parent=overrosa:town\n"
+#define BODY "parent=overrosa:custom\nmass=50\np0=0,0,0,1\np1=1,0,0,1\np2=0,1,0,1\np3=0,0,1,1\nb0=0,1\nb1=0,2\nb2=0,3\nt0=0,1,2,1,0\n"
+#define PICTURE "texture=one\n"
+#define PIECE "model=one\n"
+#define HEAL "action=heal\namount=5\n"
+#define HURT "action=damage\ndamage=5\n"
+#define WAIT "action=wait\ntime=1s\n"
+#define LAUNCH "action=launch\nentity=overrosa:cash\n"
+
+static const Row rows[] = {
+    {"item", "title", THING, "", "title=Other\n"},
+    {"item", "mass", "size=1,1,1\n", "mass=1\n", "mass=2\n"},
+    {"item", "size", "mass=1\n", "size=1,1,1\n", "size=1,1,2\n"},
+    {"item", "model", THING, "", "model=one\n"},
+    {"item", "texture", THING, "", "texture=one\n"},
+    {"item", "hold_type", GUN, "", "hold_type=pistol\n"},
+    {"item", "ammo", THING, "", "ammo=7\n"},
+    {"item", "keep_when_empty", THING "ammo=7\n", "", "keep_when_empty=yes\n"},
+    {"item", "fits_in", THING, "", "fits_in=overrosa:ak47\n"},
+    {"item", "gun.bullet", THING, "", "gun.bullet=overrosa:ak47_bullet\n"},
+    {"item", "gun.bullet_speed", THING "gun.bullet=overrosa:ak47_bullet\n", "", "gun.bullet_speed=600m/s\n"},
+    {"item", "gun.fire_delay", GUN, "", "gun.fire_delay=6\n"},
+    {"item", "gun.spread", GUN, "", "gun.spread=0.1\n"},
+    {"item", "gun.recoil", GUN, "", "gun.recoil=3\n"},
+    {"item", "gun.bullet_origin", GUN, "", "gun.bullet_origin=muzzle\n"},
+    {"item", "gun.fire_mode", GUN, "", "gun.fire_mode=burst\n"},
+    {"item", "gun.trigger_delay", GUN, "", "gun.trigger_delay=9\n"},
+    {"item", "gun.burst_count", GUN, "", "gun.burst_count=5\n"},
+    {"item", "gun.burst_delay", GUN, "", "gun.burst_delay=9\n"},
+    {"item", "gun.pellets", GUN, "", "gun.pellets=8\n"},
+    {"item", "gun.spread_growth", GUN, "", "gun.spread_growth=0.1\n"},
+    {"item", "gun.spread_max", GUN, "", "gun.spread_max=0.2\n"},
+    {"item", "gun.spread_recovery", GUN, "", "gun.spread_recovery=0.5\n"},
+    {"item", "gun.moving_spread_scale", GUN, "", "gun.moving_spread_scale=3\n"},
+    {"item", "gun.recoil_up", GUN, "", "gun.recoil_up=1\n"},
+    {"item", "gun.recoil_side", GUN, "", "gun.recoil_side=1\n"},
+    {"item", "gun.ammo_source", GUN, "", "gun.ammo_source=none\n"},
+    {"item", "gun.capacity", GUN, "", "gun.capacity=6\n"},
+    {"item", "gun.ammo_item", GUN, "", "gun.ammo_item=overrosa:cash\n"},
+    {"item", "gun.reload_time", GUN, "", "gun.reload_time=1s\n"},
+    {"item", "gun.reload_count", GUN, "", "gun.reload_count=1\n"},
+    {"item", "gun.reload_cancel", GUN, "", "gun.reload_cancel=fire\n"},
+    {"item", "gun.show_ammo", GUN, "", "gun.show_ammo=yes\n"},
+    {"item", "gun.loaded_text", GUN, "", "gun.loaded_text=ready\n"},
+    {"item", "gun.empty_text", GUN, "", "gun.empty_text=none\n"},
+    {"item", "mount.<name>", GUN, "", "mount.magazine=0,0.1,0\n"},
+    {"item", "<event>_effect", GUN, "", "fire_effect=overrosa:casing\n"},
+    {"item", "<event>_action", THING, "", "use_action=heal\n"},
+    {"item", "point.<name>", THING, "", "point.grip=0,0.1,0\n"},
+    {"item", "price", THING, "", "price=9\n"},
+    {"item", "shop", THING, "", "shop=toy_store\n"},
+    {"bullet", "mass", "drag=0.004\ncaliber=0.008\nlength=0.03\n", "mass=0.01\n", "mass=9g\n"},
+    {"bullet", "drag", "mass=0.01\ncaliber=0.008\nlength=0.03\n", "drag=0.004\n", "drag=0.005\n"},
+    {"bullet", "caliber", "mass=0.01\ndrag=0.004\nlength=0.03\n", "caliber=0.008\n", "caliber=0.009\n"},
+    {"bullet", "length", "mass=0.01\ndrag=0.004\ncaliber=0.008\n", "length=0.03\n", "length=4cm\n"},
+    {"bullet", "damage_scale", ROUND, "", "damage_scale=2\n"},
+    {"bullet", "damage_scale.head", ROUND, "", "damage_scale.head=2\n"},
+    {"bullet", "damage_scale.torso", ROUND, "", "damage_scale.torso=2\n"},
+    {"bullet", "damage_scale.arm", ROUND, "", "damage_scale.arm=2\n"},
+    {"bullet", "damage_scale.leg", ROUND, "", "damage_scale.leg=2\n"},
+    {"bullet", "damage_scale.vehicle", ROUND, "", "damage_scale.vehicle=2\n"},
+    {"bullet", "stun", ROUND, "", "stun=9\n"},
+    {"bullet", "bleed_chance", ROUND, "", "bleed_chance=0\n"},
+    {"bullet", "push", ROUND, "", "push=2\n"},
+    {"bullet", "gravity", ROUND, "", "gravity=0\n"},
+    {"bullet", "lifetime", ROUND, "", "lifetime=1s\n"},
+    {"bullet", "<event>_effect", ROUND, "", "hit_effect=overrosa:smoke\n"},
+    {"bullet", "<event>_action", ROUND, "", "hit_action=boom\n"},
+    {"bullet", "point.<name>", ROUND, "", "point.tip=0,0.1,0\n"},
+    {"vehicle", "parent", "", "parent=overrosa:town\n", "parent=overrosa:van\n"},
+    {"vehicle", "title", CAR, "", "title=Other\n"},
+    {"vehicle", "mass", CAR, "", "mass=2000\n"},
+    {"vehicle", "scale", CAR, "", "scale=1,1,1.5\n"},
+    {"vehicle", "size", CAR, "", "size=2,1.2,6\n"},
+    {"vehicle", "cabin", CAR, "", "cabin=5\n"},
+    {"vehicle", "body", CAR, "", "body=2\n"},
+    {"vehicle", "model", CAR, "", "model=one\n"},
+    {"vehicle", "texture", CAR, "", "texture=one\n"},
+    {"vehicle", "axle_front", CAR, "", "axle_front=0.4\n"},
+    {"vehicle", "axle_rear", CAR, "", "axle_rear=0.4\n"},
+    {"vehicle", "axle_width", BODY, "", "axle_width=2\n"},
+    {"vehicle", "wheelbase", BODY, "", "wheelbase=5\n"},
+    {"vehicle", "frame", BODY "p4=1,1,1,1\n", "", "frame=4\n"},
+    {"vehicle", "state", BODY, "", "state=1\n"},
+    {"vehicle", "p<n>", BODY, "", "p4=1,1,1,1\n"},
+    {"vehicle", "b<n>", BODY, "", "b3=1,2\n"},
+    {"vehicle", "f<n>", BODY, "", "f1=0,1,2,3,1,0\n"},
+    {"vehicle", "t<n>", BODY, "", "t1=1,2,3,1,0\n"},
+    {"vehicle", "w<n>", BODY, "", "w0=0,1,0.5,0.4,20,0\n"},
+    {"vehicle", "s<n>", BODY, "", "s0=0,1,0\n"},
+    {"vehicle", "traffic", CAR, "", "traffic=5\n"},
+    {"vehicle", "drive.power", CAR, "", "drive.power=2.5\n"},
+    {"vehicle", "wheel.model", CAR, "", "wheel.model=one\n"},
+    {"vehicle", "wheel.texture", CAR, "", "wheel.texture=one\n"},
+    {"vehicle", "wheel.mass", CAR, "", "wheel.mass=33\n"},
+    {"vehicle", "wheel.radius", CAR, "", "wheel.radius=0.6\n"},
+    {"vehicle", "wheel.ride_height", CAR, "", "wheel.ride_height=0.3\n"},
+    {"vehicle", "price", CAR, "", "price=9\n"},
+    {"vehicle", "shop", CAR, "", "shop=toy_store\n"},
+    {"body", "model", "", "model=one\n", "model=two\n"},
+    {"body", "applies_to", PIECE, "", "applies_to=prop\n"},
+    {"body", "default", PIECE, "", "default=yes\n"},
+    {"body", "group.<name>", PIECE, "", "group.hair=long:1,none\n"},
+    {"body", "hit_mode", PIECE, "", "hit_mode=model\n"},
+    {"body", "hit<n>", PIECE "hit_mode=manual\nhit1=0.1\n", "", "hit0=20cm\n"},
+    {"body", "first_person", PIECE, "", "first_person=arms\n"},
+    {"body", "hands", PIECE, "", "hands=fit\n"},
+    {"body", "shoulder", PIECE, "", "shoulder=0.5\n"},
+    {"body", "scale", PIECE, "", "scale=1.2\n"},
+    {"body", "skinning", PIECE, "", "skinning=dual\n"},
+    {"effect", "sound", PICTURE, "", "sound=one\n"},
+    {"effect", "sound_volume", PICTURE, "", "sound_volume=2\n"},
+    {"effect", "sound_pitch", PICTURE, "", "sound_pitch=2\n"},
+    {"effect", "sound_pitch_spread", PICTURE, "", "sound_pitch_spread=0.5\n"},
+    {"effect", "texture", "sound=one\n", "", "texture=one\n"},
+    {"effect", "model", "sound=one\n", "", "model=overrosa:casing\n"},
+    {"effect", "count", PICTURE, "", "count=3\n"},
+    {"effect", "lifetime", PICTURE, "", "lifetime=2s\n"},
+    {"effect", "size", PICTURE, "", "size=1m\n"},
+    {"effect", "end_size", PICTURE, "", "end_size=2\n"},
+    {"effect", "fade", PICTURE, "", "fade=yes\n"},
+    {"effect", "glow", PICTURE, "", "glow=no\n"},
+    {"effect", "follow", PICTURE, "", "follow=no\n"},
+    {"effect", "color", PICTURE, "", "color=1,0,0\n"},
+    {"effect", "velocity", PICTURE, "", "velocity=0,6m/s,0\n"},
+    {"effect", "spread", PICTURE, "", "spread=1m/s\n"},
+    {"effect", "gravity", PICTURE, "", "gravity=1\n"},
+    {"effect", "attach_point", PICTURE, "", "attach_point=muzzle\n"},
+    {"effect", "sub_effects", PICTURE, "", "sub_effects=overrosa:casing\n"},
+    {"effect", "land_effect", PIECE, "", "land_effect=overrosa:casing_land\n"},
+    {"effect", "end_effect", PICTURE, "", "end_effect=overrosa:casing_land\n"},
+    {"action", "action", "amount=5\n", "action=heal\n", "action=money\n"},
+    {"action", "target", HEAL, "", "target=other\n"},
+    {"action", "condition", HEAL, "", "condition=bleeding\n"},
+    {"action", "price", HEAL, "", "price=5\n"},
+    {"action", "consume", HEAL, "", "consume=yes\n"},
+    {"action", "cooldown", HEAL, "", "cooldown=2s\n"},
+    {"action", "chance", HEAL, "", "chance=0.5\n"},
+    {"action", "repeat_count", HEAL, "", "repeat_count=3\n"},
+    {"action", "repeat_delay", HEAL "repeat_count=3\n", "", "repeat_delay=5s\n"},
+    {"action", "effect", HEAL, "", "effect=overrosa:smoke\n"},
+    {"action", "message", HEAL, "", "message=Hello\n"},
+    {"action", "next", HEAL, "", "next=thing\n"},
+    {"action", "fail_action", HEAL, "", "fail_action=thing\n"},
+    {"action", "fail_effect", HEAL, "", "fail_effect=overrosa:smoke\n"},
+    {"action", "range", HEAL "target=aim\n", "", "range=9m\n"},
+    {"action", "radius", HEAL "target=nearby\n", "", "radius=9m\n"},
+    {"action", "amount", "action=heal\nstop_bleeding=yes\n", "", "amount=5\n"},
+    {"action", "stop_bleeding", HEAL, "", "stop_bleeding=yes\n"},
+    {"action", "revive", HEAL, "", "revive=yes\n"},
+    {"action", "damage", "action=damage\ndamage.head=1\n", "", "damage=5\n"},
+    {"action", "damage.head", HURT, "", "damage.head=7\n"},
+    {"action", "damage.torso", HURT, "", "damage.torso=7\n"},
+    {"action", "damage.arm", HURT, "", "damage.arm=7\n"},
+    {"action", "damage.leg", HURT, "", "damage.leg=7\n"},
+    {"action", "damage.vehicle", HURT, "", "damage.vehicle=7\n"},
+    {"action", "bleed_chance", HURT, "", "bleed_chance=1\n"},
+    {"action", "stun", HURT, "", "stun=3\n"},
+    {"action", "push", HURT, "", "push=3m/s\n"},
+    {"action", "entity", "action=remove\n", "", "entity=overrosa:cash\n"},
+    {"action", "count", LAUNCH, "", "count=3\n"},
+    {"action", "speed", LAUNCH, "", "speed=9m/s\n"},
+    {"action", "spread", LAUNCH, "", "spread=0.2\n"},
+    {"action", "time", "action=wait\nend_condition=on_foot\n", "", "time=2s\n"},
+    {"action", "progress_text", WAIT, "", "progress_text=Wait\n"},
+    {"action", "end_condition", WAIT, "", "end_condition=on_foot\n"},
+    {"action", "cancel_events", WAIT, "", "cancel_events=hurt, move\n"},
+    {"action", "cancel_action", WAIT, "", "cancel_action=thing\n"},
+    {"action", "cancel_effect", WAIT, "", "cancel_effect=overrosa:smoke\n"},
+};
+
+static void write_file(const char *path, const char *text)
+{
+    FILE *f = fopen(path, "wb");
+
+    if (f != NULL) {
+        fputs(text, f);
+        fclose(f);
+    }
+}
+
+/* What one section makes of the game. */
+typedef struct Picture {
+    size_t used;
+    unsigned char bytes[sizeof(ObjectType) + sizeof(BodyRecord) + sizeof(EffectRecord) + 4096];
+} Picture;
+
+static void add(Picture *p, const void *bytes, size_t size)
+{
+    if (p->used + size <= sizeof p->bytes) {
+        memcpy(p->bytes + p->used, bytes, size);
+        p->used += size;
+    }
+}
+
+static void add_number(Picture *p, int number)
+{
+    add(p, &number, sizeof number);
+}
+
+/* The action of an event. A number of an action is only in actions.c, so the name counts. test_actions.c runs them. */
+static void add_action(Picture *p, const EntityLook *look, const char *event)
+{
+    const char *name = entity_look_action(look, event);
+
+    if (name != NULL)
+        add(p, name, strlen(name));
+}
+
+static int take_action(Picture *p)
+{
+    static struct {
+        char mod[MOD_NAME_SIZE];
+        ActionRecord record;
+    } entries[ACTION_MAX];
+    static char issues[MOD_TABLE_ISSUES][MOD_TABLE_ISSUE_SIZE];
+    ModTable table = {0};
+    size_t length;
+    const char *text = mod_files_records(&length);
+
+    memset(entries, 0, sizeof entries);
+    table.type = &mod_type_action;
+    table.entries = entries;
+    table.entry_size = sizeof entries[0];
+    table.record_at = (size_t)((char *)&entries[0].record - (char *)&entries[0]);
+    table.issues = issues;
+    mod_table_read(&table, text, length);
+    add(p, &entries[0].record, sizeof entries[0].record);
+    return table.count;
+}
+
+/* Read a section into the game and take what it made. Return 0 when the reader refuses it. */
+static int take(Picture *p, const char *type, const char *common, const char *more)
+{
+    static char text[4096];
+    const char *ids[1] = {"keys"};
+    int count = 0;
+
+    memset(p, 0, sizeof *p);
+    snprintf(text, sizeof text, "[thing]\ntype=%s\n%s%s", type, common, more);
+    write_file("overrosa/mods/keys/content/all.ini", text);
+    /* The game reads the files again only when the mods are set. */
+    asset_mods_set(ids, 1);
+    if (strcmp(type, "item") == 0 || strcmp(type, "bullet") == 0) {
+        count = item_mods_reload();
+        effect_mods_reload();
+        if (strcmp(type, "bullet") == 0) {
+            count = item_mods_bullets()->count;
+            add(p, bullettype_get(CONTENT_BULLET_TYPES_BASE), sizeof(BulletType));
+            add(p, bullet_rules(CONTENT_BULLET_TYPES_BASE), sizeof(BulletRules));
+            if (count == 1) {
+                const EntityLook *look = &item_mods_bullets()->entries[0].record.look;
+
+                add_number(p, effect_mods_bullet_event(CONTENT_BULLET_TYPES_BASE, "hit"));
+                add_action(p, look, "hit");
+                add_number(p, entity_look_point(look, "tip") != NULL);
+            }
+        } else if (count == 1) {
+            const int number = CONTENT_ITEM_TYPES_BASE;
+
+            add(p, &sr_itemtypes[number], sizeof sr_itemtypes[number]);
+            add(p, gun_rules(number), sizeof(GunRules));
+            if (item_mods_magazine(number) != NULL)
+                add(p, item_mods_magazine(number), sizeof(vec3));
+            add_number(p, item_mods_model(number));
+            add_number(p, item_mods_texture(number));
+            add_number(p, effect_mods_item_event(number, "fire"));
+            add_number(p, item_mods_entry(number)->record.keep_when_empty);
+            add_action(p, &item_mods_entry(number)->record.look, "use");
+            add_number(p, mod_sale_in(&item_mods_entry(number)->record.sale, "toy_store"));
+        }
+    } else if (strcmp(type, "vehicle") == 0) {
+        const int number = CONTENT_OBJECT_TYPES_BASE;
+
+        count = vehicle_mods_reload();
+        if (count == 1) {
+            add(p, &sr_objecttypes[number], sizeof sr_objecttypes[number]);
+            add_number(p, vehicle_mods_model(number));
+            add_number(p, vehicle_mods_texture(number));
+            add_number(p, vehicle_mods_wheel_model(number));
+            add_number(p, vehicle_mods_wheel_texture(number));
+            add_number(p, vehicle_mods_traffic_count());
+            add_number(p, mod_sale_in(&vehicle_mods_catalog()->entries[0].record.sale, "toy_store"));
+        }
+    } else if (strcmp(type, "body") == 0) {
+        count = body_mods_reload(1);
+        add(p, &body_mods_catalog()->entries[0].record, sizeof(BodyRecord));
+    } else if (strcmp(type, "effect") == 0) {
+        count = effect_mods_reload();
+        add(p, &effect_mods_catalog()->entries[0].record, sizeof(EffectRecord));
+    } else if (strcmp(type, "action") == 0) {
+        count = take_action(p);
+    }
+    return count == 1;
+}
+
+static const Row *row_of(const char *type, const char *key)
+{
+    size_t i;
+
+    for (i = 0; i < sizeof rows / sizeof rows[0]; i++)
+        if (strcmp(rows[i].type, type) == 0 && strcmp(rows[i].key, key) == 0)
+            return &rows[i];
+    return NULL;
+}
+
+static void check_key(const char *type, const char *key)
+{
+    static Picture before, again, after;
+    const Row *row = row_of(type, key);
+
+    if (row == NULL) {
+        fail(type, key, "no row in this test, add one with a value");
+        return;
+    }
+    if (!take(&before, type, row->common, row->before) || !take(&again, type, row->common, row->before))
+        fail(type, key, "the section with no value is refused");
+    else if (memcmp(&before, &again, sizeof before) != 0)
+        fail(type, key, "the same section gives two results");
+    else if (!take(&after, type, row->common, row->after))
+        fail(type, key, "the section with the value is refused");
+    else if (memcmp(&before, &after, sizeof before) == 0)
+        fail(type, key, "the value changes nothing");
+}
+
+int main(void)
+{
+    const char *ids[1] = {"keys"};
+    int t, k, count = 0;
+
+    if (!sv_record_memory_init())
+        return 1;
+    x87_init();
+    sr_server = 1;
+    _mkdir("build");
+    _mkdir("build/key_use_test");
+    if (_chdir("build/key_use_test") != 0)
+        return 1;
+    _mkdir("overrosa");
+    _mkdir("overrosa/mods");
+    _mkdir("overrosa/mods/keys");
+    _mkdir("overrosa/mods/keys/content");
+    _mkdir("overrosa/mods/keys/model");
+    _mkdir("overrosa/mods/keys/texture");
+    write_file("overrosa/mods/keys/mod.ini", "id=keys\nname=Keys\nversion=1\nformat=2\nrequired=yes\n");
+    write_file("overrosa/mods/keys/content/all.ini", "[thing]\ntype=item\n" THING);
+    write_file("overrosa/mods/keys/model/one.csm", "x");
+    write_file("overrosa/mods/keys/texture/one.png", "x");
+    setupobjecttypes();
+    setupbullettypes();
+    setupitemtypes();
+    if (asset_mods_set(ids, 1) != 1)
+        fail("", "mod", "the mod of the test does not load");
+    for (t = 0; t < mod_type_count(); t++)
+        for (k = 0; k < mod_key_count(mod_type_at(t)); k++, count++)
+            check_key(mod_type_at(t)->name, mod_key_at(mod_type_at(t), k, NULL)->name);
+    if (count != (int)(sizeof rows / sizeof rows[0]))
+        fail("", "rows", "a row names a key that is gone");
+    printf("%d keys, %d failures\n", count, failures);
+    return failures != 0;
+}

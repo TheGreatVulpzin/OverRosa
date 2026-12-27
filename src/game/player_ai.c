@@ -6,6 +6,7 @@
 
 #include "ai_car.h"
 #include "collide.h"
+#include "gun_rules.h"
 #include "random.h"
 #include "sr_math.h"
 #include "sr_os.h"
@@ -142,11 +143,11 @@ static void reload_bot(Player *p, Human *h)
                 int slot;
                 for (slot = 3; slot < 7; ++slot)
                     if (h->inventory[slot].count > 0 &&
-                        sr_itemtypes[sr_items[h->inventory[slot].items[0]].type].fits_in[g->type])
+                        gun_takes(g->type, sr_items[h->inventory[slot].items[0]].type))
                         p->input_buttons |= (0x80u << (slot - 3)) | 0x10u;
             }
         } else if ((os_rand() & 31) == 0) {
-            p->input_buttons |= sr_items[h->inventory[1].items[0]].ammo < 1 ? 0x30u : 0x1010u;
+            p->input_buttons |= gun_item_rounds(&sr_items[h->inventory[1].items[0]]) < 1 ? 0x30u : 0x1010u;
         }
     } else if ((os_rand() & 31) == 0) {
         p->input_buttons |= sr_items[g->children[0]].ammo > 0 ? 0x1000u : 0x1010u;

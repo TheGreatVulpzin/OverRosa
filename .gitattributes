@@ -4,3 +4,5 @@
 *.dll binary
 *.exe binary
 *.png binary
+*.wav binary
+*.glb binary

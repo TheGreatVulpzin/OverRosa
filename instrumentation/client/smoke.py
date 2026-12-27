@@ -47,7 +47,7 @@ def write_game_server_mods(folder, game_folder=None, world=False, registry=False
             target = mods / mod_id / path
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
-        (mods / mod_id / "mod.ini").write_text(f"id={mod_id}\nname={name}\nversion=1.0\nmin_api=1\nrequired={required}\n", encoding="ascii")
+        (mods / mod_id / "mod.ini").write_text(f"id={mod_id}\nname={name}\nversion=1.0\nformat=2\nrequired={'yes' if required else 'no'}\n", encoding="ascii")
     if world:
         # A map mod: its city has fewer buildings than the city of the game. The server loads it, and a client that
         # takes the offer loads the same file.
@@ -55,7 +55,7 @@ def write_game_server_mods(folder, game_folder=None, world=False, registry=False
         target = mods / "smoke.map/data/city.sbc"
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(city)
-        (mods / "smoke.map/mod.ini").write_text("id=smoke.map\nname=Smoke Map\nversion=1.0\nmin_api=1\nrequired=1\n", encoding="ascii")
+        (mods / "smoke.map/mod.ini").write_text("id=smoke.map\nname=Smoke Map\nversion=1.0\nformat=2\nrequired=yes\n", encoding="ascii")
     if registry:
         files = {"sound/smoke_bell.wav": wav_file(0.5), "texture/smoke_flag.png": png_file(32, 32, (220, 40, 40))}
         for path, data in files.items():
@@ -63,20 +63,29 @@ def write_game_server_mods(folder, game_folder=None, world=False, registry=False
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
         # A record of an item type is a world file, so the mod is required (slice S3). The price is a field of the server: the
-        # client must not get it.
-        target = mods / "smoke.reg/items/smoke_guns.ini"
+        # client must not get it. The files load in the order of their names, so the guns get the first item numbers.
+        target = mods / "smoke.reg/content/smoke_guns.ini"
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text("[smoke_gun]\ntitle=Smoke Gun\nmass=2.5\nsize=0.0625,0.09375,0.625\ngun=1\nfire_delay=9\n"
-                          "bullet_speed=10\nammo=25\nprice=777\nsound_fire=smoke_bell\ntexture=smoke_flag\n"
-                          "[smoke_gun_mag]\nmass=0.5\nsize=0.0625,0.125,0.25\nammo=25\nfits_in=smoke_gun, AK-47\n", encoding="ascii")
-        # The files of content/ hold sections of more than one type (slice S4): a car and an item.
-        target = mods / "smoke.reg/content/smoke_cars.ini"
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text("[smoke_car]\ntype=vehicle\nbase=metro\ntitle=Smoke Car\nmass=650\nscale=1,1,1.25\nwheel_radius=0.45\ntexture=smoke_flag\nprice=555\nshop=1\n"
+        target.write_text("[smoke_gun]\ntype=item\ntitle=Smoke Gun\nmass=2.5\nsize=0.0625,0.09375,0.625\ngun.bullet=overrosa:ak47_bullet\n"
+                          "gun.fire_delay=9\ngun.bullet_speed=10\nammo=25\nprice=777\nfire_effect=smoke_shot\nload_effect=none\n"
+                          "texture=smoke_flag\n"
+                          "[smoke_gun_mag]\ntype=item\nmass=0.5\nsize=0.0625,0.125,0.25\nammo=25\nfits_in=smoke_gun, overrosa:ak47\n",
+                          encoding="ascii")
+        # A file of content/ holds sections of more than one type (slice S4): a car, an effect and an item.
+        target = mods / "smoke.reg/content/smoke_mixed.ini"
+        target.write_text("[smoke_car]\ntype=vehicle\nparent=overrosa:metro\ntitle=Smoke Car\nmass=650\nscale=1,1,1.25\nwheel.radius=0.45\n"
+                          "texture=smoke_flag\nprice=555\nshop=overrosa:cars\n"
+                          "[smoke_shot]\ntype=effect\nsound=smoke_bell\nsub_effects=overrosa:flash\n"
                           "[smoke_knife]\ntype=item\nmass=0.4\nsize=0.05,0.02,0.2\nprice=15\n"
-                          "[smoke_wedge]\ntype=vehicle\nbase=custom\ntitle=Smoke Wedge\nmass=20\nframe=4\np0=0,0,0,1\np1=1,0,0,1\np2=0,1,0,1\np3=0,0,1,1\n"
+                          "[smoke_patch]\ntype=patch\npatch=overrosa:ak47\ngun.fire_delay=6\nprice*=2\n"
+                          "[smoke_town]\ntype=patch\npatch=overrosa:town\nmass*=2\n"
+                          "[smoke_gold]\ntype=item\nparent=overrosa:9mm\ntitle=Smoke Gold\ngun.fire_delay=$gold_delay\n"
+                          "[smoke_wedge]\ntype=vehicle\nparent=overrosa:custom\ntitle=Smoke Wedge\nmass=20\nframe=4\np0=0,0,0,1\np1=1,0,0,1\np2=0,1,0,1\np3=0,0,1,1\n"
                           "b0=0,1\nb1=0,2\nb2=0,3\nb3=1,2\nb4=1,3\nb5=2,3\nt0=0,1,2,1,0\nt1=0,1,3,1,0\nt2=0,2,3,1,0\nt3=1,2,3,1,0\n", encoding="ascii")
-        (mods / "smoke.reg/mod.ini").write_text("id=smoke.reg\nname=Smoke Registry\nversion=1.0\nmin_api=1\nrequired=1\n", encoding="ascii")
+        (mods / "smoke.reg/mod.ini").write_text("id=smoke.reg\nname=Smoke Registry\nversion=1.0\nformat=2\nrequired=yes\n"
+                                                "[option.gold_delay]\ntitle=Delay of the gold gun\nkind=int\ndefault=5\nmin=1\nmax=60\n", encoding="ascii")
+        # The owner of the server changes the option, and the client must get this value. The second line gives a warning in the log.
+        (folder / "overrosa/mod_options.ini").write_text("[smoke.reg]\ngold_delay=21\ngold_dela=3\n", encoding="ascii")
         (folder / "overrosa/host.ini").write_text("welcome_sound=smoke.reg:smoke_bell\nwelcome_message=Welcome to the smoke test\n"
                                                   "welcome_icon=smoke.reg:smoke_flag\nwelcome_scene=1\n", encoding="ascii")
     (folder / "overrosa/motd.txt").write_text("Welcome to the game server of the smoke test.\n", encoding="ascii")
@@ -158,7 +167,7 @@ def start_overrosa_host(policy, with_mods=True, with_urls=False, many=False, tam
             target = mods / mod_id / path
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
-        text = f"id={mod_id}\nname={name}\nversion=1.0\nmin_api=1\nrequired={required}\n"
+        text = f"id={mod_id}\nname={name}\nversion=1.0\nformat=2\nrequired={'yes' if required else 'no'}\n"
         (mods / mod_id / "mod.ini").write_text(text, encoding="ascii")
         if with_urls and mod_id == "smoke.look":
             (mods / mod_id / "urls.txt").write_text("sound/shot.wav https://untrusted.example/shot.wav\n", encoding="ascii")
@@ -205,7 +214,7 @@ def make_local_mods(folder):
         target = mods / mod_id / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
-        (mods / mod_id / "mod.ini").write_text(f"id={mod_id}\nname={name}\nversion=1.0\nmin_api=1\n", encoding="ascii")
+        (mods / mod_id / "mod.ini").write_text(f"id={mod_id}\nname={name}\nversion=1.0\nformat=2\n", encoding="ascii")
     scripts = mods / "smoke.scripted/scripts"
     scripts.mkdir(parents=True, exist_ok=True)
     (scripts / "main.lua").write_text("print(1)\n", encoding="ascii")
@@ -337,7 +346,7 @@ def make_blockparts_mod(folder):
             continue
         struct.pack_into("<I", block, 0, 3)
         (mod / "data/block" / source.name).write_bytes(bytes(block) + b"MESH" + struct.pack("<I", len(chunk)) + chunk)
-    (mod / "mod.ini").write_text("id=smoke.blk\nname=Smoke Block\nversion=1.0\nmin_api=2\n", encoding="ascii")
+    (mod / "mod.ini").write_text("id=smoke.blk\nname=Smoke Block\nversion=1.0\nformat=2\n", encoding="ascii")
     (mods / "active.txt").write_text("smoke.blk\n", encoding="ascii")
 
 

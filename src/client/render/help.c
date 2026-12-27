@@ -5,7 +5,10 @@
 #include "client.h"
 #include "input/bindings.h"
 #include "render/text.h"
+#include "gun_rules.h"
+#include "options.h"
 #include "sr_runtime.h"
+#include "system_libs.h"
 #include "render/world_view.h"
 
 #define g_view_player cl_data_audio_camera.player
@@ -25,9 +28,40 @@ enum {
     HUD_STATE_NONE = 0
 };
 
+#define HELP_HINT "Press F1 to toggle help"
+
 /* Write one help line at a row. The names of the keys go after the row. */
 #define help_line(text, y, ...) \
     drawtext(text, (float)HELP_X, y, (float)HELP_SIZE, HELP_FLAGS, 1.0f, 1.0f, 1.0f, 1.0f, ##__VA_ARGS__)
+
+#ifdef SR_CLIENT_NATIVE
+#define HINT_MS 60000u
+#define FRAME_MS_MAX 250u /* a longer gap is a load or a menu, and not play */
+
+int cl_help_hint_shown = 1;
+
+void help_hint_end(void)
+{
+    if (cl_help_hint_shown == 1)
+        return;
+    cl_help_hint_shown = 1;
+    loadsaveoptions(1);
+}
+
+void help_hint_draw(void)
+{
+    static uint32_t last_ms, seen_ms;
+    const uint32_t now = SDL_GetTicks(), gap = now - last_ms;
+
+    last_ms = now;
+    if (cl_help_hint_shown == 1 || g_view_player == NO_HUMAN)
+        return;
+    help_line(HELP_HINT, (float)HELP_FIRST_Y);
+    seen_ms += gap < FRAME_MS_MAX ? gap : FRAME_MS_MAX;
+    if (seen_ms >= HINT_MS)
+        help_hint_end();
+}
+#endif
 
 /* Tell if the item is a gun. */
 static int item_is_gun(int item)
@@ -41,9 +75,12 @@ static float gun_lines(const Human *body, const Player *player, float y)
 {
     int right_item = body->inventory[0].items[0];
     int left_item = body->inventory[1].items[0];
-    int right_state = player->hud_inventory[0].items[0] >> HUD_STATE_SHIFT;
+    int right_state = gun_hud_plain(sr_items[right_item].type, player->hud_inventory[0].items[0] >> HUD_STATE_SHIFT);
     int left_state = player->hud_inventory[1].items[0] >> HUD_STATE_SHIFT;
 
+    /* The lines are about a magazine. */
+    if (gun_rules(sr_items[right_item].type)->ammo_source != GUN_AMMO_MAGAZINE)
+        return y;
     if (body->inventory[1].count < 1) {
         if (right_state == HUD_STATE_LOADED) {
             help_line("Press /s+/s to unload magazine", y, binding_name(ACTION_OTHER_HAND), binding_name(ACTION_RELOAD));
@@ -53,7 +90,7 @@ static float gun_lines(const Human *body, const Player *player, float y)
             help_line("Press /s+/s-/s to put a magazine in your left hand", y, binding_name(ACTION_OTHER_HAND), binding_name(ACTION_SLOT_2), binding_name(ACTION_SLOT_5));
             y = (float)(y + HELP_LINE);
         }
-    } else if (sr_items[left_item].type - 1 == sr_items[right_item].type) {
+    } else if (gun_takes(sr_items[right_item].type, sr_items[left_item].type)) {
         if (right_state < 1) {
             if (left_state < 1)
                 help_line("Press /s+/s to drop empty magazine", y, binding_name(ACTION_OTHER_HAND), binding_name(ACTION_DROP));
@@ -87,7 +124,7 @@ void __cdecl drawhelp(void)
     if (player == NO_HUMAN)
         return;
     human = sr_players[player].human_id;
-    help_line("Press F1 to toggle help", (float)HELP_FIRST_Y);
+    help_line(HELP_HINT, (float)HELP_FIRST_Y);
     y = (float)HELP_SECOND_Y;
     if (human == NO_HUMAN)
         return;

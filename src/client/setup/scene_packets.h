@@ -16,7 +16,7 @@ typedef struct SceneStamp {
     WireGamePoint point;
 } SceneStamp;
 
-void scene_effect(const WireEffect *effect);
+void scene_effect(const WireEffect *effect, const SceneStamp *stamp);
 void scene_appearance(const WireAppearance *appearance, const SceneStamp *stamp);
 void scene_camera(const WireCamera *camera);
 void scene_world(const WireWorld *world);

@@ -531,7 +531,7 @@ int skin_body_load_catalog(const BodyCatalog *catalog)
         const BodyCatalogEntry *entry = body_catalog_find(catalog, BODY_FOR_HUMAN, number);
 
         if (entry == NULL)
-            break;
+            continue;
         body_load(number, entry->record.model, &entry->record);
     }
     return g.count;

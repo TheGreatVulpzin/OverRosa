@@ -46,6 +46,9 @@ int main(int argc, char **argv)
     SetUnhandledExceptionFilter(report_crash);
 #endif
     int a, seeds = argc - 2;
+    /* FUZZ_SEED gives other mutations, so more than one run can work at the same time. */
+    if (getenv("FUZZ_SEED") != NULL)
+        state ^= (uint64_t)strtoul(getenv("FUZZ_SEED"), NULL, 10) * 0x9E3779B97F4A7C15ull;
     uint8_t *buf[64];
     size_t len[64];
 

@@ -11,8 +11,11 @@
 
 #include <string.h>
 
+#include "actions.h"
 #include "events.h"
+#include "gun_rules.h"
 #include "sr_runtime.h"
+#include "vectors.h"
 
 #define MAX_ITEMS SR_ITEM_CAPACITY
 #define NO_LIMIT 0xffff /* time_to_live of an item that stays */
@@ -28,6 +31,14 @@ int sr_item_limit = SR_ITEM_NARROW;
 
 /* The shift of the bill at index i (3 bits each): (i * 3) & 31. */
 #define BILL_SHIFT(i) ((uint32_t)((i) * 3) & 31)
+
+void item_point(vec3 *out, const Item *it, const vec3 *point)
+{
+    *out = it->pos;
+    scaleaddvectors(out, out, &it->rot[0], point->x);
+    scaleaddvectors(out, out, &it->rot[1], point->y);
+    scaleaddvectors(out, out, &it->rot[2], point->z);
+}
 
 /* The value of all the bills of a cash item. */
 int item_billvalue(int item)
@@ -177,6 +188,8 @@ uint32_t createitem(int type, const vec3 *pos, const vec3 *vel, const vec3 rot[3
             return 0xffffffff;
     it = &sr_items[i];
     memset(it, 0, sizeof *it);
+    gun_state_reset((int)i);
+    actions_item_created((int)i);
     it->active = 1;
     it->type = type;
     it->time_to_live = NO_LIMIT;
@@ -221,6 +234,11 @@ uint32_t createitem(int type, const vec3 *pos, const vec3 *vel, const vec3 rot[3
     }
     createevent_updateitem(i);
     return i;
+}
+
+int item_fits_pocket(int type)
+{
+    return type != ITEM_BRIEFCASE && type != ITEM_OPEN_BRIEFCASE;
 }
 
 /* Move an item:

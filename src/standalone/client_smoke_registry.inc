@@ -6,6 +6,7 @@
 #include "../common/wire.h"
 #include "setup/game_packets.h"
 #include "setup/scene_packets.h"
+#include "render/frame_list.h"
 #include "textures/vehicle_models.h"
 #include "setup/scene_text.h"
 /* The width of the item type in the packets (net/packet.h). */
@@ -19,7 +20,7 @@ int vehicle_mods_find(const char *mod, const char *name);
 int vehicle_mods_texture(int type);
 int vehicle_mods_model(int type);
 int item_mods_texture(int type);
-int item_mods_sound_fire(int type);
+int effect_mods_item_event(int type, const char *event);
 
 /* The welcome is one sound and two widgets: a message and an icon. */
 enum { REGISTRY_WELCOME_WIDGETS = 2 };
@@ -64,7 +65,8 @@ static int modregistry(void)
                                             sr_data_itemtype[gun].fire_delay == 9 && sr_data_itemtype[gun].ammo == 25 &&
                                             sr_data_itemtype[gun].mass > 2.49f && sr_data_itemtype[gun].mass < 2.51f) ||
         !consent_assert("items-no-price-on-client", sr_data_itemtype[gun].price == 0) ||
-        !consent_assert("items-files", item_mods_sound_fire(gun) == sound && item_mods_texture(gun) == picture) ||
+        !consent_assert("items-files", effect_mods_item_event(gun, "fire") == 0 && effect_mods_item_event(gun, "load") == -2 &&
+                                           item_mods_texture(gun) == picture) ||
         !consent_assert("items-fits-in", sr_data_itemtype[magazine].fits_in[gun] == 1 && sr_data_itemtype[magazine].fits_in[0] == 1)) return 0;
 
     /* Slice S4: a file of content/ has a car and an item. The client got the shared fields only, and the model of the car is made. */
@@ -88,6 +90,20 @@ static int modregistry(void)
                                                   sr_data_objecttype[wedge].state == 0 &&
                                                   vehicle_model_of(wedge) == CONTENT_MODEL_VEHICLE_FIRST + 1) ||
             !consent_assert("content-item", strcmp(sr_data_itemtype[knife].name, "smoke_knife") == 0 && sr_data_itemtype[knife].price == 0)) return 0;
+    }
+
+    /* A patch of a gun and of a car of the game, and a gun that starts from one of the game. */
+    {
+        const int gold = item_mods_find("smoke.reg", "smoke_gold");
+
+        if (!consent_assert("game-item-changed", sr_data_itemtype[0].fire_delay == 6 && strcmp(sr_data_itemtype[0].name, "AK-47") == 0 &&
+                                                     sr_data_itemtype[0].client_param == 90) ||
+            !consent_assert("game-car-changed", sr_data_objecttype[0].mass == 2000.0f && cl_data_model[vehicle_model_of(0)].num_windows > 0) ||
+            !consent_assert("game-item-child", gold == CONTENT_ITEM_TYPES_BASE + 3 && sr_data_itemtype[gold].is_gun == 1 &&
+                                                   sr_data_itemtype[gold].bullet_type == 2 && strcmp(sr_data_itemtype[gold].name, "Smoke Gold") == 0) ||
+            !consent_assert("owner-option", sr_data_itemtype[gold].fire_delay == 21) ||
+            !consent_assert("game-item-look", frame_item_model(gold) == sr_data_modellist.item[10] && frame_item_model(0) == sr_data_modellist.item[0]))
+            return 0;
     }
 
     /* The server sends the welcome a short time after the first game packet of the client. */
@@ -123,6 +139,7 @@ static int modregistry(void)
            consent_assert("items-gone", item_mods_find("smoke.reg", "smoke_gun") == -1 && sr_data_itemtype[gun].name[0] == 0) &&
            consent_assert("content-gone", vehicle_mods_find("smoke.reg", "smoke_car") == -1 &&
                                               sr_data_objecttype[CONTENT_OBJECT_TYPES_BASE].name[0] == 0) &&
+           consent_assert("game-back", sr_data_itemtype[0].fire_delay == 8 && sr_data_objecttype[0].mass == 1000.0f) &&
            consent_assert("registry-widgets-gone", game_packets_widget_count() == 0) &&
            consent_assert("scene-gone", scene_stats()->looks_active == 0 && scene_stats()->markers_active == 0 && scene_stats()->tags_active == 0 && scene_text_stats()->title_active == 0 &&
                                             scene_text_stats()->toasts_active == 0 &&

@@ -5,6 +5,7 @@
 
 #include "economy.h"
 #include "events.h"
+#include "gun_rules.h"
 #include "items.h"
 #include "logic.h"
 #include "server.h"
@@ -99,13 +100,11 @@ void playersimulation(void)
                     Item *item = &sr_items[slot->items[k]];
                     ItemType *type = &sr_itemtypes[item->type];
                     int value = item->type;
-                    if (j < 2 && type->is_gun && item->num_children > 0) {
-                        value |= 0x100;
-                        if (sr_items[item->children[0]].ammo == 0)
-                            value = item->type | 0x300;
-                    }
-                    if (j < 2 && type->ammo > 0)
-                        value |= item->ammo << 8;
+                    if (j < 2 && type->is_gun)
+                        value |= gun_hud_state(item) << 8;
+                    /* The packet has 8 bits for the ammo. */
+                    else if (j < 2 && type->ammo > 0)
+                        value |= (item->ammo > 255 ? 255 : item->ammo) << 8;
                     p->hud_inventory[j].items[k] = value;
                 }
             }
@@ -125,6 +124,23 @@ void playersimulation(void)
     }
 }
 
+/* The items that a player keeps between two rounds: the guns, the ammo and the bandage of the base, and each item of a mod. */
+static int item_stays(int type)
+{
+#ifdef SR_OVERROSA_TABLES
+    if (type >= CONTENT_ITEM_TYPES_BASE)
+        return type < SR_ITEMTYPE_CAPACITY;
+#endif
+    return type < 13;
+}
+
+/* The word a of a saved item: 0 for no child, 1 for a gun of the base with its magazine. An item of a mod keeps the type of its
+ * child plus one, because its magazine can have any number. */
+static int saved_child(const Item *item)
+{
+    return item->type < 13 ? 1 : sr_items[item->children[0]].type + 1;
+}
+
 void player_saveinventory(int player)
 {
     Player *p = &sr_players[player];
@@ -139,13 +155,13 @@ void player_saveinventory(int player)
         for (k = 0; k < slot->count; ++k) {
             Item *item = &sr_items[slot->items[k]];
             SavedItem *entry = &saved->items[saved->count];
-            if (item->type < 13) {
+            if (item_stays(item->type)) {
                 entry->type = item->type;
                 entry->a = entry->b = 0;
                 if (item->num_children < 1) {
                     entry->b = item->ammo;
                 } else {
-                    entry->a = 1;
+                    entry->a = saved_child(item);
                     entry->b = sr_items[item->children[0]].ammo;
                     if (item->ammo > 0)
                         ++entry->b;
@@ -175,14 +191,18 @@ void player_loadinventory(int player)
         SavedSlot *saved = &p->saved_items[j];
         for (k = 0; k < saved->count; ++k) {
             SavedItem *entry = &saved->items[k];
-            if (entry->type < 13) {
+            if (item_stays(entry->type)) {
                 int item = createitem(entry->type, &pos, NULL, rot);
-                if (!sr_itemtypes[entry->type].is_gun) {
+                if (item == -1)
+                    continue; /* The table of the items is full. */
+                if (!sr_itemtypes[entry->type].is_gun || gun_rules(entry->type)->ammo_source == GUN_AMMO_INTERNAL) {
                     sr_items[item].ammo = entry->b;
                 } else if (entry->a > 0) {
-                    int mag = createitem(entry->type + 1, &pos, NULL, rot);
-                    sr_items[mag].ammo = entry->b;
-                    linkitem(item, mag, -1, 0);
+                    int mag = createitem(entry->type < 13 ? entry->type + 1 : entry->a - 1, &pos, NULL, rot);
+                    if (mag != -1) {
+                        sr_items[mag].ammo = entry->b;
+                        linkitem(item, mag, -1, 0);
+                    }
                 }
                 linkitem(item, UINT32_MAX, p->human_id, j);
             } else if (entry->type == 24 && team < 3) {

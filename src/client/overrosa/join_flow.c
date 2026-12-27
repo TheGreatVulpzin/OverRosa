@@ -121,8 +121,8 @@ int join_flow_request_text(const JoinFlow *flow, char *out, size_t size)
     int n = snprintf(out, size,
                      "{\"api\":%d,\"client\":\"%s\",\"limits\":{\"file\":%u,\"mod\":%u,\"total\":%llu,"
                      "\"texture_pixels\":4096,\"sound_seconds\":30},\"kinds\":{\"texture\":[\"png\",\"dds\"],"
-                     "\"sound\":[\"wav\"],\"model\":[\"csm\"],\"map\":[\"sbc\",\"sbb\",\"sbl\"],\"items\":[\"ini\"]},"
-                     "\"features\":[\"skin\",\"clip\",\"spring\",\"body\"],\"maps\":%s}",
+                     "\"sound\":[\"wav\"],\"model\":[\"csm\"],\"map\":[\"sbc\",\"sbb\",\"sbl\"]},"
+                     "\"features\":[\"skin\",\"clip\",\"spring\"],\"maps\":%s}",
                      ASSET_API, flow->hooks.client_name, (unsigned)flow->hooks.limits.file, (unsigned)flow->hooks.limits.mod,
                      (unsigned long long)flow->hooks.limits.total, flow->hooks.can_load_maps ? "true" : "false");
 
@@ -280,7 +280,7 @@ static int on_progress(void *context, size_t got, size_t total)
     return sh->user(sh->user_data, sum, sh->total, p->file);
 }
 
-#define MAX_NEEDS (OFFER_MAX_MODS * OFFER_MAX_FILES)
+#define MAX_NEEDS (OFFER_MAX_MODS * OFFER_MAX_FILES + 1)
 
 /* Try the addresses of a file one after the other. An address that the rules do not allow (a host that is not
  * a trusted one), or that fails, is skipped: the caller then asks the server itself. Only the stop of the player
@@ -309,9 +309,10 @@ typedef struct Job {
     int count;
 } Job;
 
-static int batchable(const OfferFile *file)
+/* The records file has its own request: a batch holds only files of the mods. */
+static int batchable(const Offer *offer, const OfferFile *file)
 {
-    return file->url_count == 0 && file->size <= CONTENT_BATCH_SMALL_BYTES;
+    return file != &offer->records && file->url_count == 0 && file->size <= CONTENT_BATCH_SMALL_BYTES;
 }
 
 static int make_jobs(const Offer *offer, const SessionNeed *needs, int count, Job *jobs)
@@ -319,18 +320,18 @@ static int make_jobs(const Offer *offer, const SessionNeed *needs, int count, Jo
     int n = 0, i = 0;
 
     while (i < count) {
-        const OfferFile *file = &offer->mods[needs[i].mod].files[needs[i].file];
+        const OfferFile *file = session_file(offer, needs[i]);
         Job *job = &jobs[n++];
         uint64_t bytes = 0;
 
         job->first = i;
         job->count = 1;
-        if (batchable(file)) {
+        if (batchable(offer, file)) {
             bytes = file->size + 4u;
             for (i++; i < count && job->count < CONTENT_BATCH_FILES; i++) {
-                const OfferFile *next = &offer->mods[needs[i].mod].files[needs[i].file];
+                const OfferFile *next = session_file(offer, needs[i]);
 
-                if (!batchable(next) || bytes + next->size + 4u > CONTENT_BATCH_BYTES)
+                if (!batchable(offer, next) || bytes + next->size + 4u > CONTENT_BATCH_BYTES)
                     break;
                 bytes += next->size + 4u;
                 job->count++;
@@ -384,7 +385,7 @@ static FetchError get_one(JoinFlow *flow, FetchLink *link, const OfferFile *file
 
 static void fail_file(Shared *sh, int worker, int need, FetchError error)
 {
-    const OfferFile *file = &sh->flow->offer.mods[sh->needs[need].mod].files[sh->needs[need].file];
+    const OfferFile *file = session_file(&sh->flow->offer, sh->needs[need]);
     char text[JOIN_ERROR_SIZE];
 
     if (error == FETCH_ERR_CANCELED)
@@ -408,7 +409,7 @@ static int get_batch(JoinFlow *flow, FetchLink *link, Shared *sh, int worker, co
     p.worker = worker;
     p.file = job->first;
     for (i = 0; i < job->count; i++) {
-        const OfferFile *file = &flow->offer.mods[sh->needs[job->first + i].mod].files[sh->needs[job->first + i].file];
+        const OfferFile *file = session_file(&flow->offer, sh->needs[job->first + i]);
 
         hashes[i] = file->sha256;
         sizes[i] = file->size;
@@ -419,7 +420,7 @@ static int get_batch(JoinFlow *flow, FetchLink *link, Shared *sh, int worker, co
         return 0;
     sh->partial[worker] = 0;
     for (i = 0; i < job->count; i++) {
-        const OfferFile *file = &flow->offer.mods[sh->needs[job->first + i].mod].files[sh->needs[job->first + i].file];
+        const OfferFile *file = session_file(&flow->offer, sh->needs[job->first + i]);
         const unsigned char *data;
 
         /* cache_store checks the hash, so a host that sends other bytes is not believed. */
@@ -457,7 +458,7 @@ static void run_worker(void *argument, int worker)
         }
         for (i = start; i < job->count && !sh->stop; i++) {
             int need = job->first + i;
-            const OfferFile *file = &flow->offer.mods[sh->needs[need].mod].files[sh->needs[need].file];
+            const OfferFile *file = session_file(&flow->offer, sh->needs[need]);
             FetchResult result;
             FetchError error;
             Progress p;

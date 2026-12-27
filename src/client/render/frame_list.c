@@ -16,10 +16,12 @@
 #include "math/rotate.h"
 #include "math/small_vectors.h"
 #include "render/lists.h"
+#include "render/effect_play.h"
 #include "setup/scene_packets.h"
 #include "setup/timers.h"
 #include "textures/prop_clips.h"
 #include "textures/skin_body.h"
+#include "textures/item_models.h"
 #include "textures/vehicle_models.h"
 #include "sr_runtime.h"
 #include "util.h"
@@ -40,6 +42,9 @@ enum {
     HEAD_BONE = 2, LEFT_FOOT_BONE = 11, RIGHT_FOOT_BONE = 14,
     KEY_FREE_VIEW = 27
 };
+
+/* The radius of the wheel model of the game (client_setup.c). */
+#define WHEEL_MODEL_RADIUS 0.375f
 
 /* The value of pi that the game rounds to a float. */
 static const double PI_FLOAT = 3.1415927410125732;
@@ -187,8 +192,16 @@ static void add_wheels(const Object *object, float distance)
         int model = g_modellist.wheel[wheel->deflated], skin = g_textures.grey_disc;
 
         /* A wheel model and a wheel texture that the record of the car names (slice S4). A flat tire keeps the game model. */
-        if (wheel->deflated == 0 && vehicle_mods_wheel_model(object->type) >= 0)
+        if (wheel->deflated == 0 && vehicle_mods_wheel_model(object->type) >= 0) {
             model = vehicle_mods_wheel_model(object->type);
+        } else if (type->wheels[w].radius != WHEEL_MODEL_RADIUS && type->wheels[w].radius > 0.0f) {
+            /* The model of the game gets the size of the wheel. The model of a mod has the size that its author gave it. */
+            const float size = type->wheels[w].radius / WHEEL_MODEL_RADIUS;
+            int k;
+
+            for (k = 0; k < 3; ++k)
+                scalevector(&rot[k], &rot[k], size);
+        }
         if (vehicle_mods_wheel_texture(object->type) >= 0)
             skin = vehicle_mods_wheel_texture(object->type);
         add_model(model, skin, skin, 128.0f <= distance ? 0 : FLAG_SHADOW, &pos, rot);
@@ -258,7 +271,7 @@ static void add_objects(void)
             continue;
         distance = vectordistance(&cl_data_audio_camera.pos, &object->pos);
         int look_model, look_texture;
-        int body = vehicle_model_of(object->type), paint = g_textures.paint[object->color];
+        int body = vehicle_model_of(object->type), paint = g_textures.paint[object->color < 0 ? 0 : object->color];
 
         /* A model or a texture that the record of the car names (slice S4). */
         if (vehicle_mods_model(object->type) >= 0)
@@ -303,6 +316,12 @@ static void add_bullets(void)
     }
 }
 
+/* A piece of an effect, with no shadow. */
+static void add_piece(int model, int texture, const vec3 *pos, const vec3 rot[3])
+{
+    add_model(model, texture, texture, 0, pos, rot);
+}
+
 /* An item shows when it lies free, or when it sits in a hand or in a hand slot of a parent item
  * (slot 0 to 2). */
 static int item_shows(const Item *item)
@@ -319,14 +338,22 @@ static int item_shows(const Item *item)
     return item->parent_human == -1 || item->parent_slot < 3;
 }
 
-/* A type with no model of its own (a mod item without a model) shows the briefcase, so the item is not invisible. */
+/* The item of the game that gives a type its look, or -1: the type itself, or the item of the key model=overrosa:<name>. */
+static int look_of_type(int type)
+{
+    const ItemCatalogEntry *entry = item_mods_entry(type);
+
+    return entry != NULL ? game_model_item(entry->record.model) : type < NUM_ITEM_TYPES ? type : -1;
+}
+
+/* A type with no model shows the briefcase, so the item is not invisible. */
 int frame_item_model(int type)
 {
-    int model;
+    const ItemCatalogEntry *entry = item_mods_entry(type);
+    int model = entry != NULL ? item_mods_model(type) : g_modellist.item[type < NUM_ITEM_TYPES ? type : ITEM_BRIEFCASE];
 
-    if (type < NUM_ITEM_TYPES)
-        return g_modellist.item[type];
-    model = item_mods_model(type);
+    if (model < 0)
+        model = game_model(entry->record.model);
     return model >= 0 ? model : g_modellist.item[ITEM_BRIEFCASE];
 }
 
@@ -369,23 +396,24 @@ static void add_bills(const Item *item)
 /* The texture of an item type. */
 static int item_texture(const Item *item)
 {
-    int texture = item->type == ITEM_45_BULLETS ? g_textures.plain_orange : g_textures.half_brown;
+    const int own = item_mods_texture(item->type), type = look_of_type(item->type);
+    int texture = type == ITEM_45_BULLETS ? g_textures.plain_orange : g_textures.half_brown;
 
-    if (item->type >= NUM_ITEM_TYPES)
-        return item_mods_texture(item->type) >= 0 ? item_mods_texture(item->type) : texture;
+    if (own >= 0)
+        return own;
 
-    if (item->type == ITEM_CASH)
+    if (type == ITEM_CASH)
         texture = g_textures.cash[1];
     /* The six disks use the six texture numbers from the first panel texture. */
-    if (item->type >= ITEM_BLACK_DISK && item->type <= ITEM_RED_DISK)
-        texture = g_textures.panel[0] + item->type - ITEM_BLACK_DISK;
-    if (item->type == ITEM_BANDAGE)
+    if (type >= ITEM_BLACK_DISK && type <= ITEM_RED_DISK)
+        texture = g_textures.panel[0] + type - ITEM_BLACK_DISK;
+    if (type == ITEM_BANDAGE)
         texture = g_textures.material[0];
-    if (item->type == ITEM_CELL_PHONE)
+    if (type == ITEM_CELL_PHONE)
         texture = item->phone_line == 1 ? g_textures.panel[0] : g_textures.half_grey;
-    if (item->type == ITEM_KEY)
+    if (type == ITEM_KEY)
         texture = g_textures.panel[0];
-    if (item->type == ITEM_NEWSPAPER)
+    if (type == ITEM_NEWSPAPER)
         texture = g_textures.newspaper;
     return texture;
 }
@@ -518,6 +546,7 @@ void __cdecl buildframelist(void)
     add_humans();
     add_objects();
     add_bullets();
+    effects_add_pieces(add_piece);
     add_items();
     add_city_objects();
     add_fixtures();

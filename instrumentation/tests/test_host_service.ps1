@@ -41,10 +41,10 @@ $city = Pad ([byte[]](0x63)) 3000
 
 $failed = 0
 try {
-    Write-Mod 'test.cosmetic' "id=test.cosmetic`nname=Test Cosmetic`nversion=1.0.0`nmin_api=1`n" @{
+    Write-Mod 'test.cosmetic' "id=test.cosmetic`nname=Test Cosmetic`nversion=1.0.0`nformat=2`n" @{
         'texture/desert01.png' = $png; 'sound/shot.wav' = $wav; 'model/item_ak47.csm' = $csm }
-    Write-Mod 'test.world' "id=test.world`nname=Test World`nversion=0.1.0`nmin_api=1`nrequired=1`n" @{ 'data/city.sbc' = $city }
-    Write-Mod 'test.scripted' "id=test.scripted`nname=Scripted`nversion=1`nmin_api=1`n" @{
+    Write-Mod 'test.world' "id=test.world`nname=Test World`nversion=0.1.0`nformat=2`nrequired=yes`n" @{ 'data/city.sbc' = $city }
+    Write-Mod 'test.scripted' "id=test.scripted`nname=Scripted`nversion=1`nformat=2`n" @{
         'texture/a.png' = $png; 'scripts/main.lua' = [Text.Encoding]::ASCII.GetBytes('print(1)') }
 
     # The message and the image of the server (the consent screen).
@@ -108,10 +108,11 @@ try {
             else { Write-Host ('FAIL the second join: exit ' + $joinProcess.ExitCode + ', asset requests ' + $assetLines + ' then ' + $assetLinesAfter); $failed++ }
         }
         if ($index -eq 1) {
-            # Slow peers. Three connections that say nothing must not delay a real client (the old service
+            # Slow peers. Two connections that say nothing must not delay a real client (the old service
             # waited 5 s for each of them), and the fifth connection of one address is turned away with 503.
+            # The probe has the other two places: it opens a connection for each request, and the one before can still be there.
             $idle = @()
-            for ($k = 0; $k -lt 3; $k++) {
+            for ($k = 0; $k -lt 2; $k++) {
                 $c = New-Object Net.Sockets.TcpClient
                 $c.Connect('127.0.0.1', $port)
                 $idle += $c
@@ -120,12 +121,14 @@ try {
             $slowProbe = Start-Process -FilePath $probe -ArgumentList ($port.ToString() + ' ok 1') -NoNewWindow -PassThru -Wait `
                 -RedirectStandardOutput ($probeLog + '.slow')
             $timer.Stop()
-            if ($slowProbe.ExitCode -eq 0 -and $timer.ElapsedMilliseconds -lt 4000) { Write-Host ('PASS a client is served while 3 peers are silent (' + $timer.ElapsedMilliseconds + ' ms)') }
-            else { Write-Host ('FAIL a client with silent peers around: exit ' + $slowProbe.ExitCode + ', ' + $timer.ElapsedMilliseconds + ' ms'); $failed++ }
+            if ($slowProbe.ExitCode -eq 0 -and $timer.ElapsedMilliseconds -lt 4000) { Write-Host ('PASS a client is served while 2 peers are silent (' + $timer.ElapsedMilliseconds + ' ms)') }
+            else { Write-Host ('FAIL a client with silent peers around: exit ' + $slowProbe.ExitCode + ', ' + $timer.ElapsedMilliseconds + ' ms'); $failed++; Get-Content ($probeLog + '.slow') | ForEach-Object { Write-Host ('   ' + $_) } }
             Start-Sleep -Milliseconds 300
-            $c = New-Object Net.Sockets.TcpClient
-            $c.Connect('127.0.0.1', $port)
-            $idle += $c
+            for ($k = 0; $k -lt 2; $k++) {
+                $c = New-Object Net.Sockets.TcpClient
+                $c.Connect('127.0.0.1', $port)
+                $idle += $c
+            }
             Start-Sleep -Milliseconds 300
             $extra = New-Object Net.Sockets.TcpClient
             $extra.Connect('127.0.0.1', $port)
@@ -152,7 +155,7 @@ try {
         }
         if ($index -eq 1) {
             $text = Get-Content $log -Raw
-            if ($text -notmatch 'mod test.cosmetic' -or $text -notmatch 'mod test.world' -or $text -notmatch 'left out: mod test.scripted') {
+            if ($text -notmatch 'mod test.cosmetic' -or $text -notmatch 'mod test.world' -or $text -notmatch 'skipped: test.scripted') {
                 Write-Host 'FAIL the catalog log is not what was expected'; Write-Host $text; $failed++
             } else { Write-Host 'PASS the catalog lists 2 mods and leaves the scripted mod out' }
         }

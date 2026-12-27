@@ -8,8 +8,9 @@
 #include "asset_core.h"
 #include "files.h"
 #include "mod_manifest.h"
+#include "mod_message.h"
 
-enum { INI_SIZE = 2048, ACTIVE_SIZE = 4096, WALK_DEPTH = 4, WALK_LIMIT = 20000 };
+enum { ACTIVE_SIZE = 4096, WALK_DEPTH = 4, WALK_LIMIT = 20000 };
 
 static CacheFs fs;
 
@@ -103,16 +104,19 @@ static int has_folder(const char *folder, const char *wanted)
 
 static void read_mod(const char *id, ModEntry *entry)
 {
-    char path[ASSET_PATH_SIZE], text[INI_SIZE + 1];
+    static char text[MOD_INI_MAX_BYTES + 1]; /* too large for the stack */
+    char path[ASSET_PATH_SIZE];
     unsigned char *data;
     size_t size = 0;
     ModManifest manifest;
+    char why[MESSAGE_SIZE];
+    int newer = 0;
 
     memset(entry, 0, sizeof *entry);
     snprintf(entry->id, sizeof entry->id, "%s", id);
     snprintf(entry->name, sizeof entry->name, "%s", id);
     snprintf(path, sizeof path, "%s/%s/mod.ini", ASSET_MOD_ROOT, id);
-    data = fs.read != NULL ? fs.read(fs.context, path, INI_SIZE, &size) : NULL;
+    data = fs.read != NULL ? fs.read(fs.context, path, MOD_INI_MAX_BYTES, &size) : NULL;
     if (data == NULL) {
         entry->problem = MOD_NO_MANIFEST;
         return;
@@ -120,14 +124,15 @@ static void read_mod(const char *id, ModEntry *entry)
     memcpy(text, data, size);
     text[size] = 0;
     free(data);
-    if (!mod_manifest_parse(text, &manifest) || strcmp(manifest.id, id) != 0 || manifest.min_api < 1) {
+    if (!mod_manifest_parse(text, &manifest) ||
+        (mod_manifest_problem(&manifest, id, why, sizeof why, &newer) != NULL && !newer)) {
         entry->problem = MOD_BAD_MANIFEST;
         return;
     }
     if (manifest.name[0] != 0)
         snprintf(entry->name, sizeof entry->name, "%s", manifest.name);
     snprintf(entry->version, sizeof entry->version, "%s", manifest.version);
-    if (manifest.min_api > ASSET_API) {
+    if (newer) {
         entry->problem = MOD_NEWER_API;
         return;
     }

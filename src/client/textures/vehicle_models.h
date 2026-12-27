@@ -6,7 +6,7 @@
  * vehicle type of a mod. A type that has none gives model 0, which draws nothing. */
 int vehicle_model_of(int type);
 
-/* Make the model of each vehicle type that the last reload of the records added, from the particles of its object type. */
+/* Make the model of each vehicle type that the last reload of the records added or changed, from the particles of its object type. */
 void vehicle_models_build(void);
 
 #endif /* CL_TEXTURES_VEHICLE_MODELS_H */

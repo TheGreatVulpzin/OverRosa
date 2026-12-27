@@ -403,10 +403,10 @@ static int parse_plugins(JsonParser *p, Offer *offer)
     return 1;
 }
 
-enum { HAVE_API = 1, HAVE_STATUS = 2, HAVE_MODS = 4, HAVE_REASON = 8, HAVE_PLUGINS = 16, HAVE_MOTD = 32, HAVE_ICON = 64, HAVE_DETAILS = 128, HAVE_PLAYERS = 256 };
+enum { HAVE_API = 1, HAVE_STATUS = 2, HAVE_MODS = 4, HAVE_REASON = 8, HAVE_PLUGINS = 16, HAVE_MOTD = 32, HAVE_ICON = 64, HAVE_DETAILS = 128, HAVE_PLAYERS = 256, HAVE_RECORDS = 512 };
 
-/* The image of the server: {"sha256": ..., "size": ...}. */
-static int parse_icon(JsonParser *p, Offer *offer)
+/* A file with no path and no address: {"sha256": ..., "size": ...}. */
+static int parse_plain_file(JsonParser *p, char sha256[65], uint32_t *bytes, uint32_t max)
 {
     unsigned have = 0;
     int first = 1;
@@ -427,26 +427,25 @@ static int parse_icon(JsonParser *p, Offer *offer)
             return FAIL(p, OFFER_ERR_SYNTAX);
         if (strcmp(key, "sha256") == 0 && !(have & 1)) {
             have |= 1;
-            if (!json_string(p, offer->icon_sha256, sizeof offer->icon_sha256))
+            if (!json_string(p, sha256, 65))
                 return p->error == OFFER_ERR_FIELD ? (p->error = OFFER_ERR_HASH, 0) : 0;
         } else if (strcmp(key, "size") == 0 && !(have & 2)) {
             uint64_t size;
 
             have |= 2;
-            if (!json_uint(p, &size, OFFER_ICON_MAX))
+            if (!json_uint(p, &size, max))
                 return 0;
-            offer->icon_size = (uint32_t)size;
+            *bytes = (uint32_t)size;
         } else if (strcmp(key, "sha256") == 0 || strcmp(key, "size") == 0) {
             return FAIL(p, OFFER_ERR_FIELD);
         } else if (!json_skip(p)) {
             return 0;
         }
     }
-    if (have != 3 || offer->icon_size == 0)
+    if (have != 3 || *bytes == 0)
         return FAIL(p, OFFER_ERR_FIELD);
-    if (!hash_ok(offer->icon_sha256))
+    if (!hash_ok(sha256))
         return FAIL(p, OFFER_ERR_HASH);
-    offer->has_icon = 1;
     return 1;
 }
 
@@ -585,8 +584,14 @@ static OfferError parse_offer(JsonParser *p, const OfferLimits *limits, Offer *o
                 return p->error;
         } else if (strcmp(key, "icon") == 0 && !(have & HAVE_ICON)) {
             have |= HAVE_ICON;
-            if (!parse_icon(p, offer))
+            if (!parse_plain_file(p, offer->icon_sha256, &offer->icon_size, OFFER_ICON_MAX))
                 return p->error;
+            offer->has_icon = 1;
+        } else if (strcmp(key, "records") == 0 && !(have & HAVE_RECORDS)) {
+            have |= HAVE_RECORDS;
+            if (!parse_plain_file(p, offer->records.sha256, &offer->records.size, CONTENT_RECORDS_MAX_BYTES))
+                return p->error;
+            strcpy(offer->records.path, OFFER_RECORDS_NAME);
         } else if (strcmp(key, "details") == 0 && !(have & HAVE_DETAILS)) {
             have |= HAVE_DETAILS;
             if (!parse_details(p, offer))
@@ -597,7 +602,8 @@ static OfferError parse_offer(JsonParser *p, const OfferLimits *limits, Offer *o
                 return p->error;
         } else if (strcmp(key, "api") == 0 || strcmp(key, "status") == 0 || strcmp(key, "reason") == 0 ||
                    strcmp(key, "mods") == 0 || strcmp(key, "plugins") == 0 || strcmp(key, "motd") == 0 ||
-                   strcmp(key, "icon") == 0 || strcmp(key, "details") == 0 || strcmp(key, "players") == 0) {
+                   strcmp(key, "icon") == 0 || strcmp(key, "details") == 0 || strcmp(key, "players") == 0 ||
+                   strcmp(key, "records") == 0) {
             return OFFER_ERR_FIELD;
         } else if (!json_skip(p)) {
             return p->error;
@@ -623,6 +629,8 @@ static OfferError parse_offer(JsonParser *p, const OfferLimits *limits, Offer *o
     if (offer->status != OFFER_STATUS_OK && offer->mod_count != 0)
         return OFFER_ERR_STATUS;
     if (offer->status == OFFER_STATUS_INCOMPATIBLE && offer->reason[0] == 0)
+        return OFFER_ERR_STATUS;
+    if (offer->status != OFFER_STATUS_OK && offer->records.size > 0)
         return OFFER_ERR_STATUS;
     return OFFER_ERR_NONE;
 }

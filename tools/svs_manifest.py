@@ -32,9 +32,17 @@ KIT = ("test_host_proto", "test_wire_golden", "test_media_check")
 INCLUDE = re.compile(r'^\s*#\s*include\s+"([^"]+)"', re.MULTILINE)
 
 
+def with_lists(root, text):
+    """Return the text with each list of CMakeLists.txt, such as ${MOD_RECORD_SOURCES}, in the place of its name."""
+    lists = root / "CMakeLists.txt"
+    for name, value in re.findall(r"^set\((MOD_\w+_SOURCES)\s([^)]*)\)", lists.read_text(encoding="utf-8") if lists.is_file() else "", re.MULTILINE):
+        text = text.replace("${" + name + "}", value)
+    return text
+
+
 def kit_sources(root):
     """Return (the files of the tests of the kit, the sources of src/ that they link)."""
-    text = (root / TARGETS).read_text(encoding="utf-8")
+    text = with_lists(root, (root / TARGETS).read_text(encoding="utf-8"))
     tests, sources = set(), set()
     for name in KIT:
         found = re.search(r"add_executable\(" + name + r"\s([^)]*)\)", text)

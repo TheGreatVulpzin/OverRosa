@@ -149,7 +149,7 @@ void scenario_createtraffic2(int n)
         r = os_rand() & 15;
         type = r < 2 ? 7 : r < 6 ? 2 : r < 12 ? 0 : r < 14 ? 8 : (r < 15) * 4 + 3;
 #ifdef SR_OVERROSA_TABLES
-        /* A car of a mod with traffic=1 replaces one car of eight. With no such car nothing is drawn, so the random numbers of the
+        /* A car of a mod with the key traffic replaces one car of eight. With no such car nothing is drawn, so the random numbers of the
          * base game stay the same. */
         if (vehicle_mods_traffic_count() > 0 && (os_rand() & 7) == 0)
             type = vehicle_mods_traffic_type(os_rand() & 0x7fff);

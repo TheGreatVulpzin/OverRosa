@@ -1,51 +1,38 @@
-/* The catalog of the new item types of the active mods (slice S3 of docs/modular.md).
- *
- * The server and the client both build it from the same files in the same order, so a record gets the same item type number on
- * both sides: CONTENT_ITEM_TYPES_BASE plus its place in the catalog. The code has no dependency on the game. The caller lists the files
- * (mod by mod, in the order of the offer, the files of a mod by name) and gives a function that reads a file.
- */
+/* The catalog of the new item types of the active mods (slice S3 of docs/modular.md). The server and the client
+ * read it from the same records file (mod_build.h). The number of an entry is the item type: CONTENT_ITEM_TYPES_BASE + its place. */
 #ifndef SR_ITEM_CATALOG_H
 #define SR_ITEM_CATALOG_H
 
-#include <stddef.h>
-
-#include "content_file.h"
+#include "content_limits.h"
 #include "item_records.h"
 
-#define ITEM_SOURCE_PATH_SIZE 192
-
-typedef struct ItemSource {
-    char mod[ITEM_RECORD_NAME_SIZE];
-    char file[ITEM_SOURCE_PATH_SIZE]; /* where the bytes are: a path for the reader function */
-    /* 1 for a file of content/: the sections have a type, and the catalog takes the ones of its own type. */
-    int content;
-} ItemSource;
-
-/* Read a file into "buffer" (at most "size" bytes). Return the length, or -1 when it cannot be read. */
-typedef int (*ItemReadFn)(void *context, const char *file, char *buffer, size_t size);
-
 typedef struct ItemCatalogEntry {
-    char mod[ITEM_RECORD_NAME_SIZE];
+    char mod[MOD_NAME_SIZE];
+    int unsafe; /* 1: unsafe_limits (mod_package.h) */
     ItemRecord record;
 } ItemCatalogEntry;
 
-#define ITEM_CATALOG_ISSUES 8
+#define ITEM_CATALOG_PLACES (CONTENT_NEW_ITEM_TYPES + CONTENT_ITEM_TYPES_BASE)
 
 typedef struct ItemCatalog {
+    /* One more than the last place with a record of a mod. An entry with an empty "mod" holds nothing. */
     int count;
-    /* 1 when the catalog refused every record because there were more than it holds. */
-    int full;
     int issue_count;
-    char issues[ITEM_CATALOG_ISSUES][160];
-    ItemCatalogEntry entries[CONTENT_NEW_ITEM_TYPES];
+    char issues[MOD_TABLE_ISSUES][MOD_TABLE_ISSUE_SIZE];
+    ItemCatalogEntry entries[ITEM_CATALOG_PLACES]; /* the things of the game that a patch changed are at the end (ModTable) */
 } ItemCatalog;
 
-/* Drop the entries and read the sources in order. A bad record or a name that comes twice in a mod is an issue and takes no
- * place. When more records are good than the catalog holds, it refuses all of them (as the registries of S1 do), so both sides see the
- * same. "client" is 1 for a client: the server group stays zero. Return the number of entries. */
-int item_catalog_build(ItemCatalog *catalog, const ItemSource *sources, int count, ItemReadFn read, void *context, int client);
+/* The record of a type number, or NULL for a number with no record. */
+const ItemCatalogEntry *item_catalog_entry(const ItemCatalog *catalog, int number);
 
-/* The item type number of "<mod>:<name>" (no case), or -1. */
+/* Drop the entries and read a records file (mod_table_read). No text gives an empty catalog. Return "count". */
+int item_catalog_build(ItemCatalog *catalog, const char *text, size_t length);
+
+/* The item type number of <mod>:<name> (no case), or -1. */
 int item_catalog_find(const ItemCatalog *catalog, const char *mod, const char *name);
+
+/* The item type number that the name of a thing gives: overrosa:<name> is an item of the game, and a name with no mod id is an item of "mod". -1 when
+ * no item has the name. */
+int item_catalog_resolve(const ItemCatalog *catalog, const char *mod, const char *ref);
 
 #endif /* SR_ITEM_CATALOG_H */

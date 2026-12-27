@@ -1,0 +1,349 @@
+/* The table of the keys of a mod (src/common/mod_keys.c) and the reader that goes through it (mod_records.c): the units, the limits of
+ * each numeric row, the rules that each row must keep, the names, the keys of the server and the messages about a type. */
+#include <stdio.h>
+#include <string.h>
+
+#include "bullet_records.h"
+#include "effect_records.h"
+#include "item_records.h"
+#include "vehicle_records.h"
+
+static int failures, checks;
+
+static void check(const char *name, int ok)
+{
+    checks++;
+    if (!ok) {
+        printf("FAIL: %s\n", name);
+        failures++;
+    }
+}
+
+/* A check of one key of one type. The name of the check says both. */
+static void check_key(const char *what, const ModType *type, const ModKey *key, int ok)
+{
+    char name[160];
+
+    snprintf(name, sizeof name, "%s: %s of type %s", what, key->name, type->name);
+    check(name, ok);
+}
+
+/* Room for the record of each type, with the alignment of its fields. */
+static union {
+    double align;
+    char bytes[65536];
+} record;
+
+static const ModKey *find_key(const char *type_name, const char *name, size_t *base)
+{
+    const ModType *type = mod_type_find(type_name);
+    char part[MOD_NAME_SIZE];
+    const int number = type != NULL ? mod_key_find(type, name, part, sizeof part) : -1;
+
+    return number >= 0 ? mod_key_at(type, number, base) : NULL;
+}
+
+/* Read a value into the empty record. Return 1 when the key takes it. */
+static int take(const ModKey *key, size_t base, const char *value)
+{
+    char why[MESSAGE_SIZE];
+
+    memset(&record, 0, sizeof record);
+    return mod_key_read(key, record.bytes + base, key->name, "", value, why, sizeof why);
+}
+
+static int whole_value(const char *type, const char *name, const char *value)
+{
+    size_t base = 0;
+    const ModKey *key = find_key(type, name, &base);
+
+    return key != NULL && take(key, base, value) ? *(int *)(record.bytes + base + key->offset) : -999;
+}
+
+static float number_value(const char *type, const char *name, const char *value)
+{
+    size_t base = 0;
+    const ModKey *key = find_key(type, name, &base);
+
+    return key != NULL && take(key, base, value) ? *(float *)(record.bytes + base + key->offset) : -999.0f;
+}
+
+static int near_to(float a, double b)
+{
+    return a - b < 0.00001 && b - a < 0.00001;
+}
+
+static void test_units(void)
+{
+    float v[3];
+
+    check("10s is 600 ticks", whole_value("effect", "lifetime", "10s") == 600);
+    check("350ms is 21 ticks", whole_value("effect", "lifetime", "350ms") == 21);
+    check("a time with no unit is in ticks", whole_value("effect", "lifetime", "6") == 6);
+    check("1min is 3600 ticks", whole_value("effect", "lifetime", "1min") == 3600);
+    check("6000m/s is 100 meters a tick", near_to(number_value("item", "gun.bullet_speed", "6000m/s"), 100.0));
+    check("90km/h", near_to(number_value("item", "gun.bullet_speed", "90km/h"), 90.0 / 216.0));
+    check("30cm is 0.3 meters", near_to(number_value("effect", "size", "30cm"), 0.3));
+    check("9g is 0.009 kg", near_to(number_value("item", "mass", "9g"), 0.009));
+    check("a plain number is in the unit of the game", near_to(number_value("item", "mass", "2.5"), 2.5) &&
+                                                           near_to(number_value("item", "gun.bullet_speed", "10"), 10.0));
+    check("three numbers can have units", mod_read_vec3("30cm, 1m, 2", MOD_UNIT_LENGTH, 0, 4, v) && near_to(v[0], 0.3) && near_to(v[1], 1.0) &&
+                                              near_to(v[2], 2.0));
+    check("a number with no unit takes none", number_value("vehicle", "drive.power", "1m") == -999.0f);
+    check("a unit of another kind is refused", number_value("item", "mass", "1s") == -999.0f && whole_value("effect", "lifetime", "1m") == -999);
+}
+
+/* Each numeric row takes its two limits as a mod writes them, and refuses a value past them. */
+static void test_limits(void)
+{
+    int t, k, rows = 0;
+
+    for (t = 0; t < mod_type_count(); t++) {
+        const ModType *type = mod_type_at(t);
+
+        for (k = 0; k < mod_key_count(type); k++) {
+            size_t base = 0;
+            const ModKey *key = mod_key_at(type, k, &base);
+            const int whole = key->kind == MOD_KEY_WHOLE || key->kind == MOD_KEY_TIME;
+            const double step = whole ? 1.0 : (key->max - key->min) * 0.001;
+            char low[32], high[32], under[32], over[32];
+
+            if (key->kind != MOD_KEY_NUMBER && !whole)
+                continue;
+            rows++;
+            mod_key_limit(key, key->min, low, sizeof low);
+            mod_key_limit(key, key->max, high, sizeof high);
+            /* A number with no unit is in the unit of the game. */
+            snprintf(under, sizeof under, "%.10g", key->min - step);
+            snprintf(over, sizeof over, "%.10g", key->max + step);
+            check_key("the low limit is good", type, key, take(key, base, low));
+            check_key("the high limit is good", type, key, take(key, base, high));
+            check_key("a value under the limit is refused", type, key, !take(key, base, under));
+            check_key("a value over the limit is refused", type, key, !take(key, base, over));
+        }
+    }
+    check("the registry has numeric rows", rows > 20);
+}
+
+static void test_rows(void)
+{
+    int t, k, i;
+
+    for (t = 0; t < mod_type_count(); t++) {
+        const ModType *type = mod_type_at(t);
+
+        check("a type has a name, a help text and a room for its keys",
+              type->name != NULL && type->help != NULL && type->help[0] != 0 && mod_key_count(type) <= MOD_KEYS_MAX &&
+                  type->record_size <= sizeof record && mod_type_find(type->name) == type);
+        for (k = 0; k < mod_key_count(type); k++) {
+            size_t base = 0;
+            const ModKey *key = mod_key_at(type, k, &base);
+
+            check_key("a key has a help text", type, key, key->help != NULL && key->help[0] != 0);
+            for (i = 0; i < k; i++)
+                check_key("no name comes twice", type, key, !mod_name_equal(mod_key_at(type, i, NULL)->name, key->name));
+            if (key->standard != NULL)
+                check_key("the standard text is good", type, key, take(key, base, key->standard));
+            if (key->kind == MOD_KEY_YES_NO)
+                check_key("yes and no, not 0 and 1", type, key,
+                          take(key, base, "yes") && take(key, base, "No") && !take(key, base, "0") && !take(key, base, "1"));
+        }
+    }
+}
+
+static void test_base_names(void)
+{
+    const ModKey *base = find_key("vehicle", "parent", NULL);
+    int i, t, same = 1, good = 1;
+
+    check("the vehicle has the key parent", base != NULL && base->words != NULL);
+    for (i = 0; base != NULL && i < mod_game_count(MOD_TARGET_VEHICLE); i++) {
+        char name[MOD_REF_SIZE];
+
+        snprintf(name, sizeof name, "overrosa:%s", mod_game_name(MOD_TARGET_VEHICLE, i));
+        same &= base->words[i] != NULL && strcmp(base->words[i], name) == 0;
+    }
+    check("the words of parent are the base vehicles in order", same && base != NULL && base->words[i] == NULL && i == VEHICLE_BASES);
+    check("the places of the special bases", mod_game_find(MOD_TARGET_VEHICLE, "custom") == VEHICLE_BASE_CUSTOM &&
+                                                 mod_game_find(MOD_TARGET_VEHICLE, "trailer") == VEHICLE_BASE_TRAILER &&
+                                                 mod_game_find(MOD_TARGET_VEHICLE, "truck") == VEHICLE_BASE_TRUCK);
+    for (t = 0; t < MOD_TARGET_COUNT; t++)
+        for (i = 0; i < mod_game_count((ModTarget)t); i++) {
+            char name[MOD_REF_SIZE];
+
+            snprintf(name, sizeof name, "overrosa:%s", mod_game_name((ModTarget)t, i));
+            good &= mod_ref_ok(name) && mod_game_find((ModTarget)t, mod_game_name((ModTarget)t, i)) == i;
+        }
+    check("each base name is a good name and has its number", good);
+    good = mod_game_count(MOD_TARGET_MODEL) == mod_game_count(MOD_TARGET_ITEM) + 2;
+    for (i = 0; good && i < mod_game_count(MOD_TARGET_ITEM); i++)
+        good &= strcmp(mod_game_name(MOD_TARGET_MODEL, i + 2), mod_game_name(MOD_TARGET_ITEM, i)) == 0;
+    check("each item has a model with its name", good);
+    check("the first item and bullet", mod_game_find(MOD_TARGET_ITEM, "AK47") == 0 && mod_game_find(MOD_TARGET_BULLET, "ak47_bullet") == 0);
+    check("a number with no name", mod_game_name(MOD_TARGET_ITEM, -1) == NULL &&
+                                       mod_game_name(MOD_TARGET_ITEM, mod_game_count(MOD_TARGET_ITEM)) == NULL);
+    check("a name that the game does not have", mod_game_find(MOD_TARGET_ITEM, "laser") == -1);
+}
+
+static void test_names(void)
+{
+    char mod[MOD_NAME_SIZE], name[MOD_NAME_SIZE], one[8];
+    const char *at;
+
+    check("a name is of the same mod", mod_ref_split("ak", "guns", mod, name, sizeof mod) && !strcmp(mod, "guns") && !strcmp(name, "ak"));
+    check("a name can say its mod", mod_ref_split("other:ak", "guns", mod, name, sizeof mod) && !strcmp(mod, "other") && !strcmp(name, "ak"));
+    check("a name of the game", mod_ref_split("overrosa:ak47", "guns", mod, name, sizeof mod) && !strcmp(mod, MOD_GAME) && !strcmp(name, "ak47"));
+    check("a part that is too long is refused", !mod_ref_split("abcdefgh", "g", mod, name, 4) && !mod_ref_split("abcdefgh:a", "g", mod, name, 4));
+    check("none is a good name", mod_ref_ok(MOD_NONE));
+    check("two colons are not a name", !mod_ref_ok("a:b:c") && !mod_ref_ok("a b") && !mod_ref_ok("../a") && !mod_ref_ok(""));
+    at = " a , b,,c";
+    check("the list: the first name", mod_list_next(&at, one, sizeof one) && !strcmp(one, "a"));
+    check("the list: the second name", mod_list_next(&at, one, sizeof one) && !strcmp(one, "b"));
+    check("the list: an empty name", mod_list_next(&at, one, sizeof one) && one[0] == 0);
+    check("the list: the last name and the end", mod_list_next(&at, one, sizeof one) && !strcmp(one, "c") && !mod_list_next(&at, one, sizeof one));
+    at = "abcdefghij,k";
+    check("the list: a name with no room is empty", mod_list_next(&at, one, sizeof one) && one[0] == 0 && mod_list_next(&at, one, sizeof one) &&
+                                                        !strcmp(one, "k"));
+    at = NULL;
+    check("the list: no text", !mod_list_next(&at, one, sizeof one));
+}
+
+static ModIssue issues[4];
+
+static int read_type(const ModType *type, void *out, const char *text, ModParse *parse)
+{
+    memset(parse, 0, sizeof *parse);
+    parse->records = out;
+    parse->max = 2;
+    parse->issues = issues;
+    parse->max_issues = 4;
+    return mod_records_parse(type, parse, text, strlen(text));
+}
+
+static void test_none(void)
+{
+    static ItemRecord items[2];
+    static EffectRecord effects[2];
+    ModParse parse;
+
+    check("gun.bullet=none is not a gun",
+          read_type(&mod_type_item, items, "[a]\ntype=item\nmass=1\nsize=1,1,1\ngun.bullet=none\n", &parse) == 1 && items[0].gun.bullet[0] == 0);
+    check("a list of none is empty",
+          read_type(&mod_type_item, items, "[a]\ntype=item\nmass=1\nsize=1,1,1\nfits_in=none\nshop=none\n", &parse) == 1 &&
+              items[0].fits_in[0] == 0 && items[0].sale.shop[0] == 0);
+    check("an event can show none",
+          read_type(&mod_type_item, items, "[a]\ntype=item\nmass=1\nsize=1,1,1\nfire_effect=none\n", &parse) == 1 &&
+              !strcmp(entity_look_event(&items[0].look, "fire"), MOD_NONE));
+    check("an effect with no sub effect needs another part",
+          read_type(&mod_type_effect, effects, "[a]\ntype=effect\nsub_effects=none\n", &parse) == 0 && parse.issue_count == 1);
+}
+
+static const char server_text[] =
+    "; price= in a comment stays\n"
+    "[car]\n"
+    "type=vehicle\n"
+    "parent=overrosa:town\n"
+    "  price = 100\n"
+    "mass=700\n"
+    "Shop=overrosa:cars\n"
+    "traffic=5\n"
+    "drive.power=1.5\n"
+    "[thing]\n"
+    "type=item\n"
+    "mass=1\n"
+    "size=1,1,1\n"
+    "price=5\n"
+    "shop=overrosa:guns\n"
+    "title=price\n";
+
+static void test_server_keys(void)
+{
+    static VehicleRecord cars[2];
+    ModParse parse;
+    int t, k, only = 1, number = 0;
+
+    for (t = 0; t < mod_type_count(); t++)
+        for (k = 0; k < mod_key_count(mod_type_at(t)); k++) {
+            const ModKey *key = mod_key_at(mod_type_at(t), k, NULL);
+
+            /* mod_records.c reads the line "number" of the records file before the keys. */
+            number |= !strcmp(key->name, "number");
+            if (key->flags & MOD_KEY_SERVER)
+                only &= !strcmp(key->name, "price") || !strcmp(key->name, "shop") || !strcmp(key->name, "traffic") ||
+                        !strcmp(key->name, "<event>_action") || !strcmp(key->name, "keep_when_empty");
+        }
+    check("price, shop, traffic and the actions are the keys of the server", only);
+    check("no type has a key with the name number", !number);
+    check("the server reads its keys", read_type(&mod_type_vehicle, cars, server_text, &parse) == 1 && cars[0].sale.price == 100 &&
+                                           !strcmp(cars[0].sale.shop, "overrosa:cars") && cars[0].traffic == 5);
+}
+
+static void test_bullet(void)
+{
+    static BulletRecord bullets[2];
+    ModParse parse;
+
+    check("a caliber of 8cm is past the limit",
+          read_type(&mod_type_bullet, bullets, "[round]\ntype=bullet\nmass=9g\ndrag=0.004\ncaliber=8cm\nlength=3cm\n", &parse) == 0 &&
+              parse.issue_count == 1);
+    check("a bullet with its units",
+          read_type(&mod_type_bullet, bullets, "[round]\ntype=bullet\nmass=9g\ndrag=0.004\ncaliber=0.8cm\nlength=3cm\n", &parse) == 1 &&
+              !strcmp(bullets[0].name, "round") && near_to(bullets[0].mass, 0.009) && near_to(bullets[0].drag, 0.004) &&
+              near_to(bullets[0].caliber, 0.008) && near_to(bullets[0].length, 0.03));
+    check("an unknown key gives the closest one",
+          read_type(&mod_type_bullet, bullets, "[r]\ntype=bullet\ncalibr=1\n", &parse) == 0 && parse.issue_count == 1 &&
+              !strcmp(issues[0].text, "unknown key \"calibr\", did you mean \"caliber\"?"));
+}
+
+static void test_type_key(void)
+{
+    static ItemRecord items[2];
+    ModParse parse;
+
+    check("a section with no type", read_type(&mod_type_item, items, "[a]\nmass=1\n", &parse) == 0 && parse.issue_count == 1 &&
+                                        !strcmp(issues[0].text, "missing key \"type\""));
+    check("a type that is not known",
+          read_type(&mod_type_item, items, "[a]\ntype=ship\n", &parse) == 0 && parse.issue_count == 1 &&
+              !strcmp(issues[0].text, "type: invalid value \"ship\", expected item, vehicle, body, bullet, effect or action"));
+    check("a type that comes twice", read_type(&mod_type_item, items, "[a]\ntype=item\ntype=item\n", &parse) == 0 && parse.issue_count == 1 &&
+                                         !strcmp(issues[0].text, "duplicate key \"type\""));
+    check("no type of that name", mod_type_find("ship") == NULL && mod_type_at(-1) == NULL && mod_type_at(mod_type_count()) == NULL);
+}
+
+/* unsafe_limits may open only a number, and never the limit of a list, a count of things or a text. */
+static void test_open_limits(void)
+{
+    int t, k, numbers = 1, opened = 0, kept = 1;
+
+    for (t = 0; t < mod_type_count(); t++)
+        for (k = 0; k < mod_key_count(mod_type_at(t)); k++) {
+            const ModKey *key = mod_key_at(mod_type_at(t), k, NULL);
+            ModKey room;
+            const ModKey *open = mod_key_open(key, &room);
+
+            if (open == key)
+                continue;
+            opened++;
+            numbers &= key->kind == MOD_KEY_NUMBER || key->kind == MOD_KEY_WHOLE;
+            kept &= strstr(key->name, "count") == NULL && strstr(key->name, "pellets") == NULL && open->max == MOD_NUMBER_MAX &&
+                    (key->min >= 0.0 ? open->min == key->min : open->min == -MOD_NUMBER_MAX);
+        }
+    check("the keys with open limits are numbers", numbers && opened > 20);
+    check("a count and a lowest value of 0 or more stay", kept);
+}
+
+int main(void)
+{
+    test_units();
+    test_limits();
+    test_rows();
+    test_base_names();
+    test_names();
+    test_none();
+    test_server_keys();
+    test_bullet();
+    test_type_key();
+    test_open_limits();
+    printf("mod keys: %d checks, %d failed\n", checks, failures);
+    return failures != 0;
+}

@@ -6,8 +6,8 @@
 #include <string.h>
 
 #include "files.h"
-#include "host_sources.h"
 #include "media_check.h"
+#include "mod_message.h"
 
 #ifdef _WIN32
 #define host_stricmp _stricmp
@@ -19,7 +19,7 @@
 static void note(HostCatalog *catalog, const BodyCatalogEntry *entry, const char *text)
 {
     if (catalog->issue_count < HOST_MAX_ISSUES)
-        snprintf(catalog->issues[catalog->issue_count++], HOST_ISSUE_SIZE, "mod %.40s, body %.40s: %s", entry->mod, entry->record.name, text);
+        snprintf(catalog->issues[catalog->issue_count++], HOST_ISSUE_SIZE, "%s: [%s] %s", entry->mod, entry->record.name, text);
 }
 
 /* Read the number of vertices of each part model/<model>_<n>.csm. Return the number of parts. */
@@ -51,30 +51,36 @@ static int read_parts(const BodyCatalogEntry *entry, const HostMod *mod, const H
     return part;
 }
 
-void host_bodies_build(BodyCatalog *bodies, HostCatalog *catalog, const HostFs *fs, const char *root)
+void host_bodies_build(BodyCatalog *bodies, HostCatalog *catalog, const HostFs *fs)
 {
-    const int count = host_sources_add(catalog, root, CONTENT_FOLDER, 1, NULL, 0, CONTENT_MAX_MODS * CONTENT_MOD_FILES);
-    ItemSource *sources = calloc((size_t)count + 1, sizeof *sources);
     int e, m;
 
     memset(bodies, 0, sizeof *bodies);
-    if (sources == NULL)
+    if (catalog->records == NULL)
         return;
-    host_sources_add(catalog, root, CONTENT_FOLDER, 1, sources, 0, count);
-    body_catalog_build(bodies, sources, count, host_sources_read, (void *)fs);
-    free(sources);
+    body_catalog_build(bodies, catalog->records->server.bytes, catalog->records->server.length);
     for (e = 0; e < bodies->count; e++) {
         const BodyCatalogEntry *entry = &bodies->entries[e];
         uint32_t vertices[BODY_PARTS] = {0};
         const char *problem;
         int parts;
 
+        /* An empty entry has no mod, so the loop skips it too. */
         for (m = 0; m < catalog->mod_count && strcmp(catalog->mods[m].id, entry->mod) != 0; m++)
             ;
         if (m == catalog->mod_count)
             continue;
-        parts = read_parts(entry, &catalog->mods[m], fs, root, vertices);
-        problem = parts == 0 ? "the mod has no model for it" : body_record_fits(&entry->record, vertices, parts);
+        parts = read_parts(entry, &catalog->mods[m], fs, catalog->root, vertices);
+        if (parts == 0) {
+            char expected[MESSAGE_NAME_SIZE], text[MESSAGE_SIZE], line[MESSAGE_SIZE + 8];
+
+            snprintf(expected, sizeof expected, "model/%s_0.csm", entry->record.model);
+            message_not_found(text, sizeof text, "model", entry->record.model, NULL, expected);
+            snprintf(line, sizeof line, "model: %s", text);
+            note(catalog, entry, line);
+            continue;
+        }
+        problem = body_record_fits(&entry->record, vertices, parts);
         if (problem != NULL)
             note(catalog, entry, problem);
     }

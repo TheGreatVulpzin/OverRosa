@@ -8,7 +8,7 @@
 #include "../../src/host/host.h"
 
 static const unsigned char png[16] = {0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4, 5, 6, 7, 8};
-static const char ini[] = "id=m\nname=M\nversion=1\nmin_api=1\n";
+static const char ini[] = "id=m\nname=M\nversion=1\nformat=2\n";
 
 static void fs_list(void *context, const char *folder, void (*visit)(void *, const char *, int), void *user)
 {

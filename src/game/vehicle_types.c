@@ -171,7 +171,7 @@ typedef struct {
   float s2;
 } WheelRow;
 
-/* The tuning of the wheels of the car that is built now (the keys axle_front, axle_rear and wheel_ride of a record). It is zero for
+/* The tuning of the wheels of the car that is built now (the keys axle_front, axle_rear and wheel.ride_height of a record). It is zero for
  * a base car, so the base cars do not change. */
 static struct {
   int flags;
@@ -363,7 +363,7 @@ static void setup_car16(int type, const Car16 *c)
   setupobjecttypeweight(type);
 }
 
-/* The base cars that a record of a mod can start from, in the order of vehicle_base_names. */
+/* The base cars that a record of a mod can start from, in the order of the names of MOD_TARGET_VEHICLE. */
 static const Car16 *const car16_bases[7] = { &car16_town, &car16_town2, &car16_metro, &car16_limo,
                                               &car16_turbo, &car16_turbo_s, &car16_beamer };
 
@@ -451,8 +451,8 @@ static void setup_custom(int type, const VehicleRecord *record, const float *sca
   ObjectType *t = &sr_objecttypes[type];
   int i, k;
 
-  set_header(type, record->title, record->state, record->price > 0 ? record->price : 1000, record->mass,
-             record->power > 0.0f ? record->power : 1.0f);
+  set_header(type, record->title, record->state, record->sale.price >= 0 ? record->sale.price : 1000, record->mass,
+             record->drive.power > 0.0f ? record->drive.power : 1.0f);
   for (i = 0; i < sh->particle_count; i++)
     objecttype_addparticle(type, sh->particle[i][0] * scale[0], sh->particle[i][1] * scale[1], sh->particle[i][2] * scale[2],
                            sh->particle[i][3]);
@@ -495,42 +495,42 @@ static void setup_mod_body(int type, const VehicleRecord *record)
   /* The record is good, so the scale is good. A bad record keeps the base size. */
   if (!vehicle_record_scale(record, scale))
     scale[0] = scale[1] = scale[2] = 1.0f;
-  if (record->base == VEHICLE_BASE_CUSTOM) {
+  if (record->parent == VEHICLE_BASE_CUSTOM) {
     setup_custom(type, record, scale);
     return;
   }
-  if (record->base == VEHICLE_BASE_TRUCK) {
-    setup_truck(type, record->title, record->price > 0 ? record->price : 1000, record->mass > 0.0f ? record->mass : 9000.0f,
-                record->power > 0.0f ? record->power : 1.0f, scale, record->wheel_mass, record->wheel_radius);
+  if (record->parent == VEHICLE_BASE_TRUCK) {
+    setup_truck(type, record->title, record->sale.price >= 0 ? record->sale.price : 1000, record->mass > 0.0f ? record->mass : 9000.0f,
+                record->drive.power > 0.0f ? record->drive.power : 1.0f, scale, record->wheel.mass, record->wheel.radius);
     return;
   }
-  if (record->base == VEHICLE_BASE_TRAILER) {
-    setup_trailer(type, record->title, record->price > 0 ? record->price : 1000, record->mass > 0.0f ? record->mass : 9000.0f, scale,
-                  record->wheel_mass, record->wheel_radius);
+  if (record->parent == VEHICLE_BASE_TRAILER) {
+    setup_trailer(type, record->title, record->sale.price >= 0 ? record->sale.price : 1000, record->mass > 0.0f ? record->mass : 9000.0f, scale,
+                  record->wheel.mass, record->wheel.radius);
     return;
   }
-  if (record->base >= VEHICLE_BASE_CARS) {
-    const VanBase *v = record->base == VEHICLE_BASE_CARS ? &van_base : &van_minivan;
+  if (record->parent >= VEHICLE_BASE_CARS) {
+    const VanBase *v = record->parent == VEHICLE_BASE_CARS ? &van_base : &van_minivan;
 
-    setup_van(type, v, record->title, record->price > 0 ? record->price : v->price,
-              record->mass > 0.0f ? record->mass : v->mass, record->power > 0.0f ? record->power : v->power, scale,
-              record->wheel_mass, record->wheel_radius);
+    setup_van(type, v, record->title, record->sale.price >= 0 ? record->sale.price : v->price,
+              record->mass > 0.0f ? record->mass : v->mass, record->drive.power > 0.0f ? record->drive.power : v->power, scale,
+              record->wheel.mass, record->wheel.radius);
     return;
   }
   {
-    Car16 c = *car16_bases[record->base];
+    Car16 c = *car16_bases[record->parent];
 
     c.name = record->title;
-    if (record->price > 0)
-      c.price = record->price;
+    if (record->sale.price >= 0)
+      c.price = record->sale.price;
     if (record->mass > 0.0f)
       c.mass = record->mass;
-    if (record->power > 0.0f)
-      c.power = record->power;
-    if (record->wheel_mass > 0.0f)
-      c.wheel_mass = record->wheel_mass;
-    if (record->wheel_radius > 0.0f)
-      c.wheel_radius = record->wheel_radius;
+    if (record->drive.power > 0.0f)
+      c.power = record->drive.power;
+    if (record->wheel.mass > 0.0f)
+      c.wheel_mass = record->wheel.mass;
+    if (record->wheel.radius > 0.0f)
+      c.wheel_radius = record->wheel.radius;
     if (record->cabin > 0) {
       c.cabin = cabin_tables[record->cabin - 1].rows;
       c.ncabin = cabin_tables[record->cabin - 1].count;
@@ -562,7 +562,7 @@ void vehicletype_setup_mod(int type, const VehicleRecord *record)
   g_tune.flags = record->tune;
   g_tune.front = record->axle_front;
   g_tune.rear = record->axle_rear;
-  g_tune.ride = record->wheel_ride;
+  g_tune.ride = record->wheel.ride_height;
   setup_mod_body(type, record);
   memset(&g_tune, 0, sizeof g_tune);
 }

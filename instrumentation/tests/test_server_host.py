@@ -63,7 +63,7 @@ def add_mod(folder, mod_id, size):
     mod = folder / "overrosa/mods" / mod_id
     (mod / "texture").mkdir(parents=True, exist_ok=True)
     (mod / "texture/desert01.png").write_bytes(smoke.png_file(size, size, (10, 200, 30)))
-    (mod / "mod.ini").write_text(f"id={mod_id}\nname={mod_id}\nversion=1.0\nmin_api=1\n", encoding="ascii")
+    (mod / "mod.ini").write_text(f"id={mod_id}\nname={mod_id}\nversion=1.0\nformat=2\n", encoding="ascii")
 
 
 def main():
