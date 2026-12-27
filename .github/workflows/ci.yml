@@ -168,6 +168,9 @@ jobs:
       - name: The containers of the items
         shell: cmd
         run: build\hook\test_item_containers.exe
+      - name: The phone, the key and the money of the items
+        shell: cmd
+        run: build\hook\test_item_parts.exe
       - name: The actions of the mods
         shell: cmd
         run: build\hook\test_actions.exe

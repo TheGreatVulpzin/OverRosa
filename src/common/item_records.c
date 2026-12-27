@@ -38,6 +38,9 @@ static const ModKeyGroup groups[] = {
     MOD_PART(mod_part_mount, ItemRecord, mounts),
     MOD_PART(mod_part_attachment, ItemRecord, attachment),
     MOD_PART(mod_part_container, ItemRecord, container),
+    MOD_PART(mod_part_phone, ItemRecord, phone),
+    MOD_PART(mod_part_key, ItemRecord, key),
+    MOD_PART(mod_part_money, ItemRecord, money),
     MOD_PART(mod_part_sale, ItemRecord, sale),
 };
 
@@ -71,7 +74,8 @@ static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
         snprintf(why, why_size, "too many mounts (max %d with mount.magazine)", MOUNTS_MAX);
         return 0;
     }
-    if (mod_container_problem(&r->container, seen, why, why_size))
+    if (mod_container_problem(&r->container, seen, why, why_size) || mod_phone_problem(&r->phone, seen, why, why_size) ||
+        mod_money_problem(&r->money, seen, r->gun.bullet[0] != 0, r->ammo, why, why_size))
         return 0;
     if (r->title[0] == 0)
         snprintf(r->title, sizeof r->title, "%.*s", MOD_TITLE_SIZE - 1, r->name);

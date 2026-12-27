@@ -22,6 +22,7 @@
 #include "intersect.h"
 #include "item_containers.h"
 #include "item_mounts.h"
+#include "item_parts.h"
 #include "items.h"
 #include "sr_runtime.h"
 #include "sr_server.h"
@@ -32,6 +33,7 @@
 #define NUM_POCKETS 5
 #define FIRST_POCKET 2
 #define RELOAD_TICKS 60
+#define MONEY_TICKS 6 /* a player can move many pieces one after the other */
 
 /* The buttons. */
 #define BTN_USE 0x01
@@ -273,6 +275,8 @@ static void full_hand(Human *hu, int human, int hand, const Keys *k)
         it->flags |= 2;
     if ((k->now & BTN_DROP) && (uint32_t)s->items[0] < MAX_ITEMS)
         drop_item(s->items[0]);
+    if (key_edge(k, BTN_LOAD) && s->count > 0 && hu->reload_timer == 0 && item_money_move(human, hand))
+        hu->reload_timer = MONEY_TICKS;
     /* The press that takes a chosen item out of a container must not put the container into that item. */
     if (key_edge(k, BTN_LOAD) && s->count > 0 && hu->inventory[other].count > 0 && !(hu->reload_timer > 0 && item_is_container(it->type))) {
         uint32_t held = s->items[0];

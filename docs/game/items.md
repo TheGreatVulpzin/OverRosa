@@ -96,7 +96,7 @@ For each active item, in this order:
 
 1. Life. A loose item (no parent, not a phone, not cash) and an item inside a loose gun lose 1 tick, up to 18000. An item with children gets 18000. In game type 3 the life is 0xffff. Any other item with a life goes back to 0xffff.
 2. A gun runs `itemweaponsimulation`.
-3. A key sets `key_away` of its vehicle to 1. A human that sits in that vehicle and holds the key sets it back to 0.
+3. A key sets `key_away` of its vehicle to 1. A human that sits in that vehicle and holds the key sets it back to 0. After all the items, a key of a mod for this type of vehicle does the same (`item_keys_tick`).
 4. A phone runs its state machine (see below).
 5. The use key (press) turns a briefcase into an open briefcase and back.
 6. The release of the use key on a bandage heals the nearest human within 2 units that bleeds or has less than 10 health. The bandage loses 1 use.

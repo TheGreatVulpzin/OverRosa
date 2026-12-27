@@ -16,6 +16,7 @@
 #include "gun_rules.h"
 #include "item_containers.h"
 #include "item_mounts.h"
+#include "item_parts.h"
 #include "sr_runtime.h"
 #include "vectors.h"
 
@@ -228,6 +229,7 @@ uint32_t createitem(int type, const vec3 *pos, const vec3 *vel, const vec3 rot[3
     it->ammo = t->ammo;
     it->linked_item = -1;
     it->vehicle_id = -1;
+    item_parts_created((int)i);
     it->inertia.x = (float)(1.0 / it->inv_inertia.x);
     it->inertia.y = (float)(1.0 / it->inv_inertia.y);
     it->inertia.z = (float)(1.0 / it->inv_inertia.z);
@@ -344,7 +346,7 @@ void deleteitem(int item)
     }
     if (it->parent_item != -1)
         item_removeitemlink(i, (uint32_t)it->parent_item);
-    if (it->type == ITEM_KEY && (uint32_t)it->vehicle_id < SR_OBJECT_CAPACITY)
+    if (item_key_owns(it->type) && (uint32_t)it->vehicle_id < SR_OBJECT_CAPACITY)
         sr_objects[it->vehicle_id].time_to_live = 0; /* the vehicle goes with its key */
     it->active = 0;
     createevent_updateitem(i);

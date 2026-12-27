@@ -5,6 +5,9 @@
 
 #define SALE(f) offsetof(ModSale, f), sizeof(((ModSale *)0)->f)
 #define GUN(f) offsetof(ModGun, f), sizeof(((ModGun *)0)->f)
+#define PHONE(f) offsetof(ModPhone, f), sizeof(((ModPhone *)0)->f)
+#define KEY(f) offsetof(ModLockKey, f), sizeof(((ModLockKey *)0)->f)
+#define MONEY(f) offsetof(ModMoney, f), sizeof(((ModMoney *)0)->f)
 #define WHEEL(f) offsetof(ModWheel, f), sizeof(((ModWheel *)0)->f)
 #define DRIVE(f) offsetof(ModDrive, f), sizeof(((ModDrive *)0)->f)
 
@@ -69,6 +72,50 @@ const ModKey mod_part_gun[30] = {
     {"gun.zoom_overlay", MOD_KEY_FILE, MOD_UNIT_NONE, GUN(zoom_overlay), .target = MOD_TARGET_TEXTURE,
      .help = "The picture over the screen while the player aims. It is a square in the middle, the rest is black, and the gun does not show"},
 };
+
+const ModKey mod_part_phone[1] = {
+    {"phone.number", MOD_KEY_WHOLE, MOD_UNIT_NONE, PHONE(number), .min = 0, .max = PHONE_NUMBER_MAX, .standard = "0",
+     .help = "The number that calls it: 1000 to 9999. 0 gives each phone a number of its own. This key makes the item a phone"},
+};
+
+static const char *const unlock_words[] = {KEY_OWNED, NULL};
+
+const ModKey mod_part_key[1] = {
+    {"key.unlocks", MOD_KEY_NAMES, MOD_UNIT_NONE, KEY(unlocks), .max = KEY_UNLOCKS_MAX, .target = MOD_TARGET_ENTITY, .flags = MOD_KEY_SERVER,
+     .words = unlock_words, .help = "The vehicles and the containers that it opens. owned is the one vehicle that the key came with"},
+};
+
+/* A client gets both keys: with no money.value it would refuse the record. */
+const ModKey mod_part_money[2] = {
+    {"money.value", MOD_KEY_WHOLE, MOD_UNIT_NONE, MONEY(value), .min = 0, .max = 1000000,
+     .help = "What one piece is worth at the bank. This key makes the item money"},
+    {"money.max_stack_size", MOD_KEY_WHOLE, MOD_UNIT_NONE, MONEY(max_stack_size), .min = 1, .max = MONEY_STACK_MAX, .standard = "1",
+     .help = "How many pieces one item can hold"},
+};
+
+int mod_phone_problem(ModPhone *phone, const ModSeen *seen, char *why, size_t why_size)
+{
+    char text[16];
+
+    phone->used = mod_seen(seen, "phone.number");
+    if (phone->number == 0 || phone->number >= PHONE_NUMBER_MIN)
+        return 0;
+    snprintf(text, sizeof text, "%d", phone->number);
+    message_value(why, why_size, "phone.number", text, "0 or a number from 1000 to 9999");
+    return 1;
+}
+
+int mod_money_problem(ModMoney *money, const ModSeen *seen, int is_gun, int ammo, char *why, size_t why_size)
+{
+    money->used = mod_seen(seen, "money.value");
+    if (!money->used && mod_seen(seen, "money.max_stack_size"))
+        snprintf(why, why_size, "money.max_stack_size: requires money.value");
+    else if (money->used && (is_gun || ammo > 0))
+        snprintf(why, why_size, "%s: cannot be used with money.value", is_gun ? "gun.bullet" : "ammo");
+    else
+        return 0;
+    return 1;
+}
 
 const ModKey mod_part_wheel[5] = {
     {"wheel.model", MOD_KEY_FILE, MOD_UNIT_NONE, WHEEL(model), .target = MOD_TARGET_MODEL, .help = "The model of each wheel. It keeps the size of its file"},

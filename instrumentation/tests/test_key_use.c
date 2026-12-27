@@ -21,6 +21,7 @@
 #include "gun_rules.h"
 #include "item_mods.h"
 #include "item_containers.h"
+#include "item_parts.h"
 #include "item_mounts.h"
 #include "items.h"
 #include "mod_files.h"
@@ -118,6 +119,10 @@ static const Row rows[] = {
     {"item", "container.requires_open", BAG, "", "container.requires_open=yes\n"},
     {"item", "container.open_model", BAG "container.requires_open=yes\n", "", "container.open_model=one\n"},
     {"item", "container.locked", BAG, "", "container.locked=yes\n"},
+    {"item", "phone.number", THING, "", "phone.number=4821\n"},
+    {"item", "key.unlocks", THING, "", "key.unlocks=owned\n"},
+    {"item", "money.value", THING, "", "money.value=5\n"},
+    {"item", "money.max_stack_size", THING "money.value=5\n", "", "money.max_stack_size=9\n"},
     {"item", "attachment.gun.<key>", THING, "", "attachment.gun.zoom=8\n"},
     {"item", "attachment.point.<name>", THING, "", "attachment.point.muzzle=0,0,-1\n"},
     {"item", "attachment.<event>_effect", THING, "", "attachment.fire_effect=overrosa:smoke\n"},
@@ -337,6 +342,20 @@ static void add_container(Picture *p, int type)
     add_number(p, item_mods_entry(type)->record.slot_size);
 }
 
+/* The type as a phone, a key and a piece of money. */
+static void add_parts(Picture *p, int type)
+{
+    static const vec3 pos = {0.0f, 0.0f, 0.0f}, rot[3] = {{1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}};
+
+    memset(sr_items, 0, sizeof sr_items[0] * 2);
+    createitem(type, &pos, NULL, rot);
+    add_number(p, item_is_phone(type));
+    add_number(p, sr_items[0].phone_id);
+    add_number(p, item_key_owns(type));
+    add_number(p, item_money_value(0));
+    add_number(p, item_money_most(type));
+}
+
 /* The action of an event. A number of an action is only in actions.c, so the name counts. test_actions.c runs them. */
 static void add_action(Picture *p, const EntityLook *look, const char *event)
 {
@@ -401,6 +420,7 @@ static int take(Picture *p, const char *type, const char *common, const char *mo
             add(p, gun_rules(number), sizeof(GunRules));
             add_mounts(p, number);
             add_container(p, number);
+            add_parts(p, number);
             add_number(p, item_mods_model(number));
             add_number(p, item_mods_texture(number));
             add_number(p, effect_mods_item_event(number, "fire"));

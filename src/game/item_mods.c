@@ -19,6 +19,7 @@
 #include "gun_rules.h"
 #include "item_containers.h"
 #include "item_mounts.h"
+#include "item_parts.h"
 #include "mod_files.h"
 #include "sr_runtime.h"
 
@@ -119,7 +120,8 @@ static void fill(int type, const ItemRecord *r, const char *mod, int unsafe)
     } else {
         gun_rules_set(type, NULL);
     }
-    t->ammo = r->ammo;
+    /* The display shows the number of an item with ammo here. A stack of money shows its pieces. */
+    t->ammo = r->money.used ? r->money.max_stack_size > 1 : r->ammo;
     take_point(&t->muzzle, entity_look_point(&r->look, "muzzle"));
     take_point(&t->grip, entity_look_point(&r->look, "grip"));
     t->size.x = r->size[0];
@@ -249,6 +251,7 @@ int item_mods_reload(void)
             resolve_fits_in(i);
     item_mounts_reload();
     item_containers_reload();
+    item_parts_reload();
     attachments_reload();
     applied = catalog.count;
     return applied;

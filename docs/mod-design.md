@@ -244,9 +244,9 @@ A vanilla client ignores these types.
 | `mount.<name>.` | A place that accepts a magazine, a sight or a silencer (`mount.sight.accepts`) | The magazine rule |
 | `attachment.` | What an attachment changes on its gun: `attachment.gun.zoom=8`, `attachment.fire_effect=quiet_shot` | Nothing, new |
 | `container.` | Slots, what it accepts, the lock | Briefcase |
-| `phone.` | Number, ring, range | Phone |
-| `key.` | What it opens | Key |
-| `money.` | Value and stack | Cash, bills |
+| `phone.` | Number | Phone |
+| `key.` | What it unlocks | Key |
+| `money.` | Value and stack | Cash |
 | `door.` | Hinge, angle, spring, lock, owner | Door |
 | `seat.<name>.` | Place, role, pose | Seat 0 is the driver |
 | `drive.`, `wheel.`, `rotor.`, `fuel.`, `tow.` | The engine and what it moves | Tests of the vehicle type |
@@ -372,10 +372,17 @@ save=no
 - The common rules have a key of their own: `accepts`, `rejects`, `max_mass` and `max_item_length`. `container.condition` does each other case: `container.condition=other.empty` takes only empty magazines, and `other.mass<2kg, user.on_foot` has two rules.
 - A container can hold a container. At most four sit one in the other, and none goes into itself. `container.nesting=empty` lets a bag go into another bag only when it is empty.
 - `container.requires_open=yes` gives it a lid: the use key opens and closes it, and `container.open_model` is its look. `container.locked=yes` starts it locked, and `action=lock` with `value=toggle` changes that. A lock closes the lid.
-- `action=lock` and `action=open` with `target=user` change the container in the hands of the player. So a key is an item with `use_action`.
+- `action=lock` and `action=open` with `target=user` change the container in the hands of the player. So an item with `use_action` can open a container with no key, such as a lock pick.
 - The event `locked` starts when a player tries to open a locked container, or to put an item in it: `locked_effect` is the sound of the handle.
 - The events `store` and `retrieve` belong to the container and to the item. When the container goes away, its items fall to the ground.
 - The briefcase of the game keeps its own rules.
+
+### Phones, keys and money
+
+- `phone.number=4821` makes a phone of an item. With 0 each phone gets a number of its own, and the player reads it on the screen while the phone is idle. A phone of a mod and a phone of the game call each other. The numbers with four equal digits belong to the teams, so no phone gets one of them by itself.
+- `key.unlocks=safe, #garage` makes a key. The key names what it opens, so a mod can make a key for the safe of another mod. Hold the container in one hand and use the key in the other hand. A player that drives with the key can start each vehicle of the list. The word `owned` is the one vehicle that the key came with, and the key of the game has only this word.
+- `money.value=50` makes money of an item, and `money.max_stack_size=20` lets one item hold 20 pieces. The load key gives one piece of the right hand to the left hand. With the key for the other hand, it gives all the pieces of the left hand to the right hand. The bank takes the whole stack.
+- The bills of the game keep their own rules, because one item holds bills of more than one value. A patch cannot give them `money.value`.
 
 ### Guns, magazines and attachments
 

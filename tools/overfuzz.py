@@ -733,6 +733,7 @@ def add_seeds(name, folder):
             b'[rail]\n' + thing + b'mount.sight=0,1,0\nmount.sight.accepts=dot, kit\nmount.sight.item=dot\nmount.sight.locked=yes\nmount.sight.rotation=0,90,0\n'
             b'[dot]\n' + thing + b'fits_in=rail\nfits_mount=sight\nattachment.gun.zoom=4\nattachment.gun.recoil*=0.5\nattachment.gun.fire_delay+=2\n'
             b'attachment.point.muzzle=0,0,-1\nattachment.fire_effect=overrosa:smoke\n[on]\ntype=action\naction=attach\nmount=sight\nentity=dot\n'
+            b'[phone]\n' + thing + b'phone.number=4821\n[pass]\n' + thing + b'key.unlocks=owned, bag, overrosa:town, #gate\n[coin]\n' + thing + b'money.value=5\nmoney.max_stack_size=9\n'
             b'[bag]\n' + thing + b'slot_size=2\ncontainer.slots=4\ncontainer.accepts=dot, kit\ncontainer.rejects=rail\ncontainer.condition=other.empty, self.mass<2kg|!self.full\n'
             b'container.max_mass=9kg\ncontainer.max_item_length=1m\ncontainer.nesting=empty\ncontainer.requires_open=yes\ncontainer.open_model=lid\ncontainer.locked=yes\n'
             b'store_action=shut\nopen_effect=overrosa:smoke\n[shut]\ntype=action\naction=lock\nvalue=toggle\n', b'')))

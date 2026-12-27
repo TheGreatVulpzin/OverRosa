@@ -95,6 +95,24 @@ static void test_actions_stay(void)
                                                                   strstr(build->client.bytes, "use_effect=overrosa:smoke\n") != NULL);
 }
 
+/* A rule between two keys must hold in the file of the client too, which has no key of the server. */
+static void test_parts_on_client(void)
+{
+    const ModBuild *build;
+
+    texts[0] = "[coin]\n" THING "money.value=5\nmoney.max_stack_size=9\n[phone]\n" THING "phone.number=4821\n[pass]\n" THING "key.unlocks=owned, safe\n"
+               "[safe]\n" THING "slot_size=2\ncontainer.slots=4\ncontainer.accepts=coin\ncontainer.requires_open=yes\ncontainer.open_model=lid\ncontainer.locked=yes\n"
+               "[pills]\n" THING "ammo=3\nkeep_when_empty=yes\n[gun]\n" THING "gun.bullet=overrosa:ak47_bullet\ngun.bullet_speed=2\nmount.top=0,1,0\n"
+               "mount.top.accepts=sight\n[sight]\n" THING "fits_in=gun\nfits_mount=top\nattachment.gun.zoom=4\n";
+    texts[1] = "";
+    build = records_build(two, 2, read_text, NULL);
+    check("the parts are good", build->count == 7 && build->issues.count == 0);
+    item_catalog_build(&client_items, build->client.bytes, build->client.length);
+    check("a client reads each part", client_items.count == 7 && client_items.issue_count == 0);
+    if (client_items.issue_count > 0)
+        printf("  %s\n", client_items.issues[0]);
+}
+
 /* Two mods with their own mod.ini in the first two texts, and one file each in the others. */
 static ModBuild *build_two(void)
 {
@@ -413,6 +431,7 @@ int main(void)
     test_owner_file();
     test_two_texts();
     test_actions_stay();
+    test_parts_on_client();
     test_unsafe();
     test_wrong_parts();
     test_rooms();

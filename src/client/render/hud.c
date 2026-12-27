@@ -17,6 +17,7 @@
 #include "vectors.h"
 #include "gun_rules.h"
 #include "item_containers.h"
+#include "item_parts.h"
 #include "render/world_view.h"
 
 #define GL_LINES 0x0001
@@ -34,7 +35,6 @@ enum {
     NO_HUMAN = -1,
     NO_VEHICLE = -1,
     STATE_ROUND_END = 3,
-    ITEM_PHONE = 0x17,
     PHONE_IDLE = 0,
     PHONE_DIAL = 1,
     PHONE_RING = 2,
@@ -75,6 +75,7 @@ static void draw_phone(const Item *phone)
 
     if (phone->call_state == PHONE_IDLE)
         phone_help("Left-click to dial", 400.0f);
+    /* Only an idle phone of a mod has a number here. It is the one of the phone. */
     if (phone->call_state == PHONE_DIAL) {
         phone_help("Use Numpad or number keys", 400.0f);
         phone_help("1111 - Goldmen", 416.0f);
@@ -92,7 +93,7 @@ static void draw_phone(const Item *phone)
     }
     if (phone->call_state == PHONE_TALK)
         drawtext("In Use", 640.0f, row, 24.0f, HELP_FLAGS, 0.0f, 1.0f, 0.0f, 1.0f);
-    if ((phone->call_state == PHONE_DIAL || phone->call_state == PHONE_RING) && 0 < phone->info)
+    if (phone->call_state != PHONE_TALK && 0 < phone->info)
         drawtext("Number:/i", 640.0f, (float)(row + 24.0), 24.0f, HELP_FLAGS, 1.0f, 1.0f, 1.0f, 1.0f, phone->info);
 }
 
@@ -289,7 +290,7 @@ void __cdecl drawhud(int player)
         drawmap(index);
     human = &sr_data_human[index];
     phone = &sr_data_item[human->inventory[0].items[0]];
-    if (0 < human->inventory[0].count && phone->type == ITEM_PHONE)
+    if (0 < human->inventory[0].count && item_is_phone(phone->type))
         draw_phone(phone);
     draw_labels(player, human);
     draw_hands(&sr_data_player[player]);

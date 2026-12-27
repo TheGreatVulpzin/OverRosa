@@ -14,6 +14,7 @@
 #include "gun_rules.h"
 #include "item_containers.h"
 #include "item_mounts.h"
+#include "item_parts.h"
 #include "random.h"
 #include "sr_runtime.h"
 #include "vectors.h"
@@ -298,8 +299,8 @@ static int holds_items(const Item *it)
  * with a life goes back to "no limit". */
 static void item_life(Item *it)
 {
-    int loose = it->parent_human == -1 && it->parent_item == -1 && it->type != ITEM_CELL_PHONE &&
-                it->type != ITEM_CASH && it->type != ITEM_CASH_2;
+    int loose = it->parent_human == -1 && it->parent_item == -1 && !item_is_phone(it->type) &&
+                it->type != ITEM_CASH && it->type != ITEM_CASH_2 && !item_is_money(it->type);
     int parent = it->parent_item;
 
     if ((parent != -1 && !item_is_piece(it) && sr_itemtypes[sr_items[parent].type].is_gun != 0 && sr_items[parent].parent_human == -1) ||
@@ -341,7 +342,7 @@ static void phone_dial(Item *it, int item)
     for (j = 0; j < MAX_ITEMS; j++) {
         Item *other = &sr_items[j];
 
-        if (other->active != 0 && j != item && other->type == ITEM_CELL_PHONE &&
+        if (other->active != 0 && j != item && item_is_phone(other->type) &&
             (other->call_state == PHONE_IDLE || other->call_state == PHONE_DIAL) && other->linked_item == -1 &&
             other->phone_id == number) {
             it->call_state = PHONE_RINGING;
@@ -392,7 +393,7 @@ static void phone_use(Item *it, int item)
         for (j = 0; j < MAX_ITEMS; j++) {
             Item *caller = &sr_items[j];
 
-            if (caller->active != 0 && j != item && caller->type == ITEM_CELL_PHONE && caller->linked_item == item) {
+            if (caller->active != 0 && j != item && item_is_phone(caller->type) && caller->linked_item == item) {
                 it->call_state = PHONE_TALK;
                 caller->call_state = PHONE_TALK;
                 it->linked_item = j;
@@ -421,6 +422,10 @@ static void phone_logic(Item *it, int item)
         it->cooldown--;
     if (it->call_state == PHONE_IDLE) {
         it->ring_ticks = 0;
+        if (item_phone_shown(item) != 0 && it->info != it->phone_id) {
+            it->info = it->phone_id;
+            createevent_updateiteminfo(item);
+        }
         if (use_pressed(it)) {
             it->call_state = PHONE_DIAL;
             it->phone_number = 0;
@@ -493,11 +498,11 @@ void itemlogic(void)
         item_life(it);
         if (sr_itemtypes[it->type].is_gun != 0)
             itemweaponsimulation(i);
-        if (it->type == ITEM_KEY)
+        if (item_key_owns(it->type))
             key_logic(it);
-        if (it->type == ITEM_CELL_PHONE)
+        if (item_is_phone(it->type))
             phone_logic(it, i);
-        if (use_pressed(it) && !item_container_use(i)) {
+        if (use_pressed(it) && !item_container_use(i) && !item_key_use(i)) {
             if (it->type == ITEM_BRIEFCASE) {
                 it->type = ITEM_OPEN_BRIEFCASE;
                 createevent_updateitem(i);
@@ -514,5 +519,6 @@ void itemlogic(void)
         it->flags_prev = it->flags;
         it->flags = 0;
     }
+    item_keys_tick();
     actions_tick();
 }

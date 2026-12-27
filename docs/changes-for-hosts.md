@@ -27,6 +27,14 @@ This file is for the people who take the host module of OverRosa into a server (
 
 What the server must do: take the new files. Give the owner a setting for `allow_unsafe_limits`, with the default `no`. A tool that checks the keys of `mod.ini` must know `unsafe_limits`.
 
+### The phone, the key and the money (2026-12-27)
+
+- New keys: `phone.number`, `key.unlocks`, `money.value` and `money.max_stack_size`. No packet and no function of the host changes.
+- `ItemRecord` is larger. `ModKey.words` of a key of the kind `MOD_KEY_NAMES` has the words that are no name of a thing (`mod_key_is_word`). A tool that writes the list of the keys must show them.
+- A game server that simulates the items needs the new files `src/game/item_parts.c` and `item_parts.h`, and the changes in `actions.c`, `human_arms.c`, `human_items.c`, `item_logic.c`, `item_mods.c`, `items.c`, `logic.c`, `logic_sim.c`, `vehicle_mods.c` and `server.c`.
+- A plugin that looks for a phone, a key or money must call `item_is_phone`, `item_key_owns` and `item_is_money`, and not compare the type of the item with 23, 24 or 16. The bills of the game (type 16) are not in `item_is_money`.
+- `Item.phone_id` has the number of a phone of a mod, and `Item.ammo` has the pieces of a stack of money.
+
 ### The containers (2026-12-27)
 
 - New keys: the ten keys `container.<key>`, `slot_size`, the events `store`, `retrieve`, `open`, `close` and `locked`, the condition values `empty`, `full` and `mass`, and `action=open` and `action=lock` with `value=`. No packet and no function of the host changes.

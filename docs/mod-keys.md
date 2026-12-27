@@ -838,8 +838,7 @@ On: item, prop, vehicle.
 
 | Key | Value | Meaning |
 | --- | --- | --- |
-| `phone.number` | 0..9999 | With no value it is the number of the player |
-| `phone.range` | m | How far the phone is heard |
+| `phone.number` | 0, 1000..9999, **needed** | The number that calls it. 0 gives each phone a number of its own |
 
 ### `key.`
 
@@ -847,7 +846,7 @@ On: item.
 
 | Key | Value | Meaning |
 | --- | --- | --- |
-| `key.opens` | list of names or tags, owned | The doors, vehicles and containers |
+| `key.unlocks` | list of names or tags, owned | The doors, vehicles and containers. `owned` is the one vehicle that the key came with |
 
 ### `money.`
 
@@ -855,8 +854,8 @@ On: item.
 
 | Key | Value | Meaning |
 | --- | --- | --- |
-| `money.value` | 0..1000000 | What it is worth |
-| `money.max_stack` | 1..1000 | How many are one item |
+| `money.value` | 0..1000000, **needed** | What one piece is worth at the bank |
+| `money.max_stack_size` | 1..255 | How many pieces one item can hold. The default is 1 |
 
 ### `door.`
 
@@ -865,8 +864,8 @@ On: prop, vehicle.
 | Key | Value | Meaning |
 | --- | --- | --- |
 | `door.hinge` | 3 numbers, m | The place of the hinge |
-| `door.axis` | 3 numbers | The direction of the hinge. The default is up |
-| `door.angle` | degrees, 0..180 | How far it opens |
+| `door.hinge_axis` | 3 numbers | The direction of the hinge. The default is up |
+| `door.max_angle` | degrees, 0..180 | How far it opens |
 | `door.spring` | 0..10 | The force that closes it |
 | `door.locked` | yes, no | It starts locked. The owner can always open it |
 

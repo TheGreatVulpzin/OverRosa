@@ -17,6 +17,7 @@
 #include "gun_rules.h"
 #include "humans.h"
 #include "item_containers.h"
+#include "item_parts.h"
 #include "items.h"
 #include "objects.h"
 #include "packet.h"
@@ -172,7 +173,7 @@ void calculateplayervoice(int conn, int player)
         const Item *it = &sr_items[i];
         int linked, ph, k, found = 0;
         float d;
-        if (!it->active || it->type != 0x17)
+        if (!it->active || !item_is_phone(it->type))
             continue;
         linked = it->linked_item;
         ph = it->parent_human;

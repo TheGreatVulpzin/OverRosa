@@ -30,7 +30,7 @@ The safe starts locked. Hold it in one hand and the Safe Key in the other hand, 
 | `container.open_model=safe_open` | The look of the open safe. |
 | `container.locked=yes` | The safe starts locked. |
 | `locked_effect=safe_rattle` | The sound when a player tries the locked safe. |
-| `action=lock`, `value=toggle` | The key locks the safe or unlocks it. |
+| `key.unlocks=safe` | The key locks the safe or unlocks it. |
 
 The magazines of the game have no tags. Five patches in `content/containers.ini` give each one the tag `magazines`. Another mod can add the tag to its own magazine with `tags=magazines`.
 

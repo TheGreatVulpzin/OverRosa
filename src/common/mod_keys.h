@@ -36,7 +36,7 @@ typedef enum ModKeyKind {
     MOD_KEY_POINT,  /* the name of a point of the thing */
     MOD_KEY_FILE,   /* the name of a file, with no folder and no extension: <name>, or <mod id>:<name>. "target" says the folder */
     MOD_KEY_NAME,   /* the name of a thing: <name>, <mod id>:<name> or overrosa:<name>. "target" says the kind of thing */
-    MOD_KEY_NAMES,  /* a list of names. "max" is the most names. mod_list_next reads it */
+    MOD_KEY_NAMES,  /* a list of names. "max" is the most names. mod_list_next reads it. "words" are the words that are no name, or NULL */
     MOD_KEY_CHANGE, /* ModChanges: a change of a key of another thing. The name of the key ends with *, + or - when the author wrote *=, += or -= */
     MOD_KEY_CUSTOM  /* "read" takes the value */
 } ModKeyKind;
@@ -183,6 +183,9 @@ const ModKey *mod_key_changed(const ModKey *key, const char *part, char *op);
 /* Do the changes with the operator "op" to the struct of the rows. "mod" is the mod that wrote them, for the names with no mod id. With "open" the
  * limits of play do not count. */
 void mod_changes_apply(const ModChanges *changes, char op, void *group, const char *mod, int open);
+
+/* Say if a part of a list of names is one of the words of the key, and not the name of a thing. */
+int mod_key_is_word(const ModKey *key, const char *text);
 
 /* The words after "expected" for the value of a key. */
 void mod_key_expected(const ModKey *key, char *out, size_t size);

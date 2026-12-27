@@ -10,6 +10,7 @@
 #include "client.h"
 #include "render/container_list.h"
 #include "render/scope.h"
+#include <item_parts.h>
 #include <items.h>
 #include "sr_math.h"
 #include "sr_runtime.h"
@@ -90,7 +91,7 @@ static INPUT_INLINE void view_limit(float *yaw, float *pitch, float yaw_limit)
 static INPUT_INLINE void item_buttons(int player_index, Player *player, int item)
 {
     int key;
-    if (item != -1 && sr_items[item].type == ITEM_CELL_PHONE && sr_items[item].call_state == 1) {
+    if (item != -1 && item_is_phone(sr_items[item].type) && sr_items[item].call_state == 1) {
         getinputs_phone(player_index, item);
     } else {
         for (key = 0; key < INVENTORY_KEYS; key++)

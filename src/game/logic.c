@@ -10,6 +10,7 @@
 #include "events.h"
 #include "humans.h"
 #include "item_containers.h"
+#include "item_parts.h"
 #include "items.h"
 #include "objects.h"
 #include "server.h"
@@ -297,7 +298,7 @@ static void item_action(int human, PlayerAction *action)
         it->num_bills = selected;
     } else if (item_is_container(it->type)) {
         human_take_stored(human, item, value);
-    } else if (it->type == 23 && it->call_state == 1 && it->cooldown == 0 && value >= 0 && value < 10) {
+    } else if (item_is_phone(it->type) && it->call_state == 1 && it->cooldown == 0 && value >= 0 && value < 10) {
         it->phone_number = it->phone_number * 10 + value;
         createevent_sound(g_soundlist.digit[value], &it->pos, 1, 1);
         it->info = it->phone_number;
@@ -347,6 +348,12 @@ static void bank_action(int player, int value, int own)
                 else
                     logic_addteamcash(p->team, item_billvalue(item));
                 sr_items[item].time_to_live = 0;
+            } else if (item_is_money(sr_items[item].type)) {
+                if (own)
+                    p->money += item_money_value(item);
+                else
+                    logic_addteamcash(p->team, item_money_value(item));
+                sr_items[item].time_to_live = 0;
             } else if (!own) {
                 int j;
                 for (j = 0; j < 16; ++j) {
@@ -381,7 +388,7 @@ void logic_playeractions(int player)
                 if (h->inventory[0].count > 0) {
                     int phone = h->inventory[0].items[0];
                     int linked = sr_items[phone].linked_item;
-                    if (sr_items[phone].type == 23 && linked != -1 && sr_items[linked].linked_item == phone)
+                    if (item_is_phone(sr_items[phone].type) && linked != -1 && sr_items[linked].linked_item == phone)
                         sr_createevent_message(2, a->text, linked, a->arg_b);
                 }
             }

@@ -444,7 +444,7 @@ static const char *value_for(Work *w, const ModKey *row, const char *value, int 
     while (mod_list_next(&at, one, sizeof one)) {
         const int tag = one[0] == '#';
 
-        if (strchr(one, ':') != NULL)
+        if (strchr(one, ':') != NULL || (row->kind == MOD_KEY_NAMES && mod_key_is_word(row, one)))
             snprintf(full, sizeof full, "%s", one);
         else
             snprintf(full, sizeof full, "%s%s:%s", tag ? "#" : "", mod_id(w, from), one + tag);
@@ -1416,6 +1416,14 @@ static void build(Work *w, int number)
 
 /* ---- the result ---- */
 
+/* Say if a key takes the name of a thing of this type. */
+static int takes_type(const ModKey *row, const char *type)
+{
+    if (row->target == MOD_TARGET_ENTITY)
+        return strcmp(type, mod_target_name(MOD_TARGET_ITEM)) == 0 || strcmp(type, mod_target_name(MOD_TARGET_VEHICLE)) == 0;
+    return strcmp(type, mod_target_name(row->target)) == 0;
+}
+
 /* Write the names of a group in the place of #<tag>. */
 static const char *open_groups(Work *w, const Section *s, const ModKey *row, const char *value)
 {
@@ -1439,7 +1447,7 @@ static const char *open_groups(Work *w, const Section *s, const ModKey *row, con
             const ModType *type = mod_type_find(m->type);
             const int number = type != NULL ? find_record(w, m->mod, m->name, type, NULL) : -1;
 
-            if (!mod_name_equal(m->tag, tag) || strcmp(m->type, mod_target_name(row->target)) != 0)
+            if (!mod_name_equal(m->tag, tag) || !takes_type(row, m->type))
                 continue;
             if (number >= 0 && (w->sections[number].bad || w->sections[number].template_ || w->sections[number].removed))
                 continue;

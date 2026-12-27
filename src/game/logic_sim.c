@@ -8,6 +8,7 @@
 #include "economy.h"
 #include "events.h"
 #include "item_mounts.h"
+#include "item_parts.h"
 #include "items.h"
 #include "humans.h"
 #include "objects.h"
@@ -337,7 +338,7 @@ void logicsimulation_round(void)
         if (t % 0xe10 == 0)
             reset_purchases();
         for (i = 0; i < SR_ITEM_CAPACITY; ++i)
-            if (sr_items[i].active && sr_items[i].type == 16)
+            if (sr_items[i].active && (sr_items[i].type == 16 || item_is_money(sr_items[i].type)))
                 no_money = 0;
         for (team = 0; team < 3; ++team)
             if (*(int *)TEAM_FIELD(team0_members, team) > 0)

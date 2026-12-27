@@ -98,6 +98,11 @@ static int find_word(const char *const *words, const char *text)
     return -1;
 }
 
+int mod_key_is_word(const ModKey *key, const char *text)
+{
+    return key->words != NULL && find_word(key->words, text) >= 0;
+}
+
 static int count_words(const char *const *words)
 {
     int n = 0;
@@ -503,7 +508,10 @@ void mod_key_expected(const ModKey *key, char *out, size_t size)
         snprintf(out, size, "%s name, mod:name, overrosa:name or none", what);
         break;
     case MOD_KEY_NAMES:
-        snprintf(out, size, "1 to %d %s names with commas between them, or none", (int)key->max, what);
+        if (key->words != NULL)
+            snprintf(out, size, "1 to %d %s names or %s with commas between them, or none", (int)key->max, what, key->words[0]);
+        else
+            snprintf(out, size, "1 to %d %s names with commas between them, or none", (int)key->max, what);
         break;
     case MOD_KEY_CHANGE:
     case MOD_KEY_CUSTOM:

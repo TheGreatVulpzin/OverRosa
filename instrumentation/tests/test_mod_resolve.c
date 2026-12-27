@@ -329,6 +329,19 @@ static void test_groups(void)
     check("a patch of a group cannot change the groups", has(&resolved->issues, "[q] tags: requires a patch of one thing"));
     check("a member that is not there", has(&resolved->issues, "[t] members: thing \"b\" not found") && has(&resolved->issues, "[u] missing key \"members\""));
     check("a patch adds a tag", is("demo", "v", "fits_in", "a"));
+
+    clear();
+    add("id=demo\nversion=1.0\n", "[k]\n" THING "key.unlocks=owned, #gate\n[box]\n" THING "container.slots=1\ntags=gate\n[p]\ntype=patch\npatch=overrosa:town\ntags=gate\n"
+            "[mine]\ntype=item\nparent=overrosa:key\nkey.unlocks+=box\n[bad]\n" THING "key.unlocks=a b\n");
+    run_with("[key]\n" THING "key.unlocks=owned\n[town]\ntype=vehicle\nparent=overrosa:town\nmass=1000\n");
+    check("a group in a list of items and vehicles", is("demo", "k", "key.unlocks", "owned,overrosa:town,box"));
+    check("a word of a list is no name of a mod", is("demo", "mine", "key.unlocks", "owned,box"));
+    check("the message names the word", has(&resolved->issues, "[bad] key.unlocks: invalid value \"a b\", expected 1 to 16 entity names or owned with commas between them, or none"));
+
+    run_one("[a]\n" THING "phone.number=12\n[b]\n" THING "money.max_stack_size=2\n[c]\n" THING "money.value=2\nammo=3\n[d]\n" THING "phone.number=1000\n");
+    check("a number of three digits", has(&resolved->issues, "[a] phone.number: invalid value \"12\", expected 0 or a number from 1000 to 9999"));
+    check("a stack with no value", has(&resolved->issues, "[b] money.max_stack_size: requires money.value"));
+    check("a count that is used twice", has(&resolved->issues, "[c] ammo: cannot be used with money.value") && is("demo", "d", "phone.number", "1000"));
 }
 
 static void test_conditions(void)

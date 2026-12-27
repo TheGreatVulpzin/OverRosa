@@ -78,9 +78,40 @@ typedef struct ModDrive {
     float power; /* 0 keeps the engine of the base */
 } ModDrive;
 
+/* The keys "phone.": a thing with phone.number is a phone. */
+#define PHONE_NUMBER_MIN 1000 /* a call starts after the fourth digit */
+#define PHONE_NUMBER_MAX 9999
+typedef struct ModPhone {
+    int number; /* 0: each phone gets a number of its own */
+    int used;   /* 1: the record has the part (mod_phone_problem) */
+} ModPhone;
+
+/* The keys "key.". */
+#define KEY_UNLOCKS_MAX 16
+#define KEY_UNLOCKS_SIZE 512
+#define KEY_OWNED "owned" /* the word for the one vehicle that the key came with */
+typedef struct ModLockKey {
+    char unlocks[KEY_UNLOCKS_SIZE]; /* a list of names of items and vehicles, and KEY_OWNED */
+} ModLockKey;
+
+/* The keys "money.": a thing with money.value is money. The pieces of a stack are in Item.ammo, and the packet of the display has 8 bits for it. */
+#define MONEY_STACK_MAX 255
+typedef struct ModMoney {
+    int value; /* of one piece */
+    int max_stack_size;
+    int used;  /* 1: the record has the part (mod_money_problem) */
+} ModMoney;
+
+/* Say what is wrong with the keys of the part. Return 1 with a text in "why", or 0. They also write "used". "ammo" is the key "ammo" of the item. */
+int mod_phone_problem(ModPhone *phone, const ModSeen *seen, char *why, size_t why_size);
+int mod_money_problem(ModMoney *money, const ModSeen *seen, int is_gun, int ammo, char *why, size_t why_size);
+
 /* The rows. The number in the brackets lets each type count them. */
 extern const ModKey mod_part_sale[2];
 extern const ModKey mod_part_gun[30];
+extern const ModKey mod_part_phone[1];
+extern const ModKey mod_part_key[1];
+extern const ModKey mod_part_money[2];
 extern const ModKey mod_part_wheel[5];
 extern const ModKey mod_part_drive[1];
 extern const ModKey mod_part_look[2];

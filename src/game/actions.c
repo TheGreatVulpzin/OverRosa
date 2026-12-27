@@ -15,6 +15,7 @@
 #include "item_mods.h"
 #include "item_containers.h"
 #include "item_mounts.h"
+#include "item_parts.h"
 #include "items.h"
 #include "mod_files.h"
 #include "object_types.h"
@@ -1049,6 +1050,8 @@ int item_most_uses(int type)
 {
     const GunRules *rules = gun_rules(type);
 
+    if (item_is_money(type))
+        return item_money_most(type);
     return sr_itemtypes[type].is_gun != 0 ? (rules->ammo_source == GUN_AMMO_INTERNAL ? rules->capacity : 0) : sr_itemtypes[type].ammo;
 }
 

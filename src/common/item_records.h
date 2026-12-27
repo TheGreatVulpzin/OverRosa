@@ -32,6 +32,9 @@ typedef struct ItemRecord {
     ModMounts mounts;
     ModAttachment attachment;
     ModContainer container;
+    ModPhone phone;
+    ModLockKey key;
+    ModMoney money;
     /* The game reads the points grip (the right hand holds it) and muzzle (the end of the barrel). The events are in docs/mod-keys.md (section 5). */
     EntityLook look;
     ModSale sale;

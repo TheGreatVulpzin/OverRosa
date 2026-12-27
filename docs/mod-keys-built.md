@@ -73,6 +73,10 @@ An item: a gun, a magazine or a thing for the hands.
 | `container.requires_open` | yes or no | no | both | The use key opens and closes it, and items go in and out only while it is open |
 | `container.open_model` | a file name with no space, folder or extension or overrosa:name |  | both | The model of the open container |
 | `container.locked` | yes or no | no | server | It starts locked: nothing goes in or out, and it does not open. action=lock changes it |
+| `phone.number` | a whole number from 0 to 9999 | 0 | both | The number that calls it: 1000 to 9999. 0 gives each phone a number of its own. This key makes the item a phone |
+| `key.unlocks` | 1 to 16 entity names or owned with commas between them, or none |  | server | The vehicles and the containers that it opens. owned is the one vehicle that the key came with |
+| `money.value` | a whole number from 0 to 1000000 |  | both | What one piece is worth at the bank. This key makes the item money |
+| `money.max_stack_size` | a whole number from 1 to 255 | 1 | both | How many pieces one item can hold |
 | `price` | a whole number from 0 to 1000000 |  | server | The price in each shop |
 | `shop` | 1 to 4 shop names with commas between them, or none |  | server | The shops that sell it |
 
