@@ -12,7 +12,7 @@ static const char *const kind_words[] = {"heal", "damage", "blast", "give", "tak
 static const char *const value_words[] = {"on", "off", "toggle", NULL};
 static const char *const target_words[] = {"user", "self", "other", "aim", "owner", "owned", "nearby", "team", "all", NULL};
 static const char *const cancel_words[] = {"use", "use_release", "use2", "use2_release", "fire", "load", "unload", "pickup", "drop",
-                                           "equip", "unequip", "land", "attach", "detach", "store", "retrieve", "open", "close", "hurt", "move", "death", NULL};
+                                           "equip", "unequip", "land", "attach", "detach", "store", "retrieve", "open", "close", "locked", "hurt", "move", "death", NULL};
 
 #define DAMAGE(key, field, text) \
     {key, MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(field), .min = 0, .max = 10000, .flags = MOD_KEY_PLAY, .help = text}

@@ -1,6 +1,6 @@
 # Demo Containers
 
-A bag, a pouch for magazines, a pouch for empty magazines, and a safe with a key. `make_files.py` makes the models, the picture and the sound.
+A bag, a pouch for magazines, a pouch for empty magazines, and a safe with a key. `make_files.py` makes the models, the picture and the sounds.
 
 ## Try it
 
@@ -8,7 +8,10 @@ A bag, a pouch for magazines, a pouch for empty magazines, and a safe with a key
 2. Write `demo.containers` in `overrosa/mods/active.txt`.
 3. Buy a Duffel Bag in the gun store.
 4. Hold the bag in the right hand and another item in the left hand. Press the key that loads a magazine.
-5. Press the same key with an empty left hand. The last item comes out.
+5. Turn the mouse wheel to select an item, and press the key that loads a magazine. The item goes to the empty left hand.
+6. Hold the key for the other hand and press the same key. The last item comes out.
+
+The text under the name shows the used slots, such as `+3/6`. A locked container shows `+locked`. F1 shows the keys.
 
 The safe starts locked. Hold it in one hand and the Safe Key in the other hand, and use the key. Then use the safe to open it.
 
@@ -26,6 +29,7 @@ The safe starts locked. Hold it in one hand and the Safe Key in the other hand, 
 | `container.requires_open=yes` | The use key opens and closes the safe. |
 | `container.open_model=safe_open` | The look of the open safe. |
 | `container.locked=yes` | The safe starts locked. |
+| `locked_effect=safe_rattle` | The sound when a player tries the locked safe. |
 | `action=lock`, `value=toggle` | The key locks the safe or unlocks it. |
 
 The magazines of the game have no tags. Five patches in `content/containers.ini` give each one the tag `magazines`. Another mod can add the tag to its own magazine with `tags=magazines`.

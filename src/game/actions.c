@@ -345,6 +345,13 @@ static int active_hand(const Human *hu)
 /* Take an item and all that is in it out of the world. */
 static void delete_whole(int item)
 {
+    int stored;
+
+    while ((stored = item_contents_last(item)) != -1) {
+        delete_whole(stored);
+        if (item_contents_last(item) == stored)
+            break;
+    }
     while (sr_items[item].num_children > 0) {
         const int count = sr_items[item].num_children;
 

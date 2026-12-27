@@ -44,7 +44,6 @@ static const ModKeyGroup groups[] = {
 static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
 {
     ItemRecord *r = data;
-    int mounts;
     const char *gun_key = mod_seen_prefix(seen, "gun.");
 
     if (mod_name_equal(r->gun.bullet, MOD_NONE))
@@ -72,10 +71,7 @@ static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
         snprintf(why, why_size, "too many mounts (max %d with mount.magazine)", MOUNTS_MAX);
         return 0;
     }
-    mounts = r->mounts.count;
-    if (r->gun.bullet[0] != 0 && r->gun.ammo_source == GUN_AMMO_MAGAZINE && mod_mount_find(&r->mounts, MOUNT_MAGAZINE) == NULL)
-        mounts++;
-    if (mod_container_problem(&r->container, seen, mounts, why, why_size))
+    if (mod_container_problem(&r->container, seen, why, why_size))
         return 0;
     if (r->title[0] == 0)
         snprintf(r->title, sizeof r->title, "%.*s", MOD_TITLE_SIZE - 1, r->name);

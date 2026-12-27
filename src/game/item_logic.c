@@ -285,6 +285,8 @@ static int holds_items(const Item *it)
 {
     int i;
 
+    if (item_contents_last((int)(it - sr_items)) != -1)
+        return 1;
     for (i = 0; i < it->num_children; i++)
         if (!item_is_piece(&sr_items[it->children[i]]))
             return 1;

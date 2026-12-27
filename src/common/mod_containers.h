@@ -10,8 +10,8 @@
 #include "mod_condition.h"
 #include "mod_keys.h"
 
-/* An item of the game has room for 8 others, with the ones on its mounts. */
-#define CONTAINER_SLOTS_MAX 8
+/* The display of the client has 8 bits for the used slots. */
+#define CONTAINER_SLOTS_MAX 64
 #define CONTAINER_LEVELS 4
 #define CONTAINER_LIST_MAX 64
 #define CONTAINER_LIST_SIZE 512
@@ -31,8 +31,8 @@ typedef struct ModContainer {
     char open_model[MOD_REF_SIZE];
 } ModContainer;
 
-/* Say what is wrong with the keys of a container next to "mounts" other places. Return 1 with a text in "why", or 0. */
-int mod_container_problem(const ModContainer *container, const ModSeen *seen, int mounts, char *why, size_t why_size);
+/* Say what is wrong with the keys of a container. Return 1 with a text in "why", or 0. */
+int mod_container_problem(const ModContainer *container, const ModSeen *seen, char *why, size_t why_size);
 
 extern const ModKey mod_part_container[10];
 

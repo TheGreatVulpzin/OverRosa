@@ -22,7 +22,7 @@ BINARY = re.compile(r'\.(exe|dll|so|dylib|bin|srk|sbl|sbb|sbc|csm|pak|ogg|wav|gb
 ALLOWED_BINARY = re.compile(r'^(third_party/server-manager/plugins/native/[^/]+\.dll'
                             r'|data/gate/[^/]+/[^/]+/sv_snapshot\.bin'
                             r'|examples/demo-guns/sound/(nail_gun|nail_reload|toy_blaster|toy_reload)\.wav'
-                            r'|examples/attachments/sound/quiet_shot\.wav|examples/containers/sound/safe_click\.wav)$')
+                            r'|examples/attachments/sound/quiet_shot\.wav|examples/containers/sound/(safe_click|safe_rattle)\.wav)$')
 LEGACY_INSTRUMENTATION = ('hook/', 'src/tests/', 'tools/ghidra/', 'tools/recording/')
 
 

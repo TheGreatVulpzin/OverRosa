@@ -111,17 +111,17 @@ def safes():
     m.write("safe_open.obj")
 
 
-def sound():
-    """Two short knocks of metal: the bolt of the safe."""
+def sound(name, knocks, pitch):
+    """Short knocks of metal, each with a start and a volume: the bolt of the safe, or the handle of a locked one."""
     rate, count = 22050, 4000
     noise, samples = random.Random(3), [0.0] * count
-    for start, loud in ((0, 0.6), (1700, 1.0)):
+    for start, loud in knocks:
         for k in range(count - start):
             t = k / rate
-            ring = math.sin(2 * math.pi * 2300 * t) * 0.4 + math.sin(2 * math.pi * 3710 * t) * 0.25 + noise.uniform(-0.5, 0.5) * math.exp(-t * 400)
+            ring = math.sin(2 * math.pi * 2300 * pitch * t) * 0.4 + math.sin(2 * math.pi * 3710 * pitch * t) * 0.25 + noise.uniform(-0.5, 0.5) * math.exp(-t * 400)
             samples[start + k] += loud * ring * math.exp(-t * 70)
     top = max(abs(s) for s in samples)
-    with wave.open(str(HERE / "sound" / "safe_click.wav"), "wb") as f:
+    with wave.open(str(HERE / "sound" / name), "wb") as f:
         f.setnchannels(1)
         f.setsampwidth(2)
         f.setframerate(rate)
@@ -133,5 +133,6 @@ for i, c in enumerate(COLORS):
     paint.paste(c, (8 * i, 0, 8 * i + 8, 8))
 bags()
 safes()
-sound()
+sound("safe_click.wav", ((0, 0.6), (1700, 1.0)), 1.0)
+sound("safe_rattle.wav", ((0, 1.0), (1000, 0.7), (2000, 0.9)), 0.5)
 paint.save(HERE / "texture" / "bags.png", optimize=True)

@@ -160,7 +160,7 @@ static void pick_up(Human *hu, int human, int hand)
         grip_loose_door(hu, hand, &sr_items[found]);
 }
 
-/* The load key takes the magazine, or else the last item that went on a mount or into the container. Return 0 when nothing comes off. */
+/* The load key takes the magazine, or else the last item in the container, or else the last piece on a mount. Return 0 when nothing comes off. */
 static int take_last(int item, int human, int hand)
 {
     const Item *it = &sr_items[item];
@@ -168,10 +168,12 @@ static int take_last(int item, int human, int hand)
 
     if (item_magazine(it) != -1 && item_detach(item, MAGAZINE_MOUNT, human, hand))
         return 1;
+    if (item_contents_last(item) != -1 && item_retrieve(item_contents_last(item), human, hand))
+        return 1;
     for (i = it->num_children - 1; i >= 0; i--) {
-        const int child = it->children[i], slot = sr_items[child].parent_slot;
+        const int slot = sr_items[it->children[i]].parent_slot;
 
-        if (item_is_stored(&sr_items[child]) ? item_retrieve(child, human, hand) : slot != MAGAZINE_MOUNT && item_detach(item, slot, human, hand))
+        if (slot != MAGAZINE_MOUNT && item_detach(item, slot, human, hand))
             return 1;
     }
     return 0;
@@ -200,6 +202,18 @@ static void unload(Human *hu, int human, int hand)
         if (sr_itemtypes[sr_items[o->items[0]].type].is_gun != 0)
             createevent_sound(g_soundlist.magazine, &sr_items[s->items[0]].pos, 1.0f, 0.875f);
     }
+}
+
+void human_take_stored(int human, int container, int item)
+{
+    Human *hu = &sr_humans[human];
+    const int hand = hu->inventory[0].count > 0 && hu->inventory[0].items[0] == container ? 1 : 0;
+
+    if ((unsigned)item >= SR_ITEM_CAPACITY || hu->reload_timer > 0 || hu->inventory[hand].count > 0 || sr_items[item].active == 0 ||
+        sr_items[item].parent_item != container)
+        return;
+    if (item_retrieve(item, human, hand))
+        hu->reload_timer = RELOAD_TICKS;
 }
 
 /* The hand is empty. */
@@ -259,7 +273,8 @@ static void full_hand(Human *hu, int human, int hand, const Keys *k)
         it->flags |= 2;
     if ((k->now & BTN_DROP) && (uint32_t)s->items[0] < MAX_ITEMS)
         drop_item(s->items[0]);
-    if (key_edge(k, BTN_LOAD) && s->count > 0 && hu->inventory[other].count > 0) {
+    /* The press that takes a chosen item out of a container must not put the container into that item. */
+    if (key_edge(k, BTN_LOAD) && s->count > 0 && hu->inventory[other].count > 0 && !(hu->reload_timer > 0 && item_is_container(it->type))) {
         uint32_t held = s->items[0];
         uint32_t target = hu->inventory[other].items[0];
 

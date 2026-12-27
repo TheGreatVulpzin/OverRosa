@@ -20,7 +20,7 @@ An item: a gun, a magazine or a thing for the hands.
 | `keep_when_empty` | yes or no | no | server | An item with no use left stays, and an action with consume=yes fails. With no the item goes away |
 | `fits_in` | 1 to 16 item names with commas between them, or none |  | both | The items that this item goes into |
 | `fits_mount` | the name of a mount | magazine | both | The mount that it goes on, on each item of fits_in |
-| `slot_size` | a whole number from 1 to 8 | 1 | server | How many slots of a container it takes |
+| `slot_size` | a whole number from 1 to 64 | 1 | server | How many slots of a container it takes |
 | `gun.bullet` | bullet name, mod:name, overrosa:name or none |  | both | The bullet. This key makes the item a gun |
 | `gun.bullet_speed` | a speed from 0m/s to 6000m/s (open) |  | both | The speed of the bullet |
 | `gun.bullet_origin` | center or muzzle | center | both | Where the bullet starts. A bullet from the muzzle can start behind a thin wall |
@@ -63,7 +63,7 @@ An item: a gun, a magazine or a thing for the hands.
 | `attachment.gun.<key>` | a value of the key of the gun |  | both | Changes a key of the gun that has this item on a mount, with =, *=, += or -= |
 | `attachment.point.<name>` | three numbers x, y, z from -32m to 32m |  | both | Moves a point of the gun by this much: right, up, back |
 | `attachment.<event>_effect` | effect name, mod:name, overrosa:name or none |  | both | The effect of an event of the gun, in place of its own one |
-| `container.slots` | a whole number from 1 to 8 |  | both | How many items it holds. This key makes the item a container |
+| `container.slots` | a whole number from 1 to 64 |  | both | How many items it holds. This key makes the item a container |
 | `container.accepts` | 1 to 64 item names with commas between them, or none |  | server | The items that go in. With no key each item does. An item with fits_in goes in too |
 | `container.rejects` | 1 to 64 item names with commas between them, or none |  | server | The items that do not go in. It wins over container.accepts and fits_in |
 | `container.condition` | a condition such as other.empty or other.mass&lt;2kg |  | server | An item goes in only when this is true. self is the container, and other is the item |
@@ -227,7 +227,7 @@ Something that happens in the game.
 | `time` | a time from 17ms to 3600s |  | server | How long a wait takes |
 | `progress_text` | 1 to 47 printable ASCII characters |  | server | The user sees a bar with this text while the wait runs |
 | `end_condition` | a condition such as on_foot or self.ammo>0 |  | server | The wait also ends when this is true |
-| `cancel_events` | one or more of use, use_release, use2, use2_release, fire, load, unload, pickup, drop, equip, unequip, land, attach, detach, store, retrieve, open, close, hurt, move or death |  | server | What stops the wait: something that happens to the user or to the item. Then next does not run |
+| `cancel_events` | one or more of use, use_release, use2, use2_release, fire, load, unload, pickup, drop, equip, unequip, land, attach, detach, store, retrieve, open, close, locked, hurt, move or death |  | server | What stops the wait: something that happens to the user or to the item. Then next does not run |
 | `cancel_action` | action name, mod:name, overrosa:name or none |  | server | The action that runs when the wait stops |
 | `cancel_effect` | effect name, mod:name, overrosa:name or none |  | server | What the players see and hear when the wait stops |
 

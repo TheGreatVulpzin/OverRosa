@@ -12,7 +12,6 @@
 #include "sr_runtime.h"
 
 #define TYPES CONTENT_ITEM_TYPES_WIRE
-#define CHILDREN 8
 /* The game sends Item.phone_line in 2 bits, and a phone uses the first one only. */
 #define OPEN_BIT 2
 
@@ -87,12 +86,37 @@ int item_is_container(int type)
     return container_of(type) != NULL;
 }
 
+int item_container_has_lid(int type)
+{
+    const Container *c = container_of(type);
+
+    return c != NULL && c->requires_open;
+}
+
+int item_container_slots(int type)
+{
+    const Container *c = container_of(type);
+
+    return c != NULL ? c->slots : 0;
+}
+
 int item_is_stored(const Item *it)
 {
-    return it->parent_item != -1 && it->parent_slot >= CONTAINER_FIRST && item_is_container(sr_items[it->parent_item].type);
+    return it->parent_item != -1 && it->parent_slot >= CONTAINER_SLOT && item_is_container(sr_items[it->parent_item].type);
 }
 
 /* ---- the state ---- */
+
+/* Each stored item knows its neighbors, so a container has no limit of its own. A place that is not in use has any value: item_container_created
+ * empties the list of a new item. */
+typedef struct Contents {
+    int last;          /* of a container */
+    int before, after; /* of a stored item */
+    unsigned mark;     /* the order on a client */
+} Contents;
+
+static Contents contents[SR_ITEM_CAPACITY];
+static unsigned marks;
 
 int item_container_is_open(const Item *it)
 {
@@ -106,8 +130,16 @@ int item_container_is_locked(int item)
     return item_is_container(sr_items[item].type) && is_locked[item];
 }
 
-/* Say if items go in and out now. */
-static int is_reachable(int item)
+/* A player that tries a locked container hears it (locked_effect, locked_action). */
+static int is_shut(int item)
+{
+    if (!item_container_is_locked(item))
+        return 0;
+    actions_item_event(item, EVENT_LOCKED);
+    return 1;
+}
+
+int item_container_is_reachable(int item)
 {
     const Container *c = container_of(sr_items[item].type);
 
@@ -141,6 +173,7 @@ void item_container_created(int item)
 {
     const Container *c = container_of(sr_items[item].type);
 
+    contents[item].last = -1;
     is_locked[item] = c != NULL && c->locked;
     /* A client keeps the state of the item that had this number before. */
     if (c != NULL && c->requires_open)
@@ -154,32 +187,117 @@ int item_container_use(int item)
     /* The use key of a gun fires. */
     if (c == NULL || !c->requires_open || sr_itemtypes[sr_items[item].type].is_gun != 0)
         return 0;
-    item_container_open(item, !item_container_is_open(&sr_items[item]));
+    if (!is_shut(item))
+        item_container_open(item, !item_container_is_open(&sr_items[item]));
     return 1;
+}
+
+/* ---- the contents ---- */
+
+void item_contents_add(int parent, int child)
+{
+    Contents *in = &contents[parent];
+
+    contents[child].before = in->last;
+    contents[child].after = -1;
+    if (in->last != -1)
+        contents[in->last].after = child;
+    in->last = child;
+    item_contents_mark(child);
+    sr_items[child].parent_item = parent;
+    sr_items[child].parent_slot = CONTAINER_SLOT;
+}
+
+void item_contents_remove(int child)
+{
+    const Contents *c = &contents[child];
+    Contents *in = &contents[sr_items[child].parent_item];
+
+    if (c->after != -1)
+        contents[c->after].before = c->before;
+    else
+        in->last = c->before;
+    if (c->before != -1)
+        contents[c->before].after = c->after;
+    sr_items[child].parent_item = -1;
+}
+
+int item_contents_last(int item)
+{
+    return sr_server && item_is_container(sr_items[item].type) ? contents[item].last : -1;
+}
+
+int item_contents_before(int child)
+{
+    return contents[child].before;
+}
+
+void item_contents_mark(int child)
+{
+    contents[child].mark = ++marks;
+}
+
+int item_contents_list(int item, int *out, int most)
+{
+    int i, k, count = 0;
+
+    for (i = 0; i < SR_ITEM_CAPACITY && count < most; i++) {
+        const Item *it = &sr_items[i];
+
+        if (it->active == 0 || it->parent_item != item || !item_is_stored(it))
+            continue;
+        for (k = count++; k > 0 && contents[out[k - 1]].mark > contents[i].mark; k--)
+            out[k] = out[k - 1];
+        out[k] = i;
+    }
+    return count;
+}
+
+/* The things on the mounts of an item, and then the ones in it. */
+typedef struct Walk {
+    const Item *item;
+    int place, stored;
+} Walk;
+
+static Walk walk(int item)
+{
+    Walk w = {&sr_items[item], 0, item_contents_last(item)};
+
+    return w;
+}
+
+static int walk_next(Walk *w)
+{
+    const int stored = w->stored;
+
+    if (w->place < w->item->num_children)
+        return w->item->children[w->place++];
+    if (stored != -1)
+        w->stored = contents[stored].before;
+    return stored;
 }
 
 /* ---- what an item is ---- */
 
-static int used_slots(const Item *it)
+static int used_slots(int item)
 {
     int i, used = 0;
 
-    for (i = 0; i < it->num_children; i++)
-        if (item_is_stored(&sr_items[it->children[i]]))
-            used += slot_sizes[sr_items[it->children[i]].type];
+    for (i = item_contents_last(item); i != -1; i = contents[i].before)
+        used += slot_sizes[sr_items[i].type];
     return used;
 }
 
 int item_is_empty(int item)
 {
-    const Item *it = &sr_items[item];
-    int i;
+    Walk w = walk(item);
+    int child;
 
     /* A piece such as a sight is a part of its gun. */
-    for (i = 0; i < it->num_children; i++)
-        if (!item_is_piece(&sr_items[it->children[i]]))
+    while ((child = walk_next(&w)) != -1)
+        if (!item_is_piece(&sr_items[child]))
             return 0;
-    return it->ammo <= 0;
+    return sr_items[item].ammo <= 0;
 }
 
 int item_is_full(int item)
@@ -188,18 +306,23 @@ int item_is_full(int item)
     const Container *c = container_of(it->type);
     const int most = item_most_uses(it->type);
 
-    return c != NULL ? used_slots(it) >= c->slots : most > 0 && it->ammo >= most;
+    return c != NULL ? used_slots(item) >= c->slots : most > 0 && it->ammo >= most;
+}
+
+int item_container_hud(int item)
+{
+    return is_locked[item] ? CONTAINER_HUD_LOCKED : used_slots(item);
 }
 
 /* The levels stop a table of a plugin that has a circle. No good chain is as long. */
 static float mass_with(int item, int depth)
 {
-    const Item *it = &sr_items[item];
-    float mass = it->mass;
-    int i;
+    Walk w = walk(item);
+    float mass = sr_items[item].mass;
+    int child;
 
-    for (i = 0; i < it->num_children && depth < 2 * CONTAINER_LEVELS; i++)
-        mass += mass_with(it->children[i], depth + 1);
+    while (depth < 2 * CONTAINER_LEVELS && (child = walk_next(&w)) != -1)
+        mass += mass_with(child, depth + 1);
     return mass;
 }
 
@@ -220,15 +343,15 @@ static float longest_side(const vec3 *size)
 /* The containers one in the other, from the item down. */
 static int levels_in(int item, int depth)
 {
-    const Item *it = &sr_items[item];
-    int i, most = 0;
+    Walk w = walk(item);
+    int child, most = 0;
 
-    for (i = 0; i < it->num_children && depth < 2 * CONTAINER_LEVELS; i++) {
-        const int levels = levels_in(it->children[i], depth + 1);
+    while (depth < 2 * CONTAINER_LEVELS && (child = walk_next(&w)) != -1) {
+        const int levels = levels_in(child, depth + 1);
 
         most = levels > most ? levels : most;
     }
-    return most + item_is_container(it->type);
+    return most + item_is_container(sr_items[item].type);
 }
 
 /* The containers one in the other, from the item up. Return CONTAINER_LEVELS when "child" is one of them, so it never goes into itself. */
@@ -255,18 +378,16 @@ static int nests(int child)
 static int takes(const Container *c, int parent, int child)
 {
     const int type = sr_items[child].type;
-    const Item *p = &sr_items[parent];
     float mass = item_whole_mass(child);
     int parent_of = parent;
     int i, steps, human = sr_items[child].parent_human;
 
-    if (in_list(c->rejects, type) || (c->has_accepts && !in_list(c->accepts, type) && sr_itemtypes[type].fits_in[p->type] == 0))
+    if (in_list(c->rejects, type) || (c->has_accepts && !in_list(c->accepts, type) && sr_itemtypes[type].fits_in[sr_items[parent].type] == 0))
         return 0;
     if (c->max_item_length > 0.0f && longest_side(&sr_itemtypes[type].size) > c->max_item_length)
         return 0;
-    for (i = 0; i < p->num_children; i++)
-        if (item_is_stored(&sr_items[p->children[i]]))
-            mass += item_whole_mass(p->children[i]);
+    for (i = item_contents_last(parent); i != -1; i = contents[i].before)
+        mass += item_whole_mass(i);
     if (c->max_mass > 0.0f && mass > c->max_mass)
         return 0;
     for (steps = 0; human == -1 && parent_of != -1 && steps < 2 * CONTAINER_LEVELS; steps++) {
@@ -276,27 +397,17 @@ static int takes(const Container *c, int parent, int child)
     return actions_condition_true(&c->condition, human, parent, child);
 }
 
-int item_container_place(int parent, int child)
+int item_container_takes(int parent, int child)
 {
-    const Item *p = &sr_items[parent];
-    const Container *c = container_of(p->type);
-    unsigned taken = 0;
-    int i;
+    const Container *c = container_of(sr_items[parent].type);
 
-    if (c == NULL || p->num_children >= CHILDREN || !is_reachable(parent) || used_slots(p) + slot_sizes[sr_items[child].type] > c->slots ||
-        !nests(child) || levels_out(parent, child) + levels_in(child, 0) > CONTAINER_LEVELS || !takes(c, parent, child))
-        return -1;
-    for (i = 0; i < p->num_children; i++)
-        taken |= 1u << (sr_items[p->children[i]].parent_slot & 31);
-    for (i = CONTAINER_FIRST; i < CONTAINER_FIRST + c->slots; i++)
-        if ((taken & (1u << i)) == 0)
-            return i;
-    return -1;
+    return c != NULL && item_container_is_reachable(parent) && used_slots(parent) + slot_sizes[sr_items[child].type] <= c->slots && nests(child) &&
+           levels_out(parent, child) + levels_in(child, 0) <= CONTAINER_LEVELS && takes(c, parent, child);
 }
 
 int item_store(int parent, int child)
 {
-    if (sr_items[child].parent_item != -1 || item_container_place(parent, child) == -1 || !linkitem((uint32_t)parent, (uint32_t)child, -1, 0))
+    if (!item_is_container(sr_items[parent].type) || sr_items[child].parent_item != -1 || is_shut(parent) || !linkitem((uint32_t)parent, (uint32_t)child, -1, 0))
         return 0;
     item_container_open(child, 0);
     item_mount_tell(parent, child, EVENT_STORE);
@@ -307,7 +418,7 @@ int item_retrieve(int child, int human, int hand)
 {
     const int parent = sr_items[child].parent_item;
 
-    if (!item_is_stored(&sr_items[child]) || !is_reachable(parent) || !linkitem((uint32_t)child, UINT32_MAX, human, hand))
+    if (!item_is_stored(&sr_items[child]) || is_shut(parent) || !item_container_is_reachable(parent) || !linkitem((uint32_t)child, UINT32_MAX, human, hand))
         return 0;
     if (human == -1) {
         sr_items[child].pos = sr_items[parent].pos;
@@ -325,28 +436,37 @@ void item_contents_clear(SavedContents *saved)
     memset(saved->locked, 0, sizeof saved->locked);
 }
 
-/* The things on "item". The first level has only the stored ones, because the caller keeps the magazine and the pieces of its item. */
+static void save_things(SavedContents *saved, int item, int parent, int (*stays)(int type), int depth);
+
+static void save_thing(SavedContents *saved, int item, int parent, int (*stays)(int type), int depth)
+{
+    const Item *it = &sr_items[item];
+    SavedThing *thing = &saved->things[saved->count];
+
+    if (saved->count == SAVED_THINGS_MAX || !stays(it->type))
+        return;
+    thing->type = (short)it->type;
+    thing->ammo = (short)it->ammo;
+    thing->parent = (short)parent;
+    thing->slot = (unsigned char)it->parent_slot;
+    thing->locked = is_locked[item];
+    save_things(saved, item, saved->count++, stays, depth + 1);
+}
+
+/* The things on "item" and in it. On the first level only the ones in it count, because the caller keeps the magazine and the pieces of its item. */
 static void save_things(SavedContents *saved, int item, int parent, int (*stays)(int type), int depth)
 {
     const Item *it = &sr_items[item];
-    int i;
+    int i, first = item_contents_last(item);
 
-    for (i = 0; i < it->num_children && depth < 2 * CONTAINER_LEVELS; i++) {
-        const Item *child = &sr_items[it->children[i]];
-        SavedThing *thing = &saved->things[saved->count];
-
-        if ((depth == 0 && !item_is_stored(child)) || !stays(child->type))
-            continue;
-        if (saved->count == SAVED_THINGS_MAX)
-            return;
-        thing->type = (short)child->type;
-        thing->ammo = (short)child->ammo;
-        thing->parent = (short)parent;
-        thing->slot = (unsigned char)child->parent_slot;
-        thing->locked = is_locked[it->children[i]];
-        saved->count++;
-        save_things(saved, it->children[i], saved->count - 1, stays, depth + 1);
-    }
+    if (depth >= 2 * CONTAINER_LEVELS)
+        return;
+    for (i = 0; i < it->num_children && depth > 0; i++)
+        save_thing(saved, it->children[i], parent, stays, depth);
+    while (first != -1 && contents[first].before != -1)
+        first = contents[first].before;
+    for (; first != -1; first = contents[first].after)
+        save_thing(saved, first, parent, stays, depth);
 }
 
 void item_contents_save(SavedContents *saved, int root, int item, int (*stays)(int type))
@@ -370,7 +490,7 @@ void item_contents_load(const SavedContents *saved, int root, int item)
         const int parent = thing->parent == -1 - root ? item : thing->parent >= 0 && thing->parent < i ? made[thing->parent] : -1;
 
         made[i] = -1;
-        if (parent == -1 || sr_items[parent].num_children >= CHILDREN)
+        if (parent == -1)
             continue;
         made[i] = (int)createitem(thing->type, &sr_items[item].pos, NULL, sr_items[item].rot);
         if (made[i] == -1)
@@ -378,7 +498,10 @@ void item_contents_load(const SavedContents *saved, int root, int item)
         item_mounts_clear(made[i]);
         sr_items[made[i]].ammo = thing->ammo;
         is_locked[made[i]] = thing->locked;
-        item_mount_link(parent, made[i], thing->slot);
+        if (thing->slot == CONTAINER_SLOT)
+            item_contents_add(parent, made[i]);
+        else
+            item_mount_link(parent, made[i], thing->slot);
         createevent_updateitem((uint32_t)made[i]);
     }
 }

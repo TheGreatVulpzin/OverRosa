@@ -30,7 +30,7 @@ const ModKey mod_part_container[10] = {
      .help = "It starts locked: nothing goes in or out, and it does not open. action=lock changes it"},
 };
 
-int mod_container_problem(const ModContainer *c, const ModSeen *seen, int mounts, char *why, size_t why_size)
+int mod_container_problem(const ModContainer *c, const ModSeen *seen, char *why, size_t why_size)
 {
     const char *key = mod_seen_prefix(seen, "container.");
 
@@ -38,8 +38,6 @@ int mod_container_problem(const ModContainer *c, const ModSeen *seen, int mounts
         return 0;
     if (c->slots == 0)
         snprintf(why, why_size, "%s: requires container.slots", key);
-    else if (c->slots + mounts > CONTAINER_SLOTS_MAX)
-        snprintf(why, why_size, "container.slots: too many places (max %d with the %d mounts)", CONTAINER_SLOTS_MAX, mounts);
     else if (c->open_model[0] != 0 && !c->requires_open)
         snprintf(why, why_size, "container.open_model: requires container.requires_open");
     else

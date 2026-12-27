@@ -43,6 +43,8 @@
  *   shadows MODELS BUILDINGS INTERIORS
  *                               set the three shadow buttons of the options (1 on, 0 off) while the game runs
  *   look YAW PITCH              turn the view of the local player, in degrees (yaw -180 to 180, pitch -90 to 90, a negative pitch looks up)
+ *   help on|off                 show the help lines of F1, or hide them
+ *   wheel <n>                   turn the mouse wheel, up for a number over 0
  *   aim                         raise the held weapon, as the mouse wheel does twice
  *   view first|third            third is the debug view of the key X: the camera is 4 units behind the head and does not turn, so a turn
  *                               of the player (look, sweep) shows the body from other sides
@@ -731,6 +733,22 @@ static void script_teleport_task(void)
     fprintf(stderr, "SMOKE script teleport hip=%f %f %f\n", human->bones[0].pos.x, human->bones[0].pos.y, human->bones[0].pos.z);
 }
 
+static int script_wheel, script_help;
+
+/* On the main thread: the mouse wheel, up for a number over 0. */
+static void script_wheel_task(void)
+{
+    if (script_wheel > 0)
+        cl_data_input_mouse.wheel_up += script_wheel;
+    else
+        cl_data_input_mouse.wheel_down -= script_wheel;
+}
+
+static void script_help_task(void)
+{
+    sr_data_option.help = script_help;
+}
+
 static void script_aim_task(void)
 {
     script_player()->move_mode = 2;
@@ -1040,6 +1058,9 @@ static int script_read(const char *path)
                    step->a >= -180.0f && step->a <= 180.0f && step->b >= 0.2f && step->b <= 20.0f && script_cam_up >= -5.0f && script_cam_up <= 5.0f) {
             step->count = (int)(script_cam_up * 1000.0f);
         } else if (!strcmp(step->word, "aim") && *text == 0) {
+        } else if (!strcmp(step->word, "help") && (!strcmp(text, "on") || !strcmp(text, "off"))) {
+            step->count = !strcmp(text, "on");
+        } else if (!strcmp(step->word, "wheel") && sscanf(text, "%d", &step->count) == 1 && step->count >= -20 && step->count <= 20 && step->count != 0) {
         } else if (!strcmp(step->word, "view") && (!strcmp(text, "first") || !strcmp(text, "third"))) {
             strcpy(step->text, text);
         } else if (!strcmp(step->word, "sweep")) {
@@ -1334,6 +1355,14 @@ static int script(void)
                 return 0;
         } else if (!strcmp(step->word, "aim")) {
             if (!run_on_main(script_aim_task))
+                return 0;
+        } else if (!strcmp(step->word, "help")) {
+            script_help = step->count;
+            if (!run_on_main(script_help_task))
+                return 0;
+        } else if (!strcmp(step->word, "wheel")) {
+            script_wheel = step->count;
+            if (!run_on_main(script_wheel_task))
                 return 0;
         } else if (!strcmp(step->word, "view")) {
             script_third = !strcmp(step->text, "third");

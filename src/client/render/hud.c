@@ -2,8 +2,11 @@
  * labels, the items in the hands and in the other slots, the meters of a vehicle and the aim marks. */
 #include "render/hud.h"
 
+#include <stdio.h>
+
 #include "client.h"
 #include "input/bindings.h"
+#include "render/container_list.h"
 #include "render/draw2d.h"
 #include "render/indicators.h"
 #include "render/map.h"
@@ -13,6 +16,7 @@
 #include "textures/opengl.h"
 #include "vectors.h"
 #include "gun_rules.h"
+#include "item_containers.h"
 #include "render/world_view.h"
 
 #define GL_LINES 0x0001
@@ -151,6 +155,17 @@ static void draw_hands(const Player *player)
                 if (0 < magazine && text[0] != 0)
                     drawtext(text, (float)(x + 8.0), (float)(size * 0.5 + 588.0), (float)(size * 0.75), HAND_FLAGS | PLAIN_FLAG, red, green,
                              blue, 1.0f);
+            } else if (!type->is_gun && item_is_container((int)(code & 0xff))) {
+                char text[24];
+
+                /* An empty container shows nothing. */
+                if (magazine == 0)
+                    continue;
+                if (magazine == CONTAINER_HUD_LOCKED)
+                    snprintf(text, sizeof text, "+locked");
+                else
+                    snprintf(text, sizeof text, "+%d/%d", magazine, item_container_slots((int)(code & 0xff)));
+                drawtext(text, (float)(x + 8.0), (float)(size * 0.5 + 588.0), (float)(size * 0.75), HAND_FLAGS | PLAIN_FLAG, red, green, blue, 1.0f);
             } else if (type->is_gun ? magazine == GUN_HUD_NOTHING : type->ammo < 1) {
                 continue;
             } else if (rounds < 1) {
@@ -278,6 +293,8 @@ void __cdecl drawhud(int player)
         draw_phone(phone);
     draw_labels(player, human);
     draw_hands(&sr_data_player[player]);
+    if (sr_data_player[player].human_id == index)
+        container_list_draw(player);
     draw_pack(&sr_data_player[player]);
     draw_vehicle(&sr_data_player[player], human);
     if (scope == -1)

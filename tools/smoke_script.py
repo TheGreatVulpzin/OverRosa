@@ -164,6 +164,10 @@ def check_text(text):
                 ok = False
         elif word == "aim":
             ok = rest == ""
+        elif word == "help":
+            ok = rest in ("on", "off")
+        elif word == "wheel":
+            ok = bool(re.fullmatch(r"-?\d+", rest)) and 1 <= abs(int(rest)) <= 20
         elif word == "view":
             ok = rest in ("first", "third")
         elif word == "sweep":

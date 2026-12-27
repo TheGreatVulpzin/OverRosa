@@ -16,6 +16,7 @@
 #include "item_containers.h"
 #include "item_mods.h"
 #include "item_mounts.h"
+#include "logic.h"
 #include "items.h"
 #include "player.h"
 #include "sr_os.h"
@@ -58,9 +59,9 @@ static const char content[] =
     "[bag]\ntype=item\n" THING "container.slots=3\ncontainer.max_mass=8\ncontainer.max_item_length=0.5\ncontainer.rejects=overrosa:bandage\n"
     "container.nesting=empty\n"
     "[pouch]\ntype=item\n" THING "container.slots=2\ncontainer.accepts=overrosa:ak47_magazine\ncontainer.condition=other.empty\n"
-    "[box]\ntype=item\n" THING "container.slots=8\n"
+    "[box]\ntype=item\n" THING "container.slots=64\n"
     "[safe]\ntype=item\n" THING "container.slots=2\ncontainer.requires_open=yes\ncontainer.locked=yes\ncontainer.nesting=no\n"
-    "store_action=lock_it\nopen_action=pay\n"
+    "store_action=lock_it\nopen_action=pay\nlocked_action=pay\n"
     "[holder]\ntype=item\n" THING "mount.top=0,1,0\nmount.top.accepts=sight\ncontainer.slots=7\ncontainer.condition=user.on_foot\n"
     "[brick]\ntype=item\nmass=3\nsize=0.1,0.1,0.1\nfits_in=pouch\n"
     "[long_one]\ntype=item\nmass=1\nsize=0.1,0.1,0.6\n"
@@ -99,23 +100,23 @@ static int in_hand(int hand)
 
 static void test_rules(void)
 {
-    int b, i, one, two;
+    int b, i, one, two, list[64];
 
     clear();
     b = make(bag);
     one = make(ITEM_CASH);
-    check("a bag takes a thing with no list", item_store(b, one) && sr_items[one].parent_item == b && sr_items[one].parent_slot == CONTAINER_FIRST &&
+    check("a bag takes a thing with no list", item_store(b, one) && sr_items[one].parent_item == b && sr_items[one].parent_slot == CONTAINER_SLOT &&
                                                   item_is_stored(&sr_items[one]) && !item_is_piece(&sr_items[one]));
     check("container.rejects", !item_store(b, make(ITEM_BANDAGE)));
     check("container.max_item_length", !item_store(b, make(long_one)));
     two = make(brick);
-    check("under the weight", item_store(b, two) && sr_items[two].parent_slot == CONTAINER_FIRST + 1);
+    check("under the weight", item_store(b, two) && item_contents_last(b) == two && item_contents_before(two) == one);
     check("the weight of all the things counts", item_whole_mass(b) > 4.09f && item_whole_mass(b) < 4.11f);
     check("the things have a weight together", item_store(b, make(brick)) && item_is_full(b));
     check("no slot is free", !item_store(b, make(ITEM_CASH)));
-    check("a thing comes out", item_retrieve(one, -1, 0) && sr_items[one].parent_item == -1 && sr_items[b].num_children == 2);
+    check("a thing comes out", item_retrieve(one, -1, 0) && sr_items[one].parent_item == -1 && item_contents_before(two) == -1 && item_contents_last(b) != two);
     check("too heavy", !item_store(b, make(brick)));
-    check("the free place in the middle comes back", item_store(b, one) && sr_items[one].parent_slot == CONTAINER_FIRST);
+    check("the light thing goes in again, as the last one", item_store(b, one) && item_contents_last(b) == one);
     check("an item in a container goes in no other one", !item_store(make(box), one));
 
     clear();
@@ -133,12 +134,17 @@ static void test_rules(void)
 
     clear();
     b = make(box);
-    for (i = 0; i < 8; i++)
-        check("eight things", item_store(b, make(ITEM_CASH)));
-    check("and no ninth", !item_store(b, make(ITEM_CASH)));
+    for (i = 0; i < 64; i++)
+        check("64 things", item_store(b, make(ITEM_CASH)));
+    check("and no other one", !item_store(b, make(ITEM_CASH)) && item_container_hud(b) == 64 && sr_items[b].num_children == 0);
+    check("the list of the screen has the order", item_contents_list(b, list, 64) == 64 && list[0] == 1 && list[63] == 64 && item_contents_list(b, list, 5) == 5);
     for (i = 0; i < 40; i++)
         itemsimulation();
     check("the things follow the box", sr_items[1].parent_item == b && sr_items[1].pos.x == sr_items[b].pos.x);
+    deleteitem(b);
+    for (i = 1, one = 0; i <= 64; i++)
+        one += sr_items[i].active != 0 && sr_items[i].parent_item == -1;
+    check("each thing of a box that goes away stays", one == 64);
 }
 
 static void test_nesting(void)
@@ -176,6 +182,8 @@ static void test_state(void)
     one = make(ITEM_CASH);
     check("a safe starts locked and closed", item_container_is_locked(s) && !item_container_is_open(&sr_items[s]));
     check("a locked safe does not open", !item_container_open(s, 1) && item_container_use(s) && !item_container_is_open(&sr_items[s]));
+    check("the display knows the lock", item_container_hud(s) == CONTAINER_HUD_LOCKED);
+    itemlogic();
     check("the lock goes away", item_container_lock(s, 0) && !item_container_lock(s, 0));
     check("a closed safe takes nothing", !item_store(s, one));
     check("the use key opens it", item_container_use(s) && item_container_is_open(&sr_items[s]) && item_store(s, one));
@@ -194,10 +202,12 @@ static void test_state(void)
     s = make(safe);
     linkitem((uint32_t)s, 0xffffffffu, 0, 0);
     itemlogic();
+    check("locked_action", !sr_players[0].money && item_container_use(s) && (itemlogic(), sr_players[0].money == 5));
+    check("a thing for a locked safe is a try too", !item_store(s, make(ITEM_CASH)) && (itemlogic(), sr_players[0].money == 10));
     item_container_lock(s, 0);
     item_container_open(s, 1);
     itemlogic();
-    check("open_action", sr_players[0].money == 5);
+    check("open_action", sr_players[0].money == 15);
     item_store(s, make(ITEM_CASH));
     itemlogic();
     check("store_action with action=lock", item_container_is_locked(s) && !item_container_is_open(&sr_items[s]));
@@ -254,15 +264,44 @@ static void test_keys(void)
     check("a piece goes on its mount", sr_items[piece].parent_slot == 1 && item_is_piece(&sr_items[piece]));
     linkitem((uint32_t)two, 0xffffffffu, 0, 1);
     press_load();
-    check("a second thing", sr_items[two].parent_slot == CONTAINER_FIRST + 1 && sr_items[h].num_children == 3);
+    check("a second thing", item_contents_last(h) == two && sr_items[h].num_children == 1);
     press_load();
     check("the last one comes out first", in_hand(1) == two && sr_items[two].parent_item == -1);
     deleteitem(two);
     press_load();
-    check("then the piece", in_hand(1) == piece);
-    deleteitem(piece);
+    check("then the first thing", in_hand(1) == one && item_contents_last(h) == -1);
+    deleteitem(one);
     press_load();
-    check("then the first thing", in_hand(1) == one && sr_items[h].num_children == 0);
+    check("then the piece", in_hand(1) == piece && sr_items[h].num_children == 0);
+    deleteitem(piece);
+
+    one = make(ITEM_CASH);
+    two = make(ITEM_BANDAGE);
+    item_store(h, one);
+    item_store(h, two);
+    human_take_stored(0, h, make(ITEM_CASH));
+    human_take_stored(0, h, -1);
+    human_take_stored(0, h, 65535);
+    check("a wrong choice does nothing", in_hand(1) == -1 && item_contents_last(h) == two);
+    sr_players[0].actions[0].kind = 2;
+    sr_players[0].actions[0].arg_a = h;
+    sr_players[0].actions[0].arg_b = one;
+    sr_players[0].action_tail = 0;
+    sr_players[0].num_actions = 1;
+    logic_playeractions(0);
+    check("the player chooses the first thing", in_hand(1) == one && item_contents_last(h) == two && item_contents_before(two) == -1);
+
+    /* The same press reaches the load key of the hand with the container. */
+    clear();
+    h = make(bag);
+    one = make(bag);
+    item_store(h, one);
+    linkitem((uint32_t)h, 0xffffffffu, 0, 0);
+    human_take_stored(0, h, one);
+    sr_humans[0].input_buttons = LOAD_KEY;
+    human_itemsimulation(0);
+    sr_humans[0].input_buttons = 0;
+    check("one press does not put the bag into the bag that came out", in_hand(0) == h && in_hand(1) == one && sr_items[h].parent_item == -1);
 
     /* The briefcase of the game has no record of a mod. */
     clear();
@@ -278,7 +317,7 @@ static void test_keys(void)
 
 static void test_saved(void)
 {
-    int b, gun, inner, s, i, found = -1;
+    int b, gun, inner, s, i, list[64], found = -1;
 
     clear();
     b = make(box);
@@ -304,15 +343,15 @@ static void test_saved(void)
         check("the containers come back", 0);
         return;
     }
-    check("the box has its things, and the cash stays behind", sr_items[b].type == box && sr_items[b].num_children == 2);
+    check("the box has its things, and the cash stays behind", sr_items[b].type == box && item_contents_list(b, list, 64) == 2);
     check("the safe is not locked now", !item_container_is_locked(s));
-    for (i = 0; i < sr_items[b].num_children; i++) {
-        const Item *it = &sr_items[sr_items[b].children[i]];
+    for (i = 0; i < 2; i++) {
+        const Item *it = &sr_items[list[i]];
 
         if (it->type == rifle)
-            check("a gun with its round and its sight", it->ammo == 1 && it->num_children == 1 && sr_items[it->children[0]].type == sight && it->parent_slot == CONTAINER_FIRST);
+            check("a gun with its round and its sight", it->ammo == 1 && it->num_children == 1 && sr_items[it->children[0]].type == sight && i == 0);
         else
-            found = it->type == box && it->num_children == 1 && sr_items[it->children[0]].type == brick;
+            found = it->type == box && item_contents_last(list[i]) != -1 && sr_items[item_contents_last(list[i])].type == brick;
     }
     check("the box in the box has its thing", found == 1);
 }

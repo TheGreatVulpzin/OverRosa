@@ -6,6 +6,8 @@
 #include "input/bindings.h"
 #include "render/text.h"
 #include "gun_rules.h"
+#include "item_containers.h"
+#include "render/container_list.h"
 #include "options.h"
 #include "sr_runtime.h"
 #include "system_libs.h"
@@ -111,9 +113,30 @@ static float gun_lines(const Human *body, const Player *player, float y)
     return y;
 }
 
+/* The lines for a container of a mod in the right hand. A locked one has none. */
+static void container_lines(int player, const Human *body, float y)
+{
+    const int item = body->inventory[0].items[0];
+
+    if ((sr_players[player].hud_inventory[0].items[0] >> HUD_STATE_SHIFT) == CONTAINER_HUD_LOCKED)
+        return;
+    if (item_container_has_lid(sr_items[item].type)) {
+        if (!item_container_is_open(&sr_items[item])) {
+            help_line("/s to open container", y, binding_name(ACTION_FIRE));
+            return;
+        }
+        help_line("/s to close container", y, binding_name(ACTION_FIRE));
+        y = (float)(y + HELP_LINE);
+    }
+    if (body->inventory[1].count > 0)
+        help_line("Press /s+/s to put item into the Container", y, binding_name(ACTION_OTHER_HAND), binding_name(ACTION_RELOAD));
+    else if (container_list_shown(player) != -1)
+        help_line("Mouse wheel to select, /s to take the selected item out", y, binding_name(ACTION_RELOAD));
+}
+
 /* Draw the help lines for the viewed player. The first line always shows. The other lines
  * depend on the hands of the viewed human: a gun in the right hand and a magazine in the left
- * hand, or a briefcase. */
+ * hand, a briefcase, or a container of a mod. */
 void __cdecl drawhelp(void)
 {
     int player = g_view_player;
@@ -139,6 +162,10 @@ void __cdecl drawhelp(void)
 
         if (item_is_gun(right_item))
             y = gun_lines(body, &sr_players[player], y);
+        else if (item_is_container(right_type)) {
+            container_lines(player, body, y);
+            return;
+        }
         if (right_type == ITEM_BRIEFCASE) {
             help_line("/s to open briefcase", y, binding_name(ACTION_FIRE));
             y = (float)(y + HELP_LINE);

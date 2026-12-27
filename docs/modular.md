@@ -888,11 +888,12 @@ The containers (built 2026-12-27, the first piece of part 4 of step 3). `mod_con
 - **Space Station 14** has a list of what goes in and one of what does not, and a storage goes into another one only when it takes smaller things ([StorageComponent](https://github.com/space-wizards/space-station-14/blob/master/Content.Shared/Storage/StorageComponent.cs)). These are `accepts` and `rejects`.
 - **Minecraft** lets a [bundle](https://minecraft.wiki/w/Bundle) go into a bundle, and each item takes a part of its room. A [shulker box](https://minecraft.wiki/w/Shulker_Box) never goes into another one. So the author of the container decides: `container.nesting` and `slot_size`.
 - OverRosa differs in one point: `container.condition` uses the conditions of the actions, so a rule that nobody planned needs no new key.
-- No packet changes. A stored item has a place from 8 to 15 in `Item.parent_slot`, which has 4 bits in the event of an item. The mounts have 0 to 7. So a container has at most 8 slots, and the item table of the game has room for 8 children. A bigger container needs a change of both.
+- No packet changes. A stored item has 8 in `Item.parent_slot`, which has 4 bits in the event of an item. The mounts have 0 to 7. The list of the contents is in `item_containers.c` and not in `Item.children`, which has room for 8, so a container has up to 64 slots and the mounts take none of them. The client finds the contents by `parent_item` and keeps the order in which they went in.
+- The display has the used slots or the lock in the 8 bits over the type in `Player.hud_inventory`, where a gun has its magazine. The choice in the list goes to the server as the item action that a bill and a phone use.
 - The open lid is the second bit of `Item.phone_line` in the info event of an item. The game sends 2 bits there and uses one of them, for the phones of a team.
-- Only the server knows the lock and the rules. A player that uses a locked safe gets no text now.
-- A player keeps the containers between two rounds with all that is in them, up to 64 things.
-- Not built: a container in a vehicle or a prop (part 5), and a screen for the slots (with the menus). Tests: `test_item_containers`. Example: `examples/containers`.
+- Only the server knows the lock and the rules. A player sees `+locked`, and `locked_effect` plays when the player tries it.
+- A player keeps the containers between two rounds with all that is in them, up to 256 things.
+- Not built: a container in a vehicle or a prop (part 5), and the list for a container in the left hand or in a car. Tests: `test_item_containers`. Example: `examples/containers`.
 
 The actions (built 2026-12-26, part 2 of step 3). An action is a record, an event of an item or of a bullet starts it, and only the server runs it (`actions.c`):
 

@@ -8,6 +8,7 @@
 #include "input/keyboard.h"
 #include "input/items.h"
 #include "client.h"
+#include "render/container_list.h"
 #include "render/scope.h"
 #include <items.h>
 #include "sr_math.h"
@@ -136,7 +137,7 @@ void getinputs_human(int player_index)
     player->held_item_previous = item;
     if (item != -1 && sr_items[item].type == ITEM_CASH_2) {
         getinputs_money(player_index, item);
-    } else {
+    } else if (!container_list_input(player_index)) {
         for (; cl_data_input_mouse.wheel_up > 0; cl_data_input_mouse.wheel_up--)
             player->move_mode++;
         for (; cl_data_input_mouse.wheel_down > 0; cl_data_input_mouse.wheel_down--)

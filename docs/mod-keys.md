@@ -113,7 +113,7 @@ A patch takes each key of the thing that it changes, with `=`, `*=`, `+=` and `-
 | `keep_when_empty` | yes, no | The item stays with no use left. The default is no |
 | `fits_in` | list of names or tags | The guns that take this magazine or attachment |
 | `fits_mount` | name of a mount | The mount that it goes on. The default is `magazine` |
-| `slot_size` | 1..8 | How many slots of a container it takes. The default is 1 |
+| `slot_size` | 1..64 | How many slots of a container it takes. The default is 1 |
 | `price` | 0..1000000 | The price in each shop. A shop can have its own |
 | `shop` | list of shops, none | The shops that sell it: `overrosa:guns`, `toy_store` |
 | `health` | 1..1000000 | The damage that it takes before `destroy`. With no value nothing breaks it |
@@ -821,7 +821,7 @@ On: item, vehicle, prop.
 
 | Key | Value | Meaning |
 | --- | --- | --- |
-| `container.slots` | 1..8 | How many items it holds. This key makes the thing a container |
+| `container.slots` | 1..64 | How many items it holds. This key makes the thing a container |
 | `container.accepts` | list of names or tags | What goes in. With no value each item does. An item with `fits_in` goes in too |
 | `container.rejects` | list of names or tags | What does not go in. It wins over `accepts` and `fits_in` |
 | `container.condition` | condition | An item goes in only when this is true: `other.empty`. `self` is the container, and `other` is the item |
@@ -1017,7 +1017,7 @@ Each event gives two keys: `<event>_effect` and `<event>_action`.
 
 | Type | Events |
 | --- | --- |
-| `item` | `use`, `use_release`, `use2`, `use2_release`, `fire`, `dry_fire`, `load`, `unload`, `pickup`, `drop`, `equip`, `unequip`, `land`, `hit`, `hit_wall`, `hit_body`, `hit_metal`, `hit_vehicle`, `attach`, `detach`, `store`, `retrieve`, `open`, `close`, `ring`, `dial`, `destroy` |
+| `item` | `use`, `use_release`, `use2`, `use2_release`, `fire`, `dry_fire`, `load`, `unload`, `pickup`, `drop`, `equip`, `unequip`, `land`, `hit`, `hit_wall`, `hit_body`, `hit_metal`, `hit_vehicle`, `attach`, `detach`, `store`, `retrieve`, `open`, `close`, `locked`, `ring`, `dial`, `destroy` |
 | `vehicle` | `use`, `enter`, `exit`, `engine_start`, `engine_stop`, `gear`, `horn`, `crash`, `glass`, `tire`, `open`, `close`, `locked`, `damage`, `destroy` |
 | `prop` | `use`, `enter`, `exit`, `crash`, `open`, `close`, `locked`, `damage`, `destroy` |
 | `body` | `spawn`, `attack`, `move`, `step`, `jump`, `land`, `hurt`, `heal`, `death` |

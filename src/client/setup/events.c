@@ -19,6 +19,7 @@
 #include "bullets.h"
 #include "effect_mods.h"
 #include "gun_rules.h"
+#include "item_containers.h"
 #include "item_mods.h"
 #include "logic.h"
 #include "packet.h"
@@ -268,6 +269,9 @@ static void event_item(const Event *event)
 #else
     item->type = (event->param >> ITEM_EVENT_TYPE_SHIFT) & 63;
 #endif
+    /* A second event of a stored item does not change its place in the list. */
+    if (event->range_mode >= CONTAINER_SLOT && (!was_active || item->parent_item != event->attach_id || item->parent_slot < CONTAINER_SLOT))
+        item_contents_mark((int)((unsigned)event->param & ITEM_INDEX_MASK));
     item->parent_human = event->attach_type;
     item->parent_item = event->attach_id;
     item->parent_slot = event->range_mode;

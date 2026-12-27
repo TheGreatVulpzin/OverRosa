@@ -105,18 +105,17 @@ int linkitemtoitem(int parent, int child)
 {
     Item *p = &sr_items[parent], *c = &sr_items[child];
     int n = p->num_children;
+    if (item_mount_count(p->type) > 1 || item_is_container(p->type)) {
+        const int mount = item_mount_free(parent, child);
+
+        if (mount != -1)
+            item_mount_link(parent, child, mount);
+        else if (item_container_takes(parent, child))
+            item_contents_add(parent, child);
+        return c->parent_item == parent;
+    }
     if (n > 7)
         return 0;
-    if (item_mount_count(p->type) > 1 || item_is_container(p->type)) {
-        int mount = item_mount_free(parent, child);
-
-        if (mount == -1)
-            mount = item_container_place(parent, child);
-        if (mount == -1)
-            return 0;
-        item_mount_link(parent, child, mount);
-        return 1;
-    }
     if (!item_mount_takes(p->type, c->type, MAGAZINE_MOUNT))
         return 0;
     if (c->type == ITEM_CASH || c->type == ITEM_CASH_2) {
@@ -177,14 +176,20 @@ void item_removeitemlink(uint32_t child, uint32_t parent)
 {
     Item *p = &sr_items[parent];
     int i = 0;
+    if (item_is_stored(&sr_items[child])) {
+        item_contents_remove((int)child);
+        createevent_updateitem(child);
+        createevent_updateitem(parent);
+        return;
+    }
     while (i < p->num_children) {
         if ((uint32_t)p->children[i] != child) {
             i++;
             continue;
         }
         p->children[i] = p->children[--p->num_children];
-        /* The children of a parent with mounts or a container stay in the order in which they went in. */
-        if (item_mount_count(p->type) > 1 || item_is_container(p->type))
+        /* The children of a parent with mounts stay in the order in which they went in. */
+        if (item_mount_count(p->type) > 1)
             for (; i < p->num_children; i++)
                 p->children[i] = p->children[i + 1];
         sr_items[child].parent_item = -1;
@@ -327,6 +332,8 @@ void deleteitem(int item)
         sr_game.num_newspapers--;
     if (it->parent_human != -1)
         item_removehumanlink(i, it->parent_human, it->parent_slot);
+    while (item_contents_last(item) != -1)
+        item_removeitemlink((uint32_t)item_contents_last(item), i);
     while (it->num_children > 0) {
         int c = it->children[--it->num_children];
         const int piece = item_is_piece(&sr_items[c]);

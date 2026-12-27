@@ -9,6 +9,7 @@
 #include "economy.h"
 #include "events.h"
 #include "humans.h"
+#include "item_containers.h"
 #include "items.h"
 #include "objects.h"
 #include "server.h"
@@ -294,6 +295,8 @@ static void item_action(int human, PlayerAction *action)
         if (selected > it->last_bill)
             selected = it->last_bill;
         it->num_bills = selected;
+    } else if (item_is_container(it->type)) {
+        human_take_stored(human, item, value);
     } else if (it->type == 23 && it->call_state == 1 && it->cooldown == 0 && value >= 0 && value < 10) {
         it->phone_number = it->phone_number * 10 + value;
         createevent_sound(g_soundlist.digit[value], &it->pos, 1, 1);

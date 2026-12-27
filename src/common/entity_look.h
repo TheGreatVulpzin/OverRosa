@@ -15,7 +15,7 @@
 #include "mod_keys.h"
 
 #define LOOK_NAME_SIZE MOD_WORD_SIZE
-#define LOOK_EVENTS_MAX 24
+#define LOOK_EVENTS_MAX 28
 #define LOOK_POINTS_MAX 16
 #define LOOK_POINT_LIMIT 32.0
 
@@ -39,6 +39,7 @@ typedef enum EntityEvent {
     EVENT_RETRIEVE,
     EVENT_OPEN,
     EVENT_CLOSE,
+    EVENT_LOCKED, /* a player tries to open a locked container, or to put a thing in it */
     /* A bullet, or the gun that fired it. */
     EVENT_HIT,
     EVENT_HIT_WALL,

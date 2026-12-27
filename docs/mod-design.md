@@ -368,11 +368,12 @@ save=no
 
 ### Containers
 
-- `container.slots=6` makes a bag of an item. The load key puts the item of the other hand in it. With an empty hand the key takes the last item out. A screen for the slots comes with the menus.
+- `container.slots=6` makes a bag of an item. The load key puts the item of the other hand in it. The screen lists what is in the open container of the right hand: the mouse wheel selects an item, and the load key takes it to the empty left hand. With the key for the other hand, the load key takes the last item out. The text under the name shows the used slots (`+3/6`) or `+locked`.
 - The common rules have a key of their own: `accepts`, `rejects`, `max_mass` and `max_item_length`. `container.condition` does each other case: `container.condition=other.empty` takes only empty magazines, and `other.mass<2kg, user.on_foot` has two rules.
 - A container can hold a container. At most four sit one in the other, and none goes into itself. `container.nesting=empty` lets a bag go into another bag only when it is empty.
 - `container.requires_open=yes` gives it a lid: the use key opens and closes it, and `container.open_model` is its look. `container.locked=yes` starts it locked, and `action=lock` with `value=toggle` changes that. A lock closes the lid.
 - `action=lock` and `action=open` with `target=user` change the container in the hands of the player. So a key is an item with `use_action`.
+- The event `locked` starts when a player tries to open a locked container, or to put an item in it: `locked_effect` is the sound of the handle.
 - The events `store` and `retrieve` belong to the container and to the item. When the container goes away, its items fall to the ground.
 - The briefcase of the game keeps its own rules.
 

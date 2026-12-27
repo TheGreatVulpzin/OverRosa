@@ -30,6 +30,8 @@ void human_collisionhuman(int human);
 
 /* human_items.c */
 void human_itemsimulation(int human);
+/* A client chose an item of a container that the human has in a hand. It goes to the other hand. */
+void human_take_stored(int human, int container, int item);
 
 /* human_arms.c */
 void human_calculatearmangles(int human);

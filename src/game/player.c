@@ -104,6 +104,8 @@ void playersimulation(void)
                     int value = item->type;
                     if (j < 2 && type->is_gun)
                         value |= gun_hud_state(item) << 8;
+                    else if (j < 2 && item_is_container(item->type))
+                        value |= item_container_hud(slot->items[k]) << 8;
                     /* The packet has 8 bits for the ammo. */
                     else if (j < 2 && type->ammo > 0)
                         value |= (item->ammo > 255 ? 255 : item->ammo) << 8;

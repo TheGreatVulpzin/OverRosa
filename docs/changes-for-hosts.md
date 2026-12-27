@@ -29,11 +29,13 @@ What the server must do: take the new files. Give the owner a setting for `allow
 
 ### The containers (2026-12-27)
 
-- New keys: the ten keys `container.<key>`, `slot_size`, the events `store`, `retrieve`, `open` and `close`, the condition values `empty`, `full` and `mass`, and `action=open` and `action=lock` with `value=`. No packet and no function of the host changes.
+- New keys: the ten keys `container.<key>`, `slot_size`, the events `store`, `retrieve`, `open`, `close` and `locked`, the condition values `empty`, `full` and `mass`, and `action=open` and `action=lock` with `value=`. No packet and no function of the host changes.
 - `ItemRecord` is larger. New file in `src/common`: `mod_containers.c`. `item_records.c` needs it.
-- `EntityLook` has room for 24 events in place of 20.
-- A game server that simulates the items needs the new file `src/game/item_containers.c`, and the changes in `actions.c`, `human_items.c`, `item_logic.c`, `item_mods.c`, `item_mounts.c`, `items.c` and `player.c`. A server with the old files offers the mod, and nothing goes into a container.
-- A child of an item can have `parent_slot` from 8 to 15 now. A plugin that takes each child for a piece or a magazine must call `item_is_stored`.
+- `EntityLook` has room for 28 events in place of 20.
+- A game server that simulates the items needs the new file `src/game/item_containers.c`, and the changes in `actions.c`, `human_items.c`, `item_logic.c`, `item_mods.c`, `item_mounts.c`, `items.c`, `logic.c`, `player.c` and `server.c`. A server with the old files offers the mod, and nothing goes into a container.
+- A stored item has `parent_item` and 8 in `parent_slot`, but it is not in `Item.children`. That table has only the magazine and the pieces. A plugin reads the contents with `item_contents_last` and `item_contents_before`, and it moves a thing with `item_store` and `item_retrieve`.
+- The 8 high bits of an item in `Player.hud_inventory` have the used slots of a container, or 255 for a locked one. A peer of the original game gets 0 there.
+- The item action of a player (kind 2) on a container has the number of the stored item that the player selected. The server checks it in `human_take_stored`.
 - The second bit of `Item.phone_line` is the open lid of a container. A plugin that writes `phone_line` of a container changes it.
 
 ### The mounts and the attachments (2026-12-26)
