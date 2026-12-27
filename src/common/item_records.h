@@ -3,6 +3,7 @@
 #ifndef SR_ITEM_RECORDS_H
 #define SR_ITEM_RECORDS_H
 
+#include "mod_containers.h"
 #include "mod_mounts.h"
 #include "mod_parts.h"
 #include "mod_records.h"
@@ -26,9 +27,11 @@ typedef struct ItemRecord {
     /* The item types that this item goes into (a magazine in a gun), as a list of names. The game resolves them. */
     char fits_in[ITEM_FITS_SIZE];
     char fits_mount[MOD_WORD_SIZE]; /* the mount of the things in fits_in */
+    int slot_size; /* the places that it takes in a container */
     ModGun gun;
     ModMounts mounts;
     ModAttachment attachment;
+    ModContainer container;
     /* The game reads the points grip (the right hand holds it) and muzzle (the end of the barrel). The events are in docs/mod-keys.md (section 5). */
     EntityLook look;
     ModSale sale;

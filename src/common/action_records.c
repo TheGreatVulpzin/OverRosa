@@ -8,10 +8,11 @@
 #define HOUR (60 * 60 * 60)
 
 static const char *const kind_words[] = {"heal", "damage", "blast", "give", "take", "money", "spawn", "remove", "launch", "wait", "message", "refill",
-                                         "attach", "detach", NULL};
+                                         "attach", "detach", "open", "lock", NULL};
+static const char *const value_words[] = {"on", "off", "toggle", NULL};
 static const char *const target_words[] = {"user", "self", "other", "aim", "owner", "owned", "nearby", "team", "all", NULL};
 static const char *const cancel_words[] = {"use", "use_release", "use2", "use2_release", "fire", "load", "unload", "pickup", "drop",
-                                           "equip", "unequip", "land", "attach", "detach", "hurt", "move", "death", NULL};
+                                           "equip", "unequip", "land", "attach", "detach", "store", "retrieve", "open", "close", "hurt", "move", "death", NULL};
 
 #define DAMAGE(key, field, text) \
     {key, MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(field), .min = 0, .max = 10000, .flags = MOD_KEY_PLAY, .help = text}
@@ -66,6 +67,8 @@ static const ModKey own[] = {
     {"spread", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(spread), .min = 0, .max = 1, .help = "How far the direction can change"},
     {"mount", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(mount), .read = read_mount, .expected = "the name of a mount, such as sight",
      .help = "The mount of the item that takes the piece or gives it back"},
+    {"value", MOD_KEY_CHOICE, MOD_UNIT_NONE, FIELD(value), .words = value_words, .standard = "on",
+     .help = "Opens or locks the container (on), closes or unlocks it (off), or changes it (toggle)"},
     {"time", MOD_KEY_TIME, MOD_UNIT_TIME, FIELD(time), .min = 1, .max = HOUR, .help = "How long a wait takes"},
     {"progress_text", MOD_KEY_TEXT, MOD_UNIT_NONE, FIELD(progress_text), .help = "The user sees a bar with this text while the wait runs"},
     {"end_condition", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(end_condition), .read = condition_read_key, .expected = "a condition such as on_foot or self.ammo>0",
@@ -105,6 +108,7 @@ static const struct {
     {"push", HURTS},
     {"entity", MAKES | BIT(ACTION_REMOVE) | BIT(ACTION_ATTACH)},
     {"mount", BIT(ACTION_ATTACH) | BIT(ACTION_DETACH)},
+    {"value", BIT(ACTION_OPEN) | BIT(ACTION_LOCK)},
     {"count", MAKES},
     {"speed", BIT(ACTION_LAUNCH)},
     {"spread", BIT(ACTION_LAUNCH)},
@@ -126,7 +130,9 @@ static int usual_target(int kind)
     case ACTION_LAUNCH:
     case ACTION_REMOVE:
     case ACTION_REFILL:
-    case ACTION_DETACH: return ACTION_TO_SELF;
+    case ACTION_DETACH:
+    case ACTION_OPEN:
+    case ACTION_LOCK: return ACTION_TO_SELF;
     default: return ACTION_TO_USER;
     }
 }

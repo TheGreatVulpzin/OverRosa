@@ -17,6 +17,7 @@
 #include "bullets.h"
 #include "game_records.h"
 #include "gun_rules.h"
+#include "item_containers.h"
 #include "item_mounts.h"
 #include "mod_files.h"
 #include "sr_runtime.h"
@@ -26,7 +27,7 @@
 #define TICKS_PER_SECOND 60.0f
 
 typedef struct Visual {
-    int model, texture;
+    int model, texture, open_model;
 } Visual;
 
 static ItemCatalog catalog;
@@ -233,7 +234,7 @@ int item_mods_reload(void)
         const ItemCatalogEntry *entry = &catalog.entries[i];
         const int number = mod_type_number(&mod_type_item, i);
 
-        visual[i].model = visual[i].texture = -1;
+        visual[i].model = visual[i].texture = visual[i].open_model = -1;
         if (entry->mod[0] == 0)
             continue;
         if (number < CONTENT_ITEM_TYPES_BASE)
@@ -241,11 +242,13 @@ int item_mods_reload(void)
         fill(number, &entry->record, entry->mod, entry->unsafe);
         visual[i].model = mod_file_number(ASSET_KIND_MODEL, entry->mod, entry->record.model);
         visual[i].texture = mod_file_number(ASSET_KIND_TEXTURE, entry->mod, entry->record.texture);
+        visual[i].open_model = mod_file_number(ASSET_KIND_MODEL, entry->mod, entry->record.container.open_model);
     }
     for (i = 0; i < ITEM_CATALOG_PLACES; i++)
         if (catalog.entries[i].mod[0] != 0)
             resolve_fits_in(i);
     item_mounts_reload();
+    item_containers_reload();
     attachments_reload();
     applied = catalog.count;
     return applied;
@@ -283,6 +286,13 @@ int item_mods_texture(int type)
     const Visual *v = visual_of(type);
 
     return v != NULL ? v->texture : -1;
+}
+
+int item_mods_open_model(int type)
+{
+    const Visual *v = visual_of(type);
+
+    return v != NULL ? v->open_model : -1;
 }
 
 const ItemCatalogEntry *item_mods_entry(int type)

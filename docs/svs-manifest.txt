@@ -51,6 +51,8 @@ common/mod_build.c
 common/mod_build.h
 common/mod_condition.c
 common/mod_condition.h
+common/mod_containers.c
+common/mod_containers.h
 common/mod_keys.c
 common/mod_keys.h
 common/mod_lines.c

@@ -15,7 +15,7 @@
 #include "mod_keys.h"
 
 #define LOOK_NAME_SIZE MOD_WORD_SIZE
-#define LOOK_EVENTS_MAX 20
+#define LOOK_EVENTS_MAX 24
 #define LOOK_POINTS_MAX 16
 #define LOOK_POINT_LIMIT 32.0
 
@@ -35,6 +35,10 @@ typedef enum EntityEvent {
     EVENT_LAND,
     EVENT_ATTACH, /* the item goes on a mount, or an item goes on a mount of it */
     EVENT_DETACH,
+    EVENT_STORE, /* the item goes into a container, or an item goes into it */
+    EVENT_RETRIEVE,
+    EVENT_OPEN,
+    EVENT_CLOSE,
     /* A bullet, or the gun that fired it. */
     EVENT_HIT,
     EVENT_HIT_WALL,

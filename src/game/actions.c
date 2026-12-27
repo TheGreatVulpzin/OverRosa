@@ -13,6 +13,7 @@
 #include "events.h"
 #include "intersect.h"
 #include "item_mods.h"
+#include "item_containers.h"
 #include "item_mounts.h"
 #include "items.h"
 #include "mod_files.h"
@@ -390,6 +391,18 @@ static int object_value(const Object *o, ConditionValue value, double *out)
     }
 }
 
+static int item_value(int item, ConditionValue value, double *out)
+{
+    switch (value) {
+    case CONDITION_AMMO: *out = sr_items[item].ammo; return 1;
+    case CONDITION_SPEED: *out = vectorlength(&sr_items[item].vel); return 1;
+    case CONDITION_EMPTY: *out = item_is_empty(item); return 1;
+    case CONDITION_FULL: *out = item_is_full(item); return 1;
+    case CONDITION_MASS: *out = item_whole_mass(item); return 1;
+    default: return 0;
+    }
+}
+
 static int thing_value(const Thing *t, ConditionValue value, double *out)
 {
     const int player = thing_player(t);
@@ -403,11 +416,7 @@ static int thing_value(const Thing *t, ConditionValue value, double *out)
     switch (t->kind) {
     case THING_HUMAN: return human_value(&sr_humans[t->index], value, out);
     case THING_OBJECT: return object_value(&sr_objects[t->index], value, out);
-    case THING_ITEM:
-        if (value != CONDITION_AMMO && value != CONDITION_SPEED)
-            return 0;
-        *out = value == CONDITION_AMMO ? sr_items[t->index].ammo : vectorlength(&sr_items[t->index].vel);
-        return 1;
+    case THING_ITEM: return item_value(t->index, value, out);
     default: return 0;
     }
 }
@@ -443,6 +452,18 @@ static int is_true(const Condition *condition, const Context *c, const Thing *ta
     const Asked asked = {c, target};
 
     return condition_true(condition, get_value, &asked);
+}
+
+int actions_condition_true(const Condition *condition, int human, int self, int other)
+{
+    Context c = {-1, -1, -1};
+
+    c.human = human_alive(human) ? human : -1;
+    c.player = c.human != -1 ? sr_humans[human].player_id : -1;
+    c.item = self;
+    c.life = items[self].life;
+    c.other = item_thing(other);
+    return is_true(condition, &c, NULL);
 }
 
 /* ---- the targets ---- */
@@ -1017,8 +1038,7 @@ static int remove_thing(const Action *a, const Thing *t)
     return 0;
 }
 
-/* The most uses of an item. An internal gun can hold more than a new one has. */
-static int most_uses(int type)
+int item_most_uses(int type)
 {
     const GunRules *rules = gun_rules(type);
 
@@ -1028,7 +1048,7 @@ static int most_uses(int type)
 static int refill_item(const ActionRecord *r, int item)
 {
     Item *it = &sr_items[item];
-    const int most = most_uses(it->type), had = it->ammo;
+    const int most = item_most_uses(it->type), had = it->ammo;
 
     if (had >= most)
         return 0;
@@ -1111,6 +1131,28 @@ static int detach(const Action *a, const Thing *t)
     return item_detach(t->index, item_mount_find(it->type, a->record.mount), hand != -1 ? it->parent_human : -1, hand != -1 ? hand : 0);
 }
 
+/* Open or lock a container, or close or unlock it. A player has it in the hands. */
+static int change_container(const ActionRecord *r, const Thing *t)
+{
+    int slot, now_on, changed = 0;
+
+    if (t->kind == THING_HUMAN) {
+        for (slot = 0; slot < HANDS; slot++) {
+            const InventorySlot *hand = &sr_humans[t->index].inventory[slot];
+            const Thing held = {THING_ITEM, hand->count > 0 ? hand->items[0] : -1};
+
+            if (held.index != -1)
+                changed |= change_container(r, &held);
+        }
+        return changed;
+    }
+    if (t->kind != THING_ITEM)
+        return 0;
+    now_on = r->kind == ACTION_OPEN ? item_container_is_open(&sr_items[t->index]) : item_container_is_locked(t->index);
+    now_on = r->value == ACTION_TOGGLE ? !now_on : r->value == ACTION_ON;
+    return r->kind == ACTION_OPEN ? item_container_open(t->index, now_on) : item_container_lock(t->index, now_on);
+}
+
 /* Do the action to one target. Return 1 when something changed. */
 static int apply(const Action *a, const Context *c, const Thing *t)
 {
@@ -1128,6 +1170,8 @@ static int apply(const Action *a, const Context *c, const Thing *t)
     case ACTION_REFILL: return refill(&a->record, c, t);
     case ACTION_ATTACH: return attach(a, c, t);
     case ACTION_DETACH: return detach(a, t);
+    case ACTION_OPEN:
+    case ACTION_LOCK: return change_container(&a->record, t);
     default: return 1;
     }
 }
@@ -1632,7 +1676,7 @@ int actions_item_tick(int item)
     const unsigned life = w->life;
     const int before = w->human;
     unsigned events;
-    int e, holder;
+    int e, holder, top = item, steps;
 
     if (!sr_server || (unsigned)it->type >= SR_ITEMTYPE_CAPACITY)
         return 1;
@@ -1644,10 +1688,10 @@ int actions_item_tick(int item)
     w->slot = it->parent_slot;
     if (it->parent_human != -1 && sr_humans[it->parent_human].player_id != -1)
         w->owner = sr_humans[it->parent_human].player_id;
-    /* The holder of a magazine is the holder of its gun. */
-    holder = it->parent_human;
-    if (holder == -1 && it->parent_item != -1)
-        holder = sr_items[it->parent_item].parent_human;
+    /* The holder of a magazine is the holder of its gun, and the one of a stored gun is the holder of the bag. */
+    for (steps = 0; sr_items[top].parent_item != -1 && steps < 2 * CONTAINER_LEVELS; steps++)
+        top = sr_items[top].parent_item;
+    holder = sr_items[top].parent_human;
     for (e = 0; e < ITEM_EVENT_COUNT && events != 0; e++) {
         const int left = e == EVENT_DROP || e == EVENT_UNEQUIP;
 

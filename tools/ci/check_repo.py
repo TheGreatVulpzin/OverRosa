@@ -18,11 +18,11 @@ BINARY = re.compile(r'\.(exe|dll|so|dylib|bin|srk|sbl|sbb|sbc|csm|pak|ogg|wav|gb
 # The short recordings of the gate: only the memory pages the calls read, with names, addresses and
 # paths replaced (instrumentation/recording/trim_snapshot.py). One folder for each recording.
 # The sounds of the example mod are free files. Its CREDITS.txt names the source and the license of each one, so the rule names each file.
-# examples/attachments/make_files.py makes quiet_shot.wav from noise, so it is not game data.
+# The make_files.py of each example makes its sound from numbers, so it is not game data.
 ALLOWED_BINARY = re.compile(r'^(third_party/server-manager/plugins/native/[^/]+\.dll'
                             r'|data/gate/[^/]+/[^/]+/sv_snapshot\.bin'
                             r'|examples/demo-guns/sound/(nail_gun|nail_reload|toy_blaster|toy_reload)\.wav'
-                            r'|examples/attachments/sound/quiet_shot\.wav)$')
+                            r'|examples/attachments/sound/quiet_shot\.wav|examples/containers/sound/safe_click\.wav)$')
 LEGACY_INSTRUMENTATION = ('hook/', 'src/tests/', 'tools/ghidra/', 'tools/recording/')
 
 

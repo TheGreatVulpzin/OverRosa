@@ -20,6 +20,7 @@
 #include "collide.h"
 #include "events.h"
 #include "intersect.h"
+#include "item_containers.h"
 #include "item_mounts.h"
 #include "items.h"
 #include "sr_runtime.h"
@@ -159,20 +160,21 @@ static void pick_up(Human *hu, int human, int hand)
         grip_loose_door(hu, hand, &sr_items[found]);
 }
 
-/* The mount that the load key empties: the magazine, or else the piece that went on last. -1: nothing comes off. */
-static int mount_to_empty(const Item *gun)
+/* The load key takes the magazine, or else the last item that went on a mount or into the container. Return 0 when nothing comes off. */
+static int take_last(int item, int human, int hand)
 {
+    const Item *it = &sr_items[item];
     int i;
 
-    if (item_magazine(gun) != -1 && !item_mount_locked(gun->type, MAGAZINE_MOUNT))
-        return MAGAZINE_MOUNT;
-    for (i = gun->num_children - 1; i >= 0; i--) {
-        const int mount = sr_items[gun->children[i]].parent_slot;
+    if (item_magazine(it) != -1 && item_detach(item, MAGAZINE_MOUNT, human, hand))
+        return 1;
+    for (i = it->num_children - 1; i >= 0; i--) {
+        const int child = it->children[i], slot = sr_items[child].parent_slot;
 
-        if (mount != MAGAZINE_MOUNT && !item_mount_locked(gun->type, mount))
-            return mount;
+        if (item_is_stored(&sr_items[child]) ? item_retrieve(child, human, hand) : slot != MAGAZINE_MOUNT && item_detach(item, slot, human, hand))
+            return 1;
     }
-    return -1;
+    return 0;
 }
 
 /* A magazine or a piece goes from the gun in the other hand to the empty hand. */
@@ -185,10 +187,8 @@ static void unload(Human *hu, int human, int hand)
     if (!(o->count > 0))
         return;
     gun = &sr_items[o->items[0]];
-    if (item_mount_count(gun->type) > 1) {
-        const int mount = mount_to_empty(gun);
-
-        if (mount != -1 && item_detach(o->items[0], mount, human, hand))
+    if (item_mount_count(gun->type) > 1 || item_is_container(gun->type)) {
+        if (take_last(o->items[0], human, hand))
             hu->reload_timer = RELOAD_TICKS;
         return;
     }
@@ -267,6 +267,8 @@ static void full_hand(Human *hu, int human, int hand, const Keys *k)
         if (item_mount_free((int)target, (int)held) > MAGAZINE_MOUNT) {
             if (item_attach((int)target, (int)held, -1))
                 hu->reload_timer = RELOAD_TICKS;
+        } else if (item_mount_free((int)target, (int)held) == -1 && item_store((int)target, (int)held)) {
+            hu->reload_timer = RELOAD_TICKS;
         } else if (!gun_load((int)target) && linkitem(target, held, -1, 0) != 0) {
             GunValues gun;
 

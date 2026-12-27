@@ -11,6 +11,7 @@
 #include "body_mods.h"
 #include "client.h"
 #include "debug/debug.h"
+#include "item_containers.h"
 #include "item_mods.h"
 #include "items.h"
 #include "math/rotate.h"
@@ -338,6 +339,19 @@ static const Item *item_root(const Item *item)
     return item;
 }
 
+/* A thing in a container of a mod does not show, and nothing on that thing does. */
+static int in_container(const Item *item)
+{
+    int depth;
+
+    for (depth = 0; depth < 2 * CONTAINER_LEVELS && item->parent_item >= 0 && item->parent_item < ITEMS; depth++) {
+        if (item_is_stored(item))
+            return 1;
+        item = &sr_data_item[item->parent_item];
+    }
+    return 0;
+}
+
 /* An item shows when it lies free, or when it sits in a hand or in a hand slot of a parent item
  * (slot 0 to 2). */
 static int item_shows(const Item *item, int scoped)
@@ -347,6 +361,8 @@ static int item_shows(const Item *item, int scoped)
     if (item->active == 0)
         return 0;
     if (scoped != -1 && item_root(item)->parent_human == scoped && item_root(item)->parent_slot == 0)
+        return 0;
+    if (in_container(item))
         return 0;
     if (item->parent_item != -1) {
         parent = &sr_data_item[item->parent_item];
@@ -373,6 +389,19 @@ int frame_item_model(int type)
     if (model < 0)
         model = game_model(entry->record.model);
     return model >= 0 ? model : g_modellist.item[ITEM_BRIEFCASE];
+}
+
+/* An open container of a mod can have a model of its own. */
+static int model_now(const Item *item)
+{
+    int model = -1;
+
+    if (item_container_is_open(item)) {
+        model = item_mods_open_model(item->type);
+        if (model < 0)
+            model = game_model(item_mods_entry(item->type)->record.container.open_model);
+    }
+    return model >= 0 ? model : frame_item_model(item->type);
 }
 
 /* A stack of bills: one thin model for each bill, from the top down, in the color of its value.
@@ -428,7 +457,7 @@ static int item_texture(const Item *item)
     if (type == ITEM_BANDAGE)
         texture = g_textures.material[0];
     if (type == ITEM_CELL_PHONE)
-        texture = item->phone_line == 1 ? g_textures.panel[0] : g_textures.half_grey;
+        texture = (item->phone_line & 1) != 0 ? g_textures.panel[0] : g_textures.half_grey;
     if (type == ITEM_KEY)
         texture = g_textures.panel[0];
     if (type == ITEM_NEWSPAPER)
@@ -471,7 +500,7 @@ static void add_items(void)
             add_bills(item);
             continue;
         }
-        int look_model, look_texture, model = frame_item_model(item->type);
+        int look_model, look_texture, model = model_now(item);
 
         texture = item_texture(item);
         if (scene_look_find(WIRE_LOOK_ITEM, i, &look_model, &look_texture)) {

@@ -24,6 +24,9 @@ static const struct {
     [CONDITION_MONEY] = {"money", 1, MOD_UNIT_NONE},
     [CONDITION_AMMO] = {"ammo", 1, MOD_UNIT_NONE},
     [CONDITION_SPEED] = {"speed", 1, MOD_UNIT_SPEED},
+    [CONDITION_EMPTY] = {"empty", 0, MOD_UNIT_NONE},
+    [CONDITION_FULL] = {"full", 0, MOD_UNIT_NONE},
+    [CONDITION_MASS] = {"mass", 1, MOD_UNIT_MASS},
 };
 
 /* Take the spaces at both ends away. */

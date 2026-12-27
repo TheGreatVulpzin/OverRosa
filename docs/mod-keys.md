@@ -113,6 +113,7 @@ A patch takes each key of the thing that it changes, with `=`, `*=`, `+=` and `-
 | `keep_when_empty` | yes, no | The item stays with no use left. The default is no |
 | `fits_in` | list of names or tags | The guns that take this magazine or attachment |
 | `fits_mount` | name of a mount | The mount that it goes on. The default is `magazine` |
+| `slot_size` | 1..8 | How many slots of a container it takes. The default is 1 |
 | `price` | 0..1000000 | The price in each shop. A shop can have its own |
 | `shop` | list of shops, none | The shops that sell it: `overrosa:guns`, `toy_store` |
 | `health` | 1..1000000 | The damage that it takes before `destroy`. With no value nothing breaks it |
@@ -820,9 +821,16 @@ On: item, vehicle, prop.
 
 | Key | Value | Meaning |
 | --- | --- | --- |
-| `container.slots` | 1..32 | How many items it holds |
-| `container.accepts` | list of names or tags | What fits |
-| `container.locked` | yes, no | It starts locked |
+| `container.slots` | 1..8 | How many items it holds. This key makes the thing a container |
+| `container.accepts` | list of names or tags | What goes in. With no value each item does. An item with `fits_in` goes in too |
+| `container.rejects` | list of names or tags | What does not go in. It wins over `accepts` and `fits_in` |
+| `container.condition` | condition | An item goes in only when this is true: `other.empty`. `self` is the container, and `other` is the item |
+| `container.max_mass` | kg | The most weight of all the items in it together |
+| `container.max_item_length` | m | The longest item that goes in: the largest number of its `size` |
+| `container.nesting` | yes, empty, no | If this container goes into another one: always, only with nothing in it, or never. The default is yes |
+| `container.requires_open` | yes, no | The use key opens and closes it, and items go in and out only while it is open |
+| `container.open_model` | name | The model of the open container |
+| `container.locked` | yes, no | It starts locked: nothing goes in or out, and it does not open |
 
 ### `phone.`
 
@@ -1009,7 +1017,7 @@ Each event gives two keys: `<event>_effect` and `<event>_action`.
 
 | Type | Events |
 | --- | --- |
-| `item` | `use`, `use_release`, `use2`, `use2_release`, `fire`, `dry_fire`, `load`, `unload`, `pickup`, `drop`, `equip`, `unequip`, `land`, `hit`, `hit_wall`, `hit_body`, `hit_metal`, `hit_vehicle`, `attach`, `detach`, `ring`, `dial`, `destroy` |
+| `item` | `use`, `use_release`, `use2`, `use2_release`, `fire`, `dry_fire`, `load`, `unload`, `pickup`, `drop`, `equip`, `unequip`, `land`, `hit`, `hit_wall`, `hit_body`, `hit_metal`, `hit_vehicle`, `attach`, `detach`, `store`, `retrieve`, `open`, `close`, `ring`, `dial`, `destroy` |
 | `vehicle` | `use`, `enter`, `exit`, `engine_start`, `engine_stop`, `gear`, `horn`, `crash`, `glass`, `tire`, `open`, `close`, `locked`, `damage`, `destroy` |
 | `prop` | `use`, `enter`, `exit`, `crash`, `open`, `close`, `locked`, `damage`, `destroy` |
 | `body` | `spawn`, `attack`, `move`, `step`, `jump`, `land`, `hurt`, `heal`, `death` |
@@ -1049,6 +1057,7 @@ A condition writes the name alone (`value.wave>=3`). A text writes it with brack
 | `on_foot`, `in_vehicle`, `driver`, `bleeding`, `dead`, `full_health` | on or off, of the user |
 | `holding`, `vehicle`, `seat`, `zone`, `team`, `tag` | A name, of the user: `holding=knife`, `zone=house_area` |
 | `health`, `money`, `ammo`, `speed` | A number, of the user |
+| `self.empty`, `self.full`, `self.mass` | Of an item. Empty is no round, no magazine and nothing in it. The mass counts all that it holds |
 | `target.<name>`, `self.<name>`, `other.<name>` | The same names, of another thing: `target.tag=dog`, `self.speed>=6m/s` |
 | `player.name`, `player.kills`, `player.deaths`, `player.score`, `player.ping` | For a line of a table |
 | `entity.name`, `entity.owner` | For a name tag |

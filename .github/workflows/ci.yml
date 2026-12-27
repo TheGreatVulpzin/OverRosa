@@ -165,6 +165,9 @@ jobs:
       - name: The mounts and the pieces of the items
         shell: cmd
         run: build\hook\test_item_mounts.exe
+      - name: The containers of the items
+        shell: cmd
+        run: build\hook\test_item_containers.exe
       - name: The actions of the mods
         shell: cmd
         run: build\hook\test_actions.exe

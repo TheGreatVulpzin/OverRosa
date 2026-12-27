@@ -37,8 +37,13 @@ typedef enum ActionKind {
     ACTION_REFILL,
     ACTION_ATTACH,
     ACTION_DETACH,
+    ACTION_OPEN,
+    ACTION_LOCK,
     ACTION_KIND_COUNT
 } ActionKind;
+
+/* The order of the words of the key "value". */
+typedef enum ActionValue { ACTION_ON, ACTION_OFF, ACTION_TOGGLE } ActionValue;
 
 /* The order of the words of the key "target". */
 typedef enum ActionTarget {
@@ -84,6 +89,7 @@ typedef struct ActionRecord {
     int time;
     char progress_text[ACTION_PROGRESS_SIZE];
     char mount[MOD_WORD_SIZE];
+    int value; /* ActionValue */
     char end_condition[CONDITION_SIZE];
     char cancel_events[ACTION_EVENTS_SIZE]; /* a list of words */
     char cancel_action[MOD_REF_SIZE], cancel_effect[MOD_REF_SIZE];

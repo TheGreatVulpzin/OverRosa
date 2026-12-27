@@ -1,0 +1,76 @@
+# The bag, the pouch and the safe of examples/containers in the Demo. The load key puts the item of the left hand in the container of the right hand.
+# The captures bag_* show the bag alone after the gun went in, and the gun again when it comes out. The captures safe_* show the lock and the lid.
+# Build the mod first, turn it on, and run:
+#   python -I tools/pack_mod.py examples/containers work/container_files/overrosa/mods --force
+#   write the line demo.containers in work/container_files/overrosa/mods/active.txt
+#   python -I tools/smoke_script.py tools/smoke/containers.txt --game work/orig_game --files work/container_files
+
+click Demo
+wait 60
+teleport 6 0 0
+wait 40
+look 90 0
+give demo.containers:duffel_bag 0
+give overrosa:mp5 1
+wait 60
+freecam 90 1.2 0.2
+wait 5
+shot bag_before
+view first
+keys shift+r 6
+wait 60
+freecam 90 1.2 0.2
+wait 5
+shot bag_stored
+view first
+wait 10
+shot bag_eyes
+keys shift+r 6
+wait 60
+freecam 90 1.2 0.2
+wait 5
+shot bag_back
+view first
+give demo.containers:empties_pouch 0
+give overrosa:ak47_magazine 1
+wait 40
+keys shift+r 6
+wait 60
+freecam 90 1.2 0.2
+wait 5
+shot pouch_refuses
+view first
+give demo.containers:magazine_pouch 0
+give overrosa:ak47_magazine 1
+wait 40
+keys shift+r 6
+wait 60
+freecam 90 1.2 0.2
+wait 5
+shot pouch_takes
+view first
+give demo.containers:safe 0
+wait 60
+keys fire 4
+wait 30
+freecam 90 1.2 0.2
+wait 5
+shot safe_locked
+view first
+wait 10
+shot safe_locked_eyes
+give demo.containers:safe 1
+give demo.containers:safe_key 0
+wait 60
+keys fire 4
+wait 60
+heard demo.containers:safe_click
+keys shift+fire 4
+wait 30
+freecam 90 1.2 0.2
+wait 5
+shot safe_open
+view first
+wait 10
+shot safe_eyes
+leave

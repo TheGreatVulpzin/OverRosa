@@ -366,6 +366,16 @@ save=no
 - A condition reads `value.fare`. A text of a HUD, a menu or a page reads `{value.fare}`, and also `{option.<name>}` and `{player.name}`.
 - For the scripts it is `mod.state.<name>` (`modular.md`, section 8, point 4). So the data and the scripts share one store and one packet.
 
+### Containers
+
+- `container.slots=6` makes a bag of an item. The load key puts the item of the other hand in it. With an empty hand the key takes the last item out. A screen for the slots comes with the menus.
+- The common rules have a key of their own: `accepts`, `rejects`, `max_mass` and `max_item_length`. `container.condition` does each other case: `container.condition=other.empty` takes only empty magazines, and `other.mass<2kg, user.on_foot` has two rules.
+- A container can hold a container. At most four sit one in the other, and none goes into itself. `container.nesting=empty` lets a bag go into another bag only when it is empty.
+- `container.requires_open=yes` gives it a lid: the use key opens and closes it, and `container.open_model` is its look. `container.locked=yes` starts it locked, and `action=lock` with `value=toggle` changes that. A lock closes the lid.
+- `action=lock` and `action=open` with `target=user` change the container in the hands of the player. So a key is an item with `use_action`.
+- The events `store` and `retrieve` belong to the container and to the item. When the container goes away, its items fall to the ground.
+- The briefcase of the game keeps its own rules.
+
 ### Guns, magazines and attachments
 
 - A thing fits when one of the two sides says so: `fits_in` on the magazine, or `accepts` on the mount. So a later mod can add a magazine to an old gun with no patch. `fits_mount=sight` names the mount, and with no value it is the magazine.

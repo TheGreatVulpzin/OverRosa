@@ -22,6 +22,8 @@ int item_mods_find(const char *mod, const char *name);
  * type with no such file, or a number that the registry does not hold. */
 int item_mods_model(int type);
 int item_mods_texture(int type);
+/* The same for the model of an open container. */
+int item_mods_open_model(int type);
 
 /* The record of an item type and the id of its mod, or NULL. A type of the base has a record only when a patch changed it, and its mod is "overrosa". */
 const ItemCatalogEntry *item_mods_entry(int type);

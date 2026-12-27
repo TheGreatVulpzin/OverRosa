@@ -5,6 +5,7 @@
 
 #include "actions.h"
 #include "events.h"
+#include "item_containers.h"
 #include "item_mods.h"
 #include "items.h"
 #include "vectors.h"
@@ -122,6 +123,9 @@ int item_mount_takes(int parent, int child, int mount)
     const Mount *m = mount_at(parent, mount);
     const ItemCatalogEntry *entry = item_mods_entry(child);
 
+    /* A bag has no magazine. What fits in it goes into the container. */
+    if (mount == MAGAZINE_MOUNT && item_is_container(parent) && sr_itemtypes[parent].is_gun == 0 && (m == NULL || !m->placed))
+        return 0;
     if (m != NULL && (m->item == child || (child < TYPES && (m->accepts[child / 32] & (1u << (child % 32))) != 0)))
         return 1;
     if (sr_itemtypes[child].fits_in[parent] == 0)
@@ -178,7 +182,7 @@ int item_magazine(const Item *gun)
 {
     int i;
 
-    if (item_mount_count(gun->type) < 2)
+    if (item_mount_count(gun->type) < 2 && !item_is_container(gun->type))
         return gun->num_children > 0 ? gun->children[0] : -1;
     for (i = 0; i < gun->num_children; i++)
         if (sr_items[gun->children[i]].parent_slot == MAGAZINE_MOUNT)
@@ -188,7 +192,7 @@ int item_magazine(const Item *gun)
 
 int item_is_piece(const Item *it)
 {
-    return it->parent_item != -1 && it->parent_slot != MAGAZINE_MOUNT && item_mount_count(sr_items[it->parent_item].type) > 1;
+    return it->parent_item != -1 && it->parent_slot != MAGAZINE_MOUNT && it->parent_slot < MOUNTS_MAX && item_mount_count(sr_items[it->parent_item].type) > 1;
 }
 
 int item_mount_place(Item *child, const Item *parent)
@@ -231,10 +235,12 @@ void item_mount_link(int parent, int child, int mount)
 #define PITCH_ATTACH 1.25f
 #define PITCH_DETACH 0.75f
 
-/* A piece with no effect of its own for the event has the sound of a magazine. */
-static void tell(int parent, int child, EntityEvent event, float pitch)
+/* Only a magazine always has the sound of the game. Any other thing can have an effect of its own in place of it. */
+void item_mount_tell(int parent, int child, EntityEvent event)
 {
-    const int piece = event == EVENT_ATTACH || event == EVENT_DETACH;
+    const int piece = event != EVENT_LOAD && event != EVENT_UNLOAD;
+    const float pitch = event == EVENT_LOAD ? PITCH_LOAD : event == EVENT_UNLOAD ? PITCH_UNLOAD
+                      : event == EVENT_ATTACH || event == EVENT_STORE ? PITCH_ATTACH : PITCH_DETACH;
 
     actions_item_event(parent, event);
     if (piece)
@@ -260,7 +266,7 @@ int item_attach(int parent, int child, int mount)
     item_mount_link(parent, child, first);
     createevent_updateitem((uint32_t)parent);
     createevent_updateitem((uint32_t)child);
-    tell(parent, child, first == MAGAZINE_MOUNT ? EVENT_LOAD : EVENT_ATTACH, first == MAGAZINE_MOUNT ? PITCH_LOAD : PITCH_ATTACH);
+    item_mount_tell(parent, child, first == MAGAZINE_MOUNT ? EVENT_LOAD : EVENT_ATTACH);
     return 1;
 }
 
@@ -274,7 +280,7 @@ int item_detach(int parent, int mount, int human, int hand)
         return 0;
     if (human == -1)
         sr_items[on[mount]].vel = sr_items[parent].vel;
-    tell(parent, on[mount], mount == MAGAZINE_MOUNT ? EVENT_UNLOAD : EVENT_DETACH, mount == MAGAZINE_MOUNT ? PITCH_UNLOAD : PITCH_DETACH);
+    item_mount_tell(parent, on[mount], mount == MAGAZINE_MOUNT ? EVENT_UNLOAD : EVENT_DETACH);
     return 1;
 }
 

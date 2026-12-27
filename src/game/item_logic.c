@@ -12,6 +12,7 @@
 #include "bullets.h"
 #include "events.h"
 #include "gun_rules.h"
+#include "item_containers.h"
 #include "item_mounts.h"
 #include "random.h"
 #include "sr_runtime.h"
@@ -282,7 +283,12 @@ void itemweaponsimulation(int item)
 /* Say if a loose item keeps its life because of what is in it. The pieces of a gun do not count, because they go away with it. */
 static int holds_items(const Item *it)
 {
-    return item_mount_count(it->type) > 1 ? item_magazine(it) != -1 : it->num_children > 0;
+    int i;
+
+    for (i = 0; i < it->num_children; i++)
+        if (!item_is_piece(&sr_items[it->children[i]]))
+            return 1;
+    return 0;
 }
 
 /* The life of an item. A loose item (on the ground, not a phone and not cash) and an item
@@ -489,7 +495,7 @@ void itemlogic(void)
             key_logic(it);
         if (it->type == ITEM_CELL_PHONE)
             phone_logic(it, i);
-        if (use_pressed(it)) {
+        if (use_pressed(it) && !item_container_use(i)) {
             if (it->type == ITEM_BRIEFCASE) {
                 it->type = ITEM_OPEN_BRIEFCASE;
                 createevent_updateitem(i);

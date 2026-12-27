@@ -27,6 +27,15 @@ This file is for the people who take the host module of OverRosa into a server (
 
 What the server must do: take the new files. Give the owner a setting for `allow_unsafe_limits`, with the default `no`. A tool that checks the keys of `mod.ini` must know `unsafe_limits`.
 
+### The containers (2026-12-27)
+
+- New keys: the ten keys `container.<key>`, `slot_size`, the events `store`, `retrieve`, `open` and `close`, the condition values `empty`, `full` and `mass`, and `action=open` and `action=lock` with `value=`. No packet and no function of the host changes.
+- `ItemRecord` is larger. New file in `src/common`: `mod_containers.c`. `item_records.c` needs it.
+- `EntityLook` has room for 24 events in place of 20.
+- A game server that simulates the items needs the new file `src/game/item_containers.c`, and the changes in `actions.c`, `human_items.c`, `item_logic.c`, `item_mods.c`, `item_mounts.c`, `items.c` and `player.c`. A server with the old files offers the mod, and nothing goes into a container.
+- A child of an item can have `parent_slot` from 8 to 15 now. A plugin that takes each child for a piece or a magazine must call `item_is_stored`.
+- The second bit of `Item.phone_line` is the open lid of a container. A plugin that writes `phone_line` of a container changes it.
+
 ### The mounts and the attachments (2026-12-26)
 
 - New keys: `mount.<name>.accepts`, `.item`, `.locked`, `.rotation` and `.title`, `fits_mount`, the families `attachment.gun.<key>`, `attachment.point.<name>` and `attachment.<event>_effect`, `gun.zoom`, `gun.zoom_spread_scale`, `gun.zoom_overlay` and `gun.view_recoil`, and `action=attach` and `action=detach` with `mount=`. No packet and no function of the host changes.

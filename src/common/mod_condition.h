@@ -19,7 +19,7 @@
 
 typedef enum ConditionWho { CONDITION_USER, CONDITION_TARGET, CONDITION_SELF, CONDITION_OTHER, CONDITION_WHO_COUNT } ConditionWho;
 
-/* The order of the names in mod_condition.c. The first ones are on or off, and the others are numbers. */
+/* The order of the names in mod_condition.c. The table there says which ones are numbers. */
 typedef enum ConditionValue {
     CONDITION_ON_FOOT,
     CONDITION_IN_VEHICLE,
@@ -31,6 +31,9 @@ typedef enum ConditionValue {
     CONDITION_MONEY,
     CONDITION_AMMO,
     CONDITION_SPEED,
+    CONDITION_EMPTY,
+    CONDITION_FULL,
+    CONDITION_MASS,
     CONDITION_VALUE_COUNT
 } ConditionValue;
 

@@ -20,6 +20,7 @@ An item: a gun, a magazine or a thing for the hands.
 | `keep_when_empty` | yes or no | no | server | An item with no use left stays, and an action with consume=yes fails. With no the item goes away |
 | `fits_in` | 1 to 16 item names with commas between them, or none |  | both | The items that this item goes into |
 | `fits_mount` | the name of a mount | magazine | both | The mount that it goes on, on each item of fits_in |
+| `slot_size` | a whole number from 1 to 8 | 1 | server | How many slots of a container it takes |
 | `gun.bullet` | bullet name, mod:name, overrosa:name or none |  | both | The bullet. This key makes the item a gun |
 | `gun.bullet_speed` | a speed from 0m/s to 6000m/s (open) |  | both | The speed of the bullet |
 | `gun.bullet_origin` | center or muzzle | center | both | Where the bullet starts. A bullet from the muzzle can start behind a thin wall |
@@ -62,6 +63,16 @@ An item: a gun, a magazine or a thing for the hands.
 | `attachment.gun.<key>` | a value of the key of the gun |  | both | Changes a key of the gun that has this item on a mount, with =, *=, += or -= |
 | `attachment.point.<name>` | three numbers x, y, z from -32m to 32m |  | both | Moves a point of the gun by this much: right, up, back |
 | `attachment.<event>_effect` | effect name, mod:name, overrosa:name or none |  | both | The effect of an event of the gun, in place of its own one |
+| `container.slots` | a whole number from 1 to 8 |  | both | How many items it holds. This key makes the item a container |
+| `container.accepts` | 1 to 64 item names with commas between them, or none |  | server | The items that go in. With no key each item does. An item with fits_in goes in too |
+| `container.rejects` | 1 to 64 item names with commas between them, or none |  | server | The items that do not go in. It wins over container.accepts and fits_in |
+| `container.condition` | a condition such as other.empty or other.mass&lt;2kg |  | server | An item goes in only when this is true. self is the container, and other is the item |
+| `container.max_mass` | a mass from 0.001kg to 100000kg |  | server | The most weight of all the items in it together |
+| `container.max_item_length` | a length from 0.001m to 32m |  | server | The longest item that goes in: the largest of the three numbers of its size |
+| `container.nesting` | yes, empty or no | yes | server | If this container goes into another one: always, only with nothing in it, or never |
+| `container.requires_open` | yes or no | no | both | The use key opens and closes it, and items go in and out only while it is open |
+| `container.open_model` | a file name with no space, folder or extension or overrosa:name |  | both | The model of the open container |
+| `container.locked` | yes or no | no | server | It starts locked: nothing goes in or out, and it does not open. action=lock changes it |
 | `price` | a whole number from 0 to 1000000 |  | server | The price in each shop |
 | `shop` | 1 to 4 shop names with commas between them, or none |  | server | The shops that sell it |
 
@@ -179,7 +190,7 @@ Something that happens in the game.
 
 | Key | Value | Standard | Side | What it does |
 | --- | --- | --- | --- | --- |
-| `action` | heal, damage, blast, give, take, money, spawn, remove, launch, wait, message, refill, attach or detach | needed | server | What it does |
+| `action` | heal, damage, blast, give, take, money, spawn, remove, launch, wait, message, refill, attach, detach, open or lock | needed | server | What it does |
 | `target` | user, self, other, aim, owner, owned, nearby, team or all |  | server | Who or what it changes. With no key it is the usual one of the action |
 | `condition` | a condition such as bleeding or target.health&lt;50 |  | server | The action fails when this is not true |
 | `price` | a whole number from 0 to 1000000 |  | server | The money that it takes from the user |
@@ -212,10 +223,11 @@ Something that happens in the game.
 | `speed` | a speed from 0m/s to 1000m/s (open) |  | server | The speed of a thing that it launches |
 | `spread` | a number from 0 to 1 |  | server | How far the direction can change |
 | `mount` | the name of a mount, such as sight |  | server | The mount of the item that takes the piece or gives it back |
+| `value` | on, off or toggle | on | server | Opens or locks the container (on), closes or unlocks it (off), or changes it (toggle) |
 | `time` | a time from 17ms to 3600s |  | server | How long a wait takes |
 | `progress_text` | 1 to 47 printable ASCII characters |  | server | The user sees a bar with this text while the wait runs |
 | `end_condition` | a condition such as on_foot or self.ammo>0 |  | server | The wait also ends when this is true |
-| `cancel_events` | one or more of use, use_release, use2, use2_release, fire, load, unload, pickup, drop, equip, unequip, land, attach, detach, hurt, move or death |  | server | What stops the wait: something that happens to the user or to the item. Then next does not run |
+| `cancel_events` | one or more of use, use_release, use2, use2_release, fire, load, unload, pickup, drop, equip, unequip, land, attach, detach, store, retrieve, open, close, hurt, move or death |  | server | What stops the wait: something that happens to the user or to the item. Then next does not run |
 | `cancel_action` | action name, mod:name, overrosa:name or none |  | server | The action that runs when the wait stops |
 | `cancel_effect` | effect name, mod:name, overrosa:name or none |  | server | What the players see and hear when the wait stops |
 

@@ -260,7 +260,10 @@ static void test_server_keys(void)
 {
     static VehicleRecord cars[2];
     ModParse parse;
-    int t, k, only = 1, number = 0;
+    /* What goes into a container is a rule of the server. A client only draws the container and its lid. */
+    static const char *const names[] = {"price", "shop", "traffic", "<event>_action", "keep_when_empty", "slot_size", "container.accepts", "container.rejects",
+                                        "container.condition", "container.max_mass", "container.max_item_length", "container.nesting", "container.locked"};
+    int t, k, i, only = 1, number = 0;
 
     for (t = 0; t < mod_type_count(); t++)
         for (k = 0; k < mod_key_count(mod_type_at(t)); k++) {
@@ -268,11 +271,12 @@ static void test_server_keys(void)
 
             /* mod_records.c reads the line "number" of the records file before the keys. */
             number |= !strcmp(key->name, "number");
-            if (key->flags & MOD_KEY_SERVER)
-                only &= !strcmp(key->name, "price") || !strcmp(key->name, "shop") || !strcmp(key->name, "traffic") ||
-                        !strcmp(key->name, "<event>_action") || !strcmp(key->name, "keep_when_empty");
+            for (i = 0; i < (int)(sizeof names / sizeof names[0]) && strcmp(key->name, names[i]) != 0; i++)
+                continue;
+            /* A client gets nothing of an action, so its keys need no flag. */
+            only &= mod_type_at(t)->server_only || ((key->flags & MOD_KEY_SERVER) != 0) == (i < (int)(sizeof names / sizeof names[0]));
         }
-    check("price, shop, traffic and the actions are the keys of the server", only);
+    check("the keys of the server are the ones of the list", only);
     check("no type has a key with the name number", !number);
     check("the server reads its keys", read_type(&mod_type_vehicle, cars, server_text, &parse) == 1 && cars[0].sale.price == 100 &&
                                            !strcmp(cars[0].sale.shop, "overrosa:cars") && cars[0].traffic == 5);

@@ -70,6 +70,8 @@ Made by `tools/svs_manifest.py`. Do not edit by hand. A shared file changes only
 - `src/common/mod_build.h`
 - `src/common/mod_condition.c`
 - `src/common/mod_condition.h`
+- `src/common/mod_containers.c`
+- `src/common/mod_containers.h`
 - `src/common/mod_keys.c`
 - `src/common/mod_keys.h`
 - `src/common/mod_lines.c`

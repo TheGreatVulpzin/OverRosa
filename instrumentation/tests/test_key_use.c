@@ -20,6 +20,7 @@
 #include "effect_mods.h"
 #include "gun_rules.h"
 #include "item_mods.h"
+#include "item_containers.h"
 #include "item_mounts.h"
 #include "items.h"
 #include "mod_files.h"
@@ -48,6 +49,7 @@ typedef struct Row {
 
 #define THING "mass=1\nsize=1,1,1\n"
 #define GUN THING "gun.bullet=overrosa:ak47_bullet\ngun.bullet_speed=2\n"
+#define BAG THING "container.slots=4\n"
 #define ROUND "mass=0.01\ndrag=0.004\ncaliber=0.008\nlength=0.03\n"
 #define CAR "parent=overrosa:town\n"
 #define BODY "parent=overrosa:custom\nmass=50\np0=0,0,0,1\np1=1,0,0,1\np2=0,1,0,1\np3=0,0,1,1\nb0=0,1\nb1=0,2\nb2=0,3\nt0=0,1,2,1,0\n"
@@ -105,6 +107,17 @@ static const Row rows[] = {
     {"item", "mount.<name>.rotation", GUN "mount.top=0,1,0\n", "", "mount.top.rotation=0,90,0\n"},
     {"item", "mount.<name>.title", GUN "mount.top=0,1,0\n", "", "mount.top.title=Top\n"},
     {"item", "fits_mount", THING "fits_in=thing\nmount.top=0,1,0\n", "", "fits_mount=top\n"},
+    {"item", "slot_size", THING, "", "slot_size=2\n"},
+    {"item", "container.slots", THING, "", "container.slots=2\n"},
+    {"item", "container.accepts", BAG, "", "container.accepts=overrosa:ak47\n"},
+    {"item", "container.rejects", BAG, "", "container.rejects=overrosa:cash\n"},
+    {"item", "container.condition", BAG, "", "container.condition=other.mass>50kg\n"},
+    {"item", "container.max_mass", BAG, "", "container.max_mass=1g\n"},
+    {"item", "container.max_item_length", BAG, "", "container.max_item_length=1cm\n"},
+    {"item", "container.nesting", BAG, "", "container.nesting=no\n"},
+    {"item", "container.requires_open", BAG, "", "container.requires_open=yes\n"},
+    {"item", "container.open_model", BAG "container.requires_open=yes\n", "", "container.open_model=one\n"},
+    {"item", "container.locked", BAG, "", "container.locked=yes\n"},
     {"item", "attachment.gun.<key>", THING, "", "attachment.gun.zoom=8\n"},
     {"item", "attachment.point.<name>", THING, "", "attachment.point.muzzle=0,0,-1\n"},
     {"item", "attachment.<event>_effect", THING, "", "attachment.fire_effect=overrosa:smoke\n"},
@@ -223,6 +236,7 @@ static const Row rows[] = {
     {"action", "push", HURT, "", "push=3m/s\n"},
     {"action", "entity", "action=remove\n", "", "entity=overrosa:cash\n"},
     {"action", "mount", "action=detach\n", "mount=top\n", "mount=side\n"},
+    {"action", "value", "action=lock\n", "", "value=toggle\n"},
     {"action", "count", LAUNCH, "", "count=3\n"},
     {"action", "speed", LAUNCH, "", "speed=9m/s\n"},
     {"action", "spread", LAUNCH, "", "spread=0.2\n"},
@@ -302,6 +316,27 @@ static void add_mounts(Picture *p, int type)
         add(p, mod_mount_find(&record->mounts, "top")->title, sizeof record->mounts.list[0].title);
 }
 
+/* The type as a container with a bill in it, and the type in a bag of the same type. */
+static void add_container(Picture *p, int type)
+{
+    static const vec3 pos = {0.0f, 0.0f, 0.0f}, rot[3] = {{1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}};
+    int i;
+
+    memset(sr_items, 0, sizeof sr_items[0] * 8);
+    for (i = 0; i < 2; i++)
+        createitem(type, &pos, NULL, rot);
+    for (i = 0; i < 5; i++)
+        createitem(ITEM_CASH, &pos, NULL, rot);
+    add_number(p, item_container_is_locked(0));
+    add_number(p, item_container_use(0));
+    for (i = 1; i < 7; i++)
+        add_number(p, item_store(0, i));
+    add_number(p, item_is_full(0));
+    add_number(p, item_mods_open_model(type));
+    /* A bag of the test needs no container of its own to count the size of a slot. */
+    add_number(p, item_mods_entry(type)->record.slot_size);
+}
+
 /* The action of an event. A number of an action is only in actions.c, so the name counts. test_actions.c runs them. */
 static void add_action(Picture *p, const EntityLook *look, const char *event)
 {
@@ -365,6 +400,7 @@ static int take(Picture *p, const char *type, const char *common, const char *mo
             add(p, &sr_itemtypes[number], sizeof sr_itemtypes[number]);
             add(p, gun_rules(number), sizeof(GunRules));
             add_mounts(p, number);
+            add_container(p, number);
             add_number(p, item_mods_model(number));
             add_number(p, item_mods_texture(number));
             add_number(p, effect_mods_item_event(number, "fire"));

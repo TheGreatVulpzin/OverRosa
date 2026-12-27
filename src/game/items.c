@@ -14,6 +14,7 @@
 #include "actions.h"
 #include "events.h"
 #include "gun_rules.h"
+#include "item_containers.h"
 #include "item_mounts.h"
 #include "sr_runtime.h"
 #include "vectors.h"
@@ -99,16 +100,18 @@ void item_removebill(int item, int pos)
 
 /* Put child into parent. The item type of the child must fit in the type of the parent. Up
  * to 5 Cash items can go in (into an Open Briefcase), the other types only alone. A parent with
- * mounts of a mod holds one item on each of them (item_mounts.h). */
+ * mounts of a mod holds one item on each of them (item_mounts.h), and a container of a mod has its own rules (item_containers.h). */
 int linkitemtoitem(int parent, int child)
 {
     Item *p = &sr_items[parent], *c = &sr_items[child];
     int n = p->num_children;
     if (n > 7)
         return 0;
-    if (item_mount_count(p->type) > 1) {
-        const int mount = item_mount_free(parent, child);
+    if (item_mount_count(p->type) > 1 || item_is_container(p->type)) {
+        int mount = item_mount_free(parent, child);
 
+        if (mount == -1)
+            mount = item_container_place(parent, child);
         if (mount == -1)
             return 0;
         item_mount_link(parent, child, mount);
@@ -180,8 +183,8 @@ void item_removeitemlink(uint32_t child, uint32_t parent)
             continue;
         }
         p->children[i] = p->children[--p->num_children];
-        /* The children of a parent with mounts stay in the order in which they went in. */
-        if (item_mount_count(p->type) > 1)
+        /* The children of a parent with mounts or a container stay in the order in which they went in. */
+        if (item_mount_count(p->type) > 1 || item_is_container(p->type))
             for (; i < p->num_children; i++)
                 p->children[i] = p->children[i + 1];
         sr_items[child].parent_item = -1;
@@ -247,6 +250,7 @@ uint32_t createitem(int type, const vec3 *pos, const vec3 *vel, const vec3 rot[3
         it->end_pos[1].z = (float)(up * g_yaxis.z + it->end_pos[1].z);
     }
     createevent_updateitem(i);
+    item_container_created((int)i);
     item_mounts_fill((int)i);
     return i;
 }

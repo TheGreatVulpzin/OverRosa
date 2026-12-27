@@ -26,6 +26,8 @@ static const ModKey own[] = {
     {"fits_in", MOD_KEY_NAMES, MOD_UNIT_NONE, FIELD(fits_in), .max = ITEM_FITS_MAX, .target = MOD_TARGET_ITEM, .help = "The items that this item goes into"},
     {"fits_mount", MOD_KEY_POINT, MOD_UNIT_NONE, FIELD(fits_mount), .standard = MOUNT_MAGAZINE, .expected = "the name of a mount",
      .help = "The mount that it goes on, on each item of fits_in"},
+    {"slot_size", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(slot_size), .min = 1, .max = CONTAINER_SLOTS_MAX, .standard = "1", .flags = MOD_KEY_SERVER,
+     .help = "How many slots of a container it takes"},
 };
 
 static const ModKeyGroup groups[] = {
@@ -35,12 +37,14 @@ static const ModKeyGroup groups[] = {
     MOD_PART(mod_part_event, ItemRecord, look),
     MOD_PART(mod_part_mount, ItemRecord, mounts),
     MOD_PART(mod_part_attachment, ItemRecord, attachment),
+    MOD_PART(mod_part_container, ItemRecord, container),
     MOD_PART(mod_part_sale, ItemRecord, sale),
 };
 
 static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
 {
     ItemRecord *r = data;
+    int mounts;
     const char *gun_key = mod_seen_prefix(seen, "gun.");
 
     if (mod_name_equal(r->gun.bullet, MOD_NONE))
@@ -68,6 +72,11 @@ static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
         snprintf(why, why_size, "too many mounts (max %d with mount.magazine)", MOUNTS_MAX);
         return 0;
     }
+    mounts = r->mounts.count;
+    if (r->gun.bullet[0] != 0 && r->gun.ammo_source == GUN_AMMO_MAGAZINE && mod_mount_find(&r->mounts, MOUNT_MAGAZINE) == NULL)
+        mounts++;
+    if (mod_container_problem(&r->container, seen, mounts, why, why_size))
+        return 0;
     if (r->title[0] == 0)
         snprintf(r->title, sizeof r->title, "%.*s", MOD_TITLE_SIZE - 1, r->name);
     return 1;

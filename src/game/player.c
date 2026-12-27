@@ -6,6 +6,7 @@
 #include "economy.h"
 #include "events.h"
 #include "gun_rules.h"
+#include "item_containers.h"
 #include "item_mounts.h"
 #include "items.h"
 #include "logic.h"
@@ -144,6 +145,9 @@ static int saved_child(const Item *item)
 
 /* The pieces of each saved item (Player.saved_items). */
 static SavedPieces saved_pieces[256][7][8];
+/* What the containers of each player hold. The number of a root is the slot and the place in it. */
+static SavedContents saved_contents[256];
+#define ROOT(slot, place) ((slot) * 8 + (place))
 
 void player_saveinventory(int player)
 {
@@ -151,6 +155,7 @@ void player_saveinventory(int player)
     int j, k;
     for (j = 0; j < 7; ++j)
         p->saved_items[j].count = 0;
+    item_contents_clear(&saved_contents[player]);
     if (p->human_id == -1)
         return;
     for (j = 0; j < 7; ++j) {
@@ -163,6 +168,7 @@ void player_saveinventory(int player)
                 entry->type = item->type;
                 entry->a = entry->b = 0;
                 item_pieces_save(slot->items[k], &saved_pieces[player][j][saved->count]);
+                item_contents_save(&saved_contents[player], ROOT(j, saved->count), slot->items[k], item_stays);
                 if (item_magazine(item) == -1) {
                     entry->b = item->ammo;
                 } else {
@@ -212,6 +218,7 @@ void player_loadinventory(int player)
                     }
                 }
                 item_pieces_load(item, &saved_pieces[player][j][k]);
+                item_contents_load(&saved_contents[player], ROOT(j, k), item);
                 linkitem(item, UINT32_MAX, p->human_id, j);
             } else if (entry->type == 24 && team < 3) {
                 int car = logic_createcar(entry->a, team, entry->b);

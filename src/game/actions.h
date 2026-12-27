@@ -16,6 +16,7 @@
 
 #include "entity_look.h"
 #include "gun_rules.h"
+#include "mod_condition.h"
 #include "sr_types.h"
 
 /* Read the actions of the active mods, after the items, the bullets, the vehicles and the effects. The tasks and the cooldowns end. Return the
@@ -33,6 +34,11 @@ void actions_item_event(int item, EntityEvent event);
 int actions_item_shows(int item, EntityEvent event);
 /* A number that changes each time the place of an item gets a new item. */
 unsigned actions_item_life(int item);
+
+/* The most rounds or uses of an item of a type. An internal gun can hold more than a new one has. */
+int item_most_uses(int type);
+/* Say if a condition is true for the player that holds the item "self", and another item. "human" may be -1. */
+int actions_condition_true(const Condition *condition, int human, int self, int other);
 
 /* The end of the tick of an item in itemlogic: the events that came since the last one. Return 0 when the item is gone. */
 int actions_item_tick(int item);
