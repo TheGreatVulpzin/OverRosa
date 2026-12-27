@@ -7,6 +7,7 @@
 #include "render/text.h"
 #include "gun_rules.h"
 #include "item_containers.h"
+#include "item_parts.h"
 #include "render/container_list.h"
 #include "options.h"
 #include "sr_runtime.h"
@@ -113,12 +114,53 @@ static float gun_lines(const Human *body, const Player *player, float y)
     return y;
 }
 
+/* The number over the type of the item in a hand: the pieces of a stack, or the slots of a container. */
+static int hand_state(int player, int hand)
+{
+    return (int)((unsigned)sr_players[player].hud_inventory[hand].items[0] >> HUD_STATE_SHIFT);
+}
+
+/* The lines for money in the right hand, when a piece can move. */
+static void money_lines(int player, const Human *body, float y)
+{
+    const int type = sr_items[body->inventory[0].items[0]].type, most = item_money_most(type);
+    const int left = body->inventory[1].count > 0, same = left && sr_items[body->inventory[1].items[0]].type == type;
+
+    if (same ? hand_state(player, 1) < most : !left && hand_state(player, 0) > 1) {
+        help_line("Press /s to move one to left hand", y, binding_name(ACTION_RELOAD));
+        y = (float)(y + HELP_LINE);
+    }
+    if (same && hand_state(player, 0) < most)
+        help_line("Press /s+/s to move all to right hand", y, binding_name(ACTION_OTHER_HAND), binding_name(ACTION_RELOAD));
+}
+
+/* The line for a key in one hand and the container that it opens in the other one. The result is the next row. */
+static float key_line(int player, const Human *body, float y)
+{
+    int hand;
+
+    if (body->inventory[0].count < 1 || body->inventory[1].count < 1)
+        return y;
+    for (hand = 0; hand < 2; hand++) {
+        const int locked = hand_state(player, hand ^ 1) == CONTAINER_HUD_LOCKED;
+
+        if (!item_key_fits(sr_items[body->inventory[hand].items[0]].type, sr_items[body->inventory[hand ^ 1].items[0]].type))
+            continue;
+        if (hand == 0)
+            help_line(locked ? "/s to unlock container" : "/s to lock container", y, binding_name(ACTION_FIRE));
+        else
+            help_line(locked ? "/s+/s to unlock container" : "/s+/s to lock container", y, binding_name(ACTION_OTHER_HAND), binding_name(ACTION_FIRE));
+        return (float)(y + HELP_LINE);
+    }
+    return y;
+}
+
 /* The lines for a container of a mod in the right hand. A locked one has none. */
 static void container_lines(int player, const Human *body, float y)
 {
     const int item = body->inventory[0].items[0];
 
-    if ((sr_players[player].hud_inventory[0].items[0] >> HUD_STATE_SHIFT) == CONTAINER_HUD_LOCKED)
+    if (hand_state(player, 0) == CONTAINER_HUD_LOCKED)
         return;
     if (item_container_has_lid(sr_items[item].type)) {
         if (!item_container_is_open(&sr_items[item])) {
@@ -158,6 +200,7 @@ void __cdecl drawhelp(void)
         help_line("Press /s to swap your weapon to your right hand", y, binding_name(ACTION_SWAP));
         y = 136.0f;
     }
+    y = key_line(player, body, y);
     if (0 < body->inventory[0].count) {
         int right_item = body->inventory[0].items[0];
         int right_type = sr_items[right_item].type;
@@ -166,6 +209,9 @@ void __cdecl drawhelp(void)
             y = gun_lines(body, &sr_players[player], y);
         else if (item_is_container(right_type)) {
             container_lines(player, body, y);
+            return;
+        } else if (item_is_money(right_type)) {
+            money_lines(player, body, y);
             return;
         }
         if (right_type == ITEM_BRIEFCASE) {

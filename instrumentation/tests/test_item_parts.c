@@ -36,7 +36,7 @@ void sv_log(const char *fmt, ...) { (void)fmt; }
 #define BANK_DEPOSIT 7
 
 static int failures, checks;
-static int radio, office, coin, medal, chest, chest_key, garage_key, any_key, car, copy;
+static int bell, radio, office, coin, medal, chest, chest_key, garage_key, any_key, car, copy;
 
 static void check(const char *name, int ok)
 {
@@ -69,6 +69,8 @@ static const char content[] =
     "[garage_key]\ntype=item\n" THING "key.unlocks=#garage, chest\n"
     "[any_key]\ntype=item\nparent=overrosa:key\nkey.unlocks+=chest\n"
     "[copy]\ntype=item\nparent=overrosa:cell_phone\n"
+    "[bell]\ntype=item\n" THING "phone.number=7000\nring_action=pay\nring_effect=none\ndial_action=pay\n"
+    "[pay]\ntype=action\naction=money\namount=5\n"
     "[racer]\ntype=vehicle\nparent=overrosa:turbo\ntags=garage\n";
 
 static const vec3 frame[3] = {{1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}};
@@ -176,6 +178,34 @@ static void test_phone(void)
     for (i = 0; i < 100; i++)
         same += sr_items[make(radio)].phone_id % 1111 == 0;
     check("no phone gets a number of a team", same == 0);
+}
+
+static void test_phone_events(void)
+{
+    int a, b, i;
+
+    clear();
+    a = make_in_hand(bell, 0);
+    b = make(office);
+    press(USE_KEY);
+    for (i = 0; i < 3; i++) {
+        player_does(2, a, 1);
+        itemlogic();
+    }
+    check("the event dial, one time for each digit", sr_players[0].money == 15);
+
+    clear();
+    a = make_in_hand(bell, 1);
+    b = make_in_hand(office, 0);
+    dial(b, 7000);
+    /* A ring each 128 ticks. The phone that rings can get the event one tick later. */
+    for (i = 0; i < 260; i++) {
+        sr_game_ticks++;
+        itemlogic();
+    }
+    check("the event ring, one time for each ring", sr_items[a].call_state == 2 && sr_players[0].money == 10);
+    check("the caller has no ring", actions_item_shows(a, EVENT_RING) && !actions_item_shows(b, EVENT_RING) && !actions_item_shows(a, EVENT_DIAL));
+    check("item_key_fits", item_key_fits(chest_key, chest) && !item_key_fits(chest, chest_key) && !item_key_fits(chest_key, coin) && !item_key_fits(coin, chest));
 }
 
 static void test_key(void)
@@ -306,6 +336,7 @@ int main(void)
     vehicle_mods_reload();
     effect_mods_reload();
     actions_reload();
+    bell = find("bell");
     radio = find("radio");
     office = find("office");
     coin = find("coin");
@@ -320,6 +351,7 @@ int main(void)
     if (failures > 0)
         return 1;
     test_phone();
+    test_phone_events();
     test_key();
     test_money();
     printf("%d checks, %d failures\n", checks, failures);

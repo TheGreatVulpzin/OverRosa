@@ -74,7 +74,7 @@ An item: a gun, a magazine or a thing for the hands.
 | `container.open_model` | a file name with no space, folder or extension or overrosa:name |  | both | The model of the open container |
 | `container.locked` | yes or no | no | server | It starts locked: nothing goes in or out, and it does not open. action=lock changes it |
 | `phone.number` | a whole number from 0 to 9999 | 0 | both | The number that calls it: 1000 to 9999. 0 gives each phone a number of its own. This key makes the item a phone |
-| `key.unlocks` | 1 to 16 entity names or owned with commas between them, or none |  | server | The vehicles and the containers that it opens. owned is the one vehicle that the key came with |
+| `key.unlocks` | 1 to 16 entity names or owned with commas between them, or none |  | both | The vehicles and the containers that it opens. owned is the one vehicle that the key came with |
 | `money.value` | a whole number from 0 to 1000000 |  | both | What one piece is worth at the bank. This key makes the item money |
 | `money.max_stack_size` | a whole number from 1 to 255 | 1 | both | How many pieces one item can hold |
 | `price` | a whole number from 0 to 1000000 |  | server | The price in each shop |
@@ -231,7 +231,7 @@ Something that happens in the game.
 | `time` | a time from 17ms to 3600s |  | server | How long a wait takes |
 | `progress_text` | 1 to 47 printable ASCII characters |  | server | The user sees a bar with this text while the wait runs |
 | `end_condition` | a condition such as on_foot or self.ammo>0 |  | server | The wait also ends when this is true |
-| `cancel_events` | one or more of use, use_release, use2, use2_release, fire, load, unload, pickup, drop, equip, unequip, land, attach, detach, store, retrieve, open, close, locked, hurt, move or death |  | server | What stops the wait: something that happens to the user or to the item. Then next does not run |
+| `cancel_events` | one or more of use, use_release, use2, use2_release, fire, load, unload, pickup, drop, equip, unequip, land, attach, detach, store, retrieve, open, close, locked, ring, dial, hurt, move or death |  | server | What stops the wait: something that happens to the user or to the item. Then next does not run |
 | `cancel_action` | action name, mod:name, overrosa:name or none |  | server | The action that runs when the wait stops |
 | `cancel_effect` | effect name, mod:name, overrosa:name or none |  | server | What the players see and hear when the wait stops |
 

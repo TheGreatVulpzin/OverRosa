@@ -20,9 +20,12 @@ Two phones, a stack of poker chips and a key for some cars. The items use the mo
 | --- | --- |
 | `phone.number=0` | Each phone gets a number of its own. |
 | `phone.number=4821` | This phone always has this number. |
+| `dial_effect=none` | The digits of this phone make no sound. `ring_effect` changes the ring in the same way. |
 | `money.value=100` | The bank gives 100 for one chip. |
 | `money.max_stack_size=20` | One item holds up to 20 chips. |
 | `key.unlocks=#garage` | The key works for each car with this tag. |
+
+F1 shows the keys for the money and for a key with its container.
 
 `key.unlocks` can also name a container: see the Safe Key in `examples/containers`.
 

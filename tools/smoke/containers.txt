@@ -100,6 +100,10 @@ shot safe_locked_eyes
 give demo.containers:safe 1
 give demo.containers:safe_key 0
 wait 60
+help on
+wait 10
+shot help_unlock
+help off
 keys fire 4
 wait 60
 heard demo.containers:safe_click
@@ -114,6 +118,10 @@ shot safe_eyes
 give demo.containers:safe 0
 give demo.containers:safe_key 1
 wait 60
+help on
+wait 10
+shot help_unlock_left
+help off
 keys shift+fire 4
 wait 30
 help on

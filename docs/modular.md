@@ -904,7 +904,8 @@ The phone, the key and the money (built 2026-12-27, the end of part 4 of step 3)
 - No packet changes. The pieces of a stack are in `Item.ammo`, which the display already shows with 8 bits, so the limit is 255. The number of an idle phone goes in `Item.info`, as the number of a caller does.
 - `key.unlocks` is the first list that takes items and vehicles together, and a word that is no name (`owned`). `ModKey.words` has such words, and a tag in the list gives its items and its vehicles.
 - A car whose own key is not in it starts with another key only while a player with that key sits in it (`item_keys_tick`, after all the keys that belong to one vehicle).
-- Not built: the events `ring` and `dial`, a phone in a prop or a vehicle, and a key for a door (part 5). Tests: `test_item_parts`.
+- The events `ring` and `dial` use the bits of the events of an item, and the effects go through the packet that the other events use. A client knows `key.unlocks`, because F1 shows the line for a key and its container.
+- Not built: a phone in a prop or a vehicle, and a key for a door (part 5). The door of part 5 is a new part of a prop or a vehicle, with its own hinge. The item Door of the game never worked well (owner, 2026-12-27), so part 5 does not use its code, and the item stays as it is. Tests: `test_item_parts`.
 
 The actions (built 2026-12-26, part 2 of step 3). An action is a record, an event of an item or of a bullet starts it, and only the server runs it (`actions.c`):
 

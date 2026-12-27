@@ -40,6 +40,8 @@ typedef enum EntityEvent {
     EVENT_OPEN,
     EVENT_CLOSE,
     EVENT_LOCKED, /* a player tries to open a locked container, or to put a thing in it */
+    EVENT_RING, /* a phone that someone calls, again for each ring */
+    EVENT_DIAL, /* a player types a digit on a phone */
     /* A bullet, or the gun that fired it. */
     EVENT_HIT,
     EVENT_HIT_WALL,

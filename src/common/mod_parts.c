@@ -81,7 +81,7 @@ const ModKey mod_part_phone[1] = {
 static const char *const unlock_words[] = {KEY_OWNED, NULL};
 
 const ModKey mod_part_key[1] = {
-    {"key.unlocks", MOD_KEY_NAMES, MOD_UNIT_NONE, KEY(unlocks), .max = KEY_UNLOCKS_MAX, .target = MOD_TARGET_ENTITY, .flags = MOD_KEY_SERVER,
+    {"key.unlocks", MOD_KEY_NAMES, MOD_UNIT_NONE, KEY(unlocks), .max = KEY_UNLOCKS_MAX, .target = MOD_TARGET_ENTITY,
      .words = unlock_words, .help = "The vehicles and the containers that it opens. owned is the one vehicle that the key came with"},
 };
 

@@ -300,7 +300,9 @@ static void item_action(int human, PlayerAction *action)
         human_take_stored(human, item, value);
     } else if (item_is_phone(it->type) && it->call_state == 1 && it->cooldown == 0 && value >= 0 && value < 10) {
         it->phone_number = it->phone_number * 10 + value;
-        createevent_sound(g_soundlist.digit[value], &it->pos, 1, 1);
+        actions_item_event(item, EVENT_DIAL);
+        if (!actions_item_shows(item, EVENT_DIAL))
+            createevent_sound(g_soundlist.digit[value], &it->pos, 1, 1);
         it->info = it->phone_number;
         createevent_updateiteminfo(item);
     }

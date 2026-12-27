@@ -262,8 +262,7 @@ static void test_server_keys(void)
     ModParse parse;
     /* What goes into a container is a rule of the server. A client only draws the container and its lid. */
     static const char *const names[] = {"price", "shop", "traffic", "<event>_action", "keep_when_empty", "slot_size", "container.accepts", "container.rejects",
-                                        "container.condition", "container.max_mass", "container.max_item_length", "container.nesting", "container.locked",
-                                        "key.unlocks"};
+                                        "container.condition", "container.max_mass", "container.max_item_length", "container.nesting", "container.locked"};
     int t, k, i, only = 1, number = 0;
 
     for (t = 0; t < mod_type_count(); t++)

@@ -158,18 +158,24 @@ void item_keys_tick(void)
     }
 }
 
+int item_key_fits(int key, int container)
+{
+    const Unlocks *u = unlocks_of(key);
+
+    return u != NULL && (unsigned)container < ITEM_TYPES && u->items[container] && item_is_container(container);
+}
+
 int item_key_use(int item)
 {
     const Item *it = &sr_items[item];
-    const Unlocks *u = unlocks_of(it->type);
     const InventorySlot *other;
     int target;
 
-    if (u == NULL || it->parent_human == -1 || it->parent_slot >= HANDS)
+    if (it->parent_human == -1 || it->parent_slot >= HANDS)
         return 0;
     other = &sr_humans[it->parent_human].inventory[it->parent_slot ^ 1];
     target = other->count > 0 ? other->items[0] : -1;
-    if (target == -1 || (unsigned)sr_items[target].type >= ITEM_TYPES || !u->items[sr_items[target].type])
+    if (target == -1 || !item_key_fits(it->type, sr_items[target].type))
         return 0;
     return item_container_lock(target, !item_container_is_locked(target));
 }

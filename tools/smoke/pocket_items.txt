@@ -1,4 +1,5 @@
 # The phones and the poker chips of examples/pocket-items in the Demo.
+# The captures help_* show the lines of F1.
 # The captures phone_* show the number of an idle phone, the dial and the four digits. The captures chips_* show how the pieces of a stack move.
 # Turn the mod on, and run:
 #   copy the folder examples/pocket-items to work/pocket_files/overrosa/mods/demo.pocket
@@ -40,7 +41,15 @@ wait 30
 keys shift+r 6
 wait 60
 shot chips_three
+help on
+wait 10
+shot help_chips_split
+help off
 keys r 4
 wait 60
 shot chips_split
+help on
+wait 10
+shot help_chips_both
+help off
 leave

@@ -18,6 +18,8 @@ int item_phone_shown(int item);
 int item_key_owns(int type);
 /* A player that drives with a key for this type of vehicle can start it. This runs after the keys that belong to one vehicle. */
 void item_keys_tick(void);
+/* Say if a key of a type opens a container of a type. The help of the client asks it too. */
+int item_key_fits(int key, int container);
 /* The use key on a key in a hand: it locks or unlocks the container in the other hand. Return 0 when nothing changed. */
 int item_key_use(int item);
 

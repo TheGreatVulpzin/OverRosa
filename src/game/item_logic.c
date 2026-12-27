@@ -367,7 +367,10 @@ static void phone_ring(Item *it, int item)
         return;
     }
     if ((sr_game_ticks & 0x7f) == 0) {
-        createevent_sound(g_soundlist.phone_ring, &sr_items[other].pos, 1.0f, 1.0f);
+        actions_item_event(other, EVENT_RING);
+        if (!actions_item_shows(other, EVENT_RING))
+            createevent_sound(g_soundlist.phone_ring, &sr_items[other].pos, 1.0f, 1.0f);
+        /* The player that calls hears the tone of the line, and not the ring of the other phone. */
         createevent_sound(g_soundlist.phone_ring, &it->pos, 0.5f, 1.0f);
     }
     it->ring_ticks++;

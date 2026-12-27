@@ -379,7 +379,7 @@ save=no
 
 ### Phones, keys and money
 
-- `phone.number=4821` makes a phone of an item. With 0 each phone gets a number of its own, and the player reads it on the screen while the phone is idle. A phone of a mod and a phone of the game call each other. The numbers with four equal digits belong to the teams, so no phone gets one of them by itself.
+- `phone.number=4821` makes a phone of an item. With 0 each phone gets a number of its own, and the player reads it on the screen while the phone is idle. A phone of a mod and a phone of the game call each other. The numbers with four equal digits belong to the teams, so no phone gets one of them by itself. The event `ring` starts for each ring of a phone that someone calls, and `dial` for each digit. `ring_effect` takes the place of the ring of the game, and `dial_effect` the place of the sound of the digits.
 - `key.unlocks=safe, #garage` makes a key. The key names what it opens, so a mod can make a key for the safe of another mod. Hold the container in one hand and use the key in the other hand. A player that drives with the key can start each vehicle of the list. The word `owned` is the one vehicle that the key came with, and the key of the game has only this word.
 - `money.value=50` makes money of an item, and `money.max_stack_size=20` lets one item hold 20 pieces. The load key gives one piece of the right hand to the left hand. With the key for the other hand, it gives all the pieces of the left hand to the right hand. The bank takes the whole stack.
 - The bills of the game keep their own rules, because one item holds bills of more than one value. A patch cannot give them `money.value`.
