@@ -129,9 +129,11 @@ static void container_lines(int player, const Human *body, float y)
         y = (float)(y + HELP_LINE);
     }
     if (body->inventory[1].count > 0)
-        help_line("Press /s+/s to put item into the Container", y, binding_name(ACTION_OTHER_HAND), binding_name(ACTION_RELOAD));
-    else if (container_list_shown(player) != -1)
-        help_line("Mouse wheel to select, /s to take the selected item out", y, binding_name(ACTION_RELOAD));
+        help_line("Press /s+/s to load item into container", y, binding_name(ACTION_OTHER_HAND), binding_name(ACTION_RELOAD));
+    else if (container_list_shown(player) != -1) {
+        help_line("Use mouse wheel to select item", y);
+        help_line("Press /s to unload selected item from container", (float)(y + HELP_LINE), binding_name(ACTION_RELOAD));
+    }
 }
 
 /* Draw the help lines for the viewed player. The first line always shows. The other lines
