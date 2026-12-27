@@ -7,4 +7,7 @@ void __cdecl buildframelist(void);
 /* The model of an item type: the one of its record, or the model list for a type of the base with no record. */
 int frame_item_model(int type);
 
+/* Say if the player looks out of the eyes of the human now. The debug key of the free view shows the human from the outside. */
+int frame_first_person(int human);
+
 #endif /* CL_RENDER_FRAME_LIST_H */

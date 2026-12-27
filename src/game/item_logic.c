@@ -8,9 +8,11 @@
 #include "items.h"
 
 #include "actions.h"
+#include "attachments.h"
 #include "bullets.h"
 #include "events.h"
 #include "gun_rules.h"
+#include "item_mounts.h"
 #include "random.h"
 #include "sr_runtime.h"
 #include "vectors.h"
@@ -22,6 +24,7 @@
 #define PHONE_RING_LIFE 0x2ff /* the ticks that a phone rings before the call ends */
 #define PHONE_REDIAL 180      /* the wait after a number is dialed */
 #define GAMETYPE_FFA 3
+#define MOVE_AIM 2           /* Human.move_mode of a human that raises its gun */
 #define MOVING_SPEED 0.0125f /* a human walks or runs from 0.75 m/s */
 
 /* The phone states. */
@@ -46,9 +49,9 @@ static int use_pressed(const Item *it)
 static void chamber(Item *it)
 {
     if (it->ammo == 0 && it->num_children > 0) {
-        int mag = it->children[0];
+        int mag = item_magazine(it);
 
-        if (sr_items[mag].ammo > 0) {
+        if (mag != -1 && sr_items[mag].ammo > 0) {
             it->ammo = 1;
             sr_items[mag].ammo--;
         }
@@ -62,17 +65,20 @@ static int human_moves(const Human *hu)
 }
 
 /* The range of the random speed of a shot. */
-static float shot_spread(const ItemType *type, const GunRules *rules, const GunState *state, const Human *hu)
+static float shot_spread(const GunValues *gun, const GunState *state, const Human *hu)
 {
-    float spread = type->spread;
+    const GunRules *rules = &gun->rules;
+    float spread = gun->spread;
 
     if (state->added_spread > 0.0f) {
         spread += state->added_spread;
         if (spread > rules->spread_max)
-            spread = type->spread > rules->spread_max ? type->spread : rules->spread_max;
+            spread = gun->spread > rules->spread_max ? gun->spread : rules->spread_max;
     }
     if (rules->moving_spread_scale != 1.0f && human_moves(hu))
         spread *= rules->moving_spread_scale;
+    if (rules->zoom_spread_scale != 1.0f && hu->move_mode == MOVE_AIM)
+        spread *= rules->zoom_spread_scale;
     return spread;
 }
 
@@ -90,16 +96,17 @@ static void turn_gun(Item *it, float up, float side, float limit)
 
 /* The shot: each bullet leaves the muzzle at the speed of the type plus a random spread, the gun
  * moves back and the human gets a random kick. */
-static void gun_shot(Item *it, int item, const ItemType *type, Human *hu)
+static void gun_shot(Item *it, int item, const GunValues *gun, Human *hu)
 {
-    const GunRules *rules = gun_rules(it->type);
+    const ItemType *type = &sr_itemtypes[it->type];
+    const GunRules *rules = &gun->rules;
     GunState *state = gun_state(item);
     const vec3 before = it->vel;
     vec3 line, v, rnd, muzzle;
     float rnd2[2];
-    float speed = -type->bullet_speed;
-    float bm = bullettype_get(type->bullet_type)->mass;
-    float spread = shot_spread(type, rules, state, hu);
+    float speed = -gun->bullet_speed;
+    float bm = bullettype_get(gun->bullet_type)->mass;
+    float spread = shot_spread(gun, state, hu);
     float k;
     int owner = hu->player_id;
     int i;
@@ -108,7 +115,7 @@ static void gun_shot(Item *it, int item, const ItemType *type, Human *hu)
     line.y = (float)(it->rot[2].y * speed + it->vel.y);
     line.z = (float)(speed * it->rot[2].z + it->vel.z);
     /* The gun gets the opposite momentum of the bullets. */
-    k = (float)((bm * type->bullet_speed) / (it->mass + bm));
+    k = (float)((bm * gun->bullet_speed) / (it->mass + bm));
     k *= rules->recoil * (float)rules->pellets;
     it->vel.x = (float)(k * it->rot[2].x + it->vel.x);
     it->vel.y = (float)(it->rot[2].y * k + it->vel.y);
@@ -117,7 +124,7 @@ static void gun_shot(Item *it, int item, const ItemType *type, Human *hu)
     if (rules->recoil_up != 0.0f || rules->recoil_side != 0.0f)
         turn_gun(it, k * rules->recoil_up, k * rules->recoil_side * getrandomfloat(), rules->turn_limit);
     if (rules->bullet_origin == GUN_FROM_MUZZLE) {
-        item_point(&muzzle, it, &type->muzzle);
+        item_point(&muzzle, it, &gun->muzzle);
     } else {
         /* The muzzle offset is 0. The sums stay, as they decide the sign of a zero. */
         muzzle.x = (float)(it->pos.x + it->rot[2].x * 0.0);
@@ -129,9 +136,9 @@ static void gun_shot(Item *it, int item, const ItemType *type, Human *hu)
         v.x = (float)(line.x + rnd.x);
         v.y = (float)(line.y + rnd.y);
         v.z = (float)(rnd.z + line.z);
-        bullet_set_source(createbullet(type->bullet_type, &muzzle, &v, owner), item);
+        bullet_set_source(createbullet(gun->bullet_type, &muzzle, &v, owner), item);
         /* The event has the center of the gun. The client finds the muzzle. */
-        createevent_bullet(type->bullet_type, &it->pos, &v, item);
+        createevent_bullet(gun->bullet_type, &it->pos, &v, item);
     }
     actions_item_event(item, EVENT_FIRE);
     state->added_spread += rules->spread_growth;
@@ -160,10 +167,13 @@ static int ammo_in_other_hand(const Item *gun, const GunRules *rules)
 int gun_load(int gun)
 {
     const Item *it = &sr_items[gun];
-    const GunRules *rules = gun_rules(it->type);
+    const GunRules *rules;
+    GunValues values;
 
-    if (sr_itemtypes[it->type].is_gun == 0 || rules->ammo_source != GUN_AMMO_INTERNAL)
+    if (sr_itemtypes[it->type].is_gun == 0 || gun_rules(it->type)->ammo_source != GUN_AMMO_INTERNAL)
         return 0;
+    gun_now(gun, &values);
+    rules = &values.rules;
     if (gun_state(gun)->reload_ticks == 0 && it->ammo < rules->capacity && ammo_in_other_hand(it, rules) != -1)
         gun_state(gun)->reload_ticks = rules->reload_time + 1;
     return 1;
@@ -190,6 +200,11 @@ static void load_tick(Item *it, int item, const GunRules *rules, GunState *state
         rounds = rules->reload_count;
     if (rounds > gun_item_rounds(&sr_items[ammo]))
         rounds = gun_item_rounds(&sr_items[ammo]);
+    /* A piece that comes off can take a part of the capacity with it. */
+    if (rounds < 1) {
+        state->reload_ticks = 0;
+        return;
+    }
     it->ammo += rounds;
     sr_items[ammo].ammo -= rounds;
     if (sr_items[ammo].ammo < 1)
@@ -205,11 +220,16 @@ static void load_tick(Item *it, int item, const GunRules *rules, GunState *state
 void itemweaponsimulation(int item)
 {
     Item *it = &sr_items[item];
-    const GunRules *rules = gun_rules(it->type);
+    const GunRules *rules;
     GunState *state = gun_state(item);
+    GunValues gun;
     int human = it->parent_human;
-    int need = rules->trigger_delay;
+    int need;
     int use, player, in_burst;
+
+    gun_now(item, &gun);
+    rules = &gun.rules;
+    need = rules->trigger_delay;
 
     if (it->cooldown > 0)
         it->cooldown--;
@@ -247,16 +267,22 @@ void itemweaponsimulation(int item)
     if (it->cooldown < 1 && (it->trigger_ticks == need || in_burst) && it->ammo > 0) {
         if (rules->fire_mode == GUN_BURST)
             state->burst_left = in_burst ? state->burst_left - 1 : rules->burst_count - 1;
-        gun_shot(it, item, &sr_itemtypes[it->type], &sr_humans[human]);
+        gun_shot(it, item, &gun, &sr_humans[human]);
         if (rules->ammo_source != GUN_AMMO_NONE)
             it->ammo--;
-        it->cooldown = state->burst_left > 0 ? rules->burst_delay : sr_itemtypes[it->type].fire_delay;
+        it->cooldown = state->burst_left > 0 ? rules->burst_delay : gun.fire_delay;
         /* The press is used. */
         if (rules->fire_mode != GUN_AUTO && !rules->release_resets && !in_burst)
             it->trigger_ticks++;
         if (it->ammo == 0 && rules->ammo_source == GUN_AMMO_MAGAZINE)
             chamber(it);
     }
+}
+
+/* Say if a loose item keeps its life because of what is in it. The pieces of a gun do not count, because they go away with it. */
+static int holds_items(const Item *it)
+{
+    return item_mount_count(it->type) > 1 ? item_magazine(it) != -1 : it->num_children > 0;
 }
 
 /* The life of an item. A loose item (on the ground, not a phone and not cash) and an item
@@ -268,12 +294,12 @@ static void item_life(Item *it)
                 it->type != ITEM_CASH && it->type != ITEM_CASH_2;
     int parent = it->parent_item;
 
-    if ((parent != -1 && sr_itemtypes[sr_items[parent].type].is_gun != 0 && sr_items[parent].parent_human == -1) ||
+    if ((parent != -1 && !item_is_piece(it) && sr_itemtypes[sr_items[parent].type].is_gun != 0 && sr_items[parent].parent_human == -1) ||
         loose) {
         if (it->time_to_live > LOOSE_LIFE)
             it->time_to_live = LOOSE_LIFE;
         it->time_to_live--;
-        if (it->num_children > 0)
+        if (holds_items(it))
             it->time_to_live = LOOSE_LIFE;
         if (sr_game.gametype == GAMETYPE_FFA)
             it->time_to_live = NO_LIMIT;

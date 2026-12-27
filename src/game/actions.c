@@ -6,12 +6,14 @@
 #include <string.h>
 
 #include "action_records.h"
+#include "attachments.h"
 #include "bullets.h"
 #include "collide.h"
 #include "effect_mods.h"
 #include "events.h"
 #include "intersect.h"
 #include "item_mods.h"
+#include "item_mounts.h"
 #include "items.h"
 #include "mod_files.h"
 #include "object_types.h"
@@ -1050,6 +1052,65 @@ static int refill(const ActionRecord *r, const Context *c, const Thing *t)
     return changed;
 }
 
+/* Put self, or a new item, on a mount. A player has the thing with the mount in the hands. */
+static int attach(const Action *a, const Context *c, const Thing *t)
+{
+    const int self = c->item != -1 && item_alive(c->item, c->life) ? c->item : -1;
+    const int type = a->item_type >= 0 ? a->item_type : self != -1 ? sr_items[self].type : -1;
+    int slot, mount, piece;
+
+    if (type == -1)
+        return 0;
+    if (t->kind == THING_HUMAN) {
+        for (slot = 0; slot < HANDS; slot++) {
+            const InventorySlot *hand = &sr_humans[t->index].inventory[slot];
+            const Thing held = {THING_ITEM, hand->count > 0 ? hand->items[0] : -1};
+
+            if (held.index != -1 && (a->item_type >= 0 || held.index != self) && attach(a, c, &held))
+                return 1;
+        }
+        return 0;
+    }
+    if (t->kind != THING_ITEM || (a->item_type < 0 && t->index == self))
+        return 0;
+    mount = item_mount_find(sr_items[t->index].type, a->record.mount);
+    if (mount == -1 || !item_mount_takes(sr_items[t->index].type, type, mount))
+        return 0;
+    if (a->item_type < 0)
+        return item_attach(t->index, self, mount);
+    piece = new_item(type, &sr_items[t->index].pos, NULL, sr_items[t->index].rot, items[t->index].owner);
+    if (piece != -1 && !item_attach(t->index, piece, mount)) {
+        delete_whole(piece);
+        piece = -1;
+    }
+    return piece != -1;
+}
+
+/* The item on a mount goes to an empty hand of the holder, or to the ground. */
+static int detach(const Action *a, const Thing *t)
+{
+    const Item *it;
+    int slot, hand = -1;
+
+    if (t->kind == THING_HUMAN) {
+        for (slot = 0; slot < HANDS; slot++) {
+            const InventorySlot *held = &sr_humans[t->index].inventory[slot];
+            const Thing item = {THING_ITEM, held->count > 0 ? held->items[0] : -1};
+
+            if (item.index != -1 && detach(a, &item))
+                return 1;
+        }
+        return 0;
+    }
+    if (t->kind != THING_ITEM)
+        return 0;
+    it = &sr_items[t->index];
+    for (slot = 0; it->parent_human != -1 && hand == -1 && slot < HANDS; slot++)
+        if (sr_humans[it->parent_human].inventory[slot].count == 0)
+            hand = slot;
+    return item_detach(t->index, item_mount_find(it->type, a->record.mount), hand != -1 ? it->parent_human : -1, hand != -1 ? hand : 0);
+}
+
 /* Do the action to one target. Return 1 when something changed. */
 static int apply(const Action *a, const Context *c, const Thing *t)
 {
@@ -1065,6 +1126,8 @@ static int apply(const Action *a, const Context *c, const Thing *t)
     case ACTION_REMOVE: return remove_thing(a, t);
     case ACTION_MESSAGE: return thing_player(t) != -1;
     case ACTION_REFILL: return refill(&a->record, c, t);
+    case ACTION_ATTACH: return attach(a, c, t);
+    case ACTION_DETACH: return detach(a, t);
     default: return 1;
     }
 }
@@ -1462,6 +1525,19 @@ void actions_item_event(int item, EntityEvent event)
     items[item].events |= EVENT_BIT(event);
 }
 
+/* The effect of an event of an item. The one of a piece on it wins. The client chooses the effects that it plays with no help. */
+static int item_effect(int item, EntityEvent event)
+{
+    const int piece = client_plays(event) ? EFFECT_NOT_SET : attachment_effect(item, entity_event_name(event));
+
+    return piece != EFFECT_NOT_SET ? piece : item_effects[sr_items[item].type][event];
+}
+
+int actions_item_shows(int item, EntityEvent event)
+{
+    return item_effect(item, event) != NOT_SET;
+}
+
 /* Compare the place of an item with its place at the last tick. The game moves an item in many functions, so the watch looks at the result. */
 static void watch_place(const Item *it, ItemWatch *w)
 {
@@ -1512,6 +1588,7 @@ static void item_event(int item, EntityEvent event, int holder)
 {
     const int type = sr_items[item].type;
     const unsigned life = items[item].life;
+    const int effect = item_effect(item, event);
     int action = item_actions[type][event], i;
     Context c = {-1, -1, -1};
 
@@ -1528,7 +1605,7 @@ static void item_event(int item, EntityEvent event, int holder)
         if (!item_alive(item, life))
             return;
     }
-    if (action < 0 && item_effects[type][event] < 0)
+    if (action < 0 && effect < 0)
         return;
     if (event == EVENT_USE && action >= 0 && human_alive(holder))
         use_taken[holder] = 1;
@@ -1540,10 +1617,10 @@ static void item_event(int item, EntityEvent event, int holder)
     c.pos = sr_items[item].pos;
     c.other = place_thing(&c.pos);
     refresh(&c);
-    if (item_effects[type][event] >= 0) {
+    if (effect >= 0) {
         const Thing self = self_of(&c);
 
-        show_effect(item_effects[type][event], &self, &c.dir);
+        show_effect(effect, &self, &c.dir);
     }
     run(action, &c);
 }

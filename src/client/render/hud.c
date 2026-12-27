@@ -7,6 +7,7 @@
 #include "render/draw2d.h"
 #include "render/indicators.h"
 #include "render/map.h"
+#include "render/scope.h"
 #include "render/text.h"
 #include "sr_runtime.h"
 #include "textures/opengl.h"
@@ -252,7 +253,7 @@ static void draw_aim_marks(const Player *player)
 /* Draw the display of a player. A player with no human sees only the map. */
 void __cdecl drawhud(int player)
 {
-    int index;
+    int index, scope;
     const Human *human;
     const Item *phone;
 
@@ -261,6 +262,9 @@ void __cdecl drawhud(int player)
     index = sr_data_player[player].human_id;
     if (g_game_state == STATE_ROUND_END)
         return;
+    scope = scope_texture(player);
+    if (scope != -1)
+        scope_draw(scope);
     if (index == NO_HUMAN) {
         if (g_map_shown != 0 && g_cursor == 0)
             drawmap(g_spectated_human);
@@ -276,5 +280,6 @@ void __cdecl drawhud(int player)
     draw_hands(&sr_data_player[player]);
     draw_pack(&sr_data_player[player]);
     draw_vehicle(&sr_data_player[player], human);
-    draw_aim_marks(&sr_data_player[player]);
+    if (scope == -1)
+        draw_aim_marks(&sr_data_player[player]);
 }

@@ -7,6 +7,7 @@
 #include "ai_car.h"
 #include "collide.h"
 #include "gun_rules.h"
+#include "item_mounts.h"
 #include "random.h"
 #include "sr_math.h"
 #include "sr_os.h"
@@ -137,7 +138,7 @@ static void reload_bot(Player *p, Human *h)
     g = &sr_items[gun];
     if (g->ammo != 0)
         return;
-    if (g->num_children == 0) {
+    if (item_magazine(g) == -1) {
         if (h->inventory[1].count < 1) {
             if ((os_rand() & 1) == 0) {
                 int slot;
@@ -150,7 +151,7 @@ static void reload_bot(Player *p, Human *h)
             p->input_buttons |= gun_item_rounds(&sr_items[h->inventory[1].items[0]]) < 1 ? 0x30u : 0x1010u;
         }
     } else if ((os_rand() & 31) == 0) {
-        p->input_buttons |= sr_items[g->children[0]].ammo > 0 ? 0x1000u : 0x1010u;
+        p->input_buttons |= sr_items[item_magazine(g)].ammo > 0 ? 0x1000u : 0x1010u;
     }
 }
 
@@ -260,7 +261,9 @@ void playerai(int player)
             aim = (float)x87_atan2(d.x, -d.z);
             pitch_aim = (float)x87_atan2(-d.y, x87_sqrt((double)d.x * d.x + (double)d.z * d.z));
             gun = h->inventory[0].items[0];
-            mag = sr_items[gun].children[0];
+            mag = item_magazine(&sr_items[gun]);
+            if (mag == -1)
+                mag = sr_items[gun].children[0];
             if (distance < 64.0f && fabs((double)angulardistance(aim, p->yaw)) < 0.125 &&
                 fabs((double)angulardistance(pitch_aim, p->input_pitch)) < 0.125) {
                 vec3 end;

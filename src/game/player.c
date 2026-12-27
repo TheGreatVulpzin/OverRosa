@@ -6,6 +6,7 @@
 #include "economy.h"
 #include "events.h"
 #include "gun_rules.h"
+#include "item_mounts.h"
 #include "items.h"
 #include "logic.h"
 #include "server.h"
@@ -138,8 +139,11 @@ static int item_stays(int type)
  * child plus one, because its magazine can have any number. */
 static int saved_child(const Item *item)
 {
-    return item->type < 13 ? 1 : sr_items[item->children[0]].type + 1;
+    return item->type < 13 ? 1 : sr_items[item_magazine(item)].type + 1;
 }
+
+/* The pieces of each saved item (Player.saved_items). */
+static SavedPieces saved_pieces[256][7][8];
 
 void player_saveinventory(int player)
 {
@@ -158,11 +162,12 @@ void player_saveinventory(int player)
             if (item_stays(item->type)) {
                 entry->type = item->type;
                 entry->a = entry->b = 0;
-                if (item->num_children < 1) {
+                item_pieces_save(slot->items[k], &saved_pieces[player][j][saved->count]);
+                if (item_magazine(item) == -1) {
                     entry->b = item->ammo;
                 } else {
                     entry->a = saved_child(item);
-                    entry->b = sr_items[item->children[0]].ammo;
+                    entry->b = sr_items[item_magazine(item)].ammo;
                     if (item->ammo > 0)
                         ++entry->b;
                 }
@@ -195,6 +200,8 @@ void player_loadinventory(int player)
                 int item = createitem(entry->type, &pos, NULL, rot);
                 if (item == -1)
                     continue; /* The table of the items is full. */
+                /* A new item comes with the first items of its mounts. The player keeps the ones that it had. */
+                item_mounts_clear(item);
                 if (!sr_itemtypes[entry->type].is_gun || gun_rules(entry->type)->ammo_source == GUN_AMMO_INTERNAL) {
                     sr_items[item].ammo = entry->b;
                 } else if (entry->a > 0) {
@@ -204,6 +211,7 @@ void player_loadinventory(int player)
                         linkitem(item, mag, -1, 0);
                     }
                 }
+                item_pieces_load(item, &saved_pieces[player][j][k]);
                 linkitem(item, UINT32_MAX, p->human_id, j);
             } else if (entry->type == 24 && team < 3) {
                 int car = logic_createcar(entry->a, team, entry->b);

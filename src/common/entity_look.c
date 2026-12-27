@@ -7,7 +7,7 @@
 #include "mod_keys.h"
 
 static const char *const event_names[ENTITY_EVENT_COUNT] = {
-    "use", "use_release", "use2", "use2_release", "fire", "load", "unload", "pickup", "drop", "equip", "unequip", "land",
+    "use", "use_release", "use2", "use2_release", "fire", "load", "unload", "pickup", "drop", "equip", "unequip", "land", "attach", "detach",
     "hit", "hit_wall", "hit_body", "hit_metal", "hit_vehicle", "expire",
 };
 
@@ -26,23 +26,38 @@ int entity_event_find(const char *name)
     return -1;
 }
 
-int entity_look_check(const EntityLook *look, unsigned events, char *why, size_t why_size)
+int entity_event_known(const char *name, unsigned events)
+{
+    const int number = entity_event_find(name);
+
+    return number >= 0 && (events & EVENT_BIT(number)) != 0;
+}
+
+void entity_event_unknown(const char *name, const char *key, unsigned events, char *why, size_t why_size)
 {
     MessageMatch match;
-    int i, k;
+    int k;
+
+    message_match_start(&match, name);
+    for (k = 0; k < ENTITY_EVENT_COUNT; k++)
+        if ((events & EVENT_BIT(k)) != 0)
+            message_match_add(&match, event_names[k]);
+    snprintf(why, why_size, "%s: ", key);
+    message_not_found(why + strlen(why), why_size - strlen(why), "event", name, &match, NULL);
+}
+
+int entity_look_check(const EntityLook *look, unsigned events, char *why, size_t why_size)
+{
+    int i;
 
     for (i = 0; i < look->event_count; i++) {
         const LookEvent *event = &look->events[i];
-        const int number = entity_event_find(event->name);
+        char key[LOOK_NAME_SIZE + 8];
 
-        if (number >= 0 && (events & EVENT_BIT(number)) != 0)
+        if (entity_event_known(event->name, events))
             continue;
-        message_match_start(&match, event->name);
-        for (k = 0; k < ENTITY_EVENT_COUNT; k++)
-            if ((events & EVENT_BIT(k)) != 0)
-                message_match_add(&match, event_names[k]);
-        snprintf(why, why_size, "%s_%s: ", event->name, event->effect[0] != 0 ? "effect" : "action");
-        message_not_found(why + strlen(why), why_size - strlen(why), "event", event->name, &match, NULL);
+        snprintf(key, sizeof key, "%s_%s", event->name, event->effect[0] != 0 ? "effect" : "action");
+        entity_event_unknown(event->name, key, events, why, why_size);
         return 0;
     }
     return 1;
@@ -141,14 +156,6 @@ int entity_look_read_point(void *field, const char *name, const char *part, cons
            add_place(look->points, &look->point_count, part, value);
 }
 
-int entity_look_read_mount(void *field, const char *name, const char *part, const char *value, char *why, size_t why_size)
-{
-    EntityLook *look = field;
-
-    return name_good(name, part, "mount.<name>", entity_look_mount(look, part) != NULL, look->mount_count, LOOK_MOUNTS_MAX, "mounts", why, why_size) &&
-           add_place(look->mounts, &look->mount_count, part, value);
-}
-
 const char *entity_look_event(const EntityLook *look, const char *name)
 {
     int i;
@@ -171,12 +178,5 @@ const char *entity_look_action(const EntityLook *look, const char *name)
 
 const float *entity_look_point(const EntityLook *look, const char *name)
 {
-    const float *place = look != NULL ? place_of(look->points, look->point_count, name) : NULL;
-
-    return place != NULL ? place : entity_look_mount(look, name);
-}
-
-const float *entity_look_mount(const EntityLook *look, const char *name)
-{
-    return look != NULL ? place_of(look->mounts, look->mount_count, name) : NULL;
+    return look != NULL ? place_of(look->points, look->point_count, name) : NULL;
 }

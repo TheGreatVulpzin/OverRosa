@@ -22,6 +22,7 @@
 #include "gun_rules.h"
 #include "humans.h"
 #include "item_mods.h"
+#include "item_mounts.h"
 #include "mod_files.h"
 #include "items.h"
 #include "player.h"
@@ -286,8 +287,8 @@ static void test_reload(void)
     check("a base type has no model of a mod", item_mods_model(ITEM_AK47) == -1 && item_mods_entry(ITEM_AK47) == NULL && item_mods_entry(-1) == NULL);
     test_reload_gun(ak);
     test_mount(ak, item_mods_find("guns", "ak_x_mag"));
-    check("only a gun with the point has a place for its magazine", item_mods_magazine(ITEM_AK47) == NULL && item_mods_magazine(knife) == NULL &&
-                                                                         item_mods_magazine(ak) != NULL && item_mods_magazine(ak)->y == -0.2f);
+    sr_items[0].type = ITEM_AK47;
+    check("a gun of the game has its own place for the magazine", !item_mount_place(&sr_items[1], &sr_items[0]));
     check("the server reads the effect of a mod", effect_mods_reload() == 1);
     check("an event gives its effect", effect_mods_item_event(ak, "fire") == 0 && effect_mods_item_event(ak, "load") == EFFECT_NONE &&
                                            effect_mods_item_event(ak, "hit_wall") == EFFECT_BASE_FIRST + BASE_HIT_METAL);

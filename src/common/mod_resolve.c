@@ -323,6 +323,30 @@ static const ModKey *row_of(const ModType *type, const char *name)
     return number >= 0 ? mod_key_at(type, number, NULL) : NULL;
 }
 
+/* The row that says what a value means: for a change of a key of another thing it is the row of that key. */
+static const ModKey *value_row(const ModType *type, const char *name)
+{
+    char part[MOD_NAME_SIZE], op;
+    const int number = mod_key_find(type, name, part, sizeof part);
+    const ModKey *row = number >= 0 ? mod_key_at(type, number, NULL) : NULL;
+
+    return row != NULL && row->kind == MOD_KEY_CHANGE ? mod_key_changed(row, part, &op) : row;
+}
+
+/* Say if the operator after a key is a part of its name: the game does the change later, on another thing. */
+static int keeps_operator(const char *name)
+{
+    int t;
+
+    for (t = 0; t < mod_type_count(); t++) {
+        const ModKey *row = row_of(mod_type_at(t), name);
+
+        if (row != NULL && row->kind == MOD_KEY_CHANGE)
+            return 1;
+    }
+    return 0;
+}
+
 static int is_script_key(const char *key)
 {
     return (key[0] == 'x' || key[0] == 'X') && key[1] == '.' && key[2] != 0;
@@ -344,6 +368,14 @@ static int none_clears(const ModKey *row)
     return row->kind == MOD_KEY_FILE || is_number(row) || row->kind == MOD_KEY_VEC3 || row->kind == MOD_KEY_POINT ||
            (row->kind == MOD_KEY_TEXT && (row->flags & MOD_KEY_HIDE) == 0) ||
            (row->kind == MOD_KEY_CUSTOM && row->target == MOD_TARGET_NONE);
+}
+
+/* The same for the key of a section. A change follows the rule of the key that it changes. */
+static int none_clears_key(const ModType *type, const char *name)
+{
+    const ModKey *row = value_row(type, name);
+
+    return row != NULL && none_clears(row);
 }
 
 /* Check one value of a section against the row of its key. Return 1, or 0 with a text in "why". */
@@ -382,7 +414,7 @@ static int check_value(const ModType *type, const Entry *e, int unsafe, int may_
         message_value(why, why_size, e->key, e->value, "a number");
         return 0;
     }
-    if (e->op == '=' && may_clear && none_clears(row) && is_none(e->value))
+    if (e->op == '=' && may_clear && none_clears_key(type, e->key) && is_none(e->value))
         return 1;
     /* The name of a group follows the rule of a name. */
     for (i = 0; e->value[i] != 0 && n + 1 < sizeof plain; i++)
@@ -761,6 +793,11 @@ static void add_section(Work *w, Section *s, const Entries *raw)
         }
         if (mod_name_equal(e.key, "type") || mod_name_equal(e.key, "if_mod") || mod_name_equal(e.key, "if_not_mod") || mod_name_equal(e.key, "if_option"))
             continue;
+        if (e.op != '=' && keeps_operator(e.key)) {
+            snprintf(why, sizeof why, "%s%c", e.key, e.op);
+            e.key = keep(w, why);
+            e.op = '=';
+        }
         put_options(w, s, &e);
         if (read_structure(w, s, &e))
             continue;
@@ -1209,7 +1246,7 @@ static void change(Work *w, const Section *s, Entries *list, const Section *from
     const ModKey *row = is_script_key(e->key) ? NULL : row_of(s->type, e->key);
     Entry *now = find_entry(list, e->key);
     const char *before = now != NULL ? now->value : row != NULL && row->standard != NULL ? row->standard : NULL;
-    const char *value = value_for(w, row, e->value, e->mod, s->mod);
+    const char *value = value_for(w, row != NULL ? value_row(s->type, e->key) : NULL, e->value, e->mod, s->mod);
     char number[96], why[MESSAGE_SIZE], expected[MESSAGE_SIZE];
     ModKey open;
     const ModKey *limits = row != NULL && s->unsafe ? mod_key_open(row, &open) : row;
@@ -1258,7 +1295,7 @@ static void change(Work *w, const Section *s, Entries *list, const Section *from
                  before != NULL ? before : MOD_NONE, value);
         add_text(w, &w->out->changes, text);
     }
-    if (e->op == '=' && row != NULL && none_clears(row) && is_none(value)) {
+    if (e->op == '=' && row != NULL && none_clears_key(s->type, e->key) && is_none(value)) {
         drop_entry(list, e->key);
         return;
     }
@@ -1350,7 +1387,7 @@ static void build(Work *w, int number)
 
             if (!is_copied(e.key))
                 continue;
-            e.value = value_for(w, is_script_key(e.key) ? NULL : row_of(s->type, e.key), e.value, parent->mod, s->mod);
+            e.value = value_for(w, is_script_key(e.key) ? NULL : value_row(s->type, e.key), e.value, parent->mod, s->mod);
             e.mod = s->mod;
             add_entry(w, &s->flat, &e);
         }

@@ -37,6 +37,7 @@ typedef enum ModKeyKind {
     MOD_KEY_FILE,   /* the name of a file, with no folder and no extension: <name>, or <mod id>:<name>. "target" says the folder */
     MOD_KEY_NAME,   /* the name of a thing: <name>, <mod id>:<name> or overrosa:<name>. "target" says the kind of thing */
     MOD_KEY_NAMES,  /* a list of names. "max" is the most names. mod_list_next reads it */
+    MOD_KEY_CHANGE, /* ModChanges: a change of a key of another thing. The name of the key ends with *, + or - when the author wrote *=, += or -= */
     MOD_KEY_CUSTOM  /* "read" takes the value */
 } ModKeyKind;
 
@@ -51,12 +52,26 @@ typedef enum ModUnit { MOD_UNIT_NONE, MOD_UNIT_TIME, MOD_UNIT_SPEED, MOD_UNIT_LE
 
 #define MOD_KEY_PLAY 64u  /* the limits only keep the physics and the game stable. A mod with unsafe_limits=yes can go past them (mod_key_open) */
 
+#define MOD_KEY_FIXED 128u /* a key that a MOD_KEY_CHANGE cannot name: the whole type has one value of it */
+#define MOD_KEY_OPEN 256u  /* MOD_KEY_CHANGE: the key that it changes has no limits of play. Only mod_key_open sets it */
+
 /* The largest number of a key with no limit of its own. It keeps the numbers of the physics far from the end of a float. */
 #define MOD_NUMBER_MAX 1e9
 
 /* Read the value of a key of the kind MOD_KEY_CUSTOM. "field" is the place that the row names. "name" is the whole key, and "part" is the text
  * in the place of <name>, or an empty text. Return 1, or 0 for a wrong value. An empty "why" then gives the usual text with "expected". */
 typedef int (*ModKeyRead)(void *field, const char *name, const char *part, const char *value, char *why, size_t why_size);
+
+/* A family whose names have more than one key each: mount.<name>, mount.<name>.accepts. The things of the family are in an array of the group, and
+ * the offset of a row is in one of them. A thing starts with its name, char name[MOD_WORD_SIZE], and the first key with a new name makes it. */
+#define MOD_WORD_SIZE 24
+typedef struct ModList {
+    size_t count; /* the place of the int with the count */
+    size_t first, step;
+    int max;
+    const char *what; /* "mounts" */
+    void (*start)(void *thing); /* gives a new thing its usual values. May be NULL */
+} ModList;
 
 typedef struct ModKey {
     /* One name, or a family of names with one <...>: "point.<name>", "<event>_effect", "hit<n>". <n> takes digits only. */
@@ -73,7 +88,25 @@ typedef struct ModKey {
     const char *expected;     /* MOD_KEY_CUSTOM: the words after "expected" */
     ModKeyRead read;
     const char *help;
+    const ModList *list;
+    /* MOD_KEY_CHANGE: the rows of the keys that it can name. */
+    const struct ModKey *changes;
+    int change_count;
 } ModKey;
+
+/* One change of a key of another thing. The value is a text, as the mod wrote it. */
+#define MOD_CHANGES_MAX 16
+#define MOD_CHANGE_GROUP 1024 /* the largest struct whose rows a MOD_KEY_CHANGE can name */
+typedef struct ModChange {
+    const ModKey *key;
+    char op; /* '=', '*', '+' or '-' */
+    char value[MOD_REF_SIZE];
+} ModChange;
+
+typedef struct ModChanges {
+    int count;
+    ModChange list[MOD_CHANGES_MAX];
+} ModChanges;
 
 /* The rows of one part, and the place of its struct in the record. More than one type can list the same rows. */
 typedef struct ModKeyGroup {
@@ -143,6 +176,13 @@ int mod_key_read(const ModKey *key, void *group, const char *name, const char *p
 /* The row of a key for a mod with unsafe_limits=yes. A key with MOD_KEY_PLAY gets the limit MOD_NUMBER_MAX in "room", and a lowest value of 0 or
  * more stays: no mass is 0. Any other key keeps its row. */
 const ModKey *mod_key_open(const ModKey *key, ModKey *room);
+
+/* The row of the key that a MOD_KEY_CHANGE names, or NULL. "part" is the text in the place of <key>. "op" gets the operator at its end, or '='. */
+const ModKey *mod_key_changed(const ModKey *key, const char *part, char *op);
+
+/* Do the changes with the operator "op" to the struct of the rows. "mod" is the mod that wrote them, for the names with no mod id. With "open" the
+ * limits of play do not count. */
+void mod_changes_apply(const ModChanges *changes, char op, void *group, const char *mod, int open);
 
 /* The words after "expected" for the value of a key. */
 void mod_key_expected(const ModKey *key, char *out, size_t size);

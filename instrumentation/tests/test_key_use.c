@@ -14,11 +14,13 @@
 #include "platform.h"
 #include "action_records.h"
 #include "assets.h"
+#include "attachments.h"
 #include "body_mods.h"
 #include "bullets.h"
 #include "effect_mods.h"
 #include "gun_rules.h"
 #include "item_mods.h"
+#include "item_mounts.h"
 #include "items.h"
 #include "mod_files.h"
 #include "object_types.h"
@@ -92,7 +94,20 @@ static const Row rows[] = {
     {"item", "gun.show_ammo", GUN, "", "gun.show_ammo=yes\n"},
     {"item", "gun.loaded_text", GUN, "", "gun.loaded_text=ready\n"},
     {"item", "gun.empty_text", GUN, "", "gun.empty_text=none\n"},
+    {"item", "gun.view_recoil", GUN, "", "gun.view_recoil=2\n"},
+    {"item", "gun.zoom", GUN, "", "gun.zoom=4\n"},
+    {"item", "gun.zoom_spread_scale", GUN, "", "gun.zoom_spread_scale=0.5\n"},
+    {"item", "gun.zoom_overlay", GUN, "", "gun.zoom_overlay=one\n"},
     {"item", "mount.<name>", GUN, "", "mount.magazine=0,0.1,0\n"},
+    {"item", "mount.<name>.accepts", GUN "mount.top=0,1,0\n", "", "mount.top.accepts=overrosa:cash\n"},
+    {"item", "mount.<name>.item", GUN "mount.top=0,1,0\n", "", "mount.top.item=overrosa:cash\n"},
+    {"item", "mount.<name>.locked", GUN "mount.top=0,1,0\n", "", "mount.top.locked=yes\n"},
+    {"item", "mount.<name>.rotation", GUN "mount.top=0,1,0\n", "", "mount.top.rotation=0,90,0\n"},
+    {"item", "mount.<name>.title", GUN "mount.top=0,1,0\n", "", "mount.top.title=Top\n"},
+    {"item", "fits_mount", THING "fits_in=thing\nmount.top=0,1,0\n", "", "fits_mount=top\n"},
+    {"item", "attachment.gun.<key>", THING, "", "attachment.gun.zoom=8\n"},
+    {"item", "attachment.point.<name>", THING, "", "attachment.point.muzzle=0,0,-1\n"},
+    {"item", "attachment.<event>_effect", THING, "", "attachment.fire_effect=overrosa:smoke\n"},
     {"item", "<event>_effect", GUN, "", "fire_effect=overrosa:casing\n"},
     {"item", "<event>_action", THING, "", "use_action=heal\n"},
     {"item", "point.<name>", THING, "", "point.grip=0,0.1,0\n"},
@@ -207,6 +222,7 @@ static const Row rows[] = {
     {"action", "stun", HURT, "", "stun=3\n"},
     {"action", "push", HURT, "", "push=3m/s\n"},
     {"action", "entity", "action=remove\n", "", "entity=overrosa:cash\n"},
+    {"action", "mount", "action=detach\n", "mount=top\n", "mount=side\n"},
     {"action", "count", LAUNCH, "", "count=3\n"},
     {"action", "speed", LAUNCH, "", "speed=9m/s\n"},
     {"action", "spread", LAUNCH, "", "spread=0.2\n"},
@@ -245,6 +261,45 @@ static void add(Picture *p, const void *bytes, size_t size)
 static void add_number(Picture *p, int number)
 {
     add(p, &number, sizeof number);
+}
+
+/* A type on its own mount, and what the item gives to a gun that holds it. */
+static void add_mounts(Picture *p, int type)
+{
+    const ItemRecord *record = &item_mods_entry(type)->record;
+    const int top = item_mount_find(type, "top");
+    static Item held, holder;
+    static GunValues gun;
+    int i;
+
+    memset(&held, 0, sizeof held);
+    memset(&holder, 0, sizeof holder);
+    for (i = 0; i < 3; i++)
+        (&holder.rot[i].x)[i] = 1.0f;
+    holder.type = type;
+    held.parent_slot = top > 0 ? top : 0;
+    add_number(p, item_mount_place(&held, &holder));
+    add(p, &held.pos, sizeof held.pos);
+    add(p, held.rot, sizeof held.rot);
+    add_number(p, item_mount_locked(type, top));
+    add_number(p, item_mount_takes(type, ITEM_CASH, top));
+    add_number(p, item_mount_takes(type, type, top));
+    /* A new thing has its first items. */
+    memset(sr_items, 0, sizeof sr_items[0] * 4);
+    createitem(type, &holder.pos, NULL, holder.rot);
+    add_number(p, sr_items[0].num_children);
+    /* The item is a piece of an AK-47 here. The rules of a gun do not say where the item is. */
+    memset(sr_items, 0, sizeof sr_items[0] * 4);
+    createitem(ITEM_AK47, &holder.pos, NULL, holder.rot);
+    createitem(type, &holder.pos, NULL, holder.rot);
+    item_mount_link(0, 1, 1);
+    memset(&gun, 0, sizeof gun);
+    gun_now(0, &gun);
+    add(p, &gun, sizeof gun);
+    add_number(p, attachment_effect(0, "fire"));
+    /* The screen that shows the name of a mount comes later, so only the record has it. */
+    if (top > 0)
+        add(p, mod_mount_find(&record->mounts, "top")->title, sizeof record->mounts.list[0].title);
 }
 
 /* The action of an event. A number of an action is only in actions.c, so the name counts. test_actions.c runs them. */
@@ -309,8 +364,7 @@ static int take(Picture *p, const char *type, const char *common, const char *mo
 
             add(p, &sr_itemtypes[number], sizeof sr_itemtypes[number]);
             add(p, gun_rules(number), sizeof(GunRules));
-            if (item_mods_magazine(number) != NULL)
-                add(p, item_mods_magazine(number), sizeof(vec3));
+            add_mounts(p, number);
             add_number(p, item_mods_model(number));
             add_number(p, item_mods_texture(number));
             add_number(p, effect_mods_item_event(number, "fire"));

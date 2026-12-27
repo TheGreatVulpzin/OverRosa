@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "bullets.h"
+#include "item_mounts.h"
 #include "items.h"
 #include "vectors.h"
 
@@ -14,7 +15,8 @@
 #define BULLET_TYPES (BULLET_TYPES_BASE + CONTENT_NEW_BULLET_TYPES)
 
 #define USUAL .trigger_delay = TRIGGER_TICKS, .burst_count = 1, .burst_delay = 1, .pellets = 1, .spread_max = 1.0f, .moving_spread_scale = 1.0f, \
-              .recoil = 1.0f, .ammo_item = -1, .loaded_text = "+magazine", .empty_text = "+empty magazine"
+              .recoil = 1.0f, .ammo_item = -1, .zoom = 2.0f, .zoom_spread_scale = 1.0f, .zoom_overlay = -1, \
+              .loaded_text = "+magazine", .empty_text = "+empty magazine"
 
 static const GunRules usual_gun = {USUAL};
 /* A pistol of the game fires once for each press, and a new press can come at once. */
@@ -106,7 +108,7 @@ int gun_takes(int gun, int ammo)
 
     if (sr_itemtypes[gun].is_gun != 0 && rules->ammo_source == GUN_AMMO_INTERNAL)
         return rules->ammo_item == ammo;
-    return sr_itemtypes[ammo].fits_in[gun] != 0;
+    return item_mount_takes(gun, ammo, MAGAZINE_MOUNT);
 }
 
 int gun_item_rounds(const Item *item)
@@ -119,8 +121,8 @@ int gun_item_rounds(const Item *item)
 int gun_hud_state(const Item *gun)
 {
     const GunRules *rules = gun_rules(gun->type);
-    const int magazine = rules->ammo_source == GUN_AMMO_MAGAZINE && gun->num_children > 0;
-    const int left = magazine ? sr_items[gun->children[0]].ammo : gun->ammo;
+    const int child = rules->ammo_source == GUN_AMMO_MAGAZINE ? item_magazine(gun) : -1, magazine = child != -1;
+    const int left = magazine ? sr_items[child].ammo : gun->ammo;
 
     if (rules->ammo_source == GUN_AMMO_NONE)
         return GUN_HUD_NOTHING;

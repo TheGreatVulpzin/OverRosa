@@ -181,6 +181,45 @@ static void check_look(const Check *check, const EntityLook *look, int action)
     }
 }
 
+/* The names in one value. "shown" is the key that a message shows. */
+static void check_value(const Check *check, const ModKey *key, const char *shown, ModTarget target, const char *field)
+{
+    ModKey named = *key;
+    char ref[MOD_REF_SIZE];
+
+    named.name = shown;
+    if (target == MOD_TARGET_NONE)
+        return;
+    if (key->kind == MOD_KEY_FILE)
+        check_registry_file(check, &named, field);
+    else if (key->kind == MOD_KEY_NAME)
+        check_name(check, shown, target, field);
+    else if (key->kind == MOD_KEY_NAMES)
+        while (mod_list_next(&field, ref, sizeof ref))
+            check_name(check, shown, target, ref);
+}
+
+/* The name of a key of a family: "mount.sight.item" from mount.<name>.item. */
+static const char *family_key(const char *family, const char *part, char *out, size_t size)
+{
+    snprintf(out, size, "%.*s%s%s", (int)strcspn(family, "<"), family, part, strchr(family, '>') + 1);
+    return out;
+}
+
+/* The names in the values of an attachment for the keys of its gun. */
+static void check_changes(const Check *check, const ModKey *key, const ModChanges *changes)
+{
+    char shown[MOD_NAME_SIZE * 2];
+    int i;
+
+    for (i = 0; i < changes->count; i++) {
+        const ModKey *row = changes->list[i].key;
+
+        if (changes->list[i].op == '=')
+            check_value(check, row, family_key(key->name, strchr(row->name, '.') + 1, shown, sizeof shown), row->target, changes->list[i].value);
+    }
+}
+
 /* Every key of a record that names a file or a thing. */
 static void check_record(const Check *check, const ModType *type, const char *record)
 {
@@ -191,20 +230,23 @@ static void check_record(const Check *check, const ModType *type, const char *re
     for (k = 0; k < count; k++) {
         size_t base = 0;
         const ModKey *key = mod_key_at(type, k, &base);
-        const char *field = record + base + key->offset;
-        char ref[MOD_REF_SIZE];
+        const char *group = record + base, *field = group + key->offset;
+        const ModTarget target = wants_item && key->target == MOD_TARGET_ENTITY ? MOD_TARGET_ITEM : key->target;
 
         if (key->read == entity_look_read_event || key->read == entity_look_read_action)
             check_look(check, (const EntityLook *)(const void *)field, key->read == entity_look_read_action);
-        else if (key->target == MOD_TARGET_NONE)
-            continue;
-        else if (key->kind == MOD_KEY_FILE)
-            check_registry_file(check, key, field);
-        else if (key->kind == MOD_KEY_NAME)
-            check_name(check, key->name, wants_item && key->target == MOD_TARGET_ENTITY ? MOD_TARGET_ITEM : key->target, field);
-        else if (key->kind == MOD_KEY_NAMES)
-            while (mod_list_next(&field, ref, sizeof ref))
-                check_name(check, key->name, key->target, ref);
+        else if (key->kind == MOD_KEY_CHANGE)
+            check_changes(check, key, (const ModChanges *)(const void *)field);
+        else if (key->list != NULL) {
+            const char *thing = group + key->list->first;
+            const int things = *(const int *)(const void *)(group + key->list->count);
+            char shown[MOD_NAME_SIZE * 2];
+            int i;
+
+            for (i = 0; i < things; i++, thing += key->list->step)
+                check_value(check, key, family_key(key->name, thing, shown, sizeof shown), target, thing + key->offset);
+        } else
+            check_value(check, key, key->name, target, field);
     }
 }
 

@@ -3,6 +3,7 @@
 #ifndef SR_ITEM_RECORDS_H
 #define SR_ITEM_RECORDS_H
 
+#include "mod_mounts.h"
 #include "mod_parts.h"
 #include "mod_records.h"
 
@@ -24,8 +25,11 @@ typedef struct ItemRecord {
     int keep_when_empty; /* 1: an item with no use left stays */
     /* The item types that this item goes into (a magazine in a gun), as a list of names. The game resolves them. */
     char fits_in[ITEM_FITS_SIZE];
+    char fits_mount[MOD_WORD_SIZE]; /* the mount of the things in fits_in */
     ModGun gun;
-    /* The game reads the points grip (the right hand holds it) and muzzle (the end of the barrel), and the mount magazine. The events are in docs/mod-keys.md (section 5). */
+    ModMounts mounts;
+    ModAttachment attachment;
+    /* The game reads the points grip (the right hand holds it) and muzzle (the end of the barrel). The events are in docs/mod-keys.md (section 5). */
     EntityLook look;
     ModSale sale;
 } ItemRecord;

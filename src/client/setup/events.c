@@ -14,6 +14,7 @@
 #include "render/sprite_pool.h"
 #include "render/sprite_models.h"
 #include "area.h"
+#include "attachments.h"
 #include "building_actions.h"
 #include "bullets.h"
 #include "effect_mods.h"
@@ -47,6 +48,7 @@ enum {
     TICKS_PER_SECOND = 60, NO_TEAM = -1
 };
 
+#define DEGREE (3.14159265358979 / 180.0)
 #define CASING_SPEED 0.01666666753590107f
 #define CASING_AXIS_SPEED 0.02500000037252903f
 #define DEBRIS_SPEED 0.05000000074505806f
@@ -55,6 +57,9 @@ enum {
 #define POPPED_RADIUS 0.25f
 /* The server gives 1 for a magazine that goes in and 0.875 for one that goes out. */
 #define UNLOAD_PITCH 0.95f
+/* A piece that goes on or comes off has the same sound, with a pitch past these (item_mounts.c). */
+#define ATTACH_PITCH 1.1f
+#define DETACH_PITCH 0.8f
 
 /* Compare tick words with unsigned wrap. */
 static int sound_is_recent(const Event *event)
@@ -77,23 +82,41 @@ static void glass_sound(const Event *event)
                     (float)((float)(choice & BYTE_MASK) / 512.0 + 0.75));
 }
 
-/* Play the effect that the record of a gun names for an event. Return 0 when it names none: the look of the base comes then. */
+/* Play the effect that the record of a gun, or of a piece on it, names for an event. Return 0 when there is none: the look of the base comes then. */
 static int gun_event(const Event *event, int item, const char *name, const char *point)
 {
-    const int type = sr_items[item].type, effect = effect_mods_item_event(type, name);
+    const int type = sr_items[item].type;
+    const ItemRecord *record;
+    const char *mod;
     EffectSource source = {0};
+    int effect = attachment_effect(item, name), unsafe;
 
     if (effect == EFFECT_NOT_SET)
+        effect = effect_mods_item_event(type, name);
+    record = item_mods_record(type, &mod, &unsafe);
+    if (effect == EFFECT_NOT_SET || record == NULL)
         return 0;
     source.pos = event->pos;
     memcpy(source.rot, sr_items[item].rot, sizeof source.rot);
     source.entity = WIRE_LOOK_ITEM;
     source.index = item;
-    source.look = &item_mods_entry(type)->record.look;
+    source.look = &record->look;
     source.point = point;
     source.strength = sound_is_recent(event) ? 1.0f : 0.0f;
     effect_play(effect, &source);
     return 1;
+}
+
+/* The view of the player that shoots goes up with each shot (gun.view_recoil), and a little to one side. */
+static void view_recoil(const Item *gun, float degrees)
+{
+    Player *player = sr_data_view >= 0 ? &sr_players[sr_data_view] : NULL;
+    const float side = (float)(((unsigned)os_rand() & BYTE_MASK) / 255.0 - 0.5);
+
+    if (player == NULL || player->human_id == -1 || player->human_id != gun->parent_human)
+        return;
+    player->input_pitch = (float)(player->input_pitch - degrees * DEGREE);
+    player->yaw = (float)(player->yaw + degrees * DEGREE * side);
 }
 
 /* Spawn the bullet and its casing, then mark the muzzle flash. A gun of a mod can have its own effect in place of the last two. */
@@ -102,6 +125,7 @@ static void event_shot(const Event *event)
     static int last_item = -1, last_tick;
     Item *item;
     vec3 velocity, start = event->pos;
+    GunValues gun;
     int first;
     /* The index of the item comes from the server and has more bits than the table needs. */
     if ((unsigned)event->attach_type >= SR_ITEM_CAPACITY)
@@ -109,14 +133,17 @@ static void event_shot(const Event *event)
     item = &sr_items[event->attach_type];
     /* The type comes from the server. createbullet takes the first type for a number that the tables do not hold. */
     int bullet = event->param;
+    if ((unsigned)item->type >= SR_ITEMTYPE_CAPACITY)
+        return;
+    gun_now(event->attach_type, &gun);
 #ifdef SR_OVERROSA_TABLES
     /* The event has 4 bits for the bullet, too few for the bullets of the mods. The item gives the number. A type of the game does
-     * so only when a mod changed it. */
-    if ((item->type >= CONTENT_ITEM_TYPES_BASE && item->type < SR_ITEMTYPE_CAPACITY) || item_mods_entry(item->type) != NULL)
-        bullet = sr_itemtypes[item->type].bullet_type;
+     * so only when a mod changed it, or when a piece on it does. */
+    if (item->type >= CONTENT_ITEM_TYPES_BASE || item_mods_entry(item->type) != NULL || gun.bullet_type != sr_itemtypes[item->type].bullet_type)
+        bullet = gun.bullet_type;
 #endif
-    if ((unsigned)item->type < SR_ITEMTYPE_CAPACITY && gun_rules(item->type)->bullet_origin == GUN_FROM_MUZZLE)
-        item_point(&start, item, &sr_itemtypes[item->type].muzzle);
+    if (gun.rules.bullet_origin == GUN_FROM_MUZZLE)
+        item_point(&start, item, &gun.muzzle);
     if (!sr_server)
         createbullet(bullet, &start, &event->vec, 0);
     shot_tracks_add(item->type, bullet, &start, &event->vec, event->tick);
@@ -126,6 +153,8 @@ static void event_shot(const Event *event)
     last_tick = event->tick;
     if (!first)
         return;
+    if (gun.rules.view_recoil > 0.0f && sound_is_recent(event))
+        view_recoil(item, gun.rules.view_recoil);
     if (gun_event(event, event->attach_type, "fire", "muzzle"))
         return;
     getrandomvector3d((float *)&velocity, CASING_SPEED, 0.0f);
@@ -455,7 +484,9 @@ void client_eventsimulation(void)
         case EVENT_SOUND:
             if (sound_is_recent(event)) {
                 /* The server names the magazine sound of the base for every gun, with a lower pitch when the magazine goes out. */
-                const int gun = event->param == sr_data_soundlist.magazine ? item_mods_reload_gun(&event->pos) : -1;
+                const int gun = event->param == sr_data_soundlist.magazine && event->sound_b > DETACH_PITCH && event->sound_b < ATTACH_PITCH
+                                    ? item_mods_reload_gun(&event->pos)
+                                    : -1;
 
                 if (gun < 0 || !gun_event(event, gun, event->sound_b < UNLOAD_PITCH ? "unload" : "load", "magazine"))
                     createsound(event->param, &event->pos, NULL, event->sound_a, event->sound_b);

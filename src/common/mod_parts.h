@@ -53,6 +53,10 @@ typedef struct ModGun {
     char reload_cancel[GUN_EVENTS_SIZE]; /* a list of events */
     int show_ammo;
     char loaded_text[GUN_TEXT_SIZE], empty_text[GUN_TEXT_SIZE]; /* empty: no text. mod_gun_texts gives the usual ones */
+    float view_recoil;       /* degrees */
+    float zoom;              /* while the player aims. 1 is the view of a player that walks */
+    float zoom_spread_scale;
+    char zoom_overlay[MOD_REF_SIZE]; /* a texture */
 } ModGun;
 
 /* Say what is wrong with the keys of a gun. Return 1 with a text in "why", or 0. "ammo" is the key "ammo" of the item. */
@@ -76,11 +80,10 @@ typedef struct ModDrive {
 
 /* The rows. The number in the brackets lets each type count them. */
 extern const ModKey mod_part_sale[2];
-extern const ModKey mod_part_gun[26];
+extern const ModKey mod_part_gun[30];
 extern const ModKey mod_part_wheel[5];
 extern const ModKey mod_part_drive[1];
 extern const ModKey mod_part_look[2];
-extern const ModKey mod_part_mount[1];
 extern const ModKey mod_part_event[1];
 
 #define MOD_COUNT(rows) ((int)(sizeof(rows) / sizeof(rows)[0]))

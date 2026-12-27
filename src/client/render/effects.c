@@ -4,6 +4,7 @@
  */
 #include "render/sprites.h"
 
+#include "attachments.h"
 #include "client.h"
 #include "sr_runtime.h"
 #include "textures/opengl.h"
@@ -118,8 +119,10 @@ void __cdecl tiremark_render(void)
 /* The muzzle, moved back along the barrel by a distance. */
 static void flash_place(vec3 *place, const Item *gun, float back)
 {
-    const vec3 *muzzle = &sr_data_itemtype[gun->type].muzzle;
+    GunValues values;
+    const vec3 *muzzle = &values.muzzle;
 
+    gun_now((int)(gun - sr_view_item), &values);
     scaleaddvectors(place, &gun->pos, &gun->rot[0], muzzle->x);
     scaleaddvectors(place, place, &gun->rot[1], muzzle->y);
     scaleaddvectors(place, place, &gun->rot[2], muzzle->z + back);

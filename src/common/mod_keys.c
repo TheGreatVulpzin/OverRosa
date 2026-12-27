@@ -157,6 +157,141 @@ static int read_list(const ModKey *key, char *out, const char *value)
     return 1;
 }
 
+static int is_number(const ModKey *key)
+{
+    return key->kind == MOD_KEY_NUMBER || key->kind == MOD_KEY_WHOLE || key->kind == MOD_KEY_TIME;
+}
+
+const ModKey *mod_key_changed(const ModKey *key, const char *part, char *op)
+{
+    /* The family attachment.gun.<key> names the rows gun.<key>. */
+    const char *start = strchr(key->name, '.') + 1;
+    const size_t before = (size_t)(strchr(start, '<') - start);
+    size_t n = strlen(part);
+    char name[MOD_NAME_SIZE];
+    int k;
+
+    *op = '=';
+    if (n > 0 && strchr("*+-", part[n - 1]) != NULL)
+        *op = part[--n];
+    if (before + n >= sizeof name)
+        return NULL;
+    memcpy(name, start, before);
+    memcpy(name + before, part, n);
+    name[before + n] = 0;
+    for (k = 0; k < key->change_count; k++)
+        if (mod_name_equal(key->changes[k].name, name))
+            return &key->changes[k];
+    return NULL;
+}
+
+/* The unit of the number after an operator. */
+static ModUnit operand_unit(const ModKey *key, char op)
+{
+    return op == '*' ? MOD_UNIT_NONE : key->kind == MOD_KEY_TIME ? MOD_UNIT_TIME : key->unit;
+}
+
+static void unknown_change(const ModKey *key, const char *name, const char *part, char *why, size_t why_size)
+{
+    const size_t length = strlen(name) - strlen(part);
+    char full[MOD_NAME_SIZE * 2];
+    MessageMatch match;
+    int k;
+
+    message_match_start(&match, name);
+    for (k = 0; k < key->change_count; k++) {
+        if ((key->changes[k].flags & MOD_KEY_FIXED) != 0)
+            continue;
+        snprintf(full, sizeof full, "%.*s%s", (int)length, name, strchr(key->changes[k].name, '.') + 1);
+        message_match_add(&match, full);
+    }
+    message_name(why, why_size, "unknown key", name, &match);
+}
+
+static int read_change(const ModKey *key, ModChanges *changes, const char *name, const char *part, const char *value, char *why, size_t why_size)
+{
+    double scratch[MOD_CHANGE_GROUP / sizeof(double)];
+    char op;
+    const ModKey *row = mod_key_changed(key, part, &op);
+    ModKey open;
+    double number;
+    int i;
+
+    if (row == NULL) {
+        unknown_change(key, name, part, why, why_size);
+        return 0;
+    }
+    if ((row->flags & MOD_KEY_FIXED) != 0) {
+        snprintf(why, why_size, "%s: this key cannot be changed here", name);
+        return 0;
+    }
+    if (op != '=' && !is_number(row)) {
+        snprintf(why, why_size, "%.*s: %c= requires a number", (int)strlen(name) - 1, name, op);
+        return 0;
+    }
+    if (op != '=' && !mod_read_number(value, operand_unit(row, op), -MOD_NUMBER_MAX, MOD_NUMBER_MAX, &number)) {
+        message_value(why, why_size, name, value, "a number");
+        return 0;
+    }
+    if (op == '=' && (row->offset + row->size > sizeof scratch ||
+                      !mod_key_read((key->flags & MOD_KEY_OPEN) != 0 ? mod_key_open(row, &open) : row, scratch, name, "", value, why, why_size)))
+        return 0;
+    for (i = 0; i < changes->count && (changes->list[i].key != row || changes->list[i].op != op); i++)
+        ;
+    if (i == MOD_CHANGES_MAX) {
+        snprintf(why, why_size, "too many changes (max %d)", MOD_CHANGES_MAX);
+        return 0;
+    }
+    if (strlen(value) >= sizeof changes->list[i].value)
+        return 0;
+    if (i == changes->count)
+        changes->count++;
+    changes->list[i].key = row;
+    changes->list[i].op = op;
+    strcpy(changes->list[i].value, value);
+    return 1;
+}
+
+static void change_number(const ModKey *row, char op, const char *value, void *field)
+{
+    double now = row->kind == MOD_KEY_NUMBER ? *(float *)field : *(int *)field, by;
+
+    if (!mod_read_number(value, operand_unit(row, op), -MOD_NUMBER_MAX, MOD_NUMBER_MAX, &by))
+        return;
+    now = op == '*' ? now * by : op == '+' ? now + by : now - by;
+    now = now < row->min ? row->min : now > row->max ? row->max : now;
+    if (row->kind == MOD_KEY_NUMBER)
+        *(float *)field = (float)now;
+    else
+        *(int *)field = (int)floor(now + 0.5);
+}
+
+void mod_changes_apply(const ModChanges *changes, char op, void *group, const char *mod, int unsafe)
+{
+    int i;
+
+    for (i = 0; i < changes->count; i++) {
+        const ModChange *c = &changes->list[i];
+        const ModKey *row = c->key;
+        ModKey open;
+        char full[MOD_REF_SIZE], why[MESSAGE_SIZE];
+
+        if (c->op != op)
+            continue;
+        if (unsafe)
+            row = mod_key_open(row, &open);
+        if (op != '=') {
+            change_number(row, op, c->value, (char *)group + row->offset);
+            continue;
+        }
+        snprintf(full, sizeof full, "%s", c->value);
+        /* The group is of another mod, so its names need the id. */
+        if (row->target != MOD_TARGET_NONE && strchr(c->value, ':') == NULL && !mod_name_equal(c->value, MOD_NONE))
+            snprintf(full, sizeof full, "%s:%s", mod, c->value);
+        mod_key_read(row, group, row->name, "", full, why, sizeof why);
+    }
+}
+
 static int read_value(const ModKey *key, void *field, const char *name, const char *part, const char *value, char *why, size_t why_size)
 {
     double v;
@@ -223,6 +358,8 @@ static int read_value(const ModKey *key, void *field, const char *name, const ch
         if (strlen(value) >= key->size || !mod_ref_ok(value))
             return 0;
         break;
+    case MOD_KEY_CHANGE:
+        return read_change(key, field, name, part, value, why, why_size);
     case MOD_KEY_CUSTOM:
         return key->read(field, name, part, value, why, why_size);
     }
@@ -230,11 +367,43 @@ static int read_value(const ModKey *key, void *field, const char *name, const ch
     return 1;
 }
 
+/* The thing of a list with the name "part". A new name makes a new thing. Return NULL with a text in "why" for a wrong name or a full list. */
+static void *list_thing(const ModList *list, char *group, const char *family, const char *name, const char *part, char *why, size_t why_size)
+{
+    int *count = (int *)(void *)(group + list->count), i;
+    char *thing = group + list->first;
+    char expected[96];
+
+    if (!mod_word_ok(part, MOD_WORD_SIZE)) {
+        snprintf(expected, sizeof expected, "%s with letters, digits and _ (max %d)", family, MOD_WORD_SIZE - 1);
+        message_invalid(why, why_size, "key", name, expected);
+        return NULL;
+    }
+    for (i = 0; i < *count; i++, thing += list->step)
+        if (mod_name_equal(thing, part))
+            return thing;
+    if (*count >= list->max) {
+        snprintf(why, why_size, "too many %s (max %d)", list->what, list->max);
+        return NULL;
+    }
+    ++*count;
+    memset(thing, 0, list->step);
+    strcpy(thing, part);
+    if (list->start != NULL)
+        list->start(thing);
+    return thing;
+}
+
 int mod_key_read(const ModKey *key, void *group, const char *name, const char *part, const char *value, char *why, size_t why_size)
 {
     char expected[MESSAGE_SIZE];
 
     why[0] = 0;
+    if (key->list != NULL) {
+        group = list_thing(key->list, group, key->name, name, part, why, why_size);
+        if (group == NULL)
+            return 0;
+    }
     if (read_value(key, (char *)group + key->offset, name, part, value, why, why_size))
         return 1;
     if (why[0] == 0) {
@@ -246,6 +415,11 @@ int mod_key_read(const ModKey *key, void *group, const char *name, const char *p
 
 const ModKey *mod_key_open(const ModKey *key, ModKey *room)
 {
+    if (key->kind == MOD_KEY_CHANGE) {
+        *room = *key;
+        room->flags |= MOD_KEY_OPEN;
+        return room;
+    }
     if ((key->flags & MOD_KEY_PLAY) == 0)
         return key;
     *room = *key;
@@ -318,7 +492,7 @@ void mod_key_expected(const ModKey *key, char *out, size_t size)
         }
         break;
     case MOD_KEY_POINT:
-        snprintf(out, size, "the name of a point");
+        snprintf(out, size, "%s", key->expected != NULL ? key->expected : "the name of a point");
         break;
     case MOD_KEY_FILE:
         used = (size_t)snprintf(out, size, "%s", MESSAGE_EXPECT_FILE);
@@ -331,6 +505,7 @@ void mod_key_expected(const ModKey *key, char *out, size_t size)
     case MOD_KEY_NAMES:
         snprintf(out, size, "1 to %d %s names with commas between them, or none", (int)key->max, what);
         break;
+    case MOD_KEY_CHANGE:
     case MOD_KEY_CUSTOM:
         snprintf(out, size, "%s", key->expected != NULL ? key->expected : "another value");
         break;
@@ -339,7 +514,7 @@ void mod_key_expected(const ModKey *key, char *out, size_t size)
 
 const char *mod_key_kind_name(ModKeyKind kind)
 {
-    static const char *const names[] = {"number", "whole number", "time", "3 numbers", "yes, no", "choice", "words", "text", "point", "file", "name", "names", "own form"};
+    static const char *const names[] = {"number", "whole number", "time", "3 numbers", "yes, no", "choice", "words", "text", "point", "file", "name", "names", "change", "own form"};
 
     return names[kind];
 }
@@ -395,6 +570,9 @@ static int family_match(const char *family, const char *name, char *part, size_t
         n = part_size - 1;
     memcpy(part, name + before, n);
     part[n] = 0;
+    /* <event>_effect does not take attachment.fire_effect: a dot belongs to the family. */
+    if (before == 0 && strchr(part, '.') != NULL)
+        return 0;
     if (strncmp(open, "<n>", 3) == 0)
         for (i = 0; i < n; i++)
             if (part[i] < '0' || part[i] > '9')

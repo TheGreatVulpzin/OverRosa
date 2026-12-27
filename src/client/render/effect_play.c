@@ -12,6 +12,7 @@
 
 #include "asset_core.h"
 #include "asset_registry.h"
+#include "attachments.h"
 #include "audio/sound_create.h"
 #include "client.h"
 #include "collide.h"
@@ -200,9 +201,15 @@ unsigned effects_particles(void)
 static vec3 start_point(const EffectSource *source, const char *at)
 {
     const char *name = at != NULL && at[0] != 0 ? at : source->point;
-    const float *place = name != NULL ? entity_look_point(source->look, name) : NULL;
+    const float *place = NULL;
+    float room[3];
     vec3 out = {0.0f, 0.0f, 0.0f};
 
+    /* The pieces of a gun move its points. */
+    if (name != NULL && source->entity == WIRE_LOOK_ITEM && (unsigned)source->index < SR_ITEM_CAPACITY)
+        place = item_look_point(source->index, name, room);
+    if (name != NULL && place == NULL)
+        place = entity_look_point(source->look, name);
     if (place != NULL)
         out = (vec3){place[0], place[1], place[2]};
     return out;

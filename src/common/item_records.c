@@ -24,6 +24,8 @@ static const ModKey own[] = {
     {"keep_when_empty", MOD_KEY_YES_NO, MOD_UNIT_NONE, FIELD(keep_when_empty), .standard = "no", .flags = MOD_KEY_SERVER,
      .help = "An item with no use left stays, and an action with consume=yes fails. With no the item goes away"},
     {"fits_in", MOD_KEY_NAMES, MOD_UNIT_NONE, FIELD(fits_in), .max = ITEM_FITS_MAX, .target = MOD_TARGET_ITEM, .help = "The items that this item goes into"},
+    {"fits_mount", MOD_KEY_POINT, MOD_UNIT_NONE, FIELD(fits_mount), .standard = MOUNT_MAGAZINE, .expected = "the name of a mount",
+     .help = "The mount that it goes on, on each item of fits_in"},
 };
 
 static const ModKeyGroup groups[] = {
@@ -31,7 +33,8 @@ static const ModKeyGroup groups[] = {
     MOD_PART(mod_part_gun, ItemRecord, gun),
     MOD_PART(mod_part_look, ItemRecord, look),
     MOD_PART(mod_part_event, ItemRecord, look),
-    MOD_PART(mod_part_mount, ItemRecord, look),
+    MOD_PART(mod_part_mount, ItemRecord, mounts),
+    MOD_PART(mod_part_attachment, ItemRecord, attachment),
     MOD_PART(mod_part_sale, ItemRecord, sale),
 };
 
@@ -58,8 +61,13 @@ static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
         snprintf(why, why_size, "keep_when_empty: requires ammo");
         return 0;
     }
-    if (!entity_look_check(&r->look, ITEM_EVENTS, why, why_size))
+    if (!entity_look_check(&r->look, ITEM_EVENTS, why, why_size) || !mod_attachment_check(&r->attachment, ITEM_OWN_EVENTS, why, why_size))
         return 0;
+    /* The mount of the magazine is there with no key. */
+    if (r->mounts.count == MOUNTS_MAX && mod_mount_find(&r->mounts, MOUNT_MAGAZINE) == NULL) {
+        snprintf(why, why_size, "too many mounts (max %d with mount.magazine)", MOUNTS_MAX);
+        return 0;
+    }
     if (r->title[0] == 0)
         snprintf(r->title, sizeof r->title, "%.*s", MOD_TITLE_SIZE - 1, r->name);
     return 1;

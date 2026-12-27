@@ -54,7 +54,7 @@ static void start_record(Reader *r)
         const ModKey *key = mod_key_at(r->type, k, &base);
         char why[MESSAGE_SIZE];
 
-        if (key->standard != NULL)
+        if (key->standard != NULL && key->list == NULL)
             mod_key_read(key, r->record + base, key->name, "", key->standard, why, sizeof why);
     }
 }

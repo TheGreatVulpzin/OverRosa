@@ -256,8 +256,9 @@ Section 5 of `docs/mod-design.md` has the rules. These keys work with each actio
 | `teleport` | `destination` | Moves the target |
 | `message` | none | Shows only the `message` |
 | `freeze` | `time` | The target cannot move |
-| `attach` | `joint` | Fixes self to the thing that it hit |
-| `detach` | `mount` | Gives an attachment back |
+| `attach` | `mount`, `entity` | Puts self on a mount of the target. With `entity` it is a new item. For a player it is the thing in the hands |
+| `attach` | `joint` | With no `mount`, fixes self to the thing that it hit. Not built |
+| `detach` | `mount` | Gives an attachment back: to an empty hand, or to the ground. With no `target` it is a mount of self |
 | `trigger` | `entity`, `event` | Starts an event of other things |
 | `set_state` | `state`, `value` | Turns a state on or off |
 | `set_value` | `value.<name>` | Changes a value of the mod |
@@ -777,7 +778,7 @@ On: item.
 | `gun.moving_spread_scale` | 0..10 | The spread of a player that moves |
 | `gun.recoil` | 0..1000 | The push on the gun. 1 is normal, and 100 throws the player over. One shot gives the gun at most 300 m/s |
 | `gun.recoil_up`, `gun.recoil_side` | 0..1000 | How much the push turns the muzzle up, and to a random side |
-| `gun.view_recoil` | 0..10 | The part of the push that moves the view |
+| `gun.view_recoil` | 0..10 | How many degrees the view of the shooter goes up with each shot, and up to half of that to one side. The default is 0 |
 | `gun.ammo_source` | magazine, internal, none | Where the rounds are. `none` never ends. |
 | `gun.capacity` | 1..1000 | The rounds of `internal` |
 | `gun.ammo_item` | name | The item that fills `internal` |
@@ -786,9 +787,9 @@ On: item.
 | `gun.reload_cancel` | list of events | What stops the load. Built: `fire` |
 | `gun.show_ammo` | yes, no | The display shows the number of rounds in the gun, up to 254. The default is `no`, as in the game: a player sees only if the gun is empty |
 | `gun.loaded_text`, `gun.empty_text` | text, 1..23 letters, none | The text under the name of the gun with `gun.show_ammo=no`. The defaults are `+magazine` and `+empty magazine`, or `+ammo` and `+empty ammo` with `internal`. `none` shows no text |
-| `gun.zoom` | 1..16 | The zoom while the player aims |
-| `gun.zoom_spread_scale` | 0..1 | The spread while the player aims |
-| `gun.zoom_overlay` | name of a texture | The picture over the screen while the player aims |
+| `gun.zoom` | 1..16 | How many times larger the player sees while it aims. The default is 2, as in the game |
+| `gun.zoom_spread_scale` | 0..1 | The spread is multiplied by this while the player aims. The default is 1 |
+| `gun.zoom_overlay` | name of a texture | The picture over the screen while the player aims. It is a square with black at its sides, and the player does not see the gun |
 
 ### `mount.`
 
@@ -796,9 +797,12 @@ On: item, vehicle, prop.
 
 | Key | Value | Meaning |
 | --- | --- | --- |
-| `mount.<name>` | 3 numbers, m | A place for a magazine or an attachment. The game uses `mount.magazine` |
+| `mount.<name>` | 3 numbers, m | A place for one magazine or attachment. The game uses `mount.magazine`. An item has up to 8 with that one |
+| `mount.<name>.rotation` | 3 numbers, degrees | How the attachment turns around the right, up and back axes, in this order |
 | `mount.<name>.accepts` | list of names or tags | What fits |
-| `mount.<name>.count` | 1..8 | How many fit |
+| `mount.<name>.item` | name | The item that a new thing has here. It always fits |
+| `mount.<name>.locked` | yes, no | The item cannot come off. The default is no |
+| `mount.<name>.title` | text | The name of the place for a player. No screen shows it now |
 
 ### `attachment.`
 
@@ -806,9 +810,9 @@ On: item.
 
 | Key | Value | Meaning |
 | --- | --- | --- |
-| `attachment.gun.<key>` | as `gun.<key>` | Changes the gun that has this attachment, with `=`, `*=`, `+=` |
-| `attachment.<event>_effect` | effect | The effect of an event of the gun |
-| `attachment.point.<name>` | 3 numbers, m | Moves a point of the gun |
+| `attachment.gun.<key>` | as `gun.<key>` | Changes the gun that has this attachment, with `=`, `*=`, `+=` or `-=`. Up to 16. Not `ammo_source`, `ammo_item`, `show_ammo`, `loaded_text` and `empty_text` |
+| `attachment.<event>_effect` | effect | The effect of an event of the gun. Not for a hit |
+| `attachment.point.<name>` | 3 numbers, m | Moves a point of the gun by this much |
 
 ### `container.`
 

@@ -8,6 +8,7 @@
 #include "input/keyboard.h"
 #include "input/items.h"
 #include "client.h"
+#include "render/scope.h"
 #include <items.h>
 #include "sr_math.h"
 #include "sr_runtime.h"
@@ -43,7 +44,6 @@ enum {
 #define CAR_ZOOM_LIMIT 0.625f
 #define HELI_ZOOM_LIMIT 0.875f
 #define HUMAN_ZOOM_SLOW 0.0625f
-#define HUMAN_ZOOM_RAISED 0.5f
 
 /* Return the first item of the selected hand, or -1 for an empty hand. */
 static int selected_item(const Human *human)
@@ -146,7 +146,7 @@ void getinputs_human(int player_index)
     if (player->move_mode > MOVE_RAISED) player->move_mode = MOVE_RAISED;
     if (player->move_mode == 0) player->zoom_target = 0.0f;
     if (player->move_mode == MOVE_SLOW) player->zoom_target = HUMAN_ZOOM_SLOW;
-    if (player->move_mode == MOVE_RAISED) player->zoom_target = HUMAN_ZOOM_RAISED;
+    if (player->move_mode == MOVE_RAISED) player->zoom_target = scope_zoom(player->human_id);
     player->zoom = (float)(((double)player->zoom_target - player->zoom) * 0.125 * 0.5 + player->zoom);
     sensitivity = (float)(1.0 - player->zoom);
     if (!look_held()) {

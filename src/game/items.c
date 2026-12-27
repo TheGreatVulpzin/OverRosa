@@ -14,6 +14,7 @@
 #include "actions.h"
 #include "events.h"
 #include "gun_rules.h"
+#include "item_mounts.h"
 #include "sr_runtime.h"
 #include "vectors.h"
 
@@ -97,14 +98,23 @@ void item_removebill(int item, int pos)
 }
 
 /* Put child into parent. The item type of the child must fit in the type of the parent. Up
- * to 5 Cash items can go in (into an Open Briefcase), the other types only alone. */
+ * to 5 Cash items can go in (into an Open Briefcase), the other types only alone. A parent with
+ * mounts of a mod holds one item on each of them (item_mounts.h). */
 int linkitemtoitem(int parent, int child)
 {
     Item *p = &sr_items[parent], *c = &sr_items[child];
     int n = p->num_children;
     if (n > 7)
         return 0;
-    if (sr_itemtypes[c->type].fits_in[p->type] == 0)
+    if (item_mount_count(p->type) > 1) {
+        const int mount = item_mount_free(parent, child);
+
+        if (mount == -1)
+            return 0;
+        item_mount_link(parent, child, mount);
+        return 1;
+    }
+    if (!item_mount_takes(p->type, c->type, MAGAZINE_MOUNT))
         return 0;
     if (c->type == ITEM_CASH || c->type == ITEM_CASH_2) {
         if (n >= 5)
@@ -170,6 +180,10 @@ void item_removeitemlink(uint32_t child, uint32_t parent)
             continue;
         }
         p->children[i] = p->children[--p->num_children];
+        /* The children of a parent with mounts stay in the order in which they went in. */
+        if (item_mount_count(p->type) > 1)
+            for (; i < p->num_children; i++)
+                p->children[i] = p->children[i + 1];
         sr_items[child].parent_item = -1;
         createevent_updateitem(child);
         createevent_updateitem(parent);
@@ -233,6 +247,7 @@ uint32_t createitem(int type, const vec3 *pos, const vec3 *vel, const vec3 rot[3
         it->end_pos[1].z = (float)(up * g_yaxis.z + it->end_pos[1].z);
     }
     createevent_updateitem(i);
+    item_mounts_fill((int)i);
     return i;
 }
 
@@ -310,8 +325,11 @@ void deleteitem(int item)
         item_removehumanlink(i, it->parent_human, it->parent_slot);
     while (it->num_children > 0) {
         int c = it->children[--it->num_children];
+        const int piece = item_is_piece(&sr_items[c]);
         sr_items[c].parent_item = -1;
         createevent_updateitem((uint32_t)c);
+        if (piece)
+            deleteitem(c);
     }
     if (it->parent_item != -1)
         item_removeitemlink(i, (uint32_t)it->parent_item);

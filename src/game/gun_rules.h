@@ -27,7 +27,19 @@ typedef struct GunRules {
     int shot_stops_reload;
     int show_ammo;
     char loaded_text[GUN_TEXT_SIZE], empty_text[GUN_TEXT_SIZE];
+    float view_recoil;       /* degrees for each shot */
+    float zoom;
+    float zoom_spread_scale;
+    int zoom_overlay;        /* a texture of the registry, or -1 */
 } GunRules;
+
+/* All that a shot of a gun needs. The pieces of a gun change these values (attachments.h). */
+typedef struct GunValues {
+    GunRules rules;
+    int bullet_type, fire_delay;
+    float bullet_speed, spread;
+    vec3 muzzle;
+} GunValues;
 
 typedef enum BodyPart { PART_HEAD, PART_TORSO, PART_ARM, PART_LEG, PART_VEHICLE, PART_COUNT } BodyPart;
 

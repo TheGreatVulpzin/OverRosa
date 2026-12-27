@@ -78,6 +78,8 @@ Made by `tools/svs_manifest.py`. Do not edit by hand. A shared file changes only
 - `src/common/mod_manifest.h`
 - `src/common/mod_message.c`
 - `src/common/mod_message.h`
+- `src/common/mod_mounts.c`
+- `src/common/mod_mounts.h`
 - `src/common/mod_names.c`
 - `src/common/mod_names.h`
 - `src/common/mod_options.c`
