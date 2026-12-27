@@ -129,42 +129,47 @@ static const ModTable *table_of(const Check *check, ModTarget target)
 /* The name of a thing. The closest name comes from the same mod and, for a name with no prefix, from the game too. */
 static void check_name(const Check *check, const char *key, ModTarget target, const char *ref)
 {
-    /* An entity is an item or a vehicle. */
-    const ModTable *tables[2] = {table_of(check, target == MOD_TARGET_ENTITY ? MOD_TARGET_ITEM : target),
-                                 target == MOD_TARGET_ENTITY ? table_of(check, MOD_TARGET_VEHICLE) : NULL};
+    ModTarget of;
     const char *kind = mod_target_name(target);
     const int prefixed = strchr(ref, ':') != NULL;
     char mod[MOD_NAME_SIZE], name[MOD_NAME_SIZE], full[MESSAGE_NAME_SIZE * 2];
     MessageMatch match;
-    int i, t, base;
+    int i, t, base, known = 0;
 
     if (ref[0] == 0 || mod_name_equal(ref, MOD_NONE) || !mod_ref_split(ref, check->mod, mod, name, sizeof mod))
         return;
     base = mod_name_equal(mod, MOD_GAME);
-    if (base ? mod_game_find(target, name) >= 0 : tables[0] == NULL)
+    if (base && mod_game_find(target, name) >= 0)
         return;
     message_match_start(&match, name);
-    for (t = 0; !base && t < 2 && tables[t] != NULL; t++) {
-        if (mod_table_find(tables[t], mod, name) >= 0)
+    for (t = 0; !base && (of = mod_target_kind(target, t)) != MOD_TARGET_NONE; t++) {
+        const ModTable *table = table_of(check, of);
+
+        if (table == NULL)
+            continue;
+        known = 1;
+        if (mod_table_find(table, mod, name) >= 0)
             return;
-        for (i = 0; i < tables[t]->count; i++) {
-            const char *entry = (const char *)tables[t]->entries + (size_t)i * tables[t]->entry_size;
+        for (i = 0; i < table->count; i++) {
+            const char *entry = (const char *)table->entries + (size_t)i * table->entry_size;
 
             if (mod_name_equal(entry, mod))
-                message_match_add(&match, entry + tables[t]->record_at);
+                message_match_add(&match, entry + table->record_at);
         }
     }
+    if (!base && !known)
+        return;
     if (match.best[0] == 0 && (base || !prefixed)) {
         base = 1;
-        for (t = target == MOD_TARGET_ENTITY ? MOD_TARGET_ITEM : target; t >= 0; t = target == MOD_TARGET_ENTITY && t == MOD_TARGET_ITEM ? MOD_TARGET_VEHICLE : -1)
-            for (i = 0; i < mod_game_count((ModTarget)t); i++)
-                message_match_add(&match, mod_game_name((ModTarget)t, i));
+        for (t = 0; (of = mod_target_kind(target, t)) != MOD_TARGET_NONE; t++)
+            for (i = 0; i < mod_game_count(of); i++)
+                message_match_add(&match, mod_game_name(of, i));
     }
     if (match.best[0] != 0 && (base || prefixed)) {
         snprintf(full, sizeof full, "%s:%s", base ? MOD_GAME : mod, match.best);
         snprintf(match.best, sizeof match.best, "%s", full);
     }
-    snprintf(full, sizeof full, "a section [%s] with type=%s", name, target == MOD_TARGET_ENTITY ? "item or type=vehicle" : kind);
+    snprintf(full, sizeof full, "a section [%s] with type=%s", name, target == MOD_TARGET_ENTITY ? "item, type=vehicle or type=prop" : kind);
     missing(check, key, kind, ref, &match, prefixed ? NULL : full);
 }
 

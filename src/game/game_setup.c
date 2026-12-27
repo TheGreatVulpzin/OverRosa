@@ -24,7 +24,7 @@
 #include "sr_os.h"
 #include "sr_server.h"
 #include "vectors.h"
-#include "vehicle_mods.h"
+#include "prop_mods.h"
 
 #define g_materiallist sr_data_materiallist
 #define g_soundlist sr_data_soundlist
@@ -159,7 +159,7 @@ static void place_city_objects(void)
         pos.z = place->pos[2];
         resetorientation(rot);
         rotateorientation(rot, g_yaxis, place->heading);
-        type = vehicle_mods_find(mod, name);
+        type = object_mods_find(mod, name);
         if (type >= 0) {
             createobject(type, &pos, NULL, rot, 0);
             continue;

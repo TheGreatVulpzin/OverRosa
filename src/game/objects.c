@@ -16,6 +16,7 @@
 #include "events.h"
 #include "objects.h"
 #include "profiler.h"
+#include "props.h"
 #include "sr_math.h"
 #include "sr_os.h"
 #include "sr_runtime.h"
@@ -42,6 +43,10 @@ void applydamageobject(int obj, int damage)
   Object *o = &sr_objects[obj];
   int i;
 
+  if (prop_is(o->type)) {
+    prop_hurt(obj, damage);
+    return;
+  }
   if (o->type == 12 || o->health <= 0)
     return;
   o->health -= damage;
@@ -83,6 +88,7 @@ void objecttimetolive(void)
       if (sr_humans[h].active && sr_humans[h].vehicle_id == i)
         sr_humans[h].vehicle_id = -1;
     }
+    prop_removed(i);
     o->active = 0;
     createevent_updateobject(i, 3, 0, &o->pos, NULL);
   }
@@ -324,6 +330,8 @@ static void object_update(Object *o, int obj)
   if (o->pos.y < -32.0)
     o->health = 0;
   object_vertices(o);
+  if (prop_is_static(o->type))
+    return;
   object_impact(o, obj, imp);
   if (o->state != 2)
     object_drag(o);
@@ -549,6 +557,10 @@ static void object_move(Object *o, int obj)
 {
   int hit = 0;
 
+  if (prop_is_static(o->type)) {
+    o->pos_prev = o->pos;
+    return;
+  }
   if (o->state == 1) {
     sr_zone_begin(objcar);
     objectsimulation_car(obj);
@@ -576,6 +588,7 @@ static void object_move(Object *o, int obj)
 /* Loop 3: the particles of object a against the faces of object b. */
 static void object_contacts(Object *a, int ia)
 {
+  const int fixed = prop_is_static(a->type);
   int j, k;
 
   for (j = 0; j < SR_OBJECT_CAPACITY; j++) {
@@ -586,7 +599,7 @@ static void object_contacts(Object *a, int ia)
     if (!(b->box_min.x <= a->box_max.x && b->box_min.y <= a->box_max.y && b->box_min.z <= a->box_max.z &&
           a->box_min.x <= b->box_max.x && a->box_min.y <= b->box_max.y && a->box_min.z <= b->box_max.z))
       continue;
-    if (a->type == 9 && b->type == 10)
+    if ((a->type == 9 && b->type == 10) || (fixed && prop_is_static(b->type)))
       continue;
     for (k = 0; k < a->num_particles; k++) {
       int p = a->particles[k];

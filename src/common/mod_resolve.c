@@ -1419,9 +1419,13 @@ static void build(Work *w, int number)
 /* Say if a key takes the name of a thing of this type. */
 static int takes_type(const ModKey *row, const char *type)
 {
-    if (row->target == MOD_TARGET_ENTITY)
-        return strcmp(type, mod_target_name(MOD_TARGET_ITEM)) == 0 || strcmp(type, mod_target_name(MOD_TARGET_VEHICLE)) == 0;
-    return strcmp(type, mod_target_name(row->target)) == 0;
+    ModTarget kind;
+    int i;
+
+    for (i = 0; (kind = mod_target_kind(row->target, i)) != MOD_TARGET_NONE; i++)
+        if (strcmp(type, mod_target_name(kind)) == 0)
+            return 1;
+    return 0;
 }
 
 /* Write the names of a group in the place of #<tag>. */

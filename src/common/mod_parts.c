@@ -8,6 +8,7 @@
 #define PHONE(f) offsetof(ModPhone, f), sizeof(((ModPhone *)0)->f)
 #define KEY(f) offsetof(ModLockKey, f), sizeof(((ModLockKey *)0)->f)
 #define MONEY(f) offsetof(ModMoney, f), sizeof(((ModMoney *)0)->f)
+#define DOOR(f) offsetof(ModDoor, f), sizeof(((ModDoor *)0)->f)
 #define WHEEL(f) offsetof(ModWheel, f), sizeof(((ModWheel *)0)->f)
 #define DRIVE(f) offsetof(ModDrive, f), sizeof(((ModDrive *)0)->f)
 
@@ -82,7 +83,7 @@ static const char *const unlock_words[] = {KEY_OWNED, NULL};
 
 const ModKey mod_part_key[1] = {
     {"key.unlocks", MOD_KEY_NAMES, MOD_UNIT_NONE, KEY(unlocks), .max = KEY_UNLOCKS_MAX, .target = MOD_TARGET_ENTITY,
-     .words = unlock_words, .help = "The vehicles and the containers that it opens. owned is the one vehicle that the key came with"},
+     .words = unlock_words, .help = "The vehicles, the doors and the containers that it opens. owned is the one vehicle that the key came with"},
 };
 
 /* A client gets both keys: with no money.value it would refuse the record. */
@@ -112,6 +113,45 @@ int mod_money_problem(ModMoney *money, const ModSeen *seen, int is_gun, int ammo
         snprintf(why, why_size, "money.max_stack_size: requires money.value");
     else if (money->used && (is_gun || ammo > 0))
         snprintf(why, why_size, "%s: cannot be used with money.value", is_gun ? "gun.bullet" : "ammo");
+    else
+        return 0;
+    return 1;
+}
+
+static const char *const direction_words[] = {"both", "front", "back", NULL};
+
+/* The keys that move the door are on the server only, because the clients see the angle in the frame of the prop. */
+const ModKey mod_part_door[8] = {
+    {"door.hinge", MOD_KEY_VEC3, MOD_UNIT_LENGTH, DOOR(hinge), .min = -16, .max = 16,
+     .help = "The place of the hinge, from the center: right, up, back. This key makes the prop a door"},
+    {"door.hinge_axis", MOD_KEY_VEC3, MOD_UNIT_NONE, DOOR(hinge_axis), .min = -1, .max = 1, .standard = "0, 1, 0", .flags = MOD_KEY_SERVER,
+     .help = "The line that the door turns on: right, up, back. 1, 0, 0 is a hatch"},
+    {"door.max_angle", MOD_KEY_NUMBER, MOD_UNIT_ANGLE, DOOR(max_angle), .min = 1, .max = 180, .standard = "90", .flags = MOD_KEY_SERVER,
+     .help = "How many degrees it opens"},
+    {"door.direction", MOD_KEY_CHOICE, MOD_UNIT_NONE, DOOR(direction), .words = direction_words, .standard = "both", .flags = MOD_KEY_SERVER,
+     .help = "The side that it opens to. With both it opens away from the player. The front of a hatch is up"},
+    {"door.speed", MOD_KEY_NUMBER, MOD_UNIT_NONE, DOOR(speed), .min = 1, .max = 720, .standard = "180", .flags = MOD_KEY_SERVER | MOD_KEY_PLAY,
+     .help = "How many degrees it turns in a second"},
+    {"door.spring", MOD_KEY_NUMBER, MOD_UNIT_NONE, DOOR(spring), .min = 0, .max = 10, .flags = MOD_KEY_SERVER | MOD_KEY_PLAY,
+     .help = "The force that closes a door that a player pushed. With 0 it stays where it is"},
+    {"door.close_delay", MOD_KEY_TIME, MOD_UNIT_TIME, DOOR(close_delay), .min = 1, .max = 60 * 60 * 60, .flags = MOD_KEY_SERVER,
+     .help = "The time after which an open door closes by itself. With no key it stays open"},
+    {"door.locked", MOD_KEY_YES_NO, MOD_UNIT_NONE, DOOR(locked), .standard = "no", .flags = MOD_KEY_SERVER,
+     .help = "It starts locked. A key with key.unlocks or action=lock changes it"},
+};
+
+int mod_door_problem(ModDoor *door, const ModSeen *seen, char *why, size_t why_size)
+{
+    const float *axis = door->hinge_axis;
+    const char *key = mod_seen_prefix(seen, "door.");
+
+    door->used = mod_seen(seen, "door.hinge");
+    if (key == NULL)
+        return 0;
+    if (!door->used)
+        snprintf(why, why_size, "%s: requires door.hinge", key);
+    else if (axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2] < 0.01f)
+        snprintf(why, why_size, "door.hinge_axis: invalid value \"0, 0, 0\", expected a direction such as 0, 1, 0");
     else
         return 0;
     return 1;

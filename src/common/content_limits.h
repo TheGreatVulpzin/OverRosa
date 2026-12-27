@@ -16,7 +16,9 @@
 #define CONTENT_ITEM_TYPES_BASE 27
 /* The shop rows and the HUD hold an item type in 8 bits, so the new item types of the records (S3) end at 256. */
 #define CONTENT_ITEM_TYPES_WIRE 256
-#define CONTENT_NEW_ITEM_TYPES (CONTENT_ITEM_TYPES_WIRE - CONTENT_ITEM_TYPES_BASE)
+/* The last number is no type of a mod: the hidden item that holds what is in a chest (item_containers.h). */
+#define CONTENT_ITEM_TYPE_STORAGE (CONTENT_ITEM_TYPES_WIRE - 1)
+#define CONTENT_NEW_ITEM_TYPES (CONTENT_ITEM_TYPE_STORAGE - CONTENT_ITEM_TYPES_BASE)
 
 /* The bullet types. The base game has the numbers below CONTENT_BULLET_TYPES_BASE, and the bullets of the mods follow. */
 #define CONTENT_BULLET_TYPES_BASE 4
@@ -97,7 +99,7 @@ typedef char content_batch_files_check[CONTENT_BATCH_FILES * 65 <= 16 * 1024 ? 1
  * two wide peers. A peer of the original game gets a type of CONTENT_OBJECT_TYPES_BASE or more as type 0. */
 #define CONTENT_OBJECT_TYPES 512
 #define CONTENT_OBJECT_TYPES_BASE 128
-/* The types of the vehicles of the mods are CONTENT_OBJECT_TYPES_BASE plus the place in the catalog. */
+/* The types of the vehicles of the mods are CONTENT_OBJECT_TYPES_BASE plus the place in the catalog. The types of the props come after them. */
 
 /* Humans. The original game holds 512 humans, draws 256 and sends 128 (docs/world-limits.md). The native build holds
  * CONTENT_HUMANS. A human index is a 10 bit field in the packets and the value 1023 means "none" there, so the last
@@ -115,8 +117,11 @@ typedef char content_batch_files_check[CONTENT_BATCH_FILES * 65 <= 16 * 1024 ? 1
 /* The models of the vehicle types that the mods add. Each type makes its mesh from its particles, so the models are not in the
  * registry: they have the last slots of the table. */
 #define CONTENT_NEW_VEHICLE_TYPES 64
+#define CONTENT_NEW_PROP_TYPES 128
+#define CONTENT_PROP_TYPES_BASE (CONTENT_OBJECT_TYPES_BASE + CONTENT_NEW_VEHICLE_TYPES)
 #define CONTENT_GAME_VEHICLES 11 /* the vehicles of the game that a patch can change: the object types 0 to 10 */
 #define CONTENT_MODEL_VEHICLE_FIRST (CONTENT_MODEL_REGISTRY_END + CONTENT_HUMAN_MODELS_EXTRA)
+#define CONTENT_MODEL_PROP_FIRST (CONTENT_MODEL_VEHICLE_FIRST + CONTENT_NEW_VEHICLE_TYPES)
 /* The skinned body of the humans (S5c). A body has up to CONTENT_SKIN_PARTS parts, each with a model and a texture. Each of the first
  * CONTENT_SKIN_HUMANS humans has its own copy of the models, because the vertices of a human differ from frame to frame. The slots follow the
  * models of the vehicle types. The textures are shared and follow the textures of the extra humans. */
@@ -129,7 +134,7 @@ typedef char content_batch_files_check[CONTENT_BATCH_FILES * 65 <= 16 * 1024 ? 1
  * There is a texture for each body, part and set. */
 #define CONTENT_SKIN_BODIES 8
 #define CONTENT_SKIN_SETS 8
-#define CONTENT_MODEL_TABLE (CONTENT_MODEL_VEHICLE_FIRST + CONTENT_NEW_VEHICLE_TYPES)
+#define CONTENT_MODEL_TABLE (CONTENT_MODEL_PROP_FIRST + CONTENT_NEW_PROP_TYPES)
 #define CONTENT_MODEL_SKIN_FIRST CONTENT_MODEL_TABLE
 /* A second set of models for each human, after the first sets: the whole body that casts the shadow while the visible body has holes
  * (the head in first person, or the skin under cloth). See skin_body.c. */

@@ -262,7 +262,9 @@ static void test_server_keys(void)
     ModParse parse;
     /* What goes into a container is a rule of the server. A client only draws the container and its lid. */
     static const char *const names[] = {"price", "shop", "traffic", "<event>_action", "keep_when_empty", "slot_size", "container.accepts", "container.rejects",
-                                        "container.condition", "container.max_mass", "container.max_item_length", "container.nesting", "container.locked"};
+                                        "container.condition", "container.max_mass", "container.max_item_length", "container.nesting", "container.locked",
+                                        "health", "door.hinge_axis", "door.max_angle", "door.direction", "door.speed", "door.spring",
+                                        "door.close_delay", "door.locked"};
     int t, k, i, only = 1, number = 0;
 
     for (t = 0; t < mod_type_count(); t++)
@@ -308,7 +310,7 @@ static void test_type_key(void)
                                         !strcmp(issues[0].text, "missing key \"type\""));
     check("a type that is not known",
           read_type(&mod_type_item, items, "[a]\ntype=ship\n", &parse) == 0 && parse.issue_count == 1 &&
-              !strcmp(issues[0].text, "type: invalid value \"ship\", expected item, vehicle, body, bullet, effect or action"));
+              !strcmp(issues[0].text, "type: invalid value \"ship\", expected item, vehicle, prop, body, bullet, effect or action"));
     check("a type that comes twice", read_type(&mod_type_item, items, "[a]\ntype=item\ntype=item\n", &parse) == 0 && parse.issue_count == 1 &&
                                          !strcmp(issues[0].text, "duplicate key \"type\""));
     check("no type of that name", mod_type_find("ship") == NULL && mod_type_at(-1) == NULL && mod_type_at(mod_type_count()) == NULL);

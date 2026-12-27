@@ -9,6 +9,7 @@
 #include "content_limits.h"
 #include "item_catalog.h"
 #include "records_help.h"
+#include "prop_catalog.h"
 #include "vehicle_catalog.h"
 
 static int failures, checks;
@@ -111,6 +112,51 @@ static void test_parts_on_client(void)
     check("a client reads each part", client_items.count == 7 && client_items.issue_count == 0);
     if (client_items.issue_count > 0)
         printf("  %s\n", client_items.issues[0]);
+}
+
+/* A client has no key of the server, and it reads each prop all the same. */
+static void test_props_on_client(void)
+{
+    static PropCatalog props;
+    const ModBuild *build;
+
+    texts[0] = "[crate]\ntype=prop\nmass=9\nsize=1,1,1\nhealth=9\nlifetime=9s\nprice=5\nshop=overrosa:cars\n[rock]\ntype=prop\nstatic=yes\nsize=1,1,1\n"
+               "[door]\ntype=prop\nmass=9\nsize=1,2,0.1\ndoor.hinge=-0.5,0,0\ndoor.hinge_axis=0,1,0\ndoor.max_angle=80\ndoor.spring=1\ndoor.speed=90\n"
+               "door.close_delay=2s\ndoor.direction=back\ndoor.locked=yes\nopen_action=boom\n"
+               "[chest]\ntype=prop\nmass=9\nsize=1,1,1\ncontainer.slots=4\ncontainer.requires_open=yes\ncontainer.locked=yes\ncontainer.accepts=gem\n"
+               "[gem]\n" THING "[pass]\n" THING "key.unlocks=door, chest\n[boom]\ntype=action\naction=remove\ntarget=self\n";
+    texts[1] = "";
+    build = records_build(two, 2, read_text, NULL);
+    check("the props are good", build->count == 7 && build->issues.count == 0);
+    prop_catalog_build(&props, build->client.bytes, build->client.length);
+    check("a client reads each prop", props.count == 4 && props.issue_count == 0);
+    if (props.issue_count > 0)
+        printf("  %s\n", props.issues[0]);
+}
+
+/* The reader says what is wrong with a prop. */
+static void test_wrong_props(void)
+{
+    static const char *const wrong[][2] = {
+        {"size=1,1,1\n", "missing key \"mass\""},
+        {"mass=1\nsize=1,1,1\ndoor.speed=9\n", "door.speed: requires door.hinge"},
+        {"mass=1\nsize=1,1,1\ndoor.hinge=0,0,0\ndoor.hinge_axis=0,0,0\n", "door.hinge_axis: invalid value"},
+        {"mass=1\nsize=1,1,1\ndoor.hinge=0,0,0\nstatic=yes\n", "static: cannot be used with door.hinge"},
+        {"mass=1\nsize=1,1,1\ndoor.hinge=0,0,0\ncontainer.slots=2\n", "container.slots: cannot be used with door.hinge"},
+        {"mass=1\nsize=1,1,1\nfire_effect=none\n", "fire"},
+    };
+    static char text[512];
+    size_t i;
+
+    texts[1] = "";
+    for (i = 0; i < sizeof wrong / sizeof wrong[0]; i++) {
+        const ModBuild *build;
+
+        snprintf(text, sizeof text, "[thing]\ntype=prop\n%s", wrong[i][0]);
+        texts[0] = text;
+        build = records_build(two, 2, read_text, NULL);
+        check(wrong[i][1], build->issues.count == 1 && has(&build->issues, wrong[i][1]));
+    }
 }
 
 /* Two mods with their own mod.ini in the first two texts, and one file each in the others. */
@@ -432,6 +478,8 @@ int main(void)
     test_two_texts();
     test_actions_stay();
     test_parts_on_client();
+    test_props_on_client();
+    test_wrong_props();
     test_unsafe();
     test_wrong_parts();
     test_rooms();

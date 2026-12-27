@@ -15,7 +15,7 @@
 #include "mod_keys.h"
 
 #define LOOK_NAME_SIZE MOD_WORD_SIZE
-#define LOOK_EVENTS_MAX 28
+#define LOOK_EVENTS_MAX 32
 #define LOOK_POINTS_MAX 16
 #define LOOK_POINT_LIMIT 32.0
 
@@ -39,9 +39,12 @@ typedef enum EntityEvent {
     EVENT_RETRIEVE,
     EVENT_OPEN,
     EVENT_CLOSE,
-    EVENT_LOCKED, /* a player tries to open a locked container, or to put a thing in it */
+    EVENT_LOCKED, /* a player tries to open a locked door or container, or to put a thing in it */
     EVENT_RING, /* a phone that someone calls, again for each ring */
     EVENT_DIAL, /* a player types a digit on a phone */
+    /* A prop. It also has use, open, close, locked, store and retrieve. */
+    EVENT_DAMAGE,
+    EVENT_DESTROY,
     /* A bullet, or the gun that fired it. */
     EVENT_HIT,
     EVENT_HIT_WALL,
@@ -52,10 +55,13 @@ typedef enum EntityEvent {
     ENTITY_EVENT_COUNT
 } EntityEvent;
 
-#define ITEM_EVENT_COUNT EVENT_HIT
+#define ITEM_EVENT_COUNT EVENT_DAMAGE
+#define OBJECT_EVENT_COUNT EVENT_HIT /* the events that a thing has itself, and not a bullet */
 #define EVENT_BIT(event) (1u << (event))
 #define ITEM_OWN_EVENTS (EVENT_BIT(ITEM_EVENT_COUNT) - 1u)
-#define ITEM_EVENTS (EVENT_BIT(EVENT_EXPIRE) - 1u)
+#define ITEM_EVENTS (EVENT_BIT(EVENT_EXPIRE) - 1u - EVENT_BIT(EVENT_DAMAGE) - EVENT_BIT(EVENT_DESTROY))
+#define PROP_EVENTS (EVENT_BIT(EVENT_USE) | EVENT_BIT(EVENT_STORE) | EVENT_BIT(EVENT_RETRIEVE) | EVENT_BIT(EVENT_OPEN) | EVENT_BIT(EVENT_CLOSE) | \
+                     EVENT_BIT(EVENT_LOCKED) | EVENT_BIT(EVENT_DAMAGE) | EVENT_BIT(EVENT_DESTROY))
 #define BULLET_EVENTS (EVENT_BIT(ENTITY_EVENT_COUNT) - EVENT_BIT(EVENT_HIT))
 
 const char *entity_event_name(EntityEvent event);

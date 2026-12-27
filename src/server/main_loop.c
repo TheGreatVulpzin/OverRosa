@@ -27,6 +27,7 @@
 #include "options.h"
 #include "particles.h"
 #include "player.h"
+#include "props.h"
 #include "random.h"
 #include "system.h"
 #include "profiler.h"
@@ -92,6 +93,7 @@ static void tick(void)
         humansimulation();
         itemsimulation();
         bondsimulation2();
+        props_tick();
         itemlogic();
         itemtimetolive();
         objecttimetolive();

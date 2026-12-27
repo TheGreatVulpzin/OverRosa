@@ -24,6 +24,7 @@
 #include "item_mounts.h"
 #include "item_parts.h"
 #include "items.h"
+#include "props.h"
 #include "sr_runtime.h"
 #include "sr_server.h"
 #include "vectors.h"
@@ -149,8 +150,7 @@ static void pick_up(Human *hu, int human, int hand)
     for (i = 0; i < MAX_ITEMS; i++) {
         const Item *it = &sr_items[i];
 
-        if (it->active != 0 && it->parent_human == -1 && it->parent_item == -1 &&
-            pointdistanceline(&head->pos, &to, &it->pos) < best) {
+        if (item_is_loose(it) && pointdistanceline(&head->pos, &to, &it->pos) < best) {
             found = i;
             best = pointdistanceline(&head->pos, &to, &it->pos);
         }
@@ -206,10 +206,45 @@ static void unload(Human *hu, int human, int hand)
     }
 }
 
+/* The storage of the open chest that the human looks at, or -1. */
+static int chest_in_view(const Human *hu)
+{
+    const int object = prop_looked_at(hu);
+
+    return object != -1 && prop_storage_is_reachable(object) ? prop_storage(object) : -1;
+}
+
+/* The load key at an open chest. The item of the hand goes in. For an empty hand the client says which item comes out (human_take_stored).
+ * Return 0 when the key does its usual work. */
+static int load_chest(Human *hu, int human, int hand, const Keys *k)
+{
+    const InventorySlot *s = &hu->inventory[hand];
+    const int chest = key_edge(k, BTN_LOAD) && hu->reload_timer == 0 ? chest_in_view(hu) : -1;
+
+    if (chest == -1)
+        return 0;
+    if (s->count == 0)
+        return item_contents_last(chest) != -1;
+    prop_set_user(item_storage_object(&sr_items[chest]), human);
+    if (item_store(chest, s->items[0]))
+        hu->reload_timer = RELOAD_TICKS;
+    return 1;
+}
+
 void human_take_stored(int human, int container, int item)
 {
     Human *hu = &sr_humans[human];
-    const int hand = hu->inventory[0].count > 0 && hu->inventory[0].items[0] == container ? 1 : 0;
+    const int chest = item_storage_object(&sr_items[container]);
+    int hand = hu->inventory[0].count > 0 && hu->inventory[0].items[0] == container ? 1 : 0;
+
+    if (chest != -1) {
+        if (chest_in_view(hu) != container)
+            return;
+        hand = (hu->input_buttons & BTN_HAND) != 0;
+        if (hu->inventory[hand].count > 0)
+            hand ^= 1;
+        prop_set_user(chest, human);
+    }
 
     if ((unsigned)item >= SR_ITEM_CAPACITY || hu->reload_timer > 0 || hu->inventory[hand].count > 0 || sr_items[item].active == 0 ||
         sr_items[item].parent_item != container)
@@ -337,7 +372,7 @@ void human_itemsimulation(int human)
 {
     Human *hu = &sr_humans[human];
     Keys keys;
-    int hand, slot, j, released;
+    int hand, slot, j, released, loads = 0;
 
     if (hu->reload_timer > 0)
         hu->reload_timer--;
@@ -349,10 +384,17 @@ void human_itemsimulation(int human)
         released = 0;
     if (hu->inventory[hand].count == 0)
         reach(hu, &keys);
+    /* With an item in each hand the key loads a gun first. */
+    if (hu->inventory[hand ^ 1].count < 1 || hu->inventory[hand].count < 1)
+        loads = load_chest(hu, human, hand, &keys);
+    if (loads)
+        keys.now &= ~BTN_LOAD;
     if (hu->inventory[hand].count < 1)
         empty_hand(hu, human, hand, &keys, released);
     else
         full_hand(hu, human, hand, &keys);
+    if (!loads && hu->inventory[hand].count > 0 && hu->inventory[hand ^ 1].count > 0)
+        load_chest(hu, human, hand, &keys);
     if (key_edge(&keys, BTN_SWAP))
         swap_hands(hu, human);
     for (slot = 0; slot < NUM_SLOTS; slot++) {

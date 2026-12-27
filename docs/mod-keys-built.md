@@ -74,7 +74,7 @@ An item: a gun, a magazine or a thing for the hands.
 | `container.open_model` | a file name with no space, folder or extension or overrosa:name |  | both | The model of the open container |
 | `container.locked` | yes or no | no | server | It starts locked: nothing goes in or out, and it does not open. action=lock changes it |
 | `phone.number` | a whole number from 0 to 9999 | 0 | both | The number that calls it: 1000 to 9999. 0 gives each phone a number of its own. This key makes the item a phone |
-| `key.unlocks` | 1 to 16 entity names or owned with commas between them, or none |  | both | The vehicles and the containers that it opens. owned is the one vehicle that the key came with |
+| `key.unlocks` | 1 to 16 entity names or owned with commas between them, or none |  | both | The vehicles, the doors and the containers that it opens. owned is the one vehicle that the key came with |
 | `money.value` | a whole number from 0 to 1000000 |  | both | What one piece is worth at the bank. This key makes the item money |
 | `money.max_stack_size` | a whole number from 1 to 255 | 1 | both | How many pieces one item can hold |
 | `price` | a whole number from 0 to 1000000 |  | server | The price in each shop |
@@ -114,6 +114,46 @@ A car, a trailer or a thing that the physics moves.
 | `wheel.mass` | a mass from 4kg to 200kg |  | both | The weight of one wheel |
 | `wheel.radius` | a length from 0.2m to 1m |  | both | The size of a wheel |
 | `wheel.ride_height` | a length from -1m to 1m |  | both | How high the body is |
+| `price` | a whole number from 0 to 1000000 |  | server | The price in each shop |
+| `shop` | 1 to 4 shop names with commas between them, or none |  | server | The shops that sell it |
+
+## type=prop
+
+A thing of the world that is no vehicle and no item: a crate, a door or a chest.
+
+| Key | Value | Standard | Side | What it does |
+| --- | --- | --- | --- | --- |
+| `title` | 1 to 31 printable ASCII characters |  | both | The name that a player sees. With no key it is the name of the section |
+| `mass` | a mass from 0.1kg to 20000kg (open) |  | both | The weight. Only a static prop can have no key |
+| `size` | three numbers x, y, z from 0.1m to 32m | needed | both | The box that is its body: width, height, length |
+| `model` | a file name with no space, folder or extension |  | both | The model. With no key the players see the box |
+| `texture` | a file name with no space, folder or extension |  | both | The picture of the model |
+| `static` | yes or no | no | both | It never moves |
+| `health` | a whole number from 1 to 1000000 |  | server | The damage that it takes before it breaks. With no key it does not break |
+| `lifetime` | a time from 17ms to 86400s |  | both | The time after which it goes away. With no key it stays |
+| `prompt` | 1 to 63 printable ASCII characters |  | both | The text that a player sees near it |
+| `use_distance` | a length from 0.1m to 16m (open) | 2m | both | How near a player that looks at it must be to use it |
+| `door.hinge` | three numbers x, y, z from -16m to 16m |  | both | The place of the hinge, from the center: right, up, back. This key makes the prop a door |
+| `door.hinge_axis` | three numbers x, y, z from -1 to 1 | 0, 1, 0 | server | The line that the door turns on: right, up, back. 1, 0, 0 is a hatch |
+| `door.max_angle` | an angle from 1deg to 180deg | 90 | server | How many degrees it opens |
+| `door.direction` | both, front or back | both | server | The side that it opens to. With both it opens away from the player. The front of a hatch is up |
+| `door.speed` | a number from 1 to 720 (open) | 180 | server | How many degrees it turns in a second |
+| `door.spring` | a number from 0 to 10 (open) |  | server | The force that closes a door that a player pushed. With 0 it stays where it is |
+| `door.close_delay` | a time from 17ms to 3600s |  | server | The time after which an open door closes by itself. With no key it stays open |
+| `door.locked` | yes or no | no | server | It starts locked. A key with key.unlocks or action=lock changes it |
+| `<event>_effect` | effect name, mod:name, overrosa:name or none |  | both | The effect that starts when the event happens |
+| `point.<name>` | three numbers x, y, z from -32m to 32m |  | both | A place on the thing, from its center: right, up, back |
+| `<event>_action` | action name, mod:name or none |  | server | The action that runs when the event happens |
+| `container.slots` | a whole number from 1 to 64 |  | both | How many items it holds. This key makes the item a container |
+| `container.accepts` | 1 to 64 item names with commas between them, or none |  | server | The items that go in. With no key each item does. An item with fits_in goes in too |
+| `container.rejects` | 1 to 64 item names with commas between them, or none |  | server | The items that do not go in. It wins over container.accepts and fits_in |
+| `container.condition` | a condition such as other.empty or other.mass&lt;2kg |  | server | An item goes in only when this is true. self is the container, and other is the item |
+| `container.max_mass` | a mass from 0.001kg to 100000kg |  | server | The most weight of all the items in it together |
+| `container.max_item_length` | a length from 0.001m to 32m |  | server | The longest item that goes in: the largest of the three numbers of its size |
+| `container.nesting` | yes, empty or no | yes | server | If this container goes into another one: always, only with nothing in it, or never |
+| `container.requires_open` | yes or no | no | both | The use key opens and closes it, and items go in and out only while it is open |
+| `container.open_model` | a file name with no space, folder or extension or overrosa:name |  | both | The model of the open container |
+| `container.locked` | yes or no | no | server | It starts locked: nothing goes in or out, and it does not open. action=lock changes it |
 | `price` | a whole number from 0 to 1000000 |  | server | The price in each shop |
 | `shop` | 1 to 4 shop names with commas between them, or none |  | server | The shops that sell it |
 
@@ -222,16 +262,16 @@ Something that happens in the game.
 | `bleed_chance` | a number from 0 to 1 |  | server | The chance that the target bleeds |
 | `stun` | a number from 0 to 100 (open) |  | server | How long the target loses its balance: ticks for each point of damage |
 | `push` | a speed from 0m/s to 100m/s (open) |  | server | The speed that a person gets, away from the place. A heavier thing gets less |
-| `entity` | entity name, mod:name, overrosa:name or none |  | server | The item or the vehicle that it makes, gives, takes or removes |
+| `entity` | entity name, mod:name, overrosa:name or none |  | server | The item, the vehicle or the prop that it makes, gives, takes or removes |
 | `count` | a whole number from 1 to 100 | 1 | server | How many |
 | `speed` | a speed from 0m/s to 1000m/s (open) |  | server | The speed of a thing that it launches |
 | `spread` | a number from 0 to 1 |  | server | How far the direction can change |
 | `mount` | the name of a mount, such as sight |  | server | The mount of the item that takes the piece or gives it back |
-| `value` | on, off or toggle | on | server | Opens or locks the container (on), closes or unlocks it (off), or changes it (toggle) |
+| `value` | on, off or toggle | on | server | Opens or locks the door or the container (on), closes or unlocks it (off), or changes it (toggle) |
 | `time` | a time from 17ms to 3600s |  | server | How long a wait takes |
 | `progress_text` | 1 to 47 printable ASCII characters |  | server | The user sees a bar with this text while the wait runs |
 | `end_condition` | a condition such as on_foot or self.ammo>0 |  | server | The wait also ends when this is true |
-| `cancel_events` | one or more of use, use_release, use2, use2_release, fire, load, unload, pickup, drop, equip, unequip, land, attach, detach, store, retrieve, open, close, locked, ring, dial, hurt, move or death |  | server | What stops the wait: something that happens to the user or to the item. Then next does not run |
+| `cancel_events` | one or more of use, use_release, use2, use2_release, fire, load, unload, pickup, drop, equip, unequip, land, attach, detach, store, retrieve, open, close, locked, ring, dial, damage, destroy, hurt, move or death |  | server | What stops the wait: something that happens to the user or to the item. Then next does not run |
 | `cancel_action` | action name, mod:name, overrosa:name or none |  | server | The action that runs when the wait stops |
 | `cancel_effect` | effect name, mod:name, overrosa:name or none |  | server | What the players see and hear when the wait stops |
 

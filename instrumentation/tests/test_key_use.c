@@ -2,7 +2,8 @@
  * writes it, and nothing happens.
  *
  * The test goes through the table of the keys (mod_keys.h). Each key has a row here with a value, and the section with the value must not give the
- * same thing as the section with no value. An item, a bullet and a vehicle are compared in the tables of the game. A body and an effect are
+ * same thing as the section with no value. An item, a bullet and a vehicle are compared in the tables of the game. A prop also runs
+ * for some ticks. A body and an effect are
  * drawn by the client only, so they are compared in their record. A new key with no row here is an error. */
 #include <direct.h>
 #include <stdint.h>
@@ -26,6 +27,11 @@
 #include "items.h"
 #include "mod_files.h"
 #include "object_types.h"
+#include "objects.h"
+#include "particles.h"
+#include "bonds.h"
+#include "prop_mods.h"
+#include "props.h"
 #include "vehicle_mods.h"
 
 void x87_init(void);
@@ -54,6 +60,9 @@ typedef struct Row {
 #define ROUND "mass=0.01\ndrag=0.004\ncaliber=0.008\nlength=0.03\n"
 #define CAR "parent=overrosa:town\n"
 #define BODY "parent=overrosa:custom\nmass=50\np0=0,0,0,1\np1=1,0,0,1\np2=0,1,0,1\np3=0,0,1,1\nb0=0,1\nb1=0,2\nb2=0,3\nt0=0,1,2,1,0\n"
+#define BOX "mass=20\nsize=1,1,1\n"
+#define GATE BOX "door.hinge=-0.5,0,0\n"
+#define CHEST BOX "container.slots=4\n"
 #define PICTURE "texture=one\n"
 #define PIECE "model=one\n"
 #define HEAL "action=heal\namount=5\n"
@@ -179,6 +188,39 @@ static const Row rows[] = {
     {"vehicle", "wheel.ride_height", CAR, "", "wheel.ride_height=0.3\n"},
     {"vehicle", "price", CAR, "", "price=9\n"},
     {"vehicle", "shop", CAR, "", "shop=toy_store\n"},
+    {"prop", "title", BOX, "", "title=Box\n"},
+    {"prop", "mass", "size=1,1,1\n", "mass=20\n", "mass=50\n"},
+    {"prop", "size", "mass=20\n", "size=1,1,1\n", "size=1,2,1\n"},
+    {"prop", "model", BOX, "", "model=one\n"},
+    {"prop", "texture", BOX, "", "texture=one\n"},
+    {"prop", "static", BOX, "", "static=yes\n"},
+    {"prop", "health", BOX, "", "health=5\n"},
+    {"prop", "lifetime", BOX, "", "lifetime=1s\n"},
+    {"prop", "prompt", BOX, "", "prompt=Look\n"},
+    {"prop", "use_distance", GATE, "", "use_distance=4\n"},
+    {"prop", "door.hinge", BOX, "", "door.hinge=-0.5,0,0\n"},
+    {"prop", "door.hinge_axis", GATE, "", "door.hinge_axis=1,0,0\n"},
+    {"prop", "door.max_angle", GATE, "", "door.max_angle=45\n"},
+    {"prop", "door.direction", GATE, "", "door.direction=back\n"},
+    {"prop", "door.speed", GATE, "", "door.speed=60\n"},
+    {"prop", "door.spring", GATE, "", "door.spring=5\n"},
+    {"prop", "door.close_delay", GATE, "", "door.close_delay=1s\n"},
+    {"prop", "door.locked", GATE, "", "door.locked=yes\n"},
+    {"prop", "<event>_effect", BOX, "", "damage_effect=overrosa:smoke\n"},
+    {"prop", "<event>_action", BOX, "", "damage_action=boom\n"},
+    {"prop", "point.<name>", BOX, "", "point.grip=0,0.1,0\n"},
+    {"prop", "container.slots", BOX, "", "container.slots=2\n"},
+    {"prop", "container.accepts", CHEST, "", "container.accepts=overrosa:ak47\n"},
+    {"prop", "container.rejects", CHEST, "", "container.rejects=overrosa:cash\n"},
+    {"prop", "container.condition", CHEST, "", "container.condition=other.mass>50kg\n"},
+    {"prop", "container.max_mass", CHEST, "", "container.max_mass=1g\n"},
+    {"prop", "container.max_item_length", CHEST, "", "container.max_item_length=1cm\n"},
+    {"prop", "container.nesting", CHEST, "", "container.nesting=no\n"},
+    {"prop", "container.requires_open", CHEST, "", "container.requires_open=yes\n"},
+    {"prop", "container.open_model", CHEST "container.requires_open=yes\n", "", "container.open_model=one\n"},
+    {"prop", "container.locked", CHEST, "", "container.locked=yes\n"},
+    {"prop", "price", BOX, "", "price=9\n"},
+    {"prop", "shop", BOX, "", "shop=toy_store\n"},
     {"body", "model", "", "model=one\n", "model=two\n"},
     {"body", "applies_to", PIECE, "", "applies_to=prop\n"},
     {"body", "default", PIECE, "", "default=yes\n"},
@@ -356,6 +398,69 @@ static void add_parts(Picture *p, int type)
     add_number(p, item_money_most(type));
 }
 
+static void add_place(Picture *p, int ticks)
+{
+    while (ticks-- > 0) {
+        sr_numofbonds = 0;
+        particlesimulation();
+        objectsimulation();
+        bondsimulation2();
+        props_tick();
+        objecttimetolive();
+    }
+    add(p, &sr_objects[0].pos, sizeof sr_objects[0].pos);
+    add_number(p, sr_objects[0].active);
+    add_number(p, sr_objects[0].rpm_net);
+}
+
+/* A player at 3 meters looks at the prop. The prop is opened, closed, pushed and hurt. Then a bag and some bills go in. */
+static void add_prop(Picture *p, int type)
+{
+    static const vec3 pos = {40.0f, 60.0f, 40.0f}, rot[3] = {{1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}};
+    Human *human = &sr_humans[0];
+    int i, storage;
+
+    memset(sr_objects, 0, sizeof sr_objects[0] * 2);
+    memset(sr_particles, 0, sizeof sr_particles[0] * 16);
+    memset(sr_items, 0, sizeof sr_items[0] * 8);
+    memset(human, 0, sizeof *human);
+    human->active = 1;
+    human->health = 100;
+    human->vehicle_id = -1;
+    human->pos = human->bones[2].pos = pos;
+    human->pos.z = human->bones[2].pos.z = 43.5f;
+    memcpy(human->bones[2].rot, rot, sizeof rot);
+    createobject(type, &pos, NULL, rot, 0);
+    add_number(p, prop_looked_at(human));
+    prop_open(0, 1, 0);
+    add_place(p, 20);
+    add_place(p, 100);
+    prop_open(0, 0, 0);
+    add_place(p, 100);
+    for (i = 0; i < 4; i++)
+        sr_particles[sr_objects[0].particles[i]].vel.z += 0.02f;
+    props_tick();
+    add_place(p, 100);
+    applydamageobject(0, 10);
+    add_place(p, 1);
+    storage = prop_storage(0);
+    add_number(p, storage);
+    if (storage == -1)
+        return;
+    add_number(p, prop_is_locked(0));
+    add_number(p, prop_is_open(0));
+    prop_open(0, 0, -1);
+    createitem(ITEM_BRIEFCASE, &pos, NULL, rot);
+    for (i = 0; i < 4; i++)
+        createitem(ITEM_CASH, &pos, NULL, rot);
+    for (i = 0; i < 6; i++)
+        if (i != storage)
+            add_number(p, item_store(storage, i));
+    add_number(p, prop_mods_open_model(type));
+    /* No item of the game is a container with a record, so the rule is compared in the record. */
+    add_number(p, prop_mods_record(type)->container.nesting);
+}
+
 /* The action of an event. A number of an action is only in actions.c, so the name counts. test_actions.c runs them. */
 static void add_action(Picture *p, const EntityLook *look, const char *event)
 {
@@ -440,6 +545,25 @@ static int take(Picture *p, const char *type, const char *common, const char *mo
             add_number(p, vehicle_mods_wheel_texture(number));
             add_number(p, vehicle_mods_traffic_count());
             add_number(p, mod_sale_in(&vehicle_mods_catalog()->entries[0].record.sale, "toy_store"));
+        }
+    } else if (strcmp(type, "prop") == 0) {
+        const int number = CONTENT_PROP_TYPES_BASE;
+
+        vehicle_mods_reload();
+        effect_mods_reload();
+        count = prop_mods_catalog()->count;
+        if (count == 1) {
+            const PropRecord *record = prop_mods_record(number);
+
+            add(p, &sr_objecttypes[number], sizeof sr_objecttypes[number]);
+            add_number(p, prop_mods_model(number));
+            add_number(p, prop_mods_texture(number));
+            add_prop(p, number);
+            add(p, record->prompt, sizeof record->prompt);
+            add_action(p, &record->look, "damage");
+            add_number(p, entity_look_event(&record->look, "damage") != NULL);
+            add_number(p, entity_look_point(&record->look, "grip") != NULL);
+            add_number(p, mod_sale_in(&record->sale, "toy_store"));
         }
     } else if (strcmp(type, "body") == 0) {
         count = body_mods_reload(1);

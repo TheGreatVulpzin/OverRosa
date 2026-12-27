@@ -16,6 +16,8 @@
 #include "events.h"
 #include "gun_rules.h"
 #include "objects.h"
+#include "props.h"
+#include "sr_limits.h"
 #include "sr_os.h"
 #include "area.h"
 #include "sr_runtime.h"
@@ -189,6 +191,8 @@ static void bullet_object_hit(Bullet *b, Hit *hit)
             }
         } else {
             createevent_bullethit(0, 2, &hit->pos, &hit->normal);
+            if ((unsigned)b->owner < SR_MAX_PLAYER)
+                prop_set_user(hit->object, sr_players[b->owner].human_id);
             applydamageobject(hit->object, dmg);
         }
         bullet_push_face(b, hit);

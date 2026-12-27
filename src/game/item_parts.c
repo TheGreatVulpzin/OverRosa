@@ -8,10 +8,11 @@
 #include "items.h"
 #include "sr_runtime.h"
 #include "sr_server.h"
-#include "vehicle_mods.h"
+#include "prop_mods.h"
+#include "props.h"
 
 #define ITEM_TYPES CONTENT_ITEM_TYPES_WIRE
-#define VEHICLE_TYPES SR_OBJECTTYPE_CAPACITY
+#define OBJECT_TYPES SR_OBJECTTYPE_CAPACITY
 #define HANDS 2
 #define PHONE_NUMBERS 9000 /* 1000 to 9999 */
 /* The game gives its phones the numbers with four equal digits. */
@@ -21,12 +22,12 @@
 
 typedef struct Unlocks {
     int owned;
-    int any_vehicle;
-    unsigned char items[ITEM_TYPES], vehicles[VEHICLE_TYPES];
+    int any_object;
+    unsigned char items[ITEM_TYPES], objects[OBJECT_TYPES]; /* a vehicle or a prop */
 } Unlocks;
 
 static Unlocks unlocks[ITEM_CATALOG_PLACES];
-static int vehicle_keys; /* 1: some key opens a type of vehicle */
+static int object_keys; /* 1: some key opens a type of vehicle or prop */
 static int last_number;
 
 static const ItemRecord *record_of(int type)
@@ -41,25 +42,25 @@ static const Unlocks *unlocks_of(int type)
     return record_of(type) != NULL ? &unlocks[mod_type_place(&mod_type_item, type)] : NULL;
 }
 
-/* A name can be the one of an item and the one of a vehicle. The key then opens both. */
+/* A name can be the one of an item and the one of a vehicle or a prop. The key then opens both. */
 static void read_unlocks(Unlocks *u, const char *names, const char *mod)
 {
-    char ref[MOD_REF_SIZE], other[MOD_REF_SIZE], name[MOD_REF_SIZE];
+    char ref[MOD_REF_SIZE];
 
     while (mod_list_next(&names, ref, sizeof ref)) {
-        int item, vehicle;
+        int item, object;
 
         if (mod_name_equal(ref, KEY_OWNED)) {
             u->owned = 1;
             continue;
         }
         item = item_catalog_resolve(item_mods_catalog(), mod, ref);
-        vehicle = mod_ref_split(ref, mod, other, name, sizeof other) ? vehicle_mods_find(other, name) : -1;
+        object = object_mods_resolve(mod, ref);
         if (item >= 0 && item < ITEM_TYPES)
             u->items[item] = 1;
-        if (vehicle >= 0 && vehicle < VEHICLE_TYPES) {
-            u->vehicles[vehicle] = 1;
-            u->any_vehicle = vehicle_keys = 1;
+        if (object >= 0 && object < OBJECT_TYPES) {
+            u->objects[object] = 1;
+            u->any_object = object_keys = 1;
         }
     }
 }
@@ -69,7 +70,7 @@ void item_parts_reload(void)
     int i;
 
     memset(unlocks, 0, sizeof unlocks);
-    vehicle_keys = 0;
+    object_keys = 0;
     for (i = 0; i < ITEM_CATALOG_PLACES; i++) {
         const ItemCatalogEntry *entry = &item_mods_catalog()->entries[i];
 
@@ -148,12 +149,12 @@ void item_keys_tick(void)
 {
     int i;
 
-    for (i = 0; vehicle_keys && i < SR_ITEM_CAPACITY; i++) {
+    for (i = 0; object_keys && i < SR_ITEM_CAPACITY; i++) {
         const Item *it = &sr_items[i];
         const Unlocks *u = it->active != 0 && it->parent_human != -1 ? unlocks_of(it->type) : NULL;
-        const int vehicle = u != NULL && u->any_vehicle ? sr_humans[it->parent_human].vehicle_id : -1;
+        const int vehicle = u != NULL && u->any_object ? sr_humans[it->parent_human].vehicle_id : -1;
 
-        if ((unsigned)vehicle < SR_OBJECT_CAPACITY && (unsigned)sr_objects[vehicle].type < VEHICLE_TYPES && u->vehicles[sr_objects[vehicle].type])
+        if ((unsigned)vehicle < SR_OBJECT_CAPACITY && (unsigned)sr_objects[vehicle].type < OBJECT_TYPES && u->objects[sr_objects[vehicle].type])
             sr_objects[vehicle].key_away = 0;
     }
 }
@@ -163,6 +164,13 @@ int item_key_fits(int key, int container)
     const Unlocks *u = unlocks_of(key);
 
     return u != NULL && (unsigned)container < ITEM_TYPES && u->items[container] && item_is_container(container);
+}
+
+int item_key_opens(int key, int object)
+{
+    const Unlocks *u = unlocks_of(key);
+
+    return u != NULL && (unsigned)object < SR_OBJECT_CAPACITY && u->objects[sr_objects[object].type];
 }
 
 int item_key_use(int item)
@@ -175,9 +183,10 @@ int item_key_use(int item)
         return 0;
     other = &sr_humans[it->parent_human].inventory[it->parent_slot ^ 1];
     target = other->count > 0 ? other->items[0] : -1;
-    if (target == -1 || !item_key_fits(it->type, sr_items[target].type))
-        return 0;
-    return item_container_lock(target, !item_container_is_locked(target));
+    if (target != -1 && item_key_fits(it->type, sr_items[target].type))
+        return item_container_lock(target, !item_container_is_locked(target));
+    target = prop_looked_at(&sr_humans[it->parent_human]);
+    return target != -1 && item_key_opens(it->type, target) && prop_lock(target, !prop_is_locked(target));
 }
 
 /* ---- the money ---- */

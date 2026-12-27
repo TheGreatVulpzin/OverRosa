@@ -42,6 +42,8 @@ int actions_condition_true(const Condition *condition, int human, int self, int 
 
 /* The end of the tick of an item in itemlogic: the events that came since the last one. Return 0 when the item is gone. */
 int actions_item_tick(int item);
+/* An event of a prop. "human" is the user, or -1. It runs now, so call it at the end of the tick. */
+void actions_object_event(int object, EntityEvent event, int human);
 /* The human released the use key. Return 1 when an action of an item took the press, so the release does not pick up what the action threw. */
 int actions_use_released(int human);
 /* One tick of the waits and the repeats. */

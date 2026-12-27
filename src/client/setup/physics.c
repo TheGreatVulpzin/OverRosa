@@ -10,6 +10,7 @@
 #include "items.h"
 #include "objects.h"
 #include "particles.h"
+#include "props.h"
 #include "sr_runtime.h"
 #include "render/cityobjects.h"
 #include "setup/ab_switch.h"
@@ -42,6 +43,7 @@ void physicssimulation(void)
         bondsimulation2_reference();
     else
         bondsimulation2();
+    props_tick();
     frame_log_zone_end(17);
     frame_log_zone_begin(18);
     itemlogic();

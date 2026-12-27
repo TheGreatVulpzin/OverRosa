@@ -98,6 +98,10 @@ Made by `tools/svs_manifest.py`. Do not edit by hand. A shared file changes only
 - `src/common/name_rules.c`
 - `src/common/offer.c`
 - `src/common/offer.h`
+- `src/common/prop_catalog.c`
+- `src/common/prop_catalog.h`
+- `src/common/prop_records.c`
+- `src/common/prop_records.h`
 - `src/common/sha256.c`
 - `src/common/sha256.h`
 - `src/common/utf8.c`

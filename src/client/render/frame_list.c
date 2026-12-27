@@ -27,6 +27,8 @@
 #include "textures/vehicle_models.h"
 #include "sr_runtime.h"
 #include "util.h"
+#include "prop_mods.h"
+#include "props.h"
 #include "vehicle_mods.h"
 #include "vectors.h"
 #include "render/world_view.h"
@@ -285,6 +287,12 @@ static void add_objects(void)
             body = vehicle_mods_model(object->type);
         if (vehicle_mods_texture(object->type) >= 0)
             paint = vehicle_mods_texture(object->type);
+        if (prop_mods_model(object->type) >= 0)
+            body = prop_mods_model(object->type);
+        if (prop_mods_open_model(object->type) >= 0 && prop_is_open(i))
+            body = prop_mods_open_model(object->type);
+        if (prop_mods_texture(object->type) >= 0)
+            paint = prop_mods_texture(object->type);
 
         /* A look of the server (slice S2b): a model and a texture from the registries. */
         if (scene_look_find(WIRE_LOOK_OBJECT, i, &look_model, &look_texture)) {
@@ -358,7 +366,7 @@ static int item_shows(const Item *item, int scoped)
 {
     const Item *parent;
 
-    if (item->active == 0)
+    if (item->active == 0 || item->type == CONTENT_ITEM_TYPE_STORAGE)
         return 0;
     if (scoped != -1 && item_root(item)->parent_human == scoped && item_root(item)->parent_slot == 0)
         return 0;

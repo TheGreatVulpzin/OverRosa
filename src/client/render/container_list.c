@@ -1,4 +1,4 @@
-/* The list of what is in the container of the right hand. See container_list.h. */
+/* The list of what is in the container of the right hand or in the chest in view. See container_list.h. */
 #include "render/container_list.h"
 
 #include "client.h"
@@ -6,6 +6,7 @@
 #include "input/mouse.h"
 #include "item_containers.h"
 #include "player_actions.h"
+#include "props.h"
 #include "render/text.h"
 #include "sr_runtime.h"
 
@@ -25,8 +26,14 @@ int container_list_shown(int player)
     const Player *p = &sr_players[player];
     const Human *human = p->human_id >= 0 && p->human_id < SR_HUMAN_CAPACITY ? &sr_humans[p->human_id] : NULL;
     const int item = human != NULL && human->inventory[0].count > 0 && human->vehicle_id == -1 ? human->inventory[0].items[0] : -1;
+    const int object = human != NULL ? prop_looked_at(human) : -1;
     int first;
 
+    if (object != -1 && prop_storage_is_reachable(object)) {
+        const int chest = prop_storage(object);
+
+        return chest != -1 && item_contents_list(chest, &first, 1) > 0 ? chest : -1;
+    }
     if (item < 0 || item >= SR_ITEM_CAPACITY || !item_is_container(sr_items[item].type) || !item_container_is_reachable(item) ||
         (p->hud_inventory[0].items[0] >> HUD_STATE_SHIFT) == CONTAINER_HUD_LOCKED)
         return -1;
@@ -56,16 +63,19 @@ int container_list_input(int player)
 {
     InputMouse *mouse = &cl_data_input_mouse;
     const int container = container_list_shown(player);
+    const int chest = container != -1 && item_storage_object(&sr_items[container]) != -1;
+    const int other = action_held(ACTION_OTHER_HAND) != 0;
     int list[CONTAINER_SLOTS_MAX], count;
 
-    if (container == -1 || action_held(ACTION_OTHER_HAND))
+    if (container == -1 || (other && !chest))
         return 0;
     count = read_list(container, list);
     place += mouse->wheel_down - mouse->wheel_up;
     mouse->wheel_down = mouse->wheel_up = 0;
     place = place < 0 ? 0 : place >= count ? count - 1 : place;
     chosen = list[place];
-    if (action_pressed(ACTION_RELOAD) && sr_humans[sr_players[player].human_id].inventory[1].count == 0)
+    /* An item comes out of a container into the left hand, and out of a chest into the hand that the keys use. */
+    if (action_pressed(ACTION_RELOAD) && sr_humans[sr_players[player].human_id].inventory[chest ? other : 1].count == 0)
         player_addaction_item(player, container, chosen);
     return 1;
 }

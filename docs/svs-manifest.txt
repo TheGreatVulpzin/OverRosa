@@ -79,6 +79,10 @@ common/mod_types.c
 common/name_rules.c
 common/offer.c
 common/offer.h
+common/prop_catalog.c
+common/prop_catalog.h
+common/prop_records.c
+common/prop_records.h
 common/sha256.c
 common/sha256.h
 common/utf8.c

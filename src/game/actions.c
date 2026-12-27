@@ -20,6 +20,8 @@
 #include "mod_files.h"
 #include "object_types.h"
 #include "objects.h"
+#include "prop_mods.h"
+#include "props.h"
 #include "random.h"
 #include "sr_os.h"
 #include "sr_runtime.h"
@@ -48,6 +50,7 @@
 #define ITEM_REACH 0.5f      /* how near the line of sight a loose item must be */
 #define SPAWN_AHEAD 1.0f
 #define VEHICLE_ROOM 0.5f    /* the space under a new vehicle and between two of them */
+#define PROP_ROOM 0.05f
 #define GROUND_REACH 12.0f
 
 typedef enum ThingKind { THING_PLACE, THING_HUMAN, THING_ITEM, THING_OBJECT, THING_PLAYER } ThingKind;
@@ -62,8 +65,7 @@ typedef struct Thing {
 
 typedef struct Context {
     int player, human; /* the user, or -1 */
-    int item;          /* self, or -1 for a bullet */
-    unsigned life;
+    Thing self;        /* an item or a prop. A bullet has none, and then it is THING_PLACE */
     Thing other;       /* THING_PLACE when it hit nothing, or only a wall */
     Thing aimed;       /* the aim of the first run. A repeat stays on it */
     int has_aimed;
@@ -116,9 +118,11 @@ static Action actions[ACTION_MAX];
 static int action_count;
 /* The action of each event of each type. */
 static short item_actions[SR_ITEMTYPE_CAPACITY][ENTITY_EVENT_COUNT];
+static short prop_actions[CONTENT_NEW_PROP_TYPES][OBJECT_EVENT_COUNT];
 static short bullet_actions[BULLET_CATALOG_PLACES + 1][ENTITY_EVENT_COUNT];
 /* The effects that the server shows. The client plays the ones of a shot, a load and a hit by itself, from the events of the game. */
 static short item_effects[SR_ITEMTYPE_CAPACITY][ENTITY_EVENT_COUNT];
+static short prop_effects[CONTENT_NEW_PROP_TYPES][OBJECT_EVENT_COUNT];
 static short bullet_effects[BULLET_CATALOG_PLACES + 1][ENTITY_EVENT_COUNT];
 static unsigned char keeps_when_empty[SR_ITEMTYPE_CAPACITY];
 static unsigned char use_taken[SR_HUMAN_CAPACITY]; /* an action took the press of the use key */
@@ -160,13 +164,6 @@ static int read_cancels(const char *words)
     return bits;
 }
 
-static int find_vehicle(const char *mod, const char *ref)
-{
-    char other[MOD_NAME_SIZE], name[MOD_NAME_SIZE];
-
-    return mod_ref_split(ref, mod, other, name, sizeof other) ? vehicle_mods_find(other, name) : NOT_SET;
-}
-
 static void read_action(Action *a, const ModTable *table, const char *mod, const ActionRecord *r, int unsafe)
 {
     a->used = 1;
@@ -181,7 +178,7 @@ static void read_action(Action *a, const ModTable *table, const char *mod, const
     a->fail_effect = effect_mods_find(mod, r->fail_effect);
     a->cancel_effect = effect_mods_find(mod, r->cancel_effect);
     a->item_type = r->entity[0] != 0 ? item_catalog_resolve(item_mods_catalog(), mod, r->entity) : NOT_SET;
-    a->object_type = r->entity[0] != 0 && a->item_type < 0 ? find_vehicle(mod, r->entity) : NOT_SET;
+    a->object_type = r->entity[0] != 0 && a->item_type < 0 ? object_mods_resolve(mod, r->entity) : NOT_SET;
     a->cancels = read_cancels(r->cancel_events);
 }
 
@@ -191,11 +188,11 @@ static int client_plays(EntityEvent event)
     return event == EVENT_FIRE || event == EVENT_LOAD || event == EVENT_UNLOAD || (event >= EVENT_HIT && event < EVENT_EXPIRE);
 }
 
-static void read_events(const ModTable *table, const char *mod, const EntityLook *look, short *action_row, short *effect_row)
+static void read_events(const ModTable *table, const char *mod, const EntityLook *look, short *action_row, short *effect_row, int count)
 {
     int e;
 
-    for (e = 0; e < ENTITY_EVENT_COUNT; e++) {
+    for (e = 0; e < count; e++) {
         const char *name = entity_event_name((EntityEvent)e);
 
         action_row[e] = (short)find_action(table, mod, entity_look_action(look, name));
@@ -223,6 +220,8 @@ int actions_reload(void)
     memset(use_taken, 0, sizeof use_taken);
     /* All bytes at 0xff is NOT_SET. */
     memset(item_actions, 0xff, sizeof item_actions);
+    memset(prop_actions, 0xff, sizeof prop_actions);
+    memset(prop_effects, 0xff, sizeof prop_effects);
     memset(bullet_actions, 0xff, sizeof bullet_actions);
     memset(item_effects, 0xff, sizeof item_effects);
     memset(bullet_effects, 0xff, sizeof bullet_effects);
@@ -248,14 +247,20 @@ int actions_reload(void)
 
         if (entry == NULL)
             continue;
-        read_events(&table, entry->mod, &entry->record.look, item_actions[i], item_effects[i]);
+        read_events(&table, entry->mod, &entry->record.look, item_actions[i], item_effects[i], ENTITY_EVENT_COUNT);
         keeps_when_empty[i] = (unsigned char)entry->record.keep_when_empty;
     }
     for (i = 0; i < BULLET_CATALOG_PLACES; i++) {
         const BulletCatalogEntry *entry = &item_mods_bullets()->entries[i];
 
         if (entry->mod[0] != 0)
-            read_events(&table, entry->mod, &entry->record.look, bullet_actions[i], bullet_effects[i]);
+            read_events(&table, entry->mod, &entry->record.look, bullet_actions[i], bullet_effects[i], ENTITY_EVENT_COUNT);
+    }
+    for (i = 0; i < CONTENT_NEW_PROP_TYPES; i++) {
+        const PropCatalogEntry *entry = &prop_mods_catalog()->entries[i];
+
+        if (entry->mod[0] != 0)
+            read_events(&table, entry->mod, &entry->record.look, prop_actions[i], prop_effects[i], OBJECT_EVENT_COUNT);
     }
     free(table.entries);
     return action_count;
@@ -311,6 +316,18 @@ static Thing object_thing(int object)
     Thing t = {THING_OBJECT, object, objects[object].life, sr_objects[object].pos};
 
     return t;
+}
+
+/* The thing of a context itself, and not a place. */
+static int has_self(const Context *c)
+{
+    return c->self.kind != THING_PLACE && thing_alive(&c->self);
+}
+
+/* The item of a context, or -1. */
+static int self_item(const Context *c)
+{
+    return c->self.kind == THING_ITEM && thing_alive(&c->self) ? c->self.index : -1;
 }
 
 /* The player of a thing, or -1. */
@@ -392,7 +409,7 @@ static int object_value(const Object *o, ConditionValue value, double *out)
 {
     switch (value) {
     case CONDITION_DEAD: *out = o->health < 1; return 1;
-    case CONDITION_FULL_HEALTH: *out = o->health >= FULL_HEALTH; return 1;
+    case CONDITION_FULL_HEALTH: *out = prop_is(o->type) ? prop_is_whole((int)(o - sr_objects)) : o->health >= FULL_HEALTH; return 1;
     case CONDITION_HEALTH: *out = o->health < 0 ? 0 : o->health; return 1;
     case CONDITION_SPEED: *out = vectorlength(&o->vel); return 1;
     default: return 0;
@@ -446,10 +463,7 @@ static int get_value(const void *user, ConditionWho who, ConditionValue value, d
         t = human_thing(c->human);
         return thing_value(&t, value, out);
     case CONDITION_SELF:
-        if (!item_alive(c->item, c->life))
-            return 0;
-        t = item_thing(c->item);
-        return thing_value(&t, value, out);
+        return has_self(c) && thing_value(&c->self, value, out);
     case CONDITION_OTHER: return thing_value(&c->other, value, out);
     default: return asked->target != NULL && thing_value(asked->target, value, out);
     }
@@ -464,12 +478,11 @@ static int is_true(const Condition *condition, const Context *c, const Thing *ta
 
 int actions_condition_true(const Condition *condition, int human, int self, int other)
 {
-    Context c = {-1, -1, -1};
+    Context c = {-1, -1};
 
     c.human = human_alive(human) ? human : -1;
     c.player = c.human != -1 ? sr_humans[human].player_id : -1;
-    c.item = self;
-    c.life = items[self].life;
+    c.self = item_thing(self);
     c.other = item_thing(other);
     return is_true(condition, &c, NULL);
 }
@@ -536,7 +549,11 @@ static Thing aim_at(const Context *c, float range)
 /* Self: the item, or the place of a hit. */
 static Thing self_of(const Context *c)
 {
-    return !c->hit && item_alive(c->item, c->life) ? item_thing(c->item) : place_thing(&c->pos);
+    Thing t = !c->hit && has_self(c) ? c->self : place_thing(&c->pos);
+
+    if (t.kind != THING_PLACE)
+        t.pos = c->pos;
+    return t;
 }
 
 static int add_near(const Action *a, const Context *c, int count)
@@ -555,8 +572,7 @@ static int add_near(const Action *a, const Context *c, int count)
                 things[count++] = object_thing(i);
     if ((kind & ON_ITEMS) != 0)
         for (i = 0; i < SR_ITEM_CAPACITY; i++)
-            if (sr_items[i].active != 0 && sr_items[i].parent_human == -1 && sr_items[i].parent_item == -1 &&
-                vectordistance(&c->pos, &sr_items[i].pos) <= radius && type_wanted(a, THING_ITEM, sr_items[i].type))
+            if (item_is_loose(&sr_items[i]) && vectordistance(&c->pos, &sr_items[i].pos) <= radius && type_wanted(a, THING_ITEM, sr_items[i].type))
                 things[count++] = item_thing(i);
     return count;
 }
@@ -623,7 +639,7 @@ static int find_targets(const Action *a, Context *c)
             things[count++] = aim_at(c, a->record.range);
         break;
     case ACTION_TO_OWNER:
-        owner = item_alive(c->item, c->life) ? items[c->item].owner : c->player;
+        owner = !has_self(c) ? c->player : c->self.kind == THING_ITEM ? items[c->self.index].owner : objects[c->self.index].owner;
         count = add_player(a, owner, player_human(owner), 0);
         break;
     case ACTION_TO_OWNED: count = add_owned(a, c, 0); break;
@@ -758,6 +774,7 @@ static int damage(const Action *a, const Context *c, const Thing *t)
         const int points = part_damage(r, PART_VEHICLE);
         const int before = sr_objects[t->index].health;
 
+        prop_set_user(t->index, c->human);
         applydamageobject(t->index, points);
         push_object(&sr_objects[t->index], &speed, a->speed_limit);
         return sr_objects[t->index].health != before || r->push > 0.0f;
@@ -830,6 +847,7 @@ static void blast(const Action *a, const Context *c, const Thing *t)
         share = blast_share(center, corner, r->radius);
         if (share <= 0.0f)
             continue;
+        prop_set_user(i, c->human);
         applydamageobject(i, whole_points(part_damage(r, PART_VEHICLE) * (double)share + 0.5));
         blast_speed(&speed, &center, &o->pos, r->push * share);
         push_object(o, &speed, a->speed_limit);
@@ -837,7 +855,7 @@ static void blast(const Action *a, const Context *c, const Thing *t)
     for (i = 0; i < SR_ITEM_CAPACITY; i++) {
         Item *it = &sr_items[i];
 
-        if (it->active == 0 || it->parent_human != -1 || it->parent_item != -1 || (i == c->item && items[i].life == c->life))
+        if (!item_is_loose(it) || i == self_item(c))
             continue;
         share = blast_share(center, it->pos, r->radius);
         if (share <= 0.0f)
@@ -933,7 +951,7 @@ static int from_user(const Context *c, const Thing *t)
            ((t->kind == THING_HUMAN && t->index == c->human) || (t->kind == THING_ITEM && sr_items[t->index].parent_human == c->human));
 }
 
-/* A free place for a vehicle with its center over "at". Return 0 with no ground or no room. */
+/* A free place for a vehicle or a prop with its center over "at". Return 0 with no ground or no room. */
 static int vehicle_place(int type, const vec3 *at, vec3 *out)
 {
     const ObjectType *t = &sr_objecttypes[type];
@@ -948,7 +966,10 @@ static int vehicle_place(int type, const vec3 *at, vec3 *out)
     for (i = 0; i < t->num_particles; i++)
         if (t->particles[i].pos.y < low)
             low = t->particles[i].pos.y;
-    out->y += VEHICLE_ROOM - low;
+    /* A fixed prop stands on the ground, and it can touch a wall or another thing. */
+    out->y += prop_is_static(type) ? -low : prop_is(type) ? PROP_ROOM - low : VEHICLE_ROOM - low;
+    if (prop_is_static(type))
+        return 1;
     for (i = 0; i < SR_OBJECT_CAPACITY; i++)
         if (sr_objects[i].active != 0 && vectordistance(out, &sr_objects[i].pos) < t->radius + sr_objecttypes[sr_objects[i].type].radius)
             return 0;
@@ -1076,7 +1097,7 @@ static int refill(const ActionRecord *r, const Context *c, const Thing *t)
     for (slot = 0; t->kind == THING_HUMAN && slot < HANDS; slot++) {
         const InventorySlot *hand = &sr_humans[t->index].inventory[slot];
 
-        if (hand->count > 0 && !(hand->items[0] == c->item && items[c->item].life == c->life))
+        if (hand->count > 0 && hand->items[0] != self_item(c))
             changed |= refill_item(r, hand->items[0]);
     }
     return changed;
@@ -1085,7 +1106,7 @@ static int refill(const ActionRecord *r, const Context *c, const Thing *t)
 /* Put self, or a new item, on a mount. A player has the thing with the mount in the hands. */
 static int attach(const Action *a, const Context *c, const Thing *t)
 {
-    const int self = c->item != -1 && item_alive(c->item, c->life) ? c->item : -1;
+    const int self = self_item(c);
     const int type = a->item_type >= 0 ? a->item_type : self != -1 ? sr_items[self].type : -1;
     int slot, mount, piece;
 
@@ -1141,8 +1162,8 @@ static int detach(const Action *a, const Thing *t)
     return item_detach(t->index, item_mount_find(it->type, a->record.mount), hand != -1 ? it->parent_human : -1, hand != -1 ? hand : 0);
 }
 
-/* Open or lock a container, or close or unlock it. A player has it in the hands. */
-static int change_container(const ActionRecord *r, const Thing *t)
+/* Open or lock a door or a container, or close or unlock it. A player has the container in the hands. */
+static int change_container(const ActionRecord *r, const Thing *t, int human)
 {
     int slot, now_on, changed = 0;
 
@@ -1152,9 +1173,14 @@ static int change_container(const ActionRecord *r, const Thing *t)
             const Thing held = {THING_ITEM, hand->count > 0 ? hand->items[0] : -1};
 
             if (held.index != -1)
-                changed |= change_container(r, &held);
+                changed |= change_container(r, &held, human);
         }
         return changed;
+    }
+    if (t->kind == THING_OBJECT) {
+        now_on = r->kind == ACTION_OPEN ? prop_is_open(t->index) : prop_is_locked(t->index);
+        now_on = r->value == ACTION_TOGGLE ? !now_on : r->value == ACTION_ON;
+        return r->kind == ACTION_OPEN ? prop_open(t->index, now_on, human) : prop_lock(t->index, now_on);
     }
     if (t->kind != THING_ITEM)
         return 0;
@@ -1181,7 +1207,7 @@ static int apply(const Action *a, const Context *c, const Thing *t)
     case ACTION_ATTACH: return attach(a, c, t);
     case ACTION_DETACH: return detach(a, t);
     case ACTION_OPEN:
-    case ACTION_LOCK: return change_container(&a->record, t);
+    case ACTION_LOCK: return change_container(&a->record, t, c->human);
     default: return 1;
     }
 }
@@ -1228,10 +1254,10 @@ static void refresh(Context *c)
         c->human = player_human(c->player);
     if (c->player != -1 && sr_players[c->player].active == 0)
         c->player = -1;
-    if (c->hit || !item_alive(c->item, c->life))
+    if (c->hit || !has_self(c))
         return;
-    c->pos = sr_items[c->item].pos;
-    if (c->human != -1 && sr_items[c->item].parent_human == c->human) {
+    c->pos = c->self.kind == THING_ITEM ? sr_items[c->self.index].pos : sr_objects[c->self.index].pos;
+    if (c->human != -1 && self_item(c) != -1 && sr_items[c->self.index].parent_human == c->human) {
         look_of(c->human, &from, &c->dir);
     } else {
         c->dir.x = c->dir.z = 0.0f;
@@ -1270,31 +1296,34 @@ static void start_cooldown(int action, const Context *c, int ticks)
 static int can_pay(const Action *a, const Context *c)
 {
     const ActionRecord *r = &a->record;
+    const int item = self_item(c);
 
     if (r->price > 0 && (c->player == -1 || sr_players[c->player].money < r->price))
         return 0;
     if (!r->consume)
         return 1;
-    if (!item_alive(c->item, c->life))
+    if (item == -1)
         return 0;
-    return sr_items[c->item].ammo > 0 || (sr_itemtypes[sr_items[c->item].type].is_gun == 0 && sr_itemtypes[sr_items[c->item].type].ammo == 0);
+    return sr_items[item].ammo > 0 || (sr_itemtypes[sr_items[item].type].is_gun == 0 && sr_itemtypes[sr_items[item].type].ammo == 0);
 }
 
 static void take_price(int action, const Context *c)
 {
     const ActionRecord *r = &actions[action].record;
+    int item;
 
     pay(c->player, -r->price);
     if (r->cooldown > 0)
         start_cooldown(action, c, r->cooldown);
     /* The action itself can take the item away. */
-    if (r->consume && item_alive(c->item, c->life)) {
-        Item *it = &sr_items[c->item];
+    item = self_item(c);
+    if (r->consume && item != -1) {
+        Item *it = &sr_items[item];
 
         if (it->ammo > 0)
             it->ammo--;
         if (it->ammo < 1 && sr_itemtypes[it->type].is_gun == 0 && !keeps_when_empty[it->type])
-            delete_whole(c->item);
+            delete_whole(item);
     }
 }
 
@@ -1319,13 +1348,18 @@ static Task *new_task(int action, const Context *c)
     return NULL;
 }
 
-/* The wait that an item already has, or NULL. */
+static int same_thing(const Thing *a, const Thing *b)
+{
+    return a->kind == b->kind && a->index == b->index && a->life == b->life;
+}
+
+/* The wait that an item or a prop already has, or NULL. */
 static Task *find_wait(int action, const Context *c)
 {
     int i;
 
-    for (i = 0; c->item != -1 && !c->hit && i < TASKS_MAX; i++)
-        if (tasks[i].used && tasks[i].repeats == 0 && tasks[i].action == action && tasks[i].context.item == c->item && tasks[i].context.life == c->life)
+    for (i = 0; c->self.kind != THING_PLACE && !c->hit && i < TASKS_MAX; i++)
+        if (tasks[i].used && tasks[i].repeats == 0 && tasks[i].action == action && same_thing(&tasks[i].context.self, &c->self))
             return &tasks[i];
     return NULL;
 }
@@ -1471,7 +1505,7 @@ static void wait_tick(Task *task)
     int ended;
 
     /* The wait ends with the thing. The wait of a bullet has only a place. */
-    if (!c->hit && c->item != -1 && !item_alive(c->item, c->life)) {
+    if (!c->hit && c->self.kind != THING_PLACE && !has_self(c)) {
         show_progress(task, 0);
         task->used = 0;
         return;
@@ -1572,6 +1606,12 @@ unsigned actions_item_life(int item)
 
 void actions_item_event(int item, EntityEvent event)
 {
+    const int chest = item_storage_object(&sr_items[item]);
+
+    if (chest != -1) {
+        prop_event(chest, event);
+        return;
+    }
     if (event == EVENT_LAND && !items[item].in_air)
         return;
     if (event == EVENT_LAND)
@@ -1589,6 +1629,10 @@ static int item_effect(int item, EntityEvent event)
 
 int actions_item_shows(int item, EntityEvent event)
 {
+    const int chest = item_storage_object(&sr_items[item]);
+
+    if (chest != -1 && prop_is(sr_objects[chest].type))
+        return prop_effects[sr_objects[chest].type - CONTENT_PROP_TYPES_BASE][event] != NOT_SET;
     return item_effect(item, event) != NOT_SET;
 }
 
@@ -1637,46 +1681,60 @@ int actions_use_released(int human)
     return taken;
 }
 
-/* One event of an item. The holder before the event is the user of a drop. */
-static void item_event(int item, EntityEvent event, int holder)
+/* One event of an item or a prop. "human" is the user, or -1. Then the owner is. */
+static void thing_event(const Thing *self, EntityEvent event, int action, int effect, int human, int owner)
 {
-    const int type = sr_items[item].type;
-    const unsigned life = items[item].life;
-    const int effect = item_effect(item, event);
-    int action = item_actions[type][event], i;
-    Context c = {-1, -1, -1};
+    Context c = {-1, -1};
+    int i;
 
     for (i = 0; i < TASKS_MAX; i++) {
         Task *task = &tasks[i];
 
-        if (!task->used || task->repeats > 0 || task->context.hit || task->context.item != item || task->context.life != life ||
+        if (!task->used || task->repeats > 0 || task->context.hit || !same_thing(&task->context.self, self) ||
             (actions[task->action].cancels & (1 << event)) == 0)
             continue;
         /* The key that stops a wait does not start it again. */
         if (task->action == action)
             action = NOT_SET;
         cancel(task);
-        if (!item_alive(item, life))
+        if (!thing_alive(self))
             return;
     }
     if (action < 0 && effect < 0)
         return;
-    if (event == EVENT_USE && action >= 0 && human_alive(holder))
-        use_taken[holder] = 1;
-    c.human = human_alive(holder) ? holder : player_human(items[item].owner);
-    c.player = human_alive(holder) ? sr_humans[holder].player_id : items[item].owner;
-    c.item = item;
-    c.life = life;
+    c.human = human_alive(human) ? human : player_human(owner);
+    c.player = human_alive(human) ? sr_humans[human].player_id : owner;
+    c.self = *self;
     c.part = PART_COUNT;
-    c.pos = sr_items[item].pos;
+    c.pos = self->pos;
     c.other = place_thing(&c.pos);
     refresh(&c);
     if (effect >= 0) {
-        const Thing self = self_of(&c);
+        const Thing shown = self_of(&c);
 
-        show_effect(effect, &self, &c.dir);
+        show_effect(effect, &shown, &c.dir);
     }
     run(action, &c);
+}
+
+/* The holder before the event is the user of a drop. */
+static void item_event(int item, EntityEvent event, int holder)
+{
+    const Thing self = item_thing(item);
+    const int action = item_actions[sr_items[item].type][event];
+
+    if (event == EVENT_USE && action >= 0 && human_alive(holder))
+        use_taken[holder] = 1;
+    thing_event(&self, event, action, item_effect(item, event), holder, items[item].owner);
+}
+
+void actions_object_event(int object, EntityEvent event, int human)
+{
+    const int place = prop_is(sr_objects[object].type) ? sr_objects[object].type - CONTENT_PROP_TYPES_BASE : -1;
+    const Thing self = object_thing(object);
+
+    if (place >= 0)
+        thing_event(&self, event, prop_actions[place][event], prop_effects[place][event], human, objects[object].owner);
 }
 
 int actions_item_tick(int item)
@@ -1739,7 +1797,7 @@ static void bullet_event(int bullet, EntityEvent event, const Thing *other, Body
     const BulletSource *source = bullet_source(bullet);
     const int place = mod_type_place(&mod_type_bullet, b->type);
     const short *gun = (unsigned)source->type < SR_ITEMTYPE_CAPACITY ? item_actions[source->type] : NULL;
-    Context c = {-1, -1, -1};
+    Context c = {-1, -1};
     int from_gun, action, effect;
 
     if (!sr_server)
@@ -1752,10 +1810,8 @@ static void bullet_event(int bullet, EntityEvent event, const Thing *other, Body
     c.dir = *normal;
     scaleaddvectors(&c.pos, pos, normal, SURFACE_GAP);
     c.other = other != NULL ? *other : place_thing(&c.pos);
-    if (from_gun && source->item != -1 && item_alive(source->item, source->life)) {
-        c.item = source->item;
-        c.life = source->life;
-    }
+    if (from_gun && source->item != -1 && item_alive(source->item, source->life))
+        c.self = item_thing(source->item);
     effect = place >= 0 && event == EVENT_EXPIRE ? bullet_effects[place][EVENT_EXPIRE] : NOT_SET;
     if (effect >= 0) {
         const Thing here = place_thing(&c.pos);

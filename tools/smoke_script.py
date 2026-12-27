@@ -29,7 +29,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 MAX_STEPS = 256
 MAX_LINE = 160
-KEYS = ("w", "a", "s", "d", "space", "1", "r", "shift", "fire")
+KEYS = ("w", "a", "s", "d", "space", "1", "r", "shift", "e", "fire")
 
 
 def check_text(text):
@@ -188,6 +188,8 @@ def check_text(text):
                 ok = False
         elif word == "give":
             ok = bool(re.fullmatch(r"[^\s:]+:[^\s:]+ [01]", rest)) and len(rest) < 80
+        elif word == "place":
+            ok = bool(re.fullmatch(r"[^\s:]+:[^\s:]+( -?\d+(\.\d+)?){4}", rest)) and len(rest) < 80
         elif word == "heard":
             ok = bool(re.fullmatch(r"[^\s:]+:[^\s:]+", rest)) and len(rest) < 80
         elif word == "hold":

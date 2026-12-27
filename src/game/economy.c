@@ -10,6 +10,7 @@
 
 #include "building_roles.h"
 #include "item_mods.h"
+#include "prop_mods.h"
 #include "vehicle_mods.h"
 #endif
 
@@ -123,29 +124,37 @@ static int car_is_sold(int type)
     return entry == NULL || mod_sale_in(&entry->record.sale, "overrosa:cars");
 }
 
-/* The cars with a record that ask for a place in the car market (the key shop of the record). A market holds 16 rows in its record of
+static void add_mod_row(int (*rows)[3], int *count, int type)
+{
+    int row;
+
+    for (row = 0; row < *count; ++row)
+        if (rows[row][0] == type)
+            return;
+    rows[*count][0] = type;
+    rows[*count][1] = sr_data_objecttype[type].price;
+    rows[*count][2] = os_rand() % 6;
+    ++*count;
+}
+
+/* The cars and the props with a record that ask for a place in the car market (the key shop of the record). A market holds 16 rows in its record of
  * the city. A car that has a row already keeps it, so the refill does not fill the market with the same car. */
 static void add_mod_car_rows(int (*rows)[3], int *count, const char *label, int limit)
 {
     const VehicleCatalog *catalog = vehicle_mods_catalog();
+    const PropCatalog *props = prop_mods_catalog();
     const int market = strcmp(label, "overrosa:cars") == 0;
-    int i, row;
+    int i;
 
     for (i = 0; i < VEHICLE_CATALOG_PLACES && *count < limit; ++i) {
         const int type = mod_type_number(&mod_type_vehicle, i);
-        int present = 0;
 
-        if (catalog->entries[i].mod[0] == 0 || (market && market_picks(type)) || !mod_sale_in(&catalog->entries[i].record.sale, label))
-            continue;
-        for (row = 0; row < *count; ++row)
-            present |= rows[row][0] == type;
-        if (present)
-            continue;
-        rows[*count][0] = type;
-        rows[*count][1] = sr_data_objecttype[type].price;
-        rows[*count][2] = os_rand() % 6;
-        ++*count;
+        if (catalog->entries[i].mod[0] != 0 && !(market && market_picks(type)) && mod_sale_in(&catalog->entries[i].record.sale, label))
+            add_mod_row(rows, count, type);
     }
+    for (i = 0; i < props->count && *count < limit; ++i)
+        if (props->entries[i].mod[0] != 0 && mod_sale_in(&props->entries[i].record.sale, label))
+            add_mod_row(rows, count, CONTENT_PROP_TYPES_BASE + i);
 }
 #endif
 

@@ -1,15 +1,17 @@
-/* The type numbers of the items and the vehicles of the mods of a host. See host_content.h. */
+/* The type numbers of the items, the vehicles and the props of the mods of a host. See host_content.h. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "host_content.h"
 #include "item_catalog.h"
+#include "prop_catalog.h"
 #include "vehicle_catalog.h"
 
 struct HostContent {
     ItemCatalog items;
     VehicleCatalog vehicles;
+    PropCatalog props;
 };
 
 HostContent *host_content_build(const HostCatalog *catalog)
@@ -26,6 +28,7 @@ HostContent *host_content_build(const HostCatalog *catalog)
 
         item_catalog_build(&content->items, text->bytes, text->length);
         vehicle_catalog_build(&content->vehicles, text->bytes, text->length);
+        prop_catalog_build(&content->props, text->bytes, text->length);
     }
     return content;
 }
@@ -65,6 +68,15 @@ int host_content_vehicle(const HostContent *content, const char *key)
     return vehicle_catalog_find(&content->vehicles, mod, name);
 }
 
+int host_content_prop(const HostContent *content, const char *key)
+{
+    char mod[MOD_NAME_SIZE], name[MOD_NAME_SIZE];
+
+    if (content == NULL || !split_key(key, mod, name, sizeof mod))
+        return -1;
+    return prop_catalog_find(&content->props, mod, name);
+}
+
 int host_content_item_count(const HostContent *content)
 {
     return content != NULL ? content->items.count : 0;
@@ -73,6 +85,11 @@ int host_content_item_count(const HostContent *content)
 int host_content_vehicle_count(const HostContent *content)
 {
     return content != NULL ? content->vehicles.count : 0;
+}
+
+int host_content_prop_count(const HostContent *content)
+{
+    return content != NULL ? content->props.count : 0;
 }
 
 void host_content_free(HostContent *content)

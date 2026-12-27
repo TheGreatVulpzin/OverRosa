@@ -5,7 +5,7 @@
 #ifndef SR_CLIENT_CONTAINER_LIST_H
 #define SR_CLIENT_CONTAINER_LIST_H
 
-/* The container in the right hand of a player on foot when things are in it and it is open, or -1. */
+/* The open chest that a player on foot looks at, or else the container in the right hand, when it is open and things are in it. Else -1. */
 int container_list_shown(int player);
 /* Take the wheel and the reload key. Return 0 when no list shows, so the wheel still changes the speed of the walk. */
 int container_list_input(int player);

@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include "item_parts.h"
+#include "prop_mods.h"
 #include "mod_files.h"
 #include "object_types.h"
 #include "sr_runtime.h"
@@ -87,6 +88,7 @@ int vehicle_mods_reload(void)
         }
     }
     applied = catalog.count;
+    prop_mods_reload();
     item_parts_reload();
     return applied;
 }

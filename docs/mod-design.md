@@ -170,7 +170,7 @@ New keys: `format`, `description`, `author`, `license`, `homepage`, `tags`, `req
 | --- | --- | --- |
 | `item` | Built | The parts of section 5, `hold_type`, `pocket`, `save`, `icon`, more than one attachment |
 | `vehicle` | Built | Gears, torque, steering, brakes, grip, springs, health, seats with roles, `drive.kind=helicopter`, colors, `camera` |
-| `prop` | A custom body today | A thing with no engine: the body, `static`, `health`, and every part |
+| `prop` | Built, with the parts `door.` and `container.` | The other parts, a material, the physics keys, `save` |
 | `body` | Built | Speed, jump, health and damage of each body part, looks for sale |
 | `bullet` | Copied in each gun today | Damage by body part, stun, bleeding, penetration, ricochet, gravity, `lifetime`, model, trail. A rocket or a nail is a slow bullet with a model |
 | `joint` | New | A rope, a hinge or a weld between two points. It serves a tow truck and a grapple |
@@ -247,7 +247,7 @@ A vanilla client ignores these types.
 | `phone.` | Number | Phone |
 | `key.` | What it unlocks | Key |
 | `money.` | Value and stack | Cash |
-| `door.` | Hinge, angle, spring, lock, owner | Door |
+| `door.` | Hinge, angle, direction, speed, spring, lock | Nothing. The item Door stays as it is |
 | `seat.<name>.` | Place, role, pose | Seat 0 is the driver |
 | `drive.`, `wheel.`, `rotor.`, `fuel.`, `tow.` | The engine and what it moves | Tests of the vehicle type |
 | `light.<name>.` | `attach_point`, color, range, when it is on | Nothing, new |

@@ -148,19 +148,22 @@ A patch takes each key of the thing that it changes, with `=`, `*=`, `+=` and `-
 
 ### `type=prop`
 
+A thing of the world that is no vehicle and no item: a crate, a table, a door, a chest or a sign. Its body is a box. A body with its own points stays with `type=vehicle` and `parent=overrosa:custom`.
+
 | Key | Value | Meaning |
 | --- | --- | --- |
-| `mass` | kg, 0.1..20000, **needed** | The weight |
-| `size` | 3 numbers, m | A box. A custom shape uses the points of a vehicle |
-| `p<n>`, `b<n>`, `f<n>`, `t<n>`, `s<n>`, `frame`, `state` | numbers | The shape of a custom body |
-| `model`, `texture`, `material` | name | The look, and the material for sounds and grip |
+| `title` | text | The name that a player sees |
+| `mass` | kg, 0.1..20000, **needed** without `static=yes` | The weight |
+| `size` | 3 numbers, 0.1..32 m, **needed** | The box: width, height, length |
+| `model`, `texture`, `material` | name | The look, and the material for sounds and grip. Without a model the players see the box |
 | `static` | yes, no | It never moves |
-| `health` | 1..1000000 | The damage before `destroy` |
-| `bounce`, `friction`, `gravity` | as an item | The physics |
-| `price`, `shop` | as an item | The sale |
-| `lifetime`, `max_per_owner`, `max_in_world` | as an item | The limits |
-| `save` | yes, no | The prop stays after the round |
+| `health` | 1..1000000 | The damage before `destroy`. Without the key it does not break. A shot takes as much as from a vehicle: about 3 points for the M-16 |
 | `prompt` | text | The line that a player sees near it |
+| `use_distance` | 0.1..16 m | How near a player that looks at it must be. The default is 2 m |
+| `price`, `shop` | as an item | The sale. A prop is in the car market of its label |
+| `lifetime`, `max_per_owner`, `max_in_world` | as an item | The limits |
+| `bounce`, `friction`, `gravity` | as an item | The physics |
+| `save` | yes, no | The prop stays after the round |
 
 ### `type=body`
 
@@ -859,15 +862,18 @@ On: item.
 
 ### `door.`
 
-On: prop, vehicle.
+On: prop. The key `door.hinge` makes the prop a door. A door of a vehicle comes later, with a prop on a mount of the vehicle.
 
 | Key | Value | Meaning |
 | --- | --- | --- |
-| `door.hinge` | 3 numbers, m | The place of the hinge |
-| `door.hinge_axis` | 3 numbers | The direction of the hinge. The default is up |
-| `door.max_angle` | degrees, 0..180 | How far it opens |
-| `door.spring` | 0..10 | The force that closes it |
-| `door.locked` | yes, no | It starts locked. The owner can always open it |
+| `door.hinge` | 3 numbers, m, **needed** | The place of the hinge, from the center of the prop |
+| `door.hinge_axis` | 3 numbers | The direction of the hinge. The default is up. `1, 0, 0` is a hatch |
+| `door.max_angle` | degrees, 1..180 | How far it opens. The default is 90 |
+| `door.direction` | both, front, back | The side that it opens to. `both` opens away from the player. The front of a hatch is up |
+| `door.speed` | 1..720 | Degrees in a second. The default is 180 |
+| `door.spring` | 0..10 | The force that closes it after a push. With 0 it stays where it is |
+| `door.close_delay` | time | An open door closes by itself after it |
+| `door.locked` | yes, no | It starts locked. A key with `key.unlocks` or `action=lock` opens the lock |
 
 ### `seat.`
 
@@ -1018,7 +1024,7 @@ Each event gives two keys: `<event>_effect` and `<event>_action`.
 | --- | --- |
 | `item` | `use`, `use_release`, `use2`, `use2_release`, `fire`, `dry_fire`, `load`, `unload`, `pickup`, `drop`, `equip`, `unequip`, `land`, `hit`, `hit_wall`, `hit_body`, `hit_metal`, `hit_vehicle`, `attach`, `detach`, `store`, `retrieve`, `open`, `close`, `locked`, `ring`, `dial`, `destroy` |
 | `vehicle` | `use`, `enter`, `exit`, `engine_start`, `engine_stop`, `gear`, `horn`, `crash`, `glass`, `tire`, `open`, `close`, `locked`, `damage`, `destroy` |
-| `prop` | `use`, `enter`, `exit`, `crash`, `open`, `close`, `locked`, `damage`, `destroy` |
+| `prop` | `use`, `open`, `close`, `locked`, `store`, `retrieve`, `damage`, `destroy`, `enter`, `exit`, `crash` |
 | `body` | `spawn`, `attack`, `move`, `step`, `jump`, `land`, `hurt`, `heal`, `death` |
 | `npc` | `use`, `spawn`, `attack`, `move`, `step`, `jump`, `land`, `hurt`, `heal`, `death` |
 | `bullet` | `hit`, `hit_wall`, `hit_body`, `hit_metal`, `hit_vehicle`, `expire` |

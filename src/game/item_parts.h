@@ -20,6 +20,8 @@ int item_key_owns(int type);
 void item_keys_tick(void);
 /* Say if a key of a type opens a container of a type. The help of the client asks it too. */
 int item_key_fits(int key, int container);
+/* Say if a key of a type opens an object: a vehicle or a prop. */
+int item_key_opens(int key, int object);
 /* The use key on a key in a hand: it locks or unlocks the container in the other hand. Return 0 when nothing changed. */
 int item_key_use(int item);
 

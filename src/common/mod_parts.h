@@ -102,8 +102,23 @@ typedef struct ModMoney {
     int used;  /* 1: the record has the part (mod_money_problem) */
 } ModMoney;
 
+/* The keys "door.": a prop with door.hinge turns on it. */
+typedef enum DoorDirection { DOOR_BOTH, DOOR_FRONT, DOOR_BACK } DoorDirection;
+typedef struct ModDoor {
+    float hinge[3]; /* from the center: right, up, back */
+    float hinge_axis[3];
+    float max_angle; /* degrees */
+    int direction;   /* DoorDirection */
+    float speed;     /* degrees for each second */
+    float spring;
+    int close_delay; /* ticks. 0: it stays open */
+    int locked;
+    int used; /* 1: the record has the part (mod_door_problem) */
+} ModDoor;
+
 /* Say what is wrong with the keys of the part. Return 1 with a text in "why", or 0. They also write "used". "ammo" is the key "ammo" of the item. */
 int mod_phone_problem(ModPhone *phone, const ModSeen *seen, char *why, size_t why_size);
+int mod_door_problem(ModDoor *door, const ModSeen *seen, char *why, size_t why_size);
 int mod_money_problem(ModMoney *money, const ModSeen *seen, int is_gun, int ammo, char *why, size_t why_size);
 
 /* The rows. The number in the brackets lets each type count them. */
@@ -112,6 +127,7 @@ extern const ModKey mod_part_gun[30];
 extern const ModKey mod_part_phone[1];
 extern const ModKey mod_part_key[1];
 extern const ModKey mod_part_money[2];
+extern const ModKey mod_part_door[8];
 extern const ModKey mod_part_wheel[5];
 extern const ModKey mod_part_drive[1];
 extern const ModKey mod_part_look[2];

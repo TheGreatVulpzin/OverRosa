@@ -15,6 +15,7 @@
 #include "events.h"
 #include "items.h"
 #include "profiler.h"
+#include "props.h"
 #include "rigid.h"
 #include "sr_math.h"
 #include "sr_runtime.h"
@@ -737,7 +738,7 @@ static void human_objectcontacts(Human *hu, int h)
   }
 }
 
-/* Button 0x800 puts the human into the nearest free seat closer than 1.5. */
+/* Button 0x800 uses the prop that the human looks at. With no prop it puts the human into the nearest free seat closer than 1.5. */
 static void human_entervehicle(Human *hu)
 {
   const Object *ob;
@@ -747,6 +748,11 @@ static void human_entervehicle(Human *hu)
 
   if ((hu->input_buttons & 0x800) == 0 || (hu->input_buttons_prev & 0x800) != 0)
     return;
+  o = prop_looked_at(hu);
+  if (o != -1) {
+    prop_use(o, (int)(hu - sr_humans));
+    return;
+  }
   for (o = 0; o < object_search_end; o++) {
     ob = &sr_objects[o];
     if (ob->active == 0)

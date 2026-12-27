@@ -28,6 +28,21 @@ int item_is_stored(const Item *it);
 /* Say if each rule of the item "parent" lets the item "child" in now. */
 int item_container_takes(int parent, int child);
 
+/* ---- the storage of a chest ----
+ *
+ * A chest is a prop with container.slots. An item cannot be in an object, so each chest has one hidden item of its own, and that one is the container. Its
+ * type is CONTENT_ITEM_TYPE_STORAGE and Item.info is the object, so a client knows both with no new packet. No player sees it or takes it. */
+
+void item_storage_reload(void);
+/* Return the new item, or -1. */
+int item_storage_make(int object);
+/* The object of a storage, or -1. */
+int item_storage_object(const Item *it);
+/* The storage of an object, or -1. */
+int item_storage_find(int object);
+/* Say if the item is a thing on the ground that a player can take. */
+int item_is_loose(const Item *it);
+
 /* ---- the contents ---- */
 
 /* Put a loose item at the end of the contents, with no test, or take a stored one out. */

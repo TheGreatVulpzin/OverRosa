@@ -96,7 +96,7 @@ typedef struct ActionRecord {
 } ActionRecord;
 
 /* The words of cancel_events: the events of an item (EntityEvent), and then these. */
-enum { ACTION_CANCEL_HURT = ITEM_EVENT_COUNT, ACTION_CANCEL_MOVE, ACTION_CANCEL_DEATH, ACTION_CANCEL_COUNT };
+enum { ACTION_CANCEL_HURT = OBJECT_EVENT_COUNT, ACTION_CANCEL_MOVE, ACTION_CANCEL_DEATH, ACTION_CANCEL_COUNT };
 
 /* Say if the entity of an action must be an item. A vehicle does not go in a hand. */
 int action_wants_item(const ActionRecord *action);

@@ -266,6 +266,8 @@ static void item_action(int human, PlayerAction *action)
         hand = 0;
     else if (h->inventory[1].count > 0 && h->inventory[1].items[0] == item)
         hand = 1;
+    if (hand == -1 && (uint32_t)item < SR_ITEM_CAPACITY && item_storage_object(it) != -1)
+        human_take_stored(human, item, value);
     if (hand == -1)
         return;
     if (it->type == 16) {

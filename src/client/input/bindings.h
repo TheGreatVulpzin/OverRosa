@@ -64,6 +64,7 @@ void bindingsmenu(void);
 #define NAME_ACTION_FIRE "Left-click"
 #define NAME_ACTION_SLOT_2 "2"
 #define NAME_ACTION_SLOT_5 "5"
+#define NAME_ACTION_USE "E"
 #define NAME_ACTION_MENU "Tab"
 #endif
 

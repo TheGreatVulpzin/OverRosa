@@ -12,7 +12,8 @@ static const char *const kind_words[] = {"heal", "damage", "blast", "give", "tak
 static const char *const value_words[] = {"on", "off", "toggle", NULL};
 static const char *const target_words[] = {"user", "self", "other", "aim", "owner", "owned", "nearby", "team", "all", NULL};
 static const char *const cancel_words[] = {"use", "use_release", "use2", "use2_release", "fire", "load", "unload", "pickup", "drop",
-                                           "equip", "unequip", "land", "attach", "detach", "store", "retrieve", "open", "close", "locked", "ring", "dial", "hurt", "move", "death", NULL};
+                                           "equip", "unequip", "land", "attach", "detach", "store", "retrieve", "open", "close", "locked", "ring", "dial",
+                                           "damage", "destroy", "hurt", "move", "death", NULL};
 
 #define DAMAGE(key, field, text) \
     {key, MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(field), .min = 0, .max = 10000, .flags = MOD_KEY_PLAY, .help = text}
@@ -61,14 +62,14 @@ static const ModKey own[] = {
     {"stun", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(stun), .min = 0, .max = 100, .flags = MOD_KEY_PLAY, .help = "How long the target loses its balance: ticks for each point of damage"},
     {"push", MOD_KEY_NUMBER, MOD_UNIT_SPEED, FIELD(push), .min = 0, .max = 100.0 / 60.0, .flags = MOD_KEY_PLAY,
      .help = "The speed that a person gets, away from the place. A heavier thing gets less"},
-    {"entity", MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(entity), .target = MOD_TARGET_ENTITY, .help = "The item or the vehicle that it makes, gives, takes or removes"},
+    {"entity", MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(entity), .target = MOD_TARGET_ENTITY, .help = "The item, the vehicle or the prop that it makes, gives, takes or removes"},
     {"count", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(count), .min = 1, .max = 100, .standard = "1", .help = "How many"},
     {"speed", MOD_KEY_NUMBER, MOD_UNIT_SPEED, FIELD(speed), .min = 0, .max = 1000.0 / 60.0, .flags = MOD_KEY_PLAY, .help = "The speed of a thing that it launches"},
     {"spread", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(spread), .min = 0, .max = 1, .help = "How far the direction can change"},
     {"mount", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(mount), .read = read_mount, .expected = "the name of a mount, such as sight",
      .help = "The mount of the item that takes the piece or gives it back"},
     {"value", MOD_KEY_CHOICE, MOD_UNIT_NONE, FIELD(value), .words = value_words, .standard = "on",
-     .help = "Opens or locks the container (on), closes or unlocks it (off), or changes it (toggle)"},
+     .help = "Opens or locks the door or the container (on), closes or unlocks it (off), or changes it (toggle)"},
     {"time", MOD_KEY_TIME, MOD_UNIT_TIME, FIELD(time), .min = 1, .max = HOUR, .help = "How long a wait takes"},
     {"progress_text", MOD_KEY_TEXT, MOD_UNIT_NONE, FIELD(progress_text), .help = "The user sees a bar with this text while the wait runs"},
     {"end_condition", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(end_condition), .read = condition_read_key, .expected = "a condition such as on_foot or self.ammo>0",

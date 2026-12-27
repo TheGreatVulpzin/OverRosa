@@ -9,6 +9,8 @@
 #include "item_mods.h"
 #include "item_mounts.h"
 #include "items.h"
+#include "prop_mods.h"
+#include "props.h"
 #include "sr_runtime.h"
 
 #define TYPES CONTENT_ITEM_TYPES_WIRE
@@ -24,7 +26,7 @@ typedef struct Container {
     int nesting, requires_open, locked;
 } Container;
 
-static Container containers[ITEM_CATALOG_PLACES];
+static Container containers[ITEM_CATALOG_PLACES], chests[CONTENT_NEW_PROP_TYPES];
 static unsigned char slot_sizes[SR_ITEMTYPE_CAPACITY];
 static unsigned char is_locked[SR_ITEM_CAPACITY];
 
@@ -33,6 +35,17 @@ static const Container *container_of(int type)
     const Container *c = item_mods_entry(type) != NULL ? &containers[mod_type_place(&mod_type_item, type)] : NULL;
 
     return c != NULL && c->slots > 0 ? c : NULL;
+}
+
+/* The storage of a chest has the rules of its prop. */
+static const Container *container_in(const Item *it)
+{
+    const int object = item_storage_object(it), type = object != -1 ? sr_objects[object].type : -1;
+    const PropRecord *r = prop_mods_record(type);
+
+    if (it->type != CONTENT_ITEM_TYPE_STORAGE)
+        return container_of(it->type);
+    return r != NULL && r->container.slots > 0 ? &chests[type - CONTENT_PROP_TYPES_BASE] : NULL;
 }
 
 static int in_list(const unsigned *list, int type)
@@ -52,6 +65,33 @@ static void read_list(unsigned *list, const char *names, const char *mod)
     }
 }
 
+static void read_container(Container *c, const ModContainer *r, const char *mod)
+{
+    memset(c, 0, sizeof *c);
+    c->slots = r->slots;
+    c->has_accepts = r->accepts[0] != 0;
+    read_list(c->accepts, r->accepts, mod);
+    read_list(c->rejects, r->rejects, mod);
+    condition_read(r->condition, &c->condition, NULL, 0);
+    c->max_mass = r->max_mass;
+    c->max_item_length = r->max_item_length;
+    c->nesting = r->nesting;
+    c->requires_open = r->requires_open;
+    c->locked = r->locked;
+}
+
+void item_storage_reload(void)
+{
+    ItemType *t = &sr_itemtypes[CONTENT_ITEM_TYPE_STORAGE];
+    int i;
+
+    memset(t, 0, sizeof *t);
+    t->mass = 1.0f;
+    t->inv_inertia.x = t->inv_inertia.y = t->inv_inertia.z = 1.0f;
+    for (i = 0; i < CONTENT_NEW_PROP_TYPES; i++)
+        read_container(&chests[i], &prop_mods_catalog()->entries[i].record.container, prop_mods_catalog()->entries[i].mod);
+}
+
 void item_containers_reload(void)
 {
     int i;
@@ -60,30 +100,19 @@ void item_containers_reload(void)
     memset(slot_sizes, 1, sizeof slot_sizes);
     for (i = 0; i < ITEM_CATALOG_PLACES; i++) {
         const ItemCatalogEntry *entry = &item_mods_catalog()->entries[i];
-        const ModContainer *r = &entry->record.container;
         const int type = mod_type_number(&mod_type_item, i);
-        Container *c = &containers[i];
 
         if (entry->mod[0] == 0)
             continue;
         if ((unsigned)type < SR_ITEMTYPE_CAPACITY && entry->record.slot_size > 0)
             slot_sizes[type] = (unsigned char)entry->record.slot_size;
-        c->slots = r->slots;
-        c->has_accepts = r->accepts[0] != 0;
-        read_list(c->accepts, r->accepts, entry->mod);
-        read_list(c->rejects, r->rejects, entry->mod);
-        condition_read(r->condition, &c->condition, NULL, 0);
-        c->max_mass = r->max_mass;
-        c->max_item_length = r->max_item_length;
-        c->nesting = r->nesting;
-        c->requires_open = r->requires_open;
-        c->locked = r->locked;
+        read_container(&containers[i], &entry->record.container, entry->mod);
     }
 }
 
 int item_is_container(int type)
 {
-    return container_of(type) != NULL;
+    return type == CONTENT_ITEM_TYPE_STORAGE || container_of(type) != NULL;
 }
 
 int item_container_has_lid(int type)
@@ -120,7 +149,7 @@ static unsigned marks;
 
 int item_container_is_open(const Item *it)
 {
-    const Container *c = container_of(it->type);
+    const Container *c = container_in(it);
 
     return c != NULL && c->requires_open && (it->phone_line & OPEN_BIT) != 0;
 }
@@ -128,6 +157,42 @@ int item_container_is_open(const Item *it)
 int item_container_is_locked(int item)
 {
     return item_is_container(sr_items[item].type) && is_locked[item];
+}
+
+/* ---- the storage of a chest ---- */
+
+int item_storage_make(int object)
+{
+    const Object *o = &sr_objects[object];
+    const int item = (int)createitem(CONTENT_ITEM_TYPE_STORAGE, &o->pos, NULL, o->rot);
+
+    if (item == -1)
+        return -1;
+    sr_items[item].info = object;
+    sr_items[item].at_rest = 1;
+    item_container_created(item);
+    createevent_updateiteminfo((uint32_t)item);
+    return item;
+}
+
+int item_storage_object(const Item *it)
+{
+    return it->active != 0 && it->type == CONTENT_ITEM_TYPE_STORAGE && (unsigned)it->info < SR_OBJECT_CAPACITY ? it->info : -1;
+}
+
+int item_storage_find(int object)
+{
+    int i;
+
+    for (i = 0; i < SR_ITEM_CAPACITY; i++)
+        if (item_storage_object(&sr_items[i]) == object)
+            return i;
+    return -1;
+}
+
+int item_is_loose(const Item *it)
+{
+    return it->active != 0 && it->parent_human == -1 && it->parent_item == -1 && it->type != CONTENT_ITEM_TYPE_STORAGE;
 }
 
 /* A player that tries a locked container hears it (locked_effect, locked_action). */
@@ -141,7 +206,7 @@ static int is_shut(int item)
 
 int item_container_is_reachable(int item)
 {
-    const Container *c = container_of(sr_items[item].type);
+    const Container *c = container_in(&sr_items[item]);
 
     return c != NULL && !is_locked[item] && (!c->requires_open || item_container_is_open(&sr_items[item]));
 }
@@ -149,7 +214,7 @@ int item_container_is_reachable(int item)
 int item_container_open(int item, int open)
 {
     Item *it = &sr_items[item];
-    const Container *c = container_of(it->type);
+    const Container *c = container_in(it);
 
     if (c == NULL || !c->requires_open || (open && is_locked[item]) || item_container_is_open(it) == (open != 0))
         return 0;
@@ -171,7 +236,7 @@ int item_container_lock(int item, int locked)
 
 void item_container_created(int item)
 {
-    const Container *c = container_of(sr_items[item].type);
+    const Container *c = container_in(&sr_items[item]);
 
     contents[item].last = -1;
     is_locked[item] = c != NULL && c->locked;
@@ -182,7 +247,7 @@ void item_container_created(int item)
 
 int item_container_use(int item)
 {
-    const Container *c = container_of(sr_items[item].type);
+    const Container *c = container_in(&sr_items[item]);
 
     /* The use key of a gun fires. */
     if (c == NULL || !c->requires_open || sr_itemtypes[sr_items[item].type].is_gun != 0)
@@ -303,7 +368,7 @@ int item_is_empty(int item)
 int item_is_full(int item)
 {
     const Item *it = &sr_items[item];
-    const Container *c = container_of(it->type);
+    const Container *c = container_in(it);
     const int most = item_most_uses(it->type);
 
     return c != NULL ? used_slots(item) >= c->slots : most > 0 && it->ammo >= most;
@@ -370,7 +435,7 @@ static int levels_out(int item, int child)
 
 static int nests(int child)
 {
-    const Container *c = container_of(sr_items[child].type);
+    const Container *c = container_in(&sr_items[child]);
 
     return c == NULL || c->nesting == CONTAINER_NESTS || (c->nesting == CONTAINER_NESTS_EMPTY && item_is_empty(child));
 }
@@ -399,7 +464,7 @@ static int takes(const Container *c, int parent, int child)
 
 int item_container_takes(int parent, int child)
 {
-    const Container *c = container_of(sr_items[parent].type);
+    const Container *c = container_in(&sr_items[parent]);
 
     return c != NULL && item_container_is_reachable(parent) && used_slots(parent) + slot_sizes[sr_items[child].type] <= c->slots && nests(child) &&
            levels_out(parent, child) + levels_in(child, 0) <= CONTAINER_LEVELS && takes(c, parent, child);

@@ -171,6 +171,9 @@ jobs:
       - name: The phone, the key and the money of the items
         shell: cmd
         run: build\hook\test_item_parts.exe
+      - name: The props and the doors of the mods
+        shell: cmd
+        run: build\hook\test_prop_mods.exe
       - name: The actions of the mods
         shell: cmd
         run: build\hook\test_actions.exe

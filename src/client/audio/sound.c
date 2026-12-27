@@ -6,6 +6,7 @@
 #include "system_libs.h"
 #include "audio/sound_create.h"
 #include "client.h"
+#include "props.h"
 #include "sr_runtime.h"
 #include "vectors.h"
 #include <string.h>
@@ -234,7 +235,7 @@ void soundsimulation(const vec3 *position, const vec3 rotation[3], const vec3 *v
     alListenerf(AL_GAIN, gain);
     for (index = 0; index < SR_OBJECT_CAPACITY; index++) {
         Object *object = &sr_objects[index];
-        if (object->active && object->type != VEHICLE_SILENT && object->rpm_net > 0) {
+        if (object->active && object->type != VEHICLE_SILENT && !prop_is(object->type) && object->rpm_net > 0) {
             int slot = vehicle_slot(index, position);
             if (slot != -1) cl_data_audio_objects[slot] = index;
         }

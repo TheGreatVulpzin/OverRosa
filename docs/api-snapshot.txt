@@ -31,6 +31,7 @@ src/common/content_limits.h :: define CONTENT_ITEMS_BASE :: #define CONTENT_ITEM
 src/common/content_limits.h :: define CONTENT_ITEM_TYPES :: #define CONTENT_ITEM_TYPES 1024
 src/common/content_limits.h :: define CONTENT_ITEM_TYPES_BASE :: #define CONTENT_ITEM_TYPES_BASE 27
 src/common/content_limits.h :: define CONTENT_ITEM_TYPES_WIRE :: #define CONTENT_ITEM_TYPES_WIRE 256
+src/common/content_limits.h :: define CONTENT_ITEM_TYPE_STORAGE :: #define CONTENT_ITEM_TYPE_STORAGE (CONTENT_ITEM_TYPES_WIRE - 1)
 src/common/content_limits.h :: define CONTENT_MAP_ANCHORS :: #define CONTENT_MAP_ANCHORS 64
 src/common/content_limits.h :: define CONTENT_MAP_META :: #define CONTENT_MAP_META 32
 src/common/content_limits.h :: define CONTENT_MAX_MODS :: #define CONTENT_MAX_MODS 16
@@ -38,21 +39,24 @@ src/common/content_limits.h :: define CONTENT_MODEL_FIRST :: #define CONTENT_MOD
 src/common/content_limits.h :: define CONTENT_MODEL_HUMAN_FIRST :: #define CONTENT_MODEL_HUMAN_FIRST CONTENT_MODEL_REGISTRY_END
 src/common/content_limits.h :: define CONTENT_MODEL_MAX_TRIS :: #define CONTENT_MODEL_MAX_TRIS 8192
 src/common/content_limits.h :: define CONTENT_MODEL_MAX_VERTS :: #define CONTENT_MODEL_MAX_VERTS 8192
+src/common/content_limits.h :: define CONTENT_MODEL_PROP_FIRST :: #define CONTENT_MODEL_PROP_FIRST (CONTENT_MODEL_VEHICLE_FIRST + CONTENT_NEW_VEHICLE_TYPES)
 src/common/content_limits.h :: define CONTENT_MODEL_REGISTRY_END :: #define CONTENT_MODEL_REGISTRY_END 8192
 src/common/content_limits.h :: define CONTENT_MODEL_SKIN_FIRST :: #define CONTENT_MODEL_SKIN_FIRST CONTENT_MODEL_TABLE
-src/common/content_limits.h :: define CONTENT_MODEL_TABLE :: #define CONTENT_MODEL_TABLE (CONTENT_MODEL_VEHICLE_FIRST + CONTENT_NEW_VEHICLE_TYPES)
+src/common/content_limits.h :: define CONTENT_MODEL_TABLE :: #define CONTENT_MODEL_TABLE (CONTENT_MODEL_PROP_FIRST + CONTENT_NEW_PROP_TYPES)
 src/common/content_limits.h :: define CONTENT_MODEL_TABLE_SKIN :: #define CONTENT_MODEL_TABLE_SKIN (CONTENT_MODEL_SKIN_FIRST + CONTENT_SKIN_PARTS * (2 * CONTENT_SKIN_HUMANS))
 src/common/content_limits.h :: define CONTENT_MODEL_VEHICLE_FIRST :: #define CONTENT_MODEL_VEHICLE_FIRST (CONTENT_MODEL_REGISTRY_END + CONTENT_HUMAN_MODELS_EXTRA)
 src/common/content_limits.h :: define CONTENT_MOD_BYTES :: #define CONTENT_MOD_BYTES (256u * 1024u * 1024u)
 src/common/content_limits.h :: define CONTENT_MOD_FILES :: #define CONTENT_MOD_FILES 65536
 src/common/content_limits.h :: define CONTENT_NEW_BULLET_TYPES :: #define CONTENT_NEW_BULLET_TYPES 252
-src/common/content_limits.h :: define CONTENT_NEW_ITEM_TYPES :: #define CONTENT_NEW_ITEM_TYPES (CONTENT_ITEM_TYPES_WIRE - CONTENT_ITEM_TYPES_BASE)
+src/common/content_limits.h :: define CONTENT_NEW_ITEM_TYPES :: #define CONTENT_NEW_ITEM_TYPES (CONTENT_ITEM_TYPE_STORAGE - CONTENT_ITEM_TYPES_BASE)
+src/common/content_limits.h :: define CONTENT_NEW_PROP_TYPES :: #define CONTENT_NEW_PROP_TYPES 128
 src/common/content_limits.h :: define CONTENT_NEW_VEHICLE_TYPES :: #define CONTENT_NEW_VEHICLE_TYPES 64
 src/common/content_limits.h :: define CONTENT_OBJECTS :: #define CONTENT_OBJECTS 2048
 src/common/content_limits.h :: define CONTENT_OBJECTS_BASE :: #define CONTENT_OBJECTS_BASE 1024
 src/common/content_limits.h :: define CONTENT_OBJECT_TYPES :: #define CONTENT_OBJECT_TYPES 512
 src/common/content_limits.h :: define CONTENT_OBJECT_TYPES_BASE :: #define CONTENT_OBJECT_TYPES_BASE 128
 src/common/content_limits.h :: define CONTENT_OFFER_MAX_BYTES :: #define CONTENT_OFFER_MAX_BYTES (16 * 1024 * 1024)
+src/common/content_limits.h :: define CONTENT_PROP_TYPES_BASE :: #define CONTENT_PROP_TYPES_BASE (CONTENT_OBJECT_TYPES_BASE + CONTENT_NEW_VEHICLE_TYPES)
 src/common/content_limits.h :: define CONTENT_RECORDS_MAX_BYTES :: #define CONTENT_RECORDS_MAX_BYTES (4 * 1024 * 1024)
 src/common/content_limits.h :: define CONTENT_REGISTRY_MAX :: #define CONTENT_REGISTRY_MAX 16384
 src/common/content_limits.h :: define CONTENT_SCENE_BURST :: #define CONTENT_SCENE_BURST 256

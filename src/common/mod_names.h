@@ -30,12 +30,17 @@ typedef enum ModTarget {
     MOD_TARGET_EFFECT,
     MOD_TARGET_SHOP,
     MOD_TARGET_ACTION,
-    MOD_TARGET_ENTITY, /* a thing that can be in the world: an item or a vehicle */
+    MOD_TARGET_PROP,
+    MOD_TARGET_ENTITY, /* a thing that can be in the world: an item, a vehicle or a prop */
     MOD_TARGET_COUNT
 } ModTarget;
 
 /* The word for a kind of thing: "model", "effect". The kinds model, texture and sound are also the folders of the files. */
 const char *mod_target_name(ModTarget target);
+
+/* The kinds of an entity, from 0 to MOD_ENTITY_KINDS - 1. A kind that is not "entity" has only itself, at 0. MOD_TARGET_NONE is the end. */
+#define MOD_ENTITY_KINDS 3
+ModTarget mod_target_kind(ModTarget target, int number);
 
 /* The names of the game of one kind, from 0 with no gap, with no prefix. The number of an item or a bullet is its number in the game. */
 int mod_game_count(ModTarget target);

@@ -17,6 +17,7 @@
 #include "body_mods.h"
 #include "action_show.h"
 #include "effect_mods.h"
+#include "prop_mods.h"
 #include "vehicle_mods.h"
 #include "item_mods.h"
 #include "packet.h"
@@ -795,6 +796,8 @@ void overrosa_server_prepare_world(void)
     i = vehicle_mods_reload();
     if (i > 0)
         sv_log("OverRosa: the mods add %d vehicle types.", i);
+    if (prop_mods_catalog()->count > 0)
+        sv_log("OverRosa: the mods add %d prop types.", prop_mods_catalog()->count);
     i = body_mods_reload(1);
     if (i > 0)
         sv_log("OverRosa: the mods add %d bodies. The default body of a human is %s.", i,

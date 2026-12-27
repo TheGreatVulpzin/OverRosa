@@ -17,6 +17,19 @@ This file is for the people who take the host module of OverRosa into a server (
 
 ## Changes
 
+### Props, doors and chests (2026-12-27)
+
+- A new record type: `type=prop`, with the part `door.`. New files in `src/common`: `prop_records.c` and `prop_catalog.c`, each with its header. `mod_types.c` and `host_content.c` need them. A host with the old files refuses a mod with a prop.
+- `host_content_prop` and `host_content_prop_count` (`host_content.h`) give the object type of a prop. The numbers start at `CONTENT_PROP_TYPES_BASE` (192), after the 64 vehicles.
+- `MOD_TARGET_PROP` and `mod_target_kind` (`mod_names.h`). A name of an entity (`key.unlocks`, `entity` of an action) can be an item, a vehicle or a prop.
+- `LOOK_EVENTS_MAX` is 32, with the new events `damage` and `destroy`. They come before `hit` in `EntityEvent`.
+- The item type 255 (`CONTENT_ITEM_TYPE_STORAGE`) is the hidden item of a chest. `CONTENT_NEW_ITEM_TYPES` is 228. A server that lists or removes items must leave this type alone.
+- A game server calls `props_tick()` after `bondsimulation2()` in each tick. These base files call `props.h`: `main_loop.c`, `objects.c`, `object_create.c`, `humans.c`, `human_items.c`, `bullet_sim.c`, `game_setup.c`, `economy.c` and `logic.c`.
+- For a prop the server writes two bits in `Object.rpm_net`: 1 is open and 2 is locked. No packet changes.
+- `CONTENT_MODEL_TABLE` is larger, because the models of the props come after the models of the vehicles.
+
+What the server must do: take the new files, add them to the build, and call `props_tick`. Look for each place that uses `CONTENT_NEW_ITEM_TYPES` or that goes through the objects as vehicles.
+
 ### A mod can go past the limits of play (2026-12-26)
 
 - **New field `HostConfig.allow_unsafe_limits`** (0 or 1). A mod with `unsafe_limits=yes` in its `mod.ini` loads only when the field is 1. With 0 the mod stays out, with an issue. `src/server/overrosa_server.c` reads the key `allow_unsafe_limits` of `host.ini`.

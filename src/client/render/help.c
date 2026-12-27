@@ -8,6 +8,7 @@
 #include "gun_rules.h"
 #include "item_containers.h"
 #include "item_parts.h"
+#include "props.h"
 #include "render/container_list.h"
 #include "options.h"
 #include "sr_runtime.h"
@@ -155,6 +156,24 @@ static float key_line(int player, const Human *body, float y)
     return y;
 }
 
+/* The lines for the open chest that the human looks at. The result is the next row. */
+static float chest_lines(int player, const Human *body, float y)
+{
+    const int object = prop_looked_at(body);
+
+    if (object == -1 || !prop_storage_is_reachable(object))
+        return y;
+    if (body->inventory[0].count > 0) {
+        help_line("Press /s to load item into container", y, binding_name(ACTION_RELOAD));
+        return (float)(y + HELP_LINE);
+    }
+    if (container_list_shown(player) == -1)
+        return y;
+    help_line("Use mouse wheel to select item", y);
+    help_line("Press /s to unload selected item from container", (float)(y + HELP_LINE), binding_name(ACTION_RELOAD));
+    return (float)(y + 2.0 * HELP_LINE);
+}
+
 /* The lines for a container of a mod in the right hand. A locked one has none. */
 static void container_lines(int player, const Human *body, float y)
 {
@@ -196,6 +215,7 @@ void __cdecl drawhelp(void)
     if (human == NO_HUMAN)
         return;
     body = &sr_humans[human];
+    y = chest_lines(player, body, y);
     if (0 < body->inventory[1].count && item_is_gun(body->inventory[1].items[0])) {
         help_line("Press /s to swap your weapon to your right hand", y, binding_name(ACTION_SWAP));
         y = 136.0f;
