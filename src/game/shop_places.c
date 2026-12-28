@@ -74,11 +74,11 @@ static void copy_text(char *out, size_t size, const char *text)
     out[length] = 0;
 }
 
-/* The place of a point after the turns of its building. The game turns the cells in the same way (building_rotatefloorplan). */
+/* The place of a point after the turns of its building. The file has the point in cells. The game turns the cells in the same way (building_rotatefloorplan). */
 static vec3 turned_point(const ShopBuilding *from, const BuildingAnchor *anchor)
 {
     const int turns = ((from->turns % TURNS) + TURNS) % TURNS;
-    float x = anchor->pos[0], z = anchor->pos[2], size_x, size_z;
+    float x = anchor->pos[0] * CELL, z = anchor->pos[2] * CELL, size_x, size_z;
     vec3 out;
     int i;
 
@@ -93,7 +93,7 @@ static vec3 turned_point(const ShopBuilding *from, const BuildingAnchor *anchor)
         size_z = old_size;
     }
     out.x = (float)from->x * CELL + x;
-    out.y = GROUND_Y + anchor->pos[1];
+    out.y = GROUND_Y + anchor->pos[1] * CELL;
     out.z = (float)from->z * CELL + z;
     return out;
 }

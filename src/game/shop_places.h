@@ -18,7 +18,7 @@ typedef struct ShopBuilding {
     int x, z;          /* the place in the map file, in cells of 4 meters */
     int size_x, size_z, floors;
     int turns;         /* quarter turns of the file. The sizes are the ones after the turn */
-    const BuildingAnchor *anchors; /* of the file, before the turn */
+    const BuildingAnchor *anchors; /* of the file, in cells, before the turn */
     int anchor_count;
 } ShopBuilding;
 

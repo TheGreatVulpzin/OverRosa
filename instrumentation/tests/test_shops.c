@@ -107,7 +107,7 @@ static void add_building(const char *file, const char *label, int x, int z, int 
 static void load(const char *text)
 {
     const char *ids[1] = {"act"};
-    static const BuildingAnchor counter = {"counter", 0, {2.0f, 1.0f, 6.0f}, 0};
+    static const BuildingAnchor counter = {"counter", 0, {0.5f, 0.25f, 1.5f}, 0}; /* in cells */
 
     write_file("overrosa/mods/act/content/all.ini", text);
     asset_mods_set(ids, 1);
