@@ -71,24 +71,18 @@ static void phone_help(const char *text, float row)
     drawtext(text, 512.0f, row, 16.0f, HELP_FLAGS, 1.0f, 1.0f, 1.0f, 1.0f);
 }
 
-/* The line for the prop that the human looks at. The prompt of a mod is never read as a format. */
+/* The line for the prop that the human looks at. The text of a mod is never read as a format. */
 static void draw_prop(const Human *human)
 {
     const int object = prop_looked_at(human);
     const PropRecord *r = object != -1 ? prop_mods_record(sr_objects[object].type) : NULL;
+    char text[PROP_PROMPT_SIZE * 2];
 
     if (r == NULL)
         return;
-    if (prop_is_locked(object))
-        phone_help("+locked", PROP_ROW);
-    else if (r->prompt[0] != 0)
-        drawtext(r->prompt, 512.0f, PROP_ROW, 16.0f, HELP_FLAGS | PLAIN_FLAG, 1.0f, 1.0f, 1.0f, 1.0f);
-    else if (r->door.used)
-        drawtext(prop_is_open(object) ? "Press /s to close door" : "Press /s to open door", 512.0f, PROP_ROW, 16.0f, HELP_FLAGS, 1.0f, 1.0f, 1.0f, 1.0f,
-                 binding_name(ACTION_USE));
-    else if (r->container.requires_open)
-        drawtext(prop_is_open(object) ? "Press /s to close container" : "Press /s to open container", 512.0f, PROP_ROW, 16.0f, HELP_FLAGS, 1.0f, 1.0f, 1.0f,
-                 1.0f, binding_name(ACTION_USE));
+    prop_prompt_text(text, sizeof text, r, prop_is_open(object), prop_is_locked(object), binding_name(ACTION_USE));
+    if (text[0] != 0)
+        drawtext(text, 512.0f, PROP_ROW, 16.0f, HELP_FLAGS | PLAIN_FLAG, 1.0f, 1.0f, 1.0f, 1.0f);
 }
 
 /* The help for the phone in the right hand. */

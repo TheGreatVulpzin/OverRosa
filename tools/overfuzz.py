@@ -737,7 +737,7 @@ def add_seeds(name, folder):
             b'[bag]\n' + thing + b'slot_size=2\ncontainer.slots=4\ncontainer.accepts=dot, kit\ncontainer.rejects=rail\ncontainer.condition=other.empty, self.mass<2kg|!self.full\n'
             b'container.max_mass=9kg\ncontainer.max_item_length=1m\ncontainer.nesting=empty\ncontainer.requires_open=yes\ncontainer.open_model=lid\ncontainer.locked=yes\n'
             b'store_action=shut\nopen_effect=overrosa:smoke\n[shut]\ntype=action\naction=lock\nvalue=toggle\n'
-            b'[gate]\ntype=prop\nmass=35\nsize=1,2,0.1\nmodel=x\nprompt=Open\nuse_distance=3m\ndoor.hinge=-0.5,0,0\ndoor.hinge_axis=0,1,0\ndoor.max_angle=100\n'
+            b'[gate]\ntype=prop\nmass=35\nsize=1,2,0.1\nmodel=x\nprompt=Open\nopen_prompt=Press {use_key}\nlocked_prompt=No\nuse_distance=3m\ndoor.hinge=-0.5,0,0\ndoor.hinge_axis=0,1,0\ndoor.max_angle=100\n'
             b'door.direction=front\ndoor.speed=90\ndoor.spring=2\ndoor.close_delay=5s\ndoor.locked=yes\nopen_action=shut\ntags=gate\n'
             b'[crate]\ntype=prop\nmass=9\nsize=1,1,1\nhealth=50\nlifetime=1m\ndestroy_action=boom\ncontainer.slots=4\n[rock]\ntype=prop\nsize=1,1,1\nstatic=yes\n', b'')))
         (corpus / 'seed_records').write_bytes(

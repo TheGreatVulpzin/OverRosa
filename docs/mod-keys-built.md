@@ -131,7 +131,10 @@ A thing of the world that is no vehicle and no item: a crate, a door or a chest.
 | `static` | yes or no | no | both | It never moves |
 | `health` | a whole number from 1 to 1000000 |  | server | The damage that it takes before it breaks. With no key it does not break |
 | `lifetime` | a time from 17ms to 86400s |  | both | The time after which it goes away. With no key it stays |
-| `prompt` | 1 to 63 printable ASCII characters |  | both | The text that a player sees near it |
+| `prompt` | 1 to 63 printable ASCII characters |  | both | The text that a player sees near it. {use_key} is the use key of the player |
+| `open_prompt` | 1 to 63 printable ASCII characters |  | both | The text while a door or a container is closed. With no key it is prompt |
+| `close_prompt` | 1 to 63 printable ASCII characters |  | both | The text while a door or a container is open. With no key it is prompt |
+| `locked_prompt` | 1 to 63 printable ASCII characters | Locked | both | The text while a door or a container is locked |
 | `use_distance` | a length from 0.1m to 16m (open) | 2m | both | How near a player that looks at it must be to use it |
 | `door.hinge` | three numbers x, y, z from -16m to 16m |  | both | The place of the hinge, from the center: right, up, back. This key makes the prop a door |
 | `door.hinge_axis` | three numbers x, y, z from -1 to 1 | 0, 1, 0 | server | The line that the door turns on: right, up, back. 1, 0, 0 is a hatch |

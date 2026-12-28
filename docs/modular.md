@@ -917,6 +917,7 @@ The prop, the door and the chest (built 2026-12-27, part 5 of step 3). The recor
 - `action=spawn` already makes a vehicle. It also makes a prop, so an item can place one.
 - A player uses the prop that it looks at, up to `use_distance` and not through a wall. The server and the client ask the same function (`prop_looked_at`). The use key takes a prop before a seat of a vehicle.
 - A chest is a prop with `container.slots`. An item cannot be in an object, so each chest has one hidden item, and that item is the container (`item_containers.h`, the storage). Its type is the last number of the item types, so the mods have one type less, 228. The object is in `Item.info`, which a client gets already. The load key puts the item of the hand in. With an empty hand it takes the chosen item out.
+- The texts of a prop are keys: `prompt`, `open_prompt`, `close_prompt` and `locked_prompt`. The texts of the game are only the defaults (`prop_prompt_text`). `{use_key}` becomes the key of the player, so a text stays true after a change of the keys. A prop shows `Locked`, with no plus sign: the plus sign is for the lines under an item in the hand (owner, 2026-12-27).
 - A prop with a `shop` is in the car market of that label. It has no key.
 - Tests: `test_prop_mods`, and each key in `test_key_use`. The scenes are `tools/smoke/props.txt` and `tools/smoke/props_chest.txt`, with `examples/props`.
 - Not built: a prop with its own points, a material, `bounce`, `friction`, `gravity`, `save` and the limits for each owner. A chest does not keep its things after the round.

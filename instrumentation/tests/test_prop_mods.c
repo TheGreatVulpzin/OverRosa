@@ -481,6 +481,34 @@ static void test_key_press(void)
     check("the use key opens the door", prop_is_open(o));
 }
 
+static int prompt_is(const PropRecord *r, int is_open, int is_locked, const char *expected)
+{
+    char text[PROP_PROMPT_SIZE * 2];
+
+    prop_prompt_text(text, sizeof text, r, is_open, is_locked, "Mouse 4");
+    return strcmp(text, expected) == 0;
+}
+
+static void test_prompts(void)
+{
+    const PropRecord *door = prop_mods_record(object_mods_find("props", "door"));
+    PropRecord own = *door;
+    char small[8];
+
+    check("a closed door", prompt_is(door, 0, 0, "Press Mouse 4 to open door"));
+    check("an open door", prompt_is(door, 1, 0, "Press Mouse 4 to close door"));
+    check("a locked door", prompt_is(door, 0, 1, "Locked"));
+    strcpy(own.prompt, "{use_key}, {use_key} %s {other}");
+    check("the prompt is the text of both states", prompt_is(&own, 0, 0, "Mouse 4, Mouse 4 %s {other}") && prompt_is(&own, 1, 0, "Mouse 4, Mouse 4 %s {other}"));
+    strcpy(own.open_prompt, "Pull");
+    strcpy(own.close_prompt, "Push");
+    strcpy(own.locked_prompt, "Needs a key");
+    check("each state has its own text", prompt_is(&own, 0, 0, "Pull") && prompt_is(&own, 1, 0, "Push") && prompt_is(&own, 1, 1, "Needs a key"));
+    check("a crate has no text", prompt_is(prop_mods_record(object_mods_find("props", "crate")), 0, 0, ""));
+    prop_prompt_text(small, sizeof small, door, 0, 0, "Mouse 4");
+    check("a long text is cut", strcmp(small, "Press M") == 0);
+}
+
 int main(void)
 {
     static const char *const ids[] = {"props"};
@@ -513,6 +541,7 @@ int main(void)
     if (failures > 0)
         return 1;
     test_types();
+    test_prompts();
     test_damage();
     test_look();
     test_door();

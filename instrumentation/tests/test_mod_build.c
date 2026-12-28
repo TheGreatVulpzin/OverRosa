@@ -143,6 +143,9 @@ static void test_wrong_props(void)
         {"mass=1\nsize=1,1,1\ndoor.hinge=0,0,0\ndoor.hinge_axis=0,0,0\n", "door.hinge_axis: invalid value"},
         {"mass=1\nsize=1,1,1\ndoor.hinge=0,0,0\nstatic=yes\n", "static: cannot be used with door.hinge"},
         {"mass=1\nsize=1,1,1\ndoor.hinge=0,0,0\ncontainer.slots=2\n", "container.slots: cannot be used with door.hinge"},
+        {"mass=1\nsize=1,1,1\nopen_prompt=Open\n", "open_prompt: requires door.hinge or container.requires_open"},
+        {"mass=1\nsize=1,1,1\ncontainer.slots=2\nclose_prompt=Close\n", "close_prompt: requires door.hinge or container.requires_open"},
+        {"mass=1\nsize=1,1,1\nlocked_prompt=No\n", "locked_prompt: requires door.hinge or container.slots"},
         {"mass=1\nsize=1,1,1\nfire_effect=none\n", "fire"},
     };
     static char text[512];

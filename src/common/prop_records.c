@@ -2,6 +2,7 @@
 #include "prop_records.h"
 
 #include <stdio.h>
+#include <string.h>
 
 #include "content_limits.h"
 
@@ -19,7 +20,10 @@ static const ModKey own[] = {
      .help = "The damage that it takes before it breaks. With no key it does not break"},
     {"lifetime", MOD_KEY_TIME, MOD_UNIT_TIME, FIELD(lifetime), .min = 1, .max = 24 * HOUR,
      .help = "The time after which it goes away. With no key it stays"},
-    {"prompt", MOD_KEY_TEXT, MOD_UNIT_NONE, FIELD(prompt), .help = "The text that a player sees near it"},
+    {"prompt", MOD_KEY_TEXT, MOD_UNIT_NONE, FIELD(prompt), .help = "The text that a player sees near it. {use_key} is the use key of the player"},
+    {"open_prompt", MOD_KEY_TEXT, MOD_UNIT_NONE, FIELD(open_prompt), .help = "The text while a door or a container is closed. With no key it is prompt"},
+    {"close_prompt", MOD_KEY_TEXT, MOD_UNIT_NONE, FIELD(close_prompt), .help = "The text while a door or a container is open. With no key it is prompt"},
+    {"locked_prompt", MOD_KEY_TEXT, MOD_UNIT_NONE, FIELD(locked_prompt), .standard = "Locked", .help = "The text while a door or a container is locked"},
     {"use_distance", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(use_distance), .min = 0.1, .max = 16, .flags = MOD_KEY_PLAY, .standard = "2m",
      .help = "How near a player that looks at it must be to use it"},
 };
@@ -38,11 +42,62 @@ int prop_is_fixed(const PropRecord *r)
     return r->is_static || r->door.used;
 }
 
+static const char *prompt_of(const PropRecord *r, int is_open, int is_locked)
+{
+    const char *own_text = is_open ? r->close_prompt : r->open_prompt;
+
+    if (is_locked)
+        return r->locked_prompt;
+    if (own_text[0] != 0)
+        return own_text;
+    if (r->prompt[0] != 0)
+        return r->prompt;
+    if (r->door.used)
+        return is_open ? "Press {use_key} to close door" : "Press {use_key} to open door";
+    if (r->container.requires_open)
+        return is_open ? "Press {use_key} to close container" : "Press {use_key} to open container";
+    return "";
+}
+
+void prop_prompt_text(char *out, size_t size, const PropRecord *record, int is_open, int is_locked, const char *use_key)
+{
+    static const char mark[] = "{use_key}";
+    const char *text = prompt_of(record, is_open, is_locked);
+    size_t used = 0;
+
+    while (*text != 0 && used + 1 < size) {
+        if (strncmp(text, mark, sizeof mark - 1) == 0) {
+            const size_t length = strlen(use_key), room = size - used - 1, part = length < room ? length : room;
+
+            memcpy(out + used, use_key, part);
+            used += part;
+            text += sizeof mark - 1;
+        } else {
+            out[used++] = *text++;
+        }
+    }
+    out[used] = 0;
+}
+
+static int prompt_problem(const PropRecord *r, const ModSeen *seen, char *why, size_t why_size)
+{
+    const char *key = mod_seen(seen, "open_prompt") ? "open_prompt" : mod_seen(seen, "close_prompt") ? "close_prompt" : NULL;
+
+    if (key != NULL && !r->door.used && !r->container.requires_open)
+        snprintf(why, why_size, "%s: requires door.hinge or container.requires_open", key);
+    else if (mod_seen(seen, "locked_prompt") && !r->door.used && r->container.slots == 0)
+        snprintf(why, why_size, "locked_prompt: requires door.hinge or container.slots");
+    else
+        return 0;
+    return 1;
+}
+
 static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
 {
     PropRecord *r = data;
 
     if (mod_door_problem(&r->door, seen, why, why_size) || mod_container_problem(&r->container, seen, why, why_size) ||
+        prompt_problem(r, seen, why, why_size) ||
         !entity_look_check(&r->look, PROP_EVENTS, why, why_size))
         return 0;
     if (r->is_static && r->door.used) {

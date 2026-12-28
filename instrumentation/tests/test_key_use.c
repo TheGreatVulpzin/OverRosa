@@ -197,6 +197,9 @@ static const Row rows[] = {
     {"prop", "health", BOX, "", "health=5\n"},
     {"prop", "lifetime", BOX, "", "lifetime=1s\n"},
     {"prop", "prompt", BOX, "", "prompt=Look\n"},
+    {"prop", "open_prompt", GATE, "", "open_prompt=Look\n"},
+    {"prop", "close_prompt", GATE, "", "close_prompt=Look\n"},
+    {"prop", "locked_prompt", GATE, "", "locked_prompt=Look\n"},
     {"prop", "use_distance", GATE, "", "use_distance=4\n"},
     {"prop", "door.hinge", BOX, "", "door.hinge=-0.5,0,0\n"},
     {"prop", "door.hinge_axis", GATE, "", "door.hinge_axis=1,0,0\n"},
@@ -554,12 +557,18 @@ static int take(Picture *p, const char *type, const char *common, const char *mo
         count = prop_mods_catalog()->count;
         if (count == 1) {
             const PropRecord *record = prop_mods_record(number);
+            int i;
 
             add(p, &sr_objecttypes[number], sizeof sr_objecttypes[number]);
             add_number(p, prop_mods_model(number));
             add_number(p, prop_mods_texture(number));
             add_prop(p, number);
-            add(p, record->prompt, sizeof record->prompt);
+            for (i = 0; i < 3; i++) {
+                char line[PROP_PROMPT_SIZE * 2] = "";
+
+                prop_prompt_text(line, sizeof line, record, i == 1, i == 2, "E");
+                add(p, line, sizeof line);
+            }
             add_action(p, &record->look, "damage");
             add_number(p, entity_look_event(&record->look, "damage") != NULL);
             add_number(p, entity_look_point(&record->look, "grip") != NULL);

@@ -31,6 +31,7 @@ At an open chest, the key that loads a magazine puts the item of your hand in. W
 | `door.locked=yes` | The vault door starts locked. |
 | `container.slots=12` | The chest holds twelve items. |
 | `prompt=Read the sign` | The text that a player sees near the sign. |
+| `open_prompt`, `close_prompt`, `locked_prompt` | The vault door has its own text for each state. `{use_key}` is the use key of the player. |
 | `use_action=read_sign` | What the use key does. |
 | `key.unlocks=vault_door, chest` | The key locks these props or unlocks them. |
 

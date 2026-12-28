@@ -158,7 +158,9 @@ A thing of the world that is no vehicle and no item: a crate, a table, a door, a
 | `model`, `texture`, `material` | name | The look, and the material for sounds and grip. Without a model the players see the box |
 | `static` | yes, no | It never moves |
 | `health` | 1..1000000 | The damage before `destroy`. Without the key it does not break. A shot takes as much as from a vehicle: about 3 points for the M-16 |
-| `prompt` | text | The line that a player sees near it |
+| `prompt` | text | The line that a player sees near it. `{use_key}` becomes the use key of the player |
+| `open_prompt`, `close_prompt` | text | The line of a door or a container that is closed (`open_prompt`) or open (`close_prompt`). The default is `prompt`, or else a line of the game such as `Press {use_key} to open door` |
+| `locked_prompt` | text | The line of a locked door or container. The default is `Locked` |
 | `use_distance` | 0.1..16 m | How near a player that looks at it must be. The default is 2 m |
 | `price`, `shop` | as an item | The sale. A prop is in the car market of its label |
 | `lifetime`, `max_per_owner`, `max_in_world` | as an item | The limits |
