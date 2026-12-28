@@ -92,7 +92,7 @@ static volatile LONG script_held;
  * same border of a frame in every run. A change that the script thread made at any time would reach the poll of the input of the next frame, or only
  * the one after it, by chance. */
 static volatile LONG script_held_request;
-enum { SCRIPT_HELD_FIRE = 256, SCRIPT_HELD_E = 512, SCRIPT_HELD_H = 1024 };
+enum { SCRIPT_HELD_FIRE = 256, SCRIPT_HELD_E = 512, SCRIPT_HELD_H = 1024, SCRIPT_HELD_TAB = 2048 };
 static void script_sounds_sample(void);
 static void script_motion_sample(void);
 
@@ -397,6 +397,7 @@ const uint8_t *__cdecl SDL_GetKeyboardState(int *count)
     if (key & 128) keys[KEY_SHIFT] = 1;
     if (key & SCRIPT_HELD_E) keys[KEY_E] = 1;
     if (key & SCRIPT_HELD_H) keys[KEY_H] = 1;
+    if (key & SCRIPT_HELD_TAB) keys[KEY_TAB] = 1;
     if (count) *count = KEY_COUNT;
     return keys;
 }

@@ -96,7 +96,8 @@ enum {
     APPLIED_MARKER = APPLIED_WORLD + WIRE_WORLD_PART_COUNT,
     APPLIED_TAG = APPLIED_MARKER + WIRE_MARKER_SLOTS,
     APPLIED_STATUS = APPLIED_TAG + WIRE_TAG_SLOTS,
-    APPLIED_COUNT = APPLIED_STATUS + WIRE_STATUS_SLOTS
+    APPLIED_SHOP = APPLIED_STATUS + WIRE_STATUS_SLOTS,
+    APPLIED_COUNT = APPLIED_SHOP + WIRE_SHOP_PARTS
 };
 static uint32_t applied[APPLIED_COUNT];
 static uint32_t newest;
@@ -113,6 +114,8 @@ static int applied_place(const WireStateKey *key)
         return key->index < WIRE_MARKER_SLOTS ? APPLIED_MARKER + key->index : -1;
     case WIRE_TYPE_STATUS:
         return key->index < WIRE_STATUS_SLOTS ? APPLIED_STATUS + key->index : -1;
+    case WIRE_TYPE_SHOP:
+        return key->index < WIRE_SHOP_PARTS ? APPLIED_SHOP + key->index : -1;
     case WIRE_TYPE_TAG:
         return key->index < WIRE_TAG_SLOTS ? APPLIED_TAG + key->index : -1;
     default:
@@ -241,6 +244,7 @@ static int scene(int type, const uint8_t *packet, int length, const SceneStamp *
     WireWorld world;
     WireMarker marker;
     WireStatus status;
+    WireShop shop;
     WireTag tag;
     WireTagShow tag_show;
     WireText text;
@@ -275,6 +279,11 @@ static int scene(int type, const uint8_t *packet, int length, const SceneStamp *
         if (!wire_status_read(packet, size, &status) || !budget_take(BUDGET_SCENE))
             return 0;
         scene_status(&status);
+        return 1;
+    case WIRE_TYPE_SHOP:
+        if (!wire_shop_read(packet, size, &shop) || !budget_take(BUDGET_SCENE))
+            return 0;
+        scene_shop(&shop);
         return 1;
     case WIRE_TYPE_TAG:
         if (!wire_tag_read(packet, size, &tag) || !budget_take(BUDGET_TAG))

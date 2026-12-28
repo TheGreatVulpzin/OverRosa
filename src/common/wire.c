@@ -60,6 +60,7 @@ size_t wire_core_size(int type)
     case WIRE_TYPE_MARKER: return WIRE_MARKER_SIZE;
     case WIRE_TYPE_TAG: return WIRE_TAG_SIZE;
     case WIRE_TYPE_STATUS: return WIRE_STATUS_SIZE;
+    case WIRE_TYPE_SHOP: return WIRE_SHOP_SIZE;
     case WIRE_TYPE_TEXT: return WIRE_TEXT_SIZE;
     case WIRE_TYPE_TAG_SHOW: return WIRE_TAG_SHOW_SIZE;
     case WIRE_TYPE_APPEARANCE: return WIRE_APPEARANCE_SIZE;
@@ -278,6 +279,10 @@ int wire_state_info(const uint8_t *packet, size_t length, WireStateKey *key, uns
         *tenths = (seconds < WIRE_STATUS_SECONDS_MAX ? seconds : WIRE_STATUS_SECONDS_MAX) * 10u;
         return 1;
     }
+    case WIRE_TYPE_SHOP:
+        /* The part alone: the changes of another shop take the place of the old ones. */
+        key->index = packet[7];
+        return 1;
     case WIRE_TYPE_TAG_SHOW:
         key->index = get16(packet + 5);
         return 1;
@@ -890,6 +895,80 @@ int wire_marker_read(const uint8_t *packet, size_t length, WireMarker *marker)
     if (!get_floats(packet + 9, read.place, 3) || !get_text(packet, length, WIRE_MARKER_SIZE, read.text, sizeof read.text) || !marker_ok(&read))
         return 0;
     *marker = read;
+    return 1;
+}
+
+/* shop: shop (2), part (1). The item has the rows: place (1), flags (1), stock (2), price (4) */
+
+static int shop_ok(const WireShop *shop)
+{
+    int i;
+
+    if (shop->shop == 0 || shop->count < 0 || shop->count > WIRE_SHOP_PART_ROWS)
+        return 0;
+    for (i = 0; i < shop->count; i++) {
+        const WireShopRow *row = &shop->rows[i];
+
+        if (row->place >= WIRE_SHOP_PART_ROWS || (row->flags & ~WIRE_SHOP_FLAGS) != 0 || row->price < 0 || (i > 0 && row->place <= shop->rows[i - 1].place))
+            return 0;
+    }
+    return 1;
+}
+
+size_t wire_shop_write(uint8_t *out, size_t room, const WireShop *shop)
+{
+    uint8_t rows[WIRE_SHOP_PART_ROWS * WIRE_SHOP_ROW_SIZE];
+    int i;
+
+    if (room < WIRE_SHOP_SIZE || !shop_ok(shop))
+        return 0;
+    put_header(out, WIRE_TYPE_SHOP);
+    put16(out + 5, shop->shop);
+    out[7] = shop->part;
+    if (shop->count == 0)
+        return WIRE_SHOP_SIZE;
+    for (i = 0; i < shop->count; i++) {
+        uint8_t *at = rows + (size_t)i * WIRE_SHOP_ROW_SIZE;
+
+        at[0] = shop->rows[i].place;
+        at[1] = shop->rows[i].flags;
+        put16(at + 2, shop->rows[i].stock);
+        put32(at + 4, (uint32_t)shop->rows[i].price);
+    }
+    return wire_item_add(out, room, WIRE_SHOP_SIZE, WIRE_SHOP_SIZE, WIRE_SHOP_ITEM_ROWS, rows, (size_t)shop->count * WIRE_SHOP_ROW_SIZE);
+}
+
+int wire_shop_read(const uint8_t *packet, size_t length, WireShop *shop)
+{
+    WireItems items;
+    WireShop read;
+    const uint8_t *rows;
+    size_t size = 0;
+    int i;
+
+    memset(shop, 0, sizeof *shop);
+    if (!packet_is(packet, length, WIRE_TYPE_SHOP, WIRE_SHOP_SIZE) || !wire_items_read(packet, length, WIRE_SHOP_SIZE, &items))
+        return 0;
+    memset(&read, 0, sizeof read);
+    read.shop = get16(packet + 5);
+    read.part = packet[7];
+    rows = wire_item_find(&items, WIRE_SHOP_ITEM_ROWS, &size);
+    if (rows != NULL) {
+        if (size == 0 || size % WIRE_SHOP_ROW_SIZE != 0 || size > sizeof read.rows / sizeof read.rows[0] * WIRE_SHOP_ROW_SIZE)
+            return 0;
+        read.count = (int)(size / WIRE_SHOP_ROW_SIZE);
+    }
+    for (i = 0; i < read.count; i++) {
+        const uint8_t *at = rows + (size_t)i * WIRE_SHOP_ROW_SIZE;
+
+        read.rows[i].place = at[0];
+        read.rows[i].flags = at[1];
+        read.rows[i].stock = get16(at + 2);
+        read.rows[i].price = (int32_t)get32(at + 4);
+    }
+    if (!shop_ok(&read))
+        return 0;
+    *shop = read;
     return 1;
 }
 

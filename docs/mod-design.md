@@ -438,21 +438,27 @@ This is the shop that the owner asked for. It needs no map file.
 [toy_store]
 type=shop
 title=Toy Store
-location=overrosa:bar1@169,82
-sells=toy_blaster, toy_darts
+location=overrosa:bar1@169,82, toy_shop.counter
+buy_list=toy_blaster, toy_darts
+sell_list=toy_blaster
 price.toy_blaster=60
+sell_price.toy_blaster=20
 stock.toy_blaster=5
 restock_time=1h
 buy_effect=cash_sound
 ```
 
 - The place after `@` can stay out when the building stands once in the city, as `overrosa:hospital0` does.
-- `location` takes a building of the map, a zone, a prop or an `npc`. So a vending machine and a street seller are shops too.
-- `sells` takes items, vehicles, props, npcs, looks and tags. `delivery_spawn` names the spawn where a vehicle, a prop or an npc appears. `shop=<name>` in an item stays as the short form. `shop=overrosa:guns` is each gun store of the game.
+- The names are the view of the player: `buy_list` is what the player buys, and `sell_list` is what the player sells to the shop (owner, 2026-12-28). `sell_price.<name>` is what the player gets. With no key it is half of the price.
+- `location` is a list, so one shop stands in many places, on the map of the game and on a new map. Each entry is one of these: a building by its file and place (`overrosa:bar1@169,82`, `my_map:mall@10,20`), the label of a building (`restaurant`: each building with this label, on any map), a named point in a building (`restaurant.counter`), a prop, a zone or an `npc` (the last two are not built). So a vending machine and a street seller are shops too. When two places meet, the prop wins, then the point, then the building. A player is at a prop within its `use_distance`, and at a point within 2 meters. A shop with no place on the map does not open, and the console says it.
+- `condition` says who can use the shop, as in an action. `open_hours` counts only in the world mode, because the other modes have no hour. A shop that is closed or not allowed shows no menu.
+- `buy_list` takes items, vehicles, props, npcs, looks, actions and tags. A vehicle or a prop appears in front of the buyer, and with no room the buyer pays nothing. `delivery_spawn` (not built) names the spawn where it appears. An npc and a look are not built. `shop=<name>` in an item stays as the short form. `shop=overrosa:guns` is each gun store of the game.
 - The shop of a mod lives in a table of its own. The list of buildings of the city does not change, so the numbers of the missions and the plugins stay.
 - The rows go in pages of 10. The limit of 16 rows goes away, and the keys 1 to 0 are the only buy keys.
-- `buy_effect` is the look of a purchase, and `buy_action` runs an action after it.
-- A vanilla client plays on the server and does not see the new shop. A shop with an item of a mod needs an OverRosa client, as today.
+- A player can sell only an item that the player carries, and not a container with things in it. The sale of a vehicle or a prop is not built.
+- `stock.<name>` is for the whole shop, and `buy_limit` is for one player in one shop. With no `buy_limit` a player has the limits of the game: 10 items and 3 vehicles in a round.
+- `buy_effect` is the look of a purchase, and `buy_action` runs an action after it. `sell_effect` and `sell_action` do the same for a sale.
+- A shop of a mod in a building of a game shop takes its place, for a client with OverRosa. A vanilla client keeps the menu of the game there. It plays on the server and does not see a new shop. A shop with an item of a mod needs an OverRosa client, as today.
 
 ### Tabs and buttons that do something (owner, 2026-12-24)
 
@@ -479,14 +485,14 @@ action=event
 event=taxi_called
 ```
 
-- `tab.<name>` holds rows in place of `sells`. The shop opens with a list of its tabs, as the menu of a base does, and a tab has the keys 1 to 0 for its rows. A shop with only one tab, or with `sells`, opens at its rows.
-- The title of a tab comes from the texts of the mod (`shop.clinic.tab.services=Services`). With no text it is the name with a capital letter.
-- A patch adds a tab to a shop of the base game: `patch=overrosa:gunshop@147,261` and `tab.toys=...`. So the things of a mod do not mix with the rows of the game.
-- A row is a thing or an **action**. An action in a shop needs `title`, and `price` can be 0. `action=heal` and the others need no script. `action=event` calls the server script of the mod with the player, the shop and the row.
+- `tab.<name>` holds rows in place of `buy_list`. The shop opens with a list of its tabs, as the menu of a base does, and a tab has the keys 1 to 0 for its rows. A shop with only one tab, or with `buy_list`, opens at its rows.
+- The title of a tab is its name with capital letters: `tab.first_aid` is `First Aid`. The texts of the mod can change it later (step 8).
+- Not built: a patch adds a tab to a shop of the base game: `patch=overrosa:gunshop@147,261` and `tab.toys=...`. So the things of a mod do not mix with the rows of the game.
+- A row is a thing or an **action**. An action in a shop needs `title`, and `price` can be 0. `action=heal` and the others need no script. `action=event` (not built) calls the server script of the mod with the player, the shop and the row.
 - The server decides. The client sends the number of the button only. The server checks that the player is in the shop, that the row exists and that the money is enough. It takes the money only when the action works (section 5).
 - A vanilla client gets the plain list of the base things of a base shop, at most 16. It sees no tab and no action.
 
-Until this part is built, a shop with more than 10 rows shows a second column.
+Built on 2026-12-28 (`shop_records.c`, `shop_catalog.c`, `shop_places.c`, `shops.c`), with the example `examples/shops`. The research and the choices are in `modular.md` (S14). A shop of the game with more than 10 rows keeps its second column.
 
 ## 7. From the files to the game
 
@@ -517,7 +523,7 @@ All of them are OverRosa packets. The vanilla packets do not change. Each layout
 | Part state | Lights, horn, doors, animations and parts of a thing |
 | Thing state | Color, visibility, scale and glow of one entity |
 | World state | Sky, weather, hour, rules that the client needs |
-| Shop page | The tabs of a shop, and the rows of one page: a thing or an action, with its price and its stock |
+| Shop rows (built, 0x77) | The rows of a shop that differ from the records file: the stock, the price and the limit of the player |
 | Script state, event, request | The packets of section 8 of `modular.md`. Menus and `input` use them too |
 | Block edit | A change of a block, for building and for broken walls |
 
@@ -628,7 +634,7 @@ Rules for the safety of the player:
 | 1 (built) | The table of keys, one reader, the three tests, `overrosa:<name>` for all base things, the final names of the keys | L |
 | 2 (built) | `requires`, `patch`, `tag`, `parent=`, the options, the file with the flat records and their numbers, and the items, the bullets and the vehicles of the game as a parent and as the target of a patch. The owner of a server sets the options in `overrosa/mod_options.ini` | L |
 | 3 (parts 1 to 3 built) | Five parts. 1 (built 2026-12-26): `gun.` and `bullet`, with no test of a fixed gun in the simulation. 2 (built 2026-12-26): `action` and `<event>_action`, with heal, damage, blast, give, take, money, spawn, remove, launch, wait, message and refill. The other actions come with the part that they need. 3 (built 2026-12-26): `mount.` and `attachment.`, the zoom of a sight, `view_recoil`, attach and detach. 4: the phone, the key, the money, the briefcase and the door as parts. 5: `prop` | L |
-| 4 | The map patch: `building`, `shop`, `place`, `spawn`, `zone`, and the tool that lists the names of a map | M |
+| 4 (`shop` built 2026-12-28) | The map patch: `building`, `shop`, `place`, `spawn`, `zone`, and the tool that lists the names of a map | M |
 | 5 | `effect` in full, `sound`, `material`, `loop.`, `light.`, `part.`, and the packets play, loop and state | L |
 | 5b | A small client script part: the events, a text on the screen and a sound. It tests the API early (owner, 2026-12-27). It is the first part of step 4 of section 8 in `modular.md` | M |
 | 6 | SubVulpes takes the host and gets types by name, `sv.scene`, decisions, damage and `sv.map`. The work is in its own session | L |

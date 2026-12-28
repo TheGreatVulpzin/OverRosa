@@ -37,7 +37,7 @@ static const Memory disk[] = {
                                       "b0=0,1\nb1=0,2\nb2=0,3\nb3=1,2\nb4=1,3\nb5=2,3\n"
                                       "t0=0,1,2,1,0\nstate=0\nmass=20\n"},
     {"mods/diner/content/menu.ini", "[soda]\ntype=item\nmass=0.3\nsize=0.1,0.1,0.1\nprice=2\n[stool]\ntype=prop\nmass=3\nsize=0.4,0.6,0.4\n[bar]\ntype=prop\nstatic=yes\nsize=4,1,1\n"
-                                    "[full]\ntype=status\nduration=1min\n[thirst]\ntype=status\n"},
+                                    "[full]\ntype=status\nduration=1min\n[thirst]\ntype=status\n[kiosk]\ntype=shop\nlocation=bar\nbuy_list=soda\n"},
     {"mods/arcade/content/toy.ini", "[ball]\ntype=item\nmass=0.1\nsize=0.1,0.1,0.1\nprice=1\n[bad]\ntype=item\nmass=0\n"},
 };
 
@@ -99,7 +99,7 @@ int main(void)
     strcpy(catalog.root, "mods");
     host_records_build(&catalog, &fs, &nothing);
     check("the catalog has the records and their hash", catalog.records != NULL && strlen(catalog.records_sha256) == 64);
-    check("the text of the clients has no price", strstr(catalog.records->client.bytes, "price") == NULL &&
+    check("the text of the clients has the price", strstr(catalog.records->client.bytes, "price") != NULL &&
                                                       strstr(catalog.records->server.bytes, "price=8") != NULL);
 
     content = host_content_build(&catalog);
@@ -121,6 +121,8 @@ int main(void)
     check("a prop is not a vehicle", host_content_vehicle(content, "diner:stool") == -1 && host_content_prop(content, "diner:van") == -1);
     check("the numbers of the statuses start at 1", host_content_status(content, "diner:full") == 1 && host_content_status(content, "diner:thirst") == 2 &&
                                                          host_content_status(content, "diner:bar") == -1 && host_content_status_count(content) == 2);
+    check("the numbers of the shops start at 1", host_content_shop(content, "diner:kiosk") == 1 && host_content_shop(content, "diner:bar") == -1 &&
+                                                      host_content_shop_count(content) == 1);
     check("an item is not a vehicle", host_content_vehicle(content, "diner:burger") == -1);
     check("a key with no colon gives -1", host_content_item(content, "burger") == -1);
     check("an empty name gives -1", host_content_item(content, "diner:") == -1);

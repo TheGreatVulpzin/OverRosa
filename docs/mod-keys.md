@@ -246,6 +246,7 @@ Section 5 of `docs/mod-design.md` has the rules. These keys work with each actio
 | Key | Value | Meaning |
 | --- | --- | --- |
 | `action` | see the next table, **needed** | What it does |
+| `title` | text | The name of the action in a shop. An action with no title cannot be in a shop |
 | `target` | user, self, other, aim, owner, owned, nearby, team, all | Who or what it changes |
 | `condition` | condition | The action fails when this is not true |
 | `price` | 0..1000000 | The money that it takes |
@@ -574,17 +575,23 @@ This type has no keys yet. Section 8 of the design has the plan.
 
 | Key | Value | Meaning |
 | --- | --- | --- |
-| `location` | building, zone, prop or npc, **needed** | Where the shop is |
-| `sells` | list of things, actions and tags | The rows of a shop with no tab |
-| `tab.<name>` | list, as `sells` | The rows of a tab |
+| `title` | text | The name that the player sees. With no key it is the name of the record |
+| `location` | list of buildings, labels, points and props, **needed** | Where the shop is: `overrosa:bar1@169,82`, `restaurant`, `restaurant.counter`. Zones and npcs are not built |
+| `buy_list` | list of things, actions and tags | What a player can buy. With tabs it is one more tab with the title `Buy` |
+| `tab.<name>` | list, as `buy_list` | The rows of a tab |
+| `sell_list` | list of items and tags | What a player can sell to the shop |
 | `price.<name>` | 0..1000000 | The price in this shop |
-| `price_scale` | 0..100 | All prices of the shop |
+| `price_scale` | 0..100 | All prices of the shop, but not a price of `price.<name>` |
+| `sell_price.<name>` | 0..1000000 | What the player gets. With no key it is half of the price |
 | `stock.<name>` | 1..9999 | How many until the next restock |
 | `restock_time` | time | When the stock is full again |
-| `delivery_spawn` | name of a spawn | Where a vehicle, a prop or an npc appears |
-| `teams` | list of teams | Who can buy |
-| `open_hours` | `8..18` | When it is open |
 | `buy_limit`, `buy_limit_time` | 1..100, time | How much one player can buy in that time |
+| `open_hours` | `8..18` | When it is open, in the world mode |
+| `condition` | condition | Who can use the shop |
+| `buy_action`, `sell_action` | action | What runs after a purchase and after a sale |
+| `buy_effect`, `sell_effect` | effect | The look and the sound of them |
+| `delivery_spawn` | name of a spawn | Not built. Where a vehicle, a prop or an npc appears |
+| `teams` | list of teams | Not built. Who can buy |
 
 ### `type=rules`
 

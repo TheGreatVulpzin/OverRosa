@@ -388,6 +388,18 @@ typedef struct HostStatus {
 size_t host_set_status(Host *host, const HostAddress *to, const HostStatus *status, uint64_t now_ms,
                        uint8_t out[WIRE_GAME_PACKET_MAX]);
 
+/* What differs now from the record of a shop (WireShop): the price, the stock, and the rows that the player cannot use or cannot see. The client
+ * reads all the rest in the records file. "rows" are the rows of one part, and no row takes the changes of the part away. Send it when the player
+ * comes to the shop, and again when a row changes. */
+typedef struct HostShop {
+    int shop; /* the number of the shop (host_content_shop) */
+    int part; /* 0 to 255: the rows from part * WIRE_SHOP_PART_ROWS */
+    int count;
+    const WireShopRow *rows;
+} HostShop;
+
+size_t host_set_shop(Host *host, const HostAddress *to, const HostShop *shop, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX]);
+
 /* How a text is drawn (WireStyle). NULL means the plain style. "size" is in sixteenths of the normal size (0 is 16),
  * "alpha" is 1 to 255 (0 is 255), "flags" is a mix of WireStyleFlag and "box_alpha" must be set with WIRE_STYLE_BOX. */
 typedef struct HostStyle {

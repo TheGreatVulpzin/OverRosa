@@ -30,6 +30,9 @@ void prop_removed(int object);
 void prop_hurt(int object, int damage);
 int prop_is_whole(int object);
 
+/* Say if a place is as near to a prop as its use_distance. */
+int prop_in_reach(int object, const vec3 *pos);
+
 /* The prop that a human on foot looks at and can use now, or -1. It works on a client too. */
 int prop_looked_at(const Human *human);
 /* The use key on a prop. */

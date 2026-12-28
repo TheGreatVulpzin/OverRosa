@@ -10,6 +10,7 @@
 #include "item_catalog.h"
 #include "records_help.h"
 #include "prop_catalog.h"
+#include "shop_catalog.h"
 #include "status_catalog.h"
 #include "vehicle_catalog.h"
 
@@ -74,14 +75,14 @@ static void test_two_texts(void)
                                                          strstr(build->client.bytes, "[b:ds]\ntype=body\nnumber=1\n") != NULL);
     check("the server has its keys", strstr(build->server.bytes, "price=500\n") != NULL && strstr(build->server.bytes, "shop=overrosa:guns\n") != NULL &&
                                          strstr(build->server.bytes, "traffic=5\n") != NULL);
-    check("a client gets no key of the server", strstr(build->client.bytes, "price=") == NULL && strstr(build->client.bytes, "shop=") == NULL &&
-                                                    strstr(build->client.bytes, "traffic=") == NULL);
+    check("a client gets no key of the server", strstr(build->client.bytes, "traffic=") == NULL);
+    check("a client gets the price and the shop", strstr(build->client.bytes, "price=500\n") != NULL && strstr(build->client.bytes, "shop=overrosa:guns\n") != NULL);
     check("a value with the name of such a key stays", strstr(build->client.bytes, "title=price\n") != NULL);
     item_catalog_build(&items, build->server.bytes, build->server.length);
     item_catalog_build(&client_items, build->client.bytes, build->client.length);
     check("both sides have the same numbers", items.count == 2 && client_items.count == 2 && item_catalog_find(&items, "b", "knife") == 28 &&
                                                   item_catalog_find(&client_items, "b", "knife") == 28 && items.issue_count == 0 && client_items.issue_count == 0);
-    check("only the server has the price", items.entries[0].record.sale.price == 500 && client_items.entries[0].record.sale.price == 0);
+    check("both sides have the price", items.entries[0].record.sale.price == 500 && client_items.entries[0].record.sale.price == 500);
 }
 
 static void test_actions_stay(void)
@@ -200,6 +201,131 @@ static void test_statuses(void)
         texts[0] = text;
         build = records_build(two, 2, read_text, NULL);
         check(wrong[i][1], build->issues.count == 1 && has(&build->issues, wrong[i][1]));
+    }
+}
+
+static ItemCatalog shop_items;
+static PropCatalog shop_props;
+
+static int shop_find(ModTarget kind, const char *mod, const char *name)
+{
+    return kind == MOD_TARGET_ITEM ? item_catalog_find(&shop_items, mod, name) : kind == MOD_TARGET_PROP ? prop_catalog_find(&shop_props, mod, name) : -1;
+}
+
+static int shop_price(ModTarget kind, int number)
+{
+    if (kind == MOD_TARGET_PROP)
+        return prop_catalog_entry(&shop_props, number)->record.sale.price;
+    return item_catalog_entry(&shop_items, number) != NULL ? item_catalog_entry(&shop_items, number)->record.sale.price : 7;
+}
+
+static int shop_next(int *at, ShopThing *thing)
+{
+    while (*at < shop_items.count) {
+        const ItemCatalogEntry *entry = &shop_items.entries[(*at)++];
+
+        if (entry->mod[0] == 0)
+            continue;
+        thing->kind = MOD_TARGET_ITEM;
+        thing->number = mod_type_number(&mod_type_item, *at - 1);
+        thing->mod = entry->mod;
+        thing->name = entry->record.name;
+        thing->sale = &entry->record.sale;
+        return 1;
+    }
+    return 0;
+}
+
+static const ShopSource shop_source = {shop_find, shop_price, shop_next};
+
+static int same_rows(const Shop *a, const Shop *b)
+{
+    int i;
+
+    if (a == NULL || b == NULL || a->row_count != b->row_count || a->sell_first != b->sell_first || a->tab_count != b->tab_count)
+        return 0;
+    for (i = 0; i < a->row_count; i++)
+        if (memcmp(&a->rows[i], &b->rows[i], sizeof a->rows[i]) != 0)
+            return 0;
+    return 1;
+}
+
+static int is_row(const Shop *shop, int row, ModTarget kind, int number, int price, int stock, int same)
+{
+    const ShopRow *r = &shop->rows[row];
+
+    return r->kind == kind && r->number == number && r->price == price && r->stock == stock && r->same == same;
+}
+
+static void test_shops(void)
+{
+    static const char *const wrong[][2] = {
+        {"", "missing key \"location\""},
+        {"location=bar@1\n", "location: invalid value \"bar@1\", expected places such as"},
+        {"location=bar@1,x\n", "location: invalid value"},
+        {"location=a b\n", "location: invalid value"},
+        {"location=bar\nopen_hours=8\n", "open_hours: invalid value \"8\", expected two different hours from 0 to 24"},
+        {"location=bar\nopen_hours=8..8\n", "open_hours: invalid value"},
+        {"location=bar\nprice.gun=1.5\n", "price.gun: invalid value \"1.5\", expected a whole number from 0 to 1000000"},
+        {"location=bar\nstock.gun=0\n", "stock.gun: invalid value \"0\", expected a whole number from 1 to 9999"},
+        {"location=bar\nrestock_time=1h\n", "restock_time: requires stock.<name>"},
+        {"location=bar\nbuy_limit_time=1h\n", "buy_limit_time: requires buy_limit"},
+    };
+    static ShopCatalog server, client;
+    static char text[512];
+    const ModBuild *build;
+    const Shop *shop;
+    ShopPlace place;
+    const char *at = "overrosa:bar1@169,-82, restaurant.counter,kiosk";
+    size_t i;
+
+    texts[0] = "[gun]\n" THING "price=500\nshop=corner, clinic\n[soap]\n" THING "price=3\n[crate]\ntype=prop\nmass=1\nsize=1,1,1\nprice=40\n"
+               "[corner]\ntype=shop\nlocation=bar\nbuy_list=soap, overrosa:ak47, crate\nsell_list=soap, gun\nprice.soap=5\nprice_scale=2\nsell_price.gun=9\n"
+               "stock.crate=4\nrestock_time=1h\nbuy_limit=2\nopen_hours=22..6\nbuy_action=heal_me\n"
+               "[clinic]\ntype=shop\ntitle=The Clinic\nlocation=overrosa:hospital0\ntab.first_aid=heal_me, secret, nothing\ntab.more=soap, gun\nstock.gun=3\n"
+               "[heal_me]\ntype=action\ntitle=Heal\nprice=200\naction=heal\namount=100\n[secret]\ntype=action\naction=heal\namount=1\n";
+    texts[1] = "[nail]\n" THING "price=1\n[more]\ntype=patch\npatch=a:corner\nbuy_list+=nail\nprice.nail=8\n";
+    build = records_build(two, 2, read_text, NULL);
+    check("the shops are good", build->issues.count == 0 && build->warnings.count == 0);
+    for (i = 0; i < (size_t)build->issues.count; i++)
+        printf("  %s\n", build->issues.items[i]);
+    item_catalog_build(&shop_items, build->server.bytes, build->server.length);
+    prop_catalog_build(&shop_props, build->server.bytes, build->server.length);
+    check("the server has two shops", shop_catalog_build(&server, build->server.bytes, build->server.length, &shop_source) == 2 && server.issue_count == 0);
+    shop = shop_catalog_entry(&server, shop_catalog_find(&server, "a", "corner"));
+    check("a shop has the title of its name", shop != NULL && strcmp(shop->title, "Corner") == 0 && shop->tab_count == 1 && strcmp(shop->tabs[0].title, "Buy") == 0);
+    check("the rows: the list, a patch, the short form and the sale", shop != NULL && shop->row_count == 7 && shop->sell_first == 5 &&
+              is_row(shop, 0, MOD_TARGET_ITEM, 28, 10, 0, 0) && is_row(shop, 1, MOD_TARGET_ITEM, 0, 14, 0, 1) &&
+              is_row(shop, 2, MOD_TARGET_PROP, CONTENT_PROP_TYPES_BASE, 80, 4, 2) && is_row(shop, 3, MOD_TARGET_ITEM, 29, 16, 0, 3) &&
+              is_row(shop, 4, MOD_TARGET_ITEM, 27, 1000, 0, 4) && is_row(shop, 5, MOD_TARGET_ITEM, 28, 5, 0, 5) && is_row(shop, 6, MOD_TARGET_ITEM, 27, 9, 0, 6));
+    check("the server has the rules", shop != NULL && shop->restock_time == 216000 && shop->buy_limit == 2 && strcmp(shop->buy_action, "heal_me") == 0);
+    check("the shop is open over midnight", shop != NULL && shop_is_open(shop, 23.5) && shop_is_open(shop, 0.0) && !shop_is_open(shop, 6.0) && !shop_is_open(shop, 12.0));
+    shop = shop_catalog_entry(&server, shop_catalog_find(&server, "a", "clinic"));
+    check("the tabs", shop != NULL && shop->tab_count == 3 && strcmp(shop->title, "The Clinic") == 0 && strcmp(shop->tabs[1].title, "First Aid") == 0 &&
+                          shop->tabs[1].count == 3 && shop->rows[1].price == 200 && shop->rows[2].number == SHOP_NOTHING && shop->rows[3].number == SHOP_NOTHING);
+    check("a thing in two tabs has one stock", shop != NULL && shop->rows[0].number == 27 && shop->rows[5].number == 27 && shop->rows[5].same == 0);
+    check("a client gets no action with no title", strstr(build->client.bytes, "[a:heal_me]\ntype=action\nnumber=0\ntitle=Heal\nprice=200\n\n") != NULL &&
+                                                       strstr(build->client.bytes, "secret]") == NULL);
+    check("a client has the shops", shop_catalog_build(&client, build->client.bytes, build->client.length, &shop_source) == 2 && client.issue_count == 0);
+    check("a client has the same rows", same_rows(shop_catalog_entry(&server, 1), shop_catalog_entry(&client, 1)) &&
+                                            same_rows(shop_catalog_entry(&server, 2), shop_catalog_entry(&client, 2)));
+    check("a client has no rule", shop_catalog_entry(&client, 1)->location[0] == 0 && shop_catalog_entry(&client, 1)->restock_time == 0);
+    check("no source gives no row", shop_catalog_build(&client, build->server.bytes, build->server.length, NULL) == 2 && shop_catalog_entry(&client, 1)->row_count == 0);
+    shop_catalog_free(&client);
+    shop_catalog_free(&server);
+    check("a building with its place", shop_place_next(&at, &place) == 1 && strcmp(place.mod, "overrosa") == 0 && strcmp(place.name, "bar1") == 0 && place.has_at &&
+                                           place.x == 169 && place.z == -82 && place.point[0] == 0);
+    check("a point of a building", shop_place_next(&at, &place) == 1 && place.mod[0] == 0 && strcmp(place.name, "restaurant") == 0 && !place.has_at &&
+                                       strcmp(place.point, "counter") == 0);
+    check("the last place", shop_place_next(&at, &place) == 1 && strcmp(place.name, "kiosk") == 0 && shop_place_next(&at, &place) == 0);
+    texts[1] = "";
+    for (i = 0; i < sizeof wrong / sizeof wrong[0]; i++) {
+        snprintf(text, sizeof text, "[thing]\ntype=shop\n%s", wrong[i][0]);
+        texts[0] = text;
+        build = records_build(two, 2, read_text, NULL);
+        check(wrong[i][1], build->issues.count == 1 && has(&build->issues, wrong[i][1]));
+        if (build->issues.count > 0 && !has(&build->issues, wrong[i][1]))
+            printf("  %s\n", build->issues.items[0]);
     }
 }
 
@@ -553,6 +679,7 @@ int main(void)
     test_props_on_client();
     test_wrong_props();
     test_statuses();
+    test_shops();
     test_many_statuses();
     test_unsafe();
     test_wrong_parts();

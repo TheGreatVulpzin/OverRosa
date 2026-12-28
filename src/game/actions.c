@@ -29,6 +29,7 @@
 #include "statuses.h"
 #include "vectors.h"
 #include "vehicle_mods.h"
+#include "wire.h"
 
 #define NOT_SET (-1)
 #define NONE (-2) /* the name is "none": the event does nothing, also when the bullet has an action for it */
@@ -73,11 +74,14 @@ typedef struct Context {
     BodyPart part;     /* of other */
     vec3 pos, dir;
     int hit;           /* 1: the place is the one of a hit, and it stays */
+    int priced;        /* 1 + the action that has another price, or 0 */
+    int price;
 } Context;
 
 /* A record with its names as numbers. A name that leads to nothing is NOT_SET: the host tells about it (host_refs.c). */
 typedef struct Action {
     int used;
+    char mod[MOD_NAME_SIZE];
     ActionRecord record;
     Condition condition, end_condition;
     int next, fail_action, cancel_action;
@@ -171,6 +175,7 @@ static int read_cancels(const char *words)
 static void read_action(Action *a, const ModTable *table, const char *mod, const ActionRecord *r, int unsafe)
 {
     a->used = 1;
+    memcpy(a->mod, mod, sizeof a->mod);
     a->speed_limit = unsafe ? UNSAFE_SPEED_LIMIT : BODY_SPEED_LIMIT;
     a->record = *r;
     condition_read(r->condition, &a->condition, NULL, 0);
@@ -187,6 +192,19 @@ static void read_action(Action *a, const ModTable *table, const char *mod, const
     a->item_type = r->entity[0] != 0 ? item_catalog_resolve(item_mods_catalog(), mod, r->entity) : NOT_SET;
     a->object_type = r->entity[0] != 0 && a->item_type < 0 ? object_mods_resolve(mod, r->entity) : NOT_SET;
     a->cancels = read_cancels(r->cancel_events);
+}
+
+int actions_find(const char *mod, const char *ref)
+{
+    char other[MOD_NAME_SIZE], name[MOD_NAME_SIZE];
+    int i;
+
+    if (ref == NULL || ref[0] == 0 || !mod_ref_split(ref, mod, other, name, sizeof other))
+        return NOT_SET;
+    for (i = 0; i < action_count; i++)
+        if (actions[i].used && mod_name_equal(actions[i].mod, other) && mod_name_equal(actions[i].record.name, name))
+            return i;
+    return NOT_SET;
 }
 
 /* The events that the client plays with no help. */
@@ -504,8 +522,8 @@ int actions_condition_true(const Condition *condition, int human, int self, int 
 
     c.human = human_alive(human) ? human : -1;
     c.player = c.human != -1 ? sr_humans[human].player_id : -1;
-    c.self = item_thing(self);
-    c.other = item_thing(other);
+    c.self = self != -1 ? item_thing(self) : place_thing(&c.pos);
+    c.other = other != -1 ? item_thing(other) : place_thing(&c.pos);
     return is_true(condition, &c, NULL);
 }
 
@@ -964,9 +982,9 @@ static void frame_along(vec3 rot[3], const vec3 *dir)
 
     negvector(&rot[2], dir);
     normalizevector(&rot[2], &rot[2]);
-    crossproduct(&rot[0], fabs(rot[2].y) < 0.99 ? &up : &side, &rot[2]);
+    crossproduct(&rot[0], &rot[2], fabs(rot[2].y) < 0.99 ? &up : &side);
     normalizevector(&rot[0], &rot[0]);
-    crossproduct(&rot[1], &rot[2], &rot[0]);
+    crossproduct(&rot[1], &rot[0], &rot[2]);
     normalizevector(&rot[1], &rot[1]);
 }
 
@@ -1014,7 +1032,7 @@ static int vehicle_place(int type, const vec3 *at, vec3 *out)
     return 1;
 }
 
-/* Make one thing of an action: a spawn, or a launch with a speed. */
+/* Make one thing of an action: a spawn, or a launch with a speed. Return its index, or -1. */
 static int make_thing(const Action *a, const Context *c, const Thing *t)
 {
     const ActionRecord *r = &a->record;
@@ -1025,7 +1043,7 @@ static int make_thing(const Action *a, const Context *c, const Thing *t)
     int made;
 
     if (a->item_type < 0 && !vehicle)
-        return 0;
+        return -1;
     if (from_user(c, t)) {
         look_of(c->human, &from, &dir);
         vel = sr_humans[c->human].vel;
@@ -1041,12 +1059,12 @@ static int make_thing(const Action *a, const Context *c, const Thing *t)
     scaleaddvectors(&at, &from, &dir, ahead);
     if (lineintersectlevel(&from.x, &at.x, 1)) {
         if (vehicle)
-            return 0;
+            return -1;
         memcpy(&at, sr_data_intersect.pos, sizeof at);
         scaleaddvectors(&at, &at, &dir, -SURFACE_GAP);
     }
     if (vehicle && !launch && !vehicle_place(a->object_type, &at, &at))
-        return 0;
+        return -1;
     if (launch) {
         const vec3 from_speed = vel;
         vec3 other_way;
@@ -1068,7 +1086,7 @@ static int make_thing(const Action *a, const Context *c, const Thing *t)
     } else {
         made = new_item(a->item_type, &at, &vel, rot, owner);
     }
-    return made != -1;
+    return made;
 }
 
 static int make_things(const Action *a, const Context *c, const Thing *t)
@@ -1076,7 +1094,7 @@ static int make_things(const Action *a, const Context *c, const Thing *t)
     int i, made = 0;
 
     for (i = 0; i < a->record.count; i++)
-        made += make_thing(a, c, t);
+        made += make_thing(a, c, t) != -1;
     return made > 0;
 }
 
@@ -1276,6 +1294,16 @@ int actions_show_status(int player, int slot, int status, int ticks)
     return output == NULL || output->status == NULL || output->status(player, slot, status, ticks);
 }
 
+int actions_show_shop(int player, const WireShop *shop)
+{
+    return output == NULL || output->shop == NULL || output->shop(player, shop);
+}
+
+int actions_player_has_records(int player)
+{
+    return output != NULL && output->has_records != NULL && output->has_records(player);
+}
+
 void actions_warn(const char *text)
 {
     if (output != NULL && output->warning != NULL)
@@ -1331,13 +1359,19 @@ static void start_cooldown(int action, const Context *c, int ticks)
     cooldowns[best].until = now + (unsigned)ticks;
 }
 
+/* A shop can sell an action for another price. */
+static int price_of(int action, const Context *c)
+{
+    return c->priced == action + 1 ? c->price : actions[action].record.price;
+}
+
 /* Say if the user can pay and self has a use. An item with no key "ammo" serves one time. */
 static int can_pay(const Action *a, const Context *c)
 {
     const ActionRecord *r = &a->record;
-    const int item = self_item(c);
+    const int item = self_item(c), price = price_of((int)(a - actions), c);
 
-    if (r->price > 0 && (c->player == -1 || sr_players[c->player].money < r->price))
+    if (price > 0 && (c->player == -1 || sr_players[c->player].money < price))
         return 0;
     if (!r->consume)
         return 1;
@@ -1351,7 +1385,7 @@ static void take_price(int action, const Context *c)
     const ActionRecord *r = &actions[action].record;
     int item;
 
-    pay(c->player, -r->price);
+    pay(c->player, -price_of(action, c));
     if (r->cooldown > 0)
         start_cooldown(action, c, r->cooldown);
     /* The action itself can take the item away. */
@@ -1480,9 +1514,10 @@ static Result run_one(int action, Context *c)
     return WORKED;
 }
 
-static void run(int action, Context *c)
+/* Return 1 when the first action worked or waits. */
+static int run_chain(int action, Context *c)
 {
-    int steps;
+    int steps, worked = 0;
 
     for (steps = 0; action >= 0 && steps < ACTION_CHAIN_MAX; steps++) {
         const Action *a = &actions[action];
@@ -1490,16 +1525,24 @@ static void run(int action, Context *c)
         Result result;
 
         if (!a->used)
-            return;
+            return worked;
         refresh(c);
         self = self_of(c);
         result = run_one(action, c);
+        if (steps == 0)
+            worked = result != FAILED;
         if (result == LATER)
-            return;
+            return worked;
         if (result == FAILED)
             show_effect(a->fail_effect, &self, &c->dir);
         action = result == WORKED ? a->next : a->fail_action;
     }
+    return worked;
+}
+
+static void run(int action, Context *c)
+{
+    run_chain(action, c);
 }
 
 /* ---- the waits and the repeats ---- */
@@ -1790,6 +1833,79 @@ void actions_status_event(int human, int status, EntityEvent event)
     refresh(&c);
     show_effect(status_effects[status][place], &c.self, &c.dir);
     run(status_actions[status][place], &c);
+}
+
+/* ---- the things of a shop ---- */
+
+static Context human_context(int human)
+{
+    Context c = {-1, -1};
+
+    c.human = human;
+    c.player = sr_humans[human].player_id;
+    c.self = c.other = human_thing(human);
+    c.part = PART_COUNT;
+    refresh(&c);
+    return c;
+}
+
+int actions_run(int action, int human, int price)
+{
+    Context c;
+
+    if (action < 0 || action >= action_count || !actions[action].used || !human_alive(human))
+        return 0;
+    c = human_context(human);
+    c.priced = action + 1;
+    c.price = price;
+    return run_chain(action, &c);
+}
+
+void actions_human_effect(int human, int effect)
+{
+    const Context c = human_context(human);
+
+    show_effect(effect, &c.self, &c.dir);
+}
+
+int actions_pay(int player, int money)
+{
+    if (!pay(player, money))
+        return 0;
+    if (money != 0)
+        createevent_updateplayer(player);
+    return 1;
+}
+
+int actions_new_item(int type, int human)
+{
+    static const int order[] = {2, 3, 4, 5, 6, 0, 1};
+    vec3 rot[3];
+    int item, i;
+
+    resetorientation(rot);
+    item = new_item(type, &sr_humans[human].pos, NULL, rot, sr_humans[human].player_id);
+    for (i = 0; item != -1 && i < (int)(sizeof order / sizeof order[0]); i++)
+        if ((order[i] < FIRST_POCKET || item_fits_pocket(type)) && linkitem((uint32_t)item, UINT32_MAX, human, order[i]))
+            break;
+    return item;
+}
+
+int actions_new_object(int type, int human)
+{
+    static Action spawn;
+    const Context c = human_context(human);
+
+    memset(&spawn, 0, sizeof spawn);
+    spawn.record.kind = ACTION_SPAWN;
+    spawn.item_type = NOT_SET;
+    spawn.object_type = type;
+    return make_thing(&spawn, &c, &c.self);
+}
+
+void actions_delete_item(int item)
+{
+    delete_whole(item);
 }
 
 int actions_item_tick(int item)

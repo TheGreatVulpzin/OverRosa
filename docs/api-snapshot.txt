@@ -148,6 +148,12 @@ src/common/wire.h :: define WIRE_SCENE_BURST :: #define WIRE_SCENE_BURST CONTENT
 src/common/wire.h :: define WIRE_SCENE_PER_SECOND :: #define WIRE_SCENE_PER_SECOND CONTENT_SCENE_PER_SECOND
 src/common/wire.h :: define WIRE_SCENE_TENTHS_MAX :: #define WIRE_SCENE_TENTHS_MAX 36000
 src/common/wire.h :: define WIRE_SESSION_SIZE :: #define WIRE_SESSION_SIZE 8
+src/common/wire.h :: define WIRE_SHOP_ITEM_ROWS :: #define WIRE_SHOP_ITEM_ROWS 1
+src/common/wire.h :: define WIRE_SHOP_NO_STOCK :: #define WIRE_SHOP_NO_STOCK 0xffff
+src/common/wire.h :: define WIRE_SHOP_PARTS :: #define WIRE_SHOP_PARTS 256
+src/common/wire.h :: define WIRE_SHOP_PART_ROWS :: #define WIRE_SHOP_PART_ROWS 16
+src/common/wire.h :: define WIRE_SHOP_ROW_SIZE :: #define WIRE_SHOP_ROW_SIZE 8
+src/common/wire.h :: define WIRE_SHOP_SIZE :: #define WIRE_SHOP_SIZE 8
 src/common/wire.h :: define WIRE_SOUNDS_PER_SECOND :: #define WIRE_SOUNDS_PER_SECOND CONTENT_SOUNDS_PER_SECOND
 src/common/wire.h :: define WIRE_SOUND_ITEM_PLACE :: #define WIRE_SOUND_ITEM_PLACE 1
 src/common/wire.h :: define WIRE_SOUND_SIZE :: #define WIRE_SOUND_SIZE 15
@@ -187,6 +193,7 @@ src/common/wire.h :: define WIRE_TYPE_IS_STATE :: #define WIRE_TYPE_IS_STATE(typ
 src/common/wire.h :: define WIRE_TYPE_JOIN :: #define WIRE_TYPE_JOIN 2
 src/common/wire.h :: define WIRE_TYPE_MARKER :: #define WIRE_TYPE_MARKER 0x72
 src/common/wire.h :: define WIRE_TYPE_RING :: #define WIRE_TYPE_RING 0x40
+src/common/wire.h :: define WIRE_TYPE_SHOP :: #define WIRE_TYPE_SHOP 0x77
 src/common/wire.h :: define WIRE_TYPE_SOUND :: #define WIRE_TYPE_SOUND 0x50
 src/common/wire.h :: define WIRE_TYPE_STATE_ACK :: #define WIRE_TYPE_STATE_ACK 0x42
 src/common/wire.h :: define WIRE_TYPE_STATE_FIRST :: #define WIRE_TYPE_STATE_FIRST 0x70
@@ -224,6 +231,8 @@ src/common/wire.h :: function wire_packet_items :: int wire_packet_items(const u
 src/common/wire.h :: function wire_ring_read :: int wire_ring_read(const uint8_t *packet, size_t length, WireRing *ring);
 src/common/wire.h :: function wire_ring_write :: size_t wire_ring_write(uint8_t *out, size_t room, const WireRing *ring);
 src/common/wire.h :: function wire_session_token :: const uint8_t *wire_session_token(const uint8_t session[WIRE_SESSION_SIZE]);
+src/common/wire.h :: function wire_shop_read :: int wire_shop_read(const uint8_t *packet, size_t length, WireShop *shop);
+src/common/wire.h :: function wire_shop_write :: size_t wire_shop_write(uint8_t *out, size_t room, const WireShop *shop);
 src/common/wire.h :: function wire_sound_read :: int wire_sound_read(const uint8_t *packet, size_t length, WireSound *sound);
 src/common/wire.h :: function wire_sound_write :: size_t wire_sound_write(uint8_t *out, size_t room, const WireSound *sound);
 src/common/wire.h :: function wire_stamp :: size_t wire_stamp(uint8_t *packet, size_t room, size_t length, const WireStamp *stamp);
@@ -254,6 +263,9 @@ src/common/wire.h :: type WireLookEntity :: typedef enum WireLookEntity { WIRE_L
 src/common/wire.h :: type WireMarker :: typedef struct WireMarker { uint8_t kind; uint8_t slot; uint16_t tenths; float place[3]; uint8_t color[3]; char text[WIRE_MARKER_TEXT_SIZE]; } WireMarker;
 src/common/wire.h :: type WireMarkerKind :: typedef enum WireMarkerKind { WIRE_MARKER_CLEAR, WIRE_MARKER_PLACE, WIRE_MARKER_ARROW, WIRE_MARKER_KIND_COUNT } WireMarkerKind;
 src/common/wire.h :: type WireRing :: typedef struct WireRing { uint8_t wire_api; uint8_t flags; uint32_t number; uint8_t session[WIRE_SESSION_SIZE]; uint16_t http_port; uint32_t features; } WireRing;
+src/common/wire.h :: type WireShop :: typedef struct WireShop { uint16_t shop; uint8_t part; int count; WireShopRow rows[WIRE_SHOP_PART_ROWS]; } WireShop;
+src/common/wire.h :: type WireShopFlag :: typedef enum WireShopFlag { WIRE_SHOP_BLOCKED = 1, WIRE_SHOP_HIDDEN = 2, WIRE_SHOP_LIMIT = 4, WIRE_SHOP_FLAGS = 7 } WireShopFlag;
+src/common/wire.h :: type WireShopRow :: typedef struct WireShopRow { uint8_t place; uint8_t flags; uint16_t stock; int32_t price; } WireShopRow;
 src/common/wire.h :: type WireSound :: typedef struct WireSound { uint16_t sound; uint8_t at_place; float place[3]; float gain; float pitch; } WireSound;
 src/common/wire.h :: type WireStamp :: typedef struct WireStamp { uint16_t sequence; const uint8_t *token; const WireGamePoint *point; } WireStamp;
 src/common/wire.h :: type WireStateAck :: typedef struct WireStateAck { WireStateKey key; uint16_t sequence; } WireStateAck;
@@ -301,6 +313,7 @@ src/host/host.h :: function host_set_appearance :: size_t host_set_appearance(Ho
 src/host/host.h :: function host_set_camera :: size_t host_set_camera(Host *host, const HostAddress *to, const HostCamera *camera, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX]);
 src/host/host.h :: function host_set_game_point :: void host_set_game_point(Host *host, unsigned round, unsigned event);
 src/host/host.h :: function host_set_marker :: size_t host_set_marker(Host *host, const HostAddress *to, const HostMarker *marker, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX]);
+src/host/host.h :: function host_set_shop :: size_t host_set_shop(Host *host, const HostAddress *to, const HostShop *shop, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX]);
 src/host/host.h :: function host_set_status :: size_t host_set_status(Host *host, const HostAddress *to, const HostStatus *status, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX]);
 src/host/host.h :: function host_set_tag :: size_t host_set_tag(Host *host, const HostAddress *to, const HostTag *tag, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX]);
 src/host/host.h :: function host_set_text :: size_t host_set_text(Host *host, const HostAddress *to, const HostText *text, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX]);
@@ -324,6 +337,7 @@ src/host/host.h :: type HostMarker :: typedef struct HostMarker { int kind; int 
 src/host/host.h :: type HostPolicy :: typedef HostDecision (*HostPolicy)(void *user, const HostClient *client, char reason[HOST_REASON_SIZE]);
 src/host/host.h :: type HostReply :: typedef struct HostReply { uint8_t data[WIRE_JOIN_SIZE]; size_t length; } HostReply;
 src/host/host.h :: type HostScan :: typedef struct HostScan HostScan;
+src/host/host.h :: type HostShop :: typedef struct HostShop { int shop; int part; int count; const WireShopRow *rows; } HostShop;
 src/host/host.h :: type HostState :: typedef enum HostState { HOST_STATE_NONE, HOST_STATE_WAITING, HOST_STATE_READY, HOST_STATE_PASSED, HOST_STATE_HELD, HOST_STATE_REFUSED } HostState;
 src/host/host.h :: type HostStatus :: typedef struct HostStatus { int slot; int status; int seconds; } HostStatus;
 src/host/host.h :: type HostStyle :: typedef struct HostStyle { int font; int size; int flags; int alpha; int box_alpha; } HostStyle;

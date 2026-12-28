@@ -39,7 +39,7 @@ unsigned actions_item_life(int item);
 
 /* The most rounds or uses of an item of a type. An internal gun can hold more than a new one has. */
 int item_most_uses(int type);
-/* Say if a condition is true for the player that holds the item "self", and another item. "human" may be -1. */
+/* Say if a condition is true for the player that holds the item "self", and another item. Each of them may be -1. */
 int actions_condition_true(const Condition *condition, int human, int self, int other);
 
 /* The end of the tick of an item in itemlogic: the events that came since the last one. Return 0 when the item is gone. */
@@ -50,6 +50,22 @@ void actions_object_event(int object, EntityEvent event, int human);
 int actions_use_released(int human);
 /* One tick of the waits and the repeats. */
 void actions_tick(void);
+
+/* The action of a name in a record of the mod "mod", or a negative number. */
+int actions_find(const char *mod, const char *ref);
+/* Run an action for a player with no event, such as the row of a shop. The user, self and other are the human. "price" takes the place of the price
+ * of the action, and the player pays it when the action works. Return 1 when it worked or when it waits. */
+int actions_run(int action, int human, int price);
+/* Show an effect at a human. */
+void actions_human_effect(int human, int effect);
+/* Change the money of a player and tell the player. Return 0 when the money is not enough. */
+int actions_pay(int player, int money);
+/* Make an item for a human: in a pocket, in a hand, or on the ground with no room. Return the item, or -1. */
+int actions_new_item(int type, int human);
+/* Make a vehicle or a prop in front of a human. Return the object, or -1 with no room. */
+int actions_new_object(int type, int human);
+/* Take an item and all that is in it out of the world. */
+void actions_delete_item(int item);
 
 /* An event of a status: EVENT_START, EVENT_TICK or EVENT_END. It runs now. */
 void actions_status_event(int human, int status, EntityEvent event);
@@ -69,6 +85,8 @@ typedef struct ActionEffect {
     vec3 pos, dir;       /* where it is now. The direction points away from a wall or a body, or it is the look of the user */
 } ActionEffect;
 
+struct WireShop;
+
 typedef struct ActionOutput {
     void (*effect)(const ActionEffect *effect);
     void (*message)(int player, const char *text);
@@ -77,6 +95,10 @@ typedef struct ActionOutput {
     /* The status in a slot of a player (statuses.h). "status" 0 takes it away. "ticks" is the time that is left, or 0 for no end. Return 0 when it
      * did not go out, and the call comes again. */
     int (*status)(int player, int slot, int status, int ticks);
+    /* The changes of one part of a shop for a player (shops.h). Return 0 when it did not go out, and the call comes again. */
+    int (*shop)(int player, const struct WireShop *shop);
+    /* Say if the player has a client that knows the records of the mods. */
+    int (*has_records)(int player);
     /* A problem for the owner of the server. */
     void (*warning)(const char *text);
 } ActionOutput;
@@ -85,6 +107,10 @@ typedef struct ActionOutput {
 void actions_set_output(const ActionOutput *output);
 /* Show a status with the output. With no output it returns 1. */
 int actions_show_status(int player, int slot, int status, int ticks);
+/* Show the changes of a shop. With no output it returns 1. */
+int actions_show_shop(int player, const struct WireShop *shop);
+/* With no output no player has the records. */
+int actions_player_has_records(int player);
 void actions_warn(const char *text);
 
 #endif /* SR_ACTIONS_H */

@@ -9,6 +9,8 @@
 #include "entity_look.h"
 #include "mod_condition.h"
 #include "mod_message.h"
+#include "mod_parts.h"
+#include "shop_records.h"
 
 #ifdef _WIN32
 #define host_stricmp _stricmp
@@ -160,6 +162,9 @@ static void check_name(const Check *check, const char *key, ModTarget target, co
     }
     if (!base && !known)
         return;
+    /* A name with no mod id can also be the label of a building of a map, and the host does not read the maps. */
+    if (target == MOD_TARGET_SHOP && !prefixed && match.best[0] == 0)
+        return;
     if (match.best[0] == 0 && (base || !prefixed)) {
         base = 1;
         for (t = 0; (of = mod_target_kind(target, t)) != MOD_TARGET_NONE; t++)
@@ -170,7 +175,10 @@ static void check_name(const Check *check, const char *key, ModTarget target, co
         snprintf(full, sizeof full, "%s:%s", base ? MOD_GAME : mod, match.best);
         snprintf(match.best, sizeof match.best, "%s", full);
     }
-    snprintf(full, sizeof full, "a section [%s] with type=%s", name, target == MOD_TARGET_ENTITY ? "item, type=vehicle or type=prop" : kind);
+    snprintf(full, sizeof full, "a section [%s] with type=%s", name,
+             target == MOD_TARGET_ENTITY    ? "item, type=vehicle or type=prop"
+             : target == MOD_TARGET_PRODUCT ? "item, type=vehicle, type=prop or type=action"
+                                            : kind);
     missing(check, key, kind, ref, &match, prefixed ? NULL : full);
 }
 
@@ -236,6 +244,107 @@ static void check_condition(const Check *check, const char *key, const char *tex
     for (i = 0; i < condition.count; i++)
         if (condition.terms[i].value == CONDITION_STATUS)
             check_name(check, key, MOD_TARGET_STATUS, condition.names + condition.terms[i].name);
+}
+
+/* ---- the shops ---- */
+
+/* The record that a name of a shop leads to, or NULL. "kind" gets its kind. */
+static const char *find_product(const Check *check, const char *ref, ModTarget *kind, char mod[MOD_NAME_SIZE], char name[MOD_NAME_SIZE])
+{
+    int i, place;
+
+    *kind = MOD_TARGET_NONE;
+    if (!mod_ref_split(ref, check->mod, mod, name, MOD_NAME_SIZE))
+        return NULL;
+    for (i = 0; (*kind = mod_target_kind(MOD_TARGET_PRODUCT, i)) != MOD_TARGET_NONE; i++) {
+        const ModTable *table = table_of(check, *kind);
+
+        place = table != NULL ? mod_table_find(table, mod, name) : -1;
+        if (place >= 0)
+            return (const char *)table->entries + (size_t)place * table->entry_size + table->record_at;
+    }
+    return NULL;
+}
+
+/* An action with no title has no button. */
+static void check_products(const Check *check, const char *key, const char *list)
+{
+    char ref[MOD_REF_SIZE], mod[MOD_NAME_SIZE], name[MOD_NAME_SIZE], text[HOST_ISSUE_SIZE];
+    ModTarget kind;
+
+    while (mod_list_next(&list, ref, sizeof ref)) {
+        const char *record = find_product(check, ref, &kind, mod, name);
+
+        if (record == NULL || kind != MOD_TARGET_ACTION || ((const ActionRecord *)(const void *)record)->title[0] != 0)
+            continue;
+        snprintf(text, sizeof text, "%s: [%s] %s: action \"%s\" has no title", check->mod, check->section, key, ref);
+        warn(check->catalog, text);
+    }
+}
+
+/* Say if a list of a shop has a name, as the name of a price finds its row (shop_catalog.c). */
+static int list_has(const Check *check, const char *list, const char *ref)
+{
+    char one[MOD_REF_SIZE], mod[MOD_NAME_SIZE], name[MOD_NAME_SIZE], other[MOD_NAME_SIZE], wanted[MOD_NAME_SIZE];
+    const int prefixed = strchr(ref, ':') != NULL;
+
+    if (!mod_ref_split(ref, check->mod, other, wanted, sizeof other))
+        return 0;
+    while (mod_list_next(&list, one, sizeof one))
+        if (mod_ref_split(one, check->mod, mod, name, sizeof mod) && mod_name_equal(name, wanted) && (!prefixed || mod_name_equal(mod, other)))
+            return 1;
+    return 0;
+}
+
+/* Say if a thing names the shop in its key "shop". */
+static int names_shop(const Check *check, const char *ref)
+{
+    char mod[MOD_NAME_SIZE], name[MOD_NAME_SIZE], one[MOD_REF_SIZE], other[MOD_NAME_SIZE], shop[MOD_NAME_SIZE];
+    ModTarget kind;
+    const char *record = find_product(check, ref, &kind, mod, name), *list = NULL;
+    const ModType *type = record != NULL ? mod_type_find(mod_target_name(kind)) : NULL;
+    int k;
+
+    for (k = 0; type != NULL && k < mod_key_count(type); k++) {
+        size_t base = 0;
+        const ModKey *key = mod_key_at(type, k, &base);
+
+        if (key->target == MOD_TARGET_SHOP)
+            list = record + base + key->offset;
+    }
+    while (list != NULL && mod_list_next(&list, one, sizeof one))
+        if (mod_ref_split(one, mod, other, shop, sizeof other) && mod_name_equal(other, check->mod) && mod_name_equal(shop, check->section))
+            return 1;
+    return 0;
+}
+
+static void check_shop(const Check *check, const ShopRecord *shop)
+{
+    static const char *const keys[SHOP_VALUE_KINDS] = {"price", "sell_price", "stock"};
+    char shown[MOD_REF_SIZE + 16], text[HOST_ISSUE_SIZE];
+    int i, t;
+
+    check_products(check, "buy_list", shop->buy_list);
+    for (t = 0; t < shop->tab_count; t++) {
+        snprintf(shown, sizeof shown, "tab.%s", shop->tabs[t].name);
+        check_products(check, shown, shop->tabs[t].list);
+    }
+    for (i = 0; i < shop->values.count; i++) {
+        const ShopValue *value = &shop->values.list[i];
+        const char *ref = shop_value_name(shop, value);
+        /* The price of a thing also gives the price of its sale. */
+        int here = value->kind != SHOP_VALUE_STOCK && list_has(check, shop->sell_list, ref);
+
+        if (value->kind != SHOP_VALUE_SELL_PRICE)
+            here = here || list_has(check, shop->buy_list, ref) || names_shop(check, ref);
+        for (t = 0; t < shop->tab_count && value->kind != SHOP_VALUE_SELL_PRICE; t++)
+            here = here || list_has(check, shop->tabs[t].list, ref);
+        if (here)
+            continue;
+        snprintf(text, sizeof text, "%s: [%s] %s.%s: \"%s\" is not in %s", check->mod, check->section, keys[value->kind], ref, ref,
+                 value->kind == SHOP_VALUE_SELL_PRICE ? "sell_list" : "a list of this shop");
+        warn(check->catalog, text);
+    }
 }
 
 /* Every key of a record that names a file or a thing. */
@@ -312,6 +421,8 @@ void host_refs_check(HostCatalog *catalog)
             if (check.mod[0] == 0)
                 continue;
             check_record(&check, check.tables[t].type, check.section);
+            if (check.tables[t].type == &mod_type_shop)
+                check_shop(&check, (const ShopRecord *)(const void *)check.section);
             if (check.tables[t].type == &mod_type_action)
                 check_chain(&check, &check.tables[t], i);
         }

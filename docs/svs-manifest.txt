@@ -85,6 +85,10 @@ common/prop_records.c
 common/prop_records.h
 common/sha256.c
 common/sha256.h
+common/shop_catalog.c
+common/shop_catalog.h
+common/shop_records.c
+common/shop_records.h
 common/status_catalog.c
 common/status_catalog.h
 common/status_records.c

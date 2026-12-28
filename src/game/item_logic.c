@@ -17,6 +17,7 @@
 #include "item_parts.h"
 #include "random.h"
 #include "sr_runtime.h"
+#include "shops.h"
 #include "statuses.h"
 #include "vectors.h"
 
@@ -526,4 +527,5 @@ void itemlogic(void)
     item_keys_tick();
     actions_tick();
     statuses_tick();
+    shops_tick();
 }

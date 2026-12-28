@@ -19,6 +19,8 @@ const BuildingRole *building_role(int building);
 /* The label of the shop of a building: its role label, else the default label of its kind ("gun" for a gun store, "cars" for a
  * car market, "clothes" for a clothes shop), else "". "kind" is the building type of the city record. */
 const char *building_shop_label(int building, int building_type);
+/* The default label of a kind, or "". */
+const char *building_type_label(int building_type);
 
 /* The most rows of the shop of a building: the role value (when it is above 0), else "default_rows". */
 int building_shop_rows(int building, int default_rows);

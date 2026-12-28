@@ -1093,6 +1093,28 @@ size_t host_set_status(Host *host, const HostAddress *to, const HostStatus *stat
     return send_ready(host, entry, BUDGET_SCENE, out, length, now_ms);
 }
 
+size_t host_set_shop(Host *host, const HostAddress *to, const HostShop *shop, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX])
+{
+    WireShop wire;
+    Entry *entry;
+    size_t length;
+
+    if (host == NULL || to == NULL || shop == NULL || out == NULL || shop->shop < 1 || shop->shop > 65535 || shop->part < 0 ||
+        shop->part >= WIRE_SHOP_PARTS || shop->count < 0 || shop->count > WIRE_SHOP_PART_ROWS || (shop->count > 0 && shop->rows == NULL))
+        return 0;
+    entry = scene_entry(host, to, now_ms);
+    if (entry == NULL)
+        return 0;
+    memset(&wire, 0, sizeof wire);
+    wire.shop = (uint16_t)shop->shop;
+    wire.part = (uint8_t)shop->part;
+    wire.count = shop->count;
+    if (shop->count > 0)
+        memcpy(wire.rows, shop->rows, (size_t)shop->count * sizeof wire.rows[0]);
+    length = wire_shop_write(out, WIRE_GAME_PACKET_MAX, &wire);
+    return send_ready(host, entry, BUDGET_SCENE, out, length, now_ms);
+}
+
 static int style_fill(WireStyle *wire, const HostStyle *style)
 {
     if (style == NULL) {

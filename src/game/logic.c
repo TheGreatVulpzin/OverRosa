@@ -14,6 +14,7 @@
 #include "items.h"
 #include "objects.h"
 #include "server.h"
+#include "shops.h"
 #include "sr_math.h"
 #include "sr_os.h"
 #include "sr_server.h"
@@ -47,6 +48,9 @@ void logic_player(int player)
     int count = city->num_buildings, building, bank = -1;
     Human *h;
     if ((uint32_t)human >= SR_HUMAN_CAPACITY)
+        return;
+    /* A shop of a mod comes before the shop of the game in the same building. */
+    if (shops_player(player))
         return;
     h = sr_data_human + human;
     for (building = 0; building < count; ++building) {
@@ -461,6 +465,8 @@ void logic_playeractions(int player)
                         p->menu = 9;
                 }
             }
+            if (id == MENU_SHOP)
+                shops_action(player, value);
             human = p->human_id;
             if (p->team != -1 && human != -1) {
                 Human *h = &sr_humans[human];

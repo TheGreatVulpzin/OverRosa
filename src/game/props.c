@@ -430,6 +430,26 @@ static int has_use(const PropRecord *r)
     return r->door.used || r->container.slots > 0 || r->prompt[0] != 0 || entity_look_event(&r->look, "use") != NULL || entity_look_action(&r->look, "use") != NULL;
 }
 
+int prop_in_reach(int object, const vec3 *pos)
+{
+    const PropRecord *r = record_of(object);
+    const Object *o = &sr_objects[object];
+    float square = 0.0f;
+    vec3 way;
+    int k;
+
+    if (r == NULL)
+        return 0;
+    subtractvectors(&way, pos, &o->pos);
+    for (k = 0; k < 3; k++) {
+        const float out = fabsf(dotproduct(&way, &o->rot[k])) - r->size[k] * 0.5f;
+
+        if (out > 0.0f)
+            square += out * out;
+    }
+    return square <= r->use_distance * r->use_distance;
+}
+
 int prop_looked_at(const Human *human)
 {
     const Bone *head = &human->bones[2];

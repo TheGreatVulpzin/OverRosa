@@ -7,6 +7,8 @@
 #include "area.h"
 #include "block_mesh.h"
 #include "building_roles.h"
+#include "shop_places.h"
+#include "shops.h"
 #include "buildings.h"
 #include "city.h"
 #include "city_chunks.h"
@@ -464,6 +466,7 @@ void createlevel(void)
         }
     }
     building_roles_clear();
+    shop_places_clear();
     for (i = 0; i < g_level_editor.num_buildings; i++) {
         const LevelBuilding *entry = &g_level_editor.buildings[i];
         const BuildingChunks *chunks;
@@ -513,6 +516,16 @@ void createlevel(void)
                 building_roles_set(number, chunks);
             }
         }
+        {
+            const char *label = placed != NULL ? placed->label : chunks->role.present ? chunks->role.label : "";
+            ShopBuilding building = {entry->name, label, entry->x, entry->z, g_building.build_size_x, g_building.build_size_z,
+                                     g_building.build_floors, entry->turns, chunks->anchors, chunks->anchor_count};
+
+            if (label[0] == 0 && g_city.num_buildings == number + 1)
+                building.label = building_type_label(*(int *)((uint8_t *)&g_city.building_type + number * 0x9dc));
+            shop_places_add(&building);
+        }
     }
+    shops_level_changed();
     sr_level_after_buildings();
 }

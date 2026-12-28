@@ -427,6 +427,14 @@ static void test_things(void)
     check("the release after an action picks nothing up", actions_use_released(sr_items[HELD].parent_human) == 1 &&
                                                               actions_use_released(sr_items[HELD].parent_human) == 0);
     check("a spawn", items_of(rock) == 3 && sr_items[1].pos.z < 9.6f && sr_items[1].parent_human == -1);
+    {
+        const vec3 *rot = sr_items[1].rot;
+        vec3 up;
+
+        /* crossproduct(out, a, b) is b x a, so this is z x x. A mirror gives the opposite of y. */
+        crossproduct(&up, &rot[0], &rot[2]);
+        check("a new thing stands up and is not a mirror", rot[1].y > 0.9f && dotproduct(&up, &rot[1]) > 0.99f);
+    }
     ticks(1, 2);
     ticks(1, 0);
     check("a launch gives a speed", items_of(rock) == 4 && vectorlength(&sr_items[4].vel) > 0.15f);
@@ -747,7 +755,7 @@ static void test_status_round(void)
 
 int main(void)
 {
-    static const ActionOutput output = {show_effect, show_message, show_progress, show_status, take_warning};
+    static const ActionOutput output = {show_effect, show_message, show_progress, show_status, NULL, NULL, take_warning};
 
     if (!sv_record_memory_init())
         return 1;

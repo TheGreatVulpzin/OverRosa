@@ -4,8 +4,9 @@
  * <event>_action (entity_look.h). An effect is only the look. An action works or fails, so it can start another action in each case (next,
  * fail_action), and a chain of actions is a rule with no script.
  *
- * Only the server runs an action, so a client gets no record of this type. The rows of the keys are in action_records.c, and the rules are in
- * src/game/actions.h. The code has no dependency on the game.
+ * Only the server runs an action. A shop can sell one (shop_records.h), so a client gets the title and the price of an action that has a title, and
+ * nothing of the others. The rows of the keys are in action_records.c, and the rules are in src/game/actions.h. The code has no dependency on the
+ * game.
  */
 #ifndef SR_ACTION_RECORDS_H
 #define SR_ACTION_RECORDS_H
@@ -64,6 +65,7 @@ typedef enum ActionTarget {
 
 typedef struct ActionRecord {
     char name[MOD_NAME_SIZE];
+    char title[MOD_TITLE_SIZE]; /* of its button in a shop */
     int kind;   /* ActionKind */
     int target; /* ActionTarget. finish() gives a section with no key the usual one of its kind */
     char condition[CONDITION_SIZE];

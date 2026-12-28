@@ -8,6 +8,7 @@
 #include <windows.h>
 
 #include "actions.h"
+#include "shops.h"
 #include "asset_registry.h"
 #include "assets.h"
 #include "overrosa_server.h"
@@ -553,6 +554,37 @@ static int show_status(int player, int slot, int status, int ticks)
     return length > 0;
 }
 
+static int show_shop(int player, const WireShop *shop)
+{
+    const HostShop shown = {shop->shop, shop->part, shop->count, shop->rows};
+    uint8_t packet[WIRE_GAME_PACKET_MAX];
+    HostAddress peer;
+    size_t length;
+
+    if (!player_address(player, &peer))
+        return 0;
+    lock_module(NULL);
+    length = host_set_shop(g_host, &peer, &shown, GetTickCount64(), packet);
+    if (length > 0)
+        send_to(g_socket, &peer, packet, length);
+    unlock_module(NULL);
+    return length > 0;
+}
+
+/* A client that the host let in has the records file. */
+static int has_records(int player)
+{
+    HostAddress peer;
+    int api;
+
+    if (!player_address(player, &peer))
+        return 0;
+    lock_module(NULL);
+    api = host_peer_api(g_host, &peer);
+    unlock_module(NULL);
+    return api > 0;
+}
+
 static void warn_action(const char *text)
 {
     sv_log("OverRosa: mod: %s", text);
@@ -826,13 +858,16 @@ void overrosa_server_prepare_world(void)
                body_mods_record() != NULL ? body_mods_record()->model : "the one of the game");
     effect_mods_reload();
     {
-        static const ActionOutput output = {show_effect, show_message, show_progress, show_status, warn_action};
+        static const ActionOutput output = {show_effect, show_message, show_progress, show_status, show_shop, has_records, warn_action};
 
         actions_set_output(&output);
     }
     i = actions_reload();
     if (i > 0)
         sv_log("OverRosa: the mods add %d actions.", i);
+    i = shops_reload();
+    if (i > 0)
+        sv_log("OverRosa: the mods add %d shops.", i);
     host_catalog_world_hash(catalog, g_world_hash);
     records_hash(catalog, g_records_hash);
     for (i = 0; i < catalog->mod_count; i++)

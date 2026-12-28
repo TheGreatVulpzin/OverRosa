@@ -65,9 +65,23 @@ static int show_status(int player, int slot, int status, int ticks)
     return 1;
 }
 
+static int show_shop(int player, const WireShop *shop)
+{
+    if (player != cl_data_audio_camera.player)
+        return 0;
+    scene_shop(shop);
+    return 1;
+}
+
+/* The game of a local player reads the records itself. */
+static int has_records(int player)
+{
+    return player == cl_data_audio_camera.player;
+}
+
 void action_view_install(void)
 {
-    static const ActionOutput output = {show_effect, show_message, show_progress, show_status, NULL};
+    static const ActionOutput output = {show_effect, show_message, show_progress, show_status, show_shop, has_records, NULL};
 
     actions_set_output(&output);
 }

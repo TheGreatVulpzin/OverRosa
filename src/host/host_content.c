@@ -1,4 +1,4 @@
-/* The numbers of the items, the vehicles, the props and the statuses of the mods of a host. See host_content.h. */
+/* The numbers of the items, the vehicles, the props, the statuses and the shops of the mods of a host. See host_content.h. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -6,6 +6,7 @@
 #include "host_content.h"
 #include "item_catalog.h"
 #include "prop_catalog.h"
+#include "shop_catalog.h"
 #include "status_catalog.h"
 #include "vehicle_catalog.h"
 
@@ -14,6 +15,7 @@ struct HostContent {
     VehicleCatalog vehicles;
     PropCatalog props;
     StatusCatalog statuses;
+    ShopCatalog shops;
 };
 
 HostContent *host_content_build(const HostCatalog *catalog)
@@ -32,6 +34,8 @@ HostContent *host_content_build(const HostCatalog *catalog)
         vehicle_catalog_build(&content->vehicles, text->bytes, text->length);
         prop_catalog_build(&content->props, text->bytes, text->length);
         status_catalog_build(&content->statuses, text->bytes, text->length);
+        /* Only the numbers of the shops, with no rows. */
+        shop_catalog_build(&content->shops, text->bytes, text->length, NULL);
     }
     return content;
 }
@@ -91,6 +95,17 @@ int host_content_status(const HostContent *content, const char *key)
     return number != STATUS_NONE ? number : -1;
 }
 
+int host_content_shop(const HostContent *content, const char *key)
+{
+    char mod[MOD_NAME_SIZE], name[MOD_NAME_SIZE];
+    int number;
+
+    if (content == NULL || !split_key(key, mod, name, sizeof mod))
+        return -1;
+    number = shop_catalog_find(&content->shops, mod, name);
+    return number != 0 ? number : -1;
+}
+
 int host_content_item_count(const HostContent *content)
 {
     return content != NULL ? content->items.count : 0;
@@ -111,9 +126,16 @@ int host_content_status_count(const HostContent *content)
     return content != NULL ? content->statuses.count : 0;
 }
 
+int host_content_shop_count(const HostContent *content)
+{
+    return content != NULL ? content->shops.count : 0;
+}
+
 void host_content_free(HostContent *content)
 {
-    if (content != NULL)
+    if (content != NULL) {
         status_catalog_free(&content->statuses);
+        shop_catalog_free(&content->shops);
+    }
     free(content);
 }

@@ -18,7 +18,7 @@ static const char *const cancel_words[] = {"use", "use_release", "use2", "use2_r
                                            "damage", "destroy", "hurt", "move", "death", NULL};
 
 #define DAMAGE(key, field, text) \
-    {key, MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(field), .min = 0, .max = 10000, .flags = MOD_KEY_PLAY, .help = text}
+    {key, MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(field), .min = 0, .max = 10000, .flags = MOD_KEY_PLAY | MOD_KEY_SERVER, .help = text}
 
 static int read_mount(void *field, const char *name, const char *part, const char *value, char *why, size_t why_size)
 {
@@ -33,55 +33,56 @@ static int read_mount(void *field, const char *name, const char *part, const cha
 }
 
 static const ModKey own[] = {
-    {"action", MOD_KEY_CHOICE, MOD_UNIT_NONE, FIELD(kind), .words = kind_words, .flags = MOD_KEY_NEEDED, .help = "What it does"},
-    {"target", MOD_KEY_CHOICE, MOD_UNIT_NONE, FIELD(target), .words = target_words, .help = "Who or what it changes. With no key it is the usual one of the action"},
-    {"condition", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(condition), .read = condition_read_key, .expected = "a condition such as bleeding or target.health<50",
+    {"title", MOD_KEY_TEXT, MOD_UNIT_NONE, FIELD(title), .help = "The text of its button in a shop"},
+    {"action", MOD_KEY_CHOICE, MOD_UNIT_NONE, FIELD(kind), .words = kind_words, .flags = MOD_KEY_NEEDED | MOD_KEY_SERVER, .help = "What it does"},
+    {"target", MOD_KEY_CHOICE, MOD_UNIT_NONE, FIELD(target), .words = target_words, .flags = MOD_KEY_SERVER, .help = "Who or what it changes. With no key it is the usual one of the action"},
+    {"condition", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(condition), .read = condition_read_key, .expected = "a condition such as bleeding or target.health<50", .flags = MOD_KEY_SERVER,
      .help = "The action fails when this is not true"},
     {"price", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(price), .min = 0, .max = 1000000, .help = "The money that it takes from the user"},
-    {"consume", MOD_KEY_YES_NO, MOD_UNIT_NONE, FIELD(consume), .standard = "no", .help = "It takes one use of the item"},
-    {"cooldown", MOD_KEY_TIME, MOD_UNIT_TIME, FIELD(cooldown), .min = 0, .max = HOUR, .help = "The time before the same user can run it again"},
-    {"chance", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(chance), .min = 0, .max = 1, .standard = "1", .help = "The chance that it works"},
-    {"repeat_count", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(repeat_count), .min = 1, .max = 1000, .standard = "1", .help = "How many times it runs"},
-    {"repeat_delay", MOD_KEY_TIME, MOD_UNIT_TIME, FIELD(repeat_delay), .min = 1, .max = 3600, .standard = "1s", .help = "The time between two runs"},
-    {"effect", MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(effect), .target = MOD_TARGET_EFFECT, .help = "What the players see and hear when it works"},
-    {"message", MOD_KEY_TEXT, MOD_UNIT_NONE, FIELD(message), .help = "A text on the screen of the target when it works"},
-    {"next", MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(next), .target = MOD_TARGET_ACTION, .help = "The action that runs after it, when it works"},
-    {"fail_action", MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(fail_action), .target = MOD_TARGET_ACTION, .help = "The action that runs when it fails"},
-    {"fail_effect", MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(fail_effect), .target = MOD_TARGET_EFFECT, .help = "What the players see and hear when it fails"},
-    {"range", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(range), .min = 0, .max = 100, .flags = MOD_KEY_PLAY, .standard = "3m", .help = "How far target=aim reaches"},
-    {"radius", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(radius), .min = 0.5, .max = 100, .flags = MOD_KEY_PLAY, .standard = "5m", .help = "How far target=nearby and a blast reach"},
-    {"amount", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(amount), .min = -1000000, .max = 1000000,
+    {"consume", MOD_KEY_YES_NO, MOD_UNIT_NONE, FIELD(consume), .standard = "no", .flags = MOD_KEY_SERVER, .help = "It takes one use of the item"},
+    {"cooldown", MOD_KEY_TIME, MOD_UNIT_TIME, FIELD(cooldown), .min = 0, .max = HOUR, .flags = MOD_KEY_SERVER, .help = "The time before the same user can run it again"},
+    {"chance", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(chance), .min = 0, .max = 1, .standard = "1", .flags = MOD_KEY_SERVER, .help = "The chance that it works"},
+    {"repeat_count", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(repeat_count), .min = 1, .max = 1000, .standard = "1", .flags = MOD_KEY_SERVER, .help = "How many times it runs"},
+    {"repeat_delay", MOD_KEY_TIME, MOD_UNIT_TIME, FIELD(repeat_delay), .min = 1, .max = 3600, .standard = "1s", .flags = MOD_KEY_SERVER, .help = "The time between two runs"},
+    {"effect", MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(effect), .target = MOD_TARGET_EFFECT, .flags = MOD_KEY_SERVER, .help = "What the players see and hear when it works"},
+    {"message", MOD_KEY_TEXT, MOD_UNIT_NONE, FIELD(message), .flags = MOD_KEY_SERVER, .help = "A text on the screen of the target when it works"},
+    {"next", MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(next), .target = MOD_TARGET_ACTION, .flags = MOD_KEY_SERVER, .help = "The action that runs after it, when it works"},
+    {"fail_action", MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(fail_action), .target = MOD_TARGET_ACTION, .flags = MOD_KEY_SERVER, .help = "The action that runs when it fails"},
+    {"fail_effect", MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(fail_effect), .target = MOD_TARGET_EFFECT, .flags = MOD_KEY_SERVER, .help = "What the players see and hear when it fails"},
+    {"range", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(range), .min = 0, .max = 100, .flags = MOD_KEY_PLAY | MOD_KEY_SERVER, .standard = "3m", .help = "How far target=aim reaches"},
+    {"radius", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(radius), .min = 0.5, .max = 100, .flags = MOD_KEY_PLAY | MOD_KEY_SERVER, .standard = "5m", .help = "How far target=nearby and a blast reach"},
+    {"amount", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(amount), .min = -1000000, .max = 1000000, .flags = MOD_KEY_SERVER,
      .help = "Health, money or uses. A refill with no key fills the item"},
-    {"stop_bleeding", MOD_KEY_YES_NO, MOD_UNIT_NONE, FIELD(stop_bleeding), .standard = "no", .help = "A heal also ends the bleeding"},
-    {"revive", MOD_KEY_YES_NO, MOD_UNIT_NONE, FIELD(revive), .standard = "no", .help = "A heal also works on a player with no health left"},
+    {"stop_bleeding", MOD_KEY_YES_NO, MOD_UNIT_NONE, FIELD(stop_bleeding), .standard = "no", .flags = MOD_KEY_SERVER, .help = "A heal also ends the bleeding"},
+    {"revive", MOD_KEY_YES_NO, MOD_UNIT_NONE, FIELD(revive), .standard = "no", .flags = MOD_KEY_SERVER, .help = "A heal also works on a player with no health left"},
     DAMAGE("damage", damage, "Points of health. In a blast it is the damage in the center"),
     DAMAGE("damage.head", damage_head, "The damage for a hit on the head, in place of damage"),
     DAMAGE("damage.torso", damage_torso, "The damage for a hit on the torso"),
     DAMAGE("damage.arm", damage_arm, "The damage for a hit on an arm"),
     DAMAGE("damage.leg", damage_leg, "The damage for a hit on a leg"),
     DAMAGE("damage.vehicle", damage_vehicle, "The damage to a vehicle"),
-    {"bleed_chance", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(bleed_chance), .min = 0, .max = 1, .help = "The chance that the target bleeds"},
-    {"stun", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(stun), .min = 0, .max = 100, .flags = MOD_KEY_PLAY, .help = "How long the target loses its balance: ticks for each point of damage"},
-    {"push", MOD_KEY_NUMBER, MOD_UNIT_SPEED, FIELD(push), .min = 0, .max = 100.0 / 60.0, .flags = MOD_KEY_PLAY,
+    {"bleed_chance", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(bleed_chance), .min = 0, .max = 1, .flags = MOD_KEY_SERVER, .help = "The chance that the target bleeds"},
+    {"stun", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(stun), .min = 0, .max = 100, .flags = MOD_KEY_PLAY | MOD_KEY_SERVER, .help = "How long the target loses its balance: ticks for each point of damage"},
+    {"push", MOD_KEY_NUMBER, MOD_UNIT_SPEED, FIELD(push), .min = 0, .max = 100.0 / 60.0, .flags = MOD_KEY_PLAY | MOD_KEY_SERVER,
      .help = "The speed that a person gets, away from the place. A heavier thing gets less"},
-    {"entity", MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(entity), .target = MOD_TARGET_ENTITY, .help = "The item, the vehicle or the prop that it makes, gives, takes or removes"},
-    {"count", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(count), .min = 1, .max = 100, .standard = "1", .help = "How many"},
-    {"speed", MOD_KEY_NUMBER, MOD_UNIT_SPEED, FIELD(speed), .min = 0, .max = 1000.0 / 60.0, .flags = MOD_KEY_PLAY, .help = "The speed of a thing that it launches"},
-    {"spread", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(spread), .min = 0, .max = 1, .help = "How far the direction can change"},
-    {"mount", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(mount), .read = read_mount, .expected = "the name of a mount, such as sight",
+    {"entity", MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(entity), .target = MOD_TARGET_ENTITY, .flags = MOD_KEY_SERVER, .help = "The item, the vehicle or the prop that it makes, gives, takes or removes"},
+    {"count", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(count), .min = 1, .max = 100, .standard = "1", .flags = MOD_KEY_SERVER, .help = "How many"},
+    {"speed", MOD_KEY_NUMBER, MOD_UNIT_SPEED, FIELD(speed), .min = 0, .max = 1000.0 / 60.0, .flags = MOD_KEY_PLAY | MOD_KEY_SERVER, .help = "The speed of a thing that it launches"},
+    {"spread", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(spread), .min = 0, .max = 1, .flags = MOD_KEY_SERVER, .help = "How far the direction can change"},
+    {"mount", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(mount), .read = read_mount, .expected = "the name of a mount, such as sight", .flags = MOD_KEY_SERVER,
      .help = "The mount of the item that takes the piece or gives it back"},
-    {"value", MOD_KEY_CHOICE, MOD_UNIT_NONE, FIELD(value), .words = value_words, .standard = "on",
+    {"value", MOD_KEY_CHOICE, MOD_UNIT_NONE, FIELD(value), .words = value_words, .standard = "on", .flags = MOD_KEY_SERVER,
      .help = "Opens or locks the door or the container (on), closes or unlocks it (off), or changes it (toggle)"},
-    {"status", MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(status), .target = MOD_TARGET_STATUS, .help = "The status that it gives to a player or takes away"},
-    {"duration", MOD_KEY_TIME, MOD_UNIT_TIME, FIELD(duration), .min = 1, .max = STATUS_TIME_MAX, .help = "How long the status stays, in place of the duration of the status"},
-    {"time", MOD_KEY_TIME, MOD_UNIT_TIME, FIELD(time), .min = 1, .max = HOUR, .help = "How long a wait takes"},
-    {"progress_text", MOD_KEY_TEXT, MOD_UNIT_NONE, FIELD(progress_text), .help = "The user sees a bar with this text while the wait runs"},
-    {"end_condition", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(end_condition), .read = condition_read_key, .expected = "a condition such as on_foot or self.ammo>0",
+    {"status", MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(status), .target = MOD_TARGET_STATUS, .flags = MOD_KEY_SERVER, .help = "The status that it gives to a player or takes away"},
+    {"duration", MOD_KEY_TIME, MOD_UNIT_TIME, FIELD(duration), .min = 1, .max = STATUS_TIME_MAX, .flags = MOD_KEY_SERVER, .help = "How long the status stays, in place of the duration of the status"},
+    {"time", MOD_KEY_TIME, MOD_UNIT_TIME, FIELD(time), .min = 1, .max = HOUR, .flags = MOD_KEY_SERVER, .help = "How long a wait takes"},
+    {"progress_text", MOD_KEY_TEXT, MOD_UNIT_NONE, FIELD(progress_text), .flags = MOD_KEY_SERVER, .help = "The user sees a bar with this text while the wait runs"},
+    {"end_condition", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(end_condition), .read = condition_read_key, .expected = "a condition such as on_foot or self.ammo>0", .flags = MOD_KEY_SERVER,
      .help = "The wait also ends when this is true"},
-    {"cancel_events", MOD_KEY_WORDS, MOD_UNIT_NONE, FIELD(cancel_events), .words = cancel_words, .max = ACTION_CANCEL_COUNT,
+    {"cancel_events", MOD_KEY_WORDS, MOD_UNIT_NONE, FIELD(cancel_events), .words = cancel_words, .max = ACTION_CANCEL_COUNT, .flags = MOD_KEY_SERVER,
      .help = "What stops the wait: something that happens to the user or to the item. Then next does not run"},
-    {"cancel_action", MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(cancel_action), .target = MOD_TARGET_ACTION, .help = "The action that runs when the wait stops"},
-    {"cancel_effect", MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(cancel_effect), .target = MOD_TARGET_EFFECT, .help = "What the players see and hear when the wait stops"},
+    {"cancel_action", MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(cancel_action), .target = MOD_TARGET_ACTION, .flags = MOD_KEY_SERVER, .help = "The action that runs when the wait stops"},
+    {"cancel_effect", MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(cancel_effect), .target = MOD_TARGET_EFFECT, .flags = MOD_KEY_SERVER, .help = "What the players see and hear when the wait stops"},
 };
 
 static const ModKeyGroup groups[] = {MOD_OWN(own)};
@@ -174,6 +175,9 @@ static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
     const char *needed;
     int i;
 
+    /* A client gets the title and the price only (ModType.client_key), so the rules do not count there. */
+    if (!mod_seen(seen, "action"))
+        return 1;
     for (i = 0; i < MOD_COUNT(parts); i++)
         if (!mod_seen(seen, part_keys[i]))
             *parts[i] = ACTION_DAMAGE_NOT_SET;
@@ -283,5 +287,5 @@ int action_chain_problem(const ModTable *table, int place, char *why, size_t why
 
 const ModType mod_type_action = {
     .name = "action", .record_size = sizeof(ActionRecord), .max_sections = 1024, .max_records = ACTION_MAX, .groups = groups, .group_count = MOD_COUNT(groups),
-    .finish = finish, .server_only = 1, .help = "Something that happens in the game",
+    .finish = finish, .client_key = "title", .help = "Something that happens in the game",
 };

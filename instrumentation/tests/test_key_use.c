@@ -14,6 +14,7 @@
 #include "sr_server.h"
 #include "platform.h"
 #include "action_records.h"
+#include "shops.h"
 #include "statuses.h"
 #include "assets.h"
 #include "attachments.h"
@@ -68,6 +69,7 @@ typedef struct Row {
 #define PIECE "model=one\n"
 #define HEAL "action=heal\namount=5\n"
 #define HURT "action=damage\ndamage=5\n"
+#define SHOP "location=bar\nbuy_list=overrosa:ak47\n"
 #define WAIT "action=wait\ntime=1s\n"
 #define LAUNCH "action=launch\nentity=overrosa:cash\n"
 
@@ -257,6 +259,7 @@ static const Row rows[] = {
     {"effect", "sub_effects", PICTURE, "", "sub_effects=overrosa:casing\n"},
     {"effect", "land_effect", PIECE, "", "land_effect=overrosa:casing_land\n"},
     {"effect", "end_effect", PICTURE, "", "end_effect=overrosa:casing_land\n"},
+    {"action", "title", HEAL, "", "title=Heal\n"},
     {"action", "action", "amount=5\n", "action=heal\n", "action=money\n"},
     {"action", "target", HEAL, "", "target=other\n"},
     {"action", "condition", HEAL, "", "condition=bleeding\n"},
@@ -299,6 +302,24 @@ static const Row rows[] = {
     {"action", "cancel_events", WAIT, "", "cancel_events=hurt, move\n"},
     {"action", "cancel_action", WAIT, "", "cancel_action=thing\n"},
     {"action", "cancel_effect", WAIT, "", "cancel_effect=overrosa:smoke\n"},
+    {"shop", "title", SHOP, "", "title=Corner\n"},
+    {"shop", "location", "", "location=bar\n", "location=pub\n"},
+    {"shop", "buy_list", "location=bar\n", "", "buy_list=overrosa:ak47\n"},
+    {"shop", "tab.<name>", "location=bar\n", "", "tab.guns=overrosa:ak47\n"},
+    {"shop", "sell_list", SHOP, "", "sell_list=overrosa:ak47\n"},
+    {"shop", "price.<name>", SHOP, "", "price.ak47=7\n"},
+    {"shop", "sell_price.<name>", "location=bar\nsell_list=overrosa:ak47\n", "", "sell_price.ak47=7\n"},
+    {"shop", "stock.<name>", SHOP, "", "stock.ak47=7\n"},
+    {"shop", "price_scale", SHOP, "", "price_scale=3\n"},
+    {"shop", "restock_time", SHOP "stock.ak47=7\n", "", "restock_time=1h\n"},
+    {"shop", "buy_limit", SHOP, "", "buy_limit=3\n"},
+    {"shop", "buy_limit_time", SHOP "buy_limit=3\n", "", "buy_limit_time=1h\n"},
+    {"shop", "open_hours", SHOP, "", "open_hours=8..12\n"},
+    {"shop", "condition", SHOP, "", "condition=on_foot\n"},
+    {"shop", "buy_action", SHOP, "", "buy_action=boom\n"},
+    {"shop", "buy_effect", SHOP, "", "buy_effect=overrosa:smoke\n"},
+    {"shop", "sell_action", SHOP, "", "sell_action=boom\n"},
+    {"shop", "sell_effect", SHOP, "", "sell_effect=overrosa:smoke\n"},
     {"status", "title", "", "", "title=Sick\n"},
     {"status", "icon", "", "", "icon=one\n"},
     {"status", "duration", "", "", "duration=9s\n"},
@@ -613,6 +634,18 @@ static int take(Picture *p, const char *type, const char *common, const char *mo
             add_number(p, status_icon(1));
             add_number(p, entity_look_event(&entry->record.look, "start") != NULL);
             add_action(p, &entry->record.look, "tick");
+        }
+    } else if (strcmp(type, "shop") == 0) {
+        const Shop *shop;
+
+        item_mods_reload();
+        count = shops_reload();
+        shop = shop_catalog_entry(shops_catalog(), 1);
+        if (count == 1 && shop != NULL) {
+            add(p, shop, offsetof(Shop, rows));
+            add(p, shop->rows, (size_t)shop->row_count * sizeof *shop->rows);
+            add(p, shop->location, strlen(shop->location));
+            add(p, shop->condition, sizeof *shop - offsetof(Shop, condition));
         }
     } else if (strcmp(type, "action") == 0) {
         count = take_action(p);

@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "actions.h"
+#include "shops.h"
 #include "assets.h"
 #include "audio/wav.h"
 #include "item_mods.h"
@@ -292,6 +293,7 @@ void __cdecl setupclient(void)
     effects_reload();
     actions_reload();
     action_view_install();
+    shops_reload();
     /* A server with mods can ask for those sounds and pictures by a game packet (slice S2). */
     game_packets_install();
 }

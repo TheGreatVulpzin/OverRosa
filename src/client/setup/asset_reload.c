@@ -19,6 +19,8 @@
 #include "textures/textures.h"
 #include "textures/vehicle_models.h"
 #include "body_mods.h"
+#include "menu/shop.h"
+#include "shops.h"
 #include "vehicle_mods.h"
 
 int asset_reload_changed(void)
@@ -35,6 +37,8 @@ int asset_reload_changed(void)
         /* The effects keep the numbers of the loaded files, so they come last. */
         effects_reload();
         actions_reload();
+        shops_reload();
+        shop_menu_clear();
         shot_tracks_clear();
         return changed;
     }

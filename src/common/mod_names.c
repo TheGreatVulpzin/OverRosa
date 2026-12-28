@@ -49,6 +49,7 @@ static const Target targets[MOD_TARGET_COUNT] = {
     [MOD_TARGET_PROP] = {"prop", NULL, 0},
     [MOD_TARGET_STATUS] = {"status", NULL, 0},
     [MOD_TARGET_ENTITY] = {"entity", NULL, 0},
+    [MOD_TARGET_PRODUCT] = {"product", NULL, 0},
 };
 
 static int lower(int c)
@@ -63,10 +64,12 @@ const char *mod_target_name(ModTarget target)
 
 ModTarget mod_target_kind(ModTarget target, int number)
 {
-    static const ModTarget kinds[MOD_ENTITY_KINDS] = {MOD_TARGET_ITEM, MOD_TARGET_VEHICLE, MOD_TARGET_PROP};
+    /* The kinds of an entity come first. */
+    static const ModTarget kinds[] = {MOD_TARGET_ITEM, MOD_TARGET_VEHICLE, MOD_TARGET_PROP, MOD_TARGET_ACTION};
+    const int count = target == MOD_TARGET_ENTITY ? 3 : target == MOD_TARGET_PRODUCT ? 4 : 0;
 
-    if (target == MOD_TARGET_ENTITY)
-        return number >= 0 && number < MOD_ENTITY_KINDS ? kinds[number] : MOD_TARGET_NONE;
+    if (count > 0)
+        return number >= 0 && number < count ? kinds[number] : MOD_TARGET_NONE;
     return number == 0 ? target : MOD_TARGET_NONE;
 }
 
@@ -85,11 +88,12 @@ int mod_game_find(ModTarget target, const char *name)
     int i;
 
     /* No item has the name of a vehicle, and the number is only good for a test. */
-    if (target == MOD_TARGET_ENTITY) {
+    if (mod_target_kind(target, 1) != MOD_TARGET_NONE) {
+        ModTarget kind;
         int found = -1;
 
-        for (i = 0; found < 0 && i < MOD_ENTITY_KINDS; i++)
-            found = mod_game_find(mod_target_kind(target, i), name);
+        for (i = 0; found < 0 && (kind = mod_target_kind(target, i)) != MOD_TARGET_NONE; i++)
+            found = mod_game_find(kind, name);
         return found;
     }
     for (i = 0; i < targets[target].count; i++)

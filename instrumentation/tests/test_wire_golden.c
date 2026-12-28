@@ -128,6 +128,8 @@ int main(int argc, char **argv)
     ROUND("marker", WireMarker, wire_marker_write, wire_marker_read, {WIRE_MARKER_PLACE, 2, 100, {1.0f, 2.0f, 3.0f}, {255, 0, 0}, "Goal"});
     ROUND("status", WireStatus, wire_status_write, wire_status_read, {2, 258, 200});
     ROUND("status_clear", WireStatus, wire_status_write, wire_status_read, {15, 0, 0});
+    ROUND("shop", WireShop, wire_shop_write, wire_shop_read, {258, 3, 2, {{1, WIRE_SHOP_LIMIT, 5, 1500}, {15, 0, WIRE_SHOP_NO_STOCK, 70000}}});
+    ROUND("shop_clear", WireShop, wire_shop_write, wire_shop_read, {258, 3, 0, {{0, 0, 0, 0}}});
     ROUND("tag", WireTag, wire_tag_write, wire_tag_read,
           {WIRE_TAG_PLACE, 3, 0, 100, {1.0f, 2.0f, 3.0f}, {255, 255, 0}, {0, 16, WIRE_STYLE_SHADOW, 255, 0}, 4, 48, 0, 0, 0, "Shop"});
     ROUND("tag_accents", WireTag, wire_tag_write, wire_tag_read,

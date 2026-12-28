@@ -16,6 +16,7 @@
 #include "scenario.h"
 #include "server.h"
 #include "sr_os.h"
+#include "shops.h"
 #include "sr_server.h"
 #include "system.h"
 #include "util.h"
@@ -30,6 +31,7 @@ static void reset_purchases(void)
             --sr_players[i].num_cars;
         sr_players[i].small_bills = 0;
     }
+    shops_reset_purchases();
 }
 
 static void expire_bot(Player *p)

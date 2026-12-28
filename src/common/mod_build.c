@@ -84,8 +84,23 @@ static int is_server_line(const ModType *type, const char *line)
     return number >= 0 && (mod_key_at(type, number, NULL)->flags & MOD_KEY_SERVER) != 0;
 }
 
+/* Say if a client gets the record. */
+static int is_for_client(const ModResolvedRecord *r)
+{
+    const char *line = r->text;
+    const size_t n = r->type->client_key != NULL ? strlen(r->type->client_key) : 0;
+
+    if (n == 0)
+        return 1;
+    for (; *line != 0; line += strcspn(line, "\n") + 1)
+        if (strncmp(line, r->type->client_key, n) == 0 && line[n] == '=')
+            return 1;
+    return 0;
+}
+
 static void put_record(Work *w, const ModResolvedRecord *r, int number)
 {
+    const int shared = is_for_client(r);
     char head[MOD_REF_SIZE + 96];
     const char *line = r->text;
     int skip;
@@ -93,7 +108,7 @@ static void put_record(Work *w, const ModResolvedRecord *r, int number)
     snprintf(head, sizeof head, "\n[%s:%s]\ntype=%s\nnumber=%d\n%s", r->mod, r->name, r->type->name, number,
              r->unsafe ? MOD_UNSAFE_KEY "=yes\n" : "");
     put(w, &w->out->server, &w->server_room, head, strlen(head));
-    if (!r->type->server_only)
+    if (shared)
         put(w, &w->out->client, &w->client_room, head, strlen(head));
     /* The first two lines of the text are the header and the type. */
     for (skip = 0; skip < 2; skip++)
@@ -102,7 +117,7 @@ static void put_record(Work *w, const ModResolvedRecord *r, int number)
         const size_t n = strcspn(line, "\n") + 1;
 
         put(w, &w->out->server, &w->server_room, line, n);
-        if (!r->type->server_only && !is_server_line(r->type, line))
+        if (shared && !is_server_line(r->type, line))
             put(w, &w->out->client, &w->client_room, line, n);
         line += n;
     }

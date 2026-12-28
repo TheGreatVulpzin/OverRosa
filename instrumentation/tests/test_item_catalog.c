@@ -117,7 +117,7 @@ static void test_client_equals_server(void)
             same = 0;
     }
     check("a client reads the same shared record as the server", same);
-    check("a client has no price, the server has it", client.entries[0].record.sale.price == 0 && server.entries[0].record.sale.price == 500);
+    check("both sides have the price", client.entries[0].record.sale.price == 500 && server.entries[0].record.sale.price == 500);
 }
 
 static void test_full(void)

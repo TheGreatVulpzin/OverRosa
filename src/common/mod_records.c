@@ -75,6 +75,9 @@ static void finish(Reader *r)
     for (k = 0; k < count; k++) {
         const ModKey *key = mod_key_at(r->type, k, NULL);
 
+        /* A client gets no key of the server. */
+        if (r->tolerant && (key->flags & MOD_KEY_SERVER) != 0)
+            continue;
         if ((key->flags & MOD_KEY_NEEDED) != 0 && !mod_seen(&r->seen, key->name)) {
             message_name(why, sizeof why, "missing key", key->name, NULL);
             issue(r, r->line, why);

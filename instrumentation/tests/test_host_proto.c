@@ -869,8 +869,8 @@ static void test_records(void)
     if (reply.status == 200 && reply.body != NULL) {
         sha256_buffer(reply.body, reply.body_length, digest);
         check("records: the bytes have the hash", strcmp(digest, offer.records.sha256) == 0);
-        check("records: the text has a number and no price", memcmp(reply.body, "; ", 2) == 0 && strstr((const char *)reply.body, "number=27") != NULL &&
-                                                                 strstr((const char *)reply.body, "price") == NULL);
+        check("records: the text has a number and a price", memcmp(reply.body, "; ", 2) == 0 && strstr((const char *)reply.body, "number=27") != NULL &&
+                                                                 strstr((const char *)reply.body, "price") != NULL);
     }
     reply_free(&reply);
     sha256_buffer(text, strlen(text), digest);
@@ -1721,6 +1721,7 @@ static int read_camera_any(const uint8_t *p, size_t n, void *out) { return wire_
 static int read_world_any(const uint8_t *p, size_t n, void *out) { return wire_world_read(p, n, out); }
 static int read_marker_any(const uint8_t *p, size_t n, void *out) { return wire_marker_read(p, n, out); }
 static int read_status_any(const uint8_t *p, size_t n, void *out) { return wire_status_read(p, n, out); }
+static int read_shop_any(const uint8_t *p, size_t n, void *out) { return wire_shop_read(p, n, out); }
 static int read_tag_any(const uint8_t *p, size_t n, void *out) { return wire_tag_read(p, n, out); }
 static int read_text_any(const uint8_t *p, size_t n, void *out) { return wire_text_read(p, n, out); }
 static int read_tag_show_any(const uint8_t *p, size_t n, void *out) { return wire_tag_show_read(p, n, out); }
@@ -1953,6 +1954,32 @@ static void test_scene_wire(void)
     marker.place[1] = 0.0f;
     marker.kind = WIRE_MARKER_CLEAR;
     check("scene wire: marker clear with a time", wire_marker_write(data, sizeof data, &marker) == 0);
+    {
+        WireShop shop = {7, 2, 2, {{0, WIRE_SHOP_BLOCKED, 0, 60}, {15, 0, WIRE_SHOP_NO_STOCK, 0}}}, shop_back;
+
+        length = wire_shop_write(data, sizeof data, &shop);
+        check("scene wire: shop roundtrip", length == WIRE_SHOP_SIZE + 2 + 2 * WIRE_SHOP_ROW_SIZE && data[4] == WIRE_TYPE_SHOP &&
+                                                wire_shop_read(data, length, &shop_back) && memcmp(&shop, &shop_back, sizeof shop) == 0);
+        check("scene wire: the key of a shop is its part", wire_state_info(data, length, &status_key, &status_tenths) && status_key.type == WIRE_TYPE_SHOP &&
+                                                               status_key.entity == 0 && status_key.index == 2 && status_tenths == 0);
+        shop.rows[1].place = 0;
+        check("scene wire: shop with a row twice", wire_shop_write(data, sizeof data, &shop) == 0);
+        shop.rows[1].place = 16;
+        check("scene wire: shop with a row outside the part", wire_shop_write(data, sizeof data, &shop) == 0);
+        shop.rows[1].place = 1;
+        shop.rows[1].price = -1;
+        check("scene wire: shop with a negative price", wire_shop_write(data, sizeof data, &shop) == 0);
+        shop.rows[1].price = 0;
+        shop.rows[1].flags = 8;
+        check("scene wire: shop with an unknown flag", wire_shop_write(data, sizeof data, &shop) == 0);
+        shop.count = 0;
+        shop.shop = 0;
+        check("scene wire: shop with no number", wire_shop_write(data, sizeof data, &shop) == 0);
+        shop.shop = 7;
+        length = wire_shop_write(data, sizeof data, &shop);
+        check("scene wire: shop with no change", length == WIRE_SHOP_SIZE && wire_shop_read(data, length, &shop_back) && shop_back.count == 0);
+        check_scene_sizes("shop", data, length, read_shop_any);
+    }
     length = wire_status_write(data, sizeof data, &status);
     check("scene wire: status roundtrip", length == WIRE_STATUS_SIZE && data[4] == WIRE_TYPE_STATUS && wire_status_read(data, length, &status_back) &&
                                               status_back.slot == 3 && status_back.status == 7 && status_back.seconds == 120);
@@ -2727,6 +2754,20 @@ static void test_game_packets(void)
                                          status_read.seconds == 300);
             status.slot = WIRE_STATUS_SLOTS;
             check("scene: a status over the slots", host_set_status(host, &a, &status, at + 3 * WIRE_BUDGET_MS, out) == 0);
+        }
+        {
+            const WireShopRow row = {3, 0, 0, 60};
+            HostShop shop = {2, 1, 1, &row};
+            WireShop shop_read;
+
+            length = host_set_shop(host, &a, &shop, at + 3 * WIRE_BUDGET_MS, out);
+            check("scene: a shop", length > 0 && wire_shop_read(out, length, &shop_read) && shop_read.shop == 2 && shop_read.part == 1 &&
+                                       shop_read.count == 1 && shop_read.rows[0].place == 3 && shop_read.rows[0].stock == 0);
+            shop.part = WIRE_SHOP_PARTS;
+            check("scene: a shop over the parts", host_set_shop(host, &a, &shop, at + 3 * WIRE_BUDGET_MS, out) == 0);
+            shop.part = 0;
+            shop.rows = NULL;
+            check("scene: a shop with no rows to read", host_set_shop(host, &a, &shop, at + 3 * WIRE_BUDGET_MS, out) == 0);
         }
         effect.count = 1;
         length = 1;

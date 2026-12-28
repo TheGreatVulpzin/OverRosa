@@ -17,6 +17,17 @@ This file is for the people who take the host module of OverRosa into a server (
 
 ## Changes
 
+### The shops (2026-12-28)
+
+- A new record type: `type=shop`. New files in `src/common`: `shop_records.c` and `shop_catalog.c`, each with its header. `mod_types.c`, `host_refs.c` and `host_content.c` need them. A host with the old files refuses a mod with a shop.
+- A client now gets `price` and `shop` of an item, a vehicle and a prop, and the `title` and the `price` of an action with a title. The menu of a shop reads them.
+- A new state packet: 0x77 (`WireShop`, `docs/protocol.md`). `host_set_shop` with `HostShop` (`host.h`) makes it for one player and one part of 16 rows. It has only the rows that differ from the records. The packet uses the budget of the scene packets.
+- `host_content_shop` and `host_content_shop_count` (`host_content.h`) give the number of a shop. The numbers start at 1.
+- The game code of a server needs `shops.c` and `shop_places.c` (`src/game`). `level.c` tells each building to `shop_places_add`, and calls `shops_level_changed()` at the end. `logic.c` calls `shops_player()` before the menus of the game, and `shops_action()` for a press with the menu 13. `logic_sim.c` calls `shops_reset_purchases()`. A server calls `shops_tick()` after `statuses_tick()`.
+- `ActionOutput` (`actions.h`) has two new functions before `warning`: `shop` sends the packet, and `has_records` says if a player has a client with OverRosa. A player with no such client keeps the menus of the game.
+- `actions_run` starts an action for a player with no event, and `actions_pay` changes the money.
+- A thing of `action=spawn` had a mirrored rotation, so it stood upside down. This is correct now.
+
 ### The statuses of a player (2026-12-27)
 
 - A new record type: `type=status`. New files in `src/common`: `status_records.c` and `status_catalog.c`, each with its header. `mod_types.c` and `host_content.c` need them, and `mod_resolve.c` and `host_refs.c` need `mod_condition.c`. A host with the old files refuses a mod with a status.

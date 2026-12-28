@@ -77,8 +77,8 @@ An item: a gun, a magazine or a thing for the hands.
 | `key.unlocks` | 1 to 16 entity names or owned with commas between them, or none |  | both | The vehicles, the doors and the containers that it opens. owned is the one vehicle that the key came with |
 | `money.value` | a whole number from 0 to 1000000 |  | both | What one piece is worth at the bank. This key makes the item money |
 | `money.max_stack_size` | a whole number from 1 to 255 | 1 | both | How many pieces one item can hold |
-| `price` | a whole number from 0 to 1000000 |  | server | The price in each shop |
-| `shop` | 1 to 4 shop names with commas between them, or none |  | server | The shops that sell it |
+| `price` | a whole number from 0 to 1000000 |  | both | The price in each shop |
+| `shop` | 1 to 4 shop names with commas between them, or none |  | both | The shops that sell it |
 
 ## type=vehicle
 
@@ -114,8 +114,8 @@ A car, a trailer or a thing that the physics moves.
 | `wheel.mass` | a mass from 4kg to 200kg |  | both | The weight of one wheel |
 | `wheel.radius` | a length from 0.2m to 1m |  | both | The size of a wheel |
 | `wheel.ride_height` | a length from -1m to 1m |  | both | How high the body is |
-| `price` | a whole number from 0 to 1000000 |  | server | The price in each shop |
-| `shop` | 1 to 4 shop names with commas between them, or none |  | server | The shops that sell it |
+| `price` | a whole number from 0 to 1000000 |  | both | The price in each shop |
+| `shop` | 1 to 4 shop names with commas between them, or none |  | both | The shops that sell it |
 
 ## type=prop
 
@@ -157,8 +157,8 @@ A thing of the world that is no vehicle and no item: a crate, a door or a chest.
 | `container.requires_open` | yes or no | no | both | The use key opens and closes it, and items go in and out only while it is open |
 | `container.open_model` | a file name with no space, folder or extension or overrosa:name |  | both | The model of the open container |
 | `container.locked` | yes or no | no | server | It starts locked: nothing goes in or out, and it does not open. action=lock changes it |
-| `price` | a whole number from 0 to 1000000 |  | server | The price in each shop |
-| `shop` | 1 to 4 shop names with commas between them, or none |  | server | The shops that sell it |
+| `price` | a whole number from 0 to 1000000 |  | both | The price in each shop |
+| `shop` | 1 to 4 shop names with commas between them, or none |  | both | The shops that sell it |
 
 ## type=body
 
@@ -237,10 +237,11 @@ Something that happens in the game.
 
 | Key | Value | Standard | Side | What it does |
 | --- | --- | --- | --- | --- |
+| `title` | 1 to 31 printable ASCII characters |  | both | The text of its button in a shop |
 | `action` | heal, damage, blast, give, take, money, spawn, remove, launch, wait, message, refill, attach, detach, open, lock, add_status or remove_status | needed | server | What it does |
 | `target` | user, self, other, aim, owner, owned, nearby, team or all |  | server | Who or what it changes. With no key it is the usual one of the action |
 | `condition` | a condition such as bleeding or target.health&lt;50 |  | server | The action fails when this is not true |
-| `price` | a whole number from 0 to 1000000 |  | server | The money that it takes from the user |
+| `price` | a whole number from 0 to 1000000 |  | both | The money that it takes from the user |
 | `consume` | yes or no | no | server | It takes one use of the item |
 | `cooldown` | a time from 0s to 3600s |  | server | The time before the same user can run it again |
 | `chance` | a number from 0 to 1 | 1 | server | The chance that it works |
@@ -306,6 +307,31 @@ Something that a player has for a time: a poison, a burn or a boost.
 | `keep_on_disconnect` | yes or no | no | server | A player that leaves and comes back with no body keeps it |
 | `<event>_effect` | effect name, mod:name, overrosa:name or none |  | both | The effect that starts when the event happens |
 | `<event>_action` | action name, mod:name or none |  | server | The action that runs when the event happens |
+
+## type=shop
+
+A shop at a place of the map.
+
+| Key | Value | Standard | Side | What it does |
+| --- | --- | --- | --- | --- |
+| `title` | 1 to 31 printable ASCII characters |  | both | The name that the player sees. With no key it is the name of the section |
+| `location` | places such as overrosa:bar1@169,82, restaurant or restaurant.counter | needed | server | Where the shop is: buildings by their file or their label, named points of a building, and props |
+| `buy_list` | 1 to 256 product names with commas between them, or none |  | both | What a player can buy |
+| `tab.<name>` | 1 to 256 product names with commas between them, or none |  | both | What a player can buy in a tab of the shop |
+| `sell_list` | 1 to 256 item names with commas between them, or none |  | both | The items that a player can sell to the shop |
+| `price.<name>` | a whole number from 0 to 1000000 |  | both | The price of a thing in this shop |
+| `sell_price.<name>` | a whole number from 0 to 1000000 |  | both | The money that a player gets for a thing. With no key it is half of the price |
+| `stock.<name>` | a whole number from 1 to 9999 |  | both | How many the shop has until the next restock |
+| `price_scale` | a number from 0 to 100 | 1 | both | All the prices of the shop. 1 is normal |
+| `restock_time` | a time from 17ms to 1d |  | server | The time from the first sale until the stock is full again. With no key a new round fills it |
+| `buy_limit` | a whole number from 1 to 100 |  | server | How many things one player can buy here. With no key it is the limit of the game |
+| `buy_limit_time` | a time from 17ms to 1d |  | server | The time after which the buy_limit starts again. With no key it starts again when the game resets the purchases |
+| `open_hours` | two different hours from 0 to 24, such as 8..18 |  | server | The hours of the day when the shop is open |
+| `condition` | a condition such as on_foot or money>=100 |  | server | The player can use the shop only when this is true |
+| `buy_action` | action name, mod:name, overrosa:name or none |  | server | The action that runs after a purchase |
+| `buy_effect` | effect name, mod:name, overrosa:name or none |  | server | What the players see and hear after a purchase |
+| `sell_action` | action name, mod:name, overrosa:name or none |  | server | The action that runs after a player sold something |
+| `sell_effect` | effect name, mod:name, overrosa:name or none |  | server | What the players see and hear after a player sold something |
 
 ## The names of the game
 

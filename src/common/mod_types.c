@@ -6,11 +6,12 @@
 #include "item_records.h"
 #include "mod_keys.h"
 #include "prop_records.h"
+#include "shop_records.h"
 #include "status_records.h"
 #include "vehicle_records.h"
 
 static const ModType *const types[] = {&mod_type_item, &mod_type_vehicle, &mod_type_prop, &mod_type_body, &mod_type_bullet, &mod_type_effect, &mod_type_action,
-                                     &mod_type_status};
+                                     &mod_type_status, &mod_type_shop};
 
 int mod_type_count(void)
 {

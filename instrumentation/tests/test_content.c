@@ -76,7 +76,7 @@ static void test_bad_types(void)
               strstr(issues[0].text, "missing") != NULL);
     check("a type that is not known is an issue",
           read_type(&mod_type_item, item_records, unknown, &parse) == 0 && parse.issue_count == 1 && issues[0].line == 2 &&
-              strstr(issues[0].text, "type: invalid value \"plane\", expected item, vehicle, prop, body, bullet, effect, action or status") != NULL);
+              strstr(issues[0].text, "type: invalid value \"plane\", expected item, vehicle, prop, body, bullet, effect, action, status or shop") != NULL);
     check("two type lines are an issue",
           read_type(&mod_type_item, item_records, twice, &parse) == 0 && parse.issue_count == 1 && issues[0].line == 3 &&
               strstr(issues[0].text, "duplicate") != NULL);
@@ -209,7 +209,7 @@ static void test_catalogs(void)
     check("a bad car has no place and an issue", vehicle_catalog_find(&cars, "b", "bad") == -1 && records_last->issues.count == 1);
     check("the find has no case", vehicle_catalog_find(&cars, "A", "RACER") == CONTENT_OBJECT_TYPES_BASE);
     build_cars(&client_cars, src, 3, 1);
-    check("a client gets no price", client_cars.entries[0].record.sale.price == MOD_PRICE_NOT_SET &&
+    check("a client gets the price", client_cars.entries[0].record.sale.price == cars.entries[0].record.sale.price &&
                                         cars.entries[0].record.sale.price == 30000 &&
                                         client_cars.entries[0].record.mass == cars.entries[0].record.mass);
     check("the item catalog takes the items of all the files",
@@ -279,7 +279,7 @@ static void test_texts(void)
     static const struct {
         const char *file, *text;
     } cases[] = {
-        {"[a]\ntype=efect\nsound=x\n", ":2: [a] type: invalid value \"efect\", expected item, vehicle, prop, body, bullet, effect, action or status"},
+        {"[a]\ntype=efect\nsound=x\n", ":2: [a] type: invalid value \"efect\", expected item, vehicle, prop, body, bullet, effect, action, status or shop"},
         {"[a]\nsound=x\n", ":1: [a] missing key \"type\""},
         {"[a]\ntype=item\ntype=item\n", ":3: [a] duplicate key \"type\""},
         {"[a]\ntype=effect\nsound=x\nsound_volum=2\n", ":4: [a] unknown key \"sound_volum\", did you mean \"sound_volume\"?"},

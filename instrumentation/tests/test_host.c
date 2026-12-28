@@ -389,7 +389,7 @@ static void test_items(void)
         const char *client = catalog.records->client.bytes, *server = catalog.records->server.bytes;
 
         check("items: the hash is the one of the text of the clients", strlen(catalog.records_sha256) == 64);
-        check("items: a client gets no price", strstr(client, "price") == NULL && strstr(server, "price=100") != NULL);
+        check("items: a client gets the price", strstr(client, "price=100") != NULL && strstr(server, "price=100") != NULL);
         check("items: the other keys stay", strstr(client, "[itemsgood:gun_b]") != NULL && strstr(client, "mass=3") != NULL);
     }
     check("items: a mod has no file to download", catalog.mods[0].file_count == 0 && host_catalog_find(&catalog, catalog.records_sha256, NULL) == NULL);
@@ -397,7 +397,7 @@ static void test_items(void)
     host_catalog_free(&catalog);
 }
 
-/* A file of content/ (slice S4): items and cars in one file. A section with no type is left out, and a client gets no price. */
+/* A file of content/ (slice S4): items and cars in one file. A section with no type is left out. */
 static void test_content_files(void)
 {
     HostCatalog catalog;
@@ -426,7 +426,7 @@ static void test_content_files(void)
     if (catalog.records != NULL) {
         const char *client = catalog.records->client.bytes;
 
-        check("content files: a client gets no price and no shop", strstr(client, "price") == NULL && strstr(client, "shop") == NULL);
+        check("content files: a client gets the price and the shop", strstr(client, "price") != NULL && strstr(client, "shop") != NULL);
         check("content files: the types stay", strstr(client, "type=vehicle\nnumber=128\n") != NULL && strstr(client, "parent=overrosa:town") != NULL);
     }
     host_catalog_free(&catalog);

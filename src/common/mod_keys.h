@@ -148,7 +148,8 @@ typedef struct ModType {
     int (*review)(const void *records, int count, const void *record, char *why, size_t why_size);
     /* The keys of the record that a client uses in the place of one that it cannot read. NULL: the place stays empty. */
     const char *stand_in;
-    int server_only; /* 1: a client gets no record of this type */
+    /* A client gets a record of this type only when the record has this key. NULL: every record. */
+    const char *client_key;
     const char *help;
 } ModType;
 

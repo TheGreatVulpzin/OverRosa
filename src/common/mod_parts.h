@@ -6,7 +6,7 @@
 #include "entity_look.h"
 #include "mod_keys.h"
 
-/* The sale of a thing: the keys "price" and "shop". Only the server has them. */
+/* The sale of a thing: the keys "price" and "shop". The client has them too, because it draws the pages of a shop. */
 #define MOD_SHOPS_MAX 4
 #define MOD_SHOPS_SIZE 160
 #define MOD_PRICE_NOT_SET (-1) /* a vehicle with no key "price" keeps the price of its base */

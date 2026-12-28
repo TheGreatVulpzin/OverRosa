@@ -20,6 +20,7 @@
 #include "render/sprite_models.h"
 #include "render/sprite_pool.h"
 #include "render/sprites.h"
+#include "menu/shop.h"
 #include "render/status_view.h"
 #include "render/text.h"
 #include "render/view.h"
@@ -215,6 +216,7 @@ void scene_clear_all(void)
     stats.appearances_active = 0;
     memset(markers, 0, sizeof markers);
     status_view_clear();
+    shop_menu_clear();
     memset(tags, 0, sizeof tags);
     memset(tag_shown, 0, sizeof tag_shown);
     scene_text_clear();
@@ -711,7 +713,13 @@ void scene_marker(const WireMarker *marker)
     start(&entry->time, marker->tenths);
 }
 
-/* ---- the status ---- */
+/* ---- the shop and the status ---- */
+
+void scene_shop(const WireShop *shop)
+{
+    stats.shops++;
+    shop_menu_set(shop);
+}
 
 void scene_status(const WireStatus *status)
 {

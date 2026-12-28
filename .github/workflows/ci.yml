@@ -177,6 +177,9 @@ jobs:
       - name: The actions of the mods
         shell: cmd
         run: build\hook\test_actions.exe
+      - name: The shops of the mods
+        shell: cmd
+        run: build\hook\test_shops.exe
       - name: Vehicle types of the mods in the game table
         shell: cmd
         run: build\hook\test_vehicle_mods.exe

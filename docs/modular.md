@@ -923,6 +923,21 @@ The prop, the door and the chest (built 2026-12-27, part 5 of step 3). The recor
 - Not built: a prop with its own points, a material, `bounce`, `friction`, `gravity`, `keep_on_round_end` and the limits for each owner. A chest does not keep its things after the round.
 - A door of a vehicle is a second body on a body that moves. It waits until a prop can sit on a mount of a vehicle.
 
+The shops (built 2026-12-28, first part of step 4, the owner approved the names and the texts in a table). The records are in `shop_records.c`, `shop_catalog.c` makes the rows, `shop_places.c` finds the places, and `shops.c` has the rules:
+
+- **Unturned** has a [vendor](https://docs.smartlydressedgames.com/en/latest/npcs/vendor-asset.html) with a list to buy and a list to sell, a cost for each row and conditions for a row. OverRosa takes the two lists from the view of the player.
+- **Stardew Valley** has [shops](https://stardewvalleywiki.com/Modding:Shops) as data: tabs, a stock that comes back, a limit for all players or for one, and an owner with a place and hours. **Minecraft** has [trades](https://minecraft.wiki/w/Villager_trade_definition) with a number of uses until the restock.
+- **ox_inventory** for FiveM has [shops](https://github.com/overextended/ox_inventory/blob/main/data/shops.lua) with a list of places, and a model of the map can be a place. **GUI Shop** for Rust has [categories](https://umod.org/plugins/gui-shop), a price to buy and a price to sell, a limit and a cooldown for each player.
+- A shop is a record that names its places, and a building does not name its shop. So a mod puts a shop in the map of the game and in a new map with no new map file.
+- `location` takes a building, a label, a named point (`ANCH`, S5b) and a prop. A shop with no place on the map gives a warning on the console, because a wrong name must not be silent.
+- The menu has no page packet. The client has the rows in the records file, so it changes the tab and the page with no wait. The first design sent each page. Its one good point was a shop that the server makes at run time, and a script can have that later with a menu of its own (step 8).
+- The server sends only what differs from the file (0x77): the stock, the price and the limit. It checks every six ticks and sends a part when it changed.
+- A press is a player action of the game with the shop and the row, so it uses the resend of the game. The server checks the place, the hours, the condition, the stock, the limit and the money again.
+- The player pays only when the thing exists or the action worked. A `wait` in a shop is paid at its end.
+- A client with no OverRosa keeps the shops of the game, so a mod with only new shops does not change its menus.
+- Not built: `delivery_spawn`, `teams`, a zone and an npc as a place, the sale of a vehicle or a prop, and a patch of a shop of the game. Tests: `test_shops`, `test_mod_build`, and each key in `test_key_use`. The scene is `tools/smoke/shops.txt`, with `examples/shops`.
+- Known: the menu lets the mouse free until Done or the menu key, also when the player walks out of the shop. The shops of the game do the same.
+
 The status of a human (built 2026-12-27, the owner approved the names in a table). The records are in `status_records.c`, and `statuses.c` has the rules. A status is a change of a human for some time: poison, fire, adrenaline or a slower walk.
 
 - **Factorio** has a [sticker](https://lua-api.factorio.com/latest/prototypes/StickerPrototype.html) on a unit or a character: a time, a damage with an interval, a factor for the speed and a picture that follows the target. OverRosa takes this short form.

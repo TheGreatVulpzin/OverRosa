@@ -66,6 +66,8 @@
 #define WIRE_TYPE_TAG 0x73
 #define WIRE_TYPE_TAG_SHOW 0x74
 #define WIRE_TYPE_STATUS 0x75
+/* 0x76 is for the state of a script. */
+#define WIRE_TYPE_SHOP 0x77
 #define WIRE_EFFECT_SIZE 22
 #define WIRE_EFFECT_ITEM_DIRECTION 1 /* 3 floats */
 #define WIRE_EFFECT_ITEM_COUNT 2     /* 1 byte: how many particles, pictures or pieces */
@@ -79,6 +81,9 @@
 #define WIRE_TEXT_SIZE 17
 #define WIRE_TAG_SHOW_SIZE 10
 #define WIRE_STATUS_SIZE 12
+#define WIRE_SHOP_SIZE 8
+#define WIRE_SHOP_ITEM_ROWS 1 /* WIRE_SHOP_ROW_SIZE bytes for each row */
+#define WIRE_SHOP_ROW_SIZE 8
 /* The core of 0x70 (appearance): the header, the entity, the index, the body and the skin. The parts and the scale are items. */
 #define WIRE_APPEARANCE_SIZE 10
 /* The largest OverRosa packet. A packet is its core and then its items, so a later version adds fields with no new size rule. */
@@ -147,6 +152,10 @@
 /* The statuses that one player has at the same time. */
 #define WIRE_STATUS_SLOTS 256
 #define WIRE_STATUS_SECONDS_MAX 31536000u /* 365 days */
+/* The rows of a shop go out in parts of a fixed range. */
+#define WIRE_SHOP_PART_ROWS 16
+#define WIRE_SHOP_PARTS 256
+#define WIRE_SHOP_NO_STOCK 0xffff
 /* A tag slot for each entity of the tables (WIRE_LOOK_INDEX_MAX), so a server can label every human, item and object. */
 #define WIRE_TAG_SLOTS 4096
 #define WIRE_TAG_TEXT_SIZE 64
@@ -306,6 +315,30 @@ typedef struct WireStatus {
     uint16_t status;
     uint32_t seconds;
 } WireStatus;
+
+/* What differs now from the record of a shop (type=shop), for the player that gets the packet. The rows are the ones of the shop catalog
+ * (shop_catalog.h). The part 0 has the rows 0 to 15, the part 1 the rows 16 to 31. A row that is not in the list of its part has the values of the
+ * record, so a part with no row takes the changes away. The client keeps one shop for each part. */
+typedef enum WireShopFlag {
+    WIRE_SHOP_BLOCKED = 1,      /* the player sees the row and cannot use it */
+    WIRE_SHOP_HIDDEN = 2,
+    WIRE_SHOP_LIMIT = 4,        /* the player bought as much as the shop lets one player buy */
+    WIRE_SHOP_FLAGS = 7
+} WireShopFlag;
+
+typedef struct WireShopRow {
+    uint8_t place; /* in the part, below WIRE_SHOP_PART_ROWS */
+    uint8_t flags; /* a mix of WireShopFlag */
+    uint16_t stock; /* what is left, or WIRE_SHOP_NO_STOCK for a thing that never runs out */
+    int32_t price;  /* not negative */
+} WireShopRow;
+
+typedef struct WireShop {
+    uint16_t shop; /* the number of the record in the records file, from 1 */
+    uint8_t part;  /* below WIRE_SHOP_PARTS */
+    int count;
+    WireShopRow rows[WIRE_SHOP_PART_ROWS]; /* each place at most once, in order */
+} WireShop;
 
 /* How a text is drawn. The same style is in a tag and in a text message. A field that a flag does not use is 0. */
 typedef enum WireStyleFlag {
@@ -548,6 +581,8 @@ size_t wire_marker_write(uint8_t *out, size_t room, const WireMarker *marker);
 int wire_marker_read(const uint8_t *packet, size_t length, WireMarker *marker);
 size_t wire_status_write(uint8_t *out, size_t room, const WireStatus *status);
 int wire_status_read(const uint8_t *packet, size_t length, WireStatus *status);
+size_t wire_shop_write(uint8_t *out, size_t room, const WireShop *shop);
+int wire_shop_read(const uint8_t *packet, size_t length, WireShop *shop);
 size_t wire_tag_write(uint8_t *out, size_t room, const WireTag *tag);
 int wire_tag_read(const uint8_t *packet, size_t length, WireTag *tag);
 size_t wire_text_write(uint8_t *out, size_t room, const WireText *text);

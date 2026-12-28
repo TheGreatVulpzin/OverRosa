@@ -13,9 +13,9 @@
 #define DRIVE(f) offsetof(ModDrive, f), sizeof(((ModDrive *)0)->f)
 
 const ModKey mod_part_sale[2] = {
-    {"price", MOD_KEY_WHOLE, MOD_UNIT_NONE, SALE(price), .min = 0, .max = 1000000, .flags = MOD_KEY_SERVER,
+    {"price", MOD_KEY_WHOLE, MOD_UNIT_NONE, SALE(price), .min = 0, .max = 1000000,
      .help = "The price in each shop"},
-    {"shop", MOD_KEY_NAMES, MOD_UNIT_NONE, SALE(shop), .max = MOD_SHOPS_MAX, .flags = MOD_KEY_SERVER, .target = MOD_TARGET_SHOP,
+    {"shop", MOD_KEY_NAMES, MOD_UNIT_NONE, SALE(shop), .max = MOD_SHOPS_MAX, .target = MOD_TARGET_SHOP,
      .help = "The shops that sell it"},
 };
 
