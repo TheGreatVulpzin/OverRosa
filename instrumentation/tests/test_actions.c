@@ -612,6 +612,139 @@ static void test_status_death(void)
     sr_humans[2].active = 0;
 }
 
+/* Every human of the game goes, as in resetgame(). */
+static void next_round(void)
+{
+    int i;
+
+    for (i = 0; i < SR_HUMAN_CAPACITY; i++)
+        sr_humans[i].active = 0;
+    for (i = 0; i < 256; i++)
+        sr_players[i].human_id = -1;
+    sr_game.round_number++;
+    ticks(1, 0);
+}
+
+static void spawn(int player, int human)
+{
+    const int account = sr_players[player].account;
+
+    place_human(human, 14.0f);
+    sr_players[human].active = human == player;
+    sr_players[player].account = account;
+    sr_humans[human].player_id = player;
+    sr_humans[human].account = sr_players[player].account;
+    sr_players[player].human_id = human;
+    ticks(1, 0);
+}
+
+static void disconnect(int player)
+{
+    sr_humans[sr_players[player].human_id].player_id = -1;
+    sr_players[player].active = 0;
+    ticks(1, 0);
+}
+
+static void connect(int player, int account)
+{
+    sr_players[player].active = 1;
+    sr_players[player].account = account;
+    sr_players[player].human_id = -1;
+    ticks(1, 0);
+}
+
+static void test_status_round(void)
+{
+    enum { PLAIN = 1, ROUND, LEAVE, BOTH, DEATH };
+
+    load("[plain]\ntype=status\nend_action=told\n[round]\ntype=status\nkeep_on_round_end=yes\nduration=100\n"
+         "[leave]\ntype=status\nkeep_on_disconnect=yes\nduration=100\n[both]\ntype=status\nkeep_on_round_end=yes\nkeep_on_disconnect=yes\n"
+         "[death]\ntype=status\nkeep_on_death=yes\nkeep_on_disconnect=yes\n[told]\ntype=action\naction=message\nmessage=Over\n");
+    scene(-1);
+    sr_players[0].account = 7;
+    sr_players[1].account = 8;
+    spawn(0, 0);
+    human_status_add(0, PLAIN, 0);
+    human_status_add(0, ROUND, 0);
+    human_status_add(0, LEAVE, 0);
+    ticks(40, 0);
+    next_round();
+    ticks(200, 0);
+    spawn(0, 3);
+    check("only keep_on_round_end goes to the next round", human_has_status(3, ROUND) && !human_has_status(3, PLAIN) && !human_has_status(3, LEAVE));
+    ticks(50, 0);
+    check("the time stops between two rounds", human_has_status(3, ROUND));
+    ticks(15, 0);
+    check("and goes on after that", !human_has_status(3, ROUND));
+
+    /* The body waits, and the player comes back to it. */
+    human_status_add(3, PLAIN, 0);
+    human_status_add(3, LEAVE, 0);
+    human_status_add(3, BOTH, 0);
+    disconnect(0);
+    ticks(10, 0);
+    check("the body of a player that left keeps each status", human_has_status(3, PLAIN) && human_has_status(3, LEAVE));
+    connect(4, 7);
+    sr_humans[3].player_id = 4;
+    sr_players[4].human_id = 3;
+    ticks(1, 0);
+    check("the player comes back to the same body", human_has_status(3, PLAIN) && human_has_status(3, LEAVE) && human_has_status(3, BOTH));
+
+    /* The body goes away before the player comes back. */
+    disconnect(4);
+    sr_humans[3].active = 0;
+    ticks(300, 0);
+    connect(4, 9);
+    spawn(4, 5);
+    check("another account gets nothing", !human_has_status(5, LEAVE) && !human_has_status(5, BOTH));
+    connect(6, 7);
+    spawn(6, 6);
+    check("a new body has only keep_on_disconnect", human_has_status(6, LEAVE) && human_has_status(6, BOTH) && !human_has_status(6, PLAIN));
+    ticks(60, 0);
+    check("the time stops while the player is away", human_has_status(6, LEAVE));
+    ticks(40, 0);
+    check("and goes on in the new body", !human_has_status(6, LEAVE) && human_has_status(6, BOTH));
+
+    /* A round ends while the player is away. */
+    human_status_add(6, LEAVE, 0);
+    human_status_add(6, ROUND, 0);
+    disconnect(6);
+    next_round();
+    connect(6, 7);
+    spawn(6, 6);
+    check("a round and a disconnect need both keys", human_has_status(6, BOTH) && !human_has_status(6, LEAVE) && !human_has_status(6, ROUND));
+
+    /* The body dies while the player is away. */
+    human_status_add(6, DEATH, 0);
+    disconnect(6);
+    sr_humans[6].health = 0;
+    sr_humans[6].account = -1;
+    ticks(1, 0);
+    sr_humans[6].active = 0;
+    ticks(1, 0);
+    connect(6, 7);
+    spawn(6, 6);
+    check("a death and a disconnect need both keys", human_has_status(6, DEATH) && !human_has_status(6, BOTH));
+
+    /* The player leaves between two bodies, and another one takes its place in the same tick. */
+    sr_humans[6].health = 0;
+    ticks(1, 0);
+    sr_humans[6].player_id = -1;
+    sr_players[6].human_id = -1;
+    ticks(1, 0);
+    sr_players[6].account = 10;
+    spawn(6, 5);
+    check("another player in the same place gets nothing", !human_has_status(5, DEATH));
+    connect(4, 7);
+    spawn(4, 3);
+    check("the player finds the status again", human_has_status(3, DEATH));
+    check("a new round and a disconnect start no event", messages == 0);
+    next_round();
+    sr_players[0].account = sr_players[1].account = 0;
+    for (int i = 2; i < 8; i++)
+        sr_players[i].active = 0;
+}
+
 int main(void)
 {
     static const ActionOutput output = {show_effect, show_message, show_progress, show_status, take_warning};
@@ -645,6 +778,7 @@ int main(void)
     test_status_changes();
     test_status_limits();
     test_status_death();
+    test_status_round();
     printf("%d failures\n", failures);
     return failures != 0;
 }

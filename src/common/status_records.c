@@ -63,6 +63,10 @@ static const ModKey own[] = {
      .expected = "four numbers from 0 to 1: red, green, blue, alpha", .help = "A color over the screen of the player: red, green, blue, alpha"},
     {"keep_on_death", MOD_KEY_YES_NO, MOD_UNIT_NONE, FIELD(keep_on_death), .standard = "no", .flags = MOD_KEY_SERVER,
      .help = "The player keeps it after a death"},
+    {"keep_on_round_end", MOD_KEY_YES_NO, MOD_UNIT_NONE, FIELD(keep_on_round_end), .standard = "no", .flags = MOD_KEY_SERVER,
+     .help = "The player keeps it in the next round"},
+    {"keep_on_disconnect", MOD_KEY_YES_NO, MOD_UNIT_NONE, FIELD(keep_on_disconnect), .standard = "no", .flags = MOD_KEY_SERVER,
+     .help = "A player that leaves and comes back with no body keeps it"},
 };
 
 /* A status has no points, so it takes only the row of the effects. */

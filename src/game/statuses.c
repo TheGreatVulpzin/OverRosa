@@ -20,6 +20,8 @@
 #define TIME_GAP 6     /* a player gets at most one packet for a time in this many ticks, so many statuses leave room for the other packets */
 #define RETRY_STEP 60  /* the wait after a packet that did not go out */
 #define WARN_STEP 600u
+#define NO_ACCOUNT (-1)
+#define AWAY_MAX 16384 /* all the players that left together. The oldest status goes first */
 
 typedef struct Status {
     int number;      /* STATUS_NONE: the slot is free */
@@ -27,15 +29,23 @@ typedef struct Status {
     unsigned next_tick;
     int started;     /* 1: the start event came */
     int over;        /* 1: it is gone, and only the end event is left */
+    int paused;      /* 1: "until" and "next_tick" are the ticks that are left */
 } Status;
 
 typedef struct Holder {
     int count;  /* the slots in use */
     int player; /* at the last tick, or -1 */
+    int account; /* of the last player, or NO_ACCOUNT */
     int changes;
     Status slots[STATUS_SLOTS];
     StatusScales scales;
 } Holder;
+
+/* A status of a player that left. */
+typedef struct Away {
+    int account;
+    Status status;
+} Away;
 
 /* What a player sees now. */
 typedef struct Shown {
@@ -47,7 +57,12 @@ typedef struct Shown {
 static StatusCatalog catalog;
 static int *icons; /* for each place of the catalog */
 static Holder holders[SR_HUMAN_CAPACITY];
-static Status kept[PLAYERS][STATUS_SLOTS]; /* between the death and the next human of the player */
+static Status kept[PLAYERS][STATUS_SLOTS]; /* between two humans of the player */
+static int kept_count[PLAYERS];
+static int kept_account[PLAYERS]; /* the account that the statuses in "kept" belong to */
+static int last_human[PLAYERS]; /* at the last tick, or -1 */
+static Away *away; /* the oldest is the first */
+static int away_count, away_room;
 static Shown shown[PLAYERS][STATUS_SLOTS];
 static unsigned retry_at[PLAYERS];
 static int next_time[PLAYERS]; /* the slot where the search for an old time goes on */
@@ -79,6 +94,9 @@ void statuses_clear(void)
 {
     memset(holders, 0, sizeof holders);
     memset(kept, 0, sizeof kept);
+    memset(kept_count, 0, sizeof kept_count);
+    memset(last_human, 0xff, sizeof last_human);
+    away_count = 0;
 }
 
 int status_find(const char *mod, const char *ref)
@@ -191,6 +209,18 @@ static void warn_full(int human, const StatusCatalogEntry *entry)
     actions_warn(text);
 }
 
+/* Write down who has the human. A body with no player still belongs to the last one. */
+static void set_owner(Holder *holder, int human, int fresh)
+{
+    const int player = sr_humans[human].player_id;
+
+    holder->player = player;
+    if ((unsigned)player < PLAYERS)
+        holder->account = sr_players[player].account;
+    else if (fresh || sr_humans[human].account != NO_ACCOUNT)
+        holder->account = sr_humans[human].account;
+}
+
 int human_status_add(int human, int number, int duration)
 {
     Holder *holder = holder_of(human);
@@ -212,7 +242,7 @@ int human_status_add(int human, int number, int duration)
         return 0;
     }
     if (holder->count == 0)
-        holder->player = sr_humans[human].player_id;
+        set_owner(holder, human, 1);
     s = &holder->slots[i];
     memset(s, 0, sizeof *s);
     s->number = number;
@@ -259,13 +289,168 @@ int human_status_damage(const Human *human, int damage, BodyPart part)
 
 /* ---- the tick ---- */
 
-/* The player left the human. The statuses with keep_on_death wait for the next one, and the others stay with the human. */
+/* Stop the time of a status that has no human. */
+static void pause_time(Status *s)
+{
+    if (s->paused)
+        return;
+    s->paused = 1;
+    if (s->until != 0)
+        s->until = s->until > now ? s->until - now : 1;
+    s->next_tick = s->next_tick > now ? s->next_tick - now : 0;
+}
+
+static void go_on(Status *s)
+{
+    if (!s->paused)
+        return;
+    s->paused = 0;
+    if (s->until != 0)
+        s->until += now;
+    s->next_tick += now;
+}
+
+/* The player in the game that the statuses of a human belong to, or -1. */
+static int owner_of(const Holder *holder)
+{
+    const int player = holder->player;
+    int i;
+
+    if ((unsigned)player < PLAYERS && sr_players[player].active != 0 && sr_players[player].account == holder->account)
+        return player;
+    for (i = 0; holder->account != NO_ACCOUNT && i < PLAYERS; i++)
+        if (sr_players[i].active != 0 && sr_players[i].account == holder->account)
+            return i;
+    return -1;
+}
+
+/* Keep a status for a player that left. */
+static void store_away(int account, const Status *s)
+{
+    if (account == NO_ACCOUNT)
+        return;
+    if (away_count == away_room && away_room < AWAY_MAX) {
+        const int room = away_room > 0 ? away_room * 2 : 64;
+        Away *more = realloc(away, (size_t)room * sizeof away[0]);
+
+        if (more == NULL)
+            return;
+        away = more;
+        away_room = room;
+    }
+    if (away_count == away_room)
+        memmove(away, away + 1, (size_t)--away_count * sizeof away[0]);
+    away[away_count].account = account;
+    away[away_count].status = *s;
+    pause_time(&away[away_count].status);
+    away_count++;
+}
+
+static void store_kept(int player, const Status *s)
+{
+    int i, place = -1;
+
+    for (i = STATUS_SLOTS - 1; i >= 0; i--) {
+        if (kept[player][i].number == s->number)
+            return;
+        if (kept[player][i].number == STATUS_NONE)
+            place = i;
+    }
+    if (place < 0)
+        return;
+    kept[player][place] = *s;
+    kept_count[player]++;
+    kept_account[player] = sr_players[player].account;
+}
+
+/* The body of a player that left is dead or gone. Each key takes one cause away, so a dead one needs keep_on_death too. */
+static void keep_away(Holder *holder, int dead)
+{
+    int i;
+
+    if (holder->account == NO_ACCOUNT || owner_of(holder) >= 0)
+        return;
+    for (i = 0; i < STATUS_SLOTS; i++) {
+        Status *s = &holder->slots[i];
+        const StatusCatalogEntry *entry = status_entry(s->number);
+
+        if (entry == NULL || s->over || !entry->record.keep_on_disconnect || (dead && !entry->record.keep_on_death))
+            continue;
+        store_away(holder->account, s);
+        memset(s, 0, sizeof *s);
+    }
+    update(holder);
+}
+
+/* The player that waited for a human left the game. */
+static void kept_to_away(int player)
+{
+    int i;
+
+    if (kept_count[player] == 0)
+        return;
+    for (i = 0; i < STATUS_SLOTS; i++) {
+        const StatusCatalogEntry *entry = status_entry(kept[player][i].number);
+
+        if (entry != NULL && entry->record.keep_on_disconnect)
+            store_away(kept_account[player], &kept[player][i]);
+    }
+    memset(kept[player], 0, sizeof kept[player]);
+    kept_count[player] = 0;
+}
+
+/* The humans of the old round are gone. Only the statuses with keep_on_round_end go on. */
+static void new_round(void)
+{
+    int i, k, count = 0;
+
+    for (i = 0; i < PLAYERS; i++)
+        for (k = 0; kept_count[i] > 0 && k < STATUS_SLOTS; k++) {
+            Status *s = &kept[i][k];
+            const StatusCatalogEntry *entry = status_entry(s->number);
+
+            if (entry == NULL)
+                continue;
+            if (entry->record.keep_on_round_end) {
+                pause_time(s);
+            } else {
+                memset(s, 0, sizeof *s);
+                kept_count[i]--;
+            }
+        }
+    for (i = 0; i < away_count; i++)
+        if (status_entry(away[i].status.number)->record.keep_on_round_end)
+            away[count++] = away[i];
+    away_count = count;
+    for (i = 0; i < SR_HUMAN_CAPACITY; i++) {
+        Holder *holder = &holders[i];
+        const int owner = holder->count > 0 ? owner_of(holder) : -1;
+
+        for (k = 0; holder->count > 0 && k < STATUS_SLOTS; k++) {
+            Status *s = &holder->slots[k];
+            const StatusCatalogEntry *entry = status_entry(s->number);
+
+            if (entry == NULL || s->over || !entry->record.keep_on_round_end)
+                continue;
+            pause_time(s);
+            if (owner >= 0)
+                store_kept(owner, s);
+            else if (entry->record.keep_on_disconnect)
+                store_away(holder->account, s);
+        }
+    }
+    memset(holders, 0, sizeof holders);
+    memset(last_human, 0xff, sizeof last_human);
+}
+
+/* The human is no longer the one of its player. The statuses with keep_on_death wait for the next one, and the others stay with the human. The
+ * body of a player that left the game keeps all of them, because the player can come back to it. */
 static void keep(Holder *holder)
 {
     const int player = holder->player;
     int i;
 
-    if ((unsigned)player >= PLAYERS || sr_players[player].active == 0)
+    if ((unsigned)player >= PLAYERS || sr_players[player].active == 0 || sr_players[player].account != holder->account)
         return;
     for (i = 0; i < STATUS_SLOTS; i++) {
         Status *s = &holder->slots[i];
@@ -273,7 +458,7 @@ static void keep(Holder *holder)
 
         if (entry == NULL || s->over || !entry->record.keep_on_death)
             continue;
-        kept[player][i] = *s;
+        store_kept(player, s);
         memset(s, 0, sizeof *s);
     }
     update(holder);
@@ -281,10 +466,13 @@ static void keep(Holder *holder)
 
 static void leave(Holder *holder)
 {
-    if (holder->count > 0)
+    if (holder->count > 0) {
         keep(holder);
+        keep_away(holder, 0);
+    }
     memset(holder, 0, sizeof *holder);
     holder->player = -1;
+    holder->account = NO_ACCOUNT;
 }
 
 void statuses_human_created(int human)
@@ -292,24 +480,41 @@ void statuses_human_created(int human)
     leave(&holders[human]);
 }
 
-static void take_back(int player, int human)
+/* Give a status that waited to a human. A status that does not fit is gone. */
+static void give_back(int human, const Status *s)
 {
     Holder *holder = &holders[human];
-    int i, k = 0;
+    int k;
 
-    for (i = 0; i < STATUS_SLOTS; i++) {
-        Status *s = &kept[player][i];
+    for (k = 0; k < STATUS_SLOTS && holder->slots[k].number != STATUS_NONE; k++)
+        ;
+    if (k == STATUS_SLOTS || find_slot(holder, s->number) != NULL)
+        return;
+    if (holder->count == 0)
+        set_owner(holder, human, 1);
+    holder->slots[k] = *s;
+    go_on(&holder->slots[k]);
+    update(holder);
+}
 
-        if (s->number == STATUS_NONE)
-            continue;
-        while (k < STATUS_SLOTS && holder->slots[k].number != STATUS_NONE)
-            k++;
-        if (k < STATUS_SLOTS && find_slot(holder, s->number) == NULL)
-            holder->slots[k] = *s;
-        memset(s, 0, sizeof *s);
-        holder->player = player;
-        update(holder);
-    }
+static void take_back(int player, int human)
+{
+    int i, count = 0;
+
+    for (i = 0; kept_count[player] > 0 && i < STATUS_SLOTS; i++)
+        if (kept[player][i].number != STATUS_NONE) {
+            give_back(human, &kept[player][i]);
+            memset(&kept[player][i], 0, sizeof kept[player][i]);
+            kept_count[player]--;
+        }
+    if (human == last_human[player] || sr_players[player].account == NO_ACCOUNT)
+        return;
+    for (i = 0; i < away_count; i++)
+        if (away[i].account == sr_players[player].account)
+            give_back(human, &away[i].status);
+        else
+            away[count++] = away[i];
+    away_count = count;
 }
 
 /* An event can add and remove statuses of the same human, so each step looks at the slot again. */
@@ -407,7 +612,7 @@ void statuses_tick(void)
     if (!sr_server || catalog.count == 0)
         return;
     if (last_round != sr_game.round_number)
-        statuses_clear();
+        new_round();
     last_round = sr_game.round_number;
     for (i = 0; i < SR_HUMAN_CAPACITY; i++) {
         Holder *holder = &holders[i];
@@ -420,7 +625,9 @@ void statuses_tick(void)
         }
         if (sr_humans[i].player_id != holder->player)
             keep(holder);
-        holder->player = sr_humans[i].player_id;
+        set_owner(holder, i, 0);
+        if (holder->player < 0 && sr_humans[i].health < 1)
+            keep_away(holder, 1);
         for (k = 0; k < STATUS_SLOTS; k++)
             if (holder->slots[k].number != STATUS_NONE)
                 slot_tick(i, &holder->slots[k]);
@@ -428,8 +635,11 @@ void statuses_tick(void)
     for (i = 0; i < PLAYERS; i++) {
         const int human = sr_players[i].human_id;
 
+        /* Another player can have the place of one that left. */
+        if (sr_players[i].active == 0 || sr_players[i].account != kept_account[i])
+            kept_to_away(i);
         if (sr_players[i].active == 0) {
-            memset(kept[i], 0, sizeof kept[i]);
+            last_human[i] = -1;
             /* A local game has the screen of the player that left. */
             for (k = 0; k < STATUS_SLOTS; k++)
                 if (shown[i][k].number != STATUS_NONE)
@@ -438,8 +648,12 @@ void statuses_tick(void)
             retry_at[i] = 0;
             continue;
         }
-        if ((unsigned)human < SR_HUMAN_CAPACITY && sr_humans[human].active != 0 && sr_humans[human].player_id == i)
+        if ((unsigned)human < SR_HUMAN_CAPACITY && sr_humans[human].active != 0 && sr_humans[human].player_id == i) {
             take_back(i, human);
+            last_human[i] = human;
+        } else {
+            last_human[i] = -1;
+        }
         show_player(i);
     }
 }

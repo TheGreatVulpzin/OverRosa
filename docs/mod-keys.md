@@ -121,7 +121,7 @@ A patch takes each key of the thing that it changes, with `=`, `*=`, `+=` and `-
 | `gravity` | -2..4 | 1 is the gravity of the game |
 | `lifetime` | time | How long it stays on the ground. 0 is always |
 | `max_per_owner`, `max_in_world` | 0..1000 | 0 is no limit. The oldest one goes away |
-| `save` | yes, no | The item stays with the player after the round |
+| `keep_on_round_end` | yes, no | The item stays with the player after the round |
 | `prompt` | text | The line that a player sees near the item or with it in the hands |
 | `crosshair` | name of a texture, none | The mark on the screen |
 | `camera` | name | The camera while the player holds it |
@@ -141,7 +141,7 @@ A patch takes each key of the thing that it changes, with `=`, `*=`, `+=` and `-
 | `health` | 1..1000000 | The damage before `destroy` |
 | `impact_damage_scale` | 0..10 | How much a crash hurts it |
 | `max_per_owner`, `max_in_world` | 0..1000 | As in an item |
-| `save` | yes, no | The vehicle stays with the owner after the round |
+| `keep_on_round_end` | yes, no | The vehicle stays with the owner after the round |
 | `camera` | name | The camera of the driver |
 | `axle_front`, `axle_rear`, `axle_width`, `wheelbase` | m | The places of the wheels |
 | `p<n>`, `b<n>`, `f<n>`, `t<n>`, `w<n>`, `s<n>`, `frame`, `state` | numbers | The shape of a custom body |
@@ -165,7 +165,7 @@ A thing of the world that is no vehicle and no item: a crate, a table, a door, a
 | `price`, `shop` | as an item | The sale. A prop is in the car market of its label |
 | `lifetime`, `max_per_owner`, `max_in_world` | as an item | The limits |
 | `bounce`, `friction`, `gravity` | as an item | The physics |
-| `save` | yes, no | The prop stays after the round |
+| `keep_on_round_end` | yes, no | The prop stays after the round |
 
 ### `type=body`
 
@@ -233,7 +233,9 @@ A change of a player for some time: a poison, a burn, an adrenaline or a slower 
 | `damage_scale`, `damage_scale.<part>` | 0..10 | The damage that the player receives. A part is `head`, `torso`, `arm` or `leg`, and its key counts in place of `damage_scale`. It does not change the bleeding |
 | `tick_delay` | time | The time between two events `tick`. The default is 1 s |
 | `screen_color` | 4 numbers, 0..1 | A color over the screen: red, green, blue, alpha |
-| `keep_on_death` | yes, no | The player keeps it after a death. A new round takes each status away |
+| `keep_on_death` | yes, no | The player keeps it after a death |
+| `keep_on_round_end` | yes, no | The player keeps it in the next round. The time stops until the player has a new body |
+| `keep_on_disconnect` | yes, no | A player that leaves and comes back with no body keeps it. The time stops while the player has no body |
 
 A player has up to 256 statuses. With 256, the next one does not start, and the console of the server says it. The scales of all of them multiply, up to 10. All the mods together have up to 8192 records with `type=status`.
 
@@ -692,7 +694,7 @@ A mode has no user, so its actions name a `target`. `win_condition` and `lose_co
 | `dialog.<line>` | text | What it says: `greet`, `refuse`, `hurt`, `bye` |
 | `vehicle` | name | The vehicle that it drives |
 | `price`, `max_per_owner`, `max_in_world` | as an item | The sale and the limits |
-| `save` | yes, no | The npc stays with its owner after the round |
+| `keep_on_round_end` | yes, no | The npc stays with its owner after the round |
 
 ### `type=menu`
 

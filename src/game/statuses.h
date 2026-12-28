@@ -5,7 +5,10 @@
  * the jump and of the damage count at once.
  *
  * A status ends with its time, with an action, or with the death of the human. Its end event runs in each case. A status with keep_on_death goes
- * with the player to the next human, and its time goes on. A new round ends all of them with no event.
+ * with the player to the next human, and its time goes on. A new round ends all of them with no event, but keep_on_round_end takes one to the next
+ * round. The body of a player that left the game keeps its statuses. When the body is gone, keep_on_disconnect keeps one for the account until the
+ * player comes back. The time stops while a status waits for a new round or for its account. The memory of the program holds them, so a restart of
+ * the server ends them.
  */
 #ifndef SR_STATUSES_H
 #define SR_STATUSES_H

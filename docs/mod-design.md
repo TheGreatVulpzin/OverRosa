@@ -168,9 +168,9 @@ New keys: `format`, `description`, `author`, `license`, `homepage`, `tags`, `req
 
 | Type | State | New in this design |
 | --- | --- | --- |
-| `item` | Built | The parts of section 5, `hold_type`, `pocket`, `save`, `icon`, more than one attachment |
+| `item` | Built | The parts of section 5, `hold_type`, `pocket`, `keep_on_round_end`, `icon`, more than one attachment |
 | `vehicle` | Built | Gears, torque, steering, brakes, grip, springs, health, seats with roles, `drive.kind=helicopter`, colors, `camera` |
-| `prop` | Built, with the parts `door.` and `container.` | The other parts, a material, the physics keys, `save` |
+| `prop` | Built, with the parts `door.` and `container.` | The other parts, a material, the physics keys, `keep_on_round_end` |
 | `body` | Built | Speed, jump, health and damage of each body part, looks for sale |
 | `bullet` | Copied in each gun today | Damage by body part, stun, bleeding, penetration, ricochet, gravity, `lifetime`, model, trail. A rocket or a nail is a slow bullet with a model |
 | `joint` | New | A rope, a hinge or a weld between two points. It serves a tow truck and a grapple |
@@ -340,11 +340,14 @@ status=poison
 - The player sees a row of pictures at the bottom left, above the health. The status that ends first is at the front, and it blinks in the last 5 seconds. The row has up to 8 pictures and then the number of the others, such as `+5`. The key `H` opens a list with the names and the times (`45s`, `5m 20s`, `2h 10m`, `3d 4h`). A page has 64 statuses. With more, `H` goes to the next page, and after the last one it closes the list.
 - A status with no `duration` shows `∞` in place of the time, and it stays until an action takes it away.
 - A status has no key for damage. The events `start`, `tick` and `end` run an action. In that action the user, `self` and `other` are the player that has the status. So `action=damage` with no `target` hurts that player.
-- `end_action` runs each time that the status goes away: the time is over, an action took it away, or the player died. A new round takes each status away with no event.
+- `end_action` runs each time that the status goes away: the time is over, an action took it away, or the player died. A new round, or a body that goes away, takes a status with no event.
 - `stacking` says what a second dose does. `duration` in `action=add_status` counts in place of the time of the status, so one status has a weak and a strong dose.
 - `condition=!status.poison` asks for a status. So an immunity is a status with no effect, and a condition in the action that gives the poison.
 - Two statuses multiply their scales. A burn with `walk_scale=0.5` and a poison with `walk_scale=0.5` give a quarter of the speed.
 - `keep_on_death=yes` keeps the status for the next body of the player, and its time goes on.
+- `keep_on_round_end=yes` takes the status to the next round. The time stops until the player has a new body.
+- A player that leaves the game leaves the body in the world, with its statuses, for one minute. A player that comes back in that time has the same body, so every status is still there. `keep_on_disconnect=yes` is for a player that comes back when the body is gone. The status then waits for the account, and its time stops.
+- Each key is for one cause. A status that must stay when a player leaves, and the round ends in that time, needs `keep_on_disconnect` and `keep_on_round_end`. A body that dies while its player is away needs `keep_on_death` too. A restart of the server ends every status.
 - A status is for a player. A burning car or a wet item is a state, not a status. The strength of a status and a change of the aim can come later.
 
 ### The states of a thing

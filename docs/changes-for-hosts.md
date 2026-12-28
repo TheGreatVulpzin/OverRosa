@@ -27,6 +27,7 @@ This file is for the people who take the host module of OverRosa into a server (
 - `host_content_status` and `host_content_status_count` (`host_content.h`) give the number of a status. The numbers start at 1.
 - `MOD_TARGET_STATUS` (`mod_names.h`), and the events `start`, `tick` and `end` at the end of `EntityEvent`. The 32 bits of the events are now full.
 - `ConditionGet` (`mod_condition.h`) has a new parameter `number`: the status of `status.<name>`. `condition_find_names` finds the numbers after the read of the records.
+- `StatusRecord` has `keep_on_round_end` and `keep_on_disconnect`. The game server does the work in `statuses_tick()`: it reads the round number and the account of each player, so it needs no new call.
 - `ActionOutput` (`actions.h`) has two new functions: `status`, and `warning` for a text on the console. A game server calls `statuses_tick()` after `actions_tick()`, and `statuses_human_created()` for each new human. These base files call `statuses.h`: `humans.c`, `human_body.c`, `bullet_sim.c` and `item_logic.c`.
 
 ### Props, doors and chests (2026-12-27)

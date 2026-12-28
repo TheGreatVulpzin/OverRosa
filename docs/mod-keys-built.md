@@ -302,6 +302,8 @@ Something that a player has for a time: a poison, a burn or a boost.
 | `damage_scale.leg` | a number from 0 to 10 (open) |  | server | The damage of a hit on a leg |
 | `screen_color` | four numbers from 0 to 1: red, green, blue, alpha |  | both | A color over the screen of the player: red, green, blue, alpha |
 | `keep_on_death` | yes or no | no | server | The player keeps it after a death |
+| `keep_on_round_end` | yes or no | no | server | The player keeps it in the next round |
+| `keep_on_disconnect` | yes or no | no | server | A player that leaves and comes back with no body keeps it |
 | `<event>_effect` | effect name, mod:name, overrosa:name or none |  | both | The effect that starts when the event happens |
 | `<event>_action` | action name, mod:name or none |  | server | The action that runs when the event happens |
 

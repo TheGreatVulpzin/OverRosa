@@ -315,6 +315,8 @@ static const Row rows[] = {
     {"status", "damage_scale.leg", "", "", "damage_scale.leg=0.5\n"},
     {"status", "screen_color", "", "", "screen_color=1, 0, 0, 0.2\n"},
     {"status", "keep_on_death", "", "", "keep_on_death=yes\n"},
+    {"status", "keep_on_round_end", "", "", "keep_on_round_end=yes\n"},
+    {"status", "keep_on_disconnect", "", "", "keep_on_disconnect=yes\n"},
     {"status", "<event>_effect", "", "", "start_effect=overrosa:smoke\n"},
     {"status", "<event>_action", "", "", "tick_action=boom\n"},
 };

@@ -268,7 +268,7 @@ static void test_server_keys(void)
                                         "container.condition", "container.max_mass", "container.max_item_length", "container.nesting", "container.locked",
                                         "health", "door.hinge_axis", "door.max_angle", "door.direction", "door.speed", "door.spring",
                                         "door.close_delay", "door.locked", "duration", "stacking", "max_duration", "tick_delay", "walk_scale",
-                                        "run_scale", "jump_scale", "keep_on_death"};
+                                        "run_scale", "jump_scale", "keep_on_death", "keep_on_round_end", "keep_on_disconnect"};
     int t, k, i, only = 1, number = 0;
 
     for (t = 0; t < mod_type_count(); t++)
