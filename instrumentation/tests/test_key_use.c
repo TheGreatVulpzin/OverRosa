@@ -14,6 +14,7 @@
 #include "sr_server.h"
 #include "platform.h"
 #include "action_records.h"
+#include "statuses.h"
 #include "assets.h"
 #include "attachments.h"
 #include "body_mods.h"
@@ -287,6 +288,8 @@ static const Row rows[] = {
     {"action", "entity", "action=remove\n", "", "entity=overrosa:cash\n"},
     {"action", "mount", "action=detach\n", "mount=top\n", "mount=side\n"},
     {"action", "value", "action=lock\n", "", "value=toggle\n"},
+    {"action", "status", "action=remove_status\n", "status=wet\n", "status=dry\n"},
+    {"action", "duration", "action=add_status\nstatus=wet\n", "", "duration=5s\n"},
     {"action", "count", LAUNCH, "", "count=3\n"},
     {"action", "speed", LAUNCH, "", "speed=9m/s\n"},
     {"action", "spread", LAUNCH, "", "spread=0.2\n"},
@@ -296,6 +299,24 @@ static const Row rows[] = {
     {"action", "cancel_events", WAIT, "", "cancel_events=hurt, move\n"},
     {"action", "cancel_action", WAIT, "", "cancel_action=thing\n"},
     {"action", "cancel_effect", WAIT, "", "cancel_effect=overrosa:smoke\n"},
+    {"status", "title", "", "", "title=Sick\n"},
+    {"status", "icon", "", "", "icon=one\n"},
+    {"status", "duration", "", "", "duration=9s\n"},
+    {"status", "stacking", "", "", "stacking=ignore\n"},
+    {"status", "max_duration", "stacking=extend\n", "", "max_duration=9s\n"},
+    {"status", "tick_delay", "", "", "tick_delay=5s\n"},
+    {"status", "walk_scale", "", "", "walk_scale=0.5\n"},
+    {"status", "run_scale", "", "", "run_scale=0.5\n"},
+    {"status", "jump_scale", "", "", "jump_scale=0.5\n"},
+    {"status", "damage_scale", "", "", "damage_scale=0.5\n"},
+    {"status", "damage_scale.head", "", "", "damage_scale.head=0.5\n"},
+    {"status", "damage_scale.torso", "", "", "damage_scale.torso=0.5\n"},
+    {"status", "damage_scale.arm", "", "", "damage_scale.arm=0.5\n"},
+    {"status", "damage_scale.leg", "", "", "damage_scale.leg=0.5\n"},
+    {"status", "screen_color", "", "", "screen_color=1, 0, 0, 0.2\n"},
+    {"status", "keep_on_death", "", "", "keep_on_death=yes\n"},
+    {"status", "<event>_effect", "", "", "start_effect=overrosa:smoke\n"},
+    {"status", "<event>_action", "", "", "tick_action=boom\n"},
 };
 
 static void write_file(const char *path, const char *text)
@@ -580,6 +601,17 @@ static int take(Picture *p, const char *type, const char *common, const char *mo
     } else if (strcmp(type, "effect") == 0) {
         count = effect_mods_reload();
         add(p, &effect_mods_catalog()->entries[0].record, sizeof(EffectRecord));
+    } else if (strcmp(type, "status") == 0) {
+        const StatusCatalogEntry *entry;
+
+        count = statuses_reload();
+        entry = status_entry(1);
+        if (count == 1 && entry != NULL) {
+            add(p, entry, offsetof(StatusCatalogEntry, record.look));
+            add_number(p, status_icon(1));
+            add_number(p, entity_look_event(&entry->record.look, "start") != NULL);
+            add_action(p, &entry->record.look, "tick");
+        }
     } else if (strcmp(type, "action") == 0) {
         count = take_action(p);
     }

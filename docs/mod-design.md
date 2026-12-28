@@ -313,9 +313,38 @@ next=heal_me
 
 `ammo=3` gives an item three uses, and `consume=yes` of an action takes one. With no use left the item goes away, as the bandage of the game. `keep_when_empty=yes` keeps it: it stays in the inventory with a red 0, and an action with `consume` fails. `action=refill` gives uses back, for example from a station or from another item.
 
-### A change of a player for some time (planned)
+### A status: a change of a player for some time
 
-Poison and a slow heal work with `repeat_count`. A slower walk, fire, adrenaline and their icon on the screen need `type=status`: a record with a time, the scale of the walk, the damage each second and a picture. An action gives it and takes it away. It changes the walk and the body, so it gets its own design with the study of other games, after part 5 of step 3 (owner, 2026-12-26).
+```ini
+[poison]
+type=status
+title=Poisoned
+icon=poison
+duration=20s
+walk_scale=0.7
+tick_delay=2s
+tick_action=poison_damage
+
+[bite]
+type=action
+action=add_status
+status=poison
+target=other
+
+[cure]
+type=action
+action=remove_status
+status=poison
+```
+
+- The player sees the picture, the name and the seconds at the bottom left, above the health. A status with no `duration` has no seconds, and it stays until an action takes it away.
+- A status has no key for damage. The events `start`, `tick` and `end` run an action. In that action the user, `self` and `other` are the player that has the status. So `action=damage` with no `target` hurts that player.
+- `end_action` runs each time that the status goes away: the time is over, an action took it away, or the player died. A new round takes each status away with no event.
+- `stacking` says what a second dose does. `duration` in `action=add_status` counts in place of the time of the status, so one status has a weak and a strong dose.
+- `condition=!status.poison` asks for a status. So an immunity is a status with no effect, and a condition in the action that gives the poison.
+- Two statuses multiply their scales. A burn with `walk_scale=0.5` and a poison with `walk_scale=0.5` give a quarter of the speed.
+- `keep_on_death=yes` keeps the status for the next body of the player, and its time goes on.
+- A status is for a player. A burning car or a wet item is a state, not a status. The strength of a status and a change of the aim can come later.
 
 ### The states of a thing
 
@@ -597,10 +626,11 @@ Rules for the safety of the player:
 | 3 (parts 1 to 3 built) | Five parts. 1 (built 2026-12-26): `gun.` and `bullet`, with no test of a fixed gun in the simulation. 2 (built 2026-12-26): `action` and `<event>_action`, with heal, damage, blast, give, take, money, spawn, remove, launch, wait, message and refill. The other actions come with the part that they need. 3 (built 2026-12-26): `mount.` and `attachment.`, the zoom of a sight, `view_recoil`, attach and detach. 4: the phone, the key, the money, the briefcase and the door as parts. 5: `prop` | L |
 | 4 | The map patch: `building`, `shop`, `place`, `spawn`, `zone`, and the tool that lists the names of a map | M |
 | 5 | `effect` in full, `sound`, `material`, `loop.`, `light.`, `part.`, and the packets play, loop and state | L |
+| 5b | A small client script part: the events, a text on the screen and a sound. It tests the API early (owner, 2026-12-27). It is the first part of step 4 of section 8 in `modular.md` | M |
 | 6 | SubVulpes takes the host and gets types by name, `sv.scene`, decisions, damage and `sv.map`. The work is in its own session | L |
 | 7 | `mode`, `loadout`, `npc`, `animation`, `rules`, `team`, `mission`, `traffic`, `sky`, `weather` | L |
 | 8 | `hud`, `menu`, `input`, `camera`, `page`, and the languages | L |
-| 9 | The client scripts (steps 4 to 7 of section 8 in `modular.md`) | L |
+| 9 | The rest of the client scripts (steps 4 to 7 of section 8 in `modular.md`), with the HUD and the menus of step 8 | L |
 | 10 | New parts of the engine, one slice each: water and boats, hills, planes, tracks, walls that break, a change of the map in a session | L |
 
 Step 1 comes first because each later type is then a set of rows in the table. The names of the keys change in step 1, while the only mod is the example. `docs/mod-keys.md` (section 10) has the old and the new names.

@@ -8,7 +8,7 @@
 #define HOUR (60 * 60 * 60)
 
 static const char *const kind_words[] = {"heal", "damage", "blast", "give", "take", "money", "spawn", "remove", "launch", "wait", "message", "refill",
-                                         "attach", "detach", "open", "lock", NULL};
+                                         "attach", "detach", "open", "lock", "add_status", "remove_status", NULL};
 static const char *const value_words[] = {"on", "off", "toggle", NULL};
 static const char *const target_words[] = {"user", "self", "other", "aim", "owner", "owned", "nearby", "team", "all", NULL};
 static const char *const cancel_words[] = {"use", "use_release", "use2", "use2_release", "fire", "load", "unload", "pickup", "drop",
@@ -70,6 +70,8 @@ static const ModKey own[] = {
      .help = "The mount of the item that takes the piece or gives it back"},
     {"value", MOD_KEY_CHOICE, MOD_UNIT_NONE, FIELD(value), .words = value_words, .standard = "on",
      .help = "Opens or locks the door or the container (on), closes or unlocks it (off), or changes it (toggle)"},
+    {"status", MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(status), .target = MOD_TARGET_STATUS, .help = "The status that it gives to a player or takes away"},
+    {"duration", MOD_KEY_TIME, MOD_UNIT_TIME, FIELD(duration), .min = 1, .max = HOUR, .help = "How long the status stays, in place of the duration of the status"},
     {"time", MOD_KEY_TIME, MOD_UNIT_TIME, FIELD(time), .min = 1, .max = HOUR, .help = "How long a wait takes"},
     {"progress_text", MOD_KEY_TEXT, MOD_UNIT_NONE, FIELD(progress_text), .help = "The user sees a bar with this text while the wait runs"},
     {"end_condition", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(end_condition), .read = condition_read_key, .expected = "a condition such as on_foot or self.ammo>0",
@@ -111,6 +113,8 @@ static const struct {
     {"mount", BIT(ACTION_ATTACH) | BIT(ACTION_DETACH)},
     {"value", BIT(ACTION_OPEN) | BIT(ACTION_LOCK)},
     {"count", MAKES},
+    {"status", BIT(ACTION_ADD_STATUS) | BIT(ACTION_REMOVE_STATUS)},
+    {"duration", BIT(ACTION_ADD_STATUS)},
     {"speed", BIT(ACTION_LAUNCH)},
     {"spread", BIT(ACTION_LAUNCH)},
     {"time", BIT(ACTION_WAIT)},
@@ -152,6 +156,8 @@ static const char *missing_key(const ActionRecord *r, const ModSeen *seen)
     case ACTION_LAUNCH: return r->entity[0] == 0 ? "entity" : NULL;
     case ACTION_ATTACH:
     case ACTION_DETACH: return r->mount[0] == 0 ? "mount" : NULL;
+    case ACTION_ADD_STATUS:
+    case ACTION_REMOVE_STATUS: return r->status[0] == 0 ? "status" : NULL;
     case ACTION_WAIT: return r->time == 0 && r->end_condition[0] == 0 ? "time or end_condition" : NULL;
     case ACTION_MESSAGE: return r->message[0] == 0 ? "message" : NULL;
     default: return NULL;

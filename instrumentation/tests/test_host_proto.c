@@ -1720,6 +1720,7 @@ static int read_effect_any(const uint8_t *p, size_t n, void *out) { return wire_
 static int read_camera_any(const uint8_t *p, size_t n, void *out) { return wire_camera_read(p, n, out); }
 static int read_world_any(const uint8_t *p, size_t n, void *out) { return wire_world_read(p, n, out); }
 static int read_marker_any(const uint8_t *p, size_t n, void *out) { return wire_marker_read(p, n, out); }
+static int read_status_any(const uint8_t *p, size_t n, void *out) { return wire_status_read(p, n, out); }
 static int read_tag_any(const uint8_t *p, size_t n, void *out) { return wire_tag_read(p, n, out); }
 static int read_text_any(const uint8_t *p, size_t n, void *out) { return wire_text_read(p, n, out); }
 static int read_tag_show_any(const uint8_t *p, size_t n, void *out) { return wire_tag_show_read(p, n, out); }
@@ -1733,6 +1734,9 @@ static void test_scene_wire(void)
     WireCamera camera, camera_back;
     WireWorld world, world_back;
     WireMarker marker, marker_back;
+    WireStatus status = {3, 7, 120}, status_back;
+    WireStateKey status_key;
+    unsigned status_tenths = 0;
     size_t length;
     uint32_t nan_bits = 0x7fc00000u;
     float nan;
@@ -1949,6 +1953,18 @@ static void test_scene_wire(void)
     marker.place[1] = 0.0f;
     marker.kind = WIRE_MARKER_CLEAR;
     check("scene wire: marker clear with a time", wire_marker_write(data, sizeof data, &marker) == 0);
+    length = wire_status_write(data, sizeof data, &status);
+    check("scene wire: status roundtrip", length == WIRE_STATUS_SIZE && data[4] == WIRE_TYPE_STATUS && wire_status_read(data, length, &status_back) &&
+                                              status_back.slot == 3 && status_back.status == 7 && status_back.tenths == 120);
+    check("scene wire: the key of a status is its slot", wire_state_info(data, length, &status_key, &status_tenths) && status_key.type == WIRE_TYPE_STATUS &&
+                                                             status_key.entity == 0 && status_key.index == 3 && status_tenths == 120);
+    check_scene_sizes("status", data, length, read_status_any);
+    status.status = 0;
+    check("scene wire: status clear with a time", wire_status_write(data, sizeof data, &status) == 0);
+    status.tenths = 0;
+    check("scene wire: status clear", wire_status_write(data, sizeof data, &status) == WIRE_STATUS_SIZE);
+    status.slot = WIRE_STATUS_SLOTS;
+    check("scene wire: status in a slot over the limit", wire_status_write(data, sizeof data, &status) == 0);
     memset(&marker, 0, sizeof marker);
     marker.slot = 3;
     check("scene wire: marker clear", wire_marker_write(data, sizeof data, &marker) == WIRE_MARKER_SIZE);
@@ -2695,6 +2711,16 @@ static void test_game_packets(void)
         for (m = 1; m < WIRE_SCENE_PER_SECOND; m++)
             length = length && host_set_marker(host, &a, &marker, at + WIRE_BUDGET_MS, out) > 0;
         check("scene: a second gives exactly the rate", length != 0 && host_set_marker(host, &a, &marker, at + WIRE_BUDGET_MS, out) == 0);
+        {
+            HostStatus status = {1, 4, 300};
+            WireStatus status_read;
+
+            length = host_set_status(host, &a, &status, at + 3 * WIRE_BUDGET_MS, out);
+            check("scene: a status", length == WIRE_STATUS_SIZE + TOKEN_ITEM && wire_status_read(out, length, &status_read) && status_read.status == 4 &&
+                                         status_read.tenths == 300);
+            status.slot = WIRE_STATUS_SLOTS;
+            check("scene: a status over the slots", host_set_status(host, &a, &status, at + 3 * WIRE_BUDGET_MS, out) == 0);
+        }
         effect.count = 1;
         length = 1;
         for (m = 0; m < WIRE_EFFECTS_PER_SECOND; m++)

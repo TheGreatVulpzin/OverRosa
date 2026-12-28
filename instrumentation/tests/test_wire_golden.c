@@ -126,6 +126,8 @@ int main(int argc, char **argv)
     ROUND("world_hour_forever", WireWorld, wire_world_write, wire_world_read, {WIRE_WORLD_HOUR, 1, 0, 1830, {0, 0, 0, 0}});
     ROUND("world_clear", WireWorld, wire_world_write, wire_world_read, {WIRE_WORLD_AMBIENT, 0, 0, 0, {0, 0, 0, 0}});
     ROUND("marker", WireMarker, wire_marker_write, wire_marker_read, {WIRE_MARKER_PLACE, 2, 100, {1.0f, 2.0f, 3.0f}, {255, 0, 0}, "Goal"});
+    ROUND("status", WireStatus, wire_status_write, wire_status_read, {2, 258, 200});
+    ROUND("status_clear", WireStatus, wire_status_write, wire_status_read, {15, 0, 0});
     ROUND("tag", WireTag, wire_tag_write, wire_tag_read,
           {WIRE_TAG_PLACE, 3, 0, 100, {1.0f, 2.0f, 3.0f}, {255, 255, 0}, {0, 16, WIRE_STYLE_SHADOW, 255, 0}, 4, 48, 0, 0, 0, "Shop"});
     ROUND("tag_accents", WireTag, wire_tag_write, wire_tag_read,

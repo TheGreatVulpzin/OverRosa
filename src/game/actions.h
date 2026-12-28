@@ -3,6 +3,8 @@
  * Only the server runs an action. An event of a thing starts it: the use of an item, a drop, the hit of a bullet. A client in a network game has no
  * record of an action, so each call here does nothing there.
  *
+ * A status of a player has events too (statuses.h). Its user, its self and its other are the player that has it.
+ *
  * An action knows three things. The user is the player that caused it, self is the item that has the event, and other is what it hit. It works or
  * fails. An action that changes nothing fails. The price, the use of the item and the cooldown count only when it works. Then "next" runs, or
  * "fail_action". Actions that follow each other run in the same tick, ACTION_CHAIN_MAX at most. A wait and a repeat keep their place in a table of
@@ -49,6 +51,9 @@ int actions_use_released(int human);
 /* One tick of the waits and the repeats. */
 void actions_tick(void);
 
+/* An event of a status: EVENT_START, EVENT_TICK or EVENT_END. It runs now. */
+void actions_status_event(int human, int status, EntityEvent event);
+
 /* "other" is a human for EVENT_HIT_BODY and an object for EVENT_HIT_VEHICLE. */
 void actions_bullet_hit(int bullet, EntityEvent event, int other, BodyPart part, const vec3 *pos, const vec3 *normal);
 void actions_bullet_expired(int bullet);
@@ -69,9 +74,14 @@ typedef struct ActionOutput {
     void (*message)(int player, const char *text);
     /* A bar for a player. "ticks" is the whole time. A text that is NULL takes the bar away. */
     void (*progress)(int player, const char *text, int ticks);
+    /* The status in a slot of a player (statuses.h). "status" 0 takes it away. "ticks" is the time that is left, or 0 for no end. Return 0 when it
+     * did not go out, and the call comes again. */
+    int (*status)(int player, int slot, int status, int ticks);
 } ActionOutput;
 
 /* The server and the local game show things in their own way. NULL shows nothing. */
 void actions_set_output(const ActionOutput *output);
+/* Show a status with the output. With no output it returns 1. */
+int actions_show_status(int player, int slot, int status, int ticks);
 
 #endif /* SR_ACTIONS_H */

@@ -21,6 +21,7 @@
 #include "sr_os.h"
 #include "area.h"
 #include "sr_runtime.h"
+#include "statuses.h"
 #include "vectors.h"
 
 /* Game globals. */
@@ -106,7 +107,7 @@ static void bullet_human_hit(Bullet *b, Hit *hit)
         else
             dmg = dmg * 4;
     }
-    dmg = rule_damage(b, dmg, part_of_bone(hit->part));
+    dmg = human_status_damage(hu, rule_damage(b, dmg, part_of_bone(hit->part)), part_of_bone(hit->part));
     hurt_tax(b->owner, hu, dmg);
     hu->health -= dmg;
     if (dmg > 0 && (rules->bleed_chance < 0.0f ? (os_rand() & 0x1f) < dmg : (os_rand() & 0x3ff) < rules->bleed_chance * 1024.0))

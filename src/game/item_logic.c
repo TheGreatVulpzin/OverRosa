@@ -17,6 +17,7 @@
 #include "item_parts.h"
 #include "random.h"
 #include "sr_runtime.h"
+#include "statuses.h"
 #include "vectors.h"
 
 #define MAX_ITEMS SR_ITEM_CAPACITY
@@ -524,4 +525,5 @@ void itemlogic(void)
     }
     item_keys_tick();
     actions_tick();
+    statuses_tick();
 }

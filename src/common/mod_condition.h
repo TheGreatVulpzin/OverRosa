@@ -7,7 +7,8 @@
  *   a, b            all of them
  *
  * A name is one of the list of mod_condition.c. A prefix says whose value it is: target.health, self.ammo, other.speed. With no prefix it is the
- * one of the user. There are no brackets and no arithmetic. The code has no dependency on the game.
+ * one of the user. There are no brackets and no arithmetic. status.<name> asks if a player has a status: status.poison, target.status.poison,
+ * status.medic:poison. The code has no dependency on the game.
  */
 #ifndef SR_MOD_CONDITION_H
 #define SR_MOD_CONDITION_H
@@ -34,6 +35,7 @@ typedef enum ConditionValue {
     CONDITION_EMPTY,
     CONDITION_FULL,
     CONDITION_MASS,
+    CONDITION_STATUS, /* status.<name>. The term has the name */
     CONDITION_VALUE_COUNT
 } ConditionValue;
 
@@ -44,18 +46,28 @@ typedef struct ConditionTerm {
     unsigned char not;  /* 1: !name */
     unsigned char or_next; /* 1: the next term is another choice of the same part */
     double limit;       /* in the unit of the game: meters for each tick */
+    int name;           /* the place of the name of a status in "names" */
+    int number;         /* the number of that status (condition_find_names), or 0 */
 } ConditionTerm;
 
 typedef struct Condition {
     int count; /* 0: always true */
     ConditionTerm terms[CONDITION_TERMS_MAX];
+    char names[CONDITION_SIZE]; /* the names of the statuses, each with its end */
 } Condition;
 
 /* Read a condition. Return 1, or 0 with a text in "why". An empty text is always true. "why" may be NULL. */
 int condition_read(const char *text, Condition *condition, char *why, size_t why_size);
 
-/* The value of a name now. Return 0 when the thing is not there or does not have the value: the term is then false. */
-typedef int (*ConditionGet)(const void *user, ConditionWho who, ConditionValue value, double *out);
+/* Give each name of a status its number. "find" returns the number of a name in a record of the mod "mod", or 0. */
+void condition_find_names(Condition *condition, const char *mod, int (*find)(const char *mod, const char *name));
+
+/* Write a condition with the id of the mod "mod" in front of each name of a status that has no id. Return 0 when "out" has no room. */
+int condition_add_mod(const char *text, const char *mod, char *out, size_t size);
+
+/* The value of a name now. "number" is the number of a status, or 0. Return 0 when the thing is not there or does not have the value: the term is
+ * then false. */
+typedef int (*ConditionGet)(const void *user, ConditionWho who, ConditionValue value, int number, double *out);
 
 int condition_true(const Condition *condition, ConditionGet get, const void *user);
 

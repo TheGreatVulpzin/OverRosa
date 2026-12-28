@@ -536,6 +536,23 @@ static void show_progress(int player, const char *text, int ticks)
     unlock_module(NULL);
 }
 
+static int show_status(int player, int slot, int status, int ticks)
+{
+    const HostStatus shown = {slot, status, action_show_tenths(ticks)};
+    uint8_t packet[WIRE_GAME_PACKET_MAX];
+    HostAddress peer;
+    size_t length;
+
+    if (!player_address(player, &peer))
+        return 0;
+    lock_module(NULL);
+    length = host_set_status(g_host, &peer, &shown, GetTickCount64(), packet);
+    if (length > 0)
+        send_to(g_socket, &peer, packet, length);
+    unlock_module(NULL);
+    return length > 0;
+}
+
 /* Send again the states that a client did not confirm (WIRE_TYPE_STATE_ACK). The caller holds the lock. The game sends input every tick, so the
  * filter below reaches this often enough for the waits of the host (250 ms and more). */
 static void resend_states(uintptr_t socket, uint64_t now_ms)
@@ -804,7 +821,7 @@ void overrosa_server_prepare_world(void)
                body_mods_record() != NULL ? body_mods_record()->model : "the one of the game");
     effect_mods_reload();
     {
-        static const ActionOutput output = {show_effect, show_message, show_progress};
+        static const ActionOutput output = {show_effect, show_message, show_progress, show_status};
 
         actions_set_output(&output);
     }

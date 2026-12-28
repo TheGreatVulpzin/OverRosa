@@ -155,6 +155,8 @@ src/common/wire.h :: define WIRE_STATE_ACK_ENTRY_SIZE :: #define WIRE_STATE_ACK_
 src/common/wire.h :: define WIRE_STATE_ACK_ITEM_ACKS :: #define WIRE_STATE_ACK_ITEM_ACKS 1
 src/common/wire.h :: define WIRE_STATE_ACK_MAX :: #define WIRE_STATE_ACK_MAX 42
 src/common/wire.h :: define WIRE_STATE_ACK_SIZE :: #define WIRE_STATE_ACK_SIZE 5
+src/common/wire.h :: define WIRE_STATUS_SIZE :: #define WIRE_STATUS_SIZE 10
+src/common/wire.h :: define WIRE_STATUS_SLOTS :: #define WIRE_STATUS_SLOTS 16
 src/common/wire.h :: define WIRE_STYLE_FONTS :: #define WIRE_STYLE_FONTS 2
 src/common/wire.h :: define WIRE_STYLE_SIZE_MAX :: #define WIRE_STYLE_SIZE_MAX 64
 src/common/wire.h :: define WIRE_STYLE_SIZE_MIN :: #define WIRE_STYLE_SIZE_MIN 4
@@ -188,6 +190,7 @@ src/common/wire.h :: define WIRE_TYPE_SOUND :: #define WIRE_TYPE_SOUND 0x50
 src/common/wire.h :: define WIRE_TYPE_STATE_ACK :: #define WIRE_TYPE_STATE_ACK 0x42
 src/common/wire.h :: define WIRE_TYPE_STATE_FIRST :: #define WIRE_TYPE_STATE_FIRST 0x70
 src/common/wire.h :: define WIRE_TYPE_STATE_LAST :: #define WIRE_TYPE_STATE_LAST 0xef
+src/common/wire.h :: define WIRE_TYPE_STATUS :: #define WIRE_TYPE_STATUS 0x75
 src/common/wire.h :: define WIRE_TYPE_TAG :: #define WIRE_TYPE_TAG 0x73
 src/common/wire.h :: define WIRE_TYPE_TAG_SHOW :: #define WIRE_TYPE_TAG_SHOW 0x74
 src/common/wire.h :: define WIRE_TYPE_TEXT :: #define WIRE_TYPE_TEXT 0x55
@@ -226,6 +229,8 @@ src/common/wire.h :: function wire_stamp :: size_t wire_stamp(uint8_t *packet, s
 src/common/wire.h :: function wire_state_ack_read :: int wire_state_ack_read(const uint8_t *packet, size_t length, WireStateAcks *acks);
 src/common/wire.h :: function wire_state_ack_write :: size_t wire_state_ack_write(uint8_t *out, size_t room, const WireStateAcks *acks);
 src/common/wire.h :: function wire_state_info :: int wire_state_info(const uint8_t *packet, size_t length, WireStateKey *key, unsigned *tenths);
+src/common/wire.h :: function wire_status_read :: int wire_status_read(const uint8_t *packet, size_t length, WireStatus *status);
+src/common/wire.h :: function wire_status_write :: size_t wire_status_write(uint8_t *out, size_t room, const WireStatus *status);
 src/common/wire.h :: function wire_tag_read :: int wire_tag_read(const uint8_t *packet, size_t length, WireTag *tag);
 src/common/wire.h :: function wire_tag_show_read :: int wire_tag_show_read(const uint8_t *packet, size_t length, WireTagShow *show);
 src/common/wire.h :: function wire_tag_show_write :: size_t wire_tag_show_write(uint8_t *out, size_t room, const WireTagShow *show);
@@ -253,6 +258,7 @@ src/common/wire.h :: type WireStamp :: typedef struct WireStamp { uint16_t seque
 src/common/wire.h :: type WireStateAck :: typedef struct WireStateAck { WireStateKey key; uint16_t sequence; } WireStateAck;
 src/common/wire.h :: type WireStateAcks :: typedef struct WireStateAcks { int count; WireStateAck entry[WIRE_STATE_ACK_MAX]; } WireStateAcks;
 src/common/wire.h :: type WireStateKey :: typedef struct WireStateKey { uint8_t type; uint8_t entity; uint16_t index; } WireStateKey;
+src/common/wire.h :: type WireStatus :: typedef struct WireStatus { uint8_t slot; uint16_t status; uint16_t tenths; } WireStatus;
 src/common/wire.h :: type WireStyle :: typedef struct WireStyle { uint8_t font; uint8_t size; uint16_t flags; uint8_t alpha; uint8_t box_alpha; } WireStyle;
 src/common/wire.h :: type WireStyleFlag :: typedef enum WireStyleFlag { WIRE_STYLE_SHADOW = 1, WIRE_STYLE_OUTLINE = 2, WIRE_STYLE_BOX = 4, WIRE_STYLE_BLINK = 8, WIRE_STYLE_BOB = 16, WIRE_STYLE_PULSE = 32, WIRE_STYLE_ALIGN_SHIFT = 6, WIRE_STYLE_ALL = 63 | (3 << WIRE_STYLE_ALIGN_SHIFT) } WireStyleFlag;
 src/common/wire.h :: type WireTag :: typedef struct WireTag { uint8_t kind; uint16_t slot; uint16_t index; uint16_t tenths; float place[3]; uint8_t color[3]; WireStyle style; uint8_t near_units; uint8_t far_units; uint8_t cone; uint8_t fade; uint8_t hidden; char text[WIRE_TAG_TEXT_SIZE]; } WireTag;
@@ -294,6 +300,7 @@ src/host/host.h :: function host_set_appearance :: size_t host_set_appearance(Ho
 src/host/host.h :: function host_set_camera :: size_t host_set_camera(Host *host, const HostAddress *to, const HostCamera *camera, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX]);
 src/host/host.h :: function host_set_game_point :: void host_set_game_point(Host *host, unsigned round, unsigned event);
 src/host/host.h :: function host_set_marker :: size_t host_set_marker(Host *host, const HostAddress *to, const HostMarker *marker, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX]);
+src/host/host.h :: function host_set_status :: size_t host_set_status(Host *host, const HostAddress *to, const HostStatus *status, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX]);
 src/host/host.h :: function host_set_tag :: size_t host_set_tag(Host *host, const HostAddress *to, const HostTag *tag, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX]);
 src/host/host.h :: function host_set_text :: size_t host_set_text(Host *host, const HostAddress *to, const HostText *text, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX]);
 src/host/host.h :: function host_set_world :: size_t host_set_world(Host *host, const HostAddress *to, const HostWorld *world, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX]);
@@ -317,6 +324,7 @@ src/host/host.h :: type HostPolicy :: typedef HostDecision (*HostPolicy)(void *u
 src/host/host.h :: type HostReply :: typedef struct HostReply { uint8_t data[WIRE_JOIN_SIZE]; size_t length; } HostReply;
 src/host/host.h :: type HostScan :: typedef struct HostScan HostScan;
 src/host/host.h :: type HostState :: typedef enum HostState { HOST_STATE_NONE, HOST_STATE_WAITING, HOST_STATE_READY, HOST_STATE_PASSED, HOST_STATE_HELD, HOST_STATE_REFUSED } HostState;
+src/host/host.h :: type HostStatus :: typedef struct HostStatus { int slot; int status; int tenths; } HostStatus;
 src/host/host.h :: type HostStyle :: typedef struct HostStyle { int font; int size; int flags; int alpha; int box_alpha; } HostStyle;
 src/host/host.h :: type HostTag :: typedef struct HostTag { int kind; int slot; int index; int tenths; float place[3]; int color[3]; const HostStyle *style; int near_units; int far_units; int cone; int fade; int hidden; const char *text; } HostTag;
 src/host/host.h :: type HostText :: typedef struct HostText { int kind; int tenths; int color[3]; const HostStyle *style; const char *text; } HostText;

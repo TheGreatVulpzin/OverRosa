@@ -331,7 +331,7 @@ size_t host_set_appearance(Host *host, const HostAddress *to, const HostAppearan
                            uint8_t out[WIRE_GAME_PACKET_MAX]);
 
 /* The states that a client has not confirmed (the packet WIRE_TYPE_STATE_ACK). A state packet that a call above makes (the appearance, the
- * world, the marker, the tag and the tag show) gets the item "sequence" when the client named WIRE_FEATURE_STATE_ACK, and the host keeps it. The
+ * world, the marker, the status, the tag and the tag show) gets the item "sequence" when the client named WIRE_FEATURE_STATE_ACK, and the host keeps it. The
  * server calls host_poll_states often (every tick is fine) until it returns 0: each call gives the next packet that is due again, with the
  * address of its client in "to". The server sends the bytes to that address. The waits grow from 250 ms to 2 s. The host stops at the ack, at a
  * new state of the same key, at the end of the time of the state, when the client leaves, and after 60 s. A client holds at most CONTENT_STATES_PER_CLIENT states.
@@ -375,6 +375,17 @@ typedef struct HostMarker {
 } HostMarker;
 
 size_t host_set_marker(Host *host, const HostAddress *to, const HostMarker *marker, uint64_t now_ms,
+                       uint8_t out[WIRE_GAME_PACKET_MAX]);
+
+/* A status of the player of the client (WireStatus): the record of a mod with type=status. "status" is its number in the records file, and 0 takes
+ * the slot away. "tenths" is the time that is left, at most one hour, and 0 is no end. */
+typedef struct HostStatus {
+    int slot; /* 0 to 15 */
+    int status;
+    int tenths;
+} HostStatus;
+
+size_t host_set_status(Host *host, const HostAddress *to, const HostStatus *status, uint64_t now_ms,
                        uint8_t out[WIRE_GAME_PACKET_MAX]);
 
 /* How a text is drawn (WireStyle). NULL means the plain style. "size" is in sixteenths of the normal size (0 is 16),

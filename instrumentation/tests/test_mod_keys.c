@@ -6,6 +6,7 @@
 #include "bullet_records.h"
 #include "effect_records.h"
 #include "item_records.h"
+#include "status_records.h"
 #include "vehicle_records.h"
 
 static int failures, checks;
@@ -264,7 +265,8 @@ static void test_server_keys(void)
     static const char *const names[] = {"price", "shop", "traffic", "<event>_action", "keep_when_empty", "slot_size", "container.accepts", "container.rejects",
                                         "container.condition", "container.max_mass", "container.max_item_length", "container.nesting", "container.locked",
                                         "health", "door.hinge_axis", "door.max_angle", "door.direction", "door.speed", "door.spring",
-                                        "door.close_delay", "door.locked"};
+                                        "door.close_delay", "door.locked", "duration", "stacking", "max_duration", "tick_delay", "walk_scale",
+                                        "run_scale", "jump_scale", "keep_on_death"};
     int t, k, i, only = 1, number = 0;
 
     for (t = 0; t < mod_type_count(); t++)
@@ -275,6 +277,11 @@ static void test_server_keys(void)
             number |= !strcmp(key->name, "number");
             for (i = 0; i < (int)(sizeof names / sizeof names[0]) && strcmp(key->name, names[i]) != 0; i++)
                 continue;
+            /* The damage is a rule of the server in a status, and a client reads them in a bullet. */
+            if (mod_type_at(t) == &mod_type_status && !strncmp(key->name, "damage_scale", 12)) {
+                only &= (key->flags & MOD_KEY_SERVER) != 0;
+                continue;
+            }
             /* A client gets nothing of an action, so its keys need no flag. */
             only &= mod_type_at(t)->server_only || ((key->flags & MOD_KEY_SERVER) != 0) == (i < (int)(sizeof names / sizeof names[0]));
         }
@@ -310,7 +317,7 @@ static void test_type_key(void)
                                         !strcmp(issues[0].text, "missing key \"type\""));
     check("a type that is not known",
           read_type(&mod_type_item, items, "[a]\ntype=ship\n", &parse) == 0 && parse.issue_count == 1 &&
-              !strcmp(issues[0].text, "type: invalid value \"ship\", expected item, vehicle, prop, body, bullet, effect or action"));
+              !strcmp(issues[0].text, "type: invalid value \"ship\", expected item, vehicle, prop, body, bullet, effect, action or status"));
     check("a type that comes twice", read_type(&mod_type_item, items, "[a]\ntype=item\ntype=item\n", &parse) == 0 && parse.issue_count == 1 &&
                                          !strcmp(issues[0].text, "duplicate key \"type\""));
     check("no type of that name", mod_type_find("ship") == NULL && mod_type_at(-1) == NULL && mod_type_at(mod_type_count()) == NULL);

@@ -65,6 +65,7 @@
 #define WIRE_TYPE_MARKER 0x72
 #define WIRE_TYPE_TAG 0x73
 #define WIRE_TYPE_TAG_SHOW 0x74
+#define WIRE_TYPE_STATUS 0x75
 #define WIRE_EFFECT_SIZE 22
 #define WIRE_EFFECT_ITEM_DIRECTION 1 /* 3 floats */
 #define WIRE_EFFECT_ITEM_COUNT 2     /* 1 byte: how many particles, pictures or pieces */
@@ -77,6 +78,7 @@
 #define WIRE_TAG_SIZE 38
 #define WIRE_TEXT_SIZE 17
 #define WIRE_TAG_SHOW_SIZE 10
+#define WIRE_STATUS_SIZE 10
 /* The core of 0x70 (appearance): the header, the entity, the index, the body and the skin. The parts and the scale are items. */
 #define WIRE_APPEARANCE_SIZE 10
 /* The largest OverRosa packet. A packet is its core and then its items, so a later version adds fields with no new size rule. */
@@ -142,6 +144,8 @@
 #define WIRE_HOURS_PER_DAY 24.0f
 #define WIRE_MARKER_SLOTS 8
 #define WIRE_MARKER_TEXT_SIZE 32
+/* The statuses that one player has at the same time. */
+#define WIRE_STATUS_SLOTS 16
 /* A tag slot for each entity of the tables (WIRE_LOOK_INDEX_MAX), so a server can label every human, item and object. */
 #define WIRE_TAG_SLOTS 4096
 #define WIRE_TAG_TEXT_SIZE 64
@@ -293,6 +297,14 @@ typedef struct WireMarker {
     uint8_t color[3];
     char text[WIRE_MARKER_TEXT_SIZE];
 } WireMarker;
+
+/* A status of the player that gets the packet (type=status). "status" is the number of the record in the records file, and 0 takes the slot away.
+ * "tenths" is the time that is left, and 0 means no end. The client reads the title, the icon and the color in the record. */
+typedef struct WireStatus {
+    uint8_t slot;
+    uint16_t status;
+    uint16_t tenths;
+} WireStatus;
 
 /* How a text is drawn. The same style is in a tag and in a text message. A field that a flag does not use is 0. */
 typedef enum WireStyleFlag {
@@ -473,9 +485,9 @@ size_t wire_stamp(uint8_t *packet, size_t room, size_t length, const WireStamp *
 const uint8_t *wire_session_token(const uint8_t session[WIRE_SESSION_SIZE]);
 
 /* The ack of a state (client to server, type WIRE_TYPE_STATE_ACK). A state packet (a type of the state range) has a key: its type, an entity
- * and an index. Two packets with the same key replace each other. An appearance uses the entity and the index of the packet. A tag and a marker
- * use the slot as the index, and a part of the world uses its number, with entity 0. A tag show uses its first slot, but two of them never
- * replace each other, because they can be for other slots: the later sequence wins for each slot. The host puts the item
+ * and an index. Two packets with the same key replace each other. An appearance uses the entity and the index of the packet. A tag, a marker
+ * and a status use the slot as the index, and a part of the world uses its number, with entity 0. A tag show uses its first slot, but two of
+ * them never replace each other, because they can be for other slots: the later sequence wins for each slot. The host puts the item
  * "sequence" in every state packet, a number for each client. The client says, for each state that it applied, the key and that number. The
  * core of the ack is the header only. The entries are in the item "acks" (id 1), 6 bytes each: type (1), entity (1), index (2), sequence (2). */
 #define WIRE_STATE_ACK_SIZE 5
@@ -533,6 +545,8 @@ size_t wire_world_write(uint8_t *out, size_t room, const WireWorld *world);
 int wire_world_read(const uint8_t *packet, size_t length, WireWorld *world);
 size_t wire_marker_write(uint8_t *out, size_t room, const WireMarker *marker);
 int wire_marker_read(const uint8_t *packet, size_t length, WireMarker *marker);
+size_t wire_status_write(uint8_t *out, size_t room, const WireStatus *status);
+int wire_status_read(const uint8_t *packet, size_t length, WireStatus *status);
 size_t wire_tag_write(uint8_t *out, size_t room, const WireTag *tag);
 int wire_tag_read(const uint8_t *packet, size_t length, WireTag *tag);
 size_t wire_text_write(uint8_t *out, size_t room, const WireText *text);

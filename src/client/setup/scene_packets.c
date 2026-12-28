@@ -27,6 +27,7 @@
 #include "setup/scene_text.h"
 #include "sr_math.h"
 #include "sr_runtime.h"
+#include "statuses.h"
 #include "system_libs.h"
 #include "vectors.h"
 
@@ -42,6 +43,12 @@
 #define MARKER_TEXT_SIZE 16.0f
 #define MARKER_SQUARE 12.0f
 #define MARKER_EDGE 24.0f
+/* The statuses are a column at the left, above the stance and the health. The first one is the lowest. */
+#define STATUS_X 4.0f
+#define STATUS_LOW 560.0f
+#define STATUS_STEP 28.0f
+#define STATUS_ICON 24.0f
+#define STATUS_TEXT_SIZE 16.0f
 #define NO_TEXTURE (-1)
 #define DRAW_CENTER_X 1
 #define DRAW_CENTER_Y 4
@@ -120,10 +127,16 @@ typedef struct MarkerEntry {
     WireMarker marker;
 } MarkerEntry;
 
+typedef struct StatusEntry {
+    Timed time;
+    int status;
+} StatusEntry;
+
 static SceneStats stats;
 static AppearanceEntry appearances[LOOK_TABLE];
 static AppearanceEntry forced_appearances[LOOK_TABLE];
 static MarkerEntry markers[WIRE_MARKER_SLOTS];
+static StatusEntry statuses[WIRE_STATUS_SLOTS];
 static TagEntry tags[WIRE_TAG_SLOTS];
 static TagShown tag_shown[WIRE_TAG_SLOTS];
 static SceneParticle particles[PARTICLE_TABLE];
@@ -193,6 +206,10 @@ static void expire(void)
     stats.markers_active = 0;
     for (i = 0; i < WIRE_MARKER_SLOTS; i++)
         stats.markers_active += markers[i].time.used;
+    stats.statuses_active = 0;
+    for (i = 0; i < WIRE_STATUS_SLOTS; i++) {
+        stats.statuses_active += statuses[i].time.used;
+    }
     for (i = 0; i < WIRE_TAG_SLOTS; i++)
         drop_if_over(&tags[i].time);
     stats.tags_active = 0;
@@ -212,6 +229,7 @@ void scene_clear_all(void)
     memset(appearances, 0, sizeof appearances);
     stats.appearances_active = 0;
     memset(markers, 0, sizeof markers);
+    memset(statuses, 0, sizeof statuses);
     memset(tags, 0, sizeof tags);
     memset(tag_shown, 0, sizeof tag_shown);
     scene_text_clear();
@@ -708,6 +726,70 @@ void scene_marker(const WireMarker *marker)
     start(&entry->time, marker->tenths);
 }
 
+/* ---- the status ---- */
+
+void scene_status(const WireStatus *status)
+{
+    StatusEntry *entry = &statuses[status->slot];
+
+    stats.statuses++;
+    memset(entry, 0, sizeof *entry);
+    if (status->status == STATUS_NONE)
+        return;
+    entry->status = status->status;
+    start(&entry->time, status->tenths);
+    entry->time.forever = status->tenths == 0;
+}
+
+/* The colors go under the texts of the screen. */
+static void draw_status_colors(void)
+{
+    int i;
+
+    for (i = 0; i < WIRE_STATUS_SLOTS; i++) {
+        const StatusCatalogEntry *entry = statuses[i].time.used ? status_entry(statuses[i].status) : NULL;
+        const float *color = entry != NULL ? entry->record.screen_color : NULL;
+
+        if (color != NULL && color[3] > 0.0f)
+            drawbitmap(NO_TEXTURE, 0.0f, 0.0f, SCREEN_WIDTH, SCREEN_HEIGHT, 0, color[0], color[1], color[2], color[3]);
+    }
+}
+
+/* The seconds that are left. A status stays at 0 until the server takes it away, because the ticks of a slow server fall behind the clock. */
+static int seconds_left(const Timed *time)
+{
+    const uint32_t left = time->until_ms - now_ms();
+
+    return left < 0x80000000u ? (int)((left + 999u) / 1000u) : 0;
+}
+
+/* The icon, the title and the seconds that are left. */
+static void draw_statuses(void)
+{
+    float y = STATUS_LOW;
+    int i;
+
+    for (i = 0; i < WIRE_STATUS_SLOTS; i++) {
+        const StatusEntry *shown = &statuses[i];
+        const StatusCatalogEntry *entry = shown->time.used ? status_entry(shown->status) : NULL;
+        const int icon = entry != NULL ? status_icon(shown->status) : NO_TEXTURE;
+        float x = STATUS_X;
+
+        if (entry == NULL)
+            continue;
+        if (icon != NO_TEXTURE && registry_number_loaded(ASSET_KIND_TEXTURE, icon)) {
+            drawbitmap(icon, x, y, STATUS_ICON, STATUS_ICON, DRAW_CENTER_Y, 1.0f, 1.0f, 1.0f, 1.0f);
+            x += STATUS_ICON + 4.0f;
+        }
+        /* The title goes in as an argument, so a "/" in it is never read as a format. */
+        if (shown->time.forever)
+            drawtext("/s", x, y, STATUS_TEXT_SIZE, DRAW_CENTER_Y, 1.0f, 1.0f, 1.0f, 1.0f, entry->record.title);
+        else
+            drawtext("/s /is", x, y, STATUS_TEXT_SIZE, DRAW_CENTER_Y, 1.0f, 1.0f, 1.0f, 1.0f, entry->record.title, seconds_left(&shown->time));
+        y -= STATUS_STEP;
+    }
+}
+
 /* The place of a point of the world on the 2D layer. Return 1 when the point is in front of the camera. "x" and "y" can
  * be outside the screen. */
 static int project(const float world[3], float *x, float *y)
@@ -781,6 +863,8 @@ void scene_draw(void)
     int i;
 
     expire();
+    draw_status_colors();
+    draw_statuses();
     scene_text_draw();
     if (tint_time.used)
         drawbitmap(NO_TEXTURE, 0.0f, 0.0f, SCREEN_WIDTH, SCREEN_HEIGHT, 0, tint_rgba[0] * COLOR_SCALE, tint_rgba[1] * COLOR_SCALE,

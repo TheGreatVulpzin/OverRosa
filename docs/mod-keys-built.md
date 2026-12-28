@@ -237,7 +237,7 @@ Something that happens in the game.
 
 | Key | Value | Standard | Side | What it does |
 | --- | --- | --- | --- | --- |
-| `action` | heal, damage, blast, give, take, money, spawn, remove, launch, wait, message, refill, attach, detach, open or lock | needed | server | What it does |
+| `action` | heal, damage, blast, give, take, money, spawn, remove, launch, wait, message, refill, attach, detach, open, lock, add_status or remove_status | needed | server | What it does |
 | `target` | user, self, other, aim, owner, owned, nearby, team or all |  | server | Who or what it changes. With no key it is the usual one of the action |
 | `condition` | a condition such as bleeding or target.health&lt;50 |  | server | The action fails when this is not true |
 | `price` | a whole number from 0 to 1000000 |  | server | The money that it takes from the user |
@@ -271,12 +271,39 @@ Something that happens in the game.
 | `spread` | a number from 0 to 1 |  | server | How far the direction can change |
 | `mount` | the name of a mount, such as sight |  | server | The mount of the item that takes the piece or gives it back |
 | `value` | on, off or toggle | on | server | Opens or locks the door or the container (on), closes or unlocks it (off), or changes it (toggle) |
+| `status` | status name, mod:name or none |  | server | The status that it gives to a player or takes away |
+| `duration` | a time from 17ms to 3600s |  | server | How long the status stays, in place of the duration of the status |
 | `time` | a time from 17ms to 3600s |  | server | How long a wait takes |
 | `progress_text` | 1 to 47 printable ASCII characters |  | server | The user sees a bar with this text while the wait runs |
 | `end_condition` | a condition such as on_foot or self.ammo>0 |  | server | The wait also ends when this is true |
 | `cancel_events` | one or more of use, use_release, use2, use2_release, fire, load, unload, pickup, drop, equip, unequip, land, attach, detach, store, retrieve, open, close, locked, ring, dial, damage, destroy, hurt, move or death |  | server | What stops the wait: something that happens to the user or to the item. Then next does not run |
 | `cancel_action` | action name, mod:name, overrosa:name or none |  | server | The action that runs when the wait stops |
 | `cancel_effect` | effect name, mod:name, overrosa:name or none |  | server | What the players see and hear when the wait stops |
+
+## type=status
+
+Something that a player has for a time: a poison, a burn or a boost.
+
+| Key | Value | Standard | Side | What it does |
+| --- | --- | --- | --- | --- |
+| `title` | 1 to 31 printable ASCII characters |  | both | The name that the player sees. With no key it is the name of the section |
+| `icon` | a file name with no space, folder or extension |  | both | The picture that the player sees |
+| `duration` | a time from 17ms to 3600s |  | server | How long it stays. With no key it stays until something takes it away |
+| `stacking` | refresh, extend or ignore | refresh | server | What a second dose does: the longer time counts (refresh), the times add up (extend), or nothing (ignore) |
+| `max_duration` | a time from 17ms to 3600s |  | server | The longest time that stacking=extend can reach |
+| `tick_delay` | a time from 17ms to 3600s | 1s | server | The time between two ticks: tick_action and tick_effect |
+| `walk_scale` | a number from 0 to 10 (open) | 1 | server | The speed on foot. 1 is normal |
+| `run_scale` | a number from 0 to 10 (open) | 1 | server | The speed of a run. With no key it is walk_scale |
+| `jump_scale` | a number from 0 to 10 (open) | 1 | server | The speed of a jump. 1 is normal, and 0 is no jump |
+| `damage_scale` | a number from 0 to 10 (open) | 1 | server | The damage that the player receives. 1 is normal, and 0 is none |
+| `damage_scale.head` | a number from 0 to 10 (open) |  | server | The damage of a hit on the head, in place of damage_scale |
+| `damage_scale.torso` | a number from 0 to 10 (open) |  | server | The damage of a hit on the torso |
+| `damage_scale.arm` | a number from 0 to 10 (open) |  | server | The damage of a hit on an arm |
+| `damage_scale.leg` | a number from 0 to 10 (open) |  | server | The damage of a hit on a leg |
+| `screen_color` | four numbers from 0 to 1: red, green, blue, alpha |  | both | A color over the screen of the player: red, green, blue, alpha |
+| `keep_on_death` | yes or no | no | server | The player keeps it after a death |
+| `<event>_effect` | effect name, mod:name, overrosa:name or none |  | both | The effect that starts when the event happens |
+| `<event>_action` | action name, mod:name or none |  | server | The action that runs when the event happens |
 
 ## The names of the game
 

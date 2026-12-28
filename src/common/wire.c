@@ -59,6 +59,7 @@ size_t wire_core_size(int type)
     case WIRE_TYPE_WORLD: return WIRE_WORLD_SIZE;
     case WIRE_TYPE_MARKER: return WIRE_MARKER_SIZE;
     case WIRE_TYPE_TAG: return WIRE_TAG_SIZE;
+    case WIRE_TYPE_STATUS: return WIRE_STATUS_SIZE;
     case WIRE_TYPE_TEXT: return WIRE_TEXT_SIZE;
     case WIRE_TYPE_TAG_SHOW: return WIRE_TAG_SHOW_SIZE;
     case WIRE_TYPE_APPEARANCE: return WIRE_APPEARANCE_SIZE;
@@ -269,6 +270,10 @@ int wire_state_info(const uint8_t *packet, size_t length, WireStateKey *key, uns
     case WIRE_TYPE_TAG:
         key->index = get16(packet + 6);
         *tenths = get16(packet + 10);
+        return 1;
+    case WIRE_TYPE_STATUS:
+        key->index = packet[5];
+        *tenths = get16(packet + 8);
         return 1;
     case WIRE_TYPE_TAG_SHOW:
         key->index = get16(packet + 5);
@@ -882,6 +887,41 @@ int wire_marker_read(const uint8_t *packet, size_t length, WireMarker *marker)
     if (!get_floats(packet + 9, read.place, 3) || !get_text(packet, length, WIRE_MARKER_SIZE, read.text, sizeof read.text) || !marker_ok(&read))
         return 0;
     *marker = read;
+    return 1;
+}
+
+/* status: slot (1), status (2), tenths (2) */
+
+static int status_ok(const WireStatus *status)
+{
+    return status->slot < WIRE_STATUS_SLOTS && status->tenths <= WIRE_SCENE_TENTHS_MAX && (status->status != 0 || status->tenths == 0);
+}
+
+size_t wire_status_write(uint8_t *out, size_t room, const WireStatus *status)
+{
+    if (room < WIRE_STATUS_SIZE || !status_ok(status))
+        return 0;
+    put_header(out, WIRE_TYPE_STATUS);
+    out[5] = status->slot;
+    put16(out + 6, status->status);
+    put16(out + 8, status->tenths);
+    return WIRE_STATUS_SIZE;
+}
+
+int wire_status_read(const uint8_t *packet, size_t length, WireStatus *status)
+{
+    WireStatus read;
+
+    memset(status, 0, sizeof *status);
+    if (!packet_is(packet, length, WIRE_TYPE_STATUS, WIRE_STATUS_SIZE))
+        return 0;
+    memset(&read, 0, sizeof read);
+    read.slot = packet[5];
+    read.status = get16(packet + 6);
+    read.tenths = get16(packet + 8);
+    if (!status_ok(&read))
+        return 0;
+    *status = read;
     return 1;
 }
 

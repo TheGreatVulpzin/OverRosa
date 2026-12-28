@@ -1,0 +1,47 @@
+# The statuses of examples/statuses in the Demo.
+# The capture poison shows one status. In two, the poison is under the adrenaline and has the color. In cured, the antidote took the poison away.
+# Turn the mod on, and run:
+#   python -I tools/pack_mod.py examples/statuses work/status_files/overrosa/mods
+#   write the line demo.statuses in work/status_files/overrosa/mods/active.txt
+#   python -I tools/smoke_script.py tools/smoke/statuses.txt --game work/orig_game --files work/status_files
+
+click Demo
+wait 60
+teleport 6 0 0
+wait 40
+look 90 0
+give demo.statuses:antidote 0
+wait 60
+keys fire 4
+wait 20
+shot not_sick
+give demo.statuses:poison_syringe 0
+wait 60
+shot hand
+freecam 90 1.2 0.2
+wait 5
+shot hand_side
+view first
+keys r 4
+wait 20
+shot poison
+wait 240
+shot poison_later
+give demo.statuses:adrenaline_syringe 0
+wait 60
+keys fire 4
+wait 20
+shot two
+give demo.statuses:tracker 0
+wait 60
+keys fire 4
+wait 20
+shot three
+give demo.statuses:antidote 0
+wait 60
+keys fire 4
+wait 20
+shot cured
+wait 760
+shot tired
+leave

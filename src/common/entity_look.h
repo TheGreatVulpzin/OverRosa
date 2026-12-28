@@ -1,4 +1,4 @@
-/* The events and the points of a thing of a mod: a gun, a magazine, and later a car or a body.
+/* The events and the points of a thing of a mod: a gun, a magazine, a prop, a status, and later a car or a body.
  *
  * A record of any type can have three families of keys, and each family takes any name:
  *   <event>_effect=<effect>   what shows and sounds when the event happens (effect_records.h)
@@ -52,7 +52,11 @@ typedef enum EntityEvent {
     EVENT_HIT_METAL,
     EVENT_HIT_VEHICLE,
     EVENT_EXPIRE,
-    ENTITY_EVENT_COUNT
+    /* A status of a player. */
+    EVENT_START,
+    EVENT_TICK,
+    EVENT_END,
+    ENTITY_EVENT_COUNT /* at most 32, because EVENT_BIT has 32 bits */
 } EntityEvent;
 
 #define ITEM_EVENT_COUNT EVENT_DAMAGE
@@ -62,7 +66,8 @@ typedef enum EntityEvent {
 #define ITEM_EVENTS (EVENT_BIT(EVENT_EXPIRE) - 1u - EVENT_BIT(EVENT_DAMAGE) - EVENT_BIT(EVENT_DESTROY))
 #define PROP_EVENTS (EVENT_BIT(EVENT_USE) | EVENT_BIT(EVENT_STORE) | EVENT_BIT(EVENT_RETRIEVE) | EVENT_BIT(EVENT_OPEN) | EVENT_BIT(EVENT_CLOSE) | \
                      EVENT_BIT(EVENT_LOCKED) | EVENT_BIT(EVENT_DAMAGE) | EVENT_BIT(EVENT_DESTROY))
-#define BULLET_EVENTS (EVENT_BIT(ENTITY_EVENT_COUNT) - EVENT_BIT(EVENT_HIT))
+#define BULLET_EVENTS (EVENT_BIT(EVENT_START) - EVENT_BIT(EVENT_HIT))
+#define STATUS_EVENTS (EVENT_BIT(EVENT_START) | EVENT_BIT(EVENT_TICK) | EVENT_BIT(EVENT_END))
 
 const char *entity_event_name(EntityEvent event);
 int entity_event_find(const char *name); /* or -1 */

@@ -505,7 +505,7 @@ void mod_key_expected(const ModKey *key, char *out, size_t size)
             snprintf(out + used, size - used, " or %sname", MOD_GAME_PREFIX);
         break;
     case MOD_KEY_NAME:
-        snprintf(out, size, "%s name, mod:name, overrosa:name or none", what);
+        snprintf(out, size, key->target == MOD_TARGET_STATUS ? "%s name, mod:name or none" : "%s name, mod:name, overrosa:name or none", what);
         break;
     case MOD_KEY_NAMES:
         if (key->words != NULL)

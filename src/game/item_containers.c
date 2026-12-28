@@ -12,6 +12,7 @@
 #include "prop_mods.h"
 #include "props.h"
 #include "sr_runtime.h"
+#include "statuses.h"
 
 #define TYPES CONTENT_ITEM_TYPES_WIRE
 /* The game sends Item.phone_line in 2 bits, and a phone uses the first one only. */
@@ -73,6 +74,7 @@ static void read_container(Container *c, const ModContainer *r, const char *mod)
     read_list(c->accepts, r->accepts, mod);
     read_list(c->rejects, r->rejects, mod);
     condition_read(r->condition, &c->condition, NULL, 0);
+    condition_find_names(&c->condition, mod, status_find);
     c->max_mass = r->max_mass;
     c->max_item_length = r->max_item_length;
     c->nesting = r->nesting;

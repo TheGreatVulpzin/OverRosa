@@ -85,6 +85,10 @@ common/prop_records.c
 common/prop_records.h
 common/sha256.c
 common/sha256.h
+common/status_catalog.c
+common/status_catalog.h
+common/status_records.c
+common/status_records.h
 common/utf8.c
 common/utf8.h
 common/vehicle_catalog.c

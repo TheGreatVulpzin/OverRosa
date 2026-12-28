@@ -21,6 +21,8 @@ void scene_appearance(const WireAppearance *appearance, const SceneStamp *stamp)
 void scene_camera(const WireCamera *camera);
 void scene_world(const WireWorld *world);
 void scene_marker(const WireMarker *marker);
+/* A status of the player. The record of the status says what the player sees. */
+void scene_status(const WireStatus *status);
 void scene_tag(const WireTag *tag, const SceneStamp *stamp);
 /* A show changes only the slots that have no newer show, so a late packet changes nothing. A tag that is older than the show keeps the show. */
 void scene_tag_show(const WireTagShow *show, const SceneStamp *stamp);
@@ -57,7 +59,7 @@ int scene_sky_tilt(float *tilt);
 int scene_sky_ambient(float color[3]);
 int scene_sky_far(float *distance);
 
-/* Draw the tint, the fade and the markers on the 2D layer. */
+/* Draw the tint, the fade, the markers and the statuses on the 2D layer. */
 void scene_draw(void);
 
 /* Draw the tags and the textured particles in the world. Call it in the color pass, after the name tags of the game, with
@@ -73,6 +75,7 @@ typedef struct SceneStats {
     uint32_t tints;
     uint32_t skies;
     uint32_t markers;
+    uint32_t statuses;
     uint32_t tags;
     uint32_t tag_shows;
     uint32_t appearances;
@@ -80,6 +83,7 @@ typedef struct SceneStats {
     int looks_active;
     int appearances_active;
     int markers_active;
+    int statuses_active;
     int tags_active;
     int hold_active;
     int shake_active;

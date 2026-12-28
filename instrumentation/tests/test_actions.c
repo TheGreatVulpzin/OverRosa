@@ -19,6 +19,7 @@
 #include "items.h"
 #include "object_types.h"
 #include "sr_os.h"
+#include "statuses.h"
 #include "vectors.h"
 #include "vehicle_mods.h"
 
@@ -70,6 +71,20 @@ static void show_progress(int player, const char *text, int ticks)
         bars++;
     else
         bars_gone++;
+}
+
+static int status_calls, status_now[STATUS_SLOTS], status_time[STATUS_SLOTS], status_fails;
+
+static int show_status(int player, int slot, int status, int time)
+{
+    status_calls++;
+    if (status_fails)
+        return 0;
+    if (player == 0) {
+        status_now[slot] = status;
+        status_time[slot] = time;
+    }
+    return 1;
 }
 
 /* ---- the mod and the scene ---- */
@@ -428,9 +443,128 @@ static void test_chains(void)
     check("a client runs no action", sr_players[0].money == 1016);
 }
 
+/* ---- the statuses ---- */
+
+#define ON_USER "[give]\ntype=action\naction=add_status\nstatus=poison\nfail_action=no\n[no]\ntype=action\naction=message\nmessage=No\n"
+
+static void test_statuses(void)
+{
+    int poison;
+
+    load("[vial]\ntype=item\n" THING "use_action=give\nuse2_action=cure\n" ON_USER
+         "[cure]\ntype=action\naction=remove_status\nstatus=poison\ncondition=status.poison\nfail_action=no\n"
+         "[poison]\ntype=status\nduration=100\ntick_delay=20\nstart_effect=overrosa:smoke\ntick_action=hurt\nend_action=told\n"
+         "[hurt]\ntype=action\naction=damage\ndamage=5\n[told]\ntype=action\naction=message\nmessage=Over\n");
+    poison = status_find("act", "poison");
+    check("a status has its number", poison == 1 && status_find("act", "nothing") == STATUS_NONE && status_find("other", "act:poison") == poison);
+    scene(type_of("vial"));
+    ticks(1, 2);
+    ticks(1, 0);
+    check("a condition with a status that the player does not have", messages == 1 && strcmp(last_text, "No") == 0);
+    press();
+    check("a status starts with its effect", human_has_status(0, poison) && !human_has_status(1, poison) && effects == 1 && last_effect.follow == ACTION_AT_HUMAN);
+    check("the player sees the status and its time", status_now[0] == poison && status_time[0] > 95 && status_time[0] <= 100);
+    ticks(60, 0);
+    check("a tick with no target hurts the player that has it", sr_humans[0].health == 85 && sr_humans[1].health == 100);
+    ticks(60, 0);
+    check("the last tick, and then the end", sr_humans[0].health == 75 && !human_has_status(0, poison) && messages == 2 && strcmp(last_text, "Over") == 0);
+    check("the status leaves the screen", status_now[0] == STATUS_NONE);
+    press();
+    ticks(10, 0);
+    ticks(1, 2);
+    ticks(2, 0);
+    check("an action takes the status away, and its end comes", !human_has_status(0, poison) && messages == 3 && sr_humans[0].health == 75);
+    /* A second dose starts the time again. */
+    press();
+    ticks(60, 0);
+    press();
+    ticks(60, 0);
+    check("a second dose with refresh", human_has_status(0, poison) && effects == 3);
+    ticks(60, 0);
+    check("and its end", !human_has_status(0, poison));
+    status_fails = 1;
+    status_calls = 0;
+    press();
+    ticks(50, 0);
+    check("a packet that does not go out comes again, but not in each tick", status_calls == 1);
+    status_fails = 0;
+    ticks(20, 0);
+    check("and then it goes out", status_now[0] == poison && status_time[0] < 60);
+}
+
+static void test_status_changes(void)
+{
+    const StatusScales *scales;
+    int i;
+
+    load("[slow]\ntype=status\nduration=100\nstacking=extend\nmax_duration=250\nwalk_scale=0.5\njump_scale=0\ndamage_scale=2\ndamage_scale.head=0\n"
+         "[fast]\ntype=status\nstacking=ignore\nrun_scale=4\n[wild]\ntype=status\nrun_scale=10\n[plain]\ntype=status\n");
+    scene(-1);
+    check("no status, no change", human_status_scales(&sr_humans[0]) == NULL && human_status_damage(&sr_humans[0], 7, PART_HEAD) == 7);
+    human_status_add(0, 4, 0);
+    check("a status with no scale changes nothing", human_status_scales(&sr_humans[0]) == NULL);
+    check("a status starts", human_status_add(0, 1, 0) == 1 && human_status_add(0, 2, 0) == 1 && human_status_add(0, 99, 0) == 0 && human_status_add(-1, 1, 0) == 0);
+    scales = human_status_scales(&sr_humans[0]);
+    check("the scales of two statuses", scales != NULL && scales->walk == 0.5f && scales->run == 2.0f && scales->jump == 0.0f);
+    check("the damage of each part", human_status_damage(&sr_humans[0], 7, PART_HEAD) == 0 && human_status_damage(&sr_humans[0], 7, PART_LEG) == 14 &&
+                                         human_status_damage(&sr_humans[0], 120, PART_COUNT) == 240);
+    human_status_add(0, 3, 0);
+    check("the scales have a limit", human_status_scales(&sr_humans[0])->run == 10.0f);
+    check("a second dose with ignore changes nothing", human_status_add(0, 2, 0) == 0);
+    check("a second dose adds up to the limit", human_status_add(0, 1, 0) == 1 && human_status_add(0, 1, 0) == 1 && human_status_add(0, 1, 0) == 0);
+    for (i = 0; i < 249; i++)
+        ticks(1, 0);
+    check("the time of the limit", human_has_status(0, 1));
+    ticks(1, 0);
+    check("and its end", !human_has_status(0, 1) && human_has_status(0, 2) && human_status_scales(&sr_humans[0])->walk == 1.0f);
+    check("a status with no end shows no time", status_now[1] == 0 && status_now[2] == 2 && status_time[2] == 0);
+    human_status_add(0, 1, 600);
+    ticks(1, 0);
+    status_time[1] = 0;
+    ticks(300, 0);
+    check("the time goes out again", status_time[1] > 0 && status_time[1] < 600);
+    status_calls = 0;
+    ticks(290, 0);
+    check("and not often", status_calls <= 1);
+}
+
+static void test_status_death(void)
+{
+    load("[ill]\ntype=status\nend_action=told\n[mark]\ntype=status\nkeep_on_death=yes\nduration=500\n[told]\ntype=action\naction=message\nmessage=Over\n");
+    scene(-1);
+    human_status_add(0, 1, 0);
+    human_status_add(0, 2, 0);
+    ticks(1, 0);
+    sr_humans[0].health = 0;
+    ticks(1, 0);
+    check("a death ends a status with its event", !human_has_status(0, 1) && human_has_status(0, 2) && messages == 1);
+    check("a dead player gets no status", human_status_add(0, 1, 0) == 0);
+    /* The player leaves the body and gets a new one. */
+    sr_humans[0].player_id = -1;
+    sr_players[0].human_id = -1;
+    ticks(3, 0);
+    check("the body has it no more", !human_has_status(0, 2));
+    place_human(2, 14.0f);
+    sr_humans[2].player_id = 0;
+    sr_players[2].active = 0;
+    sr_players[0].human_id = 2;
+    ticks(1, 0);
+    check("the next human of the player has it", human_has_status(2, 2) && messages == 1);
+    ticks(500, 0);
+    check("its time went on", !human_has_status(2, 2));
+    human_status_add(2, 1, 0);
+    statuses_human_created(2);
+    check("a new human at the same index has none", !human_has_status(2, 1));
+    human_status_add(2, 1, 0);
+    sr_game.round_number++;
+    ticks(1, 0);
+    check("a new round ends each status", !human_has_status(2, 1) && messages == 1);
+    sr_humans[2].active = 0;
+}
+
 int main(void)
 {
-    static const ActionOutput output = {show_effect, show_message, show_progress};
+    static const ActionOutput output = {show_effect, show_message, show_progress, show_status};
 
     if (!sv_record_memory_init())
         return 1;
@@ -457,6 +591,9 @@ int main(void)
     test_bullets();
     test_things();
     test_chains();
+    test_statuses();
+    test_status_changes();
+    test_status_death();
     printf("%d failures\n", failures);
     return failures != 0;
 }

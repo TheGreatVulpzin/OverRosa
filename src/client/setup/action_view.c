@@ -54,9 +54,20 @@ static void show_progress(int player, const char *text, int ticks)
     game_packets_widget(&widget);
 }
 
+static int show_status(int player, int slot, int status, int ticks)
+{
+    const WireStatus shown = {(uint8_t)slot, (uint16_t)status, (uint16_t)action_show_tenths(ticks)};
+
+    /* The view can go to the player later, so the call must come again. */
+    if (player != cl_data_audio_camera.player)
+        return 0;
+    scene_status(&shown);
+    return 1;
+}
+
 void action_view_install(void)
 {
-    static const ActionOutput output = {show_effect, show_message, show_progress};
+    static const ActionOutput output = {show_effect, show_message, show_progress, show_status};
 
     actions_set_output(&output);
 }

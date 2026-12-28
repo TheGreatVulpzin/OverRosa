@@ -10,6 +10,7 @@ static const char *const event_names[ENTITY_EVENT_COUNT] = {
     "use", "use_release", "use2", "use2_release", "fire", "load", "unload", "pickup", "drop", "equip", "unequip", "land", "attach", "detach",
     "store", "retrieve", "open", "close", "locked", "ring", "dial", "damage", "destroy",
     "hit", "hit_wall", "hit_body", "hit_metal", "hit_vehicle", "expire",
+    "start", "tick", "end",
 };
 
 const char *entity_event_name(EntityEvent event)

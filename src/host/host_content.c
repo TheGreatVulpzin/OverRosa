@@ -1,4 +1,4 @@
-/* The type numbers of the items, the vehicles and the props of the mods of a host. See host_content.h. */
+/* The numbers of the items, the vehicles, the props and the statuses of the mods of a host. See host_content.h. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -6,12 +6,14 @@
 #include "host_content.h"
 #include "item_catalog.h"
 #include "prop_catalog.h"
+#include "status_catalog.h"
 #include "vehicle_catalog.h"
 
 struct HostContent {
     ItemCatalog items;
     VehicleCatalog vehicles;
     PropCatalog props;
+    StatusCatalog statuses;
 };
 
 HostContent *host_content_build(const HostCatalog *catalog)
@@ -29,6 +31,7 @@ HostContent *host_content_build(const HostCatalog *catalog)
         item_catalog_build(&content->items, text->bytes, text->length);
         vehicle_catalog_build(&content->vehicles, text->bytes, text->length);
         prop_catalog_build(&content->props, text->bytes, text->length);
+        status_catalog_build(&content->statuses, text->bytes, text->length);
     }
     return content;
 }
@@ -77,6 +80,17 @@ int host_content_prop(const HostContent *content, const char *key)
     return prop_catalog_find(&content->props, mod, name);
 }
 
+int host_content_status(const HostContent *content, const char *key)
+{
+    char mod[MOD_NAME_SIZE], name[MOD_NAME_SIZE];
+    int number;
+
+    if (content == NULL || !split_key(key, mod, name, sizeof mod))
+        return -1;
+    number = status_catalog_resolve(&content->statuses, mod, name);
+    return number != STATUS_NONE ? number : -1;
+}
+
 int host_content_item_count(const HostContent *content)
 {
     return content != NULL ? content->items.count : 0;
@@ -90,6 +104,11 @@ int host_content_vehicle_count(const HostContent *content)
 int host_content_prop_count(const HostContent *content)
 {
     return content != NULL ? content->props.count : 0;
+}
+
+int host_content_status_count(const HostContent *content)
+{
+    return content != NULL ? content->statuses.count : 0;
 }
 
 void host_content_free(HostContent *content)

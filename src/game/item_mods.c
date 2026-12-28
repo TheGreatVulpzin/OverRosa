@@ -22,6 +22,7 @@
 #include "item_parts.h"
 #include "mod_files.h"
 #include "sr_runtime.h"
+#include "statuses.h"
 
 #define RECOIL_SCALE 0.25
 #define RELOAD_REACH 4.0
@@ -229,6 +230,8 @@ int item_mods_reload(void)
     for (i = 0; i < CONTENT_ITEM_TYPES_BASE + previous; i++)
         gun_rules_set(i, NULL);
     applied = 0;
+    /* The condition of a container can name a status. */
+    statuses_reload();
     text = mod_files_records(&length);
     load_bullets(text, length);
     item_catalog_build(&catalog, text, length);

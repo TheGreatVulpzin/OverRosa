@@ -374,6 +374,17 @@ static void test_conditions(void)
     check("a comparison with no sense", has(&resolved->issues, "[d] if_option: invalid value") && has(&resolved->issues, "[e] if_option: invalid value"));
 }
 
+/* The name of a status in a condition is one of the mod that wrote the condition. */
+static void test_condition_names(void)
+{
+    clear();
+    add("id=a\nversion=1.0\n", "[cure]\ntype=action\naction=heal\namount=1\n[mine]\ntype=action\naction=heal\namount=1\ncondition=status.burn\n");
+    add("id=b\nversion=1.0\n", "[p]\ntype=patch\npatch=a:cure\ncondition=bleeding|! target.Status.burn, status.a:wet, health<50\n");
+    run();
+    check("a condition from another mod names its own status", clean() && is("a", "cure", "condition", "bleeding|! target.Status.b:burn, status.a:wet, health<50"));
+    check("a condition of the same mod keeps its text", is("a", "mine", "condition", "status.burn"));
+}
+
 /* ---- mod.ini ---- */
 
 static char told[MODS][MESSAGE_SIZE];
@@ -464,6 +475,7 @@ int main(void)
     test_game();
     test_groups();
     test_conditions();
+    test_condition_names();
     test_order();
     test_package();
     mod_resolved_free(resolved);

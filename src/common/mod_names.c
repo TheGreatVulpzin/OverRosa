@@ -47,6 +47,7 @@ static const Target targets[MOD_TARGET_COUNT] = {
     [MOD_TARGET_SHOP] = {"shop", LIST(shops)},
     [MOD_TARGET_ACTION] = {"action", NULL, 0},
     [MOD_TARGET_PROP] = {"prop", NULL, 0},
+    [MOD_TARGET_STATUS] = {"status", NULL, 0},
     [MOD_TARGET_ENTITY] = {"entity", NULL, 0},
 };
 

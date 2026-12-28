@@ -217,6 +217,26 @@ A thing of the world that is no vehicle and no item: a crate, a table, a door, a
 | `min_angle`, `max_angle` | degrees | The limits of a hinge |
 | `model`, `texture` | name | The look of a rope |
 
+### `type=status`
+
+A change of a player for some time: a poison, a burn, an adrenaline or a slower walk. An action gives it (`action=add_status`) and takes it away (`action=remove_status`).
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `title` | text | The name that the player sees |
+| `icon` | texture | The picture that the player sees at the bottom left, above the health |
+| `duration` | time, up to 1 hour | How long it stays. Without the key it stays until something takes it away |
+| `stacking` | refresh, extend, ignore | What a second dose does. `refresh`: the longer time counts (the default). `extend`: the times add up. `ignore`: nothing |
+| `max_duration` | time | The longest time that `extend` can reach |
+| `walk_scale`, `run_scale` | 0..10 | The speed on foot and of a run. Without `run_scale` it is `walk_scale` |
+| `jump_scale` | 0..10 | The speed of a jump. 0 is no jump |
+| `damage_scale`, `damage_scale.<part>` | 0..10 | The damage that the player receives. A part is `head`, `torso`, `arm` or `leg`, and its key counts in place of `damage_scale`. It does not change the bleeding |
+| `tick_delay` | time | The time between two events `tick`. The default is 1 s |
+| `screen_color` | 4 numbers, 0..1 | A color over the screen: red, green, blue, alpha |
+| `keep_on_death` | yes, no | The player keeps it after a death. A new round takes each status away |
+
+A player has up to 16 statuses. The scales of all of them multiply, up to 10.
+
 ### `type=action`
 
 Section 5 of `docs/mod-design.md` has the rules. These keys work with each action.
@@ -262,6 +282,8 @@ Section 5 of `docs/mod-design.md` has the rules. These keys work with each actio
 | `teleport` | `destination` | Moves the target |
 | `message` | none | Shows only the `message` |
 | `freeze` | `time` | The target cannot move |
+| `add_status` | `status`, `duration` | Gives a status to a player. `duration` counts in place of the time of the status |
+| `remove_status` | `status` | Takes a status away from a player. It fails when the player does not have it |
 | `attach` | `mount`, `entity` | Puts self on a mount of the target. With `entity` it is a new item. For a player it is the thing in the hands |
 | `attach` | `joint` | With no `mount`, fixes self to the thing that it hit. Not built |
 | `detach` | `mount` | Gives an attachment back: to an empty hand, or to the ground. With no `target` it is a mount of self |
@@ -290,6 +312,8 @@ Section 5 of `docs/mod-design.md` has the rules. These keys work with each actio
 | `seat` | name of a seat | The user sits here after the spawn |
 | `team` | name | The team of the new thing |
 | `time` | time | How long |
+| `status` | name | The status that it gives or takes away |
+| `duration` | time | How long the status stays |
 | `progress_text` | text | The user sees a bar with this text while the wait runs |
 | `end_condition` | condition | Ends the wait |
 | `cancel_events` | list of events | Stops the wait. `next` does not run |
@@ -1030,6 +1054,7 @@ Each event gives two keys: `<event>_effect` and `<event>_action`.
 | `body` | `spawn`, `attack`, `move`, `step`, `jump`, `land`, `hurt`, `heal`, `death` |
 | `npc` | `use`, `spawn`, `attack`, `move`, `step`, `jump`, `land`, `hurt`, `heal`, `death` |
 | `bullet` | `hit`, `hit_wall`, `hit_body`, `hit_metal`, `hit_vehicle`, `expire` |
+| `status` | `start`, `tick`, `end` |
 | `zone` | `enter`, `leave` |
 | `fluid` | `enter`, `leave` |
 | `shop` | `enter`, `leave`, `open`, `select`, `buy`, `refuse`, `close` |
@@ -1039,7 +1064,7 @@ Each event gives two keys: `<event>_effect` and `<event>_action`.
 | `mission` | `start`, `win`, `lose` |
 | `material` | `step`, `hit`, `skid`, `break` |
 
-The game plays the events `fire`, `dry_fire`, `load` and `unload` of a gun. The other events of a gun are the ones of an item.
+`use` is the fire button (left-click), and `use2` is the key that loads a magazine (R). The game plays the events `fire`, `dry_fire`, `load` and `unload` of a gun. The other events of a gun are the ones of an item.
 
 ## 6. States
 
@@ -1063,6 +1088,7 @@ A condition writes the name alone (`value.wave>=3`). A text writes it with brack
 | `option.<name>` | An option of the mod |
 | `on_foot`, `in_vehicle`, `driver`, `bleeding`, `dead`, `full_health` | on or off, of the user |
 | `holding`, `vehicle`, `seat`, `zone`, `team`, `tag` | A name, of the user: `holding=knife`, `zone=house_area` |
+| `status.<name>` | on or off, of the user: the status is there. `status.<mod>:<name>` is a status of another mod |
 | `health`, `money`, `ammo`, `speed` | A number, of the user |
 | `self.empty`, `self.full`, `self.mass` | Of an item. Empty is no round, no magazine and nothing in it. The mass counts all that it holds |
 | `target.<name>`, `self.<name>`, `other.<name>` | The same names, of another thing: `target.tag=dog`, `self.speed>=6m/s` |

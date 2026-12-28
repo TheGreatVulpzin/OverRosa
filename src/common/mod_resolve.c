@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "mod_condition.h"
 #include "mod_lines.h"
 #include "mod_parts.h"
 
@@ -436,9 +437,12 @@ static int check_value(const ModType *type, const Entry *e, int unsafe, int may_
 static const char *value_for(Work *w, const ModKey *row, const char *value, int from, int to)
 {
     const char *at = value;
-    char one[MOD_REF_SIZE], full[MOD_REF_SIZE * 2];
+    char one[MOD_REF_SIZE], full[MOD_REF_SIZE * 2], condition[CONDITION_SIZE * 2];
     Text out = {0};
 
+    /* A condition that gets too long keeps its text, and the reader tells about a name that leads to nothing. */
+    if (from != to && row != NULL && row->read == condition_read_key)
+        return condition_add_mod(value, mod_id(w, from), condition, sizeof condition) ? keep(w, condition) : value;
     if (from == to || row == NULL || row->target == MOD_TARGET_NONE || is_none(value))
         return value;
     while (mod_list_next(&at, one, sizeof one)) {
@@ -553,7 +557,7 @@ static int option_true(const ModPackage *package, const char *text, char *why, s
 }
 
 /* A condition: commas are "and", and | is "or" inside one part. */
-static int condition_true(const ModPackage *package, const char *value, char *why, size_t why_size)
+static int section_wanted(const ModPackage *package, const char *value, char *why, size_t why_size)
 {
     const char *at = value;
     char part[MOD_REF_SIZE];
@@ -602,7 +606,7 @@ static int read_condition(Work *w, Section *s, const Entry *e, int *on)
             }
         }
     } else if (mod_name_equal(e->key, "if_option")) {
-        result = condition_true(s->mod != GAME ? w->input->packages[s->mod] : NULL, e->value, why, sizeof why);
+        result = section_wanted(s->mod != GAME ? w->input->packages[s->mod] : NULL, e->value, why, sizeof why);
     } else {
         return 0;
     }

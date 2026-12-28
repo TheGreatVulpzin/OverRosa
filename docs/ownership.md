@@ -104,6 +104,10 @@ Made by `tools/svs_manifest.py`. Do not edit by hand. A shared file changes only
 - `src/common/prop_records.h`
 - `src/common/sha256.c`
 - `src/common/sha256.h`
+- `src/common/status_catalog.c`
+- `src/common/status_catalog.h`
+- `src/common/status_records.c`
+- `src/common/status_records.h`
 - `src/common/utf8.c`
 - `src/common/utf8.h`
 - `src/common/vehicle_catalog.c`

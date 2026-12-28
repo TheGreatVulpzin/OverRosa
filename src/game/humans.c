@@ -19,6 +19,7 @@
 #include "rigid.h"
 #include "sr_math.h"
 #include "sr_runtime.h"
+#include "statuses.h"
 #include "vectors.h"
 
 /* Game globals. */
@@ -500,6 +501,7 @@ static int human_stand(Human *hu, vec3 *floor_vel)
 {
   Bone *b0 = &hu->bones[0];
   const vec3 *r1 = &b0->rot[1];
+  const StatusScales *scales = human_status_scales(hu);
   vec3 pos, vel, rel;
   float inv, a, dot, push;
   int n, standing;
@@ -536,10 +538,14 @@ static int human_stand(Human *hu, vec3 *floor_vel)
   }
   standing = 1;
   hu->on_ground = 1;
-  if ((hu->input_buttons & 4) != 0 && (hu->input_buttons_prev & 4) == 0) {
+  if ((hu->input_buttons & 4) != 0 && (hu->input_buttons_prev & 4) == 0 && (scales == NULL || 0.0f < scales->jump)) {
     standing = 0;
     b0->vel.y = 0.16666667f;
     hu->bones[1].vel.y = 0.16666667f;
+    if (scales != NULL) {
+      b0->vel.y = scales->jump * 0.16666667f;
+      hu->bones[1].vel.y = b0->vel.y;
+    }
   }
   return standing;
 }
@@ -588,7 +594,7 @@ static void human_levelcontacts(Human *hu, int h)
                                            (hu->bones[0].vel.x * hu->bones[0].vel.x +
                                             hu->bones[0].vel.y * hu->bones[0].vel.y)));
     if (0.25 < speed)
-      hu->health = hu->health - 0x78;
+      hu->health = hu->health - human_status_damage(hu, 0x78, PART_COUNT);
   }
 }
 
@@ -599,8 +605,9 @@ static void human_levelcontacts(Human *hu, int h)
 static void human_walk(Human *hu, const vec3 *floor_vel)
 {
   Bone *b0 = &hu->bones[0];
+  const StatusScales *scales = human_status_scales(hu);
   vec3 m[3] = {{1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}}, d;
-  float side, fwd, len, inv, speed, step, f, vz, phase;
+  float side, fwd, len, inv, speed, step, f, vz, phase, scale = 1.0f;
 
   rotateorientation(m, &g_yaxis, hu->axis);
   fwd = -hu->input_axes[3];
@@ -624,6 +631,10 @@ static void human_walk(Human *hu, const vec3 *floor_vel)
     speed = 0.02500000037252903f;
   if ((hu->input_buttons & 8) != 0)
     speed = (float)(speed * 0.625);
+  if (scales != NULL) {
+    scale = hu->move_mode == 0 ? scales->run : scales->walk;
+    speed = speed * scale;
+  }
   d.x = (float)((float)(floor_vel->x + speed * d.x) - b0->vel.x);
   d.z = (float)((float)(floor_vel->z + (float)(speed * d.z)) - b0->vel.z);
   d.y = 0.0f;
@@ -636,6 +647,9 @@ static void human_walk(Human *hu, const vec3 *floor_vel)
     f = 0.0f;
   }
   f = (float)((float)((float)((f * 0.125 + 0.125) / 60.0) * 1.25) * hu->body_strength);
+  /* The usual push of the legs is only enough for the usual run. */
+  if (1.0f < scale)
+    f = f * scale;
   if (f < step) {
     f = (float)(f / step);
     d.x = f * d.x;
@@ -728,7 +742,7 @@ static void human_objectcontacts(Human *hu, int h)
       s = (float)(g_intersect.normal[2] * rel.z + (rel.y * g_intersect.normal[1] + g_intersect.normal[0] * rel.x));
       if (!(0.1666666716337204 < s))
         continue;
-      hu->health = hu->health - 0x78;
+      hu->health = hu->health - human_status_damage(hu, 0x78, PART_COUNT);
       if ((uint32_t)(hu->health + 0x77) < 0x78) {
         createevent_sound(g_soundlist.humanhit, &hu->pos, 1.0f, 0.5f);
         if (hu->player_id != -1 && sr_players[hu->player_id].team == 7 && 0 < hu->protect_timer && ob->driver != -1)

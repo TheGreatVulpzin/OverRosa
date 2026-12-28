@@ -7,6 +7,7 @@
 
 #include "action_records.h"
 #include "entity_look.h"
+#include "mod_condition.h"
 #include "mod_message.h"
 
 #ifdef _WIN32
@@ -225,6 +226,18 @@ static void check_changes(const Check *check, const ModKey *key, const ModChange
     }
 }
 
+/* The names of the statuses in a condition. */
+static void check_condition(const Check *check, const char *key, const char *text)
+{
+    Condition condition;
+    int i;
+
+    condition_read(text, &condition, NULL, 0);
+    for (i = 0; i < condition.count; i++)
+        if (condition.terms[i].value == CONDITION_STATUS)
+            check_name(check, key, MOD_TARGET_STATUS, condition.names + condition.terms[i].name);
+}
+
 /* Every key of a record that names a file or a thing. */
 static void check_record(const Check *check, const ModType *type, const char *record)
 {
@@ -240,6 +253,8 @@ static void check_record(const Check *check, const ModType *type, const char *re
 
         if (key->read == entity_look_read_event || key->read == entity_look_read_action)
             check_look(check, (const EntityLook *)(const void *)field, key->read == entity_look_read_action);
+        else if (key->read == condition_read_key)
+            check_condition(check, key->name, field);
         else if (key->kind == MOD_KEY_CHANGE)
             check_changes(check, key, (const ModChanges *)(const void *)field);
         else if (key->list != NULL) {

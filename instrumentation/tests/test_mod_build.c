@@ -10,6 +10,7 @@
 #include "item_catalog.h"
 #include "records_help.h"
 #include "prop_catalog.h"
+#include "status_catalog.h"
 #include "vehicle_catalog.h"
 
 static int failures, checks;
@@ -156,6 +157,46 @@ static void test_wrong_props(void)
         const ModBuild *build;
 
         snprintf(text, sizeof text, "[thing]\ntype=prop\n%s", wrong[i][0]);
+        texts[0] = text;
+        build = records_build(two, 2, read_text, NULL);
+        check(wrong[i][1], build->issues.count == 1 && has(&build->issues, wrong[i][1]));
+    }
+}
+
+/* A client reads what a status shows, and the reader says what is wrong with one. */
+static void test_statuses(void)
+{
+    static const char *const wrong[][2] = {
+        {"max_duration=9s\n", "max_duration: requires stacking=extend"},
+        {"duration=9s\nstacking=extend\nmax_duration=5s\n", "max_duration: must not be below duration"},
+        {"screen_color=1,0,0\n", "screen_color: invalid value \"1,0,0\", expected four numbers from 0 to 1"},
+        {"screen_color=1,0,0,2\n", "screen_color: invalid value"},
+        {"fire_action=boom\n", "fire"},
+        {"point.top=0,0,0\n", "unknown key \"point.top\""},
+        {"stacking=add\n", "expected refresh, extend or ignore"},
+    };
+    static StatusCatalog statuses;
+    static char text[512];
+    const ModBuild *build;
+    size_t i;
+
+    texts[0] = "[poison]\ntype=status\ntitle=Poisoned\nicon=drop\nduration=20s\nwalk_scale=0.7\nstacking=extend\nmax_duration=1min\nscreen_color=0,1,0,0.2\n"
+               "tick_delay=2s\ntick_action=hurt\ndamage_scale=2\n[hurt]\ntype=action\naction=damage\ndamage=2\ncondition=status.poison\n"
+               "[cure]\ntype=action\naction=remove_status\nstatus=poison\n";
+    texts[1] = "";
+    build = records_build(two, 2, read_text, NULL);
+    check("a status is good", build->count == 3 && build->issues.count == 0);
+    if (build->issues.count > 0)
+        printf("  %s\n", build->issues.items[0]);
+    status_catalog_build(&statuses, build->server.bytes, build->server.length);
+    check("the server has every key", statuses.count == 1 && statuses.entries[0].record.duration == 1200 && statuses.entries[0].record.run_scale == 0.7f &&
+                                          statuses.entries[0].record.damage_part[1] == 2.0f && statuses.entries[0].record.jump_scale == 1.0f);
+    status_catalog_build(&statuses, build->client.bytes, build->client.length);
+    check("a client has the look of a status and no rule", statuses.count == 1 && statuses.issue_count == 0 && statuses.entries[0].record.duration == 0 &&
+                                                               strcmp(statuses.entries[0].record.title, "Poisoned") == 0 &&
+                                                               strcmp(statuses.entries[0].record.icon, "drop") == 0 && statuses.entries[0].record.screen_color[1] == 1.0f);
+    for (i = 0; i < sizeof wrong / sizeof wrong[0]; i++) {
+        snprintf(text, sizeof text, "[thing]\ntype=status\n%s", wrong[i][0]);
         texts[0] = text;
         build = records_build(two, 2, read_text, NULL);
         check(wrong[i][1], build->issues.count == 1 && has(&build->issues, wrong[i][1]));
@@ -483,6 +524,7 @@ int main(void)
     test_parts_on_client();
     test_props_on_client();
     test_wrong_props();
+    test_statuses();
     test_unsafe();
     test_wrong_parts();
     test_rooms();

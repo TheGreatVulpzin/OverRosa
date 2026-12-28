@@ -17,6 +17,15 @@ This file is for the people who take the host module of OverRosa into a server (
 
 ## Changes
 
+### The statuses of a player (2026-12-27)
+
+- A new record type: `type=status`. New files in `src/common`: `status_records.c` and `status_catalog.c`, each with its header. `mod_types.c` and `host_content.c` need them, and `mod_resolve.c` and `host_refs.c` need `mod_condition.c`. A host with the old files refuses a mod with a status.
+- A new state packet: 0x75 (`WireStatus`, `docs/protocol.md`). `host_set_status` with `HostStatus` (`host.h`) makes it for the player that has the status. A status number of 0 takes the slot away. The packet uses the budget of the scene packets.
+- `host_content_status` and `host_content_status_count` (`host_content.h`) give the number of a status. The numbers start at 1.
+- `MOD_TARGET_STATUS` (`mod_names.h`), and the events `start`, `tick` and `end` at the end of `EntityEvent`. The 32 bits of the events are now full.
+- `ConditionGet` (`mod_condition.h`) has a new parameter `number`: the status of `status.<name>`. `condition_find_names` finds the numbers after the read of the records.
+- `ActionOutput` (`actions.h`) has a new function `status`. A game server calls `statuses_tick()` after `actions_tick()`, and `statuses_human_created()` for each new human. These base files call `statuses.h`: `humans.c`, `human_body.c`, `bullet_sim.c` and `item_logic.c`.
+
 ### Props, doors and chests (2026-12-27)
 
 - A new record type: `type=prop`, with the part `door.`. New files in `src/common`: `prop_records.c` and `prop_catalog.c`, each with its header. `mod_types.c` and `host_content.c` need them. A host with the old files refuses a mod with a prop.
