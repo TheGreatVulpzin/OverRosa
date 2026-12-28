@@ -14,16 +14,19 @@ typedef struct StatusCatalogEntry {
 typedef struct StatusCatalog {
     /* One more than the last place with a record. An entry with an empty "mod" holds nothing. */
     int count;
+    int room; /* the entries that "entries" has */
     int issue_count;
     char issues[MOD_TABLE_ISSUES][MOD_TABLE_ISSUE_SIZE];
-    StatusCatalogEntry entries[STATUS_MAX];
+    StatusCatalogEntry *entries; /* it grows with the records. NULL when no mod has a status */
 } StatusCatalog;
 
 /* The record of a number, or NULL. */
 const StatusCatalogEntry *status_catalog_entry(const StatusCatalog *catalog, int number);
 
-/* Drop the entries and read a records file (mod_table_read). No text gives an empty catalog. Return "count". */
+/* Drop the entries and read a records file (mod_table_read). No text gives an empty catalog. The first call needs a catalog with only zeros. Return
+ * "count". */
 int status_catalog_build(StatusCatalog *catalog, const char *text, size_t length);
+void status_catalog_free(StatusCatalog *catalog);
 
 /* The number of the status that a record of the mod "mod" names (no case), or STATUS_NONE. */
 int status_catalog_resolve(const StatusCatalog *catalog, const char *mod, const char *ref);

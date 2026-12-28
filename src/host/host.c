@@ -1081,14 +1081,14 @@ size_t host_set_status(Host *host, const HostAddress *to, const HostStatus *stat
     size_t length;
 
     if (host == NULL || to == NULL || status == NULL || out == NULL || status->slot < 0 || status->slot > 255 || status->status < 0 ||
-        status->status > 65535 || status->tenths < 0 || status->tenths > 65535)
+        status->status > 65535 || status->seconds < 0)
         return 0;
     entry = scene_entry(host, to, now_ms);
     if (entry == NULL)
         return 0;
     wire.slot = (uint8_t)status->slot;
     wire.status = (uint16_t)status->status;
-    wire.tenths = (uint16_t)status->tenths;
+    wire.seconds = (uint32_t)status->seconds;
     length = wire_status_write(out, WIRE_GAME_PACKET_MAX, &wire);
     return send_ready(host, entry, BUDGET_SCENE, out, length, now_ms);
 }

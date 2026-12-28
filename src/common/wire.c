@@ -271,10 +271,13 @@ int wire_state_info(const uint8_t *packet, size_t length, WireStateKey *key, uns
         key->index = get16(packet + 6);
         *tenths = get16(packet + 10);
         return 1;
-    case WIRE_TYPE_STATUS:
+    case WIRE_TYPE_STATUS: {
+        const uint32_t seconds = get32(packet + 8);
+
         key->index = packet[5];
-        *tenths = get16(packet + 8);
+        *tenths = (seconds < WIRE_STATUS_SECONDS_MAX ? seconds : WIRE_STATUS_SECONDS_MAX) * 10u;
         return 1;
+    }
     case WIRE_TYPE_TAG_SHOW:
         key->index = get16(packet + 5);
         return 1;
@@ -890,11 +893,11 @@ int wire_marker_read(const uint8_t *packet, size_t length, WireMarker *marker)
     return 1;
 }
 
-/* status: slot (1), status (2), tenths (2) */
+/* status: slot (1), status (2), seconds (4) */
 
 static int status_ok(const WireStatus *status)
 {
-    return status->slot < WIRE_STATUS_SLOTS && status->tenths <= WIRE_SCENE_TENTHS_MAX && (status->status != 0 || status->tenths == 0);
+    return status->seconds <= WIRE_STATUS_SECONDS_MAX && (status->status != 0 || status->seconds == 0);
 }
 
 size_t wire_status_write(uint8_t *out, size_t room, const WireStatus *status)
@@ -904,7 +907,7 @@ size_t wire_status_write(uint8_t *out, size_t room, const WireStatus *status)
     put_header(out, WIRE_TYPE_STATUS);
     out[5] = status->slot;
     put16(out + 6, status->status);
-    put16(out + 8, status->tenths);
+    put32(out + 8, status->seconds);
     return WIRE_STATUS_SIZE;
 }
 
@@ -918,7 +921,7 @@ int wire_status_read(const uint8_t *packet, size_t length, WireStatus *status)
     memset(&read, 0, sizeof read);
     read.slot = packet[5];
     read.status = get16(packet + 6);
-    read.tenths = get16(packet + 8);
+    read.seconds = get32(packet + 8);
     if (!status_ok(&read))
         return 0;
     *status = read;

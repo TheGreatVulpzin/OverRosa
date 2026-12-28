@@ -378,11 +378,11 @@ size_t host_set_marker(Host *host, const HostAddress *to, const HostMarker *mark
                        uint8_t out[WIRE_GAME_PACKET_MAX]);
 
 /* A status of the player of the client (WireStatus): the record of a mod with type=status. "status" is its number in the records file, and 0 takes
- * the slot away. "tenths" is the time that is left, at most one hour, and 0 is no end. */
+ * the slot away. "seconds" is the time that is left, at most 365 days, and 0 is no end. */
 typedef struct HostStatus {
-    int slot; /* 0 to 15 */
+    int slot; /* 0 to 255 */
     int status;
-    int tenths;
+    int seconds;
 } HostStatus;
 
 size_t host_set_status(Host *host, const HostAddress *to, const HostStatus *status, uint64_t now_ms,

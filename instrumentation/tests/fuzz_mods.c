@@ -44,13 +44,15 @@ static int read_records(const char *text, size_t length, int *issues, int *for_c
         table.type = mod_type_at(t);
         table.record_at = MOD_NAME_SIZE;
         table.entry_size = (MOD_NAME_SIZE + table.type->record_size + 7) & ~(size_t)7;
-        table.entries = malloc((size_t)mod_type_places(table.type) * table.entry_size);
+        table.grows = table.type->game_count == 0;
+        if (!table.grows)
+            table.entries = malloc((size_t)mod_type_places(table.type) * table.entry_size);
         table.issues = malloc(MOD_TABLE_ISSUES * sizeof table.issues[0]);
-        if (table.entries != NULL && table.issues != NULL) {
+        if ((table.grows || table.entries != NULL) && table.issues != NULL) {
             mod_table_read(&table, text, length);
             if (table.count < 0 || table.count > table.type->max_records)
                 abort();
-            for (i = 0; i < mod_type_places(table.type); i++)
+            for (i = 0; i < (table.grows ? table.count : mod_type_places(table.type)); i++)
                 records += *((const char *)table.entries + (size_t)i * table.entry_size) != 0;
             *issues += table.issue_count;
         }

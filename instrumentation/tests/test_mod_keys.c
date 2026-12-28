@@ -82,6 +82,8 @@ static void test_units(void)
     check("350ms is 21 ticks", whole_value("effect", "lifetime", "350ms") == 21);
     check("a time with no unit is in ticks", whole_value("effect", "lifetime", "6") == 6);
     check("1min is 3600 ticks", whole_value("effect", "lifetime", "1min") == 3600);
+    check("3d is 15552000 ticks", whole_value("status", "duration", "3d") == 15552000);
+    check("365d is the longest status", whole_value("status", "duration", "365d") == STATUS_TIME_MAX && whole_value("status", "duration", "366d") != 366 * MOD_TICKS_DAY);
     check("6000m/s is 100 meters a tick", near_to(number_value("item", "gun.bullet_speed", "6000m/s"), 100.0));
     check("90km/h", near_to(number_value("item", "gun.bullet_speed", "90km/h"), 90.0 / 216.0));
     check("30cm is 0.3 meters", near_to(number_value("effect", "size", "30cm"), 0.3));

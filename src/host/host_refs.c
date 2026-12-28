@@ -287,9 +287,11 @@ static int load(ModTable *table, const ModType *type, const ModBuildText *text)
     table->type = type;
     table->record_at = MOD_NAME_SIZE;
     table->entry_size = (MOD_NAME_SIZE + type->record_size + 7) & ~(size_t)7;
-    table->entries = calloc((size_t)mod_type_places(type), table->entry_size);
+    table->grows = type->game_count == 0;
+    if (!table->grows)
+        table->entries = calloc((size_t)mod_type_places(type), table->entry_size);
     table->issues = calloc(MOD_TABLE_ISSUES, sizeof table->issues[0]);
-    if (table->entries == NULL || table->issues == NULL)
+    if ((!table->grows && table->entries == NULL) || table->issues == NULL)
         return 0;
     mod_table_read(table, text->bytes, text->length);
     return 1;
@@ -304,7 +306,7 @@ void host_refs_check(HostCatalog *catalog)
     for (t = 0; good && t < mod_type_count() && t < TYPES_MAX; t++)
         good = load(&check.tables[t], mod_type_at(t), &catalog->records->server);
     for (t = 0; good && t < mod_type_count() && t < TYPES_MAX; t++)
-        for (i = 0; i < mod_type_places(check.tables[t].type); i++) {
+        for (i = 0; i < (check.tables[t].grows ? check.tables[t].count : mod_type_places(check.tables[t].type)); i++) {
             check.mod = (const char *)check.tables[t].entries + (size_t)i * check.tables[t].entry_size;
             check.section = check.mod + check.tables[t].record_at;
             if (check.mod[0] == 0)

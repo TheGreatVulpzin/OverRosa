@@ -64,7 +64,7 @@ The format stays an ini with flat keys. Nested data is not needed for any type i
 | Operator | `tags+=rifle`, `tags-=pistol`, `price*=0.5` | Add, take away, multiply |
 | Empty value | `fire_effect=none` | No effect, no shop, no list. A key that is not there has the default |
 | Option | `price=$rifle_price`, `damage*=$scale` | The value of an option of the mod. It works in each key that takes one value |
-| Unit | `10s`, `350ms`, `30min`, `1h`, `400m/s`, `90km/h`, `1.5m`, `90deg`, `3kg` | A number with no unit is in the unit of the engine (ticks, units for each tick), as today |
+| Unit | `10s`, `350ms`, `30min`, `1h`, `3d`, `400m/s`, `90km/h`, `1.5m`, `90deg`, `3kg` | A number with no unit is in the unit of the engine (ticks, units for each tick), as today |
 | Random | `0.9..1.1` | In effects and sounds, and in a few keys that say so (the reward of a mission) |
 | Yes or no | `yes`, `no` | One form for all types |
 
@@ -337,7 +337,8 @@ action=remove_status
 status=poison
 ```
 
-- The player sees the picture, the name and the seconds at the bottom left, above the health. A status with no `duration` has no seconds, and it stays until an action takes it away.
+- The player sees a row of pictures at the bottom left, above the health. The status that ends first is at the front, and it blinks in the last 5 seconds. The row has up to 8 pictures and then the number of the others, such as `+5`. The key `H` opens a list with the names and the times (`45s`, `5m 20s`, `2h 10m`, `3d 4h`). A page has 64 statuses. With more, `H` goes to the next page, and after the last one it closes the list.
+- A status with no `duration` shows `∞` in place of the time, and it stays until an action takes it away.
 - A status has no key for damage. The events `start`, `tick` and `end` run an action. In that action the user, `self` and `other` are the player that has the status. So `action=damage` with no `target` hurts that player.
 - `end_action` runs each time that the status goes away: the time is over, an action took it away, or the player died. A new round takes each status away with no event.
 - `stacking` says what a second dose does. `duration` in `action=add_status` counts in place of the time of the status, so one status has a weak and a strong dose.

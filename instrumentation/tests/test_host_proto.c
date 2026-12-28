@@ -1955,16 +1955,23 @@ static void test_scene_wire(void)
     check("scene wire: marker clear with a time", wire_marker_write(data, sizeof data, &marker) == 0);
     length = wire_status_write(data, sizeof data, &status);
     check("scene wire: status roundtrip", length == WIRE_STATUS_SIZE && data[4] == WIRE_TYPE_STATUS && wire_status_read(data, length, &status_back) &&
-                                              status_back.slot == 3 && status_back.status == 7 && status_back.tenths == 120);
+                                              status_back.slot == 3 && status_back.status == 7 && status_back.seconds == 120);
     check("scene wire: the key of a status is its slot", wire_state_info(data, length, &status_key, &status_tenths) && status_key.type == WIRE_TYPE_STATUS &&
-                                                             status_key.entity == 0 && status_key.index == 3 && status_tenths == 120);
+                                                             status_key.entity == 0 && status_key.index == 3 && status_tenths == 1200);
     check_scene_sizes("status", data, length, read_status_any);
     status.status = 0;
     check("scene wire: status clear with a time", wire_status_write(data, sizeof data, &status) == 0);
-    status.tenths = 0;
+    status.seconds = 0;
     check("scene wire: status clear", wire_status_write(data, sizeof data, &status) == WIRE_STATUS_SIZE);
-    status.slot = WIRE_STATUS_SLOTS;
-    check("scene wire: status in a slot over the limit", wire_status_write(data, sizeof data, &status) == 0);
+    status = (WireStatus){WIRE_STATUS_SLOTS - 1, 65535, WIRE_STATUS_SECONDS_MAX};
+    length = wire_status_write(data, sizeof data, &status);
+    check("scene wire: the largest status", wire_status_read(data, length, &status_back) && status_back.slot == 255 && status_back.status == 65535 &&
+                                                status_back.seconds == 365u * 24u * 60u * 60u);
+    check("scene wire: its key", wire_state_info(data, length, &status_key, &status_tenths) && status_key.index == 255 && status_tenths == 315360000u);
+    data[11] = 255;
+    check("scene wire: status with a time over the limit", !wire_status_read(data, length, &status_back));
+    status.seconds++;
+    check("scene wire: status with a time over the limit is not written", wire_status_write(data, sizeof data, &status) == 0);
     memset(&marker, 0, sizeof marker);
     marker.slot = 3;
     check("scene wire: marker clear", wire_marker_write(data, sizeof data, &marker) == WIRE_MARKER_SIZE);
@@ -2421,7 +2428,7 @@ static void test_state_ack(void)
         ap.index = (int)(100 + i);
         host_set_appearance(host, &a, &ap, 200000 + (uint64_t)i * 20, out);
     }
-    for (i = 0, length = 0; i < 400; i++) {
+    for (i = 0, length = 0; i < CONTENT_STATES_PER_CLIENT + 100; i++) {
         size_t n = host_poll_states(host, 215000, &to, again);
 
         if (n == 0)
@@ -2717,7 +2724,7 @@ static void test_game_packets(void)
 
             length = host_set_status(host, &a, &status, at + 3 * WIRE_BUDGET_MS, out);
             check("scene: a status", length == WIRE_STATUS_SIZE + TOKEN_ITEM && wire_status_read(out, length, &status_read) && status_read.status == 4 &&
-                                         status_read.tenths == 300);
+                                         status_read.seconds == 300);
             status.slot = WIRE_STATUS_SLOTS;
             check("scene: a status over the slots", host_set_status(host, &a, &status, at + 3 * WIRE_BUDGET_MS, out) == 0);
         }

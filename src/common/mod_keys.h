@@ -57,6 +57,7 @@ typedef enum ModUnit { MOD_UNIT_NONE, MOD_UNIT_TIME, MOD_UNIT_SPEED, MOD_UNIT_LE
 
 /* The largest number of a key with no limit of its own. It keeps the numbers of the physics far from the end of a float. */
 #define MOD_NUMBER_MAX 1e9
+#define MOD_TICKS_DAY (24 * 60 * 60 * 60)
 
 /* Read the value of a key of the kind MOD_KEY_CUSTOM. "field" is the place that the row names. "name" is the whole key, and "part" is the text
  * in the place of <name>, or an empty text. Return 1, or 0 for a wrong value. An empty "why" then gives the usual text with "expected". */

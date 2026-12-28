@@ -8,7 +8,8 @@ Four statuses (a poison, an adrenaline, a tired player and a mark) and the syrin
 2. Copy the result to `overrosa/mods/demo.statuses` of a server or of the client.
 3. Write `demo.statuses` in `overrosa/mods/active.txt`.
 4. Buy a syringe in the gun store and use it.
-5. Look at the bottom left of the screen. The picture, the name and the seconds of the status are there.
+5. Look at the bottom left of the screen. The picture of the status is there.
+6. Press `H` to see the names and the times.
 
 The Poison Syringe works on the player that you look at. The key that loads a magazine uses it on yourself. The Antidote takes the poison and the mark away.
 

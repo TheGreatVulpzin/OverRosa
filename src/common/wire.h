@@ -78,7 +78,7 @@
 #define WIRE_TAG_SIZE 38
 #define WIRE_TEXT_SIZE 17
 #define WIRE_TAG_SHOW_SIZE 10
-#define WIRE_STATUS_SIZE 10
+#define WIRE_STATUS_SIZE 12
 /* The core of 0x70 (appearance): the header, the entity, the index, the body and the skin. The parts and the scale are items. */
 #define WIRE_APPEARANCE_SIZE 10
 /* The largest OverRosa packet. A packet is its core and then its items, so a later version adds fields with no new size rule. */
@@ -145,7 +145,8 @@
 #define WIRE_MARKER_SLOTS 8
 #define WIRE_MARKER_TEXT_SIZE 32
 /* The statuses that one player has at the same time. */
-#define WIRE_STATUS_SLOTS 16
+#define WIRE_STATUS_SLOTS 256
+#define WIRE_STATUS_SECONDS_MAX 31536000u /* 365 days */
 /* A tag slot for each entity of the tables (WIRE_LOOK_INDEX_MAX), so a server can label every human, item and object. */
 #define WIRE_TAG_SLOTS 4096
 #define WIRE_TAG_TEXT_SIZE 64
@@ -299,11 +300,11 @@ typedef struct WireMarker {
 } WireMarker;
 
 /* A status of the player that gets the packet (type=status). "status" is the number of the record in the records file, and 0 takes the slot away.
- * "tenths" is the time that is left, and 0 means no end. The client reads the title, the icon and the color in the record. */
+ * "seconds" is the time that is left, and 0 means no end. The client reads the title, the icon and the color in the record. */
 typedef struct WireStatus {
-    uint8_t slot;
+    uint8_t slot; /* below WIRE_STATUS_SLOTS */
     uint16_t status;
-    uint16_t tenths;
+    uint32_t seconds;
 } WireStatus;
 
 /* How a text is drawn. The same style is in a tag and in a text message. A field that a flag does not use is 0. */

@@ -3,6 +3,9 @@
 #ifndef CL_RENDER_FONT_LETTERS_H
 #define CL_RENDER_FONT_LETTERS_H
 
+/* The infinity sign. Windows-1252 has no letter there, and the client draws the sign in the free place of the font (image/fonts.c). */
+#define FONT_LETTER_INFINITY 0x81
+
 #include <stddef.h>
 
 /* Write the UTF-8 text with the letters of the font. A letter that the font lacks is drawn without its accent, and as "?" when it has no such

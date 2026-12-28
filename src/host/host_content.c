@@ -113,5 +113,7 @@ int host_content_status_count(const HostContent *content)
 
 void host_content_free(HostContent *content)
 {
+    if (content != NULL)
+        status_catalog_free(&content->statuses);
     free(content);
 }

@@ -538,7 +538,7 @@ static void show_progress(int player, const char *text, int ticks)
 
 static int show_status(int player, int slot, int status, int ticks)
 {
-    const HostStatus shown = {slot, status, action_show_tenths(ticks)};
+    const HostStatus shown = {slot, status, action_show_seconds(ticks)};
     uint8_t packet[WIRE_GAME_PACKET_MAX];
     HostAddress peer;
     size_t length;
@@ -551,6 +551,11 @@ static int show_status(int player, int slot, int status, int ticks)
         send_to(g_socket, &peer, packet, length);
     unlock_module(NULL);
     return length > 0;
+}
+
+static void warn_action(const char *text)
+{
+    sv_log("OverRosa: mod: %s", text);
 }
 
 /* Send again the states that a client did not confirm (WIRE_TYPE_STATE_ACK). The caller holds the lock. The game sends input every tick, so the
@@ -821,7 +826,7 @@ void overrosa_server_prepare_world(void)
                body_mods_record() != NULL ? body_mods_record()->model : "the one of the game");
     effect_mods_reload();
     {
-        static const ActionOutput output = {show_effect, show_message, show_progress, show_status};
+        static const ActionOutput output = {show_effect, show_message, show_progress, show_status, warn_action};
 
         actions_set_output(&output);
     }

@@ -56,7 +56,7 @@ static void show_progress(int player, const char *text, int ticks)
 
 static int show_status(int player, int slot, int status, int ticks)
 {
-    const WireStatus shown = {(uint8_t)slot, (uint16_t)status, (uint16_t)action_show_tenths(ticks)};
+    const WireStatus shown = {(uint8_t)slot, (uint16_t)status, (uint32_t)action_show_seconds(ticks)};
 
     /* The view can go to the player later, so the call must come again. */
     if (player != cl_data_audio_camera.player)
@@ -67,7 +67,7 @@ static int show_status(int player, int slot, int status, int ticks)
 
 void action_view_install(void)
 {
-    static const ActionOutput output = {show_effect, show_message, show_progress, show_status};
+    static const ActionOutput output = {show_effect, show_message, show_progress, show_status, NULL};
 
     actions_set_output(&output);
 }

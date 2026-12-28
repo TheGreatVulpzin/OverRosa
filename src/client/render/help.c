@@ -10,6 +10,7 @@
 #include "item_parts.h"
 #include "props.h"
 #include "render/container_list.h"
+#include "render/status_view.h"
 #include "options.h"
 #include "sr_runtime.h"
 #include "system_libs.h"
@@ -20,6 +21,7 @@
 enum {
     HELP_X = 16,
     HELP_FIRST_Y = 64,
+    HELP_STATUS_Y = 88,
     HELP_SECOND_Y = 112,
     HELP_LINE = 24,
     HELP_SIZE = 24,
@@ -211,6 +213,8 @@ void __cdecl drawhelp(void)
         return;
     human = sr_players[player].human_id;
     help_line(HELP_HINT, (float)HELP_FIRST_Y);
+    if (status_view_count() > 0)
+        help_line("Press /s to toggle status effects", (float)HELP_STATUS_Y, binding_name(ACTION_STATUSES));
     y = (float)HELP_SECOND_Y;
     if (human == NO_HUMAN)
         return;

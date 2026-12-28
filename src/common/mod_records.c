@@ -321,6 +321,27 @@ int mod_type_place(const ModType *type, int number)
     return number >= type->first_number && number < type->first_number + type->max_records ? number - type->first_number : -1;
 }
 
+/* Make room for a place. Return 0 for no memory. */
+static int make_room(ModTable *table, int place)
+{
+    int room = table->room > 0 ? table->room : 16;
+    char *entries;
+
+    if (!table->grows || place < table->room)
+        return 1;
+    while (room <= place)
+        room *= 2;
+    if (room > table->type->max_records)
+        room = table->type->max_records;
+    entries = realloc(table->entries, (size_t)room * table->entry_size);
+    if (entries == NULL)
+        return 0;
+    memset(entries + (size_t)table->room * table->entry_size, 0, (size_t)(room - table->room) * table->entry_size);
+    table->entries = entries;
+    table->room = room;
+    return 1;
+}
+
 int mod_table_number(const ModTable *table, const char *mod, const char *name)
 {
     int number;
@@ -502,11 +523,15 @@ static void flat_close(Flat *f)
     } else if (type->room != NULL) {
         type->room(r->record, &start, &room);
     }
-    entry = entry_at(table, place);
     if (start < 0 || place < start || place >= start + room) {
         note(table, r->line, f->shown, "number: not a number of this kind of record");
         return;
     }
+    if (!make_room(table, place)) {
+        note(table, r->line, f->shown, "out of memory");
+        return;
+    }
+    entry = entry_at(table, place);
     if (entry[0] != 0 || (!game && mod_table_find(table, f->mod, f->name) >= 0)) {
         note(table, r->line, f->shown, entry[0] != 0 ? "number: another record already has it" : "duplicate section name");
         return;
@@ -526,7 +551,13 @@ int mod_table_read(ModTable *table, const char *text, size_t length)
     ModLine line;
     Flat f = {0};
 
-    memset(table->entries, 0, (size_t)mod_type_places(type) * table->entry_size);
+    if (table->grows) {
+        free(table->entries);
+        table->entries = NULL;
+        table->room = 0;
+    } else {
+        memset(table->entries, 0, (size_t)mod_type_places(type) * table->entry_size);
+    }
     table->count = table->issue_count = 0;
     if (text == NULL || length == 0)
         return 0;

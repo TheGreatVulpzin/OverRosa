@@ -14,6 +14,7 @@
 #include "menu/player.h"
 #include "client.h"
 #include "player_actions.h"
+#include "render/status_view.h"
 #include "input/key_events.h"
 #include "sr_runtime.h"
 #include <string.h>
@@ -92,6 +93,7 @@ static void player_menu_state(Player *player)
 {
     if (!cl_data_audio_input_blocked) {
         if (action_pressed(ACTION_INFO)) sr_game.map_shown ^= 1;
+        if (action_pressed(ACTION_STATUSES)) status_view_next();
         if (action_pressed(ACTION_MENU))
             cl_data_input_cursor = !cl_data_input_cursor && player->menu != 0;
     }

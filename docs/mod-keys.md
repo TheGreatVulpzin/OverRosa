@@ -224,10 +224,10 @@ A change of a player for some time: a poison, a burn, an adrenaline or a slower 
 | Key | Value | Meaning |
 | --- | --- | --- |
 | `title` | text | The name that the player sees |
-| `icon` | texture | The picture that the player sees at the bottom left, above the health |
-| `duration` | time, up to 1 hour | How long it stays. Without the key it stays until something takes it away |
+| `icon` | texture | The picture that the player sees at the bottom left, above the health. Without the key it is a square with the first letter of the title |
+| `duration` | time, up to `365d` | How long it stays. Without the key it stays until something takes it away |
 | `stacking` | refresh, extend, ignore | What a second dose does. `refresh`: the longer time counts (the default). `extend`: the times add up. `ignore`: nothing |
-| `max_duration` | time | The longest time that `extend` can reach |
+| `max_duration` | time, up to `365d` | The longest time that `extend` can reach |
 | `walk_scale`, `run_scale` | 0..10 | The speed on foot and of a run. Without `run_scale` it is `walk_scale` |
 | `jump_scale` | 0..10 | The speed of a jump. 0 is no jump |
 | `damage_scale`, `damage_scale.<part>` | 0..10 | The damage that the player receives. A part is `head`, `torso`, `arm` or `leg`, and its key counts in place of `damage_scale`. It does not change the bleeding |
@@ -235,7 +235,7 @@ A change of a player for some time: a poison, a burn, an adrenaline or a slower 
 | `screen_color` | 4 numbers, 0..1 | A color over the screen: red, green, blue, alpha |
 | `keep_on_death` | yes, no | The player keeps it after a death. A new round takes each status away |
 
-A player has up to 16 statuses. The scales of all of them multiply, up to 10.
+A player has up to 256 statuses. With 256, the next one does not start, and the console of the server says it. The scales of all of them multiply, up to 10. All the mods together have up to 8192 records with `type=status`.
 
 ### `type=action`
 

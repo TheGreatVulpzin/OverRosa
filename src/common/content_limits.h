@@ -173,7 +173,7 @@ typedef char content_batch_files_check[CONTENT_BATCH_FILES * 65 <= 16 * 1024 ? 1
  * in a burst, so the scene packets have a burst of 256. The rate is one packet for each frame at 60 frames a second (owner, 2026-12-19: raise the
  * limits, so a game can change many things). A client holds this many states that the host sends again until the ack. */
 #define CONTENT_SCENE_BURST 256
-#define CONTENT_STATES_PER_CLIENT 256
+#define CONTENT_STATES_PER_CLIENT 512
 /* Tags have a budget of their own (a server can label many entities), and so do the text messages. */
 #define CONTENT_TAGS_PER_SECOND 240
 #define CONTENT_TEXT_PER_SECOND 20

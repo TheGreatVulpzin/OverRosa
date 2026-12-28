@@ -429,6 +429,34 @@ static void test_mutations(void)
     check("20000 changed texts", whole);
 }
 
+/* ---- a table that grows ---- */
+
+static void test_many_statuses(void)
+{
+    static StatusCatalog statuses;
+    size_t room = (size_t)(STATUS_MAX + 1) * 48, used = (size_t)0;
+    char *text = malloc(room);
+    int i;
+
+    if (text == NULL)
+        return;
+    used = (size_t)snprintf(text, room, HEAD);
+    for (i = 1; i <= 1000; i++)
+        used += (size_t)snprintf(text + used, room - used, "[a:s%d]\ntype=status\nnumber=%d\n", i, i);
+    status_catalog_build(&statuses, text, used);
+    check("the table of the statuses grows", statuses.count == 1000 && statuses.room >= 1000 && statuses.room < 2000 && statuses.issue_count == 0 &&
+                                                 status_catalog_resolve(&statuses, "a", "s1000") == 1000 && status_catalog_entry(&statuses, 1001) == NULL);
+    used = (size_t)snprintf(text, room, HEAD "[a:x]\ntype=status\nnumber=%d\n[a:y]\ntype=status\nnumber=%d\n", STATUS_MAX, STATUS_MAX + 1);
+    status_catalog_build(&statuses, text, used);
+    check("the largest number, and one more", statuses.count == STATUS_MAX && statuses.room == STATUS_MAX && statuses.issue_count == 1 &&
+                                                  status_catalog_entry(&statuses, STATUS_MAX) != NULL && status_catalog_entry(&statuses, 1) == NULL);
+    status_catalog_build(&statuses, "", 0);
+    check("no text, no statuses", statuses.count == 0 && status_catalog_entry(&statuses, 1) == NULL);
+    status_catalog_free(&statuses);
+    check("a table that is free", statuses.entries == NULL && statuses.room == 0 && status_catalog_entry(&statuses, 1) == NULL);
+    free(text);
+}
+
 /* ---- the values of the owner ---- */
 
 #define PRICE_MOD "id=a\nversion=1\n[option.rifle_price]\ntitle=Price\nkind=int\ndefault=700\nmin=100\nmax=5000\n[option.sold]\ntitle=Sold\nkind=bool\n" \
@@ -525,6 +553,7 @@ int main(void)
     test_props_on_client();
     test_wrong_props();
     test_statuses();
+    test_many_statuses();
     test_unsafe();
     test_wrong_parts();
     test_rooms();

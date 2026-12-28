@@ -1276,6 +1276,12 @@ int actions_show_status(int player, int slot, int status, int ticks)
     return output == NULL || output->status == NULL || output->status(player, slot, status, ticks);
 }
 
+void actions_warn(const char *text)
+{
+    if (output != NULL && output->warning != NULL)
+        output->warning(text);
+}
+
 /* ---- the run of an action ---- */
 
 /* Bring the place and the look up to now. A hit keeps its place. */

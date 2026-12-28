@@ -130,7 +130,7 @@ A thing of the world that is no vehicle and no item: a crate, a door or a chest.
 | `texture` | a file name with no space, folder or extension |  | both | The picture of the model |
 | `static` | yes or no | no | both | It never moves |
 | `health` | a whole number from 1 to 1000000 |  | server | The damage that it takes before it breaks. With no key it does not break |
-| `lifetime` | a time from 17ms to 86400s |  | both | The time after which it goes away. With no key it stays |
+| `lifetime` | a time from 17ms to 1d |  | both | The time after which it goes away. With no key it stays |
 | `prompt` | 1 to 63 printable ASCII characters |  | both | The text that a player sees near it. {use_key} is the use key of the player |
 | `open_prompt` | 1 to 63 printable ASCII characters |  | both | The text while a door or a container is closed. With no key it is prompt |
 | `close_prompt` | 1 to 63 printable ASCII characters |  | both | The text while a door or a container is open. With no key it is prompt |
@@ -272,7 +272,7 @@ Something that happens in the game.
 | `mount` | the name of a mount, such as sight |  | server | The mount of the item that takes the piece or gives it back |
 | `value` | on, off or toggle | on | server | Opens or locks the door or the container (on), closes or unlocks it (off), or changes it (toggle) |
 | `status` | status name, mod:name or none |  | server | The status that it gives to a player or takes away |
-| `duration` | a time from 17ms to 3600s |  | server | How long the status stays, in place of the duration of the status |
+| `duration` | a time from 17ms to 365d |  | server | How long the status stays, in place of the duration of the status |
 | `time` | a time from 17ms to 3600s |  | server | How long a wait takes |
 | `progress_text` | 1 to 47 printable ASCII characters |  | server | The user sees a bar with this text while the wait runs |
 | `end_condition` | a condition such as on_foot or self.ammo>0 |  | server | The wait also ends when this is true |
@@ -288,9 +288,9 @@ Something that a player has for a time: a poison, a burn or a boost.
 | --- | --- | --- | --- | --- |
 | `title` | 1 to 31 printable ASCII characters |  | both | The name that the player sees. With no key it is the name of the section |
 | `icon` | a file name with no space, folder or extension |  | both | The picture that the player sees |
-| `duration` | a time from 17ms to 3600s |  | server | How long it stays. With no key it stays until something takes it away |
+| `duration` | a time from 17ms to 365d |  | server | How long it stays. With no key it stays until something takes it away |
 | `stacking` | refresh, extend or ignore | refresh | server | What a second dose does: the longer time counts (refresh), the times add up (extend), or nothing (ignore) |
-| `max_duration` | a time from 17ms to 3600s |  | server | The longest time that stacking=extend can reach |
+| `max_duration` | a time from 17ms to 365d |  | server | The longest time that stacking=extend can reach |
 | `tick_delay` | a time from 17ms to 3600s | 1s | server | The time between two ticks: tick_action and tick_effect |
 | `walk_scale` | a number from 0 to 10 (open) | 1 | server | The speed on foot. 1 is normal |
 | `run_scale` | a number from 0 to 10 (open) | 1 | server | The speed of a run. With no key it is walk_scale |

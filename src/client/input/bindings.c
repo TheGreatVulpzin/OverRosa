@@ -59,6 +59,7 @@ static Binding bindings[ACTION_COUNT] = {
     {"bind_slot5=", "Inventory Slot 5", KEY_5, KEY_5},
     {"bind_menu=", "Open Shop/Base Menu", KEY_TAB, KEY_TAB},
     {"bind_info=", "Show Map/Info", KEY_C, KEY_C},
+    {"bind_statuses=", "Show Status Effects", KEY_H, KEY_H},
     {"bind_chat=", "Open Chat", KEY_RETURN, KEY_RETURN},
     {NULL, "Push to Talk", KEY_V, KEY_V},
     {"bind_talk=", "Normal Voice Modifier", KEY_T, KEY_T},

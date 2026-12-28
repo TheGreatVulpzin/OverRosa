@@ -17,12 +17,10 @@ static inline int action_show_entity(ActionFollow follow)
     return follow == ACTION_AT_HUMAN ? WIRE_LOOK_HUMAN : follow == ACTION_AT_ITEM ? WIRE_LOOK_ITEM : follow == ACTION_AT_OBJECT ? WIRE_LOOK_OBJECT : 0;
 }
 
-/* The time of a status in tenths. A status with no end has 0. */
-static inline int action_show_tenths(int ticks)
+/* The time of a status in seconds. A status with no end has 0. */
+static inline int action_show_seconds(int ticks)
 {
-    const int tenths = (ticks + 5) / 6;
-
-    return tenths < WIRE_SCENE_TENTHS_MAX ? tenths : WIRE_SCENE_TENTHS_MAX;
+    return ticks / 60 + (ticks % 60 != 0);
 }
 
 /* The time of a bar and the value that it reaches. A wait that is longer than a widget can stay shows the part that fits. */

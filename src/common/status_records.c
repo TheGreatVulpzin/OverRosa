@@ -43,11 +43,11 @@ static int read_color(void *field, const char *name, const char *part, const cha
 static const ModKey own[] = {
     {"title", MOD_KEY_TEXT, MOD_UNIT_NONE, FIELD(title), .help = "The name that the player sees. With no key it is the name of the section"},
     {"icon", MOD_KEY_FILE, MOD_UNIT_NONE, FIELD(icon), .target = MOD_TARGET_TEXTURE, .help = "The picture that the player sees"},
-    {"duration", MOD_KEY_TIME, MOD_UNIT_TIME, FIELD(duration), .min = 1, .max = HOUR, .flags = MOD_KEY_SERVER,
+    {"duration", MOD_KEY_TIME, MOD_UNIT_TIME, FIELD(duration), .min = 1, .max = STATUS_TIME_MAX, .flags = MOD_KEY_SERVER,
      .help = "How long it stays. With no key it stays until something takes it away"},
     {"stacking", MOD_KEY_CHOICE, MOD_UNIT_NONE, FIELD(stacking), .words = stacking_words, .standard = "refresh", .flags = MOD_KEY_SERVER,
      .help = "What a second dose does: the longer time counts (refresh), the times add up (extend), or nothing (ignore)"},
-    {"max_duration", MOD_KEY_TIME, MOD_UNIT_TIME, FIELD(max_duration), .min = 1, .max = HOUR, .flags = MOD_KEY_SERVER,
+    {"max_duration", MOD_KEY_TIME, MOD_UNIT_TIME, FIELD(max_duration), .min = 1, .max = STATUS_TIME_MAX, .flags = MOD_KEY_SERVER,
      .help = "The longest time that stacking=extend can reach"},
     {"tick_delay", MOD_KEY_TIME, MOD_UNIT_TIME, FIELD(tick_delay), .min = 1, .max = HOUR, .standard = "1s", .flags = MOD_KEY_SERVER,
      .help = "The time between two ticks: tick_action and tick_effect"},
@@ -99,6 +99,6 @@ static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
 }
 
 const ModType mod_type_status = {
-    .name = "status", .record_size = sizeof(StatusRecord), .max_sections = 256, .max_records = STATUS_MAX, .first_number = STATUS_NONE + 1,
+    .name = "status", .record_size = sizeof(StatusRecord), .max_sections = STATUS_MAX, .max_records = STATUS_MAX, .first_number = STATUS_NONE + 1,
     .groups = groups, .group_count = MOD_COUNT(groups), .finish = finish, .help = "Something that a player has for a time: a poison, a burn or a boost",
 };

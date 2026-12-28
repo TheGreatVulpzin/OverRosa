@@ -13,7 +13,7 @@
 
 /* The numbers of one type that have a record. */
 typedef struct Numbers {
-    char *records; /* the good records so far, for ModType.review */
+    char *records; /* the good records so far for ModType.review, or NULL when the type has none */
     int count;
     unsigned char *taken; /* one byte for each place of the table */
 } Numbers;
@@ -123,9 +123,9 @@ static Numbers *numbers_of(Work *w, const ModType *type)
     }
     n = &w->numbers[t];
     if (n->taken == NULL) {
-        n->records = malloc((size_t)mod_type_places(type) * type->record_size);
+        n->records = type->review != NULL ? malloc((size_t)mod_type_places(type) * type->record_size) : NULL;
         n->taken = calloc((size_t)mod_type_places(type), 1);
-        if (n->records == NULL || n->taken == NULL) {
+        if ((type->review != NULL && n->records == NULL) || n->taken == NULL) {
             w->failed = 1;
             return NULL;
         }
@@ -174,7 +174,8 @@ static void add_record(Work *w, const ModResolvedRecord *r, const char *file)
                 message_line(at, sizeof at, r->line, r->name, why);
                 add(w, &w->out->warnings, r->mod, file, at);
             }
-            memcpy(n->records + (size_t)n->count++ * r->type->record_size, record, r->type->record_size);
+            if (n->records != NULL)
+                memcpy(n->records + (size_t)n->count++ * r->type->record_size, record, r->type->record_size);
             n->taken[place] = 1;
             if (w->out->count++ == 0)
                 put_both(w, "; The records of all the mods of this server. OverRosa makes this file.\nformat=1\n");

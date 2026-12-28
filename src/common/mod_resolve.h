@@ -24,7 +24,6 @@
 #include "mod_records.h"
 
 #define MOD_PARENT_LEVELS 4
-#define MOD_SECTIONS_MAX 8192 /* of all the mods together */
 
 typedef struct ModResolveInput {
     const ModPackage *const *packages; /* in the order of the load (mod_package_order), with the values of the options */

@@ -16,6 +16,7 @@ typedef struct UnitForm {
 /* The game has 60 ticks in one second. The first form of a unit is the one of the messages. */
 static const UnitForm forms[] = {
     {MOD_UNIT_TIME, "s", 60, 1},    {MOD_UNIT_TIME, "ms", 60, 1000},   {MOD_UNIT_TIME, "min", 3600, 1}, {MOD_UNIT_TIME, "h", 216000, 1},
+    {MOD_UNIT_TIME, "d", MOD_TICKS_DAY, 1},
     {MOD_UNIT_SPEED, "m/s", 1, 60}, {MOD_UNIT_SPEED, "km/h", 1, 216},  {MOD_UNIT_LENGTH, "m", 1, 1},    {MOD_UNIT_LENGTH, "cm", 1, 100},
     {MOD_UNIT_MASS, "kg", 1, 1},    {MOD_UNIT_MASS, "g", 1, 1000},     {MOD_UNIT_ANGLE, "deg", 1, 1},
 };
@@ -442,6 +443,10 @@ void mod_key_limit(const ModKey *key, double value, char *out, size_t size)
     /* A part of a second reads better in milliseconds. */
     if (unit == MOD_UNIT_TIME && value > 0.0 && value < 60.0) {
         snprintf(out, size, "%.0fms", value * 1000.0 / 60.0);
+        return;
+    }
+    if (unit == MOD_UNIT_TIME && value >= MOD_TICKS_DAY) {
+        snprintf(out, size, "%.10gd", value / MOD_TICKS_DAY);
         return;
     }
     for (f = 0; f < FORM_COUNT; f++)

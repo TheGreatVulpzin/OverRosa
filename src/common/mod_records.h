@@ -65,15 +65,21 @@ typedef struct ModSource {
 /* Read a file into "buffer" (at most "size" bytes). Return the length, or -1 when it cannot be read. */
 typedef int (*ModReadFn)(void *context, const char *file, char *buffer, size_t size);
 
+#define MOD_SECTIONS_MAX 8192 /* of all the mods together */
 #define MOD_RECORDS_FORMAT 1
 #define MOD_RECORDS_NAME "records.ini"
 
 /* The entries of a catalog. Every entry is a struct with "char mod[MOD_NAME_SIZE]" first and then the record. The place of a thing of a mod is its
  * number less the first number of the type. The things of the game that a patch changed come after the last place of the mods. An entry with an
- * empty "mod" holds nothing: the text has no record with that number. */
+ * empty "mod" holds nothing: the text has no record with that number.
+ *
+ * A type with many possible numbers and no things of the game can have a table that grows. Then "entries" is NULL or comes from malloc, "room" is its
+ * number of entries, and only the places below "count" are there. */
 typedef struct ModTable {
     const ModType *type;
-    void *entries; /* room for mod_type_places(type) */
+    void *entries; /* room for mod_type_places(type), or for "room" when the table grows */
+    int grows;
+    int room;
     size_t entry_size;
     size_t record_at; /* the place of the record in an entry */
     size_t unsafe_at; /* the place of an int in an entry that gets 1 for a record with unsafe_limits, or 0 for no such int */

@@ -12,8 +12,10 @@
 #include "entity_look.h"
 #include "mod_records.h"
 
-#define STATUS_MAX 256 /* of all the mods together */
-#define STATUS_NONE 0  /* no status has this number: the first one is 1 */
+#define STATUS_MAX MOD_SECTIONS_MAX /* of all the mods together */
+#define STATUS_NONE 0 /* no status has this number: the first one is 1 */
+
+#define STATUS_TIME_MAX (365 * MOD_TICKS_DAY)
 
 /* The order of the words of the key "stacking". */
 typedef enum StatusStacking { STATUS_REFRESH, STATUS_EXTEND, STATUS_IGNORE } StatusStacking;

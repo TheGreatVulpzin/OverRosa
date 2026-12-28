@@ -72,7 +72,7 @@
  *   heard MOD:NAME              fail when this sound of a mod did not play since the last heard step of the same sound (or the start)
  *   keys KEYS FRAMES [NAME EVERY]
  *                               hold keys for FRAMES frames. KEYS is w, a, s, d, space, 1 (first team), r (spawn, and reload with an item in the hand), shift
- *                               (run, and the other hand), e (use) and fire (the left mouse button) joined with +, or none. With NAME and EVERY, take a
+ *                               (run, and the other hand), e (use), h (the list of the statuses) and fire (the left mouse button) joined with +, or none. With NAME and EVERY, take a
  *                               capture named NAME_0, NAME_1, and so on, at the start and after every EVERY frames. If a freecam step came
  *                               before, the free camera follows the player in each frame, so a walk and a jump stay in the picture.
  *   hold KEYS                   hold the keys from now on, until the next hold. It does not wait, so a turn or a wait that follows runs with the
@@ -989,6 +989,8 @@ static int script_key_mask(const char *list)
             mask |= SCRIPT_HELD_FIRE;
         else if (!strcmp(word, "e"))
             mask |= SCRIPT_HELD_E;
+        else if (!strcmp(word, "h"))
+            mask |= SCRIPT_HELD_H;
         else
             return -1;
     }

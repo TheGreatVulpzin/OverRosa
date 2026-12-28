@@ -77,11 +77,14 @@ typedef struct ActionOutput {
     /* The status in a slot of a player (statuses.h). "status" 0 takes it away. "ticks" is the time that is left, or 0 for no end. Return 0 when it
      * did not go out, and the call comes again. */
     int (*status)(int player, int slot, int status, int ticks);
+    /* A problem for the owner of the server. */
+    void (*warning)(const char *text);
 } ActionOutput;
 
 /* The server and the local game show things in their own way. NULL shows nothing. */
 void actions_set_output(const ActionOutput *output);
 /* Show a status with the output. With no output it returns 1. */
 int actions_show_status(int player, int slot, int status, int ticks);
+void actions_warn(const char *text);
 
 #endif /* SR_ACTIONS_H */

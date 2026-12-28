@@ -4,8 +4,10 @@
  * Built-in fonts use eight by eight monochrome glyphs.
  */
 #include "image/fonts.h"
+#include <math.h>
 #include <string.h>
 #include "client.h"
+#include "render/font_letters.h"
 #include "sr_os.h"
 #include "sr_runtime.h"
 #include "textures/loaders.h"
@@ -168,6 +170,51 @@ static float font_width(const ImageTexture *texture, int cell, int glyph, int st
     return width;
 }
 
+#ifdef SR_CLIENT_NATIVE
+#define CURVE_POINTS 128
+
+/* Draw the infinity sign (a lemniscate) in its free cell of the atlas. Its middle is the middle of the digit 0, and its size and its line follow
+ * the height of that digit. */
+static void font_infinity(const ImageTexture *texture, int cell, int start, uint32_t alpha)
+{
+    const int left = (FONT_LETTER_INFINITY & 15) * cell, low = (15 - (FONT_LETTER_INFINITY >> 4)) * cell;
+    const uint32_t *zero = texture->pixels[0] + (15 - ('0' >> 4)) * cell * texture->width + ('0' & 15) * cell;
+    const int shift = cl_data_bigendian ? 0 : 24;
+    float curve[CURVE_POINTS][2], height, half, line;
+    int first = cell, last = -1, x, y, i;
+
+    for (y = 0; y < cell; y++)
+        for (x = 0; x < cell; x++)
+            if (zero[y * texture->width + x] & alpha) {
+                first = y < first ? y : first;
+                last = y;
+            }
+    if (last < 0)
+        return;
+    height = (float)(last - first + 1);
+    line = height * 0.13f;
+    half = height * 0.42f;
+    for (i = 0; i < CURVE_POINTS; i++) {
+        const float t = (float)i * (6.2831853f / CURVE_POINTS), s = sinf(t), c = cosf(t);
+
+        curve[i][0] = (float)start + line * 0.5f + half + half * c / (1.0f + s * s);
+        curve[i][1] = (float)(first + last + 1) * 0.5f + half * 1.5f * s * c / (1.0f + s * s);
+    }
+    for (y = 0; y < cell; y++)
+        for (x = 0; x < cell; x++) {
+            float best = 1e9f, cover;
+
+            for (i = 0; i < CURVE_POINTS; i++) {
+                const float dx = (float)x + 0.5f - curve[i][0], dy = (float)y + 0.5f - curve[i][1];
+
+                best = fminf(best, dx * dx + dy * dy);
+            }
+            cover = fmaxf(0.0f, fminf(1.0f, line * 0.5f + 0.5f - sqrtf(best)));
+            texture->pixels[0][(low + y) * texture->width + left + x] = ~alpha | (uint32_t)(cover * 255.0f) << shift;
+        }
+}
+#endif
+
 /* Load a font atlas. Failed loads and dimensions that are not powers of two leave metrics unchanged. */
 void loadfont(int texture_index, char *path, float size)
 {
@@ -189,6 +236,9 @@ void loadfont(int texture_index, char *path, float size)
         for (x = 0; x < cell; x++)
             pixels[y * texture->width + x] = UINT32_MAX;
     alpha = cl_data_bigendian ? 255 : 0xff000000u;
+#ifdef SR_CLIENT_NATIVE
+    font_infinity(texture, cell, size > 32.0 ? 4 : 2, alpha);
+#endif
     for (glyph = 0; glyph < FONT_GLYPHS; glyph++) {
         float *coordinates = font->coordinates + glyph * 8;
         font->width[glyph] = font_width(texture, cell, glyph, size > 32.0 ? 4 : 2, alpha);

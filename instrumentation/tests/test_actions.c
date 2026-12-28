@@ -75,6 +75,15 @@ static void show_progress(int player, const char *text, int ticks)
 
 static int status_calls, status_now[STATUS_SLOTS], status_time[STATUS_SLOTS], status_fails;
 
+static int warnings;
+static char last_warning[MESSAGE_SIZE];
+
+static void take_warning(const char *text)
+{
+    warnings++;
+    snprintf(last_warning, sizeof last_warning, "%s", text);
+}
+
 static int show_status(int player, int slot, int status, int time)
 {
     status_calls++;
@@ -518,14 +527,55 @@ static void test_status_changes(void)
     ticks(1, 0);
     check("and its end", !human_has_status(0, 1) && human_has_status(0, 2) && human_status_scales(&sr_humans[0])->walk == 1.0f);
     check("a status with no end shows no time", status_now[1] == 0 && status_now[2] == 2 && status_time[2] == 0);
-    human_status_add(0, 1, 600);
+    human_status_add(0, 1, 6000);
     ticks(1, 0);
     status_time[1] = 0;
-    ticks(300, 0);
-    check("the time goes out again", status_time[1] > 0 && status_time[1] < 600);
+    ticks(306, 0);
+    check("the time goes out again", status_time[1] > 0 && status_time[1] < 6000);
     status_calls = 0;
-    ticks(290, 0);
+    ticks(280, 0);
     check("and not often", status_calls <= 1);
+    human_status_remove(0, 1);
+    ticks(1, 0);
+    human_status_add(0, 1, 600);
+    status_calls = 0;
+    ticks(300, 0);
+    check("the last seconds go out each second", status_calls >= 4 && status_calls <= 6);
+}
+
+/* More statuses than a player can have, with a time of a year. */
+static void test_status_limits(void)
+{
+    static char text[STATUS_SLOTS * 64];
+    size_t used = 0;
+    int i, seen = 0;
+
+    for (i = 0; i < STATUS_SLOTS + 1; i++)
+        used += (size_t)snprintf(text + used, sizeof text - used, "[s%d]\ntype=status\nduration=365d\nstacking=extend\n", i);
+    load(text);
+    scene(-1);
+    ticks(1, 0);
+    warnings = 0;
+    for (i = 1; i <= STATUS_SLOTS; i++)
+        seen += human_status_add(0, i, 0);
+    check("a player has 256 statuses", seen == STATUS_SLOTS && warnings == 0);
+    check("one more does not fit, and the console says it", human_status_add(0, STATUS_SLOTS + 1, 0) == 0 && warnings == 1 &&
+                                                               strcmp(last_warning, "act: [s256] status not added to human 0: too many statuses (max 256)") == 0);
+    human_status_add(0, STATUS_SLOTS + 1, 0);
+    check("the console does not say it each time", warnings == 1);
+    human_status_add(0, 1, 0);
+    status_calls = 0;
+    ticks(1, 0);
+    check("the player sees all of them at once", status_calls >= STATUS_SLOTS && status_now[STATUS_SLOTS - 1] == STATUS_SLOTS);
+    check("a time does not go past a year", status_time[0] > 0 && status_time[0] <= STATUS_TIME_MAX && status_time[0] > STATUS_TIME_MAX - 10);
+    status_calls = 0;
+    memset(status_time, 0, sizeof status_time);
+    ticks(600, 0);
+    check("the times take turns", status_calls > 0 && status_calls <= 100);
+    ticks(1300, 0);
+    for (i = seen = 0; i < STATUS_SLOTS; i++)
+        seen += status_time[i] > 0;
+    check("and each one comes", seen == STATUS_SLOTS);
 }
 
 static void test_status_death(void)
@@ -564,7 +614,7 @@ static void test_status_death(void)
 
 int main(void)
 {
-    static const ActionOutput output = {show_effect, show_message, show_progress, show_status};
+    static const ActionOutput output = {show_effect, show_message, show_progress, show_status, take_warning};
 
     if (!sv_record_memory_init())
         return 1;
@@ -593,6 +643,7 @@ int main(void)
     test_chains();
     test_statuses();
     test_status_changes();
+    test_status_limits();
     test_status_death();
     printf("%d failures\n", failures);
     return failures != 0;

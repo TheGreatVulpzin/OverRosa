@@ -4,6 +4,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "status_records.h"
+
 #define FIELD(f) offsetof(ActionRecord, f), sizeof(((ActionRecord *)0)->f)
 #define HOUR (60 * 60 * 60)
 
@@ -71,7 +73,7 @@ static const ModKey own[] = {
     {"value", MOD_KEY_CHOICE, MOD_UNIT_NONE, FIELD(value), .words = value_words, .standard = "on",
      .help = "Opens or locks the door or the container (on), closes or unlocks it (off), or changes it (toggle)"},
     {"status", MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(status), .target = MOD_TARGET_STATUS, .help = "The status that it gives to a player or takes away"},
-    {"duration", MOD_KEY_TIME, MOD_UNIT_TIME, FIELD(duration), .min = 1, .max = HOUR, .help = "How long the status stays, in place of the duration of the status"},
+    {"duration", MOD_KEY_TIME, MOD_UNIT_TIME, FIELD(duration), .min = 1, .max = STATUS_TIME_MAX, .help = "How long the status stays, in place of the duration of the status"},
     {"time", MOD_KEY_TIME, MOD_UNIT_TIME, FIELD(time), .min = 1, .max = HOUR, .help = "How long a wait takes"},
     {"progress_text", MOD_KEY_TEXT, MOD_UNIT_NONE, FIELD(progress_text), .help = "The user sees a bar with this text while the wait runs"},
     {"end_condition", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(end_condition), .read = condition_read_key, .expected = "a condition such as on_foot or self.ammo>0",
