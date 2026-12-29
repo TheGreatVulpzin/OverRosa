@@ -52,6 +52,9 @@ typedef struct MissionStep {
     int goal; /* 0: no key */
     char condition[CONDITION_SIZE];
     int optional;
+    int hidden;
+    char hidden_text[MISSION_LINE_SIZE];
+    char needs[MISSION_TEXT_SIZE]; /* the key "requires": the names of other objectives */
 } MissionStep;
 
 typedef struct MissionRecord {
@@ -95,6 +98,9 @@ typedef struct MissionGoal {
     int goal; /* at least 1 */
     int counts; /* 1: the record has a goal, so an action can add to it */
     int optional;
+    int hidden;              /* 1: it does not show until it is complete, or until an action shows it */
+    const char *hidden_text; /* the row while it does not show. "": no row */
+    unsigned needs;          /* the objectives that come first. It does not show or count before they are complete. Bits */
 } MissionGoal;
 
 int mission_goals(const MissionRecord *record, MissionGoal goals[MISSION_GOALS_MAX]);

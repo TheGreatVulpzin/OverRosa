@@ -1065,7 +1065,7 @@ static int mission_ok(const WireMission *m)
         ((m->flags & WIRE_MISSION_HAS_ITEM) == 0 && m->item != 0) || m->reward > INT32_MAX || m->money > INT32_MAX || m->end > INT32_MAX)
         return 0;
     for (i = 0; i < m->objective_count; i++)
-        if ((m->objectives[i].flags & ~WIRE_OBJECTIVE_COMPLETE) != 0 || m->objectives[i].goal < 1 || m->objectives[i].goal > INT32_MAX ||
+        if ((m->objectives[i].flags & ~WIRE_OBJECTIVE_FLAGS) != 0 || m->objectives[i].goal < 1 || m->objectives[i].goal > INT32_MAX ||
             m->objectives[i].progress > m->objectives[i].goal)
             return 0;
     return 1;

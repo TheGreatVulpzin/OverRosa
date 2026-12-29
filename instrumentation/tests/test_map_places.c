@@ -1017,6 +1017,25 @@ static void test_missions(void)
     mission_ticks(8);
     check("a player in the place", did_mission("e", 0));
 
+    mission_city("[h]\n" MISSION "scope=player\ntitle=H\nobjective.plan.description=X\nobjective.cash.description=Y\nobjective.cash.goal=2\nobjective.cash.requires=plan\n"
+                 "objective.trap.description=Z\nobjective.trap.goal=3\nobjective.trap.hidden=yes\nobjective.trap.hidden_text=???\nobjective.foot.description=W\n"
+                 "objective.foot.condition=on_foot\nobjective.foot.requires=cash\nobjective.foot.optional=yes\n"
+                 "[show]\ntype=action\naction=show_objective\nmission=h\nobjective=trap\n");
+    check("a mission with hidden objectives", begin("h", 0));
+    check("an objective that waits for another one", !mission_mods_add("act", "h", "cash", 0, 1) && !mission_mods_complete_objective("act", "h", "cash", 0));
+    check("a hidden one counts", mission_mods_add("act", "h", "trap", 0, 1));
+    mission_ticks(20);
+    check("a client hears what is hidden", mission_shown[0].objective_count == 4 && mission_shown[0].objectives[0].flags == 0 &&
+                                               mission_shown[0].objectives[1].flags == WIRE_OBJECTIVE_HIDDEN && mission_shown[0].objectives[2].flags == WIRE_OBJECTIVE_HIDDEN &&
+                                               mission_shown[0].objectives[2].progress == 0 && mission_shown[0].objectives[3].flags == WIRE_OBJECTIVE_HIDDEN);
+    check("an action shows it once", actions_run(actions_find("act", "show"), 0, 0) && !mission_mods_show_objective("act", "h", "trap", 0));
+    check("the first one is complete", mission_mods_complete_objective("act", "h", "plan", 0) && mission_mods_add("act", "h", "cash", 0, 1));
+    mission_ticks(20);
+    check("the next one shows", mission_shown[0].objectives[0].flags == WIRE_OBJECTIVE_COMPLETE && mission_shown[0].objectives[1].flags == 0 &&
+                                    mission_shown[0].objectives[1].progress == 1 && mission_shown[0].objectives[2].flags == 0 && mission_shown[0].objectives[2].progress == 1 &&
+                                    mission_shown[0].objectives[3].flags == WIRE_OBJECTIVE_HIDDEN);
+    check("all of them", mission_mods_add("act", "h", "trap", 0, 5) && has_mission("h", 0) && mission_mods_add("act", "h", "cash", 0, 1) && did_mission("h", 0));
+
     mission_city("[v]\n" MISSION "scope=player\nobjective=deliver\nitems=overrosa:black_disk\nvehicle=overrosa:van\ndestination=there\nguard_count=1\n"
                  "[bad]\n" MISSION "scope=player\nobjective=deliver\nitems=overrosa:briefcase\nvehicle=overrosa:van\ndestination=there\n" SPOTS);
     check("an item in a car", begin("v", 0) && has_mission("v", 0) && g_scenario.items[0] >= 0 && sr_items[g_scenario.items[0]].parent_item != -1);

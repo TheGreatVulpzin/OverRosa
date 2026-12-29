@@ -1729,6 +1729,24 @@ static int read_text_any(const uint8_t *p, size_t n, void *out) { return wire_te
 static int read_tag_show_any(const uint8_t *p, size_t n, void *out) { return wire_tag_show_read(p, n, out); }
 static int read_appearance_any(const uint8_t *p, size_t n, void *out) { return wire_appearance_read(p, n, out); }
 
+/* The bytes between the fields have no value, so a test compares the fields. */
+static int same_team(const WireTeam *a, const WireTeam *b)
+{
+    return a->team == b->team && a->part == b->part && a->has_value == b->has_value && a->base[0] == b->base[0] && a->base[1] == b->base[1] && a->price == b->price;
+}
+
+static int same_mission(const WireMission *a, const WireMission *b)
+{
+    int i;
+
+    for (i = 0; i < a->objective_count; i++)
+        if (a->objectives[i].flags != b->objectives[i].flags || a->objectives[i].progress != b->objectives[i].progress || a->objectives[i].goal != b->objectives[i].goal)
+            return 0;
+    return a->slot == b->slot && a->mission == b->mission && a->role == b->role && a->flags == b->flags && a->partner == b->partner && a->item == b->item &&
+           a->reward == b->reward && a->money == b->money && a->end == b->end && a->objective_count == b->objective_count && strcmp(a->location, b->location) == 0 &&
+           strcmp(a->destination, b->destination) == 0 && strcmp(a->description, b->description) == 0;
+}
+
 static void test_scene_wire(void)
 {
     uint8_t data[WIRE_GAME_PACKET_MAX + 1];
@@ -1987,7 +2005,7 @@ static void test_scene_wire(void)
 
         length = wire_team_write(data, sizeof data, &team);
         check("scene wire: team roundtrip", length == WIRE_TEAM_SIZE + 2 + 8 && data[4] == WIRE_TYPE_TEAM && wire_team_read(data, length, &team_back) &&
-                                                memcmp(&team, &team_back, sizeof team) == 0);
+                                                same_team(&team, &team_back));
         check("scene wire: the key of a team is the part and the team", wire_state_info(data, length, &status_key, &status_tenths) &&
                                                                              status_key.type == WIRE_TYPE_TEAM && status_key.entity == WIRE_TEAM_BASE &&
                                                                              status_key.index == 200 && status_tenths == 0);
@@ -2019,7 +2037,13 @@ static void test_scene_wire(void)
 
         length = wire_mission_write(data, sizeof data, &mission);
         check("scene wire: mission roundtrip", length > WIRE_MISSION_SIZE && data[4] == WIRE_TYPE_MISSION && wire_mission_read(data, length, &back) &&
-                                                   memcmp(&mission, &back, sizeof back) == 0);
+                                                   same_mission(&mission, &back));
+        mission.objectives[1].flags = WIRE_OBJECTIVE_HIDDEN;
+        mission.objectives[1].progress = 0;
+        length = wire_mission_write(data, sizeof data, &mission);
+        check("scene wire: mission with a hidden objective", length > 0 && wire_mission_read(data, length, &back) && same_mission(&mission, &back));
+        mission = full;
+        length = wire_mission_write(data, sizeof data, &mission);
         check("scene wire: the key of a mission is the slot", wire_state_info(data, length, &status_key, &status_tenths) && status_key.type == WIRE_TYPE_MISSION &&
                                                                   status_key.index == 5 && status_tenths == 0);
         check_scene_sizes("mission", data, length, read_mission_any);

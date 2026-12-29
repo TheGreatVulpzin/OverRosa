@@ -11,7 +11,8 @@
 
 static const char *const kind_words[] = {"heal", "damage", "blast", "give", "take", "money", "spawn", "remove", "launch", "wait", "message", "refill",
                                          "attach", "detach", "open", "lock", "add_status", "remove_status", "teleport",
-                                         "start_mission", "complete_mission", "fail_mission", "cancel_mission", "complete_objective", "add_mission_progress", NULL};
+                                         "start_mission", "complete_mission", "fail_mission", "cancel_mission", "complete_objective", "add_mission_progress",
+                                         "show_objective", NULL};
 static const char *const value_words[] = {"on", "off", "toggle", NULL};
 static const char *const target_words[] = {"user", "self", "other", "aim", "owner", "owned", "nearby", "team", "all", NULL};
 static const char *const cancel_words[] = {"use", "use_release", "use2", "use2_release", "fire", "load", "unload", "pickup", "drop",
@@ -98,7 +99,7 @@ static const ModKey own[] = {
 static const ModKeyGroup groups[] = {MOD_OWN(own)};
 
 #define BIT(kind) (1u << (kind))
-#define OBJECTIVES (BIT(ACTION_COMPLETE_OBJECTIVE) | BIT(ACTION_ADD_MISSION_PROGRESS))
+#define OBJECTIVES (BIT(ACTION_COMPLETE_OBJECTIVE) | BIT(ACTION_ADD_MISSION_PROGRESS) | BIT(ACTION_SHOW_OBJECTIVE))
 #define MAKES (BIT(ACTION_GIVE) | BIT(ACTION_TAKE) | BIT(ACTION_SPAWN) | BIT(ACTION_LAUNCH))
 #define MISSIONS (BIT(ACTION_START_MISSION) | BIT(ACTION_COMPLETE_MISSION) | BIT(ACTION_FAIL_MISSION) | BIT(ACTION_CANCEL_MISSION) | OBJECTIVES)
 #define HURTS (BIT(ACTION_DAMAGE) | BIT(ACTION_BLAST))
@@ -185,6 +186,7 @@ static const char *missing_key(const ActionRecord *r, const ModSeen *seen)
     case ACTION_CANCEL_MISSION:
     case ACTION_COMPLETE_OBJECTIVE:
     case ACTION_ADD_MISSION_PROGRESS: return r->mission[0] == 0 ? "mission" : NULL;
+    case ACTION_SHOW_OBJECTIVE: return r->mission[0] == 0 ? "mission" : r->objective[0] == 0 ? "objective" : NULL;
     case ACTION_MESSAGE: return r->message[0] == 0 ? "message" : NULL;
     default: return NULL;
     }

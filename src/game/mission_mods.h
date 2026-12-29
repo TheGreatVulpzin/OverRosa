@@ -57,6 +57,8 @@ int mission_mods_end(const char *mod, const char *names, int player, MissionChan
 /* Add to an objective. "objective" is empty for the first one. */
 int mission_mods_add(const char *mod, const char *names, const char *objective, int player, int amount);
 int mission_mods_complete_objective(const char *mod, const char *names, const char *objective, int player);
+/* Show a hidden objective in the list of the mission. */
+int mission_mods_show_objective(const char *mod, const char *names, const char *objective, int player);
 
 /* A team completed a mission that the code of the game runs. "kind" is Mission.kind. */
 void mission_mods_game_completed(int team, int kind);
@@ -101,6 +103,11 @@ static __inline int mission_mods_complete_objective(const char *mod, const char 
     return 0;
 }
 static __inline void mission_mods_game_completed(int team, int kind) { (void)team; (void)kind; }
+static __inline int mission_mods_show_objective(const char *mod, const char *names, const char *objective, int player)
+{
+    (void)mod; (void)names; (void)objective; (void)player;
+    return 0;
+}
 
 #endif
 

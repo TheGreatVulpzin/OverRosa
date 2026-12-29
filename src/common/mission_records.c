@@ -61,6 +61,30 @@ static int read_guards(void *field, const char *name, const char *part, const ch
     return read_range(value, MISSION_GUARDS_MAX, field);
 }
 
+/* The names of other objectives. finish() looks for them. */
+static int read_objectives(void *field, const char *name, const char *part, const char *value, char *why, size_t why_size)
+{
+    const char *at = value;
+    char one[MOD_REF_SIZE];
+    int count = 0;
+
+    (void)name;
+    (void)part;
+    (void)why;
+    (void)why_size;
+    if (strlen(value) >= MISSION_TEXT_SIZE)
+        return 0;
+    while (mod_list_next(&at, one, sizeof one)) {
+        if (!mod_word_ok(one, MOD_WORD_SIZE))
+            return 0;
+        count++;
+    }
+    if (count == 0)
+        return 0;
+    strcpy(field, value);
+    return 1;
+}
+
 static const ModList role_list = {offsetof(MissionRecord, role_count), offsetof(MissionRecord, roles), sizeof(MissionRole), MISSION_ROLES_MAX, "roles", NULL};
 static const ModList step_list = {offsetof(MissionRecord, step_count), offsetof(MissionRecord, steps), sizeof(MissionStep), MISSION_OBJECTIVES_MAX, "objectives", NULL};
 
@@ -137,6 +161,12 @@ static const ModKey own[] = {
     {"objective.<name>.condition", MOD_KEY_CUSTOM, MOD_UNIT_NONE, STEP(condition), .read = condition_read_key, .list = &step_list,
      .expected = "a condition such as on_foot or money>=100", .help = "The objective is complete when this is true for one player of the mission"},
     {"objective.<name>.optional", MOD_KEY_YES_NO, MOD_UNIT_NONE, STEP(optional), .standard = "no", .list = &step_list, .help = "The mission can complete with no such objective"},
+    {"objective.<name>.requires", MOD_KEY_CUSTOM, MOD_UNIT_NONE, STEP(needs), .read = read_objectives, .list = &step_list,
+     .expected = "names of objectives of the same mission", .help = "The objective does not show or count until these ones are complete"},
+    {"objective.<name>.hidden", MOD_KEY_YES_NO, MOD_UNIT_NONE, STEP(hidden), .standard = "no", .list = &step_list,
+     .help = "The objective does not show until it is complete, or until the action show_objective. It counts before that"},
+    {"objective.<name>.hidden_text", MOD_KEY_TEXT, MOD_UNIT_NONE, STEP(hidden_text), .list = &step_list,
+     .help = "The row of the objective while it does not show, such as ???. With no key there is no row"},
 };
 
 static const ModKeyGroup groups[] = {MOD_OWN(own)};
@@ -166,6 +196,68 @@ static int refuse(char *why, size_t why_size, const char *key, const char *needs
 {
     snprintf(why, why_size, "%s: requires %s", key, needs);
     return 0;
+}
+
+/* The place of an objective with a name, or -1. */
+static int find_step(const MissionRecord *r, const char *name)
+{
+    int i;
+
+    for (i = 0; i < r->step_count; i++)
+        if (mod_name_equal(r->steps[i].name, name))
+            return i;
+    return -1;
+}
+
+/* The objectives that come before another one. Bits. */
+static unsigned needs_of(const MissionRecord *r, const MissionStep *s)
+{
+    const char *at = s->needs;
+    char one[MOD_REF_SIZE];
+    unsigned needs = 0;
+
+    while (mod_list_next(&at, one, sizeof one)) {
+        const int step = find_step(r, one);
+
+        if (step != -1)
+            needs |= 1u << step;
+    }
+    return needs;
+}
+
+static int finish_steps(const MissionRecord *r, char *why, size_t why_size)
+{
+    unsigned open = 0, before;
+    int i;
+
+    for (i = 0; i < r->step_count; i++) {
+        const MissionStep *s = &r->steps[i];
+        const char *at = s->needs;
+        char one[MOD_REF_SIZE];
+
+        while (mod_list_next(&at, one, sizeof one))
+            if (find_step(r, one) == -1) {
+                snprintf(why, why_size, "objective.%s.requires: objective \"%s\" not found", s->name, one);
+                return 0;
+            }
+        if (s->hidden_text[0] != 0 && !s->hidden && s->needs[0] == 0) {
+            snprintf(why, why_size, "objective.%s.hidden_text: requires hidden=yes or requires", s->name);
+            return 0;
+        }
+    }
+    /* Open the objectives in turns. One that stays closed waits for itself. */
+    do {
+        before = open;
+        for (i = 0; i < r->step_count; i++)
+            if ((needs_of(r, &r->steps[i]) & ~open) == 0)
+                open |= 1u << i;
+    } while (open != before);
+    for (i = 0; i < r->step_count; i++)
+        if ((open & 1u << i) == 0) {
+            snprintf(why, why_size, "objective.%s.requires: the objective requires itself", r->steps[i].name);
+            return 0;
+        }
+    return 1;
 }
 
 static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
@@ -214,6 +306,8 @@ static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
         snprintf(why, why_size, "min_teams: must not be above max_teams");
         return 0;
     }
+    if (!finish_steps(r, why, why_size))
+        return 0;
     if (!mod_seen(seen, "share_price_change"))
         r->share_price_change = MISSION_PRICE_NOT_SET;
     if (!mod_seen(seen, "rival_share_price_change"))
@@ -223,14 +317,16 @@ static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
 
 int mission_goals(const MissionRecord *r, MissionGoal goals[MISSION_GOALS_MAX])
 {
-    int i, count = 0;
+    int i, count = 0, first = 0;
 
     if (r->objective != MISSION_NO_OBJECTIVE || r->goal > 0 || r->complete_condition[0] != 0)
-        goals[count++] = (MissionGoal){"", "", r->complete_condition, r->objective, r->goal > 0 ? r->goal : 1, r->goal > 0, 0};
+        goals[count++] = (MissionGoal){"", "", r->complete_condition, r->objective, r->goal > 0 ? r->goal : 1, r->goal > 0, 0, 0, "", 0};
+    first = count;
     for (i = 0; i < r->step_count; i++) {
         const MissionStep *s = &r->steps[i];
 
-        goals[count++] = (MissionGoal){s->name, s->description, s->condition, MISSION_NO_OBJECTIVE, s->goal > 0 ? s->goal : 1, s->goal > 0, s->optional};
+        goals[count++] = (MissionGoal){s->name, s->description, s->condition, MISSION_NO_OBJECTIVE, s->goal > 0 ? s->goal : 1, s->goal > 0, s->optional,
+                                       s->hidden, s->hidden_text, needs_of(r, s) << first};
     }
     return count;
 }

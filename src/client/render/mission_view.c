@@ -64,7 +64,8 @@ static void add_row(MissionLines *out, int is_done, const char *text)
     }
 }
 
-/* The list of the objectives with a description, with an empty line before and after it. A mission with no such objective looks like one of the game. */
+/* The list of the objectives with a description. The author chooses the text of a hidden one, or it has no row. The list comes with an empty line before and
+ * after it. A mission with no such objective looks like one of the game. */
 static void add_list(MissionLines *out, const MissionGoal *goals, int count, const WireMission *m, MissionValues *values)
 {
     char text[2 * MISSION_LINE_SIZE];
@@ -74,17 +75,20 @@ static void add_list(MissionLines *out, const MissionGoal *goals, int count, con
     for (i = 0; i < count; i++) {
         const WireMissionObjective *o = &m->objectives[i];
 
-        if (goals[i].description[0] == 0)
+        const int hidden = (o->flags & WIRE_OBJECTIVE_HIDDEN) != 0;
+        const char *row = hidden ? goals[i].hidden_text : goals[i].description;
+
+        if (row[0] == 0)
             continue;
         if (rows++ == 0 && out->count > 1)
             add_line(out, 0, "");
         values->progress = (int)o->progress;
         values->goal = (int)o->goal;
-        mission_text(text, sizeof text, goals[i].description, values);
+        mission_text(text, sizeof text, row, values);
         length = strlen(text);
-        if (o->goal > 1 && strstr(goals[i].description, "{progress}") == NULL)
+        if (!hidden && o->goal > 1 && strstr(row, "{progress}") == NULL)
             length += (size_t)snprintf(text + length, sizeof text - length, " %d/%d", values->progress, values->goal);
-        if (goals[i].optional && length < sizeof text)
+        if (!hidden && goals[i].optional && length < sizeof text)
             snprintf(text + length, sizeof text - length, " (optional)");
         add_row(out, (o->flags & WIRE_OBJECTIVE_COMPLETE) != 0, text);
     }
@@ -98,7 +102,7 @@ static void add_progress(MissionLines *out, const MissionGoal *goals, int count,
     int i;
 
     for (i = 0; i < count; i++)
-        if (goals[i].description[0] == 0 && m->objectives[i].goal > 1)
+        if (goals[i].description[0] == 0 && m->objectives[i].goal > 1 && (m->objectives[i].flags & WIRE_OBJECTIVE_HIDDEN) == 0)
             add_value(out, "Progress:            %d/%d", (int)m->objectives[i].progress, (int)m->objectives[i].goal);
 }
 

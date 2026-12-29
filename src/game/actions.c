@@ -590,7 +590,7 @@ int actions_player_condition(const Condition *condition, int player)
 #define BIT(kind) (1u << (kind))
 #define ON_MISSIONS \
     (BIT(ACTION_START_MISSION) | BIT(ACTION_COMPLETE_MISSION) | BIT(ACTION_FAIL_MISSION) | BIT(ACTION_CANCEL_MISSION) | BIT(ACTION_COMPLETE_OBJECTIVE) | \
-     BIT(ACTION_ADD_MISSION_PROGRESS))
+     BIT(ACTION_ADD_MISSION_PROGRESS) | BIT(ACTION_SHOW_OBJECTIVE))
 #define ON_PLAYERS (BIT(ACTION_MONEY) | BIT(ACTION_MESSAGE) | ON_MISSIONS) /* a player with no body gets them too */
 #define ON_ITEMS (BIT(ACTION_REMOVE) | BIT(ACTION_REFILL))
 #define ON_OBJECTS (BIT(ACTION_REMOVE) | BIT(ACTION_DAMAGE))
@@ -1385,6 +1385,7 @@ static int apply(const Action *a, const Context *c, const Thing *t)
     case ACTION_FAIL_MISSION: return mission_mods_end(a->mod, a->record.mission, thing_player(t), MISSION_FAIL);
     case ACTION_CANCEL_MISSION: return mission_mods_end(a->mod, a->record.mission, thing_player(t), MISSION_CANCEL);
     case ACTION_COMPLETE_OBJECTIVE: return mission_mods_complete_objective(a->mod, a->record.mission, a->record.objective, thing_player(t));
+    case ACTION_SHOW_OBJECTIVE: return mission_mods_show_objective(a->mod, a->record.mission, a->record.objective, thing_player(t));
     case ACTION_ADD_MISSION_PROGRESS:
         return mission_mods_add(a->mod, a->record.mission, a->record.objective, thing_player(t), a->record.amount != 0 ? a->record.amount : 1);
     default: return 1;

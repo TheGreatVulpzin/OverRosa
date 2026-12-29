@@ -24,6 +24,7 @@ This file is for the people who take the host module of OverRosa into a server (
 - A new state packet `0x79` (`WireMission` in `wire.h`) tells a client about a mission of its player. A server sends it with the new call `host_set_mission`, from `ActionOutput.mission`. The call returns 0 when the packet did not go out, and the next look tries again.
 - `ActionOutput` has the new field `mission` between `team` and `has_records`. Look at each table of a server that has no field names.
 - `condition_find_names` gives the kind of the value to its callback, because a condition can name a status or a mission. `actions_condition_name` finds both.
+- An objective in the packet has the flag `WIRE_OBJECTIVE_HIDDEN`. `mission_mods_show_objective` shows one, as the action `show_objective`.
 - With no mission of a mod the game draws and runs its missions as before, with the same random numbers. Small changes in `missions.c`, `scenario.c`, `economy.c`, `logic.c` and `logic_sim.c` call the new code.
 
 ### The teams (2026-12-29)

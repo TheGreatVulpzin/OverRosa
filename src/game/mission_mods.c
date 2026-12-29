@@ -91,6 +91,7 @@ typedef struct Part {
     int over;
     int progress[MISSION_GOALS_MAX];
     unsigned complete; /* bits */
+    unsigned shown;    /* bits: an action showed these hidden objectives */
 } Part;
 
 typedef struct RunItem {
@@ -491,6 +492,17 @@ static void complete_part(Run *run, Part *part, int player)
 
 /* ---- the objectives ---- */
 
+/* Say if the objectives that come first are complete. */
+static int is_goal_open(const Kind *k, const Part *part, int goal)
+{
+    return (k->goals[goal].needs & ~part->complete) == 0;
+}
+
+static int is_goal_hidden(const Kind *k, const Part *part, int goal)
+{
+    return ((part->complete | part->shown) & 1u << goal) == 0 && (k->goals[goal].hidden || !is_goal_open(k, part, goal));
+}
+
 /* Return 1 when the part completed the mission with it. Then the mission can be gone. */
 static int set_progress(Run *run, Part *part, int goal, int progress, int player)
 {
@@ -498,7 +510,7 @@ static int set_progress(Run *run, Part *part, int goal, int progress, int player
     const int most = k->goals[goal].goal;
     int i;
 
-    if ((part->complete & 1u << goal) != 0)
+    if ((part->complete & 1u << goal) != 0 || !is_goal_open(k, part, goal))
         return 0;
     part->progress[goal] = progress < 0 ? 0 : progress > most ? most : progress;
     if (progress < most)
@@ -642,7 +654,7 @@ static void look_at(Run *run)
         return;
     for (i = 0; i < run->part_count; i++)
         for (g = 0; !run->parts[i].over && g < k->goal_count; g++) {
-            const int player = (run->parts[i].complete & 1u << g) == 0 ? player_with(&run->parts[i], &k->conditions[g]) : -1;
+            const int player = (run->parts[i].complete & 1u << g) == 0 && is_goal_open(k, &run->parts[i], g) ? player_with(&run->parts[i], &k->conditions[g]) : -1;
 
             if (player != -1 && set_progress(run, &run->parts[i], g, k->goals[g].goal, player))
                 return;
@@ -1204,7 +1216,7 @@ static int change_objective(const char *mod, const char *names, const char *obje
         Run *run = run_of(number, player, &part);
         const int goal = find_goal(number, objective);
 
-        if (run == NULL || goal == -1 || (part->complete & 1u << goal) != 0)
+        if (run == NULL || goal == -1 || (part->complete & 1u << goal) != 0 || !is_goal_open(&kinds[number], part, goal))
             continue;
         changed = 1;
         set_progress(run, part, goal, amount == 0 ? kinds[number].goals[goal].goal : part->progress[goal] + amount, player);
@@ -1220,6 +1232,24 @@ int mission_mods_add(const char *mod, const char *names, const char *objective, 
 int mission_mods_complete_objective(const char *mod, const char *names, const char *objective, int player)
 {
     return change_objective(mod, names, objective, player, 0);
+}
+
+int mission_mods_show_objective(const char *mod, const char *names, const char *objective, int player)
+{
+    int number, changed = 0;
+
+    resolve();
+    while (next_mission(mod, &names, &number)) {
+        Part *part;
+        const Run *run = run_of(number, player, &part);
+        const int goal = find_goal(number, objective);
+
+        if (run == NULL || goal == -1 || !is_goal_hidden(&kinds[number], part, goal))
+            continue;
+        part->shown |= 1u << goal;
+        changed = 1;
+    }
+    return changed;
 }
 
 void mission_mods_game_completed(int team, int kind)
@@ -1429,8 +1459,11 @@ static void show_run(int slot, const Run *run, const Part *part, WireMission *ou
     out->end = (uint32_t)run->end;
     out->objective_count = k->goal_count;
     for (i = 0; i < k->goal_count; i++) {
-        out->objectives[i].flags = (part->complete & 1u << i) != 0 ? WIRE_OBJECTIVE_COMPLETE : 0;
-        out->objectives[i].progress = (uint32_t)part->progress[i];
+        const int hidden = is_goal_hidden(k, part, i);
+
+        out->objectives[i].flags = (uint8_t)(((part->complete & 1u << i) != 0 ? WIRE_OBJECTIVE_COMPLETE : 0) | (hidden ? WIRE_OBJECTIVE_HIDDEN : 0));
+        /* The progress of a hidden objective is not for the player. */
+        out->objectives[i].progress = (uint32_t)(hidden ? 0 : part->progress[i]);
         out->objectives[i].goal = (uint32_t)k->goals[i].goal;
     }
     copy_place(out->location, run->location);

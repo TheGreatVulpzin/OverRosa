@@ -687,6 +687,9 @@ All the keys are built ([mod-keys-built.md](mod-keys-built.md)), except `guards`
 
 - `objective` says what the game does by itself. A mission with no such key has its own objectives (`objective.<name>.`), and the actions `complete_objective` and `add_mission_progress` or a condition complete them. So a mission can be about anything.
 - Each objective with a description is a row of the list of the mission. The author decides: a mission can have a description, a list, or the two.
+- `objective.<name>.requires` names objectives that come first. The objective does not show or count before they are complete, so new rows appear during the mission.
+- `objective.<name>.hidden=yes` hides an objective that counts. It shows when it is complete, or when `action=show_objective` runs.
+- `objective.<name>.hidden_text` is the row while the objective does not show, such as `???`. With no such key there is no row, so the player does not know about it.
 - The events are `start`, `complete`, `fail` and `cancel`. A `complete_action` with `action=start_mission` makes a chain.
 - `mission=#tag` in `start_mission` is a pool: it takes one mission of the tag by `weight`.
 - The missions of the game are `overrosa:acquisition`, `overrosa:limo_acquisition`, `overrosa:transaction` and `overrosa:three_way_deal`. A patch with only `weight` keeps the code of the game. A patch with another key runs the mission from its record.

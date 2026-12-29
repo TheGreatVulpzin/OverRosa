@@ -155,6 +155,8 @@ src/common/wire.h :: define WIRE_MISSION_SLOTS :: #define WIRE_MISSION_SLOTS 64
 src/common/wire.h :: define WIRE_MISSION_TEXT_SIZE :: #define WIRE_MISSION_TEXT_SIZE 160
 src/common/wire.h :: define WIRE_NO_MISSION :: #define WIRE_NO_MISSION 0xffff
 src/common/wire.h :: define WIRE_OBJECTIVE_COMPLETE :: #define WIRE_OBJECTIVE_COMPLETE 1
+src/common/wire.h :: define WIRE_OBJECTIVE_FLAGS :: #define WIRE_OBJECTIVE_FLAGS 3
+src/common/wire.h :: define WIRE_OBJECTIVE_HIDDEN :: #define WIRE_OBJECTIVE_HIDDEN 2
 src/common/wire.h :: define WIRE_PACKET_MAX :: #define WIRE_PACKET_MAX 512
 src/common/wire.h :: define WIRE_PITCH_MAX :: #define WIRE_PITCH_MAX 2.0f
 src/common/wire.h :: define WIRE_PLACE_MAX :: #define WIRE_PLACE_MAX 100000.0f

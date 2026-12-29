@@ -381,9 +381,11 @@ typedef enum WireMissionFlag {
 } WireMissionFlag;
 #define WIRE_MISSION_FLAGS 15
 #define WIRE_OBJECTIVE_COMPLETE 1
+#define WIRE_OBJECTIVE_HIDDEN 2 /* the list does not show it, and "progress" is 0 */
+#define WIRE_OBJECTIVE_FLAGS 3
 
 typedef struct WireMissionObjective {
-    uint8_t flags; /* WIRE_OBJECTIVE_COMPLETE */
+    uint8_t flags; /* WIRE_OBJECTIVE_COMPLETE, WIRE_OBJECTIVE_HIDDEN */
     uint32_t progress, goal;
 } WireMissionObjective;
 

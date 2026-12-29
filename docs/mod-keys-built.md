@@ -238,7 +238,7 @@ Something that happens in the game.
 | Key | Value | Standard | Side | What it does |
 | --- | --- | --- | --- | --- |
 | `title` | 1 to 31 printable ASCII characters |  | both | The text of its button in a shop |
-| `action` | heal, damage, blast, give, take, money, spawn, remove, launch, wait, message, refill, attach, detach, open, lock, add_status, remove_status, teleport, start_mission, complete_mission, fail_mission, cancel_mission, complete_objective or add_mission_progress | needed | server | What it does |
+| `action` | heal, damage, blast, give, take, money, spawn, remove, launch, wait, message, refill, attach, detach, open, lock, add_status, remove_status, teleport, start_mission, complete_mission, fail_mission, cancel_mission, complete_objective, add_mission_progress or show_objective | needed | server | What it does |
 | `target` | user, self, other, aim, owner, owned, nearby, team or all |  | server | Who or what it changes. With no key it is the usual one of the action |
 | `condition` | a condition such as bleeding or target.health&lt;50 |  | server | The action fails when this is not true |
 | `price` | a whole number from 0 to 1000000 |  | both | The money that it takes from the user |
@@ -461,6 +461,9 @@ Something that teams, a player or all the players do for a reward.
 | `objective.<name>.goal` | a whole number from 1 to 1000000 |  | both | The progress that completes the objective. The action add_mission_progress adds to it |
 | `objective.<name>.condition` | a condition such as on_foot or money>=100 |  | both | The objective is complete when this is true for one player of the mission |
 | `objective.<name>.optional` | yes or no | no | both | The mission can complete with no such objective |
+| `objective.<name>.requires` | names of objectives of the same mission |  | both | The objective does not show or count until these ones are complete |
+| `objective.<name>.hidden` | yes or no | no | both | The objective does not show until it is complete, or until the action show_objective. It counts before that |
+| `objective.<name>.hidden_text` | 1 to 127 printable ASCII characters |  | both | The row of the objective while it does not show, such as ???. With no key there is no row |
 
 ## The names of the game
 
