@@ -3,6 +3,7 @@
 
 #include "events.h"
 #include "logic.h"
+#include "mission_mods.h"
 #include "sr_os.h"
 #include "sr_server.h"
 #ifdef SR_OVERROSA_TABLES
@@ -10,7 +11,6 @@
 
 #include "building_roles.h"
 #include "item_mods.h"
-#include "mission_mods.h"
 #include "prop_mods.h"
 #include "vehicle_mods.h"
 #endif

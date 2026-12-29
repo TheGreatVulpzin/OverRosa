@@ -1017,6 +1017,14 @@ static void test_missions(void)
     mission_ticks(8);
     check("a player in the place", did_mission("e", 0));
 
+    mission_city("[v]\n" MISSION "scope=player\nobjective=deliver\nitems=overrosa:black_disk\nvehicle=overrosa:van\ndestination=there\nguard_count=1\n"
+                 "[bad]\n" MISSION "scope=player\nobjective=deliver\nitems=overrosa:briefcase\nvehicle=overrosa:van\ndestination=there\n" SPOTS);
+    check("an item in a car", begin("v", 0) && has_mission("v", 0) && g_scenario.items[0] >= 0 && sr_items[g_scenario.items[0]].parent_item != -1);
+    mission_ticks(20);
+    check("it stays in the car", has_mission("v", 0));
+    warnings = 0;
+    check("an item that is too large for the driver", !begin("bad", 0) && !has_mission("bad", 0) && warnings == 1 && strstr(last_warning, "does not fit in the briefcase") != NULL);
+
     mission_city("[no]\ntype=patch\npatch=overrosa:acquisition\nweight=0\n[no2]\ntype=patch\npatch=overrosa:limo_acquisition\nweight=0\n"
                  "[w]\n" MISSION "title=W\ndescription=D\nweight=5\n[p]\n" MISSION "title=P\ndescription=D\ncondition=mission.w.active\n[start]\ntype=action\naction=start_mission\nmission=w, p\n");
     i = 0;

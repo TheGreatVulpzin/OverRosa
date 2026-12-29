@@ -74,12 +74,32 @@ const WireMission *mission_told(int slot);
 
 #else
 
+static __inline void mission_mods_reload(void) {}
 static __inline void mission_mods_level_changed(void) {}
 static __inline int mission_mods_run(void) { return 0; }
 static __inline int mission_mods_drawn(int team) { (void)team; return 0; }
 static __inline int mission_mods_bank(int player, int item) { (void)player; (void)item; return 0; }
 static __inline int mission_mods_spent(int team) { (void)team; return 0; }
 static __inline void mission_mods_tick(void) {}
+static __inline int mission_mods_find(const char *mod, const char *ref) { (void)mod; (void)ref; return -1; }
+static __inline int mission_mods_active(int number, int player) { (void)number; (void)player; return 0; }
+static __inline int mission_mods_completed(int number, int player) { (void)number; (void)player; return 0; }
+static __inline int mission_mods_start(const char *mod, const char *names, int player) { (void)mod; (void)names; (void)player; return 0; }
+static __inline int mission_mods_end(const char *mod, const char *names, int player, MissionChange change)
+{
+    (void)mod; (void)names; (void)player; (void)change;
+    return 0;
+}
+static __inline int mission_mods_add(const char *mod, const char *names, const char *objective, int player, int amount)
+{
+    (void)mod; (void)names; (void)objective; (void)player; (void)amount;
+    return 0;
+}
+static __inline int mission_mods_complete_objective(const char *mod, const char *names, const char *objective, int player)
+{
+    (void)mod; (void)names; (void)objective; (void)player;
+    return 0;
+}
 static __inline void mission_mods_game_completed(int team, int kind) { (void)team; (void)kind; }
 
 #endif

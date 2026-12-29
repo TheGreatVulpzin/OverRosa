@@ -809,6 +809,8 @@ static int make_item(Run *run, int type, const vec3 *pos)
 /* Put the items of a delivery in the world. */
 static int place_items(Run *run, const Kind *k, const MissionRecord *r)
 {
+    char text[192];
+    const char *mod;
     int i;
 
     if (k->vehicle >= 0 || r->vehicle[0] != 0) {
@@ -828,6 +830,14 @@ static int place_items(Run *run, const Kind *k, const MissionRecord *r)
             }
             if (!add_item(run, g_scenario.items[0]))
                 return 0;
+            /* The driver has a briefcase for the item. An item that does not go in it stays at the edge of the map, where it is lost. */
+            if (sr_items[g_scenario.items[0]].parent_item == -1) {
+                mission_mods_record(run->number, &mod);
+                snprintf(text, sizeof text, "%s: [%s] items: %s does not fit in the briefcase of the driver, the mission does not start", mod, r->name,
+                         sr_itemtypes[sr_items[g_scenario.items[0]].type].name);
+                actions_warn(text);
+                return 0;
+            }
         }
         return 1;
     }
