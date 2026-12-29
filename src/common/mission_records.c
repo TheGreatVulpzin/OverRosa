@@ -85,7 +85,8 @@ static const ModKey own[] = {
      .help = "What the game does by itself: bring an item to a place (deliver), get an item from another team (trade), be in a place (enter)"},
     {"scope", MOD_KEY_CHOICE, MOD_UNIT_NONE, FIELD(scope), .words = scope_words, .standard = "team", .help = "Who has the mission: teams, one player, or all the players of the server"},
     {"description", MOD_KEY_TEXT, MOD_UNIT_NONE, FIELD(description),
-     .help = "What the mission says. It can have {item}, {vehicle}, {location}, {destination}, {team}, {partner}, {reward}, {money}, {progress} and {goal}"},
+     .help = "What the mission says. It can have {item}, {vehicle}, {location}, {destination}, {team}, {partner}, {reward}, {money}, {progress} and {goal}. "
+             "A mission with a list of objectives can have no description"},
     {"goal", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(goal), .min = 1, .max = 1000000,
      .help = "How many: items to deliver, players in the place, or the progress that actions add. With no key it is 1"},
     {"complete_condition", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(complete_condition), .read = condition_read_key,
@@ -130,7 +131,7 @@ static const ModKey own[] = {
      .help = "The money that the account of the team gets for the mission. The team gives back what it does not spend"},
     {"role.<name>.has_item", MOD_KEY_YES_NO, MOD_UNIT_NONE, ROLE(has_item), .standard = "no", .list = &role_list,
      .help = "The item of a trade starts in the base of this team. When more roles have one, each of them wants the item of the next one"},
-    {"objective.<name>.description", MOD_KEY_TEXT, MOD_UNIT_NONE, STEP(description), .list = &step_list, .help = "The line of one of more objectives"},
+    {"objective.<name>.description", MOD_KEY_TEXT, MOD_UNIT_NONE, STEP(description), .list = &step_list, .help = "The row of the objective in the list of the mission. An objective with no description does not show there"},
     {"objective.<name>.goal", MOD_KEY_WHOLE, MOD_UNIT_NONE, STEP(goal), .min = 1, .max = 1000000, .list = &step_list,
      .help = "The progress that completes the objective. The action add_mission_progress adds to it"},
     {"objective.<name>.condition", MOD_KEY_CUSTOM, MOD_UNIT_NONE, STEP(condition), .read = condition_read_key, .list = &step_list,
@@ -144,6 +145,7 @@ static const ModKeyGroup groups[] = {MOD_OWN(own)};
 static const char *missing_key(const MissionRecord *r)
 {
     const int moves = r->objective == MISSION_DELIVER || r->objective == MISSION_TRADE;
+    int i, has_text = r->description[0] != 0;
 
     if (moves && r->items[0] == 0)
         return "items";
@@ -155,7 +157,9 @@ static const char *missing_key(const MissionRecord *r)
         return "location";
     if (!moves && r->title[0] == 0)
         return "title";
-    return !moves && r->description[0] == 0 ? "description" : NULL;
+    for (i = 0; i < r->step_count && !has_text; i++)
+        has_text = r->steps[i].description[0] != 0;
+    return !moves && !has_text ? "description or objective.<name>.description" : NULL;
 }
 
 static int refuse(char *why, size_t why_size, const char *key, const char *needs)
@@ -269,6 +273,8 @@ const char *mission_description(const MissionRecord *r, int role, int in_buildin
         return r->description;
     if (r->objective == MISSION_TRADE)
         return has_money ? "Negotiate the best terms and execute the deal. You have been provided with ${money}." : "Negotiate the best terms and execute the deal.";
+    if (r->objective != MISSION_DELIVER)
+        return "";
     if (r->vehicle[0] != 0)
         return "The {item} is in a {vehicle} driving around randomly.";
     return in_building ? "The {item} is in a building near the {location}" : "The {item} is near the {location}";

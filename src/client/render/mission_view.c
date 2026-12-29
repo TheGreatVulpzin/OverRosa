@@ -52,28 +52,54 @@ static const char *vehicle_name(const MissionRecord *r, const char *mod)
     return type >= 0 && type < SR_OBJECTTYPE_CAPACITY ? sr_data_objecttype[type].name : "vehicle";
 }
 
-static void add_objectives(MissionLines *out, const MissionRecord *r, const WireMission *m, MissionValues *values)
+/* A row of the list. The lines after the first one start below its text. */
+static void add_row(MissionLines *out, int is_done, const char *text)
 {
-    MissionGoal goals[MISSION_GOALS_MAX];
-    const int count = mission_goals(r, goals);
-    char text[2 * MISSION_LINE_SIZE];
-    int i;
+    char lines[8][96], line[MISSION_VIEW_LINE_SIZE];
+    int i, count = overrosa_wrap(text, LINE_LETTERS - 2, lines, 8);
 
-    for (i = 0; i < count && i < m->objective_count; i++) {
+    for (i = 0; i < count; i++) {
+        snprintf(line, sizeof line, "%s%.*s", i == 0 ? "- " : "  ", MISSION_VIEW_LINE_SIZE - 3, lines[i]);
+        add_line(out, is_done, line);
+    }
+}
+
+/* The list of the objectives with a description, with an empty line before and after it. A mission with no such objective looks like one of the game. */
+static void add_list(MissionLines *out, const MissionGoal *goals, int count, const WireMission *m, MissionValues *values)
+{
+    char text[2 * MISSION_LINE_SIZE];
+    size_t length;
+    int i, rows = 0;
+
+    for (i = 0; i < count; i++) {
         const WireMissionObjective *o = &m->objectives[i];
 
+        if (goals[i].description[0] == 0)
+            continue;
+        if (rows++ == 0 && out->count > 1)
+            add_line(out, 0, "");
         values->progress = (int)o->progress;
         values->goal = (int)o->goal;
-        if (goals[i].description[0] == 0) {
-            if (o->goal > 1)
-                add_value(out, "Progress:            %d/%d", values->progress, values->goal);
-            continue;
-        }
         mission_text(text, sizeof text, goals[i].description, values);
+        length = strlen(text);
         if (o->goal > 1 && strstr(goals[i].description, "{progress}") == NULL)
-            snprintf(text + strlen(text), sizeof text - strlen(text), " %d/%d", values->progress, values->goal);
-        add_text(out, (o->flags & WIRE_OBJECTIVE_COMPLETE) != 0, text);
+            length += (size_t)snprintf(text + length, sizeof text - length, " %d/%d", values->progress, values->goal);
+        if (goals[i].optional && length < sizeof text)
+            snprintf(text + length, sizeof text - length, " (optional)");
+        add_row(out, (o->flags & WIRE_OBJECTIVE_COMPLETE) != 0, text);
     }
+    if (rows > 0)
+        add_line(out, 0, "");
+}
+
+/* The progress of the objectives with no description. */
+static void add_progress(MissionLines *out, const MissionGoal *goals, int count, const WireMission *m)
+{
+    int i;
+
+    for (i = 0; i < count; i++)
+        if (goals[i].description[0] == 0 && m->objectives[i].goal > 1)
+            add_value(out, "Progress:            %d/%d", (int)m->objectives[i].progress, (int)m->objectives[i].goal);
 }
 
 static void add_end(MissionLines *out, const WireMission *m)
@@ -98,7 +124,8 @@ int mission_view_lines(int slot, MissionLines *out)
     MissionValues values = {0};
     char text[2 * MISSION_TEXT_SIZE], title[MOD_TITLE_SIZE + 1];
     const int team = sr_data_player[cl_data_audio_camera.player].team;
-    int increase;
+    MissionGoal goals[MISSION_GOALS_MAX];
+    int increase, count;
 
     out->count = 0;
     if (m == NULL)
@@ -122,13 +149,20 @@ int mission_view_lines(int slot, MissionLines *out)
     description = m->description[0] != 0 ? m->description : mission_description(r, m->role - 1, (m->flags & WIRE_MISSION_IN_BUILDING) != 0, m->money > 0);
     mission_text(text, sizeof text, description, &values);
     add_text(out, 0, text);
-    add_objectives(out, r, m, &values);
+    count = mission_goals(r, goals);
+    if (count > m->objective_count)
+        count = m->objective_count;
+    add_list(out, goals, count, m, &values);
+    add_progress(out, goals, count, m);
     if (m->reward > 0)
         add_value(out, "Value:               $%u Bonus", m->reward);
     increase = (int)(mission_price_change(r, (int)m->reward, 0) * 100.0f + 0.5f);
     if (r->scope == MISSION_OF_TEAM && increase > 0 && team_has_shares(team))
         add_value(out, "Estimated stock increase:         %d%%", increase);
     add_end(out, m);
+    /* A list with no value and no end after it. */
+    if (out->text[out->count - 1][0] == 0)
+        out->count--;
     return 1;
 }
 

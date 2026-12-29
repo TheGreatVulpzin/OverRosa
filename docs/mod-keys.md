@@ -686,6 +686,7 @@ The keys `title`, `color`, `base`, `join_location`, `vehicle_spawn`, `player_spa
 All the keys are built ([mod-keys-built.md](mod-keys-built.md)), except `guards`. This key waits for `type=npc` and says who protects the place.
 
 - `objective` says what the game does by itself. A mission with no such key has its own objectives (`objective.<name>.`), and the actions `complete_objective` and `add_mission_progress` or a condition complete them. So a mission can be about anything.
+- Each objective with a description is a row of the list of the mission. The author decides: a mission can have a description, a list, or the two.
 - The events are `start`, `complete`, `fail` and `cancel`. A `complete_action` with `action=start_mission` makes a chain.
 - `mission=#tag` in `start_mission` is a pool: it takes one mission of the tag by `weight`.
 - The missions of the game are `overrosa:acquisition`, `overrosa:limo_acquisition`, `overrosa:transaction` and `overrosa:three_way_deal`. A patch with only `weight` keeps the code of the game. A patch with another key runs the mission from its record.

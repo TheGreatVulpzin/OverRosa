@@ -420,7 +420,7 @@ Something that teams, a player or all the players do for a reward.
 | `title` | 1 to 31 printable ASCII characters |  | both | The name that the players read. With no key it is Acquisition (deliver) or Transaction (trade) |
 | `objective` | none, deliver, trade or enter | none | both | What the game does by itself: bring an item to a place (deliver), get an item from another team (trade), be in a place (enter) |
 | `scope` | team, player or server | team | both | Who has the mission: teams, one player, or all the players of the server |
-| `description` | 1 to 255 printable ASCII characters |  | both | What the mission says. It can have {item}, {vehicle}, {location}, {destination}, {team}, {partner}, {reward}, {money}, {progress} and {goal} |
+| `description` | 1 to 255 printable ASCII characters |  | both | What the mission says. It can have {item}, {vehicle}, {location}, {destination}, {team}, {partner}, {reward}, {money}, {progress} and {goal}. A mission with a list of objectives can have no description |
 | `goal` | a whole number from 1 to 1000000 |  | both | How many: items to deliver, players in the place, or the progress that actions add. With no key it is 1 |
 | `complete_condition` | a condition such as on_foot or money>=100 |  | both | The objective is complete when this is true for one player of the mission |
 | `items` | 1 to 32 item names with commas between them, or none |  | both | The items that the mission can take. It takes one by chance for each item that it needs |
@@ -457,7 +457,7 @@ Something that teams, a player or all the players do for a reward.
 | `role.<name>.reward` | a whole number from 0 to 1000000, or two of them such as 1000..4000 |  | both | The reward for a team with this role, in place of reward |
 | `role.<name>.money` | a whole number from 0 to 1000000 |  | both | The money that the account of the team gets for the mission. The team gives back what it does not spend |
 | `role.<name>.has_item` | yes or no | no | both | The item of a trade starts in the base of this team. When more roles have one, each of them wants the item of the next one |
-| `objective.<name>.description` | 1 to 127 printable ASCII characters |  | both | The line of one of more objectives |
+| `objective.<name>.description` | 1 to 127 printable ASCII characters |  | both | The row of the objective in the list of the mission. An objective with no description does not show there |
 | `objective.<name>.goal` | a whole number from 1 to 1000000 |  | both | The progress that completes the objective. The action add_mission_progress adds to it |
 | `objective.<name>.condition` | a condition such as on_foot or money>=100 |  | both | The objective is complete when this is true for one player of the mission |
 | `objective.<name>.optional` | yes or no | no | both | The mission can complete with no such objective |

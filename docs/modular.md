@@ -997,7 +997,7 @@ The missions (built 2026-12-29, second part of step 4b, the owner approved the n
 - The client reads all the keys that make a role or an objective, because the packet names them by their place in the record.
 - The money of a role goes to the account of the team. The team gives back what it did not spend, and the price of its shares pays the rest, as in the game.
 - A mission with a lost item, or with no time left, fails. A mission ends with the round.
-- An objective that is complete has a gray line on the map page.
+- The objectives with a description are a list on the map page, with an empty line before and after it. A complete one is gray, and an optional one says so. A mission with no list looks like one of the game (owner, 2026-12-29).
 - Not built: `guards` waits for `type=npc`, and the text of a script waits for the scripts. A gold disk in a changed mission of the game does not pay five times the reward.
 - Tests: `test_map_places` (the run, the draw, the money), `test_mod_build`, `test_host_proto`, `test_wire_golden` and each key in `test_key_use`. The scene is `tools/smoke/missions.txt`, with `examples/missions`.
 

@@ -275,7 +275,7 @@ static void test_map_things(void)
         {"spawn_point", "heading=1\n", "missing key, requires location or position"},
         {"placement", "location=bar\n", "missing key \"entity\""},
         {"team", "title=Police\n", "missing key \"base\""},
-        {"mission", "title=A\n", "missing key, objective=none requires description"},
+        {"mission", "title=A\n", "missing key, objective=none requires description or objective.<name>.description"},
         {"mission", "objective=deliver\nitems=nail\n", "missing key, objective=deliver requires location or vehicle"},
         {"mission", "objective=deliver\nitems=nail\nlocation=overrosa:bar\nscope=player\n", "missing key, scope=player requires destination"},
         {"mission", "objective=trade\nitems=nail\nrole.a.reward=5\n", "objective: requires two roles, and one with role.<name>.has_item=yes with objective=trade"},
