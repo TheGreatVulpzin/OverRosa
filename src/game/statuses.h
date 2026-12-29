@@ -40,6 +40,8 @@ int status_icon(int number);
 /* Give a status. "duration" is in ticks, and 0 is the one of the record. Return 0 when nothing changes. */
 int human_status_add(int human, int number, int duration);
 int human_status_remove(int human, int number);
+/* Give a status, or start its time again. "stacking" does not count: it is for a place where the human stays. */
+void human_status_keep(int human, int number);
 int human_has_status(int human, int number);
 /* NULL when no status changes the human. */
 const StatusScales *human_status_scales(const Human *human);

@@ -17,10 +17,10 @@
 #include "item_mods.h"
 #include "items.h"
 #include "logic.h"
+#include "map_places.h"
 #include "object_types.h"
 #include "objects.h"
 #include "prop_mods.h"
-#include "shop_places.h"
 #include "shops.h"
 #include "sr_os.h"
 #include "statuses.h"
@@ -99,9 +99,9 @@ static void write_file(const char *path, const char *text)
 
 static void add_building(const char *file, const char *label, int x, int z, int turns, const BuildingAnchor *anchors, int count)
 {
-    const ShopBuilding building = {file, label, x, z, turns % 2 != 0 ? 3 : 5, turns % 2 != 0 ? 5 : 3, 1, turns, anchors, count};
+    const MapBuilding building = {file, label, "", x, z, turns % 2 != 0 ? 3 : 5, turns % 2 != 0 ? 5 : 3, 1, turns, anchors, count, NULL};
 
-    shop_places_add(&building);
+    map_places_add(&building);
 }
 
 static void load(const char *text)
@@ -114,11 +114,12 @@ static void load(const char *text)
     item_mods_reload();
     vehicle_mods_reload();
     effect_mods_reload();
+    map_places_clear();
+    map_places_reload();
     actions_reload();
-    shop_places_clear();
     add_building("bar1", "", 10, 10, 0, NULL, 0);
     add_building("bar1", "", 30, 10, 0, NULL, 0);
-    add_building("gunstore", "overrosa:guns", 50, 10, 0, NULL, 0);
+    add_building("gunstore", "guns", 50, 10, 0, NULL, 0);
     add_building("diner", "restaurant", 70, 10, 1, &counter, 1);
     warnings = packets = messages = 0;
     memset(shown, 0, sizeof shown);
@@ -198,7 +199,7 @@ static void test_places(void)
     load("[soda]\ntype=item\n" THING "[a]\ntype=shop\nlocation=overrosa:bar1@30,10\nbuy_list=soda\n[b]\ntype=shop\nlocation=restaurant.counter\nbuy_list=soda\n"
          "[c]\ntype=shop\nlocation=overrosa:guns\nbuy_list=soda\n[d]\ntype=shop\nlocation=nowhere, restaurant.door\nbuy_list=soda\n");
     check("the console tells of a shop with no place", warnings == 1 && strcmp(last_warning, "act: [d] location: no such place on this map, the shop does not open") == 0);
-    check("the places", shop_places_count(1) == 1 && shop_places_count(2) == 1 && shop_places_count(3) == 1 && shop_places_count(4) == 0);
+    check("the places", shops_place_count(1) == 1 && shops_place_count(2) == 1 && shops_place_count(3) == 1 && shops_place_count(4) == 0);
     start();
     check("another building of the same file has no shop", sr_players[0].menu == 0);
     go_in(30);
@@ -235,7 +236,7 @@ static void test_prop(void)
 
     load("[soda]\ntype=item\n" THING "[kiosk]\ntype=prop\nmass=300\nsize=2, 2, 1\nmodel=overrosa:key\nuse_distance=2\n"
          "[a]\ntype=shop\nlocation=kiosk\nbuy_list=soda\n");
-    check("the prop is a place", warnings == 0 && shop_places_count(1) == 1);
+    check("the prop is a place", warnings == 0 && shops_place_count(1) == 1);
     start();
     type = prop_catalog_find(prop_mods_catalog(), "act", "kiosk");
     prop = createobject(type, &at, &still, rot, 0);

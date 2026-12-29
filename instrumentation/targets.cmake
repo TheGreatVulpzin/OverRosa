@@ -565,6 +565,18 @@ target_compile_options(test_shops PRIVATE /W4 /WX /utf-8 /arch:IA32)
 target_link_options(test_shops PRIVATE /LARGEADDRESSAWARE)
 set_property(TARGET test_shops PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
+# The zones, the spawn points and the placements (map_places.h).
+add_executable(test_map_places instrumentation/tests/test_map_places.c
+    instrumentation/standalone/memory.c instrumentation/standalone/image_024d.c
+    src/platform/x87_math.c src/platform/plat_imports.c
+    src/server/accounts.c src/server/events.c src/server/players.c ${SV_REWRITTEN_SOURCES} ${SV_STORAGE_SOURCES})
+target_include_directories(test_map_places PRIVATE src/include src/standalone src/platform
+    instrumentation/runtime instrumentation/standalone ${SV_REWRITTEN_INCLUDES})
+target_compile_definitions(test_map_places PRIVATE _CRT_SECURE_NO_WARNINGS SR_STANDALONE SR_OVERROSA_TABLES)
+target_compile_options(test_map_places PRIVATE /W4 /WX /utf-8 /arch:IA32)
+target_link_options(test_map_places PRIVATE /LARGEADDRESSAWARE)
+set_property(TARGET test_map_places PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
 add_executable(test_vehicle_mods instrumentation/tests/test_vehicle_mods.c
     instrumentation/standalone/memory.c instrumentation/standalone/image_024d.c
     src/platform/x87_math.c src/platform/plat_imports.c

@@ -45,6 +45,10 @@ common/json_read.c
 common/json_read.h
 common/map_check.c
 common/map_check.h
+common/map_place.c
+common/map_place.h
+common/map_records.c
+common/map_records.h
 common/media_check.c
 common/media_check.h
 common/mod_build.c

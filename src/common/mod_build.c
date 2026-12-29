@@ -90,6 +90,8 @@ static int is_for_client(const ModResolvedRecord *r)
     const char *line = r->text;
     const size_t n = r->type->client_key != NULL ? strlen(r->type->client_key) : 0;
 
+    if (r->type->server_only)
+        return 0;
     if (n == 0)
         return 1;
     for (; *line != 0; line += strcspn(line, "\n") + 1)

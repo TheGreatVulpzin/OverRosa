@@ -18,7 +18,9 @@
 #include "random.h"
 #include "sr_runtime.h"
 #include "shops.h"
+#include "placements.h"
 #include "statuses.h"
+#include "zones.h"
 #include "vectors.h"
 
 #define MAX_ITEMS SR_ITEM_CAPACITY
@@ -249,6 +251,10 @@ void itemweaponsimulation(int item)
         return;
 
     use = it->flags & 1;
+    if (!zones_allow_weapons(human)) {
+        use = 0;
+        state->burst_left = 0;
+    }
     if (use == 0)
         it->trigger_ticks = 0;
     if (rules->release_resets && use != 1)
@@ -310,7 +316,7 @@ static void item_life(Item *it)
         if (it->time_to_live > LOOSE_LIFE)
             it->time_to_live = LOOSE_LIFE;
         it->time_to_live--;
-        if (holds_items(it))
+        if (holds_items(it) || placements_holds((int)(it - sr_items)))
             it->time_to_live = LOOSE_LIFE;
         if (sr_game.gametype == GAMETYPE_FFA)
             it->time_to_live = NO_LIMIT;
@@ -526,6 +532,8 @@ void itemlogic(void)
     }
     item_keys_tick();
     actions_tick();
+    zones_tick();
+    placements_tick();
     statuses_tick();
     shops_tick();
 }

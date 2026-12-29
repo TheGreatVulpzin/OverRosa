@@ -252,6 +252,18 @@ int human_status_add(int human, int number, int duration)
     return 1;
 }
 
+void human_status_keep(int human, int number)
+{
+    Holder *holder = holder_of(human);
+    const StatusCatalogEntry *entry = status_entry(number);
+    Status *s = holder != NULL && entry != NULL ? find_slot(holder, number) : NULL;
+
+    if (s == NULL)
+        human_status_add(human, number, 0);
+    else if (s->until != 0 && s->until < now + (unsigned)entry->record.duration)
+        s->until = now + (unsigned)entry->record.duration;
+}
+
 int human_status_remove(int human, int number)
 {
     Holder *holder = holder_of(human);

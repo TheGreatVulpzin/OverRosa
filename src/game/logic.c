@@ -15,6 +15,7 @@
 #include "objects.h"
 #include "server.h"
 #include "shops.h"
+#include "spawn_points.h"
 #include "sr_math.h"
 #include "sr_os.h"
 #include "sr_server.h"
@@ -418,23 +419,26 @@ void logic_playeractions(int player)
                     createevent_updateplayer(player);
                 } else if (id == 1 && value == 1) {
                     int r;
+                    float heading = -1.5707963705062866f;
                     vec3 pos, rot[3];
                     p->team = 7;
-                    pos.x = (float)((double)g_game_world.spawn.x + 1.0);
-                    pos.y = g_game_world.spawn.y;
-                    pos.z = (float)((double)g_game_world.spawn.z + 1.0);
-                    r = os_rand() & 255;
-                    pos.x = (float)(((double)g_game_world.spawn_size_x - 2.0) * r * 0.5 * 0.00390625 + pos.x);
-                    pos.z = (float)((double)g_game_world.spawn_size_z * 0.25 + pos.z);
-                    r = os_rand() & 255;
-                    pos.z = (float)(((double)g_game_world.spawn_size_z - 2.0) * r * 0.5 * 0.00390625 + pos.z);
+                    if (!spawn_start(&pos, &heading)) {
+                        pos.x = (float)((double)g_game_world.spawn.x + 1.0);
+                        pos.y = g_game_world.spawn.y;
+                        pos.z = (float)((double)g_game_world.spawn.z + 1.0);
+                        r = os_rand() & 255;
+                        pos.x = (float)(((double)g_game_world.spawn_size_x - 2.0) * r * 0.5 * 0.00390625 + pos.x);
+                        pos.z = (float)((double)g_game_world.spawn_size_z * 0.25 + pos.z);
+                        r = os_rand() & 255;
+                        pos.z = (float)(((double)g_game_world.spawn_size_z - 2.0) * r * 0.5 * 0.00390625 + pos.z);
+                    }
                     resetorientation(rot);
-                    rotateorientation(rot, &rot[1], -1.5707963705062866f);
+                    rotateorientation(rot, &rot[1], heading);
                     human = createhuman(&pos.x, &rot[0].x, player);
                     p->human_id = human;
                     if (human != -1) {
                         sr_humans[human].account = p->account;
-                        sr_humans[human].axis = -1.5707963705062866f;
+                        sr_humans[human].axis = heading;
                         createevent_updateplayer(player);
                         createevent_updateplayer_finance(player);
                         p->menu = 0;

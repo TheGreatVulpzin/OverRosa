@@ -1,6 +1,6 @@
 /* The shops of the mods in the game (type=shop, common/shop_records.h).
  *
- * A shop opens when the player comes to one of its places (shop_places.h). The player gets the menu MENU_SHOP, and Player.menu_building is the number
+ * A shop opens when the player comes to one of its places (map_places.h). The player gets the menu MENU_SHOP, and Player.menu_building is the number
  * of the shop, so the packets of the game carry both. A client with no OverRosa cannot show this menu, so it keeps the menu of the game in that
  * building.
  *
@@ -35,6 +35,8 @@ ShopRowState *shops_row_state(int shop, int row);
 
 /* The buildings of the level changed. */
 void shops_level_changed(void);
+/* The count of the places of a shop on this map. */
+int shops_place_count(int shop);
 
 /* Open the shop where the player is, or close it. Return 0 when the player is in no shop, and then the menus of the game count. */
 int shops_player(int player);

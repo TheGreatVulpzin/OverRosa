@@ -17,12 +17,14 @@
 #include "item_mounts.h"
 #include "item_parts.h"
 #include "items.h"
+#include "map_places.h"
 #include "mod_files.h"
 #include "object_types.h"
 #include "objects.h"
 #include "prop_mods.h"
 #include "props.h"
 #include "random.h"
+#include "spawn_points.h"
 #include "sr_os.h"
 #include "sr_runtime.h"
 #include "sr_server.h"
@@ -54,6 +56,7 @@
 #define VEHICLE_ROOM 0.5f    /* the space under a new vehicle and between two of them */
 #define PROP_ROOM 0.05f
 #define GROUND_REACH 12.0f
+#define ITEM_OVER_GROUND 0.25f
 
 typedef enum ThingKind { THING_PLACE, THING_HUMAN, THING_ITEM, THING_OBJECT, THING_PLAYER } ThingKind;
 
@@ -299,7 +302,24 @@ int actions_reload(void)
             read_events(&table, entry->mod, &entry->record.look, status_actions[i], status_effects[i], EVENT_START, ENTITY_EVENT_COUNT - EVENT_START);
     }
     free(table.entries);
+    actions_level_changed();
     return action_count;
+}
+
+void actions_level_changed(void)
+{
+    int i;
+
+    for (i = 0; i < action_count && map_places_ready() && sr_server; i++) {
+        const Action *a = &actions[i];
+        MapPlaceList list = {0};
+
+        if (!a->used || a->record.location[0] == 0)
+            continue;
+        if (map_places_find(&list, a->mod, a->record.location) == 0)
+            map_places_warn(a->mod, a->record.name, a->record.kind == ACTION_TELEPORT ? "destination" : "location", "the action fails");
+        map_places_free(&list);
+    }
 }
 
 /* ---- the things ---- */
@@ -995,23 +1015,30 @@ static int from_user(const Context *c, const Thing *t)
            ((t->kind == THING_HUMAN && t->index == c->human) || (t->kind == THING_ITEM && sr_items[t->index].parent_human == c->human));
 }
 
-/* A free place for a vehicle or a prop with its center over "at". Return 0 with no ground or no room. */
-static int vehicle_place(int type, const vec3 *at, vec3 *out)
+float actions_object_height(int type)
+{
+    const ObjectType *t = &sr_objecttypes[type];
+    float low = 0.0f;
+    int i;
+
+    for (i = 0; i < t->num_particles; i++)
+        if (t->particles[i].pos.y < low)
+            low = t->particles[i].pos.y;
+    /* A fixed prop stands on the ground, and it can touch a wall or another thing. */
+    return prop_is_static(type) ? -low : prop_is(type) ? PROP_ROOM - low : VEHICLE_ROOM - low;
+}
+
+int actions_object_place(int type, const vec3 *at, vec3 *out)
 {
     const ObjectType *t = &sr_objecttypes[type];
     vec3 to = *at;
-    float low = 0.0f;
     int i;
 
     to.y -= GROUND_REACH;
     if (!lineintersectlevel((float *)&at->x, &to.x, 1))
         return 0;
     memcpy(out, sr_data_intersect.pos, sizeof *out);
-    for (i = 0; i < t->num_particles; i++)
-        if (t->particles[i].pos.y < low)
-            low = t->particles[i].pos.y;
-    /* A fixed prop stands on the ground, and it can touch a wall or another thing. */
-    out->y += prop_is_static(type) ? -low : prop_is(type) ? PROP_ROOM - low : VEHICLE_ROOM - low;
+    out->y += actions_object_height(type);
     if (prop_is_static(type))
         return 1;
     for (i = 0; i < SR_OBJECT_CAPACITY; i++)
@@ -1032,6 +1059,29 @@ static int vehicle_place(int type, const vec3 *at, vec3 *out)
     return 1;
 }
 
+/* Make a thing at a free one of the places of a list of names. Return its index, or -1. */
+static int make_at(int item_type, int object_type, int owner, const char *mod, const char *location)
+{
+    const vec3 up = {0.0f, 1.0f, 0.0f}, still = {0.0f, 0.0f, 0.0f};
+    const int vehicle = object_type >= 0;
+    vec3 pos, rot[3];
+    float heading;
+    int made;
+
+    if ((item_type < 0 && !vehicle) || !spawn_place_of(mod, location, vehicle ? object_type : SPAWN_ITEM, &pos, &heading))
+        return -1;
+    resetorientation(rot);
+    rotateorientation(rot, &up, heading);
+    if (!vehicle) {
+        pos.y += ITEM_OVER_GROUND;
+        return new_item(item_type, &pos, &still, rot, owner);
+    }
+    made = createobject(object_type, &pos, &still, rot, 0);
+    if (made != -1)
+        objects[made].owner = owner;
+    return made;
+}
+
 /* Make one thing of an action: a spawn, or a launch with a speed. Return its index, or -1. */
 static int make_thing(const Action *a, const Context *c, const Thing *t)
 {
@@ -1044,6 +1094,8 @@ static int make_thing(const Action *a, const Context *c, const Thing *t)
 
     if (a->item_type < 0 && !vehicle)
         return -1;
+    if (r->location[0] != 0)
+        return make_at(a->item_type, a->object_type, owner, a->mod, r->location);
     if (from_user(c, t)) {
         look_of(c->human, &from, &dir);
         vel = sr_humans[c->human].vel;
@@ -1063,7 +1115,7 @@ static int make_thing(const Action *a, const Context *c, const Thing *t)
         memcpy(&at, sr_data_intersect.pos, sizeof at);
         scaleaddvectors(&at, &at, &dir, -SURFACE_GAP);
     }
-    if (vehicle && !launch && !vehicle_place(a->object_type, &at, &at))
+    if (vehicle && !launch && !actions_object_place(a->object_type, &at, &at))
         return -1;
     if (launch) {
         const vec3 from_speed = vel;
@@ -1233,6 +1285,37 @@ static int change_container(const ActionRecord *r, const Thing *t, int human)
     return r->kind == ACTION_OPEN ? item_container_open(t->index, now_on) : item_container_lock(t->index, now_on);
 }
 
+/* Move a human on foot to a free one of the places, with what it carries. It stands still there. */
+static int teleport(const Action *a, const Thing *t)
+{
+    Human *hu = &sr_humans[t->index];
+    vec3 to, way;
+    float heading;
+    int i, k;
+
+    if (t->kind != THING_HUMAN || hu->vehicle_id != -1 || !spawn_place_of(a->mod, a->record.location, SPAWN_HUMAN, &to, &heading))
+        return 0;
+    to.y += SPAWN_HIP;
+    subtractvectors(&way, &to, &hu->bones[0].pos);
+    for (i = 0; i < (int)(sizeof hu->bones / sizeof hu->bones[0]); i++) {
+        Bone *b = &hu->bones[i];
+
+        addvectors(&b->pos, &b->pos, &way);
+        b->pos_prev = b->pos;
+        b->vel.x = b->vel.y = b->vel.z = 0.0f;
+    }
+    hu->pos = to;
+    for (i = 0; i < 8; i++)
+        for (k = 0; k < hu->inventory[i].count && k < 8; k++) {
+            Item *it = &sr_items[hu->inventory[i].items[k]];
+
+            addvectors(&it->pos, &it->pos, &way);
+            it->pos_prev = it->pos;
+            it->vel.x = it->vel.y = it->vel.z = 0.0f;
+        }
+    return 1;
+}
+
 /* Do the action to one target. Return 1 when something changed. */
 static int apply(const Action *a, const Context *c, const Thing *t)
 {
@@ -1254,6 +1337,7 @@ static int apply(const Action *a, const Context *c, const Thing *t)
     case ACTION_LOCK: return change_container(&a->record, t, c->human);
     case ACTION_ADD_STATUS: return t->kind == THING_HUMAN && human_status_add(t->index, a->status, a->record.duration);
     case ACTION_REMOVE_STATUS: return t->kind == THING_HUMAN && human_status_remove(t->index, a->status);
+    case ACTION_TELEPORT: return teleport(a, t);
     default: return 1;
     }
 }
@@ -1686,6 +1770,21 @@ unsigned actions_item_life(int item)
     return items[item].life;
 }
 
+unsigned actions_object_life(int object)
+{
+    return objects[object].life;
+}
+
+int actions_driver(int object)
+{
+    int i;
+
+    for (i = 0; i < SR_HUMAN_CAPACITY; i++)
+        if (sr_humans[i].active != 0 && sr_humans[i].vehicle_id == object && sr_humans[i].vehicle_seat == 0)
+            return i;
+    return -1;
+}
+
 void actions_item_event(int item, EntityEvent event)
 {
     const int chest = item_storage_object(&sr_items[item]);
@@ -1835,6 +1934,23 @@ void actions_status_event(int human, int status, EntityEvent event)
     run(status_actions[status][place], &c);
 }
 
+void actions_thing_event(ActionFollow kind, int index, int action, int effect)
+{
+    const int human = kind == ACTION_AT_HUMAN ? index : kind == ACTION_AT_OBJECT ? actions_driver(index) : -1;
+    const int owner = kind == ACTION_AT_HUMAN ? -1 : kind == ACTION_AT_ITEM ? items[index].owner : objects[index].owner;
+    Context c = {-1, -1};
+
+    if (action < 0 && effect < 0)
+        return;
+    c.human = human_alive(human) ? human : player_human(owner);
+    c.player = human_alive(human) ? sr_humans[human].player_id : owner;
+    c.self = c.other = kind == ACTION_AT_HUMAN ? human_thing(index) : kind == ACTION_AT_ITEM ? item_thing(index) : object_thing(index);
+    c.part = PART_COUNT;
+    refresh(&c);
+    show_effect(effect, &c.self, &c.dir);
+    run(action, &c);
+}
+
 /* ---- the things of a shop ---- */
 
 static Context human_context(int human)
@@ -1901,6 +2017,11 @@ int actions_new_object(int type, int human)
     spawn.item_type = NOT_SET;
     spawn.object_type = type;
     return make_thing(&spawn, &c, &c.self);
+}
+
+int actions_new_object_at(int type, int human, const char *mod, const char *location)
+{
+    return make_at(NOT_SET, type, sr_humans[human].player_id, mod, location);
 }
 
 void actions_delete_item(int item)

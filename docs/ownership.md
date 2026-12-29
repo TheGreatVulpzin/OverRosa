@@ -64,6 +64,10 @@ Made by `tools/svs_manifest.py`. Do not edit by hand. A shared file changes only
 - `src/common/json_read.h`
 - `src/common/map_check.c`
 - `src/common/map_check.h`
+- `src/common/map_place.c`
+- `src/common/map_place.h`
+- `src/common/map_records.c`
+- `src/common/map_records.h`
 - `src/common/media_check.c`
 - `src/common/media_check.h`
 - `src/common/mod_build.c`

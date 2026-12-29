@@ -1,0 +1,54 @@
+# The zones of examples/zones in the Demo.
+# market shows the message and the status of the zone. In no_shot the player holds the fire key in the zone, and in shot the same outside of it.
+# car is the car of the placement. bought is the car of the shop at its parking place. In bar the player is in a bar of the map.
+# Turn the mod on, and run:
+#   python -I tools/pack_mod.py examples/zones work/zone_files/overrosa/mods
+#   write the line demo.zones in work/zone_files/overrosa/mods/active.txt
+#   python -I tools/smoke_script.py tools/smoke/zones.txt --game work/orig_game --files work/zone_files
+
+click Demo
+wait 60
+shot start
+teleport 0 0 -16
+wait 40
+look 0 0
+wait 10
+shot market
+freecam 0 9 4
+wait 5
+shot above
+view first
+wait 10
+give demo.zones:test_gun 0
+wait 180
+aim
+wait 60
+keys fire 20
+shot no_shot
+teleport 0 0 16
+wait 60
+shot left
+keys fire 20
+shot shot
+teleport 0 0 -16
+wait 40
+keys tab 4
+wait 10
+shot shop
+click Town Car
+wait 60
+shot bought
+click Done
+wait 10
+freecam 0 9 4
+wait 5
+shot cars
+view first
+wait 10
+give demo.zones:bar_ticket 0
+wait 60
+keys fire 4
+wait 60
+shot bar
+sweep bar_turn 90 4
+leave

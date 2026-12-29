@@ -10,13 +10,14 @@
 #include "events.h"
 #include "item_containers.h"
 #include "item_mods.h"
+#include "map_places.h"
 #include "mod_files.h"
 #include "mod_message.h"
 #include "object_types.h"
 #include "prop_mods.h"
-#include "shop_places.h"
 #include "sr_runtime.h"
 #include "statuses.h"
+#include "vectors.h"
 #include "vehicle_mods.h"
 #include "wire.h"
 
@@ -31,12 +32,14 @@
 #define PURCHASES_MAX 2048
 #define NO_ACCOUNT (-1)
 #define ALL_SLOTS 8
+#define SAME_PLACE 0.5f
 
 typedef struct ShopState {
     ShopRowState *rows;
     unsigned restock_at; /* 0: the stock is full */
     Condition condition;
     int buy_action, buy_effect, sell_action, sell_effect;
+    MapPlaceList places;
 } ShopState;
 
 /* What a player bought in a shop that has a buy_limit. */
@@ -141,8 +144,10 @@ static void free_states(void)
 {
     int i;
 
-    for (i = 0; states != NULL && i < catalog.count; i++)
+    for (i = 0; states != NULL && i < catalog.count; i++) {
         free(states[i].rows);
+        map_places_free(&states[i].places);
+    }
     free(states);
     states = NULL;
 }
@@ -203,22 +208,75 @@ ShopRowState *shops_row_state(int shop, int row)
     return s != NULL && row >= 0 && row < s->row_count ? &states[shop - 1].rows[row] : NULL;
 }
 
+static int same_place(const MapPlace *a, const MapPlace *b)
+{
+    if (a->kind != b->kind || a->prop != b->prop)
+        return 0;
+    return a->kind == MAP_PLACE_PROP || (vectordistance(&a->pos, &b->pos) < SAME_PLACE && a->width == b->width && a->depth == b->depth && a->radius == b->radius);
+}
+
+/* Two shops with their own hours or their own condition can share a place. */
+static int is_always_open(const Shop *shop, const ShopState *state)
+{
+    return state->condition.count == 0 && shop->open_hours[0] == shop->open_hours[1];
+}
+
+/* Tell the owner about a shop that never opens, because another one has the same place. */
+static void warn_same_place(int number)
+{
+    const Shop *shop = shop_catalog_entry(&catalog, number);
+    const MapPlaceList *mine = &states[number - 1].places;
+    int other, i, k;
+
+    for (other = 1; other < number; other++) {
+        const Shop *first = shop_catalog_entry(&catalog, other);
+        const MapPlaceList *places = &states[other - 1].places;
+
+        if (first == NULL || !is_always_open(first, &states[other - 1]))
+            continue;
+        for (i = 0; i < mine->count; i++)
+            for (k = 0; k < places->count; k++)
+                if (same_place(&mine->items[i], &places->items[k])) {
+                    char text[MESSAGE_SIZE];
+
+                    snprintf(text, sizeof text, "%s: [%s] location: shop \"%s:%s\" has the same place, only that one opens there", shop->mod, shop->name, first->mod,
+                             first->name);
+                    actions_warn(text);
+                    return;
+                }
+    }
+}
+
 void shops_level_changed(void)
 {
     int number;
 
     memset(near_shop, 0, sizeof near_shop);
-    if (!shop_places_match(&catalog) || !sr_server)
-        return;
     for (number = 1; number <= catalog.count; number++) {
         const Shop *shop = shop_catalog_entry(&catalog, number);
-        char text[MESSAGE_SIZE];
+        MapPlaceList *places = &states[number - 1].places, delivery = {0};
+        int tell = map_places_ready() && sr_server;
 
-        if (shop == NULL || shop_places_count(number) > 0)
+        map_places_free(places);
+        if (shop == NULL)
             continue;
-        snprintf(text, sizeof text, "%s: [%s] location: no such place on this map, the shop does not open", shop->mod, shop->name);
-        actions_warn(text);
+        map_places_find(places, shop->mod, shop->location);
+        if (!tell)
+            continue;
+        if (places->count == 0)
+            map_places_warn(shop->mod, shop->name, "location", "the shop does not open");
+        warn_same_place(number);
+        if (shop->delivery_spawn[0] == 0)
+            continue;
+        if (map_places_find(&delivery, shop->mod, shop->delivery_spawn) == 0)
+            map_places_warn(shop->mod, shop->name, "delivery_spawn", "the shop sells no vehicle and no prop");
+        map_places_free(&delivery);
     }
+}
+
+int shops_place_count(int shop)
+{
+    return shop_catalog_entry(&catalog, shop) != NULL ? states[shop - 1].places.count : 0;
 }
 
 /* ---- the purchases of a player ---- */
@@ -298,17 +356,41 @@ static int is_open(const Shop *shop)
     return sr_game.gametype != GAMETYPE_WORLD || shop_is_open(shop, sr_data_game_world.clock / TICKS_HOUR);
 }
 
+/* The ground that a place takes. The smaller one wins, so a counter in a building is found before the building. */
+static float place_size(const MapPlace *place)
+{
+    switch (place->kind) {
+    case MAP_PLACE_PROP: return -1.0f;
+    case MAP_PLACE_POINT: return 0.0f;
+    case MAP_PLACE_CIRCLE: return place->radius * place->radius * 3.14159265f;
+    default: return place->width * place->depth;
+    }
+}
+
 static int find_shop(int player, int human)
 {
     const Human *h = &sr_humans[human];
-    int shop;
-    const Shop *s;
+    int shop, best = 0, i;
+    float size = 0.0f;
 
     if (h->active == 0 || h->health < 1 || !actions_player_has_records(player))
         return 0;
-    shop = shop_places_find(h);
-    s = shop_catalog_entry(&catalog, shop);
-    return s != NULL && is_open(s) && actions_condition_true(&states[shop - 1].condition, human, -1, -1) ? shop : 0;
+    for (shop = 1; shop <= catalog.count; shop++) {
+        const Shop *s = shop_catalog_entry(&catalog, shop);
+        const MapPlaceList *places = &states[shop - 1].places;
+
+        for (i = 0; s != NULL && i < places->count; i++) {
+            const MapPlace *place = &places->items[i];
+
+            if ((best != 0 && place_size(place) >= size) || !map_place_has(place, &h->pos))
+                continue;
+            if (!is_open(s) || !actions_condition_true(&states[shop - 1].condition, human, -1, -1))
+                break;
+            best = shop;
+            size = place_size(place);
+        }
+    }
+    return best;
 }
 
 int shops_player(int player)
@@ -334,13 +416,18 @@ int shops_player(int player)
 /* ---- the trade ---- */
 
 /* Return 1 when the player got the thing and paid for it. */
-static int deliver(int player, int human, const ShopRow *row, int price)
+static int deliver(int player, int human, const Shop *shop, const ShopRow *row, int price)
 {
     int made;
 
     if (row->kind == MOD_TARGET_ACTION)
         return actions_run(row->number, human, price);
-    made = row->kind == MOD_TARGET_ITEM ? actions_new_item(row->number, human) : actions_new_object(row->number, human);
+    if (row->kind == MOD_TARGET_ITEM)
+        made = actions_new_item(row->number, human);
+    else if (shop->delivery_spawn[0] != 0)
+        made = actions_new_object_at(row->number, human, shop->mod, shop->delivery_spawn);
+    else
+        made = actions_new_object(row->number, human);
     if (made == -1)
         return 0;
     if (row->kind == MOD_TARGET_VEHICLE) {
@@ -362,7 +449,7 @@ static int buy(int player, int human, int shop, int number)
     ShopRowState *stock = &state->rows[row->same];
     const int price = state->rows[number].price;
 
-    if (price < 0 || price > sr_players[player].money || stock->left == 0 || is_at_limit(player, shop, row->kind) || !deliver(player, human, row, price))
+    if (price < 0 || price > sr_players[player].money || stock->left == 0 || is_at_limit(player, shop, row->kind) || !deliver(player, human, s, row, price))
         return 0;
     if (stock->left > 0) {
         stock->left--;

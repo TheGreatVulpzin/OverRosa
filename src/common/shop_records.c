@@ -8,68 +8,9 @@
 #include "mod_parts.h"
 
 #define FIELD(f) offsetof(ShopRecord, f), sizeof(((ShopRecord *)0)->f)
-#define PLACE_MAX 100000 /* the largest number after @ */
 
 static const int value_min[SHOP_VALUE_KINDS] = {0, 0, 1};
 static const int value_max[SHOP_VALUE_KINDS] = {SHOP_PRICE_MAX, SHOP_PRICE_MAX, SHOP_STOCK_MAX};
-
-/* ---- the places ---- */
-
-static int read_coordinate(const char *text, int *out)
-{
-    double number;
-
-    if (!mod_read_number(text, MOD_UNIT_NONE, -PLACE_MAX, PLACE_MAX, &number) || number != floor(number))
-        return 0;
-    *out = (int)number;
-    return 1;
-}
-
-int shop_place_next(const char **at, ShopPlace *place)
-{
-    char one[MOD_REF_SIZE], second[MOD_REF_SIZE], *sign, *dot;
-
-    if (!mod_list_next(at, one, sizeof one))
-        return 0;
-    memset(place, 0, sizeof *place);
-    sign = strchr(one, '@');
-    if (sign != NULL) {
-        *sign = 0;
-        /* The two numbers have a comma between them, so the second one is the next part of the list. */
-        if (!read_coordinate(sign + 1, &place->x) || !mod_list_next(at, second, sizeof second) || !read_coordinate(second, &place->z))
-            return -1;
-        place->has_at = 1;
-    }
-    if (!mod_ref_ok(one) || !mod_ref_split(one, "", place->mod, place->name, sizeof place->mod))
-        return -1;
-    /* A label, a file name and the name of a prop have no dot, so what comes after one is a point. */
-    dot = strchr(place->name, '.');
-    if (dot != NULL) {
-        *dot = 0;
-        snprintf(place->point, sizeof place->point, "%s", dot + 1);
-        if (place->name[0] == 0 || !mod_word_ok(place->point, sizeof place->point))
-            return -1;
-    }
-    return 1;
-}
-
-static int read_location(void *field, const char *name, const char *part, const char *value, char *why, size_t why_size)
-{
-    const char *at = value;
-    ShopPlace place;
-    int result, count = 0;
-
-    (void)name;
-    (void)part;
-    (void)why;
-    (void)why_size;
-    while ((result = shop_place_next(&at, &place)) == 1)
-        count++;
-    if (result < 0 || count == 0 || strlen(value) >= SHOP_LIST_SIZE)
-        return 0;
-    strcpy(field, value);
-    return 1;
-}
 
 /* ---- the hours ---- */
 
@@ -182,9 +123,9 @@ static const ModList tab_list = {offsetof(ShopRecord, tab_count), offsetof(ShopR
 
 static const ModKey own[] = {
     {"title", MOD_KEY_TEXT, MOD_UNIT_NONE, FIELD(title), .help = "The name that the player sees. With no key it is the name of the section"},
-    {"location", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(location), .read = read_location, .flags = MOD_KEY_NEEDED | MOD_KEY_SERVER,
-     .expected = "places such as overrosa:bar1@169,82, restaurant or restaurant.counter",
-     .help = "Where the shop is: buildings by their file or their label, named points of a building, and props"},
+    {"location", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(location), .read = map_location_read_key, .flags = MOD_KEY_NEEDED | MOD_KEY_SERVER,
+     .expected = MAP_LOCATION_EXPECTED,
+     .help = "Where the shop is: buildings by their file or their label, named points of a building, zones, and props"},
     LIST("buy_list", buy_list, "What a player can buy"),
     {"tab.<name>", MOD_KEY_NAMES, MOD_UNIT_NONE, offsetof(ShopTab, list), SHOP_LIST_SIZE, .max = SHOP_LIST_NAMES, .target = MOD_TARGET_PRODUCT, .list = &tab_list,
      .help = "What a player can buy in a tab of the shop"},
@@ -203,6 +144,8 @@ static const ModKey own[] = {
      .expected = "two different hours from 0 to 24, such as 8..18", .help = "The hours of the day when the shop is open"},
     {"condition", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(condition), .read = condition_read_key, .flags = MOD_KEY_SERVER,
      .expected = "a condition such as on_foot or money>=100", .help = "The player can use the shop only when this is true"},
+    {"delivery_spawn", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(delivery_spawn), .read = map_location_read_key, .flags = MOD_KEY_SERVER, .expected = MAP_LOCATION_EXPECTED,
+     .help = "Where a vehicle or a prop of the shop appears. It takes the next free place. With no key it comes in front of the player"},
     AFTER("buy_action", buy_action, MOD_TARGET_ACTION, "The action that runs after a purchase"),
     AFTER("buy_effect", buy_effect, MOD_TARGET_EFFECT, "What the players see and hear after a purchase"),
     AFTER("sell_action", sell_action, MOD_TARGET_ACTION, "The action that runs after a player sold something"),

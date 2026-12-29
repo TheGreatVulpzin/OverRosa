@@ -257,6 +257,47 @@ static int is_row(const Shop *shop, int row, ModTarget kind, int number, int pri
     return r->kind == kind && r->number == number && r->price == price && r->stock == stock && r->same == same;
 }
 
+/* The things of a map stay on the server, and a thing of the game can be patched. */
+static void test_map_things(void)
+{
+    static const char *const wrong[][3] = {
+        {"zone", "size=1,1,1\n", "missing key, requires location or position"},
+        {"zone", "position=1, 2\n", "position: requires size or radius"},
+        {"zone", "location=bar\nradius=2\nsize=1, 1, 1\n", "size: cannot be used with radius"},
+        {"zone", "location=bar\nsize=0, 1, 1\n", "size: the width and the depth must be above 0"},
+        {"zone", "position=1\nradius=2\n", "position: invalid value \"1\", expected x, z on the ground, or x, y, z"},
+        {"spawn_point", "position=1, 2, 3, 4\n", "position: invalid value \"1, 2, 3, 4\", expected x, z on the ground, or x, y, z"},
+        {"spawn_point", "heading=1\n", "missing key, requires location or position"},
+        {"placement", "location=bar\n", "missing key \"entity\""},
+        {"placement", "entity=nail\nlocation=bar\nmax_count=2\n", "max_count: requires respawn_time"},
+        {"action", "action=teleport\n", "missing key, action=teleport requires destination"},
+    };
+    static char text[512];
+    const ModBuild *build;
+    size_t i;
+
+    texts[0] = "[nail]\n" THING "[plaza]\ntype=zone\nlocation=bar\n[gate]\ntype=spawn_point\nposition=1, 2\n[box]\ntype=placement\nentity=nail\nlocation=plaza\n";
+    texts[1] = "[no_guns]\ntype=patch\npatch=overrosa:bar\nallow_weapons=no\n[more]\ntype=patch\npatch=a:box\nlocation=a:gate\n";
+    build = records_build(two, 2, read_text, NULL);
+    check("the things of a map are good", build->issues.count == 0 && build->warnings.count == 0);
+    for (i = 0; i < (size_t)build->issues.count; i++)
+        printf("  %s\n", build->issues.items[i]);
+    check("the server has them", strstr(build->server.bytes, "[a:plaza]") != NULL && strstr(build->server.bytes, "[a:gate]") != NULL &&
+                                     strstr(build->server.bytes, "location=a:gate") != NULL);
+    check("a zone of the game with a patch", strstr(build->server.bytes, "[overrosa:bar]") != NULL && strstr(build->server.bytes, "allow_weapons=no") != NULL);
+    check("a client has none of them", strstr(build->client.bytes, "zone") == NULL && strstr(build->client.bytes, "spawn_point") == NULL &&
+                                           strstr(build->client.bytes, "placement") == NULL);
+    texts[1] = "";
+    for (i = 0; i < sizeof wrong / sizeof wrong[0]; i++) {
+        snprintf(text, sizeof text, "[nail]\n" THING "[thing]\ntype=%s\n%s", wrong[i][0], wrong[i][1]);
+        texts[0] = text;
+        build = records_build(two, 2, read_text, NULL);
+        check(wrong[i][2], build->issues.count == 1 && has(&build->issues, wrong[i][2]));
+        if (build->issues.count > 0 && !has(&build->issues, wrong[i][2]))
+            printf("  %s\n", build->issues.items[0]);
+    }
+}
+
 static void test_shops(void)
 {
     static const char *const wrong[][2] = {
@@ -275,7 +316,7 @@ static void test_shops(void)
     static char text[512];
     const ModBuild *build;
     const Shop *shop;
-    ShopPlace place;
+    MapPlaceName place;
     const char *at = "overrosa:bar1@169,-82, restaurant.counter,kiosk";
     size_t i;
 
@@ -313,11 +354,11 @@ static void test_shops(void)
     check("no source gives no row", shop_catalog_build(&client, build->server.bytes, build->server.length, NULL) == 2 && shop_catalog_entry(&client, 1)->row_count == 0);
     shop_catalog_free(&client);
     shop_catalog_free(&server);
-    check("a building with its place", shop_place_next(&at, &place) == 1 && strcmp(place.mod, "overrosa") == 0 && strcmp(place.name, "bar1") == 0 && place.has_at &&
+    check("a building with its place", map_place_next(&at, &place) == 1 && strcmp(place.mod, "overrosa") == 0 && strcmp(place.name, "bar1") == 0 && place.has_at &&
                                            place.x == 169 && place.z == -82 && place.point[0] == 0);
-    check("a point of a building", shop_place_next(&at, &place) == 1 && place.mod[0] == 0 && strcmp(place.name, "restaurant") == 0 && !place.has_at &&
+    check("a point of a building", map_place_next(&at, &place) == 1 && place.mod[0] == 0 && strcmp(place.name, "restaurant") == 0 && !place.has_at &&
                                        strcmp(place.point, "counter") == 0);
-    check("the last place", shop_place_next(&at, &place) == 1 && strcmp(place.name, "kiosk") == 0 && shop_place_next(&at, &place) == 0);
+    check("the last place", map_place_next(&at, &place) == 1 && strcmp(place.name, "kiosk") == 0 && map_place_next(&at, &place) == 0);
     texts[1] = "";
     for (i = 0; i < sizeof wrong / sizeof wrong[0]; i++) {
         snprintf(text, sizeof text, "[thing]\ntype=shop\n%s", wrong[i][0]);
@@ -680,6 +721,7 @@ int main(void)
     test_wrong_props();
     test_statuses();
     test_shops();
+    test_map_things();
     test_many_statuses();
     test_unsafe();
     test_wrong_parts();

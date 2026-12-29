@@ -17,13 +17,24 @@ This file is for the people who take the host module of OverRosa into a server (
 
 ## Changes
 
+### The zones, the spawn points and the placements (2026-12-28)
+
+- Three new record types: `type=zone`, `type=spawn_point` and `type=placement`. New files in `src/common`: `map_place.c` and `map_records.c`, each with its header. `mod_types.c`, `shop_records.c` and `action_records.c` need them. A host with the old files refuses a mod with such a record.
+- A client gets none of these records (`ModType.server_only`, `mod_keys.h`), so there is no new packet and a vanilla client can play.
+- `ShopPlace` and `shop_place_next` are now `MapPlaceName` and `map_place_next` (`map_place.h`), because more than a shop has a place. This is a break of `shop_records.h`, which no server had yet.
+- `MOD_TARGET_ZONE` and `MOD_TARGET_SPAWN_POINT` (`mod_names.h`), `ACTION_TELEPORT` (`action_records.h`), and `delivery_spawn` in `Shop` (`shop_catalog.h`).
+- The game code of a server needs `map_places.c`, `zones.c`, `spawn_points.c` and `placements.c` (`src/game`). `shop_places.c` is gone.
+- The order of the reload is: the items, the vehicles, the effects, `map_places_reload()`, `actions_reload()`, `shops_reload()`, `zones_reload()`, `placements_reload()`.
+- `level.c` tells each building to `map_places_add`, with its areas and the word of its kind, and calls `map_places_level_changed()` at the end. `resetgame` calls `placements_start()`. `itemlogic` calls `zones_tick()` and `placements_tick()` after `actions_tick()`. `createhuman` calls `zones_human_created()`. The start of the world mode asks `spawn_start()` first.
+- An object of the city file (`PLCE`) can now be a thing of the game. Before, a key with no mod id was skipped.
+
 ### The shops (2026-12-28)
 
 - A new record type: `type=shop`. New files in `src/common`: `shop_records.c` and `shop_catalog.c`, each with its header. `mod_types.c`, `host_refs.c` and `host_content.c` need them. A host with the old files refuses a mod with a shop.
 - A client now gets `price` and `shop` of an item, a vehicle and a prop, and the `title` and the `price` of an action with a title. The menu of a shop reads them.
 - A new state packet: 0x77 (`WireShop`, `docs/protocol.md`). `host_set_shop` with `HostShop` (`host.h`) makes it for one player and one part of 16 rows. It has only the rows that differ from the records. The packet uses the budget of the scene packets.
 - `host_content_shop` and `host_content_shop_count` (`host_content.h`) give the number of a shop. The numbers start at 1.
-- The game code of a server needs `shops.c` and `shop_places.c` (`src/game`). `level.c` tells each building to `shop_places_add`, and calls `shops_level_changed()` at the end. `logic.c` calls `shops_player()` before the menus of the game, and `shops_action()` for a press with the menu 13. `logic_sim.c` calls `shops_reset_purchases()`. A server calls `shops_tick()` after `statuses_tick()`.
+- The game code of a server needs `shops.c` (`src/game`), and `map_places.c` of the next part. `logic.c` calls `shops_player()` before the menus of the game, and `shops_action()` for a press with the menu 13. `logic_sim.c` calls `shops_reset_purchases()`. A server calls `shops_tick()` after `statuses_tick()`.
 - `ActionOutput` (`actions.h`) has two new functions before `warning`: `shop` sends the packet, and `has_records` says if a player has a client with OverRosa. A player with no such client keeps the menus of the game.
 - `actions_run` starts an action for a player with no event, and `actions_pay` changes the money.
 - A thing of `action=spawn` had a mirrored rotation, so it stood upside down. This is correct now.

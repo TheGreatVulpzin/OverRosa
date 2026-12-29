@@ -21,6 +21,7 @@
 #include "sr_runtime.h"
 #include "statuses.h"
 #include "vectors.h"
+#include "zones.h"
 
 /* Game globals. */
 #define g_xaxis sr_data_xaxis /* (1 0 0) */
@@ -188,19 +189,26 @@ static void human_despawn(Human *hu)
  * bleeding. A human without a player there goes at once in gametype 4. */
 static void human_heal(Human *hu)
 {
+  if (hu->player_id == -1) {
+    if (sr_game.gametype == 4)
+      hu->despawn_timer = 0;
+  } else if ((sr_game_ticks & 0x1f) == 0 && -5 < hu->health && hu->health < 100) {
+    hu->health = hu->health + 1;
+    hu->bleeding = 0;
+  }
+}
+
+/* A mod can change the zone of the hospital. Then its places count, and not the box of the building. */
+static void human_hospital(Human *hu)
+{
+  const int in_zone = zones_in_hospital(hu);
   int i;
 
-  for (i = 0; i < g_city.num_buildings; i++) {
-    if (BUILDING_TYPE(i) != 6 || pointinsidebuilding(i, &hu->pos.x, 0.0f) == 0)
-      continue;
-    if (hu->player_id == -1) {
-      if (sr_game.gametype == 4)
-        hu->despawn_timer = 0;
-    } else if ((sr_game_ticks & 0x1f) == 0 && -5 < hu->health && hu->health < 100) {
-      hu->health = hu->health + 1;
-      hu->bleeding = 0;
-    }
-  }
+  if (in_zone > 0)
+    human_heal(hu);
+  for (i = 0; in_zone < 0 && i < g_city.num_buildings; i++)
+    if (BUILDING_TYPE(i) == 6 && pointinsidebuilding(i, &hu->pos.x, 0.0f) != 0)
+      human_heal(hu);
 }
 
 /* The angles of each bone against its parent bone: the rotation of the bone in the frame of the
@@ -255,7 +263,7 @@ static void human_finish(int h, int vehicle, int has_item)
   if (hu->vehicle_id == -1)
     human_collisionhuman(h);
   human_despawn(hu);
-  human_heal(hu);
+  human_hospital(hu);
   if (hu->despawn_timer < 1)
     deletehuman(h);
   hu->input_buttons_prev = hu->input_buttons;

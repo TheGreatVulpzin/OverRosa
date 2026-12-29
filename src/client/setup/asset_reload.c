@@ -21,6 +21,9 @@
 #include "body_mods.h"
 #include "menu/shop.h"
 #include "shops.h"
+#include "map_places.h"
+#include "placements.h"
+#include "zones.h"
 #include "vehicle_mods.h"
 
 int asset_reload_changed(void)
@@ -36,8 +39,11 @@ int asset_reload_changed(void)
 
         /* The effects keep the numbers of the loaded files, so they come last. */
         effects_reload();
+        map_places_reload();
         actions_reload();
         shops_reload();
+        zones_reload();
+        placements_reload();
         shop_menu_clear();
         shot_tracks_clear();
         return changed;

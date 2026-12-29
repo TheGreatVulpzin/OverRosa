@@ -8,6 +8,7 @@
 #include <direct.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "sr_runtime.h"
@@ -15,6 +16,7 @@
 #include "platform.h"
 #include "action_records.h"
 #include "shops.h"
+#include "map_records.h"
 #include "statuses.h"
 #include "assets.h"
 #include "attachments.h"
@@ -69,6 +71,8 @@ typedef struct Row {
 #define PIECE "model=one\n"
 #define HEAL "action=heal\namount=5\n"
 #define HURT "action=damage\ndamage=5\n"
+#define ZONE "location=bar\n"
+#define SOAP "location=bar\nentity=soap\n"
 #define SHOP "location=bar\nbuy_list=overrosa:ak47\n"
 #define WAIT "action=wait\ntime=1s\n"
 #define LAUNCH "action=launch\nentity=overrosa:cash\n"
@@ -293,6 +297,8 @@ static const Row rows[] = {
     {"action", "value", "action=lock\n", "", "value=toggle\n"},
     {"action", "status", "action=remove_status\n", "status=wet\n", "status=dry\n"},
     {"action", "duration", "action=add_status\nstatus=wet\n", "", "duration=5s\n"},
+    {"action", "location", "action=spawn\nentity=overrosa:cash\n", "", "location=yard\n"},
+    {"action", "destination", "action=teleport\n", "destination=yard\n", "destination=bar\n"},
     {"action", "count", LAUNCH, "", "count=3\n"},
     {"action", "speed", LAUNCH, "", "speed=9m/s\n"},
     {"action", "spread", LAUNCH, "", "spread=0.2\n"},
@@ -320,6 +326,34 @@ static const Row rows[] = {
     {"shop", "buy_effect", SHOP, "", "buy_effect=overrosa:smoke\n"},
     {"shop", "sell_action", SHOP, "", "sell_action=boom\n"},
     {"shop", "sell_effect", SHOP, "", "sell_effect=overrosa:smoke\n"},
+    {"shop", "delivery_spawn", SHOP, "", "delivery_spawn=yard\n"},
+    {"zone", "location", "", "location=bar\n", "location=pub\n"},
+    {"zone", "position", "radius=5\n", "position=8, 9\n", "position=8, 1, 9\n"},
+    {"zone", "heading", ZONE, "", "heading=45\n"},
+    {"zone", "size", "location=bar\n", "", "size=1, 0, 1\n"},
+    {"zone", "radius", "location=bar\n", "", "radius=9\n"},
+    {"zone", "triggered_by", ZONE, "", "triggered_by=driver\n"},
+    {"zone", "condition", ZONE, "", "condition=on_foot\n"},
+    {"zone", "status", ZONE, "", "status=wet\n"},
+    {"zone", "allow_weapons", ZONE, "", "allow_weapons=no\n"},
+    {"zone", "enter_action", ZONE, "", "enter_action=boom\n"},
+    {"zone", "leave_action", ZONE, "", "leave_action=boom\n"},
+    {"zone", "enter_effect", ZONE, "", "enter_effect=overrosa:smoke\n"},
+    {"zone", "leave_effect", ZONE, "", "leave_effect=overrosa:smoke\n"},
+    {"spawn_point", "location", "", "location=bar\n", "location=pub\n"},
+    {"spawn_point", "position", "", "position=8, 9\n", "position=8, 1, 9\n"},
+    {"spawn_point", "heading", "location=bar\n", "", "heading=45\n"},
+    {"spawn_point", "radius", "location=bar\n", "", "radius=9\n"},
+    {"spawn_point", "weight", "location=bar\n", "", "weight=9\n"},
+    {"spawn_point", "player_start", "location=bar\n", "", "player_start=yes\n"},
+    {"placement", "location", "entity=soap\n", "location=bar\n", "location=pub\n"},
+    {"placement", "position", "entity=soap\n", "position=8, 9\n", "position=8, 1, 9\n"},
+    {"placement", "heading", SOAP, "", "heading=45\n"},
+    {"placement", "entity", "location=bar\n", "entity=soap\n", "entity=gel\n"},
+    {"placement", "color", SOAP, "", "color=gold\n"},
+    {"placement", "locked", SOAP, "", "locked=yes\n"},
+    {"placement", "respawn_time", SOAP, "", "respawn_time=5min\n"},
+    {"placement", "max_count", SOAP "respawn_time=5min\n", "", "max_count=3\n"},
     {"status", "title", "", "", "title=Sick\n"},
     {"status", "icon", "", "", "icon=one\n"},
     {"status", "duration", "", "", "duration=9s\n"},
@@ -539,6 +573,34 @@ static int take_action(Picture *p)
     return table.count;
 }
 
+/* The record itself. test_map_places.c runs the things of a map. */
+static int take_record(Picture *p, const ModType *type)
+{
+    static char issues[MOD_TABLE_ISSUES][MOD_TABLE_ISSUE_SIZE];
+    ModTable table = {0};
+    size_t length;
+    const char *text = mod_files_records(&length);
+    const int places = mod_type_places(type);
+    char *entries = calloc((size_t)places, MOD_NAME_SIZE + type->record_size);
+    int i, count = 0;
+
+    if (entries == NULL)
+        return 0;
+    table.type = type;
+    table.entries = entries;
+    table.entry_size = MOD_NAME_SIZE + type->record_size;
+    table.record_at = MOD_NAME_SIZE;
+    table.issues = issues;
+    mod_table_read(&table, text, length);
+    for (i = 0; i < places; i++)
+        if (entries[(size_t)i * table.entry_size] != 0) {
+            add(p, entries + (size_t)i * table.entry_size, table.entry_size);
+            count++;
+        }
+    free(entries);
+    return count;
+}
+
 /* Read a section into the game and take what it made. Return 0 when the reader refuses it. */
 static int take(Picture *p, const char *type, const char *common, const char *more)
 {
@@ -645,10 +707,17 @@ static int take(Picture *p, const char *type, const char *common, const char *mo
             add(p, shop, offsetof(Shop, rows));
             add(p, shop->rows, (size_t)shop->row_count * sizeof *shop->rows);
             add(p, shop->location, strlen(shop->location));
+            add(p, shop->delivery_spawn, strlen(shop->delivery_spawn));
             add(p, shop->condition, sizeof *shop - offsetof(Shop, condition));
         }
     } else if (strcmp(type, "action") == 0) {
         count = take_action(p);
+    } else if (strcmp(type, "zone") == 0) {
+        count = take_record(p, &mod_type_zone);
+    } else if (strcmp(type, "spawn_point") == 0) {
+        count = take_record(p, &mod_type_spawn_point);
+    } else if (strcmp(type, "placement") == 0) {
+        count = take_record(p, &mod_type_placement);
     }
     return count == 1;
 }

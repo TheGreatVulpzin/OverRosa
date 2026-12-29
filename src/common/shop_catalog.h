@@ -36,6 +36,7 @@ typedef struct Shop {
     ShopRow *rows;
     /* The rest is for the server only. */
     char *location;
+    char *delivery_spawn; /* empty: in front of the player */
     char condition[CONDITION_SIZE];
     int restock_time, buy_limit, buy_limit_time;
     int open_hours[2];

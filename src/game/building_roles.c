@@ -63,6 +63,13 @@ const char *building_type_label(int building_type)
     }
 }
 
+const char *building_type_name(int building_type)
+{
+    static const char *const names[] = {"", "", "cars", "office", "clothes", "bank", "hospital", "guns"};
+
+    return building_type >= 0 && building_type < (int)(sizeof names / sizeof names[0]) ? names[building_type] : "";
+}
+
 const char *building_shop_label(int building, int building_type)
 {
     const BuildingRole *role = building_role(building);

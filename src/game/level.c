@@ -7,7 +7,7 @@
 #include "area.h"
 #include "block_mesh.h"
 #include "building_roles.h"
-#include "shop_places.h"
+#include "map_places.h"
 #include "shops.h"
 #include "buildings.h"
 #include "city.h"
@@ -466,7 +466,7 @@ void createlevel(void)
         }
     }
     building_roles_clear();
-    shop_places_clear();
+    map_places_clear();
     for (i = 0; i < g_level_editor.num_buildings; i++) {
         const LevelBuilding *entry = &g_level_editor.buildings[i];
         const BuildingChunks *chunks;
@@ -518,14 +518,13 @@ void createlevel(void)
         }
         {
             const char *label = placed != NULL ? placed->label : chunks->role.present ? chunks->role.label : "";
-            ShopBuilding building = {entry->name, label, entry->x, entry->z, g_building.build_size_x, g_building.build_size_z,
-                                     g_building.build_floors, entry->turns, chunks->anchors, chunks->anchor_count};
+            const char *word = g_city.num_buildings == number + 1 ? building_type_name(*(int *)((uint8_t *)&g_city.building_type + number * 0x9dc)) : "";
+            const MapBuilding building = {entry->name, label, word, entry->x, entry->z, g_building.build_size_x, g_building.build_size_z,
+                                          g_building.build_floors, entry->turns, chunks->anchors, chunks->anchor_count, g_building.build_areas};
 
-            if (label[0] == 0 && g_city.num_buildings == number + 1)
-                building.label = building_type_label(*(int *)((uint8_t *)&g_city.building_type + number * 0x9dc));
-            shop_places_add(&building);
+            map_places_add(&building);
         }
     }
-    shops_level_changed();
+    map_places_level_changed();
     sr_level_after_buildings();
 }

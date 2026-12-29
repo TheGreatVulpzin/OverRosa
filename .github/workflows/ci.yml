@@ -180,6 +180,9 @@ jobs:
       - name: The shops of the mods
         shell: cmd
         run: build\hook\test_shops.exe
+      - name: The zones, the spawn points and the placements
+        shell: cmd
+        run: build\hook\test_map_places.exe
       - name: Vehicle types of the mods in the game table
         shell: cmd
         run: build\hook\test_vehicle_mods.exe

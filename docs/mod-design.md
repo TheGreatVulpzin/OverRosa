@@ -125,7 +125,7 @@ The names must be the words that a modder knows from other games (owner, 2026-12
 | `point.<name>` | Makes a named point on a thing: `point.muzzle=0, 0.04, -0.52` |
 | `attach_point` | The named point, or the place, where an effect, a light or a part goes |
 | `sound_volume`, `sound_pitch`, `sound_pitch_spread` | The sound of an effect |
-| `relative_to` | Where the height of a position starts |
+| `position` | A place. Two numbers are on the ground, and three numbers have a height |
 | `heading` | The direction that a thing faces |
 | `triggered_by` | Who starts the events of a zone |
 | `show_on` | Where a page shows: the screen, the world or a prop |
@@ -203,9 +203,9 @@ The record names a thing of the map by its file and place, for example `overrosa
 | --- | --- | --- |
 | `building` | File, cell, turn, role, team | No |
 | `street`, `crossing`, `tiles` | Roads, lights and the ground pieces | No |
-| `place` | A parked car, a prop, an item, an npc (`entity=`) | By the object |
-| `spawn` | A named place for a team, a vehicle, an item or a script | Yes |
-| `zone` | A box or a column: safe, heal, no weapons, a `fluid`, script. `enter_effect`, `enter_action`, `leave_effect`, `leave_action` | Yes |
+| `placement` | Built, but not the npc. A parked car, a prop, an item, an npc (`entity=`) | By the object |
+| `spawn_point` | Built, but not the team. A named place for a player, a team, a vehicle, an item or a script | Yes |
+| `zone` | Built, but not the `fluid`. Rules for a place: a status, no weapons, `enter_effect`, `enter_action`, `leave_effect`, `leave_action` | Yes |
 | `traffic` | The number of cars and the weight of each type | Yes |
 | `track` | The rails and the stops | No |
 | `terrain` | Reserved for hills, see section 8 | No |
@@ -450,9 +450,9 @@ buy_effect=cash_sound
 
 - The place after `@` can stay out when the building stands once in the city, as `overrosa:hospital0` does.
 - The names are the view of the player: `buy_list` is what the player buys, and `sell_list` is what the player sells to the shop (owner, 2026-12-28). `sell_price.<name>` is what the player gets. With no key it is half of the price.
-- `location` is a list, so one shop stands in many places, on the map of the game and on a new map. Each entry is one of these: a building by its file and place (`overrosa:bar1@169,82`, `my_map:mall@10,20`), the label of a building (`restaurant`: each building with this label, on any map), a named point in a building (`restaurant.counter`), a prop, a zone or an `npc` (the last two are not built). So a vending machine and a street seller are shops too. When two places meet, the prop wins, then the point, then the building. A player is at a prop within its `use_distance`, and at a point within 2 meters. A shop with no place on the map does not open, and the console says it.
+- `location` is a list, so one shop stands in many places, on the map of the game and on a new map. Each entry is one of these: a building by its file and place (`overrosa:bar1@169,82`, `my_map:mall@10,20`), the label of a building (`restaurant`: each building with this label, on any map), a named point in a building (`restaurant.counter`), a prop, a zone, a spawn point or an `npc` (not built). So a vending machine and a street seller are shops too. When two places meet, the prop wins, then the point, then the smaller ground. The console says it when another shop hides a shop at the same place. Two shops with their own `open_hours` or `condition` can share a place. A player is at a prop within its `use_distance`, and at a point within 2 meters. A shop with no place on the map does not open, and the console says it.
 - `condition` says who can use the shop, as in an action. `open_hours` counts only in the world mode, because the other modes have no hour. A shop that is closed or not allowed shows no menu.
-- `buy_list` takes items, vehicles, props, npcs, looks, actions and tags. A vehicle or a prop appears in front of the buyer, and with no room the buyer pays nothing. `delivery_spawn` (not built) names the spawn where it appears. An npc and a look are not built. `shop=<name>` in an item stays as the short form. `shop=overrosa:guns` is each gun store of the game.
+- `buy_list` takes items, vehicles, props, npcs, looks, actions and tags. A vehicle or a prop appears in front of the buyer, and with no room the buyer pays nothing. `delivery_spawn` names the spawn point where it appears. An npc and a look are not built. `shop=<name>` in an item stays as the short form. `shop=overrosa:guns` is each gun store of the game.
 - The shop of a mod lives in a table of its own. The list of buildings of the city does not change, so the numbers of the missions and the plugins stay.
 - The rows go in pages of 10. The limit of 16 rows goes away, and the keys 1 to 0 are the only buy keys.
 - A player can sell only an item that the player carries, and not a container with things in it. The sale of a vehicle or a prop is not built.
@@ -492,7 +492,7 @@ event=taxi_called
 - The server decides. The client sends the number of the button only. The server checks that the player is in the shop, that the row exists and that the money is enough. It takes the money only when the action works (section 5).
 - A vanilla client gets the plain list of the base things of a base shop, at most 16. It sees no tab and no action.
 
-Built on 2026-12-28 (`shop_records.c`, `shop_catalog.c`, `shop_places.c`, `shops.c`), with the example `examples/shops`. The research and the choices are in `modular.md` (S14). A shop of the game with more than 10 rows keeps its second column.
+Built on 2026-12-28 (`shop_records.c`, `shop_catalog.c`, `map_places.c`, `shops.c`), with the example `examples/shops`. The research and the choices are in `modular.md` (S14). A shop of the game with more than 10 rows keeps its second column.
 
 ## 7. From the files to the game
 
@@ -531,8 +531,8 @@ All of them are OverRosa packets. The vanilla packets do not change. Each layout
 
 The owner wants a map with hills, ramps and buildings at different heights. The format is ready for it from the first day:
 
-- Each position says where its height starts: `relative_to=ground`, `map` or `building`. The default is `ground`. So a thing of today stands on a hill later.
-- `PLCE` and `SPWN` of the city file get this field before a tool writes the first file.
+- A position with two numbers is on the ground (`position=x, z`), and with `location` it is on the floor of that place. So a thing of today stands on a hill later. Three numbers are an exact height.
+- `PLCE` and `SPWN` of the city file need the same choice before a tool writes the first file.
 - A building and a crossing have a height above the ground. The engine accepts only 0 until the work is done, and it says so. It never ignores the value.
 - Scripts ask `map.ground(x, z)`. No script writes 24.
 
@@ -560,8 +560,8 @@ loop.inside=underwater
 [lake]
 type=zone
 fluid=water
-pos=720, 0, 1040
-box=80, 6, 60
+position=720, 1040
+size=80, 6, 60
 
 [lava]
 type=fluid
@@ -634,7 +634,7 @@ Rules for the safety of the player:
 | 1 (built) | The table of keys, one reader, the three tests, `overrosa:<name>` for all base things, the final names of the keys | L |
 | 2 (built) | `requires`, `patch`, `tag`, `parent=`, the options, the file with the flat records and their numbers, and the items, the bullets and the vehicles of the game as a parent and as the target of a patch. The owner of a server sets the options in `overrosa/mod_options.ini` | L |
 | 3 (parts 1 to 3 built) | Five parts. 1 (built 2026-12-26): `gun.` and `bullet`, with no test of a fixed gun in the simulation. 2 (built 2026-12-26): `action` and `<event>_action`, with heal, damage, blast, give, take, money, spawn, remove, launch, wait, message and refill. The other actions come with the part that they need. 3 (built 2026-12-26): `mount.` and `attachment.`, the zoom of a sight, `view_recoil`, attach and detach. 4: the phone, the key, the money, the briefcase and the door as parts. 5: `prop` | L |
-| 4 (`shop` built 2026-12-28) | The map patch: `building`, `shop`, `place`, `spawn`, `zone`, and the tool that lists the names of a map | M |
+| 4 (parts 1 and 2 built) | The map patch. 1 (built 2026-12-28): `shop`. 2 (built 2026-12-28): `zone`, `spawn_point` and `placement`. 3: `building`, and the tool that lists the names of a map | M |
 | 5 | `effect` in full, `sound`, `material`, `loop.`, `light.`, `part.`, and the packets play, loop and state | L |
 | 5b | A small client script part: the events, a text on the screen and a sound. It tests the API early (owner, 2026-12-27). It is the first part of step 4 of section 8 in `modular.md` | M |
 | 6 | SubVulpes takes the host and gets types by name, `sv.scene`, decisions, damage and `sv.map`. The work is in its own session | L |

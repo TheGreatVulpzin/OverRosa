@@ -12,6 +12,7 @@
 #define SR_ACTION_RECORDS_H
 
 #include "entity_look.h"
+#include "map_place.h"
 #include "mod_condition.h"
 #include "mod_parts.h"
 #include "mod_records.h"
@@ -42,6 +43,7 @@ typedef enum ActionKind {
     ACTION_LOCK,
     ACTION_ADD_STATUS,
     ACTION_REMOVE_STATUS,
+    ACTION_TELEPORT,
     ACTION_KIND_COUNT
 } ActionKind;
 
@@ -96,6 +98,7 @@ typedef struct ActionRecord {
     int value; /* ActionValue */
     char status[MOD_REF_SIZE];
     int duration; /* ticks. 0: the one of the status */
+    char location[MAP_LOCATION_SIZE]; /* the places of a spawn (location) or of a teleport (destination), or empty */
     char end_condition[CONDITION_SIZE];
     char cancel_events[ACTION_EVENTS_SIZE]; /* a list of words */
     char cancel_action[MOD_REF_SIZE], cancel_effect[MOD_REF_SIZE];

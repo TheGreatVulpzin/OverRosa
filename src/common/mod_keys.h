@@ -150,6 +150,7 @@ typedef struct ModType {
     const char *stand_in;
     /* A client gets a record of this type only when the record has this key. NULL: every record. */
     const char *client_key;
+    int server_only; /* 1: a client gets no record of this type */
     const char *help;
 } ModType;
 

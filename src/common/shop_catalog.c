@@ -206,11 +206,13 @@ static void make_shop(Build *b)
     snprintf(shop->name, sizeof shop->name, "%s", r->name);
     snprintf(shop->title, sizeof shop->title, "%s", r->title);
     shop->location = malloc(strlen(r->location) + 1);
-    if (shop->location == NULL) {
+    shop->delivery_spawn = malloc(strlen(r->delivery_spawn) + 1);
+    if (shop->location == NULL || shop->delivery_spawn == NULL) {
         b->failed = 1;
         return;
     }
     strcpy(shop->location, r->location);
+    strcpy(shop->delivery_spawn, r->delivery_spawn);
     strcpy(shop->condition, r->condition);
     shop->restock_time = r->restock_time;
     shop->buy_limit = r->buy_limit;
@@ -294,6 +296,7 @@ void shop_catalog_free(ShopCatalog *catalog)
     for (i = 0; i < catalog->count; i++) {
         free(catalog->shops[i].rows);
         free(catalog->shops[i].location);
+        free(catalog->shops[i].delivery_spawn);
     }
     free(catalog->shops);
     free(catalog->actions);

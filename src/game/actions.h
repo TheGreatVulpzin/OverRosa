@@ -34,8 +34,9 @@ void actions_object_owner(int object, int player);
 void actions_item_event(int item, EntityEvent event);
 /* Say if the players see or hear an effect of a mod for an event of the item. */
 int actions_item_shows(int item, EntityEvent event);
-/* A number that changes each time the place of an item gets a new item. */
+/* A number that changes each time the place of an item gets a new item. It is 0 before the first one. The same for an object. */
 unsigned actions_item_life(int item);
+unsigned actions_object_life(int object);
 
 /* The most rounds or uses of an item of a type. An internal gun can hold more than a new one has. */
 int item_most_uses(int type);
@@ -64,8 +65,19 @@ int actions_pay(int player, int money);
 int actions_new_item(int type, int human);
 /* Make a vehicle or a prop in front of a human. Return the object, or -1 with no room. */
 int actions_new_object(int type, int human);
+/* The height of the center of an object that stands on the ground. */
+float actions_object_height(int type);
+/* A free place for a vehicle or a prop on the ground under "at". "out" gets its center. Return 0 with no ground or no room. */
+int actions_object_place(int type, const vec3 *at, vec3 *out);
+/* Make a vehicle or a prop at a free one of the places of a list of names (map_places.h). Return the object, or -1. */
+int actions_new_object_at(int type, int human, const char *mod, const char *location);
+/* The human that drives a vehicle, or -1. */
+int actions_driver(int object);
 /* Take an item and all that is in it out of the world. */
 void actions_delete_item(int item);
+
+/* The level is whole, or the records are new: tell the owner about the actions with a place that the map does not have. */
+void actions_level_changed(void);
 
 /* An event of a status: EVENT_START, EVENT_TICK or EVENT_END. It runs now. */
 void actions_status_event(int human, int status, EntityEvent event);
@@ -77,6 +89,10 @@ void actions_bullet_expired(int bullet);
 /* ---- what the players see ---- */
 
 typedef enum ActionFollow { ACTION_AT_PLACE, ACTION_AT_HUMAN, ACTION_AT_ITEM, ACTION_AT_OBJECT } ActionFollow;
+
+/* Something that belongs to a place, such as a zone, happens to a human, an item or an object. The action and the effect may be negative. The user is
+ * the human, the driver of the vehicle, or the last holder of the item. Self and other are the thing. */
+void actions_thing_event(ActionFollow kind, int index, int action, int effect);
 
 typedef struct ActionEffect {
     int effect;          /* a number of the effect catalog */

@@ -282,7 +282,7 @@ Section 5 of `docs/mod-design.md` has the rules. These keys work with each actio
 | `remove` | `entity` | Takes a thing out of the world. It does not start `destroy` |
 | `wait` | `time`, `progress_text`, `end_condition`, `cancel_events`, `cancel_action`, `cancel_effect` | Waits before `next` |
 | `menu` | `menu` | Opens a menu |
-| `teleport` | `destination` | Moves the target |
+| `teleport` | `destination` | Moves a player on foot. It fails when no place is free |
 | `message` | none | Shows only the `message` |
 | `freeze` | `time` | The target cannot move |
 | `add_status` | `status`, `duration` | Gives a status to a player. `duration` counts in place of the time of the status |
@@ -310,8 +310,8 @@ Section 5 of `docs/mod-design.md` has the rules. These keys work with each actio
 | `spread` | 0..1 | How far the direction can change |
 | `entity` | name | The thing that it makes, gives, takes or triggers |
 | `count` | 1..100 | How many |
-| `location` | list of spawns, zones or places | Where the thing appears. With a list it takes the next free place |
-| `destination` | name of a spawn, zone or place | Where a teleport ends |
+| `location` | list of places | Where the thing appears. It takes a free place of the list |
+| `destination` | list of places | Where a teleport ends. It takes a free place of the list |
 | `seat` | name of a seat | The user sits here after the spawn |
 | `team` | name | The team of the new thing |
 | `time` | time | How long |
@@ -507,46 +507,73 @@ The inputs of `condition` and `map` in an effect are `material`, `speed`, `rpm`,
 | `turn` | 0..3 | Quarter turns |
 | `material` | name | The look |
 
-### `type=place`
+### The place of a thing
+
+A zone, a spawn point and a placement have these keys. One of `location` and `position` is needed.
 
 | Key | Value | Meaning |
 | --- | --- | --- |
-| `entity` | item, vehicle, prop or npc, **needed** | The thing that stands here |
-| `pos` | 3 numbers, m, **needed** | The place |
-| `relative_to` | ground, map, building | Where `pos` starts |
-| `location` | name of a building | The building of `relative_to=building` |
-| `heading` | degrees | The direction |
-| `color` | name of a color | The color of a vehicle |
-| `locked` | yes, no | The door or the vehicle starts locked |
-| `respawn` | round, never, or a time | When it comes back |
+| `location` | list of places | A place that the map or a mod already has. The list is below this table |
+| `position` | x, z or x, y, z in m | Two numbers are a place on the ground. Three numbers have the height of the floor in the middle. With `location` they start at the middle of its floor and turn with the building |
+| `heading` | degrees, -360..360 | The direction. 0 looks to the smaller z, and 90 to the larger x |
 
-### `type=spawn`
+A place in `location`, in `destination` and in `delivery_spawn` has one of these forms:
+
+| Form | The place |
+| --- | --- |
+| `overrosa:bar1` | Each building with this file |
+| `overrosa:bar1@169,82` | The building with this file at x, z of the map file |
+| `restaurant` | Each building with this label, or a spawn point of the map file with this name |
+| `restaurant.counter` | A named point of a building |
+| `restaurant.area1` | One of the 16 areas of a building file, 1 to 16 |
+| `plaza`, `my_mod:plaza` | A zone, a spawn point or a prop of a mod |
+| `overrosa:bar` | A zone of the game: `guns`, `cars`, `clothes`, `bank`, `hospital`, `office` or `bar` |
+| `overrosa:world_start` | The start of the world mode |
+
+A name with no mod id is a record of the own mod first, and then a name of the map. A zone of the game leads to the buildings of this kind on any map, so use it when the mod must work on more than one map.
+
+### `type=placement`
+
+A thing that stands on the map. A new round puts one at each place of the location.
 
 | Key | Value | Meaning |
 | --- | --- | --- |
-| `kind` | world, team, vehicle, item, script, **needed** | What appears here |
-| `pos` | 3 numbers, m, **needed** | The place |
-| `relative_to`, `location`, `heading` | as a place | The place |
-| `radius` | m, 0..64 | Any free point in the circle |
-| `team` | name | The team that uses it |
-| `weight` | 1..1000 | How often the game takes it |
+| `entity` | item, vehicle or prop, **needed** | The thing that stands here. An npc is not built |
+| `location`, `position`, `heading` | a place | Where |
+| `color` | black, red, blue, gray, white, gold | The paint of a vehicle |
+| `locked` | yes, no | The door, the chest or the container starts locked. A vehicle has no lock |
+| `respawn_time` | time | How long after the thing is gone a new one comes. With no key it comes back with a new round |
+| `max_count` | 1..100 | How many things from one place can be in the world. The default is 1. Above 1 a new one also comes when a player took the last one away |
+
+### `type=spawn_point`
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `location`, `position`, `heading` | a place | Where |
+| `radius` | m, 0..64 | Any free place in the circle |
+| `weight` | 1..1000 | How often the game takes it, next to the other ones |
+| `player_start` | yes, no | A new player of the world mode can start here |
+| `team` | name | Not built. The team that uses it |
 
 ### `type=zone`
 
+A zone gives rules to a place. With only `location` it has the shape of that place.
+
 | Key | Value | Meaning |
 | --- | --- | --- |
-| `pos` | 3 numbers, m, **needed** | The middle of the ground side |
-| `box` | 3 numbers, m, **needed** | Width, height, depth. Height 0 has no limit |
-| `relative_to`, `location`, `heading` | as a place | The place |
-| `triggered_by` | human, driver, vehicle, item, all | Who starts its events. The default is `human` |
-| `condition` | condition | Who counts |
-| `safe` | yes, no | Nobody takes damage |
-| `weapons` | yes, no | `no`: no gun fires |
-| `heal_rate` | health each second | Heals who is inside |
-| `fluid` | name | The zone is full of this fluid |
-| `sky`, `weather` | name | The look inside |
-| `marker` | yes, no | A mark on the ground |
-| `marker_color`, `marker_condition` | color, condition | The color, and who sees it |
+| `location`, `position`, `heading` | a place | Where. The place is the middle of the ground side |
+| `size` | 3 numbers, m | Width, height, depth. A height of 0 has no limit |
+| `radius` | m, 0.5..4096 | A round zone with no limit of height, in place of `size` |
+| `triggered_by` | human, driver, vehicle, item, all | What starts its events. The default is `human`. `all` has the props too |
+| `condition` | condition | The zone counts only for a player with this true |
+| `status` | name of a status | A player inside has it. A status with a `duration` runs out after the player leaves, and any other one ends at once |
+| `allow_weapons` | yes, no | `no`: a player inside cannot fire a gun |
+| `enter_action`, `leave_action` | action | What runs when something comes in or goes out |
+| `enter_effect`, `leave_effect` | effect | What the players see and hear then |
+| `fluid` | name | Not built. The zone is full of this fluid |
+| `sky`, `weather` | name | Not built. The look inside |
+| `marker` | yes, no | Not built. A mark on the ground |
+| `marker_color`, `marker_condition` | color, condition | Not built. The color, and who sees it |
 
 ### `type=traffic`
 
@@ -576,7 +603,7 @@ This type has no keys yet. Section 8 of the design has the plan.
 | Key | Value | Meaning |
 | --- | --- | --- |
 | `title` | text | The name that the player sees. With no key it is the name of the record |
-| `location` | list of buildings, labels, points and props, **needed** | Where the shop is: `overrosa:bar1@169,82`, `restaurant`, `restaurant.counter`. Zones and npcs are not built |
+| `location` | list of places, **needed** | Where the shop is: `overrosa:bar1@169,82`, `restaurant`, `restaurant.counter`, `my_mod:plaza`. An npc is not built |
 | `buy_list` | list of things, actions and tags | What a player can buy. With tabs it is one more tab with the title `Buy` |
 | `tab.<name>` | list, as `buy_list` | The rows of a tab |
 | `sell_list` | list of items and tags | What a player can sell to the shop |
@@ -590,7 +617,7 @@ This type has no keys yet. Section 8 of the design has the plan.
 | `condition` | condition | Who can use the shop |
 | `buy_action`, `sell_action` | action | What runs after a purchase and after a sale |
 | `buy_effect`, `sell_effect` | effect | The look and the sound of them |
-| `delivery_spawn` | name of a spawn | Not built. Where a vehicle, a prop or an npc appears |
+| `delivery_spawn` | list of places | Where a vehicle or a prop of the shop appears. With no free place the player pays nothing. With no key it comes in front of the player |
 | `teams` | list of teams | Not built. Who can buy |
 
 ### `type=rules`
@@ -740,7 +767,7 @@ A mode has no user, so its actions name a `target`. `win_condition` and `lose_co
 | `rows` | players, teams | One line for each one |
 | `column.<name>` | a name of section 7 | A column of the table |
 | `sort` | a name of section 7, `-` before it for high first | The order of the lines |
-| `pos`, `relative_to`, `location`, `heading` | as a place | The place in the world |
+| `position`, `location`, `heading` | as a placement | The place in the world |
 | `size` | 2 numbers, m | The size in the world |
 | `condition` | condition | When it shows |
 
@@ -764,7 +791,7 @@ A mode has no user, so its actions name a `target`. `win_condition` and `lose_co
 | `lag` | time, up to 1s | How slowly it follows |
 | `fov_scale` | 0.5..1.5 | The field of view |
 | `collision` | yes, no | It does not go through a wall |
-| `pos`, `heading`, `pitch` | as a place, degrees | The place of `kind=fixed` |
+| `position`, `heading`, `pitch` | as a placement, degrees | The place of `kind=fixed` |
 
 ### `type=channel`
 

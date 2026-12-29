@@ -32,6 +32,8 @@ typedef enum ModTarget {
     MOD_TARGET_ACTION,
     MOD_TARGET_PROP,
     MOD_TARGET_STATUS,
+    MOD_TARGET_ZONE,
+    MOD_TARGET_SPAWN_POINT,
     MOD_TARGET_ENTITY, /* a thing that can be in the world: an item, a vehicle or a prop */
     MOD_TARGET_PRODUCT, /* a thing that a shop can sell: an entity or an action */
     MOD_TARGET_COUNT

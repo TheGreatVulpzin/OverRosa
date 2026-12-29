@@ -9,6 +9,9 @@
 
 #include "actions.h"
 #include "shops.h"
+#include "map_places.h"
+#include "placements.h"
+#include "zones.h"
 #include "asset_registry.h"
 #include "assets.h"
 #include "overrosa_server.h"
@@ -862,12 +865,19 @@ void overrosa_server_prepare_world(void)
 
         actions_set_output(&output);
     }
+    map_places_reload();
     i = actions_reload();
     if (i > 0)
         sv_log("OverRosa: the mods add %d actions.", i);
     i = shops_reload();
     if (i > 0)
         sv_log("OverRosa: the mods add %d shops.", i);
+    i = zones_reload();
+    if (i > 0)
+        sv_log("OverRosa: the mods add %d zones.", i);
+    i = placements_reload();
+    if (i > 0)
+        sv_log("OverRosa: the mods place %d things on the map.", i);
     host_catalog_world_hash(catalog, g_world_hash);
     records_hash(catalog, g_records_hash);
     for (i = 0; i < catalog->mod_count; i++)

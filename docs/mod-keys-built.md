@@ -238,7 +238,7 @@ Something that happens in the game.
 | Key | Value | Standard | Side | What it does |
 | --- | --- | --- | --- | --- |
 | `title` | 1 to 31 printable ASCII characters |  | both | The text of its button in a shop |
-| `action` | heal, damage, blast, give, take, money, spawn, remove, launch, wait, message, refill, attach, detach, open, lock, add_status or remove_status | needed | server | What it does |
+| `action` | heal, damage, blast, give, take, money, spawn, remove, launch, wait, message, refill, attach, detach, open, lock, add_status, remove_status or teleport | needed | server | What it does |
 | `target` | user, self, other, aim, owner, owned, nearby, team or all |  | server | Who or what it changes. With no key it is the usual one of the action |
 | `condition` | a condition such as bleeding or target.health&lt;50 |  | server | The action fails when this is not true |
 | `price` | a whole number from 0 to 1000000 |  | both | The money that it takes from the user |
@@ -274,6 +274,8 @@ Something that happens in the game.
 | `value` | on, off or toggle | on | server | Opens or locks the door or the container (on), closes or unlocks it (off), or changes it (toggle) |
 | `status` | status name, mod:name or none |  | server | The status that it gives to a player or takes away |
 | `duration` | a time from 17ms to 365d |  | server | How long the status stays, in place of the duration of the status |
+| `location` | places such as overrosa:bar1@169,82, restaurant or restaurant.counter |  | server | Where the thing appears, in place of the target. It takes the next free place |
+| `destination` | places such as overrosa:bar1@169,82, restaurant or restaurant.counter |  | server | Where the player goes. It takes the next free place |
 | `time` | a time from 17ms to 3600s |  | server | How long a wait takes |
 | `progress_text` | 1 to 47 printable ASCII characters |  | server | The user sees a bar with this text while the wait runs |
 | `end_condition` | a condition such as on_foot or self.ammo>0 |  | server | The wait also ends when this is true |
@@ -315,7 +317,7 @@ A shop at a place of the map.
 | Key | Value | Standard | Side | What it does |
 | --- | --- | --- | --- | --- |
 | `title` | 1 to 31 printable ASCII characters |  | both | The name that the player sees. With no key it is the name of the section |
-| `location` | places such as overrosa:bar1@169,82, restaurant or restaurant.counter | needed | server | Where the shop is: buildings by their file or their label, named points of a building, and props |
+| `location` | places such as overrosa:bar1@169,82, restaurant or restaurant.counter | needed | server | Where the shop is: buildings by their file or their label, named points of a building, zones, and props |
 | `buy_list` | 1 to 256 product names with commas between them, or none |  | both | What a player can buy |
 | `tab.<name>` | 1 to 256 product names with commas between them, or none |  | both | What a player can buy in a tab of the shop |
 | `sell_list` | 1 to 256 item names with commas between them, or none |  | both | The items that a player can sell to the shop |
@@ -328,10 +330,59 @@ A shop at a place of the map.
 | `buy_limit_time` | a time from 17ms to 1d |  | server | The time after which the buy_limit starts again. With no key it starts again when the game resets the purchases |
 | `open_hours` | two different hours from 0 to 24, such as 8..18 |  | server | The hours of the day when the shop is open |
 | `condition` | a condition such as on_foot or money>=100 |  | server | The player can use the shop only when this is true |
+| `delivery_spawn` | places such as overrosa:bar1@169,82, restaurant or restaurant.counter |  | server | Where a vehicle or a prop of the shop appears. It takes the next free place. With no key it comes in front of the player |
 | `buy_action` | action name, mod:name, overrosa:name or none |  | server | The action that runs after a purchase |
 | `buy_effect` | effect name, mod:name, overrosa:name or none |  | server | What the players see and hear after a purchase |
 | `sell_action` | action name, mod:name, overrosa:name or none |  | server | The action that runs after a player sold something |
 | `sell_effect` | effect name, mod:name, overrosa:name or none |  | server | What the players see and hear after a player sold something |
+
+## type=zone
+
+The rules of a place of the map.
+
+| Key | Value | Standard | Side | What it does |
+| --- | --- | --- | --- | --- |
+| `location` | places such as overrosa:bar1@169,82, restaurant or restaurant.counter |  | server | A place that the map or a mod already has: a building, a point or an area of it, a zone, a spawn point or a prop |
+| `position` | x, z on the ground, or x, y, z |  | server | The place in the world. With a location it starts at the middle of its floor, and it turns with the building |
+| `heading` | an angle from -360deg to 360deg |  | server | The direction. 0 looks to the smaller z, and 90 to the larger x |
+| `size` | three numbers x, y, z from 0m to 8192m |  | server | The box: width, height, depth. The place is the middle of its floor, and a height of 0 has no limit |
+| `radius` | a length from 0.5m to 4096m |  | server | A round zone with no limit of height, in place of size |
+| `triggered_by` | human, driver, vehicle, item or all | human | server | What starts the events of the zone |
+| `condition` | a condition such as on_foot or money>=100 |  | server | The zone counts only for a player with this true |
+| `status` | status name, mod:name or none |  | server | The status that a player has inside. A status with a duration runs out after the player leaves, and any other one ends at once |
+| `allow_weapons` | yes or no | yes | server | With no, a player inside cannot fire a gun |
+| `enter_action` | action name, mod:name, overrosa:name or none |  | server | The action that runs when something comes in |
+| `leave_action` | action name, mod:name, overrosa:name or none |  | server | The action that runs when something goes out |
+| `enter_effect` | effect name, mod:name, overrosa:name or none |  | server | What the players see and hear when something comes in |
+| `leave_effect` | effect name, mod:name, overrosa:name or none |  | server | What the players see and hear when something goes out |
+
+## type=spawn_point
+
+A place where players and things appear.
+
+| Key | Value | Standard | Side | What it does |
+| --- | --- | --- | --- | --- |
+| `location` | places such as overrosa:bar1@169,82, restaurant or restaurant.counter |  | server | A place that the map or a mod already has: a building, a point or an area of it, a zone, a spawn point or a prop |
+| `position` | x, z on the ground, or x, y, z |  | server | The place in the world. With a location it starts at the middle of its floor, and it turns with the building |
+| `heading` | an angle from -360deg to 360deg |  | server | The direction. 0 looks to the smaller z, and 90 to the larger x |
+| `radius` | a length from 0m to 64m |  | server | Any free place in this circle |
+| `weight` | a whole number from 1 to 1000 | 1 | server | How often the game takes it, next to the other ones |
+| `player_start` | yes or no | no | server | A new player of the world mode can start here |
+
+## type=placement
+
+A thing that stands on the map.
+
+| Key | Value | Standard | Side | What it does |
+| --- | --- | --- | --- | --- |
+| `location` | places such as overrosa:bar1@169,82, restaurant or restaurant.counter |  | server | A place that the map or a mod already has: a building, a point or an area of it, a zone, a spawn point or a prop |
+| `position` | x, z on the ground, or x, y, z |  | server | The place in the world. With a location it starts at the middle of its floor, and it turns with the building |
+| `heading` | an angle from -360deg to 360deg |  | server | The direction. 0 looks to the smaller z, and 90 to the larger x |
+| `entity` | entity name, mod:name, overrosa:name or none | needed | server | The item, the vehicle or the prop that stands here |
+| `color` | black, red, blue, gray, white or gold | black | server | The paint of a vehicle |
+| `locked` | yes or no | no | server | The door, the chest or the container starts locked |
+| `respawn_time` | a time from 17ms to 1d |  | server | How long after the thing is gone a new one comes. With no key it comes back with a new round |
+| `max_count` | a whole number from 1 to 100 | 1 | server | How many of the things from this place can be in the world. Above 1 a new one also comes when a player took the last one away |
 
 ## The names of the game
 
@@ -341,3 +392,5 @@ A shop at a place of the map.
 - vehicle: `overrosa:town`, `overrosa:town2`, `overrosa:metro`, `overrosa:limo`, `overrosa:turbo`, `overrosa:turbo_s`, `overrosa:beamer`, `overrosa:van`, `overrosa:minivan`, `overrosa:truck`, `overrosa:trailer`, `overrosa:custom`
 - effect: `overrosa:flash`, `overrosa:casing`, `overrosa:shot_rifle`, `overrosa:shot_smg`, `overrosa:shot_magnum`, `overrosa:magazine`, `overrosa:casing_land`, `overrosa:hit_wall`, `overrosa:hit_body`, `overrosa:hit_metal`, `overrosa:fire_rifle`, `overrosa:fire_smg`, `overrosa:fire_magnum`, `overrosa:smoke`, `overrosa:sparks`, `overrosa:blood`, `overrosa:dust`
 - shop: `overrosa:guns`, `overrosa:cars`, `overrosa:clothes`
+- zone: `overrosa:guns`, `overrosa:cars`, `overrosa:clothes`, `overrosa:bank`, `overrosa:hospital`, `overrosa:office`, `overrosa:bar`
+- spawn_point: `overrosa:world_start`

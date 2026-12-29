@@ -21,6 +21,8 @@ const BuildingRole *building_role(int building);
 const char *building_shop_label(int building, int building_type);
 /* The default label of a kind, or "". */
 const char *building_type_label(int building_type);
+/* The plain word of a kind, or "". The zones of the game name their buildings with it (common/game_records.c). */
+const char *building_type_name(int building_type);
 
 /* The most rows of the shop of a building: the role value (when it is above 0), else "default_rows". */
 int building_shop_rows(int building, int default_rows);

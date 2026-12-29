@@ -9,6 +9,9 @@
 
 #include "actions.h"
 #include "shops.h"
+#include "map_places.h"
+#include "placements.h"
+#include "zones.h"
 #include "assets.h"
 #include "audio/wav.h"
 #include "item_mods.h"
@@ -291,9 +294,12 @@ void __cdecl setupclient(void)
     sounds_reload_changed();
     textures_reload_changed();
     effects_reload();
+    map_places_reload();
     actions_reload();
     action_view_install();
     shops_reload();
+    zones_reload();
+    placements_reload();
     /* A server with mods can ask for those sounds and pictures by a game packet (slice S2). */
     game_packets_install();
 }
