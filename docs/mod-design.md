@@ -634,11 +634,12 @@ Rules for the safety of the player:
 | 1 (built) | The table of keys, one reader, the three tests, `overrosa:<name>` for all base things, the final names of the keys | L |
 | 2 (built) | `requires`, `patch`, `tag`, `parent=`, the options, the file with the flat records and their numbers, and the items, the bullets and the vehicles of the game as a parent and as the target of a patch. The owner of a server sets the options in `overrosa/mod_options.ini` | L |
 | 3 (parts 1 to 3 built) | Five parts. 1 (built 2026-12-26): `gun.` and `bullet`, with no test of a fixed gun in the simulation. 2 (built 2026-12-26): `action` and `<event>_action`, with heal, damage, blast, give, take, money, spawn, remove, launch, wait, message and refill. The other actions come with the part that they need. 3 (built 2026-12-26): `mount.` and `attachment.`, the zoom of a sight, `view_recoil`, attach and detach. 4: the phone, the key, the money, the briefcase and the door as parts. 5: `prop` | L |
-| 4 (parts 1 and 2 built) | The map patch. 1 (built 2026-12-28): `shop`. 2 (built 2026-12-28): `zone`, `spawn_point` and `placement`. 3: `building`, and the tool that lists the names of a map | M |
+| 4 (parts 1 and 2 built) | The map patch. 1 (built 2026-12-28): `shop`. 2 (built 2026-12-28): `zone`, `spawn_point` and `placement`. 3: `building` (the role and the label of a building), and the tool that lists the names of a map | M |
+| 4b | `team` and `mission` (owner, 2026-12-29: right after the buildings, before step 5). The five companies and the missions of the game become records, and a mod adds, changes or removes one. A team names its own places: the base, the room where a player joins, the parking and the start. So a new company needs no fixed name in the code. New companies need a change of the OverRosa packets and of the menus, because the original game knows only five | L |
 | 5 | `effect` in full, `sound`, `material`, `loop.`, `light.`, `part.`, and the packets play, loop and state | L |
 | 5b | A small client script part: the events, a text on the screen and a sound. It tests the API early (owner, 2026-12-27). It is the first part of step 4 of section 8 in `modular.md` | M |
 | 6 | SubVulpes takes the host and gets types by name, `sv.scene`, decisions, damage and `sv.map`. The work is in its own session | L |
-| 7 | `mode`, `loadout`, `npc`, `animation`, `rules`, `team`, `mission`, `traffic`, `sky`, `weather` | L |
+| 7 | `mode`, `loadout`, `npc`, `animation`, `rules`, `traffic`, `sky`, `weather` | L |
 | 8 | `hud`, `menu`, `input`, `camera`, `page`, and the languages | L |
 | 9 | The rest of the client scripts (steps 4 to 7 of section 8 in `modular.md`), with the HUD and the menus of step 8 | L |
 | 10 | New parts of the engine, one slice each: water and boats, hills, planes, tracks, walls that break, a change of the map in a session | L |

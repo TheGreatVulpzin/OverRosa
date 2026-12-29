@@ -954,7 +954,7 @@ The things of a map (built 2026-12-28, second part of step 4, the owner approved
 - The console tells of each name that leads to no place on this map.
 - A mod can give the owner of the server an option for the place of a shop, with `location=$shop_place`. This is a recommendation and not a rule (owner, 2026-12-28).
 - Tests: `test_map_places`, `test_mod_build`, and each key in `test_key_use`. The scenes are `tools/smoke/zones.txt` with `examples/zones`, and `tools/smoke/world_start.txt`.
-- Not built: a start for a team (it comes with `type=team`), the base zones as records with rules, the places of the cars of a base and of the dealership, a fluid, a sky or a weather in a zone, a mark on the ground, and the start of an npc. A `PLCE` object has no name, so a mod cannot change one of them.
+- Not built: a start for a team, the base zones and the places of the cars of a base (they come with `type=team`, step 4b of `mod-design.md`), the places of the cars of the dealership, a fluid, a sky or a weather in a zone, a mark on the ground, and the start of an npc. A `PLCE` object has no name, so a mod cannot change one of them.
 
 The status of a human (built 2026-12-27, the owner approved the names in a table). The records are in `status_records.c`, and `statuses.c` has the rules. A status is a change of a human for some time: poison, fire, adrenaline or a slower walk.
 
