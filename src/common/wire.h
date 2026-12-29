@@ -68,6 +68,7 @@
 #define WIRE_TYPE_STATUS 0x75
 /* 0x76 is for the state of a script. */
 #define WIRE_TYPE_SHOP 0x77
+#define WIRE_TYPE_TEAM 0x78
 #define WIRE_EFFECT_SIZE 22
 #define WIRE_EFFECT_ITEM_DIRECTION 1 /* 3 floats */
 #define WIRE_EFFECT_ITEM_COUNT 2     /* 1 byte: how many particles, pictures or pieces */
@@ -84,6 +85,9 @@
 #define WIRE_SHOP_SIZE 8
 #define WIRE_SHOP_ITEM_ROWS 1 /* WIRE_SHOP_ROW_SIZE bytes for each row */
 #define WIRE_SHOP_ROW_SIZE 8
+#define WIRE_TEAM_SIZE 8
+#define WIRE_TEAM_ITEM_BASE 1  /* 2 floats: x, z */
+#define WIRE_TEAM_ITEM_PRICE 2 /* u32 */
 /* The core of 0x70 (appearance): the header, the entity, the index, the body and the skin. The parts and the scale are items. */
 #define WIRE_APPEARANCE_SIZE 10
 /* The largest OverRosa packet. A packet is its core and then its items, so a later version adds fields with no new size rule. */
@@ -156,6 +160,8 @@
 #define WIRE_SHOP_PART_ROWS 16
 #define WIRE_SHOP_PARTS 256
 #define WIRE_SHOP_NO_STOCK 0xffff
+/* The numbers of the teams (team_records.h). */
+#define WIRE_TEAMS 256
 /* A tag slot for each entity of the tables (WIRE_LOOK_INDEX_MAX), so a server can label every human, item and object. */
 #define WIRE_TAG_SLOTS 4096
 #define WIRE_TAG_TEXT_SIZE 64
@@ -339,6 +345,18 @@ typedef struct WireShop {
     int count;
     WireShopRow rows[WIRE_SHOP_PART_ROWS]; /* each place at most once, in order */
 } WireShop;
+
+/* What a client cannot read in the records or on the map about a team (type=team): the middle of a base that is no building, for the map of the
+ * screen, and the price of a share of a team that the original packets do not have. A part with no value takes the old one away. */
+typedef enum WireTeamPart { WIRE_TEAM_BASE, WIRE_TEAM_PRICE, WIRE_TEAM_PARTS } WireTeamPart;
+
+typedef struct WireTeam {
+    uint16_t team; /* below WIRE_TEAMS */
+    uint8_t part;  /* WireTeamPart */
+    int has_value;
+    float base[2]; /* x and z, for WIRE_TEAM_BASE */
+    int32_t price; /* not negative, for WIRE_TEAM_PRICE */
+} WireTeam;
 
 /* How a text is drawn. The same style is in a tag and in a text message. A field that a flag does not use is 0. */
 typedef enum WireStyleFlag {
@@ -583,6 +601,8 @@ size_t wire_status_write(uint8_t *out, size_t room, const WireStatus *status);
 int wire_status_read(const uint8_t *packet, size_t length, WireStatus *status);
 size_t wire_shop_write(uint8_t *out, size_t room, const WireShop *shop);
 int wire_shop_read(const uint8_t *packet, size_t length, WireShop *shop);
+size_t wire_team_write(uint8_t *out, size_t room, const WireTeam *team);
+int wire_team_read(const uint8_t *packet, size_t length, WireTeam *team);
 size_t wire_tag_write(uint8_t *out, size_t room, const WireTag *tag);
 int wire_tag_read(const uint8_t *packet, size_t length, WireTag *tag);
 size_t wire_text_write(uint8_t *out, size_t room, const WireText *text);

@@ -15,6 +15,7 @@
 #include <stdint.h>
 
 #include "client.h"
+#include "render/pages.h"
 #include "render/sprite_pool.h"
 #include "render/effect_play.h"
 #include "render/sprites.h"
@@ -119,13 +120,13 @@ static void read_display_keys(void)
         sr_data_option.help ^= 1;
     if (key_pressed(KEY_F4))
         sr_data_game.hide_hud ^= 1;
-    if (key_pressed(KEY_PAGE_UP)) {
+    if (key_pressed(KEY_PAGE_UP) && !pages_use_key()) {
         sr_data_option.voiceboost += MIC_GAIN_STEP;
         if (sr_data_option.voiceboost > MIC_GAIN_MAX)
             sr_data_option.voiceboost = MIC_GAIN_MAX;
         sr_data_game.mic_text_timer = MIC_TEXT_SECONDS;
     }
-    if (key_pressed(KEY_PAGE_DOWN)) {
+    if (key_pressed(KEY_PAGE_DOWN) && !pages_use_key()) {
         sr_data_option.voiceboost -= MIC_GAIN_STEP;
         if (sr_data_option.voiceboost < MIC_GAIN_MIN)
             sr_data_option.voiceboost = MIC_GAIN_MIN;

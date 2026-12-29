@@ -61,6 +61,7 @@ size_t wire_core_size(int type)
     case WIRE_TYPE_TAG: return WIRE_TAG_SIZE;
     case WIRE_TYPE_STATUS: return WIRE_STATUS_SIZE;
     case WIRE_TYPE_SHOP: return WIRE_SHOP_SIZE;
+    case WIRE_TYPE_TEAM: return WIRE_TEAM_SIZE;
     case WIRE_TYPE_TEXT: return WIRE_TEXT_SIZE;
     case WIRE_TYPE_TAG_SHOW: return WIRE_TAG_SHOW_SIZE;
     case WIRE_TYPE_APPEARANCE: return WIRE_APPEARANCE_SIZE;
@@ -282,6 +283,10 @@ int wire_state_info(const uint8_t *packet, size_t length, WireStateKey *key, uns
     case WIRE_TYPE_SHOP:
         /* The part alone: the changes of another shop take the place of the old ones. */
         key->index = packet[7];
+        return 1;
+    case WIRE_TYPE_TEAM:
+        key->entity = packet[7];
+        key->index = get16(packet + 5);
         return 1;
     case WIRE_TYPE_TAG_SHOW:
         key->index = get16(packet + 5);
@@ -969,6 +974,69 @@ int wire_shop_read(const uint8_t *packet, size_t length, WireShop *shop)
     if (!shop_ok(&read))
         return 0;
     *shop = read;
+    return 1;
+}
+
+/* team: team (2), part (1). One item has the value of the part */
+
+static int team_ok(const WireTeam *team)
+{
+    static const float none[2] = {0.0f, 0.0f};
+    int i;
+
+    if (team->team >= WIRE_TEAMS || team->part >= WIRE_TEAM_PARTS || (team->has_value != 0 && team->has_value != 1))
+        return 0;
+    for (i = 0; i < 2; i++)
+        if (!(team->base[i] >= -WIRE_PLACE_MAX && team->base[i] <= WIRE_PLACE_MAX))
+            return 0;
+    if ((!team->has_value || team->part != WIRE_TEAM_BASE) && memcmp(team->base, none, sizeof none) != 0)
+        return 0;
+    return team->has_value && team->part == WIRE_TEAM_PRICE ? team->price >= 0 : team->price == 0;
+}
+
+size_t wire_team_write(uint8_t *out, size_t room, const WireTeam *team)
+{
+    uint8_t value[8];
+
+    if (room < WIRE_TEAM_SIZE || !team_ok(team))
+        return 0;
+    put_header(out, WIRE_TYPE_TEAM);
+    put16(out + 5, team->team);
+    out[7] = team->part;
+    if (!team->has_value)
+        return WIRE_TEAM_SIZE;
+    if (team->part == WIRE_TEAM_BASE) {
+        put_floats(value, team->base, 2);
+        return wire_item_add(out, room, WIRE_TEAM_SIZE, WIRE_TEAM_SIZE, WIRE_TEAM_ITEM_BASE, value, 8);
+    }
+    put32(value, (uint32_t)team->price);
+    return wire_item_add(out, room, WIRE_TEAM_SIZE, WIRE_TEAM_SIZE, WIRE_TEAM_ITEM_PRICE, value, 4);
+}
+
+int wire_team_read(const uint8_t *packet, size_t length, WireTeam *team)
+{
+    WireItems items;
+    WireTeam read;
+    const uint8_t *base, *price;
+    size_t base_size = 0, price_size = 0;
+
+    memset(team, 0, sizeof *team);
+    if (!packet_is(packet, length, WIRE_TYPE_TEAM, WIRE_TEAM_SIZE) || !wire_items_read(packet, length, WIRE_TEAM_SIZE, &items))
+        return 0;
+    memset(&read, 0, sizeof read);
+    read.team = get16(packet + 5);
+    read.part = packet[7];
+    base = wire_item_find(&items, WIRE_TEAM_ITEM_BASE, &base_size);
+    price = wire_item_find(&items, WIRE_TEAM_ITEM_PRICE, &price_size);
+    if ((base != NULL && (read.part != WIRE_TEAM_BASE || base_size != 8 || !get_floats(base, read.base, 2))) ||
+        (price != NULL && (read.part != WIRE_TEAM_PRICE || price_size != 4)))
+        return 0;
+    if (price != NULL)
+        read.price = (int32_t)get32(price);
+    read.has_value = base != NULL || price != NULL;
+    if (!team_ok(&read))
+        return 0;
+    *team = read;
     return 1;
 }
 

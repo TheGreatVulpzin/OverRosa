@@ -331,7 +331,7 @@ size_t host_set_appearance(Host *host, const HostAddress *to, const HostAppearan
                            uint8_t out[WIRE_GAME_PACKET_MAX]);
 
 /* The states that a client has not confirmed (the packet WIRE_TYPE_STATE_ACK). A state packet that a call above makes (the appearance, the
- * world, the marker, the status, the tag and the tag show) gets the item "sequence" when the client named WIRE_FEATURE_STATE_ACK, and the host keeps it. The
+ * world, the marker, the status, the shop, the team, the tag and the tag show) gets the item "sequence" when the client named WIRE_FEATURE_STATE_ACK, and the host keeps it. The
  * server calls host_poll_states often (every tick is fine) until it returns 0: each call gives the next packet that is due again, with the
  * address of its client in "to". The server sends the bytes to that address. The waits grow from 250 ms to 2 s. The host stops at the ack, at a
  * new state of the same key, at the end of the time of the state, when the client leaves, and after 60 s. A client holds at most CONTENT_STATES_PER_CLIENT states.
@@ -399,6 +399,18 @@ typedef struct HostShop {
 } HostShop;
 
 size_t host_set_shop(Host *host, const HostAddress *to, const HostShop *shop, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX]);
+
+/* What a client cannot know about a team (WireTeam): the middle of a base that is no building, and the price of a share of a new company. "part" is a
+ * WireTeamPart. With has_value 0 the client forgets the part. */
+typedef struct HostTeam {
+    int team; /* 0 to 255: the number of the game, and not of the record */
+    int part;
+    int has_value;
+    float base[2]; /* x and z, for WIRE_TEAM_BASE */
+    int price;     /* for WIRE_TEAM_PRICE */
+} HostTeam;
+
+size_t host_set_team(Host *host, const HostAddress *to, const HostTeam *team, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX]);
 
 /* How a text is drawn (WireStyle). NULL means the plain style. "size" is in sixteenths of the normal size (0 is 16),
  * "alpha" is 1 to 255 (0 is 255), "flags" is a mix of WireStyleFlag and "box_alpha" must be set with WIRE_STYLE_BOX. */

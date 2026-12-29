@@ -1722,6 +1722,7 @@ static int read_world_any(const uint8_t *p, size_t n, void *out) { return wire_w
 static int read_marker_any(const uint8_t *p, size_t n, void *out) { return wire_marker_read(p, n, out); }
 static int read_status_any(const uint8_t *p, size_t n, void *out) { return wire_status_read(p, n, out); }
 static int read_shop_any(const uint8_t *p, size_t n, void *out) { return wire_shop_read(p, n, out); }
+static int read_team_any(const uint8_t *p, size_t n, void *out) { return wire_team_read(p, n, out); }
 static int read_tag_any(const uint8_t *p, size_t n, void *out) { return wire_tag_read(p, n, out); }
 static int read_text_any(const uint8_t *p, size_t n, void *out) { return wire_text_read(p, n, out); }
 static int read_tag_show_any(const uint8_t *p, size_t n, void *out) { return wire_tag_show_read(p, n, out); }
@@ -1979,6 +1980,36 @@ static void test_scene_wire(void)
         length = wire_shop_write(data, sizeof data, &shop);
         check("scene wire: shop with no change", length == WIRE_SHOP_SIZE && wire_shop_read(data, length, &shop_back) && shop_back.count == 0);
         check_scene_sizes("shop", data, length, read_shop_any);
+    }
+    {
+        WireTeam team = {200, WIRE_TEAM_BASE, 1, {100.5f, -3.0f}, 0}, team_back;
+
+        length = wire_team_write(data, sizeof data, &team);
+        check("scene wire: team roundtrip", length == WIRE_TEAM_SIZE + 2 + 8 && data[4] == WIRE_TYPE_TEAM && wire_team_read(data, length, &team_back) &&
+                                                memcmp(&team, &team_back, sizeof team) == 0);
+        check("scene wire: the key of a team is the part and the team", wire_state_info(data, length, &status_key, &status_tenths) &&
+                                                                             status_key.type == WIRE_TYPE_TEAM && status_key.entity == WIRE_TEAM_BASE &&
+                                                                             status_key.index == 200 && status_tenths == 0);
+        data[7] = WIRE_TEAM_PRICE;
+        check("scene wire: team with the value of another part", !wire_team_read(data, length, &team_back));
+        team.base[0] = nan;
+        check("scene wire: team at a place that is not a number", wire_team_write(data, sizeof data, &team) == 0);
+        team.base[0] = 0.0f;
+        team.price = 5;
+        check("scene wire: team with two values", wire_team_write(data, sizeof data, &team) == 0);
+        team = (WireTeam){WIRE_TEAMS, WIRE_TEAM_BASE, 0, {0.0f, 0.0f}, 0};
+        check("scene wire: team over the teams", wire_team_write(data, sizeof data, &team) == 0);
+        team = (WireTeam){1, WIRE_TEAM_PARTS, 0, {0.0f, 0.0f}, 0};
+        check("scene wire: team with an unknown part", wire_team_write(data, sizeof data, &team) == 0);
+        team = (WireTeam){9, WIRE_TEAM_PRICE, 1, {0.0f, 0.0f}, -1};
+        check("scene wire: team with a negative price", wire_team_write(data, sizeof data, &team) == 0);
+        team.price = 0x7fffffff;
+        length = wire_team_write(data, sizeof data, &team);
+        check("scene wire: team with the largest price", wire_team_read(data, length, &team_back) && team_back.price == 0x7fffffff);
+        team = (WireTeam){9, WIRE_TEAM_PRICE, 0, {0.0f, 0.0f}, 0};
+        length = wire_team_write(data, sizeof data, &team);
+        check("scene wire: team with no value", length == WIRE_TEAM_SIZE && wire_team_read(data, length, &team_back) && !team_back.has_value);
+        check_scene_sizes("team", data, length, read_team_any);
     }
     length = wire_status_write(data, sizeof data, &status);
     check("scene wire: status roundtrip", length == WIRE_STATUS_SIZE && data[4] == WIRE_TYPE_STATUS && wire_status_read(data, length, &status_back) &&
@@ -2768,6 +2799,18 @@ static void test_game_packets(void)
             shop.part = 0;
             shop.rows = NULL;
             check("scene: a shop with no rows to read", host_set_shop(host, &a, &shop, at + 3 * WIRE_BUDGET_MS, out) == 0);
+        }
+        {
+            HostTeam team = {9, WIRE_TEAM_PRICE, 1, {0.0f, 0.0f}, 120};
+            WireTeam team_read;
+
+            length = host_set_team(host, &a, &team, at + 3 * WIRE_BUDGET_MS, out);
+            check("scene: a team", length > 0 && wire_team_read(out, length, &team_read) && team_read.team == 9 && team_read.price == 120);
+            team.part = WIRE_TEAM_PARTS;
+            check("scene: a team over the parts", host_set_team(host, &a, &team, at + 3 * WIRE_BUDGET_MS, out) == 0);
+            team.part = WIRE_TEAM_PRICE;
+            team.team = WIRE_TEAMS;
+            check("scene: a team over the teams", host_set_team(host, &a, &team, at + 3 * WIRE_BUDGET_MS, out) == 0);
         }
         effect.count = 1;
         length = 1;

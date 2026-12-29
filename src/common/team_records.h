@@ -22,9 +22,13 @@
 /* The order of the words of the key "join_rule". */
 typedef enum TeamJoinRule { TEAM_JOIN_MANAGER, TEAM_JOIN_OPEN, TEAM_JOIN_CLOSED } TeamJoinRule;
 
+#define TEAM_MESSAGE_SIZE 64 /* the game sends 63 letters of a message */
+
 typedef struct TeamRecord {
     char name[MOD_NAME_SIZE];
     char title[MOD_TITLE_SIZE]; /* empty: the name of the section */
+    char short_title[MOD_TITLE_SIZE]; /* empty: the title */
+    char icon[MOD_REF_SIZE];
     float color[3];
     char base[MAP_LOCATION_SIZE]; /* MOD_NONE: the team has no base, so nobody can join it */
     char join_location[MAP_LOCATION_SIZE], vehicle_spawn[MAP_LOCATION_SIZE], player_spawn[MAP_LOCATION_SIZE]; /* empty: the ones of the base */
@@ -32,10 +36,24 @@ typedef struct TeamRecord {
     int shares;
     int join_rule; /* TeamJoinRule */
     int max_players; /* 0: no limit */
+    /* What a player reads at the place where the players join. MOD_NONE or empty: nothing. */
+    char manager_message[TEAM_MESSAGE_SIZE]; /* for all the players */
+    char join_message[TEAM_MESSAGE_SIZE], closed_message[TEAM_MESSAGE_SIZE], full_message[TEAM_MESSAGE_SIZE], manager_away_message[TEAM_MESSAGE_SIZE];
 } TeamRecord;
 
 /* The name that a player reads. */
 const char *team_record_title(const TeamRecord *record);
+/* The name in a list with little room. */
+const char *team_record_short_title(const TeamRecord *record);
+
+/* The values of the marks {team}, {player}, {players} and {max_players} in a message. */
+typedef struct TeamMessageValues {
+    const char *team, *player;
+    int players, max_players;
+} TeamMessageValues;
+
+/* Write a message with its values. Return 0 for a message that shows nothing. */
+int team_message_text(char *out, size_t size, const char *message, const TeamMessageValues *values);
 
 extern const ModType mod_type_team;
 

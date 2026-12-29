@@ -26,7 +26,7 @@ view first
 keys r 4
 wait 20
 shot poison_icon
-keys h 4
+keys j 4
 wait 5
 shot poison
 wait 240
@@ -41,7 +41,7 @@ wait 60
 keys fire 4
 wait 20
 shot three
-keys h 4
+keys j 4
 give demo.statuses:antidote 0
 wait 60
 keys fire 4

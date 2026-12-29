@@ -1,5 +1,6 @@
 # The teams of examples/teams in the World mode.
 # start is a player with no team. joined is the same player in the taxi stand.
+# map has the circles of the bases, two of them with an icon.
 # stand and station are the two bases from above.
 # Turn the mod on, and run:
 #   python -I tools/pack_mod.py examples/teams work/team_files/overrosa/mods
@@ -17,6 +18,11 @@ shot start
 teleport 0 0 -24
 wait 150
 shot joined
+keys c 4
+wait 10
+shot map
+keys c 4
+wait 10
 freecam 0 9 4
 wait 5
 shot stand

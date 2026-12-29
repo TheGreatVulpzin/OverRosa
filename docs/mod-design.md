@@ -336,7 +336,7 @@ action=remove_status
 status=poison
 ```
 
-- The player sees a row of pictures at the bottom left, above the health. The status that ends first is at the front, and it blinks in the last 5 seconds. The row has up to 8 pictures and then the number of the others, such as `+5`. The key `H` opens a list with the names and the times (`45s`, `5m 20s`, `2h 10m`, `3d 4h`). A page has 64 statuses. With more, `H` goes to the next page, and after the last one it closes the list.
+- The player sees a row of pictures at the bottom left, above the health. The status that ends first is at the front, and it blinks in the last 5 seconds. The row has up to 8 pictures and then the number of the others, such as `+5`. The key `J` opens a list with the names and the times (`45s`, `5m 20s`, `2h 10m`, `3d 4h`). A page has 64 statuses. With more, `Page Up` and `Page Down` turn the page.
 - A status with no `duration` shows `∞` in place of the time, and it stays until an action takes it away.
 - A status has no key for damage. The events `start`, `tick` and `end` run an action. In that action the user, `self` and `other` are the player that has the status. So `action=damage` with no `target` hurts that player.
 - `end_action` runs each time that the status goes away: the time is over, an action took it away, or the player died. A new round, or a body that goes away, takes a status with no event.
@@ -453,7 +453,7 @@ buy_effect=cash_sound
 - `condition` says who can use the shop, as in an action. `open_hours` counts only in the world mode, because the other modes have no hour. A shop that is closed or not allowed shows no menu.
 - `buy_list` takes items, vehicles, props, npcs, looks, actions and tags. A vehicle or a prop appears in front of the buyer, and with no room the buyer pays nothing. `delivery_spawn` names the spawn point where it appears. An npc and a look are not built. `shop=<name>` in an item stays as the short form. `shop=overrosa:guns` is each gun store of the game.
 - The shop of a mod lives in a table of its own. The list of buildings of the city does not change, so the numbers of the missions and the plugins stay.
-- The rows go in pages of 10. The limit of 16 rows goes away, and the keys 1 to 0 are the only buy keys.
+- The rows and the tabs go in pages of 10. The limit of 16 rows goes away, and the keys 1 to 0 are the only buy keys.
 - A player can sell only an item that the player carries, and not a container with things in it. The sale of a vehicle or a prop is not built.
 - `stock.<name>` is for the whole shop, and `buy_limit` is for one player in one shop. With no `buy_limit` a player has the limits of the game: 10 items and 3 vehicles in a round.
 - `buy_effect` is the look of a purchase, and `buy_action` runs an action after it. `sell_effect` and `sell_action` do the same for a sale.
@@ -522,6 +522,7 @@ All of them are OverRosa packets. The vanilla packets do not change. Each layout
 | Part state | Lights, horn, doors, animations and parts of a thing |
 | Thing state | Color, visibility, scale and glow of one entity |
 | World state | Sky, weather, hour, rules that the client needs |
+| Team (built, 0x78) | The middle of a base with no building and the price of a new share |
 | Shop rows (built, 0x77) | The rows of a shop that differ from the records file: the stock, the price and the limit of the player |
 | Script state, event, request | The packets of section 8 of `modular.md`. Menus and `input` use them too |
 | Block edit | A change of a block, for building and for broken walls |
@@ -634,7 +635,7 @@ Rules for the safety of the player:
 | 2 (built) | `requires`, `patch`, `tag`, `parent=`, the options, the file with the flat records and their numbers, and the items, the bullets and the vehicles of the game as a parent and as the target of a patch. The owner of a server sets the options in `overrosa/mod_options.ini` | L |
 | 3 (parts 1 to 3 built) | Five parts. 1 (built 2026-12-26): `gun.` and `bullet`, with no test of a fixed gun in the simulation. 2 (built 2026-12-26): `action` and `<event>_action`, with heal, damage, blast, give, take, money, spawn, remove, launch, wait, message and refill. The other actions come with the part that they need. 3 (built 2026-12-26): `mount.` and `attachment.`, the zoom of a sight, `view_recoil`, attach and detach. 4: the phone, the key, the money, the briefcase and the door as parts. 5: `prop` | L |
 | 4 (built) | The map patch. 1 (built 2026-12-28): `shop`. 2 (built 2026-12-28): `location` (first with the name `zone`), `spawn_point` and `placement`. 3 (built 2026-12-29): the key `building` of a location, one key `if` for the conditions of a section, and `overrosa_map`, the tool that lists the names of a map | M |
-| 4b (part 1 built) | `team` (records and rules built 2026-12-29, the packet and the screens wait) and `mission` (owner, 2026-12-29: right after the buildings, before step 5). The five companies and the missions of the game become records, and a mod adds, changes or removes one. A team names its own places: the base, the room where a player joins, the parking and the start. So a new company needs no fixed name in the code. New companies need a change of the OverRosa packets and of the menus, because the original game knows only five | L |
+| 4b (the teams are built) | `team` (built 2026-12-29) and `mission` (owner, 2026-12-29: right after the buildings, before step 5). The five companies and the missions of the game become records, and a mod adds, changes or removes one. A team names its own places: the base, the room where a player joins, the parking and the start. So a new company needs no fixed name in the code. New companies need a change of the OverRosa packets and of the menus, because the original game knows only five | L |
 | 5 | `effect` in full, `sound`, `material`, `loop.`, `light.`, `part.`, and the packets play, loop and state | L |
 | 5b | A small client script part: the events, a text on the screen and a sound. It tests the API early (owner, 2026-12-27). It is the first part of step 4 of section 8 in `modular.md` | M |
 | 6 | SubVulpes takes the host and gets types by name, `sv.scene`, decisions, damage and `sv.map`. The work is in its own session | L |

@@ -115,7 +115,7 @@ static void read_event_body(Event *ev, uint32_t *tmp, uint32_t *tmp2)
         pbitread((uint32_t *)&ev->range_mode, 2);
         break;
     case 7:
-        pbitread((uint32_t *)&ev->param, 16);
+        pbitread((uint32_t *)&ev->param, sr_wide_items ? CONTENT_WIRE_WIDE_PLAYER_BITS : CONTENT_WIRE_PLAYER_BITS);
         read_or_none(&ev->attach_type, tmp2, 10);
         read_raw(&ev->attach_id);
         pbitread((uint32_t *)&ev->range_mode, 16);

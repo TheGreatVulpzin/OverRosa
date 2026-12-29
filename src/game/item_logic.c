@@ -18,6 +18,7 @@
 #include "random.h"
 #include "sr_runtime.h"
 #include "shops.h"
+#include "teams.h"
 #include "placements.h"
 #include "statuses.h"
 #include "locations.h"
@@ -536,4 +537,5 @@ void itemlogic(void)
     placements_tick();
     statuses_tick();
     shops_tick();
+    teams_tick();
 }

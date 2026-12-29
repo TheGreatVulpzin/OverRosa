@@ -10,8 +10,8 @@ void status_view_set(const WireStatus *status);
 /* Take every status away. The list stays open or closed. */
 void status_view_clear(void);
 int status_view_count(void);
-/* Open the list, go to its next page, or close it after the last page. */
-void status_view_next(void);
+/* Open or close the list. */
+void status_view_toggle(void);
 /* The colors that the statuses put over the world. Draw them under the texts of the screen. */
 void status_view_draw_colors(void);
 void status_view_draw(void);

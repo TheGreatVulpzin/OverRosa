@@ -27,7 +27,7 @@
 /* The number of the wide format of the state and voice packets of the game: one byte after the type byte, only between two
  * peers of the wide protocol. A change of a width of the wide format changes this number. The value is far from 0 and 1, so a
  * packet of the original game does not look like one. */
-#define CONTENT_WIRE_WIDE_FORMAT 0xe1
+#define CONTENT_WIRE_WIDE_FORMAT 0xe2
 
 /* The widths of the item type in the packets. The narrow widths are the ones of the original game: a vanilla
  * client and a vanilla server use only these. The wide width is for two OverRosa peers that agree on the protocol
@@ -37,6 +37,9 @@
 #define CONTENT_WIRE_ID_BITS 8         /* the human and the item of a voice slot */
 #define CONTENT_WIRE_WIDE_ID_BITS 10   /* the human of a voice slot, between two wide peers (the item has the width of an index) */
 #define CONTENT_WIRE_WIDE_TYPE_BITS 16 /* the item type in a shop row and in event 5, between two wide peers */
+/* Event 7: the player (8), the two flags, then the team + 1. The narrow field has room for the teams of the original game only. */
+#define CONTENT_WIRE_PLAYER_BITS 16
+#define CONTENT_WIRE_WIDE_PLAYER_BITS 20
 
 /* The offer and the session. The offer is the text that the host sends to a client (docs/protocol.md). A file that
  * the host or the client finds over a limit is left out or refused. A limit that a hostile server could use to make the

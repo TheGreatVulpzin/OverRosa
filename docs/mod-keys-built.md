@@ -392,6 +392,8 @@ A company, or another team that a player can join.
 | Key | Value | Standard | Side | What it does |
 | --- | --- | --- | --- | --- |
 | `title` | 1 to 31 printable ASCII characters |  | both | The name that the players see. With no key it is the name of the section |
+| `short_title` | 1 to 31 printable ASCII characters |  | both | The name in the list of the phone numbers. With no key it is title |
+| `icon` | a file name with no space, folder or extension |  | both | The picture in the circle of the base on the map |
 | `color` | three numbers x, y, z from 0 to 1 | 1, 1, 1 | both | The color of the team: red, green, blue |
 | `base` | places such as overrosa:bar1@169,82, restaurant or restaurant.counter | needed | both | The base: a building or a location. With none the team has no base, and nobody can join it |
 | `join_location` | places such as overrosa:bar1@169,82, restaurant or restaurant.counter |  | server | Where a player with no team joins. With no key it is the room area1 of the base, or the whole base |
@@ -401,6 +403,11 @@ A company, or another team that a player can join.
 | `shares` | yes or no | yes | both | The team is a company with shares. With no it has only its account |
 | `join_rule` | manager, open or closed | manager | server | Who can join at the place: the first player and then only with the manager there (manager), each player (open), or nobody (closed) |
 | `max_players` | a whole number from 1 to 256 |  | server | How many players the team takes. With no key there is no limit |
+| `manager_message` | 1 to 63 printable ASCII characters, or none | {player} is now manager of {team} | server | All the players read it when the team gets a manager. A message can have {team}, {player}, {players} and {max_players} |
+| `join_message` | 1 to 63 printable ASCII characters, or none | You are now a member of {team} | server | A player reads it after the join of a team with a manager |
+| `closed_message` | 1 to 63 printable ASCII characters, or none | {team} closed | server | A player with no team reads it at the place of a team with join_rule=closed |
+| `full_message` | 1 to 63 printable ASCII characters, or none | {team} full: {players}/{max_players} | server | A player with no team reads it at the place of a team with max_players players |
+| `manager_away_message` | 1 to 63 printable ASCII characters, or none |  | server | A player with no team reads it at the place while the manager is not there. With no key nothing shows |
 
 ## The names of the game
 

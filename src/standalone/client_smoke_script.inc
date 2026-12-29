@@ -37,6 +37,7 @@
  *                               Use both after spawn_car and spawn_crowd.
  *   teleport DX DY DZ           move the local human by DX DY DZ (world axes, in units) from where it is now. Every bone moves by the same
  *                               amount and keeps its speed, so the body is whole at the new place. Use a wait after it so the body settles.
+ *   list_players N              add N players with no human (1 to 200) to the teams of a round, to look at the player list
  *   gametype N                  set the game mode (0 and 2 are the demos, 3 the round, 4 the world) before the host screen starts the game. Use it
  *                               between "click Host" and the last "click Start"
  *   sun DEG                     set the angle of the sun from straight up, 0 to 90 degrees (a low sun gives long shadows and a red light), while the game runs
@@ -72,7 +73,8 @@
  *   heard MOD:NAME              fail when this sound of a mod did not play since the last heard step of the same sound (or the start)
  *   keys KEYS FRAMES [NAME EVERY]
  *                               hold keys for FRAMES frames. KEYS is w, a, s, d, space, 1 (first team), r (spawn, and reload with an item in the hand), shift
- *                               (run, and the other hand), e (use), h (the list of the statuses), tab (the menu of a shop or a base) and fire (the left mouse button) joined with +, or none. With NAME and EVERY, take a
+ *                               (run, and the other hand), e (use), h (the players of a round), j (the list of the statuses), c (the map), tab (the menu
+ *                               of a shop or a base), pageup and pagedown (the pages of a list) and fire (the left mouse button) joined with +, or none. With NAME and EVERY, take a
  *                               capture named NAME_0, NAME_1, and so on, at the start and after every EVERY frames. If a freecam step came
  *                               before, the free camera follows the player in each frame, so a walk and a jump stay in the picture.
  *   hold KEYS                   hold the keys from now on, until the next hold. It does not wait, so a turn or a wait that follows runs with the
@@ -110,7 +112,7 @@ static ScriptStep script_steps[SCRIPT_MAX_LINES];
 static int script_count;
 static float script_human_distance, script_human_down;
 static float script_teleport[3];
-static int script_spawn_count, script_gametype;
+static int script_spawn_count, script_gametype, script_list_players;
 static float script_yaw, script_pitch, script_turn;
 static int script_third, script_view_player;
 extern double cl_sun_tilt_test;
@@ -196,6 +198,22 @@ static void script_freecam_task(void)
     sr_data_game.death_camera_ticks = 0;
     fprintf(stderr, "SMOKE script freecam target=%f %f %f camera=%f %f %f yaw=%f pitch=%f\n", target[0], target[1], target[2], camera->pos.x,
             camera->pos.y, camera->pos.z, camera->yaw, camera->pitch);
+}
+
+/* On the main thread: players for the list of a round, with no human. They get a team each in turn. */
+static void script_crowd_list_task(void)
+{
+    int i, left = script_list_players;
+
+    for (i = 255; i > 0 && left > 0; i--)
+        if (!sr_players[i].active) {
+            memset(&sr_players[i], 0, sizeof(Player));
+            sr_players[i].active = 1;
+            sr_players[i].human_id = -1;
+            sr_players[i].team = left % 3;
+            sr_players[i].money = left * 10;
+            snprintf(sr_players[i].name, sizeof sr_players[i].name, "Player %d", left--);
+        }
 }
 
 static void script_gametype_task(void)
@@ -991,6 +1009,14 @@ static int script_key_mask(const char *list)
             mask |= SCRIPT_HELD_E;
         else if (!strcmp(word, "h"))
             mask |= SCRIPT_HELD_H;
+        else if (!strcmp(word, "j"))
+            mask |= SCRIPT_HELD_J;
+        else if (!strcmp(word, "c"))
+            mask |= SCRIPT_HELD_C;
+        else if (!strcmp(word, "pageup"))
+            mask |= SCRIPT_HELD_PAGE_UP;
+        else if (!strcmp(word, "pagedown"))
+            mask |= SCRIPT_HELD_PAGE_DOWN;
         else if (!strcmp(word, "tab"))
             mask |= SCRIPT_HELD_TAB;
         else
@@ -1087,6 +1113,7 @@ static int script_read(const char *path)
             }
         } else if (!strcmp(step->word, "spawn_crowd") && sscanf(text, "%d", &step->count) == 1 &&
                    step->count > 0 && step->count <= 200) {
+        } else if (!strcmp(step->word, "list_players") && sscanf(text, "%d", &step->count) == 1 && step->count > 0 && step->count <= 200) {
         } else if (!strcmp(step->word, "gametype") && sscanf(text, "%d", &step->count) == 1 && step->count >= 0 && step->count <= 4) {
         } else if (!strcmp(step->word, "appearance") && (step->c = step->d = 0.0f, sscanf(text, "%f %f %f %f", &step->a, &step->b, &step->c, &step->d) >= 2) && step->a >= 0.0f &&
                    step->a < 4096.0f && step->b >= 0.0f && (step->b <= 8.0f || step->b == 255.0f) && step->c >= 0.0f && step->c < 8.0f &&
@@ -1376,6 +1403,10 @@ static int script(void)
             cl_shadow_models = step->count;
             cl_shadow_buildings = (int)step->b;
             cl_shadow_interiors = (int)step->c;
+        } else if (!strcmp(step->word, "list_players")) {
+            script_list_players = step->count;
+            if (!run_on_main(script_crowd_list_task))
+                return 0;
         } else if (!strcmp(step->word, "gametype")) {
             script_gametype = step->count;
             if (!run_on_main(script_gametype_task))

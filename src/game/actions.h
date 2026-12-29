@@ -102,6 +102,7 @@ typedef struct ActionEffect {
 } ActionEffect;
 
 struct WireShop;
+struct WireTeam;
 
 typedef struct ActionOutput {
     void (*effect)(const ActionEffect *effect);
@@ -113,6 +114,8 @@ typedef struct ActionOutput {
     int (*status)(int player, int slot, int status, int ticks);
     /* The changes of one part of a shop for a player (shops.h). Return 0 when it did not go out, and the call comes again. */
     int (*shop)(int player, const struct WireShop *shop);
+    /* What a client cannot know about a team (teams.h). Return 0 when it did not go out, and the call comes again. */
+    int (*team)(int player, const struct WireTeam *team);
     /* Say if the player has a client that knows the records of the mods. */
     int (*has_records)(int player);
     /* A problem for the owner of the server. */
@@ -125,6 +128,10 @@ void actions_set_output(const ActionOutput *output);
 int actions_show_status(int player, int slot, int status, int ticks);
 /* Show the changes of a shop. With no output it returns 1. */
 int actions_show_shop(int player, const struct WireShop *shop);
+/* Show a value of a team. With no output it returns 1. */
+int actions_show_team(int player, const struct WireTeam *team);
+/* Show a text to one player. */
+void actions_show_message(int player, const char *text);
 /* With no output no player has the records. */
 int actions_player_has_records(int player);
 void actions_warn(const char *text);

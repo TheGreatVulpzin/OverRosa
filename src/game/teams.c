@@ -4,9 +4,12 @@
 #ifdef SR_OVERROSA_TABLES
 
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include "actions.h"
+#include "asset_core.h"
 #include "item_parts.h"
 #include "logic.h"
 #include "map_places.h"
@@ -16,8 +19,12 @@
 #include "spawn_points.h"
 #include "sr_server.h"
 #include "vectors.h"
+#include "wire.h"
 
 #define ROOM_HEIGHT 4.0f /* of a place with no limit of height: one floor */
+#define PLAYERS 256
+#define TELL_STEP 15 /* ticks between two looks at what a client knows */
+#define NO_PICTURE (-1)
 
 typedef struct TeamEntry {
     char mod[MOD_NAME_SIZE];
@@ -26,7 +33,9 @@ typedef struct TeamEntry {
 
 typedef struct TeamPlaces {
     int has_base; /* 1: the base is on this map */
+    int is_area; /* 1: the base is no building, so a client cannot find it */
     int phone;
+    int icon;
     MapPlaceList vehicles, players;
 } TeamPlaces;
 
@@ -37,6 +46,18 @@ static ModTable table = {&mod_type_team};
 static TeamRecord *companies; /* with no patch */
 static unsigned char is_changed[TEAM_COMPANIES];
 static TeamPlaces places[TEAM_NUMBERS];
+
+/* What each client knows (WireTeamPart). 0: nothing. */
+static unsigned known[PLAYERS][WIRE_TEAM_PARTS][TEAM_NUMBERS];
+static int known_account[PLAYERS];
+static unsigned visit_at[PLAYERS][TEAM_NUMBERS]; /* the tick of the last look at a player at the place of a team */
+static unsigned now = 1; /* ticks since the start of the program */
+
+/* What the server told this client. */
+static struct {
+    int is_known;
+    float x, z;
+} told_bases[TEAM_NUMBERS];
 
 /* ---- the records ---- */
 
@@ -74,6 +95,18 @@ const char *team_title(int team)
     if (r != NULL)
         return team_record_title(r);
     return team >= 0 && team < TEAM_FIRST_NEW ? sr_data_teamname[team] : "?";
+}
+
+const char *team_short_title(int team)
+{
+    const TeamRecord *r = record_of(team, NULL);
+
+    return r != NULL ? team_record_short_title(r) : team_title(team);
+}
+
+int team_icon(int team)
+{
+    return record_of(team, NULL) != NULL ? places[team].icon : NO_PICTURE;
 }
 
 const float *team_color(int team)
@@ -127,6 +160,12 @@ int teams_reload(void)
     free(companies);
     companies = (TeamRecord *)(void *)record_table_read(&table, sizeof(TeamEntry), is_changed);
     set_phones();
+    for (team = 0; team < team_end(); team++) {
+        const char *mod;
+        const TeamRecord *r = record_of(team, &mod);
+
+        places[team].icon = r != NULL && r->icon[0] != 0 ? mod_file_number(ASSET_KIND_TEXTURE, mod, r->icon) : NO_PICTURE;
+    }
     /* The parts of a building with the color of a company. */
     for (team = 0; team < TEAM_COMPANIES; team++)
         memcpy(&sr_data_buildingtype.parts[0].colors[4 + team], team_color(team), sizeof(vec3));
@@ -147,6 +186,148 @@ int team_lets_in(int team, int has_manager, int manager_there)
     return r->join_rule == TEAM_JOIN_OPEN || (r->join_rule == TEAM_JOIN_MANAGER && (!has_manager || manager_there));
 }
 
+/* ---- the texts ---- */
+
+static int write_text(int team, int player, const char *message, char *out, size_t size)
+{
+    const TeamRecord *r = record_of(team, NULL);
+    const TeamMessageValues values = {team_title(team), sr_players[player].name, *(const int *)TEAM_FIELD(team0_members, team), r->max_players};
+
+    return team_message_text(out, size, message, &values);
+}
+
+int team_manager_text(int team, int player, char *out, size_t size)
+{
+    const TeamRecord *r = record_of(team, NULL);
+
+    if (r != NULL)
+        return write_text(team, player, r->manager_message, out, size);
+    snprintf(out, size, "%s is now manager of %s", sr_players[player].name, team_title(team));
+    return 1;
+}
+
+void team_tell_visitor(int player, int team, int has_manager, int manager_there)
+{
+    const TeamRecord *r = record_of(team, NULL);
+    const unsigned last = visit_at[player][team];
+    const char *message;
+    char text[TEAM_MESSAGE_SIZE];
+
+    visit_at[player][team] = now;
+    if (r == NULL || (last != 0 && now - last <= 1))
+        return;
+    if (team_lets_in(team, has_manager, manager_there))
+        /* With no manager the player becomes the manager, and there is a text for that. */
+        message = has_manager ? r->join_message : MOD_NONE;
+    else if (r->join_rule == TEAM_JOIN_CLOSED)
+        message = r->closed_message;
+    else if (r->join_rule == TEAM_JOIN_MANAGER && has_manager && !manager_there)
+        message = r->manager_away_message;
+    else
+        message = r->full_message;
+    if (write_text(team, player, message, text, sizeof text))
+        actions_show_message(player, text);
+}
+
+/* ---- what a client cannot know ---- */
+
+static unsigned read_part(int team, WireTeamPart part, WireTeam *out)
+{
+    memset(out, 0, sizeof *out);
+    out->team = (uint16_t)team;
+    out->part = (uint8_t)part;
+    if (!team_in_play(team))
+        return 0;
+    if (part == WIRE_TEAM_BASE) {
+        unsigned bits[2];
+
+        out->has_value = places[team].is_area && team_base_middle(team, &out->base[0], &out->base[1]);
+        memcpy(bits, out->base, sizeof bits);
+        return out->has_value ? (bits[0] * 16777619u ^ bits[1]) | 1u : 0;
+    }
+    /* The original packets have the prices of the companies of the game. */
+    out->has_value = team >= TEAM_COMPANIES && team_has_shares(team);
+    if (!out->has_value)
+        return 0;
+    out->price = TEAM_STOCK(team)->price_int > 0 ? TEAM_STOCK(team)->price_int : 0;
+    return (unsigned)out->price + 1u;
+}
+
+static void tell_player(int player)
+{
+    int part, team;
+
+    if (!actions_player_has_records(player))
+        return;
+    for (part = 0; part < WIRE_TEAM_PARTS; part++)
+        for (team = 0; team < TEAM_NUMBERS; team++) {
+            WireTeam shown;
+            const unsigned value = read_part(team, (WireTeamPart)part, &shown);
+
+            if (known[player][part][team] == value)
+                continue;
+            if (!actions_show_team(player, &shown))
+                return;
+            known[player][part][team] = value;
+        }
+}
+
+void teams_tick(void)
+{
+    int i;
+
+    now++;
+    if (!sr_server || table.entries == NULL)
+        return;
+    for (i = 0; i < PLAYERS; i++) {
+        /* Another player can have the place of one that left. */
+        if (sr_players[i].active == 0 || sr_players[i].account != known_account[i]) {
+            memset(known[i], 0, sizeof known[i]);
+            known_account[i] = sr_players[i].account;
+        }
+        if (sr_players[i].active != 0 && sr_players[i].is_bot == 0 && (now + (unsigned)i) % TELL_STEP == 0)
+            tell_player(i);
+    }
+}
+
+void teams_told(const WireTeam *team)
+{
+    if (team->part == WIRE_TEAM_BASE) {
+        told_bases[team->team].is_known = team->has_value;
+        told_bases[team->team].x = team->base[0];
+        told_bases[team->team].z = team->base[1];
+    } else if (team->team >= TEAM_COMPANIES) {
+        TEAM_STOCK(team->team)->price_int = team->price;
+    }
+}
+
+void teams_told_clear(void)
+{
+    int team;
+
+    memset(told_bases, 0, sizeof told_bases);
+    for (team = TEAM_COMPANIES; team < TEAM_NUMBERS && !sr_server; team++)
+        TEAM_STOCK(team)->price_int = 0;
+}
+
+int team_base_middle(int team, float *x, float *z)
+{
+    const vec3 *min, *max;
+
+    if ((unsigned)team >= TEAM_NUMBERS)
+        return 0;
+    if (told_bases[team].is_known) {
+        *x = told_bases[team].x;
+        *z = told_bases[team].z;
+        return 1;
+    }
+    min = TEAM_FIELD(team0_base_min, team);
+    max = TEAM_FIELD(team0_base_max, team);
+    *x = (min->x + max->x) * 0.5f;
+    *z = (min->z + max->z) * 0.5f;
+    return min->x < max->x;
+}
+
 /* ---- the bases ---- */
 
 void teams_level_begin(void)
@@ -155,7 +336,7 @@ void teams_level_begin(void)
     int team;
 
     for (team = 0; team < TEAM_NUMBERS; team++) {
-        places[team].has_base = 0;
+        places[team].has_base = places[team].is_area = 0;
         *(vec3 *)TEAM_FIELD(team0_base_min, team) = *(vec3 *)TEAM_FIELD(team0_base_max, team) = none;
         *(vec3 *)TEAM_FIELD(team0_safe_min, team) = *(vec3 *)TEAM_FIELD(team0_safe_max, team) = none;
         *(float *)TEAM_FIELD(team0_angle, team) = 0.0f;
@@ -262,7 +443,7 @@ static void find_places(int team, const TeamRecord *r, const char *mod)
     const int tells = map_places_ready() && sr_server;
 
     if (!t->has_base)
-        t->has_base = find_box(mod, r->base, base_min, base_max, TEAM_FIELD(team0_angle, team));
+        t->has_base = t->is_area = find_box(mod, r->base, base_min, base_max, TEAM_FIELD(team0_angle, team));
     else if (!is_base_of_game(team) && !team_has_doors(team))
         /* The places of the cars are the ones next to the garage of a base of the game. */
         *(int *)TEAM_FIELD(team0_num_car_spots, team) = 0;

@@ -299,7 +299,7 @@ static void test_server_keys(void)
             }
             if (mod_type_at(t) == &mod_type_team) {
                 only &= ((key->flags & MOD_KEY_SERVER) != 0) == (!strcmp(key->name, "join_location") || !strcmp(key->name, "vehicle_spawn") || !strcmp(key->name, "player_spawn") ||
-                                                                 !strcmp(key->name, "join_rule") || !strcmp(key->name, "max_players"));
+                                                                 !strcmp(key->name, "join_rule") || !strcmp(key->name, "max_players") || strstr(key->name, "_message") != NULL);
                 continue;
             }
             /* A client gets the title and the price of an action. */

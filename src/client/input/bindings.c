@@ -27,7 +27,7 @@
 #include "system_libs.h"
 #include "textures/opengl.h"
 
-enum { KEY_LIMIT = 323, NAME_SIZE = 24, ROWS = 14, MOUSE_MASK_BITS = 16, FIRST_ACTION_ITEM = 2, NO_ACTION = -1, ITEM_KEY = 1, CLEAR_BITS = 0x4100 };
+enum { KEY_LIMIT = 323, NAME_SIZE = 24, ROWS = 15, MOUSE_MASK_BITS = 16, FIRST_ACTION_ITEM = 2, NO_ACTION = -1, ITEM_KEY = 1, CLEAR_BITS = 0x4100 };
 
 typedef struct Binding {
     const char *key;   /* the key of config.txt, or NULL when the voice options hold the code */
@@ -59,7 +59,9 @@ static Binding bindings[ACTION_COUNT] = {
     {"bind_slot5=", "Inventory Slot 5", KEY_5, KEY_5},
     {"bind_menu=", "Open Shop/Base Menu", KEY_TAB, KEY_TAB},
     {"bind_info=", "Show Map/Info", KEY_C, KEY_C},
-    {"bind_statuses=", "Show Status Effects", KEY_H, KEY_H},
+    {"bind_statuses=", "Show Status Effects", KEY_J, KEY_J},
+    {"bind_previous_page=", "Previous Page", KEY_PAGE_UP, KEY_PAGE_UP},
+    {"bind_next_page=", "Next Page", KEY_PAGE_DOWN, KEY_PAGE_DOWN},
     {"bind_chat=", "Open Chat", KEY_RETURN, KEY_RETURN},
     {NULL, "Push to Talk", KEY_V, KEY_V},
     {"bind_talk=", "Normal Voice Modifier", KEY_T, KEY_T},

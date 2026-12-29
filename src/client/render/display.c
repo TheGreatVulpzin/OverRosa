@@ -8,6 +8,7 @@
 #include "client.h"
 #include "input/bindings.h"
 #include "render/draw2d.h"
+#include "render/pages.h"
 #include "render/player_info.h"
 #include "render/text.h"
 #include "sr_runtime.h"
@@ -30,7 +31,8 @@
 enum {
     NO_PLAYER = -1,
     NO_TEAM = -1,
-    TEAMS_ON_MAP = 5,
+    STOCKS_IN_ROW = 3,
+    STOCKS_OF_PAGE = 9,
     GAMETYPE_TEAMS = 3,
     GAMETYPE_DAY_CYCLE = 4,
     STATE_START = 0,
@@ -55,6 +57,8 @@ enum {
     HOUR_CLOCK_MODULUS = 12
 };
 #define MISSION_X 520.0f
+#define MISSION_TOP 160.0f
+#define MISSION_LOW 520.0f
 #define MISSION_STYLE 16.0f, 0, 0.0f, 0.0f, 0.0f, 1.0f
 #define TIMER_STYLE 1020.0f, 4.0f, 24.0f, 2, 1.0f, 1.0f, 1.0f, 1.0f
 
@@ -216,20 +220,42 @@ static void clock_parts(int ticks, int *hour, int *minute_tens, int *minute_ones
     *minute_ones = minutes % 10;
 }
 
-/* The stock prices of the five teams at the top of the map page. */
-static void draw_stock_prices(void)
+/* The companies with a price. The list keeps the order of the numbers while it fits on one page. A longer list starts with the company of the player, and
+ * the highest prices come next. */
+static int list_stocks(int own, int list[TEAM_NUMBERS])
+{
+    int team, at, count = 0;
+
+    for (team = 0; team < team_end(); ++team)
+        if (team < TEAM_COMPANIES || (team_has_shares(team) && sr_data_game.gametype == GAMETYPE_DAY_CYCLE))
+            list[count++] = team;
+    if (count <= STOCKS_OF_PAGE)
+        return count;
+    for (int i = 1; i < count; ++i) {
+        const int price = TEAM_STOCK(list[i])->price_int;
+
+        team = list[i];
+        for (at = i; at > 0 && list[at - 1] != own && (team == own || TEAM_STOCK(list[at - 1])->price_int < price); --at)
+            list[at] = list[at - 1];
+        list[at] = team;
+    }
+    return count;
+}
+
+/* The stock prices of the companies at the top of the map page. */
+static void draw_stock_prices(const int *list, int count)
 {
     float x = 520.0f;
     float y = 32.0f;
-    int team;
+    int i;
 
     drawbitmap(-1, 512.0f, 32.0f, 512.0f, 512.0f, 0, 0.75f, 0.75f, 0.75f, 1.0f);
     g_fontnum = 1;
-    for (team = 0; team < TEAMS_ON_MAP; ++team) {
-        sprintf(g_display_text, "%s: $%d", team_title(team), TEAM_STOCK(team)->price_int);
-        drawtext(g_display_text, x, y, 16.0f, 0, 0.0f, 0.0f, 0.0f, 1.0f);
+    for (i = 0; i < count; ++i) {
+        sprintf(g_display_text, "%s: $%d", team_title(list[i]), TEAM_STOCK(list[i])->price_int);
+        drawtext("/s", x, y, 16.0f, 0, 0.0f, 0.0f, 0.0f, 1.0f, g_display_text);
         x = (float)(x + 176.0);
-        if (team == 2) {
+        if (i % STOCKS_IN_ROW == STOCKS_IN_ROW - 1) {
             x = 520.0f;
             y = (float)(y + 16.0);
         }
@@ -237,11 +263,44 @@ static void draw_stock_prices(void)
     g_fontnum = 0;
 }
 
-/* The missions of the team of the viewed player. */
-static void draw_missions(int view)
+/* The rows that draw_mission writes for each kind, with the row of the time and the empty row under it. */
+static int mission_rows(const Mission *mission)
 {
-    int team = sr_data_player[view].team;
-    float y = 160.0f;
+    switch (mission->kind) {
+    case MISSION_FIND:
+    case MISSION_BUY:
+    case MISSION_TRADE: return 9;
+    default: return 8;
+    }
+}
+
+/* Put the missions of a team on pages. "page_of" gets the page of each mission, or -1 for a free place. Return the number of the pages. */
+static int page_missions(int team, int page_of[MAX_MISSIONS])
+{
+    float y = MISSION_TOP;
+    int index, page = 0;
+
+    for (index = 0; index < MAX_MISSIONS; ++index) {
+        const Mission *mission = team_mission(team, index);
+        const float height = (float)(mission_rows(mission) * MISSION_LINE_HEIGHT);
+
+        page_of[index] = -1;
+        if (mission->active == 0)
+            continue;
+        if (y > MISSION_TOP && y + height > MISSION_LOW) {
+            ++page;
+            y = MISSION_TOP;
+        }
+        page_of[index] = page;
+        y += height;
+    }
+    return page + 1;
+}
+
+/* The missions of a team. */
+static void draw_missions(int team, const int page_of[MAX_MISSIONS], int page)
+{
+    float y = MISSION_TOP;
     int shown = 0;
     int index;
 
@@ -251,14 +310,6 @@ static void draw_missions(int view)
     drawtext("Press C to toggle info", 512.0f, 0.0f, 20.0f, 1, 1.0f, 1.0f, 1.0f, 1.0f);
 #endif
     g_fontnum = 1;
-    if (sr_data_debugit != 0) {
-        if (g_keyboard[KEY_DEBUG_FIRST_TEAM] != 0)
-            team = 0;
-        if (g_keyboard[KEY_DEBUG_THIRD_TEAM] != 0)
-            team = 2;
-        if (g_keyboard[KEY_DEBUG_FOURTH_TEAM] != 0)
-            team = 3;
-    }
     drawtext("/s", MISSION_X, 96.0f, MISSION_STYLE, team_title(team));
     mission_text("Missions:", 128.0f);
     for (index = 0; index < MAX_MISSIONS; ++index) {
@@ -268,7 +319,7 @@ static void draw_missions(int view)
         int tens;
         int ones;
 
-        if (mission->active == 0)
+        if (page_of[index] != page)
             continue;
         y = draw_mission(mission, y);
         expire = mission->expire;
@@ -280,6 +331,43 @@ static void draw_missions(int view)
     if (shown == 0)
         mission_text("No current missions", y);
     g_fontnum = 0;
+}
+
+/* The team whose missions show. The debug mode shows the ones of another team. */
+static int mission_team(int view)
+{
+    if (sr_data_debugit != 0) {
+        if (g_keyboard[KEY_DEBUG_FOURTH_TEAM] != 0)
+            return 3;
+        if (g_keyboard[KEY_DEBUG_THIRD_TEAM] != 0)
+            return 2;
+        if (g_keyboard[KEY_DEBUG_FIRST_TEAM] != 0)
+            return 0;
+    }
+    return sr_data_player[view].team;
+}
+
+/* The right half of the map page: the prices and the missions. The two lists turn together, and the shorter one stays at its last page. */
+static void draw_info(int view)
+{
+    const Player *viewer = &sr_data_player[view];
+    const int has_missions = (sr_data_game.gametype == GAMETYPE_DAY_CYCLE || sr_data_game.gametype == GAMETYPE_TEAMS) && team_in_play(viewer->team);
+    const int team = mission_team(view);
+    int stocks[TEAM_NUMBERS], page_of[MAX_MISSIONS];
+    const int count = list_stocks(viewer->team, stocks), stock_pages = pages_for(count, STOCKS_OF_PAGE);
+    const int mission_pages = has_missions ? page_missions(team, page_of) : 1;
+    const int page = pages_show(PAGES_INFO, stock_pages > mission_pages ? stock_pages : mission_pages);
+    const int first = (page < stock_pages ? page : stock_pages - 1) * STOCKS_OF_PAGE;
+    char text[24];
+
+    draw_stock_prices(stocks + first, count - first < STOCKS_OF_PAGE ? count - first : STOCKS_OF_PAGE);
+    if (has_missions)
+        draw_missions(team, page_of, page < mission_pages ? page : mission_pages - 1);
+    if (pages_text(PAGES_INFO, text, sizeof text)) {
+        g_fontnum = 1;
+        drawtext("/s", 1016.0f, 524.0f, 16.0f, 2, 0.0f, 0.0f, 0.0f, 1.0f, text);
+        g_fontnum = 0;
+    }
 }
 
 /* The timer of a game of type 3, by the state of the game. */
@@ -350,10 +438,7 @@ void __cdecl drawdisplay(void)
         return;
     viewer = &sr_data_player[view];
     if (g_map_shown != 0)
-        draw_stock_prices();
-    if ((sr_data_game.gametype == GAMETYPE_DAY_CYCLE || sr_data_game.gametype == GAMETYPE_TEAMS) && g_map_shown != 0 &&
-        team_in_play(viewer->team))
-        draw_missions(view);
+        draw_info(view);
     if (sr_data_game.gametype == GAMETYPE_DAY_CYCLE) {
         int hour;
         int tens;

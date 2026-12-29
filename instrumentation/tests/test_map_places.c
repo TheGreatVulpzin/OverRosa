@@ -41,6 +41,7 @@
 #include "teams.h"
 #include "vectors.h"
 #include "vehicle_mods.h"
+#include "wire.h"
 
 void x87_init(void);
 int sv_record_memory_init(void);
@@ -85,6 +86,19 @@ static void take_warning(const char *text)
 {
     warnings++;
     snprintf(last_warning, sizeof last_warning, "%s", text);
+}
+
+static WireTeam team_told[8];
+static int team_told_count, tell_fails;
+
+static int show_team(int player, const WireTeam *team)
+{
+    if (tell_fails || player != 0)
+        return 0;
+    if (team_told_count < 8)
+        team_told[team_told_count] = *team;
+    team_told_count++;
+    return 1;
 }
 
 static int has_records(int player)
@@ -711,6 +725,97 @@ static int has_base(int team)
     return base_of(team)->x < ((const vec3 *)TEAM_FIELD(team0_base_max, team))->x;
 }
 
+static void tick_teams(int count)
+{
+    while (count-- > 0)
+        teams_tick();
+}
+
+static void visit(int team, int has_manager, int manager_there)
+{
+    team_tell_visitor(0, team, has_manager, manager_there);
+}
+
+static void test_team_texts(void)
+{
+    char text[64];
+
+    build_city("[a]\n" TEAM "title=City Police\nshort_title=Police\nbase=factory\njoin_rule=closed\n[b]\n" TEAM "title=B\nbase=office1\njoin_rule=open\nmax_players=2\n"
+               "[c]\n" TEAM "base=aoffice1\nmanager_away_message=Wait for the manager of {team}, {player}{x}\njoin_message=none\nmanager_message=none\n[d]\n" TEAM "base=bar\n");
+    snprintf(sr_players[0].name, sizeof sr_players[0].name, "Ann");
+    check("a short title", strcmp(team_short_title(8), "Police") == 0 && strcmp(team_short_title(9), "B") == 0 && strcmp(team_short_title(0), "Goldmen") == 0 &&
+                               strcmp(team_short_title(3), "Nexaco") == 0 && team_icon(8) == -1);
+    check("the text of a manager", team_manager_text(8, 0, text, sizeof text) && strcmp(text, "Ann is now manager of City Police") == 0 &&
+                                       team_manager_text(0, 0, text, sizeof text) && strcmp(text, "Ann is now manager of Goldmen Inc") == 0 &&
+                                       !team_manager_text(10, 0, text, sizeof text));
+    messages = 0;
+    visit(8, 0, 0);
+    check("a closed team", was_told("City Police closed"));
+    tick_teams(1);
+    visit(8, 0, 0);
+    tick_teams(1);
+    visit(8, 0, 0);
+    check("one text for each visit", messages == 0);
+    tick_teams(2);
+    visit(8, 0, 0);
+    check("a second visit", was_told("City Police closed"));
+    visit(9, 0, 0);
+    check("a player that becomes the manager gets no text of the join", messages == 0);
+    tick_teams(2);
+    visit(9, 1, 0);
+    check("a join", was_told("You are now a member of B"));
+    *(int *)TEAM_FIELD(team0_members, 9) = 2;
+    tick_teams(2);
+    visit(9, 1, 1);
+    check("a full team", was_told("B full: 2/2"));
+    *(int *)TEAM_FIELD(team0_members, 9) = 0;
+    visit(10, 1, 0);
+    check("the marks of a text", was_told("Wait for the manager of c, Ann{x}"));
+    tick_teams(2);
+    visit(10, 1, 1);
+    check("a text that a mod takes away", messages == 0);
+    visit(11, 1, 0);
+    visit(0, 1, 0);
+    check("with no key the player reads nothing while the manager is away", messages == 0);
+}
+
+/* What the server tells a client: the middle of a base with no building, and the price of a share of a new company. */
+static void test_team_client(void)
+{
+    float x, z;
+
+    build_city("[police]\n" TEAM "base=factory\nshares=no\n[taxi]\n" TEAM "base=yard\n" YARD);
+    TEAM_STOCK(9)->price_int = 100;
+    team_told_count = 0;
+    tell_fails = 1;
+    tick_teams(30);
+    tell_fails = 0;
+    tick_teams(30);
+    check("a client hears of the base and the price", team_told_count == 2 && team_told[0].team == 9 && team_told[0].part == WIRE_TEAM_BASE && team_told[0].has_value &&
+                                                          is_near(team_told[0].base[0], 1600.0f) && is_near(team_told[0].base[1], 1600.0f) && team_told[1].team == 9 &&
+                                                          team_told[1].part == WIRE_TEAM_PRICE && team_told[1].price == 100);
+    tick_teams(60);
+    check("it hears nothing twice", team_told_count == 2);
+    TEAM_STOCK(9)->price_int = 90;
+    tick_teams(30);
+    check("it hears of a new price", team_told_count == 3 && team_told[2].price == 90);
+    sr_players[0].active = 0;
+    tick_teams(1);
+    sr_players[0].active = 1;
+    team_told_count = 0;
+    tick_teams(30);
+    check("a new player hears all of it", team_told_count == 2);
+
+    sr_server = 0;
+    teams_told(&team_told[0]);
+    teams_told(&team_told[1]);
+    teams_level_begin();
+    check("a client knows the middle", team_base_middle(9, &x, &z) && x == 1600.0f && z == 1600.0f && !team_base_middle(8, &x, &z) && TEAM_STOCK(9)->price_int == 90);
+    teams_told_clear();
+    check("a client forgets it", !team_base_middle(9, &x, &z) && TEAM_STOCK(9)->price_int == 0);
+    sr_server = 1;
+}
+
 static void test_teams(void)
 {
     static char text[16384];
@@ -778,7 +883,7 @@ static void test_teams(void)
 
 int main(void)
 {
-    static const ActionOutput output = {NULL, show_message, NULL, NULL, NULL, has_records, take_warning};
+    static const ActionOutput output = {NULL, show_message, NULL, NULL, NULL, show_team, has_records, take_warning};
 
     if (!sv_record_memory_init())
         return 1;
@@ -809,6 +914,8 @@ int main(void)
     test_actions();
     test_shops();
     test_teams();
+    test_team_texts();
+    test_team_client();
     test_map_files();
     printf("map_places: %d failures\n", failures);
     return failures != 0;

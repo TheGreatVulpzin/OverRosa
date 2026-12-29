@@ -29,7 +29,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 MAX_STEPS = 256
 MAX_LINE = 160
-KEYS = ("w", "a", "s", "d", "space", "1", "r", "shift", "e", "h", "tab", "fire")
+KEYS = ("w", "a", "s", "d", "space", "1", "r", "shift", "e", "h", "j", "c", "tab", "pageup", "pagedown", "fire")
 
 
 def check_text(text):
@@ -133,6 +133,8 @@ def check_text(text):
                 ok = False
         elif word == "shadows":
             ok = bool(re.fullmatch(r"[01] [01] [01]", rest))
+        elif word == "list_players":
+            ok = rest.isdigit() and 1 <= int(rest) <= 200
         elif word == "gametype":
             ok = bool(re.fullmatch(r"[0-4]", rest))
         elif word == "freecam" and rest.startswith("sky "):

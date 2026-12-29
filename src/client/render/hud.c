@@ -10,6 +10,7 @@
 #include "render/draw2d.h"
 #include "render/indicators.h"
 #include "render/map.h"
+#include "render/pages.h"
 #include "render/scope.h"
 #include "render/text.h"
 #include "sr_runtime.h"
@@ -65,11 +66,13 @@ enum {
 };
 #define TEXTURE_2D 0x0de1
 #define PROP_ROW 376.0f
+#define PHONE_ROWS 5
+#define GAMETYPE_WORLD 4
 
 /* The line of help for a phone: the text, centered at x 512 and y row. */
 static void phone_help(const char *text, float row)
 {
-    drawtext(text, 512.0f, row, 16.0f, HELP_FLAGS, 1.0f, 1.0f, 1.0f, 1.0f);
+    drawtext("/s", 512.0f, row, 16.0f, HELP_FLAGS, 1.0f, 1.0f, 1.0f, 1.0f, text);
 }
 
 /* The line for the prop that the human looks at. The text of a mod is never read as a format. */
@@ -86,8 +89,32 @@ static void draw_prop(const Human *human)
         drawtext(text, 512.0f, PROP_ROW, 16.0f, HELP_FLAGS | PLAIN_FLAG, 1.0f, 1.0f, 1.0f, 1.0f);
 }
 
+/* The numbers of the teams. The list keeps the order of the teams while it fits on one page. A longer list starts with the team of the player. */
+static void draw_phone_numbers(int own)
+{
+    int list[TEAM_NUMBERS], count = 0, team, i, first;
+    const int teams = sr_data_game.gametype == GAMETYPE_WORLD ? team_end() : TEAM_COMPANIES;
+    char text[24];
+
+    for (team = 0; team < teams; ++team)
+        if (team_in_play(team))
+            list[count++] = team;
+    for (i = 0; count > PHONE_ROWS && i < count; ++i)
+        if (list[i] == own) {
+            for (; i > 0; --i)
+                list[i] = list[i - 1];
+            list[0] = own;
+            break;
+        }
+    first = pages_show(PAGES_PHONES, pages_for(count, PHONE_ROWS)) * PHONE_ROWS;
+    for (i = first; i < count && i < first + PHONE_ROWS; ++i)
+        drawtext("/i - /s", 512.0f, (float)(416 + (i - first) * 16), 16.0f, HELP_FLAGS, 1.0f, 1.0f, 1.0f, 1.0f, team_phone(list[i]), team_short_title(list[i]));
+    if (pages_text(PAGES_PHONES, text, sizeof text))
+        phone_help(text, 496.0f);
+}
+
 /* The help for the phone in the right hand. */
-static void draw_phone(const Item *phone)
+static void draw_phone(const Item *phone, int own_team)
 {
     float row = 320.0f;
 
@@ -96,11 +123,7 @@ static void draw_phone(const Item *phone)
     /* Only an idle phone of a mod has a number here. It is the one of the phone. */
     if (phone->call_state == PHONE_DIAL) {
         phone_help("Use Numpad or number keys", 400.0f);
-        phone_help("1111 - Goldmen", 416.0f);
-        phone_help("2222 - Monsota", 432.0f);
-        phone_help("3333 - OXS", 448.0f);
-        drawtext("4444 - /s", 512.0f, 464.0f, 16.0f, HELP_FLAGS, 1.0f, 1.0f, 1.0f, 1.0f, team_title(3));
-        drawtext("5555 - /s", 512.0f, 480.0f, 16.0f, HELP_FLAGS, 1.0f, 1.0f, 1.0f, 1.0f, team_title(4));
+        draw_phone_numbers(own_team);
         row = 496.0f;
     }
     if (phone->call_state == PHONE_RING) {
@@ -309,7 +332,7 @@ void __cdecl drawhud(int player)
     human = &sr_data_human[index];
     phone = &sr_data_item[human->inventory[0].items[0]];
     if (0 < human->inventory[0].count && item_is_phone(phone->type))
-        draw_phone(phone);
+        draw_phone(phone, sr_data_player[player].team);
     draw_labels(player, human);
     draw_hands(&sr_data_player[player]);
     if (sr_data_player[player].human_id == index)

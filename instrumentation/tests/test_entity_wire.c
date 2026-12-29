@@ -16,6 +16,8 @@
 #include "sr_os.h"
 #include "../../src/net/packet.h"
 #include "../../src/net/server.h"
+#include "../../src/net/events.h"
+#include "team_records.h"
 
 void x87_init(void);
 int sv_record_memory_init(void);
@@ -261,6 +263,48 @@ static void parked_object(void)
     check("parked object: a wide peer gets it less often", sent[1] >= 1 && sent[1] < sent[0]);
 }
 
+/* Event 7 with a team of a mod: a wide peer reads the number, and a peer of the original game reads a player with no team. */
+static void player_event(void)
+{
+    static const int teams[4] = {-1, 4, 62, TEAM_NUMBERS - 1};
+    int i, wide;
+
+    sr_players[5].active = 1;
+    sr_players[5].human_id = -1;
+    for (wide = 0; wide < 2; wide++)
+        for (i = 0; i < 4; i++) {
+            const int number = (int)sr_numofevents, expected = !wide && teams[i] > TEAM_NONE ? TEAM_NONE : teams[i];
+            const Event *back = &sr_events[number];
+            char name[64];
+
+            sr_players[5].team = teams[i];
+            createevent_updateplayer(5);
+            sr_wide_items = wide;
+            start_packet();
+            packevent(number, 0);
+            deliver();
+            memset(&sr_events[number], 0, sizeof(Event));
+            unpackevent(number);
+            snprintf(name, sizeof name, "the team %d of a player, wide %d", teams[i], wide);
+            check(name, back->type == 7 && (back->param & 0xff) == 5 && ((back->param >> 9) & 1) == 1 && (back->param >> 10) - 1 == expected && back->attach_type == -1);
+        }
+    /* The original client has no doors of such a team. */
+    sr_events[0].type = 10;
+    sr_events[0].tick = sr_game_ticks;
+    sr_events[0].param = 200;
+    sr_events[0].attach_type = 1;
+    for (wide = 0; wide < 2; wide++) {
+        uint32_t type = 0;
+
+        sr_wide_items = wide;
+        start_packet();
+        packevent(0, 0);
+        deliver();
+        pbitread(&type, 6);
+        check(wide ? "a wide peer gets the door" : "an original peer gets no door", (type == 10) == wide);
+    }
+}
+
 int main(void)
 {
     if (!sv_record_memory_init())
@@ -287,6 +331,7 @@ int main(void)
 
     many_items();
     parked_object();
+    player_event();
     hostile("wide reader stops at an item over the table", 1, (1u << 12) - 1, 12);
 
     if (failures == 0)

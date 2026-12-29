@@ -24,7 +24,10 @@ This file is for the people who take the host module of OverRosa into a server (
 - A server calls `teams_reload` after `map_places_reload`. A loop over the teams goes to `team_end()` and asks `team_in_play`.
 - `record_table.c` (`src/game`) reads a table of records for the game. `map_places.c` had this code before.
 - `building_buildteamfloorplan` builds the base of a team apart from the kind of the building. `building_buildfloorplan` does the same as before.
-- No packet changes.
+- A new state packet `0x78` (`WireTeam` in `wire.h`) tells a client the middle of a base with no building and the price of a new share. A server sends it with the new call `host_set_team`, from `ActionOutput.team` (`actions.h`). The call returns 0 when the packet did not go out, and `teams_tick` tries again.
+- `ActionOutput` has the new field `team` between `shop` and `has_records`. Look at each table of a server that has no field names.
+- `teams_tick` (in `item_mods_tick`) sends the packets, and `team_tell_visitor` and `team_manager_text` show the texts of a team.
+- Event 7 has 20 bits for the player and the team between two OverRosa peers. The number of the wide format is now 0xE2 (`content_limits.h`). A peer of the original game gets the bytes of before: `packevent` changes the team of a mod to 7 and leaves out the door event of such a team.
 
 ### The buildings of a map and one key `if` (2026-12-29)
 

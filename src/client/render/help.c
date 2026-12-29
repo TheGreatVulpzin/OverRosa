@@ -10,6 +10,7 @@
 #include "item_parts.h"
 #include "props.h"
 #include "render/container_list.h"
+#include "render/pages.h"
 #include "render/status_view.h"
 #include "options.h"
 #include "sr_runtime.h"
@@ -216,13 +217,17 @@ void __cdecl drawhelp(void)
     if (status_view_count() > 0)
         help_line("Press /s to toggle status effects", (float)HELP_STATUS_Y, binding_name(ACTION_STATUSES));
     y = (float)HELP_SECOND_Y;
+    if (pages_open()) {
+        help_line("Press /s///s to change page", y, binding_name(ACTION_PREVIOUS_PAGE), binding_name(ACTION_NEXT_PAGE));
+        y = (float)(y + HELP_LINE);
+    }
     if (human == NO_HUMAN)
         return;
     body = &sr_humans[human];
     y = chest_lines(player, body, y);
     if (0 < body->inventory[1].count && item_is_gun(body->inventory[1].items[0])) {
         help_line("Press /s to swap your weapon to your right hand", y, binding_name(ACTION_SWAP));
-        y = 136.0f;
+        y = (float)(y + HELP_LINE);
     }
     y = key_line(player, body, y);
     if (0 < body->inventory[0].count) {

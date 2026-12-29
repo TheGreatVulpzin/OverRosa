@@ -1115,6 +1115,30 @@ size_t host_set_shop(Host *host, const HostAddress *to, const HostShop *shop, ui
     return send_ready(host, entry, BUDGET_SCENE, out, length, now_ms);
 }
 
+size_t host_set_team(Host *host, const HostAddress *to, const HostTeam *team, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX])
+{
+    WireTeam wire;
+    Entry *entry;
+    size_t length;
+
+    if (host == NULL || to == NULL || team == NULL || out == NULL || team->team < 0 || team->team >= WIRE_TEAMS || team->part < 0 ||
+        team->part >= WIRE_TEAM_PARTS || (team->has_value != 0 && team->has_value != 1))
+        return 0;
+    entry = scene_entry(host, to, now_ms);
+    if (entry == NULL)
+        return 0;
+    memset(&wire, 0, sizeof wire);
+    wire.team = (uint16_t)team->team;
+    wire.part = (uint8_t)team->part;
+    wire.has_value = team->has_value;
+    if (team->has_value && team->part == WIRE_TEAM_BASE)
+        memcpy(wire.base, team->base, sizeof wire.base);
+    if (team->has_value && team->part == WIRE_TEAM_PRICE)
+        wire.price = team->price;
+    length = wire_team_write(out, WIRE_GAME_PACKET_MAX, &wire);
+    return send_ready(host, entry, BUDGET_SCENE, out, length, now_ms);
+}
+
 static int style_fill(WireStyle *wire, const HostStyle *style)
 {
     if (style == NULL) {

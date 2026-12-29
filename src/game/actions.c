@@ -1359,10 +1359,7 @@ static void show_effect(int effect, const Thing *t, const vec3 *dir)
 
 static void show_message(const Action *a, const Thing *t)
 {
-    const int player = thing_player(t);
-
-    if (output != NULL && output->message != NULL && a->record.message[0] != 0 && player != -1)
-        output->message(player, a->record.message);
+    actions_show_message(thing_player(t), a->record.message);
 }
 
 static void show_progress(const Task *task, int on)
@@ -1381,6 +1378,17 @@ int actions_show_status(int player, int slot, int status, int ticks)
 int actions_show_shop(int player, const WireShop *shop)
 {
     return output == NULL || output->shop == NULL || output->shop(player, shop);
+}
+
+int actions_show_team(int player, const WireTeam *team)
+{
+    return output == NULL || output->team == NULL || output->team(player, team);
+}
+
+void actions_show_message(int player, const char *text)
+{
+    if (output != NULL && output->message != NULL && text[0] != 0 && player != -1)
+        output->message(player, text);
 }
 
 int actions_player_has_records(int player)

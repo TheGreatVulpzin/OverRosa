@@ -674,12 +674,10 @@ A mode has no user, so its actions name a `target`. `win_condition` and `lose_co
 
 ### `type=team`
 
-The keys `title`, `color`, `base`, `join_location`, `vehicle_spawn`, `player_spawn`, `phone_number`, `shares`, `join_rule` and `max_players` are built ([mod-keys-built.md](mod-keys-built.md)). These wait:
+The keys `title`, `color`, `base`, `join_location`, `vehicle_spawn`, `player_spawn`, `phone_number`, `shares`, `join_rule`, `max_players`, `short_title`, `icon` and the texts (`manager_message`, `join_message`, `closed_message`, `full_message`, `manager_away_message`) are built ([mod-keys-built.md](mod-keys-built.md)). These wait:
 
 | Key | Value | Meaning |
 | --- | --- | --- |
-| `short_title` | text, 15 letters | The name for small places |
-| `icon` | name of a texture | The picture of the team |
 | `loadout` | name | The gear at the start |
 | `bots_only` | yes, no | No player can join |
 

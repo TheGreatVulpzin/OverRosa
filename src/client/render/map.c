@@ -1,6 +1,7 @@
 /* The map of the city: a picture seen from above, drawn into a texture of 512 by 512 pixels. */
 #include "render/map.h"
 
+#include "asset_core.h"
 #include "client.h"
 #include "input/bindings.h"
 #include "render/draw2d.h"
@@ -15,6 +16,7 @@
 #include "textures/upload.h"
 #include "render/sectorlist.h"
 #include "render/world_view.h"
+#include "setup/registry_reload.h"
 
 #define g_textures cl_data_texture
 #define g_texturelist sr_data_texturelist
@@ -34,6 +36,8 @@ enum {
 };
 #define MAP_CENTER 1152.0f
 #define MAP_RANGE 1024.0f
+#define ICON_SIZE 14.0f /* in the circle of a base with players */
+#define DRAW_CENTER 5
 #define QUARTER_TURN 1.5707963705062866
 
 
@@ -146,14 +150,17 @@ static void draw_bases(void)
     int team;
 
     for (team = 0; team < team_end(); ++team) {
-        const vec3 *min = TEAM_FIELD(team0_base_min, team), *max = TEAM_FIELD(team0_base_max, team);
-        const float x = (float)(((min->x + max->x) * 0.5 - 128.0) * 0.25);
-        const float y = (float)(((min->z + max->z) * 0.5 - 128.0) * 0.25);
         const float *color = team_color(team);
+        const int icon = team_icon(team);
+        float x, y;
 
         /* The base of a team can be missing on this map. */
-        if (!team_in_play(team) || min->x >= max->x)
+        if (!team_in_play(team) || !team_base_middle(team, &x, &y))
             continue;
+        x = (float)((x - 128.0) * 0.25);
+        y = (float)((y - 128.0) * 0.25);
+        if (icon != -1 && registry_number_loaded(ASSET_KIND_TEXTURE, icon))
+            drawbitmap(icon, x, y, ICON_SIZE, ICON_SIZE, DRAW_CENTER, 1.0f, 1.0f, 1.0f, 1.0f);
         drawcircle((float)(x + 0.0), (float)(y + 0.0), 16.0f, color[0], color[1], color[2], 1.0f);
         if (*(int *)TEAM_FIELD(team0_members, team) > 0)
             drawcircle((float)(x + 0.0), (float)(y + 0.0), 12.0f, color[0], color[1], color[2], 1.0f);

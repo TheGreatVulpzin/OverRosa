@@ -222,9 +222,11 @@ void logicsimulation_world(void)
             for (team = 0; team < team_end(); ++team)
                 if (team_in_play(team) && pointinsidebasesafe(&h->pos.x, team, 0)) {
                     int manager = *(int *)TEAM_FIELD(team0_manager, team);
+                    int manager_there = manager != -1 && sr_players[manager].human_id != -1 &&
+                        pointinsidebasesafe(&sr_humans[sr_players[manager].human_id].pos.x, team, 0);
                     h->protect_timer = 0;
-                    if (team_lets_in(team, manager != -1, manager != -1 && sr_players[manager].human_id != -1 &&
-                        pointinsidebasesafe(&sr_humans[sr_players[manager].human_id].pos.x, team, 0))) {
+                    team_tell_visitor(i, team, manager != -1, manager_there);
+                    if (team_lets_in(team, manager != -1, manager_there)) {
                         h->team = team;
                         p->team = team;
                         createevent_updateplayer(i);

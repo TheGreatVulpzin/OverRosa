@@ -101,7 +101,8 @@ The native client has a table with the key of each action (`bindings.c`). The ga
 - The key of the chat opens it. In the chat, Return always sends the text and Escape cancels it.
 - The menu does not accept Escape or F1 to F12. The digits of the phone, the keypad of the helicopter, the slow and fast keys of the free camera, the debug keys, the menus and the editors have fixed keys.
 - The push to talk key is in the key menu and in the voice options. Both change the same key (`voicekey=`, `voicemb=`). A new key replaces the mouse button, and a new button replaces the key.
-- `Show Status Effects` (`H`) opens the list of the statuses of the player, goes to its next page, and closes it after the last page (`src/client/render/status_view.c`).
+- `Show Status Effects` (`J`) opens and closes the list of the statuses of the player (`src/client/render/status_view.c`).
+- `Previous Page` and `Next Page` (`Page Up` and `Page Down`) turn the page of each list on the screen (`src/client/render/pages.c`). With two lists open they turn the one that opened last. The two fixed keys of the microphone volume are the same, so the volume does not change while a list has more than one page.
 - The help lines on the screen show the name of the key that the player chose.
 
 Other games and engines use the same parts. Godot names the [physical key](https://docs.godotengine.org/en/stable/classes/class_inputeventkey.html) as the one for movement keys, and shows the letter of the layout. SDL made [scancodes](https://discourse.libsdl.org/t/scancodes-vs-keycodes/18036) for the same reason. The [Xbox guideline 107](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/107) asks for a change of every control in the game, with an action that can go to any input, and for help lines that show the new key.

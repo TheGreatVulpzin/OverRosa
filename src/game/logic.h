@@ -57,6 +57,14 @@ extern Stock sr_team_stocks[TEAM_NUMBERS];
 #define TEAM_FIELD(field, team) \
     ((void *)((uint8_t *)&sr_game.field + (team) * TEAM_STRIDE))
 #define TEAM_STOCK(team) (&g_market.stocks[team])
+static __inline int team_base_middle(int team, float *x, float *z)
+{
+    const vec3 *min = TEAM_FIELD(team0_base_min, team), *max = TEAM_FIELD(team0_base_max, team);
+
+    *x = (min->x + max->x) * 0.5f;
+    *z = (min->z + max->z) * 0.5f;
+    return min->x < max->x;
+}
 #endif
 
 static __inline Mission *team_missions(int team)

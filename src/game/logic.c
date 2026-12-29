@@ -242,8 +242,8 @@ void logic_setteammanager(int team, int player)
         createevent_updateiteminfo(b);
     }
     *manager = player;
-    snprintf(g_manager_msg, sizeof g_manager_msg, "%s is now manager of %s", sr_players[player].name, team_title(team));
-    sr_createevent_message(0, g_manager_msg, -1, 0);
+    if (team_manager_text(team, player, g_manager_msg, sizeof g_manager_msg))
+        sr_createevent_message(0, g_manager_msg, -1, 0);
 }
 
 void logic_farbslist(int rank)

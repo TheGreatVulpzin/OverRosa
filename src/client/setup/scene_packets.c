@@ -30,6 +30,7 @@
 #include "sr_math.h"
 #include "sr_runtime.h"
 #include "system_libs.h"
+#include "teams.h"
 #include "vectors.h"
 
 #define TENTH_MS 100u
@@ -217,6 +218,7 @@ void scene_clear_all(void)
     memset(markers, 0, sizeof markers);
     status_view_clear();
     shop_menu_clear();
+    teams_told_clear();
     memset(tags, 0, sizeof tags);
     memset(tag_shown, 0, sizeof tag_shown);
     scene_text_clear();
@@ -713,12 +715,18 @@ void scene_marker(const WireMarker *marker)
     start(&entry->time, marker->tenths);
 }
 
-/* ---- the shop and the status ---- */
+/* ---- the shop, the team and the status ---- */
 
 void scene_shop(const WireShop *shop)
 {
     stats.shops++;
     shop_menu_set(shop);
+}
+
+void scene_team(const WireTeam *team)
+{
+    stats.teams++;
+    teams_told(team);
 }
 
 void scene_status(const WireStatus *status)

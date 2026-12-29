@@ -73,6 +73,14 @@ static int show_shop(int player, const WireShop *shop)
     return 1;
 }
 
+/* The client is the server too, so it has the bases and the prices. */
+static int show_team(int player, const WireTeam *team)
+{
+    (void)player;
+    (void)team;
+    return 1;
+}
+
 /* The game of a local player reads the records itself. */
 static int has_records(int player)
 {
@@ -87,7 +95,7 @@ static void show_warning(const char *text)
 
 void action_view_install(void)
 {
-    static const ActionOutput output = {show_effect, show_message, show_progress, show_status, show_shop, has_records, show_warning};
+    static const ActionOutput output = {show_effect, show_message, show_progress, show_status, show_shop, show_team, has_records, show_warning};
 
     actions_set_output(&output);
 }

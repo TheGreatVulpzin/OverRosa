@@ -575,6 +575,23 @@ static int show_shop(int player, const WireShop *shop)
     return length > 0;
 }
 
+static int show_team(int player, const WireTeam *team)
+{
+    const HostTeam shown = {team->team, team->part, team->has_value, {team->base[0], team->base[1]}, team->price};
+    uint8_t packet[WIRE_GAME_PACKET_MAX];
+    HostAddress peer;
+    size_t length;
+
+    if (!player_address(player, &peer))
+        return 0;
+    lock_module(NULL);
+    length = host_set_team(g_host, &peer, &shown, GetTickCount64(), packet);
+    if (length > 0)
+        send_to(g_socket, &peer, packet, length);
+    unlock_module(NULL);
+    return length > 0;
+}
+
 /* A client that the host let in has the records file. */
 static int has_records(int player)
 {
@@ -862,7 +879,7 @@ void overrosa_server_prepare_world(void)
                body_mods_record() != NULL ? body_mods_record()->model : "the one of the game");
     effect_mods_reload();
     {
-        static const ActionOutput output = {show_effect, show_message, show_progress, show_status, show_shop, has_records, warn_action};
+        static const ActionOutput output = {show_effect, show_message, show_progress, show_status, show_shop, show_team, has_records, warn_action};
 
         actions_set_output(&output);
     }

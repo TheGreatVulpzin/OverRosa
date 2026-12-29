@@ -9,6 +9,7 @@
 
 #include "client.h"
 #include "menu/items.h"
+#include "render/pages.h"
 #include "shops.h"
 #include "sr_runtime.h"
 
@@ -25,15 +26,13 @@
 
 /* SDL scancodes. */
 #define KEY_1 30
-#define KEY_PAGE_UP 0x4b
-#define KEY_PAGE_DOWN 0x4e
 #define KEY_BACK 0x35
 
 enum { OPTION_KEY = 1, OPTION_CHOICE = 11, OPTION_DISABLED = 20 };
 enum { ALIGN_LEFT = 0, ALIGN_RIGHT = 2 };
 
 static WireShop parts[WIRE_SHOP_PARTS]; /* a part with the shop 0 holds nothing */
-static int open_shop, open_tab = NO_TAB, open_page;
+static int open_shop, open_tab = NO_TAB;
 static ShopMenuStats stats;
 
 void shop_menu_set(const WireShop *shop)
@@ -134,50 +133,58 @@ static void done_button(float y)
     button("Done", LEFT, y, WIDTH, &cl_data_input_cursor, 0, 0);
 }
 
+/* The buttons of the pages. Return the row of the screen below them. With more than one page the buttons under the lines do not move. */
+static float page_buttons(PageList list, int lines, int page, int pages)
+{
+    const float y = TOP + (float)(pages > 1 ? PAGE_ROWS : lines) * HEIGHT + HEIGHT * 0.5f;
+
+    if (pages == 1)
+        return y;
+    button("Page Up", LEFT, y, HALF_WIDTH, pages_place(list), page - 1, 0);
+    if (page == 0)
+        setmenuitem(OPTION_DISABLED);
+    button("Page Down", LEFT + WIDTH - HALF_WIDTH, y, HALF_WIDTH, pages_place(list), page + 1, 0);
+    if (page == pages - 1)
+        setmenuitem(OPTION_DISABLED);
+    return y + HEIGHT * 1.5f;
+}
+
+/* The title goes with the last button, and the number of the page with it. */
+static void title_of_pages(PageList list, const char *name)
+{
+    char text[24];
+
+    title(name);
+    if (pages_text(list, text, sizeof text))
+        small_text(text, LEFT + WIDTH - 2.0f, TOP - 22.0f, ALIGN_RIGHT);
+}
+
 /* The rows of a tab, or of the sale, that the player can see. */
 static void build_rows(const Player *player, int *action, const Shop *shop, int number, int first, int count, const char *name, int has_back)
 {
-    char text[32];
     float y;
-    int seen = 0, row, pages;
+    int seen = 0, row, pages, page;
 
     for (row = first; row < first + count; row++)
         seen += (row_now(number, shop, row).flags & WIRE_SHOP_HIDDEN) == 0;
-    pages = seen > 0 ? (seen + PAGE_ROWS - 1) / PAGE_ROWS : 1;
-    if (open_page >= pages)
-        open_page = pages - 1;
-    if (open_page < 0)
-        open_page = 0;
-    stats.page = open_page;
+    pages = pages_for(seen, PAGE_ROWS);
+    page = pages_show(PAGES_SHOP, pages);
+    stats.page = page;
     stats.pages = pages;
     for (row = first, seen = 0; row < first + count; row++) {
         if ((row_now(number, shop, row).flags & WIRE_SHOP_HIDDEN) != 0)
             continue;
-        if (seen / PAGE_ROWS == open_page)
+        if (seen / PAGE_ROWS == page)
             row_button(player, action, shop, number, row, seen % PAGE_ROWS);
         seen++;
     }
     stats.rows = seen;
-    /* With more than one page the buttons under the rows do not move. */
-    y = TOP + (float)(pages > 1 ? PAGE_ROWS : seen) * HEIGHT + HEIGHT * 0.5f;
-    if (pages > 1) {
-        button("Page Up", LEFT, y, HALF_WIDTH, &open_page, open_page - 1, KEY_PAGE_UP);
-        if (open_page == 0)
-            setmenuitem(OPTION_DISABLED);
-        button("Page Down", LEFT + WIDTH - HALF_WIDTH, y, HALF_WIDTH, &open_page, open_page + 1, KEY_PAGE_DOWN);
-        if (open_page == pages - 1)
-            setmenuitem(OPTION_DISABLED);
-        y += HEIGHT * 1.5f;
-    }
+    y = page_buttons(PAGES_SHOP, seen, page, pages);
     if (has_back)
         button("Back", LEFT, y, WIDTH, &open_tab, NO_TAB, KEY_BACK);
     else
         done_button(y);
-    title(name);
-    if (pages > 1) {
-        snprintf(text, sizeof text, "Page %d/%d", open_page + 1, pages);
-        small_text(text, LEFT + WIDTH - 2.0f, TOP - 22.0f, ALIGN_RIGHT);
-    }
+    title_of_pages(PAGES_SHOP, name);
 }
 
 void shop_menu_build(int index)
@@ -196,16 +203,19 @@ void shop_menu_build(int index)
     if (number != open_shop || cl_data_input_cursor_previous == 0) {
         open_shop = number;
         open_tab = NO_TAB;
-        open_page = 0;
+        *pages_place(PAGES_SHOP) = *pages_place(PAGES_SHOP_TABS) = 0;
     }
     choices = shop->tab_count + (shop->sell_first < shop->row_count);
     only = choices == 1;
     if (open_tab == NO_TAB && !only) {
-        open_page = 0;
-        for (i = 0; i < choices; i++)
-            button(i < shop->tab_count ? shop->tabs[i].title : "Sell", LEFT, TOP + (float)i * HEIGHT, WIDTH, &open_tab, i, i < PAGE_ROWS ? KEY_1 + i : 0);
-        done_button(TOP + ((float)choices + 0.5f) * HEIGHT);
-        title(shop->title);
+        const int pages = pages_for(choices, PAGE_ROWS), page = pages_show(PAGES_SHOP_TABS, pages), first = page * PAGE_ROWS;
+
+        /* The rows of each tab start at their first page. */
+        *pages_place(PAGES_SHOP) = 0;
+        for (i = first; i < choices && i < first + PAGE_ROWS; i++)
+            button(i < shop->tab_count ? shop->tabs[i].title : "Sell", LEFT, TOP + (float)(i - first) * HEIGHT, WIDTH, &open_tab, i, KEY_1 + i - first);
+        done_button(page_buttons(PAGES_SHOP_TABS, choices, page, pages));
+        title_of_pages(PAGES_SHOP_TABS, shop->title);
         return;
     }
     i = only ? 0 : open_tab;

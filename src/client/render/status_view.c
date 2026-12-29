@@ -8,6 +8,7 @@
 #include "client.h"
 #include "render/draw2d.h"
 #include "render/font_letters.h"
+#include "render/pages.h"
 #include "render/text.h"
 #include "setup/registry_reload.h"
 #include "sr_runtime.h"
@@ -54,7 +55,7 @@ typedef struct Line {
 } Line;
 
 static Shown slots[WIRE_STATUS_SLOTS];
-static int list_page; /* 0: the list is closed. The first page is 1 */
+static int is_list;
 
 /* A local game counts its own ticks, because a slow PC runs fewer of them and a pause stops them. For a server it is the real time in milliseconds. */
 static uint32_t clock_now(void)
@@ -105,14 +106,9 @@ int status_view_count(void)
     return count;
 }
 
-static int pages_of(int count)
+void status_view_toggle(void)
 {
-    return count > PAGE_LINES ? (count + PAGE_LINES - 1) / PAGE_LINES : 1;
-}
-
-void status_view_next(void)
-{
-    list_page = list_page < pages_of(status_view_count()) ? list_page + 1 : 0;
+    is_list = !is_list;
 }
 
 void status_view_draw_colors(void)
@@ -200,19 +196,18 @@ static void draw_list_line(const Line *line, float x, float y)
 
 static void draw_list(const Line *lines, int count)
 {
-    /* Statuses can end while a late page is open. */
-    const int pages = pages_of(count), page = list_page < pages ? list_page : pages;
-    const int first = (page - 1) * PAGE_LINES, fit = count - first < PAGE_LINES ? count - first : PAGE_LINES;
+    const int pages = pages_for(count, PAGE_LINES), first = pages_show(PAGES_STATUSES, pages) * PAGE_LINES, fit = count - first < PAGE_LINES ? count - first : PAGE_LINES;
     /* The columns have the same length, so a last column never holds one line alone. */
     const int columns = (fit + LIST_ROWS - 1) / LIST_ROWS, rows = (fit + columns - 1) / columns;
     const float top = LOW - STEP * (float)(rows - 1), low = LOW + STEP * (pages > 1 ? 1.5f : 0.5f);
+    char text[24];
     int i;
 
     drawbitmap(NO_TEXTURE, 0.0f, top - STEP * 0.5f, COLUMN_WIDTH * (float)columns + LEFT, low - top + STEP * 0.5f, 0, 0.0f, 0.0f, 0.0f, 0.5f);
     for (i = 0; i < fit; i++)
         draw_list_line(&lines[first + i], LEFT + COLUMN_WIDTH * (float)(i / rows), top + STEP * (float)(i % rows));
-    if (pages > 1)
-        drawtext("Page /i///i", LEFT, LOW + STEP, TEXT_SIZE, DRAW_CENTER_Y, 1.0f, 1.0f, 1.0f, 1.0f, page, pages);
+    if (pages_text(PAGES_STATUSES, text, sizeof text))
+        drawtext("/s", LEFT, LOW + STEP, TEXT_SIZE, DRAW_CENTER_Y, 1.0f, 1.0f, 1.0f, 1.0f, text);
 }
 
 static void draw_row(const Line *lines, int count)
@@ -233,7 +228,7 @@ void status_view_draw(void)
 
     if (count == 0)
         return;
-    if (list_page > 0)
+    if (is_list)
         draw_list(lines, count);
     else
         draw_row(lines, count);
