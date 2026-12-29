@@ -14,6 +14,7 @@
 #include "economy.h"
 #include "events.h"
 #include "items.h"
+#include "logic.h"
 #include "profiler.h"
 #include "props.h"
 #include "rigid.h"
@@ -127,7 +128,7 @@ static void human_bleed(Human *hu, int h)
  * player costs its account 5% of the money above 10000. */
 static void human_releaseplayer(Human *hu)
 {
-  int player = hu->player_id, acc, extra, gametype = sr_game.gametype;
+  int player = hu->player_id, acc, extra, i, gametype = sr_game.gametype;
 
   if (player == -1) {
     acc = hu->account;
@@ -145,16 +146,9 @@ static void human_releaseplayer(Human *hu)
     playersellstock(player, sr_players[player].stocks);
   playerdeathtax((uint32_t)player);
   if (gametype == 4) {
-    if (sr_game.team0_manager == hu->player_id)
-      sr_game.team0_manager = -1;
-    if (sr_game.team1_manager == hu->player_id)
-      sr_game.team1_manager = -1;
-    if (sr_game.team2_manager == hu->player_id)
-      sr_game.team2_manager = -1;
-    if (sr_game.team3_manager == hu->player_id)
-      sr_game.team3_manager = -1;
-    if (sr_game.team4_manager == hu->player_id)
-      sr_game.team4_manager = -1;
+    for (i = 0; i < team_end(); ++i)
+      if (*(int *)TEAM_FIELD(team0_manager, i) == hu->player_id)
+        *(int *)TEAM_FIELD(team0_manager, i) = -1;
     sr_players[player].team = 7;
   }
   sr_players[player].human_id = -1;

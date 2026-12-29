@@ -674,33 +674,38 @@ A mode has no user, so its actions name a `target`. `win_condition` and `lose_co
 
 ### `type=team`
 
+The keys `title`, `color`, `base`, `join_location`, `vehicle_spawn`, `player_spawn`, `phone_number`, `shares`, `join_rule` and `max_players` are built ([mod-keys-built.md](mod-keys-built.md)). These wait:
+
 | Key | Value | Meaning |
 | --- | --- | --- |
-| `short_title` | text, 15 letters | For small places |
-| `color` | color | The color of the team |
-| `logo` | name of a texture | The picture |
-| `home` | name of a building | The base of the team |
-| `phone_number` | 0..9999 | The phone of the team |
+| `short_title` | text, 15 letters | The name for small places |
+| `icon` | name of a texture | The picture of the team |
 | `loadout` | name | The gear at the start |
-| `spawn` | list of spawns | Where the team starts |
 | `bots_only` | yes, no | No player can join |
-| `max_players` | 1..255 | The limit of players |
 
 ### `type=mission`
 
 | Key | Value | Meaning |
 | --- | --- | --- |
-| `kind` | a kind of the game, or script, **needed** | What the players do |
-| `text` | text, up to 6 lines | What the mission says |
+| `title` | text | The name of the mission |
+| `objective` | deliver, trade, enter, none, **needed** | What the players do |
+| `description` | text with `{item}`, `{location}`, `{team}`, `{reward}` | What the mission says |
 | `items` | list | The items of the mission |
 | `location` | building or location | Where it is |
+| `destination` | building or location | Where the item goes. With no key it is the own base |
+| `vehicle` | name | The item goes in this vehicle |
+| `teams`, `min_teams`, `max_teams` | list, number, number | Who can get the mission |
+| `role.<name>.` | keys | A part of the mission: `team_count`, `description`, `reward`, `money`, `has_item` |
 | `reward` | money, `1000..4000` | The pay, also a random one |
 | `reward_split` | each, split, carrier | Who gets the pay |
-| `share_change` | -1..1 | The change of the shares |
-| `weight` | 0..100 | How often it comes |
+| `share_price_change`, `rival_share_price_change` | -1..1 | The change of the prices of the shares |
+| `weight` | 0..100 | How often it comes. With 0 it never comes |
 | `time_limit` | time | The end of the mission |
+| `condition` | condition | When it can come |
 | `guards` | npc | Who protects it |
 | `guard_count` | `2..5` | How many |
+
+The events are `complete` and `fail`. The actions are `start_mission`, `complete_mission` and `fail_mission`.
 
 ### `type=loadout`
 

@@ -17,6 +17,15 @@ This file is for the people who take the host module of OverRosa into a server (
 
 ## Changes
 
+### The teams (2026-12-29)
+
+- A new record type: `type=team` (`team_records.c`), with the names of the five companies in `MOD_TARGET_TEAM`. The numbers of the teams of the mods start at 8.
+- With `SR_OVERROSA_TABLES` the game code keeps the records and the stocks of the teams in `teams.c`, not in the game block and the market block. `sr_game.team0_members` and `sr_market.stocks` are not the place any more. Use `TEAM_FIELD(field, team)` and `TEAM_STOCK(team)` of `logic.h`.
+- A server calls `teams_reload` after `map_places_reload`. A loop over the teams goes to `team_end()` and asks `team_in_play`.
+- `record_table.c` (`src/game`) reads a table of records for the game. `map_places.c` had this code before.
+- `building_buildteamfloorplan` builds the base of a team apart from the kind of the building. `building_buildfloorplan` does the same as before.
+- No packet changes.
+
 ### The buildings of a map and one key `if` (2026-12-29)
 
 - `type=zone` is now `type=location`, before any server had it. `ZoneRecord` is `LocationRecord`, `MOD_TARGET_ZONE` is `MOD_TARGET_LOCATION`, `zones.c` is `locations.c` and `zones_*` is `locations_*`.

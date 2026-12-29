@@ -23,6 +23,8 @@ static const char *const shops[] = {"guns", "cars", "clothes"};
 /* The places of the map of the game (game_records.c). */
 static const char *const locations[] = {"guns", "cars", "clothes", "bank", "hospital", "office", "bar"};
 static const char *const spawn_points[] = {"world_start"};
+/* The companies, in the order of their numbers. */
+static const char *const teams[] = {"goldmen", "monsota", "oxs", "nexaco", "pentacom"};
 /* The building files of the game that a map can use. */
 static const char *const buildings[] = {
     "aapartment1", "aoffice1", "apartment1", "bank1",   "bar1",    "base1",   "base2",          "base3",           "base4",       "base5",       "conveniencestore1", "dealership1",
@@ -59,6 +61,7 @@ static const Target targets[MOD_TARGET_COUNT] = {
     [MOD_TARGET_STATUS] = {"status", NULL, 0},
     [MOD_TARGET_LOCATION] = {"location", LIST(locations)},
     [MOD_TARGET_SPAWN_POINT] = {"spawn_point", LIST(spawn_points)},
+    [MOD_TARGET_TEAM] = {"team", LIST(teams)},
     [MOD_TARGET_ENTITY] = {"entity", NULL, 0},
     [MOD_TARGET_PRODUCT] = {"product", NULL, 0},
 };

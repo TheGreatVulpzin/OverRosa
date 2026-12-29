@@ -274,6 +274,7 @@ static void test_map_things(void)
         {"spawn_point", "position=1, 2, 3, 4\n", "position: invalid value \"1, 2, 3, 4\", expected x, z on the ground, or x, y, z"},
         {"spawn_point", "heading=1\n", "missing key, requires location or position"},
         {"placement", "location=bar\n", "missing key \"entity\""},
+        {"team", "title=Police\n", "missing key \"base\""},
         {"placement", "entity=nail\nlocation=bar\nmax_count=2\n", "max_count: requires respawn_time"},
         {"action", "action=teleport\n", "missing key, action=teleport requires destination"},
     };
@@ -304,6 +305,15 @@ static void test_map_things(void)
                                                           strstr(build->client.bytes, "[overrosa:bar]\ntype=location\nnumber=6\n") != NULL);
     check("a client gets no rule and no other location", strstr(build->client.bytes, "allow_weapons") == NULL && strstr(build->client.bytes, "radius") == NULL &&
                                                              strstr(build->client.bytes, "plaza") == NULL && strstr(build->server.bytes, "radius=5") != NULL);
+    texts[0] = "[police]\ntype=team\nbase=station\njoin_rule=open\nphone_number=1912\n[station]\ntype=location\nposition=724, 366\nradius=5\n";
+    texts[1] = "[gold]\ntype=patch\npatch=overrosa:goldmen\nbase=none\n";
+    build = records_build(two, 2, read_text, NULL);
+    check("a team is good", build->issues.count == 0);
+    for (i = 0; i < (size_t)build->issues.count; i++)
+        printf("  %s\n", build->issues.items[i]);
+    check("a client gets the team with no rule", strstr(build->client.bytes, "[a:police]\ntype=team\nnumber=8\n") != NULL && strstr(build->client.bytes, "phone_number=1912") != NULL &&
+                                                     strstr(build->client.bytes, "join_rule") == NULL && strstr(build->server.bytes, "join_rule=open") != NULL);
+    check("a company with a patch", strstr(build->client.bytes, "[overrosa:goldmen]\ntype=team\nnumber=0\n") != NULL);
     texts[1] = "";
     for (i = 0; i < sizeof wrong / sizeof wrong[0]; i++) {
         snprintf(text, sizeof text, "[nail]\n" THING "[thing]\ntype=%s\n%s", wrong[i][0], wrong[i][1]);

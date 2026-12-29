@@ -6,6 +6,7 @@
 #include "render/draw2d.h"
 #include "render/text.h"
 #include "sr_runtime.h"
+#include "logic.h"
 #include "util.h"
 #include "render/world_view.h"
 
@@ -40,7 +41,7 @@ static int player_worth(const Player *player)
 {
     if (player->team == NO_VALUE_TEAM)
         return player->money;
-    return cl_ftoi((double)player->stocks * (double)sr_data_market.stocks[player->team].price_int +
+    return cl_ftoi((double)player->stocks * (double)TEAM_STOCK(player->team)->price_int +
                    (double)player->money);
 }
 
@@ -48,7 +49,7 @@ static int player_worth(const Player *player)
  * price in percent. A price that fell by more than 50 percent shows as a split. */
 static void draw_stock_price(int column, float x, const float *color)
 {
-    const Stock *stock = &sr_data_market.stocks[column];
+    const Stock *stock = TEAM_STOCK(column);
     float price_x = (float)((x + 252.0) - 24.0);
 
     if (g_game_state != STATE_ROUND_END) {
@@ -123,10 +124,10 @@ void __cdecl drawplayerinfo(void)
         float x = (float)((float)column * COLUMN_WIDTH + 8.0);
 
         if (column < TEAM_COLUMNS) {
-            color[0] = sr_data_teamcolor[column * 3];
-            color[1] = sr_data_teamcolor[column * 3 + 1];
-            color[2] = sr_data_teamcolor[column * 3 + 2];
-            drawtext(sr_data_teamname[column], x, HEADER_Y, ROW_SIZE, HEADER_FLAGS, color[0], color[1], color[2],
+            color[0] = team_color(column)[0];
+            color[1] = team_color(column)[1];
+            color[2] = team_color(column)[2];
+            drawtext(team_title(column), x, HEADER_Y, ROW_SIZE, HEADER_FLAGS, color[0], color[1], color[2],
                      1.0f);
             draw_stock_price(column, x, color);
         } else {

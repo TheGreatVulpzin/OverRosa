@@ -10,6 +10,7 @@
 #include "sr_server.h"
 #include "prop_mods.h"
 #include "props.h"
+#include "teams.h"
 
 #define ITEM_TYPES CONTENT_ITEM_TYPES_WIRE
 #define OBJECT_TYPES SR_OBJECTTYPE_CAPACITY
@@ -88,11 +89,11 @@ int item_is_phone(int type)
     return r != NULL ? r->phone.used : type == ITEM_CELL_PHONE;
 }
 
-static int number_is_free(int number)
+int item_phone_is_free(int number)
 {
     int i;
 
-    if (number % PHONE_OF_GAME == 0)
+    if (number % PHONE_OF_GAME == 0 || team_has_phone(number))
         return 0;
     for (i = 0; i < ITEM_CATALOG_PLACES; i++)
         if (item_mods_catalog()->entries[i].mod[0] != 0 && item_mods_catalog()->entries[i].record.phone.number == number)
@@ -110,7 +111,7 @@ static int own_number(void)
     for (tries = 0; tries < PHONE_NUMBERS; tries++) {
         last_number = (last_number + PHONE_STEP) % PHONE_NUMBERS;
         number = PHONE_NUMBER_MIN + last_number;
-        if (number_is_free(number))
+        if (item_phone_is_free(number))
             break;
     }
     return number;

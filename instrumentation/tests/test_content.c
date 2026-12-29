@@ -76,7 +76,7 @@ static void test_bad_types(void)
               strstr(issues[0].text, "missing") != NULL);
     check("a type that is not known is an issue",
           read_type(&mod_type_item, item_records, unknown, &parse) == 0 && parse.issue_count == 1 && issues[0].line == 2 &&
-              strstr(issues[0].text, "type: invalid value \"plane\", expected item, vehicle, prop, body, bullet, effect, action, status, shop, location, spawn_point or placement") != NULL);
+              strstr(issues[0].text, "type: invalid value \"plane\", expected item, vehicle, prop, body, bullet, effect, action, status, shop, location, spawn_point, placement or team") != NULL);
     check("two type lines are an issue",
           read_type(&mod_type_item, item_records, twice, &parse) == 0 && parse.issue_count == 1 && issues[0].line == 3 &&
               strstr(issues[0].text, "duplicate") != NULL);
@@ -279,7 +279,7 @@ static void test_texts(void)
     static const struct {
         const char *file, *text;
     } cases[] = {
-        {"[a]\ntype=efect\nsound=x\n", ":2: [a] type: invalid value \"efect\", expected item, vehicle, prop, body, bullet, effect, action, status, shop, location, spawn_point or placement"},
+        {"[a]\ntype=efect\nsound=x\n", ":2: [a] type: invalid value \"efect\", expected item, vehicle, prop, body, bullet, effect, action, status, shop, location, spawn_point, placement or team"},
         {"[a]\nsound=x\n", ":1: [a] missing key \"type\""},
         {"[a]\ntype=item\ntype=item\n", ":3: [a] duplicate key \"type\""},
         {"[a]\ntype=effect\nsound=x\nsound_volum=2\n", ":4: [a] unknown key \"sound_volum\", did you mean \"sound_volume\"?"},

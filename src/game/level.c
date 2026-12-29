@@ -375,8 +375,12 @@ void createlevel(void)
     g_city.num_blocks = 0;
     g_city.unused_29810 = 0;
     g_city.unused_2f814 = 0;
+#ifdef SR_OVERROSA_TABLES
+    teams_level_begin();
+#else
     for (k = 0; k < 8; k++)
         *(int *)TEAM_FIELD(team0_num_car_spots, k) = 0;
+#endif
     g_city.num_buildings = 0;
     if (sr_game.gametype != 1) {
         CityBlock *block;
@@ -469,7 +473,7 @@ void createlevel(void)
         const BuildingChunks *chunks;
         const BuildingRole *role;
         BuildingRole room;
-        int kind, number;
+        int kind, number, team;
 
         if (entry->gone) {
             map_buildings_placed(entry, NULL, NULL, 9);
@@ -483,11 +487,19 @@ void createlevel(void)
         building_setupfloorplannewer();
         role = map_buildings_role(entry, chunks, &room);
         kind = map_buildings_kind(entry, role);
-        if ((uint32_t)kind < 5)
-            *(float *)TEAM_FIELD(team0_angle, kind) = (float)((float)entry->turns * 3.14159265359 * 0.5);
+#ifdef SR_OVERROSA_TABLES
+        team = teams_take_building(entry, role, kind);
+        /* A company that has no base here leaves only the walls. */
+        if ((uint32_t)kind < 5 && team != kind)
+            kind = 9;
+#else
+        team = (uint32_t)kind < 5 ? kind : -1;
+#endif
+        if (team >= 0)
+            *(float *)TEAM_FIELD(team0_angle, team) = (float)((float)entry->turns * 3.14159265359 * 0.5);
         number = g_city.num_buildings;
-        building_buildfloorplan(0, entry->x, 6, entry->z, g_building.build_size_x,
-                               g_building.build_size_z, g_building.build_floors, kind);
+        building_buildteamfloorplan(0, entry->x, 6, entry->z, g_building.build_size_x,
+                               g_building.build_size_z, g_building.build_floors, kind, team);
         /* Only a building of kind 10 to 15 takes a place in the city list. */
         if (g_city.num_buildings == number + 1)
             building_roles_set(number, role, chunks);

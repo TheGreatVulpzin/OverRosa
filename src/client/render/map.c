@@ -9,6 +9,7 @@
 #include "render/view.h"
 #include "sr_os.h"
 #include "sr_runtime.h"
+#include "logic.h"
 #include "textures/opengl.h"
 #include "vectors.h"
 #include "textures/upload.h"
@@ -43,16 +44,11 @@ enum {
     /* 0x40: the name of a road is plain text. It comes from the city file, which a server can send. */
     OVERLAY_TEXT_FLAGS_SAME_X = 0x145,
     OVERLAY_TEXT_FLAGS = 0x45,
-    TEAM_SLOTS = 8,
-    TEAMS_ON_MAP = 5,
     MAX_PLAYERS = 256,
     GAMETYPE_DRIVING = 2,
     NO_PLAYER = -1,
     KEY_WIDE_VIEW = 11,
-    /* Offsets in the game block of the client. A team record has 0x117c bytes. */
-    TEAM_RECORD_SIZE = 0x117c,
-    TEAM_BOX_OFFSET = 0x54,
-    TEAM_MEMBERS_OFFSET = 0x8c,
+    /* Offsets in the game block of the client. */
     CHECKPOINT_COUNT_OFFSET = 0x257ec,
     CHECKPOINT_LIST_OFFSET = 0x257f0,
     CHECKPOINT_SIZE = 12
@@ -149,14 +145,17 @@ static void draw_bases(void)
 {
     int team;
 
-    for (team = 0; team < TEAMS_ON_MAP; ++team) {
-        unsigned box = TEAM_BOX_OFFSET + team * TEAM_RECORD_SIZE;
-        float x = (float)(((game_float(box) + game_float(box + 12)) * 0.5 - 128.0) * 0.25);
-        float y = (float)(((game_float(box + 8) + game_float(box + 20)) * 0.5 - 128.0) * 0.25);
-        const float *color = &sr_data_teamcolor[team * 3];
+    for (team = 0; team < team_end(); ++team) {
+        const vec3 *min = TEAM_FIELD(team0_base_min, team), *max = TEAM_FIELD(team0_base_max, team);
+        const float x = (float)(((min->x + max->x) * 0.5 - 128.0) * 0.25);
+        const float y = (float)(((min->z + max->z) * 0.5 - 128.0) * 0.25);
+        const float *color = team_color(team);
 
+        /* The base of a team can be missing on this map. */
+        if (!team_in_play(team) || min->x >= max->x)
+            continue;
         drawcircle((float)(x + 0.0), (float)(y + 0.0), 16.0f, color[0], color[1], color[2], 1.0f);
-        if (*game_int(TEAM_MEMBERS_OFFSET + team * TEAM_RECORD_SIZE) > 0)
+        if (*(int *)TEAM_FIELD(team0_members, team) > 0)
             drawcircle((float)(x + 0.0), (float)(y + 0.0), 12.0f, color[0], color[1], color[2], 1.0f);
     }
 }
@@ -208,13 +207,13 @@ void __cdecl drawmap(int player)
         eye.y = (float)(256.0 - scale * 512.0);
     setuporthoviewport(0, 0, OVERLAY_SIZE, OVERLAY_SIZE, (float)(scale * 512.0), (float)(scale * 512.0), 512.0f);
     setupviewpoint(&eye, rotation);
-    for (index = 0; index < TEAM_SLOTS; ++index)
-        *game_int(TEAM_MEMBERS_OFFSET + index * TEAM_RECORD_SIZE) = 0;
+    for (index = 0; index < team_end(); ++index)
+        *(int *)TEAM_FIELD(team0_members, index) = 0;
     for (index = 0; index < MAX_PLAYERS; ++index) {
         int team = sr_data_player[index].team;
 
-        if (sr_data_player[index].active != 0 && -1 < team && team < TEAMS_ON_MAP)
-            ++*game_int(TEAM_MEMBERS_OFFSET + team * TEAM_RECORD_SIZE);
+        if (sr_data_player[index].active != 0 && team_in_play(team))
+            ++*(int *)TEAM_FIELD(team0_members, team);
     }
     drawbitmap(g_texturelist.map, 0.0f, 0.0f, 512.0f, 512.0f, 0, 1.0f, 1.0f, 1.0f, 0.5f);
     draw_checkpoints();

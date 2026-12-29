@@ -25,6 +25,7 @@
 #include "placements.h"
 #include "locations.h"
 #include "vehicle_mods.h"
+#include "teams.h"
 
 int asset_reload_changed(void)
 {
@@ -40,6 +41,7 @@ int asset_reload_changed(void)
         /* The effects keep the numbers of the loaded files, so they come last. */
         effects_reload();
         map_places_reload();
+        teams_reload();
         actions_reload();
         shops_reload();
         locations_reload();

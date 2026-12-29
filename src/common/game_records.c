@@ -79,7 +79,12 @@ static const char things[] =
     "[hospital]\ntype=location\nlocation=hospital.area1\n"
     "[office]\ntype=location\nlocation=office\n"
     "[bar]\ntype=location\nlocation=bar, bar1\n"
-    "[world_start]\ntype=spawn_point\nposition=1980.5, 631\nheading=-90\nradius=4\nplayer_start=yes\n";
+    "[world_start]\ntype=spawn_point\nposition=1980.5, 631\nheading=-90\nradius=4\nplayer_start=yes\n"
+    "[goldmen]\ntype=team\ntitle=Goldmen Inc\ncolor=0.75, 0.5625, 0.1875\nbase=base1\nphone_number=1111\n"
+    "[monsota]\ntype=team\ntitle=Monsota\ncolor=0.1875, 0.375, 0.5625\nbase=base2\nphone_number=2222\n"
+    "[oxs]\ntype=team\ntitle=OXS International\ncolor=0.25, 0.25, 0.25\nbase=base3\nphone_number=3333\n"
+    "[nexaco]\ntype=team\ntitle=Nexaco\ncolor=0.5625, 0.1875, 0.1875\nbase=base4\nphone_number=4444\n"
+    "[pentacom]\ntype=team\ntitle=Pentacom\ncolor=0.875, 0.875, 0.875\nbase=base5\nphone_number=5555\n";
 
 const char *game_records(size_t *length)
 {

@@ -116,6 +116,8 @@ Made by `tools/svs_manifest.py`. Do not edit by hand. A shared file changes only
 - `src/common/status_catalog.h`
 - `src/common/status_records.c`
 - `src/common/status_records.h`
+- `src/common/team_records.c`
+- `src/common/team_records.h`
 - `src/common/utf8.c`
 - `src/common/utf8.h`
 - `src/common/vehicle_catalog.c`

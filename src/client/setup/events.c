@@ -284,9 +284,9 @@ static void event_player(const Event *event)
     player->active = (event->param >> 9) & 1;
     if (!player->active) return;
     player->is_bot = (event->param >> 8) & 1;
-    /* The team has 6 bits, and it is the index of a stock and of a color. */
+    /* The team is the index of a stock and of a color. */
     player->team = (event->param >> 10) - 1;
-    if (player->team >= (int)(sizeof sr_data_market.stocks / sizeof sr_data_market.stocks[0])) player->team = NO_TEAM;
+    if (player->team >= TEAM_RECORDS) player->team = NO_TEAM;
     player->human_id = (unsigned)event->attach_type < SR_HUMAN_CAPACITY ? event->attach_type : -1;
     player->money = event->attach_id;
     player->look_a = (unsigned)event->range_mode & 3;
@@ -520,11 +520,11 @@ void client_eventsimulation(void)
         case EVENT_MISSION: if (!sr_server) event_mission(event); break;
         case EVENT_STOCKS:
             if (!sr_server) {
-                sr_data_market.stocks[0].price_int = (unsigned)event->param & WORD_MASK;
-                sr_data_market.stocks[1].price_int = event->param >> 16;
-                sr_data_market.stocks[2].price_int = (unsigned)event->attach_type & WORD_MASK;
-                sr_data_market.stocks[3].price_int = event->attach_type >> 16;
-                sr_data_market.stocks[4].price_int = (unsigned)event->attach_id & WORD_MASK;
+                TEAM_STOCK(0)->price_int = (unsigned)event->param & WORD_MASK;
+                TEAM_STOCK(1)->price_int = event->param >> 16;
+                TEAM_STOCK(2)->price_int = (unsigned)event->attach_type & WORD_MASK;
+                TEAM_STOCK(3)->price_int = event->attach_type >> 16;
+                TEAM_STOCK(4)->price_int = (unsigned)event->attach_id & WORD_MASK;
             }
             break;
         case EVENT_BULLET_HIT: event_hit(event); break;

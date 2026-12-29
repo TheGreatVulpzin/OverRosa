@@ -212,7 +212,7 @@ set_property(TARGET script_lua PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<C
 set(MOD_MANIFEST_SOURCES src/common/mod_manifest.c src/common/mod_keys.c src/common/mod_names.c src/common/mod_message.c src/common/name_rules.c)
 set(MOD_RECORD_SOURCES src/common/mod_keys.c src/common/mod_names.c src/common/mod_message.c src/common/mod_lines.c src/common/mod_records.c src/common/mod_parts.c src/common/mod_mounts.c src/common/mod_containers.c src/common/mod_condition.c
     src/common/mod_package.c src/common/mod_options.c src/common/mod_resolve.c src/common/mod_build.c src/common/game_records.c
-    src/common/mod_types.c src/common/entity_look.c src/common/item_records.c src/common/bullet_records.c src/common/vehicle_records.c src/common/prop_records.c src/common/status_records.c src/common/shop_records.c src/common/map_place.c src/common/map_records.c
+    src/common/mod_types.c src/common/entity_look.c src/common/item_records.c src/common/bullet_records.c src/common/vehicle_records.c src/common/prop_records.c src/common/status_records.c src/common/shop_records.c src/common/team_records.c src/common/map_place.c src/common/map_records.c
     src/common/body_records.c src/common/effect_records.c src/common/action_records.c src/common/item_catalog.c src/common/bullet_catalog.c src/common/vehicle_catalog.c src/common/prop_catalog.c src/common/status_catalog.c src/common/shop_catalog.c
     src/common/body_catalog.c src/common/effect_catalog.c)
 

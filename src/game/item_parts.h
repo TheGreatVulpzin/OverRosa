@@ -13,6 +13,8 @@ void item_parts_created(int item);
 int item_is_phone(int type);
 /* The number that an idle phone shows, or 0 for a phone of the game. */
 int item_phone_shown(int item);
+/* Say if no phone and no team has the number. */
+int item_phone_is_free(int number);
 
 /* Say if the key opens the one vehicle that it came with (Item.vehicle_id). */
 int item_key_owns(int type);

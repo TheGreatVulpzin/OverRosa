@@ -2,6 +2,7 @@
 #include <string.h>
 
 #include "sr_runtime.h"
+#include "logic.h"
 #include "sr_server.h"
 
 /* Create a text message event (type 2).
@@ -46,7 +47,7 @@ void __cdecl sr_createevent_updatedoor(int a, int b)
     uint32_t index;
     Event *ev;
 
-    if (sr_server == 0)
+    if (sr_server == 0 || !team_has_doors(a))
         return;
 
     index = sr_numofevents;
@@ -61,7 +62,7 @@ void __cdecl sr_createevent_updatedoor(int a, int b)
 /* A team mission occupies 0x40 bytes. The offset is relative to its start. */
 static int mission_field(int team, int mission, int offset)
 {
-    return *(const int *)((const uint8_t *)&sr_data_game.team0_missions[mission] + (uint32_t)team * 0x117c + (uint32_t)offset);
+    return *(const int *)((const uint8_t *)&team_missions(team)[mission] + (uint32_t)offset);
 }
 
 /* Event type 12: pack the state of one team mission into 4 integers. */
@@ -72,8 +73,8 @@ void __cdecl sr_createevent_updatemission(int team, int mission)
 
     if (sr_server == 0)
         return;
-    /* The slot has 3 bits. A later slot would go into the bits of the team. */
-    if ((unsigned)mission > 7)
+    /* The slot has 3 bits. A later slot would go into the bits of the team. The original clients have the five companies only. */
+    if ((unsigned)mission > 7 || (unsigned)team >= TEAM_COMPANIES)
         return;
 
     index = sr_numofevents;

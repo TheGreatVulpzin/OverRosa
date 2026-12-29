@@ -3,6 +3,7 @@
 #define SR_LOGIC_H
 
 #include "sr_runtime.h"
+#include "teams.h"
 
 #define g_market sr_data_market
 #define g_city sr_data_city
@@ -43,9 +44,20 @@ void ai_assessthreats(int player, int human);
 void playerai(int player);
 
 /* Each team occupies 0x117c bytes in the game state. */
+#define TEAM_STRIDE 0x117c
+#ifdef SR_OVERROSA_TABLES
+/* The records and the stocks of all the teams (teams.h). The name of a field is the one of the first team in the game block. */
+#define TEAM_RECORDS TEAM_NUMBERS
+extern int sr_team_records[TEAM_NUMBERS][TEAM_STRIDE / 4];
+extern Stock sr_team_stocks[TEAM_NUMBERS];
+#define TEAM_FIELD(field, team) ((void *)((uint8_t *)sr_team_records[team] + (offsetof(Game, field) - offsetof(Game, team0_base_min))))
+#define TEAM_STOCK(team) (&sr_team_stocks[team])
+#else
 #define TEAM_RECORDS 32
 #define TEAM_FIELD(field, team) \
-    ((void *)((uint8_t *)&sr_game.field + (team) * 0x117c))
+    ((void *)((uint8_t *)&sr_game.field + (team) * TEAM_STRIDE))
+#define TEAM_STOCK(team) (&g_market.stocks[team])
+#endif
 
 static __inline Mission *team_missions(int team)
 {

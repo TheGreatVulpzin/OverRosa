@@ -10,14 +10,14 @@
 #include "block_mesh.h"
 #include "city_chunks.h"
 #include "collide.h"
-#include "game_records.h"
-#include "mod_files.h"
 #include "placements.h"
 #include "prop_mods.h"
 #include "props.h"
+#include "record_table.h"
 #include "shops.h"
 #include "spawn_points.h"
 #include "sr_runtime.h"
+#include "teams.h"
 #include "vectors.h"
 #include "locations.h"
 
@@ -211,6 +211,7 @@ void map_places_add(const MapBuilding *from)
 
 void map_places_level_changed(void)
 {
+    teams_level_changed();
     actions_level_changed();
     locations_level_changed();
     spawn_points_level_changed();
@@ -220,73 +221,12 @@ void map_places_level_changed(void)
 
 /* ---- the records ---- */
 
-/* Fill the places of the game that no patch changed, from the text of the game. Return the records of the game from malloc, or NULL. */
-static char *fill_game(ModTable *table, unsigned char *changed)
-{
-    ModParse parse = {0};
-    size_t length;
-    const char *text = game_records(&length);
-    char *records = malloc((size_t)table->type->game_count * table->type->record_size);
-    int i;
-
-    parse.records = records;
-    parse.max = table->type->game_count;
-    if (records == NULL || mod_records_parse(table->type, &parse, text, length) < 0) {
-        free(records);
-        return NULL;
-    }
-    for (i = 0; i < parse.count; i++) {
-        const char *record = records + (size_t)i * table->type->record_size;
-        const int number = mod_game_find(table->type->game, record);
-        const int place = mod_type_place(table->type, number);
-        char *entry = place >= 0 ? (char *)table->entries + (size_t)place * table->entry_size : NULL;
-
-        if (entry == NULL)
-            continue;
-        changed[number] = entry[0] != 0;
-        if (entry[0] != 0)
-            continue;
-        strcpy(entry, MOD_GAME);
-        memcpy(entry + table->record_at, record, table->type->record_size);
-    }
-    return records;
-}
-
-static char *read_table(ModTable *table, size_t entry_size, unsigned char *changed)
-{
-    static char issues[MOD_TABLE_ISSUES][MOD_TABLE_ISSUE_SIZE];
-    size_t length;
-    const char *text = mod_files_records(&length);
-
-    table->entry_size = entry_size;
-    table->record_at = MOD_NAME_SIZE;
-    table->issues = issues;
-    if (table->entries == NULL)
-        table->entries = calloc((size_t)mod_type_places(table->type), entry_size);
-    if (table->entries == NULL)
-        return NULL;
-    mod_table_read(table, text, length);
-    return fill_game(table, changed);
-}
-
 void map_places_reload(void)
 {
     free(game_locations);
-    game_locations = (LocationRecord *)(void *)read_table(&locations, sizeof(LocationEntry), location_changed);
-    free(read_table(&spawn_points, sizeof(SpawnEntry), spawn_changed));
+    game_locations = (LocationRecord *)(void *)record_table_read(&locations, sizeof(LocationEntry), location_changed);
+    free(record_table_read(&spawn_points, sizeof(SpawnEntry), spawn_changed));
     spawn_points_level_changed();
-}
-
-static const char *entry_of(const ModTable *table, int number, const char **mod)
-{
-    const int place = mod_type_place(table->type, number);
-    const char *entry = place >= 0 && table->entries != NULL ? (const char *)table->entries + (size_t)place * table->entry_size : NULL;
-
-    if (entry == NULL || entry[0] == 0)
-        return NULL;
-    if (mod != NULL)
-        *mod = entry;
-    return entry + table->record_at;
 }
 
 int map_location_end(void)
@@ -301,12 +241,17 @@ int map_spawn_point_end(void)
 
 const LocationRecord *map_location(int number, const char **mod)
 {
-    return (const LocationRecord *)(const void *)entry_of(&locations, number, mod);
+    return (const LocationRecord *)(const void *)record_table_at(&locations, number, mod);
 }
 
 const SpawnPointRecord *map_spawn_point(int number, const char **mod)
 {
-    return (const SpawnPointRecord *)(const void *)entry_of(&spawn_points, number, mod);
+    return (const SpawnPointRecord *)(const void *)record_table_at(&spawn_points, number, mod);
+}
+
+int map_location_find(const char *mod, const char *name)
+{
+    return locations.entries != NULL ? mod_table_number(&locations, mod, name) : -1;
 }
 
 int map_location_is_changed(int number)
@@ -538,7 +483,7 @@ int map_places_of_city(MapPlaceList *list, int kind)
 static int record_of(const ModTable *table, const char *mod, const char *name, const Trail *trail)
 {
     const int number = table->entries != NULL ? mod_table_number(table, mod, name) : -1;
-    const char *record = entry_of(table, number, NULL);
+    const char *record = record_table_at(table, number, NULL);
     int i;
 
     if (record == NULL)
@@ -564,13 +509,13 @@ static void find_name(MapPlaceList *list, const char *from, const MapPlaceName *
 
     if (!name->has_at && name->point[0] == 0) {
         number = record_of(&locations, mod, name->name, trail);
-        if (number >= 0 && push(trail, entry_of(&locations, number, NULL))) {
+        if (number >= 0 && push(trail, record_table_at(&locations, number, NULL))) {
             find_location(list, number, trail);
             trail->depth--;
             return;
         }
         number = record_of(&spawn_points, mod, name->name, trail);
-        if (number >= 0 && push(trail, entry_of(&spawn_points, number, NULL))) {
+        if (number >= 0 && push(trail, record_table_at(&spawn_points, number, NULL))) {
             find_spawn_point(list, number, trail);
             trail->depth--;
             return;
@@ -626,7 +571,7 @@ int map_places_of_location(MapPlaceList *list, int number)
 {
     Trail trail = {0};
 
-    push(&trail, entry_of(&locations, number, NULL));
+    push(&trail, record_table_at(&locations, number, NULL));
     return find_location(list, number, &trail);
 }
 
@@ -634,7 +579,7 @@ int map_places_of_spawn_point(MapPlaceList *list, int number)
 {
     Trail trail = {0};
 
-    push(&trail, entry_of(&spawn_points, number, NULL));
+    push(&trail, record_table_at(&spawn_points, number, NULL));
     return find_spawn_point(list, number, &trail);
 }
 

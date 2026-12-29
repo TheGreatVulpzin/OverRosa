@@ -48,7 +48,7 @@ typedef enum ModUnit { MOD_UNIT_NONE, MOD_UNIT_TIME, MOD_UNIT_SPEED, MOD_UNIT_LE
 #define MOD_KEY_GAME 4u   /* MOD_KEY_FILE: overrosa:<name> is good too */
 #define MOD_KEY_OWN 8u    /* MOD_KEY_FILE: only a file of the same mod. For a key whose value becomes a path on the disk */
 #define MOD_KEY_PLACE 16u /* a family with <n>: the number is a place in a list with no gap, so a key is good only after the ones before it */
-#define MOD_KEY_HIDE 32u  /* MOD_KEY_TEXT and MOD_KEY_FILE: "none" is a value of its own. In any other text or file it takes the value of the parent away */
+#define MOD_KEY_HIDE 32u  /* a text, a file or an own form: "none" is a value of its own. With no flag it takes the value of the parent away */
 
 #define MOD_KEY_PLAY 64u  /* the limits only keep the physics and the game stable. A mod with unsafe_limits=yes can go past them (mod_key_open) */
 

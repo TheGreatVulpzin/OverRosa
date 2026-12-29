@@ -157,7 +157,7 @@ void resetgame(void)
     sr_resetgame_camera_counter();
     sr_game.map_shown = 0;
     sr_game.damage_flash = 0;
-    for (i = 0; i < 5; ++i) {
+    for (i = 0; i < team_end(); ++i) {
         *(int *)TEAM_FIELD(team0_unused_8c, i) = 0;
         *(int *)TEAM_FIELD(team0_members, i) = 0;
         *(int *)TEAM_FIELD(team0_cash, i) = 0;
@@ -165,8 +165,8 @@ void resetgame(void)
         for (j = 0; j < 16; ++j)
             team_missions(i)[j].active = 0;
     }
-    for (i = 0; i < 5; ++i) {
-        Stock *s = &g_market.stocks[i];
+    for (i = 0; i < team_end(); ++i) {
+        Stock *s = TEAM_STOCK(i);
         if (sr_game.gametype == 4 || sr_game.round_number == 0) {
             s->price = 100.0f;
             s->price_int = 100;

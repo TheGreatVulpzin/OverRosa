@@ -44,6 +44,7 @@
 #include "setup/client_setup.h"
 #include "setup/game_packets.h"
 #include "setup/github_mark.h"
+#include "teams.h"
 
 #define g_modellist sr_data_modellist
 #define g_texturelist sr_data_texturelist
@@ -295,6 +296,7 @@ void __cdecl setupclient(void)
     textures_reload_changed();
     effects_reload();
     map_places_reload();
+    teams_reload();
     actions_reload();
     action_view_install();
     shops_reload();

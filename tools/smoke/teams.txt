@@ -1,0 +1,28 @@
+# The teams of examples/teams in the World mode.
+# start is a player with no team. joined is the same player in the taxi stand.
+# stand and station are the two bases from above.
+# Turn the mod on, and run:
+#   python -I tools/pack_mod.py examples/teams work/team_files/overrosa/mods
+#   write the line demo.teams in work/team_files/overrosa/mods/active.txt
+#   python -I tools/smoke_script.py tools/smoke/teams.txt --game work/orig_game --files work/team_files
+click Start
+click Host
+gametype 4
+click Start
+wait 400
+keys 1 10
+keys r 10
+wait 200
+shot start
+teleport 0 0 -24
+wait 150
+shot joined
+freecam 0 9 4
+wait 5
+shot stand
+freecam sky 0 85 220
+wait 20
+shot station
+view first
+wait 10
+leave

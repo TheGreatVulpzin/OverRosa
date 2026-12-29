@@ -66,6 +66,8 @@ int map_spawn_point_end(void);
 /* A record, or NULL for a number with none. "mod" may be NULL. */
 const LocationRecord *map_location(int number, const char **mod);
 const SpawnPointRecord *map_spawn_point(int number, const char **mod);
+/* The number of the location <mod>:<name>, or -1. */
+int map_location_find(const char *mod, const char *name);
 /* Say if a patch of a mod changed a thing of the game. */
 int map_location_is_changed(int number);
 int map_spawn_point_is_changed(int number);

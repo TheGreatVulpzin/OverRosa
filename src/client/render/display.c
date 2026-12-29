@@ -11,6 +11,7 @@
 #include "render/player_info.h"
 #include "render/text.h"
 #include "sr_runtime.h"
+#include "logic.h"
 #include "render/world_view.h"
 
 #define g_view_player cl_data_audio_camera.player
@@ -30,7 +31,6 @@ enum {
     NO_PLAYER = -1,
     NO_TEAM = -1,
     TEAMS_ON_MAP = 5,
-    TEAMS_WITH_MISSIONS = 7,
     GAMETYPE_TEAMS = 3,
     GAMETYPE_DAY_CYCLE = 4,
     STATE_START = 0,
@@ -43,8 +43,6 @@ enum {
     MISSION_LINE_HEIGHT = 16,
     TICKS_PER_MINUTE = 0xe10,
     MINUTES_PER_HOUR = 0x3c,
-    TEAM_RECORD_SIZE = 0x117c,
-    MISSION_OFFSET = 0xcc,
     BUILDING_RECORD_SIZE = 0x9dc,
     KEY_HOLD_LIST = 11,
     KEY_DEBUG_FIRST_TEAM = 13,
@@ -67,14 +65,13 @@ enum { MISSION_FIND = 0, MISSION_LIMO = 1, MISSION_SELL = 2, MISSION_BUY = 3, MI
 /* The mission of a team in the game block of the client. */
 static const Mission *team_mission(int team, int index)
 {
-    return (const Mission *)((const char *)&sr_data_game + MISSION_OFFSET + team * TEAM_RECORD_SIZE +
-                             index * sizeof(Mission));
+    return &team_missions(team)[index];
 }
 
 /* The names of a mission. The partner and the item come from the server, and their numbers can be out of the tables. */
 static const char *partner_name(const Mission *mission)
 {
-    return (unsigned)mission->partner < sizeof sr_data_teamname / sizeof sr_data_teamname[0] ? sr_data_teamname[mission->partner] : "?";
+    return (unsigned)mission->partner < TEAM_NONE ? team_title(mission->partner) : "?";
 }
 
 static const char *mission_item(const Mission *mission)
@@ -229,7 +226,7 @@ static void draw_stock_prices(void)
     drawbitmap(-1, 512.0f, 32.0f, 512.0f, 512.0f, 0, 0.75f, 0.75f, 0.75f, 1.0f);
     g_fontnum = 1;
     for (team = 0; team < TEAMS_ON_MAP; ++team) {
-        sprintf(g_display_text, "%s: $%d", sr_data_teamname[team], sr_data_market.stocks[team].price_int);
+        sprintf(g_display_text, "%s: $%d", team_title(team), TEAM_STOCK(team)->price_int);
         drawtext(g_display_text, x, y, 16.0f, 0, 0.0f, 0.0f, 0.0f, 1.0f);
         x = (float)(x + 176.0);
         if (team == 2) {
@@ -262,7 +259,7 @@ static void draw_missions(int view)
         if (g_keyboard[KEY_DEBUG_FOURTH_TEAM] != 0)
             team = 3;
     }
-    drawtext("/s", MISSION_X, 96.0f, MISSION_STYLE, sr_data_teamname[team]);
+    drawtext("/s", MISSION_X, 96.0f, MISSION_STYLE, team_title(team));
     mission_text("Missions:", 128.0f);
     for (index = 0; index < MAX_MISSIONS; ++index) {
         const Mission *mission = team_mission(team, index);
@@ -355,7 +352,7 @@ void __cdecl drawdisplay(void)
     if (g_map_shown != 0)
         draw_stock_prices();
     if ((sr_data_game.gametype == GAMETYPE_DAY_CYCLE || sr_data_game.gametype == GAMETYPE_TEAMS) && g_map_shown != 0 &&
-        viewer->team != NO_TEAM && viewer->team < TEAMS_WITH_MISSIONS)
+        team_in_play(viewer->team))
         draw_missions(view);
     if (sr_data_game.gametype == GAMETYPE_DAY_CYCLE) {
         int hour;
@@ -371,9 +368,9 @@ void __cdecl drawdisplay(void)
         (sr_data_game.gametype == GAMETYPE_TEAMS && g_input_blocked == 0 && g_keyboard[KEY_HOLD_LIST] != 0))
         drawplayerinfo();
     drawtext("$/I", 4.0f, 4.0f, 24.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f, viewer->money);
-    if (-1 < viewer->team && viewer->team < TEAMS_ON_MAP)
+    if (team_has_shares(viewer->team))
         drawtext("$/I", 192.0f, 4.0f, 24.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f,
-                 viewer->stocks * sr_data_market.stocks[viewer->team].price_int);
+                 viewer->stocks * TEAM_STOCK(viewer->team)->price_int);
     if (sr_data_game.gametype == GAMETYPE_TEAMS && sr_data_game.round_mode == ROUND_MODE_TIMED) {
         if (g_game_state == STATE_PLAY)
             drawtext("/i///i", 512.0f, 16.0f, 32.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f, viewer->round_points, g_round_goal);

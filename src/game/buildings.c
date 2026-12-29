@@ -588,8 +588,8 @@ static int finish_building(int b, int x, int y, int z, int size_x, int size_z, i
     return result;
 }
 
-int building_buildfloorplan(uint32_t area, int x, int y, int z,
-                           int size_x, int size_z, int floors, int type)
+int building_buildteamfloorplan(uint32_t area, int x, int y, int z,
+                           int size_x, int size_z, int floors, int type, int team)
 {
     static const uint16_t slab_tex[8] = {3, 3, 3, 3, 3, 3, 3, 3};
     const FloorplanCell *const floorplan = g_floorplan;
@@ -598,7 +598,6 @@ int building_buildfloorplan(uint32_t area, int x, int y, int z,
     int *num_guards;
     GuardSpot *guards;
     vec3 *prize_pos;
-    int team = type >= 0 && type <= 4 ? type : -1;
     int f, r, c, i, b, best_index = 0;
     float best = 1024.0f;
     for (f = 0; f < floors; f++)
@@ -695,4 +694,10 @@ int building_buildfloorplan(uint32_t area, int x, int y, int z,
     BLD_PTR(int, street_roads, b)[0] = city->intersections[best_index].roads[0];
     BLD_PTR(int, street_roads, b)[1] = city->intersections[best_index].roads[1];
     return finish_building(b, x, y, z, size_x, size_z, type);
+}
+
+int building_buildfloorplan(uint32_t area, int x, int y, int z,
+                           int size_x, int size_z, int floors, int type)
+{
+    return building_buildteamfloorplan(area, x, y, z, size_x, size_z, floors, type, type >= 0 && type <= 4 ? type : -1);
 }

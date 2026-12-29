@@ -10,6 +10,7 @@
 #include "map_records.h"
 #include "shop_records.h"
 #include "status_records.h"
+#include "team_records.h"
 #include "vehicle_records.h"
 
 static int failures, checks;
@@ -296,6 +297,11 @@ static void test_server_keys(void)
                                                                  !strcmp(key->name, "building"));
                 continue;
             }
+            if (mod_type_at(t) == &mod_type_team) {
+                only &= ((key->flags & MOD_KEY_SERVER) != 0) == (!strcmp(key->name, "join_location") || !strcmp(key->name, "vehicle_spawn") || !strcmp(key->name, "player_spawn") ||
+                                                                 !strcmp(key->name, "join_rule") || !strcmp(key->name, "max_players"));
+                continue;
+            }
             /* A client gets the title and the price of an action. */
             if (mod_type_at(t) == &mod_type_action) {
                 only &= ((key->flags & MOD_KEY_SERVER) == 0) == (!strcmp(key->name, "title") || !strcmp(key->name, "price"));
@@ -335,7 +341,7 @@ static void test_type_key(void)
                                         !strcmp(issues[0].text, "missing key \"type\""));
     check("a type that is not known",
           read_type(&mod_type_item, items, "[a]\ntype=ship\n", &parse) == 0 && parse.issue_count == 1 &&
-              !strcmp(issues[0].text, "type: invalid value \"ship\", expected item, vehicle, prop, body, bullet, effect, action, status, shop, location, spawn_point or placement"));
+              !strcmp(issues[0].text, "type: invalid value \"ship\", expected item, vehicle, prop, body, bullet, effect, action, status, shop, location, spawn_point, placement or team"));
     check("a type that comes twice", read_type(&mod_type_item, items, "[a]\ntype=item\ntype=item\n", &parse) == 0 && parse.issue_count == 1 &&
                                          !strcmp(issues[0].text, "duplicate key \"type\""));
     check("no type of that name", mod_type_find("ship") == NULL && mod_type_at(-1) == NULL && mod_type_at(mod_type_count()) == NULL);

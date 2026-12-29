@@ -11,6 +11,7 @@
 #include "server.h"
 #include "sr_math.h"
 #include "vectors.h"
+#include "logic.h"
 
 #define sr_body sr_data_body
 #define sr_cityobjects sr_data_cityobject
@@ -484,9 +485,9 @@ static void read_state(int bytes)
     }
     pbitread((uint32_t *)&sr_game.timer, 16);
     pbitread((uint32_t *)&sr_game_world.clock, 30);
-    pbitread((uint32_t *)&sr_game.team0_members, 6);
-    pbitread((uint32_t *)&sr_game.team1_members, 6);
-    pbitread((uint32_t *)&sr_game.team2_members, 6);
+    pbitread((uint32_t *)TEAM_FIELD(team0_members, 0), 6);
+    pbitread((uint32_t *)TEAM_FIELD(team0_members, 1), 6);
+    pbitread((uint32_t *)TEAM_FIELD(team0_members, 2), 6);
     pbitread((uint32_t *)&sr_view, 8);
     view = sr_view;
     pl = &sr_players[view];

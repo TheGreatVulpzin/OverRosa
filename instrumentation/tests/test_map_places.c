@@ -22,7 +22,9 @@
 #include "humans.h"
 #include "item_containers.h"
 #include "item_mods.h"
+#include "item_parts.h"
 #include "items.h"
+#include "logic.h"
 #include "locations.h"
 #include "map_buildings.h"
 #include "map_places.h"
@@ -36,6 +38,7 @@
 #include "spawn_points.h"
 #include "sr_os.h"
 #include "statuses.h"
+#include "teams.h"
 #include "vectors.h"
 #include "vehicle_mods.h"
 
@@ -139,6 +142,7 @@ static void reload(void)
     prop_mods_reload();
     effect_mods_reload();
     map_places_reload();
+    teams_reload();
     actions_reload();
     shops_reload();
     locations_reload();
@@ -287,11 +291,13 @@ static int build_city(const char *text)
     reload();
     warnings = 0;
     map_places_clear();
+    teams_level_begin();
     count = map_buildings_plan();
     for (i = 0; i < count; i++) {
         const PlannedBuilding *b = map_buildings_at(i);
         BuildingRole room;
         const BuildingRole *role;
+        int kind, team;
 
         if (b->gone) {
             map_buildings_placed(b, NULL, NULL, 9);
@@ -302,7 +308,15 @@ static int build_city(const char *text)
         for (k = b->turns; k > 0; k--)
             building_rotatefloorplan();
         role = map_buildings_role(b, building_loaded_chunks(), &room);
-        map_buildings_placed(b, building_loaded_chunks(), role, map_buildings_kind(b, role));
+        kind = map_buildings_kind(b, role);
+        team = teams_take_building(b, role, kind);
+        if (team >= 0) {
+            vec3 *min = TEAM_FIELD(team0_base_min, team), *max = TEAM_FIELD(team0_base_max, team);
+
+            *min = (vec3){(float)b->x * 4.0f, 24.0f, (float)b->z * 4.0f};
+            *max = (vec3){min->x + (float)sr_data_building.build_size_x * 4.0f, 28.0f, min->z + (float)sr_data_building.build_size_z * 4.0f};
+        }
+        map_buildings_placed(b, building_loaded_chunks(), role, kind);
     }
     map_places_level_changed();
     return count;
@@ -682,6 +696,86 @@ static void test_map_files(void)
                                    strcmp(building_kind_word(building_file_kind("gunshop")), "guns") == 0 && building_kind_word(building_file_kind("bar1"))[0] == 0);
 }
 
+/* ---- the teams ---- */
+
+#define TEAM "type=team\n"
+#define YARD "[yard]\ntype=location\nposition=1600, 1600\nsize=20, 0, 12\n"
+
+static const vec3 *base_of(int team)
+{
+    return TEAM_FIELD(team0_base_min, team);
+}
+
+static int has_base(int team)
+{
+    return base_of(team)->x < ((const vec3 *)TEAM_FIELD(team0_base_max, team))->x;
+}
+
+static void test_teams(void)
+{
+    static char text[16384];
+    vec3 pos;
+    float heading;
+    int i, team;
+
+    make_city();
+    build_city("[a]\n" PLACE "location=office1\n");
+    check("the companies of the game", team_end() == TEAM_FIRST_NEW && team_in_play(0) && team_in_play(4) && !team_in_play(5) && !team_in_play(TEAM_NONE) &&
+                                           !team_in_play(-1) && !team_in_play(TEAM_NUMBERS) && team_has_shares(4) && team_phone(0) == 1111 && team_phone(4) == 5555);
+    check("the base of a company", base_of(0)->x == 80.0f && base_of(0)->z == 800.0f && !has_base(1));
+    check("the name of a company", strcmp(team_title(0), "Goldmen Inc") == 0 && strcmp(team_title(TEAM_NONE), sr_data_teamname[TEAM_NONE]) == 0);
+
+    team = TEAM_FIRST_NEW;
+    build_city("[police]\n" TEAM "title=The Police\ncolor=0, 0, 1\nbase=factory\nshares=no\n");
+    check("a team in a building of the map", team_end() == team + 1 && team_in_play(team) && base_of(team)->x == 400.0f && warnings == 0);
+    check("the title, the color, no shares", strcmp(team_title(team), "The Police") == 0 && team_color(team)[2] == 1.0f && !team_has_shares(team));
+    check("the players join in the base", ((const vec3 *)TEAM_FIELD(team0_safe_min, team))->x == 400.0f);
+    check("a team with no number gets a free one", team_phone(team) >= TEAM_PHONE_MIN && !item_phone_is_free(team_phone(team)) && !item_phone_is_free(team_phone(team) + 1) &&
+                                                       item_phone_is_free(team_phone(team) + 2));
+    check("the garage of a team with no doors", !team_has_doors(team));
+
+    build_city("[police]\n" TEAM "base=office1\n");
+    check("the first of two buildings is the base", base_of(team)->x == 800.0f && has_base(team));
+    build_city("[police]\n" TEAM "base=station\n[station]\n" PLACE "position=1600, 1600\nbuilding=hut\n");
+    check("a new building is the base", has_base(team) && warnings == 0 && base_of(team)->x == 1596.0f);
+    build_city("[police]\n" TEAM "base=yard\njoin_location=door\nplayer_spawn=door\nvehicle_spawn=door\n[door]\ntype=location\nposition=1604, 1600\nradius=3\n" YARD);
+    check("a base with no building", has_base(team) && warnings == 0 && base_of(team)->x == 1590.0f && base_of(team)->z == 1594.0f &&
+                                         is_near(((const vec3 *)TEAM_FIELD(team0_base_max, team))->y, base_of(team)->y + 4.0f));
+    check("the place to join", ((const vec3 *)TEAM_FIELD(team0_safe_min, team))->x == 1601.0f);
+    check("the place of a player", team_player_place(team, &pos, &heading) && fabsf(pos.x - 1604.0f) <= 3.0f && !team_player_place(0, &pos, &heading));
+    i = team_new_vehicle(team, 3, 0);
+    check("the place of a vehicle", i >= 0 && fabsf(sr_objects[i].pos.x - 1604.0f) <= 3.0f && team_new_vehicle(0, 3, 0) == TEAM_NO_PLACES);
+    build_city("[police]\n" TEAM "base=castle\n");
+    check("a base that is not on the map", team_in_play(team) && !has_base(team) && warnings == 1 && strcmp(last_warning, "act: [police] base: no such place on this map, nobody can join the team") == 0);
+
+    build_city("[a]\n" TEAM "base=factory\njoin_rule=open\nmax_players=2\n[b]\n" TEAM "base=office1\njoin_rule=closed\n[c]\n" TEAM "base=aoffice1\n");
+    check("who can join", team_lets_in(8, 1, 0) && !team_lets_in(9, 0, 0) && !team_lets_in(9, 1, 1) && team_lets_in(10, 0, 0) && !team_lets_in(10, 1, 0) &&
+                              team_lets_in(10, 1, 1));
+    *(int *)TEAM_FIELD(team0_members, 8) = 2;
+    check("a team that is full", !team_lets_in(8, 1, 1));
+    *(int *)TEAM_FIELD(team0_members, 8) = 0;
+
+    build_city("[gold]\ntype=patch\npatch=overrosa:goldmen\ntitle=Gold\nbase=factory\nphone_number=2000\n");
+    check("a company moves", strcmp(team_title(0), "Gold") == 0 && base_of(0)->x == 400.0f && team_phone(0) == 2000);
+    build_city("[gold]\ntype=patch\npatch=overrosa:goldmen\nbase=none\n");
+    check("a company goes away", !team_in_play(0) && !has_base(0) && team_in_play(1) && warnings == 0);
+    build_city("[police]\n" TEAM "base=factory\nphone_number=2222\n");
+    check("a number of a company", team_phone(1) == 2222 && team_phone(team) != 2222 && team_phone(team) != 0);
+
+    text[0] = 0;
+    for (i = 0; i < TEAM_NUMBERS - TEAM_FIRST_NEW; i++)
+        snprintf(text + strlen(text), sizeof text - strlen(text), "[t%d]\n" TEAM "base=office1\n", i);
+    build_city(text);
+    check("a team for each player", team_end() == TEAM_NUMBERS && team_in_play(TEAM_NUMBERS - 1) && team_phone(TEAM_NUMBERS - 1) != 0 &&
+                                        team_phone(TEAM_NUMBERS - 1) + 1 <= TEAM_PHONE_MAX + 1);
+    TEAM_STOCK(TEAM_NUMBERS - 1)->price = 5.0f;
+    *(int *)TEAM_FIELD(team0_members, TEAM_NUMBERS - 1) = 3;
+    check("the last team has its own record", TEAM_STOCK(0)->price != 5.0f && *(int *)TEAM_FIELD(team0_members, TEAM_NUMBERS - 1) == 3);
+    *(int *)TEAM_FIELD(team0_members, TEAM_NUMBERS - 1) = 0;
+    start();
+    reload();
+}
+
 int main(void)
 {
     static const ActionOutput output = {NULL, show_message, NULL, NULL, NULL, has_records, take_warning};
@@ -714,6 +808,7 @@ int main(void)
     test_placements();
     test_actions();
     test_shops();
+    test_teams();
     test_map_files();
     printf("map_places: %d failures\n", failures);
     return failures != 0;

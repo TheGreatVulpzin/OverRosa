@@ -954,7 +954,7 @@ The things of a map (built 2026-12-28, second part of step 4, the owner approved
 - The console tells of each name that leads to no place on this map.
 - A mod can give the owner of the server an option for the place of a shop, with `location=$shop_place`. This is a recommendation and not a rule (owner, 2026-12-28).
 - Tests: `test_map_places`, `test_mod_build`, and each key in `test_key_use`. The scenes are `tools/smoke/locations.txt` with `examples/locations`, and `tools/smoke/world_start.txt`.
-- Not built: a start for a team, the join room and the places of the cars of a base (they come with `type=team`, step 4b of `mod-design.md`), the places of the cars of the dealership, a fluid, a sky or a weather in a location, a mark on the ground, and the start of an npc. A `PLCE` object has no name, so a mod cannot change one of them.
+- Not built: the places of the cars of the dealership, a fluid, a sky or a weather in a location, a mark on the ground, and the start of an npc. A `PLCE` object has no name, so a mod cannot change one of them.
 
 The buildings of a map (built 2026-12-29, third part of step 4, the owner approved the names in a table). `map_buildings.c` makes the list of the buildings each time the level is built, and `level.c` places them:
 
@@ -968,6 +968,19 @@ The buildings of a map (built 2026-12-29, third part of step 4, the owner approv
 - `overrosa_map` lists the names of a map, as [`stripper_dump`](https://www.bailopan.net/stripper) and [`/locate`](https://digminecraft.com/game_commands/locate_command.php) of Minecraft help an author to find a thing. It reads the files (`map_read.c`) and needs no game.
 - Tests: `test_map_places` (new, other, no building, and each thing that is in the way), `test_mod_build` (what a client gets), `test_mod_resolve` (`if`). The scene is `tools/smoke/buildings.txt`, with `examples/locations`.
 - Not built: a building at another height, a building that changes in a round, a street, a crossing and the ground pieces from a record, and the role and the label of a building as keys. A building file and a city file can have a role and a label already.
+
+The teams (built 2026-12-29, first part of step 4b, the owner approved the names in a table). `team_records.c` has the keys, and `teams.c` has the teams in the game:
+
+- The five companies are records of the game (`game_records.c`), as the bar and the hospital are. A patch gives a company another name, color, base or phone number, and `base=none` takes it away. A new record is a new team.
+- There is room for 256 teams, one for each player (owner, 2026-12-29). The game block of the original has room for 32 records and 8 stocks, so the native build keeps the records and the stocks in tables of its own. `TEAM_FIELD` and `TEAM_STOCK` in `logic.h` are the one way to them.
+- A base is a place with a name, as the place of a shop is: a building of the map, a new building, or a location with no building. The room to join, the places of the vehicles and the start of the players are places too, so the team has no fixed name in the code.
+- **Minecraft** has [`/team`](https://minecraft.wiki/w/Commands/team) with a display name, a color and options for a team. **Lyra** of Unreal keeps [the look of a team](https://x157.github.io/UE5/LyraStarterGame/Teams/LyraTeamDisplayAsset) in an asset, apart from its number. **DarkRP** has [jobs](https://darkrp.miraheze.org/wiki/DarkRP:CustomJobFields) with a color, a limit of players and a rule for who can join. `title`, `color`, `max_players` and `join_rule` are these ideas.
+- `join_rule=manager` is the rule of the game: the first player opens the company, and then the manager must be there. A manager exists with each rule, because the phones need one.
+- A team with `shares=no` has only its account. It sells no shares and gets no mission of the game.
+- A client gets the title, the color, the base, the phone number and `shares`. The rules stay on the server.
+- A base is one building. When two buildings have the name, the first one of the list is the base.
+- Not built: the packet for the teams, so a player in a team with a number above 62 has no team on the screen of a client, and a client of a server does not see the price of new shares and the circle of a base with no building. The lists of the screen show the five companies. The keys `icon` and `short_title` come with these screens. A round plays with the first three companies until `type=mode`. The missions of the mods are the second part of step 4b.
+- Tests: `test_map_places`, `test_mod_build`, and each key in `test_key_use`. The scene is `tools/smoke/teams.txt`, with `examples/teams`.
 
 The status of a human (built 2026-12-27, the owner approved the names in a table). The records are in `status_records.c`, and `statuses.c` has the rules. A status is a change of a human for some time: poison, fire, adrenaline or a slower walk.
 

@@ -58,7 +58,7 @@ void deleteplayer(int player)
         playersellstock(player, p->stocks);
     if ((sr_game.gametype == 3 || sr_game.gametype == 4) && p->account != -1)
         sr_accounts[p->account].money = p->money;
-    for (team = 0; team < 5; ++team) {
+    for (team = 0; team < team_end(); ++team) {
         int *manager = (int *)TEAM_FIELD(team0_manager, team);
         if (*manager == player)
             *manager = -1;
@@ -115,12 +115,12 @@ void playersimulation(void)
         }
         if (p->account != -1) {
             if (sr_game.gametype == 4) {
-                sr_accounts[p->account].money = p->team < 0 || p->team > 4 ? p->money :
-                    (int)((double)g_market.stocks[p->team].price *
+                sr_accounts[p->account].money = !team_in_play(p->team) ? p->money :
+                    (int)((double)TEAM_STOCK(p->team)->price *
                           0.949999988079071 * p->stocks + p->money);
             } else if (sr_game.gametype == 3) {
                 sr_accounts[p->account].money = p->team == -1 ? p->money :
-                    (int)((double)g_market.stocks[p->team].price *
+                    (int)((double)TEAM_STOCK(p->team)->price *
                           0.9900000095367432 * p->stocks + p->money);
             }
         }

@@ -28,6 +28,7 @@
 #include "sr_os.h"
 #include "sr_server.h"
 #include "vectors.h"
+#include "logic.h"
 
 #define VOICE_SLOTS 8
 #define IDLE_LIMIT 0x4b0 /* ticks without a packet before a connection drops */
@@ -740,9 +741,9 @@ static void send_state(Connection *c, int conn)
     }
     pbitwrite((const uint32_t *)&sr_game.timer, 16);
     pbitwrite((const uint32_t *)&sr_game_world.clock, 30);
-    pbitwrite((const uint32_t *)&sr_game.team0_members, 6);
-    pbitwrite((const uint32_t *)&sr_game.team1_members, 6);
-    pbitwrite((const uint32_t *)&sr_game.team2_members, 6);
+    pbitwrite((const uint32_t *)TEAM_FIELD(team0_members, 0), 6);
+    pbitwrite((const uint32_t *)TEAM_FIELD(team0_members, 1), 6);
+    pbitwrite((const uint32_t *)TEAM_FIELD(team0_members, 2), 6);
     pbitwrite((const uint32_t *)&p, 8);
     pbitwrite((const uint32_t *)&pl->human_id, 10);
     if (p != -1 && pl->human_id != -1) {

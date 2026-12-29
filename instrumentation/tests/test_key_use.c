@@ -36,6 +36,7 @@
 #include "bonds.h"
 #include "prop_mods.h"
 #include "props.h"
+#include "team_records.h"
 #include "vehicle_mods.h"
 
 void x87_init(void);
@@ -69,6 +70,7 @@ typedef struct Row {
 #define CHEST BOX "container.slots=4\n"
 #define PICTURE "texture=one\n"
 #define PIECE "model=one\n"
+#define TEAM "base=bar\n"
 #define HEAL "action=heal\namount=5\n"
 #define HURT "action=damage\ndamage=5\n"
 #define LOCATION "location=bar\n"
@@ -347,6 +349,16 @@ static const Row rows[] = {
     {"spawn_point", "radius", "location=bar\n", "", "radius=9\n"},
     {"spawn_point", "weight", "location=bar\n", "", "weight=9\n"},
     {"spawn_point", "player_start", "location=bar\n", "", "player_start=yes\n"},
+    {"team", "title", TEAM, "", "title=The Police\n"},
+    {"team", "color", TEAM, "", "color=0, 0, 1\n"},
+    {"team", "base", "", "base=bar\n", "base=pub\n"},
+    {"team", "join_location", TEAM, "", "join_location=pub\n"},
+    {"team", "vehicle_spawn", TEAM, "", "vehicle_spawn=pub\n"},
+    {"team", "player_spawn", TEAM, "", "player_spawn=pub\n"},
+    {"team", "phone_number", TEAM, "", "phone_number=1912\n"},
+    {"team", "shares", TEAM, "", "shares=no\n"},
+    {"team", "join_rule", TEAM, "", "join_rule=open\n"},
+    {"team", "max_players", TEAM, "", "max_players=9\n"},
     {"placement", "location", "entity=soap\n", "location=bar\n", "location=pub\n"},
     {"placement", "position", "entity=soap\n", "position=8, 9\n", "position=8, 1, 9\n"},
     {"placement", "heading", SOAP, "", "heading=45\n"},
@@ -719,6 +731,8 @@ static int take(Picture *p, const char *type, const char *common, const char *mo
         count = take_record(p, &mod_type_spawn_point);
     } else if (strcmp(type, "placement") == 0) {
         count = take_record(p, &mod_type_placement);
+    } else if (strcmp(type, "team") == 0) {
+        count = take_record(p, &mod_type_team);
     }
     return count == 1;
 }

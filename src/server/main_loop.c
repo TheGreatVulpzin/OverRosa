@@ -193,7 +193,7 @@ void __cdecl sr_dedicatedserverloop(void)
     }
     setupgame();
     for (i = 0; i < 4; i++)
-        sr_market.stocks[i].price = 100.0f;
+        TEAM_STOCK(i)->price = 100.0f;
     for (i = 0; i < 256; i++)
         sr_players[i].active = 0;
     sr_game.gametype = sr_option.gametype;

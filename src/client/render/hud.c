@@ -13,6 +13,7 @@
 #include "render/scope.h"
 #include "render/text.h"
 #include "sr_runtime.h"
+#include "logic.h"
 #include "textures/opengl.h"
 #include "vectors.h"
 #include "gun_rules.h"
@@ -98,8 +99,8 @@ static void draw_phone(const Item *phone)
         phone_help("1111 - Goldmen", 416.0f);
         phone_help("2222 - Monsota", 432.0f);
         phone_help("3333 - OXS", 448.0f);
-        drawtext("4444 - /s", 512.0f, 464.0f, 16.0f, HELP_FLAGS, 1.0f, 1.0f, 1.0f, 1.0f, sr_data_teamname[3]);
-        drawtext("5555 - /s", 512.0f, 480.0f, 16.0f, HELP_FLAGS, 1.0f, 1.0f, 1.0f, 1.0f, sr_data_teamname[4]);
+        drawtext("4444 - /s", 512.0f, 464.0f, 16.0f, HELP_FLAGS, 1.0f, 1.0f, 1.0f, 1.0f, team_title(3));
+        drawtext("5555 - /s", 512.0f, 480.0f, 16.0f, HELP_FLAGS, 1.0f, 1.0f, 1.0f, 1.0f, team_title(4));
         row = 496.0f;
     }
     if (phone->call_state == PHONE_RING) {

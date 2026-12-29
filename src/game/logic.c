@@ -75,7 +75,7 @@ void logic_player(int player)
         }
         return;
     }
-    if (p->team < 5 && pointinsidebase(&h->pos.x, p->team, 0)) {
+    if (team_in_play(p->team) && pointinsidebase(&h->pos.x, p->team, 0)) {
         if (!p->menu)
             p->menu = 3;
     } else {
@@ -176,6 +176,11 @@ int logic_createcar(int type, int team, int color)
     TeamCarSpot *spots;
     if (team == -1)
         return -1;
+#ifdef SR_OVERROSA_TABLES
+    i = team_new_vehicle(team, type, color);
+    if (i != TEAM_NO_PLACES)
+        return i;
+#endif
     count = *(int *)TEAM_FIELD(team0_num_car_spots, team);
     spots = (TeamCarSpot *)TEAM_FIELD(team0_car_spots, team);
     for (i = 0; i < count; ++i)
@@ -202,8 +207,8 @@ static void close_team_phone(int item)
 void logic_setteammanager(int team, int player)
 {
     int *manager = (int *)TEAM_FIELD(team0_manager, team);
-    uint32_t first = ((uint32_t)team + 1) * 0x457u;
-    uint32_t second = (uint32_t)team * 0x457u + 0x458u;
+    uint32_t first = (uint32_t)team_phone(team);
+    uint32_t second = first + 1;
     int item, a, b;
     float angle;
     vec3 pos, rot[3];
@@ -237,7 +242,7 @@ void logic_setteammanager(int team, int player)
         createevent_updateiteminfo(b);
     }
     *manager = player;
-    sprintf(g_manager_msg, "%s is now manager of %s", sr_players[player].name, g_teamname[team]);
+    snprintf(g_manager_msg, sizeof g_manager_msg, "%s is now manager of %s", sr_players[player].name, team_title(team));
     sr_createevent_message(0, g_manager_msg, -1, 0);
 }
 
@@ -319,7 +324,7 @@ static void bank_action(int player, int value, int own)
 {
     Player *p = &sr_players[player];
     Human *h = &sr_humans[p->human_id];
-    int *balance = own ? &p->money : &g_market.stocks[p->team].stake;
+    int *balance = own ? &p->money : &TEAM_STOCK(p->team)->stake;
     if ((uint32_t)(value - 1) < 6) {
         int bill = g_dollarbillvalue[value];
         int previous = *balance;
@@ -557,7 +562,7 @@ void logic_playeractions(int player)
                     if (value == 16)
                         p->menu = 3;
                 } else if (id == 11) {
-                    if (p->team >= 0 && p->team < 5)
+                    if (team_in_play(p->team))
                         bank_action(player, value, 0);
                 } else if (id == 12) {
                     bank_action(player, value, 1);
@@ -611,12 +616,12 @@ void logicsimulation(void)
                 logic_player(i);
             }
         }
-    for (k = 0; k < 8; ++k)
+    for (k = 0; k < team_end(); ++k)
         *(int *)TEAM_FIELD(team0_members, k) = 0;
     for (i = 0; i < 256; ++i) {
         Player *p = &sr_players[i];
         if (p->active) {
-            if (p->team >= 0 && p->team < 5 && p->human_id != -1)
+            if (team_in_play(p->team) && p->human_id != -1)
                 ++*(int *)TEAM_FIELD(team0_members, p->team);
             if (p->chat_block > 0)
                 --p->chat_block;

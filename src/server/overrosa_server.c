@@ -30,6 +30,7 @@
 #include "sr_runtime.h"
 #include "server.h"
 #include "vectors.h"
+#include "teams.h"
 
 #define MODS_FOLDER "overrosa\\mods"
 #define MOTD_FILE "overrosa\\motd.txt"
@@ -866,6 +867,9 @@ void overrosa_server_prepare_world(void)
         actions_set_output(&output);
     }
     map_places_reload();
+    i = teams_reload();
+    if (i > 0)
+        sv_log("OverRosa: the mods add %d teams.", i);
     i = actions_reload();
     if (i > 0)
         sv_log("OverRosa: the mods add %d actions.", i);

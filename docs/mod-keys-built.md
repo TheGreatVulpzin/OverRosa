@@ -385,6 +385,23 @@ A thing that stands on the map.
 | `respawn_time` | a time from 17ms to 1d |  | server | How long after the thing is gone a new one comes. With no key it comes back with a new round |
 | `max_count` | a whole number from 1 to 100 | 1 | server | How many of the things from this place can be in the world. Above 1 a new one also comes when a player took the last one away |
 
+## type=team
+
+A company, or another team that a player can join.
+
+| Key | Value | Standard | Side | What it does |
+| --- | --- | --- | --- | --- |
+| `title` | 1 to 31 printable ASCII characters |  | both | The name that the players see. With no key it is the name of the section |
+| `color` | three numbers x, y, z from 0 to 1 | 1, 1, 1 | both | The color of the team: red, green, blue |
+| `base` | places such as overrosa:bar1@169,82, restaurant or restaurant.counter | needed | both | The base: a building or a location. With none the team has no base, and nobody can join it |
+| `join_location` | places such as overrosa:bar1@169,82, restaurant or restaurant.counter |  | server | Where a player with no team joins. With no key it is the room area1 of the base, or the whole base |
+| `vehicle_spawn` | places such as overrosa:bar1@169,82, restaurant or restaurant.counter |  | server | Where the vehicles of the team appear. With no key they are the places of a base of the game |
+| `player_spawn` | places such as overrosa:bar1@169,82, restaurant or restaurant.counter |  | server | Where the players of the team start a round. With no key it is the room where they join |
+| `phone_number` | a whole number from 1000 to 9998 |  | both | The number of the first phone of the team. The second one has the next number. With no key the game gives a free number |
+| `shares` | yes or no | yes | both | The team is a company with shares. With no it has only its account |
+| `join_rule` | manager, open or closed | manager | server | Who can join at the place: the first player and then only with the manager there (manager), each player (open), or nobody (closed) |
+| `max_players` | a whole number from 1 to 256 |  | server | How many players the team takes. With no key there is no limit |
+
 ## The names of the game
 
 - model: `overrosa:casing`, `overrosa:debris`, `overrosa:ak47`, `overrosa:ak47_magazine`, `overrosa:m16`, `overrosa:m16_magazine`, `overrosa:magnum`, `overrosa:45_bullets`, `overrosa:mp5`, `overrosa:mp5_magazine`, `overrosa:uzi`, `overrosa:uzi_magazine`, `overrosa:9mm`, `overrosa:9mm_magazine`, `overrosa:bandage`, `overrosa:briefcase`, `overrosa:open_briefcase`, `overrosa:cash`, `overrosa:cash_2`, `overrosa:black_disk`, `overrosa:green_disk`, `overrosa:blue_disk`, `overrosa:white_disk`, `overrosa:gold_disk`, `overrosa:red_disk`, `overrosa:cell_phone`, `overrosa:key`, `overrosa:door`, `overrosa:newspaper`
@@ -396,3 +413,4 @@ A thing that stands on the map.
 - shop: `overrosa:guns`, `overrosa:cars`, `overrosa:clothes`
 - location: `overrosa:guns`, `overrosa:cars`, `overrosa:clothes`, `overrosa:bank`, `overrosa:hospital`, `overrosa:office`, `overrosa:bar`
 - spawn_point: `overrosa:world_start`
+- team: `overrosa:goldmen`, `overrosa:monsota`, `overrosa:oxs`, `overrosa:nexaco`, `overrosa:pentacom`

@@ -24,6 +24,7 @@
 #include "item_mounts.h"
 #include "item_parts.h"
 #include "items.h"
+#include "logic.h"
 #include "props.h"
 #include "sr_runtime.h"
 #include "sr_server.h"
@@ -111,7 +112,7 @@ static void reach(Human *hu, const Keys *k)
     }
     player = hu->player_id == -1 ? 0 : hu->player_id;
     team = sr_players[player].team;
-    if (sr_game.state == 2 && team >= 0 && team < 5 && pointinsidebase(&hu->pos.x, team, 4.0f)) {
+    if (sr_game.state == 2 && team_in_play(team) && pointinsidebase(&hu->pos.x, team, 4.0f)) {
         if (((uint32_t)g_blocklist.base_door_first | 0x80000000u) <= link &&
             link <= ((uint32_t)g_blocklist.base_door_last | 0x80000000u))
             sr_createevent_updatedoor(team, 0);

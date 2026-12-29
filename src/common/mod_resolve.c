@@ -368,7 +368,7 @@ static int none_clears(const ModKey *row)
 {
     return is_number(row) || row->kind == MOD_KEY_VEC3 || row->kind == MOD_KEY_POINT ||
            ((row->kind == MOD_KEY_TEXT || row->kind == MOD_KEY_FILE) && (row->flags & MOD_KEY_HIDE) == 0) ||
-           (row->kind == MOD_KEY_CUSTOM && row->target == MOD_TARGET_NONE);
+           (row->kind == MOD_KEY_CUSTOM && row->target == MOD_TARGET_NONE && (row->flags & MOD_KEY_HIDE) == 0);
 }
 
 /* The same for the key of a section. A change follows the rule of the key that it changes. */

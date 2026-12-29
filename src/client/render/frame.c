@@ -28,6 +28,7 @@
 #include "setup/timers.h"
 #include "sr_math.h"
 #include "sr_runtime.h"
+#include "logic.h"
 #include "textures/opengl.h"
 #include "util.h"
 #include "vectors.h"
@@ -290,8 +291,8 @@ static void draw_debug_boxes(void)
                             sr_data_body[bone].half_size.y, sr_data_body[bone].half_size.z);
     }
     for (i = 0; i < NUM_TEAMS; ++i) {
-        debug_renderboundingbox(&game->teams[i].base_min.x, &game->teams[i].base_max.x);
-        debug_renderboundingbox(&game->teams[i].safe_min.x, &game->teams[i].safe_max.x);
+        debug_renderboundingbox(&((const vec3 *)TEAM_FIELD(team0_base_min, i))->x, &((const vec3 *)TEAM_FIELD(team0_base_max, i))->x);
+        debug_renderboundingbox(&((const vec3 *)TEAM_FIELD(team0_safe_min, i))->x, &((const vec3 *)TEAM_FIELD(team0_safe_max, i))->x);
     }
 }
 

@@ -21,7 +21,7 @@
 static void split_stock(int team, int shares)
 {
     int i;
-    Stock *stock = &g_market.stocks[team];
+    Stock *stock = TEAM_STOCK(team);
 
     stock->shares = shares * 5;
     stock->price = (float)((double)stock->price * 0.20000000298023224);
@@ -39,7 +39,7 @@ void economysimulation(void)
     int team, i, slot, j;
 
     for (team = 0; team < 3; ++team) {
-        Stock *stock = &g_market.stocks[team];
+        Stock *stock = TEAM_STOCK(team);
         int cash = *(int *)TEAM_FIELD(team0_cash, team);
         float growth = (float)((double)cash / 100.0 - 0.5);
         for (i = 0; i < 256; ++i) {
@@ -72,7 +72,7 @@ void economysimulation(void)
         for (i = 0; i < 256; ++i) {
             Player *player = &sr_players[i];
             if (player->active && player->ready > 0 && player->team == team) {
-                double value = (double)g_market.stocks[player->team].price *
+                double value = (double)TEAM_STOCK(player->team)->price *
                                player->stocks + player->money;
                 if ((double)best < value) {
                     best = (int)value;
@@ -311,9 +311,9 @@ void playerbuystock(int i, int n)
     Stock *stock;
     int shares;
     double cost;
-    if (player->team == -1)
+    if (player->team == -1 || !team_has_shares(player->team))
         return;
-    stock = &g_market.stocks[player->team];
+    stock = TEAM_STOCK(player->team);
     shares = stock->shares;
     if (shares < 100000) {
         if (shares + n > 99999)
@@ -337,7 +337,7 @@ void playersellstock(int i, int n)
     int j;
     if (player->team == -1 || n > player->stocks)
         return;
-    stock = &g_market.stocks[player->team];
+    stock = TEAM_STOCK(player->team);
     price = stock->price;
     for (j = 0; j < 16; ++j) {
         Mission *mission = &team_missions(player->team)[j];
@@ -385,8 +385,8 @@ void playerdeathtax(uint32_t i)
     over = player->money - 10000;
     if (over > 0)
         player->money -= (int)((double)over * 0.05000000074505806);
-    if (player->team != -1 && player->team < 5) {
-        Stock *stock = &g_market.stocks[player->team];
+    if (team_has_shares(player->team)) {
+        Stock *stock = TEAM_STOCK(player->team);
         int n = (int)(((double)player->stocks * stock->price - 0.0) / stock->price);
         if (n > 0) {
             n /= 10;
@@ -423,7 +423,7 @@ void playerteamkilltax(int i, int damage)
         take = 0;
     player->money -= take;
     if (player->team != -1) {
-        Stock *stock = &g_market.stocks[player->team];
+        Stock *stock = TEAM_STOCK(player->team);
         float x = (float)((double)t / 100.0);
         int n;
         fraction = (float)((double)x * 0.05000000074505806);
@@ -443,19 +443,20 @@ void playerteamkilltax(int i, int damage)
 
 void logic_addteamcash(int team, int amount)
 {
-    Stock *stock = &g_market.stocks[team];
+    Stock *stock = TEAM_STOCK(team);
     int shares = stock->shares;
     int members = *(int *)TEAM_FIELD(team0_members, team);
     int per = amount;
     int i;
-    if (shares > 0)
+    const int divides = team_has_shares(team) && shares > 0;
+    if (divides)
         stock->price = (float)((double)amount / shares + stock->price);
     if (members > 0)
         per = amount / members;
     for (i = 0; i < 256; ++i) {
         Player *player = &sr_players[i];
         if (player->active && player->team == team) {
-            float fraction = (float)(1.0 - (double)player->stocks / shares);
+            float fraction = divides ? (float)(1.0 - (double)player->stocks / shares) : 1.0f;
             if (fraction < 0.0f)
                 fraction = 0.0f;
             else if (fraction > 1.0f)
@@ -473,8 +474,8 @@ void logic_teammissioncomplete(int team, int m)
 {
     int id = team_missions(team)[m].scenario;
     int t, j, i;
-    for (t = 0; t < 5; ++t) {
-        Stock *stock = &g_market.stocks[t];
+    for (t = 0; t < team_end(); ++t) {
+        Stock *stock = TEAM_STOCK(t);
         for (j = 0; j < 16; ++j) {
             Mission *mission = &team_missions(t)[j];
             if (!mission->active || mission->scenario != id)
@@ -511,8 +512,8 @@ void logic_teammissioncomplete(int team, int m)
             sr_createevent_updatemission(t, j);
         }
     }
-    for (t = 0; t < 5; ++t) {
-        Stock *stock = &g_market.stocks[t];
+    for (t = 0; t < team_end(); ++t) {
+        Stock *stock = TEAM_STOCK(t);
         if (stock->price < 10.0f)
             stock->price = 10.0f;
         if (stock->price > 500.0)
@@ -524,8 +525,8 @@ void logic_teammissioncomplete(int team, int m)
 void scenario_setmissioninactive(int id)
 {
     int t, j;
-    for (t = 0; t < 5; ++t) {
-        Stock *stock = &g_market.stocks[t];
+    for (t = 0; t < team_end(); ++t) {
+        Stock *stock = TEAM_STOCK(t);
         for (j = 0; j < 16; ++j) {
             Mission *mission = &team_missions(t)[j];
             if (!mission->active || mission->scenario != id)
