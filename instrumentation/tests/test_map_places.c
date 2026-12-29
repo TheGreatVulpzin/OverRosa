@@ -1,4 +1,4 @@
-/* The zones, the spawn points and the placements in the game (src/game/map_places.h, zones.h, spawn_points.h, placements.h). The world has no map, so
+/* The locations, the spawn points and the placements in the game (src/game/map_places.h, locations.h, spawn_points.h, placements.h). The world has no map, so
  * the test tells the buildings itself, and a vehicle finds no ground. */
 #include <direct.h>
 #include <math.h>
@@ -12,7 +12,10 @@
 #include "actions.h"
 #include "assets.h"
 #include "block_mesh.h"
+#include "building_roles.h"
+#include "buildings.h"
 #include "bullets.h"
+#include "city.h"
 #include "city_chunks.h"
 #include "effect_mods.h"
 #include "gun_rules.h"
@@ -20,7 +23,10 @@
 #include "item_containers.h"
 #include "item_mods.h"
 #include "items.h"
+#include "locations.h"
+#include "map_buildings.h"
 #include "map_places.h"
+#include "map_read.h"
 #include "object_types.h"
 #include "objects.h"
 #include "placements.h"
@@ -32,7 +38,6 @@
 #include "statuses.h"
 #include "vectors.h"
 #include "vehicle_mods.h"
-#include "zones.h"
 
 void x87_init(void);
 int sv_record_memory_init(void);
@@ -109,9 +114,9 @@ static void add_buildings(void)
 {
     static const BuildingAnchor points[2] = {{"counter", 0, {0.5f, 0.25f, 1.5f}, 0}, {"area3", 0, {1.0f, 0.0f, 1.0f}, 0}};
     BuildingArea areas[MAP_AREAS];
-    MapBuilding diner = {"diner", "restaurant", "", 70, 10, 3, 5, 2, 1, points, 2, areas};
-    const MapBuilding bar = {"bar1", "", "", 10, 10, 5, 3, 1, 0, NULL, 0, NULL};
-    const MapBuilding clinic = {"clinic", "st_mary", "hospital", 30, 10, 5, 3, 1, 0, NULL, 0, areas};
+    MapBuilding diner = {"diner", "restaurant", "", 70, 10, 3, 5, 2, 1, points, 2, areas, -1, NULL, 0, 0};
+    const MapBuilding bar = {"bar1", "", "", 10, 10, 5, 3, 1, 0, NULL, 0, NULL, -1, NULL, 0, 0};
+    const MapBuilding clinic = {"clinic", "st_mary", "hospital", 30, 10, 5, 3, 1, 0, NULL, 0, areas, -1, NULL, 0, 0};
 
     memset(areas, 0, sizeof areas);
     areas[0].x = 1;
@@ -136,7 +141,7 @@ static void reload(void)
     map_places_reload();
     actions_reload();
     shops_reload();
-    zones_reload();
+    locations_reload();
     placements_reload();
 }
 
@@ -158,7 +163,7 @@ static void start(void)
         sr_humans[i].health = 100;
         sr_humans[i].vehicle_id = -1;
         sr_humans[i].pos = (vec3){-500.0f, HIP, -500.0f - 10.0f * (float)i};
-        zones_human_created(i);
+        locations_human_created(i);
     }
     warnings = messages = 0;
 }
@@ -178,7 +183,7 @@ static void ticks(int count)
 
     for (i = 0; i < count; i++) {
         actions_tick();
-        zones_tick();
+        locations_tick();
         placements_tick();
         statuses_tick();
         sr_data_numofevents = 0;
@@ -218,29 +223,200 @@ static int find(MapPlaceList *list, const char *location)
     return map_places_find(list, "act", location);
 }
 
+/* ---- the city with buildings of files ---- */
+
+/* A file with a wall in the last corner, so it has this size. */
+static void write_building(const char *name, int size_x, int size_z, int floors)
+{
+    memset(&sr_data_building, 0, sizeof sr_data_building);
+    snprintf(sr_data_building.name, sizeof sr_data_building.name, "%s", name);
+    sr_data_building.size_x = size_x;
+    sr_data_building.size_z = size_z;
+    sr_data_building.floors = floors;
+    sr_data_building.cells[((floors - 1) * 64 + size_z - 1) * 64 + size_x - 1].outer = 0x40000000u;
+    building_save(name);
+}
+
+static void add_to_city(const char *name, int x, int z, int turns)
+{
+    LevelBuilding *b = &sr_data_level_editor.buildings[sr_data_level_editor.num_buildings++];
+
+    memset(b, 0, sizeof *b);
+    snprintf(b->name, sizeof b->name, "%s", name);
+    b->x = x;
+    b->z = z;
+    b->turns = turns;
+}
+
+static void make_city(void)
+{
+    static const struct {
+        const char *name;
+        int size_x, size_z, floors;
+    } files[] = {{"factory", 4, 3, 2}, {"office1", 5, 3, 1}, {"aoffice1", 5, 5, 2}, {"base1", 6, 6, 1}, {"hut", 2, 3, 1}, {"tower", 7, 7, 20}, {"high", 2, 2, 60}};
+    size_t i;
+
+    sr_data_file_read = (SrFileTransfer)fread;
+    sr_data_file_write = (SrFileTransfer)fwrite;
+    _mkdir("data");
+    _mkdir("data/building");
+    for (i = 0; i < sizeof files / sizeof files[0]; i++)
+        write_building(files[i].name, files[i].size_x, files[i].size_z, files[i].floors);
+    sr_data_level_editor.num_buildings = 0;
+    add_to_city("factory", 100, 20, 1);
+    add_to_city("office1", 200, 20, 0);
+    add_to_city("aoffice1", 300, 20, 2);
+    add_to_city("base1", 20, 200, 0);
+    add_to_city("office1", 220, 20, 0);
+    sr_data_city.num_intersections = 0;
+    sr_data_city.num_roads = 0;
+    city_addintersection(50, 5, 50);
+    city_addintersection(90, 5, 50);
+    city_addintersection(50, 5, 90);
+    addcitystreet(0, 1, 3, 3, "Main");
+    addcitystreet(0, 2, 3, 3, "Side");
+}
+
+/* The part of createlevel that places the buildings, with no walls. */
+static int build_city(const char *text)
+{
+    int i, k, count;
+
+    write_file("overrosa/mods/act/content/all.ini", text);
+    start();
+    reload();
+    warnings = 0;
+    map_places_clear();
+    count = map_buildings_plan();
+    for (i = 0; i < count; i++) {
+        const PlannedBuilding *b = map_buildings_at(i);
+        BuildingRole room;
+        const BuildingRole *role;
+
+        if (b->gone) {
+            map_buildings_placed(b, NULL, NULL, 9);
+            continue;
+        }
+        building_load(b->name, 0);
+        building_setupbuild();
+        for (k = b->turns; k > 0; k--)
+            building_rotatefloorplan();
+        role = map_buildings_role(b, building_loaded_chunks(), &room);
+        map_buildings_placed(b, building_loaded_chunks(), role, map_buildings_kind(b, role));
+    }
+    map_places_level_changed();
+    return count;
+}
+
+static int is_at(int number, const char *name, int x, int z, int turns)
+{
+    const PlannedBuilding *b = map_buildings_at(number);
+
+    return !b->gone && strcmp(b->name, name) == 0 && b->x == x && b->z == z && b->turns == turns;
+}
+
+static int kind_of(int number)
+{
+    BuildingChunks none;
+    BuildingRole room;
+
+    memset(&none, 0, sizeof none);
+    return map_buildings_kind(map_buildings_at(number), map_buildings_role(map_buildings_at(number), &none, &room));
+}
+
 /* ---- the tests ---- */
+
+#define PLACE "type=location\n"
+
+static void test_new_buildings(void)
+{
+    MapPlaceList list = {0};
+
+    make_city();
+    check("a city with no change", build_city("[a]\n" PLACE "location=office1\n") == 5 && is_at(0, "factory", 100, 20, 1) && is_at(3, "base1", 20, 200, 0));
+    check("the kinds of the game", kind_of(0) == 9 && kind_of(2) == 10 && kind_of(3) == 0);
+
+    check("a new building", build_city("[corner]\n" PLACE "position=724, 366\nbuilding=hut\nallow_weapons=no\n") == 6 && is_at(5, "hut", 180, 90, 0) && warnings == 0);
+    check("the location is the building", find(&list, "corner") == 1 && is_near(list.items[0].width, 8.0f) && is_near(list.items[0].depth, 12.0f) &&
+                                              is_near(list.items[0].pos.x, 724.0f) && is_near(list.items[0].pos.z, 366.0f));
+    check("the name of the file leads to it", find(&list, "act:hut") == 1);
+    stand(0, 725.0f, 362.0f);
+    check("the rules count in the new building", !locations_allow_weapons(0) && locations_allow_weapons(1));
+
+    check("a new building turns", build_city("[corner]\n" PLACE "position=724, 366\nheading=-90\nbuilding=hut\n") == 6 && is_at(5, "hut", 180, 91, 3));
+    check("a place next to a building", build_city("[side]\n" PLACE "location=factory\nposition=40, 0\nbuilding=hut\n") == 6 && is_at(5, "hut", 100, 31, 1));
+    check("a place at each building", build_city("[side]\n" PLACE "location=office1\nposition=0, 40\nbuilding=hut\n") == 7);
+    check("a second base is only walls", build_city("[b]\n" PLACE "position=1600, 1600\nbuilding=overrosa:base1\n") == 6 && kind_of(5) == 9 && kind_of(3) == 0);
+
+    check("a street is in the way", build_city("[b]\n" PLACE "position=280, 204\nbuilding=hut\n") == 5 && warnings == 1 &&
+                                        strcmp(last_warning, "act: [b] building: \"hut\" (8 x 12 m) does not fit at 280, 204, a street is in the way") == 0);
+    check("a crossing is in the way", build_city("[b]\n" PLACE "position=192, 200\nbuilding=hut\n") == 5 && strstr(last_warning, "a street") != NULL);
+    check("a place next to the street is free", build_city("[b]\n" PLACE "position=280, 218\nbuilding=hut\n") == 6 && warnings == 0);
+    check("a building is in the way", build_city("[b]\n" PLACE "position=804, 84\nbuilding=hut\n") == 5 && strstr(last_warning, "office1 is in the way") != NULL);
+    check("the canal is in the way", build_city("[b]\n" PLACE "position=804, 580\nbuilding=hut\n") == 5 && strstr(last_warning, "the canal is in the way") != NULL);
+    check("the edge of the map", build_city("[b]\n" PLACE "position=-40, 900\nbuilding=hut\n") == 5 && strstr(last_warning, "the edge of the map") != NULL);
+    check("a building that is too high", build_city("[b]\n" PLACE "position=804, 900\nbuilding=high\n") == 5 && strstr(last_warning, "the edge of the map") != NULL);
+    check("a file that is not there", build_city("[b]\n" PLACE "position=804, 900\nbuilding=shed\n") == 5 &&
+                                          strcmp(last_warning, "act: [b] building: building \"shed\" not found, expected data/building/shed.sbb") == 0);
+    check("two new buildings at one place", build_city("[a]\n" PLACE "position=804, 900\nbuilding=hut\n[b]\n" PLACE "position=804, 900\nbuilding=hut\n") == 6 && warnings == 1);
+    map_places_free(&list);
+}
+
+static void test_changed_buildings(void)
+{
+    MapPlaceList list = {0};
+
+    make_city();
+    check("another building in the same place", build_city("[big]\n" PLACE "location=overrosa:aoffice1@300,20\nbuilding=tower\n") == 5 && is_at(2, "tower", 299, 19, 2) &&
+                                                    warnings == 0 && kind_of(2) == 10);
+    check("the old name leads to it", find(&list, "overrosa:aoffice1@300,20") == 1 && is_near(list.items[0].width, 28.0f));
+    check("the new name, the kind and the location too", find(&list, "tower") == 1 && find(&list, "overrosa:office") == 1 && find(&list, "big") == 1);
+    check("one of two", build_city("[big]\n" PLACE "location=office1@220,20\nheading=90\nbuilding=hut\n") == 5 && is_at(1, "office1", 200, 20, 0) &&
+                            is_at(4, "hut", 221, 21, 1));
+    check("each building with the name", build_city("[big]\n" PLACE "location=office1\nbuilding=hut\n") == 5 && is_at(1, "hut", 202, 20, 0) && is_at(4, "hut", 222, 20, 0));
+    check("a location of the game", build_city("[big]\n" PLACE "location=overrosa:office\nbuilding=hut\n") == 5 && is_at(2, "hut", 302, 21, 2));
+    check("a building that is too large stays out", build_city("[big]\n" PLACE "location=office1@220,20\nbuilding=tower\n[wall]\n" PLACE "position=868, 84\nbuilding=hut\n") == 6 &&
+                                                        is_at(4, "tower", 219, 18, 0) && strstr(last_warning, "tower is in the way") == NULL);
+    check("the base stays a base", build_city("[hq]\n" PLACE "location=base1\nbuilding=tower\n") == 5 && is_at(3, "tower", 20, 200, 0) && kind_of(3) == 0);
+    check("a location of the mod is no building", build_city("[a]\n" PLACE "location=office1\n[b]\n" PLACE "location=a\nbuilding=hut\n") == 5 && warnings == 1 &&
+                                                      strcmp(last_warning, "act: [b] location: no such building on this map, the building does not enter") == 0);
+
+    check("a building goes away", build_city("[park]\n" PLACE "location=factory\nbuilding=none\nallow_weapons=no\n") == 5 && map_buildings_at(0)->gone && warnings == 0);
+    check("its name leads to nothing, and the location to the empty place", find(&list, "overrosa:factory") == 0 && find(&list, "park") == 1 &&
+                                                                                 is_near(list.items[0].width, 16.0f) && is_near(list.items[0].pos.x, 406.0f));
+    stand(0, 406.0f, 88.0f);
+    check("the rules count in the empty place", !locations_allow_weapons(0));
+    check("the empty place is free", build_city("[park]\n" PLACE "location=factory\nbuilding=none\n[b]\n" PLACE "position=406, 88\nbuilding=hut\n") == 6 && warnings == 0);
+    check("a base cannot go away", build_city("[b]\n" PLACE "location=base1\nbuilding=none\n") == 5 && !map_buildings_at(3)->gone && warnings == 1);
+    check("the last change counts", build_city("[a]\n" PLACE "location=factory\nbuilding=none\n[b]\n" PLACE "location=factory\nbuilding=hut\n") == 5 && is_at(0, "hut", 100, 21, 1) &&
+                                        strcmp(last_warning, "act: [b] building: location \"act:a\" changes the same building, only this one counts") == 0);
+    check("the city has no change after the mod", build_city("[a]\n" PLACE "location=factory\n") == 5 && is_at(0, "factory", 100, 20, 1));
+    sr_data_level_editor.num_buildings = 0;
+    sr_data_city.num_intersections = sr_data_city.num_roads = 0;
+    map_places_free(&list);
+}
 
 static void test_names(void)
 {
     MapPlaceList list = {0};
     const vec3 in_area = {71.0f * CELL + 0.5f, HIP, 40.5f}, next_to_it = {70.0f * CELL + 3.5f, HIP, 40.5f};
 
-    load("[kitchen]\ntype=zone\nlocation=restaurant.area1\n[yard]\ntype=zone\nposition=100, 30, 200\nsize=10, 3, 2\nheading=90\n"
-         "[ring]\ntype=zone\nposition=300, 300\nradius=5\n"
-         "[a]\ntype=zone\nlocation=b\n[b]\ntype=zone\nlocation=a, a, bar1\n[restaurant]\ntype=zone\nlocation=restaurant, bar1\nsize=1, 1, 1\n");
+    load("[kitchen]\ntype=location\nlocation=restaurant.area1\n[yard]\ntype=location\nposition=100, 30, 200\nsize=10, 3, 2\nheading=90\n"
+         "[ring]\ntype=location\nposition=300, 300\nradius=5\n"
+         "[a]\ntype=location\nlocation=b\n[b]\ntype=location\nlocation=a, a, bar1\n[restaurant]\ntype=location\nlocation=restaurant, bar1\nsize=1, 1, 1\n");
     check("a whole building", find(&list, "overrosa:bar1") == 1 && list.items[0].kind == MAP_PLACE_BOX && is_near(list.items[0].width, 20.0f) && is_near(list.items[0].height, 4.0f) &&
                                   is_near(list.items[0].pos.x, 50.0f) && is_near(list.items[0].pos.y, 24.0f));
     check("an area of a building", find(&list, "diner.area1") == 1 && map_place_has(&list.items[0], &in_area) && !map_place_has(&list.items[0], &next_to_it));
-    check("a zone gives a name to an area", find(&list, "kitchen") == 1 && map_place_has(&list.items[0], &in_area));
+    check("a location gives a name to an area", find(&list, "kitchen") == 1 && map_place_has(&list.items[0], &in_area));
     check("an area with a bad size is no place", find(&list, "diner.area2") == 0 && find(&list, "diner.area17") == 0 && find(&list, "diner.area9") == 0);
     check("a point can have the name of an area", find(&list, "diner.area3") == 1 && list.items[0].kind == MAP_PLACE_POINT);
-    check("the zone of a kind of building", find(&list, "overrosa:hospital") == 1 && find(&list, "overrosa:bar") == 1 && find(&list, "overrosa:guns") == 0);
+    check("the location of a kind of building", find(&list, "overrosa:hospital") == 1 && find(&list, "overrosa:bar") == 1 && find(&list, "overrosa:guns") == 0);
     check("the label and the kind of a building", find(&list, "st_mary") == 1 && find(&list, "hospital") == 1 && find(&list, "clinic@30,10") == 1 && find(&list, "clinic@31,10") == 0);
-    check("a zone with the name of a label", find(&list, "restaurant") == 2 && is_near(list.items[0].width, 1.0f));
-    check("zones that name each other", find(&list, "a") == 1 && find(&list, "b") == 1);
-    check("the box of a zone turns", find(&list, "yard") == 1 && map_place_has(&list.items[0], &(vec3){100.0f, 31.0f, 204.5f}) &&
+    check("a location with the name of a label", find(&list, "restaurant") == 2 && is_near(list.items[0].width, 1.0f));
+    check("locations that name each other", find(&list, "a") == 1 && find(&list, "b") == 1);
+    check("the box of a location turns", find(&list, "yard") == 1 && map_place_has(&list.items[0], &(vec3){100.0f, 31.0f, 204.5f}) &&
                                          !map_place_has(&list.items[0], &(vec3){104.5f, 31.0f, 200.0f}) && !map_place_has(&list.items[0], &(vec3){100.0f, 34.0f, 200.0f}));
-    check("a round zone", find(&list, "ring") == 1 && map_place_has(&list.items[0], &(vec3){303.0f, 90.0f, 303.0f}) && !map_place_has(&list.items[0], &(vec3){304.0f, 25.0f, 304.0f}));
+    check("a round location", find(&list, "ring") == 1 && map_place_has(&list.items[0], &(vec3){303.0f, 90.0f, 303.0f}) && !map_place_has(&list.items[0], &(vec3){304.0f, 25.0f, 304.0f}));
     map_places_free(&list);
 }
 
@@ -263,13 +439,13 @@ static void test_events(void)
 
     load("[soda]\ntype=item\n" THING "[crate]\ntype=prop\nmass=30\nsize=1, 1, 1\nmodel=overrosa:key\n"
          "[in]\ntype=action\naction=message\nmessage=in\n[out]\ntype=action\naction=message\nmessage=out\n"
-         "[bar]\ntype=zone\nlocation=overrosa:bar\nenter_action=in\nleave_action=out\n"
-         "[rich]\ntype=zone\nlocation=diner\ncondition=money>=2000\nenter_action=in\nleave_action=out\n"
-         "[goal]\ntype=zone\nposition=900, 900\nradius=5\ntriggered_by=all\nenter_action=in\nleave_action=out\n"
-         "[road]\ntype=zone\nposition=700, 700\nradius=5\ntriggered_by=driver\nenter_action=in\n"
-         "[belt]\ntype=zone\nposition=500, 500\nradius=5\ntriggered_by=item\nenter_action=in\nleave_action=out\n"
-         "[nowhere]\ntype=zone\nlocation=moon\nstatus=none\nenter_action=in\n");
-    check("the console tells of a zone with no place", warnings == 1 && strcmp(last_warning, "act: [nowhere] location: no such place on this map, the zone does nothing") == 0);
+         "[bar]\ntype=location\nlocation=overrosa:bar\nenter_action=in\nleave_action=out\n"
+         "[rich]\ntype=location\nlocation=diner\ncondition=money>=2000\nenter_action=in\nleave_action=out\n"
+         "[goal]\ntype=location\nposition=900, 900\nradius=5\ntriggered_by=all\nenter_action=in\nleave_action=out\n"
+         "[road]\ntype=location\nposition=700, 700\nradius=5\ntriggered_by=driver\nenter_action=in\n"
+         "[belt]\ntype=location\nposition=500, 500\nradius=5\ntriggered_by=item\nenter_action=in\nleave_action=out\n"
+         "[nowhere]\ntype=location\nlocation=moon\nstatus=none\nenter_action=in\n");
+    check("the console tells of a location with no place", warnings == 1 && strcmp(last_warning, "act: [nowhere] location: no such place on this map, the location does nothing") == 0);
     stand(0, 50.0f, 46.0f);
     check("a player comes in", was_told("in") && last_player == 0);
     ticks(20);
@@ -314,7 +490,7 @@ static void test_events(void)
     sr_humans[0].vehicle_id = -1;
     stand(0, 500.0f, 500.0f);
     stand(0, 0.0f, 0.0f);
-    check("a zone for items has no event of a player", messages == 0);
+    check("a location for items has no event of a player", messages == 0);
 }
 
 static void test_status(void)
@@ -322,18 +498,18 @@ static void test_status(void)
     int calm, wet;
 
     load("[calm]\ntype=status\nwalk_scale=0.5\n[wet]\ntype=status\nduration=2s\n"
-         "[a]\ntype=zone\nposition=100, 100\nradius=10\nstatus=calm\n[b]\ntype=zone\nposition=115, 100\nradius=10\nstatus=calm\nallow_weapons=no\n"
-         "[pool]\ntype=zone\nposition=300, 100\nradius=10\nstatus=wet\n");
+         "[a]\ntype=location\nposition=100, 100\nradius=10\nstatus=calm\n[b]\ntype=location\nposition=115, 100\nradius=10\nstatus=calm\nallow_weapons=no\n"
+         "[pool]\ntype=location\nposition=300, 100\nradius=10\nstatus=wet\n");
     calm = status_find("act", "calm");
     wet = status_find("act", "wet");
     stand(0, 100.0f, 100.0f);
-    check("the zone gives its status", human_has_status(0, calm) && !human_has_status(1, calm) && zones_allow_weapons(0));
+    check("the location gives its status", human_has_status(0, calm) && !human_has_status(1, calm) && locations_allow_weapons(0));
     stand(0, 107.0f, 100.0f);
-    check("two zones", human_has_status(0, calm) && !zones_allow_weapons(0) && zones_allow_weapons(1));
+    check("two locations", human_has_status(0, calm) && !locations_allow_weapons(0) && locations_allow_weapons(1));
     stand(0, 115.0f, 100.0f);
-    check("the other zone keeps the status", human_has_status(0, calm));
+    check("the other location keeps the status", human_has_status(0, calm));
     stand(0, 0.0f, 0.0f);
-    check("the last zone takes it away", !human_has_status(0, calm) && zones_allow_weapons(0));
+    check("the last location takes it away", !human_has_status(0, calm) && locations_allow_weapons(0));
     human_status_add(0, calm, 0);
     stand(0, 100.0f, 100.0f);
     stand(0, 0.0f, 0.0f);
@@ -351,10 +527,10 @@ static void test_status(void)
 static void test_hospital(void)
 {
     load("[soda]\ntype=item\n" THING);
-    check("the hospitals of the game", zones_in_hospital(&sr_humans[0]) == -1);
+    check("the hospitals of the game", locations_in_hospital(&sr_humans[0]) == -1);
     load("[clinic]\ntype=patch\npatch=overrosa:hospital\nlocation=diner\n");
     sr_humans[0].pos = (vec3){286.0f, HIP, 50.0f};
-    check("a mod moves the hospital", zones_in_hospital(&sr_humans[0]) == 1 && zones_in_hospital(&sr_humans[1]) == 0);
+    check("a mod moves the hospital", locations_in_hospital(&sr_humans[0]) == 1 && locations_in_hospital(&sr_humans[1]) == 0);
 }
 
 static void test_starts(void)
@@ -377,7 +553,7 @@ static void test_starts(void)
     city->spawns[0].pos[2] = 10.0f;
     load("[soda]\ntype=item\n" THING);
     check("a map has its own start", spawn_start(&pos, &heading) && is_near(pos.x, 640.0f));
-    load("[at_gate]\ntype=zone\nlocation=gate\nradius=3\n");
+    load("[at_gate]\ntype=location\nlocation=gate\nradius=3\n");
     {
         MapPlaceList list = {0};
 
@@ -467,9 +643,43 @@ static void test_actions(void)
 static void test_shops(void)
 {
     load("[soda]\ntype=item\n" THING "[one]\ntype=shop\nlocation=corner\nbuy_list=soda\n[two]\ntype=shop\nlocation=diner, corner\nbuy_list=soda\n"
-         "[corner]\ntype=zone\nlocation=diner.area1\n[night]\ntype=shop\nlocation=corner\nbuy_list=soda\nopen_hours=20..6\n");
-    check("a shop in a zone", shops_place_count(1) == 1 && shops_place_count(2) == 2);
+         "[corner]\ntype=location\nlocation=diner.area1\n[night]\ntype=shop\nlocation=corner\nbuy_list=soda\nopen_hours=20..6\n");
+    check("a shop in a location", shops_place_count(1) == 1 && shops_place_count(2) == 2);
     check("the console tells of two shops at one place", warnings == 2 && strcmp(last_warning, "act: [night] location: shop \"act:one\" has the same place, only that one opens there") == 0);
+}
+
+/* The tool overrosa_map reads the files with a code of its own, so it must find the same things as the loaders of the game. */
+static void test_map_files(void)
+{
+    static MapFileCity city;
+    static MapFileBuilding building;
+    static uint8_t data[4 * 1024 * 1024];
+    size_t size;
+    FILE *file;
+
+    make_city();
+    building_load("hut", 0);
+    sr_data_building.areas[2].x = 1;
+    sr_data_building.areas[2].size_x = 2;
+    sr_data_building.areas[2].size_z = 3;
+    building_save("hut");
+    leveleditor_save();
+    file = fopen("data/building/hut.sbb", "rb");
+    size = file != NULL ? fread(data, 1, sizeof data, file) : 0;
+    if (file != NULL)
+        fclose(file);
+    check("a tool reads a building", map_read_building(data, size, &building) == NULL && building.size_x == 2 && building.size_z == 3 && building.floors == 1);
+    check("a tool reads the areas", building.areas[2].x == 1 && building.areas[2].size_x == 2 && building.areas[2].size_z == 3 && building.areas[0].size_x == 0);
+    check("a short building", map_read_building(data, size - 1, &building) != NULL && building.size_x == 0);
+    file = fopen("data/city.sbc", "rb");
+    size = file != NULL ? fread(data, 1, sizeof data, file) : 0;
+    if (file != NULL)
+        fclose(file);
+    check("a tool reads a city", map_read_city(data, size, &city) == NULL && city.count == 5 && strcmp(city.buildings[2].name, "aoffice1") == 0 &&
+                                     city.buildings[2].x == 300 && city.buildings[2].z == 20 && city.buildings[2].turns == 2);
+    check("a short city", map_read_city(data, size - 1, &city) != NULL && city.count == 0);
+    check("the job of a file", building_file_team("base5") == 4 && building_file_team("base6") == -1 && building_file_team("base55") == -1 &&
+                                   strcmp(building_kind_word(building_file_kind("gunshop")), "guns") == 0 && building_kind_word(building_file_kind("bar1"))[0] == 0);
 }
 
 int main(void)
@@ -495,6 +705,8 @@ int main(void)
     actions_set_output(&output);
     test_names();
     test_position();
+    test_new_buildings();
+    test_changed_buildings();
     test_events();
     test_status();
     test_hospital();
@@ -502,6 +714,7 @@ int main(void)
     test_placements();
     test_actions();
     test_shops();
+    test_map_files();
     printf("map_places: %d failures\n", failures);
     return failures != 0;
 }

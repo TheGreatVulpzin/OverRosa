@@ -350,12 +350,12 @@ static void test_conditions(void)
                               "[option.mode]\ntitle=Mode\nkind=choice\nchoices=easy,hard\ndefault=hard\n[option.loud]\ntitle=Loud\nkind=bool\ndefault=no\nside=player\n";
 
     clear();
-    add(ini, "[a]\n" THING "price=$price\n[b]\n" THING "if_option=sell\n[c]\n" THING "if_option=!sell\n[d]\n" THING "if_option=price>=700, mode=hard\n"
-             "[e]\n" THING "if_option=price<700|mode=easy\n[f]\n" THING "if_mod=other\nprice=wrong\n[g]\n" THING "if_not_mod=other\n[h]\n" THING "title=$5 box\n");
+    add(ini, "[a]\n" THING "price=$price\n[b]\n" THING "if=option.sell\n[c]\n" THING "if=!option.sell\n[d]\n" THING "if=option.price>=700, option.mode=hard\n"
+             "[e]\n" THING "if=option.price<700|option.mode=easy\n[f]\n" THING "if=mod.other\nprice=wrong\n[g]\n" THING "if=!mod.other, option.sell\n[h]\n" THING "title=$5 box\n[i]\n" THING "if=mod.other|mod.demo\n");
     run();
     check("the value of an option", clean() && is("demo", "a", "price", "700"));
-    check("if_option", exists("demo", "b") && !exists("demo", "c") && exists("demo", "d") && !exists("demo", "e"));
-    check("if_mod, with no message about a section that does not count", !exists("demo", "f") && exists("demo", "g"));
+    check("if with an option", exists("demo", "b") && !exists("demo", "c") && exists("demo", "d") && !exists("demo", "e"));
+    check("if with a mod, with no message about a section that does not count", !exists("demo", "f") && exists("demo", "g") && exists("demo", "i"));
     check("a dollar sign in a text", is("demo", "h", "title", "$5 box"));
     {
         char why[MESSAGE_SIZE];
@@ -367,11 +367,13 @@ static void test_conditions(void)
         check("a value past the limit", !mod_option_set(price, "default", "5000", why, sizeof why) && strstr(why, "from 0 to 1000") != NULL && strcmp(price->value, "50") == 0);
     }
     clear();
-    add(ini, "[a]\n" THING "price=$pric\n[b]\n" THING "ammo=$loud\n[c]\n" THING "if_option=sel\n[d]\n" THING "if_option=price\n[e]\n" THING "if_option=mode>3\n");
+    add(ini, "[a]\n" THING "price=$pric\n[b]\n" THING "ammo=$loud\n[c]\n" THING "if=option.sel\n[d]\n" THING "if=option.price\n[e]\n" THING "if=option.mode>3\n[f]\n"
+              THING "if=sell\n[g]\n" THING "if=!option.price=3\n[h]\n" THING "if=\n");
     run();
-    check("an option that is not there", has(&resolved->issues, "[a] price: option \"pric\" not found, did you mean \"price\"?") && has(&resolved->issues, "[c] if_option: option \"sel\" not found"));
+    check("an option that is not there", has(&resolved->issues, "[a] price: option \"pric\" not found, did you mean \"price\"?") && has(&resolved->issues, "[c] if: option \"sel\" not found"));
     check("an option of the player does not change the game", has(&resolved->issues, "[b] ammo: option \"loud\" has side=player"));
-    check("a comparison with no sense", has(&resolved->issues, "[d] if_option: invalid value") && has(&resolved->issues, "[e] if_option: invalid value"));
+    check("a comparison with no sense", has(&resolved->issues, "[d] if: invalid value") && has(&resolved->issues, "[e] if: invalid value"));
+    check("a condition with no kind", has(&resolved->issues, "[f] if: invalid value \"sell\", expected option.<name>") && has(&resolved->issues, "[g] if: invalid value"));
 }
 
 /* The name of a status in a condition is one of the mod that wrote the condition. */

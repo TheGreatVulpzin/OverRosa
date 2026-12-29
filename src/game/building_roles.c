@@ -23,16 +23,16 @@ void building_roles_clear(void)
     memset(slots, 0, sizeof slots);
 }
 
-void building_roles_set(int building, const BuildingChunks *chunks)
+void building_roles_set(int building, const BuildingRole *role, const BuildingChunks *chunks)
 {
     Slot *slot;
 
-    if (building < 0 || building >= ROLE_BUILDINGS || chunks == NULL || !chunks->role.present)
+    if (building < 0 || building >= ROLE_BUILDINGS || role == NULL || !role->present)
         return;
     slot = &slots[building];
     free(slot->anchors);
     memset(slot, 0, sizeof *slot);
-    slot->role = chunks->role;
+    slot->role = *role;
     if (chunks->anchor_count > 0) {
         slot->anchors = malloc((size_t)chunks->anchor_count * sizeof *slot->anchors);
         if (slot->anchors != NULL) {
@@ -61,13 +61,6 @@ const char *building_type_label(int building_type)
     default:
         return "";
     }
-}
-
-const char *building_type_name(int building_type)
-{
-    static const char *const names[] = {"", "", "cars", "office", "clothes", "bank", "hospital", "guns"};
-
-    return building_type >= 0 && building_type < (int)(sizeof names / sizeof names[0]) ? names[building_type] : "";
 }
 
 const char *building_shop_label(int building, int building_type)

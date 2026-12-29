@@ -4,7 +4,7 @@
 /* One text for each section. The values are the ones of item_types.c, bullets.c and vehicle_types.c. The test test_item_mods reads each section
  * into the table of the game and compares every byte, and test_vehicle_mods does the same.
  *
- * A zone gives a place of the game its name. Its location is a label first, so a new map gives the same name to a building of its own. */
+ * A location gives a place of the game its name. Its location is a label first, so a new map gives the same name to a building of its own. */
 static const char things[] =
     "[ak47_bullet]\ntype=bullet\nmass=0.01\ndrag=0.0045603672\ncaliber=0.00762\nlength=0.039\n"
     "[m16_bullet]\ntype=bullet\nmass=0.0062\ndrag=0.0039160457\ncaliber=0.00556\nlength=0.045\n"
@@ -72,13 +72,13 @@ static const char things[] =
     "wheel.radius=0.375\n"
     "[truck]\ntype=vehicle\nparent=overrosa:truck\ntitle=Truck\nprice=1000\nmass=9000\ndrive.power=1\nwheel.mass=80\nwheel.radius=0.375\n"
     "[trailer]\ntype=vehicle\nparent=overrosa:trailer\ntitle=Trailer\nprice=1000\nmass=9000\nwheel.mass=80\nwheel.radius=0.375\n"
-    "[guns]\ntype=zone\nlocation=guns\n"
-    "[cars]\ntype=zone\nlocation=cars\n"
-    "[clothes]\ntype=zone\nlocation=clothes\n"
-    "[bank]\ntype=zone\nlocation=bank, bank1\n"
-    "[hospital]\ntype=zone\nlocation=hospital.area1\n"
-    "[office]\ntype=zone\nlocation=office\n"
-    "[bar]\ntype=zone\nlocation=bar, bar1\n"
+    "[guns]\ntype=location\nlocation=guns\n"
+    "[cars]\ntype=location\nlocation=cars\n"
+    "[clothes]\ntype=location\nlocation=clothes\n"
+    "[bank]\ntype=location\nlocation=bank, bank1\n"
+    "[hospital]\ntype=location\nlocation=hospital.area1\n"
+    "[office]\ntype=location\nlocation=office\n"
+    "[bar]\ntype=location\nlocation=bar, bar1\n"
     "[world_start]\ntype=spawn_point\nposition=1980.5, 631\nheading=-90\nradius=4\nplayer_start=yes\n";
 
 const char *game_records(size_t *length)

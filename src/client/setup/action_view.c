@@ -79,9 +79,15 @@ static int has_records(int player)
     return player == cl_data_audio_camera.player;
 }
 
+/* A local game has no console of a server, so the warnings of the mods go to the error stream of the client. */
+static void show_warning(const char *text)
+{
+    fprintf(stderr, "warning: %s\n", text);
+}
+
 void action_view_install(void)
 {
-    static const ActionOutput output = {show_effect, show_message, show_progress, show_status, show_shop, has_records, NULL};
+    static const ActionOutput output = {show_effect, show_message, show_progress, show_status, show_shop, has_records, show_warning};
 
     actions_set_output(&output);
 }

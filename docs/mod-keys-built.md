@@ -317,7 +317,7 @@ A shop at a place of the map.
 | Key | Value | Standard | Side | What it does |
 | --- | --- | --- | --- | --- |
 | `title` | 1 to 31 printable ASCII characters |  | both | The name that the player sees. With no key it is the name of the section |
-| `location` | places such as overrosa:bar1@169,82, restaurant or restaurant.counter | needed | server | Where the shop is: buildings by their file or their label, named points of a building, zones, and props |
+| `location` | places such as overrosa:bar1@169,82, restaurant or restaurant.counter | needed | server | Where the shop is: buildings by their file or their label, named points of a building, locations, and props |
 | `buy_list` | 1 to 256 product names with commas between them, or none |  | both | What a player can buy |
 | `tab.<name>` | 1 to 256 product names with commas between them, or none |  | both | What a player can buy in a tab of the shop |
 | `sell_list` | 1 to 256 item names with commas between them, or none |  | both | The items that a player can sell to the shop |
@@ -336,19 +336,20 @@ A shop at a place of the map.
 | `sell_action` | action name, mod:name, overrosa:name or none |  | server | The action that runs after a player sold something |
 | `sell_effect` | effect name, mod:name, overrosa:name or none |  | server | What the players see and hear after a player sold something |
 
-## type=zone
+## type=location
 
-The rules of a place of the map.
+A place of the map: its rules, and the building that stands there.
 
 | Key | Value | Standard | Side | What it does |
 | --- | --- | --- | --- | --- |
-| `location` | places such as overrosa:bar1@169,82, restaurant or restaurant.counter |  | server | A place that the map or a mod already has: a building, a point or an area of it, a zone, a spawn point or a prop |
-| `position` | x, z on the ground, or x, y, z |  | server | The place in the world. With a location it starts at the middle of its floor, and it turns with the building |
-| `heading` | an angle from -360deg to 360deg |  | server | The direction. 0 looks to the smaller z, and 90 to the larger x |
+| `location` | places such as overrosa:bar1@169,82, restaurant or restaurant.counter |  | both | A place that the map or a mod already has: a building, a point or an area of it, a location, a spawn point or a prop |
+| `position` | x, z on the ground, or x, y, z |  | both | The place in the world. With a location it starts at the middle of its floor, and it turns with the building |
+| `heading` | an angle from -360deg to 360deg |  | both | The direction. 0 looks to the smaller z, and 90 to the larger x |
 | `size` | three numbers x, y, z from 0m to 8192m |  | server | The box: width, height, depth. The place is the middle of its floor, and a height of 0 has no limit |
-| `radius` | a length from 0.5m to 4096m |  | server | A round zone with no limit of height, in place of size |
-| `triggered_by` | human, driver, vehicle, item or all | human | server | What starts the events of the zone |
-| `condition` | a condition such as on_foot or money>=100 |  | server | The zone counts only for a player with this true |
+| `radius` | a length from 0.5m to 4096m |  | server | A round location with no limit of height, in place of size |
+| `building` | a file name with no space, folder or extension or overrosa:name, or none |  | both | The building that stands here from the next round on. With position it is a new one. With only location it takes the place of the building there, and none takes that one away |
+| `triggered_by` | human, driver, vehicle, item or all | human | server | What starts the events of the location |
+| `condition` | a condition such as on_foot or money>=100 |  | server | The location counts only for a player with this true |
 | `status` | status name, mod:name or none |  | server | The status that a player has inside. A status with a duration runs out after the player leaves, and any other one ends at once |
 | `allow_weapons` | yes or no | yes | server | With no, a player inside cannot fire a gun |
 | `enter_action` | action name, mod:name, overrosa:name or none |  | server | The action that runs when something comes in |
@@ -362,7 +363,7 @@ A place where players and things appear.
 
 | Key | Value | Standard | Side | What it does |
 | --- | --- | --- | --- | --- |
-| `location` | places such as overrosa:bar1@169,82, restaurant or restaurant.counter |  | server | A place that the map or a mod already has: a building, a point or an area of it, a zone, a spawn point or a prop |
+| `location` | places such as overrosa:bar1@169,82, restaurant or restaurant.counter |  | server | A place that the map or a mod already has: a building, a point or an area of it, a location, a spawn point or a prop |
 | `position` | x, z on the ground, or x, y, z |  | server | The place in the world. With a location it starts at the middle of its floor, and it turns with the building |
 | `heading` | an angle from -360deg to 360deg |  | server | The direction. 0 looks to the smaller z, and 90 to the larger x |
 | `radius` | a length from 0m to 64m |  | server | Any free place in this circle |
@@ -375,7 +376,7 @@ A thing that stands on the map.
 
 | Key | Value | Standard | Side | What it does |
 | --- | --- | --- | --- | --- |
-| `location` | places such as overrosa:bar1@169,82, restaurant or restaurant.counter |  | server | A place that the map or a mod already has: a building, a point or an area of it, a zone, a spawn point or a prop |
+| `location` | places such as overrosa:bar1@169,82, restaurant or restaurant.counter |  | server | A place that the map or a mod already has: a building, a point or an area of it, a location, a spawn point or a prop |
 | `position` | x, z on the ground, or x, y, z |  | server | The place in the world. With a location it starts at the middle of its floor, and it turns with the building |
 | `heading` | an angle from -360deg to 360deg |  | server | The direction. 0 looks to the smaller z, and 90 to the larger x |
 | `entity` | entity name, mod:name, overrosa:name or none | needed | server | The item, the vehicle or the prop that stands here |
@@ -387,10 +388,11 @@ A thing that stands on the map.
 ## The names of the game
 
 - model: `overrosa:casing`, `overrosa:debris`, `overrosa:ak47`, `overrosa:ak47_magazine`, `overrosa:m16`, `overrosa:m16_magazine`, `overrosa:magnum`, `overrosa:45_bullets`, `overrosa:mp5`, `overrosa:mp5_magazine`, `overrosa:uzi`, `overrosa:uzi_magazine`, `overrosa:9mm`, `overrosa:9mm_magazine`, `overrosa:bandage`, `overrosa:briefcase`, `overrosa:open_briefcase`, `overrosa:cash`, `overrosa:cash_2`, `overrosa:black_disk`, `overrosa:green_disk`, `overrosa:blue_disk`, `overrosa:white_disk`, `overrosa:gold_disk`, `overrosa:red_disk`, `overrosa:cell_phone`, `overrosa:key`, `overrosa:door`, `overrosa:newspaper`
+- building: `overrosa:aapartment1`, `overrosa:aoffice1`, `overrosa:apartment1`, `overrosa:bank1`, `overrosa:bar1`, `overrosa:base1`, `overrosa:base2`, `overrosa:base3`, `overrosa:base4`, `overrosa:base5`, `overrosa:conveniencestore1`, `overrosa:dealership1`, `overrosa:dealership2`, `overrosa:factory`, `overrosa:gunshop`, `overrosa:hospital0`, `overrosa:office1`, `overrosa:office2`, `overrosa:parkinggarage`, `overrosa:parkinggarage2`, `overrosa:skyscraper1`, `overrosa:skyscraper2`, `overrosa:skyscrapera1`
 - item: `overrosa:ak47`, `overrosa:ak47_magazine`, `overrosa:m16`, `overrosa:m16_magazine`, `overrosa:magnum`, `overrosa:45_bullets`, `overrosa:mp5`, `overrosa:mp5_magazine`, `overrosa:uzi`, `overrosa:uzi_magazine`, `overrosa:9mm`, `overrosa:9mm_magazine`, `overrosa:bandage`, `overrosa:briefcase`, `overrosa:open_briefcase`, `overrosa:cash`, `overrosa:cash_2`, `overrosa:black_disk`, `overrosa:green_disk`, `overrosa:blue_disk`, `overrosa:white_disk`, `overrosa:gold_disk`, `overrosa:red_disk`, `overrosa:cell_phone`, `overrosa:key`, `overrosa:door`, `overrosa:newspaper`
 - bullet: `overrosa:ak47_bullet`, `overrosa:m16_bullet`, `overrosa:9mm_bullet`, `overrosa:magnum_bullet`
 - vehicle: `overrosa:town`, `overrosa:town2`, `overrosa:metro`, `overrosa:limo`, `overrosa:turbo`, `overrosa:turbo_s`, `overrosa:beamer`, `overrosa:van`, `overrosa:minivan`, `overrosa:truck`, `overrosa:trailer`, `overrosa:custom`
 - effect: `overrosa:flash`, `overrosa:casing`, `overrosa:shot_rifle`, `overrosa:shot_smg`, `overrosa:shot_magnum`, `overrosa:magazine`, `overrosa:casing_land`, `overrosa:hit_wall`, `overrosa:hit_body`, `overrosa:hit_metal`, `overrosa:fire_rifle`, `overrosa:fire_smg`, `overrosa:fire_magnum`, `overrosa:smoke`, `overrosa:sparks`, `overrosa:blood`, `overrosa:dust`
 - shop: `overrosa:guns`, `overrosa:cars`, `overrosa:clothes`
-- zone: `overrosa:guns`, `overrosa:cars`, `overrosa:clothes`, `overrosa:bank`, `overrosa:hospital`, `overrosa:office`, `overrosa:bar`
+- location: `overrosa:guns`, `overrosa:cars`, `overrosa:clothes`, `overrosa:bank`, `overrosa:hospital`, `overrosa:office`, `overrosa:bar`
 - spawn_point: `overrosa:world_start`

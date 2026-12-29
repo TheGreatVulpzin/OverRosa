@@ -70,7 +70,7 @@ static int file_name(char out[OFFER_PATH_SIZE], const char *path, const char *fo
 }
 
 /* Look for the file <folder>/<name> with one of the extensions in the mod of the section. */
-static void check_file(const Check *check, const char *key, const char *kind, const char *name, const char *const *extensions, int count)
+static void check_file(const Check *check, const char *key, const char *kind, const char *folder, const char *name, const char *const *extensions, int count)
 {
     char owner[MOD_REF_SIZE], plain[MOD_REF_SIZE], path[OFFER_PATH_SIZE], expected[OFFER_PATH_SIZE + 16], wanted[OFFER_PATH_SIZE], file[OFFER_PATH_SIZE];
     MessageMatch match;
@@ -80,8 +80,8 @@ static void check_file(const Check *check, const char *key, const char *kind, co
         return;
     name = plain;
     /* A name with the extension is a common mistake. The match looks at the name without it. */
-    snprintf(path, sizeof path, "%s/%s", kind, name);
-    if (!file_name(wanted, path, kind, extensions, count))
+    snprintf(path, sizeof path, "%s/%s", folder, name);
+    if (!file_name(wanted, path, folder, extensions, count))
         snprintf(wanted, sizeof wanted, "%s", name);
     message_match_start(&match, wanted);
     for (m = 0; m < check->catalog->mod_count; m++) {
@@ -90,14 +90,14 @@ static void check_file(const Check *check, const char *key, const char *kind, co
         if (host_stricmp(mod->id, owner) != 0)
             continue;
         for (f = 0; f < mod->file_count; f++) {
-            if (!file_name(file, mod->files[f].path, kind, extensions, count))
+            if (!file_name(file, mod->files[f].path, folder, extensions, count))
                 continue;
             if (host_stricmp(file, name) == 0)
                 return;
             message_match_add(&match, file);
         }
     }
-    used = snprintf(expected, sizeof expected, "%s/%s%s", kind, wanted, extensions[0]);
+    used = snprintf(expected, sizeof expected, "%s/%s%s", folder, wanted, extensions[0]);
     if (count > 1 && used > 0 && (size_t)used < sizeof expected)
         snprintf(expected + used, sizeof expected - (size_t)used, " or %s", extensions[1]);
     missing(check, key, kind, name, &match, expected);
@@ -105,17 +105,21 @@ static void check_file(const Check *check, const char *key, const char *kind, co
 
 static void check_registry_file(const Check *check, const ModKey *key, const char *name)
 {
-    static const char *const models[] = {".csm"}, *const textures[] = {".png", ".dds"}, *const sounds[] = {".wav"};
-    const char *folder = mod_target_name(key->target);
+    static const char *const models[] = {".csm"}, *const textures[] = {".png", ".dds"}, *const sounds[] = {".wav"}, *const buildings[] = {".sbb"};
+    const char *kind = mod_target_name(key->target);
 
+    if ((key->flags & MOD_KEY_HIDE) != 0 && mod_name_equal(name, MOD_NONE))
+        return;
     if ((key->flags & MOD_KEY_GAME) != 0 && strncmp(name, MOD_GAME_PREFIX, strlen(MOD_GAME_PREFIX)) == 0)
         return;
     if (key->target == MOD_TARGET_MODEL)
-        check_file(check, key->name, folder, name, models, 1);
+        check_file(check, key->name, kind, kind, name, models, 1);
     else if (key->target == MOD_TARGET_TEXTURE)
-        check_file(check, key->name, folder, name, textures, 2);
+        check_file(check, key->name, kind, kind, name, textures, 2);
     else if (key->target == MOD_TARGET_SOUND)
-        check_file(check, key->name, folder, name, sounds, 1);
+        check_file(check, key->name, kind, kind, name, sounds, 1);
+    else if (key->target == MOD_TARGET_BUILDING)
+        check_file(check, key->name, kind, "data/building", name, buildings, 1);
 }
 
 /* The records that a kind of thing has, or NULL for a kind that no record makes. */

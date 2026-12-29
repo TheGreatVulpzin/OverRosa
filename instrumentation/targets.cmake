@@ -333,6 +333,13 @@ target_compile_options(overrosa_pack PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(overrosa_pack PRIVATE _CRT_SECURE_NO_WARNINGS)
 target_link_libraries(overrosa_pack PRIVATE ws2_32 bcrypt)
 
+# The map tool: lists the places of a map that a mod can name (docs/pack.md).
+add_executable(overrosa_map src/tools/overrosa_map.c src/common/map_read.c src/common/map_check.c src/common/building_chunks.c src/common/city_chunks.c
+    src/common/block_chunks.c src/common/chunk_file.c src/common/name_rules.c)
+target_include_directories(overrosa_map PRIVATE src/common)
+target_compile_options(overrosa_map PRIVATE /W4 /WX /utf-8)
+target_compile_definitions(overrosa_map PRIVATE _CRT_SECURE_NO_WARNINGS)
+
 add_executable(host_probe instrumentation/tests/host_probe.c src/client/overrosa/fetch.c src/client/overrosa/fetch_winsock.c
     src/common/wire.c src/common/utf8.c src/common/offer.c
     src/common/json_read.c src/common/sha256.c src/common/asset_slots.c src/common/name_rules.c)
@@ -565,7 +572,7 @@ target_compile_options(test_shops PRIVATE /W4 /WX /utf-8 /arch:IA32)
 target_link_options(test_shops PRIVATE /LARGEADDRESSAWARE)
 set_property(TARGET test_shops PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-# The zones, the spawn points and the placements (map_places.h).
+# The locations, the spawn points and the placements (map_places.h).
 add_executable(test_map_places instrumentation/tests/test_map_places.c
     instrumentation/standalone/memory.c instrumentation/standalone/image_024d.c
     src/platform/x87_math.c src/platform/plat_imports.c

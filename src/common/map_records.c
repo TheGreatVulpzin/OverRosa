@@ -1,32 +1,36 @@
-/* The keys of a zone, a spawn point and a placement. See map_records.h. */
+/* The keys of a location, a spawn point and a placement. See map_records.h. */
 #include "map_records.h"
 
+#include <math.h>
 #include <stdio.h>
 
 #include "mod_parts.h"
 
 /* The numbers of the things of the game come before the first one of a mod. */
-#define ZONE_FIRST 64
+#define LOCATION_FIRST 64
 #define SPAWN_POINT_FIRST 16
-#define GAME_ZONES 7
+#define GAME_LOCATIONS 7
 #define GAME_SPAWN_POINTS 1
 
 static const char *const trigger_words[] = {"human", "driver", "vehicle", "item", "all", NULL};
 /* The order of the paints of the client. */
 static const char *const color_words[] = {"black", "red", "blue", "gray", "white", "gold", NULL};
 
-#define FIELD(f) offsetof(ZoneRecord, f), sizeof(((ZoneRecord *)0)->f)
+#define FIELD(f) offsetof(LocationRecord, f), sizeof(((LocationRecord *)0)->f)
 #define EVENT(key, field, kind, text) \
     {key, MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(field), .flags = MOD_KEY_SERVER, .target = kind, .help = text}
 
-static const ModKey zone_keys[] = {
+static const ModKey location_keys[] = {
     {"size", MOD_KEY_VEC3, MOD_UNIT_LENGTH, FIELD(size), .min = 0, .max = 8192, .flags = MOD_KEY_SERVER,
      .help = "The box: width, height, depth. The place is the middle of its floor, and a height of 0 has no limit"},
-    {"radius", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(radius), .min = 0.5, .max = 4096, .flags = MOD_KEY_SERVER, .help = "A round zone with no limit of height, in place of size"},
+    {"radius", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(radius), .min = 0.5, .max = 4096, .flags = MOD_KEY_SERVER, .help = "A round location with no limit of height, in place of size"},
+    {"building", MOD_KEY_FILE, MOD_UNIT_NONE, FIELD(building), .flags = MOD_KEY_GAME | MOD_KEY_HIDE, .target = MOD_TARGET_BUILDING,
+     .help = "The building that stands here from the next round on. With position it is a new one. With only location it takes the place of the building there, and none takes "
+             "that one away"},
     {"triggered_by", MOD_KEY_CHOICE, MOD_UNIT_NONE, FIELD(triggered_by), .words = trigger_words, .standard = "human", .flags = MOD_KEY_SERVER,
-     .help = "What starts the events of the zone"},
+     .help = "What starts the events of the location"},
     {"condition", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(condition), .read = condition_read_key, .flags = MOD_KEY_SERVER,
-     .expected = "a condition such as on_foot or money>=100", .help = "The zone counts only for a player with this true"},
+     .expected = "a condition such as on_foot or money>=100", .help = "The location counts only for a player with this true"},
     {"status", MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(status), .target = MOD_TARGET_STATUS, .flags = MOD_KEY_SERVER,
      .help = "The status that a player has inside. A status with a duration runs out after the player leaves, and any other one ends at once"},
     {"allow_weapons", MOD_KEY_YES_NO, MOD_UNIT_NONE, FIELD(allow_weapons), .standard = "yes", .flags = MOD_KEY_SERVER, .help = "With no, a player inside cannot fire a gun"},
@@ -58,13 +62,37 @@ static const ModKey placement_keys[] = {
 };
 #undef FIELD
 
-static const ModKeyGroup zone_groups[] = {MOD_PART(mod_part_place, ZoneRecord, place), MOD_OWN(zone_keys)};
+static const ModKeyGroup location_groups[] = {MOD_PART(mod_part_place, LocationRecord, place), MOD_OWN(location_keys)};
 static const ModKeyGroup spawn_point_groups[] = {MOD_PART(mod_part_place, SpawnPointRecord, place), MOD_OWN(spawn_point_keys)};
 static const ModKeyGroup placement_groups[] = {MOD_PART(mod_part_place, PlacementRecord, place), MOD_OWN(placement_keys)};
 
-static int finish_zone(void *data, const ModSeen *seen, char *why, size_t why_size)
+/* The rules of a location with a building. A building stands on the cells of the map. */
+static int building_problem(const LocationRecord *r, char *why, size_t why_size)
 {
-    const ZoneRecord *r = data;
+    const int none = mod_name_equal(r->building, MOD_NONE);
+    const char *at = r->place.location;
+    MapPlaceName name;
+
+    if (none && r->place.position.count > 0)
+        snprintf(why, why_size, "building: none cannot be used with position");
+    else if (r->place.position.count == 3)
+        snprintf(why, why_size, "position: with building, requires x, z only");
+    else if (fmodf(r->place.heading, 90.0f) != 0.0f)
+        snprintf(why, why_size, "heading: with building, requires a multiple of 90");
+    else {
+        while (map_place_next(&at, &name) == 1)
+            if (name.point[0] != 0) {
+                snprintf(why, why_size, "location: \"%s\" is a part of a building, building requires a whole building", name.point);
+                return 1;
+            }
+        return 0;
+    }
+    return 1;
+}
+
+static int finish_location(void *data, const ModSeen *seen, char *why, size_t why_size)
+{
+    const LocationRecord *r = data;
 
     if (mod_place_problem(&r->place, why, why_size))
         return 0;
@@ -76,8 +104,10 @@ static int finish_zone(void *data, const ModSeen *seen, char *why, size_t why_si
         snprintf(why, why_size, "size: the width and the depth must be above 0");
         return 0;
     }
+    if (r->building[0] != 0)
+        return !building_problem(r, why, why_size);
     if (r->place.position.count > 0 && !mod_seen(seen, "size") && !mod_seen(seen, "radius")) {
-        snprintf(why, why_size, "position: requires size or radius");
+        snprintf(why, why_size, "position: requires size, radius or building");
         return 0;
     }
     return 1;
@@ -102,10 +132,10 @@ static int finish_placement(void *data, const ModSeen *seen, char *why, size_t w
     return 1;
 }
 
-const ModType mod_type_zone = {
-    .name = "zone", .record_size = sizeof(ZoneRecord), .max_sections = ZONE_MAX, .max_records = ZONE_MAX, .first_number = ZONE_FIRST, .game = MOD_TARGET_ZONE,
-    .game_count = GAME_ZONES, .groups = zone_groups, .group_count = MOD_COUNT(zone_groups), .finish = finish_zone, .server_only = 1,
-    .help = "The rules of a place of the map",
+const ModType mod_type_location = {
+    .name = "location", .record_size = sizeof(LocationRecord), .max_sections = LOCATION_MAX, .max_records = LOCATION_MAX, .first_number = LOCATION_FIRST, .game = MOD_TARGET_LOCATION,
+    .game_count = GAME_LOCATIONS, .groups = location_groups, .group_count = MOD_COUNT(location_groups), .finish = finish_location, .client_key = "building",
+    .help = "A place of the map: its rules, and the building that stands there",
 };
 const ModType mod_type_spawn_point = {
     .name = "spawn_point", .record_size = sizeof(SpawnPointRecord), .max_sections = SPAWN_POINT_MAX, .max_records = SPAWN_POINT_MAX, .first_number = SPAWN_POINT_FIRST,

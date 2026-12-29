@@ -17,6 +17,15 @@ This file is for the people who take the host module of OverRosa into a server (
 
 ## Changes
 
+### The buildings of a map and one key `if` (2026-12-29)
+
+- `type=zone` is now `type=location`, before any server had it. `ZoneRecord` is `LocationRecord`, `MOD_TARGET_ZONE` is `MOD_TARGET_LOCATION`, `zones.c` is `locations.c` and `zones_*` is `locations_*`.
+- A location has the key `building` (`map_records.h`). A client gets such a location with its place and its building, because it builds the same map. `MOD_TARGET_BUILDING` has the names of the building files of the game.
+- The game code of a server needs `map_buildings.c` (`src/game`). `level.c` takes its list of buildings from it, and `building_roles_set` has the role as a parameter of its own.
+- `building_file_team`, `building_file_kind` and `building_kind_word` (`building_chunks.h`) say what the game does with a building file. `level.c` had these names before.
+- The key `if` replaces `if_mod`, `if_not_mod` and `if_option` (`mod_resolve.c`): `if=option.sell, !mod.demo.guns`.
+- `map_read.c` reads the map files for a tool, and `overrosa_map` lists the names of a map. A server does not need them.
+
 ### The zones, the spawn points and the placements (2026-12-28)
 
 - Three new record types: `type=zone`, `type=spawn_point` and `type=placement`. New files in `src/common`: `map_place.c` and `map_records.c`, each with its header. `mod_types.c`, `shop_records.c` and `action_records.c` need them. A host with the old files refuses a mod with such a record.

@@ -20,7 +20,7 @@
 #include "shops.h"
 #include "placements.h"
 #include "statuses.h"
-#include "zones.h"
+#include "locations.h"
 #include "vectors.h"
 
 #define MAX_ITEMS SR_ITEM_CAPACITY
@@ -251,7 +251,7 @@ void itemweaponsimulation(int item)
         return;
 
     use = it->flags & 1;
-    if (!zones_allow_weapons(human)) {
+    if (!locations_allow_weapons(human)) {
         use = 0;
         state->burst_left = 0;
     }
@@ -532,7 +532,7 @@ void itemlogic(void)
     }
     item_keys_tick();
     actions_tick();
-    zones_tick();
+    locations_tick();
     placements_tick();
     statuses_tick();
     shops_tick();

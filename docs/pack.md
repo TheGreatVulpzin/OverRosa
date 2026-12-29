@@ -96,6 +96,28 @@ The exit code is the one of `overrosa_pack`. `tools/test_pack_mod.py` has 15 che
 - It does not pack a `.svmod`. That comes with the Workshop of SubVulpes.
 - It does not unpack an archive. The folder must be a plain folder.
 
+## The names of a map
+
+A shop, a location, a spawn point or a placement names a building of the map. `overrosa_map.exe` lists these names, and it needs no game that runs:
+
+```
+overrosa_map <game folder> [<mod folder>]
+```
+
+`<game folder>` is the folder that holds `data/city.sbc`. Add `<mod folder>` for a mod with a map of its own: its files win. The list has one row for each building:
+
+```
+overrosa:hospital0@196,168              hospital          834, 744      0  100 x 144 m,  5 floors  .area1
+```
+
+1. The name for the key `location`. The part after `@` can stay out when the building stands once on the map, or when you want each one of them.
+2. What the game uses the building for. This word is a name too: `overrosa:hospital`.
+3. The middle, as `x, z` in meters. The key `position` has the same form.
+4. The heading, the size with this heading, and the floors. A turn of 90 changes the width and the depth.
+5. The label, the areas and the points of the building, when it has them. Write them after the name of the building: `overrosa:hospital0.area1`.
+
+The spawn points of the map file come after the buildings. The exit code is 0, or 1 when a file of the map is bad or missing, or 2 for a wrong call.
+
 ## The drop test
 
 The pack tool reads the numbers and the indexes of a vehicle, not its physics. A body with too few bonds can fold or give a number that is not finite. `overrosa_drop.exe` builds each vehicle of the mods with the physics of the game and finds that before a server offers the mod:

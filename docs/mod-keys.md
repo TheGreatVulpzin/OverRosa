@@ -69,9 +69,7 @@ The owner of a server sets the values in `overrosa/mod_options.ini`: a section `
 | `parent` | name | Copies a record of the same type, but not its `title`, `price`, `shop` and `template` |
 | `template` | yes, no | A template for other records. It is not a thing of the game |
 | `tags` | list | The groups of the thing |
-| `if_mod`, `if_not_mod` | mod id | The section counts only with, or without, this mod |
-| `if_option` | condition | The section counts only when the option says so: `in_shop`, `!in_shop` |
-| `if_map` | name of a map | The section counts only on this map |
+| `if` | condition | The section counts only when this is true: `option.in_shop`, `!option.in_shop`, `option.price>=700`, `mod.demo.guns`, `!mod.my.map`. The server decides it once, when it loads the mods |
 | `x.<name>` | text | A value for the scripts of the mod. The engine only carries it |
 
 `<event>_effect` and `<event>_action` work on each thing that has events. Section 5 has the events.
@@ -466,18 +464,6 @@ The inputs of `condition` and `map` in an effect are `material`, `speed`, `rpm`,
 | `blend_in`, `blend_out` | time, up to 1s | The change from and to the other pose |
 | `mark.<name>.effect`, `mark.<name>.action` | effect, action | What happens at a mark of the clip |
 
-### `type=building`
-
-| Key | Value | Meaning |
-| --- | --- | --- |
-| `file` | name of a `.sbb`, **needed** | The building |
-| `cell` | x, z, **needed** | The place on the grid |
-| `turn` | 0..3 | Quarter turns |
-| `height` | m, only 0 today | The height above the ground |
-| `relative_to` | ground, map | Where the height starts |
-| `role` | none, base, office, cars, bank, clothes, guns, hospital | What the game uses it for |
-| `team` | name | The team of `role=base` |
-
 ### `type=crossing`
 
 | Key | Value | Meaning |
@@ -509,7 +495,7 @@ The inputs of `condition` and `map` in an effect are `material`, `speed`, `rpm`,
 
 ### The place of a thing
 
-A zone, a spawn point and a placement have these keys. One of `location` and `position` is needed.
+A location, a spawn point and a placement have these keys. One of `location` and `position` is needed.
 
 | Key | Value | Meaning |
 | --- | --- | --- |
@@ -526,11 +512,11 @@ A place in `location`, in `destination` and in `delivery_spawn` has one of these
 | `restaurant` | Each building with this label, or a spawn point of the map file with this name |
 | `restaurant.counter` | A named point of a building |
 | `restaurant.area1` | One of the 16 areas of a building file, 1 to 16 |
-| `plaza`, `my_mod:plaza` | A zone, a spawn point or a prop of a mod |
-| `overrosa:bar` | A zone of the game: `guns`, `cars`, `clothes`, `bank`, `hospital`, `office` or `bar` |
+| `plaza`, `my_mod:plaza` | A location, a spawn point or a prop of a mod |
+| `overrosa:bar` | A location of the game: `guns`, `cars`, `clothes`, `bank`, `hospital`, `office` or `bar` |
 | `overrosa:world_start` | The start of the world mode |
 
-A name with no mod id is a record of the own mod first, and then a name of the map. A zone of the game leads to the buildings of this kind on any map, so use it when the mod must work on more than one map.
+A name with no mod id is a record of the own mod first, and then a name of the map. A location of the game leads to the buildings of this kind on any map, so use it when the mod must work on more than one map.
 
 ### `type=placement`
 
@@ -555,25 +541,41 @@ A thing that stands on the map. A new round puts one at each place of the locati
 | `player_start` | yes, no | A new player of the world mode can start here |
 | `team` | name | Not built. The team that uses it |
 
-### `type=zone`
+### `type=location`
 
-A zone gives rules to a place. With only `location` it has the shape of that place.
+A place of the map with a name. It gives rules to the place, and it can put a building there. With only `location` it has the shape of that place, and with `building` it has the shape of the new building.
 
 | Key | Value | Meaning |
 | --- | --- | --- |
 | `location`, `position`, `heading` | a place | Where. The place is the middle of the ground side |
 | `size` | 3 numbers, m | Width, height, depth. A height of 0 has no limit |
-| `radius` | m, 0.5..4096 | A round zone with no limit of height, in place of `size` |
+| `radius` | m, 0.5..4096 | A round location with no limit of height, in place of `size` |
+| `building` | file of `data/building`, or none | The building that stands here. `corner_shop` is a file of the same mod, and `overrosa:office1` is one of the game. The table below has the three cases |
 | `triggered_by` | human, driver, vehicle, item, all | What starts its events. The default is `human`. `all` has the props too |
-| `condition` | condition | The zone counts only for a player with this true |
+| `condition` | condition | The location counts only for a player with this true |
 | `status` | name of a status | A player inside has it. A status with a `duration` runs out after the player leaves, and any other one ends at once |
 | `allow_weapons` | yes, no | `no`: a player inside cannot fire a gun |
 | `enter_action`, `leave_action` | action | What runs when something comes in or goes out |
 | `enter_effect`, `leave_effect` | effect | What the players see and hear then |
-| `fluid` | name | Not built. The zone is full of this fluid |
+| `fluid` | name | Not built. The location is full of this fluid |
 | `sky`, `weather` | name | Not built. The look inside |
 | `marker` | yes, no | Not built. A mark on the ground |
 | `marker_color`, `marker_condition` | color, condition | Not built. The color, and who sees it |
+
+| Keys | What happens to the map |
+| --- | --- |
+| `position=724, 366` and `building=corner_shop` | A new building, with its middle at this place |
+| `location=overrosa:office1@173,100` and `building=corner_shop` | The new building takes the place of the old one, with the same middle and the same direction |
+| `location=overrosa:factory` and `building=none` | The building goes away, and its place is empty |
+
+- The map changes when a round starts. The server and each client with OverRosa build the same map. Another client cannot join a server with such a mod.
+- A building stands on cells of 4 m, so the position goes to the nearest cell. `heading` is a multiple of 90.
+- With `building`, a name in `location` leads to a building of the map file only: a file, a label, a kind such as `guns`, or a location of the game. A client does not have the other names.
+- A new building does not enter on a street, on another building, on the canal or out of the map. The console says what is in the way.
+- The names of the old building still work, so a shop of another mod stays in the new one. The new one also does the job of the old one (a base, a gun store), unless its file has a role of its own.
+- The base of a team can change, and it cannot go away. A second `base1` is only a building.
+- When two mods change one building, the later mod wins, and the console names both.
+- A mod can offer the change as an option with `if=option.<name>`. This is a recommendation and not a rule.
 
 ### `type=traffic`
 
@@ -691,7 +693,7 @@ A mode has no user, so its actions name a `target`. `win_condition` and `lose_co
 | `kind` | a kind of the game, or script, **needed** | What the players do |
 | `text` | text, up to 6 lines | What the mission says |
 | `items` | list | The items of the mission |
-| `location` | building or zone | Where it is |
+| `location` | building or location | Where it is |
 | `reward` | money, `1000..4000` | The pay, also a random one |
 | `reward_split` | each, split, carrier | Who gets the pay |
 | `share_change` | -1..1 | The change of the shares |
@@ -721,7 +723,7 @@ A mode has no user, so its actions name a `target`. `win_condition` and `lose_co
 | `loadout` | name, none | The gear |
 | `behavior` | stay, follow, chase, guard, patrol, none | What it does with no script |
 | `follow_distance` | m | How near `follow` goes |
-| `patrol` | list of spawns or zones | The way of `patrol` |
+| `patrol` | list of spawn points or locations | The way of `patrol` |
 | `mood` | calm, afraid, hostile | How it answers to an enemy |
 | `sight_range` | m, 0..512 | How far it sees |
 | `accuracy` | 0..1 | How well it shoots |
@@ -1027,11 +1029,11 @@ On: item, vehicle, prop.
 
 ### `loop.`
 
-On: item, vehicle, prop, body, zone, fluid.
+On: item, vehicle, prop, body, location, fluid.
 
 | Key | Value | Meaning |
 | --- | --- | --- |
-| `loop.<state>` | sound or effect | Runs while the state is on. `loop.always` never stops, and `loop.inside` is for a zone and a fluid |
+| `loop.<state>` | sound or effect | Runs while the state is on. `loop.always` never stops, and `loop.inside` is for a location and a fluid |
 
 ### `part.`
 
@@ -1072,7 +1074,7 @@ On: vehicle, prop, npc.
 
 ### `script.`
 
-On: item, vehicle, prop, npc, zone.
+On: item, vehicle, prop, npc, location.
 
 | Key | Value | Meaning |
 | --- | --- | --- |
@@ -1091,7 +1093,7 @@ Each event gives two keys: `<event>_effect` and `<event>_action`.
 | `npc` | `use`, `spawn`, `attack`, `move`, `step`, `jump`, `land`, `hurt`, `heal`, `death` |
 | `bullet` | `hit`, `hit_wall`, `hit_body`, `hit_metal`, `hit_vehicle`, `expire` |
 | `status` | `start`, `tick`, `end` |
-| `zone` | `enter`, `leave` |
+| `location` | `enter`, `leave` |
 | `fluid` | `enter`, `leave` |
 | `shop` | `enter`, `leave`, `open`, `select`, `buy`, `refuse`, `close` |
 | `menu` | `open`, `select`, `close` |
@@ -1123,7 +1125,7 @@ A condition writes the name alone (`value.wave>=3`). A text writes it with brack
 | `value.<name>` | A value of the mod |
 | `option.<name>` | An option of the mod |
 | `on_foot`, `in_vehicle`, `driver`, `bleeding`, `dead`, `full_health` | on or off, of the user |
-| `holding`, `vehicle`, `seat`, `zone`, `team`, `tag` | A name, of the user: `holding=knife`, `zone=house_area` |
+| `holding`, `vehicle`, `seat`, `location`, `team`, `tag` | A name, of the user: `holding=knife`, `location=house_area` |
 | `status.<name>` | on or off, of the user: the status is there. `status.<mod>:<name>` is a status of another mod |
 | `health`, `money`, `ammo`, `speed` | A number, of the user |
 | `self.empty`, `self.full`, `self.mass` | Of an item. Empty is no round, no magazine and nothing in it. The mass counts all that it holds |

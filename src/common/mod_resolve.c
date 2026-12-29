@@ -366,8 +366,8 @@ static int is_number(const ModKey *row)
 /* Say if "none" takes the value of the parent away. For a name, a list and a word it is a value of its own. */
 static int none_clears(const ModKey *row)
 {
-    return row->kind == MOD_KEY_FILE || is_number(row) || row->kind == MOD_KEY_VEC3 || row->kind == MOD_KEY_POINT ||
-           (row->kind == MOD_KEY_TEXT && (row->flags & MOD_KEY_HIDE) == 0) ||
+    return is_number(row) || row->kind == MOD_KEY_VEC3 || row->kind == MOD_KEY_POINT ||
+           ((row->kind == MOD_KEY_TEXT || row->kind == MOD_KEY_FILE) && (row->flags & MOD_KEY_HIDE) == 0) ||
            (row->kind == MOD_KEY_CUSTOM && row->target == MOD_TARGET_NONE);
 }
 
@@ -498,66 +498,88 @@ static void put_options(Work *w, Section *s, Entry *e)
     issue(w, s, e->line, text);
 }
 
-/* One part of the condition of if_option: name, !name, name=word, name>=3. Return 1 or 0, or -1 with a text in "why". */
-static int option_true(const ModPackage *package, const char *text, char *why, size_t why_size)
+#define IF_KEY "if"
+#define IF_OPTION "option."
+#define IF_MOD "mod."
+#define IF_EXPECTED "option.<name>, !option.<name>, option.<name>>=3 or mod.<mod id>"
+
+static int starts_with(const char *text, const char *start)
+{
+    char head[16];
+
+    snprintf(head, sizeof head, "%.*s", (int)strlen(start), text);
+    return mod_name_equal(head, start);
+}
+
+/* A comparison with the value of an option. "sign" is the place of the operator in the text. */
+static int option_compares(const ModOption *option, const char *text, const char *sign, char *why, size_t why_size)
+{
+    const int equal = sign[1] == '=', number = option->kind == MOD_OPTION_INT || option->kind == MOD_OPTION_NUMBER;
+    const char *right = sign + 1 + equal + strspn(sign + 1 + equal, " ");
+    double have, limit = 0.0;
+    int order;
+
+    if (sign[0] == '=' || (sign[0] == '!' && equal)) {
+        const int same = number ? mod_read_number(right, MOD_UNIT_NONE, -DBL_MAX, DBL_MAX, &limit) && strtod(option->value, NULL) == limit
+                                : mod_name_equal(option->value, right);
+
+        return same == (sign[0] == '=');
+    }
+    if (sign[0] == '!' || !number || !mod_read_number(right, MOD_UNIT_NONE, -DBL_MAX, DBL_MAX, &limit)) {
+        message_value(why, why_size, IF_KEY, text, IF_EXPECTED);
+        return -1;
+    }
+    have = strtod(option->value, NULL);
+    order = have < limit ? -1 : have > limit;
+    return (equal && order == 0) || order == (sign[0] == '<' ? -1 : 1);
+}
+
+/* One part of the key "if": option.sell, !option.sell, option.price>=700, mod.demo.guns, !mod.demo.guns. Return 1 or 0, or -1 with a text in "why". */
+static int if_term(const Work *w, const ModPackage *package, const char *text, char *why, size_t why_size)
 {
     const int not = text[0] == '!';
     const char *name = text + not, *sign = strpbrk(name, "=!<>");
     char wanted[MOD_REF_SIZE];
     const ModOption *option;
-    double have, limit;
-    int order;
 
+    name += strspn(name, " ");
+    if (starts_with(name, IF_MOD) && mod_id_ok(name + strlen(IF_MOD)))
+        return (package_of(w, name + strlen(IF_MOD)) != NULL) != not;
+    if (!starts_with(name, IF_OPTION) || (not && sign != NULL)) {
+        message_value(why, why_size, IF_KEY, text, IF_EXPECTED);
+        return -1;
+    }
+    name += strlen(IF_OPTION);
     snprintf(wanted, sizeof wanted, "%.*s", (int)(sign != NULL ? (size_t)(sign - name) : strlen(name)), name);
     while (wanted[0] != 0 && wanted[strlen(wanted) - 1] == ' ')
         wanted[strlen(wanted) - 1] = 0;
     option = package != NULL ? mod_option_find(package, wanted) : NULL;
-    if (option == NULL || option->player || (not && sign != NULL)) {
+    if (option == NULL) {
         MessageMatch match;
         int i;
 
-        if (option != NULL) {
-            message_value(why, why_size, "if_option", text, option->player ? "an option with side=server" : "name, !name, name=value or name>=3");
-            return -1;
-        }
         message_match_start(&match, wanted);
         for (i = 0; package != NULL && i < package->option_count; i++)
             message_match_add(&match, package->options[i].name);
-        snprintf(why, why_size, "if_option: ");
+        snprintf(why, why_size, IF_KEY ": ");
         message_not_found(why + strlen(why), why_size - strlen(why), "option", wanted, &match, NULL);
         return -1;
     }
-    if (sign == NULL) {
-        if (option->kind != MOD_OPTION_BOOL) {
-            message_value(why, why_size, "if_option", text, "a comparison, because the option is not kind=bool");
-            return -1;
-        }
-        return mod_yes_no(option->value) != not;
+    if (option->player) {
+        message_value(why, why_size, IF_KEY, text, "an option with side=server");
+        return -1;
     }
-    {
-        const int equal = sign[1] == '=', width = 1 + equal;
-        const char *right = sign + width + strspn(sign + width, " ");
-
-        if (sign[0] == '=' || (sign[0] == '!' && equal)) {
-            const int same = option->kind == MOD_OPTION_INT || option->kind == MOD_OPTION_NUMBER
-                                 ? mod_read_number(right, MOD_UNIT_NONE, -DBL_MAX, DBL_MAX, &limit) && strtod(option->value, NULL) == limit
-                                 : mod_name_equal(option->value, right);
-
-            return same == (sign[0] == '=');
-        }
-        if (sign[0] == '!' || (option->kind != MOD_OPTION_INT && option->kind != MOD_OPTION_NUMBER) ||
-            !mod_read_number(right, MOD_UNIT_NONE, -DBL_MAX, DBL_MAX, &limit)) {
-            message_value(why, why_size, "if_option", text, "name, !name, name=value or name>=3");
-            return -1;
-        }
-        have = strtod(option->value, NULL);
-        order = have < limit ? -1 : have > limit;
-        return (equal && order == 0) || order == (sign[0] == '<' ? -1 : 1);
+    if (sign != NULL)
+        return option_compares(option, text, sign, why, why_size);
+    if (option->kind != MOD_OPTION_BOOL) {
+        message_value(why, why_size, IF_KEY, text, "a comparison, because the option is not kind=bool");
+        return -1;
     }
+    return mod_yes_no(option->value) != not;
 }
 
-/* A condition: commas are "and", and | is "or" inside one part. */
-static int section_wanted(const ModPackage *package, const char *value, char *why, size_t why_size)
+/* The grammar is the one of mod_condition.h: commas are "and", and | is "or" inside one part. */
+static int if_true(const Work *w, const ModPackage *package, const char *value, char *why, size_t why_size)
 {
     const char *at = value;
     char part[MOD_REF_SIZE];
@@ -576,7 +598,7 @@ static int section_wanted(const ModPackage *package, const char *value, char *wh
             one += strspn(one, " ");
             while (one[0] != 0 && one[strlen(one) - 1] == ' ')
                 one[strlen(one) - 1] = 0;
-            is = option_true(package, one, why, why_size);
+            is = if_term(w, package, one, why, why_size);
             if (is < 0)
                 return -1;
             any = any || is;
@@ -587,29 +609,15 @@ static int section_wanted(const ModPackage *package, const char *value, char *wh
     return all;
 }
 
-/* The keys that turn a section on or off. Return 1 when the key is one of them. "on" gets 0 for a section that does not count. */
+/* The key that turns a section on or off. Return 1 when the key is this one. "on" gets 0 for a section that does not count. */
 static int read_condition(Work *w, Section *s, const Entry *e, int *on)
 {
-    const int is_not = mod_name_equal(e->key, "if_not_mod");
-    char why[MESSAGE_SIZE] = "", id[MOD_REF_SIZE];
-    int result = 1;
+    char why[MESSAGE_SIZE] = "";
+    int result;
 
-    if (is_not || mod_name_equal(e->key, "if_mod")) {
-        const char *at = e->value;
-
-        while (result >= 0 && mod_list_next(&at, id, sizeof id)) {
-            if (!mod_id_ok(id)) {
-                message_value(why, sizeof why, e->key, e->value, "a mod id");
-                result = -1;
-            } else if ((package_of(w, id) != NULL) == is_not) {
-                result = 0;
-            }
-        }
-    } else if (mod_name_equal(e->key, "if_option")) {
-        result = section_wanted(s->mod != GAME ? w->input->packages[s->mod] : NULL, e->value, why, sizeof why);
-    } else {
+    if (!mod_name_equal(e->key, IF_KEY))
         return 0;
-    }
+    result = if_true(w, s->mod != GAME ? w->input->packages[s->mod] : NULL, e->value, why, sizeof why);
     if (result < 0 || e->op != '=')
         issue(w, s, e->line, why[0] != 0 ? why : "a condition takes = only");
     *on = *on && result > 0;
@@ -618,9 +626,9 @@ static int read_condition(Work *w, Section *s, const Entry *e, int *on)
 
 static void unknown_key(Work *w, Section *s, const Entry *e, const ModType *type)
 {
-    static const char *const common[] = {"parent", "template", "tags", "if_mod", "if_not_mod", "if_option"};
-    static const char *const of_patch[] = {"patch", "remove", "if_missing", "tags", "if_mod", "if_not_mod", "if_option"};
-    static const char *const of_tag[] = {"members", "if_mod", "if_not_mod", "if_option"};
+    static const char *const common[] = {"parent", "template", "tags", IF_KEY};
+    static const char *const of_patch[] = {"patch", "remove", "if_missing", "tags", IF_KEY};
+    static const char *const of_tag[] = {"members", IF_KEY};
     const char *const *more = s->kind == SECTION_RECORD ? common : s->kind == SECTION_PATCH ? of_patch : of_tag;
     const int more_count = s->kind == SECTION_RECORD ? MOD_COUNT(common) : s->kind == SECTION_PATCH ? MOD_COUNT(of_patch) : MOD_COUNT(of_tag);
     char why[MESSAGE_SIZE];
@@ -795,7 +803,7 @@ static void add_section(Work *w, Section *s, const Entries *raw)
             issue(w, s, e.line, why);
             continue;
         }
-        if (mod_name_equal(e.key, "type") || mod_name_equal(e.key, "if_mod") || mod_name_equal(e.key, "if_not_mod") || mod_name_equal(e.key, "if_option"))
+        if (mod_name_equal(e.key, "type") || mod_name_equal(e.key, IF_KEY))
             continue;
         if (e.op != '=' && keeps_operator(e.key)) {
             snprintf(why, sizeof why, "%s%c", e.key, e.op);

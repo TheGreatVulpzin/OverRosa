@@ -261,11 +261,16 @@ static int is_row(const Shop *shop, int row, ModTarget kind, int number, int pri
 static void test_map_things(void)
 {
     static const char *const wrong[][3] = {
-        {"zone", "size=1,1,1\n", "missing key, requires location or position"},
-        {"zone", "position=1, 2\n", "position: requires size or radius"},
-        {"zone", "location=bar\nradius=2\nsize=1, 1, 1\n", "size: cannot be used with radius"},
-        {"zone", "location=bar\nsize=0, 1, 1\n", "size: the width and the depth must be above 0"},
-        {"zone", "position=1\nradius=2\n", "position: invalid value \"1\", expected x, z on the ground, or x, y, z"},
+        {"location", "size=1,1,1\n", "missing key, requires location or position"},
+        {"location", "position=1, 2\n", "position: requires size, radius or building"},
+        {"location", "location=bar\nradius=2\nsize=1, 1, 1\n", "size: cannot be used with radius"},
+        {"location", "location=bar\nsize=0, 1, 1\n", "size: the width and the depth must be above 0"},
+        {"location", "location=bar\nposition=1, 2\nbuilding=none\n", "building: none cannot be used with position"},
+        {"location", "position=1, 2, 3\nbuilding=hut\n", "position: with building, requires x, z only"},
+        {"location", "position=1, 2\nheading=45\nbuilding=hut\n", "heading: with building, requires a multiple of 90"},
+        {"location", "location=office1.area2\nbuilding=hut\n", "location: \"area2\" is a part of a building, building requires a whole building"},
+        {"location", "location=bar\nbuilding=overrosa:hut\n", "building: invalid value \"overrosa:hut\", expected"},
+        {"location", "position=1\nradius=2\n", "position: invalid value \"1\", expected x, z on the ground, or x, y, z"},
         {"spawn_point", "position=1, 2, 3, 4\n", "position: invalid value \"1, 2, 3, 4\", expected x, z on the ground, or x, y, z"},
         {"spawn_point", "heading=1\n", "missing key, requires location or position"},
         {"placement", "location=bar\n", "missing key \"entity\""},
@@ -276,7 +281,7 @@ static void test_map_things(void)
     const ModBuild *build;
     size_t i;
 
-    texts[0] = "[nail]\n" THING "[plaza]\ntype=zone\nlocation=bar\n[gate]\ntype=spawn_point\nposition=1, 2\n[box]\ntype=placement\nentity=nail\nlocation=plaza\n";
+    texts[0] = "[nail]\n" THING "[plaza]\ntype=location\nlocation=bar\n[gate]\ntype=spawn_point\nposition=1, 2\n[box]\ntype=placement\nentity=nail\nlocation=plaza\n";
     texts[1] = "[no_guns]\ntype=patch\npatch=overrosa:bar\nallow_weapons=no\n[more]\ntype=patch\npatch=a:box\nlocation=a:gate\n";
     build = records_build(two, 2, read_text, NULL);
     check("the things of a map are good", build->issues.count == 0 && build->warnings.count == 0);
@@ -284,9 +289,21 @@ static void test_map_things(void)
         printf("  %s\n", build->issues.items[i]);
     check("the server has them", strstr(build->server.bytes, "[a:plaza]") != NULL && strstr(build->server.bytes, "[a:gate]") != NULL &&
                                      strstr(build->server.bytes, "location=a:gate") != NULL);
-    check("a zone of the game with a patch", strstr(build->server.bytes, "[overrosa:bar]") != NULL && strstr(build->server.bytes, "allow_weapons=no") != NULL);
-    check("a client has none of them", strstr(build->client.bytes, "zone") == NULL && strstr(build->client.bytes, "spawn_point") == NULL &&
+    check("a location of the game with a patch", strstr(build->server.bytes, "[overrosa:bar]") != NULL && strstr(build->server.bytes, "allow_weapons=no") != NULL);
+    check("a client has none of them", strstr(build->client.bytes, "location") == NULL && strstr(build->client.bytes, "spawn_point") == NULL &&
                                            strstr(build->client.bytes, "placement") == NULL);
+    texts[0] = "[nail]\n" THING "[corner]\ntype=location\nposition=724, 366\nheading=90\nbuilding=hut\nallow_weapons=no\nradius=5\n[lot]\ntype=location\nlocation=office1\nbuilding=None\n"
+               "[plaza]\ntype=location\nlocation=bar\n";
+    texts[1] = "[clinic]\ntype=patch\npatch=overrosa:bar\nbuilding=overrosa:office2\n[big]\ntype=patch\npatch=a:corner\nbuilding=tower\n";
+    build = records_build(two, 2, read_text, NULL);
+    check("a location with a building is good", build->issues.count == 0);
+    for (i = 0; i < (size_t)build->issues.count; i++)
+        printf("  %s\n", build->issues.items[i]);
+    check("a client gets the place and the building", strstr(build->client.bytes, "position=724, 366\nheading=90\nbuilding=b:tower\n") != NULL &&
+                                                          strstr(build->client.bytes, "[a:lot]") != NULL && strstr(build->client.bytes, "building=None\n") != NULL &&
+                                                          strstr(build->client.bytes, "[overrosa:bar]\ntype=location\nnumber=6\n") != NULL);
+    check("a client gets no rule and no other location", strstr(build->client.bytes, "allow_weapons") == NULL && strstr(build->client.bytes, "radius") == NULL &&
+                                                             strstr(build->client.bytes, "plaza") == NULL && strstr(build->server.bytes, "radius=5") != NULL);
     texts[1] = "";
     for (i = 0; i < sizeof wrong / sizeof wrong[0]; i++) {
         snprintf(text, sizeof text, "[nail]\n" THING "[thing]\ntype=%s\n%s", wrong[i][0], wrong[i][1]);
@@ -636,7 +653,7 @@ static ModBuild *owner_build(const char *owner, ModOptionFile *file)
     ModBuild *build;
 
     texts[0] = PRICE_MOD;
-    texts[1] = "[gun]\n" THING "price=$rifle_price\n[extra]\n" THING "if_option=sold\n";
+    texts[1] = "[gun]\n" THING "price=$rifle_price\n[extra]\n" THING "if=option.sold\n";
     if (!mod_options_read(owner, strlen(owner), file))
         return NULL;
     input.mods = &mod;

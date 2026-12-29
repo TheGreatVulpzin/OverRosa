@@ -710,17 +710,17 @@ def add_seeds(name, folder):
         thing = b'type=item\nmass=1\nsize=1, 1, 1\n'
         (corpus / 'seed_mods').write_bytes(b'\x01'.join((
             b'id=a\nversion=1.2\n[option.price]\ntitle=Price\nkind=int\ndefault=7\nmin=0\nmax=9\n',
-            b'[gun]\n' + thing + b'price=$price\ntags=rifle\n[mag]\n' + thing + b'fits_in=#rifle, overrosa:uzi\nif_option=price>=3|!price\n'
+            b'[gun]\n' + thing + b'price=$price\ntags=rifle\n[mag]\n' + thing + b'fits_in=#rifle, overrosa:uzi\nif=option.price>=3|!option.price\n'
             b'[shape]\ntype=item\ntemplate=yes\nsize=1, 2, 3\n[sk]\ntype=item\nparent=gun\nammo=4\nmass*=2\n',
             b'id=b\nversion=1\nrequires=a 1.0, c\noptional=d\n',
             b'[p]\ntype=patch\npatch=a:gun\nprice*=0.5\ntags+=big\n[q]\ntype=patch\npatch=#a:rifle\nmass+=1kg\nif_missing=skip\n'
             b'[t]\ntype=tag\nmembers=a:gun, overrosa:ak47\n[r]\ntype=patch\npatch=overrosa:ak47\nremove=yes\n'
             b'[s]\ntype=patch\npatch=overrosa:m16\ngun.recoil*=2\nmodel=overrosa:uzi\n[v]\ntype=patch\npatch=overrosa:town\nmass+=9\n[w]\ntype=vehicle\nparent=overrosa:town\n',
-            b'id=c\nversion=1\nafter=a\nconflicts=z\nunsafe_limits=yes\n', b'[boom]\ntype=effect\nsound=boom\nif_mod=a\n[x]\ntype=item\nparent=overrosa:ak47\n',
+            b'id=c\nversion=1\nafter=a\nconflicts=z\nunsafe_limits=yes\n', b'[boom]\ntype=effect\nsound=boom\nif=mod.a|!mod.b\n[x]\ntype=item\nparent=overrosa:ak47\n',
             b'[ak47]\n' + thing)))
         (corpus / 'seed_owner').write_bytes(b'\x01'.join((
             b'id=a\nversion=1\n[option.price]\ntitle=Price\nkind=int\ndefault=7\nmin=0\nmax=9\n[option.color]\ntitle=C\nkind=choice\nchoices=red,blue\ndefault=red\n',
-            b'[gun]\n' + thing + b'price=$price\nif_option=color=blue\n', b'[a]\nprice=5\ncolor=blue\nlost=1\n[c]\nx=y\n', b'')))
+            b'[gun]\n' + thing + b'price=$price\nif=option.color=blue\n', b'[a]\nprice=5\ncolor=blue\nlost=1\n[c]\nx=y\n', b'')))
         (corpus / 'seed_actions').write_bytes(b'\x01'.join((
             b'id=a\nversion=1\n',
             b'[kit]\n' + thing + b'ammo=3\nkeep_when_empty=yes\nuse_action=hold\ndrop_action=boom\nuse_effect=overrosa:smoke\n'

@@ -1,10 +1,10 @@
 /* The places of the map that is loaded (the names are in common/map_place.h).
  *
  * createlevel tells each building that it places. A name leads to the box of a building, to one of the 16 areas of its file, to a named point of it,
- * to a spawn point of the map file, or to a zone, a spawn point or a prop of a record. The shops, the zones, the spawns and the placements all look
+ * to a spawn point of the map file, or to a location, a spawn point or a prop of a record. The shops, the locations, the spawns and the placements all look
  * here, so a name has one meaning in each key, on the map of the game and on a new one.
  *
- * The records of the zones and of the spawn points are here too, because a name can lead to them. zones.h and spawn_points.h have their rules. */
+ * The records of the locations and of the spawn points are here too, because a name can lead to them. locations.h and spawn_points.h have their rules. */
 #ifndef SR_MAP_PLACES_H
 #define SR_MAP_PLACES_H
 
@@ -25,6 +25,9 @@ typedef struct MapBuilding {
     const BuildingAnchor *anchors; /* of the file, in cells, before the turn */
     int anchor_count;
     const BuildingArea *areas; /* MAP_AREAS of them, or NULL */
+    int location; /* the location with the key "building" that put it here, or -1 */
+    const char *old_file; /* the building of the city file that was here, or "". Its name still leads to this place */
+    int old_x, old_z;
 } MapBuilding;
 
 typedef enum MapPlaceKind { MAP_PLACE_PROP, MAP_PLACE_POINT, MAP_PLACE_CIRCLE, MAP_PLACE_BOX } MapPlaceKind;
@@ -48,29 +51,33 @@ typedef struct MapPlaceList {
 /* Forget the buildings. */
 void map_places_clear(void);
 void map_places_add(const MapBuilding *building);
-/* The level is whole: find the places of the shops, the zones, the spawns and the placements again. */
+/* The level is whole: find the places of the shops, the locations, the spawns and the placements again. */
 void map_places_level_changed(void);
+/* Say if a name leads to a building: by its file, its label or its kind, and by its place in the map file. */
+int map_building_is_named(const char *file, const char *label, const char *kind, int x, int z, const MapPlaceName *name);
 /* Say if the map has a building. The records load before the first level. */
 int map_places_ready(void);
 
-/* Read the zones and the spawn points of the game and of the active mods. The actions, the shops, the zones and the placements come after it. */
+/* Read the locations and the spawn points of the game and of the active mods. The actions, the shops, the locations and the placements come after it. */
 void map_places_reload(void);
-/* The last number of a zone and of a spawn point, plus one. */
-int map_zone_end(void);
+/* The last number of a location and of a spawn point, plus one. */
+int map_location_end(void);
 int map_spawn_point_end(void);
 /* A record, or NULL for a number with none. "mod" may be NULL. */
-const ZoneRecord *map_zone(int number, const char **mod);
+const LocationRecord *map_location(int number, const char **mod);
 const SpawnPointRecord *map_spawn_point(int number, const char **mod);
 /* Say if a patch of a mod changed a thing of the game. */
-int map_zone_is_changed(int number);
+int map_location_is_changed(int number);
 int map_spawn_point_is_changed(int number);
 
 /* Add the places of a list of names, as a record of the mod "mod" wrote it. Return how many came. */
 int map_places_find(MapPlaceList *list, const char *mod, const char *location);
 /* Add the places of the keys of a record: the position, from each place of the location when it has one. */
 int map_places_of(MapPlaceList *list, const char *mod, const ModPlace *place);
-/* The places of a zone, and of a spawn point. */
-int map_places_of_zone(MapPlaceList *list, int number);
+/* The key "location" of a location of the game, with no patch, or NULL. */
+const char *map_game_location(const char *name);
+/* The places of a location, and of a spawn point. */
+int map_places_of_location(MapPlaceList *list, int number);
 int map_places_of_spawn_point(MapPlaceList *list, int number);
 /* The spawn points of the map file with a kind (CitySpawn.kind). */
 int map_places_of_city(MapPlaceList *list, int kind);

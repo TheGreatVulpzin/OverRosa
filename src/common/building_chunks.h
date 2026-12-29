@@ -52,6 +52,13 @@ typedef struct BuildingChunks {
     char issues[BUILDING_CHUNK_ISSUES][96];
 } BuildingChunks;
 
+/* What the game does with a building file by its name. The number of the team whose base it is (0 to 4), or -1. */
+int building_file_team(const char *name);
+/* The kind of a building with no role (BuildingRole.kind). BUILDING_ROLE_KIND_FIRST: only walls. */
+int building_file_kind(const char *name);
+/* The plain word of a kind, such as "guns", or "". The locations of the game name their buildings with it (game_records.c). */
+const char *building_kind_word(int kind);
+
 /* Read the trailer that follows the body of a file of version 11. A framing error (a length past the end, a tag twice)
  * refuses the whole trailer. A bad value refuses that chunk only. Every refusal is an issue. Return the number of issues. */
 int building_chunks_read(const uint8_t *trailer, size_t size, BuildingChunks *out);

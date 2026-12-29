@@ -9,7 +9,7 @@
 #include "sr_os.h"
 #include "sr_runtime.h"
 #include "statuses.h"
-#include "zones.h"
+#include "locations.h"
 #include "vectors.h"
 
 /* Game globals. */
@@ -244,7 +244,7 @@ int createhuman(float *posp, float *rot, int player)
     hu = &humans[h];
     memset(hu, 0, sizeof *hu);
     statuses_human_created(h);
-    zones_human_created(h);
+    locations_human_created(h);
     hu->active = 1;
     hu->player_id = player;
     hu->account = -1;

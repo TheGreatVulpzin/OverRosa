@@ -7,6 +7,7 @@
 #include "bullet_records.h"
 #include "effect_records.h"
 #include "item_records.h"
+#include "map_records.h"
 #include "shop_records.h"
 #include "status_records.h"
 #include "vehicle_records.h"
@@ -287,9 +288,12 @@ static void test_server_keys(void)
                 only &= (key->flags & MOD_KEY_SERVER) != 0;
                 continue;
             }
-            /* A client gets no record of the things of a map. */
-            if (mod_type_at(t)->server_only) {
-                only &= (key->flags & MOD_KEY_SERVER) != 0;
+            /* A client gets no record of the things of a map, and only the place of a location with a building. */
+            if (mod_type_at(t)->server_only)
+                continue;
+            if (mod_type_at(t) == &mod_type_location) {
+                only &= ((key->flags & MOD_KEY_SERVER) == 0) == (!strcmp(key->name, "location") || !strcmp(key->name, "position") || !strcmp(key->name, "heading") ||
+                                                                 !strcmp(key->name, "building"));
                 continue;
             }
             /* A client gets the title and the price of an action. */
@@ -331,7 +335,7 @@ static void test_type_key(void)
                                         !strcmp(issues[0].text, "missing key \"type\""));
     check("a type that is not known",
           read_type(&mod_type_item, items, "[a]\ntype=ship\n", &parse) == 0 && parse.issue_count == 1 &&
-              !strcmp(issues[0].text, "type: invalid value \"ship\", expected item, vehicle, prop, body, bullet, effect, action, status, shop, zone, spawn_point or placement"));
+              !strcmp(issues[0].text, "type: invalid value \"ship\", expected item, vehicle, prop, body, bullet, effect, action, status, shop, location, spawn_point or placement"));
     check("a type that comes twice", read_type(&mod_type_item, items, "[a]\ntype=item\ntype=item\n", &parse) == 0 && parse.issue_count == 1 &&
                                          !strcmp(issues[0].text, "duplicate key \"type\""));
     check("no type of that name", mod_type_find("ship") == NULL && mod_type_at(-1) == NULL && mod_type_at(mod_type_count()) == NULL);

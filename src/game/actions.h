@@ -90,7 +90,7 @@ void actions_bullet_expired(int bullet);
 
 typedef enum ActionFollow { ACTION_AT_PLACE, ACTION_AT_HUMAN, ACTION_AT_ITEM, ACTION_AT_OBJECT } ActionFollow;
 
-/* Something that belongs to a place, such as a zone, happens to a human, an item or an object. The action and the effect may be negative. The user is
+/* Something that belongs to a place, such as a location, happens to a human, an item or an object. The action and the effect may be negative. The user is
  * the human, the driver of the vehicle, or the last holder of the item. Self and other are the thing. */
 void actions_thing_event(ActionFollow kind, int index, int action, int effect);
 

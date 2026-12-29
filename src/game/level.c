@@ -7,6 +7,7 @@
 #include "area.h"
 #include "block_mesh.h"
 #include "building_roles.h"
+#include "map_buildings.h"
 #include "map_places.h"
 #include "shops.h"
 #include "buildings.h"
@@ -358,15 +359,10 @@ static void level_fix_ground(int x, int z)
 
 void createlevel(void)
 {
-    static const char *const base_names[5] = { "base1", "base2", "base3", "base4", "base5" };
-    static const struct { const char *name; int kind; } shops[] = {
-        { "dealership2", 11 }, { "gunshop", 14 }, { "hospital0", 15 },
-        { "aoffice1", 10 }, { "conveniencestore1", 13 }
-    };
     const vec3 start = { 448.0f, 24.0f, 615.0f };
     const vec3 origin = { 0.0f, 0.0f, 0.0f };
     uint16_t materials[8];
-    int x, y, z, i, j, k;
+    int x, y, z, i, j, k, planned;
 
     os_srand(0);
     memset(g_level_marks, 0, 0x1000);
@@ -467,63 +463,35 @@ void createlevel(void)
     }
     building_roles_clear();
     map_places_clear();
-    for (i = 0; i < g_level_editor.num_buildings; i++) {
-        const LevelBuilding *entry = &g_level_editor.buildings[i];
+    planned = map_buildings_plan();
+    for (i = 0; i < planned; i++) {
+        const PlannedBuilding *entry = map_buildings_at(i);
         const BuildingChunks *chunks;
-        const CityRole *placed = city_chunks_role(city_loaded_chunks(), (uint32_t)i);
-        int kind = 9, number;
+        const BuildingRole *role;
+        BuildingRole room;
+        int kind, number;
+
+        if (entry->gone) {
+            map_buildings_placed(entry, NULL, NULL, 9);
+            continue;
+        }
         building_load(entry->name, 0);
         chunks = building_loaded_chunks();
         building_setupbuild();
         for (k = entry->turns; k > 0; k--)
             building_rotatefloorplan();
         building_setupfloorplannewer();
-        for (j = 0; j < 5; j++) {
-            if (strcmp(entry->name, base_names[j]) == 0) {
-                kind = j;
-                break;
-            }
-        }
+        role = map_buildings_role(entry, chunks, &room);
+        kind = map_buildings_kind(entry, role);
         if ((uint32_t)kind < 5)
             *(float *)TEAM_FIELD(team0_angle, kind) = (float)((float)entry->turns * 3.14159265359 * 0.5);
-        for (j = 0; j < sr_level_shop_count; j++) {
-            if (strcmp(entry->name, shops[j].name) == 0) {
-                kind = shops[j].kind;
-                break;
-            }
-        }
-        /* The role of a building file of version 11 decides the kind of a building that is not a base of a team. */
-        if (placed != NULL && kind >= 9)
-            kind = placed->kind;
-        else if (chunks->role.present && kind >= 9)
-            kind = chunks->role.kind;
         number = g_city.num_buildings;
         building_buildfloorplan(0, entry->x, 6, entry->z, g_building.build_size_x,
                                g_building.build_size_z, g_building.build_floors, kind);
         /* Only a building of kind 10 to 15 takes a place in the city list. */
-        if (g_city.num_buildings == number + 1) {
-            if (placed != NULL) {
-                /* The role of the city replaces the role of the file. The points of the file stay. */
-                BuildingChunks merged = *chunks;
-
-                merged.role.present = 1;
-                merged.role.kind = placed->kind;
-                merged.role.max_rows = placed->max_rows;
-                memcpy(merged.role.label, placed->label, sizeof merged.role.label);
-                memcpy(merged.role.title, placed->title, sizeof merged.role.title);
-                building_roles_set(number, &merged);
-            } else {
-                building_roles_set(number, chunks);
-            }
-        }
-        {
-            const char *label = placed != NULL ? placed->label : chunks->role.present ? chunks->role.label : "";
-            const char *word = g_city.num_buildings == number + 1 ? building_type_name(*(int *)((uint8_t *)&g_city.building_type + number * 0x9dc)) : "";
-            const MapBuilding building = {entry->name, label, word, entry->x, entry->z, g_building.build_size_x, g_building.build_size_z,
-                                          g_building.build_floors, entry->turns, chunks->anchors, chunks->anchor_count, g_building.build_areas};
-
-            map_places_add(&building);
-        }
+        if (g_city.num_buildings == number + 1)
+            building_roles_set(number, role, chunks);
+        map_buildings_placed(entry, chunks, role, kind);
     }
     map_places_level_changed();
     sr_level_after_buildings();

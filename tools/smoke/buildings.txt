@@ -1,0 +1,23 @@
+# The buildings of examples/locations in the Demo: a new one, a tall one in the place of an office, and a bar that is gone.
+# Run it a second time with no active mod to see the map of the game from the same places.
+# Turn the mod on, and run:
+#   python -I tools/pack_mod.py examples/locations work/building_files/overrosa/mods
+#   write the line demo.locations in work/building_files/overrosa/mods/active.txt
+#   write the lines [demo.locations] and replace_buildings=yes in work/building_files/overrosa/mod_options.ini
+#   python -I tools/smoke_script.py tools/smoke/buildings.txt --game work/orig_game --files work/building_files
+
+click Demo
+wait 60
+shot start
+freecam sky 0 85 220
+wait 20
+shot above
+freecam sky 90 35 90
+wait 20
+shot one_side
+freecam sky -90 35 90
+wait 20
+shot other_side
+view first
+wait 10
+leave

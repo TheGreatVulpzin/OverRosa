@@ -101,11 +101,11 @@ static int read_position(void *field, const char *name, const char *part, const 
 }
 
 const ModKey mod_part_place[3] = {
-    {"location", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(location), .read = map_location_read_key, .flags = MOD_KEY_SERVER, .expected = MAP_LOCATION_EXPECTED,
-     .help = "A place that the map or a mod already has: a building, a point or an area of it, a zone, a spawn point or a prop"},
-    {"position", MOD_KEY_CUSTOM, MOD_UNIT_LENGTH, FIELD(position), .read = read_position, .flags = MOD_KEY_SERVER,
+    {"location", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(location), .read = map_location_read_key, .expected = MAP_LOCATION_EXPECTED,
+     .help = "A place that the map or a mod already has: a building, a point or an area of it, a location, a spawn point or a prop"},
+    {"position", MOD_KEY_CUSTOM, MOD_UNIT_LENGTH, FIELD(position), .read = read_position,
      .expected = "x, z on the ground, or x, y, z", .help = "The place in the world. With a location it starts at the middle of its floor, and it turns with the building"},
-    {"heading", MOD_KEY_NUMBER, MOD_UNIT_ANGLE, FIELD(heading), .min = -360, .max = 360, .flags = MOD_KEY_SERVER,
+    {"heading", MOD_KEY_NUMBER, MOD_UNIT_ANGLE, FIELD(heading), .min = -360, .max = 360,
      .help = "The direction. 0 looks to the smaller z, and 90 to the larger x"},
 };
 

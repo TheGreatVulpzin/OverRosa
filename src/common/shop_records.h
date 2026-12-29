@@ -1,7 +1,7 @@
 /* The records of shops: the sections of content/<file>.ini with type=shop.
  *
  * A shop sells and buys things of the game and of the mods: items, vehicles, props and actions. It stands at one or more places of a map: a
- * building, a named point in a building, a zone, or a prop. The building needs no change, so a shop works on the map of the game and on a new map.
+ * building, a named point in a building, a location, or a prop. The building needs no change, so a shop works on the map of the game and on a new map.
  *
  * Both sides read the lists and the prices, so the client draws the pages with no packet. The server alone has the places, the rules and what
  * happens after a purchase. The code here has no dependency on the game.

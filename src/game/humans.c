@@ -21,7 +21,7 @@
 #include "sr_runtime.h"
 #include "statuses.h"
 #include "vectors.h"
-#include "zones.h"
+#include "locations.h"
 
 /* Game globals. */
 #define g_xaxis sr_data_xaxis /* (1 0 0) */
@@ -198,15 +198,15 @@ static void human_heal(Human *hu)
   }
 }
 
-/* A mod can change the zone of the hospital. Then its places count, and not the box of the building. */
+/* A mod can change the location of the hospital. Then its places count, and not the box of the building. */
 static void human_hospital(Human *hu)
 {
-  const int in_zone = zones_in_hospital(hu);
+  const int in_location = locations_in_hospital(hu);
   int i;
 
-  if (in_zone > 0)
+  if (in_location > 0)
     human_heal(hu);
-  for (i = 0; in_zone < 0 && i < g_city.num_buildings; i++)
+  for (i = 0; in_location < 0 && i < g_city.num_buildings; i++)
     if (BUILDING_TYPE(i) == 6 && pointinsidebuilding(i, &hu->pos.x, 0.0f) != 0)
       human_heal(hu);
 }

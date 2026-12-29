@@ -9,9 +9,9 @@
 /* Forget every role. createlevel calls it before it places the buildings. */
 void building_roles_clear(void);
 
-/* Keep the role and the points of the chunks for the building with this number in the city. A building with no role in the
- * chunks is not kept. */
-void building_roles_set(int building, const BuildingChunks *chunks);
+/* Keep the role and the points of the chunks for the building with this number in the city. The role can be the one of the city file. A building
+ * with no role (NULL) is not kept. */
+void building_roles_set(int building, const BuildingRole *role, const BuildingChunks *chunks);
 
 /* The role of a building, or NULL. */
 const BuildingRole *building_role(int building);
@@ -21,8 +21,6 @@ const BuildingRole *building_role(int building);
 const char *building_shop_label(int building, int building_type);
 /* The default label of a kind, or "". */
 const char *building_type_label(int building_type);
-/* The plain word of a kind, or "". The zones of the game name their buildings with it (common/game_records.c). */
-const char *building_type_name(int building_type);
 
 /* The most rows of the shop of a building: the role value (when it is above 0), else "default_rows". */
 int building_shop_rows(int building, int default_rows);

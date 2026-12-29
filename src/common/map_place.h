@@ -5,7 +5,7 @@
  *   restaurant             each building with this label, or a spawn point of the map file
  *   restaurant.counter     a named point of a building
  *   overrosa:base1.area1   one of the 16 areas of a building file
- *   my_mod:plaza           a zone, a spawn point or a prop of a mod
+ *   my_mod:plaza           a location, a spawn point or a prop of a mod
  *
  * The map says where a thing is, and the mod says what happens there. So a mod works on the map of the game and on a new map. The code has no
  * dependency on the game: src/game/map_places.h finds the places. */

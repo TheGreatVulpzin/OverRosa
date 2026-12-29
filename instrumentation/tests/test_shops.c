@@ -99,7 +99,7 @@ static void write_file(const char *path, const char *text)
 
 static void add_building(const char *file, const char *label, int x, int z, int turns, const BuildingAnchor *anchors, int count)
 {
-    const MapBuilding building = {file, label, "", x, z, turns % 2 != 0 ? 3 : 5, turns % 2 != 0 ? 5 : 3, 1, turns, anchors, count, NULL};
+    const MapBuilding building = {file, label, "", x, z, turns % 2 != 0 ? 3 : 5, turns % 2 != 0 ? 5 : 3, 1, turns, anchors, count, NULL, -1, NULL, 0, 0};
 
     map_places_add(&building);
 }

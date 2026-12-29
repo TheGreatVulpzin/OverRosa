@@ -23,7 +23,7 @@
 #include "shops.h"
 #include "map_places.h"
 #include "placements.h"
-#include "zones.h"
+#include "locations.h"
 #include "vehicle_mods.h"
 
 int asset_reload_changed(void)
@@ -42,7 +42,7 @@ int asset_reload_changed(void)
         map_places_reload();
         actions_reload();
         shops_reload();
-        zones_reload();
+        locations_reload();
         placements_reload();
         shop_menu_clear();
         shot_tracks_clear();

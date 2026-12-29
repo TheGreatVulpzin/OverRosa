@@ -349,7 +349,9 @@ static int read_value(const ModKey *key, void *field, const char *name, const ch
     case MOD_KEY_FILE:
         if (strlen(value) >= key->size)
             return 0;
-        if ((key->flags & MOD_KEY_GAME) != 0 && strncmp(value, MOD_GAME_PREFIX, strlen(MOD_GAME_PREFIX)) == 0) {
+        if ((key->flags & MOD_KEY_HIDE) != 0 && mod_name_equal(value, MOD_NONE))
+            value = MOD_NONE;
+        else if ((key->flags & MOD_KEY_GAME) != 0 && strncmp(value, MOD_GAME_PREFIX, strlen(MOD_GAME_PREFIX)) == 0) {
             if (mod_game_find(key->target, value + strlen(MOD_GAME_PREFIX)) < 0)
                 return 0;
         } else {
@@ -507,7 +509,9 @@ void mod_key_expected(const ModKey *key, char *out, size_t size)
     case MOD_KEY_FILE:
         used = (size_t)snprintf(out, size, "%s", MESSAGE_EXPECT_FILE);
         if ((key->flags & MOD_KEY_GAME) != 0)
-            snprintf(out + used, size - used, " or %sname", MOD_GAME_PREFIX);
+            used += (size_t)snprintf(out + used, size - used, " or %sname", MOD_GAME_PREFIX);
+        if ((key->flags & MOD_KEY_HIDE) != 0)
+            snprintf(out + used, size - used, ", or none");
         break;
     case MOD_KEY_NAME:
         snprintf(out, size, key->target == MOD_TARGET_STATUS ? "%s name, mod:name or none" : "%s name, mod:name, overrosa:name or none", what);

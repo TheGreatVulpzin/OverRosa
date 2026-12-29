@@ -71,7 +71,7 @@ typedef struct Row {
 #define PIECE "model=one\n"
 #define HEAL "action=heal\namount=5\n"
 #define HURT "action=damage\ndamage=5\n"
-#define ZONE "location=bar\n"
+#define LOCATION "location=bar\n"
 #define SOAP "location=bar\nentity=soap\n"
 #define SHOP "location=bar\nbuy_list=overrosa:ak47\n"
 #define WAIT "action=wait\ntime=1s\n"
@@ -327,19 +327,20 @@ static const Row rows[] = {
     {"shop", "sell_action", SHOP, "", "sell_action=boom\n"},
     {"shop", "sell_effect", SHOP, "", "sell_effect=overrosa:smoke\n"},
     {"shop", "delivery_spawn", SHOP, "", "delivery_spawn=yard\n"},
-    {"zone", "location", "", "location=bar\n", "location=pub\n"},
-    {"zone", "position", "radius=5\n", "position=8, 9\n", "position=8, 1, 9\n"},
-    {"zone", "heading", ZONE, "", "heading=45\n"},
-    {"zone", "size", "location=bar\n", "", "size=1, 0, 1\n"},
-    {"zone", "radius", "location=bar\n", "", "radius=9\n"},
-    {"zone", "triggered_by", ZONE, "", "triggered_by=driver\n"},
-    {"zone", "condition", ZONE, "", "condition=on_foot\n"},
-    {"zone", "status", ZONE, "", "status=wet\n"},
-    {"zone", "allow_weapons", ZONE, "", "allow_weapons=no\n"},
-    {"zone", "enter_action", ZONE, "", "enter_action=boom\n"},
-    {"zone", "leave_action", ZONE, "", "leave_action=boom\n"},
-    {"zone", "enter_effect", ZONE, "", "enter_effect=overrosa:smoke\n"},
-    {"zone", "leave_effect", ZONE, "", "leave_effect=overrosa:smoke\n"},
+    {"location", "location", "", "location=bar\n", "location=pub\n"},
+    {"location", "position", "radius=5\n", "position=8, 9\n", "position=8, 1, 9\n"},
+    {"location", "heading", LOCATION, "", "heading=45\n"},
+    {"location", "building", "position=8, 9\n", "building=hut\n", "building=overrosa:office1\n"},
+    {"location", "size", "location=bar\n", "", "size=1, 0, 1\n"},
+    {"location", "radius", "location=bar\n", "", "radius=9\n"},
+    {"location", "triggered_by", LOCATION, "", "triggered_by=driver\n"},
+    {"location", "condition", LOCATION, "", "condition=on_foot\n"},
+    {"location", "status", LOCATION, "", "status=wet\n"},
+    {"location", "allow_weapons", LOCATION, "", "allow_weapons=no\n"},
+    {"location", "enter_action", LOCATION, "", "enter_action=boom\n"},
+    {"location", "leave_action", LOCATION, "", "leave_action=boom\n"},
+    {"location", "enter_effect", LOCATION, "", "enter_effect=overrosa:smoke\n"},
+    {"location", "leave_effect", LOCATION, "", "leave_effect=overrosa:smoke\n"},
     {"spawn_point", "location", "", "location=bar\n", "location=pub\n"},
     {"spawn_point", "position", "", "position=8, 9\n", "position=8, 1, 9\n"},
     {"spawn_point", "heading", "location=bar\n", "", "heading=45\n"},
@@ -712,8 +713,8 @@ static int take(Picture *p, const char *type, const char *common, const char *mo
         }
     } else if (strcmp(type, "action") == 0) {
         count = take_action(p);
-    } else if (strcmp(type, "zone") == 0) {
-        count = take_record(p, &mod_type_zone);
+    } else if (strcmp(type, "location") == 0) {
+        count = take_record(p, &mod_type_location);
     } else if (strcmp(type, "spawn_point") == 0) {
         count = take_record(p, &mod_type_spawn_point);
     } else if (strcmp(type, "placement") == 0) {

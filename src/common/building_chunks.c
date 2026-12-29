@@ -139,3 +139,29 @@ int building_chunks_read(const uint8_t *trailer, size_t size, BuildingChunks *ou
         read_meta(found, out);
     return out->issue_count;
 }
+
+int building_file_team(const char *name)
+{
+    return strncmp(name, "base", 4) == 0 && name[4] >= '1' && name[4] <= '5' && name[5] == 0 ? name[4] - '1' : -1;
+}
+
+int building_file_kind(const char *name)
+{
+    static const struct {
+        const char *name;
+        int kind;
+    } files[] = {{"dealership2", 11}, {"gunshop", 14}, {"hospital0", 15}, {"aoffice1", 10}, {"conveniencestore1", 13}};
+    size_t i;
+
+    for (i = 0; i < sizeof files / sizeof files[0]; i++)
+        if (strcmp(name, files[i].name) == 0)
+            return files[i].kind;
+    return BUILDING_ROLE_KIND_FIRST;
+}
+
+const char *building_kind_word(int kind)
+{
+    static const char *const words[] = {"", "office", "cars", "bank", "clothes", "guns", "hospital"};
+
+    return kind >= BUILDING_ROLE_KIND_FIRST && kind <= BUILDING_ROLE_KIND_LAST ? words[kind - BUILDING_ROLE_KIND_FIRST] : "";
+}

@@ -655,7 +655,7 @@ static void test_labels(void)
     chunks.role.max_rows = 4;
     strcpy(chunks.role.label, "restaurant");
     strcpy(chunks.role.title, "Burger Joint");
-    building_roles_set(1, &chunks);
+    building_roles_set(1, &chunks.role, &chunks);
     economy_gunmarket();
     found_burger = found_gunny = 0;
     for (row = 0; row < shop_rows_count(0); row++) {
