@@ -1,0 +1,38 @@
+# The missions of examples/missions in the World mode, with the taxi company of examples/teams.
+# start has the two missions that the start place gives: the tour of the player and the one of the server.
+# half is the tour with one objective complete. race is the mission that comes after the tour.
+# company is a player in the taxi company at 8:15, when the game draws the missions. company2 is the next page, when there is one.
+# Turn the two mods on, and run:
+#   python -I tools/pack_mod.py examples/teams work/mission_files/overrosa/mods
+#   python -I tools/pack_mod.py examples/missions work/mission_files/overrosa/mods
+#   write the lines demo.teams and demo.missions in work/mission_files/overrosa/mods/active.txt
+#   python -I tools/smoke_script.py tools/smoke/missions.txt --game work/orig_game --files work/mission_files
+click Start
+click Host
+gametype 4
+click Start
+wait 400
+keys 1 10
+keys r 10
+wait 200
+keys c 4
+wait 10
+shot start
+teleport 0 0 -18
+wait 60
+shot half
+teleport 0 0 36
+wait 60
+shot race
+wait 1200
+wait 1200
+wait 1200
+wait 1200
+wait 1200
+shot company
+keys pagedown 4
+wait 10
+shot company2
+keys c 4
+wait 10
+leave

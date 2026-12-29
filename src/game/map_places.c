@@ -10,6 +10,7 @@
 #include "block_mesh.h"
 #include "city_chunks.h"
 #include "collide.h"
+#include "mission_mods.h"
 #include "placements.h"
 #include "prop_mods.h"
 #include "props.h"
@@ -217,6 +218,7 @@ void map_places_level_changed(void)
     spawn_points_level_changed();
     placements_level_changed();
     shops_level_changed();
+    mission_mods_level_changed();
 }
 
 /* ---- the records ---- */

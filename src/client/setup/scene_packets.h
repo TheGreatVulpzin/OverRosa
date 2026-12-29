@@ -26,6 +26,7 @@ void scene_status(const WireStatus *status);
 /* What changed in a shop. The menu of the shop shows it. */
 void scene_shop(const WireShop *shop);
 void scene_team(const WireTeam *team);
+void scene_mission(const WireMission *mission);
 void scene_tag(const WireTag *tag, const SceneStamp *stamp);
 /* A show changes only the slots that have no newer show, so a late packet changes nothing. A tag that is older than the show keeps the show. */
 void scene_tag_show(const WireTagShow *show, const SceneStamp *stamp);
@@ -81,6 +82,7 @@ typedef struct SceneStats {
     uint32_t statuses;
     uint32_t shops;
     uint32_t teams;
+    uint32_t missions;
     uint32_t tags;
     uint32_t tag_shows;
     uint32_t appearances;

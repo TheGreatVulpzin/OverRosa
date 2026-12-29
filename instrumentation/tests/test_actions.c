@@ -755,7 +755,7 @@ static void test_status_round(void)
 
 int main(void)
 {
-    static const ActionOutput output = {show_effect, show_message, show_progress, show_status, NULL, NULL, NULL, take_warning};
+    static const ActionOutput output = {show_effect, show_message, show_progress, show_status, NULL, NULL, NULL, NULL, take_warning};
 
     if (!sv_record_memory_init())
         return 1;

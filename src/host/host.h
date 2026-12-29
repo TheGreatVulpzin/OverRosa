@@ -412,6 +412,12 @@ typedef struct HostTeam {
 
 size_t host_set_team(Host *host, const HostAddress *to, const HostTeam *team, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX]);
 
+/* A mission of a player in one of WIRE_MISSION_SLOTS slots (WireMission). The fields are the ones of the packet. "mission" WIRE_NO_MISSION with no other
+ * field takes the mission away. */
+typedef struct WireMission HostMission;
+
+size_t host_set_mission(Host *host, const HostAddress *to, const HostMission *mission, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX]);
+
 /* How a text is drawn (WireStyle). NULL means the plain style. "size" is in sixteenths of the normal size (0 is 16),
  * "alpha" is 1 to 255 (0 is 255), "flags" is a mix of WireStyleFlag and "box_alpha" must be set with WIRE_STYLE_BOX. */
 typedef struct HostStyle {

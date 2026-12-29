@@ -70,6 +70,8 @@ Made by `tools/svs_manifest.py`. Do not edit by hand. A shared file changes only
 - `src/common/map_records.h`
 - `src/common/media_check.c`
 - `src/common/media_check.h`
+- `src/common/mission_records.c`
+- `src/common/mission_records.h`
 - `src/common/mod_build.c`
 - `src/common/mod_build.h`
 - `src/common/mod_condition.c`

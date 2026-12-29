@@ -141,6 +141,20 @@ src/common/wire.h :: define WIRE_LOOK_INDEX_MAX :: #define WIRE_LOOK_INDEX_MAX 4
 src/common/wire.h :: define WIRE_MARKER_SIZE :: #define WIRE_MARKER_SIZE 24
 src/common/wire.h :: define WIRE_MARKER_SLOTS :: #define WIRE_MARKER_SLOTS 8
 src/common/wire.h :: define WIRE_MARKER_TEXT_SIZE :: #define WIRE_MARKER_TEXT_SIZE 32
+src/common/wire.h :: define WIRE_MISSION_DETAILS_SIZE :: #define WIRE_MISSION_DETAILS_SIZE 18
+src/common/wire.h :: define WIRE_MISSION_FLAGS :: #define WIRE_MISSION_FLAGS 15
+src/common/wire.h :: define WIRE_MISSION_ITEM_DESCRIPTION :: #define WIRE_MISSION_ITEM_DESCRIPTION 4
+src/common/wire.h :: define WIRE_MISSION_ITEM_DESTINATION :: #define WIRE_MISSION_ITEM_DESTINATION 3
+src/common/wire.h :: define WIRE_MISSION_ITEM_DETAILS :: #define WIRE_MISSION_ITEM_DETAILS 1
+src/common/wire.h :: define WIRE_MISSION_ITEM_OBJECTIVES :: #define WIRE_MISSION_ITEM_OBJECTIVES 2
+src/common/wire.h :: define WIRE_MISSION_OBJECTIVES :: #define WIRE_MISSION_OBJECTIVES 9
+src/common/wire.h :: define WIRE_MISSION_OBJECTIVE_SIZE :: #define WIRE_MISSION_OBJECTIVE_SIZE 9
+src/common/wire.h :: define WIRE_MISSION_PLACE_SIZE :: #define WIRE_MISSION_PLACE_SIZE 64
+src/common/wire.h :: define WIRE_MISSION_SIZE :: #define WIRE_MISSION_SIZE 8
+src/common/wire.h :: define WIRE_MISSION_SLOTS :: #define WIRE_MISSION_SLOTS 64
+src/common/wire.h :: define WIRE_MISSION_TEXT_SIZE :: #define WIRE_MISSION_TEXT_SIZE 160
+src/common/wire.h :: define WIRE_NO_MISSION :: #define WIRE_NO_MISSION 0xffff
+src/common/wire.h :: define WIRE_OBJECTIVE_COMPLETE :: #define WIRE_OBJECTIVE_COMPLETE 1
 src/common/wire.h :: define WIRE_PACKET_MAX :: #define WIRE_PACKET_MAX 512
 src/common/wire.h :: define WIRE_PITCH_MAX :: #define WIRE_PITCH_MAX 2.0f
 src/common/wire.h :: define WIRE_PLACE_MAX :: #define WIRE_PLACE_MAX 100000.0f
@@ -198,6 +212,7 @@ src/common/wire.h :: define WIRE_TYPE_IS_SCENE :: #define WIRE_TYPE_IS_SCENE(typ
 src/common/wire.h :: define WIRE_TYPE_IS_STATE :: #define WIRE_TYPE_IS_STATE(type) ((type) >= WIRE_TYPE_STATE_FIRST && (type) <= WIRE_TYPE_STATE_LAST)
 src/common/wire.h :: define WIRE_TYPE_JOIN :: #define WIRE_TYPE_JOIN 2
 src/common/wire.h :: define WIRE_TYPE_MARKER :: #define WIRE_TYPE_MARKER 0x72
+src/common/wire.h :: define WIRE_TYPE_MISSION :: #define WIRE_TYPE_MISSION 0x79
 src/common/wire.h :: define WIRE_TYPE_RING :: #define WIRE_TYPE_RING 0x40
 src/common/wire.h :: define WIRE_TYPE_SHOP :: #define WIRE_TYPE_SHOP 0x77
 src/common/wire.h :: define WIRE_TYPE_SOUND :: #define WIRE_TYPE_SOUND 0x50
@@ -234,6 +249,8 @@ src/common/wire.h :: function wire_item_find :: const uint8_t *wire_item_find(co
 src/common/wire.h :: function wire_items_read :: int wire_items_read(const uint8_t *packet, size_t length, size_t core, WireItems *items);
 src/common/wire.h :: function wire_marker_read :: int wire_marker_read(const uint8_t *packet, size_t length, WireMarker *marker);
 src/common/wire.h :: function wire_marker_write :: size_t wire_marker_write(uint8_t *out, size_t room, const WireMarker *marker);
+src/common/wire.h :: function wire_mission_read :: int wire_mission_read(const uint8_t *packet, size_t length, WireMission *mission);
+src/common/wire.h :: function wire_mission_write :: size_t wire_mission_write(uint8_t *out, size_t room, const WireMission *mission);
 src/common/wire.h :: function wire_packet_items :: int wire_packet_items(const uint8_t *packet, size_t length, WireItems *items);
 src/common/wire.h :: function wire_ring_read :: int wire_ring_read(const uint8_t *packet, size_t length, WireRing *ring);
 src/common/wire.h :: function wire_ring_write :: size_t wire_ring_write(uint8_t *out, size_t room, const WireRing *ring);
@@ -271,6 +288,9 @@ src/common/wire.h :: type WireItems :: typedef struct WireItems { const uint8_t 
 src/common/wire.h :: type WireLookEntity :: typedef enum WireLookEntity { WIRE_LOOK_HUMAN = 1, WIRE_LOOK_ITEM, WIRE_LOOK_OBJECT, WIRE_LOOK_ENTITY_COUNT } WireLookEntity;
 src/common/wire.h :: type WireMarker :: typedef struct WireMarker { uint8_t kind; uint8_t slot; uint16_t tenths; float place[3]; uint8_t color[3]; char text[WIRE_MARKER_TEXT_SIZE]; } WireMarker;
 src/common/wire.h :: type WireMarkerKind :: typedef enum WireMarkerKind { WIRE_MARKER_CLEAR, WIRE_MARKER_PLACE, WIRE_MARKER_ARROW, WIRE_MARKER_KIND_COUNT } WireMarkerKind;
+src/common/wire.h :: type WireMission :: typedef struct WireMission { uint8_t slot; uint16_t mission; uint8_t role; uint8_t flags; uint16_t partner; uint16_t item; uint32_t reward, money; uint32_t end; int objective_count; WireMissionObjective objectives[WIRE_MISSION_OBJECTIVES]; char location[WIRE_MISSION_PLACE_SIZE], destination[WIRE_MISSION_PLACE_SIZE], description[WIRE_MISSION_TEXT_SIZE]; } WireMission;
+src/common/wire.h :: type WireMissionFlag :: typedef enum WireMissionFlag { WIRE_MISSION_HAS_END = 1, WIRE_MISSION_HAS_PARTNER = 2, WIRE_MISSION_HAS_ITEM = 4, WIRE_MISSION_IN_BUILDING = 8 } WireMissionFlag;
+src/common/wire.h :: type WireMissionObjective :: typedef struct WireMissionObjective { uint8_t flags; uint32_t progress, goal; } WireMissionObjective;
 src/common/wire.h :: type WireRing :: typedef struct WireRing { uint8_t wire_api; uint8_t flags; uint32_t number; uint8_t session[WIRE_SESSION_SIZE]; uint16_t http_port; uint32_t features; } WireRing;
 src/common/wire.h :: type WireShop :: typedef struct WireShop { uint16_t shop; uint8_t part; int count; WireShopRow rows[WIRE_SHOP_PART_ROWS]; } WireShop;
 src/common/wire.h :: type WireShopFlag :: typedef enum WireShopFlag { WIRE_SHOP_BLOCKED = 1, WIRE_SHOP_HIDDEN = 2, WIRE_SHOP_LIMIT = 4, WIRE_SHOP_FLAGS = 7 } WireShopFlag;
@@ -324,6 +344,7 @@ src/host/host.h :: function host_set_appearance :: size_t host_set_appearance(Ho
 src/host/host.h :: function host_set_camera :: size_t host_set_camera(Host *host, const HostAddress *to, const HostCamera *camera, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX]);
 src/host/host.h :: function host_set_game_point :: void host_set_game_point(Host *host, unsigned round, unsigned event);
 src/host/host.h :: function host_set_marker :: size_t host_set_marker(Host *host, const HostAddress *to, const HostMarker *marker, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX]);
+src/host/host.h :: function host_set_mission :: size_t host_set_mission(Host *host, const HostAddress *to, const HostMission *mission, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX]);
 src/host/host.h :: function host_set_shop :: size_t host_set_shop(Host *host, const HostAddress *to, const HostShop *shop, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX]);
 src/host/host.h :: function host_set_status :: size_t host_set_status(Host *host, const HostAddress *to, const HostStatus *status, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX]);
 src/host/host.h :: function host_set_tag :: size_t host_set_tag(Host *host, const HostAddress *to, const HostTag *tag, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX]);
@@ -346,6 +367,7 @@ src/host/host.h :: type HostEffect :: typedef struct HostEffect { const char *ef
 src/host/host.h :: type HostHttpReply :: typedef struct HostHttpReply { int status; const char *content_type; unsigned char *body; size_t body_length; int pending; char file_path[OFFER_PATH_SIZE * 2 + 64]; size_t file_max; size_t file_size; char file_sha256[65]; HostBatchItem *batch; int batch_count; } HostHttpReply;
 src/host/host.h :: type HostHttpRequest :: typedef struct HostHttpRequest { const char *method; const char *path; const char *session; const unsigned char *body; size_t body_length; HostAddress from; } HostHttpRequest;
 src/host/host.h :: type HostMarker :: typedef struct HostMarker { int kind; int slot; int tenths; float place[3]; int color[3]; const char *text; } HostMarker;
+src/host/host.h :: type HostMission :: typedef struct WireMission HostMission;
 src/host/host.h :: type HostPolicy :: typedef HostDecision (*HostPolicy)(void *user, const HostClient *client, char reason[HOST_REASON_SIZE]);
 src/host/host.h :: type HostReply :: typedef struct HostReply { uint8_t data[WIRE_JOIN_SIZE]; size_t length; } HostReply;
 src/host/host.h :: type HostScan :: typedef struct HostScan HostScan;

@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "mod_keys.h"
+#include "mod_parts.h"
 
 static const char *const who_names[CONDITION_WHO_COUNT] = {"user", "target", "self", "other"};
 
@@ -28,6 +29,18 @@ static const struct {
     [CONDITION_FULL] = {"full", 0, MOD_UNIT_NONE},
     [CONDITION_MASS] = {"mass", 1, MOD_UNIT_MASS},
     [CONDITION_STATUS] = {"status", 0, MOD_UNIT_NONE},
+    [CONDITION_MISSION_ACTIVE] = {"mission", 0, MOD_UNIT_NONE},
+    [CONDITION_MISSION_COMPLETE] = {"mission", 0, MOD_UNIT_NONE},
+};
+
+/* The values with a name: <word>.<name>, and then the end. */
+static const struct {
+    ConditionValue value;
+    const char *word, *end, *shown;
+} named[] = {
+    {CONDITION_STATUS, "status", "", "status.<name>"},
+    {CONDITION_MISSION_ACTIVE, "mission", ".active", "mission.<name>.active"},
+    {CONDITION_MISSION_COMPLETE, "mission", ".complete", "mission.<name>.complete"},
 };
 
 /* Take the spaces at both ends away. */
@@ -57,8 +70,10 @@ static int unknown(const char *name, char *why, size_t why_size)
     if (why == NULL)
         return 0;
     message_match_start(&match, name);
-    for (i = 0; i < CONDITION_VALUE_COUNT; i++)
-        message_match_add(&match, i == CONDITION_STATUS ? "status.<name>" : values[i].name);
+    for (i = 0; i < CONDITION_STATUS; i++)
+        message_match_add(&match, values[i].name);
+    for (i = 0; i < MOD_COUNT(named); i++)
+        message_match_add(&match, named[i].shown);
     message_not_found(why, why_size, "condition", name, &match, "a name of the list in docs/mod-keys.md (section 7)");
     return 0;
 }
@@ -76,22 +91,55 @@ static int read_sign(const char *at, ConditionTerm *term, size_t *width)
     }
 }
 
-/* The name after "status.", or NULL for another text. */
-static const char *status_name(const char *text)
+int condition_has_name(ConditionValue value)
 {
-    const size_t n = strlen(values[CONDITION_STATUS].name);
-    size_t i;
-
-    for (i = 0; i < n; i++)
-        if ((text[i] >= 'A' && text[i] <= 'Z' ? text[i] + 32 : text[i]) != values[CONDITION_STATUS].name[i])
-            return NULL;
-    return text[n] == '.' ? text + n + 1 : NULL;
+    return value >= CONDITION_STATUS && value < CONDITION_VALUE_COUNT;
 }
 
-/* The name of the status of a term goes in "status". */
-static int read_term(char *text, ConditionTerm *term, char *status, char *why, size_t why_size)
+static int starts_with(const char *text, const char *word)
 {
-    const char *whole = text, *named;
+    for (; *word != 0 && (*text >= 'A' && *text <= 'Z' ? *text + 32 : *text) == *word; text++, word++)
+        ;
+    return *word == 0;
+}
+
+/* The name after "status." or "mission.", or NULL for another text. */
+static const char *name_after_word(const char *text)
+{
+    int i;
+
+    for (i = 0; i < MOD_COUNT(named); i++) {
+        const size_t n = strlen(named[i].word);
+
+        if (starts_with(text, named[i].word) && text[n] == '.')
+            return text + n + 1;
+    }
+    return NULL;
+}
+
+/* Take the end off the name and write the name in "out". The id of a mod can have dots, so the end is the last part. Return 0 for a wrong form. */
+static int read_name(const char *text, ConditionTerm *term, char *out)
+{
+    int i;
+
+    for (i = 0; i < MOD_COUNT(named); i++) {
+        const size_t word = strlen(named[i].word), all = strlen(text), end = strlen(named[i].end);
+        const char *name = text + word + 1;
+
+        if (!starts_with(text, named[i].word) || all < word + 1 + end || !mod_name_equal(text + all - end, named[i].end))
+            continue;
+        memcpy(out, name, all - word - 1 - end);
+        out[all - word - 1 - end] = 0;
+        term->value = (unsigned char)named[i].value;
+        return mod_ref_ok(out) && !mod_name_equal(out, MOD_NONE);
+    }
+    return 0;
+}
+
+/* The name of the status or the mission of a term goes in "thing". */
+static int read_term(char *text, ConditionTerm *term, char *thing, char *why, size_t why_size)
+{
+    const char *whole = text;
     char shown[CONDITION_SIZE];
     char *sign, *dot, *name = text;
     size_t width = 0;
@@ -114,9 +162,9 @@ static int read_term(char *text, ConditionTerm *term, char *status, char *why, s
         name = trimmed(name);
         sign = right;
     }
-    status[0] = 0;
+    thing[0] = 0;
     dot = strchr(name, '.');
-    if (dot != NULL && status_name(name) == NULL) {
+    if (dot != NULL && name_after_word(name) == NULL) {
         *dot = 0;
         for (i = 0; i < CONDITION_WHO_COUNT && !mod_name_equal(who_names[i], name); i++)
             ;
@@ -127,18 +175,12 @@ static int read_term(char *text, ConditionTerm *term, char *status, char *why, s
         term->who = (unsigned char)i;
         name = dot + 1;
     }
-    named = status_name(name);
-    if (named != NULL) {
-        if (sign != NULL || !mod_ref_ok(named) || mod_name_equal(named, MOD_NONE))
-            return wrong(shown, why, why_size);
-        strcpy(status, named);
-        term->value = CONDITION_STATUS;
-        return 1;
-    }
+    if (name_after_word(name) != NULL)
+        return (sign == NULL && read_name(name, term, thing)) || wrong(shown, why, why_size);
     for (i = 0; i < CONDITION_VALUE_COUNT && !mod_name_equal(values[i].name, name); i++)
         ;
     /* The word "status" alone says no name. */
-    if (i == CONDITION_VALUE_COUNT || i == CONDITION_STATUS)
+    if (i == CONDITION_VALUE_COUNT || condition_has_name((ConditionValue)i))
         return name[0] == 0 ? wrong(shown, why, why_size) : unknown(name, why, why_size);
     term->value = (unsigned char)i;
     if (sign == NULL)
@@ -149,7 +191,7 @@ static int read_term(char *text, ConditionTerm *term, char *status, char *why, s
 
 int condition_read(const char *text, Condition *condition, char *why, size_t why_size)
 {
-    char copy[CONDITION_SIZE], status[CONDITION_SIZE], *part = copy;
+    char copy[CONDITION_SIZE], thing[CONDITION_SIZE], *part = copy;
     int used = 0;
 
     memset(condition, 0, sizeof *condition);
@@ -174,16 +216,16 @@ int condition_read(const char *text, Condition *condition, char *why, size_t why
             condition->count = 0;
             return 0;
         }
-        if (!read_term(trimmed(part), &term, status, why, why_size)) {
+        if (!read_term(trimmed(part), &term, thing, why, why_size)) {
             condition->count = 0;
             return 0;
         }
         term.or_next = stop == '|';
-        /* Each name is a part of the text with "status." before it, so all of them fit. */
-        if (status[0] != 0) {
+        /* Each name is a part of the text with a word before it, so all of them fit. */
+        if (thing[0] != 0) {
             term.name = used;
-            strcpy(condition->names + used, status);
-            used += (int)strlen(status) + 1;
+            strcpy(condition->names + used, thing);
+            used += (int)strlen(thing) + 1;
         }
         condition->terms[condition->count++] = term;
         part = end;
@@ -191,13 +233,13 @@ int condition_read(const char *text, Condition *condition, char *why, size_t why
     return 1;
 }
 
-void condition_find_names(Condition *condition, const char *mod, int (*find)(const char *mod, const char *name))
+void condition_find_names(Condition *condition, const char *mod, int (*find)(ConditionValue value, const char *mod, const char *name))
 {
     int i;
 
     for (i = 0; i < condition->count; i++)
-        if (condition->terms[i].value == CONDITION_STATUS)
-            condition->terms[i].number = find(mod, condition->names + condition->terms[i].name);
+        if (condition_has_name((ConditionValue)condition->terms[i].value))
+            condition->terms[i].number = find((ConditionValue)condition->terms[i].value, mod, condition->names + condition->terms[i].name);
 }
 
 int condition_add_mod(const char *text, const char *mod, char *out, size_t size)
@@ -210,12 +252,12 @@ int condition_add_mod(const char *text, const char *mod, char *out, size_t size)
         size_t before = part;
         int n, add = 0;
 
-        /* The name comes after the spaces, the "!" and the word that says whose status it is. */
+        /* The name comes after the spaces, the "!" and the word that says whose value it is. */
         at += strspn(at, " \t!");
-        name = status_name(at);
+        name = name_after_word(at);
         dot = memchr(at, '.', (size_t)(text + part - at));
         if (name == NULL && dot != NULL)
-            name = status_name(dot + 1);
+            name = name_after_word(dot + 1);
         if (name != NULL && name <= text + part && memchr(name, ':', (size_t)(text + part - name)) == NULL) {
             before = (size_t)(name - text);
             add = 1;

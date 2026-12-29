@@ -171,3 +171,22 @@ void message_file(char *out, size_t size, const char *mod, const char *file, con
 {
     snprintf(out, size, "%s%s%s%s%s", mod, mod[0] != 0 ? ": " : "", file, file[0] != 0 && text[0] != ':' ? ": " : "", text);
 }
+
+void message_fill(char *out, size_t size, const char *text, const MessageMark *marks, int count)
+{
+    size_t used = 0;
+    int i;
+
+    while (*text != 0 && used + 1 < size) {
+        for (i = 0; i < count && strncmp(text, marks[i].mark, strlen(marks[i].mark)) != 0; i++)
+            ;
+        if (i == count) {
+            out[used++] = *text++;
+            continue;
+        }
+        text += strlen(marks[i].mark);
+        snprintf(out + used, size - used, "%s", marks[i].value);
+        used += strlen(out + used);
+    }
+    out[used] = 0;
+}

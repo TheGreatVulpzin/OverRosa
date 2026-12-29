@@ -153,6 +153,15 @@ static void set_phones(void)
     }
 }
 
+int team_find(const char *mod, const char *ref)
+{
+    char other[MOD_NAME_SIZE], name[MOD_NAME_SIZE];
+
+    if (table.entries == NULL || ref[0] == 0 || !mod_ref_split(ref, mod, other, name, sizeof other))
+        return -1;
+    return mod_table_number(&table, other, name);
+}
+
 int teams_reload(void)
 {
     int team, count = 0;

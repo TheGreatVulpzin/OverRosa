@@ -18,6 +18,7 @@
 #include "item_parts.h"
 #include "items.h"
 #include "map_places.h"
+#include "mission_mods.h"
 #include "mod_files.h"
 #include "object_types.h"
 #include "objects.h"
@@ -165,6 +166,11 @@ static int find_action(const ModTable *table, const char *mod, const char *ref)
     return mod_ref_split(ref, mod, other, name, sizeof other) ? mod_table_find(table, other, name) : NOT_SET;
 }
 
+int actions_condition_name(ConditionValue value, const char *mod, const char *name)
+{
+    return value == CONDITION_STATUS ? status_find(mod, name) : mission_mods_find(mod, name);
+}
+
 static int read_cancels(const char *words)
 {
     char one[MOD_REF_SIZE];
@@ -183,8 +189,8 @@ static void read_action(Action *a, const ModTable *table, const char *mod, const
     a->record = *r;
     condition_read(r->condition, &a->condition, NULL, 0);
     condition_read(r->end_condition, &a->end_condition, NULL, 0);
-    condition_find_names(&a->condition, mod, status_find);
-    condition_find_names(&a->end_condition, mod, status_find);
+    condition_find_names(&a->condition, mod, actions_condition_name);
+    condition_find_names(&a->end_condition, mod, actions_condition_name);
     a->status = status_find(mod, r->status);
     a->next = find_action(table, mod, r->next);
     a->fail_action = find_action(table, mod, r->fail_action);
@@ -374,6 +380,14 @@ static Thing object_thing(int object)
     return t;
 }
 
+/* A player with no body. */
+static Thing player_thing(int player)
+{
+    Thing t = {THING_PLAYER, player, 0, {0.0f, 0.0f, 0.0f}};
+
+    return t;
+}
+
 /* The thing of a context itself, and not a place. */
 static int has_self(const Context *c)
 {
@@ -494,6 +508,10 @@ static int thing_value(const Thing *t, ConditionValue value, int number, double 
         *out = t->kind == THING_HUMAN && human_has_status(t->index, number);
         return t->kind == THING_HUMAN;
     }
+    if (value == CONDITION_MISSION_ACTIVE || value == CONDITION_MISSION_COMPLETE) {
+        *out = player != -1 && (value == CONDITION_MISSION_ACTIVE ? mission_mods_active(number, player) : mission_mods_completed(number, player));
+        return player != -1;
+    }
     if (value == CONDITION_MONEY && player != -1) {
         *out = sr_players[player].money;
         return 1;
@@ -514,13 +532,12 @@ static int get_value(const void *user, ConditionWho who, ConditionValue value, i
 
     switch (who) {
     case CONDITION_USER:
-        if (value == CONDITION_MONEY && c->player != -1) {
-            *out = sr_players[c->player].money;
-            return 1;
-        }
-        if (!human_alive(c->human))
+        if (human_alive(c->human))
+            t = human_thing(c->human);
+        else if (c->player != -1)
+            t = player_thing(c->player);
+        else
             return 0;
-        t = human_thing(c->human);
         return thing_value(&t, value, number, out);
     case CONDITION_SELF:
         return has_self(c) && thing_value(&c->self, value, number, out);
@@ -547,10 +564,34 @@ int actions_condition_true(const Condition *condition, int human, int self, int 
     return is_true(condition, &c, NULL);
 }
 
+/* A context with only a player, or with nothing for -1. */
+static Context player_context(int player)
+{
+    const int human = player_human(player);
+    Context c = {-1, -1};
+
+    if (player >= 0 && player < PLAYERS && sr_players[player].active != 0)
+        c.player = player;
+    c.human = human;
+    c.self = c.other = human != -1 ? human_thing(human) : c.player != -1 ? player_thing(player) : place_thing(&c.pos);
+    c.part = PART_COUNT;
+    return c;
+}
+
+int actions_player_condition(const Condition *condition, int player)
+{
+    const Context c = player_context(player);
+
+    return is_true(condition, &c, &c.self);
+}
+
 /* ---- the targets ---- */
 
 #define BIT(kind) (1u << (kind))
-#define ON_PLAYERS (BIT(ACTION_MONEY) | BIT(ACTION_MESSAGE)) /* a player with no body gets them too */
+#define ON_MISSIONS \
+    (BIT(ACTION_START_MISSION) | BIT(ACTION_COMPLETE_MISSION) | BIT(ACTION_FAIL_MISSION) | BIT(ACTION_CANCEL_MISSION) | BIT(ACTION_COMPLETE_OBJECTIVE) | \
+     BIT(ACTION_ADD_MISSION_PROGRESS))
+#define ON_PLAYERS (BIT(ACTION_MONEY) | BIT(ACTION_MESSAGE) | ON_MISSIONS) /* a player with no body gets them too */
 #define ON_ITEMS (BIT(ACTION_REMOVE) | BIT(ACTION_REFILL))
 #define ON_OBJECTS (BIT(ACTION_REMOVE) | BIT(ACTION_DAMAGE))
 #define ON_PLACES (BIT(ACTION_BLAST) | BIT(ACTION_SPAWN) | BIT(ACTION_LAUNCH) | BIT(ACTION_WAIT))
@@ -663,9 +704,7 @@ static int add_players(const Action *a, int team, int count)
         if (player_human(i) != -1) {
             things[count++] = human_thing(p->human_id);
         } else if ((BIT(a->record.kind) & ON_PLAYERS) != 0) {
-            Thing t = {THING_PLAYER, i, 0, {0.0f, 0.0f, 0.0f}};
-
-            things[count++] = t;
+            things[count++] = player_thing(i);
         }
     }
     return count;
@@ -676,9 +715,7 @@ static int add_player(const Action *a, int player, int human, int count)
     if (human_alive(human)) {
         things[count++] = human_thing(human);
     } else if (player != -1 && (BIT(a->record.kind) & ON_PLAYERS) != 0) {
-        Thing t = {THING_PLAYER, player, 0, {0.0f, 0.0f, 0.0f}};
-
-        things[count++] = t;
+        things[count++] = player_thing(player);
     }
     return count;
 }
@@ -706,6 +743,11 @@ static int find_targets(const Action *a, Context *c)
     case ACTION_TO_NEARBY: count = add_near(a, c, 0); break;
     case ACTION_TO_TEAM: count = c->player != -1 ? add_players(a, sr_players[c->player].team, 0) : 0; break;
     default: count = add_players(a, -1, 0); break;
+    }
+    /* An event with no player, such as a server mission that ends, can still change a mission. */
+    if ((BIT(a->record.kind) & ON_MISSIONS) != 0 && a->record.target == ACTION_TO_USER && count == 0 && a->condition.count == 0) {
+        things[0] = place_thing(&c->pos);
+        return 1;
     }
     for (i = 0; i < count; i++)
         if (thing_alive(&things[i]) && (things[i].kind != THING_PLACE || (BIT(a->record.kind) & ON_PLACES) != 0) && is_true(&a->condition, c, &things[i]))
@@ -1338,6 +1380,13 @@ static int apply(const Action *a, const Context *c, const Thing *t)
     case ACTION_ADD_STATUS: return t->kind == THING_HUMAN && human_status_add(t->index, a->status, a->record.duration);
     case ACTION_REMOVE_STATUS: return t->kind == THING_HUMAN && human_status_remove(t->index, a->status);
     case ACTION_TELEPORT: return teleport(a, t);
+    case ACTION_START_MISSION: return mission_mods_start(a->mod, a->record.mission, thing_player(t));
+    case ACTION_COMPLETE_MISSION: return mission_mods_end(a->mod, a->record.mission, thing_player(t), MISSION_COMPLETE);
+    case ACTION_FAIL_MISSION: return mission_mods_end(a->mod, a->record.mission, thing_player(t), MISSION_FAIL);
+    case ACTION_CANCEL_MISSION: return mission_mods_end(a->mod, a->record.mission, thing_player(t), MISSION_CANCEL);
+    case ACTION_COMPLETE_OBJECTIVE: return mission_mods_complete_objective(a->mod, a->record.mission, a->record.objective, thing_player(t));
+    case ACTION_ADD_MISSION_PROGRESS:
+        return mission_mods_add(a->mod, a->record.mission, a->record.objective, thing_player(t), a->record.amount != 0 ? a->record.amount : 1);
     default: return 1;
     }
 }
@@ -1383,6 +1432,11 @@ int actions_show_shop(int player, const WireShop *shop)
 int actions_show_team(int player, const WireTeam *team)
 {
     return output == NULL || output->team == NULL || output->team(player, team);
+}
+
+int actions_show_mission(int player, const WireMission *mission)
+{
+    return output == NULL || output->mission == NULL || output->mission(player, mission);
 }
 
 void actions_show_message(int player, const char *text)
@@ -1956,6 +2010,16 @@ void actions_thing_event(ActionFollow kind, int index, int action, int effect)
     c.part = PART_COUNT;
     refresh(&c);
     show_effect(effect, &c.self, &c.dir);
+    run(action, &c);
+}
+
+void actions_player_event(int player, int action)
+{
+    Context c = player_context(player);
+
+    if (action < 0)
+        return;
+    refresh(&c);
     run(action, &c);
 }
 

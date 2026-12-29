@@ -683,27 +683,12 @@ The keys `title`, `color`, `base`, `join_location`, `vehicle_spawn`, `player_spa
 
 ### `type=mission`
 
-| Key | Value | Meaning |
-| --- | --- | --- |
-| `title` | text | The name of the mission |
-| `objective` | deliver, trade, enter, none, **needed** | What the players do |
-| `description` | text with `{item}`, `{location}`, `{team}`, `{reward}` | What the mission says |
-| `items` | list | The items of the mission |
-| `location` | building or location | Where it is |
-| `destination` | building or location | Where the item goes. With no key it is the own base |
-| `vehicle` | name | The item goes in this vehicle |
-| `teams`, `min_teams`, `max_teams` | list, number, number | Who can get the mission |
-| `role.<name>.` | keys | A part of the mission: `team_count`, `description`, `reward`, `money`, `has_item` |
-| `reward` | money, `1000..4000` | The pay, also a random one |
-| `reward_split` | each, split, carrier | Who gets the pay |
-| `share_price_change`, `rival_share_price_change` | -1..1 | The change of the prices of the shares |
-| `weight` | 0..100 | How often it comes. With 0 it never comes |
-| `time_limit` | time | The end of the mission |
-| `condition` | condition | When it can come |
-| `guards` | npc | Who protects it |
-| `guard_count` | `2..5` | How many |
+All the keys are built ([mod-keys-built.md](mod-keys-built.md)), except `guards`. This key waits for `type=npc` and says who protects the place.
 
-The events are `complete` and `fail`. The actions are `start_mission`, `complete_mission` and `fail_mission`.
+- `objective` says what the game does by itself. A mission with no such key has its own objectives (`objective.<name>.`), and the actions `complete_objective` and `add_mission_progress` or a condition complete them. So a mission can be about anything.
+- The events are `start`, `complete`, `fail` and `cancel`. A `complete_action` with `action=start_mission` makes a chain.
+- `mission=#tag` in `start_mission` is a pool: it takes one mission of the tag by `weight`.
+- The missions of the game are `overrosa:acquisition`, `overrosa:limo_acquisition`, `overrosa:transaction` and `overrosa:three_way_deal`. A patch with only `weight` keeps the code of the game. A patch with another key runs the mission from its record.
 
 ### `type=loadout`
 
@@ -1102,7 +1087,7 @@ Each event gives two keys: `<event>_effect` and `<event>_action`.
 | `menu` | `open`, `select`, `close` |
 | `input` | `press`, `release` |
 | `mode` | `start`, `win`, `lose`, `end` |
-| `mission` | `start`, `win`, `lose` |
+| `mission` | `start`, `complete`, `fail`, `cancel` |
 | `material` | `step`, `hit`, `skid`, `break` |
 
 `use` is the fire button (left-click), and `use2` is the key that loads a magazine (R). The game plays the events `fire`, `dry_fire`, `load` and `unload` of a gun. The other events of a gun are the ones of an item.
@@ -1130,6 +1115,7 @@ A condition writes the name alone (`value.wave>=3`). A text writes it with brack
 | `on_foot`, `in_vehicle`, `driver`, `bleeding`, `dead`, `full_health` | on or off, of the user |
 | `holding`, `vehicle`, `seat`, `location`, `team`, `tag` | A name, of the user: `holding=knife`, `location=house_area` |
 | `status.<name>` | on or off, of the user: the status is there. `status.<mod>:<name>` is a status of another mod |
+| `mission.<name>.active`, `mission.<name>.complete` | on or off, of the user: the player has the mission now, or the player or the team completed it in this round |
 | `health`, `money`, `ammo`, `speed` | A number, of the user |
 | `self.empty`, `self.full`, `self.mass` | Of an item. Empty is no round, no magazine and nothing in it. The mass counts all that it holds |
 | `target.<name>`, `self.<name>`, `other.<name>` | The same names, of another thing: `target.tag=dog`, `self.speed>=6m/s` |

@@ -5,6 +5,14 @@
  * into the table of the game and compares every byte, and test_vehicle_mods does the same.
  *
  * A location gives a place of the game its name. Its location is a label first, so a new map gives the same name to a building of its own. */
+#define DISKS "overrosa:black_disk, overrosa:green_disk, overrosa:blue_disk, " \
+    "overrosa:white_disk, overrosa:gold_disk, overrosa:red_disk"
+#define REPORTS "We have received reports that Megacorp has disks containing " \
+    "information that will be beneficial to one of our subsidiaries. "
+#define HAS_DISK "We have received reports that {partner} has acquired a disk containing information that will be beneficial to one of our subsidiaries. "
+#define DEAL "Negotiate the best terms and execute the deal."
+#define STEAL "Acquire the disk by any means necessary."
+
 static const char things[] =
     "[ak47_bullet]\ntype=bullet\nmass=0.01\ndrag=0.0045603672\ncaliber=0.00762\nlength=0.039\n"
     "[m16_bullet]\ntype=bullet\nmass=0.0062\ndrag=0.0039160457\ncaliber=0.00556\nlength=0.045\n"
@@ -84,7 +92,18 @@ static const char things[] =
     "[monsota]\ntype=team\ntitle=Monsota\ncolor=0.1875, 0.375, 0.5625\nbase=base2\nphone_number=2222\n"
     "[oxs]\ntype=team\ntitle=OXS International\nshort_title=OXS\ncolor=0.25, 0.25, 0.25\nbase=base3\nphone_number=3333\n"
     "[nexaco]\ntype=team\ntitle=Nexaco\ncolor=0.5625, 0.1875, 0.1875\nbase=base4\nphone_number=4444\n"
-    "[pentacom]\ntype=team\ntitle=Pentacom\ncolor=0.875, 0.875, 0.875\nbase=base5\nphone_number=5555\n";
+    "[pentacom]\ntype=team\ntitle=Pentacom\ncolor=0.875, 0.875, 0.875\nbase=base5\nphone_number=5555\n"
+    "[acquisition]\ntype=mission\nobjective=deliver\nweight=30\nitems=" DISKS "\nlocation=overrosa:office\nguard_count=2..5\n"
+    "reward=1000..2500\ntime_limit=510s\ndescription=" REPORTS "The {item} is in a building near the {location}\n"
+    "[limo_acquisition]\ntype=mission\nobjective=deliver\nweight=50\nitems=" DISKS "\nvehicle=overrosa:limo\nguard_count=1..3\n"
+    "reward=1000..2500\ntime_limit=510s\ndescription=" REPORTS "The {item} is in a limo driving around randomly.\n"
+    "[transaction]\ntype=mission\nobjective=trade\nweight=100\nitems=" DISKS "\nmin_teams=2\nreward=1000..3000\ntime_limit=690s\n"
+    "role.seller.has_item=yes\nrole.seller.description=We have acquired a disk that has information that can be traded for money with another "
+    "corporation. " DEAL "\nrole.buyer.reward=2000..6000\nrole.buyer.money=1500\nrole.buyer.description=" HAS_DISK DEAL
+    " You have been provided with ${money}.\nrole.rival.description=" HAS_DISK STEAL "\n"
+    "[three_way_deal]\ntype=mission\ntitle=Three-way Deal\nobjective=trade\nweight=100\nitems=" DISKS "\nmin_teams=3\nreward=1000..3500\n"
+    "time_limit=690s\nrole.first.has_item=yes\nrole.second.has_item=yes\nrole.third.has_item=yes\nrole.rival.description=" HAS_DISK STEAL "\n"
+    "description=" HAS_DISK "We have a disk to trade with another corporation. Execute the deal.\n";
 
 const char *game_records(size_t *length)
 {

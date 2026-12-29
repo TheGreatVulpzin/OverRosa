@@ -30,6 +30,7 @@
 #include "sr_math.h"
 #include "sr_runtime.h"
 #include "system_libs.h"
+#include "mission_mods.h"
 #include "teams.h"
 #include "vectors.h"
 
@@ -219,6 +220,7 @@ void scene_clear_all(void)
     status_view_clear();
     shop_menu_clear();
     teams_told_clear();
+    missions_told_clear();
     memset(tags, 0, sizeof tags);
     memset(tag_shown, 0, sizeof tag_shown);
     scene_text_clear();
@@ -727,6 +729,12 @@ void scene_team(const WireTeam *team)
 {
     stats.teams++;
     teams_told(team);
+}
+
+void scene_mission(const WireMission *mission)
+{
+    stats.missions++;
+    missions_told(mission);
 }
 
 void scene_status(const WireStatus *status)

@@ -62,6 +62,7 @@ size_t wire_core_size(int type)
     case WIRE_TYPE_STATUS: return WIRE_STATUS_SIZE;
     case WIRE_TYPE_SHOP: return WIRE_SHOP_SIZE;
     case WIRE_TYPE_TEAM: return WIRE_TEAM_SIZE;
+    case WIRE_TYPE_MISSION: return WIRE_MISSION_SIZE;
     case WIRE_TYPE_TEXT: return WIRE_TEXT_SIZE;
     case WIRE_TYPE_TAG_SHOW: return WIRE_TAG_SHOW_SIZE;
     case WIRE_TYPE_APPEARANCE: return WIRE_APPEARANCE_SIZE;
@@ -287,6 +288,9 @@ int wire_state_info(const uint8_t *packet, size_t length, WireStateKey *key, uns
     case WIRE_TYPE_TEAM:
         key->entity = packet[7];
         key->index = get16(packet + 5);
+        return 1;
+    case WIRE_TYPE_MISSION:
+        key->index = packet[5];
         return 1;
     case WIRE_TYPE_TAG_SHOW:
         key->index = get16(packet + 5);
@@ -1037,6 +1041,135 @@ int wire_team_read(const uint8_t *packet, size_t length, WireTeam *team)
     if (!team_ok(&read))
         return 0;
     *team = read;
+    return 1;
+}
+
+/* mission: slot (1), mission (2). The items have the rest */
+
+static int mission_ok(const WireMission *m)
+{
+    static const WireMission empty = {0};
+    int i;
+
+    if (m->slot >= WIRE_MISSION_SLOTS)
+        return 0;
+    if (m->mission == WIRE_NO_MISSION) {
+        WireMission rest = *m;
+
+        rest.slot = 0;
+        rest.mission = 0;
+        return memcmp(&rest, &empty, sizeof rest) == 0;
+    }
+    if ((m->flags & ~WIRE_MISSION_FLAGS) != 0 || m->objective_count < 0 || m->objective_count > WIRE_MISSION_OBJECTIVES ||
+        ((m->flags & WIRE_MISSION_HAS_END) == 0 && m->end != 0) || ((m->flags & WIRE_MISSION_HAS_PARTNER) == 0 && m->partner != 0) ||
+        ((m->flags & WIRE_MISSION_HAS_ITEM) == 0 && m->item != 0) || m->reward > INT32_MAX || m->money > INT32_MAX || m->end > INT32_MAX)
+        return 0;
+    for (i = 0; i < m->objective_count; i++)
+        if ((m->objectives[i].flags & ~WIRE_OBJECTIVE_COMPLETE) != 0 || m->objectives[i].goal < 1 || m->objectives[i].goal > INT32_MAX ||
+            m->objectives[i].progress > m->objectives[i].goal)
+            return 0;
+    return 1;
+}
+
+/* Add a text as an item. An empty text adds nothing. */
+static size_t add_mission_text(uint8_t *out, size_t room, size_t length, uint8_t id, const char *text, size_t size)
+{
+    const size_t n = strnlen(text, size);
+
+    if (length == 0 || n == 0)
+        return length;
+    return n < size ? wire_item_add(out, room, length, WIRE_MISSION_SIZE, id, text, n) : 0;
+}
+
+static int get_mission_text(const WireItems *items, uint8_t id, char *text, size_t size)
+{
+    size_t n = 0;
+    const uint8_t *value = wire_item_find(items, id, &n);
+
+    if (value == NULL)
+        return 1;
+    if (n == 0 || n >= size || memchr(value, 0, n) != NULL)
+        return 0;
+    memcpy(text, value, n);
+    return 1;
+}
+
+size_t wire_mission_write(uint8_t *out, size_t room, const WireMission *m)
+{
+    uint8_t value[WIRE_MISSION_OBJECTIVES * WIRE_MISSION_OBJECTIVE_SIZE];
+    size_t length = WIRE_MISSION_SIZE;
+    int i;
+
+    if (room < WIRE_MISSION_SIZE || !mission_ok(m))
+        return 0;
+    put_header(out, WIRE_TYPE_MISSION);
+    out[5] = m->slot;
+    put16(out + 6, m->mission);
+    if (m->mission == WIRE_NO_MISSION)
+        return length;
+    value[0] = m->role;
+    value[1] = m->flags;
+    put16(value + 2, m->partner);
+    put16(value + 4, m->item);
+    put32(value + 6, m->reward);
+    put32(value + 10, m->money);
+    put32(value + 14, m->end);
+    length = wire_item_add(out, room, length, WIRE_MISSION_SIZE, WIRE_MISSION_ITEM_DETAILS, value, WIRE_MISSION_DETAILS_SIZE);
+    for (i = 0; i < m->objective_count; i++) {
+        uint8_t *at = value + i * WIRE_MISSION_OBJECTIVE_SIZE;
+
+        at[0] = m->objectives[i].flags;
+        put32(at + 1, m->objectives[i].progress);
+        put32(at + 5, m->objectives[i].goal);
+    }
+    if (length != 0 && m->objective_count > 0)
+        length = wire_item_add(out, room, length, WIRE_MISSION_SIZE, WIRE_MISSION_ITEM_OBJECTIVES, value, (size_t)m->objective_count * WIRE_MISSION_OBJECTIVE_SIZE);
+    length = add_mission_text(out, room, length, WIRE_ITEM_TEXT, m->location, sizeof m->location);
+    length = add_mission_text(out, room, length, WIRE_MISSION_ITEM_DESTINATION, m->destination, sizeof m->destination);
+    return add_mission_text(out, room, length, WIRE_MISSION_ITEM_DESCRIPTION, m->description, sizeof m->description);
+}
+
+int wire_mission_read(const uint8_t *packet, size_t length, WireMission *mission)
+{
+    WireItems items;
+    WireMission read;
+    const uint8_t *details, *objectives;
+    size_t details_size = 0, size = 0;
+    int i;
+
+    memset(mission, 0, sizeof *mission);
+    if (!packet_is(packet, length, WIRE_TYPE_MISSION, WIRE_MISSION_SIZE) || !wire_items_read(packet, length, WIRE_MISSION_SIZE, &items))
+        return 0;
+    memset(&read, 0, sizeof read);
+    read.slot = packet[5];
+    read.mission = get16(packet + 6);
+    details = wire_item_find(&items, WIRE_MISSION_ITEM_DETAILS, &details_size);
+    objectives = wire_item_find(&items, WIRE_MISSION_ITEM_OBJECTIVES, &size);
+    if ((details == NULL) != (read.mission == WIRE_NO_MISSION) || (details != NULL && details_size != WIRE_MISSION_DETAILS_SIZE) ||
+        (objectives != NULL && (size == 0 || size % WIRE_MISSION_OBJECTIVE_SIZE != 0 || size > sizeof read.objectives / sizeof read.objectives[0] * WIRE_MISSION_OBJECTIVE_SIZE)))
+        return 0;
+    if (details != NULL) {
+        read.role = details[0];
+        read.flags = details[1];
+        read.partner = get16(details + 2);
+        read.item = get16(details + 4);
+        read.reward = get32(details + 6);
+        read.money = get32(details + 10);
+        read.end = get32(details + 14);
+    }
+    read.objective_count = (int)(size / WIRE_MISSION_OBJECTIVE_SIZE);
+    for (i = 0; i < read.objective_count; i++) {
+        const uint8_t *at = objectives + i * WIRE_MISSION_OBJECTIVE_SIZE;
+
+        read.objectives[i].flags = at[0];
+        read.objectives[i].progress = get32(at + 1);
+        read.objectives[i].goal = get32(at + 5);
+    }
+    if (!get_mission_text(&items, WIRE_ITEM_TEXT, read.location, sizeof read.location) ||
+        !get_mission_text(&items, WIRE_MISSION_ITEM_DESTINATION, read.destination, sizeof read.destination) ||
+        !get_mission_text(&items, WIRE_MISSION_ITEM_DESCRIPTION, read.description, sizeof read.description) || !mission_ok(&read))
+        return 0;
+    *mission = read;
     return 1;
 }
 

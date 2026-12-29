@@ -51,6 +51,8 @@ common/map_records.c
 common/map_records.h
 common/media_check.c
 common/media_check.h
+common/mission_records.c
+common/mission_records.h
 common/mod_build.c
 common/mod_build.h
 common/mod_condition.c

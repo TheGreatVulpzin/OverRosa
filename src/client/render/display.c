@@ -8,11 +8,13 @@
 #include "client.h"
 #include "input/bindings.h"
 #include "render/draw2d.h"
+#include "render/mission_view.h"
 #include "render/pages.h"
 #include "render/player_info.h"
 #include "render/text.h"
 #include "sr_runtime.h"
 #include "logic.h"
+#include "mission_mods.h"
 #include "render/world_view.h"
 
 #define g_view_player cl_data_audio_camera.player
@@ -63,8 +65,8 @@ enum {
 #define TIMER_STYLE 1020.0f, 4.0f, 24.0f, 2, 1.0f, 1.0f, 1.0f, 1.0f
 
 /* The kinds of mission. */
-enum { MISSION_FIND = 0, MISSION_LIMO = 1, MISSION_SELL = 2, MISSION_BUY = 3, MISSION_BUY_NOW = 4,
-       MISSION_TRADE = 5, MISSION_TRADE_NOW = 6 };
+enum { GAME_FIND = 0, GAME_LIMO = 1, GAME_SELL = 2, GAME_BUY = 3, GAME_BUY_NOW = 4,
+       GAME_TRADE = 5, GAME_TRADE_NOW = 6 };
 
 /* The mission of a team in the game block of the client. */
 static const Mission *team_mission(int team, int index)
@@ -84,7 +86,7 @@ static const char *mission_item(const Mission *mission)
 }
 
 /* One line of a mission without values. */
-static void mission_text(const char *text, float y)
+static void mission_line(const char *text, float y)
 {
     drawtext(text, MISSION_X, y, MISSION_STYLE);
 }
@@ -109,7 +111,7 @@ static void mission_place(const Mission *mission, float y)
 
     /* The site has 16 bits, and a city has fewer buildings. */
     if ((unsigned)mission->site >= (unsigned)sr_data_city.num_buildings) {
-        mission_text("We do not know where the disk is located.", y);
+        mission_line("We do not know where the disk is located.", y);
         return;
     }
     drawtext("The /s is in a building near the", MISSION_X, y, MISSION_STYLE, mission_item(mission));
@@ -124,11 +126,11 @@ static float draw_mission(const Mission *mission, float y)
 {
     int stock = stock_increase(mission);
 
-    if (mission->kind == MISSION_FIND) {
-        mission_text("Acquisition:", y);
-        mission_text("We have received reports that Megacorp has disks containing", (float)(y + 16.0));
+    if (mission->kind == GAME_FIND) {
+        mission_line("Acquisition:", y);
+        mission_line("We have received reports that Megacorp has disks containing", (float)(y + 16.0));
         y = (float)(y + 16.0 + 16.0);
-        mission_text("information that will be beneficial to one of our subsidiaries.", y);
+        mission_line("information that will be beneficial to one of our subsidiaries.", y);
         y = (float)(y + 16.0);
         mission_place(mission, y);
         y = (float)(y + 16.0);
@@ -137,11 +139,11 @@ static float draw_mission(const Mission *mission, float y)
         drawtext("Estimated stock increase:         /i%", MISSION_X, y, MISSION_STYLE, stock);
         y = (float)(y + 16.0);
     }
-    if (mission->kind == MISSION_LIMO) {
-        mission_text("Acquisition:", y);
-        mission_text("We have received reports that Megacorp has disks containing", (float)(y + 16.0));
+    if (mission->kind == GAME_LIMO) {
+        mission_line("Acquisition:", y);
+        mission_line("We have received reports that Megacorp has disks containing", (float)(y + 16.0));
         y = (float)(y + 16.0 + 16.0);
-        mission_text("information that will be beneficial to one of our subsidiaries.", y);
+        mission_line("information that will be beneficial to one of our subsidiaries.", y);
         y = (float)(y + 16.0);
         drawtext("The /s is in a limo driving around randomly.", MISSION_X, y, MISSION_STYLE,
                  mission_item(mission));
@@ -151,13 +153,13 @@ static float draw_mission(const Mission *mission, float y)
         drawtext("Estimated stock increase:         /i%", MISSION_X, y, MISSION_STYLE, stock);
         y = (float)(y + 16.0);
     }
-    if (mission->kind == MISSION_SELL) {
-        mission_text("Transaction:", y);
-        mission_text("We have acquired a disk that has information that can be", (float)(y + 16.0));
+    if (mission->kind == GAME_SELL) {
+        mission_line("Transaction:", y);
+        mission_line("We have acquired a disk that has information that can be", (float)(y + 16.0));
         y = (float)(y + 16.0 + 16.0);
-        mission_text("traded for money with another corporation.", y);
+        mission_line("traded for money with another corporation.", y);
         y = (float)(y + 16.0);
-        mission_text("Negotiate the best terms and execute the deal.", y);
+        mission_line("Negotiate the best terms and execute the deal.", y);
         y = (float)(y + 16.0);
         drawtext("/s value:               $/i Bonus", MISSION_X, y, MISSION_STYLE,
                  mission_item(mission), mission->cash);
@@ -165,19 +167,19 @@ static float draw_mission(const Mission *mission, float y)
         drawtext("Estimated stock increase:         /i%", MISSION_X, y, MISSION_STYLE, stock);
         y = (float)(y + 16.0);
     }
-    if (mission->kind == MISSION_BUY || mission->kind == MISSION_BUY_NOW) {
-        mission_text("Transaction:", y);
+    if (mission->kind == GAME_BUY || mission->kind == GAME_BUY_NOW) {
+        mission_line("Transaction:", y);
         drawtext("We have received reports that /s has acquired a disk", MISSION_X, (float)(y + 16.0), MISSION_STYLE,
                  partner_name(mission));
         y = (float)(y + 16.0 + 16.0);
-        mission_text("containing information that will be beneficial to one of our", y);
+        mission_line("containing information that will be beneficial to one of our", y);
         y = (float)(y + 16.0);
-        if (mission->kind == MISSION_BUY) {
-            mission_text("subsidiaries.  Negotiate the best terms and execute the deal.", y);
+        if (mission->kind == GAME_BUY) {
+            mission_line("subsidiaries.  Negotiate the best terms and execute the deal.", y);
             y = (float)(y + 16.0);
             drawtext("You have been provided with $/i.", MISSION_X, y, MISSION_STYLE, mission->stake);
         } else {
-            mission_text("subsidiaries.  Acquire the disk by any means neccessary.", y);
+            mission_line("subsidiaries.  Acquire the disk by any means neccessary.", y);
         }
         y = (float)(y + 16.0);
         drawtext("/s value:               $/i Bonus", MISSION_X, y, MISSION_STYLE,
@@ -185,19 +187,19 @@ static float draw_mission(const Mission *mission, float y)
         drawtext("Estimated stock increase:         /i%", MISSION_X, (float)(y + 16.0), MISSION_STYLE, stock);
         y = (float)(y + 16.0 + 16.0);
     }
-    if (mission->kind == MISSION_TRADE || mission->kind == MISSION_TRADE_NOW) {
-        mission_text("Three-way Deal:", y);
+    if (mission->kind == GAME_TRADE || mission->kind == GAME_TRADE_NOW) {
+        mission_line("Three-way Deal:", y);
         drawtext("We have received reports that /s has acquired a disk", MISSION_X, (float)(y + 16.0), MISSION_STYLE,
                  partner_name(mission));
         y = (float)(y + 16.0 + 16.0);
-        mission_text("containing information that will be beneficial to one of our", y);
+        mission_line("containing information that will be beneficial to one of our", y);
         y = (float)(y + 16.0);
-        if (mission->kind == MISSION_TRADE) {
-            mission_text("subsidiaries.  We have a disk to trade with another", y);
+        if (mission->kind == GAME_TRADE) {
+            mission_line("subsidiaries.  We have a disk to trade with another", y);
             y = (float)(y + 16.0);
-            mission_text("corporation.  Execute the deal.", y);
+            mission_line("corporation.  Execute the deal.", y);
         } else {
-            mission_text("subsidiaries.  Acquire the disk by any means neccessary.", y);
+            mission_line("subsidiaries.  Acquire the disk by any means neccessary.", y);
         }
         y = (float)(y + 16.0);
         drawtext("/s value:               $/i Bonus", MISSION_X, y, MISSION_STYLE,
@@ -208,8 +210,7 @@ static float draw_mission(const Mission *mission, float y)
     return y;
 }
 
-/* The clock in hours of 12 and minutes, for a time in ticks. */
-static void clock_parts(int ticks, int *hour, int *minute_tens, int *minute_ones)
+void clock_parts(int ticks, int *hour, int *minute_tens, int *minute_ones)
 {
     int minutes = (ticks / TICKS_PER_MINUTE) % MINUTES_PER_HOUR;
 
@@ -267,42 +268,88 @@ static void draw_stock_prices(const int *list, int count)
 static int mission_rows(const Mission *mission)
 {
     switch (mission->kind) {
-    case MISSION_FIND:
-    case MISSION_BUY:
-    case MISSION_TRADE: return 9;
+    case GAME_FIND:
+    case GAME_BUY:
+    case GAME_TRADE: return 9;
     default: return 8;
     }
 }
 
-/* Put the missions of a team on pages. "page_of" gets the page of each mission, or -1 for a free place. Return the number of the pages. */
-static int page_missions(int team, int page_of[MAX_MISSIONS])
+/* A place in the list of the missions. */
+typedef struct MissionPlace {
+    int page, shown;
+    float y;
+} MissionPlace;
+
+/* Make room for a number of rows. A mission that does not fit on the rest of the page goes to the next one. */
+static void place_rows(MissionPlace *at, int rows)
 {
-    float y = MISSION_TOP;
-    int index, page = 0;
-
-    for (index = 0; index < MAX_MISSIONS; ++index) {
-        const Mission *mission = team_mission(team, index);
-        const float height = (float)(mission_rows(mission) * MISSION_LINE_HEIGHT);
-
-        page_of[index] = -1;
-        if (mission->active == 0)
-            continue;
-        if (y > MISSION_TOP && y + height > MISSION_LOW) {
-            ++page;
-            y = MISSION_TOP;
-        }
-        page_of[index] = page;
-        y += height;
+    if (at->y > MISSION_TOP && at->y + (float)(rows * MISSION_LINE_HEIGHT) > MISSION_LOW) {
+        ++at->page;
+        at->y = MISSION_TOP;
     }
-    return page + 1;
 }
 
-/* The missions of a team. */
-static void draw_missions(int team, const int page_of[MAX_MISSIONS], int page)
+/* A mission with its time. */
+static void draw_game_mission(const Mission *mission, float y)
 {
-    float y = MISSION_TOP;
-    int shown = 0;
+    int hour;
+    int tens;
+    int ones;
+
+    y = draw_mission(mission, y);
+    clock_parts(mission->expire, &hour, &tens, &ones);
+    drawtext("This mission expires at /i:/i/i", MISSION_X, y, MISSION_STYLE, hour, tens, ones);
+}
+
+/* Go over the missions of a team and the ones that the server told about, and draw the ones of a page. With page -1 it draws nothing. Return the number of
+ * the pages. */
+static int draw_mission_list(int team, int page, int *shown)
+{
+    MissionPlace at = {0, 0, MISSION_TOP};
     int index;
+
+    for (index = 0; team_in_play(team) && index < MAX_MISSIONS; ++index) {
+        const Mission *mission = team_mission(team, index);
+
+        if (mission->active == 0)
+            continue;
+        place_rows(&at, mission_rows(mission));
+        if (at.page == page)
+            draw_game_mission(mission, at.y);
+        at.y += (float)(mission_rows(mission) * MISSION_LINE_HEIGHT);
+        ++at.shown;
+    }
+#ifdef SR_OVERROSA_TABLES
+    for (index = 0; index < WIRE_MISSION_SLOTS; ++index) {
+        static MissionLines lines;
+        int i;
+
+        if (!mission_view_lines(index, &lines))
+            continue;
+        place_rows(&at, lines.count + 1);
+        for (i = 0; i < lines.count; ++i) {
+            const float shade = lines.is_done[i] ? 0.45f : 0.0f;
+
+            /* A mission can be longer than a page. */
+            place_rows(&at, 1);
+            if (at.page == page)
+                drawtext("/s", MISSION_X, at.y, 16.0f, 0, shade, shade, shade, 1.0f, lines.text[i]);
+            at.y += (float)MISSION_LINE_HEIGHT;
+        }
+        at.y += (float)MISSION_LINE_HEIGHT;
+        ++at.shown;
+    }
+#endif
+    if (shown != NULL)
+        *shown = at.shown;
+    return at.page + 1;
+}
+
+/* The missions of a team and of the player. */
+static void draw_missions(int team, int page)
+{
+    int shown;
 
 #ifdef SR_CLIENT_NATIVE
     drawtext("Press /s to toggle info", 512.0f, 0.0f, 20.0f, 1, 1.0f, 1.0f, 1.0f, 1.0f, binding_name(ACTION_INFO));
@@ -310,26 +357,12 @@ static void draw_missions(int team, const int page_of[MAX_MISSIONS], int page)
     drawtext("Press C to toggle info", 512.0f, 0.0f, 20.0f, 1, 1.0f, 1.0f, 1.0f, 1.0f);
 #endif
     g_fontnum = 1;
-    drawtext("/s", MISSION_X, 96.0f, MISSION_STYLE, team_title(team));
-    mission_text("Missions:", 128.0f);
-    for (index = 0; index < MAX_MISSIONS; ++index) {
-        const Mission *mission = team_mission(team, index);
-        int expire;
-        int hour;
-        int tens;
-        int ones;
-
-        if (page_of[index] != page)
-            continue;
-        y = draw_mission(mission, y);
-        expire = mission->expire;
-        clock_parts(expire, &hour, &tens, &ones);
-        drawtext("This mission expires at /i:/i/i", MISSION_X, y, MISSION_STYLE, hour, tens, ones);
-        y = (float)((float)(y + 16.0) + 16.0);
-        ++shown;
-    }
+    if (team_in_play(team))
+        drawtext("/s", MISSION_X, 96.0f, MISSION_STYLE, team_title(team));
+    mission_line("Missions:", 128.0f);
+    draw_mission_list(team, page, &shown);
     if (shown == 0)
-        mission_text("No current missions", y);
+        mission_line("No current missions", MISSION_TOP);
     g_fontnum = 0;
 }
 
@@ -351,18 +384,20 @@ static int mission_team(int view)
 static void draw_info(int view)
 {
     const Player *viewer = &sr_data_player[view];
-    const int has_missions = (sr_data_game.gametype == GAMETYPE_DAY_CYCLE || sr_data_game.gametype == GAMETYPE_TEAMS) && team_in_play(viewer->team);
     const int team = mission_team(view);
-    int stocks[TEAM_NUMBERS], page_of[MAX_MISSIONS];
+    int stocks[TEAM_NUMBERS], shown = 0;
+    const int all_pages = draw_mission_list(team, -1, &shown);
+    /* A mission can also belong to a player with no team. */
+    const int has_missions = ((sr_data_game.gametype == GAMETYPE_DAY_CYCLE || sr_data_game.gametype == GAMETYPE_TEAMS) && team_in_play(viewer->team)) || shown > 0;
     const int count = list_stocks(viewer->team, stocks), stock_pages = pages_for(count, STOCKS_OF_PAGE);
-    const int mission_pages = has_missions ? page_missions(team, page_of) : 1;
+    const int mission_pages = has_missions ? all_pages : 1;
     const int page = pages_show(PAGES_INFO, stock_pages > mission_pages ? stock_pages : mission_pages);
     const int first = (page < stock_pages ? page : stock_pages - 1) * STOCKS_OF_PAGE;
     char text[24];
 
     draw_stock_prices(stocks + first, count - first < STOCKS_OF_PAGE ? count - first : STOCKS_OF_PAGE);
     if (has_missions)
-        draw_missions(team, page_of, page < mission_pages ? page : mission_pages - 1);
+        draw_missions(team, page < mission_pages ? page : mission_pages - 1);
     if (pages_text(PAGES_INFO, text, sizeof text)) {
         g_fontnum = 1;
         drawtext("/s", 1016.0f, 524.0f, 16.0f, 2, 0.0f, 0.0f, 0.0f, 1.0f, text);

@@ -193,6 +193,13 @@ static int chase_crew(int car, int seat, int expire)
 
 int scenario_createchase(int item_type, int expire)
 {
+    int car;
+
+    return scenario_createchase_in(3, item_type, expire, -1, &car);
+}
+
+int scenario_createchase_in(int vehicle, int item_type, int expire, int crew, int *made)
+{
     int player, ra, road, car, human, key, briefcase, r;
     Player *p;
     vec3 pos = {62, 10, 60}, rot[3];
@@ -207,7 +214,8 @@ int scenario_createchase(int item_type, int expire)
     createevent_updateplayer(player);
     ra = os_rand();
     road = os_rand() % g_city.num_roads;
-    car = scenario_createcar(3, 0, road, ra & 1, 1, 32.0f);
+    car = scenario_createcar(vehicle, 0, road, ra & 1, 1, 32.0f);
+    *made = car;
     human = createhuman(&sr_objects[car].pos.x, &sr_objects[car].rot[0].x, player);
     p->human_id = human;
     sr_humans[human].vehicle_id = car;
@@ -235,6 +243,11 @@ int scenario_createchase(int item_type, int expire)
     p->num_path = 1;
     ai_car_nextwaypoint(player);
     ai_car_nextwaypoint(player);
+    if (crew >= 0) {
+        for (r = 1; r <= crew && r < 4; ++r)
+            chase_crew(car, r, expire);
+        return 0;
+    }
     chase_crew(car, 1, expire);
     if ((os_rand() & 1) == 0)
         chase_crew(car, 2, expire);

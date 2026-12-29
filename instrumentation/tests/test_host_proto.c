@@ -1722,6 +1722,7 @@ static int read_world_any(const uint8_t *p, size_t n, void *out) { return wire_w
 static int read_marker_any(const uint8_t *p, size_t n, void *out) { return wire_marker_read(p, n, out); }
 static int read_status_any(const uint8_t *p, size_t n, void *out) { return wire_status_read(p, n, out); }
 static int read_shop_any(const uint8_t *p, size_t n, void *out) { return wire_shop_read(p, n, out); }
+static int read_mission_any(const uint8_t *p, size_t n, void *out) { return wire_mission_read(p, n, out); }
 static int read_team_any(const uint8_t *p, size_t n, void *out) { return wire_team_read(p, n, out); }
 static int read_tag_any(const uint8_t *p, size_t n, void *out) { return wire_tag_read(p, n, out); }
 static int read_text_any(const uint8_t *p, size_t n, void *out) { return wire_text_read(p, n, out); }
@@ -2010,6 +2011,48 @@ static void test_scene_wire(void)
         length = wire_team_write(data, sizeof data, &team);
         check("scene wire: team with no value", length == WIRE_TEAM_SIZE && wire_team_read(data, length, &team_back) && !team_back.has_value);
         check_scene_sizes("team", data, length, read_team_any);
+    }
+    {
+        static const WireMission full = {5, 7, 1, WIRE_MISSION_HAS_END | WIRE_MISSION_HAS_ITEM, 0, 17, 100, 0, 600, 2, {{1, 1, 1}, {0, 2, 3}}, "7th Street", "", "Go"};
+        WireMission mission = full, back;
+        int i;
+
+        length = wire_mission_write(data, sizeof data, &mission);
+        check("scene wire: mission roundtrip", length > WIRE_MISSION_SIZE && data[4] == WIRE_TYPE_MISSION && wire_mission_read(data, length, &back) &&
+                                                   memcmp(&mission, &back, sizeof back) == 0);
+        check("scene wire: the key of a mission is the slot", wire_state_info(data, length, &status_key, &status_tenths) && status_key.type == WIRE_TYPE_MISSION &&
+                                                                  status_key.index == 5 && status_tenths == 0);
+        check_scene_sizes("mission", data, length, read_mission_any);
+        data[5] = WIRE_MISSION_SLOTS;
+        check("scene wire: mission over the slots", !wire_mission_read(data, length, &back));
+        data[5] = 5;
+        data[6] = data[7] = 0xff;
+        check("scene wire: no mission with values", !wire_mission_read(data, length, &back));
+        mission.objectives[1].progress = 4;
+        check("scene wire: mission with too much progress", wire_mission_write(data, sizeof data, &mission) == 0);
+        mission = full;
+        mission.partner = 1;
+        check("scene wire: mission with a partner and no flag", wire_mission_write(data, sizeof data, &mission) == 0);
+        mission = full;
+        mission.objective_count = WIRE_MISSION_OBJECTIVES + 1;
+        check("scene wire: mission with too many objectives", wire_mission_write(data, sizeof data, &mission) == 0);
+        mission = full;
+        memset(mission.description, 'a', sizeof mission.description);
+        check("scene wire: mission with a text that has no end", wire_mission_write(data, sizeof data, &mission) == 0);
+        memset(&mission, 0, sizeof mission);
+        mission.slot = 9;
+        mission.mission = WIRE_NO_MISSION;
+        length = wire_mission_write(data, sizeof data, &mission);
+        check("scene wire: a slot with no mission", length == WIRE_MISSION_SIZE && wire_mission_read(data, length, &back) && back.mission == WIRE_NO_MISSION);
+        /* All the texts at their most must fit in a packet. */
+        mission = full;
+        mission.objective_count = WIRE_MISSION_OBJECTIVES;
+        for (i = 0; i < WIRE_MISSION_OBJECTIVES; i++)
+            mission.objectives[i] = (WireMissionObjective){0, 0, 1};
+        memset(mission.location, 'a', sizeof mission.location - 1);
+        memset(mission.destination, 'a', sizeof mission.destination - 1);
+        memset(mission.description, 'a', sizeof mission.description - 1);
+        check("scene wire: the largest mission", wire_mission_write(data, sizeof data, &mission) > 0);
     }
     length = wire_status_write(data, sizeof data, &status);
     check("scene wire: status roundtrip", length == WIRE_STATUS_SIZE && data[4] == WIRE_TYPE_STATUS && wire_status_read(data, length, &status_back) &&
@@ -2801,9 +2844,15 @@ static void test_game_packets(void)
             check("scene: a shop with no rows to read", host_set_shop(host, &a, &shop, at + 3 * WIRE_BUDGET_MS, out) == 0);
         }
         {
+            HostMission mission = {3, 5, 0, 0, 0, 0, 250};
+            WireMission mission_read;
             HostTeam team = {9, WIRE_TEAM_PRICE, 1, {0.0f, 0.0f}, 120};
             WireTeam team_read;
 
+            length = host_set_mission(host, &a, &mission, at + 3 * WIRE_BUDGET_MS, out);
+            check("scene: a mission", length > 0 && wire_mission_read(out, length, &mission_read) && mission_read.mission == 5 && mission_read.reward == 250);
+            mission.slot = WIRE_MISSION_SLOTS;
+            check("scene: a mission over the slots", host_set_mission(host, &a, &mission, at + 3 * WIRE_BUDGET_MS, out) == 0);
             length = host_set_team(host, &a, &team, at + 3 * WIRE_BUDGET_MS, out);
             check("scene: a team", length > 0 && wire_team_read(out, length, &team_read) && team_read.team == 9 && team_read.price == 120);
             team.part = WIRE_TEAM_PARTS;

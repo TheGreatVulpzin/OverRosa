@@ -12,6 +12,7 @@
 #include "item_containers.h"
 #include "item_parts.h"
 #include "items.h"
+#include "mission_mods.h"
 #include "objects.h"
 #include "server.h"
 #include "shops.h"
@@ -356,6 +357,8 @@ static void bank_action(int player, int value, int own)
     if (value == 7) {
         if (h->inventory[0].count > 0) {
             int item = h->inventory[0].items[0];
+            if (!own && mission_mods_bank(player, item))
+                return;
             if (sr_items[item].type == 16) {
                 if (own)
                     p->money += item_billvalue(item);

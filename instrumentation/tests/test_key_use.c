@@ -36,6 +36,7 @@
 #include "bonds.h"
 #include "prop_mods.h"
 #include "props.h"
+#include "mission_records.h"
 #include "team_records.h"
 #include "vehicle_mods.h"
 
@@ -70,6 +71,8 @@ typedef struct Row {
 #define CHEST BOX "container.slots=4\n"
 #define PICTURE "texture=one\n"
 #define PIECE "model=one\n"
+#define BLANK "title=A\ndescription=B\n"
+#define DELIVER "objective=deliver\nitems=overrosa:ak47\nlocation=bar\n"
 #define TEAM "base=bar\n"
 #define HEAL "action=heal\namount=5\n"
 #define HURT "action=damage\ndamage=5\n"
@@ -298,6 +301,8 @@ static const Row rows[] = {
     {"action", "mount", "action=detach\n", "mount=top\n", "mount=side\n"},
     {"action", "value", "action=lock\n", "", "value=toggle\n"},
     {"action", "status", "action=remove_status\n", "status=wet\n", "status=dry\n"},
+    {"action", "mission", "action=start_mission\n", "mission=a\n", "mission=b\n"},
+    {"action", "objective", "action=complete_objective\nmission=a\n", "", "objective=fuel\n"},
     {"action", "duration", "action=add_status\nstatus=wet\n", "", "duration=5s\n"},
     {"action", "location", "action=spawn\nentity=overrosa:cash\n", "", "location=yard\n"},
     {"action", "destination", "action=teleport\n", "destination=yard\n", "destination=bar\n"},
@@ -366,6 +371,50 @@ static const Row rows[] = {
     {"team", "shares", TEAM, "", "shares=no\n"},
     {"team", "join_rule", TEAM, "", "join_rule=open\n"},
     {"team", "max_players", TEAM, "", "max_players=9\n"},
+    {"mission", "title", "description=Go\n", "title=One\n", "title=Two\n"},
+    {"mission", "objective", "title=A\ndescription=B\nlocation=bar\n", "objective=none\n", "objective=enter\n"},
+    {"mission", "scope", BLANK, "", "scope=player\n"},
+    {"mission", "description", "title=A\n", "description=One\n", "description=Two\n"},
+    {"mission", "goal", BLANK, "", "goal=3\n"},
+    {"mission", "complete_condition", BLANK, "", "complete_condition=on_foot\n"},
+    {"mission", "items", "objective=deliver\nlocation=bar\n", "items=overrosa:ak47\n", "items=overrosa:uzi\n"},
+    {"mission", "location", "objective=deliver\nitems=overrosa:ak47\n", "location=bar\n", "location=pub\n"},
+    {"mission", "destination", DELIVER, "", "destination=pub\n"},
+    {"mission", "vehicle", "objective=deliver\nitems=overrosa:ak47\n", "vehicle=overrosa:limo\n", "vehicle=overrosa:van\n"},
+    {"mission", "guard_count", DELIVER, "guard_count=2\n", "guard_count=2..5\n"},
+    {"mission", "teams", BLANK, "", "teams=overrosa:oxs\n"},
+    {"mission", "min_teams", BLANK, "", "min_teams=2\n"},
+    {"mission", "max_teams", BLANK, "", "max_teams=2\n"},
+    {"mission", "reward", BLANK, "reward=5\n", "reward=5..9\n"},
+    {"mission", "reward_split", BLANK, "", "reward_split=split\n"},
+    {"mission", "share_price_change", BLANK, "", "share_price_change=0.1\n"},
+    {"mission", "rival_share_price_change", BLANK, "", "rival_share_price_change=-0.1\n"},
+    {"mission", "weight", BLANK, "", "weight=9\n"},
+    {"mission", "time_limit", BLANK, "", "time_limit=5min\n"},
+    {"mission", "condition", BLANK, "", "condition=on_foot\n"},
+    {"mission", "fail_condition", BLANK, "", "fail_condition=on_foot\n"},
+    {"mission", "repeat", BLANK, "", "repeat=2\n"},
+    {"mission", "cooldown", BLANK, "", "cooldown=5s\n"},
+    {"mission", "start_message", BLANK, "", "start_message=Hi\n"},
+    {"mission", "complete_message", BLANK, "", "complete_message=Hi\n"},
+    {"mission", "fail_message", BLANK, "", "fail_message=Hi\n"},
+    {"mission", "start_action", BLANK, "", "start_action=boom\n"},
+    {"mission", "start_effect", BLANK, "", "start_effect=overrosa:smoke\n"},
+    {"mission", "complete_action", BLANK, "", "complete_action=boom\n"},
+    {"mission", "complete_effect", BLANK, "", "complete_effect=overrosa:smoke\n"},
+    {"mission", "fail_action", BLANK, "", "fail_action=boom\n"},
+    {"mission", "fail_effect", BLANK, "", "fail_effect=overrosa:smoke\n"},
+    {"mission", "cancel_action", BLANK, "", "cancel_action=boom\n"},
+    {"mission", "cancel_effect", BLANK, "", "cancel_effect=overrosa:smoke\n"},
+    {"mission", "role.<name>.team_count", "title=A\ndescription=B\nrole.one.reward=1\n", "", "role.one.team_count=2\n"},
+    {"mission", "role.<name>.description", "title=A\ndescription=B\nrole.one.reward=1\n", "", "role.one.description=Go\n"},
+    {"mission", "role.<name>.reward", BLANK, "role.one.reward=1\n", "role.one.reward=2\n"},
+    {"mission", "role.<name>.money", "title=A\ndescription=B\nrole.one.reward=1\n", "", "role.one.money=5\n"},
+    {"mission", "role.<name>.has_item", "objective=trade\nitems=overrosa:ak47\nrole.a.has_item=yes\nrole.b.reward=5\n", "", "role.b.has_item=yes\n"},
+    {"mission", "objective.<name>.description", BLANK, "objective.one.description=X\n", "objective.one.description=Y\n"},
+    {"mission", "objective.<name>.goal", "title=A\ndescription=B\nobjective.one.description=X\n", "", "objective.one.goal=3\n"},
+    {"mission", "objective.<name>.condition", "title=A\ndescription=B\nobjective.one.description=X\n", "", "objective.one.condition=on_foot\n"},
+    {"mission", "objective.<name>.optional", "title=A\ndescription=B\nobjective.one.description=X\n", "", "objective.one.optional=yes\n"},
     {"placement", "location", "entity=soap\n", "location=bar\n", "location=pub\n"},
     {"placement", "position", "entity=soap\n", "position=8, 9\n", "position=8, 1, 9\n"},
     {"placement", "heading", SOAP, "", "heading=45\n"},
@@ -740,6 +789,8 @@ static int take(Picture *p, const char *type, const char *common, const char *mo
         count = take_record(p, &mod_type_placement);
     } else if (strcmp(type, "team") == 0) {
         count = take_record(p, &mod_type_team);
+    } else if (strcmp(type, "mission") == 0) {
+        count = take_record(p, &mod_type_mission);
     }
     return count == 1;
 }

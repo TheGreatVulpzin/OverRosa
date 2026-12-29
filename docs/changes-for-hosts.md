@@ -17,6 +17,15 @@ This file is for the people who take the host module of OverRosa into a server (
 
 ## Changes
 
+### The missions (2026-12-29)
+
+- A new record type: `type=mission` (`mission_records.c`), with the names of the four missions of the game in `MOD_TARGET_MISSION`. The numbers of the missions of the mods start at 4.
+- `src/game/mission_mods.c` runs the missions. `item_mods_reload` reads them, and `mission_mods_tick` (in `item_mods_tick`) runs them. `mission_mods_start`, `mission_mods_end` and `mission_mods_add` are the calls for a script.
+- A new state packet `0x79` (`WireMission` in `wire.h`) tells a client about a mission of its player. A server sends it with the new call `host_set_mission`, from `ActionOutput.mission`. The call returns 0 when the packet did not go out, and the next look tries again.
+- `ActionOutput` has the new field `mission` between `team` and `has_records`. Look at each table of a server that has no field names.
+- `condition_find_names` gives the kind of the value to its callback, because a condition can name a status or a mission. `actions_condition_name` finds both.
+- With no mission of a mod the game draws and runs its missions as before, with the same random numbers. Small changes in `missions.c`, `scenario.c`, `economy.c`, `logic.c` and `logic_sim.c` call the new code.
+
 ### The teams (2026-12-29)
 
 - A new record type: `type=team` (`team_records.c`), with the names of the five companies in `MOD_TARGET_TEAM`. The numbers of the teams of the mods start at 8.

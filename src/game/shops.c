@@ -182,7 +182,7 @@ int shops_reload(void)
             state->rows[i].price = shop->rows[i].price;
         fill_stock(number);
         condition_read(shop->condition, &state->condition, NULL, 0);
-        condition_find_names(&state->condition, shop->mod, status_find);
+        condition_find_names(&state->condition, shop->mod, actions_condition_name);
         state->buy_action = actions_find(shop->mod, shop->buy_action);
         state->sell_action = actions_find(shop->mod, shop->sell_action);
         state->buy_effect = effect_mods_find(shop->mod, shop->buy_effect);

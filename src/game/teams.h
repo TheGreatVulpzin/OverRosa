@@ -23,6 +23,8 @@ int teams_reload(void);
 
 /* One more than the last number that a team can have now. It is above TEAM_NONE. */
 int team_end(void);
+/* The number of a name in a record of the mod "mod", or -1. */
+int team_find(const char *mod, const char *ref);
 /* Say if a player can be in the team: a company or a team of a mod, and it has a base. */
 int team_in_play(int team);
 int team_has_shares(int team);

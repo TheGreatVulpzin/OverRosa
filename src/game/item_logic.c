@@ -15,6 +15,7 @@
 #include "item_containers.h"
 #include "item_mounts.h"
 #include "item_parts.h"
+#include "mission_mods.h"
 #include "random.h"
 #include "sr_runtime.h"
 #include "shops.h"
@@ -538,4 +539,5 @@ void itemlogic(void)
     statuses_tick();
     shops_tick();
     teams_tick();
+    mission_mods_tick();
 }

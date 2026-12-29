@@ -217,7 +217,7 @@ The record names a thing of the map by its file and place, for example `overrosa
 | `rules` | Times, taxes, limits, respawn, damage scales, gravity, ranges of chat and voice | By the key |
 | `mode` | A game mode: teams, score, `win_condition`, `lose_condition`, next map, which native parts run | Yes |
 | `team` | Name, color, logo, base, phone, start gear | In part |
-| `mission` | Kind, reward, chance, text, guards | In part |
+| `mission` | Objectives, reward, chance, text, guards | In part |
 | `loadout` | A list of gear for a spawn, a team or a bot | Yes |
 | `npc` | Body, gear, health, sight, accuracy, mood, `dialog`, team, `behavior` (stay, follow, chase, guard, patrol) | Yes, with base looks |
 
@@ -522,6 +522,7 @@ All of them are OverRosa packets. The vanilla packets do not change. Each layout
 | Part state | Lights, horn, doors, animations and parts of a thing |
 | Thing state | Color, visibility, scale and glow of one entity |
 | World state | Sky, weather, hour, rules that the client needs |
+| Mission (built, 0x79) | A mission of the player: the place, the reward, the time and the progress of each objective |
 | Team (built, 0x78) | The middle of a base with no building and the price of a new share |
 | Shop rows (built, 0x77) | The rows of a shop that differ from the records file: the stock, the price and the limit of the player |
 | Script state, event, request | The packets of section 8 of `modular.md`. Menus and `input` use them too |
@@ -635,7 +636,7 @@ Rules for the safety of the player:
 | 2 (built) | `requires`, `patch`, `tag`, `parent=`, the options, the file with the flat records and their numbers, and the items, the bullets and the vehicles of the game as a parent and as the target of a patch. The owner of a server sets the options in `overrosa/mod_options.ini` | L |
 | 3 (parts 1 to 3 built) | Five parts. 1 (built 2026-12-26): `gun.` and `bullet`, with no test of a fixed gun in the simulation. 2 (built 2026-12-26): `action` and `<event>_action`, with heal, damage, blast, give, take, money, spawn, remove, launch, wait, message and refill. The other actions come with the part that they need. 3 (built 2026-12-26): `mount.` and `attachment.`, the zoom of a sight, `view_recoil`, attach and detach. 4: the phone, the key, the money, the briefcase and the door as parts. 5: `prop` | L |
 | 4 (built) | The map patch. 1 (built 2026-12-28): `shop`. 2 (built 2026-12-28): `location` (first with the name `zone`), `spawn_point` and `placement`. 3 (built 2026-12-29): the key `building` of a location, one key `if` for the conditions of a section, and `overrosa_map`, the tool that lists the names of a map | M |
-| 4b (the teams are built) | `team` (built 2026-12-29) and `mission` (owner, 2026-12-29: right after the buildings, before step 5). The five companies and the missions of the game become records, and a mod adds, changes or removes one. A team names its own places: the base, the room where a player joins, the parking and the start. So a new company needs no fixed name in the code. New companies need a change of the OverRosa packets and of the menus, because the original game knows only five | L |
+| 4b (built) | `team` (built 2026-12-29) and `mission` (built 2026-12-29). The five companies and the missions of the game become records, and a mod adds, changes or removes one. A team names its own places: the base, the room where a player joins, the parking and the start. So a new company needs no fixed name in the code. New companies need a change of the OverRosa packets and of the menus, because the original game knows only five | L |
 | 5 | `effect` in full, `sound`, `material`, `loop.`, `light.`, `part.`, and the packets play, loop and state | L |
 | 5b | A small client script part: the events, a text on the screen and a sound. It tests the API early (owner, 2026-12-27). It is the first part of step 4 of section 8 in `modular.md` | M |
 | 6 | SubVulpes takes the host and gets types by name, `sv.scene`, decisions, damage and `sv.map`. The work is in its own session | L |

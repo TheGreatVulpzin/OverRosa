@@ -10,6 +10,7 @@
 #include "item_mounts.h"
 #include "item_parts.h"
 #include "items.h"
+#include "mission_mods.h"
 #include "humans.h"
 #include "objects.h"
 #include "player.h"
@@ -368,6 +369,8 @@ void logicsimulation_round(void)
                             sr_items[m->item].time_to_live = 0xffff;
                     }
                 }
+        if (mission_mods_run())
+            no_money = 0;
         if (no_money && t > 60) {
             t = 60;
             sr_game.timer = 60;

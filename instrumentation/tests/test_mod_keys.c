@@ -10,6 +10,7 @@
 #include "map_records.h"
 #include "shop_records.h"
 #include "status_records.h"
+#include "mission_records.h"
 #include "team_records.h"
 #include "vehicle_records.h"
 
@@ -302,6 +303,15 @@ static void test_server_keys(void)
                                                                  !strcmp(key->name, "join_rule") || !strcmp(key->name, "max_players") || strstr(key->name, "_message") != NULL);
                 continue;
             }
+            /* A client gets what the text of a mission needs. */
+            if (mod_type_at(t) == &mod_type_mission) {
+                only &= ((key->flags & MOD_KEY_SERVER) != 0) ==
+                        (strstr(key->name, "_message") != NULL || strstr(key->name, "_action") != NULL || strstr(key->name, "_effect") != NULL || !strcmp(key->name, "guard_count") ||
+                         !strcmp(key->name, "teams") || strstr(key->name, "_teams") != NULL || !strcmp(key->name, "reward") || !strcmp(key->name, "reward_split") ||
+                         !strcmp(key->name, "weight") || !strcmp(key->name, "time_limit") || !strcmp(key->name, "condition") || !strcmp(key->name, "fail_condition") ||
+                         !strcmp(key->name, "repeat") || !strcmp(key->name, "cooldown"));
+                continue;
+            }
             /* A client gets the title and the price of an action. */
             if (mod_type_at(t) == &mod_type_action) {
                 only &= ((key->flags & MOD_KEY_SERVER) == 0) == (!strcmp(key->name, "title") || !strcmp(key->name, "price"));
@@ -341,7 +351,7 @@ static void test_type_key(void)
                                         !strcmp(issues[0].text, "missing key \"type\""));
     check("a type that is not known",
           read_type(&mod_type_item, items, "[a]\ntype=ship\n", &parse) == 0 && parse.issue_count == 1 &&
-              !strcmp(issues[0].text, "type: invalid value \"ship\", expected item, vehicle, prop, body, bullet, effect, action, status, shop, location, spawn_point, placement or team"));
+              !strcmp(issues[0].text, "type: invalid value \"ship\", expected item, vehicle, prop, body, bullet, effect, action, status, shop, location, spawn_point, placement, team or mission"));
     check("a type that comes twice", read_type(&mod_type_item, items, "[a]\ntype=item\ntype=item\n", &parse) == 0 && parse.issue_count == 1 &&
                                          !strcmp(issues[0].text, "duplicate key \"type\""));
     check("no type of that name", mod_type_find("ship") == NULL && mod_type_at(-1) == NULL && mod_type_at(mod_type_count()) == NULL);

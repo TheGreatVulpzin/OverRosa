@@ -53,28 +53,14 @@ const char *team_record_short_title(const TeamRecord *r)
 int team_message_text(char *out, size_t size, const char *message, const TeamMessageValues *values)
 {
     char players[16], max_players[16];
-    const struct {
-        const char *mark, *value;
-    } marks[] = {{"{team}", values->team}, {"{player}", values->player}, {"{players}", players}, {"{max_players}", max_players}};
-    size_t used = 0, i;
+    const MessageMark marks[] = {{"{team}", values->team}, {"{player}", values->player}, {"{players}", players}, {"{max_players}", max_players}};
 
     out[0] = 0;
     if (message[0] == 0 || mod_name_equal(message, MOD_NONE))
         return 0;
     snprintf(players, sizeof players, "%d", values->players);
     snprintf(max_players, sizeof max_players, "%d", values->max_players);
-    while (*message != 0 && used + 1 < size) {
-        for (i = 0; i < MOD_COUNT(marks) && strncmp(message, marks[i].mark, strlen(marks[i].mark)) != 0; i++)
-            ;
-        if (i == MOD_COUNT(marks)) {
-            out[used++] = *message++;
-            continue;
-        }
-        message += strlen(marks[i].mark);
-        snprintf(out + used, size - used, "%s", marks[i].value);
-        used += strlen(out + used);
-    }
-    out[used] = 0;
+    message_fill(out, size, message, marks, MOD_COUNT(marks));
     return 1;
 }
 

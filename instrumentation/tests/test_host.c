@@ -779,6 +779,16 @@ static void test_refs(void)
     check("refs: a bad record is an issue of the catalog", catalog.mod_count == 1 && catalog.warning_count == 0 &&
                                                                has_issue(&catalog, "refs.bad: content/all.ini:3: [stone] mass: invalid value \"0\""));
     host_catalog_free(&catalog);
+
+    disk_clear();
+    ini("refs.run", "required=yes\n");
+    disk_text("mods/refs.run/content/all.ini", "[run]\ntype=mission\ntitle=A\ndescription=B\ncondition=mission.overrosa:transaction.complete\n"
+                                              "[go]\ntype=action\naction=start_mission\nmission=run, rum\ncondition=mission.ran.active\n");
+    host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0);
+    host_refs_check(&catalog);
+    check("refs: the missions", catalog.warning_count == 2 && has_warning(&catalog, "refs.run: [go] mission: mission \"rum\" not found, did you mean \"run\"?") &&
+                                    has_warning(&catalog, "refs.run: [go] condition: mission \"ran\" not found, did you mean \"run\"?"));
+    host_catalog_free(&catalog);
 }
 
 int main(void)

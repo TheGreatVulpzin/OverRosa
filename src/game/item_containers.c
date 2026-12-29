@@ -74,7 +74,7 @@ static void read_container(Container *c, const ModContainer *r, const char *mod)
     read_list(c->accepts, r->accepts, mod);
     read_list(c->rejects, r->rejects, mod);
     condition_read(r->condition, &c->condition, NULL, 0);
-    condition_find_names(&c->condition, mod, status_find);
+    condition_find_names(&c->condition, mod, actions_condition_name);
     c->max_mass = r->max_mass;
     c->max_item_length = r->max_item_length;
     c->nesting = r->nesting;

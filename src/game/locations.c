@@ -69,7 +69,7 @@ static Location *read_location(const LocationRecord *r, const char *mod)
     place->record = r;
     place->mod = mod;
     condition_read(r->condition, &place->condition, NULL, 0);
-    condition_find_names(&place->condition, mod, status_find);
+    condition_find_names(&place->condition, mod, actions_condition_name);
     place->status = status_find(mod, r->status);
     place->enter_action = actions_find(mod, r->enter_action);
     place->leave_action = actions_find(mod, r->leave_action);

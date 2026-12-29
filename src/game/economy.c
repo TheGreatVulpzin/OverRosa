@@ -10,6 +10,7 @@
 
 #include "building_roles.h"
 #include "item_mods.h"
+#include "mission_mods.h"
 #include "prop_mods.h"
 #include "vehicle_mods.h"
 #endif
@@ -349,6 +350,8 @@ void playersellstock(int i, int n)
                 price = (float)((double)price - (double)difference / stock->shares);
         }
     }
+    if (stock->shares > 0)
+        price = (float)((double)price - (double)mission_mods_spent(player->team) / stock->shares);
     fee = sr_game.gametype == 3 ? 0.98f : 0.95f;
     player->money = (int)((double)fee * price * n + player->money);
     stock->shares -= n;
@@ -474,6 +477,7 @@ void logic_teammissioncomplete(int team, int m)
 {
     int id = team_missions(team)[m].scenario;
     int t, j, i;
+    mission_mods_game_completed(team, team_missions(team)[m].kind);
     for (t = 0; t < team_end(); ++t) {
         Stock *stock = TEAM_STOCK(t);
         for (j = 0; j < 16; ++j) {
@@ -560,5 +564,40 @@ int scenario_getnumofmissions(int team)
                 ++count;
         }
     }
-    return count;
+    return count + mission_mods_drawn(team);
+}
+
+static void limit_price(int team)
+{
+    Stock *stock = TEAM_STOCK(team);
+
+    if (stock->price < 10.0f)
+        stock->price = 10.0f;
+    if (stock->price > 500.0)
+        split_stock(team, stock->shares);
+}
+
+void economy_mission_money(int team, int money)
+{
+    Stock *stock = TEAM_STOCK(team);
+    int left = -money;
+
+    if (money > 0) {
+        stock->stake += money;
+        return;
+    }
+    if (left > stock->stake)
+        left = stock->stake > 0 ? stock->stake : 0;
+    stock->stake -= left;
+    if (stock->shares > 0)
+        stock->price = (float)((double)stock->price - (double)(-money - left) / stock->shares);
+    limit_price(team);
+}
+
+void economy_change_price(int team, float change)
+{
+    if (change == 0.0f || !team_has_shares(team))
+        return;
+    TEAM_STOCK(team)->price *= 1.0f + change;
+    limit_price(team);
 }

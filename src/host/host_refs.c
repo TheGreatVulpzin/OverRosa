@@ -238,7 +238,7 @@ static void check_changes(const Check *check, const ModKey *key, const ModChange
     }
 }
 
-/* The names of the statuses in a condition. */
+/* The names of the statuses and of the missions in a condition. */
 static void check_condition(const Check *check, const char *key, const char *text)
 {
     Condition condition;
@@ -246,8 +246,8 @@ static void check_condition(const Check *check, const char *key, const char *tex
 
     condition_read(text, &condition, NULL, 0);
     for (i = 0; i < condition.count; i++)
-        if (condition.terms[i].value == CONDITION_STATUS)
-            check_name(check, key, MOD_TARGET_STATUS, condition.names + condition.terms[i].name);
+        if (condition_has_name((ConditionValue)condition.terms[i].value))
+            check_name(check, key, condition.terms[i].value == CONDITION_STATUS ? MOD_TARGET_STATUS : MOD_TARGET_MISSION, condition.names + condition.terms[i].name);
 }
 
 /* ---- the shops ---- */

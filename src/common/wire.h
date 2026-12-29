@@ -69,6 +69,7 @@
 /* 0x76 is for the state of a script. */
 #define WIRE_TYPE_SHOP 0x77
 #define WIRE_TYPE_TEAM 0x78
+#define WIRE_TYPE_MISSION 0x79
 #define WIRE_EFFECT_SIZE 22
 #define WIRE_EFFECT_ITEM_DIRECTION 1 /* 3 floats */
 #define WIRE_EFFECT_ITEM_COUNT 2     /* 1 byte: how many particles, pictures or pieces */
@@ -88,6 +89,13 @@
 #define WIRE_TEAM_SIZE 8
 #define WIRE_TEAM_ITEM_BASE 1  /* 2 floats: x, z */
 #define WIRE_TEAM_ITEM_PRICE 2 /* u32 */
+#define WIRE_MISSION_SIZE 8
+#define WIRE_MISSION_ITEM_DETAILS 1     /* WIRE_MISSION_DETAILS_SIZE bytes: role, flags, partner, item, reward, money, end */
+#define WIRE_MISSION_ITEM_OBJECTIVES 2  /* WIRE_MISSION_OBJECTIVE_SIZE bytes for each objective: flags, progress, goal */
+#define WIRE_MISSION_ITEM_DESTINATION 3 /* a text */
+#define WIRE_MISSION_ITEM_DESCRIPTION 4 /* a text of a script, in place of the description in the records */
+#define WIRE_MISSION_DETAILS_SIZE 18
+#define WIRE_MISSION_OBJECTIVE_SIZE 9
 /* The core of 0x70 (appearance): the header, the entity, the index, the body and the skin. The parts and the scale are items. */
 #define WIRE_APPEARANCE_SIZE 10
 /* The largest OverRosa packet. A packet is its core and then its items, so a later version adds fields with no new size rule. */
@@ -358,6 +366,41 @@ typedef struct WireTeam {
     int32_t price; /* not negative, for WIRE_TEAM_PRICE */
 } WireTeam;
 
+/* A mission that the player has (type=mission). The client has the texts and the names of the objectives in the records, and this is what only the
+ * server knows. The text item is the name of the place. A slot with WIRE_NO_MISSION is empty. */
+#define WIRE_MISSION_SLOTS 64
+#define WIRE_MISSION_OBJECTIVES 9
+#define WIRE_MISSION_PLACE_SIZE 64
+#define WIRE_MISSION_TEXT_SIZE 160
+#define WIRE_NO_MISSION 0xffff
+typedef enum WireMissionFlag {
+    WIRE_MISSION_HAS_END = 1,
+    WIRE_MISSION_HAS_PARTNER = 2,
+    WIRE_MISSION_HAS_ITEM = 4,
+    WIRE_MISSION_IN_BUILDING = 8
+} WireMissionFlag;
+#define WIRE_MISSION_FLAGS 15
+#define WIRE_OBJECTIVE_COMPLETE 1
+
+typedef struct WireMissionObjective {
+    uint8_t flags; /* WIRE_OBJECTIVE_COMPLETE */
+    uint32_t progress, goal;
+} WireMissionObjective;
+
+typedef struct WireMission {
+    uint8_t slot;
+    uint16_t mission; /* the number of the record, or WIRE_NO_MISSION with no other field */
+    uint8_t role;     /* 1 + the place of the role in the record, or 0 */
+    uint8_t flags;
+    uint16_t partner; /* a team, with WIRE_MISSION_HAS_PARTNER */
+    uint16_t item;    /* an item type, with WIRE_MISSION_HAS_ITEM */
+    uint32_t reward, money;
+    uint32_t end;     /* what the clock on the screen shows at the end: minutes in the world mode, and seconds in a round */
+    int objective_count;
+    WireMissionObjective objectives[WIRE_MISSION_OBJECTIVES]; /* in the order of the record */
+    char location[WIRE_MISSION_PLACE_SIZE], destination[WIRE_MISSION_PLACE_SIZE], description[WIRE_MISSION_TEXT_SIZE];
+} WireMission;
+
 /* How a text is drawn. The same style is in a tag and in a text message. A field that a flag does not use is 0. */
 typedef enum WireStyleFlag {
     WIRE_STYLE_SHADOW = 1,
@@ -603,6 +646,8 @@ size_t wire_shop_write(uint8_t *out, size_t room, const WireShop *shop);
 int wire_shop_read(const uint8_t *packet, size_t length, WireShop *shop);
 size_t wire_team_write(uint8_t *out, size_t room, const WireTeam *team);
 int wire_team_read(const uint8_t *packet, size_t length, WireTeam *team);
+size_t wire_mission_write(uint8_t *out, size_t room, const WireMission *mission);
+int wire_mission_read(const uint8_t *packet, size_t length, WireMission *mission);
 size_t wire_tag_write(uint8_t *out, size_t room, const WireTag *tag);
 int wire_tag_read(const uint8_t *packet, size_t length, WireTag *tag);
 size_t wire_text_write(uint8_t *out, size_t room, const WireText *text);

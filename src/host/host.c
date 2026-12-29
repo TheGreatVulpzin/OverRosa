@@ -1139,6 +1139,18 @@ size_t host_set_team(Host *host, const HostAddress *to, const HostTeam *team, ui
     return send_ready(host, entry, BUDGET_SCENE, out, length, now_ms);
 }
 
+size_t host_set_mission(Host *host, const HostAddress *to, const HostMission *mission, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX])
+{
+    Entry *entry;
+    size_t length;
+
+    if (host == NULL || to == NULL || mission == NULL || out == NULL)
+        return 0;
+    entry = scene_entry(host, to, now_ms);
+    length = entry != NULL ? wire_mission_write(out, WIRE_GAME_PACKET_MAX, mission) : 0;
+    return length > 0 ? send_ready(host, entry, BUDGET_SCENE, out, length, now_ms) : 0;
+}
+
 static int style_fill(WireStyle *wire, const HostStyle *style)
 {
     if (style == NULL) {

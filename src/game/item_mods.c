@@ -20,6 +20,7 @@
 #include "item_containers.h"
 #include "item_mounts.h"
 #include "item_parts.h"
+#include "mission_mods.h"
 #include "mod_files.h"
 #include "sr_runtime.h"
 #include "statuses.h"
@@ -230,8 +231,9 @@ int item_mods_reload(void)
     for (i = 0; i < CONTENT_ITEM_TYPES_BASE + previous; i++)
         gun_rules_set(i, NULL);
     applied = 0;
-    /* The condition of a container can name a status. */
+    /* The condition of a container can name a status or a mission. */
     statuses_reload();
+    mission_mods_reload();
     text = mod_files_records(&length);
     load_bullets(text, length);
     item_catalog_build(&catalog, text, length);

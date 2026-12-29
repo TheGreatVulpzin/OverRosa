@@ -238,7 +238,7 @@ Something that happens in the game.
 | Key | Value | Standard | Side | What it does |
 | --- | --- | --- | --- | --- |
 | `title` | 1 to 31 printable ASCII characters |  | both | The text of its button in a shop |
-| `action` | heal, damage, blast, give, take, money, spawn, remove, launch, wait, message, refill, attach, detach, open, lock, add_status, remove_status or teleport | needed | server | What it does |
+| `action` | heal, damage, blast, give, take, money, spawn, remove, launch, wait, message, refill, attach, detach, open, lock, add_status, remove_status, teleport, start_mission, complete_mission, fail_mission, cancel_mission, complete_objective or add_mission_progress | needed | server | What it does |
 | `target` | user, self, other, aim, owner, owned, nearby, team or all |  | server | Who or what it changes. With no key it is the usual one of the action |
 | `condition` | a condition such as bleeding or target.health&lt;50 |  | server | The action fails when this is not true |
 | `price` | a whole number from 0 to 1000000 |  | both | The money that it takes from the user |
@@ -254,7 +254,7 @@ Something that happens in the game.
 | `fail_effect` | effect name, mod:name, overrosa:name or none |  | server | What the players see and hear when it fails |
 | `range` | a length from 0m to 100m (open) | 3m | server | How far target=aim reaches |
 | `radius` | a length from 0.5m to 100m (open) | 5m | server | How far target=nearby and a blast reach |
-| `amount` | a whole number from -1000000 to 1000000 |  | server | Health, money or uses. A refill with no key fills the item |
+| `amount` | a whole number from -1000000 to 1000000 |  | server | Health, money, uses or progress. A refill with no key fills the item, and a progress with no key is 1 |
 | `stop_bleeding` | yes or no | no | server | A heal also ends the bleeding |
 | `revive` | yes or no | no | server | A heal also works on a player with no health left |
 | `damage` | a whole number from 0 to 10000 (open) |  | server | Points of health. In a blast it is the damage in the center |
@@ -276,6 +276,8 @@ Something that happens in the game.
 | `duration` | a time from 17ms to 365d |  | server | How long the status stays, in place of the duration of the status |
 | `location` | places such as overrosa:bar1@169,82, restaurant or restaurant.counter |  | server | Where the thing appears, in place of the target. It takes the next free place |
 | `destination` | places such as overrosa:bar1@169,82, restaurant or restaurant.counter |  | server | Where the player goes. It takes the next free place |
+| `mission` | 1 to 32 mission names with commas between them, or none |  | server | The mission that it starts or changes. With more than one, such as #tag, a start takes one by weight |
+| `objective` | the name of an objective, such as fuel |  | server | The objective of the mission. With no key it is the first one |
 | `time` | a time from 17ms to 3600s |  | server | How long a wait takes |
 | `progress_text` | 1 to 47 printable ASCII characters |  | server | The user sees a bar with this text while the wait runs |
 | `end_condition` | a condition such as on_foot or self.ammo>0 |  | server | The wait also ends when this is true |
@@ -409,6 +411,57 @@ A company, or another team that a player can join.
 | `full_message` | 1 to 63 printable ASCII characters, or none | {team} full: {players}/{max_players} | server | A player with no team reads it at the place of a team with max_players players |
 | `manager_away_message` | 1 to 63 printable ASCII characters, or none |  | server | A player with no team reads it at the place while the manager is not there. With no key nothing shows |
 
+## type=mission
+
+Something that teams, a player or all the players do for a reward.
+
+| Key | Value | Standard | Side | What it does |
+| --- | --- | --- | --- | --- |
+| `title` | 1 to 31 printable ASCII characters |  | both | The name that the players read. With no key it is Acquisition (deliver) or Transaction (trade) |
+| `objective` | none, deliver, trade or enter | none | both | What the game does by itself: bring an item to a place (deliver), get an item from another team (trade), be in a place (enter) |
+| `scope` | team, player or server | team | both | Who has the mission: teams, one player, or all the players of the server |
+| `description` | 1 to 255 printable ASCII characters |  | both | What the mission says. It can have {item}, {vehicle}, {location}, {destination}, {team}, {partner}, {reward}, {money}, {progress} and {goal} |
+| `goal` | a whole number from 1 to 1000000 |  | both | How many: items to deliver, players in the place, or the progress that actions add. With no key it is 1 |
+| `complete_condition` | a condition such as on_foot or money>=100 |  | both | The objective is complete when this is true for one player of the mission |
+| `items` | 1 to 32 item names with commas between them, or none |  | both | The items that the mission can take. It takes one by chance for each item that it needs |
+| `location` | places such as overrosa:bar1@169,82, restaurant or restaurant.counter |  | both | Where the item appears, or the place to enter. With more places the mission takes one by chance |
+| `destination` | places such as overrosa:bar1@169,82, restaurant or restaurant.counter |  | both | Where the item goes. With no key it is the bank of the own base |
+| `vehicle` | vehicle name, mod:name, overrosa:name or none |  | both | The item is in this vehicle, and it drives around the city |
+| `guard_count` | a whole number from 0 to 16, or two of them such as 2..5 |  | server | How many guards with guns are at the place |
+| `teams` | 1 to 32 team names with commas between them, or none |  | server | The teams that can get the mission. With no key they are the teams with shares |
+| `min_teams` | a whole number from 1 to 64 |  | server | The mission needs this many teams with players |
+| `max_teams` | a whole number from 1 to 64 |  | server | The mission takes at most this many teams. With no key there is no limit |
+| `reward` | a whole number from 0 to 1000000, or two of them such as 1000..4000 |  | server | The money for the players that complete it. 1000..4000 is a number by chance |
+| `reward_split` | each, split or carrier | each | server | Each player gets all of the reward (each), a part of it (split), or only the player that completes the mission gets it (carrier) |
+| `share_price_change` | a number from -1 to 1 |  | both | The change of the price of a share of the team that completes it: 0.05 is 5 percent. With no key it follows the reward |
+| `rival_share_price_change` | a number from -1 to 1 |  | both | The change for the other teams of the mission. With no key a trade takes the half of share_price_change |
+| `weight` | a whole number from 0 to 1000 |  | server | How often the game chooses it. With 0 only an action starts it. The limo of the game has 50, and the building 30 |
+| `time_limit` | a time from 17ms to 1d |  | server | The mission fails after this time |
+| `condition` | a condition such as on_foot or money>=100 |  | server | The mission can start only when this is true for a player of the team, or for the player |
+| `fail_condition` | a condition such as on_foot or money>=100 |  | server | The mission fails when this is true for one player of the mission |
+| `repeat` | a whole number from 1 to 1000 |  | server | How many times a team or a player can have it in a round. With no key there is no limit |
+| `cooldown` | a time from 17ms to 1d |  | server | The time after its end before the same team or player can have it again |
+| `start_message` | 1 to 63 printable ASCII characters |  | server | The players of the mission read it at the start |
+| `complete_message` | 1 to 63 printable ASCII characters |  | server | The players that completed the mission read it |
+| `fail_message` | 1 to 63 printable ASCII characters |  | server | The players read it when the mission fails, and when another team completed it |
+| `start_action` | action name, mod:name, overrosa:name or none |  | server | The action that runs when the mission starts |
+| `start_effect` | effect name, mod:name, overrosa:name or none |  | server | What the players of the mission see and hear when the mission starts |
+| `complete_action` | action name, mod:name, overrosa:name or none |  | server | The action that runs when the mission is complete |
+| `complete_effect` | effect name, mod:name, overrosa:name or none |  | server | What the players of the mission see and hear when the mission is complete |
+| `fail_action` | action name, mod:name, overrosa:name or none |  | server | The action that runs when the mission fails |
+| `fail_effect` | effect name, mod:name, overrosa:name or none |  | server | What the players of the mission see and hear when the mission fails |
+| `cancel_action` | action name, mod:name, overrosa:name or none |  | server | The action that runs when an action cancels the mission |
+| `cancel_effect` | effect name, mod:name, overrosa:name or none |  | server | What the players of the mission see and hear when an action cancels the mission |
+| `role.<name>.team_count` | a whole number from 1 to 64 |  | both | How many teams have this role. With no key it is 1, and the last role takes the teams that are left |
+| `role.<name>.description` | 1 to 255 printable ASCII characters |  | both | The description for a team with this role |
+| `role.<name>.reward` | a whole number from 0 to 1000000, or two of them such as 1000..4000 |  | both | The reward for a team with this role, in place of reward |
+| `role.<name>.money` | a whole number from 0 to 1000000 |  | both | The money that the account of the team gets for the mission. The team gives back what it does not spend |
+| `role.<name>.has_item` | yes or no | no | both | The item of a trade starts in the base of this team. When more roles have one, each of them wants the item of the next one |
+| `objective.<name>.description` | 1 to 127 printable ASCII characters |  | both | The line of one of more objectives |
+| `objective.<name>.goal` | a whole number from 1 to 1000000 |  | both | The progress that completes the objective. The action add_mission_progress adds to it |
+| `objective.<name>.condition` | a condition such as on_foot or money>=100 |  | both | The objective is complete when this is true for one player of the mission |
+| `objective.<name>.optional` | yes or no | no | both | The mission can complete with no such objective |
+
 ## The names of the game
 
 - model: `overrosa:casing`, `overrosa:debris`, `overrosa:ak47`, `overrosa:ak47_magazine`, `overrosa:m16`, `overrosa:m16_magazine`, `overrosa:magnum`, `overrosa:45_bullets`, `overrosa:mp5`, `overrosa:mp5_magazine`, `overrosa:uzi`, `overrosa:uzi_magazine`, `overrosa:9mm`, `overrosa:9mm_magazine`, `overrosa:bandage`, `overrosa:briefcase`, `overrosa:open_briefcase`, `overrosa:cash`, `overrosa:cash_2`, `overrosa:black_disk`, `overrosa:green_disk`, `overrosa:blue_disk`, `overrosa:white_disk`, `overrosa:gold_disk`, `overrosa:red_disk`, `overrosa:cell_phone`, `overrosa:key`, `overrosa:door`, `overrosa:newspaper`
@@ -421,3 +474,4 @@ A company, or another team that a player can join.
 - location: `overrosa:guns`, `overrosa:cars`, `overrosa:clothes`, `overrosa:bank`, `overrosa:hospital`, `overrosa:office`, `overrosa:bar`
 - spawn_point: `overrosa:world_start`
 - team: `overrosa:goldmen`, `overrosa:monsota`, `overrosa:oxs`, `overrosa:nexaco`, `overrosa:pentacom`
+- mission: `overrosa:acquisition`, `overrosa:limo_acquisition`, `overrosa:transaction`, `overrosa:three_way_deal`

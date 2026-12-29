@@ -10,7 +10,8 @@
 #define HOUR (60 * 60 * 60)
 
 static const char *const kind_words[] = {"heal", "damage", "blast", "give", "take", "money", "spawn", "remove", "launch", "wait", "message", "refill",
-                                         "attach", "detach", "open", "lock", "add_status", "remove_status", "teleport", NULL};
+                                         "attach", "detach", "open", "lock", "add_status", "remove_status", "teleport",
+                                         "start_mission", "complete_mission", "fail_mission", "cancel_mission", "complete_objective", "add_mission_progress", NULL};
 static const char *const value_words[] = {"on", "off", "toggle", NULL};
 static const char *const target_words[] = {"user", "self", "other", "aim", "owner", "owned", "nearby", "team", "all", NULL};
 static const char *const cancel_words[] = {"use", "use_release", "use2", "use2_release", "fire", "load", "unload", "pickup", "drop",
@@ -20,7 +21,8 @@ static const char *const cancel_words[] = {"use", "use_release", "use2", "use2_r
 #define DAMAGE(key, field, text) \
     {key, MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(field), .min = 0, .max = 10000, .flags = MOD_KEY_PLAY | MOD_KEY_SERVER, .help = text}
 
-static int read_mount(void *field, const char *name, const char *part, const char *value, char *why, size_t why_size)
+/* The name of a mount or of an objective. */
+static int read_word(void *field, const char *name, const char *part, const char *value, char *why, size_t why_size)
 {
     (void)name;
     (void)part;
@@ -52,7 +54,7 @@ static const ModKey own[] = {
     {"range", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(range), .min = 0, .max = 100, .flags = MOD_KEY_PLAY | MOD_KEY_SERVER, .standard = "3m", .help = "How far target=aim reaches"},
     {"radius", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(radius), .min = 0.5, .max = 100, .flags = MOD_KEY_PLAY | MOD_KEY_SERVER, .standard = "5m", .help = "How far target=nearby and a blast reach"},
     {"amount", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(amount), .min = -1000000, .max = 1000000, .flags = MOD_KEY_SERVER,
-     .help = "Health, money or uses. A refill with no key fills the item"},
+     .help = "Health, money, uses or progress. A refill with no key fills the item, and a progress with no key is 1"},
     {"stop_bleeding", MOD_KEY_YES_NO, MOD_UNIT_NONE, FIELD(stop_bleeding), .standard = "no", .flags = MOD_KEY_SERVER, .help = "A heal also ends the bleeding"},
     {"revive", MOD_KEY_YES_NO, MOD_UNIT_NONE, FIELD(revive), .standard = "no", .flags = MOD_KEY_SERVER, .help = "A heal also works on a player with no health left"},
     DAMAGE("damage", damage, "Points of health. In a blast it is the damage in the center"),
@@ -69,7 +71,7 @@ static const ModKey own[] = {
     {"count", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(count), .min = 1, .max = 100, .standard = "1", .flags = MOD_KEY_SERVER, .help = "How many"},
     {"speed", MOD_KEY_NUMBER, MOD_UNIT_SPEED, FIELD(speed), .min = 0, .max = 1000.0 / 60.0, .flags = MOD_KEY_PLAY | MOD_KEY_SERVER, .help = "The speed of a thing that it launches"},
     {"spread", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(spread), .min = 0, .max = 1, .flags = MOD_KEY_SERVER, .help = "How far the direction can change"},
-    {"mount", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(mount), .read = read_mount, .expected = "the name of a mount, such as sight", .flags = MOD_KEY_SERVER,
+    {"mount", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(mount), .read = read_word, .expected = "the name of a mount, such as sight", .flags = MOD_KEY_SERVER,
      .help = "The mount of the item that takes the piece or gives it back"},
     {"value", MOD_KEY_CHOICE, MOD_UNIT_NONE, FIELD(value), .words = value_words, .standard = "on", .flags = MOD_KEY_SERVER,
      .help = "Opens or locks the door or the container (on), closes or unlocks it (off), or changes it (toggle)"},
@@ -79,6 +81,10 @@ static const ModKey own[] = {
      .help = "Where the thing appears, in place of the target. It takes the next free place"},
     {"destination", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(location), .read = map_location_read_key, .flags = MOD_KEY_SERVER, .expected = MAP_LOCATION_EXPECTED,
      .help = "Where the player goes. It takes the next free place"},
+    {"mission", MOD_KEY_NAMES, MOD_UNIT_NONE, FIELD(mission), .max = ACTION_MISSION_NAMES, .target = MOD_TARGET_MISSION, .flags = MOD_KEY_SERVER,
+     .help = "The mission that it starts or changes. With more than one, such as #tag, a start takes one by weight"},
+    {"objective", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(objective), .read = read_word, .expected = "the name of an objective, such as fuel", .flags = MOD_KEY_SERVER,
+     .help = "The objective of the mission. With no key it is the first one"},
     {"time", MOD_KEY_TIME, MOD_UNIT_TIME, FIELD(time), .min = 1, .max = HOUR, .flags = MOD_KEY_SERVER, .help = "How long a wait takes"},
     {"progress_text", MOD_KEY_TEXT, MOD_UNIT_NONE, FIELD(progress_text), .flags = MOD_KEY_SERVER, .help = "The user sees a bar with this text while the wait runs"},
     {"end_condition", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(end_condition), .read = condition_read_key, .expected = "a condition such as on_foot or self.ammo>0", .flags = MOD_KEY_SERVER,
@@ -92,7 +98,9 @@ static const ModKey own[] = {
 static const ModKeyGroup groups[] = {MOD_OWN(own)};
 
 #define BIT(kind) (1u << (kind))
+#define OBJECTIVES (BIT(ACTION_COMPLETE_OBJECTIVE) | BIT(ACTION_ADD_MISSION_PROGRESS))
 #define MAKES (BIT(ACTION_GIVE) | BIT(ACTION_TAKE) | BIT(ACTION_SPAWN) | BIT(ACTION_LAUNCH))
+#define MISSIONS (BIT(ACTION_START_MISSION) | BIT(ACTION_COMPLETE_MISSION) | BIT(ACTION_FAIL_MISSION) | BIT(ACTION_CANCEL_MISSION) | OBJECTIVES)
 #define HURTS (BIT(ACTION_DAMAGE) | BIT(ACTION_BLAST))
 /* An action at a place. It has one target. */
 #define PLACES (BIT(ACTION_BLAST) | BIT(ACTION_SPAWN) | BIT(ACTION_LAUNCH))
@@ -104,7 +112,7 @@ static const struct {
 } uses[] = {
     {"target", BIT(ACTION_KIND_COUNT) - 1u - BIT(ACTION_WAIT)},
     {"repeat_count", BIT(ACTION_KIND_COUNT) - 1u - BIT(ACTION_WAIT)},
-    {"amount", BIT(ACTION_HEAL) | BIT(ACTION_MONEY) | BIT(ACTION_REFILL)},
+    {"amount", BIT(ACTION_HEAL) | BIT(ACTION_MONEY) | BIT(ACTION_REFILL) | BIT(ACTION_ADD_MISSION_PROGRESS)},
     {"stop_bleeding", BIT(ACTION_HEAL)},
     {"revive", BIT(ACTION_HEAL)},
     {"damage", HURTS},
@@ -124,6 +132,8 @@ static const struct {
     {"duration", BIT(ACTION_ADD_STATUS)},
     {"location", BIT(ACTION_SPAWN)},
     {"destination", BIT(ACTION_TELEPORT)},
+    {"mission", MISSIONS},
+    {"objective", OBJECTIVES},
     {"speed", BIT(ACTION_LAUNCH)},
     {"spread", BIT(ACTION_LAUNCH)},
     {"time", BIT(ACTION_WAIT)},
@@ -169,6 +179,12 @@ static const char *missing_key(const ActionRecord *r, const ModSeen *seen)
     case ACTION_REMOVE_STATUS: return r->status[0] == 0 ? "status" : NULL;
     case ACTION_WAIT: return r->time == 0 && r->end_condition[0] == 0 ? "time or end_condition" : NULL;
     case ACTION_TELEPORT: return r->location[0] == 0 ? "destination" : NULL;
+    case ACTION_START_MISSION:
+    case ACTION_COMPLETE_MISSION:
+    case ACTION_FAIL_MISSION:
+    case ACTION_CANCEL_MISSION:
+    case ACTION_COMPLETE_OBJECTIVE:
+    case ACTION_ADD_MISSION_PROGRESS: return r->mission[0] == 0 ? "mission" : NULL;
     case ACTION_MESSAGE: return r->message[0] == 0 ? "message" : NULL;
     default: return NULL;
     }
@@ -198,7 +214,7 @@ static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
         snprintf(why, why_size, "missing key, action=%s requires %s", kind_words[r->kind], needed);
         return 0;
     }
-    if (r->amount < 0 && r->kind != ACTION_MONEY) {
+    if (r->amount < 0 && r->kind != ACTION_MONEY && r->kind != ACTION_ADD_MISSION_PROGRESS) {
         snprintf(why, why_size, "amount: must be above 0 with action=%s", kind_words[r->kind]);
         return 0;
     }

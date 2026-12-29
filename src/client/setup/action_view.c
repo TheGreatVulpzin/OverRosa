@@ -9,6 +9,7 @@
 #include "action_show.h"
 #include "client.h"
 #include "effect_mods.h"
+#include "mission_mods.h"
 #include "setup/game_packets.h"
 #include "setup/scene_packets.h"
 #include "setup/scene_text.h"
@@ -81,6 +82,16 @@ static int show_team(int player, const WireTeam *team)
     return 1;
 }
 
+/* The client has the missions of the game too, also the ones of a new team. */
+static int show_mission(int player, const WireMission *mission)
+{
+    if (player != cl_data_audio_camera.player)
+        return 0;
+    if (mission->slot < MISSION_RUN_SLOTS)
+        missions_told(mission);
+    return 1;
+}
+
 /* The game of a local player reads the records itself. */
 static int has_records(int player)
 {
@@ -95,7 +106,7 @@ static void show_warning(const char *text)
 
 void action_view_install(void)
 {
-    static const ActionOutput output = {show_effect, show_message, show_progress, show_status, show_shop, show_team, has_records, show_warning};
+    static const ActionOutput output = {show_effect, show_message, show_progress, show_status, show_shop, show_team, show_mission, has_records, show_warning};
 
     actions_set_output(&output);
 }

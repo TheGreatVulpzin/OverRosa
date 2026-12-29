@@ -43,6 +43,11 @@ int item_most_uses(int type);
 /* Say if a condition is true for the player that holds the item "self", and another item. Each of them may be -1. */
 int actions_condition_true(const Condition *condition, int human, int self, int other);
 
+/* The same for a player with a body or with none. The user, self, other and the target are the player. */
+int actions_player_condition(const Condition *condition, int player);
+/* The number of the status or the mission of a condition, for condition_find_names. */
+int actions_condition_name(ConditionValue value, const char *mod, const char *name);
+
 /* The end of the tick of an item in itemlogic: the events that came since the last one. Return 0 when the item is gone. */
 int actions_item_tick(int item);
 /* An event of a prop. "human" is the user, or -1. It runs now, so call it at the end of the tick. */
@@ -57,6 +62,8 @@ int actions_find(const char *mod, const char *ref);
 /* Run an action for a player with no event, such as the row of a shop. The user, self and other are the human. "price" takes the place of the price
  * of the action, and the player pays it when the action works. Return 1 when it worked or when it waits. */
 int actions_run(int action, int human, int price);
+/* Run the action of an event that belongs to a player with a body or with none, or to no player (-1). */
+void actions_player_event(int player, int action);
 /* Show an effect at a human. */
 void actions_human_effect(int human, int effect);
 /* Change the money of a player and tell the player. Return 0 when the money is not enough. */
@@ -103,6 +110,7 @@ typedef struct ActionEffect {
 
 struct WireShop;
 struct WireTeam;
+struct WireMission;
 
 typedef struct ActionOutput {
     void (*effect)(const ActionEffect *effect);
@@ -116,6 +124,8 @@ typedef struct ActionOutput {
     int (*shop)(int player, const struct WireShop *shop);
     /* What a client cannot know about a team (teams.h). Return 0 when it did not go out, and the call comes again. */
     int (*team)(int player, const struct WireTeam *team);
+    /* A mission of the player, or a slot that is empty now (mission_mods.h). Return 0 when it did not go out, and the call comes again. */
+    int (*mission)(int player, const struct WireMission *mission);
     /* Say if the player has a client that knows the records of the mods. */
     int (*has_records)(int player);
     /* A problem for the owner of the server. */
@@ -130,6 +140,8 @@ int actions_show_status(int player, int slot, int status, int ticks);
 int actions_show_shop(int player, const struct WireShop *shop);
 /* Show a value of a team. With no output it returns 1. */
 int actions_show_team(int player, const struct WireTeam *team);
+/* Show a mission. With no output it returns 1. */
+int actions_show_mission(int player, const struct WireMission *mission);
 /* Show a text to one player. */
 void actions_show_message(int player, const char *text);
 /* With no output no player has the records. */

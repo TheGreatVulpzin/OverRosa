@@ -22,6 +22,8 @@
 #define ACTION_MESSAGE_SIZE 128
 #define ACTION_PROGRESS_SIZE 48
 #define ACTION_EVENTS_SIZE 160
+#define ACTION_MISSION_SIZE 256
+#define ACTION_MISSION_NAMES 32
 
 /* The order of the words of the key "action". */
 typedef enum ActionKind {
@@ -44,6 +46,12 @@ typedef enum ActionKind {
     ACTION_ADD_STATUS,
     ACTION_REMOVE_STATUS,
     ACTION_TELEPORT,
+    ACTION_START_MISSION,
+    ACTION_COMPLETE_MISSION,
+    ACTION_FAIL_MISSION,
+    ACTION_CANCEL_MISSION,
+    ACTION_COMPLETE_OBJECTIVE,
+    ACTION_ADD_MISSION_PROGRESS,
     ACTION_KIND_COUNT
 } ActionKind;
 
@@ -98,6 +106,8 @@ typedef struct ActionRecord {
     int value; /* ActionValue */
     char status[MOD_REF_SIZE];
     int duration; /* ticks. 0: the one of the status */
+    char mission[ACTION_MISSION_SIZE]; /* a list of names */
+    char objective[MOD_WORD_SIZE]; /* empty: the first one */
     char location[MAP_LOCATION_SIZE]; /* the places of a spawn (location) or of a teleport (destination), or empty */
     char end_condition[CONDITION_SIZE];
     char cancel_events[ACTION_EVENTS_SIZE]; /* a list of words */

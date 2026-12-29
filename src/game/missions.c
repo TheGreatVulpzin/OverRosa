@@ -6,6 +6,7 @@
 #include "economy.h"
 #include "items.h"
 #include "logic.h"
+#include "mission_mods.h"
 #include "sr_os.h"
 #include "sr_server.h"
 #include "vectors.h"
@@ -246,6 +247,12 @@ void createscenario_world(void)
         int n = g_scenario.num_teams;
         int list[64], mode = 1, acquisition = 1, i;
         memcpy(list, g_scenario.teams, n * sizeof(int));
+#ifdef SR_OVERROSA_TABLES
+        if (mission_mods_change_draw()) {
+            n = mission_mods_draw(g_scenario.teams, n, g_game_world.clock % 0x34bc0 == 0 || sr_game.gametype == 3);
+            acquisition = 0;
+        } else
+#endif
         if (g_game_world.clock % 0x34bc0 == 0 || sr_game.gametype == 3) {
             int limit;
             if (g_scenario.num_teams > 1 && (os_rand() & 7) < 5) {

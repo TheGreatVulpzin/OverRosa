@@ -70,4 +70,12 @@ void message_line(char *out, size_t size, int line, const char *section, const c
 /* <mod>: <file>:<line>: <text>     "text" is from message_line, or it is a plain text: <mod>: <file>: <text>. An empty part does not show. */
 void message_file(char *out, size_t size, const char *mod, const char *file, const char *text);
 
+/* A mark in a text of a mod, such as {team}, and its value. */
+typedef struct MessageMark {
+    const char *mark, *value;
+} MessageMark;
+
+/* Write a text with the values in the place of the marks. A word in brackets that is no mark stays. */
+void message_fill(char *out, size_t size, const char *text, const MessageMark *marks, int count);
+
 #endif /* SR_MOD_MESSAGE_H */

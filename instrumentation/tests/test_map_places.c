@@ -29,6 +29,7 @@
 #include "map_buildings.h"
 #include "map_places.h"
 #include "map_read.h"
+#include "mission_mods.h"
 #include "object_types.h"
 #include "objects.h"
 #include "placements.h"
@@ -881,9 +882,165 @@ static void test_teams(void)
     reload();
 }
 
+/* ---- the missions ---- */
+
+#define MISSION "type=mission\n"
+#define SPOTS "[here]\ntype=location\nposition=1600, 1600\nradius=2\n[there]\ntype=location\nposition=1700, 1600\nradius=2\n"
+
+static WireMission mission_shown[WIRE_MISSION_SLOTS];
+static int missions_told_count;
+
+static int show_mission(int player, const WireMission *mission)
+{
+    if (player != 0)
+        return 0;
+    mission_shown[mission->slot] = *mission;
+    missions_told_count++;
+    return 1;
+}
+
+static void mission_ticks(int count)
+{
+    while (count-- > 0) {
+        mission_mods_tick();
+        sr_data_numofevents = 0;
+    }
+}
+
+static int begin(const char *name, int player)
+{
+    return mission_mods_start("act", name, player);
+}
+
+static int has_mission(const char *name, int player)
+{
+    return mission_mods_active(mission_mods_find("act", name), player);
+}
+
+static int did_mission(const char *name, int player)
+{
+    return mission_mods_completed(mission_mods_find("act", name), player);
+}
+
+/* A city with two companies that have one player each. */
+static void mission_city(const char *text)
+{
+    int i;
+
+    build_city(text);
+    for (i = 0; i < 2; i++) {
+        sr_players[i].team = i;
+        *(int *)TEAM_FIELD(team0_members, i) = 1;
+        TEAM_STOCK(i)->price = 100.0f;
+        TEAM_STOCK(i)->shares = 100;
+        TEAM_STOCK(i)->stake = 0;
+    }
+    mission_ticks(1);
+}
+
+static void test_missions(void)
+{
+    int item, i, teams[2] = {0, 1};
+
+    mission_city("[soda]\ntype=item\n" THING "[a]\n" MISSION "objective=deliver\nitems=soda\nlocation=here\ndestination=there\nreward=500\ncomplete_message=Done\nstart_message=Go\n"
+                 "[b]\n" MISSION "objective=deliver\nitems=soda\nlocation=here\ngoal=2\nmax_teams=1\nshare_price_change=0.1\nfail_message=Lost\n"
+                 "[c]\n" MISSION "title=C\ndescription=D\ngoal=3\ncondition=mission.a.complete\n" SPOTS);
+    check("with no weight the draw of the game stays", !mission_mods_change_draw() && mission_mods_count() == 3 && mission_mods_find("act", "overrosa:acquisition") == MISSION_ACQUISITION);
+    messages = 0;
+    check("a condition that waits for another mission", !begin("c", 0));
+    check("a mission starts", begin("a", 0) && has_mission("a", 0) && has_mission("a", 1) && !did_mission("a", 0) && count_items("soda") == 1 && messages == 2);
+    check("it does not start twice", !begin("a", 0) && count_items("soda") == 1);
+    mission_ticks(20);
+    check("a client hears of it", missions_told_count == 1 && mission_shown[0].mission == mission_mods_find("act", "a") && mission_shown[0].reward == 500 &&
+                                      strcmp(mission_shown[0].location, "Main and Side intersection") == 0);
+    item = first_item("soda");
+    check("the item is at the place", item >= 0 && fabsf(sr_items[item].pos.x - 1600.0f) <= 2.0f);
+    linkitem((uint32_t)item, UINT32_MAX, 0, 0);
+    sr_humans[0].pos = (vec3){1600.0f, HIP, 1600.0f};
+    mission_ticks(12);
+    check("the item is not there yet", has_mission("a", 0));
+    messages = 0;
+    sr_humans[0].pos = (vec3){1700.0f, HIP, 1600.0f};
+    mission_ticks(12);
+    check("a delivery", !has_mission("a", 0) && !has_mission("a", 1) && did_mission("a", 0) && !did_mission("a", 1) && sr_players[0].money == 1500 && sr_players[1].money == 1000 &&
+                            messages == 1 && strcmp(last_text, "Done") == 0);
+    check("the price of the shares", is_near(TEAM_STOCK(0)->price, 101.25f) && is_near(TEAM_STOCK(1)->price, 100.0f));
+    mission_ticks(20);
+    check("a client hears of the end", mission_shown[0].mission == WIRE_NO_MISSION);
+    check("now the condition is true", begin("c", 0) && mission_mods_add("act", "c", "", 0, 2) && has_mission("c", 0) && mission_mods_add("act", "c", "", 0, 5) && did_mission("c", 0));
+
+    check("the bank of the base", begin("b", 0) && has_mission("b", 0) && !has_mission("b", 1) && count_items("soda") >= 2);
+    for (i = 0; i < SR_ITEM_CAPACITY; i++)
+        if (sr_items[i].active != 0 && sr_items[i].time_to_live > 0 && sr_items[i].type == item_mods_find("act", "soda") && sr_items[i].parent_human == -1)
+            mission_mods_bank(0, i);
+    check("two items", did_mission("b", 0) && is_near(TEAM_STOCK(0)->price, 111.375f));
+    messages = 0;
+    check("a second time", begin("b", 0));
+    for (i = 0; i < SR_ITEM_CAPACITY; i++)
+        sr_items[i].active = 0;
+    mission_ticks(12);
+    check("a lost item ends the mission", !has_mission("b", 0) && messages == 1 && strcmp(last_text, "Lost") == 0);
+
+    mission_city("[soda]\ntype=item\n" THING "[deal]\n" MISSION "objective=trade\nitems=soda\nrole.seller.has_item=yes\nrole.buyer.reward=1000\nrole.buyer.money=600\n"
+                 "[swap]\n" MISSION "objective=trade\nitems=soda\nreward=100\nrole.x.has_item=yes\nrole.y.has_item=yes\n");
+    check("a trade", mission_mods_start("act", "deal", 0) && TEAM_STOCK(1)->stake == 600 && mission_mods_spent(1) == 0);
+    TEAM_STOCK(1)->stake = 100;
+    check("the money that is spent", mission_mods_spent(1) == 500);
+    item = first_item("soda");
+    check("the seller cannot end it", !mission_mods_bank(0, item) && mission_mods_bank(1, item) && did_mission("deal", 1) && !has_mission("deal", 0));
+    check("the buyer pays with the price", TEAM_STOCK(1)->stake == 0 && is_near(TEAM_STOCK(1)->price, 95.0f * 1.025f) && is_near(TEAM_STOCK(0)->price, 100.0f) &&
+                                               sr_players[1].money == 2000);
+    for (i = 0; i < SR_ITEM_CAPACITY; i++)
+        sr_items[i].active = 0;
+    check("a swap", begin("swap", 0) && count_items("soda") == 2);
+    item = first_item("soda");
+    check("each team wants the item of the other", !mission_mods_bank(0, item) && mission_mods_bank(1, item) && has_mission("swap", 0) && !has_mission("swap", 1));
+
+    mission_city("[t]\n" MISSION "scope=player\ntitle=T\ndescription=D\nobjective.x.description=X\nobjective.y.goal=2\nobjective.z.optional=yes\nrepeat=2\ncooldown=1s\n"
+                 "complete_action=next\n[next]\ntype=action\naction=start_mission\nmission=e\n"
+                 "[e]\n" MISSION "scope=player\nobjective=enter\ntitle=E\ndescription=D\nlocation=here\ntime_limit=2s\nfail_action=pay\n[pay]\ntype=action\naction=money\namount=7\n" SPOTS);
+    check("a mission of a player", begin("t", 0) && has_mission("t", 0) && !has_mission("t", 1) && begin("t", 1));
+    check("one objective", mission_mods_complete_objective("act", "t", "x", 0) && !mission_mods_complete_objective("act", "t", "x", 0) && has_mission("t", 0) &&
+                               !mission_mods_add("act", "t", "lost", 0, 1));
+    check("the needed objectives are enough", mission_mods_add("act", "t", "y", 0, 1) && has_mission("t", 0) && mission_mods_add("act", "t", "y", 0, 1) && !has_mission("t", 0) &&
+                                                  did_mission("t", 0) && has_mission("t", 1));
+    check("a chain", has_mission("e", 0) && !has_mission("e", 1));
+    check("a cooldown", !begin("t", 0));
+    mission_ticks(60);
+    check("after the cooldown", begin("t", 0));
+    check("a cancel", mission_mods_end("act", "t", 0, MISSION_CANCEL) && !has_mission("t", 0));
+    mission_ticks(100);
+    check("the repeats are over", !begin("t", 0));
+    check("the time is over", !has_mission("e", 0) && !did_mission("e", 0) && sr_players[0].money == 1007);
+    check("a place", begin("e", 0));
+    sr_humans[0].pos = (vec3){1600.0f, HIP, 1600.0f};
+    mission_ticks(8);
+    check("a player in the place", did_mission("e", 0));
+
+    mission_city("[no]\ntype=patch\npatch=overrosa:acquisition\nweight=0\n[no2]\ntype=patch\npatch=overrosa:limo_acquisition\nweight=0\n"
+                 "[w]\n" MISSION "title=W\ndescription=D\nweight=5\n[p]\n" MISSION "title=P\ndescription=D\ncondition=mission.w.active\n[start]\ntype=action\naction=start_mission\nmission=w, p\n");
+    i = 0;
+    check("a pool with a weight of zero", actions_run(actions_find("act", "start"), 0, 0) && has_mission("w", 0) && !has_mission("p", 0) && mission_mods_drawn(0) == 0);
+    mission_mods_end("act", "w", 0, MISSION_CANCEL);
+    check("a mission of a mod in the draw", mission_mods_change_draw() && mission_mods_draw(teams, 2, 0) >= 1 && mission_mods_run() && mission_mods_drawn(teams[0]) == 1);
+    sr_game.round_number++;
+    mission_ticks(1);
+    check("a new round", !mission_mods_run());
+
+    mission_city("[acq]\ntype=patch\npatch=overrosa:acquisition\nweight=9\n");
+    team_missions(0)[2].active = 1;
+    team_missions(0)[2].kind = 1;
+    team_missions(0)[2].item = -1;
+    team_missions(0)[2].scenario = 77;
+    check("a mission that the game runs", has_mission("overrosa:limo_acquisition", 0) && !has_mission("overrosa:limo_acquisition", 1) && !has_mission("overrosa:acquisition", 0) &&
+                                              mission_mods_end("act", "overrosa:limo_acquisition", 0, MISSION_COMPLETE) && did_mission("overrosa:limo_acquisition", 0) &&
+                                              team_missions(0)[2].active == 0);
+    start();
+}
+
 int main(void)
 {
-    static const ActionOutput output = {NULL, show_message, NULL, NULL, NULL, show_team, has_records, take_warning};
+    static const ActionOutput output = {NULL, show_message, NULL, NULL, NULL, show_team, show_mission, has_records, take_warning};
 
     if (!sv_record_memory_init())
         return 1;
@@ -916,6 +1073,7 @@ int main(void)
     test_teams();
     test_team_texts();
     test_team_client();
+    test_missions();
     test_map_files();
     printf("map_places: %d failures\n", failures);
     return failures != 0;
