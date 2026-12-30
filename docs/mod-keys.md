@@ -301,6 +301,7 @@ Section 5 of `docs/mod-design.md` has the rules. These keys work with each actio
 | `bleed_chance` | 0..1 | The chance that the target bleeds |
 | `stun` | 0..100 | As in a bullet |
 | `push` | m/s, 0..100 | The speed that the target gets |
+| `push_up` | m/s, 0..100 | More speed straight up, for a blast |
 | `angle` | degrees, 0..360 | The width of a hit |
 | `delay` | time | The time before the hit |
 | `speed` | m/s, 0..1000 | The speed of a thing that leaves the hand |
@@ -379,8 +380,9 @@ Section 5 of `docs/mod-design.md` has the rules. These keys work with each actio
 | `angle` | degrees or range | The turn at the start |
 | `collision` | none, expire, bounce, stick | What happens at a wall |
 | `bounce`, `friction` | 0..1 | The physics of a part that bounces |
-| `light` | 0..4 | The light that it gives |
-| `light_color`, `light_range` | color, m | The color and the range of the light |
+| `light` | 0..4, range or curve | The light that it gives to the ground, the walls and the things around |
+| `light_color`, `light_range` | colors, m | The color and the range of the light |
+| `cast_shadow` | yes, no | A part has a shadow in the sun |
 | `shake`, `shake_range` | 0..1, m | The camera shakes near it |
 | `priority` | 0..3 | What goes first when there are too many |
 | `sub_effects` | list of effects | More effects that start with it |

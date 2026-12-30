@@ -97,6 +97,7 @@ typedef struct ActionRecord {
     float bleed_chance;
     float stun; /* ticks for each point of damage */
     float push; /* meters a tick */
+    float push_up;
     char entity[MOD_REF_SIZE];
     int count;
     float speed; /* meters a tick */

@@ -68,8 +68,10 @@
  *                               makes with the mouse, so use it to test things that follow the body (hair, a tail).
  *   give MOD:NAME HAND          put a new item of a mod in a hand of the local human: HAND is 0 (right) or 1 (left). The items that the hand holds go away
  *   place MOD:NAME AHEAD RIGHT UP TURN
- *                               put a new object of a mod (a vehicle or a prop) on the ground, AHEAD units in front of the local human, RIGHT units to
- *                               its right and UP units over the ground, turned by TURN degrees. With 0 its front is to the human
+ *                               put a new object of a mod (a vehicle or a prop), or a vehicle of the game (overrosa:town), on the ground, AHEAD units
+ *                               in front of the local human, RIGHT units to its right and UP units over the ground, turned by TURN degrees. With 0 its
+ *                               front is to the human
+ *   destroy                     take all the health of the thing of the last "place", as a shot does. A prop with destroy_action then runs it
  *   effect MOD:NAME AHEAD RIGHT UP
  *                               play an effect at a place, as "place" gives it. The place is UP units over the ground
  *   heard MOD:NAME              fail when this sound of a mod did not play since the last heard step of the same sound (or the start)
@@ -974,6 +976,8 @@ static void script_effect_task(void)
     fprintf(stderr, "SMOKE script effect %s number=%d at %.2f %.2f %.2f, %d parts\n", script_key, effect, source.pos.x, source.pos.y, source.pos.z, effects_part_count());
 }
 
+static int script_placed = -1;
+
 /* On the main thread: put a new object of a mod in front of the local human. */
 static void script_place_task(void)
 {
@@ -989,7 +993,7 @@ static void script_place_task(void)
     if (script_player()->human_id < 0 || name == NULL)
         return;
     *name++ = 0;
-    type = object_mods_find(mod, name);
+    type = strcmp(mod, "overrosa") == 0 ? mod_game_find(MOD_TARGET_VEHICLE, name) : object_mods_find(mod, name);
     if (type < 0) {
         fprintf(stderr, "SMOKE script place: no object %s\n", script_key);
         return;
@@ -1001,9 +1005,19 @@ static void script_place_task(void)
     rotateorientation(rot, &rot[1], script_place[3] * 0.017453292f);
     object = createobject(type, &at, NULL, rot, 0);
     script_result = object >= 0;
+    script_placed = object;
     fprintf(stderr, "SMOKE script place %s type=%d object=%d at %.2f %.2f %.2f, head %.2f %.2f %.2f, human %.2f %.2f %.2f, ahead %.2f %.2f\n", script_key, type,
             object, at.x, at.y, at.z, human->bones[2].pos.x, human->bones[2].pos.y, human->bones[2].pos.z, human->pos.x, human->pos.y, human->pos.z,
             rot[2].x, rot[2].z);
+}
+
+/* On the main thread: break the last placed object. */
+static void script_destroy_task(void)
+{
+    script_result = script_placed >= 0 && sr_objects[script_placed].active;
+    if (script_result)
+        applydamageobject(script_placed, sr_objects[script_placed].health);
+    script_placed = -1;
 }
 
 /* The bit mask of a list of keys such as w+space, or -1 when a name is not known. */
@@ -1174,7 +1188,7 @@ static int script_read(const char *path)
         } else if (!strcmp(step->word, "freecam") && sscanf(text, "%f %f %f", &step->a, &step->b, &script_cam_up) == 3 &&
                    step->a >= -180.0f && step->a <= 180.0f && step->b >= 0.2f && step->b <= 20.0f && script_cam_up >= -5.0f && script_cam_up <= 5.0f) {
             step->count = (int)(script_cam_up * 1000.0f);
-        } else if (!strcmp(step->word, "aim") && *text == 0) {
+        } else if ((!strcmp(step->word, "aim") || !strcmp(step->word, "destroy")) && *text == 0) {
         } else if (!strcmp(step->word, "help") && (!strcmp(text, "on") || !strcmp(text, "off"))) {
             step->count = !strcmp(text, "on");
         } else if (!strcmp(step->word, "wheel") && sscanf(text, "%d", &step->count) == 1 && step->count >= -20 && step->count <= 20 && step->count != 0) {
@@ -1294,6 +1308,11 @@ static int script(void)
                 return 0;
             if (!script_result)
                 return fail(!strcmp(step->word, "place") ? "the object is not in the world" : "the effect did not play");
+        } else if (!strcmp(step->word, "destroy")) {
+            if (!run_on_main(script_destroy_task))
+                return 0;
+            if (!script_result)
+                return fail("there is no object of a place step");
         } else if (!strcmp(step->word, "motion")) {
             script_key = step->text;
             if (!run_on_main(script_motion_task))

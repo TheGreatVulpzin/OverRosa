@@ -378,7 +378,7 @@ static void test_bullets(void)
     int number;
 
     load("[bomb]\ntype=bullet\nmass=0.01\ndrag=0.004\ncaliber=0.008\nlength=0.03\nlifetime=8\nhit_action=boom\nhit_body_action=sting\nexpire_action=late\nexpire_effect=overrosa:smoke\n"
-         "[boom]\ntype=action\naction=blast\nradius=4\ndamage=80\npush=6m/s\neffect=overrosa:sparks\n"
+         "[boom]\ntype=action\naction=blast\nradius=4\ndamage=80\npush=6m/s\npush_up=9m/s\neffect=overrosa:sparks\n"
          "[sting]\ntype=action\naction=damage\ndamage=20\ndamage.head=70\nstun=2\n"
          "[late]\ntype=action\naction=message\nmessage=Late\n");
     number = CONTENT_BULLET_TYPES_BASE;
@@ -392,6 +392,7 @@ static void test_bullets(void)
     }
     check("a blast hurts more in its center", sr_humans[0].health < 70 && sr_humans[0].health > 50 && abs(sr_humans[0].health - sr_humans[1].health) < 8);
     check("a blast pushes away", sr_humans[0].bones[1].vel.x < -0.01f && sr_humans[1].bones[1].vel.x > 0.01f);
+    check("push_up of a blast throws people in the air", sr_humans[0].bones[1].vel.y > 0.05f && sr_humans[1].bones[1].vel.y > 0.05f);
     check("the effect of a blast is at its place", effects == 1 && last_effect.follow == ACTION_AT_PLACE && fabsf(last_effect.pos.x - 12.0f) < 0.2f);
 
     place_human(1, 14.0f);

@@ -164,8 +164,38 @@ def puff():
     (HERE / "model" / "puff.obj").write_text("\n".join(lines) + "\n", encoding="ascii", newline="\n")
 
 
+def barrel():
+    """A fuel barrel with 12 sides. The picture has three parts: the paint, the band and the rust of the lid."""
+    sides, colors = 12, [(178, 38, 28), (232, 196, 60), (92, 60, 48), (120, 26, 20)]
+    image = Image.new("RGB", (32, 8))
+    ImageDraw.Draw(image)
+    for k, color in enumerate(colors):
+        image.paste(color, (k * 8, 0, k * 8 + 8, 8))
+    image.save(HERE / "texture" / "barrel.png")
+    rings = [(0.27, -0.45, 0), (0.27, -0.17, 3), (0.295, -0.17, 0), (0.295, -0.13, 0), (0.27, -0.13, 1), (0.27, 0.13, 3), (0.295, 0.13, 0), (0.295, 0.17, 0), (0.27, 0.17, 0),
+             (0.27, 0.45, 0)]
+    lines = ["# Made by make_files.py"] + ["vt %.4f 0.5" % ((k + 0.5) / 4) for k in range(4)]
+    for radius, height, _ in rings:
+        for k in range(sides):
+            angle = math.tau * k / sides
+            lines.append("v %.5f %.5f %.5f" % (math.cos(angle) * radius, height, math.sin(angle) * radius))
+    lines += ["v 0 -0.45 0", "v 0 0.45 0"]
+    low, high = len(rings) * sides + 1, len(rings) * sides + 2
+    for r, (_, _, color) in enumerate(rings[:-1]):
+        for k in range(sides):
+            a, b = r * sides + k + 1, r * sides + (k + 1) % sides + 1
+            c, d, t = b + sides, a + sides, color + 1
+            lines += [f"f {a}/{t} {d}/{t} {c}/{t}", f"f {a}/{t} {c}/{t} {b}/{t}"]
+    top = (len(rings) - 1) * sides
+    for k in range(sides):
+        a, b = k + 1, (k + 1) % sides + 1
+        lines += [f"f {a}/3 {b}/3 {low}/3", f"f {top + b}/3 {top + a}/3 {high}/3"]
+    (HERE / "model" / "barrel.obj").write_text("\n".join(lines) + "\n", encoding="ascii", newline="\n")
+
+
 if __name__ == "__main__":
     puff()
+    barrel()
     star()
     glow()
     sheet("fire.png", 8, 4, 3, True)

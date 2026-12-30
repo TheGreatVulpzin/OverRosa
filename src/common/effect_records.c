@@ -124,6 +124,11 @@ static const ModKey own[] = {
     {"outline", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(outline), .min = 0, .max = 4, .help = "The width of a line around it"},
     {"outline_color", MOD_KEY_COLOR, MOD_UNIT_NONE, FIELD(outline_color), .standard = "0, 0, 0", .help = "The color of the line"},
     {"soft_edge", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(soft_edge), .min = 0, .max = 16, .help = "How far from a wall it starts to go away, so the wall does not cut it"},
+    {"cast_shadow", MOD_KEY_YES_NO, MOD_UNIT_NONE, FIELD(cast_shadow), .standard = "no", .help = "It has a shadow in the sun. A picture has the shadow of a ball"},
+    {"light", MOD_KEY_CURVE, MOD_UNIT_NONE, FIELD(light), .min = 0, .max = 4,
+     .help = "How much light it gives to the ground, the walls and the things around. The light goes through walls. An effect with this key alone is a light that nobody sees"},
+    {"light_color", MOD_KEY_COLORS, MOD_UNIT_NONE, FIELD(light_color), .standard = "1, 1, 1", .help = "The color of the light over the life"},
+    {"light_range", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(light_range), .min = 0.1, .max = 64, .standard = "8", .help = "How far away the light ends"},
     {"shake", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(shake), .min = 0, .max = 1, .help = "How much the camera shakes near it"},
     {"shake_range", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(shake_range), .min = 0.1, .max = 512, .standard = "32", .help = "How far away the camera still shakes"},
     {"sub_effects", MOD_KEY_NAMES, MOD_UNIT_NONE, FIELD(sub_effects), .max = EFFECT_SUB_MAX, .target = MOD_TARGET_EFFECT, .help = "More effects that start with it"},
@@ -146,7 +151,7 @@ static int needs_ok(const ModSeen *seen, char *why, size_t why_size)
 {
     static const Needs needs[] = {
         {"rate", "duration"}, {"duration", "rate"}, {"shape_size", "shape"}, {"frames", "texture"}, {"frame_rate", "frames"}, {"frame_blend", "frames"},
-        {"outline_color", "outline"}, {"shake_range", "shake"},
+        {"outline_color", "outline"}, {"shake_range", "shake"}, {"light_color", "light"}, {"light_range", "light"},
     };
     int i;
 
@@ -161,10 +166,10 @@ static int needs_ok(const ModSeen *seen, char *why, size_t why_size)
 static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
 {
     EffectRecord *e = data;
-    const int piece = e->model[0] != 0, part = piece || e->texture[0] != 0;
+    const int piece = e->model[0] != 0, part = piece || e->texture[0] != 0 || e->light.count > 0;
 
     if (e->sound[0] == 0 && !part && e->sub_effects[0] == 0 && e->random_effects[0] == 0 && e->shake == 0.0f) {
-        snprintf(why, why_size, "missing key, expected sound, texture, model, sub_effects, random_effects or shake");
+        snprintf(why, why_size, "missing key, expected sound, texture, model, light, sub_effects, random_effects or shake");
         return 0;
     }
     if (!needs_ok(seen, why, why_size))

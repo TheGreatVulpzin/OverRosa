@@ -17,6 +17,13 @@ This file is for the people who take the host module of OverRosa into a server (
 
 ## Changes
 
+### The light and the shadow of an effect, and the lift of a blast (2026-12-30)
+
+- `type=effect` has the new keys `light`, `light_color`, `light_range` and `cast_shadow`. An effect with `light` alone is good. Only a client reads them.
+- `action=blast` has the new key `push_up`: a speed straight up. `push_up` alone is enough for a blast.
+- A blast gives each part of a body and each corner of a vehicle or a prop a speed of its own, so the thing turns. A vehicle gets the cube root of its share of the mass, and not the share itself, so a blast moves a car more than before. `push` of `action=damage` did not change.
+- `overrosa:explosion` has new layers (`explosion_light`, `explosion_burst`, `explosion_burst_2`, `explosion_soot`, `explosion_dust`, `explosion_streaks`, `explosion_scorch`), and there is the new model `overrosa:streaks`. An older client does not know their numbers. No packet changes.
+
 ### The second version of the effects (2026-12-29)
 
 - `type=effect` has new keys (`docs/mod-keys-built.md`). `end_size`, `fade` and `sound_pitch_spread` are gone: `size`, `alpha` and `sound_pitch` take a range or a list over the life.

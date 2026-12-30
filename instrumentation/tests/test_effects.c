@@ -63,6 +63,10 @@ static void test_defaults(void)
     check("effects by chance", read_text(A "random_effects=b*3, other.mod:c, overrosa:dust*2\n") == 1 &&
                                    strcmp(records[0].random_effects, "b*3,other.mod:c,overrosa:dust*2") == 0);
     check("a shake alone is an effect", read_text(A "shake=1\n") == 1 && records[0].shake_range == 32.0f);
+    check("a light alone is an effect", read_text(A "light=0 > 2 > 0\nlight_color=#FF8000\nlight_range=20m\nlifetime=1s\n") == 1 && records[0].light.count == 3 &&
+                                           records[0].light_range == 20.0f && records[0].light_color.count == 1);
+    check("the range of a light", read_text(A "light=1\n") == 1 && records[0].light_range == EFFECT_LIGHT_RANGE);
+    check("a part has no light and no shadow with no key", read_text(A "model=x\n") == 1 && records[0].light.count == 0 && records[0].cast_shadow == 0);
     check("a piece can have no gravity", read_text("[cap]\ntype=effect\nmodel=cap\ngravity=0\n") == 1 && records[0].gravity == 0.0f);
     check("sub_effects is a list", read_text(A "sub_effects=b, other.mod:c , overrosa:casing\n") == 1 &&
                                        strcmp(records[0].sub_effects, "b,other.mod:c,overrosa:casing") == 0);
@@ -85,6 +89,8 @@ static void test_refused(void)
         A "texture=x\nshape_size=2\n",      A "texture=x\nframe_rate=5\n",
         A "sound=x\noutline_color=#000000\n", A "sound=x\nshake_range=5\n",
         A "sound=x\nframes=2, 2\n",         A "texture=x\nframes=2\n",
+        A "sound=x\nlight_range=5\n",       A "sound=x\nlight_color=#FFFFFF\n",
+        A "light=5\n",                      A "light=1\nlight_range=65\n",
         A "texture=x\nframes=2, 65\n",      A "texture=x\nframes=2, 2, 2\n",
         A "texture=x\nfollow=yes\ncollision=stick\n", A "texture=x\nfollow=yes\nfacing=surface\n",
         A "model=x\nsize=0 > 1\n",          A "random_effects=b*0\n",

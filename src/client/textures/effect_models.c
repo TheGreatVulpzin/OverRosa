@@ -17,7 +17,8 @@
 #define RING_CORNERS 4
 #define RING_WIDTH 0.05f
 #define RING_HEIGHT 0.025f
-#define SPLAT_POINTS 18
+#define SPLAT_POINTS 26
+#define STREAKS 22
 
 static void clear(void)
 {
@@ -100,23 +101,49 @@ static void create_ring(int model)
     setupmodel(model, 0);
 }
 
-/* A flat stain with long and short points. */
+/* A number from 0 to 1 that looks like chance. The same place always gives the same one. */
+static float uneven(int place)
+{
+    const float wave = sinf((float)place * 12.9898f) * 43758.547f;
+
+    return wave - floorf(wave);
+}
+
+/* A flat stain with an uneven edge. */
 static void create_splat(int model)
 {
-    static const float reach[SPLAT_POINTS] = {1.0f,  0.55f, 0.8f, 0.6f, 0.95f, 0.5f, 0.7f, 0.52f, 0.9f,
-                                              0.58f, 0.75f, 0.5f, 1.0f, 0.62f, 0.7f, 0.5f, 0.88f, 0.55f};
     static const vec3 below = {0.0f, -1.0f, 0.0f};
     int i;
 
     clear();
     add_vertex(0.0f, 0.0f, 0.0f);
     for (i = 0; i < SPLAT_POINTS; i++) {
-        const float angle = TURN * (float)i / SPLAT_POINTS;
+        const float angle = TURN * ((float)i + 0.6f * uneven(i + 40)) / SPLAT_POINTS, reach = RADIUS * (1.0f - 0.38f * uneven(i));
 
-        add_vertex(cosf(angle) * reach[i] * RADIUS, 0.0f, sinf(angle) * reach[i] * RADIUS);
+        add_vertex(cosf(angle) * reach, 0.0f, sinf(angle) * reach);
     }
     for (i = 0; i < SPLAT_POINTS; i++)
         add_triangle(0, 1 + i, 1 + (i + 1) % SPLAT_POINTS, &below);
+    setupmodel(model, 0);
+}
+
+/* Flat lines that go out from the middle and end in a point, with short and long ones. */
+static void create_streaks(int model)
+{
+    static const vec3 below = {0.0f, -1.0f, 0.0f};
+    int i, k;
+
+    clear();
+    for (i = 0; i < STREAKS; i++) {
+        const float angle = TURN * ((float)i + 0.8f * uneven(i + 7)) / STREAKS, half = 0.018f + 0.05f * uneven(i + 19);
+        const float reach[4] = {0.12f, 0.24f, RADIUS * (1.0f - 0.45f * uneven(i + 3)), 0.24f}, turn[4] = {0.0f, half, 0.0f, -half};
+        const int first = g_temp.num_verts;
+
+        for (k = 0; k < 4; k++)
+            add_vertex(cosf(angle + turn[k]) * reach[k], 0.0f, sinf(angle + turn[k]) * reach[k]);
+        add_triangle(first, first + 1, first + 2, &below);
+        add_triangle(first, first + 2, first + 3, &below);
+    }
     setupmodel(model, 0);
 }
 
@@ -125,4 +152,5 @@ void create_effect_models(void)
     create_ball(sr_data_modellist.sprite[SPRITE_MODEL_BALL]);
     create_ring(sr_data_modellist.sprite[SPRITE_MODEL_RING]);
     create_splat(sr_data_modellist.sprite[SPRITE_MODEL_SPLAT]);
+    create_streaks(sr_data_modellist.sprite[SPRITE_MODEL_STREAKS]);
 }

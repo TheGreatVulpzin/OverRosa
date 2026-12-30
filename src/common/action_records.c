@@ -68,6 +68,8 @@ static const ModKey own[] = {
     {"stun", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(stun), .min = 0, .max = 100, .flags = MOD_KEY_PLAY | MOD_KEY_SERVER, .help = "How long the target loses its balance: ticks for each point of damage"},
     {"push", MOD_KEY_NUMBER, MOD_UNIT_SPEED, FIELD(push), .min = 0, .max = 100.0 / 60.0, .flags = MOD_KEY_PLAY | MOD_KEY_SERVER,
      .help = "The speed that a person gets, away from the place. A heavier thing gets less"},
+    {"push_up", MOD_KEY_NUMBER, MOD_UNIT_SPEED, FIELD(push_up), .min = 0, .max = 100.0 / 60.0, .flags = MOD_KEY_PLAY | MOD_KEY_SERVER,
+     .help = "More speed straight up, so a blast throws things in the air"},
     {"entity", MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(entity), .target = MOD_TARGET_ENTITY, .flags = MOD_KEY_SERVER, .help = "The item, the vehicle or the prop that it makes, gives, takes or removes"},
     {"count", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(count), .min = 1, .max = 100, .standard = "1", .flags = MOD_KEY_SERVER, .help = "How many"},
     {"speed", MOD_KEY_NUMBER, MOD_UNIT_SPEED, FIELD(speed), .min = 0, .max = 1000.0 / 60.0, .flags = MOD_KEY_PLAY | MOD_KEY_SERVER, .help = "The speed of a thing that it launches"},
@@ -125,6 +127,7 @@ static const struct {
     {"bleed_chance", HURTS},
     {"stun", HURTS},
     {"push", HURTS},
+    {"push_up", BIT(ACTION_BLAST)},
     {"entity", MAKES | BIT(ACTION_REMOVE) | BIT(ACTION_ATTACH)},
     {"mount", BIT(ACTION_ATTACH) | BIT(ACTION_DETACH)},
     {"value", BIT(ACTION_OPEN) | BIT(ACTION_LOCK)},
@@ -168,7 +171,7 @@ static const char *missing_key(const ActionRecord *r, const ModSeen *seen)
     switch (r->kind) {
     case ACTION_HEAL: return r->amount == 0 && !r->stop_bleeding && !r->revive ? "amount, stop_bleeding or revive" : NULL;
     case ACTION_DAMAGE: return mod_seen_prefix(seen, "damage") == NULL ? "damage" : NULL;
-    case ACTION_BLAST: return r->damage == 0 && r->damage_vehicle <= 0 && r->push == 0.0f ? "damage or push" : NULL;
+    case ACTION_BLAST: return r->damage == 0 && r->damage_vehicle <= 0 && r->push == 0.0f && r->push_up == 0.0f ? "damage, push or push_up" : NULL;
     case ACTION_MONEY: return r->amount == 0 ? "amount" : NULL;
     case ACTION_GIVE:
     case ACTION_TAKE:

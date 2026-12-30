@@ -4,9 +4,13 @@
  * world and shows in the depth picture. All the other parts draw here, after the world: first the ones that hide what is behind them, then the
  * rest from far to near.
  *
+ * Pieces that go away (an alpha that ends at 0) draw in between, from near to far, and each one hides the ones behind it. So a cloud of many pieces
+ * goes away as one thing, and nobody sees the pieces inside.
+ *
  * The program of the parts has three kinds of light (none, smooth, a few steps), a line around a part, and an edge that goes away near a wall. The
  * line is a larger copy behind the part: a picture is moved back by its size, and a model shows only the inside of the copy. */
 #include "render/effect_parts.h"
+#include "render/effect_light.h"
 
 #include <math.h>
 #include <stdlib.h>
@@ -18,6 +22,7 @@
 #include "render/view.h"
 #include "setup/world_lock.h"
 #include "sr_runtime.h"
+#include "textures/effect_models.h"
 #include "textures/opengl.h"
 #include "vectors.h"
 #define WORLD_VIEW_KEEP_NAMES
@@ -26,13 +31,16 @@
 enum {
     CULL_FACE = 0x0b44, FRONT_CW = 0x900, FRONT_CCW = 0x901, ONE = 1, UNIT_COLOR = 0x84c0, UNIT_DEPTH = 0x84c1, ARRAY_POSITION = 0x8074,
     ARRAY_NORMAL = 0x8075, ARRAY_COLOR = 0x8076, ARRAY_TEXCOORD = 0x8078,
-    UNIFORM_PIXEL = 0, UNIFORM_LOOK = 1, UNIFORM_COLOR = 8, UNIFORM_DEPTH = 9,
+    UNIFORM_PIXEL = 0, UNIFORM_LOOK = 1, UNIFORM_LIGHT_PLACE = 2, UNIFORM_LIGHT_COLOR = 3, UNIFORM_COLOR = 8, UNIFORM_DEPTH = 9,
     KIND_PICTURE = 0, KIND_MODEL = 1, KIND_PLAIN_MODEL = 2, /* the numbers that the program knows */
+    SHADOWS_MAX = 96, /* the pieces and the pictures of a frame with a shadow */
     BATCH = 1024
 };
 
 #define TICKS_PER_SECOND 60.0f
 #define SOFT_MIN 0.001f
+#define SHADOW_DISTANCE 128.0f /* the game stops the shadows of the wheels there */
+#define PICTURE_BODY 0.65f     /* the part of a picture that is not its soft border */
 
 typedef struct Corner {
     vec3 pos;
@@ -80,18 +88,34 @@ static const char vertex_source[] =
     "  gl_Position=gl_ModelViewProjectionMatrix*gl_Vertex;\n"
     "  }\n";
 
-/* look: the shading, 1 / soft edge, 1 for the line, the kind of part. The light of a picture is the one of a ball. */
+/* look: the shading, 1 / soft edge, 1 for the line, the kind of part. The light of a picture is the one of a ball. A light of an effect also goes a
+ * little through the smoke, so the side that faces away from it is not dark. */
 static const char fragment_source[] =
     "uniform sampler2D tex_color;\n"
     "uniform sampler2D tex_depth;\n"
     "uniform vec2 ooresolution;\n"
     "uniform vec4 look;\n"
+    "uniform vec4 light_place[4];\n"
+    "uniform vec4 light_color[4];\n"
     "varying vec3 viewvec;\n"
     "varying vec3 normalvec;\n"
     "varying vec3 extra;\n"
+    "vec3 shine(vec4 place,vec4 color,vec3 normal)\n"
+    "  {\n"
+    "  vec3 to;\n"
+    "  float far;\n"
+    "  float light;\n"
+    "  to=place.xyz-viewvec;\n"
+    "  far=max(1.0-length(to)*place.w,0.0);\n"
+    "  light=max(dot(normal,normalize(to))*0.6+0.4,0.15);\n"
+    "  if (look.x>1.5)\n"
+    "    light=light>0.6?1.0:0.4;\n"
+    "  return color.rgb*(far*far*light);\n"
+    "  }\n"
     "void main()\n"
     "  {\n"
     "  vec4 color;\n"
+    "  vec3 lights;\n"
     "  vec3 normal;\n"
     "  vec3 depth;\n"
     "  float light;\n"
@@ -112,7 +136,10 @@ static const char fragment_source[] =
     "      normal=vec3(extra.y,extra.z,sqrt(max(1.0-extra.y*extra.y-extra.z*extra.z,0.0)));\n"
     "    else\n"
     "      normal=normalvec;\n"
-    "    light=dot(normalize(normal),normalize(gl_LightSource[0].position.xyz));\n"
+    "    normal=normalize(normal);\n"
+    "    lights=color.rgb*(shine(light_place[0],light_color[0],normal)+shine(light_place[1],light_color[1],normal)+\n"
+    "      shine(light_place[2],light_color[2],normal)+shine(light_place[3],light_color[3],normal));\n"
+    "    light=dot(normal,normalize(gl_LightSource[0].position.xyz));\n"
     "    if (look.x<1.5)\n"
     "      color.rgb*=gl_LightSource[0].ambient.rgb*(light*0.125+0.875)+gl_LightSource[0].diffuse.rgb*max(light,0.0);\n"
     "    else\n"
@@ -120,6 +147,7 @@ static const char fragment_source[] =
     "      light=light>0.5?1.0:(light>-0.1?0.72:0.45);\n"
     "      color.rgb*=min(gl_LightSource[0].ambient.rgb+gl_LightSource[0].diffuse.rgb,vec3(1.0))*light;\n"
     "      }\n"
+    "    color.rgb+=lights;\n"
     "    }\n"
     "  if (look.y>0.0)\n"
     "    {\n"
@@ -134,8 +162,8 @@ static int has_program;
 
 void effects_setup_program(void)
 {
-    static const char *const names[] = {"ooresolution", "look", "tex_color", "tex_depth"};
-    static const int places[] = {UNIFORM_PIXEL, UNIFORM_LOOK, UNIFORM_COLOR, UNIFORM_DEPTH};
+    static const char *const names[] = {"ooresolution", "look", "light_place", "light_color", "tex_color", "tex_depth"};
+    static const int places[] = {UNIFORM_PIXEL, UNIFORM_LOOK, UNIFORM_LIGHT_PLACE, UNIFORM_LIGHT_COLOR, UNIFORM_COLOR, UNIFORM_DEPTH};
     ProgramObject *program = &cl_data_programs[PROGRAM_EFFECT];
     float pixel[2];
     int i;
@@ -146,7 +174,7 @@ void effects_setup_program(void)
     pixel[0] = (float)(1.0 / (float)cl_data_render_width);
     pixel[1] = (float)(1.0 / (float)cl_data_render_height);
     cl_glUseProgramObjectARB(program->program);
-    for (i = 0; i < 4; i++)
+    for (i = 0; i < 6; i++)
         program->uniforms[places[i]] = cl_glGetUniformLocationARB(program->program, names[i]);
     cl_glUniform2fvARB(program->uniforms[UNIFORM_PIXEL], 1, pixel);
     cl_glUniform1iARB(program->uniforms[UNIFORM_COLOR], 0);
@@ -255,21 +283,54 @@ static int model_texture(const EffectLoaded *l, int *plain)
     return l->texture >= 0 ? l->texture : casing ? sr_data_texturelist.plain_orange : sr_data_texturelist.disc;
 }
 
-void effects_add_pieces(void (*add)(int model, int texture, const vec3 *pos, const vec3 rot[3], const vec3 *color))
+/* Add the shadow of a part that is not in the list of the models. It gets smaller while the part goes away, so it does not end at once. */
+static void add_shadow(Drawn *d, void (*add)(int model, int texture, EffectPieceUse use, const vec3 *pos, const vec3 rot[3], const vec3 *color))
+{
+    static const vec3 white = {1.0f, 1.0f, 1.0f};
+    const float left = d->color[3] < 1.0f ? d->color[3] : 1.0f;
+    int model = d->loaded->model, i;
+
+    if (model >= 0) {
+        d->size *= left;
+        model_axes(d);
+    } else {
+        const float side = d->size * left * PICTURE_BODY;
+
+        model = sr_data_modellist.sprite[SPRITE_MODEL_BALL];
+        memset(d->rot, 0, sizeof d->rot);
+        d->rot[0].x = d->rot[1].y = d->rot[2].z = side;
+    }
+    for (i = 0; i < 3; i++)
+        if (vectorlength(&d->rot[i]) < 0.01f)
+            return;
+    add(model, sr_data_texturelist.disc, EFFECT_SHADOW, &d->pos, d->rot, &white);
+}
+
+void effects_add_pieces(void (*add)(int model, int texture, EffectPieceUse use, const vec3 *pos, const vec3 rot[3], const vec3 *color))
 {
     Drawn d;
-    int i, plain;
+    int i, plain, shadows = 0;
 
     world_lock_enter(WORLD_LOCK_FX);
     for (i = 0; i < effect_part_count; i++) {
         const EffectLoaded *l = &effect_loaded[effect_parts[i].effect];
+        const int listed = l->model >= 0 && !l->see_through;
+        const int seen = l->model >= 0 || l->texture >= 0;
+        int shadow = seen && shadows < SHADOWS_MAX && effect_record(effect_parts[i].effect)->cast_shadow;
         vec3 color;
 
-        if (l->model < 0 || l->see_through || !see(&d, &effect_parts[i]))
+        if ((!listed && !shadow) || !see(&d, &effect_parts[i]))
             continue;
+        shadow = shadow && vectordistance(&d.pos, &cl_data_audio_camera.pos) < SHADOW_DISTANCE;
+        shadows += shadow;
+        if (!listed) {
+            if (shadow)
+                add_shadow(&d, add);
+            continue;
+        }
         model_axes(&d);
         color = (vec3){d.color[0], d.color[1], d.color[2]};
-        add(l->model, model_texture(l, &plain), &d.pos, d.rot, &color);
+        add(l->model, model_texture(l, &plain), shadow ? EFFECT_PIECE_AND_SHADOW : EFFECT_PIECE, &d.pos, d.rot, &color);
     }
     world_lock_leave(WORLD_LOCK_FX);
 }
@@ -441,6 +502,12 @@ static int is_solid(const Drawn *d)
     return d->loaded->model >= 0 && !d->record->glow && d->record->soft_edge == 0.0f && d->color[3] >= 1.0f;
 }
 
+/* A piece that goes away and still hides what is behind it. */
+static int is_leaving(const Drawn *d)
+{
+    return d->loaded->model >= 0 && !d->record->glow && d->record->soft_edge == 0.0f && d->record->shading != EFFECT_SHADE_NONE;
+}
+
 /* From far to near. Parts at the same distance keep one order, so nothing blinks. */
 static int by_distance(const void *a, const void *b)
 {
@@ -459,7 +526,7 @@ static int collect(void)
         const EffectLoaded *l = &effect_loaded[effect_parts[i].effect];
         Drawn *d = &drawn[count];
 
-        if ((l->model >= 0 && !l->see_through) || !see(d, &effect_parts[i]))
+        if ((l->model >= 0 ? !l->see_through : l->texture < 0) || !see(d, &effect_parts[i]))
             continue;
         d->far = vectordistance(&d->pos, &cl_data_audio_camera.pos);
         count++;
@@ -480,12 +547,18 @@ static void draw_all(int count)
     for (i = 0; i < count; i++)
         if (is_solid(&drawn[i]))
             draw_model_and_line(&drawn[i]);
-    glDepthMask(0);
     qsort(drawn, (size_t)count, sizeof drawn[0], by_distance);
+    for (i = count - 1; i >= 0; i--)
+        if (!is_solid(&drawn[i]) && is_leaving(&drawn[i])) {
+            draw_model(&drawn[i], 0);
+            if (drawn[i].record->outline > 0.0f)
+                draw_model(&drawn[i], 1);
+        }
+    glDepthMask(0);
     for (i = 0; i < count; i++) {
         const int model = drawn[i].loaded->model >= 0;
 
-        if (is_solid(&drawn[i]))
+        if (is_solid(&drawn[i]) || is_leaving(&drawn[i]))
             continue;
         if (model && !models) {
             flush();
@@ -503,16 +576,33 @@ static void draw_all(int count)
     flush();
 }
 
+/* Let the strongest lights shine on the parts. */
+static void set_lights(void)
+{
+    float places[EFFECT_LIGHTS_ON_PARTS][4], colors[EFFECT_LIGHTS_ON_PARTS][4];
+    int i;
+
+    for (i = 0; i < EFFECT_LIGHTS_ON_PARTS; i++) {
+        memcpy(places[i], effect_lights[i].place, sizeof places[i]);
+        memcpy(colors[i], effect_lights[i].color, sizeof colors[i]);
+    }
+    cl_glUniform4fvARB(cl_data_programs[PROGRAM_EFFECT].uniforms[UNIFORM_LIGHT_PLACE], EFFECT_LIGHTS_ON_PARTS, places[0]);
+    cl_glUniform4fvARB(cl_data_programs[PROGRAM_EFFECT].uniforms[UNIFORM_LIGHT_COLOR], EFFECT_LIGHTS_ON_PARTS, colors[0]);
+}
+
 void effects_draw(void)
 {
     int count;
 
     world_lock_enter(WORLD_LOCK_FX);
+    effect_light_collect();
+    effect_light_draw();
     count = collect();
     if (count > 0) {
         glEnable(GL_BLEND);
         if (has_program) {
             cl_glUseProgramObjectARB(cl_data_programs[PROGRAM_EFFECT].program);
+            set_lights();
             cl_glActiveTextureARB(UNIT_DEPTH);
             glBindTexture(GL_TEXTURE_2D, cl_data_texture[sr_data_texturelist.sky].gl_name);
             cl_glActiveTextureARB(UNIT_COLOR);

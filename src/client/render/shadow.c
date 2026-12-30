@@ -8,6 +8,8 @@
 #include "render/shadow.h"
 #include "render/view.h"
 
+#include <math.h>
+
 #include "client.h"
 #include "setup/ab_switch.h"
 #include "setup/timers.h"
@@ -67,6 +69,15 @@ void __cdecl rendermodelshadow(int model, const void *placement, const vec3 rota
     light.x = dotproduct((const vec3 *)g_light_position, &rotation[0]);
     light.y = dotproduct((const vec3 *)g_light_position, &rotation[1]);
     light.z = dotproduct((const vec3 *)g_light_position, &rotation[2]);
+#ifdef SR_OVERROSA_TABLES
+    {
+        /* The axes of a piece of an effect hold its size. The shadow has the same length for each size. */
+        const float size = dotproduct(&rotation[1], &rotation[1]);
+
+        if (size > 0.0f && fabsf(size - 1.0f) > 0.01f)
+            scalevector(&light, &light, 1.0f / size);
+    }
+#endif
     if (!ab_skip(AB_MSBUILD))
         g_count = 0;
     for (triangle = 0; triangle < record->num_tris && !ab_skip(AB_MSBUILD); ++triangle) {

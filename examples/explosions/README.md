@@ -5,7 +5,9 @@ Two explosions in two styles. The game has its own explosion, `overrosa:explosio
 | Effect | Style |
 | --- | --- |
 | `demo.explosions:cartoon` | A star, round clouds with a dark line and three steps of light |
-| `demo.explosions:realistic` | Pictures with many frames, soft edges, smoke with the light of the world, sparks with a tail |
+| `demo.explosions:realistic` | Pictures with many frames, soft edges, smoke with the light of the world and of the fire, sparks with a tail |
+
+The mod has three barrels too: `barrel`, `cartoon_barrel` and `realistic_barrel`. Shoot one, and it explodes. It throws people, cars and items in the air.
 
 ## Use one in your mod
 
@@ -15,10 +17,14 @@ An effect is a name. Put it where your mod has an effect:
 [blast]
 type=action
 action=blast
-radius=7m
-damage=90
+radius=9m
+damage=150
+push=13m/s
+push_up=9m/s
 effect=overrosa:explosion
 ```
+
+An effect is only look and sound. The action `blast` hurts and pushes. `push` goes away from the place, and `push_up` goes straight up.
 
 To change the explosion of the game, take it as a parent. This one is two times as large:
 
@@ -36,24 +42,26 @@ An explosion is a list of layers. `sub_effects` starts them, and `delay` lets th
 | Layer | Keys |
 | --- | --- |
 | Flash | One large part with a life of 4 or 5 ticks |
+| Light | `light`, `light_color`, `light_range`. It has no picture. Put it in the middle of the fire, and let it end with the fire |
 | Ring | `model=overrosa:ring`, `facing=up`, a `size` that grows and an `alpha` that goes to 0 |
-| Fire | `shape=sphere`, `speed` away from the middle, a high `drag`, and a `color` from white over orange to dark |
-| Smoke | A later `delay`, a `velocity` that goes up, `turbulence`, and a `size` that ends at 0 |
+| Fire | `shape=sphere`, `speed` away from the middle, a high `drag`, and a `color` from white over orange to dark. Two or three bursts, one after the other, look better than one |
+| Smoke | A later `delay`, a `velocity` that goes up, a `size` that grows and stops, and an `alpha` that ends at 0. Give all balls the same `lifetime`, and the cloud goes away as one mass. `cast_shadow=yes` puts it in the scene |
+| Dust | `shape=disc` and a high `speed`, so it runs along the ground |
 | Pieces | A `model` with `gravity`. It bounces on the ground |
-| Mark | `facing=surface` and a long `lifetime` |
+| Mark | `facing=surface` and a long `lifetime`. A light large stain, streaks, and a small dark stain in the middle |
 
 ## The style
 
 | Style | Keys |
 | --- | --- |
-| Low poly | `model=overrosa:ball`, `shading=none` for fire, `shading=smooth` for smoke |
-| Cartoon | `shading=cartoon`, `outline`, `outline_color`, a `size` that grows fast and ends at 0 |
+| Low poly | `model=overrosa:ball`, `shading=cartoon` for fire, `shading=smooth` for smoke |
+| Cartoon | `shading=cartoon`, `outline`, `outline_color`, a `size` that grows fast |
 | Realistic | `texture` with `frames`, `frame_blend=yes`, `soft_edge`, `glow=no`, `shading=smooth` for smoke |
 
 ## The forms of a value
 
 - `lifetime=0.5s..1.4s` is a range. Each part gets a value between the two.
-- `size=0.4m > 2m > 0` changes over the life of a part. It can have up to 8 values.
+- `size=0.4m > 2m > 0` changes over the life of a part. It can have up to 8 values, and the time between two values is always the same. A fire has most of its size after one quarter of its growth: `0.4m > 2m > 2.3m > 2.4m`.
 - `size=0 > 1m..2m > 0` uses both.
 - `color=#FFF6D0 > #FF7A1E` has two colors over the life.
 

@@ -248,6 +248,10 @@ A thing that shows, sounds or flies.
 | `outline` | a length from 0m to 4m |  | both | The width of a line around it |
 | `outline_color` | a color such as #FF8000 or 1, 0.5, 0 | 0, 0, 0 | both | The color of the line |
 | `soft_edge` | a length from 0m to 16m |  | both | How far from a wall it starts to go away, so the wall does not cut it |
+| `cast_shadow` | yes or no | no | both | It has a shadow in the sun. A picture has the shadow of a ball |
+| `light` | a number from 0 to 4, low..high, or 2 to 8 of them with > between them |  | both | How much light it gives to the ground, the walls and the things around. The light goes through walls. An effect with this key alone is a light that nobody sees |
+| `light_color` | a color such as #FF8000 or 1, 0.5, 0, or 2 to 8 of them with > between them | 1, 1, 1 | both | The color of the light over the life |
+| `light_range` | a length from 0.1m to 64m | 8 | both | How far away the light ends |
 | `shake` | a number from 0 to 1 |  | both | How much the camera shakes near it |
 | `shake_range` | a length from 0.1m to 512m | 32 | both | How far away the camera still shakes |
 | `sub_effects` | 1 to 8 effect names with commas between them, or none |  | both | More effects that start with it |
@@ -291,6 +295,7 @@ Something that happens in the game.
 | `bleed_chance` | a number from 0 to 1 |  | server | The chance that the target bleeds |
 | `stun` | a number from 0 to 100 (open) |  | server | How long the target loses its balance: ticks for each point of damage |
 | `push` | a speed from 0m/s to 100m/s (open) |  | server | The speed that a person gets, away from the place. A heavier thing gets less |
+| `push_up` | a speed from 0m/s to 100m/s (open) |  | server | More speed straight up, so a blast throws things in the air |
 | `entity` | entity name, mod:name, overrosa:name or none |  | server | The item, the vehicle or the prop that it makes, gives, takes or removes |
 | `count` | a whole number from 1 to 100 | 1 | server | How many |
 | `speed` | a speed from 0m/s to 1000m/s (open) |  | server | The speed of a thing that it launches |
@@ -492,12 +497,12 @@ Something that teams, a player or all the players do for a reward.
 
 ## The names of the game
 
-- model: `overrosa:casing`, `overrosa:debris`, `overrosa:ball`, `overrosa:ring`, `overrosa:splat`, `overrosa:ak47`, `overrosa:ak47_magazine`, `overrosa:m16`, `overrosa:m16_magazine`, `overrosa:magnum`, `overrosa:45_bullets`, `overrosa:mp5`, `overrosa:mp5_magazine`, `overrosa:uzi`, `overrosa:uzi_magazine`, `overrosa:9mm`, `overrosa:9mm_magazine`, `overrosa:bandage`, `overrosa:briefcase`, `overrosa:open_briefcase`, `overrosa:cash`, `overrosa:cash_2`, `overrosa:black_disk`, `overrosa:green_disk`, `overrosa:blue_disk`, `overrosa:white_disk`, `overrosa:gold_disk`, `overrosa:red_disk`, `overrosa:cell_phone`, `overrosa:key`, `overrosa:door`, `overrosa:newspaper`
+- model: `overrosa:casing`, `overrosa:debris`, `overrosa:ball`, `overrosa:ring`, `overrosa:splat`, `overrosa:streaks`, `overrosa:ak47`, `overrosa:ak47_magazine`, `overrosa:m16`, `overrosa:m16_magazine`, `overrosa:magnum`, `overrosa:45_bullets`, `overrosa:mp5`, `overrosa:mp5_magazine`, `overrosa:uzi`, `overrosa:uzi_magazine`, `overrosa:9mm`, `overrosa:9mm_magazine`, `overrosa:bandage`, `overrosa:briefcase`, `overrosa:open_briefcase`, `overrosa:cash`, `overrosa:cash_2`, `overrosa:black_disk`, `overrosa:green_disk`, `overrosa:blue_disk`, `overrosa:white_disk`, `overrosa:gold_disk`, `overrosa:red_disk`, `overrosa:cell_phone`, `overrosa:key`, `overrosa:door`, `overrosa:newspaper`
 - building: `overrosa:aapartment1`, `overrosa:aoffice1`, `overrosa:apartment1`, `overrosa:bank1`, `overrosa:bar1`, `overrosa:base1`, `overrosa:base2`, `overrosa:base3`, `overrosa:base4`, `overrosa:base5`, `overrosa:conveniencestore1`, `overrosa:dealership1`, `overrosa:dealership2`, `overrosa:factory`, `overrosa:gunshop`, `overrosa:hospital0`, `overrosa:office1`, `overrosa:office2`, `overrosa:parkinggarage`, `overrosa:parkinggarage2`, `overrosa:skyscraper1`, `overrosa:skyscraper2`, `overrosa:skyscrapera1`
 - item: `overrosa:ak47`, `overrosa:ak47_magazine`, `overrosa:m16`, `overrosa:m16_magazine`, `overrosa:magnum`, `overrosa:45_bullets`, `overrosa:mp5`, `overrosa:mp5_magazine`, `overrosa:uzi`, `overrosa:uzi_magazine`, `overrosa:9mm`, `overrosa:9mm_magazine`, `overrosa:bandage`, `overrosa:briefcase`, `overrosa:open_briefcase`, `overrosa:cash`, `overrosa:cash_2`, `overrosa:black_disk`, `overrosa:green_disk`, `overrosa:blue_disk`, `overrosa:white_disk`, `overrosa:gold_disk`, `overrosa:red_disk`, `overrosa:cell_phone`, `overrosa:key`, `overrosa:door`, `overrosa:newspaper`
 - bullet: `overrosa:ak47_bullet`, `overrosa:m16_bullet`, `overrosa:9mm_bullet`, `overrosa:magnum_bullet`
 - vehicle: `overrosa:town`, `overrosa:town2`, `overrosa:metro`, `overrosa:limo`, `overrosa:turbo`, `overrosa:turbo_s`, `overrosa:beamer`, `overrosa:van`, `overrosa:minivan`, `overrosa:truck`, `overrosa:trailer`, `overrosa:custom`
-- effect: `overrosa:flash`, `overrosa:casing`, `overrosa:shot_rifle`, `overrosa:shot_smg`, `overrosa:shot_magnum`, `overrosa:magazine`, `overrosa:casing_land`, `overrosa:hit_wall`, `overrosa:hit_body`, `overrosa:hit_metal`, `overrosa:fire_rifle`, `overrosa:fire_smg`, `overrosa:fire_magnum`, `overrosa:smoke`, `overrosa:sparks`, `overrosa:blood`, `overrosa:dust`, `overrosa:explosion`, `overrosa:explosion_flash`, `overrosa:explosion_ring`, `overrosa:explosion_fire`, `overrosa:explosion_smoke`, `overrosa:explosion_debris`, `overrosa:explosion_mark`
+- effect: `overrosa:flash`, `overrosa:casing`, `overrosa:shot_rifle`, `overrosa:shot_smg`, `overrosa:shot_magnum`, `overrosa:magazine`, `overrosa:casing_land`, `overrosa:hit_wall`, `overrosa:hit_body`, `overrosa:hit_metal`, `overrosa:fire_rifle`, `overrosa:fire_smg`, `overrosa:fire_magnum`, `overrosa:smoke`, `overrosa:sparks`, `overrosa:blood`, `overrosa:dust`, `overrosa:explosion`, `overrosa:explosion_flash`, `overrosa:explosion_ring`, `overrosa:explosion_fire`, `overrosa:explosion_smoke`, `overrosa:explosion_debris`, `overrosa:explosion_mark`, `overrosa:explosion_light`, `overrosa:explosion_burst`, `overrosa:explosion_burst_2`, `overrosa:explosion_soot`, `overrosa:explosion_dust`, `overrosa:explosion_streaks`, `overrosa:explosion_scorch`
 - shop: `overrosa:guns`, `overrosa:cars`, `overrosa:clothes`
 - location: `overrosa:guns`, `overrosa:cars`, `overrosa:clothes`, `overrosa:bank`, `overrosa:hospital`, `overrosa:office`, `overrosa:bar`
 - spawn_point: `overrosa:world_start`

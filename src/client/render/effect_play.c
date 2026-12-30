@@ -300,7 +300,7 @@ static void start_parts(int effect, const EffectSource *source, int count)
     const vec3 point = start_point(source, &effect_record(effect)->attach_point);
 
     /* A part with a model that did not load shows nothing. */
-    if (effect_record(effect)->model[0] != 0 ? l->model < 0 : l->texture < 0)
+    if (effect_record(effect)->model[0] != 0 ? l->model < 0 : l->texture < 0 && effect_record(effect)->light.count == 0)
         return;
     for (; count > 0 && starts_left > 0; count--, starts_left--)
         effect_part_start(effect, source, &point);

@@ -7,9 +7,10 @@
  *   sound              a sound of the mod plays at the place
  *   texture, no model  flat pictures
  *   model              pieces that fly, bounce and come to rest
+ *   light              a light on the things around
  *   sub_effects        other effects start at the same time
  *   random_effects     one of these effects starts, by chance
- * A picture and a piece are both a "part": they take the same keys for the start, the movement and the look, with other values when the author
+ * A picture, a piece and a light are all a "part": they take the same keys for the start, the movement and the look, with other values when the author
  * wrote none (finish in effect_records.c).
  * The rows of the keys are in effect_records.c. The code has no dependency on the game.
  */
@@ -25,6 +26,7 @@
 #define EFFECT_COUNT_MAX 64
 #define EFFECT_LIFETIME_MAX (60 * 60 * 60)
 #define EFFECT_RATE_MAX 1000
+#define EFFECT_LIGHT_RANGE 8.0f
 
 /* The order of the names of MOD_TARGET_EFFECT (mod_names.c). */
 typedef enum BaseEffect {
@@ -53,6 +55,13 @@ typedef enum BaseEffect {
     BASE_EXPLOSION_SMOKE,
     BASE_EXPLOSION_DEBRIS,
     BASE_EXPLOSION_MARK,
+    BASE_EXPLOSION_LIGHT,
+    BASE_EXPLOSION_BURST,
+    BASE_EXPLOSION_BURST_2,
+    BASE_EXPLOSION_SOOT,
+    BASE_EXPLOSION_DUST,
+    BASE_EXPLOSION_STREAKS,
+    BASE_EXPLOSION_SCORCH,
     BASE_EFFECT_COUNT
 } BaseEffect;
 
@@ -120,6 +129,10 @@ typedef struct EffectRecord {
     int shading; /* EffectShading */
     float outline, outline_color[3];
     float soft_edge;
+    int cast_shadow; /* 1: a part has a shadow in the sun. The one of a picture is the shadow of a ball */
+    ModCurve light;  /* 1 makes a white wall next to it two times as bright in full day. A count of 0 gives no light */
+    ModColors light_color;
+    float light_range; /* where the light ends */
     /* The camera. */
     float shake, shake_range;
     /* Other effects. */

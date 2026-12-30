@@ -4,6 +4,7 @@
 
 void __cdecl setupprogramobjects(void);
 #define PROGRAM_EFFECT 10 /* the program of effect_draw.c. The other numbers are in programs.c */
+#define PROGRAM_EFFECT_LIGHT 11 /* the program of effect_light.c */
 int __cdecl compileprogramobject(int program, const char *vertex_source, const char *fragment_source);
 
 #endif /* CL_RENDER_PROGRAMS_H */

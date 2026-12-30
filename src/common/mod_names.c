@@ -19,6 +19,7 @@ static const char *const effects[] = {
     "flash", "casing", "shot_rifle", "shot_smg", "shot_magnum", "magazine", "casing_land", "hit_wall", "hit_body", "hit_metal",
     "fire_rifle", "fire_smg", "fire_magnum", "smoke", "sparks", "blood", "dust",
     "explosion", "explosion_flash", "explosion_ring", "explosion_fire", "explosion_smoke", "explosion_debris", "explosion_mark",
+    "explosion_light", "explosion_burst", "explosion_burst_2", "explosion_soot", "explosion_dust", "explosion_streaks", "explosion_scorch",
 };
 static const char *const shops[] = {"guns", "cars", "clothes"};
 /* The places of the map of the game (game_records.c). */
@@ -35,7 +36,7 @@ static const char *const buildings[] = {
 };
 /* The pieces of the effects (item_models.c), then the models of the items, with the names of the items and in their order. */
 static const char *const models[] = {
-    "casing",     "debris",         "ball",  "ring",          "splat",
+    "casing",     "debris",         "ball",  "ring",          "splat",         "streaks",
     "ak47",  "ak47_magazine", "m16",      "m16_magazine", "magnum",    "45_bullets", "mp5",        "mp5_magazine",
     "uzi",        "uzi_magazine",   "9mm",   "9mm_magazine",  "bandage",  "briefcase",    "open_briefcase", "cash", "cash_2",    "black_disk",
     "green_disk", "blue_disk",      "white_disk", "gold_disk", "red_disk", "cell_phone",  "key",       "door",       "newspaper",

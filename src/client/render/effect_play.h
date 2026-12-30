@@ -22,6 +22,9 @@ typedef struct EffectSource {
     int trail;              /* 1: one step of the trail of a part. An effect with a rate then gives one part and does not run on */
 } EffectSource;
 
+/* What a piece of the draw list of a frame shows. */
+typedef enum EffectPieceUse { EFFECT_PIECE, EFFECT_PIECE_AND_SHADOW, EFFECT_SHADOW } EffectPieceUse;
+
 /* Read the effects of the active mods again and take every picture and piece away. Call it after the registries and the item types, on the
  * main thread, when no tick runs. */
 void effects_reload(void);
@@ -41,8 +44,9 @@ unsigned effects_particles(void);
 /* Move the pictures and the pieces for one tick. */
 void effects_tick(void);
 
-/* Give the draw list of a frame each piece that has the light of the world and hides what is behind it. The axes hold the scale. */
-void effects_add_pieces(void (*add)(int model, int texture, const vec3 *pos, const vec3 rot[3], const vec3 *color));
+/* Give the draw list of a frame each piece that has the light of the world and hides what is behind it, and the shadows of the others. The axes hold the
+ * scale. */
+void effects_add_pieces(void (*add)(int model, int texture, EffectPieceUse use, const vec3 *pos, const vec3 rot[3], const vec3 *color));
 
 /* Draw the pictures and the other pieces, after the world. The depth test is on, and the caller has no program. */
 void effects_draw(void);

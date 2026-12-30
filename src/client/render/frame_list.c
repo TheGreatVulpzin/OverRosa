@@ -331,12 +331,12 @@ static void add_bullets(void)
     }
 }
 
-/* A piece of an effect, with no shadow. */
-static void add_piece(int model, int texture, const vec3 *pos, const vec3 rot[3], const vec3 *color)
+/* A piece of an effect. */
+static void add_piece(int model, int texture, EffectPieceUse use, const vec3 *pos, const vec3 rot[3], const vec3 *color)
 {
     const int count = cl_data_frame_model_count;
 
-    add_model(model, texture, texture, 0, pos, rot);
+    add_model(model, texture, texture, use == EFFECT_PIECE ? 0 : use == EFFECT_SHADOW ? FLAG_SHADOW | FLAG_HIDDEN : FLAG_SHADOW, pos, rot);
     if (cl_data_frame_model_count > count)
         cl_data_frame_models[count].color = *color;
 }

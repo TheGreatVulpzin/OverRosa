@@ -827,6 +827,7 @@ static void push_item(Item *it, const vec3 *speed, float limit)
     it->at_rest = 0;
 }
 
+/* "speed" is the push of a hit, or NULL for a blast, which pushes by itself. */
 static int hurt_human(const Action *a, const Context *c, int human, int damage, BodyPart part, const vec3 *speed)
 {
     const ActionRecord *r = &a->record;
@@ -843,9 +844,9 @@ static int hurt_human(const Action *a, const Context *c, int human, int damage, 
         if (whole_points(damage * (double)r->stun) > hu->stun_timer)
             hu->stun_timer = whole_points(damage * (double)r->stun);
     }
-    if (hu->vehicle_id == -1)
+    if (speed != NULL && hu->vehicle_id == -1)
         push_human(hu, speed, a->speed_limit);
-    return damage > 0 || vectorlength(speed) > 0.0f;
+    return damage > 0 || (speed != NULL && vectorlength(speed) > 0.0f);
 }
 
 static int part_damage(const ActionRecord *r, BodyPart part)
@@ -898,13 +899,55 @@ static float blast_share(vec3 from, vec3 to, float radius)
     return 1.0f - distance / radius;
 }
 
-static void blast_speed(vec3 *speed, const vec3 *from, const vec3 *to, float push)
+/* The speed that a blast gives at a place: away from the center, and "push_up" more straight up. */
+static void blast_speed(vec3 *speed, const vec3 *from, const vec3 *to, const ActionRecord *r, float share)
 {
     subtractvectors(speed, to, from);
     if (vectorlength(speed) < 0.01f)
         speed->y = 1.0f;
     normalizevector(speed, speed);
-    scalevector(speed, speed, push);
+    scalevector(speed, speed, r->push * share);
+    speed->y += r->push_up * share;
+}
+
+/* Each part of the body has its own distance from the blast, so the body turns in the air. */
+static void blast_human(Human *hu, const vec3 *from, const ActionRecord *r, float limit)
+{
+    vec3 speed;
+    int k;
+
+    if (hu->vehicle_id != -1 || (hu->player_id != -1 && sr_players[hu->player_id].godmode != 0))
+        return;
+    for (k = 0; k < (int)(sizeof hu->bones / sizeof hu->bones[0]); k++) {
+        const float far = vectordistance(from, &hu->bones[k].pos) / r->radius;
+
+        if (far >= 1.0f)
+            continue;
+        blast_speed(&speed, from, &hu->bones[k].pos, r, 1.0f - far);
+        push(&hu->bones[k].vel, &speed, 1.0f, limit);
+    }
+}
+
+/* A blast pushes on the side of a thing, and a heavy thing has a larger side. So a blast moves a car more than a hit with the same push does. Each
+ * corner has its own distance, so the thing turns. */
+static void blast_object(Object *o, const vec3 *from, const ActionRecord *r, float limit)
+{
+    float mass = 0.0f, share;
+    vec3 speed;
+    int k;
+
+    for (k = 0; k < o->num_particles; k++)
+        mass += sr_particles[o->particles[k]].mass;
+    share = mass > PERSON_MASS ? cbrtf(PERSON_MASS / mass) : 1.0f;
+    for (k = 0; k < o->num_particles; k++) {
+        Particle *p = &sr_particles[o->particles[k]];
+        const float far = vectordistance(from, &p->pos) / r->radius;
+
+        if (far >= 1.0f)
+            continue;
+        blast_speed(&speed, from, &p->pos, r, 1.0f - far);
+        push(&p->vel, &speed, share, vehicle_speed_limit(limit));
+    }
 }
 
 /* The nearest corner of an object. The center of a long vehicle can be far from a blast at its end. */
@@ -929,7 +972,7 @@ static void blast(const Action *a, const Context *c, const Thing *t)
     /* A thing on the ground has its center almost in the ground. */
     center.y += SURFACE_GAP;
     for (i = 0; i < SR_HUMAN_CAPACITY; i++) {
-        const Human *hu = &sr_humans[i];
+        Human *hu = &sr_humans[i];
         float head;
 
         if (hu->active == 0)
@@ -940,8 +983,8 @@ static void blast(const Action *a, const Context *c, const Thing *t)
             share = head;
         if (share <= 0.0f)
             continue;
-        blast_speed(&speed, &center, &hu->bones[1].pos, r->push * share);
-        hurt_human(a, c, i, whole_points(r->damage * (double)share + 0.5), PART_COUNT, &speed);
+        hurt_human(a, c, i, whole_points(r->damage * (double)share + 0.5), PART_COUNT, NULL);
+        blast_human(hu, &center, r, a->speed_limit);
     }
     for (i = 0; i < SR_OBJECT_CAPACITY; i++) {
         Object *o = &sr_objects[i];
@@ -955,8 +998,7 @@ static void blast(const Action *a, const Context *c, const Thing *t)
             continue;
         prop_set_user(i, c->human);
         applydamageobject(i, whole_points(part_damage(r, PART_VEHICLE) * (double)share + 0.5));
-        blast_speed(&speed, &center, &o->pos, r->push * share);
-        push_object(o, &speed, a->speed_limit);
+        blast_object(o, &center, r, a->speed_limit);
     }
     for (i = 0; i < SR_ITEM_CAPACITY; i++) {
         Item *it = &sr_items[i];
@@ -966,7 +1008,7 @@ static void blast(const Action *a, const Context *c, const Thing *t)
         share = blast_share(center, it->pos, r->radius);
         if (share <= 0.0f)
             continue;
-        blast_speed(&speed, &center, &it->pos, r->push * share);
+        blast_speed(&speed, &center, &it->pos, r, share);
         push_item(it, &speed, a->speed_limit);
     }
 }
