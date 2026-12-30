@@ -555,7 +555,7 @@ static int mod_add(HostCatalog *catalog, const HostFs *fs, const OfferLimits *li
         return 0;
     package->library &= !choices->keep_libraries;
     if (package->unsafe_limits && !choices->allow_unsafe_limits) {
-        issue(catalog, "%s: mod.ini: " MOD_UNSAFE_KEY ": requires allow_unsafe_limits=yes in the config of the server", folder_name, "");
+        issue(catalog, "%s: mod.ini: " MOD_UNSAFE_KEY ": requires allow_unsafe_limits=true in the config of the server", folder_name, "");
         return 0;
     }
     snprintf(path, sizeof path, "%s/%s", catalog->root, folder_name);
@@ -622,7 +622,7 @@ static int mod_add(HostCatalog *catalog, const HostFs *fs, const OfferLimits *li
             mod->required = override->required;
     }
     if (mod->sim && !mod->required) {
-        issue(catalog, "%s: mod.ini: missing required=yes, the mod has files that change the game", folder_name, "");
+        issue(catalog, "%s: mod.ini: missing required=true, the mod has files that change the game", folder_name, "");
         free_mod(mod);
         return 0;
     }

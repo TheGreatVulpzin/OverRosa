@@ -221,7 +221,7 @@ static void test_medkit(void)
 
     load("[kit]\ntype=item\n" THING "ammo=2\nuse_action=bandage\n"
          "[bandage]\ntype=action\naction=wait\ntime=30\nprogress_text=Healing\ncondition=health<100\ncancel_events=hurt, move, use\nnext=cure\neffect=overrosa:smoke\n"
-         "[cure]\ntype=action\naction=heal\namount=40\nstop_bleeding=yes\nconsume=yes\nmessage=Healed\neffect=overrosa:sparks\n");
+         "[cure]\ntype=action\naction=heal\namount=40\nstop_bleeding=true\nconsume=true\nmessage=Healed\neffect=overrosa:sparks\n");
     kit = type_of("kit");
     scene(kit);
     check("a new item has its uses", sr_items[HELD].ammo == 2);
@@ -268,8 +268,8 @@ static void test_empty(void)
 {
     int flask;
 
-    load("[flask]\ntype=item\n" THING "ammo=1\nkeep_when_empty=yes\nuse_action=drink\nuse2_action=fill\n"
-         "[drink]\ntype=action\naction=heal\namount=10\nconsume=yes\nfail_action=dry\n"
+    load("[flask]\ntype=item\n" THING "ammo=1\nkeep_when_empty=true\nuse_action=drink\nuse2_action=fill\n"
+         "[drink]\ntype=action\naction=heal\namount=10\nconsume=true\nfail_action=dry\n"
          "[dry]\ntype=action\naction=message\nmessage=Empty\n"
          "[fill]\ntype=action\naction=refill\n"
          "[plain]\ntype=item\n" THING);
@@ -362,7 +362,7 @@ static void test_mounts(void)
 static void test_repeat(void)
 {
     load("[pill]\ntype=item\n" THING "use_action=slow\n"
-         "[slow]\ntype=action\naction=heal\namount=5\nrepeat_count=4\nrepeat_delay=10\nconsume=yes\nnext=done\n"
+         "[slow]\ntype=action\naction=heal\namount=5\nrepeat_count=4\nrepeat_delay=10\nconsume=true\nnext=done\n"
          "[done]\ntype=action\naction=message\nmessage=Done\n");
     scene(type_of("pill"));
     sr_humans[0].health = 10;
@@ -807,7 +807,7 @@ static void test_status_limits(void)
 
 static void test_status_death(void)
 {
-    load("[ill]\ntype=status\nend_action=told\n[mark]\ntype=status\nkeep_on_death=yes\nduration=500\n[told]\ntype=action\naction=message\nmessage=Over\n");
+    load("[ill]\ntype=status\nend_action=told\n[mark]\ntype=status\nkeep_on_death=true\nduration=500\n[told]\ntype=action\naction=message\nmessage=Over\n");
     scene(-1);
     human_status_add(0, 1, 0);
     human_status_add(0, 2, 0);
@@ -884,9 +884,9 @@ static void test_status_round(void)
 {
     enum { PLAIN = 1, ROUND, LEAVE, BOTH, DEATH };
 
-    load("[plain]\ntype=status\nend_action=told\n[round]\ntype=status\nkeep_on_round_end=yes\nduration=100\n"
-         "[leave]\ntype=status\nkeep_on_disconnect=yes\nduration=100\n[both]\ntype=status\nkeep_on_round_end=yes\nkeep_on_disconnect=yes\n"
-         "[death]\ntype=status\nkeep_on_death=yes\nkeep_on_disconnect=yes\n[told]\ntype=action\naction=message\nmessage=Over\n");
+    load("[plain]\ntype=status\nend_action=told\n[round]\ntype=status\nkeep_on_round_end=true\nduration=100\n"
+         "[leave]\ntype=status\nkeep_on_disconnect=true\nduration=100\n[both]\ntype=status\nkeep_on_round_end=true\nkeep_on_disconnect=true\n"
+         "[death]\ntype=status\nkeep_on_death=true\nkeep_on_disconnect=true\n[told]\ntype=action\naction=message\nmessage=Over\n");
     scene(-1);
     sr_players[0].account = 7;
     sr_players[1].account = 8;
@@ -988,7 +988,7 @@ int main(void)
     _mkdir("overrosa/mods");
     _mkdir("overrosa/mods/act");
     _mkdir("overrosa/mods/act/content");
-    write_file("overrosa/mods/act/mod.ini", "id=act\nname=Actions\nversion=1\nformat=2\nrequired=yes\n");
+    write_file("overrosa/mods/act/mod.ini", "id=act\nname=Actions\nversion=1\nformat=2\nrequired=true\n");
     setupobjecttypes();
     setupbullettypes();
     setupitemtypes();

@@ -60,7 +60,7 @@ static const char content[] =
     "container.nesting=empty\n"
     "[pouch]\ntype=item\n" THING "container.slots=2\ncontainer.accepts=overrosa:ak47_magazine\ncontainer.condition=other.empty\n"
     "[box]\ntype=item\n" THING "container.slots=64\n"
-    "[safe]\ntype=item\n" THING "container.slots=2\ncontainer.requires_open=yes\ncontainer.locked=yes\ncontainer.nesting=no\n"
+    "[safe]\ntype=item\n" THING "container.slots=2\ncontainer.requires_open=true\ncontainer.locked=true\ncontainer.nesting=none\n"
     "store_action=lock_it\nopen_action=pay\nlocked_action=pay\n"
     "[holder]\ntype=item\n" THING "mount.top=0,1,0\nmount.top.accepts=sight\ncontainer.slots=7\ncontainer.condition=user.on_foot\n"
     "[brick]\ntype=item\nmass=3\nsize=0.1,0.1,0.1\nfits_in=pouch\n"
@@ -170,7 +170,7 @@ static void test_nesting(void)
     check("container.nesting=empty", item_store(b, other) && item_store(other, make(ITEM_CASH)));
     item_retrieve(other, -1, 0);
     check("a bag with a thing stays out", !item_store(b, other));
-    check("container.nesting=no", !item_store(b, make(safe)));
+    check("container.nesting=none", !item_store(b, make(safe)));
 }
 
 static void test_state(void)
@@ -387,7 +387,7 @@ int main(void)
     _mkdir("overrosa/mods");
     _mkdir("overrosa/mods/boxes");
     _mkdir("overrosa/mods/boxes/content");
-    write_file("overrosa/mods/boxes/mod.ini", "id=boxes\nname=Boxes\nversion=1\nformat=2\nrequired=yes\n");
+    write_file("overrosa/mods/boxes/mod.ini", "id=boxes\nname=Boxes\nversion=1\nformat=2\nrequired=true\n");
     write_file("overrosa/mods/boxes/content/all.ini", content);
     check("the mod loads", asset_mods_set(ids, 1) == 1);
     item_mods_reload();

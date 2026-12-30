@@ -33,7 +33,7 @@ static const ModKey location_keys[] = {
      .expected = "a condition such as on_foot or money>=100", .help = "The location counts only for a player with this true"},
     {"status", MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(status), .target = MOD_TARGET_STATUS, .flags = MOD_KEY_SERVER,
      .help = "The status that a player has inside. A status with a duration runs out after the player leaves, and any other one ends at once"},
-    {"allow_weapons", MOD_KEY_YES_NO, MOD_UNIT_NONE, FIELD(allow_weapons), .standard = "yes", .flags = MOD_KEY_SERVER, .help = "With no, a player inside cannot fire a gun"},
+    {"allow_weapons", MOD_KEY_BOOL, MOD_UNIT_NONE, FIELD(allow_weapons), .standard = "true", .flags = MOD_KEY_SERVER, .help = "With false, a player inside cannot fire a gun"},
     EVENT("enter_action", enter_action, MOD_TARGET_ACTION, "The action that runs when something comes in"),
     EVENT("leave_action", leave_action, MOD_TARGET_ACTION, "The action that runs when something goes out"),
     EVENT("enter_effect", enter_effect, MOD_TARGET_EFFECT, "What the players see and hear when something comes in"),
@@ -45,7 +45,7 @@ static const ModKey location_keys[] = {
 static const ModKey spawn_point_keys[] = {
     {"radius", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(radius), .min = 0, .max = 64, .flags = MOD_KEY_SERVER, .help = "Any free place in this circle"},
     {"weight", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(weight), .min = 1, .max = 1000, .standard = "1", .flags = MOD_KEY_SERVER, .help = "How often the game takes it, next to the other ones"},
-    {"player_start", MOD_KEY_YES_NO, MOD_UNIT_NONE, FIELD(player_start), .standard = "no", .flags = MOD_KEY_SERVER, .help = "A new player of the world mode can start here"},
+    {"player_start", MOD_KEY_BOOL, MOD_UNIT_NONE, FIELD(player_start), .standard = "false", .flags = MOD_KEY_SERVER, .help = "A new player of the world mode can start here"},
 };
 
 #undef FIELD
@@ -54,7 +54,7 @@ static const ModKey placement_keys[] = {
     {"entity", MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(entity), .target = MOD_TARGET_ENTITY, .flags = MOD_KEY_NEEDED | MOD_KEY_SERVER,
      .help = "The item, the vehicle or the prop that stands here"},
     {"color", MOD_KEY_CHOICE, MOD_UNIT_NONE, FIELD(color), .words = color_words, .standard = "black", .flags = MOD_KEY_SERVER, .help = "The paint of a vehicle"},
-    {"locked", MOD_KEY_YES_NO, MOD_UNIT_NONE, FIELD(locked), .standard = "no", .flags = MOD_KEY_SERVER, .help = "The door, the chest or the container starts locked"},
+    {"locked", MOD_KEY_BOOL, MOD_UNIT_NONE, FIELD(locked), .standard = "false", .flags = MOD_KEY_SERVER, .help = "The door, the chest or the container starts locked"},
     {"respawn_time", MOD_KEY_TIME, MOD_UNIT_TIME, FIELD(respawn_time), .min = 1, .max = MOD_TICKS_DAY, .flags = MOD_KEY_SERVER,
      .help = "How long after the thing is gone a new one comes. With no key it comes back with a new round"},
     {"max_count", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(max_count), .min = 1, .max = PLACEMENT_COPIES_MAX, .standard = "1", .flags = MOD_KEY_SERVER,

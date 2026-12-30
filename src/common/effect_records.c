@@ -78,7 +78,7 @@ static int read_frames(void *field, const char *name, const char *part, const ch
 
 /* The limits keep an effect inside what a screen and a speaker can take. A server chooses these numbers. */
 static const ModKey own[] = {
-    {"sound", MOD_KEY_FILE, MOD_UNIT_NONE, FIELD(sound), .target = MOD_TARGET_SOUND, .help = "What the player hears"},
+    {"sound", MOD_KEY_FILE, MOD_UNIT_NONE, FIELD(sound), .flags = MOD_KEY_RECORD, .target = MOD_TARGET_SOUND, .help = "What the player hears: a sound or a file"},
     {"sound_volume", MOD_KEY_RANGE, MOD_UNIT_NONE, FIELD(sound_volume), .min = 0, .max = 4, .standard = "1", .help = "The volume"},
     {"sound_pitch", MOD_KEY_RANGE, MOD_UNIT_NONE, FIELD(sound_pitch), .min = 0.25, .max = 4, .standard = "1", .help = "The pitch. A range such as 0.9..1.1 keeps a sound that comes often from being boring"},
     {"texture", MOD_KEY_FILE, MOD_UNIT_NONE, FIELD(texture), .target = MOD_TARGET_TEXTURE, .help = "A flat picture, or the paint of the model"},
@@ -100,7 +100,7 @@ static const ModKey own[] = {
     {"shape", MOD_KEY_CHOICE, MOD_UNIT_NONE, FIELD(shape), .words = shape_words, .standard = "point", .help = "The form that the parts start in"},
     {"shape_size", MOD_KEY_CUSTOM, MOD_UNIT_LENGTH, FIELD(shape_size), .min = 0, .max = SIZE_MAX_M, .read = read_shape_size,
      .expected = "a length from 0m to 1024m, or three of them: width, height, length", .help = "The width, the height and the length of the shape"},
-    {"follow", MOD_KEY_YES_NO, MOD_UNIT_NONE, FIELD(follow), .help = "It moves with the thing. With no key a picture does and a piece does not"},
+    {"follow", MOD_KEY_BOOL, MOD_UNIT_NONE, FIELD(follow), .help = "It moves with the thing. With no key a picture does and a piece does not"},
     {"velocity", MOD_KEY_VEC3, MOD_UNIT_SPEED, FIELD(velocity), .min = -4, .max = 4, .help = "The speed at the start: right, up, back"},
     {"speed", MOD_KEY_RANGE, MOD_UNIT_SPEED, FIELD(speed), .min = -4, .max = 4, .help = "The speed away from the middle of the shape. Below 0 it goes to the middle"},
     {"spread", MOD_KEY_NUMBER, MOD_UNIT_SPEED, FIELD(spread), .min = 0, .max = 4, .help = "A random speed in every direction"},
@@ -118,20 +118,20 @@ static const ModKey own[] = {
     {"size", MOD_KEY_CURVE, MOD_UNIT_LENGTH, FIELD(size), .min = 0, .max = SIZE_MAX_M, .standard = "0.25", .help = "The largest side. With no key a piece has the size of its model"},
     {"color", MOD_KEY_COLORS, MOD_UNIT_NONE, FIELD(color), .standard = "1, 1, 1", .help = "The color over the life"},
     {"alpha", MOD_KEY_CURVE, MOD_UNIT_NONE, FIELD(alpha), .min = 0, .max = 1, .standard = "1", .help = "0 shows nothing, and 1 hides what is behind. 1 > 0 goes away slowly"},
-    {"glow", MOD_KEY_YES_NO, MOD_UNIT_NONE, FIELD(glow), .help = "Its light adds to the scene. Black then shows nothing. With no key a picture has it and a piece does not"},
+    {"glow", MOD_KEY_BOOL, MOD_UNIT_NONE, FIELD(glow), .help = "Its light adds to the scene. Black then shows nothing. With no key a picture has it and a piece does not"},
     {"facing", MOD_KEY_CHOICE, MOD_UNIT_NONE, FIELD(facing), .words = facing_words,
      .help = "The direction that it looks in: at the camera, along its way, flat on the nearest surface, or up. With no key a picture looks at the camera"},
     {"stretch", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(stretch), .min = 0, .max = 10, .help = "Makes it longer with its speed: the seconds of its way that it covers"},
     {"frames", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(frames), .read = read_frames, .expected = "two whole numbers from 1 to 64: columns, rows",
      .help = "The texture holds more than one picture, and they show one after the other"},
     {"frame_rate", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(frame_rate), .min = 0.1, .max = 60, .help = "The frames in each second. With no key all of them show in one life"},
-    {"frame_blend", MOD_KEY_YES_NO, MOD_UNIT_NONE, FIELD(frame_blend), .standard = "no", .help = "A frame goes over into the next one"},
+    {"frame_blend", MOD_KEY_BOOL, MOD_UNIT_NONE, FIELD(frame_blend), .standard = "false", .help = "A frame goes over into the next one"},
     {"shading", MOD_KEY_CHOICE, MOD_UNIT_NONE, FIELD(shading), .words = shading_words,
      .help = "The light of the world on it: none, smooth, a few steps (cartoon), or one light for the whole picture (flat). With no key a picture has none and a piece has smooth"},
     {"outline", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(outline), .min = 0, .max = 4, .help = "The width of a line around it"},
     {"outline_color", MOD_KEY_COLOR, MOD_UNIT_NONE, FIELD(outline_color), .standard = "0, 0, 0", .help = "The color of the line"},
     {"soft_edge", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(soft_edge), .min = 0, .max = 16, .help = "How far from a wall it starts to go away, so the wall does not cut it"},
-    {"cast_shadow", MOD_KEY_YES_NO, MOD_UNIT_NONE, FIELD(cast_shadow), .standard = "no", .help = "It has a shadow in the sun. A picture has the shadow of a ball"},
+    {"cast_shadow", MOD_KEY_BOOL, MOD_UNIT_NONE, FIELD(cast_shadow), .standard = "false", .help = "It has a shadow in the sun. A picture has the shadow of a ball"},
     {"light", MOD_KEY_CURVE, MOD_UNIT_NONE, FIELD(light), .min = 0, .max = 4,
      .help = "How much light it gives to the ground, the walls and the things around. The light goes through walls. An effect with this key alone is a light that nobody sees"},
     {"light_color", MOD_KEY_COLORS, MOD_UNIT_NONE, FIELD(light_color), .standard = "1, 1, 1", .help = "The color of the light over the life"},
@@ -215,11 +215,11 @@ static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
     if (!mod_seen(seen, "follow"))
         e->follow = !piece && e->collision == EFFECT_HIT_NONE && e->facing != EFFECT_FACE_SURFACE;
     if (e->follow && e->collision != EFFECT_HIT_NONE) {
-        snprintf(why, why_size, "collision: cannot be used with follow=yes");
+        snprintf(why, why_size, "collision: cannot be used with follow=true");
         return 0;
     }
     if (e->follow && e->facing == EFFECT_FACE_SURFACE) {
-        snprintf(why, why_size, "facing: surface cannot be used with follow=yes");
+        snprintf(why, why_size, "facing: surface cannot be used with follow=true");
         return 0;
     }
     if (e->land_effect[0] != 0 && e->collision == EFFECT_HIT_NONE) {

@@ -23,6 +23,7 @@
 #include "body_mods.h"
 #include "bullets.h"
 #include "effect_mods.h"
+#include "ui_records.h"
 #include "gun_rules.h"
 #include "item_mods.h"
 #include "item_containers.h"
@@ -70,6 +71,7 @@ typedef struct Row {
 #define GATE BOX "door.hinge=-0.5,0,0\n"
 #define CHEST BOX "container.slots=4\n"
 #define PICTURE "texture=one\n"
+#define SOUND "file=one\n"
 #define PIECE "model=one\n"
 #define BLANK "title=A\ndescription=B\n"
 #define DELIVER "objective=deliver\nitems=overrosa:ak47\nlocation=bar\n"
@@ -90,7 +92,7 @@ static const Row rows[] = {
     {"item", "texture", THING, "", "texture=one\n"},
     {"item", "hold_type", GUN, "", "hold_type=pistol\n"},
     {"item", "ammo", THING, "", "ammo=7\n"},
-    {"item", "keep_when_empty", THING "ammo=7\n", "", "keep_when_empty=yes\n"},
+    {"item", "keep_when_empty", THING "ammo=7\n", "", "keep_when_empty=true\n"},
     {"item", "fits_in", THING, "", "fits_in=overrosa:ak47\n"},
     {"item", "gun.bullet", THING, "", "gun.bullet=overrosa:ak47_bullet\n"},
     {"item", "gun.bullet_speed", THING "gun.bullet=overrosa:ak47_bullet\n", "", "gun.bullet_speed=600m/s\n"},
@@ -115,7 +117,7 @@ static const Row rows[] = {
     {"item", "gun.reload_time", GUN, "", "gun.reload_time=1s\n"},
     {"item", "gun.reload_count", GUN, "", "gun.reload_count=1\n"},
     {"item", "gun.reload_cancel", GUN, "", "gun.reload_cancel=fire\n"},
-    {"item", "gun.show_ammo", GUN, "", "gun.show_ammo=yes\n"},
+    {"item", "gun.show_ammo", GUN, "", "gun.show_ammo=true\n"},
     {"item", "gun.loaded_text", GUN, "", "gun.loaded_text=ready\n"},
     {"item", "gun.empty_text", GUN, "", "gun.empty_text=none\n"},
     {"item", "gun.view_recoil", GUN, "", "gun.view_recoil=2\n"},
@@ -125,7 +127,7 @@ static const Row rows[] = {
     {"item", "mount.<name>", GUN, "", "mount.magazine=0,0.1,0\n"},
     {"item", "mount.<name>.accepts", GUN "mount.top=0,1,0\n", "", "mount.top.accepts=overrosa:cash\n"},
     {"item", "mount.<name>.item", GUN "mount.top=0,1,0\n", "", "mount.top.item=overrosa:cash\n"},
-    {"item", "mount.<name>.locked", GUN "mount.top=0,1,0\n", "", "mount.top.locked=yes\n"},
+    {"item", "mount.<name>.locked", GUN "mount.top=0,1,0\n", "", "mount.top.locked=true\n"},
     {"item", "mount.<name>.rotation", GUN "mount.top=0,1,0\n", "", "mount.top.rotation=0,90,0\n"},
     {"item", "mount.<name>.title", GUN "mount.top=0,1,0\n", "", "mount.top.title=Top\n"},
     {"item", "fits_mount", THING "fits_in=thing\nmount.top=0,1,0\n", "", "fits_mount=top\n"},
@@ -136,10 +138,10 @@ static const Row rows[] = {
     {"item", "container.condition", BAG, "", "container.condition=other.mass>50kg\n"},
     {"item", "container.max_mass", BAG, "", "container.max_mass=1g\n"},
     {"item", "container.max_item_length", BAG, "", "container.max_item_length=1cm\n"},
-    {"item", "container.nesting", BAG, "", "container.nesting=no\n"},
-    {"item", "container.requires_open", BAG, "", "container.requires_open=yes\n"},
-    {"item", "container.open_model", BAG "container.requires_open=yes\n", "", "container.open_model=one\n"},
-    {"item", "container.locked", BAG, "", "container.locked=yes\n"},
+    {"item", "container.nesting", BAG, "", "container.nesting=none\n"},
+    {"item", "container.requires_open", BAG, "", "container.requires_open=true\n"},
+    {"item", "container.open_model", BAG "container.requires_open=true\n", "", "container.open_model=one\n"},
+    {"item", "container.locked", BAG, "", "container.locked=true\n"},
     {"item", "phone.number", THING, "", "phone.number=4821\n"},
     {"item", "key.unlocks", THING, "", "key.unlocks=owned\n"},
     {"item", "money.value", THING, "", "money.value=5\n"},
@@ -205,7 +207,7 @@ static const Row rows[] = {
     {"prop", "size", "mass=20\n", "size=1,1,1\n", "size=1,2,1\n"},
     {"prop", "model", BOX, "", "model=one\n"},
     {"prop", "texture", BOX, "", "texture=one\n"},
-    {"prop", "static", BOX, "", "static=yes\n"},
+    {"prop", "static", BOX, "", "static=true\n"},
     {"prop", "health", BOX, "", "health=5\n"},
     {"prop", "lifetime", BOX, "", "lifetime=1s\n"},
     {"prop", "prompt", BOX, "", "prompt=Look\n"},
@@ -220,7 +222,7 @@ static const Row rows[] = {
     {"prop", "door.speed", GATE, "", "door.speed=60\n"},
     {"prop", "door.spring", GATE, "", "door.spring=5\n"},
     {"prop", "door.close_delay", GATE, "", "door.close_delay=1s\n"},
-    {"prop", "door.locked", GATE, "", "door.locked=yes\n"},
+    {"prop", "door.locked", GATE, "", "door.locked=true\n"},
     {"prop", "<event>_effect", BOX, "", "damage_effect=overrosa:smoke\n"},
     {"prop", "<event>_action", BOX, "", "damage_action=boom\n"},
     {"prop", "point.<name>", BOX, "", "point.grip=0,0.1,0\n"},
@@ -230,15 +232,15 @@ static const Row rows[] = {
     {"prop", "container.condition", CHEST, "", "container.condition=other.mass>50kg\n"},
     {"prop", "container.max_mass", CHEST, "", "container.max_mass=1g\n"},
     {"prop", "container.max_item_length", CHEST, "", "container.max_item_length=1cm\n"},
-    {"prop", "container.nesting", CHEST, "", "container.nesting=no\n"},
-    {"prop", "container.requires_open", CHEST, "", "container.requires_open=yes\n"},
-    {"prop", "container.open_model", CHEST "container.requires_open=yes\n", "", "container.open_model=one\n"},
-    {"prop", "container.locked", CHEST, "", "container.locked=yes\n"},
+    {"prop", "container.nesting", CHEST, "", "container.nesting=none\n"},
+    {"prop", "container.requires_open", CHEST, "", "container.requires_open=true\n"},
+    {"prop", "container.open_model", CHEST "container.requires_open=true\n", "", "container.open_model=one\n"},
+    {"prop", "container.locked", CHEST, "", "container.locked=true\n"},
     {"prop", "price", BOX, "", "price=9\n"},
     {"prop", "shop", BOX, "", "shop=toy_store\n"},
     {"body", "model", "", "model=one\n", "model=two\n"},
     {"body", "applies_to", PIECE, "", "applies_to=prop\n"},
-    {"body", "default", PIECE, "", "default=yes\n"},
+    {"body", "default", PIECE, "", "default=true\n"},
     {"body", "group.<name>", PIECE, "", "group.hair=long:1,none\n"},
     {"body", "hit_mode", PIECE, "", "hit_mode=model\n"},
     {"body", "hit<n>", PIECE "hit_mode=manual\nhit1=0.1\n", "", "hit0=20cm\n"},
@@ -277,12 +279,12 @@ static const Row rows[] = {
     {"effect", "stretch", PICTURE, "", "stretch=0.1\n"},
     {"effect", "frames", PICTURE, "", "frames=4, 4\n"},
     {"effect", "frame_rate", PICTURE "frames=4, 4\n", "", "frame_rate=20\n"},
-    {"effect", "frame_blend", PICTURE "frames=4, 4\n", "", "frame_blend=yes\n"},
+    {"effect", "frame_blend", PICTURE "frames=4, 4\n", "", "frame_blend=true\n"},
     {"effect", "shading", PICTURE, "", "shading=cartoon\n"},
     {"effect", "outline", PICTURE, "", "outline=2cm\n"},
     {"effect", "outline_color", PICTURE "outline=2cm\n", "", "outline_color=#FF0000\n"},
     {"effect", "soft_edge", PICTURE, "", "soft_edge=1m\n"},
-    {"effect", "cast_shadow", PICTURE, "", "cast_shadow=yes\n"},
+    {"effect", "cast_shadow", PICTURE, "", "cast_shadow=true\n"},
     {"effect", "light", PICTURE, "", "light=1 > 0\n"},
     {"effect", "light_color", PICTURE "light=1\n", "", "light_color=#FF8000\n"},
     {"effect", "light_range", PICTURE "light=1\n", "", "light_range=12m\n"},
@@ -292,8 +294,8 @@ static const Row rows[] = {
     {"effect", "shake_frequency", PICTURE "shake=1\n", "", "shake_frequency=8\n"},
     {"effect", "random_effects", PICTURE, "", "random_effects=overrosa:casing*3, overrosa:dust\n"},
     {"effect", "trail_effect", PICTURE, "", "trail_effect=overrosa:dust\n"},
-    {"effect", "glow", PICTURE, "", "glow=no\n"},
-    {"effect", "follow", PICTURE, "", "follow=no\n"},
+    {"effect", "glow", PICTURE, "", "glow=false\n"},
+    {"effect", "follow", PICTURE, "", "follow=false\n"},
     {"effect", "color", PICTURE, "", "color=1,0,0\n"},
     {"effect", "velocity", PICTURE, "", "velocity=0,6m/s,0\n"},
     {"effect", "spread", PICTURE, "", "spread=1m/s\n"},
@@ -307,7 +309,7 @@ static const Row rows[] = {
     {"action", "target", HEAL, "", "target=other\n"},
     {"action", "condition", HEAL, "", "condition=bleeding\n"},
     {"action", "price", HEAL, "", "price=5\n"},
-    {"action", "consume", HEAL, "", "consume=yes\n"},
+    {"action", "consume", HEAL, "", "consume=true\n"},
     {"action", "cooldown", HEAL, "", "cooldown=2s\n"},
     {"action", "chance", HEAL, "", "chance=0.5\n"},
     {"action", "repeat_count", HEAL, "", "repeat_count=3\n"},
@@ -319,9 +321,9 @@ static const Row rows[] = {
     {"action", "fail_effect", HEAL, "", "fail_effect=overrosa:smoke\n"},
     {"action", "range", HEAL "target=aim\n", "", "range=9m\n"},
     {"action", "radius", HEAL "target=nearby\n", "", "radius=9m\n"},
-    {"action", "amount", "action=heal\nstop_bleeding=yes\n", "", "amount=5\n"},
-    {"action", "stop_bleeding", HEAL, "", "stop_bleeding=yes\n"},
-    {"action", "revive", HEAL, "", "revive=yes\n"},
+    {"action", "amount", "action=heal\nstop_bleeding=true\n", "", "amount=5\n"},
+    {"action", "stop_bleeding", HEAL, "", "stop_bleeding=true\n"},
+    {"action", "revive", HEAL, "", "revive=true\n"},
     {"action", "damage", "action=damage\ndamage.head=1\n", "", "damage=5\n"},
     {"action", "damage.head", HURT, "", "damage.head=7\n"},
     {"action", "damage.torso", HURT, "", "damage.torso=7\n"},
@@ -384,7 +386,7 @@ static const Row rows[] = {
     {"location", "triggered_by", LOCATION, "", "triggered_by=driver\n"},
     {"location", "condition", LOCATION, "", "condition=on_foot\n"},
     {"location", "status", LOCATION, "", "status=wet\n"},
-    {"location", "allow_weapons", LOCATION, "", "allow_weapons=no\n"},
+    {"location", "allow_weapons", LOCATION, "", "allow_weapons=false\n"},
     {"location", "enter_action", LOCATION, "", "enter_action=boom\n"},
     {"location", "leave_action", LOCATION, "", "leave_action=boom\n"},
     {"location", "enter_effect", LOCATION, "", "enter_effect=overrosa:smoke\n"},
@@ -394,7 +396,7 @@ static const Row rows[] = {
     {"spawn_point", "heading", "location=bar\n", "", "heading=45\n"},
     {"spawn_point", "radius", "location=bar\n", "", "radius=9\n"},
     {"spawn_point", "weight", "location=bar\n", "", "weight=9\n"},
-    {"spawn_point", "player_start", "location=bar\n", "", "player_start=yes\n"},
+    {"spawn_point", "player_start", "location=bar\n", "", "player_start=true\n"},
     {"team", "title", TEAM, "", "title=The Police\n"},
     {"team", "short_title", TEAM, "", "short_title=Police\n"},
     {"team", "icon", TEAM, "", "icon=badge\n"},
@@ -409,7 +411,7 @@ static const Row rows[] = {
     {"team", "vehicle_spawn", TEAM, "", "vehicle_spawn=pub\n"},
     {"team", "player_spawn", TEAM, "", "player_spawn=pub\n"},
     {"team", "phone_number", TEAM, "", "phone_number=1912\n"},
-    {"team", "shares", TEAM, "", "shares=no\n"},
+    {"team", "shares", TEAM, "", "shares=false\n"},
     {"team", "join_rule", TEAM, "", "join_rule=open\n"},
     {"team", "max_players", TEAM, "", "max_players=9\n"},
     {"mission", "title", "description=Go\n", "title=One\n", "title=Two\n"},
@@ -451,20 +453,39 @@ static const Row rows[] = {
     {"mission", "role.<name>.description", "title=A\ndescription=B\nrole.one.reward=1\n", "", "role.one.description=Go\n"},
     {"mission", "role.<name>.reward", BLANK, "role.one.reward=1\n", "role.one.reward=2\n"},
     {"mission", "role.<name>.money", "title=A\ndescription=B\nrole.one.reward=1\n", "", "role.one.money=5\n"},
-    {"mission", "role.<name>.has_item", "objective=trade\nitems=overrosa:ak47\nrole.a.has_item=yes\nrole.b.reward=5\n", "", "role.b.has_item=yes\n"},
+    {"mission", "role.<name>.has_item", "objective=trade\nitems=overrosa:ak47\nrole.a.has_item=true\nrole.b.reward=5\n", "", "role.b.has_item=true\n"},
     {"mission", "objective.<name>.description", BLANK, "objective.one.description=X\n", "objective.one.description=Y\n"},
     {"mission", "objective.<name>.goal", "title=A\ndescription=B\nobjective.one.description=X\n", "", "objective.one.goal=3\n"},
     {"mission", "objective.<name>.condition", "title=A\ndescription=B\nobjective.one.description=X\n", "", "objective.one.condition=on_foot\n"},
-    {"mission", "objective.<name>.optional", "title=A\ndescription=B\nobjective.one.description=X\n", "", "objective.one.optional=yes\n"},
+    {"mission", "objective.<name>.optional", "title=A\ndescription=B\nobjective.one.description=X\n", "", "objective.one.optional=true\n"},
     {"mission", "objective.<name>.requires", "title=A\nobjective.one.description=X\nobjective.two.description=Y\n", "", "objective.one.requires=two\n"},
-    {"mission", "objective.<name>.hidden", "title=A\ndescription=B\nobjective.one.description=X\n", "", "objective.one.hidden=yes\n"},
-    {"mission", "objective.<name>.hidden_text", "title=A\ndescription=B\nobjective.one.description=X\nobjective.one.hidden=yes\n", "", "objective.one.hidden_text=???\n"},
+    {"sound", "file", "", "file=one\n", "file=one, one\n"},
+    {"sound", "volume", SOUND, "", "volume=2\n"},
+    {"sound", "pitch", SOUND, "", "pitch=0.9..1.1\n"},
+    {"sound", "min_distance", SOUND, "", "min_distance=2m\n"},
+    {"sound", "max_distance", SOUND, "", "max_distance=2000m\n"},
+    {"sound", "max_instances", SOUND, "", "max_instances=2\n"},
+    {"sound", "priority", SOUND, "", "priority=high\n"},
+    {"sound", "category", SOUND, "", "category=ambient\n"},
+    {"sound", "positional", SOUND, "", "positional=false\n"},
+    {"sound", "speed_of_sound", SOUND, "", "speed_of_sound=343m/s\n"},
+    {"sound", "condition", SOUND, "", "condition=health<20\n"},
+    {"sound", "volume_by_<input>", SOUND, "", "volume_by_distance=0m:1, 150m:0\n"},
+    {"sound", "pitch_by_<input>", SOUND, "", "pitch_by_distance=0m:1, 150m:0.5\n"},
+    {"ui", "click_effect", "", "", "click_effect=overrosa:magazine\n"},
+    {"ui", "hover_effect", "", "", "hover_effect=overrosa:magazine\n"},
+    {"ui", "open_effect", "", "", "open_effect=overrosa:magazine\n"},
+    {"ui", "close_effect", "", "", "close_effect=overrosa:magazine\n"},
+    {"ui", "page_effect", "", "", "page_effect=overrosa:magazine\n"},
+    {"ui", "message_effect", "", "", "message_effect=overrosa:magazine\n"},
+    {"mission", "objective.<name>.hidden", "title=A\ndescription=B\nobjective.one.description=X\n", "", "objective.one.hidden=true\n"},
+    {"mission", "objective.<name>.hidden_text", "title=A\ndescription=B\nobjective.one.description=X\nobjective.one.hidden=true\n", "", "objective.one.hidden_text=???\n"},
     {"placement", "location", "entity=soap\n", "location=bar\n", "location=pub\n"},
     {"placement", "position", "entity=soap\n", "position=8, 9\n", "position=8, 1, 9\n"},
     {"placement", "heading", SOAP, "", "heading=45\n"},
     {"placement", "entity", "location=bar\n", "entity=soap\n", "entity=gel\n"},
     {"placement", "color", SOAP, "", "color=gold\n"},
-    {"placement", "locked", SOAP, "", "locked=yes\n"},
+    {"placement", "locked", SOAP, "", "locked=true\n"},
     {"placement", "respawn_time", SOAP, "", "respawn_time=5min\n"},
     {"placement", "max_count", SOAP "respawn_time=5min\n", "", "max_count=3\n"},
     {"status", "title", "", "", "title=Sick\n"},
@@ -482,9 +503,9 @@ static const Row rows[] = {
     {"status", "damage_scale.arm", "", "", "damage_scale.arm=0.5\n"},
     {"status", "damage_scale.leg", "", "", "damage_scale.leg=0.5\n"},
     {"status", "screen_color", "", "", "screen_color=1, 0, 0, 0.2\n"},
-    {"status", "keep_on_death", "", "", "keep_on_death=yes\n"},
-    {"status", "keep_on_round_end", "", "", "keep_on_round_end=yes\n"},
-    {"status", "keep_on_disconnect", "", "", "keep_on_disconnect=yes\n"},
+    {"status", "keep_on_death", "", "", "keep_on_death=true\n"},
+    {"status", "keep_on_round_end", "", "", "keep_on_round_end=true\n"},
+    {"status", "keep_on_disconnect", "", "", "keep_on_disconnect=true\n"},
     {"status", "<event>_effect", "", "", "start_effect=overrosa:smoke\n"},
     {"status", "<event>_action", "", "", "tick_action=boom\n"},
 };
@@ -799,6 +820,17 @@ static int take(Picture *p, const char *type, const char *common, const char *mo
     } else if (strcmp(type, "effect") == 0) {
         count = effect_mods_reload();
         add(p, &effect_mods_catalog()->entries[0].record, sizeof(EffectRecord));
+    } else if (strcmp(type, "sound") == 0) {
+        effect_mods_reload();
+        count = effect_mods_catalog()->sounds.count;
+        add(p, &effect_mods_catalog()->sounds.entries[0].record, sizeof(SoundRecord));
+    } else if (strcmp(type, "ui") == 0) {
+        static UiCatalog ui;
+        size_t length;
+        const char *all = mod_files_records(&length);
+
+        count = ui_catalog_build(&ui, all, length);
+        add(p, &ui.entries[0].record, sizeof(UiRecord));
     } else if (strcmp(type, "status") == 0) {
         const StatusCatalogEntry *entry;
 
@@ -887,7 +919,7 @@ int main(void)
     _mkdir("overrosa/mods/keys/content");
     _mkdir("overrosa/mods/keys/model");
     _mkdir("overrosa/mods/keys/texture");
-    write_file("overrosa/mods/keys/mod.ini", "id=keys\nname=Keys\nversion=1\nformat=2\nrequired=yes\n");
+    write_file("overrosa/mods/keys/mod.ini", "id=keys\nname=Keys\nversion=1\nformat=2\nrequired=true\n");
     write_file("overrosa/mods/keys/content/all.ini", "[thing]\ntype=item\n" THING);
     write_file("overrosa/mods/keys/model/one.csm", "x");
     write_file("overrosa/mods/keys/texture/one.png", "x");

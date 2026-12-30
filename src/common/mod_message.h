@@ -23,7 +23,7 @@
 #define MESSAGE_EXPECT_HEADER "[name]"
 #define MESSAGE_EXPECT_NAME "letters, digits, _, - and ."
 #define MESSAGE_EXPECT_FILE "a file name with no space, folder or extension"
-#define MESSAGE_EXPECT_YES_NO "yes or no"
+#define MESSAGE_EXPECT_BOOL "true or false"
 
 /* The closest of many names to one name. */
 typedef struct MessageMatch {

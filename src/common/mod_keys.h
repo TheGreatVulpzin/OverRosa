@@ -37,7 +37,7 @@ typedef enum ModKeyKind {
     MOD_KEY_CURVE,  /* ModCurve: a value that changes over a life: 0 > 3m > 0. Each value can be a range */
     MOD_KEY_COLOR,  /* float[3]: #FF8000, or red, green, blue from 0 to 1 */
     MOD_KEY_COLORS, /* ModColors: a color that changes over a life: #FFFFFF > #FF8000 */
-    MOD_KEY_YES_NO, /* int: yes, no */
+    MOD_KEY_BOOL, /* int: true, false */
     MOD_KEY_CHOICE, /* int, the place in "words" */
     MOD_KEY_WORDS,  /* a text with one or more of "words" */
     MOD_KEY_TEXT,   /* a text for the player: printable ASCII */
@@ -59,11 +59,12 @@ typedef enum ModUnit { MOD_UNIT_NONE, MOD_UNIT_TIME, MOD_UNIT_SPEED, MOD_UNIT_LE
 #define MOD_KEY_PLACE 16u /* a family with <n>: the number is a place in a list with no gap, so a key is good only after the ones before it */
 #define MOD_KEY_HIDE 32u  /* a text, a file or an own form: "none" is a value of its own. With no flag it takes the value of the parent away */
 
-#define MOD_KEY_PLAY 64u  /* the limits only keep the physics and the game stable. A mod with unsafe_limits=yes can go past them (mod_key_open) */
+#define MOD_KEY_PLAY 64u  /* the limits only keep the physics and the game stable. A mod with unsafe_limits=true can go past them (mod_key_open) */
 
 #define MOD_KEY_FIXED 128u /* a key that a MOD_KEY_CHANGE cannot name: the whole type has one value of it */
 #define MOD_KEY_OPEN 256u  /* MOD_KEY_CHANGE: the key that it changes has no limits of play. Only mod_key_open sets it */
 #define MOD_KEY_WEIGHT 512u /* MOD_KEY_NAMES: a name can have its weight, such as name*3 (mod_name_weight) */
+#define MOD_KEY_RECORD 1024u /* MOD_KEY_FILE: the name can be the one of a record of the target too. The record wins over a file with the same name */
 
 typedef struct ModRange {
     float low, high;
@@ -202,7 +203,7 @@ const char *mod_seen_prefix(const ModSeen *seen, const char *prefix);
 /* Read a value into the field of a key. Return 1, or 0 with a text in "why". */
 int mod_key_read(const ModKey *key, void *group, const char *name, const char *part, const char *value, char *why, size_t why_size);
 
-/* The row of a key for a mod with unsafe_limits=yes. A key with MOD_KEY_PLAY gets the limit MOD_NUMBER_MAX in "room", and a lowest value of 0 or
+/* The row of a key for a mod with unsafe_limits=true. A key with MOD_KEY_PLAY gets the limit MOD_NUMBER_MAX in "room", and a lowest value of 0 or
  * more stays: no mass is 0. Any other key keeps its row. */
 const ModKey *mod_key_open(const ModKey *key, ModKey *room);
 
@@ -227,8 +228,8 @@ void mod_key_limit(const ModKey *key, double value, char *out, size_t size);
 /* The name of a kind, for a list of the keys. */
 const char *mod_key_kind_name(ModKeyKind kind);
 
-/* yes or no. Return 1 or 0, or -1 for another text. mod.ini uses it too. */
-int mod_yes_no(const char *text);
+/* true or false. Return 1 or 0, or -1 for another text. mod.ini uses it too. */
+int mod_bool(const char *text);
 
 /* Three numbers with commas between them, each from "min" to "max". Return 1 when the text is good. */
 int mod_read_vec3(const char *text, ModUnit unit, double min, double max, float out[3]);

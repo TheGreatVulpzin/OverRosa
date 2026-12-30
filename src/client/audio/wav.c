@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "assets.h"
@@ -153,6 +154,62 @@ static int load_registry_sound(int sound, const char *file)
     if (!registry_file_passes(ASSET_KIND_SOUND, file))
         return 0;
     return load_wav_file(sound, file, REGISTRY_SOUND_REFERENCE);
+}
+
+/* A sample times the factor. A sum that is over the limit bends to it, so a loud part keeps its form. */
+static int16_t louder_sample(float value, float loud)
+{
+    const float x = value * loud, bend = 1.0f + x * x * x * x;
+
+    return (int16_t)(x / sqrtf(sqrtf(bend)) * 32767.0f);
+}
+
+const char *wav_path_of(int sound, char *out, size_t size)
+{
+    int i;
+
+    out[0] = 0;
+    if (sound >= ASSET_SOUND_FIRST) {
+        if (asset_core_registry_file(ASSET_KIND_SOUND, sound, out, size) != 1)
+            out[0] = 0;
+        return out;
+    }
+    for (i = 0; i < tracked_sound_total; i++)
+        if (tracked_sounds[i].sound == sound)
+            snprintf(out, size, "%s", tracked_sounds[i].resolved);
+    return out;
+}
+
+int wav_load_louder(int sound, float loud, unsigned buffer)
+{
+    char path[ASSET_PATH_SIZE];
+    WavSpec spec;
+    unsigned char *data = NULL;
+    int16_t *out;
+    unsigned length = 0, count, i;
+    void *file;
+    int good = 0, wide;
+
+    if (sound < ASSET_SOUND_FIRST || wav_path_of(sound, path, sizeof path)[0] == 0 || !registry_file_passes(ASSET_KIND_SOUND, path))
+        return 0;
+    file = SDL_RWFromFile(path, "rb");
+    if (file == NULL || SDL_LoadWAV_RW(file, 1, &spec, &data, &length) == NULL)
+        return 0;
+    if (wav_accepts(spec.frequency, spec.format, spec.channels, length)) {
+        wide = wav_format(spec.format) == AL_FORMAT_MONO16;
+        count = wide ? length / 2 : length;
+        out = malloc((size_t)count * sizeof *out);
+        for (i = 0; out != NULL && i < count; i++)
+            out[i] = louder_sample(wide                         ? (float)((const int16_t *)data)[i] / 32768.0f
+                                   : spec.format == AUDIO_S8    ? (float)(signed char)data[i] / 128.0f
+                                                                : ((float)data[i] - 128.0f) / 128.0f, loud);
+        if (out != NULL)
+            alBufferData(buffer, AL_FORMAT_MONO16, out, (int)(count * sizeof *out), spec.frequency);
+        good = out != NULL;
+        free(out);
+    }
+    SDL_FreeWAV(data);
+    return good;
 }
 
 /* A sound of a mod went away: the number plays nothing. */

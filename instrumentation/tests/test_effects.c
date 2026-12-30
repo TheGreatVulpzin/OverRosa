@@ -46,7 +46,7 @@ static void test_defaults(void)
     check("a piece bounces, turns and has the size of its model", records[0].collision == EFFECT_HIT_BOUNCE && records[0].tumble == 1 && records[0].size.count == 0 &&
                                                                        records[0].follow == 0 && records[0].glow == 0 && records[0].shading == EFFECT_SHADE_SMOOTH &&
                                                                        records[0].facing == EFFECT_FACE_NONE);
-    check("a piece takes the keys of a picture", read_text(A "model=x\nlifetime=1s\nsize=0 > 2m > 0\ncolor=#FF0000 > 0, 0, 1\nalpha=1 > 0\nglow=yes\nspin=0\n") == 1 &&
+    check("a piece takes the keys of a picture", read_text(A "model=x\nlifetime=1s\nsize=0 > 2m > 0\ncolor=#FF0000 > 0, 0, 1\nalpha=1 > 0\nglow=true\nspin=0\n") == 1 &&
                                                      records[0].size.count == 3 && records[0].color.count == 2 && records[0].glow == 1 && records[0].tumble == 0);
     check("a picture that hits the world does not follow", read_text(A "texture=x\ncollision=stick\nland_effect=y\n") == 1 && records[0].follow == 0);
     check("a mark on a surface does not follow", read_text(A "texture=x\nfacing=surface\n") == 1 && records[0].follow == 0);
@@ -55,7 +55,7 @@ static void test_defaults(void)
     check("a rate with a count", read_text(A "texture=x\nrate=20\nduration=2s\ncount=4\n") == 1 && records[0].count == 4);
     check("the shape has one or three sides", read_text(A "texture=x\nshape=box\nshape_size=2m\n") == 1 && records[0].shape_size[1] == 2.0f &&
                                                   read_text(A "texture=x\nshape=box\nshape_size=1, 2, 3\n") == 1 && records[0].shape_size[2] == 3.0f);
-    check("the frames of a texture", read_text(A "texture=x\nframes=8, 4\nframe_blend=yes\n") == 1 && records[0].frames[0] == 8 && records[0].frames[1] == 4);
+    check("the frames of a texture", read_text(A "texture=x\nframes=8, 4\nframe_blend=true\n") == 1 && records[0].frames[0] == 8 && records[0].frames[1] == 4);
     check("a place on the thing", read_text(A "texture=x\nattach_point=0, 1m, -0.5\n") == 1 && records[0].attach_point.has_place &&
                                       records[0].attach_point.place[1] == 1.0f && records[0].attach_point.name[0] == 0 &&
                                       read_text(A "texture=x\nattach_point=muzzle\n") == 1 && strcmp(records[0].attach_point.name, "muzzle") == 0 &&
@@ -89,7 +89,7 @@ static void test_refused(void)
         A "sound=x\nsound_volume=nan\n",    A "sound=x\nsize=1e9\n",
         A "sound=x\nsound=y\n",             A "sound=x\nnothing=1\n",
         A "sound=x\nvelocity=1,2\n",        A "sound=x\nvelocity=0,0,5\n",
-        A "sub_effects=a,b,c,d,e,f,g,h,i\n", A "sub_effects=a,,b\n",
+        A "sub_effects=a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q\n", A "sub_effects=a,,b\n",
         A "model=x\nframes=2, 2\n",         A "texture=x\nland_effect=y\n",
         A "texture=x\nrate=5\n",            A "texture=x\nduration=5\n",
         A "texture=x\nshape_size=2\n",      A "texture=x\nframe_rate=5\n",
@@ -98,7 +98,7 @@ static void test_refused(void)
         A "sound=x\nlight_range=5\n",       A "sound=x\nlight_color=#FFFFFF\n",
         A "light=5\n",                      A "light=1\nlight_range=4097\n",
         A "texture=x\nframes=2, 65\n",      A "texture=x\nframes=2, 2, 2\n",
-        A "texture=x\nfollow=yes\ncollision=stick\n", A "texture=x\nfollow=yes\nfacing=surface\n",
+        A "texture=x\nfollow=true\ncollision=stick\n", A "texture=x\nfollow=true\nfacing=surface\n",
         A "model=x\nsize=0 > 1\n",          A "random_effects=b*0\n",
         A "random_effects=b*3*3\n",         A "sub_effects=b*3\n",
         A "texture=x\ncollision=die\n",     A "texture=x\nend_size=2\n",

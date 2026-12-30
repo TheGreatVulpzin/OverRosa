@@ -40,8 +40,18 @@ def read():
 
 
 def with_parents(records, name):
+    """The keys of a record with the ones of its parents. "sub_effects-=" and "sub_effects+=" change the list of the parent."""
     own = records[name]
-    return {**(with_parents(records, own["parent"]) if "parent" in own else {}), **own}
+    full = dict(with_parents(records, own["parent"])) if "parent" in own else {}
+    for key, value in own.items():
+        names = [x.strip() for x in full.get(key[:-1], "").split(",")]
+        if key.endswith("-"):
+            full[key[:-1]] = ", ".join(x for x in names if x != value)
+        elif key.endswith("+"):
+            full[key[:-1]] = ", ".join([*names, value])
+        else:
+            full[key] = value
+    return full
 
 
 def numbers(curve):
@@ -95,7 +105,7 @@ def seconds(value):
 def look(name, record):
     """The keys that turn the models of a layer into flat pictures."""
     models = record["model"]
-    keys = {"model": "none", "texture": "square", "glow": "no", "follow": "no", "spin": "0", "angle": "0"}
+    keys = {"model": "none", "texture": "square", "glow": "false", "follow": "false", "spin": "0", "angle": "0"}
     keys.update({key: value for key, value in OF_A_MODEL.items() if key not in record})
     if "vortex" in record:
         keys.pop("collision", None)

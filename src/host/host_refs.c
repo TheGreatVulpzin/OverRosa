@@ -19,7 +19,7 @@
 #define host_stricmp strcasecmp
 #endif
 
-#define TYPES_MAX 16
+#define TYPES_MAX 32
 
 /* The records of every type. A new type needs no code here: the rows of its keys say which names it has. */
 typedef struct Check {
@@ -103,6 +103,17 @@ static void check_file(const Check *check, const char *key, const char *kind, co
     missing(check, key, kind, name, &match, expected);
 }
 
+static const ModTable *table_of(const Check *check, ModTarget target);
+
+/* Say if a record of a kind has the name. */
+static int has_record(const Check *check, ModTarget target, const char *ref)
+{
+    const ModTable *table = table_of(check, target);
+    char mod[MOD_NAME_SIZE], name[MOD_NAME_SIZE];
+
+    return table != NULL && mod_ref_split(ref, check->mod, mod, name, sizeof mod) && mod_table_find(table, mod, name) >= 0;
+}
+
 static void check_registry_file(const Check *check, const ModKey *key, const char *name)
 {
     static const char *const models[] = {".csm"}, *const textures[] = {".png", ".dds"}, *const sounds[] = {".wav"}, *const buildings[] = {".sbb"};
@@ -111,6 +122,8 @@ static void check_registry_file(const Check *check, const ModKey *key, const cha
     if ((key->flags & MOD_KEY_HIDE) != 0 && mod_name_equal(name, MOD_NONE))
         return;
     if ((key->flags & MOD_KEY_GAME) != 0 && strncmp(name, MOD_GAME_PREFIX, strlen(MOD_GAME_PREFIX)) == 0)
+        return;
+    if ((key->flags & MOD_KEY_RECORD) != 0 && has_record(check, key->target, name))
         return;
     if (key->target == MOD_TARGET_MODEL)
         check_file(check, key->name, kind, kind, name, models, 1);
@@ -181,6 +194,7 @@ static void check_name(const Check *check, const char *key, ModTarget target, co
     }
     snprintf(full, sizeof full, "a section [%s] with type=%s", name,
              target == MOD_TARGET_ENTITY    ? "item, type=vehicle or type=prop"
+             : target == MOD_TARGET_EFFECT  ? "effect or type=sound"
              : target == MOD_TARGET_PRODUCT ? "item, type=vehicle, type=prop or type=action"
                                             : kind);
     missing(check, key, kind, ref, &match, prefixed ? NULL : full);

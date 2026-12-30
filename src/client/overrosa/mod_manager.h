@@ -36,7 +36,7 @@ typedef struct ModEntry {
 void mod_manager_init(const CacheFs *fs);
 
 /* Read the mod folders and active.txt. The mods that are on come first, in the order of the layers, then the
- * others by name. A library (library=yes in mod.ini) is not in the list. Return the number of mods (at most "max"). A name in active.txt that has no folder is left
+ * others by name. A library (library=true in mod.ini) is not in the list. Return the number of mods (at most "max"). A name in active.txt that has no folder is left
  * out. */
 int mod_manager_scan(ModEntry *mods, int max);
 

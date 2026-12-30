@@ -8,6 +8,8 @@
 
 #include <stddef.h>
 
+#include "audio/sound_log.h"
+#include "audio/sound_mods.h"
 #include "system_libs.h"
 #include "client.h"
 #include "math/small_vectors.h"
@@ -16,10 +18,12 @@
 
 enum { SOUND_BUFFERS = SR_SOUND_BUFFERS, CHANNELS = 8, CHANNEL_BUFFERS = 4, SOURCE_TRIES = 0x20, SOUNDS_PER_BUFFER = 8,
        AL_PITCH = 0x1003, AL_POSITION = 0x1004, AL_LOOPING = 0x1007, AL_VELOCITY = 0x1006,
-       AL_BUFFER = 0x1009, AL_GAIN = 0x100a, AL_REFERENCE_DISTANCE = 0x1020 };
+       AL_BUFFER = 0x1009, AL_GAIN = 0x100a, AL_REFERENCE_DISTANCE = 0x1020, AL_SOURCE_RELATIVE = 0x202 };
 
 #define SOUND_VELOCITY_SCALE 60.0f
 #define CREATESOUND_RANGE 512.0
+/* A sound that is nearer than its reference distance has its full gain. */
+#define NO_FALL 1000000.0f
 
 /* Make the buffers and the sources. A sound number gets one buffer, a voice channel gets four.
  * A voice source that OpenAL cannot make keeps the id -1. The sound sources come one at a time
@@ -62,15 +66,17 @@ static float clamp_value(float value, float low, float high)
 }
 
 /* Give the new sound its source: the buffer, the looping flag, the place, the velocity (the vector
- * times 60, or zero), the pitch, the gain and the reference distance. Then play it. */
-static void start_source(const AudioSound *sound, int buffer, const vec3 *position, const vec3 *velocity,
-                         float gain, float pitch, int looping)
+ * times 60, or zero), the pitch, the gain and the reference distance. Then play it. With no position it plays in the head of the listener. */
+static void start_source(const AudioSound *sound, unsigned al_buffer, const vec3 *position, const vec3 *velocity,
+                         float gain, float pitch, int looping, float reference)
 {
+    static const vec3 head = {0.0f, 0.0f, 0.0f};
     vec3 scaled;
 
-    alSourcei(sound->source, AL_BUFFER, (int)cl_data_sound_buffers[buffer].buffer);
+    alSourcei(sound->source, AL_BUFFER, (int)al_buffer);
     alSourcei(sound->source, AL_LOOPING, looping);
-    alSourcefv(sound->source, AL_POSITION, (float *)position);
+    alSourcei(sound->source, AL_SOURCE_RELATIVE, position == NULL);
+    alSourcefv(sound->source, AL_POSITION, (float *)(position != NULL ? position : &head));
     if (velocity == NULL)
         zerovector((unsigned int *)&scaled);
     else
@@ -78,8 +84,9 @@ static void start_source(const AudioSound *sound, int buffer, const vec3 *positi
     alSourcefv(sound->source, AL_VELOCITY, &scaled.x);
     alSourcef(sound->source, AL_PITCH, pitch);
     alSourcef(sound->source, AL_GAIN, gain);
-    alSourcef(sound->source, AL_REFERENCE_DISTANCE, cl_data_sound_buffers[buffer].reference);
+    alSourcef(sound->source, AL_REFERENCE_DISTANCE, reference);
     alSourcePlay(sound->source);
+    sound_log_start(sound, position, gain, pitch, looping, reference);
 }
 
 /* Play a sound on a free source. Return its index, or -1 when it cannot play. A call with an
@@ -94,7 +101,7 @@ int __cdecl createsoundobject(int buffer, const vec3 *position, const vec3 *velo
 
     if (cl_data_audio_enabled == 0 || cl_data_sound_buffers[buffer].loaded == 0)
         return -1;
-    if (cl_data_audio_sound_count >= cl_data_audio_source_limit)
+    if (cl_data_audio_sound_count >= cl_data_audio_source_limit && !sound_mods_make_room())
         return -1;
     if (object == -1) {
         int same = 0;
@@ -116,7 +123,8 @@ int __cdecl createsoundobject(int buffer, const vec3 *position, const vec3 *velo
     sound->keep_alive = keep_alive;
     sound->object = object;
     sound->kind = kind;
-    start_source(sound, buffer, position, velocity, gain, pitch, keep_alive);
+    sound->mod = 0;
+    start_source(sound, cl_data_sound_buffers[buffer].buffer, position, velocity, gain, pitch, keep_alive, cl_data_sound_buffers[buffer].reference);
     return cl_data_audio_sound_count++;
 }
 
@@ -130,7 +138,7 @@ int __cdecl createsound(int buffer, const vec3 *position, const vec3 *velocity, 
 
     if (cl_data_audio_enabled == 0 || cl_data_sound_buffers[buffer].loaded == 0)
         return -1;
-    if (cl_data_audio_sound_count >= cl_data_audio_source_limit)
+    if (cl_data_audio_sound_count >= cl_data_audio_source_limit && !sound_mods_make_room())
         return -1;
     for (i = 0; i < cl_data_audio_sound_count; i++)
         if (cl_data_audio_sounds[i].buffer == buffer)
@@ -145,6 +153,21 @@ int __cdecl createsound(int buffer, const vec3 *position, const vec3 *velocity, 
     sound->buffer = buffer;
     sound->keep_alive = 0;
     sound->object = -1;
-    start_source(sound, buffer, position, velocity, gain, pitch, 0);
+    sound->mod = 0;
+    start_source(sound, cl_data_sound_buffers[buffer].buffer, position, velocity, gain, pitch, 0, cl_data_sound_buffers[buffer].reference);
+    return cl_data_audio_sound_count++;
+}
+
+int createsound_mod(int buffer, unsigned copy, const vec3 *position, float gain, float pitch)
+{
+    AudioSound *sound = &cl_data_audio_sounds[cl_data_audio_sound_count];
+
+    if (cl_data_audio_enabled == 0 || cl_data_sound_buffers[buffer].loaded == 0 || cl_data_audio_sound_count >= cl_data_audio_source_limit)
+        return -1;
+    sound->buffer = buffer;
+    sound->keep_alive = 0;
+    sound->object = -1;
+    sound->mod = 0;
+    start_source(sound, copy != 0 ? copy : cl_data_sound_buffers[buffer].buffer, position, NULL, gain, pitch, 0, NO_FALL);
     return cl_data_audio_sound_count++;
 }

@@ -165,7 +165,7 @@ static void policy_value(const char *key, const char *value, const char *expecte
 /* Read host.ini. A line is key=value. The keys are "overrosa" (accept, ignore or refuse: what a client with
  * OverRosa gets), "vanilla" (accept or refuse: what a client without OverRosa gets) and "refusal" (the text that a
  * refused client sees). The keys "welcome_sound", "welcome_message" and "welcome_icon" give the welcome of slice S2.
- * "allow_unsafe_limits" (yes or no) takes a mod with unsafe_limits=yes.
+ * "allow_unsafe_limits" (true or false) takes a mod with unsafe_limits=true.
  * A line that the reader does not know is left out with a line in the log. A missing
  * file means the default: accept every client. */
 static void policy_read(Policy *policy)
@@ -250,10 +250,10 @@ static void policy_read(Policy *policy)
         } else if (word_is(key, "welcome_scene")) {
             policy->welcome_scene = atoi(value) != 0;
         } else if (word_is(key, "allow_unsafe_limits")) {
-            if (mod_yes_no(value) >= 0)
-                policy->allow_unsafe_limits = mod_yes_no(value);
+            if (mod_bool(value) >= 0)
+                policy->allow_unsafe_limits = mod_bool(value);
             else
-                policy_value(key, value, MESSAGE_EXPECT_YES_NO);
+                policy_value(key, value, MESSAGE_EXPECT_BOOL);
         } else if (word_is(key, "refusal")) {
             if (value[0] != 0 && strlen(value) < sizeof policy->refusal && host_text_ok(value))
                 strcpy(policy->refusal, value);

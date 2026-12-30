@@ -15,7 +15,7 @@
  *   ...
  *
  * Each record has its number in it, so nobody counts and the two sides cannot disagree. A client gets the text with no keys of the server
- * (MOD_KEY_SERVER). A record of a mod with unsafe_limits=yes has that line after its number, and then the reader takes its values past the limits
+ * (MOD_KEY_SERVER). A record of a mod with unsafe_limits=true has that line after its number, and then the reader takes its values past the limits
  * with MOD_KEY_PLAY. The reader of this text is tolerant, because it can come from a newer server: a type or a key that it does not know is left
  * out, and a record that it cannot read does not move the others.
  */

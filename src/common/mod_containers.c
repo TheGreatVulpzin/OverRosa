@@ -5,7 +5,7 @@
 
 #define FIELD(f) offsetof(ModContainer, f), sizeof(((ModContainer *)0)->f)
 
-static const char *const nesting_words[] = {"yes", "empty", "no", NULL};
+static const char *const nesting_words[] = {"all", "empty", "none", NULL};
 
 const ModKey mod_part_container[10] = {
     {"container.slots", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(slots), .min = 1, .max = CONTAINER_SLOTS_MAX,
@@ -20,13 +20,13 @@ const ModKey mod_part_container[10] = {
      .help = "The most weight of all the items in it together"},
     {"container.max_item_length", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(max_item_length), .min = 0.001, .max = 32, .flags = MOD_KEY_SERVER,
      .help = "The longest item that goes in: the largest of the three numbers of its size"},
-    {"container.nesting", MOD_KEY_CHOICE, MOD_UNIT_NONE, FIELD(nesting), .words = nesting_words, .standard = "yes", .flags = MOD_KEY_SERVER,
+    {"container.nesting", MOD_KEY_CHOICE, MOD_UNIT_NONE, FIELD(nesting), .words = nesting_words, .standard = "all", .flags = MOD_KEY_SERVER,
      .help = "If this container goes into another one: always, only with nothing in it, or never"},
-    {"container.requires_open", MOD_KEY_YES_NO, MOD_UNIT_NONE, FIELD(requires_open), .standard = "no",
+    {"container.requires_open", MOD_KEY_BOOL, MOD_UNIT_NONE, FIELD(requires_open), .standard = "false",
      .help = "The use key opens and closes it, and items go in and out only while it is open"},
     {"container.open_model", MOD_KEY_FILE, MOD_UNIT_NONE, FIELD(open_model), .flags = MOD_KEY_GAME, .target = MOD_TARGET_MODEL,
      .help = "The model of the open container"},
-    {"container.locked", MOD_KEY_YES_NO, MOD_UNIT_NONE, FIELD(locked), .standard = "no", .flags = MOD_KEY_SERVER,
+    {"container.locked", MOD_KEY_BOOL, MOD_UNIT_NONE, FIELD(locked), .standard = "false", .flags = MOD_KEY_SERVER,
      .help = "It starts locked: nothing goes in or out, and it does not open. action=lock changes it"},
 };
 

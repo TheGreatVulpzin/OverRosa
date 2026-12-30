@@ -23,12 +23,12 @@ typedef enum ModTarget {
     MOD_TARGET_NONE,
     MOD_TARGET_MODEL,
     MOD_TARGET_TEXTURE,
-    MOD_TARGET_SOUND,
+    MOD_TARGET_SOUND, /* a file, or for a key that takes a name a record with type=sound */
     MOD_TARGET_BUILDING, /* a file of data/building */
     MOD_TARGET_ITEM,
     MOD_TARGET_BULLET,
     MOD_TARGET_VEHICLE,
-    MOD_TARGET_EFFECT,
+    MOD_TARGET_EFFECT, /* an effect or a sound */
     MOD_TARGET_SHOP,
     MOD_TARGET_ACTION,
     MOD_TARGET_PROP,
@@ -45,8 +45,8 @@ typedef enum ModTarget {
 /* The word for a kind of thing: "model", "effect". The kinds model, texture and sound are also the folders of the files. */
 const char *mod_target_name(ModTarget target);
 
-/* The kinds that a target stands for, from 0. An entity and a product have more than one, and any other target has only itself. MOD_TARGET_NONE is
- * the end. */
+/* The kinds that a target stands for, from 0. An entity, a product and an effect have more than one, and any other target has only itself.
+ * MOD_TARGET_NONE is the end. */
 ModTarget mod_target_kind(ModTarget target, int number);
 
 /* The names of the game of one kind, from 0 with no gap, with no prefix. The number of an item or a bullet is its number in the game. */

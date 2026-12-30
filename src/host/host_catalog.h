@@ -49,8 +49,8 @@ typedef struct HostChoices {
     /* The values for the options of the mods. A value that a mod does not take is a warning, and the option keeps its default. */
     const ModOptionValue *mod_options;
     int mod_option_count;
-    int allow_unsafe_limits; /* 0: a mod with unsafe_limits=yes is an issue */
-    int keep_libraries; /* 1: a mod with library=yes stays with no mod that needs it, for a tool that checks it */
+    int allow_unsafe_limits; /* 0: a mod with unsafe_limits=true is an issue */
+    int keep_libraries; /* 1: a mod with library=true stays with no mod that needs it, for a tool that checks it */
 } HostChoices;
 
 typedef struct HostFile {
@@ -90,7 +90,7 @@ typedef struct HostCatalog {
     char root[192];
     int mod_count;
     HostMod mods[OFFER_MAX_MODS];
-    int unused_libraries; /* the mods with library=yes that no mod needs. They are not in "mods" */
+    int unused_libraries; /* the mods with library=true that no mod needs. They are not in "mods" */
     uint64_t bytes;
     /* The records of all the mods (host_records.h), or NULL when no mod has a file of records. The clients get records->client, and records_sha256 is the
      * hash of that text, or an empty text with no record. */
@@ -111,11 +111,11 @@ typedef struct HostCatalog {
  *   - the manifest has an id that is the name of the folder, and the format of this build (MOD_FORMAT),
  *   - the mods of "requires" are in the catalog with the version that it asks for, and no mod of "conflicts" is,
  *   - a mod has no scripts folder,
- *   - a mod with library=yes is in "requires" or "optional" of another mod. It stays out with no issue,
+ *   - a mod with library=true is in "requires" or "optional" of another mod. It stays out with no issue,
  *   - the name and the version are plain UTF-8 (the id is a plain name),
  *   - each file is inside the limits (the file, the mod, all the mods),
  *   - the content of each file has the type of its slot (PNG, WAV, CSMo). A bad section of a file of records is left out with an issue, and the mod stays,
- *   - a mod with a world file says required=yes in its manifest.
+ *   - a mod with a world file says required=true in its manifest.
  * A file urls.txt may list addresses for the files: one line for each address, the path of the file, a
  * space and the address (at most 4 for a file). A line that breaks the rules is ignored with an issue.
  * An override sets the final required mark of a mod and adds addresses, as urls.txt does. An override

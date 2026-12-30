@@ -16,7 +16,7 @@ A market on the street with its own rules, a shop with a parking place, a car th
 | --- | --- |
 | `position=640, 1068` | Two numbers are x and z on the ground. With three numbers the one in the middle is the height of the floor. |
 | `size=14, 0, 16` | The box of the location: width, height, depth. A height of 0 has no limit. Use `radius` for a round location. |
-| `allow_weapons=no` | Nobody fires a gun in the location. |
+| `allow_weapons=false` | Nobody fires a gun in the location. |
 | `status=safe` | A player has this status while the player is inside. |
 | `enter_action`, `leave_action` | An action for a player that comes in or goes out. |
 | `location=$shop_place` | The place of the shop is an option of the mod. |
@@ -51,7 +51,7 @@ The last two change what the map has, so they wait for an option of the owner:
 
 ```ini
 [demo.locations]
-replace_buildings=yes
+replace_buildings=true
 ```
 
 Your own building is a file in `data/building` of the mod. Write its name with no `overrosa:`. The map changes when a round starts.

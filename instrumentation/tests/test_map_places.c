@@ -365,7 +365,7 @@ static void test_new_buildings(void)
     check("a city with no change", build_city("[a]\n" PLACE "location=office1\n") == 5 && is_at(0, "factory", 100, 20, 1) && is_at(3, "base1", 20, 200, 0));
     check("the kinds of the game", kind_of(0) == 9 && kind_of(2) == 10 && kind_of(3) == 0);
 
-    check("a new building", build_city("[corner]\n" PLACE "position=724, 366\nbuilding=hut\nallow_weapons=no\n") == 6 && is_at(5, "hut", 180, 90, 0) && warnings == 0);
+    check("a new building", build_city("[corner]\n" PLACE "position=724, 366\nbuilding=hut\nallow_weapons=false\n") == 6 && is_at(5, "hut", 180, 90, 0) && warnings == 0);
     check("the location is the building", find(&list, "corner") == 1 && is_near(list.items[0].width, 8.0f) && is_near(list.items[0].depth, 12.0f) &&
                                               is_near(list.items[0].pos.x, 724.0f) && is_near(list.items[0].pos.z, 366.0f));
     check("the name of the file leads to it", find(&list, "act:hut") == 1);
@@ -410,7 +410,7 @@ static void test_changed_buildings(void)
     check("a location of the mod is no building", build_city("[a]\n" PLACE "location=office1\n[b]\n" PLACE "location=a\nbuilding=hut\n") == 5 && warnings == 1 &&
                                                       strcmp(last_warning, "act: [b] location: no such building on this map, the building does not enter") == 0);
 
-    check("a building goes away", build_city("[park]\n" PLACE "location=factory\nbuilding=none\nallow_weapons=no\n") == 5 && map_buildings_at(0)->gone && warnings == 0);
+    check("a building goes away", build_city("[park]\n" PLACE "location=factory\nbuilding=none\nallow_weapons=false\n") == 5 && map_buildings_at(0)->gone && warnings == 0);
     check("its name leads to nothing, and the location to the empty place", find(&list, "overrosa:factory") == 0 && find(&list, "park") == 1 &&
                                                                                  is_near(list.items[0].width, 16.0f) && is_near(list.items[0].pos.x, 406.0f));
     stand(0, 406.0f, 88.0f);
@@ -527,7 +527,7 @@ static void test_status(void)
     int calm, wet;
 
     load("[calm]\ntype=status\nwalk_scale=0.5\n[wet]\ntype=status\nduration=2s\n"
-         "[a]\ntype=location\nposition=100, 100\nradius=10\nstatus=calm\n[b]\ntype=location\nposition=115, 100\nradius=10\nstatus=calm\nallow_weapons=no\n"
+         "[a]\ntype=location\nposition=100, 100\nradius=10\nstatus=calm\n[b]\ntype=location\nposition=115, 100\nradius=10\nstatus=calm\nallow_weapons=false\n"
          "[pool]\ntype=location\nposition=300, 100\nradius=10\nstatus=wet\n");
     calm = status_find("act", "calm");
     wet = status_find("act", "wet");
@@ -570,7 +570,7 @@ static void test_starts(void)
 
     load("[plain]\ntype=spawn_point\nposition=1, 1\n");
     check("the start of the game", !spawn_start(&pos, &heading));
-    load("[game]\ntype=patch\npatch=overrosa:world_start\nplayer_start=no\n[square]\ntype=spawn_point\nposition=100, 30, 200\nheading=90\nplayer_start=yes\n");
+    load("[game]\ntype=patch\npatch=overrosa:world_start\nplayer_start=false\n[square]\ntype=spawn_point\nposition=100, 30, 200\nheading=90\nplayer_start=true\n");
     check("a start of a mod", spawn_start(&pos, &heading) && is_near(pos.x, 100.0f) && is_near(pos.y, 30.0f + SPAWN_HIP) && is_near(heading, 1.5708f));
     sr_humans[0].pos = pos;
     check("a player comes in when the place is taken", spawn_start(&pos, &heading) && is_near(pos.x, 100.0f));
@@ -599,7 +599,7 @@ static void test_placements(void)
 
     load("[soda]\ntype=item\n" THING "[box]\ntype=item\nmass=1\nsize=0.5,0.5,0.5\ncontainer.slots=2\n[crate]\ntype=prop\nmass=30\nsize=1, 1, 1\nmodel=overrosa:key\n"
          "[drink]\ntype=placement\nentity=soda\nlocation=diner.counter\nrespawn_time=2s\nmax_count=2\n"
-         "[safe]\ntype=placement\nentity=box\nposition=100, 100\nlocked=yes\n[crates]\ntype=placement\nentity=crate\nposition=200, 24, 200\nlocked=yes\nrespawn_time=1s\n"
+         "[safe]\ntype=placement\nentity=box\nposition=100, 100\nlocked=true\n[crates]\ntype=placement\nentity=crate\nposition=200, 24, 200\nlocked=true\nrespawn_time=1s\n"
          "[lost]\ntype=placement\nentity=soda\nlocation=moon\n");
     check("the console tells of a thing with no place", warnings == 1 && strstr(last_warning, "[lost] location: no such place on this map, nothing appears") != NULL);
     warnings = 0;
@@ -785,7 +785,7 @@ static void test_team_client(void)
 {
     float x, z;
 
-    build_city("[police]\n" TEAM "base=factory\nshares=no\n[taxi]\n" TEAM "base=yard\n" YARD);
+    build_city("[police]\n" TEAM "base=factory\nshares=false\n[taxi]\n" TEAM "base=yard\n" YARD);
     TEAM_STOCK(9)->price_int = 100;
     team_told_count = 0;
     tell_fails = 1;
@@ -832,7 +832,7 @@ static void test_teams(void)
     check("the name of a company", strcmp(team_title(0), "Goldmen Inc") == 0 && strcmp(team_title(TEAM_NONE), sr_data_teamname[TEAM_NONE]) == 0);
 
     team = TEAM_FIRST_NEW;
-    build_city("[police]\n" TEAM "title=The Police\ncolor=0, 0, 1\nbase=factory\nshares=no\n");
+    build_city("[police]\n" TEAM "title=The Police\ncolor=0, 0, 1\nbase=factory\nshares=false\n");
     check("a team in a building of the map", team_end() == team + 1 && team_in_play(team) && base_of(team)->x == 400.0f && warnings == 0);
     check("the title, the color, no shares", strcmp(team_title(team), "The Police") == 0 && team_color(team)[2] == 1.0f && !team_has_shares(team));
     check("the players join in the base", ((const vec3 *)TEAM_FIELD(team0_safe_min, team))->x == 400.0f);
@@ -981,8 +981,8 @@ static void test_missions(void)
     mission_ticks(12);
     check("a lost item ends the mission", !has_mission("b", 0) && messages == 1 && strcmp(last_text, "Lost") == 0);
 
-    mission_city("[soda]\ntype=item\n" THING "[deal]\n" MISSION "objective=trade\nitems=soda\nrole.seller.has_item=yes\nrole.buyer.reward=1000\nrole.buyer.money=600\n"
-                 "[swap]\n" MISSION "objective=trade\nitems=soda\nreward=100\nrole.x.has_item=yes\nrole.y.has_item=yes\n");
+    mission_city("[soda]\ntype=item\n" THING "[deal]\n" MISSION "objective=trade\nitems=soda\nrole.seller.has_item=true\nrole.buyer.reward=1000\nrole.buyer.money=600\n"
+                 "[swap]\n" MISSION "objective=trade\nitems=soda\nreward=100\nrole.x.has_item=true\nrole.y.has_item=true\n");
     check("a trade", mission_mods_start("act", "deal", 0) && TEAM_STOCK(1)->stake == 600 && mission_mods_spent(1) == 0);
     TEAM_STOCK(1)->stake = 100;
     check("the money that is spent", mission_mods_spent(1) == 500);
@@ -996,7 +996,7 @@ static void test_missions(void)
     item = first_item("soda");
     check("each team wants the item of the other", !mission_mods_bank(0, item) && mission_mods_bank(1, item) && has_mission("swap", 0) && !has_mission("swap", 1));
 
-    mission_city("[t]\n" MISSION "scope=player\ntitle=T\ndescription=D\nobjective.x.description=X\nobjective.y.goal=2\nobjective.z.optional=yes\nrepeat=2\ncooldown=1s\n"
+    mission_city("[t]\n" MISSION "scope=player\ntitle=T\ndescription=D\nobjective.x.description=X\nobjective.y.goal=2\nobjective.z.optional=true\nrepeat=2\ncooldown=1s\n"
                  "complete_action=next\n[next]\ntype=action\naction=start_mission\nmission=e\n"
                  "[e]\n" MISSION "scope=player\nobjective=enter\ntitle=E\ndescription=D\nlocation=here\ntime_limit=2s\nfail_action=pay\n[pay]\ntype=action\naction=money\namount=7\n" SPOTS);
     check("a mission of a player", begin("t", 0) && has_mission("t", 0) && !has_mission("t", 1) && begin("t", 1));
@@ -1018,8 +1018,8 @@ static void test_missions(void)
     check("a player in the place", did_mission("e", 0));
 
     mission_city("[h]\n" MISSION "scope=player\ntitle=H\nobjective.plan.description=X\nobjective.cash.description=Y\nobjective.cash.goal=2\nobjective.cash.requires=plan\n"
-                 "objective.trap.description=Z\nobjective.trap.goal=3\nobjective.trap.hidden=yes\nobjective.trap.hidden_text=???\nobjective.foot.description=W\n"
-                 "objective.foot.condition=on_foot\nobjective.foot.requires=cash\nobjective.foot.optional=yes\n"
+                 "objective.trap.description=Z\nobjective.trap.goal=3\nobjective.trap.hidden=true\nobjective.trap.hidden_text=???\nobjective.foot.description=W\n"
+                 "objective.foot.condition=on_foot\nobjective.foot.requires=cash\nobjective.foot.optional=true\n"
                  "[show]\ntype=action\naction=show_objective\nmission=h\nobjective=trap\n");
     check("a mission with hidden objectives", begin("h", 0));
     check("an objective that waits for another one", !mission_mods_add("act", "h", "cash", 0, 1) && !mission_mods_complete_objective("act", "h", "cash", 0));
@@ -1081,7 +1081,7 @@ int main(void)
     _mkdir("overrosa/mods");
     _mkdir("overrosa/mods/act");
     _mkdir("overrosa/mods/act/content");
-    write_file("overrosa/mods/act/mod.ini", "id=act\nname=Places\nversion=1\nformat=2\nrequired=yes\n");
+    write_file("overrosa/mods/act/mod.ini", "id=act\nname=Places\nversion=1\nformat=2\nrequired=true\n");
     setupobjecttypes();
     setupbullettypes();
     setupitemtypes();

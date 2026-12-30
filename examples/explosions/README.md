@@ -48,7 +48,7 @@ An explosion is a list of layers. `sub_effects` starts them, and `delay` lets th
 | Ring | `model=overrosa.lib:ring`, `facing=up`, a `size` that grows and an `alpha` that goes to 0 |
 | Fire | `shape=sphere`, `speed` away from the middle, a high `drag`, and a `color` from white over orange to dark. Two or three bursts, one after the other and not at the same place, look better than one |
 | Jets | A few parts with `gravity` and a `trail_effect`. They break the round outline |
-| Smoke | A later `delay`, a `velocity` that goes up, a `size` that grows and stops, and an `alpha` that ends at 0. Give all balls the same `lifetime`, and the cloud goes away as one mass. `cast_shadow=yes` puts it in the scene |
+| Smoke | A later `delay`, a `velocity` that goes up, a `size` that grows and stops, and an `alpha` that ends at 0. Give all balls the same `lifetime`, and the cloud goes away as one mass. `cast_shadow=true` puts it in the scene |
 | Dust | `shape=disc` and a high `speed`, so it runs along the ground |
 | Pieces | A `model` with `gravity`. It bounces on the ground |
 | Mushroom | `shape=sphere`, `velocity` up, and `vortex`. The parts roll around a ring, as the cap of a mushroom cloud. `speed` lets the ring grow |
@@ -66,7 +66,7 @@ Give each layer of the ground `condition=height<3m`. Then the same effect is rig
 | --- | --- |
 | Low poly | `model` with two or three uneven shapes, `shading=cartoon` for fire, `shading=smooth` for smoke. One round shape for all parts looks like a copy |
 | Cartoon | `shading=cartoon`, `outline`, `outline_color`, a `size` that grows fast |
-| Realistic | `texture` with `frames`, `frame_blend=yes`, `soft_edge`, `glow=no`, `shading=smooth` for smoke |
+| Realistic | `texture` with `frames`, `frame_blend=true`, `soft_edge`, `glow=false`, `shading=smooth` for smoke |
 
 ## The forms of a value
 

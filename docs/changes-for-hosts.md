@@ -17,6 +17,14 @@ This file is for the people who take the host module of OverRosa into a server (
 
 ## Changes
 
+### Sounds, the menus, and true and false (2026-12-30)
+
+- **Every key that was `yes` or `no` is now `true` or `false`**: in `mod.ini`, in the records, in the options of a mod and in `host.ini` (`allow_unsafe_limits=true`). The old words are an error that names the new ones. A server must change its files and its own tools at the same time as the update. `container.nesting` has the words `all`, `empty` and `none`.
+- The new types `type=sound` (`sound_records.c`, `sound_catalog.c`) and `type=ui` (`ui_records.c`) are in the records file. Only a client uses them. `mod_inputs.c` reads `<key>_by_<input>`.
+- `EffectCatalog` has the sounds too, in `sounds`. `effect_catalog_resolve` finds an effect or a sound, so `host_effect` plays a sound by its name. Its number in packet 0x53 starts at `SOUND_WIRE_MODS` (0x8000). The bytes of the packet do not change.
+- `sub_effects` and `random_effects` take up to 16 names.
+- `overrosa.lib` has sounds for its explosions, about 4 MB, and the file `CREDITS.txt`. Keep that file with the library: the licenses ask for it.
+
 ### The types of explosions, and the keys of a blast (2026-12-30)
 
 - `action=blast` and `action=damage` have the new keys `push.vehicle` and `ragdoll_time`. `action=blast` also has `push_up.vehicle`, `falloff` and `wave_speed`. A blast needs one of `damage`, `push`, `push_up` and `ragdoll_time`.
@@ -32,7 +40,7 @@ This file is for the people who take the host module of OverRosa into a server (
 
 ### The library of OverRosa (2026-12-30)
 
-- `mod.ini` has the new key `library=yes`. Such a mod loads only when another mod names it in `requires` or `optional`. `mod_package_order` leaves it out with no message when no mod needs it, so it is not in the catalog and not in the offer. `ModPackage`, `ModManifest` and `HostChoices` have new fields for it.
+- `mod.ini` has the new key `library=true`. Such a mod loads only when another mod names it in `requires` or `optional`. `mod_package_order` leaves it out with no message when no mod needs it, so it is not in the catalog and not in the offer. `ModPackage`, `ModManifest` and `HostChoices` have new fields for it.
 - The first library is `overrosa.lib` (the folder `library/overrosa.lib`). It has the low poly explosion and its shapes. The packages of the server, of the client and of the SDK have it. A server must have the folder in its mods folder, or a mod with `requires=overrosa.lib 1.0` stays out.
 - The effects `overrosa:explosion` and `overrosa:explosion_*` and the models `overrosa:ball`, `overrosa:ring`, `overrosa:splat` and `overrosa:streaks` are gone. They were in no release. Write `overrosa.lib:explosion`, `overrosa.lib:ball` and so on. The game has only the effects of the original game, and `EFFECT_GAME_COUNT` and `BASE_RECORDS_FIRST` are gone.
 - `model` of `type=effect` takes a list of 1 to 8 names (`EFFECT_MODEL_MAX`). Each part takes one of them by chance. The new kind of key is `MOD_KEY_FILES`, and `EffectRecord.model` is a list that `mod_list_next` reads.
@@ -130,13 +138,13 @@ What the server must do: take the new files, add them to the build, and call `pr
 
 ### A mod can go past the limits of play (2026-12-26)
 
-- **New field `HostConfig.allow_unsafe_limits`** (0 or 1). A mod with `unsafe_limits=yes` in its `mod.ini` loads only when the field is 1. With 0 the mod stays out, with an issue. `src/server/overrosa_server.c` reads the key `allow_unsafe_limits` of `host.ini`.
-- `ModPackage.unsafe_limits` has the choice of the mod. The records file has the line `unsafe_limits=yes` in each record that such a mod writes, changes or gives to a child. The client reads it, so both sides open the same limits.
+- **New field `HostConfig.allow_unsafe_limits`** (0 or 1). A mod with `unsafe_limits=true` in its `mod.ini` loads only when the field is 1. With 0 the mod stays out, with an issue. `src/server/overrosa_server.c` reads the key `allow_unsafe_limits` of `host.ini`.
+- `ModPackage.unsafe_limits` has the choice of the mod. The records file has the line `unsafe_limits=true` in each record that such a mod writes, changes or gives to a child. The client reads it, so both sides open the same limits.
 - `HostChoices.allow_unsafe_limits`, the flag `MOD_KEY_PLAY`, `mod_key_open`, `ModTable.unsafe_at` and the field `unsafe` of the entries of the item and bullet catalogs are new.
 - The catalog has a warning for each value past its limit.
 - The limits of `gun.recoil`, `gun.recoil_up`, `gun.recoil_side`, and of `push` and `mass` of a bullet are higher. The game cuts the speed that a hit or a shot gives, so a large number is safe. A game server needs `gun_rules.c`, `item_logic.c`, `bullet_sim.c`, `item_mods.c` and `actions.c` for the cut.
 
-What the server must do: take the new files. Give the owner a setting for `allow_unsafe_limits`, with the default `no`. A tool that checks the keys of `mod.ini` must know `unsafe_limits`.
+What the server must do: take the new files. Give the owner a setting for `allow_unsafe_limits`, with the default `false`. A tool that checks the keys of `mod.ini` must know `unsafe_limits`.
 
 ### The phone, the key and the money (2026-12-27)
 
@@ -178,7 +186,7 @@ What the server must do: take the new files. Give the owner a setting for `allow
 - New keys of `gun.` and of `type=bullet`, and the family `mount.<name>`. The lists `mod_part_gun` and the rows of `bullet_records.c` have them. `ItemRecord` and `BulletRecord` are larger. No packet and no function of the host changes.
 - `point.magazine` is now `mount.magazine`. `gun.spread` is now a part of the way of the bullet and not a speed: divide the old value by the speed of the bullet in meters for each tick.
 - `overrosa:fire_rifle`, `overrosa:fire_smg` and `overrosa:fire_magnum` are new names of effects.
-- `gun.show_ammo`, `gun.loaded_text` and `gun.empty_text` set what the display shows for a gun. No packet changes. With `gun.show_ammo=yes` the high 8 bits of an item in `Player.hud_inventory` are the rounds plus one, and only a wide peer gets them: see `write_hud_inventory` in `src/net/server.c`. Any other peer gets the value of the game.
+- `gun.show_ammo`, `gun.loaded_text` and `gun.empty_text` set what the display shows for a gun. No packet changes. With `gun.show_ammo=true` the high 8 bits of an item in `Player.hud_inventory` are the rounds plus one, and only a wide peer gets them: see `write_hud_inventory` in `src/net/server.c`. Any other peer gets the value of the game.
 - A game server that simulates the shots needs `src/game/gun_rules.c` and the changes in `item_logic.c`, `human_items.c`, `items.c`, `bullets.c`, `bullet_sim.c`, `item_mods.c`, `player.c`, `player_ai.c` and `src/net/server.c`. A server with the old files offers the mod, and each gun shoots as a gun with none of the new keys.
 
 ### One records file for all the mods (2026-12-25)
@@ -202,7 +210,7 @@ What the server must do: take the new files, remove `host_sources`, and use the 
 - `host_catalog_scan_deep` takes a `HostChoices` (the overrides and the values) in place of two arguments. `host_scan` hides this change.
 - A new value changes the records, so `host_catalog_world_hash` changes when a client can see it. Keep the old mods and ask for a restart, as for a change of the map.
 
-What the server must do: take the new files. To show the options, read `HostMod.options`, keep the choice of the owner in the store of the plugin settings, and give the list at each scan. `kind` maps to the types of a setting: bool is flag, int is int, number is float, text is text and choice is choice. A bool has the value `yes` or `no`, and a flag has `1` or `0`.
+What the server must do: take the new files. To show the options, read `HostMod.options`, keep the choice of the owner in the store of the plugin settings, and give the list at each scan. `kind` maps to the types of a setting: bool is flag, int is int, number is float, text is text and choice is choice. A bool has the value `true` or `false`, and a flag has `1` or `0`.
 
 ### The things of the game can change (2026-12-25)
 
@@ -228,7 +236,7 @@ What the tools of the Workshop must change when they take this version. The mods
 
 - `build_mod.ps1` refuses a key that is there twice in the file. Two sections `[option.a]` and `[option.b]` both have `title`, so the check must be for each section.
 - `build_mod.ps1` needs `min_api`, which `mod.ini` does not have since format 2. Its list of slots has no `content/*.ini` and no `.dds`.
-- The launcher reads `required=1`, and a mod has `required=yes`. Its reader of keys must stop at the first section, or the `description` of an option becomes the one of the mod.
+- The launcher reads `required=1`, and a mod has `required=true`. Its reader of keys must stop at the first section, or the `description` of an option becomes the one of the mod.
 - `conflicts` and the options are refused for a mod today. A plugin setting and an option of a mod have the same types and limits, so one page can show both.
 - A bundle keeps its form: a folder `plugin/` and a folder `mod/`, each with its own manifest. A plugin names a thing of its mod as `<mod id>:<name>`.
 
@@ -238,7 +246,7 @@ What the tools of the Workshop must change when they take this version. The mods
 - New files in `src/common`, each a `.c` and a `.h` file: `mod_names`, `mod_keys`, `mod_records`, `mod_parts`, `bullet_records` and `bullet_catalog`. `mod_types.c` is new too, with no header of its own. Removed: `content_file.c` and `content_file.h`.
 - `ItemSource` and `ItemReadFn` are now `ModSource` and `ModReadFn` (`mod_records.h`). `host_sources(catalog, root, &sources)` replaces `host_sources_add`, and the caller frees the list.
 - The checks of a file of records are `mod_records_check`, and the text that a client gets comes from `mod_records_shared`. They replace `content_check` and the functions of `item_records.c`. `mod_records_shared` cuts out the keys of the server (`price`, `shop`, `traffic`) and the sections that the server refuses.
-- `mod.ini` needs `format=2` (`MOD_FORMAT`), and `required` is `yes` or `no`. `min_api` is gone: `ModManifest` has `format` in its place, and `mod_manifest_problem` gives the text of a wrong value. The host finds the API that a mod needs from its files, and `HostMod.min_api` still holds it.
+- `mod.ini` needs `format=2` (`MOD_FORMAT`), and `required` is `true` or `false`. `min_api` is gone: `ModManifest` has `format` in its place, and `mod_manifest_problem` gives the text of a wrong value. The host finds the API that a mod needs from its files, and `HostMod.min_api` still holds it.
 - The folder `items/` is gone. A record is in a file of `content/`, and every section needs `type=item`, `bullet`, `vehicle`, `body` or `effect`.
 - In the offer request, the member `"items"` of `"kinds"` is now `"content"`. `ASSET_API` is 3, and a mod with a file of records needs a client of API 3.
 - `shop` is a list of labels: `overrosa:guns`, `overrosa:cars`, `overrosa:clothes` or a label of a building of a map. `building_shop_label` gives these labels. `traffic` is a weight from 0 to 100.
@@ -261,12 +269,12 @@ These change a packet, a chunk and a call that no release has, so `WIRE_API` sta
 - `HostAppearance` has the member `variants`, a text as `"clothes=jacket hair=short"`. The members `has_parts`, `parts`, `show` and `hide` are gone, and so are the items `parts_show` and `parts_hide` of the packet and `wire_appearance_shown`. A name that the body does not have gives a length of 0.
 - New calls: `host_check_variants` gives the reason of a refusal, and `host_bodies` gives the catalog of the bodies with their groups, for a menu.
 - The body `WIRE_APPEARANCE_BODY_GAME` (255) gives a human the model of the game.
-- The body record has the keys `default` and `group.<name>`. The key `unworn` is gone. A body is worn by every human only with `default=yes`. Before, the first body was.
+- The body record has the keys `default` and `group.<name>`. The key `unworn` is gone. A body is worn by every human only with `default=true`. Before, the first body was.
 - `CONTENT_SKIN_PARTS` is 32 and was 8. A human shows at most 20000 vertices, and all the parts have at most 60000. The scan of the host adds an issue for a body over the limits or with a group of missing parts.
 - The chunk `HIDE` has a list of masks. A file with the chunk of before is refused: run `tools/skin_hide.py` again.
 - `body_catalog_first` and `body_mods_default_parts` are gone. Use `body_catalog_find` with the number 0, `body_catalog_default` and `body_record_default_parts`.
 
-What the server must do: copy the new files `src/host/host_bodies.c`, `host_bodies.h`, `host_sources.c` and `host_sources.h`, and build them with `src/common/body_catalog.c` and `body_records.c`. Set `variants` in place of the masks. Add `default=yes` to the body that every human must wear.
+What the server must do: copy the new files `src/host/host_bodies.c`, `host_bodies.h`, `host_sources.c` and `host_sources.h`, and build them with `src/common/body_catalog.c` and `body_records.c`. Set `variants` in place of the masks. Add `default=true` to the body that every human must wear.
 
 ### The limits of the map chunks (2026-12-22)
 
@@ -341,7 +349,7 @@ What the server must do: copy the new files, build with `SR_OVERROSA_TABLES` if 
 ## S5d: the body record (type=body)
 
 - New section type `body` in `content/<file>.ini` (`CONTENT_TYPE_BODY` in `content_file.h`). Reader: `src/common/body_records.c` and `body_catalog.c` (they need `item_catalog.h` and `content_file.c`). A host that checks `content/` files must add these two files to its build, the same as `vehicle_records.c`. `content_check` now refuses a wrong body record.
-- Keys: `model` (the name of the body files, required), `hit_mode` (`base` default, `model`, `manual`), `hit0` to `hit14` (0.05 to 0.75, only with `manual`), `default`, `group.<name>`, `first_person`, `hands`, `shoulder`, `skinning`, `scale`. The hit rule of the whole server comes from the body with `default=yes`. A server without the record is not touched.
+- Keys: `model` (the name of the body files, required), `hit_mode` (`base` default, `model`, `manual`), `hit0` to `hit14` (0.05 to 0.75, only with `manual`), `default`, `group.<name>`, `first_person`, `hands`, `shoulder`, `skinning`, `scale`. The hit rule of the whole server comes from the body with `default=true`. A server without the record is not touched.
 - New model chunk `HITS` (15 floats, 0.05 to 0.75): `media_check_csm` checks it, `CsmView` has `hits` and `have_hits`, and `media_csm_hits` reads the radii for a server that uses `hit_mode=model`. A reader that does not know the chunk skips it.
 - Base file `src/game/collide.c` (a file of the game server): the hit radii of the 15 bones are a table now, with `human_hit_radii_reset`, `human_hit_radius_set` and `human_hit_radius` in `collide.h`. With no record the radii are the ones of the base game. A server applies a record with `body_mods_reload(1)` (`src/game/body_mods.c`). The patch for SubVulpes comes from `tools/export_base_patches.py` (the group `simulation`), and `tools/svs_handoff.py` makes it and checks it.
 - `tools/pack_mod.py` accepts the folders `items/` and `content/` (it left them out before).

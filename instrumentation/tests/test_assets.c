@@ -273,9 +273,9 @@ static void test_libraries(void)
     disk_clear();
     asset_core_init(&fake_fs);
     disk_add("overrosa/mods/zz_a/mod.ini", "id=zz_a\nname=A\nversion=1\nformat=2\nrequires=zz_lib 1.0, zz_b, zz_missing\noptional=zz_extra\n");
-    disk_add("overrosa/mods/zz_lib/mod.ini", "id=zz_lib\nname=Lib\nversion=1\nformat=2\nlibrary=yes\nrequires=zz_deep, zz_lib\n");
-    disk_add("overrosa/mods/zz_deep/mod.ini", "id=zz_deep\nname=Deep\nversion=1\nformat=2\nlibrary=yes\nrequires=zz_lib\n");
-    disk_add("overrosa/mods/zz_extra/mod.ini", "id=zz_extra\nname=Extra\nversion=1\nformat=2\nlibrary=yes\n");
+    disk_add("overrosa/mods/zz_lib/mod.ini", "id=zz_lib\nname=Lib\nversion=1\nformat=2\nlibrary=true\nrequires=zz_deep, zz_lib\n");
+    disk_add("overrosa/mods/zz_deep/mod.ini", "id=zz_deep\nname=Deep\nversion=1\nformat=2\nlibrary=true\nrequires=zz_lib\n");
+    disk_add("overrosa/mods/zz_extra/mod.ini", "id=zz_extra\nname=Extra\nversion=1\nformat=2\nlibrary=true\n");
     add_mod("zz_b");
     disk_add("overrosa/mods/active.txt", "zz_a\n");
     check("libraries: they come with the mod, and another mod does not", asset_core_mods_load() == 4);

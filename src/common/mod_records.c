@@ -457,7 +457,7 @@ static int flat_mark(Flat *f, const ModLine *line)
     strcpy(text, line->text);
     value = mod_line_split(text);
     if (value != NULL && mod_name_equal(text, MOD_UNSAFE_KEY)) {
-        f->reader.unsafe = mod_yes_no(value) == 1;
+        f->reader.unsafe = mod_bool(value) == 1;
         return 1;
     }
     if (value == NULL || !mod_name_equal(text, "number"))

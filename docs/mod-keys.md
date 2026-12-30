@@ -4,7 +4,7 @@ Status: the keys for `docs/mod-design.md` (2026-12-24). The owner accepted the n
 
 How to read a table:
 
-- `0..1` in the column Value is the limit of a number. The limits are first values, and a measurement can change them. `unsafe_limits=yes` takes some of them away (section 1).
+- `0..1` in the column Value is the limit of a number. The limits are first values, and a measurement can change them. `unsafe_limits=true` takes some of them away (section 1).
 - "name" is a record of the mod, of another mod (`<mod id>:<name>`) or of the game (`overrosa:<name>`).
 - "list" is more than one value with commas.
 - A key with no default says so with **needed**.
@@ -17,7 +17,7 @@ How to read a table:
 | `name` | text, **needed** | The name that a player sees |
 | `version` | `1.0.0`, **needed** | The version of the mod |
 | `format` | `2`, **needed** | The version of the format of the files. A mod with no `format` does not load |
-| `required` | yes, no | `yes`: a player needs this mod to join |
+| `required` | true, false | `true`: a player needs this mod to join |
 | `description`, `author`, `license`, `homepage` | text | For the page of the mod |
 | `tags` | list | Words for a search |
 | `requires` | list, `demo.guns 1.2, demo.lib` | Mods that must be there, with the lowest version of each. They load first. At most 8, the form of SubVulpes |
@@ -26,15 +26,15 @@ How to read a table:
 | `after` | list of mod ids | The order only |
 | `capabilities` | list | What the scripts of the mod may use |
 | `script_api` | `1` | The version of the script API |
-| `library` | yes, no | `yes`: the mod only helps other mods. It loads when another mod names it in `requires` or `optional`. The player does not see it in the Mod Manager. The default is `no` |
-| `unsafe_limits` | yes, no | `yes`: the mod can go past the limits of play. The default is `no` |
+| `library` | true, false | `true`: the mod only helps other mods. It loads when another mod names it in `requires` or `optional`. The player does not see it in the Mod Manager. The default is `false` |
+| `unsafe_limits` | true, false | `true`: the mod can go past the limits of play. The default is `false` |
 
-`unsafe_limits=yes` is for a mod that wants a result that the game cannot promise, such as a joke gun that throws its owner out of the city.
+`unsafe_limits=true` is for a mod that wants a result that the game cannot promise, such as a joke gun that throws its owner out of the city.
 
 - It opens the limits of recoil, push, mass, damage, spread, speed, engine power and the range of an action. `docs/mod-keys-built.md` marks these keys with "open".
 - It also raises the cut of the final speed. A value can be large in both cases, and the game cuts what the thing gets:
 
-  | What gets the speed | `no` | `yes` |
+  | What gets the speed | `false` | `true` |
   | --- | --- | --- |
   | A body, from the push of an action | 100 m/s | 600000 m/s |
   | A part of a body or a gun, from a bullet or a shot | 300 m/s | 600000 m/s |
@@ -43,7 +43,7 @@ How to read a table:
 
   Above 6000 m/s the simulation of a vehicle breaks, so this limit always stays.
 - It does not open a count, a size of a text or a file, or a limit of an effect. A number that is not finite is always an error.
-- The owner of a server must agree with `allow_unsafe_limits=yes` in `overrosa/host.ini`. If not, the mod does not load. A local game needs only the key of the mod.
+- The owner of a server must agree with `allow_unsafe_limits=true` in `overrosa/host.ini`. If not, the mod does not load. A local game needs only the key of the mod.
 - The log has a warning for each value past its limit.
 
 The options of the mod are also in `mod.ini`. Each one is a section `[option.<name>]`. A mod has at most 32 options, and `mod.ini` has at most 64 KB.
@@ -68,7 +68,7 @@ The owner of a server sets the values in `overrosa/mod_options.ini`: a section `
 | `description` | text, 256 letters | A longer text for a shop or a menu |
 | `icon` | name of a texture | The picture in a shop, a menu or the HUD |
 | `parent` | name | Copies a record of the same type, but not its `title`, `price`, `shop` and `template` |
-| `template` | yes, no | A template for other records. It is not a thing of the game |
+| `template` | true, false | A template for other records. It is not a thing of the game |
 | `tags` | list | The groups of the thing |
 | `if` | condition | The section counts only when this is true: `option.in_shop`, `!option.in_shop`, `option.price>=700`, `mod.demo.guns`, `!mod.my.map`. The server decides it once, when it loads the mods |
 | `x.<name>` | text | A value for the scripts of the mod. The engine only carries it |
@@ -84,7 +84,7 @@ A patch takes each key of the thing that it changes, with `=`, `*=`, `+=` and `-
 | Key | Value | Meaning |
 | --- | --- | --- |
 | `patch` | name, `#tag`, **needed** | The thing, or the group, that changes |
-| `remove` | yes, no | Takes the thing away. A thing of the game stays. Use `shop=none` for it |
+| `remove` | true, false | Takes the thing away. A thing of the game stays. Use `shop=none` for it |
 | `if_missing` | error, skip | What to do when the thing does not exist. The default is `error` |
 
 ### `type=tag`
@@ -109,7 +109,7 @@ A patch takes each key of the thing that it changes, with `=`, `*=`, `+=` and `-
 | `hold_type` | rifle, pistol | How the hands hold it. Later: carry, case, phone, or an animation |
 | `pocket` | gun, small, none | The pocket that takes it |
 | `ammo` | 0..1000 | The rounds of a magazine, the rounds in a new gun of `gun.ammo_source=internal`, or the uses of the thing |
-| `keep_when_empty` | yes, no | The item stays with no use left. The default is no |
+| `keep_when_empty` | true, false | The item stays with no use left. The default is no |
 | `fits_in` | list of names or tags | The guns that take this magazine or attachment |
 | `fits_mount` | name of a mount | The mount that it goes on. The default is `magazine` |
 | `slot_size` | 1..64 | How many slots of a container it takes. The default is 1 |
@@ -120,7 +120,7 @@ A patch takes each key of the thing that it changes, with `=`, `*=`, `+=` and `-
 | `gravity` | -2..4 | 1 is the gravity of the game |
 | `lifetime` | time | How long it stays on the ground. 0 is always |
 | `max_per_owner`, `max_in_world` | 0..1000 | 0 is no limit. The oldest one goes away |
-| `keep_on_round_end` | yes, no | The item stays with the player after the round |
+| `keep_on_round_end` | true, false | The item stays with the player after the round |
 | `prompt` | text | The line that a player sees near the item or with it in the hands |
 | `crosshair` | name of a texture, none | The mark on the screen |
 | `camera` | name | The camera while the player holds it |
@@ -140,7 +140,7 @@ A patch takes each key of the thing that it changes, with `=`, `*=`, `+=` and `-
 | `health` | 1..1000000 | The damage before `destroy` |
 | `impact_damage_scale` | 0..10 | How much a crash hurts it |
 | `max_per_owner`, `max_in_world` | 0..1000 | As in an item |
-| `keep_on_round_end` | yes, no | The vehicle stays with the owner after the round |
+| `keep_on_round_end` | true, false | The vehicle stays with the owner after the round |
 | `camera` | name | The camera of the driver |
 | `axle_front`, `axle_rear`, `axle_width`, `wheelbase` | m | The places of the wheels |
 | `p<n>`, `b<n>`, `f<n>`, `t<n>`, `w<n>`, `s<n>`, `frame`, `state` | numbers | The shape of a custom body |
@@ -152,10 +152,10 @@ A thing of the world that is no vehicle and no item: a crate, a table, a door, a
 | Key | Value | Meaning |
 | --- | --- | --- |
 | `title` | text | The name that a player sees |
-| `mass` | kg, 0.1..20000, **needed** without `static=yes` | The weight |
+| `mass` | kg, 0.1..20000, **needed** without `static=true` | The weight |
 | `size` | 3 numbers, 0.1..32 m, **needed** | The box: width, height, length |
 | `model`, `texture`, `material` | name | The look, and the material for sounds and grip. Without a model the players see the box |
-| `static` | yes, no | It never moves |
+| `static` | true, false | It never moves |
 | `health` | 1..1000000 | The damage before `destroy`. Without the key it does not break. A shot takes as much as from a vehicle: about 3 points for the M-16 |
 | `prompt` | text | The line that a player sees near it. `{use_key}` becomes the use key of the player |
 | `open_prompt`, `close_prompt` | text | The line of a door or a container that is closed (`open_prompt`) or open (`close_prompt`). The default is `prompt`, or else a line of the game such as `Press {use_key} to open door` |
@@ -164,7 +164,7 @@ A thing of the world that is no vehicle and no item: a crate, a table, a door, a
 | `price`, `shop` | as an item | The sale. A prop is in the car market of its label |
 | `lifetime`, `max_per_owner`, `max_in_world` | as an item | The limits |
 | `bounce`, `friction`, `gravity` | as an item | The physics |
-| `keep_on_round_end` | yes, no | The prop stays after the round |
+| `keep_on_round_end` | true, false | The prop stays after the round |
 
 ### `type=body`
 
@@ -174,7 +174,7 @@ A thing of the world that is no vehicle and no item: a crate, a table, a door, a
 | `texture` | name | The picture |
 | `applies_to` | human, item, prop | What the body is for |
 | `group.<name>` | list | A group of parts with its variants |
-| `default` | yes, no | Each human that gets no other body has this one |
+| `default` | true, false | Each human that gets no other body has this one |
 | `first_person` | list of parts | What the player sees of the own body |
 | `hands` | follow, fit, none | How the hands go to an item |
 | `hit_mode` | base, model, manual | Where the hit spheres come from |
@@ -232,9 +232,9 @@ A change of a player for some time: a poison, a burn, an adrenaline or a slower 
 | `damage_scale`, `damage_scale.<part>` | 0..10 | The damage that the player receives. A part is `head`, `torso`, `arm` or `leg`, and its key counts in place of `damage_scale`. It does not change the bleeding |
 | `tick_delay` | time | The time between two events `tick`. The default is 1 s |
 | `screen_color` | 4 numbers, 0..1 | A color over the screen: red, green, blue, alpha |
-| `keep_on_death` | yes, no | The player keeps it after a death |
-| `keep_on_round_end` | yes, no | The player keeps it in the next round. The time stops until the player has a new body |
-| `keep_on_disconnect` | yes, no | A player that leaves and comes back with no body keeps it. The time stops while the player has no body |
+| `keep_on_death` | true, false | The player keeps it after a death |
+| `keep_on_round_end` | true, false | The player keeps it in the next round. The time stops until the player has a new body |
+| `keep_on_disconnect` | true, false | A player that leaves and comes back with no body keeps it. The time stops while the player has no body |
 
 A player has up to 256 statuses. With 256, the next one does not start, and the console of the server says it. The scales of all of them multiply, up to 10. All the mods together have up to 8192 records with `type=status`.
 
@@ -249,7 +249,7 @@ Section 5 of `docs/mod-design.md` has the rules. These keys work with each actio
 | `target` | user, self, other, aim, owner, owned, nearby, team, all | Who or what it changes |
 | `condition` | condition | The action fails when this is not true |
 | `price` | 0..1000000 | The money that it takes |
-| `consume` | yes, no | It takes one use of the item. With no use left the item goes away |
+| `consume` | true, false | It takes one use of the item. With no use left the item goes away |
 | `cooldown` | time | The time before the same user can run it again |
 | `chance` | 0..1 | The chance that the action happens. The default is 1 |
 | `repeat_count` | 1..1000 | How many times the action runs. The default is 1 |
@@ -297,7 +297,7 @@ Section 5 of `docs/mod-design.md` has the rules. These keys work with each actio
 | Key | Value | Meaning |
 | --- | --- | --- |
 | `amount` | number | Health, money or uses |
-| `stop_bleeding`, `revive` | yes, no | More that a heal does |
+| `stop_bleeding`, `revive` | true, false | More that a heal does |
 | `damage`, `damage.<part>` | 0..10000 | Points of health |
 | `bleed_chance` | 0..1 | The chance that the target bleeds |
 | `stun` | 0..100 | As in a bullet |
@@ -343,7 +343,7 @@ Section 5 of `docs/mod-design.md` has the rules. These keys work with each actio
 | `min`, `max` | number | The limits |
 | `scope` | player, team, mode, server | Who has a value of its own |
 | `visible_to` | none, player, team, all | The clients that get it. The default is `none` |
-| `save` | no, round, account, server | How long it stays |
+| `save` | none, round, account, server | How long it stays |
 
 ### `type=effect`
 
@@ -352,7 +352,7 @@ Section 5 of `docs/mod-design.md` has the rules. These keys work with each actio
 | `condition` | condition | The effect plays only when this is true: `material=metal`, `first_person` |
 | `delay` | time or range, up to 1h | The time before the start |
 | `attach_point` | name of a point, or 3 numbers | Where it starts |
-| `follow` | yes, no | It moves with the thing |
+| `follow` | true, false | It moves with the thing |
 | `scale` | 0.01..100 | The size of the whole effect, with its `sub_effects` |
 | `time_scale` | 0.01..100 | How fast the whole effect runs, with its `sub_effects`: 0.5 is slow motion, 2 is two times as fast |
 | `condition` | condition | The effect plays only when this is true. It has one value: `height`, the distance to the ground, such as `height<3m` |
@@ -363,19 +363,19 @@ Section 5 of `docs/mod-design.md` has the rules. These keys work with each actio
 | `model` | list | A piece that flies and stays on the ground. With 2 to 8 names each piece takes one of them by chance |
 | `count` | 0..64 | How many start at the same time |
 | `rate` | 0.01..1000 | How many start in each second |
-| `loop` | yes, no | Runs until the source stops it |
+| `loop` | true, false | Runs until the source stops it |
 | `duration` | time, up to 1h | How long `rate` runs with no loop |
 | `lifetime` | time or range, up to 1h | How long each part stays |
 | `size` | m, 0..1024, over the life | The largest side: `0 > 2m..3m > 0` |
 | `color` | color, over the life | `#FFF6D0 > #FF7A1E > #3C3430`, or `1, 0.5, 0` |
 | `alpha` | 0..1, over the life | 0 shows nothing. `1 > 0` goes away slowly |
-| `glow` | yes, no | It gives light to the picture. Black then shows nothing |
+| `glow` | true, false | It gives light to the picture. Black then shows nothing |
 | `shading` | none, smooth, cartoon, flat | The light of the world on it. `cartoon` has a few steps. `flat` gives a whole picture one light, by its side of the cloud |
 | `outline`, `outline_color` | m, color | A line around it |
 | `soft_edge` | m, 0..16 | How far from a wall it starts to go away |
 | `facing` | camera, velocity, surface, up | The direction of the part. `surface` lies flat on the ground or on a wall |
 | `stretch` | seconds, 0..10 | Makes it longer with its speed |
-| `frames`, `frame_rate`, `frame_blend` | columns, rows, 0.1..60, yes, no | A texture with more than one picture |
+| `frames`, `frame_rate`, `frame_blend` | columns, rows, 0.1..60, true, false | A texture with more than one picture |
 | `shape` | point, box, sphere, disc | Where the parts start. `line` and `beam` come later |
 | `shape_size` | m, one or 3 lengths | The size of the shape |
 | `velocity` | 3 speeds | The speed at the start |
@@ -391,7 +391,7 @@ Section 5 of `docs/mod-design.md` has the rules. These keys work with each actio
 | `bounce`, `friction` | 0..1 | The physics of a part that bounces |
 | `light` | 0..4, range or curve | The light that it gives to the ground, the walls and the things around |
 | `light_color`, `light_range` | colors, m | The color and the range of the light |
-| `cast_shadow` | yes, no | A part has a shadow in the sun |
+| `cast_shadow` | true, false | A part has a shadow in the sun |
 | `shake`, `shake_range` | 0..4, m | The camera shakes near it. 1 is strong, and above 1 is too much on purpose |
 | `shake_duration` | time, 0.5 s | How long the camera shakes. The shake gets weaker until the end |
 | `shake_frequency` | 0.1..60, 20 | How many times in a second the camera changes its direction. A low number is slow and heavy |
@@ -402,27 +402,49 @@ Section 5 of `docs/mod-design.md` has the rules. These keys work with each actio
 | `end_effect` | effect | Starts at the end of the life |
 | `land_effect` | effect | Starts when a part hits the world |
 | `stop_effect` | effect | Starts when a loop stops |
-| `map.<key>` | input, 2 numbers, 2 numbers | Links a key to an input: `map.sound_pitch=rpm, 0, 6000, 0.5, 2` |
+| `<key>_by_<input>` | pairs `input:result` | Not built for effects. A key follows an input: `size_by_speed=0:1, 20m/s:3`. `type=sound` has it |
 
 A range is `low..high`, and each part gets a value between the two. A value over the life is a list of 1 to 8 values with `>` between them.
 A mark that stays (a decal) is `facing=surface` with a long `lifetime`.
 
-The inputs of `condition` and `map` in an effect are `material`, `speed`, `rpm`, `slip`, `health`, `ammo`, `distance`, `first_person`, `inside` and `power`.
+The inputs of `condition` and of `<key>_by_<input>` in an effect are `material`, `speed`, `rpm`, `slip`, `health`, `ammo`, `distance`, `first_person`, `inside` and `power`.
 
 ### `type=sound`
 
+A sound goes where an effect goes: in `<event>_effect`, in `sub_effects`, in `effect` of an action. The key `sound` of an effect takes a sound or a file.
+
 | Key | Value | Meaning |
 | --- | --- | --- |
-| `file` | list, up to 8, **needed** | One of these plays. A name has no `.wav` |
-| `volume` | 0..4 | The volume |
+| `file` | list, up to 16, **needed** | One of these plays, and never the same one two times in a row. A name has no `.wav` |
+| `volume` | 0..4 | 1 is the file as it is. Above 1 is louder |
 | `pitch` | 0.25..4, `0.95..1.05` | The pitch, also a random one |
-| `loop` | yes, no | It starts again at the end |
-| `min_distance` | m, 0.25..64 | Where it starts to fade |
-| `max_distance` | m, 1..512 | Where it ends |
-| `max_instances` | 1..8 | How many copies play at the same time |
-| `priority` | 0..3 | What goes first when there are too many |
-| `category` | world, voice, music, ui | The volume slider that it uses |
-| `positional` | yes, no | `no` plays it in the head of the player, with no direction |
+| `min_distance` | up to 1024 m | Up to here it has its full volume. The default is 10 m |
+| `max_distance` | up to 8192 m | From here on nobody hears it. The default is 512 m |
+| `volume_by_distance` | `0m:1, 150m:0` | The volume at each distance, in place of `min_distance`. The last distance is then the `max_distance` |
+| `pitch_by_distance` | `0m:1, 500m:0.7` | The same for the pitch |
+| `max_instances` | 1..32 | How many copies play at the same time. A louder copy takes the place of the quietest one. The default is 8 |
+| `priority` | low, normal, high | Which sound stays when there are too many |
+| `category` | world, ambient, ui, music, voice | The kind. `music` gets its own slider in part 3 |
+| `positional` | true, false | `false` plays it in the head of the player, with no direction and no distance |
+| `speed_of_sound` | 0 or `343m/s` | A far player hears it later. The default is 0: at once |
+| `condition` | condition | Only when it is true for the player who hears it: `health<20`, `in_vehicle` |
+| `fade_in`, `fade_out` | time | Not built (part 2) |
+| `interval` | time, `10s..30s` | Not built (part 2). The pause between two plays of a sound of `loop.` |
+| `occlusion` | 0..1 | Not built (part 4). How much a wall takes away |
+
+`<key>_by_<input>` is a list of pairs `input:result`, from the lowest input to the highest, at most 8. Between two pairs the value goes in a straight line. Before the first one and after the last one it stays. The only input now is `distance`. Part 2 adds `rpm` and `speed`, and the effects then take the same form: `size_by_speed`.
+
+### `type=ui`
+
+The sounds of the menus of the game. The game has none of its own. Each key takes an effect or a sound, and only the sound of the effect plays. When more than one mod has a key, the last one wins.
+
+| Key | When it plays |
+| --- | --- |
+| `click_effect` | The player presses a button |
+| `hover_effect` | The mouse goes over a button |
+| `open_effect`, `close_effect` | A menu opens or closes in the game |
+| `page_effect` | A list shows another page |
+| `message_effect` | A new line shows in the chat |
 
 ### `type=material`
 
@@ -479,7 +501,7 @@ The inputs of `condition` and `map` in an effect are `material`, `speed`, `rpm`,
 | `clip` | name, **needed** | The clip in the file |
 | `applies_to` | human, item, prop, vehicle | What moves |
 | `mask` | full, arms, torso, head, legs | The part of the human that moves |
-| `loop` | yes, no | It starts again at the end |
+| `loop` | true, false | It starts again at the end |
 | `speed_scale` | 0.1..4 | 1 is the speed of the file |
 | `blend_in`, `blend_out` | time, up to 1s | The change from and to the other pose |
 | `mark.<name>.effect`, `mark.<name>.action` | effect, action | What happens at a mark of the clip |
@@ -491,7 +513,7 @@ The inputs of `condition` and `map` in an effect are `material`, `speed`, `rpm`,
 | `cell` | x, z, **needed** | The place on the grid |
 | `height` | m, only 0 today | The height above the ground |
 | `relative_to` | ground, map | Where the height starts |
-| `traffic_lights` | yes, no | Lights or no lights |
+| `traffic_lights` | true, false | Lights or no lights |
 | `green_time`, `yellow_time`, `offset_time` | time | The cycle of the lights |
 
 ### `type=street`
@@ -547,7 +569,7 @@ A thing that stands on the map. A new round puts one at each place of the locati
 | `entity` | item, vehicle or prop, **needed** | The thing that stands here. An npc is not built |
 | `location`, `position`, `heading` | a place | Where |
 | `color` | black, red, blue, gray, white, gold | The paint of a vehicle |
-| `locked` | yes, no | The door, the chest or the container starts locked. A vehicle has no lock |
+| `locked` | true, false | The door, the chest or the container starts locked. A vehicle has no lock |
 | `respawn_time` | time | How long after the thing is gone a new one comes. With no key it comes back with a new round |
 | `max_count` | 1..100 | How many things from one place can be in the world. The default is 1. Above 1 a new one also comes when a player took the last one away |
 
@@ -558,7 +580,7 @@ A thing that stands on the map. A new round puts one at each place of the locati
 | `location`, `position`, `heading` | a place | Where |
 | `radius` | m, 0..64 | Any free place in the circle |
 | `weight` | 1..1000 | How often the game takes it, next to the other ones |
-| `player_start` | yes, no | A new player of the world mode can start here |
+| `player_start` | true, false | A new player of the world mode can start here |
 | `team` | name | Not built. The team that uses it |
 
 ### `type=location`
@@ -574,12 +596,12 @@ A place of the map with a name. It gives rules to the place, and it can put a bu
 | `triggered_by` | human, driver, vehicle, item, all | What starts its events. The default is `human`. `all` has the props too |
 | `condition` | condition | The location counts only for a player with this true |
 | `status` | name of a status | A player inside has it. A status with a `duration` runs out after the player leaves, and any other one ends at once |
-| `allow_weapons` | yes, no | `no`: a player inside cannot fire a gun |
+| `allow_weapons` | true, false | `false`: a player inside cannot fire a gun |
 | `enter_action`, `leave_action` | action | What runs when something comes in or goes out |
 | `enter_effect`, `leave_effect` | effect | What the players see and hear then |
 | `fluid` | name | Not built. The location is full of this fluid |
 | `sky`, `weather` | name | Not built. The look inside |
-| `marker` | yes, no | Not built. A mark on the ground |
+| `marker` | true, false | Not built. A mark on the ground |
 | `marker_color`, `marker_condition` | color, condition | Not built. The color, and who sees it |
 
 | Keys | What happens to the map |
@@ -610,7 +632,7 @@ A place of the map with a name. It gives rules to the place, and it can put a bu
 | Key | Value | Meaning |
 | --- | --- | --- |
 | `points` | list of points, **needed** | The rails |
-| `closed` | yes, no | The end goes to the start |
+| `closed` | true, false | The end goes to the start |
 | `stop.<name>` | number of a point | A station |
 | `stop_time` | time | How long a train waits |
 | `vehicle` | name | The train |
@@ -631,7 +653,7 @@ This type has no keys yet. Section 8 of the design has the plan.
 | `sell_list` | list of items and tags | What a player can sell to the shop |
 | `price.<name>` | 0..1000000 | The price in this shop |
 | `price_scale` | 0..100 | All prices of the shop, but not a price of `price.<name>` |
-| `sell_price.<name>` | 0..1000000 | What the player gets. With no key it is half of the price |
+| `sell_price.<name>` | 0..1000000 | . With no key it is half of the price |
 | `stock.<name>` | 1..9999 | How many until the next restock |
 | `restock_time` | time | When the stock is full again |
 | `buy_limit`, `buy_limit_time` | 1..100, time | How much one player can buy in that time |
@@ -657,7 +679,7 @@ A record that a mode names in `rules=` counts only in that mode. Any other recor
 | `death_tax_free` | money | The money that is safe |
 | `max_purchases`, `max_vehicles` | 0..1000 | The limits of one player |
 | `share_price` | 10..499 | The price at the start |
-| `respawn` | yes, no | A dead player comes back |
+| `respawn` | true, false | A dead player comes back |
 | `respawn_time`, `corpse_time`, `item_lifetime` | time | How long the game waits |
 | `spawn_protection` | time | No damage after a spawn |
 | `death_drop` | none, first, all | The items that a dead player loses |
@@ -672,7 +694,7 @@ A record that a mode names in `rules=` counts only in that mode. Any other recor
 | `whisper_range`, `chat_range`, `yell_range`, `voice_range` | m, 1..1024 | How far a player hears a text or a voice |
 | `name_range` | m, 0 is never | How far a player sees a name |
 | `spectate` | none, team, all | Who a dead player can watch |
-| `player_list`, `map` | yes, no | The screens that a player can open |
+| `player_list`, `map` | true, false | The screens that a player can open |
 | `cameras` | list | The cameras that a player can select |
 
 ### `type=mode`
@@ -683,7 +705,7 @@ A mode has no user, so its actions name a `target`. `win_condition` and `lose_co
 | --- | --- | --- |
 | `teams` | list of teams | Who plays |
 | `rules` | name | The rules of this mode |
-| `native.<name>` | yes, no | Runs a part of the base game: `traffic`, `missions`, `economy`, `police`, `phones` |
+| `native.<name>` | true, false | Runs a part of the base game: `traffic`, `missions`, `economy`, `police`, `phones` |
 | `score.<event>` | number | The points for `kill`, `death`, `team_kill` or `win` |
 | `win_condition`, `lose_condition` | condition | The end of the mode, for the first team of `teams` |
 | `time_limit` | time | The longest time |
@@ -699,7 +721,7 @@ The keys `title`, `color`, `base`, `join_location`, `vehicle_spawn`, `player_spa
 | Key | Value | Meaning |
 | --- | --- | --- |
 | `loadout` | name | The gear at the start |
-| `bots_only` | yes, no | No player can join |
+| `bots_only` | true, false | No player can join |
 
 ### `type=mission`
 
@@ -708,7 +730,7 @@ All the keys are built ([mod-keys-built.md](mod-keys-built.md)), except `guards`
 - `objective` says what the game does by itself. A mission with no such key has its own objectives (`objective.<name>.`), and the actions `complete_objective` and `add_mission_progress` or a condition complete them. So a mission can be about anything.
 - Each objective with a description is a row of the list of the mission. The author decides: a mission can have a description, a list, or the two.
 - `objective.<name>.requires` names objectives that come first. The objective does not show or count before they are complete, so new rows appear during the mission.
-- `objective.<name>.hidden=yes` hides an objective that counts. It shows when it is complete, or when `action=show_objective` runs.
+- `objective.<name>.hidden=true` hides an objective that counts. It shows when it is complete, or when `action=show_objective` runs.
 - `objective.<name>.hidden_text` is the row while the objective does not show, such as `???`. With no such key there is no row, so the player does not know about it.
 - The events are `start`, `complete`, `fail` and `cancel`. A `complete_action` with `action=start_mission` makes a chain.
 - `mission=#tag` in `start_mission` is a pool: it takes one mission of the tag by `weight`.
@@ -730,7 +752,7 @@ All the keys are built ([mod-keys-built.md](mod-keys-built.md)), except `guards`
 | `body` | name | The look and the hit boxes |
 | `body.<group>` | name of a variant | The clothes and the parts of the body |
 | `health` | 1..1000000 | The health at the start |
-| `invulnerable` | yes, no | Nothing hurts it |
+| `invulnerable` | true, false | Nothing hurts it |
 | `team` | name | The team |
 | `loadout` | name, none | The gear |
 | `behavior` | stay, follow, chase, guard, patrol, none | What it does with no script |
@@ -742,7 +764,7 @@ All the keys are built ([mod-keys-built.md](mod-keys-built.md)), except `guards`
 | `dialog.<line>` | text | What it says: `greet`, `refuse`, `hurt`, `bye` |
 | `vehicle` | name | The vehicle that it drives |
 | `price`, `max_per_owner`, `max_in_world` | as an item | The sale and the limits |
-| `keep_on_round_end` | yes, no | The npc stays with its owner after the round |
+| `keep_on_round_end` | true, false | The npc stays with its owner after the round |
 
 ### `type=menu`
 
@@ -804,7 +826,7 @@ All the keys are built ([mod-keys-built.md](mod-keys-built.md)), except `guards`
 | `height`, `side_offset` | m, -8..8 | How far up and to the side |
 | `lag` | time, up to 1s | How slowly it follows |
 | `fov_scale` | 0.5..1.5 | The field of view |
-| `collision` | yes, no | It does not go through a wall |
+| `collision` | true, false | It does not go through a wall |
 | `position`, `heading`, `pitch` | as a placement, degrees | The place of `kind=fixed` |
 
 ### `type=channel`
@@ -865,8 +887,8 @@ On: item.
 | `gun.reload_time` | time, 0..20s | The time of one load. The gun does not fire in it |
 | `gun.reload_count` | 0..1000 | The rounds of one load of `internal`. It loads again until the gun is full. 0 fills the gun in one load |
 | `gun.reload_cancel` | list of events | What stops the load. Built: `fire` |
-| `gun.show_ammo` | yes, no | The display shows the number of rounds in the gun, up to 254. The default is `no`, as in the game: a player sees only if the gun is empty |
-| `gun.loaded_text`, `gun.empty_text` | text, 1..23 letters, none | The text under the name of the gun with `gun.show_ammo=no`. The defaults are `+magazine` and `+empty magazine`, or `+ammo` and `+empty ammo` with `internal`. `none` shows no text |
+| `gun.show_ammo` | true, false | The display shows the number of rounds in the gun, up to 254. The default is `false`, as in the game: a player sees only if the gun is empty |
+| `gun.loaded_text`, `gun.empty_text` | text, 1..23 letters, none | The text under the name of the gun with `gun.show_ammo=false`. The defaults are `+magazine` and `+empty magazine`, or `+ammo` and `+empty ammo` with `internal`. `none` shows no text |
 | `gun.zoom` | 1..16 | How many times larger the player sees while it aims. The default is 2, as in the game |
 | `gun.zoom_spread_scale` | 0..1 | The spread is multiplied by this while the player aims. The default is 1 |
 | `gun.zoom_overlay` | name of a texture | The picture over the screen while the player aims. It is a square with black at its sides, and the player does not see the gun |
@@ -881,7 +903,7 @@ On: item, vehicle, prop.
 | `mount.<name>.rotation` | 3 numbers, degrees | How the attachment turns around the right, up and back axes, in this order |
 | `mount.<name>.accepts` | list of names or tags | What fits |
 | `mount.<name>.item` | name | The item that a new thing has here. It always fits |
-| `mount.<name>.locked` | yes, no | The item cannot come off. The default is no |
+| `mount.<name>.locked` | true, false | The item cannot come off. The default is no |
 | `mount.<name>.title` | text | The name of the place for a player. No screen shows it now |
 
 ### `attachment.`
@@ -906,10 +928,10 @@ On: item, vehicle, prop.
 | `container.condition` | condition | An item goes in only when this is true: `other.empty`. `self` is the container, and `other` is the item |
 | `container.max_mass` | kg | The most weight of all the items in it together |
 | `container.max_item_length` | m | The longest item that goes in: the largest number of its `size` |
-| `container.nesting` | yes, empty, no | If this container goes into another one: always, only with nothing in it, or never. The default is yes |
-| `container.requires_open` | yes, no | The use key opens and closes it, and items go in and out only while it is open |
+| `container.nesting` | all, empty, none | If this container goes into another one: always, only with nothing in it, or never. The default is all |
+| `container.requires_open` | true, false | The use key opens and closes it, and items go in and out only while it is open |
 | `container.open_model` | name | The model of the open container |
-| `container.locked` | yes, no | It starts locked: nothing goes in or out, and it does not open |
+| `container.locked` | true, false | It starts locked: nothing goes in or out, and it does not open |
 
 ### `phone.`
 
@@ -949,7 +971,7 @@ On: prop. The key `door.hinge` makes the prop a door. A door of a vehicle comes 
 | `door.speed` | 1..720 | Degrees in a second. The default is 180 |
 | `door.spring` | 0..10 | The force that closes it after a push. With 0 it stays where it is |
 | `door.close_delay` | time | An open door closes by itself after it |
-| `door.locked` | yes, no | It starts locked. A key with `key.unlocks` or `action=lock` opens the lock |
+| `door.locked` | true, false | It starts locked. A key with `key.unlocks` or `action=lock` opens the lock |
 
 ### `seat.`
 
@@ -960,7 +982,7 @@ On: vehicle, prop.
 | `seat.<name>.role` | driver, passenger, gunner, **needed** | What the human does |
 | `seat.<name>.pos` | 3 numbers, m | The place. With no value it is the seat of the base with the same number |
 | `seat.<name>.pose` | sit, stand, lie, or an animation | How the human looks |
-| `seat.<name>.locked` | yes, no | The human cannot leave from inside |
+| `seat.<name>.locked` | true, false | The human cannot leave from inside |
 | `seat.<name>.exit` | 3 numbers, m | Where the human stands after it |
 
 The order of the seats in the file is their number. The first one is seat 0.
@@ -1183,7 +1205,7 @@ No reader takes the old names. A mod of format 1 needs these changes.
 | Type | Format 1 | Format 2 |
 | --- | --- | --- |
 | each | `on_<event>` | `<event>_effect` |
-| each | `1`, `0` | `yes`, `no` |
+| each | `1`, `0` | `true`, `false` |
 | `mod.ini` | `min_api` | goes away |
 | `item` | `gun` | goes away: `gun.bullet` makes a gun |
 | `item` | `one_handed` | `hold_type` |
@@ -1197,7 +1219,7 @@ No reader takes the old names. A mod of format 1 needs these changes.
 | `vehicle` | `power` | `drive.power` |
 | `vehicle` | `wheel_mass`, `wheel_radius`, `wheel_model`, `wheel_texture` | `wheel.mass`, `wheel.radius`, `wheel.model`, `wheel.texture` |
 | `vehicle` | `wheel_ride` | `wheel.ride_height` |
-| `vehicle` | `traffic=yes` | `traffic=1` |
+| `vehicle` | `traffic=true` | `traffic=1` |
 | `body` | `for` | `applies_to` |
 | `effect` | `volume`, `pitch`, `pitch_spread` | `sound_volume`, `sound_pitch` with a range |
 | `effect` | `end_size`, `fade` | `size` and `alpha` with `>` |

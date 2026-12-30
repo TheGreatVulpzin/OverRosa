@@ -76,7 +76,7 @@ static void test_bad_types(void)
               strstr(issues[0].text, "missing") != NULL);
     check("a type that is not known is an issue",
           read_type(&mod_type_item, item_records, unknown, &parse) == 0 && parse.issue_count == 1 && issues[0].line == 2 &&
-              strstr(issues[0].text, "type: invalid value \"plane\", expected item, vehicle, prop, body, bullet, effect, action, status, shop, location, spawn_point, placement, team or mission") != NULL);
+              strstr(issues[0].text, "type: invalid value \"plane\", expected item, vehicle, prop, body, bullet, effect, action, status, shop, location, spawn_point, placement, team, mission, sound or ui") != NULL);
     check("two type lines are an issue",
           read_type(&mod_type_item, item_records, twice, &parse) == 0 && parse.issue_count == 1 && issues[0].line == 3 &&
               strstr(issues[0].text, "duplicate") != NULL);
@@ -279,18 +279,18 @@ static void test_texts(void)
     static const struct {
         const char *file, *text;
     } cases[] = {
-        {"[a]\ntype=efect\nsound=x\n", ":2: [a] type: invalid value \"efect\", expected item, vehicle, prop, body, bullet, effect, action, status, shop, location, spawn_point, placement, team or mission"},
+        {"[a]\ntype=efect\nsound=x\n", ":2: [a] type: invalid value \"efect\", expected item, vehicle, prop, body, bullet, effect, action, status, shop, location, spawn_point, placement, team, mission, sound or ui"},
         {"[a]\nsound=x\n", ":1: [a] missing key \"type\""},
         {"[a]\ntype=item\ntype=item\n", ":3: [a] duplicate key \"type\""},
         {"[a]\ntype=effect\nsound=x\nsound_volum=2\n", ":4: [a] unknown key \"sound_volum\", did you mean \"sound_volume\"?"},
         {"[a]\ntype=effect\nsound=x\nzebra=2\n", ":4: [a] unknown key \"zebra\""},
         {"[a]\ntype=effect\nsound=x\nsound_volume=9\n", ":4: [a] sound_volume: invalid value \"9\", expected a number from 0 to 4, or low..high"},
         {"[a]\ntype=effect\nsound=x\ncount=1.5\n", ":4: [a] count: invalid value \"1.5\", expected a whole number from 0 to 64"},
-        {"[a]\ntype=effect\ntexture=x\nglow=1\n", ":4: [a] glow: invalid value \"1\", expected yes or no"},
+        {"[a]\ntype=effect\ntexture=x\nglow=1\n", ":4: [a] glow: invalid value \"1\", expected true or false"},
         {"[a]\ntype=effect\ntexture=x\ncolor=1, 2, 3\n", ":4: [a] color: invalid value \"1, 2, 3\", expected a color such as #FF8000 or 1, 0.5, 0, or 2 to 8 of them with > between them"},
-        {"[a]\ntype=effect\nsound=my pop\n", ":3: [a] sound: invalid value \"my pop\", expected a file name with no space, folder or extension"},
+        {"[a]\ntype=effect\nsound=my pop\n", ":3: [a] sound: invalid value \"my pop\", expected a sound name or a file name with no space, folder or extension"},
         {"[a]\ntype=effect\nsound=x\nend_effect=a b\n",
-         ":4: [a] end_effect: invalid value \"a b\", expected effect name, mod:name, overrosa:name or none"},
+         ":4: [a] end_effect: invalid value \"a b\", expected effect or sound name, mod:name, overrosa:name or none"},
         {"[a]\ntype=effect\nmodel=cap\nframes=2, 2\n", ":1: [a] frames: requires texture"},
         {"[a]\ntype=effect\nsound=x\nland_effect=b\n", ":1: [a] land_effect: requires model or collision"},
         {"[a]\ntype=effect\nsound\n", ":3: [a] invalid line \"sound\", expected key=value"},
@@ -300,7 +300,7 @@ static void test_texts(void)
         {"[a]\ntype=item\nsize=1,2\n", ":3: [a] size: invalid value \"1,2\", expected three numbers x, y, z from 0.001m to 32m"},
         {"[a]\ntype=item\nmas=1\n", ":3: [a] unknown key \"mas\", did you mean \"mass\"?"},
         {"[a]\ntype=item\nmass=1\nsize=1,1,1\ngun.fire_delay=1\n", ":1: [a] gun.fire_delay: requires gun.bullet"},
-        {"[a]\ntype=item\nfire_effect=a b\n", ":3: [a] fire_effect: invalid value \"a b\", expected effect name, mod:name, overrosa:name or none"},
+        {"[a]\ntype=item\nfire_effect=a b\n", ":3: [a] fire_effect: invalid value \"a b\", expected effect or sound name, mod:name, overrosa:name or none"},
         {"[a]\ntype=item\nfire_effect=x\nfire_effect=y\n", ":4: [a] duplicate key \"fire_effect\""},
         {"[a]\ntype=item\npoint.grip=1, 2\n", ":3: [a] point.grip: invalid value \"1, 2\", expected three numbers x, y, z from -32m to 32m"},
         {"[a]\ntype=item\npoint.a-b=1, 2, 3\n", ":3: [a] invalid key \"point.a-b\", expected point.<name> with letters, digits and _ (max 23)"},

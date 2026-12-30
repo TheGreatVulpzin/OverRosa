@@ -26,9 +26,9 @@ The safe starts locked. Hold it in one hand and the Safe Key in the other hand, 
 | `container.nesting=empty` | The bag goes into another container only with nothing in it. |
 | `container.accepts=#magazines` | Only the items with this tag go in. |
 | `container.condition=other.empty` | Only an item with no rounds goes in. |
-| `container.requires_open=yes` | The use key opens and closes the safe. |
+| `container.requires_open=true` | The use key opens and closes the safe. |
 | `container.open_model=safe_open` | The look of the open safe. |
-| `container.locked=yes` | The safe starts locked. |
+| `container.locked=true` | The safe starts locked. |
 | `locked_effect=safe_rattle` | The sound when a player tries the locked safe. |
 | `key.unlocks=safe` | The key locks the safe or unlocks it. |
 

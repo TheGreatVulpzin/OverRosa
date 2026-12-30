@@ -5,6 +5,9 @@
 #include "audio/sound.h"
 #include "system_libs.h"
 #include "audio/sound_create.h"
+#include "audio/sound_log.h"
+#include "audio/sound_mods.h"
+#include "audio/ui_sounds.h"
 #include "client.h"
 #include "props.h"
 #include "sr_runtime.h"
@@ -53,6 +56,7 @@ void deletesound(int index)
     if (!cl_data_audio_enabled || index < 0 || index >= cl_data_audio_sound_count)
         return;
     source = sounds[index].source;
+    sound_log_stop(source);
     alSourceStop(source);
     cl_data_audio_sound_count--;
     if (index != cl_data_audio_sound_count) {
@@ -155,6 +159,7 @@ static void update_vehicle_sound(AudioSound *sound, int in_vehicle)
     if (in_vehicle) gain = (float)((double)gain * AUDIO_HALF_GAIN);
     alSourcef(sound->source, AL_PITCH, pitch);
     alSourcef(sound->source, AL_GAIN, gain);
+    sound_log_change(sound->source, gain, pitch);
     if (sound->kind == AUDIO_TIRE_SOURCE && gain < AUDIO_TIRE_GAIN_MIN) {
         alSourceStop(sound->source);
         sound->keep_alive = 0;
@@ -241,8 +246,11 @@ void soundsimulation(const vec3 *position, const vec3 rotation[3], const vec3 *v
         }
     }
     vehicle_sounds();
+    ui_sounds_frame(cl_data_audio_camera.player != -1 && (cl_data_input_cursor != 0 || sr_data_game.link_state == 1));
+    sound_mods_update();
     for (index = 0; index < cl_data_audio_sound_count; index++)
         update_vehicle_sound(&cl_data_audio_sounds[index], vehicle != -1);
+    sound_log_frame(position, rotation, gain);
     index = 0;
     while (index < cl_data_audio_sound_count) {
         AudioSound *sound = &cl_data_audio_sounds[index];

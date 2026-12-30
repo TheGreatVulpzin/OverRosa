@@ -9,9 +9,11 @@
 #include "item_records.h"
 #include "map_records.h"
 #include "shop_records.h"
+#include "sound_records.h"
 #include "status_records.h"
 #include "mission_records.h"
 #include "team_records.h"
+#include "ui_records.h"
 #include "vehicle_records.h"
 
 static int failures, checks;
@@ -193,9 +195,9 @@ static void test_rows(void)
                 check_key("no name comes twice", type, key, !mod_name_equal(mod_key_at(type, i, NULL)->name, key->name));
             if (key->standard != NULL)
                 check_key("the standard text is good", type, key, take(key, base, key->standard));
-            if (key->kind == MOD_KEY_YES_NO)
+            if (key->kind == MOD_KEY_BOOL)
                 check_key("yes and no, not 0 and 1", type, key,
-                          take(key, base, "yes") && take(key, base, "No") && !take(key, base, "0") && !take(key, base, "1"));
+                          take(key, base, "true") && take(key, base, "False") && !take(key, base, "yes") && !take(key, base, "0") && !take(key, base, "1"));
         }
     }
 }
@@ -353,8 +355,8 @@ static void test_server_keys(void)
                          !strcmp(key->name, "repeat") || !strcmp(key->name, "cooldown"));
                 continue;
             }
-            /* A client draws the whole effect. A server only plays it. */
-            if (mod_type_at(t) == &mod_type_effect) {
+            /* A client draws the whole effect and plays the whole sound. A server only names them. */
+            if (mod_type_at(t) == &mod_type_effect || mod_type_at(t) == &mod_type_sound || mod_type_at(t) == &mod_type_ui) {
                 only &= (key->flags & MOD_KEY_SERVER) == 0;
                 continue;
             }
@@ -397,7 +399,7 @@ static void test_type_key(void)
                                         !strcmp(issues[0].text, "missing key \"type\""));
     check("a type that is not known",
           read_type(&mod_type_item, items, "[a]\ntype=ship\n", &parse) == 0 && parse.issue_count == 1 &&
-              !strcmp(issues[0].text, "type: invalid value \"ship\", expected item, vehicle, prop, body, bullet, effect, action, status, shop, location, spawn_point, placement, team or mission"));
+              !strcmp(issues[0].text, "type: invalid value \"ship\", expected item, vehicle, prop, body, bullet, effect, action, status, shop, location, spawn_point, placement, team, mission, sound or ui"));
     check("a type that comes twice", read_type(&mod_type_item, items, "[a]\ntype=item\ntype=item\n", &parse) == 0 && parse.issue_count == 1 &&
                                          !strcmp(issues[0].text, "duplicate key \"type\""));
     check("no type of that name", mod_type_find("ship") == NULL && mod_type_at(-1) == NULL && mod_type_at(mod_type_count()) == NULL);

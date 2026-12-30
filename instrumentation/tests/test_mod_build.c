@@ -105,8 +105,8 @@ static void test_parts_on_client(void)
     const ModBuild *build;
 
     texts[0] = "[coin]\n" THING "money.value=5\nmoney.max_stack_size=9\n[phone]\n" THING "phone.number=4821\n[pass]\n" THING "key.unlocks=owned, safe\n"
-               "[safe]\n" THING "slot_size=2\ncontainer.slots=4\ncontainer.accepts=coin\ncontainer.requires_open=yes\ncontainer.open_model=lid\ncontainer.locked=yes\n"
-               "[pills]\n" THING "ammo=3\nkeep_when_empty=yes\n[gun]\n" THING "gun.bullet=overrosa:ak47_bullet\ngun.bullet_speed=2\nmount.top=0,1,0\n"
+               "[safe]\n" THING "slot_size=2\ncontainer.slots=4\ncontainer.accepts=coin\ncontainer.requires_open=true\ncontainer.open_model=lid\ncontainer.locked=true\n"
+               "[pills]\n" THING "ammo=3\nkeep_when_empty=true\n[gun]\n" THING "gun.bullet=overrosa:ak47_bullet\ngun.bullet_speed=2\nmount.top=0,1,0\n"
                "mount.top.accepts=sight\n[sight]\n" THING "fits_in=gun\nfits_mount=top\nattachment.gun.zoom=4\n";
     texts[1] = "";
     build = records_build(two, 2, read_text, NULL);
@@ -123,10 +123,10 @@ static void test_props_on_client(void)
     static PropCatalog props;
     const ModBuild *build;
 
-    texts[0] = "[crate]\ntype=prop\nmass=9\nsize=1,1,1\nhealth=9\nlifetime=9s\nprice=5\nshop=overrosa:cars\n[rock]\ntype=prop\nstatic=yes\nsize=1,1,1\n"
+    texts[0] = "[crate]\ntype=prop\nmass=9\nsize=1,1,1\nhealth=9\nlifetime=9s\nprice=5\nshop=overrosa:cars\n[rock]\ntype=prop\nstatic=true\nsize=1,1,1\n"
                "[door]\ntype=prop\nmass=9\nsize=1,2,0.1\ndoor.hinge=-0.5,0,0\ndoor.hinge_axis=0,1,0\ndoor.max_angle=80\ndoor.spring=1\ndoor.speed=90\n"
-               "door.close_delay=2s\ndoor.direction=back\ndoor.locked=yes\nopen_action=boom\n"
-               "[chest]\ntype=prop\nmass=9\nsize=1,1,1\ncontainer.slots=4\ncontainer.requires_open=yes\ncontainer.locked=yes\ncontainer.accepts=gem\n"
+               "door.close_delay=2s\ndoor.direction=back\ndoor.locked=true\nopen_action=boom\n"
+               "[chest]\ntype=prop\nmass=9\nsize=1,1,1\ncontainer.slots=4\ncontainer.requires_open=true\ncontainer.locked=true\ncontainer.accepts=gem\n"
                "[gem]\n" THING "[pass]\n" THING "key.unlocks=door, chest\n[boom]\ntype=action\naction=remove\ntarget=self\n";
     texts[1] = "";
     build = records_build(two, 2, read_text, NULL);
@@ -144,7 +144,7 @@ static void test_wrong_props(void)
         {"size=1,1,1\n", "missing key \"mass\""},
         {"mass=1\nsize=1,1,1\ndoor.speed=9\n", "door.speed: requires door.hinge"},
         {"mass=1\nsize=1,1,1\ndoor.hinge=0,0,0\ndoor.hinge_axis=0,0,0\n", "door.hinge_axis: invalid value"},
-        {"mass=1\nsize=1,1,1\ndoor.hinge=0,0,0\nstatic=yes\n", "static: cannot be used with door.hinge"},
+        {"mass=1\nsize=1,1,1\ndoor.hinge=0,0,0\nstatic=true\n", "static: cannot be used with door.hinge"},
         {"mass=1\nsize=1,1,1\ndoor.hinge=0,0,0\ncontainer.slots=2\n", "container.slots: cannot be used with door.hinge"},
         {"mass=1\nsize=1,1,1\nopen_prompt=Open\n", "open_prompt: requires door.hinge or container.requires_open"},
         {"mass=1\nsize=1,1,1\ncontainer.slots=2\nclose_prompt=Close\n", "close_prompt: requires door.hinge or container.requires_open"},
@@ -279,11 +279,11 @@ static void test_map_things(void)
         {"mission", "title=A\n", "missing key, objective=none requires description or objective.<name>.description"},
         {"mission", "title=A\nobjective.a.description=X\nobjective.a.requires=b\n", "objective.a.requires: objective \"b\" not found"},
         {"mission", "title=A\nobjective.a.description=X\nobjective.a.requires=b\nobjective.b.requires=a\n", "objective.a.requires: the objective requires itself"},
-        {"mission", "title=A\nobjective.a.description=X\nobjective.a.hidden_text=???\n", "objective.a.hidden_text: requires hidden=yes or requires"},
+        {"mission", "title=A\nobjective.a.description=X\nobjective.a.hidden_text=???\n", "objective.a.hidden_text: requires hidden=true or requires"},
         {"action", "action=show_objective\nmission=a\n", "missing key, action=show_objective requires objective"},
         {"mission", "objective=deliver\nitems=nail\n", "missing key, objective=deliver requires location or vehicle"},
         {"mission", "objective=deliver\nitems=nail\nlocation=overrosa:bar\nscope=player\n", "missing key, scope=player requires destination"},
-        {"mission", "objective=trade\nitems=nail\nrole.a.reward=5\n", "objective: requires two roles, and one with role.<name>.has_item=yes with objective=trade"},
+        {"mission", "objective=trade\nitems=nail\nrole.a.reward=5\n", "objective: requires two roles, and one with role.<name>.has_item=true with objective=trade"},
         {"mission", "title=A\ndescription=B\nreward=9..5\n", "reward: invalid value"},
         {"placement", "entity=nail\nlocation=bar\nmax_count=2\n", "max_count: requires respawn_time"},
         {"action", "action=teleport\n", "missing key, action=teleport requires destination"},
@@ -293,17 +293,17 @@ static void test_map_things(void)
     size_t i;
 
     texts[0] = "[nail]\n" THING "[plaza]\ntype=location\nlocation=bar\n[gate]\ntype=spawn_point\nposition=1, 2\n[box]\ntype=placement\nentity=nail\nlocation=plaza\n";
-    texts[1] = "[no_guns]\ntype=patch\npatch=overrosa:bar\nallow_weapons=no\n[more]\ntype=patch\npatch=a:box\nlocation=a:gate\n";
+    texts[1] = "[no_guns]\ntype=patch\npatch=overrosa:bar\nallow_weapons=false\n[more]\ntype=patch\npatch=a:box\nlocation=a:gate\n";
     build = records_build(two, 2, read_text, NULL);
     check("the things of a map are good", build->issues.count == 0 && build->warnings.count == 0);
     for (i = 0; i < (size_t)build->issues.count; i++)
         printf("  %s\n", build->issues.items[i]);
     check("the server has them", strstr(build->server.bytes, "[a:plaza]") != NULL && strstr(build->server.bytes, "[a:gate]") != NULL &&
                                      strstr(build->server.bytes, "location=a:gate") != NULL);
-    check("a location of the game with a patch", strstr(build->server.bytes, "[overrosa:bar]") != NULL && strstr(build->server.bytes, "allow_weapons=no") != NULL);
+    check("a location of the game with a patch", strstr(build->server.bytes, "[overrosa:bar]") != NULL && strstr(build->server.bytes, "allow_weapons=false") != NULL);
     check("a client has none of them", strstr(build->client.bytes, "location") == NULL && strstr(build->client.bytes, "spawn_point") == NULL &&
                                            strstr(build->client.bytes, "placement") == NULL);
-    texts[0] = "[nail]\n" THING "[corner]\ntype=location\nposition=724, 366\nheading=90\nbuilding=hut\nallow_weapons=no\nradius=5\n[lot]\ntype=location\nlocation=office1\nbuilding=None\n"
+    texts[0] = "[nail]\n" THING "[corner]\ntype=location\nposition=724, 366\nheading=90\nbuilding=hut\nallow_weapons=false\nradius=5\n[lot]\ntype=location\nlocation=office1\nbuilding=None\n"
                "[plaza]\ntype=location\nlocation=bar\n";
     texts[1] = "[clinic]\ntype=patch\npatch=overrosa:bar\nbuilding=overrosa:office2\n[big]\ntype=patch\npatch=a:corner\nbuilding=tower\n";
     build = records_build(two, 2, read_text, NULL);
@@ -426,11 +426,11 @@ static ModBuild *build_two(void)
     return build;
 }
 
-/* unsafe_limits=yes opens the limits of the physics and of nothing else, and the mark goes with the record to every reader. */
+/* unsafe_limits=true opens the limits of the physics and of nothing else, and the mark goes with the record to every reader. */
 static void test_unsafe(void)
 {
     static BulletCatalog bullets;
-    static const char head[] = "id=a\nversion=1\nunsafe_limits=yes\n";
+    static const char head[] = "id=a\nversion=1\nunsafe_limits=true\n";
     ModBuild *build;
 
     texts[0] = head;
@@ -448,7 +448,7 @@ static void test_unsafe(void)
     mod_build_free(build);
 
     texts[2] = "[ball]\ntype=patch\npatch=overrosa:magnum_bullet\nmass*=100000000\n";
-    texts[3] = "[x]\ntype=bullet\nparent=overrosa:magnum_bullet\ncaliber=8cm\n[y]\ntype=bullet\nparent=overrosa:magnum_bullet\nunsafe_limits=yes\n";
+    texts[3] = "[x]\ntype=bullet\nparent=overrosa:magnum_bullet\ncaliber=8cm\n[y]\ntype=bullet\nparent=overrosa:magnum_bullet\nunsafe_limits=true\n";
     build = build_two();
     check("unsafe: a patch of the game", bullet_catalog_build(&bullets, build->server.bytes, build->server.length) == 0 && bullets.issue_count == 0 &&
                                              bullet_catalog_entry(&bullets, 3) != NULL && bullet_catalog_entry(&bullets, 3)->unsafe == 1 &&
@@ -524,12 +524,12 @@ static void test_rooms(void)
     check("the other types have their numbers", item_catalog_build(&items, build->client.bytes, build->client.length) == 1);
 
     /* A body has a room for its kind of thing. The numbers of the wire are 1 to 8 for each kind. */
-    texts[0] = "[i]\ntype=body\nmodel=a\napplies_to=item\n[h]\ntype=body\nmodel=b\ndefault=yes\n[h2]\ntype=body\nmodel=c\ndefault=yes\n";
+    texts[0] = "[i]\ntype=body\nmodel=a\napplies_to=item\n[h]\ntype=body\nmodel=b\ndefault=true\n[h2]\ntype=body\nmodel=c\ndefault=true\n";
     build = records_build(two, 1, read_text, NULL);
     body_catalog_build(&bodies, build->client.bytes, build->client.length);
     check("each kind of body starts at 1", body_catalog_number(&bodies, BODY_FOR_ITEM, "a:i") == 1 && body_catalog_number(&bodies, BODY_FOR_HUMAN, "a:h") == 1 &&
                                                body_catalog_number(&bodies, BODY_FOR_HUMAN, "a:h2") == 2);
-    check("a second default body is a warning", build->warnings.count == 1 && has(&build->warnings, "already has default=yes") &&
+    check("a second default body is a warning", build->warnings.count == 1 && has(&build->warnings, "already has default=true") &&
                                                     body_catalog_default(&bodies, BODY_FOR_HUMAN) == 1);
 }
 
@@ -664,7 +664,7 @@ static void test_many_statuses(void)
 /* ---- the values of the owner ---- */
 
 #define PRICE_MOD "id=a\nversion=1\n[option.rifle_price]\ntitle=Price\nkind=int\ndefault=700\nmin=100\nmax=5000\n[option.sold]\ntitle=Sold\nkind=bool\n" \
-                  "default=yes\n[option.glow]\ntitle=Glow\nkind=bool\ndefault=yes\nside=player\n"
+                  "default=true\n[option.glow]\ntitle=Glow\nkind=bool\ndefault=true\nside=player\n"
 
 static ModBuild *owner_build(const char *owner, ModOptionFile *file)
 {
@@ -696,14 +696,14 @@ static void test_owner_values(void)
         {"no value of the owner", "", "price=700\n", NULL, 2},
         {"a value of the owner", "; my server\r\n[a]\r\nrifle_price = 500\r\n", "price=500\n", NULL, 2},
         {"the id has no case", "[A]\nrifle_price=500", "price=500\n", NULL, 2},
-        {"an option can turn a section off", "[a]\nsold=no\n", "price=700\n", NULL, 1},
+        {"an option can turn a section off", "[a]\nsold=false\n", "price=700\n", NULL, 1},
         {"a value past the limit", "[a]\nrifle_price=9999\n", "price=700\n",
          "a: option rifle_price: invalid value \"9999\", expected a whole number from 100 to 5000, using \"700\"", 2},
         {"a value of another kind", "[a]\nrifle_price=5e2\n", "price=700\n", "a: option rifle_price: invalid value \"5e2\"", 2},
         {"an option that is not there", "[a]\nrifle_prise=500\n", "price=700\n", "a: unknown option \"rifle_prise\", did you mean \"rifle_price\"?", 2},
         {"a mod that is not there", "[b]\nx=1\ny=2\n[a]\nrifle_price=500\n", "price=500\n", "mod options: mod \"b\" not found", 2},
         {"the last value counts", "[a]\nrifle_price=500\nrifle_price=600\n", "price=600\n", "a: option rifle_price: more than one value, using the last one", 2},
-        {"an option of the player", "[a]\nglow=no\n", "price=700\n", "a: option glow: each player sets it (side=player), ignored", 2},
+        {"an option of the player", "[a]\nglow=false\n", "price=700\n", "a: option glow: each player sets it (side=player), ignored", 2},
     };
     size_t i;
 

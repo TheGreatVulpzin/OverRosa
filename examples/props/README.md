@@ -20,7 +20,7 @@ At an open chest, the key that loads a magazine puts the item of your hand in. W
 
 | Key | What it does here |
 | --- | --- |
-| `static=yes` | The sign never moves. |
+| `static=true` | The sign never moves. |
 | `health=12` | The crate breaks after this damage. A shot of the M-16 takes about 3 points of a prop. |
 | `destroy_action=drop_bandage` | A bandage falls out of the broken crate. |
 | `door.hinge=-0.5, 0, 0` | The door turns on its left edge. This key makes a prop a door. |
@@ -28,7 +28,7 @@ At an open chest, the key that loads a magazine puts the item of your hand in. W
 | `door.direction=front` | The vault door opens to its front only. The other doors open away from the player. |
 | `door.spring=2` | The shop door closes after a push. |
 | `door.close_delay=5s` | The shop door closes by itself. |
-| `door.locked=yes` | The vault door starts locked. |
+| `door.locked=true` | The vault door starts locked. |
 | `container.slots=12` | The chest holds twelve items. |
 | `prompt=Read the sign` | The text that a player sees near the sign. |
 | `open_prompt`, `close_prompt`, `locked_prompt` | The vault door has its own text for each state. `{use_key}` is the use key of the player. |

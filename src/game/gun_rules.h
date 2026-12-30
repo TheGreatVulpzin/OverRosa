@@ -65,7 +65,7 @@ void bullet_rules_set(int bullet_type, const BulletRules *rules);
  * can get more. A type of the game has the limit 0, which is no limit. */
 #define BODY_SPEED_LIMIT (100.0f / 60.0f)
 #define PART_SPEED_LIMIT 5.0f
-/* A record with unsafe_limits=yes has these limits, the highest speeds that the simulation was measured with. The bonds of a vehicle hold a corner at
+/* A record with unsafe_limits=true has these limits, the highest speeds that the simulation was measured with. The bonds of a vehicle hold a corner at
  * 100, and at 1000 its numbers are not finite any more. */
 #define UNSAFE_SPEED_LIMIT 10000.0f
 #define VEHICLE_SPEED_LIMIT 100.0f

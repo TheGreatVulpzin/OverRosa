@@ -227,9 +227,9 @@ void mod_colors_at(const ModColors *colors, float part, float out[3])
         out[k] = colors->values[i][k] + (colors->values[i + 1][k] - colors->values[i][k]) * at;
 }
 
-int mod_yes_no(const char *text)
+int mod_bool(const char *text)
 {
-    return mod_name_equal(text, "yes") ? 1 : mod_name_equal(text, "no") ? 0 : -1;
+    return mod_name_equal(text, "true") ? 1 : mod_name_equal(text, "false") ? 0 : -1;
 }
 
 static int find_word(const char *const *words, const char *text)
@@ -490,8 +490,8 @@ static int read_value(const ModKey *key, void *field, const char *name, const ch
         return mod_read_color(value, 3, (float *)field);
     case MOD_KEY_COLORS:
         return read_colors(value, (ModColors *)field);
-    case MOD_KEY_YES_NO:
-        k = mod_yes_no(value);
+    case MOD_KEY_BOOL:
+        k = mod_bool(value);
         if (k < 0)
             return 0;
         *(int *)field = k;
@@ -622,7 +622,7 @@ void mod_key_limit(const ModKey *key, double value, char *out, size_t size)
 void mod_key_expected(const ModKey *key, char *out, size_t size)
 {
     char low[32], high[32];
-    const char *what = mod_target_name(key->target);
+    const char *what = key->target == MOD_TARGET_EFFECT ? "effect or sound" : mod_target_name(key->target);
     size_t used = 0;
 
     switch (key->kind) {
@@ -660,8 +660,8 @@ void mod_key_expected(const ModKey *key, char *out, size_t size)
         mod_key_limit(key, key->max, high, sizeof high);
         snprintf(out, size, "three numbers x, y, z from %s to %s", low, high);
         break;
-    case MOD_KEY_YES_NO:
-        snprintf(out, size, MESSAGE_EXPECT_YES_NO);
+    case MOD_KEY_BOOL:
+        snprintf(out, size, MESSAGE_EXPECT_BOOL);
         break;
     case MOD_KEY_WORDS:
         if (key->max > 1.0)
@@ -683,7 +683,7 @@ void mod_key_expected(const ModKey *key, char *out, size_t size)
         break;
     case MOD_KEY_FILE:
     case MOD_KEY_FILES:
-        used = (size_t)snprintf(out, size, "%s", MESSAGE_EXPECT_FILE);
+        used = (size_t)snprintf(out, size, "%s%s%s%s", (key->flags & MOD_KEY_RECORD) != 0 ? "a " : "", (key->flags & MOD_KEY_RECORD) != 0 ? what : "", (key->flags & MOD_KEY_RECORD) != 0 ? " name or " : "", MESSAGE_EXPECT_FILE);
         if ((key->flags & MOD_KEY_GAME) != 0)
             used += (size_t)snprintf(out + used, size - used, " or %sname", MOD_GAME_PREFIX);
         if (key->kind == MOD_KEY_FILES)
@@ -711,7 +711,7 @@ void mod_key_expected(const ModKey *key, char *out, size_t size)
 const char *mod_key_kind_name(ModKeyKind kind)
 {
     static const char *const names[] = {"number", "whole number", "time", "3 numbers", "range", "curve", "color", "colors",
-                                        "yes, no", "choice", "words", "text", "point", "file", "files", "name", "names", "change", "own form"};
+                                        "true, false", "choice", "words", "text", "point", "file", "files", "name", "names", "change", "own form"};
 
     return names[kind];
 }

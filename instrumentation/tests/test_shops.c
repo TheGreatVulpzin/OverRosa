@@ -372,7 +372,7 @@ int main(void)
     _mkdir("overrosa/mods");
     _mkdir("overrosa/mods/act");
     _mkdir("overrosa/mods/act/content");
-    write_file("overrosa/mods/act/mod.ini", "id=act\nname=Shops\nversion=1\nformat=2\nrequired=yes\n");
+    write_file("overrosa/mods/act/mod.ini", "id=act\nname=Shops\nversion=1\nformat=2\nrequired=true\n");
     setupobjecttypes();
     setupbullettypes();
     setupitemtypes();

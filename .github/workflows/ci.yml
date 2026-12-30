@@ -135,6 +135,9 @@ jobs:
       - name: Effect records and catalog
         shell: cmd
         run: build\hook\test_effects.exe
+      - name: Sound records and the rules of the sounds
+        shell: cmd
+        run: build\hook\test_sounds.exe
       - name: Movement of the parts of the effects
         shell: cmd
         run: build\hook\test_effect_parts.exe

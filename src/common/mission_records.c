@@ -140,17 +140,17 @@ static const ModKey own[] = {
      .help = "The reward for a team with this role, in place of reward"},
     {"role.<name>.money", MOD_KEY_WHOLE, MOD_UNIT_NONE, ROLE(money), .min = 0, .max = MISSION_REWARD_MAX, .list = &role_list,
      .help = "The money that the account of the team gets for the mission. The team gives back what it does not spend"},
-    {"role.<name>.has_item", MOD_KEY_YES_NO, MOD_UNIT_NONE, ROLE(has_item), .standard = "no", .list = &role_list,
+    {"role.<name>.has_item", MOD_KEY_BOOL, MOD_UNIT_NONE, ROLE(has_item), .standard = "false", .list = &role_list,
      .help = "The item of a trade starts in the base of this team. When more roles have one, each of them wants the item of the next one"},
     {"objective.<name>.description", MOD_KEY_TEXT, MOD_UNIT_NONE, STEP(description), .list = &step_list, .help = "The row of the objective in the list of the mission. An objective with no description does not show there"},
     {"objective.<name>.goal", MOD_KEY_WHOLE, MOD_UNIT_NONE, STEP(goal), .min = 1, .max = 1000000, .list = &step_list,
      .help = "The progress that completes the objective. The action add_mission_progress adds to it"},
     {"objective.<name>.condition", MOD_KEY_CUSTOM, MOD_UNIT_NONE, STEP(condition), .read = condition_read_key, .list = &step_list,
      .expected = "a condition such as on_foot or money>=100", .help = "The objective is complete when this is true for one player of the mission"},
-    {"objective.<name>.optional", MOD_KEY_YES_NO, MOD_UNIT_NONE, STEP(optional), .standard = "no", .list = &step_list, .help = "The mission can complete with no such objective"},
+    {"objective.<name>.optional", MOD_KEY_BOOL, MOD_UNIT_NONE, STEP(optional), .standard = "false", .list = &step_list, .help = "The mission can complete with no such objective"},
     {"objective.<name>.requires", MOD_KEY_CUSTOM, MOD_UNIT_NONE, STEP(needs), .read = read_objectives, .list = &step_list,
      .expected = "names of objectives of the same mission", .help = "The objective does not show or count until these ones are complete"},
-    {"objective.<name>.hidden", MOD_KEY_YES_NO, MOD_UNIT_NONE, STEP(hidden), .standard = "no", .list = &step_list,
+    {"objective.<name>.hidden", MOD_KEY_BOOL, MOD_UNIT_NONE, STEP(hidden), .standard = "false", .list = &step_list,
      .help = "The objective does not show until it is complete, or until the action show_objective. It counts before that"},
     {"objective.<name>.hidden_text", MOD_KEY_TEXT, MOD_UNIT_NONE, STEP(hidden_text), .list = &step_list,
      .help = "The row of the objective while it does not show, such as ???. With no key there is no row"},
@@ -228,7 +228,7 @@ static int finish_steps(const MissionRecord *r, char *why, size_t why_size)
                 return 0;
             }
         if (s->hidden_text[0] != 0 && !s->hidden && s->needs[0] == 0) {
-            snprintf(why, why_size, "objective.%s.hidden_text: requires hidden=yes or requires", s->name);
+            snprintf(why, why_size, "objective.%s.hidden_text: requires hidden=true or requires", s->name);
             return 0;
         }
     }
@@ -264,7 +264,7 @@ static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
     for (i = 0; i < r->role_count; i++)
         holders += r->roles[i].has_item;
     if (r->objective == MISSION_TRADE && (holders == 0 || r->role_count < 2))
-        return refuse(why, why_size, "objective", "two roles, and one with role.<name>.has_item=yes with objective=trade");
+        return refuse(why, why_size, "objective", "two roles, and one with role.<name>.has_item=true with objective=trade");
     if (holders > 0 && r->objective != MISSION_TRADE)
         return refuse(why, why_size, "role.<name>.has_item", "objective=trade");
     if (r->role_count > 0 && r->scope != MISSION_OF_TEAM)

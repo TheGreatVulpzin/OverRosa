@@ -96,19 +96,19 @@ TARGETS = {
         'src/host/host_request.c', 'src/common/json_read.c', 'src/common/wire.c', 'src/common/utf8.c')),
     'head': Target('HTTP HEAD READER', 'fuzz_head.c', ('src/host/host_head.c',)),
     'media': Target('MODEL, SOUND, PICTURE, COMPRESSED PICTURE RULES', 'fuzz_media.c', (
-        'src/common/media_check.c', 'src/common/skin_pose.c', 'src/common/dds_decode.c', 'src/common/mod_names.c', 'src/common/mod_keys.c', 'src/common/mod_lines.c', 'src/common/mod_records.c', 'src/common/mod_package.c', 'src/common/mod_options.c', 'src/common/mod_resolve.c', 'src/common/mod_build.c', 'src/common/game_records.c', 'src/common/mod_parts.c', 'src/common/mod_mounts.c', 'src/common/mod_containers.c', 'src/common/mod_condition.c', 'src/common/mod_types.c', 'src/common/entity_look.c', 'src/common/item_records.c', 'src/common/bullet_records.c', 'src/common/vehicle_records.c', 'src/common/prop_records.c', 'src/common/status_records.c', 'src/common/shop_records.c', 'src/common/team_records.c', 'src/common/mission_records.c', 'src/common/map_place.c', 'src/common/map_records.c', 'src/common/body_records.c', 'src/common/effect_records.c', 'src/common/action_records.c', 'src/common/mod_message.c', 'src/common/item_catalog.c', 'src/common/bullet_catalog.c', 'src/common/vehicle_catalog.c', 'src/common/prop_catalog.c', 'src/common/status_catalog.c', 'src/common/shop_catalog.c', 'src/common/body_catalog.c', 'src/common/effect_catalog.c', 'src/common/name_rules.c', 'src/common/map_check.c', 'src/common/building_chunks.c', 'src/common/city_chunks.c', 'src/common/block_chunks.c', 'src/common/chunk_file.c'),
+        'src/common/media_check.c', 'src/common/skin_pose.c', 'src/common/dds_decode.c', 'src/common/mod_names.c', 'src/common/mod_keys.c', 'src/common/mod_lines.c', 'src/common/mod_records.c', 'src/common/mod_package.c', 'src/common/mod_options.c', 'src/common/mod_resolve.c', 'src/common/mod_build.c', 'src/common/game_records.c', 'src/common/mod_parts.c', 'src/common/mod_mounts.c', 'src/common/mod_containers.c', 'src/common/mod_condition.c', 'src/common/mod_types.c', 'src/common/entity_look.c', 'src/common/item_records.c', 'src/common/bullet_records.c', 'src/common/vehicle_records.c', 'src/common/prop_records.c', 'src/common/status_records.c', 'src/common/shop_records.c', 'src/common/team_records.c', 'src/common/mission_records.c', 'src/common/map_place.c', 'src/common/map_records.c', 'src/common/body_records.c', 'src/common/effect_records.c', 'src/common/sound_records.c', 'src/common/ui_records.c', 'src/common/mod_inputs.c', 'src/common/action_records.c', 'src/common/mod_message.c', 'src/common/item_catalog.c', 'src/common/bullet_catalog.c', 'src/common/vehicle_catalog.c', 'src/common/prop_catalog.c', 'src/common/status_catalog.c', 'src/common/shop_catalog.c', 'src/common/body_catalog.c', 'src/common/effect_catalog.c', 'src/common/sound_catalog.c', 'src/common/name_rules.c', 'src/common/map_check.c', 'src/common/building_chunks.c', 'src/common/city_chunks.c', 'src/common/block_chunks.c', 'src/common/chunk_file.c'),
         max_len=65536),
     'host': Target('HOST MODULE', 'fuzz_host.c', (
         'src/host/host.c', 'src/host/host_request.c', 'src/host/host_catalog.c',
         'src/host/host_offer.c', 'src/host/host_bodies.c', 'src/host/host_refs.c', 'src/host/host_records.c', 'src/common/wire.c', 'src/common/utf8.c', 'src/common/offer.c',
         'src/common/json_read.c', 'src/common/sha256.c', 'src/common/asset_registry.c',
         'src/common/asset_slots.c', 'src/common/name_rules.c', 'src/common/mod_manifest.c',
-        'src/common/media_check.c', 'src/common/mod_names.c', 'src/common/mod_keys.c', 'src/common/mod_lines.c', 'src/common/mod_records.c', 'src/common/mod_package.c', 'src/common/mod_options.c', 'src/common/mod_resolve.c', 'src/common/mod_build.c', 'src/common/game_records.c', 'src/common/mod_parts.c', 'src/common/mod_mounts.c', 'src/common/mod_containers.c', 'src/common/mod_condition.c', 'src/common/mod_types.c', 'src/common/entity_look.c', 'src/common/item_records.c', 'src/common/bullet_records.c', 'src/common/vehicle_records.c', 'src/common/prop_records.c', 'src/common/status_records.c', 'src/common/shop_records.c', 'src/common/team_records.c', 'src/common/mission_records.c', 'src/common/map_place.c', 'src/common/map_records.c', 'src/common/body_records.c', 'src/common/effect_records.c', 'src/common/action_records.c', 'src/common/mod_message.c', 'src/common/item_catalog.c', 'src/common/bullet_catalog.c', 'src/common/vehicle_catalog.c', 'src/common/prop_catalog.c', 'src/common/status_catalog.c', 'src/common/shop_catalog.c', 'src/common/body_catalog.c', 'src/common/effect_catalog.c', 'src/common/map_check.c', 'src/common/building_chunks.c', 'src/common/city_chunks.c', 'src/common/block_chunks.c', 'src/common/chunk_file.c')),
+        'src/common/media_check.c', 'src/common/mod_names.c', 'src/common/mod_keys.c', 'src/common/mod_lines.c', 'src/common/mod_records.c', 'src/common/mod_package.c', 'src/common/mod_options.c', 'src/common/mod_resolve.c', 'src/common/mod_build.c', 'src/common/game_records.c', 'src/common/mod_parts.c', 'src/common/mod_mounts.c', 'src/common/mod_containers.c', 'src/common/mod_condition.c', 'src/common/mod_types.c', 'src/common/entity_look.c', 'src/common/item_records.c', 'src/common/bullet_records.c', 'src/common/vehicle_records.c', 'src/common/prop_records.c', 'src/common/status_records.c', 'src/common/shop_records.c', 'src/common/team_records.c', 'src/common/mission_records.c', 'src/common/map_place.c', 'src/common/map_records.c', 'src/common/body_records.c', 'src/common/effect_records.c', 'src/common/sound_records.c', 'src/common/ui_records.c', 'src/common/mod_inputs.c', 'src/common/action_records.c', 'src/common/mod_message.c', 'src/common/item_catalog.c', 'src/common/bullet_catalog.c', 'src/common/vehicle_catalog.c', 'src/common/prop_catalog.c', 'src/common/status_catalog.c', 'src/common/shop_catalog.c', 'src/common/body_catalog.c', 'src/common/effect_catalog.c', 'src/common/sound_catalog.c', 'src/common/map_check.c', 'src/common/building_chunks.c', 'src/common/city_chunks.c', 'src/common/block_chunks.c', 'src/common/chunk_file.c')),
     'mods': Target('NEEDS, PATCHES AND RECORDS FILE OF THE MODS', 'fuzz_mods.c', (
         'src/common/mod_package.c', 'src/common/mod_options.c', 'src/common/mod_resolve.c', 'src/common/mod_build.c', 'src/common/game_records.c', 'src/common/mod_lines.c', 'src/common/mod_names.c', 'src/common/mod_keys.c',
         'src/common/mod_records.c', 'src/common/mod_parts.c', 'src/common/mod_mounts.c', 'src/common/mod_containers.c', 'src/common/mod_condition.c', 'src/common/mod_types.c', 'src/common/mod_message.c', 'src/common/entity_look.c',
         'src/common/item_records.c', 'src/common/bullet_records.c', 'src/common/vehicle_records.c', 'src/common/prop_records.c', 'src/common/status_records.c', 'src/common/shop_records.c', 'src/common/team_records.c', 'src/common/mission_records.c', 'src/common/map_place.c', 'src/common/map_records.c', 'src/common/body_records.c',
-        'src/common/effect_records.c', 'src/common/action_records.c', 'src/common/name_rules.c'),
+        'src/common/effect_records.c', 'src/common/sound_records.c', 'src/common/ui_records.c', 'src/common/mod_inputs.c', 'src/common/action_records.c', 'src/common/name_rules.c'),
         max_len=16384),
     'wire': Target('GAME PACKET READERS', 'fuzz_wire.c', ('src/common/wire.c', 'src/common/utf8.c',)),
     'image': Target('PNG DECODER OF THE CLIENT', 'fuzz_image.c', (
@@ -711,41 +711,41 @@ def add_seeds(name, folder):
         (corpus / 'seed_mods').write_bytes(b'\x01'.join((
             b'id=a\nversion=1.2\n[option.price]\ntitle=Price\nkind=int\ndefault=7\nmin=0\nmax=9\n',
             b'[gun]\n' + thing + b'price=$price\ntags=rifle\n[mag]\n' + thing + b'fits_in=#rifle, overrosa:uzi\nif=option.price>=3|!option.price\n'
-            b'[shape]\ntype=item\ntemplate=yes\nsize=1, 2, 3\n[sk]\ntype=item\nparent=gun\nammo=4\nmass*=2\n',
+            b'[shape]\ntype=item\ntemplate=true\nsize=1, 2, 3\n[sk]\ntype=item\nparent=gun\nammo=4\nmass*=2\n',
             b'id=b\nversion=1\nrequires=a 1.0, c\noptional=d\n',
             b'[p]\ntype=patch\npatch=a:gun\nprice*=0.5\ntags+=big\n[q]\ntype=patch\npatch=#a:rifle\nmass+=1kg\nif_missing=skip\n'
-            b'[t]\ntype=tag\nmembers=a:gun, overrosa:ak47\n[r]\ntype=patch\npatch=overrosa:ak47\nremove=yes\n'
+            b'[t]\ntype=tag\nmembers=a:gun, overrosa:ak47\n[r]\ntype=patch\npatch=overrosa:ak47\nremove=true\n'
             b'[s]\ntype=patch\npatch=overrosa:m16\ngun.recoil*=2\nmodel=overrosa:uzi\n[v]\ntype=patch\npatch=overrosa:town\nmass+=9\n[w]\ntype=vehicle\nparent=overrosa:town\n',
-            b'id=c\nversion=1\nafter=a\nconflicts=z\nunsafe_limits=yes\n', b'[boom]\ntype=effect\nsound=boom\nif=mod.a|!mod.b\n[x]\ntype=item\nparent=overrosa:ak47\n',
+            b'id=c\nversion=1\nafter=a\nconflicts=z\nunsafe_limits=true\n', b'[boom]\ntype=effect\nsound=boom\nif=mod.a|!mod.b\n[x]\ntype=item\nparent=overrosa:ak47\n',
             b'[ak47]\n' + thing)))
         (corpus / 'seed_owner').write_bytes(b'\x01'.join((
             b'id=a\nversion=1\n[option.price]\ntitle=Price\nkind=int\ndefault=7\nmin=0\nmax=9\n[option.color]\ntitle=C\nkind=choice\nchoices=red,blue\ndefault=red\n',
             b'[gun]\n' + thing + b'price=$price\nif=option.color=blue\n', b'[a]\nprice=5\ncolor=blue\nlost=1\n[c]\nx=y\n', b'')))
         (corpus / 'seed_actions').write_bytes(b'\x01'.join((
             b'id=a\nversion=1\n',
-            b'[kit]\n' + thing + b'ammo=3\nkeep_when_empty=yes\nuse_action=hold\ndrop_action=boom\nuse_effect=overrosa:smoke\n'
+            b'[kit]\n' + thing + b'ammo=3\nkeep_when_empty=true\nuse_action=hold\ndrop_action=boom\nuse_effect=overrosa:smoke\n'
             b'[hold]\ntype=action\naction=wait\ntime=2s\nprogress_text=Healing\ncondition=health<100|!dead\nend_condition=on_foot\n'
-            b'cancel_events=hurt, move\ncancel_action=boom\nnext=heal\n[heal]\ntype=action\naction=heal\namount=40\nconsume=yes\nprice=5\n'
+            b'cancel_events=hurt, move\ncancel_action=boom\nnext=heal\n[heal]\ntype=action\naction=heal\namount=40\nconsume=true\nprice=5\n'
             b'cooldown=1s\nchance=0.5\nrepeat_count=3\nrepeat_delay=1s\nmessage=ok\nfail_action=toss\n'
             b'[boom]\ntype=action\naction=blast\nradius=5m\ndamage=50\ndamage.head=9\npush=3m/s\nstun=1\nbleed_chance=1\n'
             b'[toss]\ntype=action\naction=launch\nentity=kit\nspeed=9m/s\nspread=0.1\ncount=2\n[fill]\ntype=action\naction=refill\ntarget=user\n'
             b'[ball]\ntype=bullet\nparent=overrosa:m16_bullet\nhit_body_action=boom\nexpire_action=toss\nhit_effect=overrosa:dust\n'
-            b'[rail]\n' + thing + b'mount.sight=0,1,0\nmount.sight.accepts=dot, kit\nmount.sight.item=dot\nmount.sight.locked=yes\nmount.sight.rotation=0,90,0\n'
+            b'[rail]\n' + thing + b'mount.sight=0,1,0\nmount.sight.accepts=dot, kit\nmount.sight.item=dot\nmount.sight.locked=true\nmount.sight.rotation=0,90,0\n'
             b'[dot]\n' + thing + b'fits_in=rail\nfits_mount=sight\nattachment.gun.zoom=4\nattachment.gun.recoil*=0.5\nattachment.gun.fire_delay+=2\n'
             b'attachment.point.muzzle=0,0,-1\nattachment.fire_effect=overrosa:smoke\n[on]\ntype=action\naction=attach\nmount=sight\nentity=dot\n'
             b'[phone]\n' + thing + b'phone.number=4821\n[pass]\n' + thing + b'key.unlocks=owned, bag, overrosa:town, #gate\n[coin]\n' + thing + b'money.value=5\nmoney.max_stack_size=9\n'
             b'[bag]\n' + thing + b'slot_size=2\ncontainer.slots=4\ncontainer.accepts=dot, kit\ncontainer.rejects=rail\ncontainer.condition=other.empty, self.mass<2kg|!self.full\n'
-            b'container.max_mass=9kg\ncontainer.max_item_length=1m\ncontainer.nesting=empty\ncontainer.requires_open=yes\ncontainer.open_model=lid\ncontainer.locked=yes\n'
+            b'container.max_mass=9kg\ncontainer.max_item_length=1m\ncontainer.nesting=empty\ncontainer.requires_open=true\ncontainer.open_model=lid\ncontainer.locked=true\n'
             b'store_action=shut\nopen_effect=overrosa:smoke\n[shut]\ntype=action\naction=lock\nvalue=toggle\n'
             b'[gate]\ntype=prop\nmass=35\nsize=1,2,0.1\nmodel=x\nprompt=Open\nopen_prompt=Press {use_key}\nlocked_prompt=No\nuse_distance=3m\ndoor.hinge=-0.5,0,0\ndoor.hinge_axis=0,1,0\ndoor.max_angle=100\n'
-            b'door.direction=front\ndoor.speed=90\ndoor.spring=2\ndoor.close_delay=5s\ndoor.locked=yes\nopen_action=shut\ntags=gate\n'
-            b'[crate]\ntype=prop\nmass=9\nsize=1,1,1\nhealth=50\nlifetime=1min\ndestroy_action=boom\ncontainer.slots=4\n[rock]\ntype=prop\nsize=1,1,1\nstatic=yes\n'
+            b'door.direction=front\ndoor.speed=90\ndoor.spring=2\ndoor.close_delay=5s\ndoor.locked=true\nopen_action=shut\ntags=gate\n'
+            b'[crate]\ntype=prop\nmass=9\nsize=1,1,1\nhealth=50\nlifetime=1min\ndestroy_action=boom\ncontainer.slots=4\n[rock]\ntype=prop\nsize=1,1,1\nstatic=true\n'
             b'[ill]\ntype=status\ntitle=Ill\nicon=x\nduration=20s\nstacking=extend\nmax_duration=1min\nwalk_scale=0.7\ndamage_scale.head=2\nscreen_color=0,1,0,0.2\n'
-            b'keep_on_death=yes\ntick_delay=2s\ntick_action=cure\nstart_effect=overrosa:smoke\n[cure]\ntype=action\naction=remove_status\nstatus=ill\n'
+            b'keep_on_death=true\ntick_delay=2s\ntick_action=cure\nstart_effect=overrosa:smoke\n[cure]\ntype=action\naction=remove_status\nstatus=ill\n'
             b'condition=status.ill|!target.status.a:ill\n[infect]\ntype=action\naction=add_status\nstatus=ill\nduration=5s\n', b'')))
         (corpus / 'seed_records').write_bytes(
             b'\x02format=1\n[a:gun]\n' + thing + b'number=27\ngun.bullet=shot\nfire_effect=pop\ngun.fire_mode=burst\ngun.pellets=8\ngun.spread_growth=0.1\n'
-            b'gun.ammo_source=internal\ngun.capacity=6\ngun.ammo_item=overrosa:cash\ngun.reload_time=1s\ngun.reload_cancel=fire\nmount.magazine=0, 1, 0\ncontainer.slots=2\ncontainer.requires_open=yes\ncontainer.open_model=x\nattachment.gun.recoil*=0.5\n'
+            b'gun.ammo_source=internal\ngun.capacity=6\ngun.ammo_item=overrosa:cash\ngun.reload_time=1s\ngun.reload_cancel=fire\nmount.magazine=0, 1, 0\ncontainer.slots=2\ncontainer.requires_open=true\ncontainer.open_model=x\nattachment.gun.recoil*=0.5\n'
             b'[a:shot]\ntype=bullet\nnumber=4\nmass=9g\ndrag=0.004\ncaliber=8mm\nlength=3cm\ndamage_scale.head=2\nbleed_chance=0.5\nlifetime=2s\n[b:pop]\ntype=effect\nnumber=0\nsound=x\n[b:car]\ntype=vehicle\nnumber=128\nparent=overrosa:town\n'
             b'[b:ds]\ntype=body\nnumber=1\nmodel=ds\n[overrosa:uzi]\n' + thing + b'number=8\n[overrosa:town]\ntype=vehicle\nnumber=0\nparent=overrosa:limo\n'
             b'[b:gate]\ntype=prop\nnumber=192\nmass=35\nsize=1,2,0.1\ndoor.hinge=-0.5,0,0\ndoor.max_angle=100\ndoor.spring=2\ndestroy_effect=pop\n'

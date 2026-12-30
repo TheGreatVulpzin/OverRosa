@@ -78,6 +78,8 @@ Made by `tools/svs_manifest.py`. Do not edit by hand. A shared file changes only
 - `src/common/mod_condition.h`
 - `src/common/mod_containers.c`
 - `src/common/mod_containers.h`
+- `src/common/mod_inputs.c`
+- `src/common/mod_inputs.h`
 - `src/common/mod_keys.c`
 - `src/common/mod_keys.h`
 - `src/common/mod_lines.c`
@@ -114,12 +116,18 @@ Made by `tools/svs_manifest.py`. Do not edit by hand. A shared file changes only
 - `src/common/shop_catalog.h`
 - `src/common/shop_records.c`
 - `src/common/shop_records.h`
+- `src/common/sound_catalog.c`
+- `src/common/sound_catalog.h`
+- `src/common/sound_records.c`
+- `src/common/sound_records.h`
 - `src/common/status_catalog.c`
 - `src/common/status_catalog.h`
 - `src/common/status_records.c`
 - `src/common/status_records.h`
 - `src/common/team_records.c`
 - `src/common/team_records.h`
+- `src/common/ui_records.c`
+- `src/common/ui_records.h`
 - `src/common/utf8.c`
 - `src/common/utf8.h`
 - `src/common/vehicle_catalog.c`

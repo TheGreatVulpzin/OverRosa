@@ -9,7 +9,7 @@ A shotgun made only of keys. The mod has no model, no picture and no sound: `par
 3. Buy the shotgun and the shells in the gun store.
 4. Hold the gun in the right hand and the shells in the left hand. Press the key that loads a magazine one time.
 
-The gun loads one shell each half second until it is full. A shot stops the load. The display shows `+shells` or `+empty shells` under the name of the gun (`gun.loaded_text` and `gun.empty_text`). `gun.show_ammo=yes` shows the number of rounds. The number at the left hand is the shells that are left.
+The gun loads one shell each half second until it is full. A shot stops the load. The display shows `+shells` or `+empty shells` under the name of the gun (`gun.loaded_text` and `gun.empty_text`). `gun.show_ammo=true` shows the number of rounds. The number at the left hand is the shells that are left.
 
 ## The keys
 

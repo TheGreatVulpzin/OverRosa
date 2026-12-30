@@ -115,7 +115,26 @@ A layer with a model also has a version with the end `_lq`, such as `explosion_s
 | `ring` | A flat ring |
 | `splat`, `streaks` | Flat shapes for a mark on the ground |
 
-The explosions have no sound yet.
+## The sounds
+
+Each explosion has a sharp sound for a player near it and a deep one for a player far away. A far player hears them later, as in the world: the sound goes 343 m in a second. `CREDITS.txt` says who made the files.
+
+| Name | Where it plays |
+| --- | --- |
+| `explosion_sound` | The usual explosions. The near one takes one of 4 files by chance, and the far one takes one of 2 |
+| `small_explosion_sound` | The sizes `tiny_` and `small_`, `electric_explosion` and `flash_burst` |
+| `large_explosion_sound` | The size `large_` and `underwater_explosion` |
+| `nuclear_sound`, `tiny_nuclear_sound` | The nuclear explosions and `massive_explosion` |
+
+Each of these is an effect with two sounds, such as `explosion_near_sound` and `explosion_far_sound`. To give an explosion another sound, change its list:
+
+```
+[my_explosion]
+type=effect
+parent=overrosa.lib:fuel_explosion
+sub_effects-=overrosa.lib:explosion_sound
+sub_effects+=my_sound
+```
 
 ## Rules for a change
 

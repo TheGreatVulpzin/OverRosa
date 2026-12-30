@@ -4,7 +4,7 @@
  * effect, and later a car, a body, a server or a script. An effect never changes the game: it has no damage and no push.
  *
  * What an effect does comes from its keys, and one effect can do more than one thing:
- *   sound              a sound of the mod plays at the place
+ *   sound              a sound (sound_records.h) or a sound file plays at the place
  *   texture, no model  flat pictures
  *   model              pieces that fly, bounce and come to rest
  *   light              a light on the things around
@@ -22,8 +22,8 @@
 #include "mod_records.h"
 
 #define EFFECT_CATALOG_MAX 1024
-#define EFFECT_SUB_MAX 8
-#define EFFECT_SUB_SIZE 512
+#define EFFECT_SUB_MAX 16
+#define EFFECT_SUB_SIZE 1024
 #define EFFECT_MODEL_MAX 8 /* the most models of one effect */
 #define EFFECT_MODEL_SIZE 512
 #define EFFECT_COUNT_MAX 64

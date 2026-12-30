@@ -4,6 +4,7 @@
  */
 #include "setup/messages.h"
 #include <string.h>
+#include "audio/ui_sounds.h"
 #include "sr_runtime.h"
 
 /* Store a message and select its display time from its kind. */
@@ -16,5 +17,6 @@ void createmessage(int kind, const char *text, int target, int style)
     message->timer = kind == 0 || kind == 4 ? 600 : 480;
     message->target = target;
     message->style = style;
+    ui_sound(UI_MESSAGE);
     cl_data_chat_head = (cl_data_chat_head + 1) & 255;
 }

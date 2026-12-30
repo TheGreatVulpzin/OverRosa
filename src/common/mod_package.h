@@ -4,7 +4,7 @@
  *   optional=demo.medkit 1.0               mods that come first when they are there
  *   after=city.shops                       the order only
  *   conflicts=old.guns                     mods that cannot run together with this one
- *   library=yes                            this mod only helps other mods. It loads when another mod names it in requires or optional
+ *   library=true                            this mod only helps other mods. It loads when another mod names it in requires or optional
  *
  *   [option.rifle_price]                   a value that the owner of the server can change
  *   title=Price of the rifle

@@ -26,7 +26,7 @@ The Poison Syringe works on the player that you look at. The key that loads a ma
 | `tick_delay=2s`, `tick_action=poison_damage` | The poison takes 2 health each two seconds. |
 | `end_action=get_tired` | The end of the adrenaline makes the player tired. |
 | `screen_color=0.2, 0.6, 0.1, 0.12` | A weak green over the screen: red, green, blue, alpha. |
-| `keep_on_death=yes` | The mark stays after a death. |
+| `keep_on_death=true` | The mark stays after a death. |
 | `action=add_status`, `status=poison` | The syringe gives the status. |
 | `duration=7s` in an action | This time counts, and not the time of the status. |
 | `action=remove_status` | The antidote takes a status away. |

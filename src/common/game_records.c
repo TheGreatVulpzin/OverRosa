@@ -87,7 +87,7 @@ static const char things[] =
     "[hospital]\ntype=location\nlocation=hospital.area1\n"
     "[office]\ntype=location\nlocation=office\n"
     "[bar]\ntype=location\nlocation=bar, bar1\n"
-    "[world_start]\ntype=spawn_point\nposition=1980.5, 631\nheading=-90\nradius=4\nplayer_start=yes\n"
+    "[world_start]\ntype=spawn_point\nposition=1980.5, 631\nheading=-90\nradius=4\nplayer_start=true\n"
     "[goldmen]\ntype=team\ntitle=Goldmen Inc\nshort_title=Goldmen\ncolor=0.75, 0.5625, 0.1875\nbase=base1\nphone_number=1111\n"
     "[monsota]\ntype=team\ntitle=Monsota\ncolor=0.1875, 0.375, 0.5625\nbase=base2\nphone_number=2222\n"
     "[oxs]\ntype=team\ntitle=OXS International\nshort_title=OXS\ncolor=0.25, 0.25, 0.25\nbase=base3\nphone_number=3333\n"
@@ -98,11 +98,11 @@ static const char things[] =
     "[limo_acquisition]\ntype=mission\nobjective=deliver\nweight=50\nitems=" DISKS "\nvehicle=overrosa:limo\nguard_count=1..3\n"
     "reward=1000..2500\ntime_limit=510s\ndescription=" REPORTS "The {item} is in a limo driving around randomly.\n"
     "[transaction]\ntype=mission\nobjective=trade\nweight=100\nitems=" DISKS "\nmin_teams=2\nreward=1000..3000\ntime_limit=690s\n"
-    "role.seller.has_item=yes\nrole.seller.description=We have acquired a disk that has information that can be traded for money with another "
+    "role.seller.has_item=true\nrole.seller.description=We have acquired a disk that has information that can be traded for money with another "
     "corporation. " DEAL "\nrole.buyer.reward=2000..6000\nrole.buyer.money=1500\nrole.buyer.description=" HAS_DISK DEAL
     " You have been provided with ${money}.\nrole.rival.description=" HAS_DISK STEAL "\n"
     "[three_way_deal]\ntype=mission\ntitle=Three-way Deal\nobjective=trade\nweight=100\nitems=" DISKS "\nmin_teams=3\nreward=1000..3500\n"
-    "time_limit=690s\nrole.first.has_item=yes\nrole.second.has_item=yes\nrole.third.has_item=yes\nrole.rival.description=" HAS_DISK STEAL "\n"
+    "time_limit=690s\nrole.first.has_item=true\nrole.second.has_item=true\nrole.third.has_item=true\nrole.rival.description=" HAS_DISK STEAL "\n"
     "description=" HAS_DISK "We have a disk to trade with another corporation. Execute the deal.\n";
 
 const char *game_records(size_t *length)

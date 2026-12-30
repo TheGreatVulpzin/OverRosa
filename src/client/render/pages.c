@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#include "audio/ui_sounds.h"
 #include "input/bindings.h"
 #include "input/key_events.h"
 #include "sr_runtime.h"
@@ -14,6 +15,7 @@
 
 typedef struct Pages {
     int page, count;
+    int last; /* the page of the last frame */
     uint32_t shown_ms;
     unsigned opened; /* a higher number opened later. 0: never */
 } Pages;
@@ -36,7 +38,7 @@ int pages_show(PageList list, int count)
     Pages *p = &lists[list];
 
     if (!is_open(p)) {
-        p->page = 0;
+        p->page = p->last = 0;
         p->opened = ++openings;
     }
     p->shown_ms = SDL_GetTicks();
@@ -46,6 +48,9 @@ int pages_show(PageList list, int count)
         p->page = p->count - 1;
     if (p->page < 0)
         p->page = 0;
+    if (p->page != p->last)
+        ui_sound(UI_PAGE);
+    p->last = p->page;
     return p->page;
 }
 

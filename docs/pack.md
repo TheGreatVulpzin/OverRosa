@@ -24,7 +24,7 @@ Both use the rules of the client (`src/common/media_check.c`). The client calls 
 | Compressed picture (`.dds`) | The signature `DDS `, the header of 124 bytes, the format `DXT1` or `DXT5` (no extra header, no cube map, no volume), sides that are powers of two from 1 to 4096, 1 to 13 levels that fit the sides, and exactly the bytes of the blocks of all the levels after the header: nothing is missing and nothing is left. `tools/dds_encode.py` writes such files. |
 | City (`.sbc`) | Version 6, up to 1024 intersections, 512 streets and 1024 buildings, the exact size of the file, each street between two intersections of the list, names with an end, each building turned 0 to 3 times. |
 | Building (`.sbb`) | Version 6 to 11 (version 11 adds the chunks `ROLE`, `ANCH` and `META`, and only a client of API 2 reads it), a size up to 63 in each axis, up to 256 material names and 256 block names, every cell inside the file, and each block word of a cell a block of the list of the file. |
-| Records (`content/<file>.ini`) | A file of at most 256 KB with sections `[<name>]`. Each section needs `type=item`, `bullet`, `vehicle`, `body` or `effect`. Each type takes its own keys, once each, and keeps every number inside its limit (the tables of `src/common/*_records.c` and `src/common/mod_parts.c`). A value can have a unit: `10s`, `350ms`, `400m/s`, `30cm`, `9g`. A bad section refuses the file, and the tool says which line. A mod with such a file is a world mod and needs `required=yes`. |
+| Records (`content/<file>.ini`) | A file of at most 256 KB with sections `[<name>]`. Each section needs `type=item`, `bullet`, `vehicle`, `body` or `effect`. Each type takes its own keys, once each, and keeps every number inside its limit (the tables of `src/common/*_records.c` and `src/common/mod_parts.c`). A value can have a unit: `10s`, `350ms`, `400m/s`, `30cm`, `9g`. A bad section refuses the file, and the tool says which line. A mod with such a file is a world mod and needs `required=true`. |
 | Block (`.sbl`) | Version 1 or 2, a size from 1 to 16 cells, up to 1024 surfaces and 1024 boxes, degrees, steps and texture slots in range, finite numbers. |
 
 The rules for the map files are in `src/common/map_check.c`. They are as strict as the readers of the game, or stricter (a building must hold every cell that its size says). The 30 blocks, the 29 buildings and the city of the game pass them.
@@ -56,7 +56,7 @@ warning: demo.guns: [toy_gun] load_effect: effect "toy_reloa" not found, did you
 warning: demo.guns: [toy_shot] sound: sound "bang" not found, expected sound/bang.wav
 ```
 
-A mod with `unsafe_limits=yes` gets a warning for each value past its limit. The tool takes such a mod. A server takes it only with `allow_unsafe_limits=yes` in `overrosa/host.ini`.
+A mod with `unsafe_limits=true` gets a warning for each value past its limit. The tool takes such a mod. A server takes it only with `allow_unsafe_limits=true` in `overrosa/host.ini`.
 
 ```
 warning: demo.joke: content/joke.ini:8: [cannon] gun.recoil: "5000" for demo.joke:cannon exceeds the limit (a number from 0 to 1000)
@@ -92,7 +92,7 @@ The exit code is the one of `overrosa_pack`. `tools/test_pack_mod.py` has the ch
 
 ## A library
 
-A library is a mod with `library=yes` in its `mod.ini`. It has parts for other mods, and it is a normal mod in all other ways: records, models, sounds, a version, a hash for each file. Any author can make one.
+A library is a mod with `library=true` in its `mod.ini`. It has parts for other mods, and it is a normal mod in all other ways: records, models, sounds, a version, a hash for each file. Any author can make one.
 
 - It loads when a mod that is there names it in `requires` or `optional`, before that mod. A library can need another library.
 - When no mod needs it, it stays out. The server does not offer it, and there is no message. The Mod Manager does not list it.

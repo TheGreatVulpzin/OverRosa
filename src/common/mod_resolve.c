@@ -52,7 +52,7 @@ typedef struct Section {
     int built;   /* "flat" is ready */
     int grouped; /* "groups" is ready */
     int removed, changed;
-    int unsafe; /* a mod with unsafe_limits=yes wrote it, its parent or a patch of it */
+    int unsafe; /* a mod with unsafe_limits=true wrote it, its parent or a patch of it */
     int target; /* of a patch: the number of the record, or -1 for a group */
     int from;   /* the number of the parent, or -1 */
     Entries flat;
@@ -582,7 +582,7 @@ static int if_term(const Work *w, const ModPackage *package, const char *text, c
         message_value(why, why_size, IF_KEY, text, "a comparison, because the option is not kind=bool");
         return -1;
     }
-    return mod_yes_no(option->value) != not;
+    return mod_bool(option->value) != not;
 }
 
 /* The grammar is the one of mod_condition.h: commas are "and", and | is "or" inside one part. */
@@ -655,10 +655,10 @@ static void unknown_key(Work *w, Section *s, const Entry *e, const ModType *type
 static void read_flag(Work *w, Section *s, const Entry *e, int *flag)
 {
     char why[MESSAGE_SIZE];
-    const int yes = mod_yes_no(e->value);
+    const int yes = mod_bool(e->value);
 
     if (yes < 0) {
-        message_value(why, sizeof why, e->key, e->value, MESSAGE_EXPECT_YES_NO);
+        message_value(why, sizeof why, e->key, e->value, MESSAGE_EXPECT_BOOL);
         issue(w, s, e->line, why);
     }
     *flag = yes == 1;

@@ -3,7 +3,7 @@
 # Turn the mod on, and run:
 #   python -I tools/pack_mod.py examples/locations work/building_files/overrosa/mods
 #   write the line demo.locations in work/building_files/overrosa/mods/active.txt
-#   write the lines [demo.locations] and replace_buildings=yes in work/building_files/overrosa/mod_options.ini
+#   write the lines [demo.locations] and replace_buildings=true in work/building_files/overrosa/mod_options.ini
 #   python -I tools/smoke_script.py tools/smoke/buildings.txt --game work/orig_game --files work/building_files
 
 click Demo

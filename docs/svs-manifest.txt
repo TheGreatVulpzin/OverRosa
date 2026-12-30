@@ -59,6 +59,8 @@ common/mod_condition.c
 common/mod_condition.h
 common/mod_containers.c
 common/mod_containers.h
+common/mod_inputs.c
+common/mod_inputs.h
 common/mod_keys.c
 common/mod_keys.h
 common/mod_lines.c
@@ -95,12 +97,18 @@ common/shop_catalog.c
 common/shop_catalog.h
 common/shop_records.c
 common/shop_records.h
+common/sound_catalog.c
+common/sound_catalog.h
+common/sound_records.c
+common/sound_records.h
 common/status_catalog.c
 common/status_catalog.h
 common/status_records.c
 common/status_records.h
 common/team_records.c
 common/team_records.h
+common/ui_records.c
+common/ui_records.h
 common/utf8.c
 common/utf8.h
 common/vehicle_catalog.c

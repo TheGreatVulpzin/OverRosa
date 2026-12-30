@@ -22,7 +22,7 @@ int skin_body_load_catalog(const BodyCatalog *catalog);
 int skin_body_slot_texture(int number, int part, int set);
 
 /* Choose the body of a human (S5d) from its appearance: the number, the parts, the set of pictures and the scale. NULL, or a field that the
- * appearance does not set, gives the default: the body with default=yes and the values of its record. The body 255, no default body, and a body that did not load draw the base
+ * appearance does not set, gives the default: the body with default=true and the values of its record. The body 255, no default body, and a body that did not load draw the base
  * model. */
 void skin_body_set(int human, const WireAppearance *appearance);
 

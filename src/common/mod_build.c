@@ -9,7 +9,7 @@
 #include "game_records.h"
 #include "mod_manifest.h"
 
-#define TYPES_MAX 16
+#define TYPES_MAX 32
 
 /* The numbers of one type that have a record. */
 typedef struct Numbers {
@@ -108,7 +108,7 @@ static void put_record(Work *w, const ModResolvedRecord *r, int number)
     int skip;
 
     snprintf(head, sizeof head, "\n[%s:%s]\ntype=%s\nnumber=%d\n%s", r->mod, r->name, r->type->name, number,
-             r->unsafe ? MOD_UNSAFE_KEY "=yes\n" : "");
+             r->unsafe ? MOD_UNSAFE_KEY "=true\n" : "");
     put(w, &w->out->server, &w->server_room, head, strlen(head));
     if (shared)
         put(w, &w->out->client, &w->client_room, head, strlen(head));

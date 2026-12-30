@@ -58,7 +58,7 @@ static void build_disk(void)
               "model/item_ak47.csm https://github.com/a/4\n"
               "model/item_ak47.csm https://github.com/a/5\n");
     /* a good world mod */
-    ini("world", "required=yes\n");
+    ini("world", "required=true\n");
     disk_text("mods/world/data/city.sbc", "x");
     /* a world mod that is not required */
     ini("world_soft", "");
@@ -152,7 +152,7 @@ static void test_options(void)
     const HostMod *mod = &catalog.mods[0];
 
     disk_clear();
-    ini("shop", "required=yes\n[option.rifle_price]\ntitle=Price\nkind=int\ndefault=700\nmin=100\nmax=5000\n[option.tint]\ntitle=Tint\nkind=choice\n"
+    ini("shop", "required=true\n[option.rifle_price]\ntitle=Price\nkind=int\ndefault=700\nmin=100\nmax=5000\n[option.tint]\ntitle=Tint\nkind=choice\n"
                 "choices=red, green\ndefault=red\n");
     disk_text("mods/shop/content/all.ini", text);
     host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 1, NULL);
@@ -180,19 +180,19 @@ static void test_unsafe(void)
     OfferLimits limits = offer_default_limits();
 
     disk_clear();
-    ini("joke", "required=yes\nunsafe_limits=yes\n");
+    ini("joke", "required=true\nunsafe_limits=true\n");
     disk_text("mods/joke/content/all.ini", "[ball]\ntype=bullet\nparent=overrosa:magnum_bullet\nmass=200000kg\n");
-    ini("lib", "required=yes\nrequires=joke\n");
+    ini("lib", "required=true\nrequires=joke\n");
     disk_text("mods/lib/content/all.ini", "[plain]\ntype=bullet\nparent=overrosa:magnum_bullet\n");
     host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 1, &choices);
     check("unsafe: the mod stays out", catalog.mod_count == 0 && catalog.records == NULL &&
-                                           has_issue(&catalog, "joke: mod.ini: unsafe_limits: requires allow_unsafe_limits=yes in the config of the server"));
+                                           has_issue(&catalog, "joke: mod.ini: unsafe_limits: requires allow_unsafe_limits=true in the config of the server"));
     check("unsafe: so does a mod that needs it", has_issue(&catalog, "lib: mod.ini: requires: mod \"joke\" not found"));
     host_catalog_free(&catalog);
     choices.allow_unsafe_limits = 1;
     host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 1, &choices);
     check("unsafe: the owner takes it", catalog.mod_count == 2 && catalog.issue_count == 0 && catalog.records != NULL &&
-                                            strstr(catalog.records->client.bytes, "unsafe_limits=yes\nmass=200000kg\n") != NULL);
+                                            strstr(catalog.records->client.bytes, "unsafe_limits=true\nmass=200000kg\n") != NULL);
     check("unsafe: the log has the value", catalog.warning_count == 1 && strstr(catalog.warnings[0], "[ball] mass: \"200000kg\" for joke:ball exceeds the limit (") != NULL);
     host_catalog_free(&catalog);
 }
@@ -205,7 +205,7 @@ static void test_library(void)
     OfferLimits limits = offer_default_limits();
 
     disk_clear();
-    ini("lib", "required=yes\nlibrary=yes\n");
+    ini("lib", "required=true\nlibrary=true\n");
     disk_text("mods/lib/content/all.ini", "[plain]\ntype=bullet\nparent=overrosa:magnum_bullet\n");
     host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 0, &choices);
     check("library: alone it stays out, with no issue", catalog.mod_count == 0 && catalog.issue_count == 0 && catalog.records == NULL && catalog.bytes == 0 &&
@@ -216,7 +216,7 @@ static void test_library(void)
     check("library: a tool can keep it", catalog.mod_count == 1 && catalog.records != NULL && catalog.records->count == 1);
     host_catalog_free(&catalog);
     choices.keep_libraries = 0;
-    ini("a", "required=yes\nrequires=lib 1\n");
+    ini("a", "required=true\nrequires=lib 1\n");
     disk_text("mods/a/content/all.ini", "[mine]\ntype=bullet\nparent=lib:plain\n");
     host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 0, &choices);
     check("library: a mod that needs it brings it", catalog.mod_count == 2 && strcmp(catalog.mods[0].id, "lib") == 0 && catalog.issue_count == 0 && catalog.unused_libraries == 0 &&
@@ -274,14 +274,14 @@ static void test_scan(void)
     check("find: unknown hash", host_catalog_find(&catalog, "00", NULL) == NULL);
     check("issue: readme ignored", has_issue(&catalog, "readme.txt"));
     check("issue: a document of a mod is not an issue", !has_issue(&catalog, "CREDITS"));
-    check("issue: not required", has_issue(&catalog, "world_soft") && has_issue(&catalog, "required=yes"));
+    check("issue: not required", has_issue(&catalog, "world_soft") && has_issue(&catalog, "required=true"));
     check("issue: bad type", has_issue(&catalog, "badtype"));
     check("issue: scripts", has_issue(&catalog, "scripts"));
     check("issue: mismatch", has_issue(&catalog, "mismatch"));
     check("issue: no manifest", has_issue(&catalog, "nomanifest"));
     check("issue: future", has_issue(&catalog, "future: mod.ini: format: requires a newer version of OverRosa"));
     check("issue: older format", has_issue(&catalog, "oldformat: mod.ini: format: invalid value \"1\", expected 2"));
-    check("issue: a wrong value of required", has_issue(&catalog, "wrongyes: mod.ini: required: invalid value \"1\", expected yes or no"));
+    check("issue: a wrong value of required", has_issue(&catalog, "wrongyes: mod.ini: required: invalid value \"1\", expected true or false"));
     check("issue: the id of the game", has_issue(&catalog, "overrosa: mod.ini: id: \"overrosa\" is reserved for the game"));
     check("issue: no format", has_issue(&catalog, "noformat: mod.ini: missing key \"format\""));
     check("issue: empty", has_issue(&catalog, "mod has no files"));
@@ -388,11 +388,11 @@ static void test_items(void)
     int count, i, found_good = 0, found_bad = 0, old_files = -1;
 
     disk_clear();
-    ini("itemsgood", "required=yes\n");
+    ini("itemsgood", "required=true\n");
     disk_text("mods/itemsgood/content/guns.ini", good);
-    ini("itemsbad", "required=yes\n");
+    ini("itemsbad", "required=true\n");
     disk_text("mods/itemsbad/content/guns.ini", bad);
-    ini("itemsold", "required=yes\n");
+    ini("itemsold", "required=true\n");
     disk_text("mods/itemsold/content/guns.ini", good);
     disk_text("mods/itemsold/items/guns.ini", good);
     check("items: the content check takes the file", host_content_problem("content/guns.ini", (const unsigned char *)good, strlen(good)) == NULL);
@@ -435,9 +435,9 @@ static void test_content_files(void)
     int count, i, found_good = 0, found_bad = 0;
 
     disk_clear();
-    ini("contentgood", "required=yes\n");
+    ini("contentgood", "required=true\n");
     disk_text("mods/contentgood/content/all.ini", good);
-    ini("contentbad", "required=yes\n");
+    ini("contentbad", "required=true\n");
     disk_text("mods/contentbad/content/all.ini", no_type);
     disk_text("mods/contentbad/content/car.ini", bad_car);
     count = host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 1, NULL);
@@ -686,7 +686,7 @@ static void test_overrides(void)
 
     /* an override that makes a world mod optional is refused: the map rule stays */
     disk_clear();
-    ini("world", "required=yes\n");
+    ini("world", "required=true\n");
     disk_text("mods/world/data/city.sbc", "x");
     overrides[0].id = "world";
     overrides[0].required = 0;
@@ -694,7 +694,7 @@ static void test_overrides(void)
     overrides[0].url_count = 0;
     check("override: a world mod cannot be optional",
           host_catalog_scan(&catalog, &fake_fs, "mods", &limits, overrides, 1) == 0);
-    check("override: the map rule issue stays", has_issue(&catalog, "required=yes"));
+    check("override: the map rule issue stays", has_issue(&catalog, "required=true"));
     host_catalog_free(&catalog);
 
     /* an override with required=-1 keeps the value of the manifest */
@@ -723,9 +723,9 @@ static void test_mod_api(void)
     int count;
 
     disk_clear();
-    ini("chunks", "required=yes\n");
+    ini("chunks", "required=true\n");
     disk_file("mods/chunks/data/building/shop.sbb", version_11, 4, 472);
-    ini("plain", "required=yes\n");
+    ini("plain", "required=true\n");
     disk_file("mods/plain/data/building/shop.sbb", version_10, 4, 472);
     count = host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 1, NULL);
     check("mod api: both mods stay", count == 2 && strcmp(catalog.mods[0].id, "chunks") == 0 &&
@@ -735,11 +735,11 @@ static void test_mod_api(void)
     host_catalog_free(&catalog);
 
     disk_clear();
-    ini("block", "required=yes\n");
+    ini("block", "required=true\n");
     disk_file("mods/block/data/block/a.sbl", version_3, 4, 472);
-    ini("city", "required=yes\n");
+    ini("city", "required=true\n");
     disk_file("mods/city/data/city.sbc", version_7, 4, 472);
-    ini("records", "required=yes\n");
+    ini("records", "required=true\n");
     disk_text("mods/records/content/a.ini", "[knife]\ntype=item\nmass=1\nsize=1,1,1\n");
     count = host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0);
     check("mod api: a block of version 3 needs 2", count == 3 && catalog.mods[0].min_api == 2);
@@ -765,20 +765,22 @@ static void test_refs(void)
     OfferLimits limits = offer_default_limits();
 
     disk_clear();
-    ini("refs.good", "required=yes\n");
+    ini("refs.good", "required=true\n");
     disk_file("mods/refs.good/sound/pop.wav", wav_header, 12, 200);
     disk_file("mods/refs.good/texture/puff.png", png_header, 8, 100);
     disk_file("mods/refs.good/model/gun.csm", "CSMo", 4, 300);
     disk_text("mods/refs.good/content/all.ini", "[gun]\ntype=item\nmass=1\nsize=1,1,1\nmodel=GUN\ngun.bullet=overrosa:ak47_bullet\nfits_in=overrosa:ak47\n"
                                                "fire_effect=shot\nload_effect=none\nunload_effect=overrosa:magazine\n"
                                                "[shot]\ntype=effect\nsound=pop\ntexture=puff\nsub_effects=overrosa:casing\n"
-                                               "[cap]\ntype=effect\nmodel=overrosa:casing\n");
+                                               "[cap]\ntype=effect\nmodel=overrosa:casing\n"
+                                               "[bang]\ntype=sound\nfile=pop\n[loud]\ntype=effect\nsound=bang\nend_effect=bang\n"
+                                               "[menu]\ntype=ui\nclick_effect=bang\n");
     host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0);
     host_refs_check(&catalog);
     check("refs: good names give no warning", catalog.mod_count == 1 && catalog.warning_count == 0);
     host_catalog_free(&catalog);
 
-    ini("refs.typo", "required=yes\n");
+    ini("refs.typo", "required=true\n");
     disk_text("mods/refs.typo/content/old.ini", "[knife]\ntype=item\nmass=1\nsize=1,1,1\ntexture=stel\n");
     disk_text("mods/refs.typo/content/all.ini", "[gun]\ntype=item\nmass=1\nsize=1,1,1\ngun.bullet=overrosa:ak48_bullet\nfits_in=launcher\n"
                                                "fire_effect=shoot\nload_effect=refs.good:shot\n"
@@ -799,7 +801,7 @@ static void test_refs(void)
 
     /* The build leaves out a bad record and tells it, so the check of the names does not see it. */
     disk_clear();
-    ini("refs.bad", "required=yes\n");
+    ini("refs.bad", "required=true\n");
     disk_text("mods/refs.bad/content/all.ini", "[stone]\ntype=item\nmass=0\nsize=1,1,1\ntexture=stel\n");
     host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0);
     host_refs_check(&catalog);
@@ -808,7 +810,7 @@ static void test_refs(void)
     host_catalog_free(&catalog);
 
     disk_clear();
-    ini("refs.run", "required=yes\n");
+    ini("refs.run", "required=true\n");
     disk_text("mods/refs.run/content/all.ini", "[run]\ntype=mission\ntitle=A\ndescription=B\ncondition=mission.overrosa:transaction.complete\n"
                                               "[go]\ntype=action\naction=start_mission\nmission=run, rum\ncondition=mission.ran.active\n");
     host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0);

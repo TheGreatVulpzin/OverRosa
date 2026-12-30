@@ -64,7 +64,7 @@ static const char content[] =
     "[office]\ntype=item\n" THING "phone.number=4821\n"
     "[coin]\ntype=item\n" THING "money.value=50\nmoney.max_stack_size=10\n"
     "[medal]\ntype=item\n" THING "money.value=700\n"
-    "[chest]\ntype=item\n" THING "container.slots=2\ncontainer.requires_open=yes\ncontainer.locked=yes\n"
+    "[chest]\ntype=item\n" THING "container.slots=2\ncontainer.requires_open=true\ncontainer.locked=true\n"
     "[chest_key]\ntype=item\n" THING "key.unlocks=chest\n"
     "[garage_key]\ntype=item\n" THING "key.unlocks=#garage, chest\n"
     "[any_key]\ntype=item\nparent=overrosa:key\nkey.unlocks+=chest\n"
@@ -329,7 +329,7 @@ int main(void)
     _mkdir("overrosa/mods");
     _mkdir("overrosa/mods/parts");
     _mkdir("overrosa/mods/parts/content");
-    write_file("overrosa/mods/parts/mod.ini", "id=parts\nname=Parts\nversion=1\nformat=2\nrequired=yes\n");
+    write_file("overrosa/mods/parts/mod.ini", "id=parts\nname=Parts\nversion=1\nformat=2\nrequired=true\n");
     write_file("overrosa/mods/parts/content/all.ini", content);
     check("the mod loads", asset_mods_set(ids, 1) == 1);
     item_mods_reload();

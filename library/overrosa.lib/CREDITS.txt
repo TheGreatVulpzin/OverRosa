@@ -1,0 +1,27 @@
+Credits of the sounds of OverRosa Library
+
+The files are in the folder sound. Each one is now a mono WAV file with 16 bits, with a new loudness and no silence at its start.
+
+
+Explosions
+
+  explosion_near_1, explosion_near_2   Explosion1.ogg and Explosion2.ogg of Doge Station
+  explosion_near_3, explosion_near_4   explosion1.ogg and explosion2.ogg of tgstation
+  explosion_far_1                      explosion_distant.ogg of tgstation
+  explosion_far_2                      explosionfar.ogg of tgstation
+
+These files come from the open source code of the game Space Station 13: https://github.com/tgstation/tgstation and Doge Station.
+The authors of the sounds are not known. The projects give their sounds under the license CC BY-SA 3.0, and so do we with the changed files:
+https://creativecommons.org/licenses/by-sa/3.0/
+
+
+Nuclear explosions
+
+  nuclear_near   A mix of two sounds under CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/):
+                 Sound 745138 by modusmogulus   https://freesound.org/people/modusmogulus/sounds/745138/
+                 Sound 741174 by qubodup        https://freesound.org/people/qubodup/sounds/741174/
+  nuclear_far    A mix of two sounds:
+                 Sound 215596 by Taira Komori   https://freesound.org/people/Taira%20Komori/sounds/215596/
+                 under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+                 Sound 322365 by Svarvarn       https://freesound.org/people/Svarvarn/sounds/322365/
+                 under CC0 1.0

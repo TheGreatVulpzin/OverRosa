@@ -59,7 +59,7 @@ const ModKey mod_part_gun[30] = {
      .help = "The rounds of one load of an internal gun. It loads again until it is full. 0 fills the gun in one load"},
     {"gun.reload_cancel", MOD_KEY_WORDS, MOD_UNIT_NONE, GUN(reload_cancel), .words = reload_cancel_words, .max = 1,
      .help = "What stops the load of an internal gun"},
-    {"gun.show_ammo", MOD_KEY_YES_NO, MOD_UNIT_NONE, GUN(show_ammo), .standard = "no",
+    {"gun.show_ammo", MOD_KEY_BOOL, MOD_UNIT_NONE, GUN(show_ammo), .standard = "false",
      .flags = MOD_KEY_FIXED, .help = "The display shows the number of rounds in the gun, in place of the two texts"},
     {"gun.loaded_text", MOD_KEY_TEXT, MOD_UNIT_NONE, GUN(loaded_text), .flags = MOD_KEY_HIDE | MOD_KEY_FIXED,
      .help = "The text under the name of a gun with rounds. With no key it is +magazine, or +ammo for an internal gun"},
@@ -136,7 +136,7 @@ const ModKey mod_part_door[8] = {
      .help = "The force that closes a door that a player pushed. With 0 it stays where it is"},
     {"door.close_delay", MOD_KEY_TIME, MOD_UNIT_TIME, DOOR(close_delay), .min = 1, .max = 60 * 60 * 60, .flags = MOD_KEY_SERVER,
      .help = "The time after which an open door closes by itself. With no key it stays open"},
-    {"door.locked", MOD_KEY_YES_NO, MOD_UNIT_NONE, DOOR(locked), .standard = "no", .flags = MOD_KEY_SERVER,
+    {"door.locked", MOD_KEY_BOOL, MOD_UNIT_NONE, DOOR(locked), .standard = "false", .flags = MOD_KEY_SERVER,
      .help = "It starts locked. A key with key.unlocks or action=lock changes it"},
 };
 
@@ -170,7 +170,7 @@ const ModKey mod_part_drive[1] = {
 };
 
 const ModKey mod_part_look[2] = {
-    {"<event>_effect", MOD_KEY_CUSTOM, .target = MOD_TARGET_EFFECT, .expected = "effect name, mod:name, overrosa:name or none",
+    {"<event>_effect", MOD_KEY_CUSTOM, .target = MOD_TARGET_EFFECT, .expected = "effect or sound name, mod:name, overrosa:name or none",
      .read = entity_look_read_event, .help = "The effect that starts when the event happens"},
     {"point.<name>", MOD_KEY_CUSTOM, .unit = MOD_UNIT_LENGTH, .min = -LOOK_POINT_LIMIT, .max = LOOK_POINT_LIMIT,
      .expected = "three numbers x, y, z from -32m to 32m", .read = entity_look_read_point, .help = "A place on the thing, from its center: right, up, back"},

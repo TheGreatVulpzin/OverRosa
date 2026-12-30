@@ -80,7 +80,7 @@ static void make_page(void)
         "`overrosa_keys` makes this page from the table of the readers. Do not edit it by hand. [mod-keys.md](mod-keys.md) has the keys that are "
         "planned too.\n\n"
         "A key with the side \"server\" does not go to a client. A key with no standard value is empty or 0 when a section does not have it. A mod with "
-        "`unsafe_limits=yes` can go past a limit with the mark \"open\".\n");
+        "`unsafe_limits=true` can go past a limit with the mark \"open\".\n");
     for (t = 0; t < mod_type_count(); t++) {
         const ModType *type = mod_type_at(t);
 

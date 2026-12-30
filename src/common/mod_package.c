@@ -209,8 +209,8 @@ int mod_option_set(ModOption *option, const char *key, const char *value, char *
 
     switch (option->kind) {
     case MOD_OPTION_BOOL:
-        good = mod_yes_no(value) >= 0;
-        snprintf(expected, sizeof expected, MESSAGE_EXPECT_YES_NO);
+        good = mod_bool(value) >= 0;
+        snprintf(expected, sizeof expected, MESSAGE_EXPECT_BOOL);
         break;
     case MOD_OPTION_INT:
     case MOD_OPTION_NUMBER: {
@@ -451,13 +451,13 @@ static void read_top_key(Reading *r, const char *key, const char *value)
     } else if (strcmp(key, "conflicts") == 0) {
         read_needs(r, key, value, &out->conflicts, 0);
     } else if (strcmp(key, MOD_UNSAFE_KEY) == 0) {
-        out->unsafe_limits = mod_yes_no(value) == 1;
-        if (mod_yes_no(value) < 0)
-            wrong_value(r, key, value, MESSAGE_EXPECT_YES_NO);
+        out->unsafe_limits = mod_bool(value) == 1;
+        if (mod_bool(value) < 0)
+            wrong_value(r, key, value, MESSAGE_EXPECT_BOOL);
     } else if (strcmp(key, MOD_LIBRARY_KEY) == 0) {
-        out->library = mod_yes_no(value) == 1;
-        if (mod_yes_no(value) < 0)
-            wrong_value(r, key, value, MESSAGE_EXPECT_YES_NO);
+        out->library = mod_bool(value) == 1;
+        if (mod_bool(value) < 0)
+            wrong_value(r, key, value, MESSAGE_EXPECT_BOOL);
     } else {
         int i;
 

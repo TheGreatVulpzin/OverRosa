@@ -13,6 +13,8 @@
 #include "asset_registry.h"
 #include "attachments.h"
 #include "audio/sound_create.h"
+#include "audio/sound_mods.h"
+#include "audio/ui_sounds.h"
 #include "client.h"
 #include "collide.h"
 #include "effect_mods.h"
@@ -85,6 +87,7 @@ void effects_clear(void)
 {
     world_lock_enter(WORLD_LOCK_FX);
     effect_part_count = run_count = 0;
+    sound_mods_clear();
     world_lock_leave(WORLD_LOCK_FX);
 }
 
@@ -123,7 +126,8 @@ static void load_effect(EffectLoaded *l, const EffectCatalogEntry *entry)
     char ref[MOD_REF_SIZE];
 
     memset(l, 0, sizeof *l);
-    l->sound = file_number(ASSET_KIND_SOUND, entry->mod, e->sound);
+    l->sound = sound_mods_find(entry->mod, e->sound);
+    sound_mods_expect(l->sound, e->sound_volume.high);
     l->texture = file_number(ASSET_KIND_TEXTURE, entry->mod, e->texture);
     for (at = e->model; l->piece_count < EFFECT_MODEL_MAX && mod_list_next(&at, ref, sizeof ref);) {
         EffectPiece *piece = &l->pieces[l->piece_count];
@@ -158,10 +162,13 @@ void effects_reload(void)
 
     effects_clear();
     effect_mods_reload();
+    sound_mods_reload();
     catalog = effect_mods_catalog();
     for (i = 0; i < catalog->count; i++)
         if (catalog->entries[i].mod[0] != 0)
             load_effect(&effect_loaded[i], &catalog->entries[i]);
+    sound_mods_load_louder();
+    ui_sounds_reload();
 }
 
 int effect_entity_axes(int entity, int index, vec3 *pos, vec3 rot[3])
@@ -258,11 +265,6 @@ static void play_base(int which, const EffectSource *source)
         scaleaddvectors(&speed, &speed, &source->rot[1], CASING_AXIS_SPEED);
         createsprite_model(MODEL_CASING, &place, &speed, source->rot);
         break;
-    case BASE_SHOT_RIFLE: sound = sr_data_soundlist.shot_rifle; break;
-    case BASE_SHOT_SMG: sound = sr_data_soundlist.shot_smg; break;
-    case BASE_SHOT_MAGNUM: sound = sr_data_soundlist.shot_magnum; break;
-    case BASE_MAGAZINE: sound = sr_data_soundlist.magazine; break;
-    case BASE_CASING_LAND: sound = sr_data_soundlist.shell_hit; break;
     case BASE_HIT_WALL:
     case BASE_HIT_BODY:
     case BASE_HIT_METAL:
@@ -275,7 +277,7 @@ static void play_base(int which, const EffectSource *source)
         play_base(BASE_CASING, source);
         play_base(which - BASE_FIRE_RIFLE + BASE_SHOT_RIFLE, source);
         break;
-    default: break;
+    default: sound = base_sound(which); break;
     }
     if (sound >= 0 && source->strength > 0.0f)
         createsound(sound, &place, NULL, source->strength, 1.0f);
@@ -368,7 +370,7 @@ static void start_effect(int effect, const EffectSource *source)
     place = effect_turned(source->rot, &point);
     addvectors(&place, &place, &source->pos);
     if (l->sound >= 0 && source->strength > 0.0f)
-        createsound(l->sound, &place, NULL, mod_range_at(&e->sound_volume, effect_chance()) * source->strength, mod_range_at(&e->sound_pitch, effect_chance()));
+        sound_mods_play(l->sound, &place, mod_range_at(&e->sound_volume, effect_chance()) * source->strength, mod_range_at(&e->sound_pitch, effect_chance()));
     shake_camera(e, &place, own.scale, own.time_scale);
     start_parts(effect, &own, source->count > 0 ? source->count : e->count);
     if (e->rate > 0.0f)
@@ -387,6 +389,18 @@ static void start_effect(int effect, const EffectSource *source)
     }
 }
 
+/* A sound that plays where an effect can. */
+static void play_sound(int sound, const EffectSource *source)
+{
+    vec3 place = start_point(source, NULL);
+
+    if (!(source->strength > 0.0f))
+        return;
+    place = effect_turned(source->rot, &place);
+    addvectors(&place, &place, &source->pos);
+    sound_mods_play(sound, &place, source->strength, 1.0f);
+}
+
 static void play_locked(int effect, const EffectSource *source)
 {
     EffectSource own;
@@ -396,7 +410,9 @@ static void play_locked(int effect, const EffectSource *source)
         return;
     plays_left--;
     if (!is_record(effect)) {
-        if (effect >= EFFECT_BASE_FIRST)
+        if (effect >= EFFECT_SOUND_FIRST)
+            play_sound(effect - EFFECT_SOUND_FIRST, source);
+        else if (effect >= EFFECT_BASE_FIRST)
             play_base(effect - EFFECT_BASE_FIRST, source);
         return;
     }
@@ -418,6 +434,55 @@ void effect_play(int effect, const EffectSource *source)
 {
     world_lock_enter(WORLD_LOCK_FX);
     play_locked(effect, source);
+    world_lock_leave(WORLD_LOCK_FX);
+}
+
+/* The sound of the game that an effect of the game plays, or -1. */
+static int base_sound(int which)
+{
+    switch (which) {
+    case BASE_SHOT_RIFLE: return sr_data_soundlist.shot_rifle;
+    case BASE_SHOT_SMG: return sr_data_soundlist.shot_smg;
+    case BASE_SHOT_MAGNUM: return sr_data_soundlist.shot_magnum;
+    case BASE_MAGAZINE: return sr_data_soundlist.magazine;
+    case BASE_CASING_LAND: return sr_data_soundlist.shell_hit;
+    default: return -1;
+    }
+}
+
+static void sounds_locked(int effect, int depth)
+{
+    const EffectLoaded *l;
+    int i, sound;
+
+    if (effect < 0 || depth >= CHAIN_MAX || plays_left <= 0)
+        return;
+    plays_left--;
+    if (effect >= EFFECT_SOUND_FIRST) {
+        sound_mods_play(effect - EFFECT_SOUND_FIRST, NULL, 1.0f, 1.0f);
+        return;
+    }
+    if (!is_record(effect)) {
+        sound = base_sound(effect - EFFECT_BASE_FIRST);
+        if (sound >= 0)
+            sound_mods_play(SOUND_MODS_FILES + sound, NULL, 1.0f, 1.0f);
+        return;
+    }
+    l = &effect_loaded[effect];
+    if (l->sound >= 0)
+        sound_mods_play(l->sound, NULL, mod_range_at(&effect_record(effect)->sound_volume, effect_chance()), mod_range_at(&effect_record(effect)->sound_pitch, effect_chance()));
+    for (i = 0; i < l->sub_count; i++)
+        sounds_locked(l->sub[i], depth + 1);
+    if (l->random_count > 0)
+        sounds_locked(l->random[(int)(effect_chance() * (float)l->random_count)], depth + 1);
+}
+
+void effect_play_sounds(int effect)
+{
+    world_lock_enter(WORLD_LOCK_FX);
+    /* The main menu has no ticks, so the limit of a tick starts again here. */
+    plays_left = PLAYS_PER_TICK;
+    sounds_locked(effect, 0);
     world_lock_leave(WORLD_LOCK_FX);
 }
 
@@ -458,6 +523,7 @@ void effects_tick(void)
     plays_left = PLAYS_PER_TICK;
     starts_left = STARTS_PER_TICK;
     tick_runs();
+    sound_mods_tick();
     effect_parts_tick(play_locked);
     world_lock_leave(WORLD_LOCK_FX);
 }

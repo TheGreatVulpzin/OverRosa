@@ -15,7 +15,7 @@ static const ModKey own[] = {
     {"size", MOD_KEY_VEC3, MOD_UNIT_LENGTH, FIELD(size), .min = 0.1, .max = 32, .flags = MOD_KEY_NEEDED, .help = "The box that is its body: width, height, length"},
     {"model", MOD_KEY_FILE, MOD_UNIT_NONE, FIELD(model), .target = MOD_TARGET_MODEL, .help = "The model. With no key the players see the box"},
     {"texture", MOD_KEY_FILE, MOD_UNIT_NONE, FIELD(texture), .target = MOD_TARGET_TEXTURE, .help = "The picture of the model"},
-    {"static", MOD_KEY_YES_NO, MOD_UNIT_NONE, FIELD(is_static), .standard = "no", .help = "It never moves"},
+    {"static", MOD_KEY_BOOL, MOD_UNIT_NONE, FIELD(is_static), .standard = "false", .help = "It never moves"},
     {"health", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(health), .min = 1, .max = 1000000, .flags = MOD_KEY_SERVER,
      .help = "The damage that it takes before it breaks. With no key it does not break"},
     {"lifetime", MOD_KEY_TIME, MOD_UNIT_TIME, FIELD(lifetime), .min = 1, .max = 24 * HOUR,
@@ -119,6 +119,6 @@ static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
 
 const ModType mod_type_prop = {
     .name = "prop", .record_size = sizeof(PropRecord), .max_sections = 256, .max_records = CONTENT_NEW_PROP_TYPES, .first_number = CONTENT_PROP_TYPES_BASE,
-    .groups = groups, .group_count = MOD_COUNT(groups), .finish = finish, .stand_in = "size=1, 1, 1\nstatic=yes\n",
+    .groups = groups, .group_count = MOD_COUNT(groups), .finish = finish, .stand_in = "size=1, 1, 1\nstatic=true\n",
     .help = "A thing of the world that is no vehicle and no item: a crate, a door or a chest",
 };

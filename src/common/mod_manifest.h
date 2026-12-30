@@ -15,7 +15,7 @@ typedef struct ModManifest {
     char version[32];
     /* The version of the format of the files (MOD_FORMAT in mod_keys.h). 0: the key is missing or wrong. */
     int format;
-    /* The key "required" is for the host: yes or no, and has_required says if the key is there. */
+    /* The key "required" is for the host: true or false, and has_required says if the key is there. */
     int required;
     int has_required;
     int library;        /* 1: the mod loads only when another mod needs it (MOD_LIBRARY_KEY) */

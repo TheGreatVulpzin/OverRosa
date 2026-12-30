@@ -26,7 +26,7 @@ static const ModKey team_keys[] = {
     PLACES(player_spawn, MOD_KEY_SERVER, "Where the players of the team start a round. With no key it is the room where they join"),
     {"phone_number", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(phone_number), .min = TEAM_PHONE_MIN, .max = TEAM_PHONE_MAX,
      .help = "The number of the first phone of the team. The second one has the next number. With no key the game gives a free number"},
-    {"shares", MOD_KEY_YES_NO, MOD_UNIT_NONE, FIELD(shares), .standard = "yes", .help = "The team is a company with shares. With no it has only its account"},
+    {"shares", MOD_KEY_BOOL, MOD_UNIT_NONE, FIELD(shares), .standard = "true", .help = "The team is a company with shares. With false it has only its account"},
     {"join_rule", MOD_KEY_CHOICE, MOD_UNIT_NONE, FIELD(join_rule), .words = join_words, .standard = "manager", .flags = MOD_KEY_SERVER,
      .help = "Who can join at the place: the first player and then only with the manager there (manager), each player (open), or nobody (closed)"},
     {"max_players", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(max_players), .min = 1, .max = 256, .flags = MOD_KEY_SERVER, .help = "How many players the team takes. With no key there is no limit"},

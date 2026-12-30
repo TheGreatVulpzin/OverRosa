@@ -23,7 +23,8 @@ ALLOWED_BINARY = re.compile(r'^(third_party/server-manager/plugins/native/[^/]+\
                             r'|data/gate/[^/]+/[^/]+/sv_snapshot\.bin'
                             r'|examples/demo-guns/sound/(nail_gun|nail_reload|toy_blaster|toy_reload)\.wav'
                             r'|examples/attachments/sound/quiet_shot\.wav|examples/containers/sound/(safe_click|safe_rattle)\.wav|examples/props/sound/(door|rattle)\.wav'
-                            r'|examples/shops/sound/register\.wav)$')
+                            r'|examples/shops/sound/register\.wav'
+                            r'|library/overrosa\.lib/sound/(explosion_near_[1-4]|explosion_far_[12]|nuclear_near|nuclear_far)\.wav)$')
 LEGACY_INSTRUMENTATION = ('hook/', 'src/tests/', 'tools/ghidra/', 'tools/recording/')
 
 

@@ -2,7 +2,7 @@
 
 `overrosa_keys` makes this page from the table of the readers. Do not edit it by hand. [mod-keys.md](mod-keys.md) has the keys that are planned too.
 
-A key with the side "server" does not go to a client. A key with no standard value is empty or 0 when a section does not have it. A mod with `unsafe_limits=yes` can go past a limit with the mark "open".
+A key with the side "server" does not go to a client. A key with no standard value is empty or 0 when a section does not have it. A mod with `unsafe_limits=true` can go past a limit with the mark "open".
 
 ## type=item
 
@@ -17,7 +17,7 @@ An item: a gun, a magazine or a thing for the hands.
 | `texture` | a file name with no space, folder or extension |  | both | The picture of the model |
 | `hold_type` | rifle or pistol | rifle | both | How the hands hold a gun: two hands or one hand |
 | `ammo` | a whole number from 0 to 1000 |  | both | The rounds of a magazine, the rounds in a new gun with gun.ammo_source=internal, or the uses of the thing |
-| `keep_when_empty` | yes or no | no | server | An item with no use left stays, and an action with consume=yes fails. With no the item goes away |
+| `keep_when_empty` | true or false | false | server | An item with no use left stays, and an action with consume=true fails. With false the item goes away |
 | `fits_in` | 1 to 16 item names with commas between them, or none |  | both | The items that this item goes into |
 | `fits_mount` | the name of a mount | magazine | both | The mount that it goes on, on each item of fits_in |
 | `slot_size` | a whole number from 1 to 64 | 1 | server | How many slots of a container it takes |
@@ -44,35 +44,35 @@ An item: a gun, a magazine or a thing for the hands.
 | `gun.reload_time` | a time from 0s to 20s |  | both | The time of one load. The gun does not fire in it |
 | `gun.reload_count` | a whole number from 0 to 1000 |  | both | The rounds of one load of an internal gun. It loads again until it is full. 0 fills the gun in one load |
 | `gun.reload_cancel` | fire |  | both | What stops the load of an internal gun |
-| `gun.show_ammo` | yes or no | no | both | The display shows the number of rounds in the gun, in place of the two texts |
+| `gun.show_ammo` | true or false | false | both | The display shows the number of rounds in the gun, in place of the two texts |
 | `gun.loaded_text` | 1 to 23 printable ASCII characters, or none |  | both | The text under the name of a gun with rounds. With no key it is +magazine, or +ammo for an internal gun |
 | `gun.empty_text` | 1 to 23 printable ASCII characters, or none |  | both | The text under the name of an empty gun. With no key it is +empty magazine, or +empty ammo for an internal gun |
 | `gun.view_recoil` | an angle from 0deg to 10deg (open) |  | both | How many degrees one shot turns the view of the player up, and up to half of it to a random side |
 | `gun.zoom` | a number from 1 to 16 | 2 | both | The zoom while the player aims. The guns of the game have 2 |
 | `gun.zoom_spread_scale` | a number from 0 to 1 | 1 | both | The spread while the player aims. 1 is no change |
 | `gun.zoom_overlay` | a file name with no space, folder or extension |  | both | The picture over the screen while the player aims. It is a square in the middle, the rest is black, and the gun does not show |
-| `<event>_effect` | effect name, mod:name, overrosa:name or none |  | both | The effect that starts when the event happens |
+| `<event>_effect` | effect or sound name, mod:name, overrosa:name or none |  | both | The effect that starts when the event happens |
 | `point.<name>` | three numbers x, y, z from -32m to 32m |  | both | A place on the thing, from its center: right, up, back |
 | `<event>_action` | action name, mod:name or none |  | server | The action that runs when the event happens |
 | `mount.<name>.accepts` | 1 to 64 item names with commas between them, or none |  | both | The items that fit here. An item with fits_in fits too |
 | `mount.<name>.item` | item name, mod:name, overrosa:name or none |  | both | The item that a new thing has here. It always fits |
-| `mount.<name>.locked` | yes or no |  | both | With yes the item cannot come off |
+| `mount.<name>.locked` | true or false |  | both | With true the item cannot come off |
 | `mount.<name>.rotation` | three numbers x, y, z from -360deg to 360deg |  | both | How the item turns, in degrees around the right, up and back axes, in this order |
 | `mount.<name>.title` | 1 to 31 printable ASCII characters |  | both | The name of the place that a player reads |
 | `mount.<name>` | three numbers x, y, z from -32m to 32m |  | both | A place that holds one item, from the center: right, up, back. The magazine of a gun goes on mount.magazine |
 | `attachment.gun.<key>` | a value of the key of the gun |  | both | Changes a key of the gun that has this item on a mount, with =, *=, += or -= |
 | `attachment.point.<name>` | three numbers x, y, z from -32m to 32m |  | both | Moves a point of the gun by this much: right, up, back |
-| `attachment.<event>_effect` | effect name, mod:name, overrosa:name or none |  | both | The effect of an event of the gun, in place of its own one |
+| `attachment.<event>_effect` | effect or sound name, mod:name, overrosa:name or none |  | both | The effect of an event of the gun, in place of its own one |
 | `container.slots` | a whole number from 1 to 64 |  | both | How many items it holds. This key makes the item a container |
 | `container.accepts` | 1 to 64 item names with commas between them, or none |  | server | The items that go in. With no key each item does. An item with fits_in goes in too |
 | `container.rejects` | 1 to 64 item names with commas between them, or none |  | server | The items that do not go in. It wins over container.accepts and fits_in |
 | `container.condition` | a condition such as other.empty or other.mass&lt;2kg |  | server | An item goes in only when this is true. self is the container, and other is the item |
 | `container.max_mass` | a mass from 0.001kg to 100000kg |  | server | The most weight of all the items in it together |
 | `container.max_item_length` | a length from 0.001m to 32m |  | server | The longest item that goes in: the largest of the three numbers of its size |
-| `container.nesting` | yes, empty or no | yes | server | If this container goes into another one: always, only with nothing in it, or never |
-| `container.requires_open` | yes or no | no | both | The use key opens and closes it, and items go in and out only while it is open |
+| `container.nesting` | all, empty or none | all | server | If this container goes into another one: always, only with nothing in it, or never |
+| `container.requires_open` | true or false | false | both | The use key opens and closes it, and items go in and out only while it is open |
 | `container.open_model` | a file name with no space, folder or extension or overrosa:name |  | both | The model of the open container |
-| `container.locked` | yes or no | no | server | It starts locked: nothing goes in or out, and it does not open. action=lock changes it |
+| `container.locked` | true or false | false | server | It starts locked: nothing goes in or out, and it does not open. action=lock changes it |
 | `phone.number` | a whole number from 0 to 9999 | 0 | both | The number that calls it: 1000 to 9999. 0 gives each phone a number of its own. This key makes the item a phone |
 | `key.unlocks` | 1 to 16 entity names or owned with commas between them, or none |  | both | The vehicles, the doors and the containers that it opens. owned is the one vehicle that the key came with |
 | `money.value` | a whole number from 0 to 1000000 |  | both | What one piece is worth at the bank. This key makes the item money |
@@ -128,7 +128,7 @@ A thing of the world that is no vehicle and no item: a crate, a door or a chest.
 | `size` | three numbers x, y, z from 0.1m to 32m | needed | both | The box that is its body: width, height, length |
 | `model` | a file name with no space, folder or extension |  | both | The model. With no key the players see the box |
 | `texture` | a file name with no space, folder or extension |  | both | The picture of the model |
-| `static` | yes or no | no | both | It never moves |
+| `static` | true or false | false | both | It never moves |
 | `health` | a whole number from 1 to 1000000 |  | server | The damage that it takes before it breaks. With no key it does not break |
 | `lifetime` | a time from 17ms to 1d |  | both | The time after which it goes away. With no key it stays |
 | `prompt` | 1 to 63 printable ASCII characters |  | both | The text that a player sees near it. {use_key} is the use key of the player |
@@ -143,8 +143,8 @@ A thing of the world that is no vehicle and no item: a crate, a door or a chest.
 | `door.speed` | a number from 1 to 720 (open) | 180 | server | How many degrees it turns in a second |
 | `door.spring` | a number from 0 to 10 (open) |  | server | The force that closes a door that a player pushed. With 0 it stays where it is |
 | `door.close_delay` | a time from 17ms to 3600s |  | server | The time after which an open door closes by itself. With no key it stays open |
-| `door.locked` | yes or no | no | server | It starts locked. A key with key.unlocks or action=lock changes it |
-| `<event>_effect` | effect name, mod:name, overrosa:name or none |  | both | The effect that starts when the event happens |
+| `door.locked` | true or false | false | server | It starts locked. A key with key.unlocks or action=lock changes it |
+| `<event>_effect` | effect or sound name, mod:name, overrosa:name or none |  | both | The effect that starts when the event happens |
 | `point.<name>` | three numbers x, y, z from -32m to 32m |  | both | A place on the thing, from its center: right, up, back |
 | `<event>_action` | action name, mod:name or none |  | server | The action that runs when the event happens |
 | `container.slots` | a whole number from 1 to 64 |  | both | How many items it holds. This key makes the item a container |
@@ -153,10 +153,10 @@ A thing of the world that is no vehicle and no item: a crate, a door or a chest.
 | `container.condition` | a condition such as other.empty or other.mass&lt;2kg |  | server | An item goes in only when this is true. self is the container, and other is the item |
 | `container.max_mass` | a mass from 0.001kg to 100000kg |  | server | The most weight of all the items in it together |
 | `container.max_item_length` | a length from 0.001m to 32m |  | server | The longest item that goes in: the largest of the three numbers of its size |
-| `container.nesting` | yes, empty or no | yes | server | If this container goes into another one: always, only with nothing in it, or never |
-| `container.requires_open` | yes or no | no | both | The use key opens and closes it, and items go in and out only while it is open |
+| `container.nesting` | all, empty or none | all | server | If this container goes into another one: always, only with nothing in it, or never |
+| `container.requires_open` | true or false | false | both | The use key opens and closes it, and items go in and out only while it is open |
 | `container.open_model` | a file name with no space, folder or extension or overrosa:name |  | both | The model of the open container |
-| `container.locked` | yes or no | no | server | It starts locked: nothing goes in or out, and it does not open. action=lock changes it |
+| `container.locked` | true or false | false | server | It starts locked: nothing goes in or out, and it does not open. action=lock changes it |
 | `price` | a whole number from 0 to 1000000 |  | both | The price in each shop |
 | `shop` | 1 to 4 shop names with commas between them, or none |  | both | The shops that sell it |
 
@@ -168,7 +168,7 @@ A skinned body that the server can give to a human.
 | --- | --- | --- | --- | --- |
 | `model` | a file name with no space, folder or extension | needed | both | The name of the body files: model/&lt;name>_0.csm and the next parts |
 | `applies_to` | human, item or prop | human | both | What the body is for |
-| `default` | yes or no |  | both | Each human that gets no other body has this one |
+| `default` | true or false |  | both | Each human that gets no other body has this one |
 | `group.<name>` | variants as name:part+part or none |  | both | A group of parts with its variants |
 | `hit_mode` | base, model or manual | base | both | Where the hit spheres come from |
 | `hit<n>` | a length from 0.05m to 0.75m |  | both | The hit radius of the bone n, for hit_mode=manual |
@@ -199,7 +199,7 @@ A bullet that a gun can name.
 | `push` | a number from 0 to 1000 (open) | 1 | both | The push on the target. 1 is normal |
 | `gravity` | a number from -2 to 4 (open) | 1 | both | How the bullet falls. 1 is the gravity of the game |
 | `lifetime` | a time from 100ms to 30s | 10s | both | The end of the flight |
-| `<event>_effect` | effect name, mod:name, overrosa:name or none |  | both | The effect that starts when the event happens |
+| `<event>_effect` | effect or sound name, mod:name, overrosa:name or none |  | both | The effect that starts when the event happens |
 | `point.<name>` | three numbers x, y, z from -32m to 32m |  | both | A place on the thing, from its center: right, up, back |
 | `<event>_action` | action name, mod:name or none |  | server | The action that runs when the event happens |
 
@@ -209,7 +209,7 @@ A thing that shows, sounds or flies.
 
 | Key | Value | Standard | Side | What it does |
 | --- | --- | --- | --- | --- |
-| `sound` | a file name with no space, folder or extension |  | both | What the player hears |
+| `sound` | a sound name or a file name with no space, folder or extension |  | both | What the player hears: a sound or a file |
 | `sound_volume` | a number from 0 to 4, or low..high | 1 | both | The volume |
 | `sound_pitch` | a number from 0.25 to 4, or low..high | 1 | both | The pitch. A range such as 0.9..1.1 keeps a sound that comes often from being boring |
 | `texture` | a file name with no space, folder or extension |  | both | A flat picture, or the paint of the model |
@@ -225,7 +225,7 @@ A thing that shows, sounds or flies.
 | `attach_point` | the name of a point, or three lengths: right, up, back |  | both | Where it starts: a point of the thing, or a place in its axes |
 | `shape` | point, box, sphere or disc | point | both | The form that the parts start in |
 | `shape_size` | a length from 0m to 1024m, or three of them: width, height, length |  | both | The width, the height and the length of the shape |
-| `follow` | yes or no |  | both | It moves with the thing. With no key a picture does and a piece does not |
+| `follow` | true or false |  | both | It moves with the thing. With no key a picture does and a piece does not |
 | `velocity` | three numbers x, y, z from -240m/s to 240m/s |  | both | The speed at the start: right, up, back |
 | `speed` | a speed from -240m/s to 240m/s, or low..high |  | both | The speed away from the middle of the shape. Below 0 it goes to the middle |
 | `spread` | a speed from 0m/s to 240m/s |  | both | A random speed in every direction |
@@ -241,17 +241,17 @@ A thing that shows, sounds or flies.
 | `size` | a length from 0m to 1024m, low..high, or 2 to 8 of them with > between them | 0.25 | both | The largest side. With no key a piece has the size of its model |
 | `color` | a color such as #FF8000 or 1, 0.5, 0, or 2 to 8 of them with > between them | 1, 1, 1 | both | The color over the life |
 | `alpha` | a number from 0 to 1, low..high, or 2 to 8 of them with > between them | 1 | both | 0 shows nothing, and 1 hides what is behind. 1 > 0 goes away slowly |
-| `glow` | yes or no |  | both | Its light adds to the scene. Black then shows nothing. With no key a picture has it and a piece does not |
+| `glow` | true or false |  | both | Its light adds to the scene. Black then shows nothing. With no key a picture has it and a piece does not |
 | `facing` | camera, velocity, surface or up |  | both | The direction that it looks in: at the camera, along its way, flat on the nearest surface, or up. With no key a picture looks at the camera |
 | `stretch` | a number from 0 to 10 |  | both | Makes it longer with its speed: the seconds of its way that it covers |
 | `frames` | two whole numbers from 1 to 64: columns, rows |  | both | The texture holds more than one picture, and they show one after the other |
 | `frame_rate` | a number from 0.1 to 60 |  | both | The frames in each second. With no key all of them show in one life |
-| `frame_blend` | yes or no | no | both | A frame goes over into the next one |
+| `frame_blend` | true or false | false | both | A frame goes over into the next one |
 | `shading` | none, smooth, cartoon or flat |  | both | The light of the world on it: none, smooth, a few steps (cartoon), or one light for the whole picture (flat). With no key a picture has none and a piece has smooth |
 | `outline` | a length from 0m to 4m |  | both | The width of a line around it |
 | `outline_color` | a color such as #FF8000 or 1, 0.5, 0 | 0, 0, 0 | both | The color of the line |
 | `soft_edge` | a length from 0m to 16m |  | both | How far from a wall it starts to go away, so the wall does not cut it |
-| `cast_shadow` | yes or no | no | both | It has a shadow in the sun. A picture has the shadow of a ball |
+| `cast_shadow` | true or false | false | both | It has a shadow in the sun. A picture has the shadow of a ball |
 | `light` | a number from 0 to 4, low..high, or 2 to 8 of them with > between them |  | both | How much light it gives to the ground, the walls and the things around. The light goes through walls. An effect with this key alone is a light that nobody sees |
 | `light_color` | a color such as #FF8000 or 1, 0.5, 0, or 2 to 8 of them with > between them | 1, 1, 1 | both | The color of the light over the life |
 | `light_range` | a length from 0.1m to 4096m | 8 | both | How far away the light ends |
@@ -259,11 +259,11 @@ A thing that shows, sounds or flies.
 | `shake_range` | a length from 0.1m to 4096m | 32 | both | How far away the camera still shakes |
 | `shake_duration` | a time from 17ms to 3600s | 0.5s | both | How long the camera shakes. The shake gets weaker until the end |
 | `shake_frequency` | a number from 0.1 to 60 | 20 | both | How many times in a second the camera changes its direction. A low number is slow and heavy, and a high number is hard and fast |
-| `sub_effects` | 1 to 8 effect names with commas between them, or none |  | both | More effects that start with it |
-| `random_effects` | 1 to 8 effect names with commas between them, each with a weight such as name*3 or with no weight, or none |  | both | One of these effects starts with it, by chance |
-| `trail_effect` | effect name, mod:name, overrosa:name or none |  | both | The effect that each picture or piece leaves on its way. The rate of that effect says how often, and it is 20 with no key |
-| `land_effect` | effect name, mod:name, overrosa:name or none |  | both | The effect of a hit on the world |
-| `end_effect` | effect name, mod:name, overrosa:name or none |  | both | The effect at the end of the life |
+| `sub_effects` | 1 to 16 effect or sound names with commas between them, or none |  | both | More effects that start with it |
+| `random_effects` | 1 to 16 effect or sound names with commas between them, each with a weight such as name*3 or with no weight, or none |  | both | One of these effects starts with it, by chance |
+| `trail_effect` | effect or sound name, mod:name, overrosa:name or none |  | both | The effect that each picture or piece leaves on its way. The rate of that effect says how often, and it is 20 with no key |
+| `land_effect` | effect or sound name, mod:name, overrosa:name or none |  | both | The effect of a hit on the world |
+| `end_effect` | effect or sound name, mod:name, overrosa:name or none |  | both | The effect at the end of the life |
 
 ## type=action
 
@@ -276,21 +276,21 @@ Something that happens in the game.
 | `target` | user, self, other, aim, owner, owned, nearby, team or all |  | server | Who or what it changes. With no key it is the usual one of the action |
 | `condition` | a condition such as bleeding or target.health&lt;50 |  | server | The action fails when this is not true |
 | `price` | a whole number from 0 to 1000000 |  | both | The money that it takes from the user |
-| `consume` | yes or no | no | server | It takes one use of the item |
+| `consume` | true or false | false | server | It takes one use of the item |
 | `cooldown` | a time from 0s to 3600s |  | server | The time before the same user can run it again |
 | `chance` | a number from 0 to 1 | 1 | server | The chance that it works |
 | `repeat_count` | a whole number from 1 to 1000 | 1 | server | How many times it runs |
 | `repeat_delay` | a time from 17ms to 60s | 1s | server | The time between two runs |
-| `effect` | effect name, mod:name, overrosa:name or none |  | server | What the players see and hear when it works |
+| `effect` | effect or sound name, mod:name, overrosa:name or none |  | server | What the players see and hear when it works |
 | `message` | 1 to 127 printable ASCII characters |  | server | A text on the screen of the target when it works |
 | `next` | action name, mod:name, overrosa:name or none |  | server | The action that runs after it, when it works |
 | `fail_action` | action name, mod:name, overrosa:name or none |  | server | The action that runs when it fails |
-| `fail_effect` | effect name, mod:name, overrosa:name or none |  | server | What the players see and hear when it fails |
+| `fail_effect` | effect or sound name, mod:name, overrosa:name or none |  | server | What the players see and hear when it fails |
 | `range` | a length from 0m to 100m (open) | 3m | server | How far target=aim reaches |
 | `radius` | a length from 0.5m to 1000m (open) | 5m | server | How far target=nearby and a blast reach |
 | `amount` | a whole number from -1000000 to 1000000 |  | server | Health, money, uses or progress. A refill with no key fills the item, and a progress with no key is 1 |
-| `stop_bleeding` | yes or no | no | server | A heal also ends the bleeding |
-| `revive` | yes or no | no | server | A heal also works on a player with no health left |
+| `stop_bleeding` | true or false | false | server | A heal also ends the bleeding |
+| `revive` | true or false | false | server | A heal also works on a player with no health left |
 | `damage` | a whole number from 0 to 10000 (open) |  | server | Points of health. In a blast it is the damage in the center |
 | `damage.head` | a whole number from 0 to 10000 (open) |  | server | The damage for a hit on the head, in place of damage |
 | `damage.torso` | a whole number from 0 to 10000 (open) |  | server | The damage for a hit on the torso |
@@ -324,7 +324,7 @@ Something that happens in the game.
 | `end_condition` | a condition such as on_foot or self.ammo>0 |  | server | The wait also ends when this is true |
 | `cancel_events` | one or more of use, use_release, use2, use2_release, fire, load, unload, pickup, drop, equip, unequip, land, attach, detach, store, retrieve, open, close, locked, ring, dial, damage, destroy, hurt, move or death |  | server | What stops the wait: something that happens to the user or to the item. Then next does not run |
 | `cancel_action` | action name, mod:name, overrosa:name or none |  | server | The action that runs when the wait stops |
-| `cancel_effect` | effect name, mod:name, overrosa:name or none |  | server | What the players see and hear when the wait stops |
+| `cancel_effect` | effect or sound name, mod:name, overrosa:name or none |  | server | What the players see and hear when the wait stops |
 
 ## type=status
 
@@ -347,10 +347,10 @@ Something that a player has for a time: a poison, a burn or a boost.
 | `damage_scale.arm` | a number from 0 to 10 (open) |  | server | The damage of a hit on an arm |
 | `damage_scale.leg` | a number from 0 to 10 (open) |  | server | The damage of a hit on a leg |
 | `screen_color` | a color with its alpha such as #FF800080 or 1, 0.5, 0, 0.5 |  | both | A color over the screen of the player: red, green, blue, alpha |
-| `keep_on_death` | yes or no | no | server | The player keeps it after a death |
-| `keep_on_round_end` | yes or no | no | server | The player keeps it in the next round |
-| `keep_on_disconnect` | yes or no | no | server | A player that leaves and comes back with no body keeps it |
-| `<event>_effect` | effect name, mod:name, overrosa:name or none |  | both | The effect that starts when the event happens |
+| `keep_on_death` | true or false | false | server | The player keeps it after a death |
+| `keep_on_round_end` | true or false | false | server | The player keeps it in the next round |
+| `keep_on_disconnect` | true or false | false | server | A player that leaves and comes back with no body keeps it |
+| `<event>_effect` | effect or sound name, mod:name, overrosa:name or none |  | both | The effect that starts when the event happens |
 | `<event>_action` | action name, mod:name or none |  | server | The action that runs when the event happens |
 
 ## type=shop
@@ -375,9 +375,9 @@ A shop at a place of the map.
 | `condition` | a condition such as on_foot or money>=100 |  | server | The player can use the shop only when this is true |
 | `delivery_spawn` | places such as overrosa:bar1@169,82, restaurant or restaurant.counter |  | server | Where a vehicle or a prop of the shop appears. It takes the next free place. With no key it comes in front of the player |
 | `buy_action` | action name, mod:name, overrosa:name or none |  | server | The action that runs after a purchase |
-| `buy_effect` | effect name, mod:name, overrosa:name or none |  | server | What the players see and hear after a purchase |
+| `buy_effect` | effect or sound name, mod:name, overrosa:name or none |  | server | What the players see and hear after a purchase |
 | `sell_action` | action name, mod:name, overrosa:name or none |  | server | The action that runs after a player sold something |
-| `sell_effect` | effect name, mod:name, overrosa:name or none |  | server | What the players see and hear after a player sold something |
+| `sell_effect` | effect or sound name, mod:name, overrosa:name or none |  | server | What the players see and hear after a player sold something |
 
 ## type=location
 
@@ -394,11 +394,11 @@ A place of the map: its rules, and the building that stands there.
 | `triggered_by` | human, driver, vehicle, item or all | human | server | What starts the events of the location |
 | `condition` | a condition such as on_foot or money>=100 |  | server | The location counts only for a player with this true |
 | `status` | status name, mod:name or none |  | server | The status that a player has inside. A status with a duration runs out after the player leaves, and any other one ends at once |
-| `allow_weapons` | yes or no | yes | server | With no, a player inside cannot fire a gun |
+| `allow_weapons` | true or false | true | server | With false, a player inside cannot fire a gun |
 | `enter_action` | action name, mod:name, overrosa:name or none |  | server | The action that runs when something comes in |
 | `leave_action` | action name, mod:name, overrosa:name or none |  | server | The action that runs when something goes out |
-| `enter_effect` | effect name, mod:name, overrosa:name or none |  | server | What the players see and hear when something comes in |
-| `leave_effect` | effect name, mod:name, overrosa:name or none |  | server | What the players see and hear when something goes out |
+| `enter_effect` | effect or sound name, mod:name, overrosa:name or none |  | server | What the players see and hear when something comes in |
+| `leave_effect` | effect or sound name, mod:name, overrosa:name or none |  | server | What the players see and hear when something goes out |
 
 ## type=spawn_point
 
@@ -411,7 +411,7 @@ A place where players and things appear.
 | `heading` | an angle from -360deg to 360deg |  | server | The direction. 0 looks to the smaller z, and 90 to the larger x |
 | `radius` | a length from 0m to 64m |  | server | Any free place in this circle |
 | `weight` | a whole number from 1 to 1000 | 1 | server | How often the game takes it, next to the other ones |
-| `player_start` | yes or no | no | server | A new player of the world mode can start here |
+| `player_start` | true or false | false | server | A new player of the world mode can start here |
 
 ## type=placement
 
@@ -424,7 +424,7 @@ A thing that stands on the map.
 | `heading` | an angle from -360deg to 360deg |  | server | The direction. 0 looks to the smaller z, and 90 to the larger x |
 | `entity` | entity name, mod:name, overrosa:name or none | needed | server | The item, the vehicle or the prop that stands here |
 | `color` | black, red, blue, gray, white or gold | black | server | The paint of a vehicle |
-| `locked` | yes or no | no | server | The door, the chest or the container starts locked |
+| `locked` | true or false | false | server | The door, the chest or the container starts locked |
 | `respawn_time` | a time from 17ms to 1d |  | server | How long after the thing is gone a new one comes. With no key it comes back with a new round |
 | `max_count` | a whole number from 1 to 100 | 1 | server | How many of the things from this place can be in the world. Above 1 a new one also comes when a player took the last one away |
 
@@ -443,7 +443,7 @@ A company, or another team that a player can join.
 | `vehicle_spawn` | places such as overrosa:bar1@169,82, restaurant or restaurant.counter |  | server | Where the vehicles of the team appear. With no key they are the places of a base of the game |
 | `player_spawn` | places such as overrosa:bar1@169,82, restaurant or restaurant.counter |  | server | Where the players of the team start a round. With no key it is the room where they join |
 | `phone_number` | a whole number from 1000 to 9998 |  | both | The number of the first phone of the team. The second one has the next number. With no key the game gives a free number |
-| `shares` | yes or no | yes | both | The team is a company with shares. With no it has only its account |
+| `shares` | true or false | true | both | The team is a company with shares. With false it has only its account |
 | `join_rule` | manager, open or closed | manager | server | Who can join at the place: the first player and then only with the manager there (manager), each player (open), or nobody (closed) |
 | `max_players` | a whole number from 1 to 256 |  | server | How many players the team takes. With no key there is no limit |
 | `manager_message` | 1 to 63 printable ASCII characters, or none | {player} is now manager of {team} | server | All the players read it when the team gets a manager. A message can have {team}, {player}, {players} and {max_players} |
@@ -486,25 +486,58 @@ Something that teams, a player or all the players do for a reward.
 | `complete_message` | 1 to 63 printable ASCII characters |  | server | The players that completed the mission read it |
 | `fail_message` | 1 to 63 printable ASCII characters |  | server | The players read it when the mission fails, and when another team completed it |
 | `start_action` | action name, mod:name, overrosa:name or none |  | server | The action that runs when the mission starts |
-| `start_effect` | effect name, mod:name, overrosa:name or none |  | server | What the players of the mission see and hear when the mission starts |
+| `start_effect` | effect or sound name, mod:name, overrosa:name or none |  | server | What the players of the mission see and hear when the mission starts |
 | `complete_action` | action name, mod:name, overrosa:name or none |  | server | The action that runs when the mission is complete |
-| `complete_effect` | effect name, mod:name, overrosa:name or none |  | server | What the players of the mission see and hear when the mission is complete |
+| `complete_effect` | effect or sound name, mod:name, overrosa:name or none |  | server | What the players of the mission see and hear when the mission is complete |
 | `fail_action` | action name, mod:name, overrosa:name or none |  | server | The action that runs when the mission fails |
-| `fail_effect` | effect name, mod:name, overrosa:name or none |  | server | What the players of the mission see and hear when the mission fails |
+| `fail_effect` | effect or sound name, mod:name, overrosa:name or none |  | server | What the players of the mission see and hear when the mission fails |
 | `cancel_action` | action name, mod:name, overrosa:name or none |  | server | The action that runs when an action cancels the mission |
-| `cancel_effect` | effect name, mod:name, overrosa:name or none |  | server | What the players of the mission see and hear when an action cancels the mission |
+| `cancel_effect` | effect or sound name, mod:name, overrosa:name or none |  | server | What the players of the mission see and hear when an action cancels the mission |
 | `role.<name>.team_count` | a whole number from 1 to 64 |  | both | How many teams have this role. With no key it is 1, and the last role takes the teams that are left |
 | `role.<name>.description` | 1 to 255 printable ASCII characters |  | both | The description for a team with this role |
 | `role.<name>.reward` | a whole number from 0 to 1000000, or two of them such as 1000..4000 |  | both | The reward for a team with this role, in place of reward |
 | `role.<name>.money` | a whole number from 0 to 1000000 |  | both | The money that the account of the team gets for the mission. The team gives back what it does not spend |
-| `role.<name>.has_item` | yes or no | no | both | The item of a trade starts in the base of this team. When more roles have one, each of them wants the item of the next one |
+| `role.<name>.has_item` | true or false | false | both | The item of a trade starts in the base of this team. When more roles have one, each of them wants the item of the next one |
 | `objective.<name>.description` | 1 to 127 printable ASCII characters |  | both | The row of the objective in the list of the mission. An objective with no description does not show there |
 | `objective.<name>.goal` | a whole number from 1 to 1000000 |  | both | The progress that completes the objective. The action add_mission_progress adds to it |
 | `objective.<name>.condition` | a condition such as on_foot or money>=100 |  | both | The objective is complete when this is true for one player of the mission |
-| `objective.<name>.optional` | yes or no | no | both | The mission can complete with no such objective |
+| `objective.<name>.optional` | true or false | false | both | The mission can complete with no such objective |
 | `objective.<name>.requires` | names of objectives of the same mission |  | both | The objective does not show or count until these ones are complete |
-| `objective.<name>.hidden` | yes or no | no | both | The objective does not show until it is complete, or until the action show_objective. It counts before that |
+| `objective.<name>.hidden` | true or false | false | both | The objective does not show until it is complete, or until the action show_objective. It counts before that |
 | `objective.<name>.hidden_text` | 1 to 127 printable ASCII characters |  | both | The row of the objective while it does not show, such as ???. With no key there is no row |
+
+## type=sound
+
+How a file sounds: how loud, how far and how often.
+
+| Key | Value | Standard | Side | What it does |
+| --- | --- | --- | --- | --- |
+| `file` | a file name with no space, folder or extension, or 2 to 16 of them with commas between them | needed | both | The WAV file. With more than one, each start takes one by chance, and never the same one two times in a row |
+| `volume` | a number from 0 to 4 | 1 | both | How loud it is. 1 is the file as it is, and above 1 is louder |
+| `pitch` | a number from 0.25 to 4, or low..high | 1 | both | How high it sounds. A range such as 0.9..1.1 keeps a sound that comes often from being boring |
+| `min_distance` | a length from 0.01m to 1024m | 10m | both | Up to here it has its full volume, and then it fades |
+| `max_distance` | a length from 0.1m to 8192m | 512m | both | From here on nobody hears it. With volume_by_distance and no key it is the last distance there |
+| `max_instances` | a whole number from 1 to 32 | 8 | both | How many of it play at one time. The quietest one stops for a louder one |
+| `priority` | low, normal or high | normal | both | Which sound stays when too many play |
+| `category` | world, ambient, ui, music or voice | world | both | The kind of the sound, for the volume in the options of the player |
+| `positional` | true or false | true | both | With false it has no place and no distance, as a sound of a menu |
+| `speed_of_sound` | a speed from 0m/s to 10000m/s | 0 | both | With 343m/s a far player hears it later. With 0 everyone hears it at once |
+| `condition` | a condition such as health&lt;20 or in_vehicle |  | both | The sound plays only when this is true for the player who hears it |
+| `volume_by_<input>` | 1 to 8 pairs input:result, such as 0m:1, 150m:0 |  | both | The volume for each value of the input, on top of volume. volume_by_distance takes the place of min_distance |
+| `pitch_by_<input>` | 1 to 8 pairs input:result, such as 0m:1, 150m:0 |  | both | The pitch for each value of the input, on top of pitch |
+
+## type=ui
+
+The sounds of the menus of the game. Only the sound of an effect plays here.
+
+| Key | Value | Standard | Side | What it does |
+| --- | --- | --- | --- | --- |
+| `click_effect` | effect or sound name, mod:name, overrosa:name or none |  | both | The player presses a button of a menu |
+| `hover_effect` | effect or sound name, mod:name, overrosa:name or none |  | both | The mouse goes over a button of a menu |
+| `open_effect` | effect or sound name, mod:name, overrosa:name or none |  | both | A menu opens in the game, such as a shop or the menu of a base |
+| `close_effect` | effect or sound name, mod:name, overrosa:name or none |  | both | That menu closes |
+| `page_effect` | effect or sound name, mod:name, overrosa:name or none |  | both | A list shows another page |
+| `message_effect` | effect or sound name, mod:name, overrosa:name or none |  | both | A new line shows in the chat |
 
 ## The names of the game
 

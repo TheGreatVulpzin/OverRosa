@@ -66,11 +66,11 @@ The format stays an ini with flat keys. Nested data is not needed for any type i
 | Option | `price=$rifle_price`, `damage*=$scale` | The value of an option of the mod. It works in each key that takes one value |
 | Unit | `10s`, `350ms`, `30min`, `1h`, `3d`, `400m/s`, `90km/h`, `1.5m`, `90deg`, `3kg` | A number with no unit is in the unit of the engine (ticks, units for each tick), as today |
 | Random | `0.9..1.1` | In effects and sounds, and in a few keys that say so (the reward of a mission) |
-| Yes or no | `yes`, `no` | One form for all types |
+| On or off | `true`, `false` | One form for all types |
 
 Rules that hold for every type:
 
-- `parent=<name>` copies a record of the same type. `template=yes` makes a template that is not a thing. At most 4 levels.
+- `parent=<name>` copies a record of the same type. `template=true` makes a template that is not a thing. At most 4 levels.
 - A copy does not take `title`, `price`, `shop` and `template` from its parent.
 - An item, a bullet and a vehicle of the game are records too, with all their values. A record can start from one (`parent=overrosa:ak47`), and a patch can change one (`patch=overrosa:ak47`). A copy takes the values and the look. It does not take what the code of the game ties to the type, such as the healing of the bandage or the call of the phone. Steps 3 to 5 make these things parts.
 - A thing of the game cannot go away. `shop=none` takes it out of the shops.
@@ -144,8 +144,8 @@ New keys: `format`, `description`, `author`, `license`, `homepage`, `tags`, `req
 - The rules of an id, of a version and of the comparison of two versions are the ones of SubVulpes. An id or a version that the Workshop refuses gives a warning.
 - An option has the types and the limits of a setting of a SubVulpes plugin (`bool` is `flag`, `number` is `float`), so the panel of a server can show both in one list.
 - The host never writes to the folder of a mod. It works out the records in memory, because a mod, a plugin and a bundle of the Workshop have a hash for each file.
-- `library=yes` is for a mod that only helps other mods. It loads when another mod needs it (`docs/pack.md`, A library).
-- `unsafe_limits=yes` takes the limits of play away, for a joke mod. The owner of the server must agree with `allow_unsafe_limits=yes`. `docs/mod-keys.md` (section 1) has the rules.
+- `library=true` is for a mod that only helps other mods. It loads when another mod needs it (`docs/pack.md`, A library).
+- `unsafe_limits=true` takes the limits of play away, for a joke mod. The owner of the server must agree with `allow_unsafe_limits=true`. `docs/mod-keys.md` (section 1) has the rules.
 - `min_api` goes away. The host finds the needs of a mod from the keys that it uses.
 - `format=2` is the format of this design. A mod with no `format` is of version 1, the format of today.
 - The owner of a server sets the values in `overrosa/mod_options.ini`, outside the folder of the mod: a section `[<mod id>]` with one `<option>=<value>` on each line. A server with its own store gives the same list in `HostConfig.mod_options`. A wrong value is a warning, and the option keeps its default. A new value counts from the next start of the server.
@@ -181,7 +181,7 @@ New keys: `format`, `description`, `author`, `license`, `homepage`, `tags`, `req
 | Type | State | Contents |
 | --- | --- | --- |
 | `action` | New | `action=` heal, damage, blast, melee, throw, launch, give, take, money, open, lock, spawn, remove, wait, menu, teleport, message, freeze, attach, detach, trigger, set_state, set_value, event. Section 5 has the rules. Also `cooldown`, `title`, `price`, `consume`, `target`, `condition`, `next`, `effect` |
-| `value` | New | A number, a text or a yes/no that the mod keeps: a fare, a wave, a score |
+| `value` | New | A number, a text or true/false that the mod keeps: a fare, a wave, a score |
 
 `action=event` gives the action to a server script. So the data has a way out for each case that it cannot say.
 
@@ -311,7 +311,7 @@ next=heal_me
 
 ### An item with no use left
 
-`ammo=3` gives an item three uses, and `consume=yes` of an action takes one. With no use left the item goes away, as the bandage of the game. `keep_when_empty=yes` keeps it: it stays in the inventory with a red 0, and an action with `consume` fails. `action=refill` gives uses back, for example from a station or from another item.
+`ammo=3` gives an item three uses, and `consume=true` of an action takes one. With no use left the item goes away, as the bandage of the game. `keep_when_empty=true` keeps it: it stays in the inventory with a red 0, and an action with `consume` fails. `action=refill` gives uses back, for example from a station or from another item.
 
 ### A status: a change of a player for some time
 
@@ -344,9 +344,9 @@ status=poison
 - `stacking` says what a second dose does. `duration` in `action=add_status` counts in place of the time of the status, so one status has a weak and a strong dose.
 - `condition=!status.poison` asks for a status. So an immunity is a status with no effect, and a condition in the action that gives the poison.
 - Two statuses multiply their scales. A burn with `walk_scale=0.5` and a poison with `walk_scale=0.5` give a quarter of the speed.
-- `keep_on_death=yes` keeps the status for the next body of the player, and its time goes on.
-- `keep_on_round_end=yes` takes the status to the next round. The time stops until the player has a new body.
-- A player that leaves the game leaves the body in the world, with its statuses, for one minute. A player that comes back in that time has the same body, so every status is still there. `keep_on_disconnect=yes` is for a player that comes back when the body is gone. The status then waits for the account, and its time stops.
+- `keep_on_death=true` keeps the status for the next body of the player, and its time goes on.
+- `keep_on_round_end=true` takes the status to the next round. The time stops until the player has a new body.
+- A player that leaves the game leaves the body in the world, with its statuses, for one minute. A player that comes back in that time has the same body, so every status is still there. `keep_on_disconnect=true` is for a player that comes back when the body is gone. The status then waits for the account, and its time stops.
 - Each key is for one cause. A status that must stay when a player leaves, and the round ends in that time, needs `keep_on_disconnect` and `keep_on_round_end`. A body that dies while its player is away needs `keep_on_death` too. A restart of the server ends every status.
 - A status is for a player. A burning car or a wet item is a state, not a status. The strength of a status and a change of the aim can come later.
 
@@ -385,14 +385,14 @@ kind=number
 scope=player
 default=0
 visible_to=player
-save=no
+save=none
 ```
 
 | Key | Values |
 | --- | --- |
 | `scope` | `player`, `team`, `mode` or `server`: who has a value of its own |
 | `visible_to` | `none`, `player`, `team` or `all`: which clients get it |
-| `save` | `no`, `round`, `account` or `server`: how long it stays |
+| `save` | `none`, `round`, `account` or `server`: how long it stays |
 
 - An action changes it: `action=set_value` with `value.fare=0` or `value.fare+=5`.
 - The keys `location`, `destination`, `price` and `amount` of an action can read one: `destination={value.last_gate}`. The server checks it.
@@ -404,7 +404,7 @@ save=no
 - `container.slots=6` makes a bag of an item. The load key puts the item of the other hand in it. The screen lists what is in the open container of the right hand: the mouse wheel selects an item, and the load key takes it to the empty left hand. With the key for the other hand, the load key takes the last item out. The text under the name shows the used slots (`+3/6`) or `+locked`.
 - The common rules have a key of their own: `accepts`, `rejects`, `max_mass` and `max_item_length`. `container.condition` does each other case: `container.condition=other.empty` takes only empty magazines, and `other.mass<2kg, user.on_foot` has two rules.
 - A container can hold a container. At most four sit one in the other, and none goes into itself. `container.nesting=empty` lets a bag go into another bag only when it is empty.
-- `container.requires_open=yes` gives it a lid: the use key opens and closes it, and `container.open_model` is its look. `container.locked=yes` starts it locked, and `action=lock` with `value=toggle` changes that. A lock closes the lid.
+- `container.requires_open=true` gives it a lid: the use key opens and closes it, and `container.open_model` is its look. `container.locked=true` starts it locked, and `action=lock` with `value=toggle` changes that. A lock closes the lid.
 - `action=lock` and `action=open` with `target=user` change the container in the hands of the player. So an item with `use_action` can open a container with no key, such as a lock pick.
 - The event `locked` starts when a player tries to open a locked container, or to put an item in it: `locked_effect` is the sound of the handle.
 - The events `store` and `retrieve` belong to the container and to the item. When the container goes away, its items fall to the ground.
@@ -422,7 +422,7 @@ save=no
 - A thing fits when one of the two sides says so: `fits_in` on the magazine, or `accepts` on the mount. So a later mod can add a magazine to an old gun with no patch. `fits_mount=sight` names the mount, and with no value it is the magazine.
 - A gun can hold its own ammo: `gun.ammo_source=internal`, `gun.capacity=6`, `gun.ammo_item=shells`. `gun.reload_count=1` loads one at a time, and `gun.reload_cancel=fire` lets a shot stop the load.
 - `gun.spread` is a part of the way of the bullet, so two bullets with other speeds have the same cone. The game itself adds a random speed, and its six guns have the values that give the same result.
-- One item goes on one mount, and an item has up to 8 mounts with the magazine. The load key puts the item of the other hand on the first free mount that takes it. With an empty hand it takes the magazine first, and then the attachment that went on last. `mount.<name>.locked=yes` stops that.
+- One item goes on one mount, and an item has up to 8 mounts with the magazine. The load key puts the item of the other hand on the first free mount that takes it. With an empty hand it takes the magazine first, and then the attachment that went on last. `mount.<name>.locked=true` stops that.
 - An attachment has no attachments of its own now. The keys do not change when it gets them.
 - `gun.bullet_speed` changes the speed of the bullet for this gun only. `gun.zoom_overlay` is the picture over the screen while the player aims.
 - The `attachment.` part changes the gun and not the scope. A `gun.` key on a scope makes the scope a gun. For all the attachments of one gun, `=` counts first, then `*=`, `+=` and `-=`. So the order in which a player puts them on changes nothing.

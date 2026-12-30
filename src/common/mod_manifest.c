@@ -78,14 +78,14 @@ int mod_manifest_parse(char *text, ModManifest *out)
             else
                 wrong_value(out, key, value, expected_format);
         } else if (strcmp(key, "required") == 0) {
-            const int yes = mod_yes_no(value);
+            const int yes = mod_bool(value);
 
             if (yes < 0)
-                wrong_value(out, key, value, MESSAGE_EXPECT_YES_NO);
+                wrong_value(out, key, value, MESSAGE_EXPECT_BOOL);
             out->has_required = 1;
             out->required = yes == 1;
         } else if (strcmp(key, MOD_LIBRARY_KEY) == 0) {
-            out->library = mod_yes_no(value) == 1;
+            out->library = mod_bool(value) == 1;
         } else if (strcmp(key, "requires") == 0) {
             if (!copy(out->requires, sizeof out->requires, value))
                 return 0;

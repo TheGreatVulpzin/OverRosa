@@ -47,11 +47,11 @@ static const ModKey own[] = {
     PART_SCALE("damage_scale.leg", 3, "The damage of a hit on a leg"),
     {"screen_color", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(screen_color), .min = 0, .max = 1, .read = read_color,
      .expected = "a color with its alpha such as #FF800080 or 1, 0.5, 0, 0.5", .help = "A color over the screen of the player: red, green, blue, alpha"},
-    {"keep_on_death", MOD_KEY_YES_NO, MOD_UNIT_NONE, FIELD(keep_on_death), .standard = "no", .flags = MOD_KEY_SERVER,
+    {"keep_on_death", MOD_KEY_BOOL, MOD_UNIT_NONE, FIELD(keep_on_death), .standard = "false", .flags = MOD_KEY_SERVER,
      .help = "The player keeps it after a death"},
-    {"keep_on_round_end", MOD_KEY_YES_NO, MOD_UNIT_NONE, FIELD(keep_on_round_end), .standard = "no", .flags = MOD_KEY_SERVER,
+    {"keep_on_round_end", MOD_KEY_BOOL, MOD_UNIT_NONE, FIELD(keep_on_round_end), .standard = "false", .flags = MOD_KEY_SERVER,
      .help = "The player keeps it in the next round"},
-    {"keep_on_disconnect", MOD_KEY_YES_NO, MOD_UNIT_NONE, FIELD(keep_on_disconnect), .standard = "no", .flags = MOD_KEY_SERVER,
+    {"keep_on_disconnect", MOD_KEY_BOOL, MOD_UNIT_NONE, FIELD(keep_on_disconnect), .standard = "false", .flags = MOD_KEY_SERVER,
      .help = "A player that leaves and comes back with no body keeps it"},
 };
 

@@ -701,7 +701,7 @@ static void test_mod_manager(void)
     put_mod("future", MOD_FORMAT + 1, "");
     put_mod("scripted", MOD_FORMAT, "");
     put("overrosa/mods/scripted/scripts/main.lua", "x", 1);
-    put_text("overrosa/mods/helper/mod.ini", "id=helper\nname=Helper\nversion=1\nformat=2\nlibrary=yes\n");
+    put_text("overrosa/mods/helper/mod.ini", "id=helper\nname=Helper\nversion=1\nformat=2\nlibrary=true\n");
     put_text("overrosa/mods/bad..name/mod.ini", "id=bad..name\nformat=2\n");
     put_text("overrosa/mods/active.txt", "# comment\nb_mod\n\nghost\n  a_mod  \r\nfuture\nscripted\nb_mod\n");
     count = mod_manager_scan(mods, MOD_MANAGER_MAX);

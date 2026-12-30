@@ -4,7 +4,7 @@
  * something that is no longer there goes out, and then the action and the effect of the location run. A player that dies, and a thing that is gone, goes
  * out with no event. An item counts when nobody holds it.
  *
- * Locations can overlap. Each one works by itself, so there is no order between them: a player in a location with allow_weapons=no cannot fire, and a status
+ * Locations can overlap. Each one works by itself, so there is no order between them: a player in a location with allow_weapons=false cannot fire, and a status
  * of two locations stays until the player leaves both. */
 #ifndef SR_LOCATIONS_H
 #define SR_LOCATIONS_H

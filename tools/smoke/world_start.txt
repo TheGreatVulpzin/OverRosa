@@ -1,7 +1,7 @@
 # The start of the World mode that a mod changed. The player comes to the street of the Demo, and looks to the larger x (heading=90).
 # Write a mod with these two records, turn it on, and run this file with --files:
-#   [world]   type=patch        patch=overrosa:world_start  player_start=no
-#   [street]  type=spawn_point  position=640, 1088          heading=90       player_start=yes
+#   [world]   type=patch        patch=overrosa:world_start  player_start=false
+#   [street]  type=spawn_point  position=640, 1088          heading=90       player_start=true
 click Start
 click Host
 gametype 4

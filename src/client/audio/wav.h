@@ -11,4 +11,10 @@ int wav_file_path(const char *name, char *out, size_t size);
 int wav_accepts(int frequency, unsigned format, unsigned channels, unsigned length);
 int wav_format(unsigned format);
 
+/* Read the file of a sound of a mod again into a buffer of OpenAL, "loud" times louder. The loudest parts bend and do not break. Return 1 when it loads. */
+int wav_load_louder(int sound, float loud, unsigned buffer);
+
+/* The path of the file that a sound number holds, or an empty text. */
+const char *wav_path_of(int sound, char *out, size_t size);
+
 #endif /* CL_AUDIO_WAV_H */

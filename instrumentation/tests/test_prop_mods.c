@@ -65,19 +65,19 @@ static void write_file(const char *path, const char *text)
 static const char content[] =
     "[crate]\ntype=prop\nmass=30\nsize=1, 1, 1\nhealth=100\nlifetime=5s\ndamage_action=pay\ndestroy_action=pay_ten\n"
     "[mine]\ntype=prop\nmass=30\nsize=1, 1, 1\nhealth=10\ndestroy_action=fuse\n[fuse]\ntype=action\naction=wait\ntime=3\nnext=pay_ten\n"
-    "[statue]\ntype=prop\nsize=1, 2, 1\nstatic=yes\nprompt=An old statue\nuse_action=pay\nuse_distance=3\n"
-    "[wall]\ntype=prop\nsize=2, 2, 0.2\nstatic=yes\n"
+    "[statue]\ntype=prop\nsize=1, 2, 1\nstatic=true\nprompt=An old statue\nuse_action=pay\nuse_distance=3\n"
+    "[wall]\ntype=prop\nsize=2, 2, 0.2\nstatic=true\n"
     "[door]\n" DOOR "open_action=pay\nclose_action=pay\n"
     "[front]\n" DOOR "door.direction=front\n"
     "[back]\n" DOOR "door.direction=back\n"
     "[hatch]\ntype=prop\nmass=20\nsize=1, 0.1, 1\ndoor.hinge=0, 0, 0.5\ndoor.hinge_axis=1, 0, 0\ndoor.direction=front\ndoor.max_angle=60\n"
     "[fridge]\n" DOOR "door.spring=3\n"
     "[auto]\n" DOOR "door.close_delay=2s\ndoor.speed=90\n"
-    "[vault]\n" DOOR "door.locked=yes\nlocked_action=pay\n"
+    "[vault]\n" DOOR "door.locked=true\nlocked_action=pay\n"
     "[vault_key]\ntype=item\nmass=1\nsize=0.1,0.1,0.1\nkey.unlocks=vault\n"
-    "[chest]\ntype=prop\nmass=30\nsize=1, 1, 1\ncontainer.slots=2\ncontainer.requires_open=yes\ncontainer.locked=yes\nopen_action=pay\n"
+    "[chest]\ntype=prop\nmass=30\nsize=1, 1, 1\ncontainer.slots=2\ncontainer.requires_open=true\ncontainer.locked=true\nopen_action=pay\n"
     "store_action=pay\nretrieve_action=pay\nlocked_action=pay\n"
-    "[shelf]\ntype=prop\nsize=1, 2, 1\nstatic=yes\ncontainer.slots=8\ncontainer.accepts=apple\n"
+    "[shelf]\ntype=prop\nsize=1, 2, 1\nstatic=true\ncontainer.slots=8\ncontainer.accepts=apple\n"
     "[apple]\ntype=item\nmass=1\nsize=0.1,0.1,0.1\n"
     "[chest_key]\ntype=item\nmass=1\nsize=0.1,0.1,0.1\nkey.unlocks=chest\n"
     "[unlock]\ntype=action\naction=lock\nvalue=off\ntarget=self\n"
@@ -539,7 +539,7 @@ int main(void)
     _mkdir("overrosa/mods");
     _mkdir("overrosa/mods/props");
     _mkdir("overrosa/mods/props/content");
-    write_file("overrosa/mods/props/mod.ini", "id=props\nname=Props\nversion=1\nformat=2\nrequired=yes\n");
+    write_file("overrosa/mods/props/mod.ini", "id=props\nname=Props\nversion=1\nformat=2\nrequired=true\n");
     write_file("overrosa/mods/props/content/all.ini", content);
     check("the mod loads", asset_mods_set(ids, 1) == 1);
     item_mods_reload();

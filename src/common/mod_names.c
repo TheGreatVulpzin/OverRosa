@@ -86,6 +86,8 @@ ModTarget mod_target_kind(ModTarget target, int number)
     static const ModTarget kinds[] = {MOD_TARGET_ITEM, MOD_TARGET_VEHICLE, MOD_TARGET_PROP, MOD_TARGET_ACTION};
     const int count = target == MOD_TARGET_ENTITY ? 3 : target == MOD_TARGET_PRODUCT ? 4 : 0;
 
+    if (target == MOD_TARGET_EFFECT && number == 1)
+        return MOD_TARGET_SOUND;
     if (count > 0)
         return number >= 0 && number < count ? kinds[number] : MOD_TARGET_NONE;
     return number == 0 ? target : MOD_TARGET_NONE;
@@ -106,7 +108,7 @@ int mod_game_find(ModTarget target, const char *name)
     int i;
 
     /* No item has the name of a vehicle, and the number is only good for a test. */
-    if (mod_target_kind(target, 1) != MOD_TARGET_NONE) {
+    if (mod_target_kind(target, 0) != target) {
         ModTarget kind;
         int found = -1;
 

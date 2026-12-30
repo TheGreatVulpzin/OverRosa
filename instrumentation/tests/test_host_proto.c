@@ -76,7 +76,7 @@ static void build_disk(void)
     disk_file("mods/cosmetic/texture/desert01.png", png_header, 8, 100);
     disk_file("mods/cosmetic/model/item_ak47.csm", "CSMo", 4, 300);
     /* "world": a city, required */
-    disk_text("mods/world/mod.ini", "id=world\nname=World\nversion=1.0\nformat=2\nrequired=yes\n");
+    disk_text("mods/world/mod.ini", "id=world\nname=World\nversion=1.0\nformat=2\nrequired=true\n");
     disk_text("mods/world/data/city.sbc", "city");
 }
 
@@ -814,7 +814,7 @@ static void test_api_gate(void)
     OfferStatus status;
 
     disk_clear();
-    disk_text("mods/chunky/mod.ini", "id=chunky\nname=Chunky\nversion=1.0\nformat=2\nrequired=yes\n");
+    disk_text("mods/chunky/mod.ini", "id=chunky\nname=Chunky\nversion=1.0\nformat=2\nrequired=true\n");
     disk_file("mods/chunky/data/building/shop.sbb", version_11, 4, 472);
     status = offer_for(requests[0], &offer, reason);
     check("api gate: a client of API 1 is told to update", status == OFFER_STATUS_INCOMPATIBLE && strstr(reason, "API 2") != NULL);
@@ -823,7 +823,7 @@ static void test_api_gate(void)
     check("api gate: a client of API 2 gets the offer, with api 2", status == OFFER_STATUS_OK && offer.api == 2 && offer.mod_count == 1);
     offer_free(&offer);
 
-    disk_text("mods/records/mod.ini", "id=records\nname=Records\nversion=1.0\nformat=2\nrequired=yes\n");
+    disk_text("mods/records/mod.ini", "id=records\nname=Records\nversion=1.0\nformat=2\nrequired=true\n");
     disk_text("mods/records/content/a.ini", "[knife]\ntype=item\nmass=1\nsize=1,1,1\n");
     status = offer_for(requests[1], &offer, reason);
     check("api gate: a client of API 2 gets no records", status == OFFER_STATUS_INCOMPATIBLE && strstr(reason, "API 4") != NULL);
@@ -847,7 +847,7 @@ static void test_records(void)
     OfferLimits limits = offer_default_limits();
 
     disk_clear();
-    disk_text("mods/records/mod.ini", "id=records\nname=Records\nversion=1.0\nformat=2\nrequired=yes\n");
+    disk_text("mods/records/mod.ini", "id=records\nname=Records\nversion=1.0\nformat=2\nrequired=true\n");
     disk_text("mods/records/content/a.ini", text);
     memset(&policy_log, 0, sizeof policy_log);
     policy_log.overrosa = HOST_ACCEPT;
@@ -2945,7 +2945,7 @@ static void test_variants(void)
     int i, found = 0;
 
     disk_clear();
-    disk_text("mods/avatar/mod.ini", "id=avatar\nname=Avatar\nversion=1.0\nformat=2\nrequired=yes\n");
+    disk_text("mods/avatar/mod.ini", "id=avatar\nname=Avatar\nversion=1.0\nformat=2\nrequired=true\n");
     disk_text("mods/avatar/content/body.ini", "[ds]\ntype=body\nmodel=ds\ngroup.clothes=dress:1,jacket:2,both:1+2\n\n"
                                               "[broken]\ntype=body\nmodel=ds\ngroup.hat=none,on:3\n\n[ghost]\ntype=body\nmodel=ghost\n");
     disk_part("mods/avatar/model/ds_0.csm");

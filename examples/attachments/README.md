@@ -18,7 +18,7 @@ With an empty left hand the same key takes the magazine out first, and then the 
 | --- | --- |
 | `mount.sight=0, 0.038, -0.06` | A place on the gun: right, up and back from its center. |
 | `mount.sight.item=scope` | A new gun has this item there. |
-| `mount.sight.locked=yes` | The item cannot come off. |
+| `mount.sight.locked=true` | The item cannot come off. |
 | `fits_in`, `fits_mount` | The guns that take the piece, and the name of the mount. |
 | `attachment.gun.zoom=6` | Changes a key of the gun while the piece is on it. |
 | `attachment.gun.recoil*=0.7` | Multiplies the value of the gun. `+=` and `-=` work too. |
