@@ -67,7 +67,7 @@ The nuclear sizes have shapes of their own, as in the films of real tests:
 
 - `nuclear_explosion` and `tiny_nuclear_explosion` burst near the ground. The stem is thick.
 - `small_nuclear_explosion` bursts low in the air. It has a neck with a skirt of fire under the cap.
-- `airburst_nuclear_explosion` bursts high in the air. The stem is thin, starts alone on the ground and reaches the cap later.
+- `airburst_nuclear_explosion` bursts high in the air. The stem starts late, alone on the ground, and then reaches the cap.
 - `large_nuclear_explosion` has rings of white cloud around the stem.
 
 A mod can mix the layers in `sub_effects`. For example, `nuclear_neck` gives any of them the skirt.
