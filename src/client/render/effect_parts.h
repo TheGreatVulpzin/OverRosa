@@ -7,17 +7,23 @@
 #include "render/effect_play.h"
 
 #define EFFECT_PARTS_MAX 8192
-#define EFFECT_PLACES (EFFECT_CATALOG_MAX + EFFECT_GAME_COUNT)
+
+/* A model of an effect. */
+typedef struct EffectPiece {
+    int model;
+    float side;  /* its largest side */
+    vec3 middle; /* its middle */
+} EffectPiece;
 
 /* The files and the other effects of an effect, by number. */
 typedef struct EffectLoaded {
-    int model, texture, sound;
+    EffectPiece pieces[EFFECT_MODEL_MAX]; /* the models that loaded. A picture has none */
+    int piece_count;
+    int texture, sound;
     int sub[EFFECT_SUB_MAX], sub_count;
     int random[EFFECT_SUB_MAX], weight[EFFECT_SUB_MAX], random_count, weight_sum;
     int trail, land, end;
     int see_through; /* 1: the world behind a part can show, or a part has a line around it, so effect_draw.c draws it after the world */
-    float side;      /* the largest side of the model */
-    vec3 middle;     /* its middle */
 } EffectLoaded;
 
 typedef struct EffectPart {
@@ -26,6 +32,7 @@ typedef struct EffectPart {
     int age, life;     /* a life of 0 has no end */
     int rest;          /* 1: it lies still */
     int depth;
+    int piece; /* the place of its model in the list of the effect */
     unsigned order;
     float scale;
     float chance; /* the place in the ranges of the curves */
@@ -37,7 +44,7 @@ typedef struct EffectPart {
     vec3 last_pos, last_rot[3]; /* where the thing was at the last tick */
 } EffectPart;
 
-extern EffectLoaded effect_loaded[EFFECT_PLACES];
+extern EffectLoaded effect_loaded[EFFECT_CATALOG_MAX];
 extern EffectPart effect_parts[EFFECT_PARTS_MAX];
 extern int effect_part_count;
 

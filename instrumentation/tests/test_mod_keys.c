@@ -224,9 +224,9 @@ static void test_base_names(void)
             good &= mod_ref_ok(name) && mod_game_find((ModTarget)t, mod_game_name((ModTarget)t, i)) == i;
         }
     check("each base name is a good name and has its number", good);
-    good = mod_game_count(MOD_TARGET_MODEL) == mod_game_count(MOD_TARGET_ITEM) + 6;
+    good = mod_game_count(MOD_TARGET_MODEL) == mod_game_count(MOD_TARGET_ITEM) + 2;
     for (i = 0; good && i < mod_game_count(MOD_TARGET_ITEM); i++)
-        good &= strcmp(mod_game_name(MOD_TARGET_MODEL, i + 6), mod_game_name(MOD_TARGET_ITEM, i)) == 0;
+        good &= strcmp(mod_game_name(MOD_TARGET_MODEL, i + 2), mod_game_name(MOD_TARGET_ITEM, i)) == 0;
     check("each item has a model with its name", good);
     check("the first item and bullet", mod_game_find(MOD_TARGET_ITEM, "AK47") == 0 && mod_game_find(MOD_TARGET_BULLET, "ak47_bullet") == 0);
     check("a number with no name", mod_game_name(MOD_TARGET_ITEM, -1) == NULL &&

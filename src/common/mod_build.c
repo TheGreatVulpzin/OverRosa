@@ -284,6 +284,7 @@ static void read_packages(Work *w)
 
             snprintf(w->packages[m].id, sizeof w->packages[m].id, "%s", in->mods[m].mod);
             mod_options_apply(&w->packages[m], in->options, in->option_count, tell_option, &told);
+            w->packages[m].library &= !in->keep_libraries;
             w->good[w->good_count++] = m;
         }
     }

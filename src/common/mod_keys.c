@@ -268,7 +268,17 @@ static int text_ok(const char *text, size_t size)
     return 1;
 }
 
-/* A list of names or of words. The field gets "a,b,c" with no spaces, and an empty text for "none". */
+/* The name of a file. A dot in the name is an extension that the author wrote. The id of a mod can have one. */
+static int file_ok(const ModKey *key, const char *value)
+{
+    const char *colon = (key->flags & MOD_KEY_OWN) == 0 ? strchr(value, ':') : NULL;
+
+    if ((key->flags & MOD_KEY_GAME) != 0 && strncmp(value, MOD_GAME_PREFIX, strlen(MOD_GAME_PREFIX)) == 0)
+        return mod_game_find(key->target, value + strlen(MOD_GAME_PREFIX)) >= 0;
+    return (colon != NULL ? mod_ref_ok(value) : mod_name_ok(value)) && strchr(colon != NULL ? colon + 1 : value, '.') == NULL;
+}
+
+/* A list of names, of files or of words. The field gets "a,b,c" with no spaces, and an empty text for "none". */
 static int read_list(const ModKey *key, char *out, const char *value)
 {
     char one[MOD_REF_SIZE];
@@ -293,6 +303,9 @@ static int read_list(const ModKey *key, char *out, const char *value)
             if (word < 0)
                 return 0;
             text = key->words[word];
+        } else if (key->kind == MOD_KEY_FILES) {
+            if (!file_ok(key, one))
+                return 0;
         } else {
             strcpy(plain, one);
             if (((key->flags & MOD_KEY_WEIGHT) != 0 && mod_name_weight(plain) == 0) || !mod_ref_ok(plain))
@@ -491,6 +504,7 @@ static int read_value(const ModKey *key, void *field, const char *name, const ch
         return 1;
     case MOD_KEY_WORDS:
     case MOD_KEY_NAMES:
+    case MOD_KEY_FILES:
         return read_list(key, (char *)field, value);
     case MOD_KEY_TEXT:
         if (!text_ok(value, key->size))
@@ -505,16 +519,8 @@ static int read_value(const ModKey *key, void *field, const char *name, const ch
             return 0;
         if ((key->flags & MOD_KEY_HIDE) != 0 && mod_name_equal(value, MOD_NONE))
             value = MOD_NONE;
-        else if ((key->flags & MOD_KEY_GAME) != 0 && strncmp(value, MOD_GAME_PREFIX, strlen(MOD_GAME_PREFIX)) == 0) {
-            if (mod_game_find(key->target, value + strlen(MOD_GAME_PREFIX)) < 0)
-                return 0;
-        } else {
-            const char *colon = (key->flags & MOD_KEY_OWN) == 0 ? strchr(value, ':') : NULL;
-
-            /* A dot in the name is an extension that the author wrote. The id of a mod can have one. */
-            if (!(colon != NULL ? mod_ref_ok(value) : mod_name_ok(value)) || strchr(colon != NULL ? colon + 1 : value, '.') != NULL)
-                return 0;
-        }
+        else if (!file_ok(key, value))
+            return 0;
         break;
     case MOD_KEY_NAME:
         if (strlen(value) >= key->size || !mod_ref_ok(value))
@@ -676,9 +682,12 @@ void mod_key_expected(const ModKey *key, char *out, size_t size)
         snprintf(out, size, "%s", key->expected != NULL ? key->expected : "the name of a point");
         break;
     case MOD_KEY_FILE:
+    case MOD_KEY_FILES:
         used = (size_t)snprintf(out, size, "%s", MESSAGE_EXPECT_FILE);
         if ((key->flags & MOD_KEY_GAME) != 0)
             used += (size_t)snprintf(out + used, size - used, " or %sname", MOD_GAME_PREFIX);
+        if (key->kind == MOD_KEY_FILES)
+            used += (size_t)snprintf(out + used, size - used, ", or 2 to %d of them with commas between them", (int)key->max);
         if ((key->flags & MOD_KEY_HIDE) != 0)
             snprintf(out + used, size - used, ", or none");
         break;
@@ -702,7 +711,7 @@ void mod_key_expected(const ModKey *key, char *out, size_t size)
 const char *mod_key_kind_name(ModKeyKind kind)
 {
     static const char *const names[] = {"number", "whole number", "time", "3 numbers", "range", "curve", "color", "colors",
-                                        "yes, no", "choice", "words", "text", "point", "file", "name", "names", "change", "own form"};
+                                        "yes, no", "choice", "words", "text", "point", "file", "files", "name", "names", "change", "own form"};
 
     return names[kind];
 }

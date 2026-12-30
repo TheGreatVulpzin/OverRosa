@@ -7,6 +7,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
 . (Join-Path $PSScriptRoot 'client_data.ps1')
+. (Join-Path $PSScriptRoot 'library.ps1')
 
 function Read-Git([string[]]$Arguments) {
     $value = & git -C $repo @Arguments
@@ -62,6 +63,7 @@ Copy-Item -LiteralPath $exeSource -Destination (Join-Path $package 'opensubrosa_
 Copy-Item -LiteralPath $readmeSource -Destination (Join-Path $package 'LEIA-ME.txt')
 [IO.File]::WriteAllText((Join-Path $package 'version.txt'), "$Version`ncommit $commit`nbuilt $date`n", [Text.UTF8Encoding]::new($false))
 $allowed = @($dataNames) + @('opensubrosa_client.exe', 'LEIA-ME.txt', 'version.txt')
+$allowed += @(Build-Libraries $repo (Join-Path $package 'overrosa\mods') | ForEach-Object { "overrosa/mods/$_" })
 
 # The executable: an x86 PE file that is not a file of the original game.
 $gameHashes = @(Get-Content -LiteralPath (Join-Path $repo 'original\MANIFEST.sha256') |

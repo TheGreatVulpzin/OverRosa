@@ -205,24 +205,6 @@ static void test_statuses(void)
     }
 }
 
-/* A mod can take each effect record of the game as a parent, so the text of each one is good. */
-static void test_game_effects(void)
-{
-    static char text[256];
-    const ModBuild *build;
-    int i;
-
-    texts[0] = text;
-    texts[1] = "";
-    for (i = BASE_RECORDS_FIRST; i < BASE_EFFECT_COUNT; i++) {
-        snprintf(text, sizeof text, "[mine]\ntype=effect\nparent=overrosa:%s\nscale=2\n", mod_game_name(MOD_TARGET_EFFECT, i));
-        build = records_build(two, 2, read_text, NULL);
-        check(mod_game_name(MOD_TARGET_EFFECT, i), build->count == 1 && build->issues.count == 0);
-        if (build->issues.count > 0)
-            printf("  %s\n", build->issues.items[0]);
-    }
-}
-
 static ItemCatalog shop_items;
 static PropCatalog shop_props;
 
@@ -774,7 +756,6 @@ int main(void)
     test_parts_on_client();
     test_props_on_client();
     test_wrong_props();
-    test_game_effects();
     test_statuses();
     test_shops();
     test_map_things();

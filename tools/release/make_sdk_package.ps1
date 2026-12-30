@@ -35,13 +35,21 @@ $sources = [ordered]@{
     'model-convert.md' = 'docs\model-convert.md'
     'mod-manager.md' = 'docs\mod-manager.md'
 }
+# pack_mod.py builds a library for a mod that needs it, so the SDK has the source of each one.
+$libraryRoot = Join-Path $repo 'library'
+foreach ($file in Get-ChildItem -LiteralPath $libraryRoot -Recurse -File) {
+    $relative = 'library/' + $file.FullName.Substring($libraryRoot.Length + 1).Replace('\', '/')
+    $sources[$relative] = $relative
+}
 foreach ($source in $sources.Values) {
     if (-not (Test-Path -LiteralPath (Join-Path $repo $source) -PathType Leaf)) { throw "Build or source file is missing: $source" }
 }
 if (Test-Path -LiteralPath $package) { Remove-Item -LiteralPath $package -Recurse -Force }
 New-Item -ItemType Directory -Path $package -Force | Out-Null
 foreach ($entry in $sources.GetEnumerator()) {
-    Copy-Item -LiteralPath (Join-Path $repo $entry.Value) -Destination (Join-Path $package $entry.Key)
+    $target = Join-Path $package $entry.Key
+    New-Item -ItemType Directory -Path ([IO.Path]::GetDirectoryName($target)) -Force | Out-Null
+    Copy-Item -LiteralPath (Join-Path $repo $entry.Value) -Destination $target
 }
 $readme = @'
 OverRosa SDK
@@ -52,6 +60,8 @@ overrosa_drop.exe <folder>                  drops each vehicle of the mods with 
 overrosa_map.exe <game folder> [<mod>]     lists the names of the buildings of a map, for the key location of a mod.
 model_convert.py                            turns a .glb or .obj model into a .csm file.
 model_split.py                              turns a rigged .glb or .vrm model into one part for each material (needs mesh_simplify.py and model_convert.py; --dds needs dds_encode.py and numpy).
+
+library/overrosa.lib                        effects and shapes for your mod. Write requires=overrosa.lib 1.0 in mod.ini, and pack_mod.py adds it.
 
 Read pack.md first. mod-keys-built.md lists every key of a mod. The mod folder goes into overrosa/mods of a server.
 '@
@@ -64,7 +74,7 @@ $offset = [BitConverter]::ToInt32($bytes, 0x3c)
 if ($bytes[0] -ne 0x4d -or $bytes[1] -ne 0x5a -or [BitConverter]::ToUInt32($bytes, $offset) -ne 0x4550) {
     throw 'overrosa_pack.exe is not a PE executable.'
 }
-$actual = @(Get-ChildItem -LiteralPath $package -Force -Recurse -File | ForEach-Object { $_.Name })
+$actual = @(Get-ChildItem -LiteralPath $package -Force -Recurse -File | ForEach-Object { $_.FullName.Substring($package.Length + 1).Replace('\', '/') })
 if (Compare-Object ($allowed | Sort-Object) ($actual | Sort-Object)) { throw 'The package files are not the expected files.' }
 
 Add-Type -AssemblyName System.IO.Compression

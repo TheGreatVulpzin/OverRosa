@@ -30,7 +30,7 @@
 #define ROUND_STEP 0.39269909262657166 /* pi / 8 rounded to a float */
 
 /* The first names of the models of the game. The models of the items come after them. */
-enum { GAME_MODEL_CASING, GAME_MODEL_DEBRIS, GAME_MODEL_BALL, GAME_MODEL_RING, GAME_MODEL_SPLAT, GAME_MODEL_STREAKS, GAME_MODEL_ITEMS };
+enum { GAME_MODEL_CASING, GAME_MODEL_DEBRIS, GAME_MODEL_ITEMS };
 
 static int game_model_number(const char *ref)
 {
@@ -52,7 +52,7 @@ int game_model(const char *ref)
 
     return number == GAME_MODEL_CASING ? sr_data_modellist.bullet_flat[0] :
            number >= GAME_MODEL_ITEMS ? sr_data_modellist.item[number - GAME_MODEL_ITEMS] :
-           number >= GAME_MODEL_DEBRIS ? sr_data_modellist.sprite[number - GAME_MODEL_DEBRIS + SPRITE_MODEL_DEBRIS] : -1;
+           number == GAME_MODEL_DEBRIS ? sr_data_modellist.sprite[SPRITE_MODEL_DEBRIS] : -1;
 }
 
 /* Give the quads from first to the last quad one texture coordinate. */

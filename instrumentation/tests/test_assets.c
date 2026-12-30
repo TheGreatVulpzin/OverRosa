@@ -267,6 +267,22 @@ static void test_active_file(void)
     check("list file order", strcmp(asset_core_mod_id(0), "zz_a") == 0 && strcmp(asset_core_mod_id(1), "zz_b") == 0);
 }
 
+/* The player turns a mod on. The libraries that it needs come with it, before it. */
+static void test_libraries(void)
+{
+    disk_clear();
+    asset_core_init(&fake_fs);
+    disk_add("overrosa/mods/zz_a/mod.ini", "id=zz_a\nname=A\nversion=1\nformat=2\nrequires=zz_lib 1.0, zz_b, zz_missing\noptional=zz_extra\n");
+    disk_add("overrosa/mods/zz_lib/mod.ini", "id=zz_lib\nname=Lib\nversion=1\nformat=2\nlibrary=yes\nrequires=zz_deep, zz_lib\n");
+    disk_add("overrosa/mods/zz_deep/mod.ini", "id=zz_deep\nname=Deep\nversion=1\nformat=2\nlibrary=yes\nrequires=zz_lib\n");
+    disk_add("overrosa/mods/zz_extra/mod.ini", "id=zz_extra\nname=Extra\nversion=1\nformat=2\nlibrary=yes\n");
+    add_mod("zz_b");
+    disk_add("overrosa/mods/active.txt", "zz_a\n");
+    check("libraries: they come with the mod, and another mod does not", asset_core_mods_load() == 4);
+    check("libraries: they come first", strcmp(asset_core_mod_id(0), "zz_deep") == 0 && strcmp(asset_core_mod_id(1), "zz_extra") == 0 &&
+                                            strcmp(asset_core_mod_id(2), "zz_lib") == 0 && strcmp(asset_core_mod_id(3), "zz_a") == 0);
+}
+
 static void test_many_mods(void)
 {
     const char *ids[ASSET_MAX_MODS + 4];
@@ -499,6 +515,7 @@ int main(void)
     test_lookups_do_not_touch_the_disk();
     test_two_mods();
     test_active_file();
+    test_libraries();
     test_many_mods();
     test_names();
     test_session();

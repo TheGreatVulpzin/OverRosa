@@ -24,6 +24,7 @@ typedef struct ModBuildInput {
     int source_count;
     const ModOptionValue *options; /* the values of the owner for the options of the mods, or NULL */
     int option_count;
+    int keep_libraries; /* 1: a library stays with no mod that needs it, for a tool that checks it */
     ModReadFn read;
     void *context;
 } ModBuildInput;

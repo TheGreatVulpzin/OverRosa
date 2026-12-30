@@ -84,6 +84,14 @@ int mod_manifest_parse(char *text, ModManifest *out)
                 wrong_value(out, key, value, MESSAGE_EXPECT_YES_NO);
             out->has_required = 1;
             out->required = yes == 1;
+        } else if (strcmp(key, MOD_LIBRARY_KEY) == 0) {
+            out->library = mod_yes_no(value) == 1;
+        } else if (strcmp(key, "requires") == 0) {
+            if (!copy(out->requires, sizeof out->requires, value))
+                return 0;
+        } else if (strcmp(key, "optional") == 0) {
+            if (!copy(out->optional, sizeof out->optional, value))
+                return 0;
         }
     }
     return 1;

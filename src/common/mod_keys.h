@@ -25,6 +25,9 @@
 /* The key of mod.ini, and of a record in the records file, for numbers past the limits with MOD_KEY_PLAY. */
 #define MOD_UNSAFE_KEY "unsafe_limits"
 
+/* The key of mod.ini for a mod that only helps other mods. It loads when another mod names it in "requires" or "optional". */
+#define MOD_LIBRARY_KEY "library"
+
 typedef enum ModKeyKind {
     MOD_KEY_NUMBER, /* float. With a unit: 1.5m, 400m/s, 90deg */
     MOD_KEY_WHOLE,  /* int */
@@ -40,6 +43,7 @@ typedef enum ModKeyKind {
     MOD_KEY_TEXT,   /* a text for the player: printable ASCII */
     MOD_KEY_POINT,  /* the name of a point of the thing */
     MOD_KEY_FILE,   /* the name of a file, with no folder and no extension: <name>, or <mod id>:<name>. "target" says the folder */
+    MOD_KEY_FILES,  /* a list of names of files. "max" is the most files. mod_list_next reads it */
     MOD_KEY_NAME,   /* the name of a thing: <name>, <mod id>:<name> or overrosa:<name>. "target" says the kind of thing */
     MOD_KEY_NAMES,  /* a list of names. "max" is the most names. mod_list_next reads it. "words" are the words that are no name, or NULL */
     MOD_KEY_CHANGE, /* ModChanges: a change of a key of another thing. The name of the key ends with *, + or - when the author wrote *=, += or -= */
@@ -50,7 +54,7 @@ typedef enum ModUnit { MOD_UNIT_NONE, MOD_UNIT_TIME, MOD_UNIT_SPEED, MOD_UNIT_LE
 
 #define MOD_KEY_NEEDED 1u /* a section with no such key is an issue */
 #define MOD_KEY_SERVER 2u /* only the server gets the value. The file that a client gets does not have the key */
-#define MOD_KEY_GAME 4u   /* MOD_KEY_FILE: overrosa:<name> is good too */
+#define MOD_KEY_GAME 4u   /* MOD_KEY_FILE and MOD_KEY_FILES: overrosa:<name> is good too */
 #define MOD_KEY_OWN 8u    /* MOD_KEY_FILE: only a file of the same mod. For a key whose value becomes a path on the disk */
 #define MOD_KEY_PLACE 16u /* a family with <n>: the number is a place in a list with no gap, so a key is good only after the ones before it */
 #define MOD_KEY_HIDE 32u  /* a text, a file or an own form: "none" is a value of its own. With no flag it takes the value of the parent away */

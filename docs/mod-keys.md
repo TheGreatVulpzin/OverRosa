@@ -26,6 +26,7 @@ How to read a table:
 | `after` | list of mod ids | The order only |
 | `capabilities` | list | What the scripts of the mod may use |
 | `script_api` | `1` | The version of the script API |
+| `library` | yes, no | `yes`: the mod only helps other mods. It loads when another mod names it in `requires` or `optional`. The player does not see it in the Mod Manager. The default is `no` |
 | `unsafe_limits` | yes, no | `yes`: the mod can go past the limits of play. The default is `no` |
 
 `unsafe_limits=yes` is for a mod that wants a result that the game cannot promise, such as a joke gun that throws its owner out of the city.
@@ -352,7 +353,7 @@ Section 5 of `docs/mod-design.md` has the rules. These keys work with each actio
 | `sound_volume` | 0..4 or range | The volume |
 | `sound_pitch` | 0.25..4 or range | The pitch. `0.9..1.1` gives each sound another pitch |
 | `texture` | name | A flat picture, or the paint of the model |
-| `model` | name | A piece that flies and stays on the ground |
+| `model` | list | A piece that flies and stays on the ground. With 2 to 8 names each piece takes one of them by chance |
 | `count` | 0..64 | How many start at the same time |
 | `rate` | 0.01..1000 | How many start in each second |
 | `loop` | yes, no | Runs until the source stops it |

@@ -148,6 +148,7 @@ int main(int argc, char **argv)
     limits = offer_default_limits();
     /* The tool is for the author. The warnings list each value past its limit. */
     choices.allow_unsafe_limits = 1;
+    choices.keep_libraries = 1;
     host_catalog_scan_deep(catalog, &host_net_fs, root, &limits, 1, &choices);
     host_refs_check(catalog);
 

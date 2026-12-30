@@ -355,7 +355,7 @@ static int is_script_key(const char *key)
 
 static int is_list(const ModKey *row)
 {
-    return row->kind == MOD_KEY_NAMES || (row->kind == MOD_KEY_WORDS && row->max > 1.0);
+    return row->kind == MOD_KEY_NAMES || row->kind == MOD_KEY_FILES || (row->kind == MOD_KEY_WORDS && row->max > 1.0);
 }
 
 /* Say if a value has one or more numbers that a change can count with. */
@@ -374,7 +374,7 @@ static int none_clears(const ModKey *row)
 {
     return is_number(row) || is_curve(row) || row->kind == MOD_KEY_VEC3 || row->kind == MOD_KEY_COLOR || row->kind == MOD_KEY_COLORS ||
            row->kind == MOD_KEY_POINT ||
-           ((row->kind == MOD_KEY_TEXT || row->kind == MOD_KEY_FILE) && (row->flags & MOD_KEY_HIDE) == 0) ||
+           ((row->kind == MOD_KEY_TEXT || row->kind == MOD_KEY_FILE || row->kind == MOD_KEY_FILES) && (row->flags & MOD_KEY_HIDE) == 0) ||
            (row->kind == MOD_KEY_CUSTOM && row->target == MOD_TARGET_NONE && (row->flags & MOD_KEY_HIDE) == 0);
 }
 

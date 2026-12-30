@@ -9,7 +9,7 @@ The game server (`opensubrosa_server.exe`) runs the host module (`host.md`). A s
 3. Start the server. The log (`server.log`) says `OverRosa: the host runs on port <port> (UDP and TCP)`, how many mods it found, and why it left a mod out.
 4. Open the game port for UDP and for TCP. The HTTP service of the offer and the files uses the TCP port with the same number.
 
-Without the folder `overrosa/mods` the host is off, the log says so, and the server runs as before.
+Without the folder `overrosa/mods`, or with only a library in it (`library=yes`) and no `overrosa/host.ini`, the host is off, the log says so, and the server runs as before.
 
 Optional files in `overrosa/`:
 

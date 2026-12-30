@@ -82,7 +82,8 @@ static const ModKey own[] = {
     {"sound_volume", MOD_KEY_RANGE, MOD_UNIT_NONE, FIELD(sound_volume), .min = 0, .max = 4, .standard = "1", .help = "The volume"},
     {"sound_pitch", MOD_KEY_RANGE, MOD_UNIT_NONE, FIELD(sound_pitch), .min = 0.25, .max = 4, .standard = "1", .help = "The pitch. A range such as 0.9..1.1 keeps a sound that comes often from being boring"},
     {"texture", MOD_KEY_FILE, MOD_UNIT_NONE, FIELD(texture), .target = MOD_TARGET_TEXTURE, .help = "A flat picture, or the paint of the model"},
-    {"model", MOD_KEY_FILE, MOD_UNIT_NONE, FIELD(model), .flags = MOD_KEY_GAME, .target = MOD_TARGET_MODEL, .help = "A piece that flies and stays on the ground"},
+    {"model", MOD_KEY_FILES, MOD_UNIT_NONE, FIELD(model), .max = EFFECT_MODEL_MAX, .flags = MOD_KEY_GAME, .target = MOD_TARGET_MODEL,
+     .help = "A piece that flies and stays on the ground. With more than one model each piece takes one of them by chance"},
     {"delay", MOD_KEY_RANGE, MOD_UNIT_TIME, FIELD(delay), .min = 0, .max = EFFECT_LIFETIME_MAX, .help = "The time before the start"},
     {"count", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(count), .min = 0, .max = EFFECT_COUNT_MAX, .standard = "1", .help = "How many start at the same time. With rate and no count it is 0"},
     {"rate", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(rate), .min = 0.01, .max = EFFECT_RATE_MAX, .help = "How many start in each second"},
@@ -220,6 +221,6 @@ static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
 
 const ModType mod_type_effect = {
     .name = "effect", .record_size = sizeof(EffectRecord), .max_sections = 512, .max_records = EFFECT_CATALOG_MAX, .first_number = EFFECT_WIRE_MODS,
-    .game = MOD_TARGET_EFFECT, .game_count = EFFECT_GAME_COUNT, .groups = groups, .group_count = MOD_COUNT(groups), .finish = finish,
+    .groups = groups, .group_count = MOD_COUNT(groups), .finish = finish,
     .help = "A thing that shows, sounds or flies",
 };

@@ -6,7 +6,7 @@ OverRosa is a Sub Rosa 0.24 client (a rewrite in C) that can load models, textur
 It joins the same servers as the original client. When a server offers mods, a screen shows what the server wants to
 send. Nothing is downloaded until you accept.
 
-1. Extract the whole zip into a new folder. Keep the folders data, shader, sound and texture next to the exe.
+1. Extract the whole zip into a new folder. Keep the folders data, overrosa, shader, sound and texture next to the exe.
 2. Open opensubrosa_client.exe.
 3. The main menu and the window title show the version of this release.
 
@@ -27,7 +27,7 @@ OverRosa e um client do Sub Rosa 0.24 (uma reescrita em C) que pode carregar mod
 Ele entra nos mesmos servidores do client original. Quando um servidor oferece mods, uma tela mostra o que o servidor
 quer enviar. Nada e baixado antes de voce aceitar.
 
-1. Extraia o zip inteiro em uma pasta nova. Mantenha as pastas data, shader, sound e texture ao lado do exe.
+1. Extraia o zip inteiro em uma pasta nova. Mantenha as pastas data, overrosa, shader, sound e texture ao lado do exe.
 2. Abra opensubrosa_client.exe.
 3. O menu principal e o titulo da janela mostram a versao desta release.
 

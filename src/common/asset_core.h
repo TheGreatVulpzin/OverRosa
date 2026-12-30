@@ -51,7 +51,8 @@ void asset_core_init(const AssetFs *fs);
  * not touch the disk. Return the number of mods that are active. */
 int asset_core_mods_set(const char *const *ids, int count);
 
-/* The same, with the ids read from overrosa/mods/active.txt (one for each line, # starts a comment). */
+/* The same, with the ids read from overrosa/mods/active.txt (one for each line, # starts a comment). The libraries
+ * that these mods need (library=yes) come before them, so the list does not have to name them. */
 int asset_core_mods_load(void);
 
 int asset_core_mod_count(void);

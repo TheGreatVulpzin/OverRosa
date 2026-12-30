@@ -1,4 +1,4 @@
-# The three explosions in the Demo, each with a barrel of examples/explosions, a car and two people. The low poly one of the game comes first.
+# The three explosions in the Demo, each with a barrel of examples/explosions, a car and two people. The low poly one of overrosa.lib comes first.
 # The captures NAME_* show the first second, one for every 6 frames. NAME_late_* show the rest.
 # Build the mod first, turn it on, and run:
 #   python -I tools/pack_mod.py examples/explosions work/boom_files/overrosa/mods --smooth --force

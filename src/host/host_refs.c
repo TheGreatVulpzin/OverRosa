@@ -210,6 +210,9 @@ static void check_value(const Check *check, const ModKey *key, const char *shown
         return;
     if (key->kind == MOD_KEY_FILE)
         check_registry_file(check, &named, field);
+    else if (key->kind == MOD_KEY_FILES)
+        while (mod_list_next(&field, ref, sizeof ref))
+            check_registry_file(check, &named, ref);
     else if (key->kind == MOD_KEY_NAME)
         check_name(check, shown, target, field);
     else if (key->kind == MOD_KEY_NAMES)

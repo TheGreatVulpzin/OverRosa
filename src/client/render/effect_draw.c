@@ -60,6 +60,7 @@ typedef struct Drawn {
     const EffectPart *part;
     const EffectRecord *record;
     const EffectLoaded *loaded;
+    const EffectPiece *piece; /* its model, or NULL for a picture */
     vec3 pos, rot[3];
     float size; /* the side of a picture, or the factor of a model */
     float color[4];
@@ -216,10 +217,11 @@ static int see(Drawn *d, const EffectPart *p)
     d->part = p;
     d->record = e;
     d->loaded = &effect_loaded[p->effect];
+    d->piece = d->loaded->piece_count > 0 ? &d->loaded->pieces[p->piece] : NULL;
     d->life = p->life > 0 ? (float)p->age / (float)p->life : 0.0f;
     d->size = e->size.count > 0 ? mod_curve_at(&e->size, d->life, p->chance) : 0.0f;
-    if (d->loaded->model >= 0)
-        d->size = e->size.count == 0 ? 1.0f : d->loaded->side > 0.0f ? d->size / d->loaded->side : 0.0f;
+    if (d->piece != NULL)
+        d->size = e->size.count == 0 ? 1.0f : d->piece->side > 0.0f ? d->size / d->piece->side : 0.0f;
     d->size *= p->scale;
     mod_colors_at(&e->color, d->life, d->color);
     d->color[3] = mod_curve_at(&e->alpha, d->life, p->chance);
@@ -265,8 +267,8 @@ static void model_axes(Drawn *d)
         speed = speed_of(d->part, &way);
         if (speed > 0.0f) {
             axes_along(d->rot, &way);
-            if (d->loaded->side > 0.0f)
-                longer += speed * d->record->stretch / (d->loaded->side * d->size);
+            if (d->piece->side > 0.0f)
+                longer += speed * d->record->stretch / (d->piece->side * d->size);
         }
     }
     scalevector(&d->rot[0], &d->rot[0], d->size);
@@ -275,9 +277,10 @@ static void model_axes(Drawn *d)
 }
 
 /* A model with no texture is white, so it shows its color. A casing keeps the texture of the game. */
-static int model_texture(const EffectLoaded *l, int *plain)
+static int model_texture(const Drawn *d, int *plain)
 {
-    const int casing = l->model == sr_data_modellist.bullet_flat[0];
+    const EffectLoaded *l = d->loaded;
+    const int casing = d->piece->model == sr_data_modellist.bullet_flat[0];
 
     *plain = l->texture < 0 && !casing;
     return l->texture >= 0 ? l->texture : casing ? sr_data_texturelist.plain_orange : sr_data_texturelist.disc;
@@ -288,9 +291,10 @@ static void add_shadow(Drawn *d, void (*add)(int model, int texture, EffectPiece
 {
     static const vec3 white = {1.0f, 1.0f, 1.0f};
     const float left = d->color[3] < 1.0f ? d->color[3] : 1.0f;
-    int model = d->loaded->model, i;
+    int model, i;
 
-    if (model >= 0) {
+    if (d->piece != NULL) {
+        model = d->piece->model;
         d->size *= left;
         model_axes(d);
     } else {
@@ -314,8 +318,8 @@ void effects_add_pieces(void (*add)(int model, int texture, EffectPieceUse use, 
     world_lock_enter(WORLD_LOCK_FX);
     for (i = 0; i < effect_part_count; i++) {
         const EffectLoaded *l = &effect_loaded[effect_parts[i].effect];
-        const int listed = l->model >= 0 && !l->see_through;
-        const int seen = l->model >= 0 || l->texture >= 0;
+        const int listed = l->piece_count > 0 && !l->see_through;
+        const int seen = l->piece_count > 0 || l->texture >= 0;
         int shadow = seen && shadows < SHADOWS_MAX && effect_record(effect_parts[i].effect)->cast_shadow;
         vec3 color;
 
@@ -330,7 +334,7 @@ void effects_add_pieces(void (*add)(int model, int texture, EffectPieceUse use, 
         }
         model_axes(&d);
         color = (vec3){d.color[0], d.color[1], d.color[2]};
-        add(l->model, model_texture(l, &plain), shadow ? EFFECT_PIECE_AND_SHADOW : EFFECT_PIECE, &d.pos, d.rot, &color);
+        add(d.piece->model, model_texture(&d, &plain), shadow ? EFFECT_PIECE_AND_SHADOW : EFFECT_PIECE, &d.pos, d.rot, &color);
     }
     world_lock_leave(WORLD_LOCK_FX);
 }
@@ -450,18 +454,18 @@ static void add_picture(const Drawn *d)
 static void draw_model(const Drawn *d, int line)
 {
     const EffectRecord *e = d->record;
-    const Model *model = &cl_data_model[d->loaded->model];
+    const Model *model = &cl_data_model[d->piece->model];
     const char *vertices = (const char *)model->render_verts;
     const int stride = model->vertex_floats * (int)sizeof(float);
     Drawn own = *d;
     int plain, i;
-    Look look = {model_texture(d->loaded, &plain), e->glow, e->shading, line, KIND_MODEL, e->soft_edge * d->part->scale};
+    Look look = {model_texture(d, &plain), e->glow, e->shading, line, KIND_MODEL, e->soft_edge * d->part->scale};
 
     look.kind = plain ? KIND_PLAIN_MODEL : KIND_MODEL;
     model_axes(&own);
     if (line) {
-        const float side = d->loaded->side * d->size, grow = side > 0.0f ? 2.0f * e->outline * d->part->scale / side : 0.0f;
-        const vec3 middle = effect_turned(own.rot, &d->loaded->middle);
+        const float side = d->piece->side * d->size, grow = side > 0.0f ? 2.0f * e->outline * d->part->scale / side : 0.0f;
+        const vec3 middle = effect_turned(own.rot, &d->piece->middle);
 
         scaleaddvectors(&own.pos, &own.pos, &middle, -grow);
         for (i = 0; i < 3; i++)
@@ -499,13 +503,13 @@ static void draw_model_and_line(const Drawn *d)
 
 static int is_solid(const Drawn *d)
 {
-    return d->loaded->model >= 0 && !d->record->glow && d->record->soft_edge == 0.0f && d->color[3] >= 1.0f;
+    return d->piece != NULL && !d->record->glow && d->record->soft_edge == 0.0f && d->color[3] >= 1.0f;
 }
 
 /* A piece that goes away and still hides what is behind it. */
 static int is_leaving(const Drawn *d)
 {
-    return d->loaded->model >= 0 && !d->record->glow && d->record->soft_edge == 0.0f && d->record->shading != EFFECT_SHADE_NONE;
+    return d->piece != NULL && !d->record->glow && d->record->soft_edge == 0.0f && d->record->shading != EFFECT_SHADE_NONE;
 }
 
 /* From far to near. Parts at the same distance keep one order, so nothing blinks. */
@@ -526,11 +530,11 @@ static int collect(void)
         const EffectLoaded *l = &effect_loaded[effect_parts[i].effect];
         Drawn *d = &drawn[count];
 
-        if ((l->model >= 0 ? !l->see_through : l->texture < 0) || !see(d, &effect_parts[i]))
+        if ((l->piece_count > 0 ? !l->see_through : l->texture < 0) || !see(d, &effect_parts[i]))
             continue;
         d->far = vectordistance(&d->pos, &cl_data_audio_camera.pos);
         count++;
-        if (l->model < 0 && d->record->outline > 0.0f) {
+        if (d->piece == NULL && d->record->outline > 0.0f) {
             drawn[count] = *d;
             drawn[count].line = 1;
             drawn[count++].far += d->size;
@@ -556,7 +560,7 @@ static void draw_all(int count)
         }
     glDepthMask(0);
     for (i = 0; i < count; i++) {
-        const int model = drawn[i].loaded->model >= 0;
+        const int model = drawn[i].piece != NULL;
 
         if (is_solid(&drawn[i]) || is_leaving(&drawn[i]))
             continue;

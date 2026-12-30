@@ -146,7 +146,7 @@ static void load_info(const HostConfig *config, HostScan *scan)
 HostScan *host_scan(const HostConfig *config)
 {
     HostScan *scan;
-    HostChoices choices;
+    HostChoices choices = {0};
     OfferLimits limits;
 
     if (config == NULL || config->fs == NULL || config->fs->list == NULL || config->fs->read_file == NULL ||

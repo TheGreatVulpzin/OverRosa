@@ -423,12 +423,18 @@ static void test_order(void)
     static const char *const circle[] = {"id=a\nversion=1\nrequires=b\n", "id=b\nversion=1\nrequires=a\n", "id=c\nversion=1\nafter=d\n", "id=d\nversion=1\nafter=c\n"};
     static const char *const fight[] = {"id=a\nversion=1\nconflicts=c\n", "id=b\nversion=1\nrequires=c\n", "id=c\nversion=1\n"};
 
+    static const char *const libraries[] = {"id=a\nversion=1\nlibrary=yes\n", "id=b\nversion=1\nlibrary=yes\nrequires=c\n", "id=c\nversion=1\nlibrary=yes\n",
+                                            "id=d\nversion=1\nrequires=b\n", "id=e\nversion=1\noptional=f\n", "id=f\nversion=1\nlibrary=yes\n"};
+    static const char *const alone[] = {"id=a\nversion=1\nlibrary=yes\n", "id=b\nversion=1\nlibrary=yes\nrequires=a\n", "id=c\nversion=1\nrequires=b 2\n"};
+
     check("no need, no change", strcmp(order_of(plain, 3), "0 1 2") == 0);
     check("a mod comes after what it names", strcmp(order_of(needs, 4), "3 2 0 1") == 0);
     check("a missing need takes the next mod with it", strcmp(order_of(missing, 4), "2") == 0);
     check("the reasons", strcmp(told[1], "requires: mod \"c\" has version 1.9, expected 2 or later") == 0 && strcmp(told[0], "requires: mod \"b\" not found") == 0 &&
                              strstr(told[3], "optional: mod \"c\" has version") != NULL);
     check("a circle of requires stays out, one of after does not", strcmp(order_of(circle, 4), "2 3") == 0 && strstr(told[0], "circular") != NULL);
+    check("a library loads when a mod needs it, also through another library", strcmp(order_of(libraries, 6), "2 1 3 5 4") == 0 && told[0][0] == 0);
+    check("a library that no mod of the order needs stays out", strcmp(order_of(alone, 3), "") == 0 && told[0][0] == 0 && told[2][0] != 0);
     check("the later mod of a conflict stays out", strcmp(order_of(fight, 3), "0") == 0 && strstr(told[2], "conflicts: cannot be used with mod \"a\"") != NULL);
 }
 
@@ -453,6 +459,8 @@ static void test_package(void)
     check("unsafe_limits is yes or no", mod_package_read("id=a\nversion=1\nunsafe_limits=yes\n", 33, &p) && p.unsafe_limits == 1 && p.note[0] == 0 &&
                                             mod_package_read("id=a\nversion=1\n", 15, &p) && p.unsafe_limits == 0 &&
                                             strstr(wrong_of("id=a\nunsafe_limits=2\n"), "unsafe_limits: invalid value \"2\", expected yes or no") != NULL);
+    check("library is yes or no", mod_package_read("id=a\nversion=1\nlibrary=yes\n", 27, &p) && p.library == 1 && p.note[0] == 0 &&
+                                      strstr(wrong_of("id=a\nlibrary=1\n"), "library: invalid value \"1\", expected yes or no") != NULL);
     check("an unknown key gives a note", mod_package_read(typo, strlen(typo), &p) && strstr(p.note, "unknown key \"conflict\", did you mean \"conflicts\"?") != NULL);
     check("wrong needs", wrong_of("id=a\nrequires=b>=1\n")[0] != 0 && wrong_of("id=a\nrequires=b 1.x\n")[0] != 0 && wrong_of("id=a\nrequires=b,\n")[0] != 0 &&
                              wrong_of("id=a\nrequires=b,b\n")[0] != 0 && wrong_of("id=a\nconflicts=b 1\n")[0] != 0 && wrong_of("id=a\nrequires=b,c,d,e,f,g,h,i,j\n")[0] != 0);

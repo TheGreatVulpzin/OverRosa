@@ -17,18 +17,23 @@ This file is for the people who take the host module of OverRosa into a server (
 
 ## Changes
 
+### The library of OverRosa (2026-12-30)
+
+- `mod.ini` has the new key `library=yes`. Such a mod loads only when another mod names it in `requires` or `optional`. `mod_package_order` leaves it out with no message when no mod needs it, so it is not in the catalog and not in the offer. `ModPackage`, `ModManifest` and `HostChoices` have new fields for it.
+- The first library is `overrosa.lib` (the folder `library/overrosa.lib`). It has the low poly explosion and its shapes. The packages of the server, of the client and of the SDK have it. A server must have the folder in its mods folder, or a mod with `requires=overrosa.lib 1.0` stays out.
+- The effects `overrosa:explosion` and `overrosa:explosion_*` and the models `overrosa:ball`, `overrosa:ring`, `overrosa:splat` and `overrosa:streaks` are gone. They were in no release. Write `overrosa.lib:explosion`, `overrosa.lib:ball` and so on. The game has only the effects of the original game, and `EFFECT_GAME_COUNT` and `BASE_RECORDS_FIRST` are gone.
+- `model` of `type=effect` takes a list of 1 to 8 names (`EFFECT_MODEL_MAX`). Each part takes one of them by chance. The new kind of key is `MOD_KEY_FILES`, and `EffectRecord.model` is a list that `mod_list_next` reads.
+
 ### The light and the shadow of an effect, and the lift of a blast (2026-12-30)
 
 - `type=effect` has the new keys `light`, `light_color`, `light_range` and `cast_shadow`. An effect with `light` alone is good. Only a client reads them.
 - `action=blast` has the new key `push_up`: a speed straight up. `push_up` alone is enough for a blast.
 - A blast gives each part of a body and each corner of a vehicle or a prop a speed of its own, so the thing turns. A vehicle gets the cube root of its share of the mass, and not the share itself, so a blast moves a car more than before. `push` of `action=damage` did not change.
-- `overrosa:explosion` has new layers (`explosion_light`, `explosion_burst`, `explosion_burst_2`, `explosion_soot`, `explosion_dust`, `explosion_streaks`, `explosion_scorch`), and there is the new model `overrosa:streaks`. An older client does not know their numbers. No packet changes.
 
 ### The second version of the effects (2026-12-29)
 
 - `type=effect` has new keys (`docs/mod-keys-built.md`). `end_size`, `fade` and `sound_pitch_spread` are gone: `size`, `alpha` and `sound_pitch` take a range or a list over the life.
 - `mod_keys.h` has new kinds of values: `MOD_KEY_RANGE`, `MOD_KEY_CURVE`, `MOD_KEY_COLOR` and `MOD_KEY_COLORS`. A color takes `#RRGGBB` in every type.
-- The game has the effect `overrosa:explosion` and its layers as records (`game_records.c`). An older client does not know their numbers. No packet changes: `host_show_effect` and the packet 0x53 name them as any effect of the game.
 - `EffectRecord` has other fields. A server only reads the names in it.
 
 ### The missions (2026-12-29)

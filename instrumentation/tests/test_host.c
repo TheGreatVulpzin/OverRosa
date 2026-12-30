@@ -197,6 +197,33 @@ static void test_unsafe(void)
     host_catalog_free(&catalog);
 }
 
+/* A library is in the offer only when a mod needs it. */
+static void test_library(void)
+{
+    HostChoices choices = {0};
+    static HostCatalog catalog;
+    OfferLimits limits = offer_default_limits();
+
+    disk_clear();
+    ini("lib", "required=yes\nlibrary=yes\n");
+    disk_text("mods/lib/content/all.ini", "[plain]\ntype=bullet\nparent=overrosa:magnum_bullet\n");
+    host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 0, &choices);
+    check("library: alone it stays out, with no issue", catalog.mod_count == 0 && catalog.issue_count == 0 && catalog.records == NULL && catalog.bytes == 0 &&
+                                                                     catalog.unused_libraries == 1);
+    host_catalog_free(&catalog);
+    choices.keep_libraries = 1;
+    host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 1, &choices);
+    check("library: a tool can keep it", catalog.mod_count == 1 && catalog.records != NULL && catalog.records->count == 1);
+    host_catalog_free(&catalog);
+    choices.keep_libraries = 0;
+    ini("a", "required=yes\nrequires=lib 1\n");
+    disk_text("mods/a/content/all.ini", "[mine]\ntype=bullet\nparent=lib:plain\n");
+    host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 0, &choices);
+    check("library: a mod that needs it brings it", catalog.mod_count == 2 && strcmp(catalog.mods[0].id, "lib") == 0 && catalog.issue_count == 0 && catalog.unused_libraries == 0 &&
+                                                        catalog.records != NULL && catalog.records->count == 2);
+    host_catalog_free(&catalog);
+}
+
 static void test_scan(void)
 {
     HostCatalog catalog;
@@ -808,6 +835,7 @@ int main(void)
     test_overrides();
     test_options();
     test_unsafe();
+    test_library();
     disk_clear();
     printf("%d checks, %d failed\n", checks, failures);
     return failures != 0;

@@ -23,6 +23,8 @@
 #define EFFECT_CATALOG_MAX 1024
 #define EFFECT_SUB_MAX 8
 #define EFFECT_SUB_SIZE 512
+#define EFFECT_MODEL_MAX 8 /* the most models of one effect */
+#define EFFECT_MODEL_SIZE 512
 #define EFFECT_COUNT_MAX 64
 #define EFFECT_LIFETIME_MAX (60 * 60 * 60)
 #define EFFECT_RATE_MAX 1000
@@ -47,25 +49,9 @@ typedef enum BaseEffect {
     BASE_SPARKS,
     BASE_BLOOD,
     BASE_DUST,
-    BASE_RECORDS_FIRST, /* the effects from here are records (game_records.c), so a mod can start from one or change one */
-    BASE_EXPLOSION = BASE_RECORDS_FIRST,
-    BASE_EXPLOSION_FLASH,
-    BASE_EXPLOSION_RING,
-    BASE_EXPLOSION_FIRE,
-    BASE_EXPLOSION_SMOKE,
-    BASE_EXPLOSION_DEBRIS,
-    BASE_EXPLOSION_MARK,
-    BASE_EXPLOSION_LIGHT,
-    BASE_EXPLOSION_BURST,
-    BASE_EXPLOSION_BURST_2,
-    BASE_EXPLOSION_SOOT,
-    BASE_EXPLOSION_DUST,
-    BASE_EXPLOSION_STREAKS,
-    BASE_EXPLOSION_SCORCH,
     BASE_EFFECT_COUNT
 } BaseEffect;
 
-#define EFFECT_GAME_COUNT BASE_EFFECT_COUNT
 /* The number of the first effect of a mod in the packets and in the file of the records. */
 #define EFFECT_WIRE_MODS 256
 
@@ -90,8 +76,8 @@ typedef struct EffectRecord {
     char name[MOD_NAME_SIZE];
     char sound[MOD_REF_SIZE];
     char texture[MOD_REF_SIZE];
-    /* A model of the mod, or a piece of the base game: overrosa:casing or overrosa:debris. */
-    char model[MOD_REF_SIZE];
+    /* A list of models of mods, or of pieces of the base game: overrosa:casing or overrosa:debris. Each part takes one by chance. */
+    char model[EFFECT_MODEL_SIZE];
     ModRange sound_volume, sound_pitch;
     /* The time. */
     ModRange delay;    /* ticks before the start */

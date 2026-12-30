@@ -67,6 +67,7 @@ void host_records_build(HostCatalog *catalog, const HostFs *fs, const HostChoice
         input.sources = sources;
         input.options = choices->mod_options;
         input.option_count = choices->mod_option_count;
+        input.keep_libraries = choices->keep_libraries;
         input.read = read_file;
         input.context = (void *)fs;
         build = mod_build(&input);

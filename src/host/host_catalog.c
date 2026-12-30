@@ -553,6 +553,7 @@ static int mod_add(HostCatalog *catalog, const HostFs *fs, const OfferLimits *li
     }
     if (!read_ini(catalog, fs, folder_name, &manifest, package))
         return 0;
+    package->library &= !choices->keep_libraries;
     if (package->unsafe_limits && !choices->allow_unsafe_limits) {
         issue(catalog, "%s: mod.ini: " MOD_UNSAFE_KEY ": requires allow_unsafe_limits=yes in the config of the server", folder_name, "");
         return 0;
@@ -667,7 +668,10 @@ static void apply_order(HostCatalog *catalog, const ModPackage *packages)
         issue(catalog, "out of memory, no mod was loaded", "", "");
         count = 0;
     }
+    for (i = 0; i < catalog->mod_count; i++)
+        catalog->unused_libraries += packages[i].library;
     for (i = 0; i < count; i++) {
+        catalog->unused_libraries -= packages[order[i]].library;
         sorted[i] = catalog->mods[order[i]];
         memset(&catalog->mods[order[i]], 0, sizeof catalog->mods[0]);
     }
@@ -684,7 +688,7 @@ static void apply_order(HostCatalog *catalog, const ModPackage *packages)
 int host_catalog_scan(HostCatalog *catalog, const HostFs *fs, const char *root, const OfferLimits *limits,
                       const HostModOverride *overrides, int override_count)
 {
-    const HostChoices choices = {overrides, override_count, NULL, 0, 0};
+    const HostChoices choices = {overrides, override_count, NULL, 0, 0, 0};
 
     return host_catalog_scan_deep(catalog, fs, root, limits, 0, &choices);
 }
@@ -692,7 +696,7 @@ int host_catalog_scan(HostCatalog *catalog, const HostFs *fs, const char *root, 
 int host_catalog_scan_deep(HostCatalog *catalog, const HostFs *fs, const char *root, const OfferLimits *limits, int deep,
                            const HostChoices *choices)
 {
-    static const HostChoices nothing = {NULL, 0, NULL, 0, 0};
+    static const HostChoices nothing = {NULL, 0, NULL, 0, 0, 0};
     const HostModOverride *overrides;
     EntryList list;
     ModPackage *packages;

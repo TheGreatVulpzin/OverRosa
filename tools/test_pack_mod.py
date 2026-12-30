@@ -87,9 +87,19 @@ def main():
         make_source(weird, "../escape")
         check("an id with .. stops the tool", run(weird, work / "mods5", "--no-check") != 0)
 
+        needs = work / "needs_source"
+        make_source(needs, "test.needs")
+        with open(needs / "mod.ini", "a", encoding="ascii") as text:
+            text.write("requires=overrosa.lib 1.0, test.other\n")
+        check("a mod that needs the library builds", run(needs, work / "mods8", "--no-check") == 0)
+        check("the library comes along", (work / "mods8/overrosa.lib/content/effects.ini").is_file()
+              and (work / "mods8/overrosa.lib/model/ball.csm").is_file() and not (work / "mods8/test.other").exists())
+        check("a mod with no need gets no library", not (mods / "overrosa.lib").exists())
+
         checker = ROOT / "build/hook/overrosa_pack.exe"
         if checker.is_file():
             check("the pack tool accepts the mod", run(source, work / "mods6", "--check", checker) == 0)
+            check("the pack tool accepts the library", run(ROOT / "library/overrosa.lib", work / "mods9", "--check", checker) == 0)
             damaged = work / "damaged"
             make_source(damaged, "test.damaged")
             (damaged / "texture/desert01.png").write_bytes(smoke.png_file(16, 16, (1, 2, 3))[:-5])

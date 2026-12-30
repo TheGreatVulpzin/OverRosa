@@ -15,6 +15,9 @@ mod.ini:
 
 Then it runs overrosa_pack on the mods folder (the rules that the host and the client use). The exit code is 0 when
 the check passes. A mod folder that exists is never replaced unless --force is given.
+
+A mod can need a library of OverRosa ("requires=overrosa.lib 1.0"). When the mods folder does not have it, or with
+--force, the tool puts it there too, from the folder "library" next to the tool or of the repository.
 """
 import argparse
 import hashlib
@@ -41,7 +44,35 @@ SLOT_FOLDERS = {
 }
 # The files for people at the top of a mod. The host keeps them and gives them to no client (host_catalog.c, is_mod_document).
 DOCUMENTS = {"credits.txt", "license.txt", "readme.md", "icon.png", "preview.png"}
+# The SDK has the pack tool and the libraries next to this file.
+CHECKERS = [Path(__file__).resolve().parent / "overrosa_pack.exe", ROOT / "build/hook/overrosa_pack.exe"]
+LIBRARIES = [Path(__file__).resolve().parent / "library", ROOT / "library"]
 ID_RULE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$")
+
+
+def read_needs(source):
+    """The ids of the mods in "requires" and "optional"."""
+    ids = []
+    for line in (source / "mod.ini").read_text(encoding="utf-8", errors="replace").splitlines():
+        key, _, value = line.partition("=")
+        if key.lstrip().startswith("["):
+            break
+        if key.strip() in ("requires", "optional"):
+            ids += [one.split()[0] for one in value.split(",") if one.strip()]
+    return ids
+
+
+def add_libraries(source, mods, options):
+    """Build each library that the mod needs and that the mods folder does not have."""
+    for mod_id in read_needs(source):
+        library = next((folder / mod_id for folder in LIBRARIES if (folder / mod_id / "mod.ini").is_file()), None)
+        if library is None or ((mods / mod_id).exists() and not options.force):
+            continue
+        # The options of the command line are for the models of the author.
+        plain = argparse.Namespace(scale=1.0, map="x,y,z", flip_v=False, smooth=False, force=options.force)
+        _, target, count = build(library, mods, plain)
+        print(f"pack_mod: {mod_id}: {count} files in {target} (a library that the mod needs)")
+        add_libraries(library, mods, options)
 
 
 def read_id(source):
@@ -118,8 +149,8 @@ def main(argv):
     parser.add_argument("--map", default="x,y,z")
     parser.add_argument("--flip-v", action="store_true")
     parser.add_argument("--smooth", action="store_true")
-    parser.add_argument("--check", metavar="EXE", default=str(ROOT / "build/hook/overrosa_pack.exe"),
-                        help="the pack tool that checks the result (the default is build/hook/overrosa_pack.exe)")
+    parser.add_argument("--check", metavar="EXE", default=str(next((exe for exe in CHECKERS if exe.is_file()), CHECKERS[1])),
+                        help="the pack tool that checks the result (the default is the one next to this file, or build/hook/overrosa_pack.exe)")
     parser.add_argument("--no-check", action="store_true", help="do not run the check")
     parser.add_argument("--force", action="store_true", help="replace a mod folder that exists")
     options = parser.parse_args(argv)
@@ -129,6 +160,7 @@ def main(argv):
     mods.mkdir(parents=True, exist_ok=True)
     mod_id, target, count = build(source, mods, options)
     print(f"pack_mod: {mod_id}: {count} files in {target}")
+    add_libraries(source, mods, options)
     if options.no_check:
         return 0
     checker = Path(options.check)

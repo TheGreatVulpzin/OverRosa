@@ -85,13 +85,13 @@ void effects_clear(void)
 }
 
 /* The size of a model, for the key "size". */
-static void measure(EffectLoaded *l)
+static void measure(EffectPiece *l)
 {
-    const Model *model = &cl_data_model[l->model < 0 ? 0 : l->model];
+    const Model *model = &cl_data_model[l->model];
     vec3 low = {0.0f, 0.0f, 0.0f}, high = {0.0f, 0.0f, 0.0f};
     int i;
 
-    for (i = 0; l->model >= 0 && model->render_verts != NULL && i < model->num_tris * 3; i++) {
+    for (i = 0; model->render_verts != NULL && i < model->num_tris * 3; i++) {
         const vec3 *pos = (const vec3 *)((const char *)model->render_verts + (size_t)i * (size_t)model->vertex_floats * sizeof(float));
 
         low = i == 0 ? *pos : (vec3){fminf(low.x, pos->x), fminf(low.y, pos->y), fminf(low.z, pos->z)};
@@ -115,16 +115,24 @@ static int always_full(const ModCurve *alpha)
 static void load_effect(EffectLoaded *l, const EffectCatalogEntry *entry)
 {
     const EffectRecord *e = &entry->record;
-    const char *at = e->sub_effects;
+    const char *at;
     char ref[MOD_REF_SIZE];
 
     memset(l, 0, sizeof *l);
     l->sound = file_number(ASSET_KIND_SOUND, entry->mod, e->sound);
     l->texture = file_number(ASSET_KIND_TEXTURE, entry->mod, e->texture);
-    l->model = game_model(e->model);
-    if (l->model < 0)
-        l->model = file_number(ASSET_KIND_MODEL, entry->mod, e->model);
-    measure(l);
+    for (at = e->model; l->piece_count < EFFECT_MODEL_MAX && mod_list_next(&at, ref, sizeof ref);) {
+        EffectPiece *piece = &l->pieces[l->piece_count];
+
+        piece->model = game_model(ref);
+        if (piece->model < 0)
+            piece->model = file_number(ASSET_KIND_MODEL, entry->mod, ref);
+        if (piece->model < 0)
+            continue;
+        measure(piece);
+        l->piece_count++;
+    }
+    at = e->sub_effects;
     l->see_through = e->glow || e->shading != EFFECT_SHADE_SMOOTH || e->outline > 0.0f || e->soft_edge > 0.0f || !always_full(&e->alpha);
     while (l->sub_count < EFFECT_SUB_MAX && mod_list_next(&at, ref, sizeof ref))
         l->sub[l->sub_count++] = effect_mods_find(entry->mod, ref);
@@ -146,7 +154,7 @@ void effects_reload(void)
     effects_clear();
     effect_mods_reload();
     catalog = effect_mods_catalog();
-    for (i = 0; i < EFFECT_PLACES; i++)
+    for (i = 0; i < catalog->count; i++)
         if (catalog->entries[i].mod[0] != 0)
             load_effect(&effect_loaded[i], &catalog->entries[i]);
 }
@@ -270,8 +278,6 @@ static void play_base(int which, const EffectSource *source)
 
 static int is_record(int effect)
 {
-    if (effect >= EFFECT_BASE_FIRST)
-        return effect >= EFFECT_BASE_FIRST + BASE_RECORDS_FIRST && effect < EFFECT_PLACES && effect_record(effect)->name[0] != 0;
     return effect >= 0 && effect < effect_mods_catalog()->count;
 }
 
@@ -299,8 +305,8 @@ static void start_parts(int effect, const EffectSource *source, int count)
     const EffectLoaded *l = &effect_loaded[effect];
     const vec3 point = start_point(source, &effect_record(effect)->attach_point);
 
-    /* A part with a model that did not load shows nothing. */
-    if (effect_record(effect)->model[0] != 0 ? l->model < 0 : l->texture < 0 && effect_record(effect)->light.count == 0)
+    /* A part with no model that loaded shows nothing. */
+    if (effect_record(effect)->model[0] != 0 ? l->piece_count == 0 : l->texture < 0 && effect_record(effect)->light.count == 0)
         return;
     for (; count > 0 && starts_left > 0; count--, starts_left--)
         effect_part_start(effect, source, &point);

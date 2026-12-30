@@ -88,7 +88,18 @@ The source folder holds a `mod.ini` and the files in the folders of the slots (`
 - `files.txt` lists the SHA-256, the size and the path of each file.
 - A mod folder that exists is not replaced unless you give `--force`, and a folder with no `mod.ini` is never removed.
 
-The exit code is the one of `overrosa_pack`. `tools/test_pack_mod.py` has 15 checks.
+The exit code is the one of `overrosa_pack`. `tools/test_pack_mod.py` has the checks.
+
+## A library
+
+A library is a mod with `library=yes` in its `mod.ini`. It has parts for other mods, and it is a normal mod in all other ways: records, models, sounds, a version, a hash for each file. Any author can make one.
+
+- It loads when a mod that is there names it in `requires` or `optional`, before that mod. A library can need another library.
+- When no mod needs it, it stays out. The server does not offer it, and there is no message. The Mod Manager does not list it.
+- It counts as one of the 16 mods of a server or of a player when it is in use.
+- `overrosa_pack` checks a library also when no mod needs it.
+
+`overrosa.lib` is the library of OverRosa ([README](../library/overrosa.lib/README.md)). The packages of the server, of the client and of the SDK have it. When your mod needs it and the mods folder does not have it, `pack_mod.py` builds it there.
 
 ## What it does not do yet
 

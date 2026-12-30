@@ -97,6 +97,8 @@ static char g_world_hash[65];
 static char g_records_hash[65];
 /* 1 when a mod brings map files. Only a client with OverRosa that can load maps may join such a server. */
 static int g_world_mods;
+/* 1 when the folder of the mods has a library and nothing that uses it. The package of the server brings one, and that alone must not start the host. */
+static int g_only_libraries;
 /* The socket of the game, from the last datagram. The packets that no datagram asks for go out through it. */
 static uintptr_t g_socket;
 static int g_has_socket;
@@ -856,6 +858,7 @@ void overrosa_server_prepare_world(void)
     g_world_hash[0] = 0;
     g_records_hash[0] = 0;
     g_world_mods = 0;
+    g_only_libraries = 0;
     if (attributes == INVALID_FILE_ATTRIBUTES || !(attributes & FILE_ATTRIBUTE_DIRECTORY))
         return;
     memset(&config, 0, sizeof config);
@@ -875,6 +878,7 @@ void overrosa_server_prepare_world(void)
     if (scan == NULL)
         return;
     catalog = host_scan_catalog(scan);
+    g_only_libraries = catalog->mod_count == 0 && catalog->issue_count == 0 && catalog->unused_libraries > 0;
     for (count = 0, i = 0; i < catalog->mod_count; i++)
         ids[count++] = catalog->mods[i].folder;
     /* The same mods, in the same order, as the offer: a later mod wins. The game reads its city, its buildings
@@ -944,6 +948,11 @@ int overrosa_server_start(uint16_t port)
         return 1;
     if (attributes == INVALID_FILE_ATTRIBUTES || !(attributes & FILE_ATTRIBUTE_DIRECTORY)) {
         sv_log("OverRosa: no folder " MODS_FOLDER ", the host is off.");
+        return 0;
+    }
+    /* The file host.ini is a sign that the owner wants the host with no mod. */
+    if (g_only_libraries && GetFileAttributesA(POLICY_FILE) == INVALID_FILE_ATTRIBUTES) {
+        sv_log("OverRosa: no mods in " MODS_FOLDER ", the host is off.");
         return 0;
     }
     memset(&g_config, 0, sizeof g_config);

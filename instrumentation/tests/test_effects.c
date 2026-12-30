@@ -70,6 +70,7 @@ static void test_defaults(void)
     check("a piece can have no gravity", read_text("[cap]\ntype=effect\nmodel=cap\ngravity=0\n") == 1 && records[0].gravity == 0.0f);
     check("sub_effects is a list", read_text(A "sub_effects=b, other.mod:c , overrosa:casing\n") == 1 &&
                                        strcmp(records[0].sub_effects, "b,other.mod:c,overrosa:casing") == 0);
+    check("models by chance", read_text(A "model=x, other.mod:y , overrosa:debris\n") == 1 && strcmp(records[0].model, "x,other.mod:y,overrosa:debris") == 0);
     check("a model of the base game", read_text(A "model=overrosa:casing\n") == 1 && strcmp(records[0].model, EFFECT_MODEL_CASING) == 0);
 }
 
@@ -99,6 +100,8 @@ static void test_refused(void)
         A "sound=x\nattach_point=a:b\n",    "[a b]\ntype=effect\nsound=x\n",
         A "sound\n",                        A "model=other.mod:\n",
         A "model=overrosa:car\n",             A "model=other.mod:cap.csm\n",
+        A "model=x, overrosa:car\n",          A "model=x,,y\n",
+        A "model=a,b,c,d,e,f,g,h,i\n",        A "model=x, y.csm\n",
     };
     char name[40];
     size_t i;
@@ -150,9 +153,7 @@ static void test_catalog(void)
                                          effect_catalog_resolve(&catalog, "two", "overrosa:casing") == EFFECT_BASE_FIRST + BASE_CASING);
     check("a wrong name gives nothing", effect_catalog_resolve(&catalog, "two", "overrosa:car") == EFFECT_NOT_SET && effect_catalog_resolve(&catalog, "two", "") == EFFECT_NOT_SET &&
                                             effect_catalog_resolve(&catalog, "two", NULL) == EFFECT_NOT_SET);
-    check("a record of the game has a place after the ones of the mods", mod_type_place(&mod_type_effect, BASE_EXPLOSION) == EFFECT_BASE_FIRST + BASE_EXPLOSION &&
-                                                                              mod_type_place(&mod_type_effect, EFFECT_WIRE_MODS) == 0 &&
-                                                                              effect_catalog_to_wire(&catalog, EFFECT_BASE_FIRST + BASE_EXPLOSION) == BASE_EXPLOSION);
+    check("an effect of the game has its number in a packet", effect_catalog_to_wire(&catalog, EFFECT_BASE_FIRST + BASE_DUST) == BASE_DUST);
     check("the check of a file reads the effects", records_check(files[1], strlen(files[1]), why, sizeof why) != NULL &&
                                                        records_check("[a]\ntype=effect\nsound=x\n", 24, why, sizeof why) == NULL);
 }

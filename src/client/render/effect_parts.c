@@ -32,7 +32,7 @@
 #define SURFACE_BELOW 3.0f
 #define SURFACE_LIFT 0.015625f
 
-EffectLoaded effect_loaded[EFFECT_PLACES];
+EffectLoaded effect_loaded[EFFECT_CATALOG_MAX];
 EffectPart effect_parts[EFFECT_PARTS_MAX];
 int effect_part_count;
 
@@ -220,6 +220,8 @@ void effect_part_start(int effect, const EffectSource *source, const vec3 *point
     p.life = life > 0 || e->model[0] != 0 || e->facing == EFFECT_FACE_SURFACE ? life : PICTURE_LIFE;
     p.depth = source->depth;
     p.chance = effect_chance();
+    if (effect_loaded[effect].piece_count > 1)
+        p.piece = (int)(effect_chance() * (float)effect_loaded[effect].piece_count);
     p.phase = (vec3){effect_chance() * TURN, effect_chance() * TURN, effect_chance() * TURN};
     scaleaddvectors(&p.pos, point, &offset, p.scale);
     if (e->spread > 0.0f) {
@@ -347,7 +349,7 @@ static void leave_trail(EffectPart *p, void (*play)(int, const EffectSource *))
     if (trail < 0)
         return;
     /* The particles of the game have no record. */
-    if ((trail < EFFECT_BASE_FIRST || trail >= EFFECT_BASE_FIRST + BASE_RECORDS_FIRST) && effect_record(trail)->rate > 0.0f)
+    if (trail < EFFECT_BASE_FIRST && effect_record(trail)->rate > 0.0f)
         rate = effect_record(trail)->rate;
     for (p->trail += rate / TICKS_PER_SECOND; p->trail >= 1.0f; p->trail -= 1.0f)
         play_at(play, trail, p, level_axes, 1.0f, 1);

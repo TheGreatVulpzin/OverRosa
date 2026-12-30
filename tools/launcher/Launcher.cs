@@ -300,6 +300,9 @@ namespace SubVulpes
             "opensubrosa_server.exe", "opensubrosa_server_record.exe", "opensubrosa_launcher.exe", "LEIA-ME.txt", "version.txt",
             "record_focus.txt", "recording_functions.csv", "recording_scenarios.txt"
         };
+        // The library of OverRosa is a mod that comes with the server, so an update brings the new one.
+        const string LibraryFolder = "overrosa/mods/overrosa.lib";
+        static readonly Regex LibraryEntry = new Regex(@"^[^/\\:]+/overrosa/mods/overrosa\.lib/((?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.[A-Za-z0-9]+)$");
 
         static readonly Preset[] Presets = {
             new Preset("Normal Playtest",
@@ -1381,14 +1384,15 @@ namespace SubVulpes
                     await InstallUpdate(dialog.FileName);
         }
 
-        // Only the files of UpdateFiles come from the zip, from any folder inside it. The old
-        // files go to backup\<time>. config.txt, data and user never change. The running
+        // Only the files of UpdateFiles and the library of OverRosa come from the zip. The old
+        // files go to backup\<time>. config.txt, data, user and the other mods never change. The running
         // launcher cannot be overwritten, but Windows lets it be renamed: it becomes
         // opensubrosa_launcher.old, and the next start deletes it.
         public async Task InstallUpdate(string zip, string releaseName = null)
         {
             if (updating) return;
             var found = new Dictionary<string, ZipArchiveEntry>(StringComparer.OrdinalIgnoreCase);
+            var library = new Dictionary<string, ZipArchiveEntry>(StringComparer.OrdinalIgnoreCase);
             ZipArchive archive;
             try {
                 archive = ZipFile.OpenRead(zip);
@@ -1398,6 +1402,11 @@ namespace SubVulpes
             }
             using (archive) {
                 foreach (var entry in archive.Entries) {
+                    Match part = LibraryEntry.Match(entry.FullName);
+                    if (part.Success) {
+                        library[part.Groups[1].Value] = entry;
+                        continue;
+                    }
                     if (!UpdateFiles.Contains(entry.Name, StringComparer.OrdinalIgnoreCase)) continue;
                     if (found.ContainsKey(entry.Name)) {
                         message.Text = "The zip contains duplicate update files.";
@@ -1436,6 +1445,17 @@ namespace SubVulpes
                             newLauncher = true;
                         }
                         f.Value.ExtractToFile(target, true);
+                    }
+                    if (library.ContainsKey("mod.ini")) {
+                        // The whole folder moves away first: a file that the new version does not have must not stay.
+                        string target = Path.Combine(folder, LibraryFolder);
+                        if (Directory.Exists(target))
+                            Directory.Move(target, Path.Combine(backup, "overrosa.lib"));
+                        foreach (var f in library) {
+                            string file = Path.Combine(target, f.Key);
+                            Directory.CreateDirectory(Path.GetDirectoryName(file));
+                            f.Value.ExtractToFile(file, true);
+                        }
                     }
                 } catch (Exception ex) {
                     updating = false;
