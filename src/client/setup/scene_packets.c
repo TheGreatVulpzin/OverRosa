@@ -41,6 +41,7 @@
 #define EFFECT_MIN_SPEED 0.008333333767950535f
 #define EFFECT_PARTICLES 6 /* the same number as in effect_play.c */
 #define SHAKE_UNITS 0.15f
+#define EFFECT_SHAKE_MS 500u
 #define SCREEN_WIDTH 1024.0f
 #define SCREEN_HEIGHT 640.0f
 #define MARKER_TEXT_SIZE 16.0f
@@ -592,8 +593,30 @@ static int look_at(vec3 rot[3], const float pos[3], const float target[3])
     return 1;
 }
 
+/* The shake of the effects. The server has its own (shake), and both add up. */
+static float effect_shake;
+static unsigned effect_shake_start;
+
+/* The part of the shake that is left. It goes away fast at first. */
+static float effect_shake_now(void)
+{
+    const unsigned age = SDL_GetTicks() - effect_shake_start;
+    const float part = age < EFFECT_SHAKE_MS ? 1.0f - (float)age / (float)EFFECT_SHAKE_MS : 0.0f;
+
+    return effect_shake * part * part;
+}
+
+void scene_shake(float strength)
+{
+    if (strength <= effect_shake_now())
+        return;
+    effect_shake = strength;
+    effect_shake_start = SDL_GetTicks();
+}
+
 void scene_camera_begin(void)
 {
+    const float near_effects = effect_shake_now();
     vec3 rot[3];
 
     camera_changed = 0;
@@ -601,7 +624,7 @@ void scene_camera_begin(void)
     /* The menu key ends a hold: a server can never keep the player in a view. */
     if (hold_time.used && cl_data_keyboard[KEY_ESCAPE])
         hold_time.used = 0;
-    if (!hold_time.used && !shake_time.used)
+    if (!hold_time.used && !shake_time.used && near_effects <= 0.0f)
         return;
     saved_pos = cl_data_audio_camera.pos;
     memcpy(saved_rot, cl_data_audio_camera.rot, sizeof saved_rot);
@@ -610,8 +633,8 @@ void scene_camera_begin(void)
         cl_data_audio_camera.pos = (vec3){hold.pos[0], hold.pos[1], hold.pos[2]};
         memcpy(cl_data_audio_camera.rot, rot, sizeof rot);
     }
-    if (shake_time.used) {
-        float amount = shake.strength * SHAKE_UNITS * left(&shake_time);
+    if (shake_time.used || near_effects > 0.0f) {
+        float amount = ((shake_time.used ? shake.strength * left(&shake_time) : 0.0f) + near_effects) * SHAKE_UNITS;
         vec3 offset;
 
         getrandomvector3d((float *)&offset, amount, 0.0f);

@@ -83,22 +83,63 @@ static void test_units(void)
 {
     float v[3];
 
-    check("10s is 600 ticks", whole_value("effect", "lifetime", "10s") == 600);
-    check("350ms is 21 ticks", whole_value("effect", "lifetime", "350ms") == 21);
-    check("a time with no unit is in ticks", whole_value("effect", "lifetime", "6") == 6);
-    check("1min is 3600 ticks", whole_value("effect", "lifetime", "1min") == 3600);
+    check("10s is 600 ticks", whole_value("status", "duration", "10s") == 600);
+    check("350ms is 21 ticks", whole_value("status", "duration", "350ms") == 21);
+    check("a time with no unit is in ticks", whole_value("status", "duration", "6") == 6);
+    check("1min is 3600 ticks", whole_value("status", "duration", "1min") == 3600);
     check("3d is 15552000 ticks", whole_value("status", "duration", "3d") == 15552000);
     check("365d is the longest status", whole_value("status", "duration", "365d") == STATUS_TIME_MAX && whole_value("status", "duration", "366d") != 366 * MOD_TICKS_DAY);
     check("6000m/s is 100 meters a tick", near_to(number_value("item", "gun.bullet_speed", "6000m/s"), 100.0));
     check("90km/h", near_to(number_value("item", "gun.bullet_speed", "90km/h"), 90.0 / 216.0));
-    check("30cm is 0.3 meters", near_to(number_value("effect", "size", "30cm"), 0.3));
+    check("30cm is 0.3 meters", near_to(number_value("effect", "soft_edge", "30cm"), 0.3));
     check("9g is 0.009 kg", near_to(number_value("item", "mass", "9g"), 0.009));
     check("a plain number is in the unit of the game", near_to(number_value("item", "mass", "2.5"), 2.5) &&
                                                            near_to(number_value("item", "gun.bullet_speed", "10"), 10.0));
     check("three numbers can have units", mod_read_vec3("30cm, 1m, 2", MOD_UNIT_LENGTH, 0, 4, v) && near_to(v[0], 0.3) && near_to(v[1], 1.0) &&
                                               near_to(v[2], 2.0));
     check("a number with no unit takes none", number_value("vehicle", "drive.power", "1m") == -999.0f);
-    check("a unit of another kind is refused", number_value("item", "mass", "1s") == -999.0f && whole_value("effect", "lifetime", "1m") == -999);
+    check("a unit of another kind is refused", number_value("item", "mass", "1s") == -999.0f && whole_value("status", "duration", "1m") == -999);
+}
+
+static void test_ranges(void)
+{
+    ModRange range;
+    ModCurve curve;
+    float color[4];
+
+    check("one number is a range of one value", mod_read_range("2", MOD_UNIT_NONE, 0, 4, &range) && near_to(range.low, 2.0) && near_to(range.high, 2.0));
+    check("a range has units", mod_read_range("300ms..0.6s", MOD_UNIT_TIME, 1, 100, &range) && near_to(range.low, 18.0) && near_to(range.high, 36.0));
+    check("a range with spaces and no zero", mod_read_range(" .5 .. 1.5 ", MOD_UNIT_NONE, 0, 4, &range) && near_to(range.low, 0.5) && near_to(range.high, 1.5));
+    check("a range can go below 0", mod_read_range("-90deg..90deg", MOD_UNIT_ANGLE, -360, 360, &range) && near_to(range.low, -90.0));
+    check("a wrong range is refused", !mod_read_range("2..1", MOD_UNIT_NONE, 0, 4, &range) && !mod_read_range("1..", MOD_UNIT_NONE, 0, 4, &range) &&
+                                          !mod_read_range("..1", MOD_UNIT_NONE, 0, 4, &range) && !mod_read_range("1..5", MOD_UNIT_NONE, 0, 4, &range) &&
+                                          !mod_read_range("", MOD_UNIT_NONE, 0, 4, &range) && !mod_read_range("1..2..3", MOD_UNIT_NONE, 0, 4, &range));
+    check("a curve has a value for each part of the life", mod_read_curve("0 > 2m..4m > 1", MOD_UNIT_LENGTH, 0, 8, &curve) && curve.count == 3 &&
+                                                               near_to(mod_curve_at(&curve, 0.0f, 0.5f), 0.0) && near_to(mod_curve_at(&curve, 0.25f, 0.5f), 1.5) &&
+                                                               near_to(mod_curve_at(&curve, 0.5f, 1.0f), 4.0) && near_to(mod_curve_at(&curve, 1.0f, 0.5f), 1.0) &&
+                                                               near_to(mod_curve_at(&curve, 9.0f, 0.5f), 1.0));
+    check("a curve with one value stays", mod_read_curve("3", MOD_UNIT_LENGTH, 0, 8, &curve) && near_to(mod_curve_at(&curve, 0.7f, 0.0f), 3.0));
+    check("a curve has a limit", mod_read_curve("1>1>1>1>1>1>1>1", MOD_UNIT_NONE, 0, 8, &curve) && !mod_read_curve("1>1>1>1>1>1>1>1>1", MOD_UNIT_NONE, 0, 8, &curve));
+    check("a wrong curve is refused", !mod_read_curve("1 >", MOD_UNIT_NONE, 0, 8, &curve) && !mod_read_curve("> 1", MOD_UNIT_NONE, 0, 8, &curve) &&
+                                          !mod_read_curve("1 > 9", MOD_UNIT_NONE, 0, 8, &curve));
+    check("a color as a web page writes it", mod_read_color("#ff8000", 3, color) && near_to(color[0], 1.0) && near_to(color[1], 128.0 / 255.0) && near_to(color[2], 0.0));
+    check("a color as numbers", mod_read_color("1, 0.5, 0", 3, color) && near_to(color[1], 0.5) && mod_read_color("#FF800080", 4, color) && near_to(color[3], 128.0 / 255.0));
+    check("a wrong color is refused", !mod_read_color("#ff80", 3, color) && !mod_read_color("#ff800g", 3, color) && !mod_read_color("1, 0.5", 3, color) &&
+                                          !mod_read_color("1, 0.5, 0, 1", 3, color) && !mod_read_color("2, 0, 0", 3, color) && !mod_read_color("#FF8000", 4, color));
+}
+
+static void test_weights(void)
+{
+    char name[32] = "spark*3";
+
+    check("a name with a weight", mod_name_weight(name) == 3 && strcmp(name, "spark") == 0);
+    check("a name with no weight", mod_name_weight(name) == 1);
+    strcpy(name, "a*0");
+    check("a weight of 0 is refused", mod_name_weight(name) == 0);
+    strcpy(name, "a*2b");
+    check("a wrong weight is refused", mod_name_weight(name) == 0);
+    strcpy(name, "a*99999");
+    check("a weight has a limit", mod_name_weight(name) == 0);
 }
 
 /* Each numeric row takes its two limits as a mod writes them, and refuses a value past them. */
@@ -112,11 +153,11 @@ static void test_limits(void)
         for (k = 0; k < mod_key_count(type); k++) {
             size_t base = 0;
             const ModKey *key = mod_key_at(type, k, &base);
-            const int whole = key->kind == MOD_KEY_WHOLE || key->kind == MOD_KEY_TIME;
+            const int whole = key->kind == MOD_KEY_WHOLE || key->kind == MOD_KEY_TIME || key->unit == MOD_UNIT_TIME;
             const double step = whole ? 1.0 : (key->max - key->min) * 0.001;
             char low[32], high[32], under[32], over[32];
 
-            if (key->kind != MOD_KEY_NUMBER && !whole)
+            if (key->kind != MOD_KEY_NUMBER && key->kind != MOD_KEY_RANGE && key->kind != MOD_KEY_CURVE && !whole)
                 continue;
             rows++;
             mod_key_limit(key, key->min, low, sizeof low);
@@ -183,9 +224,9 @@ static void test_base_names(void)
             good &= mod_ref_ok(name) && mod_game_find((ModTarget)t, mod_game_name((ModTarget)t, i)) == i;
         }
     check("each base name is a good name and has its number", good);
-    good = mod_game_count(MOD_TARGET_MODEL) == mod_game_count(MOD_TARGET_ITEM) + 2;
+    good = mod_game_count(MOD_TARGET_MODEL) == mod_game_count(MOD_TARGET_ITEM) + 5;
     for (i = 0; good && i < mod_game_count(MOD_TARGET_ITEM); i++)
-        good &= strcmp(mod_game_name(MOD_TARGET_MODEL, i + 2), mod_game_name(MOD_TARGET_ITEM, i)) == 0;
+        good &= strcmp(mod_game_name(MOD_TARGET_MODEL, i + 5), mod_game_name(MOD_TARGET_ITEM, i)) == 0;
     check("each item has a model with its name", good);
     check("the first item and bullet", mod_game_find(MOD_TARGET_ITEM, "AK47") == 0 && mod_game_find(MOD_TARGET_BULLET, "ak47_bullet") == 0);
     check("a number with no name", mod_game_name(MOD_TARGET_ITEM, -1) == NULL &&
@@ -312,6 +353,11 @@ static void test_server_keys(void)
                          !strcmp(key->name, "repeat") || !strcmp(key->name, "cooldown"));
                 continue;
             }
+            /* A client draws the whole effect. A server only plays it. */
+            if (mod_type_at(t) == &mod_type_effect) {
+                only &= (key->flags & MOD_KEY_SERVER) == 0;
+                continue;
+            }
             /* A client gets the title and the price of an action. */
             if (mod_type_at(t) == &mod_type_action) {
                 only &= ((key->flags & MOD_KEY_SERVER) == 0) == (!strcmp(key->name, "title") || !strcmp(key->name, "price"));
@@ -411,6 +457,8 @@ static void test_open_limits(void)
 int main(void)
 {
     test_units();
+    test_ranges();
+    test_weights();
     test_limits();
     test_rows();
     test_base_names();

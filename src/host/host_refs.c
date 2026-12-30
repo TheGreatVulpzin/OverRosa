@@ -213,8 +213,11 @@ static void check_value(const Check *check, const ModKey *key, const char *shown
     else if (key->kind == MOD_KEY_NAME)
         check_name(check, shown, target, field);
     else if (key->kind == MOD_KEY_NAMES)
-        while (mod_list_next(&field, ref, sizeof ref))
+        while (mod_list_next(&field, ref, sizeof ref)) {
+            if ((key->flags & MOD_KEY_WEIGHT) != 0)
+                mod_name_weight(ref);
             check_name(check, shown, target, ref);
+        }
 }
 
 /* The name of a key of a family: "mount.sight.item" from mount.<name>.item. */

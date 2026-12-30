@@ -124,7 +124,7 @@ The names must be the words that a modder knows from other games (owner, 2026-12
 | `location`, `destination` | The place of a thing, and the place where a teleport ends |
 | `point.<name>` | Makes a named point on a thing: `point.muzzle=0, 0.04, -0.52` |
 | `attach_point` | The named point, or the place, where an effect, a light or a part goes |
-| `sound_volume`, `sound_pitch`, `sound_pitch_spread` | The sound of an effect |
+| `sound_volume`, `sound_pitch` | The sound of an effect |
 | `position` | A place. Two numbers are on the ground, and three numbers have a height |
 | `heading` | The direction that a thing faces |
 | `triggered_by` | Who starts the events of a location |
@@ -188,7 +188,7 @@ New keys: `format`, `description`, `author`, `license`, `homepage`, `tags`, `req
 
 | Type | State | New in this design |
 | --- | --- | --- |
-| `effect` | Built | Emitters (`rate`, `shape`, `loop`), random ranges, colors over the life, frames, collision, decals, light, `random_effects`, `condition`, `map.<key>`, `stop_effect` |
+| `effect` | Built, with ranges, values over the life, shapes, frames, collision, trails, `shading`, `outline`, `soft_edge` and `random_effects` | Light, `loop`, `stop_effect`, `condition`, `map.<key>` |
 | `sound` | New | More than one file, `min_distance`, `max_distance`, `max_instances`, category (world, voice, music, ui), long sounds |
 | `material` | New | Class (metal, wood, glass and others), friction, scale, penetration, transparency, `step_effect`, `hit_effect`, `skid_effect` |
 | `fluid` | New | Water, oil or lava: density, drag, color, damage, sounds. See section 9 |

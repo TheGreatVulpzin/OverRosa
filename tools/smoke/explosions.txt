@@ -1,0 +1,31 @@
+# The three explosions side by side in the Demo: the low poly one of the game, the cartoon one and the realistic one of examples/explosions.
+# all_* shows the three at the same time. The other captures show one explosion each, one capture for every 5 frames.
+# Build the mod first, turn it on, and run:
+#   python -I tools/pack_mod.py examples/explosions work/boom_files/overrosa/mods --smooth --force
+#   write the line demo.explosions in work/boom_files/overrosa/mods/active.txt
+#   python -I tools/smoke_script.py tools/smoke/explosions.txt --game work/orig_game --files work/boom_files
+
+click Demo
+wait 60
+teleport 0 0 -10
+wait 40
+keys 1 4
+look 180 0
+wait 100
+shot before
+effect overrosa:explosion 16 -9 0
+effect demo.explosions:cartoon 16 0 0
+effect demo.explosions:realistic 16 9 0
+keys none 120 all 6
+wait 200
+shot all_after
+effect overrosa:explosion 9 0 0
+keys none 90 game 5
+wait 240
+effect demo.explosions:cartoon 9 0 0
+keys none 90 cartoon 5
+wait 240
+effect demo.explosions:realistic 9 0 0
+keys none 120 realistic 5
+wait 240
+leave

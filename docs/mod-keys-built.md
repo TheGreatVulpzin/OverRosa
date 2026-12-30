@@ -210,25 +210,50 @@ A thing that shows, sounds or flies.
 | Key | Value | Standard | Side | What it does |
 | --- | --- | --- | --- | --- |
 | `sound` | a file name with no space, folder or extension |  | both | What the player hears |
-| `sound_volume` | a number from 0 to 4 | 1 | both | The volume |
-| `sound_pitch` | a number from 0.25 to 4 | 1 | both | The pitch |
-| `sound_pitch_spread` | a number from 0 to 1 |  | both | A random part of the pitch |
-| `texture` | a file name with no space, folder or extension |  | both | A flat picture that looks at the camera |
+| `sound_volume` | a number from 0 to 4, or low..high | 1 | both | The volume |
+| `sound_pitch` | a number from 0.25 to 4, or low..high | 1 | both | The pitch. A range such as 0.9..1.1 keeps a sound that comes often from being boring |
+| `texture` | a file name with no space, folder or extension |  | both | A flat picture, or the paint of the model |
 | `model` | a file name with no space, folder or extension or overrosa:name |  | both | A piece that flies and stays on the ground |
-| `count` | a whole number from 1 to 32 | 1 | both | How many start at the same time |
-| `lifetime` | a time from 17ms to 60s |  | both | How long each part stays |
-| `size` | a length from 0.01m to 16m | 0.25 | both | The size of a picture |
-| `end_size` | a length from 0m to 16m |  | both | The size of a picture at the end of its life |
-| `fade` | yes or no |  | both | A picture goes away slowly |
-| `glow` | yes or no | yes | both | The light of a picture adds to the scene. Black then shows nothing |
-| `follow` | yes or no | yes | both | A picture moves with the thing |
-| `color` | three numbers x, y, z from 0 to 1 | 1, 1, 1 | both | The color of a picture: red, green, blue |
+| `delay` | a time from 0s to 3600s, or low..high |  | both | The time before the start |
+| `count` | a whole number from 0 to 64 | 1 | both | How many start at the same time. With rate and no count it is 0 |
+| `rate` | a number from 0.01 to 1000 |  | both | How many start in each second |
+| `duration` | a time from 17ms to 3600s |  | both | How long the rate runs |
+| `lifetime` | a time from 17ms to 3600s, or low..high |  | both | How long each picture or piece stays. With no key a picture has 4 ticks, and a piece or a mark on a surface stays until the game needs its place |
+| `scale` | a number from 0.01 to 100 | 1 | both | The size of the whole effect, with its sub_effects |
+| `attach_point` | the name of a point, or three lengths: right, up, back |  | both | Where it starts: a point of the thing, or a place in its axes |
+| `shape` | point, box, sphere or disc | point | both | The form that the parts start in |
+| `shape_size` | a length from 0m to 256m, or three of them: width, height, length |  | both | The width, the height and the length of the shape |
+| `follow` | yes or no |  | both | It moves with the thing. With no key a picture does and a piece does not |
 | `velocity` | three numbers x, y, z from -240m/s to 240m/s |  | both | The speed at the start: right, up, back |
+| `speed` | a speed from -240m/s to 240m/s, or low..high |  | both | The speed away from the middle of the shape. Below 0 it goes to the middle |
 | `spread` | a speed from 0m/s to 240m/s |  | both | A random speed in every direction |
-| `gravity` | a number from -8 to 8 |  | both | 1 is the gravity of the game. A picture has 0 with no key, and a piece has 1 |
-| `attach_point` | the name of a point |  | both | The point of the thing where it starts |
+| `gravity` | a number from -8 to 8 |  | both | 1 is the gravity of the game. A picture has 0 with no key, and a piece has 1. Below 0 it goes up |
+| `drag` | a number from 0 to 1 |  | both | The part of the speed that the air takes in each second. A piece has 0.14 with no key |
+| `turbulence` | a speed from 0m/s to 240m/s |  | both | How fast moving air pushes it around |
+| `angle` | an angle from -360deg to 360deg, or low..high |  | both | How it is turned at the start |
+| `spin` | a number from -60 to 60, or low..high |  | both | The turns in each second. With no key a piece turns like a casing |
+| `collision` | none, expire, bounce or stick |  | both | What it does when it hits the world. With no key a picture goes through (none) and a piece has bounce |
+| `bounce` | a number from 0 to 1 | 0.375 | both | The part of the speed that comes back from a surface |
+| `friction` | a number from 0 to 1 | 0.7 | both | How a surface slows it |
+| `size` | a length from 0m to 256m, low..high, or 2 to 8 of them with > between them | 0.25 | both | The largest side. With no key a piece has the size of its model |
+| `color` | a color such as #FF8000 or 1, 0.5, 0, or 2 to 8 of them with > between them | 1, 1, 1 | both | The color over the life |
+| `alpha` | a number from 0 to 1, low..high, or 2 to 8 of them with > between them | 1 | both | 0 shows nothing, and 1 hides what is behind. 1 > 0 goes away slowly |
+| `glow` | yes or no |  | both | Its light adds to the scene. Black then shows nothing. With no key a picture has it and a piece does not |
+| `facing` | camera, velocity, surface or up |  | both | The direction that it looks in: at the camera, along its way, flat on the nearest surface, or up. With no key a picture looks at the camera |
+| `stretch` | a number from 0 to 10 |  | both | Makes it longer with its speed: the seconds of its way that it covers |
+| `frames` | two whole numbers from 1 to 64: columns, rows |  | both | The texture holds more than one picture, and they show one after the other |
+| `frame_rate` | a number from 0.1 to 60 |  | both | The frames in each second. With no key all of them show in one life |
+| `frame_blend` | yes or no | no | both | A frame goes over into the next one |
+| `shading` | none, smooth or cartoon |  | both | The light of the world on it: none, smooth, or a few steps (cartoon). With no key a picture has none and a piece has smooth |
+| `outline` | a length from 0m to 4m |  | both | The width of a line around it |
+| `outline_color` | a color such as #FF8000 or 1, 0.5, 0 | 0, 0, 0 | both | The color of the line |
+| `soft_edge` | a length from 0m to 16m |  | both | How far from a wall it starts to go away, so the wall does not cut it |
+| `shake` | a number from 0 to 1 |  | both | How much the camera shakes near it |
+| `shake_range` | a length from 0.1m to 512m | 32 | both | How far away the camera still shakes |
 | `sub_effects` | 1 to 8 effect names with commas between them, or none |  | both | More effects that start with it |
-| `land_effect` | effect name, mod:name, overrosa:name or none |  | both | The effect of a piece that hits the ground |
+| `random_effects` | 1 to 8 effect names with commas between them, each with a weight such as name*3 or with no weight, or none |  | both | One of these effects starts with it, by chance |
+| `trail_effect` | effect name, mod:name, overrosa:name or none |  | both | The effect that each picture or piece leaves on its way. The rate of that effect says how often, and it is 20 with no key |
+| `land_effect` | effect name, mod:name, overrosa:name or none |  | both | The effect of a hit on the world |
 | `end_effect` | effect name, mod:name, overrosa:name or none |  | both | The effect at the end of the life |
 
 ## type=action
@@ -305,7 +330,7 @@ Something that a player has for a time: a poison, a burn or a boost.
 | `damage_scale.torso` | a number from 0 to 10 (open) |  | server | The damage of a hit on the torso |
 | `damage_scale.arm` | a number from 0 to 10 (open) |  | server | The damage of a hit on an arm |
 | `damage_scale.leg` | a number from 0 to 10 (open) |  | server | The damage of a hit on a leg |
-| `screen_color` | four numbers from 0 to 1: red, green, blue, alpha |  | both | A color over the screen of the player: red, green, blue, alpha |
+| `screen_color` | a color with its alpha such as #FF800080 or 1, 0.5, 0, 0.5 |  | both | A color over the screen of the player: red, green, blue, alpha |
 | `keep_on_death` | yes or no | no | server | The player keeps it after a death |
 | `keep_on_round_end` | yes or no | no | server | The player keeps it in the next round |
 | `keep_on_disconnect` | yes or no | no | server | A player that leaves and comes back with no body keeps it |
@@ -396,7 +421,7 @@ A company, or another team that a player can join.
 | `title` | 1 to 31 printable ASCII characters |  | both | The name that the players see. With no key it is the name of the section |
 | `short_title` | 1 to 31 printable ASCII characters |  | both | The name in the list of the phone numbers. With no key it is title |
 | `icon` | a file name with no space, folder or extension |  | both | The picture in the circle of the base on the map |
-| `color` | three numbers x, y, z from 0 to 1 | 1, 1, 1 | both | The color of the team: red, green, blue |
+| `color` | a color such as #FF8000 or 1, 0.5, 0 | 1, 1, 1 | both | The color of the team |
 | `base` | places such as overrosa:bar1@169,82, restaurant or restaurant.counter | needed | both | The base: a building or a location. With none the team has no base, and nobody can join it |
 | `join_location` | places such as overrosa:bar1@169,82, restaurant or restaurant.counter |  | server | Where a player with no team joins. With no key it is the room area1 of the base, or the whole base |
 | `vehicle_spawn` | places such as overrosa:bar1@169,82, restaurant or restaurant.counter |  | server | Where the vehicles of the team appear. With no key they are the places of a base of the game |
@@ -467,12 +492,12 @@ Something that teams, a player or all the players do for a reward.
 
 ## The names of the game
 
-- model: `overrosa:casing`, `overrosa:debris`, `overrosa:ak47`, `overrosa:ak47_magazine`, `overrosa:m16`, `overrosa:m16_magazine`, `overrosa:magnum`, `overrosa:45_bullets`, `overrosa:mp5`, `overrosa:mp5_magazine`, `overrosa:uzi`, `overrosa:uzi_magazine`, `overrosa:9mm`, `overrosa:9mm_magazine`, `overrosa:bandage`, `overrosa:briefcase`, `overrosa:open_briefcase`, `overrosa:cash`, `overrosa:cash_2`, `overrosa:black_disk`, `overrosa:green_disk`, `overrosa:blue_disk`, `overrosa:white_disk`, `overrosa:gold_disk`, `overrosa:red_disk`, `overrosa:cell_phone`, `overrosa:key`, `overrosa:door`, `overrosa:newspaper`
+- model: `overrosa:casing`, `overrosa:debris`, `overrosa:ball`, `overrosa:ring`, `overrosa:splat`, `overrosa:ak47`, `overrosa:ak47_magazine`, `overrosa:m16`, `overrosa:m16_magazine`, `overrosa:magnum`, `overrosa:45_bullets`, `overrosa:mp5`, `overrosa:mp5_magazine`, `overrosa:uzi`, `overrosa:uzi_magazine`, `overrosa:9mm`, `overrosa:9mm_magazine`, `overrosa:bandage`, `overrosa:briefcase`, `overrosa:open_briefcase`, `overrosa:cash`, `overrosa:cash_2`, `overrosa:black_disk`, `overrosa:green_disk`, `overrosa:blue_disk`, `overrosa:white_disk`, `overrosa:gold_disk`, `overrosa:red_disk`, `overrosa:cell_phone`, `overrosa:key`, `overrosa:door`, `overrosa:newspaper`
 - building: `overrosa:aapartment1`, `overrosa:aoffice1`, `overrosa:apartment1`, `overrosa:bank1`, `overrosa:bar1`, `overrosa:base1`, `overrosa:base2`, `overrosa:base3`, `overrosa:base4`, `overrosa:base5`, `overrosa:conveniencestore1`, `overrosa:dealership1`, `overrosa:dealership2`, `overrosa:factory`, `overrosa:gunshop`, `overrosa:hospital0`, `overrosa:office1`, `overrosa:office2`, `overrosa:parkinggarage`, `overrosa:parkinggarage2`, `overrosa:skyscraper1`, `overrosa:skyscraper2`, `overrosa:skyscrapera1`
 - item: `overrosa:ak47`, `overrosa:ak47_magazine`, `overrosa:m16`, `overrosa:m16_magazine`, `overrosa:magnum`, `overrosa:45_bullets`, `overrosa:mp5`, `overrosa:mp5_magazine`, `overrosa:uzi`, `overrosa:uzi_magazine`, `overrosa:9mm`, `overrosa:9mm_magazine`, `overrosa:bandage`, `overrosa:briefcase`, `overrosa:open_briefcase`, `overrosa:cash`, `overrosa:cash_2`, `overrosa:black_disk`, `overrosa:green_disk`, `overrosa:blue_disk`, `overrosa:white_disk`, `overrosa:gold_disk`, `overrosa:red_disk`, `overrosa:cell_phone`, `overrosa:key`, `overrosa:door`, `overrosa:newspaper`
 - bullet: `overrosa:ak47_bullet`, `overrosa:m16_bullet`, `overrosa:9mm_bullet`, `overrosa:magnum_bullet`
 - vehicle: `overrosa:town`, `overrosa:town2`, `overrosa:metro`, `overrosa:limo`, `overrosa:turbo`, `overrosa:turbo_s`, `overrosa:beamer`, `overrosa:van`, `overrosa:minivan`, `overrosa:truck`, `overrosa:trailer`, `overrosa:custom`
-- effect: `overrosa:flash`, `overrosa:casing`, `overrosa:shot_rifle`, `overrosa:shot_smg`, `overrosa:shot_magnum`, `overrosa:magazine`, `overrosa:casing_land`, `overrosa:hit_wall`, `overrosa:hit_body`, `overrosa:hit_metal`, `overrosa:fire_rifle`, `overrosa:fire_smg`, `overrosa:fire_magnum`, `overrosa:smoke`, `overrosa:sparks`, `overrosa:blood`, `overrosa:dust`
+- effect: `overrosa:flash`, `overrosa:casing`, `overrosa:shot_rifle`, `overrosa:shot_smg`, `overrosa:shot_magnum`, `overrosa:magazine`, `overrosa:casing_land`, `overrosa:hit_wall`, `overrosa:hit_body`, `overrosa:hit_metal`, `overrosa:fire_rifle`, `overrosa:fire_smg`, `overrosa:fire_magnum`, `overrosa:smoke`, `overrosa:sparks`, `overrosa:blood`, `overrosa:dust`, `overrosa:explosion`, `overrosa:explosion_flash`, `overrosa:explosion_ring`, `overrosa:explosion_fire`, `overrosa:explosion_smoke`, `overrosa:explosion_debris`, `overrosa:explosion_mark`
 - shop: `overrosa:guns`, `overrosa:cars`, `overrosa:clothes`
 - location: `overrosa:guns`, `overrosa:cars`, `overrosa:clothes`, `overrosa:bank`, `overrosa:hospital`, `overrosa:office`, `overrosa:bar`
 - spawn_point: `overrosa:world_start`

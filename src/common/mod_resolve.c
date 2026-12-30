@@ -358,6 +358,12 @@ static int is_list(const ModKey *row)
     return row->kind == MOD_KEY_NAMES || (row->kind == MOD_KEY_WORDS && row->max > 1.0);
 }
 
+/* Say if a value has one or more numbers that a change can count with. */
+static int is_curve(const ModKey *row)
+{
+    return row->kind == MOD_KEY_RANGE || row->kind == MOD_KEY_CURVE;
+}
+
 static int is_number(const ModKey *row)
 {
     return row->kind == MOD_KEY_NUMBER || row->kind == MOD_KEY_WHOLE || row->kind == MOD_KEY_TIME;
@@ -366,7 +372,8 @@ static int is_number(const ModKey *row)
 /* Say if "none" takes the value of the parent away. For a name, a list and a word it is a value of its own. */
 static int none_clears(const ModKey *row)
 {
-    return is_number(row) || row->kind == MOD_KEY_VEC3 || row->kind == MOD_KEY_POINT ||
+    return is_number(row) || is_curve(row) || row->kind == MOD_KEY_VEC3 || row->kind == MOD_KEY_COLOR || row->kind == MOD_KEY_COLORS ||
+           row->kind == MOD_KEY_POINT ||
            ((row->kind == MOD_KEY_TEXT || row->kind == MOD_KEY_FILE) && (row->flags & MOD_KEY_HIDE) == 0) ||
            (row->kind == MOD_KEY_CUSTOM && row->target == MOD_TARGET_NONE && (row->flags & MOD_KEY_HIDE) == 0);
 }
@@ -396,7 +403,7 @@ static int check_value(const ModType *type, const Entry *e, int unsafe, int may_
     if (unsafe)
         row = mod_key_open(row, &open);
     if (e->op == '*') {
-        if (!is_number(row) && row->kind != MOD_KEY_VEC3) {
+        if (!is_number(row) && !is_curve(row) && row->kind != MOD_KEY_VEC3) {
             snprintf(why, why_size, "%s: *= requires a number", e->key);
             return 0;
         }
@@ -406,7 +413,7 @@ static int check_value(const ModType *type, const Entry *e, int unsafe, int may_
         return 0;
     }
     if (e->op != '=' && !is_list(row)) {
-        if (!is_number(row)) {
+        if (!is_number(row) && !is_curve(row)) {
             snprintf(why, why_size, "%s: %c= requires a number or a list", e->key, e->op);
             return 0;
         }
@@ -944,10 +951,14 @@ static const char *change_list(Work *w, const char *now, const char *value, char
 
     while (mod_list_next(&at, one, sizeof one)) {
         const char *in = value;
+        char plain[MOD_REF_SIZE];
         int there = 0;
 
+        /* A name goes away with its weight. */
+        strcpy(plain, one);
+        mod_name_weight(plain);
         while (op == '-' && mod_list_next(&in, other, sizeof other))
-            there = there || mod_name_equal(one, other);
+            there = there || mod_name_equal(one, other) || mod_name_equal(plain, other);
         if (!there)
             put_item(&out, one);
     }
@@ -1218,8 +1229,33 @@ static double limited(double value, const ModKey *row, int *over)
     return value < row->min ? row->min : value > row->max ? row->max : value;
 }
 
+/* The room of a changed value: a curve can have two numbers in each place. */
+#define NUMBER_SIZE (MOD_CURVE_MAX * 40)
+
+/* The same for each number of a range or a curve. */
+static int change_curve(const ModKey *row, const char *now, char op, double by, char out[NUMBER_SIZE], int *over)
+{
+    ModCurve curve;
+    size_t used = 0;
+    int i, k;
+
+    if (!mod_read_curve(now, row->unit, -1e9, 1e9, &curve))
+        return 0;
+    for (i = 0; i < curve.count; i++) {
+        double ends[2] = {curve.values[i].low, curve.values[i].high};
+
+        for (k = 0; k < 2; k++)
+            ends[k] = limited(op == '*' ? ends[k] * by : op == '+' ? ends[k] + by : ends[k] - by, row, over);
+        /* A factor below 0 turns the range around. */
+        used += (size_t)snprintf(out + used, NUMBER_SIZE - used, "%s%.7g", i > 0 ? " > " : "", ends[0] < ends[1] ? ends[0] : ends[1]);
+        if (ends[0] != ends[1])
+            used += (size_t)snprintf(out + used, NUMBER_SIZE - used, "..%.7g", ends[0] < ends[1] ? ends[1] : ends[0]);
+    }
+    return 1;
+}
+
 /* Work out "*=", "+=" and "-=" of a number. The result has the unit of the game, which a number with no unit has. */
-static int change_number(const ModKey *row, const char *now, const Entry *e, char out[96], int *over)
+static int change_number(const ModKey *row, const char *now, const Entry *e, char out[NUMBER_SIZE], int *over)
 {
     const ModUnit unit = row->kind == MOD_KEY_TIME ? MOD_UNIT_TIME : row->unit;
     double value, by;
@@ -1227,10 +1263,12 @@ static int change_number(const ModKey *row, const char *now, const Entry *e, cha
 
     if (!mod_read_number(e->value, e->op == '*' ? MOD_UNIT_NONE : unit, -1e9, 1e9, &by))
         return 0;
+    if (is_curve(row))
+        return change_curve(row, now, e->op, by, out, over);
     if (row->kind == MOD_KEY_VEC3) {
         if (!mod_read_vec3(now, unit, -1e9, 1e9, three))
             return 0;
-        snprintf(out, 96, "%.9g, %.9g, %.9g", limited(three[0] * by, row, over), limited(three[1] * by, row, over), limited(three[2] * by, row, over));
+        snprintf(out, NUMBER_SIZE, "%.9g, %.9g, %.9g", limited(three[0] * by, row, over), limited(three[1] * by, row, over), limited(three[2] * by, row, over));
         return 1;
     }
     if (!mod_read_number(now, unit, -1e9, 1e9, &value))
@@ -1238,7 +1276,7 @@ static int change_number(const ModKey *row, const char *now, const Entry *e, cha
     value = e->op == '*' ? value * by : e->op == '+' ? value + by : value - by;
     if (row->kind != MOD_KEY_NUMBER)
         value = floor(value + 0.5);
-    snprintf(out, 96, "%.9g", limited(value, row, over));
+    snprintf(out, NUMBER_SIZE, "%.9g", limited(value, row, over));
     return 1;
 }
 
@@ -1259,7 +1297,7 @@ static void change(Work *w, const Section *s, Entries *list, const Section *from
     Entry *now = find_entry(list, e->key);
     const char *before = now != NULL ? now->value : row != NULL && row->standard != NULL ? row->standard : NULL;
     const char *value = value_for(w, row != NULL ? value_row(s->type, e->key) : NULL, e->value, e->mod, s->mod);
-    char number[96], why[MESSAGE_SIZE], expected[MESSAGE_SIZE];
+    char number[NUMBER_SIZE], why[MESSAGE_SIZE], expected[MESSAGE_SIZE];
     ModKey open;
     const ModKey *limits = row != NULL && s->unsafe ? mod_key_open(row, &open) : row;
     int over = 0, full = 0;

@@ -17,6 +17,13 @@ This file is for the people who take the host module of OverRosa into a server (
 
 ## Changes
 
+### The second version of the effects (2026-12-29)
+
+- `type=effect` has new keys (`docs/mod-keys-built.md`). `end_size`, `fade` and `sound_pitch_spread` are gone: `size`, `alpha` and `sound_pitch` take a range or a list over the life.
+- `mod_keys.h` has new kinds of values: `MOD_KEY_RANGE`, `MOD_KEY_CURVE`, `MOD_KEY_COLOR` and `MOD_KEY_COLORS`. A color takes `#RRGGBB` in every type.
+- The game has the effect `overrosa:explosion` and its layers as records (`game_records.c`). An older client does not know their numbers. No packet changes: `host_show_effect` and the packet 0x53 name them as any effect of the game.
+- `EffectRecord` has other fields. A server only reads the names in it.
+
 ### The missions (2026-12-29)
 
 - A new record type: `type=mission` (`mission_records.c`), with the names of the four missions of the game in `MOD_TARGET_MISSION`. The numbers of the missions of the mods start at 4.

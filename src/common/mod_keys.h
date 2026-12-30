@@ -6,6 +6,7 @@
  *   a new part       a group of rows (mod_parts.h), and a line in the list of groups of each type that takes it
  *   a new type       a ModType, and a line in mod_types.c
  *   a new unit       a line in the table of units in mod_keys.c
+ *   a new kind       a word in ModKeyKind, then a line in read_value, mod_key_expected and mod_key_kind_name (mod_keys.c)
  *
  * The code has no dependency on the game.
  */
@@ -29,6 +30,10 @@ typedef enum ModKeyKind {
     MOD_KEY_WHOLE,  /* int */
     MOD_KEY_TIME,   /* int, in ticks: 10s, 350ms, 6 */
     MOD_KEY_VEC3,   /* float[3]: x, y, z */
+    MOD_KEY_RANGE,  /* ModRange: one number, or two such as 0.3s..0.6s. Each use takes a number between them by chance */
+    MOD_KEY_CURVE,  /* ModCurve: a value that changes over a life: 0 > 3m > 0. Each value can be a range */
+    MOD_KEY_COLOR,  /* float[3]: #FF8000, or red, green, blue from 0 to 1 */
+    MOD_KEY_COLORS, /* ModColors: a color that changes over a life: #FFFFFF > #FF8000 */
     MOD_KEY_YES_NO, /* int: yes, no */
     MOD_KEY_CHOICE, /* int, the place in "words" */
     MOD_KEY_WORDS,  /* a text with one or more of "words" */
@@ -54,6 +59,23 @@ typedef enum ModUnit { MOD_UNIT_NONE, MOD_UNIT_TIME, MOD_UNIT_SPEED, MOD_UNIT_LE
 
 #define MOD_KEY_FIXED 128u /* a key that a MOD_KEY_CHANGE cannot name: the whole type has one value of it */
 #define MOD_KEY_OPEN 256u  /* MOD_KEY_CHANGE: the key that it changes has no limits of play. Only mod_key_open sets it */
+#define MOD_KEY_WEIGHT 512u /* MOD_KEY_NAMES: a name can have its weight, such as name*3 (mod_name_weight) */
+
+typedef struct ModRange {
+    float low, high;
+} ModRange;
+
+/* The values have the same time between them, from the start of the life to its end. A count of 0: the key has no value. */
+#define MOD_CURVE_MAX 8
+typedef struct ModCurve {
+    int count;
+    ModRange values[MOD_CURVE_MAX];
+} ModCurve;
+
+typedef struct ModColors {
+    int count;
+    float values[MOD_CURVE_MAX][3];
+} ModColors;
 
 /* The largest number of a key with no limit of its own. It keeps the numbers of the physics far from the end of a float. */
 #define MOD_NUMBER_MAX 1e9
@@ -190,6 +212,8 @@ void mod_changes_apply(const ModChanges *changes, char op, void *group, const ch
 /* Say if a part of a list of names is one of the words of the key, and not the name of a thing. */
 int mod_key_is_word(const ModKey *key, const char *text);
 
+#define MOD_COLOR_EXPECTED "a color such as #FF8000 or 1, 0.5, 0"
+
 /* The words after "expected" for the value of a key. */
 void mod_key_expected(const ModKey *key, char *out, size_t size);
 
@@ -204,6 +228,20 @@ int mod_yes_no(const char *text);
 
 /* Three numbers with commas between them, each from "min" to "max". Return 1 when the text is good. */
 int mod_read_vec3(const char *text, ModUnit unit, double min, double max, float out[3]);
+
+/* One number, or two with ".." between them and the smaller one first. */
+int mod_read_range(const char *text, ModUnit unit, double min, double max, ModRange *out);
+
+/* 1 to MOD_CURVE_MAX ranges with ">" between them. */
+int mod_read_curve(const char *text, ModUnit unit, double min, double max, ModCurve *out);
+
+/* A color with "parts" numbers (3, or 4 with the alpha): #FF8000, or numbers from 0 to 1 with commas between them. */
+int mod_read_color(const char *text, int parts, float *out);
+
+/* The value at a part of the life, from 0 to 1. "chance" is a number from 0 to 1 that a thing keeps for its whole life. */
+float mod_range_at(const ModRange *range, float chance);
+float mod_curve_at(const ModCurve *curve, float part, float chance);
+void mod_colors_at(const ModColors *colors, float part, float out[3]);
 
 /* A number from "min" to "max". Return 1 when the text is good. */
 int mod_read_number(const char *text, ModUnit unit, double min, double max, double *out);

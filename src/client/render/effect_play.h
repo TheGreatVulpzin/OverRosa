@@ -1,4 +1,4 @@
-/* The effects of the mods: the pictures, the pieces that fly, and the sounds. See effect_play.c. */
+/* The effects of the mods and of the game: the pictures, the pieces that fly, the sounds and the shake of the camera. See effect_play.c. */
 #ifndef CL_RENDER_EFFECT_PLAY_H
 #define CL_RENDER_EFFECT_PLAY_H
 
@@ -18,7 +18,8 @@ typedef struct EffectSource {
     int depth;              /* how many effects came before this one in a chain. A caller gives 0 */
     vec3 dir;               /* pushes the particles of the game. 0 pushes nowhere */
     int count;              /* how many particles, pictures or pieces, or 0 for the number of the effect */
-    float scale;            /* the size of the particles and the pictures, or 0 for the size of the effect */
+    float scale;            /* the size of the whole effect, or 0 for the size of the record */
+    int trail;              /* 1: one step of the trail of a part. An effect with a rate then gives one part and does not run on */
 } EffectSource;
 
 /* Read the effects of the active mods again and take every picture and piece away. Call it after the registries and the item types, on the
@@ -40,10 +41,16 @@ unsigned effects_particles(void);
 /* Move the pictures and the pieces for one tick. */
 void effects_tick(void);
 
-/* Give the draw list of a frame each piece. */
-void effects_add_pieces(void (*add)(int model, int texture, const vec3 *pos, const vec3 rot[3]));
+/* Give the draw list of a frame each piece that has the light of the world and hides what is behind it. The axes hold the scale. */
+void effects_add_pieces(void (*add)(int model, int texture, const vec3 *pos, const vec3 rot[3], const vec3 *color));
 
-/* Draw the pictures. The depth test is on, and the caller has no program. */
-void effects_draw_pictures(void);
+/* Draw the pictures and the other pieces, after the world. The depth test is on, and the caller has no program. */
+void effects_draw(void);
+
+/* Compile the program of the effects (effect_draw.c). Call it with the other programs. */
+void effects_setup_program(void);
+
+/* The number of pictures and pieces now, for the smoke tests. */
+int effects_part_count(void);
 
 #endif /* CL_RENDER_EFFECT_PLAY_H */

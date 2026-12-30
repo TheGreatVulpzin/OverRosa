@@ -20,6 +20,7 @@
 #include "textures/vehicle_models.h"
 #include "body_mods.h"
 #include "vehicle_mods.h"
+#include "textures/effect_models.h"
 #include "textures/head_models.h"
 #include "textures/small_models.h"
 #include "render/sprites.h"
@@ -127,6 +128,7 @@ static void make_models(void)
     createhairmodel(g_modellist.hair);
     createfootmodel(g_modellist.foot, 0.09375f, 0.0625f, 0.1875f);
     createspritemodel(g_modellist.sprite[1], 1);
+    create_effect_models();
 }
 
 /* The textures that a generator draws. */

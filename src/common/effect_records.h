@@ -5,9 +5,12 @@
  *
  * What an effect does comes from its keys, and one effect can do more than one thing:
  *   sound              a sound of the mod plays at the place
- *   texture, no model  a flat picture that looks at the camera
- *   model              a piece that flies, bounces and comes to rest
+ *   texture, no model  flat pictures
+ *   model              pieces that fly, bounce and come to rest
  *   sub_effects        other effects start at the same time
+ *   random_effects     one of these effects starts, by chance
+ * A picture and a piece are both a "part": they take the same keys for the start, the movement and the look, with other values when the author
+ * wrote none (finish in effect_records.c).
  * The rows of the keys are in effect_records.c. The code has no dependency on the game.
  */
 #ifndef SR_EFFECT_RECORDS_H
@@ -19,12 +22,60 @@
 #define EFFECT_CATALOG_MAX 1024
 #define EFFECT_SUB_MAX 8
 #define EFFECT_SUB_SIZE 512
-#define EFFECT_COUNT_MAX 32
-#define EFFECT_LIFETIME_MAX 3600
+#define EFFECT_COUNT_MAX 64
+#define EFFECT_LIFETIME_MAX (60 * 60 * 60)
+#define EFFECT_RATE_MAX 1000
+
+/* The order of the names of MOD_TARGET_EFFECT (mod_names.c). */
+typedef enum BaseEffect {
+    BASE_FLASH,       /* the muzzle flash */
+    BASE_CASING,      /* a casing flies out of the gun */
+    BASE_SHOT_RIFLE,  /* the three sounds of a shot */
+    BASE_SHOT_SMG,
+    BASE_SHOT_MAGNUM,
+    BASE_MAGAZINE,    /* the sound of a magazine */
+    BASE_CASING_LAND, /* the sound of a casing on the ground */
+    BASE_HIT_WALL,    /* all that a bullet does on a wall: a mark, a sound and debris */
+    BASE_HIT_BODY,    /* a sound and blood */
+    BASE_HIT_METAL,   /* a sound and sparks */
+    BASE_FIRE_RIFLE,  /* all of a shot: the flash, the casing and one of the three sounds */
+    BASE_FIRE_SMG,
+    BASE_FIRE_MAGNUM,
+    BASE_SMOKE, /* the particles of the game */
+    BASE_SPARKS,
+    BASE_BLOOD,
+    BASE_DUST,
+    BASE_RECORDS_FIRST, /* the effects from here are records (game_records.c), so a mod can start from one or change one */
+    BASE_EXPLOSION = BASE_RECORDS_FIRST,
+    BASE_EXPLOSION_FLASH,
+    BASE_EXPLOSION_RING,
+    BASE_EXPLOSION_FIRE,
+    BASE_EXPLOSION_SMOKE,
+    BASE_EXPLOSION_DEBRIS,
+    BASE_EXPLOSION_MARK,
+    BASE_EFFECT_COUNT
+} BaseEffect;
+
+#define EFFECT_GAME_COUNT BASE_EFFECT_COUNT
+/* The number of the first effect of a mod in the packets and in the file of the records. */
+#define EFFECT_WIRE_MODS 256
+
+typedef enum EffectShape { EFFECT_POINT, EFFECT_BOX, EFFECT_SPHERE, EFFECT_DISC } EffectShape;
+/* EFFECT_FACE_NONE: a piece keeps the axes that it starts with, and no key says so. */
+typedef enum EffectFacing { EFFECT_FACE_CAMERA, EFFECT_FACE_VELOCITY, EFFECT_FACE_SURFACE, EFFECT_FACE_UP, EFFECT_FACE_NONE } EffectFacing;
+typedef enum EffectCollision { EFFECT_HIT_NONE, EFFECT_HIT_EXPIRE, EFFECT_HIT_BOUNCE, EFFECT_HIT_STICK } EffectCollision;
+typedef enum EffectShading { EFFECT_SHADE_NONE, EFFECT_SHADE_SMOOTH, EFFECT_SHADE_CARTOON } EffectShading;
 
 /* The models of the base game that a record can name. */
 #define EFFECT_MODEL_CASING "overrosa:casing"
 #define EFFECT_MODEL_DEBRIS "overrosa:debris"
+
+/* A point of the thing by its name, or a place in the axes of the thing. */
+typedef struct EffectPoint {
+    char name[LOOK_NAME_SIZE];
+    int has_place;
+    float place[3];
+} EffectPoint;
 
 typedef struct EffectRecord {
     char name[MOD_NAME_SIZE];
@@ -32,23 +83,51 @@ typedef struct EffectRecord {
     char texture[MOD_REF_SIZE];
     /* A model of the mod, or a piece of the base game: overrosa:casing or overrosa:debris. */
     char model[MOD_REF_SIZE];
-    float sound_volume, sound_pitch;
-    float sound_pitch_spread; /* the pitch goes up by a random part of this number */
-    int count;                /* how many pictures or pieces */
-    int lifetime;             /* ticks. 0: a picture has 4 ticks, and a piece stays until the table needs its place */
-    float size;               /* the side of a picture in meters */
-    float end_size;           /* the side at the end of its life */
-    int fade;                 /* 1: a picture goes away slowly */
-    int glow;                 /* 1: the light of a picture adds to the scene, so black shows nothing */
-    int follow;               /* 1: a picture moves with the thing that played it */
-    float color[3];
-    float velocity[3]; /* meters a tick, in the axes of the thing: right, up, back */
-    float spread;      /* a random speed on top, in every direction */
-    float gravity;     /* 1 is the gravity of the game. A picture has 0 with no key, and a piece has 1 */
-    char attach_point[LOOK_NAME_SIZE]; /* the point of the thing where the effect starts. Empty: the point of the event */
-    char sub_effects[EFFECT_SUB_SIZE]; /* a list of names */
-    char land_effect[MOD_REF_SIZE];    /* a piece hits the ground */
-    char end_effect[MOD_REF_SIZE];     /* the life of a picture or a piece ends */
+    ModRange sound_volume, sound_pitch;
+    /* The time. */
+    ModRange delay;    /* ticks before the start */
+    int count;         /* how many parts start at the same time. 0 with "rate" and no "count" */
+    float rate;        /* how many parts start in each second, for "duration" ticks */
+    int duration;
+    ModRange lifetime; /* ticks. 0: a picture has 4 ticks, and a piece or a mark stays until the table needs its place */
+    float scale;       /* the size of the whole effect, with its sub_effects */
+    /* The place, in the axes of the thing: right, up, back. */
+    EffectPoint attach_point; /* where the effect starts. Not set: the point of the event */
+    int shape;                         /* EffectShape: where around the point the parts start */
+    float shape_size[3];               /* width, height, length */
+    int follow;                        /* 1: a part moves with the thing that played it */
+    /* The movement. A speed is in meters a tick. */
+    float velocity[3];
+    ModRange speed; /* away from the middle of the shape */
+    float spread;   /* a random speed on top, in every direction */
+    float gravity;  /* 1 is the gravity of the game */
+    float drag;     /* the part of the speed that goes away in each second */
+    float turbulence;
+    ModRange angle, spin; /* degrees, and turns in each second */
+    int tumble;           /* 1: no key "spin", so a piece turns like a casing */
+    int collision;        /* EffectCollision */
+    float bounce, friction;
+    /* The look. */
+    ModCurve size;  /* the side of a picture, or the largest side of a piece. A count of 0: a piece has the size of its model */
+    ModCurve alpha;
+    ModColors color;
+    int glow;    /* 1: the light of the part adds to the scene, so black shows nothing */
+    int facing;  /* EffectFacing */
+    float stretch;
+    int frames[2]; /* columns and rows of the texture. 0: the texture is one picture */
+    float frame_rate; /* 0: all the frames show in one life */
+    int frame_blend;
+    int shading; /* EffectShading */
+    float outline, outline_color[3];
+    float soft_edge;
+    /* The camera. */
+    float shake, shake_range;
+    /* Other effects. */
+    char sub_effects[EFFECT_SUB_SIZE];    /* a list of names */
+    char random_effects[EFFECT_SUB_SIZE]; /* a list of names with their weights */
+    char trail_effect[MOD_REF_SIZE];      /* plays along the way of each part */
+    char land_effect[MOD_REF_SIZE];       /* a part hits the world */
+    char end_effect[MOD_REF_SIZE];        /* the life of a part ends */
 } EffectRecord;
 
 extern const ModType mod_type_effect;

@@ -47,7 +47,8 @@ char *record_table_read(ModTable *table, size_t entry_size, unsigned char *chang
 
     table->entry_size = entry_size;
     table->record_at = MOD_NAME_SIZE;
-    table->issues = issues;
+    if (table->issues == NULL)
+        table->issues = issues;
     if (table->entries == NULL)
         table->entries = calloc((size_t)mod_type_places(table->type), entry_size);
     if (table->entries == NULL)

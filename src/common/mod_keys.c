@@ -84,6 +84,149 @@ int mod_read_vec3(const char *text, ModUnit unit, double min, double max, float 
     return 1;
 }
 
+/* The part of a text before a mark, with no spaces around it. "at" goes past the mark, or to the end of the text. Return 0 for a part that is too long. */
+static int next_part(const char **at, const char *mark, char *out, size_t size)
+{
+    const char *start = skip_space(*at), *stop = strstr(start, mark);
+    size_t n = stop != NULL ? (size_t)(stop - start) : strlen(start);
+
+    *at = stop != NULL ? stop + strlen(mark) : start + n;
+    while (n > 0 && (start[n - 1] == ' ' || start[n - 1] == '\t'))
+        n--;
+    if (n >= size)
+        return 0;
+    memcpy(out, start, n);
+    out[n] = 0;
+    return 1;
+}
+
+#define PART_SIZE 96
+
+int mod_read_range(const char *text, ModUnit unit, double min, double max, ModRange *out)
+{
+    char low[PART_SIZE];
+    const char *at = text;
+    double from, to;
+
+    if (!next_part(&at, "..", low, sizeof low) || !mod_read_number(low, unit, min, max, &from))
+        return 0;
+    to = from;
+    if (strstr(text, "..") != NULL && (!mod_read_number(skip_space(at), unit, min, max, &to) || from > to))
+        return 0;
+    out->low = (float)from;
+    out->high = (float)to;
+    return 1;
+}
+
+int mod_read_curve(const char *text, ModUnit unit, double min, double max, ModCurve *out)
+{
+    ModCurve curve = {0};
+    char one[PART_SIZE];
+    int more = 1;
+
+    while (more) {
+        more = strchr(text, '>') != NULL;
+        if (curve.count == MOD_CURVE_MAX || !next_part(&text, ">", one, sizeof one) ||
+            !mod_read_range(one, unit, min, max, &curve.values[curve.count++]))
+            return 0;
+    }
+    *out = curve;
+    return 1;
+}
+
+static int hex_digit(char c)
+{
+    return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+}
+
+int mod_read_color(const char *text, int parts, float *out)
+{
+    float color[4];
+    int i;
+
+    if (parts < 1 || parts > 4)
+        return 0;
+    if (text[0] == '#') {
+        if (strlen(text) != (size_t)parts * 2 + 1)
+            return 0;
+        for (i = 0; i < parts; i++) {
+            const int high = hex_digit(text[1 + i * 2]), low = hex_digit(text[2 + i * 2]);
+
+            if (high < 0 || low < 0)
+                return 0;
+            color[i] = (float)(high * 16 + low) / 255.0f;
+        }
+    } else {
+        for (i = 0; i < parts; i++) {
+            char one[PART_SIZE];
+            const int more = strchr(text, ',') != NULL;
+            double number;
+
+            if (more != (i < parts - 1) || !next_part(&text, ",", one, sizeof one) || !mod_read_number(one, MOD_UNIT_NONE, 0.0, 1.0, &number))
+                return 0;
+            color[i] = (float)number;
+        }
+    }
+    memcpy(out, color, (size_t)parts * sizeof(float));
+    return 1;
+}
+
+static int read_colors(const char *text, ModColors *out)
+{
+    ModColors colors = {0};
+    char one[PART_SIZE];
+    int more = 1;
+
+    while (more) {
+        more = strchr(text, '>') != NULL;
+        if (colors.count == MOD_CURVE_MAX || !next_part(&text, ">", one, sizeof one) || !mod_read_color(one, 3, colors.values[colors.count++]))
+            return 0;
+    }
+    *out = colors;
+    return 1;
+}
+
+float mod_range_at(const ModRange *range, float chance)
+{
+    return range->low + (range->high - range->low) * chance;
+}
+
+/* The two values around a part of a life. Return how far it is from the first to the second. */
+static float curve_place(int count, float part, int *first)
+{
+    const float place = (part < 0.0f ? 0.0f : part > 1.0f ? 1.0f : part) * (float)(count - 1);
+
+    *first = (int)place < count - 2 ? (int)place : count - 2;
+    return place - (float)*first;
+}
+
+float mod_curve_at(const ModCurve *curve, float part, float chance)
+{
+    float at, low;
+    int i;
+
+    if (curve->count < 2)
+        return curve->count == 1 ? mod_range_at(&curve->values[0], chance) : 0.0f;
+    at = curve_place(curve->count, part, &i);
+    low = mod_range_at(&curve->values[i], chance);
+    return low + (mod_range_at(&curve->values[i + 1], chance) - low) * at;
+}
+
+void mod_colors_at(const ModColors *colors, float part, float out[3])
+{
+    float at;
+    int i, k;
+
+    if (colors->count < 2) {
+        for (k = 0; k < 3; k++)
+            out[k] = colors->count == 1 ? colors->values[0][k] : 1.0f;
+        return;
+    }
+    at = curve_place(colors->count, part, &i);
+    for (k = 0; k < 3; k++)
+        out[k] = colors->values[i][k] + (colors->values[i + 1][k] - colors->values[i][k]) * at;
+}
+
 int mod_yes_no(const char *text)
 {
     return mod_name_equal(text, "yes") ? 1 : mod_name_equal(text, "no") ? 0 : -1;
@@ -141,6 +284,7 @@ static int read_list(const ModKey *key, char *out, const char *value)
         return 1;
     while (mod_list_next(&at, one, sizeof one)) {
         const char *text = one;
+        char plain[MOD_REF_SIZE];
         size_t n;
 
         if (key->kind == MOD_KEY_WORDS) {
@@ -149,8 +293,10 @@ static int read_list(const ModKey *key, char *out, const char *value)
             if (word < 0)
                 return 0;
             text = key->words[word];
-        } else if (!mod_ref_ok(one)) {
-            return 0;
+        } else {
+            strcpy(plain, one);
+            if (((key->flags & MOD_KEY_WEIGHT) != 0 && mod_name_weight(plain) == 0) || !mod_ref_ok(plain))
+                return 0;
         }
         n = strlen(text);
         if (++count > (int)key->max || used + n + 2 > key->size)
@@ -323,6 +469,14 @@ static int read_value(const ModKey *key, void *field, const char *name, const ch
         memcpy(field, out, sizeof out);
         return 1;
     }
+    case MOD_KEY_RANGE:
+        return mod_read_range(value, key->unit, key->min, key->max, (ModRange *)field);
+    case MOD_KEY_CURVE:
+        return mod_read_curve(value, key->unit, key->min, key->max, (ModCurve *)field);
+    case MOD_KEY_COLOR:
+        return mod_read_color(value, 3, (float *)field);
+    case MOD_KEY_COLORS:
+        return read_colors(value, (ModColors *)field);
     case MOD_KEY_YES_NO:
         k = mod_yes_no(value);
         if (k < 0)
@@ -466,6 +620,21 @@ void mod_key_expected(const ModKey *key, char *out, size_t size)
     size_t used = 0;
 
     switch (key->kind) {
+    case MOD_KEY_RANGE:
+    case MOD_KEY_CURVE:
+        mod_key_expected(&(const ModKey){.kind = MOD_KEY_NUMBER, .unit = key->unit, .min = key->min, .max = key->max}, out, size);
+        used = strlen(out);
+        if (key->kind == MOD_KEY_RANGE)
+            snprintf(out + used, size - used, ", or low..high");
+        else
+            snprintf(out + used, size - used, ", low..high, or 2 to %d of them with > between them", MOD_CURVE_MAX);
+        break;
+    case MOD_KEY_COLOR:
+        snprintf(out, size, MOD_COLOR_EXPECTED);
+        break;
+    case MOD_KEY_COLORS:
+        snprintf(out, size, MOD_COLOR_EXPECTED ", or 2 to %d of them with > between them", MOD_CURVE_MAX);
+        break;
     case MOD_KEY_NUMBER:
     case MOD_KEY_WHOLE:
     case MOD_KEY_TIME: {
@@ -520,7 +689,8 @@ void mod_key_expected(const ModKey *key, char *out, size_t size)
         if (key->words != NULL)
             snprintf(out, size, "1 to %d %s names or %s with commas between them, or none", (int)key->max, what, key->words[0]);
         else
-            snprintf(out, size, "1 to %d %s names with commas between them, or none", (int)key->max, what);
+            snprintf(out, size, "1 to %d %s names with commas between them%s, or none", (int)key->max, what,
+                     (key->flags & MOD_KEY_WEIGHT) != 0 ? ", each with a weight such as name*3 or with no weight" : "");
         break;
     case MOD_KEY_CHANGE:
     case MOD_KEY_CUSTOM:
@@ -531,7 +701,8 @@ void mod_key_expected(const ModKey *key, char *out, size_t size)
 
 const char *mod_key_kind_name(ModKeyKind kind)
 {
-    static const char *const names[] = {"number", "whole number", "time", "3 numbers", "yes, no", "choice", "words", "text", "point", "file", "name", "names", "change", "own form"};
+    static const char *const names[] = {"number", "whole number", "time", "3 numbers", "range", "curve", "color", "colors",
+                                        "yes, no", "choice", "words", "text", "point", "file", "name", "names", "change", "own form"};
 
     return names[kind];
 }

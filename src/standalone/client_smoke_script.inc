@@ -70,6 +70,8 @@
  *   place MOD:NAME AHEAD RIGHT UP TURN
  *                               put a new object of a mod (a vehicle or a prop) on the ground, AHEAD units in front of the local human, RIGHT units to
  *                               its right and UP units over the ground, turned by TURN degrees. With 0 its front is to the human
+ *   effect MOD:NAME AHEAD RIGHT UP
+ *                               play an effect at a place, as "place" gives it. The place is UP units over the ground
  *   heard MOD:NAME              fail when this sound of a mod did not play since the last heard step of the same sound (or the start)
  *   keys KEYS FRAMES [NAME EVERY]
  *                               hold keys for FRAMES frames. KEYS is w, a, s, d, space, 1 (first team), r (spawn, and reload with an item in the hand), shift
@@ -927,12 +929,57 @@ static void script_give_task(void)
 
 static float script_place[4];
 
+/* The place on the ground that a step names, from the local human, and the axes of a thing that looks at the human. */
+static void script_find_place(vec3 *at, vec3 rot[3])
+{
+    const Human *human = &sr_humans[script_player()->human_id];
+    vec3 ahead, right, down;
+
+    ahead.x = -human->bones[2].rot[2].x;
+    ahead.y = 0.0f;
+    ahead.z = -human->bones[2].rot[2].z;
+    normalizevector(&ahead, &ahead);
+    right.x = -ahead.z;
+    right.y = 0.0f;
+    right.z = ahead.x;
+    *at = human->bones[2].pos;
+    scaleaddvectors(at, at, &ahead, script_place[0]);
+    scaleaddvectors(at, at, &right, script_place[1]);
+    down = *at;
+    down.y -= 8.0f;
+    if (lineintersectlevel(&at->x, &down.x, 1))
+        at->y = sr_data_intersect.pos[1];
+    at->y += script_place[2];
+    /* The front of an object is -z. */
+    rot[0].x = -right.x; rot[0].y = 0.0f; rot[0].z = -right.z;
+    rot[1].x = 0.0f; rot[1].y = 1.0f; rot[1].z = 0.0f;
+    rot[2] = ahead;
+}
+
+/* On the main thread: play an effect in front of the local human. */
+static void script_effect_task(void)
+{
+    const int effect = effect_mods_find("", script_key);
+    EffectSource source = {0};
+
+    script_result = 0;
+    if (script_player()->human_id < 0 || effect < 0) {
+        fprintf(stderr, "SMOKE script effect: no effect %s\n", script_key);
+        return;
+    }
+    script_find_place(&source.pos, source.rot);
+    source.strength = 1.0f;
+    effect_play(effect, &source);
+    script_result = 1;
+    fprintf(stderr, "SMOKE script effect %s number=%d at %.2f %.2f %.2f, %d parts\n", script_key, effect, source.pos.x, source.pos.y, source.pos.z, effects_part_count());
+}
+
 /* On the main thread: put a new object of a mod in front of the local human. */
 static void script_place_task(void)
 {
     const Human *human = &sr_humans[script_player()->human_id];
     char mod[SCRIPT_LINE_SIZE], *name;
-    vec3 ahead, right, at, down, rot[3];
+    vec3 at, rot[3];
     float low = 0.0f;
     int type, object, k;
 
@@ -947,33 +994,16 @@ static void script_place_task(void)
         fprintf(stderr, "SMOKE script place: no object %s\n", script_key);
         return;
     }
-    ahead.x = -human->bones[2].rot[2].x;
-    ahead.y = 0.0f;
-    ahead.z = -human->bones[2].rot[2].z;
-    normalizevector(&ahead, &ahead);
-    right.x = -ahead.z;
-    right.y = 0.0f;
-    right.z = ahead.x;
-    at = human->bones[2].pos;
-    scaleaddvectors(&at, &at, &ahead, script_place[0]);
-    scaleaddvectors(&at, &at, &right, script_place[1]);
-    down = at;
-    down.y -= 8.0f;
-    if (lineintersectlevel(&at.x, &down.x, 1))
-        at.y = sr_data_intersect.pos[1];
+    script_find_place(&at, rot);
     for (k = 0; k < sr_data_objecttype[type].num_particles; k++)
         low = fminf(low, sr_data_objecttype[type].particles[k].pos.y);
-    at.y += script_place[2] - low;
-    /* The front of an object is -z. */
-    rot[0].x = -right.x; rot[0].y = 0.0f; rot[0].z = -right.z;
-    rot[1].x = 0.0f; rot[1].y = 1.0f; rot[1].z = 0.0f;
-    rot[2] = ahead;
+    at.y -= low;
     rotateorientation(rot, &rot[1], script_place[3] * 0.017453292f);
     object = createobject(type, &at, NULL, rot, 0);
     script_result = object >= 0;
     fprintf(stderr, "SMOKE script place %s type=%d object=%d at %.2f %.2f %.2f, head %.2f %.2f %.2f, human %.2f %.2f %.2f, ahead %.2f %.2f\n", script_key, type,
             object, at.x, at.y, at.z, human->bones[2].pos.x, human->bones[2].pos.y, human->bones[2].pos.z, human->pos.x, human->pos.y, human->pos.z,
-            ahead.x, ahead.z);
+            rot[2].x, rot[2].z);
 }
 
 /* The bit mask of a list of keys such as w+space, or -1 when a name is not known. */
@@ -1200,6 +1230,9 @@ static int script_read(const char *path)
         } else if (!strcmp(step->word, "place") && sscanf(text, "%79s %f %f %f %f", step->text, &step->a, &step->b, &step->c, &step->d) == 5 &&
                    strchr(step->text, ':') != NULL) {
             /* The step has its values. */
+        } else if (!strcmp(step->word, "effect") && sscanf(text, "%79s %f %f %f", step->text, &step->a, &step->b, &step->c) == 4 &&
+                   strchr(step->text, ':') != NULL) {
+            step->d = 0.0f;
         } else if (!strcmp(step->word, "heard") && strchr(text, ':') != NULL && strchr(text, ' ') == NULL && strlen(text) < 80) {
             strcpy(step->text, text);
         } else if ((!strcmp(step->word, "mark") || !strcmp(step->word, "motion")) && *text != 0 && strlen(text) < 40 && strpbrk(text, "/\\: ") == NULL) {
@@ -1251,16 +1284,16 @@ static int script(void)
                 return 0;
             if (!script_result)
                 return fail(!strcmp(step->word, "give") ? "the item did not go in the hand" : "the sound did not play");
-        } else if (!strcmp(step->word, "place")) {
+        } else if (!strcmp(step->word, "place") || !strcmp(step->word, "effect")) {
             script_key = step->text;
             script_place[0] = step->a;
             script_place[1] = step->b;
             script_place[2] = step->c;
             script_place[3] = step->d;
-            if (!run_on_main(script_place_task))
+            if (!run_on_main(!strcmp(step->word, "place") ? script_place_task : script_effect_task))
                 return 0;
             if (!script_result)
-                return fail("the object is not in the world");
+                return fail(!strcmp(step->word, "place") ? "the object is not in the world" : "the effect did not play");
         } else if (!strcmp(step->word, "motion")) {
             script_key = step->text;
             if (!run_on_main(script_motion_task))

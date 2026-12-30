@@ -1,17 +1,22 @@
-/* The effects that the mods add. A client reads them, and effect_play.c draws them. A server only checks their names (host_refs.c). */
+/* The effects of the game and of the mods. A client reads them, and effect_play.c draws them. A server only checks their names (host_refs.c). */
 #include "effect_mods.h"
 
+#include <stdlib.h>
+
 #include "item_mods.h"
-#include "mod_files.h"
+#include "record_table.h"
 
 static EffectCatalog catalog;
 
 int effect_mods_reload(void)
 {
-    size_t length;
-    const char *text = mod_files_records(&length);
+    unsigned char changed[EFFECT_GAME_COUNT];
+    ModTable table = effect_catalog_table(&catalog);
 
-    return effect_catalog_build(&catalog, text, length);
+    free(record_table_read(&table, sizeof catalog.entries[0], changed));
+    catalog.count = table.count;
+    catalog.issue_count = table.issue_count;
+    return catalog.count;
 }
 
 const EffectCatalog *effect_mods_catalog(void)

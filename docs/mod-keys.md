@@ -343,49 +343,56 @@ Section 5 of `docs/mod-design.md` has the rules. These keys work with each actio
 | Key | Value | Meaning |
 | --- | --- | --- |
 | `condition` | condition | The effect plays only when this is true: `material=metal`, `first_person` |
-| `delay` | time, 0..10s | The time before the start |
+| `delay` | time or range, up to 1h | The time before the start |
 | `attach_point` | name of a point, or 3 numbers | Where it starts |
 | `follow` | yes, no | It moves with the thing |
+| `scale` | 0.01..100 | The size of the whole effect, with its `sub_effects` |
 | `sound` | name of a sound record or of a file | What the player hears |
-| `sound_volume` | 0..4 | The volume |
-| `sound_pitch` | 0.25..4 | The pitch |
-| `sound_pitch_spread` | 0..1 | A random part of the pitch |
-| `texture` | name | A flat picture that looks at the camera |
+| `sound_volume` | 0..4 or range | The volume |
+| `sound_pitch` | 0.25..4 or range | The pitch. `0.9..1.1` gives each sound another pitch |
+| `texture` | name | A flat picture, or the paint of the model |
 | `model` | name | A piece that flies and stays on the ground |
-| `count` | 1..64 | How many start at the same time |
-| `rate` | 0..200 | How many start in each second |
+| `count` | 0..64 | How many start at the same time |
+| `rate` | 0.01..1000 | How many start in each second |
 | `loop` | yes, no | Runs until the source stops it |
-| `duration` | time, up to 60s | How long `rate` runs with no loop |
-| `lifetime` | time | How long each part stays |
-| `size`, `end_size` | m, 0..16 | The size at the start and at the end |
-| `color` | color, or up to 4 with `>` | The color over the life |
-| `fade` | yes, no | It goes away slowly |
+| `duration` | time, up to 1h | How long `rate` runs with no loop |
+| `lifetime` | time or range, up to 1h | How long each part stays |
+| `size` | m, 0..256, over the life | The largest side: `0 > 2m..3m > 0` |
+| `color` | color, over the life | `#FFF6D0 > #FF7A1E > #3C3430`, or `1, 0.5, 0` |
+| `alpha` | 0..1, over the life | 0 shows nothing. `1 > 0` goes away slowly |
 | `glow` | yes, no | It gives light to the picture. Black then shows nothing |
-| `blend` | mix, add | How the picture goes over the world |
-| `facing` | camera, velocity, surface, up | The direction of the picture |
-| `frames`, `frame_rate` | columns, rows, and 1..60 | A picture that moves |
-| `shape` | point, box, sphere, disc, line, beam | Where the parts start |
-| `shape_size` | m, one or 3 numbers | The size of the shape |
-| `velocity` | 3 numbers | The speed at the start |
-| `spread` | 0..4 | A random part of the speed |
+| `shading` | none, smooth, cartoon | The light of the world on it. `cartoon` has a few steps |
+| `outline`, `outline_color` | m, color | A line around it |
+| `soft_edge` | m, 0..16 | How far from a wall it starts to go away |
+| `facing` | camera, velocity, surface, up | The direction of the part. `surface` lies flat on the ground or on a wall |
+| `stretch` | seconds, 0..10 | Makes it longer with its speed |
+| `frames`, `frame_rate`, `frame_blend` | columns, rows, 0.1..60, yes, no | A texture with more than one picture |
+| `shape` | point, box, sphere, disc | Where the parts start. `line` and `beam` come later |
+| `shape_size` | m, one or 3 lengths | The size of the shape |
+| `velocity` | 3 speeds | The speed at the start |
+| `speed` | speed or range | The speed away from the middle of the shape |
+| `spread` | speed | A random part of the speed |
 | `gravity` | -8..8 | The pull to the ground |
-| `drag` | 0..1 | How the air slows it |
-| `spin` | turns each second | How it turns |
-| `angle` | degrees | The turn at the start |
-| `collision` | none, die, bounce, stick | What happens at a wall |
-| `bounce`, `friction` | 0..1 | The physics of a piece |
-| `decal` | yes, no | It stays on the surface |
-| `decal_lifetime` | time | 0 is until the game needs the place |
+| `drag` | 0..1 | The part of the speed that the air takes in each second |
+| `turbulence` | speed | How fast moving air pushes it around |
+| `spin` | turns each second, or range | How it turns |
+| `angle` | degrees or range | The turn at the start |
+| `collision` | none, expire, bounce, stick | What happens at a wall |
+| `bounce`, `friction` | 0..1 | The physics of a part that bounces |
 | `light` | 0..4 | The light that it gives |
 | `light_color`, `light_range` | color, m | The color and the range of the light |
 | `shake`, `shake_range` | 0..1, m | The camera shakes near it |
 | `priority` | 0..3 | What goes first when there are too many |
 | `sub_effects` | list of effects | More effects that start with it |
 | `random_effects` | list, `a*3, b` | One of these plays. The number is the weight |
+| `trail_effect` | effect | What each part leaves on its way |
 | `end_effect` | effect | Starts at the end of the life |
-| `land_effect` | effect | Starts when a piece hits the ground |
+| `land_effect` | effect | Starts when a part hits the world |
 | `stop_effect` | effect | Starts when a loop stops |
 | `map.<key>` | input, 2 numbers, 2 numbers | Links a key to an input: `map.sound_pitch=rpm, 0, 6000, 0.5, 2` |
+
+A range is `low..high`, and each part gets a value between the two. A value over the life is a list of 1 to 8 values with `>` between them.
+A mark that stays (a decal) is `facing=surface` with a long `lifetime`.
 
 The inputs of `condition` and `map` in an effect are `material`, `speed`, `rpm`, `slip`, `health`, `ammo`, `distance`, `first_person`, `inside` and `power`.
 
@@ -1179,7 +1186,8 @@ No reader takes the old names. A mod of format 1 needs these changes.
 | `vehicle` | `wheel_ride` | `wheel.ride_height` |
 | `vehicle` | `traffic=yes` | `traffic=1` |
 | `body` | `for` | `applies_to` |
-| `effect` | `volume`, `pitch`, `pitch_spread` | `sound_volume`, `sound_pitch`, `sound_pitch_spread` |
+| `effect` | `volume`, `pitch`, `pitch_spread` | `sound_volume`, `sound_pitch` with a range |
+| `effect` | `end_size`, `fade` | `size` and `alpha` with `>` |
 | `effect` | `life` | `lifetime` |
 | `effect` | `at` | `attach_point` |
 | `effect` | `with` | `sub_effects` |

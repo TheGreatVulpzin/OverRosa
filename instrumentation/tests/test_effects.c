@@ -36,11 +36,33 @@ static int read_text(const char *text)
 static void test_defaults(void)
 {
     check("a picture is read", read_text("[puff]\ntype=effect\ntexture=smoke\nsize=0.5\n") == 1);
-    check("a picture has no gravity and keeps its size", records[0].gravity == 0.0f && records[0].end_size == 0.5f && records[0].count == 1 &&
-                                                              records[0].glow == 1 && records[0].follow == 1 && records[0].sound_volume == 1.0f);
+    check("a picture has no gravity and keeps its size", records[0].gravity == 0.0f && records[0].size.count == 1 && records[0].size.values[0].low == 0.5f &&
+                                                              records[0].count == 1 && records[0].glow == 1 && records[0].follow == 1 &&
+                                                              records[0].collision == EFFECT_HIT_NONE && records[0].shading == EFFECT_SHADE_NONE &&
+                                                              records[0].sound_volume.low == 1.0f && records[0].sound_volume.high == 1.0f);
     check("a piece has gravity",
           read_text("[cap]\ntype=effect\nmodel=cap\ntexture=pink\nland_effect=tick\nvelocity=0.02, 0.03, 0\n") == 1 && records[0].gravity == 1.0f &&
               strcmp(records[0].land_effect, "tick") == 0 && records[0].velocity[1] == 0.03f);
+    check("a piece bounces, turns and has the size of its model", records[0].collision == EFFECT_HIT_BOUNCE && records[0].tumble == 1 && records[0].size.count == 0 &&
+                                                                       records[0].follow == 0 && records[0].glow == 0 && records[0].shading == EFFECT_SHADE_SMOOTH &&
+                                                                       records[0].facing == EFFECT_FACE_NONE);
+    check("a piece takes the keys of a picture", read_text(A "model=x\nlifetime=1s\nsize=0 > 2m > 0\ncolor=#FF0000 > 0, 0, 1\nalpha=1 > 0\nglow=yes\nspin=0\n") == 1 &&
+                                                     records[0].size.count == 3 && records[0].color.count == 2 && records[0].glow == 1 && records[0].tumble == 0);
+    check("a picture that hits the world does not follow", read_text(A "texture=x\ncollision=stick\nland_effect=y\n") == 1 && records[0].follow == 0);
+    check("a mark on a surface does not follow", read_text(A "texture=x\nfacing=surface\n") == 1 && records[0].follow == 0);
+    check("stretch goes along the way", read_text(A "texture=x\nstretch=0.1\n") == 1 && records[0].facing == EFFECT_FACE_VELOCITY);
+    check("a rate starts nothing at once", read_text(A "texture=x\nrate=20\nduration=2s\n") == 1 && records[0].count == 0 && records[0].duration == 120);
+    check("a rate with a count", read_text(A "texture=x\nrate=20\nduration=2s\ncount=4\n") == 1 && records[0].count == 4);
+    check("the shape has one or three sides", read_text(A "texture=x\nshape=box\nshape_size=2m\n") == 1 && records[0].shape_size[1] == 2.0f &&
+                                                  read_text(A "texture=x\nshape=box\nshape_size=1, 2, 3\n") == 1 && records[0].shape_size[2] == 3.0f);
+    check("the frames of a texture", read_text(A "texture=x\nframes=8, 4\nframe_blend=yes\n") == 1 && records[0].frames[0] == 8 && records[0].frames[1] == 4);
+    check("a place on the thing", read_text(A "texture=x\nattach_point=0, 1m, -0.5\n") == 1 && records[0].attach_point.has_place &&
+                                      records[0].attach_point.place[1] == 1.0f && records[0].attach_point.name[0] == 0 &&
+                                      read_text(A "texture=x\nattach_point=muzzle\n") == 1 && strcmp(records[0].attach_point.name, "muzzle") == 0 &&
+                                      read_text(A "texture=x\nattach_point=0, 1\n") == 0);
+    check("effects by chance", read_text(A "random_effects=b*3, other.mod:c, overrosa:dust*2\n") == 1 &&
+                                   strcmp(records[0].random_effects, "b*3,other.mod:c,overrosa:dust*2") == 0);
+    check("a shake alone is an effect", read_text(A "shake=1\n") == 1 && records[0].shake_range == 32.0f);
     check("a piece can have no gravity", read_text("[cap]\ntype=effect\nmodel=cap\ngravity=0\n") == 1 && records[0].gravity == 0.0f);
     check("sub_effects is a list", read_text(A "sub_effects=b, other.mod:c , overrosa:casing\n") == 1 &&
                                        strcmp(records[0].sub_effects, "b,other.mod:c,overrosa:casing") == 0);
@@ -52,13 +74,22 @@ static void test_refused(void)
     static const char *const bad[] = {
         A,                                  A "sound_volume=1\n",
         A "sound=../x\n",                   A "sound=x y\n",
-        A "sound=x\ncount=33\n",            A "sound=x\ncount=1.5\n",
-        A "sound=x\nlifetime=0\n",          A "sound=x\nlifetime=99999\n",
+        A "sound=x\ncount=65\n",            A "sound=x\ncount=1.5\n",
+        A "sound=x\nlifetime=0\n",          A "sound=x\nlifetime=999999\n",
         A "sound=x\nsound_volume=nan\n",    A "sound=x\nsize=1e9\n",
         A "sound=x\nsound=y\n",             A "sound=x\nnothing=1\n",
         A "sound=x\nvelocity=1,2\n",        A "sound=x\nvelocity=0,0,5\n",
         A "sub_effects=a,b,c,d,e,f,g,h,i\n", A "sub_effects=a,,b\n",
-        A "model=x\nsize=1\n",              A "texture=x\nland_effect=y\n",
+        A "model=x\nframes=2, 2\n",         A "texture=x\nland_effect=y\n",
+        A "texture=x\nrate=5\n",            A "texture=x\nduration=5\n",
+        A "texture=x\nshape_size=2\n",      A "texture=x\nframe_rate=5\n",
+        A "sound=x\noutline_color=#000000\n", A "sound=x\nshake_range=5\n",
+        A "sound=x\nframes=2, 2\n",         A "texture=x\nframes=2\n",
+        A "texture=x\nframes=2, 65\n",      A "texture=x\nframes=2, 2, 2\n",
+        A "texture=x\nfollow=yes\ncollision=stick\n", A "texture=x\nfollow=yes\nfacing=surface\n",
+        A "model=x\nsize=0 > 1\n",          A "random_effects=b*0\n",
+        A "random_effects=b*3*3\n",         A "sub_effects=b*3\n",
+        A "texture=x\ncollision=die\n",     A "texture=x\nend_size=2\n",
         A "sound=x\nattach_point=a:b\n",    "[a b]\ntype=effect\nsound=x\n",
         A "sound\n",                        A "model=other.mod:\n",
         A "model=overrosa:car\n",             A "model=other.mod:cap.csm\n",
@@ -113,6 +144,9 @@ static void test_catalog(void)
                                          effect_catalog_resolve(&catalog, "two", "overrosa:casing") == EFFECT_BASE_FIRST + BASE_CASING);
     check("a wrong name gives nothing", effect_catalog_resolve(&catalog, "two", "overrosa:car") == EFFECT_NOT_SET && effect_catalog_resolve(&catalog, "two", "") == EFFECT_NOT_SET &&
                                             effect_catalog_resolve(&catalog, "two", NULL) == EFFECT_NOT_SET);
+    check("a record of the game has a place after the ones of the mods", mod_type_place(&mod_type_effect, BASE_EXPLOSION) == EFFECT_BASE_FIRST + BASE_EXPLOSION &&
+                                                                              mod_type_place(&mod_type_effect, EFFECT_WIRE_MODS) == 0 &&
+                                                                              effect_catalog_to_wire(&catalog, EFFECT_BASE_FIRST + BASE_EXPLOSION) == BASE_EXPLOSION);
     check("the check of a file reads the effects", records_check(files[1], strlen(files[1]), why, sizeof why) != NULL &&
                                                        records_check("[a]\ntype=effect\nsound=x\n", 24, why, sizeof why) == NULL);
 }

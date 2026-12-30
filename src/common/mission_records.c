@@ -21,25 +21,12 @@ static const char *const split_words[] = {"each", "split", "carrier", NULL};
 /* One whole number, or two with ".." between them. */
 static int read_range(const char *value, int most, int out[2])
 {
-    const char *dots = strstr(value, "..");
-    char first[24];
-    double from, to;
+    ModRange range;
 
-    if (dots == NULL) {
-        if (!mod_read_number(value, MOD_UNIT_NONE, 0, most, &from) || from != floor(from))
-            return 0;
-        out[0] = out[1] = (int)from;
-        return 1;
-    }
-    if ((size_t)(dots - value) >= sizeof first)
+    if (!mod_read_range(value, MOD_UNIT_NONE, 0, most, &range) || range.low != floorf(range.low) || range.high != floorf(range.high))
         return 0;
-    memcpy(first, value, (size_t)(dots - value));
-    first[dots - value] = 0;
-    if (!mod_read_number(first, MOD_UNIT_NONE, 0, most, &from) || !mod_read_number(dots + 2, MOD_UNIT_NONE, 0, most, &to) || from != floor(from) ||
-        to != floor(to) || from > to)
-        return 0;
-    out[0] = (int)from;
-    out[1] = (int)to;
+    out[0] = (int)range.low;
+    out[1] = (int)range.high;
     return 1;
 }
 

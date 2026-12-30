@@ -52,6 +52,9 @@ int scene_appearance_find(int entity, int index, WireAppearance *out);
 /* For the smoke client only: set an appearance with no session of mods. It is never cleared, and it wins over a packet. */
 void scene_appearance_force(const WireAppearance *appearance);
 
+/* Shake the camera for a short time, for an effect that is near. "strength" is from 0 to 1. A weaker shake does not stop a stronger one. */
+void scene_shake(float strength);
+
 /* The camera of the frame: shake and hold change the audio camera before the frame, and the end puts it back, so
  * the game never sees the change. Call begin and end around the draw of one frame. */
 void scene_camera_begin(void);

@@ -49,7 +49,7 @@ static uint32_t word(const uint8_t *bytes)
     return value;
 }
 
-/* One normal for each vertex: the sum of the normals of its triangles, as a unit vector. */
+/* One normal for each vertex: the sum of the normals of its triangles, as a unit vector. The side is the one of generatetrinormal. */
 static void make_vertex_normals(int verts, int tris)
 {
     int t, v;
@@ -61,7 +61,7 @@ static void make_vertex_normals(int verts, int tris)
         const vec3 *c = &g_temp.verts[g_temp.tris[t].verts[2]];
         float ux = b->x - a->x, uy = b->y - a->y, uz = b->z - a->z;
         float vx = c->x - a->x, vy = c->y - a->y, vz = c->z - a->z;
-        float nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+        float nx = vy * uz - vz * uy, ny = vz * ux - vx * uz, nz = vx * uy - vy * ux;
         int k;
 
         for (k = 0; k < 3; k++) {

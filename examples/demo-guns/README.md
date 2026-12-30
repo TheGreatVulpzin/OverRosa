@@ -75,8 +75,8 @@ size=0.23
 
 | Keys | What it does |
 | --- | --- |
-| `sound`, `sound_volume`, `sound_pitch`, `sound_pitch_spread` | Plays a file of `sound/`. `sound_pitch_spread` adds a random part, so two shots do not sound the same. |
-| `texture`, `size`, `end_size`, `color`, `fade`, `glow`, `follow` | With no `model`: a flat picture that looks at the camera. With `glow=yes` (the default) black shows nothing. |
+| `sound`, `sound_volume`, `sound_pitch` | Plays a file of `sound/`. A range such as `sound_pitch=0.95..1.05` gives each shot another pitch. |
+| `texture`, `size`, `color`, `alpha`, `glow`, `follow` | With no `model`: a flat picture that looks at the camera. With `glow=yes` (the default) black shows nothing. A list such as `size=0.1 > 0.5` changes the value over the life. |
 | `model`, `texture`, `land_effect` | A piece that flies, bounces and stays on the ground. `land_effect` names the effect of the hit on the ground, so a casing has its own sound. |
 | `count`, `velocity`, `spread`, `gravity`, `lifetime`, `attach_point`, `end_effect` | For pictures and pieces: how many, their speed, their life, the point where they start, and the effect that comes at the end. |
 | `sub_effects` | Other effects that start at the same time: `sub_effects=smoke, overrosa:casing`. |

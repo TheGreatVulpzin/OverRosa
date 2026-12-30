@@ -72,4 +72,8 @@ int mod_ref_split(const char *ref, const char *mod, char *out_mod, char *out_nam
 /* Take the next name of a list with commas and move "at" after it. Return 0 at the end. The spaces around a name go away. */
 int mod_list_next(const char **at, char *out, size_t size);
 
+/* Cut the weight off a name: "spark*3" becomes "spark" and gives 3. A name with no weight gives 1, and a wrong weight gives 0. */
+#define MOD_WEIGHT_MAX 1000
+int mod_name_weight(char *name);
+
 #endif /* SR_MOD_NAMES_H */

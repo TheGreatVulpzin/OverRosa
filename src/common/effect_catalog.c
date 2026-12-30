@@ -4,7 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
-static ModTable table_of(const EffectCatalog *catalog)
+ModTable effect_catalog_table(const EffectCatalog *catalog)
 {
     ModTable table = {0};
 
@@ -19,7 +19,7 @@ static ModTable table_of(const EffectCatalog *catalog)
 
 int effect_catalog_build(EffectCatalog *catalog, const char *text, size_t length)
 {
-    ModTable table = table_of(catalog);
+    ModTable table = effect_catalog_table(catalog);
 
     mod_table_read(&table, text, length);
     catalog->count = table.count;
@@ -29,7 +29,7 @@ int effect_catalog_build(EffectCatalog *catalog, const char *text, size_t length
 
 int effect_catalog_find(const EffectCatalog *catalog, const char *mod, const char *name)
 {
-    const ModTable table = table_of(catalog);
+    const ModTable table = effect_catalog_table(catalog);
 
     return mod_table_find(&table, mod, name);
 }

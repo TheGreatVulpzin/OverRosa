@@ -13,25 +13,11 @@ static const char *const stacking_words[] = {"refresh", "extend", "ignore", NULL
 
 static int read_color(void *field, const char *name, const char *part, const char *value, char *why, size_t why_size)
 {
-    char one[MOD_REF_SIZE];
-    float color[4];
-    int count = 0;
-
     (void)name;
     (void)part;
     (void)why;
     (void)why_size;
-    while (mod_list_next(&value, one, sizeof one)) {
-        double number;
-
-        if (count == 4 || !mod_read_number(one, MOD_UNIT_NONE, 0.0, 1.0, &number))
-            return 0;
-        color[count++] = (float)number;
-    }
-    if (count != 4)
-        return 0;
-    memcpy(field, color, sizeof color);
-    return 1;
+    return mod_read_color(value, 4, field);
 }
 
 #define SCALE(key, field, text) \
@@ -60,7 +46,7 @@ static const ModKey own[] = {
     PART_SCALE("damage_scale.arm", 2, "The damage of a hit on an arm"),
     PART_SCALE("damage_scale.leg", 3, "The damage of a hit on a leg"),
     {"screen_color", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(screen_color), .min = 0, .max = 1, .read = read_color,
-     .expected = "four numbers from 0 to 1: red, green, blue, alpha", .help = "A color over the screen of the player: red, green, blue, alpha"},
+     .expected = "a color with its alpha such as #FF800080 or 1, 0.5, 0, 0.5", .help = "A color over the screen of the player: red, green, blue, alpha"},
     {"keep_on_death", MOD_KEY_YES_NO, MOD_UNIT_NONE, FIELD(keep_on_death), .standard = "no", .flags = MOD_KEY_SERVER,
      .help = "The player keeps it after a death"},
     {"keep_on_round_end", MOD_KEY_YES_NO, MOD_UNIT_NONE, FIELD(keep_on_round_end), .standard = "no", .flags = MOD_KEY_SERVER,

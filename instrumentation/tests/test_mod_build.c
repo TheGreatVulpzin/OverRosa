@@ -7,6 +7,7 @@
 #include "body_catalog.h"
 #include "bullet_catalog.h"
 #include "content_limits.h"
+#include "effect_records.h"
 #include "item_catalog.h"
 #include "records_help.h"
 #include "prop_catalog.h"
@@ -170,7 +171,7 @@ static void test_statuses(void)
     static const char *const wrong[][2] = {
         {"max_duration=9s\n", "max_duration: requires stacking=extend"},
         {"duration=9s\nstacking=extend\nmax_duration=5s\n", "max_duration: must not be below duration"},
-        {"screen_color=1,0,0\n", "screen_color: invalid value \"1,0,0\", expected four numbers from 0 to 1"},
+        {"screen_color=1,0,0\n", "screen_color: invalid value \"1,0,0\", expected a color"},
         {"screen_color=1,0,0,2\n", "screen_color: invalid value"},
         {"fire_action=boom\n", "fire"},
         {"point.top=0,0,0\n", "unknown key \"point.top\""},
@@ -201,6 +202,24 @@ static void test_statuses(void)
         texts[0] = text;
         build = records_build(two, 2, read_text, NULL);
         check(wrong[i][1], build->issues.count == 1 && has(&build->issues, wrong[i][1]));
+    }
+}
+
+/* A mod can take each effect record of the game as a parent, so the text of each one is good. */
+static void test_game_effects(void)
+{
+    static char text[256];
+    const ModBuild *build;
+    int i;
+
+    texts[0] = text;
+    texts[1] = "";
+    for (i = BASE_RECORDS_FIRST; i < BASE_EFFECT_COUNT; i++) {
+        snprintf(text, sizeof text, "[mine]\ntype=effect\nparent=overrosa:%s\nscale=2\n", mod_game_name(MOD_TARGET_EFFECT, i));
+        build = records_build(two, 2, read_text, NULL);
+        check(mod_game_name(MOD_TARGET_EFFECT, i), build->count == 1 && build->issues.count == 0);
+        if (build->issues.count > 0)
+            printf("  %s\n", build->issues.items[0]);
     }
 }
 
@@ -755,6 +774,7 @@ int main(void)
     test_parts_on_client();
     test_props_on_client();
     test_wrong_props();
+    test_game_effects();
     test_statuses();
     test_shops();
     test_map_things();

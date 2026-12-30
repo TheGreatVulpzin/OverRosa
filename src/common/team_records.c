@@ -19,7 +19,7 @@ static const ModKey team_keys[] = {
     {"title", MOD_KEY_TEXT, MOD_UNIT_NONE, FIELD(title), .help = "The name that the players see. With no key it is the name of the section"},
     {"short_title", MOD_KEY_TEXT, MOD_UNIT_NONE, FIELD(short_title), .help = "The name in the list of the phone numbers. With no key it is title"},
     {"icon", MOD_KEY_FILE, MOD_UNIT_NONE, FIELD(icon), .target = MOD_TARGET_TEXTURE, .help = "The picture in the circle of the base on the map"},
-    {"color", MOD_KEY_VEC3, MOD_UNIT_NONE, FIELD(color), .min = 0, .max = 1, .standard = "1, 1, 1", .help = "The color of the team: red, green, blue"},
+    {"color", MOD_KEY_COLOR, MOD_UNIT_NONE, FIELD(color), .standard = "1, 1, 1", .help = "The color of the team"},
     PLACES(base, MOD_KEY_NEEDED | MOD_KEY_HIDE, "The base: a building or a location. With none the team has no base, and nobody can join it"),
     PLACES(join_location, MOD_KEY_SERVER, "Where a player with no team joins. With no key it is the room area1 of the base, or the whole base"),
     PLACES(vehicle_spawn, MOD_KEY_SERVER, "Where the vehicles of the team appear. With no key they are the places of a base of the game"),

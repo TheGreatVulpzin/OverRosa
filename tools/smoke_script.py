@@ -192,6 +192,8 @@ def check_text(text):
             ok = bool(re.fullmatch(r"[^\s:]+:[^\s:]+ [01]", rest)) and len(rest) < 80
         elif word == "place":
             ok = bool(re.fullmatch(r"[^\s:]+:[^\s:]+( -?\d+(\.\d+)?){4}", rest)) and len(rest) < 80
+        elif word == "effect":
+            ok = bool(re.fullmatch(r"[^\s:]+:[^\s:]+( -?\d+(\.\d+)?){3}", rest)) and len(rest) < 80
         elif word == "heard":
             ok = bool(re.fullmatch(r"[^\s:]+:[^\s:]+", rest)) and len(rest) < 80
         elif word == "hold":

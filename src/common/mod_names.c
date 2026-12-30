@@ -18,6 +18,7 @@ static const char *const vehicles[] = {"town", "town2", "metro", "limo", "turbo"
 static const char *const effects[] = {
     "flash", "casing", "shot_rifle", "shot_smg", "shot_magnum", "magazine", "casing_land", "hit_wall", "hit_body", "hit_metal",
     "fire_rifle", "fire_smg", "fire_magnum", "smoke", "sparks", "blood", "dust",
+    "explosion", "explosion_flash", "explosion_ring", "explosion_fire", "explosion_smoke", "explosion_debris", "explosion_mark",
 };
 static const char *const shops[] = {"guns", "cars", "clothes"};
 /* The places of the map of the game (game_records.c). */
@@ -32,9 +33,10 @@ static const char *const buildings[] = {
     "aapartment1", "aoffice1", "apartment1", "bank1",   "bar1",    "base1",   "base2",          "base3",           "base4",       "base5",       "conveniencestore1", "dealership1",
     "dealership2", "factory",  "gunshop",    "hospital0", "office1", "office2", "parkinggarage", "parkinggarage2", "skyscraper1", "skyscraper2", "skyscrapera1",
 };
-/* Two pieces of the effects, then the models of the items, with the names of the items and in their order. */
+/* The pieces of the effects (item_models.c), then the models of the items, with the names of the items and in their order. */
 static const char *const models[] = {
-    "casing",     "debris",         "ak47",  "ak47_magazine", "m16",      "m16_magazine", "magnum",    "45_bullets", "mp5",        "mp5_magazine",
+    "casing",     "debris",         "ball",  "ring",          "splat",
+    "ak47",  "ak47_magazine", "m16",      "m16_magazine", "magnum",    "45_bullets", "mp5",        "mp5_magazine",
     "uzi",        "uzi_magazine",   "9mm",   "9mm_magazine",  "bandage",  "briefcase",    "open_briefcase", "cash", "cash_2",    "black_disk",
     "green_disk", "blue_disk",      "white_disk", "gold_disk", "red_disk", "cell_phone",  "key",       "door",       "newspaper",
 };
@@ -165,6 +167,19 @@ int mod_ref_split(const char *ref, const char *mod, char *out_mod, char *out_nam
     out_mod[mod_length] = 0;
     strcpy(out_name, name);
     return 1;
+}
+
+int mod_name_weight(char *name)
+{
+    char *star = strchr(name, '*');
+    int weight = 0, digits = 0;
+
+    if (star == NULL)
+        return 1;
+    *star = 0;
+    for (star++; *star >= '0' && *star <= '9' && digits < 4; star++, digits++)
+        weight = weight * 10 + (*star - '0');
+    return digits > 0 && *star == 0 && weight <= MOD_WEIGHT_MAX ? weight : 0;
 }
 
 int mod_list_next(const char **at, char *out, size_t size)

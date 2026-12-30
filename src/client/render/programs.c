@@ -10,6 +10,7 @@
 
 #include "client.h"
 #include "gl_slots.h"
+#include "render/effect_play.h"
 #include "render/source.h"
 #include "sr_os.h"
 #include "sr_runtime.h"
@@ -304,6 +305,7 @@ void __cdecl setupprogramobjects(void)
     if (compile_files(PROGRAM_LANDSCAPE, "shader/landscape.glvs", "shader/landscape.glfs", &vertex, &fragment) !=
         0)
         setup_landscape(&g_programs[PROGRAM_LANDSCAPE]);
+    effects_setup_program();
     if (strlen(g_shader_log) != 0) {
         file = os_fopen("shaderoutput.txt", "wb");
         g_open_file = (int)file;

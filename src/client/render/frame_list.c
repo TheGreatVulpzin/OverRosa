@@ -332,9 +332,13 @@ static void add_bullets(void)
 }
 
 /* A piece of an effect, with no shadow. */
-static void add_piece(int model, int texture, const vec3 *pos, const vec3 rot[3])
+static void add_piece(int model, int texture, const vec3 *pos, const vec3 rot[3], const vec3 *color)
 {
+    const int count = cl_data_frame_model_count;
+
     add_model(model, texture, texture, 0, pos, rot);
+    if (cl_data_frame_model_count > count)
+        cl_data_frame_models[count].color = *color;
 }
 
 /* The item that holds all the others: a magazine or a piece gives its gun. */
@@ -600,10 +604,11 @@ void __cdecl buildframelist(void)
     add_humans();
     add_objects();
     add_bullets();
-    effects_add_pieces(add_piece);
     add_items();
     add_city_objects();
     add_fixtures();
+    /* The effects come last: they take the room of the list that is left. */
+    effects_add_pieces(add_piece);
     for (i = 0; i < cl_data_frame_model_count; ++i)
         sr_data_radix.keys[i] = (uint32_t)cl_data_frame_models[i].textures[0];
     sr_data_radix.count = cl_data_frame_model_count;
