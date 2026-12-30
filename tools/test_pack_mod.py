@@ -96,6 +96,7 @@ def main():
               and (work / "mods8/overrosa.lib/model/ball.csm").is_file() and not (work / "mods8/test.other").exists())
         check("a mod with no need gets no library", not (mods / "overrosa.lib").exists())
 
+        check("content/lq.ini of the library is new", subprocess.run([sys.executable, "-I", str(ROOT / "library/overrosa.lib/make_lq.py"), "--check"]).returncode == 0)
         checker = ROOT / "build/hook/overrosa_pack.exe"
         if checker.is_file():
             check("the pack tool accepts the mod", run(source, work / "mods6", "--check", checker) == 0)

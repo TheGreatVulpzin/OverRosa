@@ -22,6 +22,7 @@ This file is for the people who take the host module of OverRosa into a server (
 - `action=blast` and `action=damage` have the new keys `push.vehicle` and `ragdoll_time`. `action=blast` also has `push_up.vehicle`, `falloff` and `wave_speed`. A blast needs one of `damage`, `push`, `push_up` and `ragdoll_time`.
 - With no `ragdoll_time` nothing changes in the simulation of a person. A person with it is limp for that time and stays alive: `human_is_limp` in `humans.h` takes the place of the tests of `health < 1` in the code of the body. No packet changes, because the server already sends the bones.
 - A blast with `wave_speed` runs for some ticks. A server that calls `actions_tick` needs no change.
+- `shading` of an effect has the new value `flat`. `overrosa.lib` has a second version of each explosion with the end `_lq`, in `content/lq.ini` and `texture/`.
 - `action=blast` has the new key `glass_range`, and a blast can have this key alone. The new file `src/game/blast_glass.c` breaks the glass, at most 8 panes a tick, with the usual events of the game, so a client with no OverRosa sees it too. An effect has the new keys `shake_duration` and `shake_frequency`, and `shake` goes to 4.
 - A condition has the new value `height`: the distance from self to the ground, up to 1024 m.
 - `type=effect` has the new keys `time_scale`, `condition` and `vortex`. Only a client reads them.

@@ -33,14 +33,14 @@ enum {
     ARRAY_NORMAL = 0x8075, ARRAY_COLOR = 0x8076, ARRAY_TEXCOORD = 0x8078,
     UNIFORM_PIXEL = 0, UNIFORM_LOOK = 1, UNIFORM_LIGHT_PLACE = 2, UNIFORM_LIGHT_COLOR = 3, UNIFORM_COLOR = 8, UNIFORM_DEPTH = 9,
     KIND_PICTURE = 0, KIND_MODEL = 1, KIND_PLAIN_MODEL = 2, /* the numbers that the program knows */
-    SHADOWS_MAX = 96, /* the pieces and the pictures of a frame with a shadow */
+    SHADOWS_MAX = 256, /* the pieces and the pictures of a frame with a shadow */
     BATCH = 1024
 };
 
 #define TICKS_PER_SECOND 60.0f
 #define SOFT_MIN 0.001f
 #define SHADOW_DISTANCE 128.0f /* the game stops the shadows of the wheels there */
-#define PICTURE_BODY 0.65f     /* the part of a picture that is not its soft border */
+#define PICTURE_BODY 0.65f     /* the part of a picture that is not its soft border. A picture with a flat shading has a hard edge */
 
 typedef struct Corner {
     vec3 pos;
@@ -89,7 +89,8 @@ static const char vertex_source[] =
     "  gl_Position=gl_ModelViewProjectionMatrix*gl_Vertex;\n"
     "  }\n";
 
-/* look: the shading, 1 / soft edge, 1 for the line, the kind of part. The light of a picture is the one of a ball. A light of an effect also goes a
+/* look: the shading, 1 / soft edge, 1 for the line, the kind of part. The light of a picture is the one of a ball, and with a flat shading
+ * the whole picture has one direction. A light of an effect also goes a
  * little through the smoke, so the side that faces away from it is not dark. */
 static const char fragment_source[] =
     "uniform sampler2D tex_color;\n"
@@ -109,7 +110,7 @@ static const char fragment_source[] =
     "  to=place.xyz-viewvec;\n"
     "  far=max(1.0-length(to)*place.w,0.0);\n"
     "  light=max(dot(normal,normalize(to))*0.6+0.4,0.15);\n"
-    "  if (look.x>1.5)\n"
+    "  if (look.x>1.5&&look.x<2.5)\n"
     "    light=light>0.6?1.0:0.4;\n"
     "  return color.rgb*(far*far*light);\n"
     "  }\n"
@@ -141,7 +142,7 @@ static const char fragment_source[] =
     "    lights=color.rgb*(shine(light_place[0],light_color[0],normal)+shine(light_place[1],light_color[1],normal)+\n"
     "      shine(light_place[2],light_color[2],normal)+shine(light_place[3],light_color[3],normal));\n"
     "    light=dot(normal,normalize(gl_LightSource[0].position.xyz));\n"
-    "    if (look.x<1.5)\n"
+    "    if (look.x<1.5||look.x>2.5)\n"
     "      color.rgb*=gl_LightSource[0].ambient.rgb*(light*0.125+0.875)+gl_LightSource[0].diffuse.rgb*max(light,0.0);\n"
     "    else\n"
     "      {\n"
@@ -298,7 +299,7 @@ static void add_shadow(Drawn *d, void (*add)(int model, int texture, EffectPiece
         d->size *= left;
         model_axes(d);
     } else {
-        const float side = d->size * left * PICTURE_BODY;
+        const float side = d->size * left * (d->record->shading == EFFECT_SHADE_FLAT ? 1.0f : PICTURE_BODY);
 
         model = sr_data_modellist.sprite[SPRITE_MODEL_BALL];
         memset(d->rot, 0, sizeof d->rot);
@@ -402,6 +403,31 @@ static void picture_sides(const Drawn *d, float wide, float high, vec3 *right, v
     scaleaddvectors(up, up, &x, -s * high);
 }
 
+/* The direction that a picture with a flat shading looks in for its light: away from the middle of its cloud. So a cloud of flat pictures has a
+ * light side and a dark side. */
+static vec3 flat_normal(const Drawn *d)
+{
+    const EffectPart *p = d->part;
+    vec3 out = p->out;
+
+    if (d->record->facing == EFFECT_FACE_SURFACE || d->record->facing == EFFECT_FACE_UP)
+        return d->rot[1];
+    if (d->record->vortex != 0.0f) {
+        vec3 from;
+
+        scaleaddvectors(&from, &p->ring_pos, &p->ring_out, -p->ring);
+        subtractvectors(&from, &p->pos, &from);
+        if (vectorlength(&from) > 0.0001f) {
+            normalizevector(&from, &from);
+            addvectors(&out, &out, &from);
+        }
+    }
+    if (vectorlength(&out) < 0.0001f)
+        return cl_data_audio_camera.rot[1];
+    normalizevector(&out, &out);
+    return out;
+}
+
 static void add_picture(const Drawn *d)
 {
     static const float corners[4][2] = {{-1.0f, -1.0f}, {1.0f, -1.0f}, {1.0f, 1.0f}, {-1.0f, 1.0f}};
@@ -415,6 +441,8 @@ static void add_picture(const Drawn *d)
     const float wide = largest > 0.0f ? half * part_wide / largest : half, high = largest > 0.0f ? half * part_high / largest : half;
     int frames[2], k, f;
     const float blend = frame_of(d, &frames[0], &frames[1]);
+    const int flat = e->shading == EFFECT_SHADE_FLAT;
+    const vec3 normal = flat ? flat_normal(d) : (vec3){0.0f, 0.0f, 0.0f};
     vec3 right, up, middle = d->pos;
 
     if (batch_count == BATCH || (batch_count > 0 && memcmp(&look, &batch_look, sizeof look) != 0))
@@ -437,6 +465,8 @@ static void add_picture(const Drawn *d)
         scaleaddvectors(&out, &out, &up, corners[k][1]);
         addvectors(&c->pos, &middle, &out);
         c->extra = (vec3){blend, dotproduct(&out, &view[0]) / (half + edge), dotproduct(&out, &view[1]) / (half + edge)};
+        if (flat)
+            c->extra = (vec3){blend, dotproduct(&normal, &view[0]), dotproduct(&normal, &view[1])};
         for (f = 0; f < 2; f++) {
             c->uv[f * 2] = ((float)(frames[f] % columns) + (corners[k][0] + 1.0f) * 0.5f) / (float)columns;
             /* The first row of a picture file is the last one of a texture. */

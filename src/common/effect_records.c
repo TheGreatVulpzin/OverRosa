@@ -14,7 +14,7 @@
 static const char *const shape_words[] = {"point", "box", "sphere", "disc", NULL};
 static const char *const facing_words[] = {"camera", "velocity", "surface", "up", NULL};
 static const char *const collision_words[] = {"none", "expire", "bounce", "stick", NULL};
-static const char *const shading_words[] = {"none", "smooth", "cartoon", NULL};
+static const char *const shading_words[] = {"none", "smooth", "cartoon", "flat", NULL};
 
 /* One length for the three sides, or three lengths. */
 static int read_shape_size(void *field, const char *name, const char *part, const char *value, char *why, size_t why_size)
@@ -127,7 +127,7 @@ static const ModKey own[] = {
     {"frame_rate", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(frame_rate), .min = 0.1, .max = 60, .help = "The frames in each second. With no key all of them show in one life"},
     {"frame_blend", MOD_KEY_YES_NO, MOD_UNIT_NONE, FIELD(frame_blend), .standard = "no", .help = "A frame goes over into the next one"},
     {"shading", MOD_KEY_CHOICE, MOD_UNIT_NONE, FIELD(shading), .words = shading_words,
-     .help = "The light of the world on it: none, smooth, or a few steps (cartoon). With no key a picture has none and a piece has smooth"},
+     .help = "The light of the world on it: none, smooth, a few steps (cartoon), or one light for the whole picture (flat). With no key a picture has none and a piece has smooth"},
     {"outline", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(outline), .min = 0, .max = 4, .help = "The width of a line around it"},
     {"outline_color", MOD_KEY_COLOR, MOD_UNIT_NONE, FIELD(outline_color), .standard = "0, 0, 0", .help = "The color of the line"},
     {"soft_edge", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(soft_edge), .min = 0, .max = 16, .help = "How far from a wall it starts to go away, so the wall does not cut it"},

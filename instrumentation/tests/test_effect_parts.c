@@ -265,6 +265,32 @@ static void test_shake(void)
     check("a shake keeps the camera straight", fabsf(pos.x - 1.5f) < NEAR && fabsf(rot[1].y - 1.0f) < NEAR && fabsf(rot[2].z - cosf(0.1f)) < NEAR);
 }
 
+/* A flat shading takes its light from the side of the cloud that the part is on. */
+static void test_flat(void)
+{
+    int i, outside = 1, plain = 1;
+
+    clear_record();
+    record.shape = EFFECT_SPHERE;
+    record.shape_size[0] = record.shape_size[1] = record.shape_size[2] = 4.0f;
+    record.shading = EFFECT_SHADE_FLAT;
+    for (i = 0; i < 50; i++) {
+        const EffectPart *p = &effect_parts[0];
+        vec3 from;
+
+        start(1.0f);
+        from = (vec3){p->pos.x, p->pos.y - 10.0f, p->pos.z};
+        outside = outside && from.x * p->out.x + from.y * p->out.y + from.z * p->out.z > 0.3f * vectorlength(&from);
+    }
+    check("a flat part looks away from the middle of its cloud", outside);
+    record.shading = EFFECT_SHADE_SMOOTH;
+    for (i = 0; i < 5; i++) {
+        start(1.0f);
+        plain = plain && vectorlength(&effect_parts[0].out) == 0.0f;
+    }
+    check("the other shadings do not need a direction", plain);
+}
+
 void x87_init(void);
 
 int main(void)
@@ -273,6 +299,7 @@ int main(void)
     test_time();
     test_vortex();
     test_shake();
+    test_flat();
     printf("test_effect_parts: %d checks, %d failed\n", checks, failures);
     return failures != 0;
 }

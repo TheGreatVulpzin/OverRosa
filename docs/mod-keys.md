@@ -370,7 +370,7 @@ Section 5 of `docs/mod-design.md` has the rules. These keys work with each actio
 | `color` | color, over the life | `#FFF6D0 > #FF7A1E > #3C3430`, or `1, 0.5, 0` |
 | `alpha` | 0..1, over the life | 0 shows nothing. `1 > 0` goes away slowly |
 | `glow` | yes, no | It gives light to the picture. Black then shows nothing |
-| `shading` | none, smooth, cartoon | The light of the world on it. `cartoon` has a few steps |
+| `shading` | none, smooth, cartoon, flat | The light of the world on it. `cartoon` has a few steps. `flat` gives a whole picture one light, by its side of the cloud |
 | `outline`, `outline_color` | m, color | A line around it |
 | `soft_edge` | m, 0..16 | How far from a wall it starts to go away |
 | `facing` | camera, velocity, surface, up | The direction of the part. `surface` lies flat on the ground or on a wall |

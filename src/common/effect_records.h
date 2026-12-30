@@ -60,7 +60,7 @@ typedef enum EffectShape { EFFECT_POINT, EFFECT_BOX, EFFECT_SPHERE, EFFECT_DISC 
 /* EFFECT_FACE_NONE: a piece keeps the axes that it starts with, and no key says so. */
 typedef enum EffectFacing { EFFECT_FACE_CAMERA, EFFECT_FACE_VELOCITY, EFFECT_FACE_SURFACE, EFFECT_FACE_UP, EFFECT_FACE_NONE } EffectFacing;
 typedef enum EffectCollision { EFFECT_HIT_NONE, EFFECT_HIT_EXPIRE, EFFECT_HIT_BOUNCE, EFFECT_HIT_STICK } EffectCollision;
-typedef enum EffectShading { EFFECT_SHADE_NONE, EFFECT_SHADE_SMOOTH, EFFECT_SHADE_CARTOON } EffectShading;
+typedef enum EffectShading { EFFECT_SHADE_NONE, EFFECT_SHADE_SMOOTH, EFFECT_SHADE_CARTOON, EFFECT_SHADE_FLAT } EffectShading;
 
 /* The models of the base game that a record can name. */
 #define EFFECT_MODEL_CASING "overrosa:casing"

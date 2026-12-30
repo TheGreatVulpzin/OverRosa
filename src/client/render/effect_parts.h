@@ -43,6 +43,7 @@ typedef struct EffectPart {
     vec3 pos, vel, spin;
     vec3 rot[3];
     vec3 phase; /* of the turbulence */
+    vec3 out;   /* for a flat shading: away from the middle of the shape, with some chance. With a vortex it has only the chance */
     /* An effect with a vortex: the part rolls around a point of a ring, and the speed of the part moves that point. */
     vec3 ring_pos;           /* the point */
     vec3 ring_out, ring_up;  /* from the middle of the ring to the point, and the axis of the ring */

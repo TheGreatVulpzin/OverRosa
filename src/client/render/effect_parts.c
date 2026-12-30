@@ -127,6 +127,8 @@ static vec3 shape_place(const EffectRecord *e, vec3 *away)
     return place;
 }
 
+#define FLAT_CHANCE 0.6f /* how much the light of a picture with a flat shading differs from the one next to it */
+
 /* The part stays at its place in the world from now on. */
 static void let_go(EffectPart *p)
 {
@@ -138,6 +140,7 @@ static void let_go(EffectPart *p)
     p->pos = effect_turned(p->last_rot, &p->pos);
     addvectors(&p->pos, &p->pos, &p->last_pos);
     p->spin = effect_turned(p->last_rot, &p->spin);
+    p->out = effect_turned(p->last_rot, &p->out);
     for (i = 0; i < 3; i++)
         rot[i] = effect_turned(p->last_rot, &p->rot[i]);
     memcpy(p->rot, rot, sizeof rot);
@@ -250,6 +253,13 @@ void effect_part_start(int effect, const EffectSource *source, const vec3 *point
     scaleaddvectors(&p.pos, point, &offset, p.scale);
     if (e->vortex != 0.0f)
         start_ring(&p, e, point, &offset, &away);
+    if (e->shading == EFFECT_SHADE_FLAT) {
+        const vec3 way = random_direction();
+
+        scalevector(&p.out, &way, FLAT_CHANCE);
+        if (e->vortex == 0.0f)
+            addvectors(&p.out, &p.out, &away);
+    }
     if (e->spread > 0.0f) {
         const vec3 way = random_direction();
 

@@ -63,6 +63,8 @@ Each type has a blast (`type=action`, the force and the look) and an effect (`ty
 
 A size goes in front of the name: `small_charge_blast` is a hand grenade, and `large_fuel_blast` is a tank truck.
 
+The end `_lq` (low quality) gives the same explosion with flat squares in place of models: `fuel_blast_lq`, `large_fuel_explosion_lq`. All the blasts and effects of the table have one, with the same force, colors and times.
+
 The nuclear sizes have shapes of their own, as in the films of real tests:
 
 - `nuclear_explosion` and `tiny_nuclear_explosion` burst near the ground. The stem is thick.
@@ -92,6 +94,14 @@ An effect starts all its layers. Each layer is an effect too, so a mod can use o
 | `explosion_dust`, `explosion_debris` | Dust along the ground, and pieces that fly |
 | `explosion_mark`, `explosion_streaks`, `explosion_scorch` | The burn mark |
 
+A layer with a model also has a version with the end `_lq`, such as `explosion_smoke_lq`. Do not change `content/lq.ini` by hand: `make_lq.py` writes it.
+
+| Picture | What it is |
+| --- | --- |
+| `square` | A white square |
+| `square_disc`, `square_stain` | A round shape and a stain with steps at the edge |
+| `square_bolt` | A flash of electricity with steps |
+
 | Model | Shape |
 | --- | --- |
 | `ball` | A round shape with 20 faces |
@@ -114,4 +124,4 @@ The explosions have no sound yet.
 - The library uses only keys that every mod has.
 - A new part needs a new `version` in `mod.ini`, so a mod can ask for it: `requires=overrosa.lib 1.2`.
 
-`make_files.py` makes the models from numbers.
+`make_files.py` makes the models from numbers. `make_lq.py` makes `content/lq.ini` and the pictures. Run it after a change of a layer or a blast.

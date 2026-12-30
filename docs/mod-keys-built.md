@@ -247,7 +247,7 @@ A thing that shows, sounds or flies.
 | `frames` | two whole numbers from 1 to 64: columns, rows |  | both | The texture holds more than one picture, and they show one after the other |
 | `frame_rate` | a number from 0.1 to 60 |  | both | The frames in each second. With no key all of them show in one life |
 | `frame_blend` | yes or no | no | both | A frame goes over into the next one |
-| `shading` | none, smooth or cartoon |  | both | The light of the world on it: none, smooth, or a few steps (cartoon). With no key a picture has none and a piece has smooth |
+| `shading` | none, smooth, cartoon or flat |  | both | The light of the world on it: none, smooth, a few steps (cartoon), or one light for the whole picture (flat). With no key a picture has none and a piece has smooth |
 | `outline` | a length from 0m to 4m |  | both | The width of a line around it |
 | `outline_color` | a color such as #FF8000 or 1, 0.5, 0 | 0, 0, 0 | both | The color of the line |
 | `soft_edge` | a length from 0m to 16m |  | both | How far from a wall it starts to go away, so the wall does not cut it |
