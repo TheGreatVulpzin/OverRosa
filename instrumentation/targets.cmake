@@ -202,6 +202,13 @@ target_include_directories(test_effects PRIVATE src/common)
 target_compile_options(test_effects PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(test_effects PRIVATE _CRT_SECURE_NO_WARNINGS)
 
+# The movement of the parts of the effects.
+add_executable(test_effect_parts instrumentation/tests/test_effect_parts.c src/client/render/effect_parts.c src/common/vectors.c
+    src/platform/x87_math.c ${MOD_RECORD_SOURCES} src/common/name_rules.c)
+target_include_directories(test_effect_parts PRIVATE src/include src/platform src/client src/client/native ${SV_REWRITTEN_INCLUDES})
+target_compile_options(test_effect_parts PRIVATE /W4 /WX /utf-8 /arch:IA32)
+target_compile_definitions(test_effect_parts PRIVATE _CRT_SECURE_NO_WARNINGS SR_STANDALONE SR_OS_DIRECT SR_OVERROSA_TABLES)
+
 # The body records and the body catalog (slice S5d).
 add_executable(test_body instrumentation/tests/test_body.c ${MOD_RECORD_SOURCES} src/common/name_rules.c)
 target_include_directories(test_body PRIVATE src/common)

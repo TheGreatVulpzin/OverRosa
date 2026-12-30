@@ -244,6 +244,7 @@ int createhuman(float *posp, float *rot, int player)
     hu = &humans[h];
     memset(hu, 0, sizeof *hu);
     statuses_human_created(h);
+    human_ragdoll_ticks[h] = 0;
     locations_human_created(h);
     hu->active = 1;
     hu->player_id = player;

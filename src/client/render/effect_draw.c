@@ -359,7 +359,7 @@ static float frame_of(const Drawn *d, int *now, int *next)
 {
     const EffectRecord *e = d->record;
     const int count = e->frames[0] * e->frames[1];
-    const float at = e->frame_rate > 0.0f ? (float)d->part->age * e->frame_rate / TICKS_PER_SECOND : d->life * (float)count;
+    const float at = e->frame_rate > 0.0f ? (float)d->part->age * d->part->time_scale * e->frame_rate / TICKS_PER_SECOND : d->life * (float)count;
     const float whole = floorf(at);
 
     *now = *next = 0;

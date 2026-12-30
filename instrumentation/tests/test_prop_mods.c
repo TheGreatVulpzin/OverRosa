@@ -64,6 +64,7 @@ static void write_file(const char *path, const char *text)
 
 static const char content[] =
     "[crate]\ntype=prop\nmass=30\nsize=1, 1, 1\nhealth=100\nlifetime=5s\ndamage_action=pay\ndestroy_action=pay_ten\n"
+    "[mine]\ntype=prop\nmass=30\nsize=1, 1, 1\nhealth=10\ndestroy_action=fuse\n[fuse]\ntype=action\naction=wait\ntime=3\nnext=pay_ten\n"
     "[statue]\ntype=prop\nsize=1, 2, 1\nstatic=yes\nprompt=An old statue\nuse_action=pay\nuse_distance=3\n"
     "[wall]\ntype=prop\nsize=2, 2, 0.2\nstatic=yes\n"
     "[door]\n" DOOR "open_action=pay\nclose_action=pay\n"
@@ -214,6 +215,14 @@ static void test_damage(void)
     applydamageobject(o, 60);
     ticks(1);
     check("the destroy event", sr_players[0].money == 12 && sr_objects[o].active == 0);
+    o = make("mine");
+    sr_players[0].money = 0;
+    prop_set_user(o, 0);
+    applydamageobject(o, 20);
+    ticks(2);
+    check("a wait of a destroyed thing runs", sr_players[0].money == 0 && sr_objects[o].active == 0);
+    ticks(3);
+    check("a wait goes on when its thing is destroyed", sr_players[0].money == 10);
     clear();
     o = make("statue");
     applydamageobject(o, 100000);
@@ -537,7 +546,7 @@ int main(void)
     vehicle_mods_reload();
     effect_mods_reload();
     actions_reload();
-    check("the props are there", prop_mods_catalog()->count == 12);
+    check("the props are there", prop_mods_catalog()->count == 13);
     if (failures > 0)
         return 1;
     test_types();

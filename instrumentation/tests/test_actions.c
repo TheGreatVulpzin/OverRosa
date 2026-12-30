@@ -372,6 +372,96 @@ static void test_repeat(void)
     check("the runs end, and then next", sr_humans[0].health == 30 && messages == 1);
 }
 
+/* Run the action of a bullet at x = 12, between the two players. */
+static void blast_at_12(void)
+{
+    const vec3 start = {10.0f, 5.0f, 10.0f}, speed = {0.1f, 0.0f, 0.0f}, normal = {-1.0f, 0.0f, 0.0f}, place = {12.0f, 5.0f, 10.0f};
+
+    createbullet(CONTENT_BULLET_TYPES_BASE, &start, &speed, 0);
+    actions_bullet_hit(0, EVENT_HIT_WALL, -1, PART_COUNT, &place, &normal);
+}
+
+/* A car with one corner of 1000 kg. */
+static void place_car(float x)
+{
+    Object *o = &sr_objects[0];
+
+    memset(o, 0, sizeof *o);
+    memset(&sr_particles[0], 0, sizeof sr_particles[0]);
+    o->active = 1;
+    o->type = 1;
+    o->health = 100;
+    o->num_particles = 1;
+    o->pos = sr_particles[0].pos = (vec3){x, 5.0f, 10.0f};
+    sr_particles[0].mass = 1000.0f;
+}
+
+#define BOMB "[bomb]\ntype=bullet\nmass=0.01\ndrag=0.004\ncaliber=0.008\nlength=0.03\nlifetime=8\nhit_action=boom\n[boom]\ntype=action\naction=blast\nradius=8\n"
+
+static void test_blast(void)
+{
+    load(BOMB "damage=40\nfalloff=0\n");
+    scene(-1);
+    place_human(1, 19.0f);
+    blast_at_12();
+    check("falloff=0 has the full damage up to the radius", sr_humans[0].health == 60 && sr_humans[1].health == 60);
+
+    load(BOMB "damage=100\nfalloff=2\n");
+    scene(-1);
+    place_human(0, 8.0f);
+    place_human(1, 21.0f);
+    blast_at_12();
+    check("falloff=2 has a quarter of the damage in the middle", abs(sr_humans[0].health - 75) <= 1 && sr_humans[1].health == 100);
+
+    load(BOMB "push=6m/s\npush.vehicle=3m/s\nfalloff=0\n");
+    scene(-1);
+    place_car(14.0f);
+    blast_at_12();
+    check("push.vehicle is the speed of a vehicle", fabsf(vectorlength(&sr_particles[0].vel) - 0.05f) < 0.001f);
+    check("push stays the speed of a person", fabsf(vectorlength(&sr_humans[0].bones[1].vel) - 0.1f) < 0.001f);
+
+    load(BOMB "push=6m/s\npush_up=6m/s\npush.vehicle=0\npush_up.vehicle=3m/s\nfalloff=0\n");
+    scene(-1);
+    place_car(14.0f);
+    blast_at_12();
+    check("push_up.vehicle is the speed up of a vehicle", fabsf(sr_particles[0].vel.y - 0.05f) < 0.001f && fabsf(sr_particles[0].vel.x) < 0.001f);
+    sr_objects[0].active = 0;
+
+    load(BOMB "ragdoll_time=2s\nfalloff=0\n");
+    scene(-1);
+    human_ragdoll_ticks[0] = human_ragdoll_ticks[1] = 0;
+    sr_players[1].godmode = 1;
+    blast_at_12();
+    check("ragdoll_time makes a person limp with no damage", sr_humans[0].health == 100 && human_ragdoll_ticks[0] == 120 && human_is_limp(&sr_humans[0]));
+    check("ragdoll_time does nothing to a person with godmode", human_ragdoll_ticks[1] == 0);
+    sr_humans[0].vehicle_id = 0;
+    check("a seat holds a limp person", !human_is_limp(&sr_humans[0]));
+    sr_players[1].godmode = 0;
+    human_ragdoll_ticks[0] = 0;
+
+    load(BOMB "damage=40\nfalloff=0\nwave_speed=60m/s\n");
+    scene(-1);
+    place_human(0, 11.5f);
+    place_human(1, 16.5f);
+    blast_at_12();
+    check("a wave starts at the center", sr_humans[0].health == 60 && sr_humans[1].health == 100);
+    ticks(3, 0);
+    check("a wave takes time to a thing far away", sr_humans[1].health == 100);
+    ticks(2, 0);
+    check("a wave comes to a thing one time", sr_humans[0].health == 60 && sr_humans[1].health == 60);
+    ticks(10, 0);
+    check("a wave ends at the radius", sr_humans[0].health == 60 && sr_humans[1].health == 60);
+
+    load(BOMB "damage=40\ncondition=height>3m\n");
+    scene(-1);
+    blast_at_12();
+    check("the height of a place with no ground under it", sr_humans[0].health < 100);
+    load(BOMB "damage=40\ncondition=height<3m\n");
+    scene(-1);
+    blast_at_12();
+    check("a condition on the height", sr_humans[0].health == 100);
+}
+
 static void test_bullets(void)
 {
     const vec3 start = {10.0f, 5.0f, 10.0f}, speed = {0.1f, 0.0f, 0.0f}, normal = {-1.0f, 0.0f, 0.0f};
@@ -780,6 +870,7 @@ int main(void)
     test_goods();
     test_mounts();
     test_repeat();
+    test_blast();
     test_bullets();
     test_things();
     test_chains();

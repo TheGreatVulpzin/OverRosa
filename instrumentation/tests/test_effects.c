@@ -63,6 +63,11 @@ static void test_defaults(void)
     check("effects by chance", read_text(A "random_effects=b*3, other.mod:c, overrosa:dust*2\n") == 1 &&
                                    strcmp(records[0].random_effects, "b*3,other.mod:c,overrosa:dust*2") == 0);
     check("a shake alone is an effect", read_text(A "shake=1\n") == 1 && records[0].shake_range == 32.0f);
+    check("the speed of an effect", read_text(A "texture=x\ntime_scale=0.5\n") == 1 && records[0].time_scale == 0.5f && read_text(A "texture=x\n") == 1 &&
+                                        records[0].time_scale == 1.0f);
+    check("a condition with the height", read_text(A "texture=x\ncondition=height<3m\n") == 1 && strcmp(records[0].condition, "height<3m") == 0);
+    check("a piece in a vortex goes through the world", read_text(A "model=x\nshape=disc\nshape_size=2m\nvortex=6m/s\n") == 1 &&
+                                                           records[0].collision == EFFECT_HIT_NONE && records[0].vortex > 0.09f);
     check("a light alone is an effect", read_text(A "light=0 > 2 > 0\nlight_color=#FF8000\nlight_range=20m\nlifetime=1s\n") == 1 && records[0].light.count == 3 &&
                                            records[0].light_range == 20.0f && records[0].light_color.count == 1);
     check("the range of a light", read_text(A "light=1\n") == 1 && records[0].light_range == EFFECT_LIGHT_RANGE);
@@ -91,7 +96,7 @@ static void test_refused(void)
         A "sound=x\noutline_color=#000000\n", A "sound=x\nshake_range=5\n",
         A "sound=x\nframes=2, 2\n",         A "texture=x\nframes=2\n",
         A "sound=x\nlight_range=5\n",       A "sound=x\nlight_color=#FFFFFF\n",
-        A "light=5\n",                      A "light=1\nlight_range=65\n",
+        A "light=5\n",                      A "light=1\nlight_range=4097\n",
         A "texture=x\nframes=2, 65\n",      A "texture=x\nframes=2, 2, 2\n",
         A "texture=x\nfollow=yes\ncollision=stick\n", A "texture=x\nfollow=yes\nfacing=surface\n",
         A "model=x\nsize=0 > 1\n",          A "random_effects=b*0\n",
@@ -100,6 +105,9 @@ static void test_refused(void)
         A "sound=x\nattach_point=a:b\n",    "[a b]\ntype=effect\nsound=x\n",
         A "sound\n",                        A "model=other.mod:\n",
         A "model=overrosa:car\n",             A "model=other.mod:cap.csm\n",
+        A "texture=x\ntime_scale=0\n",     A "texture=x\nvortex=1\n",
+        A "texture=x\ncondition=health<3\n", A "texture=x\ncondition=self.height<3\n",
+        A "model=x\nshape=disc\nshape_size=2\nvortex=1\ncollision=bounce\n", A "texture=x\ncondition=height<3kg\n",
         A "model=x, overrosa:car\n",          A "model=x,,y\n",
         A "model=a,b,c,d,e,f,g,h,i\n",        A "model=x, y.csm\n",
     };

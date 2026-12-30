@@ -305,7 +305,7 @@ next=heal_me
 - `cancel_events` stops the wait, and `next` does not run.
 - `end_condition=<condition>` waits for a condition in place of a time. With both, the first one ends the wait.
 - In a wait, `target` has no use. The action in `next` finds its own target when the wait ends.
-- The wait belongs to self. A grenade keeps its fuse when it flies, falls or goes to a pocket. The wait ends with the thing.
+- The wait belongs to self. A grenade keeps its fuse when it flies, falls or goes to a pocket. The wait ends with the thing. The one exception is `destroy_action`: its wait goes on at the last place of the thing, so a second blast can come later.
 - One thing runs the same wait only one time. A second press does not start a second fuse.
 - A looped `effect` of a wait ends with the wait.
 

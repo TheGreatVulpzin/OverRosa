@@ -67,10 +67,8 @@ def ball(name):
     save(name, *icosahedron())
 
 
-def puff(name, seed, lobes):
-    """A cloud with a few round lobes and 80 small faces, so it does not look like a rock."""
-    chance = random.Random(seed)
-    points, large = icosahedron()
+def split_faces(points, large):
+    """Cut each face in four. The new points go at the end of "points"."""
     middles, faces = {}, []
 
     def middle(a, b):
@@ -83,6 +81,23 @@ def puff(name, seed, lobes):
     for a, b, c in large:
         d, e, f = middle(a, b), middle(b, c), middle(c, a)
         faces += [(a, d, f), (b, e, d), (c, f, e), (d, e, f)]
+    return faces
+
+
+def sphere(name, cuts, height=1):
+    """"height" below 1 makes it flat, as a cloud that lies on the air."""
+    points, faces = icosahedron()
+    for _ in range(cuts):
+        faces = split_faces(points, faces)
+    round_points = [[x / length(point) for x in point] for point in points]
+    save(name, [[x, y * height, z] for x, y, z in round_points], faces)
+
+
+def puff(name, seed, lobes):
+    """A cloud with a few round lobes and 80 small faces, so it does not look like a rock."""
+    chance = random.Random(seed)
+    points, large = icosahedron()
+    faces = split_faces(points, large)
     bumps = []
     for _ in range(lobes):
         way = [chance.gauss(0, 1) for _ in range(3)]
@@ -109,6 +124,25 @@ def spike(name, sides, wide):
         reach = wide * (1 if k % 2 else 0.7)
         points.append([math.cos(math.tau * k / sides) * reach, math.sin(math.tau * k / sides) * reach, 0])
     save(name, points, hull(points))
+
+
+def bolt(name, seed, steps):
+    """A flash of electricity: a line with sharp corners, thick at one end. A cut through it is a triangle."""
+    chance, points, faces = random.Random(seed), [], []
+    x = y = 0
+    for i in range(steps):
+        thick = 0.05 * (1 - i / steps)
+        points += [[x + math.cos(math.tau * k / 3) * thick, y + math.sin(math.tau * k / 3) * thick, -i / steps] for k in range(3)]
+        x, y = x + chance.uniform(0.07, 0.15) * (1 if i % 2 else -1), y + chance.uniform(-0.12, 0.12)
+    points.append([x, y, -1])
+    for i in range(steps - 1):
+        here, there = i * 3, i * 3 + 3
+        for k in range(3):
+            up = (k + 1) % 3
+            faces += [(here + k, there + k, there + up), (here + k, there + up, here + up)]
+    last = (steps - 1) * 3
+    faces += [(last + k, len(points) - 1, last + (k + 1) % 3) for k in range(3)] + [(0, 1, 2)]
+    save(name, points, faces)
 
 
 def flat(name, points, faces):
@@ -167,6 +201,11 @@ def main():
     puff("puff_3", 14, 9)
     lump("slab", 5, 12, (1, 0.34, 0.8), 0.15)
     spike("spike", 5, 0.16)
+    sphere("sphere", 2)
+    sphere("oval", 2, 0.62)
+    bolt("bolt", 7, 7)
+    bolt("bolt_2", 12, 6)
+    lump("shard", 17, 7, (1, 0.14, 0.62), 0.45)
     ring("ring", 20, 0.1)
     splat("splat", 4, 26)
     streaks("streaks", 6, 22)

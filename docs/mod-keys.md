@@ -303,6 +303,10 @@ Section 5 of `docs/mod-design.md` has the rules. These keys work with each actio
 | `stun` | 0..100 | As in a bullet |
 | `push` | m/s, 0..100 | The speed that the target gets |
 | `push_up` | m/s, 0..100 | More speed straight up, for a blast |
+| `push.vehicle`, `push_up.vehicle` | m/s, 0..100 | The same for a vehicle, in place of `push` and `push_up`. The mass of the vehicle does not count |
+| `ragdoll_time` | time, up to 1 minute | How long the body of a person is limp, also with no damage |
+| `falloff` | 0..16 | How the force of a blast ends with the distance: 0 is full up to the radius, 1 is a straight line, 2 falls faster near the center |
+| `wave_speed` | m/s, 1..10000 | How fast a blast goes out. With no key it is everywhere at once |
 | `angle` | degrees, 0..360 | The width of a hit |
 | `delay` | time | The time before the hit |
 | `speed` | m/s, 0..1000 | The speed of a thing that leaves the hand |
@@ -349,6 +353,8 @@ Section 5 of `docs/mod-design.md` has the rules. These keys work with each actio
 | `attach_point` | name of a point, or 3 numbers | Where it starts |
 | `follow` | yes, no | It moves with the thing |
 | `scale` | 0.01..100 | The size of the whole effect, with its `sub_effects` |
+| `time_scale` | 0.01..100 | How fast the whole effect runs, with its `sub_effects`: 0.5 is slow motion, 2 is two times as fast |
+| `condition` | condition | The effect plays only when this is true. It has one value: `height`, the distance to the ground, such as `height<3m` |
 | `sound` | name of a sound record or of a file | What the player hears |
 | `sound_volume` | 0..4 or range | The volume |
 | `sound_pitch` | 0.25..4 or range | The pitch. `0.9..1.1` gives each sound another pitch |
@@ -359,7 +365,7 @@ Section 5 of `docs/mod-design.md` has the rules. These keys work with each actio
 | `loop` | yes, no | Runs until the source stops it |
 | `duration` | time, up to 1h | How long `rate` runs with no loop |
 | `lifetime` | time or range, up to 1h | How long each part stays |
-| `size` | m, 0..256, over the life | The largest side: `0 > 2m..3m > 0` |
+| `size` | m, 0..1024, over the life | The largest side: `0 > 2m..3m > 0` |
 | `color` | color, over the life | `#FFF6D0 > #FF7A1E > #3C3430`, or `1, 0.5, 0` |
 | `alpha` | 0..1, over the life | 0 shows nothing. `1 > 0` goes away slowly |
 | `glow` | yes, no | It gives light to the picture. Black then shows nothing |
@@ -377,6 +383,7 @@ Section 5 of `docs/mod-design.md` has the rules. These keys work with each actio
 | `gravity` | -8..8 | The pull to the ground |
 | `drag` | 0..1 | The part of the speed that the air takes in each second |
 | `turbulence` | speed | How fast moving air pushes it around |
+| `vortex` | speed | The parts roll around a ring in the shape, as in the cap of a mushroom cloud |
 | `spin` | turns each second, or range | How it turns |
 | `angle` | degrees or range | The turn at the start |
 | `collision` | none, expire, bounce, stick | What happens at a wall |

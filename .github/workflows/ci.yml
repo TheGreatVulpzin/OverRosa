@@ -135,6 +135,9 @@ jobs:
       - name: Effect records and catalog
         shell: cmd
         run: build\hook\test_effects.exe
+      - name: Movement of the parts of the effects
+        shell: cmd
+        run: build\hook\test_effect_parts.exe
       - name: Body records and catalog
         shell: cmd
         run: build\hook\test_body.exe

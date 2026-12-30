@@ -28,6 +28,7 @@ static const struct {
     [CONDITION_EMPTY] = {"empty", 0, MOD_UNIT_NONE},
     [CONDITION_FULL] = {"full", 0, MOD_UNIT_NONE},
     [CONDITION_MASS] = {"mass", 1, MOD_UNIT_MASS},
+    [CONDITION_HEIGHT] = {"height", 1, MOD_UNIT_LENGTH},
     [CONDITION_STATUS] = {"status", 0, MOD_UNIT_NONE},
     [CONDITION_MISSION_ACTIVE] = {"mission", 0, MOD_UNIT_NONE},
     [CONDITION_MISSION_COMPLETE] = {"mission", 0, MOD_UNIT_NONE},

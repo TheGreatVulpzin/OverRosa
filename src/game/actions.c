@@ -11,6 +11,7 @@
 #include "collide.h"
 #include "effect_mods.h"
 #include "events.h"
+#include "humans.h"
 #include "intersect.h"
 #include "item_mods.h"
 #include "item_containers.h"
@@ -38,6 +39,7 @@
 #define NONE (-2) /* the name is "none": the event does nothing, also when the bullet has an action for it */
 #define TASKS_MAX 512
 #define COOLDOWNS_MAX 1024
+#define WAVES_MAX 32 /* one more blast is everywhere at once */
 #define THINGS_MAX (SR_HUMAN_CAPACITY + SR_OBJECT_CAPACITY + SR_ITEM_CAPACITY)
 #define EFFECT_TARGETS_MAX 16 /* an action on many players shows its effect on the first ones */
 #define PLAYERS 256
@@ -57,6 +59,7 @@
 #define VEHICLE_ROOM 0.5f    /* the space under a new vehicle and between two of them */
 #define PROP_ROOM 0.05f
 #define GROUND_REACH 12.0f
+#define HEIGHT_MOST 1024.0f
 #define ITEM_OVER_GROUND 0.25f
 
 typedef enum ThingKind { THING_PLACE, THING_HUMAN, THING_ITEM, THING_OBJECT, THING_PLAYER } ThingKind;
@@ -78,6 +81,7 @@ typedef struct Context {
     BodyPart part;     /* of other */
     vec3 pos, dir;
     int hit;           /* 1: the place is the one of a hit, and it stays */
+    int outlives;      /* 1: self is at its end, and a wait goes on at its last place */
     int priced;        /* 1 + the action that has another price, or 0 */
     int price;
 } Context;
@@ -104,6 +108,15 @@ typedef struct Task {
     int health;        /* of the user in the last tick */
     vec3 start;
 } Task;
+
+/* A blast on its way out (the key wave_speed). */
+typedef struct Wave {
+    int used, action;
+    Context context;
+    vec3 center;
+    float front; /* how far it is */
+    unsigned char humans[SR_HUMAN_CAPACITY], objects[SR_OBJECT_CAPACITY], items[SR_ITEM_CAPACITY]; /* 1: the front was there */
+} Wave;
 
 typedef struct Cooldown {
     int action, player;
@@ -140,6 +153,7 @@ static unsigned char keeps_when_empty[SR_ITEMTYPE_CAPACITY];
 static unsigned char use_taken[SR_HUMAN_CAPACITY]; /* an action took the press of the use key */
 static Task tasks[TASKS_MAX];
 static Cooldown cooldowns[COOLDOWNS_MAX];
+static Wave waves[WAVES_MAX];
 static ItemWatch items[SR_ITEM_CAPACITY];
 static ObjectWatch objects[SR_OBJECT_CAPACITY];
 static Thing things[THINGS_MAX];
@@ -251,6 +265,7 @@ int actions_reload(void)
 
     memset(actions, 0, sizeof actions);
     memset(tasks, 0, sizeof tasks);
+    memset(waves, 0, sizeof waves);
     memset(cooldowns, 0, sizeof cooldowns);
     memset(keeps_when_empty, 0, sizeof keeps_when_empty);
     memset(use_taken, 0, sizeof use_taken);
@@ -457,6 +472,17 @@ typedef struct Asked {
     const Thing *target;
 } Asked;
 
+/* Where a thing is now. */
+static vec3 thing_place(const Thing *t)
+{
+    switch (t->kind) {
+    case THING_HUMAN: return sr_humans[t->index].pos;
+    case THING_ITEM: return sr_items[t->index].pos;
+    case THING_OBJECT: return sr_objects[t->index].pos;
+    default: return t->pos;
+    }
+}
+
 static int human_value(const Human *hu, ConditionValue value, double *out)
 {
     const InventorySlot *hand = &hu->inventory[active_hand(hu)];
@@ -504,6 +530,12 @@ static int thing_value(const Thing *t, ConditionValue value, int number, double 
 
     if (!thing_alive(t))
         return 0;
+    if (value == CONDITION_HEIGHT) {
+        const vec3 pos = thing_place(t);
+
+        *out = height_over_level(&pos, HEIGHT_MOST);
+        return t->kind != THING_PLAYER;
+    }
     if (value == CONDITION_STATUS) {
         *out = t->kind == THING_HUMAN && human_has_status(t->index, number);
         return t->kind == THING_HUMAN;
@@ -809,14 +841,15 @@ static void push_human(Human *hu, const vec3 *speed, float limit)
         push(&hu->bones[k].vel, speed, 1.0f, limit);
 }
 
-static void push_object(Object *o, const vec3 *speed, float limit)
+/* "whole": the mass does not count. */
+static void push_object(Object *o, const vec3 *speed, int whole, float limit)
 {
     float mass = 0.0f, share;
     int k;
 
     for (k = 0; k < o->num_particles; k++)
         mass += sr_particles[o->particles[k]].mass;
-    share = mass > PERSON_MASS ? PERSON_MASS / mass : 1.0f;
+    share = !whole && mass > PERSON_MASS ? PERSON_MASS / mass : 1.0f;
     for (k = 0; k < o->num_particles; k++)
         push(&sr_particles[o->particles[k]].vel, speed, share, vehicle_speed_limit(limit));
 }
@@ -849,6 +882,18 @@ static int hurt_human(const Action *a, const Context *c, int human, int damage, 
     return damage > 0 || (speed != NULL && vectorlength(speed) > 0.0f);
 }
 
+/* Make a human limp for a share of the time. Return 1 when it does something. */
+static int limp_human(int human, int ticks, float share)
+{
+    const Human *hu = &sr_humans[human];
+
+    ticks = whole_points(ticks * (double)share + 0.5);
+    if (ticks < 1 || hu->health < 1 || hu->vehicle_id != -1 || (hu->player_id != -1 && sr_players[hu->player_id].godmode != 0))
+        return 0;
+    human_ragdoll(human, ticks);
+    return 1;
+}
+
 static int part_damage(const ActionRecord *r, BodyPart part)
 {
     const int parts[PART_COUNT] = {r->damage_head, r->damage_torso, r->damage_arm, r->damage_leg, r->damage_vehicle};
@@ -860,54 +905,65 @@ static int damage(const Action *a, const Context *c, const Thing *t)
 {
     const ActionRecord *r = &a->record;
     const int is_other = t->kind == c->other.kind && t->index == c->other.index;
-    vec3 speed;
+    vec3 way, speed;
 
     /* The push goes away from the place, and into a body that a bullet hit. */
     if (c->hit && is_other) {
-        scalevector(&speed, &c->dir, -r->push);
+        scalevector(&way, &c->dir, -1.0f);
     } else {
-        subtractvectors(&speed, &t->pos, &c->pos);
-        if (vectorlength(&speed) < 0.01f)
-            speed = c->dir;
-        normalizevector(&speed, &speed);
-        scalevector(&speed, &speed, r->push);
+        subtractvectors(&way, &t->pos, &c->pos);
+        if (vectorlength(&way) < 0.01f)
+            way = c->dir;
+        normalizevector(&way, &way);
     }
+    scalevector(&speed, &way, r->push);
     if (t->kind == THING_HUMAN) {
         const BodyPart part = is_other && c->hit ? c->part : PART_COUNT;
 
-        return hurt_human(a, c, t->index, part_damage(r, part), part, &speed);
+        const int hurt = hurt_human(a, c, t->index, part_damage(r, part), part, &speed);
+
+        return limp_human(t->index, r->ragdoll_time, 1.0f) || hurt;
     }
     if (t->kind == THING_OBJECT) {
         const int points = part_damage(r, PART_VEHICLE);
         const int before = sr_objects[t->index].health;
+        const int own = r->push_vehicle != ACTION_PUSH_NOT_SET && !prop_is(sr_objects[t->index].type);
 
         prop_set_user(t->index, c->human);
         applydamageobject(t->index, points);
-        push_object(&sr_objects[t->index], &speed, a->speed_limit);
-        return sr_objects[t->index].health != before || r->push > 0.0f;
+        if (own)
+            scalevector(&speed, &way, r->push_vehicle);
+        push_object(&sr_objects[t->index], &speed, own, a->speed_limit);
+        return sr_objects[t->index].health != before || vectorlength(&speed) > 0.0f;
     }
     return 0;
 }
 
-/* The share of a blast at a place: 1 in the center and 0 at the radius. A wall gives 0. */
-static float blast_share(vec3 from, vec3 to, float radius)
+/* The share of the force of a blast at a distance: 1 in the center and 0 at the radius. "falloff" bends the line between them. */
+static float blast_force(const ActionRecord *r, float distance)
 {
-    const float distance = vectordistance(&from, &to);
+    const float left = 1.0f - distance / r->radius;
 
-    if (distance >= radius || lineintersectlevel(&from.x, &to.x, 1))
-        return 0.0f;
-    return 1.0f - distance / radius;
+    return left <= 0.0f ? 0.0f : r->falloff == 1.0f ? left : powf(left, r->falloff);
+}
+
+/* The share at a place. A wall gives 0. */
+static float blast_share(const ActionRecord *r, vec3 from, vec3 to)
+{
+    const float force = blast_force(r, vectordistance(&from, &to));
+
+    return force <= 0.0f || lineintersectlevel(&from.x, &to.x, 1) ? 0.0f : force;
 }
 
 /* The speed that a blast gives at a place: away from the center, and "push_up" more straight up. */
-static void blast_speed(vec3 *speed, const vec3 *from, const vec3 *to, const ActionRecord *r, float share)
+static void blast_speed(vec3 *speed, const vec3 *from, const vec3 *to, float push_out, float push_up)
 {
     subtractvectors(speed, to, from);
     if (vectorlength(speed) < 0.01f)
         speed->y = 1.0f;
     normalizevector(speed, speed);
-    scalevector(speed, speed, r->push * share);
-    speed->y += r->push_up * share;
+    scalevector(speed, speed, push_out);
+    speed->y += push_up;
 }
 
 /* Each part of the body has its own distance from the blast, so the body turns in the air. */
@@ -919,34 +975,41 @@ static void blast_human(Human *hu, const vec3 *from, const ActionRecord *r, floa
     if (hu->vehicle_id != -1 || (hu->player_id != -1 && sr_players[hu->player_id].godmode != 0))
         return;
     for (k = 0; k < (int)(sizeof hu->bones / sizeof hu->bones[0]); k++) {
-        const float far = vectordistance(from, &hu->bones[k].pos) / r->radius;
+        const float force = blast_force(r, vectordistance(from, &hu->bones[k].pos));
 
-        if (far >= 1.0f)
+        if (force <= 0.0f)
             continue;
-        blast_speed(&speed, from, &hu->bones[k].pos, r, 1.0f - far);
+        blast_speed(&speed, from, &hu->bones[k].pos, r->push * force, r->push_up * force);
         push(&hu->bones[k].vel, &speed, 1.0f, limit);
     }
 }
 
-/* A blast pushes on the side of a thing, and a heavy thing has a larger side. So a blast moves a car more than a hit with the same push does. Each
- * corner has its own distance, so the thing turns. */
+/* A blast pushes on the side of a thing, and a heavy thing has a larger side. So a blast moves a car more than a hit with the same push does. A vehicle
+ * with a push of its own gets that speed whole. Each corner has its own distance, so the thing turns. */
 static void blast_object(Object *o, const vec3 *from, const ActionRecord *r, float limit)
 {
-    float mass = 0.0f, share;
+    const int vehicle = !prop_is(o->type);
+    float mass = 0.0f, share, push_out = r->push, push_up = r->push_up;
     vec3 speed;
     int k;
 
     for (k = 0; k < o->num_particles; k++)
         mass += sr_particles[o->particles[k]].mass;
     share = mass > PERSON_MASS ? cbrtf(PERSON_MASS / mass) : 1.0f;
+    push_out *= share;
+    push_up *= share;
+    if (vehicle && r->push_vehicle != ACTION_PUSH_NOT_SET)
+        push_out = r->push_vehicle;
+    if (vehicle && r->push_up_vehicle != ACTION_PUSH_NOT_SET)
+        push_up = r->push_up_vehicle;
     for (k = 0; k < o->num_particles; k++) {
         Particle *p = &sr_particles[o->particles[k]];
-        const float far = vectordistance(from, &p->pos) / r->radius;
+        const float force = blast_force(r, vectordistance(from, &p->pos));
 
-        if (far >= 1.0f)
+        if (force <= 0.0f)
             continue;
-        blast_speed(&speed, from, &p->pos, r, 1.0f - far);
-        push(&p->vel, &speed, share, vehicle_speed_limit(limit));
+        blast_speed(&speed, from, &p->pos, push_out * force, push_up * force);
+        push(&p->vel, &speed, 1.0f, vehicle_speed_limit(limit));
     }
 }
 
@@ -962,38 +1025,52 @@ static vec3 nearest_corner(const Object *o, const vec3 *from)
     return best;
 }
 
-static void blast(const Action *a, const Context *c, const Thing *t)
+/* Say if the front of a wave comes to a thing now. A wave meets each thing one time: a thing that it throws away moves in front of it. */
+static int wave_meets(Wave *wave, unsigned char *met, const vec3 *pos)
 {
+    if (*met || vectordistance(&wave->center, pos) > wave->front)
+        return 0;
+    *met = 1;
+    return 1;
+}
+
+/* The things that the front of a wave comes to now. */
+static void wave_hit(Wave *wave)
+{
+    const Action *a = &actions[wave->action];
     const ActionRecord *r = &a->record;
-    vec3 center = t->pos, speed;
+    const Context *c = &wave->context;
+    const vec3 center = wave->center;
+    vec3 speed;
     float share;
     int i;
 
-    /* A thing on the ground has its center almost in the ground. */
-    center.y += SURFACE_GAP;
     for (i = 0; i < SR_HUMAN_CAPACITY; i++) {
         Human *hu = &sr_humans[i];
         float head;
 
-        if (hu->active == 0)
+        if (hu->active == 0 || !wave_meets(wave, &wave->humans[i], &hu->bones[1].pos))
             continue;
-        share = blast_share(center, hu->bones[1].pos, r->radius);
-        head = blast_share(center, hu->bones[2].pos, r->radius);
+        share = blast_share(r, center, hu->bones[1].pos);
+        head = blast_share(r, center, hu->bones[2].pos);
         if (head > share)
             share = head;
         if (share <= 0.0f)
             continue;
         hurt_human(a, c, i, whole_points(r->damage * (double)share + 0.5), PART_COUNT, NULL);
+        limp_human(i, r->ragdoll_time, share);
         blast_human(hu, &center, r, a->speed_limit);
     }
     for (i = 0; i < SR_OBJECT_CAPACITY; i++) {
         Object *o = &sr_objects[i];
         vec3 corner;
 
-        if (o->active == 0)
+        if (o->active == 0 || wave->objects[i])
             continue;
         corner = nearest_corner(o, &center);
-        share = blast_share(center, corner, r->radius);
+        if (!wave_meets(wave, &wave->objects[i], &corner))
+            continue;
+        share = blast_share(r, center, corner);
         if (share <= 0.0f)
             continue;
         prop_set_user(i, c->human);
@@ -1003,14 +1080,48 @@ static void blast(const Action *a, const Context *c, const Thing *t)
     for (i = 0; i < SR_ITEM_CAPACITY; i++) {
         Item *it = &sr_items[i];
 
-        if (!item_is_loose(it) || i == self_item(c))
+        if (!item_is_loose(it) || i == self_item(c) || !wave_meets(wave, &wave->items[i], &it->pos))
             continue;
-        share = blast_share(center, it->pos, r->radius);
+        share = blast_share(r, center, it->pos);
         if (share <= 0.0f)
             continue;
-        blast_speed(&speed, &center, &it->pos, r, share);
+        blast_speed(&speed, &center, &it->pos, r->push * share, r->push_up * share);
         push_item(it, &speed, a->speed_limit);
     }
+}
+
+/* Move the front of a wave for one tick. A blast with no wave_speed is over in the first one. */
+static void wave_tick(Wave *wave)
+{
+    const ActionRecord *r = &actions[wave->action].record;
+
+    wave->front = r->wave_speed > 0.0f ? wave->front + r->wave_speed : r->radius;
+    wave_hit(wave);
+    if (wave->front >= r->radius)
+        wave->used = 0;
+}
+
+static void blast(const Action *a, const Context *c, const Thing *t)
+{
+    static Wave instant; /* no event of a thing runs inside a blast, so there is one at a time */
+    Wave *wave = &instant;
+    int i;
+
+    for (i = 0; i < WAVES_MAX && a->record.wave_speed > 0.0f; i++)
+        if (!waves[i].used) {
+            wave = &waves[i];
+            break;
+        }
+    memset(wave, 0, sizeof *wave);
+    wave->used = 1;
+    wave->action = (int)(a - actions);
+    wave->context = *c;
+    wave->center = t->pos;
+    /* A thing on the ground has its center almost in the ground. */
+    wave->center.y += SURFACE_GAP;
+    if (wave == &instant)
+        wave->front = a->record.radius;
+    wave_tick(wave);
 }
 
 /* The place in the inventory for an item of a type: the hand that the keys use, the other hand, and then the pockets. -1 with no room. */
@@ -1775,7 +1886,9 @@ static void wait_tick(Task *task)
     Context after;
     int ended;
 
-    /* The wait ends with the thing. The wait of a bullet has only a place. */
+    /* The wait ends with the thing. The wait of a bullet or of a destroyed prop has only a place. */
+    if (c->outlives && !has_self(c))
+        c->hit = 1;
     if (!c->hit && c->self.kind != THING_PLACE && !has_self(c)) {
         show_progress(task, 0);
         task->used = 0;
@@ -1839,6 +1952,11 @@ void actions_tick(void)
         else
             wait_tick(&tasks[i]);
     }
+    for (i = 0; i < WAVES_MAX; i++)
+        if (waves[i].used) {
+            refresh(&waves[i].context);
+            wave_tick(&waves[i]);
+        }
     /* A new player can get the number of one that left. */
     for (i = 0; i < COOLDOWNS_MAX; i++)
         if (cooldowns[i].until > now && cooldowns[i].player < PLAYERS && sr_players[cooldowns[i].player].active == 0)
@@ -1994,6 +2112,7 @@ static void thing_event(const Thing *self, EntityEvent event, int action, int ef
     c.part = PART_COUNT;
     c.pos = self->pos;
     c.other = place_thing(&c.pos);
+    c.outlives = event == EVENT_DESTROY;
     refresh(&c);
     if (effect >= 0) {
         const Thing shown = self_of(&c);

@@ -18,6 +18,7 @@
 #define SR_EFFECT_RECORDS_H
 
 #include "entity_look.h"
+#include "mod_condition.h"
 #include "mod_records.h"
 
 #define EFFECT_CATALOG_MAX 1024
@@ -86,6 +87,8 @@ typedef struct EffectRecord {
     int duration;
     ModRange lifetime; /* ticks. 0: a picture has 4 ticks, and a piece or a mark stays until the table needs its place */
     float scale;       /* the size of the whole effect, with its sub_effects */
+    float time_scale;  /* how fast the whole effect runs, with its sub_effects. 0.5 is slow motion */
+    char condition[CONDITION_SIZE]; /* the effect plays only when this is true. The only name is "height" */
     /* The place, in the axes of the thing: right, up, back. */
     EffectPoint attach_point; /* where the effect starts. Not set: the point of the event */
     int shape;                         /* EffectShape: where around the point the parts start */
@@ -98,6 +101,7 @@ typedef struct EffectRecord {
     float gravity;  /* 1 is the gravity of the game */
     float drag;     /* the part of the speed that goes away in each second */
     float turbulence;
+    float vortex; /* the parts roll around a ring, up in the middle and down outside. The ring is half as wide as the shape */
     ModRange angle, spin; /* degrees, and turns in each second */
     int tumble;           /* 1: no key "spin", so a piece turns like a casing */
     int collision;        /* EffectCollision */

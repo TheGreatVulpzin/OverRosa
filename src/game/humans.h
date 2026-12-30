@@ -4,12 +4,24 @@
 
 #include <stdint.h>
 
+#include "sr_runtime.h"
 #include "sr_types.h"
 
 void humansimulation(void);
 /* The end of a search over the objects: 1024, or the place after the last object in use when that is higher. humansimulation
  * sets it in each tick. */
 extern int object_search_end;
+
+/* The ticks that the body of a living human stays limp, by the number of the human. It then moves as a dead body does, and the human gets up again at the
+ * end. The table is not in Human, whose layout is the one of the original game. */
+extern int human_ragdoll_ticks[SR_HUMAN_CAPACITY];
+/* Make a human limp. A longer time that already runs stays. */
+void human_ragdoll(int human, int ticks);
+/* Say if no muscle holds the body: the human is dead, or limp. A seat holds the body of a living human. */
+static inline int human_is_limp(const Human *human)
+{
+    return human->health < 1 || (human_ragdoll_ticks[human - sr_humans] > 0 && human->vehicle_id == -1);
+}
 
 /* human_body.c */
 void deletehuman(uint32_t human);

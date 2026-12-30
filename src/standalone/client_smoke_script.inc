@@ -1322,6 +1322,8 @@ static int script(void)
         } else if (!strcmp(step->word, "mark")) {
             strcpy(script_mark_name, step->text);
             frame_log_phase++;
+            /* The place of the part in the video of SR_SMOKE_VIDEO, to cut it out later. */
+            fprintf(stderr, "SMOKE mark %s video_frame=%ld\n", step->text, InterlockedCompareExchange(&video_frames, 0, 0));
             script_record_count = 0;
             /* A part that starts while the record is on gets a capture at its start. */
             script_record_since = script_record_every > 0 ? script_record_every : 0;

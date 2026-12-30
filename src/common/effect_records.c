@@ -8,7 +8,7 @@
 #include "mod_parts.h"
 
 #define FIELD(f) offsetof(EffectRecord, f), sizeof(((EffectRecord *)0)->f)
-#define SIZE_MAX_M 256
+#define SIZE_MAX_M 1024
 #define FRAMES_MAX 64
 
 static const char *const shape_words[] = {"point", "box", "sphere", "disc", NULL};
@@ -91,11 +91,15 @@ static const ModKey own[] = {
     {"lifetime", MOD_KEY_RANGE, MOD_UNIT_TIME, FIELD(lifetime), .min = 1, .max = EFFECT_LIFETIME_MAX,
      .help = "How long each picture or piece stays. With no key a picture has 4 ticks, and a piece or a mark on a surface stays until the game needs its place"},
     {"scale", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(scale), .min = 0.01, .max = 100, .standard = "1", .help = "The size of the whole effect, with its sub_effects"},
+    {"time_scale", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(time_scale), .min = 0.01, .max = 100, .standard = "1",
+     .help = "How fast the whole effect runs, with its sub_effects: 0.5 is slow motion, and 2 is two times as fast. A large explosion looks right when it is slow"},
+    {"condition", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(condition), .read = condition_read_key, .expected = "a condition such as height<3m",
+     .help = "The effect plays only when this is true. height is how far its place is over the ground, and the scale of the effect counts"},
     {"attach_point", MOD_KEY_CUSTOM, MOD_UNIT_LENGTH, FIELD(attach_point), .read = read_attach_point,
      .expected = "the name of a point, or three lengths: right, up, back", .help = "Where it starts: a point of the thing, or a place in its axes"},
     {"shape", MOD_KEY_CHOICE, MOD_UNIT_NONE, FIELD(shape), .words = shape_words, .standard = "point", .help = "The form that the parts start in"},
     {"shape_size", MOD_KEY_CUSTOM, MOD_UNIT_LENGTH, FIELD(shape_size), .min = 0, .max = SIZE_MAX_M, .read = read_shape_size,
-     .expected = "a length from 0m to 256m, or three of them: width, height, length", .help = "The width, the height and the length of the shape"},
+     .expected = "a length from 0m to 1024m, or three of them: width, height, length", .help = "The width, the height and the length of the shape"},
     {"follow", MOD_KEY_YES_NO, MOD_UNIT_NONE, FIELD(follow), .help = "It moves with the thing. With no key a picture does and a piece does not"},
     {"velocity", MOD_KEY_VEC3, MOD_UNIT_SPEED, FIELD(velocity), .min = -4, .max = 4, .help = "The speed at the start: right, up, back"},
     {"speed", MOD_KEY_RANGE, MOD_UNIT_SPEED, FIELD(speed), .min = -4, .max = 4, .help = "The speed away from the middle of the shape. Below 0 it goes to the middle"},
@@ -103,6 +107,8 @@ static const ModKey own[] = {
     {"gravity", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(gravity), .min = -8, .max = 8, .help = "1 is the gravity of the game. A picture has 0 with no key, and a piece has 1. Below 0 it goes up"},
     {"drag", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(drag), .min = 0, .max = 1, .help = "The part of the speed that the air takes in each second. A piece has 0.14 with no key"},
     {"turbulence", MOD_KEY_NUMBER, MOD_UNIT_SPEED, FIELD(turbulence), .min = 0, .max = 4, .help = "How fast moving air pushes it around"},
+    {"vortex", MOD_KEY_NUMBER, MOD_UNIT_SPEED, FIELD(vortex), .min = -4, .max = 4,
+     .help = "The parts roll around a ring in the shape, as in the cap of a mushroom cloud: up in the middle, out, and down on the outside. Below 0 it rolls the other way"},
     {"angle", MOD_KEY_RANGE, MOD_UNIT_ANGLE, FIELD(angle), .min = -360, .max = 360, .help = "How it is turned at the start"},
     {"spin", MOD_KEY_RANGE, MOD_UNIT_NONE, FIELD(spin), .min = -60, .max = 60, .help = "The turns in each second. With no key a piece turns like a casing"},
     {"collision", MOD_KEY_CHOICE, MOD_UNIT_NONE, FIELD(collision), .words = collision_words,
@@ -129,9 +135,9 @@ static const ModKey own[] = {
     {"light", MOD_KEY_CURVE, MOD_UNIT_NONE, FIELD(light), .min = 0, .max = 4,
      .help = "How much light it gives to the ground, the walls and the things around. The light goes through walls. An effect with this key alone is a light that nobody sees"},
     {"light_color", MOD_KEY_COLORS, MOD_UNIT_NONE, FIELD(light_color), .standard = "1, 1, 1", .help = "The color of the light over the life"},
-    {"light_range", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(light_range), .min = 0.1, .max = 64, .standard = "8", .help = "How far away the light ends"},
+    {"light_range", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(light_range), .min = 0.1, .max = 4096, .standard = "8", .help = "How far away the light ends"},
     {"shake", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(shake), .min = 0, .max = 1, .help = "How much the camera shakes near it"},
-    {"shake_range", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(shake_range), .min = 0.1, .max = 512, .standard = "32", .help = "How far away the camera still shakes"},
+    {"shake_range", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(shake_range), .min = 0.1, .max = 4096, .standard = "32", .help = "How far away the camera still shakes"},
     {"sub_effects", MOD_KEY_NAMES, MOD_UNIT_NONE, FIELD(sub_effects), .max = EFFECT_SUB_MAX, .target = MOD_TARGET_EFFECT, .help = "More effects that start with it"},
     {"random_effects", MOD_KEY_NAMES, MOD_UNIT_NONE, FIELD(random_effects), .max = EFFECT_SUB_MAX, .flags = MOD_KEY_WEIGHT, .target = MOD_TARGET_EFFECT,
      .help = "One of these effects starts with it, by chance"},
@@ -152,13 +158,29 @@ static int needs_ok(const ModSeen *seen, char *why, size_t why_size)
 {
     static const Needs needs[] = {
         {"rate", "duration"}, {"duration", "rate"}, {"shape_size", "shape"}, {"frames", "texture"}, {"frame_rate", "frames"}, {"frame_blend", "frames"},
-        {"outline_color", "outline"}, {"shake_range", "shake"}, {"light_color", "light"}, {"light_range", "light"},
+        {"outline_color", "outline"}, {"shake_range", "shake"}, {"light_color", "light"}, {"light_range", "light"}, {"vortex", "shape_size"},
     };
     int i;
 
     for (i = 0; i < MOD_COUNT(needs); i++)
         if (mod_seen(seen, needs[i].key) && !mod_seen(seen, needs[i].other)) {
             snprintf(why, why_size, "%s: requires %s", needs[i].key, needs[i].other);
+            return 0;
+        }
+    return 1;
+}
+
+/* A client plays an effect and does not know the values of the game, so a condition can ask for the place only. */
+static int condition_ok(const EffectRecord *e, char *why, size_t why_size)
+{
+    Condition condition;
+    int i;
+
+    if (!condition_read(e->condition, &condition, why, why_size))
+        return 0;
+    for (i = 0; i < condition.count; i++)
+        if (condition.terms[i].value != CONDITION_HEIGHT || condition.terms[i].who != CONDITION_USER) {
+            message_invalid(why, why_size, "condition", e->condition, "a condition with height, such as height<3m");
             return 0;
         }
     return 1;
@@ -173,7 +195,7 @@ static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
         snprintf(why, why_size, "missing key, expected sound, texture, model, light, sub_effects, random_effects or shake");
         return 0;
     }
-    if (!needs_ok(seen, why, why_size))
+    if (!needs_ok(seen, why, why_size) || !condition_ok(e, why, why_size))
         return 0;
     if (piece && mod_seen(seen, "frames")) {
         snprintf(why, why_size, "frames: cannot be used with model");
@@ -181,7 +203,11 @@ static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
     }
     /* A thing that hits the world has a place of its own. */
     if (!mod_seen(seen, "collision"))
-        e->collision = piece && !e->follow ? EFFECT_HIT_BOUNCE : EFFECT_HIT_NONE;
+        e->collision = piece && !e->follow && e->vortex == 0.0f ? EFFECT_HIT_BOUNCE : EFFECT_HIT_NONE;
+    if (e->vortex != 0.0f && e->collision != EFFECT_HIT_NONE) {
+        snprintf(why, why_size, "collision: cannot be used with vortex");
+        return 0;
+    }
     if (!mod_seen(seen, "follow"))
         e->follow = !piece && e->collision == EFFECT_HIT_NONE && e->facing != EFFECT_FACE_SURFACE;
     if (e->follow && e->collision != EFFECT_HIT_NONE) {

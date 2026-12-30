@@ -257,7 +257,7 @@ void human_calculatearmangles(int human)
 
     if (0 < count0 && sr_itemtypes[sr_items[hu->inventory[0].items[0]].type].is_gun != 0)
         has_gun = 1;
-    if (hu->health < 1) {
+    if (human_is_limp(hu)) {
         for (k = 1; k <= 8; k++) {
             const Bone *p = &hu->bones[g_body[k].parent];
             Bone *b = &hu->bones[k];

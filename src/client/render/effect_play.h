@@ -19,6 +19,7 @@ typedef struct EffectSource {
     vec3 dir;               /* pushes the particles of the game. 0 pushes nowhere */
     int count;              /* how many particles, pictures or pieces, or 0 for the number of the effect */
     float scale;            /* the size of the whole effect, or 0 for the size of the record */
+    float time_scale;       /* how fast the whole effect runs, or 0 for the speed of the record */
     int trail;              /* 1: one step of the trail of a part. An effect with a rate then gives one part and does not run on */
 } EffectSource;
 

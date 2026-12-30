@@ -23,6 +23,7 @@ typedef struct EffectLoaded {
     int sub[EFFECT_SUB_MAX], sub_count;
     int random[EFFECT_SUB_MAX], weight[EFFECT_SUB_MAX], random_count, weight_sum;
     int trail, land, end;
+    Condition condition;
     int see_through; /* 1: the world behind a part can show, or a part has a line around it, so effect_draw.c draws it after the world */
 } EffectLoaded;
 
@@ -35,12 +36,18 @@ typedef struct EffectPart {
     int piece; /* the place of its model in the list of the effect */
     unsigned order;
     float scale;
+    float time_scale; /* the part of a tick of the effect that passes in a tick of the game */
     float chance; /* the place in the ranges of the curves */
     float turn, turn_speed; /* a picture that looks at the camera or along its way: radians */
     float trail;            /* the part of the next trail effect */
     vec3 pos, vel, spin;
     vec3 rot[3];
     vec3 phase; /* of the turbulence */
+    /* An effect with a vortex: the part rolls around a point of a ring, and the speed of the part moves that point. */
+    vec3 ring_pos;           /* the point */
+    vec3 ring_out, ring_up;  /* from the middle of the ring to the point, and the axis of the ring */
+    float ring, ring_start;  /* how wide the ring is now, and at the start: the distance from its middle */
+    float roll_out, roll_up; /* from the point to the part, for the ring at the start. The roll grows with the ring */
     vec3 last_pos, last_rot[3]; /* where the thing was at the last tick */
 } EffectPart;
 

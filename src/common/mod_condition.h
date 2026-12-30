@@ -36,6 +36,7 @@ typedef enum ConditionValue {
     CONDITION_EMPTY,
     CONDITION_FULL,
     CONDITION_MASS,
+    CONDITION_HEIGHT, /* over the ground */
     CONDITION_STATUS, /* status.<name>. The term has the name */
     CONDITION_MISSION_ACTIVE, /* mission.<name>.active */
     CONDITION_MISSION_COMPLETE, /* mission.<name>.complete */

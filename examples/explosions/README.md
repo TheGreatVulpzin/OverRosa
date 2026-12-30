@@ -9,9 +9,11 @@ Two explosions in two styles. The library of OverRosa has a third one, `overrosa
 
 The mod has three barrels too: `barrel`, `cartoon_barrel` and `realistic_barrel`. Shoot one, and it explodes. It throws people, cars and items in the air.
 
+`content/types.ini` has a barrel for each type of explosion of the library, such as `fuel_barrel` and `nuclear_barrel`, and some in other sizes. `slow_barrel` shows how a mod changes a type: slow motion, no damage, and a body that is limp for five seconds.
+
 ## Use one in your mod
 
-An effect is a name. Write `requires=overrosa.lib 1.0` in your `mod.ini`, and put the name where your mod has an effect:
+An effect is a name. Write `requires=overrosa.lib 1.1` in your `mod.ini`, and put the name where your mod has an effect:
 
 ```
 [blast]
@@ -49,7 +51,14 @@ An explosion is a list of layers. `sub_effects` starts them, and `delay` lets th
 | Smoke | A later `delay`, a `velocity` that goes up, a `size` that grows and stops, and an `alpha` that ends at 0. Give all balls the same `lifetime`, and the cloud goes away as one mass. `cast_shadow=yes` puts it in the scene |
 | Dust | `shape=disc` and a high `speed`, so it runs along the ground |
 | Pieces | A `model` with `gravity`. It bounces on the ground |
+| Mushroom | `shape=sphere`, `velocity` up, and `vortex`. The parts roll around a ring, as the cap of a mushroom cloud. `speed` lets the ring grow |
 | Mark | `facing=surface` and a long `lifetime`. A light large stain, streaks, and a small dark stain in the middle |
+
+## In the air and on the ground
+
+Give each layer of the ground `condition=height<3m`. Then the same effect is right in the air too. The height counts in the size of the effect: with `scale=2` the layer shows up to 6 m.
+
+`time_scale` changes the speed of the whole effect. A large explosion looks heavy when it is slow: with `scale=4` a `time_scale` of 0.5 is good.
 
 ## The style
 

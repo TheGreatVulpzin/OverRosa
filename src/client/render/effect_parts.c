@@ -141,6 +141,26 @@ static void let_go(EffectPart *p)
     for (i = 0; i < 3; i++)
         rot[i] = effect_turned(p->last_rot, &p->rot[i]);
     memcpy(p->rot, rot, sizeof rot);
+    p->ring_pos = effect_turned(p->last_rot, &p->ring_pos);
+    addvectors(&p->ring_pos, &p->ring_pos, &p->last_pos);
+    p->ring_out = effect_turned(p->last_rot, &p->ring_out);
+    p->ring_up = effect_turned(p->last_rot, &p->ring_up);
+}
+
+/* Put a new part on its ring. "offset" is its place in the shape, and "away" gets the direction in that the ring grows. */
+static void start_ring(EffectPart *p, const EffectRecord *e, const vec3 *point, const vec3 *offset, vec3 *away)
+{
+    const float far = sqrtf(offset->x * offset->x + offset->z * offset->z), angle = effect_chance() * TURN;
+
+    p->ring_out = (vec3){cosf(angle), 0.0f, sinf(angle)};
+    if (far > 0.001f)
+        p->ring_out = (vec3){offset->x / far, 0.0f, offset->z / far};
+    p->ring_up = level_axes[1];
+    p->ring = p->ring_start = fmaxf((e->shape_size[0] + e->shape_size[2]) * 0.125f * p->scale, 0.01f);
+    p->roll_out = far * p->scale - p->ring;
+    p->roll_up = offset->y * p->scale;
+    scaleaddvectors(&p->ring_pos, point, &p->ring_out, p->ring);
+    *away = p->ring_out;
 }
 
 /* Lie flat on a surface. */
@@ -211,12 +231,16 @@ void effect_part_start(int effect, const EffectSource *source, const vec3 *point
     const EffectRecord *e = effect_record(effect);
     EffectPart p = {0};
     vec3 away, offset = shape_place(e, &away);
-    int life = (int)(by_chance(&e->lifetime) + 0.5f);
+    int life = (int)(by_chance(&e->lifetime) / (source->time_scale > 0.0f ? source->time_scale : 1.0f) + 0.5f);
 
     p.effect = effect;
     p.entity = e->follow ? source->entity : 0;
     p.index = source->index;
     p.scale = source->scale > 0.0f ? source->scale : 1.0f;
+    p.time_scale = source->time_scale > 0.0f ? source->time_scale : 1.0f;
+    /* A very fast effect still shows for one tick. */
+    if (life == 0 && e->lifetime.high > 0.0f)
+        life = 1;
     p.life = life > 0 || e->model[0] != 0 || e->facing == EFFECT_FACE_SURFACE ? life : PICTURE_LIFE;
     p.depth = source->depth;
     p.chance = effect_chance();
@@ -224,6 +248,8 @@ void effect_part_start(int effect, const EffectSource *source, const vec3 *point
         p.piece = (int)(effect_chance() * (float)effect_loaded[effect].piece_count);
     p.phase = (vec3){effect_chance() * TURN, effect_chance() * TURN, effect_chance() * TURN};
     scaleaddvectors(&p.pos, point, &offset, p.scale);
+    if (e->vortex != 0.0f)
+        start_ring(&p, e, point, &offset, &away);
     if (e->spread > 0.0f) {
         const vec3 way = random_direction();
 
@@ -289,39 +315,65 @@ static void play_at(void (*play)(int, const EffectSource *), int effect, const E
     source.strength = strength;
     source.depth = p->depth + 1;
     source.scale = p->scale;
+    source.time_scale = p->time_scale;
     source.trail = trail;
     play(effect, &source);
 }
 
 /* The air that moves around: slow waves that have another value at each place. */
-static void push(EffectPart *p, float speed)
+static void push(const EffectPart *p, vec3 *pos, float speed)
 {
-    const float t = (float)p->age / TICKS_PER_SECOND;
+    const float t = (float)p->age * p->time_scale / TICKS_PER_SECOND, wave = 1.0f / p->scale;
 
-    p->pos.x += speed * sinf(p->phase.x + t * 5.1f + p->pos.y * 1.3f);
-    p->pos.y += speed * sinf(p->phase.y + t * 4.3f + p->pos.z * 1.1f) * 0.5f;
-    p->pos.z += speed * sinf(p->phase.z + t * 5.7f + p->pos.x * 1.2f);
+    speed *= p->time_scale;
+    pos->x += speed * sinf(p->phase.x + t * 5.1f + pos->y * wave * 1.3f);
+    pos->y += speed * sinf(p->phase.y + t * 4.3f + pos->z * wave * 1.1f) * 0.5f;
+    pos->z += speed * sinf(p->phase.z + t * 5.7f + pos->x * wave * 1.2f);
+}
+
+/* Roll a part around its point of the ring, and turn a piece with the roll. A part near the point is in the core of the vortex: all of the core has one
+ * turning speed, as in a real one. */
+static void roll(EffectPart *p, const EffectRecord *e)
+{
+    const float out = p->roll_out, up = p->roll_up;
+    float grown, angle;
+    vec3 axis;
+
+    p->ring = fmaxf(p->ring + dotproduct(&p->vel, &p->ring_out) * p->time_scale, 0.01f);
+    grown = p->ring / p->ring_start;
+    angle = e->vortex * p->scale * p->time_scale / fmaxf(sqrtf(out * out + up * up) * grown, p->ring * 0.5f);
+    p->roll_out = out * cosf(angle) + up * sinf(angle);
+    p->roll_up = up * cosf(angle) - out * sinf(angle);
+    scaleaddvectors(&p->pos, &p->ring_pos, &p->ring_out, p->roll_out * grown);
+    scaleaddvectors(&p->pos, &p->pos, &p->ring_up, p->roll_up * grown);
+    if (e->facing != EFFECT_FACE_NONE)
+        return;
+    crossproduct(&axis, &p->ring_up, &p->ring_out);
+    rotateorientation(p->rot, &axis, angle);
 }
 
 /* Move a part. Return 0 when a hit on the world ends its life. */
 static int move(EffectPart *p, const EffectRecord *e, void (*play)(int, const EffectSource *))
 {
     const vec3 before = p->pos;
-    const float rate = vectorlength(&p->spin);
+    const float rate = vectorlength(&p->spin), step = p->time_scale;
+    vec3 *const pos = e->vortex != 0.0f ? &p->ring_pos : &p->pos;
     vec3 axis, normal;
     float into;
 
-    p->turn += p->turn_speed;
+    p->turn += p->turn_speed * step;
     if (rate > 0.00001f) {
         scalevector(&axis, &p->spin, 1.0f / rate);
-        rotateorientation(p->rot, &axis, rate);
+        rotateorientation(p->rot, &axis, rate * step);
     }
-    p->vel.y = (float)(p->vel.y - e->gravity * GRAVITY);
+    p->vel.y = (float)(p->vel.y - e->gravity * GRAVITY * p->scale * step);
     if (e->drag > 0.0f)
-        scalevector(&p->vel, &p->vel, powf(1.0f - e->drag, 1.0f / TICKS_PER_SECOND));
-    addvectors(&p->pos, &p->pos, &p->vel);
+        scalevector(&p->vel, &p->vel, powf(1.0f - e->drag, step / TICKS_PER_SECOND));
+    scaleaddvectors(pos, pos, &p->vel, step);
     if (e->turbulence > 0.0f)
-        push(p, e->turbulence * p->scale);
+        push(p, pos, e->turbulence * p->scale);
+    if (e->vortex != 0.0f)
+        roll(p, e);
     if (e->collision == EFFECT_HIT_NONE || !lineintersectlevel((float *)&before, (float *)&p->pos, 0))
         return 1;
     normal = g_hit.normal;
@@ -351,7 +403,7 @@ static void leave_trail(EffectPart *p, void (*play)(int, const EffectSource *))
     /* The particles of the game have no record. */
     if (trail < EFFECT_BASE_FIRST && effect_record(trail)->rate > 0.0f)
         rate = effect_record(trail)->rate;
-    for (p->trail += rate / TICKS_PER_SECOND; p->trail >= 1.0f; p->trail -= 1.0f)
+    for (p->trail += rate * p->time_scale / TICKS_PER_SECOND; p->trail >= 1.0f; p->trail -= 1.0f)
         play_at(play, trail, p, level_axes, 1.0f, 1);
 }
 

@@ -17,6 +17,17 @@ This file is for the people who take the host module of OverRosa into a server (
 
 ## Changes
 
+### The types of explosions, and the keys of a blast (2026-12-30)
+
+- `action=blast` and `action=damage` have the new keys `push.vehicle` and `ragdoll_time`. `action=blast` also has `push_up.vehicle`, `falloff` and `wave_speed`. A blast needs one of `damage`, `push`, `push_up` and `ragdoll_time`.
+- With no `ragdoll_time` nothing changes in the simulation of a person. A person with it is limp for that time and stays alive: `human_is_limp` in `humans.h` takes the place of the tests of `health < 1` in the code of the body. No packet changes, because the server already sends the bones.
+- A blast with `wave_speed` runs for some ticks. A server that calls `actions_tick` needs no change.
+- A condition has the new value `height`: the distance from self to the ground, up to 1024 m.
+- `type=effect` has the new keys `time_scale`, `condition` and `vortex`. Only a client reads them.
+- A chain of `destroy_action` goes on after an `action=wait`, at the last place of the thing. Before, the wait ended with the thing.
+- The limits are higher: `radius` goes to 1000 m, `light_range` and `shake_range` go to 4096 m, and `size`, `shape_size` and `attach_point` of an effect go to 1024 m.
+- `overrosa.lib` has the version 1.1.0, with 13 types of explosions, some of them in more sizes, and a blast for each one.
+
 ### The library of OverRosa (2026-12-30)
 
 - `mod.ini` has the new key `library=yes`. Such a mod loads only when another mod names it in `requires` or `optional`. `mod_package_order` leaves it out with no message when no mod needs it, so it is not in the catalog and not in the offer. `ModPackage`, `ModManifest` and `HostChoices` have new fields for it.

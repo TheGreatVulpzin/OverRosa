@@ -40,6 +40,14 @@
 #define OBJECTS_ORIGINAL 1024
 int object_search_end = SR_OBJECT_CAPACITY;
 
+int human_ragdoll_ticks[SR_HUMAN_CAPACITY];
+
+void human_ragdoll(int human, int ticks)
+{
+  if (ticks > human_ragdoll_ticks[human])
+    human_ragdoll_ticks[human] = ticks;
+}
+
 /* The bond modes of the joints and the muscles. In a vehicle, the bonds of the bones that do
  * not hold an item leave the solver (mode 0x100). The joint list reads the bone of the muscle
  * with the same index. A muscle is weaker below 25 health and while stun_timer runs. */
@@ -69,9 +77,13 @@ static void human_bond_modes(Human *hu, int in_vehicle, int has_item)
     }
     if (health < 1)
       b->stiffness = 0.0625f;
+    if (0 < health && human_is_limp(hu)) {
+      b->mode = 1;
+      b->stiffness = 0.0625f;
+    }
     if (in_vehicle && (has_item == 0 || 8 < hu->muscles[k].bone))
       b->mode = 0x100;
-    if (0 < health && 0 < hu->stun_timer && hu->muscles[k].bone == 1) {
+    if (0 < health && 0 < hu->stun_timer && hu->muscles[k].bone == 1 && !human_is_limp(hu)) {
       c = (float)(1.0 - (float)hu->stun_timer / 180.0);
       if (c < 0.0)
         c = 0.0f;
@@ -343,6 +355,8 @@ static int human_begin(int h, int vehicle)
   hu->stance = stance;
   if (0 < hu->stun_timer)
     hu->stun_timer = hu->stun_timer - 1;
+  if (0 < human_ragdoll_ticks[h])
+    human_ragdoll_ticks[h]--;
   hu->on_ground = 0;
   if (vehicle == -1) {
     hu->axis = hu->view_axis;
@@ -568,9 +582,9 @@ static void human_levelcontacts(Human *hu, int h)
     r = 0.125f;
     if (k == 11 || k == 14 || k == 10 || k == 13 || k == 4 || k == 7)
       r = 0.0625f;
-    if (0 < hu->health && k == 0)
+    if (!human_is_limp(hu) && k == 0)
       r = 0.25f;
-    else if (0 < hu->health && (k == 11 || k == 14 || k == 10 || k == 13))
+    else if (!human_is_limp(hu) && (k == 11 || k == 14 || k == 10 || k == 13))
       continue;
     bk = &hu->bones[k];
     if (sphereintersectlevel(&bk->pos.x, r) == 0)
@@ -811,7 +825,7 @@ static void human_onfoot(int h)
   vec3 floor_vel;
   int standing = 0;
 
-  if (0 < hu->health)
+  if (!human_is_limp(hu))
     standing = human_stand(hu, &floor_vel);
   human_levelcontacts(hu, h);
   if (standing)

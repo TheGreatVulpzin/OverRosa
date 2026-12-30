@@ -14,6 +14,7 @@
 #include "attachments.h"
 #include "audio/sound_create.h"
 #include "client.h"
+#include "collide.h"
 #include "effect_mods.h"
 #include "random.h"
 #include "render/sprite_models.h"
@@ -36,6 +37,7 @@ enum {
     MUZZLE_TICKS = 4,
     MODEL_CASING = 0,
     MODEL_DEBRIS = 1,
+    TICKS_MAX = 60 * 60 * 60 * 100,
     PARTICLES = 6 /* how many particles smoke, sparks, blood and dust have when nobody says a number */
 };
 
@@ -48,6 +50,7 @@ enum {
 #define STAIN_SCALE 4.0f
 #define FLASH_SCALE 4.0f
 #define DEBRIS_SLOWER 0.5f
+#define HEIGHT_MOST 1024.0f
 
 /* An effect that waits for its delay, or that starts parts for a time. */
 typedef struct Run {
@@ -132,6 +135,7 @@ static void load_effect(EffectLoaded *l, const EffectCatalogEntry *entry)
         measure(piece);
         l->piece_count++;
     }
+    condition_read(e->condition, &l->condition, NULL, 0);
     at = e->sub_effects;
     l->see_through = e->glow || e->shading != EFFECT_SHADE_SMOOTH || e->outline > 0.0f || e->soft_edge > 0.0f || !always_full(&e->alpha);
     while (l->sub_count < EFFECT_SUB_MAX && mod_list_next(&at, ref, sizeof ref))
@@ -322,16 +326,43 @@ static void shake_camera(const EffectRecord *e, const vec3 *place, float scale)
 
 static void play_locked(int effect, const EffectSource *source);
 
+/* A height counts in the size of the effect: an effect with a scale of 2 reaches the ground from two times as high. */
+static int get_height(const void *user, ConditionWho who, ConditionValue value, int number, double *out)
+{
+    const EffectSource *source = user;
+
+    (void)who;
+    (void)number;
+    *out = height_over_level(&source->pos, HEIGHT_MOST) / source->scale;
+    return value == CONDITION_HEIGHT;
+}
+
+/* The size and the speed of an effect, on top of the ones of the effect that started it. */
+static EffectSource scaled(const EffectSource *source, const EffectRecord *e)
+{
+    EffectSource own = *source;
+
+    own.scale = (source->scale > 0.0f ? source->scale : 1.0f) * e->scale;
+    own.time_scale = (source->time_scale > 0.0f ? source->time_scale : 1.0f) * e->time_scale;
+    return own;
+}
+
+/* The ticks of the game for the ticks of an effect. */
+static int game_ticks(float ticks, float time_scale)
+{
+    ticks /= time_scale;
+    return ticks < (float)TICKS_MAX ? (int)(ticks + 0.5f) : TICKS_MAX;
+}
+
 /* Start an effect whose delay is over. */
 static void start_effect(int effect, const EffectSource *source)
 {
     const EffectRecord *e = effect_record(effect);
     const EffectLoaded *l = &effect_loaded[effect];
-    EffectSource own = *source, next;
+    EffectSource own = scaled(source, e), next;
     vec3 point, place;
     int i, pick;
 
-    own.scale = (source->scale > 0.0f ? source->scale : 1.0f) * e->scale;
     point = start_point(&own, &e->attach_point);
     place = effect_turned(source->rot, &point);
     addvectors(&place, &place, &source->pos);
@@ -340,7 +371,7 @@ static void start_effect(int effect, const EffectSource *source)
     shake_camera(e, &place, own.scale);
     start_parts(effect, &own, source->count > 0 ? source->count : e->count);
     if (e->rate > 0.0f)
-        add_run(effect, &own, 0, e->duration);
+        add_run(effect, &own, 0, game_ticks((float)e->duration, own.time_scale));
     next = own;
     next.depth++;
     /* Each effect of the list has a count of its own. */
@@ -357,6 +388,7 @@ static void start_effect(int effect, const EffectSource *source)
 
 static void play_locked(int effect, const EffectSource *source)
 {
+    EffectSource own;
     int wait;
 
     if (effect < 0 || source->depth >= CHAIN_MAX || plays_left <= 0)
@@ -367,14 +399,14 @@ static void play_locked(int effect, const EffectSource *source)
             play_base(effect - EFFECT_BASE_FIRST, source);
         return;
     }
+    own = scaled(source, effect_record(effect));
+    if (effect_loaded[effect].condition.count > 0 && !condition_true(&effect_loaded[effect].condition, get_height, &own))
+        return;
     if (source->trail && effect_record(effect)->rate > 0.0f) {
-        EffectSource own = *source;
-
-        own.scale *= effect_record(effect)->scale;
         start_parts(effect, &own, 1);
         return;
     }
-    wait = (int)(mod_range_at(&effect_record(effect)->delay, effect_chance()) + 0.5f);
+    wait = game_ticks(mod_range_at(&effect_record(effect)->delay, effect_chance()), own.time_scale);
     if (wait > 0)
         add_run(effect, source, wait, 0);
     else
@@ -407,7 +439,7 @@ static void tick_runs(void)
                 stays = 0;
             }
         } else {
-            run.due += effect_record(run.effect)->rate / 60.0f;
+            run.due += effect_record(run.effect)->rate / 60.0f * run.source.time_scale;
             start_parts(run.effect, &run.source, (int)run.due);
             run.due -= floorf(run.due);
             stays = --run.left > 0;

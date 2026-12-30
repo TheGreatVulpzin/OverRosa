@@ -220,9 +220,11 @@ A thing that shows, sounds or flies.
 | `duration` | a time from 17ms to 3600s |  | both | How long the rate runs |
 | `lifetime` | a time from 17ms to 3600s, or low..high |  | both | How long each picture or piece stays. With no key a picture has 4 ticks, and a piece or a mark on a surface stays until the game needs its place |
 | `scale` | a number from 0.01 to 100 | 1 | both | The size of the whole effect, with its sub_effects |
+| `time_scale` | a number from 0.01 to 100 | 1 | both | How fast the whole effect runs, with its sub_effects: 0.5 is slow motion, and 2 is two times as fast. A large explosion looks right when it is slow |
+| `condition` | a condition such as height&lt;3m |  | both | The effect plays only when this is true. height is how far its place is over the ground, and the scale of the effect counts |
 | `attach_point` | the name of a point, or three lengths: right, up, back |  | both | Where it starts: a point of the thing, or a place in its axes |
 | `shape` | point, box, sphere or disc | point | both | The form that the parts start in |
-| `shape_size` | a length from 0m to 256m, or three of them: width, height, length |  | both | The width, the height and the length of the shape |
+| `shape_size` | a length from 0m to 1024m, or three of them: width, height, length |  | both | The width, the height and the length of the shape |
 | `follow` | yes or no |  | both | It moves with the thing. With no key a picture does and a piece does not |
 | `velocity` | three numbers x, y, z from -240m/s to 240m/s |  | both | The speed at the start: right, up, back |
 | `speed` | a speed from -240m/s to 240m/s, or low..high |  | both | The speed away from the middle of the shape. Below 0 it goes to the middle |
@@ -230,12 +232,13 @@ A thing that shows, sounds or flies.
 | `gravity` | a number from -8 to 8 |  | both | 1 is the gravity of the game. A picture has 0 with no key, and a piece has 1. Below 0 it goes up |
 | `drag` | a number from 0 to 1 |  | both | The part of the speed that the air takes in each second. A piece has 0.14 with no key |
 | `turbulence` | a speed from 0m/s to 240m/s |  | both | How fast moving air pushes it around |
+| `vortex` | a speed from -240m/s to 240m/s |  | both | The parts roll around a ring in the shape, as in the cap of a mushroom cloud: up in the middle, out, and down on the outside. Below 0 it rolls the other way |
 | `angle` | an angle from -360deg to 360deg, or low..high |  | both | How it is turned at the start |
 | `spin` | a number from -60 to 60, or low..high |  | both | The turns in each second. With no key a piece turns like a casing |
 | `collision` | none, expire, bounce or stick |  | both | What it does when it hits the world. With no key a picture goes through (none) and a piece has bounce |
 | `bounce` | a number from 0 to 1 | 0.375 | both | The part of the speed that comes back from a surface |
 | `friction` | a number from 0 to 1 | 0.7 | both | How a surface slows it |
-| `size` | a length from 0m to 256m, low..high, or 2 to 8 of them with > between them | 0.25 | both | The largest side. With no key a piece has the size of its model |
+| `size` | a length from 0m to 1024m, low..high, or 2 to 8 of them with > between them | 0.25 | both | The largest side. With no key a piece has the size of its model |
 | `color` | a color such as #FF8000 or 1, 0.5, 0, or 2 to 8 of them with > between them | 1, 1, 1 | both | The color over the life |
 | `alpha` | a number from 0 to 1, low..high, or 2 to 8 of them with > between them | 1 | both | 0 shows nothing, and 1 hides what is behind. 1 > 0 goes away slowly |
 | `glow` | yes or no |  | both | Its light adds to the scene. Black then shows nothing. With no key a picture has it and a piece does not |
@@ -251,9 +254,9 @@ A thing that shows, sounds or flies.
 | `cast_shadow` | yes or no | no | both | It has a shadow in the sun. A picture has the shadow of a ball |
 | `light` | a number from 0 to 4, low..high, or 2 to 8 of them with > between them |  | both | How much light it gives to the ground, the walls and the things around. The light goes through walls. An effect with this key alone is a light that nobody sees |
 | `light_color` | a color such as #FF8000 or 1, 0.5, 0, or 2 to 8 of them with > between them | 1, 1, 1 | both | The color of the light over the life |
-| `light_range` | a length from 0.1m to 64m | 8 | both | How far away the light ends |
+| `light_range` | a length from 0.1m to 4096m | 8 | both | How far away the light ends |
 | `shake` | a number from 0 to 1 |  | both | How much the camera shakes near it |
-| `shake_range` | a length from 0.1m to 512m | 32 | both | How far away the camera still shakes |
+| `shake_range` | a length from 0.1m to 4096m | 32 | both | How far away the camera still shakes |
 | `sub_effects` | 1 to 8 effect names with commas between them, or none |  | both | More effects that start with it |
 | `random_effects` | 1 to 8 effect names with commas between them, each with a weight such as name*3 or with no weight, or none |  | both | One of these effects starts with it, by chance |
 | `trail_effect` | effect name, mod:name, overrosa:name or none |  | both | The effect that each picture or piece leaves on its way. The rate of that effect says how often, and it is 20 with no key |
@@ -282,7 +285,7 @@ Something that happens in the game.
 | `fail_action` | action name, mod:name, overrosa:name or none |  | server | The action that runs when it fails |
 | `fail_effect` | effect name, mod:name, overrosa:name or none |  | server | What the players see and hear when it fails |
 | `range` | a length from 0m to 100m (open) | 3m | server | How far target=aim reaches |
-| `radius` | a length from 0.5m to 100m (open) | 5m | server | How far target=nearby and a blast reach |
+| `radius` | a length from 0.5m to 1000m (open) | 5m | server | How far target=nearby and a blast reach |
 | `amount` | a whole number from -1000000 to 1000000 |  | server | Health, money, uses or progress. A refill with no key fills the item, and a progress with no key is 1 |
 | `stop_bleeding` | yes or no | no | server | A heal also ends the bleeding |
 | `revive` | yes or no | no | server | A heal also works on a player with no health left |
@@ -296,6 +299,11 @@ Something that happens in the game.
 | `stun` | a number from 0 to 100 (open) |  | server | How long the target loses its balance: ticks for each point of damage |
 | `push` | a speed from 0m/s to 100m/s (open) |  | server | The speed that a person gets, away from the place. A heavier thing gets less |
 | `push_up` | a speed from 0m/s to 100m/s (open) |  | server | More speed straight up, so a blast throws things in the air |
+| `push.vehicle` | a speed from 0m/s to 100m/s (open) |  | server | The speed that a vehicle gets, in place of push. Its mass does not count |
+| `push_up.vehicle` | a speed from 0m/s to 100m/s (open) |  | server | The speed straight up that a vehicle gets, in place of push_up. Its mass does not count |
+| `ragdoll_time` | a time from 0s to 60s |  | server | How long the body of a person is limp, also with no damage. In a blast it is the time in the center |
+| `falloff` | a number from 0 to 16 | 1 | server | How the force of a blast ends with the distance: 0 is full up to the radius, 1 is a straight line, 2 falls faster near the center |
+| `wave_speed` | a speed from 1m/s to 10000m/s |  | server | How fast a blast goes out, so it comes later to a thing far away. With no key it is everywhere at once |
 | `entity` | entity name, mod:name, overrosa:name or none |  | server | The item, the vehicle or the prop that it makes, gives, takes or removes |
 | `count` | a whole number from 1 to 100 | 1 | server | How many |
 | `speed` | a speed from 0m/s to 1000m/s (open) |  | server | The speed of a thing that it launches |

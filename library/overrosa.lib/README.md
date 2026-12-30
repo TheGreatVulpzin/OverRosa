@@ -7,36 +7,77 @@ This mod has parts that other mods use. It comes with the server, the client and
 1. Write the need in your `mod.ini`:
 
    ```
-   requires=overrosa.lib 1.0
+   requires=overrosa.lib 1.1
    ```
 
 2. Write a name of the library where your mod has a name:
 
    ```
-   [blast]
-   type=action
-   action=blast
-   radius=9m
-   damage=150
-   push=13m/s
-   push_up=9m/s
-   effect=overrosa.lib:explosion
+   [barrel]
+   type=prop
+   destroy_action=overrosa.lib:fuel_blast
    ```
 
 `tools/pack_mod.py` puts the library in your mods folder when it is not there.
 
-To change a part, take it as a parent in your mod:
+To change a part, take it as a parent in your mod. Write only the keys that are different:
 
 ```
-[big_explosion]
+[my_blast]
+type=action
+parent=overrosa.lib:fuel_blast
+effect=my_explosion
+damage=0
+push *= 2
+ragdoll_time=4s
+
+[my_explosion]
 type=effect
-parent=overrosa.lib:explosion
+parent=overrosa.lib:fuel_explosion
 scale=2
+time_scale=0.7
 ```
 
-## What it has
+An explosion in the air needs nothing more. The layers of the ground stay away when the place is more than 3 m up. A bullet with `lifetime=1.5s` and `expire_action=overrosa.lib:charge_blast` explodes in the air.
 
-The effect `explosion` starts all its layers. Each layer is an effect too, so a mod can use one of them alone.
+## The types of explosions
+
+Each type has a blast (`type=action`, the force and the look) and an effect (`type=effect`, only the look).
+
+| Blast | Effect | What it looks like | Sizes |
+| --- | --- | --- | --- |
+| `explosion_blast` | `explosion` | The usual explosion of a game | |
+| `gunpowder_blast` | `gunpowder_explosion` | A short flash, and much pale smoke that stays low | `tiny_`, `small_`, `large_` |
+| `fuel_blast` | `fuel_explosion` | A slow ball of orange fire that rises and rolls, black smoke, flames on the ground | `small_`, `large_` |
+| `gas_blast` | `gas_explosion` | Fast and bright, with almost no smoke | `small_`, `large_` |
+| `charge_blast` | `charge_explosion` | One bright moment, gray dust in jets, and many pieces | `small_`, `large_` |
+| `pressure_blast` | `pressure_explosion` | White steam and metal, with no fire | `small_`, `large_` |
+| `electric_blast` | `electric_explosion` | Blue light that shakes, sparks and thin smoke | `small_` |
+| `dust_blast` | `dust_explosion` | A small burst, and then the cloud of dust burns in waves | `large_` |
+| `buried_blast` | `buried_explosion` | The earth goes up as a cone and falls down | `small_`, `large_` |
+| `fire_blast` | `fire_burst` | No force, and flames that stay on the ground | |
+| `flash_blast` | `flash_burst` | Only strong light and a little smoke | |
+| `massive_blast` | `massive_explosion` | 10 000 tons of TNT: a ring of dust, a white cloud, and a dark mushroom | |
+| `nuclear_blast` | `nuclear_explosion` | A white ball that rises, rolls and gets cold from the top, with a stem of dust. It is 1000 m high | `tiny_` (40 m), `small_` (400 m), `large_` (2400 m), `airburst_` (1000 m) |
+| `underwater_blast` | `underwater_explosion` | A dome of water, a white cloud, a column that falls, and a ring of mist | |
+
+A size goes in front of the name: `small_charge_blast` is a hand grenade, and `large_fuel_blast` is a tank truck.
+
+The nuclear sizes have shapes of their own, as in the films of real tests:
+
+- `nuclear_explosion` and `tiny_nuclear_explosion` burst near the ground. The stem is thick.
+- `small_nuclear_explosion` bursts low in the air. It has a neck with a skirt of fire under the cap.
+- `airburst_nuclear_explosion` bursts high in the air. The stem is thin, starts alone on the ground and reaches the cap later.
+- `large_nuclear_explosion` has rings of white cloud around the stem.
+
+A mod can mix the layers in `sub_effects`. For example, `nuclear_neck` gives any of them the skirt.
+
+- The flames of `fuel_explosion` and `fire_burst` are only the look. They do not hurt after the first moment.
+- The underwater one is for the surface of water. The game has no water yet.
+
+## The layers and the models
+
+An effect starts all its layers. Each layer is an effect too, so a mod can use one of them alone. These are the layers of `explosion`. The other types are in `content/types.ini` and `content/giants.ini`.
 
 | Effect | What it is |
 | --- | --- |
@@ -55,17 +96,20 @@ The effect `explosion` starts all its layers. Each layer is an effect too, so a 
 | `chunk`, `chunk_2`, `chunk_3` | Uneven pieces for fire |
 | `puff`, `puff_2`, `puff_3` | Uneven round shapes for smoke |
 | `spike` | A thin point, long on the axis z |
+| `bolt`, `bolt_2` | A flash of electricity, long on the axis z |
+| `sphere`, `oval` | A round shape with 320 faces, for a ball of light. The `oval` is less high |
+| `shard` | A thin piece of metal or glass |
 | `slab` | A flat piece for dust |
 | `ring` | A flat ring |
 | `splat`, `streaks` | Flat shapes for a mark on the ground |
 
-The explosion has no sound yet.
+The explosions have no sound yet.
 
 ## Rules for a change
 
 - Only a part that more than one mod uses goes in.
 - A name that was in a release never goes away, and it keeps its meaning.
 - The library uses only keys that every mod has.
-- A new part needs a new `version` in `mod.ini`, so a mod can ask for it: `requires=overrosa.lib 1.1`.
+- A new part needs a new `version` in `mod.ini`, so a mod can ask for it: `requires=overrosa.lib 1.2`.
 
 `make_files.py` makes the models from numbers.

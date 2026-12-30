@@ -1,0 +1,221 @@
+# The types of explosions of overrosa.lib in the Demo, each from a barrel of examples/explosions with a car and two people.
+# The captures NAME_* show the first moments, one for every 10 frames. NAME_late_* show the rest. The giants come last, over the city.
+# Build the mod first, turn it on, and run:
+#   python -I tools/pack_mod.py examples/explosions work/boom_files/overrosa/mods --smooth --force
+#   write the line demo.explosions in work/boom_files/overrosa/mods/active.txt
+#   python -I tools/smoke_script.py tools/smoke/explosion_types.txt --game work/orig_game --files work/boom_files
+
+click Demo
+wait 60
+teleport 0 0 -10
+wait 40
+keys 1 4
+look 180 0
+wait 100
+place overrosa:town 13.5 5 0 90
+look -168 0
+wait 3
+spawn_human 11 1.0
+look 169 0
+wait 3
+spawn_human 15 1.0
+look 180 0
+wait 40
+place demo.explosions:gunpowder_barrel 13 0 0 0
+wait 20
+destroy
+keys none 40 gunpowder 10
+keys none 360 gunpowder_late 45
+cleanup
+wait 60
+place overrosa:town 13.5 5 0 90
+look -168 0
+wait 3
+spawn_human 11 1.0
+look 169 0
+wait 3
+spawn_human 15 1.0
+look 180 0
+wait 40
+place demo.explosions:fuel_barrel 13 0 0 0
+wait 20
+destroy
+keys none 40 fuel 10
+keys none 360 fuel_late 45
+cleanup
+wait 60
+place overrosa:town 13.5 5 0 90
+look -168 0
+wait 3
+spawn_human 11 1.0
+look 169 0
+wait 3
+spawn_human 15 1.0
+look 180 0
+wait 40
+place demo.explosions:gas_barrel 13 0 0 0
+wait 20
+destroy
+keys none 40 gas 10
+keys none 360 gas_late 45
+cleanup
+wait 60
+place overrosa:town 13.5 5 0 90
+look -168 0
+wait 3
+spawn_human 11 1.0
+look 169 0
+wait 3
+spawn_human 15 1.0
+look 180 0
+wait 40
+place demo.explosions:charge_barrel 13 0 0 0
+wait 20
+destroy
+keys none 40 charge 10
+keys none 360 charge_late 45
+cleanup
+wait 60
+place overrosa:town 13.5 5 0 90
+look -168 0
+wait 3
+spawn_human 11 1.0
+look 169 0
+wait 3
+spawn_human 15 1.0
+look 180 0
+wait 40
+place demo.explosions:pressure_barrel 13 0 0 0
+wait 20
+destroy
+keys none 40 pressure 10
+keys none 360 pressure_late 45
+cleanup
+wait 60
+place overrosa:town 13.5 5 0 90
+look -168 0
+wait 3
+spawn_human 11 1.0
+look 169 0
+wait 3
+spawn_human 15 1.0
+look 180 0
+wait 40
+place demo.explosions:electric_barrel 13 0 0 0
+wait 20
+destroy
+keys none 40 electric 10
+keys none 360 electric_late 45
+cleanup
+wait 60
+place overrosa:town 13.5 5 0 90
+look -168 0
+wait 3
+spawn_human 11 1.0
+look 169 0
+wait 3
+spawn_human 15 1.0
+look 180 0
+wait 40
+place demo.explosions:dust_barrel 13 0 0 0
+wait 20
+destroy
+keys none 40 dust 10
+keys none 360 dust_late 45
+cleanup
+wait 60
+place overrosa:town 13.5 5 0 90
+look -168 0
+wait 3
+spawn_human 11 1.0
+look 169 0
+wait 3
+spawn_human 15 1.0
+look 180 0
+wait 40
+place demo.explosions:buried_barrel 13 0 0 0
+wait 20
+destroy
+keys none 40 buried 10
+keys none 360 buried_late 45
+cleanup
+wait 60
+place overrosa:town 13.5 5 0 90
+look -168 0
+wait 3
+spawn_human 11 1.0
+look 169 0
+wait 3
+spawn_human 15 1.0
+look 180 0
+wait 40
+place demo.explosions:fire_barrel 13 0 0 0
+wait 20
+destroy
+keys none 40 fire 10
+keys none 360 fire_late 45
+cleanup
+wait 60
+place overrosa:town 13.5 5 0 90
+look -168 0
+wait 3
+spawn_human 11 1.0
+look 169 0
+wait 3
+spawn_human 15 1.0
+look 180 0
+wait 40
+place demo.explosions:flash_barrel 13 0 0 0
+wait 20
+destroy
+keys none 40 flash 10
+keys none 360 flash_late 45
+cleanup
+wait 60
+look 0 0
+wait 60
+freecam sky 0 -8 90
+wait 20
+effect overrosa.lib:massive_explosion 800 -190 0
+mark massive
+record start 12
+wait 96
+record stop
+record start 90
+wait 1440
+record stop
+wait 700
+freecam sky 0 -5 90
+wait 20
+effect overrosa.lib:small_nuclear_explosion 560 -140 0
+mark small_nuclear
+record start 12
+wait 96
+record stop
+record start 120
+wait 1920
+record stop
+wait 700
+freecam sky 0 -5 90
+wait 20
+effect overrosa.lib:nuclear_explosion 1900 -240 0
+mark nuclear
+record start 18
+wait 144
+record stop
+record start 150
+wait 2400
+record stop
+wait 700
+freecam sky 0 -8 90
+wait 20
+effect overrosa.lib:underwater_explosion 760 -190 0
+mark underwater
+record start 14
+wait 112
+record stop
+record start 80
+wait 1200
+record stop
+wait 700
+leave
