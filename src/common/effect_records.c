@@ -136,8 +136,12 @@ static const ModKey own[] = {
      .help = "How much light it gives to the ground, the walls and the things around. The light goes through walls. An effect with this key alone is a light that nobody sees"},
     {"light_color", MOD_KEY_COLORS, MOD_UNIT_NONE, FIELD(light_color), .standard = "1, 1, 1", .help = "The color of the light over the life"},
     {"light_range", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(light_range), .min = 0.1, .max = 4096, .standard = "8", .help = "How far away the light ends"},
-    {"shake", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(shake), .min = 0, .max = 1, .help = "How much the camera shakes near it"},
+    {"shake", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(shake), .min = 0, .max = 4, .help = "How much the camera shakes near it. 1 is strong, and above 1 is too much on purpose"},
     {"shake_range", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(shake_range), .min = 0.1, .max = 4096, .standard = "32", .help = "How far away the camera still shakes"},
+    {"shake_duration", MOD_KEY_TIME, MOD_UNIT_TIME, FIELD(shake_duration), .min = 1, .max = EFFECT_LIFETIME_MAX, .standard = "0.5s",
+     .help = "How long the camera shakes. The shake gets weaker until the end"},
+    {"shake_frequency", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(shake_frequency), .min = 0.1, .max = 60, .standard = "20",
+     .help = "How many times in a second the camera changes its direction. A low number is slow and heavy, and a high number is hard and fast"},
     {"sub_effects", MOD_KEY_NAMES, MOD_UNIT_NONE, FIELD(sub_effects), .max = EFFECT_SUB_MAX, .target = MOD_TARGET_EFFECT, .help = "More effects that start with it"},
     {"random_effects", MOD_KEY_NAMES, MOD_UNIT_NONE, FIELD(random_effects), .max = EFFECT_SUB_MAX, .flags = MOD_KEY_WEIGHT, .target = MOD_TARGET_EFFECT,
      .help = "One of these effects starts with it, by chance"},
@@ -158,7 +162,7 @@ static int needs_ok(const ModSeen *seen, char *why, size_t why_size)
 {
     static const Needs needs[] = {
         {"rate", "duration"}, {"duration", "rate"}, {"shape_size", "shape"}, {"frames", "texture"}, {"frame_rate", "frames"}, {"frame_blend", "frames"},
-        {"outline_color", "outline"}, {"shake_range", "shake"}, {"light_color", "light"}, {"light_range", "light"}, {"vortex", "shape_size"},
+        {"outline_color", "outline"}, {"shake_range", "shake"}, {"shake_duration", "shake"}, {"shake_frequency", "shake"}, {"light_color", "light"}, {"light_range", "light"}, {"vortex", "shape_size"},
     };
     int i;
 

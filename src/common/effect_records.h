@@ -125,6 +125,8 @@ typedef struct EffectRecord {
     float light_range; /* where the light ends */
     /* The camera. */
     float shake, shake_range;
+    int shake_duration;    /* ticks */
+    float shake_frequency; /* changes of the direction in a second */
     /* Other effects. */
     char sub_effects[EFFECT_SUB_SIZE];    /* a list of names */
     char random_effects[EFFECT_SUB_SIZE]; /* a list of names with their weights */

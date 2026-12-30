@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "client.h"
+#include "render/camera_shake.h"
 #include "render/effect_parts.h"
 #include "sr_runtime.h"
 #include "vectors.h"
@@ -209,6 +210,61 @@ static void test_vortex(void)
     check("a piece turns out with the roll", dotproduct(&effect_parts[0].rot[1], &effect_parts[0].ring_out) > 0.0f);
 }
 
+/* The largest move and turn in a time, in steps of 1/60 s. */
+static void most(double from, double to, float *move, float *turn, float *step)
+{
+    CameraShake last = {0};
+    double at;
+
+    *move = *turn = *step = 0.0f;
+    for (at = from; at < to; at += 1.0 / 60.0) {
+        CameraShake now = {0};
+
+        camera_shake_now(&now, at);
+        *move = fmaxf(*move, fabsf(now.move.x));
+        *turn = fmaxf(*turn, fabsf(now.pitch));
+        if (at > from)
+            *step = fmaxf(*step, fabsf(now.pitch - last.pitch));
+        last = now;
+    }
+}
+
+static void test_shake(void)
+{
+    float move, turn, step, move2, turn2, step2;
+    CameraShake shake = {0};
+    vec3 pos = {1.0f, 2.0f, 3.0f}, rot[3] = {{1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}};
+
+    camera_shake_clear();
+    check("no shake", !camera_shake_now(&shake, 5.0));
+    camera_shake_start(5.0, 1.0f, 2.0, 10.0f);
+    most(5.0, 5.5, &move, &turn, &step);
+    most(6.5, 7.0, &move2, &turn2, &step2);
+    check("a shake moves and turns the camera", move > 0.02f && move <= 0.1f && turn > 0.01f && turn <= 0.035f);
+    check("a shake gets weaker", move2 < move * 0.2f && turn2 < turn * 0.2f);
+    check("a shake ends", !camera_shake_now(&shake, 7.01));
+    camera_shake_clear();
+    camera_shake_start(5.0, 1.0f, 2.0, 2.0f);
+    most(5.0, 6.0, &move2, &turn2, &step2);
+    check("a low frequency is slow", step2 < step * 0.5f);
+    camera_shake_clear();
+    camera_shake_start(5.0, 4.0f, 2.0, 10.0f);
+    most(5.0, 5.5, &move2, &turn2, &step2);
+    check("a strength of 4 is 4 times as much", fabsf(turn2 - turn * 4.0f) < NEAR);
+    {
+        int i;
+
+        for (i = 0; i < 20; i++)
+            camera_shake_start(5.0, 4.0f, 2.0, 10.0f);
+    }
+    most(5.0, 5.5, &move, &turn, &step);
+    check("many shakes are not more than the most", turn <= 0.035f * 4.0f + NEAR);
+    camera_shake_clear();
+    shake = (CameraShake){{0.5f, 0.0f, 0.0f}, 0.0f, 0.1f, 0.0f};
+    camera_shake_apply(&shake, &pos, rot);
+    check("a shake keeps the camera straight", fabsf(pos.x - 1.5f) < NEAR && fabsf(rot[1].y - 1.0f) < NEAR && fabsf(rot[2].z - cosf(0.1f)) < NEAR);
+}
+
 void x87_init(void);
 
 int main(void)
@@ -216,6 +272,7 @@ int main(void)
     x87_init();
     test_time();
     test_vortex();
+    test_shake();
     printf("test_effect_parts: %d checks, %d failed\n", checks, failures);
     return failures != 0;
 }

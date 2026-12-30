@@ -12,7 +12,7 @@
 #include "vectors.h"
 #include "setup/world_lock.h"
 
-enum { SPRITE_LIMIT = 0x4000, LIFE_FOREVER = 0xffff, SPARK_LIFE = 0x3c, TRACE_LIFE = 3 };
+enum { SPRITE_LIMIT = 0x4000, LIFE_FOREVER = 0xffff, TRIANGLE_MOVING_LIFE = 0xe808, SPARK_LIFE = 0x3c, TRACE_LIFE = 3 };
 
 /* The edge of a mark is 1/64 above its surface. */
 #define MARK_LIFT 0.015625
@@ -24,7 +24,13 @@ enum { SPRITE_LIMIT = 0x4000, LIFE_FOREVER = 0xffff, SPARK_LIFE = 0x3c, TRACE_LI
  * normal in vel: the particle gets a frame around it and moves 1/64 off the surface. */
 static void __cdecl deletesprite_impl(int index);
 
-/* Free a place in a full pool. Bullet holes and blood stains stay until the end of the round, so a long round fills the pool.
+/* A mark that stays, or a piece of a window that lies still. */
+static int rests(const ClientSprite *sprite)
+{
+    return sprite->life >= LIFE_FOREVER || (sprite->kind == SPRITE_TRIANGLE && sprite->life <= TRIANGLE_MOVING_LIFE);
+}
+
+/* Free a place in a full pool. Bullet holes and blood stains stay until the end of the round, and the pieces of a window for minutes, so they fill the pool.
  * The search goes on from the last place, so the old marks go away in turn. Return 0 when every particle still moves. */
 static int free_old_mark(void)
 {
@@ -35,7 +41,7 @@ static int free_old_mark(void)
         const int index = next;
 
         next = (next + 1) % SPRITE_LIMIT;
-        if (index < sr_data_numofsprites && cl_data_sprites[index].life >= LIFE_FOREVER) {
+        if (index < sr_data_numofsprites && rests(&cl_data_sprites[index])) {
             deletesprite_impl(index);
             return 1;
         }

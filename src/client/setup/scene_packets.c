@@ -13,6 +13,7 @@
 #include "input/keyboard.h"
 #include "item_mods.h"
 #include "random.h"
+#include "render/camera_shake.h"
 #include "sr_os.h"
 #include "render/draw2d.h"
 #include "render/effect_play.h"
@@ -25,8 +26,10 @@
 #include "render/text.h"
 #include "render/view.h"
 #include "textures/opengl.h"
+#include "textures/prop_clips.h"
 #include "setup/registry_reload.h"
 #include "setup/scene_text.h"
+#include "setup/world_lock.h"
 #include "sr_math.h"
 #include "sr_runtime.h"
 #include "system_libs.h"
@@ -40,8 +43,7 @@
 #define EFFECT_SPEED 0.03333333507180214f
 #define EFFECT_MIN_SPEED 0.008333333767950535f
 #define EFFECT_PARTICLES 6 /* the same number as in effect_play.c */
-#define SHAKE_UNITS 0.15f
-#define EFFECT_SHAKE_MS 500u
+#define SERVER_SHAKE_FREQUENCY 20.0f
 #define SCREEN_WIDTH 1024.0f
 #define SCREEN_HEIGHT 640.0f
 #define MARKER_TEXT_SIZE 16.0f
@@ -227,6 +229,7 @@ void scene_clear_all(void)
     scene_text_clear();
     memset(particles, 0, sizeof particles);
     memset(&shake_time, 0, sizeof shake_time);
+    camera_shake_clear();
     memset(&fade_time, 0, sizeof fade_time);
     memset(&hold_time, 0, sizeof hold_time);
     memset(&tint_time, 0, sizeof tint_time);
@@ -593,30 +596,16 @@ static int look_at(vec3 rot[3], const float pos[3], const float target[3])
     return 1;
 }
 
-/* The shake of the effects. The server has its own (shake), and both add up. */
-static float effect_shake;
-static unsigned effect_shake_start;
-
-/* The part of the shake that is left. It goes away fast at first. */
-static float effect_shake_now(void)
+void scene_shake(float strength, double seconds, float frequency)
 {
-    const unsigned age = SDL_GetTicks() - effect_shake_start;
-    const float part = age < EFFECT_SHAKE_MS ? 1.0f - (float)age / (float)EFFECT_SHAKE_MS : 0.0f;
-
-    return effect_shake * part * part;
-}
-
-void scene_shake(float strength)
-{
-    if (strength <= effect_shake_now())
-        return;
-    effect_shake = strength;
-    effect_shake_start = SDL_GetTicks();
+    camera_shake_start(prop_clips_clock(), strength, seconds, frequency);
 }
 
 void scene_camera_begin(void)
 {
-    const float near_effects = effect_shake_now();
+    const double now = prop_clips_clock();
+    CameraShake sum = {0};
+    int shakes;
     vec3 rot[3];
 
     camera_changed = 0;
@@ -624,7 +613,15 @@ void scene_camera_begin(void)
     /* The menu key ends a hold: a server can never keep the player in a view. */
     if (hold_time.used && cl_data_keyboard[KEY_ESCAPE])
         hold_time.used = 0;
-    if (!hold_time.used && !shake_time.used && near_effects <= 0.0f)
+    world_lock_enter(WORLD_LOCK_FX);
+    shakes = camera_shake_now(&sum, now);
+    world_lock_leave(WORLD_LOCK_FX);
+    /* The server has a shake of its own (scene_camera), and it adds up with the ones of the effects. */
+    if (shake_time.used) {
+        camera_shake_add(&sum, now, shake.strength * left(&shake_time), SERVER_SHAKE_FREQUENCY);
+        shakes = 1;
+    }
+    if (!hold_time.used && !shakes)
         return;
     saved_pos = cl_data_audio_camera.pos;
     memcpy(saved_rot, cl_data_audio_camera.rot, sizeof saved_rot);
@@ -633,13 +630,8 @@ void scene_camera_begin(void)
         cl_data_audio_camera.pos = (vec3){hold.pos[0], hold.pos[1], hold.pos[2]};
         memcpy(cl_data_audio_camera.rot, rot, sizeof rot);
     }
-    if (shake_time.used || near_effects > 0.0f) {
-        float amount = ((shake_time.used ? shake.strength * left(&shake_time) : 0.0f) + near_effects) * SHAKE_UNITS;
-        vec3 offset;
-
-        getrandomvector3d((float *)&offset, amount, 0.0f);
-        addvectors(&cl_data_audio_camera.pos, &cl_data_audio_camera.pos, &offset);
-    }
+    if (shakes)
+        camera_shake_apply(&sum, &cl_data_audio_camera.pos, cl_data_audio_camera.rot);
 }
 
 void scene_camera_end(void)

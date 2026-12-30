@@ -74,6 +74,8 @@
  *   destroy                     take all the health of the thing of the last "place", as a shot does. A prop with destroy_action then runs it
  *   effect MOD:NAME AHEAD RIGHT UP
  *                               play an effect at a place, as "place" gives it. The place is UP units over the ground
+ *   glass                       write in the log how many windows of the buildings and of the vehicles are whole, how many of the buildings are near the
+ *                               local human, and where the nearest one is
  *   heard MOD:NAME              fail when this sound of a mod did not play since the last heard step of the same sound (or the start)
  *   keys KEYS FRAMES [NAME EVERY]
  *                               hold keys for FRAMES frames. KEYS is w, a, s, d, space, 1 (first team), r (spawn, and reload with an item in the hand), shift
@@ -1011,6 +1013,54 @@ static void script_place_task(void)
             rot[2].x, rot[2].z);
 }
 
+/* On the main thread: count the windows that are whole. */
+static void script_glass_task(void)
+{
+    const vec3 *from = &sr_humans[script_player()->human_id].pos;
+    const Area *area = &sr_data_area[0];
+    float nearest = 1e9f;
+    vec3 place = {0};
+    int i, k, face, buildings = 0, vehicles = 0, near_30 = 0, near_100 = 0;
+
+    script_result = script_player()->human_id >= 0;
+    if (!script_result)
+        return;
+    for (i = 0; i < area->num_sectors; i++) {
+        const BlockSector *sector = &((const BlockSector *)&sr_data_area_sector.records)[i];
+
+        for (k = 0; k < 512 && sector->used; k++) {
+            const uint32_t word = sector->interior[k];
+            const AreaBlock *type = &sr_data_area_block[word & 0xffff];
+
+            for (face = 0; word >> 29 == 4 && face < type->num_hideable; face += 2) {
+                const int *corners = ((const int(*)[4])(uintptr_t)type->faces)[face];
+                const vec3 *verts = (const vec3 *)(uintptr_t)type->verts;
+                vec3 at;
+                float distance;
+
+                if (word >> 16 & 1u << face)
+                    continue;
+                at.x = area->origin.x + ((float)(sector->pos[0] * 8 + (k & 7)) + (verts[corners[0]].x + verts[corners[2]].x) * 0.5f) * area->block_size;
+                at.y = area->origin.y + ((float)(sector->pos[1] * 8 + (k >> 6)) + (verts[corners[0]].y + verts[corners[2]].y) * 0.5f) * area->block_size;
+                at.z = area->origin.z + ((float)(sector->pos[2] * 8 + (k >> 3 & 7)) + (verts[corners[0]].z + verts[corners[2]].z) * 0.5f) * area->block_size;
+                distance = (float)vectordistance(from, &at);
+                buildings++;
+                near_30 += distance < 30.0f;
+                near_100 += distance < 100.0f;
+                if (distance < nearest) {
+                    nearest = distance;
+                    place = at;
+                }
+            }
+        }
+    }
+    for (i = 0; i < SR_OBJECT_CAPACITY; i++)
+        for (face = 0; sr_objects[i].active && face < sr_objects[i].num_faces; face++)
+            vehicles += sr_objects[i].faces[face].is_window == 1 && sr_objects[i].faces[face].health > 0;
+    fprintf(stderr, "SMOKE script glass buildings=%d near_30m=%d near_100m=%d vehicles=%d waiting=%d nearest=%.1f at %.1f %.1f %.1f human %.1f %.1f %.1f sprites=%d\n",
+            buildings, near_30, near_100, vehicles, blast_glass_waiting(), nearest, place.x, place.y, place.z, from->x, from->y, from->z, (int)sr_data_numofsprites);
+}
+
 /* On the main thread: break the last placed object. */
 static void script_destroy_task(void)
 {
@@ -1188,7 +1238,7 @@ static int script_read(const char *path)
         } else if (!strcmp(step->word, "freecam") && sscanf(text, "%f %f %f", &step->a, &step->b, &script_cam_up) == 3 &&
                    step->a >= -180.0f && step->a <= 180.0f && step->b >= 0.2f && step->b <= 20.0f && script_cam_up >= -5.0f && script_cam_up <= 5.0f) {
             step->count = (int)(script_cam_up * 1000.0f);
-        } else if ((!strcmp(step->word, "aim") || !strcmp(step->word, "destroy")) && *text == 0) {
+        } else if ((!strcmp(step->word, "aim") || !strcmp(step->word, "destroy") || !strcmp(step->word, "glass")) && *text == 0) {
         } else if (!strcmp(step->word, "help") && (!strcmp(text, "on") || !strcmp(text, "off"))) {
             step->count = !strcmp(text, "on");
         } else if (!strcmp(step->word, "wheel") && sscanf(text, "%d", &step->count) == 1 && step->count >= -20 && step->count <= 20 && step->count != 0) {
@@ -1308,6 +1358,11 @@ static int script(void)
                 return 0;
             if (!script_result)
                 return fail(!strcmp(step->word, "place") ? "the object is not in the world" : "the effect did not play");
+        } else if (!strcmp(step->word, "glass")) {
+            if (!run_on_main(script_glass_task))
+                return 0;
+            if (!script_result)
+                return fail("there is no local human");
         } else if (!strcmp(step->word, "destroy")) {
             if (!run_on_main(script_destroy_task))
                 return 0;

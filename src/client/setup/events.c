@@ -56,6 +56,7 @@ enum {
 #define HIT_SPEED 0.03333333507180214f
 #define HIT_MIN_SPEED 0.008333333767950535f
 #define POPPED_RADIUS 0.25f
+#define SHARDS_RANGE 80.0 /* meters */
 /* The server gives 1 for a magazine that goes in and 0.875 for one that goes out. */
 #define UNLOAD_PITCH 0.95f
 /* A piece that goes on or comes off has the same sound, with a pitch past these (item_mounts.c). */
@@ -462,8 +463,11 @@ static void event_block_damage(const Event *event)
     int face = event->range_mode;
     if (BLOCK_KIND(word) != BLOCK_SPEC) return;
     if (face != -1) {
-        createwindowsprites_block(area, x, y, z, word, face, &event->pos, (const float *)&event->vec);
-        glass_sound(event);
+        /* A large blast breaks the glass of the whole city. Nobody sees or hears the pieces that are far away. */
+        if (vectordistance(&event->pos, &cl_data_audio_camera.pos) < SHARDS_RANGE) {
+            createwindowsprites_block(area, x, y, z, word, face, &event->pos, (const float *)&event->vec);
+            glass_sound(event);
+        }
         word |= (3u << (((unsigned)face & ~1u) & 31)) << 16;
     }
     if (!sr_server) area_interior_setblock(area, x, y, z, word);

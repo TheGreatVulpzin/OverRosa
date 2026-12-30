@@ -10,7 +10,9 @@
 #include "sr_server.h"
 #include "platform.h"
 #include "actions.h"
+#include "area.h"
 #include "assets.h"
+#include "blast_glass.h"
 #include "bullets.h"
 #include "effect_mods.h"
 #include "gun_rules.h"
@@ -462,6 +464,132 @@ static void test_blast(void)
     check("a condition on the height", sr_humans[0].health == 100);
 }
 
+/* A flat pane with two sides, in the block type 1. */
+static void place_window(int x, int y, int z)
+{
+    static const vec3 corners[4] = {{0.5f, 0.0f, 0.0f}, {0.5f, 1.0f, 0.0f}, {0.5f, 1.0f, 1.0f}, {0.5f, 0.0f, 1.0f}};
+    static const int faces[2][4] = {{0, 1, 2, 3}, {3, 2, 1, 0}};
+    AreaBlock *type = &sr_data_area_block[1];
+
+    type->num_verts = 4;
+    type->verts = (int)(intptr_t)corners;
+    type->faces = (int)(intptr_t)faces;
+    type->num_faces = type->num_hideable = 2;
+    area_createsector(0, (uint32_t)area_createchunk(0, 0, 0, 0), x >> 3, y >> 3, z >> 3);
+    area_interior_setblock(0, x, y, z, BLOCK_SPEC | 1u);
+}
+
+/* A car with "count" windows of one meter. */
+static void place_glass_car(float x, int count)
+{
+    Object *o = &sr_objects[0];
+    int i;
+
+    place_car(x);
+    o->verts[0].pos = (vec3){x, 5.0f, 10.0f};
+    o->verts[1].pos = (vec3){x, 6.0f, 10.0f};
+    o->verts[2].pos = (vec3){x, 6.0f, 11.0f};
+    o->num_faces = count + 1;
+    for (i = 0; i < count; i++) {
+        o->faces[i].corners = 3;
+        o->faces[i].verts[1] = 1;
+        o->faces[i].verts[2] = 2;
+        o->faces[i].is_window = 1;
+        o->faces[i].health = 8;
+    }
+    o->faces[count] = o->faces[0];
+    o->faces[count].is_window = 0;
+}
+
+static int whole_panes(int count)
+{
+    int i, whole = 0;
+
+    for (i = 0; i < count; i++)
+        whole += sr_objects[0].faces[i].health > 0;
+    return whole;
+}
+
+static void test_glass(void)
+{
+    static int no_chunk = -1;
+    static const vec3 origin = {0};
+    Area *area = &sr_data_area[0];
+    int events;
+
+    load(BOMB "damage=1\n");
+    scene(-1);
+    place_glass_car(18.0f, 2);
+    blast_at_12();
+    events = (int)sr_numofevents;
+    ticks(1, 0);
+    check("a blast breaks the windows of a vehicle", whole_panes(2) == 0 && (int)sr_numofevents == events + 2);
+    check("a side with no glass stays", sr_objects[0].faces[2].health == 8);
+    ticks(5, 0);
+    check("a broken window does not break again", (int)sr_numofevents == events + 2);
+
+    scene(-1);
+    place_glass_car(22.0f, 1);
+    blast_at_12();
+    ticks(3, 0);
+    check("the glass past the radius stays", whole_panes(1) == 1 && blast_glass_waiting() == 0);
+    load(BOMB "glass_range=20m\n");
+    scene(-1);
+    place_glass_car(22.0f, 1);
+    blast_at_12();
+    ticks(3, 0);
+    check("glass_range breaks it with no damage", whole_panes(1) == 0 && sr_humans[0].health == 100);
+    load(BOMB "damage=1\nglass_range=0\n");
+    scene(-1);
+    place_glass_car(14.0f, 1);
+    blast_at_12();
+    ticks(3, 0);
+    check("glass_range=0 breaks none", whole_panes(1) == 1);
+
+    load(BOMB "damage=1\nwave_speed=60m/s\n");
+    scene(-1);
+    place_glass_car(18.0f, 1);
+    blast_at_12();
+    ticks(4, 0);
+    check("the glass waits for the wave", whole_panes(1) == 1);
+    ticks(5, 0);
+    check("the wave breaks it when it comes", whole_panes(1) == 0);
+
+    load(BOMB "damage=1\n");
+    scene(-1);
+    place_glass_car(14.0f, 100);
+    blast_at_12();
+    ticks(1, 0);
+    check("a tick breaks only some of the glass", whole_panes(100) == 36);
+    /* A client that is far behind slows the glass, but it does not stop it. */
+    sr_data_numofconnections = 1;
+    sr_data_connection[0].event_ack = ((int)sr_numofevents - 100) & 0xffff;
+    ticks(1, 0);
+    check("a slow client gets fewer events", whole_panes(100) == 34);
+    sr_data_numofconnections = 0;
+    ticks(10, 0);
+    check("all of it breaks in the end", whole_panes(100) == 0);
+    sr_objects[0].active = 0;
+
+    area->active = 1;
+    area->origin = origin;
+    area->axes[0].x = area->axes[1].y = area->axes[2].z = 1.0f;
+    area->size_x = area->size_y = area->size_z = 1;
+    area->block_size = area->inv_block_size = 1.0f;
+    area->chunk_index = (int)(intptr_t)&no_chunk;
+    place_window(16, 4, 9);
+    scene(-1);
+    blast_at_12();
+    events = (int)sr_numofevents;
+    ticks(1, 0);
+    check("a blast breaks the window of a building", area_interior_getblock(0, 16, 4, 9) == (BLOCK_SPEC | 3u << 16 | 1u) && (int)sr_numofevents == events + 1);
+    scene(-1);
+    blast_at_12();
+    ticks(2, 0);
+    check("a broken window of a building stays broken", (int)sr_numofevents == events + 1);
+    area->active = 0;
+}
+
 static void test_bullets(void)
 {
     const vec3 start = {10.0f, 5.0f, 10.0f}, speed = {0.1f, 0.0f, 0.0f}, normal = {-1.0f, 0.0f, 0.0f};
@@ -871,6 +999,7 @@ int main(void)
     test_mounts();
     test_repeat();
     test_blast();
+    test_glass();
     test_bullets();
     test_things();
     test_chains();

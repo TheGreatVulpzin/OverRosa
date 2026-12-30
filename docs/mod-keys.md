@@ -307,6 +307,7 @@ Section 5 of `docs/mod-design.md` has the rules. These keys work with each actio
 | `ragdoll_time` | time, up to 1 minute | How long the body of a person is limp, also with no damage |
 | `falloff` | 0..16 | How the force of a blast ends with the distance: 0 is full up to the radius, 1 is a straight line, 2 falls faster near the center |
 | `wave_speed` | m/s, 1..10000 | How fast a blast goes out. With no key it is everywhere at once |
+| `glass_range` | m, 0..4096 | How far away a blast breaks the windows of buildings and vehicles. With no key it is the `radius`, and 0 breaks none. Behind a wall it is half |
 | `angle` | degrees, 0..360 | The width of a hit |
 | `delay` | time | The time before the hit |
 | `speed` | m/s, 0..1000 | The speed of a thing that leaves the hand |
@@ -391,7 +392,9 @@ Section 5 of `docs/mod-design.md` has the rules. These keys work with each actio
 | `light` | 0..4, range or curve | The light that it gives to the ground, the walls and the things around |
 | `light_color`, `light_range` | colors, m | The color and the range of the light |
 | `cast_shadow` | yes, no | A part has a shadow in the sun |
-| `shake`, `shake_range` | 0..1, m | The camera shakes near it |
+| `shake`, `shake_range` | 0..4, m | The camera shakes near it. 1 is strong, and above 1 is too much on purpose |
+| `shake_duration` | time, 0.5 s | How long the camera shakes. The shake gets weaker until the end |
+| `shake_frequency` | 0.1..60, 20 | How many times in a second the camera changes its direction. A low number is slow and heavy |
 | `priority` | 0..3 | What goes first when there are too many |
 | `sub_effects` | list of effects | More effects that start with it |
 | `random_effects` | list, `a*3, b` | One of these plays. The number is the weight |

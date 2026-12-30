@@ -51,6 +51,7 @@ enum {
 #define FLASH_SCALE 4.0f
 #define DEBRIS_SLOWER 0.5f
 #define HEIGHT_MOST 1024.0f
+#define TICKS_PER_SECOND 60.0
 
 /* An effect that waits for its delay, or that starts parts for a time. */
 typedef struct Run {
@@ -316,14 +317,6 @@ static void start_parts(int effect, const EffectSource *source, int count)
         effect_part_start(effect, source, &point);
 }
 
-static void shake_camera(const EffectRecord *e, const vec3 *place, float scale)
-{
-    const float far = vectordistance(place, &cl_data_audio_camera.pos) / (e->shake_range * scale);
-
-    if (e->shake > 0.0f && far < 1.0f)
-        scene_shake(e->shake * (1.0f - far));
-}
-
 static void play_locked(int effect, const EffectSource *source);
 
 /* A height counts in the size of the effect: an effect with a scale of 2 reaches the ground from two times as high. */
@@ -354,6 +347,14 @@ static int game_ticks(float ticks, float time_scale)
     return ticks < (float)TICKS_MAX ? (int)(ticks + 0.5f) : TICKS_MAX;
 }
 
+static void shake_camera(const EffectRecord *e, const vec3 *place, float scale, float time_scale)
+{
+    const float far = vectordistance(place, &cl_data_audio_camera.pos) / (e->shake_range * scale);
+
+    if (e->shake > 0.0f && far < 1.0f)
+        scene_shake(e->shake * (1.0f - far), game_ticks((float)e->shake_duration, time_scale) / TICKS_PER_SECOND, e->shake_frequency);
+}
+
 /* Start an effect whose delay is over. */
 static void start_effect(int effect, const EffectSource *source)
 {
@@ -368,7 +369,7 @@ static void start_effect(int effect, const EffectSource *source)
     addvectors(&place, &place, &source->pos);
     if (l->sound >= 0 && source->strength > 0.0f)
         createsound(l->sound, &place, NULL, mod_range_at(&e->sound_volume, effect_chance()) * source->strength, mod_range_at(&e->sound_pitch, effect_chance()));
-    shake_camera(e, &place, own.scale);
+    shake_camera(e, &place, own.scale, own.time_scale);
     start_parts(effect, &own, source->count > 0 ? source->count : e->count);
     if (e->rate > 0.0f)
         add_run(effect, &own, 0, game_ticks((float)e->duration, own.time_scale));

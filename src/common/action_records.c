@@ -80,6 +80,8 @@ static const ModKey own[] = {
      .help = "How the force of a blast ends with the distance: 0 is full up to the radius, 1 is a straight line, 2 falls faster near the center"},
     {"wave_speed", MOD_KEY_NUMBER, MOD_UNIT_SPEED, FIELD(wave_speed), .min = 1.0 / 60.0, .max = 10000.0 / 60.0, .flags = MOD_KEY_SERVER,
      .help = "How fast a blast goes out, so it comes later to a thing far away. With no key it is everywhere at once"},
+    {"glass_range", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(glass_range), .min = 0, .max = 4096, .flags = MOD_KEY_SERVER,
+     .help = "How far away a blast breaks the windows of buildings and vehicles. With no key it is the radius, and 0 breaks none. Behind a wall it is half"},
     {"entity", MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(entity), .target = MOD_TARGET_ENTITY, .flags = MOD_KEY_SERVER, .help = "The item, the vehicle or the prop that it makes, gives, takes or removes"},
     {"count", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(count), .min = 1, .max = 100, .standard = "1", .flags = MOD_KEY_SERVER, .help = "How many"},
     {"speed", MOD_KEY_NUMBER, MOD_UNIT_SPEED, FIELD(speed), .min = 0, .max = 1000.0 / 60.0, .flags = MOD_KEY_PLAY | MOD_KEY_SERVER, .help = "The speed of a thing that it launches"},
@@ -143,6 +145,7 @@ static const struct {
     {"ragdoll_time", HURTS},
     {"falloff", BIT(ACTION_BLAST)},
     {"wave_speed", BIT(ACTION_BLAST)},
+    {"glass_range", BIT(ACTION_BLAST)},
     {"entity", MAKES | BIT(ACTION_REMOVE) | BIT(ACTION_ATTACH)},
     {"mount", BIT(ACTION_ATTACH) | BIT(ACTION_DETACH)},
     {"value", BIT(ACTION_OPEN) | BIT(ACTION_LOCK)},
@@ -187,8 +190,9 @@ static const char *missing_key(const ActionRecord *r, const ModSeen *seen)
     case ACTION_HEAL: return r->amount == 0 && !r->stop_bleeding && !r->revive ? "amount, stop_bleeding or revive" : NULL;
     case ACTION_DAMAGE: return mod_seen_prefix(seen, "damage") == NULL ? "damage" : NULL;
     case ACTION_BLAST:
-        return r->damage == 0 && r->damage_vehicle <= 0 && r->push == 0.0f && r->push_up == 0.0f && r->push_vehicle <= 0.0f && r->push_up_vehicle <= 0.0f && r->ragdoll_time == 0
-                   ? "damage, push, push_up or ragdoll_time"
+        return r->damage == 0 && r->damage_vehicle <= 0 && r->push == 0.0f && r->push_up == 0.0f && r->push_vehicle <= 0.0f && r->push_up_vehicle <= 0.0f && r->ragdoll_time == 0 &&
+                       r->glass_range <= 0.0f
+                   ? "damage, push, push_up, ragdoll_time or glass_range"
                    : NULL;
     case ACTION_MONEY: return r->amount == 0 ? "amount" : NULL;
     case ACTION_GIVE:
@@ -231,6 +235,8 @@ static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
         r->push_vehicle = ACTION_PUSH_NOT_SET;
     if (!mod_seen(seen, "push_up.vehicle"))
         r->push_up_vehicle = ACTION_PUSH_NOT_SET;
+    if (!mod_seen(seen, "glass_range"))
+        r->glass_range = ACTION_GLASS_NOT_SET;
     for (i = 0; i < MOD_COUNT(uses); i++)
         if (mod_seen(seen, uses[i].key) && (uses[i].kinds & BIT(r->kind)) == 0) {
             snprintf(why, why_size, "%s: cannot be used with action=%s", uses[i].key, kind_words[r->kind]);

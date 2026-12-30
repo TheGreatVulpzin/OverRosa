@@ -164,7 +164,7 @@ def check_text(text):
                       and -5 <= float(parts[2]) <= 5)
             except ValueError:
                 ok = False
-        elif word in ("aim", "destroy"):
+        elif word in ("aim", "destroy", "glass"):
             ok = rest == ""
         elif word == "help":
             ok = rest in ("on", "off")

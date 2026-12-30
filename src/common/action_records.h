@@ -74,6 +74,7 @@ typedef enum ActionTarget {
 
 #define ACTION_DAMAGE_NOT_SET (-1)
 #define ACTION_PUSH_NOT_SET (-1.0f)
+#define ACTION_GLASS_NOT_SET (-1.0f)
 
 typedef struct ActionRecord {
     char name[MOD_NAME_SIZE];
@@ -103,6 +104,7 @@ typedef struct ActionRecord {
     int ragdoll_time; /* ticks */
     float falloff;    /* the exponent of the distance. 0: the same force up to the radius */
     float wave_speed; /* meters a tick. 0: the blast is everywhere at once */
+    float glass_range; /* meters, or ACTION_GLASS_NOT_SET: the radius */
     char entity[MOD_REF_SIZE];
     int count;
     float speed; /* meters a tick */

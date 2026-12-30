@@ -16,6 +16,7 @@
 #include <GL/gl.h>
 #include "client_smoke.h"
 #include "sr_limits.h"
+#include "../game/blast_glass.h"
 #include "../game/body_mods.h"
 #include "../client/render/effect_play.h"
 #include "../game/collide.h"

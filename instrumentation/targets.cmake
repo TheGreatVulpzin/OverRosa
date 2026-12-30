@@ -203,7 +203,7 @@ target_compile_options(test_effects PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(test_effects PRIVATE _CRT_SECURE_NO_WARNINGS)
 
 # The movement of the parts of the effects.
-add_executable(test_effect_parts instrumentation/tests/test_effect_parts.c src/client/render/effect_parts.c src/common/vectors.c
+add_executable(test_effect_parts instrumentation/tests/test_effect_parts.c src/client/render/effect_parts.c src/client/render/camera_shake.c src/common/vectors.c
     src/platform/x87_math.c ${MOD_RECORD_SOURCES} src/common/name_rules.c)
 target_include_directories(test_effect_parts PRIVATE src/include src/platform src/client src/client/native ${SV_REWRITTEN_INCLUDES})
 target_compile_options(test_effect_parts PRIVATE /W4 /WX /utf-8 /arch:IA32)

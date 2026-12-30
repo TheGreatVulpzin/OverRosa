@@ -7,6 +7,7 @@
 
 #include "action_records.h"
 #include "attachments.h"
+#include "blast_glass.h"
 #include "bullets.h"
 #include "collide.h"
 #include "effect_mods.h"
@@ -266,6 +267,7 @@ int actions_reload(void)
     memset(actions, 0, sizeof actions);
     memset(tasks, 0, sizeof tasks);
     memset(waves, 0, sizeof waves);
+    blast_glass_clear();
     memset(cooldowns, 0, sizeof cooldowns);
     memset(keeps_when_empty, 0, sizeof keeps_when_empty);
     memset(use_taken, 0, sizeof use_taken);
@@ -1121,6 +1123,7 @@ static void blast(const Action *a, const Context *c, const Thing *t)
     wave->center.y += SURFACE_GAP;
     if (wave == &instant)
         wave->front = a->record.radius;
+    blast_glass_start(&wave->center, a->record.glass_range == ACTION_GLASS_NOT_SET ? a->record.radius : a->record.glass_range, a->record.wave_speed);
     wave_tick(wave);
 }
 
@@ -1957,6 +1960,7 @@ void actions_tick(void)
             refresh(&waves[i].context);
             wave_tick(&waves[i]);
         }
+    blast_glass_tick();
     /* A new player can get the number of one that left. */
     for (i = 0; i < COOLDOWNS_MAX; i++)
         if (cooldowns[i].until > now && cooldowns[i].player < PLAYERS && sr_players[cooldowns[i].player].active == 0)

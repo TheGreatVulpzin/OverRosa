@@ -255,8 +255,10 @@ A thing that shows, sounds or flies.
 | `light` | a number from 0 to 4, low..high, or 2 to 8 of them with > between them |  | both | How much light it gives to the ground, the walls and the things around. The light goes through walls. An effect with this key alone is a light that nobody sees |
 | `light_color` | a color such as #FF8000 or 1, 0.5, 0, or 2 to 8 of them with > between them | 1, 1, 1 | both | The color of the light over the life |
 | `light_range` | a length from 0.1m to 4096m | 8 | both | How far away the light ends |
-| `shake` | a number from 0 to 1 |  | both | How much the camera shakes near it |
+| `shake` | a number from 0 to 4 |  | both | How much the camera shakes near it. 1 is strong, and above 1 is too much on purpose |
 | `shake_range` | a length from 0.1m to 4096m | 32 | both | How far away the camera still shakes |
+| `shake_duration` | a time from 17ms to 3600s | 0.5s | both | How long the camera shakes. The shake gets weaker until the end |
+| `shake_frequency` | a number from 0.1 to 60 | 20 | both | How many times in a second the camera changes its direction. A low number is slow and heavy, and a high number is hard and fast |
 | `sub_effects` | 1 to 8 effect names with commas between them, or none |  | both | More effects that start with it |
 | `random_effects` | 1 to 8 effect names with commas between them, each with a weight such as name*3 or with no weight, or none |  | both | One of these effects starts with it, by chance |
 | `trail_effect` | effect name, mod:name, overrosa:name or none |  | both | The effect that each picture or piece leaves on its way. The rate of that effect says how often, and it is 20 with no key |
@@ -304,6 +306,7 @@ Something that happens in the game.
 | `ragdoll_time` | a time from 0s to 60s |  | server | How long the body of a person is limp, also with no damage. In a blast it is the time in the center |
 | `falloff` | a number from 0 to 16 | 1 | server | How the force of a blast ends with the distance: 0 is full up to the radius, 1 is a straight line, 2 falls faster near the center |
 | `wave_speed` | a speed from 1m/s to 10000m/s |  | server | How fast a blast goes out, so it comes later to a thing far away. With no key it is everywhere at once |
+| `glass_range` | a length from 0m to 4096m |  | server | How far away a blast breaks the windows of buildings and vehicles. With no key it is the radius, and 0 breaks none. Behind a wall it is half |
 | `entity` | entity name, mod:name, overrosa:name or none |  | server | The item, the vehicle or the prop that it makes, gives, takes or removes |
 | `count` | a whole number from 1 to 100 | 1 | server | How many |
 | `speed` | a speed from 0m/s to 1000m/s (open) |  | server | The speed of a thing that it launches |
