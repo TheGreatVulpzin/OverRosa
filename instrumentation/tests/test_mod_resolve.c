@@ -268,8 +268,8 @@ static void test_patch(void)
 
     run_one("[gun]\n" THING "[gun]\ntype=effect\nsound=x\n[p]\ntype=patch\npatch=gun\n");
     check("a name of two types", resolved->count == 2 && has(&resolved->issues, "[p] patch: \"gun\" is the name of more than one type"));
-    run_one("[puff]\ntype=effect\ntexture=puff\nsize=1\n[p]\ntype=patch\npatch=puff\nmodel=rock\n");
-    check("the rules between keys hold after a patch", resolved->count == 0 && has(&resolved->issues, "[puff] size: cannot be used with model"));
+    run_one("[puff]\ntype=effect\ntexture=puff\nframes=4, 4\n[p]\ntype=patch\npatch=puff\nmodel=rock\n");
+    check("the rules between keys hold after a patch", resolved->count == 0 && has(&resolved->issues, "[puff] frames: cannot be used with model"));
 }
 
 static void test_game(void)
