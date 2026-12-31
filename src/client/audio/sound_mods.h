@@ -3,6 +3,7 @@
 #define CL_AUDIO_SOUND_MODS_H
 
 #include "sound_records.h"
+#include "sr_audio_types.h"
 #include "sr_types.h"
 
 /* What sound_mods_find gives: a record, or SOUND_MODS_FILES + the number of a file (or of a sound of the game) that plays with the usual values. */
@@ -29,14 +30,28 @@ typedef struct SoundHold {
     float volume, pitch; /* on top of the ones of the sound */
     float inputs[MOD_INPUT_COUNT]; /* the one of the distance does not count, because the place says it */
     unsigned known;   /* a bit for each input that the thing has. A key with another input changes nothing */
+    int file;         /* which file of the sound plays: sound_mods_next_file */
+    int looping;      /* 1: the file goes on from its start again */
+    int is_music;     /* 1: the slider of the music sets its volume, also when the sound has another category */
     float seconds;    /* where in the file a new source starts */
 } SoundHold;
 
 /* Keep a sound that goes on. "held" is the answer of the frame before, or 0 for a new one. Return 0 when it does not play now: nobody can hear it, louder
- * sounds have the sources, or it is a sound with an interval that came to its end. Call it before sound_mods_update. */
+ * sounds have the sources, or its file came to its end. Call it before sound_mods_update. */
 unsigned sound_mods_hold(unsigned held, const SoundHold *hold);
 void sound_mods_drop(unsigned held);
 int sound_mods_is_held(unsigned held);
+/* Say if a sound that was held came to the end of its file in the last frame, and no other sound took its source. */
+int sound_mods_is_over(unsigned held);
+/* sound.c calls it when a source came to its end. */
+void sound_mods_over(const AudioSound *sound);
+
+/* The files of a sound: how many, which one comes after "last" (-1: the first time), and the length of one in seconds. */
+int sound_mods_files(int sound);
+int sound_mods_next_file(int sound, int last);
+float sound_mods_seconds(int sound, int file);
+/* Say if some music plays now. */
+int sound_mods_has_music(void);
 const SoundRecord *sound_mods_record(int sound);
 /* Say if the key "condition" of a sound is true now. */
 int sound_mods_condition(int sound);

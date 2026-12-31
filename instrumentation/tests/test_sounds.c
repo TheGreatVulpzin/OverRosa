@@ -10,6 +10,7 @@
 #include "audio/sound_log.h"
 #include "audio/sound_loops.h"
 #include "audio/sound_mods.h"
+#include "audio/ui_sounds.h"
 #include "audio/wav.h"
 #include "client.h"
 #include "effect_mods.h"
@@ -25,6 +26,8 @@
 #include "setup/registry_reload.h"
 #include "sr_runtime.h"
 #include "statuses.h"
+#include "system_libs.h"
+#include "textures/prop_clips.h"
 #include "vectors.h"
 #include "vehicle_mods.h"
 #include "ui_records.h"
@@ -51,7 +54,8 @@ static float chance;
 static int condition_now, last_file;
 static unsigned last_copy;
 static float last_gain, last_pitch, last_seconds;
-static int last_looping;
+static int last_looping, last_stereo;
+static SoundInfo file_info[4]; /* of the files f1 to f3 */
 static unsigned source_count;
 
 const EffectCatalog *effect_mods_catalog(void) { return &effects; }
@@ -59,10 +63,17 @@ float effect_chance(void) { return chance; }
 int registry_number_loaded(int kind, int number) { return kind >= 0 && number >= 100; }
 void sound_log_place(unsigned source, const vec3 *position) { (void)source, (void)position; }
 void __cdecl alSourcefv(unsigned source, int what, float *values) { (void)source, (void)what, (void)values; }
-float wav_seconds(int sound) { return sound == 101 ? 2.0f : 0.0f; }
+const SoundInfo *wav_info(int sound) { return &file_info[sound > 100 ? sound - 100 : 0]; }
+unsigned wav_stereo_buffer(int sound) { return 500u + (unsigned)sound; }
+SoundShares sound_shares = {1.0f, 1.0f, 1.0f};
 void sound_log_change(unsigned source, float gain, float pitch) { (void)source, (void)gain, (void)pitch; }
 void __cdecl alGenBuffers(int count, unsigned *out) { *out = 900u + (unsigned)count; }
-void __cdecl alSourcef(unsigned source, int what, float value) { (void)source, (void)what, (void)value; }
+static float source_volume[4096]; /* of the last sources */
+void __cdecl alSourcef(unsigned source, int what, float value)
+{
+    if (what == 0x100a)
+        source_volume[source % 4096u] = value;
+}
 
 /* The files f1, f2, f3 have the numbers 101, 102, 103. */
 int mod_file_number(int kind, const char *mod, const char *name)
@@ -78,8 +89,9 @@ float __cdecl vectordistance(const vec3 *a, const vec3 *b)
     return sqrtf(x * x + y * y + z * z);
 }
 
-int wav_load_louder(int sound, float loud, unsigned buffer)
+int wav_load_louder(int sound, float loud, int stereo, unsigned buffer)
 {
+    (void)stereo;
     return sound > 0 && loud > 1.0f && buffer != 0;
 }
 
@@ -94,20 +106,20 @@ void deletesound(int index)
     cl_data_audio_sounds[index] = cl_data_audio_sounds[--cl_data_audio_sound_count];
 }
 
-int createsound_mod(int buffer, unsigned copy, const vec3 *position, float gain, float pitch, int looping, float seconds)
+int createsound_mod(const SoundStart *start)
 {
     AudioSound *sound = &cl_data_audio_sounds[cl_data_audio_sound_count];
 
     memset(sound, 0, sizeof *sound);
-    sound->buffer = last_file = buffer;
+    sound->buffer = last_file = start->buffer;
     sound->object = -1;
-    last_copy = copy;
-    last_gain = gain;
-    last_pitch = pitch;
-    last_looping = looping;
-    last_seconds = seconds;
+    last_copy = start->copy;
+    last_gain = start->gain;
+    last_pitch = start->pitch;
+    last_looping = start->looping;
+    last_seconds = start->seconds;
+    last_stereo = start->stereo;
     sound->source = ++source_count;
-    (void)position;
     return cl_data_audio_sound_count++;
 }
 
@@ -125,6 +137,12 @@ static PropCatalog props;
 static LocationRecord bar;
 static MapPlace bar_place;
 static int own_status, box_open;
+static UiCatalog ui;
+static double clock_now;
+
+const UiCatalog *ui_sounds_catalog(void) { return &ui; }
+double prop_clips_clock(void) { return clock_now; }
+uint32_t __cdecl SDL_GetTicks(void) { return (uint32_t)(clock_now * 1000.0); }
 
 const VehicleCatalogEntry *vehicle_mods_entry(int type) { return type == 1 ? &car : NULL; }
 const ItemCatalogEntry *item_mods_entry(int type) { return type == 5 ? &radio : NULL; }
@@ -263,14 +281,21 @@ static void test_catalog(void)
 
 static void test_ui(void)
 {
-    static UiCatalog ui;
-    const ModBuild *b = build("[a]\ntype=ui\nclick_effect=x\nhover_effect=y\n[b]\ntype=ui\nclick_effect=z\n");
+    const ModBuild *b = build("[a]\ntype=ui\nclick_effect=x\nhover_effect=y\nloop.lobby=x\nloop.round=x\n[b]\ntype=ui\nclick_effect=z\nloop.round=none\n");
     const char *mod, *ref;
+    const LookLoops *look;
 
     check("two records of the interface", ui_catalog_build(&ui, b->client.bytes, b->client.length) == 2);
     check("the last record with the key wins", ui_catalog_event(&ui, UI_CLICK, &mod, &ref) && strcmp(ref, "z") == 0 && strcmp(mod, "one") == 0 &&
                                                    ui_catalog_event(&ui, UI_HOVER, &mod, &ref) && strcmp(ref, "y") == 0);
     check("an event with no key", !ui_catalog_event(&ui, UI_OPEN, &mod, &ref));
+    look = ui_catalog_loops(&ui, ENTITY_ROUND, &mod);
+    check("the music of the last record", look != NULL && entity_look_loop(look, ENTITY_ROUND)[0] == 0 && ui_catalog_loops(&ui, ENTITY_LOBBY, &mod) != look &&
+                                              ui_catalog_loops(&ui, ENTITY_MAIN_MENU, &mod) == NULL);
+    build("[a]\ntype=ui\nloop.held=x\n");
+    ui_catalog_build(&ui, b->client.bytes, b->client.length);
+    check("the interface has only its own states", ui.count == 0 || ui.entries[0].mod[0] == 0);
+    ui.count = 0;
 }
 
 /* ---- who plays ---- */
@@ -313,6 +338,12 @@ static void test_files(void)
         seen |= 1 << (last_file - 101);
     }
     check("each file plays, and never two times in a row", twice == 0 && seen == 7);
+    start_again("[a]\ntype=sound\nfile=f2, f3, f1\nshuffle=false\nmax_instances=32\n");
+    for (i = 0, twice = 0; i < 9; i++) {
+        play(0, 1.0f);
+        twice += last_file != (i % 3 == 0 ? 102 : i % 3 == 1 ? 103 : 101);
+    }
+    check("with shuffle=false they play in their order", twice == 0);
 }
 
 static void test_choice(void)
@@ -395,6 +426,7 @@ static void frames(int count)
 {
     while (count-- > 0) {
         sr_data_area_sector.sim_ticks++;
+        clock_now += 1.0 / 60.0;
         sound_loops_frame();
         sound_mods_update();
     }
@@ -409,8 +441,18 @@ static int plays(int file)
     return count;
 }
 
+/* The file of each source comes to its end. */
+static void files_end(void)
+{
+    while (cl_data_audio_sound_count > 0) {
+        sound_mods_over(&cl_data_audio_sounds[0]);
+        deletesound(0);
+    }
+}
+
 static void loops_again(const char *text)
 {
+    ui.count = 0;
     memset(sr_data_object, 0, sizeof sr_data_object);
     memset(sr_data_item, 0, sizeof sr_data_item);
     car.record.loops.count = radio.record.loops.count = drunk.record.loops.count = bar.loops.count = 0;
@@ -492,7 +534,7 @@ static void test_states(void)
             starts++;
             check("a sound with an interval plays one time", !last_looping);
         } else if (before == 1 && i % 7 == 0) {
-            cl_data_audio_sound_count = 0; /* the file came to its end */
+            files_end();
         }
     }
     check("again after each pause", starts == 5);
@@ -528,14 +570,130 @@ static void test_states(void)
     frames(1);
     check("the main menu has none of them", cl_data_audio_sound_count == 0 && sound_loops_count(&playing) == 0);
     sr_data_game.running = 1;
-    frames(1);
+    frames(2);
     check("a new game has them again", cl_data_audio_sound_count > 0);
     sound_mods_reload();
     check("a reload ends them all", cl_data_audio_sound_count == 0 && sound_loops_count(&playing) == 0);
 }
 
+/* A list of songs: where it is goes on also when nobody hears it. */
+static void test_songs(void)
+{
+    Item *it = &sr_data_item[4];
+    int i, order = 1;
+
+    file_info[2].channels = file_info[3].channels = 2;
+    loops_again("[radio]\ntype=sound\nfile=f1, f2, f3\nshuffle=false\n[head]\ntype=sound\nfile=f2\npositional=false\n[loud]\ntype=sound\nfile=f3\npositional=false\nvolume=3\n");
+    set_loop(&radio.record.loops, "always", "radio");
+    set_loop(&drunk.record.loops, "always", "head");
+    sound_loops_reload();
+    *it = (Item){.active = 1, .type = 5, .parent_human = -1};
+    frames(1);
+    check("a list starts with its first file, and the source does not repeat it", plays(101) == 1 && !last_looping && last_seconds < 0.1f);
+    for (i = 0; i < 6; i++) {
+        files_end();
+        frames(1);
+        order = order && plays(101 + (i + 1) % 3) == 1 && last_seconds < 0.1f;
+    }
+    check("then the next one, and after the last one the first again", order);
+    frames(60);
+    it->pos = at(900.0f);
+    frames(1);
+    check("far away it has no source", cl_data_audio_sound_count == 0);
+    frames(90);
+    it->pos = at(0.0f);
+    frames(1);
+    check("and it comes back in the next song, where it is now", plays(102) == 1 && last_seconds > 0.4f && last_seconds < 0.7f);
+    it->active = 0;
+    own_status = 3;
+    frames(1);
+    check("a sound with two channels keeps them in the head", plays(102) == 1 && last_stereo && last_copy == 602u && last_looping);
+    sound_mods_play(sound_mods_find("one", "f2"), &(vec3){1.0f, 0.0f, 0.0f}, 1.0f, 1.0f);
+    check("and not at a place", !last_stereo && last_copy == 0);
+    sound_mods_play(2, NULL, 1.0f, 1.0f);
+    check("a loud one has a louder copy with both", last_stereo && last_copy != 603u && last_copy != 0 && last_gain == 1.0f);
+    file_info[2].channels = file_info[3].channels = 1;
+}
+
+/* Which file plays with a volume of "gain" or more. */
+static int hears(int file, float gain)
+{
+    int i;
+
+    for (i = 0; i < cl_data_audio_sound_count; i++)
+        if (cl_data_audio_sounds[i].buffer == file && source_volume[cl_data_audio_sounds[i].source % 4096u] >= gain)
+            return 1;
+    return 0;
+}
+
+static void test_music(void)
+{
+    static const char *const text = "[song]\ntype=sound\nfile=f1\ncategory=music\npositional=false\nfade_out=1s\nfade_in=1s\n"
+                                    "[club]\ntype=sound\nfile=f3\ncategory=music\npositional=false\nfade_out=1s\nfade_in=1s\n"
+                                    "[boss]\ntype=sound\nfile=f2\ncategory=music\npriority=high\npositional=false\n"
+                                    "[menus]\ntype=ui\nloop.main_menu=f2\nloop.round=song\nloop.lobby=f3, boss\nloop.round_end=none\n";
+    const ModBuild *b;
+    float both = 0.0f;
+    int i;
+
+    loops_again(text);
+    b = build(text);
+    ui_catalog_build(&ui, b->client.bytes, b->client.length);
+    set_loop(&bar.loops, "inside", "club");
+    set_loop(&drunk.record.loops, "always", "boss");
+    sound_loops_reload();
+    cl_data_audio_camera.pos = at(0.0f);
+    sr_data_game.state = 2;
+    frames(1);
+    check("the music of the round starts at its start", plays(101) == 1 && last_looping && last_seconds < 0.1f && sound_mods_has_music());
+    frames(60);
+    check("and has its full volume after fade_in", hears(101, 0.99f));
+    cl_data_audio_camera.pos = at(500.0f);
+    for (i = 0; i < 30; i++)
+        frames(1);
+    for (i = 0; i < cl_data_audio_sound_count; i++) {
+        const float volume = source_volume[cl_data_audio_sounds[i].source % 4096u];
+
+        both += volume * volume;
+    }
+    check("in the middle of the change both play, as loud as one", plays(101) == 1 && plays(103) == 1 && both > 0.9f && both < 1.1f);
+    frames(40);
+    check("then only the one of the place plays", plays(101) == 0 && hears(103, 0.99f));
+    own_status = 3;
+    frames(1);
+    check("a status is nearer", hears(102, 0.99f));
+    frames(70);
+    own_status = 0;
+    cl_data_audio_camera.pos = at(0.0f);
+    frames(70);
+    check("and at the end the one of the round again, not from its start", plays(101) == 1 && cl_data_audio_sound_count == 1);
+    sr_data_game.state = 1;
+    frames(70);
+    check("the sounds of one key play together, and a plain file is a music", plays(102) == 1 && plays(103) == 1 && cl_data_audio_sound_count == 2);
+    sound_shares.music = 0.25f;
+    sound_shares.rest = 0.5f;
+    frames(1);
+    check("the share of the music", hears(103, 0.24f) && !hears(103, 0.26f));
+    sound_shares.music = sound_shares.rest = 1.0f;
+    sr_data_game.state = 3;
+    frames(1);
+    check("none is silent", cl_data_audio_sound_count == 0 && !sound_mods_has_music());
+    sr_data_game.running = 0;
+    frames(2);
+    check("the main menu has its own music", plays(102) == 1 && cl_data_audio_sound_count == 1);
+    sr_data_game.running = 1;
+    sr_data_game.state = 0;
+    frames(2);
+    check("and it ends with the menu", cl_data_audio_sound_count == 0);
+    ui.count = 0;
+}
+
 int main(void)
 {
+    int i;
+
+    for (i = 1; i <= 3; i++)
+        file_info[i] = (SoundInfo){.channels = 1, .rate = 22050, .seconds = 2.0f};
     test_records();
     test_distance();
     test_catalog();
@@ -545,6 +703,8 @@ int main(void)
     test_volume();
     test_engine();
     test_states();
+    test_songs();
+    test_music();
     printf("sounds: %d checks, %d failed\n", checks, failures);
     return failures != 0;
 }

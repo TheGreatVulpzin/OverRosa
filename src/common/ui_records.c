@@ -14,12 +14,18 @@ static const ModKey own[UI_EVENT_COUNT] = {
     EVENT("message_effect", UI_MESSAGE, "A new line shows in the chat"),
 };
 
-static const ModKeyGroup groups[] = {{own, MOD_COUNT(own), 0}};
+static const ModKeyGroup groups[] = {{own, MOD_COUNT(own), 0}, MOD_PART(mod_part_loop, UiRecord, loops)};
+
+static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
+{
+    (void)seen;
+    return entity_loops_check(&((const UiRecord *)data)->loops, UI_STATES, why, why_size);
+}
 
 const ModType mod_type_ui = {
     .name = "ui", .record_size = sizeof(UiRecord), .max_sections = 16, .max_records = UI_RECORDS_MAX, .first_number = 0,
-    .groups = groups, .group_count = MOD_COUNT(groups),
-    .help = "The sounds of the menus of the game. Only the sound of an effect plays here",
+    .groups = groups, .group_count = MOD_COUNT(groups), .finish = finish,
+    .help = "The sounds of the menus of the game, and the music of the menus and of the round. Only the sound of an effect plays here",
 };
 
 int ui_catalog_build(UiCatalog *catalog, const char *text, size_t length)
@@ -49,4 +55,16 @@ int ui_catalog_event(const UiCatalog *catalog, UiEvent event, const char **mod, 
             return 1;
         }
     return 0;
+}
+
+const LookLoops *ui_catalog_loops(const UiCatalog *catalog, EntityState state, const char **mod)
+{
+    int i;
+
+    for (i = catalog->count - 1; i >= 0; i--)
+        if (catalog->entries[i].mod[0] != 0 && entity_look_loop(&catalog->entries[i].record.loops, state) != NULL) {
+            *mod = catalog->entries[i].mod;
+            return &catalog->entries[i].record.loops;
+        }
+    return NULL;
 }

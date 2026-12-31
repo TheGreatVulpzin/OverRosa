@@ -101,7 +101,9 @@ def check_text(text):
                 ok = len(parts) == 3 and all(abs(float(p)) <= 2000 for p in parts)
             except ValueError:
                 ok = False
-        elif word == "wait":
+        elif word == "phase":
+            ok = rest in ("1", "2", "3")
+        elif word in ("wait", "menu_wait"):
             ok = bool(re.fullmatch(r"\d+", rest)) and 0 < int(rest) <= 100000
         elif word == "spawn_human":
             parts = rest.split()

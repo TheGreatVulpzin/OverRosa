@@ -138,6 +138,9 @@ jobs:
       - name: Sound records and the rules of the sounds
         shell: cmd
         run: build\hook\test_sounds.exe
+      - name: Decoder of the OGG files
+        shell: cmd
+        run: build\hook\test_ogg.exe
       - name: Movement of the parts of the effects
         shell: cmd
         run: build\hook\test_effect_parts.exe

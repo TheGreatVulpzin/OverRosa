@@ -5,10 +5,12 @@ Usage:
 
 The client writes the log with SR_SOUND_LOG=<file> (src/client/audio/sound_log.c). The mix follows the rules of OpenAL: a sound of the game gets
 quieter with the distance, a sound of a mod has its volume in the log, and the place of a sound says how loud it is in each ear. There is no Doppler
-effect. The script needs numpy.
+effect. The script needs numpy, and ffmpeg for the OGG files (on the PATH, or in SR_SMOKE_FFMPEG).
 """
 import argparse
 import math
+import os
+import subprocess
 import wave
 
 import numpy as np
@@ -17,13 +19,18 @@ RATE = 44100
 STEP = 1024  # the samples between two changes of the volume
 
 
-def read_wav(path):
+def read_sound(path):
+    """The rate, and the samples with one column for each channel."""
+    if path.lower().endswith(".ogg"):
+        data = subprocess.run([os.environ.get("SR_SMOKE_FFMPEG", "ffmpeg"), "-v", "error", "-i", path, "-f", "f32le", "-ac", "2", "-ar", str(RATE), "-"],
+                              capture_output=True, check=True).stdout
+        return RATE, np.frombuffer(data, np.float32).reshape(-1, 2)
     with wave.open(path) as file:
-        rate, width, count = file.getframerate(), file.getsampwidth(), file.getnframes()
+        rate, width, count, channels = file.getframerate(), file.getsampwidth(), file.getnframes(), file.getnchannels()
         data = file.readframes(count)
     if width == 1:
-        return rate, (np.frombuffer(data, np.uint8).astype(np.float32) - 128) / 128
-    return rate, np.frombuffer(data, "<i2").astype(np.float32) / 32768
+        return rate, ((np.frombuffer(data, np.uint8).astype(np.float32) - 128) / 128).reshape(-1, channels)
+    return rate, (np.frombuffer(data, "<i2").astype(np.float32) / 32768).reshape(-1, channels)
 
 
 def read_log(path):
@@ -67,7 +74,9 @@ def ears(sound, place, listener):
 
 
 def add(mix, sound, listeners, fps):
-    rate, data = read_wav(sound["path"])
+    rate, data = read_sound(sound["path"])
+    if sound["reference"] != 0 and data.shape[1] == 2:
+        data = data.mean(axis=1, keepdims=True)  # a sound at a place has one channel
     at, changes, turn = sound["from"] * rate, sound["changes"], 0
     moves, move = sound["places"], 0
     first = int(sound["start"] * RATE / fps)
@@ -87,10 +96,12 @@ def add(mix, sound, listeners, fps):
             places %= len(data)
         elif places[0] >= len(data) - 1:
             break
-        part = np.interp(places, np.arange(len(data)), data, right=0.0)
+        low, high = int(places.min()), int(places.max()) + 2  # a song is long, so look only at the part that plays
         now = [gain * ear for ear in ears(sound, moves[move][1], listeners[frame])]
         before = before or now
         for ear in (0, 1):
+            near = data[low:high, ear % data.shape[1]]
+            part = np.interp(places, np.arange(low, low + len(near)), near, right=0.0)
             mix[start:start + count, ear] += part * np.linspace(before[ear], now[ear], count)
         before = now
 
@@ -108,7 +119,7 @@ def main():
     for sound in sounds:
         try:
             add(mix, sound, listeners, args.fps)
-        except (OSError, wave.Error):
+        except (OSError, wave.Error, subprocess.CalledProcessError):
             missing += 1
     mix = np.clip(mix * args.volume, -1, 1)
     with wave.open(args.out, "wb") as file:

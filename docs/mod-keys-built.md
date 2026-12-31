@@ -520,7 +520,8 @@ How a file sounds: how loud, how far and how often.
 
 | Key | Value | Standard | Side | What it does |
 | --- | --- | --- | --- | --- |
-| `file` | a file name with no space, folder or extension, or 2 to 16 of them with commas between them | needed | both | The WAV file. With more than one, each start takes one by chance, and never the same one two times in a row |
+| `file` | a file name with no space, folder or extension, or 2 to 16 of them with commas between them | needed | both | The WAV or OGG file, mono or stereo. With more than one, shuffle says which one plays next |
+| `shuffle` | true or false | true | both | With more than one file: true takes one by chance, and never the same one two times in a row. false plays them in their order |
 | `volume` | a number from 0 to 4 | 1 | both | How loud it is. 1 is the file as it is, and above 1 is louder |
 | `pitch` | a number from 0.25 to 4, or low..high | 1 | both | How high it sounds. A range such as 0.9..1.1 keeps a sound that comes often from being boring |
 | `min_distance` | a length from 0.01m to 1024m | 10m | both | Up to here it has its full volume, and then it fades |
@@ -539,7 +540,7 @@ How a file sounds: how loud, how far and how often.
 
 ## type=ui
 
-The sounds of the menus of the game. Only the sound of an effect plays here.
+The sounds of the menus of the game, and the music of the menus and of the round. Only the sound of an effect plays here.
 
 | Key | Value | Standard | Side | What it does |
 | --- | --- | --- | --- | --- |
@@ -549,6 +550,7 @@ The sounds of the menus of the game. Only the sound of an effect plays here.
 | `close_effect` | effect or sound name, mod:name, overrosa:name or none |  | both | That menu closes |
 | `page_effect` | effect or sound name, mod:name, overrosa:name or none |  | both | A list shows another page |
 | `message_effect` | effect or sound name, mod:name, overrosa:name or none |  | both | A new line shows in the chat |
+| `loop.<state>` | a sound name or a file name with no space, folder or extension, or 2 to 8 of them with commas between them, or none |  | both | The sounds that go on while the thing is in the state. They play together, each with its own volume and pitch |
 
 ## The names of the game
 

@@ -21,6 +21,8 @@ static const AssetSlot slots[] = {
     {"data/texture", ".png", NULL, MAX_MATERIAL_FILES, SLOT_WORLD_IF_NEW},
     {"data/texture", ".dds", NULL, MAX_MATERIAL_FILES, SLOT_WORLD_IF_NEW},
     {"sound", ".wav", NULL, ASSET_MAX_NAMES - 1, SLOT_COSMETIC},
+    /* An OGG file of a name that a WAV also has replaces that WAV. */
+    {"sound", ".ogg", NULL, ASSET_MAX_NAMES - 1, SLOT_COSMETIC},
     {"model", ".csm", NULL, ASSET_MAX_NAMES - 1, SLOT_COSMETIC},
     /* The pictures of a body (skin_body.c): they stand next to its models, because the game takes every picture of data/texture as a material. */
     {"model", ".png", NULL, ASSET_MAX_NAMES - 1, SLOT_COSMETIC},

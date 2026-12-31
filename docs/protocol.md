@@ -107,11 +107,11 @@ The client sends this after the answer, with the header `X-OverRosa-Session`. Th
     "mod": 67108864,
     "total": 268435456,
     "texture_pixels": 4096,
-    "sound_seconds": 30
+    "sound_seconds": 3600
   },
   "kinds": {
     "texture": ["png", "dds"],
-    "sound": ["wav"],
+    "sound": ["wav", "ogg"],
     "model": ["csm"],
     "map": ["sbc", "sbb", "sbl"]
   },

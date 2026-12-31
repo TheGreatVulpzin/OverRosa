@@ -209,6 +209,12 @@ target_include_directories(test_sounds PRIVATE src/include src/platform src/clie
 target_compile_options(test_sounds PRIVATE /W4 /WX /utf-8 /arch:IA32)
 target_compile_definitions(test_sounds PRIVATE _CRT_SECURE_NO_WARNINGS SR_CLIENT_NATIVE SR_OVERROSA_TABLES)
 
+# The decoder of the OGG files, with a real file.
+add_executable(test_ogg instrumentation/tests/test_ogg.c ${OGG_DECODE_SOURCES} ${VORBIS_SOURCES} src/common/media_check.c)
+target_include_directories(test_ogg PRIVATE src/common src/client)
+target_compile_options(test_ogg PRIVATE /W4 /WX /utf-8 /arch:IA32)
+target_compile_definitions(test_ogg PRIVATE _CRT_SECURE_NO_WARNINGS)
+
 # The movement of the parts of the effects.
 add_executable(test_effect_parts instrumentation/tests/test_effect_parts.c src/client/render/effect_parts.c src/client/render/camera_shake.c src/common/vectors.c
     src/platform/x87_math.c ${MOD_RECORD_SOURCES} src/common/name_rules.c)

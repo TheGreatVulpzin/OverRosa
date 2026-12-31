@@ -122,6 +122,8 @@ const char *host_content_problem(const char *path, const unsigned char *data, si
         return media_check_dds(data, size, NULL);
     if (host_stricmp(slot->extension, ".wav") == 0)
         return media_check_wav(data, size);
+    if (host_stricmp(slot->extension, ".ogg") == 0)
+        return media_check_ogg(data, size, NULL);
     if (host_stricmp(slot->extension, ".csm") == 0)
         return media_check_csm(data, size, NULL);
     if (host_stricmp(slot->extension, ".ini") == 0)
@@ -148,6 +150,8 @@ int host_content_ok(const char *path, const unsigned char *data, size_t size)
         return size >= 4 && memcmp(data, "DDS ", 4) == 0;
     if (host_stricmp(slot->extension, ".wav") == 0)
         return size >= 12 && memcmp(data, "RIFF", 4) == 0 && memcmp(data + 8, "WAVE", 4) == 0;
+    if (host_stricmp(slot->extension, ".ogg") == 0)
+        return size >= 4 && memcmp(data, "OggS", 4) == 0;
     if (host_stricmp(slot->extension, ".csm") == 0)
         return size >= 4 && memcmp(data, "CSMo", 4) == 0;
     return 1;

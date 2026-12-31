@@ -15,7 +15,7 @@
 #include "sr_os.h"
 #include "sr_runtime.h"
 
-enum { AL_FORMAT_MONO16 = 0x1101, VOICE_FRAMES = 64, VOICE_FRAME_SAMPLES = 160, VOICE_FRAME_MASK = 0x3f,
+enum { AL_FORMAT_MONO16 = 0x1101, AUDIO_S16LSB = 0x8010, VOICE_FRAMES = 64, VOICE_FRAME_SAMPLES = 160, VOICE_FRAME_MASK = 0x3f,
        VOICE_RATE = 8000, VOICE_BYTES = 0x5000, ENCODE_RING = 1, STAGE_RING = 1, RAW_RING = 2, LOOK_RING = 3, VOICE_TEST_KEY = 225 };
 
 /* The audio spec of SDL: 32 bytes. The loader fills all of them. */
@@ -47,7 +47,7 @@ void __cdecl testspeex(int sound, const char *file, int mode)
     rw = wav_file_path(file, file_path, sizeof file_path) ? SDL_RWFromFile(file_path, "rb") : NULL;
     if (rw != NULL && SDL_LoadWAV_RW(rw, 1, &spec, &data, &length) != NULL) {
         if (wav_accepts(spec.frequency, spec.format, spec.channels, length) &&
-            wav_format(spec.format) == AL_FORMAT_MONO16) {
+            spec.format == AUDIO_S16LSB && spec.channels == 1) {
             /* The buffer holds 10240 samples. A longer sound loses its end. */
             if (length > sizeof(cl_data_voice_test_samples))
                 length = sizeof(cl_data_voice_test_samples);

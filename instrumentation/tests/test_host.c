@@ -369,6 +369,7 @@ static void test_content(void)
     check("content: png", host_content_ok("texture/a.png", png_header, 8));
     check("content: png short", !host_content_ok("texture/a.png", png_header, 7));
     check("content: wav", host_content_ok("sound/a.wav", wav_header, 12));
+    check("content: ogg", host_content_ok("sound/a.ogg", (const unsigned char *)"OggS", 4) && !host_content_ok("sound/a.ogg", wav_header, 12));
     check("content: wav not wave", !host_content_ok("sound/a.wav", (const unsigned char *)"RIFF0000AVI ", 12));
     check("content: csm", host_content_ok("model/a.csm", (const unsigned char *)"CSMo", 4));
     check("content: csm other", !host_content_ok("model/a.csm", (const unsigned char *)"CSMx", 4));
@@ -789,7 +790,7 @@ static void test_refs(void)
     host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0);
     host_refs_check(&catalog);
     check("refs: the mod stays, and each wrong name is told", catalog.mod_count == 2 && catalog.warning_count == 7);
-    check("refs: a file of another mod does not count", has_warning(&catalog, "refs.typo: [shot] sound: sound \"pop\" not found, expected sound/pop.wav"));
+    check("refs: a file of another mod does not count", has_warning(&catalog, "refs.typo: [shot] sound: sound \"pop\" not found, expected sound/pop.wav or .ogg"));
     check("refs: an effect", has_warning(&catalog, "refs.typo: [gun] fire_effect: effect \"shoot\" not found, did you mean \"shot\"?"));
     check("refs: an effect of the base", has_warning(&catalog, "refs.typo: [shot] end_effect: effect \"overrosa:car\" not found"));
     check("refs: a texture of an item", has_warning(&catalog, "refs.typo: [knife] texture: texture \"stel\" not found, expected texture/stel.png or .dds"));

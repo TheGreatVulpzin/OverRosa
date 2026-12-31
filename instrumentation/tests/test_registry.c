@@ -149,7 +149,7 @@ static void compressed_pictures(void)
           asset_registry_build(&first_run, ASSET_KIND_TEXTURE, &mod, 1) >= 2 && asset_registry_find_key(&first_run, "mod.a:flag") >= 0 &&
               asset_registry_find_key(&first_run, "mod.a:sky") >= 0 && asset_registry_find_key(&first_run, "mod.a:font01") == -1);
     check("the two names count as two entries", first_run.count == 2);
-    check("only the texture folder has the second extension", !asset_kind_new_file(ASSET_KIND_SOUND, "sound/horn.dds", name));
+    check("each folder has its own second extension", asset_kind_new_file(ASSET_KIND_SOUND, "sound/horn.ogg", name) && !asset_kind_new_file(ASSET_KIND_SOUND, "sound/horn.dds", name));
     check("a dds name is a new file of the texture kind", asset_kind_new_file(ASSET_KIND_TEXTURE, "texture/flag.dds", name) && strcmp(name, "flag") == 0);
     check("a base name in dds is not new", !asset_kind_new_file(ASSET_KIND_TEXTURE, "texture/mic.dds", name));
 }

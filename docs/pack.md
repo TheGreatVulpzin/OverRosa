@@ -19,7 +19,8 @@ Both use the rules of the client (`src/common/media_check.c`). The client calls 
 | Type | What the rules check |
 | --- | --- |
 | Model (`.csm`) | Version 1: the counts (1 to 8192 vertices and 1 to 8192 triangles), the size of the file against the counts, finite numbers, each triangle index below the vertex count. Version 2: each chunk inside the file, no chunk twice, a `VERT` and a `TRIS` chunk, the size of every chunk, finite numbers, the indices, the shading numbers, a file of at most 1 MB. |
-| Sound (`.wav`) | `RIFF` and `WAVE`, a `fmt ` chunk with integer samples (PCM), a `data` chunk inside the file, mono, 8 or 16 bit, 4000 to 96000 Hz, at least one sample, at most 60 seconds. |
+| Sound (`.wav`) | `RIFF` and `WAVE`, a `fmt ` chunk with integer samples (PCM), a `data` chunk inside the file, mono or stereo, 8 or 16 bit, 4000 to 96000 Hz, at least one sample, at most one hour and 16 MB. |
+| Sound (`.ogg`) | Vorbis, one stream from the first byte to the last, whole pages in their order, places that only go up, mono or stereo, 4000 to 96000 Hz, at most one hour and 16 MB. The tool does not decode the samples. The decoder of the client does, with its own limit of memory. |
 | Picture (`.png`) | The signature, a header first, a good checksum on every chunk, a size from 1 to 4096 on each side, 8 bit samples with a color type that the client reads (0, 2, 3, 4, 6), no unknown critical chunk, a palette for an indexed picture, picture data, the end chunk last with nothing after it. The tool does not decode the pixels. The decoder of the client does, with its own limits. |
 | Compressed picture (`.dds`) | The signature `DDS `, the header of 124 bytes, the format `DXT1` or `DXT5` (no extra header, no cube map, no volume), sides that are powers of two from 1 to 4096, 1 to 13 levels that fit the sides, and exactly the bytes of the blocks of all the levels after the header: nothing is missing and nothing is left. `tools/dds_encode.py` writes such files. |
 | City (`.sbc`) | Version 6, up to 1024 intersections, 512 streets and 1024 buildings, the exact size of the file, each street between two intersections of the list, names with an end, each building turned 0 to 3 times. |
@@ -31,7 +32,7 @@ The rules for the map files are in `src/common/map_check.c`. They are as strict 
 
 ## New files
 
-A file in a slot folder with a name that the base game does not use is a new file: `sound/<name>.wav`, `texture/<name>.png` and `model/<name>.csm`. The tool checks it with the same rules as a file that replaces a slot. The client gives it a number of a registry (`modular.md`, S1), and a server names it by the key `<mod id>:<name>`. A name has the rules of a mod id and no space. A file with the name of a base slot replaces that slot and gets no number.
+A file in a slot folder with a name that the base game does not use is a new file: `sound/<name>.wav` or `.ogg`, `texture/<name>.png` and `model/<name>.csm`. The tool checks it with the same rules as a file that replaces a slot. The client gives it a number of a registry (`modular.md`, S1), and a server names it by the key `<mod id>:<name>`. A name has the rules of a mod id and no space. A file with the name of a base slot replaces that slot and gets no number.
 
 ## The messages
 
@@ -53,7 +54,7 @@ A line `warning:` names a sound, a texture, a model, an effect, a bullet or an i
 
 ```
 warning: demo.guns: [toy_gun] load_effect: effect "toy_reloa" not found, did you mean "toy_reload"?
-warning: demo.guns: [toy_shot] sound: sound "bang" not found, expected sound/bang.wav
+warning: demo.guns: [toy_shot] sound: sound "bang" not found, expected sound/bang.wav or .ogg
 ```
 
 A mod with `unsafe_limits=true` gets a warning for each value past its limit. The tool takes such a mod. A server takes it only with `allow_unsafe_limits=true` in `overrosa/host.ini`.

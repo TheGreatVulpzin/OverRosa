@@ -28,6 +28,8 @@ int host_kind_of_path(const char *path)
         return HOST_KIND_DDS;
     if (host_stricmp(dot, ".wav") == 0)
         return HOST_KIND_WAV;
+    if (host_stricmp(dot, ".ogg") == 0)
+        return HOST_KIND_OGG;
     if (host_stricmp(dot, ".csm") == 0)
         return HOST_KIND_CSM;
     if (host_stricmp(dot, ".sbc") == 0)
@@ -58,7 +60,7 @@ static int kind_of_name(const char *name)
     static const struct {
         const char *name;
         int kind;
-    } names[] = {{"png", HOST_KIND_PNG}, {"dds", HOST_KIND_DDS}, {"wav", HOST_KIND_WAV}, {"csm", HOST_KIND_CSM},
+    } names[] = {{"png", HOST_KIND_PNG}, {"dds", HOST_KIND_DDS}, {"wav", HOST_KIND_WAV}, {"ogg", HOST_KIND_OGG}, {"csm", HOST_KIND_CSM},
                  {"sbc", HOST_KIND_SBC}, {"sbb", HOST_KIND_SBB}, {"sbl", HOST_KIND_SBL}};
     size_t i;
 

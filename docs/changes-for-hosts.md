@@ -17,13 +17,19 @@ This file is for the people who take the host module of OverRosa into a server (
 
 ## Changes
 
+### Music (2026-12-31)
+
+- A sound of a mod can be an OGG file (Vorbis). The catalog has the new kind `HOST_KIND_OGG`, and a client that takes it says `"sound": ["wav", "ogg"]` in its request. A client that does not say it gets no OGG file.
+- A WAV file can be stereo. All sounds have one limit: one hour and 16 MB (`MEDIA_SOUND_MAX_SECONDS`, `MEDIA_SOUND_MAX_FILE`). `media_check_sound` checks both kinds. The names `MEDIA_WAV_*` are gone.
+- The registry finds a sound with the ending `.wav` or `.ogg`. Two files with one name are one entry, as with a PNG and a DDS file.
+- `type=sound` has the key `shuffle`, and `type=ui` has `loop.main_menu`, `loop.lobby`, `loop.round` and `loop.round_end`. Only a client uses them. A server needs no change for them.
+
 ### The sounds that go on (2026-12-30)
 
 - Items, vehicles, props, statuses and locations take `loop.<state>`, a list of sounds. Only a client plays them. The keys of a sound are new too: `fade_in`, `fade_out`, `interval`, and the inputs `rpm`, `speed` and `slip`.
 - A client now gets a location with a sound, not only one with a building. `ModType.client_key` holds more than one word, and a word with a dot at its end is a family of keys. The keys `size` and `radius` of a location go to the client.
 - A vehicle has the events `engine_start` and `engine_stop`, with `_effect` and `_action`. The set of the events of a type is now 64 bits wide (`EntityEvents`). A server that calls `actions_tick` needs no change.
 - The lock of an item container goes to the clients in bit 1 of `Item.phone_line`, in the item update that the game already sends. No packet changes. A server that keeps its own items must set the bit and send the update when the lock changes (`item_containers.c`).
-- A sound file can have up to 60 seconds and 12 MB (`MEDIA_WAV_MAX_SECONDS`, `MEDIA_WAV_MAX_FILE`). Before, it was 30 seconds.
 
 ### The wave has the speed of sound (2026-12-30)
 

@@ -5,4 +5,5 @@
 *.exe binary
 *.png binary
 *.wav binary
+*.ogg binary
 *.glb binary

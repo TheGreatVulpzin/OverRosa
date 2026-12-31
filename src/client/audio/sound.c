@@ -8,6 +8,7 @@
 #include "audio/sound_log.h"
 #include "audio/sound_loops.h"
 #include "audio/sound_mods.h"
+#include "audio/sound_stream.h"
 #include "audio/ui_sounds.h"
 #include "client.h"
 #include "props.h"
@@ -49,6 +50,12 @@ enum { AUDIO_VOICES = 8, AUDIO_OBJECTS = 8, AUDIO_FRAMES = 64,
 #define AUDIO_TALK_DISTANCE 5.0f
 #define AUDIO_YELL_DISTANCE 10.0f
 
+static void stop_source(unsigned source)
+{
+    sound_stream_stop(source);
+    alSourceStop(source);
+}
+
 /* Remove a source when its index is valid and audio is enabled. */
 void deletesound(int index)
 {
@@ -58,9 +65,10 @@ void deletesound(int index)
         return;
     source = sounds[index].source;
     sound_log_stop(source);
-    alSourceStop(source);
+    stop_source(source);
     cl_data_audio_sound_count--;
     if (index != cl_data_audio_sound_count) {
+        sound_gains[index] = sound_gains[cl_data_audio_sound_count];
         sounds[index] = sounds[cl_data_audio_sound_count];
         sounds[cl_data_audio_sound_count].source = source;
     }
@@ -90,7 +98,7 @@ static int vehicle_slot(int object, const vec3 *position)
             AudioSound *sound = &cl_data_audio_sounds[index];
             if (sound->object == cl_data_audio_objects[candidate]) {
                 sound->object = -1;
-                alSourceStop(sound->source);
+                stop_source(sound->source);
                 sound->keep_alive = 0;
             }
         }
@@ -140,7 +148,7 @@ static void update_vehicle_sound(AudioSound *sound, int in_vehicle)
     if (sound->object == -1) return;
     object = &sr_objects[sound->object];
     if (!object->active || sound_loops_replace(object->type, sound->kind == AUDIO_ENGINE_SOURCE ? ENTITY_ENGINE : ENTITY_SKID)) {
-        alSourceStop(sound->source);
+        stop_source(sound->source);
         sound->keep_alive = 0;
         return;
     }
@@ -164,10 +172,11 @@ static void update_vehicle_sound(AudioSound *sound, int in_vehicle)
     }
     if (in_vehicle) gain = (float)((double)gain * AUDIO_HALF_GAIN);
     alSourcef(sound->source, AL_PITCH, pitch);
-    alSourcef(sound->source, AL_GAIN, gain);
-    sound_log_change(sound->source, gain, pitch);
+    sound_gains[sound - cl_data_audio_sounds] = gain;
+    alSourcef(sound->source, AL_GAIN, gain * sound_shares.rest);
+    sound_log_change(sound->source, gain * sound_shares.rest, pitch);
     if (sound->kind == AUDIO_TIRE_SOURCE && gain < AUDIO_TIRE_GAIN_MIN) {
-        alSourceStop(sound->source);
+        stop_source(sound->source);
         sound->keep_alive = 0;
     }
 }
@@ -204,11 +213,32 @@ static void play_voice(int index, const vec3 *velocity)
                 voice->mode == 0 ? AUDIO_WHISPER_DISTANCE :
                 voice->mode == 1 ? AUDIO_TALK_DISTANCE : AUDIO_YELL_DISTANCE;
     alSourcef(voice->source, AL_REFERENCE_DISTANCE, reference);
-    alSourcef(voice->source, AL_GAIN, 1.0f);
+    alSourcef(voice->source, AL_GAIN, sound_shares.rest);
     alSourcei(voice->source, AL_RELATIVE, 0);
     alGetSourcei(voice->source, AL_STATE, &state);
     if (!voice->active) alSourceStop(voice->source);
     else if (state != AL_PLAYING) alSourcePlay(voice->source);
+}
+
+/* The volume of the sounds of the game from the options and the fade of the round. A music of a mod has its own slider. With no music the
+ * shares are 1, and all is as in the game with no mods. */
+static float listener_gain(float fade)
+{
+    const float before = sound_shares.rest;
+    float sounds = (float)((double)((float)sr_data_option.soundvolume * fade) / AUDIO_VOLUME_MAX), music, all;
+    int i;
+
+    sounds = (float)(sounds * sounds);
+    music = (float)sr_data_option.musicvolume / (float)AUDIO_VOLUME_MAX;
+    music *= music;
+    all = sound_mods_has_music() && music > sounds ? music : sounds;
+    sound_shares.rest = all > 0.0f ? sounds / all : 1.0f;
+    sound_shares.music = all > 0.0f ? music / all : 0.0f;
+    sound_shares.world_music = sound_shares.music * fade;
+    for (i = 0; sound_shares.rest != before && i < cl_data_audio_sound_count; i++)
+        if (cl_data_audio_sounds[i].mod == 0)
+            alSourcef(cl_data_audio_sounds[i].source, AL_GAIN, sound_gains[i] * sound_shares.rest);
+    return all;
 }
 
 /* Update the listener, vehicle sounds and eight voices. Disabled audio does nothing. */
@@ -236,15 +266,17 @@ void soundsimulation(const vec3 *position, const vec3 rotation[3], const vec3 *v
     if (!velocity) speed.x = speed.y = speed.z = 0.0f;
     else scalevector(&speed, velocity, (float)AUDIO_TICK_RATE);
     alListenerfv(AL_VELOCITY, &speed.x);
-    if (sr_data_game.state == AUDIO_FADE) {
+    if (sr_data_game.running == 0) gain = 1.0f; /* the main menu keeps the state of the last game */
+    else if (sr_data_game.state == AUDIO_FADE) {
         gain = (float)((double)(float)sr_data_game.timer / AUDIO_TICK_RATE);
         if (gain < 0.0f) gain = 0.0f;
         if (1.0f < gain) gain = 1.0f;
     } else if (sr_data_game.state == AUDIO_SILENT) gain = 0.0f;
-    gain = (float)((double)((float)sr_data_option.soundvolume * gain) / AUDIO_VOLUME_MAX);
-    gain = (float)(gain * gain);
+    gain = listener_gain(gain);
     alListenerf(AL_GAIN, gain);
-    for (index = 0; index < SR_OBJECT_CAPACITY; index++) {
+    /* The vehicles of the last game are still in the list in the main menu. */
+    if (sr_data_game.running == 0) cl_data_audio_object_count = 0;
+    for (index = 0; sr_data_game.running != 0 && index < SR_OBJECT_CAPACITY; index++) {
         Object *object = &sr_objects[index];
         if (object->active && object->type != VEHICLE_SILENT && !prop_is(object->type) && object->rpm_net > 0) {
             int slot = vehicle_slot(index, position);
@@ -255,6 +287,7 @@ void soundsimulation(const vec3 *position, const vec3 rotation[3], const vec3 *v
     ui_sounds_frame(cl_data_audio_camera.player != -1 && (cl_data_input_cursor != 0 || sr_data_game.link_state == 1));
     sound_loops_frame();
     sound_mods_update();
+    sound_stream_frame();
     for (index = 0; index < cl_data_audio_sound_count; index++)
         update_vehicle_sound(&cl_data_audio_sounds[index], vehicle != -1);
     sound_log_frame(position, rotation, gain);
@@ -262,8 +295,11 @@ void soundsimulation(const vec3 *position, const vec3 rotation[3], const vec3 *v
     while (index < cl_data_audio_sound_count) {
         AudioSound *sound = &cl_data_audio_sounds[index];
         alGetSourcei(sound->source, AL_STATE, &state);
-        if (state == AL_PLAYING || sound->keep_alive) index++;
-        else deletesound(index);
+        if (state == AL_PLAYING || sound->keep_alive || sound_stream_plays(sound->source)) index++;
+        else {
+            sound_mods_over(sound);
+            deletesound(index);
+        }
     }
     for (index = 0; index < AUDIO_VOICES; index++)
         play_voice(index, &speed);

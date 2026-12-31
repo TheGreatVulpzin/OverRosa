@@ -53,7 +53,12 @@ set_source_files_properties(${SV_CLEAN_SOURCES} PROPERTIES COMPILE_OPTIONS "/arc
 # The clean code of the client and the files that only the client has.
 # src/client holds the clean code that only the client has, in one folder for each system (image, render, input, menus).
 file(GLOB_RECURSE CL_CLIENT_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/client/*.c)
-set(CL_ADOPTED ${SV_REWRITTEN_SOURCES} ${CL_CLIENT_SOURCES})
+# libogg and libvorbis (third_party/vorbis/README.md), for the music of the mods. Only the decoder of the client sees their headers.
+file(GLOB VORBIS_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/third_party/vorbis/ogg/*.c ${CMAKE_SOURCE_DIR}/third_party/vorbis/vorbis/*.c)
+set(OGG_DECODE_SOURCES ${CMAKE_SOURCE_DIR}/src/client/audio/ogg_decode.c ${CMAKE_SOURCE_DIR}/src/client/audio/ogg_memory.c)
+set_source_files_properties(${VORBIS_SOURCES} PROPERTIES COMPILE_OPTIONS "/W0")
+set_source_files_properties(${VORBIS_SOURCES} ${OGG_DECODE_SOURCES} PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR}/third_party/vorbis/include)
+set(CL_ADOPTED ${SV_REWRITTEN_SOURCES} ${CL_CLIENT_SOURCES} ${VORBIS_SOURCES})
 
 # Import libraries of the DLL files that the game ships (SDL2, OpenAL, Speex). The names of the
 # functions are in third_party/syslibs/*.def. The build makes each import library from its list,

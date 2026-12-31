@@ -94,6 +94,8 @@
  *                               this point. record stop ends it. A script can have several starts and stops, and the frames between a stop and
  *                               the next start are not captured. A mark while the record is on also takes a capture, at the start of the part.
  *   sweep NAME STEP COUNT       COUNT captures named NAME_0, NAME_1, and so on. Before each one after the first, turn the player STEP degrees
+ *   menu_wait FRAMES            wait in a menu, where the step wait has no game to look at
+ *   phase N                     change the phase of the game on this client: 1 the lobby, 2 the round, 3 the end of the round. For the music
  *   leave                       leave the game for the main menu
  *   leave editor                leave a building of the editor (click Editor, click a building) for the list and then for the main menu
  */
@@ -894,6 +896,12 @@ static void script_motion_task(void)
     memset(&script_motion, 0, sizeof script_motion);
 }
 
+static int script_phase;
+static void script_phase_task(void)
+{
+    sr_data_game.state = script_phase;
+}
+
 /* On the main thread: was the sound script_key heard? */
 static void script_heard_task(void)
 {
@@ -1218,7 +1226,8 @@ static int script_read(const char *path)
         } else if (!strcmp(step->word, "sun") && sscanf(text, "%f", &step->a) == 1 && step->a >= 0.0f && step->a <= 90.0f) {
         } else if (!strcmp(step->word, "shadows") && sscanf(text, "%d %f %f", &step->count, &step->b, &step->c) == 3 &&
                    step->count >= 0 && step->count <= 1 && (step->b == 0.0f || step->b == 1.0f) && (step->c == 0.0f || step->c == 1.0f)) {
-        } else if (!strcmp(step->word, "wait") && sscanf(text, "%d", &step->count) == 1 && step->count > 0 && step->count <= 100000) {
+        } else if (!strcmp(step->word, "phase") && sscanf(text, "%d", &step->count) == 1 && step->count >= 1 && step->count <= 3) {
+        } else if ((!strcmp(step->word, "wait") || !strcmp(step->word, "menu_wait")) && sscanf(text, "%d", &step->count) == 1 && step->count > 0 && step->count <= 100000) {
         } else if (!strcmp(step->word, "spawn_human") && sscanf(text, "%f %f", &step->a, &step->b) == 2 && step->a > 0.5f &&
                    step->a < 100.0f && step->b > -10.0f && step->b < 10.0f) {
         } else if (!strcmp(step->word, "look") && sscanf(text, "%f %f", &step->a, &step->b) == 2 && step->a >= -180.0f &&
@@ -1389,6 +1398,13 @@ static int script(void)
             /* The start point takes a capture at once. */
             script_record_since = script_record_every;
             if (script_record_every > 0 && !script_tick())
+                return 0;
+        } else if (!strcmp(step->word, "menu_wait")) {
+            if (!wait_screen(NULL, (unsigned)step->count, 0, STEP_MS, "script menu wait"))
+                return 0;
+        } else if (!strcmp(step->word, "phase")) {
+            script_phase = step->count;
+            if (!run_on_main(script_phase_task))
                 return 0;
         } else if (!strcmp(step->word, "wait")) {
             if (script_record_every > 0) {

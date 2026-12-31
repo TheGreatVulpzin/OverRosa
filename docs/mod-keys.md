@@ -416,7 +416,8 @@ A sound goes where an effect goes: in `<event>_effect`, in `sub_effects`, in `ef
 
 | Key | Value | Meaning |
 | --- | --- | --- |
-| `file` | list, up to 16, **needed** | One of these plays, and never the same one two times in a row. A name has no `.wav` |
+| `file` | list, up to 16, **needed** | The WAV or OGG files, mono or stereo. One of these plays. A name has no `.wav` and no `.ogg` |
+| `shuffle` | true, false | `true` takes a file by chance, and never the same one two times in a row. `false` plays them in their order. The default is `true` |
 | `volume` | 0..4 | 1 is the file as it is. Above 1 is louder |
 | `pitch` | 0.25..4, `0.95..1.05` | The pitch, also a random one |
 | `min_distance` | up to 1024 m | Up to here it has its full volume. The default is 10 m |
@@ -425,7 +426,7 @@ A sound goes where an effect goes: in `<event>_effect`, in `sub_effects`, in `ef
 | `pitch_by_distance` | `0m:1, 500m:0.7` | The same for the pitch |
 | `max_instances` | 1..32 | How many copies play at the same time. A louder copy takes the place of the quietest one. The default is 8 |
 | `priority` | low, normal, high | Which sound stays when there are too many |
-| `category` | world, ambient, ui, music, voice | The kind. `music` gets its own slider in part 3 |
+| `category` | world, ambient, ui, music, voice | The kind. `music` follows the slider `Music Volume`, and the other ones follow `Sound Volume` |
 | `positional` | true, false | `false` plays it in the head of the player, with no direction and no distance |
 | `speed_of_sound` | 0 or `343m/s` | A far player hears it later. The default is 0: at once |
 | `condition` | condition | Only when it is true for the player who hears it: `health<20`, `in_vehicle` |
@@ -446,6 +447,31 @@ The sounds of the menus of the game. The game has none of its own. Each key take
 | `open_effect`, `close_effect` | A menu opens or closes in the game |
 | `page_effect` | A list shows another page |
 | `message_effect` | A new line shows in the chat |
+| `loop.main_menu` | The main menu is open. Only a mod of the player can play here |
+| `loop.lobby` | The wait before a round |
+| `loop.round` | The round. In the World mode it plays all the time |
+| `loop.round_end` | The screen at the end of a round |
+
+The four keys with `loop.` take sounds or files, as the other `loop.` keys do. A plain file is music here.
+
+**Music.** Only one key plays music in the head of the player at a time. The one with the highest `priority` plays. When two have the same one, a status wins over a location, a small location over a large one, and a location over `type=ui`. The other music fades out with its `fade_out`, goes on in silence, and comes back at the right place. A radio at a place is not part of this rule.
+
+An OGG file can say which part repeats, with the tags `LOOPSTART` and `LOOPEND` or `LOOPLENGTH`, in samples. So a song can have a start that plays one time. A long song needs an OGG file: 16 MB are about 17 minutes, and a stereo WAV of this size has 95 seconds.
+
+```ini
+[jazz]
+type=sound
+file=song1, song2, song3
+category=music
+positional=false
+interval=30s..2min
+fade_in=2s
+fade_out=2s
+
+[menus]
+type=ui
+loop.lobby=jazz
+```
 
 ### `type=material`
 
@@ -1078,6 +1104,7 @@ On: item, vehicle, prop, status, location. Later also body and fluid.
 | `engine` | vehicle | The engine is on. It takes the place of the engine sound of the game, and `none` is silence |
 | `skid` | vehicle | The tires slide. It takes the place of the tire sound of the game |
 | `inside` | location | Only a player inside hears it, with no direction |
+| `main_menu`, `lobby`, `round`, `round_end` | ui | What the game itself is doing (`type=ui`) |
 
 An effect in `loop.` and the states that a mod makes (`loop.siren`) come with `set_state`.
 
@@ -1196,7 +1223,7 @@ A condition writes the name alone (`value.wave>=3`). A text writes it with brack
 | --- | --- |
 | `mod.ini` | Section 1 |
 | `content/<file>.ini` | The records. One file can have all types |
-| `model/<name>.csm`, `texture/<name>.png`, `texture/<name>.dds`, `sound/<name>.wav` | The assets. A key names them with no folder and no ending |
+| `model/<name>.csm`, `texture/<name>.png`, `texture/<name>.dds`, `sound/<name>.wav`, `sound/<name>.ogg` | The assets. A key names them with no folder and no ending |
 | `data/building/<name>.sbb`, `data/block/<name>.sbl`, `data/city.sbc` | The map |
 | `text/<language>.ini` | The texts of a language |
 | `scripts/server/`, `scripts/client/`, `scripts/shared/` | The scripts |

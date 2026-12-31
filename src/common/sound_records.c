@@ -30,7 +30,8 @@ static int read_pitch_by(void *field, const char *name, const char *part, const 
 /* The standard values are the ones of sound_record_usual. */
 static const ModKey own[] = {
     {"file", MOD_KEY_FILES, MOD_UNIT_NONE, FIELD(file), .max = SOUND_FILES_MAX, .flags = MOD_KEY_NEEDED, .target = MOD_TARGET_SOUND,
-     .help = "The WAV file. With more than one, each start takes one by chance, and never the same one two times in a row"},
+     .help = "The WAV or OGG file, mono or stereo. With more than one, shuffle says which one plays next"},
+    {"shuffle", MOD_KEY_BOOL, MOD_UNIT_NONE, FIELD(shuffle), .standard = "true", .help = "With more than one file: true takes one by chance, and never the same one two times in a row. false plays them in their order"},
     {"volume", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(volume), .min = 0, .max = SOUND_VOLUME_MAX, .standard = "1", .help = "How loud it is. 1 is the file as it is, and above 1 is louder"},
     {"pitch", MOD_KEY_RANGE, MOD_UNIT_NONE, FIELD(pitch), .min = PITCH_MIN, .max = PITCH_MAX, .standard = "1",
      .help = "How high it sounds. A range such as 0.9..1.1 keeps a sound that comes often from being boring"},
@@ -124,6 +125,7 @@ void sound_record_usual(SoundRecord *sound)
     sound->max_instances = SOUND_INSTANCES;
     sound->priority = SOUND_NORMAL;
     sound->positional = 1;
+    sound->shuffle = 1;
 }
 
 /* A sound in the open loses half of its pressure for two times the distance. The window takes the rest to 0 at the last distance with no step that

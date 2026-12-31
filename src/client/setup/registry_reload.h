@@ -11,7 +11,7 @@ typedef void (*RegistryClear)(int number);
  * that has no file now, or whose new file fails, becomes empty. Return the number of entries that changed. */
 int registry_reload_changed(int kind, RegistryLoad load, RegistryClear clear);
 
-/* Run the shared rules of media_check on a file of a server before a decoder reads it: media_check_wav for a sound,
+/* Run the shared rules of media_check on a file of a server before a decoder reads it: media_check_sound for a sound,
  * media_check_png for a picture. A kind with no rule here passes. Return 1 when the file passes. A DDS file is
  * checked by its own loader, so call this for a picture only after the DDS loader refused it. */
 int registry_file_passes(int kind, const char *path);

@@ -1,10 +1,13 @@
-/* The sounds that go on while a thing is in a state: the engine of a car, a radio in a hand, the noise of a bar.
+/* The sounds that go on while a thing is in a state: the engine of a car, a radio in a hand, the noise of a bar, the music of a round.
  *
  * Each tick this file looks at the things of the world and makes the list of the sounds that must go on. The list has an order (Loop.key), so the
  * new list and the old one go side by side: a sound in both goes on, a new one starts, and one that is only in the old list fades out. The server
  * sends nothing for this, because a client knows the state of each thing already.
  *
- * A sound in the list does not have a source all the time. sound_mods.c gives it one only while the player can hear it.
+ * A sound in the list does not have a source all the time. sound_mods.c gives it one only while the player can hear it. The list knows which file of
+ * the sound plays and how far it is, so a song goes on in silence and comes back at the right place.
+ *
+ * Only one music plays in the head of the player at a time (find_music). The other ones fade out and wait.
  */
 #include "audio/sound_loops.h"
 
@@ -14,6 +17,7 @@
 
 #include "audio/sound.h"
 #include "audio/sound_mods.h"
+#include "audio/ui_sounds.h"
 #include "client.h"
 #include "item_containers.h"
 #include "item_mods.h"
@@ -24,6 +28,8 @@
 #include "render/status_view.h"
 #include "sr_runtime.h"
 #include "statuses.h"
+#include "system_libs.h"
+#include "textures/prop_clips.h"
 #include "vectors.h"
 #include "vehicle_mods.h"
 
@@ -32,9 +38,9 @@ enum { LOOPS_MAX = 4096, HANDS = 2, NO_KEY = -1 };
 /* The slip of the tires where the game starts its own sound. */
 #define SLIP_LEAST 0.125f
 #define TICKS_PER_SECOND 60.0f
-/* A thing that was there before the player heard it starts somewhere in this part of its file, so two of the same kind do not sound as one. */
-#define START_SPREAD 3600.0f
-#define FRESH_TICKS 60 /* a server sends the things around the player in the first second */
+#define FRESH_SECONDS 1.0f /* a server sends the things around the player in the first second */
+#define FRAME_MOST 1.0f     /* a longer frame counts as this many seconds */
+#define HALF_PI 1.5707963f
 
 typedef struct StateSounds {
     int count; /* NO_KEY: the record has no such key */
@@ -52,7 +58,7 @@ typedef struct SoundPlace {
     MapPlace place;
 } SoundPlace;
 
-typedef enum LoopKind { LOOP_OBJECT, LOOP_ITEM, LOOP_STATUS, LOOP_PLACE, LOOP_LOCATION } LoopKind;
+typedef enum LoopKind { LOOP_OBJECT, LOOP_ITEM, LOOP_STATUS, LOOP_PLACE, LOOP_LOCATION, LOOP_UI } LoopKind;
 
 typedef struct Loop {
     unsigned key; /* the kind, the number of the thing, the state and the place in its list. The list is in this order */
@@ -60,8 +66,10 @@ typedef struct Loop {
     int type;       /* of the thing. A new thing can get the number of an old one */
     int is_on;      /* 1: the thing is in the state */
     float level;    /* 0 to 1, of the fade */
-    int pause;      /* the ticks to the next play, for a sound with an interval */
-    float age;      /* the ticks since the start */
+    int is_music;   /* 1: one of the music in the head of the player */
+    int file;       /* which file of the sound */
+    float at;       /* the seconds into that file */
+    float pause;    /* the ticks to the next play, for a sound with an interval */
     float pitch;    /* by chance, for as long as it goes on */
     unsigned held;  /* of sound_mods_hold, or 0 */
     SoundHold hold;
@@ -72,6 +80,7 @@ static int type_count, type_room;
 static short item_types[SR_ITEMTYPE_CAPACITY], object_types[SR_OBJECTTYPE_CAPACITY], status_types[STATUS_MAX + 1];
 static short *location_types; /* one for each location */
 static int location_count;
+static int ui_types[ENTITY_STATE_COUNT];
 static SoundPlace *places;
 static int place_count, place_room;
 static unsigned places_version;
@@ -79,7 +88,9 @@ static unsigned places_version;
 static Loop lists[2][LOOPS_MAX];
 static Loop *loops = lists[0], *next_loops = lists[1];
 static int loop_count, next_count, old_place;
-static int ticks_done, fresh_ticks; /* the things that come in this time were there before the player */
+static int ticks_done, was_running = -1;
+static float fresh; /* seconds. The things that come in this time were there before the player */
+static double clock_before;
 
 /* ---- the records ---- */
 
@@ -124,7 +135,7 @@ static void stop(void)
     for (i = 0; i < loop_count; i++)
         sound_mods_drop(loops[i].held);
     loop_count = 0;
-    fresh_ticks = FRESH_TICKS;
+    fresh = FRESH_SECONDS;
 }
 
 void sound_loops_clear(void)
@@ -134,6 +145,7 @@ void sound_loops_clear(void)
     memset(item_types, 0, sizeof item_types);
     memset(object_types, 0, sizeof object_types);
     memset(status_types, 0, sizeof status_types);
+    memset(ui_types, 0, sizeof ui_types);
 }
 
 /* Find the places of the locations again, on a new map. */
@@ -193,6 +205,13 @@ void sound_loops_reload(void)
         if (r != NULL)
             location_types[i] = add_type(mod, &r->loops);
     }
+    for (i = ENTITY_MAIN_MENU; i <= ENTITY_ROUND_END; i++) {
+        const char *mod = "";
+        const LookLoops *look = ui_catalog_loops(ui_sounds_catalog(), (EntityState)i, &mod);
+
+        if (look != NULL)
+            ui_types[i] = add_type(mod, look);
+    }
     read_places();
 }
 
@@ -230,6 +249,7 @@ static void keep_old(Loop *old)
         sound_mods_drop(old->held);
 }
 
+/* In ticks. */
 static float pause_of(const SoundRecord *record)
 {
     return mod_range_at(&record->interval, effect_chance());
@@ -256,9 +276,15 @@ static void want(unsigned key, int type, int sound, const SoundHold *hold)
         out->sound = sound;
         out->type = type;
         out->pitch = mod_range_at(&record->pitch, effect_chance());
-        if (fresh_ticks > 0) {
-            out->age = effect_chance() * START_SPREAD;
-            out->pause = (int)(pause_of(record) * effect_chance());
+        out->file = sound_mods_next_file(sound, -1);
+        /* A plain file in the record of the interface is a music too. */
+        out->is_music = (hold->in_head || !record->positional) && (record->category == SOUND_MUSIC || (key >> 28 == LOOP_UI && sound >= SOUND_MODS_FILES));
+        /* A thing that was there before the player heard it is somewhere in its file, so two of the same kind do not sound as one. */
+        if (fresh > 0.0f && record->shuffle && key >> 28 != LOOP_UI) {
+            if (record->interval.high > 0.0f)
+                out->pause = pause_of(record) * effect_chance();
+            else
+                out->at = effect_chance() * sound_mods_seconds(sound, out->file);
         }
     }
     out->is_on = 1;
@@ -377,82 +403,186 @@ static void scan_player(void)
         }
 }
 
-/* ---- the fades and the sources ---- */
-
-static void step(Loop *l, int ticks)
+/* What the game itself is doing now. */
+static void scan_game(void)
 {
-    const SoundRecord *record = sound_mods_record(l->sound);
-    const int up = l->is_on && sound_mods_condition(l->sound), length = up ? record->fade_in : record->fade_out;
-    const float part = length > 0 ? (float)ticks / (float)length : 1.0f;
+    static const EntityState phases[] = {ENTITY_STATE_COUNT, ENTITY_LOBBY, ENTITY_ROUND, ENTITY_ROUND_END}; /* in the order of the numbers of the game */
+    const unsigned phase = (unsigned)sr_data_game.state;
+    const EntityState state = sr_data_game.running == 0 ? ENTITY_MAIN_MENU : phase < sizeof phases / sizeof phases[0] ? phases[phase] : ENTITY_STATE_COUNT;
+    SoundHold hold = {0};
 
-    l->level = fminf(fmaxf(l->level + (up ? part : -part), 0.0f), 1.0f);
-    l->age += (float)ticks;
-    l->pause = l->pause > ticks ? l->pause - ticks : 0;
+    hold.in_head = 1;
+    if (state != ENTITY_STATE_COUNT && ui_types[state] != 0)
+        want_state(LOOP_UI, 0, ui_types[state], state, &hold);
 }
 
-static void scan(int ticks)
+static void scan(void)
 {
     Loop *swap = loops;
-    int i;
 
     if (places_version != map_places_version()) {
         read_places();
-        fresh_ticks = FRESH_TICKS;
+        fresh = FRESH_SECONDS;
     }
     next_count = old_place = 0;
-    scan_objects();
-    scan_items();
-    scan_player();
+    if (sr_data_game.running != 0) {
+        scan_objects();
+        scan_items();
+        scan_player();
+    }
+    scan_game();
     for (; old_place < loop_count; old_place++)
         keep_old(&loops[old_place]);
     loops = next_loops;
     next_loops = swap;
     loop_count = next_count;
-    for (i = 0; i < loop_count; i++)
-        step(&loops[i], ticks);
-    fresh_ticks -= fresh_ticks > ticks ? ticks : fresh_ticks;
+}
+
+/* ---- one music at a time ---- */
+
+/* The size of the smallest place of a location where the player is. */
+static float size_here(int location)
+{
+    float least = INFINITY;
+    int i;
+
+    for (i = 0; i < place_count; i++)
+        if (places[i].location == location && map_place_has(&places[i].place, &cl_data_audio_camera.pos)) {
+            const MapPlace *p = &places[i].place;
+
+            least = fminf(least, p->kind == MAP_PLACE_BOX ? p->width * p->depth : p->radius * p->radius * 2.0f * HALF_PI);
+        }
+    return least;
+}
+
+/* A status is nearer to the player than a place, and a small place is nearer than a large one. The round is everywhere. */
+static int is_nearer(unsigned a, unsigned b)
+{
+    static const int ranks[] = {[LOOP_LOCATION] = 2, [LOOP_STATUS] = 3, [LOOP_UI] = 1};
+    const int difference = ranks[a >> 28] - ranks[b >> 28];
+
+    if (difference != 0 || a >> 28 != LOOP_LOCATION)
+        return difference > 0;
+    return size_here((int)(a >> 12 & 0xffff)) < size_here((int)(b >> 12 & 0xffff));
+}
+
+/* The music that plays now: the highest priority, and between two with the same one the nearer. All the sounds of one key play together, so
+ * the answer is the key with no place in the list, or 0 when there is no music. */
+static unsigned find_music(void)
+{
+    const Loop *best = NULL;
+    int i;
+
+    for (i = 0; i < loop_count; i++) {
+        const Loop *l = &loops[i];
+        int more;
+
+        if (!l->is_on || !l->is_music || !sound_mods_condition(l->sound))
+            continue;
+        more = best == NULL ? 1 : sound_mods_record(l->sound)->priority - sound_mods_record(best->sound)->priority;
+        if (more > 0 || (more == 0 && is_nearer(l->key, best->key)))
+            best = l;
+    }
+    return best != NULL ? best->key | 0xffu : 0;
+}
+
+/* ---- the fades and the sources ---- */
+
+/* Seconds since the last frame. */
+static float frame_seconds(void)
+{
+    /* The clock of the draw stands still in the main menu when a test runs with a fixed frame time. */
+    const double now = sr_data_game.running != 0 ? prop_clips_clock() : SDL_GetTicks() / 1000.0;
+    const double passed = now - clock_before;
+
+    clock_before = now;
+    return passed > 0.0 ? fminf((float)passed, FRAME_MOST) : 0.0f;
+}
+
+/* One that repeats its only file with no pause. The file repeats inside the source. */
+static int repeats(const Loop *l)
+{
+    return !(sound_mods_record(l->sound)->interval.high > 0.0f) && sound_mods_files(l->sound) == 1;
+}
+
+static void step(Loop *l, float seconds, unsigned music)
+{
+    const SoundRecord *record = sound_mods_record(l->sound);
+    const int up = l->is_on && sound_mods_condition(l->sound) && (!l->is_music || music == (l->key | 0xffu)), length = up ? record->fade_in : record->fade_out;
+    const float ticks = seconds * TICKS_PER_SECOND, part = length > 0 ? ticks / (float)length : 1.0f;
+
+    l->level = fminf(fmaxf(l->level + (up ? part : -part), 0.0f), 1.0f);
+    if (l->pause > 0.0f)
+        l->pause -= ticks;
+    else
+        l->at += seconds * l->pitch;
+}
+
+/* The file is at its end: take the next one. */
+static void next_file(Loop *l)
+{
+    const SoundRecord *record = sound_mods_record(l->sound);
+
+    l->file = sound_mods_next_file(l->sound, l->file);
+    l->at = 0.0f;
+    l->pause = pause_of(record);
+    l->pitch = mod_range_at(&record->pitch, effect_chance());
 }
 
 static void play(Loop *l)
 {
-    const SoundRecord *record = sound_mods_record(l->sound);
-    const int has_pause = record->interval.high > 0.0f;
-    const unsigned before = l->held;
+    const int again = repeats(l);
+    int ended = 0;
 
-    if (l->level <= 0.0f || (has_pause && l->held == 0 && (l->pause > 0 || !l->is_on))) {
+    if (sound_mods_files(l->sound) == 0)
+        return;
+    if (l->held != 0 && !sound_mods_is_held(l->held)) {
+        ended = sound_mods_is_over(l->held);
+        l->held = 0;
+        /* What only fades out does not start again. */
+        if (!l->is_on)
+            l->level = 0.0f;
+    }
+    if (l->is_on && !again && l->pause <= 0.0f && l->held == 0 && (ended || l->at >= sound_mods_seconds(l->sound, l->file)))
+        next_file(l);
+    if (l->level <= 0.0f || l->pause > 0.0f) {
         sound_mods_drop(l->held);
         l->held = 0;
         return;
     }
-    l->hold.volume = l->level;
+    /* Two songs that change over keep the same loudness when their squares add up to 1. */
+    l->hold.volume = l->is_music ? sinf(l->level * HALF_PI) : l->level;
     l->hold.pitch = l->pitch;
-    l->hold.seconds = l->age / TICKS_PER_SECOND;
-    if (has_pause && before != 0 && !sound_mods_is_held(before))
-        l->held = 0;
-    else
-        l->held = sound_mods_hold(before, &l->hold);
-    /* The next play comes after a pause, also when nobody was near enough to hear this one. */
-    if (has_pause && l->held == 0) {
-        l->pause = (int)pause_of(record) + 1;
-        l->pitch = mod_range_at(&record->pitch, effect_chance());
-    }
+    l->hold.seconds = l->at;
+    l->hold.file = l->file;
+    l->hold.looping = again;
+    l->hold.is_music = l->is_music;
+    l->held = sound_mods_hold(l->held, &l->hold);
 }
 
 void sound_loops_frame(void)
 {
-    const int now = (int)sr_data_area_sector.sim_ticks;
+    const int now = (int)sr_data_area_sector.sim_ticks, running = sr_data_game.running != 0;
+    float seconds;
+    unsigned music;
     int i;
 
     if (cl_data_audio_enabled == 0 || type_count == 0)
         return;
-    /* The main menu has sound too, and the things of the last game are still in the lists. */
-    if (sr_data_game.running == 0) {
+    /* The things of the last game are still in the lists in the main menu. */
+    if (running != was_running)
         stop();
-        return;
-    }
-    if (now != ticks_done)
-        scan(now > ticks_done && now - ticks_done < 60 ? now - ticks_done : 1);
+    seconds = frame_seconds();
+    if (running != was_running)
+        seconds = 0.0f; /* the clock is another one */
+    was_running = running;
+    if (now != ticks_done || !running)
+        scan();
     ticks_done = now;
-    for (i = 0; i < loop_count; i++)
+    music = find_music();
+    for (i = 0; i < loop_count; i++) {
+        step(&loops[i], seconds, music);
         play(&loops[i]);
+    }
+    fresh -= seconds;
 }

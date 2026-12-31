@@ -610,12 +610,12 @@ int media_wav_rules_ok(int frequency, unsigned bytes_per_sample, unsigned channe
 {
     unsigned long long limit;
 
-    if (channels != 1 || (bytes_per_sample != 1 && bytes_per_sample != 2))
+    if (channels < 1 || channels > MEDIA_SOUND_MAX_CHANNELS || (bytes_per_sample != 1 && bytes_per_sample != 2))
         return 0;
-    if (frequency < MEDIA_WAV_MIN_RATE || frequency > MEDIA_WAV_MAX_RATE)
+    if (frequency < MEDIA_SOUND_MIN_RATE || frequency > MEDIA_SOUND_MAX_RATE)
         return 0;
-    limit = (unsigned long long)frequency * bytes_per_sample * MEDIA_WAV_MAX_SECONDS;
-    return length >= bytes_per_sample && length <= limit;
+    limit = (unsigned long long)frequency * bytes_per_sample * channels * MEDIA_SOUND_MAX_SECONDS;
+    return length >= bytes_per_sample * channels && length <= limit;
 }
 
 const char *media_check_wav(const uint8_t *file, size_t size)
@@ -657,8 +657,97 @@ const char *media_check_wav(const uint8_t *file, size_t size)
     if (bits != 8 && bits != 16)
         return "unsupported bit depth, expected 8 or 16 bit";
     if (!media_wav_rules_ok(rate, bits / 8, channels, data_length))
-        return "unsupported WAV, expected mono, 4000 to 96000 Hz, up to 60 seconds";
+        return "unsupported WAV, expected mono or stereo, 4000 to 96000 Hz, up to 60 minutes";
     return NULL;
+}
+
+/* One page of an OGG file. */
+typedef struct OggPage {
+    unsigned flags;
+    int64_t granule;
+    uint32_t serial, number;
+    const uint8_t *body;
+    size_t body_size, size;
+} OggPage;
+
+enum { OGG_HEAD = 27, OGG_FIRST = 2, OGG_LAST = 4, VORBIS_HEAD = 30 };
+
+static const char *ogg_page(const uint8_t *at, size_t room, OggPage *page)
+{
+    unsigned segments, i;
+
+    if (room < 4 || memcmp(at, "OggS", 4) != 0)
+        return "unexpected data between the OGG pages";
+    if (room < OGG_HEAD || room - OGG_HEAD < at[26])
+        return "incomplete OGG page";
+    if (at[4] != 0)
+        return "unsupported OGG version";
+    segments = at[26];
+    page->flags = at[5];
+    page->granule = (int64_t)((uint64_t)word_le(at + 6) | (uint64_t)word_le(at + 10) << 32);
+    page->serial = word_le(at + 14);
+    page->number = word_le(at + 18);
+    page->body_size = 0;
+    for (i = 0; i < segments; i++)
+        page->body_size += at[OGG_HEAD + i];
+    page->body = at + OGG_HEAD + segments;
+    page->size = OGG_HEAD + segments + page->body_size;
+    return page->size <= room ? NULL : "incomplete OGG page";
+}
+
+const char *media_check_ogg(const uint8_t *file, size_t size, MediaOgg *ogg)
+{
+    static const char usual[] = "unsupported OGG, expected mono or stereo, 4000 to 96000 Hz, up to 60 minutes";
+    size_t at = 0;
+    uint32_t serial = 0, count = 0;
+    int64_t frames = 0;
+    unsigned channels = 0;
+    uint32_t rate = 0;
+    int ended = 0;
+
+    if (file == NULL || size < 4 || memcmp(file, "OggS", 4) != 0)
+        return "not an OGG file";
+    for (; at < size; count++) {
+        OggPage page;
+        const char *why = ogg_page(file + at, size - at, &page);
+
+        if (why != NULL)
+            return why;
+        if (count == 0) {
+            if (page.body_size < VORBIS_HEAD || memcmp(page.body, "\1vorbis", 7) != 0)
+                return "unsupported OGG codec, expected Vorbis";
+            serial = page.serial;
+            channels = page.body[11];
+            rate = word_le(page.body + 12);
+            if (word_le(page.body + 7) != 0 || channels < 1 || channels > MEDIA_SOUND_MAX_CHANNELS || rate < MEDIA_SOUND_MIN_RATE || rate > MEDIA_SOUND_MAX_RATE)
+                return usual;
+        }
+        if (ended || page.serial != serial || ((page.flags & OGG_FIRST) != 0) != (count == 0))
+            return "unsupported OGG, expected one stream";
+        if (page.number != count)
+            return "missing OGG page";
+        ended = (page.flags & OGG_LAST) != 0;
+        /* A page where no packet ends has the granule -1. */
+        if (page.granule != -1) {
+            if (page.granule < frames)
+                return "OGG page has an invalid position";
+            frames = page.granule;
+        }
+        at += page.size;
+    }
+    if (frames < 1 || frames > (int64_t)rate * MEDIA_SOUND_MAX_SECONDS)
+        return usual;
+    if (ogg != NULL) {
+        ogg->channels = (int)channels;
+        ogg->rate = (int)rate;
+        ogg->frames = frames;
+    }
+    return NULL;
+}
+
+const char *media_check_sound(const uint8_t *file, size_t size)
+{
+    return file != NULL && size >= 4 && memcmp(file, "OggS", 4) == 0 ? media_check_ogg(file, size, NULL) : media_check_wav(file, size);
 }
 
 /* ---- pictures ---- */

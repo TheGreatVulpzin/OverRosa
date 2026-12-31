@@ -115,13 +115,17 @@ TARGETS = {
         'src/client/image/png.c', 'src/client/image/zlib.c', 'src/client/image/io.c', 'src/client/image/load.c',
         'src/client/image/load_limited.c', 'src/client/image/texts.c', 'src/client/data/image.c', 'src/common/media_check.c'),
         max_len=65536, includes=('src/client', 'src/client/native', 'src/include', 'src/platform', 'src/common'), defines=('SR_CLIENT_NATIVE', 'SR_OVERROSA_TABLES', '_CRT_SECURE_NO_WARNINGS'), x86=True),
+    'ogg': Target('OGG DECODER OF THE CLIENT', 'fuzz_ogg.c', (
+        'src/client/audio/ogg_decode.c', 'src/client/audio/ogg_memory.c', 'src/common/media_check.c') + tuple(
+        sorted(p.relative_to(REPO).as_posix() for p in (REPO / 'third_party' / 'vorbis').glob('*/*.c'))),
+        max_len=65536, includes=('third_party/vorbis/include', 'src/client', 'src/common'), x86=True),
     # The harness holds src/script/script_vm.c.
     'script': Target('SCRIPTS OF MODS (LUA)', 'fuzz_script.c', tuple(
         sorted(p.relative_to(REPO).as_posix() for p in (REPO / 'third_party' / 'lua' / 'src').glob('*.c'))),
         max_len=16384, includes=('third_party/lua/src', 'src/script')),
 }
 
-ORDER = ('offer', 'request', 'head', 'media', 'host', 'mods', 'wire', 'image', 'script')
+ORDER = ('offer', 'request', 'head', 'media', 'host', 'mods', 'wire', 'image', 'ogg', 'script')
 
 
 def glyphs():
@@ -752,7 +756,7 @@ def add_seeds(name, folder):
             b'[b:ill]\ntype=status\nnumber=1\ntitle=Ill\nicon=x\nscreen_color=0,1,0,0.2\nend_effect=pop\n')
     elif name == 'media':
         # Real files from the test client folder start the search. The first byte picks the rule.
-        for kind, pattern, first in (('model', '*.csm', 0), ('sound', '*.wav', 1),
+        for kind, pattern, first in (('model', '*.csm', 0), ('sound', '*.wav', 1), ('sound', '*.ogg', 7),
                                      ('texture', '*.png', 2)):
             source = BUILD / 'client_test' / kind
             if not source.is_dir():
@@ -812,6 +816,12 @@ def add_seeds(name, folder):
         for label, data in files.items():
             for first in (0, 1):
                 (corpus / ('seed_%s_%d' % (label, first))).write_bytes(bytes([first]) + data)
+    elif name == 'ogg':
+        # The file of test_ogg.c, from its start and from other places. The first four bytes are the place, and an odd one repeats the file.
+        text = (REPO / 'instrumentation' / 'tests' / 'ogg_tone.h').read_text(encoding='utf-8')
+        tone = bytes(int(n) for n in re.findall(r'\d+', text[text.index('= {'):]))
+        for place in (0, 1, 20000, 60001):
+            (corpus / ('seed_tone_%d' % place)).write_bytes(place.to_bytes(4, 'little') + tone)
     elif name == 'script':
         # The scripts of the test, with much or with little memory.
         import ast

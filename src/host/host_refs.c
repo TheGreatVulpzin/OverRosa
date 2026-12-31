@@ -116,7 +116,7 @@ static int has_record(const Check *check, ModTarget target, const char *ref)
 
 static void check_registry_file(const Check *check, const ModKey *key, const char *name)
 {
-    static const char *const models[] = {".csm"}, *const textures[] = {".png", ".dds"}, *const sounds[] = {".wav"}, *const buildings[] = {".sbb"};
+    static const char *const models[] = {".csm"}, *const textures[] = {".png", ".dds"}, *const sounds[] = {".wav", ".ogg"}, *const buildings[] = {".sbb"};
     const char *kind = mod_target_name(key->target);
 
     if ((key->flags & MOD_KEY_HIDE) != 0 && mod_name_equal(name, MOD_NONE))
@@ -130,7 +130,7 @@ static void check_registry_file(const Check *check, const ModKey *key, const cha
     else if (key->target == MOD_TARGET_TEXTURE)
         check_file(check, key->name, kind, kind, name, textures, 2);
     else if (key->target == MOD_TARGET_SOUND)
-        check_file(check, key->name, kind, kind, name, sounds, 1);
+        check_file(check, key->name, kind, kind, name, sounds, 2);
     else if (key->target == MOD_TARGET_BUILDING)
         check_file(check, key->name, kind, "data/building", name, buildings, 1);
 }

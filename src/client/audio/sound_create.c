@@ -10,6 +10,8 @@
 
 #include "audio/sound_log.h"
 #include "audio/sound_mods.h"
+#include "audio/sound_stream.h"
+#include "audio/wav.h"
 #include "system_libs.h"
 #include "client.h"
 #include "math/small_vectors.h"
@@ -24,6 +26,9 @@ enum { SOUND_BUFFERS = SR_SOUND_BUFFERS, CHANNELS = 8, CHANNEL_BUFFERS = 4, SOUR
 #define CREATESOUND_RANGE 512.0
 /* A sound that is nearer than its reference distance has its full gain. */
 #define NO_FALL 1000000.0f
+
+SoundShares sound_shares = {1.0f, 1.0f, 1.0f};
+float sound_gains[SOUND_GAINS_MAX];
 
 /* Make the buffers and the sources. A sound number gets one buffer, a voice channel gets four.
  * A voice source that OpenAL cannot make keeps the id -1. The sound sources come one at a time
@@ -66,15 +71,18 @@ static float clamp_value(float value, float low, float high)
 }
 
 /* Give the new sound its source: the buffer, the looping flag, the place, the velocity (the vector
- * times 60, or zero), the pitch, the gain and the reference distance. Then play it. With no position it plays in the head of the listener. */
-static void start_source(const AudioSound *sound, unsigned al_buffer, const vec3 *position, const vec3 *velocity,
-                         float gain, float pitch, int looping, float reference)
+ * times 60, or zero), the pitch, the gain and the reference distance. Then play it. With no position it plays in the head of the listener.
+ * A long file has no buffer and plays in parts. */
+static void start_source(const AudioSound *sound, const SoundStart *start, const vec3 *velocity, float reference)
 {
+    const vec3 *position = start->position;
+    const int streams = wav_info(sound->buffer)->streams;
     static const vec3 head = {0.0f, 0.0f, 0.0f};
     vec3 scaled;
 
-    alSourcei(sound->source, AL_BUFFER, (int)al_buffer);
-    alSourcei(sound->source, AL_LOOPING, looping);
+    sound_stream_stop(sound->source);
+    alSourcei(sound->source, AL_BUFFER, streams ? 0 : (int)(start->copy != 0 ? start->copy : cl_data_sound_buffers[sound->buffer].buffer));
+    alSourcei(sound->source, AL_LOOPING, start->looping && !streams);
     alSourcei(sound->source, AL_SOURCE_RELATIVE, position == NULL);
     alSourcefv(sound->source, AL_POSITION, (float *)(position != NULL ? position : &head));
     if (velocity == NULL)
@@ -82,11 +90,23 @@ static void start_source(const AudioSound *sound, unsigned al_buffer, const vec3
     else
         scalevector(&scaled, velocity, SOUND_VELOCITY_SCALE);
     alSourcefv(sound->source, AL_VELOCITY, &scaled.x);
-    alSourcef(sound->source, AL_PITCH, pitch);
-    alSourcef(sound->source, AL_GAIN, gain);
+    alSourcef(sound->source, AL_PITCH, start->pitch);
+    alSourcef(sound->source, AL_GAIN, start->gain);
     alSourcef(sound->source, AL_REFERENCE_DISTANCE, reference);
-    alSourcePlay(sound->source);
-    sound_log_start(sound, position, gain, pitch, looping, reference);
+    if (streams)
+        sound_stream_start(sound->source, sound->buffer, start->stereo, start->loud, start->looping, start->seconds);
+    else
+        alSourcePlay(sound->source);
+    sound_log_start(sound, position, start->gain, start->pitch, start->looping, reference);
+}
+
+/* Start a sound of the game. */
+static void start_game_sound(const AudioSound *sound, const vec3 *position, const vec3 *velocity, float gain, float pitch, int looping)
+{
+    const SoundStart start = {.position = position, .loud = 1.0f, .gain = gain * sound_shares.rest, .pitch = pitch, .looping = looping};
+
+    sound_gains[sound - cl_data_audio_sounds] = gain;
+    start_source(sound, &start, velocity, cl_data_sound_buffers[sound->buffer].reference);
 }
 
 /* Play a sound on a free source. Return its index, or -1 when it cannot play. A call with an
@@ -124,7 +144,7 @@ int __cdecl createsoundobject(int buffer, const vec3 *position, const vec3 *velo
     sound->object = object;
     sound->kind = kind;
     sound->mod = 0;
-    start_source(sound, cl_data_sound_buffers[buffer].buffer, position, velocity, gain, pitch, keep_alive, cl_data_sound_buffers[buffer].reference);
+    start_game_sound(sound, position, velocity, gain, pitch, keep_alive);
     return cl_data_audio_sound_count++;
 }
 
@@ -154,24 +174,25 @@ int __cdecl createsound(int buffer, const vec3 *position, const vec3 *velocity, 
     sound->keep_alive = 0;
     sound->object = -1;
     sound->mod = 0;
-    start_source(sound, cl_data_sound_buffers[buffer].buffer, position, velocity, gain, pitch, 0, cl_data_sound_buffers[buffer].reference);
+    start_game_sound(sound, position, velocity, gain, pitch, 0);
     return cl_data_audio_sound_count++;
 }
 
-int createsound_mod(int buffer, unsigned copy, const vec3 *position, float gain, float pitch, int looping, float seconds)
+int createsound_mod(const SoundStart *start)
 {
     AudioSound *sound = &cl_data_audio_sounds[cl_data_audio_sound_count];
 
-    if (cl_data_audio_enabled == 0 || cl_data_sound_buffers[buffer].loaded == 0 || cl_data_audio_sound_count >= cl_data_audio_source_limit)
+    if (cl_data_audio_enabled == 0 || cl_data_sound_buffers[start->buffer].loaded == 0 || cl_data_audio_sound_count >= cl_data_audio_source_limit)
         return -1;
-    sound->buffer = buffer;
+    sound->buffer = start->buffer;
     sound->keep_alive = 0;
     sound->object = -1;
     sound->mod = 0;
-    start_source(sound, copy != 0 ? copy : cl_data_sound_buffers[buffer].buffer, position, NULL, gain, pitch, looping, NO_FALL);
-    if (seconds > 0.0f) {
-        alSourcef(sound->source, AL_SEC_OFFSET, seconds);
-        sound_log_seconds(sound->source, seconds);
+    start_source(sound, start, NULL, NO_FALL);
+    if (start->seconds > 0.0f) {
+        if (!wav_info(start->buffer)->streams)
+            alSourcef(sound->source, AL_SEC_OFFSET, start->seconds);
+        sound_log_seconds(sound->source, start->seconds);
     }
     return cl_data_audio_sound_count++;
 }

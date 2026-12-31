@@ -143,7 +143,7 @@ static const char *const base_models[] = {
 #define COUNT_OF(array) ((int)(sizeof(array) / sizeof((array)[0])))
 
 static const AssetKindInfo kinds[ASSET_KIND_COUNT] = {
-    {"sound", ".wav", ASSET_SOUND_FIRST, ASSET_SOUND_TABLE - ASSET_SOUND_FIRST, base_sounds, COUNT_OF(base_sounds)},
+    {"sound", ".wav", ASSET_SOUND_FIRST, ASSET_SOUND_TABLE - ASSET_SOUND_FIRST, base_sounds, COUNT_OF(base_sounds), ".ogg"},
     {"texture", ".png", ASSET_TEXTURE_FIRST, ASSET_TEXTURE_END - ASSET_TEXTURE_FIRST, base_textures,
      COUNT_OF(base_textures), ".dds"},
     {"model", ".csm", ASSET_MODEL_FIRST, ASSET_MODEL_TABLE - ASSET_MODEL_FIRST, base_models, COUNT_OF(base_models)},
@@ -236,7 +236,7 @@ int asset_registry_build(AssetRegistry *registry, int kind, const AssetRegistryM
                 used++;
         }
         qsort(files + start, (size_t)(used - start), sizeof *files, compare_named);
-        /* A name that two files hold (name.png and name.dds) is one entry. */
+        /* A name that two files hold (name.png and name.dds, or name.wav and name.ogg) is one entry. */
         {
             int kept = start;
 

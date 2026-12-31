@@ -37,6 +37,7 @@ typedef struct SoundRecord {
     int priority; /* SoundPriority */
     int category; /* SoundCategory */
     int positional;
+    int shuffle;  /* 0: the files play in their order */
     float speed_of_sound; /* meters for each tick. 0: no delay */
     char condition[CONDITION_SIZE];
     ModInputs volume_by, pitch_by;

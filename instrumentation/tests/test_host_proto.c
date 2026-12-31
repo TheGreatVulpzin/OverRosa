@@ -1517,7 +1517,7 @@ static void test_request(void)
     memcpy(text, "{\"x\":", 5);
     check("request: too deep", host_request_parse(text, 200, &request) != OFFER_ERR_NONE);
     check("request: the result is empty after an error", request.api == 0 && request.limits.file == 0);
-    check("request: kind of path", host_kind_of_path("a/b.PNG") == HOST_KIND_PNG && host_kind_of_path("a/b.sbl") == HOST_KIND_SBL &&
+    check("request: kind of path", host_kind_of_path("a/b.PNG") == HOST_KIND_PNG && host_kind_of_path("a/b.ogg") == HOST_KIND_OGG && host_kind_of_path("a/b.sbl") == HOST_KIND_SBL &&
                                        host_kind_of_path("a/b.txt") == 0 && host_kind_of_path("nodot") == 0);
 
     /* changed requests: no crash, and most are refused */

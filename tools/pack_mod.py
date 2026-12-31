@@ -34,7 +34,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SLOT_FOLDERS = {
     "texture": {".png", ".dds"},
     "data/texture": {".png", ".dds"},
-    "sound": {".wav"},
+    "sound": {".wav", ".ogg"},
     "model": {".csm", ".glb", ".obj", ".png"},
     "data": {".sbc"},
     "data/building": {".sbb"},

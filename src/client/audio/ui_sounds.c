@@ -27,6 +27,11 @@ void ui_sounds_reload(void)
     }
 }
 
+const UiCatalog *ui_sounds_catalog(void)
+{
+    return &catalog;
+}
+
 void ui_sound(UiEvent event)
 {
     marks[event] = 1;
