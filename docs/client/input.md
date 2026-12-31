@@ -104,6 +104,7 @@ The native client has a table with the key of each action (`bindings.c`). The ga
 - `Show Status Effects` (`J`) opens and closes the list of the statuses of the player (`src/client/render/status_view.c`).
 - `Previous Page` and `Next Page` (`Page Up` and `Page Down`) turn the page of each list on the screen (`src/client/render/pages.c`). With two lists open they turn the one that opened last. The two fixed keys of the microphone volume are the same, so the volume does not change while a list has more than one page.
 - The help lines on the screen show the name of the key that the player chose.
+- The menu `Keybindings` has two tabs: `Game` and `Mods`. The tab `Mods` has the keys of the active mods (`type=input`, `mod_keybindings.c`). Its choices are in `overrosa/keybindings.ini`, one section for each mod. A choice for a mod that is not active stays in the file. In a menu and in the chat all keys of the mods are up.
 
 Other games and engines use the same parts. Godot names the [physical key](https://docs.godotengine.org/en/stable/classes/class_inputeventkey.html) as the one for movement keys, and shows the letter of the layout. SDL made [scancodes](https://discourse.libsdl.org/t/scancodes-vs-keycodes/18036) for the same reason. The [Xbox guideline 107](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/107) asks for a change of every control in the game, with an action that can go to any input, and for help lines that show the new key.
 
@@ -119,3 +120,4 @@ Other games and engines use the same parts. Godot names the [physical key](https
 | `debug.c` | `debug_getinputs` |
 | `dispatch.c` | `getinputs` |
 | `bindings.c` | `binding_held`, `binding_pressed`, `binding_name`, `bindingsmenu` |
+| `mod_keybindings.c` | `mod_keybindings_reload`, `mod_keybindings_tick`, `mod_keybindings_text`, `mod_keybindings_save` |

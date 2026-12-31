@@ -36,7 +36,7 @@ enum {
     START_MS = 180000, STEP_MS = 120000, FRAME_MS = 180000,
     EVENT_QUIT = 0x100, EVENT_KEY_DOWN = 0x300, EVENT_KEY_UP = 0x301, EVENT_TEXT = 0x303,
     EVENT_MOTION = 0x400, EVENT_BUTTON_DOWN = 0x401, EVENT_BUTTON_UP = 0x402,
-    KEY_A = 4, KEY_B = 5, KEY_C = 6, KEY_D = 7, KEY_E = 8, KEY_H = 11, KEY_I = 12, KEY_J = 13, KEY_K = 14, KEY_M = 16, KEY_P = 19, KEY_S = 22, KEY_W = 26, KEY_R = 21, KEY_1 = 30, KEY_7 = 36,
+    KEY_A = 4, KEY_B = 5, KEY_C = 6, KEY_D = 7, KEY_E = 8, KEY_G = 10, KEY_H = 11, KEY_I = 12, KEY_J = 13, KEY_K = 14, KEY_M = 16, KEY_P = 19, KEY_S = 22, KEY_W = 26, KEY_R = 21, KEY_1 = 30, KEY_7 = 36,
     KEY_RETURN = 40, KEY_ESCAPE = 41, KEY_TAB = 43, KEY_SPACE = 44, KEY_0 = 39, KEY_SEMICOLON = 51, KEY_PERIOD = 55, KEY_PAGE_UP = 75, KEY_PAGE_DOWN = 78,
     KEY_F1 = 58, KEY_INSERT = 73, KEY_HOME = 74, KEY_END = 77, KEY_SHIFT = 225, KEY_F = 9,
     MAX_DIMENSION = 8192,
@@ -96,7 +96,7 @@ static volatile LONG script_held;
  * the one after it, by chance. */
 static volatile LONG script_held_request;
 enum { SCRIPT_HELD_FIRE = 256, SCRIPT_HELD_E = 512, SCRIPT_HELD_J = 1024, SCRIPT_HELD_TAB = 2048, SCRIPT_HELD_PAGE_UP = 4096, SCRIPT_HELD_PAGE_DOWN = 8192, SCRIPT_HELD_C = 16384,
-       SCRIPT_HELD_H = 32768 };
+       SCRIPT_HELD_H = 32768, SCRIPT_HELD_G = 65536 };
 static void script_sounds_sample(void);
 static void script_motion_sample(void);
 
@@ -405,6 +405,7 @@ const uint8_t *__cdecl SDL_GetKeyboardState(int *count)
     if (key & SCRIPT_HELD_PAGE_DOWN) keys[KEY_PAGE_DOWN] = 1;
     if (key & SCRIPT_HELD_C) keys[KEY_C] = 1;
     if (key & SCRIPT_HELD_H) keys[KEY_H] = 1;
+    if (key & SCRIPT_HELD_G) keys[KEY_G] = 1;
     if (key & SCRIPT_HELD_TAB) keys[KEY_TAB] = 1;
     if (count) *count = KEY_COUNT;
     return keys;

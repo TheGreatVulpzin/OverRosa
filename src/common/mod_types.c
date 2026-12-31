@@ -4,6 +4,7 @@
 #include "bullet_records.h"
 #include "combat_records.h"
 #include "effect_records.h"
+#include "input_records.h"
 #include "item_records.h"
 #include "map_records.h"
 #include "mission_records.h"
@@ -18,7 +19,7 @@
 
 static const ModType *const types[] = {&mod_type_item, &mod_type_vehicle, &mod_type_prop, &mod_type_body, &mod_type_bullet, &mod_type_effect, &mod_type_action,
                                      &mod_type_status, &mod_type_shop, &mod_type_location, &mod_type_spawn_point, &mod_type_placement, &mod_type_team,
-                                     &mod_type_mission, &mod_type_sound, &mod_type_ui, &mod_type_combat};
+                                     &mod_type_mission, &mod_type_sound, &mod_type_ui, &mod_type_combat, &mod_type_input};
 
 int mod_type_count(void)
 {

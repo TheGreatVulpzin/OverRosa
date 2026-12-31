@@ -539,7 +539,7 @@ static void options_items(int *fullscreen, int *page, int *mode, int *open_keys)
     /* The address of the master server. Empty: the game asks the web page of the master server. */
     createmenubutton("Master Server IP", 512.0f, 400.0f, 160.0f, 20.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(OPTION_TEXT, sr_master_override, MASTER_OVERRIDE_SIZE - 1);
-    createmenubutton("Key Bindings", 512.0f, 440.0f, 160.0f, 20.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
+    createmenubutton("Keybindings", 512.0f, 440.0f, 160.0f, 20.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);
     setmenuitem(OPTION_CHOICE, open_keys, 1);
     /* The angle from side to side in degrees. It counts at once. */
     createmenubutton("Field of View", 320.0f, 200.0f, 160.0f, 20.0f, 16.0f, 0, 1.0f, 1.0f, 1.0f, 1.0f);

@@ -4,6 +4,7 @@
 #include <math.h>
 #include <string.h>
 
+#include "input/mod_keybindings.h"
 #include "client.h"
 #include "render/draw2d.h"
 #include "render/font_letters.h"
@@ -170,11 +171,14 @@ void scene_text_world(const char *text, float size, const WireStyle *style, cons
 
 static void put(Shown *slot, const WireText *message)
 {
+    char text[WIRE_TEXT_TEXT_SIZE];
+
     slot->used = 1;
     slot->start_ms = now_ms();
     slot->until_ms = slot->start_ms + (uint32_t)message->tenths * TENTH_MS;
     slot->message = *message;
-    font_letters(message->text, slot->message.text, sizeof slot->message.text);
+    mod_keybindings_text(text, sizeof text, message->text, "");
+    font_letters(text, slot->message.text, sizeof slot->message.text);
 }
 
 /* Add a message to a list that keeps the newest "count" messages: a full list loses its oldest message. */

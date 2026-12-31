@@ -631,6 +631,20 @@ When a player is in a fight, for the condition combat. The last record of all th
 | `duration` | a time from 17ms to 600s | 8s | both | How long the fight goes on after the last thing that counts |
 | `threshold` | a number from 0 to 100 | 10 | both | The number that starts a fight. One near shot adds less than 10, and a wound adds 10 or more |
 
+## type=input
+
+A key of the mod. The player can change it in Keybindings.
+
+| Key | Value | Standard | Side | What it does |
+| --- | --- | --- | --- | --- |
+| `title` | 1 to 31 printable ASCII characters |  | both | The name that the player sees in Keybindings. With no key it is the name of the section |
+| `key` | a key such as H, Page Up or Mouse 4 |  | both | The key at the start. The player can change it. With no key the player chooses one |
+| `condition` | a condition such as driver or on_foot |  | server | When the key works |
+| `press_action` | action name, mod:name, overrosa:name or none |  | server | The action when the key goes down. Self is the vehicle of the player, or the item in the hand on foot |
+| `release_action` | action name, mod:name, overrosa:name or none |  | server | The action when the key goes up. Self is the one of the press |
+| `press_effect` | effect or sound name, mod:name, overrosa:name or none |  | server | The effect when the key goes down |
+| `release_effect` | effect or sound name, mod:name, overrosa:name or none |  | server | The effect when the key goes up |
+
 ## The names of the game
 
 - model: `overrosa:casing`, `overrosa:debris`, `overrosa:ak47`, `overrosa:ak47_magazine`, `overrosa:m16`, `overrosa:m16_magazine`, `overrosa:magnum`, `overrosa:45_bullets`, `overrosa:mp5`, `overrosa:mp5_magazine`, `overrosa:uzi`, `overrosa:uzi_magazine`, `overrosa:9mm`, `overrosa:9mm_magazine`, `overrosa:bandage`, `overrosa:briefcase`, `overrosa:open_briefcase`, `overrosa:cash`, `overrosa:cash_2`, `overrosa:black_disk`, `overrosa:green_disk`, `overrosa:blue_disk`, `overrosa:white_disk`, `overrosa:gold_disk`, `overrosa:red_disk`, `overrosa:cell_phone`, `overrosa:key`, `overrosa:door`, `overrosa:newspaper`

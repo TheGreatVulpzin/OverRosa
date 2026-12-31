@@ -821,6 +821,16 @@ static void test_refs(void)
     host_catalog_free(&catalog);
 
     disk_clear();
+    ini("refs.key", "required=true\n");
+    disk_text("mods/refs.key/content/all.ini", "[siren]\ntype=input\nkey=H\npress_action=tell\n[horn]\ntype=input\npress_action=tel\n"
+                                              "[tell]\ntype=action\naction=message\nmessage={input.siren} {input.refs.key:horn} {input.sirn}\n");
+    host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0);
+    host_refs_check(&catalog);
+    check("refs: the inputs", catalog.warning_count == 2 && has_warning(&catalog, "refs.key: [tell] message: input \"sirn\" not found, did you mean \"siren\"?") &&
+                                  has_warning(&catalog, "refs.key: [horn] press_action: action \"tel\" not found, did you mean \"tell\"?"));
+    host_catalog_free(&catalog);
+
+    disk_clear();
     ini("refs.car", "required=true\n");
     disk_text("mods/refs.car/content/all.ini", "[patrol]\ntype=vehicle\nparent=overrosa:town\nstate.siren=off\nlight.red.condition=state.siren\n"
                                               "light.blue.condition=state.brake\nlight.blue.pattern=1,0\nlight.blue.pattern_step=100ms\n"

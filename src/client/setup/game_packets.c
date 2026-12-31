@@ -11,6 +11,7 @@
 
 #include <string.h>
 
+#include "input/mod_keybindings.h"
 #include "asset_core.h"
 #include "budget.h"
 #include "system_libs.h"
@@ -221,11 +222,13 @@ static int play(const uint8_t *packet, int length)
 void game_packets_widget(const WireWidget *widget)
 {
     ShownWidget *slot = &shown[widget->slot];
+    char text[WIRE_WIDGET_TEXT_SIZE];
 
     slot->used = widget->kind != WIRE_WIDGET_CLEAR;
     slot->of_server = 0;
     slot->widget = *widget;
-    font_letters(widget->text, slot->widget.text, sizeof slot->widget.text);
+    mod_keybindings_text(text, sizeof text, widget->text, "");
+    font_letters(text, slot->widget.text, sizeof slot->widget.text);
     slot->start_ms = SDL_GetTicks();
     slot->until_ms = slot->start_ms + widget->tenths * TENTH_MS;
 }

@@ -231,7 +231,7 @@ A vanilla client ignores these types.
 | `menu` | Title, rows, prices, fields, pages. The answer is an action or a request to a script |
 | `hud` | Text, bar, picture, ring, compass, crosshair, map. `hide=` takes a part of the base HUD away |
 | `page` | Pictures and tables: a scoreboard, a newspaper, a sign in the world |
-| `input` | A new key in Key Bindings. Keys: `key`, `mode` (press or hold), `condition`, `press_action`, `release_action`. The server gets the press with no script |
+| `input` | Built. A new key in the tab Mods of Keybindings. Keys: `title`, `key`, `condition`, `press_action`, `release_action`, `press_effect`, `release_effect`. The server gets the press with no script |
 | `camera` | First person, third person, fixed, zoom |
 | `channel`, `voice` | Who hears a text or a voice, colors, filters (radio, phone) |
 | `font` | Letters of a mod |
@@ -352,7 +352,7 @@ status=poison
 
 ### The states of a thing
 
-A state is a name that is on or off: `engine`, `open`, `locked`, `brake`, or one of the mod, such as `siren`. One action writes it, and the sounds, the effects, the lights and the parts read it. Built on 2026-12-31 (`mod_states.c`, `entity_states.c`, `thing_looks.c`), with the example `examples/lights`. The section `type=input` below comes next.
+A state is a name that is on or off: `engine`, `open`, `locked`, `brake`, or one of the mod, such as `siren`. One action writes it, and the sounds, the effects, the lights and the parts read it. Built on 2026-12-31 (`mod_states.c`, `entity_states.c`, `thing_looks.c`), with the example `examples/lights`.
 
 ```ini
 [police_car]
@@ -364,7 +364,8 @@ light.red.condition=state.siren
 
 [siren_key]
 type=input
-key=N
+title=Toggle Siren
+key=H
 condition=driver
 press_action=switch_siren
 
@@ -639,7 +640,7 @@ Rules for the safety of the player:
 | 3 (parts 1 to 3 built) | Five parts. 1 (built 2026-12-26): `gun.` and `bullet`, with no test of a fixed gun in the simulation. 2 (built 2026-12-26): `action` and `<event>_action`, with heal, damage, blast, give, take, money, spawn, remove, launch, wait, message and refill. The other actions come with the part that they need. 3 (built 2026-12-26): `mount.` and `attachment.`, the zoom of a sight, `view_recoil`, attach and detach. 4: the phone, the key, the money, the briefcase and the door as parts. 5: `prop` | L |
 | 4 (built) | The map patch. 1 (built 2026-12-28): `shop`. 2 (built 2026-12-28): `location` (first with the name `zone`), `spawn_point` and `placement`. 3 (built 2026-12-29): the key `building` of a location, one key `if` for the conditions of a section, and `overrosa_map`, the tool that lists the names of a map | M |
 | 4b (built) | `team` (built 2026-12-29) and `mission` (built 2026-12-29). The five companies and the missions of the game become records, and a mod adds, changes or removes one. A team names its own places: the base, the room where a player joins, the parking and the start. So a new company needs no fixed name in the code. New companies need a change of the OverRosa packets and of the menus, because the original game knows only five | L |
-| 5 (parts 1 to 3 built) | 1: `effect` in full. 2: `sound`, `loop.`, the music and the fights. 3 (built 2026-12-31): `state.`, `light.`, `part.`, effects in `loop.` and the packet of the states. Then `input`, the keys of a mod, moved here from step 8 (owner, 2026-12-31). 4: `material` | L |
+| 5 (parts 1 to 3 built) | 1: `effect` in full. 2: `sound`, `loop.`, the music and the fights. 3 (built 2026-12-31): `state.`, `light.`, `part.`, effects in `loop.` and the packet of the states. Then `input`, the keys of a mod, moved here from step 8 (built 2026-12-31). 4: `material` | L |
 | 5b | A small client script part: the events, a text on the screen and a sound. It tests the API early (owner, 2026-12-27). It is the first part of step 4 of section 8 in `modular.md` | M |
 | 6 | SubVulpes takes the host and gets types by name, `sv.scene`, decisions, damage and `sv.map`. The work is in its own session | L |
 | 7 | `mode`, `loadout`, `npc`, `animation`, `rules`, `traffic`, `sky`, `weather` | L |

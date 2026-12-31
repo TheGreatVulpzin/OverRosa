@@ -3,10 +3,11 @@
 #define CL_INPUT_BINDINGS_H
 
 #include "input/keyboard.h"
+#include "key_codes.h"
 #include "sr_runtime.h"
 
 /* A binding below this number is an SDL scancode. From it on, the binding is a mouse button: the number is the bit of the SDL button mask. */
-enum { BIND_MOUSE = 1000, BIND_MOUSE_BUTTONS = 5 };
+enum { BIND_MOUSE = KEY_CODE_MOUSE, BIND_MOUSE_BUTTONS = KEY_CODE_MOUSE_BUTTONS };
 
 /* The slots 1 to 5 stay together and in order. The key of ACTION_VOICE is in the voice options, so the voice menu and the key menu change the same one. */
 typedef enum GameAction {
@@ -35,12 +36,15 @@ int binding_pressed(int action);
 int chat_key_pressed(void);
 /* The text of the key of an action, in letters that the fonts have. */
 const char *binding_name(int action);
+/* The same for a code of key_codes.h. */
+const char *binding_code_name(int code);
+int binding_code_down(int code);
 /* Give an action a key or a mouse button. */
 void binding_set(int action, int code);
 /* Set all actions to their start values, and read or write them in config.txt. */
 void bindings_reset(void);
 void bindings_load_save(int save, void *file);
-/* The menu that changes the keys. It returns when the player leaves it. */
+/* The menu that changes the keys of the game and the keys of the mods. It returns when the player leaves it. */
 void bindingsmenu(void);
 
 #define action_held(action) binding_held(action)

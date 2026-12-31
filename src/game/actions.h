@@ -101,6 +101,18 @@ void actions_bullet_expired(int bullet);
 
 typedef enum ActionFollow { ACTION_AT_PLACE, ACTION_AT_HUMAN, ACTION_AT_ITEM, ACTION_AT_OBJECT } ActionFollow;
 
+/* What a key of a mod acts on: the vehicle of the player, else the item in the hand, else the player. The release of the key acts on the same one. */
+typedef struct ActionSelf {
+    ActionFollow kind;
+    int index;
+    unsigned life;
+} ActionSelf;
+
+ActionSelf actions_input_self(int player);
+/* A key of a mod goes down or up. The effect and the action may be negative. "condition" may be NULL. Return 0 when the condition is false: then
+ * nothing runs. */
+int actions_input_event(int player, const ActionSelf *self, const Condition *condition, int action, int effect);
+
 /* Something that belongs to a place, such as a location, happens to a human, an item or an object. The action and the effect may be negative. The user is
  * the human, the driver of the vehicle, or the last holder of the item. Self and other are the thing. */
 void actions_thing_event(ActionFollow kind, int index, int action, int effect);

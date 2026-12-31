@@ -47,6 +47,9 @@ int session_missing(const Offer *offer, const SessionChoice *choice, SessionNeed
  * Nothing stays active after an error. */
 int session_activate(const Offer *offer, const SessionChoice *choice);
 
+/* The name that the offer of the session gives to a mod, or NULL. */
+const char *session_mod_name(const char *id);
+
 /* The player leaves the server: the session layer goes away. */
 void session_leave(void);
 

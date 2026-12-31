@@ -258,7 +258,7 @@ static int voice_key_in_both_menus(void)
     if (sr_data_option.voicemb != 0 || sr_data_option.voicekey != KEY_P) return fail("the voice key did not replace the mouse button");
     sr_data_option.voicechat = 0;
     if (!click("Back") || !wait_screen(main_screen, 10, 300, STEP_MS, "main after voice") || !click("Options") ||
-        !wait_screen(options_screen, 10, 300, STEP_MS, "options after voice") || !click("Key Bindings") ||
+        !wait_screen(options_screen, 10, 300, STEP_MS, "options after voice") || !click("Keybindings") ||
         !wait_screen(keys_screen, 3, 0, STEP_MS, "key menu after voice")) return 0;
     view = snapshot();
     if (item_index(&view, "P") < 0 || !shot("keys-voice")) return fail("the key menu does not show the key of the voice menu");
@@ -276,7 +276,7 @@ static int bound_keys(void)
     SmokeFrame view;
     double old_key, new_key;
 
-    if (!click("Options") || !wait_screen(options_screen, 10, 300, STEP_MS, "options") || !click("Key Bindings") ||
+    if (!click("Options") || !wait_screen(options_screen, 10, 300, STEP_MS, "options") || !click("Keybindings") ||
         !wait_screen(keys_screen, 3, 0, STEP_MS, "key menu") || !shot("keys-start")) return 0;
     if (!click("W") || !shot("keys-waiting") || !key_press(KEY_I) || !click("Reset to Defaults")) return 0;
     view = snapshot();

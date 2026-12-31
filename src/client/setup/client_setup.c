@@ -15,6 +15,8 @@
 #include "locations.h"
 #include "assets.h"
 #include "audio/wav.h"
+#include "input/mod_keybindings.h"
+#include "input_mods.h"
 #include "item_mods.h"
 #include "client.h"
 #include "textures/registry_dds.h"
@@ -304,6 +306,8 @@ void __cdecl setupclient(void)
     teams_reload();
     entity_states_reload();
     actions_reload();
+    input_mods_reload();
+    mod_keybindings_reload();
     action_view_install();
     shops_reload();
     locations_reload();

@@ -20,6 +20,7 @@
 #include "entity_states.h"
 #include "gun_rules.h"
 #include "humans.h"
+#include "input_mods.h"
 #include "item_mods.h"
 #include "items.h"
 #include "object_types.h"
@@ -144,6 +145,7 @@ static void load(const char *text)
     effect_mods_reload();
     entity_states_reload();
     actions_reload();
+    input_mods_reload();
     for (i = 0; i < item_mods_bullets()->issue_count; i++) {
         printf("FAIL: %s\n", item_mods_bullets()->issues[i]);
         failures++;
@@ -1186,6 +1188,65 @@ static void test_combat(void)
     sr_humans[0].health = 100;
 }
 
+static void key(int player, int number, int is_down)
+{
+    input_mods_event(player, INPUT_VALUE(number, is_down));
+    actions_tick();
+}
+
+static void test_inputs(void)
+{
+    const int lamp = entity_state_number("lamp");
+    Object *o = &sr_objects[3];
+
+    load("[torch]\ntype=item\n" THING "state.lamp=off\n[van]\ntype=vehicle\nparent=overrosa:town\nstate.lamp=off\n"
+         "[on]\ntype=action\naction=set_state\nstate=lamp\nvalue=on\n[off]\ntype=action\naction=set_state\nstate=lamp\nvalue=off\n"
+         "[say]\ntype=action\naction=message\nmessage=Press {input.hold}\n"
+         "[hold]\ntype=input\nkey=H\npress_action=on\nrelease_action=off\npress_effect=overrosa:magazine\n"
+         "[drive]\ntype=input\ncondition=driver\npress_action=say\nrelease_action=say\n");
+    scene(type_of("torch"));
+    ticks(8, 0);
+    key(0, 0, 1);
+    check("a key acts on the item in the hand", entity_state_is(STATES_ITEM, HELD, lamp) && effects == 1);
+    key(0, 0, 0);
+    check("the release of the key", !entity_state_is(STATES_ITEM, HELD, lamp) && effects == 1);
+    key(0, 0, 1);
+    key(0, 0, 0);
+    key(0, 0, 0);
+    check("a release with no press does nothing", !entity_state_is(STATES_ITEM, HELD, lamp));
+    key(0, 1, 1);
+    key(0, 1, 0);
+    check("a condition that is false stops the press and the release", messages == 0);
+
+    memset(o, 0, sizeof *o);
+    actions_object_created(3);
+    o->active = 1;
+    o->health = 100;
+    o->type = vehicle_mods_find("act", "van");
+    sr_humans[0].vehicle_id = 3;
+    sr_humans[0].vehicle_seat = 0;
+    entity_states_tick();
+    key(0, 0, 1);
+    check("a key acts on the vehicle of the driver", entity_state_is(STATES_OBJECT, 3, lamp) && !entity_state_is(STATES_ITEM, HELD, lamp));
+    key(0, 1, 1);
+    check("the text names the input with its mod", messages == 1 && !strcmp(last_text, "Press {input.act:hold}"));
+    sr_humans[0].vehicle_id = -1;
+    key(0, 0, 0);
+    check("the release acts on the same vehicle", !entity_state_is(STATES_OBJECT, 3, lamp));
+
+    key(0, 0, 1);
+    sr_players[0].active = 0;
+    input_mods_tick();
+    check("a player that leaves releases the keys", !entity_state_is(STATES_ITEM, HELD, lamp));
+    sr_players[0].active = 1;
+    key(0, 77, 1);
+    key(0, -1, 1);
+    input_mods_event(0, -5);
+    input_mods_event(999, 1);
+    check("a wrong number does nothing", !entity_state_is(STATES_ITEM, HELD, lamp));
+    o->active = 0;
+}
+
 int main(void)
 {
     static const ActionOutput output = {show_effect, show_message, show_progress, show_status, NULL, NULL, NULL, show_entity_state, has_records, take_warning};
@@ -1225,6 +1286,7 @@ int main(void)
     test_engine();
     test_states();
     test_combat();
+    test_inputs();
     printf("%d failures\n", failures);
     return failures != 0;
 }

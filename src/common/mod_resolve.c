@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "input_records.h"
 #include "mod_condition.h"
 #include "mod_lines.h"
 #include "mod_parts.h"
@@ -21,6 +22,7 @@ typedef struct Block {
 } Block;
 
 #define BLOCK_BYTES 65536
+#define MARKED_TEXT_SIZE 1024
 
 typedef struct Entry {
     const char *key;
@@ -450,6 +452,11 @@ static const char *value_for(Work *w, const ModKey *row, const char *value, int 
     /* A condition that gets too long keeps its text, and the reader tells about a name that leads to nothing. */
     if (from != to && row != NULL && row->read == condition_read_key)
         return condition_add_mod(value, mod_id(w, from), condition, sizeof condition) ? keep(w, condition) : value;
+    if (from != to && row != NULL && row->kind == MOD_KEY_TEXT) {
+        char text[MARKED_TEXT_SIZE];
+
+        return input_marks_add_mod(value, mod_id(w, from), text, sizeof text) ? keep(w, text) : value;
+    }
     if (from == to || row == NULL || row->target == MOD_TARGET_NONE || is_none(value))
         return value;
     while (mod_list_next(&at, one, sizeof one)) {

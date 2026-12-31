@@ -58,12 +58,16 @@ Made by `tools/svs_manifest.py`. Do not edit by hand. A shared file changes only
 - `src/common/files.h`
 - `src/common/game_records.c`
 - `src/common/game_records.h`
+- `src/common/input_records.c`
+- `src/common/input_records.h`
 - `src/common/item_catalog.c`
 - `src/common/item_catalog.h`
 - `src/common/item_records.c`
 - `src/common/item_records.h`
 - `src/common/json_read.c`
 - `src/common/json_read.h`
+- `src/common/key_codes.c`
+- `src/common/key_codes.h`
 - `src/common/map_check.c`
 - `src/common/map_check.h`
 - `src/common/map_place.c`

@@ -118,7 +118,7 @@ def write_mods(folder, mods, urls=False):
             target = folder / mod_id / path
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
-        (folder / mod_id / "mod.ini").write_text(f"id={mod_id}\nname={name}\nversion=1.0\nformat=2\nrequired={'yes' if required else 'no'}\n", encoding="ascii")
+        (folder / mod_id / "mod.ini").write_text(f"id={mod_id}\nname={name}\nversion=1.0\nformat=2\nrequired={'true' if required else 'false'}\n", encoding="ascii")
         if urls and mod_id == "demo.bricks":
             (folder / mod_id / "urls.txt").write_text("data/texture/redbricks.png https://untrusted.example/redbricks.png\n", encoding="ascii")
 

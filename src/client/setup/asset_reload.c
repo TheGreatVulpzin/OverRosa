@@ -12,6 +12,8 @@
 #include "actions.h"
 #include "asset_core.h"
 #include "assets.h"
+#include "input/mod_keybindings.h"
+#include "input_mods.h"
 #include "item_mods.h"
 #include "render/effect_play.h"
 #include "render/thing_looks.h"
@@ -48,6 +50,8 @@ int asset_reload_changed(void)
         teams_reload();
         entity_states_reload();
         actions_reload();
+        input_mods_reload();
+        mod_keybindings_reload();
         shops_reload();
         locations_reload();
         placements_reload();

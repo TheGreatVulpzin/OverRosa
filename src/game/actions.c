@@ -15,6 +15,7 @@
 #include "entity_states.h"
 #include "events.h"
 #include "humans.h"
+#include "input_records.h"
 #include "intersect.h"
 #include "item_mods.h"
 #include "item_containers.h"
@@ -212,6 +213,11 @@ static void read_action(Action *a, const ModTable *table, const char *mod, const
     memcpy(a->mod, mod, sizeof a->mod);
     a->speed_limit = unsafe ? UNSAFE_SPEED_LIMIT : BODY_SPEED_LIMIT;
     a->record = *r;
+    /* The mark of a key gets its mod here, so a client can find the input. A text with no room keeps the marks as they are. */
+    if (!input_marks_add_mod(r->message, mod, a->record.message, sizeof a->record.message))
+        memcpy(a->record.message, r->message, sizeof a->record.message);
+    if (!input_marks_add_mod(r->progress_text, mod, a->record.progress_text, sizeof a->record.progress_text))
+        memcpy(a->record.progress_text, r->progress_text, sizeof a->record.progress_text);
     condition_read(r->condition, &a->condition, NULL, 0);
     condition_read(r->end_condition, &a->end_condition, NULL, 0);
     condition_find_names(&a->condition, mod, actions_condition_name);
@@ -2295,6 +2301,54 @@ void actions_player_event(int player, int action)
         return;
     refresh(&c);
     run(action, &c);
+}
+
+/* ---- the keys of the mods ---- */
+
+ActionSelf actions_input_self(int player)
+{
+    ActionSelf self = {ACTION_AT_PLACE, -1, 0};
+    const int human = player_human(player);
+    const Human *hu;
+
+    if (human == -1)
+        return self;
+    hu = &sr_humans[human];
+    self.kind = ACTION_AT_HUMAN;
+    self.index = human;
+    if (hu->vehicle_id != -1) {
+        self.kind = ACTION_AT_OBJECT;
+        self.index = hu->vehicle_id;
+        self.life = actions_object_life(hu->vehicle_id);
+    } else {
+        const InventorySlot *hand = &hu->inventory[active_hand(hu)];
+
+        if (hand->count > 0) {
+            self.kind = ACTION_AT_ITEM;
+            self.index = hand->items[0];
+            self.life = actions_item_life(self.index);
+        }
+    }
+    return self;
+}
+
+int actions_input_event(int player, const ActionSelf *self, const Condition *condition, int action, int effect)
+{
+    Context c = player_context(player);
+    Thing thing;
+
+    if (self->kind == ACTION_AT_ITEM || self->kind == ACTION_AT_OBJECT) {
+        thing = self->kind == ACTION_AT_ITEM ? item_thing(self->index) : object_thing(self->index);
+        thing.life = self->life;
+        if (thing_alive(&thing))
+            c.self = c.other = thing;
+    }
+    refresh(&c);
+    if (condition != NULL && !is_true(condition, &c, NULL))
+        return 0;
+    show_effect(effect, &c.self, &c.dir);
+    run(action, &c);
+    return 1;
 }
 
 /* ---- the things of a shop ---- */

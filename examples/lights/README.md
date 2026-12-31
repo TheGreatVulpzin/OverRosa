@@ -7,7 +7,7 @@ Things that change with a state: a patrol car with a siren, a flashlight, a lamp
 1. Build this mod and `library/overrosa.lib` with `tools/pack_mod.py` (`docs/pack.md`).
 2. Copy the results to `overrosa/mods/demo.lights` and `overrosa/mods/overrosa.lib` of a server or of the client.
 3. Write `demo.lights` in `overrosa/mods/active.txt`.
-4. Buy a Patrol Car in the car shop and drive it. The siren and its lights go on with the engine. Press the brake to see the brake light.
+4. Buy a Patrol Car in the car shop and drive it. H turns the siren on and off, and G flashes the high beams. Press the brake to see the brake light.
 5. Buy a Flashlight in the gun shop. The use key turns it on and off. It also goes on an M-16.
 
 The lamp and the campfire have no shop. A placement (`type=placement`) puts one on the map.
@@ -18,22 +18,37 @@ The lamp and the campfire have no shop. A placement (`type=placement`) puts one 
 [patrol]
 type=vehicle
 state.siren=off
-engine_start_action=siren_on
+engine_stop_action=siren_off
 loop.siren=siren
 light.red.condition=state.siren
 
-[siren_on]
+[siren_off]
 type=action
 action=set_state
 state=siren
-value=on
+value=off
 ```
 
 `state.siren=off` makes the state and says how it starts. The action changes it, and all players see the change. Each light, part and sound reads it.
 
 The game has states too: `state.engine`, `state.occupied`, `state.brake` and `state.broken` for a vehicle, `state.held` for an item, and `state.open` and `state.locked`.
 
-## The keys
+## A key of the player
+
+```ini
+[siren_key]
+type=input
+title=Toggle Siren
+key=H
+condition=driver
+press_action=siren_toggle
+```
+
+The key works only for the driver. The player can change it in Options, `Keybindings`, the tab `Mods`. A key that the player holds has a `press_action` and a `release_action`, as in `[high_beams_key]`.
+
+A text can show the key that the player has now: `message=Press {input.siren_key} for the siren`.
+
+## The keys of the records
 
 | Key | What it does here |
 | --- | --- |

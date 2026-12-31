@@ -47,7 +47,7 @@ def write_game_server_mods(folder, game_folder=None, world=False, registry=False
             target = mods / mod_id / path
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
-        (mods / mod_id / "mod.ini").write_text(f"id={mod_id}\nname={name}\nversion=1.0\nformat=2\nrequired={'yes' if required else 'no'}\n", encoding="ascii")
+        (mods / mod_id / "mod.ini").write_text(f"id={mod_id}\nname={name}\nversion=1.0\nformat=2\nrequired={'true' if required else 'false'}\n", encoding="ascii")
     if world:
         # A map mod: its city has fewer buildings than the city of the game. The server loads it, and a client that
         # takes the offer loads the same file.
@@ -167,7 +167,7 @@ def start_overrosa_host(policy, with_mods=True, with_urls=False, many=False, tam
             target = mods / mod_id / path
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
-        text = f"id={mod_id}\nname={name}\nversion=1.0\nformat=2\nrequired={'yes' if required else 'no'}\n"
+        text = f"id={mod_id}\nname={name}\nversion=1.0\nformat=2\nrequired={'true' if required else 'false'}\n"
         (mods / mod_id / "mod.ini").write_text(text, encoding="ascii")
         if with_urls and mod_id == "smoke.look":
             (mods / mod_id / "urls.txt").write_text("sound/shot.wav https://untrusted.example/shot.wav\n", encoding="ascii")

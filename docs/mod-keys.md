@@ -887,20 +887,23 @@ All the keys are built ([mod-keys-built.md](mod-keys-built.md)), except `guards`
 
 ### `type=input`
 
+Built on 2026-12-31 (names approved by the owner), with `examples/lights`.
+
 | Key | Value | Meaning |
 | --- | --- | --- |
-| `key` | key, **needed** | The key at the start. The player can change it |
-| `mode` | press, hold | `hold` also has a release |
-| `condition` | condition | When the key works |
+| `title` | text | The name that the player sees. The default is the name of the section |
+| `key` | key | The key at the start, such as `H`, `Page Up` or `Mouse 4`. With no `key` the player chooses one |
+| `condition` | condition | When the key works. The server reads it |
+| `press_action`, `release_action` | action | What happens when the key goes down and when it goes up |
+| `press_effect`, `release_effect` | effect | The effect of each one |
 
-`self` of an input is the vehicle of the user. On foot it is the item in the hands.
-
-The keys of the mods (idea of the owner, 2026-12-31, not built):
-
-- They have a page of their own next to Key Bindings, with one group for each mod. A server shows only the keys of its mods.
-- The choices of the player go in a file of their own, not in `config.txt`. The name of a choice is `<mod>:<input>`, so one mod has the same key on each server.
-- The page marks a key that two actions use.
-- The server gets the name of the action, never the key.
+- `self` is the vehicle of the user. On foot it is the item in the hand, and with an empty hand it is the user. The release acts on the same `self` as the press, also when the player got out of the vehicle.
+- A press that the condition stops has no release. A player that leaves the server releases the keys.
+- The names of the keys are the ones of a US keyboard. A key is a place on the keyboard, and the menu shows the letter of the layout of the player. Escape and F1 to F12 have a fixed use.
+- `{input.siren}` in a text shows the key that the player has now. `{input.demo.lights:siren}` names an input of another mod. It works in the texts of a prop, in `message` and in `progress_text`.
+- The tab `Mods` of `Keybindings` in the options has one group for each mod. It shows only the keys of the active mods. A key that two actions use is red.
+- The choices of the player are in `overrosa/keybindings.ini`, by mod and input. So one mod has the same key on each server.
+- The server gets the number of the input, never the key.
 
 ### `type=camera`
 

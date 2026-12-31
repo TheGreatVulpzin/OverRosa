@@ -39,12 +39,16 @@ common/entity_look.h
 common/files.h
 common/game_records.c
 common/game_records.h
+common/input_records.c
+common/input_records.h
 common/item_catalog.c
 common/item_catalog.h
 common/item_records.c
 common/item_records.h
 common/json_read.c
 common/json_read.h
+common/key_codes.c
+common/key_codes.h
 common/map_check.c
 common/map_check.h
 common/map_place.c

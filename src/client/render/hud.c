@@ -4,6 +4,7 @@
 
 #include <stdio.h>
 
+#include "input/mod_keybindings.h"
 #include "client.h"
 #include "input/bindings.h"
 #include "render/container_list.h"
@@ -80,11 +81,14 @@ static void draw_prop(const Human *human)
 {
     const int object = prop_looked_at(human);
     const PropRecord *r = object != -1 ? prop_mods_record(sr_objects[object].type) : NULL;
-    char text[PROP_PROMPT_SIZE * 2];
+    const char *mod;
+    char prompt[PROP_PROMPT_SIZE * 2], text[PROP_PROMPT_SIZE * 2];
 
     if (r == NULL)
         return;
-    prop_prompt_text(text, sizeof text, r, prop_is_open(object), prop_is_locked(object), binding_name(ACTION_USE));
+    prop_prompt_text(prompt, sizeof prompt, r, prop_is_open(object), prop_is_locked(object), binding_name(ACTION_USE));
+    mod = prop_catalog_entry(prop_mods_catalog(), sr_objects[object].type)->mod;
+    mod_keybindings_text(text, sizeof text, prompt, mod);
     if (text[0] != 0)
         drawtext(text, 512.0f, PROP_ROW, 16.0f, HELP_FLAGS | PLAIN_FLAG, 1.0f, 1.0f, 1.0f, 1.0f);
 }

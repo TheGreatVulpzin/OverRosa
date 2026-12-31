@@ -24,6 +24,7 @@
 #include "mission_mods.h"
 #include "prop_mods.h"
 #include "vehicle_mods.h"
+#include "input_mods.h"
 #include "item_mods.h"
 #include "packet.h"
 #include "sha256.h"
@@ -931,6 +932,9 @@ void overrosa_server_prepare_world(void)
     i = actions_reload();
     if (i > 0)
         sv_log("OverRosa: the mods add %d actions.", i);
+    i = input_mods_reload();
+    if (i > 0)
+        sv_log("OverRosa: the mods add %d keys.", i);
     i = shops_reload();
     if (i > 0)
         sv_log("OverRosa: the mods add %d shops.", i);

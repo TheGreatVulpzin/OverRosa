@@ -7,6 +7,7 @@
 
 #include "action_records.h"
 #include "entity_look.h"
+#include "input_records.h"
 #include "mod_condition.h"
 #include "mod_message.h"
 #include "mod_parts.h"
@@ -297,6 +298,9 @@ static void check_value(const Check *check, const ModKey *key, const char *shown
     named.name = shown;
     if (key->read == condition_read_key)
         check_condition(check, shown, field);
+    if (key->kind == MOD_KEY_TEXT)
+        while (input_mark_next(&field, ref, sizeof ref))
+            check_name(check, shown, MOD_TARGET_INPUT, ref);
     if (target == MOD_TARGET_NONE)
         return;
     if (key->kind == MOD_KEY_FILE)

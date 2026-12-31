@@ -26,6 +26,7 @@
 #include "effect_mods.h"
 #include "ui_records.h"
 #include "gun_rules.h"
+#include "input_records.h"
 #include "item_mods.h"
 #include "item_containers.h"
 #include "item_parts.h"
@@ -554,6 +555,13 @@ static const Row rows[] = {
     {"combat", "range", "", "", "range=50m\n"},
     {"combat", "duration", "", "", "duration=20s\n"},
     {"combat", "threshold", "", "", "threshold=25\n"},
+    {"input", "title", "", "", "title=Other\n"},
+    {"input", "key", "", "", "key=H\n"},
+    {"input", "condition", "", "", "condition=driver\n"},
+    {"input", "press_action", "", "", "press_action=go\n"},
+    {"input", "release_action", "", "", "release_action=go\n"},
+    {"input", "press_effect", "", "", "press_effect=overrosa:magazine\n"},
+    {"input", "release_effect", "", "", "release_effect=overrosa:magazine\n"},
     {"ui", "click_effect", "", "", "click_effect=overrosa:magazine\n"},
     {"ui", "hover_effect", "", "", "hover_effect=overrosa:magazine\n"},
     {"ui", "open_effect", "", "", "open_effect=overrosa:magazine\n"},
@@ -980,6 +988,8 @@ static int take(Picture *p, const char *type, const char *common, const char *mo
         count = take_record(p, &mod_type_placement);
     } else if (strcmp(type, "team") == 0) {
         count = take_record(p, &mod_type_team);
+    } else if (strcmp(type, "input") == 0) {
+        count = take_record(p, &mod_type_input);
     } else if (strcmp(type, "mission") == 0) {
         count = take_record(p, &mod_type_mission);
     }

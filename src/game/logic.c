@@ -9,6 +9,7 @@
 #include "economy.h"
 #include "events.h"
 #include "humans.h"
+#include "input_mods.h"
 #include "item_containers.h"
 #include "item_parts.h"
 #include "items.h"
@@ -410,6 +411,8 @@ void logic_playeractions(int player)
                 }
             }
         }
+        if (a->kind == 0 && a->arg_a == MENU_INPUT)
+            input_mods_event(player, a->arg_b);
         if (a->kind == 0 && p->menu == a->arg_a) {
             int id = a->arg_a, value = a->arg_b;
             if (human == -1) {

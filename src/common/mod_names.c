@@ -66,6 +66,7 @@ static const Target targets[MOD_TARGET_COUNT] = {
     [MOD_TARGET_SPAWN_POINT] = {"spawn_point", LIST(spawn_points)},
     [MOD_TARGET_TEAM] = {"team", LIST(teams)},
     [MOD_TARGET_MISSION] = {"mission", LIST(missions)},
+    [MOD_TARGET_INPUT] = {"input", NULL, 0},
     [MOD_TARGET_ENTITY] = {"entity", NULL, 0},
     [MOD_TARGET_PRODUCT] = {"product", NULL, 0},
 };

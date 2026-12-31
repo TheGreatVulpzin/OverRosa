@@ -129,6 +129,22 @@ int session_missing(const Offer *offer, const SessionChoice *choice, SessionNeed
     return count;
 }
 
+/* The names of the mods of the session. */
+static struct {
+    char id[64], name[65];
+} names[OFFER_MAX_MODS];
+static int name_count;
+
+const char *session_mod_name(const char *id)
+{
+    int i;
+
+    for (i = 0; i < name_count; i++)
+        if (strcmp(names[i].id, id) == 0)
+            return names[i].name;
+    return NULL;
+}
+
 int session_activate(const Offer *offer, const SessionChoice *choice)
 {
     int m, f, i, count = 0, good, active = 0;
@@ -162,6 +178,10 @@ int session_activate(const Offer *offer, const SessionChoice *choice)
             order[m].count = offer->mods[m].file_count;
         }
         asset_core_session_order(order, m);
+        for (name_count = 0; name_count < m; name_count++) {
+            memcpy(names[name_count].id, offer->mods[name_count].id, sizeof names[0].id);
+            memcpy(names[name_count].name, offer->mods[name_count].name, sizeof names[0].name);
+        }
     }
     for (m = 0; m < offer->mod_count; m++) {
         AssetEntry *entries;
@@ -191,6 +211,7 @@ int session_activate(const Offer *offer, const SessionChoice *choice)
 
 void session_leave(void)
 {
+    name_count = 0;
     asset_core_session_end();
 }
 

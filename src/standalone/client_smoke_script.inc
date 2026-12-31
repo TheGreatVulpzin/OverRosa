@@ -1109,6 +1109,8 @@ static int script_key_mask(const char *list)
             mask |= SCRIPT_HELD_FIRE;
         else if (!strcmp(word, "e"))
             mask |= SCRIPT_HELD_E;
+        else if (!strcmp(word, "g"))
+            mask |= SCRIPT_HELD_G;
         else if (!strcmp(word, "h"))
             mask |= SCRIPT_HELD_H;
         else if (!strcmp(word, "j"))
@@ -1642,8 +1644,18 @@ static int script(void)
         } else if (!strcmp(step->word, "keys")) {
             int n, taken = 0;
             char name[SCRIPT_LINE_SIZE + 8];
+            const SmokeFrame view = snapshot();
 
             InterlockedExchange(&script_held_request, (LONG)step->b);
+            /* A menu has no ticks of the game, so it counts frames. */
+            if (!game_screen(&view)) {
+                const int ok = wait_screen(NULL, step->count, 0, STEP_MS, "script keys in a menu");
+
+                InterlockedExchange(&script_held_request, 0);
+                if (!ok || !wait_screen(NULL, INPUT_FRAMES, 0, STEP_MS, "script keys up"))
+                    return 0;
+                continue;
+            }
             for (n = 0; n <= step->count; n++) {
                 if (n > 0 && (script_cam_follow ? !run_on_main(script_freecam_task) : 0))
                     return 0;

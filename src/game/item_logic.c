@@ -13,6 +13,7 @@
 #include "combat.h"
 #include "events.h"
 #include "gun_rules.h"
+#include "input_mods.h"
 #include "item_containers.h"
 #include "item_mounts.h"
 #include "item_parts.h"
@@ -545,4 +546,5 @@ void itemlogic(void)
     entity_states_tick();
     mission_mods_tick();
     combat_tick();
+    input_mods_tick();
 }

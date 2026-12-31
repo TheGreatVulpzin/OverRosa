@@ -17,6 +17,14 @@ This file is for the people who take the host module of OverRosa into a server (
 
 ## Changes
 
+### The keys of the mods (2026-12-31)
+
+- New type `type=input` (`input_records.c`, `key_codes.c`, two new files that the host needs) and the new kind of name `MOD_TARGET_INPUT`.
+- No new packet. A key comes in the queue of the player actions of the game, as a menu action with the menu number `MENU_INPUT` (250) and the value of `INPUT_VALUE` (`src/game/input_mods.h`).
+- A game server copies `src/game/input_mods.c`, calls `input_mods_event` in `logic_playeractions`, `input_mods_tick` after the actions in `itemlogic`, and `input_mods_reload` after `actions_reload`.
+- `{input.<name>}` in a text of a record gets the id of its mod at the load, and the client puts the key there.
+- A plugin does not get an event for a key yet. Such an event is a choice of the server project.
+
 ### States, lights and parts of a thing (2026-12-31)
 
 - New packet 0x7A, `WIRE_TYPE_ENTITY_STATE`, with `wire_entity_state_write` and `wire_entity_state_read`. It is a state, so the ack and the second send work as for the others. The host call is `host_set_entity_state` with `HostEntityState`.

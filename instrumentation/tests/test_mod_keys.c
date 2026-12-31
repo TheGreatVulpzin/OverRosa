@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "input_records.h"
 #include "action_records.h"
 #include "bullet_records.h"
 #include "combat_records.h"
@@ -290,6 +291,45 @@ static void test_none(void)
           read_type(&mod_type_effect, effects, "[a]\ntype=effect\nsub_effects=none\n", &parse) == 0 && parse.issue_count == 1);
 }
 
+static const char *fake_key(void *user, const char *ref)
+{
+    (void)user;
+    return !strcmp(ref, "demo:siren") ? "H" : "Not Bound";
+}
+
+static void test_inputs(void)
+{
+    static InputRecord inputs[2];
+    ModParse parse;
+    char text[64], name[MOD_REF_SIZE];
+    const char *at = "Press {input.siren} or {input.} or {input.b:horn} {input.open";
+    int code, same = 1;
+
+    for (code = 0; code < 1100; code++)
+        if (key_code_valid(code)) {
+            key_code_name(code, text, sizeof text);
+            same &= key_code_read(text) == code;
+        }
+    check("each key has one name", same);
+    check("the names of keys", key_code_read("h") == 11 && key_code_read("page up") == 75 && key_code_read("Mouse 4") == KEY_CODE_MOUSE + 3 && key_code_read("1") == 30);
+    check("a key with a fixed use, and no key", !key_code_valid(41) && !key_code_valid(58) && key_code_read("F1") == KEY_CODE_NONE && key_code_read("Escape") == KEY_CODE_NONE &&
+                                                    key_code_read("") == KEY_CODE_NONE);
+    check("an input", read_type(&mod_type_input, inputs, "[siren]\ntype=input\nkey=H\ncondition=driver\npress_action=go\n", &parse) == 1 && inputs[0].key == 11 &&
+                          !strcmp(inputs[0].title, "siren"));
+    check("an input with no key", read_type(&mod_type_input, inputs, "[a]\ntype=input\ntitle=Open\n", &parse) == 1 && inputs[0].key == KEY_CODE_NONE && !strcmp(inputs[0].title, "Open"));
+    check("a wrong key", read_type(&mod_type_input, inputs, "[a]\ntype=input\nkey=F1\n", &parse) == 0 && parse.issue_count == 1);
+
+    check("the marks of a text", input_mark_next(&at, name, sizeof name) && !strcmp(name, "siren") && input_mark_next(&at, name, sizeof name) && !strcmp(name, "b:horn") &&
+                                     !input_mark_next(&at, name, sizeof name));
+    check("a mark gets its mod", input_marks_add_mod("Press {input.siren} or {input.b:horn}!", "demo", text, sizeof text) &&
+                                     !strcmp(text, "Press {input.demo:siren} or {input.b:horn}!"));
+    check("a mark with no room", !input_marks_add_mod("Press {input.siren}", "demo", text, 20));
+    input_marks_fill(text, sizeof text, "Press {input.demo:siren} or {input.b:horn}!", fake_key, NULL);
+    check("the text of the player", !strcmp(text, "Press H or Not Bound!"));
+    input_marks_fill(text, 9, "Press {input.b:horn}", fake_key, NULL);
+    check("a text that is too long is cut", !strcmp(text, "Press No"));
+}
+
 static const char server_text[] =
     "; price= in a comment stays\n"
     "[car]\n"
@@ -362,6 +402,10 @@ static void test_server_keys(void)
                 only &= (key->flags & MOD_KEY_SERVER) == 0;
                 continue;
             }
+            if (mod_type_at(t) == &mod_type_input) {
+                only &= ((key->flags & MOD_KEY_SERVER) == 0) == (!strcmp(key->name, "title") || !strcmp(key->name, "key"));
+                continue;
+            }
             /* A client gets the title and the price of an action. */
             if (mod_type_at(t) == &mod_type_action) {
                 only &= ((key->flags & MOD_KEY_SERVER) == 0) == (!strcmp(key->name, "title") || !strcmp(key->name, "price"));
@@ -401,7 +445,7 @@ static void test_type_key(void)
                                         !strcmp(issues[0].text, "missing key \"type\""));
     check("a type that is not known",
           read_type(&mod_type_item, items, "[a]\ntype=ship\n", &parse) == 0 && parse.issue_count == 1 &&
-              !strcmp(issues[0].text, "type: invalid value \"ship\", expected item, vehicle, prop, body, bullet, effect, action, status, shop, location, spawn_point, placement, team, mission, sound, ui or combat"));
+              !strcmp(issues[0].text, "type: invalid value \"ship\", expected item, vehicle, prop, body, bullet, effect, action, status, shop, location, spawn_point, placement, team, mission, sound, ui, combat or input"));
     check("a type that comes twice", read_type(&mod_type_item, items, "[a]\ntype=item\ntype=item\n", &parse) == 0 && parse.issue_count == 1 &&
                                          !strcmp(issues[0].text, "duplicate key \"type\""));
     check("no type of that name", mod_type_find("ship") == NULL && mod_type_at(-1) == NULL && mod_type_at(mod_type_count()) == NULL);
@@ -468,6 +512,7 @@ int main(void)
     test_base_names();
     test_names();
     test_none();
+    test_inputs();
     test_server_keys();
     test_bullet();
     test_type_key();
