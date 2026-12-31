@@ -801,6 +801,28 @@ static void test_outro(void)
     check("the end of the state plays the outro too", hears(103, 0.99f) && cl_data_audio_sound_count == 1);
     frames(130);
     check("and then there is silence", cl_data_audio_sound_count == 0);
+    /* The file of the riff is 2 seconds long. */
+    music_again("[fight]\n" MUSIC "file=f1\ncondition=combat\noutro=riff\n[calm]\n" MUSIC "file=f2\ncondition=!combat\n[riff]\n" MUSIC "file=f3\nfade_out=1s\n"
+                "[menus]\ntype=ui\nloop.round=fight, calm\n");
+    combat_now = 80.0f;
+    frames(30);
+    combat_now = 0.0f;
+    frames(50);
+    check("a riff with a fade plays alone at first", hears(103, 0.99f) && cl_data_audio_sound_count == 1);
+    frames(40);
+    check("the next music starts with the fade of the riff", plays(102) == 1 && plays(103) == 1 && !hears(103, 0.95f) && hears(103, 0.2f));
+    frames(45);
+    check("and goes on alone after it", hears(102, 0.99f) && cl_data_audio_sound_count == 1);
+    combat_now = 80.0f;
+    frames(30);
+    combat_now = 0.0f;
+    frames(20);
+    check("the riff once more", plays(103) == 1);
+    files_end();
+    frames(10);
+    check("with a fixed frame time a riff whose source ended early does not start again", plays(103) == 0);
+    frames(130);
+    check("and the next music still comes", hears(102, 0.99f) && cl_data_audio_sound_count == 1);
 }
 
 static void test_mission_music(void)

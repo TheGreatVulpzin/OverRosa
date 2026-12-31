@@ -436,8 +436,7 @@ A sound goes where an effect goes: in `<event>_effect`, in `sub_effects`, in `ef
 | `bpm` | 20..999 | For a music: its beats in one minute. The first beat is at the start of the file |
 | `bar_beats` | 1..64 | For a music: how many beats a bar has. The default is 4 |
 | `transition` | now, beat, bar, end | For a music: when it makes place for the next one. At once, at its next beat, at its next bar, or at the end of its file. `beat` and `bar` need `bpm`. The default is `now` |
-| `outro` | name | For a music: a sound or a file that plays one time when this one ends. The next music waits for its end |
-| `occlusion` | 0..1 | Not built (part 4). How much a wall takes away |
+| `outro` | name | For a music: a sound or a file that plays one time when this one ends. The next music waits for its end, or for the start of its `fade_out` |
 
 `<key>_by_<input>` is a list of pairs `input:result`, from the lowest input to the highest, at most 8. Between two pairs the value goes in a straight line. Before the first one and after the last one it stays. The inputs are `distance`, `rpm` (the engine of a vehicle, 0 to 8191), `speed` (of the thing, or of the player for a status and for `loop.inside`) and `slip` (the tires of a vehicle, 0 to 1). Only a sound of `loop.` follows the last three. More than one input counts at the same time: the results are multiplied. The effects take the same form later: `size_by_speed`.
 
@@ -483,7 +482,7 @@ loop.lobby=jazz
 
 **Music that follows the game.** The sounds of one `loop.` key are the layers of one song. They keep the same place in their files, also the silent ones. A `condition` says which layer plays, and `transition` says when it stops. The next one waits for that moment.
 
-`outro` plays when the state or the `condition` of its music ends. It does not play when another music with a higher priority comes. When its music comes back, it takes the place of the outro at the next beat or bar. An outro with no `bpm` and no `transition` takes them from the music that it ends. An outro can be a sound with more than one file.
+`outro` plays when the state or the `condition` of its music ends. It does not play when another music with a higher priority comes. When its music comes back, it takes the place of the outro at the next beat or bar. An outro with no `bpm` and no `transition` takes them from the music that it ends. An outro can be a sound with more than one file. With a `fade_out` its last part and the start of the next music play together: `fade_out=1s` starts the next music 1 second before the end of the file.
 
 ```ini
 [calm]

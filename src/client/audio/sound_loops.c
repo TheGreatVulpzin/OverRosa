@@ -127,6 +127,7 @@ static double clock_before;
 static Loop outro;           /* it plays when outro.sound is not 0 and outro.level is above 0 */
 static int outro_on;
 static float outro_past;     /* the seconds after its end, in the frame when it ends */
+static int outro_is_over;    /* 1: its source came to the end of the file, so it does not start again */
 static Loop outro_of;        /* the music that it ends */
 static int phase_now = -1, phase_tick; /* the part of the round, and the tick when it began */
 
@@ -763,6 +764,7 @@ static void start_outro(const Loop *ended)
     outro.pitch = mod_range_at(&sound_mods_record(sound)->pitch, effect_chance());
     outro.at = start_of(ended->past);
     outro_past = 0.0f;
+    outro_is_over = 0;
     outro_on = 1;
 }
 
@@ -888,13 +890,15 @@ static void play(Loop *l)
     if (l->held != 0 && !sound_mods_is_held(l->held)) {
         ended = sound_mods_is_over(l->held);
         l->held = 0;
+        if (l == &outro && ended)
+            outro_is_over = 1;
         /* What only fades out does not start again. */
         if (!l->is_on)
             l->level = 0.0f;
     }
     if (l->is_on && l != &outro && !follows_ticks(l) && !again && l->pause <= 0.0f && l->held == 0 && (ended || l->at >= sound_mods_seconds(l->sound, l->file)))
         next_file(l);
-    if (l->level <= 0.0f || l->pause > 0.0f) {
+    if (l->level <= 0.0f || l->pause > 0.0f || (l == &outro && outro_is_over)) {
         sound_mods_drop(l->held);
         l->held = 0;
         return;
@@ -909,16 +913,27 @@ static void play(Loop *l)
     l->held = sound_mods_hold(l->held, &l->hold);
 }
 
-/* The outro plays one time. */
+/* The outro plays one time. Its fade_out is the last part of its file, and the next music starts with that part. With a fixed frame time the
+ * source can end before the time of the game does, and then the rest of the time is silent. */
 static void play_outro(float seconds)
 {
+    const SoundRecord *record;
+    float fade_at;
+
     outro_past = 0.0f;
     if (outro.level <= 0.0f)
         return;
     count_time(&outro, seconds);
+    record = sound_mods_record(outro.sound);
+    fade_at = fmaxf(sound_mods_seconds(outro.sound, outro.file) - (float)record->fade_out / TICKS_PER_SECOND * outro.pitch, 0.0f);
+    if (outro_on && record->fade_out > 0 && outro.at >= fade_at) {
+        outro_past = (outro.at - fade_at) / fmaxf(outro.pitch, 0.01f);
+        outro_on = 0;
+    }
     step(&outro, seconds);
     if (outro.at >= sound_mods_seconds(outro.sound, outro.file) || (outro.held != 0 && !prop_clips_is_fixed() && sound_mods_is_over(outro.held))) {
-        outro_past = fmaxf(outro.at - sound_mods_seconds(outro.sound, outro.file), 0.0f);
+        if (outro_on)
+            outro_past = fmaxf(outro.at - sound_mods_seconds(outro.sound, outro.file), 0.0f);
         outro.level = 0.0f;
     }
     play(&outro);
