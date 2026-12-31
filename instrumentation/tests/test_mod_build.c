@@ -545,6 +545,20 @@ static void test_rooms(void)
                                                     body_catalog_default(&bodies, BODY_FOR_HUMAN) == 1);
 }
 
+/* The rules of a fight are for all the mods, so the log says whose rules count. */
+static void test_last_wins(void)
+{
+    const ModBuild *build;
+
+    texts[0] = "[calm]\ntype=combat\nduration=2s\n";
+    texts[1] = "[hard]\ntype=combat\nduration=20s\n";
+    build = records_build(two, 1, read_text, NULL);
+    check("one mod with the rules of a fight has no warning", build->count == 1 && build->issues.count == 0 && build->warnings.count == 0);
+    build = records_build(two, 2, read_text, NULL);
+    check("two mods with them give one warning", build->count == 2 && build->issues.count == 0 && build->warnings.count == 1 &&
+                                                     has(&build->warnings, "[hard] mod \"a\" also has type=combat in [calm], this record wins for all mods"));
+}
+
 /* A custom body has lists with a number in each key (p0, p1). A child of it can change one place, and the lists have no gap. */
 static void test_lists(void)
 {
@@ -775,6 +789,7 @@ int main(void)
     test_unsafe();
     test_wrong_parts();
     test_rooms();
+    test_last_wins();
     test_lists();
     test_reader();
     test_bad_numbers();

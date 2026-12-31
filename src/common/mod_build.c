@@ -16,6 +16,7 @@ typedef struct Numbers {
     char *records; /* the good records so far for ModType.review, or NULL when the type has none */
     int count;
     unsigned char *taken; /* one byte for each place of the table */
+    const ModResolvedRecord *last; /* for a type with only one record that counts */
 } Numbers;
 
 typedef struct Work {
@@ -196,6 +197,12 @@ static void add_record(Work *w, const ModResolvedRecord *r, const char *file)
                 message_line(at, sizeof at, r->line, r->name, why);
                 add(w, &w->out->warnings, r->mod, file, at);
             }
+            if (r->type->last_wins && n->last != NULL) {
+                snprintf(why, sizeof why, "mod \"%s\" also has type=%s in [%s], this record wins for all mods", n->last->mod, r->type->name, n->last->name);
+                message_line(at, sizeof at, r->line, r->name, why);
+                add(w, &w->out->warnings, r->mod, file, at);
+            }
+            n->last = r;
             if (n->records != NULL)
                 memcpy(n->records + (size_t)n->count++ * r->type->record_size, record, r->type->record_size);
             n->taken[place] = 1;

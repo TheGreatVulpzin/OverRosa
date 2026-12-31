@@ -179,6 +179,7 @@ typedef struct ModType {
      * family: each key that starts with it counts. NULL: every record. */
     const char *client_key;
     int server_only; /* 1: a client gets no record of this type */
+    int last_wins;   /* 1: only the last record of all the mods counts, so a second one gives a warning */
     const char *help;
 } ModType;
 

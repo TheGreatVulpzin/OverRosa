@@ -1048,7 +1048,7 @@ static void test_combat(void)
     int i;
 
     load("[bomb]\ntype=bullet\nmass=0.01\ndrag=0.004\ncaliber=0.008\nlength=0.03\nlifetime=8\nhit_action=boom\n"
-         "[boom]\ntype=action\naction=blast\nradius=4\ndamage=30\n[rules]\ntype=combat\nduration=2s\n");
+         "[boom]\ntype=action\naction=blast\nradius=4\ndamage=30\n[rules]\ntype=combat\nduration=2s\nthreshold=0\n");
     scene(-1);
     place_human(1, 14.0f);
     check("nobody is in a fight", is_fight("!combat, !spectator", 0) && !is_fight("combat", 0));

@@ -493,6 +493,7 @@ static const Row rows[] = {
     {"combat", "sources", "", "", "sources=bullet, melee\n"},
     {"combat", "range", "", "", "range=50m\n"},
     {"combat", "duration", "", "", "duration=20s\n"},
+    {"combat", "threshold", "", "", "threshold=25\n"},
     {"ui", "click_effect", "", "", "click_effect=overrosa:magazine\n"},
     {"ui", "hover_effect", "", "", "hover_effect=overrosa:magazine\n"},
     {"ui", "open_effect", "", "", "open_effect=overrosa:magazine\n"},

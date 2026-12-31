@@ -11,6 +11,7 @@
 #define ALL_SOURCES ((1u << COMBAT_SOURCE_COUNT) - 1u)
 #define USUAL_RANGE 30.0f
 #define USUAL_DURATION (8 * 60)
+#define USUAL_THRESHOLD 10.0f
 #define WOUND_LEAST 10.0f /* a small wound still starts a fight */
 #define SHOT_POINTS 10.0f
 #define DEATH_POINTS 40.0f
@@ -48,6 +49,8 @@ static const ModKey own[] = {
              "another player, and near_death a player that another one kills. With no key all of them count"},
     {"range", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(range), .min = 0.1, .max = 1024, .standard = "30m", .help = "How far away near_shot and near_death still count. A nearer one counts more"},
     {"duration", MOD_KEY_TIME, MOD_UNIT_TIME, FIELD(duration), .min = 1, .max = 60 * 60 * 10, .standard = "8s", .help = "How long the fight goes on after the last thing that counts"},
+    {"threshold", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(threshold), .min = 0, .max = COMBAT_MOST, .standard = "10",
+     .help = "The number that starts a fight. One near shot adds less than 10, and a wound adds 10 or more"},
 };
 
 typedef struct CombatEntry {
@@ -59,7 +62,7 @@ static const ModKeyGroup groups[] = {MOD_OWN(own)};
 
 const ModType mod_type_combat = {
     .name = "combat", .record_size = sizeof(CombatRecord), .max_sections = COMBAT_RECORDS_MAX, .max_records = COMBAT_RECORDS_MAX, .first_number = 0,
-    .groups = groups, .group_count = MOD_COUNT(groups),
+    .groups = groups, .group_count = MOD_COUNT(groups), .last_wins = 1,
     .help = "When a player is in a fight, for the condition combat. The last record of all the mods wins",
 };
 
@@ -80,6 +83,7 @@ void combat_rules_build(CombatRecord *rules, const char *text, size_t length)
     rules->sources = ALL_SOURCES;
     rules->range = USUAL_RANGE;
     rules->duration = USUAL_DURATION;
+    rules->threshold = USUAL_THRESHOLD;
     for (i = table.count - 1; i >= 0 && entries[i].mod[0] == 0; i--)
         ;
     if (i >= 0)
@@ -99,9 +103,15 @@ float combat_points(const CombatRecord *rules, CombatSource source, float damage
     return damage_or_distance > WOUND_LEAST ? damage_or_distance : WOUND_LEAST;
 }
 
-float combat_meter_level(const CombatMeter *meter, const CombatRecord *rules)
+/* The number, also before the fight starts. */
+static float number_of(const CombatMeter *meter, const CombatRecord *rules)
 {
     return meter->left > 0 ? meter->peak * (float)meter->left / (float)rules->duration : 0.0f;
+}
+
+float combat_meter_level(const CombatMeter *meter, const CombatRecord *rules)
+{
+    return meter->is_on ? number_of(meter, rules) : 0.0f;
 }
 
 void combat_meter_add(CombatMeter *meter, const CombatRecord *rules, float points)
@@ -110,13 +120,17 @@ void combat_meter_add(CombatMeter *meter, const CombatRecord *rules, float point
 
     if (!(points > 0.0f))
         return;
-    level = combat_meter_level(meter, rules) + points;
+    level = number_of(meter, rules) + points;
     meter->peak = level < COMBAT_MOST ? level : COMBAT_MOST;
     meter->left = rules->duration;
+    if (meter->peak >= rules->threshold)
+        meter->is_on = 1;
 }
 
 void combat_meter_tick(CombatMeter *meter)
 {
     if (meter->left > 0)
         meter->left--;
+    if (meter->left == 0)
+        meter->is_on = 0;
 }

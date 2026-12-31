@@ -569,6 +569,7 @@ When a player is in a fight, for the condition combat. The last record of all th
 | `sources` | a list of bullet, blast, melee, near_shot or near_death |  | both | What starts a fight or keeps it going. bullet, blast and melee are wounds from another player, for both of them. near_shot is a shot of another player, and near_death a player that another one kills. With no key all of them count |
 | `range` | a length from 0.1m to 1024m | 30m | both | How far away near_shot and near_death still count. A nearer one counts more |
 | `duration` | a time from 17ms to 600s | 8s | both | How long the fight goes on after the last thing that counts |
+| `threshold` | a number from 0 to 100 | 10 | both | The number that starts a fight. One near shot adds less than 10, and a wound adds 10 or more |
 
 ## The names of the game
 

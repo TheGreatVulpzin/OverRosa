@@ -512,15 +512,16 @@ round_end_effect=end_tune
 
 ### `type=combat`
 
-When a player is in a fight, for the condition `combat`. With no record the values are the defaults. When more than one mod has a record, the last one wins as a whole.
+When a player is in a fight, for the condition `combat`. With no record the values are the defaults, and `combat` works. A record is for all the mods of the server. When more than one mod has a record, the last one wins as a whole, and the log has a warning with the two mods. So a mod that only wants music in a hard fight writes `condition=combat>=60` in its sound, and no record.
 
 | Key | Value | Meaning |
 | --- | --- | --- |
 | `sources` | list: bullet, blast, melee, near_shot, near_death | What counts. The first three are wounds from another player, and they count for both players. `near_shot` is a shot of another player, and `near_death` a player that another one kills. The default is all of them |
 | `range` | up to 1024 m | How far away `near_shot` and `near_death` count. A nearer one counts more. The default is 30 m |
 | `duration` | time, up to 10min | How long the fight goes on after the last thing that counts. The default is 8 s |
+| `threshold` | 0..100 | The number that starts a fight. The default is 10: one near shot starts nothing, some near shots do, and each wound does. 0 starts it with anything that counts |
 
-The number goes from 0 to 100. A wound adds its damage, and at least 10. A near shot adds up to 10, and a near death up to 40. Then the number falls to 0 in the time of `duration`. A fall, a crash, a bleeding and a wound by the own hand add nothing.
+The number goes from 0 to 100. A wound adds its damage, and at least 10. A near shot adds up to 10, and a near death up to 40. Then the number falls to 0 in the time of `duration`, and the fight ends there. Before the fight starts, `combat` is 0. The shots of a player of the same team count too. A fall, a crash, a bleeding and a wound by the own hand add nothing.
 
 The server counts for shops, missions and actions. Each game counts for its own sounds, from what it sees. The two numbers can differ a little. In an explosion the game of a player does not know who made it, so the own explosion counts there.
 
@@ -1262,7 +1263,7 @@ A condition writes the name alone (`value.wave>=3`). A text writes it with brack
 | `entity.name`, `entity.owner` | For a name tag |
 | `team.<name>.alive`, `team.<name>.players`, `team.<name>.score` | A number of a team |
 | `mode.time_left`, `mode.phase` | The mode that runs |
-| `combat` | A number from 0 to 100, of the user: how much the player is in a fight (`type=combat`). `combat` alone is on for each number above 0, and `combat>=60` is a hard fight |
+| `combat` | A number from 0 to 100, of the user: how much the player is in a fight (`type=combat`). `combat` alone is on during the fight, and `combat>=60` is a hard fight |
 | `spectator` | on or off, of the user: the player has no living body. The other names are then the ones of the player that the camera follows, but only in a sound |
 | `round_time` | A time: what is left of the round, `round_time<1min`. It is false outside of a round |
 | `hour` | A number: the clock of the World mode, `hour>=17`. A day goes from 8 to 18. It is false in another mode |

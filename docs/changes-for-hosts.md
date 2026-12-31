@@ -19,7 +19,7 @@ This file is for the people who take the host module of OverRosa into a server (
 
 ### Fights, and music that follows the game (2026-12-31)
 
-- New record type: `type=combat` (`combat_records.c`), with `sources`, `range` and `duration`. A client gets it.
+- New record type: `type=combat` (`combat_records.c`), with `sources`, `range`, `duration` and `threshold`. `ModType.last_wins` gives a warning when two mods have such a record. A client gets it.
 - New values of a condition: `combat`, `spectator`, `round_time` and `hour`. They come before `CONDITION_STATUS`, so its number is another one. No packet has this number.
 - The game server counts the fights in `src/game/combat.c`: `combat_hurt()` after a wound from a player, `combat_shot()` for each shot, `combat_tick()` in each tick, and `combat_reload()` with the other records.
 - `type=mission` has `loop.active`, a list of sounds. A client gets this key. `EntityState` has `ENTITY_ACTIVE` at its end.

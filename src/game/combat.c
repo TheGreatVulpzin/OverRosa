@@ -89,7 +89,7 @@ void combat_tick(void)
 
     for (i = 0; i < SR_HUMAN_CAPACITY; i++) {
         if (!sr_humans[i].active)
-            meters[i].left = 0;
+            memset(&meters[i], 0, sizeof meters[i]);
         combat_meter_tick(&meters[i]);
     }
 }

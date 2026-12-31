@@ -944,9 +944,20 @@ static void test_combat(void)
     combat_meter_tick(&meter);
     combat_meter_tick(&meter);
     check("and not before", combat_meter_level(&meter, &rules) == 0.0f);
+    combat_meter_add(&meter, &rules, 6.0f);
+    check("one near shot starts no fight", combat_meter_level(&meter, &rules) == 0.0f);
+    combat_meter_add(&meter, &rules, 6.0f);
+    check("two of them do", near_to(combat_meter_level(&meter, &rules), 12.0f));
+    for (i = 0; i < 240; i++)
+        combat_meter_tick(&meter);
+    check("a fight goes on below the threshold", near_to(combat_meter_level(&meter, &rules), 6.0f));
+    for (i = 0; i < 240; i++)
+        combat_meter_tick(&meter);
+    combat_meter_add(&meter, &rules, 6.0f);
+    check("after its end the next one needs the threshold again", combat_meter_level(&meter, &rules) == 0.0f);
     b = build("[a]\ntype=combat\nduration=2s\n[b]\ntype=combat\nsources=bullet, near_death\nrange=50m\n");
     combat_rules_build(&rules, b->client.bytes, b->client.length);
-    check("the last record wins as a whole", rules.duration == 480 && rules.range == 50.0f && rules.sources == ((1u << COMBAT_BULLET) | (1u << COMBAT_NEAR_DEATH)) &&
+    check("the last record wins as a whole", rules.duration == 480 && rules.range == 50.0f && rules.threshold == 10.0f && rules.sources == ((1u << COMBAT_BULLET) | (1u << COMBAT_NEAR_DEATH)) &&
                                                  combat_points(&rules, COMBAT_BLAST, 50.0f) == 0.0f);
     b = build("[a]\ntype=combat\nsources=bullet, bullet\n[b]\ntype=combat\nsources=fall\n[c]\ntype=combat\nrange=0m\n");
     check("bad rules", b->issues.count == 3);
