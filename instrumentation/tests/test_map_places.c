@@ -1067,7 +1067,7 @@ static void test_missions(void)
 
 int main(void)
 {
-    static const ActionOutput output = {NULL, show_message, NULL, NULL, NULL, show_team, show_mission, has_records, take_warning};
+    static const ActionOutput output = {NULL, show_message, NULL, NULL, NULL, show_team, show_mission, NULL, has_records, take_warning};
 
     if (!sv_record_memory_init())
         return 1;

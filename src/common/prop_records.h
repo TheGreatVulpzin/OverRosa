@@ -11,6 +11,7 @@
 #include "mod_containers.h"
 #include "mod_parts.h"
 #include "mod_records.h"
+#include "mod_states.h"
 
 #define PROP_PROMPT_SIZE 64
 
@@ -33,6 +34,7 @@ typedef struct PropRecord {
     ModContainer container;
     EntityLook look;
     LookLoops loops;
+    ModStates states;
     ModSale sale;
 } PropRecord;
 

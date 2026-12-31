@@ -819,6 +819,21 @@ static void test_refs(void)
     check("refs: the missions", catalog.warning_count == 2 && has_warning(&catalog, "refs.run: [go] mission: mission \"rum\" not found, did you mean \"run\"?") &&
                                     has_warning(&catalog, "refs.run: [go] condition: mission \"ran\" not found, did you mean \"run\"?"));
     host_catalog_free(&catalog);
+
+    disk_clear();
+    ini("refs.car", "required=true\n");
+    disk_text("mods/refs.car/content/all.ini", "[patrol]\ntype=vehicle\nparent=overrosa:town\nstate.siren=off\nlight.red.condition=state.siren\n"
+                                              "light.blue.condition=state.brake\nlight.blue.pattern=1,0\nlight.blue.pattern_step=100ms\n"
+                                              "[go]\ntype=action\naction=set_state\nstate=siran\n"
+                                              "[taxi]\ntype=vehicle\nparent=overrosa:town\nstate.sign=on\nlight.top.condition=state.sing\n");
+    host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0);
+    host_refs_check(&catalog);
+    check("refs: the states", catalog.warning_count == 2 && has_issue(&catalog, "[taxi] light.top.condition: state \"sing\" not found, did you mean \"sign\"?") &&
+                                  has_warning(&catalog, "refs.car: [go] state: state \"siran\" not found, did you mean \"siren\"?"));
+    check("refs: a light that flashes too fast", has_warning(&catalog, "refs.car: [patrol] light.blue.pattern: 5 flashes per second, more than 3 can cause seizures"));
+    for (int i = 0; catalog.warning_count != 2 && i < catalog.warning_count; i++)
+        printf("  %s\n", catalog.warnings[i]);
+    host_catalog_free(&catalog);
 }
 
 int main(void)

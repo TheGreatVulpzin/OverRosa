@@ -12,6 +12,7 @@
 #include "asset_core.h"
 #include "asset_registry.h"
 #include "attachments.h"
+#include "audio/sound.h"
 #include "audio/sound_create.h"
 #include "audio/sound_mods.h"
 #include "audio/ui_sounds.h"
@@ -22,6 +23,7 @@
 #include "render/sprite_models.h"
 #include "render/sprite_pool.h"
 #include "render/sprites.h"
+#include "render/thing_looks.h"
 #include "setup/combat_view.h"
 #include "setup/events.h"
 #include "setup/registry_reload.h"
@@ -36,7 +38,8 @@ enum {
     CHAIN_MAX = 8,
     PLAYS_PER_TICK = 1024,
     STARTS_PER_TICK = 2048,
-    RUNS_MAX = 512,
+    RUNS_MAX = 2048,
+    NO_END = -1, /* the rate of an effect that goes on until effect_loop_stop */
     MUZZLE_TICKS = 4,
     MODEL_CASING = 0,
     MODEL_DEBRIS = 1,
@@ -61,7 +64,7 @@ enum {
 typedef struct Run {
     int effect;
     int wait; /* ticks before the start */
-    int left; /* ticks of the rate */
+    int left; /* ticks of the rate, or NO_END */
     float due;
     char point[LOOK_NAME_SIZE];
     EffectSource source;
@@ -80,6 +83,7 @@ static ShakeWait shakes[SHAKES_MAX];
 static int shake_count;
 static int plays_left, starts_left;
 static unsigned particles_made;
+static unsigned loops_made;
 
 const EffectRecord *effect_record(int effect)
 {
@@ -98,6 +102,8 @@ void effects_clear(void)
 {
     world_lock_enter(WORLD_LOCK_FX);
     effect_part_count = run_count = shake_count = 0;
+    /* The next tick starts the effects of the states again. */
+    thing_looks_clear();
     sound_mods_clear();
     world_lock_leave(WORLD_LOCK_FX);
 }
@@ -130,8 +136,19 @@ static int always_full(const ModCurve *alpha)
     return 1;
 }
 
+/* No key alpha_by_<input>. */
+static int same_alpha(const EffectRecord *e)
+{
+    int i, keys = 0;
+
+    for (i = 0; i < MOD_INPUT_COUNT; i++)
+        keys += e->alpha_by.by[i].count;
+    return keys == 0;
+}
+
 static void load_effect(EffectLoaded *l, const EffectCatalogEntry *entry)
 {
+    int i;
     const EffectRecord *e = &entry->record;
     const char *at;
     char ref[MOD_REF_SIZE];
@@ -164,6 +181,10 @@ static void load_effect(EffectLoaded *l, const EffectCatalogEntry *entry)
     l->trail = effect_mods_find(entry->mod, e->trail_effect);
     l->land = effect_mods_find(entry->mod, e->land_effect);
     l->end = effect_mods_find(entry->mod, e->end_effect);
+    l->stop = effect_mods_find(entry->mod, e->stop_effect);
+    for (i = 0; i < MOD_INPUT_COUNT; i++)
+        l->has_inputs |= e->rate_by.by[i].count + e->size_by.by[i].count + e->alpha_by.by[i].count > 0;
+    l->see_through |= l->has_inputs && !same_alpha(e);
 }
 
 void effects_reload(void)
@@ -198,7 +219,7 @@ unsigned effects_particles(void)
 }
 
 /* The point where an effect starts, in the axes of the thing. */
-static vec3 start_point(const EffectSource *source, const EffectPoint *at)
+static vec3 start_point(const EffectSource *source, const LookPlace *at)
 {
     const char *name = at != NULL && at->name[0] != 0 ? at->name : source->point;
     const float *place = NULL;
@@ -251,7 +272,7 @@ static void base_particles(int which, const EffectSource *source, const vec3 *pl
 /* An effect of the base game. */
 static void play_base(int which, const EffectSource *source)
 {
-    static const EffectPoint eject = {.name = "eject"};
+    static const LookPlace eject = {.name = "eject"};
     vec3 place = start_point(source, which == BASE_CASING ? &eject : NULL), speed;
     int sound = -1;
 
@@ -318,14 +339,65 @@ static void add_run(int effect, const EffectSource *source, int wait, int left)
     run->point[sizeof run->point - 1] = 0;
 }
 
+/* The value of an input of a thing. Return 0 when the thing does not have it. */
+static int input_of(const EffectSource *source, ModInput input, float *out)
+{
+    const vec3 *vel = NULL;
+
+    if (input == MOD_INPUT_DISTANCE) {
+        *out = (float)vectordistance(&source->pos, &cl_data_audio_camera.pos);
+        return 1;
+    }
+    if (source->entity == WIRE_LOOK_OBJECT) {
+        const Object *o = &sr_objects[source->index];
+
+        if (input == MOD_INPUT_RPM)
+            *out = (float)o->rpm_net;
+        if (input == MOD_INPUT_SLIP)
+            *out = fminf(fmaxf(vehicle_slip(o), 0.0f), 1.0f);
+        if (input != MOD_INPUT_SPEED)
+            return 1;
+        vel = &o->vel;
+    } else if (source->entity == WIRE_LOOK_ITEM) {
+        vel = &sr_items[source->index].vel;
+    } else if (source->entity == WIRE_LOOK_HUMAN) {
+        vel = &sr_humans[source->index].vel;
+    }
+    if (vel == NULL || input != MOD_INPUT_SPEED)
+        return 0;
+    *out = vectorlength(vel);
+    return 1;
+}
+
+/* What the pairs of a key <key>_by_<input> give now for all the inputs together. */
+static float factor_by(const ModInputs *by, const EffectSource *source)
+{
+    float factor = 1.0f, value;
+    int i;
+
+    for (i = 0; i < MOD_INPUT_COUNT; i++)
+        if (by->by[i].count > 0 && input_of(source, (ModInput)i, &value))
+            factor *= mod_pairs_at(&by->by[i], value, 1.0f);
+    return factor;
+}
+
 static void start_parts(int effect, const EffectSource *source, int count)
 {
+    EffectSource own;
     const EffectLoaded *l = &effect_loaded[effect];
     const vec3 point = start_point(source, &effect_record(effect)->attach_point);
 
     /* A part with no model that loaded shows nothing. */
     if (effect_record(effect)->model[0] != 0 ? l->piece_count == 0 : l->texture < 0 && effect_record(effect)->light.count == 0)
         return;
+    if (l->has_inputs && count > 0) {
+        own = *source;
+        own.size_by = factor_by(&effect_record(effect)->size_by, source);
+        own.alpha_by = factor_by(&effect_record(effect)->alpha_by, source);
+        if (!(own.size_by > 0.0f) || !(own.alpha_by > 0.0f))
+            return;
+        source = &own;
+    }
     for (; count > 0 && starts_left > 0; count--, starts_left--)
         effect_part_start(effect, source, &point);
 }
@@ -399,7 +471,7 @@ static void start_effect(int effect, const EffectSource *source)
     shake_camera(e, &place, own.scale, own.time_scale);
     start_parts(effect, &own, source->count > 0 ? source->count : e->count);
     if (e->rate > 0.0f)
-        add_run(effect, &own, 0, game_ticks((float)e->duration, own.time_scale));
+        add_run(effect, &own, 0, own.loop != 0 ? NO_END : game_ticks((float)e->duration, own.time_scale));
     next = own;
     next.depth++;
     /* Each effect of the list has a count of its own. */
@@ -460,6 +532,35 @@ void effect_play(int effect, const EffectSource *source)
     world_lock_enter(WORLD_LOCK_FX);
     play_locked(effect, source);
     world_lock_leave(WORLD_LOCK_FX);
+}
+
+unsigned effect_loop_start(int effect, const EffectSource *source)
+{
+    EffectSource own = *source;
+
+    /* Each effect of a chain can need a place. */
+    if (plays_left <= 0 || run_count + CHAIN_MAX > RUNS_MAX)
+        return 0;
+    if (++loops_made == 0)
+        loops_made = 1;
+    own.loop = loops_made;
+    play_locked(effect, &own);
+    return own.loop;
+}
+
+void effect_loop_stop(unsigned loop, int effect, const EffectSource *source)
+{
+    int i = 0;
+
+    if (loop == 0)
+        return;
+    while (i < run_count)
+        if (runs[i].source.loop == loop)
+            runs[i] = runs[--run_count];
+        else
+            i++;
+    if (source != NULL && is_record(effect))
+        play_locked(effect_loaded[effect].stop, source);
 }
 
 /* The sound of the game that an effect of the game plays, or -1. */
@@ -532,10 +633,11 @@ static void tick_runs(void)
                 stays = 0;
             }
         } else {
-            run.due += effect_record(run.effect)->rate / 60.0f * run.source.time_scale;
+            run.due += effect_record(run.effect)->rate / 60.0f * run.source.time_scale *
+                       (effect_loaded[run.effect].has_inputs ? factor_by(&effect_record(run.effect)->rate_by, &run.source) : 1.0f);
             start_parts(run.effect, &run.source, (int)run.due);
             run.due -= floorf(run.due);
-            stays = --run.left > 0;
+            stays = run.left == NO_END || --run.left > 0;
         }
         if (stays)
             runs[i++] = run;
@@ -565,6 +667,7 @@ void effects_tick(void)
     world_lock_enter(WORLD_LOCK_FX);
     plays_left = PLAYS_PER_TICK;
     starts_left = STARTS_PER_TICK;
+    thing_looks_tick();
     tick_runs();
     tick_shakes();
     sound_mods_tick();

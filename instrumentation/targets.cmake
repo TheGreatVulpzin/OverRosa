@@ -204,6 +204,7 @@ target_compile_definitions(test_effects PRIVATE _CRT_SECURE_NO_WARNINGS)
 
 # The sound records, and the rules that say which sound plays.
 add_executable(test_sounds instrumentation/tests/test_sounds.c src/client/audio/sound_mods.c src/client/audio/sound_loops.c
+    src/client/setup/location_places.c
     ${MOD_RECORD_SOURCES} src/common/name_rules.c)
 target_include_directories(test_sounds PRIVATE src/include src/platform src/client src/client/native ${SV_REWRITTEN_INCLUDES})
 target_compile_options(test_sounds PRIVATE /W4 /WX /utf-8 /arch:IA32)

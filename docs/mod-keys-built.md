@@ -54,7 +54,25 @@ An item: a gun, a magazine or a thing for the hands.
 | `<event>_effect` | effect or sound name, mod:name, overrosa:name or none |  | both | The effect that starts when the event happens |
 | `point.<name>` | three numbers x, y, z from -32m to 32m |  | both | A place on the thing, from its center: right, up, back |
 | `<event>_action` | action name, mod:name or none |  | server | The action that runs when the event happens |
-| `loop.<state>` | a sound name or a file name with no space, folder or extension, or 2 to 8 of them with commas between them, or none |  | both | The sounds that go on while the thing is in the state. They play together, each with its own volume and pitch |
+| `loop.<state>` | an effect or sound name or a file name with no space, folder or extension or overrosa:name, or 2 to 8 of them with commas between them, or none |  | both | The sounds and the effects that go on while the thing is in the state. They all play together. An effect goes on by its rate |
+| `state.<name>` | off or on |  | both | Makes a state of the mod, and says if a new thing has it. action=set_state changes it |
+| `light.<name>.attach_point` | the name of a point, or three lengths: right, up, back |  | both | Where the light is: the name of a point of the thing, or a place from its center (right, up, back). With no key it is the center |
+| `light.<name>.color` | a color such as #FF8000 or 1, 0.5, 0 | 1, 1, 1 | both | The color |
+| `light.<name>.condition` | a condition such as state.siren or !state.open |  | both | The light is on only when this is true. With no key it is always on |
+| `light.<name>.range` | a length from 0.1m to 4096m | 10m | both | Where the light ends |
+| `light.<name>.brightness` | a number from 0 to 4 | 1 | both | How strong it is. 1 makes a white wall next to it two times as bright in full day |
+| `light.<name>.cone_angle` | an angle from 1deg to 179deg |  | both | The width of the beam from side to side. With no key the light goes to all sides |
+| `light.<name>.direction` | three numbers x, y, z from -1 to 1 | 0, 0, -1 | both | Where the beam points: right, up, back. With no key it is the front of the thing |
+| `light.<name>.pattern` | 1 to 32 numbers from 0 to 1 with commas between them, such as 1, 0 |  | both | How the light blinks: a part of the brightness for each step, and then it starts again |
+| `light.<name>.pattern_step` | a time from 17ms to 60s | 500ms | both | The time of one step of the pattern |
+| `light.<name>.flare_size` | a length from 0m to 64m |  | both | The size of the glow of the lamp itself, so a player sees a siren by day. With no key there is no glow |
+| `part.<name>.model` | a file name with no space, folder or extension |  | both | The model |
+| `part.<name>.texture` | a file name with no space, folder or extension |  | both | The picture of the model. With no key it is the one of the thing |
+| `part.<name>.attach_point` | the name of a point, or three lengths: right, up, back |  | both | Where the part is: the name of a point of the thing, or a place from its center (right, up, back). With no key it is the center |
+| `part.<name>.condition` | a condition such as state.siren or !state.open |  | both | The part shows only when this is true. With no key it always shows |
+| `part.<name>.rotation` | three numbers x, y, z from -360deg to 360deg |  | both | How the part turns, in degrees around the right, up and back axes, in this order |
+| `part.<name>.spin` | a number from -100 to 100 |  | both | How many times it turns in a second. A number below 0 turns the other way |
+| `part.<name>.spin_axis` | three numbers x, y, z from -1 to 1 | 0, 1, 0 | both | The line that it spins on, before the rotation: right, up, back |
 | `mount.<name>.accepts` | 1 to 64 item names with commas between them, or none |  | both | The items that fit here. An item with fits_in fits too |
 | `mount.<name>.item` | item name, mod:name, overrosa:name or none |  | both | The item that a new thing has here. It always fits |
 | `mount.<name>.locked` | true or false |  | both | With true the item cannot come off |
@@ -118,8 +136,27 @@ A car, a trailer or a thing that the physics moves.
 | `price` | a whole number from 0 to 1000000 |  | both | The price in each shop |
 | `shop` | 1 to 4 shop names with commas between them, or none |  | both | The shops that sell it |
 | `<event>_effect` | effect or sound name, mod:name, overrosa:name or none |  | both | The effect that starts when the event happens |
+| `point.<name>` | three numbers x, y, z from -32m to 32m |  | both | A place on the thing, from its center: right, up, back |
 | `<event>_action` | action name, mod:name or none |  | server | The action that runs when the event happens |
-| `loop.<state>` | a sound name or a file name with no space, folder or extension, or 2 to 8 of them with commas between them, or none |  | both | The sounds that go on while the thing is in the state. They play together, each with its own volume and pitch |
+| `loop.<state>` | an effect or sound name or a file name with no space, folder or extension or overrosa:name, or 2 to 8 of them with commas between them, or none |  | both | The sounds and the effects that go on while the thing is in the state. They all play together. An effect goes on by its rate |
+| `state.<name>` | off or on |  | both | Makes a state of the mod, and says if a new thing has it. action=set_state changes it |
+| `light.<name>.attach_point` | the name of a point, or three lengths: right, up, back |  | both | Where the light is: the name of a point of the thing, or a place from its center (right, up, back). With no key it is the center |
+| `light.<name>.color` | a color such as #FF8000 or 1, 0.5, 0 | 1, 1, 1 | both | The color |
+| `light.<name>.condition` | a condition such as state.siren or !state.open |  | both | The light is on only when this is true. With no key it is always on |
+| `light.<name>.range` | a length from 0.1m to 4096m | 10m | both | Where the light ends |
+| `light.<name>.brightness` | a number from 0 to 4 | 1 | both | How strong it is. 1 makes a white wall next to it two times as bright in full day |
+| `light.<name>.cone_angle` | an angle from 1deg to 179deg |  | both | The width of the beam from side to side. With no key the light goes to all sides |
+| `light.<name>.direction` | three numbers x, y, z from -1 to 1 | 0, 0, -1 | both | Where the beam points: right, up, back. With no key it is the front of the thing |
+| `light.<name>.pattern` | 1 to 32 numbers from 0 to 1 with commas between them, such as 1, 0 |  | both | How the light blinks: a part of the brightness for each step, and then it starts again |
+| `light.<name>.pattern_step` | a time from 17ms to 60s | 500ms | both | The time of one step of the pattern |
+| `light.<name>.flare_size` | a length from 0m to 64m |  | both | The size of the glow of the lamp itself, so a player sees a siren by day. With no key there is no glow |
+| `part.<name>.model` | a file name with no space, folder or extension |  | both | The model |
+| `part.<name>.texture` | a file name with no space, folder or extension |  | both | The picture of the model. With no key it is the one of the thing |
+| `part.<name>.attach_point` | the name of a point, or three lengths: right, up, back |  | both | Where the part is: the name of a point of the thing, or a place from its center (right, up, back). With no key it is the center |
+| `part.<name>.condition` | a condition such as state.siren or !state.open |  | both | The part shows only when this is true. With no key it always shows |
+| `part.<name>.rotation` | three numbers x, y, z from -360deg to 360deg |  | both | How the part turns, in degrees around the right, up and back axes, in this order |
+| `part.<name>.spin` | a number from -100 to 100 |  | both | How many times it turns in a second. A number below 0 turns the other way |
+| `part.<name>.spin_axis` | three numbers x, y, z from -1 to 1 | 0, 1, 0 | both | The line that it spins on, before the rotation: right, up, back |
 
 ## type=prop
 
@@ -151,7 +188,25 @@ A thing of the world that is no vehicle and no item: a crate, a door or a chest.
 | `<event>_effect` | effect or sound name, mod:name, overrosa:name or none |  | both | The effect that starts when the event happens |
 | `point.<name>` | three numbers x, y, z from -32m to 32m |  | both | A place on the thing, from its center: right, up, back |
 | `<event>_action` | action name, mod:name or none |  | server | The action that runs when the event happens |
-| `loop.<state>` | a sound name or a file name with no space, folder or extension, or 2 to 8 of them with commas between them, or none |  | both | The sounds that go on while the thing is in the state. They play together, each with its own volume and pitch |
+| `loop.<state>` | an effect or sound name or a file name with no space, folder or extension or overrosa:name, or 2 to 8 of them with commas between them, or none |  | both | The sounds and the effects that go on while the thing is in the state. They all play together. An effect goes on by its rate |
+| `state.<name>` | off or on |  | both | Makes a state of the mod, and says if a new thing has it. action=set_state changes it |
+| `light.<name>.attach_point` | the name of a point, or three lengths: right, up, back |  | both | Where the light is: the name of a point of the thing, or a place from its center (right, up, back). With no key it is the center |
+| `light.<name>.color` | a color such as #FF8000 or 1, 0.5, 0 | 1, 1, 1 | both | The color |
+| `light.<name>.condition` | a condition such as state.siren or !state.open |  | both | The light is on only when this is true. With no key it is always on |
+| `light.<name>.range` | a length from 0.1m to 4096m | 10m | both | Where the light ends |
+| `light.<name>.brightness` | a number from 0 to 4 | 1 | both | How strong it is. 1 makes a white wall next to it two times as bright in full day |
+| `light.<name>.cone_angle` | an angle from 1deg to 179deg |  | both | The width of the beam from side to side. With no key the light goes to all sides |
+| `light.<name>.direction` | three numbers x, y, z from -1 to 1 | 0, 0, -1 | both | Where the beam points: right, up, back. With no key it is the front of the thing |
+| `light.<name>.pattern` | 1 to 32 numbers from 0 to 1 with commas between them, such as 1, 0 |  | both | How the light blinks: a part of the brightness for each step, and then it starts again |
+| `light.<name>.pattern_step` | a time from 17ms to 60s | 500ms | both | The time of one step of the pattern |
+| `light.<name>.flare_size` | a length from 0m to 64m |  | both | The size of the glow of the lamp itself, so a player sees a siren by day. With no key there is no glow |
+| `part.<name>.model` | a file name with no space, folder or extension |  | both | The model |
+| `part.<name>.texture` | a file name with no space, folder or extension |  | both | The picture of the model. With no key it is the one of the thing |
+| `part.<name>.attach_point` | the name of a point, or three lengths: right, up, back |  | both | Where the part is: the name of a point of the thing, or a place from its center (right, up, back). With no key it is the center |
+| `part.<name>.condition` | a condition such as state.siren or !state.open |  | both | The part shows only when this is true. With no key it always shows |
+| `part.<name>.rotation` | three numbers x, y, z from -360deg to 360deg |  | both | How the part turns, in degrees around the right, up and back axes, in this order |
+| `part.<name>.spin` | a number from -100 to 100 |  | both | How many times it turns in a second. A number below 0 turns the other way |
+| `part.<name>.spin_axis` | three numbers x, y, z from -1 to 1 | 0, 1, 0 | both | The line that it spins on, before the rotation: right, up, back |
 | `container.slots` | a whole number from 1 to 64 |  | both | How many items it holds. This key makes the item a container |
 | `container.accepts` | 1 to 64 item names with commas between them, or none |  | server | The items that go in. With no key each item does. An item with fits_in goes in too |
 | `container.rejects` | 1 to 64 item names with commas between them, or none |  | server | The items that do not go in. It wins over container.accepts and fits_in |
@@ -222,7 +277,7 @@ A thing that shows, sounds or flies.
 | `delay` | a time from 0s to 3600s, or low..high |  | both | The time before the start |
 | `count` | a whole number from 0 to 64 | 1 | both | How many start at the same time. With rate and no count it is 0 |
 | `rate` | a number from 0.01 to 1000 |  | both | How many start in each second |
-| `duration` | a time from 17ms to 3600s |  | both | How long the rate runs |
+| `duration` | a time from 17ms to 3600s |  | both | How long the rate runs. With no key it is one second. In loop.&lt;state> it runs until the state ends |
 | `lifetime` | a time from 17ms to 3600s, or low..high |  | both | How long each picture or piece stays. With no key a picture has 4 ticks, and a piece or a mark on a surface stays until the game needs its place |
 | `scale` | a number from 0.01 to 100 | 1 | both | The size of the whole effect, with its sub_effects |
 | `time_scale` | a number from 0.01 to 100 | 1 | both | How fast the whole effect runs, with its sub_effects: 0.5 is slow motion, and 2 is two times as fast. A large explosion looks right when it is slow |
@@ -270,6 +325,10 @@ A thing that shows, sounds or flies.
 | `trail_effect` | effect or sound name, mod:name, overrosa:name or none |  | both | The effect that each picture or piece leaves on its way. The rate of that effect says how often, and it is 20 with no key |
 | `land_effect` | effect or sound name, mod:name, overrosa:name or none |  | both | The effect of a hit on the world |
 | `end_effect` | effect or sound name, mod:name, overrosa:name or none |  | both | The effect at the end of the life |
+| `stop_effect` | effect or sound name, mod:name, overrosa:name or none |  | both | In loop.&lt;state>: the effect at the end of the state |
+| `rate_by_<input>` | 1 to 8 pairs input:result, such as 0m:1, 150m:0 |  | both | A factor for the rate for each value of the input, such as more smoke from a fast engine |
+| `size_by_<input>` | 1 to 8 pairs input:result, such as 0m:1, 150m:0 |  | both | A factor for the size of a new picture or piece for each value of the input |
+| `alpha_by_<input>` | 1 to 8 pairs input:result, such as 0m:1, 150m:0 |  | both | A factor for the alpha of a new picture or piece for each value of the input |
 
 ## type=action
 
@@ -278,7 +337,7 @@ Something that happens in the game.
 | Key | Value | Standard | Side | What it does |
 | --- | --- | --- | --- | --- |
 | `title` | 1 to 31 printable ASCII characters |  | both | The text of its button in a shop |
-| `action` | heal, damage, blast, give, take, money, spawn, remove, launch, wait, message, refill, attach, detach, open, lock, add_status, remove_status, teleport, start_mission, complete_mission, fail_mission, cancel_mission, complete_objective, add_mission_progress or show_objective | needed | server | What it does |
+| `action` | heal, damage, blast, give, take, money, spawn, remove, launch, wait, message, refill, attach, detach, open, lock, add_status, remove_status, teleport, start_mission, complete_mission, fail_mission, cancel_mission, complete_objective, add_mission_progress, show_objective or set_state | needed | server | What it does |
 | `target` | user, self, other, aim, owner, owned, nearby, team or all |  | server | Who or what it changes. With no key it is the usual one of the action |
 | `condition` | a condition such as bleeding or target.health&lt;50 |  | server | The action fails when this is not true |
 | `price` | a whole number from 0 to 1000000 |  | both | The money that it takes from the user |
@@ -318,7 +377,8 @@ Something that happens in the game.
 | `speed` | a speed from 0m/s to 1000m/s (open) |  | server | The speed of a thing that it launches |
 | `spread` | a number from 0 to 1 |  | server | How far the direction can change |
 | `mount` | the name of a mount, such as sight |  | server | The mount of the item that takes the piece or gives it back |
-| `value` | on, off or toggle | on | server | Opens or locks the door or the container (on), closes or unlocks it (off), or changes it (toggle) |
+| `value` | on, off or toggle | on | server | Opens or locks the door or the container or starts the state (on), closes, unlocks or ends it (off), or changes it (toggle) |
+| `state` | the name of a state of a mod, such as siren |  | server | The state of the target that it changes (state.&lt;name>) |
 | `status` | status name, mod:name or none |  | server | The status that it gives to a player or takes away |
 | `duration` | a time from 17ms to 365d |  | server | How long the status stays, in place of the duration of the status |
 | `location` | places such as overrosa:bar1@169,82, restaurant or restaurant.counter |  | server | Where the thing appears, in place of the target. It takes the next free place |
@@ -406,7 +466,7 @@ A place of the map: its rules, and the building that stands there.
 | `leave_action` | action name, mod:name, overrosa:name or none |  | server | The action that runs when something goes out |
 | `enter_effect` | effect or sound name, mod:name, overrosa:name or none |  | server | What the players see and hear when something comes in |
 | `leave_effect` | effect or sound name, mod:name, overrosa:name or none |  | server | What the players see and hear when something goes out |
-| `loop.<state>` | a sound name or a file name with no space, folder or extension, or 2 to 8 of them with commas between them, or none |  | both | The sounds that go on while the thing is in the state. They play together, each with its own volume and pitch |
+| `loop.<state>` | an effect or sound name or a file name with no space, folder or extension or overrosa:name, or 2 to 8 of them with commas between them, or none |  | both | The sounds and the effects that go on while the thing is in the state. They all play together. An effect goes on by its rate |
 
 ## type=spawn_point
 

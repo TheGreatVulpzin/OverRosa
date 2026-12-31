@@ -24,7 +24,7 @@
 #include "audio/sound_mods.h"
 #include "audio/ui_sounds.h"
 #include "client.h"
-#include "item_containers.h"
+#include "entity_states.h"
 #include "item_mods.h"
 #include "map_places.h"
 #include "mission_mods.h"
@@ -32,6 +32,7 @@
 #include "props.h"
 #include "render/effect_parts.h"
 #include "render/status_view.h"
+#include "setup/location_places.h"
 #include "sr_runtime.h"
 #include "statuses.h"
 #include "system_libs.h"
@@ -39,10 +40,8 @@
 #include "vectors.h"
 #include "vehicle_mods.h"
 
-enum { LOOPS_MAX = 4096, HANDS = 2, NO_KEY = -1 };
+enum { LOOPS_MAX = 4096, NO_KEY = -1 };
 
-/* The slip of the tires where the game starts its own sound. */
-#define SLIP_LEAST 0.125f
 #define TICKS_PER_SECOND 60.0f
 #define FRESH_SECONDS 1.0f /* a server sends the things around the player in the first second */
 #define FRAME_MOST 1.0f     /* a longer frame counts as this many seconds */
@@ -63,16 +62,11 @@ typedef struct StateSounds {
     int sounds[LOOK_LOOP_SOUNDS];
 } StateSounds;
 
-/* The sounds of one type of thing. */
+/* The sounds of one type of thing. The own states of the record come after the ones of the game. */
+#define STATE_PLACES (ENTITY_STATE_COUNT + STATES_MAX)
 typedef struct TypeSounds {
-    StateSounds states[ENTITY_STATE_COUNT];
+    StateSounds states[STATE_PLACES];
 } TypeSounds;
-
-/* The places of the locations with a sound. */
-typedef struct SoundPlace {
-    int location, type;
-    MapPlace place;
-} SoundPlace;
 
 /* In the order of the scan. */
 typedef enum LoopKind { LOOP_OBJECT, LOOP_ITEM, LOOP_STATUS, LOOP_MISSION, LOOP_PLACE, LOOP_LOCATION, LOOP_UI } LoopKind;
@@ -114,8 +108,6 @@ static short *location_types; /* one for each location */
 static int location_count;
 static int ui_types[ENTITY_STATE_COUNT];
 static short mission_types[MISSION_MAX + MISSIONS_OF_GAME + 1];
-static SoundPlace *places;
-static int place_count, place_room;
 static unsigned places_version;
 
 static Loop lists[2][LOOPS_MAX];
@@ -134,7 +126,7 @@ static int phase_now = -1, phase_tick; /* the part of the round, and the tick wh
 /* ---- the records ---- */
 
 /* The number of the sounds of a record, or 0 when it has none. */
-static short add_type(const char *mod, const LookLoops *look)
+static short add_type(const char *mod, const LookLoops *look, const ModStates *own)
 {
     TypeSounds *t;
     int s;
@@ -150,9 +142,11 @@ static short add_type(const char *mod, const LookLoops *look)
         type_room += 64;
     }
     t = &types[++type_count];
-    for (s = 0; s < ENTITY_STATE_COUNT; s++) {
+    for (s = 0; s < STATE_PLACES; s++) {
         StateSounds *state = &t->states[s];
-        const char *names = entity_look_loop(look, (EntityState)s);
+        const int place = s - ENTITY_STATE_COUNT;
+        const char *names = place < 0 ? entity_look_loop(look, s) :
+                            own != NULL && place < own->state_count ? entity_look_loop(look, entity_state_number(own->states[place].name)) : NULL;
         char ref[MOD_REF_SIZE];
 
         state->count = names != NULL ? 0 : NO_KEY;
@@ -184,42 +178,12 @@ static void stop(void)
 void sound_loops_clear(void)
 {
     stop();
-    type_count = place_count = location_count = 0;
+    type_count = location_count = 0;
     memset(item_types, 0, sizeof item_types);
     memset(object_types, 0, sizeof object_types);
     memset(status_types, 0, sizeof status_types);
     memset(ui_types, 0, sizeof ui_types);
     memset(mission_types, 0, sizeof mission_types);
-}
-
-/* Find the places of the locations again, on a new map. */
-static void read_places(void)
-{
-    int n, i;
-
-    place_count = 0;
-    places_version = map_places_version();
-    for (n = 0; n < location_count; n++) {
-        MapPlaceList list = {0};
-
-        if (location_types[n] == 0)
-            continue;
-        map_places_of_location(&list, n);
-        for (i = 0; i < list.count; i++) {
-            if (place_count == place_room) {
-                SoundPlace *more = realloc(places, (size_t)(place_room + 64) * sizeof *more);
-
-                if (more == NULL)
-                    break;
-                places = more;
-                place_room += 64;
-            }
-            places[place_count].location = n;
-            places[place_count].type = location_types[n];
-            places[place_count++].place = list.items[i];
-        }
-        map_places_free(&list);
-    }
 }
 
 void sound_loops_reload(void)
@@ -229,22 +193,23 @@ void sound_loops_reload(void)
     sound_loops_clear();
     for (i = 0; i < SR_ITEMTYPE_CAPACITY; i++)
         if (item_mods_entry(i) != NULL)
-            item_types[i] = add_type(item_mods_entry(i)->mod, &item_mods_entry(i)->record.loops);
+            item_types[i] = add_type(item_mods_entry(i)->mod, &item_mods_entry(i)->record.loops, &item_mods_entry(i)->record.states);
     for (i = 0; i < CONTENT_PROP_TYPES_BASE; i++)
         if (vehicle_mods_entry(i) != NULL)
-            object_types[i] = add_type(vehicle_mods_entry(i)->mod, &vehicle_mods_entry(i)->record.loops);
+            object_types[i] = add_type(vehicle_mods_entry(i)->mod, &vehicle_mods_entry(i)->record.loops, &vehicle_mods_entry(i)->record.states);
     for (i = 0; i < CONTENT_NEW_PROP_TYPES; i++)
         if (prop_mods_catalog()->entries[i].mod[0] != 0)
-            object_types[CONTENT_PROP_TYPES_BASE + i] = add_type(prop_mods_catalog()->entries[i].mod, &prop_mods_catalog()->entries[i].record.loops);
+            object_types[CONTENT_PROP_TYPES_BASE + i] = add_type(prop_mods_catalog()->entries[i].mod, &prop_mods_catalog()->entries[i].record.loops,
+                                                                 &prop_mods_catalog()->entries[i].record.states);
     for (i = 0; i <= STATUS_MAX; i++)
         if (status_entry(i) != NULL)
-            status_types[i] = add_type(status_entry(i)->mod, &status_entry(i)->record.loops);
+            status_types[i] = add_type(status_entry(i)->mod, &status_entry(i)->record.loops, NULL);
     for (i = 0; i < (int)(sizeof mission_types / sizeof mission_types[0]); i++) {
         const char *mod = "";
         const MissionRecord *r = mission_mods_record(i, &mod);
 
         if (r != NULL)
-            mission_types[i] = add_type(mod, &r->loops);
+            mission_types[i] = add_type(mod, &r->loops, NULL);
     }
     free(location_types);
     location_types = calloc((size_t)map_location_end() + 1, sizeof *location_types);
@@ -254,16 +219,17 @@ void sound_loops_reload(void)
         const LocationRecord *r = map_location(i, &mod);
 
         if (r != NULL)
-            location_types[i] = add_type(mod, &r->loops);
+            location_types[i] = add_type(mod, &r->loops, NULL);
     }
     for (i = ENTITY_MAIN_MENU; i <= ENTITY_ROUND_END; i++) {
         const char *mod = "";
         const LookLoops *look = ui_catalog_loops(ui_sounds_catalog(), (EntityState)i, &mod);
 
         if (look != NULL)
-            ui_types[i] = add_type(mod, look);
+            ui_types[i] = add_type(mod, look, NULL);
     }
-    read_places();
+    location_places_read(1);
+    places_version = map_places_version();
 }
 
 int sound_loops_replace(int object_type, EntityState state)
@@ -287,7 +253,7 @@ int sound_loops_count(int *playing)
 
 static unsigned key_of(LoopKind kind, int index, int state, int place)
 {
-    return (unsigned)kind << 28 | (unsigned)index << 12 | (unsigned)state << 8 | (unsigned)place;
+    return (unsigned)kind << 28 | (unsigned)index << 14 | (unsigned)state << 8 | (unsigned)place;
 }
 
 /* A sound of the old list that the world does not ask for any more. It stays until its fade ends. */
@@ -343,7 +309,7 @@ static void want(unsigned key, int type, int sound, const SoundHold *hold)
     out->hold.sound = sound;
 }
 
-static void want_state(LoopKind kind, int index, int type, EntityState state, const SoundHold *hold)
+static void want_state(LoopKind kind, int index, int type, int state, const SoundHold *hold)
 {
     const StateSounds *s = &types[type].states[state];
     int i;
@@ -360,6 +326,26 @@ static void set_input(SoundHold *hold, ModInput input, float value)
     hold->known |= 1u << input;
 }
 
+/* The sounds of all the states of an item or an object. The engine and the tires of a vehicle sound at their own places. */
+static void want_states(LoopKind kind, int index, int type, const SoundHold *hold)
+{
+    const StatesOf of = kind == LOOP_ITEM ? STATES_ITEM : STATES_OBJECT;
+    const unsigned game = entity_states_game(of, index);
+    const uint32_t own = entity_states_own(of, index);
+    int s;
+
+    for (s = 0; s < STATE_PLACES; s++) {
+        SoundHold at;
+
+        if ((s < ENTITY_STATE_COUNT ? game >> s & 1u : own >> (s - ENTITY_STATE_COUNT) & 1u) == 0)
+            continue;
+        at = *hold;
+        if (s == ENTITY_ENGINE || s == ENTITY_SKID)
+            vehicle_sound_place(&sr_objects[index], s == ENTITY_ENGINE, &at.place);
+        want_state(kind, index, type, s, &at);
+    }
+}
+
 static void scan_objects(void)
 {
     int i;
@@ -367,33 +353,18 @@ static void scan_objects(void)
     for (i = 0; i < SR_OBJECT_CAPACITY; i++) {
         const Object *o = &sr_objects[i];
         const int type = o->active && (unsigned)o->type < SR_OBJECTTYPE_CAPACITY ? object_types[o->type] : 0;
-        SoundHold hold = {0}, part;
+        SoundHold hold = {0};
 
         if (type == 0)
             continue;
         hold.place = o->pos;
         hold.vel = o->vel;
         set_input(&hold, MOD_INPUT_SPEED, vectorlength(&o->vel));
-        if (prop_is(o->type)) {
-            want_state(LOOP_OBJECT, i, type, ENTITY_ALWAYS, &hold);
-            if (prop_is_open(i))
-                want_state(LOOP_OBJECT, i, type, ENTITY_OPEN, &hold);
-            if (prop_is_locked(i))
-                want_state(LOOP_OBJECT, i, type, ENTITY_LOCKED, &hold);
-            continue;
+        if (!prop_is(o->type)) {
+            set_input(&hold, MOD_INPUT_RPM, (float)o->rpm_net);
+            set_input(&hold, MOD_INPUT_SLIP, fminf(fmaxf(vehicle_slip(o), 0.0f), 1.0f));
         }
-        set_input(&hold, MOD_INPUT_RPM, (float)o->rpm_net);
-        set_input(&hold, MOD_INPUT_SLIP, fminf(fmaxf(vehicle_slip(o), 0.0f), 1.0f));
-        want_state(LOOP_OBJECT, i, type, ENTITY_ALWAYS, &hold);
-        part = hold;
-        if (o->rpm_net > 0) {
-            vehicle_sound_place(o, 1, &part.place);
-            want_state(LOOP_OBJECT, i, type, ENTITY_ENGINE, &part);
-        }
-        if (hold.inputs[MOD_INPUT_SLIP] > SLIP_LEAST) {
-            vehicle_sound_place(o, 0, &part.place);
-            want_state(LOOP_OBJECT, i, type, ENTITY_SKID, &part);
-        }
+        want_states(LOOP_OBJECT, i, type, &hold);
     }
 }
 
@@ -411,14 +382,13 @@ static void scan_items(void)
         hold.place = it->pos;
         hold.vel = it->vel;
         set_input(&hold, MOD_INPUT_SPEED, vectorlength(&it->vel));
-        want_state(LOOP_ITEM, i, type, ENTITY_ALWAYS, &hold);
-        if (it->parent_human != -1 && it->parent_slot < HANDS)
-            want_state(LOOP_ITEM, i, type, ENTITY_HELD, &hold);
-        if (item_container_is_open(it))
-            want_state(LOOP_ITEM, i, type, ENTITY_OPEN, &hold);
-        if (item_container_is_locked(i))
-            want_state(LOOP_ITEM, i, type, ENTITY_LOCKED, &hold);
+        want_states(LOOP_ITEM, i, type, &hold);
     }
+}
+
+static int type_of_place(int place)
+{
+    return location_places[place].location < location_count ? location_types[location_places[place].location] : 0;
 }
 
 /* What sounds in the head of the player: the own statuses, the missions of the team, and the location where the player is. */
@@ -446,18 +416,21 @@ static void scan_player(void)
         if (type != 0)
             want_state(LOOP_MISSION, i, type, ENTITY_ACTIVE, &hold);
     }
-    for (i = 0; i < place_count; i++) {
+    for (i = 0; i < location_place_count; i++) {
+        const int type = type_of_place(i);
+
         /* A prop that is a place has its own keys. */
-        if (places[i].place.kind == MAP_PLACE_PROP)
+        if (type == 0 || location_places[i].place.kind == MAP_PLACE_PROP)
             continue;
-        at.place = places[i].place.pos;
-        want_state(LOOP_PLACE, i, places[i].type, ENTITY_ALWAYS, &at);
+        at.place = location_places[i].place.pos;
+        want_state(LOOP_PLACE, i, type, ENTITY_ALWAYS, &at);
     }
     /* The places of a location stand side by side in the list. */
-    for (i = 0; i < place_count; i++)
-        if (places[i].location != before && types[places[i].type].states[ENTITY_INSIDE].count > 0 && map_place_has(&places[i].place, &cl_data_audio_camera.pos)) {
-            before = places[i].location;
-            want_state(LOOP_LOCATION, before, places[i].type, ENTITY_INSIDE, &hold);
+    for (i = 0; i < location_place_count; i++)
+        if (location_places[i].location != before && type_of_place(i) != 0 && types[type_of_place(i)].states[ENTITY_INSIDE].count > 0 &&
+            map_place_has(&location_places[i].place, &cl_data_audio_camera.pos)) {
+            before = location_places[i].location;
+            want_state(LOOP_LOCATION, before, type_of_place(i), ENTITY_INSIDE, &hold);
         }
 }
 
@@ -479,7 +452,8 @@ static void scan(void)
     Loop *swap = loops;
 
     if (places_version != map_places_version()) {
-        read_places();
+        location_places_read(0);
+        places_version = map_places_version();
         fresh = FRESH_SECONDS;
     }
     next_count = old_place = 0;
@@ -504,9 +478,9 @@ static float size_here(int location)
     float least = INFINITY;
     int i;
 
-    for (i = 0; i < place_count; i++)
-        if (places[i].location == location && map_place_has(&places[i].place, &cl_data_audio_camera.pos)) {
-            const MapPlace *p = &places[i].place;
+    for (i = 0; i < location_place_count; i++)
+        if (location_places[i].location == location && map_place_has(&location_places[i].place, &cl_data_audio_camera.pos)) {
+            const MapPlace *p = &location_places[i].place;
 
             least = fminf(least, p->kind == MAP_PLACE_BOX ? p->width * p->depth : p->radius * p->radius * 2.0f * HALF_PI);
         }
@@ -521,7 +495,7 @@ static int is_nearer(unsigned a, unsigned b)
 
     if (difference != 0 || a >> 28 != LOOP_LOCATION)
         return difference > 0;
-    return size_here((int)(a >> 12 & 0xffff)) < size_here((int)(b >> 12 & 0xffff));
+    return size_here((int)(a >> 14 & 0x3fff)) < size_here((int)(b >> 14 & 0x3fff));
 }
 
 /* Which of two sounds of music plays: the one with the higher priority, and between two with the same one the nearer. */

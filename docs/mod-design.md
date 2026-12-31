@@ -352,14 +352,15 @@ status=poison
 
 ### The states of a thing
 
-A state is a name that is on or off: `engine`, `open`, `locked`, `burning`, or one of the mod, such as `siren`. One action writes it, and the parts read it.
+A state is a name that is on or off: `engine`, `open`, `locked`, `brake`, or one of the mod, such as `siren`. One action writes it, and the sounds, the effects, the lights and the parts read it. Built on 2026-12-31 (`mod_states.c`, `entity_states.c`, `thing_looks.c`), with the example `examples/lights`. The section `type=input` below comes next.
 
 ```ini
 [police_car]
 type=vehicle
 parent=overrosa:beamer
+state.siren=off
 loop.siren=siren_sound
-light.red.condition=siren
+light.red.condition=state.siren
 
 [siren_key]
 type=input
@@ -638,11 +639,11 @@ Rules for the safety of the player:
 | 3 (parts 1 to 3 built) | Five parts. 1 (built 2026-12-26): `gun.` and `bullet`, with no test of a fixed gun in the simulation. 2 (built 2026-12-26): `action` and `<event>_action`, with heal, damage, blast, give, take, money, spawn, remove, launch, wait, message and refill. The other actions come with the part that they need. 3 (built 2026-12-26): `mount.` and `attachment.`, the zoom of a sight, `view_recoil`, attach and detach. 4: the phone, the key, the money, the briefcase and the door as parts. 5: `prop` | L |
 | 4 (built) | The map patch. 1 (built 2026-12-28): `shop`. 2 (built 2026-12-28): `location` (first with the name `zone`), `spawn_point` and `placement`. 3 (built 2026-12-29): the key `building` of a location, one key `if` for the conditions of a section, and `overrosa_map`, the tool that lists the names of a map | M |
 | 4b (built) | `team` (built 2026-12-29) and `mission` (built 2026-12-29). The five companies and the missions of the game become records, and a mod adds, changes or removes one. A team names its own places: the base, the room where a player joins, the parking and the start. So a new company needs no fixed name in the code. New companies need a change of the OverRosa packets and of the menus, because the original game knows only five | L |
-| 5 | `effect` in full, `sound`, `material`, `loop.`, `light.`, `part.`, and the packets play, loop and state | L |
+| 5 (parts 1 to 3 built) | 1: `effect` in full. 2: `sound`, `loop.`, the music and the fights. 3 (built 2026-12-31): `state.`, `light.`, `part.`, effects in `loop.` and the packet of the states. Then `input`, the keys of a mod, moved here from step 8 (owner, 2026-12-31). 4: `material` | L |
 | 5b | A small client script part: the events, a text on the screen and a sound. It tests the API early (owner, 2026-12-27). It is the first part of step 4 of section 8 in `modular.md` | M |
 | 6 | SubVulpes takes the host and gets types by name, `sv.scene`, decisions, damage and `sv.map`. The work is in its own session | L |
 | 7 | `mode`, `loadout`, `npc`, `animation`, `rules`, `traffic`, `sky`, `weather` | L |
-| 8 | `hud`, `menu`, `input`, `camera`, `page`, and the languages | L |
+| 8 | `hud`, `menu`, `camera`, `page`, and the languages | L |
 | 9 | The rest of the client scripts (steps 4 to 7 of section 8 in `modular.md`), with the HUD and the menus of step 8 | L |
 | 10 | New parts of the engine, one slice each: water and boats, hills, planes, tracks, walls that break, a change of the map in a session | L |
 

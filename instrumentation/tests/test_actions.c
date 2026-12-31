@@ -15,7 +15,9 @@
 #include "blast_glass.h"
 #include "bullets.h"
 #include "combat.h"
+#include "action_records.h"
 #include "effect_mods.h"
+#include "entity_states.h"
 #include "gun_rules.h"
 #include "humans.h"
 #include "item_mods.h"
@@ -25,6 +27,7 @@
 #include "statuses.h"
 #include "vectors.h"
 #include "vehicle_mods.h"
+#include "wire.h"
 
 void x87_init(void);
 int sv_record_memory_init(void);
@@ -99,6 +102,23 @@ static int show_status(int player, int slot, int status, int time)
     return 1;
 }
 
+static WireEntityState last_state;
+static int state_calls;
+
+static int show_entity_state(int player, const WireEntityState *state)
+{
+    if (player == 0) {
+        last_state = *state;
+        state_calls++;
+    }
+    return 1;
+}
+
+static int has_records(int player)
+{
+    return player == 0;
+}
+
 /* ---- the mod and the scene ---- */
 
 static void write_file(const char *path, const char *text)
@@ -122,6 +142,7 @@ static void load(const char *text)
     item_mods_reload();
     vehicle_mods_reload();
     effect_mods_reload();
+    entity_states_reload();
     actions_reload();
     for (i = 0; i < item_mods_bullets()->issue_count; i++) {
         printf("FAIL: %s\n", item_mods_bullets()->issues[i]);
@@ -1033,6 +1054,79 @@ static void test_engine(void)
     check("a vehicle that goes away has no event", messages == 0);
 }
 
+static void test_states(void)
+{
+    static const vec3 rot[3] = {{1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}};
+    const int lamp = entity_state_number("lamp"), blink = entity_state_number("Blink");
+    Object *o = &sr_objects[3];
+    int gun, torch, piece, calls;
+
+    load("[torch]\ntype=item\n" THING "state.lamp=off\nstate.blink=on\nuse_action=flip\n"
+         "[rifle]\ntype=item\n" THING "mount.rail=0,0.1,0\nmount.rail.accepts=torch\nuse_action=flip\n"
+         "[flip]\ntype=action\naction=set_state\nstate=lamp\nvalue=toggle\nnext=told\n"
+         "[told]\ntype=action\naction=message\ncondition=self.state.lamp\nmessage=Light\nfail_action=dark\n"
+         "[dark]\ntype=action\naction=message\nmessage=Dark\n"
+         "[van]\ntype=vehicle\nparent=overrosa:town\nstate.siren=off\nlight.stop.condition=state.brake\nlight.stop.attach_point=0,0,2\n");
+    torch = type_of("torch");
+    gun = type_of("rifle");
+    scene(torch);
+    check("a new item has the states of the record", !entity_state_is(STATES_ITEM, HELD, lamp) && entity_state_is(STATES_ITEM, HELD, blink));
+    check("an item in the hand is held", entity_state_is(STATES_ITEM, HELD, ENTITY_HELD) && !entity_state_is(STATES_ITEM, HELD, ENTITY_OPEN));
+    calls = state_calls;
+    ticks(8, 0);
+    check("nothing goes out for a new thing", state_calls == calls);
+    press();
+    ticks(8, 0);
+    check("set_state changes the state", entity_state_is(STATES_ITEM, HELD, lamp) && entity_state_is(STATES_ITEM, HELD, blink));
+    check("a condition reads it", messages == 1 && !strcmp(last_text, "Light"));
+    check("the player gets it one time", state_calls == calls + 1 && last_state.entity == WIRE_LOOK_ITEM && last_state.index == HELD && last_state.own == 3 && last_state.game == 0);
+    press();
+    ticks(8, 0);
+    check("toggle changes it back", !entity_state_is(STATES_ITEM, HELD, lamp) && !strcmp(last_text, "Dark") && state_calls == calls + 2 && last_state.own == 2);
+    press();
+    deleteitem(HELD);
+    createitem(torch, &sr_humans[0].pos, NULL, rot);
+    calls = state_calls;
+    ticks(8, 0);
+    check("the next item with the number is new", !entity_state_is(STATES_ITEM, HELD, lamp) && state_calls == calls);
+
+    scene(gun);
+    piece = (int)createitem(torch, &sr_humans[0].pos, NULL, rot);
+    check("the piece goes on", linkitem(HELD, (uint32_t)piece, -1, 0));
+    press();
+    check("a piece on a gun gets the state", entity_state_is(STATES_ITEM, piece, lamp) && !entity_state_is(STATES_ITEM, HELD, lamp));
+    check("the piece is held with its gun", entity_state_is(STATES_ITEM, piece, ENTITY_HELD));
+
+    scene(0);
+    memset(o, 0, sizeof *o);
+    actions_object_created(3);
+    o->active = 1;
+    o->type = CONTENT_OBJECT_TYPES_BASE;
+    o->health = 100;
+    o->brake = 1.0f;
+    ticks(8, 0);
+    check("a parked vehicle does not brake", entity_states_game(STATES_OBJECT, 3) == STATE_BIT(ENTITY_ALWAYS));
+    sr_humans[0].vehicle_id = 3;
+    sr_humans[0].vehicle_seat = 0;
+    calls = state_calls;
+    ticks(8, 0);
+    check("the driver brakes", entity_state_is(STATES_OBJECT, 3, ENTITY_OCCUPIED) && entity_state_is(STATES_OBJECT, 3, ENTITY_BRAKE) && state_calls == calls + 1 &&
+                                   last_state.entity == WIRE_LOOK_OBJECT && last_state.index == 3 && last_state.game == WIRE_ENTITY_STATE_BRAKE);
+    o->brake = 0.0f;
+    o->health = 0;
+    check("a server changes the state of a vehicle", entity_state_set(STATES_OBJECT, 3, entity_state_number("siren"), ACTION_ON));
+    ticks(8, 0);
+    check("a broken vehicle", state_calls == calls + 2 && last_state.game == WIRE_ENTITY_STATE_BROKEN && last_state.own == 1);
+    sr_players[0].active = 0;
+    ticks(1, 0);
+    sr_players[0].active = 1;
+    ticks(8, 0);
+    check("a new player gets what is not as in the record", state_calls >= calls + 3 && last_state.index == 3 && last_state.own == 1);
+    check("a thing with no record has no own state", !entity_state_set(STATES_OBJECT, 5, lamp, ACTION_ON) && !entity_state_is(STATES_OBJECT, 5, lamp));
+    o->active = 0;
+    sr_humans[0].vehicle_id = -1;
+}
+
 /* The number of the condition "combat", for the user of an action. */
 static int is_fight(const char *text, int human)
 {
@@ -1094,7 +1188,7 @@ static void test_combat(void)
 
 int main(void)
 {
-    static const ActionOutput output = {show_effect, show_message, show_progress, show_status, NULL, NULL, NULL, NULL, take_warning};
+    static const ActionOutput output = {show_effect, show_message, show_progress, show_status, NULL, NULL, NULL, show_entity_state, has_records, take_warning};
 
     if (!sv_record_memory_init())
         return 1;
@@ -1129,6 +1223,7 @@ int main(void)
     test_status_death();
     test_status_round();
     test_engine();
+    test_states();
     test_combat();
     printf("%d failures\n", failures);
     return failures != 0;

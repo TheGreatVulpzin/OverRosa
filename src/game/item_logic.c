@@ -21,6 +21,7 @@
 #include "sr_runtime.h"
 #include "shops.h"
 #include "teams.h"
+#include "entity_states.h"
 #include "placements.h"
 #include "statuses.h"
 #include "locations.h"
@@ -541,6 +542,7 @@ void itemlogic(void)
     statuses_tick();
     shops_tick();
     teams_tick();
+    entity_states_tick();
     mission_mods_tick();
     combat_tick();
 }

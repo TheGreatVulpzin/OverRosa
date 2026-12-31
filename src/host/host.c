@@ -675,7 +675,7 @@ static void state_keep(Host *host, Entry *entry, const uint8_t *packet, size_t l
 /* Say if a packet is about an entity of the game, so its meaning changes when the index of the entity is used again. */
 static int names_entity(const uint8_t *packet)
 {
-    return packet[4] == WIRE_TYPE_APPEARANCE || (packet[4] == WIRE_TYPE_EFFECT && packet[7] != 0) ||
+    return packet[4] == WIRE_TYPE_APPEARANCE || packet[4] == WIRE_TYPE_ENTITY_STATE || (packet[4] == WIRE_TYPE_EFFECT && packet[7] != 0) ||
            (packet[4] == WIRE_TYPE_TAG && packet[5] >= WIRE_TAG_HUMAN && packet[5] <= WIRE_TAG_OBJECT);
 }
 
@@ -1136,6 +1136,27 @@ size_t host_set_team(Host *host, const HostAddress *to, const HostTeam *team, ui
     if (team->has_value && team->part == WIRE_TEAM_PRICE)
         wire.price = team->price;
     length = wire_team_write(out, WIRE_GAME_PACKET_MAX, &wire);
+    return send_ready(host, entry, BUDGET_SCENE, out, length, now_ms);
+}
+
+size_t host_set_entity_state(Host *host, const HostAddress *to, const HostEntityState *state, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX])
+{
+    WireEntityState wire;
+    Entry *entry;
+    size_t length;
+
+    if (host == NULL || to == NULL || state == NULL || out == NULL || (state->entity != WIRE_LOOK_ITEM && state->entity != WIRE_LOOK_OBJECT) ||
+        state->index < 0 || state->index >= WIRE_LOOK_INDEX_MAX || (state->game & ~(unsigned)WIRE_ENTITY_STATE_FLAGS) != 0)
+        return 0;
+    entry = scene_entry(host, to, now_ms);
+    if (entry == NULL)
+        return 0;
+    memset(&wire, 0, sizeof wire);
+    wire.entity = (uint8_t)state->entity;
+    wire.index = (uint16_t)state->index;
+    wire.own = state->own;
+    wire.game = (uint8_t)state->game;
+    length = wire_entity_state_write(out, WIRE_GAME_PACKET_MAX, &wire);
     return send_ready(host, entry, BUDGET_SCENE, out, length, now_ms);
 }
 

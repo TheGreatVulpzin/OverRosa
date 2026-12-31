@@ -22,7 +22,8 @@ typedef struct EffectLoaded {
     int texture, sound;
     int sub[EFFECT_SUB_MAX], sub_count;
     int random[EFFECT_SUB_MAX], weight[EFFECT_SUB_MAX], random_count, weight_sum;
-    int trail, land, end;
+    int trail, land, end, stop;
+    int has_inputs; /* 1: a key <key>_by_<input> */
     Condition condition;
     int see_through; /* 1: the world behind a part can show, or a part has a line around it, so effect_draw.c draws it after the world */
 } EffectLoaded;
@@ -36,6 +37,7 @@ typedef struct EffectPart {
     int piece; /* the place of its model in the list of the effect */
     unsigned order;
     float scale;
+    float size_by, alpha_by; /* of the inputs at the start, on top of the curves */
     float time_scale; /* the part of a tick of the effect that passes in a tick of the game */
     float chance; /* the place in the ranges of the curves */
     float turn, turn_speed; /* a picture that looks at the camera or along its way: radians */

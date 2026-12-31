@@ -35,7 +35,8 @@ static const ModKeyGroup groups[] = {
     MOD_PART(mod_part_gun, ItemRecord, gun),
     MOD_PART(mod_part_look, ItemRecord, look),
     MOD_PART(mod_part_event, ItemRecord, look),
-    MOD_PART(mod_part_loop, ItemRecord, loops),
+    MOD_PART(mod_part_loop_effect, ItemRecord, loops),
+    MOD_PART(mod_part_states, ItemRecord, states),
     MOD_PART(mod_part_mount, ItemRecord, mounts),
     MOD_PART(mod_part_attachment, ItemRecord, attachment),
     MOD_PART(mod_part_container, ItemRecord, container),
@@ -68,7 +69,7 @@ static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
         snprintf(why, why_size, "keep_when_empty: requires ammo");
         return 0;
     }
-    if (!entity_look_check(&r->look, ITEM_EVENTS, why, why_size) || !entity_loops_check(&r->loops, ITEM_STATES, why, why_size) ||
+    if (!entity_look_check(&r->look, ITEM_EVENTS, why, why_size) || !mod_states_check(&r->states, &r->look, &r->loops, ITEM_STATES, why, why_size) ||
         !mod_attachment_check(&r->attachment, ITEM_OWN_EVENTS, why, why_size))
         return 0;
     /* The mount of the magazine is there with no key. */

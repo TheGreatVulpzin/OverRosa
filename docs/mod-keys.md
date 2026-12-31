@@ -290,7 +290,7 @@ Section 5 of `docs/mod-design.md` has the rules. These keys work with each actio
 | `attach` | `joint` | With no `mount`, fixes self to the thing that it hit. Not built |
 | `detach` | `mount` | Gives an attachment back: to an empty hand, or to the ground. With no `target` it is a mount of self |
 | `trigger` | `entity`, `event` | Starts an event of other things |
-| `set_state` | `state`, `value` | Turns a state on or off |
+| `set_state` | `state`, `value` | Turns a state of the mod on or off. `value` is `on`, `off` or `toggle` |
 | `set_value` | `value.<name>` | Changes a value of the mod |
 | `event` | `event` | Calls the server script |
 
@@ -363,8 +363,7 @@ Section 5 of `docs/mod-design.md` has the rules. These keys work with each actio
 | `model` | list | A piece that flies and stays on the ground. With 2 to 8 names each piece takes one of them by chance |
 | `count` | 0..64 | How many start at the same time |
 | `rate` | 0.01..1000 | How many start in each second |
-| `loop` | true, false | Runs until the source stops it |
-| `duration` | time, up to 1h | How long `rate` runs with no loop |
+| `duration` | time, up to 1h | How long `rate` runs. With no key it is one second. In `loop.<state>` the state says how long |
 | `lifetime` | time or range, up to 1h | How long each part stays |
 | `size` | m, 0..1024, over the life | The largest side: `0 > 2m..3m > 0` |
 | `color` | color, over the life | `#FFF6D0 > #FF7A1E > #3C3430`, or `1, 0.5, 0` |
@@ -402,8 +401,8 @@ Section 5 of `docs/mod-design.md` has the rules. These keys work with each actio
 | `trail_effect` | effect | What each part leaves on its way |
 | `end_effect` | effect | Starts at the end of the life |
 | `land_effect` | effect | Starts when a part hits the world |
-| `stop_effect` | effect | Starts when a loop stops |
-| `<key>_by_<input>` | pairs `input:result` | Not built for effects. A key follows an input: `size_by_speed=0:1, 20m/s:3`. `type=sound` has it |
+| `stop_effect` | effect | For an effect in `loop.<state>`: it starts when the state ends |
+| `rate_by_<input>`, `size_by_<input>`, `alpha_by_<input>` | pairs `input:result` | The key follows an input: `size_by_speed=0m/s:1, 20m/s:3`. The result multiplies the key |
 
 A range is `low..high`, and each part gets a value between the two. A value over the life is a list of 1 to 8 values with `>` between them.
 A mark that stays (a decal) is `facing=surface` with a long `lifetime`.
@@ -438,7 +437,7 @@ A sound goes where an effect goes: in `<event>_effect`, in `sub_effects`, in `ef
 | `transition` | now, beat, bar, end | For a music: when it makes place for the next one. At once, at its next beat, at its next bar, or at the end of its file. `beat` and `bar` need `bpm`. The default is `now` |
 | `outro` | name | For a music: a sound or a file that plays one time when this one ends. The next music waits for its end, or for the start of its `fade_out` |
 
-`<key>_by_<input>` is a list of pairs `input:result`, from the lowest input to the highest, at most 8. Between two pairs the value goes in a straight line. Before the first one and after the last one it stays. The inputs are `distance`, `rpm` (the engine of a vehicle, 0 to 8191), `speed` (of the thing, or of the player for a status and for `loop.inside`) and `slip` (the tires of a vehicle, 0 to 1). Only a sound of `loop.` follows the last three. More than one input counts at the same time: the results are multiplied. The effects take the same form later: `size_by_speed`.
+`<key>_by_<input>` is a list of pairs `input:result`, from the lowest input to the highest, at most 8. Between two pairs the value goes in a straight line. Before the first one and after the last one it stays. The inputs are `distance`, `rpm` (the engine of a vehicle, 0 to 8191), `speed` (of the thing, or of the player for a status and for `loop.inside`) and `slip` (the tires of a vehicle, 0 to 1). Only a sound or an effect of `loop.` follows the last three. More than one input counts at the same time: the results are multiplied. The effects have the same form: `rate_by_`, `size_by_` and `alpha_by_`.
 
 ### `type=ui`
 
@@ -896,6 +895,13 @@ All the keys are built ([mod-keys-built.md](mod-keys-built.md)), except `guards`
 
 `self` of an input is the vehicle of the user. On foot it is the item in the hands.
 
+The keys of the mods (idea of the owner, 2026-12-31, not built):
+
+- They have a page of their own next to Key Bindings, with one group for each mod. A server shows only the keys of its mods.
+- The choices of the player go in a file of their own, not in `config.txt`. The name of a choice is `<mod>:<input>`, so one mod has the same key on each server.
+- The page marks a key that two actions use.
+- The server gets the name of the action, never the key.
+
 ### `type=camera`
 
 | Key | Value | Meaning |
@@ -1135,10 +1141,16 @@ On: item, vehicle, prop.
 | --- | --- | --- |
 | `light.<name>.attach_point` | name of a point, or 3 numbers | The place |
 | `light.<name>.color` | color | The color |
-| `light.<name>.range` | m, 0..32 | How far it goes |
-| `light.<name>.cone` | degrees, 0..180 | The width of a beam. With no value it goes to all sides |
+| `light.<name>.range` | m, up to 4096 | How far it goes |
+| `light.<name>.brightness` | 0..4 | How strong it is |
+| `light.<name>.cone_angle` | degrees, 1..179 | The whole width of a beam. With no value it goes to all sides |
+| `light.<name>.direction` | 3 numbers | Where the beam points. With no value it is the front |
 | `light.<name>.condition` | condition | When it is on. With no value it is always on |
-| `light.<name>.blink` | time on, time off, start | The light goes on and off |
+| `light.<name>.pattern` | up to 32 numbers, 0..1 | The brightness of each step. `1, 0` blinks |
+| `light.<name>.pattern_step` | time | The time of one step |
+| `light.<name>.flare_size` | m, 0..64 | The glow of the lamp itself, to see it by day |
+
+Eight lights shine on the world in one picture, together with the ones of the effects. The strong and near ones win. A light goes through a wall. The lights of an attachment follow its gun. `overrosa_pack` gives a warning for more than 3 flashes in a second.
 
 ### `loop.`
 
@@ -1146,7 +1158,7 @@ On: item, vehicle, prop, status, location. Later also body and fluid.
 
 | Key | Value | Meaning |
 | --- | --- | --- |
-| `loop.<state>` | up to 8 sounds or files, or `none` | They go on together while the thing is in the state, each with its own volume and pitch |
+| `loop.<state>` | up to 8 sounds, files or effects, or `none` | They go on together while the thing is in the state. A status, a mission and `type=ui` take only sounds |
 
 | State | On | When |
 | --- | --- | --- |
@@ -1155,11 +1167,15 @@ On: item, vehicle, prop, status, location. Later also body and fluid.
 | `open`, `locked` | item, prop | The door, the chest or the container is open or locked |
 | `engine` | vehicle | The engine is on. It takes the place of the engine sound of the game, and `none` is silence |
 | `skid` | vehicle | The tires slide. It takes the place of the tire sound of the game |
+| `occupied` | vehicle | It has a driver |
+| `brake` | vehicle | The driver brakes |
+| `broken` | vehicle | It has no health left |
+| `<name>` | item, vehicle, prop | The state `state.<name>` of the mod is on |
 | `inside` | location | Only a player inside hears it, with no direction |
 | `active` | mission | The player has the mission now. Only this player hears it, with no direction |
 | `main_menu`, `lobby`, `round`, `round_end` | ui | What the game itself is doing (`type=ui`) |
 
-An effect in `loop.` and the states that a mod makes (`loop.siren`) come with `set_state`.
+An effect with a `rate` runs until the state ends. An effect with no `rate` plays one time at the start of the state.
 
 The vehicle also has the events `engine_start` and `engine_stop`, with `_effect` and `_action`.
 
@@ -1172,7 +1188,9 @@ On: item, vehicle, prop, body, npc.
 | `part.<name>.model`, `part.<name>.texture` | name | The look |
 | `part.<name>.attach_point` | name of a point or a bone, or 3 numbers | The place |
 | `part.<name>.condition` | condition | When it shows |
+| `part.<name>.rotation` | 3 numbers in degrees | How it stands: around right, up and back |
 | `part.<name>.spin` | turns each second | A part that turns |
+| `part.<name>.spin_axis` | 3 numbers | The line that it turns around. With no value it is up |
 
 ### `clip.`
 
@@ -1236,6 +1254,10 @@ Each event gives two keys: `<event>_effect` and `<event>_action`.
 
 A state is on or off. The engine writes the first ones, and an action writes the ones of the mod.
 
+`state.<name>=on` or `off` in an item, a vehicle or a prop makes a state of the mod and says how a new thing starts. A thing has up to 32 of them. A gun gives its states to the pieces on it that have a state with the same name.
+
+Built: `engine`, `skid`, `occupied`, `brake`, `broken`, `open`, `locked` and `held`. The others of this table are a plan.
+
 | Thing | States of the engine |
 | --- | --- |
 | Vehicle | `engine`, `horn`, `brake`, `reverse`, `skid`, `burning`, `locked`, `occupied` |
@@ -1249,7 +1271,7 @@ A condition writes the name alone (`value.wave>=3`). A text writes it with brack
 
 | Name | Value |
 | --- | --- |
-| a state of section 6, or a state of the mod | on or off, of self |
+| `state.<name>` | on or off, of self: a state of section 6, or a state of the mod |
 | `value.<name>` | A value of the mod |
 | `option.<name>` | An option of the mod |
 | `on_foot`, `in_vehicle`, `driver`, `bleeding`, `dead`, `full_health` | on or off, of the user |

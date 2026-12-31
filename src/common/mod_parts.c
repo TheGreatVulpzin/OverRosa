@@ -190,6 +190,11 @@ const ModKey mod_part_loop[1] = {
      .target = MOD_TARGET_SOUND, .list = &loops, .help = "The sounds that go on while the thing is in the state. They play together, each with its own volume and pitch"},
 };
 
+const ModKey mod_part_loop_effect[1] = {
+    {"loop.<state>", MOD_KEY_FILES, MOD_UNIT_NONE, offsetof(LookLoop, sounds), LOOK_LOOP_SIZE, .max = LOOK_LOOP_SOUNDS, .flags = MOD_KEY_RECORD | MOD_KEY_HIDE | MOD_KEY_GAME,
+     .target = MOD_TARGET_EFFECT, .list = &loops, .help = "The sounds and the effects that go on while the thing is in the state. They all play together. An effect goes on by its rate"},
+};
+
 int mod_gun_problem(const ModGun *gun, int ammo, char *why, size_t why_size)
 {
     if (gun->ammo_source != GUN_AMMO_INTERNAL)

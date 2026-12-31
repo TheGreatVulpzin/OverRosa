@@ -115,6 +115,7 @@ typedef struct ActionEffect {
 struct WireShop;
 struct WireTeam;
 struct WireMission;
+struct WireEntityState;
 
 typedef struct ActionOutput {
     void (*effect)(const ActionEffect *effect);
@@ -130,6 +131,8 @@ typedef struct ActionOutput {
     int (*team)(int player, const struct WireTeam *team);
     /* A mission of the player, or a slot that is empty now (mission_mods.h). Return 0 when it did not go out, and the call comes again. */
     int (*mission)(int player, const struct WireMission *mission);
+    /* The states of a thing that a client cannot see (entity_states.h). Return 0 when it did not go out, and the call comes again. */
+    int (*entity_state)(int player, const struct WireEntityState *state);
     /* Say if the player has a client that knows the records of the mods. */
     int (*has_records)(int player);
     /* A problem for the owner of the server. */
@@ -146,6 +149,8 @@ int actions_show_shop(int player, const struct WireShop *shop);
 int actions_show_team(int player, const struct WireTeam *team);
 /* Show a mission. With no output it returns 1. */
 int actions_show_mission(int player, const struct WireMission *mission);
+/* Show the states of a thing. With no output it returns 1. */
+int actions_show_entity_state(int player, const struct WireEntityState *state);
 /* Show a text to one player. */
 void actions_show_message(int player, const char *text);
 /* With no output no player has the records. */

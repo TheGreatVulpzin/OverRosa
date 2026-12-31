@@ -375,8 +375,25 @@ static void test_match(void)
     check("a name past the room has no match", match.best[0] == 0);
 }
 
+/* The steps of a light that blinks. */
+static void test_light_pattern(void)
+{
+    ModLight light = {.pattern_step = 6};
+
+    check("no pattern is always on", mod_light_pattern(&light, 12.3) == 1.0f && mod_light_flashes(&light) == 0.0f);
+    light.pattern_count = 4;
+    light.pattern[0] = 1.0f;
+    light.pattern[2] = 0.5f;
+    check("each step has its time", mod_light_pattern(&light, 0.05) == 1.0f && mod_light_pattern(&light, 0.15) == 0.0f && mod_light_pattern(&light, 0.25) == 0.5f);
+    check("and then it starts again", mod_light_pattern(&light, 0.45) == 1.0f);
+    check("two flashes in 0.4 seconds are 5 in a second", mod_light_flashes(&light) == 5.0f);
+    light.pattern[1] = light.pattern[2] = light.pattern[3] = 0.95f;
+    check("a small change is no flash", mod_light_flashes(&light) == 0.0f);
+}
+
 int main(void)
 {
+    test_light_pattern();
     test_types();
     test_bad_types();
     test_check();

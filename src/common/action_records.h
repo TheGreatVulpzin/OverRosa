@@ -53,6 +53,7 @@ typedef enum ActionKind {
     ACTION_COMPLETE_OBJECTIVE,
     ACTION_ADD_MISSION_PROGRESS,
     ACTION_SHOW_OBJECTIVE,
+    ACTION_SET_STATE,
     ACTION_KIND_COUNT
 } ActionKind;
 
@@ -113,6 +114,7 @@ typedef struct ActionRecord {
     char progress_text[ACTION_PROGRESS_SIZE];
     char mount[MOD_WORD_SIZE];
     int value; /* ActionValue */
+    char state[MOD_WORD_SIZE];
     char status[MOD_REF_SIZE];
     int duration; /* ticks. 0: the one of the status */
     char mission[ACTION_MISSION_SIZE]; /* a list of names */

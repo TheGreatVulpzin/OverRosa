@@ -23,7 +23,7 @@ Sounds that go on: the engine and the siren of a patrol car, and the noise of a 
 
 The other states are `loop.always`, `loop.held`, `loop.open`, `loop.locked` and `loop.skid`. `interval=10s..30s` makes a pause between two plays.
 
-The siren has no switch yet. It goes on with the engine.
+The siren goes on with the engine. `examples/lights` has one with a state of its own.
 
 The sounds come from Freesound. `CREDITS.txt` has the authors and the licenses.
 

@@ -1723,6 +1723,7 @@ static int read_marker_any(const uint8_t *p, size_t n, void *out) { return wire_
 static int read_status_any(const uint8_t *p, size_t n, void *out) { return wire_status_read(p, n, out); }
 static int read_shop_any(const uint8_t *p, size_t n, void *out) { return wire_shop_read(p, n, out); }
 static int read_mission_any(const uint8_t *p, size_t n, void *out) { return wire_mission_read(p, n, out); }
+static int read_entity_state_any(const uint8_t *p, size_t n, void *out) { return wire_entity_state_read(p, n, out); }
 static int read_team_any(const uint8_t *p, size_t n, void *out) { return wire_team_read(p, n, out); }
 static int read_tag_any(const uint8_t *p, size_t n, void *out) { return wire_tag_read(p, n, out); }
 static int read_text_any(const uint8_t *p, size_t n, void *out) { return wire_text_read(p, n, out); }
@@ -2029,6 +2030,25 @@ static void test_scene_wire(void)
         length = wire_team_write(data, sizeof data, &team);
         check("scene wire: team with no value", length == WIRE_TEAM_SIZE && wire_team_read(data, length, &team_back) && !team_back.has_value);
         check_scene_sizes("team", data, length, read_team_any);
+    }
+    {
+        WireEntityState state = {WIRE_LOOK_OBJECT, 300, 0x80000001u, WIRE_ENTITY_STATE_BRAKE}, back;
+
+        length = wire_entity_state_write(data, sizeof data, &state);
+        check("scene wire: entity state roundtrip", length == WIRE_ENTITY_STATE_SIZE && data[4] == WIRE_TYPE_ENTITY_STATE && wire_entity_state_read(data, length, &back) &&
+                                                        back.entity == state.entity && back.index == 300 && back.own == state.own && back.game == state.game);
+        check("scene wire: the key of an entity state is the entity", wire_state_info(data, length, &status_key, &status_tenths) &&
+                                                                          status_key.entity == WIRE_LOOK_OBJECT && status_key.index == 300 && status_tenths == 0);
+        data[12] = 4;
+        check("scene wire: entity state with an unknown flag", !wire_entity_state_read(data, length, &back));
+        state.entity = WIRE_LOOK_HUMAN;
+        check("scene wire: a human has no entity state", wire_entity_state_write(data, sizeof data, &state) == 0);
+        state.entity = WIRE_LOOK_ITEM;
+        state.index = WIRE_LOOK_INDEX_MAX;
+        check("scene wire: entity state over the table", wire_entity_state_write(data, sizeof data, &state) == 0);
+        state.index = 0;
+        length = wire_entity_state_write(data, sizeof data, &state);
+        check_scene_sizes("entity state", data, length, read_entity_state_any);
     }
     {
         static const WireMission full = {5, 7, 1, WIRE_MISSION_HAS_END | WIRE_MISSION_HAS_ITEM, 0, 17, 100, 0, 600, 2, {{1, 1, 1}, {0, 2, 3}}, "7th Street", "", "Go"};
@@ -2872,6 +2892,19 @@ static void test_game_packets(void)
             WireMission mission_read;
             HostTeam team = {9, WIRE_TEAM_PRICE, 1, {0.0f, 0.0f}, 120};
             WireTeam team_read;
+            HostEntityState state = {WIRE_LOOK_ITEM, 20, 3, 0};
+            WireEntityState state_read;
+            WireItems state_items;
+
+            host_set_game_point(host, 4, 77);
+            length = host_set_entity_state(host, &a, &state, at + 3 * WIRE_BUDGET_MS, out);
+            check("scene: an entity state", length > 0 && wire_entity_state_read(out, length, &state_read) && state_read.index == 20 && state_read.own == 3);
+            check("scene: an entity state has the point of the game", wire_packet_items(out, length, &state_items) && state_items.has_point && state_items.point.event == 77);
+            state.game = 8;
+            check("scene: an entity state with an unknown flag", host_set_entity_state(host, &a, &state, at + 3 * WIRE_BUDGET_MS, out) == 0);
+            state.game = 0;
+            state.index = -1;
+            check("scene: an entity state with no entity", host_set_entity_state(host, &a, &state, at + 3 * WIRE_BUDGET_MS, out) == 0);
 
             length = host_set_mission(host, &a, &mission, at + 3 * WIRE_BUDGET_MS, out);
             check("scene: a mission", length > 0 && wire_mission_read(out, length, &mission_read) && mission_read.mission == 5 && mission_read.reward == 250);

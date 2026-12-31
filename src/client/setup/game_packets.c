@@ -99,7 +99,8 @@ enum {
     APPLIED_SHOP = APPLIED_STATUS + WIRE_STATUS_SLOTS,
     APPLIED_TEAM = APPLIED_SHOP + WIRE_SHOP_PARTS,
     APPLIED_MISSION = APPLIED_TEAM + WIRE_TEAM_PARTS * WIRE_TEAMS,
-    APPLIED_COUNT = APPLIED_MISSION + WIRE_MISSION_SLOTS
+    APPLIED_ENTITY_STATE = APPLIED_MISSION + WIRE_MISSION_SLOTS,
+    APPLIED_COUNT = APPLIED_ENTITY_STATE + WIRE_LOOK_ENTITY_COUNT * WIRE_LOOK_INDEX_MAX
 };
 static uint32_t applied[APPLIED_COUNT];
 static uint32_t newest;
@@ -122,6 +123,9 @@ static int applied_place(const WireStateKey *key)
         return key->entity < WIRE_TEAM_PARTS && key->index < WIRE_TEAMS ? APPLIED_TEAM + key->entity * WIRE_TEAMS + key->index : -1;
     case WIRE_TYPE_MISSION:
         return key->index < WIRE_MISSION_SLOTS ? APPLIED_MISSION + key->index : -1;
+    case WIRE_TYPE_ENTITY_STATE:
+        return key->entity < WIRE_LOOK_ENTITY_COUNT && key->index < WIRE_LOOK_INDEX_MAX ?
+                   APPLIED_ENTITY_STATE + key->entity * WIRE_LOOK_INDEX_MAX + key->index : -1;
     case WIRE_TYPE_TAG:
         return key->index < WIRE_TAG_SLOTS ? APPLIED_TAG + key->index : -1;
     default:
@@ -253,6 +257,7 @@ static int scene(int type, const uint8_t *packet, int length, const SceneStamp *
     WireShop shop;
     WireTeam team;
     WireMission mission;
+    WireEntityState state;
     WireTag tag;
     WireTagShow tag_show;
     WireText text;
@@ -302,6 +307,11 @@ static int scene(int type, const uint8_t *packet, int length, const SceneStamp *
         if (!wire_mission_read(packet, size, &mission) || !budget_take(BUDGET_SCENE))
             return 0;
         scene_mission(&mission);
+        return 1;
+    case WIRE_TYPE_ENTITY_STATE:
+        if (!wire_entity_state_read(packet, size, &state) || !budget_take(BUDGET_SCENE))
+            return 0;
+        scene_entity_state(&state, stamp);
         return 1;
     case WIRE_TYPE_TAG:
         if (!wire_tag_read(packet, size, &tag) || !budget_take(BUDGET_TAG))

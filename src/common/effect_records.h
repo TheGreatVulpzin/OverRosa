@@ -18,6 +18,7 @@
 #define SR_EFFECT_RECORDS_H
 
 #include "entity_look.h"
+#include "mod_inputs.h"
 #include "mod_condition.h"
 #include "mod_records.h"
 
@@ -66,13 +67,6 @@ typedef enum EffectShading { EFFECT_SHADE_NONE, EFFECT_SHADE_SMOOTH, EFFECT_SHAD
 #define EFFECT_MODEL_CASING "overrosa:casing"
 #define EFFECT_MODEL_DEBRIS "overrosa:debris"
 
-/* A point of the thing by its name, or a place in the axes of the thing. */
-typedef struct EffectPoint {
-    char name[LOOK_NAME_SIZE];
-    int has_place;
-    float place[3];
-} EffectPoint;
-
 typedef struct EffectRecord {
     char name[MOD_NAME_SIZE];
     char sound[MOD_REF_SIZE];
@@ -83,14 +77,14 @@ typedef struct EffectRecord {
     /* The time. */
     ModRange delay;    /* ticks before the start */
     int count;         /* how many parts start at the same time. 0 with "rate" and no "count" */
-    float rate;        /* how many parts start in each second, for "duration" ticks */
+    float rate;        /* how many parts start in each second, for "duration" ticks. In loop.<state> it goes on until the state ends */
     int duration;
     ModRange lifetime; /* ticks. 0: a picture has 4 ticks, and a piece or a mark stays until the table needs its place */
     float scale;       /* the size of the whole effect, with its sub_effects */
     float time_scale;  /* how fast the whole effect runs, with its sub_effects. 0.5 is slow motion */
     char condition[CONDITION_SIZE]; /* the effect plays only when this is true. The only name is "height" */
     /* The place, in the axes of the thing: right, up, back. */
-    EffectPoint attach_point; /* where the effect starts. Not set: the point of the event */
+    LookPlace attach_point; /* where the effect starts. Not set: the point of the event */
     int shape;                         /* EffectShape: where around the point the parts start */
     float shape_size[3];               /* width, height, length */
     int follow;                        /* 1: a part moves with the thing that played it */
@@ -134,6 +128,9 @@ typedef struct EffectRecord {
     char trail_effect[MOD_REF_SIZE];      /* plays along the way of each part */
     char land_effect[MOD_REF_SIZE];       /* a part hits the world */
     char end_effect[MOD_REF_SIZE];        /* the life of a part ends */
+    char stop_effect[MOD_REF_SIZE];       /* the state of loop.<state> ends */
+    /* A factor for each value of an input of the thing. */
+    ModInputs rate_by, size_by, alpha_by;
 } EffectRecord;
 
 extern const ModType mod_type_effect;

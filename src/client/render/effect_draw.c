@@ -31,7 +31,7 @@
 enum {
     CULL_FACE = 0x0b44, FRONT_CW = 0x900, FRONT_CCW = 0x901, ONE = 1, UNIT_COLOR = 0x84c0, UNIT_DEPTH = 0x84c1, ARRAY_POSITION = 0x8074,
     ARRAY_NORMAL = 0x8075, ARRAY_COLOR = 0x8076, ARRAY_TEXCOORD = 0x8078,
-    UNIFORM_PIXEL = 0, UNIFORM_LOOK = 1, UNIFORM_LIGHT_PLACE = 2, UNIFORM_LIGHT_COLOR = 3, UNIFORM_COLOR = 8, UNIFORM_DEPTH = 9,
+    UNIFORM_PIXEL = 0, UNIFORM_LOOK = 1, UNIFORM_LIGHT_PLACE = 2, UNIFORM_LIGHT_COLOR = 3, UNIFORM_LIGHT_WAY = 4, UNIFORM_COLOR = 8, UNIFORM_DEPTH = 9,
     KIND_PICTURE = 0, KIND_MODEL = 1, KIND_PLAIN_MODEL = 2, /* the numbers that the program knows */
     SHADOWS_MAX = 256, /* the pieces and the pictures of a frame with a shadow */
     BATCH = 1024
@@ -99,10 +99,11 @@ static const char fragment_source[] =
     "uniform vec4 look;\n"
     "uniform vec4 light_place[4];\n"
     "uniform vec4 light_color[4];\n"
+    "uniform vec4 light_way[4];\n"
     "varying vec3 viewvec;\n"
     "varying vec3 normalvec;\n"
     "varying vec3 extra;\n"
-    "vec3 shine(vec4 place,vec4 color,vec3 normal)\n"
+    "vec3 shine(vec4 place,vec4 color,vec4 way,vec3 normal)\n"
     "  {\n"
     "  vec3 to;\n"
     "  float far;\n"
@@ -112,6 +113,7 @@ static const char fragment_source[] =
     "  light=max(dot(normal,normalize(to))*0.6+0.4,0.15);\n"
     "  if (look.x>1.5&&look.x<2.5)\n"
     "    light=light>0.6?1.0:0.4;\n"
+    "  light*=clamp(dot(normalize(-to),way.xyz)-way.w,0.0,1.0);\n"
     "  return color.rgb*(far*far*light);\n"
     "  }\n"
     "void main()\n"
@@ -139,8 +141,8 @@ static const char fragment_source[] =
     "    else\n"
     "      normal=normalvec;\n"
     "    normal=normalize(normal);\n"
-    "    lights=color.rgb*(shine(light_place[0],light_color[0],normal)+shine(light_place[1],light_color[1],normal)+\n"
-    "      shine(light_place[2],light_color[2],normal)+shine(light_place[3],light_color[3],normal));\n"
+    "    lights=color.rgb*(shine(light_place[0],light_color[0],light_way[0],normal)+shine(light_place[1],light_color[1],light_way[1],normal)+\n"
+    "      shine(light_place[2],light_color[2],light_way[2],normal)+shine(light_place[3],light_color[3],light_way[3],normal));\n"
     "    light=dot(normal,normalize(gl_LightSource[0].position.xyz));\n"
     "    if (look.x<1.5||look.x>2.5)\n"
     "      color.rgb*=gl_LightSource[0].ambient.rgb*(light*0.125+0.875)+gl_LightSource[0].diffuse.rgb*max(light,0.0);\n"
@@ -164,8 +166,8 @@ static int has_program;
 
 void effects_setup_program(void)
 {
-    static const char *const names[] = {"ooresolution", "look", "light_place", "light_color", "tex_color", "tex_depth"};
-    static const int places[] = {UNIFORM_PIXEL, UNIFORM_LOOK, UNIFORM_LIGHT_PLACE, UNIFORM_LIGHT_COLOR, UNIFORM_COLOR, UNIFORM_DEPTH};
+    static const char *const names[] = {"ooresolution", "look", "light_place", "light_color", "light_way", "tex_color", "tex_depth"};
+    static const int places[] = {UNIFORM_PIXEL, UNIFORM_LOOK, UNIFORM_LIGHT_PLACE, UNIFORM_LIGHT_COLOR, UNIFORM_LIGHT_WAY, UNIFORM_COLOR, UNIFORM_DEPTH};
     ProgramObject *program = &cl_data_programs[PROGRAM_EFFECT];
     float pixel[2];
     int i;
@@ -176,7 +178,7 @@ void effects_setup_program(void)
     pixel[0] = (float)(1.0 / (float)cl_data_render_width);
     pixel[1] = (float)(1.0 / (float)cl_data_render_height);
     cl_glUseProgramObjectARB(program->program);
-    for (i = 0; i < 6; i++)
+    for (i = 0; i < (int)(sizeof places / sizeof places[0]); i++)
         program->uniforms[places[i]] = cl_glGetUniformLocationARB(program->program, names[i]);
     cl_glUniform2fvARB(program->uniforms[UNIFORM_PIXEL], 1, pixel);
     cl_glUniform1iARB(program->uniforms[UNIFORM_COLOR], 0);
@@ -223,9 +225,9 @@ static int see(Drawn *d, const EffectPart *p)
     d->size = e->size.count > 0 ? mod_curve_at(&e->size, d->life, p->chance) : 0.0f;
     if (d->piece != NULL)
         d->size = e->size.count == 0 ? 1.0f : d->piece->side > 0.0f ? d->size / d->piece->side : 0.0f;
-    d->size *= p->scale;
+    d->size *= p->scale * p->size_by;
     mod_colors_at(&e->color, d->life, d->color);
-    d->color[3] = mod_curve_at(&e->alpha, d->life, p->chance);
+    d->color[3] = mod_curve_at(&e->alpha, d->life, p->chance) * p->alpha_by;
     if (d->size <= 0.0f || d->color[3] <= 0.0f)
         return 0;
     d->pos = p->pos;
@@ -613,15 +615,17 @@ static void draw_all(int count)
 /* Let the strongest lights shine on the parts. */
 static void set_lights(void)
 {
-    float places[EFFECT_LIGHTS_ON_PARTS][4], colors[EFFECT_LIGHTS_ON_PARTS][4];
+    float places[EFFECT_LIGHTS_ON_PARTS][4], colors[EFFECT_LIGHTS_ON_PARTS][4], ways[EFFECT_LIGHTS_ON_PARTS][4];
     int i;
 
     for (i = 0; i < EFFECT_LIGHTS_ON_PARTS; i++) {
         memcpy(places[i], effect_lights[i].place, sizeof places[i]);
         memcpy(colors[i], effect_lights[i].color, sizeof colors[i]);
+        memcpy(ways[i], effect_lights[i].way, sizeof ways[i]);
     }
     cl_glUniform4fvARB(cl_data_programs[PROGRAM_EFFECT].uniforms[UNIFORM_LIGHT_PLACE], EFFECT_LIGHTS_ON_PARTS, places[0]);
     cl_glUniform4fvARB(cl_data_programs[PROGRAM_EFFECT].uniforms[UNIFORM_LIGHT_COLOR], EFFECT_LIGHTS_ON_PARTS, colors[0]);
+    cl_glUniform4fvARB(cl_data_programs[PROGRAM_EFFECT].uniforms[UNIFORM_LIGHT_WAY], EFFECT_LIGHTS_ON_PARTS, ways[0]);
 }
 
 void effects_draw(void)
@@ -652,6 +656,7 @@ void effects_draw(void)
         if (has_program)
             cl_glUseProgramObjectARB(0);
     }
+    effect_light_draw_flares();
     world_lock_leave(WORLD_LOCK_FX);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glEnable(CULL_FACE);

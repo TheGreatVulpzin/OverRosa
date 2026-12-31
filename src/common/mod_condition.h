@@ -9,6 +9,7 @@
  * A name is one of the list of mod_condition.c. A prefix says whose value it is: target.health, self.ammo, other.speed. With no prefix it is the
  * one of the user. There are no brackets and no arithmetic. status.<name> asks if a player has a status: status.poison, target.status.poison,
  * status.medic:poison. mission.<name>.active and mission.<name>.complete ask if the player has a mission now, and if it was complete in this round.
+ * state.<name> asks if a thing is in a state (entity_look.h). A user has no state, so with no prefix it is the one of self.
  * The code has no dependency on the game.
  */
 #ifndef SR_MOD_CONDITION_H
@@ -44,6 +45,7 @@ typedef enum ConditionValue {
     CONDITION_STATUS, /* status.<name>. The term has the name */
     CONDITION_MISSION_ACTIVE, /* mission.<name>.active */
     CONDITION_MISSION_COMPLETE, /* mission.<name>.complete */
+    CONDITION_STATE, /* state.<name>. The number of the term is the one of entity_state_number */
     CONDITION_VALUE_COUNT
 } ConditionValue;
 
@@ -54,14 +56,14 @@ typedef struct ConditionTerm {
     unsigned char not;  /* 1: !name */
     unsigned char or_next; /* 1: the next term is another choice of the same part */
     double limit;       /* in the unit of the game: meters for each tick */
-    int name;           /* the place of the name of a status or a mission in "names" */
+    int name;           /* the place of the name of a status, a mission or a state in "names" */
     int number;         /* the number of that thing (condition_find_names) */
 } ConditionTerm;
 
 typedef struct Condition {
     int count; /* 0: always true */
     ConditionTerm terms[CONDITION_TERMS_MAX];
-    char names[CONDITION_SIZE]; /* the names of the statuses and of the missions, each with its end */
+    char names[CONDITION_SIZE]; /* the names of the statuses, the missions and the states, each with its end */
 } Condition;
 
 /* Read a condition. Return 1, or 0 with a text in "why". An empty text is always true. "why" may be NULL. */
@@ -69,13 +71,13 @@ int condition_read(const char *text, Condition *condition, char *why, size_t why
 
 /* Say if the term of a value has a name. */
 int condition_has_name(ConditionValue value);
-/* Give each name its number. "find" returns the number of a name in a record of the mod "mod". */
+/* Give each name of a status or a mission its number. "find" returns the number of a name in a record of the mod "mod". */
 void condition_find_names(Condition *condition, const char *mod, int (*find)(ConditionValue value, const char *mod, const char *name));
 
 /* Write a condition with the id of the mod "mod" in front of each name of a status or a mission that has no id. Return 0 when "out" has no room. */
 int condition_add_mod(const char *text, const char *mod, char *out, size_t size);
 
-/* The value of a name now. "number" is the number of a status or a mission, or 0. Return 0 when the thing is not there or does not have the value: the term is
+/* The value of a name now. "number" is the number of a status, a mission or a state, or 0. Return 0 when the thing is not there or does not have the value: the term is
  * then false. */
 typedef int (*ConditionGet)(const void *user, ConditionWho who, ConditionValue value, int number, double *out);
 

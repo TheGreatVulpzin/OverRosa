@@ -14,6 +14,7 @@
 #include "assets.h"
 #include "item_mods.h"
 #include "render/effect_play.h"
+#include "render/thing_looks.h"
 #include "setup/shot_tracks.h"
 #include "textures/loaders.h"
 #include "textures/model_slots.h"
@@ -28,6 +29,7 @@
 #include "locations.h"
 #include "vehicle_mods.h"
 #include "teams.h"
+#include "entity_states.h"
 
 int asset_reload_changed(void)
 {
@@ -44,11 +46,13 @@ int asset_reload_changed(void)
         effects_reload();
         map_places_reload();
         teams_reload();
+        entity_states_reload();
         actions_reload();
         shops_reload();
         locations_reload();
         placements_reload();
         sound_loops_reload();
+        thing_looks_reload();
         shop_menu_clear();
         shot_tracks_clear();
         combat_view_clear();

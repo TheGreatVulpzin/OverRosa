@@ -133,6 +133,7 @@ extern const ModKey mod_part_drive[1];
 extern const ModKey mod_part_look[2];
 extern const ModKey mod_part_event[1];
 extern const ModKey mod_part_loop[1];
+extern const ModKey mod_part_loop_effect[1]; /* for a thing with a place: a name can be an effect too */
 
 #define MOD_COUNT(rows) ((int)(sizeof(rows) / sizeof(rows)[0]))
 #define MOD_PART(rows, record, field) {rows, MOD_COUNT(rows), offsetof(record, field)}

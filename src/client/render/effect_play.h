@@ -20,6 +20,8 @@ typedef struct EffectSource {
     int count;              /* how many particles, pictures or pieces, or 0 for the number of the effect */
     float scale;            /* the size of the whole effect, or 0 for the size of the record */
     float time_scale;       /* how fast the whole effect runs, or 0 for the speed of the record */
+    unsigned loop;          /* the number of an effect that goes on (effect_loop_start), or 0 */
+    float size_by, alpha_by; /* what the keys size_by_<input> and alpha_by_<input> give for a new part, or 0 for 1 */
     int trail;              /* 1: one step of the trail of a part. An effect with a rate then gives one part and does not run on */
 } EffectSource;
 
@@ -35,6 +37,12 @@ void effects_clear(void);
 
 /* Play an effect by its number (effect_mods.h). A number that names no effect does nothing. */
 void effect_play(int effect, const EffectSource *source);
+
+/* Start an effect that goes on until effect_loop_stop: its rate has no end. Return its number, or 0 when there is no room now. The caller has
+ * WORLD_LOCK_FX. */
+unsigned effect_loop_start(int effect, const EffectSource *source);
+/* End it. The parts in the air stay for their time. With a source the effect of the key stop_effect plays there. */
+void effect_loop_stop(unsigned loop, int effect, const EffectSource *source);
 
 /* Play only the sounds of an effect, in the head of the player and with no delay. A menu has no world for the rest. With
  * "is_music" they take the place of the music for their time. */

@@ -70,6 +70,7 @@
 #define WIRE_TYPE_SHOP 0x77
 #define WIRE_TYPE_TEAM 0x78
 #define WIRE_TYPE_MISSION 0x79
+#define WIRE_TYPE_ENTITY_STATE 0x7A
 #define WIRE_EFFECT_SIZE 22
 #define WIRE_EFFECT_ITEM_DIRECTION 1 /* 3 floats */
 #define WIRE_EFFECT_ITEM_COUNT 2     /* 1 byte: how many particles, pictures or pieces */
@@ -89,6 +90,7 @@
 #define WIRE_TEAM_SIZE 8
 #define WIRE_TEAM_ITEM_BASE 1  /* 2 floats: x, z */
 #define WIRE_TEAM_ITEM_PRICE 2 /* u32 */
+#define WIRE_ENTITY_STATE_SIZE 13
 #define WIRE_MISSION_SIZE 8
 #define WIRE_MISSION_ITEM_DETAILS 1     /* WIRE_MISSION_DETAILS_SIZE bytes: role, flags, partner, item, reward, money, end */
 #define WIRE_MISSION_ITEM_OBJECTIVES 2  /* WIRE_MISSION_OBJECTIVE_SIZE bytes for each objective: flags, progress, goal */
@@ -365,6 +367,17 @@ typedef struct WireTeam {
     float base[2]; /* x and z, for WIRE_TEAM_BASE */
     int32_t price; /* not negative, for WIRE_TEAM_PRICE */
 } WireTeam;
+
+/* The states of an item or an object that a client cannot see: the own states of a mod (state.<name>), and the brake and the health of a vehicle. A thing
+ * with no packet has the values of its record. */
+typedef enum WireEntityStateFlag { WIRE_ENTITY_STATE_BRAKE = 1, WIRE_ENTITY_STATE_BROKEN = 2, WIRE_ENTITY_STATE_FLAGS = 3 } WireEntityStateFlag;
+
+typedef struct WireEntityState {
+    uint8_t entity; /* WIRE_LOOK_ITEM or WIRE_LOOK_OBJECT */
+    uint16_t index; /* below WIRE_LOOK_INDEX_MAX */
+    uint32_t own;   /* one bit for each own state in the order of the record */
+    uint8_t game;   /* a mix of WireEntityStateFlag */
+} WireEntityState;
 
 /* A mission that the player has (type=mission). The client has the texts and the names of the objectives in the records, and this is what only the
  * server knows. The text item is the name of the place. A slot with WIRE_NO_MISSION is empty. */
@@ -648,6 +661,8 @@ size_t wire_shop_write(uint8_t *out, size_t room, const WireShop *shop);
 int wire_shop_read(const uint8_t *packet, size_t length, WireShop *shop);
 size_t wire_team_write(uint8_t *out, size_t room, const WireTeam *team);
 int wire_team_read(const uint8_t *packet, size_t length, WireTeam *team);
+size_t wire_entity_state_write(uint8_t *out, size_t room, const WireEntityState *state);
+int wire_entity_state_read(const uint8_t *packet, size_t length, WireEntityState *state);
 size_t wire_mission_write(uint8_t *out, size_t room, const WireMission *mission);
 int wire_mission_read(const uint8_t *packet, size_t length, WireMission *mission);
 size_t wire_tag_write(uint8_t *out, size_t room, const WireTag *tag);

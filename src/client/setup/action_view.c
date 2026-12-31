@@ -82,6 +82,14 @@ static int show_team(int player, const WireTeam *team)
     return 1;
 }
 
+/* The client has the states of the things too. */
+static int show_entity_state(int player, const WireEntityState *state)
+{
+    (void)player;
+    (void)state;
+    return 1;
+}
+
 /* The client has the missions of the game too, also the ones of a new team. */
 static int show_mission(int player, const WireMission *mission)
 {
@@ -106,7 +114,7 @@ static void show_warning(const char *text)
 
 void action_view_install(void)
 {
-    static const ActionOutput output = {show_effect, show_message, show_progress, show_status, show_shop, show_team, show_mission, has_records, show_warning};
+    static const ActionOutput output = {show_effect, show_message, show_progress, show_status, show_shop, show_team, show_mission, show_entity_state, has_records, show_warning};
 
     actions_set_output(&output);
 }

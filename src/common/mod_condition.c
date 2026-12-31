@@ -39,6 +39,7 @@ static const struct {
     [CONDITION_STATUS] = {"status", 0, MOD_UNIT_NONE},
     [CONDITION_MISSION_ACTIVE] = {"mission", 0, MOD_UNIT_NONE},
     [CONDITION_MISSION_COMPLETE] = {"mission", 0, MOD_UNIT_NONE},
+    [CONDITION_STATE] = {"state", 0, MOD_UNIT_NONE},
 };
 
 /* The values with a name: <word>.<name>, and then the end. */
@@ -49,6 +50,7 @@ static const struct {
     {CONDITION_STATUS, "status", "", "status.<name>"},
     {CONDITION_MISSION_ACTIVE, "mission", ".active", "mission.<name>.active"},
     {CONDITION_MISSION_COMPLETE, "mission", ".complete", "mission.<name>.complete"},
+    {CONDITION_STATE, "state", "", "state.<name>"},
 };
 
 /* Take the spaces at both ends away. */
@@ -111,7 +113,7 @@ static int starts_with(const char *text, const char *word)
     return *word == 0;
 }
 
-/* The name after "status." or "mission.", or NULL for another text. */
+/* The name after "status.", "mission." or "state.", or NULL for another text. */
 static const char *name_after_word(const char *text)
 {
     int i;
@@ -139,19 +141,24 @@ static int read_name(const char *text, ConditionTerm *term, char *out)
         memcpy(out, name, all - word - 1 - end);
         out[all - word - 1 - end] = 0;
         term->value = (unsigned char)named[i].value;
+        /* A state is a word of a thing, and not a record of a mod. */
+        if (named[i].value == CONDITION_STATE) {
+            term->number = entity_state_number(out);
+            return mod_word_ok(out, MOD_WORD_SIZE);
+        }
         return mod_ref_ok(out) && !mod_name_equal(out, MOD_NONE);
     }
     return 0;
 }
 
-/* The name of the status or the mission of a term goes in "thing". */
+/* The name of the status, the mission or the state of a term goes in "thing". */
 static int read_term(char *text, ConditionTerm *term, char *thing, char *why, size_t why_size)
 {
     const char *whole = text;
     char shown[CONDITION_SIZE];
     char *sign, *dot, *name = text;
     size_t width = 0;
-    int i;
+    int i, has_who = 0;
 
     snprintf(shown, sizeof shown, "%s", whole);
     memset(term, 0, sizeof *term);
@@ -182,9 +189,15 @@ static int read_term(char *text, ConditionTerm *term, char *thing, char *why, si
         }
         term->who = (unsigned char)i;
         name = dot + 1;
+        has_who = 1;
     }
-    if (name_after_word(name) != NULL)
-        return (sign == NULL && read_name(name, term, thing)) || wrong(shown, why, why_size);
+    if (name_after_word(name) != NULL) {
+        if (sign != NULL || !read_name(name, term, thing))
+            return wrong(shown, why, why_size);
+        if (term->value == CONDITION_STATE && !has_who)
+            term->who = CONDITION_SELF;
+        return 1;
+    }
     for (i = 0; i < CONDITION_VALUE_COUNT && !mod_name_equal(values[i].name, name); i++)
         ;
     /* The word "status" alone says no name. */
@@ -246,7 +259,7 @@ void condition_find_names(Condition *condition, const char *mod, int (*find)(Con
     int i;
 
     for (i = 0; i < condition->count; i++)
-        if (condition_has_name((ConditionValue)condition->terms[i].value))
+        if (condition_has_name((ConditionValue)condition->terms[i].value) && condition->terms[i].value != CONDITION_STATE)
             condition->terms[i].number = find((ConditionValue)condition->terms[i].value, mod, condition->names + condition->terms[i].name);
 }
 
@@ -264,8 +277,13 @@ int condition_add_mod(const char *text, const char *mod, char *out, size_t size)
         at += strspn(at, " \t!");
         name = name_after_word(at);
         dot = memchr(at, '.', (size_t)(text + part - at));
-        if (name == NULL && dot != NULL)
-            name = name_after_word(dot + 1);
+        if (name == NULL && dot != NULL) {
+            at = dot + 1;
+            name = name_after_word(at);
+        }
+        /* A state is not a record of a mod. */
+        if (starts_with(at, "state."))
+            name = NULL;
         if (name != NULL && name <= text + part && memchr(name, ':', (size_t)(text + part - name)) == NULL) {
             before = (size_t)(name - text);
             add = 1;

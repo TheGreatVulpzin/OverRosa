@@ -104,6 +104,8 @@ Made by `tools/svs_manifest.py`. Do not edit by hand. A shared file changes only
 - `src/common/mod_records.h`
 - `src/common/mod_resolve.c`
 - `src/common/mod_resolve.h`
+- `src/common/mod_states.c`
+- `src/common/mod_states.h`
 - `src/common/mod_types.c`
 - `src/common/name_rules.c`
 - `src/common/offer.c`

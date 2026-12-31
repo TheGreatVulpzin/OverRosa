@@ -17,6 +17,14 @@ This file is for the people who take the host module of OverRosa into a server (
 
 ## Changes
 
+### States, lights and parts of a thing (2026-12-31)
+
+- New packet 0x7A, `WIRE_TYPE_ENTITY_STATE`, with `wire_entity_state_write` and `wire_entity_state_read`. It is a state, so the ack and the second send work as for the others. The host call is `host_set_entity_state` with `HostEntityState`.
+- New keys in items, vehicles and props: `state.<name>`, `light.<name>.*` and `part.<name>.*` (`mod_states.c`, a new file that the host needs). `loop.<state>` takes an effect too, and `type=effect` has `stop_effect`, `rate_by_<input>`, `size_by_<input>` and `alpha_by_<input>`.
+- `action=set_state` with `state` and `value`. The condition `state.<name>` works in all conditions of a thing.
+- The game server keeps the states in `src/game/entity_states.c`: call `entity_states_reload()` before `actions_reload()`, and `entity_states_tick()` in each tick. `ActionOutput` has the new member `entity_state`, which sends the packet.
+- `host_scan` warns about a state with no `state.<name>`, and about a light with more than 3 flashes in a second (`LIGHT_FLASHES_SAFE`).
+
 ### Fights, and music that follows the game (2026-12-31)
 
 - New record type: `type=combat` (`combat_records.c`), with `sources`, `range`, `duration` and `threshold`. `ModType.last_wins` gives a warning when two mods have such a record. A client gets it.

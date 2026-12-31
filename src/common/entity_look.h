@@ -3,11 +3,12 @@
  * A record of any type can have four families of keys:
  *   <event>_effect=<effect>   what shows and sounds when the event happens (effect_records.h)
  *   <event>_action=<action>   what happens in the game (action_records.h). Only the server has these keys
- *   loop.<state>=<sounds>     what sounds all the time that the thing is in the state (sound_records.h). Only the client uses it
+ *   loop.<state>=<sounds>     what sounds all the time that the thing is in the state (sound_records.h). Only the client uses it. For a thing with a
+ *                             place it can be an effect too, such as smoke or fire
  *   point.<name>=x, y, z      a place on the thing, in meters from its center: right, up, back
  * The names of the events are the ones of EntityEvent, and a type of record takes the ones that the game has for it. The names of the
- * states are the ones of EntityState, in the same way. The names of the points are free. The rows of the families are mod_part_look, mod_part_event and
- * mod_part_loop (mod_parts.h). The code has no dependency on the game.
+ * states are the ones of EntityState, in the same way, and a mod can add states of its own (mod_states.h). The names of the points are free. The rows of
+ * the families are mod_part_look, mod_part_event, mod_part_loop and mod_part_loop_effect (mod_parts.h). The code has no dependency on the game.
  */
 #ifndef SR_ENTITY_LOOK_H
 #define SR_ENTITY_LOOK_H
@@ -24,6 +25,8 @@
 #define LOOK_LOOP_SIZE 256
 #define LOOK_POINTS_MAX 16
 #define LOOK_POINT_LIMIT 32.0
+#define LOOK_PLACE_LIMIT 1024.0
+#define LOOK_PLACE_EXPECTED "the name of a point, or three lengths: right, up, back"
 
 /* The events of a thing. The words are in entity_look.c, in this order. The first ones happen to an item. */
 typedef enum EntityEvent {
@@ -89,6 +92,9 @@ typedef enum EntityState {
     ENTITY_LOCKED,
     ENTITY_ENGINE, /* a vehicle with the engine on */
     ENTITY_SKID,   /* a vehicle with a tire that slides */
+    ENTITY_OCCUPIED, /* a vehicle with a driver */
+    ENTITY_BRAKE,    /* the driver brakes */
+    ENTITY_BROKEN,   /* a vehicle with no health left */
     ENTITY_INSIDE, /* the player who hears it is in the location */
     /* The game itself (type=ui). */
     ENTITY_MAIN_MENU,
@@ -102,11 +108,17 @@ typedef enum EntityState {
 #define STATE_BIT(state) (1u << (state))
 #define ITEM_STATES (STATE_BIT(ENTITY_ALWAYS) | STATE_BIT(ENTITY_HELD) | STATE_BIT(ENTITY_OPEN) | STATE_BIT(ENTITY_LOCKED))
 #define PROP_STATES (STATE_BIT(ENTITY_ALWAYS) | STATE_BIT(ENTITY_OPEN) | STATE_BIT(ENTITY_LOCKED))
-#define VEHICLE_STATES (STATE_BIT(ENTITY_ALWAYS) | STATE_BIT(ENTITY_ENGINE) | STATE_BIT(ENTITY_SKID))
+#define VEHICLE_STATES (STATE_BIT(ENTITY_ALWAYS) | STATE_BIT(ENTITY_ENGINE) | STATE_BIT(ENTITY_SKID) | STATE_BIT(ENTITY_OCCUPIED) | \
+                        STATE_BIT(ENTITY_BRAKE) | STATE_BIT(ENTITY_BROKEN))
 #define STATUS_STATES STATE_BIT(ENTITY_ALWAYS)
 #define LOCATION_STATES (STATE_BIT(ENTITY_ALWAYS) | STATE_BIT(ENTITY_INSIDE))
 #define MISSION_STATES STATE_BIT(ENTITY_ACTIVE)
 #define UI_STATES (STATE_BIT(ENTITY_MAIN_MENU) | STATE_BIT(ENTITY_LOBBY) | STATE_BIT(ENTITY_ROUND) | STATE_BIT(ENTITY_ROUND_END))
+
+const char *entity_state_name(EntityState state);
+/* The number of the name of a state: an EntityState, or for a state of a mod a number of ENTITY_STATE_COUNT or more. The same name always has the same
+ * number, in upper case and in lower case. */
+int entity_state_number(const char *name);
 
 const char *entity_event_name(EntityEvent event);
 int entity_event_find(const char *name); /* or -1 */
@@ -122,7 +134,14 @@ typedef struct LookPoint {
     float place[3];
 } LookPoint;
 
-/* The sounds of a state. The name comes first, as in each list of keys (ModList). */
+/* A point of the thing by its name, or a place in the axes of the thing: right, up, back. */
+typedef struct LookPlace {
+    char name[LOOK_NAME_SIZE];
+    int has_place;
+    float place[3];
+} LookPlace;
+
+/* The sounds and the effects of a state. The name comes first, as in each list of keys (ModList). */
 typedef struct LookLoop {
     char name[LOOK_NAME_SIZE];
     char sounds[LOOK_LOOP_SIZE]; /* names with commas between them. Empty: the key has the value none */
@@ -144,6 +163,8 @@ typedef struct EntityLook {
 int entity_look_read_event(void *field, const char *name, const char *part, const char *value, char *why, size_t why_size);
 int entity_look_read_action(void *field, const char *name, const char *part, const char *value, char *why, size_t why_size);
 int entity_look_read_point(void *field, const char *name, const char *part, const char *value, char *why, size_t why_size);
+/* The reader of a LookPlace. */
+int look_place_read(void *field, const char *name, const char *part, const char *value, char *why, size_t why_size);
 
 /* The effect and the action of an event, or NULL when the record does not name one. */
 const char *entity_look_event(const EntityLook *look, const char *name);
@@ -156,12 +177,12 @@ void entity_event_unknown(const char *name, const char *key, EntityEvents events
 /* Say if each event of the record is one of "events" (EVENT_BIT). Return 1, or 0 with a text in "why". */
 int entity_look_check(const EntityLook *look, EntityEvents events, char *why, size_t why_size);
 
-/* The sounds of a state: NULL with no key, and an empty text for none. */
-const char *entity_look_loop(const LookLoops *loops, EntityState state);
+/* The sounds of a state by its number: NULL with no key, and an empty text for none. */
+const char *entity_look_loop(const LookLoops *loops, int state);
 /* Say if each state of the record is one of "states" (STATE_BIT). Return 1, or 0 with a text in "why". */
 int entity_loops_check(const LookLoops *loops, unsigned states, char *why, size_t why_size);
 
-/* The place of a point, or NULL when the record does not have it. */
+/* The place of a point by its name, or NULL when the record does not have it. */
 const float *entity_look_point(const EntityLook *look, const char *name);
 
 #endif /* SR_ENTITY_LOOK_H */

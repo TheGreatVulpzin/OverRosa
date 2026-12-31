@@ -18,9 +18,11 @@
 #include "math/small_vectors.h"
 #include "render/lists.h"
 #include "render/scope.h"
+#include "render/thing_looks.h"
 #include "render/effect_play.h"
 #include "setup/scene_packets.h"
 #include "setup/timers.h"
+#include "setup/world_lock.h"
 #include "textures/prop_clips.h"
 #include "textures/skin_body.h"
 #include "textures/item_models.h"
@@ -266,6 +268,33 @@ static void add_windows(const Object *object)
     }
 }
 
+/* The paint of a vehicle, or the texture of a mod. */
+static int object_texture(int index)
+{
+    const Object *object = &sr_data_object[index];
+    int paint = g_textures.paint[object->color < 0 ? 0 : object->color], look_model, look_texture;
+
+    /* A texture that the record of the car names (slice S4). */
+    if (vehicle_mods_texture(object->type) >= 0)
+        paint = vehicle_mods_texture(object->type);
+    if (prop_mods_texture(object->type) >= 0)
+        paint = prop_mods_texture(object->type);
+    /* A look of the server (slice S2b). */
+    if (scene_look_find(WIRE_LOOK_OBJECT, index, &look_model, &look_texture) && look_texture != 0)
+        paint = look_texture;
+    return paint;
+}
+
+/* The last model of the list gets the color of a thing with no health. The list can be full. */
+static void darken_last(void)
+{
+    FrameEntry *last = &cl_data_frame_models[cl_data_frame_model_count - 1];
+
+    last->color.x = 0.125f;
+    last->color.y = 0.125f;
+    last->color.z = 0.125f;
+}
+
 /* Each vehicle that is not a wreck: the body in its paint, a dark body when its health is gone,
  * the wheels, the rotor of a helicopter and the windows. */
 static void add_objects(void)
@@ -280,35 +309,22 @@ static void add_objects(void)
             continue;
         distance = vectordistance(&cl_data_audio_camera.pos, &object->pos);
         int look_model, look_texture;
-        int body = vehicle_model_of(object->type), paint = g_textures.paint[object->color < 0 ? 0 : object->color];
+        int body = vehicle_model_of(object->type);
 
-        /* A model or a texture that the record of the car names (slice S4). */
+        /* A model that the record of the car names (slice S4). */
         if (vehicle_mods_model(object->type) >= 0)
             body = vehicle_mods_model(object->type);
-        if (vehicle_mods_texture(object->type) >= 0)
-            paint = vehicle_mods_texture(object->type);
         if (prop_mods_model(object->type) >= 0)
             body = prop_mods_model(object->type);
         if (prop_mods_open_model(object->type) >= 0 && prop_is_open(i))
             body = prop_mods_open_model(object->type);
-        if (prop_mods_texture(object->type) >= 0)
-            paint = prop_mods_texture(object->type);
 
-        /* A look of the server (slice S2b): a model and a texture from the registries. */
-        if (scene_look_find(WIRE_LOOK_OBJECT, i, &look_model, &look_texture)) {
-            if (look_model != 0)
-                body = look_model;
-            if (look_texture != 0)
-                paint = look_texture;
-        }
-        add_model(body, paint, g_textures.paint[0], FLAG_SHADOW, &object->pos, object->rot);
-        if (object->health < 1) {
-            /* The last entry of the list, also when the list was full. */
-            FrameEntry *last = &cl_data_frame_models[cl_data_frame_model_count - 1];
-            last->color.x = 0.125f;
-            last->color.y = 0.125f;
-            last->color.z = 0.125f;
-        }
+        /* A look of the server (slice S2b): a model from the registry. */
+        if (scene_look_find(WIRE_LOOK_OBJECT, i, &look_model, &look_texture) && look_model != 0)
+            body = look_model;
+        add_model(body, object_texture(i), g_textures.paint[0], FLAG_SHADOW, &object->pos, object->rot);
+        if (object->health < 1)
+            darken_last();
         add_wheels(object, distance);
         if (object->type == OBJECT_HELICOPTER)
             add_rotor(object);
@@ -382,6 +398,11 @@ static int item_shows(const Item *item, int scoped)
             return 0;
     }
     return item->parent_human == -1 || item->parent_slot < 3;
+}
+
+int frame_item_shows(int index)
+{
+    return item_shows(&sr_data_item[index], -1);
 }
 
 /* The item of the game that gives a type its look, or -1: the type itself, or the item of the key model=overrosa:<name>. */
@@ -525,6 +546,39 @@ static void add_items(void)
     }
 }
 
+/* The parts that the items, the vehicles and the props have in their states now (part.<name>). */
+static void add_parts(void)
+{
+    const int scoped = scope_texture(sr_data_view) != -1 ? sr_data_player[sr_data_view].human_id : -1;
+    const double now = prop_clips_clock();
+    int i, look_model, look_texture;
+
+    world_lock_enter(WORLD_LOCK_FX);
+    for (i = 0; i < thing_part_count; i++) {
+        const ThingPart *part = &thing_parts[i];
+        const int is_item = part->entity == WIRE_LOOK_ITEM, count = cl_data_frame_model_count;
+        const Item *item = is_item ? &sr_data_item[part->index] : NULL;
+        const Object *object = is_item ? NULL : &sr_data_object[part->index];
+        const vec3 *place;
+        vec3 shifted, pos, rot[3];
+        int texture = part->texture;
+
+        if (is_item ? !item_shows(item, scoped) : object->active == 0 || object->state == OBJECT_BROKEN)
+            continue;
+        place = is_item ? item_place(item, &shifted) : &object->pos;
+        if (texture < 0) {
+            texture = is_item ? item_texture(item) : object_texture(part->index);
+            if (is_item && scene_look_find(WIRE_LOOK_ITEM, part->index, &look_model, &look_texture) && look_texture != 0)
+                texture = look_texture;
+        }
+        thing_part_place(part, now, place, is_item ? item->rot : object->rot, &pos, rot);
+        add_model(part->model, texture, is_item ? texture : g_textures.paint[0], FLAG_SHADOW, &pos, rot);
+        if (!is_item && object->health < 1 && cl_data_frame_model_count > count)
+            darken_last();
+    }
+    world_lock_leave(WORLD_LOCK_FX);
+}
+
 /* The street objects. An elevator also gets its four door parts, at the width of the door. */
 static void add_city_objects(void)
 {
@@ -605,6 +659,7 @@ void __cdecl buildframelist(void)
     add_objects();
     add_bullets();
     add_items();
+    add_parts();
     add_city_objects();
     add_fixtures();
     /* The effects come last: they take the room of the list that is left. */

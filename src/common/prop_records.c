@@ -33,7 +33,8 @@ static const ModKeyGroup groups[] = {
     MOD_PART(mod_part_door, PropRecord, door),
     MOD_PART(mod_part_look, PropRecord, look),
     MOD_PART(mod_part_event, PropRecord, look),
-    MOD_PART(mod_part_loop, PropRecord, loops),
+    MOD_PART(mod_part_loop_effect, PropRecord, loops),
+    MOD_PART(mod_part_states, PropRecord, states),
     MOD_PART(mod_part_container, PropRecord, container),
     MOD_PART(mod_part_sale, PropRecord, sale),
 };
@@ -99,7 +100,7 @@ static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
 
     if (mod_door_problem(&r->door, seen, why, why_size) || mod_container_problem(&r->container, seen, why, why_size) ||
         prompt_problem(r, seen, why, why_size) ||
-        !entity_look_check(&r->look, PROP_EVENTS, why, why_size) || !entity_loops_check(&r->loops, PROP_STATES, why, why_size))
+        !entity_look_check(&r->look, PROP_EVENTS, why, why_size) || !mod_states_check(&r->states, &r->look, &r->loops, PROP_STATES, why, why_size))
         return 0;
     if (r->is_static && r->door.used) {
         snprintf(why, why_size, "static: cannot be used with door.hinge");

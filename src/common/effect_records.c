@@ -10,6 +10,8 @@
 #define FIELD(f) offsetof(EffectRecord, f), sizeof(((EffectRecord *)0)->f)
 #define SIZE_MAX_M 1024
 #define FRAMES_MAX 64
+#define FACTOR_MAX 100      /* of rate_by and size_by */
+#define USUAL_DURATION 60   /* of a rate with no duration, in ticks */
 
 static const char *const shape_words[] = {"point", "box", "sphere", "disc", NULL};
 static const char *const facing_words[] = {"camera", "velocity", "surface", "up", NULL};
@@ -34,23 +36,16 @@ static int read_shape_size(void *field, const char *name, const char *part, cons
     return 1;
 }
 
-static int read_attach_point(void *field, const char *name, const char *part, const char *value, char *why, size_t why_size)
+static int read_factor_by(void *field, const char *name, const char *part, const char *value, char *why, size_t why_size)
 {
-    EffectPoint *point = field;
-
     (void)name;
-    (void)part;
-    (void)why;
-    (void)why_size;
-    memset(point, 0, sizeof *point);
-    if (strchr(value, ',') != NULL) {
-        point->has_place = 1;
-        return mod_read_vec3(value, MOD_UNIT_LENGTH, -SIZE_MAX_M, SIZE_MAX_M, point->place);
-    }
-    if (!mod_word_ok(value, sizeof point->name))
-        return 0;
-    strcpy(point->name, value);
-    return 1;
+    return mod_inputs_read(field, part, value, 0, FACTOR_MAX, why, why_size);
+}
+
+static int read_part_by(void *field, const char *name, const char *part, const char *value, char *why, size_t why_size)
+{
+    (void)name;
+    return mod_inputs_read(field, part, value, 0, 1, why, why_size);
 }
 
 /* The columns and the rows of a texture with more than one picture. */
@@ -87,7 +82,7 @@ static const ModKey own[] = {
     {"delay", MOD_KEY_RANGE, MOD_UNIT_TIME, FIELD(delay), .min = 0, .max = EFFECT_LIFETIME_MAX, .help = "The time before the start"},
     {"count", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(count), .min = 0, .max = EFFECT_COUNT_MAX, .standard = "1", .help = "How many start at the same time. With rate and no count it is 0"},
     {"rate", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(rate), .min = 0.01, .max = EFFECT_RATE_MAX, .help = "How many start in each second"},
-    {"duration", MOD_KEY_TIME, MOD_UNIT_TIME, FIELD(duration), .min = 1, .max = EFFECT_LIFETIME_MAX, .help = "How long the rate runs"},
+    {"duration", MOD_KEY_TIME, MOD_UNIT_TIME, FIELD(duration), .min = 1, .max = EFFECT_LIFETIME_MAX, .help = "How long the rate runs. With no key it is one second. In loop.<state> it runs until the state ends"},
     {"lifetime", MOD_KEY_RANGE, MOD_UNIT_TIME, FIELD(lifetime), .min = 1, .max = EFFECT_LIFETIME_MAX,
      .help = "How long each picture or piece stays. With no key a picture has 4 ticks, and a piece or a mark on a surface stays until the game needs its place"},
     {"scale", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(scale), .min = 0.01, .max = 100, .standard = "1", .help = "The size of the whole effect, with its sub_effects"},
@@ -95,8 +90,8 @@ static const ModKey own[] = {
      .help = "How fast the whole effect runs, with its sub_effects: 0.5 is slow motion, and 2 is two times as fast. A large explosion looks right when it is slow"},
     {"condition", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(condition), .read = condition_read_key, .expected = "a condition such as height<3m",
      .help = "The effect plays only when this is true. height is how far its place is over the ground, and the scale of the effect counts"},
-    {"attach_point", MOD_KEY_CUSTOM, MOD_UNIT_LENGTH, FIELD(attach_point), .read = read_attach_point,
-     .expected = "the name of a point, or three lengths: right, up, back", .help = "Where it starts: a point of the thing, or a place in its axes"},
+    {"attach_point", MOD_KEY_CUSTOM, MOD_UNIT_LENGTH, FIELD(attach_point), .read = look_place_read,
+     .expected = LOOK_PLACE_EXPECTED, .help = "Where it starts: a point of the thing, or a place in its axes"},
     {"shape", MOD_KEY_CHOICE, MOD_UNIT_NONE, FIELD(shape), .words = shape_words, .standard = "point", .help = "The form that the parts start in"},
     {"shape_size", MOD_KEY_CUSTOM, MOD_UNIT_LENGTH, FIELD(shape_size), .min = 0, .max = SIZE_MAX_M, .read = read_shape_size,
      .expected = "a length from 0m to 1024m, or three of them: width, height, length", .help = "The width, the height and the length of the shape"},
@@ -151,6 +146,13 @@ static const ModKey own[] = {
      .help = "The effect that each picture or piece leaves on its way. The rate of that effect says how often, and it is 20 with no key"},
     {"land_effect", MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(land_effect), .target = MOD_TARGET_EFFECT, .help = "The effect of a hit on the world"},
     {"end_effect", MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(end_effect), .target = MOD_TARGET_EFFECT, .help = "The effect at the end of the life"},
+    {"stop_effect", MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(stop_effect), .target = MOD_TARGET_EFFECT, .help = "In loop.<state>: the effect at the end of the state"},
+    {"rate_by_<input>", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(rate_by), .read = read_factor_by, .expected = MOD_PAIRS_EXPECTED,
+     .help = "A factor for the rate for each value of the input, such as more smoke from a fast engine"},
+    {"size_by_<input>", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(size_by), .read = read_factor_by, .expected = MOD_PAIRS_EXPECTED,
+     .help = "A factor for the size of a new picture or piece for each value of the input"},
+    {"alpha_by_<input>", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(alpha_by), .read = read_part_by, .expected = MOD_PAIRS_EXPECTED,
+     .help = "A factor for the alpha of a new picture or piece for each value of the input"},
 };
 
 static const ModKeyGroup groups[] = {MOD_OWN(own)};
@@ -163,7 +165,7 @@ typedef struct Needs {
 static int needs_ok(const ModSeen *seen, char *why, size_t why_size)
 {
     static const Needs needs[] = {
-        {"rate", "duration"}, {"duration", "rate"}, {"shape_size", "shape"}, {"frames", "texture"}, {"frame_rate", "frames"}, {"frame_blend", "frames"},
+        {"duration", "rate"}, {"shape_size", "shape"}, {"frames", "texture"}, {"frame_rate", "frames"}, {"frame_blend", "frames"},
         {"outline_color", "outline"}, {"shake_range", "shake"}, {"shake_duration", "shake"}, {"shake_frequency", "shake"}, {"shake_wave_speed", "shake"},
         {"light_color", "light"}, {"light_range", "light"}, {"vortex", "shape_size"},
     };
@@ -235,6 +237,8 @@ static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
     }
     if (!mod_seen(seen, "count") && e->rate > 0.0f)
         e->count = 0;
+    if (!mod_seen(seen, "duration") && e->rate > 0.0f)
+        e->duration = USUAL_DURATION;
     if (!mod_seen(seen, "facing"))
         e->facing = e->stretch > 0.0f ? EFFECT_FACE_VELOCITY : piece ? EFFECT_FACE_NONE : EFFECT_FACE_CAMERA;
     if (!mod_seen(seen, "gravity"))

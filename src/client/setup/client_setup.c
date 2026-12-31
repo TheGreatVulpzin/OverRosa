@@ -26,6 +26,7 @@
 #include "textures/small_models.h"
 #include "render/sprites.h"
 #include "render/effect_play.h"
+#include "render/thing_looks.h"
 #include "items.h"
 #include "setup/action_view.h"
 #include "setup/identifiers.h"
@@ -47,6 +48,7 @@
 #include "setup/game_packets.h"
 #include "setup/github_mark.h"
 #include "teams.h"
+#include "entity_states.h"
 
 #define g_modellist sr_data_modellist
 #define g_texturelist sr_data_texturelist
@@ -300,12 +302,14 @@ void __cdecl setupclient(void)
     effects_reload();
     map_places_reload();
     teams_reload();
+    entity_states_reload();
     actions_reload();
     action_view_install();
     shops_reload();
     locations_reload();
     placements_reload();
     sound_loops_reload();
+    thing_looks_reload();
     /* A server with mods can ask for those sounds and pictures by a game packet (slice S2). */
     game_packets_install();
 }

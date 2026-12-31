@@ -1,4 +1,4 @@
-/* The lights of the effects.
+/* The lights of the effects and of the things.
  *
  * The shaders of the world are files of the game and know only the sun. So a light goes over the finished picture of the world: the depth picture
  * gives the distance of each pixel, the distance gives the place, and the places of the pixels around it give the side that the surface shows.
@@ -16,16 +16,31 @@
 #include "gl_slots.h"
 #include "render/effect_parts.h"
 #include "render/programs.h"
+#include "render/thing_looks.h"
 #include "sr_runtime.h"
 #include "textures/opengl.h"
+#include "textures/prop_clips.h"
 #include "vectors.h"
 #define WORLD_VIEW_KEEP_NAMES
 #include "render/world_view.h"
 
-enum { ONE = 1, DST_COLOR = 0x0306, CULL_FACE = 0x0b44, UNIFORM_PIXEL = 0, UNIFORM_PLACE = 1, UNIFORM_COLOR = 2, UNIFORM_DEPTH = 8 };
+enum { ONE = 1, DST_COLOR = 0x0306, CULL_FACE = 0x0b44, UNIFORM_PIXEL = 0, UNIFORM_PLACE = 1, UNIFORM_COLOR = 2, UNIFORM_WAY = 3, UNIFORM_DEPTH = 8, FLARES_MAX = 256, FLARE_SIDES = 16 };
 
 #define ADDED_PART 0.1f /* how much of the light adds to the picture. The rest multiplies it */
 #define ALL_VIEW 12.0f  /* the half side of a square 1 unit before the eye that covers the whole view */
+
+#define BEAM_FULL 0.6f  /* the part of the angle of a beam with the full light. From there to the edge it gets weaker */
+#define FLARE_CORE 0.3f /* the part of a glow that is almost white */
+#define DEGREE 0.017453292f
+
+/* The glow of a lamp in this frame. */
+typedef struct Flare {
+    vec3 pos;
+    float color[3], alpha, size;
+} Flare;
+
+static Flare flares[FLARES_MAX];
+static int flare_count;
 
 EffectLight effect_lights[EFFECT_LIGHTS_MAX];
 int effect_light_count;
@@ -47,6 +62,7 @@ static const char fragment_source[] =
     "uniform vec2 ooresolution;\n"
     "uniform vec4 place;\n"
     "uniform vec4 light_color;\n"
+    "uniform vec4 way;\n"
     "varying vec3 viewvec;\n"
     "vec3 point(vec2 at,vec2 ray)\n"
     "  {\n"
@@ -90,14 +106,15 @@ static const char fragment_source[] =
     "  side_x=nearer(point(at+step_x,ray+across)-here,here-point(at-step_x,ray-across));\n"
     "  side_y=nearer(point(at+step_y,ray+upward)-here,here-point(at-step_y,ray-upward));\n"
     "  light=dot(normalize(cross(side_x,side_y)),normalize(to))*0.8+0.2;\n"
+    "  light=clamp(light,0.0,1.0)*clamp(dot(normalize(-to),way.xyz)-way.w,0.0,1.0);\n"
     "  far=1.0-far;\n"
-    "  gl_FragColor=vec4(light_color.rgb*clamp(light,0.0,1.0)*far*far,1.0);\n"
+    "  gl_FragColor=vec4(light_color.rgb*light*far*far,1.0);\n"
     "  }\n";
 
 void effect_light_setup_program(void)
 {
-    static const char *const names[] = {"ooresolution", "place", "light_color", "tex_depth"};
-    static const int places[] = {UNIFORM_PIXEL, UNIFORM_PLACE, UNIFORM_COLOR, UNIFORM_DEPTH};
+    static const char *const names[] = {"ooresolution", "place", "light_color", "way", "tex_depth"};
+    static const int places[] = {UNIFORM_PIXEL, UNIFORM_PLACE, UNIFORM_COLOR, UNIFORM_WAY, UNIFORM_DEPTH};
     ProgramObject *program = &cl_data_programs[PROGRAM_EFFECT_LIGHT];
     float pixel[2];
     int i;
@@ -108,7 +125,7 @@ void effect_light_setup_program(void)
     pixel[0] = (float)(1.0 / (float)cl_data_render_width);
     pixel[1] = (float)(1.0 / (float)cl_data_render_height);
     cl_glUseProgramObjectARB(program->program);
-    for (i = 0; i < 4; i++)
+    for (i = 0; i < (int)(sizeof places / sizeof places[0]); i++)
         program->uniforms[places[i]] = cl_glGetUniformLocationARB(program->program, names[i]);
     cl_glUniform2fvARB(program->uniforms[UNIFORM_PIXEL], 1, pixel);
     cl_glUniform1iARB(program->uniforms[UNIFORM_DEPTH], 0);
@@ -127,20 +144,97 @@ static void add_light(const EffectLight *light)
     effect_lights[i] = *light;
 }
 
-void effect_light_collect(void)
+/* Put a light at a place of the world in the list. "beam" is NULL for a light to all sides, or the direction of the beam. */
+static void shine_at(const vec3 *pos, const float color[3], float strength, float range, const vec3 *beam, float angle)
 {
     const vec3 *view = cl_data_audio_camera.rot;
-    int i, k;
+    EffectLight light = {0};
+    vec3 to;
+    int k;
 
-    effect_light_count = 0;
+    if (!(strength > 0.0f) || !(range > 0.0f))
+        return;
+    subtractvectors(&to, pos, &cl_data_audio_camera.pos);
+    for (k = 0; k < 3; k++) {
+        light.place[k] = dotproduct(&to, &view[k]);
+        light.color[k] = color[k] * strength;
+    }
+    /* The view looks along its -z axis. */
+    if (light.place[2] > range)
+        return;
+    light.place[3] = 1.0f / range;
+    light.color[3] = 1.0f;
+    /* The program takes clamp(dot(the way to the surface, way.xyz) - way.w, 0, 1). To all sides that is always 1. */
+    light.way[3] = -1.0f;
+    if (beam != NULL) {
+        const float edge = cosf(angle * 0.5f * DEGREE), factor = 1.0f / (cosf(angle * 0.5f * BEAM_FULL * DEGREE) - edge);
+
+        for (k = 0; k < 3; k++)
+            light.way[k] = dotproduct(beam, &view[k]) * factor;
+        light.way[3] = edge * factor;
+    }
+    light.weight = strength * range / (range + vectorlength(&to));
+    add_light(&light);
+}
+
+static void add_flare(const vec3 *pos, const ModLight *light, float strength, const vec3 *beam)
+{
+    Flare *f = &flares[flare_count];
+    vec3 to;
+    float far;
+
+    subtractvectors(&to, &cl_data_audio_camera.pos, pos);
+    far = vectorlength(&to);
+    if (far > 0.001f)
+        scalevector(&to, &to, 1.0f / far);
+    /* The lamp of a beam does not glow to the back. */
+    if (beam != NULL)
+        strength *= fmaxf(dotproduct(beam, &to), 0.0f);
+    if (!(light->flare_size > 0.0f) || !(strength > 0.0f) || flare_count == FLARES_MAX)
+        return;
+    flare_count++;
+    /* The lamp itself must not hide its glow. */
+    scaleaddvectors(&f->pos, pos, &to, fminf(light->flare_size * 0.5f, far * 0.5f));
+    memcpy(f->color, light->color, sizeof f->color);
+    f->alpha = fminf(strength, 1.0f);
+    f->size = light->flare_size;
+}
+
+static void collect_things(void)
+{
+    const double now = prop_clips_clock();
+    int i;
+
+    for (i = 0; i < thing_light_count; i++) {
+        const ThingLight *t = &thing_lights[i];
+        const ModLight *light = t->light;
+        const float strength = thing_light_strength(t, now);
+        vec3 pos, rot[3], way, beam = {light->direction[0], light->direction[1], light->direction[2]};
+
+        if (!(strength > 0.0f) || !effect_axes_of(sr_view_human, sr_view_item, sr_view_object, t->entity, t->index, &pos, rot))
+            continue;
+        way = effect_turned(rot, &t->point);
+        addvectors(&pos, &pos, &way);
+        if (light->cone_angle > 0.0f) {
+            beam = effect_turned(rot, &beam);
+            normalizevector(&beam, &beam);
+        }
+        shine_at(&pos, light->color, strength, light->range, light->cone_angle > 0.0f ? &beam : NULL, light->cone_angle);
+        add_flare(&pos, light, strength, light->cone_angle > 0.0f ? &beam : NULL);
+    }
+}
+
+void effect_light_collect(void)
+{
+    int i;
+
+    effect_light_count = flare_count = 0;
     memset(effect_lights, 0, sizeof effect_lights);
     for (i = 0; i < effect_part_count; i++) {
         const EffectPart *p = &effect_parts[i];
         const EffectRecord *e = effect_record(p->effect);
-        const float range = e->light_range * p->scale;
-        EffectLight light;
         vec3 pos, rot[3], to;
-        float strength, life;
+        float strength, life, color[3];
 
         if (e->light.count == 0)
             continue;
@@ -155,21 +249,10 @@ void effect_light_collect(void)
             to = effect_turned(rot, &p->pos);
             addvectors(&pos, &pos, &to);
         }
-        subtractvectors(&to, &pos, &cl_data_audio_camera.pos);
-        light.place[0] = dotproduct(&to, &view[0]);
-        light.place[1] = dotproduct(&to, &view[1]);
-        light.place[2] = dotproduct(&to, &view[2]);
-        /* The view looks along its -z axis. */
-        if (light.place[2] > range)
-            continue;
-        light.place[3] = 1.0f / range;
-        mod_colors_at(&e->light_color, life, light.color);
-        for (k = 0; k < 3; k++)
-            light.color[k] *= strength;
-        light.color[3] = 1.0f;
-        light.weight = strength * range / (range + vectorlength(&to));
-        add_light(&light);
+        mod_colors_at(&e->light_color, life, color);
+        shine_at(&pos, color, strength, e->light_range * p->scale, NULL, 0.0f);
     }
+    collect_things();
 }
 
 /* The square that holds the whole range of a light. From inside of the range it covers the view. */
@@ -230,9 +313,56 @@ void effect_light_draw(void)
                 color[k] = effect_lights[i].color[k] * (added ? ADDED_PART : 1.0f);
             cl_glUniform4fvARB(program->uniforms[UNIFORM_PLACE], 1, effect_lights[i].place);
             cl_glUniform4fvARB(program->uniforms[UNIFORM_COLOR], 1, color);
+            cl_glUniform4fvARB(program->uniforms[UNIFORM_WAY], 1, effect_lights[i].way);
             draw_square(&effect_lights[i]);
         }
     }
     cl_glUseProgramObjectARB(0);
     glEnable(GL_DEPTH_TEST);
+}
+
+/* A round glow that is strong in its middle, in three rings of colors. */
+static void draw_flare(const Flare *f)
+{
+    static const float ring[3] = {0.0f, FLARE_CORE, 1.0f}, part[3] = {1.0f, 0.45f, 0.0f}, white[3] = {0.85f, 0.25f, 0.0f};
+    const vec3 *view = cl_data_audio_camera.rot;
+    int r, i, k, c;
+
+    for (r = 0; r < 2; r++) {
+        glBegin(GL_QUADS);
+        for (i = 0; i < FLARE_SIDES; i++)
+            for (k = 0; k < 4; k++) {
+                const int out = r + (k == 1 || k == 2);
+                const float angle = (float)(i + (k >= 2)) * (6.2831853f / FLARE_SIDES), side = f->size * 0.5f * ring[out];
+                float color[4];
+                vec3 corner;
+
+                for (c = 0; c < 3; c++)
+                    color[c] = f->color[c] + (1.0f - f->color[c]) * white[out];
+                color[3] = f->alpha * part[out];
+                scaleaddvectors(&corner, &f->pos, &view[0], cosf(angle) * side);
+                scaleaddvectors(&corner, &corner, &view[1], sinf(angle) * side);
+                glColor4f(color[0], color[1], color[2], color[3]);
+                glVertex3fv(&corner.x);
+            }
+        glEnd();
+    }
+}
+
+void effect_light_draw_flares(void)
+{
+    int i;
+
+    if (flare_count == 0)
+        return;
+    glEnable(GL_BLEND);
+    glEnable(GL_DEPTH_TEST);
+    glDisable(CULL_FACE);
+    glDisable(GL_TEXTURE_2D);
+    glDepthMask(0);
+    glBlendFunc(GL_SRC_ALPHA, ONE);
+    for (i = 0; i < flare_count; i++)
+        draw_flare(&flares[i]);
+    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+    glEnable(GL_TEXTURE_2D);
 }

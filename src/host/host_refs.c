@@ -10,7 +10,11 @@
 #include "mod_condition.h"
 #include "mod_message.h"
 #include "mod_parts.h"
+#include "item_records.h"
+#include "mod_states.h"
+#include "prop_records.h"
 #include "shop_records.h"
+#include "vehicle_records.h"
 
 #ifdef _WIN32
 #define host_stricmp _stricmp
@@ -105,13 +109,28 @@ static void check_file(const Check *check, const char *key, const char *kind, co
 
 static const ModTable *table_of(const Check *check, ModTarget target);
 
+/* The places of a table. The things of the game that a patch changed can be after the last record. */
+static int places_of(const ModTable *table)
+{
+    return table->grows ? table->count : mod_type_places(table->type);
+}
+
 /* Say if a record of a kind has the name. */
 static int has_record(const Check *check, ModTarget target, const char *ref)
 {
-    const ModTable *table = table_of(check, target);
     char mod[MOD_NAME_SIZE], name[MOD_NAME_SIZE];
+    ModTarget of;
+    int t;
 
-    return table != NULL && mod_ref_split(ref, check->mod, mod, name, sizeof mod) && mod_table_find(table, mod, name) >= 0;
+    if (!mod_ref_split(ref, check->mod, mod, name, sizeof mod))
+        return 0;
+    for (t = 0; (of = mod_target_kind(target, t)) != MOD_TARGET_NONE; t++) {
+        const ModTable *table = table_of(check, of);
+
+        if (table != NULL && mod_table_find(table, mod, name) >= 0)
+            return 1;
+    }
+    return 0;
 }
 
 static void check_registry_file(const Check *check, const ModKey *key, const char *name)
@@ -129,7 +148,7 @@ static void check_registry_file(const Check *check, const ModKey *key, const cha
         check_file(check, key->name, kind, kind, name, models, 1);
     else if (key->target == MOD_TARGET_TEXTURE)
         check_file(check, key->name, kind, kind, name, textures, 2);
-    else if (key->target == MOD_TARGET_SOUND)
+    else if (key->target == MOD_TARGET_SOUND || key->target == MOD_TARGET_EFFECT)
         check_file(check, key->name, kind, kind, name, sounds, 2);
     else if (key->target == MOD_TARGET_BUILDING)
         check_file(check, key->name, kind, "data/building", name, buildings, 1);
@@ -200,6 +219,16 @@ static void check_name(const Check *check, const char *key, ModTarget target, co
     missing(check, key, kind, ref, &match, prefixed ? NULL : full);
 }
 
+/* The states, the lights and the parts of a record of an item, a vehicle or a prop. */
+static const ModStates *states_of(ModTarget kind, const char *record)
+{
+    if (kind == MOD_TARGET_ITEM)
+        return &((const ItemRecord *)(const void *)record)->states;
+    if (kind == MOD_TARGET_VEHICLE)
+        return &((const VehicleRecord *)(const void *)record)->states;
+    return &((const PropRecord *)(const void *)record)->states;
+}
+
 /* The effects of the events, or their actions. */
 static void check_look(const Check *check, const EntityLook *look, int action)
 {
@@ -213,6 +242,52 @@ static void check_look(const Check *check, const EntityLook *look, int action)
     }
 }
 
+/* Say if a record of a thing has the state. A game state needs no record. */
+static void check_state(const Check *check, const char *key, const char *name)
+{
+    static const ModTarget kinds[] = {MOD_TARGET_ITEM, MOD_TARGET_VEHICLE, MOD_TARGET_PROP};
+    const int number = entity_state_number(name);
+    MessageMatch match;
+    int k, i, s;
+
+    if (number < ENTITY_STATE_COUNT)
+        return;
+    message_match_start(&match, name);
+    for (k = 0; k < ENTITY_STATE_COUNT; k++)
+        if (((ITEM_STATES | PROP_STATES | VEHICLE_STATES) & STATE_BIT(k)) != 0)
+            message_match_add(&match, entity_state_name((EntityState)k));
+    for (k = 0; k < MOD_COUNT(kinds); k++) {
+        const ModTable *table = table_of(check, kinds[k]);
+
+        for (i = 0; table != NULL && i < places_of(table); i++) {
+            const char *entry = (const char *)table->entries + (size_t)i * table->entry_size;
+            const ModStates *states = states_of(kinds[k], entry + table->record_at);
+
+            if (entry[0] == 0)
+                continue;
+            if (mod_states_find(states, number) >= 0)
+                return;
+            for (s = 0; s < states->state_count; s++)
+                message_match_add(&match, states->states[s].name);
+        }
+    }
+    missing(check, key, "state", name, &match, "a key state.<name>");
+}
+
+/* The names of the statuses, the missions and the states in a condition. */
+static void check_condition(const Check *check, const char *key, const char *text)
+{
+    Condition condition;
+    int i;
+
+    condition_read(text, &condition, NULL, 0);
+    for (i = 0; i < condition.count; i++)
+        if (condition.terms[i].value == CONDITION_STATE)
+            check_state(check, key, condition.names + condition.terms[i].name);
+        else if (condition_has_name((ConditionValue)condition.terms[i].value))
+            check_name(check, key, condition.terms[i].value == CONDITION_STATUS ? MOD_TARGET_STATUS : MOD_TARGET_MISSION, condition.names + condition.terms[i].name);
+}
+
 /* The names in one value. "shown" is the key that a message shows. */
 static void check_value(const Check *check, const ModKey *key, const char *shown, ModTarget target, const char *field)
 {
@@ -220,6 +295,8 @@ static void check_value(const Check *check, const ModKey *key, const char *shown
     char ref[MOD_REF_SIZE];
 
     named.name = shown;
+    if (key->read == condition_read_key)
+        check_condition(check, shown, field);
     if (target == MOD_TARGET_NONE)
         return;
     if (key->kind == MOD_KEY_FILE)
@@ -256,18 +333,6 @@ static void check_changes(const Check *check, const ModKey *key, const ModChange
         if (changes->list[i].op == '=')
             check_value(check, row, family_key(key->name, strchr(row->name, '.') + 1, shown, sizeof shown), row->target, changes->list[i].value);
     }
-}
-
-/* The names of the statuses and of the missions in a condition. */
-static void check_condition(const Check *check, const char *key, const char *text)
-{
-    Condition condition;
-    int i;
-
-    condition_read(text, &condition, NULL, 0);
-    for (i = 0; i < condition.count; i++)
-        if (condition_has_name((ConditionValue)condition.terms[i].value))
-            check_name(check, key, condition.terms[i].value == CONDITION_STATUS ? MOD_TARGET_STATUS : MOD_TARGET_MISSION, condition.names + condition.terms[i].name);
 }
 
 /* ---- the shops ---- */
@@ -386,8 +451,6 @@ static void check_record(const Check *check, const ModType *type, const char *re
 
         if (key->read == entity_look_read_event || key->read == entity_look_read_action)
             check_look(check, (const EntityLook *)(const void *)field, key->read == entity_look_read_action);
-        else if (key->read == condition_read_key)
-            check_condition(check, key->name, field);
         else if (key->kind == MOD_KEY_CHANGE)
             check_changes(check, key, (const ModChanges *)(const void *)field);
         else if (key->list != NULL) {
@@ -401,6 +464,8 @@ static void check_record(const Check *check, const ModType *type, const char *re
         } else
             check_value(check, key, key->name, target, field);
     }
+    if (type == &mod_type_action && ((const ActionRecord *)(const void *)record)->kind == ACTION_SET_STATE)
+        check_state(check, "state", ((const ActionRecord *)(const void *)record)->state);
 }
 
 /* A chain of actions that never ends. The game stops it at the limit, and the author must know. */
@@ -412,6 +477,24 @@ static void check_chain(const Check *check, const ModTable *table, int place)
         return;
     snprintf(text, sizeof text, "%s: [%s] %s", check->mod, check->section, problem);
     warn(check->catalog, text);
+}
+
+/* The author must know about a light that flashes too fast for some players. The light stays as it is. */
+static void check_flashes(const Check *check, const ModStates *states)
+{
+    char text[HOST_ISSUE_SIZE];
+    int i;
+
+    for (i = 0; i < states->light_count; i++) {
+        const ModLight *light = &states->lights[i];
+        const float flashes = mod_light_flashes(light);
+
+        if (flashes <= LIGHT_FLASHES_SAFE)
+            continue;
+        snprintf(text, sizeof text, "%s: [%s] light.%s.pattern: %.3g flashes per second, more than %g can cause seizures", check->mod, check->section, light->name, flashes,
+                 LIGHT_FLASHES_SAFE);
+        warn(check->catalog, text);
+    }
 }
 
 /* Read the records of one type of all the mods. */
@@ -432,19 +515,23 @@ static int load(ModTable *table, const ModType *type, const ModBuildText *text)
 
 void host_refs_check(HostCatalog *catalog)
 {
+    static const ModTarget kinds[] = {MOD_TARGET_ITEM, MOD_TARGET_VEHICLE, MOD_TARGET_PROP};
     Check check = {0};
-    int i, t, good = catalog->records != NULL;
+    int i, k, t, good = catalog->records != NULL;
 
     check.catalog = catalog;
     for (t = 0; good && t < mod_type_count() && t < TYPES_MAX; t++)
         good = load(&check.tables[t], mod_type_at(t), &catalog->records->server);
     for (t = 0; good && t < mod_type_count() && t < TYPES_MAX; t++)
-        for (i = 0; i < (check.tables[t].grows ? check.tables[t].count : mod_type_places(check.tables[t].type)); i++) {
+        for (i = 0; i < places_of(&check.tables[t]); i++) {
             check.mod = (const char *)check.tables[t].entries + (size_t)i * check.tables[t].entry_size;
             check.section = check.mod + check.tables[t].record_at;
             if (check.mod[0] == 0)
                 continue;
             check_record(&check, check.tables[t].type, check.section);
+            for (k = 0; k < MOD_COUNT(kinds); k++)
+                if (table_of(&check, kinds[k]) == &check.tables[t])
+                    check_flashes(&check, states_of(kinds[k], check.section));
             if (check.tables[t].type == &mod_type_shop)
                 check_shop(&check, (const ShopRecord *)(const void *)check.section);
             if (check.tables[t].type == &mod_type_action)

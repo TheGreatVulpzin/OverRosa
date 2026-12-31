@@ -10,9 +10,12 @@
 #include "audio/sound_create.h"
 #include "audio/sound_mods.h"
 #include "client.h"
+#include "entity_states.h"
 #include "effect_mods.h"
 #include "input/keyboard.h"
 #include "item_mods.h"
+#include "vehicle_mods.h"
+#include "prop_mods.h"
 #include "random.h"
 #include "render/camera_shake.h"
 #include "sr_os.h"
@@ -81,6 +84,13 @@ typedef struct AppearanceEntry {
     Point point;
 } AppearanceEntry;
 
+/* What the server told about the states of a thing. */
+typedef struct StateEntry {
+    int used;
+    ToldStates states;
+    Point point;
+} StateEntry;
+
 typedef struct TagEntry {
     Timed time;
     uint32_t sequence;
@@ -132,6 +142,8 @@ static SceneStats stats;
 static AppearanceEntry appearances[LOOK_TABLE];
 static AppearanceEntry forced_appearances[LOOK_TABLE];
 static MarkerEntry markers[WIRE_MARKER_SLOTS];
+/* The states now, and the ones of a packet that came before the events of its point. */
+static StateEntry states_now[STATES_KINDS][WIRE_LOOK_INDEX_MAX], states_next[STATES_KINDS][WIRE_LOOK_INDEX_MAX];
 static TagEntry tags[WIRE_TAG_SLOTS];
 static TagShown tag_shown[WIRE_TAG_SLOTS];
 static SceneParticle particles[PARTICLE_TABLE];
@@ -220,6 +232,8 @@ void scene_clear_all(void)
 {
     memset(appearances, 0, sizeof appearances);
     stats.appearances_active = 0;
+    memset(states_now, 0, sizeof states_now);
+    memset(states_next, 0, sizeof states_next);
     memset(markers, 0, sizeof markers);
     status_view_clear();
     shop_menu_clear();
@@ -271,7 +285,7 @@ static void place_again(Point *point)
 
 void scene_round_started(void)
 {
-    int i;
+    int kind, i;
 
     effects_clear();
     events_read = (events_read | 0xffffu) + 1u;
@@ -280,6 +294,11 @@ void scene_round_started(void)
         place_again(&appearances[i].point);
     for (i = 0; i < WIRE_TAG_SLOTS; i++)
         place_again(&tags[i].point);
+    for (kind = 0; kind < STATES_KINDS; kind++)
+        for (i = 0; i < WIRE_LOOK_INDEX_MAX; i++) {
+            place_again(&states_now[kind][i].point);
+            place_again(&states_next[kind][i].point);
+        }
 }
 
 static Point point_of(const SceneStamp *stamp)
@@ -313,6 +332,42 @@ static Life life_of(int entity, int index, Point *point)
     return (int32_t)(point->at - now) > 0 ? LIFE_LATER : LIFE_NOW;
 }
 
+static int told_states(StatesOf kind, int index, ToldStates *out)
+{
+    const int entity = kind == STATES_ITEM ? WIRE_LOOK_ITEM : WIRE_LOOK_OBJECT;
+    StateEntry *at, *next;
+
+    if ((unsigned)index >= WIRE_LOOK_INDEX_MAX)
+        return 0;
+    at = &states_now[kind][index];
+    next = &states_next[kind][index];
+    if (next->used) {
+        const Life life = life_of(entity, index, &next->point);
+
+        if (life == LIFE_NOW)
+            *at = *next;
+        if (life != LIFE_LATER)
+            next->used = 0;
+    }
+    if (at->used && life_of(entity, index, &at->point) == LIFE_OVER)
+        at->used = 0;
+    *out = at->states;
+    return at->used;
+}
+
+void scene_entity_state(const WireEntityState *state, const SceneStamp *stamp)
+{
+    StateEntry *next = &states_next[state->entity == WIRE_LOOK_ITEM ? STATES_ITEM : STATES_OBJECT][state->index];
+
+    stats.entity_states++;
+    entity_states_set_told(told_states);
+    next->used = 1;
+    next->states.own = state->own;
+    next->states.game = ((state->game & WIRE_ENTITY_STATE_BRAKE) != 0 ? STATE_BIT(ENTITY_BRAKE) : 0) |
+                        ((state->game & WIRE_ENTITY_STATE_BROKEN) != 0 ? STATE_BIT(ENTITY_BROKEN) : 0);
+    next->point = point_of(stamp);
+}
+
 /* The points of an item type or of a vehicle type, or NULL. */
 static const EntityLook *entity_look_of(int entity, int index)
 {
@@ -320,6 +375,12 @@ static const EntityLook *entity_look_of(int entity, int index)
         const ItemCatalogEntry *entry = item_mods_entry(sr_data_item[index].type);
 
         return entry != NULL ? &entry->record.look : NULL;
+    }
+    if (entity == WIRE_LOOK_OBJECT) {
+        const VehicleCatalogEntry *vehicle = vehicle_mods_entry(sr_data_object[index].type);
+        const PropCatalogEntry *prop = prop_catalog_entry(prop_mods_catalog(), sr_data_object[index].type);
+
+        return vehicle != NULL ? &vehicle->record.look : prop != NULL ? &prop->record.look : NULL;
     }
     return NULL;
 }
@@ -399,7 +460,8 @@ void scene_effect(const WireEffect *effect, const SceneStamp *stamp)
     source.count = effect->count;
     source.scale = effect->scale;
     source.strength = 1.0f;
-    if (stamp->has_point)
+    /* An action of the own game has no packet, so no stamp. */
+    if (stamp != NULL && stamp->has_point)
         sound_mods_seed((unsigned)stamp->point.round << 16 | stamp->point.event);
     effect_play(number, &source);
     sound_mods_seed(0);
@@ -421,6 +483,8 @@ void scene_entity_changed(int entity, int index, int active)
     if (active)
         return;
     /* A server that gives no point: the state goes with the entity that the client sees go. */
+    if (entity != WIRE_LOOK_HUMAN && !states_now[entity == WIRE_LOOK_ITEM ? STATES_ITEM : STATES_OBJECT][index].point.known)
+        states_now[entity == WIRE_LOOK_ITEM ? STATES_ITEM : STATES_OBJECT][index].used = 0;
     for (i = 0; i < LOOK_TABLE; i++)
         if (!appearances[i].point.known && same_entity(&appearances[i], entity, index))
             appearances[i].used = 0;

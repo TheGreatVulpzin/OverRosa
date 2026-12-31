@@ -133,6 +133,8 @@ int main(int argc, char **argv)
     ROUND("team_base", WireTeam, wire_team_write, wire_team_read, {255, WIRE_TEAM_BASE, 1, {1600.0f, 1064.0f}, 0});
     ROUND("team_price", WireTeam, wire_team_write, wire_team_read, {8, WIRE_TEAM_PRICE, 1, {0.0f, 0.0f}, 70000});
     ROUND("team_clear", WireTeam, wire_team_write, wire_team_read, {8, WIRE_TEAM_PRICE, 0, {0.0f, 0.0f}, 0});
+    ROUND("entity_state", WireEntityState, wire_entity_state_write, wire_entity_state_read, {WIRE_LOOK_OBJECT, 258, 0x80000005u, WIRE_ENTITY_STATE_FLAGS});
+    ROUND("entity_state_off", WireEntityState, wire_entity_state_write, wire_entity_state_read, {WIRE_LOOK_ITEM, 4095, 0, 0});
     ROUND("mission", WireMission, wire_mission_write, wire_mission_read,
           {47, 258, 2, WIRE_MISSION_FLAGS, 3, 17, 70000, 1500, 600, 2, {{WIRE_OBJECTIVE_COMPLETE, 1, 1}, {0, 2, 300}}, "7th Street", "Base", "Go"});
     ROUND("mission_clear", WireMission, wire_mission_write, wire_mission_read, {63, WIRE_NO_MISSION});

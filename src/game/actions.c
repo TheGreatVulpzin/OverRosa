@@ -12,6 +12,7 @@
 #include "collide.h"
 #include "combat.h"
 #include "effect_mods.h"
+#include "entity_states.h"
 #include "events.h"
 #include "humans.h"
 #include "intersect.h"
@@ -585,6 +586,10 @@ static int thing_value(const Thing *t, ConditionValue value, int number, double 
 
         *out = height_over_level(&pos, HEIGHT_MOST);
         return t->kind != THING_PLAYER;
+    }
+    if (value == CONDITION_STATE) {
+        *out = (t->kind == THING_ITEM || t->kind == THING_OBJECT) && entity_state_is(t->kind == THING_ITEM ? STATES_ITEM : STATES_OBJECT, t->index, number);
+        return t->kind == THING_ITEM || t->kind == THING_OBJECT;
     }
     if (value == CONDITION_STATUS) {
         *out = t->kind == THING_HUMAN && human_has_status(t->index, number);
@@ -1532,6 +1537,28 @@ static int change_container(const ActionRecord *r, const Thing *t, int human)
     return r->kind == ACTION_OPEN ? item_container_open(t->index, now_on) : item_container_lock(t->index, now_on);
 }
 
+/* A player changes the things in the hands. */
+static int set_state(const ActionRecord *r, const Thing *t)
+{
+    const int number = entity_state_number(r->state);
+    int slot, changed = 0;
+
+    switch (t->kind) {
+    case THING_HUMAN:
+        for (slot = 0; slot < HANDS; slot++) {
+            const InventorySlot *hand = &sr_humans[t->index].inventory[slot];
+
+            /* An item for two hands is in both of them. */
+            if (hand->count > 0 && (slot == 0 || sr_humans[t->index].inventory[0].count == 0 || hand->items[0] != sr_humans[t->index].inventory[0].items[0]))
+                changed |= entity_state_set(STATES_ITEM, hand->items[0], number, r->value);
+        }
+        return changed;
+    case THING_ITEM: return entity_state_set(STATES_ITEM, t->index, number, r->value);
+    case THING_OBJECT: return entity_state_set(STATES_OBJECT, t->index, number, r->value);
+    default: return 0;
+    }
+}
+
 /* Move a human on foot to a free one of the places, with what it carries. It stands still there. */
 static int teleport(const Action *a, const Thing *t)
 {
@@ -1582,6 +1609,7 @@ static int apply(const Action *a, const Context *c, const Thing *t)
     case ACTION_DETACH: return detach(a, t);
     case ACTION_OPEN:
     case ACTION_LOCK: return change_container(&a->record, t, c->human);
+    case ACTION_SET_STATE: return set_state(&a->record, t);
     case ACTION_ADD_STATUS: return t->kind == THING_HUMAN && human_status_add(t->index, a->status, a->record.duration);
     case ACTION_REMOVE_STATUS: return t->kind == THING_HUMAN && human_status_remove(t->index, a->status);
     case ACTION_TELEPORT: return teleport(a, t);
@@ -1643,6 +1671,11 @@ int actions_show_team(int player, const WireTeam *team)
 int actions_show_mission(int player, const WireMission *mission)
 {
     return output == NULL || output->mission == NULL || output->mission(player, mission);
+}
+
+int actions_show_entity_state(int player, const WireEntityState *state)
+{
+    return output == NULL || output->entity_state == NULL || output->entity_state(player, state);
 }
 
 void actions_show_message(int player, const char *text)
@@ -2043,6 +2076,7 @@ void actions_item_created(int item)
     ItemWatch *watch = &items[item];
     const unsigned life = watch->life + 1;
 
+    entity_states_created(STATES_ITEM, item);
     memset(watch, 0, sizeof *watch);
     watch->life = life;
     watch->human = watch->slot = watch->owner = -1;
@@ -2051,6 +2085,7 @@ void actions_item_created(int item)
 
 void actions_object_created(int object)
 {
+    entity_states_created(STATES_OBJECT, object);
     objects[object].life++;
     objects[object].owner = objects[object].driver = -1;
     objects[object].engine = 0;

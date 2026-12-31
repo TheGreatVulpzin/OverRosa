@@ -62,7 +62,7 @@ static const ModKey placement_keys[] = {
 };
 #undef FIELD
 
-static const ModKeyGroup location_groups[] = {MOD_PART(mod_part_place, LocationRecord, place), MOD_OWN(location_keys), MOD_PART(mod_part_loop, LocationRecord, loops)};
+static const ModKeyGroup location_groups[] = {MOD_PART(mod_part_place, LocationRecord, place), MOD_OWN(location_keys), MOD_PART(mod_part_loop_effect, LocationRecord, loops)};
 static const ModKeyGroup spawn_point_groups[] = {MOD_PART(mod_part_place, SpawnPointRecord, place), MOD_OWN(spawn_point_keys)};
 static const ModKeyGroup placement_groups[] = {MOD_PART(mod_part_place, PlacementRecord, place), MOD_OWN(placement_keys)};
 

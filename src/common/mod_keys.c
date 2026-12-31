@@ -683,7 +683,9 @@ void mod_key_expected(const ModKey *key, char *out, size_t size)
         break;
     case MOD_KEY_FILE:
     case MOD_KEY_FILES:
-        used = (size_t)snprintf(out, size, "%s%s%s%s", (key->flags & MOD_KEY_RECORD) != 0 ? "a " : "", (key->flags & MOD_KEY_RECORD) != 0 ? what : "", (key->flags & MOD_KEY_RECORD) != 0 ? " name or " : "", MESSAGE_EXPECT_FILE);
+        if ((key->flags & MOD_KEY_RECORD) != 0)
+            used = (size_t)snprintf(out, size, "%s %s name or ", strchr("aeiou", what[0]) != NULL ? "an" : "a", what);
+        used += (size_t)snprintf(out + used, size - used, "%s", MESSAGE_EXPECT_FILE);
         if ((key->flags & MOD_KEY_GAME) != 0)
             used += (size_t)snprintf(out + used, size - used, " or %sname", MOD_GAME_PREFIX);
         if (key->kind == MOD_KEY_FILES)

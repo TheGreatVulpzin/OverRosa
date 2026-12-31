@@ -155,6 +155,24 @@ static const Row rows[] = {
     {"item", "<event>_action", THING, "", "use_action=heal\n"},
     {"item", "loop.<state>", THING, "", "loop.held=one\n"},
     {"item", "point.<name>", THING, "", "point.grip=0,0.1,0\n"},
+    {"item", "state.<name>", THING, "", "state.on=on\n"},
+    {"item", "light.<name>.attach_point", THING "light.a.color=1,1,1\n", "", "light.a.attach_point=1,2,3\n"},
+    {"item", "light.<name>.color", THING "light.a.range=5\n", "", "light.a.color=1,0,0\n"},
+    {"item", "light.<name>.condition", THING "state.on=on\nlight.a.color=1,1,1\n", "", "light.a.condition=state.on\n"},
+    {"item", "light.<name>.range", THING "light.a.color=1,1,1\n", "", "light.a.range=20\n"},
+    {"item", "light.<name>.brightness", THING "light.a.color=1,1,1\n", "", "light.a.brightness=2\n"},
+    {"item", "light.<name>.cone_angle", THING "light.a.color=1,1,1\n", "", "light.a.cone_angle=40\n"},
+    {"item", "light.<name>.direction", THING "light.a.color=1,1,1\n", "", "light.a.direction=1,0,0\n"},
+    {"item", "light.<name>.pattern", THING "light.a.color=1,1,1\n", "", "light.a.pattern=1,0\n"},
+    {"item", "light.<name>.flare_size", THING "light.a.color=1,1,1\n", "", "light.a.flare_size=1\n"},
+    {"item", "light.<name>.pattern_step", THING "light.a.pattern=1,0\n", "", "light.a.pattern_step=1s\n"},
+    {"item", "part.<name>.model", THING, "", "part.a.model=one\n"},
+    {"item", "part.<name>.texture", THING "part.a.model=one\n", "", "part.a.texture=one\n"},
+    {"item", "part.<name>.attach_point", THING "part.a.model=one\n", "", "part.a.attach_point=1,2,3\n"},
+    {"item", "part.<name>.condition", THING "state.on=on\npart.a.model=one\n", "", "part.a.condition=state.on\n"},
+    {"item", "part.<name>.rotation", THING "part.a.model=one\n", "", "part.a.rotation=90,0,0\n"},
+    {"item", "part.<name>.spin", THING "part.a.model=one\n", "", "part.a.spin=2\n"},
+    {"item", "part.<name>.spin_axis", THING "part.a.model=one\npart.a.spin=1\n", "", "part.a.spin_axis=1,0,0\n"},
     {"item", "price", THING, "", "price=9\n"},
     {"item", "shop", THING, "", "shop=toy_store\n"},
     {"bullet", "mass", "drag=0.004\ncaliber=0.008\nlength=0.03\n", "mass=0.01\n", "mass=9g\n"},
@@ -208,6 +226,25 @@ static const Row rows[] = {
     {"vehicle", "<event>_effect", CAR, "", "engine_start_effect=overrosa:smoke\n"},
     {"vehicle", "<event>_action", CAR, "", "engine_stop_action=boom\n"},
     {"vehicle", "loop.<state>", CAR, "", "loop.engine=none\n"},
+    {"vehicle", "point.<name>", CAR, "", "point.grip=0,0.1,0\n"},
+    {"vehicle", "state.<name>", CAR, "", "state.on=on\n"},
+    {"vehicle", "light.<name>.attach_point", CAR "light.a.color=1,1,1\n", "", "light.a.attach_point=1,2,3\n"},
+    {"vehicle", "light.<name>.color", CAR "light.a.range=5\n", "", "light.a.color=1,0,0\n"},
+    {"vehicle", "light.<name>.condition", CAR "state.on=on\nlight.a.color=1,1,1\n", "", "light.a.condition=state.on\n"},
+    {"vehicle", "light.<name>.range", CAR "light.a.color=1,1,1\n", "", "light.a.range=20\n"},
+    {"vehicle", "light.<name>.brightness", CAR "light.a.color=1,1,1\n", "", "light.a.brightness=2\n"},
+    {"vehicle", "light.<name>.cone_angle", CAR "light.a.color=1,1,1\n", "", "light.a.cone_angle=40\n"},
+    {"vehicle", "light.<name>.direction", CAR "light.a.color=1,1,1\n", "", "light.a.direction=1,0,0\n"},
+    {"vehicle", "light.<name>.pattern", CAR "light.a.color=1,1,1\n", "", "light.a.pattern=1,0\n"},
+    {"vehicle", "light.<name>.flare_size", CAR "light.a.color=1,1,1\n", "", "light.a.flare_size=1\n"},
+    {"vehicle", "light.<name>.pattern_step", CAR "light.a.pattern=1,0\n", "", "light.a.pattern_step=1s\n"},
+    {"vehicle", "part.<name>.model", CAR, "", "part.a.model=one\n"},
+    {"vehicle", "part.<name>.texture", CAR "part.a.model=one\n", "", "part.a.texture=one\n"},
+    {"vehicle", "part.<name>.attach_point", CAR "part.a.model=one\n", "", "part.a.attach_point=1,2,3\n"},
+    {"vehicle", "part.<name>.condition", CAR "state.on=on\npart.a.model=one\n", "", "part.a.condition=state.on\n"},
+    {"vehicle", "part.<name>.rotation", CAR "part.a.model=one\n", "", "part.a.rotation=90,0,0\n"},
+    {"vehicle", "part.<name>.spin", CAR "part.a.model=one\n", "", "part.a.spin=2\n"},
+    {"vehicle", "part.<name>.spin_axis", CAR "part.a.model=one\npart.a.spin=1\n", "", "part.a.spin_axis=1,0,0\n"},
     {"prop", "title", BOX, "", "title=Box\n"},
     {"prop", "mass", "size=1,1,1\n", "mass=20\n", "mass=50\n"},
     {"prop", "size", "mass=20\n", "size=1,1,1\n", "size=1,2,1\n"},
@@ -233,6 +270,24 @@ static const Row rows[] = {
     {"prop", "<event>_action", BOX, "", "damage_action=boom\n"},
     {"prop", "loop.<state>", BOX, "", "loop.always=one\n"},
     {"prop", "point.<name>", BOX, "", "point.grip=0,0.1,0\n"},
+    {"prop", "state.<name>", BOX, "", "state.on=on\n"},
+    {"prop", "light.<name>.attach_point", BOX "light.a.color=1,1,1\n", "", "light.a.attach_point=1,2,3\n"},
+    {"prop", "light.<name>.color", BOX "light.a.range=5\n", "", "light.a.color=1,0,0\n"},
+    {"prop", "light.<name>.condition", BOX "state.on=on\nlight.a.color=1,1,1\n", "", "light.a.condition=state.on\n"},
+    {"prop", "light.<name>.range", BOX "light.a.color=1,1,1\n", "", "light.a.range=20\n"},
+    {"prop", "light.<name>.brightness", BOX "light.a.color=1,1,1\n", "", "light.a.brightness=2\n"},
+    {"prop", "light.<name>.cone_angle", BOX "light.a.color=1,1,1\n", "", "light.a.cone_angle=40\n"},
+    {"prop", "light.<name>.direction", BOX "light.a.color=1,1,1\n", "", "light.a.direction=1,0,0\n"},
+    {"prop", "light.<name>.pattern", BOX "light.a.color=1,1,1\n", "", "light.a.pattern=1,0\n"},
+    {"prop", "light.<name>.flare_size", BOX "light.a.color=1,1,1\n", "", "light.a.flare_size=1\n"},
+    {"prop", "light.<name>.pattern_step", BOX "light.a.pattern=1,0\n", "", "light.a.pattern_step=1s\n"},
+    {"prop", "part.<name>.model", BOX, "", "part.a.model=one\n"},
+    {"prop", "part.<name>.texture", BOX "part.a.model=one\n", "", "part.a.texture=one\n"},
+    {"prop", "part.<name>.attach_point", BOX "part.a.model=one\n", "", "part.a.attach_point=1,2,3\n"},
+    {"prop", "part.<name>.condition", BOX "state.on=on\npart.a.model=one\n", "", "part.a.condition=state.on\n"},
+    {"prop", "part.<name>.rotation", BOX "part.a.model=one\n", "", "part.a.rotation=90,0,0\n"},
+    {"prop", "part.<name>.spin", BOX "part.a.model=one\n", "", "part.a.spin=2\n"},
+    {"prop", "part.<name>.spin_axis", BOX "part.a.model=one\npart.a.spin=1\n", "", "part.a.spin_axis=1,0,0\n"},
     {"prop", "container.slots", BOX, "", "container.slots=2\n"},
     {"prop", "container.accepts", CHEST, "", "container.accepts=overrosa:ak47\n"},
     {"prop", "container.rejects", CHEST, "", "container.rejects=overrosa:cash\n"},
@@ -312,6 +367,10 @@ static const Row rows[] = {
     {"effect", "sub_effects", PICTURE, "", "sub_effects=overrosa:casing\n"},
     {"effect", "land_effect", PIECE, "", "land_effect=overrosa:casing_land\n"},
     {"effect", "end_effect", PICTURE, "", "end_effect=overrosa:casing_land\n"},
+    {"effect", "stop_effect", PICTURE, "", "stop_effect=overrosa:casing\n"},
+    {"effect", "rate_by_<input>", PICTURE "rate=5\n", "", "rate_by_speed=0m/s:1, 10m/s:2\n"},
+    {"effect", "size_by_<input>", PICTURE, "", "size_by_rpm=0:1, 1000:2\n"},
+    {"effect", "alpha_by_<input>", PICTURE, "", "alpha_by_distance=0m:1, 50m:0\n"},
     {"action", "title", HEAL, "", "title=Heal\n"},
     {"action", "action", "amount=5\n", "action=heal\n", "action=money\n"},
     {"action", "target", HEAL, "", "target=other\n"},
@@ -366,6 +425,7 @@ static const Row rows[] = {
     {"action", "cancel_events", WAIT, "", "cancel_events=hurt, move\n"},
     {"action", "cancel_action", WAIT, "", "cancel_action=thing\n"},
     {"action", "cancel_effect", WAIT, "", "cancel_effect=overrosa:smoke\n"},
+    {"action", "state", "action=set_state\nvalue=on\n", "state=one\n", "state=two\n"},
     {"shop", "title", SHOP, "", "title=Corner\n"},
     {"shop", "location", "", "location=bar\n", "location=pub\n"},
     {"shop", "buy_list", "location=bar\n", "", "buy_list=overrosa:ak47\n"},
@@ -550,7 +610,7 @@ static void write_file(const char *path, const char *text)
 /* What one section makes of the game. */
 typedef struct Picture {
     size_t used;
-    unsigned char bytes[sizeof(ObjectType) + sizeof(BodyRecord) + sizeof(EffectRecord) + 4096];
+    unsigned char bytes[sizeof(ObjectType) + sizeof(BodyRecord) + sizeof(EffectRecord) + sizeof(ModStates) + 4096];
 } Picture;
 
 static void add(Picture *p, const void *bytes, size_t size)
@@ -816,6 +876,7 @@ static int take(Picture *p, const char *type, const char *common, const char *mo
             add_number(p, item_mods_entry(number)->record.keep_when_empty);
             add_action(p, &item_mods_entry(number)->record.look, "use");
             add_loops(p, &item_mods_entry(number)->record.loops);
+            add(p, &item_mods_entry(number)->record.states, sizeof(ModStates));
             add_number(p, mod_sale_in(&item_mods_entry(number)->record.sale, "toy_store"));
         }
     } else if (strcmp(type, "vehicle") == 0) {
@@ -831,7 +892,9 @@ static int take(Picture *p, const char *type, const char *common, const char *mo
             add_number(p, vehicle_mods_traffic_count());
             add_number(p, entity_look_event(&vehicle_mods_entry(number)->record.look, "engine_start") != NULL);
             add_action(p, &vehicle_mods_entry(number)->record.look, "engine_stop");
+            add_number(p, entity_look_point(&vehicle_mods_entry(number)->record.look, "grip") != NULL);
             add_loops(p, &vehicle_mods_entry(number)->record.loops);
+            add(p, &vehicle_mods_entry(number)->record.states, sizeof(ModStates));
             add_number(p, mod_sale_in(&vehicle_mods_catalog()->entries[0].record.sale, "toy_store"));
         }
     } else if (strcmp(type, "prop") == 0) {
@@ -856,6 +919,7 @@ static int take(Picture *p, const char *type, const char *common, const char *mo
             }
             add_action(p, &record->look, "damage");
             add_loops(p, &record->loops);
+            add(p, &record->states, sizeof record->states);
             add_number(p, entity_look_event(&record->look, "damage") != NULL);
             add_number(p, entity_look_point(&record->look, "grip") != NULL);
             add_number(p, mod_sale_in(&record->sale, "toy_store"));

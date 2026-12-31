@@ -63,6 +63,7 @@ size_t wire_core_size(int type)
     case WIRE_TYPE_SHOP: return WIRE_SHOP_SIZE;
     case WIRE_TYPE_TEAM: return WIRE_TEAM_SIZE;
     case WIRE_TYPE_MISSION: return WIRE_MISSION_SIZE;
+    case WIRE_TYPE_ENTITY_STATE: return WIRE_ENTITY_STATE_SIZE;
     case WIRE_TYPE_TEXT: return WIRE_TEXT_SIZE;
     case WIRE_TYPE_TAG_SHOW: return WIRE_TAG_SHOW_SIZE;
     case WIRE_TYPE_APPEARANCE: return WIRE_APPEARANCE_SIZE;
@@ -288,6 +289,10 @@ int wire_state_info(const uint8_t *packet, size_t length, WireStateKey *key, uns
     case WIRE_TYPE_TEAM:
         key->entity = packet[7];
         key->index = get16(packet + 5);
+        return 1;
+    case WIRE_TYPE_ENTITY_STATE:
+        key->entity = packet[5];
+        key->index = get16(packet + 6);
         return 1;
     case WIRE_TYPE_MISSION:
         key->index = packet[5];
@@ -1041,6 +1046,44 @@ int wire_team_read(const uint8_t *packet, size_t length, WireTeam *team)
     if (!team_ok(&read))
         return 0;
     *team = read;
+    return 1;
+}
+
+/* entity state: entity (1), index (2), own states (4), states of the game (1) */
+
+static int entity_state_ok(const WireEntityState *state)
+{
+    return (state->entity == WIRE_LOOK_ITEM || state->entity == WIRE_LOOK_OBJECT) && state->index < WIRE_LOOK_INDEX_MAX &&
+           (state->game & ~WIRE_ENTITY_STATE_FLAGS) == 0;
+}
+
+size_t wire_entity_state_write(uint8_t *out, size_t room, const WireEntityState *state)
+{
+    if (room < WIRE_ENTITY_STATE_SIZE || !entity_state_ok(state))
+        return 0;
+    put_header(out, WIRE_TYPE_ENTITY_STATE);
+    out[5] = state->entity;
+    put16(out + 6, state->index);
+    put32(out + 8, state->own);
+    out[12] = state->game;
+    return WIRE_ENTITY_STATE_SIZE;
+}
+
+int wire_entity_state_read(const uint8_t *packet, size_t length, WireEntityState *state)
+{
+    WireEntityState read;
+
+    memset(state, 0, sizeof *state);
+    if (!packet_is(packet, length, WIRE_TYPE_ENTITY_STATE, WIRE_ENTITY_STATE_SIZE))
+        return 0;
+    memset(&read, 0, sizeof read);
+    read.entity = packet[5];
+    read.index = get16(packet + 6);
+    read.own = get32(packet + 8);
+    read.game = packet[12];
+    if (!entity_state_ok(&read))
+        return 0;
+    *state = read;
     return 1;
 }
 

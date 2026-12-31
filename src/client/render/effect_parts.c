@@ -240,6 +240,8 @@ void effect_part_start(int effect, const EffectSource *source, const vec3 *point
     p.entity = e->follow ? source->entity : 0;
     p.index = source->index;
     p.scale = source->scale > 0.0f ? source->scale : 1.0f;
+    p.size_by = source->size_by > 0.0f ? source->size_by : 1.0f;
+    p.alpha_by = source->alpha_by > 0.0f ? source->alpha_by : 1.0f;
     p.time_scale = source->time_scale > 0.0f ? source->time_scale : 1.0f;
     /* A very fast effect still shows for one tick. */
     if (life == 0 && e->lifetime.high > 0.0f)

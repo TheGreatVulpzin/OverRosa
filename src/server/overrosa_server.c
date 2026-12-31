@@ -32,6 +32,7 @@
 #include "server.h"
 #include "vectors.h"
 #include "teams.h"
+#include "entity_states.h"
 
 #define MODS_FOLDER "overrosa\\mods"
 #define MOTD_FILE "overrosa\\motd.txt"
@@ -595,6 +596,24 @@ static int show_team(int player, const WireTeam *team)
     return length > 0;
 }
 
+static int show_entity_state(int player, const WireEntityState *state)
+{
+    const HostEntityState shown = {state->entity, state->index, state->own, state->game};
+    uint8_t packet[WIRE_GAME_PACKET_MAX];
+    HostAddress peer;
+    size_t length;
+
+    if (!player_address(player, &peer))
+        return 0;
+    lock_module(NULL);
+    host_set_game_point(g_host, (unsigned)sr_game.round_number, (unsigned)sr_numofevents);
+    length = host_set_entity_state(g_host, &peer, &shown, GetTickCount64(), packet);
+    if (length > 0)
+        send_to(g_socket, &peer, packet, length);
+    unlock_module(NULL);
+    return length > 0;
+}
+
 static int show_mission(int player, const WireMission *mission)
 {
     uint8_t packet[WIRE_GAME_PACKET_MAX];
@@ -900,7 +919,7 @@ void overrosa_server_prepare_world(void)
                body_mods_record() != NULL ? body_mods_record()->model : "the one of the game");
     effect_mods_reload();
     {
-        static const ActionOutput output = {show_effect, show_message, show_progress, show_status, show_shop, show_team, show_mission, has_records, warn_action};
+        static const ActionOutput output = {show_effect, show_message, show_progress, show_status, show_shop, show_team, show_mission, show_entity_state, has_records, warn_action};
 
         actions_set_output(&output);
     }
@@ -908,6 +927,7 @@ void overrosa_server_prepare_world(void)
     i = teams_reload();
     if (i > 0)
         sv_log("OverRosa: the mods add %d teams.", i);
+    entity_states_reload();
     i = actions_reload();
     if (i > 0)
         sv_log("OverRosa: the mods add %d actions.", i);

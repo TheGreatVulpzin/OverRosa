@@ -7,6 +7,7 @@
 #include "mod_mounts.h"
 #include "mod_parts.h"
 #include "mod_records.h"
+#include "mod_states.h"
 
 #define ITEM_FITS_MAX 16
 #define ITEM_FITS_SIZE 512
@@ -38,6 +39,7 @@ typedef struct ItemRecord {
     /* The game reads the points grip (the right hand holds it) and muzzle (the end of the barrel). The events are in docs/mod-keys.md (section 5). */
     EntityLook look;
     LookLoops loops;
+    ModStates states;
     ModSale sale;
 } ItemRecord;
 

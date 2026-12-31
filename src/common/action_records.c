@@ -12,7 +12,7 @@
 static const char *const kind_words[] = {"heal", "damage", "blast", "give", "take", "money", "spawn", "remove", "launch", "wait", "message", "refill",
                                          "attach", "detach", "open", "lock", "add_status", "remove_status", "teleport",
                                          "start_mission", "complete_mission", "fail_mission", "cancel_mission", "complete_objective", "add_mission_progress",
-                                         "show_objective", NULL};
+                                         "show_objective", "set_state", NULL};
 static const char *const value_words[] = {"on", "off", "toggle", NULL};
 static const char *const target_words[] = {"user", "self", "other", "aim", "owner", "owned", "nearby", "team", "all", NULL};
 static const char *const cancel_words[] = {"use", "use_release", "use2", "use2_release", "fire", "load", "unload", "pickup", "drop",
@@ -24,7 +24,7 @@ typedef char cancel_words_match_events[sizeof cancel_words / sizeof cancel_words
 #define DAMAGE(key, field, text) \
     {key, MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(field), .min = 0, .max = 10000, .flags = MOD_KEY_PLAY | MOD_KEY_SERVER, .help = text}
 
-/* The name of a mount or of an objective. */
+/* The name of a mount, of an objective or of a state. */
 static int read_word(void *field, const char *name, const char *part, const char *value, char *why, size_t why_size)
 {
     (void)name;
@@ -91,7 +91,9 @@ static const ModKey own[] = {
     {"mount", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(mount), .read = read_word, .expected = "the name of a mount, such as sight", .flags = MOD_KEY_SERVER,
      .help = "The mount of the item that takes the piece or gives it back"},
     {"value", MOD_KEY_CHOICE, MOD_UNIT_NONE, FIELD(value), .words = value_words, .standard = "on", .flags = MOD_KEY_SERVER,
-     .help = "Opens or locks the door or the container (on), closes or unlocks it (off), or changes it (toggle)"},
+     .help = "Opens or locks the door or the container or starts the state (on), closes, unlocks or ends it (off), or changes it (toggle)"},
+    {"state", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(state), .read = read_word, .expected = "the name of a state of a mod, such as siren", .flags = MOD_KEY_SERVER,
+     .help = "The state of the target that it changes (state.<name>)"},
     {"status", MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(status), .target = MOD_TARGET_STATUS, .flags = MOD_KEY_SERVER, .help = "The status that it gives to a player or takes away"},
     {"duration", MOD_KEY_TIME, MOD_UNIT_TIME, FIELD(duration), .min = 1, .max = STATUS_TIME_MAX, .flags = MOD_KEY_SERVER, .help = "How long the status stays, in place of the duration of the status"},
     {"location", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(location), .read = map_location_read_key, .flags = MOD_KEY_SERVER, .expected = MAP_LOCATION_EXPECTED,
@@ -150,7 +152,8 @@ static const struct {
     {"glass_range", BIT(ACTION_BLAST)},
     {"entity", MAKES | BIT(ACTION_REMOVE) | BIT(ACTION_ATTACH)},
     {"mount", BIT(ACTION_ATTACH) | BIT(ACTION_DETACH)},
-    {"value", BIT(ACTION_OPEN) | BIT(ACTION_LOCK)},
+    {"value", BIT(ACTION_OPEN) | BIT(ACTION_LOCK) | BIT(ACTION_SET_STATE)},
+    {"state", BIT(ACTION_SET_STATE)},
     {"count", MAKES},
     {"status", BIT(ACTION_ADD_STATUS) | BIT(ACTION_REMOVE_STATUS)},
     {"duration", BIT(ACTION_ADD_STATUS)},
@@ -180,7 +183,8 @@ static int usual_target(int kind)
     case ACTION_REFILL:
     case ACTION_DETACH:
     case ACTION_OPEN:
-    case ACTION_LOCK: return ACTION_TO_SELF;
+    case ACTION_LOCK:
+    case ACTION_SET_STATE: return ACTION_TO_SELF;
     default: return ACTION_TO_USER;
     }
 }
@@ -215,6 +219,7 @@ static const char *missing_key(const ActionRecord *r, const ModSeen *seen)
     case ACTION_ADD_MISSION_PROGRESS: return r->mission[0] == 0 ? "mission" : NULL;
     case ACTION_SHOW_OBJECTIVE: return r->mission[0] == 0 ? "mission" : r->objective[0] == 0 ? "objective" : NULL;
     case ACTION_MESSAGE: return r->message[0] == 0 ? "message" : NULL;
+    case ACTION_SET_STATE: return r->state[0] == 0 ? "state" : NULL;
     default: return NULL;
     }
 }
@@ -251,6 +256,10 @@ static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
     }
     if (r->amount < 0 && r->kind != ACTION_MONEY && r->kind != ACTION_ADD_MISSION_PROGRESS) {
         snprintf(why, why_size, "amount: must be above 0 with action=%s", kind_words[r->kind]);
+        return 0;
+    }
+    if (r->state[0] != 0 && entity_state_number(r->state) < ENTITY_STATE_COUNT) {
+        message_value(why, why_size, "state", r->state, "a state of a mod (state.<name>). The game sets this one");
         return 0;
     }
     /* A slower wave keeps its place in the list of the waves for minutes. */

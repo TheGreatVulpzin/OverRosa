@@ -412,6 +412,17 @@ typedef struct HostTeam {
 
 size_t host_set_team(Host *host, const HostAddress *to, const HostTeam *team, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX]);
 
+/* The states of an item or an object that a client cannot see (WireEntityState). Each packet has all the states of the thing. Give the point of the game
+ * (host_set_game_point) before it, so a client does not take it for the next thing with the same index. */
+typedef struct HostEntityState {
+    int entity;    /* WIRE_LOOK_ITEM or WIRE_LOOK_OBJECT */
+    int index;
+    uint32_t own;  /* one bit for each key state.<name> of the record, in its order */
+    unsigned game; /* a mix of WireEntityStateFlag */
+} HostEntityState;
+
+size_t host_set_entity_state(Host *host, const HostAddress *to, const HostEntityState *state, uint64_t now_ms, uint8_t out[WIRE_GAME_PACKET_MAX]);
+
 /* A mission of a player in one of WIRE_MISSION_SLOTS slots (WireMission). The fields are the ones of the packet. "mission" WIRE_NO_MISSION with no other
  * field takes the mission away. */
 typedef struct WireMission HostMission;

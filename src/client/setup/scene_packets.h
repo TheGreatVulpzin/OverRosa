@@ -27,6 +27,8 @@ void scene_status(const WireStatus *status);
 void scene_shop(const WireShop *shop);
 void scene_team(const WireTeam *team);
 void scene_mission(const WireMission *mission);
+/* The states of an item or an object that the client cannot see. entity_states.c asks for them. */
+void scene_entity_state(const WireEntityState *state, const SceneStamp *stamp);
 void scene_tag(const WireTag *tag, const SceneStamp *stamp);
 /* A show changes only the slots that have no newer show, so a late packet changes nothing. A tag that is older than the show keeps the show. */
 void scene_tag_show(const WireTagShow *show, const SceneStamp *stamp);
@@ -86,6 +88,7 @@ typedef struct SceneStats {
     uint32_t shops;
     uint32_t teams;
     uint32_t missions;
+    uint32_t entity_states;
     uint32_t tags;
     uint32_t tag_shows;
     uint32_t appearances;

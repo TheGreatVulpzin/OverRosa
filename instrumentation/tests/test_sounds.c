@@ -15,6 +15,7 @@
 #include "client.h"
 #include "combat_records.h"
 #include "effect_mods.h"
+#include "entity_states.h"
 #include "item_containers.h"
 #include "item_mods.h"
 #include "map_places.h"
@@ -150,6 +151,7 @@ static PropCatalog props;
 static LocationRecord bar;
 static MapPlace bar_place;
 static int own_status, box_open;
+static uint32_t own_states;
 static UiCatalog ui;
 static double clock_now;
 static MissionRecord heist;
@@ -174,10 +176,16 @@ int map_places_of_location(MapPlaceList *list, int number) { list->count = 1; li
 void map_places_free(MapPlaceList *list) { list->count = 0; }
 int map_place_has(const MapPlace *place, const vec3 *pos) { return vectordistance(&place->pos, pos) <= place->radius; }
 int prop_is(int type) { return type >= CONTENT_PROP_TYPES_BASE; }
-int prop_is_open(int object) { return object < 0; }
-int prop_is_locked(int object) { return object < 0; }
-int item_container_is_open(const Item *it) { return it->type == 5 && box_open; }
-int item_container_is_locked(int item) { return item < 0; }
+/* The states of the things in the test: a car has an engine and tires, an item is in a hand or not, and the item type 5 is a box. */
+unsigned entity_states_game(StatesOf kind, int index)
+{
+    if (kind == STATES_OBJECT)
+        return STATE_BIT(ENTITY_ALWAYS) | (sr_objects[index].rpm_net > 0 ? STATE_BIT(ENTITY_ENGINE) : 0) |
+               (vehicle_slip(&sr_objects[index]) > 0.125f ? STATE_BIT(ENTITY_SKID) : 0);
+    return STATE_BIT(ENTITY_ALWAYS) | (sr_items[index].parent_human != -1 && sr_items[index].parent_slot < 2 ? STATE_BIT(ENTITY_HELD) : 0) |
+           (sr_items[index].type == 5 && box_open ? STATE_BIT(ENTITY_OPEN) : 0);
+}
+uint32_t entity_states_own(StatesOf kind, int index) { return kind == STATES_OBJECT && index == 0 ? own_states : 0; }
 int status_view_slot(int slot) { return slot == 7 ? own_status : STATUS_NONE; }
 float vehicle_slip(const Object *object) { return object->wheels[0].slip; }
 void vehicle_sound_place(const Object *object, int is_engine, vec3 *place) { (void)is_engine; *place = object->pos; }
