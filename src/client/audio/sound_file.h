@@ -10,6 +10,7 @@
 typedef struct SoundInfo {
     int channels, rate;
     float seconds;
+    float loop_start, loop_end; /* the part that repeats, in seconds */
     int streams; /* 1: the file plays in parts (sound_stream.c) and has no buffer: it is long, or it has a loop inside */
     MediaOgg ogg;
 } SoundInfo;

@@ -12,6 +12,10 @@ void sound_stream_stop(unsigned source);
 /* Say if a source has a stream that did not come to its end. */
 int sound_stream_plays(unsigned source);
 
+/* The seconds that the stream of a source played, with the ones before its start (sound_stream_start). They do not start again with the file.
+ * -1: the source has no stream. */
+float sound_stream_seconds(unsigned source);
+
 /* Read the next part of each stream. Call it for each frame. */
 void sound_stream_frame(void);
 

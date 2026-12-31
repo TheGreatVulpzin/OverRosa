@@ -10,6 +10,7 @@
 #ifndef SR_MISSION_RECORDS_H
 #define SR_MISSION_RECORDS_H
 
+#include "entity_look.h"
 #include "map_place.h"
 #include "mod_condition.h"
 #include "mod_records.h"
@@ -85,6 +86,7 @@ typedef struct MissionRecord {
     int role_count, step_count;
     MissionRole roles[MISSION_ROLES_MAX];
     MissionStep steps[MISSION_OBJECTIVES_MAX];
+    LookLoops loops; /* MISSION_STATES */
 } MissionRecord;
 
 /* The objectives of a mission: the one of the keys "objective", "goal" and "complete_condition" comes first, when the record has one of them, and then

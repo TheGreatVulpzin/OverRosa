@@ -318,6 +318,12 @@ int ogg_decode_has_loop(const OggDecoder *d)
     return d->loop_start > 0 || d->loop_end < d->ogg.frames;
 }
 
+void ogg_decode_loop(const OggDecoder *d, int64_t *start, int64_t *end)
+{
+    *start = d->loop_start;
+    *end = d->loop_end;
+}
+
 size_t ogg_decode_memory(const OggDecoder *d)
 {
     return d->memory.most;

@@ -225,13 +225,17 @@ static void play_voice(int index, const vec3 *velocity)
 static float listener_gain(float fade)
 {
     const float before = sound_shares.rest;
-    float sounds = (float)((double)((float)sr_data_option.soundvolume * fade) / AUDIO_VOLUME_MAX), music, all;
+    float sounds = (float)((double)((float)sr_data_option.soundvolume * fade) / AUDIO_VOLUME_MAX), music, all, ui;
     int i;
 
     sounds = (float)(sounds * sounds);
     music = (float)sr_data_option.musicvolume / (float)AUDIO_VOLUME_MAX;
     music *= music;
+    ui = (float)sr_data_option.soundvolume / (float)AUDIO_VOLUME_MAX;
+    ui *= ui;
     all = sound_mods_has_music() && music > sounds ? music : sounds;
+    all = sound_mods_has_ui() && ui > all ? ui : all;
+    sound_shares.ui = all > 0.0f ? ui / all : 0.0f;
     sound_shares.rest = all > 0.0f ? sounds / all : 1.0f;
     sound_shares.music = all > 0.0f ? music / all : 0.0f;
     sound_shares.world_music = sound_shares.music * fade;

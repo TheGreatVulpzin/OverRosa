@@ -14,6 +14,7 @@
 #include "assets.h"
 #include "blast_glass.h"
 #include "bullets.h"
+#include "combat.h"
 #include "effect_mods.h"
 #include "gun_rules.h"
 #include "humans.h"
@@ -1032,6 +1033,65 @@ static void test_engine(void)
     check("a vehicle that goes away has no event", messages == 0);
 }
 
+/* The number of the condition "combat", for the user of an action. */
+static int is_fight(const char *text, int human)
+{
+    Condition condition;
+
+    return condition_read(text, &condition, NULL, 0) && actions_condition_true(&condition, human, -1, -1);
+}
+
+static void test_combat(void)
+{
+    const vec3 far_away = {200.0f, 5.0f, 10.0f}, along = {1.0f, 0.0f, 0.0f}, away = {0.0f, 0.0f, 1.0f};
+    float before;
+    int i;
+
+    load("[bomb]\ntype=bullet\nmass=0.01\ndrag=0.004\ncaliber=0.008\nlength=0.03\nlifetime=8\nhit_action=boom\n"
+         "[boom]\ntype=action\naction=blast\nradius=4\ndamage=30\n[rules]\ntype=combat\nduration=2s\n");
+    scene(-1);
+    place_human(1, 14.0f);
+    check("nobody is in a fight", is_fight("!combat, !spectator", 0) && !is_fight("combat", 0));
+    combat_hurt(-1, 0, 40, COMBAT_BULLET);
+    combat_hurt(0, 0, 40, COMBAT_BULLET);
+    check("a wound from nobody or from the own hand starts none", !is_fight("combat", 0));
+    combat_hurt(0, 1, 40, COMBAT_BULLET);
+    check("a hit counts for both", is_fight("combat>=40, combat<=40", 0) && is_fight("combat>=40", 1));
+    for (i = 0; i < 60; i++)
+        combat_tick();
+    check("and falls", is_fight("combat>=19, combat<=21", 0));
+    for (i = 0; i < 60; i++)
+        combat_tick();
+    check("until the fight ends", is_fight("!combat", 0) && is_fight("!combat", 1));
+    combat_shot(0, &far_away, &along);
+    check("a shot that nobody hears", combat_level(1) == 0.0f);
+    combat_shot(0, &sr_humans[0].pos, &away);
+    before = combat_level(1);
+    check("a near shot counts for the others only", before > 0.0f && combat_level(0) == 0.0f);
+    combat_reload();
+    combat_shot(0, &sr_humans[0].pos, &along);
+    check("and more when the bullet goes past", combat_level(1) > before);
+    combat_reload();
+    {
+        const vec3 start = {13.0f, 5.0f, 10.0f}, speed = {0.1f, 0.0f, 0.0f}, wall = {13.5f, 5.0f, 10.0f}, normal = {-1.0f, 0.0f, 0.0f};
+
+        createbullet(CONTENT_BULLET_TYPES_BASE, &start, &speed, 0);
+        actions_bullet_hit(0, EVENT_HIT_WALL, -1, PART_COUNT, &wall, &normal);
+    }
+    check("a blast of a player", sr_humans[1].health < 100 && combat_level(1) >= 10.0f && combat_level(0) > 0.0f);
+    sr_game.state = 2;
+    sr_game.gametype = 3;
+    sr_game.timer = 45 * 60;
+    check("the time of the round", is_fight("round_time<1min, round_time>=45s", 0) && !is_fight("hour>0", 0));
+    sr_game.gametype = 4;
+    sr_data_game_world.clock = 17 * 216000 + 108000;
+    check("the hour of the world", is_fight("hour>=17.5, hour<18", 0) && !is_fight("round_time<1min", 0));
+    sr_game.state = sr_game.gametype = 0;
+    sr_humans[0].health = 0;
+    check("a dead player only watches", is_fight("spectator", 0));
+    sr_humans[0].health = 100;
+}
+
 int main(void)
 {
     static const ActionOutput output = {show_effect, show_message, show_progress, show_status, NULL, NULL, NULL, NULL, take_warning};
@@ -1069,6 +1129,7 @@ int main(void)
     test_status_death();
     test_status_round();
     test_engine();
+    test_combat();
     printf("%d failures\n", failures);
     return failures != 0;
 }

@@ -156,7 +156,7 @@ static const ModKey own[] = {
      .help = "The row of the objective while it does not show, such as ???. With no key there is no row"},
 };
 
-static const ModKeyGroup groups[] = {MOD_OWN(own)};
+static const ModKeyGroup groups[] = {MOD_OWN(own), MOD_PART(mod_part_loop, MissionRecord, loops)};
 
 /* What the keys of an objective need, or NULL. */
 static const char *missing_key(const MissionRecord *r)
@@ -254,6 +254,8 @@ static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
     const char *needed = missing_key(r);
     int i, holders = 0;
 
+    if (!entity_loops_check(&r->loops, MISSION_STATES, why, why_size))
+        return 0;
     if (needed != NULL) {
         if (needed[0] == 'd' && r->objective == MISSION_DELIVER)
             snprintf(why, why_size, "missing key, scope=%s requires destination", scope_words[r->scope]);

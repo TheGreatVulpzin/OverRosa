@@ -30,6 +30,8 @@ int ogg_decode_read(OggDecoder *d, int16_t *out, int frames, int looping);
 
 /* Say if the file names a part that repeats, with the tags LOOPSTART, LOOPEND and LOOPLENGTH. */
 int ogg_decode_has_loop(const OggDecoder *d);
+/* That part, in samples. With no tag it is the whole file. */
+void ogg_decode_loop(const OggDecoder *d, int64_t *start, int64_t *end);
 
 /* The most memory that the decoder had at one time, for the tests. */
 size_t ogg_decode_memory(const OggDecoder *d);

@@ -15,6 +15,7 @@
 
 #include "attachments.h"
 #include "bullets.h"
+#include "combat.h"
 #include "game_records.h"
 #include "gun_rules.h"
 #include "item_containers.h"
@@ -234,6 +235,7 @@ int item_mods_reload(void)
     /* The condition of a container can name a status or a mission. */
     statuses_reload();
     mission_mods_reload();
+    combat_reload();
     text = mod_files_records(&length);
     load_bullets(text, length);
     item_catalog_build(&catalog, text, length);

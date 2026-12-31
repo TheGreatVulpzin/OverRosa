@@ -4,11 +4,13 @@
  * Packed event words carry indices, flags and signed values.
  */
 #include "setup/events.h"
+#include "setup/combat_view.h"
 #include "setup/messages.h"
 #include "setup/newspaper_line.h"
 #include "setup/scene_packets.h"
 #include "setup/shot_tracks.h"
 #include "audio/sound_create.h"
+#include "audio/sound_mods.h"
 #include "render/effect_play.h"
 #include "render/sprites.h"
 #include "render/sprite_pool.h"
@@ -148,13 +150,15 @@ static void event_shot(const Event *event)
         item_point(&start, item, &gun.muzzle);
     if (!sr_server)
         createbullet(bullet, &start, &event->vec, 0);
-    shot_tracks_add(item->type, bullet, &start, &event->vec, event->tick);
+    shot_tracks_add(item->type, bullet, item->parent_human, &start, &event->vec, event->tick);
     /* A shot with many bullets has one event for each of them, and only one sound, one flash and one casing. */
     first = event->attach_type != last_item || event->tick != last_tick;
     last_item = event->attach_type;
     last_tick = event->tick;
     if (!first)
         return;
+    if (sound_is_recent(event))
+        combat_view_shot(event->attach_type, &start, &event->vec);
     if (gun.rules.view_recoil > 0.0f && sound_is_recent(event))
         view_recoil(item, gun.rules.view_recoil);
     if (gun_event(event, event->attach_type, "fire", "muzzle"))
@@ -432,9 +436,11 @@ static void event_hit(const Event *event)
     const int kind = event->attach_type;
 
     if (kind >= HIT_WALL && kind <= HIT_METAL) {
-        int bullet;
-        const int type = shot_tracks_find(&event->pos, event->tick, &bullet), effect = hit_effect(type, bullet, kind);
+        int bullet, shooter;
+        const int type = shot_tracks_find(&event->pos, event->tick, &bullet, &shooter), effect = hit_effect(type, bullet, kind);
 
+        if (kind == HIT_BODY)
+            combat_view_hit(shooter, &event->pos);
         if (effect != EFFECT_NOT_SET) {
             EffectSource source = {0};
 
@@ -488,6 +494,7 @@ void client_eventsimulation(void)
     for (; sr_data_blocktemp.last_event != sr_numofevents;
          sr_data_blocktemp.last_event = (sr_data_blocktemp.last_event + 1) & EVENT_RING_MASK) {
         const Event *event = &sr_events[sr_data_blocktemp.last_event];
+        sound_mods_seed((unsigned)event->tick);
         switch (event->type) {
         case EVENT_SOUND:
             if (sound_is_recent(event)) {
@@ -554,4 +561,6 @@ void client_eventsimulation(void)
             break;
         }
     }
+    sound_mods_seed(0);
+    combat_view_tick();
 }

@@ -129,9 +129,13 @@ static int read_ogg(const char *path, SoundInfo *info, SoundSamples *samples)
         decoder = ogg_decode_open(&source, &info->ogg);
     if (decoder != NULL) {
         const int64_t frames = info->ogg.frames;
+        int64_t from, to;
 
         info->channels = info->ogg.channels;
         info->rate = info->ogg.rate;
+        ogg_decode_loop(decoder, &from, &to);
+        info->loop_start = (float)((double)from / info->rate);
+        info->loop_end = (float)((double)to / info->rate);
         info->streams = frames > (int64_t)info->rate * WHOLE_SECONDS || ogg_decode_has_loop(decoder);
         if (info->streams) {
             samples->frames = (int)frames;
@@ -157,6 +161,8 @@ int sound_file_read(const char *path, SoundInfo *info, SoundSamples *samples)
     good = length > 4 && _stricmp(path + length - 4, ".ogg") == 0 ? read_ogg(path, info, samples) : read_wav(path, info, samples);
     if (good) {
         info->seconds = (float)samples->frames / (float)info->rate;
+        if (!(info->loop_end > 0.0f))
+            info->loop_end = info->seconds;
         return 1;
     }
     free(samples->data);

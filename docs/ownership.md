@@ -44,6 +44,8 @@ Made by `tools/svs_manifest.py`. Do not edit by hand. A shared file changes only
 - `src/common/chunk_file.h`
 - `src/common/city_chunks.c`
 - `src/common/city_chunks.h`
+- `src/common/combat_records.c`
+- `src/common/combat_records.h`
 - `src/common/content_limits.h`
 - `src/common/dds_decode.c`
 - `src/common/dds_decode.h`

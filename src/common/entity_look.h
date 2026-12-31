@@ -95,6 +95,7 @@ typedef enum EntityState {
     ENTITY_LOBBY,     /* the wait before a round */
     ENTITY_ROUND,
     ENTITY_ROUND_END, /* the screen after a round */
+    ENTITY_ACTIVE,    /* a mission of the player who hears it */
     ENTITY_STATE_COUNT
 } EntityState;
 
@@ -104,6 +105,7 @@ typedef enum EntityState {
 #define VEHICLE_STATES (STATE_BIT(ENTITY_ALWAYS) | STATE_BIT(ENTITY_ENGINE) | STATE_BIT(ENTITY_SKID))
 #define STATUS_STATES STATE_BIT(ENTITY_ALWAYS)
 #define LOCATION_STATES (STATE_BIT(ENTITY_ALWAYS) | STATE_BIT(ENTITY_INSIDE))
+#define MISSION_STATES STATE_BIT(ENTITY_ACTIVE)
 #define UI_STATES (STATE_BIT(ENTITY_MAIN_MENU) | STATE_BIT(ENTITY_LOBBY) | STATE_BIT(ENTITY_ROUND) | STATE_BIT(ENTITY_ROUND_END))
 
 const char *entity_event_name(EntityEvent event);

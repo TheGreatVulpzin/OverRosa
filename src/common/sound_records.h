@@ -25,6 +25,8 @@
 
 /* A higher one stays. */
 typedef enum SoundPriority { SOUND_LOW, SOUND_NORMAL, SOUND_HIGH } SoundPriority;
+/* When a music makes place for another one. */
+typedef enum SoundTransition { SOUND_NOW, SOUND_AT_BEAT, SOUND_AT_BAR, SOUND_AT_END } SoundTransition;
 typedef enum SoundCategory { SOUND_WORLD, SOUND_AMBIENT, SOUND_UI, SOUND_MUSIC, SOUND_VOICE } SoundCategory;
 
 typedef struct SoundRecord {
@@ -44,6 +46,12 @@ typedef struct SoundRecord {
     /* For a sound of a state (loop.<state>). All in ticks. */
     int fade_in, fade_out;
     ModRange interval; /* 0: it goes on with no pause */
+    int sync; /* 1: all the players hear the same file at the same moment */
+    /* For a music. */
+    float bpm; /* 0: no key */
+    int bar_beats;
+    int transition; /* SoundTransition */
+    char outro[MOD_REF_SIZE];
 } SoundRecord;
 
 extern const ModType mod_type_sound;

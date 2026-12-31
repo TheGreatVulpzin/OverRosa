@@ -2,11 +2,14 @@
 #include "mod_condition.h"
 
 #include <float.h>
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
 #include "mod_keys.h"
 #include "mod_parts.h"
+
+#define CLOCK_HOUR (60.0 * 60.0 * 60.0)
 
 static const char *const who_names[CONDITION_WHO_COUNT] = {"user", "target", "self", "other"};
 
@@ -29,6 +32,10 @@ static const struct {
     [CONDITION_FULL] = {"full", 0, MOD_UNIT_NONE},
     [CONDITION_MASS] = {"mass", 1, MOD_UNIT_MASS},
     [CONDITION_HEIGHT] = {"height", 1, MOD_UNIT_LENGTH},
+    [CONDITION_COMBAT] = {"combat", 1, MOD_UNIT_NONE},
+    [CONDITION_SPECTATOR] = {"spectator", 0, MOD_UNIT_NONE},
+    [CONDITION_ROUND_TIME] = {"round_time", 1, MOD_UNIT_TIME},
+    [CONDITION_HOUR] = {"hour", 1, MOD_UNIT_NONE},
     [CONDITION_STATUS] = {"status", 0, MOD_UNIT_NONE},
     [CONDITION_MISSION_ACTIVE] = {"mission", 0, MOD_UNIT_NONE},
     [CONDITION_MISSION_COMPLETE] = {"mission", 0, MOD_UNIT_NONE},
@@ -304,6 +311,11 @@ int condition_true(const Condition *condition, ConditionGet get, const void *use
         any = 0;
     }
     return 1;
+}
+
+double condition_hour(int clock)
+{
+    return fmod((double)clock / CLOCK_HOUR, 24.0);
 }
 
 int condition_read_key(void *field, const char *name, const char *part, const char *value, char *why, size_t why_size)

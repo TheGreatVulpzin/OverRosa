@@ -37,6 +37,10 @@ typedef enum ConditionValue {
     CONDITION_FULL,
     CONDITION_MASS,
     CONDITION_HEIGHT, /* over the ground */
+    CONDITION_COMBAT, /* how much the user is in a fight, from 0 to 100 (combat_records.h) */
+    CONDITION_SPECTATOR, /* the player has no living body */
+    CONDITION_ROUND_TIME, /* what is left of the round. It has no value outside of a round */
+    CONDITION_HOUR, /* the clock of the world mode, from 0 to 24. A day goes from 8 to 18. It has no value in another mode */
     CONDITION_STATUS, /* status.<name>. The term has the name */
     CONDITION_MISSION_ACTIVE, /* mission.<name>.active */
     CONDITION_MISSION_COMPLETE, /* mission.<name>.complete */
@@ -76,6 +80,9 @@ int condition_add_mod(const char *text, const char *mod, char *out, size_t size)
 typedef int (*ConditionGet)(const void *user, ConditionWho who, ConditionValue value, int number, double *out);
 
 int condition_true(const Condition *condition, ConditionGet get, const void *user);
+
+/* The hour of a clock of the world mode, in ticks. */
+double condition_hour(int clock);
 
 /* The reader for a row of the key table (ModKeyRead). "field" is a text of CONDITION_SIZE bytes. */
 int condition_read_key(void *field, const char *name, const char *part, const char *value, char *why, size_t why_size);

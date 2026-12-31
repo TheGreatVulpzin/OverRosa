@@ -10,6 +10,7 @@
 #include "blast_glass.h"
 #include "bullets.h"
 #include "collide.h"
+#include "combat.h"
 #include "effect_mods.h"
 #include "events.h"
 #include "humans.h"
@@ -19,6 +20,7 @@
 #include "item_mounts.h"
 #include "item_parts.h"
 #include "items.h"
+#include "logic.h"
 #include "map_places.h"
 #include "mission_mods.h"
 #include "mod_files.h"
@@ -48,6 +50,8 @@
 #define FIRST_POCKET 2
 #define END_POCKET 7
 #define GAMETYPE_ROUNDS 3
+#define GAMETYPE_WORLD 4
+#define GAME_STATE_ROUND 2
 
 #define FULL_HEALTH 100
 #define REVIVE_HEALTH 10
@@ -519,6 +523,26 @@ static int human_value(const Human *hu, ConditionValue value, double *out)
     }
 }
 
+int actions_human_value(int human, ConditionValue value, double *out)
+{
+    return human_value(&sr_humans[human], value, out);
+}
+
+int actions_game_value(ConditionValue value, double *out)
+{
+    const int is_world = sr_game.gametype == GAMETYPE_WORLD;
+
+    if (value == CONDITION_ROUND_TIME && sr_game.state == GAME_STATE_ROUND && !is_world) {
+        *out = sr_game.timer;
+        return 1;
+    }
+    if (value == CONDITION_HOUR && is_world) {
+        *out = condition_hour(g_game_world.clock);
+        return 1;
+    }
+    return 0;
+}
+
 static int object_value(const Object *o, ConditionValue value, double *out)
 {
     switch (value) {
@@ -548,6 +572,14 @@ static int thing_value(const Thing *t, ConditionValue value, int number, double 
 
     if (!thing_alive(t))
         return 0;
+    if (value == CONDITION_ROUND_TIME || value == CONDITION_HOUR)
+        return actions_game_value(value, out);
+    if (value == CONDITION_COMBAT || value == CONDITION_SPECTATOR) {
+        const int human = t->kind == THING_HUMAN ? t->index : player != -1 ? player_human(player) : -1;
+
+        *out = value == CONDITION_COMBAT ? combat_level(human) : human == -1 || sr_humans[human].health < 1;
+        return player != -1 || t->kind == THING_HUMAN;
+    }
     if (value == CONDITION_HEIGHT) {
         const vec3 pos = thing_place(t);
 
@@ -890,6 +922,7 @@ static int hurt_human(const Action *a, const Context *c, int human, int damage, 
     if (damage > 0) {
         hurt_tax(c->player, hu, damage);
         hu->health -= damage;
+        combat_hurt(c->player, human, damage, speed != NULL ? COMBAT_MELEE : COMBAT_BLAST);
         if ((os_rand() & 0x3ff) < r->bleed_chance * 1024.0)
             hu->bleeding = 1;
         if (whole_points(damage * (double)r->stun) > hu->stun_timer)

@@ -12,6 +12,8 @@ static const ModKey own[UI_EVENT_COUNT] = {
     EVENT("close_effect", UI_CLOSE, "That menu closes"),
     EVENT("page_effect", UI_PAGE, "A list shows another page"),
     EVENT("message_effect", UI_MESSAGE, "A new line shows in the chat"),
+    EVENT("round_start_effect", UI_ROUND_START, "A round starts. Its sound takes the place of the music for its time"),
+    EVENT("round_end_effect", UI_ROUND_END, "A round ends, such as with a short tune. Its sound takes the place of the music for its time, and loop.lobby waits for its end"),
 };
 
 static const ModKeyGroup groups[] = {{own, MOD_COUNT(own), 0}, MOD_PART(mod_part_loop, UiRecord, loops)};

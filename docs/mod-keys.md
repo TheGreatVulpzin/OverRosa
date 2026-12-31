@@ -429,9 +429,14 @@ A sound goes where an effect goes: in `<event>_effect`, in `sub_effects`, in `ef
 | `category` | world, ambient, ui, music, voice | The kind. `music` follows the slider `Music Volume`, and the other ones follow `Sound Volume` |
 | `positional` | true, false | `false` plays it in the head of the player, with no direction and no distance |
 | `speed_of_sound` | 0 or `343m/s` | A far player hears it later. The default is 0: at once |
-| `condition` | condition | Only when it is true for the player who hears it: `health<20`, `in_vehicle` |
+| `condition` | condition | Only when it is true for the player who hears it: `health<20`, `in_vehicle`, `combat`, `!spectator`, `round_time<1min`, `hour>=17` |
 | `fade_in`, `fade_out` | time, up to 1min | For a sound of `loop.`: how long it takes to its full volume, and to silence. The default is 0: at once |
 | `interval` | time, `10s..30s`, up to 1h | For a sound of `loop.`: the pause between two plays. With 0 the file goes on with no pause |
+| `sync` | true, false | All the players hear the same file. In `loop.` they also hear the same moment of it, so one who joins later hears the song where it is. The difference between two players is small, but it is not zero |
+| `bpm` | 20..999 | For a music: its beats in one minute. The first beat is at the start of the file |
+| `bar_beats` | 1..64 | For a music: how many beats a bar has. The default is 4 |
+| `transition` | now, beat, bar, end | For a music: when it makes place for the next one. At once, at its next beat, at its next bar, or at the end of its file. `beat` and `bar` need `bpm`. The default is `now` |
+| `outro` | name | For a music: a sound or a file that plays one time when this one ends. The next music waits for its end |
 | `occlusion` | 0..1 | Not built (part 4). How much a wall takes away |
 
 `<key>_by_<input>` is a list of pairs `input:result`, from the lowest input to the highest, at most 8. Between two pairs the value goes in a straight line. Before the first one and after the last one it stays. The inputs are `distance`, `rpm` (the engine of a vehicle, 0 to 8191), `speed` (of the thing, or of the player for a status and for `loop.inside`) and `slip` (the tires of a vehicle, 0 to 1). Only a sound of `loop.` follows the last three. More than one input counts at the same time: the results are multiplied. The effects take the same form later: `size_by_speed`.
@@ -447,14 +452,17 @@ The sounds of the menus of the game. The game has none of its own. Each key take
 | `open_effect`, `close_effect` | A menu opens or closes in the game |
 | `page_effect` | A list shows another page |
 | `message_effect` | A new line shows in the chat |
+| `round_start_effect`, `round_end_effect` | A round starts or ends. The sound takes the place of the music for its time |
 | `loop.main_menu` | The main menu is open. Only a mod of the player can play here |
 | `loop.lobby` | The wait before a round |
 | `loop.round` | The round. In the World mode it plays all the time |
 | `loop.round_end` | The screen at the end of a round |
 
+The sound of a round can be one of more files. With `sync=true` all the players hear the same one. The game does not say who won, so the sound is the same for all.
+
 The four keys with `loop.` take sounds or files, as the other `loop.` keys do. A plain file is music here.
 
-**Music.** Only one key plays music in the head of the player at a time. The one with the highest `priority` plays. When two have the same one, a status wins over a location, a small location over a large one, and a location over `type=ui`. The other music fades out with its `fade_out`, goes on in silence, and comes back at the right place. A radio at a place is not part of this rule.
+**Music.** Only one key plays music in the head of the player at a time. The one with the highest `priority` plays. When two have the same one, a status wins over a mission, a mission over a location, a small location over a large one, and a location over `type=ui`. The other music fades out with its `fade_out`, goes on in silence, and comes back at the right place. A radio at a place is not part of this rule.
 
 An OGG file can say which part repeats, with the tags `LOOPSTART` and `LOOPEND` or `LOOPLENGTH`, in samples. So a song can have a start that plays one time. A long song needs an OGG file: 16 MB are about 17 minutes, and a stereo WAV of this size has 95 seconds.
 
@@ -472,6 +480,50 @@ fade_out=2s
 type=ui
 loop.lobby=jazz
 ```
+
+**Music that follows the game.** The sounds of one `loop.` key are the layers of one song. They keep the same place in their files, also the silent ones. A `condition` says which layer plays, and `transition` says when it stops. The next one waits for that moment.
+
+`outro` plays when the state or the `condition` of its music ends. It does not play when another music with a higher priority comes. When its music comes back, it takes the place of the outro at the next beat or bar. An outro with no `bpm` and no `transition` takes them from the music that it ends. An outro can be a sound with more than one file.
+
+```ini
+[calm]
+type=sound
+file=song_calm
+category=music
+positional=false
+condition=!combat
+bpm=140
+transition=beat
+
+[fight]
+type=sound
+file=song_fight
+category=music
+positional=false
+condition=combat
+bpm=140
+transition=bar
+outro=song_riff
+
+[music]
+type=ui
+loop.round=calm, fight
+round_end_effect=end_tune
+```
+
+### `type=combat`
+
+When a player is in a fight, for the condition `combat`. With no record the values are the defaults. When more than one mod has a record, the last one wins as a whole.
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `sources` | list: bullet, blast, melee, near_shot, near_death | What counts. The first three are wounds from another player, and they count for both players. `near_shot` is a shot of another player, and `near_death` a player that another one kills. The default is all of them |
+| `range` | up to 1024 m | How far away `near_shot` and `near_death` count. A nearer one counts more. The default is 30 m |
+| `duration` | time, up to 10min | How long the fight goes on after the last thing that counts. The default is 8 s |
+
+The number goes from 0 to 100. A wound adds its damage, and at least 10. A near shot adds up to 10, and a near death up to 40. Then the number falls to 0 in the time of `duration`. A fall, a crash, a bleeding and a wound by the own hand add nothing.
+
+The server counts for shops, missions and actions. Each game counts for its own sounds, from what it sees. The two numbers can differ a little. In an explosion the game of a player does not know who made it, so the own explosion counts there.
 
 ### `type=material`
 
@@ -1104,6 +1156,7 @@ On: item, vehicle, prop, status, location. Later also body and fluid.
 | `engine` | vehicle | The engine is on. It takes the place of the engine sound of the game, and `none` is silence |
 | `skid` | vehicle | The tires slide. It takes the place of the tire sound of the game |
 | `inside` | location | Only a player inside hears it, with no direction |
+| `active` | mission | The player has the mission now. Only this player hears it, with no direction |
 | `main_menu`, `lobby`, `round`, `round_end` | ui | What the game itself is doing (`type=ui`) |
 
 An effect in `loop.` and the states that a mod makes (`loop.siren`) come with `set_state`.
@@ -1210,7 +1263,11 @@ A condition writes the name alone (`value.wave>=3`). A text writes it with brack
 | `entity.name`, `entity.owner` | For a name tag |
 | `team.<name>.alive`, `team.<name>.players`, `team.<name>.score` | A number of a team |
 | `mode.time_left`, `mode.phase` | The mode that runs |
-| `server.players`, `server.hour` | The server |
+| `combat` | A number from 0 to 100, of the user: how much the player is in a fight (`type=combat`). `combat` alone is on for each number above 0, and `combat>=60` is a hard fight |
+| `spectator` | on or off, of the user: the player has no living body. The other names are then the ones of the player that the camera follows, but only in a sound |
+| `round_time` | A time: what is left of the round, `round_time<1min`. It is false outside of a round |
+| `hour` | A number: the clock of the World mode, `hour>=17`. A day goes from 8 to 18. It is false in another mode |
+| `server.players` | The server |
 
 - A text can give a form: `{value.race_time:time}` shows `1:23.4`, and `{value.fare:money}` shows `$1,200`.
 - In a text, a `$` with no name after it is only a sign.

@@ -6,6 +6,7 @@
  * file that it came from. A slot with no mod gives the game file again, so the game files come back.
  */
 #include "setup/asset_reload.h"
+#include "setup/combat_view.h"
 
 #include "audio/wav.h"
 #include "actions.h"
@@ -50,6 +51,7 @@ int asset_reload_changed(void)
         sound_loops_reload();
         shop_menu_clear();
         shot_tracks_clear();
+        combat_view_clear();
         return changed;
     }
 }

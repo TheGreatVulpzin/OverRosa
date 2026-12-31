@@ -43,6 +43,10 @@ int item_most_uses(int type);
 /* Say if a condition is true for the player that holds the item "self", and another item. Each of them may be -1. */
 int actions_condition_true(const Condition *condition, int human, int self, int other);
 
+/* The value of a human that a client knows too, and a value of the game (round_time, hour). Return 0 when there is none now. */
+int actions_human_value(int human, ConditionValue value, double *out);
+int actions_game_value(ConditionValue value, double *out);
+
 /* The same for a player with a body or with none. The user, self, other and the target are the player. */
 int actions_player_condition(const Condition *condition, int player);
 /* The number of the status or the mission of a condition, for condition_find_names. */

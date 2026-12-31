@@ -19,6 +19,8 @@ typedef enum UiEvent {
     UI_CLOSE,   /* it closes */
     UI_PAGE,    /* a list shows another page */
     UI_MESSAGE, /* a new line of the chat */
+    UI_ROUND_START, /* the wait before a round ends */
+    UI_ROUND_END,
     UI_EVENT_COUNT
 } UiEvent;
 

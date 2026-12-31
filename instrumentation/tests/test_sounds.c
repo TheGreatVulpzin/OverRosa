@@ -4,25 +4,28 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "actions.h"
 #include "audio/sound.h"
 #include "audio/sound_create.h"
 #include "audio/sound_log.h"
 #include "audio/sound_loops.h"
 #include "audio/sound_mods.h"
+#include "audio/sound_stream.h"
 #include "audio/ui_sounds.h"
 #include "audio/wav.h"
 #include "client.h"
+#include "combat_records.h"
 #include "effect_mods.h"
 #include "item_containers.h"
 #include "item_mods.h"
 #include "map_places.h"
+#include "mission_mods.h"
 #include "mod_files.h"
 #include "prop_mods.h"
 #include "props.h"
 #include "records_help.h"
 #include "render/effect_parts.h"
 #include "render/status_view.h"
+#include "setup/client_condition.h"
 #include "setup/registry_reload.h"
 #include "sr_runtime.h"
 #include "statuses.h"
@@ -65,7 +68,7 @@ void sound_log_place(unsigned source, const vec3 *position) { (void)source, (voi
 void __cdecl alSourcefv(unsigned source, int what, float *values) { (void)source, (void)what, (void)values; }
 const SoundInfo *wav_info(int sound) { return &file_info[sound > 100 ? sound - 100 : 0]; }
 unsigned wav_stereo_buffer(int sound) { return 500u + (unsigned)sound; }
-SoundShares sound_shares = {1.0f, 1.0f, 1.0f};
+SoundShares sound_shares = {1.0f, 1.0f, 1.0f, 1.0f};
 void sound_log_change(unsigned source, float gain, float pitch) { (void)source, (void)gain, (void)pitch; }
 void __cdecl alGenBuffers(int count, unsigned *out) { *out = 900u + (unsigned)count; }
 static float source_volume[4096]; /* of the last sources */
@@ -95,11 +98,21 @@ int wav_load_louder(int sound, float loud, int stereo, unsigned buffer)
     return sound > 0 && loud > 1.0f && buffer != 0;
 }
 
-int actions_condition_true(const Condition *condition, int human, int self, int other)
+static float combat_now;
+
+static int get_condition(const void *user, ConditionWho who, ConditionValue value, int number, double *out)
 {
-    (void)condition, (void)human, (void)self, (void)other;
-    return condition_now;
+    (void)user, (void)who, (void)number;
+    *out = value == CONDITION_COMBAT ? combat_now : condition_now;
+    return 1;
 }
+
+int client_condition_true(const Condition *condition) { return condition_true(condition, get_condition, NULL); }
+
+static int is_fixed = 1, source_samples;
+int prop_clips_is_fixed(void) { return is_fixed; }
+float sound_stream_seconds(unsigned source) { (void)source; return -1.0f; }
+void __cdecl alGetSourcei(unsigned source, int what, int *out) { (void)source, (void)what; *out = source_samples; }
 
 void deletesound(int index)
 {
@@ -139,6 +152,12 @@ static MapPlace bar_place;
 static int own_status, box_open;
 static UiCatalog ui;
 static double clock_now;
+static MissionRecord heist;
+static WireMission told = {.slot = 5, .mission = 7};
+static int has_mission;
+
+const MissionRecord *mission_mods_record(int number, const char **mod) { *mod = "one"; return number == 7 ? &heist : NULL; }
+const WireMission *mission_told(int slot) { return has_mission && slot == 5 ? &told : NULL; }
 
 const UiCatalog *ui_sounds_catalog(void) { return &ui; }
 double prop_clips_clock(void) { return clock_now; }
@@ -198,6 +217,8 @@ static void test_records(void)
         F "volume_by_distance=0m\n", F "volume_by_distance=0m:1, 0m:2\n", F "volume_by_distance=9m:1, 5m:2\n", F "volume_by_distance=0m:9\n",
         F "volume_by_distance=0:1,1:1,2:1,3:1,4:1,5:1,6:1,7:1,8:1\n", F "volume_by_moon=0:1\n", F "pitch_by_distance=0m:0\n", F "condition=ammo>3\n",
         F "condition=target.health<3\n", F "map.volume=distance\n", F "volume_by_slip=0:1, 2:0\n", F "volume_by_rpm=9000:1\n", F "fade_in=2min\n", F "interval=2h\n",
+        F "bpm=140\n", F "outro=x\n", F "category=music\ntransition=bar\n", F "category=music\ntransition=beat\n", F "category=music\nbpm=5\n",
+        F "category=music\nbpm=90\nbar_beats=0\n", F "category=music\ntransition=later\n", F "sync=1\n",
     };
     SoundRecord usual;
     int i;
@@ -214,6 +235,9 @@ static void test_records(void)
                                    "speed_of_sound=343m/s\ncondition=health<20, in_vehicle\npitch_by_distance=0m:1, 1000m:0.5\n") &&
                            strcmp(record.file, "a,b,c") == 0 && record.max_distance == 2000.0f && record.priority == SOUND_HIGH && record.category == SOUND_AMBIENT &&
                            near_to(record.speed_of_sound, 343.0f / 60.0f) && record.pitch_by.by[MOD_INPUT_DISTANCE].count == 2);
+    check("the keys of a music", read_text(F "category=music\nbpm=140\nbar_beats=3\ntransition=bar\noutro=riff\nsync=true\ncondition=combat>=60, !spectator, round_time<1min, hour>=18\n") &&
+                                     record.bpm == 140.0f && record.bar_beats == 3 && record.transition == SOUND_AT_BAR && strcmp(record.outro, "riff") == 0 && record.sync == 1);
+    check("transition=end needs no bpm", read_text(F "category=music\ntransition=end\n") && record.transition == SOUND_AT_END && record.bar_beats == 4 && usual.bar_beats == 4);
     for (i = 0; i < (int)(sizeof bad / sizeof bad[0]); i++)
         if (read_text(bad[i])) {
             check(bad[i], 0);
@@ -456,7 +480,9 @@ static void loops_again(const char *text)
     memset(sr_data_object, 0, sizeof sr_data_object);
     memset(sr_data_item, 0, sizeof sr_data_item);
     car.record.loops.count = radio.record.loops.count = drunk.record.loops.count = bar.loops.count = 0;
-    own_status = box_open = 0;
+    own_status = box_open = has_mission = 0;
+    heist.loops.count = 0;
+    combat_now = 0.0f;
     bar_place = (MapPlace){.kind = MAP_PLACE_CIRCLE, .pos = {500.0f, 0.0f, 0.0f}, .radius = 5.0f};
     cl_data_audio_camera.pos = at(0.0f);
     strcpy(car.mod, "one");
@@ -688,12 +714,228 @@ static void test_music(void)
     ui.count = 0;
 }
 
+/* ---- the music that follows the game ---- */
+
+#define MUSIC "type=sound\ncategory=music\npositional=false\n"
+
+/* The interface with this text, in a round. The bars are one second long: 120 beats in a minute, and 2 in a bar. */
+static void music_again(const char *text)
+{
+    const ModBuild *b;
+
+    loops_again(text);
+    b = build(text);
+    ui_catalog_build(&ui, b->client.bytes, b->client.length);
+    set_loop(&drunk.record.loops, "always", "boss");
+    set_loop(&heist.loops, "active", "job");
+    sound_loops_reload();
+    sr_data_game.running = 1;
+    sr_data_game.state = 0;
+    frames(2);
+    sr_data_game.state = 2;
+}
+
+static void test_layers(void)
+{
+    music_again("[calm]\n" MUSIC "file=f1\nbpm=120\nbar_beats=2\ntransition=bar\ncondition=!combat\n"
+                "[fight]\n" MUSIC "file=f2\nbpm=120\nbar_beats=2\ntransition=bar\ncondition=combat\n[menus]\ntype=ui\nloop.round=calm, fight\n");
+    frames(30);
+    check("with no fight the calm layer plays", hears(101, 0.99f) && plays(102) == 0);
+    combat_now = 50.0f;
+    frames(20);
+    check("a fight waits for the next bar", hears(101, 0.99f) && plays(102) == 0);
+    frames(15);
+    check("then the other layer plays, in the same place of its file", plays(101) == 0 && hears(102, 0.99f) && last_seconds > 0.95f && last_seconds < 1.1f);
+    frames(30);
+    combat_now = 0.0f;
+    frames(10);
+    combat_now = 50.0f;
+    frames(60);
+    check("a fight that goes on before the bar changes nothing", hears(102, 0.99f) && plays(101) == 0);
+    is_fixed = 0;
+    source_samples = 11025;
+    frames(1);
+    combat_now = 0.0f;
+    frames(20);
+    check("the time follows the source, so a source that stands still has no next bar", hears(102, 0.99f));
+    is_fixed = 1;
+    frames(45);
+    check("and the silent layer has the same place", hears(101, 0.99f) && plays(102) == 0 && last_seconds > 0.95f && last_seconds < 1.1f);
+}
+
+static void test_outro(void)
+{
+    static const char *const text = "[fight]\n" MUSIC "file=f1\nbpm=120\nbar_beats=2\ntransition=bar\ncondition=combat\noutro=f3\n"
+                                    "[calm]\n" MUSIC "file=f2\ncondition=!combat\n[boss]\n" MUSIC "file=f2\npriority=high\n"
+                                    "[job]\n" MUSIC "file=f2\ntransition=end\n[menus]\ntype=ui\nloop.round=fight, calm\n";
+    music_again(text);
+    combat_now = 80.0f;
+    frames(30);
+    check("the fight music", hears(101, 0.99f) && cl_data_audio_sound_count == 1);
+    combat_now = 0.0f;
+    frames(20);
+    check("the end of the fight waits for the bar", hears(101, 0.99f) && cl_data_audio_sound_count == 1);
+    frames(15);
+    check("then the riff plays, one time and from its start", hears(103, 0.99f) && cl_data_audio_sound_count == 1 && !last_looping && last_seconds == 0.0f);
+    frames(100);
+    check("the calm music waits for its end", hears(103, 0.99f) && plays(102) == 0);
+    frames(25);
+    check("and comes after it", hears(102, 0.99f) && cl_data_audio_sound_count == 1);
+    combat_now = 80.0f;
+    frames(30);
+    combat_now = 0.0f;
+    frames(70);
+    check("the riff again", hears(103, 0.99f));
+    combat_now = 80.0f;
+    frames(2);
+    check("a fight that comes back waits for the bar of the riff", hears(103, 0.99f) && plays(101) == 0);
+    frames(60);
+    check("and takes its place", hears(101, 0.99f) && cl_data_audio_sound_count == 1);
+    own_status = 3;
+    frames(65);
+    check("a music that only waits behind another one has no outro", hears(102, 0.99f) && plays(103) == 0 && cl_data_audio_sound_count == 1);
+    own_status = 0;
+    frames(2);
+    sr_data_game.state = 3;
+    frames(65);
+    check("the end of the state plays the outro too", hears(103, 0.99f) && cl_data_audio_sound_count == 1);
+    frames(130);
+    check("and then there is silence", cl_data_audio_sound_count == 0);
+}
+
+static void test_mission_music(void)
+{
+    music_again("[round]\n" MUSIC "file=f1\n[boss]\n" MUSIC "file=f3\n[job]\n" MUSIC "file=f2\ntransition=end\n[tune]\n" MUSIC "file=f3\n[pop]\ntype=sound\nfile=f3\npositional=false\n"
+                "[menus]\ntype=ui\nloop.round=round\n");
+    frames(10);
+    has_mission = 1;
+    frames(2);
+    check("a mission has its own music", hears(102, 0.99f) && cl_data_audio_sound_count == 1 && last_seconds < 0.05f);
+    frames(60);
+    has_mission = 0;
+    frames(50);
+    check("transition=end goes on to the end of the file", hears(102, 0.99f) && plays(101) == 0);
+    frames(15);
+    check("and then the music of the round", hears(101, 0.99f) && plays(102) == 0);
+    sound_mods_play_ui(sound_mods_find("one", "pop"), 1.0f, 1.0f, 0);
+    frames(2);
+    check("a sound of the interface plays with the music", hears(101, 0.99f) && hears(103, 0.99f) && sound_mods_has_ui() && !sound_mods_has_tune());
+    sound_shares.ui = 0.5f;
+    frames(1);
+    check("and has its own share", hears(103, 0.49f) && !hears(103, 0.51f));
+    sound_shares.ui = 1.0f;
+    files_end();
+    sound_mods_play_ui(sound_mods_find("one", "tune"), 1.0f, 1.0f, 1);
+    frames(2);
+    check("the tune of a round takes the place of the music", hears(103, 0.99f) && plays(101) == 0 && sound_mods_has_tune());
+    files_end();
+    frames(1);
+    check("until its end", hears(101, 0.99f));
+}
+
+/* Where the sound of "file" is now: a file and a place. */
+static float sync_at(int start_tick, int now, int timer, int *file)
+{
+    /* The clock of the player says nothing. */
+    clock_now += 3.7;
+    sr_data_game.running = 0;
+    frames(1);
+    sr_data_game.running = 1;
+    sr_data_game.state = start_tick < 0 ? 2 : 1;
+    sr_game_ticks = start_tick < 0 ? now : start_tick;
+    sr_data_game.timer = timer;
+    frames(1);
+    sr_data_game.state = 2;
+    sr_game_ticks = start_tick < 0 ? now : start_tick;
+    frames(1);
+    sr_game_ticks = now;
+    frames(1);
+    *file = last_file;
+    return last_seconds;
+}
+
+static void test_sync(void)
+{
+    int one, two, i, same = 1, seen = 0;
+    float a, b;
+
+    music_again("[songs]\n" MUSIC "file=f1, f2, f3\ninterval=1s..4s\nsync=true\n[one]\ntype=sound\nfile=f1, f2, f3\nsync=true\npitch=0.8..1.2\n[menus]\ntype=ui\nloop.round=songs\n");
+    for (i = 0; i < 40; i++) {
+        const int now = 700 + i * 331, timer = 25200 - (now - 700);
+
+        last_file = 0;
+        chance = (float)(i % 10) / 10.0f;
+        a = sync_at(700, now, timer, &one);
+        chance = (float)(i % 7) / 7.0f;
+        last_file = 0;
+        b = sync_at(-1, now, timer, &two);
+        /* In a pause the first one has the song from the start of the round as its last file. */
+        if (two != 0)
+            same = same && one == two && fabsf(a - b) < 0.1f;
+        seen |= 1 << (two != 0 ? two - 100 : 0);
+    }
+    check("one who joins hears the same song at the same place", same);
+    check("all the songs play, and there are pauses", seen == 15);
+    sr_data_game.round_number++;
+    sr_data_game.state = 0;
+    frames(2);
+    for (i = 1, seen = 0, same = 1; i < 60; i++) {
+        float pitch;
+
+        cl_data_audio_sound_count = 0;
+        sound_mods_seed((unsigned)i);
+        chance = 0.1f;
+        sound_mods_play(sound_mods_find("one", "one"), NULL, 1.0f, 1.0f);
+        one = last_file;
+        pitch = last_pitch;
+        chance = 0.9f;
+        sound_mods_play(sound_mods_find("one", "one"), NULL, 1.0f, 1.0f);
+        same = same && last_file == one && last_pitch == pitch;
+        seen |= 1 << (one - 101);
+    }
+    sound_mods_seed(0);
+    check("a sound with sync has the same file for the same event", same && seen == 7);
+    sr_data_game.timer = 0;
+    sr_game_ticks = 0;
+}
+
+static void test_combat(void)
+{
+    CombatRecord rules;
+    CombatMeter meter = {0};
+    const ModBuild *b;
+    int i;
+
+    combat_rules_build(&rules, "", 0);
+    check("the usual rules", rules.duration == 480 && rules.range == 30.0f && combat_points(&rules, COMBAT_BULLET, 35.0f) == 35.0f && combat_points(&rules, COMBAT_MELEE, 1.0f) == 10.0f);
+    check("a near shot counts more than a far one", combat_points(&rules, COMBAT_NEAR_SHOT, 1.0f) > combat_points(&rules, COMBAT_NEAR_SHOT, 20.0f) &&
+                                                        combat_points(&rules, COMBAT_NEAR_SHOT, 30.0f) == 0.0f && combat_points(&rules, COMBAT_BLAST, 0.0f) == 0.0f);
+    combat_meter_add(&meter, &rules, 60.0f);
+    for (i = 0; i < 240; i++)
+        combat_meter_tick(&meter);
+    check("it falls to the half in the half of the time", near_to(combat_meter_level(&meter, &rules), 30.0f));
+    combat_meter_add(&meter, &rules, 90.0f);
+    check("and it has a most", combat_meter_level(&meter, &rules) == 100.0f);
+    for (i = 0; i < 479; i++)
+        combat_meter_tick(&meter);
+    check("the fight ends after its time", combat_meter_level(&meter, &rules) > 0.0f);
+    combat_meter_tick(&meter);
+    combat_meter_tick(&meter);
+    check("and not before", combat_meter_level(&meter, &rules) == 0.0f);
+    b = build("[a]\ntype=combat\nduration=2s\n[b]\ntype=combat\nsources=bullet, near_death\nrange=50m\n");
+    combat_rules_build(&rules, b->client.bytes, b->client.length);
+    check("the last record wins as a whole", rules.duration == 480 && rules.range == 50.0f && rules.sources == ((1u << COMBAT_BULLET) | (1u << COMBAT_NEAR_DEATH)) &&
+                                                 combat_points(&rules, COMBAT_BLAST, 50.0f) == 0.0f);
+    b = build("[a]\ntype=combat\nsources=bullet, bullet\n[b]\ntype=combat\nsources=fall\n[c]\ntype=combat\nrange=0m\n");
+    check("bad rules", b->issues.count == 3);
+}
+
 int main(void)
 {
     int i;
 
     for (i = 1; i <= 3; i++)
-        file_info[i] = (SoundInfo){.channels = 1, .rate = 22050, .seconds = 2.0f};
+        file_info[i] = (SoundInfo){.channels = 1, .rate = 22050, .seconds = 2.0f, .loop_end = 2.0f};
     test_records();
     test_distance();
     test_catalog();
@@ -705,6 +947,11 @@ int main(void)
     test_states();
     test_songs();
     test_music();
+    test_combat();
+    test_layers();
+    test_outro();
+    test_mission_music();
+    test_sync();
     printf("sounds: %d checks, %d failed\n", checks, failures);
     return failures != 0;
 }

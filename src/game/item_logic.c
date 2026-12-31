@@ -10,6 +10,7 @@
 #include "actions.h"
 #include "attachments.h"
 #include "bullets.h"
+#include "combat.h"
 #include "events.h"
 #include "gun_rules.h"
 #include "item_containers.h"
@@ -148,6 +149,7 @@ static void gun_shot(Item *it, int item, const GunValues *gun, Human *hu)
         /* The event has the center of the gun. The client finds the muzzle. */
         createevent_bullet(gun->bullet_type, &it->pos, &v, item);
     }
+    combat_shot(it->parent_human, &it->pos, &line);
     actions_item_event(item, EVENT_FIRE);
     state->added_spread += rules->spread_growth;
     if (state->added_spread > rules->spread_max)
@@ -540,4 +542,5 @@ void itemlogic(void)
     shops_tick();
     teams_tick();
     mission_mods_tick();
+    combat_tick();
 }

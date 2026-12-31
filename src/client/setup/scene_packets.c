@@ -8,6 +8,7 @@
 
 #include "asset_core.h"
 #include "audio/sound_create.h"
+#include "audio/sound_mods.h"
 #include "client.h"
 #include "effect_mods.h"
 #include "input/keyboard.h"
@@ -398,7 +399,10 @@ void scene_effect(const WireEffect *effect, const SceneStamp *stamp)
     source.count = effect->count;
     source.scale = effect->scale;
     source.strength = 1.0f;
+    if (stamp->has_point)
+        sound_mods_seed((unsigned)stamp->point.round << 16 | stamp->point.event);
     effect_play(number, &source);
+    sound_mods_seed(0);
     stats.effect_sprites += effects_particles() - before;
 }
 

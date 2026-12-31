@@ -27,7 +27,7 @@ enum { SOUND_BUFFERS = SR_SOUND_BUFFERS, CHANNELS = 8, CHANNEL_BUFFERS = 4, SOUR
 /* A sound that is nearer than its reference distance has its full gain. */
 #define NO_FALL 1000000.0f
 
-SoundShares sound_shares = {1.0f, 1.0f, 1.0f};
+SoundShares sound_shares = {1.0f, 1.0f, 1.0f, 1.0f};
 float sound_gains[SOUND_GAINS_MAX];
 
 /* Make the buffers and the sources. A sound number gets one buffer, a voice channel gets four.

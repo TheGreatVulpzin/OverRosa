@@ -27,6 +27,7 @@ int createsound_mod(const SoundStart *start);
  * sounds, so sound.c gives OpenAL the larger one, and the other group gets a part of it. */
 typedef struct SoundShares {
     float rest;        /* the sounds that are no music */
+    float ui;          /* the sounds of the interface. The end of a round does not make them silent */
     float music;       /* the music in the head of the player. The end of a round does not make it silent */
     float world_music; /* the music of a thing, such as a radio */
 } SoundShares;

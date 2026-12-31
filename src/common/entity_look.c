@@ -13,7 +13,7 @@ static const char *const event_names[ENTITY_EVENT_COUNT] = {
     "start", "tick", "end",
 };
 
-static const char *const state_names[ENTITY_STATE_COUNT] = {"always", "held", "open", "locked", "engine", "skid", "inside", "main_menu", "lobby", "round", "round_end"};
+static const char *const state_names[ENTITY_STATE_COUNT] = {"always", "held", "open", "locked", "engine", "skid", "inside", "main_menu", "lobby", "round", "round_end", "active"};
 
 const char *entity_event_name(EntityEvent event)
 {

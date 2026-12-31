@@ -36,8 +36,9 @@ void effects_clear(void);
 /* Play an effect by its number (effect_mods.h). A number that names no effect does nothing. */
 void effect_play(int effect, const EffectSource *source);
 
-/* Play only the sounds of an effect, in the head of the player and with no delay. A menu has no world for the rest. */
-void effect_play_sounds(int effect);
+/* Play only the sounds of an effect, in the head of the player and with no delay. A menu has no world for the rest. With
+ * "is_music" they take the place of the music for their time. */
+void effect_play_sounds(int effect, int is_music);
 
 /* The place and the axes of a thing of the world now. Return 0 when it is gone. A human has the axes of its body. */
 int effect_entity_axes(int entity, int index, vec3 *pos, vec3 rot[3]);

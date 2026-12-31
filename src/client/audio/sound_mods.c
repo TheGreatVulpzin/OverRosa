@@ -16,24 +16,25 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "actions.h"
 #include "asset_registry.h"
 #include "assets.h"
 #include "audio/sound.h"
 #include "audio/sound_create.h"
 #include "audio/sound_log.h"
 #include "audio/sound_loops.h"
+#include "audio/sound_stream.h"
 #include "audio/wav.h"
 #include "client.h"
 #include "effect_mods.h"
 #include "mod_files.h"
 #include "render/effect_parts.h"
+#include "setup/client_condition.h"
 #include "setup/registry_reload.h"
 #include "sr_runtime.h"
 #include "system_libs.h"
 #include "vectors.h"
 
-enum { WAITS_MAX = 256, LOUDER_MAX = 512, LIVE_MAX = 256, WAIT_MOST = 60 * 60, OVER_MAX = 64, AL_GAIN = 0x100a, AL_PITCH = 0x1003, AL_POSITION = 0x1004, AL_VELOCITY = 0x1006 };
+enum { WAITS_MAX = 256, LOUDER_MAX = 512, LIVE_MAX = 256, WAIT_MOST = 60 * 60, OVER_MAX = 64, AL_GAIN = 0x100a, AL_PITCH = 0x1003, AL_POSITION = 0x1004, AL_VELOCITY = 0x1006, AL_SAMPLE_OFFSET = 0x1025 };
 
 /* Below this volume a sound is silent. */
 #define SILENT 0.0005f
@@ -45,6 +46,8 @@ enum { WAITS_MAX = 256, LOUDER_MAX = 512, LIVE_MAX = 256, WAIT_MOST = 60 * 60, O
 typedef struct Loaded {
     int files[SOUND_FILES_MAX], count;
     int last; /* the place of the file that played last, or -1 */
+    int outro; /* a sound, or -1 */
+    unsigned name; /* a number that each player has for the name of the sound */
     Condition condition;
 } Loaded;
 
@@ -60,6 +63,7 @@ typedef struct Live {
 
 typedef struct Wait {
     int sound, ticks;
+    unsigned seed;
     vec3 place;
     float volume, pitch;
 } Wait;
@@ -80,6 +84,7 @@ static int wait_count, louder_count;
 static unsigned orders;
 static unsigned over[OVER_MAX]; /* the numbers of the last sounds that came to their end */
 static int over_next;
+static unsigned seed_now;
 static SoundRecord usual;
 static SoundModsStats stats;
 
@@ -96,6 +101,43 @@ static const SoundRecord *record_of(int sound)
 const SoundRecord *sound_mods_record(int sound)
 {
     return record_of(sound);
+}
+
+/* A step of the hash FNV-1a, for the parts of a number that all the players have. */
+static unsigned mix(unsigned hash, unsigned value)
+{
+    int i;
+
+    for (i = 0; i < 4; i++)
+        hash = (hash ^ (value >> (i * 8) & 0xff)) * 16777619u;
+    return hash;
+}
+
+static unsigned name_number(const char *mod, const char *name)
+{
+    unsigned hash = 2166136261u;
+
+    for (; *mod != 0; mod++)
+        hash = mix(hash, (unsigned char)*mod);
+    for (; *name != 0; name++)
+        hash = mix(hash, (unsigned char)*name);
+    return hash;
+}
+
+float sound_mods_shared_chance(int sound, unsigned seed, int turn, int what)
+{
+    unsigned hash = mix(mix(mix(sound < SOUND_MODS_FILES ? loaded[sound].name : 0, seed), (unsigned)turn), (unsigned)what);
+
+    /* The last steps spread the low bits over the high ones. */
+    hash ^= hash >> 15;
+    hash *= 0x85ebca6bu;
+    hash ^= hash >> 13;
+    return (float)(hash >> 8) / 16777216.0f;
+}
+
+void sound_mods_seed(unsigned seed)
+{
+    seed_now = seed;
 }
 
 static int file_number(const char *mod, const char *name)
@@ -131,7 +173,7 @@ void sound_mods_reload(void)
         Loaded *l = &loaded[i];
 
         memset(l, 0, sizeof *l);
-        l->last = -1;
+        l->last = l->outro = -1;
         if (entry == NULL)
             continue;
         for (at = entry->record.file; l->count < SOUND_FILES_MAX && mod_list_next(&at, ref, sizeof ref);) {
@@ -141,6 +183,8 @@ void sound_mods_reload(void)
                 l->files[l->count++] = file;
         }
         condition_read(entry->record.condition, &l->condition, NULL, 0);
+        l->name = name_number(entry->mod, entry->record.name);
+        l->outro = sound_mods_find(entry->mod, entry->record.outro);
         sound_mods_expect(i, 1.0f);
     }
 }
@@ -364,7 +408,12 @@ int sound_mods_files(int sound)
     return sound >= SOUND_MODS_FILES ? 1 : loaded[sound].count;
 }
 
-int sound_mods_next_file(int sound, int last)
+int sound_mods_outro(int sound)
+{
+    return sound >= SOUND_MODS_FILES ? -1 : loaded[sound].outro;
+}
+
+int sound_mods_pick(int sound, int last, float chance)
 {
     const int count = sound_mods_files(sound);
     int pick;
@@ -374,9 +423,14 @@ int sound_mods_next_file(int sound, int last)
     if (!record_of(sound)->shuffle)
         return (last + 1) % count;
     if (last < 0)
-        return (int)(effect_chance() * (float)count);
-    pick = (int)(effect_chance() * (float)(count - 1));
+        return (int)(chance * (float)count);
+    pick = (int)(chance * (float)(count - 1));
     return pick + (pick >= last);
+}
+
+int sound_mods_next_file(int sound, int last)
+{
+    return sound_mods_pick(sound, last, effect_chance());
 }
 
 /* The number of a file of a sound, or -1 when it has none. */
@@ -394,11 +448,23 @@ float sound_mods_seconds(int sound, int file)
     return number >= 0 ? wav_info(number)->seconds : 0.0f;
 }
 
+void sound_mods_loop(int sound, int file, float *start, float *end)
+{
+    const int number = number_of_file(sound, file);
+
+    *start = number >= 0 ? wav_info(number)->loop_start : 0.0f;
+    *end = number >= 0 ? wav_info(number)->loop_end : 0.0f;
+}
+
 /* The next file of a sound that plays one time. */
 static int pick_file(int sound)
 {
-    const int file = sound_mods_next_file(sound, sound < SOUND_MODS_FILES ? loaded[sound].last : -1);
+    int file;
 
+    /* The last file of another player can be another one, so it does not count. */
+    if (seed_now != 0 && record_of(sound)->sync)
+        return number_of_file(sound, (int)(sound_mods_shared_chance(sound, seed_now, 0, 0) * (float)sound_mods_files(sound)));
+    file = sound_mods_next_file(sound, sound < SOUND_MODS_FILES ? loaded[sound].last : -1);
     if (sound < SOUND_MODS_FILES)
         loaded[sound].last = file;
     return number_of_file(sound, file);
@@ -406,16 +472,37 @@ static int pick_file(int sound)
 
 int sound_mods_condition(int sound)
 {
-    const int player = cl_data_audio_camera.player;
-
-    if (sound >= SOUND_MODS_FILES || loaded[sound].condition.count == 0)
-        return 1;
-    return player != -1 && sr_players[player].human_id != -1 && actions_condition_true(&loaded[sound].condition, sr_players[player].human_id, -1, -1);
+    return sound >= SOUND_MODS_FILES || loaded[sound].condition.count == 0 || client_condition_true(&loaded[sound].condition);
 }
 
 static int is_music(const Live *l)
 {
     return l->now.is_music || record_of(l->now.sound)->category == SOUND_MUSIC;
+}
+
+static int is_ui(const Live *l)
+{
+    return l->now.is_ui || (l->now.in_head && record_of(l->now.sound)->category == SOUND_UI);
+}
+
+int sound_mods_has_ui(void)
+{
+    int i;
+
+    for (i = 0; i < cl_data_audio_sound_count; i++)
+        if (live_of(i) != NULL && is_ui(live_of(i)))
+            return 1;
+    return 0;
+}
+
+int sound_mods_has_tune(void)
+{
+    int i;
+
+    for (i = 0; i < cl_data_audio_sound_count; i++)
+        if (live_of(i) != NULL && live_of(i)->now.is_ui && live_of(i)->now.is_music)
+            return 1;
+    return 0;
 }
 
 int sound_mods_has_music(void)
@@ -431,7 +518,7 @@ int sound_mods_has_music(void)
 /* The volume for OpenAL. */
 static float source_gain(const Live *l)
 {
-    return fminf(l->gain / l->loud, 1.0f) * (!is_music(l) ? sound_shares.rest : l->now.in_head ? sound_shares.music : sound_shares.world_music);
+    return fminf(l->gain / l->loud, 1.0f) * (!is_music(l) ? (is_ui(l) ? sound_shares.ui : sound_shares.rest) : l->now.in_head ? sound_shares.music : sound_shares.world_music);
 }
 
 /* Give a source the volume and the pitch for the place of the player now. */
@@ -511,10 +598,12 @@ static unsigned start(const SoundHold *now, int held)
     return next.order;
 }
 
-static void start_once(int sound, const vec3 *place, float volume, float pitch)
+static void start_once(int sound, const vec3 *place, float volume, float pitch, int ui, int music)
 {
     SoundHold now = {0};
 
+    now.is_ui = ui;
+    now.is_music = music;
     now.sound = sound;
     now.in_head = place == NULL;
     if (place != NULL)
@@ -558,6 +647,21 @@ int sound_mods_is_over(unsigned held)
     return 0;
 }
 
+float sound_mods_position(unsigned held)
+{
+    const int index = held_index(held);
+    float seconds;
+    int samples = 0;
+
+    if (index < 0)
+        return -1.0f;
+    seconds = sound_stream_seconds(cl_data_audio_sounds[index].source);
+    if (seconds >= 0.0f)
+        return seconds;
+    alGetSourcei(cl_data_audio_sounds[index].source, AL_SAMPLE_OFFSET, &samples);
+    return (float)samples / (float)wav_info(cl_data_audio_sounds[index].buffer)->rate;
+}
+
 void sound_mods_drop(unsigned held)
 {
     const int index = held_index(held);
@@ -591,6 +695,19 @@ unsigned sound_mods_hold(unsigned held, const SoundHold *hold)
     return held;
 }
 
+static float pitch_by_chance(int sound)
+{
+    const SoundRecord *record = record_of(sound);
+
+    return mod_range_at(&record->pitch, seed_now != 0 && record->sync ? sound_mods_shared_chance(sound, seed_now, 0, 1) : effect_chance());
+}
+
+void sound_mods_play_ui(int sound, float volume, float pitch, int music)
+{
+    if (sound >= 0 && cl_data_audio_enabled != 0 && sound_mods_condition(sound))
+        start_once(sound, NULL, volume, pitch * pitch_by_chance(sound), 1, music);
+}
+
 void sound_mods_play(int sound, const vec3 *place, float volume, float pitch)
 {
     const SoundRecord *record;
@@ -600,10 +717,10 @@ void sound_mods_play(int sound, const vec3 *place, float volume, float pitch)
     if (sound < 0 || cl_data_audio_enabled == 0 || !sound_mods_condition(sound))
         return;
     record = record_of(sound);
-    pitch *= mod_range_at(&record->pitch, effect_chance());
+    pitch *= pitch_by_chance(sound);
     ticks = place != NULL && record->speed_of_sound > 0.0f ? vectordistance(place, &cl_data_audio_camera.pos) / record->speed_of_sound : 0.0f;
     if (!(ticks >= 1.0f)) {
-        start_once(sound, place, volume, pitch);
+        start_once(sound, place, volume, pitch, 0, 0);
         return;
     }
     if (wait_count == WAITS_MAX || ticks > (float)WAIT_MOST) {
@@ -612,6 +729,7 @@ void sound_mods_play(int sound, const vec3 *place, float volume, float pitch)
     }
     wait = &waits[wait_count++];
     wait->sound = sound;
+    wait->seed = seed_now;
     wait->ticks = (int)ticks;
     wait->place = *place;
     wait->volume = volume;
@@ -630,7 +748,9 @@ void sound_mods_tick(void)
             continue;
         }
         waits[i] = waits[--wait_count];
-        start_once(wait.sound, &wait.place, wait.volume, wait.pitch);
+        seed_now = wait.seed;
+        start_once(wait.sound, &wait.place, wait.volume, wait.pitch, 0, 0);
+        seed_now = 0;
     }
 }
 

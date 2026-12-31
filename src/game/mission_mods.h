@@ -77,6 +77,8 @@ const WireMission *mission_told(int slot);
 #else
 
 static __inline void mission_mods_reload(void) {}
+static __inline const MissionRecord *mission_mods_record(int number, const char **mod) { (void)number; (void)mod; return NULL; }
+static __inline const WireMission *mission_told(int slot) { (void)slot; return NULL; }
 static __inline void mission_mods_level_changed(void) {}
 static __inline int mission_mods_run(void) { return 0; }
 static __inline int mission_mods_drawn(int team) { (void)team; return 0; }

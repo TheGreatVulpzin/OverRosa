@@ -21,6 +21,14 @@ void sound_mods_load_louder(void);
 
 /* Play a sound at a place, or in the head of the player with a "place" of NULL. "volume" and "pitch" go on top of the ones of the sound. */
 void sound_mods_play(int sound, const vec3 *place, float volume, float pitch);
+/* The same for a sound of the interface. It plays in the head of the player, and the end of a round does not make it silent. With "is_music" it has
+ * the slider of the music, and the other music waits for its end (sound_mods_has_tune). */
+void sound_mods_play_ui(int sound, float volume, float pitch, int is_music);
+/* What the next sounds belong to, such as an event, with the same number for all the players. 0: nothing. A sound with "sync" takes its file and its
+ * pitch from it. */
+void sound_mods_seed(unsigned seed);
+/* A number from 0 to 1 that each player gets for the same sound, seed and turn. "what" tells two numbers of one turn apart. */
+float sound_mods_shared_chance(int sound, unsigned seed, int turn, int what);
 
 /* What a sound that goes on (loop.<state>) has in this frame. */
 typedef struct SoundHold {
@@ -33,6 +41,7 @@ typedef struct SoundHold {
     int file;         /* which file of the sound plays: sound_mods_next_file */
     int looping;      /* 1: the file goes on from its start again */
     int is_music;     /* 1: the slider of the music sets its volume, also when the sound has another category */
+    int is_ui;        /* 1: the end of a round does not make it silent */
     float seconds;    /* where in the file a new source starts */
 } SoundHold;
 
@@ -49,9 +58,20 @@ void sound_mods_over(const AudioSound *sound);
 /* The files of a sound: how many, which one comes after "last" (-1: the first time), and the length of one in seconds. */
 int sound_mods_files(int sound);
 int sound_mods_next_file(int sound, int last);
+/* The same with a number from 0 to 1 in the place of the chance. */
+int sound_mods_pick(int sound, int last, float chance);
+/* Where in its file a held sound is now, in seconds, or -1. A stream that repeats does not start again from 0. */
+float sound_mods_position(unsigned held);
+/* The part of a file that repeats, in seconds. */
+void sound_mods_loop(int sound, int file, float *start, float *end);
+/* The sound of the key "outro", or -1. */
+int sound_mods_outro(int sound);
 float sound_mods_seconds(int sound, int file);
 /* Say if some music plays now. */
 int sound_mods_has_music(void);
+/* Say if a sound of the interface plays that takes the place of the music. */
+int sound_mods_has_tune(void);
+int sound_mods_has_ui(void);
 const SoundRecord *sound_mods_record(int sound);
 /* Say if the key "condition" of a sound is true now. */
 int sound_mods_condition(int sound);

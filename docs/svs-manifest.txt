@@ -25,6 +25,8 @@ common/chunk_file.c
 common/chunk_file.h
 common/city_chunks.c
 common/city_chunks.h
+common/combat_records.c
+common/combat_records.h
 common/content_limits.h
 common/dds_decode.c
 common/dds_decode.h

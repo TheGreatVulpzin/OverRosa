@@ -17,6 +17,15 @@ This file is for the people who take the host module of OverRosa into a server (
 
 ## Changes
 
+### Fights, and music that follows the game (2026-12-31)
+
+- New record type: `type=combat` (`combat_records.c`), with `sources`, `range` and `duration`. A client gets it.
+- New values of a condition: `combat`, `spectator`, `round_time` and `hour`. They come before `CONDITION_STATUS`, so its number is another one. No packet has this number.
+- The game server counts the fights in `src/game/combat.c`: `combat_hurt()` after a wound from a player, `combat_shot()` for each shot, `combat_tick()` in each tick, and `combat_reload()` with the other records.
+- `type=mission` has `loop.active`, a list of sounds. A client gets this key. `EntityState` has `ENTITY_ACTIVE` at its end.
+- Only a client uses the other new keys: `sync`, `bpm`, `bar_beats`, `transition` and `outro` in `type=sound`, and `round_start_effect` and `round_end_effect` in `type=ui`.
+- No packet is new, and no packet changes.
+
 ### Music (2026-12-31)
 
 - A sound of a mod can be an OGG file (Vorbis). The catalog has the new kind `HOST_KIND_OGG`, and a client that takes it says `"sound": ["wav", "ogg"]` in its request. A client that does not say it gets no OGG file.

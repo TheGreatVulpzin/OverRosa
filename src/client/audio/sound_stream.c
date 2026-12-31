@@ -15,7 +15,7 @@
 #include "system_libs.h"
 
 enum { STREAMS_MAX = 16, PARTS = 8, FIRST_PARTS = 2, PARTS_PER_SECOND = 4,
-       AL_BUFFER = 0x1009, AL_STATE = 0x1010, AL_PLAYING = 0x1012, AL_PROCESSED = 0x1016 };
+       AL_BUFFER = 0x1009, AL_STATE = 0x1010, AL_PLAYING = 0x1012, AL_PROCESSED = 0x1016, AL_SAMPLE_OFFSET = 0x1025 };
 
 typedef struct Stream {
     unsigned source; /* 0: free */
@@ -26,6 +26,8 @@ typedef struct Stream {
     OggDecoder *decoder;
     int channels, rate, stereo, looping, ended;
     float loud;
+    double played; /* the seconds of the parts that left the source */
+    int queue[PARTS], first; /* the samples of each part in the source, in a ring that starts at "first" */
 } Stream;
 
 static Stream streams[STREAMS_MAX];
@@ -56,6 +58,7 @@ static void feed(Stream *s)
     if (!s->stereo)
         channels = sound_mix_to_mono(samples, frames, channels);
     sound_make_louder(samples, frames * channels, s->loud);
+    s->queue[(s->first + PARTS - s->spare_count) % PARTS] = frames;
     s->spare_count--;
     alBufferData(s->spare[s->spare_count], wav_format(channels), samples, frames * channels * (int)sizeof *samples, s->rate);
     alSourceQueueBuffers(s->source, 1, &s->spare[s->spare_count]);
@@ -89,6 +92,8 @@ int sound_stream_start(unsigned source, int sound, int stereo, float loud, int l
     s->looping = looping;
     s->loud = loud;
     s->ended = 0;
+    s->played = seconds > 0.0f ? seconds : 0.0;
+    s->first = 0;
     if (seconds > 0.0f)
         ogg_decode_seek(s->decoder, (int64_t)((double)seconds * s->rate), looping);
     alSourcei(source, AL_BUFFER, 0);
@@ -120,6 +125,17 @@ int sound_stream_plays(unsigned source)
     return s != NULL && !(s->ended && s->spare_count == PARTS);
 }
 
+float sound_stream_seconds(unsigned source)
+{
+    const Stream *s = stream_of(source);
+    int samples = 0;
+
+    if (s == NULL)
+        return -1.0f;
+    alGetSourcei(source, AL_SAMPLE_OFFSET, &samples);
+    return (float)(s->played + (double)samples / s->rate);
+}
+
 void sound_stream_frame(void)
 {
     int i, done, state;
@@ -130,8 +146,11 @@ void sound_stream_frame(void)
         if (s->source == 0)
             continue;
         alGetSourcei(s->source, AL_PROCESSED, &done);
-        for (; done > 0 && s->spare_count < PARTS; done--)
+        for (; done > 0 && s->spare_count < PARTS; done--) {
             alSourceUnqueueBuffers(s->source, 1, &s->spare[s->spare_count++]);
+            s->played += (double)s->queue[s->first] / s->rate;
+            s->first = (s->first + 1) % PARTS;
+        }
         feed(s);
         alGetSourcei(s->source, AL_STATE, &state);
         if (state != AL_PLAYING && s->spare_count < PARTS)

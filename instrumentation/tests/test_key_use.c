@@ -22,6 +22,7 @@
 #include "attachments.h"
 #include "body_mods.h"
 #include "bullets.h"
+#include "combat.h"
 #include "effect_mods.h"
 #include "ui_records.h"
 #include "gun_rules.h"
@@ -72,6 +73,7 @@ typedef struct Row {
 #define CHEST BOX "container.slots=4\n"
 #define PICTURE "texture=one\n"
 #define SOUND "file=one\n"
+#define SONG "file=one\ncategory=music\n"
 #define PIECE "model=one\n"
 #define BLANK "title=A\ndescription=B\n"
 #define DELIVER "objective=deliver\nitems=overrosa:ak47\nlocation=bar\n"
@@ -483,13 +485,24 @@ static const Row rows[] = {
     {"sound", "fade_in", SOUND, "", "fade_in=1s\n"},
     {"sound", "fade_out", SOUND, "", "fade_out=1s\n"},
     {"sound", "interval", SOUND, "", "interval=10s..30s\n"},
+    {"sound", "sync", SOUND, "", "sync=true\n"},
+    {"sound", "bpm", SONG, "", "bpm=140\n"},
+    {"sound", "bar_beats", SONG, "", "bar_beats=3\n"},
+    {"sound", "transition", SONG, "", "transition=end\n"},
+    {"sound", "outro", SONG, "", "outro=one\n"},
+    {"combat", "sources", "", "", "sources=bullet, melee\n"},
+    {"combat", "range", "", "", "range=50m\n"},
+    {"combat", "duration", "", "", "duration=20s\n"},
     {"ui", "click_effect", "", "", "click_effect=overrosa:magazine\n"},
     {"ui", "hover_effect", "", "", "hover_effect=overrosa:magazine\n"},
     {"ui", "open_effect", "", "", "open_effect=overrosa:magazine\n"},
     {"ui", "close_effect", "", "", "close_effect=overrosa:magazine\n"},
     {"ui", "page_effect", "", "", "page_effect=overrosa:magazine\n"},
     {"ui", "message_effect", "", "", "message_effect=overrosa:magazine\n"},
+    {"ui", "round_start_effect", "", "", "round_start_effect=overrosa:magazine\n"},
+    {"ui", "round_end_effect", "", "", "round_end_effect=overrosa:magazine\n"},
     {"ui", "loop.<state>", "click_effect=overrosa:magazine\n", "loop.lobby=one\n", "loop.lobby=two\n"},
+    {"mission", "loop.<state>", BLANK "objective.one.description=X\n", "", "loop.active=one\n"},
     {"mission", "objective.<name>.hidden", "title=A\ndescription=B\nobjective.one.description=X\n", "", "objective.one.hidden=true\n"},
     {"mission", "objective.<name>.hidden_text", "title=A\ndescription=B\nobjective.one.description=X\nobjective.one.hidden=true\n", "", "objective.one.hidden_text=???\n"},
     {"placement", "location", "entity=soap\n", "location=bar\n", "location=pub\n"},
@@ -856,6 +869,10 @@ static int take(Picture *p, const char *type, const char *common, const char *mo
         effect_mods_reload();
         count = effect_mods_catalog()->sounds.count;
         add(p, &effect_mods_catalog()->sounds.entries[0].record, sizeof(SoundRecord));
+    } else if (strcmp(type, "combat") == 0) {
+        combat_reload();
+        count = 1;
+        add(p, combat_rules(), sizeof(CombatRecord));
     } else if (strcmp(type, "ui") == 0) {
         static UiCatalog ui;
         size_t length;

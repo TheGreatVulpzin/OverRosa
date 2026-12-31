@@ -13,6 +13,7 @@
 #define SOUND_INTERVAL_MAX (60 * 60 * 60) /* one hour */
 
 static const char *const priority_words[] = {"low", "normal", "high", NULL};
+static const char *const transition_words[] = {"now", "beat", "bar", "end", NULL};
 static const char *const category_words[] = {"world", "ambient", "ui", "music", "voice", NULL};
 
 static int read_volume_by(void *field, const char *name, const char *part, const char *value, char *why, size_t why_size)
@@ -54,6 +55,14 @@ static const ModKey own[] = {
     {"fade_out", MOD_KEY_TIME, MOD_UNIT_TIME, FIELD(fade_out), .min = 0, .max = SOUND_FADE_MAX, .standard = "0", .help = "In loop.<state>: how long it takes to silence when the state ends"},
     {"interval", MOD_KEY_RANGE, MOD_UNIT_TIME, FIELD(interval), .min = 0, .max = SOUND_INTERVAL_MAX, .standard = "0",
      .help = "In loop.<state>: the pause between two plays, such as 10s..30s. With 0 the file goes on with no pause"},
+    {"sync", MOD_KEY_BOOL, MOD_UNIT_NONE, FIELD(sync), .standard = "false",
+     .help = "With true all the players hear the same file, and in loop.<state> they hear the same moment of it. A player who joins later hears it from there"},
+    {"bpm", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(bpm), .min = 20, .max = 999, .help = "The beats of the music in one minute. The first beat is at the start of the file. transition=beat and transition=bar need it"},
+    {"bar_beats", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(bar_beats), .min = 1, .max = 64, .standard = "4", .help = "How many beats a bar has"},
+    {"transition", MOD_KEY_CHOICE, MOD_UNIT_NONE, FIELD(transition), .words = transition_words, .standard = "now",
+     .help = "When this music makes place for the next one: at once (now), at its next beat, at its next bar, or at the end of its file (end)"},
+    {"outro", MOD_KEY_FILE, MOD_UNIT_NONE, FIELD(outro), .flags = MOD_KEY_RECORD, .target = MOD_TARGET_SOUND,
+     .help = "A sound or a file that plays one time when this one ends, because its state or its condition ends. The next music waits for its end. A plain file takes bpm, bar_beats and transition from here"},
 };
 
 static const ModKeyGroup groups[] = {{own, MOD_COUNT(own), 0}};
@@ -61,7 +70,8 @@ static const ModKeyGroup groups[] = {{own, MOD_COUNT(own), 0}};
 /* A client knows only what its own player knows. */
 static int condition_ok(const SoundRecord *s, char *why, size_t why_size)
 {
-    static const ConditionValue known[] = {CONDITION_ON_FOOT, CONDITION_IN_VEHICLE, CONDITION_DRIVER, CONDITION_BLEEDING, CONDITION_DEAD, CONDITION_FULL_HEALTH, CONDITION_HEALTH, CONDITION_SPEED};
+    static const ConditionValue known[] = {CONDITION_ON_FOOT, CONDITION_IN_VEHICLE, CONDITION_DRIVER, CONDITION_BLEEDING, CONDITION_DEAD, CONDITION_FULL_HEALTH, CONDITION_HEALTH, CONDITION_SPEED,
+                                           CONDITION_COMBAT, CONDITION_SPECTATOR, CONDITION_ROUND_TIME, CONDITION_HOUR};
     Condition condition;
     int i, k;
 
@@ -71,7 +81,7 @@ static int condition_ok(const SoundRecord *s, char *why, size_t why_size)
         for (k = 0; k < MOD_COUNT(known) && known[k] != condition.terms[i].value; k++)
             ;
         if (k == MOD_COUNT(known) || condition.terms[i].who != CONDITION_USER) {
-            message_invalid(why, why_size, "condition", s->condition, "a condition with on_foot, in_vehicle, driver, bleeding, dead, full_health, health or speed");
+            message_invalid(why, why_size, "condition", s->condition, "a condition with on_foot, in_vehicle, driver, bleeding, dead, full_health, health, speed, combat, spectator, round_time or hour");
             return 0;
         }
     }
@@ -80,6 +90,7 @@ static int condition_ok(const SoundRecord *s, char *why, size_t why_size)
 
 static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
 {
+    static const char *const of_music[] = {"bpm", "bar_beats", "transition", "outro"};
     static const char *const of_place[] = {"min_distance", "max_distance", "speed_of_sound"};
     SoundRecord *s = data;
     const ModPairs *by = &s->volume_by.by[MOD_INPUT_DISTANCE];
@@ -87,6 +98,15 @@ static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
 
     if (!condition_ok(s, why, why_size))
         return 0;
+    for (i = 0; s->category != SOUND_MUSIC && i < MOD_COUNT(of_music); i++)
+        if (mod_seen(seen, of_music[i])) {
+            snprintf(why, why_size, "%s: requires category=music", of_music[i]);
+            return 0;
+        }
+    if ((s->transition == SOUND_AT_BEAT || s->transition == SOUND_AT_BAR) && !(s->bpm > 0.0f)) {
+        snprintf(why, why_size, "transition=%s: requires bpm", transition_words[s->transition]);
+        return 0;
+    }
     for (i = 0; !s->positional && i < MOD_COUNT(of_place); i++)
         if (mod_seen(seen, of_place[i])) {
             snprintf(why, why_size, "%s: cannot be used with positional=false", of_place[i]);
@@ -126,6 +146,7 @@ void sound_record_usual(SoundRecord *sound)
     sound->priority = SOUND_NORMAL;
     sound->positional = 1;
     sound->shuffle = 1;
+    sound->bar_beats = 4;
 }
 
 /* A sound in the open loses half of its pressure for two times the distance. The window takes the rest to 0 at the last distance with no step that

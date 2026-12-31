@@ -513,6 +513,7 @@ Something that teams, a player or all the players do for a reward.
 | `objective.<name>.requires` | names of objectives of the same mission |  | both | The objective does not show or count until these ones are complete |
 | `objective.<name>.hidden` | true or false | false | both | The objective does not show until it is complete, or until the action show_objective. It counts before that |
 | `objective.<name>.hidden_text` | 1 to 127 printable ASCII characters |  | both | The row of the objective while it does not show, such as ???. With no key there is no row |
+| `loop.<state>` | a sound name or a file name with no space, folder or extension, or 2 to 8 of them with commas between them, or none |  | both | The sounds that go on while the thing is in the state. They play together, each with its own volume and pitch |
 
 ## type=sound
 
@@ -537,6 +538,11 @@ How a file sounds: how loud, how far and how often.
 | `fade_in` | a time from 0s to 60s | 0 | both | In loop.&lt;state>: how long it takes to its full volume when the state starts |
 | `fade_out` | a time from 0s to 60s | 0 | both | In loop.&lt;state>: how long it takes to silence when the state ends |
 | `interval` | a time from 0s to 3600s, or low..high | 0 | both | In loop.&lt;state>: the pause between two plays, such as 10s..30s. With 0 the file goes on with no pause |
+| `sync` | true or false | false | both | With true all the players hear the same file, and in loop.&lt;state> they hear the same moment of it. A player who joins later hears it from there |
+| `bpm` | a number from 20 to 999 |  | both | The beats of the music in one minute. The first beat is at the start of the file. transition=beat and transition=bar need it |
+| `bar_beats` | a whole number from 1 to 64 | 4 | both | How many beats a bar has |
+| `transition` | now, beat, bar or end | now | both | When this music makes place for the next one: at once (now), at its next beat, at its next bar, or at the end of its file (end) |
+| `outro` | a sound name or a file name with no space, folder or extension |  | both | A sound or a file that plays one time when this one ends, because its state or its condition ends. The next music waits for its end. A plain file takes bpm, bar_beats and transition from here |
 
 ## type=ui
 
@@ -550,7 +556,19 @@ The sounds of the menus of the game, and the music of the menus and of the round
 | `close_effect` | effect or sound name, mod:name, overrosa:name or none |  | both | That menu closes |
 | `page_effect` | effect or sound name, mod:name, overrosa:name or none |  | both | A list shows another page |
 | `message_effect` | effect or sound name, mod:name, overrosa:name or none |  | both | A new line shows in the chat |
+| `round_start_effect` | effect or sound name, mod:name, overrosa:name or none |  | both | A round starts. Its sound takes the place of the music for its time |
+| `round_end_effect` | effect or sound name, mod:name, overrosa:name or none |  | both | A round ends, such as with a short tune. Its sound takes the place of the music for its time, and loop.lobby waits for its end |
 | `loop.<state>` | a sound name or a file name with no space, folder or extension, or 2 to 8 of them with commas between them, or none |  | both | The sounds that go on while the thing is in the state. They play together, each with its own volume and pitch |
+
+## type=combat
+
+When a player is in a fight, for the condition combat. The last record of all the mods wins.
+
+| Key | Value | Standard | Side | What it does |
+| --- | --- | --- | --- | --- |
+| `sources` | a list of bullet, blast, melee, near_shot or near_death |  | both | What starts a fight or keeps it going. bullet, blast and melee are wounds from another player, for both of them. near_shot is a shot of another player, and near_death a player that another one kills. With no key all of them count |
+| `range` | a length from 0.1m to 1024m | 30m | both | How far away near_shot and near_death still count. A nearer one counts more |
+| `duration` | a time from 17ms to 600s | 8s | both | How long the fight goes on after the last thing that counts |
 
 ## The names of the game
 

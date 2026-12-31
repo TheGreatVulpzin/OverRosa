@@ -22,6 +22,7 @@
 #include "render/sprite_models.h"
 #include "render/sprite_pool.h"
 #include "render/sprites.h"
+#include "setup/combat_view.h"
 #include "setup/events.h"
 #include "setup/registry_reload.h"
 #include "setup/scene_packets.h"
@@ -366,7 +367,10 @@ static void shake_camera(const EffectRecord *e, const vec3 *place, float scale, 
     const float ticks = e->shake_wave_speed > 0.0f ? distance / e->shake_wave_speed : 0.0f;
     ShakeWait shake;
 
-    if (!(e->shake > 0.0f) || !(far < 1.0f))
+    if (!(e->shake > 0.0f))
+        return;
+    combat_view_blast(place, e->shake_range * scale);
+    if (!(far < 1.0f))
         return;
     shake.ticks = ticks < (float)TICKS_MAX ? (int)ticks : TICKS_MAX;
     shake.strength = e->shake * (1.0f - far);
@@ -471,7 +475,8 @@ static int base_sound(int which)
     }
 }
 
-static void sounds_locked(int effect, int depth)
+/* "is_music": the sound takes the place of the music for its time. */
+static void sounds_locked(int effect, int depth, int is_music)
 {
     const EffectLoaded *l;
     int i, sound;
@@ -480,30 +485,31 @@ static void sounds_locked(int effect, int depth)
         return;
     plays_left--;
     if (effect >= EFFECT_SOUND_FIRST) {
-        sound_mods_play(effect - EFFECT_SOUND_FIRST, NULL, 1.0f, 1.0f);
+        sound_mods_play_ui(effect - EFFECT_SOUND_FIRST, 1.0f, 1.0f, is_music);
         return;
     }
     if (!is_record(effect)) {
         sound = base_sound(effect - EFFECT_BASE_FIRST);
         if (sound >= 0)
-            sound_mods_play(SOUND_MODS_FILES + sound, NULL, 1.0f, 1.0f);
+            sound_mods_play_ui(SOUND_MODS_FILES + sound, 1.0f, 1.0f, is_music);
         return;
     }
     l = &effect_loaded[effect];
     if (l->sound >= 0)
-        sound_mods_play(l->sound, NULL, mod_range_at(&effect_record(effect)->sound_volume, effect_chance()), mod_range_at(&effect_record(effect)->sound_pitch, effect_chance()));
+        sound_mods_play_ui(l->sound, mod_range_at(&effect_record(effect)->sound_volume, effect_chance()), mod_range_at(&effect_record(effect)->sound_pitch, effect_chance()),
+                           is_music);
     for (i = 0; i < l->sub_count; i++)
-        sounds_locked(l->sub[i], depth + 1);
+        sounds_locked(l->sub[i], depth + 1, is_music);
     if (l->random_count > 0)
-        sounds_locked(l->random[(int)(effect_chance() * (float)l->random_count)], depth + 1);
+        sounds_locked(l->random[(int)(effect_chance() * (float)l->random_count)], depth + 1, is_music);
 }
 
-void effect_play_sounds(int effect)
+void effect_play_sounds(int effect, int is_music)
 {
     world_lock_enter(WORLD_LOCK_FX);
     /* The main menu has no ticks, so the limit of a tick starts again here. */
     plays_left = PLAYS_PER_TICK;
-    sounds_locked(effect, 0);
+    sounds_locked(effect, 0, is_music);
     world_lock_leave(WORLD_LOCK_FX);
 }
 

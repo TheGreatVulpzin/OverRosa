@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "collide.h"
+#include "combat.h"
 #include "economy.h"
 #include "events.h"
 #include "gun_rules.h"
@@ -110,6 +111,7 @@ static void bullet_human_hit(Bullet *b, Hit *hit)
     dmg = human_status_damage(hu, rule_damage(b, dmg, part_of_bone(hit->part)), part_of_bone(hit->part));
     hurt_tax(b->owner, hu, dmg);
     hu->health -= dmg;
+    combat_hurt(b->owner, hit->human, dmg, COMBAT_BULLET);
     if (dmg > 0 && (rules->bleed_chance < 0.0f ? (os_rand() & 0x1f) < dmg : (os_rand() & 0x3ff) < rules->bleed_chance * 1024.0))
         hu->bleeding = 1;
     hu->stun_timer = whole_points(dmg * (double)rules->stun);

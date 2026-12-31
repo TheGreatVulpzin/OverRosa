@@ -249,6 +249,11 @@ unsigned prop_clips_tick_ms(unsigned real_ms)
     return fixed_step > 0.0 ? (unsigned)((tick_frame_latched ? tick_frame : frame_number) * PROP_CLIPS_TICK_MS * ticks_per_frame()) : real_ms;
 }
 
+int prop_clips_is_fixed(void)
+{
+    return fixed_step > 0.0;
+}
+
 double prop_clips_clock(void)
 {
 #ifdef _WIN32
