@@ -1,6 +1,6 @@
 # Demo Attachments
 
-A scope and a silencer for the M-16 of the game, and a rifle that comes with its scope. `make_files.py` makes the two models, the two pictures and the sound.
+A scope and a silencer for the M-16 of the game, and a rifle that comes with its scope. `make_files.py` makes the two models and the two pictures. `CREDITS.txt` names the authors of the sounds.
 
 ## Try it
 

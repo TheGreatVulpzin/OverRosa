@@ -1,6 +1,6 @@
 # Demo Props
 
-Three doors, a hatch, a crate that breaks, a chest and a sign. `make_files.py` makes the models, the picture and the sounds.
+Three doors, a hatch, a crate that breaks, a chest and a sign. `make_files.py` makes the models and the picture. `CREDITS.txt` names the authors of the sounds.
 
 ## Try it
 

@@ -1,17 +1,14 @@
-"""Make the models, the pictures and the sound of the mod demo.attachments.
+"""Make the two models and the two pictures of the mod demo.attachments.
 
     python make_files.py
 
-You do not need this file to use the mod: its results are in model/, texture/ and sound/. It needs Pillow. The script draws every file from
-numbers, so nothing here comes from another author.
+You do not need this file to use the mod: its results are in model/ and texture/. It needs Pillow. The script draws every file from
+numbers. The sounds come from other authors. CREDITS.txt names them.
 
 The space of a gun: x to the right, y up, the barrel to -z, in meters. A piece has the point that touches the gun at its center (a silencer: its
 back end), so mount.<name> of the gun is the place where the two touch.
 """
 import math
-import random
-import struct
-import wave
 from pathlib import Path
 
 from PIL import Image, ImageDraw
@@ -96,22 +93,5 @@ def pictures():
     view.resize((side, side), Image.LANCZOS).save(HERE / "texture" / "scope_view.png", optimize=True)
 
 
-def sound():
-    """A short blow of air: noise that loses its high part and gets quiet."""
-    rate, count = 22050, 5000
-    noise, low, samples = random.Random(7), 0.0, []
-    for k in range(count):
-        t = k / rate
-        low += (noise.uniform(-1, 1) - low) * (0.12 + 0.5 * math.exp(-t * 90))
-        samples.append(low * math.exp(-t * 28) * min(1.0, k / 20))
-    top = max(abs(s) for s in samples)
-    with wave.open(str(HERE / "sound" / "quiet_shot.wav"), "wb") as f:
-        f.setnchannels(1)
-        f.setsampwidth(2)
-        f.setframerate(rate)
-        f.writeframes(b"".join(struct.pack("<h", int(s / top * 15000)) for s in samples))
-
-
 models()
 pictures()
-sound()

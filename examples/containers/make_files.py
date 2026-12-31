@@ -1,16 +1,13 @@
-"""Make the models, the picture and the sound of the mod demo.containers.
+"""Make the models and the picture of the mod demo.containers.
 
     python make_files.py
 
-You do not need this file to use the mod: its results are in model/, texture/ and sound/. It needs Pillow. The script draws every file from numbers, so
-nothing here comes from another author.
+You do not need this file to use the mod: its results are in model/ and texture/. It needs Pillow. The script draws every file from numbers.
+The sounds come from other authors. CREDITS.txt names them.
 
 The space of an item: x to the right, y up, the front to -z, in meters. The center of the item is at zero.
 """
 import math
-import random
-import struct
-import wave
 from pathlib import Path
 
 from PIL import Image
@@ -51,9 +48,9 @@ class Model:
         for a, b in zip(rings, rings[1:]):
             for k in range(sides):
                 n = (k + 1) % sides
-                self.face([a[k], a[n], b[n], b[k]], color)
-        self.face(rings[0][::-1], color)
-        self.face(rings[-1], color)
+                self.face([a[k], b[k], b[n], a[n]], color)
+        self.face(rings[0], color)
+        self.face(rings[-1][::-1], color)
 
     def turn_back(self):
         self.points = [(-x, y, -z) for x, y, z in self.points]
@@ -111,28 +108,9 @@ def safes():
     m.write("safe_open.obj")
 
 
-def sound(name, knocks, pitch):
-    """Short knocks of metal, each with a start and a volume: the bolt of the safe, or the handle of a locked one."""
-    rate, count = 22050, 4000
-    noise, samples = random.Random(3), [0.0] * count
-    for start, loud in knocks:
-        for k in range(count - start):
-            t = k / rate
-            ring = math.sin(2 * math.pi * 2300 * pitch * t) * 0.4 + math.sin(2 * math.pi * 3710 * pitch * t) * 0.25 + noise.uniform(-0.5, 0.5) * math.exp(-t * 400)
-            samples[start + k] += loud * ring * math.exp(-t * 70)
-    top = max(abs(s) for s in samples)
-    with wave.open(str(HERE / "sound" / name), "wb") as f:
-        f.setnchannels(1)
-        f.setsampwidth(2)
-        f.setframerate(rate)
-        f.writeframes(b"".join(struct.pack("<h", int(s / top * 12000)) for s in samples))
-
-
 paint = Image.new("RGB", (8 * len(COLORS), 8))
 for i, c in enumerate(COLORS):
     paint.paste(c, (8 * i, 0, 8 * i + 8, 8))
 bags()
 safes()
-sound("safe_click.wav", ((0, 0.6), (1700, 1.0)), 1.0)
-sound("safe_rattle.wav", ((0, 1.0), (1000, 0.7), (2000, 0.9)), 0.5)
 paint.save(HERE / "texture" / "bags.png", optimize=True)

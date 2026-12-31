@@ -1,6 +1,6 @@
 # Demo Containers
 
-A bag, a pouch for magazines, a pouch for empty magazines, and a safe with a key. `make_files.py` makes the models, the picture and the sounds.
+A bag, a pouch for magazines, a pouch for empty magazines, and a safe with a key. `make_files.py` makes the models and the picture. `CREDITS.txt` names the authors of the sounds.
 
 ## Try it
 

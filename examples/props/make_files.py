@@ -1,16 +1,12 @@
-"""Make the models, the picture and the sounds of the mod demo.props.
+"""Make the models and the picture of the mod demo.props.
 
     python make_files.py
 
-You do not need this file to use the mod: its results are in model/, texture/ and sound/. It needs Pillow. The script draws every file from numbers, so
-nothing here comes from another author.
+You do not need this file to use the mod: its results are in model/ and texture/. It needs Pillow. The script draws every file from numbers.
+The sounds come from other authors. CREDITS.txt names them.
 
 The space of a prop: x to the right, y up, the front to -z, in meters. The center of the prop is at zero.
 """
-import math
-import random
-import struct
-import wave
 from pathlib import Path
 
 from PIL import Image
@@ -124,30 +120,11 @@ def boxes():
     m.write("sign.obj")
 
 
-def sound(name, knocks, pitch):
-    """Short knocks, each with a start and a volume: a door that moves, or a locked one."""
-    rate, count = 22050, 4000
-    noise, samples = random.Random(3), [0.0] * count
-    for start, loud in knocks:
-        for k in range(count - start):
-            t = k / rate
-            ring = math.sin(2 * math.pi * 2300 * pitch * t) * 0.4 + math.sin(2 * math.pi * 3710 * pitch * t) * 0.25 + noise.uniform(-0.5, 0.5) * math.exp(-t * 400)
-            samples[start + k] += loud * ring * math.exp(-t * 70)
-    top = max(abs(s) for s in samples)
-    with wave.open(str(HERE / "sound" / name), "wb") as f:
-        f.setnchannels(1)
-        f.setsampwidth(2)
-        f.setframerate(rate)
-        f.writeframes(b"".join(struct.pack("<h", int(s / top * 12000)) for s in samples))
-
-
 paint = Image.new("RGB", (8 * len(COLORS), 8))
 for i, c in enumerate(COLORS):
     paint.paste(c, (8 * i, 0, 8 * i + 8, 8))
-for folder in ("model", "texture", "sound"):
+for folder in ("model", "texture"):
     (HERE / folder).mkdir(exist_ok=True)
 doors()
 boxes()
-sound("door.wav", ((0, 0.8), (1300, 1.0)), 0.12)
-sound("rattle.wav", ((0, 1.0), (1000, 0.7), (2000, 0.9)), 0.5)
 paint.save(HERE / "texture" / "props.png", optimize=True)

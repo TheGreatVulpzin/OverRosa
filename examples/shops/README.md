@@ -1,6 +1,6 @@
 # Demo Shops
 
-A store in a building of the game, and a kiosk that a player can put on the street. `make_files.py` makes the models, the picture and the sound.
+A store in a building of the game, and a kiosk that a player can put on the street. `make_files.py` makes the models and the picture. `CREDITS.txt` names the authors of the sounds.
 
 ## Try it
 

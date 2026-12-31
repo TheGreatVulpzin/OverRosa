@@ -17,12 +17,11 @@ ALLOWED_ORIGINAL = {'original/README.md', 'original/MANIFEST.sha256'}
 BINARY = re.compile(r'\.(exe|dll|so|dylib|bin|srk|sbl|sbb|sbc|csm|pak|ogg|wav|gbf|gpr)$', re.I)
 # The short recordings of the gate: only the memory pages the calls read, with names, addresses and
 # paths replaced (instrumentation/recording/trim_snapshot.py). One folder for each recording.
-# The sounds of the example mod are free files. Its CREDITS.txt names the source and the license of each one, so the rule names each file.
-# The make_files.py of each example makes its sound from numbers, so it is not game data.
+# The sounds of the example mods are free files. The CREDITS.txt of each mod names the source and the license of each one, so the rule names each file.
 ALLOWED_BINARY = re.compile(r'^(third_party/server-manager/plugins/native/[^/]+\.dll'
                             r'|data/gate/[^/]+/[^/]+/sv_snapshot\.bin'
                             r'|examples/demo-guns/sound/(nail_gun|nail_reload|toy_blaster|toy_reload)\.wav'
-                            r'|examples/attachments/sound/quiet_shot\.wav|examples/containers/sound/(safe_click|safe_rattle)\.wav|examples/props/sound/(door|rattle)\.wav'
+                            r'|examples/attachments/sound/quiet_shot\.wav|examples/containers/sound/(safe_open|safe_lock|safe_rattle)\.wav|examples/props/sound/(door_open|door_close|rattle)\.wav'
                             r'|examples/shops/sound/register\.wav'
                             r'|library/overrosa\.lib/sound/(explosion_near_[1-4]|explosion_far_[12]|nuclear_near|nuclear_far)\.wav)$')
 LEGACY_INSTRUMENTATION = ('hook/', 'src/tests/', 'tools/ghidra/', 'tools/recording/')

@@ -25,6 +25,7 @@ click Soda
 wait 20
 click Sandwich
 wait 20
+heard demo.shops:register
 shot bought
 click Back
 wait 10

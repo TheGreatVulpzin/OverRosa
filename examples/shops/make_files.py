@@ -1,15 +1,12 @@
-"""Make the models, the picture and the sound of the mod demo.shops.
+"""Make the models and the picture of the mod demo.shops.
 
     python make_files.py
 
-You do not need this file to use the mod: its results are in model/, texture/ and sound/. It needs Pillow. The script draws every file from numbers, so nothing
-here comes from another author.
+You do not need this file to use the mod: its results are in model/ and texture/. It needs Pillow. The script draws every file from numbers.
+The sounds come from other authors. CREDITS.txt names them.
 
 The space of a thing: x to the right, y up, the front to -z, in meters. The center is at zero.
 """
-import math
-import struct
-import wave
 from pathlib import Path
 
 from PIL import Image
@@ -85,27 +82,9 @@ def picture():
     image.save(HERE / "texture" / "shops.png")
 
 
-def sound():
-    """Two short bells, as a cash register."""
-    rate = 22050
-    frames = b""
-    for k in range(int(rate * 0.45)):
-        t = k / rate
-        value = math.sin(2 * math.pi * 2093 * t) * math.exp(-14 * t)
-        if t > 0.09:
-            value += math.sin(2 * math.pi * 2637 * t) * math.exp(-10 * (t - 0.09))
-        frames += struct.pack("<h", int(value * 9000))
-    with wave.open(str(HERE / "sound" / "register.wav"), "wb") as out:
-        out.setnchannels(1)
-        out.setsampwidth(2)
-        out.setframerate(rate)
-        out.writeframes(frames)
-
-
 if __name__ == "__main__":
-    for folder in ("model", "texture", "sound"):
+    for folder in ("model", "texture"):
         (HERE / folder).mkdir(exist_ok=True)
     kiosk()
     goods()
     picture()
-    sound()

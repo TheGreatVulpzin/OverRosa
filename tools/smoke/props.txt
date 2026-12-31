@@ -22,6 +22,7 @@ wait 20
 shot door_closed
 keys e 4
 wait 50
+heard demo.props:door_open
 shot door_open
 freecam 90 3 0.6
 wait 5
@@ -45,12 +46,13 @@ wait 5
 shot push_side
 view first
 
-# The crate breaks from shots, and a bandage falls out.
+# The player leaves the doorway, so the shop door closes. The crate breaks from shots, and a bandage falls out.
 teleport -3 0 4
 wait 40
 look 90 32
 aim
 wait 150
+heard demo.props:door_close
 place demo.props:crate 2.2 0 0.02 0
 wait 20
 shot crate_whole

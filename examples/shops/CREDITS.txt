@@ -1,0 +1,6 @@
+The files of this mod that other people made. The script make_files.py draws all the other ones.
+
+Sounds: cut, made mono, without the lowest tones and set to one loudness.
+    sound/register.wav      "cash register" by monotraum, CC0 1.0. https://freesound.org/s/387992/
+
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/

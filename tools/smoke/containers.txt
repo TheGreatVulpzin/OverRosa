@@ -106,9 +106,10 @@ shot help_unlock
 help off
 keys fire 4
 wait 60
-heard demo.containers:safe_click
+heard demo.containers:safe_lock
 keys shift+fire 4
 wait 30
+heard demo.containers:safe_open
 freecam 90 1.2 0.2
 wait 5
 shot safe_open

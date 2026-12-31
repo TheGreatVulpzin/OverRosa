@@ -1,0 +1,8 @@
+The files of this mod that other people made. The script make_files.py draws all the other ones.
+
+Sounds: cut, made mono, without the lowest tones and set to one loudness.
+    sound/door_open.wav     "Wooden door open-close" by Ryding, CC0 1.0. https://freesound.org/s/125958/
+    sound/door_close.wav    The second part of the same recording.
+    sound/rattle.wav        "Doorknob rattle 1" by CastIronCarousel, CC0 1.0. https://freesound.org/s/216869/
+
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
