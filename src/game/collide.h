@@ -13,15 +13,18 @@ int circleintersectlandscape(float *pos, float *rot, float radius);
 int sphereintersectlevel(float *pos, float radius);
 int lineintersectlevel(float *from, float *to, int with_objects);
 int lineintersectall(float *from, float *to);
-/* How far a place is over the ground, a floor or a roof, or "most" when nothing is so near under it. */
+/* How far a place is over the ground, a floor or a roof, or "most" when nothing is so near under it. A place inside a hill has the height 0. */
 static inline float height_over_level(const vec3 *pos, float most)
 {
     /* A thing that lies on the ground can have its center a little in it. */
     float from[3] = {pos->x, pos->y + 0.0625f, pos->z}, to[3] = {pos->x, pos->y - most, pos->z};
     float height;
 
-    if (!lineintersectlevel(from, to, 0))
-        return most;
+    if (!lineintersectlevel(from, to, 0)) {
+        from[1] = pos->y + most;
+        to[1] = pos->y;
+        return lineintersectlandscape(from, to) ? 0.0f : most;
+    }
     height = pos->y - ((const LevelHit *)&sr_data_intersect)->pos.y;
     return height > 0.0f ? height : 0.0f;
 }

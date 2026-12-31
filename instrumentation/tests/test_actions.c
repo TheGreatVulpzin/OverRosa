@@ -400,12 +400,25 @@ static void place_car(float x)
 
 #define BOMB "[bomb]\ntype=bullet\nmass=0.01\ndrag=0.004\ncaliber=0.008\nlength=0.03\nlifetime=8\nhit_action=boom\n[boom]\ntype=action\naction=blast\nradius=8\n"
 
+/* Give the landscape around the start of the axes a height. */
+static void hill(float height)
+{
+    float *heights = (float *)&sr_data_landscape.heights;
+    int x, z;
+
+    for (z = 0; z < 8; z++)
+        for (x = 0; x < 8; x++)
+            heights[z * 0x801 + x] = height;
+}
+
 static void test_blast(void)
 {
     load(BOMB "damage=40\nfalloff=0\n");
     scene(-1);
     place_human(1, 19.0f);
     blast_at_12();
+    check("a blast has the speed of sound with no key", sr_humans[0].health == 60 && sr_humans[1].health == 100);
+    ticks(1, 0);
     check("falloff=0 has the full damage up to the radius", sr_humans[0].health == 60 && sr_humans[1].health == 60);
 
     load(BOMB "damage=100\nfalloff=2\n");
@@ -454,6 +467,12 @@ static void test_blast(void)
     ticks(10, 0);
     check("a wave ends at the radius", sr_humans[0].health == 60 && sr_humans[1].health == 60);
 
+    load(BOMB "damage=40\nfalloff=0\nwave_speed=0\n");
+    scene(-1);
+    place_human(1, 19.0f);
+    blast_at_12();
+    check("wave_speed=0 is everywhere at once", sr_humans[0].health == 60 && sr_humans[1].health == 60);
+
     load(BOMB "damage=40\ncondition=height>3m\n");
     scene(-1);
     blast_at_12();
@@ -462,6 +481,12 @@ static void test_blast(void)
     scene(-1);
     blast_at_12();
     check("a condition on the height", sr_humans[0].health == 100);
+    /* A hill of 10 m is over the place, and there is nothing under it. */
+    hill(10.0f);
+    scene(-1);
+    blast_at_12();
+    hill(0.0f);
+    check("a place inside a hill has the height 0", sr_humans[0].health < 100);
 }
 
 /* A flat pane with two sides, in the block type 1. */
@@ -517,7 +542,7 @@ static void test_glass(void)
     Area *area = &sr_data_area[0];
     int events;
 
-    load(BOMB "damage=1\n");
+    load(BOMB "damage=1\nwave_speed=0\n");
     scene(-1);
     place_glass_car(18.0f, 2);
     blast_at_12();

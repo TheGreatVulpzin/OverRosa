@@ -17,6 +17,12 @@ This file is for the people who take the host module of OverRosa into a server (
 
 ## Changes
 
+### The wave has the speed of sound (2026-12-30)
+
+- `wave_speed` of `action=blast` is now 343 m/s with no key, so each blast takes some ticks. Before, it was everywhere at once. `wave_speed=0` gives the old way. A server that calls `actions_tick` needs no change.
+- `type=effect` has the new key `shake_wave_speed`. Only a client reads it.
+- The condition `height` is 0 for a place inside a hill (`height_over_level` in `collide.h`). Before, it was the most.
+
 ### Sounds, the menus, and true and false (2026-12-30)
 
 - **Every key that was `yes` or `no` is now `true` or `false`**: in `mod.ini`, in the records, in the options of a mod and in `host.ini` (`allow_unsafe_limits=true`). The old words are an error that names the new ones. A server must change its files and its own tools at the same time as the update. `container.nesting` has the words `all`, `empty` and `none`.

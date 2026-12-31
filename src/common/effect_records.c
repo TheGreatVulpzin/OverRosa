@@ -142,6 +142,8 @@ static const ModKey own[] = {
      .help = "How long the camera shakes. The shake gets weaker until the end"},
     {"shake_frequency", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(shake_frequency), .min = 0.1, .max = 60, .standard = "20",
      .help = "How many times in a second the camera changes its direction. A low number is slow and heavy, and a high number is hard and fast"},
+    {"shake_wave_speed", MOD_KEY_NUMBER, MOD_UNIT_SPEED, FIELD(shake_wave_speed), .min = 0, .max = 10000.0 / 60.0, .standard = "343m/s",
+     .help = "How fast the shake goes out, so a far camera shakes later. The usual speed is the one of sound. With 0 every camera shakes at once"},
     {"sub_effects", MOD_KEY_NAMES, MOD_UNIT_NONE, FIELD(sub_effects), .max = EFFECT_SUB_MAX, .target = MOD_TARGET_EFFECT, .help = "More effects that start with it"},
     {"random_effects", MOD_KEY_NAMES, MOD_UNIT_NONE, FIELD(random_effects), .max = EFFECT_SUB_MAX, .flags = MOD_KEY_WEIGHT, .target = MOD_TARGET_EFFECT,
      .help = "One of these effects starts with it, by chance"},
@@ -162,7 +164,8 @@ static int needs_ok(const ModSeen *seen, char *why, size_t why_size)
 {
     static const Needs needs[] = {
         {"rate", "duration"}, {"duration", "rate"}, {"shape_size", "shape"}, {"frames", "texture"}, {"frame_rate", "frames"}, {"frame_blend", "frames"},
-        {"outline_color", "outline"}, {"shake_range", "shake"}, {"shake_duration", "shake"}, {"shake_frequency", "shake"}, {"light_color", "light"}, {"light_range", "light"}, {"vortex", "shape_size"},
+        {"outline_color", "outline"}, {"shake_range", "shake"}, {"shake_duration", "shake"}, {"shake_frequency", "shake"}, {"shake_wave_speed", "shake"},
+        {"light_color", "light"}, {"light_range", "light"}, {"vortex", "shape_size"},
     };
     int i;
 

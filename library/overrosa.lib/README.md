@@ -76,6 +76,7 @@ A mod can mix the layers in `sub_effects`. For example, `nuclear_neck` gives any
 
 - A blast also breaks windows, at about two times its `radius`. To change it, write `glass_range` in your mod. `glass_range=0` breaks none.
 - Each explosion shakes the view in its own way. To change it, write `shake`, `shake_duration` and `shake_frequency`.
+- The blast and the shake go out at the speed of sound, 343 m in a second. To change it, write `wave_speed` in the blast and `shake_wave_speed` in the effect. With 0 they are everywhere at once.
 - The flames of `fuel_explosion` and `fire_burst` are only the look. They do not hurt after the first moment.
 - The underwater one is for the surface of water. The game has no water yet.
 

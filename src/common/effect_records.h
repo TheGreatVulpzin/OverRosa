@@ -127,6 +127,7 @@ typedef struct EffectRecord {
     float shake, shake_range;
     int shake_duration;    /* ticks */
     float shake_frequency; /* changes of the direction in a second */
+    float shake_wave_speed; /* meters a tick. 0: at once */
     /* Other effects. */
     char sub_effects[EFFECT_SUB_SIZE];    /* a list of names */
     char random_effects[EFFECT_SUB_SIZE]; /* a list of names with their weights */

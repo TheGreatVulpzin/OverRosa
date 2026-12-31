@@ -259,6 +259,7 @@ A thing that shows, sounds or flies.
 | `shake_range` | a length from 0.1m to 4096m | 32 | both | How far away the camera still shakes |
 | `shake_duration` | a time from 17ms to 3600s | 0.5s | both | How long the camera shakes. The shake gets weaker until the end |
 | `shake_frequency` | a number from 0.1 to 60 | 20 | both | How many times in a second the camera changes its direction. A low number is slow and heavy, and a high number is hard and fast |
+| `shake_wave_speed` | a speed from 0m/s to 10000m/s | 343m/s | both | How fast the shake goes out, so a far camera shakes later. The usual speed is the one of sound. With 0 every camera shakes at once |
 | `sub_effects` | 1 to 16 effect or sound names with commas between them, or none |  | both | More effects that start with it |
 | `random_effects` | 1 to 16 effect or sound names with commas between them, each with a weight such as name*3 or with no weight, or none |  | both | One of these effects starts with it, by chance |
 | `trail_effect` | effect or sound name, mod:name, overrosa:name or none |  | both | The effect that each picture or piece leaves on its way. The rate of that effect says how often, and it is 20 with no key |
@@ -305,7 +306,7 @@ Something that happens in the game.
 | `push_up.vehicle` | a speed from 0m/s to 100m/s (open) |  | server | The speed straight up that a vehicle gets, in place of push_up. Its mass does not count |
 | `ragdoll_time` | a time from 0s to 60s |  | server | How long the body of a person is limp, also with no damage. In a blast it is the time in the center |
 | `falloff` | a number from 0 to 16 | 1 | server | How the force of a blast ends with the distance: 0 is full up to the radius, 1 is a straight line, 2 falls faster near the center |
-| `wave_speed` | a speed from 1m/s to 10000m/s |  | server | How fast a blast goes out, so it comes later to a thing far away. With no key it is everywhere at once |
+| `wave_speed` | a speed from 0m/s to 10000m/s | 343m/s | server | How fast a blast goes out, so it comes later to a thing far away. The usual speed is the one of sound. With 0 it is everywhere at once |
 | `glass_range` | a length from 0m to 4096m |  | server | How far away a blast breaks the windows of buildings and vehicles. With no key it is the radius, and 0 breaks none. Behind a wall it is half |
 | `entity` | entity name, mod:name, overrosa:name or none |  | server | The item, the vehicle or the prop that it makes, gives, takes or removes |
 | `count` | a whole number from 1 to 100 | 1 | server | How many |

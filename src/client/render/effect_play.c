@@ -40,6 +40,7 @@ enum {
     MODEL_CASING = 0,
     MODEL_DEBRIS = 1,
     TICKS_MAX = 60 * 60 * 60 * 100,
+    SHAKES_MAX = 64,
     PARTICLES = 6 /* how many particles smoke, sparks, blood and dust have when nobody says a number */
 };
 
@@ -65,8 +66,17 @@ typedef struct Run {
     EffectSource source;
 } Run;
 
+/* A shake on its way to the camera. It counts ticks, as the sound and the blast of an explosion do, so the three come together when the game is slow. */
+typedef struct ShakeWait {
+    int ticks;
+    float strength, frequency;
+    double seconds;
+} ShakeWait;
+
 static Run runs[RUNS_MAX];
 static int run_count;
+static ShakeWait shakes[SHAKES_MAX];
+static int shake_count;
 static int plays_left, starts_left;
 static unsigned particles_made;
 
@@ -86,7 +96,7 @@ static int file_number(int kind, const char *mod, const char *name)
 void effects_clear(void)
 {
     world_lock_enter(WORLD_LOCK_FX);
-    effect_part_count = run_count = 0;
+    effect_part_count = run_count = shake_count = 0;
     sound_mods_clear();
     world_lock_leave(WORLD_LOCK_FX);
 }
@@ -351,10 +361,21 @@ static int game_ticks(float ticks, float time_scale)
 
 static void shake_camera(const EffectRecord *e, const vec3 *place, float scale, float time_scale)
 {
-    const float far = vectordistance(place, &cl_data_audio_camera.pos) / (e->shake_range * scale);
+    const float distance = (float)vectordistance(place, &cl_data_audio_camera.pos), far = distance / (e->shake_range * scale);
+    /* The scale changes the size of the effect only. A wave has the same speed for all sizes, as a sound. */
+    const float ticks = e->shake_wave_speed > 0.0f ? distance / e->shake_wave_speed : 0.0f;
+    ShakeWait shake;
 
-    if (e->shake > 0.0f && far < 1.0f)
-        scene_shake(e->shake * (1.0f - far), game_ticks((float)e->shake_duration, time_scale) / TICKS_PER_SECOND, e->shake_frequency);
+    if (!(e->shake > 0.0f) || !(far < 1.0f))
+        return;
+    shake.ticks = ticks < (float)TICKS_MAX ? (int)ticks : TICKS_MAX;
+    shake.strength = e->shake * (1.0f - far);
+    shake.seconds = game_ticks((float)e->shake_duration, time_scale) / TICKS_PER_SECOND;
+    shake.frequency = e->shake_frequency;
+    if (shake.ticks < 1)
+        scene_shake(shake.strength, shake.seconds, shake.frequency);
+    else if (shake_count < SHAKES_MAX)
+        shakes[shake_count++] = shake;
 }
 
 /* Start an effect whose delay is over. */
@@ -517,12 +538,29 @@ static void tick_runs(void)
     }
 }
 
+static void tick_shakes(void)
+{
+    int i = 0;
+
+    while (i < shake_count) {
+        const ShakeWait shake = shakes[i];
+
+        if (shake.ticks > 1) {
+            shakes[i++].ticks--;
+            continue;
+        }
+        shakes[i] = shakes[--shake_count];
+        scene_shake(shake.strength, shake.seconds, shake.frequency);
+    }
+}
+
 void effects_tick(void)
 {
     world_lock_enter(WORLD_LOCK_FX);
     plays_left = PLAYS_PER_TICK;
     starts_left = STARTS_PER_TICK;
     tick_runs();
+    tick_shakes();
     sound_mods_tick();
     effect_parts_tick(play_locked);
     world_lock_leave(WORLD_LOCK_FX);

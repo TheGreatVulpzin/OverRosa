@@ -40,7 +40,7 @@
 #define NONE (-2) /* the name is "none": the event does nothing, also when the bullet has an action for it */
 #define TASKS_MAX 512
 #define COOLDOWNS_MAX 1024
-#define WAVES_MAX 32 /* one more blast is everywhere at once */
+#define WAVES_MAX 128 /* one more blast is everywhere at once */
 #define THINGS_MAX (SR_HUMAN_CAPACITY + SR_OBJECT_CAPACITY + SR_ITEM_CAPACITY)
 #define EFFECT_TARGETS_MAX 16 /* an action on many players shows its effect on the first ones */
 #define PLAYERS 256

@@ -78,8 +78,8 @@ static const ModKey own[] = {
      .help = "How long the body of a person is limp, also with no damage. In a blast it is the time in the center"},
     {"falloff", MOD_KEY_NUMBER, MOD_UNIT_NONE, FIELD(falloff), .min = 0, .max = 16, .standard = "1", .flags = MOD_KEY_SERVER,
      .help = "How the force of a blast ends with the distance: 0 is full up to the radius, 1 is a straight line, 2 falls faster near the center"},
-    {"wave_speed", MOD_KEY_NUMBER, MOD_UNIT_SPEED, FIELD(wave_speed), .min = 1.0 / 60.0, .max = 10000.0 / 60.0, .flags = MOD_KEY_SERVER,
-     .help = "How fast a blast goes out, so it comes later to a thing far away. With no key it is everywhere at once"},
+    {"wave_speed", MOD_KEY_NUMBER, MOD_UNIT_SPEED, FIELD(wave_speed), .min = 0, .max = 10000.0 / 60.0, .standard = "343m/s", .flags = MOD_KEY_SERVER,
+     .help = "How fast a blast goes out, so it comes later to a thing far away. The usual speed is the one of sound. With 0 it is everywhere at once"},
     {"glass_range", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(glass_range), .min = 0, .max = 4096, .flags = MOD_KEY_SERVER,
      .help = "How far away a blast breaks the windows of buildings and vehicles. With no key it is the radius, and 0 breaks none. Behind a wall it is half"},
     {"entity", MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(entity), .target = MOD_TARGET_ENTITY, .flags = MOD_KEY_SERVER, .help = "The item, the vehicle or the prop that it makes, gives, takes or removes"},
@@ -249,6 +249,11 @@ static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
     }
     if (r->amount < 0 && r->kind != ACTION_MONEY && r->kind != ACTION_ADD_MISSION_PROGRESS) {
         snprintf(why, why_size, "amount: must be above 0 with action=%s", kind_words[r->kind]);
+        return 0;
+    }
+    /* A slower wave keeps its place in the list of the waves for minutes. */
+    if (r->wave_speed > 0.0f && r->wave_speed < 1.0f / 60.0f) {
+        snprintf(why, why_size, "wave_speed: must be 0 or at least 1m/s");
         return 0;
     }
     if (mod_seen(seen, "repeat_delay") && r->repeat_count < 2) {

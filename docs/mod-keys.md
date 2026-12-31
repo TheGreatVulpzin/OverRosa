@@ -306,7 +306,7 @@ Section 5 of `docs/mod-design.md` has the rules. These keys work with each actio
 | `push.vehicle`, `push_up.vehicle` | m/s, 0..100 | The same for a vehicle, in place of `push` and `push_up`. The mass of the vehicle does not count |
 | `ragdoll_time` | time, up to 1 minute | How long the body of a person is limp, also with no damage |
 | `falloff` | 0..16 | How the force of a blast ends with the distance: 0 is full up to the radius, 1 is a straight line, 2 falls faster near the center |
-| `wave_speed` | m/s, 1..10000 | How fast a blast goes out. With no key it is everywhere at once |
+| `wave_speed` | m/s, 0 or 1..10000, 343 | How fast a blast goes out. The usual speed is the one of sound. With 0 it is everywhere at once |
 | `glass_range` | m, 0..4096 | How far away a blast breaks the windows of buildings and vehicles. With no key it is the `radius`, and 0 breaks none. Behind a wall it is half |
 | `angle` | degrees, 0..360 | The width of a hit |
 | `delay` | time | The time before the hit |
@@ -395,6 +395,7 @@ Section 5 of `docs/mod-design.md` has the rules. These keys work with each actio
 | `shake`, `shake_range` | 0..4, m | The camera shakes near it. 1 is strong, and above 1 is too much on purpose |
 | `shake_duration` | time, 0.5 s | How long the camera shakes. The shake gets weaker until the end |
 | `shake_frequency` | 0.1..60, 20 | How many times in a second the camera changes its direction. A low number is slow and heavy |
+| `shake_wave_speed` | m/s, 343 | How fast the shake goes out, so a far camera shakes later. With 0 every camera shakes at once |
 | `priority` | 0..3 | What goes first when there are too many |
 | `sub_effects` | list of effects | More effects that start with it |
 | `random_effects` | list, `a*3, b` | One of these plays. The number is the weight |
