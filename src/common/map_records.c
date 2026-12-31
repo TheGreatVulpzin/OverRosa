@@ -21,9 +21,9 @@ static const char *const color_words[] = {"black", "red", "blue", "gray", "white
     {key, MOD_KEY_NAME, MOD_UNIT_NONE, FIELD(field), .flags = MOD_KEY_SERVER, .target = kind, .help = text}
 
 static const ModKey location_keys[] = {
-    {"size", MOD_KEY_VEC3, MOD_UNIT_LENGTH, FIELD(size), .min = 0, .max = 8192, .flags = MOD_KEY_SERVER,
+    {"size", MOD_KEY_VEC3, MOD_UNIT_LENGTH, FIELD(size), .min = 0, .max = 8192,
      .help = "The box: width, height, depth. The place is the middle of its floor, and a height of 0 has no limit"},
-    {"radius", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(radius), .min = 0.5, .max = 4096, .flags = MOD_KEY_SERVER, .help = "A round location with no limit of height, in place of size"},
+    {"radius", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, FIELD(radius), .min = 0.5, .max = 4096, .help = "A round location with no limit of height, in place of size"},
     {"building", MOD_KEY_FILE, MOD_UNIT_NONE, FIELD(building), .flags = MOD_KEY_GAME | MOD_KEY_HIDE, .target = MOD_TARGET_BUILDING,
      .help = "The building that stands here from the next round on. With position it is a new one. With only location it takes the place of the building there, and none takes "
              "that one away"},
@@ -62,7 +62,7 @@ static const ModKey placement_keys[] = {
 };
 #undef FIELD
 
-static const ModKeyGroup location_groups[] = {MOD_PART(mod_part_place, LocationRecord, place), MOD_OWN(location_keys)};
+static const ModKeyGroup location_groups[] = {MOD_PART(mod_part_place, LocationRecord, place), MOD_OWN(location_keys), MOD_PART(mod_part_loop, LocationRecord, loops)};
 static const ModKeyGroup spawn_point_groups[] = {MOD_PART(mod_part_place, SpawnPointRecord, place), MOD_OWN(spawn_point_keys)};
 static const ModKeyGroup placement_groups[] = {MOD_PART(mod_part_place, PlacementRecord, place), MOD_OWN(placement_keys)};
 
@@ -94,7 +94,7 @@ static int finish_location(void *data, const ModSeen *seen, char *why, size_t wh
 {
     const LocationRecord *r = data;
 
-    if (mod_place_problem(&r->place, why, why_size))
+    if (mod_place_problem(&r->place, why, why_size) || !entity_loops_check(&r->loops, LOCATION_STATES, why, why_size))
         return 0;
     if (mod_seen(seen, "size") && mod_seen(seen, "radius")) {
         snprintf(why, why_size, "size: cannot be used with radius");
@@ -134,7 +134,7 @@ static int finish_placement(void *data, const ModSeen *seen, char *why, size_t w
 
 const ModType mod_type_location = {
     .name = "location", .record_size = sizeof(LocationRecord), .max_sections = LOCATION_MAX, .max_records = LOCATION_MAX, .first_number = LOCATION_FIRST, .game = MOD_TARGET_LOCATION,
-    .game_count = GAME_LOCATIONS, .groups = location_groups, .group_count = MOD_COUNT(location_groups), .finish = finish_location, .client_key = "building",
+    .game_count = GAME_LOCATIONS, .groups = location_groups, .group_count = MOD_COUNT(location_groups), .finish = finish_location, .client_key = "building loop.",
     .help = "A place of the map: its rules, and the building that stands there",
 };
 const ModType mod_type_spawn_point = {

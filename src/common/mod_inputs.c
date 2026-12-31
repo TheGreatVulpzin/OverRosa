@@ -15,6 +15,9 @@ typedef struct Input {
 /* The order of ModInput. */
 static const Input inputs_of_game[MOD_INPUT_COUNT] = {
     {"distance", MOD_UNIT_LENGTH, 0, 8192},
+    {"rpm", MOD_UNIT_NONE, 0, 8191},
+    {"speed", MOD_UNIT_SPEED, 0, 1000.0 / 60.0},
+    {"slip", MOD_UNIT_NONE, 0, 1},
 };
 
 static int find_input(const char *name)

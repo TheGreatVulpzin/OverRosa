@@ -17,6 +17,14 @@ This file is for the people who take the host module of OverRosa into a server (
 
 ## Changes
 
+### The sounds that go on (2026-12-30)
+
+- Items, vehicles, props, statuses and locations take `loop.<state>`, a list of sounds. Only a client plays them. The keys of a sound are new too: `fade_in`, `fade_out`, `interval`, and the inputs `rpm`, `speed` and `slip`.
+- A client now gets a location with a sound, not only one with a building. `ModType.client_key` holds more than one word, and a word with a dot at its end is a family of keys. The keys `size` and `radius` of a location go to the client.
+- A vehicle has the events `engine_start` and `engine_stop`, with `_effect` and `_action`. The set of the events of a type is now 64 bits wide (`EntityEvents`). A server that calls `actions_tick` needs no change.
+- The lock of an item container goes to the clients in bit 1 of `Item.phone_line`, in the item update that the game already sends. No packet changes. A server that keeps its own items must set the bit and send the update when the lock changes (`item_containers.c`).
+- A sound file can have up to 60 seconds and 12 MB (`MEDIA_WAV_MAX_SECONDS`, `MEDIA_WAV_MAX_FILE`). Before, it was 30 seconds.
+
 ### The wave has the speed of sound (2026-12-30)
 
 - `wave_speed` of `action=blast` is now 343 m/s with no key, so each blast takes some ticks. Before, it was everywhere at once. `wave_speed=0` gives the old way. A server that calls `actions_tick` needs no change.

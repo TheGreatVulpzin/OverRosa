@@ -32,6 +32,7 @@ typedef struct PropRecord {
     ModDoor door;
     ModContainer container;
     EntityLook look;
+    LookLoops loops;
     ModSale sale;
 } PropRecord;
 

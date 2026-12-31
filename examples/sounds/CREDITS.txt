@@ -1,0 +1,9 @@
+The files of this mod that other people made. Each one is mono, has no lowest tones, and its end goes into its start with no click.
+
+Sounds:
+    sound/motor.wav   "Car Engine Loop" by qubodup, CC BY 4.0. https://freesound.org/s/147242/
+    sound/siren.wav   "police siren" by vlammenos, CC0 1.0. https://freesound.org/s/52906/
+    sound/bar.wav     "Spacious Bar Ambience With Music, Medium Crowd 02" by HECKFRICKER, CC0 1.0. https://freesound.org/s/729330/
+
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
+CC BY 4.0: https://creativecommons.org/licenses/by/4.0/

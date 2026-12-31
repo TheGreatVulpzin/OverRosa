@@ -36,6 +36,7 @@ typedef struct StatusRecord {
     float damage_part[STATUS_PARTS]; /* finish() gives a part with no key the value of damage_scale */
     float screen_color[4];
     int keep_on_death, keep_on_round_end, keep_on_disconnect;
+    LookLoops loops; /* the state always */
     EntityLook look; /* the events start, tick and end */
 } StatusRecord;
 

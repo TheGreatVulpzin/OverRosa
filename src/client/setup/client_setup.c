@@ -10,6 +10,7 @@
 #include "actions.h"
 #include "shops.h"
 #include "map_places.h"
+#include "audio/sound_loops.h"
 #include "placements.h"
 #include "locations.h"
 #include "assets.h"
@@ -304,6 +305,7 @@ void __cdecl setupclient(void)
     shops_reload();
     locations_reload();
     placements_reload();
+    sound_loops_reload();
     /* A server with mods can ask for those sounds and pictures by a game packet (slice S2). */
     game_packets_install();
 }

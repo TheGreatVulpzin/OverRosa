@@ -127,7 +127,7 @@ typedef struct Cooldown {
 /* What the watch knows about an item. */
 typedef struct ItemWatch {
     unsigned life;
-    unsigned events; /* bits that wait for the end of the tick */
+    EntityEvents events; /* bits that wait for the end of the tick */
     int human, slot; /* at the last tick */
     int owner;       /* a player or -1 */
     int in_air;      /* 1: it did not touch the ground since it was made or left a hand */
@@ -136,6 +136,8 @@ typedef struct ItemWatch {
 typedef struct ObjectWatch {
     unsigned life;
     int owner;
+    int driver; /* the human that had the engine on in the last tick, or -1 */
+    int engine; /* 1: it was on */
 } ObjectWatch;
 
 static Action actions[ACTION_MAX];
@@ -143,13 +145,16 @@ static int action_count;
 /* The action of each event of each type. */
 static short item_actions[SR_ITEMTYPE_CAPACITY][ENTITY_EVENT_COUNT];
 static short prop_actions[CONTENT_NEW_PROP_TYPES][OBJECT_EVENT_COUNT];
+static short vehicle_actions[CONTENT_PROP_TYPES_BASE][2]; /* from EVENT_ENGINE_START */
 static short bullet_actions[BULLET_CATALOG_PLACES + 1][ENTITY_EVENT_COUNT];
 /* The effects that the server shows. The client plays the ones of a shot, a load and a hit by itself, from the events of the game. */
 static short item_effects[SR_ITEMTYPE_CAPACITY][ENTITY_EVENT_COUNT];
 static short prop_effects[CONTENT_NEW_PROP_TYPES][OBJECT_EVENT_COUNT];
+static short vehicle_effects[CONTENT_PROP_TYPES_BASE][2];
 static short bullet_effects[BULLET_CATALOG_PLACES + 1][ENTITY_EVENT_COUNT];
 static short status_actions[STATUS_MAX + 1][ENTITY_EVENT_COUNT - EVENT_START];
 static short status_effects[STATUS_MAX + 1][ENTITY_EVENT_COUNT - EVENT_START];
+static int has_engine_events; /* 1: a type of vehicle has an action or an effect for its engine */
 static unsigned char keeps_when_empty[SR_ITEMTYPE_CAPACITY];
 static unsigned char use_taken[SR_HUMAN_CAPACITY]; /* an action took the press of the use key */
 static Task tasks[TASKS_MAX];
@@ -275,6 +280,8 @@ int actions_reload(void)
     memset(item_actions, 0xff, sizeof item_actions);
     memset(prop_actions, 0xff, sizeof prop_actions);
     memset(prop_effects, 0xff, sizeof prop_effects);
+    memset(vehicle_actions, 0xff, sizeof vehicle_actions);
+    memset(vehicle_effects, 0xff, sizeof vehicle_effects);
     memset(bullet_actions, 0xff, sizeof bullet_actions);
     memset(item_effects, 0xff, sizeof item_effects);
     memset(bullet_effects, 0xff, sizeof bullet_effects);
@@ -317,6 +324,15 @@ int actions_reload(void)
 
         if (entry->mod[0] != 0)
             read_events(&table, entry->mod, &entry->record.look, prop_actions[i], prop_effects[i], 0, OBJECT_EVENT_COUNT);
+    }
+    has_engine_events = 0;
+    for (i = 0; i < CONTENT_PROP_TYPES_BASE; i++) {
+        const VehicleCatalogEntry *entry = vehicle_mods_entry(i);
+
+        if (entry == NULL || entry->record.look.event_count == 0)
+            continue;
+        read_events(&table, entry->mod, &entry->record.look, vehicle_actions[i], vehicle_effects[i], EVENT_ENGINE_START, 2);
+        has_engine_events = 1;
     }
     for (i = 0; i <= STATUS_MAX; i++) {
         const StatusCatalogEntry *entry = status_entry(i);
@@ -1940,11 +1956,31 @@ static void repeat_tick(Task *task)
     run(a->next, &after);
 }
 
+/* The engine goes on with a driver and off with none, or when the vehicle breaks. */
+static void watch_engines(void)
+{
+    int i;
+
+    for (i = 0; i < SR_OBJECT_CAPACITY; i++) {
+        const Object *o = &sr_objects[i];
+        ObjectWatch *w = &objects[i];
+        const int on = o->active && !prop_is(o->type) && o->rpm_net > 0, was_on = w->engine;
+
+        if (on)
+            w->driver = actions_driver(i);
+        w->engine = on;
+        if (o->active && on != was_on)
+            actions_object_event(i, on ? EVENT_ENGINE_START : EVENT_ENGINE_STOP, w->driver);
+    }
+}
+
 void actions_tick(void)
 {
     int i;
 
     now++;
+    if (sr_server && has_engine_events)
+        watch_engines();
     if (!sr_server || action_count == 0)
         return;
     for (i = 0; i < TASKS_MAX; i++) {
@@ -1983,7 +2019,8 @@ void actions_item_created(int item)
 void actions_object_created(int object)
 {
     objects[object].life++;
-    objects[object].owner = -1;
+    objects[object].owner = objects[object].driver = -1;
+    objects[object].engine = 0;
 }
 
 void actions_object_owner(int object, int player)
@@ -2144,6 +2181,9 @@ void actions_object_event(int object, EntityEvent event, int human)
 
     if (place >= 0)
         thing_event(&self, event, prop_actions[place][event], prop_effects[place][event], human, objects[object].owner);
+    else if (event == EVENT_ENGINE_START || event == EVENT_ENGINE_STOP)
+        thing_event(&self, event, vehicle_actions[sr_objects[object].type][event - EVENT_ENGINE_START],
+                    vehicle_effects[sr_objects[object].type][event - EVENT_ENGINE_START], human, objects[object].owner);
 }
 
 void actions_status_event(int human, int status, EntityEvent event)
@@ -2273,7 +2313,7 @@ int actions_item_tick(int item)
     ItemWatch *w = &items[item];
     const unsigned life = w->life;
     const int before = w->human;
-    unsigned events;
+    EntityEvents events;
     int e, holder, top = item, steps;
 
     if (!sr_server || (unsigned)it->type >= SR_ITEMTYPE_CAPACITY)

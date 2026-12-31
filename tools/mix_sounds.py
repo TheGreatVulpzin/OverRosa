@@ -35,25 +35,29 @@ def read_log(path):
             listeners.append([float(x) for x in rest[1:]])
         elif kind == "S":
             frame, source, loop, gain, pitch, reference, x, y, z = (float(v) for v in rest[:9])
-            sound = {"start": int(frame), "end": None, "loop": loop > 0, "reference": reference, "place": (x, y, z), "path": " ".join(rest[9:]),
-                     "changes": [(int(frame), gain, pitch)]}
+            sound = {"start": int(frame), "end": None, "loop": loop > 0, "reference": reference, "path": " ".join(rest[9:]),
+                     "changes": [(int(frame), gain, pitch)], "places": [(int(frame), (x, y, z))], "from": 0.0}
             if source in playing and playing[source]["end"] is None and playing[source]["loop"]:
                 playing[source]["end"] = int(frame)
             playing[source] = sound
             sounds.append(sound)
         elif kind == "U" and float(rest[1]) in playing:
             playing[float(rest[1])]["changes"].append((int(rest[0]), float(rest[2]), float(rest[3])))
+        elif kind == "P" and float(rest[1]) in playing:
+            playing[float(rest[1])]["places"].append((int(rest[0]), tuple(float(v) for v in rest[2:5])))
+        elif kind == "O" and float(rest[1]) in playing:
+            playing[float(rest[1])]["from"] = float(rest[2])
         elif kind == "E" and float(rest[1]) in playing:
             playing[float(rest[1])]["end"] = int(rest[0])
     return listeners, sounds
 
 
-def ears(sound, listener):
+def ears(sound, place, listener):
     """The volume of the left and of the right ear for a place."""
     gain, x, y, z, rx, ry, rz = listener
     if sound["reference"] == 0:
         return gain, gain
-    dx, dy, dz = (a - b for a, b in zip(sound["place"], (x, y, z)))
+    dx, dy, dz = (a - b for a, b in zip(place, (x, y, z)))
     far = math.sqrt(dx * dx + dy * dy + dz * dz)
     if far > sound["reference"]:
         gain *= sound["reference"] / far
@@ -64,7 +68,8 @@ def ears(sound, listener):
 
 def add(mix, sound, listeners, fps):
     rate, data = read_wav(sound["path"])
-    at, changes, turn = 0.0, sound["changes"], 0
+    at, changes, turn = sound["from"] * rate, sound["changes"], 0
+    moves, move = sound["places"], 0
     first = int(sound["start"] * RATE / fps)
     last = len(mix) if sound["end"] is None else min(len(mix), int(sound["end"] * RATE / fps))
     before = None
@@ -72,6 +77,8 @@ def add(mix, sound, listeners, fps):
         frame = min(int(start * fps / RATE), len(listeners) - 1)
         while turn + 1 < len(changes) and changes[turn + 1][0] <= frame:
             turn += 1
+        while move + 1 < len(moves) and moves[move + 1][0] <= frame:
+            move += 1
         _, gain, pitch = changes[turn]
         count = min(STEP, last - start)
         places = at + np.arange(count) * rate / RATE * pitch
@@ -81,7 +88,7 @@ def add(mix, sound, listeners, fps):
         elif places[0] >= len(data) - 1:
             break
         part = np.interp(places, np.arange(len(data)), data, right=0.0)
-        now = [gain * ear for ear in ears(sound, listeners[frame])]
+        now = [gain * ear for ear in ears(sound, moves[move][1], listeners[frame])]
         before = before or now
         for ear in (0, 1):
             mix[start:start + count, ear] += part * np.linspace(before[ear], now[ear], count)

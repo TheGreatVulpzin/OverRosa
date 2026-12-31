@@ -37,6 +37,7 @@ typedef struct ItemRecord {
     ModMoney money;
     /* The game reads the points grip (the right hand holds it) and muzzle (the end of the barrel). The events are in docs/mod-keys.md (section 5). */
     EntityLook look;
+    LookLoops loops;
     ModSale sale;
 } ItemRecord;
 

@@ -18,7 +18,7 @@
 
 enum { SOUND_BUFFERS = SR_SOUND_BUFFERS, CHANNELS = 8, CHANNEL_BUFFERS = 4, SOURCE_TRIES = 0x20, SOUNDS_PER_BUFFER = 8,
        AL_PITCH = 0x1003, AL_POSITION = 0x1004, AL_LOOPING = 0x1007, AL_VELOCITY = 0x1006,
-       AL_BUFFER = 0x1009, AL_GAIN = 0x100a, AL_REFERENCE_DISTANCE = 0x1020, AL_SOURCE_RELATIVE = 0x202 };
+       AL_BUFFER = 0x1009, AL_GAIN = 0x100a, AL_REFERENCE_DISTANCE = 0x1020, AL_SOURCE_RELATIVE = 0x202, AL_SEC_OFFSET = 0x1024 };
 
 #define SOUND_VELOCITY_SCALE 60.0f
 #define CREATESOUND_RANGE 512.0
@@ -158,7 +158,7 @@ int __cdecl createsound(int buffer, const vec3 *position, const vec3 *velocity, 
     return cl_data_audio_sound_count++;
 }
 
-int createsound_mod(int buffer, unsigned copy, const vec3 *position, float gain, float pitch)
+int createsound_mod(int buffer, unsigned copy, const vec3 *position, float gain, float pitch, int looping, float seconds)
 {
     AudioSound *sound = &cl_data_audio_sounds[cl_data_audio_sound_count];
 
@@ -168,6 +168,10 @@ int createsound_mod(int buffer, unsigned copy, const vec3 *position, float gain,
     sound->keep_alive = 0;
     sound->object = -1;
     sound->mod = 0;
-    start_source(sound, copy != 0 ? copy : cl_data_sound_buffers[buffer].buffer, position, NULL, gain, pitch, 0, NO_FALL);
+    start_source(sound, copy != 0 ? copy : cl_data_sound_buffers[buffer].buffer, position, NULL, gain, pitch, looping, NO_FALL);
+    if (seconds > 0.0f) {
+        alSourcef(sound->source, AL_SEC_OFFSET, seconds);
+        sound_log_seconds(sound->source, seconds);
+    }
     return cl_data_audio_sound_count++;
 }

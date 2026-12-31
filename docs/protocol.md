@@ -246,7 +246,7 @@ Model files: the format `CSMo` version 1 holds positions, normals, tangents, tri
 | One mod | 256 MB |
 | All mods of one server | 1 GB |
 | Texture size | 4096 by 4096 pixels |
-| Sound length | 30 seconds |
+| Sound length | 60 seconds |
 | Time for the offer | 5 seconds |
 | Time for a whole download | 120 seconds |
 

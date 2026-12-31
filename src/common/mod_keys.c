@@ -290,7 +290,7 @@ static int read_list(const ModKey *key, char *out, const char *value)
     out[0] = 0;
     if (length == 0 || value[length - 1] == ',')
         return 0;
-    if (key->kind == MOD_KEY_NAMES && mod_name_equal(value, MOD_NONE))
+    if ((key->kind == MOD_KEY_NAMES || (key->flags & MOD_KEY_HIDE) != 0) && mod_name_equal(value, MOD_NONE))
         return 1;
     while (mod_list_next(&at, one, sizeof one)) {
         const char *text = one;

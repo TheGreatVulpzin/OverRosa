@@ -334,13 +334,17 @@ static const ModKeyGroup groups[] = {
     MOD_PART(mod_part_drive, VehicleRecord, drive),
     MOD_PART(mod_part_wheel, VehicleRecord, wheel),
     MOD_PART(mod_part_sale, VehicleRecord, sale),
+    {mod_part_look, 1, offsetof(VehicleRecord, look)}, /* a vehicle has no points */
+    MOD_PART(mod_part_event, VehicleRecord, look),
+    MOD_PART(mod_part_loop, VehicleRecord, loops),
 };
 
 static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
 {
     VehicleRecord *r = data;
 
-    if (record_problem(r, seen, why, why_size))
+    if (record_problem(r, seen, why, why_size) || !entity_look_check(&r->look, VEHICLE_EVENTS, why, why_size) ||
+        !entity_loops_check(&r->loops, VEHICLE_STATES, why, why_size))
         return 0;
     /* 0 is a good value for these three keys, so a bit tells that the record has one. */
     r->tune = (mod_seen(seen, "axle_front") ? VEHICLE_TUNE_AXLE_FRONT : 0) | (mod_seen(seen, "axle_rear") ? VEHICLE_TUNE_AXLE_REAR : 0) |

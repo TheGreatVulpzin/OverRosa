@@ -106,6 +106,11 @@ int status_view_count(void)
     return count;
 }
 
+int status_view_slot(int slot)
+{
+    return slots[slot].status;
+}
+
 void status_view_toggle(void)
 {
     is_list = !is_list;

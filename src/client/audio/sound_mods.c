@@ -6,6 +6,9 @@
  *
  * The game computes the volume for the distance and not OpenAL, because OpenAL knows only one curve. Each frame gives each source its volume again,
  * so a player who runs away hears the curve. A volume above 1 needs a louder copy of the file: OpenAL cuts the volume of a source at 1.
+ *
+ * A sound that goes on (sound_loops.c) has a source only while it can be heard. It takes the source of another sound only when it is clearly louder,
+ * because two that are the same would take it from each other in each frame.
  */
 #include "audio/sound_mods.h"
 
@@ -19,6 +22,7 @@
 #include "audio/sound.h"
 #include "audio/sound_create.h"
 #include "audio/sound_log.h"
+#include "audio/sound_loops.h"
 #include "audio/wav.h"
 #include "client.h"
 #include "effect_mods.h"
@@ -29,12 +33,14 @@
 #include "system_libs.h"
 #include "vectors.h"
 
-enum { WAITS_MAX = 256, LOUDER_MAX = 512, LIVE_MAX = 256, WAIT_MOST = 60 * 60, AL_GAIN = 0x100a, AL_PITCH = 0x1003 };
+enum { WAITS_MAX = 256, LOUDER_MAX = 512, LIVE_MAX = 256, WAIT_MOST = 60 * 60, AL_GAIN = 0x100a, AL_PITCH = 0x1003, AL_POSITION = 0x1004, AL_VELOCITY = 0x1006 };
 
 /* Below this volume a sound is silent. */
 #define SILENT 0.0005f
 #define PITCH_MOST 4.0f
 #define PITCH_LEAST 0.05f
+#define HOLD_MARGIN 0.8f /* a sound that goes on counts as this much of its volume when it wants a source */
+#define TICKS_PER_SECOND 60.0f
 
 typedef struct Loaded {
     int files[SOUND_FILES_MAX], count;
@@ -44,10 +50,8 @@ typedef struct Loaded {
 
 /* A sound that plays now. AudioSound.mod is its place + 1. */
 typedef struct Live {
-    int sound;
-    int in_head;
-    vec3 place;
-    float volume, pitch; /* on top of the ones of the record */
+    SoundHold now;
+    int held;            /* 1: a sound that goes on */
     float loud;          /* the volume of the copy of the file that plays */
     float gain;          /* the last volume of the source */
     unsigned order;
@@ -86,6 +90,11 @@ static const SoundRecord *record_of(int sound)
     return sound < SOUND_MODS_FILES ? &catalog()->entries[sound].record : &usual;
 }
 
+const SoundRecord *sound_mods_record(int sound)
+{
+    return record_of(sound);
+}
+
 static int file_number(const char *mod, const char *name)
 {
     const int number = mod_file_number(ASSET_KIND_SOUND, mod, name);
@@ -105,6 +114,7 @@ void sound_mods_reload(void)
     int i;
 
     sound_record_usual(&usual);
+    sound_loops_clear();
     for (i = cl_data_audio_sound_count - 1; i >= 0; i--)
         if (cl_data_audio_sounds[i].mod != 0)
             deletesound(i);
@@ -171,16 +181,21 @@ static void expect_file(int file, float volume)
         l->loud = fminf(volume, SOUND_VOLUME_MAX);
 }
 
-/* The largest volume that a sound has at any distance. */
+/* The largest volume that a sound has for any inputs. */
 static float loudest(const SoundRecord *record)
 {
-    const ModPairs *by = &record->volume_by.by[MOD_INPUT_DISTANCE];
-    float most = by->count > 0 ? 0.0f : 1.0f;
-    int i;
+    float all = record->volume;
+    int i, k;
 
-    for (i = 0; i < by->count; i++)
-        most = fmaxf(most, by->out[i]);
-    return record->volume * most;
+    for (k = 0; k < MOD_INPUT_COUNT; k++) {
+        const ModPairs *by = &record->volume_by.by[k];
+        float most = by->count > 0 ? 0.0f : 1.0f;
+
+        for (i = 0; i < by->count; i++)
+            most = fmaxf(most, by->out[i]);
+        all *= most;
+    }
+    return all;
 }
 
 void sound_mods_expect(int sound, float volume)
@@ -237,21 +252,34 @@ static int free_live(void)
 
 static float distance_of(const Live *l)
 {
-    return l->in_head ? 0.0f : vectordistance(&l->place, &cl_data_audio_camera.pos);
+    return l->now.in_head ? 0.0f : vectordistance(&l->now.place, &cl_data_audio_camera.pos);
+}
+
+/* What the inputs of the thing make of a volume or of a pitch. */
+static float by_inputs(const ModInputs *inputs, const SoundHold *now)
+{
+    float all = 1.0f;
+    int k;
+
+    for (k = MOD_INPUT_DISTANCE + 1; k < MOD_INPUT_COUNT; k++)
+        if ((now->known & (1u << k)) != 0)
+            all *= mod_pairs_at(&inputs->by[k], now->inputs[k], 1.0f);
+    return all;
 }
 
 static float volume_of(const Live *l)
 {
-    const SoundRecord *record = record_of(l->sound);
+    const SoundRecord *record = record_of(l->now.sound);
 
-    return (l->in_head ? record->volume : sound_volume_at(record, distance_of(l))) * l->volume;
+    return (l->now.in_head ? record->volume : sound_volume_at(record, distance_of(l))) * l->now.volume * by_inputs(&record->volume_by, &l->now);
 }
 
 static float pitch_of(const Live *l)
 {
-    const float by = mod_pairs_at(&record_of(l->sound)->pitch_by.by[MOD_INPUT_DISTANCE], distance_of(l), 1.0f);
+    const ModInputs *inputs = &record_of(l->now.sound)->pitch_by;
+    const float by = mod_pairs_at(&inputs->by[MOD_INPUT_DISTANCE], distance_of(l), 1.0f) * by_inputs(inputs, &l->now);
 
-    return fminf(fmaxf(l->pitch * by, PITCH_LEAST), PITCH_MOST);
+    return fminf(fmaxf(l->now.pitch * by, PITCH_LEAST), PITCH_MOST);
 }
 
 /* The sound of a mod that stops first, or -1: the lowest priority, then the lowest volume, then the oldest one. With a "sound" only its copies count. */
@@ -263,9 +291,9 @@ static int weakest(int sound)
         const Live *l = live_of(i), *best = found >= 0 ? live_of(found) : NULL;
         int first;
 
-        if (l == NULL || (sound >= 0 && l->sound != sound))
+        if (l == NULL || (sound >= 0 && l->now.sound != sound))
             continue;
-        first = best == NULL ? -1 : record_of(l->sound)->priority - record_of(best->sound)->priority;
+        first = best == NULL ? -1 : record_of(l->now.sound)->priority - record_of(best->now.sound)->priority;
         if (first < 0 || (first == 0 && (l->gain < best->gain || (l->gain == best->gain && l->order < best->order))))
             found = i;
     }
@@ -292,7 +320,7 @@ static int make_room(int priority, float gain)
         return 1;
     out = weakest(-1);
     if (out >= 0) {
-        const int other = record_of(live_of(out)->sound)->priority;
+        const int other = record_of(live_of(out)->now.sound)->priority;
 
         if (other > priority || (other == priority && live_of(out)->gain > gain))
             out = -1;
@@ -317,7 +345,7 @@ static int copies_ok(int sound, int most, float gain)
     int i, count = 0, out;
 
     for (i = 0; i < cl_data_audio_sound_count; i++)
-        count += live_of(i) != NULL && live_of(i)->sound == sound;
+        count += live_of(i) != NULL && live_of(i)->now.sound == sound;
     if (count < most)
         return 1;
     out = weakest(sound);
@@ -348,7 +376,7 @@ static int pick_file(int sound)
     return l->files[pick];
 }
 
-static int condition_ok(int sound)
+int sound_mods_condition(int sound)
 {
     const int player = cl_data_audio_camera.player;
 
@@ -369,43 +397,109 @@ static void set_source(unsigned source, Live *l)
         sound_log_change(source, l->gain, pitch);
 }
 
-static void start(int sound, const vec3 *place, float volume, float pitch)
+/* Start a sound. Return its number (Live.order), or 0. */
+static unsigned start(const SoundHold *now, int held)
 {
+    const int sound = now->sound;
     const SoundRecord *record = record_of(sound);
     const Louder *copy;
     Live next = {0};
-    int slot, index, file;
+    float wanted;
+    int slot, index, file, looping = held && !(record->interval.high > 0.0f);
 
-    next.sound = sound;
-    next.in_head = place == NULL || !record->positional;
-    if (place != NULL)
-        next.place = *place;
-    next.volume = volume;
-    next.pitch = pitch;
+    next.now = *now;
+    next.now.in_head = now->in_head || !record->positional;
+    next.held = held;
     next.loud = 1.0f;
     next.gain = volume_of(&next);
     next.order = ++orders;
     if (!(next.gain > SILENT))
-        return;
-    if (!copies_ok(sound, record->max_instances, next.gain) || !make_room(record->priority, next.gain)) {
-        stats.dropped++;
-        return;
+        return 0;
+    wanted = held ? next.gain * HOLD_MARGIN : next.gain;
+    if (!copies_ok(sound, record->max_instances, wanted) || !make_room(record->priority, wanted)) {
+        /* One that goes on asks again in the next frame, so it is not lost. */
+        stats.dropped += !held;
+        return 0;
     }
     file = pick_file(sound);
     slot = free_live();
     if (file < 0 || slot < 0)
-        return;
+        return 0;
     copy = louder_of(file);
     if (copy != NULL && copy->ready)
         next.loud = copy->loud;
-    index = createsound_mod(file, next.loud > 1.0f ? copy->buffer : 0, next.in_head ? NULL : &next.place, fminf(next.gain / next.loud, 1.0f), pitch_of(&next));
+    index = createsound_mod(file, next.loud > 1.0f ? copy->buffer : 0, next.now.in_head ? NULL : &next.now.place, fminf(next.gain / next.loud, 1.0f), pitch_of(&next),
+                            looping, looping && wav_seconds(file) > 0.0f ? fmodf(now->seconds, wav_seconds(file)) : 0.0f);
     if (index < 0)
-        return;
+        return 0;
     live[slot] = next;
     cl_data_audio_sounds[index].mod = slot + 1;
     /* The log has the volume at the ear, and the source has the one for its louder copy. */
     sound_log_change(cl_data_audio_sounds[index].source, next.gain, pitch_of(&next));
     stats.started++;
+    return next.order;
+}
+
+static void start_once(int sound, const vec3 *place, float volume, float pitch)
+{
+    SoundHold now = {0};
+
+    now.sound = sound;
+    now.in_head = place == NULL;
+    if (place != NULL)
+        now.place = *place;
+    now.volume = volume;
+    now.pitch = pitch;
+    start(&now, 0);
+}
+
+/* The place in the list of the sounds of one that goes on, or -1. */
+static int held_index(unsigned held)
+{
+    int i;
+
+    for (i = 0; held != 0 && i < cl_data_audio_sound_count; i++)
+        if (live_of(i) != NULL && live_of(i)->order == held)
+            return i;
+    return -1;
+}
+
+int sound_mods_is_held(unsigned held)
+{
+    return held_index(held) >= 0;
+}
+
+void sound_mods_drop(unsigned held)
+{
+    const int index = held_index(held);
+
+    if (index >= 0)
+        deletesound(index);
+}
+
+unsigned sound_mods_hold(unsigned held, const SoundHold *hold)
+{
+    const int index = held_index(held);
+    Live *l = index >= 0 ? live_of(index) : NULL;
+    unsigned source;
+    vec3 speed;
+
+    if (l == NULL)
+        return start(hold, 1);
+    source = cl_data_audio_sounds[index].source;
+    l->now = *hold;
+    l->now.in_head = hold->in_head || !record_of(hold->sound)->positional;
+    if (!(volume_of(l) > SILENT)) {
+        deletesound(index);
+        return 0;
+    }
+    if (!l->now.in_head) {
+        scalevector(&speed, &hold->vel, TICKS_PER_SECOND);
+        alSourcefv(source, AL_POSITION, (float *)&hold->place);
+        alSourcefv(source, AL_VELOCITY, &speed.x);
+        sound_log_place(source, &hold->place);
+    }
+    return held;
 }
 
 void sound_mods_play(int sound, const vec3 *place, float volume, float pitch)
@@ -414,13 +508,13 @@ void sound_mods_play(int sound, const vec3 *place, float volume, float pitch)
     Wait *wait;
     float ticks;
 
-    if (sound < 0 || cl_data_audio_enabled == 0 || !condition_ok(sound))
+    if (sound < 0 || cl_data_audio_enabled == 0 || !sound_mods_condition(sound))
         return;
     record = record_of(sound);
     pitch *= mod_range_at(&record->pitch, effect_chance());
     ticks = place != NULL && record->speed_of_sound > 0.0f ? vectordistance(place, &cl_data_audio_camera.pos) / record->speed_of_sound : 0.0f;
     if (!(ticks >= 1.0f)) {
-        start(sound, place, volume, pitch);
+        start_once(sound, place, volume, pitch);
         return;
     }
     if (wait_count == WAITS_MAX || ticks > (float)WAIT_MOST) {
@@ -447,7 +541,7 @@ void sound_mods_tick(void)
             continue;
         }
         waits[i] = waits[--wait_count];
-        start(wait.sound, &wait.place, wait.volume, wait.pitch);
+        start_once(wait.sound, &wait.place, wait.volume, wait.pitch);
     }
 }
 
@@ -458,7 +552,7 @@ void sound_mods_update(void)
     for (i = 0; i < cl_data_audio_sound_count; i++) {
         Live *l = live_of(i);
 
-        if (l != NULL && !l->in_head)
+        if (l != NULL && (l->held || !l->now.in_head))
             set_source(cl_data_audio_sounds[i].source, l);
     }
 }

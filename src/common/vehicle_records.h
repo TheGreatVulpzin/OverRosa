@@ -89,6 +89,8 @@ typedef struct VehicleRecord {
     ModDrive drive;
     ModWheel wheel;
     ModSale sale;
+    EntityLook look; /* the events engine_start and engine_stop */
+    LookLoops loops;
     int traffic; /* server: how often the bots of the traffic drive the car, next to the other cars of the mods. 0 is never */
 } VehicleRecord;
 

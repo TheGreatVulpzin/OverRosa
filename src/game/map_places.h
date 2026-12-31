@@ -53,6 +53,8 @@ void map_places_clear(void);
 void map_places_add(const MapBuilding *building);
 /* The level is whole: find the places of the shops, the locations, the spawns and the placements again. */
 void map_places_level_changed(void);
+/* It changes when the places of the map or the records of the locations do. */
+unsigned map_places_version(void);
 /* Say if a name leads to a building: by its file, its label or its kind, and by its place in the map file. */
 int map_building_is_named(const char *file, const char *label, const char *kind, int x, int z, const MapPlaceName *name);
 /* Say if the map has a building. The records load before the first level. */

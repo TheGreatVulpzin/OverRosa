@@ -40,6 +40,9 @@ typedef struct SoundRecord {
     float speed_of_sound; /* meters for each tick. 0: no delay */
     char condition[CONDITION_SIZE];
     ModInputs volume_by, pitch_by;
+    /* For a sound of a state (loop.<state>). All in ticks. */
+    int fade_in, fade_out;
+    ModRange interval; /* 0: it goes on with no pause */
 } SoundRecord;
 
 extern const ModType mod_type_sound;

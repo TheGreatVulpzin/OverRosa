@@ -9,6 +9,8 @@
 #define FIELD(f) offsetof(SoundRecord, f), sizeof(((SoundRecord *)0)->f)
 #define PITCH_MIN 0.25
 #define PITCH_MAX 4
+#define SOUND_FADE_MAX (60 * 60)          /* one minute */
+#define SOUND_INTERVAL_MAX (60 * 60 * 60) /* one hour */
 
 static const char *const priority_words[] = {"low", "normal", "high", NULL};
 static const char *const category_words[] = {"world", "ambient", "ui", "music", "voice", NULL};
@@ -47,6 +49,10 @@ static const ModKey own[] = {
      .help = "The volume for each value of the input, on top of volume. volume_by_distance takes the place of min_distance"},
     {"pitch_by_<input>", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(pitch_by), .read = read_pitch_by, .expected = MOD_PAIRS_EXPECTED,
      .help = "The pitch for each value of the input, on top of pitch"},
+    {"fade_in", MOD_KEY_TIME, MOD_UNIT_TIME, FIELD(fade_in), .min = 0, .max = SOUND_FADE_MAX, .standard = "0", .help = "In loop.<state>: how long it takes to its full volume when the state starts"},
+    {"fade_out", MOD_KEY_TIME, MOD_UNIT_TIME, FIELD(fade_out), .min = 0, .max = SOUND_FADE_MAX, .standard = "0", .help = "In loop.<state>: how long it takes to silence when the state ends"},
+    {"interval", MOD_KEY_RANGE, MOD_UNIT_TIME, FIELD(interval), .min = 0, .max = SOUND_INTERVAL_MAX, .standard = "0",
+     .help = "In loop.<state>: the pause between two plays, such as 10s..30s. With 0 the file goes on with no pause"},
 };
 
 static const ModKeyGroup groups[] = {{own, MOD_COUNT(own), 0}};

@@ -313,8 +313,20 @@ static void test_map_things(void)
     check("a client gets the place and the building", strstr(build->client.bytes, "position=724, 366\nheading=90\nbuilding=b:tower\n") != NULL &&
                                                           strstr(build->client.bytes, "[a:lot]") != NULL && strstr(build->client.bytes, "building=None\n") != NULL &&
                                                           strstr(build->client.bytes, "[overrosa:bar]\ntype=location\nnumber=6\n") != NULL);
-    check("a client gets no rule and no other location", strstr(build->client.bytes, "allow_weapons") == NULL && strstr(build->client.bytes, "radius") == NULL &&
+    check("a client gets the shape, no rule and no other location", strstr(build->client.bytes, "allow_weapons") == NULL && strstr(build->client.bytes, "radius=5") != NULL &&
                                                              strstr(build->client.bytes, "plaza") == NULL && strstr(build->server.bytes, "radius=5") != NULL);
+    texts[0] = "[hum]\ntype=sound\nfile=hum\nfade_in=1s\n[pit]\ntype=location\nposition=724, 366\nradius=5\nloop.inside=hum\nallow_weapons=false\n[plaza]\ntype=location\nlocation=bar\n";
+    texts[1] = "[noise]\ntype=patch\npatch=overrosa:bar\nloop.always=a:hum\n[quiet]\ntype=patch\npatch=overrosa:town\nloop.engine=none\n";
+    build = records_build(two, 2, read_text, NULL);
+    check("a location with a sound is good", build->issues.count == 0);
+    for (i = 0; i < (size_t)build->issues.count; i++)
+        printf("  %s\n", build->issues.items[i]);
+    check("a client gets the place, the shape and the sound", strstr(build->client.bytes, "[a:pit]") != NULL && strstr(build->client.bytes, "radius=5\n") != NULL &&
+                                                                  strstr(build->client.bytes, "loop.inside=hum\n") != NULL &&
+                                                                  strstr(build->client.bytes, "[overrosa:bar]\ntype=location\nnumber=6\n") != NULL &&
+                                                                  strstr(build->client.bytes, "loop.always=a:hum\n") != NULL);
+    check("and still no rule and no other location", strstr(build->client.bytes, "allow_weapons") == NULL && strstr(build->client.bytes, "plaza") == NULL);
+    check("a car of the game with no engine sound", strstr(build->client.bytes, "[overrosa:town]") != NULL && strstr(build->client.bytes, "loop.engine=none\n") != NULL);
     texts[0] = "[police]\ntype=team\nbase=station\njoin_rule=open\nphone_number=1912\n[station]\ntype=location\nposition=724, 366\nradius=5\n";
     texts[1] = "[gold]\ntype=patch\npatch=overrosa:goldmen\nbase=none\n";
     build = records_build(two, 2, read_text, NULL);

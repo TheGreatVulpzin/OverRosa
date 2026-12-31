@@ -251,7 +251,7 @@ A vanilla client ignores these types.
 | `seat.<name>.` | Place, role, pose | Seat 0 is the driver |
 | `drive.`, `wheel.`, `rotor.`, `fuel.`, `tow.` | The engine and what it moves | Tests of the vehicle type |
 | `light.<name>.` | `attach_point`, color, range, when it is on | Nothing, new |
-| `loop.<name>=` | A sound or an effect that runs while a state is true: engine, siren, fire | The engine sound by type |
+| `loop.<state>=` | The sounds (later also effects) that go on while a state is true: engine, siren, fire | The engine sound by type |
 | `part.<name>.` | A model on a point or a bone: a hat, a scope, a rotor | Nothing, new |
 | `clip.<state>=` | An animation for a state | The one clip `idle` |
 | `point.<name>=` | A named place | Built for items |

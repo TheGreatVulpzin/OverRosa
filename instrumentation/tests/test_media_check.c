@@ -228,7 +228,7 @@ static void test_sounds(void)
     memcpy(w.bytes + 36, "junk", 4);
     check("wav: no data chunk", media_check_wav(w.bytes, w.size) != NULL);
     check("wav: too short for a header", media_check_wav(w.bytes, 8) != NULL);
-    check("wav: rule for 30 seconds", media_wav_rules_ok(8000, 1, 1, 8000 * 30) && !media_wav_rules_ok(8000, 1, 1, 8000 * 30 + 1));
+    check("wav: rule for 60 seconds", media_wav_rules_ok(8000, 1, 1, 8000 * 60) && !media_wav_rules_ok(8000, 1, 1, 8000 * 60 + 1));
 }
 
 /* ---- pictures ---- */

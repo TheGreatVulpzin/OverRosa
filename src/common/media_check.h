@@ -40,10 +40,10 @@ size_t media_dds_level_size(uint32_t width, uint32_t height, int format);
  * the header are exactly the blocks of all the levels. Fill "view" when it is not NULL. */
 const char *media_check_dds(const uint8_t *file, size_t size, DdsView *view);
 
-/* Sounds: mono, 8 or 16 bit integer samples, from 4000 to 96000 Hz, up to 30 seconds. */
+/* Sounds: mono, 8 or 16 bit integer samples, from 4000 to 96000 Hz, up to 60 seconds. */
 #define MEDIA_WAV_MIN_RATE 4000
 #define MEDIA_WAV_MAX_RATE 96000
-#define MEDIA_WAV_MAX_SECONDS 30
+#define MEDIA_WAV_MAX_SECONDS 60
 
 /* Models: the model in work has room for 8192 vertices and 8192 triangles (content_limits.h). */
 #define MEDIA_CSM_MAX_VERTS ((unsigned)CONTENT_MODEL_MAX_VERTS)
@@ -169,7 +169,7 @@ const char *media_check_wav(const uint8_t *file, size_t size);
 
 /* Largest file of a picture or a sound from a server that the client reads into memory to check it. */
 #define MEDIA_PNG_MAX_FILE (16u * 1024u * 1024u)
-#define MEDIA_WAV_MAX_FILE (8u * 1024u * 1024u)
+#define MEDIA_WAV_MAX_FILE (12u * 1024u * 1024u)
 
 /* Check the structure of a PNG file: the signature, the header and its limits, every chunk with its checksum, the
  * palette for an indexed picture, at least one data chunk, the end chunk last. It does not decode the pixels: the

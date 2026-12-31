@@ -46,7 +46,7 @@ typedef struct Prop {
     int storage; /* the item of a chest, or -1 */
     int user; /* the human that acts on it in this tick, or -1 */
     int opener; /* the last human that opened or closed it, or -1 */
-    unsigned events;
+    EntityEvents events;
     int users[OBJECT_EVENT_COUNT];
 } Prop;
 

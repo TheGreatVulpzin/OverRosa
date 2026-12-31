@@ -70,6 +70,7 @@ typedef struct Trail {
 static PlacedBuilding *buildings;
 static int building_count, building_room;
 static ModTable locations = {&mod_type_location}, spawn_points = {&mod_type_spawn_point};
+static unsigned version;
 static LocationRecord *game_locations; /* with no patch */
 static unsigned char location_changed[64], spawn_changed[64];
 
@@ -210,8 +211,14 @@ void map_places_add(const MapBuilding *from)
     }
 }
 
+unsigned map_places_version(void)
+{
+    return version;
+}
+
 void map_places_level_changed(void)
 {
+    version++;
     teams_level_changed();
     actions_level_changed();
     locations_level_changed();
@@ -229,6 +236,7 @@ void map_places_reload(void)
     game_locations = (LocationRecord *)(void *)record_table_read(&locations, sizeof(LocationEntry), location_changed);
     free(record_table_read(&spawn_points, sizeof(SpawnEntry), spawn_changed));
     spawn_points_level_changed();
+    version++;
 }
 
 int map_location_end(void)

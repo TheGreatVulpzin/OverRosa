@@ -15,7 +15,8 @@
 #include "statuses.h"
 
 #define TYPES CONTENT_ITEM_TYPES_WIRE
-/* The game sends Item.phone_line in 2 bits, and a phone uses the first one only. */
+/* The game sends Item.phone_line in 2 bits, and only a phone of the game uses it, so the two bits of a container are free. */
+#define LOCKED_BIT 1
 #define OPEN_BIT 2
 
 typedef struct Container {
@@ -158,7 +159,9 @@ int item_container_is_open(const Item *it)
 
 int item_container_is_locked(int item)
 {
-    return item_is_container(sr_items[item].type) && is_locked[item];
+    if (!item_is_container(sr_items[item].type))
+        return 0;
+    return sr_server ? is_locked[item] : (sr_items[item].phone_line & LOCKED_BIT) != 0;
 }
 
 /* ---- the storage of a chest ---- */
@@ -226,13 +229,22 @@ int item_container_open(int item, int open)
     return 1;
 }
 
+/* Lock or unlock with no other effect. The client gets the bit with the next update of the item. */
+static void set_locked(int item, int locked)
+{
+    is_locked[item] = locked != 0;
+    if (container_of(sr_items[item].type) != NULL)
+        sr_items[item].phone_line = (sr_items[item].phone_line & ~LOCKED_BIT) | (locked ? LOCKED_BIT : 0);
+}
+
 int item_container_lock(int item, int locked)
 {
     if (!item_is_container(sr_items[item].type) || is_locked[item] == (locked != 0))
         return 0;
     if (locked)
         item_container_open(item, 0);
-    is_locked[item] = locked != 0;
+    set_locked(item, locked);
+    createevent_updateiteminfo((uint32_t)item);
     return 1;
 }
 
@@ -241,9 +253,9 @@ void item_container_created(int item)
     const Container *c = container_in(&sr_items[item]);
 
     contents[item].last = -1;
-    is_locked[item] = c != NULL && c->locked;
+    set_locked(item, c != NULL && c->locked);
     /* A client keeps the state of the item that had this number before. */
-    if (c != NULL && c->requires_open)
+    if (c != NULL && (c->requires_open || c->locked))
         createevent_updateiteminfo((uint32_t)item);
 }
 
@@ -550,7 +562,8 @@ void item_contents_load(const SavedContents *saved, int root, int item)
 
     if ((unsigned)root >= SAVED_ROOTS || !item_is_container(sr_items[item].type))
         return;
-    is_locked[item] = saved->locked[root];
+    set_locked(item, saved->locked[root]);
+    createevent_updateiteminfo((uint32_t)item);
     for (i = 0; i < saved->count; i++) {
         const SavedThing *thing = &saved->things[i];
         /* The parent of a thing is always before it in the list. */
@@ -564,7 +577,10 @@ void item_contents_load(const SavedContents *saved, int root, int item)
             continue; /* The table of the items is full. */
         item_mounts_clear(made[i]);
         sr_items[made[i]].ammo = thing->ammo;
-        is_locked[made[i]] = thing->locked;
+        if (item_is_container(thing->type)) {
+            set_locked(made[i], thing->locked);
+            createevent_updateiteminfo((uint32_t)made[i]);
+        }
         if (thing->slot == CONTAINER_SLOT)
             item_contents_add(parent, made[i]);
         else

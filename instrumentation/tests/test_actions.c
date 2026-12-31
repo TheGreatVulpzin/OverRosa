@@ -997,6 +997,41 @@ static void test_status_round(void)
         sr_players[i].active = 0;
 }
 
+/* The engine of a vehicle: its events come one time for each change, also when the driver is not there any more. */
+static void test_engine(void)
+{
+    Object *o = &sr_objects[3];
+
+    load("[van]\ntype=vehicle\nparent=overrosa:town\nengine_start_action=hello\nengine_stop_action=bye\nengine_start_effect=overrosa:smoke\n"
+         "[hello]\ntype=action\naction=message\nmessage=on\n[bye]\ntype=action\naction=message\nmessage=off\n");
+    scene(0);
+    memset(o, 0, sizeof *o);
+    actions_object_created(3);
+    o->active = 1;
+    o->type = CONTENT_OBJECT_TYPES_BASE;
+    messages = effects = 0;
+    ticks(3, 0);
+    check("an engine that is off starts no event", messages == 0 && effects == 0);
+    sr_humans[HELD].vehicle_id = 3;
+    sr_humans[HELD].vehicle_seat = 0;
+    o->rpm_net = 900;
+    ticks(1, 0);
+    check("engine_start for the driver", messages == 1 && effects == 1 && !strcmp(last_text, "on"));
+    o->rpm_net = 2000;
+    ticks(5, 0);
+    check("only one time", messages == 1 && effects == 1);
+    sr_humans[HELD].vehicle_id = -1;
+    o->rpm_net = 0;
+    ticks(1, 0);
+    check("engine_stop for the driver that left", messages == 2 && !strcmp(last_text, "off"));
+    o->rpm_net = 900;
+    ticks(1, 0);
+    o->active = 0;
+    messages = 0;
+    ticks(2, 0);
+    check("a vehicle that goes away has no event", messages == 0);
+}
+
 int main(void)
 {
     static const ActionOutput output = {show_effect, show_message, show_progress, show_status, NULL, NULL, NULL, NULL, take_warning};
@@ -1033,6 +1068,7 @@ int main(void)
     test_status_limits();
     test_status_death();
     test_status_round();
+    test_engine();
     printf("%d failures\n", failures);
     return failures != 0;
 }

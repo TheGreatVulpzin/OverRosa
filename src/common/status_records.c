@@ -60,6 +60,7 @@ static const ModKeyGroup groups[] = {
     MOD_OWN(own),
     {mod_part_look, 1, offsetof(StatusRecord, look)},
     MOD_PART(mod_part_event, StatusRecord, look),
+    MOD_PART(mod_part_loop, StatusRecord, loops),
 };
 
 static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
@@ -68,7 +69,7 @@ static int finish(void *data, const ModSeen *seen, char *why, size_t why_size)
     StatusRecord *r = data;
     int i;
 
-    if (!entity_look_check(&r->look, STATUS_EVENTS, why, why_size))
+    if (!entity_look_check(&r->look, STATUS_EVENTS, why, why_size) || !entity_loops_check(&r->loops, STATUS_STATES, why, why_size))
         return 0;
     if (r->max_duration > 0 && r->stacking != STATUS_EXTEND) {
         snprintf(why, why_size, "max_duration: requires stacking=extend");

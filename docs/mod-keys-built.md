@@ -54,6 +54,7 @@ An item: a gun, a magazine or a thing for the hands.
 | `<event>_effect` | effect or sound name, mod:name, overrosa:name or none |  | both | The effect that starts when the event happens |
 | `point.<name>` | three numbers x, y, z from -32m to 32m |  | both | A place on the thing, from its center: right, up, back |
 | `<event>_action` | action name, mod:name or none |  | server | The action that runs when the event happens |
+| `loop.<state>` | a sound name or a file name with no space, folder or extension, or 2 to 8 of them with commas between them, or none |  | both | The sounds that go on while the thing is in the state. They play together, each with its own volume and pitch |
 | `mount.<name>.accepts` | 1 to 64 item names with commas between them, or none |  | both | The items that fit here. An item with fits_in fits too |
 | `mount.<name>.item` | item name, mod:name, overrosa:name or none |  | both | The item that a new thing has here. It always fits |
 | `mount.<name>.locked` | true or false |  | both | With true the item cannot come off |
@@ -116,6 +117,9 @@ A car, a trailer or a thing that the physics moves.
 | `wheel.ride_height` | a length from -1m to 1m |  | both | How high the body is |
 | `price` | a whole number from 0 to 1000000 |  | both | The price in each shop |
 | `shop` | 1 to 4 shop names with commas between them, or none |  | both | The shops that sell it |
+| `<event>_effect` | effect or sound name, mod:name, overrosa:name or none |  | both | The effect that starts when the event happens |
+| `<event>_action` | action name, mod:name or none |  | server | The action that runs when the event happens |
+| `loop.<state>` | a sound name or a file name with no space, folder or extension, or 2 to 8 of them with commas between them, or none |  | both | The sounds that go on while the thing is in the state. They play together, each with its own volume and pitch |
 
 ## type=prop
 
@@ -147,6 +151,7 @@ A thing of the world that is no vehicle and no item: a crate, a door or a chest.
 | `<event>_effect` | effect or sound name, mod:name, overrosa:name or none |  | both | The effect that starts when the event happens |
 | `point.<name>` | three numbers x, y, z from -32m to 32m |  | both | A place on the thing, from its center: right, up, back |
 | `<event>_action` | action name, mod:name or none |  | server | The action that runs when the event happens |
+| `loop.<state>` | a sound name or a file name with no space, folder or extension, or 2 to 8 of them with commas between them, or none |  | both | The sounds that go on while the thing is in the state. They play together, each with its own volume and pitch |
 | `container.slots` | a whole number from 1 to 64 |  | both | How many items it holds. This key makes the item a container |
 | `container.accepts` | 1 to 64 item names with commas between them, or none |  | server | The items that go in. With no key each item does. An item with fits_in goes in too |
 | `container.rejects` | 1 to 64 item names with commas between them, or none |  | server | The items that do not go in. It wins over container.accepts and fits_in |
@@ -323,7 +328,7 @@ Something that happens in the game.
 | `time` | a time from 17ms to 3600s |  | server | How long a wait takes |
 | `progress_text` | 1 to 47 printable ASCII characters |  | server | The user sees a bar with this text while the wait runs |
 | `end_condition` | a condition such as on_foot or self.ammo>0 |  | server | The wait also ends when this is true |
-| `cancel_events` | one or more of use, use_release, use2, use2_release, fire, load, unload, pickup, drop, equip, unequip, land, attach, detach, store, retrieve, open, close, locked, ring, dial, damage, destroy, hurt, move or death |  | server | What stops the wait: something that happens to the user or to the item. Then next does not run |
+| `cancel_events` | one or more of use, use_release, use2, use2_release, fire, load, unload, pickup, drop, equip, unequip, land, attach, detach, store, retrieve, open, close, locked, ring, dial, damage, destroy, engine_start, engine_stop, hurt, move or death |  | server | What stops the wait: something that happens to the user or to the item. Then next does not run |
 | `cancel_action` | action name, mod:name, overrosa:name or none |  | server | The action that runs when the wait stops |
 | `cancel_effect` | effect or sound name, mod:name, overrosa:name or none |  | server | What the players see and hear when the wait stops |
 
@@ -353,6 +358,7 @@ Something that a player has for a time: a poison, a burn or a boost.
 | `keep_on_disconnect` | true or false | false | server | A player that leaves and comes back with no body keeps it |
 | `<event>_effect` | effect or sound name, mod:name, overrosa:name or none |  | both | The effect that starts when the event happens |
 | `<event>_action` | action name, mod:name or none |  | server | The action that runs when the event happens |
+| `loop.<state>` | a sound name or a file name with no space, folder or extension, or 2 to 8 of them with commas between them, or none |  | both | The sounds that go on while the thing is in the state. They play together, each with its own volume and pitch |
 
 ## type=shop
 
@@ -389,8 +395,8 @@ A place of the map: its rules, and the building that stands there.
 | `location` | places such as overrosa:bar1@169,82, restaurant or restaurant.counter |  | both | A place that the map or a mod already has: a building, a point or an area of it, a location, a spawn point or a prop |
 | `position` | x, z on the ground, or x, y, z |  | both | The place in the world. With a location it starts at the middle of its floor, and it turns with the building |
 | `heading` | an angle from -360deg to 360deg |  | both | The direction. 0 looks to the smaller z, and 90 to the larger x |
-| `size` | three numbers x, y, z from 0m to 8192m |  | server | The box: width, height, depth. The place is the middle of its floor, and a height of 0 has no limit |
-| `radius` | a length from 0.5m to 4096m |  | server | A round location with no limit of height, in place of size |
+| `size` | three numbers x, y, z from 0m to 8192m |  | both | The box: width, height, depth. The place is the middle of its floor, and a height of 0 has no limit |
+| `radius` | a length from 0.5m to 4096m |  | both | A round location with no limit of height, in place of size |
 | `building` | a file name with no space, folder or extension or overrosa:name, or none |  | both | The building that stands here from the next round on. With position it is a new one. With only location it takes the place of the building there, and none takes that one away |
 | `triggered_by` | human, driver, vehicle, item or all | human | server | What starts the events of the location |
 | `condition` | a condition such as on_foot or money>=100 |  | server | The location counts only for a player with this true |
@@ -400,6 +406,7 @@ A place of the map: its rules, and the building that stands there.
 | `leave_action` | action name, mod:name, overrosa:name or none |  | server | The action that runs when something goes out |
 | `enter_effect` | effect or sound name, mod:name, overrosa:name or none |  | server | What the players see and hear when something comes in |
 | `leave_effect` | effect or sound name, mod:name, overrosa:name or none |  | server | What the players see and hear when something goes out |
+| `loop.<state>` | a sound name or a file name with no space, folder or extension, or 2 to 8 of them with commas between them, or none |  | both | The sounds that go on while the thing is in the state. They play together, each with its own volume and pitch |
 
 ## type=spawn_point
 
@@ -526,6 +533,9 @@ How a file sounds: how loud, how far and how often.
 | `condition` | a condition such as health&lt;20 or in_vehicle |  | both | The sound plays only when this is true for the player who hears it |
 | `volume_by_<input>` | 1 to 8 pairs input:result, such as 0m:1, 150m:0 |  | both | The volume for each value of the input, on top of volume. volume_by_distance takes the place of min_distance |
 | `pitch_by_<input>` | 1 to 8 pairs input:result, such as 0m:1, 150m:0 |  | both | The pitch for each value of the input, on top of pitch |
+| `fade_in` | a time from 0s to 60s | 0 | both | In loop.&lt;state>: how long it takes to its full volume when the state starts |
+| `fade_out` | a time from 0s to 60s | 0 | both | In loop.&lt;state>: how long it takes to silence when the state ends |
+| `interval` | a time from 0s to 3600s, or low..high | 0 | both | In loop.&lt;state>: the pause between two plays, such as 10s..30s. With 0 the file goes on with no pause |
 
 ## type=ui
 

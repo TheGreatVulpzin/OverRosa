@@ -657,7 +657,7 @@ const char *media_check_wav(const uint8_t *file, size_t size)
     if (bits != 8 && bits != 16)
         return "unsupported bit depth, expected 8 or 16 bit";
     if (!media_wav_rules_ok(rate, bits / 8, channels, data_length))
-        return "unsupported WAV, expected mono, 4000 to 96000 Hz, up to 30 seconds";
+        return "unsupported WAV, expected mono, 4000 to 96000 Hz, up to 60 seconds";
     return NULL;
 }
 

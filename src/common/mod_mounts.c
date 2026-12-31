@@ -74,7 +74,7 @@ const char *mod_attachment_effect(const ModAttachment *a, const char *event)
     return NULL;
 }
 
-int mod_attachment_check(const ModAttachment *a, unsigned events, char *why, size_t why_size)
+int mod_attachment_check(const ModAttachment *a, EntityEvents events, char *why, size_t why_size)
 {
     int i;
 

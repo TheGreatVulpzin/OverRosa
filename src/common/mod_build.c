@@ -87,16 +87,21 @@ static int is_server_line(const ModType *type, const char *line)
 /* Say if a client gets the record. */
 static int is_for_client(const ModResolvedRecord *r)
 {
-    const char *line = r->text;
-    const size_t n = r->type->client_key != NULL ? strlen(r->type->client_key) : 0;
+    const char *line, *word = r->type->client_key;
 
     if (r->type->server_only)
         return 0;
-    if (n == 0)
+    if (word == NULL)
         return 1;
-    for (; *line != 0; line += strcspn(line, "\n") + 1)
-        if (strncmp(line, r->type->client_key, n) == 0 && line[n] == '=')
-            return 1;
+    for (; *word != 0; word += strspn(word, " ")) {
+        const size_t n = strcspn(word, " ");
+
+        /* A word with a dot at its end is the start of a family of keys. */
+        for (line = r->text; *line != 0; line += strcspn(line, "\n") + 1)
+            if (strncmp(line, word, n) == 0 && (word[n - 1] == '.' || line[n] == '='))
+                return 1;
+        word += n;
+    }
     return 0;
 }
 

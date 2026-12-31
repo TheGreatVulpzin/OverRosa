@@ -2,6 +2,7 @@
 #ifndef CL_AUDIO_SOUND_MODS_H
 #define CL_AUDIO_SOUND_MODS_H
 
+#include "sound_records.h"
 #include "sr_types.h"
 
 /* What sound_mods_find gives: a record, or SOUND_MODS_FILES + the number of a file (or of a sound of the game) that plays with the usual values. */
@@ -19,6 +20,26 @@ void sound_mods_load_louder(void);
 
 /* Play a sound at a place, or in the head of the player with a "place" of NULL. "volume" and "pitch" go on top of the ones of the sound. */
 void sound_mods_play(int sound, const vec3 *place, float volume, float pitch);
+
+/* What a sound that goes on (loop.<state>) has in this frame. */
+typedef struct SoundHold {
+    int sound;
+    int in_head;      /* 1: it has no place */
+    vec3 place, vel;  /* vel: for each tick */
+    float volume, pitch; /* on top of the ones of the sound */
+    float inputs[MOD_INPUT_COUNT]; /* the one of the distance does not count, because the place says it */
+    unsigned known;   /* a bit for each input that the thing has. A key with another input changes nothing */
+    float seconds;    /* where in the file a new source starts */
+} SoundHold;
+
+/* Keep a sound that goes on. "held" is the answer of the frame before, or 0 for a new one. Return 0 when it does not play now: nobody can hear it, louder
+ * sounds have the sources, or it is a sound with an interval that came to its end. Call it before sound_mods_update. */
+unsigned sound_mods_hold(unsigned held, const SoundHold *hold);
+void sound_mods_drop(unsigned held);
+int sound_mods_is_held(unsigned held);
+const SoundRecord *sound_mods_record(int sound);
+/* Say if the key "condition" of a sound is true now. */
+int sound_mods_condition(int sound);
 
 /* Drop the sounds that wait for the time of their way. */
 void sound_mods_clear(void);

@@ -22,6 +22,7 @@
 #include "menu/shop.h"
 #include "shops.h"
 #include "map_places.h"
+#include "audio/sound_loops.h"
 #include "placements.h"
 #include "locations.h"
 #include "vehicle_mods.h"
@@ -46,6 +47,7 @@ int asset_reload_changed(void)
         shops_reload();
         locations_reload();
         placements_reload();
+        sound_loops_reload();
         shop_menu_clear();
         shot_tracks_clear();
         return changed;

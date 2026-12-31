@@ -1,5 +1,5 @@
-/* Test of the sound records, of the values that follow another value, of the records of the interface, and of the rules that say which sound plays
- * (sound_mods.c). It needs no game file, no window and no OpenAL: the sources here are only numbers. */
+/* Test of the sound records, of the values that follow another value, of the records of the interface, of the rules that say which sound plays
+ * (sound_mods.c), and of the sounds that go on (sound_loops.c). It needs no game file, no window and no OpenAL: the sources here are only numbers. */
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -8,15 +8,25 @@
 #include "audio/sound.h"
 #include "audio/sound_create.h"
 #include "audio/sound_log.h"
+#include "audio/sound_loops.h"
 #include "audio/sound_mods.h"
 #include "audio/wav.h"
 #include "client.h"
 #include "effect_mods.h"
+#include "item_containers.h"
+#include "item_mods.h"
+#include "map_places.h"
 #include "mod_files.h"
+#include "prop_mods.h"
+#include "props.h"
 #include "records_help.h"
 #include "render/effect_parts.h"
+#include "render/status_view.h"
 #include "setup/registry_reload.h"
 #include "sr_runtime.h"
+#include "statuses.h"
+#include "vectors.h"
+#include "vehicle_mods.h"
 #include "ui_records.h"
 
 static int failures, checks;
@@ -40,11 +50,16 @@ static EffectCatalog effects;
 static float chance;
 static int condition_now, last_file;
 static unsigned last_copy;
-static float last_gain, last_pitch;
+static float last_gain, last_pitch, last_seconds;
+static int last_looping;
+static unsigned source_count;
 
 const EffectCatalog *effect_mods_catalog(void) { return &effects; }
 float effect_chance(void) { return chance; }
 int registry_number_loaded(int kind, int number) { return kind >= 0 && number >= 100; }
+void sound_log_place(unsigned source, const vec3 *position) { (void)source, (void)position; }
+void __cdecl alSourcefv(unsigned source, int what, float *values) { (void)source, (void)what, (void)values; }
+float wav_seconds(int sound) { return sound == 101 ? 2.0f : 0.0f; }
 void sound_log_change(unsigned source, float gain, float pitch) { (void)source, (void)gain, (void)pitch; }
 void __cdecl alGenBuffers(int count, unsigned *out) { *out = 900u + (unsigned)count; }
 void __cdecl alSourcef(unsigned source, int what, float value) { (void)source, (void)what, (void)value; }
@@ -79,7 +94,7 @@ void deletesound(int index)
     cl_data_audio_sounds[index] = cl_data_audio_sounds[--cl_data_audio_sound_count];
 }
 
-int createsound_mod(int buffer, unsigned copy, const vec3 *position, float gain, float pitch)
+int createsound_mod(int buffer, unsigned copy, const vec3 *position, float gain, float pitch, int looping, float seconds)
 {
     AudioSound *sound = &cl_data_audio_sounds[cl_data_audio_sound_count];
 
@@ -89,9 +104,48 @@ int createsound_mod(int buffer, unsigned copy, const vec3 *position, float gain,
     last_copy = copy;
     last_gain = gain;
     last_pitch = pitch;
+    last_looping = looping;
+    last_seconds = seconds;
+    sound->source = ++source_count;
     (void)position;
     return cl_data_audio_sound_count++;
 }
+
+/* ---- the game around sound_loops.c ---- */
+
+Object sr_data_object[SR_OBJECT_CAPACITY];
+Item sr_data_item[SR_ITEM_CAPACITY];
+Human sr_data_human[SR_HUMAN_CAPACITY];
+SrSectorStore sr_data_area_sector;
+GameClient sr_data_game = {.running = 1};
+static VehicleCatalogEntry car;
+static ItemCatalogEntry radio;
+static StatusCatalogEntry drunk;
+static PropCatalog props;
+static LocationRecord bar;
+static MapPlace bar_place;
+static int own_status, box_open;
+
+const VehicleCatalogEntry *vehicle_mods_entry(int type) { return type == 1 ? &car : NULL; }
+const ItemCatalogEntry *item_mods_entry(int type) { return type == 5 ? &radio : NULL; }
+const PropCatalog *prop_mods_catalog(void) { return &props; }
+const StatusCatalogEntry *status_entry(int number) { return number == 3 ? &drunk : NULL; }
+const LocationRecord *map_location(int number, const char **mod) { *mod = "one"; return number == 1 ? &bar : NULL; }
+int map_location_end(void) { return 2; }
+unsigned map_places_version(void) { return 1; }
+int map_places_of_location(MapPlaceList *list, int number) { list->count = 1; list->items = &bar_place; return number; }
+void map_places_free(MapPlaceList *list) { list->count = 0; }
+int map_place_has(const MapPlace *place, const vec3 *pos) { return vectordistance(&place->pos, pos) <= place->radius; }
+int prop_is(int type) { return type >= CONTENT_PROP_TYPES_BASE; }
+int prop_is_open(int object) { return object < 0; }
+int prop_is_locked(int object) { return object < 0; }
+int item_container_is_open(const Item *it) { return it->type == 5 && box_open; }
+int item_container_is_locked(int item) { return item < 0; }
+int status_view_slot(int slot) { return slot == 7 ? own_status : STATUS_NONE; }
+float vehicle_slip(const Object *object) { return object->wheels[0].slip; }
+void vehicle_sound_place(const Object *object, int is_engine, vec3 *place) { (void)is_engine; *place = object->pos; }
+float vectorlength(const vec3 *v) { return sqrtf(v->x * v->x + v->y * v->y + v->z * v->z); }
+void scalevector(vec3 *out, const vec3 *v, float s) { *out = (vec3){v->x * s, v->y * s, v->z * s}; }
 
 /* ---- the records ---- */
 
@@ -125,7 +179,7 @@ static void test_records(void)
         F "positional=false\nmin_distance=1m\n", F "positional=false\nvolume_by_distance=0m:1, 9m:0\n", F "volume_by_distance=0m:1\nmin_distance=1m\n",
         F "volume_by_distance=0m\n", F "volume_by_distance=0m:1, 0m:2\n", F "volume_by_distance=9m:1, 5m:2\n", F "volume_by_distance=0m:9\n",
         F "volume_by_distance=0:1,1:1,2:1,3:1,4:1,5:1,6:1,7:1,8:1\n", F "volume_by_moon=0:1\n", F "pitch_by_distance=0m:0\n", F "condition=ammo>3\n",
-        F "condition=target.health<3\n", F "map.volume=distance\n",
+        F "condition=target.health<3\n", F "map.volume=distance\n", F "volume_by_slip=0:1, 2:0\n", F "volume_by_rpm=9000:1\n", F "fade_in=2min\n", F "interval=2h\n",
     };
     SoundRecord usual;
     int i;
@@ -327,6 +381,159 @@ static void test_volume(void)
     }
 }
 
+/* ---- the sounds that go on ---- */
+
+static void set_loop(LookLoops *loops, const char *state, const char *sounds)
+{
+    LookLoop *l = &loops->list[loops->count++];
+
+    strcpy(l->name, state);
+    strcpy(l->sounds, sounds);
+}
+
+static void frames(int count)
+{
+    while (count-- > 0) {
+        sr_data_area_sector.sim_ticks++;
+        sound_loops_frame();
+        sound_mods_update();
+    }
+}
+
+static int plays(int file)
+{
+    int i, count = 0;
+
+    for (i = 0; i < cl_data_audio_sound_count; i++)
+        count += cl_data_audio_sounds[i].buffer == file;
+    return count;
+}
+
+static void loops_again(const char *text)
+{
+    memset(sr_data_object, 0, sizeof sr_data_object);
+    memset(sr_data_item, 0, sizeof sr_data_item);
+    car.record.loops.count = radio.record.loops.count = drunk.record.loops.count = bar.loops.count = 0;
+    own_status = box_open = 0;
+    bar_place = (MapPlace){.kind = MAP_PLACE_CIRCLE, .pos = {500.0f, 0.0f, 0.0f}, .radius = 5.0f};
+    cl_data_audio_camera.pos = at(0.0f);
+    strcpy(car.mod, "one");
+    strcpy(radio.mod, "one");
+    strcpy(drunk.mod, "one");
+    start_again(text);
+}
+
+static void test_engine(void)
+{
+    Object *o = &sr_data_object[2];
+    const float chance_before = chance;
+    int playing;
+
+    loops_again("[low]\ntype=sound\nfile=f1\nvolume_by_rpm=1000:1, 2000:0\n[high]\ntype=sound\nfile=f2\nvolume_by_rpm=1000:0, 2000:1\npitch_by_rpm=0:1, 4000:2\nfade_out=1s\n");
+    set_loop(&car.record.loops, "engine", "low,high");
+    set_loop(&car.record.loops, "skid", "");
+    sound_loops_reload();
+    check("a car with its own sounds is silent in the game", sound_loops_replace(1, ENTITY_ENGINE) && sound_loops_replace(1, ENTITY_SKID) && !sound_loops_replace(2, ENTITY_ENGINE));
+    chance = 0.52f;
+    *o = (Object){.active = 1, .type = 1, .rpm_net = 1000};
+    frames(1);
+    check("an engine that was on before the player came starts in the middle", plays(101) == 1 && last_seconds > 1.0f);
+    o->rpm_net = 0;
+    frames(70);
+    check("no engine, no sound", cl_data_audio_sound_count == 0 && sound_loops_count(&playing) == 0);
+    o->rpm_net = 1000;
+    frames(1);
+    check("at 1000 rpm only the low sound has a source, from its start", plays(101) == 1 && plays(102) == 0 && last_looping && last_seconds < 0.02f && sound_loops_count(&playing) == 2 && playing == 1);
+    chance = chance_before;
+    o->rpm_net = 1500;
+    frames(1);
+    check("between the two both play", plays(101) == 1 && plays(102) == 1 && near_to(last_gain, 0.5f) && near_to(last_pitch, 1.375f));
+    o->rpm_net = 2000;
+    frames(1);
+    check("and at 2000 only the high one", plays(101) == 0 && plays(102) == 1);
+    o->pos = at(900.0f);
+    frames(1);
+    check("a far car has no source", cl_data_audio_sound_count == 0 && sound_loops_count(&playing) == 2);
+    o->pos = at(1.0f);
+    frames(1);
+    o->rpm_net = 0;
+    frames(30);
+    check("a sound with fade_out goes on for its time", plays(102) == 1 && sound_loops_count(&playing) == 1);
+    frames(40);
+    check("and then ends", cl_data_audio_sound_count == 0 && sound_loops_count(&playing) == 0);
+}
+
+static void test_states(void)
+{
+    Item *it = &sr_data_item[4];
+    int playing, i, starts = 0;
+
+    loops_again("[tick]\ntype=sound\nfile=f1\ninterval=1s\n[music]\ntype=sound\nfile=f2\nfade_in=1s\n[head]\ntype=sound\nfile=f3\ncondition=in_vehicle\n");
+    set_loop(&radio.record.loops, "held", "tick");
+    set_loop(&radio.record.loops, "open", "music");
+    set_loop(&drunk.record.loops, "always", "head");
+    set_loop(&bar.loops, "inside", "f1");
+    sound_loops_reload();
+    *it = (Item){.active = 1, .type = 5, .parent_human = -1};
+    frames(2);
+    check("an item on the ground is not held", cl_data_audio_sound_count == 0);
+    box_open = 1;
+    frames(15);
+    check("fade_in", plays(102) == 1 && near_to(last_gain, 1.0f / 60.0f));
+    box_open = 0;
+    frames(1);
+    check("with no fade_out it ends at once", cl_data_audio_sound_count == 0);
+    it->parent_human = 0;
+    for (i = 0; i < 300; i++) {
+        const int before = plays(101);
+
+        frames(1);
+        if (plays(101) > before) {
+            starts++;
+            check("a sound with an interval plays one time", !last_looping);
+        } else if (before == 1 && i % 7 == 0) {
+            cl_data_audio_sound_count = 0; /* the file came to its end */
+        }
+    }
+    check("again after each pause", starts == 5);
+    it->active = 0;
+    condition_now = 0;
+    own_status = 3;
+    frames(2);
+    check("a condition that is false", plays(103) == 0 && sound_loops_count(&playing) == 1);
+    condition_now = 1;
+    frames(1);
+    check("and true later", plays(103) == 1);
+    cl_data_audio_camera.pos = at(497.0f);
+    own_status = 0;
+    frames(1);
+    check("inside a location a plain file plays", plays(101) == 1 && plays(103) == 0);
+    cl_data_audio_camera.pos = at(490.0f);
+    frames(1);
+    check("and outside it stops", cl_data_audio_sound_count == 0);
+    /* The new list takes the place of the old one, also when the number has another thing now. */
+    set_loop(&car.record.loops, "always", "music");
+    sound_loops_reload();
+    for (i = 0; i < 20; i++)
+        sr_data_object[i * 3] = (Object){.active = 1, .type = 1, .pos = {490.0f, 0.0f, (float)i}};
+    frames(70);
+    check("many of one sound stop at max_instances and at the sources", cl_data_audio_sound_count == 6 && sound_loops_count(&playing) == 20 && playing == 6);
+    {
+        const unsigned newest = source_count;
+
+        frames(50);
+        check("and they do not take the sources from each other", source_count == newest);
+    }
+    sr_data_game.running = 0;
+    frames(1);
+    check("the main menu has none of them", cl_data_audio_sound_count == 0 && sound_loops_count(&playing) == 0);
+    sr_data_game.running = 1;
+    frames(1);
+    check("a new game has them again", cl_data_audio_sound_count > 0);
+    sound_mods_reload();
+    check("a reload ends them all", cl_data_audio_sound_count == 0 && sound_loops_count(&playing) == 0);
+}
+
 int main(void)
 {
     test_records();
@@ -336,6 +543,8 @@ int main(void)
     test_files();
     test_choice();
     test_volume();
+    test_engine();
+    test_states();
     printf("sounds: %d checks, %d failed\n", checks, failures);
     return failures != 0;
 }

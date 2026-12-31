@@ -1,0 +1,35 @@
+# The sounds that go on, of examples/sounds in the Demo: the engine and the siren of the patrol car, and the noise of a bar.
+# The player takes the wheel, drives, and leaves the car, so the engine starts, follows its speed and stops. Then the player stands in a bar.
+# Run it with SR_SOUND_LOG and tools/mix_sounds.py to hear it. Turn the mod on, and run:
+#   python -I tools/pack_mod.py examples/sounds work/sound_files/overrosa/mods
+#   write the line demo.sounds in work/sound_files/overrosa/mods/active.txt
+#   python -I tools/smoke_script.py tools/smoke/sounds.txt --game work/orig_game --files work/sound_files
+
+click Demo
+wait 60
+place demo.sounds:patrol 4 0 0.1 90
+wait 90
+shot car
+teleport 0 0 -2.5
+wait 5
+keys e 4
+wait 90
+shot wheel
+heard demo.sounds:motor
+heard demo.sounds:siren
+keys w 200
+shot drive
+keys s 90
+wait 60
+keys e 90
+wait 90
+shot out
+teleport 6 0 60
+look 180 0
+wait 200
+shot bar
+heard demo.sounds:bar
+teleport 0 0 -60
+wait 200
+shot street
+leave

@@ -333,12 +333,13 @@ static void test_server_keys(void)
                 only &= (key->flags & MOD_KEY_SERVER) != 0;
                 continue;
             }
-            /* A client gets no record of the things of a map, and only the place of a location with a building. */
+            /* A client gets no record of the things of a map, and only the place, the building and the sounds of a location. */
             if (mod_type_at(t)->server_only)
                 continue;
             if (mod_type_at(t) == &mod_type_location) {
                 only &= ((key->flags & MOD_KEY_SERVER) == 0) == (!strcmp(key->name, "location") || !strcmp(key->name, "position") || !strcmp(key->name, "heading") ||
-                                                                 !strcmp(key->name, "building"));
+                                                                 !strcmp(key->name, "building") || !strcmp(key->name, "size") || !strcmp(key->name, "radius") ||
+                                                                 !strcmp(key->name, "loop.<state>"));
                 continue;
             }
             if (mod_type_at(t) == &mod_type_team) {

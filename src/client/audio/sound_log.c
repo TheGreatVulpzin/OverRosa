@@ -4,6 +4,8 @@
  *   L frame gain x y z rx ry rz                              the listener, and its axis to the right
  *   S frame source loop gain pitch reference x y z path      a sound starts. A reference of 0 is a sound in the head
  *   U frame source gain pitch                                it changes
+ *   P frame source x y z                                     it moves
+ *   O frame source seconds                                   it starts this far into its file
  *   E frame source                                           it stops before its end
  * tools/mix_sounds.py makes a WAV file from it, with the same rules as OpenAL.
  */
@@ -47,6 +49,18 @@ void sound_log_change(unsigned source, float gain, float pitch)
 {
     if (is_on())
         fprintf(file, "U %u %u %.4f %.4f\n", frame, source, gain, pitch);
+}
+
+void sound_log_place(unsigned source, const vec3 *position)
+{
+    if (is_on())
+        fprintf(file, "P %u %u %.2f %.2f %.2f\n", frame, source, position->x, position->y, position->z);
+}
+
+void sound_log_seconds(unsigned source, float seconds)
+{
+    if (is_on())
+        fprintf(file, "O %u %u %.3f\n", frame, source, seconds);
 }
 
 void sound_log_frame(const vec3 *position, const vec3 rotation[3], float gain)

@@ -151,6 +151,7 @@ static const Row rows[] = {
     {"item", "attachment.<event>_effect", THING, "", "attachment.fire_effect=overrosa:smoke\n"},
     {"item", "<event>_effect", GUN, "", "fire_effect=overrosa:casing\n"},
     {"item", "<event>_action", THING, "", "use_action=heal\n"},
+    {"item", "loop.<state>", THING, "", "loop.held=one\n"},
     {"item", "point.<name>", THING, "", "point.grip=0,0.1,0\n"},
     {"item", "price", THING, "", "price=9\n"},
     {"item", "shop", THING, "", "shop=toy_store\n"},
@@ -202,6 +203,9 @@ static const Row rows[] = {
     {"vehicle", "wheel.ride_height", CAR, "", "wheel.ride_height=0.3\n"},
     {"vehicle", "price", CAR, "", "price=9\n"},
     {"vehicle", "shop", CAR, "", "shop=toy_store\n"},
+    {"vehicle", "<event>_effect", CAR, "", "engine_start_effect=overrosa:smoke\n"},
+    {"vehicle", "<event>_action", CAR, "", "engine_stop_action=boom\n"},
+    {"vehicle", "loop.<state>", CAR, "", "loop.engine=none\n"},
     {"prop", "title", BOX, "", "title=Box\n"},
     {"prop", "mass", "size=1,1,1\n", "mass=20\n", "mass=50\n"},
     {"prop", "size", "mass=20\n", "size=1,1,1\n", "size=1,2,1\n"},
@@ -225,6 +229,7 @@ static const Row rows[] = {
     {"prop", "door.locked", GATE, "", "door.locked=true\n"},
     {"prop", "<event>_effect", BOX, "", "damage_effect=overrosa:smoke\n"},
     {"prop", "<event>_action", BOX, "", "damage_action=boom\n"},
+    {"prop", "loop.<state>", BOX, "", "loop.always=one\n"},
     {"prop", "point.<name>", BOX, "", "point.grip=0,0.1,0\n"},
     {"prop", "container.slots", BOX, "", "container.slots=2\n"},
     {"prop", "container.accepts", CHEST, "", "container.accepts=overrosa:ak47\n"},
@@ -381,6 +386,7 @@ static const Row rows[] = {
     {"location", "location", "", "location=bar\n", "location=pub\n"},
     {"location", "position", "radius=5\n", "position=8, 9\n", "position=8, 1, 9\n"},
     {"location", "heading", LOCATION, "", "heading=45\n"},
+    {"location", "loop.<state>", "location=bar\n", "loop.inside=one\n", "loop.inside=two\n"},
     {"location", "building", "position=8, 9\n", "building=hut\n", "building=overrosa:office1\n"},
     {"location", "size", "location=bar\n", "", "size=1, 0, 1\n"},
     {"location", "radius", "location=bar\n", "", "radius=9\n"},
@@ -473,6 +479,9 @@ static const Row rows[] = {
     {"sound", "condition", SOUND, "", "condition=health<20\n"},
     {"sound", "volume_by_<input>", SOUND, "", "volume_by_distance=0m:1, 150m:0\n"},
     {"sound", "pitch_by_<input>", SOUND, "", "pitch_by_distance=0m:1, 150m:0.5\n"},
+    {"sound", "fade_in", SOUND, "", "fade_in=1s\n"},
+    {"sound", "fade_out", SOUND, "", "fade_out=1s\n"},
+    {"sound", "interval", SOUND, "", "interval=10s..30s\n"},
     {"ui", "click_effect", "", "", "click_effect=overrosa:magazine\n"},
     {"ui", "hover_effect", "", "", "hover_effect=overrosa:magazine\n"},
     {"ui", "open_effect", "", "", "open_effect=overrosa:magazine\n"},
@@ -509,6 +518,7 @@ static const Row rows[] = {
     {"status", "keep_on_disconnect", "", "", "keep_on_disconnect=true\n"},
     {"status", "<event>_effect", "", "", "start_effect=overrosa:smoke\n"},
     {"status", "<event>_action", "", "", "tick_action=boom\n"},
+    {"status", "loop.<state>", "", "", "loop.always=one\n"},
 };
 
 static void write_file(const char *path, const char *text)
@@ -686,6 +696,20 @@ static void add_action(Picture *p, const EntityLook *look, const char *event)
         add(p, name, strlen(name));
 }
 
+/* The sounds of the states. test_sounds.c plays them. */
+static void add_loops(Picture *p, const LookLoops *loops)
+{
+    int s;
+
+    for (s = 0; s < ENTITY_STATE_COUNT; s++) {
+        const char *sounds = entity_look_loop(loops, (EntityState)s);
+
+        add_number(p, sounds != NULL);
+        if (sounds != NULL)
+            add(p, sounds, strlen(sounds));
+    }
+}
+
 static int take_action(Picture *p)
 {
     static struct {
@@ -775,6 +799,7 @@ static int take(Picture *p, const char *type, const char *common, const char *mo
             add_number(p, effect_mods_item_event(number, "fire"));
             add_number(p, item_mods_entry(number)->record.keep_when_empty);
             add_action(p, &item_mods_entry(number)->record.look, "use");
+            add_loops(p, &item_mods_entry(number)->record.loops);
             add_number(p, mod_sale_in(&item_mods_entry(number)->record.sale, "toy_store"));
         }
     } else if (strcmp(type, "vehicle") == 0) {
@@ -788,6 +813,9 @@ static int take(Picture *p, const char *type, const char *common, const char *mo
             add_number(p, vehicle_mods_wheel_model(number));
             add_number(p, vehicle_mods_wheel_texture(number));
             add_number(p, vehicle_mods_traffic_count());
+            add_number(p, entity_look_event(&vehicle_mods_entry(number)->record.look, "engine_start") != NULL);
+            add_action(p, &vehicle_mods_entry(number)->record.look, "engine_stop");
+            add_loops(p, &vehicle_mods_entry(number)->record.loops);
             add_number(p, mod_sale_in(&vehicle_mods_catalog()->entries[0].record.sale, "toy_store"));
         }
     } else if (strcmp(type, "prop") == 0) {
@@ -811,6 +839,7 @@ static int take(Picture *p, const char *type, const char *common, const char *mo
                 add(p, line, sizeof line);
             }
             add_action(p, &record->look, "damage");
+            add_loops(p, &record->loops);
             add_number(p, entity_look_event(&record->look, "damage") != NULL);
             add_number(p, entity_look_point(&record->look, "grip") != NULL);
             add_number(p, mod_sale_in(&record->sale, "toy_store"));
@@ -838,7 +867,8 @@ static int take(Picture *p, const char *type, const char *common, const char *mo
         count = statuses_reload();
         entry = status_entry(1);
         if (count == 1 && entry != NULL) {
-            add(p, entry, offsetof(StatusCatalogEntry, record.look));
+            add(p, entry, offsetof(StatusCatalogEntry, record.loops));
+            add_loops(p, &entry->record.loops);
             add_number(p, status_icon(1));
             add_number(p, entity_look_event(&entry->record.look, "start") != NULL);
             add_action(p, &entry->record.look, "tick");

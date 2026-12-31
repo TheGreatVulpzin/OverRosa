@@ -429,11 +429,11 @@ A sound goes where an effect goes: in `<event>_effect`, in `sub_effects`, in `ef
 | `positional` | true, false | `false` plays it in the head of the player, with no direction and no distance |
 | `speed_of_sound` | 0 or `343m/s` | A far player hears it later. The default is 0: at once |
 | `condition` | condition | Only when it is true for the player who hears it: `health<20`, `in_vehicle` |
-| `fade_in`, `fade_out` | time | Not built (part 2) |
-| `interval` | time, `10s..30s` | Not built (part 2). The pause between two plays of a sound of `loop.` |
+| `fade_in`, `fade_out` | time, up to 1min | For a sound of `loop.`: how long it takes to its full volume, and to silence. The default is 0: at once |
+| `interval` | time, `10s..30s`, up to 1h | For a sound of `loop.`: the pause between two plays. With 0 the file goes on with no pause |
 | `occlusion` | 0..1 | Not built (part 4). How much a wall takes away |
 
-`<key>_by_<input>` is a list of pairs `input:result`, from the lowest input to the highest, at most 8. Between two pairs the value goes in a straight line. Before the first one and after the last one it stays. The only input now is `distance`. Part 2 adds `rpm` and `speed`, and the effects then take the same form: `size_by_speed`.
+`<key>_by_<input>` is a list of pairs `input:result`, from the lowest input to the highest, at most 8. Between two pairs the value goes in a straight line. Before the first one and after the last one it stays. The inputs are `distance`, `rpm` (the engine of a vehicle, 0 to 8191), `speed` (of the thing, or of the player for a status and for `loop.inside`) and `slip` (the tires of a vehicle, 0 to 1). Only a sound of `loop.` follows the last three. More than one input counts at the same time: the results are multiplied. The effects take the same form later: `size_by_speed`.
 
 ### `type=ui`
 
@@ -1064,11 +1064,24 @@ On: item, vehicle, prop.
 
 ### `loop.`
 
-On: item, vehicle, prop, body, location, fluid.
+On: item, vehicle, prop, status, location. Later also body and fluid.
 
 | Key | Value | Meaning |
 | --- | --- | --- |
-| `loop.<state>` | sound or effect | Runs while the state is on. `loop.always` never stops, and `loop.inside` is for a location and a fluid |
+| `loop.<state>` | up to 8 sounds or files, or `none` | They go on together while the thing is in the state, each with its own volume and pitch |
+
+| State | On | When |
+| --- | --- | --- |
+| `always` | all | The thing exists. For a status, only the player who has it hears it. For a location, it comes from the middle of the place |
+| `held` | item | It is in a hand |
+| `open`, `locked` | item, prop | The door, the chest or the container is open or locked |
+| `engine` | vehicle | The engine is on. It takes the place of the engine sound of the game, and `none` is silence |
+| `skid` | vehicle | The tires slide. It takes the place of the tire sound of the game |
+| `inside` | location | Only a player inside hears it, with no direction |
+
+An effect in `loop.` and the states that a mod makes (`loop.siren`) come with `set_state`.
+
+The vehicle also has the events `engine_start` and `engine_stop`, with `_effect` and `_action`.
 
 ### `part.`
 

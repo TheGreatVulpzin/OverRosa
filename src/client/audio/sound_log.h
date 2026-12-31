@@ -10,6 +10,9 @@ void sound_log_start(const AudioSound *sound, const vec3 *position, float gain, 
 
 /* A new volume and pitch of a source. */
 void sound_log_change(unsigned source, float gain, float pitch);
+/* A source that moves, and one that starts in the middle of its file. */
+void sound_log_place(unsigned source, const vec3 *position);
+void sound_log_seconds(unsigned source, float seconds);
 
 /* A frame ends: the place of the listener, and the sources that still play. */
 void sound_log_frame(const vec3 *position, const vec3 rotation[3], float gain);

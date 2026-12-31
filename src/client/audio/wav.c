@@ -36,7 +36,7 @@ typedef struct WavSpec {
 } WavSpec;
 
 /* Say if a sound is safe to give to OpenAL. The sound must be mono, with 8 bit or 16 bit
- * integer samples, a rate from 4000 to 96000 Hz, and a length from one sample to 30 seconds.
+ * integer samples, a rate from 4000 to 96000 Hz, and a length from one sample to 60 seconds.
  * The 16 bit samples must be little endian. */
 int wav_accepts(int frequency, unsigned format, unsigned channels, unsigned length)
 {
@@ -105,6 +105,13 @@ static void track_sound(int sound, const char *name, float reference, const char
     snprintf(entry->resolved, sizeof entry->resolved, "%s", resolved);
 }
 
+static float seconds_of[SOUND_BUFFERS];
+
+float wav_seconds(int sound)
+{
+    return seconds_of[sound];
+}
+
 /* Load a WAV file into the buffer of a sound number. The loader refuses a sound that wav_accepts
  * refuses. The record keeps the reference distance and the loaded flag becomes 1. Return 1 when the
  * sound loads. */
@@ -125,6 +132,7 @@ static int load_wav_file(int sound, const char *file_path, float reference)
             alBufferData(record->buffer, wav_format(spec.format), data, size, spec.frequency);
             record->reference = reference;
             record->loaded = 1;
+            seconds_of[sound] = (float)size / (float)(spec.frequency * (wav_format(spec.format) == AL_FORMAT_MONO16 ? 2 : 1));
             loaded = 1;
         }
         SDL_FreeWAV(data);

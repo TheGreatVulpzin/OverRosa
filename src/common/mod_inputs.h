@@ -14,6 +14,10 @@
 
 typedef enum ModInput {
     MOD_INPUT_DISTANCE, /* from the thing to the player, in meters */
+    /* The next ones are of a thing, so a sound that plays one time does not follow them. */
+    MOD_INPUT_RPM,   /* of the engine of a vehicle */
+    MOD_INPUT_SPEED, /* in meters for each tick */
+    MOD_INPUT_SLIP,  /* how much the tires of a vehicle slide, from 0 to 1 */
     MOD_INPUT_COUNT
 } ModInput;
 

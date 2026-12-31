@@ -6,6 +6,7 @@
 #include "system_libs.h"
 #include "audio/sound_create.h"
 #include "audio/sound_log.h"
+#include "audio/sound_loops.h"
 #include "audio/sound_mods.h"
 #include "audio/ui_sounds.h"
 #include "client.h"
@@ -98,7 +99,7 @@ static int vehicle_slot(int object, const vec3 *position)
 }
 
 /* Round the first tire product and each partial sum to float. */
-static float tire_gain(const Object *object)
+float vehicle_slip(const Object *object)
 {
     return (float)((double)object->wheels[3].slip * AUDIO_TIRE_SCALE +
            (float)((double)object->wheels[2].slip * AUDIO_TIRE_SCALE +
@@ -106,7 +107,13 @@ static float tire_gain(const Object *object)
            (float)((double)object->wheels[0].slip * AUDIO_TIRE_SCALE))));
 }
 
-/* Start the engine and tire sources for vehicles in the audible list. */
+void vehicle_sound_place(const Object *object, int is_engine, vec3 *place)
+{
+    scaleaddvectors(place, &object->pos, &object->rot[2], is_engine ? AUDIO_ENGINE_OFFSET : AUDIO_TIRE_OFFSET);
+    scaleaddvectors(place, place, &object->rot[1], AUDIO_SOURCE_HEIGHT);
+}
+
+/* Start the engine and tire sources for vehicles in the audible list. A mod can have its own sound in place of one of them. */
 static void vehicle_sounds(void)
 {
     int index;
@@ -116,9 +123,10 @@ static void vehicle_sounds(void)
         int engine = object->type == ENGINE_LARGE ? sr_data_soundlist.engine_large :
                      object->type == ENGINE_TRAIN ? sr_data_soundlist.engine_train : sr_data_soundlist.engine;
         float slip;
-        createsoundobject(engine, &object->pos, &object->vel, AUDIO_ENGINE_GAIN_MAX, 1.0f, 1, id, AUDIO_ENGINE_SOURCE);
-        slip = tire_gain(object);
-        if (AUDIO_TIRE_GAIN_MIN < slip)
+        if (!sound_loops_replace(object->type, ENTITY_ENGINE))
+            createsoundobject(engine, &object->pos, &object->vel, AUDIO_ENGINE_GAIN_MAX, 1.0f, 1, id, AUDIO_ENGINE_SOURCE);
+        slip = vehicle_slip(object);
+        if (AUDIO_TIRE_GAIN_MIN < slip && !sound_loops_replace(object->type, ENTITY_SKID))
             createsoundobject(sr_data_soundlist.tire, &object->pos, &object->vel, slip, 1.0f, 1, id, AUDIO_TIRE_SOURCE);
     }
 }
@@ -131,15 +139,13 @@ static void update_vehicle_sound(AudioSound *sound, int in_vehicle)
     float gain, pitch;
     if (sound->object == -1) return;
     object = &sr_objects[sound->object];
-    if (!object->active) {
+    if (!object->active || sound_loops_replace(object->type, sound->kind == AUDIO_ENGINE_SOURCE ? ENTITY_ENGINE : ENTITY_SKID)) {
         alSourceStop(sound->source);
         sound->keep_alive = 0;
         return;
     }
     if (sound->kind != AUDIO_ENGINE_SOURCE && sound->kind != AUDIO_TIRE_SOURCE) return;
-    scaleaddvectors(&position, &object->pos, &object->rot[2],
-                    sound->kind == AUDIO_ENGINE_SOURCE ? AUDIO_ENGINE_OFFSET : AUDIO_TIRE_OFFSET);
-    scaleaddvectors(&position, &position, &object->rot[1], AUDIO_SOURCE_HEIGHT);
+    vehicle_sound_place(object, sound->kind == AUDIO_ENGINE_SOURCE, &position);
     alSourcefv(sound->source, AL_POSITION, &position.x);
     scalevector(&position, &object->vel, (float)AUDIO_TICK_RATE);
     alSourcefv(sound->source, AL_VELOCITY, &position.x);
@@ -153,7 +159,7 @@ static void update_vehicle_sound(AudioSound *sound, int in_vehicle)
         } else if (AUDIO_ENGINE_GAIN_MAX < gain) gain = AUDIO_ENGINE_GAIN_MAX;
     } else {
         pitch = 1.0f;
-        gain = tire_gain(object);
+        gain = vehicle_slip(object);
         if (AUDIO_TIRE_GAIN_MAX < gain) gain = AUDIO_TIRE_GAIN_MAX;
     }
     if (in_vehicle) gain = (float)((double)gain * AUDIO_HALF_GAIN);
@@ -247,6 +253,7 @@ void soundsimulation(const vec3 *position, const vec3 rotation[3], const vec3 *v
     }
     vehicle_sounds();
     ui_sounds_frame(cl_data_audio_camera.player != -1 && (cl_data_input_cursor != 0 || sr_data_game.link_state == 1));
+    sound_loops_frame();
     sound_mods_update();
     for (index = 0; index < cl_data_audio_sound_count; index++)
         update_vehicle_sound(&cl_data_audio_sounds[index], vehicle != -1);

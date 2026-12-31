@@ -182,6 +182,14 @@ const ModKey mod_part_event[1] = {
      .read = entity_look_read_action, .help = "The action that runs when the event happens"},
 };
 
+/* The field is the LookLoops. */
+static const ModList loops = {offsetof(LookLoops, count), offsetof(LookLoops, list), sizeof(LookLoop), LOOK_LOOPS_MAX, "loops", NULL};
+
+const ModKey mod_part_loop[1] = {
+    {"loop.<state>", MOD_KEY_FILES, MOD_UNIT_NONE, offsetof(LookLoop, sounds), LOOK_LOOP_SIZE, .max = LOOK_LOOP_SOUNDS, .flags = MOD_KEY_RECORD | MOD_KEY_HIDE,
+     .target = MOD_TARGET_SOUND, .list = &loops, .help = "The sounds that go on while the thing is in the state. They play together, each with its own volume and pitch"},
+};
+
 int mod_gun_problem(const ModGun *gun, int ammo, char *why, size_t why_size)
 {
     if (gun->ammo_source != GUN_AMMO_INTERNAL)
