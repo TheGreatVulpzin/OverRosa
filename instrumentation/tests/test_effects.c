@@ -75,6 +75,7 @@ static void test_defaults(void)
     check("a piece can have no gravity", read_text("[cap]\ntype=effect\nmodel=cap\ngravity=0\n") == 1 && records[0].gravity == 0.0f);
     check("sub_effects is a list", read_text(A "sub_effects=b, other.mod:c , overrosa:casing\n") == 1 &&
                                        strcmp(records[0].sub_effects, "b,other.mod:c,overrosa:casing") == 0);
+    check("a rate with no duration runs for one second", read_text(A "texture=x\nrate=5\n") == 1 && records[0].duration == 60);
     check("models by chance", read_text(A "model=x, other.mod:y , overrosa:debris\n") == 1 && strcmp(records[0].model, "x,other.mod:y,overrosa:debris") == 0);
     check("a model of the base game", read_text(A "model=overrosa:casing\n") == 1 && strcmp(records[0].model, EFFECT_MODEL_CASING) == 0);
 }
@@ -91,7 +92,7 @@ static void test_refused(void)
         A "sound=x\nvelocity=1,2\n",        A "sound=x\nvelocity=0,0,5\n",
         A "sub_effects=a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q\n", A "sub_effects=a,,b\n",
         A "model=x\nframes=2, 2\n",         A "texture=x\nland_effect=y\n",
-        A "texture=x\nrate=5\n",            A "texture=x\nduration=5\n",
+        A "texture=x\nrate=-5\n",           A "texture=x\nduration=5\n",
         A "texture=x\nshape_size=2\n",      A "texture=x\nframe_rate=5\n",
         A "sound=x\noutline_color=#000000\n", A "sound=x\nshake_range=5\n",
         A "sound=x\nframes=2, 2\n",         A "texture=x\nframes=2\n",

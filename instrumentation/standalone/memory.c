@@ -29,6 +29,11 @@ int sv_record_memory_init(void)
     unsigned i;
     uint8_t *base = VirtualAlloc((void *)0x20000000, sr_image_size,
                                 MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+#ifndef SR_RECORD
+    /* Two recordings need the same address. Any other program can use a free one: a test with large tables covers the fixed address itself. */
+    if (!base)
+        base = VirtualAlloc(NULL, sr_image_size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+#endif
     if (!base) {
         fprintf(stderr, "cannot allocate recording memory (%lu)\n", GetLastError());
         return 0;

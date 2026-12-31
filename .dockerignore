@@ -5,8 +5,9 @@ build
 original
 data
 third_party
-# The fuzz target of the script machine builds Lua.
+# The fuzz target of the script machine builds Lua, and the one of the music builds the OGG decoder.
 !third_party/lua
+!third_party/vorbis
 analysis
 demo
 *.pdb

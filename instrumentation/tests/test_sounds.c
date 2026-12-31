@@ -324,7 +324,7 @@ static void test_ui(void)
     look = ui_catalog_loops(&ui, ENTITY_ROUND, &mod);
     check("the music of the last record", look != NULL && entity_look_loop(look, ENTITY_ROUND)[0] == 0 && ui_catalog_loops(&ui, ENTITY_LOBBY, &mod) != look &&
                                               ui_catalog_loops(&ui, ENTITY_MAIN_MENU, &mod) == NULL);
-    build("[a]\ntype=ui\nloop.held=x\n");
+    b = build("[a]\ntype=ui\nloop.held=x\n");
     ui_catalog_build(&ui, b->client.bytes, b->client.length);
     check("the interface has only its own states", ui.count == 0 || ui.entries[0].mod[0] == 0);
     ui.count = 0;
