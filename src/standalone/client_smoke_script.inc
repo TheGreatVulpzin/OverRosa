@@ -40,7 +40,10 @@
  *   list_players N              add N players with no human (1 to 200) to the teams of a round, to look at the player list
  *   gametype N                  set the game mode (0 and 2 are the demos, 3 the round, 4 the world) before the host screen starts the game. Use it
  *                               between "click Host" and the last "click Start"
- *   sun DEG                     set the angle of the sun from straight up, 0 to 90 degrees (a low sun gives long shadows and a red light), while the game runs
+ *   sun DEG                     set the angle of the sun from straight up, 0 to 360 degrees (80 is the evening, 180 midnight, 280 the morning), while the game runs
+ *   meteor                      start a shooting star in the middle of the view (at night)
+ *   year PART                   the part of the year for the stars: 0 is January, 0.5 is July
+ *   moon PART                   set the phase of the moon, 0 to 1 (0 is the new moon, 0.25 the first quarter, 0.5 the full moon)
  *   shadows MODELS BUILDINGS INTERIORS
  *                               set the three shadow buttons of the options (1 on, 0 off) while the game runs
  *   look YAW PITCH              turn the view of the local player, in degrees (yaw -180 to 180, pitch -90 to 90, a negative pitch looks up)
@@ -123,7 +126,8 @@ static float script_teleport[3];
 static int script_spawn_count, script_gametype, script_list_players;
 static float script_yaw, script_pitch, script_turn;
 static int script_third, script_view_player;
-extern double cl_sun_tilt_test;
+extern double cl_sun_tilt_test, cl_moon_phase_test, cl_year_test;
+extern int cl_meteor_test;
 extern int cl_shadow_models, cl_shadow_buildings, cl_shadow_interiors;
 static float script_cam_angle, script_cam_dist, script_cam_up;
 static int script_cam_follow;
@@ -1225,7 +1229,10 @@ static int script_read(const char *path)
         } else if (!strcmp(step->word, "variants") && (got = 0, sscanf(text, "%f %f %n", &step->a, &step->b, &got) >= 2) && got > 0 && text[got] != 0 &&
                    step->a >= 0.0f && step->a < 4096.0f && step->b >= 0.0f && step->b <= 8.0f) {
             strcpy(step->text, text + got);
-        } else if (!strcmp(step->word, "sun") && sscanf(text, "%f", &step->a) == 1 && step->a >= 0.0f && step->a <= 90.0f) {
+        } else if (!strcmp(step->word, "sun") && sscanf(text, "%f", &step->a) == 1 && step->a >= 0.0f && step->a <= 360.0f) {
+        } else if (!strcmp(step->word, "meteor") && text[0] == 0) {
+        } else if (!strcmp(step->word, "year") && sscanf(text, "%f", &step->a) == 1 && step->a >= 0.0f && step->a <= 1.0f) {
+        } else if (!strcmp(step->word, "moon") && sscanf(text, "%f", &step->a) == 1 && step->a >= 0.0f && step->a <= 1.0f) {
         } else if (!strcmp(step->word, "shadows") && sscanf(text, "%d %f %f", &step->count, &step->b, &step->c) == 3 &&
                    step->count >= 0 && step->count <= 1 && (step->b == 0.0f || step->b == 1.0f) && (step->c == 0.0f || step->c == 1.0f)) {
         } else if (!strcmp(step->word, "phase") && sscanf(text, "%d", &step->count) == 1 && step->count >= 1 && step->count <= 3) {
@@ -1526,6 +1533,12 @@ static int script(void)
             scene_appearance_force(&appearance);
         } else if (!strcmp(step->word, "sun")) {
             cl_sun_tilt_test = step->a;
+        } else if (!strcmp(step->word, "year")) {
+            cl_year_test = step->a;
+        } else if (!strcmp(step->word, "moon")) {
+            cl_moon_phase_test = step->a;
+        } else if (!strcmp(step->word, "meteor")) {
+            cl_meteor_test = 1;
         } else if (!strcmp(step->word, "shadows")) {
             cl_shadow_models = step->count;
             cl_shadow_buildings = (int)step->b;

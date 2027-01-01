@@ -3,6 +3,7 @@
 
 #include "client.h"
 #include "gl_slots.h"
+#include "render/night_sky.h"
 #include "setup/ab_switch.h"
 #include "setup/timers.h"
 #include "sr_runtime.h"
@@ -64,6 +65,7 @@ void __cdecl renderframeatmosphere(float scale)
     glDisable(GL_CULL_FACE);
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_SRC_ALPHA_VALUE);
+    night_sky_air_blend();
     glViewport(0, 0, cl_ftoi(g_viewport_width), cl_ftoi(g_viewport_height));
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();

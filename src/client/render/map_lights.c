@@ -6,10 +6,10 @@
 #include <string.h>
 
 #include "actions.h"
-#include "client.h"
 #include "mod_condition.h"
 #include "mod_files.h"
 #include "mod_records.h"
+#include "render/night_sky.h"
 #include "vectors.h"
 
 typedef struct LightEntry {
@@ -225,7 +225,7 @@ static int get_value(const void *user, ConditionWho who, ConditionValue value, i
     (void)number;
     /* The sun on the screen: a server can give a client another hour. */
     if (value == CONDITION_NIGHT) {
-        *out = condition_is_night(cl_data_light_position[1]);
+        *out = condition_is_night(night_sky_sun()->y);
         return 1;
     }
     return actions_game_value(value, out);

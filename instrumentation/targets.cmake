@@ -340,6 +340,11 @@ set_property(TARGET test_script_vm PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$
 set_property(SOURCE instrumentation/tests/test_script_vm.c APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/src/script/script_vm.c")
 
 # Golden bytes of the OverRosa packets: a change of a byte is a decision (docs/api-snapshot.txt, docs/changes-for-hosts.md).
+add_executable(test_planets instrumentation/tests/test_planets.c src/client/render/planets.c src/client/render/star_table.c)
+target_include_directories(test_planets PRIVATE src/client)
+target_compile_options(test_planets PRIVATE /W4 /WX /utf-8)
+target_compile_definitions(test_planets PRIVATE _CRT_SECURE_NO_WARNINGS)
+
 add_executable(test_wire_golden instrumentation/tests/test_wire_golden.c src/common/wire.c src/common/utf8.c)
 target_include_directories(test_wire_golden PRIVATE src/common instrumentation/tests)
 target_compile_options(test_wire_golden PRIVATE /W4 /WX /utf-8)

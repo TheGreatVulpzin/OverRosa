@@ -4,6 +4,7 @@
  * variables. The info logs of the compile and link steps go to one text log.
  */
 #include "render/programs.h"
+#include "render/night_sky.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -136,7 +137,7 @@ static int compile_files(int index, const char *vertex_file, const char *fragmen
                          char **fragment)
 {
     *vertex = loadsource(vertex_file);
-    *fragment = effect_light_source(index, loadsource(fragment_file));
+    *fragment = night_sky_source(effect_light_source(index, loadsource(fragment_file)));
     return compileprogramobject(index, *vertex, *fragment);
 }
 

@@ -130,7 +130,14 @@ def check_text(text):
             ok = match is not None and int(match.group(1)) < 4096 and int(match.group(2)) <= 8
         elif word == "sun":
             try:
-                ok = 0 <= float(rest) <= 90
+                ok = 0 <= float(rest) <= 360
+            except ValueError:
+                ok = False
+        elif word == "meteor":
+            ok = rest == ""
+        elif word in ("moon", "year"):
+            try:
+                ok = 0 <= float(rest) <= 1
             except ValueError:
                 ok = False
         elif word == "shadows":

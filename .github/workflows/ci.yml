@@ -187,6 +187,9 @@ jobs:
       - name: The actions of the mods
         shell: cmd
         run: build\hook\test_actions.exe
+      - name: The planets and the stars of the night
+        shell: cmd
+        run: build\hook\test_planets.exe
       - name: The shops of the mods
         shell: cmd
         run: build\hook\test_shops.exe

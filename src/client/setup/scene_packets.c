@@ -758,8 +758,8 @@ int scene_sky_tilt(float *tilt)
     drop_if_over(&hour_time);
     if (!hour_time.used || !asset_core_session_active())
         return 0;
-    /* The sun is straight up at noon and under the ground at midnight. */
-    *tilt = fabsf(hour_value - HOURS_NOON) * HOUR_RADIANS;
+    /* The sun is straight up at noon and under the ground at midnight. It goes down on the other side of the sky. */
+    *tilt = (hour_value - HOURS_NOON) * HOUR_RADIANS;
     return 1;
 }
 

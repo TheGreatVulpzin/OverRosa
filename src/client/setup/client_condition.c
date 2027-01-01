@@ -3,6 +3,7 @@
 
 #include "actions.h"
 #include "client.h"
+#include "render/night_sky.h"
 #include "setup/combat_view.h"
 #include "sr_runtime.h"
 
@@ -29,7 +30,7 @@ static int get_value(const void *user, ConditionWho who, ConditionValue value, i
     case CONDITION_COMBAT: *out = combat_view_level(human); return 1;
     case CONDITION_SPECTATOR: *out = player != -1 && (own == -1 || sr_humans[own].health < 1); return player != -1;
     /* The sun on the screen: a server can give a client another hour. */
-    case CONDITION_NIGHT: *out = condition_is_night(cl_data_light_position[1]); return 1;
+    case CONDITION_NIGHT: *out = condition_is_night(night_sky_sun()->y); return 1;
     case CONDITION_ROUND_TIME:
     case CONDITION_HOUR: return player != -1 && actions_game_value(value, out);
     default: return human != -1 && actions_human_value(human, value, out);

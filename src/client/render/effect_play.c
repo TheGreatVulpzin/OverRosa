@@ -24,6 +24,7 @@
 #include "render/sprite_pool.h"
 #include "render/sprites.h"
 #include "render/map_lights.h"
+#include "render/night_sky.h"
 #include "render/thing_looks.h"
 #include "setup/combat_view.h"
 #include "setup/events.h"
@@ -670,6 +671,7 @@ void effects_tick(void)
     starts_left = STARTS_PER_TICK;
     thing_looks_tick();
     map_lights_tick();
+    night_sky_tick();
     tick_runs();
     tick_shakes();
     sound_mods_tick();

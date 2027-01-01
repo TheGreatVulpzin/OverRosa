@@ -14,6 +14,7 @@
 #include "render/landscape_draw.h"
 #include "render/lists.h"
 #include "render/models_draw.h"
+#include "render/night_sky.h"
 #include "render/sectorlist.h"
 #include "render/sectors.h"
 #include "render/sky_light.h"
@@ -134,6 +135,7 @@ static void setup_light(void)
     const ClientGameView *game = (const ClientGameView *)&sr_data_game;
     float *light = cl_data_light_position;
     float tilt = game->sun_tilt, ambient[3];
+    double sun_heading = game->sun_heading;
     /* An hour of the server (slice S2b) moves the sun for the draw only. */
     scene_sky_tilt(&tilt);
     {
@@ -157,6 +159,7 @@ static void setup_light(void)
             turned += spin * 3.14159265358979 / 180.0;
             heading += turned;
         }
+        sun_heading = heading;
         light[0] = (float)(x87_sin(tilt) * -x87_cos(heading));
         light[1] = (float)x87_cos(tilt);
         light[2] = (float)(x87_sin(tilt) * -x87_sin(heading));
@@ -165,6 +168,7 @@ static void setup_light(void)
     glLightfv(LIGHT0, LIGHT_POSITION, light);
     getsuncolors();
     getskycolor(cl_data_sky_color);
+    night_sky_setup(tilt, sun_heading);
     /* A sky color of the server is the color of the ambient light. */
     if (scene_sky_ambient(ambient))
         memcpy(cl_data_light_ambient, ambient, sizeof ambient);
@@ -181,7 +185,11 @@ static void draw_opaque(void)
     if (!ab_skip(AB_SECTORS))
         render_sectorlist(0);
     if (!ab_skip(AB_LANDSCAPE))
+    {
+        night_sky_land_begin();
         renderlandscape(0);
+        night_sky_land_end();
+    }
     use_program(cl_data_programs[PROGRAM_SECTOR].program);
     glEnableClientState(ARRAY_POSITION);
     glEnableClientState(ARRAY_NORMAL);
@@ -433,17 +441,6 @@ static void polygon_mode(uint32_t mode)
     glPolygonMode(FACE_BACK, mode);
 }
 
-/* Draw the sun as a large sphere in the color of the diffuse light. */
-static void draw_sun(void)
-{
-    vec3 point;
-    vec3 color;
-    scaleaddvectors(&point, &cl_data_audio_camera.pos, (const vec3 *)cl_data_light_position, 2048.0f);
-    normalizevector(&color, (const vec3 *)cl_data_light_diffuse);
-    glColor3fv(&color.x);
-    rendersphere(&point, 32.0f, 3);
-}
-
 /* Draw the reflecting alpha surfaces of the sectors. */
 static void draw_sector_alpha(void)
 {
@@ -468,13 +465,15 @@ static void draw_sector_alpha(void)
 static void draw_alpha(void)
 {
     static const float white[3] = {1.0f, 1.0f, 1.0f};
+    frame_view();
+    night_sky_draw_far();
     renderframeatmosphere(0.625f);
     starttimer(sr_data_timerlist.renderalpha);
     frame_view();
     glEnable(GL_BLEND);
     glBlendFunc(ONE, ONE);
     glDisable(GL_TEXTURE_2D);
-    draw_sun();
+    night_sky_draw_near();
     glEnable(GL_TEXTURE_2D);
     glBlendFunc(SRC_ALPHA, ONE_MINUS_SRC_ALPHA);
     glDepthMask(0);
