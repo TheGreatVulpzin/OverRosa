@@ -663,7 +663,7 @@ A light on the map with no thing. A light that moves with an item, a vehicle or 
 | `condition` | condition | The light is on when it is true. Only the values of the game work here, such as `hour` and `round_time` |
 | `inside_only` | true, false | With true, the light does not go out of the building, the area, the block or the size of its location |
 
-Put a lamp on each street and in each room: a map can have 65536 lights, and all the mods together 32768 records with `type=light`. One picture shows up to 4096 of them. A street lamp is about `range=30m`, `brightness=2` at a height of 8 m, with a lamp each 30 m on both sides of the street. A room is about `range=12m`, `brightness=1.7`, and a white room needs about 1. `examples/town` is a whole map with lamps. The glow of a far lamp (`flare_size`) stays a small point, so a city shows its lamps from far away. Use `inside_only=true` in a building: then the lamp costs almost nothing while nobody sees its room. Such a lamp shows up to about 190 m away, as far as the game draws the rooms.
+Put a lamp on each street and in each room: a map can have 65536 lights, and all the mods together 32768 records with `type=light`. One picture shows up to 4096 of them. A street lamp is about `range=30m`, `brightness=2` at a height of 7 to 8 m, with a lamp each 30 m on both sides of the street. A room is about `range=12m`, `brightness=1.7`, and a white room needs about 1. `examples/town` is a whole map with lamps. The glow of a far lamp (`flare_size`) stays a small point, so a city shows its lamps from far away. Use `inside_only=true` in a building: then the lamp costs almost nothing while nobody sees its room. Such a lamp shows up to about 190 m away, as far as the game draws the rooms.
 
 ### Records in a map file
 

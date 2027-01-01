@@ -26,6 +26,7 @@
 #include "render/map_lights.h"
 #include "render/programs.h"
 #include "render/thing_looks.h"
+#include "render/view.h"
 #include "sr_os.h"
 #include "sr_runtime.h"
 #include "textures/opengl.h"
@@ -35,7 +36,7 @@
 #define WORLD_VIEW_KEEP_NAMES
 #include "render/world_view.h"
 
-enum { ONE = 1, LEQUAL = 0x203, GEQUAL = 0x206, CULL_FACE = 0x0b44, ARRAY_POSITION = 0x8074, ARRAY_COLOR = 0x8076, ARRAY_TEXCOORD = 0x8078, FRAMEBUFFER = 0x8d40, COLOR_ATTACHMENT = 0x8ce0,
+enum { ONE = 1, LEQUAL = 0x203, GEQUAL = 0x206, CULL_FACE = 0x0b44, ARRAY_POSITION = 0x8074, ARRAY_NORMAL = 0x8075, ARRAY_COLOR = 0x8076, ARRAY_TEXCOORD = 0x8078, FRAMEBUFFER = 0x8d40, COLOR_ATTACHMENT = 0x8ce0,
        FRAMEBUFFER_COMPLETE = 0x8cd5, CLEAR_COLOR = 0x4000, CLAMP_TO_EDGE = 0x812f, UNIT_COLOR = 0x84c0, LIGHT_UNIT = 3, FORMAT_RGBA8 = 0x8058, FORMAT_RGBA16F = 0x881a,
        GL_TEXTURE_MAG_FILTER = 0x2800, GL_TEXTURE_MIN_FILTER = 0x2801, GL_TEXTURE_WRAP_S = 0x2802, GL_TEXTURE_WRAP_T = 0x2803, GL_UNSIGNED_BYTE = 0x1401,
        SIDE_UNIT = 1, LIGHT_VECTORS = 6, FLARES_MAX = 8192, FLARE_CORNERS_MAX = 65536 };
@@ -51,6 +52,9 @@ enum { ONE = 1, LEQUAL = 0x203, GEQUAL = 0x206, CULL_FACE = 0x0b44, ARRAY_POSITI
 #define WALL 0.1f       /* the outer side of a wall is at the edge of the box of its building, and it is not inside */
 #define SIDE_SPACING 0.02f /* m, between two points of the depth that give the side of a surface */
 #define SIDE_SPACING_COARSE 0.1f
+#define MODEL_SIDE_FAR 60.0f
+#define MODEL_NORMAL 0x14 /* where the normal stands in a corner of a model */
+#define MODEL_HIDDEN 2    /* as ENTRY_HIDDEN in frame_models.c */
 #define SOFT_EDGE 0.2f     /* the part of a light that goes around an edge */
 #define ROOM_LARGEST 128.0f /* a light with a longer range gets no search for its room */
 #define HIGH 1000.0f    /* half the height of a box with no limit */
@@ -155,6 +159,22 @@ static const char side_source[] =
     "  gl_FragColor=vec4(normalize(cross(side_x,side_y))*0.5+0.5,1.0);\n"
     "  }\n";
 
+/* The side of a model comes from its own normals: the depth has no corners as small as the ones of a hand or a door of a car. */
+static const char model_vertex_source[] =
+    "varying vec3 side;\n"
+    "void main()\n"
+    "  {\n"
+    "  side=gl_NormalMatrix*gl_Normal;\n"
+    "  gl_Position=gl_ModelViewProjectionMatrix*gl_Vertex;\n"
+    "  }\n";
+
+static const char model_side_source[] =
+    "varying vec3 side;\n"
+    "void main()\n"
+    "  {\n"
+    "  gl_FragColor=vec4(normalize(side)*0.5+0.5,1.0);\n"
+    "  }\n";
+
 static const char fragment_source[] =
     POINT_SOURCE
     "uniform sampler2D tex_side;\n"
@@ -257,7 +277,8 @@ void effect_light_setup_program(void)
         cl_glUniform2fvARB(cl_glGetUniformLocationARB(world, "light_pixel"), 1, pixel);
     }
     cl_glUseProgramObjectARB(0);
-    has_program = compileprogramobject(PROGRAM_EFFECT_LIGHT, vertex_source, fragment_source) && compileprogramobject(PROGRAM_LIGHT_SIDE, vertex_source, side_source);
+    has_program = compileprogramobject(PROGRAM_EFFECT_LIGHT, vertex_source, fragment_source) && compileprogramobject(PROGRAM_LIGHT_SIDE, vertex_source, side_source) &&
+                  compileprogramobject(PROGRAM_MODEL_SIDE, model_vertex_source, model_side_source);
     if (!has_program)
         return;
     setup_program(PROGRAM_EFFECT_LIGHT, pixel);
@@ -660,6 +681,46 @@ static void draw_sides(int has_framebuffer)
     glEnable(GL_DEPTH_TEST);
 }
 
+/* Draw the near models again over the picture of the sides. A far model is small, and the depth is good enough for it. */
+static void draw_model_sides(void)
+{
+    int i;
+
+    if (sr_data_debug.world_view)
+        return;
+    cl_glUseProgramObjectARB(cl_data_programs[PROGRAM_MODEL_SIDE].program);
+    glEnable(CULL_FACE);
+    glEnableClientState(ARRAY_POSITION);
+    glEnableClientState(ARRAY_NORMAL);
+    for (i = 0; i < cl_data_frame_model_count; i++) {
+        const FrameEntry *entry = &cl_data_frame_models[cl_data_frame_model_order[i]];
+        const Model *model = &cl_data_model[entry->model];
+        const int stride = model->vertex_floats * 4;
+        const uint8_t *vertices = (const uint8_t *)model->render_verts;
+        const vec3 *corner = (const vec3 *)vertices;
+        vec3 to;
+
+        if (entry->flags & MODEL_HIDDEN || model->num_tris == 0)
+            continue;
+        /* The distance is the one of a corner: the body of a human has its corners in the world, and the place of its entry is 0. */
+        scaleaddvectors(&to, &entry->pos, &entry->rot[0], corner->x);
+        scaleaddvectors(&to, &to, &entry->rot[1], corner->y);
+        scaleaddvectors(&to, &to, &entry->rot[2], corner->z);
+        subtractvectors(&to, &to, &cl_data_audio_camera.pos);
+        if (dotproduct(&to, &to) > MODEL_SIDE_FAR * MODEL_SIDE_FAR)
+            continue;
+        glPushMatrix();
+        setupobjectrender(&entry->pos, entry->rot);
+        glVertexPointer(3, GL_FLOAT, stride, vertices);
+        glNormalPointer(GL_FLOAT, stride, vertices + MODEL_NORMAL);
+        glDrawArrays(GL_TRIANGLES, 0, model->num_tris * 3);
+        glPopMatrix();
+    }
+    glDisableClientState(ARRAY_NORMAL);
+    glDisableClientState(ARRAY_POSITION);
+    glDisable(CULL_FACE);
+}
+
 static int by_weight(const void *a, const void *b)
 {
     const float x = ((const EffectLight *)a)->weight, y = ((const EffectLight *)b)->weight;
@@ -722,6 +783,7 @@ static void draw_lights(int has_framebuffer)
     start_picture(has_framebuffer, sides);
     glBindTexture(GL_TEXTURE_2D, cl_data_texture[sr_data_texturelist.sky].gl_name);
     draw_sides(has_framebuffer);
+    draw_model_sides();
     end_picture(has_framebuffer, sides);
     start_picture(has_framebuffer, picture);
     glClearColor(0.0f, 0.0f, 0.0f, 0.0f);

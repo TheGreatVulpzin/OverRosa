@@ -68,14 +68,17 @@ class MapRecords(unittest.TestCase):
         self.assertEqual(clear, struct.pack("<I", 2) + bytes(36) + bytes(8))
 
     def test_town(self):
-        """The map of examples/town: each file reads to its end, and the lamp post has its light in its own file."""
+        """The map of examples/town: each map file reads to its end, and the lamp posts have their light in their own files."""
         script = Path(__file__).resolve().parents[1] / "examples" / "town" / "make_town.py"
         subprocess.run([sys.executable, "-I", str(script), str(self.at)], check=True, stdout=subprocess.DEVNULL)
         files = [p for p in (self.at / "data").rglob("*") if p.is_file()]
-        self.assertEqual(len(files), 14)
+        pictures = [p for p in files if p.suffix == ".png"]
+        self.assertEqual((len(files), len(pictures)), (17, 1))
         for path in files:
-            map_records.split(path)
-        self.assertIn(b"type=light", run(self.at / "data" / "block" / "town_lamp.sbl").stdout)
+            if path not in pictures:
+                map_records.split(path)
+        for name in ("town_lamp", "town_lamp_square"):
+            self.assertIn(b"type=light", run(self.at / "data" / "block" / f"{name}.sbl").stdout)
 
     def test_other_chunks_stay(self):
         path = self.at / "a.sbb"

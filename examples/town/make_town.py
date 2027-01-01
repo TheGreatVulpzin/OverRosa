@@ -10,6 +10,7 @@ docs/formatos.md has the formats, and docs/mod-keys.md (Records in a map file) h
 import random
 import struct
 import sys
+import zlib
 from pathlib import Path
 
 CELL = 4.0          # m, the side of a cell
@@ -21,8 +22,8 @@ WALL, OPENING, DOOR = 9, 10, 12     # the kinds of a wall. 1 to 8 are the window
 HOUSE, OFFICE, GLASS, PARKING = range(4)  # the styles of windows
 
 TEXTURES = ["concrete", "brick", "redbricks", "lightbrick", "whiteconcrete", "greyroof", "shingleroof0", "lightplaster",
-            "ceiling0", "carpet", "greycarpet", "marble", "woodpanels0", "cinder", "red", "blackroof", "brickwork-texture"]
-BLOCKS = ["town_lamp", "town_stairs", "town_canopy", "town_roofsign", "town_bench", "town_tank"]
+            "ceiling0", "carpet", "greycarpet", "marble", "woodpanels0", "cinder", "red", "blackroof", "brickwork-texture", "town_metal"]
+BLOCKS = ["town_lamp", "town_lamp_square", "town_stairs", "town_canopy", "town_roofsign", "town_bench", "town_tank"]
 
 
 def chunk(tag, data):
@@ -39,6 +40,15 @@ def shop_role(kind, label, title):
     """The chunk that makes a building a shop: 14 is a gun store."""
     return chunk(b"ROLE", struct.pack("<3I", 1, kind, 16) + struct.pack("B", len(label)) + label.encode() +
                  struct.pack("<H", len(title)) + title.encode())
+
+
+def picture(color, side=16):
+    """A PNG with one color."""
+    def part(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
+
+    rows = (b"\0" + bytes(color) * side) * side
+    return (b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">2I5B", side, side, 8, 2, 0, 0, 0)) + part(b"IDAT", zlib.compress(rows)) + part(b"IEND", b""))
 
 
 def name64(text):
@@ -59,7 +69,7 @@ def beam(x0, x1, y0, y1, z0, z1, width, height):
     """A bar of the arm of a lamp, from the height y0 at z0 to the height y1 at z1."""
     corners = [(x0, y0, z0), (x1, y0, z0), (x1, y1, z1), (x0, y1, z1),
                (x0, y0 + height, z0), (x1, y0 + height, z0), (x1, y1 + height, z1), (x0, y1 + height, z1)]
-    return b"".join(struct.pack("<3f", *(v / CELL for v in p)) for p in corners) + struct.pack("<7i", 0, 0, 0, 0, 0, 0, 63)
+    return b"".join(struct.pack("<3f", *(v / CELL for v in p)) for p in corners) + struct.pack("<7i", 1, 0, 0, 0, 0, 0, 63)
 
 
 def block(size, boxes, text="", walls=(0, 0, 0, 0, 0, 0)):
@@ -90,6 +100,17 @@ def lamp_block():
         beam(c - h / 2, c + h / 2, 7.9, 7.95, -0.5, -1.5, h, h),
         box(c - 0.16, 7.82, -2.25, c + 0.16, 8.02, -1.35, 1, (c - 0.1, -2.1, c + 0.1, -1.4)),
         box(c - 0.12, 7.76, -2.15, c + 0.12, 7.82, -1.6, 2)], LAMP)
+
+
+def square_lamp_block():
+    """A street lamp in the style of the traffic lights of the game: straight square bars with one dark color, and a box at the end of the arm."""
+    c = 2.0
+    return block((1, 2, 1), [
+        box(0, 0, 0, 4, 0.25, 4),
+        box(c - 0.1875, 0.25, 0.5125, c + 0.1875, 7.5, 0.8875, 1),
+        box(c - 0.125, 7.375, -2.3, c + 0.125, 7.625, 0.7, 1),
+        box(c - 0.25, 7.3, -2.5, c + 0.25, 7.7, -1.5, 1),
+        box(c - 0.19, 7.24, -2.42, c + 0.19, 7.3, -1.58, 2)], LAMP.replace("7.55, -3.9", "7.1, -4"))
 
 
 def stairs_block():
@@ -196,7 +217,7 @@ class Building:
                         word, outside = self.placed[key]
                         a, b = (word, 0) if outside else (a, word)
                         if outside:
-                            used = (t("concrete"), t("cinder"), t("whiteconcrete"), 0, 0, 0, 0, 0)
+                            used = (t("concrete"), t("town_metal"), t("whiteconcrete"), 0, 0, 0, 0, 0)
                     out.append(struct.pack("<2I4i8H8H4i", a, b, self.style, self.rows.get(key, 0), self.cols.get(key, 0), int(key not in self.open),
                                            *used, *inner, 0, 0, 0, 0))
         out.append(bytes(16 * 24))
@@ -346,7 +367,7 @@ def city():
         for a in ZS[:-1]:
             for z in (a + step for step in POSTS):
                 posts |= {(x + HALF, z, LAMP_WEST), (x - HALF - 1, z, LAMP_EAST)}
-    buildings += [("town_post", x, z, turn) for x, z, turn in sorted(posts)]
+    buildings += [("town_post_square", x, z, turn) for x, z, turn in sorted(posts)]
 
     def block_of(column, row, *entries):
         x0, z0 = XS[column] + HALF + WALK, ZS[row] + HALF + WALK
@@ -358,7 +379,7 @@ def city():
     block_of(2, 0, ("town_warehouse", 0, 0, 0), ("town_flats", 4, 13, 2))
     block_of(0, 1, ("town_store", 0, 0, 0), ("town_office", 8, 10, 2), ("town_flats", 9, 0, 0))
     block_of(1, 1, *[("town_seat", x, z, t) for x, z, t in ((4, 4, 0), (10, 4, 0), (16, 4, 0), (4, 17, 2), (10, 17, 2), (16, 17, 2))],
-             *[("town_post", x, z, 0) for x, z in ((6, 10), (15, 10), (10, 7), (10, 15))])
+             *[("town_post_square", x, z, 0) for x, z in ((6, 10), (15, 10), (10, 7), (10, 15))])
     block_of(2, 1, ("town_gas", 3, 3, 0), ("town_store", 12, 14, 2), ("town_flats", 0, 13, 2))
     block_of(0, 2, ("town_office", 4, 0, 0), ("town_store", 2, 15, 2), ("town_store", 12, 15, 2))
     block_of(1, 2, ("town_flats", 0, 0, 0), ("town_store", 13, 0, 0), ("town_office", 4, 10, 2))
@@ -380,11 +401,13 @@ def main():
     root = Path(sys.argv[1] if len(sys.argv) > 1 else Path(__file__).parent) / "data"
     (root / "building").mkdir(parents=True, exist_ok=True)
     (root / "block").mkdir(exist_ok=True)
-    blocks = {"town_lamp": lamp_block, "town_stairs": stairs_block, "town_canopy": canopy_block, "town_roofsign": roof_sign_block,
+    (root / "texture").mkdir(exist_ok=True)
+    (root / "texture" / "town_metal.png").write_bytes(picture((33, 33, 33)))
+    blocks = {"town_lamp": lamp_block, "town_lamp_square": square_lamp_block, "town_stairs": stairs_block, "town_canopy": canopy_block, "town_roofsign": roof_sign_block,
               "town_bench": bench_block, "town_tank": tank_block}
     for name, make in blocks.items():
         (root / "block" / f"{name}.sbl").write_bytes(make())
-    houses = [store(), flats(), office(), warehouse(), single("town_post", 1, 1, 2, "town_lamp"), single("town_gas", 5, 3, 2, "town_canopy"),
+    houses = [store(), flats(), office(), warehouse(), single("town_post", 1, 1, 2, "town_lamp"), single("town_post_square", 1, 1, 2, "town_lamp_square"), single("town_gas", 5, 3, 2, "town_canopy"),
               single("town_seat", 1, 1, 1, "town_bench")]
     for b in houses:
         (root / "building" / f"{b.name}.sbb").write_bytes(b.data())
