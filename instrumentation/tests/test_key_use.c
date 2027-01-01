@@ -23,6 +23,7 @@
 #include "body_mods.h"
 #include "bullets.h"
 #include "combat.h"
+#include "sky_mods.h"
 #include "effect_mods.h"
 #include "ui_records.h"
 #include "gun_rules.h"
@@ -556,6 +557,15 @@ static const Row rows[] = {
     {"combat", "range", "", "", "range=50m\n"},
     {"combat", "duration", "", "", "duration=20s\n"},
     {"combat", "threshold", "", "", "threshold=25\n"},
+    {"sky", "night_brightness", "", "", "night_brightness=2\n"},
+    {"sky", "moon_brightness", "", "", "moon_brightness=2\n"},
+    {"sky", "star_brightness", "", "", "star_brightness=2\n"},
+    {"sky", "light_pollution", "", "", "light_pollution=0.5\n"},
+    {"sky", "moon_phase", "", "", "moon_phase=0.5\n"},
+    {"sky", "date", "", "", "date=1985-07-04\n"},
+    {"sky", "latitude", "", "", "latitude=37\n"},
+    {"sky", "longitude", "", "", "longitude=-116\n"},
+    {"sky", "north_offset", "", "", "north_offset=90\n"},
     {"input", "title", "", "", "title=Other\n"},
     {"input", "key", "", "", "key=H\n"},
     {"input", "condition", "", "", "condition=driver\n"},
@@ -961,6 +971,10 @@ static int take(Picture *p, const char *type, const char *common, const char *mo
         combat_reload();
         count = 1;
         add(p, combat_rules(), sizeof(CombatRecord));
+    } else if (strcmp(type, "sky") == 0) {
+        sky_reload();
+        count = 1;
+        add(p, sky_rules(), sizeof(SkyRecord));
     } else if (strcmp(type, "ui") == 0) {
         static UiCatalog ui;
         size_t length;

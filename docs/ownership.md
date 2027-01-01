@@ -124,6 +124,8 @@ Made by `tools/svs_manifest.py`. Do not edit by hand. A shared file changes only
 - `src/common/shop_catalog.h`
 - `src/common/shop_records.c`
 - `src/common/shop_records.h`
+- `src/common/sky_records.c`
+- `src/common/sky_records.h`
 - `src/common/sound_catalog.c`
 - `src/common/sound_catalog.h`
 - `src/common/sound_records.c`

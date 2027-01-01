@@ -4,6 +4,9 @@
 
 #include "sr_types.h"
 
+/* Turn the light of the sun to the place that a mod gives the sun (type=sky). With no such mod the light stays as it is. Call it before the colors. */
+void night_sky_sun_light(double tilt, double heading, float light[4]);
+
 /* Set the sun of this frame. "tilt" is its angle from straight up, and it grows from the morning to the evening. Call it with the colors of the sun in
  * cl_data_light_*. At night the light of the world comes from the moon after this call. */
 void night_sky_setup(double tilt, double heading);

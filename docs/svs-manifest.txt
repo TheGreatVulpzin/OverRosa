@@ -105,6 +105,8 @@ common/shop_catalog.c
 common/shop_catalog.h
 common/shop_records.c
 common/shop_records.h
+common/sky_records.c
+common/sky_records.h
 common/sound_catalog.c
 common/sound_catalog.h
 common/sound_records.c

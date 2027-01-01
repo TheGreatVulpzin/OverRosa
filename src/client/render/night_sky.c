@@ -6,7 +6,8 @@
  * The moon goes on the same way as the sun, behind it by its phase. So a half moon is in the sky in the afternoon, and a full moon comes up when the sun
  * goes down. The sun lights the faces of the moon, and the form of the moon comes from that.
  *
- * The stars are the real ones (star_table.c). The sun goes straight over the map, so this is the sky of a place at the equator. The day of the year
+ * The stars are the real ones (star_table.c). The sun of the game goes straight over the map, so this is the sky of a place at the equator. A mod can
+ * give another place and another date (sky_records.h), and then the sun, the moon and the stars go their real way for it. The day of the year
  * says which half of the stars is in the sky at night: Orion in January, the middle of the Milky Way in July. The planets are at their place of today.
  *
  * The list goes from the strongest to the weakest star, and the frame draws the first part of it. The light of the lamps near the camera, the moon and the twilight make this part smaller. So a city shows some hundred stars, and the desert shows
@@ -26,6 +27,7 @@
 #include "render/moon_table.h"
 #include "render/planets.h"
 #include "render/star_table.h"
+#include "sky_mods.h"
 #include "setup/ab_switch.h"
 #include "setup/world_lock.h"
 #include "sr_os.h"
@@ -47,6 +49,7 @@ enum { ONE = 1, ZERO = 0, SRC_ALPHA = 0x302, CONSTANT_COLOR = 0x8001, LEQUAL = 0
 #define MOON_MONTH 29.530588853
 #define MOON_NEW 947182440.0 /* a new moon, 2000-01-06 18:14 UTC */
 #define MOON_SIDE 0.14     /* how far the way of the moon is from the one of the sun, so that they do not meet at each new moon */
+#define EARTH_TILT (23.43928 * DEGREE)
 #define TEST_YEAR 1798761600.0 /* 2027-01-01 */
 #define YEAR 31557600.0    /* seconds */
 #define WEAK_STARS 6000    /* stars that are not in the table */
@@ -69,6 +72,7 @@ enum { ONE = 1, ZERO = 0, SRC_ALPHA = 0x302, CONSTANT_COLOR = 0x8001, LEQUAL = 0
  * square root of the people: 22.7 times the root, and the dark sky has 205, in the same unit. A street lamp is there for about 10 people. */
 #define LAMP_LIGHT 180.0f        /* brightness x range x range of a lamp for each of the people */
 #define TOWN_LIGHT (22.7f / 205.0f)
+#define POLLUTION_MOST 60.0f
 #define TOWN_FAR 4.0f            /* the cities of the game are small, so a distance on the map counts as so many times more */
 #define GLOW_TIME 30       /* frames between two looks at the lamps */
 
@@ -113,7 +117,7 @@ static const float day_ambient[3] = {1.35f, 1.24f, 0.97f}, day_diffuse[3] = {1.0
 static vec3 sun = {0.0f, 1.0f, 0.0f}, moon, turn[3]; /* turn: the axes of the star map in the world */
 static SkyKey now;              /* the colors for the sun of this frame */
 static float sun_color[3], air[3], land[3];
-static float moon_light;        /* 0 to 1 */
+static float moon_light;        /* 0 to 1: how much it hides the stars */
 static float glow, glow_around[DOME_AROUND], glow_color[3]; /* the light of the lamps on the sky: 1 is as much as the dark sky has */
 static unsigned buffer;
 static Planet planets[PLANET_COUNT];
@@ -134,18 +138,26 @@ static float smooth(float from, float to, float at)
 
 /* ---- the sun, the moon and the light of the world ---- */
 
+/* The time that the sky shows. The record of a mod can have another date (sky_records.h). */
+static double shown_time(void)
+{
+    return cl_year_test >= 0.0 ? TEST_YEAR + cl_year_test * YEAR : sky_time(sky_rules(), (double)time(NULL));
+}
+
 static double moon_phase(void)
 {
-    const double age = ((double)time(NULL) - MOON_NEW) / (86400.0 * MOON_MONTH);
+    const double age = (sky_time(sky_rules(), (double)time(NULL)) - MOON_NEW) / (86400.0 * MOON_MONTH);
 
-    return cl_moon_phase_test >= 0.0 ? cl_moon_phase_test : age - floor(age);
+    if (cl_moon_phase_test >= 0.0)
+        return cl_moon_phase_test;
+    return sky_rules()->moon_phase >= 0.0f ? sky_rules()->moon_phase : age - floor(age);
 }
 
 /* The place of the sun on the star map, as an angle. It goes one time around in a year. This also finds the planets. */
 static double sun_on_map(void)
 {
-    static double last = -1.0, place;
-    const double now_time = cl_year_test >= 0.0 ? TEST_YEAR + cl_year_test * YEAR : (double)time(NULL);
+    static double last = -1.0e30, place;
+    const double now_time = shown_time();
 
     if (fabs(now_time - last) >= 60.0) {
         last = now_time;
@@ -176,11 +188,27 @@ static void find_colors(float height)
         out[i] = from[i] + (to[i] - from[i]) * part;
 }
 
-/* A direction on the way of the sun, with an angle from straight up. */
-static vec3 on_way(double angle, double heading, double side)
-{
-    vec3 out = {(float)(-sin(angle) * cos(heading) - side * sin(heading)), (float)cos(angle), (float)(-sin(angle) * sin(heading) + side * cos(heading))};
+/* The axes of the sky in the world: the east, the place where the equator of the sky is highest, and the north pole of the sky. */
+static vec3 sky_east, sky_middle, sky_pole;
 
+static void find_axes(double heading)
+{
+    const double latitude = sky_rules()->latitude * DEGREE, c = cos(latitude), s = sin(latitude);
+
+    heading += sky_rules()->north_offset * DEGREE;
+    sky_east = (vec3){(float)cos(heading), 0.0f, (float)sin(heading)};
+    sky_middle = (vec3){(float)(-s * sin(heading)), (float)c, (float)(s * cos(heading))};
+    sky_pole = (vec3){(float)(c * sin(heading)), (float)s, (float)(-c * cos(heading))};
+}
+
+/* A direction in the sky. "hour" is 0 when it is highest, and it grows to the west. "up" is the angle from the equator of the sky to the north. */
+static vec3 on_sky(double hour, double up)
+{
+    vec3 out;
+
+    scalevector(&out, &sky_middle, (float)(cos(up) * cos(hour)));
+    scaleaddvectors(&out, &out, &sky_east, (float)(-cos(up) * sin(hour)));
+    scaleaddvectors(&out, &out, &sky_pole, (float)sin(up));
     normalizevector(&out, &out);
     return out;
 }
@@ -237,32 +265,56 @@ char *night_sky_source(char *source)
     return source;
 }
 
+/* 1 when the sun does not go the way of the game. */
+static int is_moved(void)
+{
+    return sky_rules()->has_place || sky_rules()->north_offset != 0.0f;
+}
+
+void night_sky_sun_light(double tilt, double heading, float light[4])
+{
+    double longitude, up;
+
+    if (!is_moved())
+        return;
+    sky_sun_place(shown_time(), &longitude, &up);
+    find_axes(heading);
+    *(vec3 *)light = on_sky(tilt, sky_rules()->has_place ? up * DEGREE : 0.0);
+}
+
 void night_sky_setup(double tilt, double heading)
 {
-    const double phase = moon_phase(), place = sun_on_map();
-    vec3 east, north;
+    const SkyRecord *sky = sky_rules();
+    const double phase = moon_phase(), place = sun_on_map(), stars_hour = tilt + place;
+    double longitude, sun_up = 0.0, moon_hour = tilt - phase * 2.0 * PI, moon_up = 0.0;
     const float lit = (float)(0.5 - 0.5 * cos(phase * 2.0 * PI));
-    float night, full;
+    float night, full, moon_world;
     int i;
 
-    sun = on_way(tilt, heading, 0.0);
-    moon = on_way(tilt - phase * 2.0 * PI, heading, MOON_SIDE);
-    east = on_way(tilt - PI * 0.5, heading, 0.0);
-    crossproduct(&north, &east, &sun); /* crossproduct of the game gives b x a */
-    scalevector(&turn[0], &sun, (float)cos(place));
-    scaleaddvectors(&turn[0], &turn[0], &east, (float)-sin(place));
-    scalevector(&turn[1], &sun, (float)sin(place));
-    scaleaddvectors(&turn[1], &turn[1], &east, (float)cos(place));
-    turn[2] = north;
+    if (sky->has_place) {
+        sky_sun_place(shown_time(), &longitude, &sun_up);
+        /* The moon goes the way of the sun through the stars, ahead of it by its phase. */
+        longitude = longitude * DEGREE + phase * 2.0 * PI;
+        moon_hour = stars_hour - atan2(cos(EARTH_TILT) * sin(longitude), cos(longitude));
+        moon_up = asin(sin(EARTH_TILT) * sin(longitude));
+    }
+    find_axes(heading);
+    sun = on_sky(tilt, sun_up * DEGREE);
+    moon = on_sky(moon_hour, moon_up - atan(MOON_SIDE));
+    turn[0] = on_sky(stars_hour, 0.0);
+    turn[1] = on_sky(stars_hour - PI * 0.5, 0.0);
+    turn[2] = sky_pole;
     find_colors((float)(asin(sun.y) / DEGREE));
     night = smooth(0.0f, -0.22f, sun.y);
     moon_light = powf(lit, 1.6f) * smooth(-0.02f, 0.25f, moon.y);
+    moon_world = moon_light * sky->moon_brightness;
+    moon_light = fminf(moon_light, moon_world); /* a moon with no light hides no stars */
     full = smooth(-0.02f, 0.04f, sun.y);
     memcpy(sun_color, cl_data_light_diffuse, sizeof sun_color);
     for (i = 0; i < 3; i++) {
-        cl_data_light_ambient[i] = fmaxf(cl_data_light_ambient[i], 0.0f) * smooth(-0.02f, 0.02f, sun.y) + now.ambient[i] + night * (night_ambient[i] + moon_ambient[i] * moon_light);
-        cl_data_light_diffuse[i] = sun.y > SUN_DOWN ? cl_data_light_diffuse[i] * full : moon_diffuse[i] * moon_light * smooth(-0.03f, -0.2f, sun.y);
-        air[i] = sun.y > SUN_DOWN ? full : smooth(-0.02f, -0.22f, sun.y) * (night_air[i] + moon_air[i] * moon_light);
+        cl_data_light_ambient[i] = fmaxf(cl_data_light_ambient[i], 0.0f) * smooth(-0.02f, 0.02f, sun.y) + now.ambient[i] + night * (night_ambient[i] * sky->night_brightness + moon_ambient[i] * moon_world);
+        cl_data_light_diffuse[i] = sun.y > SUN_DOWN ? cl_data_light_diffuse[i] * full : moon_diffuse[i] * moon_world * smooth(-0.03f, -0.2f, sun.y);
+        air[i] = sun.y > SUN_DOWN ? full : smooth(-0.02f, -0.22f, sun.y) * (night_air[i] * sky->night_brightness + moon_air[i] * moon_world);
         land[i] = 0.35f * cl_data_light_ambient[i] / day_ambient[i] + 0.65f * cl_data_light_diffuse[i] / day_diffuse[i];
         land[i] = fminf(land[i] + (1.0f - land[i]) * smooth(0.3f, 0.5f, sun.y), 1.0f);
     }
@@ -481,8 +533,17 @@ static float town_part(float distance)
     return (2.59f / square + 0.08f / root) * expf(-0.026f * root) / 0.4538f;
 }
 
+/* The light on the sky from the lamps with this power. A mod can set it with light_pollution: 0.5 is a town of 5000 people, and 1 a city of 300000. */
+static float town_light(float power)
+{
+    const float fixed = sky_rules()->light_pollution;
+
+    return fixed >= 0.0f ? POLLUTION_MOST * fixed * fixed * fixed : TOWN_LIGHT * sqrtf(power / LAMP_LIGHT);
+}
+
 static void look_at_lamps(void)
 {
+    static const float sodium[3] = {1.0f, 0.72f, 0.35f};
     static int wait;
     static float wanted, wanted_around[DOME_AROUND], wanted_color[3];
     const vec3 *eye = &cl_data_audio_camera.pos;
@@ -519,11 +580,11 @@ static void look_at_lamps(void)
             }
         }
         world_lock_leave(WORLD_LOCK_FX);
-        wanted = TOWN_LIGHT * sqrtf(near_light / LAMP_LIGHT);
+        wanted = town_light(near_light);
         for (k = 0; k < DOME_AROUND; k++)
-            wanted_around[k] = TOWN_LIGHT * sqrtf(around[k] / LAMP_LIGHT);
+            wanted_around[k] = town_light(around[k]);
         for (k = 0; k < 3; k++)
-            wanted_color[k] = total > 0.0f ? color[k] / total : 1.0f;
+            wanted_color[k] = total > 0.0f ? color[k] / total : sodium[k];
     }
     for (k = 0; k < DOME_AROUND; k++)
         glow_around[k] += (wanted_around[k] - glow_around[k]) * (is_first ? 1.0f : 0.02f);
@@ -549,6 +610,18 @@ static float star_strength(float seen)
     return 0.55f + 0.45f * smooth(0.0f, FAINTEST, seen);
 }
 
+/* Add points of the buffer to the picture. A color of a blend is at most 1, so a stronger light goes on the picture more than one time. */
+static void add_points(int mode, int first, int count, float light)
+{
+    for (; light > 0.004f; light -= 1.0f) {
+        const float one = fminf(light, 1.0f), part[3] = {one, one, one};
+
+        if (!set_part(part))
+            return;
+        glDrawArrays(mode, first, count);
+    }
+}
+
 static void draw_stars(float distance)
 {
     const float seen = twilight_limit();
@@ -559,8 +632,8 @@ static void draw_stars(float distance)
      * table has all of it. */
     const float limit = FAINTEST - lost + STAR_FADE * fmaxf(1.0f - lost / 1.5f, STAR_FIRST);
     const int count = stars_up_to(limit);
-    const float band = smooth(5.0f, FAINTEST, seen) * powf(1.0f + glow, -0.7f) * (1.0f - 0.75f * moon_light), star = star_strength(seen);
-    const float band_part[3] = {band, band, band};
+    const float band = smooth(5.0f, FAINTEST, seen) * powf(1.0f + glow, -0.7f) * (1.0f - 0.75f * moon_light);
+    const float most = sky_rules()->star_brightness, star = star_strength(seen) * most;
     const float matrix[16] = {turn[0].x * distance, turn[0].y * distance, turn[0].z * distance, 0.0f, turn[1].x * distance, turn[1].y * distance, turn[1].z * distance, 0.0f,
                               turn[2].x * distance, turn[2].y * distance, turn[2].z * distance, 0.0f, cl_data_audio_camera.pos.x, cl_data_audio_camera.pos.y,
                               cl_data_audio_camera.pos.z, 1.0f};
@@ -569,7 +642,7 @@ static void draw_stars(float distance)
     int first = 0, step = STAR_STEPS;
     size_t i = 0;
 
-    if (count <= 0 || !set_part(band_part))
+    if (count <= 0 || most <= 0.0f)
         return;
     if (buffer == 0)
         make_buffer();
@@ -584,19 +657,15 @@ static void draw_stars(float distance)
     glMultMatrixf(matrix);
     glBlendFunc(CONSTANT_COLOR, ONE);
     if (band > 0.01f)
-        glDrawArrays(QUADS, star_count + WEAK_STARS, BAND_LONG * BAND_WIDE * 4);
+        add_points(QUADS, star_count + WEAK_STARS, BAND_LONG * BAND_WIDE * 4, band * most);
     /* The table goes from the strongest star to the weakest, so the stars with one size and one step of light are one range of it. */
     while (first < count && i < sizeof star_sizes / sizeof star_sizes[0] && step > 0) {
         const int size_end = stars_up_to(star_sizes[i].magnitude), step_end = stars_up_to(limit - STAR_FADE * (float)step / STAR_STEPS);
         const int end = size_end < step_end ? size_end : step_end;
 
         if (end > first) {
-            const float light = star * (float)step / STAR_STEPS, part[3] = {light, light, light};
-
-            if (set_part(part)) {
-                glPointSize(point * star_sizes[i].size);
-                glDrawArrays(POINTS, first, end - first);
-            }
+            glPointSize(point * star_sizes[i].size);
+            add_points(POINTS, first, end - first, star * (float)step / STAR_STEPS);
             first = end;
         }
         if (size_end <= step_end)
@@ -623,7 +692,7 @@ static void draw_planets(float distance)
     glBlendFunc(ONE, ONE);
     for (i = 0; i < PLANET_COUNT; i++) {
         const float magnitude = (float)planets[i].magnitude;
-        const float light = star_strength(seen) * smooth(seen + STAR_FADE * STAR_FIRST, seen - STAR_FADE * (1.0f - STAR_FIRST), magnitude) * (1.0f - 0.10f * fmaxf(magnitude, 0.0f));
+        const float light = sky_rules()->star_brightness * star_strength(seen) * smooth(seen + STAR_FADE * STAR_FIRST, seen - STAR_FADE * (1.0f - STAR_FIRST), magnitude) * (1.0f - 0.10f * fmaxf(magnitude, 0.0f));
         const vec3 map = on_map(planets[i].right_ascension, planets[i].declination);
         vec3 place;
 

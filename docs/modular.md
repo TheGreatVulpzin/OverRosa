@@ -128,7 +128,11 @@ Built (2026-12-10), with three more primitives that the owner asked for: a camer
   - The glass of the windows showed the sky of the day at midnight, because its shader makes its own sky. `night_sky_source` adds a line to the text of this shader in memory, and the glass gets the colors of the hour.
   - Checked beside real photos of Orion, the Southern Cross, the middle of the Milky Way and the full moon. These photos have a long exposure, so they count for the places and the forms, not for the light and the colors.
   - The cost at midnight is 0.6 ms of the GPU and 0.9 ms of the CPU in a frame of 38 ms (`SR_AB_ALT=sky`, 33 pairs). The whole frame did not get slower by a value that the test can see.
-  - Ideas for later, not decided: a key for the phase of the moon and for the colors, and clouds.
+  - **The record `type=sky` (`sky_records.c`, 2027-01-01).** A mod sets the date, the place on the Earth, the moon, the light of the night and the light of the cities. The names are the ones of other engines: [Unreal](https://dev.epicgames.com/documentation/en-us/unreal-engine/sun-and-sky-actor-in-unreal-engine) has Latitude, Longitude, North Offset and a date, its [Celestial Vault](https://dev.epicgames.com/documentation/en-us/unreal-engine/celestial-vault-plugin-for-unreal-engine) counts the age of the moon from 0 (new) to 0.5 (full), and [BeamNG](https://docs.beamng.com/modding/lighting/sky/) has a brightness for the stars, the Milky Way and the moon. No engine that we looked at has a key for the light of the cities, so `light_pollution` is our own name.
+  - The server and the client find the sun with the same function (`sky_sun_up`), so `night` is the same on both and no packet is new. The formula is the short one of the Astronomical Almanac, with an error of a hundredth of a degree. With `date=today` each side reads its own clock. A PC with a wrong date sees another moon and a small change of the sun.
+  - With no record the sky of the game stays as it was, also for the condition `night`.
+  - `light_pollution` from 0 to 1 is the cube root of the light, so equal steps look like equal steps. 0.5 is a town of about 5000 people and 1 a city of about 300000, with the numbers of Berry.
+  - Ideas for later, not decided: colors, fog and clouds.
 - **Ideas for later** (owner, 2026-12-10; the S2b closes with the tag and the textured effect):
   - More fonts, and a font that comes from a mod file (a new entry of the font table and a bitmap check).
   - Color runs inside one text, and a small picture before a text (a registry texture).

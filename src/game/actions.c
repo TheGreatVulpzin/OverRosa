@@ -31,6 +31,7 @@
 #include "prop_mods.h"
 #include "props.h"
 #include "random.h"
+#include "sky_mods.h"
 #include "spawn_points.h"
 #include "sr_os.h"
 #include "sr_runtime.h"
@@ -550,7 +551,7 @@ int actions_game_value(ConditionValue value, double *out)
     }
     if (value == CONDITION_NIGHT) {
         /* The sun is straight up at noon in the World mode. In the other modes it stays at the angle of the round. */
-        *out = condition_is_night(cos(is_world ? (condition_hour(g_game_world.clock) - 12.0) * HOUR_ANGLE : sr_game.start_angle_a));
+        *out = condition_is_night(sky_height(is_world ? (condition_hour(g_game_world.clock) - 12.0) * HOUR_ANGLE : sr_game.start_angle_a));
         return 1;
     }
     return 0;

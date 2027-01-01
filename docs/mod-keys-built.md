@@ -666,6 +666,22 @@ A key of the mod. The player can change it in Keybindings.
 | `press_effect` | effect or sound name, mod:name, overrosa:name or none |  | server | The effect when the key goes down |
 | `release_effect` | effect or sound name, mod:name, overrosa:name or none |  | server | The effect when the key goes up |
 
+## type=sky
+
+The sky of the map: its date, its place on the Earth and the light of its nights. The last record of all the mods wins.
+
+| Key | Value | Standard | Side | What it does |
+| --- | --- | --- | --- | --- |
+| `night_brightness` | a number from 0 to 10 | 1 | both | The natural light of a night with no moon. 0 is black, and 1 is the night of the game |
+| `moon_brightness` | a number from 0 to 10 | 1 | both | The light that the moon gives to the world |
+| `star_brightness` | a number from 0 to 10 | 1 | both | The light of the stars, the planets and the Milky Way. 0 is a sky with no stars |
+| `light_pollution` | a number from 0 to 1, or auto | auto | both | How much of the night sky the light of the cities hides. 0 shows all the stars, and 1 only the strongest ones. auto takes the lamps of the map |
+| `moon_phase` | a number from 0 to 1, or auto | auto | both | 0 is the new moon, 0.25 the first quarter, 0.5 the full moon and 0.75 the last quarter. auto takes the real moon of the date |
+| `date` | a date such as 1985-07-04, or today | today | both | The day that the sky shows: the way of the sun, the moon, the planets and the stars of the season |
+| `latitude` | an angle from -90deg to 90deg | 0 | both | How far north of the equator the map is. South is below 0. It changes the way of the sun, the length of the day and the stars |
+| `longitude` | an angle from -180deg to 180deg | 0 | both | How far east of Greenwich the map is. West is below 0. It moves the noon of the date by some hours, so it changes the moon a little |
+| `north_offset` | an angle from 0deg to 360deg | 0 | both | Turns the whole sky to the right, so the sun comes up at another side of the map |
+
 ## The names of the game
 
 - model: `overrosa:casing`, `overrosa:debris`, `overrosa:ak47`, `overrosa:ak47_magazine`, `overrosa:m16`, `overrosa:m16_magazine`, `overrosa:magnum`, `overrosa:45_bullets`, `overrosa:mp5`, `overrosa:mp5_magazine`, `overrosa:uzi`, `overrosa:uzi_magazine`, `overrosa:9mm`, `overrosa:9mm_magazine`, `overrosa:bandage`, `overrosa:briefcase`, `overrosa:open_briefcase`, `overrosa:cash`, `overrosa:cash_2`, `overrosa:black_disk`, `overrosa:green_disk`, `overrosa:blue_disk`, `overrosa:white_disk`, `overrosa:gold_disk`, `overrosa:red_disk`, `overrosa:cell_phone`, `overrosa:key`, `overrosa:door`, `overrosa:newspaper`

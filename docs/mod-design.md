@@ -193,7 +193,8 @@ New keys: `format`, `description`, `author`, `license`, `homepage`, `tags`, `req
 | `sound` | New | More than one file, `min_distance`, `max_distance`, `max_instances`, category (world, voice, music, ui), long sounds |
 | `material` | New | Class (metal, wood, glass and others), friction, scale, penetration, transparency, `step_effect`, `hit_effect`, `skid_effect` |
 | `fluid` | New | Water, oil or lava: density, drag, color, damage, sounds. See section 9 |
-| `sky`, `weather` | New | Sun, fog, colors, rain or snow, the change of friction |
+| `sky` | Built: the date, the place on the Earth, the moon and the light of the night. Not the fog and the colors | The same |
+| `weather` | New | Rain or snow, the change of friction |
 | `animation` | New | A clip or a pose on a human, an item or a prop, with a mask and marks |
 
 ### The map

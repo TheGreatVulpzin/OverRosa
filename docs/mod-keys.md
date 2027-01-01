@@ -553,6 +553,26 @@ The server counts for shops, missions and actions. Each game counts for its own 
 
 ### `type=sky`
 
+Built on 2027-01-01 (names approved by the owner), with `examples/sky`. The server has one sky: with more than one record the last one wins.
+
+| Key | Value | Default | Meaning |
+| --- | --- | --- | --- |
+| `night_brightness` | 0..10 | 1 | The natural light of a night with no moon. 0 is black |
+| `moon_brightness` | 0..10 | 1 | The light that the moon gives to the world |
+| `star_brightness` | 0..10 | 1 | The light of the stars, the planets and the Milky Way. 0 is a sky with no stars |
+| `light_pollution` | 0..1, auto | auto | How much of the night sky the light of the cities hides. 0 is the desert, 0.5 a small town and 1 a large city. `auto` takes the lamps of the map |
+| `moon_phase` | 0..1, auto | auto | 0 is the new moon and 0.5 the full moon. `auto` takes the real moon of the date |
+| `date` | `1985-07-04`, today | today | The day that the sky shows. From 1800 to 2050 |
+| `latitude` | -90..90 deg | 0 | How far north of the equator the map is. South is below 0 |
+| `longitude` | -180..180 deg | 0 | How far east of Greenwich the map is. West is below 0. It changes the moon a little |
+| `north_offset` | 0..360 deg | 0 | Turns the whole sky, so the sun comes up at another side of the map |
+
+With no `date`, `latitude` or `longitude` the sun goes the way of the game: straight over the map, from 6:00 to 18:00. With one of them the sun goes its real way. Then the day is longer or shorter, and the condition `night` follows the sun. So the lamps of the map go on at another hour too.
+
+Noon is always at 12:00. Near a pole the sun can stay up for the whole day, or stay down.
+
+These wait, and their names are not final:
+
 | Key | Value | Meaning |
 | --- | --- | --- |
 | `texture` | name | The stars or the clouds |

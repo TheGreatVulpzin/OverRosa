@@ -7,6 +7,7 @@
 #include "action_records.h"
 #include "bullet_records.h"
 #include "combat_records.h"
+#include "sky_records.h"
 #include "effect_records.h"
 #include "item_records.h"
 #include "map_records.h"
@@ -398,7 +399,8 @@ static void test_server_keys(void)
                 continue;
             }
             /* A client draws the whole effect and the whole light, and plays the whole sound. A server only names them. */
-            if (mod_type_at(t) == &mod_type_effect || mod_type_at(t) == &mod_type_light || mod_type_at(t) == &mod_type_sound || mod_type_at(t) == &mod_type_ui || mod_type_at(t) == &mod_type_combat) {
+            if (mod_type_at(t) == &mod_type_effect || mod_type_at(t) == &mod_type_light || mod_type_at(t) == &mod_type_sound || mod_type_at(t) == &mod_type_ui || mod_type_at(t) == &mod_type_combat ||
+                mod_type_at(t) == &mod_type_sky) {
                 only &= (key->flags & MOD_KEY_SERVER) == 0;
                 continue;
             }
@@ -417,6 +419,73 @@ static void test_server_keys(void)
     check("no type has a key with the name number", !number);
     check("the server reads its keys", read_type(&mod_type_vehicle, cars, server_text, &parse) == 1 && cars[0].sale.price == 100 &&
                                            !strcmp(cars[0].sale.shop, "overrosa:cars") && cars[0].traffic == 5);
+}
+
+/* The sky of a section with these lines, or the one of the game for no text. */
+static SkyRecord sky_of(const char *lines)
+{
+    SkyRecord sky;
+    char text[512];
+
+    snprintf(text, sizeof text, "format=1\n\n[demo.sky:night]\ntype=sky\nnumber=0\n%s", lines != NULL ? lines : "");
+    sky_rules_build(&sky, lines != NULL ? text : "", lines != NULL ? strlen(text) : 0);
+    return sky;
+}
+
+static int is_close(double value, double wanted, double error)
+{
+    return fabs(value - wanted) <= error;
+}
+
+static void test_sky(void)
+{
+    static const struct {
+        const char *line, *issue;
+    } wrong[] = {
+        {"date=1985-02-29", "no such day: \"1985-02-29\""},
+        {"date=1985-13-01", "expected a date such as 1985-07-04, or today"},
+        {"date=4/7/1985", "expected a date such as 1985-07-04, or today"},
+        {"date=1700-01-01", "year 1700 out of range, expected 1800 to 2050"},
+        {"moon_phase=1.5", "expected a number from 0 to 1, or auto"},
+        {"light_pollution=city", "expected a number from 0 to 1, or auto"},
+        {"latitude=91", "latitude"},
+    };
+    const double degree = 3.14159265358979 / 180.0;
+    static SkyRecord records[2];
+    SkyRecord sky = sky_of(NULL), same = sky_of("");
+    ModParse parse;
+    double longitude, up;
+    size_t i;
+
+    check("with no record the sky is the one of the game",
+          sky.night_brightness == 1 && sky.star_brightness == 1 && sky.moon_brightness == 1 && sky.light_pollution == SKY_AUTO && sky.moon_phase == SKY_AUTO &&
+              sky.date == SKY_TODAY && !sky.has_place && sky_time(&sky, 5.0) == 5.0 && sky_sun_up(&sky, 1.0, 0.0) == cos(1.0));
+    check("a record with no key is the same sky", !memcmp((char *)&sky + sizeof sky.name, (char *)&same + sizeof same.name, sizeof sky - sizeof sky.name));
+
+    sky = sky_of("date=1985-07-04\nlatitude=37\nlongitude=-116\nnorth_offset=90\nmoon_phase=0.5\n");
+    check("the keys of a place", sky.date == 5663 && sky.latitude == 37 && sky.longitude == -116 && sky.north_offset == 90 && sky.moon_phase == 0.5f && sky.has_place);
+    check("a date is noon at its place", is_close(sky_time(&sky, 0.0), 489326400.0 + 116.0 / 15.0 * 3600.0, 1.0));
+    check("only the north changes no day", !sky_of("north_offset=90\n").has_place && sky_of("latitude=0\n").has_place);
+    check("the first and the last day", sky_of("date=1800-01-01\n").date == -62091 && sky_of("date=2000-02-29\n").date == 11016);
+
+    sky_sun_place(1782030300.0, &longitude, &up); /* 2026-06-21 08:25 UTC */
+    check("the sun of June", is_close(longitude, 90.0, 0.05) && is_close(up, 23.44, 0.02));
+    sky_sun_place(1774017960.0, &longitude, &up); /* 2026-03-20 14:46 UTC */
+    check("the sun of March", is_close(up, 0.0, 0.05));
+
+    sky = sky_of("date=2026-06-21\nlatitude=37\n");
+    check("a long day in June", is_close(sky_sun_up(&sky, 109.07 * degree, 0.0), 0.0, 0.001) && is_close(sky_sun_up(&sky, 0.0, 0.0), cos((37.0 - 23.44) * degree), 0.001));
+    sky = sky_of("date=2026-12-21\nlatitude=37\n");
+    check("a short day in December", is_close(sky_sun_up(&sky, 70.93 * degree, 0.0), 0.0, 0.001));
+    sky = sky_of("date=2026-06-21\nlatitude=80\n");
+    check("no night near the pole", sky_sun_up(&sky, 180.0 * degree, 0.0) > 0.2);
+
+    for (i = 0; i < sizeof wrong / sizeof wrong[0]; i++) {
+        char text[128];
+
+        snprintf(text, sizeof text, "[night]\ntype=sky\n%s\n", wrong[i].line);
+        check(wrong[i].line, read_type(&mod_type_sky, records, text, &parse) == 0 && parse.issue_count == 1 && strstr(parse.issues[0].text, wrong[i].issue) != NULL);
+    }
 }
 
 static void test_bullet(void)
@@ -445,7 +514,7 @@ static void test_type_key(void)
                                         !strcmp(issues[0].text, "missing key \"type\""));
     check("a type that is not known",
           read_type(&mod_type_item, items, "[a]\ntype=ship\n", &parse) == 0 && parse.issue_count == 1 &&
-              !strcmp(issues[0].text, "type: invalid value \"ship\", expected item, vehicle, prop, body, bullet, effect, action, status, shop, location, spawn_point, placement, light, team, mission, sound, ui, combat or input"));
+              !strcmp(issues[0].text, "type: invalid value \"ship\", expected item, vehicle, prop, body, bullet, effect, action, status, shop, location, spawn_point, placement, light, team, mission, sound, ui, combat, input or sky"));
     check("a type that comes twice", read_type(&mod_type_item, items, "[a]\ntype=item\ntype=item\n", &parse) == 0 && parse.issue_count == 1 &&
                                          !strcmp(issues[0].text, "duplicate key \"type\""));
     check("no type of that name", mod_type_find("ship") == NULL && mod_type_at(-1) == NULL && mod_type_at(mod_type_count()) == NULL);
@@ -514,6 +583,7 @@ int main(void)
     test_none();
     test_inputs();
     test_server_keys();
+    test_sky();
     test_bullet();
     test_type_key();
     test_open_limits();

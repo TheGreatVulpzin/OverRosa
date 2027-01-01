@@ -164,6 +164,7 @@ static void setup_light(void)
         light[1] = (float)x87_cos(tilt);
         light[2] = (float)(x87_sin(tilt) * -x87_sin(heading));
     }
+    night_sky_sun_light(tilt, sun_heading, light);
     light[3] = 0.0f;
     glLightfv(LIGHT0, LIGHT_POSITION, light);
     getsuncolors();

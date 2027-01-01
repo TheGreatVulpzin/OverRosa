@@ -17,6 +17,11 @@ This file is for the people who take the host module of OverRosa into a server (
 
 ## Changes
 
+### The sky of a mod (2027-01-01)
+
+- New record type: `type=sky` (`mod_type_sky`, `SkyRecord` in `sky_records.h`). A client gets it. With more than one record the last one wins.
+- A host that gives the value of the condition `night` takes the height of the sun from `sky_sun_up`, not from the hour alone. With no record the result is the same as before. The game server does it in `src/game/sky_mods.c`: `sky_reload()` with the other records, and `sky_height()`.
+
 ### The condition night, and the delay of a light (2027-01-01)
 
 - New value `CONDITION_NIGHT` with the word `night`, and the function `condition_is_night`. A host that gives the values of the conditions needs a case for it. It is true when the sun is less than 10 degrees over the horizon.
