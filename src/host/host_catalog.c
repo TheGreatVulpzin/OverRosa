@@ -7,6 +7,7 @@
 
 #include "asset_core.h"
 #include "asset_slots.h"
+#include "building_chunks.h"
 #include "host_records.h"
 #include "files.h"
 #include "host_request.h"
@@ -92,8 +93,10 @@ static void warning(HostCatalog *catalog, const char *format, const char *a, con
 
 /* ---- the content of a file ---- */
 
-/* The API that a client must have to read a file: 2 for a building of version 11, a city of version 7 or a block of version 3 (docs/modular.md,
- * S5b), 4 for a file of records, and 1 for each other file. */
+#define API_RECORDS 4
+
+/* The API that a client must have to read a file: 2 for a map file with chunks (docs/modular.md, S5b), 4 for a file of records, and 1 for each
+ * other file. */
 static int api_of(const char *path, const unsigned char *data, size_t size)
 {
     const AssetSlot *slot = asset_slot_of_path(path);
@@ -102,12 +105,9 @@ static int api_of(const char *path, const unsigned char *data, size_t size)
     if (slot == NULL || size < 4)
         return 1;
     if (host_stricmp(slot->extension, ".ini") == 0)
-        return 4;
+        return API_RECORDS;
     version = (uint32_t)data[0] | (uint32_t)data[1] << 8 | (uint32_t)data[2] << 16 | (uint32_t)data[3] << 24;
-    return (host_stricmp(slot->extension, ".sbb") == 0 && version == 11u) || (host_stricmp(slot->extension, ".sbc") == 0 && version == 7u) ||
-                   (host_stricmp(slot->extension, ".sbl") == 0 && version == 3u)
-               ? 2
-               : 1;
+    return map_file_is(path) && version / MAP_CHUNKS_VERSION == 1 ? 2 : 1;
 }
 
 const char *host_content_problem(const char *path, const unsigned char *data, size_t size)
@@ -209,6 +209,34 @@ static int source_add(HostMod *mod, const char *relative)
     return 1;
 }
 
+/* Keep the records of a map file. Every map file is in the list, because a file with no records takes the place of the one of an earlier mod. */
+static int map_add(Scan *scan, const char *relative, const char *full, const unsigned char *data, size_t size)
+{
+    HostMod *mod = scan->mod;
+    HostMapFile *map;
+
+    if (strlen(full) >= MOD_SOURCE_PATH_SIZE) {
+        issue(scan->catalog, "%s: %s: path too long", mod->folder, relative);
+        return 0;
+    }
+    if ((mod->map_count & (mod->map_count - 1)) == 0) {
+        void *grown = realloc(mod->maps, (size_t)(mod->map_count == 0 ? 1 : mod->map_count * 2) * sizeof mod->maps[0]);
+
+        if (grown == NULL)
+            return 0;
+        mod->maps = grown;
+    }
+    map = &mod->maps[mod->map_count];
+    map->text = map_file_records(relative, data, size, &map->length);
+    if (map->text == NULL)
+        return 0;
+    strcpy(map->path, relative);
+    mod->map_count++;
+    if (map->length > 0 && mod->min_api < API_RECORDS)
+        mod->min_api = API_RECORDS;
+    return 1;
+}
+
 static int file_add(Scan *scan, const char *relative, const char *full)
 {
     HostMod *mod = scan->mod;
@@ -263,6 +291,10 @@ static int file_add(Scan *scan, const char *relative, const char *full)
         }
         scan->world = 1;
         return source_add(mod, relative);
+    }
+    if (map_file_is(relative) && !map_add(scan, relative, full, data, size)) {
+        free(data);
+        return 0;
     }
     sha256_buffer(data, size, hash);
     needs = needs_of(relative, data, size);
@@ -535,6 +567,9 @@ static void free_mod(HostMod *mod)
             free(mod->files[f].urls[u]);
     free(mod->files);
     free(mod->sources);
+    for (f = 0; f < mod->map_count; f++)
+        free(mod->maps[f].text);
+    free(mod->maps);
     free(mod->options);
     memset(mod, 0, sizeof *mod);
 }

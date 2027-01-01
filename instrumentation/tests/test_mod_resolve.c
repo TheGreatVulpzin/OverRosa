@@ -475,6 +475,58 @@ static void test_package(void)
     check("the name of an option", wrong_of("[option.A]\n")[0] != 0 && wrong_of("[option.1a]\n")[0] != 0);
 }
 
+/* ---- the text in a map file ---- */
+
+static int has_any(const ModTexts *texts)
+{
+    int i;
+
+    for (i = 0; i < texts->count; i++)
+        printf("    %s\n", texts->items[i]);
+    return texts->count > 0;
+}
+
+/* Let the file of a mod be a map file. */
+static void add_map_file(const char *path, const char *records)
+{
+    add(count == 0 ? "id=demo\nversion=1.0\n" : "id=other\nversion=1.0\n", "");
+    snprintf(sources[count - 1].file, sizeof sources[0].file, "C:/game/mods/demo/%s", path);
+    sources[count - 1].text = records;
+    sources[count - 1].length = strlen(records);
+}
+
+static void test_map_file(void)
+{
+    clear();
+    add_map_file("data/building/Bar1.sbb", "[lamp]\ntype=light\nposition=1, 2, 3\n[blue]\ntype=light\nparent=lamp\ncolor=0, 0, 1\n[far]\ntype=light\nlocation=demo:market\n"
+                                           "[counter]\ntype=location\nposition=4, 0, 4\nradius=2\n[food]\ntype=shop\nlocation=counter\n"
+                                           "[beer]\ntype=placement\nentity=keg\nlocation=counter\n[keg]\ntype=item\nmass=1\nsize=1, 1, 1\n"
+                                           "[patch_lamp]\ntype=patch\npatch=lamp\nrange=9\n");
+    run();
+    check("the names have the file before them", is("demo", "bar1.lamp", "position", "1, 2, 3") && is("demo", "bar1.keg", "mass", "1"));
+    check("a thing of a building stands in it", is("demo", "bar1.lamp", "location", "building/Bar1") && is("demo", "bar1.counter", "location", "building/Bar1"));
+    check("a thing with a place of its own", is("demo", "bar1.far", "location", "demo:market"));
+    check("a name leads first to the same file", is("demo", "bar1.food", "location", "Bar1.counter") && is("demo", "bar1.beer", "entity", "Bar1.keg"));
+    check("the parent and the patch of the same file", is("demo", "bar1.blue", "range", "9") && is("demo", "bar1.blue", "color", "0, 0, 1") && !has_any(&resolved->issues));
+
+    clear();
+    add_map_file("data/block/lamp.sbl", "[bulb]\ntype=light\nposition=1, 2, 3\n[a b]\ntype=light\n");
+    run();
+    check("a thing of a block stands in it", resolved->count == 1 && is("demo", "lamp.bulb", "location", "block/lamp"));
+    check("a message names the map file", has(&resolved->issues, "demo: data/block/lamp.sbl:4: "));
+
+    clear();
+    add_map_file("data/city.sbc", "[lamp]\ntype=light\nposition=1, 2, 3\n[ball]\ntype=placement\nentity=soap\nposition=1, 2\n");
+    run();
+    check("the city has no file name before the names and no place", is("demo", "lamp", "position", "1, 2, 3") && is("demo", "lamp", "location", NULL) && is("demo", "ball", "entity", "soap"));
+
+    clear();
+    add_map_file("data/building/my bar.sbb", "[lamp]\ntype=light\nposition=1, 2, 3\n");
+    run();
+    check("a file whose name is no name of a mod", resolved->count == 0 && resolved->issues.count == 1);
+    memset(sources, 0, sizeof sources);
+}
+
 int main(void)
 {
     test_plain();
@@ -487,6 +539,7 @@ int main(void)
     test_conditions();
     test_condition_names();
     test_order();
+    test_map_file();
     test_package();
     mod_resolved_free(resolved);
     printf("%d checks, %d failed\n", checks, failures);

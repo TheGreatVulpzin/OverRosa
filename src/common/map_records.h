@@ -1,10 +1,11 @@
-/* The records of the things of a map: the sections of content/<file>.ini with type=location, type=spawn_point and type=placement.
+/* The records of the things of a map: the sections with type=location, type=spawn_point, type=placement and type=light. They come from a file
+ * content/<file>.ini, or from the text in the file of a city, a building or a block (map_check.h).
  *
  * They do not repeat what the map has. A location is a place with a name and with rules: an area of a building, a building, or a new box. It can also
- * put a building on the map, put one in the place of another, or take one away. A spawn point is a place where things and players appear, and a
- * placement is a thing that stands on the map.
+ * put a building on the map, put one in the place of another, or take one away. A spawn point is a place where things and players appear, a
+ * placement is a thing that stands on the map, and a light shines with no thing.
  *
- * Only the server reads them, so they work for each client. The one exception is a location with a building or with sounds (loop.<state>): a client
+ * Only the server reads the first three, so they work for each client. The one exception is a location with a building or with sounds (loop.<state>): a client
  * builds the same map and plays the sounds there, so it gets the place, the shape, the building and the sounds, and no rule (ModType.client_key).
  *
  * The locations and the start of the game have records too (game_records.c), so a mod names them and a patch changes them. The code here has no
@@ -16,12 +17,14 @@
 #include "map_place.h"
 #include "mod_condition.h"
 #include "mod_parts.h"
+#include "mod_states.h"
 #include "mod_records.h"
 
 #define LOCATION_MAX 1024 /* of all the mods together, and so for the next two */
 #define SPAWN_POINT_MAX 1024
 #define PLACEMENT_MAX 1024
 #define PLACEMENT_COPIES_MAX 100
+#define LIGHT_MAX 32768
 
 /* The order of the words of the key "triggered_by". */
 typedef enum LocationTrigger { LOCATION_BY_HUMAN, LOCATION_BY_DRIVER, LOCATION_BY_VEHICLE, LOCATION_BY_ITEM, LOCATION_BY_ALL } LocationTrigger;
@@ -58,8 +61,16 @@ typedef struct PlacementRecord {
     int max_count;
 } PlacementRecord;
 
+typedef struct LightRecord {
+    char name[MOD_NAME_SIZE];
+    ModPlace place;
+    ModLight light;  /* its direction turns with the place: right, up, back */
+    int inside_only; /* 1: the light ends at the box of its location */
+} LightRecord;
+
 extern const ModType mod_type_location;
 extern const ModType mod_type_spawn_point;
 extern const ModType mod_type_placement;
+extern const ModType mod_type_light;
 
 #endif /* SR_MAP_RECORDS_H */

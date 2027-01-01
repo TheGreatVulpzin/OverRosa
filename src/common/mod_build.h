@@ -20,7 +20,7 @@
 typedef struct ModBuildInput {
     const ModSource *mods; /* the id of each mod and the path of its mod.ini. The needs of the mods can change the order */
     int mod_count;
-    const ModSource *sources; /* the files of content/. The files of one mod keep their order */
+    const ModSource *sources; /* the files of content/ and every map file of the mods. The files of one mod keep their order */
     int source_count;
     const ModOptionValue *options; /* the values of the owner for the options of the mods, or NULL */
     int option_count;

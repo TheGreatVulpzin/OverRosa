@@ -32,7 +32,6 @@
 #define EFFECTS_MAX 2048
 #define DEGREE 0.017453292f
 #define TURN 6.2831853f
-#define BLINK_APART 0.37 /* seconds between the blinks of two things */
 
 typedef struct StateEffects {
     int count;

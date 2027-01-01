@@ -7,7 +7,6 @@
 
 #include "actions.h"
 #include "block_mesh.h"
-#include "city_chunks.h"
 #include "events.h"
 #include "item_containers.h"
 #include "item_mods.h"
@@ -123,7 +122,7 @@ static void add_spots(const Placement *p, int item, int object)
     }
     map_places_free(&list);
     if (count == 0 && map_places_ready() && sr_server)
-        map_places_warn(p->mod, p->record.name, "location", "nothing appears");
+        map_places_warn(p->mod, p->record.name, "location", p->record.place.location, "nothing appears");
 }
 
 void placements_level_changed(void)
@@ -185,23 +184,6 @@ static void make_copy(Spot *s, int first)
         warn(s->from, "locked", "the entity has no lock");
 }
 
-/* The objects of the map file. A key with no mod id is a thing of the game. */
-static void make_city_objects(void)
-{
-    const CityChunks *city = city_loaded_chunks();
-    int i;
-
-    for (i = 0; i < city->place_count; i++) {
-        const CityPlace *place = &city->places[i];
-        const vec3 pos = {place->pos[0], place->pos[1], place->pos[2]};
-        const int item = item_catalog_resolve(item_mods_catalog(), MOD_GAME, place->key);
-        const int object = item < 0 ? object_mods_resolve(MOD_GAME, place->key) : -1;
-
-        if (item >= 0 || object >= 0)
-            make(item, object, &pos, place->heading, 0);
-    }
-}
-
 void placements_start(void)
 {
     int i;
@@ -209,7 +191,6 @@ void placements_start(void)
     if (!sr_server)
         return;
     memset(waits, 0, sizeof waits);
-    make_city_objects();
     for (i = 0; i < spot_count; i++) {
         memset(spots[i].copies, 0, (size_t)spots[i].from->record.max_count * sizeof *spots[i].copies);
         spots[i].next_at = 0;

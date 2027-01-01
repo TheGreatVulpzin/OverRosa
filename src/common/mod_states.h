@@ -59,6 +59,9 @@ typedef struct ModStates {
 } ModStates;
 
 extern const ModKey mod_part_states[18];
+/* The keys of a light that stands alone (type=light in map_records.h). They fill a ModLight, with no name and no attach point. */
+extern const ModKey mod_part_light[9];
+int mod_light_check(const ModLight *light, char *why, size_t why_size);
 
 /* The rules of the three families and of the names of the states in loop.<state>. "states" are the states of the game that the thing has (STATE_BIT).
  * Return 1, or 0 with a text in "why". */

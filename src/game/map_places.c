@@ -8,8 +8,9 @@
 
 #include "actions.h"
 #include "block_mesh.h"
-#include "city_chunks.h"
+#include "building_chunks.h"
 #include "collide.h"
+#include "map_blocks.h"
 #include "mission_mods.h"
 #include "placements.h"
 #include "prop_mods.h"
@@ -115,6 +116,7 @@ void map_places_clear(void)
     for (i = 0; i < building_count; i++)
         free(buildings[i].points);
     building_count = 0;
+    map_blocks_clear();
 }
 
 int map_places_ready(void)
@@ -219,6 +221,7 @@ unsigned map_places_version(void)
 void map_places_level_changed(void)
 {
     version++;
+    map_blocks_clear();
     teams_level_changed();
     actions_level_changed();
     locations_level_changed();
@@ -409,18 +412,20 @@ static int find_spawn_point(MapPlaceList *list, int number, Trail *trail)
 
 int map_building_is_named(const char *file, const char *label, const char *kind, int x, int z, const MapPlaceName *name)
 {
-    if (name->has_at && (name->x != x || name->z != z))
+    if (name->file == MAP_FILE_BLOCK || (name->has_at && (name->x != x || name->z != z)))
         return 0;
     /* The files of all the active mods are in one list, so the file of a building has no mod. A label has no mod either. */
     if (file[0] != 0 && mod_name_equal(file, name->name))
         return 1;
+    if (name->file != MAP_FILE_ANY)
+        return 0;
     return name->mod[0] == 0 && ((label[0] != 0 && mod_name_equal(label, name->name)) || (kind[0] != 0 && mod_name_equal(kind, name->name)));
 }
 
 static int is_named(const PlacedBuilding *b, const MapPlaceName *name)
 {
     return map_building_is_named(b->file, b->label, b->kind, b->x, b->z, name) ||
-           (b->old_file[0] != 0 && map_building_is_named(b->old_file, b->label, b->kind, b->old_x, b->old_z, name));
+           (name->file == MAP_FILE_ANY && b->old_file[0] != 0 && map_building_is_named(b->old_file, b->label, b->kind, b->old_x, b->old_z, name));
 }
 
 static int area_number(const char *point)
@@ -464,29 +469,29 @@ static void find_in_buildings(MapPlaceList *list, const MapPlaceName *name)
     }
 }
 
-static MapPlace city_point(const CitySpawn *spawn)
+/* A place for each copy of a block. */
+static void find_blocks(MapPlaceList *list, const char *file)
 {
-    MapPlace point = {0};
+    int count, i;
+    const MapBlock *blocks = map_blocks_of(file, &count);
 
-    point.kind = MAP_PLACE_POINT;
-    point.pos = (vec3){spawn->pos[0], spawn->pos[1], spawn->pos[2]};
-    point.heading = spawn->heading;
-    point.weight = 1;
-    return point;
-}
+    for (i = 0; i < count; i++) {
+        const MapBlock *b = &blocks[i];
+        const int side = b->turns % 2 != 0;
+        MapPlace box = {0};
 
-int map_places_of_city(MapPlaceList *list, int kind)
-{
-    const CityChunks *city = city_loaded_chunks();
-    int i, count = 0;
-
-    for (i = 0; i < city->spawn_count; i++)
-        if (city->spawns[i].kind == kind) {
-            const MapPlace point = city_point(&city->spawns[i]);
-
-            count += add_place(list, &point);
-        }
-    return count;
+        box.kind = MAP_PLACE_BOX;
+        box.pos.x = ((float)b->x + (float)b->size_x * 0.5f) * CELL;
+        box.pos.y = (float)b->y * CELL;
+        box.pos.z = ((float)b->z + (float)b->size_z * 0.5f) * CELL;
+        box.heading = (float)b->turns * QUARTER;
+        box.width = (float)(side ? b->size_z : b->size_x) * CELL;
+        box.depth = (float)(side ? b->size_x : b->size_z) * CELL;
+        box.height = (float)b->size_y * CELL;
+        box.weight = 1;
+        if (!add_place(list, &box))
+            return;
+    }
 }
 
 /* The number of a record that a name of "mod" leads to and that is not on the trail, or -1. */
@@ -515,22 +520,29 @@ static int push(Trail *trail, const char *record)
 static void find_name(MapPlaceList *list, const char *from, const MapPlaceName *name, Trail *trail)
 {
     const char *mod = name->mod[0] != 0 ? name->mod : from;
+    char full[MOD_NAME_SIZE * 2];
     int number;
 
-    if (!name->has_at && name->point[0] == 0) {
-        number = record_of(&locations, mod, name->name, trail);
+    if (name->file == MAP_FILE_BLOCK) {
+        find_blocks(list, name->name);
+        return;
+    }
+    /* A name with a dot is a section in the file of a building or a block, or a point of a building. */
+    snprintf(full, sizeof full, "%s%s%s", name->name, name->point[0] != 0 ? "." : "", name->point);
+    if (!name->has_at && name->file == MAP_FILE_ANY) {
+        number = record_of(&locations, mod, full, trail);
         if (number >= 0 && push(trail, record_table_at(&locations, number, NULL))) {
             find_location(list, number, trail);
             trail->depth--;
             return;
         }
-        number = record_of(&spawn_points, mod, name->name, trail);
+        number = record_of(&spawn_points, mod, full, trail);
         if (number >= 0 && push(trail, record_table_at(&spawn_points, number, NULL))) {
             find_spawn_point(list, number, trail);
             trail->depth--;
             return;
         }
-        number = prop_catalog_find(prop_mods_catalog(), mod, name->name);
+        number = prop_catalog_find(prop_mods_catalog(), mod, full);
         if (number >= 0) {
             MapPlace prop = {0};
 
@@ -539,15 +551,6 @@ static void find_name(MapPlaceList *list, const char *from, const MapPlaceName *
             prop.weight = 1;
             add_place(list, &prop);
             return;
-        }
-        if (name->mod[0] == 0) {
-            const CityChunks *city = city_loaded_chunks();
-
-            for (number = 0; number < city_chunks_spawn_count(city, name->name); number++) {
-                const MapPlace point = city_point(city_chunks_spawn(city, name->name, number));
-
-                add_place(list, &point);
-            }
         }
     }
     find_in_buildings(list, name);
@@ -626,10 +629,49 @@ int map_place_has(const MapPlace *place, const vec3 *pos)
     return fabsf(x * c + z * s) <= place->width * 0.5f && fabsf(z * c - x * s) <= place->depth * 0.5f;
 }
 
-void map_places_warn(const char *mod, const char *name, const char *key, const char *result)
+/* Say if each place of a list is a part of a building file or a block file. */
+static int is_of_files(const char *from, const char *location, Trail *trail)
+{
+    MapPlaceName name;
+    int count = 0;
+
+    while (map_place_next(&location, &name) == 1) {
+        char full[MOD_NAME_SIZE * 2];
+        const char *mod = name.mod[0] != 0 ? name.mod : from;
+        const ModTable *table = &locations;
+        const char *record;
+        int number, good;
+
+        count++;
+        if (name.file != MAP_FILE_ANY)
+            continue;
+        snprintf(full, sizeof full, "%s%s%s", name.name, name.point[0] != 0 ? "." : "", name.point);
+        number = record_of(table, mod, full, trail);
+        if (number < 0) {
+            table = &spawn_points;
+            number = record_of(table, mod, full, trail);
+        }
+        record = record_table_at(table, number, &mod);
+        if (record == NULL || !push(trail, record))
+            return 0;
+        good = is_of_files(mod, table == &locations ? ((const LocationRecord *)(const void *)record)->place.location
+                                                    : ((const SpawnPointRecord *)(const void *)record)->place.location, trail);
+        trail->depth--;
+        if (!good)
+            return 0;
+    }
+    return count > 0;
+}
+
+void map_places_warn(const char *mod, const char *name, const char *key, const char *value, const char *result)
 {
     char text[MESSAGE_SIZE];
 
+    Trail trail = {0};
+
+    /* A map does not need to have each building and each block of a mod. */
+    if (is_of_files(mod, value, &trail))
+        return;
     snprintf(text, sizeof text, "%s: [%s] %s: no such place on this map, %s", mod, name, key, result);
     actions_warn(text);
 }

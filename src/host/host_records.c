@@ -47,7 +47,7 @@ void host_records_build(HostCatalog *catalog, const HostFs *fs, const HostChoice
     int m, f, i, count = 0, failed;
 
     for (m = 0; m < catalog->mod_count; m++)
-        count += catalog->mods[m].source_count;
+        count += catalog->mods[m].source_count + catalog->mods[m].map_count;
     /* With no record the build still says which values of the owner are wrong. */
     if (count == 0 && choices->mod_option_count == 0)
         return;
@@ -61,6 +61,13 @@ void host_records_build(HostCatalog *catalog, const HostFs *fs, const HostChoice
         failed |= !set_source(&mods[input.mod_count++], catalog, mod, "mod.ini");
         for (f = 0; !failed && f < mod->source_count; f++)
             failed |= !set_source(&sources[input.source_count++], catalog, mod, mod->sources[f]);
+        for (f = 0; !failed && f < mod->map_count; f++) {
+            ModSource *source = &sources[input.source_count++];
+
+            failed |= !set_source(source, catalog, mod, mod->maps[f].path);
+            source->text = mod->maps[f].text;
+            source->length = mod->maps[f].length;
+        }
     }
     if (!failed) {
         input.mods = mods;

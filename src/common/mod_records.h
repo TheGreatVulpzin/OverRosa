@@ -56,16 +56,18 @@ int mod_records_parse(const ModType *type, ModParse *parse, const char *text, si
 #define MOD_TABLE_ISSUES 8
 #define MOD_TABLE_ISSUE_SIZE (MESSAGE_SIZE + 128)
 
-/* A file of records of a mod. */
+/* A file of records of a mod: a file of content/, or the text in the file of a city, a building or a block (map_check.h). */
 typedef struct ModSource {
     char mod[MOD_NAME_SIZE];
     char file[MOD_SOURCE_PATH_SIZE]; /* where the bytes are: a path for the read function */
+    const char *text;                /* of a map file: its records, or an empty text. NULL for a file of content/ */
+    size_t length;
 } ModSource;
 
 /* Read a file into "buffer" (at most "size" bytes). Return the length, or -1 when it cannot be read. */
 typedef int (*ModReadFn)(void *context, const char *file, char *buffer, size_t size);
 
-#define MOD_SECTIONS_MAX 8192 /* of all the mods together */
+#define MOD_SECTIONS_MAX 65536 /* of all the mods together */
 #define MOD_RECORDS_FORMAT 1
 #define MOD_RECORDS_NAME "records.ini"
 

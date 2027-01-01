@@ -66,7 +66,8 @@ void loadblock(const char *name)
     sr_parser_file = asset_open(path);
     if (!sr_parser_file)
         return;
-    if (game_fread(&version, 4, 1, sr_parser_file) != 1 || (uint32_t)version - 1u >= 3) {
+    if (game_fread(&version, 4, 1, sr_parser_file) != 1 ||
+        ((uint32_t)version - 1u >= 2 && version != BLOCK_FILE_VERSION_CHUNKS)) {
         os_fclose(sr_parser_file);
         return;
     }
@@ -130,7 +131,7 @@ void loadblock(const char *name)
                     goto reject;
         }
     }
-    /* Version 3 holds chunks after the boxes, up to the end of the file. A bad chunk is dropped and the block loads without it. */
+    /* Version 1002 holds chunks after the boxes, up to the end of the file. A bad chunk is dropped and the block loads without it. */
     memset(&pending_chunks, 0, sizeof pending_chunks);
     if (version == BLOCK_FILE_VERSION_CHUNKS) {
         size_t got = game_fread(trailer, 1, sizeof trailer, sr_parser_file);
@@ -243,7 +244,7 @@ void leveleditor_load(void)
         if (!level_read_count(pending, size, &position, 1024, &num_buildings))
             goto close;
         buildings = position;
-        /* Version 6 ends with the buildings. Version 7 holds chunks after them. */
+        /* Version 6 ends with the buildings. Version 1006 holds chunks after them. */
         if (version == 6 ? (size_t)num_buildings * building_stride != size - position
                          : (size_t)num_buildings * building_stride > size - position)
             goto close;
@@ -829,7 +830,7 @@ void area_createinteriorblocks(void)
                     vec3 p = {(float)(g_blocktemp.size_x - 1), (float)j, (float)k};
                     area_block_addbasicsurface(2, &p);
                 }
-        /* The models of a block of version 3. They join the mesh before the copies that turn it. */
+        /* The models of a block of version 1002. They join the mesh before the copies that turn it. */
         block_parts_add(&loaded_block);
         g_area_block[block].size_x = g_blocktemp.size_x;
         g_area_block[block].size_y = g_blocktemp.size_y;

@@ -83,6 +83,7 @@ typedef struct Row {
 #define HURT "action=damage\ndamage=5\n"
 #define LOCATION "location=bar\n"
 #define SOAP "location=bar\nentity=soap\n"
+#define LAMP "position=1, 2, 3\ncolor=1,1,1\n"
 #define SHOP "location=bar\nbuy_list=overrosa:ak47\n"
 #define WAIT "action=wait\ntime=1s\n"
 #define LAUNCH "action=launch\nentity=overrosa:cash\n"
@@ -582,6 +583,19 @@ static const Row rows[] = {
     {"placement", "locked", SOAP, "", "locked=true\n"},
     {"placement", "respawn_time", SOAP, "", "respawn_time=5min\n"},
     {"placement", "max_count", SOAP "respawn_time=5min\n", "", "max_count=3\n"},
+    {"light", "location", "color=1,1,1\n", "location=bar\n", "location=pub\n"},
+    {"light", "position", "color=1,1,1\nlocation=bar\n", "", "position=8, 1, 9\n"},
+    {"light", "heading", LAMP, "", "heading=45\n"},
+    {"light", "inside_only", LAMP "location=bar\n", "", "inside_only=true\n"},
+    {"light", "color", "position=1, 2, 3\nrange=5\n", "", "color=1,0,0\n"},
+    {"light", "range", LAMP, "", "range=20\n"},
+    {"light", "brightness", LAMP, "", "brightness=2\n"},
+    {"light", "cone_angle", LAMP, "", "cone_angle=40\n"},
+    {"light", "direction", LAMP, "", "direction=1,0,0\n"},
+    {"light", "pattern", LAMP, "", "pattern=1,0\n"},
+    {"light", "pattern_step", LAMP "pattern=1,0\n", "", "pattern_step=1s\n"},
+    {"light", "flare_size", LAMP, "", "flare_size=1\n"},
+    {"light", "condition", LAMP, "", "condition=hour>5\n"},
     {"status", "title", "", "", "title=Sick\n"},
     {"status", "icon", "", "", "icon=one\n"},
     {"status", "duration", "", "", "duration=9s\n"},
@@ -986,6 +1000,8 @@ static int take(Picture *p, const char *type, const char *common, const char *mo
         count = take_record(p, &mod_type_spawn_point);
     } else if (strcmp(type, "placement") == 0) {
         count = take_record(p, &mod_type_placement);
+    } else if (strcmp(type, "light") == 0) {
+        count = take_record(p, &mod_type_light);
     } else if (strcmp(type, "team") == 0) {
         count = take_record(p, &mod_type_team);
     } else if (strcmp(type, "input") == 0) {

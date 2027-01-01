@@ -64,6 +64,12 @@ typedef struct HostFile {
     char *urls[OFFER_MAX_URLS];
 } HostFile;
 
+typedef struct HostMapFile {
+    char path[OFFER_PATH_SIZE];
+    char *text; /* from malloc. An empty text for a file with no records */
+    size_t length;
+} HostMapFile;
+
 typedef struct HostMod {
     char folder[64];
     char id[64];
@@ -81,6 +87,9 @@ typedef struct HostMod {
     /* The files of content/. They stay on the server: a client gets the records file of all the mods (HostCatalog.records). */
     int source_count;
     char (*sources)[OFFER_PATH_SIZE];
+    /* The city, the buildings and the blocks of the mod, with the records of their chunk RECS. They are in "files" too. */
+    int map_count;
+    HostMapFile *maps;
     /* The options of mod.ini, for the panel of the server: the title, the limits, the default and the value that counts now. */
     int option_count;
     ModOption *options;

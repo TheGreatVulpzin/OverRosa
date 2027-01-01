@@ -1,7 +1,7 @@
 /* The places of the map that is loaded (the names are in common/map_place.h).
  *
  * createlevel tells each building that it places. A name leads to the box of a building, to one of the 16 areas of its file, to a named point of it,
- * to a spawn point of the map file, or to a location, a spawn point or a prop of a record. The shops, the locations, the spawns and the placements all look
+ * to each copy of a block, or to a location, a spawn point or a prop of a record. The shops, the locations, the spawns and the placements all look
  * here, so a name has one meaning in each key, on the map of the game and on a new one.
  *
  * The records of the locations and of the spawn points are here too, because a name can lead to them. locations.h and spawn_points.h have their rules. */
@@ -83,8 +83,6 @@ const char *map_game_location(const char *name);
 /* The places of a location, and of a spawn point. */
 int map_places_of_location(MapPlaceList *list, int number);
 int map_places_of_spawn_point(MapPlaceList *list, int number);
-/* The spawn points of the map file with a kind (CitySpawn.kind). */
-int map_places_of_city(MapPlaceList *list, int kind);
 void map_places_free(MapPlaceList *list);
 
 /* Say if a place in the world is in it. */
@@ -93,7 +91,7 @@ int map_place_has(const MapPlace *place, const vec3 *pos);
 #define MAP_NO_FLOOR (-1.0f)
 float map_ground(float x, float z, float floor);
 
-/* Tell the owner about a key with no place on this map. */
-void map_places_warn(const char *mod, const char *name, const char *key, const char *result);
+/* Tell the owner about a key whose value has no place on this map. */
+void map_places_warn(const char *mod, const char *name, const char *key, const char *value, const char *result);
 
 #endif /* SR_MAP_PLACES_H */

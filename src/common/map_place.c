@@ -19,6 +19,46 @@ static int read_cell(const char *text, int *out)
     return 1;
 }
 
+static int starts_with(const char *text, const char *start)
+{
+    return strncmp(text, start, strlen(start)) == 0;
+}
+
+/* A named point of a building, an area, or the name of a section in the file of the building. */
+static int point_ok(const char *text)
+{
+    return strlen(text) < MOD_NAME_SIZE && mod_name_ok(text) && strchr(text, '.') == NULL;
+}
+
+int map_file_place(const char *path, char name[MOD_NAME_SIZE], char location[MOD_REF_SIZE])
+{
+    static const struct {
+        const char *folder, *end, *prefix;
+    } kinds[] = {{"data/building/", ".sbb", MAP_BUILDING_PREFIX}, {"data/block/", ".sbl", MAP_BLOCK_PREFIX}};
+    size_t i;
+
+    name[0] = location[0] = 0;
+    for (i = 0; i < sizeof kinds / sizeof kinds[0]; i++) {
+        const char *at = path, *found = NULL;
+        size_t length;
+
+        while ((at = strstr(at, kinds[i].folder)) != NULL)
+            found = at++;
+        if (found == NULL)
+            continue;
+        found += strlen(kinds[i].folder);
+        length = strlen(found);
+        if (length <= strlen(kinds[i].end) || length - strlen(kinds[i].end) >= MOD_NAME_SIZE)
+            return 0;
+        length -= strlen(kinds[i].end);
+        memcpy(name, found, length);
+        name[length] = 0;
+        snprintf(location, MOD_REF_SIZE, "%s%s", kinds[i].prefix, name);
+        return point_ok(name);
+    }
+    return 1;
+}
+
 int map_place_next(const char **at, MapPlaceName *place)
 {
     char one[MOD_REF_SIZE], second[MOD_REF_SIZE], *sign, *dot;
@@ -37,12 +77,20 @@ int map_place_next(const char **at, MapPlaceName *place)
         if (dot != NULL) {
             *dot = 0;
             snprintf(place->point, sizeof place->point, "%s", dot + 1);
-            if (!mod_word_ok(place->point, sizeof place->point))
+            if (!point_ok(place->point))
                 return -1;
         }
         if (!read_cell(second, &place->z))
             return -1;
         place->has_at = 1;
+    }
+    if (starts_with(one, MAP_BUILDING_PREFIX) || starts_with(one, MAP_BLOCK_PREFIX)) {
+        const char *file = strchr(one, '/') + 1;
+
+        place->file = starts_with(one, MAP_BLOCK_PREFIX) ? MAP_FILE_BLOCK : MAP_FILE_BUILDING;
+        if (strchr(file, ':') != NULL)
+            return -1;
+        memmove(one, file, strlen(file) + 1);
     }
     if (!mod_ref_ok(one) || !mod_ref_split(one, "", place->mod, place->name, sizeof place->mod))
         return -1;
@@ -50,7 +98,7 @@ int map_place_next(const char **at, MapPlaceName *place)
     dot = strchr(place->name, '.');
     if (dot != NULL) {
         *dot = 0;
-        if (place->point[0] != 0 || place->name[0] == 0 || !mod_word_ok(dot + 1, sizeof place->point))
+        if (place->point[0] != 0 || place->name[0] == 0 || !point_ok(dot + 1))
             return -1;
         snprintf(place->point, sizeof place->point, "%s", dot + 1);
     }
@@ -101,7 +149,7 @@ static int read_position(void *field, const char *name, const char *part, const 
 }
 
 const ModKey mod_part_place[3] = {
-    {"location", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(location), .read = map_location_read_key, .expected = MAP_LOCATION_EXPECTED,
+    {"location", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(location), .read = map_location_read_key, .flags = MOD_KEY_HOME, .expected = MAP_LOCATION_EXPECTED,
      .help = "A place that the map or a mod already has: a building, a point or an area of it, a location, a spawn point or a prop"},
     {"position", MOD_KEY_CUSTOM, MOD_UNIT_LENGTH, FIELD(position), .read = read_position,
      .expected = "x, z on the ground, or x, y, z", .help = "The place in the world. With a location it starts at the middle of its floor, and it turns with the building"},

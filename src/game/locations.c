@@ -125,7 +125,7 @@ void locations_level_changed(void)
         for (number = 0; number < map_location_end() && map_location(number, NULL) != place->record; number++)
             ;
         if (map_places_of_location(&place->places, number) == 0 && map_places_ready() && sr_server)
-            map_places_warn(place->mod, place->record->name, "location", "the location does nothing");
+            map_places_warn(place->mod, place->record->name, "location", place->record->place.location, "the location does nothing");
     }
 }
 

@@ -1,4 +1,4 @@
-/* Test of the chunks of a block file of version 3 (src/common/block_chunks.c) and of the block check that reads them
+/* Test of the chunks of a block file of version 1002 (src/common/block_chunks.c) and of the block check that reads them
  * (src/common/map_check.c). It needs no game file and no window. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -221,7 +221,7 @@ static void test_meta_and_framing(void)
     check("every cut of a trailer is read with no crash", 1);
 }
 
-/* A block of version 1 to 3 with 1 by 1 by 1 cells, no surface and (from version 2) no box. */
+/* A block of version 1, 2 or 1002 with 1 by 1 by 1 cells, no surface and (from version 2) no box. */
 static void make_block(Out *o, uint32_t version)
 {
     int i;
@@ -246,24 +246,24 @@ static void test_map_check(void)
     check("a block of version 2 passes", map_check_block(o.bytes, o.size) == NULL);
     u8(&o, 0xff);
     check("a block of version 2 with bytes after the boxes passes, as before", map_check_block(o.bytes, o.size) == NULL);
-    make_block(&o, 3);
-    check("a block of version 3 with no chunk passes", map_check_block(o.bytes, o.size) == NULL);
+    make_block(&o, 1002);
+    check("a block of version 1002 with no chunk passes", map_check_block(o.bytes, o.size) == NULL);
     at = begin(&o, "MESH");
     u32(&o, 1);
     part(&o, "mymod:lamp", 0, 1.0f, 0.0f, 1.0f, 0, 1.0f);
     end(&o, at);
-    check("a block of version 3 with a good part passes", map_check_block(o.bytes, o.size) == NULL);
-    make_block(&o, 3);
+    check("a block of version 1002 with a good part passes", map_check_block(o.bytes, o.size) == NULL);
+    make_block(&o, 1002);
     at = begin(&o, "MESH");
     u32(&o, 1);
     part(&o, "mymod:lamp", 0, 99.0f, 0.0f, 1.0f, 0, 1.0f);
     end(&o, at);
-    check("a block of version 3 with a bad part is a problem", map_check_block(o.bytes, o.size) != NULL);
-    make_block(&o, 3);
+    check("a block of version 1002 with a bad part is a problem", map_check_block(o.bytes, o.size) != NULL);
+    make_block(&o, 1002);
     u8(&o, 1);
-    check("a block of version 3 with a cut chunk is a problem", map_check_block(o.bytes, o.size) != NULL);
-    make_block(&o, 4);
-    check("a version 4 is refused", map_check_block(o.bytes, o.size) != NULL);
+    check("a block of version 1002 with a cut chunk is a problem", map_check_block(o.bytes, o.size) != NULL);
+    make_block(&o, 3);
+    check("a version 3 is refused", map_check_block(o.bytes, o.size) != NULL);
 }
 
 int main(void)

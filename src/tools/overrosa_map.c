@@ -145,7 +145,6 @@ static void print_row(const MapFileCity *city, const Row *row)
 
 int main(int argc, char **argv)
 {
-    static const char *const spawn_words[] = {"player", "vehicle", "item"};
     MapFileCity *city = calloc(1, sizeof *city);
     Row *rows;
     const char *problem = "file not found";
@@ -176,13 +175,6 @@ int main(int argc, char **argv)
     printf("%d buildings. The columns: the name for the key \"location\", what the game uses it for, the middle (x, z), the heading, the size with this heading,\nthe label, the parts.\n\n", city->count);
     for (i = 0; i < city->count; i++)
         print_row(city, &rows[i]);
-    if (city->chunks.spawn_count > 0)
-        printf("\n%d spawn points.\n\n", city->chunks.spawn_count);
-    for (i = 0; i < city->chunks.spawn_count; i++) {
-        const CitySpawn *s = &city->chunks.spawns[i];
-
-        printf("%-38s  %-14s  %5d, %-5d\n", s->name, spawn_words[s->kind], (int)s->pos[0], (int)s->pos[2]);
-    }
     for (i = 0; i < city->count; i++) {
         for (k = 0; k < i && rows[k].building != rows[i].building; k++)
             ;

@@ -57,12 +57,12 @@ An item: a gun, a magazine or a thing for the hands.
 | `loop.<state>` | an effect or sound name or a file name with no space, folder or extension or overrosa:name, or 2 to 8 of them with commas between them, or none |  | both | The sounds and the effects that go on while the thing is in the state. They all play together. An effect goes on by its rate |
 | `state.<name>` | off or on |  | both | Makes a state of the mod, and says if a new thing has it. action=set_state changes it |
 | `light.<name>.attach_point` | the name of a point, or three lengths: right, up, back |  | both | Where the light is: the name of a point of the thing, or a place from its center (right, up, back). With no key it is the center |
-| `light.<name>.color` | a color such as #FF8000 or 1, 0.5, 0 | 1, 1, 1 | both | The color |
 | `light.<name>.condition` | a condition such as state.siren or !state.open |  | both | The light is on only when this is true. With no key it is always on |
+| `light.<name>.color` | a color such as #FF8000 or 1, 0.5, 0 | 1, 1, 1 | both | The color |
 | `light.<name>.range` | a length from 0.1m to 4096m | 10m | both | Where the light ends |
 | `light.<name>.brightness` | a number from 0 to 4 | 1 | both | How strong it is. 1 makes a white wall next to it two times as bright in full day |
 | `light.<name>.cone_angle` | an angle from 1deg to 179deg |  | both | The width of the beam from side to side. With no key the light goes to all sides |
-| `light.<name>.direction` | three numbers x, y, z from -1 to 1 | 0, 0, -1 | both | Where the beam points: right, up, back. With no key it is the front of the thing |
+| `light.<name>.direction` | three numbers x, y, z from -1 to 1 | 0, 0, -1 | both | Where the beam points: right, up, back. With no key it is the front |
 | `light.<name>.pattern` | 1 to 32 numbers from 0 to 1 with commas between them, such as 1, 0 |  | both | How the light blinks: a part of the brightness for each step, and then it starts again |
 | `light.<name>.pattern_step` | a time from 17ms to 60s | 500ms | both | The time of one step of the pattern |
 | `light.<name>.flare_size` | a length from 0m to 64m |  | both | The size of the glow of the lamp itself, so a player sees a siren by day. With no key there is no glow |
@@ -141,12 +141,12 @@ A car, a trailer or a thing that the physics moves.
 | `loop.<state>` | an effect or sound name or a file name with no space, folder or extension or overrosa:name, or 2 to 8 of them with commas between them, or none |  | both | The sounds and the effects that go on while the thing is in the state. They all play together. An effect goes on by its rate |
 | `state.<name>` | off or on |  | both | Makes a state of the mod, and says if a new thing has it. action=set_state changes it |
 | `light.<name>.attach_point` | the name of a point, or three lengths: right, up, back |  | both | Where the light is: the name of a point of the thing, or a place from its center (right, up, back). With no key it is the center |
-| `light.<name>.color` | a color such as #FF8000 or 1, 0.5, 0 | 1, 1, 1 | both | The color |
 | `light.<name>.condition` | a condition such as state.siren or !state.open |  | both | The light is on only when this is true. With no key it is always on |
+| `light.<name>.color` | a color such as #FF8000 or 1, 0.5, 0 | 1, 1, 1 | both | The color |
 | `light.<name>.range` | a length from 0.1m to 4096m | 10m | both | Where the light ends |
 | `light.<name>.brightness` | a number from 0 to 4 | 1 | both | How strong it is. 1 makes a white wall next to it two times as bright in full day |
 | `light.<name>.cone_angle` | an angle from 1deg to 179deg |  | both | The width of the beam from side to side. With no key the light goes to all sides |
-| `light.<name>.direction` | three numbers x, y, z from -1 to 1 | 0, 0, -1 | both | Where the beam points: right, up, back. With no key it is the front of the thing |
+| `light.<name>.direction` | three numbers x, y, z from -1 to 1 | 0, 0, -1 | both | Where the beam points: right, up, back. With no key it is the front |
 | `light.<name>.pattern` | 1 to 32 numbers from 0 to 1 with commas between them, such as 1, 0 |  | both | How the light blinks: a part of the brightness for each step, and then it starts again |
 | `light.<name>.pattern_step` | a time from 17ms to 60s | 500ms | both | The time of one step of the pattern |
 | `light.<name>.flare_size` | a length from 0m to 64m |  | both | The size of the glow of the lamp itself, so a player sees a siren by day. With no key there is no glow |
@@ -191,12 +191,12 @@ A thing of the world that is no vehicle and no item: a crate, a door or a chest.
 | `loop.<state>` | an effect or sound name or a file name with no space, folder or extension or overrosa:name, or 2 to 8 of them with commas between them, or none |  | both | The sounds and the effects that go on while the thing is in the state. They all play together. An effect goes on by its rate |
 | `state.<name>` | off or on |  | both | Makes a state of the mod, and says if a new thing has it. action=set_state changes it |
 | `light.<name>.attach_point` | the name of a point, or three lengths: right, up, back |  | both | Where the light is: the name of a point of the thing, or a place from its center (right, up, back). With no key it is the center |
-| `light.<name>.color` | a color such as #FF8000 or 1, 0.5, 0 | 1, 1, 1 | both | The color |
 | `light.<name>.condition` | a condition such as state.siren or !state.open |  | both | The light is on only when this is true. With no key it is always on |
+| `light.<name>.color` | a color such as #FF8000 or 1, 0.5, 0 | 1, 1, 1 | both | The color |
 | `light.<name>.range` | a length from 0.1m to 4096m | 10m | both | Where the light ends |
 | `light.<name>.brightness` | a number from 0 to 4 | 1 | both | How strong it is. 1 makes a white wall next to it two times as bright in full day |
 | `light.<name>.cone_angle` | an angle from 1deg to 179deg |  | both | The width of the beam from side to side. With no key the light goes to all sides |
-| `light.<name>.direction` | three numbers x, y, z from -1 to 1 | 0, 0, -1 | both | Where the beam points: right, up, back. With no key it is the front of the thing |
+| `light.<name>.direction` | three numbers x, y, z from -1 to 1 | 0, 0, -1 | both | Where the beam points: right, up, back. With no key it is the front |
 | `light.<name>.pattern` | 1 to 32 numbers from 0 to 1 with commas between them, such as 1, 0 |  | both | How the light blinks: a part of the brightness for each step, and then it starts again |
 | `light.<name>.pattern_step` | a time from 17ms to 60s | 500ms | both | The time of one step of the pattern |
 | `light.<name>.flare_size` | a length from 0m to 64m |  | both | The size of the glow of the lamp itself, so a player sees a siren by day. With no key there is no glow |
@@ -495,6 +495,26 @@ A thing that stands on the map.
 | `locked` | true or false | false | server | The door, the chest or the container starts locked |
 | `respawn_time` | a time from 17ms to 1d |  | server | How long after the thing is gone a new one comes. With no key it comes back with a new round |
 | `max_count` | a whole number from 1 to 100 | 1 | server | How many of the things from this place can be in the world. Above 1 a new one also comes when a player took the last one away |
+
+## type=light
+
+A light on the map with no thing.
+
+| Key | Value | Standard | Side | What it does |
+| --- | --- | --- | --- | --- |
+| `location` | places such as overrosa:bar1@169,82, restaurant or restaurant.counter |  | both | A place that the map or a mod already has: a building, a point or an area of it, a location, a spawn point or a prop |
+| `position` | x, z on the ground, or x, y, z |  | both | The place in the world. With a location it starts at the middle of its floor, and it turns with the building |
+| `heading` | an angle from -360deg to 360deg |  | both | The direction. 0 looks to the smaller z, and 90 to the larger x |
+| `color` | a color such as #FF8000 or 1, 0.5, 0 | 1, 1, 1 | both | The color |
+| `range` | a length from 0.1m to 4096m | 10m | both | Where the light ends |
+| `brightness` | a number from 0 to 4 | 1 | both | How strong it is. 1 makes a white wall next to it two times as bright in full day |
+| `cone_angle` | an angle from 1deg to 179deg |  | both | The width of the beam from side to side. With no key the light goes to all sides |
+| `direction` | three numbers x, y, z from -1 to 1 | 0, 0, -1 | both | Where the beam points: right, up, back. With no key it is the front |
+| `pattern` | 1 to 32 numbers from 0 to 1 with commas between them, such as 1, 0 |  | both | How the light blinks: a part of the brightness for each step, and then it starts again |
+| `pattern_step` | a time from 17ms to 60s | 500ms | both | The time of one step of the pattern |
+| `flare_size` | a length from 0m to 64m |  | both | The size of the glow of the lamp itself, so a player sees a siren by day. With no key there is no glow |
+| `condition` | a condition such as hour>=18 |  | both | The light is on only when this is true. With no key it is always on |
+| `inside_only` | true or false | false | both | With true, the light does not go out of the building, the area, the block or the size of its location |
 
 ## type=team
 

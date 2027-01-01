@@ -194,7 +194,7 @@ static void find_places(MapPlaceList *list, const char *mod, const MissionRecord
 {
     map_places_free(list);
     if (names[0] != 0 && map_places_find(list, mod, names) == 0 && map_places_ready() && sr_server && strcmp(mod, MOD_GAME) != 0)
-        map_places_warn(mod, r->name, key, result);
+        map_places_warn(mod, r->name, key, names, result);
 }
 
 static void read_kind(Kind *k, const MissionRecord *r, const char *mod)

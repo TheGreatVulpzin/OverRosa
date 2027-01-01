@@ -17,6 +17,17 @@ This file is for the people who take the host module of OverRosa into a server (
 
 ## Changes
 
+### Records in the map files, and lights of a map (2026-12-31)
+
+- A break: the map files with chunks have new versions. The city is 1006 (it was 7), the building is 1010 (it was 11) and the block is 1002 (it was 3). The numbers 7 and 11 are formats of newer versions of Sub Rosa.
+- A break: the chunks `PLCE` and `SPWN` of the city are gone, with `CityPlace`, `CitySpawn` and the functions `city_chunks_spawn*`. The new chunk `RECS` has a text with the records of the mods, in all three kinds of files (`chunk_records`, `map_file_records`).
+- A break: `CONTENT_MAP_TRAILER_BYTES` (512 KB) takes the place of `CONTENT_BLOCK_TRAILER_BYTES` and `CONTENT_CITY_TRAILER_BYTES`. `CONTENT_CITY_PLACES` and `CONTENT_CITY_SPAWNS` are gone.
+- New type `type=light` (`mod_type_light`, `LightRecord` in `map_records.h`). Only a client uses it.
+- The host reads the text of each map file at the scan (`HostMod.maps`) and resolves it with the files of the mods. `ModSource` has `text` and `length` for a source with no file on the disk. A host that fills `ModSource` by hand sets them to zero.
+- A mod whose map file has records needs API 4.
+- The game server copies `src/game/map_blocks.c`. `map_places_warn` has a new argument, the value of the key. `map_places_of_city` is gone.
+- The host needs `map_check.c`, `map_place.c` and the chunk readers in its build, as before.
+
 ### The keys of the mods (2026-12-31)
 
 - New type `type=input` (`input_records.c`, `key_codes.c`, two new files that the host needs) and the new kind of name `MOD_TARGET_INPUT`.

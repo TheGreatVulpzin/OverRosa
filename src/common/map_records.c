@@ -1,4 +1,4 @@
-/* The keys of a location, a spawn point and a placement. See map_records.h. */
+/* The keys of a location, a spawn point, a placement and a light. See map_records.h. */
 #include "map_records.h"
 
 #include <math.h>
@@ -60,10 +60,18 @@ static const ModKey placement_keys[] = {
     {"max_count", MOD_KEY_WHOLE, MOD_UNIT_NONE, FIELD(max_count), .min = 1, .max = PLACEMENT_COPIES_MAX, .standard = "1", .flags = MOD_KEY_SERVER,
      .help = "How many of the things from this place can be in the world. Above 1 a new one also comes when a player took the last one away"},
 };
+
+#undef FIELD
+#define FIELD(f) offsetof(LightRecord, f), sizeof(((LightRecord *)0)->f)
+static const ModKey light_keys[] = {
+    {"inside_only", MOD_KEY_BOOL, MOD_UNIT_NONE, FIELD(inside_only), .standard = "false",
+     .help = "With true, the light does not go out of the building, the area, the block or the size of its location"},
+};
 #undef FIELD
 
 static const ModKeyGroup location_groups[] = {MOD_PART(mod_part_place, LocationRecord, place), MOD_OWN(location_keys), MOD_PART(mod_part_loop_effect, LocationRecord, loops)};
 static const ModKeyGroup spawn_point_groups[] = {MOD_PART(mod_part_place, SpawnPointRecord, place), MOD_OWN(spawn_point_keys)};
+static const ModKeyGroup light_groups[] = {MOD_PART(mod_part_place, LightRecord, place), MOD_PART(mod_part_light, LightRecord, light), MOD_OWN(light_keys)};
 static const ModKeyGroup placement_groups[] = {MOD_PART(mod_part_place, PlacementRecord, place), MOD_OWN(placement_keys)};
 
 /* The rules of a location with a building. A building stands on the cells of the map. */
@@ -132,6 +140,20 @@ static int finish_placement(void *data, const ModSeen *seen, char *why, size_t w
     return 1;
 }
 
+static int finish_light(void *data, const ModSeen *seen, char *why, size_t why_size)
+{
+    const LightRecord *r = data;
+
+    (void)seen;
+    if (mod_place_problem(&r->place, why, why_size) || !mod_light_check(&r->light, why, why_size))
+        return 0;
+    if (r->inside_only && r->place.location[0] == 0) {
+        snprintf(why, why_size, "inside_only: requires location");
+        return 0;
+    }
+    return 1;
+}
+
 const ModType mod_type_location = {
     .name = "location", .record_size = sizeof(LocationRecord), .max_sections = LOCATION_MAX, .max_records = LOCATION_MAX, .first_number = LOCATION_FIRST, .game = MOD_TARGET_LOCATION,
     .game_count = GAME_LOCATIONS, .groups = location_groups, .group_count = MOD_COUNT(location_groups), .finish = finish_location, .client_key = "building loop.",
@@ -146,4 +168,8 @@ const ModType mod_type_placement = {
     .name = "placement", .record_size = sizeof(PlacementRecord), .max_sections = PLACEMENT_MAX, .max_records = PLACEMENT_MAX, .first_number = 0,
     .groups = placement_groups, .group_count = MOD_COUNT(placement_groups), .finish = finish_placement, .server_only = 1,
     .help = "A thing that stands on the map",
+};
+const ModType mod_type_light = {
+    .name = "light", .record_size = sizeof(LightRecord), .max_sections = LIGHT_MAX, .max_records = LIGHT_MAX, .first_number = 0,
+    .groups = light_groups, .group_count = MOD_COUNT(light_groups), .finish = finish_light, .help = "A light on the map with no thing",
 };

@@ -58,27 +58,37 @@ static int read_pattern(void *field, const char *name, const char *part, const c
 
 #define CONDITION_EXPECTED "a condition such as state.siren or !state.open"
 
+/* The keys of a light. A light of a thing has them as light.<name>.<key>, and type=light has them with no start. */
+#define LIGHT_ROWS(START, LIST) \
+    {START "color", MOD_KEY_COLOR, MOD_UNIT_NONE, LIGHT(color), .standard = "1, 1, 1", .list = LIST, .help = "The color"}, \
+    {START "range", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, LIGHT(range), .min = 0.1, .max = 4096, .standard = "10m", .list = LIST, .help = "Where the light ends"}, \
+    {START "brightness", MOD_KEY_NUMBER, MOD_UNIT_NONE, LIGHT(brightness), .min = 0, .max = 4, .standard = "1", .list = LIST, \
+     .help = "How strong it is. 1 makes a white wall next to it two times as bright in full day"}, \
+    {START "cone_angle", MOD_KEY_NUMBER, MOD_UNIT_ANGLE, LIGHT(cone_angle), .min = 1, .max = 179, .list = LIST, \
+     .help = "The width of the beam from side to side. With no key the light goes to all sides"}, \
+    {START "direction", MOD_KEY_VEC3, MOD_UNIT_NONE, LIGHT(direction), .min = -1, .max = 1, .standard = "0, 0, -1", .list = LIST, \
+     .help = "Where the beam points: right, up, back. With no key it is the front"}, \
+    {START "pattern", MOD_KEY_CUSTOM, MOD_UNIT_NONE, LIGHT(pattern), .read = read_pattern, .expected = "1 to 32 numbers from 0 to 1 with commas between them, such as 1, 0", .list = LIST, \
+     .help = "How the light blinks: a part of the brightness for each step, and then it starts again"}, \
+    {START "pattern_step", MOD_KEY_TIME, MOD_UNIT_TIME, LIGHT(pattern_step), .min = 1, .max = 60 * 60, .standard = "500ms", .list = LIST, \
+     .help = "The time of one step of the pattern"}, \
+    {START "flare_size", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, LIGHT(flare_size), .min = 0, .max = 64, .list = LIST, \
+     .help = "The size of the glow of the lamp itself, so a player sees a siren by day. With no key there is no glow"},
+
+const ModKey mod_part_light[9] = {
+    LIGHT_ROWS("", NULL)
+    {"condition", MOD_KEY_CUSTOM, MOD_UNIT_NONE, LIGHT(condition), .read = condition_read_key, .expected = "a condition such as hour>=18",
+     .help = "The light is on only when this is true. With no key it is always on"},
+};
+
 const ModKey mod_part_states[18] = {
     {"state.<name>", MOD_KEY_CHOICE, MOD_UNIT_NONE, STATE(on), .words = on_words, .list = &states,
      .help = "Makes a state of the mod, and says if a new thing has it. action=set_state changes it"},
     {"light.<name>.attach_point", MOD_KEY_CUSTOM, MOD_UNIT_LENGTH, LIGHT(attach_point), .read = look_place_read, .expected = LOOK_PLACE_EXPECTED, .list = &lights,
      .help = "Where the light is: the name of a point of the thing, or a place from its center (right, up, back). With no key it is the center"},
-    {"light.<name>.color", MOD_KEY_COLOR, MOD_UNIT_NONE, LIGHT(color), .standard = "1, 1, 1", .list = &lights, .help = "The color"},
     {"light.<name>.condition", MOD_KEY_CUSTOM, MOD_UNIT_NONE, LIGHT(condition), .read = condition_read_key, .expected = CONDITION_EXPECTED, .list = &lights,
      .help = "The light is on only when this is true. With no key it is always on"},
-    {"light.<name>.range", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, LIGHT(range), .min = 0.1, .max = 4096, .standard = "10m", .list = &lights, .help = "Where the light ends"},
-    {"light.<name>.brightness", MOD_KEY_NUMBER, MOD_UNIT_NONE, LIGHT(brightness), .min = 0, .max = 4, .standard = "1", .list = &lights,
-     .help = "How strong it is. 1 makes a white wall next to it two times as bright in full day"},
-    {"light.<name>.cone_angle", MOD_KEY_NUMBER, MOD_UNIT_ANGLE, LIGHT(cone_angle), .min = 1, .max = 179, .list = &lights,
-     .help = "The width of the beam from side to side. With no key the light goes to all sides"},
-    {"light.<name>.direction", MOD_KEY_VEC3, MOD_UNIT_NONE, LIGHT(direction), .min = -1, .max = 1, .standard = "0, 0, -1", .list = &lights,
-     .help = "Where the beam points: right, up, back. With no key it is the front of the thing"},
-    {"light.<name>.pattern", MOD_KEY_CUSTOM, MOD_UNIT_NONE, LIGHT(pattern), .read = read_pattern, .expected = "1 to 32 numbers from 0 to 1 with commas between them, such as 1, 0", .list = &lights,
-     .help = "How the light blinks: a part of the brightness for each step, and then it starts again"},
-    {"light.<name>.pattern_step", MOD_KEY_TIME, MOD_UNIT_TIME, LIGHT(pattern_step), .min = 1, .max = 60 * 60, .standard = "500ms", .list = &lights,
-     .help = "The time of one step of the pattern"},
-    {"light.<name>.flare_size", MOD_KEY_NUMBER, MOD_UNIT_LENGTH, LIGHT(flare_size), .min = 0, .max = 64, .list = &lights,
-     .help = "The size of the glow of the lamp itself, so a player sees a siren by day. With no key there is no glow"},
+    LIGHT_ROWS("light.<name>.", &lights)
     {"part.<name>.model", MOD_KEY_FILE, MOD_UNIT_NONE, PART(model), .target = MOD_TARGET_MODEL, .list = &parts, .help = "The model"},
     {"part.<name>.texture", MOD_KEY_FILE, MOD_UNIT_NONE, PART(texture), .target = MOD_TARGET_TEXTURE, .list = &parts,
      .help = "The picture of the model. With no key it is the one of the thing"},
@@ -136,7 +146,7 @@ static int state_known(const ModStates *all, unsigned game_states, const char *n
     return number < ENTITY_STATE_COUNT ? (game_states & STATE_BIT(number)) != 0 : mod_states_find(all, number) >= 0;
 }
 
-/* A light and a part have no user, so a condition can ask for the states of the thing and for the time only. */
+/* A light and a part have no user, so a condition can ask for the states of the thing and for the time only. "all" is NULL for a light of the map. */
 static int condition_good(const ModStates *all, unsigned game_states, const char *key, const char *text, char *why, size_t why_size)
 {
     Condition condition;
@@ -147,7 +157,7 @@ static int condition_good(const ModStates *all, unsigned game_states, const char
     for (i = 0; i < condition.count; i++) {
         const ConditionTerm *term = &condition.terms[i];
 
-        if (term->value == CONDITION_STATE && term->who == CONDITION_SELF) {
+        if (all != NULL && term->value == CONDITION_STATE && term->who == CONDITION_SELF) {
             if (state_known(all, game_states, condition.names + term->name))
                 continue;
             state_unknown(all, game_states, key, condition.names + term->name, why, why_size);
@@ -155,7 +165,7 @@ static int condition_good(const ModStates *all, unsigned game_states, const char
         }
         if ((term->value == CONDITION_HOUR || term->value == CONDITION_ROUND_TIME) && term->who == CONDITION_USER)
             continue;
-        message_value(why, why_size, key, text, "a condition with state.<name>, hour or round_time");
+        message_value(why, why_size, key, text, all != NULL ? "a condition with state.<name>, hour or round_time" : "a condition with hour or round_time");
         return 0;
     }
     return 1;
@@ -194,6 +204,17 @@ static int light_good(const ModStates *all, const ModLight *l, const EntityLook 
         return 0;
     if (l->cone_angle > 0.0f && is_zero(l->direction)) {
         snprintf(why, why_size, "light.%s.direction: invalid value \"0, 0, 0\", expected a direction such as 0, 0, -1", l->name);
+        return 0;
+    }
+    return 1;
+}
+
+int mod_light_check(const ModLight *l, char *why, size_t why_size)
+{
+    if (!condition_good(NULL, 0, "condition", l->condition, why, why_size))
+        return 0;
+    if (l->cone_angle > 0.0f && is_zero(l->direction)) {
+        snprintf(why, why_size, "direction: invalid value \"0, 0, 0\", expected a direction such as 0, -1, 0");
         return 0;
     }
     return 1;

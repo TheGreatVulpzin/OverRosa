@@ -1,4 +1,4 @@
-/* The chunks of a block file of version 3 (slice S5b, step 3 of docs/modular.md): the parts of a block that are models of the
+/* The chunks of a block file of version 1002 (slice S5b, step 3 of docs/modular.md): the parts of a block that are models of the
  * registry, and the meta pairs. The layout is in docs/modular.md. The code works on memory only and needs no game file. */
 #ifndef SR_BLOCK_CHUNKS_H
 #define SR_BLOCK_CHUNKS_H
@@ -10,14 +10,14 @@
 #include "chunk_file.h"
 #include "content_limits.h"
 
-#define BLOCK_FILE_VERSION_CHUNKS 3
+#define BLOCK_FILE_VERSION_CHUNKS (MAP_CHUNKS_VERSION + 2)
 #define BLOCK_MESH_PARTS_MAX CONTENT_BLOCK_PARTS
 #define BLOCK_MESH_POSITION_RANGE 16.0f
 #define BLOCK_MESH_SCALE_MAX 16.0f
 #define BLOCK_MESH_SLOTS 16
 #define BLOCK_CHUNK_ISSUES 4
 /* The most bytes of the trailer after the boxes. The game reads the file in one buffer of a fixed size. */
-#define BLOCK_TRAILER_MAX CONTENT_BLOCK_TRAILER_BYTES
+#define BLOCK_TRAILER_MAX CONTENT_MAP_TRAILER_BYTES
 
 /* A part of a block: a model of the registry, drawn with one texture slot of the block. The mesh of a block is shared by the
  * server and the client and knows texture slots only, so a part cannot name a texture. A texture of a mod comes in through the
@@ -41,7 +41,7 @@ typedef struct BlockChunks {
     char issues[BLOCK_CHUNK_ISSUES][96];
 } BlockChunks;
 
-/* Read the trailer that follows the boxes of a file of version 3. A framing error refuses the whole trailer. A bad value refuses
+/* Read the trailer that follows the boxes of a file of version 1002. A framing error refuses the whole trailer. A bad value refuses
  * that chunk only. Every refusal is an issue. Return the number of issues. */
 int block_chunks_read(const uint8_t *trailer, size_t size, BlockChunks *out);
 

@@ -633,8 +633,6 @@ void effects_draw(void)
     int count;
 
     world_lock_enter(WORLD_LOCK_FX);
-    effect_light_collect();
-    effect_light_draw();
     count = collect();
     if (count > 0) {
         glEnable(GL_BLEND);

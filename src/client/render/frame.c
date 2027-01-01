@@ -8,6 +8,7 @@
 #include "gl_slots.h"
 #include "render/atmosphere.h"
 #include "render/debug_draw.h"
+#include "render/effect_light.h"
 #include "render/effect_play.h"
 #include "render/frame_list.h"
 #include "render/landscape_draw.h"
@@ -646,6 +647,8 @@ static void render_frame_body(void)
             bind_framebuffer(0);
         return;
     }
+    frame_view();
+    effect_light_prepare(options->framebuffer, !sr_data_debug.display);
     frame_log_gpu_stage(GPU_STAGE_OPAQUE);
     frame_log_cpu_stage(CPU_STAGE_COLOR);
     draw_color(options);

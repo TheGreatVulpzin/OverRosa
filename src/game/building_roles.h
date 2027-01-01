@@ -1,4 +1,4 @@
-/* The role of each building of the city: the label, the title and the named points that a building file of version 11 gives
+/* The role of each building of the city: the label, the title and the named points that a building file of version 1010 gives
  * (slice S5b of docs/modular.md). The table lives apart from the city record, so the record keeps the layout of the original
  * game. A building with no role has the default of its kind. */
 #ifndef SR_BUILDING_ROLES_H

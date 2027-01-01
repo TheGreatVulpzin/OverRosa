@@ -63,6 +63,7 @@ jobs:
           python -I tools/test_model_split.py
           python -I tools/test_mesh_simplify.py
           python -I tools/test_dds_encode.py
+          python -I tools/test_map_records.py
       - name: Tests of the tools for the base, the gate and the packs
         run: |
           python -I tools/test_export_base_patches.py

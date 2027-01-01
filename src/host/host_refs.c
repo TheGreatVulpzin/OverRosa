@@ -12,6 +12,7 @@
 #include "mod_message.h"
 #include "mod_parts.h"
 #include "item_records.h"
+#include "map_records.h"
 #include "mod_states.h"
 #include "prop_records.h"
 #include "shop_records.h"
@@ -74,11 +75,13 @@ static int file_name(char out[OFFER_PATH_SIZE], const char *path, const char *fo
     return 0;
 }
 
-/* Look for the file <folder>/<name> with one of the extensions in the mod of the section. */
+/* Look for the file <folder>/<name> with one of the extensions in the mod of the section. The buildings of all the mods are in one list, so a building
+ * with no mod in its name can come from each of them. */
 static void check_file(const Check *check, const char *key, const char *kind, const char *folder, const char *name, const char *const *extensions, int count)
 {
     char owner[MOD_REF_SIZE], plain[MOD_REF_SIZE], path[OFFER_PATH_SIZE], expected[OFFER_PATH_SIZE + 16], wanted[OFFER_PATH_SIZE], file[OFFER_PATH_SIZE];
     MessageMatch match;
+    const int any_mod = host_stricmp(extensions[0], ".sbb") == 0 && strchr(name, ':') == NULL;
     int m, f, used;
 
     if (name[0] == 0 || !mod_ref_split(name, check->mod, owner, plain, sizeof owner))
@@ -92,7 +95,7 @@ static void check_file(const Check *check, const char *key, const char *kind, co
     for (m = 0; m < check->catalog->mod_count; m++) {
         const HostMod *mod = &check->catalog->mods[m];
 
-        if (host_stricmp(mod->id, owner) != 0)
+        if (!any_mod && host_stricmp(mod->id, owner) != 0)
             continue;
         for (f = 0; f < mod->file_count; f++) {
             if (!file_name(file, mod->files[f].path, folder, extensions, count))
@@ -483,22 +486,25 @@ static void check_chain(const Check *check, const ModTable *table, int place)
     warn(check->catalog, text);
 }
 
-/* The author must know about a light that flashes too fast for some players. The light stays as it is. */
+/* The author must know about a light that flashes too fast for some players. The light stays as it is. A light of the map has no name. */
+static void check_light(const Check *check, const ModLight *light)
+{
+    const float flashes = mod_light_flashes(light);
+    char text[HOST_ISSUE_SIZE];
+
+    if (flashes <= LIGHT_FLASHES_SAFE)
+        return;
+    snprintf(text, sizeof text, "%s: [%s] %s%s%spattern: %.3g flashes per second, more than %g can cause seizures", check->mod, check->section,
+             light->name[0] != 0 ? "light." : "", light->name, light->name[0] != 0 ? "." : "", flashes, LIGHT_FLASHES_SAFE);
+    warn(check->catalog, text);
+}
+
 static void check_flashes(const Check *check, const ModStates *states)
 {
-    char text[HOST_ISSUE_SIZE];
     int i;
 
-    for (i = 0; i < states->light_count; i++) {
-        const ModLight *light = &states->lights[i];
-        const float flashes = mod_light_flashes(light);
-
-        if (flashes <= LIGHT_FLASHES_SAFE)
-            continue;
-        snprintf(text, sizeof text, "%s: [%s] light.%s.pattern: %.3g flashes per second, more than %g can cause seizures", check->mod, check->section, light->name, flashes,
-                 LIGHT_FLASHES_SAFE);
-        warn(check->catalog, text);
-    }
+    for (i = 0; i < states->light_count; i++)
+        check_light(check, &states->lights[i]);
 }
 
 /* Read the records of one type of all the mods. */
@@ -536,6 +542,8 @@ void host_refs_check(HostCatalog *catalog)
             for (k = 0; k < MOD_COUNT(kinds); k++)
                 if (table_of(&check, kinds[k]) == &check.tables[t])
                     check_flashes(&check, states_of(kinds[k], check.section));
+            if (check.tables[t].type == &mod_type_light)
+                check_light(&check, &((const LightRecord *)(const void *)check.section)->light);
             if (check.tables[t].type == &mod_type_shop)
                 check_shop(&check, (const ShopRecord *)(const void *)check.section);
             if (check.tables[t].type == &mod_type_action)

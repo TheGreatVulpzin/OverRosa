@@ -198,12 +198,13 @@ New keys: `format`, `description`, `author`, `license`, `homepage`, `tags`, `req
 
 ### The map
 
-The record names a thing of the map by its file and place, for example `overrosa:gunshop@147,261`. These names do not repeat in the base map (39 buildings, 54 crossings, 84 streets).
+A record of a mod and a record in the file of a map, a building or a block have the same keys (S5b of `modular.md`). The record names a thing of the map by its file and place, for example `overrosa:gunshop@147,261`. These names do not repeat in the base map (39 buildings, 54 crossings, 84 streets).
 
 | Type | Contents | Vanilla |
 | --- | --- | --- |
 | `street`, `crossing`, `tiles` | Roads, lights and the ground pieces | No |
 | `placement` | Built, but not the npc. A parked car, a prop, an item, an npc (`entity=`) | By the object |
+| `light` | Built. A light with no thing | No |
 | `spawn_point` | Built, but not the team. A named place for a player, a team, a vehicle, an item or a script | Yes |
 | `location` | Built, but not the `fluid`. A place with a name. Its rules: a status, no weapons, `enter_effect`, `enter_action`, `leave_effect`, `leave_action`. Its building: a new one, another one in the same place, or none | Yes, but not with a building |
 | `traffic` | The number of cars and the weight of each type | Yes |
@@ -536,7 +537,7 @@ All of them are OverRosa packets. The vanilla packets do not change. Each layout
 The owner wants a map with hills, ramps and buildings at different heights. The format is ready for it from the first day:
 
 - A position with two numbers is on the ground (`position=x, z`), and with `location` it is on the floor of that place. So a thing of today stands on a hill later. Three numbers are an exact height.
-- `PLCE` and `SPWN` of the city file need the same choice before a tool writes the first file.
+- The records in a map file have the same keys, so the rule is the same there.
 - A building and a crossing have a height above the ground. The engine accepts only 0 until the work is done, and it says so. It never ignores the value.
 - Scripts ask `map.ground(x, z)`. No script writes 24.
 

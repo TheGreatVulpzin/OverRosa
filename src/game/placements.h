@@ -1,4 +1,4 @@
-/* The things that stand on the map: the ones of the map file (PLCE) and the placements of the mods (type=placement, common/map_records.h).
+/* The things that stand on the map: the placements of the map files and of the mods (type=placement, common/map_records.h).
  *
  * Only the server and the local game make them. A new round puts one at each place. With respawn_time a new one comes after the old one is gone. */
 #ifndef SR_PLACEMENTS_H

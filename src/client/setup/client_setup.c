@@ -28,6 +28,7 @@
 #include "textures/small_models.h"
 #include "render/sprites.h"
 #include "render/effect_play.h"
+#include "render/map_lights.h"
 #include "render/thing_looks.h"
 #include "items.h"
 #include "setup/action_view.h"
@@ -314,6 +315,7 @@ void __cdecl setupclient(void)
     placements_reload();
     sound_loops_reload();
     thing_looks_reload();
+    map_lights_reload();
     /* A server with mods can ask for those sounds and pictures by a game packet (slice S2). */
     game_packets_install();
 }

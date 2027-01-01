@@ -715,36 +715,36 @@ static void test_overrides(void)
  * other file. The building files are 0 by 0 cells, so each one is the header, the counts and the 16 areas, with no chunk. */
 static void test_mod_api(void)
 {
-    static const unsigned char version_11[4] = {11, 0, 0, 0};
+    static const unsigned char version_1010[4] = {0xf2, 3, 0, 0};
     static const unsigned char version_10[4] = {10, 0, 0, 0};
-    static const unsigned char version_7[4] = {7, 0, 0, 0};
-    static const unsigned char version_3[4] = {3, 0, 0, 0};
+    static const unsigned char version_1006[4] = {0xee, 3, 0, 0};
+    static const unsigned char version_1002[4] = {0xea, 3, 0, 0};
     HostCatalog catalog;
     OfferLimits limits = offer_default_limits();
     int count;
 
     disk_clear();
     ini("chunks", "required=true\n");
-    disk_file("mods/chunks/data/building/shop.sbb", version_11, 4, 472);
+    disk_file("mods/chunks/data/building/shop.sbb", version_1010, 4, 472);
     ini("plain", "required=true\n");
     disk_file("mods/plain/data/building/shop.sbb", version_10, 4, 472);
     count = host_catalog_scan_deep(&catalog, &fake_fs, "mods", &limits, 1, NULL);
     check("mod api: both mods stay", count == 2 && strcmp(catalog.mods[0].id, "chunks") == 0 &&
                                          strcmp(catalog.mods[1].id, "plain") == 0);
-    check("mod api: a building of version 11 needs 2", count == 2 && catalog.mods[0].min_api == 2 && catalog.mods[1].min_api == 1);
+    check("mod api: a building of version 1010 needs 2", count == 2 && catalog.mods[0].min_api == 2 && catalog.mods[1].min_api == 1);
     check("mod api: the file of the mod is kept", count == 2 && catalog.mods[0].file_count == 1);
     host_catalog_free(&catalog);
 
     disk_clear();
     ini("block", "required=true\n");
-    disk_file("mods/block/data/block/a.sbl", version_3, 4, 472);
+    disk_file("mods/block/data/block/a.sbl", version_1002, 4, 472);
     ini("city", "required=true\n");
-    disk_file("mods/city/data/city.sbc", version_7, 4, 472);
+    disk_file("mods/city/data/city.sbc", version_1006, 4, 472);
     ini("records", "required=true\n");
     disk_text("mods/records/content/a.ini", "[knife]\ntype=item\nmass=1\nsize=1,1,1\n");
     count = host_catalog_scan(&catalog, &fake_fs, "mods", &limits, NULL, 0);
-    check("mod api: a block of version 3 needs 2", count == 3 && catalog.mods[0].min_api == 2);
-    check("mod api: a city of version 7 needs 2", count == 3 && catalog.mods[1].min_api == 2);
+    check("mod api: a block of version 1002 needs 2", count == 3 && catalog.mods[0].min_api == 2);
+    check("mod api: a city of version 1006 needs 2", count == 3 && catalog.mods[1].min_api == 2);
     check("mod api: a file of records needs 4", count == 3 && catalog.mods[2].min_api == 4);
     host_catalog_free(&catalog);
 }

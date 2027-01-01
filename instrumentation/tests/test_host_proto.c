@@ -800,11 +800,11 @@ static OfferStatus offer_for(const char *request_text, Offer *offer, char *reaso
     return status;
 }
 
-/* A mod needs API 2 (a building of version 11) or API 4 (a file of records). An older client gets a clear reason, a newer
+/* A mod needs API 2 (a building of version 1010) or API 4 (a file of records). An older client gets a clear reason, a newer
  * one gets the offer. The offer says the highest API of its mods. */
 static void test_api_gate(void)
 {
-    static const unsigned char version_11[4] = {11, 0, 0, 0};
+    static const unsigned char version_1010[4] = {0xf2, 3, 0, 0};
     static const char *const requests[] = {
         "{\"api\":1,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000},\"kinds\":{\"map\":[\"sbb\"]},\"maps\":true}",
         "{\"api\":2,\"limits\":{\"file\":1000000,\"mod\":1000000,\"total\":1000000},\"kinds\":{\"map\":[\"sbb\"]},\"maps\":true}",
@@ -815,7 +815,7 @@ static void test_api_gate(void)
 
     disk_clear();
     disk_text("mods/chunky/mod.ini", "id=chunky\nname=Chunky\nversion=1.0\nformat=2\nrequired=true\n");
-    disk_file("mods/chunky/data/building/shop.sbb", version_11, 4, 472);
+    disk_file("mods/chunky/data/building/shop.sbb", version_1010, 4, 472);
     status = offer_for(requests[0], &offer, reason);
     check("api gate: a client of API 1 is told to update", status == OFFER_STATUS_INCOMPATIBLE && strstr(reason, "API 2") != NULL);
     offer_free(&offer);

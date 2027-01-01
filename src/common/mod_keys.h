@@ -64,6 +64,7 @@ typedef enum ModUnit { MOD_UNIT_NONE, MOD_UNIT_TIME, MOD_UNIT_SPEED, MOD_UNIT_LE
 #define MOD_KEY_FIXED 128u /* a key that a MOD_KEY_CHANGE cannot name: the whole type has one value of it */
 #define MOD_KEY_OPEN 256u  /* MOD_KEY_CHANGE: the key that it changes has no limits of play. Only mod_key_open sets it */
 #define MOD_KEY_WEIGHT 512u /* MOD_KEY_NAMES: a name can have its weight, such as name*3 (mod_name_weight) */
+#define MOD_KEY_HOME 2048u   /* where the thing stands. In the file of a building or a block, a section with no such key gets the place of that file */
 #define MOD_KEY_RECORD 1024u /* MOD_KEY_FILE: the name can be the one of a record of the target too. The record wins over a file with the same name */
 
 typedef struct ModRange {

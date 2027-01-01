@@ -1,4 +1,4 @@
-/* Test of the chunks of a city file of version 7 (src/common/city_chunks.c), of the key reader of the chunk file and of the
+/* Test of the chunks of a city file of version 1006 (src/common/city_chunks.c), of the key reader of the chunk file and of the
  * city check that reads them (src/common/map_check.c). It needs no game file and no window. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -100,26 +100,6 @@ static void role(Out *o, uint32_t building, uint32_t kind, uint32_t rows, const 
     name(o, label);
     text(o, title);
     end(o, at);
-}
-
-static void place(Out *o, const char *key, float x, float y, float z, float heading, uint32_t state)
-{
-    name(o, key);
-    f32(o, x);
-    f32(o, y);
-    f32(o, z);
-    f32(o, heading);
-    u32(o, state);
-}
-
-static void spawn(Out *o, const char *label, unsigned kind, float x, float y, float z, float heading)
-{
-    name(o, label);
-    u8(o, kind);
-    f32(o, x);
-    f32(o, y);
-    f32(o, z);
-    f32(o, heading);
 }
 
 static void test_key(void)
@@ -239,104 +219,6 @@ static void test_roles(void)
     }
 }
 
-static void test_places_and_spawns(void)
-{
-    Out o = {0};
-    size_t at;
-    int i;
-
-    out_init(&o);
-    at = begin(&o, "PLCE");
-    u32(&o, 2);
-    place(&o, "crate", 100.0f, 6.0f, 200.0f, 1.5f, 0);
-    place(&o, "mymod:barrel", 0.0f, 0.0f, 2048.0f, -3.0f, 7);
-    end(&o, at);
-    at = begin(&o, "SPWN");
-    u32(&o, 3);
-    spawn(&o, "start", 0, 10.0f, 6.0f, 20.0f, 0.0f);
-    spawn(&o, "start", 0, 11.0f, 6.0f, 20.0f, 0.0f);
-    spawn(&o, "taxi", 1, 50.0f, 6.0f, 60.0f, 3.14f);
-    end(&o, at);
-    check("good places and spawns", city_chunks_read(o.bytes, o.size, 0, chunks) == 0 && chunks->place_count == 2 &&
-                                        strcmp(chunks->places[1].key, "mymod:barrel") == 0 && chunks->places[1].state == 7 &&
-                                        chunks->spawn_count == 3 && chunks->spawns[2].kind == 1);
-    check("spawn points by name", city_chunks_spawn_count(chunks, "start") == 2 && city_chunks_spawn_count(chunks, "none") == 0 &&
-                                      city_chunks_spawn(chunks, "start", 1)->pos[0] == 11.0f &&
-                                      city_chunks_spawn(chunks, "start", 2) == NULL && city_chunks_spawn(chunks, "taxi", 0)->kind == 1);
-
-    out_init(&o);
-    at = begin(&o, "PLCE");
-    u32(&o, 1);
-    place(&o, "crate", 2049.0f, 0.0f, 0.0f, 0.0f, 0);
-    end(&o, at);
-    check("a place outside the map is refused", city_chunks_read(o.bytes, o.size, 0, chunks) == 1 && chunks->place_count == 0);
-    out_init(&o);
-    at = begin(&o, "PLCE");
-    u32(&o, 1);
-    place(&o, "crate", -1.0f, 0.0f, 0.0f, 0.0f, 0);
-    end(&o, at);
-    check("a negative place is refused", city_chunks_read(o.bytes, o.size, 0, chunks) == 1);
-    out_init(&o);
-    at = begin(&o, "PLCE");
-    u32(&o, 1);
-    place(&o, "crate", 1.0f, 0.0f, 0.0f, 101.0f, 0);
-    end(&o, at);
-    check("a turn above 100 is refused", city_chunks_read(o.bytes, o.size, 0, chunks) == 1);
-    out_init(&o);
-    at = begin(&o, "PLCE");
-    u32(&o, 1);
-    name(&o, "crate");
-    u32(&o, 0x7fc00000u);
-    f32(&o, 0.0f);
-    f32(&o, 0.0f);
-    f32(&o, 0.0f);
-    u32(&o, 0);
-    end(&o, at);
-    check("a place that is not a number is refused", city_chunks_read(o.bytes, o.size, 0, chunks) == 1);
-    out_init(&o);
-    at = begin(&o, "PLCE");
-    u32(&o, 1);
-    place(&o, "Bad Key", 1.0f, 0.0f, 0.0f, 0.0f, 0);
-    end(&o, at);
-    check("a bad key is refused", city_chunks_read(o.bytes, o.size, 0, chunks) == 1);
-    out_init(&o);
-    at = begin(&o, "PLCE");
-    u32(&o, CITY_PLACES_MAX + 1);
-    end(&o, at);
-    check("more than 1024 objects is refused", city_chunks_read(o.bytes, o.size, 0, chunks) == 1);
-    out_init(&o);
-    at = begin(&o, "PLCE");
-    u32(&o, CITY_PLACES_MAX);
-    for (i = 0; i < CITY_PLACES_MAX; i++)
-        place(&o, "crate", (float)i, 0.0f, 0.0f, 0.0f, 0);
-    end(&o, at);
-    check("1024 objects pass", city_chunks_read(o.bytes, o.size, 0, chunks) == 0 && chunks->place_count == CITY_PLACES_MAX);
-
-    out_init(&o);
-    at = begin(&o, "SPWN");
-    u32(&o, 1);
-    spawn(&o, "x", 3, 1.0f, 0.0f, 0.0f, 0.0f);
-    end(&o, at);
-    check("a spawn kind above 2 is refused", city_chunks_read(o.bytes, o.size, 0, chunks) == 1 && chunks->spawn_count == 0);
-    out_init(&o);
-    at = begin(&o, "SPWN");
-    u32(&o, 1);
-    spawn(&o, "", 0, 1.0f, 0.0f, 0.0f, 0.0f);
-    end(&o, at);
-    check("a spawn with no name is refused", city_chunks_read(o.bytes, o.size, 0, chunks) == 1);
-    out_init(&o);
-    at = begin(&o, "SPWN");
-    u32(&o, 1);
-    spawn(&o, "x", 0, 1.0f, 3000.0f, 0.0f, 0.0f);
-    end(&o, at);
-    check("a spawn outside the map is refused", city_chunks_read(o.bytes, o.size, 0, chunks) == 1);
-    out_init(&o);
-    at = begin(&o, "SPWN");
-    u32(&o, CITY_SPAWNS_MAX + 1);
-    end(&o, at);
-    check("more than 1024 spawns is refused", city_chunks_read(o.bytes, o.size, 0, chunks) == 1);
-}
-
 static void test_meta_and_framing(void)
 {
     Out o = {0};
@@ -388,7 +270,7 @@ static void test_meta_and_framing(void)
     check("every cut of a trailer is read with no crash", 1);
 }
 
-/* A city of version 6 or 7 with "buildings" buildings, no intersection and no street. The tile map is all zero. */
+/* A city of version 6 or 1006 with "buildings" buildings, no intersection and no street. The tile map is all zero. */
 static size_t make_city(Out *o, uint32_t version, uint32_t buildings)
 {
     uint32_t i;
@@ -414,21 +296,21 @@ static void test_map_check(void)
     u8(&o, 1);
     check("a city of version 6 with extra bytes is refused, as before", map_check_city(o.bytes, o.size) != NULL);
 
-    make_city(&o, 7, 2);
-    check("a city of version 7 with no chunk passes", map_check_city(o.bytes, o.size) == NULL);
+    make_city(&o, 1006, 2);
+    check("a city of version 1006 with no chunk passes", map_check_city(o.bytes, o.size) == NULL);
     role(&o, 1, 14, 8, "restaurant", "Burger Joint");
-    check("a city of version 7 with a good role passes", map_check_city(o.bytes, o.size) == NULL);
-    make_city(&o, 7, 2);
+    check("a city of version 1006 with a good role passes", map_check_city(o.bytes, o.size) == NULL);
+    make_city(&o, 1006, 2);
     role(&o, 2, 14, 8, "restaurant", "Burger Joint");
     check("a role for a building that does not exist is a problem", map_check_city(o.bytes, o.size) != NULL);
-    make_city(&o, 7, 2);
+    make_city(&o, 1006, 2);
     u8(&o, 1);
-    check("a city of version 7 with a cut chunk is a problem", map_check_city(o.bytes, o.size) != NULL);
-    make_city(&o, 8, 2);
-    check("a version 8 is refused", map_check_city(o.bytes, o.size) != NULL);
+    check("a city of version 1006 with a cut chunk is a problem", map_check_city(o.bytes, o.size) != NULL);
     make_city(&o, 7, 2);
+    check("a version 7 is refused", map_check_city(o.bytes, o.size) != NULL);
+    make_city(&o, 1006, 2);
     o.size -= 1;
-    check("a city of version 7 with a cut building is refused", map_check_city(o.bytes, o.size) != NULL);
+    check("a city of version 1006 with a cut building is refused", map_check_city(o.bytes, o.size) != NULL);
 }
 
 int main(void)
@@ -438,7 +320,6 @@ int main(void)
         return 1;
     test_key();
     test_roles();
-    test_places_and_spawns();
     test_meta_and_framing();
     test_map_check();
     printf("%d checks, %d failed\n", checks, failures);

@@ -1,4 +1,4 @@
-/* The chunks of a block file of version 3. See block_chunks.h. */
+/* The chunks of a block file of version 1002. See block_chunks.h. */
 #include <stdio.h>
 #include <string.h>
 

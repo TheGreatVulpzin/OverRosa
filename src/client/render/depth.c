@@ -107,6 +107,7 @@ void __cdecl renderframedepth(void)
     glClear(CLEAR_COLOR_DEPTH_STENCIL);
     glStencilMask(0);
     glDisable(GL_BLEND);
+    glColorMask(1, 1, 1, 1); /* effect_light.c keeps the small part of the depth in the alpha */
     depth_program(PROGRAM_DEPTH);
     render_sectorlist(1);
     glEnableClientState(ARRAY_POSITION);
@@ -131,6 +132,7 @@ void __cdecl renderframedepth(void)
     renderspritemodels(1);
     rendertrackmodel(1);
     depth_program(-1);
+    glColorMask(1, 1, 1, 0);
     if (!options->framebuffer && !ab_skip(AB_DEPTHCOPY))
         depth_copy(sr_data_texturelist.sky);
     if (options->framebuffer)

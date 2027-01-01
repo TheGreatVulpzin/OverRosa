@@ -264,12 +264,12 @@ void shops_level_changed(void)
         if (!tell)
             continue;
         if (places->count == 0)
-            map_places_warn(shop->mod, shop->name, "location", "the shop does not open");
+            map_places_warn(shop->mod, shop->name, "location", shop->location, "the shop does not open");
         warn_same_place(number);
         if (shop->delivery_spawn[0] == 0)
             continue;
         if (map_places_find(&delivery, shop->mod, shop->delivery_spawn) == 0)
-            map_places_warn(shop->mod, shop->name, "delivery_spawn", "the shop sells no vehicle and no prop");
+            map_places_warn(shop->mod, shop->name, "delivery_spawn", shop->delivery_spawn, "the shop sells no vehicle and no prop");
         map_places_free(&delivery);
     }
 }

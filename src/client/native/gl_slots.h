@@ -8,6 +8,9 @@ extern cl_glActiveStencilFaceEXT_fn GLeeFuncPtr_glActiveStencilFaceEXT;
 typedef void (__stdcall *cl_glActiveTextureARB_fn)(unsigned);
 extern cl_glActiveTextureARB_fn GLeeFuncPtr_glActiveTextureARB;
 #define cl_glActiveTextureARB GLeeFuncPtr_glActiveTextureARB
+typedef void (__stdcall *cl_glClientActiveTextureARB_fn)(unsigned);
+extern cl_glClientActiveTextureARB_fn GLeeFuncPtr_glClientActiveTextureARB;
+#define cl_glClientActiveTextureARB GLeeFuncPtr_glClientActiveTextureARB
 typedef void (__stdcall *cl_glBindBufferARB_fn)(unsigned, unsigned);
 extern cl_glBindBufferARB_fn GLeeFuncPtr_glBindBufferARB;
 #define cl_glBindBufferARB GLeeFuncPtr_glBindBufferARB

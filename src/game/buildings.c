@@ -26,8 +26,6 @@
 
 /* The chunks of the last file that building_load read. A building of version 10 or less leaves it empty. */
 static BuildingChunks loaded_chunks;
-/* The room for the trailer of a file of version 11: 64 points and 32 pairs fit with a wide margin. */
-#define BUILDING_TRAILER_MAX 32768
 
 const struct BuildingChunks *building_loaded_chunks(void)
 {
@@ -98,7 +96,7 @@ void building_load(const char *name, int header_only)
     if (sr_parser_file != NULL) {
         if (game_fread(&version, 4, 1, sr_parser_file) != 1)
             goto reject;
-        if ((uint32_t)version - 6u > 5u) {
+        if ((uint32_t)version - 6u > 4u && version != BUILDING_FILE_VERSION_CHUNKS) {
             os_fclose(sr_parser_file);
             return;
         }
@@ -182,7 +180,7 @@ void building_load(const char *name, int header_only)
                 goto reject;
             }
         }
-        /* Version 11 ends with chunks (docs/modular.md, S5b). A bad chunk is dropped and the building stays as before. */
+        /* Version 1010 ends with chunks (docs/modular.md, S5b). A bad chunk is dropped and the building stays as before. */
         if (version == BUILDING_FILE_VERSION_CHUNKS) {
             static uint8_t trailer[BUILDING_TRAILER_MAX];
             size_t got = game_fread(trailer, 1, sizeof trailer, sr_parser_file);

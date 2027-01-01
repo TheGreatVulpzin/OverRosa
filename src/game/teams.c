@@ -441,7 +441,7 @@ static int find_box(const char *mod, const char *list, vec3 *min, vec3 *max, flo
 static void find_spawns(MapPlaceList *list, const TeamRecord *r, const char *mod, const char *names, const char *key, const char *result)
 {
     if (names[0] != 0 && map_places_find(list, mod, names) == 0 && map_places_ready() && sr_server)
-        map_places_warn(mod, r->name, key, result);
+        map_places_warn(mod, r->name, key, names, result);
 }
 
 static void find_places(int team, const TeamRecord *r, const char *mod)
@@ -458,11 +458,11 @@ static void find_places(int team, const TeamRecord *r, const char *mod)
         *(int *)TEAM_FIELD(team0_num_car_spots, team) = 0;
     if (!t->has_base) {
         if (tells && !is_base_of_game(team))
-            map_places_warn(mod, r->name, "base", "nobody can join the team");
+            map_places_warn(mod, r->name, "base", r->base, "nobody can join the team");
         return;
     }
     if (r->join_location[0] != 0 && !find_box(mod, r->join_location, safe_min, safe_max, NULL) && tells)
-        map_places_warn(mod, r->name, "join_location", "the players join in the base");
+        map_places_warn(mod, r->name, "join_location", r->join_location, "the players join in the base");
     if (safe_min->x >= safe_max->x) {
         *safe_min = *base_min;
         *safe_max = *base_max;

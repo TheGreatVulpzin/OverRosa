@@ -136,7 +136,7 @@ static int compile_files(int index, const char *vertex_file, const char *fragmen
                          char **fragment)
 {
     *vertex = loadsource(vertex_file);
-    *fragment = loadsource(fragment_file);
+    *fragment = effect_light_source(index, loadsource(fragment_file));
     return compileprogramobject(index, *vertex, *fragment);
 }
 

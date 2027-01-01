@@ -163,6 +163,7 @@ static void add_record(Work *w, const ModResolvedRecord *r, const char *file)
     ModParse parse = {0};
     int start = 0, room = r->type->max_records, place;
     char *record;
+    const char *free_place;
 
     if (n == NULL)
         return;
@@ -183,8 +184,8 @@ static void add_record(Work *w, const ModResolvedRecord *r, const char *file)
         } else if (r->type->room != NULL) {
             r->type->room(record, &start, &room);
         }
-        for (place = start; place < start + room && n->taken[place]; place++)
-            ;
+        free_place = room > 0 ? memchr(n->taken + start, 0, (size_t)room) : NULL;
+        place = free_place != NULL ? (int)(free_place - (const char *)n->taken) : start + room;
         if (place == start + room)
             snprintf(why, sizeof why, "too many records with type=%s (max %d)", r->type->name, room);
         else if (w->out->server.length + r->length + MOD_REF_SIZE + 96 > CONTENT_RECORDS_MAX_BYTES)
@@ -303,6 +304,34 @@ static void read_packages(Work *w)
     free(text);
 }
 
+static int place_of(const ModBuildInput *in, const char *mod)
+{
+    int i;
+
+    for (i = 0; i < in->mod_count && strcmp(in->mods[i].mod, mod) != 0; i++)
+        ;
+    return i;
+}
+
+/* Say if the records of a map file count. The game reads only one file with a name, the one of the last mod, and so does this. */
+static int is_used(const ModBuildInput *in, const ModSource *source)
+{
+    const int mine = source->text != NULL ? place_of(in, source->mod) : 0;
+    int s;
+
+    if (source->text == NULL)
+        return 1;
+    if (source->length == 0)
+        return 0;
+    for (s = 0; s < in->source_count; s++) {
+        const ModSource *other = &in->sources[s];
+
+        if (other->text != NULL && mod_name_equal(mod_source_name(other), mod_source_name(source)) && place_of(in, other->mod) > mine)
+            return 0;
+    }
+    return 1;
+}
+
 static void build(Work *w)
 {
     const ModBuildInput *in = w->input;
@@ -324,7 +353,7 @@ static void build(Work *w)
 
         ordered[i] = list[order[i]];
         for (s = 0; s < in->source_count; s++) {
-            if (strcmp(in->sources[s].mod, ordered[i]->id) != 0)
+            if (strcmp(in->sources[s].mod, ordered[i]->id) != 0 || !is_used(in, &in->sources[s]))
                 continue;
             /* A mod that only replaces files can have a space in its id. The name of a record cannot. */
             if (mod_name_ok(ordered[i]->id)) {

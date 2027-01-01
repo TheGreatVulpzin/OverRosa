@@ -86,6 +86,24 @@ static void test_two_texts(void)
     check("both sides have the price", items.entries[0].record.sale.price == 500 && client_items.entries[0].record.sale.price == 500);
 }
 
+/* The game reads one file with a name, and only the text of this one counts. */
+static void test_map_files(void)
+{
+    static const char old_bar[] = "[lamp]\ntype=light\nposition=1, 2, 3\n[beer]\ntype=placement\nentity=overrosa:ak47\n", new_bar[] = "[sun]\ntype=light\nposition=1, 2, 3\n";
+    ModSource files[] = {{"a", "m/a/data/building/bar.sbb", old_bar, sizeof old_bar - 1}, {"a", "m/a/data/building/hut.sbb", new_bar, sizeof new_bar - 1},
+                         {"b", "m/b/data/building/Bar.sbb", new_bar, sizeof new_bar - 1}};
+    const ModBuild *build = records_build(files, 3, read_text, NULL);
+
+    check("the building of the last mod counts", build->count == 2 && build->issues.count == 0 && strstr(build->client.bytes, "[b:Bar.sun]\ntype=light\n") != NULL &&
+                                                     strstr(build->client.bytes, "[a:hut.sun]\n") != NULL && strstr(build->server.bytes, "lamp") == NULL);
+    check("a client gets the place of a light", strstr(build->client.bytes, "location=building/Bar\n") != NULL);
+    files[2].length = 0;
+    build = records_build(files, 3, read_text, NULL);
+    check("also when it has no records", build->count == 1 && strstr(build->client.bytes, "lamp") == NULL);
+    build = records_build(files, 2, read_text, NULL);
+    check("a client gets no thing of a building", build->count == 3 && strstr(build->server.bytes, "[a:bar.beer]") != NULL && strstr(build->client.bytes, "beer") == NULL);
+}
+
 static void test_actions_stay(void)
 {
     const ModBuild *build;
@@ -778,6 +796,7 @@ int main(void)
     test_owner_values();
     test_owner_file();
     test_two_texts();
+    test_map_files();
     test_actions_stay();
     test_parts_on_client();
     test_props_on_client();

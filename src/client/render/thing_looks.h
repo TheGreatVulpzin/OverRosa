@@ -8,6 +8,7 @@
 
 #define THING_LIGHTS_MAX 1024
 #define THING_PARTS_MAX 1024
+#define BLINK_APART 0.37 /* seconds between the blinks of two things */
 
 typedef struct ThingLight {
     int entity, index; /* WireLookEntity */

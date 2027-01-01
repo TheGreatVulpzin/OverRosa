@@ -14,7 +14,6 @@
 #include "vectors.h"
 
 #define TRIES 24
-#define CITY_HUMAN 0      /* CitySpawn.kind */
 #define TWO_PI 6.28318530718f
 #define PERSON_ROOM 1.0f  /* between two humans */
 #define EYES 1.0f         /* a line at this height shows if a wall is between two places */
@@ -160,7 +159,7 @@ void spawn_points_level_changed(void)
     int number;
 
     map_places_free(&starts);
-    is_changed = map_places_of_city(&starts, CITY_HUMAN) > 0;
+    is_changed = 0;
     for (number = 0; number < map_spawn_point_end(); number++) {
         const char *mod;
         const SpawnPointRecord *r = map_spawn_point(number, &mod);
@@ -173,10 +172,9 @@ void spawn_points_level_changed(void)
         count = map_places_of_spawn_point(&places, number);
         map_places_free(&places);
         if (count == 0 && (!of_game || changed) && map_places_ready() && sr_server)
-            map_places_warn(mod, r->name, "location", "the spawn point does nothing");
+            map_places_warn(mod, r->name, "location", r->place.location, "the spawn point does nothing");
         is_changed |= changed || (!of_game && r->player_start && count > 0);
-        /* The points of the map take the place of the start of the game. */
-        if (r->player_start && !(of_game && !changed && starts.count > 0))
+        if (r->player_start)
             map_places_of_spawn_point(&starts, number);
     }
 }

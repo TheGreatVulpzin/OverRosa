@@ -56,7 +56,7 @@ Checked in the code on 2026-12-04:
 | S3 | Items and weapons as data (`content/<file>.ini`, `type=item` and `type=bullet`) | Refused or held | Yes, for the shop and rules | Records, catalog, table, draw, bullets, shop labels, `fits_in`, tests of the simulation | A smoke scenario that buys and fires (optional). A new behavior is a script (S8) |
 | S4 | Cars from templates (`content/<file>.ini`, `type=vehicle`) | Refused or held | Yes, to spawn and sell | Records, catalog, table, models, car market, traffic; bases: 7 cars, van, minivan, truck, trailer; custom bodies; the drop test (`overrosa_drop`) | Nothing planned. Behavior of a car is a script (S8) |
 | S5 | Generic objects as data: props and custom vehicles | Refused or held | Yes | Custom bodies in `content/` (`parent=overrosa:custom`, 2026-12-11), the drop test | Nothing planned. The generic file format of the first idea is not needed |
-| S5b | Map formats with chunks: roles, shops, anchors, props and meta | Refused or held | Yes | Steps 1 to 3 | See S5b |
+| S5b | Map formats with chunks: roles, shops, anchors, props and meta | Refused or held | Yes | Steps 1 to 4 | See S5b. Step 4 is the text with records in the city, building and block files, and `type=light` |
 | S5c | Models with bones and animation (first release: steps 1 and 2, owner 2026-12-15) | Refused or held | Yes | The chunks `SKEL`, `SKIN`, `CLIP`, `HIDE`, `SPRG` and `SPLM` with their checks (`media_check.h`). The tools that make them: `skin_convert`, `skin_fit`, `skin_retarget`, `skin_shrink`, `skin_hide`, `skin_spring` and `skin_report`. The body of a human in the client (`skin_body.c`): linear and dual quaternion skinning, first person views, the hands, a whole body for the shadow, distance levels and spring bones. A prop with a clip named `idle` (`prop_clips.c`). The Rosa Avatar Lab (`tools/spring_lab`). The notes of the work of 2026-12-15 are in `modular-history.md` | Emotes that move the hitbox (step 3: the clip number and the time in the state packet, the layout goes to the owner first). A state for a prop (a door that opens). Spring bones on props. A fork in a chain. The skirt does not bend with the legs in a far look down, and the bangs fall back in a look up |
 | S5d | Body size and hitbox of humans (three hit modes: base, model, manual; owner 2026-12-15) | Refused or held | Yes | The record `type=body` (model, `hit_mode`, `hit<n>`, `default`, `group.<name>`, `first_person`, `hands`, `shoulder`), and the key `scale`. The chunk `HITS` and `tools/skin_hits.py`. The hit radii of the game are a table (`collide.c`). Protocol (2026-12-19, review in `docs/review-2026-12-19.md`): the body catalog by kind (`applies_to=human`, `item` or `prop`, 8 bodies of each kind), the packet 0x70 (core of 10 bytes, items `parts` and `scale`, `host_set_appearance`, feature bit `WIRE_FEATURE_APPEARANCE`), and the item list in every packet (`WIRE_API` 3). Client (2026-12-19): `skin_body.c` loads every body of the catalog (up to 8, `skin_body_load_catalog`) and each human wears the body of its appearance (`scene_appearance_find`, `skin_body_set`); no appearance means the body with `default=true`, or the human of the game when no record has it. The named groups of parts (2026-12-22, the section below): the server chooses variants by name (`host_set_appearance` with `"clothes=jacket hair=short"`, `host_check_variants`, `host_bodies`), the packet has only the mask of the parts, and the body 255 is the human of the game. Up to 32 parts, and a part that is off costs no time. Scene `tools/smoke/body_groups.txt`. The pictures of a body are `model/<name>_N.png`, next to its models: the game takes every picture of `data/texture` as a material of the world, so more than about 24 pictures there crashed the map draw (found with two bodies). Scene `tools/smoke/two_bodies.txt` (step `appearance`) shows two humans in two bodies. The client says `WIRE_FEATURE_APPEARANCE` in its answer. Type ranges by role and the ack of a state (2026-12-19, `protocol.md`): the host keeps each state per client and sends it again until the ack (`host_poll_states`), the client acks at the end of each frame; unit tests, fuzz and the scenario `modregistry` (a real server: the client confirms the states of the welcome, the assert `scene-states-acked`). The wide state and voice packets have a format number, the server keeps the width in the connection, and the client checks the sender and each index of a game packet (2026-12-22, test `test_client_reader`). The packets are merged (2026-12-19): one `sound` with the item `place`, the model and the texture as items of `appearance`, and the sky and the tint as `world`. The budget is a token bucket (`common/budget.h`). The scale and the sets of pictures (2026-12-22): the client draws a body from 0.5 to 2 times its size, from the floor up, and `model/<name>_N_skinK.png` is the picture of part N in set K. `model/*.png` is a slot, so a server can offer the pictures of a body. The bodies load again when the mods change. The offer says which features the client reads (`features`). Scene `tools/smoke/body_sets.txt` | `size<n>` and `mass<n>` (the bone tree of the game changes with them), a set of pictures for each group, the check of the extent of the body |
 | S6 | Options, description and tags in `mod.ini`, and a Workshop tab | Not affected | No | Nothing | Everything |
@@ -182,7 +182,7 @@ Built (2026-12-10), with three more primitives that the owner asked for: a camer
 
 ### S5b. Map formats with chunks: roles, shops, anchors, props and meta
 
-- Status: step 1 built (2026-12-11): the chunk reader, the building file of version 11 with `ROLE`, `ANCH` and `META`, API 2, and the shop labels. Step 2 (the city, version 7) is built: the file, the check, the roles and the objects of `PLCE`. Step 3 (the block, version 3) is built: the file, the check and the parts, which join the mesh of the block with collision. The layouts are below.
+- Status: step 4 built (2026-12-31): the records in the map files, and new version numbers, see "Step 4" at the end of this section. Step 1 built (2026-12-11): the chunk reader, the building file with `ROLE`, `ANCH` and `META`, API 2, and the shop labels. Step 2 (the city) is built: the file, the check and the roles. Step 3 (the block) is built: the file, the check and the parts, which join the mesh of the block with collision. The layouts are below.
 - Check of 2026-12-11. The list of shadow vertices has its end check and a named size (`CONTENT_SHADOW_VERTICES`), so the old crash with 1024 small buildings is closed. The limits of `world-limits.md` stay: 1024 buildings, 1024 intersections, 512 streets.
 
 **What exists and stays**
@@ -199,22 +199,21 @@ Built (2026-12-10), with three more primitives that the owner asked for: a camer
 - The rule of the editors: an editor that rewrites a file keeps the chunks that it does not know, byte for byte. The partner editor must do this, or it will drop data of a newer file.
 - The old versions still load, and a file with no chunk behaves as today. A server of the original game and its clients are not touched.
 
-**`.sbb` version 11 (building)**
+**`.sbb` version 1010 (building)**
 
 - `ROLE`: the behavior (`items`, `cars`, `clothes`, or `none`), a label (`restaurant`), the title that the menu shows and the most rows (0 to 16). The label is the name that a record uses in `shop=<label>`. The stores of the game have the labels `overrosa:guns`, `overrosa:cars` and `overrosa:clothes`. The table of five names in `createlevel` stays as the fallback for a file with no `ROLE`.
 - `ANCH`: named points inside the building (at most 64): a name, a position in building cells, a turn and an optional kind (`counter`, `seat`, `spawn`). The server and the scripts find a place by its name.
 - `META`: a list of key and value texts (title, author, tags, description), with a limit on the count and the size. Unknown keys are kept.
 
-**`.sbl` version 3 (block)**
+**`.sbl` version 1002 (block)**
 
 - `MESH`: the parts of a block that are a model of the registry: for each part a model key, a texture slot, a place, a turn and a scale. The triangles of the model join the mesh of the block, so the draw code, the shadow list and the collision take them like the other loose triangles. The slots and the Bézier surfaces of version 2 stay.
 - `META`: as above.
 
-**`.sbc` version 7 (city)**
+**`.sbc` version 1006 (city)**
 
 - `ROLE`: a role for one placed building (by its index in the list). It replaces the role of its file, so the same building file can be a restaurant in one place and a house in another.
-- `PLCE`: objects of the registry that stand in the map: a key (a prop or a car of a mod), a place, a turn and a state. At most 256, so the objects of the game keep their room. The server creates them when it makes the level.
-- `SPWN`: named spawn points (a kind such as `human`, `vehicle` or `item`, a place, a turn and a name). At most 256.
+- `RECS`: the objects, the spawn points, the lights and the other records, see step 4.
 - `META`: the name, the author, the tags, the description and the default sky and hour.
 
 **Rules and cost**
@@ -230,7 +229,7 @@ Built (2026-12-10), with three more primitives that the owner asked for: a camer
 - The world hash and the rule 6 hold as before: a mod with a map file is a world mod and a vanilla client is refused or held.
 - The new readers never write into the old record layouts (`City`, `Building` of the original game). The roles and the anchors live in tables of their own, so the packets and the layouts of the original game do not change.
 
-**Layout of step 1 (`.sbb` version 11)**
+**Layout of step 1 (`.sbb` version 1010)**
 
 All numbers are little endian. The body of the file is the one of version 10. After the last byte of the body comes a list of chunks up to the end of the file. A chunk is a tag of 4 letters, a 4 byte length of its data and the data. The data starts with a 4 byte chunk version (1 for all chunks here). A name is a byte of length (1 to 31) and the letters `a` to `z`, digits and `_`. A text is a 2 byte length (at most 256) and plain UTF-8.
 
@@ -242,38 +241,35 @@ All numbers are little endian. The body of the file is the one of version 10. Af
 
 **Built in step 1**
 
-- `src/common/chunk_file.c` (the reader of the chunks), `src/common/building_chunks.c` (`ROLE`, `ANCH`, `META`), and `map_check_building` (version 6 to 11; a bad chunk is a problem for the host, and the loader of the game drops that chunk). Tests: `test_chunk_file`, `test_building_chunks`, and the loader in `test_item_mods`.
+- `src/common/chunk_file.c` (the reader of the chunks), `src/common/building_chunks.c` (`ROLE`, `ANCH`, `META`), and `map_check_building` (version 6 to 10 or 1010; a bad chunk is a problem for the host, and the loader of the game drops that chunk). Tests: `test_chunk_file`, `test_building_chunks`, and the loader in `test_item_mods`.
 - The API: `ASSET_API` is 4 (2 reads the chunks of a map, 4 reads the records file of the offer). The host finds the API that a mod needs from its files (`HostMod.min_api`), and the offer says the highest one. An older client gets a clear reason. Tests: `test_host`, `test_host_proto`.
-- The roles: `building_load` reads the chunks of a version 11 file (`building_loaded_chunks`), `createlevel` lets the role pick the kind of a building that is not a base of a team, and `src/game/building_roles.c` keeps the label, the title and the points in a table of its own. The record of the city is not changed.
+- The roles: `building_load` reads the chunks of a version 1010 file (`building_loaded_chunks`), `createlevel` lets the role pick the kind of a building that is not a base of a team, and `src/game/building_roles.c` keeps the label, the title and the points in a table of its own. The record of the city is not changed.
 - The labels: `shop=<label>` in an item or a car record, with commas between more labels. A shop sells the items and the cars of its label. The base rows belong to the default store only. The most rows of the role (0 to 16) limits the shop. Tests: `test_item_mods` (a restaurant and a plain gun store in one city), `test_item_records`, `test_vehicle_mods`.
 - The menu of the shop needs no change: a shop with the behavior of a gun store shows the names of the item types that the server sends. The title of the role is kept for the scripts and is not drawn yet.
 - Not done: the debug editor of buildings writes version 10 and drops the chunks of a file that it loads. The partner editor must keep them (see the rule above). The SVS must read the label to sell in a shop of a mod.
 
 A chunk with another tag is skipped by its length. A tag that comes twice, a length past the end of the file, or a bad value refuses that chunk with an issue, and the building loads with no role. The plan for the other formats fills in the same way, one step at a time.
 
-**Layout of step 2 (`.sbc` version 7)**
+**Layout of step 2 (`.sbc` version 1006)**
 
-The body of the file is the one of version 6. After the last building comes a list of chunks up to the end of the file, as in step 1. The trailer has at most 512 KB, because the game reads the file in one buffer. A name is as in step 1. A key is a name of the base game, or `<mod id>:<name>`: a byte of length (1 to 63), letters `a` to `z`, digits and `_`, and at most one colon with a letter on each side. A place is three finite floats from 0 to 2048. A turn is a finite float in radians, from -100 to 100.
+The body of the file is the one of version 6. After the last building comes a list of chunks up to the end of the file, as in step 1. The trailer has at most 512 KB, because the game reads the file in one buffer. A name is as in step 1. A key is a name of the base game, or `<mod id>:<name>`: a byte of length (1 to 63), letters `a` to `z`, digits and `_`, and at most one colon with a letter on each side.
 
 | Chunk | Data after the chunk version | Limits |
 | --- | --- | --- |
 | `ROLE` | `count` (4 bytes), then for each role: `building` (4 bytes, the index in the list of buildings of the city), `kind`, `max_rows`, `label` and `title` as in the `ROLE` of a building | 1024 roles, a building once, the same ranges as the building `ROLE` |
-| `PLCE` | `count` (4 bytes), then for each object: `key`, `x`, `y`, `z`, `turn` (floats), `state` (4 bytes) | 1024 objects |
-| `SPWN` | `count` (4 bytes), then for each point: `name`, `kind` (1 byte: 0 human, 1 vehicle, 2 item), `x`, `y`, `z`, `turn` | 1024 points, a name may come more than once |
 | `META` | as in the building | 32 pairs, a key once |
 
 **Built in step 2**
 
-- `src/common/city_chunks.c` (the reader), `chunk_key` in `chunk_file.c`, and `map_check_city` (version 6 or 7; a bad chunk is a problem for the host). The host catalog treats a city of version 7 as API 2, like a building of version 11.
-- The loader of the city (`leveleditor_load`) reads version 7 and keeps the chunks (`city_loaded_chunks`). A bad chunk is dropped with an issue.
+- `src/common/city_chunks.c` (the reader), `chunk_key` in `chunk_file.c`, and `map_check_city` (version 6 or 1006; a bad chunk is a problem for the host). The host catalog treats a city of version 1006 as API 2, like a building of version 1010.
+- The loader of the city (`leveleditor_load`) reads version 1006 and keeps the chunks (`city_loaded_chunks`). A bad chunk is dropped with an issue.
 - `createlevel` lets the `ROLE` of the city replace the role of the building file, for a building that is not a base of a team. The label, the title and the rows go to the table of `building_roles.c`. The points of the file stay.
 - Tests: `test_city_chunks` (the key, each chunk, the framing, the check of the city), and the loader of the city in `test_item_mods`.
-- `PLCE`: after the level is made, the server creates each object with a key `<mod id>:<name>`: a car or a prop of a mod (`createobject`), else an item of a mod (`createitem`). `overrosa:<name>` is a thing of the game. A key with no colon or a key that does not resolve is skipped. `placements.c` makes them with the placements of the mods (S14). `state` is kept for later and is not used. `SPWN`: `city_chunks_spawn` gives the points by name, for the server and the scripts (S8). A mod can name a point as a place, and the points for humans are the start of the world mode (S14).
 - Not done: the editor of the city (`leveleditor_save`) writes version 6 and drops the chunks of a file that it loads, as the editor of buildings does. `META` of the city is kept in the reader only.
 
-**Layout of step 3 (`.sbl` version 3)**
+**Layout of step 3 (`.sbl` version 1002)**
 
-The body of the file is the one of version 2 (surfaces and boxes). After the last box comes a list of chunks up to the end of the file, as in step 1. The trailer has at most 64 KB. A place is in cells of the block, from 0 to 16.
+The body of the file is the one of version 2 (surfaces and boxes). After the last box comes a list of chunks up to the end of the file, as in step 1. The trailer has at most 512 KB. A place is in cells of the block, from 0 to 16.
 
 The mesh of a block is shared by the server and the client, and it knows texture slots only. So a part names a slot (0 to 15) and not a texture. The building gives a material to each slot, and a mod can add a material, so a texture of a mod comes in that way. A turn is a number of quarter turns about the Y axis, as for the blocks, and the model is turned about its own origin, then scaled, then moved.
 
@@ -284,10 +280,48 @@ The mesh of a block is shared by the server and the client, and it knows texture
 
 **Built in step 3**
 
-- `src/common/block_chunks.c` (the reader), `map_check_block` (version 1 to 3; a bad chunk is a problem for the host), and `loadblock` (reads version 3 and keeps the chunks in `block_loaded_chunks`; a bad chunk is dropped). The host catalog treats a block of version 3 as API 2.
+- `src/common/block_chunks.c` (the reader), `map_check_block` (version 1, 2 or 1002; a bad chunk is a problem for the host), and `loadblock` (reads version 1002 and keeps the chunks in `block_loaded_chunks`; a bad chunk is dropped). The host catalog treats a block of version 1002 as API 2.
 - `src/game/block_parts.c`: `area_createsblocks` calls `block_parts_add` for each block. It finds the file of the model with `asset_core_registry_file`, checks it as the host does (`media_check_csm`, version 1 or 2), and adds the triangles to the mesh in work with the slot of the part. The server and the client run the same code, so the collision and the drawing agree. A part is skipped (with no error) when its model is not in the registry, when the file is bad, or when it does not fit in the mesh (16384 vertices or triangles). Each triangle has its own 3 vertices, because the texture coordinates are for each corner. The normal is the normal of the face.
-- Tests: `test_block_chunks`, and in `test_item_mods` a real block of version 3 with a model of a mod (the triangle is turned, scaled and moved, and takes the slot).
+- Tests: `test_block_chunks`, and in `test_item_mods` a real block of version 1002 with a model of a mod (the triangle is turned, scaled and moved, and takes the slot).
 - Not done: nobody has seen the result in a running client. The model vectors of the file of version 1 (the meaning of "vector B" and "vector C") are not used, so the shading is flat. `loadblock` keeps the chunks of the last block only, and the editors do not keep the chunks.
+
+**Step 4: the records in the map files (built 2026-12-31, the owner approved the form)**
+
+The author of a map wants lights, props, items, effects and sounds in the map, and a mod wants to put them on a map of another person. Both use the same text with the same keys.
+
+Prior art, and what it gives:
+
+- **Quake and Source** keep the lights and the objects of a map as text in the map file, with [a key and a value for each line](https://en.wikibooks.org/wiki/Q3Map2/Entity_keys). A new kind of object needs no new format. OverRosa takes this.
+- **GTA** puts the lights in the [data of the model](https://www.grandtheftwiki.com/2DFX), so each copy of a lamp post has its light. OverRosa takes this for the files of a building and a block.
+- **Minecraft** gives a block a [light value](https://wiki.bedrock.dev/blocks/block-components) in the file of the block. This is the same idea with one number.
+- **CryEngine** ends a light at a [box of the room](https://subscription.packtpub.com/book/game-development/9781849692007/10/ch10lvl1sec151/time-for-action-create-a-light-clipping-box), because a light with no shadow goes through a wall. `inside_only` is this box, and the box is the one of the location.
+- [Olsson, Billeter and Assarsson (2012)](https://research.chalmers.se/en/publication/161725) sort the lights of a picture in clusters, for thousands of lights. Their shader reads a list of lights for each pixel. OverRosa takes the older way below, because the game already draws its depth first and its shaders are old and simple.
+- **The light pre-pass** of Engel ([2008](https://diaryofagraphicsprogrammer.blogspot.com/2008/03/light-pre-pass-renderer.html), ShaderX7) draws the depth, then the light of all lamps in a picture of its own, then the world with that picture. It ran on an [iPhone](https://gamedeveloper.com/programming/in-depth-light-pre-pass-renderer-on-iphone) of that time, so it fits the goal of S13. OverRosa takes this.
+- For a wall that stops a light, [Olsson and others (2015)](https://www.cse.chalmers.se/~uffe/More%20Efficient%20Virtual%20Shadow%20Maps%20for%20Many%20Lights.pdf) keep the shadow maps of the lights that do not move. This is the next step, and it is not built.
+
+The rules:
+
+- The chunk `RECS` has the text: `length` (4 bytes) and the UTF-8 bytes, at most 256 KB. The three kinds of files have the same chunk. It took the place of the two lists `PLCE` and `SPWN` of the city, which could not hold a light, a price or a condition.
+- The version is 1000 and the version of the body: 1006, 1010 and 1002. The old numbers 7 and 11 were the ones of newer versions of Sub Rosa, so a tool could not tell the files apart.
+- The text is one more file of records of the mod, and the server resolves it with the others (`mod_build.c`, `mod_resolve.c`). So the options, `if`, `patch`, `parent`, the numbers and the limits work, and a new record type needs no change of the format. The client gets the lights in the records file of the offer and never reads the chunk.
+- A section of `bar1.sbb` has the name `<mod>:bar1.<section>`. A name with no mod leads first to a section of the same file. A condition is an expression and not a name, so it needs the full name.
+- A section of a building file or a block file with no `location` stands in `building/<file>` or `block/<file>`, so each copy on the map has it. The turn of the copy counts. `map_blocks.c` finds the copies of a block one time for each map, and only when a record asks.
+- The game reads one file with a name, the one of the last mod. So only the records of this file count, also when it has none.
+- A place in a file that the map does not have is no mistake, and the console says nothing.
+- `tools/map_records.py` puts the text in a file, shows it and takes it out. It makes an old version of a file new. The map editor gets this together with the SDK (S10, owner, 2026-12-31).
+- `type=light` is a light with no thing. It has the keys of `light.<name>.` of the things, a place and `inside_only`.
+- The first way put 8 lights over the finished picture and multiplied it. At night the picture is almost black, so a lamp was weak with any brightness, and each light cost about 0.7 ms of the card. The light pre-pass adds the light to the color of the surface, in one draw call for all lamps (`effect_light.c`).
+- The shaders of the world are files of the game. The client puts a few lines in their text in memory, and the files do not change. A shader with other text has no lamps.
+- A test map has 436 street lamps and a lamp for each 12 to 16 m in each floor of each building. That is 5720 lights. On an Intel HD 5500 at 1024x640 a frame takes 33.5 ms in the street with no lamps and 40.4 ms with all of them. In a room it took 31.4 ms and 36.9 ms, before the finer depth below, which costs about 1 ms. These are the median frames, and about 2 ms of it is the work of the processor to find the lamps in the view.
+- Three things keep that low. The lights stand in squares of 32 m, and a frame skips a square that is out of the view. The side of each surface is computed one time for all lights, not one time for each light. A lamp with `inside_only` is skipped when the rays of `raycast.c` do not reach its room: the same rays choose which interiors the game draws. In the test map this leaves 458 lights of more than 4096.
+- The side of a surface comes from the depth picture. The game writes the depth in steps of 4 mm, and a near wall then showed rings of light. The alpha of this picture was free, so it has the rest of the depth now.
+- A lamp in the open gives no light to the other side of a wall or a roof. A lamp with `inside_only`, an effect and a light of a thing go a little around an edge (20%), as if the floor sent light back. With no such part a ceiling is black.
+- **Street lamps, how far apart.** A real street of 12 m has lamps 7.6 to 12 m high, each 38 to 46 m, on alternate sides, or lower ones opposite each other ([Project for Public Spaces](https://pps.org/article/streetlights)). The [FHWA handbook](https://highways.dot.gov/safety/other/visibility/fhwa-lighting-handbook-august-2012/7-lighting-application) uses one side for up to 3 lanes, alternate sides for 3 to 6 and opposite lamps from 5. A street of the game has 6 lanes and is 24 m wide. So the example has opposite pairs each 28 to 32 m, 8 m high, with an arm over the street and `range=30m`. The numbers of the example are a choice by eye: no dark part between two lamps, also on a crossing.
+- **Shadows, not built.** [Cyberpunk 2077](https://history.siggraph.org/wp-content/uploads/2022/06/2021-Talks-Dybisz_Shadows-Optimizations-in-Cyberpunk-2077.pdf) keeps the shadow maps of its lamps and draws only a fixed number of them again in each frame. The shadow volumes that the sun of the game uses cost much fill for each light ([Carmack](https://mail.fabiensanglard.net/doom3_documentation/CarmackOnShadowVolumes.txt)). The proposal is a kept shadow map for the few nearest lamps. Measure it before a decision.
+- The example `examples/town` is a map with no file of the game: 16 crossings, 7 own buildings and 6 own blocks. The lamp post is a block with its light in its own file, and a building of 1 by 1 cell puts it on the sidewalk. A script writes the files, because there is no editor for them yet.
+- Three ways work, and the scenes of 2026-12-31 show each one: a mod that puts a building and lamps on the map of the game, a map with all in its own files and no other mod, and a map that uses the things of a mod whose own places are off by an option.
+- Tests: `test_building_chunks`, `test_mod_resolve`, `test_mod_build`, `test_map_places`, `test_key_use`, `tools/test_map_records.py` (also reads the files of `examples/town`).
+- Not built: a light follows no prop (`light.<name>.` does that), the debug editors drop the chunks, and a wall inside of a building does not stop a light, and a lamp under a roof also lights the blocks on the roof (give it a beam to the floor).
 
 ### S5c. Models with bones and animation
 
@@ -669,7 +703,7 @@ The client skips a part that is off: it has no pose and no model slot in use, so
 - The client has three files: `effect_play.c` starts the effects, `effect_parts.c` moves the parts, and `effect_draw.c` draws them. A part with the light of the world and no alpha goes in the list of the models of the frame. All others draw after the world with one own program, from far to near. The shaders of the game stay as they are.
 - Limits: 1024 effects, 8192 parts at one time (the oldest one goes first), 512 effects that wait or run, 1024 effects and 2048 new parts a tick, and a chain of 8 effects.
 - **Light, shadow and push (built 2026-12-30).** `light` shines on the world and on the smoke, `cast_shadow` gives a part a shadow in the sun, and `push_up` of `action=blast` lifts things. An explosion has bursts of fire, one mass of smoke, dust on the ground and a burn mark in layers.
-  - The light (`effect_light.c`) goes over the finished picture. The depth picture of the game gives the place of each pixel, so the shaders of the game stay as they are. At most 8 lights shine on the world in one frame, and the 4 strongest shine on the smoke. A light has no shadow, and it goes through walls.
+  - The light (`effect_light.c`) went over the finished picture until 2026-12-31. Now it is a light pre-pass, see S5b, step 4. The 4 strongest lights also shine on the smoke and the other parts.
   - Cost on an Intel HD 5500 at 1024x640, where a frame without effects takes 34.9 ms (GPU 16.9 ms): one light near the camera adds 1.3 ms of the GPU, four lights add 4.7 ms, and a light 30 m away adds 0.4 ms. The shadows of 34 balls of smoke add 0.5 ms of the GPU and about 1.4 ms of the CPU. A frame draws at most 96 shadows of effects.
   - Pieces with an alpha that ends at 0 draw from near to far, and each one hides the ones behind it. So a cloud goes away as one mass.
 - Prior art of the light and of the new explosion:
@@ -696,7 +730,7 @@ The client skips a part that is off: it has no pose and no model slot in use, so
   - What the game has: no horn, no brake light and no headlight. A client gets the place, the speed, the wheels and `rpm_net` of a vehicle. It does not get the health or the brake. A prop sends open and locked in two bits of `rpm_net`. The loops of sounds already read the states `engine`, `skid`, `open`, `locked` and `held`. So the states of a mod go in the same list, and there is no second system.
   - The way to the client: a small state packet of its own, 0x7A, with one bit for each state. The first plan was an item in the appearance packet (0x70). It does not fit: a packet 0x70 takes the place of the whole look of a thing, so a script that changes a color and an action that turns on a siren would each erase the work of the other. A thing that still has the values of its record sends nothing. A thing has at most 32 states of its own.
   - The client finds the states in the tick and not in the draw, because in the async mode a tick runs while a picture is drawn. The draw reads the finished lists.
-  - The light: `effect_light.c` already draws the light of an effect. The lights of things use the same list and the same 8 lights in a frame. A beam is one more test in its shader. The cost of a light is the measured one above.
+  - The light: `effect_light.c` already draws the light of an effect. The lights of things use the same list. A beam is one more test in its shader. The cost of a light is the measured one above.
   - A state has no link to another state. Harel ([Statecharts, 1987](https://www.inf.ed.ac.uk/teaching/courses/seoc/2006_2007/resources/statecharts.pdf)) shows why: with one list of all combinations the number grows without control. This comes from a summary of the paper.
   - Prior art, read on the page:
     - Minecraft: a block has named states such as `facing=north`, and each part of its model has a `when` ([block states](https://minecraft.wiki/w/Block_states), [definition](https://minecraft.wiki/w/Blockstates_definition)). `part.<name>.condition` is the same idea.
@@ -1078,7 +1112,7 @@ The shops (built 2026-12-28, first part of step 4, the owner approved the names 
 
 The things of a map (built 2026-12-28, second part of step 4, the owner approved the names in a table). `map_place.c` reads the name of a place, `map_records.c` has the records, and `map_places.c` finds a place on the map that is loaded. `locations.c`, `spawn_points.c` and `placements.c` have the rules:
 
-- One list for the map and the mods (owner, 2026-12-28). A record does not repeat what the map has. The file of a building already has 16 areas, points and a label, and the city file has `SPWN` and `PLCE`. A location gives rules to such a place, or it is a new box. So there is one search of names for shops, locations, spawns, placements and actions.
+- One list for the map and the mods (owner, 2026-12-28). A record does not repeat what the map has. The file of a building already has 16 areas, points and a label, and each map file can have records (`RECS`, S5b). A location gives rules to such a place, or it is a new box. So there is one search of names for shops, locations, spawns, placements and actions.
 - Two cases are the test. A mod adds a shop and uses something of the map of today. A new map uses the shop mods that exist. For the second case `overrosa:guns`, `overrosa:bar` and the other places of the game are records (`game_records.c`), and they lead to a label. A new map gives the same label to its own building.
 - The names of the game are data, so a patch changes the place or the rules of a bar. The hospital keeps its box and its rule until a patch changes the location `overrosa:hospital`.
 - **GTA** has one [text file](https://gtamods.com/wiki/Item_placement) for the objects, the zones and the paths of a map, next to the models. OverRosa takes the same idea: a place is a record, and the map file stays.
@@ -1092,7 +1126,7 @@ The things of a map (built 2026-12-28, second part of step 4, the owner approved
 - The console tells of each name that leads to no place on this map.
 - A mod can give the owner of the server an option for the place of a shop, with `location=$shop_place`. This is a recommendation and not a rule (owner, 2026-12-28).
 - Tests: `test_map_places`, `test_mod_build`, and each key in `test_key_use`. The scenes are `tools/smoke/locations.txt` with `examples/locations`, and `tools/smoke/world_start.txt`.
-- Not built: the places of the cars of the dealership, a fluid, a sky or a weather in a location, a mark on the ground, and the start of an npc. A `PLCE` object has no name, so a mod cannot change one of them.
+- Not built: the places of the cars of the dealership, a fluid, a sky or a weather in a location, a mark on the ground, and the start of an npc.
 
 The buildings of a map (built 2026-12-29, third part of step 4, the owner approved the names in a table). `map_buildings.c` makes the list of the buildings each time the level is built, and `level.c` places them:
 
@@ -1162,7 +1196,7 @@ The status of a human (built 2026-12-27, the owner approved the names in a table
 - `keep_on_death` moves the status to the next human of the player. A new round takes each other status away with no event.
 - `keep_on_round_end` and `keep_on_disconnect` (built 2026-12-28, names of the owner). **Barotrauma** has one switch for a round, [`ResetBetweenRounds`](https://luatrauma.github.io/Luatrauma.Docs/api/cs/client/html/classBarotrauma_1_1AfflictionPrefab.html). **Garry's Mod** keeps data of a player with [`SetPData`](https://wiki.facepunch.com/gmod/Player:SetPData). In **World of Warcraft** players log out so that a [world buff](https://warcraft.wiki.gg/wiki/World_buff) does not lose time. OverRosa has one key for each cause, with names like `keep_on_death`, so the author of the mod decides. The keys work together: a cause with no key ends the status. A status that waits for an account is in the memory of the server only (`AWAY_MAX`, 16384 for all the players). A file comes with `type=value`, which needs the same store.
 - The key `save` of the plan for an item, a vehicle, a prop and an npc is now `keep_on_round_end`. The key `save` stays in `type=value`, where it says how long a value stays.
-- The limits are high (owner, 2026-12-27): 256 statuses for each player and a time of up to 365 days. All the mods together have up to 8192 sections (`MOD_SECTIONS_MAX`), so 8192 is also the limit of the kinds. The table of the statuses grows with the records, because one record has about 10 KB in memory. A status that does not fit gives a warning on the console, at most one each 10 seconds.
+- The limits are high (owner, 2026-12-27): 256 statuses for each player and a time of up to 365 days. All the mods together have up to 8192 sections (`MOD_SECTIONS_MAX`), so 8192 was also the limit of the kinds. Since 2026-12-31 the sections are 65536, for the lamps of a whole city, and the kinds stay at 8192 (`STATUS_MAX`). An index of the names keeps the work of the server short. The table of the statuses grows with the records, because one record has about 10 KB in memory. A status that does not fit gives a warning on the console, at most one each 10 seconds.
 - The screen has a closed row of icons and an open list on a key. **Path of Exile** shows what happens with no limit: the [icons fill the screen](https://web.poecdn.com/forum/view-thread/3767698). Players of **World of Warcraft** ask for a [bar that starts closed](https://eu.forums.blizzard.com/en/wow/t/ui-suggestion-buff-frame-%E2%80%9Ccollapsed-by-default%E2%80%9D-option-in-edit-mode/606120). **Minecraft** has [no limit of time](https://modrinth.com/mod/statuseffecttimer) for an effect. The row has 8 icons and the number of the others. The list has pages of 4 columns with 16 lines (`src/client/render/status_view.c`).
 - A status that starts or ends goes to the player at once. The times take turns, one packet each 6 ticks, so 256 statuses do not use the budget of the other scene packets. The host sends a longer time of the same status at most each 30 ticks. A packet that did not go out comes again after 60 ticks. Each 300 ticks a time goes out again, and each 60 ticks in the last 10 seconds (64 seconds is the worst case, with 256 statuses), because the clock of a client and the ticks of a slow server drift apart. A local game counts its own ticks for the screen. The client keeps a status at 0 seconds until the server takes the slot away.
 - A condition of a patch can name a status, so the names in a condition get the mod that wrote the condition (`condition_add_mod`).

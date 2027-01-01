@@ -615,7 +615,7 @@ The server counts for shops, missions and actions. Each game counts for its own 
 
 ### The place of a thing
 
-A location, a spawn point and a placement have these keys. One of `location` and `position` is needed.
+A location, a spawn point, a placement and a light have these keys. One of `location` and `position` is needed.
 
 | Key | Value | Meaning |
 | --- | --- | --- |
@@ -629,12 +629,13 @@ A place in `location`, in `destination` and in `delivery_spawn` has one of these
 | --- | --- |
 | `overrosa:bar1` | Each building with this file |
 | `overrosa:bar1@169,82` | The building with this file at x, z of the map file |
-| `restaurant` | Each building with this label, or a spawn point of the map file with this name |
+| `restaurant` | Each building with this label |
 | `restaurant.counter` | A named point of a building |
 | `restaurant.area1` | One of the 16 areas of a building file, 1 to 16 |
 | `plaza`, `my_mod:plaza` | A location, a spawn point or a prop of a mod |
 | `overrosa:bar` | A location of the game: `guns`, `cars`, `clothes`, `bank`, `hospital`, `office` or `bar` |
 | `overrosa:world_start` | The start of the world mode |
+| `building/bar1`, `block/lamp` | Each building or each block with this file, and nothing else with this name. A map with none is no error |
 
 A name with no mod id is a record of the own mod first, and then a name of the map. A location of the game leads to the buildings of this kind on any map, so use it when the mod must work on more than one map.
 
@@ -650,6 +651,45 @@ A thing that stands on the map. A new round puts one at each place of the locati
 | `locked` | true, false | The door, the chest or the container starts locked. A vehicle has no lock |
 | `respawn_time` | time | How long after the thing is gone a new one comes. With no key it comes back with a new round |
 | `max_count` | 1..100 | How many things from one place can be in the world. The default is 1. Above 1 a new one also comes when a player took the last one away |
+
+### `type=light`
+
+A light on the map with no thing. A light that moves with an item, a vehicle or a prop is `light.<name>.` in that record.
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `location`, `position`, `heading` | a place | Where. A light has a height, so give three numbers |
+| `color`, `range`, `brightness`, `cone_angle`, `direction`, `pattern`, `pattern_step`, `flare_size` | as in `light.<name>.` | The light |
+| `condition` | condition | The light is on when it is true. Only the values of the game work here, such as `hour` and `round_time` |
+| `inside_only` | true, false | With true, the light does not go out of the building, the area, the block or the size of its location |
+
+Put a lamp on each street and in each room: a map can have 65536 lights, and all the mods together 32768 records with `type=light`. One picture shows up to 4096 of them. A street lamp is about `range=30m`, `brightness=2` at a height of 8 m, with a lamp each 30 m on both sides of the street. A room is about `range=12m`, `brightness=1.7`, and a white room needs about 1. `examples/town` is a whole map with lamps. The glow of a far lamp (`flare_size`) stays a small point, so a city shows its lamps from far away. Use `inside_only=true` in a building: then the lamp costs almost nothing while nobody sees its room. Such a lamp shows up to about 190 m away, as far as the game draws the rooms.
+
+### Records in a map file
+
+A city file (`.sbc`), a building file (`.sbb`) and a block file (`.sbl`) can hold the text of a `.ini` file of a mod, with the same sections and the same keys. `tools/map_records.py` puts the text in a file and takes it out.
+
+```ini
+; in data/building/bar1.sbb
+[lamp]
+type=light
+position=-8, 3, 0
+color=#FFC070
+inside_only=true
+```
+
+- A section in a building file or a block file stands in that building or block, so each copy on the map has the light. The place starts at the middle of its floor and turns with it. A section with its own `location` stands there.
+- The full name has the name of the file: this lamp is `my_mod:bar1.lamp`. In the same file, `lamp` is enough. A condition needs the full name.
+- The sections of a city file have no such name before them.
+- When two mods have the same file, the file of the last mod counts, and its records too.
+- The options (`$price`), `if`, `type=patch` and `parent` work as in a `.ini` file.
+- A new map sets its start with a patch of `overrosa:world_start`.
+
+So there are three ways for the same thing, and one thing does not need the other:
+
+1. A mod puts its things on the map that is there.
+2. A map has all its things in its own files, with no such mod.
+3. A mod gives an option for its own places (`if=option.place`), the owner turns it off, and the map names the things of the mod (`entity=my_mod:lamp`) at its own places.
 
 ### `type=spawn_point`
 
@@ -1153,7 +1193,7 @@ On: item, vehicle, prop.
 | `light.<name>.pattern_step` | time | The time of one step |
 | `light.<name>.flare_size` | m, 0..64 | The glow of the lamp itself, to see it by day |
 
-Eight lights shine on the world in one picture, together with the ones of the effects. The strong and near ones win. A light goes through a wall. The lights of an attachment follow its gun. `overrosa_pack` gives a warning for more than 3 flashes in a second.
+One picture shows up to 4096 lights, together with the ones of the effects and of the map. The strong and near ones win. A light goes through a wall. The lights of an attachment follow its gun. `overrosa_pack` gives a warning for more than 3 flashes in a second.
 
 ### `loop.`
 

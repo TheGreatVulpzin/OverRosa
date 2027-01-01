@@ -123,7 +123,7 @@ static const ModList tab_list = {offsetof(ShopRecord, tab_count), offsetof(ShopR
 
 static const ModKey own[] = {
     {"title", MOD_KEY_TEXT, MOD_UNIT_NONE, FIELD(title), .help = "The name that the player sees. With no key it is the name of the section"},
-    {"location", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(location), .read = map_location_read_key, .flags = MOD_KEY_NEEDED | MOD_KEY_SERVER,
+    {"location", MOD_KEY_CUSTOM, MOD_UNIT_NONE, FIELD(location), .read = map_location_read_key, .flags = MOD_KEY_NEEDED | MOD_KEY_SERVER | MOD_KEY_HOME,
      .expected = MAP_LOCATION_EXPECTED,
      .help = "Where the shop is: buildings by their file or their label, named points of a building, locations, and props"},
     LIST("buy_list", buy_list, "What a player can buy"),

@@ -18,6 +18,7 @@
 #define CHUNK_NAME_MAX 31
 #define CHUNK_TEXT_MAX 256
 #define CHUNK_KEY_MAX 63
+#define CHUNK_RECORDS_MAX (256u * 1024u)
 
 typedef struct Chunk {
     uint32_t tag;
@@ -58,6 +59,9 @@ void chunk_key(ChunkCursor *cursor, char *out);
 /* A text: 2 bytes of length (at most "max", at most CHUNK_TEXT_MAX) and plain UTF-8 with no control character. "out" holds
  * "max" + 1 bytes. */
 void chunk_text(ChunkCursor *cursor, char *out, size_t max);
+/* The records of a map file (chunk RECS): the version 1, the length and a text with the sections of a file content/<file>.ini. "text" points into the
+ * trailer, and it has no 0 at its end. Return 1, 0 for a trailer with no such chunk, or -1 for a bad trailer or a bad chunk. */
+int chunk_records(const uint8_t *trailer, size_t size, const char **text, size_t *length);
 /* 1 when the cursor is at the end of the data and no read failed. A chunk with bytes left over is not wrong: a later
  * version of the chunk may add fields. The caller uses this only to say that a read did not run out. */
 int chunk_ok(const ChunkCursor *cursor);

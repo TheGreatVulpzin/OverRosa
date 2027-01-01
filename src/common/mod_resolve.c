@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "input_records.h"
+#include "map_place.h"
 #include "mod_condition.h"
 #include "mod_lines.h"
 #include "mod_parts.h"
@@ -59,7 +60,10 @@ typedef struct Section {
     int from;   /* the number of the parent, or -1 */
     Entries flat;
     const char *groups;
+    int next; /* the next section with the same hash of the name, or -1 */
 } Section;
+
+#define NAME_LISTS 65536 /* a power of two */
 
 /* One thing in one group. A thing of the game can be in a group and have no section. */
 typedef struct Member {
@@ -72,8 +76,16 @@ typedef struct Work {
     Block *blocks;
     Section *sections;
     int section_count, section_room;
+    int *first_by_name; /* NAME_LISTS numbers: the newest section with this hash of the name, or -1 */
+    int *patches;       /* the sections that are patches */
+    int patch_count, patch_room;
     Member *members;
     int member_count, member_room;
+    /* The file that is open, when it is the one of a building or a block: its name, the place that it gives to a section, and the names of its
+     * sections. A section [lamp] of bar1.sbb is the record bar1.lamp, so the files of two buildings can have the same names. */
+    char file_name[MOD_NAME_SIZE], file_place[MOD_REF_SIZE];
+    const char **own_names;
+    int own_count, own_room;
     int too_many; /* the message about MOD_SECTIONS_MAX is there */
     int failed;   /* no memory */
 } Work;
@@ -175,8 +187,9 @@ static void add_text(Work *w, ModTexts *list, const char *text)
 const char *mod_source_name(const ModSource *source)
 {
     const char *name = source->file, *at = source->file;
+    const char *const folder = source->text != NULL ? "data/" : MOD_FOLDER "/";
 
-    while ((at = strstr(at, MOD_FOLDER "/")) != NULL) {
+    while ((at = strstr(at, folder)) != NULL) {
         if (at == source->file || at[-1] == '/')
             name = at;
         at++;
@@ -234,6 +247,16 @@ static const char *game_type(const char *name)
     return NULL;
 }
 
+/* The number of the list that holds a name. Names that differ only in their case are the same. */
+static unsigned name_list(const char *name)
+{
+    unsigned hash = 2166136261u;
+
+    for (; *name != 0; name++)
+        hash = (hash ^ (unsigned char)(*name >= 'A' && *name <= 'Z' ? *name + 'a' - 'A' : *name)) * 16777619u;
+    return (hash ^ hash >> 16) & (NAME_LISTS - 1);
+}
+
 /* The record <mod>:<name>. "type" may be NULL, and "twin" then says that more than one type has the name. */
 static int find_record(const Work *w, const char *mod, const char *name, const ModType *type, int *twin)
 {
@@ -241,19 +264,15 @@ static int find_record(const Work *w, const char *mod, const char *name, const M
 
     if (twin != NULL)
         *twin = 0;
-    for (i = 0; i < w->section_count; i++) {
+    for (i = w->first_by_name[name_list(name)]; i >= 0; i = w->sections[i].next) {
         const Section *s = &w->sections[i];
 
         if (s->kind != SECTION_RECORD || (type != NULL && s->type != type) || !mod_name_equal(s->name, name) || !mod_name_equal(mod_id(w, s->mod), mod))
             continue;
-        if (found >= 0) {
-            if (twin != NULL)
-                *twin = 1;
-            break;
-        }
+        if (found >= 0 && twin != NULL)
+            *twin = 1;
+        /* The list starts with the newest section, and the first one of the files counts. */
         found = i;
-        if (type != NULL)
-            break;
     }
     return found;
 }
@@ -469,6 +488,85 @@ static const char *value_for(Work *w, const ModKey *row, const char *value, int 
         put_item(&out, full);
     }
     return keep(w, out.bytes);
+}
+
+/* ---- the names in the file of a building or a block ---- */
+
+static int by_name(const void *a, const void *b)
+{
+    const char *x = *(const char *const *)a, *y = *(const char *const *)b;
+    int p, q;
+
+    do {
+        p = (unsigned char)*x++;
+        q = (unsigned char)*y++;
+        p = p >= 'A' && p <= 'Z' ? p + 'a' - 'A' : p;
+        q = q >= 'A' && q <= 'Z' ? q + 'a' - 'A' : q;
+    } while (p != 0 && p == q);
+    return p - q;
+}
+
+static int is_own_name(const Work *w, const char *name)
+{
+    return w->own_count > 0 && bsearch(&name, w->own_names, (size_t)w->own_count, sizeof *w->own_names, by_name) != NULL;
+}
+
+/* A name with no mod id leads first to a section of the same file, so "lamp" is the lamp of this building. */
+static const char *own_names(Work *w, const char *value)
+{
+    const char *at = value;
+    char one[MOD_REF_SIZE], plain[MOD_REF_SIZE], full[MOD_REF_SIZE * 2];
+    Text out = {0};
+    int any = 0;
+
+    while (mod_list_next(&at, one, sizeof one)) {
+        const int tag = one[0] == '#';
+
+        strcpy(plain, one + tag);
+        mod_name_weight(plain);
+        if (is_own_name(w, plain)) {
+            snprintf(full, sizeof full, "%s%s.%s", tag ? "#" : "", w->file_name, one + tag);
+            any = 1;
+        } else
+            snprintf(full, sizeof full, "%s", one);
+        put_item(&out, full);
+    }
+    return any && !out.full ? keep(w, out.bytes) : value;
+}
+
+/* Say if the value of a key is a list of names. */
+static int has_names(const Section *s, const char *key)
+{
+    const ModKey *row;
+
+    if (s->kind == SECTION_PATCH)
+        return mod_name_equal(key, "patch");
+    if (s->kind == SECTION_TAG)
+        return mod_name_equal(key, "members");
+    if (mod_name_equal(key, "parent"))
+        return 1;
+    row = is_script_key(key) ? NULL : value_row(s->type, key);
+    return row != NULL && (row->target != MOD_TARGET_NONE || row->read == map_location_read_key);
+}
+
+/* A section in the file of a building or a block stands in that building, unless it says something else. */
+static void add_home(Work *w, Section *s, const Entries *raw)
+{
+    const ModKey *row = s->kind == SECTION_RECORD && w->file_place[0] != 0 ? row_of(s->type, "location") : NULL;
+    Entry home = {0};
+    int i;
+
+    if (row == NULL || (row->flags & MOD_KEY_HOME) == 0)
+        return;
+    for (i = 0; i < raw->count; i++)
+        if (mod_name_equal(raw->items[i].key, "location"))
+            return;
+    home.key = "location";
+    home.value = keep(w, w->file_place);
+    home.op = '=';
+    home.mod = s->mod;
+    home.line = s->line;
+    add_entry(w, &s->own, &home);
 }
 
 /* ---- the sections of a file ---- */
@@ -784,7 +882,7 @@ static int is_duplicate(const Work *w, const Section *s)
 {
     int i;
 
-    for (i = 0; i < w->section_count; i++) {
+    for (i = w->first_by_name[name_list(s->name)]; i >= 0; i = w->sections[i].next) {
         const Section *other = &w->sections[i];
 
         if (other->mod == s->mod && other->kind == s->kind && other->type == s->type && mod_name_equal(other->name, s->name))
@@ -825,6 +923,8 @@ static void add_section(Work *w, Section *s, const Entries *raw)
             e.op = '=';
         }
         put_options(w, s, &e);
+        if (w->own_count > 0 && has_names(s, e.key))
+            e.value = own_names(w, e.value);
         if (read_structure(w, s, &e))
             continue;
         if (s->kind == SECTION_TAG || (s->kind == SECTION_RECORD && !is_script_key(e.key) && row_of(s->type, e.key) == NULL)) {
@@ -835,6 +935,7 @@ static void add_section(Work *w, Section *s, const Entries *raw)
             issue(w, s, e.line, why);
         add_entry(w, &s->own, &e);
     }
+    add_home(w, s, raw);
     if (s->kind == SECTION_PATCH && s->patch == NULL)
         issue(w, s, s->line, "missing key \"patch\"");
     if (s->kind == SECTION_TAG && s->members == NULL)
@@ -849,14 +950,20 @@ static void add_section(Work *w, Section *s, const Entries *raw)
         w->too_many = 1;
         return;
     }
-    if (grow(w, (void **)&w->sections, w->section_count, &w->section_room, sizeof *w->sections))
-        w->sections[w->section_count++] = *s;
+    if (!grow(w, (void **)&w->sections, w->section_count, &w->section_room, sizeof *w->sections) ||
+        (s->kind == SECTION_PATCH && !grow(w, (void **)&w->patches, w->patch_count, &w->patch_room, sizeof *w->patches)))
+        return;
+    if (s->kind == SECTION_PATCH)
+        w->patches[w->patch_count++] = w->section_count;
+    s->next = w->first_by_name[name_list(s->name)];
+    w->first_by_name[name_list(s->name)] = w->section_count;
+    w->sections[w->section_count++] = *s;
 }
 
 static void start_section(Work *w, Section *s, int mod, int source, ModLine *line)
 {
     const size_t n = strlen(line->text);
-    char why[MESSAGE_SIZE];
+    char why[MESSAGE_SIZE], name[MOD_LINE_MAX + MOD_NAME_SIZE + 2];
 
     memset(s, 0, sizeof *s);
     s->mod = mod;
@@ -875,12 +982,35 @@ static void start_section(Work *w, Section *s, int mod, int source, ModLine *lin
         return;
     }
     line->text[n - 1] = 0;
-    if (n - 2 >= MOD_NAME_SIZE || !mod_name_ok(line->text + 1)) {
+    snprintf(name, sizeof name, "%s%s%s", w->file_name, w->file_name[0] != 0 ? "." : "", line->text + 1);
+    if (strlen(name) >= MOD_NAME_SIZE || !mod_name_ok(name) || !mod_name_ok(line->text + 1)) {
         message_invalid(why, sizeof why, "section name", line->text + 1, MESSAGE_EXPECT_NAME);
         issue(w, s, line->number, why);
         return;
     }
-    s->name = keep(w, line->text + 1);
+    s->name = keep(w, name);
+}
+
+/* Take the names of the sections before the keys, because a key can name a section that comes later. */
+static void read_own_names(Work *w, const char *text, size_t length)
+{
+    ModLines lines = {0};
+    ModLine line;
+
+    lines.text = text;
+    lines.length = length;
+    w->own_count = 0;
+    while (w->file_name[0] != 0 && mod_line_next(&lines, &line)) {
+        const size_t n = strlen(line.text);
+
+        if (!mod_line_is_header(&line) || line.problem || n < 3 || line.text[n - 1] != ']' || w->own_count >= MOD_SECTIONS_MAX)
+            continue;
+        line.text[n - 1] = 0;
+        if (grow(w, (void **)&w->own_names, w->own_count, &w->own_room, sizeof *w->own_names))
+            w->own_names[w->own_count++] = keep(w, line.text + 1);
+    }
+    if (w->own_count > 0)
+        qsort(w->own_names, (size_t)w->own_count, sizeof *w->own_names, by_name);
 }
 
 static void read_file(Work *w, int mod, int source, const char *text, size_t length)
@@ -896,6 +1026,12 @@ static void read_file(Work *w, int mod, int source, const char *text, size_t len
     s.name = "";
     lines.text = text;
     lines.length = length;
+    w->file_name[0] = w->file_place[0] = 0;
+    if (source >= 0 && w->input->sources[source].text != NULL && !map_file_place(w->input->sources[source].file, w->file_name, w->file_place)) {
+        issue(w, &s, 0, "the name of a map file with records cannot have a space or a dot");
+        return;
+    }
+    read_own_names(w, text, length);
     while (mod_line_next(&lines, &line)) {
         char why[MESSAGE_SIZE], shown[MOD_LINE_MAX + 2];
         Entry e = {0};
@@ -1082,10 +1218,10 @@ static const char *groups_of(Work *w, Section *s)
     parent = parent_of(w, s);
     s->groups = parent != NULL ? groups_of(w, parent) : "";
     s->groups = change_tags(w, s->groups, &s->tags);
-    for (i = 0; i < w->section_count; i++) {
-        const Section *p = &w->sections[i];
+    for (i = 0; i < w->patch_count; i++) {
+        const Section *p = &w->sections[w->patches[i]];
 
-        if (p->kind == SECTION_PATCH && !p->bad && p->target >= 0 && &w->sections[p->target] == s)
+        if (!p->bad && p->target >= 0 && &w->sections[p->target] == s)
             s->groups = change_tags(w, s->groups, &p->tags);
     }
     s->grouped = 1;
@@ -1453,18 +1589,21 @@ static void build(Work *w, int number)
         return;
     if (parent != NULL && parent->unsafe)
         s->unsafe = 1;
-    patches = malloc((size_t)w->section_count * sizeof *patches);
+    patches = malloc(((size_t)w->patch_count + 1) * sizeof *patches);
     if (patches == NULL) {
         w->failed = 1;
         return;
     }
-    for (i = 0; i < w->section_count; i++)
-        if (patch_matches(w, &w->sections[i], number)) {
-            patches[count++] = i;
+    for (i = 0; i < w->patch_count; i++) {
+        const Section *p = &w->sections[w->patches[i]];
+
+        if (patch_matches(w, p, number)) {
+            patches[count++] = w->patches[i];
             s->changed = 1;
-            s->removed = s->removed || w->sections[i].remove;
-            s->unsafe = s->unsafe || w->sections[i].unsafe;
+            s->removed = s->removed || p->remove;
+            s->unsafe = s->unsafe || p->unsafe;
         }
+    }
     change_all(w, number, &s->flat, &number, 1);
     change_all(w, number, &s->flat, patches, count);
     free(patches);
@@ -1616,6 +1755,10 @@ static void read_all(Work *w)
             ;
         if (m == in->package_count)
             continue;
+        if (in->sources[i].text != NULL) {
+            read_file(w, m, i, in->sources[i].text, in->sources[i].length);
+            continue;
+        }
         length = in->read(in->context, in->sources[i].file, text, MOD_FILE_MAX_BYTES);
         file.mod = m;
         file.source = i;
@@ -1680,11 +1823,20 @@ ModResolved *mod_resolve(const ModResolveInput *input)
     w.out = calloc(1, sizeof *w.out);
     if (w.out == NULL)
         return NULL;
-    read_all(&w);
+    w.first_by_name = malloc(NAME_LISTS * sizeof *w.first_by_name);
+    if (w.first_by_name == NULL) {
+        w.failed = 1;
+    } else {
+        memset(w.first_by_name, 0xff, NAME_LISTS * sizeof *w.first_by_name);
+        read_all(&w);
+    }
     if (!w.failed)
         work_out(&w);
     w.out->memory = w.blocks;
     free(w.sections);
+    free(w.first_by_name);
+    free(w.patches);
+    free((void *)w.own_names);
     free(w.members);
     if (w.failed) {
         mod_resolved_free(w.out);

@@ -10,6 +10,7 @@
 #include "sr_server.h"
 #include "platform.h"
 #include "actions.h"
+#include "area.h"
 #include "assets.h"
 #include "block_mesh.h"
 #include "building_roles.h"
@@ -564,7 +565,6 @@ static void test_hospital(void)
 
 static void test_starts(void)
 {
-    CityChunks *city = (CityChunks *)city_loaded_chunks();
     vec3 pos;
     float heading;
 
@@ -574,27 +574,75 @@ static void test_starts(void)
     check("a start of a mod", spawn_start(&pos, &heading) && is_near(pos.x, 100.0f) && is_near(pos.y, 30.0f + SPAWN_HIP) && is_near(heading, 1.5708f));
     sr_humans[0].pos = pos;
     check("a player comes in when the place is taken", spawn_start(&pos, &heading) && is_near(pos.x, 100.0f));
-    city->spawn_count = 1;
-    strcpy(city->spawns[0].name, "gate");
-    city->spawns[0].kind = 0;
-    city->spawns[0].pos[0] = 640.0f;
-    city->spawns[0].pos[1] = 24.0f;
-    city->spawns[0].pos[2] = 10.0f;
-    load("[soda]\ntype=item\n" THING);
-    check("a map has its own start", spawn_start(&pos, &heading) && is_near(pos.x, 640.0f));
-    load("[at_gate]\ntype=location\nlocation=gate\nradius=3\n");
-    {
-        MapPlaceList list = {0};
+}
 
-        check("a point of the map has a name", find(&list, "at_gate") == 1 && is_near(list.items[0].pos.x, 640.0f) && is_near(list.items[0].radius, 3.0f));
-        map_places_free(&list);
-    }
-    city->spawn_count = 0;
+/* Two files of blocks. The lamp is 1 by 3 by 2 cells and stands on the map 3 times, one of them in the interior layer, and a brick stands there too. */
+static void add_blocks(void)
+{
+    static int index[2];
+    static const int sizes[2][3] = {{1, 3, 2}, {1, 1, 1}};
+    static const char *const names[2] = {"lamp", "brick"};
+    AreaChunk *chunk = &((AreaChunk *)(uintptr_t)g_areas[0].chunks)[0];
+    int file, turn;
+
+    sr_data_blocklist.file_blocks[0] = 40;
+    sr_data_blocklist.corner_up[0] = 48;
+    for (file = 0; file < 2; file++)
+        for (turn = 0; turn < 4; turn++) {
+            AreaBlock *b = &sr_data_area_block[40 + file * 4 + turn];
+
+            snprintf(b->name, sizeof b->name, "%s", names[file]);
+            b->size_x = sizes[file][turn % 2 != 0 ? 2 : 0];
+            b->size_y = sizes[file][1];
+            b->size_z = sizes[file][turn % 2 != 0 ? 0 : 2];
+        }
+    index[0] = -1;
+    index[1] = 0;
+    g_areas[0].active = 1;
+    g_areas[0].size_x = 2;
+    g_areas[0].size_y = g_areas[0].size_z = 1;
+    g_areas[0].chunk_index = (uint32_t)(uintptr_t)index;
+    memset(chunk->sectors, 0xff, sizeof chunk->sectors);
+    chunk->sectors[0] = 0;
+    chunk->sectors[1 + 8] = 1;
+    memset(&g_sectors[0], 0, sizeof g_sectors[0] * 2);
+    g_sectors[0].blocks[0] = BLOCK_SPEC | 40;
+    g_sectors[0].blocks[5 + 8 * 2 + 64] = BLOCK_SPEC | 44;
+    g_sectors[1].blocks[3] = BLOCK_SPEC | 41;
+    g_sectors[1].interior[7] = BLOCK_SPEC | 42;
+}
+
+static void test_files_of_places(void)
+{
+    MapPlaceList list = {0};
+
+    load("[a]\ntype=location\nlocation=block/lamp\n[b]\ntype=spawn_point\nlocation=block/lamp\nposition=0, 8, 2\nheading=90\n[c]\ntype=spawn_point\nlocation=b\n"
+         "[diner.seat]\ntype=spawn_point\nlocation=building/diner\nposition=1, 0, 2\n[d]\ntype=location\nlocation=diner.seat\nradius=2\n"
+         "[e]\ntype=location\nlocation=block/nothing\n");
+    check("a map with no such block is no problem", find(&list, "a") == 0 && find(&list, "e") == 0 && warnings == 0);
+    add_blocks();
+    map_places_level_changed();
+    check("each copy of a block", find(&list, "block/lamp") == 3 && find(&list, "a") == 3 && find(&list, "block/brick") == 1 && find(&list, "building/lamp") == 0);
+    find(&list, "a");
+    /* Chunk 1 starts at 64 cells. */
+    check("a block with no turn", is_near(list.items[0].pos.x, 258.0f) && is_near(list.items[0].pos.y, 0.0f) && is_near(list.items[0].pos.z, 4.0f) && is_near(list.items[0].width, 4.0f) &&
+                                      is_near(list.items[0].depth, 8.0f) && is_near(list.items[0].height, 12.0f) && is_near(list.items[0].heading, 0.0f));
+    check("a block with a turn", is_near(list.items[1].pos.x, 4.0f * (64 + 8 + 3 + 1)) && is_near(list.items[1].pos.z, 4.0f * 8.5f) && is_near(list.items[1].width, 4.0f) &&
+                                     is_near(list.items[1].depth, 8.0f) && is_near(list.items[1].heading, 1.5708f));
+    check("a block of the interior", is_near(list.items[2].pos.x, 4.0f * (64 + 8 + 7.5f)) && is_near(list.items[2].heading, 3.1416f));
+    check("a point of a block turns with each copy", find(&list, "b") == 3 && is_near(list.items[0].pos.x, 258.0f) && is_near(list.items[0].pos.y, 8.0f) && is_near(list.items[0].pos.z, 6.0f) &&
+                                                         is_near(list.items[1].pos.x, 304.0f - 2.0f) && is_near(list.items[1].pos.z, 34.0f) && is_near(list.items[2].pos.z, 36.0f - 2.0f));
+    check("a name leads to it", find(&list, "c") == 3);
+    check("a building by its file only", find(&list, "building/diner") == 1 && find(&list, "building/restaurant") == 0 && find(&list, "building/clinic") == 1 && find(&list, "block/diner") == 0);
+    check("a record of a building file", find(&list, "diner.seat") == 1 && find(&list, "d") == 1 && is_near(list.items[0].radius, 2.0f));
+    check("the point of the building keeps its name", find(&list, "diner.counter") == 1);
+    map_places_free(&list);
+    g_areas[0].active = 0;
+    map_places_level_changed();
 }
 
 static void test_placements(void)
 {
-    CityChunks *city = (CityChunks *)city_loaded_chunks();
     int item, i;
 
     load("[soda]\ntype=item\n" THING "[box]\ntype=item\nmass=1\nsize=0.5,0.5,0.5\ncontainer.slots=2\n[crate]\ntype=prop\nmass=30\nsize=1, 1, 1\nmodel=overrosa:key\n"
@@ -634,14 +682,6 @@ static void test_placements(void)
     sr_humans[1].pos.x += 50.0f;
     ticks(SECOND);
     check("the crate comes back", sr_objects[0].active != 0);
-
-    city->place_count = 2;
-    strcpy(city->places[0].key, "act:soda");
-    strcpy(city->places[1].key, "bandage");
-    start();
-    placements_start();
-    check("the objects of the map file", count_items("soda") == 2 && sr_items[1].active != 0 && sr_items[1].type == item_catalog_resolve(item_mods_catalog(), MOD_GAME, "bandage"));
-    city->place_count = 0;
 }
 
 static void test_actions(void)
@@ -1094,6 +1134,7 @@ int main(void)
     test_status();
     test_hospital();
     test_starts();
+    test_files_of_places();
     test_placements();
     test_actions();
     test_shops();

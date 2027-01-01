@@ -10,7 +10,7 @@ Three doors, a hatch, a crate that breaks, a chest and a sign. `make_files.py` m
 4. Buy a Door Kit in the gun store and use it. The door stands in front of you.
 5. Look at the door and press the use key.
 
-A map can place the other props by their names, such as `demo.props:chest` (the chunk `PLCE` in `docs/modular.md`). An action can make them too (`action=spawn`).
+A map can place the other props by their names, such as `demo.props:chest`, with a section `type=placement` (`docs/mod-keys.md`, "Records in a map file"). An action can make them too (`action=spawn`).
 
 The vault door and the chest start locked. Hold the Vault Key, look at the door and use the key. Then press the use key.
 

@@ -367,7 +367,7 @@ void actions_level_changed(void)
         if (!a->used || a->record.location[0] == 0)
             continue;
         if (map_places_find(&list, a->mod, a->record.location) == 0)
-            map_places_warn(a->mod, a->record.name, a->record.kind == ACTION_TELEPORT ? "destination" : "location", "the action fails");
+            map_places_warn(a->mod, a->record.name, a->record.kind == ACTION_TELEPORT ? "destination" : "location", a->record.location, "the action fails");
         map_places_free(&list);
     }
 }

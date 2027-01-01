@@ -1,4 +1,4 @@
-/* The chunks of a building file of version 11. See building_chunks.h. */
+/* The chunks of a building file of version 1010. See building_chunks.h. */
 #include <stdio.h>
 #include <string.h>
 

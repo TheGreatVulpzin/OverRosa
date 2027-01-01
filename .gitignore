@@ -61,5 +61,8 @@ dll_*.csm
 **/dllmodels/
 /internal/
 
+# The map that examples/town/make_town.py writes.
+/examples/town/data/
+
 # Local work files (the avatar, converted outputs, pictures). Not versioned.
 /work/

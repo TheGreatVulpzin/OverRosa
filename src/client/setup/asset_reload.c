@@ -16,6 +16,7 @@
 #include "input_mods.h"
 #include "item_mods.h"
 #include "render/effect_play.h"
+#include "render/map_lights.h"
 #include "render/thing_looks.h"
 #include "setup/shot_tracks.h"
 #include "textures/loaders.h"
@@ -57,6 +58,7 @@ int asset_reload_changed(void)
         placements_reload();
         sound_loops_reload();
         thing_looks_reload();
+        map_lights_reload();
         shop_menu_clear();
         shot_tracks_clear();
         combat_view_clear();

@@ -61,7 +61,7 @@ A file `content/<file>.ini` is a world file. It holds sections of the types `ite
 
 ## The API of the files
 
-`ASSET_API` is 4. The host finds from the files the API that a mod needs, so `mod.ini` does not say it. API 2 reads a building of version 11, a city of version 7 and a block of version 3 (the chunks of `modular.md`, S5b). API 4 reads the records file of the offer. `HostMod.min_api` holds the value. The offer says the highest value of its mods in the field `api`. A client that asks with an older `api` gets an incompatible answer with a reason such as "This server needs OverRosa API 4. Update OverRosa to join." instead of an offer that it cannot read. The request of the client says its own API. Tests: `test_host` (the rule of the catalog) and `test_host_proto` (the gate of the offer).
+`ASSET_API` is 4. The host finds from the files the API that a mod needs, so `mod.ini` does not say it. API 2 reads a building of version 1010, a city of version 1006 and a block of version 1002 (the chunks of `modular.md`, S5b). API 4 is needed when such a file has records. API 4 reads the records file of the offer. `HostMod.min_api` holds the value. The offer says the highest value of its mods in the field `api`. A client that asks with an older `api` gets an incompatible answer with a reason such as "This server needs OverRosa API 4. Update OverRosa to join." instead of an offer that it cannot read. The request of the client says its own API. Tests: `test_host` (the rule of the catalog) and `test_host_proto` (the gate of the offer).
 
 ## Game packets (slice S2)
 

@@ -149,14 +149,11 @@ typedef char content_batch_files_check[CONTENT_BATCH_FILES * 65 <= 16 * 1024 ? 1
 #define CONTENT_TEXTURE_TABLE_SKIN (CONTENT_TEXTURE_SKIN_FIRST + CONTENT_SKIN_BODIES * CONTENT_SKIN_PARTS * CONTENT_SKIN_SETS)
 
 /* The chunks after the body of a map file (block_chunks.h, building_chunks.h, city_chunks.h). A city can give a role to each building that it can
- * hold. The bytes hold the full lists with their longest names, and leave room for the chunks of a later version. */
+ * hold. The bytes hold the full lists with their longest names and the text of the records, and leave room for the chunks of a later version. */
+#define CONTENT_MAP_TRAILER_BYTES (512 * 1024)
 #define CONTENT_CITY_BUILDINGS 1024
 #define CONTENT_CITY_ROLES CONTENT_CITY_BUILDINGS
-#define CONTENT_CITY_PLACES 1024
-#define CONTENT_CITY_SPAWNS 1024
-#define CONTENT_CITY_TRAILER_BYTES (512 * 1024)
 #define CONTENT_BLOCK_PARTS 64
-#define CONTENT_BLOCK_TRAILER_BYTES (64 * 1024)
 #define CONTENT_MAP_ANCHORS 64
 #define CONTENT_MAP_META 32
 
