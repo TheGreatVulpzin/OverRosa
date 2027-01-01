@@ -698,9 +698,12 @@ static void draw_planets(float distance)
 
         if (light < 0.05f)
             continue;
-        scaleaddvectors(&place, &cl_data_audio_camera.pos, &turn[0], map.x * distance);
-        scaleaddvectors(&place, &place, &turn[1], map.y * distance);
-        scaleaddvectors(&place, &place, &turn[2], map.z * distance);
+        scalevector(&place, &turn[0], map.x);
+        scaleaddvectors(&place, &place, &turn[1], map.y);
+        scaleaddvectors(&place, &place, &turn[2], map.z);
+        if (dotproduct(&place, &moon) > cosf(DISC)) /* behind the moon */
+            continue;
+        scaleaddvectors(&place, &cl_data_audio_camera.pos, &place, distance);
         glPointSize(point * (magnitude < -3.0f ? 7.0f : magnitude < -1.0f ? 6.0f : 5.0f));
         glBegin(POINTS);
         glColor3f(colors[i][0] * light, colors[i][1] * light, colors[i][2] * light);
@@ -770,17 +773,66 @@ static void draw_meteor(float distance)
 
 /* ---- the moon ---- */
 
+#define MOON_GLOW_AROUND 32
+
+/* The part of the moon that the sun lights: 0 is the new moon, and 1 the full moon. */
+static float moon_lit(void)
+{
+    return 0.5f - 0.5f * dotproduct(&moon, &sun);
+}
+
+/* The air around the moon in its light. It starts at the side that the sun lights, and it goes softly to nothing. A thin moon has it too. */
+static void draw_moon_glow(const vec3 *center, const vec3 *right, const vec3 *up, const vec3 *light_way, float radius)
+{
+    static const float rings[] = {0.0f, 1.0f, 1.5f, 2.2f, 3.2f, 4.6f, 6.5f, 9.0f};
+    enum { RINGS = sizeof rings / sizeof rings[0] };
+    const float lit = moon_lit(), last = expf(-(rings[RINGS - 1] - 1.0f) / 2.2f), side = sqrtf(light_way->x * light_way->x + light_way->y * light_way->y);
+    const float strength = (0.09f + 0.17f * lit) * fminf(sky_rules()->moon_brightness, 2.0f) * smooth(0.05f, -0.15f, sun.y) * smooth(-0.05f, 0.1f, moon.y);
+    const float move = side > 0.01f ? (1.0f - lit) * 0.6f * radius / side : 0.0f;
+    float light[RINGS];
+    vec3 middle;
+    int i, k, n;
+
+    if (strength < 0.004f)
+        return;
+    for (i = 0; i < RINGS; i++)
+        light[i] = strength * (fminf(expf(-(rings[i] - 1.0f) / 2.2f), 1.0f) - last) / (1.0f - last);
+    scaleaddvectors(&middle, center, right, light_way->x * move);
+    scaleaddvectors(&middle, &middle, up, light_way->y * move);
+    glBlendFunc(ONE, ONE);
+    glBegin(QUADS);
+    for (i = 0; i + 1 < RINGS; i++)
+        for (k = 0; k < MOON_GLOW_AROUND; k++)
+            for (n = 0; n < 4; n++) {
+                const int ring = i + (n == 1 || n == 2);
+                const float angle = (float)((k + (n >= 2)) * 2.0 * PI / MOON_GLOW_AROUND);
+                vec3 point;
+
+                scaleaddvectors(&point, &middle, right, cosf(angle) * rings[ring] * radius);
+                scaleaddvectors(&point, &point, up, sinf(angle) * rings[ring] * radius);
+                glColor3f(light[ring] * 0.80f, light[ring] * 0.88f, light[ring]);
+                glVertex3fv(&point.x);
+            }
+    glEnd();
+}
+
 /* A ball with flat faces. Each face has one color: the light of the sun on it, and the dark seas of the moon (moon_table.c). Its north pole points to
- * the north of the star map, so the moon turns on its way over the sky as the real one does. */
-static void draw_moon(float distance)
+ * the north of the star map, so the moon turns on its way over the sky as the real one does. The dark side has the weak light that comes from the Earth. It
+ * is strongest for a thin moon. The ball hides the stars behind it, also with its dark side.
+ *
+ * The air of the game makes a low moon gray. By day this is right. At night the sun side comes on the picture a second time after the air ("is_over_air"),
+ * so the moon is the brightest thing in the sky. */
+static void draw_moon(float distance, int is_over_air)
 {
     enum { SIDE = MOON_AROUND / 2 };
     static vec3 corners[MOON_HIGH + 1][SIDE + 1]; /* in the axes right, up and to the eye */
-    const float strength = 1.0f - 0.5f * smooth(-0.1f, 0.2f, sun.y), radius = distance * DISC;
+    const float night = smooth(0.05f, -0.1f, sun.y), radius = distance * DISC;
+    const float strength = is_over_air ? night * (0.30f + 0.25f * smooth(0.0f, 0.4f, moon.y)) : 1.0f - 0.5f * smooth(-0.1f, 0.2f, sun.y);
+    const float earth = is_over_air ? 0.0f : (0.13f + 0.12f * (1.0f - moon_lit())) * smooth(0.1f, -0.1f, sun.y);
     vec3 to_eye, right, up, center, light_way;
     int x, y, i;
 
-    if (moon.y < -0.05f)
+    if (moon.y < -0.05f || strength <= 0.0f)
         return;
     if (corners[0][0].y == 0.0f)
         for (y = 0; y <= MOON_HIGH; y++)
@@ -795,7 +847,9 @@ static void draw_moon(float distance)
     crossproduct(&up, &right, &to_eye);
     scaleaddvectors(&center, &cl_data_audio_camera.pos, &moon, distance);
     light_way = (vec3){dotproduct(&right, &sun), dotproduct(&up, &sun), dotproduct(&to_eye, &sun)};
-    glBlendFunc(ONE, ZERO);
+    if (!is_over_air)
+        draw_moon_glow(&center, &right, &up, &light_way, radius);
+    glBlendFunc(ONE, is_over_air ? ONE : ZERO);
     glBegin(QUADS);
     for (y = 0; y < MOON_HIGH; y++)
         for (x = 0; x < SIDE; x++) {
@@ -804,9 +858,12 @@ static void draw_moon(float distance)
 
             for (i = 0; i < 4; i++)
                 light += dotproduct(corner[i], &light_way) * 0.25f;
-            light = light * 3.0f + 0.15f;
-            light = strength * (light < 0.0f ? 0.0f : light > 1.0f ? 1.0f : light) * (float)moon_faces[y][x] / 255.0f;
-            glColor3f(light, light * 0.97f, light * 0.90f);
+            light = light < 0.0f ? 0.0f : fminf(light * 3.0f, 1.0f);
+            {
+                const float face = strength * (float)moon_faces[y][x] / 255.0f, dark = earth * (1.0f - light);
+
+                glColor3f(face * (light + dark * 0.85f), face * (light * 0.97f + dark * 0.95f), face * (light * 0.90f + dark * 1.10f));
+            }
             for (i = 0; i < 4; i++) {
                 vec3 point;
 
@@ -833,7 +890,7 @@ void night_sky_draw_far(void)
     glDepthMask(0);
     draw_stars(distance);
     draw_meteor(distance);
-    draw_moon(distance * 0.99f);
+    draw_moon(distance * 0.99f, 0);
     glEnable(CULL_FACE);
 }
 
@@ -885,6 +942,7 @@ void night_sky_draw_near(void)
             }
         glEnd();
     }
+    draw_moon(distance * 0.98f, 1);
     draw_planets(distance * 0.97f);
     glEnable(CULL_FACE);
     if (sun.y > -0.03f) {

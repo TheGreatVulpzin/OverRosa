@@ -32,7 +32,8 @@ $zip = Join-Path $output "$name.zip"
 $checksum = "$zip.sha256"
 $exeSource = Join-Path $repo 'build\hook\overrosa_client_native.exe'
 $readmeSource = Join-Path $repo 'tools\release\LEIA-ME-client.txt'
-foreach ($path in @($exeSource, $readmeSource)) {
+$creditsSource = Join-Path $repo 'CREDITS.md'
+foreach ($path in @($exeSource, $readmeSource, $creditsSource)) {
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Build or source file is missing: $path" }
     Assert-PlainPath $path
 }
@@ -61,8 +62,9 @@ New-Item -ItemType Directory -Path $output -Force | Out-Null
 Assert-PlainPath $package
 Copy-Item -LiteralPath $exeSource -Destination (Join-Path $package 'opensubrosa_client.exe')
 Copy-Item -LiteralPath $readmeSource -Destination (Join-Path $package 'LEIA-ME.txt')
+Copy-Item -LiteralPath $creditsSource -Destination (Join-Path $package 'CREDITS.txt')
 [IO.File]::WriteAllText((Join-Path $package 'version.txt'), "$Version`ncommit $commit`nbuilt $date`n", [Text.UTF8Encoding]::new($false))
-$allowed = @($dataNames) + @('opensubrosa_client.exe', 'LEIA-ME.txt', 'version.txt')
+$allowed = @($dataNames) + @('opensubrosa_client.exe', 'LEIA-ME.txt', 'CREDITS.txt', 'version.txt')
 $allowed += @(Build-Libraries $repo (Join-Path $package 'overrosa\mods') | ForEach-Object { "overrosa/mods/$_" })
 
 # The executable: an x86 PE file that is not a file of the original game.
