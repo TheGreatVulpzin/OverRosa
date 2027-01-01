@@ -57,13 +57,19 @@ enum { ONE = 1, ZERO = 0, SRC_ALPHA = 0x302, CONSTANT_COLOR = 0x8001, LEQUAL = 0
 #define METEOR_WAY 0.38f   /* radians */
 #define METEOR_TAIL 0.13f
 #define FAINTEST 7.0f      /* the magnitude of the last star */
+#define STAR_FADE 2.5f     /* a star goes from no light to its full light over so many magnitudes of a sky that gets darker */
+#define STAR_FIRST 0.25f   /* the part of its light that a star has when the eye sees it for the first time */
+#define STAR_STEPS 24      /* the steps of light in that range */
 #define BAND_LONG 192      /* the parts of the Milky Way around the sky and across */
 #define BAND_WIDE 32
 #define BAND_HALF 0.42     /* radians */
 #define DOME_AROUND 24
 #define DOME_HIGH 7
-#define LAMP_NEAR 400.0f   /* m */
-#define LAMP_MUCH 60000.0f /* the light of a street with some lamps */
+/* The light of a town on the sky, from the measures of R. Berry in 12 towns (Journal of the RASC 70, 1976). Over the middle of a town it grows with the
+ * square root of the people: 22.7 times the root, and the dark sky has 205, in the same unit. A street lamp is there for about 10 people. */
+#define LAMP_LIGHT 180.0f        /* brightness x range x range of a lamp for each of the people */
+#define TOWN_LIGHT (22.7f / 205.0f)
+#define TOWN_FAR 4.0f            /* the cities of the game are small, so a distance on the map counts as so many times more */
 #define GLOW_TIME 30       /* frames between two looks at the lamps */
 
 double cl_moon_phase_test = -1.0, cl_year_test = -1.0;
@@ -108,7 +114,7 @@ static vec3 sun = {0.0f, 1.0f, 0.0f}, moon, turn[3]; /* turn: the axes of the st
 static SkyKey now;              /* the colors for the sun of this frame */
 static float sun_color[3], air[3], land[3];
 static float moon_light;        /* 0 to 1 */
-static float glow, glow_around[DOME_AROUND], glow_color[3]; /* the light of the lamps near the camera, 0 to 1 */
+static float glow, glow_around[DOME_AROUND], glow_color[3]; /* the light of the lamps on the sky: 1 is as much as the dark sky has */
 static unsigned buffer;
 static Planet planets[PLANET_COUNT];
 static BlendColorFn blend_color;
@@ -467,6 +473,14 @@ static void make_buffer(void)
 }
 
 /* The light of the lamps that are near the camera, in each direction. */
+/* The part of the light of a town that is still on the sky at a distance (m): the formula of Berry, 1 in the town. */
+static float town_part(float distance)
+{
+    const float far_away = distance * TOWN_FAR * 0.001f, square = far_away * far_away + 2.4f * 2.4f, root = sqrtf(square);
+
+    return (2.59f / square + 0.08f / root) * expf(-0.026f * root) / 0.4538f;
+}
+
 static void look_at_lamps(void)
 {
     static int wait;
@@ -481,7 +495,7 @@ static void look_at_lamps(void)
         world_lock_enter(WORLD_LOCK_FX);
         for (c = 0; c < map_light_cell_count; c++) {
             const MapLightCell *cell = &map_light_cells[c];
-            const float dx = cell->middle.x - eye->x, dz = cell->middle.z - eye->z, distance = sqrtf(dx * dx + dz * dz), far_part = distance / LAMP_NEAR;
+            const float dx = cell->middle.x - eye->x, dz = cell->middle.z - eye->z, distance = sqrtf(dx * dx + dz * dz), part = town_part(distance);
             float power = 0.0f;
 
             for (i = cell->first; i < cell->first + cell->count; i++) {
@@ -496,18 +510,18 @@ static void look_at_lamps(void)
             if (power <= 0.0f)
                 continue;
             total += power;
-            near_light += power / (1.0f + far_part * far_part);
+            near_light += power * part * part; /* the root comes after the sum */
             for (k = 0; k < DOME_AROUND; k++) {
                 const float angle = (float)(k * 2.0 * PI / DOME_AROUND), along = distance > 1.0f ? (dx * cosf(angle) + dz * sinf(angle)) / distance : 1.0f;
-                const float all = 1.0f / (1.0f + far_part * far_part); /* inside the city the glow is all around */
+                const float all = 1.0f / (1.0f + distance * distance / (400.0f * 400.0f)); /* inside the city the glow is all around */
 
-                around[k] += power / (1.0f + 0.25f * far_part * far_part) * (all + (1.0f - all) * powf(fmaxf(along, 0.0f), 4.0f));
+                around[k] += power * part * (all + (1.0f - all) * powf(fmaxf(along, 0.0f), 4.0f));
             }
         }
         world_lock_leave(WORLD_LOCK_FX);
-        wanted = near_light / (near_light + LAMP_MUCH);
+        wanted = TOWN_LIGHT * sqrtf(near_light / LAMP_LIGHT);
         for (k = 0; k < DOME_AROUND; k++)
-            wanted_around[k] = around[k] / (around[k] + LAMP_MUCH);
+            wanted_around[k] = TOWN_LIGHT * sqrtf(around[k] / LAMP_LIGHT);
         for (k = 0; k < 3; k++)
             wanted_color[k] = total > 0.0f ? color[k] / total : 1.0f;
     }
@@ -518,21 +532,44 @@ static void look_at_lamps(void)
     glow += (wanted - glow) * (is_first ? 1.0f : 0.02f);
 }
 
+/* The weakest star that the eye sees in the twilight, as a magnitude. R. Belokrylov and others (Bulgarian Astronomical Journal 16, 2011) measured when each
+ * star shows: Vega comes with the sun 2.5 degrees under the horizon. The line gets flatter at 7.7 degrees. The last stars come at 18 degrees. */
+static float twilight_limit(void)
+{
+    const float under = -(float)(asin(sun.y) / DEGREE), turn_point = -2.01f + 0.81f * 7.7f;
+
+    if (under < 7.7f)
+        return -2.01f + 0.81f * under;
+    return fminf(turn_point + (FAINTEST - turn_point) * (under - 7.7f) / (18.0f - 7.7f), FAINTEST);
+}
+
+/* A star is a little weaker on the brighter sky of the twilight. */
+static float star_strength(float seen)
+{
+    return 0.55f + 0.45f * smooth(0.0f, FAINTEST, seen);
+}
+
 static void draw_stars(float distance)
 {
-    const float dark = smooth(0.02f, -0.24f, sun.y), rest = (1.0f - glow) * (1.0f - glow);
-    const int count = stars_up_to(FAINTEST - 9.0f * (1.0f - dark) - 1.5f * powf(glow, 0.7f) - 0.7f * moon_light);
-    const float band = dark * dark * rest * rest * (1.0f - 0.75f * moon_light), star = 0.55f + 0.45f * dark;
-    const float part[3] = {star, star, star}, band_part[3] = {band, band, band};
+    const float seen = twilight_limit();
+    /* The weakest star that the eye sees in a sky with more light (the formula of B. Schaefer, 0.824 is the darkest sky). */
+    const float town = 5.0f * log10f((1.0f + 0.824f * sqrtf(1.0f + glow)) / 1.824f);
+    const float lost = FAINTEST - seen + town + 0.7f * moon_light;
+    /* The magnitude of a star with no light yet. A star that the eye sees just now has a part of its light, and in the darkest sky each star of the
+     * table has all of it. */
+    const float limit = FAINTEST - lost + STAR_FADE * fmaxf(1.0f - lost / 1.5f, STAR_FIRST);
+    const int count = stars_up_to(limit);
+    const float band = smooth(5.0f, FAINTEST, seen) * powf(1.0f + glow, -0.7f) * (1.0f - 0.75f * moon_light), star = star_strength(seen);
+    const float band_part[3] = {band, band, band};
     const float matrix[16] = {turn[0].x * distance, turn[0].y * distance, turn[0].z * distance, 0.0f, turn[1].x * distance, turn[1].y * distance, turn[1].z * distance, 0.0f,
                               turn[2].x * distance, turn[2].y * distance, turn[2].z * distance, 0.0f, cl_data_audio_camera.pos.x, cl_data_audio_camera.pos.y,
                               cl_data_audio_camera.pos.z, 1.0f};
     /* A star keeps its size on a screen with more points. */
     const float point = fmaxf(1.0f, floorf((float)cl_data_render_height / 720.0f + 0.5f));
-    int first = 0;
-    size_t i;
+    int first = 0, step = STAR_STEPS;
+    size_t i = 0;
 
-    if (count <= 0 || dark <= 0.0f || !set_part(band_part))
+    if (count <= 0 || !set_part(band_part))
         return;
     if (buffer == 0)
         make_buffer();
@@ -548,13 +585,24 @@ static void draw_stars(float distance)
     glBlendFunc(CONSTANT_COLOR, ONE);
     if (band > 0.01f)
         glDrawArrays(QUADS, star_count + WEAK_STARS, BAND_LONG * BAND_WIDE * 4);
-    set_part(part);
-    for (i = 0; i < sizeof star_sizes / sizeof star_sizes[0] && first < count; i++) {
-        const int next = stars_up_to(star_sizes[i].magnitude), end = count < next ? count : next;
+    /* The table goes from the strongest star to the weakest, so the stars with one size and one step of light are one range of it. */
+    while (first < count && i < sizeof star_sizes / sizeof star_sizes[0] && step > 0) {
+        const int size_end = stars_up_to(star_sizes[i].magnitude), step_end = stars_up_to(limit - STAR_FADE * (float)step / STAR_STEPS);
+        const int end = size_end < step_end ? size_end : step_end;
 
-        glPointSize(point * star_sizes[i].size);
-        glDrawArrays(POINTS, first, end - first);
-        first = end;
+        if (end > first) {
+            const float light = star * (float)step / STAR_STEPS, part[3] = {light, light, light};
+
+            if (set_part(part)) {
+                glPointSize(point * star_sizes[i].size);
+                glDrawArrays(POINTS, first, end - first);
+            }
+            first = end;
+        }
+        if (size_end <= step_end)
+            i++;
+        else
+            step--;
     }
     glPointSize(1.0f);
     glPopMatrix();
@@ -569,13 +617,13 @@ static void draw_stars(float distance)
 static void draw_planets(float distance)
 {
     static const float colors[PLANET_COUNT][3] = {{0.90f, 0.85f, 0.78f}, {1.0f, 0.98f, 0.90f}, {1.0f, 0.52f, 0.30f}, {1.0f, 0.93f, 0.80f}, {0.98f, 0.88f, 0.62f}};
-    const float dark = smooth(0.12f, -0.15f, sun.y), point = fmaxf(1.0f, floorf((float)cl_data_render_height / 720.0f + 0.5f));
+    const float seen = twilight_limit(), point = fmaxf(1.0f, floorf((float)cl_data_render_height / 720.0f + 0.5f));
     int i;
 
     glBlendFunc(ONE, ONE);
     for (i = 0; i < PLANET_COUNT; i++) {
         const float magnitude = (float)planets[i].magnitude;
-        const float light = dark * smooth(-5.0f + 9.0f * dark, -6.5f + 9.0f * dark, magnitude) * (1.0f - 0.10f * fmaxf(magnitude, 0.0f));
+        const float light = star_strength(seen) * smooth(seen + STAR_FADE * STAR_FIRST, seen - STAR_FADE * (1.0f - STAR_FIRST), magnitude) * (1.0f - 0.10f * fmaxf(magnitude, 0.0f));
         const vec3 map = on_map(planets[i].right_ascension, planets[i].declination);
         vec3 place;
 
@@ -727,7 +775,7 @@ static void dome_color(int around, float high, float out[3])
 {
     const float angle = (float)(around * 2.0 * PI / DOME_AROUND), low = expf(-high / 0.24f), lamp_low = expf(-high / 0.30f);
     const float flat = sqrtf(sun.x * sun.x + sun.z * sun.z), toward = flat > 0.001f ? (cosf(angle) * sun.x + sinf(angle) * sun.z) / flat : 0.0f;
-    const float side = powf(0.5f + 0.5f * toward, 2.2f), lamps = glow_around[around % DOME_AROUND] * lamp_low * smooth(0.0f, -0.2f, sun.y) * 0.11f;
+    const float side = powf(0.5f + 0.5f * toward, 2.2f), all_lamps = glow_around[around % DOME_AROUND], lamps = all_lamps / (all_lamps + 6.0f) * lamp_low * smooth(0.0f, -0.2f, sun.y) * 0.20f;
     int i;
 
     for (i = 0; i < 3; i++)

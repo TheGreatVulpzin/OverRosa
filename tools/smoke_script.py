@@ -133,6 +133,12 @@ def check_text(text):
                 ok = 0 <= float(rest) <= 360
             except ValueError:
                 ok = False
+        elif word == "timelapse":
+            match = re.fullmatch(r"([0-9.]+) ([0-9.]+) (\d{1,6})", rest)
+            try:
+                ok = match is not None and float(match.group(1)) <= 720 and float(match.group(2)) <= 720 and 0 < int(match.group(3)) <= 100000
+            except ValueError:
+                ok = False
         elif word == "meteor":
             ok = rest == ""
         elif word in ("moon", "year"):

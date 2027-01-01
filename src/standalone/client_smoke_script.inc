@@ -41,6 +41,7 @@
  *   gametype N                  set the game mode (0 and 2 are the demos, 3 the round, 4 the world) before the host screen starts the game. Use it
  *                               between "click Host" and the last "click Start"
  *   sun DEG                     set the angle of the sun from straight up, 0 to 360 degrees (80 is the evening, 180 midnight, 280 the morning), while the game runs
+ *   timelapse FROM TO COUNT    move the sun from one tilt to the other in COUNT frames (0 to 720 degrees, so a night can cross 360)
  *   meteor                      start a shooting star in the middle of the view (at night)
  *   year PART                   the part of the year for the stars: 0 is January, 0.5 is July
  *   moon PART                   set the phase of the moon, 0 to 1 (0 is the new moon, 0.25 the first quarter, 0.5 the full moon)
@@ -1230,6 +1231,8 @@ static int script_read(const char *path)
                    step->a >= 0.0f && step->a < 4096.0f && step->b >= 0.0f && step->b <= 8.0f) {
             strcpy(step->text, text + got);
         } else if (!strcmp(step->word, "sun") && sscanf(text, "%f", &step->a) == 1 && step->a >= 0.0f && step->a <= 360.0f) {
+        } else if (!strcmp(step->word, "timelapse") && sscanf(text, "%f %f %d", &step->a, &step->b, &step->count) == 3 && step->a >= 0.0f &&
+                   step->a <= 720.0f && step->b >= 0.0f && step->b <= 720.0f && step->count > 0 && step->count <= 100000) {
         } else if (!strcmp(step->word, "meteor") && text[0] == 0) {
         } else if (!strcmp(step->word, "year") && sscanf(text, "%f", &step->a) == 1 && step->a >= 0.0f && step->a <= 1.0f) {
         } else if (!strcmp(step->word, "moon") && sscanf(text, "%f", &step->a) == 1 && step->a >= 0.0f && step->a <= 1.0f) {
@@ -1533,6 +1536,14 @@ static int script(void)
             scene_appearance_force(&appearance);
         } else if (!strcmp(step->word, "sun")) {
             cl_sun_tilt_test = step->a;
+        } else if (!strcmp(step->word, "timelapse")) {
+            int n;
+
+            for (n = 1; n <= step->count; n++) {
+                cl_sun_tilt_test = fmod(step->a + ((double)step->b - step->a) * n / step->count, 360.0);
+                if (!wait_screen(game_screen, 1, 0, STEP_MS, "script timelapse") || !script_tick())
+                    return 0;
+            }
         } else if (!strcmp(step->word, "year")) {
             cl_year_test = step->a;
         } else if (!strcmp(step->word, "moon")) {
