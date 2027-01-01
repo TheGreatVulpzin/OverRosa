@@ -71,7 +71,7 @@ static const ModKeyGroup groups[] = {{own, MOD_COUNT(own), 0}};
 static int condition_ok(const SoundRecord *s, char *why, size_t why_size)
 {
     static const ConditionValue known[] = {CONDITION_ON_FOOT, CONDITION_IN_VEHICLE, CONDITION_DRIVER, CONDITION_BLEEDING, CONDITION_DEAD, CONDITION_FULL_HEALTH, CONDITION_HEALTH, CONDITION_SPEED,
-                                           CONDITION_COMBAT, CONDITION_SPECTATOR, CONDITION_ROUND_TIME, CONDITION_HOUR};
+                                           CONDITION_COMBAT, CONDITION_SPECTATOR, CONDITION_ROUND_TIME, CONDITION_HOUR, CONDITION_NIGHT};
     Condition condition;
     int i, k;
 
@@ -81,7 +81,7 @@ static int condition_ok(const SoundRecord *s, char *why, size_t why_size)
         for (k = 0; k < MOD_COUNT(known) && known[k] != condition.terms[i].value; k++)
             ;
         if (k == MOD_COUNT(known) || condition.terms[i].who != CONDITION_USER) {
-            message_invalid(why, why_size, "condition", s->condition, "a condition with on_foot, in_vehicle, driver, bleeding, dead, full_health, health, speed, combat, spectator, round_time or hour");
+            message_invalid(why, why_size, "condition", s->condition, "a condition with on_foot, in_vehicle, driver, bleeding, dead, full_health, health, speed, combat, spectator, round_time, hour or night");
             return 0;
         }
     }

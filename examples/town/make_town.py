@@ -78,11 +78,16 @@ def block(size, boxes, text="", walls=(0, 0, 0, 0, 0, 0)):
     return data + (records(text) if text else b"")
 
 
+# The lamps of the 1980s: high pressure sodium in the streets and in the warehouse, fluorescent tubes (4100 K) at work, and bulbs (2700 K) at home.
+SODIUM, TUBE, BULB = "#FFB74C", "#EAF5E4", "#FFC58F"
+
 # The place is from the middle of the block: under the head, over the street.
-LAMP = """[bulb]
+LAMP = f"""[bulb]
 type=light
 position=0, 7.55, -3.9
-color=#FFC27A
+condition=night
+delay=0s..20s
+color={SODIUM}
 range=30m
 brightness=2
 flare_size=1.8m
@@ -125,7 +130,7 @@ def canopy_block():
     parts += [box(x - 0.2, 0, z - 0.2, x + 0.2, 4.6, z + 0.2, 1) for x in (3, 17) for z in (2, 10)]
     for x in (7, 13):
         parts += [box(x - 0.6, 0, 4.5, x + 0.6, 0.2, 7.5), box(x - 0.3, 0.2, 5.5, x + 0.3, 1.8, 6.5, 2), box(x - 0.32, 1.2, 5.7, x + 0.32, 1.6, 6.3, 1)]
-    text = "\n".join(f"[tube{i}]\ntype=light\n" + ("color=#E8F4FF\nrange=18m\nbrightness=1.6\nflare_size=0.8m\n" if i == 0 else "parent=tube0\n") +
+    text = "\n".join(f"[tube{i}]\ntype=light\n" + (f"condition=night\ncolor={TUBE}\nrange=18m\nbrightness=1.6\nflare_size=0.8m\n" if i == 0 else "parent=tube0\n") +
                      f"position={x}, 4.3, 0\n" for i, x in enumerate((-5, 5)))
     return block((5, 2, 3), parts, text)
 
@@ -134,7 +139,7 @@ def roof_sign_block():
     """A board on two legs, with a red light at its front."""
     return block((3, 1, 1), [box(1, 0, 1.9, 1.2, 1, 2.1, 1), box(10.8, 0, 1.9, 11, 1, 2.1, 1), box(0.3, 0.8, 1.8, 11.7, 3.4, 2.2, 0),
                              box(0.5, 1.0, 1.7, 11.5, 3.2, 1.8, 2)],
-                 "[glow]\ntype=light\nposition=0, 2, -2.2\ncolor=#FF3020\nrange=14m\nbrightness=1.8\nflare_size=1.2m\n")
+                 "[glow]\ntype=light\nposition=0, 2, -2.2\ncondition=night\ncolor=#FF3020\nrange=14m\nbrightness=1.8\nflare_size=1.2m\n")
 
 
 def bench_block():
@@ -236,7 +241,7 @@ def store():
     for x in (2, 4.5, 7):
         b.lamp(0, x, 2.5)
     b.lamp(0, 4.5, 6)
-    b.text = b.light_text("#FFF0D0", 13, 1.8)
+    b.text = b.light_text(TUBE, 13, 1.8)
     b.extra = shop_role(14, "", "Town Guns")
     return b
 
@@ -263,7 +268,7 @@ def flats():
     b.rows[0, 0, 6] = DOOR
     b.rows[0, 9, 6] = DOOR
     b.put(4, 5, 2, "town_tank", outside=True)
-    b.text = b.light_text("#FFD9A0", 12, 1.7)
+    b.text = b.light_text(BULB, 12, 1.7)
     return b
 
 
@@ -291,7 +296,7 @@ def office():
         b.rows[0, 0, x] = 4
     b.rows[0, 0, 6] = b.rows[0, 0, 7] = DOOR
     b.put(10, 4, 5, "town_tank", outside=True)
-    b.text = b.light_text("#F2F6FF", 13, 1.0)
+    b.text = b.light_text(TUBE, 13, 1.0)
     return b
 
 
@@ -308,7 +313,7 @@ def warehouse():
         for z in (2.5, 7.5):
             b.lamp(1, x + 1, z, 3.2)
     b.lamp(0, 2, 3)
-    b.text = b.light_text("#FFCF90", 18, 1.9)
+    b.text = b.light_text(SODIUM, 18, 1.9)
     return b
 
 

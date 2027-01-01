@@ -42,6 +42,7 @@ typedef enum ConditionValue {
     CONDITION_SPECTATOR, /* the player has no living body */
     CONDITION_ROUND_TIME, /* what is left of the round. It has no value outside of a round */
     CONDITION_HOUR, /* the clock of the world mode, from 0 to 24. A day goes from 8 to 18. It has no value in another mode */
+    CONDITION_NIGHT, /* the sun is low or under the ground (condition_is_night) */
     CONDITION_STATUS, /* status.<name>. The term has the name */
     CONDITION_MISSION_ACTIVE, /* mission.<name>.active */
     CONDITION_MISSION_COMPLETE, /* mission.<name>.complete */
@@ -85,6 +86,10 @@ int condition_true(const Condition *condition, ConditionGet get, const void *use
 
 /* The hour of a clock of the world mode, in ticks. */
 double condition_hour(int clock);
+
+/* 1 when the sun is less than 10 degrees over the horizon. "up" is the cosine of the angle of the sun from straight up. In the World mode this is from
+ * 17:20 to 6:40. */
+int condition_is_night(double up);
 
 /* The reader for a row of the key table (ModKeyRead). "field" is a text of CONDITION_SIZE bytes. */
 int condition_read_key(void *field, const char *name, const char *part, const char *value, char *why, size_t why_size);

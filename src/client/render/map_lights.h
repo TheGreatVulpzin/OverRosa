@@ -9,7 +9,8 @@
 
 typedef struct MapLight {
     const LightRecord *record;
-    int number;   /* of the record in map_lights_on */
+    int number;   /* of the record */
+    float chance; /* 0 to 1: its part of the delay. It comes from the place, so all players see the same one */
     vec3 pos;
     vec3 beam;    /* the direction of a light with cone_angle */
     MapPlace box; /* where the light ends, for a record with inside_only. A kind other than MAP_PLACE_BOX is no limit */
@@ -26,12 +27,14 @@ extern MapLight *map_lights;
 extern int map_light_count;
 extern MapLightCell *map_light_cells;
 extern int map_light_cell_count;
-extern unsigned char *map_lights_on; /* for each record: its condition is true in this tick. NULL before the first read */
 
 /* Read the records again. Call it after the places of the map. */
 void map_lights_reload(void);
 
 /* Find the places on a new map, and the lights that are on. */
 void map_lights_tick(void);
+
+/* 1 when the light is on in this tick. */
+int map_light_is_on(const MapLight *light);
 
 #endif /* CL_RENDER_MAP_LIGHTS_H */

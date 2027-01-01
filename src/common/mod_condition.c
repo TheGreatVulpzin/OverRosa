@@ -10,6 +10,7 @@
 #include "mod_parts.h"
 
 #define CLOCK_HOUR (60.0 * 60.0 * 60.0)
+#define LOW_SUN 0.17364817766693 /* the sine of 10 degrees */
 
 static const char *const who_names[CONDITION_WHO_COUNT] = {"user", "target", "self", "other"};
 
@@ -36,6 +37,7 @@ static const struct {
     [CONDITION_SPECTATOR] = {"spectator", 0, MOD_UNIT_NONE},
     [CONDITION_ROUND_TIME] = {"round_time", 1, MOD_UNIT_TIME},
     [CONDITION_HOUR] = {"hour", 1, MOD_UNIT_NONE},
+    [CONDITION_NIGHT] = {"night", 0, MOD_UNIT_NONE},
     [CONDITION_STATUS] = {"status", 0, MOD_UNIT_NONE},
     [CONDITION_MISSION_ACTIVE] = {"mission", 0, MOD_UNIT_NONE},
     [CONDITION_MISSION_COMPLETE] = {"mission", 0, MOD_UNIT_NONE},
@@ -334,6 +336,11 @@ int condition_true(const Condition *condition, ConditionGet get, const void *use
 double condition_hour(int clock)
 {
     return fmod((double)clock / CLOCK_HOUR, 24.0);
+}
+
+int condition_is_night(double up)
+{
+    return up < LOW_SUN;
 }
 
 int condition_read_key(void *field, const char *name, const char *part, const char *value, char *why, size_t why_size)

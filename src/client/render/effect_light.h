@@ -15,6 +15,10 @@ typedef struct EffectLight {
     float box[3][4]; /* of a light that ends at a box: each axis of the box in the axes of the view over its half side, and the middle on that axis.
                       * Zeros are no box */
     float weight;
+    vec3 pos;       /* in the world */
+    float range, far; /* far: from the eye */
+    int is_open;    /* 1: a lamp of the map with no room. Only these have shadows */
+    float shadow;   /* the part of the light that things stop, 0..1 */
     int is_apart;   /* 1: the light shines only in the square on the screen. 0: the eye is in the range of the light */
     vec3 square[4]; /* in the world */
 } EffectLight;

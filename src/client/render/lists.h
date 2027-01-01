@@ -5,6 +5,8 @@
 void __cdecl render_buildareasectorshadow(void);
 /* Tell the shadow volumes of the sectors that a sector changed, so the next frame builds them again. */
 void sector_shadow_invalidate(void);
+/* A number that changes with each call of sector_shadow_invalidate. */
+unsigned sector_shadow_generation(void);
 /* 1 when the light has moved so little since a cache was built that the shadows look the same. The sun of the day cycle moves in every tick, but a
  * half turn takes 2.6 million ticks, so the volumes can wait until it has moved by SHADOW_LIGHT_TOLERANCE (a unit vector, about 10 seconds). */
 #define SHADOW_LIGHT_TOLERANCE 0.0005f

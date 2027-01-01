@@ -66,6 +66,7 @@ typedef struct LightRecord {
     ModPlace place;
     ModLight light;  /* its direction turns with the place: right, up, back */
     int inside_only; /* 1: the light ends at the box of its location */
+    ModRange delay;  /* ticks from a change of its condition to the change of the light. Each place has its own one in this range */
 } LightRecord;
 
 extern const ModType mod_type_location;

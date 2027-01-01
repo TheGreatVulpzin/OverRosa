@@ -660,7 +660,8 @@ A light on the map with no thing. A light that moves with an item, a vehicle or 
 | --- | --- | --- |
 | `location`, `position`, `heading` | a place | Where. A light has a height, so give three numbers |
 | `color`, `range`, `brightness`, `cone_angle`, `direction`, `pattern`, `pattern_step`, `flare_size` | as in `light.<name>.` | The light |
-| `condition` | condition | The light is on when it is true. Only the values of the game work here, such as `hour` and `round_time` |
+| `condition` | condition | The light is on when it is true. Only the values of the game work here: `night`, `hour` and `round_time` |
+| `delay` | time, or low..high | The time before the light goes on or off after its condition changes. With `0s..20s` each lamp has its own time, so the lamps of a street do not go on all at once. A player who comes in later finds them on |
 | `inside_only` | true, false | With true, the light does not go out of the building, the area, the block or the size of its location |
 
 Put a lamp on each street and in each room: a map can have 65536 lights, and all the mods together 32768 records with `type=light`. One picture shows up to 4096 of them. A street lamp is about `range=30m`, `brightness=2` at a height of 7 to 8 m, with a lamp each 30 m on both sides of the street. A room is about `range=12m`, `brightness=1.7`, and a white room needs about 1. `examples/town` is a whole map with lamps. The glow of a far lamp (`flare_size`) stays a small point, so a city shows its lamps from far away. Use `inside_only=true` in a building: then the lamp costs almost nothing while nobody sees its room. Such a lamp shows up to about 190 m away, as far as the game draws the rooms.
@@ -1332,6 +1333,7 @@ A condition writes the name alone (`value.wave>=3`). A text writes it with brack
 | `spectator` | on or off, of the user: the player has no living body. The other names are then the ones of the player that the camera follows, but only in a sound |
 | `round_time` | A time: what is left of the round, `round_time<1min`. It is false outside of a round |
 | `hour` | A number: the clock of the World mode, `hour>=17`. A day goes from 8 to 18. It is false in another mode |
+| `night` | on or off: the sun is less than 10 degrees over the horizon. In the World mode this is from 17:20 to 6:40. In the other modes it is always day, but a server can give a client another hour, and the lights and the sounds follow the sun that the player sees |
 | `server.players` | The server |
 
 - A text can give a form: `{value.race_time:time}` shows `1:23.4`, and `{value.fare:money}` shows `$1,200`.

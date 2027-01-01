@@ -10,7 +10,7 @@ A small town with its own streets, buildings and blocks. It takes the place of t
 2. Build the mod with `tools/pack_mod.py` (`docs/pack.md`).
 3. Copy the result to `overrosa/mods/demo.town` of a server or of the client.
 4. Write `demo.town` in `overrosa/mods/active.txt`.
-5. Start the game and look at the town in the evening. The lamps are always on, and the sun is stronger by day.
+5. Start the game and look at the town in the evening. The lamps go on at dusk, one after the other, and off in the morning.
 
 ## What is in it
 
@@ -35,10 +35,14 @@ The text stands inside `town_lamp_square.sbl`. The place is from the middle of t
 [bulb]
 type=light
 position=0, 7.1, -4
-color=#FFC27A
+condition=night
+delay=0s..20s
+color=#FFB74C
 range=30m
 brightness=2
 flare_size=1.8m
 ```
+
+`condition=night` makes the lamp dark by day. `delay=0s..20s` gives each lamp its own time.
 
 `python -I tools/map_records.py examples/town/data/block/town_lamp_square.sbl` shows the text of a file. The keys are in `docs/mod-keys.md` (Records in a map file).

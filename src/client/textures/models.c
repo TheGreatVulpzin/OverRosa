@@ -11,6 +11,7 @@
 
 #include "client.h"
 #include "math/small_vectors.h"
+#include "render/lamp_shadow.h"
 #include "sr_os.h"
 #include "sr_runtime.h"
 #include "vectors.h"
@@ -163,6 +164,7 @@ void __cdecl copymodel(int model)
     int tris = g_temp.num_tris;
     int lines = g_temp.num_lines;
 
+    lamp_shadow_model_changed(model);
     m->num_verts = verts;
     m->vertex_floats = g_temp.vertex_floats;
     m->verts = replace_copy(m->verts, g_temp.verts, verts * (int)sizeof(vec3));

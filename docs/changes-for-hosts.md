@@ -17,6 +17,11 @@ This file is for the people who take the host module of OverRosa into a server (
 
 ## Changes
 
+### The condition night, and the delay of a light (2027-01-01)
+
+- New value `CONDITION_NIGHT` with the word `night`, and the function `condition_is_night`. A host that gives the values of the conditions needs a case for it. It is true when the sun is less than 10 degrees over the horizon.
+- New member `LightRecord.delay`. Only a client uses it.
+
 ### Records in the map files, and lights of a map (2026-12-31)
 
 - A break: the map files with chunks have new versions. The city is 1006 (it was 7), the building is 1010 (it was 11) and the block is 1002 (it was 3). The numbers 7 and 11 are formats of newer versions of Sub Rosa.

@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "actions.h"
+#include "client.h"
 #include "mod_condition.h"
 #include "mod_files.h"
 #include "mod_records.h"
@@ -26,8 +27,16 @@ static unsigned version;
 
 MapLightCell *map_light_cells;
 int map_light_cell_count;
-unsigned char *map_lights_on;
 
+/* The condition of a record in this tick. */
+typedef struct LightSwitch {
+    unsigned char is_known, is_on;
+    int age; /* ticks since it changed */
+} LightSwitch;
+
+static LightSwitch *switches; /* one for each record */
+
+#define AGE_MOST (1 << 30)
 #define CELL_SIZE 32.0f /* a square of the map in m */
 
 static MapLight *new_light(void)
@@ -45,6 +54,22 @@ static MapLight *new_light(void)
         return NULL;
     memset(&map_lights[map_light_count], 0, sizeof map_lights[0]);
     return &map_lights[map_light_count++];
+}
+
+/* A number from 0 to 1 that looks like chance and is always the same for one place. */
+static float chance_of(const vec3 *pos)
+{
+    uint32_t bits[3], n = 2166136261u;
+    int i;
+
+    memcpy(bits, pos, sizeof bits);
+    for (i = 0; i < 3; i++) {
+        n = (n ^ bits[i]) * 16777619u;
+        n ^= n >> 15;
+    }
+    n *= 2246822519u;
+    n ^= n >> 13;
+    return (float)(n & 0xffffu) / 65535.0f;
 }
 
 /* A direction (right, up, back) at a place with this heading. */
@@ -79,6 +104,7 @@ static void add_record(const LightEntry *entry, int number)
         light->record = r;
         light->number = number;
         light->pos = places.items[i].pos;
+        light->chance = chance_of(&light->pos);
         light->beam = beam_of(r->light.direction, places.items[i].heading);
         if (i < boxes.count)
             light->box = boxes.items[i];
@@ -176,7 +202,7 @@ void map_lights_reload(void)
 
     free(table.entries);
     free(conditions);
-    free(map_lights_on);
+    free(switches);
     map_light_count = map_light_cell_count = 0;
     table.entries = NULL;
     table.room = 0;
@@ -186,7 +212,7 @@ void map_lights_reload(void)
     table.issues = issues;
     mod_table_read(&table, text, length);
     conditions = calloc((size_t)table.count + 1, sizeof *conditions);
-    map_lights_on = calloc((size_t)table.count + 1, 1);
+    switches = calloc((size_t)table.count + 1, sizeof *switches);
     for (i = 0; conditions != NULL && i < table.count; i++)
         condition_read(((const LightEntry *)table.entries)[i].record.light.condition, &conditions[i], NULL, 0);
     find_places();
@@ -197,6 +223,11 @@ static int get_value(const void *user, ConditionWho who, ConditionValue value, i
     (void)user;
     (void)who;
     (void)number;
+    /* The sun on the screen: a server can give a client another hour. */
+    if (value == CONDITION_NIGHT) {
+        *out = condition_is_night(cl_data_light_position[1]);
+        return 1;
+    }
     return actions_game_value(value, out);
 }
 
@@ -206,6 +237,29 @@ void map_lights_tick(void)
 
     if (version != map_places_version())
         find_places();
-    for (i = 0; conditions != NULL && map_lights_on != NULL && i < table.count; i++)
-        map_lights_on[i] = (unsigned char)condition_true(&conditions[i], get_value, NULL);
+    for (i = 0; conditions != NULL && switches != NULL && i < table.count; i++) {
+        LightSwitch *s = &switches[i];
+        const unsigned char is_on = (unsigned char)condition_true(&conditions[i], get_value, NULL);
+
+        /* A player who comes in at night finds the lamps on. */
+        if (!s->is_known)
+            s->age = AGE_MOST;
+        else if (s->is_on != is_on)
+            s->age = 0;
+        else if (s->age < AGE_MOST)
+            s->age++;
+        s->is_known = 1;
+        s->is_on = is_on;
+    }
+}
+
+int map_light_is_on(const MapLight *light)
+{
+    const LightSwitch *s;
+
+    if (switches == NULL)
+        return 0;
+    s = &switches[light->number];
+    /* During its delay, the light stays as it was. */
+    return (float)s->age < mod_range_at(&light->record->delay, light->chance) ? !s->is_on : s->is_on;
 }

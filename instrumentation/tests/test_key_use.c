@@ -596,6 +596,7 @@ static const Row rows[] = {
     {"light", "pattern_step", LAMP "pattern=1,0\n", "", "pattern_step=1s\n"},
     {"light", "flare_size", LAMP, "", "flare_size=1\n"},
     {"light", "condition", LAMP, "", "condition=hour>5\n"},
+    {"light", "delay", LAMP "condition=night\n", "", "delay=1s..20s\n"},
     {"status", "title", "", "", "title=Sick\n"},
     {"status", "icon", "", "", "icon=one\n"},
     {"status", "duration", "", "", "duration=9s\n"},

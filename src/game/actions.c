@@ -42,6 +42,7 @@
 
 #define NOT_SET (-1)
 #define NONE (-2) /* the name is "none": the event does nothing, also when the bullet has an action for it */
+#define HOUR_ANGLE 0.2617993877991494 /* how far the sun goes in one hour */
 #define TASKS_MAX 512
 #define COOLDOWNS_MAX 1024
 #define WAVES_MAX 128 /* one more blast is everywhere at once */
@@ -547,6 +548,11 @@ int actions_game_value(ConditionValue value, double *out)
         *out = condition_hour(g_game_world.clock);
         return 1;
     }
+    if (value == CONDITION_NIGHT) {
+        /* The sun is straight up at noon in the World mode. In the other modes it stays at the angle of the round. */
+        *out = condition_is_night(cos(is_world ? (condition_hour(g_game_world.clock) - 12.0) * HOUR_ANGLE : sr_game.start_angle_a));
+        return 1;
+    }
     return 0;
 }
 
@@ -579,7 +585,7 @@ static int thing_value(const Thing *t, ConditionValue value, int number, double 
 
     if (!thing_alive(t))
         return 0;
-    if (value == CONDITION_ROUND_TIME || value == CONDITION_HOUR)
+    if (value == CONDITION_ROUND_TIME || value == CONDITION_HOUR || value == CONDITION_NIGHT)
         return actions_game_value(value, out);
     if (value == CONDITION_COMBAT || value == CONDITION_SPECTATOR) {
         const int human = t->kind == THING_HUMAN ? t->index : player != -1 ? player_human(player) : -1;

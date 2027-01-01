@@ -23,6 +23,8 @@
 #include "client.h"
 #include "gl_slots.h"
 #include "render/effect_parts.h"
+#include "render/gl_state.h"
+#include "render/lamp_shadow.h"
 #include "render/map_lights.h"
 #include "render/programs.h"
 #include "render/thing_looks.h"
@@ -37,7 +39,7 @@
 #include "render/world_view.h"
 
 enum { ONE = 1, LEQUAL = 0x203, GEQUAL = 0x206, CULL_FACE = 0x0b44, ARRAY_POSITION = 0x8074, ARRAY_NORMAL = 0x8075, ARRAY_COLOR = 0x8076, ARRAY_TEXCOORD = 0x8078, FRAMEBUFFER = 0x8d40, COLOR_ATTACHMENT = 0x8ce0,
-       FRAMEBUFFER_COMPLETE = 0x8cd5, CLEAR_COLOR = 0x4000, CLAMP_TO_EDGE = 0x812f, UNIT_COLOR = 0x84c0, LIGHT_UNIT = 3, FORMAT_RGBA8 = 0x8058, FORMAT_RGBA16F = 0x881a,
+       FRAMEBUFFER_COMPLETE = 0x8cd5, CLEAR_COLOR = 0x4000, CLEAR_STENCIL = 0x400, SCISSOR_TEST = 0xc11, STENCIL_TEST = 0xb90, STENCIL_EQUAL = 0x202, STENCIL_KEEP = 0x1e00, PROGRAM_SHADOW = 4, CLAMP_TO_EDGE = 0x812f, UNIT_COLOR = 0x84c0, LIGHT_UNIT = 3, FORMAT_RGBA8 = 0x8058, FORMAT_RGBA16F = 0x881a,
        GL_TEXTURE_MAG_FILTER = 0x2800, GL_TEXTURE_MIN_FILTER = 0x2801, GL_TEXTURE_WRAP_S = 0x2802, GL_TEXTURE_WRAP_T = 0x2803, GL_UNSIGNED_BYTE = 0x1401,
        SIDE_UNIT = 1, LIGHT_VECTORS = 6, FLARES_MAX = 8192, FLARE_CORNERS_MAX = 65536 };
 
@@ -55,6 +57,9 @@ enum { ONE = 1, LEQUAL = 0x203, GEQUAL = 0x206, CULL_FACE = 0x0b44, ARRAY_POSITI
 #define MODEL_SIDE_FAR 60.0f
 #define MODEL_NORMAL 0x14 /* where the normal stands in a corner of a model */
 #define MODEL_HIDDEN 2    /* as ENTRY_HIDDEN in frame_models.c */
+#define SHADOW_FAR 50.0f   /* m, the lamps with a shadow are nearer to the eye */
+#define SHADOW_FADE 15.0f  /* the shadow gets weaker over this distance before */
+#define SHADOW_LAMPS_MAX 16
 #define SOFT_EDGE 0.2f     /* the part of a light that goes around an edge */
 #define ROOM_LARGEST 128.0f /* a light with a longer range gets no search for its room */
 #define HIGH 1000.0f    /* half the height of a box with no limit */
@@ -189,8 +194,10 @@ static const char fragment_source[] =
     "  vec2 at;\n"
     "  vec3 here;\n"
     "  vec3 to;\n"
+    "  vec3 side;\n"
     "  float far;\n"
     "  float light;\n"
+    "  float gloss;\n"
     "  at=gl_FragCoord.xy*ooresolution;\n"
     "  here=point(at,viewvec.xy/-viewvec.z);\n"
     "  to=place.xyz-here;\n"
@@ -200,14 +207,18 @@ static const char fragment_source[] =
     "  if (abs(dot(here,box_x.xyz)-box_x.w)>1.0||abs(dot(here,box_y.xyz)-box_y.w)>1.0||abs(dot(here,box_z.xyz)-box_z.w)>1.0)\n"
     "    discard;\n"
     "  to=normalize(to);\n"
-    "  light=dot(texture2D(tex_side,at).rgb*2.0-1.0,to)*(1.0-light_color.a)+light_color.a;\n"
+    "  side=texture2D(tex_side,at).rgb*2.0-1.0;\n"
+    "  light=dot(side,to)*(1.0-light_color.a)+light_color.a;\n"
     "  light=clamp(light,0.0,1.0)*clamp(dot(-to,way.xyz)-way.w,0.0,1.0);\n"
     "  far=1.0-far;\n"
-    "  gl_FragColor=vec4(light_color.rgb*light*far*far,1.0);\n"
+    "  light*=far*far;\n"
+    /* The gloss has the form of the one of the sun in the model shader of the game. */
+    "  gloss=pow(max(dot(reflect(to,side),normalize(here)),0.0),16.0);\n"
+    "  gl_FragColor=vec4(light_color.rgb,max(light_color.r,max(light_color.g,light_color.b))*gloss)*light;\n"
     "  }\n";
 
 /* The lines that go in the text of a shader of the world: before "place" goes "line". The picture holds half of the light, so it has room for a light
- * that is stronger than the sun. */
+ * that is stronger than the sun. Its alpha holds the gloss of the lamps. */
 static const struct WorldShader {
     int program;
     const char *place, *line;
@@ -216,7 +227,7 @@ static const struct WorldShader {
     {5, "gl_FragColor=color;", "color.a=fract(fragdepth*256.0);\n  "},
     {0, "gl_FragColor=color;", "color.rgb+=texcolor*lamps();\n  "},
     {1, "if (shine>0.5)", "color.rgb+=texcolor*lamps();\n  "},
-    {3, "gl_FragColor=color;", "color.rgb+=diffusecolor*gl_Color.rgb*lamps();\n  "},
+    {3, "gl_FragColor=color;", "color.rgb+=diffusecolor*gl_Color.rgb*lamps()+shine*lamps_gloss();\n  "},
     {9, "gl_FragColor=color;", "color.rgb+=texture2D(tex_detail,gl_TexCoord[1].st).rgb*texture2D(tex_color,gl_TexCoord[0].st).rgb*lamps();\n  "},
 };
 
@@ -226,6 +237,13 @@ static const char lamps_source[] =
     "vec3 lamps()\n"
     "  {\n"
     "  return texture2D(tex_light,gl_FragCoord.xy*light_pixel).rgb*2.0;\n"
+    "  }\n"
+    /* The picture has no room for the color of the gloss, so it has the color of all the light at this point. */
+    "vec3 lamps_gloss()\n"
+    "  {\n"
+    "  vec4 light;\n"
+    "  light=texture2D(tex_light,gl_FragCoord.xy*light_pixel);\n"
+    "  return light.rgb*(light.a*2.0/max(max(light.r,max(light.g,light.b)),0.001));\n"
     "  }\n";
 
 char *effect_light_source(int program, char *source)
@@ -446,6 +464,10 @@ static void shine_at(const vec3 *pos, const float color[3], float strength, floa
     for (k = 0; k < 3; k++)
         light.color[k] = color[k] * strength;
     light.place[3] = 1.0f / range;
+    light.pos = *pos;
+    light.range = range;
+    light.far = far;
+    light.is_open = box != NULL && box->kind != MAP_PLACE_BOX;
     /* A light goes a little around an edge, as if the floor sent some of it back: so a ceiling over a lamp is not black. An open lamp of the map stands
      * near walls and roofs, and its light must not pass to their other side. A lamp in a room has the box of its building for that. */
     light.color[3] = box == NULL || box->kind == MAP_PLACE_BOX ? SOFT_EDGE : 0.0f;
@@ -551,7 +573,7 @@ static void collect_map(void)
     const double now = prop_clips_clock();
     int c, i;
 
-    for (c = 0; map_lights_on != NULL && c < map_light_cell_count; c++) {
+    for (c = 0; c < map_light_cell_count; c++) {
         const MapLightCell *cell = &map_light_cells[c];
         float place[3];
 
@@ -564,7 +586,7 @@ static void collect_map(void)
             const vec3 *beam = light->cone_angle > 0.0f ? &m->beam : NULL;
             float strength;
 
-            if (!map_lights_on[m->number])
+            if (!map_light_is_on(m))
                 continue;
             place_of(place, &m->pos);
             if (!is_in_view(place, fmaxf(light->range, light->flare_size)) && !(light->flare_size > 0.0f))
@@ -728,56 +750,188 @@ static int by_weight(const void *a, const void *b)
     return x < y ? 1 : x > y ? -1 : 0;
 }
 
-/* Write the squares of the lights that stand apart from the eye (is_apart = 1) or around it (0) after "count" corners. */
-static int write_corners(int count, int is_apart)
+/* Write the four corners of the square of a light, with a part of its strength. */
+static int write_square(int count, const EffectLight *light, float part)
 {
     const vec3 *view = cl_data_audio_camera.rot;
-    int i, k;
+    int k, n;
 
-    for (i = 0; i < light_count; i++) {
-        const EffectLight *light = &lights[i];
+    for (k = 0; k < 4; k++) {
+        LightCorner *c = &corners[count++];
 
-        if (light->is_apart != is_apart)
-            continue;
-        for (k = 0; k < 4; k++) {
-            LightCorner *c = &corners[count++];
+        if (light->is_apart) {
+            c->pos = light->square[k];
+        } else {
+            const float back = fminf(1.0f / light->place[3] - light->place[2], cl_data_view_far * 0.9f), side = back * ALL_VIEW;
 
-            if (is_apart) {
-                c->pos = light->square[k];
-            } else {
-                const float back = fminf(1.0f / light->place[3] - light->place[2], cl_data_view_far * 0.9f), side = back * ALL_VIEW;
-
-                scaleaddvectors(&c->pos, &cl_data_audio_camera.pos, &view[2], -back);
-                scaleaddvectors(&c->pos, &c->pos, &view[0], k == 1 || k == 2 ? side : -side);
-                scaleaddvectors(&c->pos, &c->pos, &view[1], k >= 2 ? side : -side);
-            }
-            memcpy(c->vectors[0], light->place, sizeof c->vectors[0]);
-            memcpy(c->vectors[1], light->color, sizeof c->vectors[1]);
-            memcpy(c->vectors[2], light->way, sizeof c->vectors[2]);
-            memcpy(c->vectors[3], light->box, sizeof light->box);
+            scaleaddvectors(&c->pos, &cl_data_audio_camera.pos, &view[2], -back);
+            scaleaddvectors(&c->pos, &c->pos, &view[0], k == 1 || k == 2 ? side : -side);
+            scaleaddvectors(&c->pos, &c->pos, &view[1], k >= 2 ? side : -side);
         }
+        memcpy(c->vectors[0], light->place, sizeof c->vectors[0]);
+        for (n = 0; n < 3; n++)
+            c->vectors[1][n] = light->color[n] * part;
+        c->vectors[1][3] = light->color[3];
+        memcpy(c->vectors[2], light->way, sizeof c->vectors[2]);
+        memcpy(c->vectors[3], light->box, sizeof light->box);
     }
     return count;
 }
 
+/* Write the squares of the lights that stand apart from the eye (is_apart = 1) or around it (0) after "count" corners, without the part that a shadow
+ * can stop. */
+static int write_corners(int count, int is_apart)
+{
+    int i;
+
+    for (i = 0; i < light_count; i++)
+        if (lights[i].is_apart == is_apart && lights[i].shadow < 1.0f)
+            count = write_square(count, &lights[i], 1.0f - lights[i].shadow);
+    return count;
+}
+
+/* Choose the nearest lamps for the shadows. */
+static int find_shadow_lamps(int *found)
+{
+    static int most = -1;
+    int count = 0, i, k;
+
+    if (most < 0) {
+        const char *text = getenv("SR_LAMP_SHADOWS");
+
+        most = text != NULL ? atoi(text) : 0;
+        most = most < 0 ? 0 : most > SHADOW_LAMPS_MAX ? SHADOW_LAMPS_MAX : most;
+    }
+    for (i = 0; i < light_count && most > 0; i++) {
+        if (!lights[i].is_open || lights[i].far >= SHADOW_FAR || (count == most && lights[i].far >= lights[found[count - 1]].far))
+            continue;
+        if (count < most)
+            count++;
+        for (k = count - 1; k > 0 && lights[found[k - 1]].far > lights[i].far; k--)
+            found[k] = found[k - 1];
+        found[k] = i;
+    }
+    for (k = 0; k < count; k++)
+        lights[found[k]].shadow = fminf((SHADOW_FAR - lights[found[k]].far) / SHADOW_FADE, 1.0f);
+    return count;
+}
+
+/* Turn the arrays of the corners and the state of the light program on. */
+static void start_lights(void)
+{
+    int k;
+
+    cl_glUseProgramObjectARB(cl_data_programs[PROGRAM_EFFECT_LIGHT].program);
+    glEnable(GL_BLEND);
+    glBlendFunc(ONE, ONE);
+    glEnable(GL_DEPTH_TEST);
+    glDisable(CULL_FACE);
+    glColorMask(1, 1, 1, 1); /* the game draws with no alpha */
+    glVertexPointer(3, GL_FLOAT, sizeof corners[0], &corners[0].pos);
+    for (k = 0; k < LIGHT_VECTORS; k++) {
+        cl_glClientActiveTextureARB(UNIT_COLOR + k);
+        glEnableClientState(ARRAY_TEXCOORD);
+        glTexCoordPointer(4, GL_FLOAT, sizeof corners[0], corners[0].vectors[k]);
+    }
+}
+
+static void end_lights(void)
+{
+    int k;
+
+    for (k = LIGHT_VECTORS - 1; k >= 0; k--) {
+        cl_glClientActiveTextureARB(UNIT_COLOR + k);
+        glDisableClientState(ARRAY_TEXCOORD);
+    }
+    glDisable(GL_BLEND);
+}
+
+/* The square of a light around the eye stands at the end of its range: a surface that is farther hides it. */
+static void draw_squares(int first, int count, int is_apart)
+{
+    glDepthFunc(is_apart ? LEQUAL : GEQUAL);
+    glDrawArrays(GL_QUADS, first, count);
+}
+
+/* Let the shadow of a lamp write only in the pixels that the lamp can light. A lamp around the eye can light all of them. */
+static void limit_to_square(const EffectLight *light)
+{
+    const vec3 *view = cl_data_audio_camera.rot;
+    const float wide = cl_data_view_fov, high = cl_data_view_fov * cl_data_viewport_height / cl_data_viewport_width;
+    float low[2] = {1.0f, 1.0f}, top[2] = {0.0f, 0.0f};
+    int k, n, from[2], to[2];
+
+    if (!light->is_apart)
+        return;
+    for (k = 0; k < 4; k++) {
+        float at[2];
+        vec3 way;
+
+        subtractvectors(&way, &light->square[k], &cl_data_audio_camera.pos);
+        at[0] = -dotproduct(&way, &view[2]);
+        if (at[0] < cl_data_view_near)
+            return;
+        at[1] = dotproduct(&way, &view[1]) / (at[0] * high) * 0.5f + 0.5f;
+        at[0] = dotproduct(&way, &view[0]) / (at[0] * wide) * 0.5f + 0.5f;
+        for (n = 0; n < 2; n++) {
+            low[n] = fminf(low[n], at[n]);
+            top[n] = fmaxf(top[n], at[n]);
+        }
+    }
+    for (n = 0; n < 2; n++) {
+        const float size = n == 0 ? cl_data_viewport_width : cl_data_viewport_height;
+
+        from[n] = (int)(fmaxf(low[n], 0.0f) * size);
+        to[n] = (int)(fminf(top[n], 1.0f) * size) + 1;
+    }
+    if (to[0] <= from[0] || to[1] <= from[1])
+        return;
+    glEnable(SCISSOR_TEST);
+    glScissor(from[0], from[1], to[0] - from[0], to[1] - from[1]);
+}
+
+/* Draw a lamp with its shadow: mark the pixels in the volumes as for the sun (depth.c), then light the others. */
+static void draw_shadow_lamp(const EffectLight *light, int first)
+{
+    limit_to_square(light);
+    glStencilMask(UINT32_MAX);
+    glClearStencil(0);
+    glClear(CLEAR_STENCIL);
+    glstateshadowtwoside();
+    cl_glUseProgramObjectARB(cl_data_programs[PROGRAM_SHADOW].program);
+    lamp_shadow_draw(&light->pos, light->range);
+    disabletwosidedstencil();
+    glStencilOp(STENCIL_KEEP, STENCIL_KEEP, STENCIL_KEEP);
+    glStencilFunc(STENCIL_EQUAL, 0, UINT32_MAX);
+    start_lights();
+    draw_squares(first, 4, light->is_apart);
+    end_lights();
+    glDisable(SCISSOR_TEST);
+    glDisable(STENCIL_TEST);
+    glEnable(GL_TEXTURE_2D);
+}
+
 static void draw_lights(int has_framebuffer)
 {
-    int k, apart, count;
+    int shadow_lamps[SHADOW_LAMPS_MAX], shadow_count, k, apart, count;
 
     if (light_count > EFFECT_LIGHTS_MAX) {
         qsort(lights, (size_t)light_count, sizeof lights[0], by_weight);
         light_count = EFFECT_LIGHTS_MAX;
     }
-    if (light_count > corner_room) {
-        LightCorner *more = realloc(corners, (size_t)light_room * 4 * sizeof *more);
+    if (light_count + SHADOW_LAMPS_MAX > corner_room) {
+        LightCorner *more = realloc(corners, (size_t)(light_room + SHADOW_LAMPS_MAX) * 4 * sizeof *more);
 
         if (more == NULL)
             return;
         corners = more;
-        corner_room = light_room;
+        corner_room = light_room + SHADOW_LAMPS_MAX;
     }
+    shadow_count = find_shadow_lamps(shadow_lamps);
     apart = write_corners(0, 1);
     count = write_corners(apart, 0);
+    for (k = 0; k < shadow_count; k++)
+        write_square(count + k * 4, &lights[shadow_lamps[k]], lights[shadow_lamps[k]].shadow);
     glDisable(CULL_FACE);
     glDepthMask(0);
     start_picture(has_framebuffer, sides);
@@ -786,37 +940,26 @@ static void draw_lights(int has_framebuffer)
     draw_model_sides();
     end_picture(has_framebuffer, sides);
     start_picture(has_framebuffer, picture);
+    glColorMask(1, 1, 1, 1);
     glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
     glClear(CLEAR_COLOR);
     cl_glActiveTextureARB(UNIT_COLOR + SIDE_UNIT);
     glBindTexture(GL_TEXTURE_2D, sides);
     cl_glActiveTextureARB(UNIT_COLOR);
     glBindTexture(GL_TEXTURE_2D, cl_data_texture[sr_data_texturelist.sky].gl_name);
-    cl_glUseProgramObjectARB(cl_data_programs[PROGRAM_EFFECT_LIGHT].program);
-    glEnable(GL_BLEND);
-    glBlendFunc(ONE, ONE);
     glEnableClientState(ARRAY_POSITION);
-    glVertexPointer(3, GL_FLOAT, sizeof corners[0], &corners[0].pos);
-    for (k = 0; k < LIGHT_VECTORS; k++) {
-        cl_glClientActiveTextureARB(UNIT_COLOR + k);
-        glEnableClientState(ARRAY_TEXCOORD);
-        glTexCoordPointer(4, GL_FLOAT, sizeof corners[0], corners[0].vectors[k]);
-    }
-    glEnable(GL_DEPTH_TEST);
-    glDrawArrays(GL_QUADS, 0, apart);
-    /* The square of a light around the eye stands at the end of its range: a surface that is farther hides it. */
-    glDepthFunc(GEQUAL);
-    glDrawArrays(GL_QUADS, apart, count - apart);
+    start_lights();
+    draw_squares(0, apart, 1);
+    draw_squares(apart, count - apart, 0);
+    end_lights();
+    for (k = 0; k < shadow_count; k++)
+        draw_shadow_lamp(&lights[shadow_lamps[k]], count + k * 4);
     glDepthFunc(LEQUAL);
-    for (k = LIGHT_VECTORS - 1; k >= 0; k--) {
-        cl_glClientActiveTextureARB(UNIT_COLOR + k);
-        glDisableClientState(ARRAY_TEXCOORD);
-    }
     glDisableClientState(ARRAY_POSITION);
     cl_glUseProgramObjectARB(0);
-    glDisable(GL_BLEND);
     glEnable(CULL_FACE);
     glDepthMask(1);
+    glColorMask(1, 1, 1, 0);
     end_picture(has_framebuffer, picture);
 }
 

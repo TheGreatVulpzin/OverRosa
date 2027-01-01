@@ -513,8 +513,9 @@ A light on the map with no thing.
 | `pattern` | 1 to 32 numbers from 0 to 1 with commas between them, such as 1, 0 |  | both | How the light blinks: a part of the brightness for each step, and then it starts again |
 | `pattern_step` | a time from 17ms to 60s | 500ms | both | The time of one step of the pattern |
 | `flare_size` | a length from 0m to 64m |  | both | The size of the glow of the lamp itself, so a player sees a siren by day. With no key there is no glow |
-| `condition` | a condition such as hour>=18 |  | both | The light is on only when this is true. With no key it is always on |
+| `condition` | a condition such as night or hour>=18 |  | both | The light is on only when this is true. With no key it is always on |
 | `inside_only` | true or false | false | both | With true, the light does not go out of the building, the area, the block or the size of its location |
+| `delay` | a time from 0s to 3600s, or low..high |  | both | The time before the light goes on or off after its condition changes. With low..high, each copy of the light has its own time |
 
 ## type=team
 

@@ -77,7 +77,7 @@ static int read_pattern(void *field, const char *name, const char *part, const c
 
 const ModKey mod_part_light[9] = {
     LIGHT_ROWS("", NULL)
-    {"condition", MOD_KEY_CUSTOM, MOD_UNIT_NONE, LIGHT(condition), .read = condition_read_key, .expected = "a condition such as hour>=18",
+    {"condition", MOD_KEY_CUSTOM, MOD_UNIT_NONE, LIGHT(condition), .read = condition_read_key, .expected = "a condition such as night or hour>=18",
      .help = "The light is on only when this is true. With no key it is always on"},
 };
 
@@ -163,9 +163,9 @@ static int condition_good(const ModStates *all, unsigned game_states, const char
             state_unknown(all, game_states, key, condition.names + term->name, why, why_size);
             return 0;
         }
-        if ((term->value == CONDITION_HOUR || term->value == CONDITION_ROUND_TIME) && term->who == CONDITION_USER)
+        if ((term->value == CONDITION_HOUR || term->value == CONDITION_ROUND_TIME || term->value == CONDITION_NIGHT) && term->who == CONDITION_USER)
             continue;
-        message_value(why, why_size, key, text, all != NULL ? "a condition with state.<name>, hour or round_time" : "a condition with hour or round_time");
+        message_value(why, why_size, key, text, all != NULL ? "a condition with state.<name>, night, hour or round_time" : "a condition with night, hour or round_time");
         return 0;
     }
     return 1;

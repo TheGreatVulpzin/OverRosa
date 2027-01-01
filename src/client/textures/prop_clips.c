@@ -12,9 +12,11 @@
 
 #include "client.h"
 #include "media_check.h"
+#include "render/lamp_shadow.h"
 #include "skin_clip.h"
 #include "sr_runtime.h"
 #include "textures/models.h"
+#include "vectors.h"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -169,6 +171,7 @@ static void write_model(Prop *prop)
 
     if (vertices == NULL)
         return;
+    lamp_shadow_model_changed(prop->model);
     for (t = 0; t < prop->tris; t++) {
         uint8_t *triangle = vertices + (size_t)t * 3 * stride;
         const uint32_t *corner = prop->corner + (size_t)t * 3;

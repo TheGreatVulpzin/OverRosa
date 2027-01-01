@@ -3,6 +3,7 @@
  * A sorted index list controls the drawing order.
  * Human models get their positions and normals from the bone transforms.
  */
+#include "render/lamp_shadow.h"
 #include "render/lists.h"
 #include "client.h"
 #include "gl_slots.h"
@@ -59,6 +60,7 @@ void __cdecl buildhumanmodel(int human_index, int model_index)
         for (v = 0; v < 3; ++v)
             *(vec3 *)(triangle + v * stride + NORMAL_OFFSET) = model->tri_normals[t];
     }
+    lamp_shadow_model_changed(model_index);
 }
 
 /* Select the texture unit through its extension slot. */

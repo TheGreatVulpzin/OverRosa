@@ -66,6 +66,8 @@ static const ModKey placement_keys[] = {
 static const ModKey light_keys[] = {
     {"inside_only", MOD_KEY_BOOL, MOD_UNIT_NONE, FIELD(inside_only), .standard = "false",
      .help = "With true, the light does not go out of the building, the area, the block or the size of its location"},
+    {"delay", MOD_KEY_RANGE, MOD_UNIT_TIME, FIELD(delay), .min = 0, .max = MOD_TICKS_DAY / 24,
+     .help = "The time before the light goes on or off after its condition changes. With low..high, each copy of the light has its own time"},
 };
 #undef FIELD
 
@@ -144,11 +146,14 @@ static int finish_light(void *data, const ModSeen *seen, char *why, size_t why_s
 {
     const LightRecord *r = data;
 
-    (void)seen;
     if (mod_place_problem(&r->place, why, why_size) || !mod_light_check(&r->light, why, why_size))
         return 0;
     if (r->inside_only && r->place.location[0] == 0) {
         snprintf(why, why_size, "inside_only: requires location");
+        return 0;
+    }
+    if (mod_seen(seen, "delay") && r->light.condition[0] == 0) {
+        snprintf(why, why_size, "delay: requires condition");
         return 0;
     }
     return 1;
